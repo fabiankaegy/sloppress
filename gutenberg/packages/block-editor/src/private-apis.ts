@@ -82,6 +82,16 @@ import isURLLike, {
 	isRelativePath,
 } from './components/link-control/is-url-like';
 import { isElementVisible } from './utils/dom';
+import {
+	useBlocksWithEditableFields,
+	useEditableBoundAttributes,
+} from './utils/bound-fields';
+import {
+	BlockEditContextProvider,
+	blockBindingsKey,
+	isInListViewBlockSupportTreeKey,
+	mayDisplayPatternEditingControlsKey,
+} from './components/block-edit/context';
 
 const { getDuotoneFilter } = unlock( globalStylesEnginePrivateApis );
 
@@ -164,4 +174,10 @@ lock( privateApis, {
 	isElementVisible,
 	getPopulatedCategories,
 	searchItems,
+	useBlocksWithEditableFields,
+	useEditableBoundAttributes,
+	BlockEditContextProvider,
+	blockBindingsKey,
+	isInListViewBlockSupportTreeKey,
+	mayDisplayPatternEditingControlsKey,
 } );
