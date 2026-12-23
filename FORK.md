@@ -202,3 +202,23 @@ A post type without `editor` support has no content to write, only fields. Its p
 **When syncing:** The drawer is outside of the layer that `@wordpress/ui` uses for overlays, because that layer is above the media library and all dialogs of `@wordpress/components`. Popovers have a slot in it, because Base UI hides everything outside of a drawer from screen readers. Upstream's quick edit is in `post-list/quick-edit-modal.tsx`, which the admin app does not use: look there for new features.
 
 **Tests:** `tests/phpunit/tests/postForm.php`, `tests/e2e/specs/post-form.test.js` and `tests/e2e/specs/admin-app.test.js`.
+
+### Switch between the fields and the page
+
+**Intent:** A post with content and fields can be edited in a form, with the live page next to it, or in the page itself. Both are views of the block editor, so unsaved changes, undo, saving, meta boxes, plugin sidebars and the post lock are the same in both.
+
+- Every post type with `editor` support and labelled meta gets the view "Fields". It has the cards of the view configuration and the card "Details", as in the form of a post without content. All other entries stay in the settings sidebar.
+- The visual editor still opens first. A post type opens in the fields with `'supports' => array( 'editor' => array( 'default-view' => 'fields' ) )`. After that, the choice of the user counts, for each post type.
+- "Fields" is a third editor mode next to `visual` and `text`. It is not stored as the mode, because that preference is shared by all post types. `getEditorMode()` returns it.
+- The canvas stays mounted and is scaled down, so switching is instant and keeps its state.
+- The canvas shows the template while the fields are open, because the template is what shows them. It stays when the canvas opens. Whoever hid the template does not get it.
+- Required and invalid fields stop a save from any mode, and lead to the field. A draft can be saved while required fields are empty.
+- A block shows a field that stores a number, as it does on the server. `&` in a field is stored as it is, and not as `&amp;`, which the form would show.
+
+**PHP:** `wp_get_fields_view_form()` and `wp_add_fields_view_editor_setting()` in `src/wp-includes/post-form.php`.
+
+**JavaScript:** `editor/src/components/fields-view/` and `editor/src/store/utils/fields-view.ts`. Small changes are in `getEditorMode()`, `switchEditorMode()`, the `editor-interface`, `header`, `mode-switcher`, `template-content-panel` and `sidebar/dataform-post-summary.tsx` components, `bindings/post-meta.ts`, and `block-editor/src/components/block-edit/edit.tsx`.
+
+**When syncing:** New code that compares the editor mode with `visual` or `text` has to work for `fields` too. The canvas is there, but nobody can click in it.
+
+**Tests:** `tests/phpunit/tests/postForm.php`, `tests/e2e/specs/fields-view.test.js`, `editor/src/store/test/actions.jsdom.test.ts`, and `editor/src/bindings/test/post-meta.jsdom.test.ts`.
