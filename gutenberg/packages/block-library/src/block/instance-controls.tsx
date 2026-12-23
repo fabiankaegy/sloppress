@@ -9,6 +9,8 @@ import {
 	PanelBody,
 	__experimentalToggleGroupControl as ToggleGroupControl,
 	__experimentalToggleGroupControlOption as ToggleGroupControlOption,
+	__experimentalToolsPanel as ToolsPanel,
+	__experimentalToolsPanelItem as ToolsPanelItem,
 } from '@wordpress/components';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { useMemo } from '@wordpress/element';
@@ -27,6 +29,7 @@ import {
 	parseSlots,
 } from './instance';
 import { unlock } from '../lock-unlock';
+import { useToolsPanelDropdownMenuProps } from '../utils/hooks';
 import type { PatternOption } from './instance';
 import type { BlockAttributes, ReusableBlockEditProps } from './types';
 
@@ -142,6 +145,7 @@ export default function PatternInstanceControls( {
 	setAttributes: ReusableBlockEditProps[ 'setAttributes' ];
 } ) {
 	const { selectBlock } = useDispatch( blockEditorStore );
+	const dropdownMenuProps = useToolsPanelDropdownMenuProps();
 	// An instance in a slot has its own options. They must not mix with the ones of the
 	// pattern around it, which also shows its controls while something in it is selected.
 	const isInspected = useSelect(
@@ -190,31 +194,61 @@ export default function PatternInstanceControls( {
 
 	return (
 		<InspectorControls group="content">
-			<PanelBody title={ __( 'Options' ) }>
-				<Stack direction="column" gap="lg">
-					{ lostSlots.map( ( name ) => (
-						<Notice.Root key={ name } intent="warning">
-							<Notice.Description>
-								{ sprintf(
-									/* translators: %s: Name of an area in a pattern. */
-									__(
-										'The pattern no longer has the area “%s”. The blocks you added there are kept, but they do not show.'
-									),
-									name
-								) }
-							</Notice.Description>
-						</Notice.Root>
-					) ) }
-					{ options.map( ( option ) => (
-						<OptionControl
-							key={ option.name }
-							option={ option }
-							value={ getOptionValue( option, values ) }
-							onChange={ ( value ) => setOption( option, value ) }
-						/>
-					) ) }
-				</Stack>
-			</PanelBody>
+			{ lostSlots.length > 0 && (
+				<PanelBody>
+					<Stack direction="column" gap="lg">
+						{ lostSlots.map( ( name ) => (
+							<Notice.Root key={ name } intent="warning">
+								<Notice.Description>
+									{ sprintf(
+										/* translators: %s: Name of an area in a pattern. */
+										__(
+											'The pattern no longer has the area “%s”. The blocks you added there are kept, but they do not show.'
+										),
+										name
+									) }
+								</Notice.Description>
+							</Notice.Root>
+						) ) }
+					</Stack>
+				</PanelBody>
+			) }
+			{ options.length > 0 && (
+				<ToolsPanel
+					label={ __( 'Options' ) }
+					panelId={ clientId }
+					resetAll={ () => {
+						selectBlock( clientId, null );
+						setAttributes( { options: undefined } );
+					} }
+					dropdownMenuProps={ dropdownMenuProps }
+				>
+					{ options.map( ( option ) => {
+						const value = getOptionValue( option, values );
+						const defaultValue = option.choices[ 0 ].value;
+						return (
+							<ToolsPanelItem
+								key={ option.name }
+								label={ option.label }
+								panelId={ clientId }
+								isShownByDefault
+								hasValue={ () => value !== defaultValue }
+								onDeselect={ () =>
+									setOption( option, defaultValue )
+								}
+							>
+								<OptionControl
+									option={ option }
+									value={ value }
+									onChange={ ( next ) =>
+										setOption( option, next )
+									}
+								/>
+							</ToolsPanelItem>
+						);
+					} ) }
+				</ToolsPanel>
+			) }
 		</InspectorControls>
 	);
 }

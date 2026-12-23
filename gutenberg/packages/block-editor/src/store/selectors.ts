@@ -32,7 +32,15 @@ import {
 } from './utils';
 import { orderBy } from '../utils/sorting';
 import { STORE_NAME } from './constants';
-import { getPatternSlot, isBlockAllowedInSlot } from './pattern-slots';
+import {
+	getPatternRef,
+	getPatternSlot,
+	isBlockAllowedInSlot,
+} from './pattern-slots';
+import {
+	INSERTER_PATTERN_TYPES,
+	INSERTER_SYNC_TYPES,
+} from '../components/inserter/block-patterns-tab/utils';
 import { unlock } from '../lock-unlock';
 import {
 	getContentLockingParent,
@@ -2560,15 +2568,21 @@ function getAllowedPatternsInSlot( state: State, rootClientId: string | null ) {
 	return slot && slot !== true ? slot.allowedPatterns : undefined;
 }
 
+const isSyncedPattern = ( { synced, type, syncStatus }: BlockPattern ) =>
+	type === INSERTER_PATTERN_TYPES.user
+		? syncStatus !== INSERTER_SYNC_TYPES.unsynced
+		: synced;
+
 const buildSyncedPatternInserterItem =
 	( state: State ) =>
 	( pattern: BlockPattern ): InserterItem => {
-		const id = `core/block/${ pattern.name }`;
+		const ref = getPatternRef( pattern.name );
+		const id = `core/block/${ ref }`;
 		const { time, count = 0 } = getInsertUsage( state, id ) || {};
 		return {
 			id,
 			name: 'core/block',
-			initialAttributes: { ref: pattern.name },
+			initialAttributes: { ref },
 			title: pattern.title,
 			description: pattern.description,
 			icon: { src: symbol, foreground: 'var(--wp-block-synced-color)' },
@@ -3142,22 +3156,22 @@ export const __experimentalGetAllowedPatterns = createRegistrySelector(
 				);
 				const patternsAllowed = availableParsedPatterns.filter(
 					( pattern: BlockPattern ) =>
-						( ! allowedNames ||
-							! pattern.synced ||
-							allowedNames.includes( pattern.name ) ) &&
-						getGrammar( pattern ).every( ( { blockName: name } ) =>
-							options[ isFiltered ] !== false
-								? canInsertBlockType(
-										state,
-										name,
-										rootClientId
-									)
-								: isBlockVisibleInTheInserter(
-										state,
-										name,
-										rootClientId
-									)
-						)
+						allowedNames && isSyncedPattern( pattern )
+							? allowedNames.includes( pattern.name )
+							: getGrammar( pattern ).every(
+									( { blockName: name } ) =>
+										options[ isFiltered ] !== false
+											? canInsertBlockType(
+													state,
+													name,
+													rootClientId
+												)
+											: isBlockVisibleInTheInserter(
+													state,
+													name,
+													rootClientId
+												)
+								)
 				);
 
 				return patternsAllowed;

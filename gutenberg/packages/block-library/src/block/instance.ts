@@ -6,11 +6,20 @@
  */
 import { createBlock, parse, serialize } from '@wordpress/blocks';
 import type { Block } from '@wordpress/blocks';
+import { privateApis as patternsPrivateApis } from '@wordpress/patterns';
+import { unlock } from '../lock-unlock';
+
+const { applyChanges } = unlock( patternsPrivateApis ) as {
+	applyChanges: (
+		attributes: Record< string, unknown >,
+		changes: Record< string, unknown >
+	) => Record< string, unknown >;
+};
 
 interface Choice {
 	value: string;
 	label?: string;
-	/** Attributes of the block to change. `null` removes one. */
+	/** Attributes of the block to change. `null` removes one, and objects are merged. */
 	attributes?: Record< string, unknown >;
 	/** Whether the block is left out. */
 	hidden?: boolean;
@@ -171,23 +180,17 @@ export function applyPatternInstance(
 		const innerBlocks = slotName
 			? ( slots[ slotName ] ?? block.innerBlocks )
 			: applyToList( block.innerBlocks );
-		const changes = Object.assign(
-			{},
-			...choices.map( ( { attributes } ) => attributes )
+		const changes = choices.flatMap< Record< string, unknown > >(
+			( { attributes } ) => attributes ?? []
 		);
-		if (
-			innerBlocks === block.innerBlocks &&
-			! Object.keys( changes ).length
-		) {
+		if ( innerBlocks === block.innerBlocks && ! changes.length ) {
 			return [ block ];
 		}
 
-		const attributes = { ...block.attributes, ...changes };
-		for ( const key in changes ) {
-			if ( changes[ key ] === null ) {
-				delete attributes[ key ];
-			}
-		}
+		const attributes = changes.reduce(
+			( result, change ) => applyChanges( result, change ),
+			block.attributes
+		);
 		return [ { ...block, attributes, innerBlocks } ];
 	};
 

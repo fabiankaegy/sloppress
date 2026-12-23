@@ -151,7 +151,8 @@ function _wp_fill_pattern_slot( $block, $inner_blocks ) {
  * @return array|null Parsed block, or null if a choice hides it.
  */
 function _wp_apply_pattern_options( $block, $chosen ) {
-	$changes = array();
+	$changed = $block;
+	$names   = array();
 	foreach ( _wp_get_block_pattern_options( $block ) as $name => $option ) {
 		foreach ( $option['choices'] as $choice ) {
 			if ( (string) $choice['value'] !== $chosen[ $name ] ) {
@@ -160,23 +161,46 @@ function _wp_apply_pattern_options( $block, $chosen ) {
 			if ( ! empty( $choice['hidden'] ) ) {
 				return null;
 			}
-			$changes = array_merge( $changes, $choice['attributes'] ?? array() );
+
+			$changes          = (array) ( $choice['attributes'] ?? array() );
+			$changed['attrs'] = _wp_apply_pattern_changes( $changed['attrs'], $changes );
+			$names            = array_merge( $names, array_keys( $changes ) );
 		}
 	}
 
-	if ( ! $changes ) {
-		return $block;
+	return $names ? _wp_update_static_block_wrapper( $changed, $block, array_unique( $names ) ) : $block;
+}
+
+/**
+ * Applies the changes of a choice to the attributes of a block.
+ *
+ * Objects are merged, so that a choice which changes the background does not hold on to
+ * the padding that the block had at the time.
+ *
+ * @access private
+ *
+ * @param array $attributes Attributes of the block.
+ * @param array $changes    Values to change. Null removes one.
+ * @return array Changed attributes.
+ */
+function _wp_apply_pattern_changes( $attributes, $changes ) {
+	foreach ( $changes as $key => $change ) {
+		$current   = $attributes[ $key ] ?? null;
+		$is_object = is_array( $current ) && ! array_is_list( $current );
+		// An empty object is decoded as an empty list.
+		if ( is_array( $change ) && ( ! array_is_list( $change ) || ( ! $change && $is_object ) ) ) {
+			$change = _wp_apply_pattern_changes( $is_object ? $current : array(), $change );
+			$change = $change ? $change : null;
+		}
+
+		if ( null === $change ) {
+			unset( $attributes[ $key ] );
+		} else {
+			$attributes[ $key ] = $change;
+		}
 	}
 
-	$changed          = $block;
-	$changed['attrs'] = array_filter(
-		array_merge( $block['attrs'], $changes ),
-		static function ( $value ) {
-			return null !== $value;
-		}
-	);
-
-	return _wp_update_static_block_wrapper( $changed, $block, array_keys( $changes ) );
+	return $attributes;
 }
 
 /**

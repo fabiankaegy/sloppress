@@ -147,8 +147,74 @@ class Tests_Blocks_PatternInstances extends WP_UnitTestCase {
 		$block  = $this->apply_choice( $markup, array( 'attributes' => array( 'style' => array( 'spacing' => array( 'padding' => array( 'left' => '2px' ) ) ) ) ) );
 
 		$this->assertSame(
+			'<div class="wp-block-group theirs" id="mine" style="--custom:url(data:a;b);padding-top:1px;padding-left:2px"></div>',
+			$block['innerContent'][0]
+		);
+	}
+
+	public function test_option_removes_a_single_style() {
+		$markup = '<!-- wp:group {"style":{"spacing":{"padding":{"top":"1px"}}}} --><div class="wp-block-group theirs" id="mine" style="padding-top:1px;--custom:url(data:a;b)"></div><!-- /wp:group -->';
+		$block  = $this->apply_choice(
+			$markup,
+			array(
+				'attributes' => array(
+					'style' => array(
+						'spacing' => array(
+							'padding' => array(
+								'top'  => null,
+								'left' => '2px',
+							),
+						),
+					),
+				),
+			)
+		);
+
+		$this->assertSame(
 			'<div class="wp-block-group theirs" id="mine" style="--custom:url(data:a;b);padding-left:2px"></div>',
 			$block['innerContent'][0]
+		);
+	}
+
+	/**
+	 * @dataProvider data_pattern_changes
+	 */
+	public function test_merges_the_attributes_of_a_choice( $attributes, $changes, $expected ) {
+		$this->assertSame( $expected, _wp_apply_pattern_changes( $attributes, $changes ) );
+	}
+
+	public function data_pattern_changes() {
+		return array(
+			'nested value'      => array(
+				array( 'style' => array( 'color' => array( 'text' => 'red' ) ) ),
+				array( 'style' => array( 'color' => array( 'background' => 'blue' ) ) ),
+				array(
+					'style' => array(
+						'color' => array(
+							'text'       => 'red',
+							'background' => 'blue',
+						),
+					),
+				),
+			),
+			'last nested value' => array(
+				array(
+					'align' => 'wide',
+					'style' => array( 'color' => array( 'text' => 'red' ) ),
+				),
+				array( 'style' => array( 'color' => array( 'text' => null ) ) ),
+				array( 'align' => 'wide' ),
+			),
+			'list'              => array(
+				array( 'items' => array( 1, 2, 3 ) ),
+				array( 'items' => array( 4 ) ),
+				array( 'items' => array( 4 ) ),
+			),
+			'missing value'     => array(
+				array( 'align' => 'wide' ),
+				array( 'style' => array( 'color' => array( 'text' => null ) ) ),
+				array( 'align' => 'wide' ),
+			),
 		);
 	}
 

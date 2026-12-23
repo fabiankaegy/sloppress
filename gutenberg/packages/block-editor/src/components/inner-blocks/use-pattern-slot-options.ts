@@ -2,6 +2,7 @@ import { useSelect } from '@wordpress/data';
 import { useMemo } from '@wordpress/element';
 import ButtonBlockAppender from './button-block-appender';
 import { store as blockEditorStore } from '../../store';
+import { getPatternRef } from '../../store/pattern-slots';
 import { unlock } from '../../lock-unlock';
 import type { PatternSlot } from '../../store/pattern-slots';
 import type { InnerBlocksProps } from './types';
@@ -59,7 +60,7 @@ export default function usePatternSlotOptions( clientId?: string ) {
 		) {
 			options.defaultBlock = {
 				name: 'core/block',
-				attributes: { ref: slot.allowedPatterns[ 0 ] },
+				attributes: { ref: getPatternRef( slot.allowedPatterns[ 0 ] ) },
 			};
 			options.directInsert = true;
 		}

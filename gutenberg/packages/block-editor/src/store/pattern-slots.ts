@@ -92,6 +92,18 @@ export function isPartOfPattern( state: State, clientId: string ): boolean {
 }
 
 /**
+ * Returns the `ref` of an instance of a pattern.
+ *
+ * @param patternName Name of a synced pattern.
+ *
+ * @return The name, or the ID if the pattern was created in the editor.
+ */
+export function getPatternRef( patternName: string ) {
+	const [ , id ] = patternName.match( /^core\/block\/(\d+)$/ ) ?? [];
+	return id ? Number( id ) : patternName;
+}
+
+/**
  * Returns whether a slot accepts a type of block.
  *
  * @param slot      What the slot accepts.
