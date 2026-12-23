@@ -33,6 +33,7 @@ import {
 import { orderBy } from '../utils/sorting';
 import { STORE_NAME } from './constants';
 import {
+	canChangeSlotCount,
 	getPatternRef,
 	getPatternSlot,
 	isBlockAllowedInSlot,
@@ -1816,13 +1817,16 @@ const isBlockVisibleInTheInserter = (
  *                     from the block directory; or a string name of
  *                     an installed block type, e.g.' core/paragraph'.
  * @param rootClientId Optional root client ID of block list.
+ * @param added        How many more blocks the list gets. It is 0 for a block that replaces
+ *                     another one, and only matters for slots of patterns.
  *
  * @return Whether the given block type is allowed to be inserted.
  */
 const canInsertBlockTypeUnmemoized = (
 	state: State,
 	blockName: string | BlockType | null | undefined,
-	rootClientId: string | null = null
+	rootClientId: string | null = null,
+	added: number = 1
 ): boolean => {
 	// Disable insertion in preview mode.
 	if ( state.settings.isPreviewMode ) {
@@ -1854,7 +1858,11 @@ const canInsertBlockTypeUnmemoized = (
 	}
 
 	const slot = getPatternSlot( state, rootClientId! );
-	if ( slot && ! isBlockAllowedInSlot( slot, blockName! ) ) {
+	if (
+		slot &&
+		( ! isBlockAllowedInSlot( slot, blockName! ) ||
+			! canChangeSlotCount( state, rootClientId, added ) )
+	) {
 		return false;
 	}
 
@@ -2038,6 +2046,7 @@ const canInsertBlockTypeUnmemoized = (
  * @param {Object}  state        Editor state.
  * @param {string}  blockName    The name of the block type, e.g.' core/paragraph'.
  * @param {?string} rootClientId Optional root client ID of block list.
+ * @param {?number} added        How many more blocks the list gets. 1 by default.
  *
  * @return {boolean} Whether the given block type is allowed to be inserted.
  */
@@ -2067,8 +2076,17 @@ export function canInsertBlocks(
 	clientIds: string[],
 	rootClientId: string | null = null
 ) {
+	// Blocks that are in the container already do not count.
+	const added = clientIds.filter(
+		( id ) => getBlockRootClientId( state, id ) !== rootClientId
+	).length;
 	return clientIds.every( ( id ) =>
-		canInsertBlockType( state, getBlockName( state, id ), rootClientId )
+		canInsertBlockType(
+			state,
+			getBlockName( state, id ),
+			rootClientId,
+			added
+		)
 	);
 }
 
@@ -2116,11 +2134,14 @@ export function canRemoveBlock( state: State, clientId: string ) {
 	if ( attributes === null ) {
 		return true;
 	}
+	const rootClientId = getBlockRootClientId( state, clientId );
+	if ( ! canChangeSlotCount( state, rootClientId, -1 ) ) {
+		return false;
+	}
 	if ( attributes.lock?.remove !== undefined ) {
 		return ! attributes.lock.remove;
 	}
 
-	const rootClientId = getBlockRootClientId( state, clientId );
 	const rootTemplateLock = getTemplateLock( state, rootClientId );
 	if ( rootTemplateLock && rootTemplateLock !== 'contentOnly' ) {
 		return false;
@@ -2197,7 +2218,17 @@ export function canRemoveBlock( state: State, clientId: string ) {
  * @return {boolean} Whether the given blocks are allowed to be removed.
  */
 export function canRemoveBlocks( state: State, clientIds: string[] ) {
-	return clientIds.every( ( clientId ) => canRemoveBlock( state, clientId ) );
+	const counts = new Map< string | null, number >();
+	for ( const clientId of clientIds ) {
+		const rootClientId = getBlockRootClientId( state, clientId );
+		counts.set( rootClientId, ( counts.get( rootClientId ) ?? 0 ) + 1 );
+	}
+	return (
+		clientIds.every( ( clientId ) => canRemoveBlock( state, clientId ) ) &&
+		[ ...counts ].every( ( [ rootClientId, count ] ) =>
+			canChangeSlotCount( state, rootClientId, -count )
+		)
+	);
 }
 
 /**
@@ -2565,7 +2596,7 @@ const buildReusableBlockInserterItem =
  */
 function getAllowedPatternsInSlot( state: State, rootClientId: string | null ) {
 	const slot = getPatternSlot( state, rootClientId! );
-	return slot && slot !== true ? slot.allowedPatterns : undefined;
+	return slot?.allowedPatterns;
 }
 
 const isSyncedPattern = ( { synced, type, syncStatus }: BlockPattern ) =>

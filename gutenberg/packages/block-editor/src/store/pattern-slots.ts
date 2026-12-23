@@ -1,27 +1,73 @@
+import type { Block } from '@wordpress/blocks';
 import type { BlockAttributes, State } from './types';
 
+const SLOT_TYPES = [ 'free', 'repeat' ];
+
 /**
- * What a slot accepts. `true` accepts everything, and so does an empty object.
- * With one of the lists, only what is in the lists is accepted.
+ * A slot, as the `metadata` of a container defines it. Without a list, a `free` slot
+ * accepts everything, and a `repeat` slot what its first block is in the pattern.
  */
-export type PatternSlot =
-	| true
-	| {
-			/** Block names. */
-			allowedBlocks?: string[];
-			/** Names of synced patterns. */
-			allowedPatterns?: string[];
-	  };
+export interface PatternSlot {
+	/** With `repeat`, the blocks are items of the same kind, which `min` and `max` count. */
+	type: 'free' | 'repeat';
+	/** Name of the slot, if it is not the name of the block. */
+	name?: string;
+	/** Block names. */
+	allowedBlocks?: string[];
+	/** Names of synced patterns. */
+	allowedPatterns?: string[];
+	/** The fewest items. The default is 1. */
+	min?: number;
+	/** The most items. There is no limit by default. */
+	max?: number;
+	/** The block that gets added. It comes from the pattern, and is not saved. */
+	item?: Pick< Block, 'name' | 'attributes' | 'innerBlocks' >;
+}
+
+/**
+ * Returns the slot that the `metadata` of a block defines.
+ *
+ * The format has more types, for changes that are not possible here. Such a block is not
+ * a slot, because opening it would allow more than its author wants.
+ *
+ * @param metadata The `metadata` attribute.
+ *
+ * @return The slot with its name, or `undefined` if there is none.
+ */
+export function getSlotDefinition( metadata: unknown ) {
+	const { name: blockName, slot } = ( metadata ?? {} ) as {
+		name?: string;
+		slot?: PatternSlot;
+	};
+	const name = slot?.name || blockName;
+	return slot && name && SLOT_TYPES.includes( slot.type )
+		? { name, slot }
+		: undefined;
+}
+
+/**
+ * Returns how many items a slot can have.
+ *
+ * @param slot The slot.
+ *
+ * @return The limits.
+ */
+export function getSlotLimits( slot: PatternSlot ) {
+	return slot.type === 'repeat'
+		? { min: slot.min ?? 1, max: slot.max ?? Infinity }
+		: { min: 0, max: Infinity };
+}
 
 const isPatternInstance = ( state: State, clientId: string ) =>
 	state.blocks.byClientId.get( clientId )?.name === 'core/block';
 
-const getDefinedSlot = ( state: State, clientId: string ) => {
-	const metadata = (
-		state.blocks.attributes.get( clientId ) as BlockAttributes | undefined
-	 )?.metadata as { name?: string; slot?: PatternSlot | false } | undefined;
-	return metadata?.name && metadata.slot ? metadata.slot : undefined;
-};
+const getDefinedSlot = ( state: State, clientId: string ) =>
+	getSlotDefinition(
+		(
+			state.blocks.attributes.get( clientId ) as
+				BlockAttributes | undefined
+		 )?.metadata
+	)?.slot;
 
 /**
  * Returns what a block accepts as a slot, if it is a container that an instance of a
@@ -112,10 +158,40 @@ export function getPatternRef( patternName: string ) {
  * @return Whether the block type is allowed.
  */
 export function isBlockAllowedInSlot( slot: PatternSlot, blockName: string ) {
-	if ( slot === true || ( ! slot.allowedBlocks && ! slot.allowedPatterns ) ) {
+	if ( ! slot.allowedBlocks && ! slot.allowedPatterns ) {
 		return true;
 	}
 	return blockName === 'core/block'
 		? !! slot.allowedPatterns?.length
 		: !! slot.allowedBlocks?.includes( blockName );
+}
+
+/**
+ * Returns whether a container can have more or fewer blocks. Only a slot has limits.
+ *
+ * The pattern can change its limits later, so an instance can be outside of them. Changes
+ * that bring it closer to them are always possible.
+ *
+ * @param state        Editor state.
+ * @param rootClientId Client ID of the container.
+ * @param change       How many blocks it gets. A negative number removes blocks.
+ *
+ * @return Whether the change is possible.
+ */
+export function canChangeSlotCount(
+	state: State,
+	rootClientId: string | null | undefined,
+	change: number
+) {
+	const slot =
+		rootClientId && change
+			? getPatternSlot( state, rootClientId )
+			: undefined;
+	if ( ! slot ) {
+		return true;
+	}
+	const { min, max } = getSlotLimits( slot );
+	const count =
+		( state.blocks.order.get( rootClientId! )?.length ?? 0 ) + change;
+	return change > 0 ? count <= max : count >= min;
 }

@@ -256,10 +256,38 @@ class Tests_Blocks_PatternInstances extends WP_UnitTestCase {
 	}
 
 	public function test_fills_a_container_that_the_pattern_leaves_empty() {
-		$pattern = parse_blocks( '<!-- wp:group {"metadata":{"name":"Area","slot":{}}} --><div class="wp-block-group"></div><!-- /wp:group -->' );
+		$pattern = parse_blocks( '<!-- wp:group {"metadata":{"name":"Block","slot":{"type":"free","name":"Area"}}} --><div class="wp-block-group"></div><!-- /wp:group -->' );
 		$blocks  = wp_apply_pattern_instance( $pattern, array(), array( 'Area' => parse_blocks( '<!-- wp:paragraph --><p>Mine</p><!-- /wp:paragraph -->' ) ) );
 
 		$this->assertMatchesRegularExpression( '#<div class="wp-block-group[^"]*"><p[^>]*>Mine</p></div>#', render_block( $blocks[0] ) );
+	}
+
+	public function test_slot_shows_more_items_than_the_pattern_allows() {
+		$output = $this->render_cards( '<!-- wp:slot {"name":"Cards"} -->' . str_repeat( $this->get_card_markup( 'One' ), 4 ) . '<!-- /wp:slot -->' );
+
+		$this->assertSame( 4, substr_count( $output, '>One<' ) );
+	}
+
+	/**
+	 * @dataProvider data_metadata_that_is_not_a_slot
+	 *
+	 * @param string $slot Value of `slot` as JSON.
+	 */
+	public function test_container_stays_closed_without_a_supported_type( $slot ) {
+		$pattern = parse_blocks( '<!-- wp:group {"metadata":{"name":"Area","slot":' . $slot . '}} --><div class="wp-block-group"><!-- wp:paragraph --><p>Fixed</p><!-- /wp:paragraph --></div><!-- /wp:group -->' );
+		$blocks  = wp_apply_pattern_instance( $pattern, array(), array( 'Area' => array() ) );
+
+		$this->assertStringContainsString( 'Fixed', render_block( $blocks[0] ) );
+	}
+
+	public function data_metadata_that_is_not_a_slot() {
+		return array(
+			array( 'true' ),
+			array( '"Area"' ),
+			array( '{}' ),
+			array( '{"optional":true}' ),
+			array( '{"type":"extend"}' ),
+		);
 	}
 
 	public function test_slot_content_shows_without_the_pattern() {

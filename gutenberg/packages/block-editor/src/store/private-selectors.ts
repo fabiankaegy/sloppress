@@ -53,7 +53,7 @@ const { isContentBlock, editableRootKey } = unlock( blocksPrivateApis );
 const { getViewportBreakpoints } = unlock( globalStylesEnginePrivateApis );
 
 export { getBlockSettings } from './get-block-settings';
-export { getPatternSlot } from './pattern-slots';
+export { canChangeSlotCount, getPatternSlot } from './pattern-slots';
 
 /**
  * Checks whether the current multi-selection is stored as a list of block client IDs

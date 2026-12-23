@@ -24,6 +24,7 @@ export default function usePatternSlotOptions( clientId?: string ) {
 				isBlockSelected,
 				hasSelectedInnerBlock,
 				getBlockCount,
+				canChangeSlotCount,
 			} = unlock( select( blockEditorStore ) );
 			const _slot: PatternSlot | undefined = clientId
 				? getPatternSlot( clientId )
@@ -35,9 +36,10 @@ export default function usePatternSlotOptions( clientId?: string ) {
 			return {
 				slot: _slot,
 				showAppender:
-					! getBlockCount( clientId ) ||
-					isBlockSelected( instanceId ) ||
-					hasSelectedInnerBlock( instanceId, true ),
+					canChangeSlotCount( clientId, 1 ) &&
+					( ! getBlockCount( clientId ) ||
+						isBlockSelected( instanceId ) ||
+						hasSelectedInnerBlock( instanceId, true ) ),
 			};
 		},
 		[ clientId ]
@@ -52,9 +54,11 @@ export default function usePatternSlotOptions( clientId?: string ) {
 			isPatternSlot: true,
 			renderAppender: showAppender ? ButtonBlockAppender : undefined,
 		};
-		// There is nothing to choose from, so the button adds the pattern right away.
-		if (
-			slot !== true &&
+		// There is nothing to choose from, so the button adds the item right away.
+		if ( slot.item ) {
+			options.defaultBlock = slot.item;
+			options.directInsert = true;
+		} else if (
 			slot.allowedPatterns?.length === 1 &&
 			! slot.allowedBlocks?.length
 		) {

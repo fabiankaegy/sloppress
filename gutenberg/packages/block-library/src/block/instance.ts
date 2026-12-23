@@ -6,6 +6,7 @@
  */
 import { createBlock, parse, serialize } from '@wordpress/blocks';
 import type { Block } from '@wordpress/blocks';
+import { privateApis as blockEditorPrivateApis } from '@wordpress/block-editor';
 import { privateApis as patternsPrivateApis } from '@wordpress/patterns';
 import { unlock } from '../lock-unlock';
 
@@ -14,6 +15,23 @@ const { applyChanges } = unlock( patternsPrivateApis ) as {
 		attributes: Record< string, unknown >,
 		changes: Record< string, unknown >
 	) => Record< string, unknown >;
+};
+
+interface Slot {
+	type: 'free' | 'repeat';
+	allowedBlocks?: string[];
+	allowedPatterns?: string[];
+	min?: number;
+	max?: number;
+}
+
+const { getSlotDefinition, getSlotLimits } = unlock(
+	blockEditorPrivateApis
+) as {
+	getSlotDefinition: (
+		metadata: unknown
+	) => { name: string; slot: Slot } | undefined;
+	getSlotLimits: ( slot: Slot ) => { min: number; max: number };
 };
 
 interface Choice {
@@ -26,9 +44,7 @@ interface Choice {
 }
 
 interface Metadata {
-	name?: string;
 	options?: Record< string, { label?: string; choices?: Choice[] } >;
-	slot?: unknown;
 }
 
 export interface PatternOption {
@@ -60,9 +76,49 @@ function getBlockOptions( block: Block ) {
 	) as Array< [ string, { label?: string; choices: Choice[] } ] >;
 }
 
-function getSlotName( block: Block ) {
-	const { name, slot } = getMetadata( block );
-	return name && slot ? name : undefined;
+const getSlotName = ( block: Block ) =>
+	getSlotDefinition( block.attributes.metadata )?.name;
+
+/**
+ * Adds to a slot for repeated items what an item is, if the pattern has no list for it:
+ * the first block that the pattern has in there. The instance can have other blocks in the
+ * slot, or none, so the editor cannot find out later.
+ *
+ * @param block The container, as it is in the pattern.
+ *
+ * @return The attributes of the container.
+ */
+function getSlotAttributes( block: Block ) {
+	const { attributes } = block;
+	const [ item ] = block.innerBlocks;
+	const { slot } = getSlotDefinition( attributes.metadata )!;
+	if (
+		slot.type !== 'repeat' ||
+		slot.allowedBlocks ||
+		slot.allowedPatterns ||
+		! item
+	) {
+		return attributes;
+	}
+	const { ref } = item.attributes;
+	return {
+		...attributes,
+		metadata: {
+			...( attributes.metadata as object ),
+			slot: {
+				...slot,
+				...( item.name === 'core/block'
+					? {
+							allowedPatterns: [
+								typeof ref === 'number'
+									? `core/block/${ ref }`
+									: ref,
+							],
+						}
+					: { allowedBlocks: [ item.name ], item } ),
+			},
+		},
+	};
 }
 
 /**
@@ -183,13 +239,20 @@ export function applyPatternInstance(
 		const changes = choices.flatMap< Record< string, unknown > >(
 			( { attributes } ) => attributes ?? []
 		);
-		if ( innerBlocks === block.innerBlocks && ! changes.length ) {
+		const ownAttributes = slotName
+			? getSlotAttributes( block )
+			: block.attributes;
+		if (
+			innerBlocks === block.innerBlocks &&
+			ownAttributes === block.attributes &&
+			! changes.length
+		) {
 			return [ block ];
 		}
 
 		const attributes = changes.reduce(
 			( result, change ) => applyChanges( result, change ),
-			block.attributes
+			ownAttributes
 		);
 		return [ { ...block, attributes, innerBlocks } ];
 	};
@@ -211,6 +274,31 @@ export function getSlots( blocks: Block[] ): Slots {
 			? { [ name ]: block.innerBlocks, ...slots }
 			: { ...getSlots( block.innerBlocks ), ...slots };
 	}, {} );
+}
+
+/**
+ * Finds the slots that have fewer or more items than the pattern allows. That happens when
+ * the pattern changes its limits, or starts with fewer items than it asks for.
+ *
+ * @param blocks Blocks of an instance.
+ *
+ * @return The slots, with the limit that they do not meet.
+ */
+export function getSlotsOutsideLimits(
+	blocks: Block[]
+): Array< { name: string; min?: number; max?: number } > {
+	return blocks.flatMap( ( { attributes, innerBlocks } ) => {
+		const definition = getSlotDefinition( attributes.metadata );
+		if ( ! definition ) {
+			return getSlotsOutsideLimits( innerBlocks );
+		}
+		const { name, slot } = definition;
+		const { min, max } = getSlotLimits( slot );
+		if ( innerBlocks.length < min ) {
+			return { name, min };
+		}
+		return innerBlocks.length > max ? { name, max } : [];
+	} );
 }
 
 /**

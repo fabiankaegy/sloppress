@@ -14,7 +14,7 @@ import {
 } from '@wordpress/components';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { useMemo } from '@wordpress/element';
-import { __, sprintf } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import {
 	Fieldset,
 	Notice,
@@ -26,6 +26,7 @@ import {
 	getOptionValue,
 	getPatternOptions,
 	getSlots,
+	getSlotsOutsideLimits,
 	parseSlots,
 } from './instance';
 import { unlock } from '../lock-unlock';
@@ -124,23 +125,26 @@ function OptionControl( { option, value, onChange }: OptionControlProps ) {
 }
 
 /**
- * The options of a pattern instance, and a notice about blocks that the pattern has no
- * place for anymore.
+ * The options of a pattern instance, and notices about blocks that the pattern has no
+ * place for anymore, and about slots with too few or too many items.
  *
  * @param props               Component props.
  * @param props.clientId      Client ID of the instance.
  * @param props.patternBlocks Blocks of the pattern.
+ * @param props.blocks        Blocks of the instance.
  * @param props.attributes    Attributes of the instance.
  * @param props.setAttributes Sets attributes of the instance.
  */
 export default function PatternInstanceControls( {
 	clientId,
 	patternBlocks,
+	blocks,
 	attributes: { options: values, slots },
 	setAttributes,
 }: {
 	clientId: string;
 	patternBlocks: Block[];
+	blocks: Block[];
 	attributes: BlockAttributes;
 	setAttributes: ReusableBlockEditProps[ 'setAttributes' ];
 } ) {
@@ -169,12 +173,48 @@ export default function PatternInstanceControls( {
 		const patternSlots = getSlots( patternBlocks );
 		return Object.entries( parseSlots( slots ) )
 			.filter(
-				( [ name, blocks ] ) => blocks.length && ! patternSlots[ name ]
+				( [ name, slotBlocks ] ) =>
+					slotBlocks.length && ! patternSlots[ name ]
 			)
 			.map( ( [ name ] ) => name );
 	}, [ patternBlocks, slots ] );
 
-	if ( ! isInspected || ( ! options.length && ! lostSlots.length ) ) {
+	const notices = [
+		...lostSlots.map( ( name ) =>
+			sprintf(
+				/* translators: %s: Name of an area in a pattern. */
+				__(
+					'The pattern no longer has the area “%s”. The blocks you added there are kept, but they do not show.'
+				),
+				name
+			)
+		),
+		...getSlotsOutsideLimits( blocks ).map( ( { name, min, max } ) =>
+			min !== undefined
+				? sprintf(
+						/* translators: 1: Name of an area in a pattern. 2: Number of items. */
+						_n(
+							'“%1$s” needs at least %2$d item.',
+							'“%1$s” needs at least %2$d items.',
+							min
+						),
+						name,
+						min
+					)
+				: sprintf(
+						/* translators: 1: Name of an area in a pattern. 2: Number of items. */
+						_n(
+							'“%1$s” is made for %2$d item at most. All of them still show.',
+							'“%1$s” is made for %2$d items at most. All of them still show.',
+							max!
+						),
+						name,
+						max!
+					)
+		),
+	];
+
+	if ( ! isInspected || ( ! options.length && ! notices.length ) ) {
 		return null;
 	}
 
@@ -194,19 +234,13 @@ export default function PatternInstanceControls( {
 
 	return (
 		<InspectorControls group="content">
-			{ lostSlots.length > 0 && (
+			{ notices.length > 0 && (
 				<PanelBody>
 					<Stack direction="column" gap="lg">
-						{ lostSlots.map( ( name ) => (
-							<Notice.Root key={ name } intent="warning">
+						{ notices.map( ( notice ) => (
+							<Notice.Root key={ notice } intent="warning">
 								<Notice.Description>
-									{ sprintf(
-										/* translators: %s: Name of an area in a pattern. */
-										__(
-											'The pattern no longer has the area “%s”. The blocks you added there are kept, but they do not show.'
-										),
-										name
-									) }
+									{ notice }
 								</Notice.Description>
 							</Notice.Root>
 						) ) }

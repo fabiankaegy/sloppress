@@ -64,3 +64,10 @@
 .patterns-option__remove {
 	align-self: flex-start;
 }
+
+.patterns-pattern-slot-item__limits {
+	align-items: start;
+	display: grid;
+	gap: $grid-unit-20;
+	grid-template-columns: 1fr 1fr;
+}

@@ -343,7 +343,11 @@ export type BlockListSettings = Record< string, unknown > & {
 	orientation?: 'horizontal' | 'vertical';
 	prioritizedInserterBlocks?: string[];
 	templateLock?: string | false;
-	defaultBlock?: { name: string; attributes?: Record< string, unknown > };
+	defaultBlock?: {
+		name: string;
+		attributes?: Record< string, unknown >;
+		innerBlocks?: Block[];
+	};
 	/** A function is deprecated. */
 	directInsert?: boolean | ( ( ...args: never[] ) => unknown );
 };

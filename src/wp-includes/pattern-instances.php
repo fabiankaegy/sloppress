@@ -9,7 +9,12 @@
  *   choice is the default. Instances only store the value of the choice, so the
  *   pattern stays in control of what the choice means.
  * - A slot is a container that instances fill with their own blocks. What the
- *   pattern has in the container is the default. Slots go by the block's name.
+ *   pattern has in the container is the default. Slots go by their own name, or the
+ *   block's. The type `free` is for any blocks. The type `repeat` is for items of the
+ *   same kind, between `min` and `max` of them.
+ *
+ * Only the editor enforces what a slot accepts. A pattern can change that later, and
+ * blocks that someone added must not disappear from the site then.
  *
  * The editor does the same in `packages/block-library/src/block/instance.ts`.
  *
@@ -363,6 +368,8 @@ function _wp_get_block_pattern_options( $block ) {
 /**
  * Gets the name of the slot that a block is, if it is one.
  *
+ * Other types than these two are not supported, and leave the block closed.
+ *
  * @access private
  *
  * @param array $block Parsed block.
@@ -370,11 +377,15 @@ function _wp_get_block_pattern_options( $block ) {
  */
 function _wp_get_pattern_slot_name( $block ) {
 	$metadata = $block['attrs']['metadata'] ?? array();
+	$slot     = $metadata['slot'] ?? null;
+	if ( ! is_array( $slot ) || ! in_array( $slot['type'] ?? null, array( 'free', 'repeat' ), true ) ) {
+		return null;
+	}
 
-	// An empty object, which accepts every block, is an empty array here.
-	$is_slot = isset( $metadata['slot'] ) && false !== $metadata['slot'];
+	$name = $slot['name'] ?? '';
+	$name = $name ? $name : ( $metadata['name'] ?? '' );
 
-	return $is_slot && ! empty( $metadata['name'] ) ? $metadata['name'] : null;
+	return $name ? $name : null;
 }
 
 /**

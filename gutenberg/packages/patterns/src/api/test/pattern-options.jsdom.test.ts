@@ -209,7 +209,8 @@ it( 'leaves out blocks that do not belong to the pattern', () => {
 	const blocks = getPatternBlocks( [
 		create( 'core/group', [
 			create( 'core/buttons', [ create( 'core/button' ) ], {
-				slot: true,
+				name: 'Buttons',
+				slot: { type: 'free' },
 			} ),
 			create( 'core/block', [ create( 'core/heading' ) ] ),
 			create( 'core/paragraph' ),

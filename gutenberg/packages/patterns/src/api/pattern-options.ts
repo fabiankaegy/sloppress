@@ -16,7 +16,13 @@ import {
 	type BlockAttribute,
 } from '@wordpress/blocks';
 import { cleanForSlug } from '@wordpress/url';
+import { privateApis as blockEditorPrivateApis } from '@wordpress/block-editor';
+import { unlock } from '../lock-unlock';
 import type { BlockMetadata } from '../types';
+
+const { getSlotDefinition } = unlock( blockEditorPrivateApis ) as {
+	getSlotDefinition: ( metadata: unknown ) => unknown;
+};
 
 type Attributes = Record< string, unknown >;
 
@@ -174,7 +180,7 @@ export function getPatternBlocks( blocks: Block[] ): Block[] {
 	return blocks.flatMap( ( block ) => [
 		block,
 		...( block.name === 'core/block' ||
-		( block.attributes.metadata as BlockMetadata | undefined )?.slot
+		getSlotDefinition( block.attributes.metadata )
 			? []
 			: getPatternBlocks( block.innerBlocks ) ),
 	] );

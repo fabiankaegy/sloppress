@@ -14,16 +14,17 @@ import {
 	createPatternInstance,
 	getOptionValue,
 	getPatternOptions,
+	getSlotsOutsideLimits,
 } from '../instance';
 
 const PATTERN = `<!-- wp:box {"color":"white","backgroundColor":"base","metadata":{"options":{"tone":{"label":"Tone","choices":[{"value":"light","label":"Light"},{"value":"dark","label":"Dark","attributes":{"backgroundColor":"contrast","color":null}}]}}}} -->
 <!-- wp:label {"text":"Label","metadata":{"options":{"label":{"choices":[{"value":"show"},{"value":"hide","hidden":true}]}}}} /-->
 
-<!-- wp:box {"metadata":{"name":"Cards","slot":{}}} -->
+<!-- wp:box {"metadata":{"name":"Cards","slot":{"type":"free"}}} -->
 <!-- wp:label {"text":"Default","metadata":{"options":{"ignored":{"choices":[{"value":"a"}]}}}} /-->
 <!-- /wp:box -->
 
-<!-- wp:box {"metadata":{"name":"More","slot":true}} /-->
+<!-- wp:box {"metadata":{"name":"Box","slot":{"type":"free","name":"More"}}} /-->
 <!-- /wp:box -->`;
 
 const texts = ( blocks: Block[] ): unknown[] =>
@@ -39,13 +40,13 @@ const edit = (
 ): Block[] =>
 	blocks.map( ( block ) => {
 		const { slot, name } = ( block.attributes.metadata ?? {} ) as {
-			slot?: unknown;
+			slot?: { name?: string };
 			name: string;
 		};
 		return {
 			...block,
 			innerBlocks: slot
-				? callback( block.innerBlocks, name )
+				? callback( block.innerBlocks, slot.name ?? name )
 				: edit( block.innerBlocks, callback ),
 		};
 	} );
@@ -236,5 +237,60 @@ describe( 'pattern instances', () => {
 		expect( block.innerBlocks ).toEqual( [] );
 		expect( block.isValid ).toBe( true );
 		expect( serialize( [ block ] ) ).toBe( content );
+	} );
+
+	it.each( [
+		[
+			'a block',
+			'<!-- wp:label {"text":"First"} /-->',
+			{
+				allowedBlocks: [ 'core/label' ],
+				item: expect.objectContaining( {
+					attributes: { text: 'First' },
+				} ),
+			},
+		],
+		[
+			'a pattern from code',
+			'<!-- wp:block {"ref":"theme/card"} /-->',
+			{ allowedPatterns: [ 'theme/card' ] },
+		],
+	] )( 'repeats the first item of the pattern: %s', ( _, item, expected ) => {
+		const define = ( slot: object ) =>
+			parse(
+				`<!-- wp:box ${ JSON.stringify( {
+					metadata: { name: 'Items', slot },
+				} ) } -->${ item }<!-- /wp:box -->`
+			);
+		const getSlot = ( blocks: Block[] ) =>
+			(
+				applyPatternInstance( blocks, undefined, { Items: [] } )[ 0 ]
+					.attributes.metadata as { slot: object }
+			 ).slot;
+
+		const slot = { type: 'repeat', min: 0 };
+		expect( getSlot( define( slot ) ) ).toEqual( { ...slot, ...expected } );
+
+		// A list says it better.
+		const listed = { ...slot, allowedBlocks: [ 'core/box' ] };
+		expect( getSlot( define( listed ) ) ).toEqual( listed );
+	} );
+
+	it( 'finds the slots that are outside of their limits', () => {
+		const [ box ] = parse(
+			'<!-- wp:box --><!-- wp:box {"metadata":{"name":"Items","slot":{"type":"repeat","min":2,"max":3}}} /--><!-- /wp:box -->'
+		);
+		const { innerBlocks: labels } = parse(
+			`<!-- wp:box -->${ '<!-- wp:label /-->'.repeat( 4 ) }<!-- /wp:box -->`
+		)[ 0 ];
+		const check = ( count: number ) =>
+			getSlotsOutsideLimits(
+				applyPatternInstance( [ box ], undefined, {
+					Items: labels.slice( 0, count ),
+				} )
+			);
+		expect( check( 1 ) ).toEqual( [ { name: 'Items', min: 2 } ] );
+		expect( check( 2 ) ).toEqual( [] );
+		expect( check( 4 ) ).toEqual( [ { name: 'Items', max: 3 } ] );
 	} );
 } );

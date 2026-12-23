@@ -370,6 +370,7 @@ function ReusableBlockEdit( {
 					<PatternInstanceControls
 						clientId={ clientId }
 						patternBlocks={ patternBlocks }
+						blocks={ blocks }
 						attributes={ attributes }
 						setAttributes={ setAttributes }
 					/>

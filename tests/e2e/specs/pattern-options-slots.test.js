@@ -25,7 +25,7 @@ const getPlugin = ( id ) => `<?php
 		register_block_pattern( 'e2e/cards-${ id }', array(
 			'title'   => 'Section ${ id }',
 			'synced'  => true,
-			'content' => '<!-- wp:group {"metadata":{"name":"Cards","slot":{"allowedPatterns":["e2e/card-${ id }"]}},"className":"cards"} --><div class="wp-block-group cards"><!-- wp:block {"ref":"e2e/card-${ id }","content":{"Title":{"content":"Example"}}} /--></div><!-- /wp:group -->',
+			'content' => '<!-- wp:group {"metadata":{"name":"Cards","slot":{"type":"repeat","max":2}},"className":"cards"} --><div class="wp-block-group cards"><!-- wp:block {"ref":"e2e/card-${ id }","content":{"Title":{"content":"Example"}}} /--></div><!-- /wp:group -->',
 		) );
 		register_block_pattern( 'e2e/plain-${ id }', array(
 			'title'   => 'Plain ${ id }',
@@ -90,6 +90,10 @@ test.describe( 'Options and slots of synced patterns', () => {
 			.getByRole( 'button', { name: `Add Card ${ id }` } )
 			.click();
 		await expect( titles ).toHaveText( [ 'Example', 'Card title' ] );
+		// Two are the maximum.
+		await expect(
+			editor.canvas.getByRole( 'button', { name: `Add Card ${ id }` } )
+		).toBeHidden();
 
 		await titles.nth( 1 ).click();
 		await page.keyboard.press( 'ControlOrMeta+a' );
@@ -313,5 +317,92 @@ test.describe( 'Options and slots of synced patterns', () => {
 		await expect( page.locator( '.wp-block-group.is-dark' ) ).toContainText(
 			'Default text and mine'
 		);
+	} );
+
+	test( 'limits the number of items in a slot', async ( {
+		admin,
+		editor,
+		page,
+		postFactory,
+	} ) => {
+		const { id: postId } = await postFactory.create( {
+			title: 'Limits',
+			status: 'publish',
+			content: `<!-- wp:block {"ref":"e2e/plain-${ id }"} /-->`,
+		} );
+		await admin.editPost( postId );
+		const instance = editor.canvas
+			.getByRole( 'document', { name: 'Block: Pattern' } )
+			.first();
+		await editor.selectBlocks( instance );
+		await editor.clickBlockToolbarButton( 'Edit original' );
+		await editor.openDocumentSettingsSidebar();
+		const settings = page.getByRole( 'region', { name: 'Editor settings' } );
+		await editor.selectBlocks(
+			editor.canvas.getByRole( 'document', { name: 'Block: Group' } ).nth( 1 )
+		);
+		await settings
+			.getByRole( 'button', { name: 'Pattern instances options' } )
+			.click();
+		await page.getByRole( 'menuitemcheckbox', { name: 'Slot' } ).click();
+		await page.keyboard.press( 'Escape' );
+
+		await settings.getByRole( 'radio', { name: 'Repeated items' } ).click();
+		const minimum = settings.getByRole( 'spinbutton', { name: 'Minimum' } );
+		const maximum = settings.getByRole( 'spinbutton', { name: 'Maximum' } );
+		await maximum.fill( '3' );
+		await minimum.fill( '4' );
+		await expect(
+			settings.getByText( 'This is more than the maximum.' )
+		).toBeVisible();
+		await maximum.focus();
+		await expect( minimum ).toHaveValue( '' );
+		await minimum.fill( '2' );
+		await maximum.focus();
+		await expect
+			.poll( () => editor.getEditedPostContent() )
+			.toContain( '"slot":{"type":"repeat","min":2,"max":3}' );
+		await page
+			.getByRole( 'region', { name: 'Editor top bar' } )
+			.getByRole( 'button', { name: 'Save', exact: true } )
+			.click();
+		await expect(
+			page.getByRole( 'button', { name: 'Dismiss this notice' } ).first()
+		).toBeVisible();
+
+		// The pattern has one item, so the instance needs another one.
+		await admin.editPost( postId );
+		await editor.selectBlocks( instance );
+		const notice = settings.getByText( '“Content” needs at least 2 items.' );
+		await expect( notice ).toBeVisible();
+		const items = editor.canvas.getByText( 'Default text' );
+		const add = editor.canvas.getByRole( 'button', {
+			name: 'Add Paragraph',
+		} );
+		await add.click();
+		await expect( items ).toHaveCount( 2 );
+		await editor.selectBlocks( instance );
+		await expect( notice ).toBeHidden();
+		await add.click();
+		await expect( items ).toHaveCount( 3 );
+		await expect( add ).toBeHidden();
+
+		const removeLast = async () => {
+			await editor.selectBlocks( items.last() );
+			await editor.clickBlockToolbarButton( 'Options' );
+		};
+		await removeLast();
+		await expect(
+			page.getByRole( 'menuitem', { name: 'Duplicate' } )
+		).toBeHidden();
+		await page.getByRole( 'menuitem', { name: 'Delete' } ).click();
+		await expect( items ).toHaveCount( 2 );
+		await removeLast();
+		await expect(
+			page.getByRole( 'menuitem', { name: 'Duplicate' } )
+		).toBeVisible();
+		await expect(
+			page.getByRole( 'menuitem', { name: 'Delete' } )
+		).toBeHidden();
 	} );
 } );

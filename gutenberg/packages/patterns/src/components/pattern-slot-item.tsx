@@ -1,4 +1,7 @@
-import { store as blockEditorStore } from '@wordpress/block-editor';
+import {
+	privateApis as blockEditorPrivateApis,
+	store as blockEditorStore,
+} from '@wordpress/block-editor';
 import { store as blocksStore } from '@wordpress/blocks';
 import { __experimentalToolsPanelItem as ToolsPanelItem } from '@wordpress/components';
 import { useDispatch, useSelect } from '@wordpress/data';
@@ -6,6 +9,7 @@ import { useMemo, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import {
 	InputControl,
+	RadioGroupControl,
 	SearchableChipSelectControl,
 	Stack,
 	SwitchControl,
@@ -15,8 +19,23 @@ import { unlock } from '../lock-unlock';
 import type { BlockMetadata } from '../types';
 import type { PatternOptionsProps } from './types';
 
-// `true` is a slot without limits.
-type Slot = true | { allowedBlocks?: string[]; allowedPatterns?: string[] };
+interface Slot {
+	type: 'free' | 'repeat';
+	name?: string;
+	allowedBlocks?: string[];
+	allowedPatterns?: string[];
+	min?: number;
+	max?: number;
+}
+
+const { getSlotDefinition, getSlotLimits } = unlock(
+	blockEditorPrivateApis
+) as {
+	getSlotDefinition: (
+		metadata: unknown
+	) => { name: string; slot: Slot } | undefined;
+	getSlotLimits: ( slot: Slot ) => { min: number; max: number };
+};
 
 interface Pattern {
 	name: string;
@@ -31,6 +50,54 @@ interface Pattern {
 const PATTERN = 'pattern:';
 const BLOCK = 'block:';
 
+/**
+ * A field for a number. It applies when it loses focus, so that a number with several
+ * digits is one change.
+ *
+ * @param props             Component props.
+ * @param props.label       Label of the field.
+ * @param props.placeholder What an empty field means.
+ * @param props.value       The number, if there is one.
+ * @param props.getError    Returns what is wrong with a number, if anything.
+ * @param props.onChange    Called with the new number, or `undefined` for an empty field.
+ */
+function LimitControl( {
+	label,
+	placeholder,
+	value,
+	getError,
+	onChange,
+}: {
+	label: string;
+	placeholder: string;
+	value?: number;
+	getError: ( value: number ) => string | undefined;
+	onChange: ( value?: number ) => void;
+} ) {
+	const [ text, setText ] = useState< string >();
+	const number = text ? Math.max( 0, parseInt( text, 10 ) ) : undefined;
+	const error = number !== undefined ? getError( number ) : undefined;
+
+	return (
+		<InputControl
+			type="number"
+			min={ 0 }
+			step={ 1 }
+			label={ label }
+			placeholder={ placeholder }
+			description={ error }
+			value={ text ?? String( value ?? '' ) }
+			onValueChange={ setText }
+			onBlur={ () => {
+				setText( undefined );
+				if ( text !== undefined && ! error && number !== value ) {
+					onChange( number );
+				}
+			} }
+		/>
+	);
+}
+
 function SlotSettings( {
 	name,
 	slot,
@@ -40,7 +107,7 @@ function SlotSettings( {
 	name: string;
 	slot: Slot;
 	takenNames: string[];
-	onChange: ( metadata: { name?: string; slot?: Slot } ) => void;
+	onChange: ( name: string, slot: Slot ) => void;
 } ) {
 	const [ editedName, setEditedName ] = useState( name );
 	const { blockTypes, patterns } = useSelect(
@@ -79,10 +146,9 @@ function SlotSettings( {
 		],
 		[ blockTypes, patterns ]
 	);
-	const limits = slot === true ? {} : slot;
 	const value = [
-		...( limits.allowedPatterns ?? [] ).map( ( item ) => PATTERN + item ),
-		...( limits.allowedBlocks ?? [] ).map( ( item ) => BLOCK + item ),
+		...( slot.allowedPatterns ?? [] ).map( ( item ) => PATTERN + item ),
+		...( slot.allowedBlocks ?? [] ).map( ( item ) => BLOCK + item ),
 	].map(
 		( item ) =>
 			items.find( ( { value: known } ) => known === item ) ?? {
@@ -93,6 +159,10 @@ function SlotSettings( {
 	);
 
 	const isTaken = takenNames.includes( editedName.trim() );
+	const isRepeat = slot.type === 'repeat';
+	const limits = getSlotLimits( slot );
+	const change = ( changes: Partial< Slot > ) =>
+		onChange( name, { ...slot, ...changes } );
 
 	return (
 		<>
@@ -112,15 +182,70 @@ function SlotSettings( {
 					if ( ! nextName || isTaken ) {
 						setEditedName( name );
 					} else if ( nextName !== name ) {
-						onChange( { name: nextName, slot } );
+						onChange( nextName, slot );
 					}
 				} }
 			/>
+			<RadioGroupControl
+				label={ __( 'Content' ) }
+				value={ slot.type }
+				onValueChange={ ( type ) =>
+					change( {
+						type: type as Slot[ 'type' ],
+						// Only items are counted.
+						min: undefined,
+						max: undefined,
+					} )
+				}
+				items={ [
+					{
+						value: 'free',
+						label: __( 'Any blocks' ),
+					},
+					{
+						value: 'repeat',
+						label: __( 'Repeated items' ),
+						description: __(
+							'For example, the cards of a grid. A button adds another one.'
+						),
+					},
+				] }
+			/>
+			{ isRepeat && (
+				<div className="patterns-pattern-slot-item__limits">
+					<LimitControl
+						label={ __( 'Minimum' ) }
+						placeholder="1"
+						value={ slot.min }
+						getError={ ( min ) =>
+							min > limits.max
+								? __( 'This is more than the maximum.' )
+								: undefined
+						}
+						onChange={ ( min ) => change( { min } ) }
+					/>
+					<LimitControl
+						label={ __( 'Maximum' ) }
+						placeholder={ __( 'No limit' ) }
+						value={ slot.max }
+						getError={ ( max ) =>
+							max < Math.max( limits.min, 1 )
+								? __( 'This is less than the minimum.' )
+								: undefined
+						}
+						onChange={ ( max ) => change( { max } ) }
+					/>
+				</div>
+			) }
 			<SearchableChipSelectControl
 				label={ __( 'Allowed blocks and patterns' ) }
-				description={ __(
-					'Leave this empty to allow everything. With a single pattern, people get a button that adds another one.'
-				) }
+				description={
+					isRepeat
+						? __(
+								'Leave this empty to repeat the first block in here.'
+							)
+						: __( 'Leave this empty to allow everything.' )
+				}
 				items={ items }
 				value={ value }
 				onValueChange={ ( next ) => {
@@ -134,21 +259,9 @@ function SlotSettings( {
 							);
 						return names.length ? names : undefined;
 					};
-					const allowedPatterns = getNames( PATTERN );
-					const allowedBlocks = getNames( BLOCK );
-					onChange( {
-						name,
-						slot:
-							allowedPatterns || allowedBlocks
-								? {
-										...( allowedPatterns && {
-											allowedPatterns,
-										} ),
-										...( allowedBlocks && {
-											allowedBlocks,
-										} ),
-									}
-								: true,
+					change( {
+						allowedPatterns: getNames( PATTERN ),
+						allowedBlocks: getNames( BLOCK ),
 					} );
 				} }
 			/>
@@ -191,35 +304,37 @@ export default function PatternSlotItem( {
 	);
 
 	const patternBlocks = getPatternBlocks( blocks );
+	const metadata = attributes.metadata ?? {};
+	const definition = getSlotDefinition( metadata );
+	const definedSlot = metadata.slot as Partial< Slot > | string | undefined;
+
 	if (
 		! isContainer ||
+		// This panel cannot show other types of slots, so it leaves them alone.
+		( ! definition &&
+			( typeof definedSlot === 'string' || definedSlot?.type ) ) ||
 		// Slots cannot be nested.
 		! patternBlocks.some( ( block ) => block.clientId === clientId )
 	) {
 		return null;
 	}
 
-	const metadata = attributes.metadata ?? {};
-	const slot = metadata.slot as Slot | false | undefined;
-	const takenNames = patternBlocks.flatMap( ( block ) => {
-		const other = block.attributes.metadata as BlockMetadata | undefined;
-		return block.clientId !== clientId && other?.slot && other.name
-			? other.name
-			: [];
-	} );
+	const takenNames = patternBlocks.flatMap( ( block ) =>
+		block.clientId === clientId
+			? []
+			: ( getSlotDefinition( block.attributes.metadata )?.name ?? [] )
+	);
 
-	const update = ( changes: { name?: string; slot?: Slot } ) => {
-		const { slot: previous, ...others } = metadata;
-		updateBlockAttributes( clientId, {
-			metadata: { ...others, ...changes },
-		} );
+	const update = ( nextMetadata: BlockMetadata ) => {
+		updateBlockAttributes( clientId, { metadata: nextMetadata } );
 		// Each change is a step to undo.
 		__unstableMarkLastChangeAsPersistent();
 	};
 
 	const toggle = ( isSlot: boolean ) => {
 		if ( ! isSlot ) {
-			update( {} );
+			const { slot, ...others } = metadata;
+			update( others );
 			return;
 		}
 		const base = metadata.name || __( 'Content' );
@@ -227,14 +342,18 @@ export default function PatternSlotItem( {
 		for ( let index = 2; takenNames.includes( name ); index++ ) {
 			name = `${ base } ${ index }`;
 		}
-		update( { name, slot: true } );
+		update( {
+			...metadata,
+			name,
+			slot: { ...( definedSlot as object ), type: 'free' },
+		} );
 	};
 
 	return (
 		<ToolsPanelItem
 			label={ __( 'Slot' ) }
 			panelId={ clientId }
-			hasValue={ () => !! slot }
+			hasValue={ () => !! definition }
 			onSelect={ () => toggle( true ) }
 			onDeselect={ () => toggle( false ) }
 		>
@@ -244,17 +363,25 @@ export default function PatternSlotItem( {
 					description={ __(
 						'Each instance can have its own blocks in here. The ones that are here now are the default.'
 					) }
-					checked={ !! slot }
+					checked={ !! definition }
 					onCheckedChange={ toggle }
 				/>
-				{ !! slot && (
+				{ definition && (
 					<SlotSettings
 						// Starts over when the name changes elsewhere.
-						key={ metadata.name }
-						name={ metadata.name ?? '' }
-						slot={ slot }
+						key={ definition.name }
+						name={ definition.name }
+						slot={ definition.slot }
 						takenNames={ takenNames }
-						onChange={ update }
+						onChange={ ( name, slot ) => {
+							// The slot can have its own name, apart from the block.
+							const { name: ownName, ...others } = slot;
+							update(
+								ownName
+									? { ...metadata, slot: { ...slot, name } }
+									: { ...metadata, name, slot: others }
+							);
+						} }
 					/>
 				) }
 			</Stack>

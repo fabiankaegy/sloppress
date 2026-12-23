@@ -5,7 +5,7 @@ import type {
 	Ref,
 	RefCallback,
 } from 'react';
-import type { BlockType } from '@wordpress/blocks';
+import type { Block, BlockType } from '@wordpress/blocks';
 import type { Layout } from '../../layouts/types';
 import type { UseBlockSyncProps } from '../provider/types';
 import type { BlockTemplate } from '../../store/types';
@@ -16,6 +16,7 @@ import type { BlockTemplate } from '../../store/types';
 export interface DirectInsertBlock {
 	name: string;
 	attributes?: Record< string, unknown >;
+	innerBlocks?: Block[];
 }
 
 /**
