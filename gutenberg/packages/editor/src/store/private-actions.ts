@@ -1,5 +1,6 @@
 import { store as coreStore } from '@wordpress/core-data';
 import { store as blockEditorStore } from '@wordpress/block-editor';
+import { speak } from '@wordpress/a11y';
 import { __, _x, sprintf } from '@wordpress/i18n';
 import { store as noticesStore } from '@wordpress/notices';
 import { store as preferencesStore } from '@wordpress/preferences';
@@ -17,6 +18,7 @@ import {
 import { unlock } from '../lock-unlock';
 import { BROWSER_BACKUP_NOTICE_ID, STORE_NAME } from './constants';
 import type {
+	EditingView,
 	EditorThunkArgs,
 	PostRecord,
 	RestorableFields,
@@ -1209,3 +1211,61 @@ export function registerWelcomeGuide() {
 export function unregisterWelcomeGuide() {
 	return { type: 'UNREGISTER_WELCOME_GUIDE' };
 }
+
+/**
+ * Adds a view to the modes that people can edit the page in, for example one
+ * with the fields of a post. Its name is the one that `getEditorMode()` returns
+ * while the view is shown, and that `switchEditorMode()` gets to show it.
+ *
+ * @param view The view.
+ */
+export function registerEditingView( view: EditingView ) {
+	return { type: 'REGISTER_EDITING_VIEW', view };
+}
+
+/**
+ * Removes a view, for example because the current post does not have it.
+ *
+ * @param name The name of the view.
+ */
+export function unregisterEditingView( name: string ) {
+	return { type: 'UNREGISTER_EDITING_VIEW', name };
+}
+
+/**
+ * Switches the whole page to the Write or Design mode, and remembers the choice
+ * of the user, or to a registered view.
+ *
+ * @param name The mode, or the name of the view.
+ */
+export const switchEditingView =
+	( name: string ) =>
+	( { select, dispatch, registry }: EditorThunkArgs ) => {
+		const isView = ( viewName: string ) =>
+			select
+				.getEditingViews()
+				.some( ( view: EditingView ) => view.name === viewName );
+
+		if ( isView( name ) ) {
+			dispatch.switchEditorMode( name );
+			return;
+		}
+		if ( isView( select.getEditorMode() ) ) {
+			dispatch.switchEditorMode( 'visual' );
+		}
+		if ( ! select.canSwitchEditingMode() ) {
+			return;
+		}
+		unlock(
+			registry.dispatch( blockEditorStore )
+		).stopEditingContentOnlySection();
+		registry
+			.dispatch( preferencesStore )
+			.set( 'core', 'editingMode', name );
+		speak(
+			name === 'design'
+				? __( 'Design mode. You can edit layout and styles.' )
+				: __( 'Write mode. You can edit the content of patterns.' ),
+			'assertive'
+		);
+	};

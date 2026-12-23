@@ -281,6 +281,7 @@ export interface AutoRegisterControlsProps {
  * The section editing state of a block, and the actions that change it.
  */
 export interface ContentOnlySectionEdit {
+	canEditSections: boolean;
 	isSectionBlock: boolean;
 	isWithinSection: boolean;
 	isWithinEditedSection: boolean;

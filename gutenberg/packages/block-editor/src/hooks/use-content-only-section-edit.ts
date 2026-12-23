@@ -14,6 +14,7 @@ export default function useContentOnlySectionEdit(
 	clientId: string
 ): ContentOnlySectionEdit {
 	const {
+		canEditSections,
 		isSectionBlock,
 		isWithinSection,
 		isWithinEditedSection,
@@ -26,6 +27,7 @@ export default function useContentOnlySectionEdit(
 				getParentSectionBlock,
 				getEditedContentOnlySection,
 				isWithinEditedContentOnlySection,
+				getSettings,
 			} = unlock< BlockEditorThunkArgs[ 'select' ] >(
 				select( blockEditorStore )
 			);
@@ -33,6 +35,8 @@ export default function useContentOnlySectionEdit(
 			const editedSection = getEditedContentOnlySection();
 
 			return {
+				canEditSections:
+					getSettings().canEditContentOnlySections !== false,
 				isSectionBlock: _isSectionBlock( clientId ),
 				isWithinSection:
 					_isSectionBlock( clientId ) ||
@@ -51,6 +55,7 @@ export default function useContentOnlySectionEdit(
 		unlock< BlockEditorThunkArgs[ 'dispatch' ] >( blockEditorActions );
 
 	return {
+		canEditSections,
 		isSectionBlock,
 		isWithinSection,
 		isWithinEditedSection,

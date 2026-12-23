@@ -2,6 +2,7 @@ import { __, _x } from '@wordpress/i18n';
 import {
 	getBlockType,
 	getUnregisteredTypeHandlerName,
+	privateApis as blocksPrivateApis,
 	store as blocksStore,
 } from '@wordpress/blocks';
 import { __unstableMotion as motion } from '@wordpress/components';
@@ -50,6 +51,8 @@ import type {
 	StyleStateInspectorSlotsProps,
 } from './types';
 import type { BlockStyleState } from '../../hooks/types';
+
+const { isContentBlock } = unlock( blocksPrivateApis );
 
 function StyleInspectorSlots( {
 	showAdvancedControls = true,
@@ -266,6 +269,8 @@ function BlockInspector() {
 			const {
 				getClientIdsOfDescendants,
 				getBlockEditingMode,
+				getBlockName,
+				isContentItem,
 				shouldRenderBlockListView,
 			} = unlock( select( blockEditorStore ) );
 
@@ -289,7 +294,10 @@ function BlockInspector() {
 			return descendants.filter( ( current: string ) => {
 				return (
 					! listViewDescendants.has( current ) &&
-					getBlockEditingMode( current ) === 'contentOnly'
+					getBlockEditingMode( current ) === 'contentOnly' &&
+					// Containers are only useful here to tell items apart.
+					( isContentBlock( getBlockName( current ) ) ||
+						isContentItem( current ) )
 				);
 			} );
 		},
