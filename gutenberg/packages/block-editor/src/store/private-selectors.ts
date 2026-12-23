@@ -1164,6 +1164,7 @@ export function getInsertionPoint( state: State ) {
  * A block is considered hidden anywhere if:
  * - blockVisibility is false (hidden everywhere)
  * - blockVisibility.viewport has any available viewport set to false (hidden at specific screen sizes)
+ * - blockVisibility.whenEmpty is false (hidden when the fields it shows are empty)
  *
  * @param state    Global application state.
  * @param clientId Client ID of the block.
@@ -1180,7 +1181,7 @@ export const isBlockHiddenAnywhere = ( state: State, clientId: string ) => {
 	const blockVisibility = attributes?.metadata?.blockVisibility as
 		Exclude< BlockVisibility, true > | undefined;
 
-	if ( blockVisibility === false ) {
+	if ( blockVisibility === false || blockVisibility?.whenEmpty === false ) {
 		return true;
 	}
 

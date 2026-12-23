@@ -1,26 +1,18 @@
 import { useSelect, useRegistry } from '@wordpress/data';
 import { store as blockEditorStore } from '@wordpress/block-editor';
 import { useEffect, useRef } from '@wordpress/element';
-import { store as editorStore } from '../../store';
-import { unlock } from '../../lock-unlock';
-import usePostContentBlockTypes from './use-post-content-block-types';
+import usePostContentBlockIds from './use-post-content-block-ids';
 
 /**
  * Component that when rendered, makes it so that the site editor allows only
  * page content to be edited.
  */
 export default function DisableNonPageContentBlocks() {
-	const postContentBlockTypes = usePostContentBlockTypes();
-	const { contentOnlyIds, templateParts } = useSelect(
-		( select ) => {
-			const { getPostBlocksByName } = unlock( select( editorStore ) );
-			const { getBlocksByName } = select( blockEditorStore );
-			return {
-				contentOnlyIds: getPostBlocksByName( postContentBlockTypes ),
-				templateParts: getBlocksByName( 'core/template-part' ),
-			};
-		},
-		[ postContentBlockTypes ]
+	const contentOnlyIds = usePostContentBlockIds();
+	const templateParts = useSelect(
+		( select ) =>
+			select( blockEditorStore ).getBlocksByName( 'core/template-part' ),
+		[]
 	);
 	// This is a separate `useSelect` because `templatePartChildren` is
 	// derived via flatMap, which always produces a new array. Combining it

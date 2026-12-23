@@ -152,6 +152,17 @@ abstract class WP_REST_Meta_Fields {
 			$value = $meta[ $name ];
 
 			/*
+			 * The editor sends every field when one of them changes. Do not refuse the
+			 * request because of a field that the user cannot edit and did not change.
+			 */
+			if (
+				! current_user_can( "edit_{$this->get_meta_type()}_meta", $object_id, $meta_key )
+				&& $this->is_response_value( $object_id, $name, $value )
+			) {
+				continue;
+			}
+
+			/*
 			 * A null value means reset the field, which is essentially deleting it
 			 * from the database and then relying on the default value.
 			 *
@@ -217,6 +228,42 @@ abstract class WP_REST_Meta_Fields {
 		}
 
 		return null;
+	}
+
+	/**
+	 * Retrieves the names of the fields that the current user can edit on an object.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $object_id Object ID to check the fields of.
+	 * @return string[] Field names, as exposed in the REST API.
+	 */
+	public function get_editable_fields( $object_id ) {
+		$names = array();
+
+		foreach ( $this->get_registered_fields() as $meta_key => $args ) {
+			if ( current_user_can( "edit_{$this->get_meta_type()}_meta", $object_id, $meta_key ) ) {
+				$names[] = $args['name'];
+			}
+		}
+
+		return $names;
+	}
+
+	/**
+	 * Checks if a value is the one that a response has for the field.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int    $object_id Object ID the field belongs to.
+	 * @param string $name      Name for the field that is exposed in the REST API.
+	 * @param mixed  $value     The value provided by the user.
+	 * @return bool Whether the value is the same.
+	 */
+	private function is_response_value( $object_id, $name, $value ) {
+		$response = $this->get_value( $object_id, new WP_REST_Request() );
+
+		return array_key_exists( $name, $response ) && rest_are_values_equal( $response[ $name ], $value );
 	}
 
 	/**
