@@ -1,0 +1,128 @@
+@use "@wordpress/base-styles/breakpoints" as *;
+@use "@wordpress/base-styles/mixins" as *;
+@use "@wordpress/base-styles/variables" as *;
+
+$scale: 0.4;
+$margin: $grid-unit-30;
+$duration: 0.35s;
+
+.editor-fields-view {
+	position: relative;
+	flex: 1 1 0;
+	min-height: 0;
+	overflow: clip;
+	container-type: inline-size;
+	background-color: var(--wpds-color-background-surface-neutral);
+	color: var(--wpds-color-foreground-content-neutral);
+
+	&[hidden] {
+		display: none;
+	}
+}
+
+.editor-fields-view__fields {
+	@include reset;
+	position: absolute;
+	inset: 0;
+	overflow: auto;
+	padding: $margin;
+	font-size: var(--wpds-typography-font-size-md);
+	line-height: $default-line-height;
+
+	form {
+		max-width: 640px;
+		margin-inline: auto;
+	}
+
+	// The canvas covers the fields in the end.
+	.editor-fields-view:not(.is-active) & {
+		visibility: hidden;
+
+		@media not (prefers-reduced-motion) {
+			transition: visibility 0s $duration;
+		}
+	}
+}
+
+.editor-fields-view__canvas,
+.editor-fields-view__canvas-content {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.editor-fields-view__canvas {
+	height: 100%;
+	transform-origin: top right;
+
+	@media not (prefers-reduced-motion) {
+		transition: transform $duration cubic-bezier(0.32, 0.72, 0, 1);
+		transition-property: transform, border-radius, height;
+		// The height only changes while nobody can see it: before the canvas
+		// gets smaller, and after it got larger.
+		transition-duration: $duration, $duration, 0s;
+		transition-delay: 0s, 0s, $duration;
+	}
+}
+
+// There is only room for the form.
+.editor-fields-view.is-active .editor-fields-view__canvas {
+	visibility: hidden;
+}
+
+@container (min-width: 780px) {
+	.editor-fields-view__fields {
+		inset-inline-end: calc(#{$scale * 100%} + #{$margin});
+	}
+
+	// The canvas keeps its width and is scaled down, so that the page looks the
+	// same and nothing has to be laid out again for the animation.
+	.editor-fields-view.is-active .editor-fields-view__canvas {
+		visibility: visible;
+		height: calc((100% - #{2 * $margin}) / #{$scale});
+		transform: translate(-$margin, $margin) scale($scale);
+		border-radius: calc(var(--wpds-border-radius-lg) / #{$scale});
+		overflow: clip;
+		transition-delay: 0s;
+	}
+}
+
+.editor-fields-view__open-canvas {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	padding: 0;
+	border: 0;
+	border-radius: inherit;
+	background: none;
+	cursor: var(--wpds-cursor-control);
+	// The scale also applies to the lines.
+	outline: solid var(--wpds-color-stroke-surface-neutral);
+	outline-width: calc(1px / #{$scale});
+	outline-offset: calc(-1px / #{$scale});
+
+	&:hover {
+		outline-color: var(--wpds-color-stroke-interactive-neutral-strong);
+	}
+
+	&:focus-visible {
+		outline-width: calc(2px / #{$scale});
+		outline-offset: calc(-2px / #{$scale});
+		outline-color: var(--wpds-color-stroke-focus);
+	}
+}
+
+.editor-fields-view-toggle {
+	display: none;
+	margin-inline-start: $grid-unit;
+
+	@include break-medium() {
+		display: block;
+	}
+
+	// The size of the buttons next to it.
+	.editor-fields-view-toggle__control {
+		height: $button-size-compact;
+	}
+}

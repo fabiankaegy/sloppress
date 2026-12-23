@@ -19,10 +19,10 @@ import { unlock } from '@wordpress/routes-lock-unlock';
 import { Badge, Card } from '@wordpress/ui';
 import { useViewConfig } from '@wordpress/views';
 import type { ScreenData } from './screen-data';
-import { prepareFields, splitForm, withoutRequired } from './utils';
 import styles from './style.module.scss';
 
-const { usePostFields } = unlock( editorPrivateApis );
+const { usePostFields, prepareFields, splitForm, withoutRequired } =
+	unlock( editorPrivateApis );
 
 const EMPTY_FORM: Form = { fields: [] };
 const VIEW_CONFIG_FIELDS = [ 'form' ];

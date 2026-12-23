@@ -1,0 +1,171 @@
+import clsx from 'clsx';
+import { DataForm } from '@wordpress/dataviews';
+import { useDispatch, useSelect } from '@wordpress/data';
+import { useEvent } from '@wordpress/compose';
+import { useEffect, useRef } from '@wordpress/element';
+import { addFilter, removeFilter } from '@wordpress/hooks';
+import { __ } from '@wordpress/i18n';
+import { inertValue } from '@wordpress/react-inert-value';
+import type { ReactNode } from 'react';
+import { store as editorStore } from '../../store';
+import type { FieldsViewSetting } from '../../store/utils/fields-view';
+import { unlock } from '../../lock-unlock';
+import useFieldsForm from './use-fields-form';
+
+const LIVE_STATUSES = [ 'publish', 'private', 'future' ];
+
+function FieldsAndCanvas( {
+	setting,
+	mode,
+	children,
+}: {
+	setting: FieldsViewSetting;
+	mode: string;
+	children: ReactNode;
+} ) {
+	const isActive = mode === 'fields';
+	const { isReady, isValid, isValidDraft, formProps } =
+		useFieldsForm( setting );
+	const { switchEditorMode } = useDispatch( editorStore );
+	const { getCurrentPostAttribute, isCleanNewPost } =
+		useSelect( editorStore );
+	const formRef = useRef< HTMLFormElement >( null );
+	const canvasRef = useRef< HTMLDivElement >( null );
+	const hasErrorsToShowRef = useRef( false );
+
+	// Shows the message of each field and moves the focus to the first.
+	const showErrors = useEvent( () => {
+		if ( isActive && hasErrorsToShowRef.current ) {
+			hasErrorsToShowRef.current = false;
+			formRef.current?.reportValidity();
+		}
+	} );
+	useEffect( showErrors, [ isActive, showErrors ] );
+
+	// Only a draft can be saved while required fields are empty.
+	const checkFields = useEvent(
+		(
+			edits: Record< string, unknown >,
+			options?: { isAutosave?: boolean }
+		) => {
+			const savedStatus = getCurrentPostAttribute( 'status' ) as string;
+			const status = ( edits.status as string ) ?? savedStatus;
+			const isComplete =
+				LIVE_STATUSES.includes( status ) ||
+				( status === 'pending' && savedStatus !== 'pending' );
+			if (
+				options?.isAutosave ||
+				! isReady ||
+				( isComplete ? isValid : isValidDraft )
+			) {
+				return edits;
+			}
+
+			hasErrorsToShowRef.current = true;
+			if ( isActive ) {
+				showErrors();
+			} else {
+				switchEditorMode( 'fields' );
+			}
+			throw Object.assign(
+				new Error( __( 'Not saved. Check the marked fields.' ) ),
+				{ code: 'invalid_fields' }
+			);
+		}
+	);
+	useEffect( () => {
+		const hook = [ 'editor.preSavePost', 'core/fields-view' ] as const;
+		addFilter( ...hook, checkFields );
+		return () => {
+			removeFilter( ...hook );
+		};
+	}, [ checkFields ] );
+
+	const focusNewPost = useEvent( () => {
+		if ( isActive && isReady && isCleanNewPost() ) {
+			formRef.current
+				?.querySelector< HTMLElement >( 'input, textarea' )
+				?.focus();
+		}
+	} );
+	useEffect( focusNewPost, [ isReady, focusNewPost ] );
+
+	return (
+		<div
+			className={ clsx( 'editor-fields-view', {
+				'is-active': isActive,
+			} ) }
+			hidden={ mode === 'text' }
+		>
+			<div
+				className="editor-fields-view__fields"
+				inert={ inertValue( ! isActive ) }
+			>
+				<form
+					ref={ formRef }
+					noValidate
+					aria-label={ __( 'Fields' ) }
+					onSubmit={ ( event ) => event.preventDefault() }
+				>
+					{ isReady && <DataForm { ...formProps } /> }
+				</form>
+			</div>
+			<div className="editor-fields-view__canvas">
+				<div
+					ref={ canvasRef }
+					className="editor-fields-view__canvas-content"
+					inert={ inertValue( isActive ) }
+				>
+					{ children }
+				</div>
+				{ isActive && (
+					<button
+						type="button"
+						className="editor-fields-view__open-canvas"
+						aria-label={ __( 'Open the visual editor' ) }
+						onClick={ () => {
+							switchEditorMode( 'visual' );
+							// The button is gone after this.
+							window.requestAnimationFrame( () =>
+								canvasRef.current
+									?.querySelector( 'iframe' )
+									?.focus()
+							);
+						} }
+					/>
+				) }
+			</div>
+		</div>
+	);
+}
+
+/**
+ * Shows the fields of a post as a form, with the canvas as a small live preview
+ * next to it. In the visual mode, the canvas covers the form.
+ *
+ * The canvas stays mounted, so that switching keeps its state and is instant.
+ *
+ * @param props
+ * @param props.mode     The mode of the editor.
+ * @param props.children The canvas.
+ */
+export default function FieldsView( {
+	mode,
+	children,
+}: {
+	mode: string;
+	children: ReactNode;
+} ) {
+	const setting = useSelect(
+		( select ) => unlock( select( editorStore ) ).getFieldsView(),
+		[]
+	) as FieldsViewSetting | undefined;
+
+	return setting ? (
+		<FieldsAndCanvas setting={ setting } mode={ mode }>
+			{ children }
+		</FieldsAndCanvas>
+	) : (
+		children
+	);
+}
