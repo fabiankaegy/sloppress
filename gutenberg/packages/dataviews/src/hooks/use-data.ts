@@ -22,6 +22,22 @@ interface UseDataResult< Item > {
 	setVisibleEntries?: React.Dispatch< React.SetStateAction< number[] > >;
 }
 
+// Caches the positioned copy of a record, so an unchanged item keeps its
+// identity between renders.
+function withPosition< Item >(
+	cache: WeakMap< object, { position: number } >,
+	record: Item,
+	position: number
+): Item & { position: number } {
+	const cached = cache.get( record as object );
+	if ( cached && cached.position === position ) {
+		return cached as Item & { position: number };
+	}
+	const positioned = { ...record, position };
+	cache.set( record as object, positioned );
+	return positioned;
+}
+
 /**
  * Hook to manage data for DataViews.
  *
@@ -75,6 +91,10 @@ export default function useData< Item >( {
 
 	// Infinite scroll state.
 	const [ visibleEntries, setVisibleEntries ] = useState< number[] >( [] );
+
+	const [ positionedRecords ] = useState(
+		() => new WeakMap< object, { position: number } >()
+	);
 
 	// Store accumulated records in a ref for persistence across renders
 	const allLoadedRecordsRef = useRef< Item[] >( [] );
@@ -140,10 +160,7 @@ export default function useData< Item >( {
 			const startPosition = view.search ? 1 : ( view.startPosition ?? 1 );
 			const records = shownData.map( ( record, index ) => {
 				const position = startPosition + index;
-				return {
-					...record,
-					position,
-				};
+				return withPosition( positionedRecords, record, position );
 			} );
 			allLoadedRecordsRef.current = records;
 			return records;
@@ -162,10 +179,9 @@ export default function useData< Item >( {
 		// When there's an active search, always start from position 1 since
 		// search results are a filtered subset, not a paginated view.
 		const basePosition = view.search ? 1 : ( view.startPosition ?? 1 );
-		const newRecords = shownData.map( ( record, index ) => ( {
-			...record,
-			position: basePosition + index,
-		} ) );
+		const newRecords = shownData.map( ( record, index ) =>
+			withPosition( positionedRecords, record, basePosition + index )
+		);
 
 		if ( newRecords.length === 0 ) {
 			return prev;
@@ -255,6 +271,7 @@ export default function useData< Item >( {
 		visibleEntries,
 		selection,
 		getItemId,
+		positionedRecords,
 	] );
 
 	// When infinite scroll is disabled, preserve previous data while loading
@@ -264,10 +281,7 @@ export default function useData< Item >( {
 				? previousDataRef.current
 				: shownData;
 		return {
-			data: dataToReturn.map( ( item ) => ( {
-				...item,
-				position: undefined,
-			} ) ) as ( Item & { position?: number } )[],
+			data: dataToReturn as ( Item & { position?: number } )[],
 			paginationInfo:
 				isLoading && previousDataRef.current?.length
 					? previousPaginationInfoRef.current
