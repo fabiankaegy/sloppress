@@ -149,7 +149,7 @@ final class WP_Block_Markup_Validator {
 	 */
 	private function validate_block( array $block, string $path ): void {
 		if ( null === $block['blockName'] ) {
-			$this->add_problem( $path, 'html_outside_blocks', __( 'This HTML is not inside of a block, or the comment of its block is not valid.' ) );
+			$this->problems[] = array( 'path' => $path ) + self::get_problem( 'html_outside_blocks', __( 'This HTML is not inside of a block, or the comment of its block is not valid.' ) );
 			return;
 		}
 
@@ -157,28 +157,68 @@ final class WP_Block_Markup_Validator {
 		$this->validate_blocks( $block['innerBlocks'], "{$path}.innerBlocks" );
 
 		if ( null === $block['attrs'] ) {
-			$this->add_problem( "{$path}.attributes", 'ignored_attribute', __( 'The attributes are not valid JSON, so the editor removes them.' ) );
+			$this->problems[] = array( 'path' => "{$path}.attributes" ) + self::get_problem( 'ignored_attribute', __( 'The attributes are not valid JSON, so the editor removes them.' ) );
 		}
 
+		$inner_blocks = array_map( array( self::class, 'get_editor_block' ), $block['innerBlocks'] );
+		$result       = $this->read_block( $block, $inner_blocks );
+		if ( $result['problem'] ) {
+			$this->problems[] = array( 'path' => $path ) + $result['problem'];
+		} elseif ( isset( $this->versions[ $result['name'] ] ) ) {
+			$this->validate_comment_attributes( $result['comment_attributes'], $this->versions[ $result['name'] ][0]['attributes'], $path );
+		}
+	}
+
+	/**
+	 * Reads a block like the block editor does.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array   $block        Parsed block.
+	 * @param array[] $inner_blocks Its inner blocks, in the format of the editor.
+	 * @return array {
+	 *     What the editor knows about the block.
+	 *
+	 *     @type string     $name               Block name. The current one, if the block has an older name.
+	 *     @type array      $comment_attributes Attributes in the block comment.
+	 *     @type array      $attributes         Attributes in the comment and HTML, with default values.
+	 *     @type array|null $problem            Problem with a `code`, `message`, and `expected`, or null if there is none.
+	 *     @type array[]    $older_versions     Older versions that the editor migrates the block from, in their order.
+	 *                                          Each has the `version`, and its `attributes`.
+	 *     @type array      $older_attributes   Schemas of the attributes that any older version has.
+	 *     @type bool       $is_complete        Whether PHP was able to check every version that the editor checks.
+	 * }
+	 */
+	public function read_block( array $block, array $inner_blocks ): array {
 		list( $name, $attributes ) = WP_Block_Save_Functions::convert_legacy_block( $block['blockName'], $block['attrs'] ?? array() );
-		$block_type                = WP_Block_Type_Registry::get_instance()->get_registered( $name );
+
+		$result     = array(
+			'name'               => $name,
+			'comment_attributes' => $attributes,
+			'attributes'         => $attributes,
+			'problem'            => null,
+			'older_versions'     => array(),
+			'older_attributes'   => array(),
+			'is_complete'        => true,
+		);
+		$block_type = WP_Block_Type_Registry::get_instance()->get_registered( $name );
 		if ( ! $block_type ) {
-			$this->add_problem( $path, 'unknown_block', __( 'There is no block with this name.' ) );
-			return;
+			$result['problem'] = self::get_problem( 'unknown_block', __( 'There is no block with this name.' ) );
+			return $result;
 		}
 		if ( in_array( $name, WP_Block_Save_Functions::SPECIAL_BLOCKS, true ) ) {
-			return;
+			return $result;
 		}
 		if ( ! array_key_exists( $name, WP_Block_Save_Functions::BLOCKS ) ) {
-			$this->add_problem( $path, 'not_checked', __( 'This block can only be checked in the editor.' ) );
-			return;
+			$result['problem'] = self::get_problem( 'not_checked', __( 'This block can only be checked in the editor.' ) );
+			return $result;
 		}
 
 		$html = trim( $block['innerHTML'] );
 		$root = wp_is_valid_utf8( $html ) ? WP_Block_HTML_Node::parse( $html ) : null;
 		if ( ! $root ) {
-			$this->add_problem( $path, 'not_checked', __( 'This HTML can only be checked in the editor.' ) );
-			return;
+			$result['problem'] = self::get_problem( 'not_checked', __( 'This HTML can only be checked in the editor.' ) );
+			return $result;
 		}
 
 		if ( ! isset( $this->versions[ $name ] ) ) {
@@ -188,42 +228,53 @@ final class WP_Block_Markup_Validator {
 			);
 		}
 
-		$inner_blocks = array_map( array( self::class, 'get_editor_block' ), $block['innerBlocks'] );
-		$is_complete  = true;
-		$is_outdated  = $name !== $block['blockName'];
-		$difference   = null;
+		$result['older_attributes'] = array_merge( array(), ...array_column( array_slice( $this->versions[ $name ], 1 ), 'attributes' ) );
+
+		$is_outdated = $name !== $block['blockName'];
+		$difference  = null;
 		foreach ( $this->versions[ $name ] as $index => $version ) {
 			try {
 				// The editor only looks for an older version if it has to, or if that version asks for it.
-				if ( 0 < $index && null === $difference && ! ( isset( $version['isEligible'] ) && $version['isEligible']( $attributes, $inner_blocks ) ) ) {
-					continue;
+				if ( 0 < $index && null === $difference ) {
+					$context = array(
+						'blockNode' => array( 'innerHTML' => $html ),
+						'block'     => array( 'attributes' => $result['attributes'] ),
+					);
+					if ( ! isset( $version['isEligible'] ) || ! $version['isEligible']( $attributes, $inner_blocks, $context ) ) {
+						continue;
+					}
 				}
-				$result = $this->compare_version( $version, $attributes, $html, $root );
+				list( $version_attributes, $version_difference ) = $this->compare_version( $version, $attributes, $html, $root );
 			} catch ( LogicException $error ) {
-				$is_complete = false;
+				$result['is_complete'] = false;
 				continue;
 			} catch ( Throwable $error ) {
-				$result = array( 'message' => __( 'The block cannot be saved with these attributes.' ) );
+				$version_attributes = $attributes;
+				$version_difference = array( 'message' => __( 'The block cannot be saved with these attributes.' ) );
 			}
 
 			if ( 0 === $index ) {
-				$difference = $result;
-			} elseif ( null === $result ) {
-				$difference  = null;
-				$is_outdated = true;
-				break;
+				$result['attributes'] = $version_attributes;
+				$difference           = $version_difference;
+			} elseif ( null === $version_difference ) {
+				$result['attributes']       = $version_attributes;
+				$result['older_versions'][] = array(
+					'version'    => $version,
+					'attributes' => $version_attributes,
+				);
+				$difference                 = null;
+				$is_outdated                = true;
 			}
 		}
 
-		if ( ! $is_complete && ( null !== $difference || ! $is_outdated ) ) {
-			$this->add_problem( $path, 'not_checked', __( 'This block can only be checked in the editor.' ) );
+		if ( ! $result['is_complete'] && ( null !== $difference || ! $is_outdated ) ) {
+			$result['problem'] = self::get_problem( 'not_checked', __( 'This block can only be checked in the editor.' ) );
 		} elseif ( null !== $difference ) {
-			$this->add_problem( $path, 'invalid_markup', $difference['message'], $difference['expected'] ?? null );
+			$result['problem'] = self::get_problem( 'invalid_markup', $difference['message'], $difference['expected'] ?? null );
 		} elseif ( $is_outdated ) {
-			$this->add_problem( $path, 'outdated_markup', __( 'This is not the current markup of the block, but the editor reads it as an older version. The markup changes when someone opens and saves the post.' ) );
-		} else {
-			$this->validate_comment_attributes( $attributes, $this->versions[ $name ][0]['attributes'], $path );
+			$result['problem'] = self::get_problem( 'outdated_markup', __( 'This is not the current markup of the block, but the editor reads it as an older version. The markup changes when someone opens and saves the post.' ) );
 		}
+		return $result;
 	}
 
 	/**
@@ -245,25 +296,24 @@ final class WP_Block_Markup_Validator {
 	}
 
 	/**
-	 * Adds a problem.
+	 * Returns a problem without its path.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param string      $path     Where the block is.
 	 * @param string      $code     Problem code.
 	 * @param string      $message  Description.
 	 * @param string|null $expected Optional. The HTML that the block should have. Default null.
+	 * @return array{code: string, message: string, expected?: string} Problem.
 	 */
-	private function add_problem( string $path, string $code, string $message, ?string $expected = null ): void {
+	private static function get_problem( string $code, string $message, ?string $expected = null ): array {
 		$problem = array(
-			'path'    => $path,
 			'code'    => $code,
 			'message' => $message,
 		);
 		if ( null !== $expected ) {
 			$problem['expected'] = $expected;
 		}
-		$this->problems[] = $problem;
+		return $problem;
 	}
 
 	/**
@@ -287,7 +337,7 @@ final class WP_Block_Markup_Validator {
 			} else {
 				continue;
 			}
-			$this->add_problem( "{$path}.attributes.{$name}", 'ignored_attribute', $message );
+			$this->problems[] = array( 'path' => "{$path}.attributes.{$name}" ) + self::get_problem( 'ignored_attribute', $message );
 		}
 	}
 
@@ -300,9 +350,10 @@ final class WP_Block_Markup_Validator {
 	 * @param array              $comment_attributes Attributes in the block comment.
 	 * @param string             $html               HTML of the block.
 	 * @param WP_Block_HTML_Node $root               The same HTML, parsed.
-	 * @return array{message: string, expected: string}|null First difference, or null if there is none.
+	 * @return array{0: array, 1: array{message: string, expected: string}|null} Attributes of the block in this version,
+	 *                                                                          and the first difference or null.
 	 */
-	private function compare_version( array $version, array $comment_attributes, string $html, WP_Block_HTML_Node $root ): ?array {
+	private function compare_version( array $version, array $comment_attributes, string $html, WP_Block_HTML_Node $root ): array {
 		$attributes = array();
 		foreach ( $version['attributes'] as $name => $schema ) {
 			$value = self::get_attribute( $name, $schema, $comment_attributes, $html, $root );
@@ -313,15 +364,17 @@ final class WP_Block_Markup_Validator {
 
 		$expected = WP_Block_Save_Functions::save( $version, $attributes );
 		if ( null === self::compare_html( $html, $expected ) ) {
-			return null;
+			return array( $attributes, null );
 		}
 
-		$expected = WP_Block_Save_Functions::save( $version, self::fix_attributes( $attributes, $version, $html, $root ) );
-		$message  = self::compare_html( $html, $expected );
-		return null === $message ? null : array(
+		$attributes = self::fix_attributes( $attributes, $version, $html, $root );
+		$expected   = WP_Block_Save_Functions::save( $version, $attributes );
+		$message    = self::compare_html( $html, $expected );
+		$difference = null === $message ? null : array(
 			'message'  => $message,
 			'expected' => $expected,
 		);
+		return array( $attributes, $difference );
 	}
 
 	/**

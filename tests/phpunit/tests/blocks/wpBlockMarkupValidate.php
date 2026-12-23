@@ -116,6 +116,11 @@ class Tests_Blocks_wpBlockMarkupValidate extends WP_UnitTestCase {
 				'blocks[0] (core/heading)',
 				'outdated_markup',
 			),
+			'older default'                => array(
+				'<!-- wp:media-text --><div class="wp-block-media-text alignwide is-stacked-on-mobile"><figure class="wp-block-media-text__media"></figure><div class="wp-block-media-text__content"></div></div><!-- /wp:media-text -->',
+				'blocks[0] (core/media-text)',
+				'outdated_markup',
+			),
 			'older name'                   => array( '<!-- wp:text --><p>Hi</p><!-- /wp:text -->', 'blocks[0] (core/text)', 'outdated_markup' ),
 			'unknown attribute'            => array( '<!-- wp:paragraph {"nope":1} --><p>Hi</p><!-- /wp:paragraph -->', 'blocks[0] (core/paragraph).attributes.nope', 'ignored_attribute' ),
 			'attribute of the HTML'        => array( '<!-- wp:paragraph {"content":"Ho"} --><p>Hi</p><!-- /wp:paragraph -->', 'blocks[0] (core/paragraph).attributes.content', 'ignored_attribute' ),

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
 /**
- * Compiles the `save` functions of the core blocks, and of their older versions, to
- * `src/wp-includes/blocks/save.php`.
+ * Compiles the `save` functions of the core blocks, and their older versions with the
+ * `migrate` functions, to `src/wp-includes/blocks/save.php`.
  *
  * Blocks with code that cannot be compiled are left out, and listed in the output. The
  * PHPUnit tests in `tests/phpunit/tests/blocks/` fail when a block or version is left out.

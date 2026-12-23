@@ -13,8 +13,8 @@ declare( strict_types = 1 );
  * Core class used to register block-related abilities.
  *
  * Registers `core/block-markup-create`, which turns a list of blocks into the markup that
- * the content abilities take as `content`, and `core/block-markup-validate`, which checks
- * such markup.
+ * the content abilities take as `content`, `core/block-markup-validate`, which checks such
+ * markup, and `core/block-markup-update`, which updates older markup.
  *
  * @since 7.3.0
  *
@@ -32,6 +32,7 @@ final class WP_Abilities_Blocks {
 	public function register(): void {
 		$this->register_create();
 		$this->register_validate();
+		$this->register_update();
 	}
 
 	/**
@@ -170,6 +171,50 @@ final class WP_Abilities_Blocks {
 				),
 				'execute_callback'    => static function ( $input ) {
 					return array( 'problems' => WP_Block_Markup::validate( rest_sanitize_object( $input )['content'] ) );
+				},
+				'permission_callback' => static function (): bool {
+					return current_user_can( 'edit_posts' );
+				},
+				'meta'                => array(
+					'annotations' => array(
+						// The REST API runs read-only abilities with GET, and posts do not fit in a URL.
+						'readonly'    => false,
+						'destructive' => false,
+						'idempotent'  => true,
+					),
+					'public'      => true,
+				),
+			)
+		);
+	}
+
+	/**
+	 * Registers the `core/block-markup-update` ability.
+	 *
+	 * @since 7.3.0
+	 */
+	private function register_update(): void {
+		$content_schema = array(
+			'type'                 => 'object',
+			'additionalProperties' => false,
+			'required'             => array( 'content' ),
+			'properties'           => array(
+				'content' => array(
+					'type'        => 'string',
+					'description' => __( 'The block markup.' ),
+				),
+			),
+		);
+		wp_register_ability(
+			'core/block-markup-update',
+			array(
+				'label'               => __( 'Update Block Markup' ),
+				'description'         => __( 'Updates the blocks that `core/block-markup-validate` reports as `outdated_markup` to the current version, like the block editor does when someone opens and saves a post. Everything else stays the same, including blocks with another problem. Some old blocks also stay the same, because only the editor can update them. Does not save anything.' ),
+				'category'            => 'content',
+				'input_schema'        => $content_schema,
+				'output_schema'       => $content_schema,
+				'execute_callback'    => static function ( $input ) {
+					return array( 'content' => WP_Block_Markup::update( rest_sanitize_object( $input )['content'] ) );
 				},
 				'permission_callback' => static function (): bool {
 					return current_user_can( 'edit_posts' );

@@ -31,9 +31,11 @@ const NATIVE_FUNCTIONS = {
 	'@wordpress/i18n#__': 'translate',
 	'@wordpress/i18n#isRTL': 'is_rtl',
 	'@wordpress/i18n#sprintf': 'sprintf',
+	'@wordpress/blocks#createBlock': 'create_block',
 	'@wordpress/blocks#getBlockSupport': 'get_block_support',
 	'@wordpress/blocks#hasBlockSupport': 'has_block_support',
 	'@wordpress/blocks#getBlockDefaultClassName': 'get_block_default_class_name',
+	'@wordpress/blocks#parseWithAttributeSchema': 'parse_with_attribute_schema',
 	'@wordpress/token-list#default': 'token_list',
 	'@wordpress/deprecated#default': 'noop',
 	'@wordpress/element#RawHTML': 'raw_html',
@@ -42,8 +44,10 @@ const NATIVE_FUNCTIONS = {
 	'style-engine/src/styles/utils.ts#safeDecodeURI': 'safe_decode_uri',
 	// Changes its argument when it calls itself.
 	'block-editor/src/hooks/style.tsx#omitStyle': 'omit_style',
+	'block-library/src/query/deprecated.tsx#replacePostTemplateBlock': 'replace_post_template_block',
 	// Uses the DOM.
 	'block-library/src/columns/deprecated.tsx#getDeprecatedLayoutColumn': 'get_deprecated_layout_column',
+	'block-library/src/list/utils.ts#migrateToListV2': 'migrate_to_list_v2',
 	'block-library/src/table-of-contents/deprecated.tsx#hasOwn': 'has_own_property',
 	// Only used by `RichText.Content` for values that are not strings.
 	'@wordpress/blocks#children': 'unavailable',
@@ -76,6 +80,7 @@ const GLOBAL_FUNCTIONS = new Set( [
 	'Number.isFinite',
 	'Number.parseFloat',
 	'Object.entries',
+	'Object.fromEntries',
 	'Object.keys',
 	'Object.values',
 	'String',
@@ -124,12 +129,17 @@ const UNSUPPORTED_METHODS = new Set(
 		.filter( ( name ) => ! METHODS.has( name ) )
 );
 
+// Methods that change an array, and the PHP functions that do the same.
+const ARRAY_CHANGES = new Map( [
+	[ 'pop', 'array_pop' ],
+	[ 'push', 'array_push' ],
+	[ 'shift', 'array_shift' ],
+] );
+
 // Members of objects that only the editor uses, by the directory of the file.
 const EDITOR_ONLY_KEYS = {
 	// Block support definitions.
 	'block-editor/src/hooks/': [ 'edit', 'isMatch', 'useBlockProps' ],
-	// Older versions of blocks. Only the editor updates them.
-	'block-library/src/': [ 'migrate' ],
 };
 
 const ASSIGNMENTS = new Map( [
@@ -467,14 +477,19 @@ class Scope {
 		const parameters = new Set( node.parameters.map( ( { name } ) => name.getText() ) );
 		const visit = ( child ) => {
 			if ( ts.isReturnStatement( child ) && child.expression ) {
-				returned.add( unwrap( child.expression ).getText() );
+				const value = unwrap( child.expression );
+				returned.add( value.getText() );
+				// `return { ...attributes, other }` also has the changes.
+				if ( ts.isObjectLiteralExpression( value ) ) {
+					value.properties.filter( ts.isSpreadAssignment ).forEach( ( { expression } ) => returned.add( expression.getText() ) );
+				}
 			}
 			let target = null;
 			if ( ts.isBinaryExpression( child ) && ASSIGNMENTS.has( child.operatorToken.kind ) ) {
 				target = child.left;
 			} else if ( ts.isDeleteExpression( child ) ) {
 				target = child.expression;
-			} else if ( ts.isCallExpression( child ) && child.expression.name?.text === 'push' ) {
+			} else if ( ts.isCallExpression( child ) && ARRAY_CHANGES.has( child.expression.name?.text ) ) {
 				target = child.expression;
 			} else if ( ts.isCallExpression( child ) && child.expression.getText() === 'Object.assign' ) {
 				target = child.arguments[ 0 ];
@@ -722,6 +737,9 @@ class Scope {
 				if ( node.expression.getText() === 'Set' ) {
 					return `self::unique( ${ args.join( ', ' ) } )`;
 				}
+				if ( node.expression.getText() === 'RegExp' ) {
+					return `self::reg_exp( ${ args.join( ', ' ) } )`;
+				}
 				const { native } = this.compiler.resolve( node.expression );
 				if ( native ) {
 					return `self::${ native }( ${ args.join( ', ' ) } )`;
@@ -937,12 +955,17 @@ class Scope {
 				return `self::${ member.native ?? member.method }${ list }`;
 			}
 			const name = callee.name.text;
-			if ( name === 'push' ) {
-				return `array_push( ${ [ this.target( callee.expression ), ...args ].join( ', ' ) } )`;
+			// `value.split( '|' ).pop()` only needs the last part.
+			if ( name === 'pop' && ts.isCallExpression( unwrap( callee.expression ) ) ) {
+				return `( self::slice( ${ this.expression( callee.expression ) }, -1 )[0] ?? null )`;
+			}
+			if ( ARRAY_CHANGES.has( name ) ) {
+				return `${ ARRAY_CHANGES.get( name ) }( ${ [ this.target( callee.expression ), ...args ].join( ', ' ) } )`;
 			}
 			if ( METHODS.has( name ) ) {
 				const call = ( subject ) => `self::${ snake( name ) }( ${ [ subject, ...args ].join( ', ' ) } )`;
-				if ( ! node.questionDotToken && ! callee.questionDotToken ) {
+				// In `a?.b().c()`, a missing `a` skips both calls.
+				if ( ! ts.isOptionalChain( node ) ) {
 					return call( this.expression( callee.expression ) );
 				}
 				const subject = this.temporary();

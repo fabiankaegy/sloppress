@@ -8,7 +8,7 @@
  */
 
 /**
- * Creates and checks the markup of blocks.
+ * Creates, checks, and updates the markup of blocks.
  *
  * The created markup is what the block editor saves for the same blocks, so it loads there
  * without validation errors.
@@ -72,6 +72,32 @@ final class WP_Block_Markup {
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-validator.php';
 
 		return ( new WP_Block_Markup_Validator() )->validate( $content );
+	}
+
+	/**
+	 * Updates blocks with older markup, like the block editor does when someone opens and saves a post.
+	 *
+	 * Repeats this until nothing changes, because some blocks need several steps.
+	 *
+	 * Everything else stays as it is, including blocks that are not valid, and blocks that only the
+	 * editor can check. `validate()` finds these.
+	 *
+	 * The result differs from the editor in three ways, so that nothing is lost and escaped HTML is
+	 * safe: Attributes that no older version of the block knows stay in the block comment, blocks stay
+	 * as they are if the new markup would not be valid or would have incorrectly nested HTML, and
+	 * escaped HTML in old lists stays escaped.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $content Block markup.
+	 * @return string Block markup. The same string if there is nothing to update.
+	 */
+	public static function update( string $content ): string {
+		self::load();
+		require_once ABSPATH . WPINC . '/class-wp-block-markup-validator.php';
+		require_once ABSPATH . WPINC . '/class-wp-block-markup-updater.php';
+
+		return ( new WP_Block_Markup_Updater() )->update( $content );
 	}
 
 	/**
@@ -168,15 +194,14 @@ final class WP_Block_Markup {
 			return '';
 		}
 
-		$own_html = '' === $inner_html ? $html : str_replace( $inner_html, '', $html );
-		if ( self::get_tags( $own_html ) !== self::get_tags( self::normalize_html( $own_html ) ) ) {
+		if ( ! WP_Block_HTML_Node::is_nested_correctly( '' === $inner_html ? $html : str_replace( $inner_html, '', $html ) ) ) {
 			$errors->add( 'invalid_nesting', "{$path}: " . __( 'The HTML in the attributes is not allowed inside of this block.' ) );
 			return '';
 		}
 
 		return get_comment_delimited_block_content(
 			$name,
-			self::get_comment_attributes( $attributes, $schemas ),
+			WP_Block_Save_Functions::get_comment_attributes( $attributes, $schemas ),
 			'' === $html ? '' : "\n{$html}\n"
 		);
 	}
@@ -247,28 +272,6 @@ final class WP_Block_Markup {
 	}
 
 	/**
-	 * Returns the attributes that are stored in the block comment, instead of in the HTML.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param array                $attributes Attributes.
-	 * @param array<string, array> $schemas    Attribute schemas of the block type.
-	 * @return array Attributes.
-	 */
-	private static function get_comment_attributes( array $attributes, array $schemas ): array {
-		$comment_attributes = array();
-		foreach ( $attributes as $name => $value ) {
-			$schema = $schemas[ $name ];
-			if ( isset( $schema['source'] ) || ( isset( $schema['default'] ) && wp_json_encode( $schema['default'] ) === wp_json_encode( $value ) ) ) {
-				continue;
-			}
-			// An empty PHP array would become a list.
-			$comment_attributes[ $name ] = array() === $value && 'object' === $schema['type'] ? new stdClass() : $value;
-		}
-		return $comment_attributes;
-	}
-
-	/**
 	 * Closes open tags, and escapes characters.
 	 *
 	 * The result is what a browser returns as `innerHTML`, so that the markup stays the same
@@ -282,25 +285,5 @@ final class WP_Block_Markup {
 	private static function normalize_html( string $html ): ?string {
 		$root = WP_Block_HTML_Node::parse( $html );
 		return $root ? $root->get_inner_html() : null;
-	}
-
-	/**
-	 * Lists the opening and closing tags in HTML, in their order.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param string|null $html HTML.
-	 * @return string[]|null Tags, or null without HTML.
-	 */
-	private static function get_tags( ?string $html ): ?array {
-		if ( null === $html ) {
-			return null;
-		}
-		$processor = new WP_HTML_Tag_Processor( $html );
-		$tags      = array();
-		while ( $processor->next_tag( array( 'tag_closers' => 'visit' ) ) ) {
-			$tags[] = ( $processor->is_tag_closer() ? '/' : '' ) . $processor->get_tag();
-		}
-		return $tags;
 	}
 }

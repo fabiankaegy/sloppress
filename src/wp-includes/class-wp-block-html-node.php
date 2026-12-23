@@ -147,6 +147,87 @@ final class WP_Block_HTML_Node {
 	}
 
 	/**
+	 * Checks if a browser reads HTML as it is written, without moving or closing tags.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $html HTML.
+	 * @return bool Whether the tags are nested correctly.
+	 */
+	public static function is_nested_correctly( string $html ): bool {
+		$root = self::parse( $html );
+		return $root && self::get_tags( $html ) === self::get_tags( $root->get_inner_html() );
+	}
+
+	/**
+	 * Lists the opening and closing tags in HTML, in their order.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $html HTML.
+	 * @return string[] Tags.
+	 */
+	private static function get_tags( string $html ): array {
+		$processor = new WP_HTML_Tag_Processor( $html );
+		$tags      = array();
+		while ( $processor->next_tag( array( 'tag_closers' => 'visit' ) ) ) {
+			$tags[] = ( $processor->is_tag_closer() ? '/' : '' ) . $processor->get_tag();
+		}
+		return $tags;
+	}
+
+	/**
+	 * Returns the tag name.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return string|null Tag name in lowercase, or null for anything that is not an element.
+	 */
+	public function get_tag(): ?string {
+		return $this->tag;
+	}
+
+	/**
+	 * Returns an attribute of the element.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $name Attribute name.
+	 * @return string|null Value, or null if the element does not have it.
+	 */
+	public function get_attribute( string $name ): ?string {
+		return $this->attributes[ $name ] ?? null;
+	}
+
+	/**
+	 * Returns the child nodes.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return WP_Block_HTML_Node[] Nodes.
+	 */
+	public function get_children(): array {
+		return $this->children;
+	}
+
+	/**
+	 * Checks if there are elements inside of this one with a tag that is not in a list.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string[] $tags Tag names in lowercase.
+	 * @return bool Whether there is such an element.
+	 */
+	public function has_other_tags( array $tags ): bool {
+		foreach ( $this->children as $child ) {
+			if ( ( null !== $child->tag && ! in_array( $child->tag, $tags, true ) ) || $child->has_other_tags( $tags ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Returns the HTML inside of the element, as a browser does in `innerHTML`.
 	 *
 	 * @since 7.3.0
@@ -168,7 +249,7 @@ final class WP_Block_HTML_Node {
 	 *
 	 * @return string HTML.
 	 */
-	private function get_outer_html(): string {
+	public function get_outer_html(): string {
 		return $this->html . $this->get_inner_html() . $this->closing_html;
 	}
 
@@ -179,7 +260,7 @@ final class WP_Block_HTML_Node {
 	 *
 	 * @return string Text.
 	 */
-	private function get_text(): string {
+	public function get_text(): string {
 		$text = $this->text;
 		foreach ( $this->children as $child ) {
 			$text .= $child->get_text();
