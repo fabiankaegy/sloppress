@@ -17,6 +17,8 @@ export interface ListSearch {
 	paged?: string;
 	/** The slug of a registered view that the arguments above cannot open. */
 	view?: string;
+	/** The ID of the post that is open over the list, or `new`. */
+	edit?: string;
 }
 
 interface ListConfig {
