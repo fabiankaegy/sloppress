@@ -268,4 +268,54 @@ class Tests_PostForm extends WP_Entity_Fields_UnitTestCase {
 		$this->assertSame( '', ob_get_clean() );
 		$this->assertFalse( $replaced );
 	}
+
+	/**
+	 * @covers ::wp_is_admin_app_post_type
+	 */
+	public function test_admin_app_lists_posts_that_use_a_form() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$this->assertTrue( wp_is_admin_app_post_type( 'pf_book' ) );
+		$this->assertFalse( wp_is_admin_app_post_type( 'pf_article' ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_register_form_views
+	 */
+	public function test_list_of_posts_that_use_a_form_has_the_classic_views() {
+		self::factory()->post->create(
+			array(
+				'post_type'   => 'pf_book',
+				'post_status' => 'draft',
+			)
+		);
+
+		$config = wp_get_entity_view_config( 'postType', 'pf_book' );
+		$counts = array_column( $config['view_list'], 'count', 'slug' );
+		$this->assertSame( 1, $counts['all'] );
+		$this->assertSame( 1, $counts['drafts'] );
+		$this->assertSame( 0, $counts['trash'] );
+		$this->assertSame( array( 'author', 'status', 'date' ), $config['default_view']['fields'] );
+		$this->assertSame( 'desc', $config['default_view']['sort']['direction'] );
+
+		$this->assertCount( 1, wp_get_entity_view_config( 'postType', 'pf_article' )['view_list'] );
+	}
+
+	/**
+	 * @covers ::wp_is_new_post_form
+	 */
+	public function test_list_knows_whether_a_new_post_uses_the_form() {
+		set_current_screen( 'edit-pf_book' );
+		$this->assertTrue( wp_is_new_post_form( 'pf_book' ) );
+		$this->assertFalse( wp_is_new_post_form( 'pf_article' ) );
+
+		add_action(
+			'add_meta_boxes',
+			static function () {
+				add_meta_box( 'rating', 'Rating', '__return_empty_string', 'pf_book' );
+			}
+		);
+		$this->assertFalse( wp_is_new_post_form( 'pf_book' ) );
+		$this->assertSame( 'edit-pf_book', get_current_screen()->id, 'The screen of the list is still the current one.' );
+	}
 }

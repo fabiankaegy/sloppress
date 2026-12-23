@@ -2,8 +2,11 @@
 	flex-grow: 1;
 	min-height: 0;
 	overflow: auto;
-	container-type: inline-size;
 	padding: var(--wpds-dimension-padding-2xl);
+}
+
+.form {
+	container-type: inline-size;
 }
 
 .columns {
@@ -24,8 +27,8 @@
 	min-width: 0;
 }
 
-/* The admin menu takes some of the window, so the width of the page decides. */
-@container (min-width: 820px) {
+/* The form is on a page next to the admin menu, or in a drawer, so its own width decides. */
+@container (min-width: 772px) {
 	.columns {
 		grid-template-columns: minmax(0, 1fr) 300px;
 		align-items: start;

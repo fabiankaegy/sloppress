@@ -14,3 +14,37 @@
 .page td > :global(.dataviews-view-table__cell-content-wrapper) {
 	min-width: 9ch;
 }
+
+/* Above the toolbar, and below dialogs, popovers, and the media library. */
+.drawer {
+	--wp-ui-drawer-z-index: 99999;
+}
+
+.heading {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: var(--wpds-dimension-gap-sm);
+	min-width: 0;
+}
+
+/* The title takes the space after it otherwise, which moves the badge away. */
+.heading > h2 {
+	margin-inline-end: 0;
+}
+
+.loading {
+	display: grid;
+	place-items: center;
+}
+
+/* The drawer covers the messages of the page, so it shows them itself. */
+:global(.components-notices__snackbar).snackbars {
+	inset-inline: var(--wpds-dimension-padding-2xl);
+	inset-block-end: 88px;
+	width: auto;
+}
+
+body:has(.drawer) :global(.components-notices__snackbar):not(.snackbars) {
+	display: none;
+}
