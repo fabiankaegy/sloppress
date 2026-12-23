@@ -82,4 +82,28 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 
 ## Features
 
-None yet. Add an entry with the intent, the files, and the tests that prove it works.
+### Admin app: the list of posts and pages
+
+**Intent:** The lists of posts and pages open and react without page loads, in the same place and at the same URLs as the classic screens. Everything a plugin adds to the classic list still shows up: columns, row actions, bulk actions, notices and menu items. When the app cannot show a request, or the user prefers it, the classic list does.
+
+**How it works:** `edit.php` renders the `admin-app` page of the Gutenberg build in place of the list table. The page is a `@wordpress/boot` app whose routes are admin URLs, such as `/edit.php`. It handles clicks in the admin menu that lead to another of its screens. To open one, it requests that same admin URL with `admin_app=screen`, so the hooks of plugins run as usual, and loads the page instead when a plugin needs a script that is not there yet.
+
+- `src/wp-includes/admin-app.php`: the number of posts in each view, and pages below their parent, in the REST API. The Gutenberg plugin has its own versions of both (`view_list` counts and `orderby_hierarchy`). When core gets them, delete these.
+- `src/wp-admin/includes/admin-app.php`: decides between the app and the classic list, and prepares the data that the app starts with. Two small branches in `src/wp-admin/edit.php` call it. The `use_admin_app_for_post_type` filter turns the app on or off for a post type.
+- `src/wp-admin/includes/class-wp-admin-app-posts-list-table.php`: runs the hooks of the list table to find what plugins add.
+- `gutenberg/routes/admin-post-list/`: the screen. It uses the view, the query and the quick edit panel of `gutenberg/routes/post-list/`.
+- `gutenberg/packages/boot/src/components/admin-app/`: the admin menu and admin URLs. `router.tsx` and `single-page.tsx` use it.
+- `gutenberg/packages/wp-build/templates/page-wp-admin.php.template`: a filter to render a page on a screen that is not its own.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminApp.php`, `tests/phpunit/tests/rest-api/adminAppLists.php`, `tests/e2e/specs/admin-app.test.js`, the `test/` folders next to the JavaScript, and `router.browser.test.tsx` in boot. The tests of the classic list open it with `posts_list=classic`. An upstream test that opens `edit.php` for posts or pages needs that argument as well.
+
+### DataViews and DataForm only render what changed
+
+**Intent:** Selecting, hovering, searching and typing in a large list or form stay fast. Each change is also an open Gutenberg pull request, and is its own commit here. When upstream merges one, take upstream's version.
+
+| Gutenberg pull request | Change | Tests |
+| --- | --- | --- |
+| gutenberg 88576 | Items keep their identity between renders. | `rendering.browser.test.tsx` in `gutenberg/packages/dataviews/src/dataviews/test/` |
+| gutenberg 88577 | Only the items that an interaction changes render. | The same, and `interaction-benchmark.browser.test.tsx` |
+| gutenberg 88579 | The items of the grid stay mounted when the number of columns changes. | The same |
+| gutenberg 88578 | Only the fields that an edit can affect render. | `rendering.jsdom.test.tsx` in `gutenberg/packages/dataviews/src/dataform/test/` |

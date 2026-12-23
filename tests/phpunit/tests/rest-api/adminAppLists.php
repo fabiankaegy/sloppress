@@ -1,0 +1,252 @@
+<?php
+/**
+ * Tests for what the list screens of the admin app need from the REST API.
+ *
+ * @package WordPress
+ * @subpackage REST API
+ *
+ * @group restapi
+ * @group admin-app
+ */
+class Tests_REST_API_AdminAppLists extends WP_UnitTestCase {
+
+	/**
+	 * The IDs of two administrators.
+	 *
+	 * @var int[]
+	 */
+	private static $admin_ids;
+
+	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) {
+		self::$admin_ids = $factory->user->create_many( 2, array( 'role' => 'administrator' ) );
+	}
+
+	public function set_up() {
+		parent::set_up();
+		wp_set_current_user( self::$admin_ids[0] );
+	}
+
+	/**
+	 * Returns the views of a post type, keyed by their slug.
+	 *
+	 * @param string $post_type The post type.
+	 * @return array[] The views.
+	 */
+	private function get_views( $post_type ) {
+		return array_column( wp_get_entity_view_config( 'postType', $post_type )['view_list'], null, 'slug' );
+	}
+
+	/**
+	 * Lists pages with their level.
+	 *
+	 * @param array $params The parameters of the request.
+	 * @return int[] The levels, keyed by the title of the page.
+	 */
+	private function get_levels( $params = array() ) {
+		$request = new WP_REST_Request( 'GET', '/wp/v2/pages' );
+		$request->set_query_params(
+			$params + array(
+				'orderby'           => 'title',
+				'order'             => 'asc',
+				'orderby_hierarchy' => true,
+			)
+		);
+		$response = rest_do_request( $request );
+		$this->assertSame( 200, $response->get_status() );
+
+		$levels = array();
+		foreach ( $response->get_data() as $page ) {
+			$levels[ $page['title']['rendered'] ] = $page['level'];
+		}
+		return $levels;
+	}
+
+	/**
+	 * Creates pages: A, with the child A1, with the child A1a, and B, with the child B1.
+	 *
+	 * @return int[] The IDs, keyed by title.
+	 */
+	private function create_pages() {
+		$ids = array();
+		foreach ( array(
+			'B'   => null,
+			'A'   => null,
+			'A1'  => 'A',
+			'B1'  => 'B',
+			'A1a' => 'A1',
+		) as $title => $parent ) {
+			$ids[ $title ] = self::factory()->post->create(
+				array(
+					'post_type'    => 'page',
+					'post_title'   => $title,
+					'post_content' => 'A1' === $title ? 'kettle' : '',
+					'post_parent'  => $parent ? $ids[ $parent ] : 0,
+				)
+			);
+		}
+		return $ids;
+	}
+
+	/**
+	 * @covers ::wp_admin_app_add_views
+	 *
+	 * @dataProvider data_post_types
+	 *
+	 * @param string $post_type The post type.
+	 */
+	public function test_views_have_counts( $post_type ) {
+		self::factory()->post->create_many(
+			2,
+			array(
+				'post_type'   => $post_type,
+				'post_author' => self::$admin_ids[0],
+			)
+		);
+		self::factory()->post->create(
+			array(
+				'post_type'   => $post_type,
+				'post_status' => 'draft',
+				'post_author' => self::$admin_ids[1],
+			)
+		);
+		self::factory()->post->create(
+			array(
+				'post_type'   => $post_type,
+				'post_status' => 'trash',
+				'post_author' => self::$admin_ids[0],
+			)
+		);
+
+		$views = $this->get_views( $post_type );
+
+		$this->assertSame( 3, $views['all']['count'], 'Posts in the trash are not in the view of all posts.' );
+		$this->assertSame( 2, $views['mine']['count'] );
+		$this->assertSame( array( self::$admin_ids[0] ), $views['mine']['view']['filters'][0]['value'] );
+		$this->assertSame( 2, $views['published']['count'] );
+		$this->assertSame( 1, $views['drafts']['count'] );
+		$this->assertSame( 1, $views['trash']['count'] );
+		$this->assertSame( 0, $views['pending']['count'] );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_post_types() {
+		return array(
+			array( 'post' ),
+			array( 'page' ),
+		);
+	}
+
+	/**
+	 * @covers ::wp_admin_app_add_views
+	 */
+	public function test_own_posts_are_no_view_when_there_are_no_others() {
+		self::factory()->post->create( array( 'post_author' => self::$admin_ids[0] ) );
+
+		$this->assertArrayNotHasKey( 'mine', $this->get_views( 'post' ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_add_views
+	 */
+	public function test_statuses_of_plugins_are_views() {
+		register_post_status(
+			'in-review',
+			array(
+				'label'                     => 'In review',
+				'public'                    => false,
+				'show_in_admin_status_list' => true,
+			)
+		);
+		self::factory()->post->create( array( 'post_status' => 'in-review' ) );
+
+		$views = $this->get_views( 'post' );
+		_unregister_post_status( 'in-review' );
+
+		$this->assertSame( 'In review', $views['in-review']['title'] );
+		$this->assertSame( 1, $views['in-review']['count'] );
+		$this->assertSame( 'in-review', $views['in-review']['view']['filters'][0]['value'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_page_query
+	 */
+	public function test_pages_are_listed_below_their_parent() {
+		$this->create_pages();
+
+		$this->assertSame(
+			array(
+				'A'   => 0,
+				'A1'  => 1,
+				'A1a' => 2,
+				'B'   => 0,
+				'B1'  => 1,
+			),
+			$this->get_levels()
+		);
+	}
+
+	/**
+	 * @covers ::wp_admin_app_page_query
+	 */
+	public function test_hierarchy_continues_on_the_next_page() {
+		$this->create_pages();
+
+		$this->assertSame(
+			array(
+				'A1a' => 2,
+				'B'   => 0,
+			),
+			$this->get_levels(
+				array(
+					'per_page' => 2,
+					'page'     => 2,
+				)
+			)
+		);
+	}
+
+	/**
+	 * @covers ::wp_admin_app_page_query
+	 */
+	public function test_pages_without_their_parent_in_the_results_are_at_the_top() {
+		$this->create_pages();
+
+		$this->assertSame( array( 'A1' => 0 ), $this->get_levels( array( 'search' => 'kettle' ) ) );
+		$this->assertSame( array(), $this->get_levels( array( 'search' => 'no such page' ) ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_page_query
+	 */
+	public function test_pages_that_are_their_own_ancestors_are_listed() {
+		$ids = $this->create_pages();
+		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->posts, array( 'post_parent' => $ids['A1a'] ), array( 'ID' => $ids['A'] ) );
+
+		$this->assertSameSetsWithIndex(
+			array(
+				'A'   => 0,
+				'A1'  => 0,
+				'A1a' => 0,
+				'B'   => 0,
+				'B1'  => 1,
+			),
+			$this->get_levels()
+		);
+	}
+
+	/**
+	 * @covers ::wp_admin_app_page_query
+	 */
+	public function test_other_requests_for_pages_do_not_change() {
+		$this->create_pages();
+
+		$data = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/pages' ) )->get_data();
+
+		$this->assertCount( 5, $data );
+		$this->assertArrayNotHasKey( 'level', $data[0] );
+	}
+}

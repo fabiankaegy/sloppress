@@ -40,6 +40,7 @@
 				"capability": "edit_theme_options"
 			},
 			"options-connectors",
+			"admin-app",
 			{
 				"id": "dashboard",
 				"init": [

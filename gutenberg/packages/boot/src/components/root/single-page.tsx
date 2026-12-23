@@ -16,6 +16,7 @@ import { CONTENT_COLOR } from './content-color';
 import styles from './style.module.scss';
 import useRouteTitle from '../app/use-route-title';
 import useRouteFocus from '../app/use-route-focus';
+import useAdminMenu from '../admin-app/use-admin-menu';
 
 const { useMatches, Outlet } = unlock( routePrivateApis );
 const { UnsavedChangesWarning } = unlock( coreDataPrivateApis );
@@ -34,6 +35,7 @@ export default function RootSinglePage() {
 	const isFullScreen = canvas && ! canvas.isPreview;
 
 	useRouteTitle();
+	useAdminMenu();
 
 	const themeColors = useMemo( getAdminThemeColors, [] );
 

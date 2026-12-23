@@ -1873,6 +1873,12 @@ mockedApiResponse.Schema = {
                             "description": "Override the default excerpt length.",
                             "type": "integer",
                             "required": false
+                        },
+                        "orderby_hierarchy": {
+                            "description": "Whether to list each page below its parent, with its depth in the `level` property.",
+                            "type": "boolean",
+                            "default": false,
+                            "required": false
                         }
                     }
                 },

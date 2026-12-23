@@ -8,11 +8,13 @@ import {
 } from '@wordpress/route';
 import { resolveSelect } from '@wordpress/data';
 import { store as coreStore } from '@wordpress/core-data';
+import { buildQueryString } from '@wordpress/url';
 import Root from '../root';
 import styles from '../root/style.module.scss';
 import ErrorBoundary from '../error-boundary';
 import type { Route, RouteConfig, RouteLoaderContext } from '../../store/types';
 import { unlock } from '../../lock-unlock';
+import { getAdminAppSettings } from '../admin-app/settings';
 
 const {
 	createLazyRoute,
@@ -203,8 +205,28 @@ export default function Router( {
 	rootComponent = Root,
 }: RouterProps ) {
 	const router = useMemo( () => {
-		const history = createPathHistory();
 		const routeTree = createRouteTree( routes, rootComponent );
+		const adminApp = getAdminAppSettings();
+
+		if ( adminApp ) {
+			// The routes are admin screens, so the app uses their URLs as they
+			// are: every value in the query is a string, as it is for PHP.
+			return createRouter( {
+				history: createBrowserHistory(),
+				basepath: adminApp.basePath,
+				routeTree,
+				parseSearch: ( search: string ) =>
+					Object.fromEntries( new URLSearchParams( search ) ),
+				stringifySearch: ( search: Record< string, unknown > ) => {
+					const query = buildQueryString( search );
+					return query ? `?${ query }` : '';
+				},
+				defaultPreload: 'intent',
+				defaultNotFoundComponent: NotFoundComponent,
+			} );
+		}
+
+		const history = createPathHistory();
 
 		return createRouter( {
 			history,
