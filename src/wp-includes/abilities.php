@@ -9,6 +9,7 @@
 
 declare( strict_types = 1 );
 
+require_once __DIR__ . '/abilities/class-wp-abilities-blocks.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-content.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-media.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-settings.php';
@@ -438,4 +439,7 @@ function wp_register_core_abilities(): void {
 
 	// Register the media abilities.
 	( new WP_Abilities_Media() )->register();
+
+	// Register the block abilities.
+	( new WP_Abilities_Blocks() )->register();
 }
