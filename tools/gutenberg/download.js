@@ -337,6 +337,10 @@ async function resolveDownloadManifest( config, token ) {
  * Main execution function.
  */
 async function main() {
+	if ( fs.existsSync( path.join( gutenbergDir, 'package.json' ) ) ) {
+		throw new Error( 'gutenberg/ holds the Gutenberg source. Downloading a build would delete it.' );
+	}
+
 	console.log( '🔍 Checking Gutenberg configuration...' );
 
 	/*

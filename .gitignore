@@ -22,7 +22,6 @@ wp-tests-config.php
 /.github/actions/smoke-check/node_modules
 /npm-debug.log
 /build
-/gutenberg
 /tests/phpunit/build
 /wp-cli.local.yml
 /phpstan.neon
@@ -36,9 +35,6 @@ wp-tests-config.php
 /src/wp-admin/css/colors/*/*.css
 /src/wp-admin/js
 /src/wp-includes/assets/*
-!/src/wp-includes/assets/icon-library-manifest.php
-!/src/wp-includes/assets/script-loader-packages.php
-!/src/wp-includes/assets/script-modules-packages.php
 /src/wp-includes/js
 /src/wp-includes/css/dist
 /src/wp-includes/css/*.min.css
@@ -125,3 +121,11 @@ wp-tests-config.php
 
 # Visual regression test diffs
 tests/visual-regression/specs/__snapshots__
+
+# Generated from gutenberg/ by the build. Keep in sync with tools/slopfork/untracked-paths.txt.
+/src/wp-includes/blocks/*
+!/src/wp-includes/blocks/index.php
+/src/wp-includes/build
+/src/wp-includes/images/icon-library
+/src/wp-includes/theme.json
+/src/wp-includes/theme-i18n.json

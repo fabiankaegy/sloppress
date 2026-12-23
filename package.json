@@ -157,7 +157,7 @@
 		"typecheck:php:fix": "node ./tools/local-env/scripts/docker.js run --rm php composer phpstan:fix --",
 		"typecheck:php:test": "node ./tools/local-env/scripts/docker.js run --rm php composer phpstan:test --",
 		"gutenberg:copy": "node tools/gutenberg/copy.js",
-		"gutenberg:verify": "node tools/gutenberg/utils.js",
-		"gutenberg:download": "node tools/gutenberg/download.js && npm run build:gutenberg"
+		"gutenberg:verify": "node tools/slopfork/build-gutenberg.js",
+		"gutenberg:download": "node tools/slopfork/build-gutenberg.js --force && npm run build:gutenberg"
 	}
 }

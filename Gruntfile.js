@@ -1819,7 +1819,7 @@ module.exports = function(grunt) {
 		const done = this.async();
 		grunt.util.spawn( {
 			cmd: 'node',
-			args: [ 'tools/gutenberg/utils.js' ],
+			args: [ 'tools/slopfork/build-gutenberg.js' ],
 			opts: { stdio: 'inherit' }
 		}, function( error ) {
 			done( ! error );
@@ -1830,7 +1830,7 @@ module.exports = function(grunt) {
 		const done = this.async();
 		grunt.util.spawn( {
 			cmd: 'node',
-			args: [ 'tools/gutenberg/download.js' ],
+			args: [ 'tools/slopfork/build-gutenberg.js', '--force' ],
 			opts: { stdio: 'inherit' }
 		}, function( error ) {
 			if ( error ) {
