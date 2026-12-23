@@ -1,0 +1,68 @@
+import { useSelect } from '@wordpress/data';
+import { useMemo } from '@wordpress/element';
+import ButtonBlockAppender from './button-block-appender';
+import { store as blockEditorStore } from '../../store';
+import { unlock } from '../../lock-unlock';
+import type { PatternSlot } from '../../store/pattern-slots';
+import type { InnerBlocksProps } from './types';
+
+/**
+ * Returns the inner blocks options that a container gets because it is the slot of a
+ * synced pattern.
+ *
+ * @param clientId Client ID of the container.
+ *
+ * @return Inner blocks options, or `undefined` if the container is not a slot.
+ */
+export default function usePatternSlotOptions( clientId?: string ) {
+	const { slot, showAppender } = useSelect(
+		( select ) => {
+			const {
+				getPatternSlot,
+				getParentSectionBlock,
+				isBlockSelected,
+				hasSelectedInnerBlock,
+				getBlockCount,
+			} = unlock( select( blockEditorStore ) );
+			const _slot: PatternSlot | undefined = clientId
+				? getPatternSlot( clientId )
+				: undefined;
+			if ( ! _slot ) {
+				return {};
+			}
+			const instanceId = getParentSectionBlock( clientId );
+			return {
+				slot: _slot,
+				showAppender:
+					! getBlockCount( clientId ) ||
+					isBlockSelected( instanceId ) ||
+					hasSelectedInnerBlock( instanceId, true ),
+			};
+		},
+		[ clientId ]
+	);
+
+	return useMemo( () => {
+		if ( ! slot ) {
+			return undefined;
+		}
+
+		const options: Partial< InnerBlocksProps > = {
+			isPatternSlot: true,
+			renderAppender: showAppender ? ButtonBlockAppender : undefined,
+		};
+		// There is nothing to choose from, so the button adds the pattern right away.
+		if (
+			slot !== true &&
+			slot.allowedPatterns?.length === 1 &&
+			! slot.allowedBlocks?.length
+		) {
+			options.defaultBlock = {
+				name: 'core/block',
+				attributes: { ref: slot.allowedPatterns[ 0 ] },
+			};
+			options.directInsert = true;
+		}
+		return options;
+	}, [ slot, showAppender ] );
+}

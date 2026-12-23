@@ -108,7 +108,8 @@ function InserterSearchResults( {
 			return [];
 		}
 		const nonPatternBlockTypes = blockTypes.filter(
-			( blockType ) => blockType.name !== 'core/block'
+			( blockType ) =>
+				blockType.name !== 'core/block' || blockType.isAllowedPattern
 		);
 		let orderedItems = orderBy( nonPatternBlockTypes, 'frecency', 'desc' );
 

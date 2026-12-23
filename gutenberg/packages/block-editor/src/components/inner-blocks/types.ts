@@ -81,6 +81,8 @@ export interface InnerBlocksProps extends Omit< InnerBlocksOptions, 'layout' > {
 	blockType?: BlockType;
 	parentLock?: string | false;
 	defaultLayout?: Layout;
+	/** Whether an instance of a synced pattern fills this container. */
+	isPatternSlot?: boolean;
 }
 
 /**

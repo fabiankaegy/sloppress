@@ -32,6 +32,7 @@ import {
 } from './utils';
 import { orderBy } from '../utils/sorting';
 import { STORE_NAME } from './constants';
+import { getPatternSlot, isBlockAllowedInSlot } from './pattern-slots';
 import { unlock } from '../lock-unlock';
 import {
 	getContentLockingParent,
@@ -1844,6 +1845,11 @@ const canInsertBlockTypeUnmemoized = (
 		return false;
 	}
 
+	const slot = getPatternSlot( state, rootClientId! );
+	if ( slot && ! isBlockAllowedInSlot( slot, blockName! ) ) {
+		return false;
+	}
+
 	const blockEditingMode = getBlockEditingMode( state, rootClientId ?? '' );
 
 	// Compute section context early so the disabled check below can use it.
@@ -1851,7 +1857,7 @@ const canInsertBlockTypeUnmemoized = (
 	const sectionClientId = isParentSectionBlock
 		? rootClientId
 		: getParentSectionBlock( state, rootClientId! );
-	const isWithinSection = !! sectionClientId;
+	const isWithinSection = !! sectionClientId && ! slot;
 
 	// Disabled containers reject all blocks, with one exception: within a
 	// section, the default block (paragraph) is allowed through so it can
@@ -2118,7 +2124,8 @@ export function canRemoveBlock( state: State, clientId: string ) {
 	const sectionClientId = isParentSectionBlock
 		? rootClientId
 		: getParentSectionBlock( state, rootClientId! );
-	const isWithinSection = !! sectionClientId;
+	const isWithinSection =
+		!! sectionClientId && ! getPatternSlot( state, rootClientId! );
 	const isContentRoleBlock = isContentBlock(
 		getBlockName( state, clientId )
 	);
@@ -2540,6 +2547,42 @@ const buildReusableBlockInserterItem =
 		};
 	};
 
+/**
+ * Returns the names of the patterns that a slot is limited to.
+ *
+ * @param state        Editor state.
+ * @param rootClientId Client ID of the container.
+ *
+ * @return Pattern names, or `undefined` if there is no such limit.
+ */
+function getAllowedPatternsInSlot( state: State, rootClientId: string | null ) {
+	const slot = getPatternSlot( state, rootClientId! );
+	return slot && slot !== true ? slot.allowedPatterns : undefined;
+}
+
+const buildSyncedPatternInserterItem =
+	( state: State ) =>
+	( pattern: BlockPattern ): InserterItem => {
+		const id = `core/block/${ pattern.name }`;
+		const { time, count = 0 } = getInsertUsage( state, id ) || {};
+		return {
+			id,
+			name: 'core/block',
+			initialAttributes: { ref: pattern.name },
+			title: pattern.title,
+			description: pattern.description,
+			icon: { src: symbol, foreground: 'var(--wp-block-synced-color)' },
+			category: 'reusable',
+			keywords: pattern.keywords as string[] | undefined,
+			isDisabled: false,
+			frecency: calculateFrecency( time, count ),
+			isAllowedPattern: true,
+			get blocks() {
+				return getParsedPattern( pattern ).blocks;
+			},
+		};
+	};
+
 /*
  * The two lists below are built independently of the root, so an item is the
  * same object for every root and `getInserterItems` only filters. The nesting
@@ -2695,16 +2738,30 @@ export const getInserterItems = createRegistrySelector( ( select ) =>
 			rootClientId: string | null = null,
 			options: InserterOptions = DEFAULT_INSERTER_OPTIONS
 		) => {
-			const patternInserterItems = canInsertBlockTypeUnmemoized(
+			const allowedPatterns = getAllowedPatternsInSlot(
 				state,
-				'core/block',
 				rootClientId
-			)
-				? getReusableBlockInserterItems(
-						state,
-						unlock( select( STORE_NAME ) ).getReusableBlocks()
+			);
+			let patternInserterItems: InserterItem[] = [];
+			if ( allowedPatterns ) {
+				patternInserterItems = unlock( select( STORE_NAME ) )
+					.getAllPatterns()
+					.filter( ( { name }: BlockPattern ) =>
+						allowedPatterns.includes( name )
 					)
-				: [];
+					.map( buildSyncedPatternInserterItem( state ) );
+			} else if (
+				canInsertBlockTypeUnmemoized(
+					state,
+					'core/block',
+					rootClientId
+				)
+			) {
+				patternInserterItems = getReusableBlockInserterItems(
+					state,
+					unlock( select( STORE_NAME ) ).getReusableBlocks()
+				);
+			}
 
 			let blockTypeInserterItems = getBlockTypeInserterItems( state );
 
@@ -2769,6 +2826,8 @@ export const getInserterItems = createRegistrySelector( ( select ) =>
 		( state: State, rootClientId?: string | null ) => [
 			getBlockTypeInserterItems( state ),
 			unlock( select( STORE_NAME ) ).getReusableBlocks(),
+			getAllowedPatternsInSlot( state, rootClientId! ) &&
+				unlock( select( STORE_NAME ) ).getAllPatterns(),
 			state.blocks.order,
 			state.preferences.insertUsage,
 			...getInsertBlockTypeDependants( select )( state, rootClientId ),
@@ -3063,6 +3122,10 @@ export const __experimentalGetAllowedPatterns = createRegistrySelector(
 				rootClientId: string | null = null,
 				options: InserterOptions = DEFAULT_INSERTER_OPTIONS
 			): Array< ParsedBlockPattern > => {
+				const allowedNames = getAllowedPatternsInSlot(
+					state,
+					rootClientId
+				);
 				const { getAllPatterns } = unlock( select( STORE_NAME ) );
 				const patterns = getAllPatterns();
 				const { allowedBlockTypes } = getSettings( state );
@@ -3079,6 +3142,9 @@ export const __experimentalGetAllowedPatterns = createRegistrySelector(
 				);
 				const patternsAllowed = availableParsedPatterns.filter(
 					( pattern: BlockPattern ) =>
+						( ! allowedNames ||
+							! pattern.synced ||
+							allowedNames.includes( pattern.name ) ) &&
 						getGrammar( pattern ).every( ( { blockName: name } ) =>
 							options[ isFiltered ] !== false
 								? canInsertBlockType(

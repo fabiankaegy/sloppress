@@ -63,8 +63,7 @@ describe( 'post_type_supports', () => {
 		const isEligible = (
 			action: 'delete-post' | 'reset-post',
 			item: object
-		) =>
-			postTypeSupports[ action ].isEligible?.( item as Pattern );
+		) => postTypeSupports[ action ].isEligible?.( item as Pattern );
 
 		expect( isEligible( 'delete-post', pattern ) ).toBe( true );
 		expect( isEligible( 'reset-post', pattern ) ).toBe( false );

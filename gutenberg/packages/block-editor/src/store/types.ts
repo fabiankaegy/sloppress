@@ -330,6 +330,8 @@ export interface InserterItem {
 	blocks?: Block[];
 	syncStatus?: string;
 	isAllowedInCurrentRoot?: boolean;
+	/** Whether this is a pattern that the slot asks for. */
+	isAllowedPattern?: boolean;
 	utility?: number;
 }
 

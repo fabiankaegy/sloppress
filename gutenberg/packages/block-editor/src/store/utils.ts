@@ -13,6 +13,7 @@ import {
 	getSectionRootClientId,
 	isSectionBlock,
 	getParentSectionBlock,
+	getPatternSlot,
 } from './private-selectors';
 import { getBlockEditingMode, getBlockRootClientId } from './selectors';
 import { INSERTER_PATTERN_TYPES } from '../components/inserter/block-patterns-tab/utils';
@@ -209,6 +210,7 @@ export const getInsertBlockTypeDependants: (
 			getSectionRootClientId( state ),
 			isSectionBlock( state, rootClientId! ),
 			getParentSectionBlock( state, rootClientId! ),
+			getPatternSlot( state, rootClientId! ),
 		];
 	};
 

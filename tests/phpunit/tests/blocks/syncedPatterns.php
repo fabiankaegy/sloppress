@@ -126,6 +126,7 @@ class Tests_Blocks_SyncedPatterns extends WP_UnitTestCase {
 
 		$this->assertTrue( $hero['synced'] );
 		$this->assertSame( '<!-- wp:block {"ref":"' . self::HERO . '"} /-->', $hero['content'] );
+		$this->assertContains( 'components', $hero['categories'] );
 	}
 
 	public function test_pattern_block_resolves_to_an_instance() {

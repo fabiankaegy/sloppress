@@ -28,7 +28,8 @@ function render_block_core_block( $attributes, $content, $block_instance ) {
 	if ( $is_slug ) {
 		$reusable_block = wp_get_synced_pattern( $attributes['ref'] );
 		if ( ! $reusable_block ) {
-			return wp_get_missing_synced_pattern_notice( $attributes['ref'] );
+			// Blocks in slots are content of this page, so they show without the pattern.
+			return wp_get_missing_synced_pattern_notice( $attributes['ref'] ) . $block_instance->render( array( 'dynamic' => false ) );
 		}
 	} else {
 		$reusable_block = get_post( $attributes['ref'] );
@@ -92,7 +93,11 @@ function render_block_core_block( $attributes, $content, $block_instance ) {
 	 * This ensures that block context available to the Synced Pattern block instance is provided to
 	 * those blocks.
 	 */
-	$block_instance->parsed_block['innerBlocks']  = parse_blocks( $content );
+	$block_instance->parsed_block['innerBlocks']  = wp_apply_pattern_instance(
+		parse_blocks( $content ),
+		$attributes['options'] ?? array(),
+		_wp_get_pattern_instance_slots( $block_instance->parsed_block )
+	);
 	$block_instance->parsed_block['innerContent'] = array_fill( 0, count( $block_instance->parsed_block['innerBlocks'] ), null );
 	$block_instance->refresh_context_dependents();
 
@@ -111,7 +116,9 @@ function register_block_core_block() {
 	register_block_type_from_metadata(
 		__DIR__ . '/block',
 		array(
-			'render_callback' => 'render_block_core_block',
+			'render_callback'   => 'render_block_core_block',
+			// The callback renders the blocks in slots where the pattern puts them.
+			'skip_inner_blocks' => true,
 		)
 	);
 }

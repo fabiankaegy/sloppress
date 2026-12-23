@@ -99,3 +99,21 @@ A theme or a plugin ships a synced pattern as code. Instances refer to it by slu
 **JavaScript:** The `synced` property of patterns in `block-editor`, `core-fields`, and `edit-site`. Reset instead of delete in `core-actions`. The missing notice in `block-library/src/block/edit.tsx`. The hint in `editor/src/components/sidebar/pattern-source-hint.tsx`.
 
 **Tests:** `tests/phpunit/tests/blocks/syncedPatterns.php`, `tests/e2e/specs/synced-patterns.test.js`, `block-editor/src/store/test/parsed-pattern.jsdom.test.ts`, and `core-actions/src/test/post-type-supports.jsdom.test.ts`.
+
+### Options and slots of synced patterns
+
+The author of a synced pattern decides what an instance may change, beyond its content. Everything else stays closed.
+
+- An option is a list of choices, in the `metadata` of any block of the pattern: `"options":{"color":{"label":"Background","choices":[{"value":"grey","label":"Grey"},{"value":"violet","label":"Violet","attributes":{"backgroundColor":"accent-3"}}]}}`. A choice changes `attributes`, or removes the block with `"hidden":true`. The first choice is the default. Blocks that have the same option share one control.
+- An instance only stores the choice, as `"options":{"color":"violet"}`, so the pattern can change what it means. An unknown choice falls back to the default.
+- A slot is a container with `"slot":true` in its `metadata`. It accepts any block, or only what `"slot":{"allowedBlocks":[…],"allowedPatterns":[…]}` lists. A slot for one pattern gets a button that adds another one, which is how items repeat.
+- What the pattern has in the slot is the default, and follows the pattern until someone changes the slot. From then on, the instance has its own blocks in a `core/slot` block, in the post content.
+- Blocks in a slot behave as if they were outside of the pattern. The slots of a pattern that is a fixed part of another pattern stay closed.
+- Content never disappears silently. When a pattern loses a slot, instances keep the blocks, and the editor says so. When the pattern is missing, visitors still see them.
+- All synced patterns from code are in the "Components" category, in the inserter and in the Site Editor.
+
+**PHP:** `src/wp-includes/pattern-instances.php` applies options and slots, called from the `index.php` of `core/block`. The category is in `block-patterns.php` and `class-wp-rest-block-patterns-controller.php`.
+
+**JavaScript:** `block-library/src/block/instance.ts` does the same as the PHP, and turns changes in the editor into slots. `instance-controls.tsx` has the controls. `block-editor/src/store/pattern-slots.ts` decides which blocks are open, used by the reducer and the selectors. `blocks/src/api/parser/serialize-slots.ts` reads the inner blocks of an instance into its `slots` attribute. `use-block-sync.ts` keeps the client IDs of blocks that are the same after an undo, so that the caret stays.
+
+**Tests:** `tests/phpunit/tests/blocks/patternInstances.php`, `tests/e2e/specs/pattern-options-slots.test.js`, `block-library/src/block/test/instance.jsdom.test.ts`, `block-editor/src/store/test/pattern-slots.jsdom.test.ts`, and the `core__block__slots` and `core__slot` fixtures.
