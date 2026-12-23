@@ -7,6 +7,7 @@ import {
 } from '@wordpress/ui';
 import type { ComponentProps } from 'react';
 import { store as editorStore } from '../../store';
+import { unlock } from '../../lock-unlock';
 
 interface ModeOption {
 	value: string;
@@ -25,28 +26,36 @@ const MODES: ModeOption[] = [
 		label: __( 'Visual editor' ),
 	},
 	{
+		value: 'fields',
+		label: __( 'Fields' ),
+	},
+	{
 		value: 'text',
 		label: __( 'Code editor' ),
 	},
 ];
 
 function ModeSwitcher() {
-	const { shortcut, isRichEditingEnabled, isCodeEditingEnabled, mode } =
-		useSelect(
-			( select ) => ( {
-				shortcut: select( keyboardShortcutsStore ).getKeyboardShortcut(
-					'core/editor/toggle-mode'
-				),
-				isRichEditingEnabled:
-					select( editorStore ).getEditorSettings()
-						.richEditingEnabled,
-				isCodeEditingEnabled:
-					select( editorStore ).getEditorSettings()
-						.codeEditingEnabled,
-				mode: select( editorStore ).getEditorMode(),
-			} ),
-			[]
-		);
+	const {
+		shortcut,
+		isRichEditingEnabled,
+		isCodeEditingEnabled,
+		hasFieldsView,
+		mode,
+	} = useSelect(
+		( select ) => ( {
+			hasFieldsView: !! unlock( select( editorStore ) ).getFieldsView(),
+			shortcut: select( keyboardShortcutsStore ).getKeyboardShortcut(
+				'core/editor/toggle-mode'
+			),
+			isRichEditingEnabled:
+				select( editorStore ).getEditorSettings().richEditingEnabled,
+			isCodeEditingEnabled:
+				select( editorStore ).getEditorSettings().codeEditingEnabled,
+			mode: select( editorStore ).getEditorMode(),
+		} ),
+		[]
+	);
 	const { switchEditorMode } = useDispatch( editorStore );
 
 	let selectedMode = mode;
@@ -57,7 +66,9 @@ function ModeSwitcher() {
 		selectedMode = 'visual';
 	}
 
-	const choices = MODES.map( ( choice ) => {
+	const choices = MODES.filter(
+		( { value } ) => value !== 'fields' || hasFieldsView
+	).map( ( choice ) => {
 		if ( ! isCodeEditingEnabled && choice.value === 'text' ) {
 			choice = {
 				...choice,
@@ -73,7 +84,9 @@ function ModeSwitcher() {
 				),
 			};
 		}
-		if ( choice.value !== selectedMode && ! choice.disabled ) {
+		// The shortcut leads to the visual editor, and from there to the code.
+		const shortcutMode = selectedMode === 'visual' ? 'text' : 'visual';
+		if ( choice.value === shortcutMode && ! choice.disabled ) {
 			return { ...choice, shortcut: shortcut ?? undefined };
 		}
 		return choice;
