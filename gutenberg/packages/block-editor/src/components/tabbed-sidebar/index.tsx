@@ -44,6 +44,7 @@ const { Tabs: WCTabs } = unlock( componentsPrivateApis );
  * @param props.selectedTab      The ID of the currently selected tab.
  * @param props.tabs             Array of tab objects. Each tab should have: name (string), title (string),
  *                               panel (React.Node), and optionally panelRef (React.Ref).
+ * @param props.actions          Buttons to show next to the close button.
  * @param props.closeButtonLabel Accessibility label for the close button.
  * @param ref                    Forward ref to the tabs list element.
  * @return The tabbed sidebar component.
@@ -55,6 +56,7 @@ function TabbedSidebar(
 		onSelect,
 		selectedTab,
 		tabs,
+		actions,
 		closeButtonLabel,
 	}: TabbedSidebarProps,
 	ref: ForwardedRef< HTMLDivElement >
@@ -90,6 +92,11 @@ function TabbedSidebar(
 							</WCTabs.Tab>
 						) ) }
 					</WCTabs.TabList>
+					{ actions && (
+						<div className="block-editor-tabbed-sidebar__actions">
+							{ actions }
+						</div>
+					) }
 				</div>
 				{ tabs.map( ( tab ) => (
 					<WCTabs.TabPanel

@@ -45,6 +45,8 @@ import {
 	userPatternCategoriesSelectKey,
 	globalStylesDataKey,
 	globalStylesLinksDataKey,
+	patternFavoritesKey,
+	patternOptionsKey,
 	sectionRootClientIdKey,
 	mediaEditKey,
 	getMediaSelectKey,
@@ -82,6 +84,14 @@ import isURLLike, {
 	isRelativePath,
 } from './components/link-control/is-url-like';
 import { isElementVisible } from './utils/dom';
+import {
+	getPreviewBlocks,
+	heart,
+	FavoriteButton,
+	PatternOptions,
+	PatternPreview,
+	PatternThumbnail,
+} from './components/pattern-library';
 
 const { getDuotoneFilter } = unlock( globalStylesEnginePrivateApis );
 
@@ -164,4 +174,12 @@ lock( privateApis, {
 	isElementVisible,
 	getPopulatedCategories,
 	searchItems,
+	patternFavoritesKey,
+	patternOptionsKey,
+	FavoriteButton,
+	PatternOptions,
+	PatternPreview,
+	PatternThumbnail,
+	getPreviewBlocks,
+	heart,
 } );

@@ -268,6 +268,7 @@ export interface UserPattern {
 	wp_pattern_category?: number[];
 	wp_pattern_sync_status?: string;
 	author?: number;
+	modified?: string;
 }
 
 export interface UserPatternCategory {

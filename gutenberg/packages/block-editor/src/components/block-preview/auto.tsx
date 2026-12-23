@@ -19,6 +19,7 @@ function ScaledBlockPreview( {
 	viewportWidth,
 	containerWidth,
 	minHeight,
+	maxHeight = MAX_HEIGHT,
 	additionalStyles = EMPTY_ADDITIONAL_STYLES,
 }: ScaledBlockPreviewProps ) {
 	if ( ! viewportWidth ) {
@@ -69,8 +70,8 @@ function ScaledBlockPreview( {
 				aspectRatio,
 				maxHeight:
 					// A `null` height compares as 0.
-					( contentHeight as number ) > MAX_HEIGHT
-						? MAX_HEIGHT * scale
+					( contentHeight as number ) > maxHeight
+						? maxHeight * scale
 						: undefined,
 				minHeight,
 			} }
@@ -101,7 +102,7 @@ function ScaledBlockPreview( {
 					pointerEvents: 'none',
 					// This is a catch-all max-height for patterns.
 					// See: https://github.com/WordPress/gutenberg/pull/38175.
-					maxHeight: MAX_HEIGHT,
+					maxHeight,
 					minHeight:
 						scale !== 0 && scale < 1 && minHeight
 							? minHeight / scale

@@ -117,3 +117,22 @@ The author of a synced pattern decides what an instance may change, beyond its c
 **JavaScript:** `block-library/src/block/instance.ts` does the same as the PHP, and turns changes in the editor into slots. `instance-controls.tsx` has the controls. `block-editor/src/store/pattern-slots.ts` decides which blocks are open, used by the reducer and the selectors. `blocks/src/api/parser/serialize-slots.ts` reads the inner blocks of an instance into its `slots` attribute. `use-block-sync.ts` keeps the client IDs of blocks that are the same after an undo, so that the caret stays.
 
 **Tests:** `tests/phpunit/tests/blocks/patternInstances.php`, `tests/e2e/specs/pattern-options-slots.test.js`, `block-library/src/block/test/instance.jsdom.test.ts`, `block-editor/src/store/test/pattern-slots.jsdom.test.ts`, and the `core__block__slots` and `core__slot` fixtures.
+
+### Pattern library
+
+Patterns look the same everywhere: a card with the whole preview, and its title and controls in a footer.
+
+- Previews keep their own height, and very tall ones are cut off. Only components (synced patterns) have a mark. Colors of a component can be picked on its card, and are stored on the instance when it is inserted.
+- The patterns tab of the inserter is one panel: search, then all, favorites, components, sections, or pages, in groups. It does not open a second column.
+- In the modal, a click selects, so several patterns can be inserted at once. A pattern can be opened at its real size, for desktop and mobile, with all of its options, what its slots accept, where it is from, and the blocks it is made of. Patterns of themes have `theme` as their `source` for that.
+- The Site Editor has the same cards and groups. A pattern that cannot be edited opens its preview instead of doing nothing.
+- Favorites belong to the user, and are marked with a heart that only shows up on the current card. They are names of patterns in the `favoritePatterns` preference of the `core` scope. Names of patterns that are missing stay there, since a theme or plugin can come back.
+- A `listbox` cannot contain buttons, so the controls of the cards are next to it. Only those of the current card are tab stops.
+
+When upstream changes a file that is removed here, look whether the new files need the same change. The removed files are `block-patterns-explorer/`, `category-tabs/`, `mobile-tab-navigation.tsx`, `hooks/use-patterns-paging.ts`, and most of `block-patterns-tab/`, all in `block-editor/src/components/inserter/`.
+
+**PHP:** The views of `wp_block` and `wp_template_part` in `src/wp-includes/view-config.php`, and the source in `block-patterns.php`.
+
+**JavaScript:** `block-editor/src/components/pattern-library/` has the grid, the tab, the modal, and the preview. `inserter/menu.tsx` uses them. The block editor cannot import from the packages above it, so `editor/src/components/provider/use-block-editor-settings.ts` passes in two private settings: `block-library/src/block/pattern-options-control.tsx` for the options, and `pattern-favorites.ts` for the favorites. The Site Editor keeps DataViews, where `layout.aspectRatio: 'auto'` gives cards their own height (`dataviews-layouts/grid/use-masonry.ts`). The rest is in `edit-site/src/components/page-patterns/` and `sidebar-navigation-screen-patterns/`, and the mark is in `core-fields/src/shared/title/pattern-view.tsx`.
+
+**Tests:** `tests/e2e/specs/pattern-library.test.js`, and `details.jsdom.test.ts`, `groups.jsdom.test.ts`, and `masonry.ts` in `block-editor/src/components/pattern-library/test/`.
