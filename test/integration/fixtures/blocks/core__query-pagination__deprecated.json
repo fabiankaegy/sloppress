@@ -1,0 +1,16 @@
+[
+	{
+		"name": "core/query-pagination",
+		"isValid": true,
+		"attributes": {
+			"paginationArrow": "arrow",
+			"backgroundColor": "primary",
+			"align": "wide",
+			"layout": {
+				"type": "flex",
+				"justifyContent": "center"
+			}
+		},
+		"innerBlocks": []
+	}
+]

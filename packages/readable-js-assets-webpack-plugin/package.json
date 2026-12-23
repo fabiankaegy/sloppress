@@ -1,0 +1,45 @@
+{
+	"name": "@wordpress/readable-js-assets-webpack-plugin",
+	"version": "4.4.1",
+	"description": "Generate a readable JS file for each JS asset.",
+	"author": "The WordPress Contributors",
+	"license": "GPL-2.0-or-later",
+	"keywords": [
+		"wordpress",
+		"gutenberg",
+		"webpack",
+		"readable",
+		"minimizer"
+	],
+	"homepage": "https://github.com/WordPress/gutenberg/tree/HEAD/packages/readable-js-assets-webpack-plugin/README.md",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/WordPress/gutenberg.git",
+		"directory": "packages/readable-js-assets-webpack-plugin"
+	},
+	"bugs": {
+		"url": "https://github.com/WordPress/gutenberg/issues"
+	},
+	"engines": {
+		"node": ">=22.13.0"
+	},
+	"files": [
+		"index.js"
+	],
+	"main": "index.js",
+	"exports": {
+		".": "./index.js",
+		"./package.json": "./package.json"
+	},
+	"devDependencies": {
+		"terser-webpack-plugin": "^5.3.10",
+		"vitest": "^5.1.1",
+		"webpack": "^5.111.0"
+	},
+	"peerDependencies": {
+		"webpack": "^4.8.3 || ^5.0.0"
+	},
+	"publishConfig": {
+		"access": "public"
+	}
+}
