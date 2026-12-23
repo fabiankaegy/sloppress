@@ -18,7 +18,7 @@
  */
 function wp_use_post_form( $post ) {
 	$use_form = wp_post_type_uses_form( $post->post_type )
-		&& '' !== rest_get_route_for_post( $post )
+		&& '' !== rest_get_route_for_post_type_items( $post->post_type )
 		&& function_exists( 'wp_post_form_wp_admin_render_page' )
 		&& ! wp_has_custom_post_screen_output( $post );
 
@@ -29,6 +29,30 @@ function wp_use_post_form( $post ) {
 	 * @param WP_Post $post     The post.
 	 */
 	return (bool) apply_filters( 'use_post_form', $use_form, $post );
+}
+
+/**
+ * Checks, from another screen, whether a new post of a type is edited in a form.
+ *
+ * @global WP_Screen $current_screen WordPress current screen object.
+ *
+ * @param string $post_type The post type.
+ * @return bool Whether the post is edited in a form.
+ */
+function wp_is_new_post_form( $post_type ) {
+	global $current_screen;
+
+	if ( ! wp_post_type_uses_form( $post_type ) ) {
+		return false;
+	}
+
+	// Plugins add their meta boxes to the screen of the post.
+	$previous_screen = $current_screen;
+	$current_screen  = WP_Screen::get( $post_type );
+	$is_form         = wp_use_post_form( get_default_post_to_edit( $post_type ) );
+	$current_screen  = $previous_screen;
+
+	return $is_form;
 }
 
 /**
@@ -142,6 +166,20 @@ function wp_replace_editor_with_post_form( $replace, $post ) {
 		),
 	);
 
+	$post_paths = array(
+		add_query_arg( 'context', 'edit', rest_get_route_for_post( $post ) ),
+		'/wp/v2/taxonomies?context=edit',
+		'/wp/v2/statuses?context=edit',
+		"/wp/v2/view-config?kind=postType&name=$post_type&_fields=form",
+	);
+
+	// The admin app opens the form over the list, and asks this screen for its data.
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks the format.
+	if ( 'form' === ( $_GET['admin_app'] ?? '' ) ) {
+		$data['preload'] = array_reduce( $post_paths, 'rest_preload_api_request', array() );
+		wp_send_json( $data );
+	}
+
 	add_filter( 'post-form-wp-admin_is_current_page', '__return_true' );
 	add_filter(
 		'script_module_data_post-form-wp-admin',
@@ -151,14 +189,10 @@ function wp_replace_editor_with_post_form( $replace, $post ) {
 	);
 	add_filter(
 		'wp_post_form_wp_admin_preload_paths',
-		static function ( $paths ) use ( $post, $post_type ) {
+		static function ( $paths ) use ( $post_paths, $post_type ) {
 			$paths[] = "/wp/v2/types/$post_type?context=edit";
-			$paths[] = '/wp/v2/taxonomies?context=edit';
-			$paths[] = '/wp/v2/statuses?context=edit';
-			$paths[] = add_query_arg( 'context', 'edit', rest_get_route_for_post( $post ) );
 			$paths[] = "/wp/v2/entity-fields?kind=postType&name=$post_type";
-			$paths[] = "/wp/v2/view-config?kind=postType&name=$post_type&_fields=form";
-			return $paths;
+			return array_merge( $paths, $post_paths );
 		}
 	);
 
