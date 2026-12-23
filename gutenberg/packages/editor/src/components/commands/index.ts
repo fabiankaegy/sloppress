@@ -34,42 +34,35 @@ import { modalName as patternRenameModalName } from '../pattern-rename-modal';
 import { modalName as patternDuplicateModalName } from '../pattern-duplicate-modal';
 import isTemplateRevertable from '../../store/utils/is-template-revertable';
 import type { TemplateOrTemplatePart } from '../../store/utils/types';
+import type { EditingMode } from '../../store/types';
 
 /**
- * Returns the command that toggles content-only editing for patterns and template parts.
+ * Returns the command that switches the page between the Write and Design modes.
  * The command is registered both globally for search and contextually for block
  * selection, so keeping it in one place ensures the label and callback stay aligned.
  *
- * @param options                                               Command options.
- * @param options.disableContentOnlyForPatternsAndTemplateParts Whether content-only editing is disabled for patterns and template parts.
- * @param options.stopEditingContentOnlySection                 Stops editing the current content-only section before changing the setting.
- * @param options.updateEditorSettings                          Updates the editor settings.
+ * @param options                   Command options.
+ * @param options.editingMode       The current mode.
+ * @param options.switchEditingMode Switches the mode.
  * @return The command configuration.
  */
-function getTogglePatternEditingCommand( {
-	disableContentOnlyForPatternsAndTemplateParts,
-	stopEditingContentOnlySection,
-	updateEditorSettings,
+function getSwitchEditingModeCommand( {
+	editingMode,
+	switchEditingMode,
 }: {
-	disableContentOnlyForPatternsAndTemplateParts: boolean;
-	stopEditingContentOnlySection: () => void;
-	updateEditorSettings: ( settings: Record< string, unknown > ) => void;
+	editingMode: EditingMode;
+	switchEditingMode: ( mode: EditingMode ) => void;
 } ): CommandConfig {
 	return {
 		name: 'core/toggle-pattern-editing',
-		label: disableContentOnlyForPatternsAndTemplateParts
-			? __( 'Disable editing all patterns' )
-			: __( 'Enable editing all patterns' ),
+		label:
+			editingMode === 'design'
+				? __( 'Switch to Write mode' )
+				: __( 'Switch to Design mode' ),
 		icon: symbol,
 		category: 'command',
 		callback: ( { close } ) => {
-			const disableContentOnly =
-				! disableContentOnlyForPatternsAndTemplateParts;
-			stopEditingContentOnlySection();
-			updateEditorSettings( {
-				disableContentOnlyForUnsyncedPatterns: disableContentOnly,
-				disableContentOnlyForTemplateParts: disableContentOnly,
-			} );
+			switchEditingMode( editingMode === 'design' ? 'write' : 'design' );
 			close();
 		},
 	};
@@ -102,8 +95,8 @@ const getEditorCommandLoader = () =>
 			isCodeEditingEnabled,
 			isRichEditingEnabled,
 			isPublishSidebarEnabled,
-			disableContentOnlyForUnsyncedPatterns,
-			disableContentOnlyForTemplateParts,
+			editingMode,
+			canSwitchEditingMode,
 		} = useSelect( ( select ) => {
 			const { get } = select( preferencesStore );
 			const {
@@ -134,11 +127,10 @@ const getEditorCommandLoader = () =>
 				isRichEditingEnabled: getEditorSettings().richEditingEnabled,
 				isPublishSidebarEnabled:
 					select( editorStore ).isPublishSidebarEnabled(),
-				disableContentOnlyForUnsyncedPatterns:
-					!! getEditorSettings()
-						.disableContentOnlyForUnsyncedPatterns,
-				disableContentOnlyForTemplateParts:
-					!! getEditorSettings().disableContentOnlyForTemplateParts,
+				editingMode: unlock( select( editorStore ) ).getEditingMode(),
+				canSwitchEditingMode: unlock(
+					select( editorStore )
+				).canSwitchEditingMode(),
 			};
 		}, [] );
 		const viewTarget = usePostViewTarget( currentPostId, viewLink );
@@ -152,12 +144,8 @@ const getEditorCommandLoader = () =>
 			toggleDistractionFree,
 			toggleSpotlightMode,
 			toggleTopToolbar,
-			updateEditorSettings,
-		} = useDispatch( editorStore );
-		// eslint-disable-next-line @wordpress/no-unused-vars-before-return
-		const { stopEditingContentOnlySection } = unlock(
-			useDispatch( blockEditorStore )
-		);
+			switchEditingMode,
+		} = unlock( useDispatch( editorStore ) );
 		const { openModal, enableComplementaryArea, disableComplementaryArea } =
 			useDispatch( interfaceStore );
 		const { getCurrentPostId } = useSelect( editorStore );
@@ -169,9 +157,6 @@ const getEditorCommandLoader = () =>
 		}
 
 		const commands: CommandConfig[] = [];
-		const disableContentOnlyForPatternsAndTemplateParts =
-			disableContentOnlyForUnsyncedPatterns &&
-			disableContentOnlyForTemplateParts;
 
 		commands.push( {
 			name: 'core/open-shortcut-help',
@@ -249,13 +234,14 @@ const getEditorCommandLoader = () =>
 			},
 		} );
 
-		commands.push(
-			getTogglePatternEditingCommand( {
-				disableContentOnlyForPatternsAndTemplateParts,
-				stopEditingContentOnlySection,
-				updateEditorSettings,
-			} )
-		);
+		if ( canSwitchEditingMode ) {
+			commands.push(
+				getSwitchEditingModeCommand( {
+					editingMode,
+					switchEditingMode,
+				} )
+			);
+		}
 
 		if ( allowSwitchEditorMode ) {
 			commands.push( {
@@ -393,7 +379,8 @@ const getEditorCommandLoader = () =>
 const getPatternEditingContextualCommands = (): CommandLoaderHook =>
 	function usePatternEditingContextualCommands( { search } ) {
 		const {
-			disableContentOnlyForPatternsAndTemplateParts,
+			editingMode,
+			canSwitchEditingMode,
 			hasPatternOrTemplatePartSelection,
 			isPreviewMode,
 		} = useSelect( ( select ) => {
@@ -405,8 +392,6 @@ const getPatternEditingContextualCommands = (): CommandLoaderHook =>
 				getSelectedBlockClientIds,
 				getSettings,
 			} = select( blockEditorStore );
-			const { getEditorSettings } = select( editorStore );
-			const editorSettings = getEditorSettings();
 			const selectedBlockClientId = getSelectedBlockClientId();
 			const selectedBlockClientIds = getSelectedBlockClientIds();
 			const clientIdsToCheck =
@@ -418,9 +403,10 @@ const getPatternEditingContextualCommands = (): CommandLoaderHook =>
 					: [];
 
 			return {
-				disableContentOnlyForPatternsAndTemplateParts:
-					!! editorSettings.disableContentOnlyForUnsyncedPatterns &&
-					!! editorSettings.disableContentOnlyForTemplateParts,
+				editingMode: unlock( select( editorStore ) ).getEditingMode(),
+				canSwitchEditingMode: unlock(
+					select( editorStore )
+				).canSwitchEditingMode(),
 				hasPatternOrTemplatePartSelection: clientIdsToCheck.some(
 					( clientId ) =>
 						isPatternOrTemplatePartBlock(
@@ -431,18 +417,16 @@ const getPatternEditingContextualCommands = (): CommandLoaderHook =>
 				isPreviewMode: getSettings().isPreviewMode,
 			};
 		}, [] );
-		const { updateEditorSettings } = useDispatch( editorStore );
 		// eslint-disable-next-line @wordpress/no-unused-vars-before-return
-		const { stopEditingContentOnlySection } = unlock(
-			useDispatch( blockEditorStore )
-		);
+		const { switchEditingMode } = unlock( useDispatch( editorStore ) );
 
-		// Keep the disable command available after full pattern editing is enabled,
-		// even when the current selection is no longer inside a pattern or template part.
+		// Keep the command available in Design mode, even when the current
+		// selection is no longer inside a pattern or template part.
 		if (
 			search ||
+			! canSwitchEditingMode ||
 			( ! hasPatternOrTemplatePartSelection &&
-				! disableContentOnlyForPatternsAndTemplateParts ) ||
+				editingMode === 'write' ) ||
 			isPreviewMode
 		) {
 			return { isLoading: false, commands: [] };
@@ -451,10 +435,9 @@ const getPatternEditingContextualCommands = (): CommandLoaderHook =>
 		return {
 			isLoading: false,
 			commands: [
-				getTogglePatternEditingCommand( {
-					disableContentOnlyForPatternsAndTemplateParts,
-					stopEditingContentOnlySection,
-					updateEditorSettings,
+				getSwitchEditingModeCommand( {
+					editingMode,
+					switchEditingMode,
 				} ),
 			],
 		};

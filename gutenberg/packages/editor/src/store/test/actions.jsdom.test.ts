@@ -82,6 +82,54 @@ const getMethod = ( options: {
 } ) => options.headers?.[ 'X-HTTP-Method-Override' ] || options.method || 'GET';
 
 describe( 'Post actions', () => {
+	describe( 'switchEditingMode', () => {
+		function setup( settings: Record< string, unknown > = {} ) {
+			const registry = createRegistryWithStores();
+			registry.dispatch( editorStore ).updateEditorSettings( settings );
+			const { getEditingMode, canSwitchEditingMode } = unlock(
+				registry.select( editorStore )
+			);
+			const { switchEditingMode } = unlock(
+				registry.dispatch( editorStore )
+			);
+			return { getEditingMode, canSwitchEditingMode, switchEditingMode };
+		}
+
+		it( 'starts in Write mode, and remembers the choice', () => {
+			const { getEditingMode, switchEditingMode } = setup();
+			expect( getEditingMode() ).toBe( 'write' );
+			switchEditingMode( 'design' );
+			expect( getEditingMode() ).toBe( 'design' );
+			switchEditingMode( 'write' );
+			expect( getEditingMode() ).toBe( 'write' );
+		} );
+
+		it( 'starts in the mode of the site', () => {
+			const { getEditingMode, switchEditingMode } = setup( {
+				defaultEditingMode: 'design',
+			} );
+			expect( getEditingMode() ).toBe( 'design' );
+			switchEditingMode( 'write' );
+			expect( getEditingMode() ).toBe( 'write' );
+		} );
+
+		it( 'stays in the mode of the site when it cannot be switched', () => {
+			const { getEditingMode, canSwitchEditingMode, switchEditingMode } =
+				setup( { canSwitchEditingMode: false } );
+			switchEditingMode( 'design' );
+			expect( canSwitchEditingMode() ).toBe( false );
+			expect( getEditingMode() ).toBe( 'write' );
+		} );
+
+		it( 'has no modes when the site opted out of content-only patterns', () => {
+			const { getEditingMode, canSwitchEditingMode } = setup( {
+				disableContentOnlyForUnsyncedPatterns: true,
+			} );
+			expect( canSwitchEditingMode() ).toBe( false );
+			expect( getEditingMode() ).toBe( 'design' );
+		} );
+	} );
+
 	describe( 'setCanvasWidth', () => {
 		it( 'syncs the viewport style state while Responsive editing is enabled', () => {
 			const registry = createRegistryWithStores();

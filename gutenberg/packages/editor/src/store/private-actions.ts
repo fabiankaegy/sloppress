@@ -1,5 +1,6 @@
 import { store as coreStore } from '@wordpress/core-data';
 import { store as blockEditorStore } from '@wordpress/block-editor';
+import { speak } from '@wordpress/a11y';
 import { __, _x, sprintf } from '@wordpress/i18n';
 import { store as noticesStore } from '@wordpress/notices';
 import { store as preferencesStore } from '@wordpress/preferences';
@@ -17,6 +18,7 @@ import {
 import { unlock } from '../lock-unlock';
 import { BROWSER_BACKUP_NOTICE_ID, STORE_NAME } from './constants';
 import type {
+	EditingMode,
 	EditorThunkArgs,
 	PostRecord,
 	RestorableFields,
@@ -1209,3 +1211,29 @@ export function registerWelcomeGuide() {
 export function unregisterWelcomeGuide() {
 	return { type: 'UNREGISTER_WELCOME_GUIDE' };
 }
+
+/**
+ * Switches the whole page between the Write and Design modes, and remembers
+ * the choice of the user.
+ *
+ * @param mode The mode.
+ */
+export const switchEditingMode =
+	( mode: EditingMode ) =>
+	( { select, registry }: EditorThunkArgs ) => {
+		if ( ! select.canSwitchEditingMode() ) {
+			return;
+		}
+		unlock(
+			registry.dispatch( blockEditorStore )
+		).stopEditingContentOnlySection();
+		registry
+			.dispatch( preferencesStore )
+			.set( 'core', 'editingMode', mode );
+		speak(
+			mode === 'design'
+				? __( 'Design mode. You can edit layout and styles.' )
+				: __( 'Write mode. You can edit the content of patterns.' ),
+			'assertive'
+		);
+	};
