@@ -82,4 +82,16 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 
 ## Features
 
-None yet. Add an entry with the intent, the files, and the tests that prove it works.
+Add an entry with the intent, the files, and the tests that prove it works.
+
+### Browsers load images in the size that the layout shows
+
+**Intent:** In block themes, the `sizes` attribute of images comes from the layout around them, and not from the width of their file. Images in columns and grids load smaller files, and wide images are not blurry. The idea comes from the Enhanced Responsive Images plugin.
+
+**How it works:** `WP_Block::render()` keeps the width of the current block in `WP_Block_Width::$current`. It starts at the template, so blocks in the post content know the template around them. Filters on `render_block_core/image`, `core/cover` and `core/post-featured-image` turn that width into `sizes`. The result still goes through the `wp_calculate_image_sizes` filter. Where the layout is not known exactly, the width is too large and never too small.
+
+**When syncing:** `WP_Block::render()` has two additions, one that sets the width at the start and one that restores it after the last `render_block` filter. The class repeats a few facts from the styles of blocks: columns stack below 782 pixels, a cover is at least 430 pixels high, and at most 420 pixels wide when it floats.
+
+**Files:** `src/wp-includes/class-wp-block-width.php`, `src/wp-includes/block-image-sizes.php`, `src/wp-includes/class-wp-block.php`.
+
+**Tests:** `tests/phpunit/tests/blocks/Blocks_ImageSizes_Test.php`.

@@ -538,6 +538,9 @@ class WP_Block {
 
 		$before_wp_enqueue_scripts_count = did_action( 'wp_enqueue_scripts' );
 
+		$outer_width             = WP_Block_Width::$current;
+		WP_Block_Width::$current = WP_Block_Width::of( $this, $outer_width );
+
 		// Capture the current assets queues.
 		$before_styles_queue         = wp_styles()->queue;
 		$before_scripts_queue        = wp_scripts()->queue;
@@ -737,6 +740,8 @@ class WP_Block {
 		 * @param WP_Block $instance      The block instance.
 		 */
 		$block_content = apply_filters( "render_block_{$this->name}", $block_content, $this->parsed_block, $this );
+
+		WP_Block_Width::$current = $outer_width;
 
 		if ( $root_interactive_block === $this ) {
 			// The root interactive block has finished rendering. Time to process directives.
