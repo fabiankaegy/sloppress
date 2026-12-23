@@ -250,10 +250,16 @@ export const selectPreviousBlock =
 	( { select, dispatch }: BlockEditorThunkArgs ) => {
 		const previousBlockClientId =
 			select.getPreviousBlockClientId( clientId );
-		if ( previousBlockClientId ) {
+		// The layout of a pattern is there, but nobody can select it.
+		if (
+			previousBlockClientId &&
+			select.getBlockEditingMode( previousBlockClientId ) !== 'disabled'
+		) {
 			dispatch.selectBlock( previousBlockClientId, -1 );
 		} else if ( fallbackToParent ) {
-			const firstParentClientId = select.getBlockRootClientId( clientId );
+			const firstParentClientId = previousBlockClientId
+				? select.getEnabledBlockParents( clientId, true )[ 0 ]
+				: select.getBlockRootClientId( clientId );
 			if ( firstParentClientId ) {
 				dispatch.selectBlock( firstParentClientId, -1 );
 			} else {

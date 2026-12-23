@@ -306,3 +306,8 @@ export interface EditorThunkArgs {
 		Record< string, ( ...args: unknown[] ) => unknown >;
 	registry: DataRegistry;
 }
+
+/**
+ * How people edit a page that has patterns.
+ */
+export type EditingMode = 'write' | 'design';

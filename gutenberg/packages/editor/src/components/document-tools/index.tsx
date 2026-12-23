@@ -13,6 +13,7 @@ import { unlock } from '../../lock-unlock';
 import { store as editorStore } from '../../store';
 import EditorHistoryRedo from '../editor-history/redo';
 import EditorHistoryUndo from '../editor-history/undo';
+import EditingModeSwitcher from '../editing-mode-switcher';
 
 function DocumentTools( {
 	className,
@@ -160,6 +161,11 @@ function DocumentTools( {
 								}
 								aria-expanded={ isListViewOpen }
 								ref={ listViewToggleRef }
+							/>
+						) }
+						{ ! isDistractionFree && (
+							<EditingModeSwitcher
+								disabled={ disableBlockTools }
 							/>
 						) }
 					</>
