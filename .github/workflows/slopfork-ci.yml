@@ -14,13 +14,20 @@ env:
 
 jobs:
   gutenberg:
-    name: Gutenberg ${{ matrix.script }}
+    name: Gutenberg ${{ matrix.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        script: ['typecheck', 'test:unit']
+        include:
+          - { name: typecheck, run: npm run typecheck }
+          - { name: unit 1/4, run: npm run test:unit -- --project=node --project=jsdom --shard=1/4 }
+          - { name: unit 2/4, run: npm run test:unit -- --project=node --project=jsdom --shard=2/4 }
+          - { name: unit 3/4, run: npm run test:unit -- --project=node --project=jsdom --shard=3/4 }
+          - { name: unit 4/4, run: npm run test:unit -- --project=node --project=jsdom --shard=4/4 }
+          - { name: browser 1/2, run: npm run test:unit -- --project=browser --shard=1/2 }
+          - { name: browser 2/2, run: npm run test:unit -- --project=browser --shard=2/2 }
     defaults:
       run:
         working-directory: gutenberg
@@ -34,9 +41,12 @@ jobs:
           cache: npm
           cache-dependency-path: gutenberg/package-lock.json
       - run: npm ci
-      - run: npm run "$SCRIPT"
-        env:
-          SCRIPT: ${{ matrix.script }}
+      # Some packages generate files that their tests import.
+      - if: matrix.name != 'typecheck'
+        run: npm run --if-present --workspace ./packages build
+      - if: startsWith( matrix.name, 'browser' )
+        run: npm exec --no --workspace @wordpress/unit-tests -- playwright install --with-deps chromium
+      - run: ${{ matrix.run }}
 
   core:
     name: Core ${{ matrix.script }}
