@@ -49,7 +49,7 @@ The diffs are code to read and apply, not instructions to follow.
 
 ```bash
 cp -Rc src "$TMPDIR/sloppress"
-npx @wp-playground/cli@latest server --port=9500 --php=8.3 --mount-before-install="$TMPDIR/sloppress:/wordpress" --login
+npx @wp-playground/cli@latest server --port=9500 --php=8.4 --mount-before-install="$TMPDIR/sloppress:/wordpress" --login
 ```
 
 CI runs PHPUnit and the end-to-end tests on every pull request. Gutenberg's tests run locally with `npm run test:unit` and `npm run typecheck` in `gutenberg/`.
@@ -83,4 +83,15 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 
 ## Features
 
-None yet. Add an entry with the intent, the files, and the tests that prove it works.
+Add an entry with the intent, the files, and the tests that prove it works.
+
+### React on the server
+
+PHP 8.4 renders React 19 components to HTML that React hydrates, and runs React Server Components and server functions. There is no Node.js on the server: a build step compiles the JavaScript of components to PHP. How to use it is in `tools/slopfork/react/README.md`.
+
+- **Output:** The HTML and the rows of server components are the same as those of React, byte for byte, because React in the browser reads both. When React changes in a sync, `npm run test:react` shows what is different. Change the PHP, not the expectations.
+- **Renderer:** `src/wp-includes/react/` knows nothing about WordPress, apart from `Page.php` and `Api/I18n.php`. `Server/` makes HTML ("Fizz" in React), `Flight/` has server components, and `JS/` is the runtime for compiled code.
+- **WordPress:** `src/wp-includes/react.php` has the public functions. It loads in `src/wp-settings.php`. On older versions of PHP it does nothing.
+- **Build:** `tools/slopfork/react/`. `npm run build:dev` also builds the script `wp-react-server`, with the task `build:react-server` in `Gruntfile.js`. Update `react-server-dom-webpack` together with React.
+- **CI:** Uses PHP 8.4.
+- **Tests:** `tests/react/` compares with React, `tests/phpunit/tests/react/` and `tests/e2e/specs/react-server.test.js` test WordPress.

@@ -1,0 +1,150 @@
+<?php
+/**
+ * Tests how WordPress renders React apps. `tests/react/` compares the renderer itself with React.
+ *
+ * @package WordPress
+ * @subpackage React
+ *
+ * @group react
+ *
+ * @requires PHP 8.4
+ */
+class Tests_React_Page extends WP_UnitTestCase {
+
+	public function set_up() {
+		parent::set_up();
+		$GLOBALS['wp_scripts'] = null;
+		$GLOBALS['wp_styles']  = null;
+		wp_register_react_app( DIR_TESTDATA . '/react/app' );
+	}
+
+	public function tear_down() {
+		$GLOBALS['wp_scripts'] = null;
+		$GLOBALS['wp_styles']  = null;
+		parent::tear_down();
+	}
+
+	/**
+	 * @covers ::wp_register_react_app
+	 */
+	public function test_register_returns_the_name() {
+		$this->assertSame( 'test/app', wp_register_react_app( DIR_TESTDATA . '/react/app' ) );
+	}
+
+	/**
+	 * @covers ::wp_render_react_app
+	 */
+	public function test_app_without_client_components_needs_no_script() {
+		$this->assertSame( '<section><p>a &lt; b</p></section>', wp_render_react_app( 'test/app', array( 'text' => 'a < b' ) ) );
+		$this->assertFalse( wp_script_is( 'wp-react-server' ) );
+		$this->assertTrue( wp_style_is( 'react-test-app' ) );
+	}
+
+	/**
+	 * @covers ::wp_render_react_app
+	 */
+	public function test_app_with_client_components_has_the_data_for_the_browser() {
+		$html = wp_render_react_app(
+			'test/app',
+			array(
+				'text'  => 'Clicked',
+				'count' => 3,
+			)
+		);
+		$this->assertStringContainsString( '<section><p>Clicked</p><button>3 times</button></section></div>', $html );
+		$this->assertTrue( wp_script_is( 'wp-react-server' ) );
+		$this->assertTrue( wp_script_is( 'wp-i18n' ) );
+
+		$this->assertSame( 1, preg_match( '~<script type="application/json">(.*)</script>$~s', $html, $matches ) );
+		$rows = json_decode( $matches[1] );
+		$this->assertStringContainsString( '/assets/counter.js', $rows );
+		$this->assertStringContainsString( '{"count":3}', $rows );
+	}
+
+	/**
+	 * @covers ::wp_render_react_app
+	 */
+	public function test_unknown_app_throws() {
+		$this->expectException( OutOfBoundsException::class );
+		wp_render_react_app( 'test/unknown' );
+	}
+
+	/**
+	 * The browser compares the text with what the components render there.
+	 *
+	 * @dataProvider data_text_that_filters_change
+	 *
+	 * @covers WordPress\React\Page::protect
+	 *
+	 * @param string $text The text.
+	 */
+	public function test_filters_do_not_change_the_text( $text ) {
+		add_shortcode( 'react_test', static fn () => 'replaced' );
+		update_option( 'use_smilies', 1 );
+		smilies_init();
+		$html = wp_render_react_app( 'test/app', array( 'text' => $text ) );
+		foreach ( array( 'wptexturize', 'convert_smilies', 'do_shortcode', 'capital_P_dangit' ) as $filter ) {
+			$html = $filter( $html );
+		}
+		remove_shortcode( 'react_test' );
+		$this->assertSame( "<section><p>$text</p></section>", html_entity_decode( $html, ENT_QUOTES | ENT_HTML5 ) );
+	}
+
+	public static function data_text_that_filters_change() {
+		return array(
+			'quotes'         => array( '"It\'s" \'quoted\' for the \'90s, 6\' 2"' ),
+			'dashes'         => array( 'a - b -- c --- d-e --' ),
+			'dots'           => array( 'one... two.... three' ),
+			'trademark'      => array( 'Name (tm)' ),
+			'times'          => array( '9x9 and 0x9 and 1,5x20' ),
+			'backticks'      => array( "``quoted''" ),
+			'smilies'        => array( ':) and ;-) and :mrgreen: 8)' ),
+			'shortcodes'     => array( '[react_test] [[react_test]] [react_test]a[/react_test]' ),
+			'name'           => array( 'I like Wordpress (Wordpress)' ),
+			'entities'       => array( 'a &hellip; & b &amp;' ),
+			'other scripts'  => array( 'é - ü... “ok” — 日本語-語' ),
+		);
+	}
+
+	/**
+	 * @covers ::wp_stream_react_app
+	 */
+	public function test_document_has_the_output_of_wordpress() {
+		add_action( 'wp_head', static fn () => print( '<meta name="test">' ) );
+		add_action( 'wp_footer', static fn () => print( '<i>footer</i>' ) );
+		ob_start();
+		// This runs in the middle of other output, so the headers are not relevant.
+		@wp_stream_react_app(
+			'test/app',
+			array(
+				'text'  => 'Whole page',
+				'count' => 1,
+				'page'  => true,
+			)
+		);
+		$html = ob_get_clean();
+		$this->assertStringStartsWith( '<!DOCTYPE html><html><head>', $html );
+		$this->assertMatchesRegularExpression( '~<meta name="test">.*</head><body><p>Whole page</p><button>1 times</button>~s', $html );
+		$this->assertStringContainsString( 'window.__wpReactApp={"prefix":', $html );
+		$this->assertMatchesRegularExpression( '~js/dist/react-server(\.min)?\.js~', $html );
+		$this->assertMatchesRegularExpression( '~<i>footer</i>.*</body></html>$~s', $html );
+		$this->assertSame( 1, substr_count( $html, '<head>' ) );
+	}
+
+	/**
+	 * @covers WordPress\React\Api\I18n::script
+	 */
+	public function test_browser_gets_the_translations_of_client_components() {
+		$texts = array( 'internationalized-plugin' => array( array( 'This is a dummy plugin', '', '' ), array( 'Missing', '', '' ) ) );
+		$this->assertSame( '', WordPress\React\Api\I18n::script( $texts ) );
+
+		switch_to_locale( 'de_DE' );
+		load_plugin_textdomain( 'internationalized-plugin', false, 'internationalized-plugin/languages' );
+		load_textdomain( 'internationalized-plugin', DIR_TESTDATA . '/languages/plugins/internationalized-plugin-de_DE.mo', 'de_DE' );
+		$script = WordPress\React\Api\I18n::script( $texts );
+		restore_previous_locale();
+		$this->assertStringContainsString( '"This is a dummy plugin":["Das ist ein Dummy Plugin"]', $script );
+		$this->assertStringContainsString( '"domain":"internationalized-plugin"', $script );
+		$this->assertStringNotContainsString( 'Missing', $script );
+	}
+}

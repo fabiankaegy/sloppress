@@ -1859,6 +1859,17 @@ module.exports = function(grunt) {
 		} );
 	} );
 
+	grunt.registerTask( 'build:react-server', 'Builds the script that continues React apps in the browser.', function() {
+		const done = this.async();
+		grunt.util.spawn( {
+			cmd: 'node',
+			args: [ 'tools/slopfork/react/build-runtime.js' ],
+			opts: { stdio: 'inherit' }
+		}, function( error ) {
+			done( ! error );
+		} );
+	} );
+
 	grunt.registerTask( '_watch', 'Runs the tasks of the watch targets whose files change.', require( './tools/watch/task.js' )( grunt ) );
 
 	grunt.registerTask( 'watch', 'Watches files for changes and runs the related tasks. Use watch:phpunit or --phpunit to also run PHPUnit tests.', function() {
@@ -2487,6 +2498,7 @@ module.exports = function(grunt) {
 		'build:routes',
 		'copy:gutenberg-js',
 		'gutenberg:copy',
+		'build:react-server',
 		'copy:gutenberg-modules',
 		'copy:gutenberg-styles',
 		'copy:gutenberg-theme-json',

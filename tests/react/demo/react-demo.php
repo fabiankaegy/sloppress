@@ -1,0 +1,46 @@
+<?php
+/**
+ * Plugin Name: React Demo
+ * Description: A page and a block that React renders in PHP. See `tools/slopfork/react/README.md`.
+ *
+ * @package WordPress
+ */
+
+add_action(
+	'init',
+	static function () {
+		if ( ! function_exists( 'wp_supports_react_server' ) || ! wp_supports_react_server() ) {
+			return;
+		}
+		wp_register_react_app( __DIR__ . '/build/journal' );
+		wp_register_react_app( __DIR__ . '/build/poll' );
+		register_block_type(
+			'react-demo/poll',
+			array(
+				'title'           => 'Poll',
+				'category'        => 'widgets',
+				'supports'        => array( 'autoRegister' => true ),
+				'style_handles'   => array( 'react-react-demo-poll' ),
+				'attributes'      => array(
+					'question' => array( 'type' => 'string' ),
+					'answers'  => array(
+						'type'    => 'array',
+						'default' => array(),
+					),
+				),
+				'render_callback' => static fn ( $attributes ) => wp_render_react_app( 'react-demo/poll', $attributes + array( 'post' => get_the_ID() ) ),
+			)
+		);
+	}
+);
+
+// The page is at `/?journal`, and `/?journal=<id>` has one entry.
+add_action(
+	'template_redirect',
+	static function () {
+		if ( isset( $_GET['journal'] ) ) {
+			wp_stream_react_app( 'react-demo/journal', array( 'entry' => absint( $_GET['journal'] ) ) );
+			exit;
+		}
+	}
+);

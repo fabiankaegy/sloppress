@@ -79,6 +79,7 @@
 	<exclude-pattern>/src/wp-includes/PHPMailer/*</exclude-pattern>
 	<exclude-pattern>/src/wp-includes/Requests/*</exclude-pattern>
 	<exclude-pattern>/src/wp-includes/php-ai-client/*</exclude-pattern>
+	<exclude-pattern>/src/wp-includes/react/*</exclude-pattern>
 	<exclude-pattern>/src/wp-includes/SimplePie/*</exclude-pattern>
 	<exclude-pattern>/src/wp-includes/sodium_compat/*</exclude-pattern>
 	<exclude-pattern>/src/wp-includes/Text/*</exclude-pattern>
@@ -86,6 +87,7 @@
 	<!-- Test data and fixtures. -->
 	<exclude-pattern>/tests/phpunit/build*</exclude-pattern>
 	<exclude-pattern>/tests/phpunit/data/*</exclude-pattern>
+	<exclude-pattern>/tests/react/*</exclude-pattern>
 
 	<!-- PHPStan bootstrap, stubs, and baseline. -->
 	<exclude-pattern>/tests/phpstan/*</exclude-pattern>

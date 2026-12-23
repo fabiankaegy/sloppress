@@ -1,0 +1,191 @@
+/**
+ * Compares the React server renderer in PHP with React itself.
+ *
+ *     npm run test:react [-- language fizz flight reply]
+ *
+ * The same code runs in Node.js with the packages of React, and as PHP that the compiler makes of it.
+ * Delays in the cases are five times as long, so that a busy computer does not change their order.
+ * `ONLY` is a pattern for the names of cases, and `PHP` is the command for PHP 8.4 or newer.
+ */
+
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { rolldown } from '../../gutenberg/packages/wp-build/node_modules/rolldown/dist/index.mjs';
+
+const { Compiler } = createRequire( import.meta.url )( '../../tools/slopfork/react/compiler.js' );
+const here = path.dirname( fileURLToPath( import.meta.url ) );
+const out = path.join( here, 'out' );
+const only = new RegExp( process.env.ONLY ?? '' );
+const php = [ ...( process.env.PHP ?? 'php' ).split( ' ' ), '-d', 'memory_limit=1G', '-d', 'error_reporting=-1', '-d', 'display_errors=stderr' ];
+
+/** Differences that cannot or do not have to be the same. */
+const KNOWN = {
+	'flight/lateValue html': 'The case shows the internals of a lazy component.',
+	'flight/promiseCycle html': 'React overflows its stack.',
+	'flight/actions html': 'React retries the component, which changes the numbers of the fields.',
+};
+
+const problems = [];
+const known = [];
+let checks = 0;
+
+function compare( name, expected, actual ) {
+	checks++;
+	if ( expected === actual ) {
+		return;
+	}
+	if ( KNOWN[ name ] ) {
+		known.push( name );
+		return;
+	}
+	let index = 0;
+	while ( index < ( expected?.length ?? 0 ) && expected[ index ] === actual?.[ index ] ) {
+		index++;
+	}
+	const excerpt = ( text ) => JSON.stringify( text?.slice( Math.max( 0, index - 80 ), index + 200 ) );
+	problems.push( `${ name } is different at ${ index }\n  React: ${ excerpt( expected ) }\n  PHP:   ${ excerpt( actual ) }` );
+}
+
+/** Runs a script, and returns its output. Its errors are problems. */
+function run( command, ...args ) {
+	return new Promise( ( resolve ) => {
+		const child = spawn( command[ 0 ], [ ...command.slice( 1 ), ...args ], { env: { ...process.env, NODE_ENV: 'production', TZ: 'UTC' }, timeout: 60_000 } );
+		let stdout = '';
+		let stderr = '';
+		child.stdout.on( 'data', ( data ) => ( stdout += data ) );
+		child.stderr.on( 'data', ( data ) => ( stderr += data ) );
+		child.on( 'close', ( code ) => {
+			if ( code || stderr.trim() ) {
+				problems.push( `${ [ command[ 0 ], ...args ].map( ( arg ) => path.basename( arg ) ).join( ' ' ) } ended with ${ code }\n${ stderr.slice( 0, 2000 ) }` );
+			}
+			resolve( stdout );
+		} );
+	} );
+}
+
+const node = ( host, ...args ) => run( [ process.execPath ], path.join( here, 'hosts', host ), ...args );
+const phpHost = ( host, ...args ) => run( php, path.join( here, 'hosts', host ), ...args );
+
+/** Reads the cases that a script printed, one on each line. */
+function read( output ) {
+	const cases = output
+		.split( '\n' )
+		.filter( Boolean )
+		.map( ( line ) => JSON.parse( line ) );
+	return Object.fromEntries( cases.filter( ( { name } ) => only.test( name ) ).map( ( result ) => [ result.name, result ] ) );
+}
+
+/** Writes a module for Node.js and as PHP. */
+async function build( file ) {
+	const bundle = await rolldown( {
+		input: path.join( here, file ),
+		external: [ /^react($|\/)/, /^react-dom($|\/)/, '@wordpress/react-server' ],
+		platform: 'neutral',
+		transform: { jsx: { runtime: 'automatic' }, define: { 'process.env.NODE_ENV': '"production"' } },
+		logLevel: 'silent',
+	} );
+	const { output } = await bundle.generate( { format: 'esm' } );
+	const code = output[ 0 ].code;
+	const name = file.replace( /\.\w+$/, '' ).replace( '/', '-' );
+	const files = { js: path.join( out, `${ name }.mjs` ), php: path.join( out, `${ name }.php` ), name };
+	fs.writeFileSync( files.js, code.replace( '"@wordpress/react-server"', '"../hosts/react-server.mjs"' ) );
+	fs.writeFileSync( files.php, new Compiler( code, { name } ).compile() );
+	return files;
+}
+
+const fixtures = ( directory ) =>
+	fs
+		.readdirSync( path.join( here, directory ) )
+		.map( ( file ) => `${ directory }/${ file }` )
+		.sort();
+
+const suites = {
+	/** What JavaScript prints. */
+	async language() {
+		await Promise.all(
+			fixtures( 'language' ).map( async ( file ) => {
+				const files = await build( file );
+				const [ expected, actual ] = await Promise.all( [ run( [ process.execPath ], files.js ), phpHost( 'language.php', files.php ) ] );
+				const lines = actual.split( '\n' );
+				expected.split( '\n' ).forEach( ( line, index ) => compare( `${ file } line ${ index + 1 }`, line, lines[ index ] ) );
+			} )
+		);
+	},
+
+	/** The HTML of components, all at once and as a stream, and their errors. */
+	async fizz() {
+		await Promise.all(
+			fixtures( 'fizz' ).map( async ( file ) => {
+				const files = await build( file );
+				const [ expected, actual ] = ( await Promise.all( [ node( 'fizz.mjs', files.js ), phpHost( 'fizz.php', files.php ) ] ) ).map( read );
+				for ( const name in expected ) {
+					for ( const part of [ 'all', 'stream', 'errors' ] ) {
+						compare( `fizz/${ name } ${ part }`, expected[ name ][ part ], actual[ name ]?.[ part ] );
+					}
+				}
+			} )
+		);
+	},
+
+	/** The rows of server components, and the HTML that the clients of React and PHP make of them. */
+	async flight() {
+		const clients = await build( 'flight/clients.jsx' );
+		await Promise.all(
+			fixtures( 'flight' )
+				.filter( ( file ) => file !== 'flight/clients.jsx' )
+				.map( async ( file ) => {
+					const files = await build( file );
+					const outputs = await Promise.all( [
+						run( [ process.execPath, '--conditions=react-server' ], path.join( here, 'hosts/flight.mjs' ), files.js ),
+						phpHost( 'flight.php', files.php, clients.php ),
+					] );
+					const rows = outputs.map( ( output, index ) => {
+						const target = path.join( out, `${ files.name }.${ index ? 'php' : 'react' }.jsonl` );
+						fs.writeFileSync( target, output );
+						return target;
+					} );
+					const [ react, both, reverse ] = (
+						await Promise.all( [ node( 'flight-client.mjs', clients.js, rows[ 0 ] ), node( 'flight-client.mjs', clients.js, rows[ 1 ] ), phpHost( 'flight-client.php', clients.php, rows[ 1 ] ) ] )
+					).map( read );
+					const [ expected, actual ] = outputs.map( read );
+					for ( const name in expected ) {
+						// PHP does not wait for promises that are ready, so it needs fewer rows.
+						if ( file !== 'flight/async.jsx' ) {
+							compare( `flight/${ name } rows`, expected[ name ].rows, actual[ name ]?.rows );
+						}
+						compare( `flight/${ name } errors`, expected[ name ].errors, actual[ name ]?.errors );
+						compare( `flight/${ name } html`, react[ name ]?.html, both[ name ]?.html );
+						compare( `flight/${ name } html`, react[ name ]?.html, reverse[ name ]?.html );
+					}
+				} )
+		);
+	},
+
+	/** The arguments of server functions, and what PHP has to refuse. */
+	async reply() {
+		const file = path.join( out, 'reply.json' );
+		fs.writeFileSync( file, await node( 'reply.mjs' ) );
+		const cases = JSON.parse( fs.readFileSync( file, 'utf8' ) );
+		const results = JSON.parse( await phpHost( 'reply.php', file ) );
+		for ( const [ name, { expected } ] of Object.entries( cases ) ) {
+			compare( `reply/${ name }`, expected, results.decoded[ name ] );
+			compare( `reply/${ name } again`, expected, results.again[ name ] );
+		}
+		for ( const [ name, result ] of Object.entries( results.attacks ) ) {
+			compare( `reply/${ name }`, 'refused', result );
+		}
+	},
+};
+
+const names = process.argv.slice( 2 );
+fs.rmSync( out, { recursive: true, force: true } );
+fs.mkdirSync( out );
+await Promise.all( Object.keys( suites ).map( ( name ) => ( names.length && ! names.includes( name ) ? null : suites[ name ]() ) ) );
+
+console.log( problems.slice( 0, 20 ).join( '\n\n' ) );
+known.forEach( ( name ) => console.log( `Known: ${ name }. ${ KNOWN[ name ] }` ) );
+console.log( `${ checks } checks, ${ problems.length } problems.` );
+process.exit( problems.length || ! checks ? 1 : 0 );
