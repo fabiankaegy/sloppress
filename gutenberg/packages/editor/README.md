@@ -859,6 +859,51 @@ _Returns_
 
 - The rendered menu item component.
 
+### PluginPublishAction
+
+Renders a button next to the publish button, for example to submit a post for review. Like the publish button, it is disabled while the post can't be saved.
+
+On phones, only one of these buttons fits into the header, so an action that does not replace the publish button moves into the options menu.
+
+It only changes the interface. Check on the server who may publish a post.
+
+_Usage_
+
+```jsx
+import { __ } from '@wordpress/i18n';
+import { useDispatch } from '@wordpress/data';
+import { PluginPublishAction, store as editorStore } from '@wordpress/editor';
+
+const SubmitForReview = () => {
+	const { editPost, savePost } = useDispatch( editorStore );
+	return (
+		<PluginPublishAction
+			replacesPublishButton
+			variant="primary"
+			onClick={ () => {
+				editPost( { status: 'in-review' } );
+				savePost();
+			} }
+		>
+			{ __( 'Submit for review' ) }
+		</PluginPublishAction>
+	);
+};
+```
+
+_Parameters_
+
+- _props_ `Object`: Component properties. Other properties are passed to the button.
+- _props.children_ `React.ReactNode`: The label of the button.
+- _props.disabled_ `[boolean]`: Whether the button is disabled.
+- _props.onClick_ `[Function]`: The function to call when the user clicks the button.
+- _props.replacesPublishButton_ `[boolean]`: Whether to hide the publish button while this button is rendered.
+- _props.variant_ `[string]`: The variant of the button.
+
+_Returns_
+
+- The rendered component.
+
 ### PluginSidebar
 
 Renders a sidebar when activated. The contents within the `PluginSidebar` will appear as content within the sidebar. It also automatically renders a corresponding `PluginSidebarMenuItem` component when `isPinnable` flag is set to `true`. If you wish to display the sidebar, you can with use the `PluginSidebarMoreMenuItem` component or the `wp.data.dispatch` API:

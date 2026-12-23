@@ -82,4 +82,16 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 
 ## Features
 
-None yet. Add an entry with the intent, the files, and the tests that prove it works.
+Add an entry with the intent, the files, and the tests that prove it works.
+
+### Plugins can add review steps between draft and published
+
+**Intent:** A plugin registers a post status, and the editor and the posts list offer it. It adds its own button next to Publish, or in its place. Before, plugins had to hide the publish button with CSS, add buttons to the page themselves, and keep a second status control in sync.
+
+**How it works:** `register_post_status()` takes `post_types`, the post types that offer the status, and a `description`. Only statuses with `post_types` appear, because many plugins register statuses that nobody should pick by hand. `src/wp-includes/editor-post-statuses.php` adds them to the `status` field of the Entity Fields API, to Quick Edit, and to the posts list. `PluginPublishAction` in `@wordpress/editor` is the button. It only changes the interface: the server has to check who may publish.
+
+**When syncing:** Core and the editor compare statuses with fixed lists, like `[ 'draft', 'pending', 'auto-draft' ]`, to decide whether the date of a post can still move. Here a status decides that with `date_floating`, which is true for unpublished statuses with `post_types`. `wp_update_post()`, `isEditedPostDateFloating()` and `is-date-floating.ts` must not go back to the fixed list, because posts would then be published with an old date.
+
+**Files:** `src/wp-includes/editor-post-statuses.php`, `src/wp-includes/post.php`, and in `gutenberg/packages/`: `editor/src/components/plugin-publish-action/`, `editor/src/components/` (`header`, `more-menu`, `post-saved-state`, `save-publish-panels`), `editor/src/store/`, and `core-fields/src/post_type_supports/` (`date`, `status`).
+
+**Tests:** `tests/phpunit/tests/post/Post_WpGetPostTypeStatuses_Test.php`, `tests/e2e/specs/review-workflow.test.js` with the example plugin `tests/e2e/assets/review-workflow.php`, and the unit tests next to the changed components.

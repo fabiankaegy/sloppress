@@ -39,7 +39,8 @@ export default function StatusView( {
 		( { value } ) => value === currentStatus
 	);
 	const label = status?.label || currentStatus;
-	const icon = ICONS[ currentStatus ];
+	// A registered status is a step before publishing, like a pending review.
+	const icon = ICONS[ currentStatus ] ?? ( status && pending );
 	return (
 		<Stack direction="row" gap="xs" align="flex-start" justify="flex-start">
 			{ icon && (

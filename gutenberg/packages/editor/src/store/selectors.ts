@@ -737,14 +737,10 @@ export function isEditedPostDateFloating( state: EditorState ): boolean {
 	// inferred post data floating status
 	// See https://github.com/WordPress/gutenberg/issues/28083.
 	const status = getCurrentPost( state ).status;
-	if (
-		status === 'draft' ||
-		status === 'auto-draft' ||
-		status === 'pending'
-	) {
-		return date === modified || date === null;
-	}
-	return false;
+	const isUnpublished =
+		!! status &&
+		! [ 'publish', 'private', 'future', 'trash' ].includes( status );
+	return isUnpublished && ( date === modified || date === null );
 }
 
 /**
