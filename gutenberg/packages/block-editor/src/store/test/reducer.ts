@@ -6288,7 +6288,7 @@ describe( 'state', () => {
 					new Map(
 						Object.entries( {
 							'paragraph-1': 'contentOnly',
-							'group-2': 'disabled',
+							'group-2': 'contentOnly', // Has text, so it accepts content.
 							'paragraph-2': 'contentOnly',
 						} )
 					)
@@ -6409,7 +6409,7 @@ describe( 'state', () => {
 					new Map(
 						Object.entries( {
 							'paragraph-1': 'contentOnly',
-							'group-2': 'disabled',
+							'group-2': 'contentOnly', // Has text, so it accepts content.
 							// Paragraph 2 already has an explicit mode, so isn't set as a derived mode.
 						} )
 					)
@@ -6452,7 +6452,7 @@ describe( 'state', () => {
 					new Map(
 						Object.entries( {
 							'paragraph-1': 'contentOnly',
-							'group-2': 'disabled',
+							'group-2': 'contentOnly', // Has text, so it accepts content.
 							'paragraph-2': 'contentOnly',
 							'paragraph-3': 'contentOnly',
 						} )

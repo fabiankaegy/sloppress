@@ -2,6 +2,7 @@ import type { FormEvent } from 'react';
 import {
 	BlockControls,
 	InspectorControls,
+	useBlockEditingMode,
 	useBlockProps,
 	useStyleOverride,
 } from '@wordpress/block-editor';
@@ -102,6 +103,7 @@ export default function RSSEdit( {
 	} );
 
 	const disabledRef = useDisabled();
+	const canChangeLayout = useBlockEditingMode() === 'default';
 	const blockProps = useBlockProps( {
 		ref: isEditing ? null : disabledRef,
 		className: titleLinkClassName,
@@ -151,6 +153,8 @@ export default function RSSEdit( {
 			title: __( 'Edit RSS URL' ),
 			onClick: () => setIsEditing( true ),
 		},
+	];
+	const layoutControls = [
 		{
 			icon: list,
 			title: _x( 'List view', 'RSS block display setting' ),
@@ -168,7 +172,13 @@ export default function RSSEdit( {
 	return (
 		<>
 			<BlockControls>
-				<ToolbarGroup controls={ toolbarControls } />
+				<ToolbarGroup
+					controls={
+						canChangeLayout
+							? [ ...toolbarControls, ...layoutControls ]
+							: toolbarControls
+					}
+				/>
 			</BlockControls>
 			<InspectorControls>
 				<ToolsPanel

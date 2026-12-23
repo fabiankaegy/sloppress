@@ -11,6 +11,11 @@ import type { Block } from '@wordpress/blocks';
 import { PREFERENCES_DEFAULTS, SETTINGS_DEFAULTS } from './defaults';
 import { insertAt, moveTo } from './array';
 import { sectionRootClientIdKey, isIsolatedEditorKey } from './private-keys';
+import {
+	getContentAreaScope,
+	isOpenLayoutBlock,
+	isPatternRoot,
+} from './content-areas';
 import { unlock } from '../lock-unlock';
 import type {
 	Action,
@@ -2978,9 +2983,7 @@ function getDerivedBlockEditingModesForTree( state: State, treeClientId = '' ) {
 		isIsolatedEditor || disableContentOnlyForUnsyncedPatterns
 			? []
 			: Array.from( state.blocks.attributes.keys() ).filter(
-					( clientId ) =>
-						state.blocks.attributes.get( clientId )?.metadata
-							?.patternName
+					( clientId ) => isPatternRoot( state, clientId )
 				);
 	const disableContentOnlyForTemplateParts =
 		state.settings?.disableContentOnlyForTemplateParts;
@@ -3141,7 +3144,10 @@ function getDerivedBlockEditingModesForTree( state: State, treeClientId = '' ) {
 				contentOnlyParents
 			);
 			if ( hasContentOnlyParent ) {
-				if ( isContentBlock( blockName ) ) {
+				if (
+					isContentBlock( blockName ) ||
+					isOpenLayoutBlock( state, clientId )
+				) {
 					derivedBlockEditingModes.set( clientId, 'contentOnly' );
 				} else {
 					derivedBlockEditingModes.set( clientId, 'disabled' );
@@ -3225,6 +3231,36 @@ function getDerivedBlockEditingModesUpdates( {
 					...updates,
 				] );
 			}
+		}
+	} );
+
+	// Whether a container of a pattern is open depends on what is in it, so the
+	// containers around the change are computed again.
+	const scopes = new Set(
+		[
+			...( removedClientIds ?? [] ).map( ( clientId ) =>
+				prevState.blocks.parents.get( clientId )
+			),
+			...( addedBlocks ?? [] ).map( ( addedBlock ) =>
+				nextState.blocks.parents.get( addedBlock!.clientId )
+			),
+		].map( ( clientId ) => getContentAreaScope( nextState, clientId ) )
+	);
+	scopes.forEach( ( clientId ) => {
+		if ( ! clientId || ! nextState.blocks.byClientId.has( clientId ) ) {
+			return;
+		}
+		const updates = getDerivedBlockEditingModesForTree(
+			nextState,
+			clientId
+		);
+		if ( updates.size ) {
+			nextDerivedBlockEditingModes = new Map( [
+				...( nextDerivedBlockEditingModes ??
+					prevDerivedBlockEditingModes ??
+					[] ),
+				...updates,
+			] );
 		}
 	} );
 

@@ -1,12 +1,21 @@
+import LayoutControl from '../block-editing-mode/layout-control';
 import JustifyContentUI from './ui';
 import type { JustifyContentControlProps } from './types';
 
 const JustifyContentControl = ( props: JustifyContentControlProps ) => {
-	return <JustifyContentUI { ...props } isToolbar={ false } />;
+	return (
+		<LayoutControl>
+			<JustifyContentUI { ...props } isToolbar={ false } />
+		</LayoutControl>
+	);
 };
 
 const JustifyToolbar = ( props: JustifyContentControlProps ) => {
-	return <JustifyContentUI { ...props } isToolbar />;
+	return (
+		<LayoutControl>
+			<JustifyContentUI { ...props } isToolbar />
+		</LayoutControl>
+	);
 };
 
 /**
