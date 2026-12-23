@@ -171,6 +171,11 @@ abstract class WP_REST_Meta_Fields {
 			if ( is_null( $value ) || ( array() === $value && ! $args['single'] ) ) {
 				$args = $this->get_registered_fields()[ $meta_key ];
 
+				// Without a stored value, there is nothing to reset.
+				if ( $args['single'] && ! metadata_exists( $this->get_meta_type(), $object_id, $meta_key ) ) {
+					continue;
+				}
+
 				if ( $args['single'] ) {
 					$current = get_metadata( $this->get_meta_type(), $object_id, $meta_key, true );
 
@@ -204,7 +209,12 @@ abstract class WP_REST_Meta_Fields {
 
 			$is_valid = rest_validate_value_from_schema( $value, $args['schema'], 'meta.' . $name );
 			if ( is_wp_error( $is_valid ) ) {
-				$is_valid->add_data( array( 'status' => 400 ) );
+				$is_valid->add_data(
+					array(
+						'key'    => $name,
+						'status' => 400,
+					)
+				);
 				$error->merge_from( $is_valid );
 				continue;
 			}
