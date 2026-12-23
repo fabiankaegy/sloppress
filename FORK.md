@@ -119,7 +119,7 @@ Large sites get less work for the database: the list of pages is flat above 5,00
 - `src/js/_enqueues/admin/admin-app-snapshot.js`: keeps and shows the copies of the screens.
 - `src/wp-admin/includes/class-wp-admin-app-posts-list-table.php`: runs the hooks of the list table to find what plugins add.
 - `src/wp-includes/class-wp-entity-actions-registry.php`: one more context for actions, `page-header`.
-- `gutenberg/routes/admin-post-list/`: the screen. It uses the view, the query and the quick edit panel of `gutenberg/routes/post-list/`.
+- `gutenberg/routes/admin-post-list/`: the screen. It uses the view and the query of `gutenberg/routes/post-list/`.
 - `gutenberg/packages/boot/src/components/admin-app/`: requests screens and applies their documents to the page. `router.tsx` and `single-page.tsx` use it.
 - `gutenberg/packages/wp-build/templates/page-wp-admin.php.template`: a filter to render a page on a screen that is not its own.
 
@@ -194,3 +194,20 @@ A post type without `editor` support has no content to write, only fields. Its p
 **When syncing:** If core adds a meta box or a callback to the classic screen, add it to the lists in `wp_has_custom_post_screen_output()`. Otherwise every post type falls back to the classic screen.
 
 **Tests:** `tests/phpunit/tests/postForm.php`, `tests/phpunit/tests/rest-api/rest-post-meta-fields.php`, `tests/e2e/specs/post-form.test.js`, and `dataviews/src/components/dataform-controls/test/date.jsdom.test.tsx`.
+
+### Open posts without content over their list
+
+**Intent:** Posts that are edited in a form open in a drawer over their list in the admin app. Editing a few fields does not leave the list, and the list is up to date when the drawer closes. This is one screen of the admin app and one form, not a third way to edit a post.
+
+- The open post is in the URL, as `edit=<ID>` or `edit=new`, so the back button and a shared link work. The links still lead to the page of the post, for a new tab.
+- To open a post, the app requests its page with `admin_app=form`, and gets the data of the form as JSON. This locks the post, or creates the new one. Any other answer, such as the classic screen, loads the page.
+- When a meta box keeps the classic screen of the post type, no drawer opens.
+- Quick edit is the same drawer with the same form, validation and messages, for the settings of any post in the list. Cards are the content of a post and are left out. For several posts it shows what they have in common, and "Mixed" for the rest. Only what the user changes is saved.
+
+**PHP:** `wp_replace_editor_with_post_form()` answers that request. `wp_is_new_post_form()` tells the list whether to open the drawer.
+
+**JavaScript:** `admin-post-list/list-drawer.tsx` is the drawer, `post-drawer.tsx` puts the form of a post into it, and `quick-edit-drawer.tsx` quick edit. `post-form/use-post-form.tsx` has the form, for both the drawer and the page.
+
+**When syncing:** The drawer is outside of the layer that `@wordpress/ui` uses for overlays, because that layer is above the media library and all dialogs of `@wordpress/components`. Popovers have a slot in it, because Base UI hides everything outside of a drawer from screen readers. Upstream's quick edit is in `post-list/quick-edit-modal.tsx`, which the admin app does not use: look there for new features.
+
+**Tests:** `tests/phpunit/tests/postForm.php`, `tests/e2e/specs/post-form.test.js` and `tests/e2e/specs/admin-app.test.js`.

@@ -5,6 +5,7 @@ import {
 	getActiveSlug,
 	getEntrySearch,
 	getListQuery,
+	getQuickEditForm,
 	getViewParams,
 } from '../list-view';
 import type { ViewListEntry } from '../../post-list/view-utils';
@@ -210,4 +211,23 @@ describe( 'getListQuery', () => {
 			'date'
 		);
 	} );
+} );
+
+it( 'edits the settings of a post in quick edit, and not its content', () => {
+	const status = { id: 'status', layout: { type: 'panel' as const } };
+	expect(
+		getQuickEditForm( {
+			fields: [
+				'title',
+				{ id: 'featured_media', layout: { type: 'regular' } },
+				{
+					id: 'basics',
+					layout: { type: 'card' },
+					children: [ 'title', 'meta.client' ],
+				},
+				status,
+				'author',
+			],
+		} )
+	).toEqual( { fields: [ status, 'author' ] } );
 } );

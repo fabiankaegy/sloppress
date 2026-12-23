@@ -200,7 +200,7 @@ test.describe( 'Admin app', () => {
 		await dialog
 			.getByRole( 'textbox', { name: 'Title' } )
 			.fill( `${ title } renamed` );
-		await dialog.getByRole( 'button', { name: 'Done' } ).click();
+		await dialog.getByRole( 'button', { name: 'Save' } ).click();
 		await expect( dialog ).toBeHidden();
 		await expect(
 			page.getByRole( 'link', { name: `${ title } renamed` } )
@@ -224,6 +224,63 @@ test.describe( 'Admin app', () => {
 		} );
 		expect( saved.status ).toBe( 'trash' );
 		expect( saved.title.raw ).toBe( `${ title } renamed` );
+	} );
+
+	test( 'edits several posts at once', async ( {
+		admin,
+		page,
+		postFactory,
+		requestUtils,
+	} ) => {
+		const title = postFactory.uniqueTitle( 'App bulk' );
+		const posts = [];
+		for ( const name of [ 'one', 'two' ] ) {
+			posts.push(
+				await postFactory.create( {
+					title: `${ title } ${ name }`,
+					status: 'publish',
+				} )
+			);
+		}
+		await visitList( admin, { s: title } );
+
+		// Popovers of the first drawer must not hide those of the next one.
+		const first = page
+			.getByRole( 'row' )
+			.filter( { hasText: `${ title } one` } );
+		const drawer = page.getByRole( 'dialog' );
+		const status = drawer.getByRole( 'button', { name: 'Status' } );
+		const draft = page.getByRole( 'radio', { name: 'Draft' } );
+		await first.hover();
+		await first.getByRole( 'button', { name: 'Quick edit' } ).click();
+		await status.click();
+		await expect( draft ).toBeVisible();
+		await page.keyboard.press( 'Escape' );
+		await expect( draft ).toBeHidden();
+		await page.keyboard.press( 'Escape' );
+		await expect( drawer ).toBeHidden();
+
+		for ( const name of [ 'one', 'two' ] ) {
+			await page
+				.getByRole( 'row' )
+				.filter( { hasText: `${ title } ${ name }` } )
+				.getByRole( 'checkbox' )
+				.check();
+		}
+		await page.getByRole( 'button', { name: 'Bulk edit' } ).click();
+		await status.click();
+		await draft.check();
+		await page.keyboard.press( 'Escape' );
+		await drawer.getByRole( 'button', { name: 'Save' } ).click();
+		await expect( drawer ).toBeHidden();
+
+		for ( const { id } of posts ) {
+			const saved = await requestUtils.rest( {
+				path: `/wp/v2/posts/${ id }`,
+				params: { context: 'edit' },
+			} );
+			expect( saved.status ).toBe( 'draft' );
+		}
 	} );
 
 	test( 'shows what plugins add to the list', async ( {

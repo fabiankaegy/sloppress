@@ -279,4 +279,22 @@ class Tests_PostForm extends WP_Entity_Fields_UnitTestCase {
 		$this->assertSame( '', ob_get_clean() );
 		$this->assertFalse( $replaced );
 	}
+
+	/**
+	 * @covers ::wp_is_new_post_form
+	 */
+	public function test_list_knows_whether_a_new_post_uses_the_form() {
+		set_current_screen( 'edit-pf_book' );
+		$this->assertTrue( wp_is_new_post_form( 'pf_book' ) );
+		$this->assertFalse( wp_is_new_post_form( 'pf_article' ) );
+
+		add_action(
+			'add_meta_boxes',
+			static function () {
+				add_meta_box( 'rating', 'Rating', '__return_empty_string', 'pf_book' );
+			}
+		);
+		$this->assertFalse( wp_is_new_post_form( 'pf_book' ) );
+		$this->assertSame( 'edit-pf_book', get_current_screen()->id, 'The screen of the list is still the current one.' );
+	}
 }
