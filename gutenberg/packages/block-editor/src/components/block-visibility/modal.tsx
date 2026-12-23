@@ -17,14 +17,17 @@ import {
 import { useDispatch, useSelect, useRegistry } from '@wordpress/data';
 import { store as keyboardShortcutsStore } from '@wordpress/keyboard-shortcuts';
 import { store as noticesStore } from '@wordpress/notices';
+import { connection } from '@wordpress/icons';
 import type { FormEvent } from 'react';
 import { BLOCK_VISIBILITY_VIEWPORTS } from './constants';
 import { store as blockEditorStore } from '../../store';
 import { cleanEmptyObject } from '../../hooks/utils';
+import { getBoundFields } from '../../utils/bound-fields';
 import {
 	getBlockVisibilityViewportEntries,
 	getViewportCheckboxState,
 	getHideEverywhereCheckboxState,
+	getWhenEmptyCheckboxState,
 	getUpdatedBlockVisibility,
 } from './utils';
 import type { BlockEditorThunkArgs, TreeBlock } from '../../store/types';
@@ -75,6 +78,13 @@ export default function BlockVisibilityModal( {
 		},
 		[ clientIds ]
 	);
+	const showsFields = useSelect(
+		( select ) =>
+			clientIds.every(
+				( clientId ) => getBoundFields( select, clientId ).length > 0
+			),
+		[ clientIds ]
+	);
 	// The modal retains root IDs after opening. A deleted target becomes `null`.
 	const blocks = useMemo(
 		() =>
@@ -105,6 +115,7 @@ export default function BlockVisibilityModal( {
 				hideEverywhere: false,
 				// No viewport is checked.
 				viewportChecked: {} as CheckboxStates,
+				whenEmpty: false,
 			};
 		}
 
@@ -117,6 +128,7 @@ export default function BlockVisibilityModal( {
 		return {
 			hideEverywhere: getHideEverywhereCheckboxState( blocks ),
 			viewportChecked: viewportValues,
+			whenEmpty: getWhenEmptyCheckboxState( blocks ),
 		};
 	}, [ blocks, viewportEntries ] );
 
@@ -125,6 +137,9 @@ export default function BlockVisibilityModal( {
 	);
 	const [ hideEverywhere, setHideEverywhere ] = useState< boolean | null >(
 		initialViewportValues.hideEverywhere
+	);
+	const [ whenEmpty, setWhenEmpty ] = useState< boolean | null >(
+		initialViewportValues.whenEmpty
 	);
 
 	const handleViewportCheckboxChange = useCallback(
@@ -171,7 +186,10 @@ export default function BlockVisibilityModal( {
 	);
 
 	const isDirty = useMemo( () => {
-		if ( hideEverywhere !== initialViewportValues.hideEverywhere ) {
+		if (
+			hideEverywhere !== initialViewportValues.hideEverywhere ||
+			whenEmpty !== initialViewportValues.whenEmpty
+		) {
 			return true;
 		}
 		return viewportEntries.some(
@@ -182,18 +200,19 @@ export default function BlockVisibilityModal( {
 	}, [
 		hideEverywhere,
 		viewportChecked,
+		whenEmpty,
 		initialViewportValues,
 		viewportEntries,
 	] );
 
 	const hasIndeterminateValues = useMemo( () => {
-		if ( hideEverywhere === null ) {
+		if ( hideEverywhere === null || whenEmpty === null ) {
 			return true;
 		}
 		return Object.values( viewportChecked ).some(
 			( checked ) => checked === null
 		);
-	}, [ hideEverywhere, viewportChecked ] );
+	}, [ hideEverywhere, viewportChecked, whenEmpty ] );
 
 	const handleSubmit = useCallback(
 		( event: FormEvent ) => {
@@ -216,6 +235,7 @@ export default function BlockVisibilityModal( {
 							blockVisibility: getUpdatedBlockVisibility( block, {
 								hideEverywhere,
 								viewportChecked,
+								whenEmpty,
 							} ),
 						} ),
 					},
@@ -243,6 +263,7 @@ export default function BlockVisibilityModal( {
 			onClose,
 			updateBlockAttributes,
 			viewportChecked,
+			whenEmpty,
 		]
 	);
 
@@ -262,11 +283,9 @@ export default function BlockVisibilityModal( {
 					<legend>
 						{ hasMultipleBlocks
 							? __(
-									'Select the viewport sizes for which you want to hide the blocks. Changes will apply to all selected blocks.'
+									'Choose when to hide the blocks. Changes will apply to all selected blocks.'
 								)
-							: __(
-									'Select the viewport size for which you want to hide the block.'
-								) }
+							: __( 'Choose when to hide the block.' ) }
 					</legend>
 					<ul className="block-editor-block-visibility-modal__options">
 						<li className="block-editor-block-visibility-modal__options-item block-editor-block-visibility-modal__options-item--everywhere">
@@ -281,6 +300,7 @@ export default function BlockVisibilityModal( {
 									setViewportChecked(
 										DEFAULT_VIEWPORT_CHECKBOX_VALUES
 									);
+									setWhenEmpty( false );
 								} }
 							/>
 							{ hideEverywhere !== true && (
@@ -326,6 +346,28 @@ export default function BlockVisibilityModal( {
 											</li>
 										)
 									) }
+									{ ( showsFields ||
+										whenEmpty !== false ) && (
+										<li className="block-editor-block-visibility-modal__options-item">
+											<WCCheckboxControl
+												label={ __(
+													'Hide when connected fields are empty'
+												) }
+												checked={ whenEmpty === true }
+												indeterminate={
+													whenEmpty === null
+												}
+												onChange={ setWhenEmpty }
+											/>
+											<WCIcon
+												icon={ connection }
+												className={ clsx( {
+													'block-editor-block-visibility-modal__options-icon--checked':
+														whenEmpty,
+												} ) }
+											/>
+										</li>
+									) }
 								</ul>
 							) }
 						</li>
@@ -366,6 +408,13 @@ export default function BlockVisibilityModal( {
 								) }
 							</p>
 						) }
+					{ ! hasMultipleBlocks && ! hideEverywhere && whenEmpty && (
+						<p className="block-editor-block-visibility-modal__description">
+							{ __(
+								'Block will be omitted from the published page while all of its connected fields are empty. In the editor, it is dimmed for as long as a field can be filled in.'
+							) }
+						</p>
+					) }
 				</fieldset>
 				<Flex
 					className="block-editor-block-visibility-modal__actions"
