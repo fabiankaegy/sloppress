@@ -116,6 +116,38 @@ export function getViewportCheckboxState(
 }
 
 /**
+ * Checks if a block is hidden when all the fields it shows are empty.
+ *
+ * @param block The block to check.
+ * @return Whether the block is hidden when empty.
+ */
+export function isHiddenWhenEmpty(
+	block: BlockWithVisibility | null | undefined
+): boolean {
+	const blockVisibility = block?.attributes?.metadata?.blockVisibility;
+	return (
+		typeof blockVisibility === 'object' &&
+		blockVisibility?.whenEmpty === false
+	);
+}
+
+/**
+ * Gets the checkbox state for "hide when empty" across multiple blocks.
+ *
+ * @param blocks Array of blocks to check.
+ * @return `true` if all blocks are hidden when empty, `null` if some are, `false` if none are.
+ */
+export function getWhenEmptyCheckboxState(
+	blocks: BlockWithVisibility[]
+): boolean | null {
+	const hiddenCount = blocks.filter( isHiddenWhenEmpty ).length;
+	if ( hiddenCount > 0 && hiddenCount < blocks.length ) {
+		return null;
+	}
+	return hiddenCount > 0;
+}
+
+/**
  * Gets the checkbox state for "hide everywhere" across multiple blocks.
  * Returns `true` if all blocks are hidden everywhere, `null` if some are hidden everywhere, `false` if none are.
  *
@@ -154,6 +186,7 @@ export function getHideEverywhereCheckboxState(
  * @param checkboxStates                 The modal's checkbox states.
  * @param checkboxStates.hideEverywhere  The "Omit from published content" checkbox.
  * @param checkboxStates.viewportChecked The viewport checkboxes, by viewport.
+ * @param checkboxStates.whenEmpty       The checkbox for empty fields.
  * @return The block's new visibility. `false` hides it everywhere.
  */
 export function getUpdatedBlockVisibility(
@@ -161,9 +194,11 @@ export function getUpdatedBlockVisibility(
 	{
 		hideEverywhere,
 		viewportChecked,
+		whenEmpty = null,
 	}: {
 		hideEverywhere: boolean | null;
 		viewportChecked: Record< string, boolean | null >;
+		whenEmpty?: boolean | null;
 	}
 ): Exclude< BlockVisibility, true > {
 	const isHiddenEverywhere =
@@ -181,7 +216,9 @@ export function getUpdatedBlockVisibility(
 		}
 	} );
 
-	return { viewport };
+	return ( whenEmpty ?? isHiddenWhenEmpty( block ) )
+		? { viewport, whenEmpty: false }
+		: { viewport };
 }
 
 /**
@@ -226,6 +263,10 @@ export function getBlockVisibilityLabel(
 				hiddenViewports.join( ', ' )
 			);
 		}
+	}
+
+	if ( ( blockVisibility as ViewportVisibility )?.whenEmpty === false ) {
+		return __( 'Block is hidden when its connected fields are empty' );
 	}
 
 	return null;

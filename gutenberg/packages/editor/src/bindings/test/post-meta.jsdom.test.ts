@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { lock } from '../../lock-unlock';
+import { lock, unlock } from '../../lock-unlock';
 import postMetaBindings from '../post-meta';
 import type { BindingSelect, PostMetaContext } from '../types';
 
@@ -55,6 +55,42 @@ describe( 'post-meta bindings', () => {
 		lock( selectReturn, { getRegisteredPostMeta } );
 
 		select = ( () => selectReturn ) as unknown as BindingSelect;
+	} );
+
+	describe( 'canUserEditValue', () => {
+		const canEdit = ( key: string, links?: object ) => {
+			const extended = {
+				...selectReturn,
+				canUser: () => true,
+				getEntityRecord: () => ( { _links: links } ),
+			};
+			lock( extended, unlock( selectReturn ) );
+			return postMetaBindings.canUserEditValue( {
+				select: ( () => extended ) as unknown as BindingSelect,
+				context: { postType: 'movie', postId: 123 },
+				args: { key },
+			} );
+		};
+
+		it( 'should follow the list of fields that the user may edit', () => {
+			const links = {
+				'wp:action-edit-meta': [ { keys: [ 'movie_field' ] } ],
+			};
+			expect( canEdit( 'movie_field', links ) ).toBe( true );
+			expect( canEdit( 'field_with_label_only', links ) ).toBe( false );
+		} );
+
+		it( 'should not allow any field when the list is empty', () => {
+			expect(
+				canEdit( 'movie_field', {
+					'wp:action-edit-meta': [ { keys: [] } ],
+				} )
+			).toBe( false );
+		} );
+
+		it( 'should rely on the post when there is no list', () => {
+			expect( canEdit( 'movie_field' ) ).toBe( true );
+		} );
 	} );
 
 	describe( 'when no postId is provided in context', () => {

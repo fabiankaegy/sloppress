@@ -78,6 +78,7 @@ export interface ContentControlsProps {
 	opensInNewTab: boolean;
 	isTextEditable: boolean;
 	isLinkEditable: boolean;
+	isTargetEditable: boolean;
 	setText: ( value: string ) => void;
 	setLink: ( changes: Partial< UpdatedLinkAttributesOptions > ) => void;
 	unlink: () => void;
