@@ -279,6 +279,42 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers WP_Admin_App_Posts_List_Table::get_rows
+	 */
+	public function test_cells_survive_the_output_buffers_of_plugins() {
+		register_post_type( 'app_poem', array( 'show_ui' => true ) );
+		set_current_screen( 'edit-app_poem' );
+		$post_id = self::factory()->post->create( array( 'post_type' => 'app_poem' ) );
+
+		add_filter(
+			'manage_app_poem_posts_columns',
+			static function ( $columns ) {
+				return $columns + array_fill_keys( array( 'opens', 'closes', 'works' ), 'Column' );
+			}
+		);
+		add_action(
+			'manage_posts_custom_column',
+			static function ( $column ) {
+				echo esc_html( $column );
+				if ( 'opens' === $column ) {
+					ob_start();
+					echo ' more';
+				} elseif ( 'closes' === $column ) {
+					ob_end_clean();
+				}
+			}
+		);
+
+		$level = ob_get_level();
+		$cells = wp_admin_app_get_posts_list_table()->get_rows( array( $post_id ) )[ $post_id ]['cells'];
+
+		$this->assertSame( 'opens more', $cells->opens );
+		$this->assertSame( '', $cells->closes );
+		$this->assertSame( 'works', $cells->works );
+		$this->assertSame( $level, ob_get_level() );
+	}
+
+	/**
 	 * @covers WP_Admin_App_Posts_List_Table::get_extra_bulk_actions
 	 */
 	public function test_bulk_actions_of_plugins_are_found() {
@@ -392,5 +428,39 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 			wp_admin_app_get_term_names( 'post', $posts )
 		);
 		$this->assertSame( array(), wp_admin_app_get_term_names( 'page', $posts ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_taxonomy_filters
+	 */
+	public function test_large_taxonomies_are_no_filters() {
+		$this->assertSame( array( 'categories', 'tags' ), wp_admin_app_get_taxonomy_filters( 'post' ) );
+
+		add_filter(
+			'terms_pre_query',
+			static function ( $terms, $query ) {
+				return in_array( 'post_tag', $query->query_vars['taxonomy'], true ) ? '251' : $terms;
+			},
+			10,
+			2
+		);
+		$this->assertSame( array( 'categories' ), wp_admin_app_get_taxonomy_filters( 'post' ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_print_snapshot
+	 */
+	public function test_snapshots_belong_to_one_user() {
+		$get_scope = static function () {
+			$html = get_echo( 'wp_admin_app_print_snapshot', array( '/edit.php' ) );
+			return preg_match( '/data-scope="([0-9a-f]{12})" data-screen="\/edit.php" inert/', $html, $matches ) ? $matches[1] : null;
+		};
+
+		$scope = $get_scope();
+		$this->assertIsString( $scope );
+		$this->assertSame( $scope, $get_scope() );
+
+		wp_set_current_user( self::$author_id );
+		$this->assertNotSame( $scope, $get_scope() );
 	}
 }

@@ -16,6 +16,29 @@ const visitList = ( admin, query = {} ) =>
 		new URLSearchParams( { posts_list: 'app', ...query } ).toString()
 	);
 
+/**
+ * Adds a plugin that only works in this browser, because other tests share the site.
+ *
+ * @param {Object} page     The page.
+ * @param {Object} muPlugin The fixture for plugins.
+ * @param {string} name     The name of the plugin.
+ * @param {string} code     The code.
+ * @return {Promise<void>}
+ */
+const addPlugin = async ( page, muPlugin, name, code ) => {
+	await page.context().addCookies( [
+		{ name, value: '1', url: test.info().project.use.baseURL },
+	] );
+	await muPlugin.write(
+		`${ name }.php`,
+		`<?php
+		if ( ! isset( $_COOKIE['${ name }'] ) ) {
+			return;
+		}
+		${ code }`
+	);
+};
+
 const heading = ( page, name ) =>
 	page.getByRole( 'heading', { level: 1, name, exact: true } );
 
@@ -30,7 +53,8 @@ test.describe( 'Admin app', () => {
 			status: 'publish',
 		} );
 		const child = await postFactory.createPage( {
-			title: postFactory.uniqueTitle( 'App page' ),
+			// The list is in alphabetical order, and other tests add pages too.
+			title: postFactory.uniqueTitle( '0 App page' ),
 			status: 'publish',
 		} );
 		await visitList( admin );
@@ -112,20 +136,11 @@ test.describe( 'Admin app', () => {
 		postFactory,
 		muPlugin,
 	} ) => {
-		// Other tests share the site, so the plugin only works in this browser.
-		await page.context().addCookies( [
-			{
-				name: 'e2e_admin_app',
-				value: '1',
-				url: test.info().project.use.baseURL,
-			},
-		] );
-		await muPlugin.write(
-			'admin-app-list.php',
-			`<?php
-			if ( ! isset( $_COOKIE['e2e_admin_app'] ) ) {
-				return;
-			}
+		await addPlugin(
+			page,
+			muPlugin,
+			'e2e_admin_app',
+			`
 			add_filter( 'manage_posts_columns', fn( $columns ) => $columns + array( 'color' => 'Color' ) );
 			add_action( 'manage_posts_custom_column', function ( $column, $id ) {
 				if ( 'color' === $column ) {
@@ -168,6 +183,188 @@ test.describe( 'Admin app', () => {
 		await row.getByRole( 'button', { name: 'Actions' } ).click();
 		await page.getByRole( 'menuitem', { name: 'Paint' } ).click();
 		await expect( page ).toHaveURL( new RegExp( `paint=${ post.id }$` ) );
+	} );
+
+	test( 'opens a screen with the scripts and notices of its plugins', async ( {
+		admin,
+		page,
+		muPlugin,
+	} ) => {
+		await addPlugin(
+			page,
+			muPlugin,
+			'e2e_admin_app_scripts',
+			`
+			add_action( 'admin_enqueue_scripts', function () {
+				$is_pages = 'edit-page' === get_current_screen()->id;
+				wp_register_script( 'e2e-app', false, array(), '1', true );
+				wp_enqueue_script( 'e2e-app' );
+				wp_localize_script( 'e2e-app', 'e2eApp', array( 'screen' => get_current_screen()->id ) );
+				if ( $is_pages ) {
+					wp_register_script( 'e2e-app-pages', false, array( 'e2e-app' ), '1', true );
+					wp_enqueue_script( 'e2e-app-pages' );
+					wp_add_inline_script( 'e2e-app-pages', 'document.querySelector( "#e2e-app-box" ).append( e2eApp.screen );' );
+				}
+			} );
+			add_action( 'admin_notices', function () {
+				if ( 'edit-page' === get_current_screen()->id ) {
+					wp_admin_notice( 'A notice about pages' );
+				}
+			} );
+			add_action( 'admin_footer', function () {
+				if ( 'edit-page' === get_current_screen()->id ) {
+					echo '<div id="e2e-app-box">Box </div>';
+				}
+			} );`
+		);
+		await visitList( admin );
+		await expect( heading( page, 'Posts' ) ).toBeVisible();
+		await page.evaluate( () => ( window.isSameDocument = true ) );
+
+		const menu = page.getByRole( 'navigation', { name: 'Main menu' } );
+		await menu.getByRole( 'link', { name: 'Pages', exact: true } ).click();
+		await expect( heading( page, 'Pages' ) ).toBeVisible();
+		await expect(
+			page.getByText( 'A notice about pages', { exact: true } )
+		).toBeVisible();
+		await expect( page.locator( '#e2e-app-box' ) ).toHaveText(
+			'Box edit-page'
+		);
+		await expect( page.locator( 'body' ) ).toHaveClass( /post-type-page/ );
+
+		await page.goBack();
+		await expect( heading( page, 'Posts' ) ).toBeVisible();
+		await expect( page.locator( '#e2e-app-box' ) ).toHaveCount( 0 );
+		expect( await page.evaluate( () => window.isSameDocument ) ).toBe(
+			true
+		);
+	} );
+
+	test( 'opens the media library that only one screen has', async ( {
+		admin,
+		page,
+		muPlugin,
+	} ) => {
+		await addPlugin(
+			page,
+			muPlugin,
+			'e2e_admin_app_media',
+			`
+			add_action( 'admin_enqueue_scripts', function () {
+				if ( 'edit-page' === get_current_screen()->id ) {
+					wp_enqueue_media();
+				}
+			} );`
+		);
+		await visitList( admin );
+		await expect( heading( page, 'Posts' ) ).toBeVisible();
+		await page.evaluate( () => ( window.isSameDocument = true ) );
+
+		const menu = page.getByRole( 'navigation', { name: 'Main menu' } );
+		await menu.getByRole( 'link', { name: 'Pages', exact: true } ).click();
+		await expect( heading( page, 'Pages' ) ).toBeVisible();
+		await page.evaluate( () =>
+			window.wp.media( { title: 'Pick an image' } ).open()
+		);
+		const library = page.getByRole( 'dialog' );
+		await expect(
+			library.getByRole( 'heading', { name: 'Pick an image' } )
+		).toBeVisible();
+		await library.getByRole( 'tab', { name: 'Upload files' } ).click();
+		await expect(
+			library.getByRole( 'button', { name: 'Select Files' } )
+		).toBeVisible();
+		expect( await page.evaluate( () => window.isSameDocument ) ).toBe(
+			true
+		);
+	} );
+
+	test( 'loads the page for a script that waits for it', async ( {
+		admin,
+		page,
+		muPlugin,
+	} ) => {
+		await addPlugin(
+			page,
+			muPlugin,
+			'e2e_admin_app_load',
+			`
+			add_action( 'admin_enqueue_scripts', function () {
+				if ( 'edit-page' === get_current_screen()->id ) {
+					wp_register_script( 'e2e-load', false, array(), '1', true );
+					wp_enqueue_script( 'e2e-load' );
+					wp_add_inline_script( 'e2e-load', 'document.addEventListener( "DOMContentLoaded", () => document.body.append( "Loaded" ) );' );
+				}
+			} );`
+		);
+		await visitList( admin );
+		await expect( heading( page, 'Posts' ) ).toBeVisible();
+
+		const menu = page.getByRole( 'navigation', { name: 'Main menu' } );
+		await menu.getByRole( 'link', { name: 'Pages', exact: true } ).click();
+		await expect( page.locator( 'body' ) ).toContainText( 'Loaded' );
+		await expect( heading( page, 'Pages' ) ).toBeVisible();
+	} );
+
+	test( 'shows a copy of the screen while it loads, until logging out', async ( {
+		admin,
+		page,
+		postFactory,
+	} ) => {
+		const { title } = await postFactory.create( {
+			title: postFactory.uniqueTitle( 'App copy' ),
+			status: 'publish',
+		} );
+		const getCopies = () =>
+			page.evaluate( () =>
+				Object.entries( localStorage )
+					.filter( ( [ key ] ) =>
+						key.startsWith( 'wpAdminAppSnapshot:' )
+					)
+					.map( ( [ , value ] ) => value )
+					.join()
+			);
+		await visitList( admin );
+		await admin.visitAdminPage( 'edit.php' );
+		await expect.poll( getCopies ).toContain( title.raw );
+
+		// Without its scripts, the app itself never shows.
+		const isModule = /\/boot\/index(\.min)?\.js/;
+		await page.route( isModule, ( route ) => route.abort() );
+		await admin.visitAdminPage( 'edit.php' );
+		await expect(
+			page.locator( '#wp-admin-app-snapshot' ).getByText( title.raw )
+		).toBeVisible();
+		await page.unroute( isModule );
+
+		// Opening the screen from another one shows the copy until the screen is there.
+		await admin.visitAdminPage( 'edit.php', 'post_type=page' );
+		await expect( heading( page, 'Pages' ) ).toBeVisible();
+		let respond;
+		await page.route( /\/edit\.php$/, async ( route ) => {
+			await new Promise( ( resolve ) => ( respond = resolve ) );
+			await route.continue();
+		} );
+		await page
+			.getByRole( 'navigation', { name: 'Main menu' } )
+			.getByRole( 'link', { name: 'Posts', exact: true } )
+			.click();
+		const copy = page.locator( '#wp-admin-app-snapshot' );
+		await expect( copy.getByText( title.raw ) ).toBeVisible();
+		respond();
+		await expect( heading( page, 'Posts' ) ).toBeVisible();
+		await expect( copy ).toHaveCount( 0 );
+		await page
+			.getByRole( 'button', { name: 'Options', exact: true } )
+			.click();
+		await expect(
+			page.getByRole( 'menuitem', { name: 'Switch to the classic list' } )
+		).toBeVisible();
+
+		// Only the browser of this test logs out, but its session is shared.
+		await page.context().clearCookies();
+		await page.goto( '/wp-login.php' );
+		expect( await getCopies() ).toBe( '' );
 	} );
 
 	test( 'remembers the choice of the classic list', async ( {

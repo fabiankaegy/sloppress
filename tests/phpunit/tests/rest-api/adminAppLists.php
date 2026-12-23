@@ -249,4 +249,55 @@ class Tests_REST_API_AdminAppLists extends WP_UnitTestCase {
 		$this->assertCount( 5, $data );
 		$this->assertArrayNotHasKey( 'level', $data[0] );
 	}
+
+	/**
+	 * @covers ::wp_admin_app_page_query
+	 */
+	public function test_many_pages_are_not_sorted_into_a_tree() {
+		$request = new WP_REST_Request( 'GET', '/wp/v2/pages' );
+		$request->set_query_params( array( 'orderby_hierarchy' => true ) );
+		$args = array(
+			'post_type' => 'page',
+			'orderby'   => 'title',
+		);
+		add_filter(
+			'posts_pre_query',
+			static function () {
+				return array_map(
+					static function ( $id ) {
+						return (object) array(
+							'ID'          => $id,
+							'post_parent' => 0,
+						);
+					},
+					range( 1, 5001 )
+				);
+			}
+		);
+
+		$this->assertSame( $args, wp_admin_app_page_query( $args, $request ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_date_order
+	 */
+	public function test_posts_with_the_same_date_have_a_fixed_order() {
+		$ids = self::factory()->post->create_many( 3, array( 'post_date' => '2030-01-01 10:00:00' ) );
+
+		foreach ( array(
+			'asc'  => $ids,
+			'desc' => array_reverse( $ids ),
+		) as $order => $expected ) {
+			$request = new WP_REST_Request( 'GET', '/wp/v2/posts' );
+			$request->set_query_params(
+				array(
+					'context' => 'edit',
+					'status'  => 'publish,future',
+					'include' => $ids,
+					'order'   => $order,
+				)
+			);
+			$this->assertSame( $expected, wp_list_pluck( rest_do_request( $request )->get_data(), 'id' ) );
+		}
+	}
 }

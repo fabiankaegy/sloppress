@@ -39,8 +39,8 @@ export function AdminNotices( { notices }: { notices: HTMLElement } ) {
 /**
  * Returns what plugins add to the posts on the screen.
  *
- * The first posts come with the screen. The others are requested when they show,
- * and again after a change.
+ * The first posts come with each version of the screen. The others are requested
+ * when they show, and again after a change.
  *
  * @param screen    The data of the screen.
  * @param posts     The posts on the screen.
@@ -55,6 +55,11 @@ export function usePluginRows(
 	const [ rows, setRows ] = useState< Rows >( screen.rows );
 	// The version of each post that the rows are for.
 	const versionsRef = useRef< Record< string, string > >( {} );
+
+	useEffect( () => {
+		versionsRef.current = {};
+		setRows( ( old ) => ( { ...old, ...screen.rows } ) );
+	}, [ screen ] );
 
 	useEffect( () => {
 		if ( ! isEnabled ) {

@@ -33,15 +33,28 @@ describe( 'getMissingTerms', () => {
 
 describe( 'getTaxonomyFields', () => {
 	it( 'lists the names of the terms in alphabetical order', () => {
-		const [ categories, tags ] = getTaxonomyFields( taxonomies, {
-			categories: { 3: 'Tea &amp; milk', 4: 'Coffee' },
-			tags: {},
-		} );
+		const [ categories, tags ] = getTaxonomyFields(
+			taxonomies,
+			{
+				categories: { 3: 'Tea &amp; milk', 4: 'Coffee' },
+				tags: {},
+			},
+			[]
+		);
 		const render = ( field: typeof categories, item: Post ) =>
 			( field.render as any )( { item } );
 
 		expect( render( categories, posts[ 0 ] ) ).toBe( 'Coffee, Tea & milk' );
 		expect( render( tags, posts[ 1 ] ) ).toBe( '' );
 		expect( render( tags, posts[ 2 ] ) ).toBe( '' );
+	} );
+
+	it( 'only filters by the taxonomies that the screen allows', () => {
+		const [ categories, tags ] = getTaxonomyFields( taxonomies, {}, [
+			'tags',
+		] );
+
+		expect( categories.filterBy ).toBe( false );
+		expect( tags.filterBy ).toBeTruthy();
 	} );
 } );

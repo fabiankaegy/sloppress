@@ -5,8 +5,12 @@
  * The app is the `admin-app` page of the Gutenberg build. Its screens keep the
  * URLs of the classic screens they replace, and render inside the classic admin,
  * so the admin menu, the toolbar, admin notices and everything a plugin hooks
- * into the screen keep working. A click in the admin menu that leads to another
- * screen of the app changes the content without a page load.
+ * into the screen keep working.
+ *
+ * A click that leads to another screen of the app requests the document of that
+ * screen, exactly as a page load would, and applies what is different: scripts,
+ * styles, notices, the menu, the toolbar and the data at its end. The app only
+ * loads the page when a script of a plugin could not work without that.
  *
  * @package WordPress
  * @subpackage Administration
@@ -105,21 +109,15 @@ function wp_use_admin_app_post_list( $post_type, $wp_list_table ) {
 /**
  * Prepares the posts list screen for the app.
  *
- * Requests with an `admin_app` query argument come from the app. They run this
- * screen like any other request, so the hooks of plugins see the usual context,
- * and answer with JSON:
- *
- * - `rows`: what plugins add to the posts in the `ids` argument.
- * - `screen`: what a page load of the screen would show, to open it from another
- *   screen of the app.
+ * Requests with `admin_app=rows` ask what plugins add to the posts in the `ids`
+ * argument. They run this screen like any other request, so the hooks of plugins
+ * see the usual context, and answer with JSON.
  *
  * @param string $post_type The post type.
  */
 function wp_admin_app_post_list_init( $post_type ) {
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Only reads.
-	$request = $_GET['admin_app'] ?? '';
-
-	if ( 'rows' === $request ) {
+	if ( 'rows' === ( $_GET['admin_app'] ?? '' ) ) {
 		$table = wp_admin_app_get_posts_list_table();
 		wp_send_json( $table->get_rows( wp_parse_id_list( $_GET['ids'] ?? '' ) ) );
 	}
@@ -141,20 +139,9 @@ function wp_admin_app_post_list_init( $post_type ) {
 		2
 	);
 
-	if ( 'screen' === $request ) {
-		// The page is rendered as usual and thrown away, except for its notices.
-		add_filter( 'wp_admin_app_wp_admin_preload_paths', '__return_empty_array', 100 );
-		ob_start();
-		add_action( 'admin_notices', 'ob_start', PHP_INT_MIN, 0 );
-		add_action(
-			'all_admin_notices',
-			static function () {
-				$GLOBALS['wp_admin_app_notices'] = ob_get_clean();
-			},
-			PHP_INT_MAX
-		);
-		return;
-	}
+	add_action( 'admin_head', 'wp_admin_app_print_snapshot_styles' );
+	add_action( 'in_admin_header', 'wp_admin_app_print_body_class', PHP_INT_MIN );
+	add_action( 'admin_print_footer_scripts', 'wp_admin_app_print_page_elements', PHP_INT_MIN );
 
 	add_filter(
 		'wp_admin_app_wp_admin_preload_paths',
@@ -199,26 +186,10 @@ function wp_admin_app_post_list_render( $post_type ) {
 		'<noscript><meta http-equiv="refresh" content="0;url=%s"></noscript>',
 		esc_url( wp_admin_app_post_list_url( $post_type, array( 'posts_list' => 'classic' ) ) )
 	);
+	wp_admin_app_print_snapshot( 'post' === $post_type ? '/edit.php' : "/edit.php?post_type=$post_type" );
 	echo '<div id="admin-app-wp-admin-app" class="boot-layout-container"></div>';
 
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads.
-	if ( 'screen' === ( $_GET['admin_app'] ?? '' ) ) {
-		require_once ABSPATH . 'wp-admin/admin-footer.php';
-		ob_end_clean();
-		$preload = array_reduce(
-			wp_admin_app_post_list_preload_paths( $post_type ),
-			'rest_preload_api_request',
-			array()
-		);
-		wp_send_json(
-			array(
-				'notices' => $GLOBALS['wp_admin_app_notices'] ?? '',
-				'preload' => $preload,
-			) + wp_admin_app_post_list_data( $post_type )
-		);
-	}
-
-	// Runs after every script is printed, so the data can list them.
+	// The end of the page, because the preload has the posts of the list.
 	add_action(
 		"admin_footer-{$hook_suffix}",
 		static function () use ( $post_type ) {
@@ -233,6 +204,90 @@ function wp_admin_app_post_list_render( $post_type ) {
 		PHP_INT_MAX
 	);
 	require_once ABSPATH . 'wp-admin/admin-footer.php';
+}
+
+/**
+ * Keeps the body classes that WordPress and plugins print, before scripts add
+ * theirs. The app replaces them when it opens another screen.
+ */
+function wp_admin_app_print_body_class() {
+	wp_print_inline_script_tag(
+		'window.wpAdminAppPage = { bodyClass: document.body.className };',
+		array( 'id' => 'wp-admin-app-body-class' )
+	);
+}
+
+/**
+ * Keeps what WordPress and plugins print around the content, before scripts
+ * change it. The app uses this when it opens another screen: it removes the loose
+ * elements of this one, and updates the admin menu and the toolbar without
+ * touching what scripts did to them.
+ */
+function wp_admin_app_print_page_elements() {
+	wp_print_inline_script_tag(
+		<<<'JS'
+		wpAdminAppPage.looseIds = Array.from( document.querySelectorAll( 'body > [id], #wpwrap > [id]' ), ( { id } ) => id )
+			.filter( ( id ) => ! [ 'wpwrap', 'adminmenumain', 'wpcontent', 'wpfooter' ].includes( id ) );
+		wpAdminAppPage.elements = new WeakMap(
+			Array.from( document.querySelectorAll( '#adminmenu *, #wpadminbar *' ), ( element ) => [ element, element.cloneNode() ] )
+		);
+		JS,
+		array( 'id' => 'wp-admin-app-elements' )
+	);
+}
+
+/**
+ * Prints the styles of the snapshot, and holds back the first paint for it.
+ *
+ * Otherwise the view transition of the admin shows an empty page first.
+ */
+function wp_admin_app_print_snapshot_styles() {
+	?>
+	<link rel="expect" href="#wp-admin-app-snapshot" blocking="render">
+	<style id="wp-admin-app-snapshot-css">
+		#wp-admin-app-snapshot {
+			position: absolute;
+			inset: 0;
+			z-index: 10;
+			display: block;
+			pointer-events: none;
+		}
+		#wp-admin-app-snapshot.is-leaving {
+			opacity: 0;
+			transition: opacity 150ms ease-out;
+		}
+	</style>
+	<?php
+}
+
+/**
+ * Prints the element that shows how the screen looked before, until the app has
+ * drawn it.
+ *
+ * The browser keeps these pictures. They have content that not everyone may see,
+ * so they belong to a session of a user. They also belong to a version of the app,
+ * because its class names change.
+ *
+ * @see src/js/_enqueues/admin/admin-app-snapshot.js
+ *
+ * @param string $screen The screen, such as `/edit.php?post_type=page`.
+ */
+function wp_admin_app_print_snapshot( $screen ) {
+	$versions = array( get_bloginfo( 'version' ) );
+	foreach ( array( '@wordpress/boot', 'wp/routes/admin-post-list/content' ) as $id ) {
+		$versions[] = wp_script_modules()->get_registered( $id )['version'] ?? '';
+	}
+	$scope = array( $versions, get_current_user_id(), wp_get_session_token(), get_user_locale(), get_user_option( 'admin_color' ) );
+
+	printf(
+		'<wp-admin-app-snapshot id="wp-admin-app-snapshot" class="boot-layout-container" data-scope="%s" data-screen="%s" inert aria-hidden="true">%s</wp-admin-app-snapshot>',
+		esc_attr( substr( wp_hash( wp_json_encode( $scope ) ), 0, 12 ) ),
+		esc_attr( $screen ),
+		wp_get_inline_script_tag(
+			file_get_contents( ABSPATH . 'wp-admin/js/admin-app-snapshot' . wp_scripts_get_suffix() . '.js' ),
+			array( 'id' => 'wp-admin-app-snapshot-js' )
+		)
+	);
 }
 
 /**
@@ -310,7 +365,8 @@ function wp_admin_app_post_list_data( $post_type ) {
 		'newUrl'        => admin_url( 'post' === $post_type ? 'post-new.php' : "post-new.php?post_type=$post_type" ),
 		'classicUrl'    => wp_admin_app_post_list_url( $post_type, array( 'posts_list' => 'classic' ) ),
 		'hasFilters'    => (bool) has_action( 'restrict_manage_posts' ),
-		'assets'        => wp_admin_app_get_plugin_assets(),
+		'isLarge'       => array_sum( (array) wp_count_posts( $post_type ) ) > 100000,
+		'filters'       => wp_admin_app_get_taxonomy_filters( $post_type ),
 		'rows'          => (object) ( $table->has_rows() ? $table->get_rows( $GLOBALS['wp_admin_app_ids'] ) : array() ),
 		'terms'         => (object) wp_admin_app_get_term_names( $post_type, $GLOBALS['wp_admin_app_ids'] ),
 	);
@@ -343,27 +399,22 @@ function wp_admin_app_get_term_names( $post_type, $ids ) {
 }
 
 /**
- * Lists the scripts and styles on the page that are not part of core.
+ * Returns the taxonomies that the list can filter by.
  *
- * The app compares the lists of two screens. It loads the page when the next
- * screen needs a script or a style, or data for one, that this page does not have.
+ * The filter lists all terms, which takes too long for a taxonomy with many. It
+ * would also be hard to use.
  *
- * @return string[] An identifier for each script and style, with its data.
+ * @param string $post_type The post type.
+ * @return string[] The REST base of each taxonomy.
  */
-function wp_admin_app_get_plugin_assets() {
-	$assets = array_diff( wp_script_modules()->get_queue(), array( 'admin-app-wp-admin' ) );
-
-	foreach ( array( wp_scripts(), wp_styles() ) as $dependencies ) {
-		foreach ( array_unique( $dependencies->done ) as $handle ) {
-			$asset = $dependencies->registered[ $handle ] ?? null;
-			if ( ! $asset || preg_match( '#^/wp-(admin|includes)/#', (string) $asset->src ) || 'admin-app-wp-admin-prerequisites' === $handle ) {
-				continue;
-			}
-			$assets[] = $handle . ':' . md5( wp_json_encode( array( $asset->src, $asset->ver, $asset->extra ) ) );
+function wp_admin_app_get_taxonomy_filters( $post_type ) {
+	$filters = array();
+	foreach ( get_object_taxonomies( $post_type, 'objects' ) as $taxonomy ) {
+		if ( $taxonomy->show_admin_column && $taxonomy->show_in_rest && (int) wp_count_terms( array( 'taxonomy' => $taxonomy->name ) ) <= 250 ) {
+			$filters[] = $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name;
 		}
 	}
-
-	return array_values( $assets );
+	return $filters;
 }
 
 /**

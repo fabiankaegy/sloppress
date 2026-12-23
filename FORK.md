@@ -86,16 +86,21 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 
 **Intent:** The lists of posts and pages open and react without page loads, in the same place and at the same URLs as the classic screens. Everything a plugin adds to the classic list still shows up: columns, row actions, bulk actions, notices and menu items. When the app cannot show a request, or the user prefers it, the classic list does.
 
-**How it works:** `edit.php` renders the `admin-app` page of the Gutenberg build in place of the list table. The page is a `@wordpress/boot` app whose routes are admin URLs, such as `/edit.php`. It handles clicks in the admin menu that lead to another of its screens. To open one, it requests that same admin URL with `admin_app=screen`, so the hooks of plugins run as usual, and loads the page instead when a plugin needs a script that is not there yet.
+**How it works:** `edit.php` renders the `admin-app` page of the Gutenberg build in place of the list table. The page is a `@wordpress/boot` app whose routes are admin URLs, such as `/edit.php`. It handles clicks on links in the admin that lead to another of its screens. To open one, it requests the ordinary HTML of that URL, so the hooks of plugins run as usual, and applies what is different: scripts, styles, notices, body classes, the admin menu and the toolbar. Changes that scripts made to the page stay. It loads the page instead when a script could not work without that: an inline script that the page never ran, a script that waits for the page to load, or a module with an import that is not in the import map. A screen that was open before shows right away, and a new version from the server replaces it.
 
-- `src/wp-includes/admin-app.php`: the number of posts in each view, and pages below their parent, in the REST API. The Gutenberg plugin has its own versions of both (`view_list` counts and `orderby_hierarchy`). When core gets them, delete these.
+While the app starts, the browser shows a copy of how the screen looked the last time. The copies are in `localStorage`, for one user, session and version of the app, and the login page deletes them.
+
+Large sites get less work for the database: the list of pages is flat above 5,000 pages, only the date can be sorted by above 100,000 posts, and a taxonomy with more than 250 terms has no filter.
+
+- `src/wp-includes/admin-app.php`: the number of posts in each view, pages below their parent, and a fixed order for posts with the same date, in the REST API. The login page also deletes the copies here. The Gutenberg plugin has its own versions of the first two (`view_list` counts and `orderby_hierarchy`). When core gets them, delete these.
 - `src/wp-admin/includes/admin-app.php`: decides between the app and the classic list, and prepares the data that the app starts with. Two small branches in `src/wp-admin/edit.php` call it. The `use_admin_app_for_post_type` filter turns the app on or off for a post type.
+- `src/js/_enqueues/admin/admin-app-snapshot.js`: keeps and shows the copies of the screens.
 - `src/wp-admin/includes/class-wp-admin-app-posts-list-table.php`: runs the hooks of the list table to find what plugins add.
 - `gutenberg/routes/admin-post-list/`: the screen. It uses the view, the query and the quick edit panel of `gutenberg/routes/post-list/`.
-- `gutenberg/packages/boot/src/components/admin-app/`: the admin menu and admin URLs. `router.tsx` and `single-page.tsx` use it.
+- `gutenberg/packages/boot/src/components/admin-app/`: requests screens and applies their documents to the page. `router.tsx` and `single-page.tsx` use it.
 - `gutenberg/packages/wp-build/templates/page-wp-admin.php.template`: a filter to render a page on a screen that is not its own.
 
-**Tests:** `tests/phpunit/tests/admin/wpAdminApp.php`, `tests/phpunit/tests/rest-api/adminAppLists.php`, `tests/e2e/specs/admin-app.test.js`, the `test/` folders next to the JavaScript, and `router.browser.test.tsx` in boot. The tests of the classic list open it with `posts_list=classic`. An upstream test that opens `edit.php` for posts or pages needs that argument as well.
+**Tests:** `tests/phpunit/tests/admin/wpAdminApp.php`, `tests/phpunit/tests/rest-api/adminAppLists.php`, `tests/e2e/specs/admin-app.test.js`, the `test/` folders next to the JavaScript, and `router.browser.test.tsx` in boot. After a change to how screens open, also try it with a few large plugins, because their scripts are the hard part. The tests of the classic list open it with `posts_list=classic`. An upstream test that opens `edit.php` for posts or pages needs that argument as well.
 
 ### DataViews and DataForm only render what changed
 

@@ -25,6 +25,20 @@ export function getLinkedScreen(
 }
 
 /**
+ * Returns the screen of the app that a URL is on, whatever it shows of it.
+ *
+ * @param url The URL below the admin, such as `/edit.php?paged=2`.
+ * @return The screen, such as `/edit.php?post_type=page`.
+ */
+export function getScreen( url: string ): string {
+	const [ path, query ] = url.split( '?' );
+	const postType = new URLSearchParams( query ).get( 'post_type' );
+	return postType && postType !== 'post'
+		? `${ path }?post_type=${ postType }`
+		: path;
+}
+
+/**
  * Marks the current screen in the admin menu, like `_wp_menu_output()` does when
  * WordPress renders the menu. The menu items stay in place, because scripts have
  * listeners on them.

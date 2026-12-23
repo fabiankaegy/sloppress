@@ -1,18 +1,23 @@
-import { resolveSelect, select } from '@wordpress/data';
+import { dispatch, resolveSelect, select } from '@wordpress/data';
 import { store as coreStore } from '@wordpress/core-data';
 import { store as editorStore } from '@wordpress/editor';
 import { unlock } from '@wordpress/routes-lock-unlock';
 import { getViewParams, loadListQuery, type ListSearch } from './list-view';
-import { loadScreen } from './screen-data';
+import type { ScreenData } from './screen-data';
 
 declare global {
 	interface Window {
 		/** The post type of the admin screen, which WordPress prints. */
 		typenow?: string;
-		/** The ID of the admin screen, which WordPress prints. */
-		pagenow?: string;
 	}
 }
+
+interface AdminScreen {
+	data: ScreenData;
+}
+
+/** The last version of each screen, by post type. */
+const lastScreens = new Map< string, AdminScreen >();
 
 /**
  * The list of posts, pages, or another post type, at the URL of the classic
@@ -21,17 +26,29 @@ declare global {
 export const route = {
 	title: async ( { search }: { search: ListSearch } ) => {
 		const postType = search.post_type ?? 'post';
-		await loadScreen( postType );
 		const object = await resolveSelect( coreStore ).getPostType( postType );
 		return object?.labels?.name;
 	},
 
-	loader: async ( { search }: { search: ListSearch } ) => {
+	loader: async ( {
+		search,
+		adminScreen,
+	}: {
+		search: ListSearch;
+		adminScreen: AdminScreen;
+	} ) => {
 		const postType = search.post_type ?? 'post';
-		// It also has the responses of the requests below.
-		const screen = await loadScreen( postType );
-		if ( screen.needsPageLoad ) {
-			return { screen };
+		// A new version of the screen has the answers to the requests below, so what
+		// they returned before is out of date.
+		const last = lastScreens.get( postType );
+		const isUpdate = !! last && last !== adminScreen;
+		lastScreens.set( postType, adminScreen );
+		const { invalidateResolution } = dispatch( coreStore );
+		if ( isUpdate ) {
+			await invalidateResolution( 'getViewConfig', [
+				'postType',
+				postType,
+			] );
 		}
 
 		const [ config, postTypeObject ] = await Promise.all( [
@@ -49,7 +66,7 @@ export const route = {
 				} )
 			: null;
 		const query = await loadListQuery(
-			getViewParams( config ?? {}, screen, taxonomies, search ),
+			getViewParams( config ?? {}, adminScreen.data, taxonomies, search ),
 			postType,
 			taxonomies
 		);
@@ -57,12 +74,13 @@ export const route = {
 		// Coming from another screen, that screen stays until the posts are here.
 		// Posts from an earlier visit show right away, and update in place.
 		const args = [ 'postType', postType, query ] as const;
+		if ( isUpdate ) {
+			await invalidateResolution( 'getEntityRecords', [ ...args ] );
+		}
 		const hasPosts = !! select( coreStore ).getEntityRecords( ...args );
 		const posts = resolveSelect( coreStore ).getEntityRecords( ...args );
 		if ( window.typenow !== postType && ! hasPosts ) {
 			await posts;
 		}
-
-		return { screen };
 	},
 };

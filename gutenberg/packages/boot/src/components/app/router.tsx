@@ -14,6 +14,7 @@ import styles from '../root/style.module.scss';
 import ErrorBoundary from '../error-boundary';
 import type { Route, RouteConfig, RouteLoaderContext } from '../../store/types';
 import { unlock } from '../../lock-unlock';
+import { loadScreen } from '../admin-app/screens';
 import { getAdminAppSettings } from '../admin-app/settings';
 
 const {
@@ -65,6 +66,11 @@ function createRouteFromDefinition( route: Route, parentRoute: AnyRoute ) {
 			}
 		},
 		loader: async ( opts: any ) => {
+			const adminScreen = await loadScreen(
+				opts.location.pathname + opts.location.searchStr,
+				! opts.preload
+			);
+
 			// Import route module here (lazy)
 			let routeConfig: RouteConfig = {};
 			if ( route.route_module ) {
@@ -75,6 +81,7 @@ function createRouteFromDefinition( route: Route, parentRoute: AnyRoute ) {
 			const context: RouteLoaderContext = {
 				params: opts.params || {},
 				search: opts.deps || {},
+				adminScreen,
 			};
 
 			const [ , loaderData, canvasData, titleData ] = await Promise.all( [
@@ -110,6 +117,7 @@ function createRouteFromDefinition( route: Route, parentRoute: AnyRoute ) {
 				stage,
 				title: titleData,
 				routeContentModule: route.content_module,
+				adminScreen,
 			};
 		},
 		loaderDeps: ( opts: any ) => opts.search,
@@ -222,6 +230,8 @@ export default function Router( {
 					return query ? `?${ query }` : '';
 				},
 				defaultPreload: 'intent',
+				// Loading a screen in advance does not run its scripts yet.
+				defaultPreloadStaleTime: 0,
 				defaultNotFoundComponent: NotFoundComponent,
 			} );
 		}

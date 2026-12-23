@@ -121,13 +121,7 @@ class WP_Admin_App_Posts_List_Table extends WP_Posts_List_Table {
 
 			$cells = array();
 			foreach ( $columns as $column ) {
-				ob_start();
-				if ( method_exists( $this, "column_$column" ) ) {
-					call_user_func( array( $this, "column_$column" ), $post );
-				} else {
-					$this->column_default( $post, $column );
-				}
-				$cells[ $column ] = ob_get_clean();
+				$cells[ $column ] = $this->get_cell( $post, $column );
 			}
 
 			$actions = array();
@@ -147,6 +141,31 @@ class WP_Admin_App_Posts_List_Table extends WP_Posts_List_Table {
 
 		$GLOBALS['post'] = $global_post;
 		return $rows;
+	}
+
+	/**
+	 * Returns the markup of a cell.
+	 *
+	 * A plugin can open or close an output buffer too many. The classic list hides
+	 * that, but here it would move the markup to another cell.
+	 *
+	 * @param WP_Post $post   The post.
+	 * @param string  $column The name of the column.
+	 * @return string The markup.
+	 */
+	private function get_cell( $post, $column ) {
+		$level = ob_get_level();
+		ob_start();
+		if ( method_exists( $this, "column_$column" ) ) {
+			call_user_func( array( $this, "column_$column" ), $post );
+		} else {
+			$this->column_default( $post, $column );
+		}
+
+		while ( ob_get_level() > $level + 1 ) {
+			ob_end_flush();
+		}
+		return ob_get_level() > $level ? ob_get_clean() : '';
 	}
 
 	/**

@@ -19,12 +19,13 @@ import {
 	MenuGroup,
 	MenuItem,
 } from '@wordpress/components';
+import { useCommand } from '@wordpress/commands';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { useCallback, useEffect, useMemo, useState } from '@wordpress/element';
 import { privateApis as editorPrivateApis } from '@wordpress/editor';
 import { __, sprintf } from '@wordpress/i18n';
 import type { ComponentProps } from 'react';
-import { drawerRight, moreVertical } from '@wordpress/icons';
+import { drawerRight, listView, moreVertical } from '@wordpress/icons';
 import { addQueryArgs } from '@wordpress/url';
 import { unlock } from '@wordpress/routes-lock-unlock';
 import { QuickEditModal } from '../post-list/quick-edit-modal';
@@ -55,26 +56,15 @@ const { usePostActions, usePostFields } = unlock( editorPrivateApis );
 
 const ROUTE = { from: '/edit.php' } as const;
 
+interface AdminScreen {
+	data: ScreenData;
+	notices: HTMLElement;
+}
+
 const getItemId = ( item: Post ) => String( item.id );
 const getItemLevel = ( item: Post ) =>
 	( item as { level?: number } ).level ?? 0;
 const isTrashed = ( item: Post ) => ( item.status as string ) === 'trash';
-
-/**
- * Keeps the parts of the page that depend on the post type like they are after a
- * page load. Scripts and styles of plugins read them.
- *
- * @param postType The post type.
- */
-function useScreenGlobals( postType: string ) {
-	useEffect( () => {
-		const { classList } = document.body;
-		classList.remove( `post-type-${ window.typenow }` );
-		classList.add( `post-type-${ postType }` );
-		window.typenow = postType;
-		window.pagenow = `edit-${ postType }`;
-	}, [ postType ] );
-}
 
 function ViewLink( { href, ...props }: ComponentProps< 'a' > ) {
 	const query = new URLSearchParams( href?.split( '?' )[ 1 ] );
@@ -89,14 +79,19 @@ function ViewLink( { href, ...props }: ComponentProps< 'a' > ) {
 	);
 }
 
-function PostList( { screen }: { screen: ScreenData } ) {
+function PostList( {
+	screen,
+	notices,
+}: {
+	screen: ScreenData;
+	notices: HTMLElement;
+} ) {
 	const { postType } = screen;
 	const search: ListSearch = useSearch( ROUTE );
 	const navigate = useNavigate();
 	const { invalidateResolution } = useDispatch( coreStore );
 	const [ selection, setSelection ] = useState< string[] >( [] );
 	const [ quickEditIds, setQuickEditIds ] = useState< string[] >( [] );
-	useScreenGlobals( postType );
 
 	// The route loader has resolved all of these.
 	const config = useViewConfig( { kind: 'postType', name: postType } );
@@ -182,18 +177,28 @@ function PostList( { screen }: { screen: ScreenData } ) {
 	const showsAllStatuses = activeSlug === 'all' || activeSlug === 'mine';
 	const postFields: Field< Post >[] = usePostFields( { postType } );
 	const fields = useMemo(
-		() => [
-			...postFields
-				.filter( ( { id } ) => id !== 'status' || showsAllStatuses )
-				// The tabs filter by status.
-				.map( ( field ) =>
-					field.id === 'status'
-						? { ...field, filterBy: false as const }
-						: field
+		() =>
+			[
+				...postFields
+					.filter( ( { id } ) => id !== 'status' || showsAllStatuses )
+					// The tabs filter by status.
+					.map( ( field ) =>
+						field.id === 'status'
+							? { ...field, filterBy: false as const }
+							: field
+					),
+				...getTaxonomyFields(
+					columnTaxonomies,
+					termNames,
+					screen.filters
 				),
-			...getTaxonomyFields( columnTaxonomies, termNames ),
-			...getPluginFields( screen.columns, rows ),
-		],
+				...getPluginFields( screen.columns, rows ),
+			].map( ( field ) =>
+				// Only the date has an index in the database.
+				screen.isLarge && field.id !== 'date'
+					? { ...field, enableSorting: false }
+					: field
+			),
 		[
 			postFields,
 			showsAllStatuses,
@@ -244,6 +249,13 @@ function PostList( { screen }: { screen: ScreenData } ) {
 		],
 		[ postActions, pluginActions ]
 	);
+
+	useCommand( {
+		name: 'core/classic-post-list',
+		label: __( 'Switch to the classic list' ),
+		icon: listView,
+		callback: () => window.location.assign( screen.classicUrl ),
+	} );
 
 	// The title comes first, like in the classic quick edit. The editor shows it
 	// elsewhere, so its form does not have it. The featured image needs the media
@@ -340,7 +352,7 @@ function PostList( { screen }: { screen: ScreenData } ) {
 				</>
 			}
 		>
-			<AdminNotices notices={ screen.notices } />
+			<AdminNotices notices={ notices } />
 			<DataViews
 				data={ posts }
 				fields={ fields }
@@ -394,18 +406,14 @@ function PostList( { screen }: { screen: ScreenData } ) {
 }
 
 function Stage() {
-	const { screen }: { screen: ScreenData } = useLoaderData( ROUTE );
-
-	// The URL is already the one of the screen, so a page load opens it with
-	// everything its plugins need.
-	useEffect( () => {
-		if ( screen.needsPageLoad ) {
-			window.location.reload();
-		}
-	}, [ screen ] );
-
-	return screen.needsPageLoad ? null : (
-		<PostList key={ screen.postType } screen={ screen } />
+	const { adminScreen }: { adminScreen: AdminScreen } =
+		useLoaderData( ROUTE );
+	return (
+		<PostList
+			key={ adminScreen.data.postType }
+			screen={ adminScreen.data }
+			notices={ adminScreen.notices }
+		/>
 	);
 }
 

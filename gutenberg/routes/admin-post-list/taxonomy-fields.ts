@@ -134,18 +134,22 @@ export function useTermNames(
  *
  * @param taxonomies The taxonomies.
  * @param names      The names of the terms.
+ * @param filters    The REST bases of the taxonomies to filter by.
  * @return The fields.
  */
 export function getTaxonomyFields(
 	taxonomies: Taxonomy[],
-	names: TermNames
+	names: TermNames,
+	filters: string[]
 ): Field< Post >[] {
 	return taxonomies.map( ( { slug, name, rest_base: id } ) => ( {
 		id,
 		label: decodeEntities( name ),
 		type: 'array',
 		enableSorting: false,
-		filterBy: { operators: [ 'isAny', 'isAll', 'isNone' ] },
+		filterBy: filters.includes( id )
+			? { operators: [ 'isAny', 'isAll', 'isNone' ] }
+			: false,
 		getElements: async () => {
 			const terms = await resolveSelect(
 				coreStore

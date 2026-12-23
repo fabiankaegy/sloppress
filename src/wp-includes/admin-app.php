@@ -1,6 +1,7 @@
 <?php
 /**
- * Admin app: what its list screens need from the REST API.
+ * Admin app: what its list screens need outside of the admin, such as from the
+ * REST API.
  *
  * The screens themselves are set up in wp-admin/includes/admin-app.php.
  *
@@ -160,7 +161,8 @@ add_filter( 'rest_page_collection_params', 'wp_admin_app_page_collection_params'
  * Lists each page below its parent, when the request asks for it.
  *
  * Pages keep the requested order among their siblings. A page whose parent is
- * not in the results is listed at the top level.
+ * not in the results is listed at the top level. With more than 5,000 pages, the
+ * list is flat.
  *
  * @param array           $args    The query arguments.
  * @param WP_REST_Request $request The request.
@@ -171,18 +173,24 @@ function wp_admin_app_page_query( $args, $request ) {
 		return $args;
 	}
 
-	$query    = new WP_Query(
+	$query = new WP_Query(
 		array_merge(
 			$args,
 			array(
 				'fields'         => 'id=>parent',
-				'posts_per_page' => -1,
+				'posts_per_page' => 5001,
 				'paged'          => 1,
 				'offset'         => 0,
 				'no_found_rows'  => true,
 			)
 		)
 	);
+
+	// The order of a tree needs all pages, which is too much for a site with many.
+	if ( count( $query->posts ) > 5000 ) {
+		return $args;
+	}
+
 	$parents  = wp_list_pluck( $query->posts, 'post_parent', 'ID' );
 	$children = array();
 	foreach ( $parents as $id => $parent_id ) {
@@ -222,3 +230,40 @@ function wp_admin_app_page_query( $args, $request ) {
 	return $args;
 }
 add_filter( 'rest_page_query', 'wp_admin_app_page_query', 10, 2 );
+
+/**
+ * Gives posts with the same date a fixed order in the lists of the admin.
+ *
+ * Imported posts often share a date. Without a second column to order by, the
+ * database can return such a post on two pages, and leave out another one.
+ *
+ * @param array           $args    The query arguments.
+ * @param WP_REST_Request $request The request.
+ * @return array The updated query arguments.
+ */
+function wp_admin_app_date_order( $args, $request ) {
+	if ( 'edit' === $request['context'] && 'date' === ( $args['orderby'] ?? '' ) ) {
+		$order           = $args['order'] ?? 'desc';
+		$args['orderby'] = array(
+			'date' => $order,
+			'ID'   => $order,
+		);
+	}
+	return $args;
+}
+add_filter( 'rest_post_query', 'wp_admin_app_date_order', 20, 2 );
+add_filter( 'rest_page_query', 'wp_admin_app_date_order', 20, 2 );
+
+/**
+ * Deletes the pictures of screens that the admin app keeps in the browser.
+ *
+ * Logging out leads to the login page, and so does the end of a session.
+ *
+ * @see wp_admin_app_print_snapshot()
+ */
+function wp_admin_app_delete_snapshots() {
+	wp_print_inline_script_tag(
+		"try { Object.keys( localStorage ).forEach( ( key ) => key.startsWith( 'wpAdminAppSnapshot:' ) && localStorage.removeItem( key ) ); } catch ( error ) {}"
+	);
+}
+add_action( 'login_head', 'wp_admin_app_delete_snapshots' );

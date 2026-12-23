@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { getLinkedScreen, setCurrentMenuItem } from '../admin-menu';
+import { getLinkedScreen, getScreen, setCurrentMenuItem } from '../admin-menu';
 
 const settings = {
 	basePath: '/site/wp-admin',
@@ -44,6 +44,16 @@ describe( 'getLinkedScreen', () => {
 				settings
 			)
 		).toBeUndefined();
+	} );
+} );
+
+describe( 'getScreen', () => {
+	it.each( [
+		[ '/edit.php?post_status=draft&paged=2', '/edit.php' ],
+		[ '/edit.php?post_type=post', '/edit.php' ],
+		[ '/edit.php?s=tea&post_type=page', '/edit.php?post_type=page' ],
+	] )( 'returns the screen of %s', ( url, screen ) => {
+		expect( getScreen( url ) ).toBe( screen );
 	} );
 } );
 
