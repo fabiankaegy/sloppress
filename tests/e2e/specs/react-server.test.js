@@ -12,6 +12,7 @@ import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 
 const rootDir = path.resolve( __dirname, '../../..' );
 const demo = path.join( rootDir, 'tests/react/demo' );
+const image = path.join( rootDir, 'tests/e2e/assets/test-image.jpg' );
 const plugin = path.join( process.env.REACT_DEMO_PLUGINS ?? path.join( rootDir, 'src/wp-content/plugins' ), 'react-demo' );
 
 /** Fails the test if React reports a difference between the HTML of the server and the browser. */
@@ -30,7 +31,8 @@ test.describe( 'React on the server', () => {
 			execFileSync( process.execPath, [ 'tools/slopfork/react/build.js', `${ demo }/src/${ entry }`, '--out', `${ demo }/build/${ app }`, '--name', `react-demo/${ app }` ], { cwd: rootDir } );
 		}
 		fs.cpSync( demo, plugin, { recursive: true } );
-		await requestUtils.activatePlugin( 'react-demo' );
+		// The list of plugins that `requestUtils` has can be older.
+		await requestUtils.rest( { path: '/wp/v2/plugins/react-demo/react-demo', method: 'PUT', data: { status: 'active' } } );
 		post = await requestUtils.createPost( { title: 'Goats & walls', content: '<!-- wp:paragraph --><p>They heard us.</p><!-- /wp:paragraph -->', status: 'publish' } );
 		// The texts have what `wptexturize()` and others would replace.
 		const poll = { question: 'Early -- or (tm) late?', answers: [ 'Before 9x9...', "It's [gallery] :)" ] };
@@ -38,9 +40,10 @@ test.describe( 'React on the server', () => {
 	} );
 
 	test.afterAll( async ( { requestUtils } ) => {
-		await requestUtils.deactivatePlugin( 'react-demo' );
+		await requestUtils.rest( { path: '/wp/v2/plugins/react-demo/react-demo', method: 'PUT', data: { status: 'inactive' } } );
 		await requestUtils.deleteAllPosts();
 		await requestUtils.deleteAllPages();
+		await requestUtils.deleteAllMedia();
 		fs.rmSync( plugin, { recursive: true, force: true } );
 	} );
 
@@ -160,6 +163,267 @@ test.describe( 'React on the server', () => {
 		await expect( panels.nth( 1 ) ).toBeVisible();
 		await page.getByRole( 'tab', { name: 'One' } ).click();
 		await expect( details ).toHaveAttribute( 'open' );
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'edits a block with the component that renders it on the site', async ( { admin, editor, page, pageUtils } ) => {
+		const errors = watchErrors( page );
+		await admin.createNewPost( { title: 'Primitives' } );
+		await editor.insertBlock( { name: 'react-demo/card' } );
+		const card = editor.canvas.locator( '.wp-block-react-demo-card' );
+		await card.getByRole( 'textbox', { name: 'Title' } ).click();
+		await page.keyboard.type( 'Goats ' );
+		await pageUtils.pressKeys( 'primary+b' );
+		await page.keyboard.type( 'climb' );
+		// The first block in the card, which is where the component has its `children`.
+		await card.getByRole( 'document', { name: 'Add default block' } ).click();
+		await page.keyboard.type( 'Up the wall' );
+
+		// The toolbar has the controls of WordPress, with the levels of this block.
+		await editor.selectBlocks( card );
+		await editor.clickBlockToolbarButton( 'Change level' );
+		await expect( page.getByRole( 'menuitemradio' ) ).toHaveText( [ 'Heading 2', 'Heading 3', 'Heading 4' ] );
+		await page.getByRole( 'menuitemradio', { name: 'Heading 4' } ).click();
+		await expect( card.locator( 'h4' ) ).toHaveText( 'Goats climb' );
+		await editor.clickBlockToolbarButton( 'Align text' );
+		await page.getByRole( 'menuitemradio', { name: 'Align text center' } ).click();
+		await expect( card ).toHaveClass( /has-text-align-center/ );
+
+		// PHP renders the same HTML, and there is nothing to do for the browser.
+		const title = '<h4 class="react-demo-card__title">Goats <strong>climb</strong></h4>';
+		const scripts = [];
+		page.on( 'request', ( request ) => request.resourceType() === 'script' && scripts.push( request.url() ) );
+		const id = await editor.publishPost();
+		scripts.length = 0;
+		await page.goto( `/?p=${ id }` );
+		await expect( page.locator( '.wp-block-react-demo-card' ) ).toHaveClass( /has-text-align-center/ );
+		expect( await page.locator( '.wp-block-react-demo-card' ).innerHTML() ).toBe( `${ title }<p class="wp-block-paragraph">Up the wall</p>` );
+		expect( scripts.filter( ( url ) => /react|block-editor|components|\/blocks/.test( url ) ) ).toEqual( [] );
+
+		await admin.editPost( id );
+		await expect( card.locator( 'h4 strong' ) ).toHaveText( 'climb' );
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'keeps a component interactive in the editor', async ( { admin, editor, page } ) => {
+		const errors = watchErrors( page );
+		await admin.createNewPost( { title: 'Tabs' } );
+		await editor.insertBlock( { name: 'react-demo/tabs' } );
+		const tabs = editor.canvas.locator( '.wp-block-react-demo-tabs' );
+		const panels = tabs.locator( '[role="tabpanel"]' );
+		await expect( panels ).toHaveCount( 2 );
+
+		// The titles are attributes of the inner blocks.
+		await tabs.getByRole( 'tab' ).nth( 1 ).getByRole( 'textbox' ).click();
+		await expect( panels.nth( 1 ) ).toBeVisible();
+		await expect( panels.nth( 0 ) ).toBeHidden();
+		await page.keyboard.press( 'End' );
+		await page.keyboard.type( ' & last tab' );
+		await panels.nth( 1 ).getByRole( 'document', { name: 'Add default block' } ).click();
+		await page.keyboard.type( 'In the second' );
+		await expect.poll( editor.getBlocks ).toMatchObject( [
+			{
+				name: 'react-demo/tabs',
+				innerBlocks: [
+					{ attributes: { title: 'First' }, innerBlocks: [] },
+					{ attributes: { title: 'Second &amp; last tab' }, innerBlocks: [ { attributes: { content: 'In the second' } } ] },
+				],
+			},
+		] );
+
+		// People cannot add blocks to a component that has no place for them.
+		const canInsert = await page.evaluate( () => {
+			const { createBlock } = window.wp.blocks;
+			const { getBlocks, canInsertBlockType } = window.wp.data.select( 'core/block-editor' );
+			const tab = getBlocks()[ 0 ].innerBlocks[ 1 ];
+			const button = createBlock( 'react-demo/next-tab' );
+			window.wp.data.dispatch( 'core/block-editor' ).insertBlock( button, 1, tab.clientId );
+			return new Promise( ( resolve ) => setTimeout( () => resolve( [ tab.clientId, button.clientId ].map( ( id ) => canInsertBlockType( 'core/paragraph', id ) ) ), 500 ) );
+		} );
+		expect( canInsert ).toEqual( [ true, false ] );
+		// The context of the tabs also works in the editor.
+		await tabs.getByRole( 'document', { name: 'Block: Next React tab' } ).click();
+		await expect( panels.nth( 0 ) ).toBeVisible();
+
+		const scripts = [];
+		const id = await editor.publishPost();
+		page.on( 'request', ( request ) => request.resourceType() === 'script' && scripts.push( request.url() ) );
+		await page.goto( `/?p=${ id }` );
+		await page.waitForLoadState( 'networkidle' );
+		await page.getByRole( 'tab', { name: 'Second & last tab' } ).click();
+		await expect( page.getByText( 'In the second' ) ).toBeVisible();
+		expect( scripts.some( ( url ) => url.includes( 'react-server' ) ) ).toBe( true );
+		expect( scripts.filter( ( url ) => /editor|components|\/blocks\.|\/data\./.test( url ) ) ).toEqual( [] );
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'shows what PHP renders in the editor', async ( { admin, editor } ) => {
+		await admin.createNewPost( { title: 'Likes' } );
+		await editor.insertBlock( { name: 'react-demo/likes' } );
+		await expect( editor.canvas.locator( 'button[data-type="react-demo/likes"]' ) ).toHaveText( '♥ 0 likes' );
+	} );
+
+	test( 'renders components with PHP functions inside of a block that people edit', async ( { admin, editor, page, requestUtils } ) => {
+		const errors = watchErrors( page );
+		await requestUtils.createPost( { title: 'The newest', status: 'publish' } );
+		await admin.createNewPost( { title: 'Parts' } );
+		await editor.insertBlock( { name: 'react-demo/posts', attributes: { count: 1 } } );
+		const posts = editor.canvas.locator( '.wp-block-react-demo-posts' );
+		const list = posts.locator( '.react-demo-posts__list' );
+		await expect( list.getByRole( 'link' ) ).toHaveText( [ 'The newest' ] );
+
+		// The text is an element that PHP only knows as a slot.
+		const requests = [];
+		page.on( 'request', ( request ) => request.url().includes( 'wp-react' ) && requests.push( request ) );
+		await list.getByRole( 'textbox', { name: 'Add a note…' } ).click();
+		await page.keyboard.type( 'All of them' );
+		await posts.getByRole( 'textbox', { name: 'Title' } ).click();
+		await page.keyboard.type( 'Read on' );
+		expect( requests ).toEqual( [] );
+
+		// An attribute with a label has a control. What PHP renders again does not reset the text.
+		const rendered = page.waitForResponse( ( response ) => response.url().includes( 'wp-react' ) );
+		await editor.openDocumentSettingsSidebar();
+		await page.getByRole( 'spinbutton', { name: 'Number of posts' } ).fill( '2' );
+		expect( ( await rendered ).request().postDataJSON() ).toMatchObject( { props: { count: 2 }, nodes: { children: { slot: 'children' } } } );
+		await list.getByRole( 'textbox' ).click();
+		await page.keyboard.press( 'End' );
+		await page.keyboard.type( '!' );
+		await expect.poll( editor.getBlocks ).toMatchObject( [ { attributes: { title: 'Read on', note: 'All of them!', count: 2 } } ] );
+		await expect( list.getByRole( 'link' ) ).toHaveCount( 2 );
+
+		const id = await editor.publishPost();
+		const scripts = [];
+		page.on( 'request', ( request ) => request.resourceType() === 'script' && scripts.push( request.url() ) );
+		await page.goto( `/?p=${ id }` );
+		await expect( page.locator( '.wp-block-react-demo-posts > h3' ) ).toHaveText( 'Read on' );
+		await expect( page.locator( '.react-demo-posts__list > p' ) ).toHaveText( 'All of them!' );
+		await expect( page.locator( '.react-demo-posts__list a' ) ).toHaveCount( 2 );
+		expect( scripts.filter( ( url ) => /react|block-editor|components/.test( url ) ) ).toEqual( [] );
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'edits an image and a link in place', async ( { admin, editor, page, pageUtils } ) => {
+		const errors = watchErrors( page );
+		await admin.createNewPost( { title: 'Story' } );
+		await editor.insertBlock( { name: 'react-demo/story' } );
+		const story = editor.canvas.locator( '.wp-block-react-demo-story' );
+
+		// The placeholder of WordPress uploads the image, and the sidebar has its alternative text.
+		// The upload ends after people wrote that, and reports the image again.
+		let endUpload;
+		const isWritten = new Promise( ( resolve ) => ( endUpload = resolve ) );
+		await page.route( /\/finalize/, async ( route ) => {
+			await isWritten;
+			await route.continue();
+		} );
+		const chooser = page.waitForEvent( 'filechooser' );
+		await story.getByRole( 'button', { name: 'Upload' } ).click();
+		await ( await chooser ).setFiles( image );
+		await expect( story.locator( 'img:not([aria-busy])' ) ).toHaveAttribute( 'src', /\/test-image.*\.jpg$/ );
+		await editor.selectBlocks( story );
+		await editor.openDocumentSettingsSidebar();
+		await page.getByRole( 'textbox', { name: 'Alternative text' } ).fill( 'A wall & a goat' );
+		const upload = page.waitForResponse( /\/finalize/ );
+		endUpload();
+		await ( await upload ).finished();
+		await expect.poll( () => page.evaluate( () => window.wp.data.select( 'core/upload-media' ).isUploading() ) ).toBeFalsy();
+		await expect( story.getByRole( 'img', { name: 'A wall & a goat' } ) ).toBeVisible();
+
+		// The shortcut for links in text is for the link around it. A pasted link becomes text.
+		await story.getByRole( 'textbox', { name: 'Add text…' } ).click();
+		await page.keyboard.type( 'Read ' );
+		pageUtils.setClipboardData( { html: '<a href="https://example.com">on</a>', plainText: 'on' } );
+		await pageUtils.pressKeys( 'primary+v' );
+		await pageUtils.pressKeys( 'primary+k' );
+		await page.getByRole( 'combobox', { name: 'Search or type URL' } ).fill( 'https://example.org/goats' );
+		await page.keyboard.press( 'Enter' );
+		await page.getByRole( 'button', { name: 'Edit link' } ).click();
+		await page.getByRole( 'button', { name: 'Advanced' } ).click();
+		await page.getByRole( 'checkbox', { name: 'Open in new tab' } ).check();
+		await page.getByRole( 'button', { name: 'Apply' } ).click();
+		await expect.poll( editor.getBlocks ).toMatchObject( [ { attributes: { photo: { id: expect.any( Number ), alt: 'A wall & a goat' }, link: { url: 'https://example.org/goats', opensInNewTab: true }, linkText: 'Read on' } } ] );
+
+		// WordPress adds the other sizes of the image.
+		const id = await editor.publishPost();
+		const scripts = [];
+		page.on( 'request', ( request ) => request.resourceType() === 'script' && scripts.push( request.url() ) );
+		await page.goto( `/?p=${ id }` );
+		const article = page.locator( '.wp-block-react-demo-story' );
+		await expect( article.getByRole( 'img', { name: 'A wall & a goat' } ) ).toHaveAttribute( 'srcset', /300w/ );
+		await expect( article.locator( '> div' ) ).toHaveJSProperty( 'innerHTML', '<a href="https://example.org/goats" target="_blank" rel="noopener" class="wp-element-button"><span>Read on</span></a>' );
+		expect( scripts.filter( ( url ) => /react|block-editor|components/.test( url ) ) ).toEqual( [] );
+
+		// Without the image and the text, there is nothing left of them.
+		await admin.editPost( id );
+		await editor.selectBlocks( story );
+		await editor.clickBlockToolbarButton( 'Replace' );
+		await page.getByRole( 'menuitem', { name: 'Reset' } ).click();
+		await expect( story.getByRole( 'button', { name: 'Upload' } ) ).toBeVisible();
+		await story.getByRole( 'textbox', { name: 'Add text…' } ).click();
+		await pageUtils.pressKeys( 'primary+a' );
+		await page.keyboard.press( 'Backspace' );
+		await page.evaluate( () => window.wp.data.dispatch( 'core/editor' ).savePost() );
+		await page.goto( `/?p=${ id }` );
+		await expect( article ).toHaveJSProperty( 'innerHTML', '<div></div>' );
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'has media in components that run in the browser', async ( { admin, editor, page, requestUtils } ) => {
+		const errors = watchErrors( page );
+		const { id: media, source_url: url } = await requestUtils.uploadMedia( image );
+		await admin.createNewPost( { title: 'Compare' } );
+		await editor.insertBlock( { name: 'react-demo/compare', attributes: { before: { id: media, url, alt: 'Before', width: 640, height: 480 } } } );
+		const compare = editor.canvas.locator( '.wp-block-react-demo-compare' );
+		await compare.getByRole( 'button', { name: 'Insert from URL' } ).click();
+		await page.getByRole( 'textbox', { name: 'URL' } ).fill( url );
+		await page.keyboard.press( 'Enter' );
+		await expect( compare.locator( 'img' ) ).toHaveCount( 2 );
+
+		// Each image has its own controls.
+		await editor.selectBlocks( compare );
+		await editor.showBlockToolbar();
+		const toolbar = page.getByRole( 'toolbar', { name: 'Block tools' } );
+		await expect( toolbar.getByRole( 'button', { name: 'Before' } ) ).toBeVisible();
+		await expect( toolbar.getByRole( 'button', { name: 'After' } ) ).toBeVisible();
+
+		await editor.insertBlock( { name: 'react-demo/clip' } );
+		const clip = editor.canvas.locator( '.wp-block-react-demo-clip' );
+		for ( const [ index, file ] of [ 'wall.mp4', 'wall.mp3' ].entries() ) {
+			await clip.getByRole( 'button', { name: 'Insert from URL' } ).first().click();
+			await page.getByRole( 'textbox', { name: 'URL' } ).fill( `${ url }?${ file }` );
+			await page.keyboard.press( 'Enter' );
+			await expect( clip.locator( 'video, audio' ) ).toHaveCount( index + 1 );
+		}
+
+		// What WordPress adds to the image is no problem for React.
+		const post = await editor.publishPost();
+		await page.goto( `/?p=${ post }` );
+		await page.waitForLoadState( 'networkidle' );
+		await expect( page.locator( '.wp-block-react-demo-compare' ).getByRole( 'img', { name: 'Before' } ) ).toHaveAttribute( 'srcset', /300w/ );
+		await page.locator( '.wp-block-react-demo-compare' ).getByRole( 'slider' ).fill( '30' );
+		await expect( page.locator( '.wp-block-react-demo-compare' ).locator( 'img' ).nth( 1 ) ).toHaveCSS( 'clip-path', 'inset(0px 0px 0px 30%)' );
+		await expect( page.locator( '.wp-block-react-demo-clip' ).locator( 'video' ) ).toHaveAttribute( 'src', `${ url }?wall.mp4` );
+		await expect( page.locator( '.wp-block-react-demo-clip' ).locator( 'audio' ) ).toHaveAttribute( 'src', `${ url }?wall.mp3` );
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'replaces the editor of a block of WordPress, but not what it saves', async ( { admin, editor, page, requestUtils } ) => {
+		const errors = watchErrors( page );
+		const saved = ( summary, open = '' ) => `<details class="wp-block-details"${ open }><summary>${ summary }</summary><!-- wp:paragraph -->\n<p>Very</p>\n<!-- /wp:paragraph --></details>\n<!-- /wp:details -->`;
+		const { id } = await requestUtils.createPost( { title: 'Details', content: `<!-- wp:details -->\n${ saved( 'How <em>steep</em>?' ) }`, status: 'publish' } );
+		await admin.editPost( id );
+		const details = editor.canvas.locator( '.wp-block-details' );
+		await expect( details.locator( 'summary' ) ).toContainText( 'How steep? (Open)' );
+		await details.getByRole( 'textbox', { name: 'Summary' } ).click();
+		await expect( details ).toHaveAttribute( 'open' );
+		await page.keyboard.press( 'End' );
+		await page.keyboard.type( ' Is it' );
+		// The spaces do not click the summary.
+		await expect( details ).toHaveAttribute( 'open' );
+		await editor.openDocumentSettingsSidebar();
+		await page.getByRole( 'checkbox', { name: 'Open by default' } ).click();
+		expect( await editor.getEditedPostContent() ).toBe( `<!-- wp:details {"showContent":true} -->\n${ saved( 'How <em>steep</em>? Is it', ' open' ) }` );
 		expect( errors ).toEqual( [] );
 	} );
 

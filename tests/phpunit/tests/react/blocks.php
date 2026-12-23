@@ -19,9 +19,23 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 
 	public function set_up() {
 		parent::set_up();
-		$this->types = array_map( static fn ( $type ) => clone $type, WP_Block_Type_Registry::get_instance()->get_all_registered() );
+		$GLOBALS['wp_rest_server'] = null; // Makes a new one, with the routes of the app.
+		$this->types               = array_map( static fn ( $type ) => clone $type, WP_Block_Type_Registry::get_instance()->get_all_registered() );
 		wp_register_react_app( DIR_TESTDATA . '/react/blocks' );
 		register_block_type( 'test/outer' );
+		register_block_type(
+			'test/text',
+			array(
+				'attributes' => array(
+					'text'   => array( 'type' => 'string' ),
+					'isSlow' => array( 'type' => 'boolean' ),
+					'level'  => array(
+						'type'  => 'integer',
+						'label' => 'Level',
+					),
+				),
+			)
+		);
 		register_block_type( 'test/client', array( 'supports' => array( 'color' => array( 'background' => true ) ) ) );
 		register_block_type(
 			'test/props',
@@ -45,7 +59,7 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 	}
 
 	public function tear_down() {
-		foreach ( array( 'outer', 'client', 'props' ) as $name ) {
+		foreach ( array( 'outer', 'client', 'props', 'text' ) as $name ) {
 			unregister_block_type( "test/$name" );
 		}
 		foreach ( $this->types as $name => $type ) {
@@ -215,6 +229,123 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 		$this->assertSame( 1, preg_match_all( '/<!--wp-react:/', $html ) );
 		$this->assertMatchesRegularExpression( '~^<!--wp-react:(r\d+-)--><button class="wp-block-test-client"><div class="wp-block-group">.*<button class="wp-block-test-client"><p class="wp-block-paragraph">Text</p></button></div></div></button><!--/&--><!--/wp-react:\1-->$~', $html );
 		$this->assertTrue( wp_script_is( 'wp-react-server' ) );
+	}
+
+	/**
+	 * WordPress adds `srcset` and `loading` to images later, so React must not load another file before.
+	 */
+	public function test_images_do_not_load_too_early() {
+		$image = WordPress\React\h( 'img', array( 'src' => 'https://example.org/wall.jpg' ) );
+		WordPress\React\Page::island( WordPress\React\h( WordPress\React\client( 'test/blocks/client', 'Button' ), array( 'blockProps' => array() ), $image ), array() );
+		$output = get_echo( array( WordPress\React\Page::class, 'print_footer' ) );
+		$this->assertStringContainsString( 'https://example.org/wall.jpg', $output );
+		$this->assertStringNotContainsString( 'rel="preload"', $output );
+		$this->assertStringNotContainsString( ':HL[', $output );
+	}
+
+	public function test_errors_of_client_components_show_the_fallback() {
+		// The button needs `blockProps`.
+		$button = WordPress\React\h( WordPress\React\client( 'test/blocks/client', 'Button' ) );
+		$log    = ini_set( 'error_log', '/dev/null' );
+		$html   = WordPress\React\Page::island( WordPress\React\suspense( 'Fallback', $button ), array() );
+		ini_set( 'error_log', $log );
+		$this->assertStringContainsString( 'Fallback', $html );
+	}
+
+	public function test_primitives_know_their_block() {
+		$inner = static fn ( $text ) => "<!-- wp:group --><div class=\"wp-block-group\"><!-- wp:test/text {\"text\":\"$text\"} /--></div><!-- /wp:group -->";
+		$html  = do_blocks( '<!-- wp:test/text {"text":"Outer"} -->' . $inner( 'First' ) . $inner( 'Second' ) . '<!-- /wp:test/text -->' );
+		preg_match_all( '~<b>(\w+)</b>~', $html, $texts );
+		$this->assertSame( array( 'Outer', 'First', 'First', 'Second', 'Second', 'Outer' ), $texts[1] );
+
+		// One component waits, and then returns another block that waits.
+		$html = do_blocks( '<!-- wp:test/text {"text":"Outer","isSlow":true} --><!-- wp:test/text {"text":"Inner","isSlow":true} /--><!-- /wp:test/text -->' );
+		$this->assertStringContainsString( '<b>Inner</b>', $html );
+	}
+
+	/**
+	 * The editor gets the component of a block, unless the build leaves it to someone else.
+	 */
+	public function test_components_for_the_editor() {
+		$registry = WP_Block_Type_Registry::get_instance();
+		$type     = $registry->get_registered( 'test/text' );
+		$this->assertSame( array( 'react-test-blocks-editor' ), $type->editor_script_handles );
+		$this->assertSame( array( 'react', 'wp-block-editor' ), wp_scripts()->registered['react-test-blocks-editor']->deps );
+		$this->assertSame( array(), $registry->get_registered( 'test/client' )->editor_script_handles );
+		$this->assertNotContains( 'react-test-blocks-editor', $registry->get_registered( 'core/details' )->editor_script_handles );
+
+		// Attributes with a label have a control in the sidebar.
+		$this->assertTrue( $type->attributes['level']['autoGenerateControl'] );
+		$this->assertArrayNotHasKey( 'autoGenerateControl', $type->attributes['text'] );
+
+		do_blocks( '<!-- wp:test/text {"text":"Text"} /-->' );
+		$this->assertFalse( wp_script_is( 'react-test-blocks-editor' ), 'The site does not load it.' );
+	}
+
+	/** Asks for a component like `php.jsx` does. */
+	private function render_for_editor( array $body, int $post = 0 ): WP_REST_Response {
+		$request = new WP_REST_Request( 'POST', '/wp-react/v1/render' );
+		$request->set_header( 'Content-Type', 'application/json' );
+		$request->set_query_params( array( 'post' => $post ) );
+		$request->set_body(
+			wp_json_encode(
+				$body + array(
+					'component' => 'test/blocks/list#List',
+					'props'     => new stdClass(),
+					'nodes'     => new stdClass(),
+				)
+			)
+		);
+		return rest_do_request( $request );
+	}
+
+	public function test_php_renders_components_for_the_editor() {
+		$author = self::factory()->user->create( array( 'role' => 'author' ) );
+		$post   = self::factory()->post->create(
+			array(
+				'post_author' => $author,
+				'post_title'  => 'Goats',
+			)
+		);
+		wp_set_current_user( $author );
+
+		// Elements stay in the browser, and PHP returns their slots.
+		$nodes = array(
+			'children' => array(
+				array(
+					'slot' => 'children/a',
+					'key'  => 'a',
+				),
+				'Text',
+			),
+		);
+		$rows  = $this->render_for_editor( array( 'nodes' => $nodes ), $post )->get_data()['rows'];
+		$this->assertMatchesRegularExpression( '~^(\w+):I\["wp-react/slot",\["wp-react/slot","wp-react/slot"\],"Slot"\]$~m', $rows );
+		$this->assertStringContainsString( '["$","ul",null,{"title":"Goats","children":[[["$","$L1","a",{"id":"children/a"}],"Text"],null]}]', $rows );
+	}
+
+	public function test_only_editors_can_ask_for_components() {
+		$post = self::factory()->post->create();
+		$this->assertSame( 401, $this->render_for_editor( array() )->get_status() );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 403, $this->render_for_editor( array() )->get_status() );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+		$this->assertSame( 200, $this->render_for_editor( array() )->get_status() );
+		$this->assertSame( 403, $this->render_for_editor( array(), $post )->get_status(), 'The post is of someone else.' );
+		$this->assertSame( 400, $this->render_for_editor( array( 'component' => 'text' ) )->get_status(), 'The editor does not use this component.' );
+	}
+
+	public function test_errors_of_components_for_the_editor() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+		$log = ini_set( 'error_log', '/dev/null' );
+		foreach ( array( 'fails', 'text' ) as $prop ) {
+			$response = $this->render_for_editor( array( 'props' => array( $prop => true ) ) );
+			$this->assertSame( 500, $response->get_status() );
+			$this->assertSame( 'react_render_failed', $response->get_data()['code'] );
+		}
+		ini_set( 'error_log', $log );
 	}
 
 	public function test_filters_see_the_block() {

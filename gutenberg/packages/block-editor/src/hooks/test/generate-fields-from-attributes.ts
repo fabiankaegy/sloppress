@@ -118,6 +118,19 @@ describe( 'generateFieldsFromAttributes', () => {
 		} );
 	} );
 
+	it( 'should keep the type of a number with an enum', () => {
+		const { fields } = generateFieldsFromAttributes(
+			markForAutoInspectorControl( {
+				level: { type: 'integer', enum: [ 2, 3 ] },
+			} )
+		);
+
+		// A select control returns the value of its option, a string.
+		expect( fields[ 0 ].setValue?.( { item: {}, value: '3' } ) ).toEqual( {
+			level: 3,
+		} );
+	} );
+
 	it( 'should return empty fields array for empty attributes', () => {
 		const result = generateFieldsFromAttributes( {} );
 
