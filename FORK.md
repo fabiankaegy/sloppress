@@ -679,3 +679,21 @@ Each entry has the intent, the files, and the tests that prove it works.
 **When syncing:** If DataForm gets a control for a list or an object, or a rule for the visibility of a field that is data, use it and delete the one here.
 
 **Tests:** `dataviews/src/record-form/test/`, `core-fields/src/controls/test/`, `editor/src/dataviews/fields-loader/test/`, `tests/phpunit/tests/entity-fields/Entity_Fields_WpEntityFieldsRegistry_Test.php`, `tests/phpunit/tests/admin/wpAdminAppForm.php`, `tests/e2e/specs/admin-app-fields.test.js`, and `npm run test:react -- forms`, which compares every control in PHP with React.
+
+### Edit fields where the template shows them
+
+A field of a post can be shown and edited without a custom block. A core block in the template is connected to the field, and that is enough.
+
+- With the template visible, a connected block can be edited in place by anyone who may edit that field. Only the field: every other attribute belongs to the template and stays locked. Typing changes the post, never the template.
+- The server decides who may edit a field. In the `edit` context, a post has the link `https://api.w.org/action-edit-meta` with the `keys` that the user can edit.
+- Saving a post does not fail because of a field that the user cannot edit and did not change. The editor always sends all of them.
+- A block with `metadata.blockVisibility.whenEmpty` set to `false` is not rendered while all fields connected inside it are empty. In the editor it is dimmed if someone can fill in a field, and hidden if not.
+- Query, Terms Query, Comments, Navigation, and Post Content show other content, so their fields do not count for the blocks around them. The list is in PHP and JavaScript (`FIELD_SCOPES`), and both must match.
+
+**PHP:** `class-wp-block.php` counts the fields while it renders. `block-supports/block-visibility.php` hides the block. `class-wp-rest-meta-fields.php` and `class-wp-rest-posts-controller.php` have the permissions.
+
+**JavaScript:** Most of it is in new files: `block-editor/src/utils/bound-fields.ts`, `block-editor/src/hooks/empty-fields-visibility.ts`, `editor/src/hooks/template-fields.tsx`, and `editor/src/components/provider/use-post-content-block-ids.ts`. Small changes are in `editor/src/bindings/`, in the `block-visibility`, `block-inspector`, and `block-variation-transforms` components, and in the Button block, which hides the new tab setting when it is locked.
+
+**When syncing:** A new control that writes to the block with `updateBlockAttributes` instead of `setAttributes` gets around the lock. Hide it when the parent of the block is `disabled`.
+
+**Tests:** `tests/phpunit/tests/block-supports/emptyFieldsVisibility.php`, `tests/phpunit/tests/rest-api/rest-post-meta-fields.php`, `tests/e2e/specs/template-fields.test.js`, `block-editor/src/utils/test/bound-fields.jsdom.test.ts`, `block-editor/src/components/block-visibility/test/utils.ts`, and `editor/src/bindings/test/post-meta.jsdom.test.ts`.
