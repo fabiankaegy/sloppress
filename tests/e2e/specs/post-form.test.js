@@ -105,6 +105,62 @@ test.describe( 'Form of a post type without an editor', () => {
 		} );
 	} );
 
+	test( 'opens over the list, and updates it', async ( {
+		admin,
+		page,
+		postFactory,
+		requestUtils,
+	} ) => {
+		const name = postFactory.uniqueTitle( 'Low Tide' );
+		const post = await requestUtils.rest( {
+			method: 'POST',
+			path: `/wp/v2/${ POST_TYPE }`,
+			data: {
+				title: name,
+				status: 'publish',
+				meta: { e2e_isbn: '9781234567897' },
+			},
+		} );
+		await admin.visitAdminPage(
+			'edit.php',
+			`post_type=${ POST_TYPE }&posts_list=app`
+		);
+
+		// A page load would remove this.
+		await page.evaluate( () => ( window.isSameDocument = true ) );
+		await page.getByRole( 'link', { name } ).click();
+		await expect( page.getByRole( 'dialog', { name } ) ).toBeVisible();
+		const title = page.getByRole( 'textbox', { name: 'Title' } );
+		await expect( title ).toBeFocused();
+		await expect( page ).toHaveURL( new RegExp( `edit=${ post.id }` ) );
+
+		await title.fill( `${ name } again` );
+		await page.keyboard.press( 'Escape' );
+		await page.getByRole( 'button', { name: 'Keep editing' } ).click();
+		await expect( title ).toHaveValue( `${ name } again` );
+
+		const save = page.getByRole( 'button', { name: 'Save', exact: true } );
+		await save.click();
+		await expect( save ).toBeDisabled();
+		await page.keyboard.press( 'Escape' );
+		await expect( page.getByRole( 'dialog' ) ).toHaveCount( 0 );
+		await expect(
+			page.getByRole( 'link', { name: `${ name } again` } )
+		).toBeVisible();
+
+		await page.goBack();
+		await expect( title ).toHaveValue( `${ name } again` );
+		expect( await page.evaluate( () => window.isSameDocument ) ).toBe(
+			true
+		);
+
+		await requestUtils.rest( {
+			method: 'DELETE',
+			path: `/wp/v2/${ POST_TYPE }/${ post.id }`,
+			params: { force: true },
+		} );
+	} );
+
 	test( 'keeps the classic screen when a plugin adds a meta box', async ( {
 		admin,
 		page,

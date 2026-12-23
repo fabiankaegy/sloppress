@@ -148,6 +148,28 @@ function wp_admin_app_add_page_views( $data ) {
 add_filter( 'get_entity_view_config_posttype_page', 'wp_admin_app_add_page_views', 6 );
 
 /**
+ * Gives a post type whose posts are edited in a form the views, columns and order
+ * of the classic list.
+ *
+ * @param string $post_type The post type.
+ */
+function wp_admin_app_register_form_views( $post_type ) {
+	add_filter(
+		wp_get_entity_view_config_hook_name( 'postType', $post_type ),
+		static function ( $data ) use ( $post_type ) {
+			// A plugin can still change what the post type supports until here.
+			if ( ! wp_post_type_uses_form( $post_type ) ) {
+				return $data;
+			}
+			$data = wp_admin_app_add_views( wp_admin_app_post_view_config( $data ), $post_type );
+			return $data->replace( array( 'default_view' => array( 'fields' => array( 'author', 'status', 'date' ) ) ), 1 );
+		},
+		5
+	);
+}
+add_action( 'registered_post_type', 'wp_admin_app_register_form_views' );
+
+/**
  * Registers the parameter that lists each page below its parent.
  *
  * @param array $params The collection parameters of the pages endpoint.
