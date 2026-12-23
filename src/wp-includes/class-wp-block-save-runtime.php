@@ -392,7 +392,14 @@ abstract class WP_Block_Save_Runtime {
 	}
 
 	protected static function array_from( $value ) {
-		return isset( $value['length'] ) ? array_fill( 0, $value['length'], null ) : self::iterate( $value );
+		if ( ! isset( $value['length'] ) ) {
+			return self::iterate( $value );
+		}
+		// The length can be an attribute, such as a number of columns.
+		if ( $value['length'] > 1000 ) {
+			throw new UnexpectedValueException( 'The number is too high.' );
+		}
+		return $value['length'] >= 1 ? array_fill( 0, (int) $value['length'], null ) : array();
 	}
 
 	protected static function array_is_array( $value ) {

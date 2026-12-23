@@ -17,6 +17,11 @@ class Tests_Blocks_wpBlockMarkup extends WP_UnitTestCase {
 	const SPECIAL_BLOCKS = array( 'core/freeform', 'core/html', 'core/missing' );
 
 	/**
+	 * Blocks that do not exist in the post editor: two for widgets, and an old name of core/comments.
+	 */
+	const OTHER_BLOCKS = array( 'core/legacy-widget', 'core/post-comments', 'core/widget-group' );
+
+	/**
 	 * When this fails, tools/slopfork/block-save/build.js prints why it left out a block.
 	 */
 	public function test_every_core_block_is_supported() {
@@ -31,7 +36,7 @@ class Tests_Blocks_wpBlockMarkup extends WP_UnitTestCase {
 		$this->assertGreaterThan( 100, count( $core_blocks ) );
 		$this->assertSame(
 			array(),
-			array_values( array_diff( $core_blocks, array_keys( WP_Block_Save_Functions::BLOCKS ), self::SPECIAL_BLOCKS ) )
+			array_values( array_diff( $core_blocks, array_keys( WP_Block_Save_Functions::BLOCKS ), self::SPECIAL_BLOCKS, self::OTHER_BLOCKS ) )
 		);
 	}
 
@@ -183,6 +188,14 @@ class Tests_Blocks_wpBlockMarkup extends WP_UnitTestCase {
 				),
 				'invalid_attributes',
 				'blocks[0] (core/table): ',
+			),
+			'huge number'             => array(
+				array(
+					'name'       => 'core/text-columns',
+					'attributes' => array( 'columns' => 1000000000 ),
+				),
+				'invalid_attributes',
+				'blocks[0] (core/text-columns): ',
 			),
 			'function name'           => array(
 				array(
