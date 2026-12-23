@@ -33,6 +33,7 @@ import './metadata';
 import blockHooks from './block-hooks';
 import blockBindingsPanel from './block-bindings';
 import listView from './list-view';
+import emptyFieldsVisibility from './empty-fields-visibility';
 import './block-renaming';
 import './grid-visualizer';
 import AutoRegisterControls from './auto-inspector-controls';
@@ -75,6 +76,7 @@ createBlockListBlockFilter( [
 	position,
 	blockStyleVariation,
 	childLayout,
+	emptyFieldsVisibility,
 ] );
 createBlockSaveFilter( [
 	align,
