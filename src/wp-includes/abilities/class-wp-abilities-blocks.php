@@ -45,7 +45,7 @@ final class WP_Abilities_Blocks {
 			'core/block-markup-create',
 			array(
 				'label'               => __( 'Create Block Markup' ),
-				'description'         => __( 'Turns a list of blocks into valid block markup, which can be used as the content of a post. Use this instead of writing block markup by hand. Attributes hold the text of a block too, such as `content` for core/paragraph, core/heading, and core/list-item, `text` for core/button, and `url` and `alt` for core/image. Containers such as core/group, core/columns, core/buttons, core/list, and core/quote take `innerBlocks`. `core/blocks-query` lists the blocks and their attributes, and `core/design-tokens-get` the colors and sizes to use. Returns an error that names each problem when a block, attribute, or value does not exist. Does not save anything.' ),
+				'description'         => __( 'Turns a list of blocks into valid block markup, which can be used as the content of a post. Use this instead of writing block markup by hand. Attributes hold the text of a block too, such as `content` for core/paragraph, core/heading, and core/list-item, `text` for core/button, and `url` and `alt` for core/image. Containers such as core/group, core/columns, core/buttons, core/list, and core/quote take `innerBlocks`. `core/blocks-query` lists the blocks and their attributes, and `core/design-tokens-get` the colors and sizes to use. Returns an error that names each problem when a block, attribute, or value does not exist on this site, or when a block is not allowed where it is. Does not save anything.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -92,9 +92,15 @@ final class WP_Abilities_Blocks {
 				),
 				'execute_callback'    => static function ( $input ) {
 					$content = WP_Block_Markup::create( rest_sanitize_object( $input )['blocks'] );
-					if ( is_wp_error( $content ) ) {
-						$content->add_data( array( 'status' => 400 ) );
-						return $content;
+					$errors  = is_wp_error( $content ) ? $content : new WP_Error();
+					if ( ! is_wp_error( $content ) ) {
+						foreach ( WP_Block_Markup::validate_for_site( $content ) as $problem ) {
+							$errors->add( $problem['code'], "{$problem['path']}: {$problem['message']}" );
+						}
+					}
+					if ( $errors->has_errors() ) {
+						$errors->add_data( array( 'status' => 400 ) );
+						return $errors;
 					}
 					return array( 'content' => $content );
 				},
@@ -124,7 +130,7 @@ final class WP_Abilities_Blocks {
 			'core/block-markup-validate',
 			array(
 				'label'               => __( 'Validate Block Markup' ),
-				'description'         => __( 'Checks block markup, such as the content of a post, like the block editor does when it opens a post. Returns a list of problems, which is empty if there are none. Each problem has the path of the block, a message, and a code: `invalid_markup` (the editor shows an error instead of the block, and `expected` has the HTML that fits the attributes), `outdated_markup` (the editor reads the block as an older version, and changes its markup without an error), `ignored_attribute` (the editor removes the attribute), `unknown_block` (the block is not registered), `html_outside_blocks` (the editor shows the HTML in a Classic block), or `not_checked` (only the editor can check this block). Does not change anything.' ),
+				'description'         => __( 'Checks block markup, such as the content of a post, like the block editor does when it opens a post. Also checks if the blocks fit together, and if what they use exists on this site. Returns a list of problems, which is empty if there are none. Each problem has the path of the block, a message, and a code: `invalid_markup` (the editor shows an error instead of the block, and `expected` has the HTML that fits the attributes), `outdated_markup` (the editor reads the block as an older version, and changes its markup without an error), `ignored_attribute` (the editor removes the attribute), `unknown_block` (the block is not registered), `html_outside_blocks` (the editor shows the HTML in a Classic block), `not_checked` (only the editor can check this block), `wrong_nesting` (the editor does not let people insert the block there), or `unknown_value` (the site does not have the design token, block style, layout type, or pattern). Does not change anything.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -155,7 +161,7 @@ final class WP_Abilities_Blocks {
 									),
 									'code'     => array(
 										'type' => 'string',
-										'enum' => array( 'invalid_markup', 'outdated_markup', 'ignored_attribute', 'unknown_block', 'html_outside_blocks', 'not_checked' ),
+										'enum' => array( 'invalid_markup', 'outdated_markup', 'ignored_attribute', 'unknown_block', 'html_outside_blocks', 'not_checked', 'wrong_nesting', 'unknown_value' ),
 									),
 									'message'  => array(
 										'type' => 'string',
@@ -170,7 +176,8 @@ final class WP_Abilities_Blocks {
 					),
 				),
 				'execute_callback'    => static function ( $input ) {
-					return array( 'problems' => WP_Block_Markup::validate( rest_sanitize_object( $input )['content'] ) );
+					$content = rest_sanitize_object( $input )['content'];
+					return array( 'problems' => array_merge( WP_Block_Markup::validate( $content ), WP_Block_Markup::validate_for_site( $content ) ) );
 				},
 				'permission_callback' => static function (): bool {
 					return current_user_can( 'edit_posts' );

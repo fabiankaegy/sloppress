@@ -9,6 +9,8 @@
 
 declare( strict_types = 1 );
 
+require_once ABSPATH . WPINC . '/class-wp-block-design-tokens.php';
+
 /**
  * Core class used to register the abilities that list what content can be made of.
  *
@@ -39,6 +41,20 @@ final class WP_Abilities_Block_Catalog {
 	 * @var string
 	 */
 	private const USER_PATTERN_PREFIX = 'core/block/';
+
+	/**
+	 * New names of old pattern categories.
+	 *
+	 * The editor gets the new ones too, from `WP_REST_Block_Patterns_Controller`.
+	 *
+	 * @since 7.3.0
+	 * @var array<string, string>
+	 */
+	private const PATTERN_CATEGORY_MIGRATIONS = array(
+		'buttons' => 'call-to-action',
+		'columns' => 'text',
+		'query'   => 'posts',
+	);
 
 	/**
 	 * Registers the abilities.
@@ -172,12 +188,12 @@ final class WP_Abilities_Block_Catalog {
 	 * @since 7.3.0
 	 */
 	private function register_design_tokens_get(): void {
-		$types = array_keys( $this->get_presets() );
+		$types = array_keys( WP_Block_Design_Tokens::get_types() );
 		$this->register_ability(
 			'core/design-tokens-get',
 			array(
 				'label'            => __( 'Get Design Tokens' ),
-				'description'      => __( 'Returns the colors, font sizes, spacing, and other values that the design of this site is made of, and the widths of its layout. Use these instead of your own values. Attributes such as `backgroundColor`, `textColor`, `borderColor`, `gradient`, `fontSize`, and `fontFamily` take the `slug` of a token. The `style` attribute takes its `style_value`.' ),
+				'description'      => __( 'Returns the colors, font sizes, spacing, and other values that the design of this site is made of, and the widths of its layout. Use these instead of your own values. Attributes such as `backgroundColor`, `textColor`, `borderColor`, `gradient`, `fontSize`, `fontFamily`, and `textShadow` take the `slug` of a token. The `style` attribute takes its `style_value`.' ),
 				'input_schema'     => array(
 					'type'                 => 'object',
 					'additionalProperties' => false,
@@ -415,12 +431,7 @@ final class WP_Abilities_Block_Catalog {
 	private function get_block_details( WP_Block_Type $block_type ): array {
 		$details = WP_Block_Markup::describe( $block_type );
 
-		// Blocks have styles from `block.json`, and from `register_block_style()`.
-		$styles = array_column( $block_type->styles, 'label', 'name' );
-		foreach ( WP_Block_Styles_Registry::get_instance()->get_registered_styles_for_block( $block_type->name ) as $style ) {
-			$styles[ $style['name'] ] = $style['label'] ?? $style['name'];
-		}
-		foreach ( $styles as $name => $label ) {
+		foreach ( WP_Block_Markup::get_styles( $block_type ) as $name => $label ) {
 			$details['styles'][] = array(
 				'name'  => (string) $name,
 				'label' => $label,
@@ -446,11 +457,15 @@ final class WP_Abilities_Block_Catalog {
 	private function get_registered_patterns(): array {
 		$patterns = array();
 		foreach ( WP_Block_Patterns_Registry::get_instance()->get_all_registered() as $pattern ) {
+			$categories = array();
+			foreach ( $pattern['categories'] ?? array() as $category ) {
+				$categories[] = self::PATTERN_CATEGORY_MIGRATIONS[ $category ] ?? $category;
+			}
 			$item = array(
 				'name'        => $pattern['name'],
 				'title'       => $pattern['title'],
 				'description' => $pattern['description'] ?? '',
-				'categories'  => array_values( $pattern['categories'] ?? array() ),
+				'categories'  => $categories,
 				'synced'      => false,
 			);
 
@@ -462,7 +477,13 @@ final class WP_Abilities_Block_Catalog {
 						'template_types' => $pattern['templateTypes'] ?? null,
 					)
 				),
-				'source'     => $pattern['content'],
+				'source'     => array(
+					'content'  => $pattern['content'],
+					'metadata' => ( isset( $pattern['categories'] ) ? array( 'categories' => $categories ) : array() ) + array(
+						'patternName' => $pattern['name'],
+						'name'        => $pattern['title'],
+					),
+				),
 				'keywords'   => array_merge( $pattern['keywords'] ?? array(), $item['categories'] ),
 				'insertable' => $pattern['inserter'] ?? true,
 			);
@@ -493,15 +514,23 @@ final class WP_Abilities_Block_Catalog {
 			$categories = get_the_terms( $post, 'wp_pattern_category' );
 			$categories = is_array( $categories ) ? $categories : array();
 			$is_synced  = 'unsynced' !== get_post_meta( $post->ID, 'wp_pattern_sync_status', true );
+			$name       = self::USER_PATTERN_PREFIX . $post->ID;
 			$patterns[] = array(
 				'item'       => array(
-					'name'        => self::USER_PATTERN_PREFIX . $post->ID,
+					'name'        => $name,
 					'title'       => $post->post_title,
 					'description' => $post->post_excerpt,
 					'categories'  => wp_list_pluck( $categories, 'slug' ),
 					'synced'      => $is_synced,
 				),
-				'source'     => $is_synced ? get_comment_delimited_block_content( 'core/block', array( 'ref' => $post->ID ), '' ) : $post->post_content,
+				'source'     => array(
+					'content'  => $is_synced ? get_comment_delimited_block_content( 'core/block', array( 'ref' => $post->ID ), '' ) : $post->post_content,
+					'metadata' => $is_synced ? null : array(
+						'categories'  => wp_list_pluck( $categories, 'slug' ),
+						'patternName' => $name,
+						'name'        => $post->post_title,
+					),
+				),
 				'keywords'   => wp_list_pluck( $categories, 'name' ),
 				'insertable' => true,
 			);
@@ -516,15 +545,34 @@ final class WP_Abilities_Block_Catalog {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param string $content Content of the pattern.
+	 * @param array $pattern {
+	 *     Pattern.
+	 *
+	 *     @type string     $content  Content of the pattern.
+	 *     @type array|null $metadata What a block needs to be known as a copy of the pattern, or null for
+	 *                                a synced pattern.
+	 * }
 	 * @return array{content: string} More properties for the pattern.
 	 */
-	private function get_pattern_details( string $content ): array {
+	private function get_pattern_details( array $pattern ): array {
+		$content = $pattern['content'];
 		// The editor also gets the content of the patterns inside of a pattern, instead of references.
 		if ( has_block( 'core/pattern', $content ) ) {
 			$content = serialize_blocks( resolve_pattern_blocks( parse_blocks( $content ) ) );
 		}
-		return array( 'content' => WP_Block_Markup::update( trim( $content ) ) );
+		$content = WP_Block_Markup::update( trim( $content ) );
+
+		// The same as `parsePattern()` in `gutenberg/packages/block-editor/src/store/utils.ts`.
+		$blocks = $pattern['metadata'] ? parse_blocks( $content ) : array();
+		if ( 1 === count( $blocks ) && null !== $blocks[0]['blockName'] ) {
+			$metadata = $blocks[0]['attrs']['metadata'] ?? array();
+			$name     = array_filter( array( 'name' => $metadata['name'] ?? '' ) );
+
+			$blocks[0]['attrs']['metadata'] = array_merge( $metadata, $pattern['metadata'], $name );
+
+			$content = serialize_blocks( $blocks );
+		}
+		return array( 'content' => $content );
 	}
 
 	/**
@@ -536,27 +584,14 @@ final class WP_Abilities_Block_Catalog {
 	 * @return array{tokens: array[], layout: stdClass} Output of the ability.
 	 */
 	private function get_design_tokens( array $types ): array {
-		$settings = wp_get_global_settings();
-		$tokens   = array();
-		foreach ( $this->get_presets() as $type => $preset ) {
+		$tokens = array();
+		foreach ( WP_Block_Design_Tokens::get_types() as $type => $metadata ) {
 			if ( $types && ! in_array( $type, $types, true ) ) {
 				continue;
 			}
 
-			$origins = _wp_array_get( $settings, $preset['path'], array() );
-			// Themes can hide the default ones in the editor.
-			if ( $preset['prevent_override'] && ! _wp_array_get( $settings, $preset['prevent_override'], true ) ) {
-				unset( $origins['default'] );
-			}
-
-			// The later ones replace the ones before.
-			$by_slug = array();
-			foreach ( array( 'default', 'theme', 'custom' ) as $origin ) {
-				$by_slug = array_replace( $by_slug, array_column( $origins[ $origin ] ?? array(), null, 'slug' ) );
-			}
-
-			foreach ( $by_slug as $slug => $values ) {
-				$value = $values[ $preset['value_key'] ] ?? null;
+			foreach ( WP_Block_Design_Tokens::get( $type ) as $slug => $values ) {
+				$value = $values[ $metadata['value_key'] ] ?? null;
 				if ( null === $value || ! isset( $values['slug'] ) ) {
 					continue;
 				}
@@ -571,6 +606,7 @@ final class WP_Abilities_Block_Catalog {
 			}
 		}
 
+		$settings = wp_get_global_settings();
 		return array(
 			'tokens' => $tokens,
 			'layout' => (object) array_filter(
@@ -580,26 +616,5 @@ final class WP_Abilities_Block_Catalog {
 				)
 			),
 		);
-	}
-
-	/**
-	 * Returns the presets that `theme.json` supports, by the name in their CSS custom property.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @return array<string, array{path: string[], prevent_override: string[]|false, value_key: string}> Presets.
-	 */
-	private function get_presets(): array {
-		$presets = array();
-		foreach ( WP_Theme_JSON::PRESETS_METADATA as $preset ) {
-			// The presets without a custom property or a key for the value are the duotones and font sizes.
-			$type             = $preset['css_vars'] ? str_replace( array( '--wp--preset--', '--$slug' ), '', $preset['css_vars'] ) : end( $preset['path'] );
-			$presets[ $type ] = array(
-				'path'             => $preset['path'],
-				'prevent_override' => $preset['prevent_override'],
-				'value_key'        => $preset['value_key'] ?? ( 'duotone' === $type ? 'colors' : 'size' ),
-			);
-		}
-		return $presets;
 	}
 }

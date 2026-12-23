@@ -64,6 +64,13 @@ const INNER_BLOCKS = {
 	'core/quote': [ paragraph ],
 };
 
+// The server refuses blocks without their parent.
+const PARENTS = {
+	'core/list-item': 'core/list',
+	'core/button': 'core/buttons',
+	'core/column': 'core/columns',
+};
+
 // Attributes from block supports. Blocks without the support do not have the attribute.
 const SUPPORTS = [
 	{ align: 'wide' },
@@ -71,17 +78,17 @@ const SUPPORTS = [
 	{ className: 'one  two' },
 	{ ariaLabel: 'A "label"' },
 	{ backgroundColor: 'accent-1' },
-	{ textColor: 'myColor2' },
-	{ gradient: 'vividCyanBlue' },
-	{ fontSize: 'x-large', fontFamily: 'system-font' },
+	{ textColor: 'accent2' },
+	{ gradient: 'vividCyanBlueToVividPurple' },
+	{ fontSize: 'x-large', fontFamily: 'fira-code' },
 	{ borderColor: 'contrast' },
-	{ textShadow: 'natural' },
+	{ textShadow: 'light' },
 	{ fitText: true },
 	{ lock: { move: true, remove: false }, metadata: { name: 'A -- "name" <b>' } },
 	{ style: { color: { text: '#111111', background: '#eeeeee' }, elements: { link: { color: { text: 'var:preset|color|accent-1' } } } } },
 	{ style: { color: { gradient: 'linear-gradient(135deg,rgb(6,147,227) 0%,rgb(155,81,224) 100%)' } } },
 	{ style: { background: { backgroundImage: { url: 'https://example.org/ä b%20c.jpg' }, backgroundSize: 'cover' } } },
-	{ style: { background: { gradient: 'var:preset|gradient|vivid', backgroundClip: 'text' } } },
+	{ style: { background: { gradient: 'var:preset|gradient|vivid-cyan-blue-to-vivid-purple', backgroundClip: 'text' } } },
 	{ style: { border: { radius: '4px', width: '2px', style: 'dashed', color: '#ff0000' } } },
 	{ style: { border: { radius: { topLeft: '1px', bottomRight: '2px' }, top: { color: 'var:preset|color|accent-1', width: '1px' }, left: { style: 'solid' } } } },
 	{ style: { spacing: { padding: { top: '1rem', right: 'var:preset|spacing|40' }, margin: { top: '0', bottom: '10px' }, blockGap: '2em' } } },
@@ -95,13 +102,17 @@ const SUPPORTS = [
 ];
 
 test.describe( 'Block markup from the server', () => {
+	// The attributes above use design tokens of this theme.
+	test.beforeAll( ( { requestUtils } ) => requestUtils.activateTheme( 'twentytwentyfive' ) );
+	test.afterAll( ( { requestUtils } ) => requestUtils.activateTheme( 'twentytwentyone' ) );
+
 	for ( const [ name, ownAttributes ] of Object.entries( BLOCKS ) ) {
 		test( `${ name } matches the editor`, async ( { admin, editor, page, requestUtils } ) => {
 			await admin.createNewPost();
 
 			// Runs the same blocks through the JavaScript that saves them.
 			const cases = await page.evaluate(
-				async ( [ blockName, own, innerBlocks, supports ] ) => {
+				async ( [ blockName, own, innerBlocks, supports, parent ] ) => {
 					const { createBlock, serialize } = window.wp.blocks;
 					const create = ( block ) =>
 						createBlock( block.name, block.attributes, ( block.innerBlocks ?? [] ).map( create ) );
@@ -116,11 +127,12 @@ test.describe( 'Block markup from the server', () => {
 						...shared.map( ( attributes ) => ( { ...own[ 0 ], ...attributes } ) ),
 						{ ...own[ 0 ], ...everything },
 					].map( ( attributes ) => {
-						const block = { name: blockName, attributes, innerBlocks };
+						const child = { name: blockName, attributes, innerBlocks };
+						const block = parent ? { name: parent, innerBlocks: [ child ] } : child;
 						return { block, expected: serialize( [ create( block ) ] ) };
 					} );
 				},
-				[ name, ownAttributes, INNER_BLOCKS[ name ] ?? [], SUPPORTS ]
+				[ name, ownAttributes, INNER_BLOCKS[ name ] ?? [], SUPPORTS, PARENTS[ name ] ]
 			);
 
 			const { content } = await requestUtils.rest( {

@@ -206,7 +206,7 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 			'test/outer',
 			array(
 				'title'      => 'Outer',
-				'categories' => array( 'banner' ),
+				'categories' => array( 'banner', 'query' ),
 				'postTypes'  => array( 'page' ),
 				'content'    => '<!-- wp:pattern {"slug":"test/inner"} /-->',
 			)
@@ -223,7 +223,7 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 					'name'        => 'test/outer',
 					'title'       => 'Outer',
 					'description' => '',
-					'categories'  => array( 'banner' ),
+					'categories'  => array( 'banner', 'posts' ),
 					'synced'      => false,
 					'post_types'  => array( 'page' ),
 				),
@@ -232,10 +232,25 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 		);
 		$this->assertArrayNotHasKey( 'test/inner', $all );
 
-		// The content has the inner pattern, with the outdated heading updated.
+		// The content has the inner pattern, with the outdated heading updated, and the name of the outer one.
 		$html = "\n<h2 class=\"wp-block-heading\">Old</h2>\n<!-- /wp:heading -->";
-		$this->assertSame( "<!-- wp:heading -->{$html}", $details['test/inner']['content'] );
-		$this->assertSame( "<!-- wp:heading {\"metadata\":{\"patternName\":\"test/inner\",\"name\":\"Inner\"}} -->{$html}", $details['test/outer']['content'] );
+		$this->assertSame( "<!-- wp:heading {\"metadata\":{\"patternName\":\"test/inner\",\"name\":\"Inner\"}} -->{$html}", $details['test/inner']['content'] );
+		$this->assertSame( "<!-- wp:heading {\"metadata\":{\"patternName\":\"test/outer\",\"name\":\"Inner\",\"categories\":[\"banner\",\"posts\"]}} -->{$html}", $details['test/outer']['content'] );
+	}
+
+	public function test_only_patterns_with_one_block_get_a_name() {
+		$content = "<!-- wp:separator -->\n<hr class=\"wp-block-separator has-alpha-channel-opacity\"/>\n<!-- /wp:separator -->";
+		register_block_pattern(
+			'test/two',
+			array(
+				'title'   => 'Two',
+				'content' => "{$content}\n\n{$content}",
+			)
+		);
+		$pattern = $this->query( 'patterns', array( 'names' => array( 'test/two' ) ) )['test/two'];
+		unregister_block_pattern( 'test/two' );
+
+		$this->assertSame( "{$content}\n\n{$content}", $pattern['content'] );
 	}
 
 	public function test_lists_patterns_from_users() {
@@ -256,7 +271,7 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 		$this->assertTrue( $patterns[ "core/block/{$synced}" ]['synced'] );
 		$this->assertSame( "<!-- wp:block {\"ref\":{$synced}} /-->", $patterns[ "core/block/{$synced}" ]['content'] );
 		$this->assertFalse( $patterns[ "core/block/{$unsynced}" ]['synced'] );
-		$this->assertStringContainsString( 'wp:separator', $patterns[ "core/block/{$unsynced}" ]['content'] );
+		$this->assertStringStartsWith( "<!-- wp:separator {\"metadata\":{\"categories\":[],\"patternName\":\"core/block/{$unsynced}\",\"name\":\"Mine\"}} /-->", $patterns[ "core/block/{$unsynced}" ]['content'] );
 	}
 
 	public function test_returns_the_design_tokens() {

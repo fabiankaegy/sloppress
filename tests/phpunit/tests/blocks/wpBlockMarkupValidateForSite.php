@@ -1,0 +1,239 @@
+<?php
+/**
+ * Tests for WP_Block_Markup::validate_for_site().
+ *
+ * @package WordPress
+ * @subpackage Blocks
+ *
+ * @covers WP_Block_Markup::validate_for_site
+ * @covers WP_Block_Markup_Site_Checker
+ * @covers WP_Block_Design_Tokens
+ *
+ * @group blocks
+ */
+class Tests_Blocks_wpBlockMarkupValidateForSite extends WP_UnitTestCase {
+
+	/**
+	 * Creates the markup of nested blocks without content.
+	 *
+	 * @param string $names Block names, from the outer to the inner one, such as `list > list-item`.
+	 * @return string Block markup.
+	 */
+	private static function nest( string $names ): string {
+		$markup = '';
+		foreach ( array_reverse( explode( ' > ', $names ) ) as $name ) {
+			$markup = "<!-- wp:{$name} -->{$markup}<!-- /wp:{$name} -->";
+		}
+		return $markup;
+	}
+
+	/**
+	 * @dataProvider data_correct_blocks
+	 *
+	 * @param string $content Block markup.
+	 */
+	public function test_accepts_correct_blocks( string $content ) {
+		$this->assertSame( array(), WP_Block_Markup::validate_for_site( $content ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function data_correct_blocks(): array {
+		return array(
+			'inside of the parent'            => array( self::nest( 'columns > column > list > list-item > list > list-item' ) ),
+			'somewhere inside of an ancestor' => array( self::nest( 'comments > comment-template > group > comment-date' ) ),
+			'parent allows it'                => array( self::nest( 'navigation > navigation-link > navigation-link' ) ),
+			'one single block'                => array( self::nest( 'more' ) . self::nest( 'nextpage' ) . self::nest( 'nextpage' ) ),
+			'inside of an unknown block'      => array( self::nest( 'test/unknown > column' ) ),
+			'HTML'                            => array( '<p>Hi</p>' ),
+			'tokens'                          => array( '<!-- wp:group {"backgroundColor":"vivid-red","fontSize":"small","gradient":"vivid-cyan-blue-to-vivid-purple","style":{"spacing":{"padding":{"top":"var:preset|spacing|40"}},"elements":{"link":{"color":{"text":"var:preset|color|black"}}}}} /-->' ),
+			'own values'                      => array( '<!-- wp:group {"style":{"color":{"background":"#123456"},"spacing":{"padding":{"top":"3px"}}}} /-->' ),
+			'color with its value'            => array( '<!-- wp:social-links {"iconColor":"mine","iconColorValue":"#123456"} /-->' ),
+			'styles'                          => array( '<!-- wp:separator {"className":"mine is-style-dots"} /--><!-- wp:group {"className":"is-style-default this-is-style-x"} /-->' ),
+			'layouts'                         => array( '<!-- wp:group {"layout":{"type":"flex"}} /--><!-- wp:group {"layout":{"inherit":true}} /-->' ),
+			'pattern from a file'             => array( '<!-- wp:block {"ref":"theme/pattern"} /-->' ),
+		);
+	}
+
+	/**
+	 * @dataProvider data_wrong_nesting
+	 *
+	 * @param string $content Block markup.
+	 * @param string $path    Expected path.
+	 * @param string $message Expected message.
+	 */
+	public function test_finds_blocks_that_are_not_allowed( string $content, string $path, string $message ) {
+		$this->assertSame(
+			array(
+				array(
+					'path'    => $path,
+					'code'    => 'wrong_nesting',
+					'message' => $message,
+				),
+			),
+			WP_Block_Markup::validate_for_site( $content )
+		);
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: string}>
+	 */
+	public static function data_wrong_nesting(): array {
+		return array(
+			'without the parent'       => array(
+				'<p>Hi</p>' . self::nest( 'column' ),
+				'blocks[1] (core/column)',
+				'This block must be directly inside one of these blocks: core/columns.',
+			),
+			'not directly in parent'   => array(
+				self::nest( 'columns > column > group > column' ),
+				'blocks[0] (core/columns).innerBlocks[0] (core/column).innerBlocks[0] (core/group).innerBlocks[0] (core/column)',
+				'This block must be directly inside one of these blocks: core/columns.',
+			),
+			'without the ancestor'     => array(
+				self::nest( 'group > comment-date' ),
+				'blocks[0] (core/group).innerBlocks[0] (core/comment-date)',
+				'This block must be somewhere inside one of these blocks: core/comment-template.',
+			),
+			'parent does not allow it' => array(
+				self::nest( 'list > heading' ),
+				'blocks[0] (core/list).innerBlocks[0] (core/heading)',
+				'This block is not allowed directly inside core/list. Allowed are: core/list-item.',
+			),
+			'limited by the user'      => array(
+				'<!-- wp:group {"allowedBlocks":["core/image"]} --><!-- wp:heading /--><!-- wp:image /--><!-- /wp:group -->',
+				'blocks[0] (core/group).innerBlocks[0] (core/heading)',
+				'This block is not allowed directly inside core/group. Allowed are: core/image.',
+			),
+			'used twice'               => array(
+				self::nest( 'more' ) . self::nest( 'group > more' ),
+				'blocks[1] (core/group).innerBlocks[0] (core/more)',
+				'This block can only be used once.',
+			),
+		);
+	}
+
+	public function test_accepts_patterns_everywhere() {
+		register_block_pattern(
+			'test/button',
+			array(
+				'title'   => 'Button',
+				'content' => '<!-- wp:button /-->',
+			)
+		);
+		$problems = WP_Block_Markup::validate_for_site( '<!-- wp:buttons --><!-- wp:pattern {"slug":"test/button"} /--><!-- /wp:buttons -->' );
+		unregister_block_pattern( 'test/button' );
+
+		$this->assertSame( array(), $problems );
+	}
+
+	public function test_an_allowed_block_still_needs_its_own_parent() {
+		// Links allow links inside of them, but both only work in a navigation.
+		$this->assertCount( 2, WP_Block_Markup::validate_for_site( self::nest( 'navigation-link > navigation-link' ) ) );
+	}
+
+	/**
+	 * @dataProvider data_unknown_values
+	 *
+	 * @param string $block   Block comment.
+	 * @param string $path    Expected path, without the block.
+	 * @param string $message Start of the expected message.
+	 */
+	public function test_finds_values_that_do_not_exist( string $block, string $path, string $message ) {
+		$problems = WP_Block_Markup::validate_for_site( "<!-- wp:{$block} /-->" );
+
+		$this->assertCount( 1, $problems );
+		$this->assertSame( 'unknown_value', $problems[0]['code'] );
+		$this->assertStringEndsWith( ").attributes.{$path}", $problems[0]['path'] );
+		$this->assertStringStartsWith( $message, $problems[0]['message'] );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: string}>
+	 */
+	public static function data_unknown_values(): array {
+		return array(
+			'color'          => array( 'paragraph {"backgroundColor":"100%s"}', 'backgroundColor', 'This site has no color with the slug "100%s". It has: ' ),
+			'hex color'      => array( 'cover {"overlayColor":"#ff0000"}', 'overlayColor', 'This site has no color with the slug "#ff0000".' ),
+			'font size'      => array( 'paragraph {"fontSize":"nope"}', 'fontSize', 'This site has no font-size with the slug "nope". It has: ' ),
+			'text shadow'    => array( 'heading {"textShadow":"nope"}', 'textShadow', 'This site has no text-shadow with the slug "nope".' ),
+			'style'          => array( 'group {"style":{"spacing":{"padding":{"top":"var:preset|spacing|999"}}}}', 'style.spacing.padding.top', 'This site has no spacing with the slug "999". It has: 20, ' ),
+			'token type'     => array( 'group {"style":{"spacing":{"padding":{"top":"var:preset|space|40"}}}}', 'style.spacing.padding.top', 'There are no design tokens with the type "space". There are: ' ),
+			'block style'    => array( 'separator {"className":"is-style-nope"}', 'className', 'This block has no style with the name "nope". It has: default, wide, dots' ),
+			'layout'         => array( 'group {"layout":{"type":"nope"}}', 'layout.type', 'There is no layout with the type "nope". There are: default, constrained, flex, grid.' ),
+			'pattern'        => array( 'pattern {"slug":"test/nope"}', 'slug', 'There is no pattern with this name.' ),
+			'broken pattern' => array( 'pattern {"slug":["test"]}', 'slug', 'There is no pattern with this name.' ),
+			'synced pattern' => array( 'block {"ref":999999}', 'ref', 'There is no published synced pattern with this ID.' ),
+			'no reference'   => array( 'block', 'ref', 'There is no published synced pattern with this ID.' ),
+		);
+	}
+
+	public function test_only_accepts_synced_patterns_that_visitors_see() {
+		$args      = array(
+			'post_type'    => 'wp_block',
+			'post_content' => '<!-- wp:separator /-->',
+		);
+		$published = self::factory()->post->create( $args );
+		$draft     = self::factory()->post->create( array( 'post_status' => 'draft' ) + $args );
+		$post      = self::factory()->post->create();
+
+		$this->assertSame( array(), WP_Block_Markup::validate_for_site( "<!-- wp:block {\"ref\":{$published}} /-->" ) );
+		$this->assertCount( 1, WP_Block_Markup::validate_for_site( "<!-- wp:block {\"ref\":{$draft}} /-->" ) );
+		$this->assertCount( 1, WP_Block_Markup::validate_for_site( "<!-- wp:block {\"ref\":{$post}} /-->" ) );
+	}
+
+	public function test_does_not_check_attributes_that_plugins_use_differently() {
+		register_block_type( 'test/own', array( 'attributes' => array( 'textColor' => array( 'type' => 'string' ) ) ) );
+		register_block_type( 'test/support', array( 'supports' => array( 'color' => true ) ) );
+		$own     = WP_Block_Markup::validate_for_site( '<!-- wp:test/own {"textColor":"#123456"} /-->' );
+		$support = WP_Block_Markup::validate_for_site( '<!-- wp:test/support {"textColor":"#123456"} /-->' );
+		unregister_block_type( 'test/own' );
+		unregister_block_type( 'test/support' );
+
+		$this->assertSame( array(), $own );
+		$this->assertCount( 1, $support );
+	}
+
+	/**
+	 * Blocks can use every token that has a custom property, also if the theme hides it in the editor.
+	 */
+	public function test_knows_all_tokens_in_the_stylesheet() {
+		require_once ABSPATH . WPINC . '/class-wp-block-design-tokens.php';
+
+		$types = implode( '|', array_keys( WP_Block_Design_Tokens::get_types() ) );
+		$count = preg_match_all( "/--wp--preset--({$types})--([a-z0-9-]+):/", wp_get_global_stylesheet( array( 'variables' ) ), $matches, PREG_SET_ORDER );
+
+		$this->assertGreaterThan( 30, $count );
+		foreach ( $matches as list( $property, $type, $slug ) ) {
+			$this->assertTrue( WP_Block_Design_Tokens::exists( $type, $slug ), $property );
+		}
+	}
+
+	/**
+	 * When this fails, add the attribute to `TOKEN_ATTRIBUTES`, or to the list here if it does not have
+	 * the slug of a design token.
+	 */
+	public function test_knows_the_attributes_of_core_blocks_that_have_tokens() {
+		WP_Block_Markup::validate_for_site( '' );
+
+		// Nothing uses the `shadow` attribute that the block support adds, only `style.shadow`.
+		$other = '/^(custom|rgb)|Value$|^waveform|^(smallest|largest)FontSize$|^shadow$/';
+		foreach ( WP_Block_Type_Registry::get_instance()->get_all_registered() as $block_type ) {
+			if ( ! str_starts_with( $block_type->name, 'core/' ) ) {
+				continue;
+			}
+			foreach ( $block_type->get_attributes() as $name => $schema ) {
+				if ( 'string' === ( $schema['type'] ?? null ) && preg_match( '/(color|gradient|fontSize|fontFamily|shadow)$/i', $name ) && ! preg_match( $other, $name ) ) {
+					$this->assertArrayHasKey( $name, WP_Block_Markup_Site_Checker::TOKEN_ATTRIBUTES, $block_type->name );
+				}
+			}
+		}
+	}
+}

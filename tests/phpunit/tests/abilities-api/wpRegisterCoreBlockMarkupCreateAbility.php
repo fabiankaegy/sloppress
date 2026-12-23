@@ -70,6 +70,34 @@ class Tests_Abilities_API_WpRegisterCoreBlockMarkupCreateAbility extends WP_Unit
 		$this->assertSame( array( 'status' => 400 ), $result->get_error_data() );
 	}
 
+	public function test_returns_an_error_when_the_blocks_do_not_fit_the_site() {
+		$result = $this->execute(
+			'contributor',
+			array(
+				array(
+					'name'        => 'core/columns',
+					'innerBlocks' => array(
+						array(
+							'name'       => 'core/paragraph',
+							'attributes' => array(
+								'content'   => 'Hi',
+								'textColor' => 'nope',
+							),
+						),
+					),
+				),
+			)
+		);
+
+		$this->assertWPError( $result );
+		$this->assertSame( array( 'wrong_nesting', 'unknown_value' ), $result->get_error_codes() );
+		$this->assertSame(
+			'blocks[0] (core/columns).innerBlocks[0] (core/paragraph): This block is not allowed directly inside core/columns. Allowed are: core/column.',
+			$result->get_error_message()
+		);
+		$this->assertSame( array( 'status' => 400 ), $result->get_error_data() );
+	}
+
 	public function test_needs_a_user_who_can_edit_posts() {
 		$result = $this->execute( 'subscriber', array( array( 'name' => 'core/separator' ) ) );
 

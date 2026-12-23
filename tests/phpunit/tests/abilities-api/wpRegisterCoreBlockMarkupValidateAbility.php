@@ -65,6 +65,12 @@ class Tests_Abilities_API_WpRegisterCoreBlockMarkupValidateAbility extends WP_Un
 		);
 	}
 
+	public function test_also_returns_the_problems_with_the_site() {
+		$result = $this->execute( 'contributor', '<!-- wp:heading {"level":3,"className":"is-style-nope"} --><h2 class="wp-block-heading">Hi</h2><!-- /wp:heading -->' );
+
+		$this->assertSame( array( 'invalid_markup', 'unknown_value' ), array_column( $result['problems'], 'code' ) );
+	}
+
 	public function test_needs_a_user_who_can_edit_posts() {
 		$result = $this->execute( 'subscriber', '' );
 

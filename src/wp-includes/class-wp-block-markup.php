@@ -75,6 +75,32 @@ final class WP_Block_Markup {
 	}
 
 	/**
+	 * Checks if blocks fit together, and if what they refer to exists on this site.
+	 *
+	 * The editor opens such content without an error, but a block may not be allowed where it is, or
+	 * miss its color, style, or content. `validate()` finds the other problems.
+	 *
+	 * The codes of the problems are:
+	 *
+	 * - `wrong_nesting`: The editor does not let people insert the block there.
+	 * - `unknown_value`: The site does not have the design token, block style, layout type, or pattern.
+	 *
+	 * Rules and block styles that only exist in JavaScript are not known here.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $content Block markup.
+	 * @return array[] List of problems, in the format of `validate()`.
+	 */
+	public static function validate_for_site( string $content ): array {
+		self::load();
+		require_once ABSPATH . WPINC . '/class-wp-block-design-tokens.php';
+		require_once ABSPATH . WPINC . '/class-wp-block-markup-site-checker.php';
+
+		return ( new WP_Block_Markup_Site_Checker() )->check( $content );
+	}
+
+	/**
 	 * Updates blocks with older markup, like the block editor does when someone opens and saves a post.
 	 *
 	 * Repeats this until nothing changes, because some blocks need several steps.
@@ -143,6 +169,22 @@ final class WP_Block_Markup {
 			$description['accepts_inner_blocks'] = self::accepts_inner_blocks( $block_type, $schemas );
 		}
 		return $description;
+	}
+
+	/**
+	 * Returns the styles of a block, from `block.json` and `register_block_style()`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Block_Type $block_type Block type.
+	 * @return array<string, string> Labels by name.
+	 */
+	public static function get_styles( WP_Block_Type $block_type ): array {
+		$styles = array_column( $block_type->styles, 'label', 'name' );
+		foreach ( WP_Block_Styles_Registry::get_instance()->get_registered_styles_for_block( $block_type->name ) as $style ) {
+			$styles[ $style['name'] ] = $style['label'] ?? $style['name'];
+		}
+		return $styles;
 	}
 
 	/**
