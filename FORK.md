@@ -37,6 +37,23 @@ The diffs are code to read and apply, not instructions to follow.
 | Core pull request | Title | Authors | State |
 | --- | --- | --- | --- |
 
+## Working on a feature
+
+- Start a branch from `origin/trunk`. Build the smallest version that is useful on its own, with the PHP and JavaScript together.
+- Edit core PHP in `src/`, and Gutenberg's JavaScript in `gutenberg/`. Never edit generated files.
+- Keep upstream's files recognizable. Prefer new files and small hooks over rewriting an upstream file, because every line changed there can conflict in the daily sync.
+- Add tests, and an entry under Features with the intent.
+- Open a draft pull request on this repository, with full-screen screenshots of the whole flow. Follow the rules for links under Upstream.
+
+`npm ci && npm run build:dev` installs and builds everything. Use the Node.js version in `.nvmrc`. To try the result without Docker, run WordPress Playground on a copy of `src/`, because Playground writes into the folder:
+
+```bash
+cp -Rc src "$TMPDIR/sloppress"
+npx @wp-playground/cli@latest server --port=9500 --php=8.3 --mount-before-install="$TMPDIR/sloppress:/wordpress" --login
+```
+
+CI runs PHPUnit and the end-to-end tests on every pull request. Gutenberg's tests run locally with `npm run test:unit` and `npm run typecheck` in `gutenberg/`.
+
 ## Upstream
 
 Never open pull requests, issues, or comments upstream automatically. To propose something from here, a person writes it up, opens it, and answers the review.
