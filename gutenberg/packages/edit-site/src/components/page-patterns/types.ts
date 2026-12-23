@@ -16,6 +16,9 @@ export interface PatternItem {
 	excerpt?: { raw?: string };
 	keywords?: string[];
 	categories?: string[];
+	blockTypes?: string[];
+	source?: string;
+	modified?: string;
 	area?: string;
 	wp_pattern_category?: number[];
 	wp_pattern_sync_status?: string;
@@ -63,12 +66,11 @@ export interface UsePatternsOptions {
 }
 
 /**
- * The properties of a list item that the preview field reads. Theme patterns
- * come with their `blocks`, so `content.raw` is only parsed for the other
- * items.
+ * A list item with its content. Theme patterns come with their `blocks`, so
+ * `content.raw` is only parsed for the other items.
  */
 export interface PreviewFieldProps {
-	item: Pick< PatternItem, 'type' | 'description' | 'excerpt' > & {
+	item: PatternItem & {
 		blocks?: Block[];
 		content: { raw: string };
 		viewportWidth?: number;

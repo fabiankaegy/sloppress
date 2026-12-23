@@ -15,9 +15,8 @@
 	border-radius: var(--wpds-border-radius-md);
 
 	.dataviews-view-grid & {
-		.block-editor-block-preview__container {
-			height: 100%;
-		}
+		// An empty pattern has nothing else to give it a height.
+		min-height: 80px;
 	}
 
 	.dataviews-view-table & {
@@ -62,6 +61,34 @@
 
 	.screen-reader-shortcut:focus {
 		top: 0;
+	}
+}
+
+.edit-site-page-patterns__options {
+	// The swatches are in the line of the title, at its end.
+	.dataviews-view-grid & {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: var(--wpds-dimension-gap-sm);
+	}
+
+	// As quiet as in the inserter.
+	@media (hover: hover) {
+		.dataviews-view-grid__card:not(:hover, :focus-within) & .block-editor-pattern-favorite:not([data-favorite]) {
+			opacity: 0;
+		}
+	}
+}
+
+.edit-site-page-patterns__preview .components-modal__content {
+	margin-block-end: 0;
+	padding: 0;
+	overflow: hidden;
+
+	> :last-child,
+	.block-editor-pattern-preview {
+		height: 100%;
 	}
 }
 

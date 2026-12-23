@@ -119,52 +119,7 @@ export type PatternsState = [
 	OnClickPattern,
 ];
 
-export interface PatternsPaging {
-	totalItems: number;
-	categoryPatterns: Array< ParsedBlockPattern >;
-	numPages: number;
-	changePage: ( page: number ) => void;
-	currentPage: number;
-}
-
 export type PatternsScrollContainerRef = RefObject< HTMLElement | null >;
-
-/**
- * A category the inserter tabs and navigation list.
- */
-export interface InserterTabCategory {
-	name: string;
-	label?: ReactNode;
-}
-
-export interface CategoryTabsProps< T extends InserterTabCategory > {
-	categories: T[];
-	selectedCategory?: T | null;
-	onSelectCategory: ( category: T | undefined ) => void;
-	children?: ReactNode;
-}
-
-export interface MobileTabNavigationProps< T extends InserterTabCategory > {
-	categories: T[];
-	children: ( category: T ) => ReactNode;
-	screenClassName?: string;
-}
-
-export interface BlockPatternsTabProps {
-	onSelectCategory: ( category: PatternCategory | undefined ) => void;
-	selectedCategory?: PatternCategory | null;
-	onInsert: InsertPattern;
-	rootClientId?: string | null;
-	children?: ReactNode;
-}
-
-export interface PatternCategoryPreviewsProps {
-	rootClientId?: string | null;
-	onInsert: InsertPattern;
-	onHover?: ( pattern: BlockPattern | null ) => void;
-	category: PatternCategory;
-	showTitlesAsTooltip?: boolean;
-}
 
 export interface PatternsFilterProps {
 	setPatternSyncFilter: ( value: string ) => void;
@@ -175,26 +130,6 @@ export interface PatternsFilterProps {
 	patternAuthorFilter: string;
 	scrollContainerRef: PatternsScrollContainerRef;
 	category: PatternCategory;
-}
-
-export interface PatternsExplorerProps {
-	initialCategory?: PatternCategory | null;
-	rootClientId?: string | null;
-	onModalClose: () => void;
-}
-
-export interface PatternExplorerSidebarProps {
-	patternCategories: PatternCategory[];
-	searchValue: string;
-	setSearchValue: ( value: string ) => void;
-}
-
-export interface PatternListProps {
-	searchValue: string;
-	selectedCategory: string;
-	patternCategories: PatternCategory[];
-	rootClientId?: string | null;
-	onModalClose: () => void;
 }
 
 export interface InserterPanelProps {

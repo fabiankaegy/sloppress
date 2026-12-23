@@ -39,6 +39,18 @@
 	}
 }
 
+.dataviews-view-grid.is-masonry {
+	display: grid;
+	// See `useMasonry()`, which adds the gap to the height of the cards.
+	grid-auto-rows: 4px;
+	grid-auto-flow: dense;
+	row-gap: 0;
+
+	.dataviews-view-grid__row {
+		display: contents;
+	}
+}
+
 .dataviews-view-grid,
 .dataviews-view-grid-infinite-scroll {
 
@@ -192,6 +204,57 @@
 		}
 	}
 
+	&.is-masonry {
+		.dataviews-view-grid__card {
+			height: auto;
+			align-self: start;
+		}
+
+		.dataviews-view-grid__media {
+			aspect-ratio: auto;
+			border-radius: 0;
+			border-block-end: var(--wpds-border-width-xs) solid var(--wpds-color-stroke-surface-neutral);
+
+			&::after {
+				content: none;
+			}
+		}
+
+		// Next to previews of any height, a frame around the preview, the title
+		// and the actions shows what belongs together.
+		.dataviews-view-grid__card {
+			background: var(--wpds-color-background-surface-neutral-strong);
+			box-shadow: 0 0 0 var(--wpds-border-width-xs) var(--wpds-color-stroke-surface-neutral);
+
+			> .dataviews-view-grid__media {
+				border-start-start-radius: inherit;
+				border-start-end-radius: inherit;
+			}
+
+			// The footer: the title, and then everything on its own line.
+			> :last-child {
+				// `Stack` sets its direction inline.
+				flex-flow: row wrap !important;
+				align-items: center;
+				padding: var(--wpds-dimension-padding-sm) var(--wpds-dimension-padding-md);
+
+				> :is(.dataviews-view-grid__badge-fields, .dataviews-view-grid__fields) {
+					flex-basis: 100%;
+				}
+
+				> .dataviews-view-grid__title-actions {
+					flex: 1;
+					min-width: 72px;
+					padding-top: 0;
+				}
+			}
+
+			&:has(.dataviews-view-grid__media-actions) > :last-child {
+				padding-inline-end: calc(var(--wpds-dimension-size-sm) + var(--wpds-dimension-padding-md));
+			}
+		}
+	}
+
 	.dataviews-view-grid__fields {
 		position: relative;
 		font-size: 12px;
@@ -322,6 +385,14 @@
 .dataviews-view-grid__card:hover .dataviews-view-grid__media-actions,
 .dataviews-view-grid__card:focus-within .dataviews-view-grid__media-actions,
 .dataviews-view-grid__card .dataviews-view-grid__media-actions:has(.dataviews-all-actions-button[aria-expanded="true"]) {
+	opacity: 1;
+}
+
+// In the footer of the card, where nothing has to be uncovered.
+.dataviews-view-grid.is-masonry .dataviews-view-grid__media-actions {
+	top: auto;
+	bottom: var(--wpds-dimension-padding-xs);
+	inset-inline-end: var(--wpds-dimension-padding-sm);
 	opacity: 1;
 }
 

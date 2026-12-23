@@ -3,6 +3,7 @@ import { useSelect, createSelector } from '@wordpress/data';
 import type { SelectFunction } from '@wordpress/data';
 import { store as coreStore } from '@wordpress/core-data';
 import type { TemplatePartArea, WpTemplatePart } from '@wordpress/core-data';
+import { privateApis as editorPrivateApis } from '@wordpress/editor';
 import { useMemo } from '@wordpress/element';
 import { filterOutDuplicatesByName } from './utils';
 import {
@@ -13,6 +14,14 @@ import {
 	TEMPLATE_PART_AREA_DEFAULT_CATEGORY,
 } from '../../utils/constants';
 import { unlock } from '../../lock-unlock';
+import {
+	COMPONENTS_GROUP,
+	FAVORITES_GROUP,
+	getPatternName,
+	isComponent,
+	isPage,
+	PAGES_GROUP,
+} from './pattern-groups';
 import { searchItems } from './search-items';
 import { store as editSiteStore } from '../../store';
 import type {
@@ -20,6 +29,8 @@ import type {
 	PatternPermissions,
 	UsePatternsOptions,
 } from './types';
+
+const { patternFavorites } = unlock( editorPrivateApis );
 
 const EMPTY_PATTERN_LIST: PatternItem[] = [];
 
@@ -168,10 +179,22 @@ const selectPatterns = createSelector(
 			} );
 		}
 
+		const favorites = patternFavorites.get( select );
 		if ( categoryId ) {
 			patterns = searchItems( patterns, search, {
 				categoryId,
 				hasCategory: ( item, currentCategory ) => {
+					if ( currentCategory === FAVORITES_GROUP ) {
+						return favorites?.includes( getPatternName( item ) );
+					}
+					if ( currentCategory === COMPONENTS_GROUP ) {
+						return isComponent( item );
+					}
+					if ( isPage( item ) || currentCategory === PAGES_GROUP ) {
+						return (
+							isPage( item ) && currentCategory === PAGES_GROUP
+						);
+					}
 					if ( item.type === PATTERN_TYPES.user ) {
 						return item.wp_pattern_category?.some(
 							( catId ) =>
@@ -186,6 +209,9 @@ const selectPatterns = createSelector(
 		} else {
 			patterns = searchItems( patterns, search, {
 				hasCategory: ( item ) => {
+					if ( isComponent( item ) || isPage( item ) ) {
+						return false;
+					}
 					if ( item.type === PATTERN_TYPES.user ) {
 						return (
 							userPatternCategories?.length &&
@@ -210,6 +236,7 @@ const selectPatterns = createSelector(
 	( select ) => [
 		selectThemePatterns( select ),
 		selectUserPatterns( select ),
+		patternFavorites.get( select ),
 	]
 );
 

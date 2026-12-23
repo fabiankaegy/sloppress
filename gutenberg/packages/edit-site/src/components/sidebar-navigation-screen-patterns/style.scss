@@ -26,7 +26,8 @@
 	}
 }
 
-.edit-site-sidebar-navigation-screen-patterns__divider {
-	border-top: 1px solid var(--wpds-color-stroke-surface-neutral);
-	margin: $grid-unit-20 0;
+.edit-site-sidebar-navigation-screen-patterns__heading.edit-site-sidebar-navigation-screen-patterns__heading {
+	margin: 0;
+	padding: $grid-unit-30 $grid-unit-20 $grid-unit-10;
+	color: var(--wpds-color-foreground-content-neutral-weak);
 }

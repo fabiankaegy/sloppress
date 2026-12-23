@@ -35,6 +35,10 @@ export interface TabbedSidebarProps {
 	 */
 	tabs: TabbedSidebarTab[];
 	/**
+	 * Buttons to show next to the close button.
+	 */
+	actions?: ReactNode;
+	/**
 	 * Accessibility label for the close button.
 	 */
 	closeButtonLabel: string;
