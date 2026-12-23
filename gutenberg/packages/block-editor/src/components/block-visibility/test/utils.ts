@@ -294,6 +294,28 @@ describe( 'block-visibility utils', () => {
 			attributes: { metadata: { blockVisibility } },
 		} );
 
+		it.each( [
+			[ 'hides', true, undefined, { viewport: {}, whenEmpty: false } ],
+			[ 'shows', false, { whenEmpty: false }, { viewport: {} } ],
+			[
+				'keeps',
+				null,
+				{ whenEmpty: false },
+				{ viewport: {}, whenEmpty: false },
+			],
+		] )(
+			'%s an empty block when the checkbox is %s',
+			( _, whenEmpty, before, after ) => {
+				expect(
+					getUpdatedBlockVisibility( withVisibility( before ), {
+						hideEverywhere: false,
+						viewportChecked: {},
+						whenEmpty,
+					} )
+				).toEqual( after );
+			}
+		);
+
 		it( 'hides the block on the checked viewports', () => {
 			expect(
 				getUpdatedBlockVisibility(

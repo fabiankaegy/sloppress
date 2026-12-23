@@ -11,13 +11,15 @@
  *
  * @since 6.9.0
  * @since 7.0.0 Added support for viewport visibility.
+ * @since 7.3.0 Added support for hiding a block when the fields in it are empty.
  * @access private
  *
- * @param string $block_content Rendered block content.
- * @param array  $block         Block object.
+ * @param string        $block_content Rendered block content.
+ * @param array         $block         Block object.
+ * @param WP_Block|null $instance      Optional. Block instance. Default null.
  * @return string Filtered block content.
  */
-function wp_render_block_visibility_support( $block_content, $block ) {
+function wp_render_block_visibility_support( $block_content, $block, $instance = null ) {
 	$block_type = WP_Block_Type_Registry::get_instance()->get_registered( $block['blockName'] );
 
 	if ( ! $block_type ) {
@@ -39,6 +41,10 @@ function wp_render_block_visibility_support( $block_content, $block ) {
 	}
 
 	if ( is_array( $block_visibility ) && ! empty( $block_visibility ) ) {
+		if ( false === ( $block_visibility['whenEmpty'] ?? null ) && $instance && $instance->has_only_empty_fields ) {
+			return '';
+		}
+
 		$viewport_config = $block_visibility['viewport'] ?? null;
 
 		if ( ! is_array( $viewport_config ) || empty( $viewport_config ) ) {
@@ -129,4 +135,4 @@ function wp_render_block_visibility_support( $block_content, $block ) {
 	return $block_content;
 }
 
-add_filter( 'render_block', 'wp_render_block_visibility_support', 10, 2 );
+add_filter( 'render_block', 'wp_render_block_visibility_support', 10, 3 );

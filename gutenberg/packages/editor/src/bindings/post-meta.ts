@@ -8,6 +8,7 @@ import type {
 	BindingSelect,
 	PostMetaContext,
 	PostMetaField,
+	PostWithEditableMeta,
 	RegisteredPostMetaItem,
 } from './types';
 
@@ -182,6 +183,18 @@ const postMeta = {
 			id: context?.postId,
 		} );
 		if ( ! canUserEdit ) {
+			return false;
+		}
+
+		// A field can require more than the permission to edit the post.
+		const record = select( coreDataStore ).getEntityRecord(
+			'postType',
+			context.postType,
+			context.postId!
+		) as PostWithEditableMeta | undefined;
+		const editableKeys =
+			record?._links?.[ 'wp:action-edit-meta' ]?.[ 0 ]?.keys;
+		if ( editableKeys && ! editableKeys.includes( args.key ) ) {
 			return false;
 		}
 
