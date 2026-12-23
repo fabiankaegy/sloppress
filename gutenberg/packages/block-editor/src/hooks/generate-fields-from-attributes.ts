@@ -71,6 +71,11 @@ function createFieldFromAttribute(
 			value,
 			label: String( value ),
 		} ) );
+		if ( type === 'number' || type === 'integer' ) {
+			// The options of a select are strings, which the attribute
+			// would not accept when the post is opened again.
+			field.setValue = ( { value } ) => ( { [ name ]: Number( value ) } );
+		}
 	}
 
 	return field;

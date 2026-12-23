@@ -1,0 +1,57 @@
+/** `Link` in the editor: its content is editable, and the toolbar has the link control of WordPress. */
+
+import { createContext, use, useMemo, useState } from 'react';
+import { BlockControls, LinkControl } from '@wordpress/block-editor';
+import { Popover, ToolbarButton } from '@wordpress/components';
+import { __ } from '@wordpress/i18n';
+import { link as icon } from '@wordpress/icons';
+import { displayShortcut, isKeyboardEvent } from '@wordpress/keycodes';
+import { prependHTTPS } from '@wordpress/url';
+import { Block, useValue } from './block';
+
+/** Text in a link cannot have links. */
+export const IsInLink = createContext( false );
+
+export function Link( { attribute, value, onChange, label, children, ...props } ) {
+	const [ link, setLink ] = useValue( { attribute, value, onChange } );
+	const { isSelected } = use( Block );
+	const [ isOpen, setIsOpen ] = useState( false );
+	const [ anchor, setAnchor ] = useState( null );
+	const { url, opensInNewTab = false } = link ?? {};
+	// The control forgets what people type when this changes.
+	const current = useMemo( () => ( { url, opensInNewTab } ), [ url, opensInNewTab ] );
+	if ( isOpen && ! isSelected ) {
+		setIsOpen( false );
+	}
+	const handleKeyDown = ( event ) => {
+		if ( isKeyboardEvent.primary( event, 'k' ) ) {
+			event.preventDefault();
+			setIsOpen( true );
+		}
+	};
+	return (
+		<>
+			<BlockControls group="block">
+				<ToolbarButton icon={ icon } label={ label ?? __( 'Link' ) } shortcut={ displayShortcut.primary( 'k' ) } isActive={ !! url } onClick={ () => setIsOpen( ! isOpen ) } />
+			</BlockControls>
+			{ /* The text inside gets the events of the keyboard first. */ }
+			{ /* eslint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events */ }
+			<a { ...props } ref={ setAnchor } href={ url } draggable={ false } onClick={ ( event ) => event.preventDefault() } onKeyDown={ handleKeyDown }>
+				<IsInLink value>{ children }</IsInLink>
+			</a>
+			{ isOpen && isSelected && (
+				<Popover anchor={ anchor } placement="bottom" focusOnMount="firstElement" onClose={ () => setIsOpen( false ) } __unstableSlotName="__unstable-block-tools-after" shift>
+					<LinkControl
+						value={ current }
+						onChange={ ( next ) => setLink( { url: prependHTTPS( next.url ), ...( next.opensInNewTab && { opensInNewTab: true } ) } ) }
+						onRemove={ () => {
+							setLink( undefined );
+							setIsOpen( false );
+						} }
+						forceIsEditingLink={ ! url }
+					/>
+				</Popover>
+			) }
+		</>
+	);
+}

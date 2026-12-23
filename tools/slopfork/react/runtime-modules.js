@@ -7,8 +7,13 @@
 
 const modules = new Map();
 
+/** Adds a module that is a part of this script. */
+export const provideModule = ( id, exports ) => modules.set( id, exports );
+
 window.__wpReactRequire = ( id ) => modules.get( id );
 window.__wpReactRequire.u = ( id ) => id;
 window.__wpReactLoad = async ( id ) => {
-	modules.set( id, await import( new URL( window.__wpReactRequire.u( id ), document.baseURI ).href ) );
+	if ( ! modules.has( id ) ) {
+		modules.set( id, await import( new URL( window.__wpReactRequire.u( id ), document.baseURI ).href ) );
+	}
 };

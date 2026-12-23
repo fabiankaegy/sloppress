@@ -78,9 +78,34 @@ final class Page {
 		add_action( 'wp_head', array( self::class, 'print_head' ), 3 );
 		add_action( 'wp_footer', array( self::class, 'print_footer' ) );
 		if ( $app['blocks'] ) {
-			Blocks::register( $name, $app['blocks'] );
+			Blocks::register( $name, $app['blocks'], self::register_editor( $name, $url ) );
 		}
 		return $name;
+	}
+
+	/**
+	 * Registers the script that has the components for the editor.
+	 *
+	 * @return array<string, array{0: string, 1: ?string}> Its handle and that of the style, by the name of the block.
+	 */
+	private static function register_editor( string $name, string $url ): array {
+		$editor = self::$apps[ $name ]['editor'] ?? null;
+		if ( ! $editor ) {
+			return array();
+		}
+		$handle = 'react-' . str_replace( '/', '-', $name ) . '-editor';
+		$texts  = array( $editor['texts'] );
+		if ( $editor['parts'] ) {
+			Editor::register( $name, $editor['parts'] );
+			// What PHP renders can have client components.
+			$texts[] = self::$apps[ $name ]['texts'];
+		}
+		wp_register_script( $handle, "$url/{$editor['script']}", $editor['scripts'], null, true );
+		add_action(
+			'enqueue_block_editor_assets',
+			static fn () => wp_add_inline_script( $handle, implode( '', array_map( Api\I18n::script( ... ), $texts ) ), 'before' )
+		);
+		return array_fill_keys( $editor['blocks'], array( $handle, self::$apps[ $name ]['style_handle'] ?? null ) );
 	}
 
 	/** Returns a component that an app exports. */
@@ -137,7 +162,12 @@ final class Page {
 	 */
 	public static function island( mixed $node, array $source, array $names = array() ): string {
 		$prefix     = wp_unique_id( 'r' ) . '-';
-		$app        = App::render( $node, array( 'separateHead' => true ) + self::options( $prefix ) );
+		$options    = array(
+			'separateHead'  => true,
+			// WordPress adds `srcset` and `loading` later, so the browser might want another file, or none yet.
+			'preloadImages' => false,
+		);
+		$app        = App::render( $node, $options + self::options( $prefix ) );
 		$html       = self::protect( $app['html'] );
 		$has_client = null !== $app['rows'] && ! self::$is_response && ! is_feed() && ! doing_filter( 'get_the_excerpt' ) && ! wp_is_serving_rest_request();
 		$names      = array_unique( array( ...$names, ...Blocks::take_apps() ) );

@@ -1,0 +1,14 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "react-demo/posts",
+	"title": "React posts",
+	"category": "widgets",
+	"attributes": {
+		"title": { "type": "string" },
+		"note": { "type": "string" },
+		"count": { "type": "integer", "default": 3, "label": "Number of posts" }
+	},
+	"supports": { "align": [ "wide" ], "spacing": { "padding": true } },
+	"component": "file:./view.jsx"
+}

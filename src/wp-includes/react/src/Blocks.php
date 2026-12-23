@@ -4,7 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React;
 
-use WordPress\React\Flight\ClientReference;
+use WordPress\React\Api\React;
+use WordPress\React\Flight\{ClientReference, Hooks};
 use WordPress\React\JS\{Arr, Interop, Obj, Sym};
 
 /**
@@ -19,6 +20,9 @@ use WordPress\React\JS\{Arr, Interop, Obj, Sym};
 final class Blocks {
 	/** @var array<string, array{0: string, 1: string}> The app and the export by the name of the block. */
 	private static array $components = array();
+
+	/** @var array<string, array{0: string, 1: ?string}> The handles of the script and the style for the editor, for blocks whose component is also there. */
+	private static array $editors = array();
 
 	/** How many components are around what WordPress renders now. */
 	private static int $depth = 0;
@@ -48,9 +52,11 @@ final class Blocks {
 	 *
 	 * @param string                $app        The app that exports the components.
 	 * @param array<string, string> $components The names of the exports by the name of the block.
+	 * @param array<string, array{0: string, 1: ?string}> $editors See `$editors`.
 	 */
-	public static function register( string $app, array $components ): void {
+	public static function register( string $app, array $components, array $editors = array() ): void {
 		self::$parsed ??= new \WeakMap();
+		self::$editors  = $editors + self::$editors;
 		add_filter( 'register_block_type_args', array( self::class, 'args' ), PHP_INT_MAX, 2 );
 		add_filter( 'get_the_excerpt', array( self::class, 'start_excerpt' ), PHP_INT_MIN );
 		add_filter( 'get_the_excerpt', array( self::class, 'end_excerpt' ), PHP_INT_MAX );
@@ -59,7 +65,13 @@ final class Blocks {
 			add_filter( "render_block_$name", array( self::class, 'finish' ), PHP_INT_MAX, 3 );
 			$type = \WP_Block_Type_Registry::get_instance()->get_registered( $name );
 			if ( $type ) {
-				foreach ( self::args( array( 'supports' => $type->supports ), $name ) as $key => $value ) {
+				$args = array(
+					'attributes'            => $type->attributes,
+					'editor_script_handles' => $type->editor_script_handles,
+					'editor_style_handles'  => $type->editor_style_handles,
+					'supports'              => $type->supports,
+				);
+				foreach ( self::args( $args, $name ) as $key => $value ) {
 					$type->$key = $value;
 				}
 			}
@@ -76,6 +88,19 @@ final class Blocks {
 				'view_script_handles'    => array(),
 				'view_script_module_ids' => array(),
 			) + $args;
+		}
+		if ( isset( self::$editors[ $name ] ) ) {
+			[ $script, $style ]              = self::$editors[ $name ];
+			$args['editor_script_handles'][] = $script;
+			if ( $style ) {
+				$args['editor_style_handles'][] = $style;
+			}
+			// What people cannot edit in place gets a control in the sidebar, if it has a label.
+			foreach ( $args['attributes'] ?? array() as $key => $attribute ) {
+				if ( isset( $attribute['label'] ) && in_array( $attribute['type'] ?? null, array( 'string', 'number', 'integer', 'boolean' ), true ) ) {
+					$args['attributes'][ $key ]['autoGenerateControl'] = true;
+				}
+			}
 		}
 		return $args;
 	}
@@ -202,12 +227,15 @@ final class Blocks {
 	/** Creates the element for a block. When its component runs, the loop with the post can be over. */
 	private static function element( mixed $component, array $props, ?\WP_Post $post ): Element {
 		$element = new Element( $component, $props );
-		if ( $component instanceof ClientReference || ! $post ) {
+		if ( $component instanceof ClientReference ) {
 			return $element;
 		}
 		return new Element(
-			static function () use ( $element, $post ): Element {
+			static function () use ( $element, $props, $post ): Element {
 				self::set_post( $post );
+				if ( React::$dispatcher instanceof Hooks ) {
+					React::$dispatcher->attributes = $props['attributes'];
+				}
 				return $element;
 			}
 		);

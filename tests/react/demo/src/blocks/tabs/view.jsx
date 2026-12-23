@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
+import { RichText } from '@wordpress/block-primitives';
 import { TabsContext } from './context';
 import './style.css';
 
@@ -10,9 +11,9 @@ export default function Tabs( { blockProps, children, innerBlocks } ) {
 	return (
 		<div { ...blockProps }>
 			<div role="tablist" className="react-demo-tabs__list">
-				{ innerBlocks.map( ( { attributes }, index ) => (
+				{ innerBlocks.map( ( { attributes, setAttributes }, index ) => (
 					<button key={ index } type="button" role="tab" id={ `${ id }tab-${ index }` } aria-controls={ `${ id }panel-${ index }` } aria-selected={ index === active } onClick={ () => setActive( index ) }>
-						{ attributes.title }
+						<RichText tagName="span" value={ attributes.title } onChange={ ( title ) => setAttributes( { title } ) } allowedFormats={ [] } />
 					</button>
 				) ) }
 			</div>

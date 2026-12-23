@@ -4,18 +4,19 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\Api;
 
-use WordPress\React\Flight\{ClientReference, ServerReference};
+use WordPress\React\Flight\{ClientReference, Hooks, ServerReference};
 use WordPress\React\{Blocks, Page};
-use WordPress\React\JS\{Arr, Func, Rt};
+use WordPress\React\JS\{Arr, Func, Obj, Rt};
 
 /** The exports of `@wordpress/react-server`. The build adds `client()`, `reference()` and `server()`, for `"use client"` and `"use server"`. */
 final class ReactServer {
 	public const METHODS = array(
-		'Blocks'    => 1,
-		'client'    => 2,
-		'reference' => 1,
-		'refresh'   => 0,
-		'server'    => 3,
+		'Blocks'     => 1,
+		'attributes' => 0,
+		'client'     => 2,
+		'reference'  => 1,
+		'refresh'    => 0,
+		'server'     => 3,
 	);
 
 	public static function constants(): array {
@@ -26,6 +27,12 @@ final class ReactServer {
 	public static function Blocks( mixed $self, mixed $props = null ): Arr { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName -- This is the name in JavaScript.
 		$content = Rt::get( $props, 'content' );
 		return Blocks::content( null === $content ? null : Rt::str( $content ), (int) Rt::get( $props, 'post' ) );
+	}
+
+	/** Returns the attributes of the block that a server component is in, for `@wordpress/block-primitives`. */
+	public static function attributes(): Obj {
+		$attributes = React::$dispatcher instanceof Hooks ? React::$dispatcher->attributes : null;
+		return $attributes ?? Rt::fail( 'Error', 'This primitive does not know its block, so it needs a `value`. In the editor, that is always the case in components that use PHP functions. Pass it to them as `children`, so that people can edit it.' );
 	}
 
 	/** Creates what a server component gets instead of an export of a client module. */

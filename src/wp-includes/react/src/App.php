@@ -44,6 +44,7 @@ final class App {
 			array(
 				'identifierPrefix' => $prefix,
 				'onError'          => $on_error,
+				'preloadImages'    => $options['preloadImages'] ?? true,
 			)
 		);
 		$this->html   = new Request(
@@ -54,7 +55,11 @@ final class App {
 					$value  = Rt::caught( $error );
 					$digest = $value instanceof Obj ? $value->get( 'digest' ) : null;
 					// Errors with a digest are from server components, and known already.
-					return is_string( $digest ) ? $digest : ( $on_error ? $on_error( $error, $stack ) : error_log( "$error\n$stack" ) && null );
+					if ( is_string( $digest ) || $on_error ) {
+						return is_string( $digest ) ? $digest : $on_error( $error, $stack );
+					}
+					error_log( "$error\n$stack" );
+					return null;
 				},
 			) + $options
 		);
