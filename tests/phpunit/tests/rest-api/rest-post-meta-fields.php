@@ -4078,4 +4078,29 @@ class WP_Test_REST_Post_Meta_Fields extends WP_Test_REST_TestCase {
 			'string default'  => array( 'string', 'string', 'string2' ),
 		);
 	}
+
+	/**
+	 * A form sends null for a field that was filled in and emptied again before it was saved.
+	 *
+	 * @covers WP_REST_Meta_Fields::update_value
+	 */
+	public function test_null_is_ignored_for_a_field_without_a_stored_value() {
+		wp_set_current_user( self::$editor_id );
+		register_post_meta(
+			'post',
+			'pages',
+			array(
+				'single'       => true,
+				'type'         => 'integer',
+				'show_in_rest' => array( 'schema' => array( 'minimum' => 1 ) ),
+			)
+		);
+		$post_id = self::factory()->post->create();
+
+		$request = new WP_REST_Request( 'POST', "/wp/v2/posts/$post_id" );
+		$request->set_body_params( array( 'meta' => array( 'pages' => null ) ) );
+
+		$this->assertSame( 200, rest_do_request( $request )->get_status() );
+		$this->assertFalse( metadata_exists( 'post', $post_id, 'pages' ) );
+	}
 }

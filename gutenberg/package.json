@@ -41,6 +41,7 @@
 			},
 			"options-connectors",
 			"admin-app",
+			"post-form",
 			{
 				"id": "dashboard",
 				"init": [

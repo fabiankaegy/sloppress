@@ -171,6 +171,11 @@ abstract class WP_REST_Meta_Fields {
 			if ( is_null( $value ) || ( array() === $value && ! $args['single'] ) ) {
 				$args = $this->get_registered_fields()[ $meta_key ];
 
+				// Without a stored value, there is nothing to reset.
+				if ( $args['single'] && ! metadata_exists( $this->get_meta_type(), $object_id, $meta_key ) ) {
+					continue;
+				}
+
 				if ( $args['single'] ) {
 					$current = get_metadata( $this->get_meta_type(), $object_id, $meta_key, true );
 
