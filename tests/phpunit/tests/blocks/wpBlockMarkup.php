@@ -17,9 +17,9 @@ class Tests_Blocks_wpBlockMarkup extends WP_UnitTestCase {
 	const SPECIAL_BLOCKS = array( 'core/freeform', 'core/html', 'core/missing' );
 
 	/**
-	 * Blocks that do not exist in the post editor: two for widgets, and an old name of core/comments.
+	 * Blocks for widgets, which do not exist in the post editor.
 	 */
-	const OTHER_BLOCKS = array( 'core/legacy-widget', 'core/post-comments', 'core/widget-group' );
+	const WIDGET_BLOCKS = array( 'core/legacy-widget', 'core/widget-group' );
 
 	/**
 	 * When this fails, tools/slopfork/block-save/build.js prints why it left out a block.
@@ -27,16 +27,12 @@ class Tests_Blocks_wpBlockMarkup extends WP_UnitTestCase {
 	public function test_every_core_block_is_supported() {
 		WP_Block_Markup::create( array() );
 
-		$core_blocks = array_filter(
-			array_keys( WP_Block_Type_Registry::get_instance()->get_all_registered() ),
-			static function ( $name ) {
-				return str_starts_with( $name, 'core/' );
-			}
-		);
+		// Not from the registry, because other tests leave blocks in it.
+		$core_blocks = array_column( require BLOCKS_PATH . 'blocks-json.php', 'name' );
 		$this->assertGreaterThan( 100, count( $core_blocks ) );
 		$this->assertSame(
 			array(),
-			array_values( array_diff( $core_blocks, array_keys( WP_Block_Save_Functions::BLOCKS ), self::SPECIAL_BLOCKS, self::OTHER_BLOCKS ) )
+			array_values( array_diff( $core_blocks, array_keys( WP_Block_Save_Functions::BLOCKS ), self::SPECIAL_BLOCKS, self::WIDGET_BLOCKS ) )
 		);
 	}
 
