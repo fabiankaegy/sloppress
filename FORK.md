@@ -185,3 +185,19 @@ A post type without `editor` support has no content to write, only fields. Its p
 **When syncing:** If core adds a meta box or a callback to the classic screen, add it to the lists in `wp_has_custom_post_screen_output()`. Otherwise every post type falls back to the classic screen.
 
 **Tests:** `tests/phpunit/tests/postForm.php`, `tests/phpunit/tests/rest-api/rest-post-meta-fields.php`, `tests/e2e/specs/post-form.test.js`, and `dataviews/src/components/dataform-controls/test/date.jsdom.test.tsx`.
+
+### Open posts without content over their list
+
+**Intent:** Posts that are edited in a form are listed in the admin app, and open in a drawer over the list. Editing a few fields does not leave the list, and the list is up to date when the drawer closes. This is one screen of the admin app and one form, not a third way to edit a post.
+
+- The open post is in the URL, as `edit=<ID>` or `edit=new`, so the back button and a shared link work. The links still lead to the page of the post, for a new tab.
+- To open a post, the app requests its page with `admin_app=form`, and gets the data of the form as JSON. This locks the post, or creates the new one. Any other answer, such as the classic screen, loads the page.
+- When a meta box keeps the classic screen of the post type, no drawer opens.
+
+**PHP:** `wp_replace_editor_with_post_form()` answers that request. `wp_is_new_post_form()` tells the list whether to open the drawer. `wp_admin_app_register_form_views()` adds the views of the list.
+
+**JavaScript:** `admin-post-list/post-drawer.tsx` is the drawer. `post-form/use-post-form.tsx` has the form, for both the drawer and the page.
+
+**When syncing:** The drawer is outside of the layer that `@wordpress/ui` uses for overlays, because that layer is above the media library and all dialogs of `@wordpress/components`.
+
+**Tests:** `tests/phpunit/tests/postForm.php` and `tests/e2e/specs/post-form.test.js`.
