@@ -17,7 +17,13 @@
  * @return WP_View_Config_Data The updated view configuration container.
  */
 function wp_admin_app_post_view_config( $data ) {
-	$data = _wp_get_entity_view_config_posttype_page( $data );
+	$data   = _wp_get_entity_view_config_posttype_page( $data );
+	$fields = array( 'author' );
+	foreach ( get_object_taxonomies( 'post', 'objects' ) as $taxonomy ) {
+		if ( $taxonomy->show_admin_column && $taxonomy->show_in_rest ) {
+			$fields[] = $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name;
+		}
+	}
 
 	return $data->set(
 		array(
@@ -31,7 +37,7 @@ function wp_admin_app_post_view_config( $data ) {
 				),
 				'titleField' => 'title',
 				'mediaField' => 'featured_media',
-				'fields'     => array( 'author', 'categories', 'tags', 'status', 'date' ),
+				'fields'     => array_merge( $fields, array( 'status', 'date' ) ),
 			),
 		),
 		1

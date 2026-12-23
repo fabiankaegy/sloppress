@@ -94,10 +94,11 @@ function wp_use_admin_app_post_list( $post_type, $wp_list_table ) {
 	/*
 	 * The classic list filters by the public query variables, such as a category,
 	 * a month or the taxonomy of a plugin. The app has these filters, but does
-	 * not read them from the URL yet.
+	 * not read them from the URL yet. The filters of plugins can have any name, but
+	 * the form that has them also sends the name of its button.
 	 */
 	$unsupported = array_diff( $wp->public_query_vars, array( 'post_type', 's', 'paged', 'author' ) );
-	$unsupported = array_merge( $unsupported, array( 'show_sticky' ) );
+	$unsupported = array_merge( $unsupported, array( 'show_sticky', 'filter_action' ) );
 	if ( array_filter( array_intersect_key( $_GET, array_flip( $unsupported ) ) ) ) {
 		return false;
 	}
@@ -357,6 +358,15 @@ function wp_admin_app_post_list_data( $post_type ) {
 		'columns'       => $table->get_extra_columns(),
 		'hasRowActions' => $table->has_row_actions(),
 		'bulkActions'   => $table->get_extra_bulk_actions(),
+		'views'         => $table->get_extra_views(),
+		// What a plugin removes with the hooks of the classic list.
+		'removed'       => array(
+			'columns'     => $table->get_removed_columns(),
+			'views'       => $table->get_removed_views(),
+			'bulkActions' => $table->get_removed_bulk_actions(),
+		),
+		/** This filter is documented in wp-admin/includes/class-wp-posts-list-table.php */
+		'hasQuickEdit'  => (bool) apply_filters( 'quick_edit_enabled_for_post_type', true, $post_type ),
 		'bulkUrl'       => add_query_arg(
 			'_wpnonce',
 			wp_create_nonce( 'bulk-posts' ),
@@ -458,13 +468,15 @@ function wp_admin_app_post_list_preload_paths( $post_type ) {
  * It mirrors `viewToQuery()` in gutenberg/routes/post-list/view-utils.ts.
  *
  * @param string $post_type The post type.
- * @return string|null The path, or null when the user has filters of their own.
+ * @return string|null The path, or null when the user has filters of their own, or
+ *                     opens a view that a plugin registers.
  */
 function wp_admin_app_post_list_posts_path( $post_type ) {
 	$config      = wp_get_entity_view_config( 'postType', $post_type );
 	$preferences = get_user_meta( get_current_user_id(), $GLOBALS['wpdb']->get_blog_prefix() . 'persisted_preferences', true );
 	$persisted   = $preferences['core/views'][ "dataviews-postType-$post_type-admin" ] ?? array();
-	if ( ! is_array( $persisted ) || ! empty( $persisted['filters'] ) ) {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads.
+	if ( ! is_array( $persisted ) || ! empty( $persisted['filters'] ) || isset( $_GET['view'] ) ) {
 		return null;
 	}
 

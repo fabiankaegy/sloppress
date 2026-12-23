@@ -152,6 +152,14 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 			'a category'           => array( array( 'cat' => '3' ), false ),
 			'a tag'                => array( array( 'tag' => 'tea' ), false ),
 			'an order'             => array( array( 'orderby' => 'title' ), false ),
+			'a view of a plugin'   => array( array( 'view' => 'acme/long' ), true ),
+			'a filter of a plugin' => array(
+				array(
+					'length'        => 'long',
+					'filter_action' => 'Filter',
+				),
+				false,
+			),
 			'sticky posts'         => array( array( 'show_sticky' => '1' ), false ),
 			'the posts of a user'  => array( array( 'author' => '999999' ), false ),
 			'more than one author' => array( array( 'author' => array( '1' ) ), false ),
@@ -340,6 +348,79 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 				),
 			),
 			wp_admin_app_get_posts_list_table()->get_extra_bulk_actions()
+		);
+	}
+
+	/**
+	 * @covers WP_Admin_App_Posts_List_Table::get_removed_columns
+	 * @covers WP_Admin_App_Posts_List_Table::get_removed_bulk_actions
+	 * @covers WP_Admin_App_Posts_List_Table::get_removed_views
+	 * @covers WP_Admin_App_Posts_List_Table::get_rows
+	 */
+	public function test_what_plugins_remove_is_found() {
+		// The columns of a screen are cached, so this needs its own screen.
+		register_post_type(
+			'app_play',
+			array(
+				'show_ui'    => true,
+				'supports'   => array( 'title', 'author' ),
+				'taxonomies' => array( 'post_tag' ),
+			)
+		);
+		set_current_screen( 'edit-app_play' );
+		$post_id = self::factory()->post->create( array( 'post_type' => 'app_play' ) );
+
+		$remove = static function ( $names ) {
+			return static function ( $items ) use ( $names ) {
+				return array_diff_key( $items, array_flip( $names ) );
+			};
+		};
+		add_filter( 'manage_app_play_posts_columns', $remove( array( 'author', 'tags', 'cb' ) ) );
+
+		$table = wp_admin_app_get_posts_list_table();
+		$this->assertSame( array( 'author', 'tags' ), $table->get_removed_columns() );
+		$this->assertSame( array(), $table->get_removed_bulk_actions() );
+		$this->assertSame( array(), $table->get_removed_views() );
+		$this->assertSame( array(), $table->get_rows( array( $post_id ) )[ $post_id ]['removedActions'] );
+
+		add_filter( 'bulk_actions-edit-app_play', $remove( array( 'edit', 'delete' ) ) );
+		add_filter( 'views_edit-app_play', $remove( array( 'publish' ) ) );
+		add_filter( 'post_row_actions', $remove( array( 'edit', 'trash' ) ) );
+
+		$table = wp_admin_app_get_posts_list_table();
+		$this->assertSame( array( 'quick-edit', 'permanently-delete' ), $table->get_removed_bulk_actions() );
+		$this->assertSame( array( 'published' ), $table->get_removed_views() );
+		$this->assertSame( array( 'move-to-trash' ), $table->get_rows( array( $post_id ) )[ $post_id ]['removedActions'] );
+	}
+
+	/**
+	 * @covers WP_Admin_App_Posts_List_Table::get_extra_views
+	 */
+	public function test_views_of_plugins_open_the_classic_list() {
+		$this->assertSame( array(), wp_admin_app_get_posts_list_table()->get_extra_views() );
+
+		add_filter(
+			'views_edit-post',
+			static function ( $views ) {
+				return $views + array(
+					'long'    => '<a href="edit.php?post_type=post&amp;length=long" class="current">Long &amp; good <span class="count">(2)</span></a>',
+					'reports' => '<a href="admin.php?page=reports">Reports</a>',
+					'text'    => 'No link',
+				);
+			}
+		);
+		$this->assertSame(
+			array(
+				array(
+					'label' => 'Long & good (2)',
+					'url'   => 'edit.php?post_type=post&length=long&filter_action=1',
+				),
+				array(
+					'label' => 'Reports',
+					'url'   => 'admin.php?page=reports',
+				),
+			),
+			wp_admin_app_get_posts_list_table()->get_extra_views()
 		);
 	}
 

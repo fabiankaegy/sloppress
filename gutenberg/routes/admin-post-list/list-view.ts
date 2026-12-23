@@ -15,6 +15,8 @@ export interface ListSearch {
 	author?: string;
 	s?: string;
 	paged?: string;
+	/** The slug of a registered view that the arguments above cannot open. */
+	view?: string;
 }
 
 interface ListConfig {
@@ -37,7 +39,7 @@ export function getColumnTaxonomies(
 	);
 }
 
-function getStatus( entry: ViewListEntry ) {
+export function getStatus( entry: ViewListEntry ) {
 	return entry.view?.filters?.find( ( { field } ) => field === 'status' )
 		?.value;
 }
@@ -53,6 +55,9 @@ export function getActiveSlug(
 	search: ListSearch,
 	viewList: ViewListEntry[] = []
 ): string {
+	if ( viewList.some( ( { slug } ) => slug === search.view ) ) {
+		return search.view as string;
+	}
 	const entry = search.post_status
 		? viewList.find( ( item ) => getStatus( item ) === search.post_status )
 		: viewList.find( ( item ) => search.author && item.slug === 'mine' );
@@ -63,19 +68,26 @@ export function getActiveSlug(
  * Returns the query arguments of the URL that opens a view.
  *
  * @param entry    The view.
+ * @param viewList The views of the post type.
  * @param postType The post type.
  * @param userId   The ID of the current user.
  * @return The query arguments.
  */
 export function getEntrySearch(
 	entry: ViewListEntry,
+	viewList: ViewListEntry[],
 	postType: string,
 	userId: number
 ): ListSearch {
-	return {
-		post_type: postType === 'post' ? undefined : postType,
+	const classic: ListSearch = {
 		post_status: getStatus( entry ),
 		author: entry.slug === 'mine' ? String( userId ) : undefined,
+	};
+	return {
+		post_type: postType === 'post' ? undefined : postType,
+		...( getActiveSlug( classic, viewList ) === entry.slug
+			? classic
+			: { view: entry.slug } ),
 	};
 }
 
@@ -102,14 +114,20 @@ export function getViewParams(
 	const defaultView = {
 		...config.default_view,
 		// Other layouts, such as the list with a preview, need a second pane.
-		type: 'table',
+		type: config.default_view?.type === 'grid' ? 'grid' : 'table',
 		fields: [
 			...new Set( [
 				...( config.default_view?.fields ?? [] ),
-				...getColumnTaxonomies( taxonomies ).map(
-					( { rest_base: base } ) => base
-				),
-				'date',
+				// The configuration of posts has these, unless a plugin removes them.
+				// Other post types share theirs with the site editor.
+				...( screen.postType === 'post'
+					? []
+					: [
+							...getColumnTaxonomies( taxonomies ).map(
+								( { rest_base: base } ) => base
+							),
+							'date',
+						] ),
 				...screen.columns
 					.filter( ( { isHidden } ) => ! isHidden )
 					.map( ( { id } ) => id ),

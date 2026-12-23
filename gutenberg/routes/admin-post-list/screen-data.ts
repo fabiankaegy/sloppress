@@ -1,10 +1,14 @@
 import apiFetch from '@wordpress/api-fetch';
 import { addQueryArgs } from '@wordpress/url';
 
-/** What plugins add to one post. Both hold markup, keyed by name. */
+/** What plugins change in the row of one post. */
 export interface Row {
+	/** The markup of cells, keyed by the name of the column. */
 	cells: Record< string, string >;
+	/** The markup of row actions, keyed by name. */
 	actions: Record< string, string >;
+	/** The IDs of the actions that a plugin removes. */
+	removedActions: string[];
 }
 
 /** The names of terms, keyed by the REST base of their taxonomy, and by ID. */
@@ -21,6 +25,12 @@ export interface ScreenData {
 	/** The bulk actions of plugins. */
 	bulkActions: { id: string; label: string }[];
 	bulkUrl: string;
+	/** The views of plugins, which open the classic list. */
+	views: { label: string; url: string }[];
+	/** The IDs of what plugins remove with the hooks of the classic list. */
+	removed: { columns: string[]; views: string[]; bulkActions: string[] };
+	/** Whether the post type has quick edit. */
+	hasQuickEdit: boolean;
 	newUrl: string;
 	classicUrl: string;
 	/** Whether a plugin adds filters above the classic list. */

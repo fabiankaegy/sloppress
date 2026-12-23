@@ -9,13 +9,27 @@
 /**
  * Collects what plugins add to the posts list table, for the admin app.
  *
- * The app shows the columns and actions of core itself. This class runs the hooks
- * of the classic list table to find the columns, row actions and bulk actions
- * that are not from core.
+ * The app shows the columns, views and actions of core itself. This class runs the
+ * hooks of the classic list table to find the ones that are not from core, and the
+ * ones of core that a plugin removes.
  *
  * @see WP_Posts_List_Table
  */
 class WP_Admin_App_Posts_List_Table extends WP_Posts_List_Table {
+
+	/**
+	 * The name of each row action and bulk action of core, with its ID in the app.
+	 *
+	 * @var string[]
+	 */
+	const CORE_ACTIONS = array(
+		'edit'                 => null,
+		'inline hide-if-no-js' => 'quick-edit',
+		'view'                 => 'view-post',
+		'trash'                => 'move-to-trash',
+		'untrash'              => 'restore',
+		'delete'               => 'permanently-delete',
+	);
 
 	/**
 	 * The row actions of the last post, keyed by their name.
@@ -23,6 +37,27 @@ class WP_Admin_App_Posts_List_Table extends WP_Posts_List_Table {
 	 * @var string[]
 	 */
 	private $last_row_actions = array();
+
+	/**
+	 * The row actions of the last post, before the changes of plugins.
+	 *
+	 * @var string[]
+	 */
+	private $last_core_actions = array();
+
+	/**
+	 * The bulk actions, with the changes of plugins.
+	 *
+	 * @var array
+	 */
+	private $filtered_bulk_actions;
+
+	/**
+	 * The views of core, and the views with the changes of plugins.
+	 *
+	 * @var array[]
+	 */
+	private $filtered_views;
 
 	/**
 	 * Returns the columns that the app does not have.
@@ -51,6 +86,95 @@ class WP_Admin_App_Posts_List_Table extends WP_Posts_List_Table {
 	}
 
 	/**
+	 * Returns the columns of core that a plugin removes.
+	 *
+	 * @return string[] The IDs of their fields in the app.
+	 */
+	public function get_removed_columns() {
+		$columns = array( 'date' => 'date' );
+		if ( post_type_supports( $this->screen->post_type, 'author' ) ) {
+			$columns['author'] = 'author';
+		}
+		$names = array(
+			'category' => 'categories',
+			'post_tag' => 'tags',
+		);
+		foreach ( get_object_taxonomies( $this->screen->post_type, 'objects' ) as $taxonomy ) {
+			if ( $taxonomy->show_admin_column ) {
+				$name             = $names[ $taxonomy->name ] ?? "taxonomy-$taxonomy->name";
+				$columns[ $name ] = $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name;
+			}
+		}
+		return array_values( array_diff_key( $columns, $this->get_column_info()[0] ) );
+	}
+
+	/**
+	 * Returns the views of core, and the views with the changes of plugins.
+	 *
+	 * @return array[] Both lists of links, keyed by the name of the view.
+	 */
+	private function get_filtered_views() {
+		if ( ! isset( $this->filtered_views ) ) {
+			$this->filtered_views = array( array(), array() );
+			if ( has_filter( "views_{$this->screen->id}" ) ) {
+				$GLOBALS['avail_post_stati'] = get_available_post_statuses( $this->screen->post_type );
+
+				$views = $this->get_views();
+				/** This filter is documented in wp-admin/includes/class-wp-list-table.php */
+				$this->filtered_views = array( $views, (array) apply_filters( "views_{$this->screen->id}", $views ) ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores
+			}
+		}
+		return $this->filtered_views;
+	}
+
+	/**
+	 * Returns the views that plugins add to the classic list.
+	 *
+	 * The app cannot know what a view shows, so its link opens the classic list,
+	 * without changing the choice of the user.
+	 *
+	 * @return array[] The `label` and `url` of each view.
+	 */
+	public function get_extra_views() {
+		list( $core, $filtered ) = $this->get_filtered_views();
+
+		$views = array();
+		foreach ( array_diff_key( $filtered, $core ) as $html ) {
+			$link = new WP_HTML_Tag_Processor( $html );
+			if ( $link->next_tag( 'A' ) && is_string( $link->get_attribute( 'href' ) ) ) {
+				$url     = $link->get_attribute( 'href' );
+				$views[] = array(
+					'label' => trim( html_entity_decode( wp_strip_all_tags( $html ), ENT_QUOTES, 'UTF-8' ) ),
+					'url'   => preg_match( '/^[^?]*edit\.php(\?|$)/', $url ) || str_starts_with( $url, '?' )
+						? add_query_arg( 'filter_action', '1', $url )
+						: $url,
+				);
+			}
+		}
+		return $views;
+	}
+
+	/**
+	 * Returns the views of core that a plugin removes from the classic list.
+	 *
+	 * @return string[] The slugs of the views in the app.
+	 */
+	public function get_removed_views() {
+		list( $core, $filtered ) = $this->get_filtered_views();
+
+		$slugs = array(
+			'publish' => 'published',
+			'draft'   => 'drafts',
+		);
+		return array_map(
+			static function ( $name ) use ( $slugs ) {
+				return $slugs[ $name ] ?? (string) $name;
+			},
+			array_keys( array_diff_key( $core, $filtered ) )
+		);
+	}
+
+	/**
 	 * Checks whether a plugin changes the row actions.
 	 *
 	 * @return bool Whether a plugin changes the row actions.
@@ -69,37 +193,77 @@ class WP_Admin_App_Posts_List_Table extends WP_Posts_List_Table {
 	}
 
 	/**
+	 * Returns the bulk actions, with the changes of plugins.
+	 *
+	 * The app opens the other views without asking the server again, so this has
+	 * the actions of the Trash too.
+	 *
+	 * @return string[] The labels, keyed by the name of the action.
+	 */
+	private function get_filtered_bulk_actions() {
+		if ( ! isset( $this->filtered_bulk_actions ) ) {
+			$core = array(
+				'edit'    => __( 'Edit' ),
+				'trash'   => __( 'Move to Trash' ),
+				'untrash' => __( 'Restore' ),
+				'delete'  => __( 'Delete permanently' ),
+			);
+			/** This filter is documented in wp-admin/includes/class-wp-list-table.php */
+			$actions = (array) apply_filters( "bulk_actions-{$this->screen->id}", $core ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores
+
+			$this->filtered_bulk_actions = array();
+			// Plugins can group their actions.
+			array_walk_recursive(
+				$actions,
+				function ( $label, $id ) {
+					$this->filtered_bulk_actions[ $id ] = $label;
+				}
+			);
+		}
+		return $this->filtered_bulk_actions;
+	}
+
+	/**
 	 * Returns the bulk actions that are not from core.
 	 *
 	 * @return array[] The `id` and `label` of each action.
 	 */
 	public function get_extra_bulk_actions() {
-		/** This filter is documented in wp-admin/includes/class-wp-list-table.php */
-		$actions = apply_filters( "bulk_actions-{$this->screen->id}", $this->get_bulk_actions() ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores
-
 		$extra = array();
-		array_walk_recursive(
-			$actions,
-			static function ( $label, $id ) use ( &$extra ) {
-				if ( ! in_array( $id, array( 'edit', 'trash', 'untrash', 'delete' ), true ) ) {
-					$extra[] = array(
-						'id'    => (string) $id,
-						'label' => html_entity_decode( wp_strip_all_tags( $label ), ENT_QUOTES, 'UTF-8' ),
-					);
-				}
-			}
-		);
+		foreach ( array_diff_key( $this->get_filtered_bulk_actions(), self::CORE_ACTIONS ) as $id => $label ) {
+			$extra[] = array(
+				'id'    => (string) $id,
+				'label' => html_entity_decode( wp_strip_all_tags( $label ), ENT_QUOTES, 'UTF-8' ),
+			);
+		}
 		return $extra;
 	}
 
 	/**
-	 * Returns the cells and row actions that are not from core.
+	 * Returns the bulk actions of core that a plugin removes.
+	 *
+	 * @return string[] The IDs of the actions in the app.
+	 */
+	public function get_removed_bulk_actions() {
+		$actions = array(
+			'edit'    => 'quick-edit',
+			'trash'   => 'move-to-trash',
+			'untrash' => 'restore',
+			'delete'  => 'permanently-delete',
+		);
+		return array_values( array_diff_key( $actions, $this->get_filtered_bulk_actions() ) );
+	}
+
+	/**
+	 * Returns the cells and row actions that are not from core, and the row actions
+	 * of core that a plugin removes.
 	 *
 	 * The markup is what the classic list prints for the same post.
 	 *
 	 * @param int[] $ids The IDs of the posts.
-	 * @return array[] The `cells` and `actions` of each post, keyed by post ID. Both
-	 *                 hold markup, keyed by the name of the column or the action.
+	 * @return array[] The `cells`, `actions` and `removedActions` of each post, keyed
+	 *                 by post ID. The first two hold markup, keyed by the name of the
+	 *                 column or the action. The last one has IDs of actions in the app.
 	 */
 	public function get_rows( $ids ) {
 		$ids = array_filter( $ids );
@@ -109,6 +273,16 @@ class WP_Admin_App_Posts_List_Table extends WP_Posts_List_Table {
 		$columns     = wp_list_pluck( $this->get_extra_columns(), 'id' );
 		$global_post = get_post();
 		$rows        = array();
+
+		// Remembers the row actions before the first plugin changes them.
+		$filter = is_post_type_hierarchical( $this->screen->post_type ) ? 'page_row_actions' : 'post_row_actions';
+		$keep   = function ( $actions ) {
+			$this->last_core_actions = $actions;
+			return $actions;
+		};
+		if ( $this->has_row_actions() ) {
+			add_filter( $filter, $keep, PHP_INT_MIN );
+		}
 
 		foreach ( $ids as $id ) {
 			$post = get_post( $id );
@@ -125,20 +299,22 @@ class WP_Admin_App_Posts_List_Table extends WP_Posts_List_Table {
 			}
 
 			$actions = array();
-			if ( $this->has_row_actions() ) {
+			$removed = array();
+			if ( has_filter( $filter, $keep ) ) {
 				$this->handle_row_actions( $post, 'title', 'title' );
-				$actions = array_diff_key(
-					$this->last_row_actions,
-					array_flip( array( 'edit', 'inline hide-if-no-js', 'trash', 'untrash', 'delete', 'view' ) )
-				);
+				$actions = array_diff_key( $this->last_row_actions, self::CORE_ACTIONS );
+				$removed = array_diff_key( $this->last_core_actions, $this->last_row_actions );
+				$removed = array_values( array_filter( array_intersect_key( self::CORE_ACTIONS, $removed ) ) );
 			}
 
 			$rows[ $id ] = array(
-				'cells'   => (object) $cells,
-				'actions' => (object) $actions,
+				'cells'          => (object) $cells,
+				'actions'        => (object) $actions,
+				'removedActions' => $removed,
 			);
 		}
 
+		remove_filter( $filter, $keep, PHP_INT_MIN );
 		$GLOBALS['post'] = $global_post;
 		return $rows;
 	}

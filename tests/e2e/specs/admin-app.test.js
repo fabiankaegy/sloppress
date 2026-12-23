@@ -1,4 +1,10 @@
 /**
+ * External dependencies
+ */
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+/**
  * Internal dependencies
  */
 import { test, expect } from '../fixtures';
@@ -23,13 +29,15 @@ const visitList = ( admin, query = {} ) =>
  * @param {Object} muPlugin The fixture for plugins.
  * @param {string} name     The name of the plugin.
  * @param {string} code     The code.
- * @return {Promise<void>}
+ * @return {Promise<string>} The path of its file.
  */
 const addPlugin = async ( page, muPlugin, name, code ) => {
-	await page.context().addCookies( [
-		{ name, value: '1', url: test.info().project.use.baseURL },
-	] );
-	await muPlugin.write(
+	await page
+		.context()
+		.addCookies( [
+			{ name, value: '1', url: test.info().project.use.baseURL },
+		] );
+	return muPlugin.write(
 		`${ name }.php`,
 		`<?php
 		if ( ! isset( $_COOKIE['${ name }'] ) ) {
@@ -183,6 +191,162 @@ test.describe( 'Admin app', () => {
 		await row.getByRole( 'button', { name: 'Actions' } ).click();
 		await page.getByRole( 'menuitem', { name: 'Paint' } ).click();
 		await expect( page ).toHaveURL( new RegExp( `paint=${ post.id }$` ) );
+	} );
+
+	test( 'shows what plugins register by name', async ( {
+		admin,
+		page,
+		postFactory,
+		muPlugin,
+		requestUtils,
+	} ) => {
+		const asset = join( __dirname, '../assets/admin-app-extension' );
+		const php = await readFile( `${ asset }.php`, 'utf8' );
+		const file = await addPlugin(
+			page,
+			muPlugin,
+			'e2e_admin_app_extension',
+			php.replace( '<?php', '' )
+		);
+		await writeFile(
+			file.replace( /php$/, 'js' ),
+			await readFile( `${ asset }.js` )
+		);
+
+		const title = postFactory.uniqueTitle( '0 App words' );
+		const newPage = await postFactory.createPage( {
+			title,
+			content: 'Three short words',
+			status: 'publish',
+			comment_status: 'open',
+		} );
+		const oldPage = await postFactory.createPage( {
+			title: postFactory.uniqueTitle( '0 App old' ),
+			status: 'publish',
+			date: '2019-05-05T12:00:00',
+		} );
+
+		// The plugin only extends the pages. They open without a page load.
+		await visitList( admin );
+		await expect( heading( page, 'Posts' ) ).toBeVisible();
+		await page.evaluate( () => ( window.isSameDocument = true ) );
+		await page
+			.getByRole( 'navigation', { name: 'Main menu' } )
+			.getByRole( 'link', { name: 'Pages', exact: true } )
+			.click();
+		await expect( heading( page, 'Pages' ) ).toBeVisible();
+
+		// The fields. One of them fails.
+		const row = page.getByRole( 'row' ).filter( { hasText: title } );
+		await expect(
+			page.getByRole( 'columnheader', { name: 'Broken' } )
+		).toBeVisible();
+		await expect(
+			row.getByRole( 'cell', { name: '3 words', exact: true } )
+		).toBeVisible();
+
+		// The action on the row.
+		await row.hover();
+		const closeComments = row.getByRole( 'button', {
+			name: 'Close comments',
+		} );
+		await closeComments.click();
+		await expect( closeComments ).toHaveCount( 0 );
+		const saved = await requestUtils.rest( {
+			path: `/wp/v2/pages/${ newPage.id }`,
+		} );
+		expect( saved.comment_status ).toBe( 'closed' );
+
+		// The actions in the header.
+		await page
+			.getByRole( 'button', { name: 'Report', exact: true } )
+			.click();
+		const report = page.getByRole( 'dialog', { name: 'Report' } );
+		await expect(
+			report.getByText( 'Every page has an owner.' )
+		).toBeVisible();
+		await report.getByRole( 'button', { name: 'Close report' } ).click();
+		await expect( report ).toBeHidden();
+		await page
+			.getByRole( 'button', { name: 'Options', exact: true } )
+			.click();
+		await page.getByRole( 'menuitem', { name: 'Tidy up' } ).click();
+		await expect(
+			page.locator( '.components-snackbar' ).getByText( 'All tidy.' )
+		).toBeVisible();
+
+		// The view.
+		const view = page.getByRole( 'link', { name: 'Before 2020' } );
+		await view.click();
+		await expect( view ).toHaveAttribute( 'aria-current', 'page' );
+		await expect(
+			page.getByRole( 'link', { name: oldPage.title.raw } )
+		).toBeVisible();
+		await expect( row ).toHaveCount( 0 );
+		expect( await page.evaluate( () => window.isSameDocument ) ).toBe(
+			true
+		);
+		await page.reload();
+		await expect( view ).toHaveAttribute( 'aria-current', 'page' );
+		await expect(
+			page.getByRole( 'link', { name: oldPage.title.raw } )
+		).toBeVisible();
+		await expect( row ).toHaveCount( 0 );
+	} );
+
+	test( 'leaves out what plugins remove from the classic list', async ( {
+		admin,
+		page,
+		postFactory,
+		muPlugin,
+	} ) => {
+		await addPlugin(
+			page,
+			muPlugin,
+			'e2e_admin_app_removed',
+			`
+			add_filter( 'manage_posts_columns', fn( $columns ) => array_diff_key( $columns, array( 'author' => 1 ) ) );
+			add_filter( 'post_row_actions', fn( $actions ) => array_diff_key( $actions, array( 'trash' => 1 ) ) );
+			add_filter( 'bulk_actions-edit-post', fn( $actions ) => array_diff_key( $actions, array( 'trash' => 1 ) ) );
+			add_filter( 'quick_edit_enabled_for_post_type', '__return_false' );
+			add_filter( 'views_edit-post', fn( $views ) => array_diff_key( $views, array( 'publish' => 1 ) )
+				+ array( 'long' => '<a href="edit.php?post_type=post&amp;length=long">Long reads <span class="count">(2)</span></a>' ) );`
+		);
+		const title = postFactory.uniqueTitle( 'App removed' );
+		await postFactory.create( { title, status: 'publish' } );
+		await visitList( admin, { s: title } );
+
+		const row = page.getByRole( 'row' ).filter( { hasText: title } );
+		await row.hover();
+		await row.getByRole( 'button', { name: 'Actions' } ).click();
+		await expect(
+			page.getByRole( 'menuitem', { name: 'View' } )
+		).toBeVisible();
+		await expect(
+			page.getByRole( 'menuitem', { name: 'Trash' } )
+		).toHaveCount( 0 );
+		await page.keyboard.press( 'Escape' );
+		await expect(
+			row.getByRole( 'button', { name: 'Quick edit' } )
+		).toHaveCount( 0 );
+		await expect(
+			page.getByRole( 'columnheader', { name: 'Date' } )
+		).toBeVisible();
+		await expect(
+			page.getByRole( 'columnheader', { name: 'Author' } )
+		).toHaveCount( 0 );
+		await expect(
+			page.getByRole( 'link', { name: /^Published/ } )
+		).toHaveCount( 0 );
+
+		// Only the plugin knows what its view shows, so it opens the classic list.
+		await page.getByRole( 'link', { name: 'Long reads (2)' } ).click();
+		await expect( page.locator( '#the-list' ) ).toBeVisible();
+		await expect( page ).toHaveURL( /length=long/ );
+		await admin.visitAdminPage( 'edit.php' );
+		await expect(
+			page.getByRole( 'button', { name: 'Options', exact: true } )
+		).toBeVisible();
 	} );
 
 	test( 'opens a screen with the scripts and notices of its plugins', async ( {

@@ -26,6 +26,16 @@ const viewList: ViewListEntry[] = [
 			filters: [ { field: 'status', operator: 'isAny', value: 'draft' } ],
 		},
 	},
+	{
+		title: 'Old drafts',
+		slug: 'acme/old-drafts',
+		view: {
+			filters: [
+				{ field: 'status', operator: 'isAny', value: 'draft' },
+				{ field: 'date', operator: 'before', value: '2020-01-01' },
+			],
+		},
+	},
 ];
 
 const taxonomies = [
@@ -70,12 +80,21 @@ describe( 'the URL of a view', () => {
 
 	it( 'has the query arguments of the classic list', () => {
 		const [ all, mine, drafts ] = viewList;
-		expect( getEntrySearch( all, 'post', 7 ) ).toEqual( {} );
-		expect( getEntrySearch( mine, 'post', 7 ) ).toEqual( { author: '7' } );
-		expect( getEntrySearch( drafts, 'page', 7 ) ).toEqual( {
+		expect( getEntrySearch( all, viewList, 'post', 7 ) ).toEqual( {} );
+		expect( getEntrySearch( mine, viewList, 'post', 7 ) ).toEqual( {
+			author: '7',
+		} );
+		expect( getEntrySearch( drafts, viewList, 'page', 7 ) ).toEqual( {
 			post_type: 'page',
 			post_status: 'draft',
 		} );
+	} );
+
+	it( 'has the slug of a view that the classic list does not have', () => {
+		const search = getEntrySearch( viewList[ 3 ], viewList, 'post', 7 );
+		expect( search ).toEqual( { view: 'acme/old-drafts' } );
+		expect( getActiveSlug( search, viewList ) ).toBe( 'acme/old-drafts' );
+		expect( getActiveSlug( { view: 'gone' }, viewList ) ).toBe( 'all' );
 	} );
 } );
 
@@ -89,6 +108,24 @@ describe( 'getViewParams', () => {
 			'categories',
 			'date',
 			'reading_time',
+		] );
+	} );
+
+	it( 'keeps the columns that a plugin removes from posts removed', () => {
+		const view = { ...defaultView, fields: [ 'author' ] } as View;
+		const getFields = ( postType: string ) =>
+			getViewParams(
+				{ ...config, default_view: view },
+				{ ...screen, postType, columns: [] },
+				taxonomies,
+				{}
+			).defaultView.fields;
+		expect( getFields( 'post' ) ).toEqual( [ 'author' ] );
+		// The configuration of pages never has them.
+		expect( getFields( 'page' ) ).toEqual( [
+			'author',
+			'categories',
+			'date',
 		] );
 	} );
 

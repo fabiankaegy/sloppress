@@ -20,6 +20,7 @@ import {
 	MenuItem,
 } from '@wordpress/components';
 import { useCommand } from '@wordpress/commands';
+import { useViewportMatch } from '@wordpress/compose';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { useCallback, useEffect, useMemo, useState } from '@wordpress/element';
 import { privateApis as editorPrivateApis } from '@wordpress/editor';
@@ -29,6 +30,7 @@ import { drawerRight, listView, moreVertical } from '@wordpress/icons';
 import { addQueryArgs } from '@wordpress/url';
 import { unlock } from '@wordpress/routes-lock-unlock';
 import { QuickEditModal } from '../post-list/quick-edit-modal';
+import type { ViewListEntry } from '../post-list/view-utils';
 // The styles of the quick edit modal.
 import '../post-list/style.scss';
 import {
@@ -36,6 +38,7 @@ import {
 	getColumnTaxonomies,
 	getEntrySearch,
 	getListQuery,
+	getStatus,
 	getViewParams,
 	isSortedByRelevance,
 	type ListSearch,
@@ -47,6 +50,11 @@ import {
 	usePluginRows,
 } from './plugin-content';
 import type { ScreenData } from './screen-data';
+import {
+	getListActions,
+	isolateField,
+	useHeaderActions,
+} from './registered-parts';
 import styles from './style.module.css';
 import { getTaxonomyFields, useTermNames } from './taxonomy-fields';
 
@@ -67,6 +75,17 @@ const getItemLevel = ( item: Post ) =>
 const isTrashed = ( item: Post ) => ( item.status as string ) === 'trash';
 
 function ViewLink( { href, ...props }: ComponentProps< 'a' > ) {
+	// The view of a plugin, which opens the classic list.
+	if (
+		! href?.startsWith( 'edit.php' ) ||
+		href.includes( 'filter_action' )
+	) {
+		return (
+			<a { ...props } href={ href }>
+				{ props.children }
+			</a>
+		);
+	}
 	const query = new URLSearchParams( href?.split( '?' )[ 1 ] );
 	return (
 		<Link
@@ -95,7 +114,14 @@ function PostList( {
 
 	// The route loader has resolved all of these.
 	const config = useViewConfig( { kind: 'postType', name: postType } );
-	const viewList = config.view_list;
+	const viewList: ViewListEntry[] = useMemo(
+		() =>
+			( config.view_list ?? [] ).filter(
+				( { slug }: ViewListEntry ) =>
+					! screen.removed.views.includes( slug )
+			),
+		[ config.view_list, screen ]
+	);
 	const { postTypeObject, taxonomies, canCreate } = useSelect(
 		( select ) => {
 			const { getPostType, getTaxonomies, canUser } = select( coreStore );
@@ -127,6 +153,7 @@ function PostList( {
 					post_type: search.post_type,
 					post_status: search.post_status,
 					author: search.author,
+					view: search.view,
 					s: term || undefined,
 					paged: page > 1 ? String( page ) : undefined,
 				} as ListSearch,
@@ -174,12 +201,15 @@ function PostList( {
 
 	const activeSlug = getActiveSlug( search, viewList );
 	useEffect( () => setSelection( [] ), [ activeSlug ] );
-	const showsAllStatuses = activeSlug === 'all' || activeSlug === 'mine';
+	const showsAllStatuses = ! viewList.some(
+		( entry ) => entry.slug === activeSlug && getStatus( entry )
+	);
 	const postFields: Field< Post >[] = usePostFields( { postType } );
 	const fields = useMemo(
 		() =>
 			[
 				...postFields
+					.map( isolateField )
 					.filter( ( { id } ) => id !== 'status' || showsAllStatuses )
 					// The tabs filter by status.
 					.map( ( field ) =>
@@ -193,12 +223,14 @@ function PostList( {
 					screen.filters
 				),
 				...getPluginFields( screen.columns, rows ),
-			].map( ( field ) =>
-				// Only the date has an index in the database.
-				screen.isLarge && field.id !== 'date'
-					? { ...field, enableSorting: false }
-					: field
-			),
+			]
+				.filter( ( { id } ) => ! screen.removed.columns.includes( id ) )
+				.map( ( field ) =>
+					// Only the date has an index in the database.
+					screen.isLarge && field.id !== 'date'
+						? { ...field, enableSorting: false }
+						: field
+				),
 		[
 			postFields,
 			showsAllStatuses,
@@ -227,27 +259,42 @@ function PostList( {
 		},
 	} );
 	const pluginActions = usePluginActions( screen, rows );
+	const quickEdit = useMemo(
+		(): Action< Post > => ( {
+			id: 'quick-edit',
+			label: ( items ) =>
+				items.length > 1 ? __( 'Bulk edit' ) : __( 'Quick edit' ),
+			icon: drawerRight,
+			isPrimary: true,
+			supportsBulk: true,
+			isEligible: ( item ) => ! isTrashed( item ),
+			callback: ( items ) => setQuickEditIds( items.map( getItemId ) ),
+		} ),
+		[]
+	);
 	const actions = useMemo(
 		(): Action< Post >[] => [
-			{
-				id: 'quick-edit',
-				label: ( items ) =>
-					items.length > 1 ? __( 'Bulk edit' ) : __( 'Quick edit' ),
-				icon: drawerRight,
-				isPrimary: true,
-				supportsBulk: true,
-				isEligible: ( item ) => ! isTrashed( item ),
-				callback: ( items ) =>
-					setQuickEditIds( items.map( getItemId ) ),
-			},
-			// The others are in the menu, to leave the space to the columns.
-			...postActions.map( ( action ) => ( {
-				...action,
-				isPrimary: false,
-			} ) ),
+			...getListActions(
+				[
+					...( screen.hasQuickEdit ? [ quickEdit ] : [] ),
+					...postActions,
+				],
+				screen,
+				rows
+			),
 			...pluginActions,
 		],
-		[ postActions, pluginActions ]
+		[ quickEdit, postActions, pluginActions, screen, rows ]
+	);
+	const { items: headerActions, modal: headerModal } = useHeaderActions(
+		usePostActions( { postType, context: 'page-header' } )
+	);
+	const isSmallScreen = useViewportMatch( 'medium', '<' );
+	const headerButtons = isSmallScreen
+		? []
+		: headerActions.filter( ( { isPrimary } ) => isPrimary );
+	const headerMenuItems = headerActions.filter(
+		( action ) => ! headerButtons.includes( action )
 	);
 
 	useCommand( {
@@ -284,7 +331,7 @@ function PostList( {
 	);
 
 	// Like in the classic list, a view without posts has no link.
-	const links = ( viewList ?? [] )
+	const links = viewList
 		.filter(
 			( { slug, count } ) =>
 				count !== 0 || slug === 'all' || slug === activeSlug
@@ -301,16 +348,20 @@ function PostList( {
 						)
 					: entry.title,
 			href: addQueryArgs( 'edit.php', {
-				...getEntrySearch( entry, postType, screen.userId ),
+				...getEntrySearch( entry, viewList, postType, screen.userId ),
 			} ),
 		} ) );
+	const pluginLinks = screen.views.map( ( { label, url } ) => ( {
+		label,
+		href: url,
+	} ) );
 
 	return (
 		<Page
 			className={ styles.page }
 			title={ postTypeObject?.labels?.name }
 			navigation={ {
-				items: links,
+				items: [ ...links, ...pluginLinks ],
 				currentHref: links.find( ( { slug } ) => slug === activeSlug )
 					?.href,
 				ariaLabel: postTypeObject?.labels?.filter_items_list,
@@ -318,6 +369,20 @@ function PostList( {
 			components={ { link: ViewLink } }
 			actions={
 				<>
+					{ headerButtons.map(
+						( { id, label, disabled, onClick } ) => (
+							<WCButton
+								key={ id }
+								variant="secondary"
+								size="compact"
+								disabled={ disabled }
+								accessibleWhenDisabled
+								onClick={ onClick }
+							>
+								{ label }
+							</WCButton>
+						)
+					) }
 					{ canCreate && (
 						<WCButton
 							variant="primary"
@@ -332,21 +397,46 @@ function PostList( {
 						label={ __( 'Options' ) }
 						toggleProps={ { size: 'compact' } }
 					>
-						{ () => (
-							<MenuGroup>
-								<MenuItem
-									href={ screen.classicUrl }
-									info={
-										screen.hasFilters
-											? __(
-													'Has the filters that your plugins add.'
-												)
-											: undefined
-									}
-								>
-									{ __( 'Switch to the classic list' ) }
-								</MenuItem>
-							</MenuGroup>
+						{ ( { onClose } ) => (
+							<>
+								{ headerMenuItems.length > 0 && (
+									<MenuGroup>
+										{ headerMenuItems.map(
+											( {
+												id,
+												label,
+												disabled,
+												onClick,
+											} ) => (
+												<MenuItem
+													key={ id }
+													disabled={ disabled }
+													onClick={ () => {
+														onClose();
+														onClick();
+													} }
+												>
+													{ label }
+												</MenuItem>
+											)
+										) }
+									</MenuGroup>
+								) }
+								<MenuGroup>
+									<MenuItem
+										href={ screen.classicUrl }
+										info={
+											screen.hasFilters
+												? __(
+														'Has the filters that your plugins add.'
+													)
+												: undefined
+										}
+									>
+										{ __( 'Switch to the classic list' ) }
+									</MenuItem>
+								</MenuGroup>
+							</>
 						) }
 					</DropdownMenu>
 				</>
@@ -392,6 +482,7 @@ function PostList( {
 						: postTypeObject?.labels?.not_found
 				}
 			/>
+			{ headerModal }
 			{ quickEditIds.length > 0 && (
 				<QuickEditModal
 					postType={ postType }
