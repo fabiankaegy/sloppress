@@ -1,0 +1,15 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "react-demo/card",
+	"title": "React card",
+	"category": "design",
+	"attributes": {
+		"title": { "type": "string" },
+		"level": { "type": "integer", "enum": [ 2, 3, 4 ], "default": 3, "control": "headingLevel" },
+		"isFeatured": { "type": "boolean", "default": false, "label": "Featured" }
+	},
+	"supports": { "align": [ "wide" ], "typography": { "textAlign": true }, "color": { "background": true, "text": true }, "spacing": { "padding": true } },
+	"component": "file:./view.jsx",
+	"style": "react-react-demo-blocks"
+}

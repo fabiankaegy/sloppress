@@ -105,3 +105,18 @@ Any block can be rendered by a React component: `"component": "file:./view.jsx"`
 - **PHP:** `Blocks.php` renders blocks, and `Html.php` converts HTML and reads the attributes that are only in it, in `src/wp-includes/react/src/`. When `WP_Block::render()` changes how it renders inner blocks, update `Blocks::render_inner()`.
 - **Interactivity API:** `react-islands.ts` in `gutenberg/packages/interactivity/src/` keeps it away from what React renders. `vdom.ts` and `hydration.ts` call it.
 - **Tests:** `tests/phpunit/tests/react/blocks.php` renders all fixtures of Gutenberg's blocks in a component. `tests/e2e/specs/react-server.test.js` tests it in the browser.
+
+### One component for the site and the editor
+
+The React component of a block is also what people edit in the editor, with rich text and inner blocks in place. There is no `edit`, `save` or `editorScript` to write. `tools/slopfork/react/README.md` explains how to use it.
+
+- **Primitives:** `RichText`, `Image`, `Video`, `Audio` and `Link` from `@wordpress/block-primitives` are editable in the editor and plain HTML on the site. The build uses a different file for each side, so the site never loads code of the editor. They are in `tools/slopfork/react/primitives/`.
+- **Images** on the site only have the class `wp-image-…`. `wp_filter_content_tags()` adds the rest, as for the blocks of WordPress. So `Page::island()` turns off the option `preloadImages`, because React would load a file that the browser might not need.
+- **The same props:** `editor.jsx` gives components in the editor what `Blocks.php` gives them on the site. Change both together.
+- **One item for each inner block:** `__unstableRenderItems` in `block-list/index.tsx` and `inner-blocks/index.tsx` of `gutenberg/packages/block-editor/src/components/` lets a component put each inner block in a different place.
+- **Server components** have no React context, so `Flight/` keeps the attributes of the block around them.
+- **PHP in the editor:** `usesPhp()` in `build.js` finds components that need PHP functions, and `php.jsx` stands for them in the editor. `src/wp-includes/react/src/Editor.php` renders them at `/wp-react/v1/render`, which only exists if an app has such components. Elements in their props stay in the browser.
+- **Nothing changes the site:** Server functions do nothing in the editor.
+- **Blocks of others:** `replaceEdit` only replaces `edit`, and never `save`, so that posts stay valid.
+- **Controls:** They are the ones of the block editor, where people expect them. An attribute with a `control` gets it in the toolbar, such as the heading level. Attributes with a `label` use the generated controls of Gutenberg in the sidebar. Custom ones are in the file that `editorControls` names. `generate-fields-from-attributes.ts` has a fix for them: a number with an `enum` stays a number. Drop it when upstream fixes this.
+- **Tests:** `tests/e2e/specs/react-server.test.js`, `tests/phpunit/tests/react/blocks.php`, and `generate-fields-from-attributes.ts` in `gutenberg/packages/block-editor/src/hooks/test/`.

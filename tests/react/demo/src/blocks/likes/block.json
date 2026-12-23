@@ -5,6 +5,6 @@
 	"title": "React likes",
 	"category": "widgets",
 	"usesContext": [ "postId" ],
-	"component": "file:./view.jsx",
-	"editorScript": "react-demo-editor"
+	"supports": { "autoRegister": true },
+	"component": "file:./view.jsx"
 }

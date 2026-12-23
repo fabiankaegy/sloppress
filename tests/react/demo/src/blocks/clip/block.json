@@ -1,0 +1,15 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "react-demo/clip",
+	"title": "React clip",
+	"category": "media",
+	"attributes": {
+		"video": { "type": "object" },
+		"audio": { "type": "object" },
+		"caption": { "type": "string" }
+	},
+	"supports": { "align": [ "wide" ] },
+	"component": "file:./view.jsx",
+	"style": "react-react-demo-blocks"
+}

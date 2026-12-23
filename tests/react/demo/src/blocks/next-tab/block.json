@@ -5,6 +5,5 @@
 	"title": "Next React tab",
 	"category": "design",
 	"ancestor": [ "react-demo/tab" ],
-	"component": "file:./view.jsx",
-	"editorScript": "react-demo-editor"
+	"component": "file:./view.jsx"
 }
