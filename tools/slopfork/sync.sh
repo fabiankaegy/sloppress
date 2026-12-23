@@ -4,6 +4,10 @@
 #
 # Exits with 2 when a merge needs a decision. Resolve it, run `git commit`, and
 # run this script again on the same branch to continue.
+#
+# Upstream arrives as one snapshot commit per sync, without its history. Its
+# commit messages link to upstream pull requests, and GitHub would add a
+# "referenced" entry to each of those when we push them.
 
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -17,15 +21,24 @@ sync() {
 	local name="$1"
 	shift
 
-	if git merge-base --is-ancestor "$name/trunk" HEAD; then
+	# The last snapshot of this upstream, and the upstream commit it was made from.
+	local base from to count snapshot
+	to="$(git rev-parse "$name/trunk")"
+	base="$(git log -1 --topo-order --format=%H --grep="^Upstream-$name: ")"
+	from="$(git log -1 --format="%(trailers:key=Upstream-$name,valueonly,separator=)" "$base")"
+
+	if [ "$from" = "$to" ]; then
 		echo "$name: up to date"
 		return
 	fi
 
-	local count
-	count="$(git rev-list --count "HEAD..$name/trunk")"
+	count="$(git rev-list --count "$from..$to")"
+	snapshot="$(
+		export GIT_AUTHOR_NAME='WordPress contributors' GIT_AUTHOR_EMAIL='contributors@wordpress.invalid'
+		git commit-tree "$to^{tree}" -p "$base" -m "Snapshot of $name trunk ($count commits)" -m "Upstream-$name: $to"
+	)"
 	git -c merge.renameLimit=20000 -c merge.directoryRenames=false \
-		merge --quiet --no-ff --no-commit "$@" "$name/trunk" > /dev/null || true
+		merge --quiet --no-ff --no-commit "$@" "$snapshot" > /dev/null || true
 
 	if ! git rev-parse --quiet --verify MERGE_HEAD > /dev/null; then
 		echo "$name: the merge did not start" >&2
@@ -41,7 +54,7 @@ sync() {
 		exit 2
 	fi
 
-	git commit --quiet -m "Sync $name trunk ($count commits, $(git rev-parse --short "$name/trunk"))"
+	git commit --quiet -m "Sync $name trunk ($count commits, up to ${to:0:11})"
 	echo "$name: merged $count commits"
 }
 

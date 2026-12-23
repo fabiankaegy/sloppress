@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [trunk]
+  workflow_call:
+    inputs:
+      ref:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  LOCAL_PHP: 8.3-fpm
+  LOCAL_PHP_XDEBUG: false
+
+jobs:
+  gutenberg:
+    name: Gutenberg ${{ matrix.script }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        script: ['typecheck', 'test:unit']
+    defaults:
+      run:
+        working-directory: gutenberg
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: gutenberg/.nvmrc
+          cache: npm
+          cache-dependency-path: gutenberg/package-lock.json
+      - run: npm ci
+      - run: npm run "$SCRIPT"
+        env:
+          SCRIPT: ${{ matrix.script }}
+
+  core:
+    name: Core ${{ matrix.script }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        script: ['test:php', 'test:e2e']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: gutenberg/.nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            gutenberg/package-lock.json
+      - run: npm ci
+      - run: npm run build:dev
+      - run: npm run env:start
+      - run: npm run env:composer -- update --no-interaction
+      - run: npm run env:install
+      - if: matrix.script == 'test:e2e'
+        run: npm exec --no -- playwright install --with-deps chromium
+      - run: npm run "$SCRIPT"
+        env:
+          SCRIPT: ${{ matrix.script }}
