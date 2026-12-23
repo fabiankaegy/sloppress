@@ -242,6 +242,8 @@ export interface BlockPattern {
 	id?: number;
 	type?: string;
 	syncStatus?: string;
+	/** Whether the content is an instance of a synced pattern from a file. */
+	synced?: boolean;
 	blockTypes?: string[];
 	inserter?: boolean;
 	/** Where the pattern comes from, e.g. `core` or `theme`. */
