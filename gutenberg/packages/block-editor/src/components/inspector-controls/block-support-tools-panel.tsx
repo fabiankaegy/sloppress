@@ -2,8 +2,13 @@ import { __experimentalToolsPanel as ToolsPanel } from '@wordpress/components';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { useCallback } from '@wordpress/element';
 import { store as blockEditorStore } from '../../store';
+import {
+	isDefaultBlockStyleState,
+	useBlockStyleState,
+} from '../../hooks/block-style-state';
 import { cleanEmptyObject } from '../../hooks/utils';
 import { useToolsPanelDropdownMenuProps } from '../global-styles/utils';
+import ExtensibleToolsPanel from './extensible-tools-panel';
 import type {
 	BlockSupportResetAllFilter,
 	BlockSupportToolsPanelProps,
@@ -74,7 +79,10 @@ export default function BlockSupportToolsPanel( {
 		]
 	);
 
-	return (
+	const clientId = panelId ?? getMultiSelectedBlockClientIds()[ 0 ];
+	const isDefaultState = isDefaultBlockStyleState( useBlockStyleState() );
+
+	const panel = (
 		<ToolsPanel
 			className={ `${ group }-block-support-panel` }
 			label={ label }
@@ -89,5 +97,15 @@ export default function BlockSupportToolsPanel( {
 		>
 			{ children }
 		</ToolsPanel>
+	);
+
+	return (
+		<ExtensibleToolsPanel
+			name={ group }
+			clientId={ clientId }
+			// Registered controls edit the block, not one of its style states.
+			blockName={ ( isDefaultState && getBlockName( clientId ) ) || '' }
+			panel={ panel }
+		/>
 	);
 }

@@ -81,4 +81,16 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 
 ## Features
 
-None yet. Add an entry with the intent, the files, and the tests that prove it works.
+Add an entry with the intent, the files, and the tests that prove it works.
+
+### Plugins can add controls to the inspector panels of other blocks
+
+**Intent:** Every `ToolsPanel` in a block's inspector has a stable name that is not translated. `registerInspectorControl( name, settings )` adds a control to a panel by block and panel name, with an order, a menu entry, and support for reset. It is a registry and not a filter or a slot, so blocks that are not selected do no work for it.
+
+**How it works:** `ToolsPanel` accepts a `name`, and hands itself to a private context when it has one. `InspectorControls` provides that context, and adds the registered controls. The panels of block supports use their group as the name.
+
+**When syncing:** Each `ToolsPanel` in the block library has one extra line, `name="…"`. The name is the English label in lowercase, with dashes. Add it to new panels, and keep the name when upstream changes a label. A panel for a viewport style state has no name, because its values are not plain attributes. The Filters panel of the Query Loop has no check for its own controls, so that it can show only those of a plugin.
+
+**Files:** In `gutenberg/packages/`: `block-editor/src/components/inspector-controls/` (`registry.ts`, `extensible-tools-panel.tsx`, `fill.tsx`, `block-support-tools-panel.tsx`), `components/src/tools-panel/`, and the `ToolsPanel`s in `block-library/src/`.
+
+**Tests:** `gutenberg/packages/block-editor/src/components/inspector-controls/test/registry.jsdom.test.tsx`, and `tests/e2e/specs/inspector-controls.test.js` with the example plugin `tests/e2e/assets/query-featured-image.php`. `gutenberg/test/integration/inspector-panel-names.test.js` fails when a `ToolsPanel` in the block library has no name.

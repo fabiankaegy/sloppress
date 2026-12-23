@@ -1,0 +1,265 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {
+	createBlock,
+	getBlockType,
+	registerBlockType,
+	unregisterBlockType,
+	store as blocksStore,
+} from '@wordpress/blocks';
+import {
+	SlotFillProvider,
+	__experimentalToolsPanel as ToolsPanel,
+	__experimentalToolsPanelItem as ToolsPanelItem,
+} from '@wordpress/components';
+import { createRegistry, RegistryProvider } from '@wordpress/data';
+import InspectorControls from '../';
+import {
+	registerInspectorControl,
+	unregisterInspectorControl,
+} from '../registry';
+import type { InspectorControlSettings } from '../types';
+import {
+	BlockEditContextProvider,
+	mayDisplayControlsKey,
+} from '../../block-edit/context';
+import { store as blockEditorStore } from '../../../store';
+
+globalThis.wpVitest.mockMatchMedia();
+
+const NAME = 'test/block';
+const CONTROL = 'my-plugin/size';
+
+let registry: ReturnType< typeof createRegistry >;
+let blocks: ReturnType< typeof createBlock >[];
+
+const settings: InspectorControlSettings = {
+	blockTypes: [ NAME ],
+	panel: 'filters',
+	label: 'Size',
+	isShownByDefault: true,
+	hasValue: ( { query } ) => query.size !== undefined,
+	reset: ( { query } ) => ( { query: { ...query, size: undefined } } ),
+	edit: ( { attributes: { query }, setAttributes } ) => (
+		<button
+			onClick={ () => setAttributes( { query: { ...query, size: 5 } } ) }
+		>
+			Size: { query.size ?? 'none' }
+		</button>
+	),
+};
+
+const getQuery = ( index = 0 ) =>
+	registry
+		.select( blockEditorStore )
+		.getBlockAttributes( blocks[ index ].clientId )!.query as Record<
+		string,
+		unknown
+	>;
+
+beforeEach( async () => {
+	registerBlockType( NAME, {
+		apiVersion: 3,
+		title: 'Test block',
+		category: 'text',
+		attributes: { query: { type: 'object', default: {} } },
+		save: () => null,
+	} );
+	registry = createRegistry();
+	registry.register( blocksStore );
+	registry.dispatch( blocksStore ).addBlockTypes( getBlockType( NAME )! );
+	registry.register( blockEditorStore );
+	blocks = [
+		createBlock( NAME, { query: { author: 1 } } ),
+		createBlock( NAME, { query: { author: 2 } } ),
+	];
+	await registry.dispatch( blockEditorStore ).resetBlocks( blocks );
+	await registry
+		.dispatch( blockEditorStore )
+		.selectBlock( blocks[ 0 ].clientId );
+} );
+
+afterEach( () => {
+	unregisterInspectorControl( CONTROL );
+	unregisterInspectorControl( 'my-plugin/first' );
+	unregisterBlockType( NAME );
+} );
+
+function renderPanel( {
+	name = 'filters',
+	hasOwnControl = true,
+}: { name?: string; hasOwnControl?: boolean } = {} ) {
+	const { clientId } = blocks[ 0 ];
+	return render(
+		<RegistryProvider value={ registry }>
+			<SlotFillProvider>
+				<InspectorControls.Slot />
+				<BlockEditContextProvider
+					value={ {
+						name: NAME,
+						clientId,
+						[ mayDisplayControlsKey ]: true,
+					} }
+				>
+					<InspectorControls>
+						<ToolsPanel
+							name={ name }
+							label="Filters"
+							resetAll={ () =>
+								registry
+									.dispatch( blockEditorStore )
+									.updateBlockAttributes( clientId, {
+										query: {
+											...getQuery(),
+											author: undefined,
+										},
+									} )
+							}
+						>
+							{ hasOwnControl && (
+								<ToolsPanelItem
+									label="Author"
+									hasValue={ () => true }
+									isShownByDefault
+								>
+									<button>Author</button>
+								</ToolsPanelItem>
+							) }
+						</ToolsPanel>
+					</InspectorControls>
+				</BlockEditContextProvider>
+			</SlotFillProvider>
+		</RegistryProvider>
+	);
+}
+
+const getControls = () =>
+	screen
+		.queryAllByRole( 'button' )
+		.map( ( { textContent } ) => textContent )
+		.filter( Boolean );
+
+describe( 'registerInspectorControl', () => {
+	it( 'adds controls around those of the block, by order', () => {
+		registerInspectorControl( CONTROL, { ...settings, order: undefined } );
+		registerInspectorControl( 'my-plugin/first', {
+			...settings,
+			label: 'First',
+			order: -1,
+			edit: () => <button>First</button>,
+		} );
+		renderPanel();
+
+		expect( getControls() ).toEqual( [ 'First', 'Author', 'Size: none' ] );
+	} );
+
+	it( 'updates a panel that is already open', () => {
+		renderPanel();
+		expect( getControls() ).toEqual( [ 'Author' ] );
+
+		act( () => registerInspectorControl( CONTROL, settings ) );
+		expect( getControls() ).toEqual( [ 'Author', 'Size: none' ] );
+
+		act( () => unregisterInspectorControl( CONTROL ) );
+		expect( getControls() ).toEqual( [ 'Author' ] );
+	} );
+
+	it.each( [
+		[ 'another block', { blockTypes: [ 'test/other' ] } ],
+		[ 'another panel', { panel: 'settings' } ],
+		[ 'other attributes', { isVisible: () => false } ],
+	] )( 'does not add a control for %s', ( _, override ) => {
+		registerInspectorControl( CONTROL, { ...settings, ...override } );
+		renderPanel();
+
+		expect( getControls() ).toEqual( [ 'Author' ] );
+	} );
+
+	it( 'shows a panel without controls of its own only when it has a registered one', () => {
+		renderPanel( { hasOwnControl: false } );
+		expect( screen.queryByRole( 'heading' ) ).not.toBeInTheDocument();
+
+		act( () => registerInspectorControl( CONTROL, settings ) );
+		expect(
+			screen.getByRole( 'heading', { name: 'Filters' } )
+		).toBeVisible();
+		expect( getControls() ).toEqual( [ 'Size: none' ] );
+	} );
+
+	it( 'resets a control on its own, or together with the panel', async () => {
+		const user = userEvent.setup();
+		registerInspectorControl( CONTROL, settings );
+		renderPanel();
+
+		await user.click( screen.getByRole( 'button', { name: /Size/ } ) );
+		expect( getQuery() ).toEqual( { author: 1, size: 5 } );
+
+		await user.click(
+			screen.getByRole( 'button', { name: 'Filters options' } )
+		);
+		await user.click(
+			screen.getByRole( 'menuitem', { name: 'Size, reset to default' } )
+		);
+		expect( getQuery() ).toEqual( { author: 1 } );
+
+		await user.click( screen.getByRole( 'button', { name: /Size/ } ) );
+		await user.click(
+			screen.getByRole( 'button', { name: 'Filters options' } )
+		);
+		await user.click(
+			screen.getByRole( 'menuitem', { name: 'Reset all' } )
+		);
+		expect( getQuery() ).toEqual( {} );
+	} );
+
+	it( 'changes only its own value in every block of a multi-selection', async () => {
+		const user = userEvent.setup();
+		registerInspectorControl( CONTROL, settings );
+		await registry
+			.dispatch( blockEditorStore )
+			.multiSelect( blocks[ 0 ].clientId, blocks[ 1 ].clientId );
+		renderPanel();
+
+		await user.click( screen.getByRole( 'button', { name: /Size/ } ) );
+		expect( getQuery( 0 ) ).toEqual( { author: 1, size: 5 } );
+		expect( getQuery( 1 ) ).toEqual( { author: 2, size: 5 } );
+	} );
+
+	it( 'adds controls to the panels of block supports', () => {
+		registerInspectorControl( CONTROL, { ...settings, panel: 'color' } );
+		render(
+			<RegistryProvider value={ registry }>
+				<SlotFillProvider>
+					<InspectorControls.Slot group="color" label="Color" />
+					<BlockEditContextProvider
+						value={ {
+							name: NAME,
+							clientId: blocks[ 0 ].clientId,
+							[ mayDisplayControlsKey ]: true,
+						} }
+					>
+						<InspectorControls group="color">
+							Text
+						</InspectorControls>
+					</BlockEditContextProvider>
+				</SlotFillProvider>
+			</RegistryProvider>
+		);
+
+		expect( getControls() ).toEqual( [ 'Size: none' ] );
+	} );
+
+	it( 'keeps the panel when a control throws', () => {
+		registerInspectorControl( CONTROL, {
+			...settings,
+			edit: () => {
+				throw new Error( 'Broken control' );
+			},
+		} );
+		renderPanel();
+
+		expect( getControls() ).toEqual( [ 'Author' ] );
+		expect( console ).toHaveErrored();
+	} );
+} );

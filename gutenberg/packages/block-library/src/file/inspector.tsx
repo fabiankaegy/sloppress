@@ -41,6 +41,7 @@ export default function FileBlockInspector( {
 			<InspectorControls>
 				{ href.endsWith( '.pdf' ) && (
 					<ToolsPanel
+						name="pdf-settings"
 						label={ __( 'PDF settings' ) }
 						resetAll={ () => {
 							changeDisplayPreview( true );
@@ -90,6 +91,7 @@ export default function FileBlockInspector( {
 				) }
 
 				<ToolsPanel
+					name="settings"
 					label={ __( 'Settings' ) }
 					resetAll={ () => {
 						changeLinkDestinationOption( href );

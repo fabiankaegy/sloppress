@@ -249,6 +249,7 @@ export function Edit( {
 		<>
 			<InspectorControls group="settings">
 				<ToolsPanel
+					name="settings"
 					label={ __( 'Settings' ) }
 					resetAll={ () =>
 						setAttributes( {

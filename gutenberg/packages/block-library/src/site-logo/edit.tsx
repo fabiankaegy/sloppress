@@ -266,6 +266,7 @@ const SiteLogo = ( {
 		<>
 			<InspectorControls>
 				<ToolsPanel
+					name="settings"
 					label={ __( 'Settings' ) }
 					resetAll={ () => {
 						setAttributes( {
@@ -662,6 +663,7 @@ export default function LogoEdit( {
 	const mediaInspectorPanel = ( canUserEdit || logoUrl ) && (
 		<InspectorControls>
 			<ToolsPanel
+				name="media"
 				label={ __( 'Media' ) }
 				resetAll={ () => {
 					if ( canUserEdit ) {

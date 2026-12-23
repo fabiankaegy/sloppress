@@ -223,13 +223,6 @@ export default function QueryInspectorControls(
 		[ postType ]
 	);
 
-	const showFiltersPanel =
-		showTaxControl ||
-		showAuthorControl ||
-		showSearchControl ||
-		showParentControl ||
-		showFormatControl ||
-		showExcludeCurrentControl;
 	const dropdownMenuProps = useToolsPanelDropdownMenuProps();
 
 	const showPostCountControl = isControlAllowed(
@@ -250,6 +243,7 @@ export default function QueryInspectorControls(
 		<>
 			{ showSettingsPanel && (
 				<ToolsPanel
+					name="settings"
 					label={ __( 'Settings' ) }
 					resetAll={ () => {
 						setQuery( {
@@ -394,6 +388,7 @@ export default function QueryInspectorControls(
 			) }
 			{ ! inherit && showDisplayPanel && (
 				<ToolsPanel
+					name="display"
 					className="block-library-query-toolspanel__display"
 					label={ __( 'Display' ) }
 					resetAll={ () => {
@@ -436,8 +431,9 @@ export default function QueryInspectorControls(
 					</ToolsPanelItem>
 				</ToolsPanel>
 			) }
-			{ ! inherit && showFiltersPanel && (
+			{ ! inherit && (
 				<ToolsPanel
+					name="filters"
 					className="block-library-query-toolspanel__filters" // unused but kept for backward compatibility
 					label={ __( 'Filters' ) }
 					resetAll={ () => {

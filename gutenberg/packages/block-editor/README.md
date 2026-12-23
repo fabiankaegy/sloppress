@@ -931,6 +931,49 @@ _Returns_
 
 - `React.JSX.Element`: A React element.
 
+### registerInspectorControl
+
+Adds a control to an inspector panel of other blocks.
+
+A panel is identified by the `name` of its `ToolsPanel`. The control appears in the panel and in its options menu, next to the block's own controls.
+
+_Usage_
+
+```js
+registerInspectorControl( 'my-plugin/featured-image', {
+	blockTypes: [ 'core/query' ],
+	panel: 'filters',
+	label: __( 'Featured image' ),
+	hasValue: ( { query } ) => !! query.hasFeaturedImage,
+	reset: ( { query } ) => ( {
+		query: { ...query, hasFeaturedImage: undefined },
+	} ),
+	edit: ( { attributes: { query }, setAttributes } ) => (
+		<ToggleControl
+			label={ __( 'Only posts with a featured image' ) }
+			checked={ !! query.hasFeaturedImage }
+			onChange={ ( hasFeaturedImage ) =>
+				setAttributes( { query: { ...query, hasFeaturedImage } } )
+			}
+		/>
+	),
+} );
+```
+
+_Parameters_
+
+- _name_ `string`: Unique name of the control, including the namespace of the plugin. Registering the same name again replaces the control.
+- _settings_ `InspectorControlSettings`: Settings of the control.
+- _settings.blockTypes_ `InspectorControlSettings`: Names of the blocks to add the control to.
+- _settings.panel_ `InspectorControlSettings`: Name of the panel, for example `settings`.
+- _settings.label_ `InspectorControlSettings`: Label in the options menu of the panel. It must be unique in the panel.
+- _settings.edit_ `InspectorControlSettings`: Component that renders the control. Receives `attributes`, `setAttributes` and `clientId`.
+- _settings.hasValue_ `InspectorControlSettings`: Receives the attributes, and returns whether the control has a value.
+- _settings.reset_ `InspectorControlSettings`: Receives the attributes, and returns the ones to update to clear the value.
+- _settings.isShownByDefault_ `InspectorControlSettings`: Whether to show the control when it has no value. Default false.
+- _settings.isVisible_ `InspectorControlSettings`: Receives the attributes, and returns whether the control applies to this block. Use it for controls that belong to one block variation.
+- _settings.order_ `InspectorControlSettings`: Position among the registered controls. A negative number puts the control before the block's own. Default 0.
+
 ### RichText
 
 _Related_
@@ -1049,6 +1092,20 @@ _Returns_
 ### Typewriter
 
 Ensures that the text selection keeps the same vertical distance from the viewport during keyboard events within this component. The vertical distance can vary. It is the last clicked or scrolled to position.
+
+### unregisterInspectorControl
+
+Removes a control that was added with `registerInspectorControl`.
+
+_Usage_
+
+```js
+unregisterInspectorControl( 'my-plugin/featured-image' );
+```
+
+_Parameters_
+
+- _name_ `string`: Name of the control.
 
 ### URLInput
 

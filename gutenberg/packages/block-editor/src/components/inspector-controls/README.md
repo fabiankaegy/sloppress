@@ -178,6 +178,71 @@ registerBlockType( 'my-plugin/inspector-controls-example', {
 } );
 ```
 
+## Adding controls to the panels of other blocks
+
+`registerInspectorControl` adds a control to a panel that a block already has, next to the block's own controls. The control gets an entry in the panel's menu and takes part in _Reset all_. Unlike a filter on `editor.BlockEdit`, it does no work for blocks that are not selected.
+
+```jsx
+import { registerInspectorControl } from '@wordpress/block-editor';
+import { ToggleControl } from '@wordpress/components';
+import { __ } from '@wordpress/i18n';
+
+registerInspectorControl( 'my-plugin/featured-image', {
+	blockTypes: [ 'core/query' ],
+	panel: 'filters',
+	label: __( 'Featured image' ),
+	hasValue: ( { query } ) => !! query.hasFeaturedImage,
+	reset: ( { query } ) => ( {
+		query: { ...query, hasFeaturedImage: undefined },
+	} ),
+	edit: ( { attributes: { query }, setAttributes } ) => (
+		<ToggleControl
+			label={ __( 'Only posts with a featured image' ) }
+			checked={ !! query.hasFeaturedImage }
+			onChange={ ( hasFeaturedImage ) =>
+				setAttributes( { query: { ...query, hasFeaturedImage } } )
+			}
+		/>
+	),
+} );
+```
+
+- `blockTypes`: Names of the blocks to add the control to.
+- `panel`: Name of the panel.
+- `label`: Label in the panel's menu. It must be unique in the panel.
+- `edit`: Component that renders the control. Receives `attributes`, `setAttributes` and `clientId`.
+- `hasValue`: Receives the attributes, and returns whether the control has a value.
+- `reset`: Receives the attributes, and returns the ones to update to clear the value.
+- `isShownByDefault`: Whether to show the control when it has no value. Default `false`.
+- `isVisible`: Receives the attributes, and returns whether the control applies to this block. Use it for controls that belong to one block variation.
+- `order`: Position among the registered controls. A negative number puts the control before the block's own. Default `0`.
+
+`unregisterInspectorControl( name )` removes the control.
+
+### Names of panels
+
+The name of a panel is its English label in lowercase, with dashes for spaces: `settings`, `display`, `filters`, `media`. The name does not change with the language of the site.
+
+The panels that block supports add have these names: `typography`, `color`, `background`, `layout`, `dimensions`, `border`, `transform` and `elements`.
+
+A control only appears where the block shows the panel. To add a panel, use `InspectorControls`.
+
+### Letting plugins extend a panel of your block
+
+Give the `ToolsPanel` a `name`:
+
+```jsx
+<InspectorControls>
+	<ToolsPanel
+		name="settings"
+		label={ __( 'Settings' ) }
+		resetAll={ resetAll }
+	>
+		{ /* Controls of the block. */ }
+	</ToolsPanel>
+</InspectorControls>
+```
+
 ## InspectorAdvancedControls
 
 <img src="https://user-images.githubusercontent.com/150562/94028603-df90bf00-fdb3-11ea-9e6f-eb15c5631d85.png" width="280" alt="inspector-advanced-controls">

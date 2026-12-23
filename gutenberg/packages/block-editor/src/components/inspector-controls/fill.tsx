@@ -1,6 +1,7 @@
 import {
 	__experimentalStyleProvider as StyleProvider,
 	__experimentalToolsPanelContext as ToolsPanelContext,
+	privateApis as componentsPrivateApis,
 } from '@wordpress/components';
 import warning from '@wordpress/warning';
 import { useEffect, useContext, useMemo } from '@wordpress/element';
@@ -16,11 +17,15 @@ import {
 	useBlockStyleState,
 } from '../../hooks/block-style-state';
 import { ListViewContentFill } from './list-view-content-popover';
+import { extendBlockToolsPanel } from './extensible-tools-panel';
+import { unlock } from '../../lock-unlock';
 import type {
 	InspectorControlsFillProps,
 	RegisterResetAllProps,
 	ToolsPanelInspectorControlProps,
 } from './types';
+
+const { NamedToolsPanelContext } = unlock( componentsPrivateApis );
 
 const PATTERN_EDITING_GROUPS = [ 'content', 'list' ];
 
@@ -83,7 +88,11 @@ export default function InspectorControlsFill( {
 							fillProps={ fillProps }
 							resetAllFilter={ resetAllFilter }
 						>
-							{ children }
+							<NamedToolsPanelContext.Provider
+								value={ extendBlockToolsPanel }
+							>
+								{ children }
+							</NamedToolsPanelContext.Provider>
 						</ToolsPanelInspectorControl>
 					) }
 				</Fill>
