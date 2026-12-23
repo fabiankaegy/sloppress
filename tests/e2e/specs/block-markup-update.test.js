@@ -1,0 +1,80 @@
+/**
+ * External dependencies
+ */
+const fs = require( 'fs' );
+const path = require( 'path' );
+
+/**
+ * WordPress dependencies
+ */
+import { test, expect } from '@wordpress/e2e-test-utils-playwright';
+
+/*
+ * PHP updates old blocks with the editor's own code, compiled to PHP. This test fails when
+ * the result is different from what the editor saves.
+ */
+
+const FIXTURES = path.resolve( __dirname, '../../../gutenberg/test/integration/fixtures/blocks' );
+// Between the fixtures, because the editor merges HTML without a block.
+const PAGE_BREAK = '\n\n<!-- wp:nextpage -->\n<!--nextpage-->\n<!-- /wp:nextpage -->\n\n';
+const DIFFERENT = [
+	// The editor cannot load what it saves for these, so PHP leaves them alone.
+	'core__image__deprecated-v2-add-is-resized-class',
+	'core__image__deprecated-v4-remove-align-wrapper',
+	// The editor updates these every time, but the result stays the same.
+	'core__group-layout-content-size__deprecated',
+];
+
+test.describe( 'Block markup updates on the server', () => {
+	test( 'are what the editor saves', async ( { admin, page, requestUtils } ) => {
+		const files = fs.readdirSync( FIXTURES ).filter( ( file ) => file.endsWith( '.html' ) && ! DIFFERENT.includes( file.split( '.' )[ 0 ] ) );
+		const content = files.map( ( file ) => fs.readFileSync( path.join( FIXTURES, file ), 'utf8' ) ).join( PAGE_BREAK );
+		const run = ( ability, markup ) =>
+			requestUtils.rest( {
+				method: 'POST',
+				path: `/wp-abilities/v1/abilities/core/${ ability }/run`,
+				data: { input: { content: markup } },
+			} );
+
+		const { content: updated } = await run( 'block-markup-update', content );
+		const { problems } = await run( 'block-markup-validate', updated );
+		expect( problems.filter( ( { code } ) => [ 'outdated_markup', 'invalid_markup' ].includes( code ) ) ).toEqual( [] );
+
+		await admin.createNewPost();
+		const [ expected, actual ] = await page.evaluate(
+			( [ original, fromPHP ] ) => {
+				// The editor logs every block that it updates.
+				window.console.groupCollapsed = window.console.info = () => {};
+				const { parse, serialize } = window.wp.blocks;
+
+				// The order of attributes has no meaning, and neither have empty ones.
+				const isEmpty = ( value ) => value === null || JSON.stringify( value ) === '{}' || JSON.stringify( value ) === '[]';
+				const normalize = ( value ) => {
+					if ( Array.isArray( value ) ) {
+						return value.map( normalize );
+					}
+					if ( value && typeof value === 'object' ) {
+						const entries = Object.entries( value ).filter( ( [ , member ] ) => ! isEmpty( member ) );
+						return Object.fromEntries( entries.sort( ( [ a ], [ b ] ) => ( a < b ? -1 : 1 ) ).map( ( [ key, member ] ) => [ key, normalize( member ) ] ) );
+					}
+					return typeof value === 'string'
+						? value.replace( /<\w+((?: [\w-]+="[^"]*")+)/g, ( tag, attributes ) => tag.replace( attributes, attributes.match( / [\w-]+="[^"]*"/g ).sort().join( '' ) ) )
+						: value;
+				};
+				const simplify = ( blocks ) =>
+					blocks.map( ( { name, isValid, attributes, innerBlocks } ) => ( {
+						name,
+						isValid,
+						attributes: normalize( JSON.parse( JSON.stringify( attributes ) ) ),
+						innerBlocks: simplify( innerBlocks ),
+					} ) );
+				// Some blocks need several steps, and the editor does one each time.
+				const save = ( markup ) => serialize( parse( markup ) );
+				return [ simplify( parse( save( save( original ) ) ) ), simplify( parse( fromPHP ) ) ];
+			},
+			[ content, updated ]
+		);
+		expect( actual.length ).toBeGreaterThan( files.length / 2 );
+		expect( actual ).toEqual( expected );
+	} );
+} );

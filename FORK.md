@@ -82,4 +82,39 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 
 ## Features
 
-None yet. Add an entry with the intent, the files, and the tests that prove it works.
+Add an entry with the intent, the files, and the tests that prove it works.
+
+### Create, validate, and update block markup on the server
+
+PHP can create the markup of a block from its name, attributes, and inner blocks. It must be exactly what the editor saves, for every core block, and stay so when upstream changes a `save` function. So the build compiles these functions to PHP. Do not port them by hand.
+
+PHP can also check markup, and must agree with the editor about which blocks are valid. For this, the build also compiles the older versions of the blocks (`deprecated`), and the filters that add attributes. Only the comparison itself is written by hand, because upstream almost never changes it.
+
+PHP can also update outdated blocks, as if someone opened and saved the post in the editor. The `migrate` functions of the older versions are compiled too. Blocks that need no update keep their exact source. An update must never lose content or make a valid block invalid, so in these cases PHP does less than the editor:
+
+- Attributes in the comment that no version knows are kept, because plugins add them.
+- A block stays as it is when its new markup would be invalid, or would contain HTML that is nested incorrectly.
+- Escaped HTML in an old list stays escaped. The editor turns some of it into real HTML, which is not safe on the server.
+
+PHP can also check if blocks fit this site: whether each one is allowed where it is, and whether the design tokens, block styles, layout types, and patterns exist that it uses. The editor opens such content without an error, so this is separate from `validate()`. The two abilities that create and validate markup do both. The rules for nesting are written by hand, and must be the ones of `canInsertBlockType()`. Rules and block styles that only exist in JavaScript are not known in PHP.
+
+- **Build:** `tools/slopfork/block-save/` writes `src/wp-includes/blocks/save.php`, which is not tracked. `Gruntfile.js` runs it after the Gutenberg build.
+- **PHP:** `WP_Block_Markup::create()`, `::validate()`, and `::update()` in `class-wp-block-markup.php`, `class-wp-block-markup-validator.php` for the rules in `gutenberg/packages/blocks/src/api/parser/` and `validation/`, `class-wp-block-markup-updater.php` for the updates, `::validate_for_site()` with `class-wp-block-markup-site-checker.php` and `class-wp-block-design-tokens.php`, `class-wp-block-html-node.php` to read attributes from HTML, `class-wp-block-save-runtime.php` for what JavaScript does differently from PHP, and the abilities `core/block-markup-create`, `core/block-markup-validate`, and `core/block-markup-update` in `abilities/class-wp-abilities-blocks.php`. Upstream files only load these: `wp-settings.php`, `abilities.php`.
+- **Tests:** `blocks/wpBlockMarkup.php`, `blocks/wpBlockMarkupValidate.php`, and `blocks/wpBlockMarkupUpdate.php` use Gutenberg's own fixtures, `abilities-api/wpRegisterCoreBlockMarkup*Ability.php` test the abilities, and `tests/e2e/specs/block-markup.test.js`, `block-markup-validate.test.js`, `block-markup-update.test.js`, and `block-markup-site.test.js` compare with the real editor. `blocks/wpBlockMarkupValidateForSite.php` also fails when a core block has a new attribute for design tokens.
+
+When a sync uses JavaScript that the compiler does not know, the build prints the block, file, and line, and leaves that block or version out. `test_every_core_block_is_supported` or `test_every_older_version_is_supported` then fails. Add the syntax to `compiler.js`, or the function to the runtime. The build stops when upstream adds a file with a save filter: review it, and add it to `FILTER_FILES` in `build.js`. When `block-markup-validate.test.js` fails after a sync, the comparison changed: port the change to the validator. When `block-markup-update.test.js` fails, look at the functions in the runtime that are written by hand, such as `migrate_to_list_v2()`, which uses the DOM in JavaScript.
+
+Attributes come from users, and PHP can call strings as functions. Compiled code must only call unknown functions through `self::call()`.
+
+### List blocks, patterns, and design tokens for agents
+
+An agent needs to know what a site has before it can build content. Three read-only abilities return it, in the terms that `core/block-markup-create` takes, so that content uses the design of the site instead of new values.
+
+- `core/blocks-query` lists the blocks. With `where.names`, it also returns their attributes, styles, and rules for inner blocks. This must match what `WP_Block_Markup::create()` accepts, so both use the same code. The paths in the `style` attribute come from the editor's own list, which the build adds to `save.php`.
+- `core/patterns-query` lists the patterns of the theme, plugins, and users. With `where.names`, it also returns the content to insert, which is a reference for synced patterns. Outdated blocks in it are updated, and the first block gets the name of the pattern, as in the editor.
+- `core/design-tokens-get` returns the presets of `theme.json`, with the value to use in a block. It reads them from `WP_Theme_JSON::PRESETS_METADATA`, so new types appear on their own.
+
+Lists are short, and only have what people can insert. Anything else needs its name.
+
+- **PHP:** `abilities/class-wp-abilities-block-catalog.php`, and `WP_Block_Markup::describe()`. The upstream file `abilities.php` only loads it.
+- **Tests:** `abilities-api/wpRegisterCoreBlockCatalogAbilities.php`, and `tests/e2e/specs/block-catalog.test.js`, which compares with the real editor. When upstream adds a type of preset, `test_tokens_work_in_the_style_attribute` fails until the type is in its list: check if `style` accepts it as `var:preset|type|slug`.
