@@ -101,6 +101,121 @@ final class WP_Block_Markup {
 	}
 
 	/**
+	 * Checks if `create()` supports a block.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $name Block name, including the namespace.
+	 * @return bool Whether it supports the block.
+	 */
+	public static function can_create( string $name ): bool {
+		self::load();
+
+		return array_key_exists( $name, WP_Block_Save_Functions::BLOCKS );
+	}
+
+	/**
+	 * Describes what `create()` accepts for a block.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Block_Type $block_type Block type.
+	 * @return array {
+	 *     Description of the block.
+	 *
+	 *     @type bool                 $accepts_inner_blocks Whether the block can have inner blocks. Only for blocks
+	 *                                                      that `create()` supports.
+	 *     @type array<string, array> $attributes           Attributes, with the `type`, `enum`, and `default` of each
+	 *                                                      one. Lists of objects also have `items`.
+	 *     @type string[]             $style_properties     Paths that the block supports in its `style` attribute,
+	 *                                                      such as `spacing.padding`.
+	 * }
+	 */
+	public static function describe( WP_Block_Type $block_type ): array {
+		self::load();
+
+		$schemas     = self::get_attribute_schemas( $block_type );
+		$description = array(
+			'attributes'       => array_map( array( self::class, 'describe_attribute' ), $schemas ),
+			'style_properties' => isset( $schemas['style'] ) ? self::get_style_properties( $block_type->supports ?? array() ) : array(),
+		);
+		if ( self::can_create( $block_type->name ) ) {
+			$description['accepts_inner_blocks'] = self::accepts_inner_blocks( $block_type, $schemas );
+		}
+		return $description;
+	}
+
+	/**
+	 * Checks if the markup of a block has a place for inner blocks.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Block_Type        $block_type Block type.
+	 * @param array<string, array> $schemas    Attribute schemas of the block type.
+	 * @return bool Whether the block can have inner blocks.
+	 */
+	private static function accepts_inner_blocks( WP_Block_Type $block_type, array $schemas ): bool {
+		$inner_html = '<!-- wp:inner-blocks /-->';
+		$attributes = self::prepare_attributes( array(), $schemas, '', new WP_Error() );
+		try {
+			$html = WP_Block_Save_Functions::save( WP_Block_Save_Functions::get_version( $block_type ), $attributes, $inner_html );
+		} catch ( Throwable $error ) {
+			// Some blocks with text cannot be saved without it, such as core/code.
+			return false;
+		}
+		return str_contains( $html, $inner_html );
+	}
+
+	/**
+	 * Describes an attribute without the details of how it is stored.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $schema Attribute schema of a block type.
+	 * @return array Description.
+	 */
+	private static function describe_attribute( array $schema ): array {
+		$description = array_intersect_key( $schema, array_flip( array( 'type', 'enum', 'default', 'description' ) ) );
+		if ( 'query' === ( $schema['source'] ?? null ) ) {
+			$description['items'] = array(
+				'type'       => 'object',
+				'properties' => array_map( array( self::class, 'describe_attribute' ), $schema['query'] ),
+			);
+		}
+		if ( 'object' === ( $schema['type'] ?? null ) && array() === ( $schema['default'] ?? null ) ) {
+			$description['default'] = new stdClass();
+		}
+		return $description;
+	}
+
+	/**
+	 * Returns the paths that a block supports in its `style` attribute.
+	 *
+	 * This is `getSupportedStyles()` in `gutenberg/packages/blocks/src/store/private-selectors.ts`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $supports Block supports.
+	 * @return string[] Paths.
+	 */
+	private static function get_style_properties( array $supports ): array {
+		$properties = array_filter(
+			array(
+				'spacing.blockGap' => ! empty( $supports['spacing']['blockGap'] ),
+				'shadow'           => ! empty( $supports['shadow'] ),
+			)
+		);
+		foreach ( WP_Block_Save_Functions::STYLE_PROPERTIES as $property => list( $support, $is_opt_out ) ) {
+			$default = $is_opt_out && isset( $supports[ $support[0] ] );
+			if ( _wp_array_get( $supports, $support, $default ) ) {
+				// Blocks store this in another place than `theme.json`.
+				$properties[ 'filter.duotone' === $property ? 'color.duotone' : $property ] = true;
+			}
+		}
+		return array_keys( $properties );
+	}
+
+	/**
 	 * Loads the code that saves blocks.
 	 *
 	 * @since 7.3.0
@@ -157,7 +272,7 @@ final class WP_Block_Markup {
 			$errors->add( 'unknown_block', "{$path}: " . __( 'There is no block with this name.' ) );
 			return '';
 		}
-		if ( ! array_key_exists( $name, WP_Block_Save_Functions::BLOCKS ) ) {
+		if ( ! self::can_create( $name ) ) {
 			$errors->add( 'unsupported_block', "{$path}: " . __( 'The markup of this block can only be created in the editor.' ) );
 			return '';
 		}
@@ -167,14 +282,7 @@ final class WP_Block_Markup {
 			return '';
 		}
 
-		$schemas = array_filter(
-			$block_type->get_attributes(),
-			static function ( $schema ) {
-				// The editor does not save local attributes.
-				return 'local' !== ( $schema['role'] ?? null );
-			}
-		);
-
+		$schemas    = self::get_attribute_schemas( $block_type );
 		$attributes = self::prepare_attributes( $attributes, $schemas, $path, $errors );
 		if ( null === $attributes ) {
 			return '';
@@ -203,6 +311,29 @@ final class WP_Block_Markup {
 			$name,
 			WP_Block_Save_Functions::get_comment_attributes( $attributes, $schemas ),
 			'' === $html ? '' : "\n{$html}\n"
+		);
+	}
+
+	/**
+	 * Returns the attributes that are saved with a block.
+	 *
+	 * Some block supports only add their attributes in JavaScript, so PHP does not have all of them.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Block_Type $block_type Block type.
+	 * @return array<string, array> Attribute schemas.
+	 */
+	private static function get_attribute_schemas( WP_Block_Type $block_type ): array {
+		$schemas = self::can_create( $block_type->name )
+			? WP_Block_Save_Functions::get_version( $block_type )['attributes']
+			: $block_type->get_attributes();
+		return array_filter(
+			$schemas,
+			static function ( $schema ) {
+				// The editor does not save local attributes.
+				return 'local' !== ( $schema['role'] ?? null );
+			}
 		);
 	}
 

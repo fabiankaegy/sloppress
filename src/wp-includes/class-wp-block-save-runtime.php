@@ -49,6 +49,15 @@ abstract class WP_Block_Save_Runtime {
 	const DEPRECATED = array();
 
 	/**
+	 * Paths in the `style` attribute, with the path of the block support that each one needs, and
+	 * whether blocks with the parent of that support have it unless they turn it off.
+	 *
+	 * @since 7.3.0
+	 * @var array<string, array{0: string[], 1: bool}>
+	 */
+	const STYLE_PROPERTIES = array();
+
+	/**
 	 * Tags in a list that the editor does not change when it turns the list into blocks.
 	 *
 	 * @since 7.3.0
