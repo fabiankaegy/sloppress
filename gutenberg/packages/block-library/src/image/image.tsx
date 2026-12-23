@@ -1118,6 +1118,7 @@ export default function Image( {
 			{ isSingleSelected && (
 				<InspectorControls group="content">
 					<ToolsPanel
+						name="media"
 						label={ __( 'Media' ) }
 						resetAll={ () => {
 							onResetImage();
@@ -1287,6 +1288,7 @@ export default function Image( {
 					group={ viewport ? 'style-state' : 'default' }
 				>
 					<ToolsPanel
+						name={ viewport ? undefined : 'settings' }
 						key={ selectedStyleStateKey }
 						label={ __( 'Settings' ) }
 						resetAll={

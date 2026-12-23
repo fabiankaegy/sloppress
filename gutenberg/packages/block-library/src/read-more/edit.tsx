@@ -26,6 +26,7 @@ export default function ReadMore( {
 		<>
 			<InspectorControls>
 				<ToolsPanel
+					name="settings"
 					label={ __( 'Settings' ) }
 					resetAll={ () => setAttributes( { linkTarget: '_self' } ) }
 					dropdownMenuProps={ dropdownMenuProps }

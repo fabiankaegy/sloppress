@@ -61,6 +61,7 @@ export default function QueryPaginationNumbersEdit( {
 		<>
 			<InspectorControls>
 				<ToolsPanel
+					name="settings"
 					label={ __( 'Settings' ) }
 					resetAll={ () => setAttributes( { midSize: 2 } ) }
 					dropdownMenuProps={ dropdownMenuProps }

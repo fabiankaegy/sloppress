@@ -174,6 +174,7 @@ export default function CoverInspectorControls( {
 	const mediaInspectorPanel = isSelected ? (
 		<InspectorControls group="content">
 			<ToolsPanel
+				name="media"
 				label={ __( 'Media' ) }
 				resetAll={ onClearMedia }
 				dropdownMenuProps={ dropdownMenuProps }
@@ -228,6 +229,7 @@ export default function CoverInspectorControls( {
 			{ ( !! url || useFeaturedImage ) && (
 				<InspectorControls>
 					<ToolsPanel
+						name="settings"
 						label={ __( 'Settings' ) }
 						resetAll={ () => {
 							setAttributes( {

@@ -131,6 +131,7 @@ function TagCloudEdit( {
 	const inspectorControls = (
 		<InspectorControls>
 			<ToolsPanel
+				name="settings"
 				label={ __( 'Settings' ) }
 				resetAll={ () => {
 					setAttributes( {

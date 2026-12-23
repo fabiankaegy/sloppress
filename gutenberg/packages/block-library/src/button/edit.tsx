@@ -174,6 +174,7 @@ function ContentControls( {
 
 	return (
 		<ToolsPanel
+			name="settings"
 			label={ __( 'Settings' ) }
 			resetAll={ () => {
 				setText( '' );

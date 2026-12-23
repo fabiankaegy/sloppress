@@ -1,5 +1,15 @@
-import type { ElementType, ReactNode, RefObject } from 'react';
-import type { createSlotFill } from '@wordpress/components';
+import type {
+	ComponentProps,
+	ComponentType,
+	ElementType,
+	ReactElement,
+	ReactNode,
+	RefObject,
+} from 'react';
+import type {
+	createSlotFill,
+	__experimentalToolsPanel as ToolsPanel,
+} from '@wordpress/components';
 import type { ResetAllContext, ResetAllFilter } from '../../hooks/types';
 
 /**
@@ -84,4 +94,47 @@ export interface BlockSupportToolsPanelProps {
  */
 export interface ListViewContentPopoverProps {
 	listViewRef: RefObject< HTMLElement | null >;
+}
+
+/**
+ * Props of the component that renders a registered control.
+ */
+export interface InspectorControlEditProps {
+	attributes: Record< string, any >;
+	setAttributes: ( attributes: Record< string, unknown > ) => void;
+	clientId: string;
+}
+
+/**
+ * Settings of `registerInspectorControl`, which documents them.
+ */
+export interface InspectorControlSettings {
+	blockTypes: string[];
+	panel: string;
+	label: string;
+	edit: ComponentType< InspectorControlEditProps >;
+	hasValue: ( attributes: Record< string, any > ) => boolean;
+	reset: ( attributes: Record< string, any > ) => Record< string, unknown >;
+	isShownByDefault?: boolean;
+	isVisible?: ( attributes: Record< string, any > ) => boolean;
+	order?: number;
+}
+
+export interface RegisteredInspectorControl extends InspectorControlSettings {
+	name: string;
+	order: number;
+}
+
+export type ToolsPanelElement = ReactElement<
+	ComponentProps< typeof ToolsPanel >
+>;
+
+/**
+ * Props of the component that adds registered controls to a tools panel.
+ */
+export interface ExtensibleToolsPanelProps {
+	name: string;
+	blockName: string;
+	clientId: string;
+	panel: ToolsPanelElement;
 }

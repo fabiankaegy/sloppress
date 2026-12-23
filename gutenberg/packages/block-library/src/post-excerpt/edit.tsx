@@ -355,6 +355,7 @@ export default function PostExcerptEditor(
 		<>
 			<InspectorControls>
 				<ToolsPanel
+					name="settings"
 					label={ __( 'Settings' ) }
 					resetAll={ () => {
 						setAttributes( {

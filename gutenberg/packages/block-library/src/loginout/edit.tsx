@@ -20,6 +20,7 @@ export default function LoginOutEdit( {
 		<>
 			<InspectorControls>
 				<ToolsPanel
+					name="settings"
 					label={ __( 'Settings' ) }
 					resetAll={ () => {
 						setAttributes( {

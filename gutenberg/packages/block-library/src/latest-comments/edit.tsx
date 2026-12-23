@@ -62,6 +62,7 @@ export default function LatestComments( {
 		<>
 			<InspectorControls>
 				<ToolsPanel
+					name="settings"
 					label={ __( 'Settings' ) }
 					resetAll={ () => {
 						setAttributes( {

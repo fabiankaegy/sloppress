@@ -1,0 +1,27 @@
+import { readFileSync } from 'node:fs';
+import glob from 'fast-glob';
+import { describe, expect, it } from 'vitest';
+
+describe( 'inspector panels of the block library', () => {
+	it( 'have a name, so that plugins can add controls to them', () => {
+		const panels = glob
+			.sync( 'packages/block-library/src/**/*.tsx' )
+			.flatMap( ( file ) =>
+				readFileSync( file, 'utf8' )
+					.split( /<ToolsPanel(?=\s)/ )
+					.slice( 1 )
+					// The props end before the next element.
+					.map( ( source ) => ( {
+						file,
+						props: source.split( '<' )[ 0 ],
+					} ) )
+			);
+
+		expect( panels.length ).toBeGreaterThan( 50 );
+		expect(
+			panels
+				.filter( ( { props } ) => ! /\sname=/.test( props ) )
+				.map( ( { file } ) => file )
+		).toEqual( [] );
+	} );
+} );

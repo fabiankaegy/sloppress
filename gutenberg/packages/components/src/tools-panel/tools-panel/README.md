@@ -154,29 +154,37 @@ Add these styles to `style.module.scss`. The repeated selector keeps the single-
 Flags that the items in this ToolsPanel will be contained within an inner
 wrapper element allowing the panel to lay them out accordingly.
 
--   Required: No
--   Default: `false`
+- Required: No
+- Default: `false`
 
 ### `dropdownMenuProps`: `{}`
 
 The popover props to configure panel's `DropdownMenu`.
 
--   Type: `DropdownMenuProps`
--   Required: No
+- Type: `DropdownMenuProps`
+- Required: No
 
 ### `headingLevel`: `1 | 2 | 3 | 4 | 5 | 6 | '1' | '2' | '3' | '4' | '5' | '6'`
 
 The heading level of the panel's header.
 
--   Required: No
--   Default: `2`
+- Required: No
+- Default: `2`
 
 ### `label`: `string`
 
 Text to be displayed within the panel's header and as the `aria-label` for the
 panel's dropdown menu.
 
--   Required: Yes
+- Required: Yes
+
+### `name`: `string`
+
+A stable name for the panel, which is not translated. Plugins can add controls to
+a panel with a name in a block's `InspectorControls`, using
+`registerInspectorControl` from `@wordpress/block-editor`.
+
+- Required: No
 
 ### `panelId`: `string | null`
 
@@ -185,13 +193,13 @@ to restrict panel items. When a `panelId` is set, items can only register
 themselves if the `panelId` is explicitly `null` or the item's `panelId` matches
 exactly.
 
--   Required: No
+- Required: No
 
 ### `resetAll`: `( filters?: ResetAllFilter[] ) => void`
 
 A function to call when the `Reset all` menu option is selected. As an argument, it receives an array containing the `resetAllFilter` callbacks of all the valid registered `ToolsPanelItems`.
 
--   Required: Yes
+- Required: Yes
 
 ### `shouldRenderPlaceholderItems`: `boolean`
 
@@ -201,5 +209,5 @@ placeholder content (instead of `null`) when they are toggled off and hidden.
 Note that placeholder items won't apply the `className` that would be
 normally applied to a visible `ToolsPanelItem` via the `className` prop.
 
--   Required: No
--   Default: `false`
+- Required: No
+- Default: `false`

@@ -362,6 +362,7 @@ function MediaTextEdit( {
 	const mediaInspectorPanel = isSelected ? (
 		<InspectorControls group="content">
 			<ToolsPanel
+				name="media"
 				label={ __( 'Media' ) }
 				resetAll={ () => onSelectMedia( undefined ) }
 				dropdownMenuProps={ dropdownMenuProps }
@@ -396,6 +397,7 @@ function MediaTextEdit( {
 
 	const mediaTextGeneralSettings = (
 		<ToolsPanel
+			name="settings"
 			label={ __( 'Settings' ) }
 			resetAll={ () => {
 				setAttributes( {
