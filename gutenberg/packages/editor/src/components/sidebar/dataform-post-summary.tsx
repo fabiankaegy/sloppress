@@ -10,6 +10,7 @@ import PostCardPanel from '../post-card-panel';
 import PluginPostStatusInfo from '../plugin-post-status-info';
 import PostPanelSection from '../post-panel-section';
 import { store as editorStore } from '../../store';
+import { unlock } from '../../lock-unlock';
 import PostTrash from '../post-trash';
 import { usePostTemplatePanelMode } from '../post-template/hooks';
 import { useFields } from '../../dataviews/fields-loader';
@@ -224,7 +225,25 @@ export default function DataFormPostSummary( {
 	} );
 	// Bridge the legacy editor-panel visibility (Preferences → Panels and
 	// programmatic panel removal) onto the form by dropping hidden fields.
-	const form = useInspectorPanelVisibility( formConfig ?? EMPTY_FORM );
+	// What the "Fields" view of the editor shows does not repeat here.
+	const hasFieldsView = useSelect(
+		( select ) => !! unlock( select( editorStore ) ).getFieldsView(),
+		[]
+	);
+	const settingsForm = useMemo( () => {
+		const allFields = formConfig ?? EMPTY_FORM;
+		return hasFieldsView
+			? {
+					...allFields,
+					fields: allFields.fields?.filter(
+						( field ) =>
+							typeof field === 'string' ||
+							field.layout?.type !== 'card'
+					),
+				}
+			: allFields;
+	}, [ formConfig, hasFieldsView ] );
+	const form = useInspectorPanelVisibility( settingsForm );
 	const record = useSelect(
 		( select ) => {
 			if ( ! postType || ! postId ) {
