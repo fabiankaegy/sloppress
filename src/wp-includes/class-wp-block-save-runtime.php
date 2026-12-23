@@ -33,6 +33,22 @@ abstract class WP_Block_Save_Runtime {
 	const BLOCKS = array();
 
 	/**
+	 * Blocks that the editor does not save with a `save` function. Their markup is always valid.
+	 *
+	 * @since 7.3.0
+	 * @var string[]
+	 */
+	const SPECIAL_BLOCKS = array();
+
+	/**
+	 * Methods that return the older versions of each block, or null for ones that are not supported.
+	 *
+	 * @since 7.3.0
+	 * @var array<string, array<string|null>>
+	 */
+	const DEPRECATED = array();
+
+	/**
 	 * Callbacks added with `addFilter()`, by hook name and priority.
 	 *
 	 * @since 7.3.0
@@ -77,39 +93,116 @@ abstract class WP_Block_Save_Runtime {
 	abstract protected static function escape_html( $value = null );
 
 	/**
-	 * Returns the markup that a block's JavaScript `save` function returns.
+	 * Returns the current version of a block.
+	 *
+	 * The attributes are the ones that the block has in the editor. These can be more than in
+	 * PHP, because some block supports only add them in JavaScript.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param WP_Block_Type        $block_type Block type. Its name has to be a key of `BLOCKS`.
-	 * @param array<string, mixed> $attributes Block attributes, including default values.
-	 * @param string               $inner_html Serialized inner blocks.
-	 * @return string HTML.
+	 * @param WP_Block_Type $block_type Block type. Its name has to be a key of `BLOCKS`.
+	 * @return array{name: string, attributes: array, supports: array, apiVersion: int, save: Closure|null} Version.
 	 */
-	public static function save( WP_Block_Type $block_type, array $attributes, string $inner_html ): string {
+	public static function get_version( WP_Block_Type $block_type ): array {
 		$method = static::BLOCKS[ $block_type->name ];
-		if ( null === $method ) {
-			return '';
-		}
+		return self::filter_block_type(
+			array(
+				'name'       => $block_type->name,
+				'attributes' => $block_type->get_attributes(),
+				'supports'   => $block_type->supports ?? array(),
+				'apiVersion' => $block_type->api_version,
+				'save'       => null === $method ? null : self::closure( $method ),
+			)
+		);
+	}
 
+	/**
+	 * Returns the older versions of a block that the editor recognizes and updates.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Block_Type $block_type Block type. Its name has to be a key of `BLOCKS`.
+	 * @return array[] Versions, in the format of `get_version()`. Can also have `isEligible`, a closure that
+	 *                 returns whether the editor updates a block that is also valid in the current version.
+	 */
+	public static function get_deprecated_versions( WP_Block_Type $block_type ): array {
+		$versions = array();
+		foreach ( static::DEPRECATED[ $block_type->name ] ?? array() as $method ) {
+			if ( null === $method ) {
+				continue;
+			}
+			$versions[] = self::filter_block_type(
+				array_replace(
+					array(
+						'name'       => $block_type->name,
+						'attributes' => array(),
+						'supports'   => array(),
+						'apiVersion' => 1,
+						'save'       => null,
+					),
+					static::$method()
+				)
+			);
+		}
+		return $versions;
+	}
+
+	/**
+	 * Adds the attributes of block supports.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $version Version of a block.
+	 * @return array Version of a block.
+	 */
+	private static function filter_block_type( array $version ): array {
+		foreach ( self::get_filters( 'blocks.registerBlockType' ) as $callback ) {
+			$version = $callback( $version );
+		}
+		return $version;
+	}
+
+	/**
+	 * Returns the callbacks of a JavaScript filter, in their order.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $hook_name Name of the filter.
+	 * @return Closure[] Callbacks.
+	 */
+	private static function get_filters( string $hook_name ): array {
 		if ( null === self::$filters ) {
 			self::$filters = array();
 			static::add_filters();
 		}
+		return array_merge( ...self::$filters[ $hook_name ] );
+	}
+
+	/**
+	 * Returns the markup that a block's JavaScript `save` function returns.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array                $version    Version of a block, from `get_version()`.
+	 * @param array<string, mixed> $attributes Block attributes, including default values.
+	 * @param string               $inner_html Optional. Serialized inner blocks. Default empty string.
+	 * @return string HTML.
+	 */
+	public static function save( array $version, array $attributes, string $inner_html = '' ): string {
+		if ( null === $version['save'] ) {
+			return '';
+		}
 
 		self::$block = array(
-			'type'       => array(
-				'name'     => $block_type->name,
-				'supports' => $block_type->supports ?? array(),
-			),
+			'type'       => $version,
 			'attributes' => $attributes,
 			'inner_html' => $inner_html,
 		);
 
-		$element = static::$method( array( 'attributes' => $attributes ) );
+		$element = $version['save']( array( 'attributes' => $attributes ) );
 
 		// Blocks with an older API version do not call `useBlockProps.save()`.
-		if ( $block_type->api_version < 2 && $element instanceof stdClass ) {
+		if ( $version['apiVersion'] < 2 && $element instanceof stdClass ) {
 			$element->props = self::get_block_props( $element->props );
 		}
 
@@ -120,10 +213,8 @@ abstract class WP_Block_Save_Runtime {
 
 	protected static function get_block_props( $props = null ) {
 		$props = $props ?? array();
-		foreach ( self::$filters['blocks.getSaveContent.extraProps'] as $callbacks ) {
-			foreach ( $callbacks as $callback ) {
-				$props = $callback( $props, self::$block['type'], self::$block['attributes'] );
-			}
+		foreach ( self::get_filters( 'blocks.getSaveContent.extraProps' ) as $callback ) {
+			$props = $callback( $props, self::$block['type'], self::$block['attributes'] );
 		}
 		return $props;
 	}
@@ -181,6 +272,23 @@ abstract class WP_Block_Save_Runtime {
 		return is_rtl();
 	}
 
+	protected static function get_deprecated_layout_column( $html ) {
+		$processor = new WP_HTML_Tag_Processor( (string) $html );
+		if ( $processor->next_tag() && preg_match( '~(?:^|\s)layout-column-(\d+)(?:\s|$)~', (string) $processor->get_attribute( 'class' ), $matches ) ) {
+			return $matches[1] - 1;
+		}
+		return null;
+	}
+
+	protected static function translate( $text ) {
+		// The strings are in the JavaScript source.
+		return __( $text ); // phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralText
+	}
+
+	protected static function sprintf( $format, ...$values ) {
+		return sprintf( $format, ...$values );
+	}
+
 	/* Elements: an object with the type and props, a string or number, or a list of these. */
 
 	protected static function element( $type, $props, $children = null ) {
@@ -208,7 +316,7 @@ abstract class WP_Block_Save_Runtime {
 		if ( $element instanceof stdClass ) {
 			// Browsers refuse these names too.
 			if ( null !== $element->type && ! preg_match( '/^[a-z][a-z0-9-]*$/iD', $element->type ) ) {
-				throw new InvalidArgumentException( 'Invalid tag name.' );
+				throw new UnexpectedValueException( 'Invalid tag name.' );
 			}
 			return static::render_native_component( $element->type, $element->props );
 		}
@@ -330,6 +438,9 @@ abstract class WP_Block_Save_Runtime {
 		if ( is_array( $value ) ) {
 			return self::is_array( $value ) ? self::join( $value, ',' ) : '[object Object]';
 		}
+		if ( is_float( $value ) && is_nan( $value ) ) {
+			return 'NaN';
+		}
 		return str_replace( '.0e', 'e', (string) json_encode( $value ) );
 	}
 
@@ -355,6 +466,23 @@ abstract class WP_Block_Save_Runtime {
 
 	protected static function number_parse_float( $value ) {
 		return self::parse_float( $value );
+	}
+
+	protected static function parse_int( $value ) {
+		return preg_match( '~^\s*[+-]?\d+~', self::string( $value ), $matches ) ? (int) $matches[0] : NAN;
+	}
+
+	protected static function is_finite( $value = null ) {
+		return self::number_is_finite( self::number( $value ) );
+	}
+
+	protected static function is_na_n( $value ) {
+		return is_nan( (float) self::number( $value ) );
+	}
+
+	protected static function math_min( ...$values ) {
+		$numbers = array_map( self::closure( 'number' ), $values );
+		return array_filter( $numbers, self::closure( 'is_na_n' ) ) ? NAN : min( $numbers );
 	}
 
 	protected static function math_round( $value ) {
@@ -459,6 +587,14 @@ abstract class WP_Block_Save_Runtime {
 		return $result;
 	}
 
+	protected static function find( $items, Closure $callback ) {
+		return self::filter( $items, $callback )[0] ?? null;
+	}
+
+	protected static function every( $items, Closure $callback ) {
+		return count( self::filter( $items, $callback ) ) === count( $items );
+	}
+
 	protected static function some( $items, Closure $callback ) {
 		return (bool) self::filter( $items, $callback );
 	}
@@ -522,6 +658,10 @@ abstract class WP_Block_Save_Runtime {
 		$start      = $start < 0 ? max( 0, count( $characters ) + $start ) : $start;
 		$slice      = array_slice( $characters, $start, max( 0, $end - $start ) );
 		return is_string( $value ) ? implode( '', $slice ) : $slice;
+	}
+
+	protected static function substring( $value, $start, $end = null ) {
+		return self::slice( $value, $start, $end );
 	}
 
 	protected static function split( $value, $separator ) {

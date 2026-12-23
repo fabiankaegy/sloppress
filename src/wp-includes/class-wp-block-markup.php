@@ -8,9 +8,9 @@
  */
 
 /**
- * Creates the markup of blocks from their name, attributes, and inner blocks.
+ * Creates and checks the markup of blocks.
  *
- * The result is what the block editor saves for the same blocks, so it loads there
+ * The created markup is what the block editor saves for the same blocks, so it loads there
  * without validation errors.
  *
  * @since 7.3.0
@@ -36,13 +36,54 @@ final class WP_Block_Markup {
 	 * @return string|WP_Error Block markup, or an error with a message for each problem.
 	 */
 	public static function create( array $blocks ) {
-		// Written by the build.
-		require_once ABSPATH . WPINC . '/class-wp-block-save-runtime.php';
-		require_once ABSPATH . WPINC . '/blocks/save.php';
+		self::load();
 
 		$errors = new WP_Error();
 		$markup = self::create_blocks( $blocks, 'blocks', $errors );
 		return $errors->has_errors() ? $errors : $markup;
+	}
+
+	/**
+	 * Checks block markup like the block editor does when it loads a post.
+	 *
+	 * The codes of the problems are:
+	 *
+	 * - `invalid_markup`: The editor shows an error instead of the block.
+	 * - `outdated_markup`: The editor reads the block as an older version, and changes its markup.
+	 * - `ignored_attribute`: The editor removes the attribute from the block comment.
+	 * - `unknown_block`: The block is not registered.
+	 * - `html_outside_blocks`: The editor shows the HTML in a Classic block.
+	 * - `not_checked`: PHP cannot tell if the block is valid.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $content Block markup.
+	 * @return array[] {
+	 *     List of problems, or an empty array if there are none.
+	 *
+	 *     @type string $path     Where the block or attribute is, in the format of the errors of `create()`.
+	 *     @type string $code     Problem code.
+	 *     @type string $message  Description.
+	 *     @type string $expected Only for `invalid_markup`. The HTML that the block should have, without its inner blocks.
+	 * }
+	 */
+	public static function validate( string $content ): array {
+		self::load();
+		require_once ABSPATH . WPINC . '/class-wp-block-markup-validator.php';
+
+		return ( new WP_Block_Markup_Validator() )->validate( $content );
+	}
+
+	/**
+	 * Loads the code that saves blocks.
+	 *
+	 * @since 7.3.0
+	 */
+	private static function load(): void {
+		require_once ABSPATH . WPINC . '/class-wp-block-html-node.php';
+		require_once ABSPATH . WPINC . '/class-wp-block-save-runtime.php';
+		// Written by the build.
+		require_once ABSPATH . WPINC . '/blocks/save.php';
 	}
 
 	/**
@@ -114,7 +155,7 @@ final class WP_Block_Markup {
 		}
 
 		try {
-			$html = WP_Block_Save_Functions::save( $block_type, $attributes, $inner_html );
+			$html = WP_Block_Save_Functions::save( WP_Block_Save_Functions::get_version( $block_type ), $attributes, $inner_html );
 		} catch ( Throwable $error ) {
 			// The schemas do not describe the values inside of objects and arrays. Messages from PHP can have file paths.
 			$reason = $error instanceof Exception ? ' ' . $error->getMessage() : '';
@@ -239,17 +280,8 @@ final class WP_Block_Markup {
 	 * @return string|null HTML, or null if it is not supported.
 	 */
 	private static function normalize_html( string $html ): ?string {
-		$processor  = WP_HTML_Processor::create_fragment( $html );
-		$normalized = '';
-		while ( $processor->next_token() ) {
-			// Unlike the serializer, browsers only escape quotes where they have to.
-			$token = str_replace( array( '&apos;', "\u{00A0}" ), array( "'", '&nbsp;' ), $processor->serialize_token() );
-			if ( '#text' === $processor->get_token_type() ) {
-				$token = str_replace( '&quot;', '"', $token );
-			}
-			$normalized .= $token;
-		}
-		return null === $processor->get_last_error() ? $normalized : null;
+		$root = WP_Block_HTML_Node::parse( $html );
+		return $root ? $root->get_inner_html() : null;
 	}
 
 	/**

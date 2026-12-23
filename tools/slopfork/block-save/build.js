@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 
 /**
- * Compiles the `save` functions of the core blocks to `src/wp-includes/blocks/save.php`.
+ * Compiles the `save` functions of the core blocks, and of their older versions, to
+ * `src/wp-includes/blocks/save.php`.
  *
  * Blocks with code that cannot be compiled are left out, and listed in the output. The
- * PHPUnit tests in `tests/phpunit/tests/blocks/wpBlockMarkup.php` fail when a block that
- * used to work is left out.
+ * PHPUnit tests in `tests/phpunit/tests/blocks/` fail when a block or version is left out.
  */
 
 const fs = require( 'fs' );
@@ -22,12 +22,17 @@ const FILTERS = [
 	[ 'block-editor/src/hooks/generated-class-name.ts', 'addFilter' ],
 	[ 'block-editor/src/hooks/index.ts', 'createBlockSaveFilter' ],
 ];
+// Renames blocks that had another name in the past.
+const CONVERT_LEGACY_BLOCK = [ 'blocks/src/api/parser/convert-legacy-block.ts', 'convertLegacyBlockNameAndAttributes' ];
 // The files that may mention these filters: the ones above, and the ones that define and run them.
 const FILTER_FILES = [
 	'block-editor/src/hooks/generated-class-name.ts',
 	'block-editor/src/hooks/utils.tsx',
 	'blocks/src/api/serializer.tsx',
 ];
+
+// Filters for block types that do not add attributes.
+const OTHER_BLOCK_TYPE_FILTERS = [ 'block-renaming.ts', 'compat.ts' ];
 
 // The serializer has special cases for these blocks, instead of using their `save` function.
 const SPECIAL_BLOCKS = [ 'core/freeform', 'core/html', 'core/missing' ];
@@ -48,11 +53,11 @@ function checkFilters() {
 }
 
 /**
- * Finds the value of `save` in the settings of a block.
+ * Finds a value in the settings of a block.
  *
- * @return {?ts.Identifier} The name of the function, or null when the block has none.
+ * @return {?ts.Expression} The value, or null when there is none.
  */
-function findSave( sourceFile ) {
+function findSetting( sourceFile, key ) {
 	const declaration = sourceFile.statements
 		.filter( ts.isVariableStatement )
 		.flatMap( ( { declarationList } ) => [ ...declarationList.declarations ] )
@@ -61,11 +66,11 @@ function findSave( sourceFile ) {
 	if ( ! settings || ! ts.isObjectLiteralExpression( settings ) ) {
 		throw new Unsupported( 'No block settings found' );
 	}
-	const property = settings.properties.find( ( { name } ) => name?.text === 'save' );
+	const property = settings.properties.find( ( { name } ) => name?.text === key );
 	if ( ! property ) {
 		return null;
 	}
-	return ts.isShorthandPropertyAssignment( property ) ? property.name : property.initializer;
+	return unwrap( ts.isShorthandPropertyAssignment( property ) ? property.name : property.initializer );
 }
 
 checkFilters();
@@ -74,60 +79,128 @@ const blockFiles = fs.globSync( '*/block.json', { cwd: libraryDir } ).map( ( fil
 const getIndex = ( block ) => fs.globSync( `${ block }/index.{js,ts,tsx}`, { cwd: libraryDir } )[ 0 ];
 const compiler = new Compiler( packagesDir, [
 	...blockFiles.map( ( block ) => path.join( libraryDir, getIndex( block ) ) ),
-	...FILTERS.map( ( [ file ] ) => path.join( packagesDir, file ) ),
+	...[ ...FILTERS.map( ( [ file ] ) => file ), CONVERT_LEGACY_BLOCK[ 0 ] ].map( ( file ) => path.join( packagesDir, file ) ),
 ] );
+
+/**
+ * Finds the filters that add the attributes of block supports.
+ *
+ * Blocks also get these from PHP, but older versions of blocks only get them here.
+ *
+ * @return {ts.Expression[]} Calls of `addFilter()`.
+ */
+function findAttributeFilters() {
+	return fs
+		.globSync( 'block-editor/src/hooks/*.{js,ts,tsx}', { cwd: packagesDir } )
+		.sort()
+		.filter( ( file ) => ! OTHER_BLOCK_TYPE_FILTERS.includes( path.basename( file ) ) )
+		.filter( ( file ) => fs.readFileSync( path.join( packagesDir, file ), 'utf8' ).includes( "'blocks.registerBlockType'" ) )
+		.flatMap( ( file ) => findCalls( file, 'addFilter' ) )
+		.filter( ( { arguments: [ hook ] } ) => hook.text === 'blocks.registerBlockType' );
+}
+
+function findCalls( file, callee ) {
+	return compiler
+		.getSourceFile( file )
+		.statements.filter( ts.isExpressionStatement )
+		.map( ( { expression } ) => expression )
+		.filter( ( expression ) => ts.isCallExpression( expression ) && expression.expression.text === callee );
+}
 
 const methods = new Set();
 const aliases = {
 	render_native_component: compiler.compileExport( 'element/src/serialize.ts', 'renderNativeComponent' ),
 	escape_html: compiler.compileExport( 'escape-html/src/index.ts', 'escapeHTML' ),
+	convert_legacy_block: compiler.compileExport( ...CONVERT_LEGACY_BLOCK ),
 };
 Object.values( aliases ).forEach( ( method ) => compiler.collect( method, methods ) );
 
-const filters = FILTERS.map( ( [ file, callee ] ) => {
-	const scope = new Scope( compiler );
-	const code = compiler
-		.getSourceFile( file )
-		.statements.filter( ts.isExpressionStatement )
-		.filter( ( { expression } ) => ts.isCallExpression( expression ) && expression.expression.text === callee )
-		.map( ( { expression } ) => `${ scope.expression( expression ) };\n` )
-		.join( '' );
-	scope.calls.forEach( ( method ) => compiler.collect( method, methods ) );
-	return code;
-} ).join( '' );
+const filters = [ ...FILTERS.flatMap( ( filter ) => findCalls( ...filter ) ), ...findAttributeFilters() ]
+	.map( ( call ) => {
+		const scope = new Scope( compiler );
+		const code = `${ scope.expression( call ) };\n`;
+		scope.calls.forEach( ( method ) => compiler.collect( method, methods ) );
+		return code;
+	} )
+	.join( '' );
 
-const blocks = {};
-const unsupported = {};
-blockFiles.forEach( ( block ) => {
-	const { name } = JSON.parse( fs.readFileSync( path.join( libraryDir, block, 'block.json' ), 'utf8' ) );
+/**
+ * Compiles the older versions of a block, which the editor recognizes and updates.
+ *
+ * @return {Array<?string>} Method names, or null for each version that cannot be compiled.
+ */
+function compileDeprecated( name, versions ) {
+	if ( ! versions ) {
+		return [];
+	}
+	while ( ts.isIdentifier( versions ) ) {
+		const [ declaration ] = compiler.getSymbol( versions ).declarations;
+		versions = unwrap( declaration.initializer ?? declaration.expression );
+	}
+	if ( ! ts.isArrayLiteralExpression( versions ) ) {
+		compiler.fail( versions, 'The deprecated versions are not an array' );
+	}
+	return versions.elements.map( ( element, index ) => {
+		const version = unwrap( element );
+		const label = `${ name } (deprecated ${ index + 1 })`;
+		return attempt( label, () => {
+			const method = ts.isIdentifier( version ) ? compiler.resolve( version ).method : compiler.compile( version, `item_${ index + 1 }` );
+			compiler.collect( method ).forEach( ( required ) => methods.add( required ) );
+			return method;
+		} );
+	} );
+}
+
+// Returns null, and remembers the reason, for code that cannot be compiled.
+function attempt( label, callback ) {
 	try {
-		if ( SPECIAL_BLOCKS.includes( name ) ) {
-			throw new Unsupported( 'It does not save its content with a save function' );
-		}
-		const save = findSave( compiler.getSourceFile( `block-library/src/${ getIndex( block ) }` ) );
-		if ( ! save ) {
-			blocks[ name ] = null;
-			return;
-		}
-		const { method } = compiler.resolve( save );
-		compiler.collect( method ).forEach( ( required ) => methods.add( required ) );
-		blocks[ name ] = method;
+		return callback();
 	} catch ( error ) {
 		if ( ! ( error instanceof Unsupported ) ) {
 			throw error;
 		}
-		unsupported[ name ] = error.message;
+		unsupported[ label ] = error.message;
+		return null;
 	}
+}
+
+const blocks = {};
+const deprecated = {};
+const unsupported = {};
+blockFiles.forEach( ( block ) => {
+	const settings = compiler.getSourceFile( `block-library/src/${ getIndex( block ) }` );
+	const { name } = JSON.parse( fs.readFileSync( path.join( libraryDir, block, 'block.json' ), 'utf8' ) );
+	if ( SPECIAL_BLOCKS.includes( name ) ) {
+		return;
+	}
+	attempt( name, () => {
+		const save = findSetting( settings, 'save' );
+		const method = save && compiler.resolve( save ).method;
+		if ( method ) {
+			compiler.collect( method ).forEach( ( required ) => methods.add( required ) );
+		}
+		blocks[ name ] = method;
+		deprecated[ name ] = compileDeprecated( name, findSetting( settings, 'deprecated' ) );
+	} );
 } );
 
+const list = ( names ) => names.map( ( name ) => ( name ? `'${ name }'` : 'null' ) ).join( ', ' );
 const tabs = ( code ) => code.replace( /^(?=.)/gm, '\t' );
 const members = [
 	'const BLOCKS = array(\n' +
 		Object.entries( blocks ).map( ( [ name, method ] ) => `\t'${ name }' => ${ method ? `'${ method }'` : 'null' },\n` ).join( '' ) +
 		');',
+	`const SPECIAL_BLOCKS = array( ${ list( SPECIAL_BLOCKS ) } );`,
+	'const DEPRECATED = array(\n' +
+		Object.entries( deprecated )
+			.filter( ( [ , versions ] ) => versions.length )
+			.map( ( [ name, versions ] ) => `\t'${ name }' => array( ${ list( versions ) } ),\n` )
+			.join( '' ) +
+		');',
 	`protected static function add_filters() {\n${ tabs( filters ) }}`,
 	`protected static function render_native_component( $type = null, $props = null ) {\n\treturn self::${ aliases.render_native_component }( $type, $props );\n}`,
 	`protected static function escape_html( $value = null ) {\n\treturn self::${ aliases.escape_html }( $value );\n}`,
+	`public static function convert_legacy_block( $name, $attributes ) {\n\treturn self::${ aliases.convert_legacy_block }( $name, $attributes );\n}`,
 	...[ ...methods ].sort().map( ( method ) => compiler.methods.get( method ).code ),
 ];
 fs.writeFileSync(
@@ -138,4 +211,5 @@ fs.writeFileSync(
 
 const compiled = Object.values( blocks ).filter( Boolean ).length;
 console.log( `Compiled the save functions of ${ compiled } blocks. ${ Object.values( blocks ).length - compiled } more do not save markup.` );
+console.log( `Compiled ${ Object.values( deprecated ).flat().filter( Boolean ).length } older versions of blocks.` );
 Object.entries( unsupported ).forEach( ( [ name, reason ] ) => console.warn( `Left out ${ name }: ${ reason }.` ) );
