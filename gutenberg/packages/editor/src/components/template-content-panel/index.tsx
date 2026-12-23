@@ -6,7 +6,7 @@ import { store as interfaceStore } from '@wordpress/interface';
 import { unlock } from '../../lock-unlock';
 import { TEMPLATE_POST_TYPE } from '../../store/constants';
 import { store as editorStore } from '../../store';
-import usePostContentBlockTypes from '../provider/use-post-content-block-types';
+import usePostContentBlockIds from '../provider/use-post-content-block-ids';
 
 const { BlockQuickNavigation } = unlock( blockEditorPrivateApis );
 
@@ -17,19 +17,16 @@ function TemplateContentPanelInner( {
 }: {
 	postType: string | null;
 } ) {
-	const postContentBlockTypes = usePostContentBlockTypes();
-
-	const clientIds = useSelect(
-		( select ) => {
-			const { getPostBlocksByName } = unlock( select( editorStore ) );
-			return getPostBlocksByName(
-				TEMPLATE_POST_TYPE === postType
-					? TEMPLATE_PART_BLOCK
-					: postContentBlockTypes
-			);
-		},
-		[ postType, postContentBlockTypes ]
+	const isTemplate = TEMPLATE_POST_TYPE === postType;
+	const postContentBlockIds = usePostContentBlockIds();
+	const templatePartIds = useSelect(
+		( select ) =>
+			unlock( select( editorStore ) ).getPostBlocksByName(
+				TEMPLATE_PART_BLOCK
+			),
+		[]
 	);
+	const clientIds = isTemplate ? templatePartIds : postContentBlockIds;
 
 	const { enableComplementaryArea } = useDispatch( interfaceStore );
 
