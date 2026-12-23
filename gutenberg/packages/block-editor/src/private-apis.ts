@@ -103,6 +103,16 @@ import {
 	patternFilterRules,
 	searchPatterns,
 } from './components/pattern-library';
+import {
+	useBlocksWithEditableFields,
+	useEditableBoundAttributes,
+} from './utils/bound-fields';
+import {
+	BlockEditContextProvider,
+	blockBindingsKey,
+	isInListViewBlockSupportTreeKey,
+	mayDisplayPatternEditingControlsKey,
+} from './components/block-edit/context';
 
 const { getDuotoneFilter } = unlock( globalStylesEnginePrivateApis );
 
@@ -202,4 +212,10 @@ lock( privateApis, {
 	searchPatterns,
 	getPreviewBlocks,
 	patternFilterRules,
+	useBlocksWithEditableFields,
+	useEditableBoundAttributes,
+	BlockEditContextProvider,
+	blockBindingsKey,
+	isInListViewBlockSupportTreeKey,
+	mayDisplayPatternEditingControlsKey,
 } );
