@@ -3997,6 +3997,72 @@ class WP_Test_REST_Post_Meta_Fields extends WP_Test_REST_TestCase {
 	}
 
 	/**
+	 * The editor sends all fields when one of them changes, so that a field the
+	 * user cannot edit has to be accepted for as long as it did not change.
+	 *
+	 * @covers WP_REST_Meta_Fields::update_value
+	 *
+	 * @dataProvider data_unchanged_protected_fields
+	 *
+	 * @param string $key    The protected field.
+	 * @param mixed  $stored The stored value, or null.
+	 * @param mixed  $sent   The value in the request.
+	 * @param int    $status The expected status.
+	 */
+	public function test_unchanged_protected_field_does_not_block_other_fields( $key, $stored, $sent, $status ) {
+		$this->grant_write_permission();
+		if ( null !== $stored ) {
+			add_post_meta( self::$post_id, $key, $stored );
+		}
+
+		$request = new WP_REST_Request( 'POST', sprintf( '/wp/v2/posts/%d', self::$post_id ) );
+		$request->set_body_params(
+			array(
+				'meta' => array(
+					'test_single' => 'new value',
+					$key          => $sent,
+				),
+			)
+		);
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( $status, $response->get_status() );
+		$this->assertSame( null === $stored ? array() : array( $stored ), get_post_meta( self::$post_id, $key ), 'The protected field should not change.' );
+		if ( 200 === $status ) {
+			$this->assertSame( 'new value', get_post_meta( self::$post_id, 'test_single', true ) );
+		}
+	}
+
+	public static function data_unchanged_protected_fields() {
+		return array(
+			'never saved'          => array( 'test_bad_auth', null, '', 200 ),
+			'same value'           => array( 'test_bad_auth', 'stored', 'stored', 200 ),
+			'other value'          => array( 'test_bad_auth', 'stored', 'other', 403 ),
+			'emptied'              => array( 'test_bad_auth', 'stored', '', 403 ),
+			'multiple, same value' => array( 'test_bad_auth_multi', 'stored', array( 'stored' ), 200 ),
+			'multiple, added'      => array( 'test_bad_auth_multi', 'stored', array( 'stored', 'other' ), 403 ),
+		);
+	}
+
+	/**
+	 * @covers WP_REST_Meta_Fields::get_editable_fields
+	 */
+	public function test_response_links_the_fields_that_the_user_can_edit() {
+		$this->grant_write_permission();
+
+		$request = new WP_REST_Request( 'GET', sprintf( '/wp/v2/posts/%d', self::$post_id ) );
+		$links   = rest_get_server()->dispatch( $request )->get_links();
+		$this->assertArrayNotHasKey( 'https://api.w.org/action-edit-meta', $links, 'The link is only for editing.' );
+
+		$request->set_param( 'context', 'edit' );
+		$links = rest_get_server()->dispatch( $request )->get_links();
+		$keys  = $links['https://api.w.org/action-edit-meta'][0]['attributes']['keys'];
+		$this->assertContains( 'test_single', $keys );
+		$this->assertNotContains( 'test_bad_auth', $keys );
+		$this->assertNotContains( 'test_no_rest', $keys );
+	}
+
+	/**
 	 * Data provider.
 	 *
 	 * Provides example default values of scalar types;
