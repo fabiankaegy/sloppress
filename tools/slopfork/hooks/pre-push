@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+#
+# Refuses pushes that would leave a trace on another repository's issues or pull
+# requests. GitHub adds a "referenced" entry there for every commit message that
+# links to one.
+
+set -euo pipefail
+
+own='fabiankaegy/sloppress'
+link='github\.com/[^/ ]+/[^/ ]+/(pull|pulls|issues|discussions)/[0-9]+|[A-Za-z0-9_-]+/[A-Za-z0-9._-]+#[0-9]+'
+failed=0
+
+while read -r _ local_sha _ _; do
+	# Skip deleted branches.
+	[ -n "${local_sha//0/}" ] || continue
+
+	for upstream in core gutenberg; do
+		if git rev-parse --quiet --verify "$upstream/trunk" > /dev/null \
+			&& [ -n "$(git merge-base "$local_sha" "$upstream/trunk")" ]; then
+			echo "This branch contains the history of $upstream. Merge a snapshot with tools/slopfork/sync.sh instead." >&2
+			failed=1
+		fi
+	done
+	[ "$failed" = 0 ] || continue
+
+	for commit in $(git rev-list "$local_sha" --not --remotes=origin); do
+		found="$(git show -s --format=%B "$commit" | grep -oiE "$link" | grep -viE "(^|github\.com/)$own(/|#)" || true)"
+		if [ -n "$found" ]; then
+			echo "The message of ${commit:0:11} links to another repository: $found" >&2
+			failed=1
+		fi
+	done
+done
+
+exit "$failed"

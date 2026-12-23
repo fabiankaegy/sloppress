@@ -13,7 +13,7 @@ I'm [Fabian](https://github.com/fabiankaegy). I contribute to WordPress core and
 ## How it works
 
 - **One codebase.** Core and Gutenberg live and build together here, because most features need changes to the REST API and the editor at the same time. Gutenberg's source is in [`gutenberg/`](../gutenberg).
-- **Agents keep it in sync.** The goal is that upstream's `trunk` branches are merged in every night, and that Claude resolves the conflicts.
+- **Agents keep it in sync.** Every day, Claude merges in upstream's `trunk` branches, resolves the conflicts, and ports the PHP that Gutenberg needs before core has it.
 - **Features just get merged.** I build with coding agents, and merge without the review and compatibility promises that upstream has to make.
 
 [FORK.md](../FORK.md) lists every difference from upstream, and explains how the sync works.

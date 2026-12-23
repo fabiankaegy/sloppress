@@ -63,12 +63,15 @@ if [ -n "$(git status --porcelain)" ] || git rev-parse --quiet --verify MERGE_HE
 	exit 1
 fi
 
+# Refuses pushes that link to upstream. Git runs it from the top of each worktree.
+git config core.hooksPath tools/slopfork/hooks
+
 remote core https://github.com/WordPress/wordpress-develop.git
 remote gutenberg https://github.com/WordPress/gutenberg.git
 
 case "$(git branch --show-current)" in
 	sync/*) ;;
-	*) git switch --quiet --create "sync/$(date -u +%Y-%m-%d)" ;;
+	*) git switch --quiet --create "sync/$(date -u +%Y-%m-%d-%H%M)" ;;
 esac
 
 # Without `no-renames`, git pairs the generated files we do not track with their
