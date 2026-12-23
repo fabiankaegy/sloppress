@@ -25,14 +25,11 @@ import { useDispatch, useSelect } from '@wordpress/data';
 import { useCallback, useEffect, useMemo, useState } from '@wordpress/element';
 import { privateApis as editorPrivateApis } from '@wordpress/editor';
 import { __, sprintf } from '@wordpress/i18n';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, MouseEvent } from 'react';
 import { drawerRight, listView, moreVertical } from '@wordpress/icons';
 import { addQueryArgs } from '@wordpress/url';
 import { unlock } from '@wordpress/routes-lock-unlock';
-import { QuickEditModal } from '../post-list/quick-edit-modal';
 import type { ViewListEntry } from '../post-list/view-utils';
-// The styles of the quick edit modal.
-import '../post-list/style.scss';
 import { PostDate } from './date-field';
 import { EmptyTrash } from './empty-trash';
 import {
@@ -40,6 +37,7 @@ import {
 	getColumnTaxonomies,
 	getEntrySearch,
 	getListQuery,
+	getQuickEditForm,
 	getStatus,
 	getViewParams,
 	isSortedByRelevance,
@@ -51,6 +49,8 @@ import {
 	usePluginActions,
 	usePluginRows,
 } from './plugin-content';
+import PostDrawer from './post-drawer';
+import QuickEditDrawer from './quick-edit-drawer';
 import type { ScreenData } from './screen-data';
 import {
 	getListActions,
@@ -173,6 +173,17 @@ function PostList( {
 			} ),
 	} );
 
+	// Closes the post without an ID.
+	const openPost = useCallback(
+		( edit?: string, options?: { replace: boolean } ) =>
+			void navigate( {
+				to: '/edit.php',
+				search: { ...search, edit } as ListSearch,
+				...options,
+			} ),
+		[ navigate, search ]
+	);
+
 	const query = useMemo(
 		() => getListQuery( view, viewParams.defaultView, screen, taxonomies ),
 		[ view, viewParams, screen, taxonomies ]
@@ -199,6 +210,7 @@ function PostList( {
 		posts,
 		columnTaxonomies
 	);
+	const isLoading = isResolving || ! hasResolved || ! hasNames;
 
 	const showsPluginColumn = screen.columns.some( ( { id } ) =>
 		view.fields?.includes( id )
@@ -280,15 +292,25 @@ function PostList( {
 	const quickEdit = useMemo(
 		(): Action< Post > => ( {
 			id: 'quick-edit',
-			label: ( items ) =>
-				items.length > 1 ? __( 'Bulk edit' ) : __( 'Quick edit' ),
+			label: ( items ) => {
+				if ( items.length > 1 ) {
+					return __( 'Bulk edit' );
+				}
+				return screen.usesForm ? __( 'Edit' ) : __( 'Quick edit' );
+			},
 			icon: drawerRight,
 			isPrimary: true,
 			supportsBulk: true,
 			isEligible: ( item ) => ! isTrashed( item ),
-			callback: ( items ) => setQuickEditIds( items.map( getItemId ) ),
+			callback: ( items ) => {
+				if ( screen.usesForm && items.length === 1 ) {
+					openPost( getItemId( items[ 0 ] ) );
+				} else {
+					setQuickEditIds( items.map( getItemId ) );
+				}
+			},
 		} ),
-		[]
+		[ screen.usesForm, openPost ]
 	);
 	const actions = useMemo(
 		(): Action< Post >[] => [
@@ -322,29 +344,8 @@ function PostList( {
 		callback: () => window.location.assign( screen.classicUrl ),
 	} );
 
-	// The title comes first, like in the classic quick edit. The editor shows it
-	// elsewhere, so its form does not have it. The featured image needs the media
-	// library, whose scripts are not on this screen.
 	const quickEditForm = useMemo(
-		() =>
-			config.form && {
-				...config.form,
-				fields: [
-					{
-						id: 'title',
-						layout: {
-							type: 'regular' as const,
-							labelPosition: 'top' as const,
-						},
-					},
-					...( config.form.fields ?? [] ).filter(
-						( field ) =>
-							! [ 'title', 'featured_media' ].includes(
-								typeof field === 'string' ? field : field.id
-							)
-					),
-				],
-			},
+		() => config.form && getQuickEditForm( config.form ),
 		[ config.form ]
 	);
 
@@ -373,6 +374,23 @@ function PostList( {
 		label,
 		href: url,
 	} ) );
+
+	// The links lead to the page of the post, for a new tab for example.
+	const getLinkHandler = ( id: string ) =>
+		screen.usesForm
+			? ( event: MouseEvent ) => {
+					if (
+						event.metaKey ||
+						event.ctrlKey ||
+						event.shiftKey ||
+						event.altKey
+					) {
+						return;
+					}
+					event.preventDefault();
+					openPost( id );
+				}
+			: undefined;
 
 	return (
 		<Page
@@ -409,6 +427,7 @@ function PostList( {
 							variant="primary"
 							size="compact"
 							href={ screen.newUrl }
+							onClick={ getLinkHandler( 'new' ) }
 						>
 							{ postTypeObject?.labels?.add_new_item }
 						</WCButton>
@@ -475,7 +494,7 @@ function PostList( {
 					} )
 				}
 				actions={ actions }
-				isLoading={ isResolving || ! hasResolved || ! hasNames }
+				isLoading={ isLoading }
 				paginationInfo={ { totalItems, totalPages } }
 				defaultLayouts={ viewParams.defaultLayouts }
 				getItemId={ getItemId }
@@ -491,6 +510,7 @@ function PostList( {
 							post: item.id,
 							action: 'edit',
 						} ) }
+						onClick={ getLinkHandler( getItemId( item ) ) }
 					>
 						{ props.children }
 					</a>
@@ -504,13 +524,22 @@ function PostList( {
 				}
 			/>
 			{ headerModal }
-			{ quickEditIds.length > 0 && (
-				<QuickEditModal
+			{ quickEditForm && (
+				<QuickEditDrawer
 					postType={ postType }
-					postId={ quickEditIds }
-					closeModal={ () => setQuickEditIds( [] ) }
+					postIds={ quickEditIds }
+					form={ quickEditForm }
+					isListLoading={ isLoading }
+					onClose={ () => setQuickEditIds( [] ) }
 					onSave={ refreshCounts }
-					quickEditForm={ quickEditForm }
+				/>
+			) }
+			{ screen.usesForm && (
+				<PostDrawer
+					postType={ postType }
+					postId={ search.edit }
+					onOpenPost={ openPost }
+					onSave={ refreshCounts }
 				/>
 			) }
 		</Page>

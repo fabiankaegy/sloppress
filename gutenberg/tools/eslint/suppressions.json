@@ -2467,11 +2467,6 @@
 			"count": 1
 		}
 	},
-	"routes/admin-post-list/stage.tsx": {
-		"@wordpress/no-non-module-stylesheet-imports": {
-			"count": 1
-		}
-	},
 	"routes/post-list/stage.tsx": {
 		"@wordpress/no-non-module-stylesheet-imports": {
 			"count": 1

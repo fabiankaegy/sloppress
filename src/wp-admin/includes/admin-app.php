@@ -152,6 +152,13 @@ function wp_admin_app_post_list_init( $post_type ) {
 	add_filter( 'admin-app-wp-admin_boot_dependencies', 'wp_admin_app_post_list_modules' );
 	add_filter( 'script_module_data_@wordpress/boot', 'wp_admin_app_boot_data' );
 
+	// The form that opens over the list has images and rich text.
+	if ( wp_post_type_uses_form( $post_type ) ) {
+		wp_enqueue_media();
+		wp_enqueue_script( 'wp-format-library' );
+		wp_enqueue_style( 'wp-editor' );
+	}
+
 	// Finds the posts that the list shows first, to add what plugins add to them.
 	$GLOBALS['wp_admin_app_ids'] = array();
 	add_filter(
@@ -402,6 +409,7 @@ function wp_admin_app_post_list_data( $post_type ) {
 		'statuses'      => implode( ',', wp_admin_app_get_all_statuses() ),
 		'isLarge'       => array_sum( (array) wp_count_posts( $post_type ) ) > 100000,
 		'filters'       => wp_admin_app_get_taxonomy_filters( $post_type ),
+		'usesForm'      => wp_is_new_post_form( $post_type ),
 		'rows'          => (object) ( $table->has_rows() ? $table->get_rows( $GLOBALS['wp_admin_app_ids'] ) : array() ),
 		'terms'         => (object) wp_admin_app_get_term_names( $post_type, $GLOBALS['wp_admin_app_ids'] ),
 	);
