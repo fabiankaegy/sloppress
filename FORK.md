@@ -175,3 +175,22 @@ A field of a post can be shown and edited without a custom block. A core block i
 **When syncing:** A new control that writes to the block with `updateBlockAttributes` instead of `setAttributes` gets around the lock. Hide it when the parent of the block is `disabled`.
 
 **Tests:** `tests/phpunit/tests/block-supports/emptyFieldsVisibility.php`, `tests/phpunit/tests/rest-api/rest-post-meta-fields.php`, `tests/e2e/specs/template-fields.test.js`, `block-editor/src/utils/test/bound-fields.jsdom.test.ts`, `block-editor/src/components/block-visibility/test/utils.ts`, and `editor/src/bindings/test/post-meta.jsdom.test.ts`.
+
+### Edit posts without content in a form
+
+A post type without `editor` support has no content to write, only fields. Its posts are edited in a form at the usual `post.php` and `post-new.php` addresses, and not in the classic screen. Registering the meta is enough to get the form.
+
+- Registered meta with `show_in_rest` and a `label` becomes the field `meta.<name>`. Its REST API schema decides the control and the validation. The label is the opt-in, so meta that a block or plugin edits stays out. This is for every post type with `custom-fields` support, so a plugin can put the fields into other forms too.
+- The form is the `form` of the view configuration. Entries with the `card` layout are the main column, and all others are the settings next to it. Meta that a plugin has not placed goes into a last card, "Details".
+- The classic screen stays for any post type that something is added to: a meta box, or output on one of the hooks of that screen. Nothing that a plugin shows there may get lost. The `use_post_form` filter overrides the decision.
+- A draft can be saved while required fields are empty. Publishing and submitting for review need them.
+- A number that nobody entered is empty, and not 0. For that, meta with a label is `null` in the `edit` context when nothing is stored and it has no default. Numbers show without thousands separators, because many are a year or an ID.
+- Meta that the user cannot edit is read-only, from the link `https://api.w.org/action-edit-meta`.
+
+**PHP:** `src/wp-includes/post-form.php` has the fields and the form, and `view-config.php` calls it in two lines. `src/wp-admin/includes/post-form.php` has the screen. In `class-wp-rest-meta-fields.php`, `null` is accepted for a field without a stored value.
+
+**JavaScript:** The screen is `routes/post-form/`, and the form is `editor/src/components/post-record-form/`, which the drawer and the block editor use too. In DataViews, `compact` also works for the `date` control. A `Breadcrumb` of `@wordpress/ui` shows its first items again when there is space. The page template of `wp-build` has the filter `<page>-wp-admin_is_current_page`, which lets a page render at another address.
+
+**When syncing:** If core adds a meta box or a callback to the classic screen, add it to the lists in `wp_has_custom_post_screen_output()`. Otherwise every post type falls back to the classic screen.
+
+**Tests:** `tests/phpunit/tests/postForm.php`, `tests/phpunit/tests/rest-api/rest-post-meta-fields.php`, `tests/e2e/specs/post-form.test.js`, and `dataviews/src/components/dataform-controls/test/date.jsdom.test.tsx`.

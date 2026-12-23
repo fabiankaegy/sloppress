@@ -281,13 +281,13 @@ export type EditConfigText = {
 };
 
 /**
- * Edit configuration for datetime controls.
+ * Edit configuration for date and datetime controls.
  */
 export type EditConfigDatetime = {
 	/**
 	 * The control to render.
 	 */
-	control: 'datetime';
+	control: 'date' | 'datetime';
 	/**
 	 * Whether to render a compact version without the calendar widget.
 	 */
@@ -295,13 +295,16 @@ export type EditConfigDatetime = {
 };
 
 /**
- * Edit configuration for other control types (excluding 'text', 'textarea', and 'datetime').
+ * Edit configuration for other control types (excluding 'text', 'textarea', 'date', and 'datetime').
  */
 export type EditConfigGeneric = {
 	/**
 	 * The control to render.
 	 */
-	control: Exclude< FieldTypeName, 'text' | 'textarea' | 'datetime' >;
+	control: Exclude<
+		FieldTypeName,
+		'text' | 'textarea' | 'date' | 'datetime'
+	>;
 };
 
 /**
@@ -869,7 +872,7 @@ export type DataFormControlProps< Item > = {
 		rows?: number;
 		/**
 		 * Whether to render a compact version without the calendar widget
-		 * (datetime control).
+		 * (date and datetime controls).
 		 */
 		compact?: boolean;
 		/**
