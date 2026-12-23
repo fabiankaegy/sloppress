@@ -105,3 +105,13 @@ Any block can be rendered by a React component: `"component": "file:./view.jsx"`
 - **PHP:** `Blocks.php` renders blocks, and `Html.php` converts HTML and reads the attributes that are only in it, in `src/wp-includes/react/src/`. When `WP_Block::render()` changes how it renders inner blocks, update `Blocks::render_inner()`.
 - **Interactivity API:** `react-islands.ts` in `gutenberg/packages/interactivity/src/` keeps it away from what React renders. `vdom.ts` and `hydration.ts` call it.
 - **Tests:** `tests/phpunit/tests/react/blocks.php` renders all fixtures of Gutenberg's blocks in a component. `tests/e2e/specs/react-server.test.js` tests it in the browser.
+
+### Client navigation with React components
+
+There is one router, `core/router`. It fetches a page once, and updates PHP blocks and React components from it, so that a query can paginate no matter which of its blocks are React. Components can navigate with `useNavigation()`. `tools/slopfork/react/README.md` has the details.
+
+- **React in a router region:** For Preact, everything that belongs to React is one component, `ReactIsland` in `react-islands.ts`. Its place and the keys around it decide whether React keeps, updates or removes what is there. The data is in `#wp-react-data` of the new page.
+- **A router region in React:** React replaces it, not Preact. `Html.php` puts the component `Interactive` around elements with directives. `react-elements.ts` starts and stops their directives when React adds, changes or removes them. The names of islands have to be the same on all pages.
+- **Router:** `gutenberg/packages/interactivity-router/src/assets/react.ts`, which `index.ts` calls when it prepares and shows a page. It also loads React when the first page had none.
+- **`inherited-context.ts`:** Has the context from `hooks.tsx`, because `vdom.ts` must not load the directives.
+- **Tests:** `react-islands.jsdom.test.ts` and `react.jsdom.test.ts` in the two packages, and "Client navigation" in `tests/e2e/specs/react-server.test.js`.

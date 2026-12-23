@@ -3,13 +3,13 @@
 import {
 	h as createElement,
 	options,
-	createContext,
 	cloneElement,
 	type ComponentChildren,
 	type VNode,
 	type Context,
 } from 'preact';
 import { useRef, useCallback, useContext } from 'preact/hooks';
+import { context } from './inherited-context';
 import { store, stores, universalUnlock } from './store';
 import {
 	warn,
@@ -114,12 +114,6 @@ interface DirectivesProps {
 	originalProps: any;
 	previousScope?: Scope;
 }
-
-// Main context.
-const context = createContext< any >( {
-	client: Object.create( null ),
-	server: Object.create( null ),
-} );
 
 // WordPress Directives. Looked up by directive names from the markup, so they
 // have no prototype.

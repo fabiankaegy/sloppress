@@ -213,8 +213,50 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 		$button = '<!-- wp:test/client --><!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph --><!-- /wp:test/client -->';
 		$html   = do_blocks( "<!-- wp:test/client --><!-- wp:group --><div class=\"wp-block-group\">$button</div><!-- /wp:group --><!-- /wp:test/client -->" );
 		$this->assertSame( 1, preg_match_all( '/<!--wp-react:/', $html ) );
-		$this->assertMatchesRegularExpression( '~^<!--wp-react:(r\d+-)--><button class="wp-block-test-client"><div class="wp-block-group">.*<button class="wp-block-test-client"><p class="wp-block-paragraph">Text</p></button></div></div></button><!--/&--><!--/wp-react:\1-->$~', $html );
+		$this->assertMatchesRegularExpression( '~^<!--wp-react:(test-client-\d+-)--><button class="wp-block-test-client"><div class="wp-block-group">.*<button class="wp-block-test-client"><p class="wp-block-paragraph">Text</p></button></div></div></button><!--/&--><!--/wp-react:\1-->$~', $html );
 		$this->assertTrue( wp_script_is( 'wp-react-server' ) );
+	}
+
+	/** Returns what the browser gets for the only component on the page. */
+	private function get_island(): array {
+		$footer = get_echo( array( 'WordPress\React\Page', 'print_footer' ) );
+		$this->assertSame( 1, preg_match( '~id="wp-react-data" type="application/json">(.*?)</script>~s', $footer, $data ) );
+		return array_values( json_decode( $data[1], true )['islands'] )[0];
+	}
+
+	public function test_react_knows_the_elements_of_the_interactivity_api() {
+		$wrap = static fn ( $content ) => "<div data-wp-interactive=\"test\"><ul><li data-wp-key=\"a\">$content</li><li data-wp-key=\"b\">b</li></ul></div><div><i>plain</i><b data-wp-interactive=\"test\">d</b></div>";
+		add_filter( 'render_block_core/group', $wrap );
+		get_echo( array( 'WordPress\React\Page', 'print_footer' ) );
+		$content = '<!-- wp:test/client --><!-- wp:group --><div class="wp-block-group"><!-- wp:test/client /--></div><!-- /wp:group --><!-- /wp:test/client -->';
+		$html    = do_blocks( $content );
+		$rows    = $this->get_island()['rows'];
+		$this->assertStringContainsString( '<div data-wp-interactive="test"><ul><li data-wp-key="a">', $html );
+		$this->assertStringContainsString( '<div><i>plain</i><b data-wp-interactive="test">d</b></div>', $html );
+		$this->assertStringContainsString( ',[],"Interactive"]', $rows );
+		$this->assertStringContainsString( ',[],"Slot"]', $rows );
+		$this->assertStringContainsString( '"li",".b"', $rows, 'React uses the keys.' );
+		$this->assertSame( 2, preg_match_all( '/"version":"(\w+)"/', $rows, $versions ) );
+
+		do_blocks( $content );
+		preg_match_all( '/"version":"(\w+)"/', $this->get_island()['rows'], $again );
+		remove_filter( 'render_block_core/group', $wrap );
+		$this->assertSame( $versions, $again, 'The same HTML does not start again.' );
+	}
+
+	public function test_interactive_blocks_do_not_need_react() {
+		$accordion = '<!-- wp:accordion --><div role="group" class="wp-block-accordion"><!-- wp:accordion-item --><div class="wp-block-accordion-item"><!-- wp:accordion-heading --><h3 class="wp-block-accordion-heading"><button type="button" class="wp-block-accordion-heading__toggle"><span class="wp-block-accordion-heading__toggle-title">A</span></button></h3><!-- /wp:accordion-heading --><!-- wp:accordion-panel --><div role="region" class="wp-block-accordion-panel"></div><!-- /wp:accordion-panel --></div><!-- /wp:accordion-item --></div><!-- /wp:accordion -->';
+		$html      = do_blocks( "<!-- wp:test/outer -->$accordion<!-- /wp:test/outer -->" );
+		$this->assertStringContainsString( 'data-wp-interactive', $html );
+		$this->assertStringNotContainsString( '<!--wp-react:', $html );
+	}
+
+	public function test_components_keep_the_client_navigation() {
+		$get = static fn ( $name ) => WP_Block_Type_Registry::get_instance()->get_registered( $name )->supports['interactivity'];
+		$this->assertSame( array( 'clientNavigation' => true ), $get( 'test/client' ) );
+		unregister_block_type( 'test/client' );
+		register_block_type( 'test/client', array( 'supports' => array( 'interactivity' => array( 'clientNavigation' => false ) ) ) );
+		$this->assertSame( array( 'clientNavigation' => false ), $get( 'test/client' ) );
 	}
 
 	public function test_filters_see_the_block() {

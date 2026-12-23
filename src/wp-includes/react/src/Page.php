@@ -28,6 +28,9 @@ final class Page {
 	/** Whether the browser sent a form without JavaScript, so that nothing can replace what comes first. */
 	private static bool $has_no_scripts = false;
 
+	/** @var array<string, int> How many trees there are, by the name of the app or block. */
+	private static array $counts = array();
+
 	/** Whether a server function wants its app to render again. */
 	private static bool $refresh = false;
 
@@ -122,7 +125,7 @@ final class Page {
 			self::respond();
 		}
 		$element = self::element( $name, $props );
-		return Blocks::is_inside() ? Blocks::slot( $name, static fn (): Element => $element ) : self::island( $element, array( 'app', $name, $props ), array( $name ) );
+		return Blocks::is_inside() ? Blocks::slot( $name, static fn (): Element => $element ) : self::island( $element, $name, array( 'app', $name, $props ), array( $name ) );
 	}
 
 	/**
@@ -132,11 +135,12 @@ final class Page {
 	 * Instead, comments tell the browser where it starts and ends.
 	 *
 	 * @param mixed        $node
+	 * @param string       $name   The app or the block.
 	 * @param array        $source How to render it again. See `tree()`.
 	 * @param list<string> $names  The apps that it needs, apart from those of blocks in it.
 	 */
-	public static function island( mixed $node, array $source, array $names = array() ): string {
-		$prefix     = wp_unique_id( 'r' ) . '-';
+	public static function island( mixed $node, string $name, array $source, array $names = array() ): string {
+		$prefix     = self::prefix( $name );
 		$app        = App::render( $node, array( 'separateHead' => true ) + self::options( $prefix ) );
 		$html       = self::protect( $app['html'] );
 		$has_client = null !== $app['rows'] && ! self::$is_response && ! is_feed() && ! doing_filter( 'get_the_excerpt' ) && ! wp_is_serving_rest_request();
@@ -152,6 +156,17 @@ final class Page {
 		return "<!--wp-react:$prefix-->$html<!--/&--><!--/wp-react:$prefix-->";
 	}
 
+	/** Returns what identifies a tree. It is the same on the next page, so that the tree can stay when the browser goes there. */
+	private static function prefix( string $name ): string {
+		self::$counts[ $name ] = ( self::$counts[ $name ] ?? 0 ) + 1;
+		return strtr( $name, '/', '-' ) . '-' . self::$counts[ $name ] . '-';
+	}
+
+	/** The address of the page, as the browser has it. */
+	public static function url(): string {
+		return set_url_scheme( 'http://' . wp_unslash( $_SERVER['HTTP_HOST'] ?? '' ) . wp_unslash( $_SERVER['REQUEST_URI'] ?? '/' ) );
+	}
+
 	/** Block themes render blocks before `<head>`. Otherwise, the rest is in the footer. */
 	public static function print_head(): void {
 		echo implode( '', array_keys( self::$head, true, true ) );
@@ -161,8 +176,20 @@ final class Page {
 	public static function print_footer(): void {
 		self::print_head();
 		if ( self::$islands ) {
+			$scripts = array( self::SCRIPT );
+			foreach ( self::$apps as $app ) {
+				array_push( $scripts, ...( isset( $app['has_texts'] ) ? $app['scripts'] : array() ) );
+			}
+			for ( $index = 0; $index < count( $scripts ); $index++ ) {
+				$scripts = array_values( array_unique( array( ...$scripts, ...( wp_scripts()->registered[ $scripts[ $index ] ]->deps ?? array() ) ) ) );
+			}
+			$data = array(
+				'url'     => self::url(),
+				'scripts' => $scripts, // The browser can come here from a page without React.
+				'islands' => self::$islands,
+			);
 			wp_print_inline_script_tag(
-				wp_json_encode( self::$islands, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ),
+				wp_json_encode( $data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ),
 				array(
 					'type' => 'application/json',
 					'id'   => 'wp-react-data',
@@ -177,10 +204,12 @@ final class Page {
 		if ( self::$response ) {
 			self::respond();
 		}
-		$prefix = wp_unique_id( 'r' ) . '-';
+		$prefix = self::prefix( $name );
 		$node   = self::element( $name, $props );
-		$data   = wp_json_encode( (object) ( array( 'prefix' => $prefix ) + self::token( array( $name ), array( 'app', $name, $props ), $prefix ) ), JSON_HEX_TAG | JSON_UNESCAPED_SLASHES );
+		$data   = wp_json_encode( (object) ( array( 'prefix' => $prefix, 'url' => self::url() ) + self::token( array( $name ), array( 'app', $name, $props ), $prefix ) ), JSON_HEX_TAG | JSON_UNESCAPED_SLASHES );
 		self::enqueue( $name, true );
+		// The browser cannot replace a document with parts of another one.
+		wp_interactivity_config( 'core/router', array( 'clientNavigationDisabled' => true ) );
 		remove_action( 'wp_footer', 'the_block_template_skip_link' ); // This is not a block template.
 		$capture = static function ( \Closure $callback ): string {
 			ob_start();
@@ -206,11 +235,11 @@ final class Page {
 					wp_scripts()->add_data( self::SCRIPT, 'strategy', false );
 					return wp_get_inline_script_tag( 'window.__wpReactApp=' . $data ) . $capture( static fn (): array => wp_scripts()->do_items( array( ...self::$apps[ $name ]['scripts'], self::SCRIPT ) ) );
 				},
-				'footer'  => static function () use ( $capture ): string {
+				'footer'  => static function () use ( $capture, $prefix ): string {
 					foreach ( Blocks::take_apps() as $name ) {
 						self::enqueue( $name, true );
 					}
-					return $capture( wp_footer( ... ) );
+					return "<!--/wp-react:$prefix-->" . $capture( wp_footer( ... ) );
 				},
 			) + self::options( $prefix )
 		);

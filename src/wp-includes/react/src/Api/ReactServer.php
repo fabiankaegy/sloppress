@@ -6,16 +6,17 @@ namespace WordPress\React\Api;
 
 use WordPress\React\Flight\{ClientReference, ServerReference};
 use WordPress\React\{Blocks, Page};
-use WordPress\React\JS\{Arr, Func, Rt};
+use WordPress\React\JS\{Arr, Func, Interop, Obj, Rt};
 
 /** The exports of `@wordpress/react-server`. The build adds `client()`, `reference()` and `server()`, for `"use client"` and `"use server"`. */
 final class ReactServer {
 	public const METHODS = array(
-		'Blocks'    => 1,
-		'client'    => 2,
-		'reference' => 1,
-		'refresh'   => 0,
-		'server'    => 3,
+		'Blocks'        => 1,
+		'client'        => 2,
+		'reference'     => 1,
+		'refresh'       => 0,
+		'server'        => 3,
+		'useNavigation' => 0,
 	);
 
 	public static function constants(): array {
@@ -41,6 +42,19 @@ final class ReactServer {
 	/** Renders the app again after the current server function, so that the browser shows what it changed. */
 	public static function refresh(): void {
 		Page::refresh();
+	}
+
+	/** Client components can only navigate in the browser. */
+	public static function useNavigation(): Obj { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName -- This is the name in JavaScript.
+		$browser_only = static fn (): never => Rt::fail( 'Error', 'Pages can only change in the browser, for example in an event handler or an effect.' );
+		return Interop::toJs(
+			array(
+				'url'       => Page::url(),
+				'isPending' => false,
+				'navigate'  => $browser_only,
+				'prefetch'  => $browser_only,
+			)
+		);
 	}
 
 	/** Lets the browser call an export of a module with server functions. */

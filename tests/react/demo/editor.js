@@ -13,5 +13,6 @@
 		save,
 	} );
 	blocks.registerBlockType( 'react-demo/next-tab', { edit: () => h( 'span', useBlockProps(), 'Next →' ), save: () => null } );
+	blocks.registerBlockType( 'react-demo/posts', { edit: () => h( 'p', useBlockProps(), 'A list of posts with a search' ), save: () => null } );
 	blocks.registerBlockType( 'react-demo/likes', { edit: () => h( 'span', useBlockProps(), '♥ likes' ), save: () => null } );
 } )( window.wp );

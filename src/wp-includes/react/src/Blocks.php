@@ -69,8 +69,8 @@ final class Blocks {
 	/** The component replaces everything that the block did on the site before. */
 	public static function args( array $args, string $name ): array {
 		if ( isset( self::$components[ $name ] ) ) {
-			unset( $args['supports']['interactivity'] );
-			$args = array(
+			$args['supports']['interactivity'] = array( 'clientNavigation' => $args['supports']['interactivity']['clientNavigation'] ?? true );
+			$args                              = array(
 				'render_callback'        => self::render( ... ),
 				'skip_inner_blocks'      => true,
 				'view_script_handles'    => array(),
@@ -234,6 +234,7 @@ final class Blocks {
 		$html = Page::island(
 			self::nodes( $html ),
 			// Inner blocks get everything that the blocks around them provide.
+			$block->name,
 			array( 'blocks', $block->parsed_block, \Closure::bind( static fn (): array => $block->available_context, null, \WP_Block::class )(), self::$was_in_content || doing_filter( 'the_content' ) )
 		);
 		self::set_post( $post );

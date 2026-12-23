@@ -4,7 +4,7 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\Flight;
 
-use WordPress\React\Api\React;
+use WordPress\React\Api\{Interactivity, React};
 use WordPress\React\{Context, Element, ForwardRef, Lazy, Memo, Modules, Suspend};
 use WordPress\React\JS\{Arr, AsyncGen, BigInt, DateObj, Err, FormData, Func, Interop, Json, Loop, MapObj, Nil, Obj, Promise, Rt, SetObj, Sym};
 use WordPress\React\Server\{RenderError, Request as ClientRequest};
@@ -819,10 +819,14 @@ final class Request {
 	private function client_reference( ClientReference $reference, bool $is_type ): string {
 		$key = "client $reference->module#$reference->export";
 		if ( ! isset( $this->shared[ $key ] ) ) {
-			$this->has_clients    = true;
-			$url                  = Modules::client_url( $reference->module );
-			$module               = $this->import_string( $reference->module );
-			$row                  = "[$module,[$module," . $this->import_string( $url ) . '],' . $this->import_string( $reference->export ) . ']';
+			$module = $this->import_string( $reference->module );
+			$files  = '[]';
+			// This one is in the runtime. Without other components, the HTML does not need React.
+			if ( Interactivity::MODULE !== $reference->module ) {
+				$this->has_clients = true;
+				$files             = "[$module," . $this->import_string( Modules::client_url( $reference->module ) ) . ']';
+			}
+			$row                  = "[$module,$files," . $this->import_string( $reference->export ) . ']';
 			$this->shared[ $key ] = $this->next_id++;
 			$this->imports       .= dechex( $this->shared[ $key ] ) . ":I$row\n";
 		}
