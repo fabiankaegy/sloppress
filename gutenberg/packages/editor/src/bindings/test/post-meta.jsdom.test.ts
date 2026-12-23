@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { RichTextData } from '@wordpress/rich-text';
 import { lock, unlock } from '../../lock-unlock';
 import postMetaBindings from '../post-meta';
-import type { BindingSelect, PostMetaContext } from '../types';
+import type { BindingDispatch, BindingSelect, PostMetaContext } from '../types';
 
 vi.hoisted( () => globalThis.wpVitest.mockMatchMedia() );
 
@@ -91,6 +92,46 @@ describe( 'post-meta bindings', () => {
 		it( 'should rely on the post when there is no list', () => {
 			expect( canEdit( 'movie_field' ) ).toBe( true );
 		} );
+	} );
+
+	it( 'should not show the label of a field that is empty', () => {
+		const store = {
+			getEditedEntityRecord: () => ( { meta: { movie_year: null } } ),
+		};
+		lock( store, {
+			getRegisteredPostMeta: () => ( {
+				movie_year: { title: 'Year', default: 0, type: 'integer' },
+			} ),
+		} );
+		expect(
+			postMetaBindings.getValues( {
+				select: ( () => store ) as unknown as BindingSelect,
+				context: { postType: 'movie', postId: 123 },
+				bindings: { content: { args: { key: 'movie_year' } } },
+			} )
+		).toEqual( { content: undefined } );
+	} );
+
+	it.each( [
+		[ 'Atomic &amp; Sons', 'Atomic & Sons' ],
+		[ RichTextData.fromPlainText( 'Atomic & Sons' ), 'Atomic & Sons' ],
+		[ 'Type &amp;copy; for &lt;b&gt;', 'Type &amp;copy; for &lt;b&gt;' ],
+		[ 7, 7 ],
+	] )( 'should store the text "%s" as "%s"', ( newValue, stored ) => {
+		const editEntityRecord = vi.fn();
+		postMetaBindings.setValues( {
+			dispatch: ( () => ( {
+				editEntityRecord,
+			} ) ) as unknown as BindingDispatch,
+			context: { postType: 'movie', postId: 123 },
+			bindings: { content: { args: { key: 'movie_field' }, newValue } },
+		} );
+		expect( editEntityRecord ).toHaveBeenCalledWith(
+			'postType',
+			'movie',
+			123,
+			{ meta: { movie_field: stored } }
+		);
 	} );
 
 	describe( 'when no postId is provided in context', () => {
