@@ -7,6 +7,11 @@ test.describe( 'Template Part', () => {
 		await requestUtils.deleteAllTemplates( 'wp_template_part' );
 	} );
 
+	test.beforeEach( async ( { requestUtils } ) => {
+		// The Write or Design mode is remembered.
+		await requestUtils.resetPreferences();
+	} );
+
 	test.afterEach( async ( { requestUtils } ) => {
 		await requestUtils.deleteAllTemplates( 'wp_template' );
 		await requestUtils.deleteAllTemplates( 'wp_template_part' );
@@ -14,6 +19,7 @@ test.describe( 'Template Part', () => {
 
 	test.afterAll( async ( { requestUtils } ) => {
 		await requestUtils.activateTheme( 'twentytwentyone' );
+		await requestUtils.resetPreferences();
 	} );
 
 	test( 'can create template parts via the block placeholder start blank option', async ( {
@@ -454,9 +460,9 @@ test.describe( 'Template Part', () => {
 		await pageUtils.pressKeys( 'primary+k' );
 		await page
 			.getByRole( 'combobox', { name: 'Search commands and settings' } )
-			.fill( 'editing all patterns' );
+			.fill( 'design mode' );
 		await page
-			.getByRole( 'option', { name: 'Enable editing all patterns' } )
+			.getByRole( 'option', { name: 'Switch to Design mode' } )
 			.click();
 		await editor.insertBlock( {
 			name: 'core/template-part',

@@ -27,6 +27,7 @@ import { useHasBlockToolbar } from './use-has-block-toolbar';
 import ChangeDesign from './change-design';
 import SwitchSectionStyle from './switch-section-style';
 import EditSectionButton from './edit-section-button';
+import AddItemButton from './add-item-button';
 import { unlock } from '../../lock-unlock';
 import BlockToolbarIcon from './block-toolbar-icon';
 import { hasViewportBlockStyleState } from '../../hooks/block-style-state';
@@ -241,6 +242,9 @@ export function PrivateBlockToolbar( {
 				showGroupButtons && <BlockGroupToolbar /> }
 			{ ! isPlaceholder && ! isMultiToolbar && canEdit && (
 				<EditSectionButton clientId={ blockClientIds[ 0 ] } />
+			) }
+			{ ! isPlaceholder && ! isMultiToolbar && canEdit && (
+				<AddItemButton clientId={ blockClientIds[ 0 ] } />
 			) }
 			{ showShuffleButton && (
 				<ChangeDesign clientId={ blockClientIds[ 0 ] } />

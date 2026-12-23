@@ -46,6 +46,12 @@ import {
 	DEFAULT_BLOCK_STYLE_STATE,
 	getStyleStateViewport,
 } from './private-selectors';
+import {
+	acceptsContentItem,
+	acceptsLayoutBlock,
+	isLastOfContentArea,
+	isMovableLayoutBlock,
+} from './content-areas';
 import type {
 	InserterItem,
 	InserterVariation,
@@ -1875,7 +1881,11 @@ const canInsertBlockTypeUnmemoized = (
 	// It shouldn't be possible to insert inside a section block unless in
 	// some cases when the block is a content block.
 	const isContentRoleBlock = isContentBlock( blockName );
-	if ( isWithinSection && ! isContentRoleBlock ) {
+	if (
+		isWithinSection &&
+		! isContentRoleBlock &&
+		! acceptsLayoutBlock( state, blockName!, rootClientId )
+	) {
 		return false;
 	}
 
@@ -2122,7 +2132,15 @@ export function canRemoveBlock( state: State, clientId: string ) {
 	const isContentRoleBlock = isContentBlock(
 		getBlockName( state, clientId )
 	);
-	if ( isWithinSection && ! isContentRoleBlock ) {
+	if (
+		isWithinSection &&
+		! isContentRoleBlock &&
+		! isMovableLayoutBlock( state, clientId )
+	) {
+		return false;
+	}
+
+	if ( isWithinSection && isLastOfContentArea( state, clientId ) ) {
 		return false;
 	}
 
@@ -2225,7 +2243,11 @@ export function canMoveBlock( state: State, clientId: string ) {
 	const isContentRoleBlock = isContentBlock(
 		getBlockName( state, clientId )
 	);
-	if ( isBlockWithinSection && ! isContentRoleBlock ) {
+	if (
+		isBlockWithinSection &&
+		! isContentRoleBlock &&
+		! isMovableLayoutBlock( state, clientId )
+	) {
 		return false;
 	}
 
@@ -2707,6 +2729,19 @@ export const getInserterItems = createRegistrySelector( ( select ) =>
 				: [];
 
 			let blockTypeInserterItems = getBlockTypeInserterItems( state );
+
+			// People add another item by copying one. An empty container has
+			// no content that would open it in Write mode.
+			if (
+				rootClientId &&
+				( isSectionBlock( state, rootClientId ) ||
+					getParentSectionBlock( state, rootClientId ) )
+			) {
+				blockTypeInserterItems = blockTypeInserterItems.filter(
+					( { name } ) =>
+						! acceptsContentItem( state, name, rootClientId )
+				);
+			}
 
 			if ( options[ isFiltered ] !== false ) {
 				blockTypeInserterItems = blockTypeInserterItems.filter(

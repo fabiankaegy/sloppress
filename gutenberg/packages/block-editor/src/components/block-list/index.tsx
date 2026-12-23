@@ -234,6 +234,7 @@ function Items( {
 		ghostBlockAttributes,
 		bodyPlaceholder,
 		shouldRenderAppender,
+		hasActiveAppender,
 	} = useSelect(
 		( select ) => {
 			const {
@@ -246,6 +247,11 @@ function Items( {
 				getBlockEditingMode,
 				isSectionBlock,
 				isContainerInsertableToInContentOnlyMode,
+				hasContentItems,
+				isContentArea,
+				isTyping,
+				getBlockRootClientId,
+				getParentSectionBlock,
 				getBlockName,
 				getBlockListSettings,
 				isZoomOut: _isZoomOut,
@@ -301,7 +307,28 @@ function Items( {
 
 			const templateLock = getTemplateLock( rootClientId );
 
+			const isWithinSection =
+				!! rootClientId &&
+				( isSectionBlock( rootClientId ) ||
+					!! getParentSectionBlock( rootClientId ) );
+			const _isContentArea =
+				isWithinSection && isContentArea( rootClientId );
+
+			// A content area of a pattern shows where to add something as
+			// soon as the selection is in it. Its container is hard to
+			// select, and people do not think of it as a block. That includes
+			// containers without an appender of their own, such as Column.
+			// It could cover the end of a text, so not while typing.
+			const isActiveContentArea =
+				_isContentArea &&
+				! isTyping() &&
+				!! selectedBlockClientId &&
+				getBlockRootClientId( selectedBlockClientId ) === rootClientId;
+
 			const appenderAllowed =
+				( ! isWithinSection ||
+					_isContentArea ||
+					! hasContentItems( rootClientId ) ) &&
 				( ! isSectionBlock( rootClientId ) ||
 					isContainerInsertableToInContentOnlyMode(
 						getBlockName( selectedBlockClientId ),
@@ -309,7 +336,7 @@ function Items( {
 					) ) &&
 				getBlockEditingMode( rootClientId ) !== 'disabled' &&
 				( ! templateLock || templateLock === 'contentOnly' ) &&
-				hasAppender &&
+				( hasAppender || isActiveContentArea ) &&
 				! _isZoomOut();
 
 			// The block of this list that holds the selection, if the
@@ -346,7 +373,9 @@ function Items( {
 					appenderAllowed &&
 					( hasCustomAppender ||
 						hasSelectedRoot ||
+						isActiveContentArea ||
 						showRootAppender ),
+				hasActiveAppender: isActiveContentArea,
 			};
 		},
 		[ rootClientId, hasAppender, hasCustomAppender ]
@@ -428,6 +457,7 @@ function Items( {
 					tagName={ __experimentalAppenderTagName }
 					rootClientId={ rootClientId }
 					CustomAppender={ CustomAppender }
+					className={ hasActiveAppender ? 'is-active' : undefined }
 				/>
 			) }
 		</LayoutProvider>

@@ -73,3 +73,18 @@
 		justify-content: center;
 	}
 }
+
+// An item of a pattern, such as a card, and the way back out of it.
+.block-editor-block-inspector__item.components-button {
+	gap: var(--wpds-dimension-gap-sm);
+	width: 100%;
+	font-weight: var(--wpds-typography-font-weight-default);
+}
+
+.block-editor-block-inspector__item-label {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-align: start;
+	text-overflow: ellipsis;
+}
