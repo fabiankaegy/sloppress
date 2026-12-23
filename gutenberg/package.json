@@ -30,7 +30,7 @@
 		}
 	},
 	"wpPlugin": {
-		"name": "gutenberg",
+		"name": "wp",
 		"scriptGlobal": "wp",
 		"packageNamespace": "wordpress",
 		"handlePrefix": "wp",
