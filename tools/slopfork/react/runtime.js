@@ -8,6 +8,7 @@ import './runtime-modules';
 import { createFromFetch, createFromReadableStream, createServerReference, encodeReply } from 'react-server-dom-webpack/client.browser';
 import { createElement, startTransition, use, useEffect, useState } from 'react';
 import { hydrateRoot } from 'react-dom/client';
+import { Island } from './island';
 
 /**
  * Prepares fields for PHP, which changes some names and drops repeated ones.
@@ -89,18 +90,26 @@ const read = ( start ) => new ReadableStream( { start } );
 const encoder = new TextEncoder();
 
 function start() {
-	for ( const container of document.querySelectorAll( '[data-wp-react]' ) ) {
-		const script = container.nextElementSibling;
-		if ( apps.has( container ) || script?.type !== 'application/json' ) {
+	const data = JSON.parse( document.getElementById( 'wp-react-data' )?.textContent ?? '{}' );
+	for ( const island of Island.find( document.body ) ) {
+		const { rows, token } = data[ island.prefix ] ?? {};
+		if ( ! rows ) {
 			continue;
 		}
-		const rows = read( ( controller ) => {
-			controller.enqueue( encoder.encode( JSON.parse( script.textContent ) ) );
+		const stream = read( ( controller ) => {
+			controller.enqueue( encoder.encode( rows ) );
 			controller.close();
 		} );
-		hydrate( container, rows, JSON.parse( container.dataset.wpReact ) );
+		hydrate( island, stream, { prefix: island.prefix, token } );
 	}
 }
+
+/**
+ * Returns the app that an element is in.
+ *
+ * @param {Element|null} element
+ */
+const appOf = ( element ) => apps.get( element && [ ...apps.keys() ].findLast( ( container ) => container !== document && container.contains( element ) ) ) ?? apps.get( document );
 
 if ( window.__wpReactRows ) {
 	const rows = read( ( controller ) => {
@@ -118,16 +127,12 @@ if ( document.readyState === 'loading' ) {
 
 /** Connects the forms and buttons of client components to a server function. */
 export const reference = ( id ) =>
-	createServerReference( id, ( ...call ) => {
-		// The function is the same for all apps on the page, so the one with the focus is the best guess.
-		const container = document.activeElement?.closest( '[data-wp-react]' ) ?? document;
-		return ( apps.get( container ) ?? apps.get( document ) ?? connect() ).callServer( ...call );
-	} );
+	// The function is the same for all apps on the page, so the one with the focus is the best guess.
+	createServerReference( id, ( ...call ) => ( appOf( document.activeElement ) ?? connect() ).callServer( ...call ) );
 
 /**
  * Renders the server components of an app again, for example after something changed.
  *
  * @param {Element} element Any element in the app. Without one, all apps on the page are updated.
  */
-export const refresh = ( element ) =>
-	element ? apps.get( element.closest( '[data-wp-react]' ) ?? document )?.refresh() : Promise.all( [ ...apps.values() ].map( ( app ) => app.refresh() ) );
+export const refresh = ( element ) => ( element ? appOf( element )?.refresh() : Promise.all( [ ...apps.values() ].map( ( app ) => app.refresh() ) ) );

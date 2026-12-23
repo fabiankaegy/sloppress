@@ -55,6 +55,9 @@ final class Request {
 	/** @var array{0: mixed, 1: string, 2: string, 3: int}|null The result of a form that was submitted without JavaScript. */
 	public readonly ?array $form_state;
 
+	/** What React would put into `<head>`, and the scripts, if they are not part of the HTML. */
+	public ?string $separate_head = null;
+
 	public int $instructions = 0;
 	public int $next_form_id = 0;
 
@@ -110,6 +113,7 @@ final class Request {
 	 *     importMap?: array,
 	 *     progressiveChunkSize?: int|float,
 	 *     formState?: array,
+	 *     separateHead?: bool,
 	 *     onError?: \Closure(\Throwable, string): (?string),
 	 * } $options The options of `renderToPipeableStream()`. `onError` gets the exception and where
 	 *            in the tree it happened, and returns what the browser can know about it.
@@ -120,6 +124,9 @@ final class Request {
 		$this->chunk_size = (float) ( $options['progressiveChunkSize'] ?? 12800 );
 		$this->form_state = $options['formState'] ?? null;
 		$this->on_error   = $options['onError'] ?? null;
+		if ( $options['separateHead'] ?? false ) {
+			$this->separate_head = '';
+		}
 		$this->resources  = new Resources( $this, $options['nonce'] ?? null, $options['importMap'] ?? null );
 		$this->resources->bootstrap( $options['bootstrapScriptContent'] ?? null, $options['bootstrapScripts'] ?? array(), $options['bootstrapModules'] ?? array() );
 
@@ -1095,12 +1102,13 @@ final class Request {
 		$preamble      = $resources->preamble;
 		$has_head      = null !== $preamble->html || null !== $preamble->head;
 		$this->flushed = $this->size;
-		$this->output .= $preamble->html . ( $preamble->head ?? ( $has_head ? '<head>' : '' ) ) . $resources->take_head();
+		$this->output .= $preamble->html . ( $preamble->head ?? ( $has_head ? '<head>' : '' ) );
+		$head          = $resources->take_head() . $resources->hoistable;
 		if ( ! $has_head ) {
 			$this->instructions |= self::SENT_SHELL_ID;
 		}
-		$this->output        .= $resources->hoistable;
 		$resources->hoistable = '';
+		$this->write_head( $head );
 		foreach ( $this->head as $segments ) {
 			foreach ( $segments as $segment ) {
 				$this->flush_segment( $segment, null );
@@ -1114,7 +1122,15 @@ final class Request {
 		if ( ( $this->pending_tasks || $this->failed_boundaries || $this->completed_boundaries ) && $this->first( self::SENT_SHELL_TIME ) ) {
 			$this->output .= $resources->script . $resources->shell_id() . '>' . Runtime::SHELL_TIME . '</script>';
 		}
-		$this->output .= $resources->take_bootstrap();
+		$this->write_head( $resources->take_bootstrap() );
+	}
+
+	private function write_head( string $html ): void {
+		if ( null === $this->separate_head ) {
+			$this->output .= $html;
+		} else {
+			$this->separate_head .= $html;
+		}
 	}
 
 	/** Writes a segment with everything in it. */

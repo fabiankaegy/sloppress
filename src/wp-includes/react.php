@@ -10,12 +10,12 @@
  */
 
 /**
- * Tells whether the server can render React, which needs PHP 8.4 with `intl` and `mbstring`.
+ * Tells whether the server can render React, which needs PHP 8.4 with `dom`, `intl`, `mbstring` and `zlib`.
  *
  * @return bool
  */
 function wp_supports_react_server() {
-	return PHP_VERSION_ID >= 80400 && extension_loaded( 'intl' ) && extension_loaded( 'mbstring' );
+	return PHP_VERSION_ID >= 80400 && extension_loaded( 'dom' ) && extension_loaded( 'intl' ) && extension_loaded( 'mbstring' ) && extension_loaded( 'zlib' );
 }
 
 if ( wp_supports_react_server() ) {
@@ -25,6 +25,9 @@ if ( wp_supports_react_server() ) {
 
 /**
  * Registers a React app. Call this on the `init` action, so that its server functions work.
+ *
+ * If the app was built from a directory with `block.json` files, its components render these blocks from now on.
+ * That includes blocks that someone else registers, before or after this.
  *
  * @param string $path The directory with the built files.
  * @return string|false The name of the app, or false if the server cannot render React.
@@ -57,7 +60,7 @@ function wp_render_react_app( $name, $props = array() ) {
  */
 function wp_stream_react_app( $name, $props = array() ) {
 	if ( ! wp_supports_react_server() ) {
-		wp_die( esc_html__( 'This page needs PHP 8.4 or newer, with the extensions intl and mbstring.' ), '', array( 'response' => 500 ) );
+		wp_die( esc_html__( 'This page needs PHP 8.4 or newer, with the extensions dom, intl, mbstring and zlib.' ), '', array( 'response' => 500 ) );
 	}
 	WordPress\React\Page::stream( $name, $props );
 }

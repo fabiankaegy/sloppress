@@ -5,12 +5,13 @@ declare( strict_types = 1 );
 namespace WordPress\React\Api;
 
 use WordPress\React\Flight\{ClientReference, ServerReference};
-use WordPress\React\JS\{Func, Rt};
-use WordPress\React\Page;
+use WordPress\React\{Blocks, Page};
+use WordPress\React\JS\{Arr, Func, Rt};
 
-/** The exports of `@wordpress/react-server`. The build adds all but `refresh()`, for `"use client"` and `"use server"`. */
+/** The exports of `@wordpress/react-server`. The build adds `client()`, `reference()` and `server()`, for `"use client"` and `"use server"`. */
 final class ReactServer {
 	public const METHODS = array(
+		'Blocks'    => 1,
 		'client'    => 2,
 		'reference' => 1,
 		'refresh'   => 0,
@@ -19,6 +20,12 @@ final class ReactServer {
 
 	public static function constants(): array {
 		return array();
+	}
+
+	/** A component that renders the content of a `post`, or other `content`. The components of its blocks become a part of the tree. */
+	public static function Blocks( mixed $self, mixed $props = null ): Arr { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName -- This is the name in JavaScript.
+		$content = Rt::get( $props, 'content' );
+		return Blocks::content( null === $content ? null : Rt::str( $content ), (int) Rt::get( $props, 'post' ) );
 	}
 
 	/** Creates what a server component gets instead of an export of a client module. */

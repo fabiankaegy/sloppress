@@ -92,7 +92,8 @@ final class App {
 	 *
 	 * @param mixed $node
 	 * @param array $options The options of `Server\Request`, and `timeout`, a number of seconds.
-	 * @return array{html: string, rows: ?string} Without client components there are no rows, because the browser has nothing to do.
+	 * @return array{html: string, head: ?string, rows: ?string} `head` is only separate with the option `separateHead`. Without
+	 *                                                           client components there are no rows, because the browser has nothing to do.
 	 * @throws \Throwable If something throws outside of a `<Suspense>`.
 	 */
 	public static function render( mixed $node, array $options = array() ): array {
@@ -110,6 +111,7 @@ final class App {
 		Loop::run( static fn (): bool => $app->html->is_closed() );
 		return array(
 			'html' => $html,
+			'head' => $app->html->separate_head,
 			'rows' => $app->flight->has_clients() ? $app->rows : null,
 		);
 	}

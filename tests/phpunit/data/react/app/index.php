@@ -1,6 +1,8 @@
 <?php
 return array(
 	'name'    => 'test/app',
+	'blocks'  => array(),
+	'refresh' => true,
 	'clients' => array( 'test/app/counter' => array( 'c0_', 'assets/counter.js' ) ),
 	'actions' => array( 'test/app' ),
 	'scripts' => array( 'react', 'react-dom', 'wp-i18n' ),

@@ -4,8 +4,10 @@
  * Builds a React app that renders on the server, in PHP.
  *
  *     node tools/slopfork/react/build.js src/app.jsx --out build/app --name my-plugin/app
+ *     node tools/slopfork/react/build.js src/blocks --out build/blocks --name my-plugin/blocks
  *
- * The default export of the entry is a server component. It creates:
+ * The default export of the entry is a server component, or a client component. In a directory, each
+ * `block.json` with a `component` is an entry, and its component renders that block. It creates:
  *
  * - `server.php`: the server components, and the server functions that the browser can call.
  * - `client.php`: the client components, to render their HTML.
@@ -46,9 +48,9 @@ const php = ( value ) => {
 		return `array( ${ value.map( php ).join( ', ' ) } )`;
 	}
 	if ( value && typeof value === 'object' ) {
-		return `array(\n${ Object.entries( value ).map( ( [ key, item ] ) => `${ php( key ) } => ${ php( item ) },\n` ).join( '' ) })`;
+		return ! Object.keys( value ).length ? 'array()' : `array(\n${ Object.entries( value ).map( ( [ key, item ] ) => `${ php( key ) } => ${ php( item ) },\n` ).join( '' ) })`;
 	}
-	return value === null ? 'null' : `'${ String( value ).replace( /[\\']/g, '\\$&' ) }'`;
+	return value === null || typeof value === 'boolean' ? String( value ) : `'${ String( value ).replace( /[\\']/g, '\\$&' ) }'`;
 };
 
 /** Returns the names that a module exports. */
@@ -63,6 +65,21 @@ function exportNames( utils, file ) {
 			}
 			return exportName.kind === 'Default' ? 'default' : exportName.name;
 		} );
+}
+
+/** Finds the components of the blocks in a directory. */
+function findBlocks( directory ) {
+	const blocks = fs
+		.readdirSync( directory, { recursive: true } )
+		.filter( ( file ) => path.basename( file ) === 'block.json' && ! file.includes( 'node_modules' ) )
+		.sort()
+		.map( ( file ) => ( { file: path.join( directory, file ), ...JSON.parse( fs.readFileSync( path.join( directory, file ), 'utf8' ) ) } ) )
+		.filter( ( { component } ) => component )
+		.map( ( { file, name, component } ) => ( { name, file: path.resolve( path.dirname( file ), component.replace( /^file:/, '' ) ) } ) );
+	if ( ! blocks.length ) {
+		throw new Error( `There is no block.json with a \`component\` in ${ directory }.` );
+	}
+	return blocks;
 }
 
 /** Finds the texts that code translates, as the arguments of `_nx()`, by text domain. */
@@ -87,7 +104,10 @@ function translations( utils, file, code, moduleType, found ) {
 async function build( { entry, out, name, minify = true } ) {
 	const [ { rolldown }, utils ] = await Promise.all( [ import( path.join( rolldownDir, 'index.mjs' ) ), import( path.join( rolldownDir, 'utils-index.mjs' ) ) ] );
 	entry = path.resolve( entry );
-	const base = path.dirname( entry );
+	const blocks = fs.statSync( entry ).isDirectory() ? findBlocks( entry ) : null;
+	const base = blocks ? entry : path.dirname( entry );
+	const entryCode = blocks ? blocks.map( ( { file }, index ) => `export { default as b${ index } } from ${ js( file ) };\n` ).join( '' ) : `export { default } from ${ js( entry ) };`;
+	let refreshes = false;
 	const clients = new Map(); // By file: the id, the prefix of its exports in `client.php` and their names.
 	const actions = new Map(); // By file: the id and the names of the exports.
 	const styles = new Map();
@@ -124,6 +144,7 @@ async function build( { entry, out, name, minify = true } ) {
 					return null;
 				}
 				const code = fs.readFileSync( file, 'utf8' );
+				refreshes ||= /import\s*\{[^}]*\brefresh\b[^}]*\}\s*from\s*['"]@wordpress\/react-server['"]/.test( code );
 				const type = isOriginal ? null : code.match( DIRECTIVE )?.[ 3 ];
 				const moduleType = file.match( /\.[cm]?([jt]sx?)$/ )[ 1 ];
 				if ( type === 'client' && side === 'server' ) {
@@ -219,7 +240,7 @@ async function build( { entry, out, name, minify = true } ) {
 		[ server ] = await bundle( 'server', {
 			input: '\0entry',
 			external: ( id ) => id === 'wordpress' || isPhpModule( id ),
-			plugins: [ wordpressPackages, virtual( `${ imports }export { default } from ${ js( entry ) };` ), boundaries( 'server' ) ],
+			plugins: [ wordpressPackages, virtual( imports + entryCode ), boundaries( 'server' ) ],
 		} );
 		if ( ! clients.size ) {
 			break;
@@ -242,7 +263,7 @@ async function build( { entry, out, name, minify = true } ) {
 	const compile = ( code, part ) => new Compiler( code, { name: `${ name }/${ part }` } ).compile();
 	const write = ( file, content ) => fs.writeFileSync( path.join( out, file ), content );
 	write( 'server.php', compile( hoistActions( server.code, name ), 'server' ) );
-	const manifest = { name, clients: {}, actions: [ name, ...[ ...actions.values() ].map( ( { id } ) => id ) ], scripts: [ ...scripts ].sort(), style: null, texts: Object.fromEntries( Object.entries( texts ).sort().map( ( [ domain, items ] ) => [ domain, Object.keys( items ).sort().map( ( key ) => items[ key ] ) ] ) ) };
+	const manifest = { name, blocks: Object.fromEntries( ( blocks ?? [] ).map( ( block, index ) => [ block.name, `b${ index }` ] ) ), refresh: refreshes, clients: {}, actions: [ name, ...[ ...actions.values() ].map( ( { id } ) => id ) ], scripts: [ ...scripts ].sort(), style: null, texts: Object.fromEntries( Object.entries( texts ).sort().map( ( [ domain, items ] ) => [ domain, Object.keys( items ).sort().map( ( key ) => items[ key ] ) ] ) ) };
 	if ( clients.size ) {
 		write( 'client.php', compile( client.code, 'client' ) );
 		for ( const file of browser ) {
@@ -271,7 +292,7 @@ if ( require.main === module ) {
 		options: { out: { type: 'string' }, name: { type: 'string' }, 'no-minify': { type: 'boolean' } },
 	} );
 	if ( positionals.length !== 1 || ! values.out || ! /^[a-z0-9-]+\/[a-z0-9-]+$/.test( values.name ?? '' ) ) {
-		console.error( 'Usage: build.js <entry> --out <directory> --name <plugin>/<app> [--no-minify]' );
+		console.error( 'Usage: build.js <file or directory> --out <directory> --name <plugin>/<app> [--no-minify]' );
 		process.exit( 1 );
 	}
 	build( { entry: positionals[ 0 ], out: values.out, name: values.name, minify: ! values[ 'no-minify' ] } ).then(

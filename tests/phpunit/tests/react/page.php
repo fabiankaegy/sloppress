@@ -51,12 +51,13 @@ class Tests_React_Page extends WP_UnitTestCase {
 				'count' => 3,
 			)
 		);
-		$this->assertStringContainsString( '<section><p>Clicked</p><button>3 times</button></section></div>', $html );
+		$this->assertSame( 1, preg_match( '~^<!--wp-react:(r\d+-)--><section><p>Clicked</p><button>3 times</button></section><!--/&--><!--/wp-react:\1-->$~', $html, $matches ) );
 		$this->assertTrue( wp_script_is( 'wp-react-server' ) );
 		$this->assertTrue( wp_script_is( 'wp-i18n' ) );
 
-		$this->assertSame( 1, preg_match( '~<script type="application/json">(.*)</script>$~s', $html, $matches ) );
-		$rows = json_decode( $matches[1] );
+		$footer = get_echo( array( 'WordPress\React\Page', 'print_footer' ) );
+		$this->assertSame( 1, preg_match( '~<link rel="modulepreload" href="[^"]*/assets/counter.js"/><script id="wp-react-data" type="application/json">(.*)</script>~s', $footer, $data ), $footer );
+		$rows = json_decode( $data[1], true )[ $matches[1] ]['rows'];
 		$this->assertStringContainsString( '/assets/counter.js', $rows );
 		$this->assertStringContainsString( '{"count":3}', $rows );
 	}

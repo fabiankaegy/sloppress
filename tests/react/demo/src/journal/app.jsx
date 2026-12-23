@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { __, sprintf } from '@wordpress/i18n';
-import { get_bloginfo, get_comments, get_permalink, get_post, get_post_meta, get_posts, get_the_date, get_the_title, home_url, html_entity_decode, wp_trim_words, do_blocks } from 'wordpress';
+import { get_bloginfo, get_comments, get_permalink, get_post, get_post_meta, get_posts, get_the_date, get_the_title, home_url, html_entity_decode, wp_trim_words } from 'wordpress';
+import { Blocks } from '@wordpress/react-server';
 import { Filter } from './filter';
 import { LikeButton } from './like-button';
 import { ReplyForm } from './reply-form';
@@ -65,7 +66,9 @@ function Entry( { id } ) {
 			</a>
 			<time dateTime={ post.post_date_gmt }>{ get_the_date( '', post ) }</time>
 			<h1>{ title( post ) }</h1>
-			<div className="content" dangerouslySetInnerHTML={ { __html: do_blocks( post.post_content ) } } />
+			<div className="content">
+				<Blocks post={ id } />
+			</div>
 			<LikeButton count={ likes( id ) } action={ like.bind( null, id ) } />
 			<section>
 				<h2>{ __( 'Replies' ) }</h2>

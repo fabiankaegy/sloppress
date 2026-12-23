@@ -26,8 +26,8 @@ test.describe( 'React on the server', () => {
 	let post, block;
 
 	test.beforeAll( async ( { requestUtils } ) => {
-		for ( const app of [ 'journal', 'poll' ] ) {
-			execFileSync( process.execPath, [ 'tools/slopfork/react/build.js', `${ demo }/src/${ app }/app.jsx`, '--out', `${ demo }/build/${ app }`, '--name', `react-demo/${ app }` ], { cwd: rootDir } );
+		for ( const [ app, entry ] of Object.entries( { blocks: 'blocks', journal: 'journal/app.jsx', poll: 'poll/app.jsx' } ) ) {
+			execFileSync( process.execPath, [ 'tools/slopfork/react/build.js', `${ demo }/src/${ entry }`, '--out', `${ demo }/build/${ app }`, '--name', `react-demo/${ app }` ], { cwd: rootDir } );
 		}
 		fs.cpSync( demo, plugin, { recursive: true } );
 		await requestUtils.activatePlugin( 'react-demo' );
@@ -119,5 +119,69 @@ test.describe( 'React on the server', () => {
 		const response = await call( {}, '[999999]' );
 		expect( response.status() ).toBe( 200 );
 		expect( await response.text() ).not.toContain( 'There is no such entry' );
+	} );
+
+	test( 'renders nested blocks as one tree', async ( { page, requestUtils } ) => {
+		const content = `
+<!-- wp:react-demo/tabs -->
+<!-- wp:react-demo/tab {"title":"One"} -->
+<!-- wp:group {"layout":{"type":"constrained"}} --><div class="wp-block-group">
+<!-- wp:details --><details class="wp-block-details"><summary>A <em>question</em></summary><!-- wp:paragraph --><p>The "answer"</p><!-- /wp:paragraph --></details><!-- /wp:details -->
+<!-- wp:react-demo/next-tab /--></div><!-- /wp:group -->
+<!-- /wp:react-demo/tab -->
+<!-- wp:react-demo/tab {"title":"Two"} --><!-- wp:react-demo/likes /--><!-- /wp:react-demo/tab -->
+<!-- /wp:react-demo/tabs -->`;
+		const { link } = await requestUtils.createPost( { title: 'Blocks', content, status: 'publish' } );
+		const errors = watchErrors( page );
+		await page.goto( link );
+		await page.waitForLoadState( 'networkidle' );
+		const panels = page.locator( '[role="tabpanel"]' );
+		await expect( panels.nth( 0 ) ).toBeVisible();
+		await expect( panels.nth( 1 ) ).toBeHidden();
+		// There is no element around the blocks that themes do not expect.
+		await expect( page.locator( '.entry-content > .wp-block-react-demo-tabs' ) ).toHaveCount( 1 );
+
+		// The component of the details block replaces the one of WordPress.
+		const details = page.locator( 'details.wp-block-details' );
+		await expect( details.locator( 'summary' ) ).toHaveText( 'A question (Open)' );
+		await details.locator( 'summary' ).click();
+		await expect( details.locator( 'summary' ) ).toHaveText( 'A question (Close)' );
+		await expect( details.getByText( 'The “answer”' ) ).toBeVisible();
+
+		// This block uses the context of the tabs, although there is a group from PHP in between.
+		await page.getByRole( 'button', { name: 'Next' } ).click();
+		await expect( panels.nth( 1 ) ).toBeVisible();
+
+		// The server renders the blocks again, and what happened in the browser stays.
+		const like = page.getByRole( 'button', { name: '♥' } );
+		await expect( like ).toHaveText( '♥ 0 likes' );
+		await like.click();
+		await expect( like ).toHaveText( '♥ 1 like' );
+		await expect( panels.nth( 1 ) ).toBeVisible();
+		await page.getByRole( 'tab', { name: 'One' } ).click();
+		await expect( details ).toHaveAttribute( 'open' );
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'works inside of blocks with the Interactivity API', async ( { page, requestUtils } ) => {
+		const item = ( title, content ) => `<!-- wp:accordion-item --><div class="wp-block-accordion-item"><!-- wp:accordion-heading --><h3 class="wp-block-accordion-heading"><button type="button" class="wp-block-accordion-heading__toggle"><span class="wp-block-accordion-heading__toggle-title">${ title }</span><span class="wp-block-accordion-heading__toggle-icon" aria-hidden="true">+</span></button></h3><!-- /wp:accordion-heading --><!-- wp:accordion-panel --><div role="region" class="wp-block-accordion-panel">${ content }</div><!-- /wp:accordion-panel --></div><!-- /wp:accordion-item -->`;
+		const accordion = ( ...items ) => `<!-- wp:accordion --><div role="group" class="wp-block-accordion">${ items.join( '' ) }</div><!-- /wp:accordion -->`;
+		const text = '<!-- wp:paragraph --><p>Innermost</p><!-- /wp:paragraph -->';
+		const details = `<!-- wp:details --><details class="wp-block-details"><summary>React</summary>${ accordion( item( 'Inner', text ) ) }</details><!-- /wp:details -->`;
+		const { link } = await requestUtils.createPost( { title: 'Interactive', content: accordion( item( 'Outer', details ) ), status: 'publish' } );
+		const errors = watchErrors( page );
+		await page.goto( link );
+		await page.waitForLoadState( 'networkidle' );
+		const summary = page.locator( 'summary' );
+		await expect( summary ).toBeHidden();
+		await page.getByRole( 'button', { name: 'Outer' } ).click();
+		await summary.click();
+		await expect( summary ).toHaveText( 'React (Close)' );
+		await expect( page.getByText( 'Innermost' ) ).toBeHidden();
+		await page.getByRole( 'button', { name: 'Inner' } ).click();
+		await expect( page.getByText( 'Innermost' ) ).toBeVisible();
+		await page.getByRole( 'button', { name: 'Outer' } ).click();
+		await expect( summary ).toBeHidden();
+		expect( errors ).toEqual( [] );
 	} );
 } );
