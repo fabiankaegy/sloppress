@@ -207,10 +207,21 @@ function _wp_add_post_form_content( $config, $kind, $name ) {
  * @return array The view configuration.
  */
 function _wp_add_unplaced_meta_fields( $config, $kind, $name ) {
-	if ( 'postType' !== $kind || ! wp_post_type_uses_form( $name ) ) {
-		return $config;
+	if ( 'postType' === $kind && wp_post_type_uses_form( $name ) ) {
+		$config['form']['fields'] = _wp_add_meta_card( $config['form']['fields'] ?? array(), $name );
 	}
 
+	return $config;
+}
+
+/**
+ * Adds a card with the meta fields of a post type that are not in a form yet.
+ *
+ * @param array  $form_fields The entries of the form.
+ * @param string $post_type   The post type.
+ * @return array The entries of the form, with the card if there is something to show in it.
+ */
+function _wp_add_meta_card( $form_fields, $post_type ) {
 	$placed = array();
 	$walk   = static function ( $fields ) use ( &$walk, &$placed ) {
 		foreach ( $fields as $field ) {
@@ -218,17 +229,17 @@ function _wp_add_unplaced_meta_fields( $config, $kind, $name ) {
 			$walk( $field['children'] ?? array() );
 		}
 	};
-	$walk( $config['form']['fields'] ?? array() );
+	$walk( $form_fields );
 
 	$ids = array();
-	foreach ( wp_get_registered_entity_fields( $kind, $name ) as $field ) {
+	foreach ( wp_get_registered_entity_fields( 'postType', $post_type ) as $field ) {
 		if ( str_starts_with( $field['id'], 'meta.' ) && ! in_array( $field['id'], $placed, true ) ) {
 			$ids[] = $field['id'];
 		}
 	}
 
 	if ( $ids ) {
-		$config['form']['fields'][] = array(
+		$form_fields[] = array(
 			'id'       => 'meta',
 			'label'    => __( 'Details' ),
 			'layout'   => array(
@@ -240,7 +251,81 @@ function _wp_add_unplaced_meta_fields( $config, $kind, $name ) {
 		);
 	}
 
-	return $config;
+	return $form_fields;
+}
+
+/**
+ * Returns the form that the block editor shows in its "Fields" view.
+ *
+ * It has the cards of the form of the post type, and the meta that is not in the
+ * form yet. All other entries stay in the settings sidebar.
+ *
+ * @param string $post_type The post type.
+ * @return array|null The form, or null if there are no fields to show.
+ */
+function wp_get_fields_view_form( $post_type ) {
+	// Patterns, templates and the like are not made of fields.
+	if ( ! post_type_supports( $post_type, 'editor' ) || ( get_post_type_object( $post_type )->_builtin && ! in_array( $post_type, array( 'post', 'page' ), true ) ) ) {
+		return null;
+	}
+
+	$form  = wp_get_entity_view_config( 'postType', $post_type )['form'];
+	$cards = array_values(
+		array_filter(
+			_wp_add_meta_card( $form['fields'] ?? array(), $post_type ),
+			static function ( $field ) {
+				return 'card' === ( $field['layout']['type'] ?? '' );
+			}
+		)
+	);
+	if ( ! $cards ) {
+		return null;
+	}
+
+	if ( post_type_supports( $post_type, 'title' ) && ! in_array( 'title', array_merge( ...array_column( $cards, 'children' ) ), true ) ) {
+		array_unshift(
+			$cards,
+			array(
+				'id'       => 'content',
+				'layout'   => array(
+					'type'       => 'card',
+					'withHeader' => false,
+				),
+				'children' => array( 'title' ),
+			)
+		);
+	}
+
+	return array( 'fields' => $cards ) + $form;
+}
+
+/**
+ * Tells the block editor about the "Fields" view of the post.
+ *
+ * A post type opens in this view when it is registered with
+ * `'supports' => array( 'editor' => array( 'default-view' => 'fields' ) )`.
+ *
+ * @param array                   $settings The editor settings.
+ * @param WP_Block_Editor_Context $context  The current editor.
+ * @return array The editor settings.
+ */
+function wp_add_fields_view_editor_setting( $settings, $context ) {
+	if ( 'core/edit-post' !== $context->name || empty( $context->post ) ) {
+		return $settings;
+	}
+
+	$post_type = $context->post->post_type;
+	$form      = wp_get_fields_view_form( $post_type );
+	if ( $form ) {
+		$supports               = get_all_post_type_supports( $post_type )['editor'];
+		$settings['fieldsView'] = array(
+			'postType'  => $post_type,
+			'form'      => $form,
+			'isDefault' => is_array( $supports ) && in_array( 'fields', array_column( $supports, 'default-view' ), true ),
+		);
+	}
+
+	return $settings;
 }
 
 /**
@@ -260,3 +345,4 @@ function wp_post_type_uses_form( $post_type ) {
 
 // After the fields of core, and before plugins change them.
 add_action( 'wp_entity_fields_api_init', 'wp_register_post_meta_fields', 1 );
+add_filter( 'block_editor_settings_all', 'wp_add_fields_view_editor_setting', 10, 2 );
