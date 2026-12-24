@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import '@wordpress/block-editor'; // Finds the rich texts of a block.
 import warning from '@wordpress/warning';
 import type { Block } from '@wordpress/blocks';
 import { updateFootnotesFromMeta } from '../';
