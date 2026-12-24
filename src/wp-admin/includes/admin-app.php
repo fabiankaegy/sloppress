@@ -481,6 +481,10 @@ function wp_admin_app_count_view_list( $post_type, $views ) {
 	foreach ( $views as &$view ) {
 		$filters  = $view['view']['filters'] ?? array();
 		$statuses = null;
+		if ( 'all' === $view['slug'] && get_post_type_object( $post_type )->labels->all_items === ( $view['title'] ?? '' ) ) {
+			// The title of the screen already says what they are.
+			$view['title'] = __( 'All' );
+		}
 		if ( 'mine' === $view['slug'] ) {
 			$view['count'] = wp_admin_app_query_authors( $post_type, array( 'author' => get_current_user_id() ) )->found_posts;
 		} elseif ( ! $filters ) {

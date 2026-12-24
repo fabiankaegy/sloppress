@@ -501,11 +501,13 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		$this->assertSame(
 			array(
 				array(
-					'label' => 'Long & good (2)',
+					'label' => 'Long & good',
+					'count' => 2,
 					'url'   => 'edit.php?post_type=post&length=long&filter_action=1',
 				),
 				array(
 					'label' => 'Reports',
+					'count' => null,
 					'url'   => 'admin.php?page=reports',
 				),
 			),

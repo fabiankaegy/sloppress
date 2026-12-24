@@ -88,7 +88,7 @@ export interface Screen extends ScreenData {
 	/** The columns of plugins, and the comments column. */
 	pluginColumns: string[];
 	/** The views of plugins, which open the classic list. */
-	pluginViews: { label: string; url: string }[];
+	pluginViews: { label: string; count: number | null; url: string }[];
 	actions: ListAction[];
 	pluginActions: PluginAction[];
 	/** The bulk actions of plugins. */

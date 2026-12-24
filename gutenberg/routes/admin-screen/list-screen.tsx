@@ -8,7 +8,12 @@ import {
 } from '@wordpress/dataviews';
 import { useLayoutEffect, useMemo, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import { AdminScreen, useAdminScreen } from '@wordpress/routes-admin-app';
+import {
+	AdminPanel,
+	AdminScreen,
+	getItemCount,
+	useAdminScreen,
+} from '@wordpress/routes-admin-app';
 import { useListActions } from './list-actions';
 import { getView, getViewUrl } from './list-view';
 import { ServerHtml } from './server-html';
@@ -119,6 +124,7 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 	const fields = useMemo( () => getFields( list ), [ list ] );
 	const side = useRef< HTMLDivElement >( null );
 	useForms( side, screen, submit );
+	const [ isFormOpen, setIsFormOpen ] = useState( false );
 
 	// The controls show a change at once, and the rows follow.
 	const [ view, setView ] = useState( () => getView( list ) );
@@ -127,6 +133,8 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 		setLastList( list );
 		setView( getView( list ) );
 		setSelection( [] );
+		// It has added something.
+		setIsFormOpen( false );
 	}
 
 	const onChangeView = ( changed: View ) => {
@@ -169,50 +177,75 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 	}, [ page ] );
 
 	return (
-		<AdminScreen admin={ admin } navigation={ getNavigation( screen ) }>
-			<div className="admin-app__columns">
-				<div className="admin-app__list">
-					<DataViews
-						data={ list.rows }
-						fields={ fields }
-						view={ view }
-						onChangeView={ onChangeView }
-						actions={ actions }
-						isLoading={ isNavigating }
-						paginationInfo={ list }
-						defaultLayouts={ { table: {} } }
-						getItemId={ getItemId }
-						getItemLevel={ getItemLevel }
-						search={ list.hasSearch }
-						selection={ selection }
-						onChangeSelection={ setSelection }
-						isItemClickable={ ( { href, isLinked } ) =>
-							!! href && isLinked !== false
-						}
-						renderItemLink={ ( { item, ...props } ) => (
-							<a { ...props } href={ item.href ?? undefined }>
-								{ props.children }
-							</a>
-						) }
-						empty={ list.empty }
-						config={ {
-							perPageSizes: list.perPage
-								? Array.from(
-										new Set( [
-											...PAGE_SIZES,
-											list.perPage,
-										] )
-									).sort( ( a, b ) => a - b )
-								: [ Math.max( list.rows.length, 1 ) ],
-						} }
-					/>
-				</div>
-				{ screen.html && (
-					<div ref={ side } className="admin-app__side">
-						{ screen.htmlTitle && <h2>{ screen.htmlTitle }</h2> }
-						<ServerHtml html={ screen.html } />
-					</div>
-				) }
+		<AdminScreen
+			admin={ admin }
+			navigation={ getNavigation( screen ) }
+			count={
+				list.totalItems
+					? getItemCount( list.rows.length, list.totalItems )
+					: undefined
+			}
+			actions={
+				screen.htmlTitle
+					? [
+							{
+								id: 'open-form',
+								label: screen.htmlTitle,
+								opensPanel: true,
+								onClick: () => setIsFormOpen( true ),
+							},
+						]
+					: []
+			}
+			panels={
+				screen.html && (
+					<AdminPanel
+						title={ screen.htmlTitle || screen.title }
+						hasHeader={ !! screen.htmlTitle }
+						width="details"
+						hasPadding
+						isOpen={ isFormOpen }
+						onClose={ () => setIsFormOpen( false ) }
+					>
+						<div ref={ side } className="admin-app__side">
+							<ServerHtml html={ screen.html } />
+						</div>
+					</AdminPanel>
+				)
+			}
+		>
+			<div className="admin-app__list">
+				<DataViews
+					data={ list.rows }
+					fields={ fields }
+					view={ view }
+					onChangeView={ onChangeView }
+					actions={ actions }
+					isLoading={ isNavigating }
+					paginationInfo={ list }
+					defaultLayouts={ { table: {} } }
+					getItemId={ getItemId }
+					getItemLevel={ getItemLevel }
+					search={ list.hasSearch }
+					selection={ selection }
+					onChangeSelection={ setSelection }
+					isItemClickable={ ( { href, isLinked } ) =>
+						!! href && isLinked !== false
+					}
+					renderItemLink={ ( { item, ...props } ) => (
+						<a { ...props } href={ item.href ?? undefined }>
+							{ props.children }
+						</a>
+					) }
+					empty={ list.empty }
+					config={ {
+						perPageSizes: list.perPage
+							? Array.from(
+									new Set( [ ...PAGE_SIZES, list.perPage ] )
+								).sort( ( a, b ) => a - b )
+							: [ Math.max( list.rows.length, 1 ) ],
+					} }
+				/>
 			</div>
 		</AdminScreen>
 	);

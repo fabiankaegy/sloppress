@@ -3,11 +3,12 @@
 import { DataViews } from '@wordpress/dataviews';
 import type { Action, Field } from '@wordpress/dataviews';
 import { useLayoutEffect, useMemo, useState } from '@wordpress/element';
-import { __, sprintf } from '@wordpress/i18n';
+import { __ } from '@wordpress/i18n';
 import { refresh } from '@wordpress/react-server';
 import type { ReactNode } from 'react';
 import {
 	AdminScreen,
+	getItemCount,
 	replaceAddress,
 	useAdminScreen,
 } from '@wordpress/routes-admin-app';
@@ -208,27 +209,14 @@ export function PostList( {
 			viewList.find( ( { slug } ) => slug === 'trash' )?.count ) ||
 		0;
 
-	// Like in the classic list, a view without posts has no link.
-	const links = viewList
-		.filter(
-			( { slug, count } ) =>
-				count !== 0 || slug === 'all' || slug === activeSlug
-		)
-		.map( ( entry ) => ( {
-			slug: entry.slug,
-			label:
-				typeof entry.count === 'number'
-					? sprintf(
-							/* translators: 1: Name of a view, such as "Drafts". 2: Number of posts. */
-							__( '%1$s (%2$s)' ),
-							entry.title,
-							entry.count.toLocaleString()
-						)
-					: entry.title,
-			href: getListUrl(
-				getEntrySearch( entry, viewList, postType, screen.userId )
-			),
-		} ) );
+	const links = viewList.map( ( entry ) => ( {
+		slug: entry.slug,
+		label: entry.title,
+		count: entry.count,
+		href: getListUrl(
+			getEntrySearch( entry, viewList, postType, screen.userId )
+		),
+	} ) );
 
 	return (
 		<AdminScreen
@@ -236,8 +224,9 @@ export function PostList( {
 			navigation={ {
 				items: [
 					...links,
-					...screen.pluginViews.map( ( { label, url } ) => ( {
+					...screen.pluginViews.map( ( { label, count, url } ) => ( {
 						label,
+						count,
 						href: url,
 					} ) ),
 				],
@@ -245,6 +234,11 @@ export function PostList( {
 					?.href,
 				ariaLabel: labels.views,
 			} }
+			count={
+				pagination.totalItems
+					? getItemCount( items.length, pagination.totalItems )
+					: undefined
+			}
 			actions={ [
 				...( trashCount
 					? [

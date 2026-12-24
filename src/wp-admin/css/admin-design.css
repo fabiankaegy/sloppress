@@ -458,6 +458,11 @@
 	line-height: 36px;
 }
 
+/* What a screen is for, in lines that are easy to read. */
+:is(.boot-layout-container, .admin-app) .admin-ui-navigable-region > :first-child > p {
+	max-inline-size: 75ch;
+}
+
 /* The views of a list, or the parts of a screen. The line is on the edge of the header. */
 :is(.boot-layout-container, .admin-app) .admin-ui-navigable-region > :first-child nav {
 	margin-block-start: 0;
@@ -466,6 +471,11 @@
 :is(.boot-layout-container, .admin-app) .admin-ui-navigable-region > :first-child nav ul {
 	gap: var(--wpds-dimension-gap-xl);
 	margin-block-end: calc(-1px - 2 * var(--wpds-border-width-focus));
+}
+
+/* `common.css` has a margin below every item of a list. */
+:is(.boot-layout-container, .admin-app) .admin-ui-navigable-region > :first-child nav li {
+	margin: 0;
 }
 
 :is(.boot-layout-container, .admin-app) .admin-ui-navigable-region > :first-child nav a {

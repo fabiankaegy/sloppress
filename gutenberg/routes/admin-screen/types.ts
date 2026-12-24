@@ -96,7 +96,12 @@ export interface List {
 /** What `wp_admin_app_get_screen_data()` returns. */
 export interface Screen extends ScreenData {
 	file: string;
-	tabs: { label: string; href: string; isCurrent: boolean }[];
+	tabs: {
+		label: string;
+		href: string;
+		count: number | null;
+		isCurrent: boolean;
+	}[];
 	list: List | null;
 	/** The content, or what is next to the list. */
 	html: string;
