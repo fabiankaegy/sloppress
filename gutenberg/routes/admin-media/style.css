@@ -514,6 +514,19 @@
 	flex-direction: column;
 }
 
+/* On top of the library. */
+.admin-app__image-dialog .components-modal__content {
+	container: admin-app-surface / inline-size;
+	margin-block-end: 0;
+	padding: 0;
+
+	> .components-modal__children-container {
+		display: flex;
+		flex-direction: column;
+		height: 100%;
+	}
+}
+
 .admin-app__image-canvas {
 	position: relative;
 	flex: 1;

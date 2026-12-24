@@ -1,24 +1,23 @@
 import { postAjaxJson } from '@wordpress/routes-admin-app';
-import type { FileForm } from './types';
+import type { FileData } from './types';
 
 /**
  * Changes an image with the same request as the classic image editor. WordPress keeps the
  * original.
  *
- * @param id             The ID of the image.
- * @param settings       What the request needs.
- * @param settings.nonce
- * @param data           What to do.
+ * @param file             The image.
+ * @param file.id
+ * @param file.imageEditor
+ * @param data             What to do.
  */
 export const changeImage = (
-	id: string,
-	{ nonce }: NonNullable< FileForm[ 'imageEditor' ] >,
+	{ id, imageEditor }: FileData,
 	data: Record< string, string >
 ) =>
 	postAjaxJson( {
 		action: 'image-editor',
 		postid: id,
-		_ajax_nonce: nonce,
+		_ajax_nonce: imageEditor!.nonce,
 		target: 'all',
 		...data,
 	} );

@@ -278,10 +278,8 @@ test.describe(
 			await page.keyboard.press( 'Tab' );
 			await isSaved;
 
-			await details.getByRole( 'link', { name: 'Edit image' } ).click();
-			await expect( heading( page, 'Edit image' ) ).toBeVisible();
-			await getApp( page )
-				.getByRole( 'button', { name: 'Cancel' } )
+			await details
+				.getByRole( 'link', { name: 'Edit', exact: true } )
 				.click();
 			await expect( heading( page, title ) ).toBeVisible();
 			await expect( details.getByLabel( 'Photographer' ) ).toHaveValue(
@@ -312,6 +310,58 @@ test.describe(
 			).toHaveValue( 'CC BY' );
 		} );
 
+		test( 'edits an image on top of the library, and goes back to it', async ( {
+			admin,
+			attachments,
+			page,
+			requestUtils,
+		} ) => {
+			const { id, title } = await addImage( attachments, requestUtils );
+			await admin.visitAdminPage( 'upload.php', `mode=grid&s=${ title }` );
+			const expectSamePage = await markPage( page );
+			const details = getDetails( page );
+			await getFile( page, title ).click();
+			await expect( details ).toContainText( '640 × 480 px' );
+
+			const editButton = details.getByRole( 'button', {
+				name: 'Edit image',
+			} );
+			const editor = page.getByRole( 'dialog', { name: 'Edit image' } );
+			await editButton.click();
+			await expect( page ).toHaveURL(
+				new RegExp( `item=${ id }&mode=edit` )
+			);
+			await editor.getByRole( 'button', { name: 'Rotate right' } ).click();
+			await editor.getByRole( 'button', { name: 'Save image' } ).click();
+			await expect( snackbar( page, 'Image saved.' ) ).toBeVisible();
+			await expect( editor ).toHaveCount( 0 );
+			await expect( details ).toContainText( '480 × 640 px' );
+			await expect( page ).not.toHaveURL( /mode=/ );
+			await expect( editButton ).toBeFocused();
+			await expectSamePage();
+
+			// The address of the classic grid.
+			await admin.visitAdminPage( 'upload.php', `item=${ id }&mode=edit` );
+			await editor
+				.getByRole( 'button', { name: 'Restore original' } )
+				.click();
+			await page
+				.getByRole( 'dialog', { name: 'Restore original' } )
+				.getByRole( 'button', { name: 'Restore original' } )
+				.click();
+			await expect(
+				snackbar( page, 'Original image restored.' )
+			).toBeVisible();
+			await expect( editor ).toHaveCount( 0 );
+			await expect( details ).toContainText( '640 × 480 px' );
+
+			// WordPress still remembers the grid.
+			await admin.visitAdminPage( 'upload.php', `s=${ title }` );
+			await expect(
+				getApp( page ).locator( '.dataviews-view-grid__card' )
+			).toHaveCount( 1 );
+		} );
+
 		test( 'changes an image, and keeps what is not saved yet', async ( {
 			admin,
 			attachments,
@@ -334,6 +384,7 @@ test.describe(
 			await expect( update ).toBeEnabled();
 
 			await app.getByRole( 'button', { name: 'Edit image' } ).click();
+			await expect( page ).toHaveURL( /image-editor/ );
 			await app.getByRole( 'button', { name: 'Rotate right' } ).click();
 			await app.getByRole( 'button', { name: 'Save image' } ).click();
 			await expect( snackbar( page, 'Image saved.' ) ).toBeVisible();

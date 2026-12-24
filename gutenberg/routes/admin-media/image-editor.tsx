@@ -28,7 +28,7 @@ import { Notice, Text } from '@wordpress/ui';
 import { changeImage } from './change-image';
 import { getHistory } from './image-history';
 import { ScaleControl } from './scale-control';
-import type { FileForm } from './types';
+import type { FileData } from './types';
 /* eslint-disable-next-line @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
 import '../../packages/image-editor/build-style/style.css';
 
@@ -49,16 +49,16 @@ const ZOOM_FACTOR = 1.2;
  * Crops, turns, flips and scales an image, in the place of its preview.
  *
  * @param props
- * @param props.file     The image and what the request needs.
+ * @param props.file     The image.
  * @param props.onCancel Closes the editor.
  * @param props.onSave   Shows the changed image, with a message.
  */
 export default function ImageEditor( {
-	file: { file, imageEditor },
+	file,
 	onCancel,
 	onSave,
 }: {
-	file: FileForm;
+	file: FileData;
 	onCancel: () => void;
 	onSave: ( message: string ) => Promise< void >;
 } ) {
@@ -74,7 +74,7 @@ export default function ImageEditor( {
 		setIsBusy( true );
 		setProblem( '' );
 		try {
-			await changeImage( file.id, imageEditor!, data );
+			await changeImage( file, data );
 			await onSave( message );
 		} catch ( error ) {
 			setProblem( ( error as Error ).message );
