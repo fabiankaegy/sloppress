@@ -13,17 +13,59 @@ const LONG_TEXT = `${ TEXTS.join( ' ' ) } https://example.com/workspaces/acme/pr
 const isText = ( name ) => /text|description|content|caption|note|summary|quote|answer|body/i.test( name ) && ! /link|button|label/i.test( name );
 const isShort = ( name ) => /link|button|label|action|cta|newer|older/i.test( name );
 
+const words = [ 'title', 'subtitle', 'heading', 'headline', 'text', 'description', 'content', 'caption', 'label', 'quote', 'message', 'summary', 'biography' ];
+const TEXT = new RegExp( `(^|[_-])(${ words.join( '|' ) })$|[a-z0-9](${ words.map( ( word ) => word[ 0 ].toUpperCase() + word.slice( 1 ) ).join( '|' ) })$` );
+
+/**
+ * What an attribute is for, by its definition and its name. Only our own build knows it for sure, and most blocks
+ * have no other sign.
+ */
+function guess( name, { role, source, type, selector = '' } = {} ) {
+	if ( type === 'object' ) {
+		return /image|photo|picture|logo|media/i.test( name ) ? 'Image' : undefined;
+	}
+	if ( /(image|photo|picture|logo|media|thumbnail)_?id$/i.test( name ) && /^(integer|number)$/.test( type ) ) {
+		return 'ImageId';
+	}
+	if ( type !== 'string' && type !== 'rich-text' ) {
+		return undefined;
+	}
+	if ( /(image|photo|picture|logo|media|thumbnail)_?(url|src)$/i.test( name ) || ( source === 'attribute' && /img/.test( selector ) ) ) {
+		return /alt$/i.test( name ) ? 'ImageAlt' : 'ImageUrl';
+	}
+	if ( /(url|href|link)$/i.test( name ) ) {
+		return 'Url';
+	}
+	if ( /date/i.test( name ) ) {
+		return 'DateTime';
+	}
+	// The last word says what it is: `successText` is a text, and `textColor` is not.
+	return type === 'rich-text' || role === 'content' || source === 'html' || source === 'text' || TEXT.test( name ) ? 'RichText' : undefined;
+}
+
+/** Whether an attribute is content, and not a setting. */
+const isContent = ( name, definition, use ) => Boolean( use ?? ( ! definition?.enum && guess( name, definition ) ) );
+
 /** Returns a value for an attribute, or `undefined` if its default or no value is right. */
 function sample( name, definition = {}, use, site, isLong, index ) {
 	const pick = ( list ) => list[ index % list.length ];
-	switch ( use?.primitive ) {
+	switch ( use?.primitive ?? ( definition.enum ? undefined : guess( name, definition ) ) ) {
 		case 'RichText':
 			if ( isLong ) {
 				return isText( name ) ? LONG_TEXT : LONG_TITLE;
 			}
-			return definition.default ?? pick( isShort( name ) ? SHORT : isText( name ) ? TEXTS : TITLES );
+			// Many blocks have an empty text as their default.
+			return definition.default || pick( isShort( name ) ? SHORT : isText( name ) ? TEXTS : TITLES );
 		case 'Image':
 			return pick( site.images );
+		case 'ImageId':
+			return site.images[ 0 ]?.id;
+		case 'ImageUrl':
+			return site.images[ 0 ]?.url;
+		case 'ImageAlt':
+			return site.images[ 0 ]?.alt;
+		case 'Url':
+			return definition.default ?? '#';
 		case 'Link':
 			return { url: '#' };
 		case 'Icon':
@@ -57,4 +99,4 @@ const CORE = {
 	'core/paragraph': PARAGRAPH.attributes,
 };
 
-module.exports = { CORE, LONG_PARAGRAPH, LONG_TEXT, LONG_TITLE, PARAGRAPH, sampleAll };
+module.exports = { CORE, isContent, LONG_PARAGRAPH, LONG_TEXT, LONG_TITLE, PARAGRAPH, sampleAll };

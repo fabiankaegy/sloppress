@@ -4,11 +4,28 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { addons } from 'storybook/preview-api';
 import axe from 'virtual:axe';
 import catalog from 'virtual:wordpress-catalog';
-import { compare } from './compare';
+import { compare } from './compare.mjs';
 
-export const CHANNEL = { differences: 'wordpress/differences', markup: 'wordpress/markup' };
+export const CHANNEL = { canSave: 'wordpress/can-save', differences: 'wordpress/differences', markup: 'wordpress/markup' };
+
+/** The name of a story in a Storybook that `static.js` has built. */
+const getKey = async ( text ) => [ ...new Uint8Array( await crypto.subtle.digest( 'SHA-256', new TextEncoder().encode( text ) ) ) ].map( ( byte ) => byte.toString( 16 ).padStart( 2, '0' ) ).join( '' ).slice( 0, 16 );
 
 const post = async ( action, story ) => {
+	if ( catalog.isStatic ) {
+		if ( ! window.isSecureContext ) {
+			throw new Error( 'Open this Storybook with https. Browsers do not have what it needs without it.' );
+		}
+		const id = await getKey( JSON.stringify( story ) );
+		if ( action === 'add' ) {
+			return { id };
+		}
+		const saved = await fetch( `${ catalog.base }/@story/${ action }/${ id }.json` );
+		if ( ! saved.ok ) {
+			throw new Error( 'This is a copy of the Storybook, without PHP. It has the stories as they are, so nothing can be changed here.' );
+		}
+		return saved.json();
+	}
 	const response = await fetch( `${ catalog.base }/@story/${ action }`, { method: 'POST', body: JSON.stringify( story ) } );
 	if ( ! response.ok ) {
 		throw new Error( await response.text() );
@@ -23,7 +40,8 @@ async function settle( { contentDocument } ) {
 	await new Promise( ( resolve ) => contentDocument.defaultView.requestAnimationFrame( () => setTimeout( resolve ) ) );
 }
 
-const waitFor = async ( find, attempts = 200 ) => {
+/** Waits up to a minute, because the editor starts slowly on some computers. */
+const waitFor = async ( find, attempts = 2400 ) => {
 	for ( let index = 0; index < attempts; index++ ) {
 		const result = find();
 		if ( result ) {
@@ -34,25 +52,96 @@ const waitFor = async ( find, attempts = 200 ) => {
 	return null;
 };
 
+let serializer = {};
+
+/**
+ * Returns the block markup of a story. PHP can write that of most blocks. For the others, this needs their `save`
+ * function, so it starts an editor that nobody sees, and keeps it.
+ */
+async function getMarkup( blocks, version, locale ) {
+	const { error, guess, markup, needsEditor } = await post( 'markup', { blocks, ...( locale && { globals: { locale } } ) } );
+	if ( error ) {
+		throw new Error( error );
+	}
+	if ( ! needsEditor ) {
+		return markup;
+	}
+	if ( serializer.version !== version ) {
+		serializer.frame?.remove();
+		const frame = document.createElement( 'iframe' );
+		Object.assign( frame, { hidden: true, title: 'Block markup' } );
+		serializer = {
+			version,
+			frame,
+			isReady: post( 'add', {} ).then( ( { id } ) => {
+				frame.src = `${ catalog.base }/@story/editor/${ id }?${ version }`;
+				document.body.append( frame );
+				return new Promise( ( resolve ) => frame.addEventListener( 'load', resolve, { once: true } ) );
+			} ),
+		};
+	}
+	const { frame, isReady } = serializer;
+	await isReady;
+	if ( ! frame.contentWindow.toMarkup ) {
+		throw new Error( frame.contentDocument.getElementById( 'story-error' )?.textContent ?? 'The editor does not start, and only it can write the HTML of this block. The console of the browser has the reason.' );
+	}
+	let written;
+	try {
+		written = frame.contentWindow.toMarkup( blocks );
+	} catch ( failure ) {
+		if ( ! guess ) {
+			throw failure;
+		}
+		written = guess;
+	}
+	// For `static.js`.
+	( window.wordpressMarkup ??= [] ).push( { blocks, markup: written } );
+	return written;
+}
+
+/** The markup of the last blocks, or why there is none. */
+function useMarkup( blocks, version, locale ) {
+	const [ result, setResult ] = useState( {} );
+	useEffect( () => {
+		let isCurrent = true;
+		getMarkup( blocks, version, locale ).then(
+			( markup ) => {
+				if ( isCurrent ) {
+					addons.getChannel().emit( CHANNEL.markup, markup );
+					setResult( { markup } );
+				}
+			},
+			( { message } ) => isCurrent && setResult( { error: message } )
+		);
+		return () => ( isCurrent = false );
+	}, [ JSON.stringify( blocks ), version, locale ] );
+	return result;
+}
+
 /** The site: loads the next version behind the one that is there, so that nothing flickers. */
 function Site( { story, version, isInDocs, onReady } ) {
 	const [ frames, setFrames ] = useState( [] );
 	const [ height, setHeight ] = useState( isInDocs ? 120 : undefined );
 	useEffect( () => {
 		let isCurrent = true;
-		post( 'add', story ).then( ( { id } ) => isCurrent && setFrames( ( [ shown ] ) => [ ...( shown?.isReady ? [ shown ] : [] ), { key: `${ id }-${ version }`, src: `${ catalog.base }/@story/site/${ id }?${ version }` } ] ) );
+		post( 'add', story ).then( ( { id } ) => isCurrent && setFrames( ( [ shown ] ) => [ ...( shown?.isReady ? [ shown ] : [] ), { key: `${ id }-${ version }`, src: `${ catalog.base }/@story/site/${ id }${ catalog.isStatic ? '.html' : `?${ version }` }` } ] ) );
 		return () => ( isCurrent = false );
 	}, [ JSON.stringify( story ), version ] );
 	const handleLoad = async ( { currentTarget: frame }, key ) => {
 		const { contentDocument } = frame;
 		const errors = contentDocument.getElementById( 'story-errors' );
+		const fatal = contentDocument.getElementById( 'story-error' );
+		if ( fatal ) {
+			// It shows in the message below.
+			fatal.hidden = true;
+		}
 		// The check for accessibility also looks into frames, if they have its code.
 		frame.contentWindow.eval( axe );
 		await settle( frame );
 		if ( isInDocs ) {
 			setHeight( Math.min( 1200, Math.max( 24, contentDocument.body.scrollHeight ) ) );
 		}
-		setFrames( ( current ) => current.filter( ( item ) => item.key === key ).map( ( item ) => ( { ...item, isReady: true, errors: errors && JSON.parse( errors.textContent ) } ) ) );
+		setFrames( ( current ) => current.filter( ( item ) => item.key === key ).map( ( item ) => ( { ...item, isReady: true, errors: fatal?.textContent ?? ( errors && JSON.parse( errors.textContent ) ) } ) ) );
 		onReady?.( frame );
 	};
 	const errors = frames.find( ( { isReady } ) => isReady )?.errors;
@@ -61,7 +150,7 @@ function Site( { story, version, isInDocs, onReady } ) {
 			{ frames.map( ( { key, src, isReady } ) => (
 				<iframe key={ key } src={ src } title="Site" data-ready={ isReady || undefined } onLoad={ ( event ) => handleLoad( event, key ) } />
 			) ) }
-			{ errors && <pre className="wordpress-errors" role="alert">{ errors }</pre> }
+			{ errors && <Message>{ errors }</Message> }
 		</div>
 	);
 }
@@ -71,7 +160,7 @@ function Editor( { story, version, onEdit, onReady } ) {
 	const frame = useRef( null );
 	const markup = useRef( null );
 	const [ src, setSrc ] = useState();
-	const { blocks, globals } = story;
+	const { markup: content, globals } = story;
 	const handlers = useRef( {} );
 	handlers.current = { onEdit, onReady };
 	const connect = async () => {
@@ -79,13 +168,20 @@ function Editor( { story, version, onEdit, onReady } ) {
 		if ( ! contentWindow.wp ) {
 			return;
 		}
+		// Some blocks change their own attributes when they load. Only what people change is for the story.
+		const listen = ( { document: { documentElement } } ) => [ 'pointerdown', 'keydown', 'drop', 'paste' ].forEach( ( type ) => documentElement.addEventListener( type, () => ( contentWindow.isUsed = true ), { capture: true, once: true } ) );
+		listen( contentWindow );
 		contentWindow.onStoryChange = ( next ) => {
+			if ( ! contentWindow.isUsed ) {
+				return;
+			}
 			markup.current = contentWindow.wp.blocks.serialize( next );
 			handlers.current.onEdit?.( JSON.parse( JSON.stringify( next ) ) );
 		};
 		const canvas = await waitFor( () => frame.current?.contentDocument?.querySelector( 'iframe[name="editor-canvas"]' ) );
 		const root = canvas && ( await waitFor( () => canvas.contentDocument?.querySelector( '.is-root-container > [data-block]' ) ) );
 		if ( root ) {
+			listen( canvas.contentWindow );
 			await settle( canvas );
 			handlers.current.onReady?.( canvas );
 		}
@@ -95,15 +191,12 @@ function Editor( { story, version, onEdit, onReady } ) {
 		post( 'add', story ).then( ( { id } ) => setSrc( `${ catalog.base }/@story/editor/${ id }?${ version }` ) );
 	}, [ JSON.stringify( globals ), version ] );
 	useEffect( () => {
-		post( 'markup', { blocks, globals } ).then( ( { markup: next } ) => {
-			addons.getChannel().emit( CHANNEL.markup, next );
-			if ( next && markup.current !== null && markup.current !== next ) {
-				frame.current?.contentWindow.setStory?.( next );
-				connect();
-			}
-			markup.current = next;
-		} );
-	}, [ JSON.stringify( blocks ) ] );
+		if ( markup.current !== null && markup.current !== content ) {
+			frame.current?.contentWindow.setStory?.( content );
+			connect();
+		}
+		markup.current = content;
+	}, [ content ] );
 	return <div className="wordpress-frame">{ src && <iframe ref={ frame } src={ src } title="Editor" data-ready onLoad={ connect } /> }</div>;
 }
 
@@ -121,10 +214,10 @@ function useComparison( storyId, intended ) {
 		const observers = {};
 		const run = () => {
 			// The canvas is in the document of the editor.
-			if ( sides.current.editor?.contentWindow?.parent.openRequests > 0 ) {
+			if ( sides.current.editor?.contentWindow?.parent.isLoading() ) {
 				return schedule();
 			}
-			const roots = [ sides.current.site?.contentDocument?.querySelector( '.wp-block-post-content' ), sides.current.editor?.contentDocument?.querySelector( '.is-root-container' ) ];
+			const roots = [ sides.current.site?.contentDocument?.querySelector( '.wp-block-post-content, .wp-site-blocks' ), sides.current.editor?.contentDocument?.querySelector( '.is-root-container' ) ];
 			if ( roots.every( Boolean ) && sides.current.site.clientWidth ) {
 				const result = compare( ...roots ).map( ( difference ) => ( { ...difference, reason: typeof intended === 'string' ? intended : intended?.[ difference.property ] } ) );
 				// To compare hides the hints of the editor for a moment.
@@ -150,16 +243,44 @@ function useComparison( storyId, intended ) {
 	return [ differences, ready ];
 }
 
-export function Story( { blocks, globals, viewMode, storyId, intended, onEdit } ) {
-	const [ { version, error }, setChange ] = useState( { version: 0 } );
+/**
+ * A component that is not a block has the colors and fonts of the theme, too. The story waits for them, because the
+ * check for accessibility would otherwise look at other colors.
+ */
+export async function loadThemeStyles( { variation = '', direction = '', locale = '' } ) {
+	const { id } = await post( 'add', { globals: { variation, direction, locale } } );
+	const href = `${ catalog.base }/@story/styles/${ id }${ catalog.isStatic ? '.css' : '' }`;
+	const before = document.getElementById( 'theme-styles' );
+	if ( before?.getAttribute( 'href' ) === href ) {
+		return;
+	}
+	const link = Object.assign( document.createElement( 'link' ), { id: 'theme-styles', rel: 'stylesheet', href } );
+	await new Promise( ( resolve ) => {
+		link.onload = link.onerror = resolve;
+		document.head.append( link );
+	} );
+	before?.remove();
+}
+
+/** What is wrong, in the place of the story. */
+const Message = ( { children } ) => (
+	<pre className="wordpress-errors" role="alert">
+		{ children }
+	</pre>
+);
+
+export function Story( { blocks, canSave, globals, viewMode, storyId, template, intended, error: ownError, onEdit } ) {
+	const [ { version, error }, setChange ] = useState( window.wordpressChange ?? { version: 0, error: catalog.error } );
 	const [ isIdle, setIsIdle ] = useState( false );
 	const isInDocs = viewMode === 'docs';
 	const view = isInDocs ? 'site' : globals.view ?? 'site';
-	const { variation = '', direction = '', locale = '' } = globals;
-	const story = useMemo( () => ( { blocks, globals: { variation, direction, locale } } ), [ JSON.stringify( blocks ), variation, direction, locale ] );
+	const { variation = '', direction = '', locale = '', scheme = '' } = globals;
+	const { markup, error: markupError } = useMarkup( blocks, version, locale );
+	const story = useMemo( () => ( { markup, template, globals: { variation, direction, locale, ...( scheme && { scheme } ) } } ), [ markup, template, variation, direction, locale, scheme ] );
 	const [ differences, ready ] = useComparison( storyId, intended );
 	const count = differences?.filter( ( { reason } ) => ! reason ).length;
 
+	useEffect( () => addons.getChannel().emit( CHANNEL.canSave, { storyId, canSave } ), [ storyId, canSave ] );
 	useLayoutEffect( () => {
 		const listener = ( { detail } ) => setChange( detail );
 		window.addEventListener( 'wordpress:change', listener );
@@ -172,10 +293,24 @@ export function Story( { blocks, globals, viewMode, storyId, intended, onEdit } 
 		setIsIdle( true );
 	};
 	const onEditorReady = useMemo( () => ready( 'editor' ), [ ready ] );
-	const hasEditor = ! isInDocs && ( view !== 'site' || isIdle );
+	// An empty file also stops the build of the project, whose message says less.
+	const message = [ ...new Set( [ ownError, error ?? markupError ] ) ].filter( Boolean ).join( '\n\n' );
+	// Tests wait for a story, also for one that shows only an error.
+	useEffect( () => {
+		if ( message ) {
+			window.dispatchEvent( new CustomEvent( 'wordpress:ready', { detail: { storyId } } ) );
+		}
+	}, [ message ] );
+	if ( message && ( markup === undefined || ownError ) ) {
+		return <Message>{ message }</Message>;
+	}
+	if ( markup === undefined ) {
+		return null;
+	}
+	const hasEditor = ! isInDocs && view !== 'static' && ! catalog.isStatic && ( view !== 'site' || isIdle );
 	return (
 		<div className={ `wordpress-story is-${ view } ${ isInDocs ? 'is-in-docs' : '' }` }>
-			{ error && <pre className="wordpress-errors" role="alert">{ error }</pre> }
+			{ message && <Message>{ message }</Message> }
 			<section aria-label="Site">
 				{ view === 'both' && <h2>Site</h2> }
 				<Site story={ story } version={ version } isInDocs={ isInDocs } onReady={ onSiteReady } />

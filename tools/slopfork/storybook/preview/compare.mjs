@@ -31,6 +31,12 @@ const HINTS = `
 .is-comparing :is(.is-layout-flow, .is-layout-constrained) > ${ HINT }:first-child + * { margin-block-start: 0 !important; }
 `;
 
+/** What the editor always shows as an example, because it does not know what a page of the site will have there. */
+const EXAMPLES = [ 'query-no-results', 'query-pagination', 'post-navigation-link', 'post-terms', 'post-author-biography', 'avatar', 'query-title', 'term-description', 'comments', 'post-comments-form' ].map( ( name ) => `[data-type="core/${ name }"]` ).join( ', ' ) + ', p[data-type="core/post-template"]';
+
+/** Writes a text as people type it. On the site, WordPress has better quotes and dashes. */
+const normalize = ( text ) => text.replace( /[\uFEFF\s]+/g, ' ' ).replace( /[‘’′]/g, "'" ).replace( /[“”″]/g, '"' ).replace( /…/g, '...' ).replace( /[–—]|--+/g, '-' ).replace( /×/g, 'x' ).trim();
+
 /** Tools of the editor, which are not content. */
 const TOOLS = '.components-button, .block-editor-block-list__insertion-point, style, script';
 
@@ -44,7 +50,7 @@ function getLines( node ) {
 		range.setEnd( node, index + 1 );
 		const { bottom } = range.getBoundingClientRect();
 		if ( last && bottom - last.bottom > 2 ) {
-			lines.push( last.words.slice( -3 ).join( ' ' ) );
+			lines.push( normalize( last.words.slice( -3 ).join( ' ' ) ) );
 			last = null;
 		}
 		last = { bottom, words: [ ...( last?.words ?? [] ), word ] };
@@ -65,8 +71,8 @@ function isVisible( element, rect ) {
 			[ left, right, top, bottom ] = [ Math.max( left, box.left ), Math.min( right, box.right ), Math.max( top, box.top ), Math.min( bottom, box.bottom ) ];
 		}
 	}
-	// Texts for screen readers are one pixel.
-	return right - left > 1 && bottom - top > 1;
+	// Texts for screen readers are one pixel, and a line can be as thin as that.
+	return Math.min( right - left, bottom - top ) > 0 && Math.max( right - left, bottom - top ) > 1;
 }
 
 /** Returns what is visible in a document. */
@@ -80,17 +86,19 @@ function getItems( root ) {
 			// `start` is the left or the right side.
 			const read = ( key ) => ( style[ key ] === 'start' ? ( style.direction === 'rtl' ? 'right' : 'left' ) : style[ key ] );
 			const styles = lines && Object.fromEntries( [ ...Object.keys( STYLES ), ...Object.keys( LINES ) ].map( ( key ) => [ key, read( key ) ] ) );
-			items.push( { text, lines, styles, x: rect.x - top.x, y: rect.y - top.y, width: rect.width, height: rect.height } );
+			items.push( { text, isExample: Boolean( element.closest( EXAMPLES ) ), lines, styles, x: rect.x - top.x, y: rect.y - top.y, width: rect.width, height: rect.height } );
 		}
 	};
 	const walker = root.ownerDocument.createTreeWalker( root, 5 );
 	while ( walker.nextNode() ) {
 		const { currentNode: node } = walker;
 		if ( node.nodeType === 3 ) {
-			const text = node.data.replace( /[\uFEFF\s]+/g, ' ' ).trim();
+			const text = normalize( node.data );
 			if ( text && ! node.parentElement.closest( TOOLS ) ) {
 				const range = root.ownerDocument.createRange();
-				range.selectNodeContents( node );
+				// Spaces at the start or end have no place.
+				range.setStart( node, node.data.search( /[^\uFEFF\s]/ ) );
+				range.setEnd( node, node.data.replace( /[\uFEFF\s]+$/, '' ).length );
 				add( node.parentElement, text, range.getBoundingClientRect(), getLines( node ) );
 			}
 		} else if ( /^(IMG|VIDEO|AUDIO|HR|svg)$/.test( node.nodeName ) && ! node.closest( TOOLS ) ) {
@@ -183,6 +191,10 @@ export function compareItems( before, after ) {
 	const move = ( axis, value ) => ! has( shifts[ axis ], value ) && shifts[ axis ].push( value );
 
 	for ( const [ site, editor ] of pair( before, after ) ) {
+		if ( ! site && editor.isExample ) {
+			isAfterLeftover = true;
+			continue;
+		}
 		if ( ! site || ! editor ) {
 			const { text } = site ?? editor;
 			const property = site ? 'Only on the site' : 'Only in the editor';

@@ -38,6 +38,10 @@ add_filter( 'show_admin_bar', '__return_false' );
 // Images of the web, such as avatars, would make pictures of stories different each time.
 add_filter( 'pre_option_show_avatars', static fn () => '0' );
 
+// WordPress only knows this from its own translations, which may not be there.
+if ( ! $globals['direction'] && preg_match( '/^(ar|ary|arq|azb|ckb|dv|fa|haz|he|ps|skr|snd|ug|ur|yi)(_|$)/', $globals['locale'] ) ) {
+	$globals['direction'] = 'rtl';
+}
 if ( $globals['locale'] ) {
 	add_filter( 'pre_option_WPLANG', static fn () => $globals['locale'] );
 }

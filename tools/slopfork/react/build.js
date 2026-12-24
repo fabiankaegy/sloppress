@@ -27,11 +27,8 @@ const { hoistActions } = require( './actions' );
 const { addPrimitives, checkBlock, createTypes, findBlocks, showsInnerBlocks } = require( './blocks' );
 const { Compiler, compileFiles } = require( './compiler' );
 const { createPureFinder } = require( './lazy' );
+const { findPackage, isScript, loadRolldown, requireTool, resolveFrom } = require( './modules' );
 const { serverVersions } = require( './server-versions' );
-
-const rootDir = path.resolve( __dirname, '../../..' );
-const buildModules = path.join( rootDir, 'gutenberg/packages/wp-build/node_modules' );
-const rolldownDir = path.join( buildModules, 'rolldown/dist' );
 
 const DIRECTIVE = /^\s*(?:(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/|(['"])use strict\1;?)\s*)*(['"])use (client|server)\2/;
 const SOURCE = /\.[cm]?[jt]sx?$/;
@@ -88,7 +85,7 @@ async function compileStyle( file, app, base ) {
 	if ( ! file.endsWith( '.module.css' ) ) {
 		return { css };
 	}
-	const [ postcss, modules ] = [ 'postcss', 'postcss-modules' ].map( ( name ) => require( path.join( buildModules, name ) ) );
+	const [ postcss, modules ] = [ 'postcss', 'postcss-modules' ].map( requireTool );
 	let names;
 	const result = await postcss( [
 		modules( {
@@ -155,8 +152,7 @@ function scriptOf( source ) {
 		return BROWSER_MODULES[ source ];
 	}
 	const name = source.match( /^@wordpress\/([^/]+)$/ )?.[ 1 ];
-	const file = path.join( rootDir, 'gutenberg/packages', name ?? '', 'package.json' );
-	return name && fs.existsSync( file ) && JSON.parse( fs.readFileSync( file, 'utf8' ) ).wpScript ? [ `wp.${ camelCase( name ) }`, `wp-${ name }` ] : null;
+	return name && isScript( source ) ? [ `wp.${ camelCase( name ) }`, `wp-${ name }` ] : null;
 }
 
 /** Leaves the imports of modules that are not a part of the bundle. Packages with `require()` get them through a module that imports them. */
@@ -232,7 +228,7 @@ const getVersion = ( file ) => {
  * @param {Map}     options.cache  Give the same one to each build of an app, to do again only what changed.
  */
 async function build( { entry, out, name, minify = true, watch = null, cache = new Map() } ) {
-	const [ { rolldown }, utils ] = await Promise.all( [ import( path.join( rolldownDir, 'index.mjs' ) ), import( path.join( rolldownDir, 'utils-index.mjs' ) ) ] );
+	const [ { rolldown }, utils ] = await loadRolldown();
 	entry = path.resolve( entry );
 	out = path.resolve( out );
 	if ( ! fs.existsSync( entry ) ) {
@@ -368,14 +364,14 @@ async function build( { entry, out, name, minify = true, watch = null, cache = n
 			if ( ( ! source.startsWith( '@wordpress/' ) && source !== 'clsx' ) || isPhpModule( source ) ) {
 				return null;
 			}
-			const directory = path.join( rootDir, 'gutenberg/packages', source.slice( 11 ) );
-			const style = path.join( directory, 'build-style/style.css' );
-			if ( fs.existsSync( path.join( directory, 'src/style.scss' ) ) ) {
+			const directory = source === 'clsx' ? null : findPackage( source.split( '/' ).slice( 0, 2 ).join( '/' ) );
+			const style = directory && path.join( directory, 'build-style/style.css' );
+			if ( directory && fs.existsSync( path.join( directory, 'src/style.scss' ) ) ) {
 				const file = importer.replace( /\?original$/, '' );
 				packageStyles.set( file, ( packageStyles.get( file ) ?? new Set() ).add( scriptOf( source ) ? `wp-${ source.slice( 11 ) }` : style ) );
 			}
 			// Blocks have `clsx` for their classes without installing it.
-			return ( await this.resolve( source, importer, { skipSelf: true } ) ) ?? this.resolve( source === 'clsx' ? source : directory, path.join( rootDir, 'gutenberg/packages/block-library/package.json' ), { skipSelf: true } );
+			return ( await this.resolve( source, importer, { skipSelf: true } ) ) ?? this.resolve( source.replace( /^@wordpress\/[^/]+$/, ( name ) => findPackage( name ) ?? name ), resolveFrom, { skipSelf: true } );
 		},
 	};
 
@@ -598,7 +594,7 @@ async function build( { entry, out, name, minify = true, watch = null, cache = n
 	if ( styles.size || bundledStyles.length ) {
 		const css = [ ...bundledStyles.map( ( file ) => fs.readFileSync( file, 'utf8' ) ), ...[ ...sortStyles( '\0entry' ) ].flatMap( ( file ) => styles.get( file ) ?? [] ) ].join( '\n' );
 		manifest.style = `assets/style-${ hash( css ) }.css`;
-		const [ postcss, cssnano ] = [ 'postcss', 'cssnano' ].map( ( module ) => require( path.join( buildModules, module ) ) );
+		const [ postcss, cssnano ] = [ 'postcss', 'cssnano' ].map( requireTool );
 		const save = async ( file, text ) => write( file, minify ? ( await postcss( [ cssnano() ] ).process( text, { from: undefined } ) ).css : text );
 		// Comments such as `rtl:ignore` have to be there until the styles for right-to-left languages are done.
 		await Promise.all( [ save( manifest.style, css ), save( manifest.style.replace( '.css', '-rtl.css' ), require( 'rtlcss' ).process( css ) ) ] );

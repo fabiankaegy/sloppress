@@ -12,6 +12,7 @@
 
 const fs = require( 'fs' );
 const path = require( 'path' );
+const { isSameVersion } = require( '../modules' );
 
 const VERSIONS = {
 	'@base-ui/react/checkbox/indicator/CheckboxIndicator.mjs': 'checkbox-indicator.jsx',
@@ -26,15 +27,16 @@ const VERSIONS = {
 	'@base-ui/react/tooltip/root/TooltipRoot.mjs': 'tooltip-root.jsx',
 	'@base-ui/react/tooltip/trigger/TooltipTrigger.mjs': 'tooltip-trigger.jsx',
 	'/clsx/dist/clsx.mjs': 'clsx.jsx',
-	'/packages/components/build-module/button/index.mjs': 'components-button.jsx',
-	'/packages/components/build-module/composite/item.mjs': 'components-composite-item.jsx',
-	'/packages/components/build-module/tooltip/index.mjs': 'components-tooltip.jsx',
+	'@wordpress/components/build-module/button/index.mjs': 'components-button.jsx',
+	'@wordpress/components/build-module/composite/item.mjs': 'components-composite-item.jsx',
+	'@wordpress/components/build-module/tooltip/index.mjs': 'components-tooltip.jsx',
 };
 const files = Object.keys( VERSIONS );
 const names = new Set( files.map( ( file ) => path.basename( file ) ) );
 const QUERY = '?server-version';
-/** Other copies of these libraries can be different inside. */
-const gutenberg = path.join( __dirname, '../../../../gutenberg' ) + path.sep;
+
+/** In the repository, the packages of WordPress are not in a folder with their scope. */
+const toName = ( file ) => file.split( path.sep ).join( '/' ).replace( '/gutenberg/packages/', '/@wordpress/' );
 
 /** A plugin for Rolldown. */
 exports.serverVersions = {
@@ -44,17 +46,17 @@ exports.serverVersions = {
 		filter: { id: new RegExp( `(^|/)(${ [ ...names ].map( ( name ) => name.replace( '.', '\\.' ) ).join( '|' ) })$` ) },
 		async handler( source, importer, options ) {
 			const resolved = await this.resolve( source, importer, { ...options, skipSelf: true } );
-			if ( ! resolved?.id.startsWith( gutenberg ) || importer === resolved.id + QUERY ) {
+			if ( ! resolved || ! isSameVersion( resolved.id ) || importer === resolved.id + QUERY ) {
 				return resolved;
 			}
-			const id = resolved.id.split( path.sep ).join( '/' );
+			const id = toName( resolved.id );
 			return files.some( ( file ) => id.endsWith( file ) ) ? { ...resolved, id: resolved.id + QUERY } : resolved;
 		},
 	},
 	load: {
 		filter: { id: /\?server-version$/ },
 		handler( id ) {
-			const original = id.slice( 0, -QUERY.length ).split( path.sep ).join( '/' );
+			const original = toName( id.slice( 0, -QUERY.length ) );
 			const version = VERSIONS[ files.find( ( file ) => original.endsWith( file ) ) ];
 			return { code: fs.readFileSync( path.join( __dirname, version ), 'utf8' ), moduleType: 'jsx' };
 		},

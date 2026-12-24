@@ -463,6 +463,7 @@ The other primitives, so that a component can have what blocks usually have, wit
 One command makes a block that works, and changes show up in the open editor. `tools/slopfork/react/FROM-ZERO.md` tries everything once, and `README.md` next to it is the guide for people who start with this. Follow the first one in a new clone when a command or a message in it changes.
 
 - **`create.js`** creates the block and a plugin for it. `wp_register_react_app()` registers all block types of an app, so that the plugin is one line.
+- **For other projects:** `tools/slopfork/react/` is a package, with the command `wp-react` in `cli.js`. Only `modules.js` knows where tools and packages of WordPress are: in `gutenberg/` here, and from npm elsewhere. Nothing else may look for them. It is not published: `private` prevents that. When a sync changes a version, a test in `tests/react/build.mjs` says what to change in its `package.json`. The versions have to be the same, because PHP and the browser have to make the same HTML.
 - **`watch.js` and `reload.js`:** The build of `--watch` has the URL of a small server on the computer of the developer. PHP only adds its script for people who can activate plugins. In the editor, a new component replaces the old one, so what people wrote stays. For that, `editor.jsx` keeps the current `edit` of each block.
 - **Fast while watching:** The bundles of client components take most of the time, so `build()` keeps them in the `cache` that it gets, until one of their files changes. The result has to be the same as without it, byte for byte, which `tests/react/build.mjs` checks.
 - **`blocks.js`** compares components with their `block.json`, and writes types for TypeScript. `types/` has the types of what components import.
@@ -471,16 +472,24 @@ One command makes a block that works, and changes show up in the open editor. `t
 
 ### Storybook for themes and plugins
 
-Whoever builds a theme or plugin with components has Storybook without setting it up. `npm run storybook` shows all components and synced patterns, on the site and in the editor. `tools/slopfork/storybook/README.md` explains how to use it.
+Whoever builds a theme or plugin has Storybook without setting it up, in any project and not only in this repository. `wp-storybook` shows all blocks, patterns, template parts and block styles, on the site and in the editor. `tools/slopfork/storybook/README.md` explains how to use it, and starts with a project that exists already.
 
-- **Stories without writing them:** They come from attributes, options, slots and styles. A `*.stories.tsx` next to a component is for more.
+- **For projects first:** `tools/slopfork/storybook/` is a package that works alone, with a release of WordPress. So nothing in it may need the rest of the repository. In here, it uses the dependencies of `gutenberg/storybook`, so that there is only one version. It is not published: `private` in its `package.json` prevents that.
+- **Every kind of block:** Blocks with `render.php` or `save` count as much as those with React components. PHP cannot know what `save` returns, so a hidden editor writes that HTML.
+- **Stories without writing them:** They come from attributes, options, slots, styles and the `example` of a block. A `*.stories.tsx` next to a component is for more.
+- **Real projects decide:** Public themes and plugins found most of its mistakes. When something does not work with one of them, fix the general cause, and add it to `tests/storybook/project/`. No code or name of a single one belongs here.
 - **It has to be the real thing:** PHP renders the site, and the editor is that of posts. Do not add a second way to render for Storybook, because then it no longer finds what is different.
+- **Nothing is missing silently:** What does not work has a story that says why, such as an empty file, an error in PHP, or a project that nobody has built.
 - **The number of differences has to be right,** or nobody looks at it. The editor's hints for missing content do not count, and one cause is one difference, no matter what follows from it. A story can say that a difference is intended, and why.
-- **No WordPress to install:** `php/index.php` runs the files of core with a small database of its own.
-- **Two Storybooks:** The one in `gutenberg/storybook` has the packages for the interface, and needs no PHP. This one uses its dependencies, so that there is only one version.
-- **When syncing:** `editor.js` uses the private `Editor` of `@wordpress/editor` and gives it the same data as `wp-admin/edit-form-blocks.php`. If blocks look different in all stories, look there first. A new major version of Storybook can change what `config/` and `vite.js` use.
-- **Testing all stories:** `test.js` reads what Storybook, its check for accessibility, and the comparison say about each story. It does not use Storybook's addon for Vitest, because that only finds stories in files, and most of these are in none. Run it twice after a change: a result that is different each time is worse than none.
-- **Tests:** `npm run test:storybook`, in `tests/storybook/`.
+- **No WordPress to install:** `php/index.php` runs the files of core with a small database of its own. Without PHP, that of WordPress Playground does the same.
+- **When syncing:** `editor.js` uses the private `Editor` of `@wordpress/editor` and gives it the same data as `wp-admin/edit-form-blocks.php`. If blocks look different in all stories, look there first. It also has to work with the release in `wordpress.js`. A new major version of Storybook can change what `config/` and `vite.js` use.
+- **For agents:** `list.js` writes the components as text, as data, and as the manifest of Storybook. An agent should find a component that exists before it writes another one, so keep the text short.
+- **Testing all stories:** `test.js` reads what Storybook, its check for accessibility, and the comparison say about each story. It does not use Storybook's addon for Vitest, because that only finds stories in files, and most of these are in none. Run it twice after a change, also with `WP_STORYBOOK_PHP=wasm`, because a slow PHP shows what does not wait for something: a result that is different each time is worse than none.
+- **Save as story:** `save.js` writes a story as a person would, with only what is not the default. It must never replace a story or change other code in the file.
+- **Dark mode:** Chromium does not pass a color scheme on to frames, so `preview/color-scheme.js` changes the conditions in the CSS. When all browsers do, `color-scheme` on the frame is enough.
+- **The demo has to pass:** CI runs `storybook:test` in `tests/react/demo`. When a story fails there, fix the demo or the cause, and do not skip it.
+- **Review by link:** `static.js` opens each story once, and keeps what PHP answered. The copy needs no PHP, and works in any folder of a web server.
+- **Tests:** `npm run test:storybook`, in `tests/storybook/`. `project/` there is a project as most are.
 
 ### Blocks of WordPress as components
 

@@ -8,11 +8,22 @@
  * - `/@story/site`: a story as the visitors of a site see it. The body has the story as JSON.
  * - `/@story/editor`: the same story in the block editor.
  * - `/@story/markup`: its block markup.
+ * - `/@story/styles`: the styles from the `theme.json`.
  * - `/@story/catalog`: the blocks, synced patterns and styles of the project.
  * - Everything else is a request to WordPress, such as `/wp-json/…`.
  */
 
 $config = json_decode( getenv( 'WP_STORYBOOK' ), true );
+require __DIR__ . '/errors.php';
+WP_Storybook\watch_errors( $config['root'] );
+
+if ( ! is_dir( $config['root'] ) || ! is_dir( $config['content'] ) ) {
+	// Otherwise, WordPress would start without the project, and nothing would say why it is not there.
+	http_response_code( 500 );
+	error_log( "PHP cannot read {$config['root']} or {$config['content']}. If it runs in a container, it needs both folders." );
+	exit;
+}
+
 $body   = file_get_contents( 'php://input' );
 $path   = substr( strtok( $_SERVER['REQUEST_URI'], '?' ), strlen( $config['base'] ) );
 $view   = preg_match( '#^/@story/(\w+)$#', $path, $matches ) ? $matches[1] : null;
@@ -25,6 +36,11 @@ if ( $view ) {
 	unset( $_SERVER['CONTENT_TYPE'], $_SERVER['HTTP_CONTENT_TYPE'], $_SERVER['CONTENT_LENGTH'] );
 }
 $_SERVER['SCRIPT_NAME'] = $config['base'] . '/index.php';
+if ( 'editor' === $view ) {
+	// Plugins ask for this when they load, for example to add styles or data for the editor.
+	define( 'WP_ADMIN', true );
+	$_SERVER['SCRIPT_NAME'] = $config['base'] . '/wp-admin/post.php';
+}
 $_SERVER['PHP_SELF']    = $_SERVER['SCRIPT_NAME'];
 
 define( 'ABSPATH', $config['core'] . '/' );
@@ -32,6 +48,10 @@ define( 'WP_CONTENT_DIR', $config['content'] );
 define( 'WP_HOME', 'http://' . $_SERVER['HTTP_HOST'] . $config['base'] );
 define( 'WP_SITEURL', WP_HOME );
 define( 'WP_CONTENT_URL', WP_HOME . '/wp-content' );
+if ( is_dir( ABSPATH . 'wp-content/languages' ) ) {
+	// The translations of WordPress itself.
+	define( 'WP_LANG_DIR', ABSPATH . 'wp-content/languages' );
+}
 define( 'DB_NAME', 'storybook' );
 define( 'DB_USER', '' );
 define( 'DB_PASSWORD', '' );
@@ -56,6 +76,19 @@ if ( ! is_file( $config['installed'] ) ) {
 	define( 'WP_INSTALLING', true );
 	require ABSPATH . 'wp-settings.php';
 	require __DIR__ . '/fixtures.php';
+	// Many plugins create their options or tables when someone activates them.
+	require_once ABSPATH . 'wp-admin/includes/plugin.php';
+	ob_start();
+	foreach ( $config['plugins'] as $plugin ) {
+		try {
+			wp_register_plugin_realpath( WP_PLUGIN_DIR . "/$plugin" );
+			include_once WP_PLUGIN_DIR . "/$plugin";
+			do_action( "activate_$plugin", false );
+		} catch ( Throwable $error ) {
+			error_log( "$plugin cannot be activated: {$error->getMessage()}" );
+		}
+	}
+	ob_end_clean();
 	touch( $config['installed'] );
 	header( 'Content-Type: application/json' );
 	echo '{"installed":true}';
