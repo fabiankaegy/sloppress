@@ -1,16 +1,17 @@
 import clsx from 'clsx';
 import { Disabled, Composite } from '@wordpress/components';
 import { __, _x, sprintf } from '@wordpress/i18n';
+import type { BlockEditorProvider } from '@wordpress/block-editor';
 import {
 	BlockList,
 	privateApis as blockEditorPrivateApis,
 	store as blockEditorStore,
 	useSettings,
-	BlockEditorProvider,
 	__unstableEditorStyles as EditorStyles,
 	__unstableIframe as Iframe,
 	__experimentalUseMultipleOriginColorsAndGradients as useMultipleOriginColorsAndGradients,
 } from '@wordpress/block-editor';
+import { store as blocksStore } from '@wordpress/blocks';
 import { useSelect, dispatch } from '@wordpress/data';
 import {
 	mergeGlobalStyles,
@@ -50,6 +51,11 @@ import { GlobalStylesRenderer } from '../global-styles-renderer';
 import { useGlobalStylesOutputWithConfig } from '../../hooks/use-global-styles-output';
 import { useStyle, useGlobalStyles } from '../global-styles';
 import { store as editorStore } from '../../store';
+import {
+	getElementExample,
+	getStateExamples,
+	type StateExample,
+} from './states';
 import type {
 	BlockExample,
 	CategoryExamples,
@@ -63,10 +69,6 @@ interface StyleBookNavigation {
 	block?: string;
 }
 
-interface ExtendedBlockExample extends BlockExample {
-	variation?: string;
-}
-
 interface StyleBookProps {
 	isSelected?: ( blockName: string ) => boolean;
 	onClick?: ( event: MouseEvent | KeyboardEvent ) => void;
@@ -76,7 +78,9 @@ interface StyleBookProps {
 	path?: string;
 }
 
-const { ExperimentalBlockEditorProvider } = unlock( blockEditorPrivateApis );
+const { ExperimentalBlockEditorProvider, globalStylesDataKey } = unlock(
+	blockEditorPrivateApis
+);
 
 function isObjectEmpty( object?: object ) {
 	return ! object || Object.keys( object ).length === 0;
@@ -238,45 +242,6 @@ export function getExamplesForSinglePageUse( examples: BlockExample[] ) {
 	examplesForSinglePageUse.push( ...otherExamples );
 
 	return examplesForSinglePageUse;
-}
-
-/**
- * Applies a block variation to each example by updating its attributes.
- *
- * @param examples  Array of examples
- * @param variation Block variation name.
- * @return Updated examples with variation applied.
- */
-function applyBlockVariationsToExamples(
-	examples: ExtendedBlockExample[],
-	variation?: string
-) {
-	if ( ! variation ) {
-		return examples;
-	}
-	return examples.map( ( example ) => {
-		return {
-			...example,
-			variation,
-			blocks: Array.isArray( example.blocks )
-				? example.blocks.map( ( block ) => ( {
-						...block,
-						attributes: {
-							...block.attributes,
-							style: undefined,
-							className: `is-style-${ variation }`,
-						},
-					} ) )
-				: {
-						...example.blocks!,
-						attributes: {
-							...example.blocks!.attributes,
-							style: undefined,
-							className: `is-style-${ variation }`,
-						},
-					},
-		};
-	} );
 }
 
 function StyleBook(
@@ -488,6 +453,14 @@ export const StyleBookPreview = ( {
 		}
 
 		if ( isBlockVariation ) {
+			// The name ends with the one of the block style. See getStateExamples().
+			const [ , block, style ] =
+				blockName.match( /^(.+\/.+)\/(.+)$/ ) ?? [];
+			if ( style ) {
+				onChangeSection(
+					`/blocks/${ encodeURIComponent( block ) }/variations/${ style }`
+				);
+			}
 			return;
 		}
 
@@ -509,7 +482,8 @@ export const StyleBookPreview = ( {
 		// lived under Typography.
 		section.startsWith( '/blocks/elements/' )
 	) {
-		previewCategory = 'text';
+		const element = section.split( '/blocks/elements/' )[ 1 ];
+		previewCategory = getElementExample( element ) ? element : 'text';
 	} else if ( section.includes( '/blocks' ) ) {
 		previewCategory = 'blocks';
 		let blockName = decodeURIComponent( section ).split( '/blocks/' )[ 1 ];
@@ -532,20 +506,49 @@ export const StyleBookPreview = ( {
 		( category ) => category.slug === previewCategory
 	);
 
+	const { base: baseConfig, merged: siteConfig } = useGlobalStyles();
+	const mergedConfig = useMemo( () => {
+		if ( ! isObjectEmpty( userConfig ) && ! isObjectEmpty( baseConfig ) ) {
+			return mergeGlobalStyles( baseConfig, userConfig );
+		}
+		return {};
+	}, [ baseConfig, userConfig ] );
+	const config = isObjectEmpty( mergedConfig ) ? siteConfig : mergedConfig;
+	const blockStyles = useSelect(
+		( select ) =>
+			previewCategory
+				? select( blocksStore ).getBlockStyles( previewCategory )
+				: undefined,
+		[ previewCategory ]
+	);
+
 	const filteredExamples = useMemo( () => {
 		// If there's no category definition there may be a single block.
 		if ( ! categoryDefinition ) {
+			const example =
+				examples.find( ( { name } ) => name === previewCategory ) ??
+				getElementExample( previewCategory ?? '' );
 			return {
-				examples: [
-					examples.find(
-						( example ) => example.name === previewCategory
-					)!,
-				],
+				examples: example
+					? getStateExamples(
+							example,
+							config,
+							blockStyles,
+							blockVariation
+						)
+					: [],
 			};
 		}
 
 		return getExamplesByCategory( categoryDefinition, examples );
-	}, [ categoryDefinition, examples, previewCategory ] );
+	}, [
+		categoryDefinition,
+		examples,
+		previewCategory,
+		config,
+		blockStyles,
+		blockVariation,
+	] );
 
 	const displayedExamples = useMemo( () => {
 		// If there's no preview category, show all examples.
@@ -553,32 +556,10 @@ export const StyleBookPreview = ( {
 			return { examples: examplesForSinglePageUse };
 		}
 
-		if ( blockVariation && filteredExamples?.examples?.length ) {
-			return {
-				examples: applyBlockVariationsToExamples(
-					filteredExamples.examples,
-					blockVariation
-				),
-			};
-		}
-
 		return filteredExamples;
-	}, [
-		previewCategory,
-		examplesForSinglePageUse,
-		blockVariation,
-		filteredExamples,
-	] );
+	}, [ previewCategory, examplesForSinglePageUse, filteredExamples ] );
 
-	const { base: baseConfig } = useGlobalStyles();
 	const goTo = getStyleBookNavigationFromPath( section );
-
-	const mergedConfig = useMemo( () => {
-		if ( ! isObjectEmpty( userConfig ) && ! isObjectEmpty( baseConfig ) ) {
-			return mergeGlobalStyles( baseConfig, userConfig );
-		}
-		return {};
-	}, [ baseConfig, userConfig ] );
 
 	const [ globalStyles ] = useGlobalStylesOutputWithConfig( mergedConfig );
 
@@ -591,14 +572,16 @@ export const StyleBookPreview = ( {
 				: editorSettings.styles ) as NonNullable<
 				ComponentProps< typeof BlockEditorProvider >[ 'settings' ]
 			>[ 'styles' ],
+			// For the styles of blocks, such as "Outline".
+			[ globalStylesDataKey ]: config.styles,
 			isPreviewMode: true,
 		} ),
-		[ globalStyles, editorSettings, userConfig ]
+		[ globalStyles, editorSettings, userConfig, config ]
 	);
 
 	return (
 		<div className="editor-style-book">
-			<BlockEditorProvider settings={ settings }>
+			<ExperimentalBlockEditorProvider settings={ settings }>
 				<GlobalStylesRenderer disableRootPadding />
 				<StyleBookBody
 					examples={ displayedExamples }
@@ -607,7 +590,7 @@ export const StyleBookPreview = ( {
 					isSelected={ ! isStatic ? isSelected : undefined }
 					onSelect={ ! isStatic ? onSelect : undefined }
 				/>
-			</BlockEditorProvider>
+			</ExperimentalBlockEditorProvider>
 		</div>
 	);
 };
@@ -623,7 +606,7 @@ export const StyleBookBody = ( {
 }: {
 	category?: string;
 	examples?: {
-		examples?: ExtendedBlockExample[];
+		examples?: StateExample[];
 		subcategories?: CategoryExamples[];
 	};
 	isSelected?: ( blockName: string ) => boolean;
@@ -666,6 +649,13 @@ export const StyleBookBody = ( {
 		readonly: true,
 	};
 
+	// One block with its states and styles.
+	const isComparison =
+		( examples?.examples?.length ?? 0 ) > 1 &&
+		examples!.examples!.some(
+			( { css, variation } ) => css !== undefined || variation
+		);
+
 	const handleLoad = () => setHasIframeLoaded( true );
 	useLayoutEffect( () => {
 		if ( hasIframeLoaded && iframeRef.current && goTo?.top ) {
@@ -692,7 +682,9 @@ export const StyleBookBody = ( {
 					'body { cursor: var(--wpds-cursor-control); } body * { pointer-events: none; }' }
 			</style>
 			<Examples
-				className="editor-style-book__examples"
+				className={ clsx( 'editor-style-book__examples', {
+					'is-comparison': isComparison,
+				} ) }
 				filteredExamples={ examples }
 				label={
 					title
@@ -721,7 +713,7 @@ const Examples = memo(
 	}: {
 		className: string;
 		filteredExamples?: {
-			examples?: ExtendedBlockExample[];
+			examples?: StateExample[];
 			subcategories?: CategoryExamples[];
 		};
 		label: string;
@@ -743,9 +735,10 @@ const Examples = memo(
 							title={ example.title }
 							content={ example.content }
 							blocks={ example.blocks }
+							css={ example.css }
 							isSelected={ isSelected?.( example.name ) }
 							onClick={
-								!! onSelect
+								!! onSelect && example.css === undefined
 									? () =>
 											onSelect(
 												example.name,
@@ -783,7 +776,7 @@ const Subcategory = ( {
 	isSelected,
 	onSelect,
 }: {
-	examples?: ExtendedBlockExample[];
+	examples?: StateExample[];
 	isSelected?: ( blockName: string ) => boolean;
 	onSelect?: ( blockName: string, isBlockVariation?: boolean ) => void;
 } ) => {
@@ -814,9 +807,11 @@ const Example = ( {
 	isSelected,
 	onClick,
 	content,
+	css,
 }: {
 	id: string;
 	title: string;
+	css?: string;
 	blocks?: BlockExample[ 'blocks' ];
 	isSelected?: boolean;
 	onClick?: () => void;
@@ -890,6 +885,7 @@ const Example = ( {
 									<BlockList renderAppender={ false } />
 								</ExperimentalBlockEditorProvider>
 							) }
+							{ css && <style>{ css }</style> }
 						</Disabled>
 					</div>
 				</Composite.Item>

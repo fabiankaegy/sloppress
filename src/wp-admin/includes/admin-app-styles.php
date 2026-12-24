@@ -69,13 +69,14 @@ function wp_admin_app_get_styles_screen() {
 		'url'          => wp_admin_app_get_styles_url( $theme ? $theme->get_stylesheet() : '' ),
 		'isBlockTheme' => $is_block_theme,
 		'previewUrl'   => $is_same_origin ? wp_get_styles_preview_url() : null,
+		'pages'        => $is_same_origin && $is_block_theme ? wp_get_styles_preview_pages() : array(),
 		'sections'     => $is_block_theme ? wp_admin_app_get_styles_sections() : array(),
 		'revisions'    => is_array( $revisions ) ? $revisions['count'] : 0,
 		'canEditCss'   => current_user_can( 'edit_css' ),
 		'theme'        => null,
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Only reads.
 		'section'      => isset( $_GET['section'] ) && is_string( $_GET['section'] ) ? wp_unslash( $_GET['section'] ) : '/',
-		'isStyleBook'  => ! $is_block_theme || ! $is_same_origin || 'stylebook' === ( $_GET['preview'] ?? '' ),
+		'preview'      => in_array( $_GET['preview'] ?? '', array( 'site', 'stylebook' ), true ) ? $_GET['preview'] : null,
 		// phpcs:enable
 	);
 	if ( $theme ) {
