@@ -739,7 +739,7 @@ The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays th
 
 **How it works:** Two stylesheets after those of core. The color of the frame is the first color of the color scheme of the user, so the schemes of core and of plugins all work. The default one has the dark gray of the block editor instead of its almost black. Paper and Stone are two more schemes, with a light frame.
 
-A screen has the height of the window, and what is in it scrolls. A bar that a plugin prints above it takes its room from the screen. It looks like the plugin made it, also when it repeats the title. CSS can not know how tall that is, or the admin menu, so a small script measures both (`wp_admin_app_print_layout_script()`). It also remembers the first one for each screen, because most plugins print their bar with a script, and nothing should move then.
+A screen has the height of the window, and what is in it scrolls. A bar that a plugin prints above it takes its room from the screen. It is the first row of the panel, with its background and a line below, also when it repeats the title. CSS can not know how tall that is, or the admin menu, so a small script measures both (`wp_admin_app_print_layout_script()`). It also remembers the first one for each screen, because most plugins print their bar with a script, and nothing should move then.
 
 Things next to each other, such as a list and a form, are panels on that frame. `AdminPanel` is one, and `README.md` in `gutenberg/routes/admin-screen/` explains them. Container queries decide how many fit, so the server does not have to know the size of the window. Without room, one shows at a time.
 

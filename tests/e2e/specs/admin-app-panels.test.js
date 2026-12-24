@@ -145,6 +145,11 @@ test.describe( 'Panels of the admin app', () => {
 			.poll( async () => ( await getBoxes( page ) )[ 0 ].top )
 			.toBe( 72 );
 
+		// It is the first row of the panel, and other panels have their corners.
+		const panel = page.locator( '.admin-app__page' ).first();
+		await expect( panel ).toHaveCSS( 'border-top-left-radius', '0px' );
+		await expect( panel ).toHaveCSS( 'border-top-width', '1px' );
+
 		// The next screen does not have it, and the first one gets it again.
 		await markPage( page );
 		const menu = page.locator( '#adminmenu' );
@@ -155,6 +160,8 @@ test.describe( 'Panels of the admin app', () => {
 		await expect( added ).toHaveCount( 0 );
 		await expect( box ).toHaveCount( 0 );
 		expect( ( await getBoxes( page ) )[ 0 ].top ).toBe( 32 );
+		await expect( panel ).toHaveCSS( 'border-top-left-radius', '12px' );
+		await expect( panel ).toHaveCSS( 'border-top-width', '0px' );
 		await menu
 			.getByRole( 'link', { name: 'Categories', exact: true } )
 			.click();
