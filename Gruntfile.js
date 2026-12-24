@@ -829,6 +829,8 @@ module.exports = function(grunt) {
 					expand: true,
 					cwd: 'gutenberg/packages/icons/src/library',
 					src: [ '*.svg' ],
+					// All others are only for JavaScript.
+					filter: ( file ) => grunt.file.read( 'gutenberg/packages/icons/src/manifest.php' ).includes( `'library/${ path.basename( file ) }'` ),
 					dest: SOURCE_DIR + 'wp-includes/images/icon-library',
 				} ],
 			},

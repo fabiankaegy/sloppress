@@ -1,9 +1,9 @@
 /**
  * Modules of libraries that have a version of their own for PHP.
  *
- * A menu or a tooltip prepares everything for the moment when it opens, which takes most of the time that a
- * list with one in each row needs. On the server they are closed, so these versions leave that out. When one
- * could be open, they use the original.
+ * Components prepare what happens after an event, and a menu or a tooltip everything for the moment when it opens.
+ * That takes most of the time that a list needs, and none of it happens on the server. So these versions leave it
+ * out. When one could be open, or has more to do than usual, they use the original.
  *
  * A file here stands in the place of the original: its imports are relative to it, and it can import it. What it
  * renders has to be the same, with the same calls of `useId()`, because React continues with the HTML in the
@@ -14,12 +14,19 @@ const fs = require( 'fs' );
 const path = require( 'path' );
 
 const VERSIONS = {
+	'@base-ui/react/checkbox/indicator/CheckboxIndicator.mjs': 'checkbox-indicator.jsx',
+	'@base-ui/react/checkbox/root/CheckboxRoot.mjs': 'checkbox-root.jsx',
+	'@base-ui/react/internals/use-button/useButton.mjs': 'use-button.jsx',
+	'@base-ui/react/internals/useRenderElement.mjs': 'use-render-element.jsx',
 	'@base-ui/react/menu/portal/MenuPortal.mjs': 'menu-portal.jsx',
 	'@base-ui/react/menu/root/MenuRoot.mjs': 'menu-root.jsx',
 	'@base-ui/react/menu/trigger/MenuTrigger.mjs': 'menu-trigger.jsx',
+	'@base-ui/react/merge-props/mergeProps.mjs': 'merge-props.jsx',
 	'@base-ui/react/tooltip/portal/TooltipPortal.mjs': 'tooltip-portal.jsx',
 	'@base-ui/react/tooltip/root/TooltipRoot.mjs': 'tooltip-root.jsx',
 	'@base-ui/react/tooltip/trigger/TooltipTrigger.mjs': 'tooltip-trigger.jsx',
+	'/clsx/dist/clsx.mjs': 'clsx.jsx',
+	'/packages/components/build-module/button/index.mjs': 'components-button.jsx',
 	'/packages/components/build-module/tooltip/index.mjs': 'components-tooltip.jsx',
 };
 const files = Object.keys( VERSIONS );

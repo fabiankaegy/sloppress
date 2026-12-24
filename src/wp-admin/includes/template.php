@@ -905,11 +905,12 @@ function touch_time( $edit = 1, $for_post = 1, $tab_index = 0, $multi = 0 ) {
  * @since 1.5.0
  * @since 4.7.0 Added the `$post_type` parameter.
  *
- * @param string $default_template Optional. The template file name. Default empty.
- * @param string $post_type        Optional. Post type to get templates for. Default 'page'.
+ * @param string        $default_template Optional. The template file name. Default empty.
+ * @param string        $post_type        Optional. Post type to get templates for. Default 'page'.
+ * @param string[]|null $templates        Optional. The result of get_page_templates(), when the caller has it already.
  */
-function page_template_dropdown( $default_template = '', $post_type = 'page' ) {
-	$templates = get_page_templates( null, $post_type );
+function page_template_dropdown( $default_template = '', $post_type = 'page', $templates = null ) {
+	$templates ??= get_page_templates( null, $post_type );
 
 	ksort( $templates );
 
