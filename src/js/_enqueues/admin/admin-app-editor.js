@@ -180,7 +180,9 @@
 	/** Tells the app where the canvas is, for the content that shows before the next editor. */
 	function sendPlace() {
 		const canvas = getCanvas();
-		if ( canvas ) {
+		const { getDeviceType, getEditorMode } = window.wp.data.select( 'core/editor' );
+		// Other views have it somewhere else, and the next editor does not open like that.
+		if ( canvas && 'visual' === getEditorMode() && 'Desktop' === getDeviceType() ) {
 			const { top, right, bottom, left } = canvas.getBoundingClientRect();
 			send( 'place', { place: [ top, window.innerWidth - right, window.innerHeight - bottom, left ].map( Math.round ) } );
 		}

@@ -143,7 +143,9 @@ export function getEditorPath( url: string ): string | undefined {
 	}
 	const isEditor =
 		pathname === `${ page.basePath }/post.php`
-			? searchParams.has( 'post' ) &&
+			? // Templates, and synced patterns from a file, have no number.
+				( searchParams.has( 'post' ) ||
+					searchParams.has( 'template' ) ) &&
 				searchParams.get( 'action' ) === 'edit'
 			: pathname === `${ page.basePath }/post-new.php` &&
 				page.editors.includes(
