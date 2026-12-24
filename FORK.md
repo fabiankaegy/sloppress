@@ -321,3 +321,13 @@ Tests: `tests/phpunit/tests/bits/`, `tests/phpunit/tests/rest-api/rest-bits-cont
 **Files:** `src/wp-includes/class-wp-block-width.php`, `src/wp-includes/block-image-sizes.php`, `src/wp-includes/class-wp-block.php`.
 
 **Tests:** `tests/phpunit/tests/blocks/Blocks_ImageSizes_Test.php`.
+
+### A guide shows every way to extend the editor, and its examples are tested
+
+**Intent:** A plugin author finds all places for plugins on one page, and can copy a small example that works. An example that needs more than 17 lines means that the API is too complicated.
+
+**How it works:** The guide is the only copy of the examples. The test reads the code from the Markdown file, builds it with `wp-scripts` like the guide says, and uses each plugin in the editor. A new section with code needs its own test.
+
+**Files:** `gutenberg/docs/how-to-guides/extending-the-editor.md`, and the entries for it in `gutenberg/docs/` (`toc.json`, `manifest.json`, `how-to-guides/README.md`).
+
+**Tests:** `tests/e2e/specs/extending-the-editor.test.js` with `tests/e2e/utils/documented-plugins.js`.
