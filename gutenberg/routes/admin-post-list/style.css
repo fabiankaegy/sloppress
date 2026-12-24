@@ -53,6 +53,8 @@
 
 .admin-post-list__icon svg {
 	flex-shrink: 0;
+	/* Without a size, WebKit makes them 0 pixels wide. */
+	inline-size: 24px;
 	fill: currentColor;
 	/* The icons have empty edges. */
 	margin-inline: -4px;

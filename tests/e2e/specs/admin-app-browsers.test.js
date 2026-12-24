@@ -30,6 +30,9 @@ for ( const name of [ 'chromium', 'firefox', 'webkit' ] ) {
 			const title = ( text ) =>
 				app.getByRole( 'heading', { level: 1, name: text } );
 			await expect( title( 'Posts' ) ).toBeVisible();
+			// An icon without a size of its own disappears in WebKit.
+			const icon = app.locator( 'tbody .admin-post-list__icon svg' );
+			expect( ( await icon.first().boundingBox() ).width ).toBe( 24 );
 
 			await menu.getByRole( 'link', { name: /^Users/ } ).click();
 			await expect( title( 'Users' ) ).toBeVisible();
