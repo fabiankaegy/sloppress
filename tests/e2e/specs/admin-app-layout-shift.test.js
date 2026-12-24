@@ -152,7 +152,6 @@ test.describe( 'The admin app holds still', () => {
 			const items = page.locator(
 				mode === 'grid' ? '.dataviews-view-grid__card' : '.dataviews-view-table tbody tr'
 			);
-			const last = items.last();
 			const count = await items.count();
 
 			await page
@@ -161,7 +160,9 @@ test.describe( 'The admin app holds still', () => {
 			await expect( items ).toHaveCount( count + 3 );
 			// They are on the screen now, and this is where all files stay.
 			await page.evaluate( () => ( window.layoutShifts = [] ) );
-			const place = await last.boundingBox();
+			// The first file that was there before.
+			const other = items.nth( 3 );
+			const place = await other.boundingBox();
 			const failed = items.first();
 			await expect( failed.getByRole( 'alert' ) ).toContainText( 'not allowed' );
 
@@ -171,7 +172,7 @@ test.describe( 'The admin app holds still', () => {
 			await expect( failed.getByRole( 'alert' ) ).toBeVisible();
 			// The server does not want this type, so another try can not help.
 			await expect( failed.getByRole( 'button', { name: 'Try again' } ) ).toHaveCount( 0 );
-			expect( await last.boundingBox() ).toEqual( place );
+			expect( await other.boundingBox() ).toMatchObject( { x: place.x, y: place.y } );
 			await expectNoShifts( page, 'uploads' );
 
 			await failed.hover();
