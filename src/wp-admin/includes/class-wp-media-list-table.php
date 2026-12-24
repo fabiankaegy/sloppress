@@ -464,6 +464,18 @@ class WP_Media_List_Table extends WP_List_Table {
 	}
 
 	/**
+	 * Returns the small image next to the title of a file.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $attachment_id The ID of the file, or of its cover.
+	 * @return string The HTML.
+	 */
+	protected function get_thumbnail( $attachment_id ) {
+		return wp_get_attachment_image( $attachment_id, array( 60, 60 ), true, array( 'alt' => '' ) );
+	}
+
+	/**
 	 * Handles the title column output.
 	 *
 	 * @since 4.3.0
@@ -484,7 +496,7 @@ class WP_Media_List_Table extends WP_List_Table {
 		}
 
 		$title      = _draft_or_post_title();
-		$thumb      = wp_get_attachment_image( $attachment_id, array( 60, 60 ), true, array( 'alt' => '' ) );
+		$thumb      = $this->get_thumbnail( $attachment_id );
 		$link_start = '';
 		$link_end   = '';
 

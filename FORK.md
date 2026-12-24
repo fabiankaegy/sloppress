@@ -602,7 +602,7 @@ When it fails, the classic screen shows, as it does without JavaScript. `admin_s
 All of them open and save without a page load. The app asks before unsaved changes are lost, when the screen would ask before a page load. The screen options and the help are the elements that WordPress prints, in a dialog.
 
 - `src/wp-admin/includes/admin-app-screens.php`: the screens. `class-wp-admin-app-screen.php` reads them, `admin-app-lists.php` reads list tables, `admin-app-extensions.php` has what is special about plugins and themes, `admin-app-forms.php` moves the rows of forms, `admin-app-settings-forms.php` has the layouts of the settings, `admin-app-core-pages.php` reads the screens that are only for WordPress itself, `admin-app-directories.php` reads the plugin directory, and `admin-app-network.php` has the network admin.
-- `src/wp-admin/includes/admin-app-media.php`: reads the library, the upload form and the form of a file.
+- `src/wp-admin/includes/admin-app-media.php`: reads the library, the upload form and the form of a file. `class-wp-admin-app-media-list-table.php` is the table that it reads, without the images, which take longer than the rest of a row.
 - `src/wp-admin/admin-footer.php`: the `admin_content_end` hook, where the app prints.
 - `gutenberg/routes/admin-screen/`: the app. `app.tsx` also has the list of posts. `watch-changes.ts` finds out whether a form has changes. `directory/` has the cards, the drawer and the dialog. `forms.css` has the look of the controls, and `content.css` and `core-pages.css` have the design for the markup of WordPress.
 

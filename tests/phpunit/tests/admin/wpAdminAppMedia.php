@@ -163,6 +163,9 @@ class Tests_Admin_WpAdminAppMedia extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'attach', $row['actions'] );
 		$this->assertArrayNotHasKey( 'detach', $row['actions'] );
 		$this->assertSame( '?credit=1', $row['actions']['credit']['href'] );
+		$this->assertStringContainsString( '>Credit</a>', $row['actions']['credit']['html'], 'The app clicks a copy of it.' );
+		$this->assertSame( '', $row['actions']['delete']['html'], 'The app only needs its address.' );
+		$this->assertObjectNotHasProperty( 'title', $row['cells'] );
 
 		$row = $rows[ $attached_id ];
 		$this->assertArrayHasKey( 'detach', $row['actions'] );
@@ -227,6 +230,27 @@ class Tests_Admin_WpAdminAppMedia extends WP_UnitTestCase {
 
 		$rows = array_column( $this->read_library()[1]['rows'], 'href', 'id' );
 		$this->assertSame( "upload.php?item={$this->image_id}", $rows[ $this->image_id ], 'Its details open anyway.' );
+	}
+
+	/**
+	 * Finding the image takes longer than the rest of the row, and nobody sees the table.
+	 *
+	 * @covers ::wp_admin_app_use_media_list_table
+	 */
+	public function test_the_table_has_no_images_of_its_own() {
+		list( , $list, $body ) = $this->read_library();
+		$this->assertNull( $body->querySelector( '.media-icon img' ) );
+
+		$file = array_column( $list['rows'], 'file', 'id' )[ $this->image_id ];
+		$this->assertSame( wp_admin_app_get_file( get_post( $this->image_id ) ), $file );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_use_media_list_table
+	 */
+	public function test_a_plugin_can_choose_the_table() {
+		$this->assertSame( 'WP_Admin_App_Media_List_Table', wp_admin_app_use_media_list_table( 'WP_Media_List_Table' ) );
+		$this->assertSame( 'Tea_Media_List_Table', wp_admin_app_use_media_list_table( 'Tea_Media_List_Table' ) );
 	}
 
 	/**
