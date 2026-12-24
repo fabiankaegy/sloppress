@@ -1,6 +1,8 @@
 import { compute, first, joined, many, Named, nothing, second, Special, special } from './library/constants.mjs';
 import { created } from './library/create.mjs';
+import space, { base } from './library/default.mjs';
 import { early, late } from './library/effects.mjs';
+import lastRegistered, { child, counted, firstRegistered, registry } from './library/registry.mjs';
 import { countNow, firstNumber, names, one, readOptions, same, secondNumber, two } from './library/state.mjs';
 
 // In this file, only what cannot change anything waits.
@@ -35,3 +37,5 @@ console.log( alsoPlain.plain === plain, copy.join(), plain.list.join() );
 console.log( pure.isPure, pure === pure, set.has( 2 ), set === set );
 console.log( hoisted(), hoisted.count, hoisted.name, arrow(), arrow.name, arrow.length );
 console.log( later.name, later.constructor.name, generator.name, [ ...generator() ].join() );
+console.log( space.id, space.base === base, space === space );
+console.log( registry.join(), lastRegistered.name, child.name, firstRegistered.name, counted[ 1 ].index, counted[ 0 ].index );
