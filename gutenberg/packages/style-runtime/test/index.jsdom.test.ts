@@ -63,6 +63,29 @@ describe( 'style runtime', () => {
 		expect( styles[ 0 ] ).toHaveAttribute( 'data-wp-hash', hash );
 	} );
 
+	it( 'deduplicates against style tags in the body', () => {
+		document.body.innerHTML =
+			'<style data-wp-hash="test-style">.test-class{color:red;}</style>';
+		registerStyle( 'test-style', '.test-class{color:red;}' );
+
+		expect( document.head ).toBeEmptyDOMElement();
+		document.body.innerHTML = '';
+	} );
+
+	it( 'deduplicates against a file with several styles', () => {
+		document.head.innerHTML =
+			'<link rel="stylesheet" data-wp-hash="other-style test-style">';
+		registerStyle( 'test-style', '.test-class{color:red;}' );
+		registerStyle( 'test', '.test{color:blue;}' );
+
+		expect(
+			Array.from(
+				document.head.querySelectorAll( 'style' ),
+				( { dataset } ) => dataset.wpHash
+			)
+		).toEqual( [ 'test' ] );
+	} );
+
 	it( 'deduplicates against existing style tags injected after a document is registered', () => {
 		const iframeDocument = document.implementation.createHTMLDocument();
 		registerDocument( iframeDocument );

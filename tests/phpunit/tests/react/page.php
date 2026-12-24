@@ -30,6 +30,8 @@ class Tests_React_Page extends WP_UnitTestCase {
 	 */
 	public function test_register_returns_the_name() {
 		$this->assertSame( 'test/app', wp_register_react_app( DIR_TESTDATA . '/react/app' ) );
+		// WordPress prints an empty one too, when it puts a small style file into the page.
+		$this->assertArrayNotHasKey( 'hash', wp_styles()->registered['react-test-app']->extra );
 	}
 
 	/**
@@ -101,6 +103,37 @@ class Tests_React_Page extends WP_UnitTestCase {
 		};
 		$this->assertMatchesRegularExpression( '~<style data-wp-hash="abc123" id="react-css-abc123-inline-css">\s*\.a > \.b { color: red; }~', $render() );
 		$this->assertStringNotContainsString( 'abc123', $render(), 'It is only there once.' );
+	}
+
+	/**
+	 * @covers WordPress\React\Page::render
+	 * @covers WP_Styles::do_item
+	 */
+	public function test_a_file_can_have_the_styles_of_components() {
+		$apps = new ReflectionProperty( WordPress\React\Page::class, 'apps' );
+		$all  = $apps->getValue();
+		wp_style_add_data( 'react-test-app', 'hash', 'def456 fed654' );
+		$apps->setValue(
+			null,
+			array_replace_recursive(
+				$all,
+				array(
+					'test/app' => array(
+						'hashes' => array( 'def456', 'fed654' ),
+					),
+				)
+			)
+		);
+		$runtime = WordPress\React\JS\Realm::global( 'globalThis' )->get( '__wpStyleRuntime' );
+		$runtime->get( 'styles' )->put( 'def456', '.in-file { color: red; }' );
+		$runtime->get( 'styles' )->put( 'aaa111', '.not-in-file { color: red; }' );
+		wp_render_react_app( 'test/app', array( 'text' => '' ) );
+		$styles = get_echo( array( wp_styles(), 'do_items' ) );
+		$apps->setValue( null, $all );
+
+		$this->assertStringContainsString( "id='react-test-app-css' data-wp-hash='def456 fed654' href='", $styles );
+		$this->assertStringNotContainsString( '.in-file', $styles );
+		$this->assertStringContainsString( '.not-in-file', $styles );
 	}
 
 	public function test_errors_of_client_components() {
