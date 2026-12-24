@@ -302,8 +302,8 @@ test.describe( 'Links in the admin app', () => {
 		await expect( save ).toBeDisabled();
 
 		await page
-			.locator( '#adminmenu' )
-			.getByRole( 'link', { name: 'All Links' } )
+			.locator( '#wp-admin-section' )
+			.getByRole( 'link', { name: 'Links', exact: true } )
 			.click();
 		const link = row( page, 'Night Buses' );
 		await expect( link ).toContainText( 'Night' );
@@ -388,8 +388,8 @@ test.describe( 'Links in the admin app', () => {
 			void dialog.dismiss();
 		} );
 		await page
-			.locator( '#adminmenu' )
-			.getByRole( 'link', { name: 'All Links' } )
+			.locator( '#wp-admin-section' )
+			.getByRole( 'link', { name: 'Links', exact: true } )
 			.click();
 		await expect.poll( () => question ).toBeTruthy();
 		await expect( description ).toHaveValue( 'All stops' );

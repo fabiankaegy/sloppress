@@ -149,7 +149,7 @@ function wp_admin_app_get_user_form_layout( $is_profile ) {
 				'id'          => 'preferences',
 				'title'       => __( 'Personal options' ),
 				'description' => __( 'How the admin looks and behaves for this account.' ),
-				'fields'      => array( 'locale', 'user-admin-color-wrap', 'rich_editing', 'syntax_highlighting', 'comment_shortcuts', 'admin_bar_front', 'infinite_scrolling' ),
+				'fields'      => array( 'locale', 'user-admin-color-wrap', 'admin_navigation', 'rich_editing', 'syntax_highlighting', 'comment_shortcuts', 'admin_bar_front', 'infinite_scrolling' ),
 			),
 			array(
 				'id'          => 'account',
@@ -163,6 +163,10 @@ function wp_admin_app_get_user_form_layout( $is_profile ) {
 		'fields'   => array(
 			'display_name'       => array( 'label' => __( 'Display name' ) ),
 			'description'        => array( 'label' => __( 'Biographical info' ) ),
+			'admin_navigation'   => array(
+				'label'   => __( 'Use the classic menu, with the pages of a section below it' ),
+				'control' => 'toggle',
+			),
 			'comment_shortcuts'  => array(
 				'label'   => __( 'Use keyboard shortcuts to moderate comments' ),
 				'control' => 'toggle',
