@@ -17,7 +17,7 @@ import {
 	useRef,
 	useState,
 } from '@wordpress/element';
-import { __, sprintf } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import { brush, plugins as pluginIcon } from '@wordpress/icons';
 import {
 	AdminPanel,
@@ -29,25 +29,43 @@ import {
 	type AdminScreenState,
 	type HeaderAction,
 } from '@wordpress/routes-admin-app';
-import { Icon, Switch } from '@wordpress/ui';
-import type { ReactNode } from 'react';
+import { Badge, Icon, Switch } from '@wordpress/ui';
+import type { ComponentProps, ReactNode } from 'react';
 import {
+	getBulkRequest,
 	runListAction,
 	useListActions,
 	type ChangedList,
 } from './list-actions';
+import { ConfirmDialog } from './confirm-dialog';
 import { getTabName } from './list-changes';
 import { getView, getViewUrl } from './list-view';
+import { QuickEditPanel } from './quick-edit-panel';
 import { ServerHtml } from './server-html';
 import { getNavigation } from './tabs';
 import type { List, Row, Screen } from './types';
 import { useForms } from './use-forms';
-/* eslint-disable-next-line @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
+/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
 import './style.css';
+import './network/style.css';
+import './quick-edit.css';
+/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 const getItemId = ( { id }: Row ) => id;
 const getItemLevel = ( { level }: Row ) => level;
 const PAGE_SIZES = [ 10, 20, 50, 100 ];
+
+/** How the states of a row look, by their name. */
+const STATE_INTENTS: Record<
+	string,
+	ComponentProps< typeof Badge >[ 'intent' ]
+> = {
+	archived: 'draft',
+	deleted: 'high',
+	main: 'informational',
+	spam: 'medium',
+	super: 'informational',
+};
 
 interface ListContext {
 	list: List;
@@ -68,6 +86,11 @@ function ItemSwitch( { item }: { item: Row } ) {
 	const { list, isNavigating, run } = useContext( Context );
 	const [ isClicked, setIsClicked ] = useState( false );
 	const isPlugin = list.itemType === 'plugin';
+	const label = isPlugin
+		? /* translators: %s: The name of a plugin. */
+			__( '%s is active' )
+		: /* translators: %s: The name of a theme. */
+			__( '%s is enabled' );
 	const { isOn, action } = item.switch!;
 	if ( isClicked && ! isNavigating ) {
 		// The answer is here, or a script asks something first.
@@ -79,11 +102,7 @@ function ItemSwitch( { item }: { item: Row } ) {
 				// It moves right away, and back when the request fails.
 				checked={ isOn !== isClicked }
 				disabled={ isClicked || ! action }
-				aria-label={ sprintf(
-					/* translators: %s: The name of a plugin or a theme. */
-					__( '%s is active' ),
-					item.title
-				) }
+				aria-label={ sprintf( label, item.title ) }
 				onCheckedChange={ () => {
 					setIsClicked( true );
 					run( action!, item );
@@ -125,6 +144,42 @@ function Cell( { item, column }: { item: Row; column: string } ) {
 			} }
 			dangerouslySetInnerHTML={ { __html: item.cells[ column ] ?? '' } }
 		/>
+	);
+}
+
+/**
+ * The status of a row, with what is special about it.
+ *
+ * @param props
+ * @param props.states Such as "Archived".
+ */
+function States( { states }: { states: NonNullable< Row[ 'states' ] > } ) {
+	return (
+		<span className="admin-app__states">
+			{ states.map( ( { id, label } ) => (
+				<Badge key={ id } intent={ STATE_INTENTS[ id ] ?? 'none' }>
+					{ label }
+				</Badge>
+			) ) }
+		</span>
+	);
+}
+
+/**
+ * What shows without rows.
+ *
+ * @param props
+ * @param props.list The list.
+ */
+function Empty( { list: { empty, emptyHtml } }: { list: List } ) {
+	return emptyHtml ? (
+		<div
+			className="admin-app__plugin-html"
+			suppressHydrationWarning
+			dangerouslySetInnerHTML={ { __html: emptyHtml } }
+		/>
+	) : (
+		empty
 	);
 }
 
@@ -179,7 +234,12 @@ export function getFields( list: List ): Field< Row >[] {
 			enableSorting: !! orderby,
 			filterBy: false,
 			getValue: ( { item } ) => item.cells[ id ],
-			render: ( { item } ) => <Cell item={ item } column={ id } />,
+			render: ( { item } ) =>
+				id === 'status' && item.states?.length ? (
+					<States states={ item.states } />
+				) : (
+					<Cell item={ item } column={ id } />
+				),
 		} ) ),
 		...list.filters.map( ( { name, label, elements } ): Field< Row > => ( {
 			id: name,
@@ -223,13 +283,52 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 	const changedList = useChangedList( screen, list, admin.submit );
 	const actions = useListActions( changedList );
 	const fields = useMemo( () => getFields( list ), [ list ] );
+	const [ isEmptying, setIsEmptying ] = useState( false );
+	const { emptyAll } = list;
 	return (
 		<ListContent
 			admin={ admin }
 			changedList={ changedList }
 			actions={ actions }
 			fields={ fields }
-		/>
+			headerActions={
+				emptyAll && list.form
+					? [
+							{
+								id: 'empty-all',
+								label: emptyAll,
+								isPrimary: true,
+								onClick: () => setIsEmptying( true ),
+							},
+						]
+					: undefined
+			}
+		>
+			{ isEmptying && emptyAll && (
+				<ConfirmDialog
+					title={ emptyAll }
+					text={ sprintf(
+						/* translators: %s: Number of items. */
+						_n(
+							'%s item will be permanently deleted. This cannot be undone.',
+							'%s items will be permanently deleted. This cannot be undone.',
+							list.totalItems
+						),
+						list.totalItems.toLocaleString()
+					) }
+					onClose={ () => setIsEmptying( false ) }
+					onConfirm={ () =>
+						void admin.submit( ( send ) =>
+							send(
+								...getBulkRequest( list, [], {
+									delete_all: '1',
+								} )
+							)
+						)
+					}
+				/>
+			) }
+		</ListContent>
 	);
 }
 
@@ -295,7 +394,7 @@ export function ListContent( {
 	prepareView = ( view ) => view,
 	headerActions = [],
 	onOpen,
-	empty = changedList.list.empty,
+	empty = <Empty list={ changedList.list } />,
 	before,
 	panels,
 	children,
@@ -317,6 +416,7 @@ export function ListContent( {
 	const { screen, list, rows, total, counts, isChanged } = changedList;
 	const [ selection, setSelection ] = useState< string[] >( [] );
 	const side = useRef< HTMLDivElement >( null );
+	const hasQuickEdit = screen.file === 'edit.php';
 	useForms( side, screen, admin );
 	const [ isFormOpen, setIsFormOpen ] = useState( false );
 
@@ -399,6 +499,29 @@ export function ListContent( {
 			?.scrollTo( 0, 0 );
 	}, [ page ] );
 
+	// What is next to the list.
+	let sidePanel = panels;
+	if ( hasQuickEdit ) {
+		sidePanel = (
+			<QuickEditPanel ref={ side } screen={ screen } admin={ admin } />
+		);
+	} else if ( ! list.isKept && screen.html ) {
+		sidePanel = (
+			<AdminPanel
+				title={ screen.htmlTitle || screen.title }
+				hasHeader={ !! screen.htmlTitle }
+				width="details"
+				hasPadding
+				isOpen={ isFormOpen }
+				onClose={ () => setIsFormOpen( false ) }
+			>
+				<div ref={ side } className="admin-app__side">
+					<ServerHtml html={ screen.html } />
+				</div>
+			</AdminPanel>
+		);
+	}
+
 	return (
 		<AdminScreen
 			admin={ admin }
@@ -428,24 +551,7 @@ export function ListContent( {
 						]
 					: headerActions
 			}
-			panels={
-				list.isKept || ! screen.html ? (
-					panels
-				) : (
-					<AdminPanel
-						title={ screen.htmlTitle || screen.title }
-						hasHeader={ !! screen.htmlTitle }
-						width="details"
-						hasPadding
-						isOpen={ isFormOpen }
-						onClose={ () => setIsFormOpen( false ) }
-					>
-						<div ref={ side } className="admin-app__side">
-							<ServerHtml html={ screen.html } />
-						</div>
-					</AdminPanel>
-				)
-			}
+			panels={ sidePanel }
 		>
 			{ before }
 			<div className="admin-app__list">
@@ -519,7 +625,7 @@ export function ListContent( {
 						} }
 					/>
 				</Context.Provider>
-				{ list.isKept && screen.html && (
+				{ list.isKept && screen.html && ! hasQuickEdit && (
 					<div ref={ side } hidden>
 						<ServerHtml html={ screen.html } />
 					</div>

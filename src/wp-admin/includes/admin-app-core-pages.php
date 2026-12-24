@@ -98,36 +98,59 @@ function wp_admin_app_read_authorization( $body ) {
 }
 
 /**
- * Reads the options that `options.php` prints. The file decides which of them can change.
+ * Reads the options that `options.php` prints, or the settings of a site in the network admin.
+ * The file decides which of them can change.
  *
  * @param Element $body What the file printed.
  * @return array|null {
  *     The options, or null when there is no form.
  *
- *     @type string  $nonce The nonce of the form.
- *     @type array[] $items The options, each with its `name`, its `value`, and whether it `isEditable`.
+ *     @type string     $url    The URL of the form.
+ *     @type string[][] $fields The names and values that the form always sends.
+ *     @type string     $prefix The name of the field for a control, such as `option[%s]`.
+ *     @type bool       $isList Whether the form says which options it sends.
+ *     @type array[]    $items  The options, each with its `name`, its `value`, and whether it `isEditable`.
+ *     @type string[]   $parts  What plugins add to the form, as `fields`.
  * }
  */
 function wp_admin_app_read_all_settings( $body ) {
-	$form = $body->querySelector( '#all-options' );
+	$is_site = ! $body->querySelector( '#all-options' );
+	$form    = $body->querySelector( '#all-options, form[action^="site-settings.php"]' );
 	if ( ! $form ) {
 		return null;
 	}
 
+	$fields = array();
+	foreach ( iterator_to_array( $form->querySelectorAll( 'input[type="hidden"][name]:not(tr *)' ) ) as $input ) {
+		if ( 'page_options' !== $input->getAttribute( 'name' ) ) {
+			$fields[] = array( $input->getAttribute( 'name' ), $input->getAttribute( 'value' ) ?? '' );
+		}
+		$input->remove();
+	}
 	$reserved = array( 'action', 'option_page', 'page_options', '_wpnonce', '_wp_http_referer' );
 	$items    = array();
-	foreach ( $form->querySelectorAll( 'tr :is(input, textarea)' ) as $control ) {
-		$name    = $control->getAttribute( 'name' );
+	foreach ( iterator_to_array( $form->querySelectorAll( $is_site ? 'tr :is([name^="option["], td > code)' : 'tr :is(input, textarea)' ) ) as $control ) {
+		$name = $control->getAttribute( 'name' ) ?? '';
+		if ( $is_site ) {
+			$row  = $control->closest( 'tr' );
+			$name = '' !== $name ? substr( $name, strlen( 'option[' ), -1 ) : WP_Admin_App_Screen::get_text( $row->querySelector( 'th' ) );
+			$row->remove();
+		}
 		$items[] = array(
 			'name'       => $name,
-			'value'      => $control->matches( 'textarea' ) ? $control->textContent : $control->getAttribute( 'value' ),
+			'value'      => $control->matches( 'textarea, code' ) ? $control->textContent : $control->getAttribute( 'value' ),
 			// PHP changes some characters in the names of fields, and the form has its own fields. The classic
 			// screen empties such an option.
-			'isEditable' => ! $control->matches( '.disabled' ) && ! preg_match( '/[\s.,[]/', $name ) && ! in_array( $name, $reserved, true ),
+			'isEditable' => ! $control->matches( '.disabled, code' ) && ( $is_site ? ! preg_match( '/[[\]]/', $name ) : ! preg_match( '/[\s.,[]/', $name ) && ! in_array( $name, $reserved, true ) ),
 		);
 	}
+	$form->querySelector( '.submit' )?->remove();
 	return array(
-		'nonce' => $form->querySelector( '[name="_wpnonce"]' )->getAttribute( 'value' ),
-		'items' => $items,
+		'url'    => $is_site ? 'site-settings.php?action=update-site' : 'options.php',
+		'fields' => $fields,
+		'prefix' => $is_site ? 'option[%s]' : '%s',
+		'isList' => ! $is_site,
+		'items'  => $items,
+		'parts'  => $is_site && $form->querySelector( 'table :is(td, th, input)' ) ? array( 'fields' => trim( $form->innerHTML ) ) : array(),
 	);
 }

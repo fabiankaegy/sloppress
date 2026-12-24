@@ -8,17 +8,7 @@ import {
 	type AdminScreenState,
 } from '@wordpress/routes-admin-app';
 import type { Screen } from './types';
-import { canRunUpdates, runUpdates } from './updates';
 import { watchChanges } from './watch-changes';
-
-/**
- * The actions of `update-core.php` that update one item after another. Their page shows the
- * progress in a frame.
- */
-const UPDATES: Record< string, string > = {
-	'do-plugin-upgrade': 'update-plugin',
-	'do-theme-upgrade': 'update-theme',
-};
 
 /**
  * Shows the rows that depend on the value of another field.
@@ -175,6 +165,15 @@ export function useForms(
 			}
 			event.preventDefault();
 			const { url, data, isPost } = request;
+			if (
+				data.has( 'bulk_edit' ) &&
+				isAppUrl( url ) &&
+				canShowAgain()
+			) {
+				// WordPress saves several posts with a form that looks like a search.
+				void submit( ( send ) => send( url.href ) );
+				return;
+			}
 			if ( ! isPost ) {
 				// Such as a search. It opens the page when it is not a screen of the app.
 				changedRef.current = undefined;
@@ -188,19 +187,7 @@ export function useForms(
 			isSendingRef.current = true;
 			void submit( async ( send ) => {
 				container.dataset.isSent = 'true';
-				const update =
-					UPDATES[ url.searchParams.get( 'action' ) ?? '' ];
-				const checked = data.getAll( 'checked[]' ).map( String );
-				if ( update && checked.length && canRunUpdates() ) {
-					await runUpdates(
-						update,
-						checked.map( ( id ) => ( {
-							id,
-							slug: id.split( '/' )[ 0 ].replace( '.php', '' ),
-						} ) ),
-						send
-					);
-				} else if ( form.getAttribute( 'id' ) === 'addtag' ) {
+				if ( form.getAttribute( 'id' ) === 'addtag' ) {
 					await addTerm( data );
 					const current = new URL( window.location.href );
 					// The notice that the term was added.

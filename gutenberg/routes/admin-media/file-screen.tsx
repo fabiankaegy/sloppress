@@ -29,7 +29,7 @@ import { ServerHtml } from '../admin-screen/server-html';
 import type { Screen } from '../admin-screen/types';
 import { useForms } from '../admin-screen/use-forms';
 import { changeImage } from './change-image';
-import { ConfirmDialog } from './confirm-dialog';
+import { ConfirmDialog } from '../admin-screen/confirm-dialog';
 import { FileLinks } from './details-panel';
 import { Facts } from './facts';
 import { FileUrl } from './file-url';

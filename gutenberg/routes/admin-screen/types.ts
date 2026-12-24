@@ -46,6 +46,10 @@ export interface Row {
 	cells: Record< string, string >;
 	/** The row actions, by name. */
 	actions: Record< string, RowAction >;
+	/** Such as "Archived" for a site. The column with the status shows them. */
+	states?: { id: string; label: string }[];
+	/** The status of a post, such as `publish`. */
+	status?: string | null;
 	/** For the reply to a comment. */
 	reply?: { postId: number; commentId: number; isPending: boolean };
 	/** Whether a plugin or a theme is on, and the row action that changes it. */
@@ -71,6 +75,14 @@ export interface ListAction {
 	bulkId: string | null;
 	/** Whether it leads back to the list, so that it does not need a page load. */
 	isRun: boolean;
+	/** Whether it leads to another screen of the app, such as one that asks first. */
+	isOpen: boolean;
+	/** Whether it is only for the rows that have it, also when none has. */
+	isInRow?: boolean;
+	/** What a dialog says before it runs. */
+	confirm: string | null;
+	/** Its own request for several rows. */
+	form: ListForm | null;
 	/** Whether scripts of plugins can listen to the control of the classic table. */
 	isClick: boolean;
 }
@@ -112,10 +124,16 @@ export interface List {
 	/** How many items there are, such as "12 people". */
 	countLabel?: string;
 	empty: string;
+	/** Its markup, when a plugin shows more than a sentence. */
+	emptyHtml?: string | null;
+	/** The label of the button that deletes everything in the Trash or in the spam. */
+	emptyAll?: string | null;
 	totalItems: number;
 	totalPages: number;
 	/** The number of rows per page, when the user can change it. */
 	perPage: number | null;
+	/** The number of each layout, when they are different. */
+	perPages?: { grid: number; list: number } | null;
 	perPageOption?: string;
 	perPageNonce?: string;
 	sort: Sort | null;

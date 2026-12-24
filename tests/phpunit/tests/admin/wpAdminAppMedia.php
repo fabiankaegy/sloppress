@@ -117,6 +117,8 @@ class Tests_Admin_WpAdminAppMedia extends WP_UnitTestCase {
 	public function test_a_page_has_more_files_unless_the_user_chose_a_number() {
 		wp_admin_app_prepare_media_library();
 		$this->assertSame( 48, get_user_option( 'upload_per_page' ) );
+		update_user_option( get_current_user_id(), 'media_library_mode', 'list' );
+		$this->assertSame( 20, get_user_option( 'upload_per_page' ) );
 
 		update_user_option( get_current_user_id(), 'upload_per_page', '10', true );
 		$this->assertSame( '10', get_user_option( 'upload_per_page' ) );

@@ -39,6 +39,9 @@ function wp_admin_app_get_tool_scripts( $file ) {
 			return array( 'link', 'xfn' );
 		case 'revision.php':
 			return array( 'revisions' );
+		case 'plugin-editor.php':
+		case 'theme-editor.php':
+			return array( 'wp-theme-plugin-editor' );
 	}
 	return array();
 }
@@ -79,7 +82,10 @@ function wp_admin_app_read_tool( $file, $body ) {
 		'link.php', 'link-add.php' => wp_admin_app_read_link_form( $body ),
 		'my-sites.php' => wp_admin_app_read_my_sites( $body ),
 		'ms-delete-site.php' => wp_admin_app_read_delete_site( $body ),
-		default => null,
+		'update-core.php' => wp_admin_app_read_updates_screen( $body ),
+		'plugin-editor.php' => wp_admin_app_read_file_editor( 'plugin', $body ),
+		'theme-editor.php' => wp_admin_app_read_file_editor( 'theme', $body ),
+		default => wp_admin_app_read_network_tool( $file, $body ),
 	};
 	return $tool ? $tool + array(
 		'description' => null,

@@ -85,8 +85,9 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	/**
 	 * @covers ::wp_admin_app_supports_post_type
 	 * @covers ::wp_is_admin_app_post_type
+	 * @covers ::wp_admin_app_has_post_records
 	 */
-	public function test_app_lists_the_post_types_with_a_screen_and_an_endpoint() {
+	public function test_app_lists_the_post_types_with_a_screen() {
 		register_post_type(
 			'app_book',
 			array(
@@ -100,7 +101,9 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		$this->assertTrue( wp_is_admin_app_post_type( 'post' ) );
 		$this->assertTrue( wp_is_admin_app_post_type( 'page' ) );
 		$this->assertTrue( wp_is_admin_app_post_type( 'app_book' ) );
-		$this->assertFalse( wp_is_admin_app_post_type( 'app_no_rest' ) );
+		$this->assertTrue( wp_admin_app_has_post_records( 'app_book' ) );
+		$this->assertTrue( wp_is_admin_app_post_type( 'app_no_rest' ) );
+		$this->assertFalse( wp_admin_app_has_post_records( 'app_no_rest' ), 'The app shows the classic table.' );
 		$this->assertFalse( wp_is_admin_app_post_type( 'app_no_ui' ) );
 		$this->assertFalse( wp_is_admin_app_post_type( 'attachment' ), 'The media library is a screen of its own.' );
 		$this->assertFalse( wp_is_admin_app_post_type( 'wp_block' ), 'The patterns are a screen of their own.' );
@@ -112,15 +115,16 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The REST API leaves out posts the user cannot edit, and the classic list does not.
+	 * The REST API leaves out posts the user cannot edit, and the classic table does not.
 	 *
 	 * @covers ::wp_is_admin_app_post_type
+	 * @covers ::wp_use_admin_app_post_list
 	 */
-	public function test_users_who_cannot_edit_all_posts_keep_the_classic_list() {
+	public function test_users_who_cannot_edit_all_posts_get_the_classic_table_in_the_app() {
 		wp_set_current_user( self::$author_id );
-		add_filter( 'use_admin_app_for_post_type', '__return_true' );
 
-		$this->assertFalse( wp_is_admin_app_post_type( 'post' ) );
+		$this->assertTrue( wp_is_admin_app_post_type( 'post' ) );
+		$this->assertFalse( $this->app_shows( array() ) );
 	}
 
 	/**
@@ -132,6 +136,21 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 
 		$this->set_list_choice( 'app' );
 		$this->assertTrue( wp_is_admin_app_post_type( 'post' ) );
+	}
+
+	/**
+	 * @covers ::wp_is_admin_app_off
+	 * @covers ::wp_is_admin_app_post_type
+	 * @covers ::wp_is_admin_app_screen
+	 */
+	public function test_a_browser_without_javascript_gets_classic_screens_for_one_request() {
+		$_GET['admin_app'] = 'off';
+		$this->assertFalse( wp_is_admin_app_post_type( 'post' ) );
+		$this->assertFalse( wp_is_admin_app_screen( 'users.php' ) );
+
+		unset( $_GET['admin_app'] );
+		$this->assertTrue( wp_is_admin_app_post_type( 'post' ) );
+		$this->assertTrue( wp_is_admin_app_screen( 'users.php' ) );
 	}
 
 	/**
@@ -240,6 +259,46 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_has_sortable_rows
+	 *
+	 * @dataProvider data_scripts_of_lists
+	 *
+	 * @param string $code     The script of a plugin.
+	 * @param bool   $expected Whether it sorts the rows.
+	 */
+	public function test_finds_scripts_that_sort_the_rows( $code, $expected ) {
+		$file = WP_CONTENT_DIR . '/uploads/admin-app-list-script.js';
+		wp_mkdir_p( dirname( $file ) );
+		file_put_contents( $file, $code );
+		wp_register_script( 'admin-app-list-script', content_url( 'uploads/admin-app-list-script.js?key=1' ), array( 'jquery' ) );
+		wp_register_script( 'admin-app-list', false, array( 'admin-app-list-script' ) );
+		wp_enqueue_script( 'admin-app-list' );
+		$has_sortable_rows = wp_admin_app_has_sortable_rows();
+		unlink( $file );
+		wp_deregister_script( 'admin-app-list-script' );
+		wp_deregister_script( 'admin-app-list' );
+
+		$this->assertSame( $expected, $has_sortable_rows );
+		$this->assertFalse( wp_admin_app_has_sortable_rows() );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_scripts_of_lists() {
+		return array(
+			'the rows of the list'            => array( "$('table.posts #the-list, table.pages #the-list').sortable({ items: 'tr' });", true ),
+			'a table in a variable'           => array( 'const t=jQuery(".wp-list-table tbody");t.sortable({axis:"y"})', true ),
+			'SortableJS'                      => array( "var list = document.querySelector( '#the-list' ); Sortable.create( list );", true ),
+			'a table in the settings'         => array( "$( '.settings-table tbody' ).sortable( {} ); $( '#the-list input[type=\"checkbox\"]' ).on( 'change', update );", false ),
+			'a script that only adds actions' => array( "$( '#the-list' ).on( 'click', '.approve', approve );", false ),
+			'columns that sort with a link'   => array( "$( '.wp-list-table th.sortable a' ).addClass( 'is-link' );", false ),
+		);
+	}
+
+	/**
 	 * The link is on the classic lists that the user chose, and not on the ones that the
 	 * app cannot show.
 	 *
@@ -253,7 +312,6 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 				'show_in_rest' => true,
 			)
 		);
-		register_post_type( 'app_no_rest', array( 'show_ui' => true ) );
 		$get_link = static function ( $post_type ) {
 			return get_echo( 'wp_admin_app_post_list_link', array( $post_type ) );
 		};
@@ -262,7 +320,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		$this->set_list_choice( 'classic' );
 		$this->assertStringContainsString( 'post_type=app_book', $get_link( 'app_book' ) );
 		$this->assertStringContainsString( 'posts_list=app', $get_link( 'app_book' ) );
-		$this->assertSame( '', $get_link( 'app_no_rest' ) );
+		$this->assertSame( '', $get_link( 'wp_block' ) );
 	}
 
 	/**

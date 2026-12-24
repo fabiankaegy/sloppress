@@ -12,7 +12,7 @@ import {
 	SwitchControl,
 	TextareaControl,
 } from '@wordpress/ui';
-import { ConfirmDialog } from '../../admin-media/confirm-dialog';
+import { ConfirmDialog } from '../confirm-dialog';
 import { ValueField } from '../meta-boxes/hidden-fields';
 import { MetaBoxForm } from '../meta-boxes/meta-box-form';
 import { useFormValues } from '../meta-boxes/use-form-values';

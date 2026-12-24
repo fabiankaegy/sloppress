@@ -23,6 +23,8 @@ import {
 } from '@wordpress/routes-admin-app';
 import { InputControl, TextareaControl } from '@wordpress/ui';
 import type { ChangeEvent } from 'react';
+import { ServerHtml } from '../server-html';
+import { getNavigation } from '../tabs';
 import type { Screen } from '../types';
 import type { Option, Options } from './types';
 /* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
@@ -46,9 +48,6 @@ const DEFAULT_VIEW: View = {
 };
 
 const LAYOUTS = { table: {} };
-
-// A field of the form has the name `action`, so `form.action` is not the address.
-const ADDRESS = 'options.php';
 
 const getItemId = ( { name }: Option ) => name;
 
@@ -114,7 +113,7 @@ const fields: Field< Option >[] = [
 ];
 
 /**
- * All options of the site. Unlike the classic form, it only sends those that are different.
+ * All options of a site. Unlike the classic form, it only sends those that are different.
  * The others can have changed on the server since the screen opened.
  *
  * @param props
@@ -123,7 +122,7 @@ const fields: Field< Option >[] = [
  */
 export function OptionsScreen( {
 	screen,
-	options: { nonce, items },
+	options: { url, fields: formFields, prefix, isList, items },
 }: {
 	screen: Screen;
 	options: Options;
@@ -150,7 +149,10 @@ export function OptionsScreen( {
 		} ),
 		[ changes ]
 	);
+	const pluginFields = screen.parts?.fields;
 	const isChanged = Object.keys( changes ).length > 0;
+	// Nobody knows when the fields of a plugin are different.
+	const canSave = isChanged || !! pluginFields;
 
 	useEffect( () => {
 		if ( ! isChanged || isSaving ) {
@@ -166,7 +168,7 @@ export function OptionsScreen( {
 		const body = new FormData( form );
 		setIsSaving( true );
 		await submit( async ( send ) => {
-			await send( ADDRESS, { method: 'POST', body } );
+			await send( url, { method: 'POST', body } );
 			setChanges( {} );
 			setIsSaved( true );
 		} );
@@ -176,6 +178,7 @@ export function OptionsScreen( {
 	return (
 		<AdminScreen
 			admin={ admin }
+			navigation={ getNavigation( screen ) }
 			count={ getItemCount( data.length, paginationInfo.totalItems ) }
 		>
 			<ChangesContext.Provider value={ context }>
@@ -194,11 +197,11 @@ export function OptionsScreen( {
 			<form
 				// eslint-disable-next-line no-restricted-syntax -- The fields are not in the form, and a page has one.
 				id="admin-app-options"
-				className="admin-app__form-footer"
-				action={ ADDRESS }
+				className="admin-app__options-form"
+				action={ url }
 				method="post"
 				onSubmit={ ( event ) => {
-					if ( ! isChanged || isSaving ) {
+					if ( ! canSave || isSaving ) {
 						event.preventDefault();
 					} else if ( canShowAgain() ) {
 						event.preventDefault();
@@ -209,36 +212,52 @@ export function OptionsScreen( {
 					}
 				} }
 			>
-				<input type="hidden" name="option_page" value="options" />
-				<input type="hidden" name="action" value="update" />
-				<input type="hidden" name="_wpnonce" value={ nonce } />
-				<input
-					type="hidden"
-					name="page_options"
-					value={ Object.keys( changes ).join( ',' ) }
-				/>
+				{ formFields.map( ( [ name, value ] ) => (
+					<input
+						key={ name }
+						type="hidden"
+						name={ name }
+						value={ value }
+					/>
+				) ) }
+				{ isList && (
+					<input
+						type="hidden"
+						name="page_options"
+						value={ Object.keys( changes ).join( ',' ) }
+					/>
+				) }
 				{ Object.entries( changes ).map( ( [ name, value ] ) => (
 					<textarea
 						key={ name }
-						name={ name }
+						name={ prefix.replace( '%s', () => name ) }
 						value={ value }
 						hidden
 						readOnly
 					/>
 				) ) }
-				<span className="admin-app__form-status" role="status">
-					{ isChanged && __( 'You have unsaved changes.' ) }
-				</span>
-				<WCButton
-					__next40pxDefaultSize
-					type="submit"
-					variant="primary"
-					isBusy={ isSaving }
-					disabled={ ! isChanged || isSaving }
-					accessibleWhenDisabled
-				>
-					{ isSaved ? __( 'Saved' ) : __( 'Save' ) }
-				</WCButton>
+				{ pluginFields && (
+					<ServerHtml
+						name="fields"
+						html={ pluginFields }
+						className="admin-app__option-fields"
+					/>
+				) }
+				<div className="admin-app__form-footer">
+					<span className="admin-app__form-status" role="status">
+						{ isChanged && __( 'You have unsaved changes.' ) }
+					</span>
+					<WCButton
+						__next40pxDefaultSize
+						type="submit"
+						variant="primary"
+						isBusy={ isSaving }
+						disabled={ ! canSave || isSaving }
+						accessibleWhenDisabled
+					>
+						{ isSaved ? __( 'Saved' ) : __( 'Save' ) }
+					</WCButton>
+				</div>
 			</form>
 		</AdminScreen>
 	);

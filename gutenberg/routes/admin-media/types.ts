@@ -58,6 +58,8 @@ export interface Library {
 	/** For the search for a post. */
 	findNonce: string;
 	emptyTrash: boolean;
+	/** The number of files per page of each layout, unless the user chose one. */
+	perPages: { grid: number; list: number } | null;
 	/** Whether plugins can have fields for the details of a file. */
 	hasFields: boolean;
 }

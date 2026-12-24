@@ -67,14 +67,6 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @covers ::wp_get_admin_app_screens
-	 */
-	public function test_the_network_admin_only_has_the_dashboard_in_the_app() {
-		set_current_screen( 'users-network' );
-		$this->assertSame( array( 'index.php' ), array_keys( wp_get_admin_app_screens() ) );
-	}
-
-	/**
 	 * @covers ::wp_is_admin_app_screen
 	 * @covers ::wp_get_admin_app_screens
 	 */
@@ -99,21 +91,24 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 	/**
 	 * @covers ::wp_use_admin_app_for_taxonomy
 	 */
-	public function test_the_terms_of_other_post_types_have_the_classic_screen() {
+	public function test_the_terms_of_every_post_type_are_in_the_app() {
 		register_post_type( 'app_drink' );
-		register_taxonomy( 'app_flavor', 'app_drink' );
+		register_post_type( 'app_glass' );
+		register_taxonomy( 'app_flavor', array( 'app_drink', 'app_glass' ) );
+		register_taxonomy( 'app_shape', 'app_glass' );
 		$this->assertTrue( wp_use_admin_app_for_taxonomy( 'category' ) );
-		$this->assertFalse( wp_use_admin_app_for_taxonomy( 'app_flavor' ) );
+		$this->assertTrue( wp_use_admin_app_for_taxonomy( 'app_flavor' ) );
 
 		add_filter(
 			'use_admin_app_for_post_type',
 			static function ( $use_app, $post_type ) {
-				return $use_app || 'app_drink' === $post_type;
+				return 'app_glass' !== $post_type && $use_app;
 			},
 			10,
 			2
 		);
-		$this->assertTrue( wp_use_admin_app_for_taxonomy( 'app_flavor' ) );
+		$this->assertTrue( wp_use_admin_app_for_taxonomy( 'app_flavor' ), 'The other post type still uses the app.' );
+		$this->assertFalse( wp_use_admin_app_for_taxonomy( 'app_shape' ) );
 	}
 
 	/**
@@ -201,6 +196,68 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 		$this->assertSame( 'delete', $actions['delete']['bulkId'] );
 		$this->assertSame( 'users[]', $list['form']['name'] );
 		$this->assertContains( 'editor', array_column( $list['roles'], 'value' ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_read_list
+	 * @covers ::wp_admin_app_prepare_post_row
+	 */
+	public function test_a_table_of_posts_has_its_own_columns_and_stays_in_the_page() {
+		register_post_type(
+			'app_tea',
+			array(
+				'show_ui'      => true,
+				'hierarchical' => true,
+			)
+		);
+		set_current_screen( 'edit-app_tea' );
+		$parent_id = self::factory()->post->create(
+			array(
+				'post_type'  => 'app_tea',
+				'post_title' => 'Oolong',
+			)
+		);
+		self::factory()->post->create(
+			array(
+				'post_type'   => 'app_tea',
+				'post_title'  => 'Tie Guan Yin',
+				'post_parent' => $parent_id,
+				'post_status' => 'draft',
+			)
+		);
+		add_filter(
+			'manage_app_tea_posts_columns',
+			static function ( $columns ) {
+				return array(
+					'cb'    => $columns['cb'],
+					'thumb' => 'Image',
+					'title' => 'Title',
+					'price' => 'Price',
+				);
+			}
+		);
+		add_action(
+			'manage_app_tea_posts_custom_column',
+			static function ( $column ) {
+				echo 'thumb' === $column ? '<a href="#"><img src="tea.png" alt=""></a>' : '12 €';
+			}
+		);
+		$_GET['post_type'] = 'app_tea';
+		$list              = wp_admin_app_read_list( 'edit.php', $this->parse( $this->print_list( _get_list_table( 'WP_Posts_List_Table', array( 'screen' => 'edit-app_tea' ) ) ) ) );
+		unset( $_GET['post_type'] );
+
+		$this->assertSame( array( 'price' ), array_column( $list['columns'], 'id' ), 'The image is next to the title.' );
+		$this->assertSame( array( 'Oolong', 'Tie Guan Yin' ), array_column( $list['rows'], 'title' ) );
+		$this->assertSame( array( '', 'Draft' ), array_column( $list['rows'], 'detail' ) );
+		$this->assertSame( array( 0, 1 ), array_column( $list['rows'], 'level' ) );
+		$this->assertSame( array( 'publish', 'draft' ), array_column( $list['rows'], 'status' ) );
+		$this->assertSame( array( 'tea.png', 'tea.png' ), array_column( $list['rows'], 'image' ) );
+		$this->assertStringContainsString( 'data-admin-app-control="inline"', $list['html'] );
+
+		$actions = array_column( $list['actions'], null, 'id' );
+		$this->assertSame( 'edit', $actions['inline']['bulkId'], 'Both open the form for quick edit.' );
+		$this->assertTrue( $actions['inline']['isClick'] );
+		$this->assertTrue( $actions['trash']['isRun'] );
 	}
 
 	/**
