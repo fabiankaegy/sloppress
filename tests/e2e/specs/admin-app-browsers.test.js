@@ -3,6 +3,8 @@
  */
 import { test, expect } from '../fixtures';
 
+test.use( { extraHTTPHeaders: {} } );
+
 // The other tests only run in Chromium.
 for ( const name of [ 'chromium', 'firefox', 'webkit' ] ) {
 	test( `The admin app opens screens without a page load in ${ name }`, async ( {
@@ -11,10 +13,7 @@ for ( const name of [ 'chromium', 'firefox', 'webkit' ] ) {
 	} ) => {
 		const browser = await playwright[ name ].launch();
 		try {
-			const context = await browser.newContext( {
-				storageState: process.env.STORAGE_STATE_PATH,
-			} );
-			const page = await context.newPage();
+			const page = await browser.newPage();
 			const messages = [];
 			page.on( 'pageerror', ( error ) => messages.push( error.message ) );
 			page.on( 'console', ( message ) => {
