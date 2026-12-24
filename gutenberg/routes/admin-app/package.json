@@ -4,6 +4,7 @@
 	"private": true,
 	"exports": {
 		".": "./index.ts",
+		"./list": "./list.tsx",
 		"./package.json": "./package.json"
 	},
 	"dependencies": {

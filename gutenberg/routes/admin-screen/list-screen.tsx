@@ -19,17 +19,19 @@ import {
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { brush, plugins as pluginIcon } from '@wordpress/icons';
 import {
-	AdminList,
 	AdminPanel,
 	AdminScreen,
 	getItemCount,
 	useAdminScreen,
 	useOptimisticList,
 	openLink,
-	type AdminListProps,
 	type AdminScreenState,
 	type HeaderAction,
 } from '@wordpress/routes-admin-app';
+import {
+	AdminList,
+	type AdminListProps,
+} from '@wordpress/routes-admin-app/list';
 import { Badge, Icon, Switch } from '@wordpress/ui';
 import type { ComponentProps, ReactNode } from 'react';
 import {

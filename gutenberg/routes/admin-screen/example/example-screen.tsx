@@ -4,11 +4,8 @@ import { Button as WCButton } from '@wordpress/components';
 import type { Field, View } from '@wordpress/dataviews';
 import { useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import {
-	AdminList,
-	AdminScreen,
-	useAdminScreen,
-} from '@wordpress/routes-admin-app';
+import { AdminScreen, useAdminScreen } from '@wordpress/routes-admin-app';
+import { AdminList } from '@wordpress/routes-admin-app/list';
 import { InputControl } from '@wordpress/ui';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- `@wordpress/element` does not have it yet.
 import { useOptimistic } from 'react';
