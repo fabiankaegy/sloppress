@@ -107,11 +107,11 @@ test.describe( 'Write and Design modes', () => {
 		).toBeFocused();
 
 		await editor.canvas
-			.getByRole( 'button', { name: 'Add Person' } )
+			.getByRole( 'button', { name: 'Add person' } )
 			.click();
 		await expect( names ).toHaveText( [ 'Ada', 'Grace', 'Grace' ] );
 
-		await sidebar.getByRole( 'button', { name: 'Add Person' } ).click();
+		await sidebar.getByRole( 'button', { name: 'Add person' } ).click();
 		await expect( names ).toHaveCount( 4 );
 		await expect(
 			sidebar.getByRole( 'button', { name: 'Back from Grace' } )
