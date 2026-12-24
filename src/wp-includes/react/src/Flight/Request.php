@@ -219,6 +219,14 @@ final class Request {
 			Loop::immediate( $this->work( ... ) );
 			return;
 		}
+		// `Server\Request` starts after this. It does not have to wait for rows that are already there.
+		do {
+			$this->run();
+			$this->flush();
+		} while ( $this->ready && ! $this->is_closed() );
+	}
+
+	private function run(): void {
 		$dispatcher             = React::$dispatcher;
 		$context                = Promise::$context;
 		$client                 = ClientRequest::$current;
@@ -238,7 +246,6 @@ final class Request {
 			Promise::$context       = $context;
 			ClientRequest::$current = $client;
 		}
-		$this->flush();
 	}
 
 	private function retry( Task $task ): void {
@@ -368,6 +375,11 @@ final class Request {
 			}
 		}
 
+		return $this->within( $task, $key, $result );
+	}
+
+	/** Renders what a component returned. */
+	private function within( Task $task, ?string $key, mixed $result ): string|Obj {
 		$key_path      = $task->key_path;
 		$implicit_slot = $task->implicit_slot;
 		if ( null !== $key ) {
@@ -404,7 +416,7 @@ final class Request {
 		}
 		$key = $element->key;
 		if ( $type instanceof LocalReference && ! $this->local ) {
-			return $this->component( $task, $key, $type->component, $element );
+			return $this->within( $task, $key, ( $type->component )() );
 		}
 		if ( $type instanceof \Closure || $type instanceof Func && ! $type instanceof ClientReference ) {
 			return $this->component( $task, $key, $type, $element );

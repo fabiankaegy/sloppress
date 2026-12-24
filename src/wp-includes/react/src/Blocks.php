@@ -41,6 +41,9 @@ final class Blocks {
 	/** The outermost block of a tree that the browser already has. */
 	private static ?\WP_Block $root = null;
 
+	/** @var \WeakMap<\WP_Block, array{0: array, 1: array}> What `attributes()` returned, after what it was for. */
+	private static \WeakMap $attributes;
+
 	/** Whether to render what was in the content of a post again. */
 	private static bool $was_in_content = false;
 
@@ -444,6 +447,17 @@ final class Blocks {
 
 	/** Adds the attributes that are only in the HTML of the block. */
 	private static function attributes( \WP_Block $block, array $attributes ): array {
+		self::$attributes ??= new \WeakMap();
+		// The block needs them, and the one around it for `innerBlocks`.
+		[ $previous, $result ] = self::$attributes[ $block ] ?? array( null, null );
+		if ( $previous !== $attributes ) {
+			$result                     = self::read_attributes( $block, $attributes );
+			self::$attributes[ $block ] = array( $attributes, $result );
+		}
+		return $result;
+	}
+
+	private static function read_attributes( \WP_Block $block, array $attributes ): array {
 		$all    = $block->block_type->attributes ?? array();
 		$schema = $all;
 		if ( block_has_support( $block->block_type, 'anchor' ) && ! isset( $attributes['anchor'] ) ) {

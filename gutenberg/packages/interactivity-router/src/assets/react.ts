@@ -29,32 +29,40 @@ const inlineScripts = new Set< string >();
  * @param handles The names of the scripts.
  */
 async function loadScripts( page: Document, handles: string[] ) {
-	for ( const script of page.querySelectorAll< HTMLScriptElement >(
-		'script[id]'
-	) ) {
+	const missing = [
+		...page.querySelectorAll< HTMLScriptElement >( 'script[id]' ),
+	].filter( ( script ) => {
 		const [ , handle, position ] =
 			/^(.+)-js(?:-(\w+))?$/.exec( script.id ) ?? [];
-		if ( ! handles.includes( handle ) ) {
-			continue;
-		}
 		const code = script.text;
 		const live = document.getElementById( script.id );
 		// Every page only has the translations for its own components.
 		const isTranslation =
 			handle === 'wp-react-server' && position === 'before';
-		if (
-			inlineScripts.has( code ) ||
-			( live &&
-				( ! isTranslation ||
-					( live as HTMLScriptElement ).text === code ) )
-		) {
-			continue;
+		return (
+			handles.includes( handle ) &&
+			! inlineScripts.has( code ) &&
+			( ! live ||
+				( isTranslation &&
+					( live as HTMLScriptElement ).text !== code ) )
+		);
+	} );
+	// They run one after the other, but load at the same time.
+	for ( const { src } of missing ) {
+		if ( src ) {
+			const preload = document.createElement( 'link' );
+			preload.rel = 'preload';
+			preload.as = 'script';
+			preload.href = src;
+			document.head.append( preload );
 		}
+	}
+	for ( const script of missing ) {
 		const copy = document.createElement( 'script' );
 		copy.id = script.id;
 		if ( ! script.src ) {
-			inlineScripts.add( code );
-			copy.text = code;
+			inlineScripts.add( script.text );
+			copy.text = script.text;
 			document.head.append( copy );
 			continue;
 		}

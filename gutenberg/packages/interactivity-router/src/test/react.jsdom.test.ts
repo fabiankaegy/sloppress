@@ -52,10 +52,14 @@ const island = ( name: string, text: string ) =>
 /**
  * What PHP adds to the end of the page.
  * @param islands
+ * @param scripts
  */
-const data = ( islands: Record< string, string > ) =>
+const data = (
+	islands: Record< string, string >,
+	scripts = [ 'wp-react-server' ]
+) =>
 	`<script type="application/json" id="wp-react-data">${ JSON.stringify( {
-		scripts: [ 'wp-react-server' ],
+		scripts,
 		islands: Object.fromEntries(
 			Object.entries( islands ).map( ( [ name, text ] ) => [
 				name,
@@ -153,9 +157,13 @@ test( 'React replaces the regions in its components', async () => {
 
 test( 'React loads when a page needs it for the first time', async () => {
 	vi.stubGlobal( 'wp', {} );
+	const added: string[] = [];
 	const append = vi
 		.spyOn( document.head, 'append' )
 		.mockImplementation( ( node ) => {
+			const { rel, href } = node as HTMLLinkElement;
+			const { src, text } = node as HTMLScriptElement;
+			added.push( rel ? `${ rel } ${ href }` : src || text );
 			vi.stubGlobal( 'wp', { reactServer: react } );
 			( node as HTMLScriptElement ).onload?.( new Event( 'load' ) );
 		} );
@@ -163,11 +171,20 @@ test( 'React loads when a page needs it for the first time', async () => {
 	await navigate(
 		'http://localhost/react-first',
 		region( 'd', `<li>${ island( 'x-1-', 'x' ) }</li>` ) +
-			data( { 'x-1-': 'x' } ) +
+			data( { 'x-1-': 'x' }, [ 'react', 'wp-react-server' ] ) +
 			'<script id="other-js" src="/other.js"></script>' +
+			'<script id="react-js" src="/react.js"></script>' +
+			'<script id="wp-react-server-js-before">before</script>' +
 			'<script id="wp-react-server-js" src="/react-server.js"></script>'
 	);
-	expect( append ).toHaveBeenCalledOnce();
+	// All of them load at the same time, and run in the right order.
+	expect( added ).toEqual( [
+		'preload http://localhost/react.js',
+		'preload http://localhost/react-server.js',
+		'http://localhost/react.js',
+		'before',
+		'http://localhost/react-server.js',
+	] );
 	expect( ul ).toHaveTextContent( 'x' );
 	append.mockRestore();
 } );
