@@ -113,6 +113,18 @@ describe( 'setCurrentMenuItem', () => {
 			</li>`;
 	} );
 
+	it( 'marks the section of a page that is pinned, too', () => {
+		menu.insertAdjacentHTML(
+			'afterbegin',
+			'<li class="menu-top menu-pinned"><a class="menu-top" href="/site/wp-admin/edit.php?post_type=page">All Pages</a></li>'
+		);
+		setCurrentMenuItem( menu, '/edit.php?post_type=page', settings );
+
+		expect( menu.querySelector( '.wp-has-current-submenu' )?.id ).toBe(
+			'pages'
+		);
+	} );
+
 	it( 'moves the current classes and attributes to the new screen', () => {
 		const submenu =
 			menu.querySelector< HTMLElement >( '#pages .wp-submenu' )!;

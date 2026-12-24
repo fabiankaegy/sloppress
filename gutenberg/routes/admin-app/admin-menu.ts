@@ -155,7 +155,10 @@ export function setCurrentMenuItem(
 	settings: Settings
 ) {
 	const links = Array.from(
-		menu.querySelectorAll< HTMLAnchorElement >( 'a[href]' )
+		menu.querySelectorAll< HTMLAnchorElement >(
+			// A page that the user pinned is in its section, too.
+			'li:not(.menu-pinned) > a[href]'
+		)
 	).filter(
 		( link ) =>
 			link.pathname.startsWith( `${ settings.basePath }/` ) &&
