@@ -8,6 +8,7 @@ export {
 	useAdminNavigation,
 	type Send,
 } from './navigation';
+export { AdminPanel, type PanelWidth } from './panel';
 export * from './screen';
 export * from './use-admin-screen';
 export { rememberServerHtml } from './morph';

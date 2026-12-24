@@ -38,6 +38,7 @@ use Dom\Element;
  *                                app can run them.
  *     @type string   $rows       Optional. The selector of the rows in the body of the table.
  *     @type string   $itemType   Optional. Whether the rows are a 'plugin' or a 'theme', which have updates.
+ *     @type array    $itemLabels Optional. What the rows are, from _n_noop(), with `%s` for how many.
  * }
  */
 function wp_admin_app_get_list_config( $file ) {
@@ -49,6 +50,8 @@ function wp_admin_app_get_list_config( $file ) {
 				'merged'     => array( 'name' ),
 				'titleLabel' => __( 'Name' ),
 				'prepare'    => 'wp_admin_app_prepare_user_row',
+				/* translators: %s: Number of users. */
+				'itemLabels' => _n_noop( '%s person', '%s people' ),
 			);
 		case 'edit-comments.php':
 			return array(
@@ -63,6 +66,8 @@ function wp_admin_app_get_list_config( $file ) {
 				),
 				'titleLabel' => __( 'Author' ),
 				'prepare'    => 'wp_admin_app_prepare_comment_row',
+				/* translators: %s: Number of comments. */
+				'itemLabels' => _n_noop( '%s comment', '%s comments' ),
 			);
 		case 'edit-tags.php':
 			return array(
@@ -74,20 +79,22 @@ function wp_admin_app_get_list_config( $file ) {
 		case 'plugins.php':
 			$switches = array( 'activate', 'deactivate', 'network-activate', 'network-deactivate' );
 			return array(
-				'run'      => array( ...$switches, 'resume', 'enable-auto-update', 'disable-auto-update' ),
-				'hidden'   => array(),
-				'keep'     => true,
+				'run'        => array( ...$switches, 'resume', 'enable-auto-update', 'disable-auto-update' ),
+				'hidden'     => array(),
+				'keep'       => true,
 				// Plugins ask why someone deactivates them.
-				'click'    => $switches,
-				'rows'     => 'tr:has(> .check-column)',
-				'itemType' => 'plugin',
-				'order'    => array( 'description', 'version', 'author', 'auto-updates' ),
-				'columns'  => array(
+				'click'      => $switches,
+				'rows'       => 'tr:has(> .check-column)',
+				'itemType'   => 'plugin',
+				'order'      => array( 'description', 'version', 'author', 'auto-updates' ),
+				'columns'    => array(
 					'version' => array( 'label' => __( 'Version' ) ),
 					'author'  => array( 'label' => __( 'Author' ) ),
 				),
-				'styles'   => array( 'description' => array( 'width' => '45%' ) ),
-				'prepare'  => 'wp_admin_app_prepare_plugin_row',
+				'styles'     => array( 'description' => array( 'width' => '45%' ) ),
+				'prepare'    => 'wp_admin_app_prepare_plugin_row',
+				/* translators: %s: Number of plugins. */
+				'itemLabels' => _n_noop( '%s plugin', '%s plugins' ),
 			);
 	}
 	return array(
@@ -148,7 +155,13 @@ function wp_admin_app_prepare_comment_row( $row, $element ) {
 	$row['image']    = $author?->querySelector( 'img' )?->getAttribute( 'src' );
 	$row['isLinked'] = false;
 
-	$row['cells']['status'] = $is_pending ? '<span class="admin-app__badge">' . esc_html__( 'Pending' ) . '</span>' : '';
+	$row['cells']['status'] = $is_pending ? '<span class="admin-app__badge">' . esc_html__( 'Pending' ) . '</span>' : esc_html(
+		match ( true ) {
+			$element->matches( '.spam' ) => _x( 'Spam', 'comment status' ),
+			$element->matches( '.trash' ) => _x( 'Trash', 'comment status' ),
+			default => _x( 'Approved', 'comment status' ),
+		}
+	);
 	// The classic list has both, and hides one.
 	unset( $row['actions'][ $is_pending ? 'unapprove' : 'approve' ] );
 
@@ -316,6 +329,7 @@ function wp_admin_app_read_list( $file, $body ) {
 		'roles'        => null,
 		'replyNonce'   => 'edit-comments.php' === $file ? wp_create_nonce( 'replyto-comment' ) : null,
 		'hasSearch'    => (bool) $body->querySelector( 'input[name="s"]' ),
+		'searchLabel'  => $body->querySelector( '.search-box input[type="submit"]' )?->getAttribute( 'value' ),
 		'empty'        => WP_Admin_App_Screen::get_text( $table->querySelector( '.no-items' ) ),
 		'totalItems'   => wp_admin_app_read_number( $body->querySelector( '.tablenav-pages .displaying-num' ) ) ?? count( $rows ),
 		'totalPages'   => wp_admin_app_read_number( $body->querySelector( '.tablenav-pages .total-pages' ) ) ?? 1,
@@ -324,6 +338,9 @@ function wp_admin_app_read_list( $file, $body ) {
 		'args'         => wp_admin_app_get_args(),
 	);
 
+	if ( isset( $config['itemLabels'] ) ) {
+		$list['countLabel'] = sprintf( translate_nooped_plural( $config['itemLabels'], $list['totalItems'] ), number_format_i18n( $list['totalItems'] ) );
+	}
 	$roles = $body->querySelector( 'select[name="new_role"]' );
 	if ( $roles ) {
 		$list['roles'] = array_slice( wp_admin_app_read_options( $roles ), 1 );

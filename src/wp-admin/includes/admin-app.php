@@ -366,8 +366,8 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 		$fields[] = array_merge(
 			array_intersect_key( $field, array_flip( array( 'id', 'label', 'type', 'elements', 'enableHiding', 'enableSorting', 'enableGlobalSearch', 'filterBy' ) ) ),
 			'author' === $field['id'] ? array( 'hasElements' => true ) : array(),
-			// The tabs filter by status.
-			'status' === $field['id'] ? array( 'filterBy' => false ) : array(),
+			// The most common filters are always there.
+			in_array( $field['id'], array( 'author', 'status' ), true ) && ! empty( $field['filterBy'] ) ? array( 'filterBy' => array( 'isPrimary' => true ) + $field['filterBy'] ) : array(),
 			isset( $modules['fields'][ $field['id'] ] ) || 'core' !== $field['origin']['registeredBy'] ? array( 'registered' => $modules['fields'][ $field['id'] ] ?? array() ) : array()
 		);
 	}
@@ -434,14 +434,16 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 		'classicLabel'   => __( 'Switch to the classic list' ),
 		'classicInfo'    => has_action( 'restrict_manage_posts' ) ? __( 'Has the filters that your plugins add.' ) : null,
 		'postType'       => $post_type,
+		'hasPreview'     => is_post_type_viewable( $type ),
 		'nonce'          => wp_create_nonce( "admin-app-posts-$post_type" ),
 		'userId'         => get_current_user_id(),
 		'labels'         => array(
 			'views'    => $type->labels->filter_items_list,
 			'notFound' => $type->labels->not_found,
+			'search'   => $type->labels->search_items,
 		),
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads.
-		'search'         => (object) array_filter( wp_unslash( array_intersect_key( $_GET, array_flip( array( 'post_type', 'post_status', 'author', 's', 'paged', 'view' ) ) ) ), 'is_string' ),
+		'search'         => (object) array_filter( wp_unslash( array_intersect_key( $_GET, array_flip( array( 'post_type', 'post_status', 'author', 's', 'paged', 'view', 'post' ) ) ) ), 'is_string' ),
 		'defaultView'    => $config['default_view'],
 		'defaultLayouts' => $config['default_layouts'],
 		'viewList'       => array_values(
@@ -482,6 +484,10 @@ function wp_admin_app_count_view_list( $post_type, $views ) {
 	foreach ( $views as &$view ) {
 		$filters  = $view['view']['filters'] ?? array();
 		$statuses = null;
+		if ( 'all' === $view['slug'] && get_post_type_object( $post_type )->labels->all_items === ( $view['title'] ?? '' ) ) {
+			// The title of the screen already says what they are.
+			$view['title'] = __( 'All' );
+		}
 		if ( 'mine' === $view['slug'] ) {
 			$view['count'] = wp_admin_app_query_authors( $post_type, array( 'author' => get_current_user_id() ) )->found_posts;
 		} elseif ( ! $filters ) {
@@ -1036,7 +1042,7 @@ function wp_admin_app_save_post_list_view( $post_type, $nonce, $changes ) {
 	if ( is_array( $changes ) && $changes ) {
 		$preferences['core/views'][ $name ] = array_intersect_key(
 			$changes,
-			array_flip( array( 'type', 'filters', 'perPage', 'sort', 'fields', 'layout', 'showLevels', 'showMedia', 'showTitle', 'showDescription', 'titleField', 'mediaField', 'descriptionField', 'groupBy' ) )
+			array_flip( array( 'type', 'filters', 'perPage', 'sort', 'fields', 'tableFields', 'layout', 'showLevels', 'showMedia', 'showTitle', 'showDescription', 'titleField', 'mediaField', 'descriptionField', 'groupBy' ) )
 		);
 	} else {
 		unset( $preferences['core/views'][ $name ] );

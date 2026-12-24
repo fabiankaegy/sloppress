@@ -1,0 +1,149 @@
+import { Button as WCButton } from '@wordpress/components';
+import { Page } from '@wordpress/admin-ui';
+import { useLayoutEffect, useRef } from '@wordpress/element';
+import { __ } from '@wordpress/i18n';
+import { chevronLeft, closeSmall } from '@wordpress/icons';
+import { Text } from '@wordpress/ui';
+import type { ReactNode } from 'react';
+
+/**
+ * How wide a panel is next to another one: the rest of the room, a list with a preview, a
+ * tree of links, or a few fields.
+ */
+export type PanelWidth = 'fill' | 'list' | 'navigation' | 'details';
+
+const isHidden = ( element: Element | null ) =>
+	! element ||
+	element === document.body ||
+	! element.isConnected ||
+	! element.getClientRects().length;
+
+/**
+ * A panel next to the content of a screen, for the `panels` of `AdminScreen`.
+ *
+ * Without room for all panels, the last one that is open shows, with a button to go back.
+ * The styles decide that, because the server does not know how wide the window is.
+ *
+ * @param props
+ * @param props.title      The title, which is also the name of the panel.
+ * @param props.hasHeader  Whether there is a header. One with a way back always shows without room for other panels.
+ * @param props.badges     What is next to the title.
+ * @param props.actions    Buttons at the end of the header.
+ * @param props.footer     What stays at the bottom, such as a button to save.
+ * @param props.width      How wide it is.
+ * @param props.hasPadding Whether there is room around the content.
+ * @param props.isOpen     Whether to show it when there is no room for all panels.
+ * @param props.canClose   Whether it only shows while it is open, also when there is room.
+ * @param props.onClose    Called when the user goes back, or closes it.
+ * @param props.children   The content.
+ */
+export function AdminPanel( {
+	title,
+	hasHeader = true,
+	badges,
+	actions,
+	footer,
+	width = 'fill',
+	hasPadding = false,
+	isOpen,
+	canClose = false,
+	onClose,
+	children,
+}: {
+	title: string;
+	hasHeader?: boolean;
+	badges?: ReactNode;
+	actions?: ReactNode;
+	footer?: ReactNode;
+	width?: PanelWidth;
+	hasPadding?: boolean;
+	isOpen: boolean;
+	canClose?: boolean;
+	onClose: () => void;
+	children: ReactNode;
+} ) {
+	const ref = useRef< HTMLDivElement >( null );
+	const openerRef = useRef< Element >( null );
+
+	// The focus only moves when what had it is not there anymore.
+	const wasOpenRef = useRef( isOpen );
+	useLayoutEffect( () => {
+		if ( wasOpenRef.current === isOpen ) {
+			return;
+		}
+		wasOpenRef.current = isOpen;
+		const { activeElement } = document;
+		if ( isOpen ) {
+			openerRef.current = activeElement;
+		}
+		if ( isHidden( activeElement ) ) {
+			const next = isOpen ? ref.current : openerRef.current;
+			( next as HTMLElement | null )?.focus();
+		}
+	}, [ isOpen ] );
+
+	return (
+		<div
+			ref={ ref }
+			tabIndex={ -1 }
+			className={ [
+				`admin-app__panel is-${ width }`,
+				isOpen && 'is-open',
+				canClose && 'can-close',
+				! hasHeader && 'has-no-header',
+			]
+				.filter( Boolean )
+				.join( ' ' ) }
+		>
+			<Page
+				className="admin-app__page"
+				ariaLabel={ title }
+				showSidebarToggle={ false }
+				breadcrumbs={
+					<>
+						<WCButton
+							className="admin-app__panel-back"
+							icon={ chevronLeft }
+							label={ __( 'Back' ) }
+							size="compact"
+							onClick={ onClose }
+						/>
+						<Text
+							className="admin-app__panel-title"
+							render={ <h2 /> }
+							variant="heading-lg"
+						>
+							{ title }
+						</Text>
+					</>
+				}
+				badges={ badges }
+				actions={
+					<>
+						{ actions }
+						{ canClose && (
+							<WCButton
+								className="admin-app__panel-close"
+								icon={ closeSmall }
+								label={ __( 'Close' ) }
+								size="compact"
+								onClick={ onClose }
+							/>
+						) }
+					</>
+				}
+			>
+				<div
+					className={ `admin-app__panel-content${
+						hasPadding ? ' has-padding' : ''
+					}` }
+				>
+					{ children }
+				</div>
+				{ footer && (
+					<div className="admin-app__panel-footer">{ footer }</div>
+				) }
+			</Page>
+		</div>
+	);
+}

@@ -1,25 +1,30 @@
 'use client';
 
+import { Button as WCButton } from '@wordpress/components';
 import { DataViews } from '@wordpress/dataviews';
 import type { Action, Field } from '@wordpress/dataviews';
 import { useLayoutEffect, useMemo, useState } from '@wordpress/element';
-import { __, sprintf } from '@wordpress/i18n';
+import { __ } from '@wordpress/i18n';
 import { refresh } from '@wordpress/react-server';
 import type { ReactNode } from 'react';
 import {
+	AdminPanel,
 	AdminScreen,
+	getItemCount,
 	replaceAddress,
 	useAdminScreen,
 } from '@wordpress/routes-admin-app';
 import { getUserModifications } from '../../packages/views/src/resolve-view';
 import {
 	getActiveSlug,
+	getChangedView,
 	getEntrySearch,
 	getListUrl,
 	getViewLayers,
 	isSortedByRelevance,
 } from './list-view';
 import { EmptyTrash } from './empty-trash';
+import { PreviewCanvas } from './preview-canvas';
 import { QuickEditContext } from './quick-edit-context';
 import { usePostActions } from './post-actions';
 import { useRegisteredParts } from './registered-parts';
@@ -91,6 +96,35 @@ export function PostList( {
 		setSelection( [] );
 	}
 
+	// The list has a preview of one post next to it, and there is always one.
+	const [ isPreviewOpen, setIsPreviewOpen ] = useState( false );
+	const hasPreview = view.type === 'list';
+	const previewed = hasPreview
+		? ( items.findLast( ( item ) =>
+				selection.includes( getItemId( item ) )
+			) ??
+			items.find( ( item ) => getItemId( item ) === search.post ) ??
+			items[ 0 ] )
+		: undefined;
+
+	const onChangeSelection = ( ids: string[] ) => {
+		setSelection( ids );
+		if ( hasPreview && ids.length ) {
+			setIsPreviewOpen( true );
+			replaceAddress(
+				getListUrl( {
+					...search,
+					s: view.search || undefined,
+					paged:
+						( view.page ?? 1 ) > 1
+							? String( view.page )
+							: undefined,
+					post: ids.at( -1 ),
+				} )
+			);
+		}
+	};
+
 	const save = ( changes: ViewOverrides | null ) =>
 		change(
 			() => saveView( postType, nonce, changes ),
@@ -98,7 +132,7 @@ export function PostList( {
 		);
 
 	const onChangeView = ( changed: View ) => {
-		const newView = { ...changed, sort: changed.sort ?? view.sort };
+		const newView = getChangedView( changed, view );
 		setView( newView );
 
 		const url = getListUrl( {
@@ -106,6 +140,7 @@ export function PostList( {
 			s: newView.search || undefined,
 			paged:
 				( newView.page ?? 1 ) > 1 ? String( newView.page ) : undefined,
+			post: undefined,
 		} as ListSearch );
 		const isNewUrl =
 			( newView.page ?? 1 ) !== view.page ||
@@ -138,6 +173,9 @@ export function PostList( {
 		onMessage: showMessage,
 	} );
 
+	const hasLockedStatus = !! layers.activeViewOverrides?.filters?.some(
+		( { field } ) => field === 'status'
+	);
 	const fields = useMemo(
 		() =>
 			screen.fields.map(
@@ -153,10 +191,20 @@ export function PostList( {
 							id === 'title' ? item.title : item.cells[ id ],
 						render: ( { item } ) => <>{ item.cells[ id ] }</>,
 						...plugins.fields.find( ( part ) => part.id === id ),
+						// The tab has one.
+						...( id === 'status' &&
+							hasLockedStatus && { filterBy: false } ),
 					};
 				}
 			),
-		[ screen.fields, plugins.fields, postType, nonce, getFieldElements ]
+		[
+			screen.fields,
+			plugins.fields,
+			postType,
+			nonce,
+			getFieldElements,
+			hasLockedStatus,
+		]
 	);
 
 	const actions: Action< Item >[] = usePostActions( {
@@ -208,43 +256,74 @@ export function PostList( {
 			viewList.find( ( { slug } ) => slug === 'trash' )?.count ) ||
 		0;
 
-	// Like in the classic list, a view without posts has no link.
-	const links = viewList
-		.filter(
-			( { slug, count } ) =>
-				count !== 0 || slug === 'all' || slug === activeSlug
-		)
-		.map( ( entry ) => ( {
-			slug: entry.slug,
-			label:
-				typeof entry.count === 'number'
-					? sprintf(
-							/* translators: 1: Name of a view, such as "Drafts". 2: Number of posts. */
-							__( '%1$s (%2$s)' ),
-							entry.title,
-							entry.count.toLocaleString()
-						)
-					: entry.title,
-			href: getListUrl(
-				getEntrySearch( entry, viewList, postType, screen.userId )
-			),
-		} ) );
+	const links = viewList.map( ( entry ) => ( {
+		slug: entry.slug,
+		label: entry.title,
+		count: entry.count,
+		href: getListUrl(
+			getEntrySearch( entry, viewList, postType, screen.userId )
+		),
+	} ) );
 
 	return (
 		<AdminScreen
 			admin={ admin }
-			navigation={ {
-				items: [
-					...links,
-					...screen.pluginViews.map( ( { label, url } ) => ( {
-						label,
-						href: url,
-					} ) ),
-				],
-				currentHref: links.find( ( { slug } ) => slug === activeSlug )
-					?.href,
-				ariaLabel: labels.views,
-			} }
+			width={ hasPreview ? 'list' : 'fill' }
+			panels={
+				hasPreview && (
+					<AdminPanel
+						title={ __( 'Preview' ) }
+						hasHeader={ false }
+						isOpen={ isPreviewOpen }
+						onClose={ () => setIsPreviewOpen( false ) }
+						actions={
+							previewed &&
+							canEdit( previewed ) && (
+								<WCButton
+									variant="primary"
+									size="compact"
+									href={ getEditUrl( previewed ) }
+								>
+									{ __( 'Edit' ) }
+								</WCButton>
+							)
+						}
+					>
+						{ previewed && (
+							<PreviewCanvas
+								postType={ postType }
+								postId={ previewed.id }
+							/>
+						) }
+					</AdminPanel>
+				)
+			}
+			navigation={
+				// The filters say what a narrow list shows, and there is no room for both.
+				hasPreview && activeSlug === 'all'
+					? undefined
+					: {
+							items: [
+								...links,
+								...screen.pluginViews.map(
+									( { label, count, url } ) => ( {
+										label,
+										count,
+										href: url,
+									} )
+								),
+							],
+							currentHref: links.find(
+								( { slug } ) => slug === activeSlug
+							)?.href,
+							ariaLabel: labels.views,
+						}
+			}
+			count={
+				pagination.totalItems
+					? getItemCount( items.length, pagination.totalItems )
+					: undefined
+			}
 			actions={ [
 				...( trashCount
 					? [
@@ -275,8 +354,9 @@ export function PostList( {
 				defaultLayouts={ layers.defaultLayouts }
 				getItemId={ getItemId }
 				getItemLevel={ getItemLevel }
-				selection={ selection }
-				onChangeSelection={ setSelection }
+				selection={ previewed ? [ getItemId( previewed ) ] : selection }
+				onChangeSelection={ onChangeSelection }
+				searchLabel={ labels.search }
 				onReset={ screen.persistedView ? () => save( null ) : false }
 				isItemClickable={ canEdit }
 				renderItemLink={ ( { item, ...props } ) => (

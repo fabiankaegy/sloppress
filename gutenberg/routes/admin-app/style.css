@@ -35,15 +35,19 @@ body.js:has(.admin-app) #wpfooter {
 .admin-app {
 	min-height: calc(100vh - 46px);
 	display: flex;
+	background: var(--wp-admin-chrome-bg);
 	color: var(--wpds-color-foreground-content-neutral);
 	isolation: isolate;
 }
 
 .admin-app__surface {
 	position: relative;
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
 	flex-grow: 1;
 	min-width: 0;
 	height: calc(100vh - 46px);
+	container: admin-app-surface / inline-size;
 }
 
 .admin-app__page {
@@ -67,6 +71,147 @@ body.js:has(.admin-app) #wpfooter {
 
 	.admin-app__page {
 		border-radius: var(--wpds-border-radius-xl);
+	}
+}
+
+/* What is next to the title: how many items there are. */
+
+.admin-app__count {
+	flex-shrink: 0;
+	margin-inline-start: var(--wpds-dimension-gap-sm);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-variant-numeric: tabular-nums;
+}
+
+.admin-app__link-count {
+	margin-inline-start: var(--wpds-dimension-gap-xs);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-size: var(--wpds-typography-font-size-sm);
+	font-variant-numeric: tabular-nums;
+	font-weight: var(--wpds-typography-font-weight-default);
+}
+
+@container admin-app-surface (width < 600px) {
+	.admin-app__count {
+		display: none;
+	}
+}
+
+/*
+ * Panels. The surface is a row of them on the frame, and each one scrolls on its own.
+ * The first is the content of the screen. The others are `AdminPanel`.
+ */
+
+.admin-app__panel {
+	flex: 1 1 480px;
+	box-sizing: border-box;
+	min-width: 0;
+	outline: none;
+}
+
+.admin-app__panel.is-list {
+	flex: 0 1 420px;
+	min-width: 320px;
+}
+
+.admin-app__panel.is-navigation {
+	flex: 0 1 340px;
+	min-width: 300px;
+}
+
+.admin-app__panel.is-details {
+	flex: 0 0 356px;
+}
+
+.admin-app__panel:is(.is-list, .is-navigation) .admin-app__count {
+	display: none;
+}
+
+.admin-app__panel.can-close:not(.is-open) {
+	display: none;
+}
+
+.admin-app__panel-title {
+	min-width: 0;
+	/* As high as the title of the screen, so that the lines below the headers meet. */
+	line-height: 36px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.admin-app__panel-back {
+	flex-shrink: 0;
+	margin-inline-start: calc(-1 * var(--wpds-dimension-gap-sm));
+}
+
+.rtl .admin-app__panel-back svg {
+	transform: scaleX(-1);
+}
+
+.admin-app__panel-content {
+	position: relative;
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+	overflow-y: auto;
+	background: var(--wpds-color-background-surface-neutral-strong);
+}
+
+.admin-app__panel-content.has-padding {
+	padding: var(--wpds-dimension-padding-xl) var(--wpds-dimension-padding-2xl);
+}
+
+.admin-app__panel-footer {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: center;
+	justify-content: flex-end;
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
+	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	background: var(--wpds-color-background-surface-neutral-strong);
+}
+
+/* What is on its own at the start, such as a button to delete. */
+.admin-app__panel-footer > :first-child:not(:only-child) {
+	margin-inline-end: auto;
+}
+
+/* There is room for two panels. */
+@container admin-app-surface (width >= 820px) {
+	.admin-app .admin-app__only-narrow,
+	.admin-app .admin-app__panel-back,
+	.admin-app__panel.has-no-header .admin-app__page > :first-child {
+		display: none;
+	}
+}
+
+/* Not for three. The first one is behind the button to go back. */
+@container admin-app-surface (820px <= width < 1200px) {
+	.admin-app__panel:has(~ .admin-app__panel:is(.is-open, :not(.can-close)) ~ .admin-app__panel:is(.is-open, :not(.can-close))) {
+		display: none;
+	}
+
+	.admin-app__panel:has(~ .admin-app__panel:is(.is-open, :not(.can-close)) ~ .admin-app__panel:is(.is-open, :not(.can-close))) + .admin-app__panel .admin-app__panel-back {
+		display: inline-flex;
+	}
+
+	.admin-app__panel:has(~ .admin-app__panel:is(.is-open, :not(.can-close)) ~ .admin-app__panel:is(.is-open, :not(.can-close))) + .admin-app__panel .admin-app__panel-close {
+		display: none;
+	}
+}
+
+/* Only for the last one that is open. */
+@container admin-app-surface (width < 820px) {
+	.admin-app__panel:not(.is-open),
+	.admin-app__panel:has(~ .admin-app__panel.is-open),
+	.admin-app__panel-close {
+		display: none;
+	}
+
+	.admin-app__panel.is-open {
+		flex: 1;
 	}
 }
 
@@ -156,7 +301,7 @@ body.js:has(.admin-app) #wpfooter {
 }
 
 /* The screen options and the help, in a dialog. WordPress prints their markup. */
-.admin-app__panel {
+.admin-app__dialog {
 
 	:is(#screen-options-wrap, #contextual-help-wrap) {
 		display: block;

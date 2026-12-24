@@ -155,8 +155,10 @@ class WP_Admin_App_Posts_List_Table extends WP_Posts_List_Table {
 			$link = new WP_HTML_Tag_Processor( $html );
 			if ( $link->next_tag( 'A' ) && is_string( $link->get_attribute( 'href' ) ) ) {
 				$url     = $link->get_attribute( 'href' );
+				$count   = preg_match( '~<span class="count">\D*([\d.,\s]+)\D*</span>~u', $html, $match ) ? $match[0] : '';
 				$views[] = array(
-					'label' => trim( html_entity_decode( wp_strip_all_tags( $html ), ENT_QUOTES, 'UTF-8' ) ),
+					'label' => trim( html_entity_decode( wp_strip_all_tags( str_replace( $count, '', $html ) ), ENT_QUOTES, 'UTF-8' ) ),
+					'count' => $count ? (int) preg_replace( '/\D/', '', $match[1] ) : null,
 					'url'   => preg_match( '/^[^?]*edit\.php(\?|$)/', $url ) || str_starts_with( $url, '?' )
 						? add_query_arg( 'filter_action', '1', $url )
 						: $url,

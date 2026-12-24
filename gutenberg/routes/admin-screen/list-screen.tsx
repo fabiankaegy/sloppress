@@ -16,7 +16,12 @@ import {
 } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { brush, plugins as pluginIcon } from '@wordpress/icons';
-import { AdminScreen, useAdminScreen } from '@wordpress/routes-admin-app';
+import {
+	AdminPanel,
+	AdminScreen,
+	getItemCount,
+	useAdminScreen,
+} from '@wordpress/routes-admin-app';
 import { Icon, Switch } from '@wordpress/ui';
 import { runListAction, useListActions } from './list-actions';
 import { getView, getViewUrl } from './list-view';
@@ -203,6 +208,7 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 	const fields = useMemo( () => getFields( list ), [ list ] );
 	const side = useRef< HTMLDivElement >( null );
 	useForms( side, screen, admin );
+	const [ isFormOpen, setIsFormOpen ] = useState( false );
 
 	// The controls show a change at once, and the rows follow.
 	const [ view, setView ] = useState( () => getView( list ) );
@@ -211,6 +217,8 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 		setLastList( list );
 		setView( getView( list ) );
 		setSelection( [] );
+		// It has added something.
+		setIsFormOpen( false );
 	}
 
 	const onChangeView = ( changed: View ) => {
@@ -264,55 +272,82 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 	}, [ page ] );
 
 	return (
-		<AdminScreen admin={ admin } navigation={ getNavigation( screen ) }>
-			<div className="admin-app__columns">
-				<div className="admin-app__list">
-					<Context.Provider value={ context }>
-						<DataViews
-							data={ list.rows }
-							fields={ fields }
-							view={ view }
-							onChangeView={ onChangeView }
-							actions={ actions }
-							isLoading={ isNavigating }
-							paginationInfo={ list }
-							defaultLayouts={ { table: {} } }
-							getItemId={ getItemId }
-							getItemLevel={ getItemLevel }
-							search={ list.hasSearch }
-							selection={ selection }
-							onChangeSelection={ setSelection }
-							isItemClickable={ ( { href, isLinked } ) =>
-								!! href && isLinked !== false
-							}
-							renderItemLink={ ( { item, ...props } ) => (
-								<a { ...props } href={ item.href ?? undefined }>
-									{ props.children }
-								</a>
-							) }
-							empty={ list.empty }
-							config={ {
-								perPageSizes: list.perPage
-									? Array.from(
-											new Set( [
-												...PAGE_SIZES,
-												list.perPage,
-											] )
-										).sort( ( a, b ) => a - b )
-									: [ Math.max( list.rows.length, 1 ) ],
-							} }
-						/>
-					</Context.Provider>
-				</div>
-				{ screen.html && (
-					<div
-						ref={ side }
-						className={
-							list.isKept ? undefined : 'admin-app__side'
-						}
-						hidden={ list.isKept }
+		<AdminScreen
+			admin={ admin }
+			navigation={ getNavigation( screen ) }
+			count={
+				list.totalItems
+					? ( list.countLabel ??
+						getItemCount( list.rows.length, list.totalItems ) )
+					: undefined
+			}
+			actions={
+				screen.htmlTitle
+					? [
+							{
+								id: 'open-form',
+								label: screen.htmlTitle,
+								opensPanel: true,
+								onClick: () => setIsFormOpen( true ),
+							},
+						]
+					: []
+			}
+			panels={
+				! list.isKept &&
+				screen.html && (
+					<AdminPanel
+						title={ screen.htmlTitle || screen.title }
+						hasHeader={ !! screen.htmlTitle }
+						width="details"
+						hasPadding
+						isOpen={ isFormOpen }
+						onClose={ () => setIsFormOpen( false ) }
 					>
-						{ screen.htmlTitle && <h2>{ screen.htmlTitle }</h2> }
+						<div ref={ side } className="admin-app__side">
+							<ServerHtml html={ screen.html } />
+						</div>
+					</AdminPanel>
+				)
+			}
+		>
+			<div className="admin-app__list">
+				<Context.Provider value={ context }>
+					<DataViews
+						data={ list.rows }
+						fields={ fields }
+						view={ view }
+						onChangeView={ onChangeView }
+						actions={ actions }
+						isLoading={ isNavigating }
+						paginationInfo={ list }
+						defaultLayouts={ { table: {} } }
+						getItemId={ getItemId }
+						getItemLevel={ getItemLevel }
+						search={ list.hasSearch }
+						searchLabel={ list.searchLabel ?? undefined }
+						selection={ selection }
+						onChangeSelection={ setSelection }
+						isItemClickable={ ( { href, isLinked } ) =>
+							!! href && isLinked !== false
+						}
+						renderItemLink={ ( { item, ...props } ) => (
+							<a { ...props } href={ item.href ?? undefined }>
+								{ props.children }
+							</a>
+						) }
+						empty={ list.empty }
+						config={ {
+							perPageSizes: list.perPage
+								? Array.from(
+										new Set( [ ...PAGE_SIZES, list.perPage ] )
+									).sort( ( a, b ) => a - b )
+								: [ Math.max( list.rows.length, 1 ) ],
+						} }
+					/>
+				</Context.Provider>
+				{ list.isKept && screen.html && (
+					<div ref={ side } hidden>
 						<ServerHtml html={ screen.html } />
 					</div>
 				) }
