@@ -195,6 +195,12 @@ test.describe( 'Admin app', () => {
 		await expect(
 			page.getByRole( 'link', { name: /^Trash \d+$/ } )
 		).toBeVisible();
+		// The list shows it before the server has done it.
+		await expect(
+			page
+				.getByTestId( 'snackbar' )
+				.filter( { hasText: 'moved to the trash' } )
+		).toBeVisible();
 
 		const saved = await requestUtils.rest( {
 			path: `/wp/v2/posts/${ post.id }`,

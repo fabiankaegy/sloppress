@@ -1,3 +1,4 @@
+import { getTabName } from './list-changes';
 import type { Screen } from './types';
 
 /**
@@ -5,14 +6,18 @@ import type { Screen } from './types';
  *
  * @param screen      The data of the screen.
  * @param screen.tabs
+ * @param counts      The number of items by the name of the tab, with changes that the server has not made yet.
  */
-export function getNavigation( { tabs }: Screen ) {
+export function getNavigation(
+	{ tabs }: Screen,
+	counts?: Record< string, number | null | undefined >
+) {
 	return tabs.length > 1
 		? {
 				items: tabs.map( ( { label, href, count } ) => ( {
 					label,
 					href,
-					count,
+					count: counts?.[ getTabName( href ) ] ?? count,
 				} ) ),
 				currentHref: tabs.find( ( { isCurrent } ) => isCurrent )?.href,
 			}
