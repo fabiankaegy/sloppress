@@ -42,6 +42,8 @@ export interface ScreenData {
 	links?: { label: string; url: string | null }[];
 	/** The markup of the classic screen that the app shows. */
 	html?: string;
+	/** The same for a screen that the app draws, with the markup of plugins in some places. */
+	parts?: Record< string, string > | null;
 }
 
 /** A button of the header. Those that are not primary are in the menu. */
@@ -167,6 +169,7 @@ function ScreenMenu( {
  * @param props.admin      What `useAdminScreen()` returned.
  * @param props.navigation The tabs below the title.
  * @param props.actions    More actions for the header.
+ * @param props.menu       A menu for the header, next to the one with what is less important.
  * @param props.children   The content.
  */
 export function AdminScreen( {
@@ -180,11 +183,13 @@ export function AdminScreen( {
 	},
 	navigation,
 	actions = [],
+	menu,
 	children,
 }: {
 	admin: AdminScreenState;
 	navigation?: ComponentProps< typeof Page >[ 'navigation' ];
 	actions?: HeaderAction[];
+	menu?: ReactNode;
 	children: ReactNode;
 } ) {
 	const [ panel, setPanel ] = useState< Panel | null >( null );
@@ -270,6 +275,7 @@ export function AdminScreen( {
 											{ data.primaryAction.label }
 										</WCButton>
 									) }
+									{ menu }
 									<ScreenMenu
 										data={ data }
 										actions={ actions.filter(

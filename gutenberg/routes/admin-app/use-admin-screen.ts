@@ -1,16 +1,37 @@
 import {
 	useCallback,
+	useEffect,
 	useMemo,
-	useState,
+	useRef,
 	useTransition,
 } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import { invalidateScreens, useAdminNavigation } from './navigation';
+import {
+	removeMessage,
+	showMessage,
+	useMessages,
+	type Message,
+} from './messages';
+import {
+	invalidateScreens,
+	refreshScreen,
+	useAdminNavigation,
+} from './navigation';
+import { RequestError, trackChange } from './requests';
 import type { ScreenData } from './screen';
 
-interface Message {
-	id: string;
-	content: string;
+/**
+ * Returns what to say when a change did not work.
+ *
+ * @param error   The error.
+ * @param message What did not work.
+ */
+function getErrorMessage( error: unknown, message?: string ) {
+	const reason = error instanceof RequestError ? error.message : undefined;
+	return (
+		[ message, reason ].filter( Boolean ).join( ' ' ) ||
+		__( 'Something went wrong. Reload the page and try again.' )
+	);
 }
 
 /**
@@ -20,49 +41,45 @@ interface Message {
  * @param screen What the server knows about the screen.
  */
 export function useAdminScreen( screen: ScreenData ) {
-	const [ messages, setMessages ] = useState< Message[] >( [] );
-	const showMessage = useCallback(
-		( content: string ) =>
-			setMessages( ( old ) => [
-				...old,
-				{ id: String( Date.now() ), content },
-			] ),
-		[]
-	);
-	const removeMessage = useCallback(
-		( id: string ) =>
-			setMessages( ( old ) =>
-				old.filter( ( message ) => message.id !== id )
-			),
-		[]
-	);
+	const messages = useMessages();
 
 	const { navigate, submit, isNavigating } = useAdminNavigation( screen, {
 		onMessage: showMessage,
 	} );
 
+	const isOpenRef = useRef( true );
+	useEffect( () => {
+		isOpenRef.current = true;
+		return () => void ( isOpenRef.current = false );
+	}, [] );
+
 	const [ isChanging, startChange ] = useTransition();
 	const change = useCallback(
 		(
-			run: () => Promise< string | void >,
-			errorMessage: string = __(
-				'Something went wrong. Reload the page and try again.'
-			)
+			run: () => Promise< string | Message | void >,
+			errorMessage?: string
 		) =>
 			startChange( async () => {
+				// The screens from before do not show it from here on.
+				invalidateScreens();
+				const request = run().finally( invalidateScreens );
+				trackChange( request );
 				try {
-					const message = await run();
-					invalidateScreens();
+					const message = await request;
 					if ( message ) {
 						showMessage( message );
 					}
 				} catch ( error ) {
 					// eslint-disable-next-line no-console
 					console.error( error );
-					showMessage( errorMessage );
+					showMessage( getErrorMessage( error, errorMessage ) );
+				}
+				if ( ! isOpenRef.current ) {
+					// Another screen is open by now, and it can show the same thing.
+					refreshScreen();
 				}
 			} ),
-		[ showMessage ]
+		[]
 	);
 
 	return useMemo(
@@ -84,17 +101,7 @@ export function useAdminScreen( screen: ScreenData ) {
 			showMessage,
 			removeMessage,
 		} ),
-		[
-			screen,
-			navigate,
-			isNavigating,
-			submit,
-			change,
-			isChanging,
-			messages,
-			showMessage,
-			removeMessage,
-		]
+		[ screen, navigate, isNavigating, submit, change, isChanging, messages ]
 	);
 }
 
