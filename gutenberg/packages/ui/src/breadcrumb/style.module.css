@@ -83,13 +83,14 @@
 			}
 		}
 
+		/* Has the width of the full trail, so that a parent that adapts to the
+		width of the breadcrumb gives a collapsed one its space back. The padding is
+		the one of the list, and a bit more because the widths are rounded. */
 		.measurement {
-			position: absolute;
-			inset-block-start: 0;
-			inset-inline-start: 0;
+			position: relative;
 			visibility: hidden;
-			inline-size: 0;
 			block-size: 0;
+			padding-inline: calc(var(--wpds-dimension-padding-xs) * 2 + 1px);
 			overflow: hidden;
 			pointer-events: none;
 		}

@@ -382,6 +382,7 @@ PHP renders React 19 components to HTML that React hydrates, and runs React Serv
 - **Before React is ready:** `events.js` holds clicks and changes, and gives them to React later. Everything else on the page also gets them only then, so that nobody gets one twice. React does this only for hovering and focus. `isWaiting()` in `dom.js` reads React's private data, so look there first when a new version of React loses clicks.
 - **IDs of `useInstanceId()`:** React starts again when someone clicks or presses a key while it hydrates. The hook in `gutenberg/packages/compose/` then gives each component the same number as before, because the HTML of the server has it. For that, it recognizes the IDs that `useId()` has while hydrating. When React changes their format, its test fails.
 - **Only the data:** With the header `X-WP-React-Rows`, screens of the admin have the data of components, but not their HTML. A router can use it when it does not need the HTML. Pages of the site ignore it, because they can be in a cache.
+- **`@wordpress/html-entities`:** `Api/HtmlEntities.php` replaces it on the server, because the package needs a document.
 - **`@wordpress/date`:** `Api/Date.php` replaces it on the server, because Moment.js with all time zones is slow to start. It has to write the same as the package. `tests/react/language/date.mjs` compares them.
 - **CI:** Uses PHP 8.4. Run the tests with that version too, because newer ones have functions that it does not.
 - **JavaScript:** `JS/` follows the specification, because libraries depend on details such as property descriptors and iterators. `tests/react/test262.mjs` runs the official tests of the language and shows what is missing. Compare its numbers before and after a change to `JS/` or the compiler.
@@ -590,7 +591,7 @@ All of them open and save without a page load. The app asks before unsaved chang
 - `useOptimisticList()` does this for the rows of a list, the number of items and the numbers in the tabs. A change of a list says what is the case after it, so it can run again on the answer of the server. It also moves the focus to the next row when the one with the focus leaves.
 - `inOrder()` sends the changes of all lists and widgets one after another, so that the last answer has all of them.
 - `requests.ts` sends requests to `admin-ajax.php` and the files of the screens, and says what went wrong: refused, offline, or a session that ended. It also knows which changes still wait for an answer.
-- `showMessage()` in `messages.ts` shows a message, which can have actions such as "Undo". It stays when another screen opens, because an answer can come after that. Undo works from there too. The success notices of WordPress become messages, with their link to undo.
+- `showMessage()` in `messages.ts` shows a message, which can have actions such as "Undo". It stays when another screen opens, because an answer can come after that. Undo works from there too. The success notices of WordPress become messages, with their link to undo. A message with a `topic` replaces the last one about the same, so that a form does not show a problem next to the save that solved it.
 
 After a change, all screens that were open before are old. A list shows at once and gets the new version. A screen with scripts of plugins waits for it, because these scripts must only run once.
 
@@ -699,3 +700,27 @@ A field of a post can be shown and edited without a custom block. A core block i
 **When syncing:** A new control that writes to the block with `updateBlockAttributes` instead of `setAttributes` gets around the lock. Hide it when the parent of the block is `disabled`.
 
 **Tests:** `tests/phpunit/tests/block-supports/emptyFieldsVisibility.php`, `tests/phpunit/tests/rest-api/rest-post-meta-fields.php`, `tests/e2e/specs/template-fields.test.js`, `block-editor/src/utils/test/bound-fields.jsdom.test.ts`, `block-editor/src/components/block-visibility/test/utils.ts`, and `editor/src/bindings/test/post-meta.jsdom.test.ts`.
+
+### Edit posts without content in a form
+
+A post type without `editor` support has no content to write, only fields. Its posts are edited in a form at the usual `post.php` and `post-new.php` addresses, and not in the classic screen. Registering the meta is enough to get the form.
+
+- Registered meta with `show_in_rest` and a `label` becomes the field `meta.<name>`. Its REST API schema decides the control and the validation. The label is the opt-in, so meta that a block or plugin edits stays out. This is for every post type with `custom-fields` support, so a plugin can put the fields into other forms too.
+- The form is the `form` of the view configuration. Entries with the `card` layout are the main column, and all others are the settings next to it. Meta that a plugin has not placed goes into a last card, "Details".
+- The classic screen stays for any post type that something is added to: a meta box, or something visible on one of the hooks of that screen. Nothing that a plugin shows there may get lost. WooCommerce, Yoast SEO and ACF also have callbacks for post types that are not theirs, which print nothing, hidden inputs or an empty element. So the callbacks run, and what they print decides. The list runs `load-post.php` for that, and takes back everything it added. The `use_post_form` filter overrides the decision.
+- A draft can be saved while required fields are empty. Publishing and submitting for review need them.
+- A number that nobody entered is empty, and not 0. For that, meta with a label is `null` in the `edit` context when nothing is stored and it has no default. Numbers show without thousands separators, because many are a year or an ID.
+- Meta that the user cannot edit is read-only, from the link `https://api.w.org/action-edit-meta`.
+- The buttons are in a bar below the fields and not in the header, because with the keyboard they have to come after the fields. The page and the list have the same bar.
+
+**In the admin app:** The form is a screen of the app, so its values are in the first HTML. PHP reads and saves them with the REST API, and the browser needs neither `core-data` nor the editor. A save shows at once. When the server refuses it, the values are back in the form with the messages at their fields. The REST API can save a part of the values before it refuses meta, so the answer always has what is stored. The post is locked while its form is open, and who takes over gets the current values. Quick edit uses the same fields and layout.
+
+`post-new.php` opens with a page load, because WordPress creates a draft for every request, and the app loads links before someone clicks them.
+
+**PHP:** `src/wp-includes/post-form.php` has the fields and the form, and `view-config.php` calls it in two lines. `src/wp-admin/includes/admin-app-post-form.php` has the screen, saving and the lock. In `class-wp-rest-meta-fields.php`, `null` is accepted for a field without a stored value.
+
+**JavaScript:** `gutenberg/routes/admin-post-form/`. `usePostForm()` has the form, its buttons and its state, without a place on the screen. `AdminScreen` has the property `header`, for breadcrumbs, badges and buttons of its own. In DataViews, `compact` also works for the `date` control. A `Breadcrumb` of `@wordpress/ui` shows its first items again when there is space.
+
+**When syncing:** If core adds a meta box or a callback to the classic screen, add it to the lists in `_wp_has_custom_meta_box()` and `_wp_get_plugin_output()`. Otherwise every post type falls back to the classic screen.
+
+**Tests:** `tests/phpunit/tests/postForm.php`, `tests/phpunit/tests/admin/wpAdminAppPostForm.php`, `tests/phpunit/tests/rest-api/rest-post-meta-fields.php`, `tests/e2e/specs/admin-app-post-form.test.js`, and `dataviews/src/components/dataform-controls/test/date.jsdom.test.tsx`.

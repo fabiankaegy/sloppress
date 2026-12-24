@@ -74,6 +74,16 @@ class Tests_React_Modules extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers WordPress\React\Api\HtmlEntities
+	 */
+	public function test_entities_are_decoded_without_a_document() {
+		$decode = static fn ( $html ) => ( Modules::get( '@wordpress/html-entities' )->get( 'decodeEntities' )->call )( null, $html );
+		$this->assertSame( 'Tea & <em>coffee</em> – “now” & AT&T', $decode( 'Tea &amp; <em>coffee</em> &#8211; &ldquo;now&#x201D; & AT&T' ) );
+		$this->assertSame( 'Tea', $decode( 'Tea' ) );
+		$this->assertNull( $decode( null ) );
+	}
+
+	/**
 	 * Components can call these with values that PHP would refuse.
 	 *
 	 * @covers WordPress\React\Api\I18n
