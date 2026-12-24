@@ -12,6 +12,7 @@ import {
 	Stack,
 } from '@wordpress/ui';
 import { getBlockOptions, getPatternBlocks } from '../api/pattern-options';
+import { expandPresets, getOptionPresets } from '../api/pattern-option-presets';
 import { getPatternRecord, getRecordBlocks } from '../api/pattern-record';
 import { unlock } from '../lock-unlock';
 import type { Slot } from './types';
@@ -198,13 +199,18 @@ export function SharedOptionsControl( {
 		( select ) => refs.map( ( ref ) => getPatternRecord( select, ref ) ),
 		[ refs ]
 	);
+	const presets = useSelect(
+		( select ) =>
+			getOptionPresets( select( blockEditorStore ).getSettings() ),
+		[]
+	);
 	const options = useMemo( () => {
 		const labels = new Map< string, string >();
 		for ( const { attributes } of records.flatMap( ( record ) =>
 			getPatternBlocks( getRecordBlocks( record ) )
 		) ) {
 			for ( const [ name, { label } ] of Object.entries(
-				getBlockOptions( attributes )
+				getBlockOptions( expandPresets( attributes, presets ) )
 			) ) {
 				if ( ! labels.has( name ) ) {
 					labels.set( name, label ?? name );
@@ -218,7 +224,7 @@ export function SharedOptionsControl( {
 			}
 		}
 		return [ ...labels ];
-	}, [ records, sharedOptions ] );
+	}, [ records, sharedOptions, presets ] );
 
 	// Until the patterns are here, the options have no labels.
 	if ( ! options.length || records.every( ( record ) => ! record ) ) {

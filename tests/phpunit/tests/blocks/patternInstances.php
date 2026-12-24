@@ -31,6 +31,8 @@ class Tests_Blocks_PatternInstances extends WP_UnitTestCase {
 		unregister_block_pattern( self::CARDS );
 
 		parent::tear_down();
+		// A test can change it with a filter, which is gone now.
+		wp_clean_theme_json_cache();
 	}
 
 	private function render_card( $options ) {
@@ -68,6 +70,92 @@ class Tests_Blocks_PatternInstances extends WP_UnitTestCase {
 		);
 
 		return wp_apply_pattern_instance( $blocks, array( 'test' => 'b' ), array() )[0];
+	}
+
+	/**
+	 * Applies a choice of the preset "backgrounds" to a block, and returns the block.
+	 */
+	private function apply_preset( $attributes, $option, $values ) {
+		$attributes['metadata'] = array( 'options' => array( 'color' => $option ) );
+		$markup                 = get_comment_delimited_block_content( 'core/group', $attributes, '<div class="wp-block-group ' . esc_attr( $attributes['className'] ?? '' ) . '"></div>' );
+
+		return wp_apply_pattern_instance( parse_blocks( $markup ), $values, array() )[0];
+	}
+
+	private function add_presets() {
+		add_filter(
+			'wp_theme_json_data_theme',
+			static function ( $theme_json ) {
+				$choice = static function ( $value, $class_name ) {
+					return array(
+						'value'      => $value,
+						'label'      => ucfirst( $value ),
+						'attributes' => array( 'className' => $class_name ),
+					);
+				};
+				foreach ( array( array( 'one', 'two', 'three' ), array( 'grey', 'violet' ) ) as $values ) {
+					$theme_json->update_with(
+						array(
+							'version'  => 3,
+							'settings' => array(
+								'patternOptions' => array(
+									'backgrounds' => array(
+										'label'   => 'Background',
+										'choices' => array(
+											array( 'value' => 'none' ),
+											...array_map(
+												static function ( $value ) use ( $choice ) {
+													return $choice( $value, 'is-style-' . $value . ' is-' . $value );
+												},
+												$values
+											),
+										),
+									),
+								),
+							),
+						)
+					);
+				}
+				return $theme_json;
+			}
+		);
+		wp_clean_theme_json_cache();
+	}
+
+	public function test_gets_the_choices_of_a_preset_from_the_theme() {
+		$this->add_presets();
+		$option = array( 'preset' => 'backgrounds' );
+
+		$options = wp_get_pattern_options( parse_blocks( '<!-- wp:group {"metadata":{"options":{"color":{"preset":"backgrounds","default":"violet"}}}} /-->' ) );
+		$this->assertSame(
+			array(
+				'color' => array(
+					'label'   => 'Background',
+					'default' => 'violet',
+					'choices' => array(
+						'none'   => 'none',
+						'grey'   => 'Grey',
+						'violet' => 'Violet',
+					),
+				),
+			),
+			$options,
+			'A preset replaces the one that it overrides as a whole.'
+		);
+
+		$attributes = array( 'className' => 'is-grey card is-style-grey' );
+		$violet     = $this->apply_preset( $attributes, $option, array( 'color' => 'violet' ) );
+		$this->assertSame( 'card is-style-violet is-violet', $violet['attrs']['className'] );
+		$this->assertStringContainsString( 'class="wp-block-group card is-style-violet is-violet"', $violet['innerContent'][0] );
+
+		// The first choice sets nothing, so it takes away what the others set.
+		$none = $this->apply_preset( $attributes, $option, array() );
+		$this->assertSame( 'card', $none['attrs']['className'] );
+	}
+
+	public function test_keeps_the_look_of_the_block_without_the_preset() {
+		$block = $this->apply_preset( array( 'className' => 'is-style-grey' ), array( 'preset' => 'missing' ), array( 'color' => 'violet' ) );
+		$this->assertSame( 'is-style-grey', $block['attrs']['className'] );
 	}
 
 	public function test_collects_options_with_their_labels() {
