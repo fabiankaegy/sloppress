@@ -9,7 +9,26 @@ import type { ValidatedControlProps } from './types';
 
 type NumberControlProps = React.ComponentProps< typeof NumberControl >;
 
+type StateReducer = NonNullable<
+	NumberControlProps[ '__unstableStateReducer' ]
+>;
+
 type ValidatedNumberControlProps = NumberControlProps & ValidatedControlProps;
+
+/**
+ * Keeps a required field empty when it loses the focus. Otherwise, it gets a 0
+ * that nobody typed, and never shows that it needs a value.
+ *
+ * @param state  The next state of the control.
+ * @param action What happened.
+ */
+const keepEmptyValue: StateReducer = ( state, action ) => {
+	const input = action.payload?.event?.target as HTMLInputElement | undefined;
+	return ( action.type === 'COMMIT' || action.type === 'PRESS_ENTER' ) &&
+		input?.value === ''
+		? { ...state, value: '' }
+		: state;
+};
 
 const UnforwardedValidatedNumberControl = (
 	{
@@ -31,7 +50,11 @@ const UnforwardedValidatedNumberControl = (
 			customValidity={ customValidity }
 			getValidityTarget={ () => validityTargetRef.current }
 		>
-			<NumberControl ref={ mergedRefs } { ...restProps } />
+			<NumberControl
+				ref={ mergedRefs }
+				__unstableStateReducer={ keepEmptyValue }
+				{ ...restProps }
+			/>
 		</ControlWithError>
 	);
 };

@@ -23,7 +23,8 @@ const PARSE_FORMAT_VALUE: Record< string, ( value: unknown ) => unknown > = {
 	// Day of the week, from 0 (Sunday) to 6 (Saturday).
 	weekStartsOn: toIntegerInRange( 0, 6 ),
 	// The range that `Number.prototype.toFixed()` accepts.
-	decimals: toIntegerInRange( 0, 100 ),
+	decimals: ( value ) =>
+		value === 'any' ? value : toIntegerInRange( 0, 100 )( value ),
 	time: ( value ) => ( typeof value === 'string' ? value : undefined ),
 	// `false` and `null` aren't valid values, but before these checks they
 	// showed no separator. Keep that, so code that passes them doesn't break.
