@@ -87,7 +87,7 @@ function LinkControlSearchResults( {
 
 						return (
 							<LinkControlSearchItem
-								key={ `${ suggestion.id }-${ suggestion.type }` }
+								key={ `${ suggestion.id ?? suggestion.url }-${ suggestion.type }` }
 								itemProps={ buildSuggestionItemProps(
 									suggestion,
 									index

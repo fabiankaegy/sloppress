@@ -112,6 +112,25 @@ function _register_block_bindings_term_data_source() {
 			'label'              => _x( 'Term Data', 'block bindings source' ),
 			'get_value_callback' => '_block_bindings_term_data_get_value',
 			'uses_context'       => array( 'termId', 'taxonomy' ),
+			'fields'             => array(
+				array(
+					'label' => _x( 'Name', 'term field' ),
+					'args'  => array( 'field' => 'name' ),
+				),
+				array(
+					'label' => _x( 'Description', 'term field' ),
+					'args'  => array( 'field' => 'description' ),
+				),
+				array(
+					'label' => _x( 'Number of posts', 'term field' ),
+					'args'  => array( 'field' => 'count' ),
+				),
+				array(
+					'label' => _x( 'Term link', 'term field' ),
+					'args'  => array( 'field' => 'link' ),
+					'type'  => 'url',
+				),
+			),
 		)
 	);
 }
