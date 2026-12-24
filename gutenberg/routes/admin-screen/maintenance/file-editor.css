@@ -164,7 +164,8 @@
 	}
 
 	/* The line numbers would cover an outline. */
-	&:has([class~="CodeMirror-focused"])::after {
+	/* stylelint-disable-next-line selector-class-pattern -- An attribute in `:has()` makes browsers look at the whole page for each class that changes. */
+	&:has(.CodeMirror-focused)::after {
 		position: absolute;
 		inset: 0;
 		z-index: 4;
