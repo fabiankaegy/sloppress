@@ -43,6 +43,22 @@
 class WP_Entity_Fields_Registry {
 
 	/**
+	 * The id of the script module with the controls of WordPress.
+	 *
+	 * @since 7.2.0
+	 * @var string
+	 */
+	const CONTROLS_MODULE = '@wordpress/core-fields/controls';
+
+	/**
+	 * The names of the controls in the script module. DataViews has the others.
+	 *
+	 * @since 7.2.0
+	 * @var string[]
+	 */
+	const CONTROLS = array( 'file', 'gallery', 'image', 'link', 'relation', 'richText' );
+
+	/**
 	 * Registered fields, as kind => name => array of field id => definition.
 	 *
 	 * Kept nested rather than under a joined `{$kind}/{$name}` key: both parts
@@ -204,6 +220,7 @@ class WP_Entity_Fields_Registry {
 			);
 		}
 		$ids = array_column( $new_fields, 'id' );
+		$this->add_controls_module( $kind, $name, $ids );
 		$this->add_field_module( $kind, $name, $ids, $script_module );
 
 		return $ids;
@@ -289,6 +306,7 @@ class WP_Entity_Fields_Registry {
 		}
 
 		if ( $ids ) {
+			$this->add_controls_module( $kind, $name, $ids );
 			$this->add_field_module( $kind, $name, $ids, $script_module );
 		}
 
@@ -1056,6 +1074,42 @@ class WP_Entity_Fields_Registry {
 			}
 		}
 		$this->field_modules[ $kind ][ $name ][ $script_module ] = $module_ids;
+	}
+
+	/**
+	 * Applies the script module with the controls of WordPress to the fields
+	 * that name one of them.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @param string   $kind The entity kind.
+	 * @param string   $name The entity name.
+	 * @param string[] $ids  The ids of the fields.
+	 */
+	protected function add_controls_module( $kind, $name, $ids ) {
+		$fields = array_intersect_key( $this->fields[ $kind ][ $name ], array_flip( $ids ) );
+		$ids    = array_keys( array_filter( $fields, array( __CLASS__, 'uses_controls_module' ) ) );
+		if ( $ids ) {
+			$this->add_field_module( $kind, $name, $ids, self::CONTROLS_MODULE );
+		}
+	}
+
+	/**
+	 * Determines whether a field, or a field inside of it, has a control of the
+	 * script module with the controls of WordPress.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @param mixed $field The field.
+	 * @return bool Whether the module has a control of the field.
+	 */
+	protected static function uses_controls_module( $field ) {
+		$edit    = $field['Edit'] ?? null;
+		$control = $edit['control'] ?? $edit;
+		$fields  = $edit['fields'] ?? array();
+
+		return in_array( $control, self::CONTROLS, true )
+			|| ( is_array( $fields ) && array_filter( $fields, array( __CLASS__, __FUNCTION__ ) ) );
 	}
 
 	/**
