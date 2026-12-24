@@ -28,7 +28,7 @@ mkdir -p "$content/mu-plugins" "$content/plugins"
 rm -rf "$content/plugins/react-demo" "$site/wp-config.php"
 cp -R "$demo" "$content/plugins/react-demo"
 rm -rf "$content/plugins/react-demo/build"
-for app in blocks:blocks journal:journal/app.jsx poll:poll/app.jsx; do
+for app in blocks:blocks core:core journal:journal/app.jsx poll:poll/app.jsx; do
 	node "$root/tools/slopfork/react/build.js" "$demo/src/${app#*:}" --out "$content/plugins/react-demo/build/${app%%:*}" --name "react-demo/${app%%:*}"
 done
 cp "$root/tools/slopfork/everything/demo.php" "$root/tests/e2e/assets/review-workflow.php" \

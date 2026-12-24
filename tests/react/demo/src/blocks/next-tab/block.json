@@ -4,6 +4,7 @@
 	"name": "react-demo/next-tab",
 	"title": "Next React tab",
 	"category": "design",
+	"icon": "core/button",
 	"ancestor": [ "react-demo/tab" ],
 	"component": "file:./view.jsx"
 }

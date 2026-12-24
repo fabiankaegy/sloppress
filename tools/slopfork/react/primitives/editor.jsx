@@ -4,31 +4,60 @@
  * The build bundles this into the editor script of an app, and never into what the site loads.
  */
 
-import { Fragment, use, useCallback, useLayoutEffect, useMemo, useState } from 'react';
-import { BlockControls, HeadingLevelDropdown, InnerBlocks, RichText as EditableText, store as blockEditorStore, useBlockEditingMode, useBlockProps, useInnerBlocksProps } from '@wordpress/block-editor';
+import { createElement, Fragment, use, useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { InnerBlocks, RichText as EditableText, store as blockEditorStore, useBlockProps, useInnerBlocksProps } from '@wordpress/block-editor';
 import { getBlockType, registerBlockType } from '@wordpress/blocks';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { addFilter } from '@wordpress/hooks';
 import { RichTextData } from '@wordpress/rich-text';
 import { Block, useValue } from './block';
+import { AttributeControls, withFields } from './controls';
+import { join, skips, useSkippedProps } from './inner-props';
+import { iconProps } from './icon-props';
+import { useItem } from './item';
 import { IsInLink } from './link';
 
+export { DateTime } from './date-time';
+export { Icon } from './icon';
+export { Repeat } from './item';
 export { Link } from './link';
 export { Audio, Image, Video } from './media';
+export { Query } from './query';
 
-/** The blocks with a component, from all apps. The site only gives components the attributes of these. */
-const withComponent = ( window.__wpReactBlocks ??= new Set() );
+/**
+ * The blocks of all apps: the names of those with a component, and the current `edit` of those in the editor.
+ *
+ * The site only gives components the attributes of blocks with a component. An `edit` can change while
+ * someone works on it, because `reload.js` runs the script of the app again.
+ */
+const { withComponent, edits, listeners } = ( window.__wpReactBlocks ??= { withComponent: new Set(), edits: new Map(), listeners: new Set() } );
+
+function subscribe( listener ) {
+	listeners.add( listener );
+	return () => listeners.delete( listener );
+}
 
 const NONE = [];
 
 /** On the site, rich text is HTML. */
 const toHtml = ( attributes ) => Object.fromEntries( Object.entries( attributes ).map( ( [ name, value ] ) => [ name, value instanceof RichTextData ? value.toHTMLString() : value ] ) );
 
-export function RichText( { attribute, value, onChange, onKeyUp, ...props } ) {
+export function RichText( { attribute, value, onChange, onKeyDown, onKeyUp, ...props } ) {
 	const [ text, setText ] = useValue( { attribute, value, onChange } );
 	const isInLink = use( IsInLink );
+	const item = useItem();
 	// Pasted text can still have links.
 	const handleChange = isInLink ? ( next ) => setText( String( next ).replace( /<\/?a\b[^>]*>/g, '' ) ) : setText;
+	const handleKeyDown = ( event ) => {
+		const { key, shiftKey, nativeEvent } = event;
+		const isHandled = item && ! nativeEvent.isComposing && ( ( key === 'Enter' && ! shiftKey && props.disableLineBreaks && ( item.addNext(), true ) ) || ( key === 'Backspace' && item.removeEmpty( attribute ) ) );
+		if ( isHandled ) {
+			event.preventDefault();
+			event.stopPropagation();
+		} else {
+			onKeyDown?.( event );
+		}
+	};
 	const handleKeyUp = ( event ) => {
 		if ( event.key === ' ' ) {
 			// It would click the `<button>` or `<summary>` around the text.
@@ -36,7 +65,7 @@ export function RichText( { attribute, value, onChange, onKeyUp, ...props } ) {
 		}
 		onKeyUp?.( event );
 	};
-	return <EditableText identifier={ attribute } withoutInteractiveFormatting={ isInLink } { ...props } value={ text ?? '' } onChange={ handleChange } onKeyUp={ handleKeyUp } />;
+	return <EditableText identifier={ attribute && `${ item?.path ?? '' }${ attribute }` } withoutInteractiveFormatting={ isInLink } { ...props } value={ text ?? '' } onChange={ handleChange } onKeyDown={ handleKeyDown } onKeyUp={ handleKeyUp } />;
 }
 
 /** Returns the prop `innerBlocks`. In the editor, each item also has `setAttributes()`. */
@@ -61,28 +90,6 @@ function Probe( { onMount } ) {
 	return null;
 }
 
-/** The controls of the block editor that an attribute can name as its `control`. */
-const CONTROLS = {
-	headingLevel: ( { definition, value, onChange } ) => <HeadingLevelDropdown options={ definition.enum } value={ value } onChange={ onChange } />,
-};
-
-/** The toolbar has the same controls in the same place as in the blocks of WordPress. */
-function Toolbar( { name, attributes, setAttributes } ) {
-	const isEditable = useBlockEditingMode() === 'default';
-	const items = Object.entries( getBlockType( name ).attributes ).filter( ( [ , { control } ] ) => control );
-	if ( ! isEditable || ! items.length ) {
-		return null;
-	}
-	return (
-		<BlockControls group="block">
-			{ items.map( ( [ key, definition ] ) => {
-				const Control = CONTROLS[ definition.control ];
-				return <Control key={ key } definition={ definition } value={ attributes[ key ] } onChange={ ( value ) => setAttributes( { [ key ]: value } ) } />;
-			} ) }
-		</BlockControls>
-	);
-}
-
 function createEdit( Component, Controls ) {
 	return function Edit( { name, attributes, setAttributes, context, clientId, isSelected } ) {
 		const [ hasPlace, setHasPlace ] = useState( false );
@@ -90,8 +97,11 @@ function createEdit( Component, Controls ) {
 		const innerBlocks = useInnerBlocks( clientId );
 		const block = useMemo( () => ( { attributes, setAttributes, postId: context.postId, isSelected } ), [ attributes, setAttributes, context.postId, isSelected ] );
 		const props = { attributes: useMemo( () => toHtml( attributes ), [ attributes ] ), setAttributes, context, innerBlocks };
-		const outerProps = useBlockProps();
-		const { children: result, ...innerProps } = useInnerBlocksProps( outerProps, {
+		const root = useRef( null );
+		const outerProps = useBlockProps( { ref: root } );
+		const skippedProps = useSkippedProps( name, attributes );
+		const isInner = skips( name, 'layout' );
+		const { children: result, ...innerProps } = useInnerBlocksProps( isInner ? {} : outerProps, {
 			// People cannot add blocks where they would not see them.
 			allowedBlocks: hasPlace ? undefined : NONE,
 			__unstableRenderItems( blocks, appender ) {
@@ -103,9 +113,13 @@ function createEdit( Component, Controls ) {
 						{ index >= blocks.length - 1 && appender }
 					</Fragment>
 				) );
+				const all = isInner
+					? { blockProps: outerProps, innerProps: { ...skippedProps, ...innerProps, className: join( skippedProps.className, innerProps.className ) } }
+					: // The layout is also for blocks without inner blocks.
+						{ blockProps: hasPlace ? innerProps : { ...outerProps, className: innerProps.className.replace( 'block-editor-block-list__layout', '' ) }, innerProps: skippedProps };
 				return (
-					<Block value={ block }>
-						<Component { ...props } blockProps={ hasPlace ? innerProps : outerProps }>
+					<Block value={ { ...block, root, children } }>
+						<Component { ...props } { ...all }>
 							{ children }
 						</Component>
 					</Block>
@@ -114,13 +128,16 @@ function createEdit( Component, Controls ) {
 		} );
 		return (
 			<>
-				<Toolbar name={ name } attributes={ attributes } setAttributes={ setAttributes } />
+				<AttributeControls name={ name } clientId={ clientId } attributes={ attributes } setAttributes={ setAttributes } />
 				{ Controls && <Controls { ...props } clientId={ clientId } isSelected={ isSelected } /> }
 				{ result }
 			</>
 		);
 	};
 }
+
+/** Creates the icon of a block from a file. */
+export const toIcon = ( svg ) => () => <span { ...iconProps( svg, 24, {} ) } />;
 
 /**
  * Registers blocks whose component is also their `edit`.
@@ -129,13 +146,24 @@ function createEdit( Component, Controls ) {
  * @param {string[]} others Names of blocks that have a component, but not in the editor.
  */
 export function register( blocks, others ) {
-	[ ...others, ...blocks.map( ( [ name ] ) => name ) ].forEach( ( name ) => withComponent.add( name ) );
+	others.forEach( ( name ) => withComponent.add( name ) );
 	for ( const [ name, Component, { replaceEdit, ...settings }, Controls ] of blocks ) {
-		const edit = createEdit( Component, Controls );
-		if ( replaceEdit ) {
-			// Everything else stays, above all `save`, so that posts are still valid.
-			addFilter( 'blocks.registerBlockType', `react/${ name }`, ( original, block ) => ( block === name ? { ...original, ...settings, edit } : original ) );
-		} else if ( ! getBlockType( name ) ) {
+		withComponent.add( name );
+		const isUpdate = edits.has( name );
+		edits.set( name, createEdit( Component, Controls ) );
+		if ( isUpdate ) {
+			listeners.forEach( ( listener ) => listener() );
+			continue;
+		}
+		const edit = ( props ) => createElement( useSyncExternalStore( subscribe, () => edits.get( name ) ), props );
+		addFilter( 'blocks.registerBlockType', `react/${ name }`, ( original, block ) => {
+			if ( block !== name ) {
+				return original;
+			}
+			// To replace the editor of a block keeps everything else, above all `save`, so that posts are still valid.
+			return { ...original, ...( replaceEdit && { ...settings, edit } ), attributes: withFields( original.attributes ) };
+		} );
+		if ( ! replaceEdit && ! getBlockType( name ) ) {
 			// PHP renders the block from its attributes, so that the HTML in posts never gets out of date.
 			registerBlockType( name, { ...settings, edit, save: () => <InnerBlocks.Content /> } );
 		}

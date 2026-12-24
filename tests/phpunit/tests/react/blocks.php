@@ -19,7 +19,8 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 
 	public function set_up() {
 		parent::set_up();
-		$this->types = array_map( static fn ( $type ) => clone $type, WP_Block_Type_Registry::get_instance()->get_all_registered() );
+		$GLOBALS['wp_rest_server'] = null; // Makes a new one, with the routes of the app.
+		$this->types               = array_map( static fn ( $type ) => clone $type, WP_Block_Type_Registry::get_instance()->get_all_registered() );
 		wp_register_react_app( DIR_TESTDATA . '/react/blocks' );
 		register_block_type( 'test/outer' );
 		register_block_type(
@@ -57,13 +58,28 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 				'uses_context' => array( 'postId' ),
 			)
 		);
+		register_block_type( 'test/broken' );
+		register_block_type(
+			'test/query',
+			array(
+				'attributes' => array(
+					'query'  => array(
+						'type'    => 'object',
+						'control' => 'query',
+						'label'   => 'Posts',
+					),
+					'format' => array( 'type' => 'string' ),
+					'icon'   => array( 'type' => 'string' ),
+				),
+			)
+		);
 	}
 
 	public function tear_down() {
 		foreach ( array( 'components', 'filters' ) as $name ) {
 			( new ReflectionProperty( 'WordPress\React\Blocks', $name ) )->setValue( null, array() );
 		}
-		foreach ( array( 'outer', 'card', 'client', 'head', 'props', 'text' ) as $name ) {
+		foreach ( array( 'outer', 'broken', 'card', 'client', 'head', 'props', 'query', 'text' ) as $name ) {
 			unregister_block_type( "test/$name" );
 		}
 		foreach ( $this->types as $name => $type ) {
@@ -293,6 +309,8 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 		// Attributes with a label have a control in the sidebar.
 		$this->assertTrue( $type->attributes['level']['autoGenerateControl'] );
 		$this->assertArrayNotHasKey( 'autoGenerateControl', $type->attributes['text'] );
+		// `controls.jsx` has the ones with a name.
+		$this->assertArrayNotHasKey( 'autoGenerateControl', $registry->get_registered( 'test/query' )->attributes['query'] );
 
 		do_blocks( '<!-- wp:test/text {"text":"Text"} /-->' );
 		$this->assertFalse( wp_script_is( 'react-test-blocks-editor' ), 'The site does not load it.' );
@@ -404,6 +422,111 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 		unregister_block_type( 'test/client' );
 		register_block_type( 'test/client', array( 'supports' => array( 'interactivity' => array( 'clientNavigation' => false ) ) ) );
 		$this->assertSame( array( 'clientNavigation' => false ), $get( 'test/client' ) );
+	}
+
+	/** Renders `test/query`, with the titles of posts in it. */
+	private function render_query( array $attributes, string $content = '' ): string {
+		return do_blocks( '<!-- wp:test/query ' . wp_json_encode( $attributes ) . " -->$content<!-- /wp:test/query -->" );
+	}
+
+	public function test_queries_render_the_inner_blocks_for_each_post() {
+		$current = self::factory()->post->create( array( 'post_title' => 'Current' ) );
+		$posts   = array();
+		foreach ( array( 'Goats &amp; walls', 'Ravens' ) as $index => $title ) {
+			$posts[] = self::factory()->post->create(
+				array(
+					'post_title' => $title,
+					'post_type'  => 'page',
+					'post_date'  => "2026-03-1$index 10:00:00",
+				)
+			);
+		}
+		$query = array(
+			'postType' => 'page',
+			'order'    => 'asc',
+			'orderBy'  => 'title',
+		);
+		$this->go_to( get_permalink( $current ) );
+		the_post();
+		$html = $this->render_query( array( 'query' => $query ), '<!-- wp:post-title /--><!-- wp:test/text {"text":"Text"} /-->' );
+		$this->assertStringContainsString( '<li title="Goats &amp; walls">', $html );
+		$this->assertMatchesRegularExpression( '~<h2[^>]*>Goats &amp; walls</h2>.*<b>Text</b>.*<h2[^>]*>Ravens</h2>.*<b>Text</b>~s', $html );
+		$this->assertSame( $current, get_the_ID(), 'The page is still about its own post.' );
+
+		$this->assertSame( 1, substr_count( $this->render_query( array( 'query' => array( 'perPage' => 1 ) + $query ) ), '<li' ) );
+		$this->assertSame( 1, substr_count( $this->render_query( array( 'query' => array( 'exclude' => array( $posts[0] ) ) + $query ) ), '<li' ) );
+	}
+
+	/** Everyone who can edit posts can ask for any query. */
+	public function test_queries_only_find_what_everyone_may_see() {
+		register_post_type( 'secret', array( 'public' => false ) );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		foreach ( array( 'draft', 'private', 'trash' ) as $status ) {
+			self::factory()->post->create( array( 'post_status' => $status ) );
+		}
+		self::factory()->post->create( array( 'post_type' => 'secret' ) );
+		foreach ( array( array(), array( 'postType' => 'secret' ), array( 'postType' => 'any' ), array( 'post_status' => 'any' ), array( 'status' => 'private' ) ) as $query ) {
+			$this->assertStringNotContainsString( '<li', $this->render_query( array( 'query' => (object) $query ) ), wp_json_encode( $query ) );
+		}
+		_unregister_post_type( 'secret' );
+	}
+
+	public function test_dates_are_in_the_format_and_time_zone_of_the_site() {
+		update_option( 'timezone_string', 'Europe/Berlin' );
+		update_option( 'date_format', 'j. F Y' );
+		self::factory()->post->create( array( 'post_date' => '2026-03-01 00:30:00' ) );
+		$this->assertStringContainsString( '<time>1. March 2026</time>', $this->render_query( array( 'query' => new stdClass() ) ) );
+		$this->assertStringContainsString( '<time>2026-03-01T00:30:00+01:00</time>', $this->render_query( array( 'query' => new stdClass(), 'format' => 'c' ) ) );
+		$this->assertSame( '', WordPress\React\Api\ReactServer::formatDate( null, 'no date' ) );
+		$this->assertSame( '', WordPress\React\Api\ReactServer::formatDate( null, null ) );
+	}
+
+	public function test_icons_are_from_the_icon_library() {
+		self::factory()->post->create();
+		$this->assertStringContainsString( '<svg', $this->render_query( array( 'query' => new stdClass(), 'icon' => 'core/bell' ) ) );
+		$this->assertStringContainsString( '<i></i>', $this->render_query( array( 'query' => new stdClass(), 'icon' => 'core/no-such-icon' ) ) );
+		$this->assertStringContainsString( '<i></i>', $this->render_query( array( 'query' => new stdClass(), 'icon' => '<svg onload=alert(1)>' ) ) );
+	}
+
+	/** The browser cannot ask the library, so it gets the icons that are in the attributes. */
+	public function test_components_in_the_browser_get_their_icons() {
+		$icons = static fn ( string $attributes ) => do_blocks( "<!-- wp:test/outer --><!-- wp:test/client $attributes /--><!-- /wp:test/outer -->" ) . get_echo( array( WordPress\React\Page::class, 'print_footer' ) );
+		$this->assertStringContainsString( 'core/bell', $icons( '{"items":[{"icon":"core/bell"}]}' ) );
+		$this->assertStringContainsString( '\\u003Csvg', $icons( '{"items":[{"icon":"core/bell"}]}' ) );
+		$this->assertStringNotContainsString( 'svg', $icons( '{"items":[{"icon":"core/no-such-icon"}]}' ) );
+	}
+
+	/** Blocks such as the button have their color and more on an element inside of them. */
+	public function test_supports_can_be_for_an_element_inside() {
+		$type           = WP_Block_Type_Registry::get_instance()->get_registered( 'test/props' );
+		$original       = $type->supports;
+		$type->supports = array(
+			'color'     => array( 'background' => true, '__experimentalSkipSerialization' => true ),
+			'spacing'   => array( 'padding' => true, 'margin' => true, '__experimentalSkipSerialization' => array( 'padding' ) ),
+			'layout'    => array( '__experimentalSkipSerialization' => true ),
+			'className' => true,
+		);
+
+		$html           = do_blocks( '<!-- wp:test/props {"className":"mine","backgroundColor":"black","style":{"spacing":{"padding":{"top":"1px"},"margin":{"top":"2px"}}}} /-->' );
+		$type->supports = $original;
+		$props          = $this->get_props( $html );
+		$this->assertSame( array( 'marginTop' => '2px' ), $props['blockProps']['style'] );
+		$this->assertStringContainsString( 'mine', $props['blockProps']['className'] );
+		$this->assertStringNotContainsString( 'is-layout-flow', $props['blockProps']['className'] );
+		$this->assertStringNotContainsString( 'has-background', $props['blockProps']['className'] );
+		$this->assertSame( array( 'paddingTop' => '1px' ), $props['innerProps']['style'] );
+		$this->assertStringContainsString( 'has-black-background-color', $props['innerProps']['className'] );
+		$this->assertStringContainsString( 'is-layout-flow', $props['innerProps']['className'] );
+		$this->assertStringNotContainsString( 'mine', $props['innerProps']['className'] );
+	}
+
+	/** One broken component must not take the page with it. */
+	public function test_errors_of_a_block_leave_the_rest_of_the_page() {
+		$log  = ini_set( 'error_log', '/dev/null' );
+		$html = do_blocks( '<!-- wp:paragraph --><p>Before</p><!-- /wp:paragraph --><!-- wp:test/broken /--><!-- wp:paragraph --><p>After</p><!-- /wp:paragraph -->' );
+		ini_set( 'error_log', $log );
+		$this->assertMatchesRegularExpression( '~Before.*After~s', $html );
+		$this->assertSame( WP_DEBUG && WP_DEBUG_DISPLAY, str_contains( $html, 'test/broken: Secret' ) );
 	}
 
 	public function test_filters_see_the_block() {

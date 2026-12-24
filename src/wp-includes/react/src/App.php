@@ -88,7 +88,7 @@ final class App {
 	 * Runs the server components in a tree, and returns what is left: HTML elements, client components, and what they need.
 	 *
 	 * @param mixed                $node
-	 * @param array                $options `identifierPrefix`, and `cache`, which several trees can share.
+	 * @param array                $options `identifierPrefix`, `onError`, and `cache`, which several trees can share.
 	 * @param list<\Closure(Hints): void> $hints Gets what components want the browser to load early.
 	 * @throws \Throwable If something throws outside of a `<Suspense>`.
 	 */
@@ -100,9 +100,9 @@ final class App {
 			$node,
 			array(
 				'local'   => $local,
-				'onError' => static function ( \Throwable $error ) use ( &$first ): string {
+				'onError' => static function ( \Throwable $error ) use ( &$first, $options ): string {
 					$first ??= $error;
-					return self::digest( $error ) ?? self::log( $error, '', null ) ?? '';
+					return self::digest( $error ) ?? self::log( $error, '', $options['onError'] ?? null ) ?? '';
 				},
 			) + $options
 		);

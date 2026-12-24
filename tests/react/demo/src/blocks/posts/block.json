@@ -4,10 +4,13 @@
 	"name": "react-demo/posts",
 	"title": "React posts",
 	"category": "widgets",
+	"icon": "core/post-list",
 	"attributes": {
 		"title": { "type": "string" },
 		"note": { "type": "string" },
-		"count": { "type": "integer", "default": 3, "label": "Number of posts" }
+		"query": { "type": "object", "default": { "perPage": 3 }, "control": "query" },
+		"page": { "type": "integer", "label": "More on this page", "control": "post", "postType": "page" },
+		"topics": { "type": "array", "label": "Topics", "control": "term" }
 	},
 	"supports": { "align": [ "wide" ], "spacing": { "padding": true } },
 	"component": "file:./view.jsx"

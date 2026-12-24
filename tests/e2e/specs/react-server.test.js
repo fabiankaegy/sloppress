@@ -1,7 +1,7 @@
 /**
  * External dependencies
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -27,7 +27,7 @@ test.describe( 'React on the server', () => {
 	let post, block;
 
 	test.beforeAll( async ( { requestUtils } ) => {
-		for ( const [ app, entry ] of Object.entries( { blocks: 'blocks', journal: 'journal/app.jsx', poll: 'poll/app.jsx' } ) ) {
+		for ( const [ app, entry ] of Object.entries( { blocks: 'blocks', core: 'core', journal: 'journal/app.jsx', poll: 'poll/app.jsx' } ) ) {
 			execFileSync( process.execPath, [ 'tools/slopfork/react/build.js', `${ demo }/src/${ entry }`, '--out', `${ demo }/build/${ app }`, '--name', `react-demo/${ app }` ], { cwd: rootDir } );
 		}
 		fs.cpSync( demo, plugin, { recursive: true } );
@@ -266,7 +266,7 @@ test.describe( 'React on the server', () => {
 		const errors = watchErrors( page );
 		await requestUtils.createPost( { title: 'The newest', status: 'publish' } );
 		await admin.createNewPost( { title: 'Parts' } );
-		await editor.insertBlock( { name: 'react-demo/posts', attributes: { count: 1 } } );
+		await editor.insertBlock( { name: 'react-demo/posts', attributes: { query: { perPage: 1 } } } );
 		const posts = editor.canvas.locator( '.wp-block-react-demo-posts' );
 		const list = posts.locator( '.react-demo-posts__list' );
 		await expect( list.getByRole( 'link' ) ).toHaveText( [ 'The newest' ] );
@@ -280,15 +280,15 @@ test.describe( 'React on the server', () => {
 		await page.keyboard.type( 'Read on' );
 		expect( requests ).toEqual( [] );
 
-		// An attribute with a label has a control. What PHP renders again does not reset the text.
+		// The attribute has the controls of a query. What PHP renders again does not reset the text.
 		const rendered = page.waitForResponse( ( response ) => response.url().includes( 'wp-react' ) );
 		await editor.openDocumentSettingsSidebar();
-		await page.getByRole( 'spinbutton', { name: 'Number of posts' } ).fill( '2' );
-		expect( ( await rendered ).request().postDataJSON() ).toMatchObject( { props: { count: 2 }, nodes: { children: { slot: 'children' } } } );
+		await page.getByRole( 'spinbutton', { name: 'Number of items' } ).fill( '2' );
+		expect( ( await rendered ).request().postDataJSON() ).toMatchObject( { props: { query: { perPage: 2 } }, nodes: { children: { slot: 'children' } } } );
 		await list.getByRole( 'textbox' ).click();
 		await page.keyboard.press( 'End' );
 		await page.keyboard.type( '!' );
-		await expect.poll( editor.getBlocks ).toMatchObject( [ { attributes: { title: 'Read on', note: 'All of them!', count: 2 } } ] );
+		await expect.poll( editor.getBlocks ).toMatchObject( [ { attributes: { title: 'Read on', note: 'All of them!', query: { perPage: 2 } } } ] );
 		await expect( list.getByRole( 'link' ) ).toHaveCount( 2 );
 
 		const id = await editor.publishPost();
@@ -299,6 +299,93 @@ test.describe( 'React on the server', () => {
 		await expect( page.locator( '.react-demo-posts__list > p' ) ).toHaveText( 'All of them!' );
 		await expect( page.locator( '.react-demo-posts__list a' ) ).toHaveCount( 2 );
 		expect( scripts.filter( ( url ) => /react|block-editor|components/.test( url ) ) ).toEqual( [] );
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'edits a list in place, with icons and dates', async ( { admin, editor, page } ) => {
+		const errors = watchErrors( page );
+		await admin.createNewPost( { title: 'Agenda' } );
+		await editor.insertBlock( { name: 'react-demo/agenda' } );
+		const agenda = editor.canvas.locator( '.wp-block-react-demo-agenda' );
+		const getItems = async () => ( await editor.getBlocks() )[ 0 ].attributes.items;
+
+		// Enter adds an item, and Backspace removes an empty one. The cursor is where people type next.
+		await agenda.getByRole( 'textbox', { name: 'Title' } ).click();
+		await page.keyboard.type( 'Opening' );
+		await page.keyboard.press( 'Enter' );
+		await expect( agenda.getByRole( 'listitem' ) ).toHaveCount( 2 );
+		await page.keyboard.type( 'Lunch' );
+		await page.keyboard.press( 'Enter' );
+		await expect( agenda.getByRole( 'listitem' ) ).toHaveCount( 3 );
+		await page.keyboard.press( 'Backspace' );
+		await expect( agenda.getByRole( 'listitem' ) ).toHaveCount( 2 );
+		await page.keyboard.type( '!' );
+		await expect.poll( getItems ).toEqual( [ { title: 'Opening' }, { title: 'Lunch!' } ] );
+
+		// The toolbar is about the item with the cursor, and stays with it.
+		const pick = async ( name ) => {
+			await editor.clickBlockToolbarButton( 'Event options' );
+			await page.getByRole( 'menuitem', { name } ).click();
+		};
+		await pick( 'Move up' );
+		await expect.poll( getItems ).toEqual( [ { title: 'Lunch!' }, { title: 'Opening' } ] );
+		await editor.clickBlockToolbarButton( 'Choose icon' );
+		await page.getByRole( 'dialog' ).getByRole( 'button', { name: 'Bell', exact: true } ).click();
+		await editor.clickBlockToolbarButton( 'Change date' );
+		await page.getByRole( 'spinbutton', { name: 'Year' } ).fill( '2027' );
+		await page.keyboard.press( 'Tab' );
+		await page.keyboard.press( 'Escape' );
+		await expect.poll( getItems ).toEqual( [ { title: 'Lunch!', icon: 'core/bell', date: expect.stringMatching( /^2027-/ ) }, { title: 'Opening' } ] );
+		await pick( 'Duplicate' );
+		await expect( agenda.locator( 'svg' ) ).toHaveCount( 2 );
+		await pick( 'Delete' );
+		await expect.poll( async () => ( await getItems() ).length ).toBe( 2 );
+
+		// An item can have settings, and numbers stay numbers.
+		await editor.openDocumentSettingsSidebar();
+		await page.getByRole( 'combobox', { name: 'Icon size' } ).selectOption( '24' );
+		await expect.poll( async () => ( await getItems() )[ 0 ].size ).toBe( 24 );
+
+		// Colors and spaces are in the panels where all blocks have them, and save the preset of the theme.
+		await page.getByRole( 'tab', { name: 'Styles' } ).click();
+		await page.getByRole( 'button', { name: 'Accent' } ).click();
+		await page.getByRole( 'option' ).first().click();
+		await expect.poll( async () => ( await editor.getBlocks() )[ 0 ].attributes.accent ).toMatch( /^var\(--wp--preset--color--/ );
+
+		const id = await editor.publishPost();
+		const scripts = [];
+		page.on( 'request', ( request ) => request.resourceType() === 'script' && scripts.push( request.url() ) );
+		await page.goto( `/?p=${ id }` );
+		const items = page.locator( '.wp-block-react-demo-agenda > li' );
+		await expect( items ).toHaveCount( 2 );
+		await expect( items.first().locator( 'svg' ) ).toHaveAttribute( 'width', '24' );
+		await expect( items.first().locator( 'time' ) ).toContainText( '2027' );
+		await expect( items.first().locator( '.react-demo-agenda__icon' ) ).toHaveAttribute( 'style', /^color:\s?var\(--wp--preset--color--/ );
+		// What is empty is not on the page.
+		await expect( items.last() ).toHaveText( 'Opening' );
+		await expect( items.last().locator( 'svg, time, p' ) ).toHaveCount( 0 );
+		expect( scripts.filter( ( url ) => /react|block-editor|components/.test( url ) ) ).toEqual( [] );
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'has pickers for posts and terms', async ( { admin, editor, page, requestUtils } ) => {
+		const errors = watchErrors( page );
+		const { id: about } = await requestUtils.createPage( { title: 'About us', status: 'publish' } );
+		const [ walls, goats ] = await Promise.all( [ 'Walls & more', 'Goats' ].map( ( name ) => requestUtils.rest( { path: '/wp/v2/categories', method: 'POST', data: { name } } ) ) );
+		await admin.createNewPost( { title: 'Pickers' } );
+		await editor.insertBlock( { name: 'react-demo/posts' } );
+		await editor.openDocumentSettingsSidebar();
+		await page.getByRole( 'combobox', { name: 'More on this page' } ).fill( 'About' );
+		await page.getByRole( 'option', { name: 'About us' } ).click();
+		for ( const name of [ 'Walls & more', 'Goats' ] ) {
+			await page.getByRole( 'combobox', { name: 'Topics' } ).fill( name );
+			await page.getByRole( 'option', { name } ).click();
+		}
+		await expect.poll( editor.getBlocks ).toMatchObject( [ { attributes: { page: about, topics: [ walls.id, goats.id ] } } ] );
+		const list = editor.canvas.locator( '.react-demo-posts__list' );
+		await expect( list.getByRole( 'link', { name: 'About us' } ) ).toBeVisible();
+		await expect( list.getByRole( 'link', { name: 'Walls & more' } ) ).toBeVisible();
+		await Promise.all( [ walls, goats ].map( ( { id } ) => requestUtils.rest( { path: `/wp/v2/categories/${ id }`, method: 'DELETE', params: { force: true } } ) ) );
 		expect( errors ).toEqual( [] );
 	} );
 
@@ -563,6 +650,172 @@ test.describe( 'React on the server', () => {
 		await expect( page.getByRole( 'button', { name: 'Copied' } ) ).toBeVisible();
 		expect( await page.evaluate( () => navigator.clipboard.readText() ) ).toBe( 'npm "install"' );
 		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'uploads several images into a gallery', async ( { admin, editor, page } ) => {
+		const errors = watchErrors( page );
+		await admin.createNewPost( { title: 'Gallery' } );
+		await editor.insertBlock( { name: 'react-core/gallery' } );
+		const gallery = editor.canvas.locator( '.wp-block-gallery' );
+		const chooser = page.waitForEvent( 'filechooser' );
+		await gallery.getByRole( 'button', { name: 'Upload' } ).click();
+		await ( await chooser ).setFiles( [ image, image, image ] );
+		// People can write while the files upload.
+		await gallery.getByRole( 'textbox', { name: 'Write gallery caption…' } ).click();
+		await page.keyboard.type( 'Three walls' );
+		await expect( gallery.locator( 'img:not([aria-busy])' ) ).toHaveCount( 3 );
+		const [ { attributes } ] = await editor.getBlocks();
+		expect( new Set( attributes.images.map( ( item ) => item.image.id ) ).size ).toBe( 3 );
+		expect( attributes.caption ).toBe( 'Three walls' );
+
+		const id = await editor.publishPost();
+		await page.goto( `/?p=${ id }` );
+		await expect( page.locator( '.wp-block-gallery img[srcset]' ) ).toHaveCount( 3 );
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'edits a menu with submenus', async ( { admin, editor, page } ) => {
+		const errors = watchErrors( page );
+		await admin.createNewPost( { title: 'Menu' } );
+		await editor.insertBlock( { name: 'react-core/navigation', attributes: { overlay: true } } );
+		const menu = editor.canvas.locator( '.wp-block-navigation' );
+		await menu.getByRole( 'textbox' ).first().click();
+		await page.keyboard.type( 'Home' );
+		await page.keyboard.press( 'Enter' );
+		await expect( menu.getByRole( 'listitem' ) ).toHaveCount( 2 );
+		await page.keyboard.type( 'Work' );
+		await editor.clickBlockToolbarButton( 'Add Submenu link' );
+		await expect( menu.getByRole( 'listitem' ) ).toHaveCount( 3 );
+		await page.keyboard.type( 'Clients' );
+		await page.keyboard.press( 'Enter' );
+		await expect( menu.getByRole( 'listitem' ) ).toHaveCount( 4 );
+		await page.keyboard.type( 'Archive' );
+		await expect.poll( editor.getBlocks ).toMatchObject( [ { attributes: { items: [ { text: 'Home' }, { text: 'Work', items: [ { text: 'Clients' }, { text: 'Archive' } ] } ] } } ] );
+
+		const id = await editor.publishPost();
+		await page.setViewportSize( { width: 400, height: 800 } );
+		await page.goto( `/?p=${ id }` );
+		await page.waitForLoadState( 'networkidle' );
+		const nav = page.locator( '.wp-block-post-content .wp-block-navigation, .entry-content .wp-block-navigation' ).first();
+		await nav.getByRole( 'button' ).first().click();
+		await expect( nav.getByText( 'Work' ) ).toBeVisible();
+		await page.keyboard.press( 'Escape' );
+		await expect( nav.getByText( 'Work' ) ).toBeHidden();
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'edits the blocks of each post of a query', async ( { admin, editor, page, requestUtils } ) => {
+		const errors = watchErrors( page );
+		for ( const title of [ 'Ibex', 'Marmot' ] ) {
+			await requestUtils.createPage( { title, status: 'publish' } );
+		}
+		await admin.createNewPost( { title: 'Query' } );
+		await editor.insertBlock( { name: 'react-core/query', attributes: { query: { postType: 'page', perPage: 2, orderBy: 'date' } }, innerBlocks: [ { name: 'core/post-title', attributes: { level: 3 } } ] } );
+		const items = editor.canvas.locator( '.wp-block-react-core-query > li' );
+		await expect( items ).toHaveCount( 2 );
+		// The preview of another post becomes what people edit.
+		const title = await items.nth( 1 ).textContent();
+		await items.nth( 1 ).getByRole( 'button', { name: 'Edit the blocks of this post' } ).click();
+		await expect( items.nth( 1 ).getByRole( 'textbox' ).or( items.nth( 1 ).getByRole( 'document' ) ).first() ).toHaveText( title );
+
+		const id = await editor.publishPost();
+		await page.goto( `/?p=${ id }` );
+		await expect( page.locator( '.wp-block-react-core-query h3' ) ).toHaveCount( 2 );
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'only loads what the blocks on a page need', async ( { page, requestUtils } ) => {
+		const paragraph = '<!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph -->';
+		const block = ( name, attributes = {}, inner = '' ) => `<!-- wp:${ name } ${ JSON.stringify( attributes ) } -->${ inner }<!-- /wp:${ name } -->`;
+		const load = async ( content ) => {
+			const { link } = await requestUtils.createPost( { title: 'Assets', content, status: 'publish' } );
+			const scripts = [];
+			const onRequest = ( request ) => request.resourceType() === 'script' && scripts.push( new URL( request.url() ).pathname );
+			page.on( 'request', onRequest );
+			await page.goto( link );
+			await page.waitForLoadState( 'networkidle' );
+			page.off( 'request', onRequest );
+			// Also none that are inline, or that the page only announces.
+			const tags = await page.locator( 'script, link[rel="modulepreload"], link[as="script"]' ).evaluateAll( ( all ) => all.map( ( tag ) => tag.outerHTML ) );
+			return { scripts: scripts.filter( ( url ) => /react|blocks|build/.test( url ) ), tags: tags.filter( ( tag ) => /react/i.test( tag ) ) };
+		};
+
+		const link = { url: 'https://example.org' };
+		const items = [ { icon: 'core/bell', title: 'Item', text: 'Item', link, image: { url: '/wall.jpg' }, date: '2026-01-01T10:00:00' } ];
+		const content = [
+			block( 'react-demo/card', { title: 'Card' }, paragraph ),
+			block( 'react-demo/story', { photo: { url: '/wall.jpg' }, link, linkText: 'Read on' } ),
+			block( 'react-demo/clip', { video: { url: '/wall.mp4' }, audio: { url: '/wall.mp3' } } ),
+			block( 'react-demo/agenda', { items } ),
+			block( 'react-demo/posts', { title: 'Posts', query: { perPage: 1 } } ),
+			block( 'react-core/button', { text: 'Button', link } ),
+			block( 'react-core/image', { image: { url: '/wall.jpg' }, caption: 'Wall' } ),
+			block( 'react-core/cover', { image: { url: '/wall.jpg' } }, paragraph ),
+			block( 'react-core/quote', { citation: 'Someone' }, paragraph ),
+			block( 'react-core/details', { summary: 'More' }, paragraph ),
+			block( 'react-core/social-links', { links: items } ),
+			block( 'react-core/gallery', { images: items } ),
+			block( 'react-core/query', { query: { perPage: 1 } }, paragraph ),
+			block( 'react-core/navigation', { items, overlay: false } ),
+		];
+		const all = await load( content.join( '' ) );
+		await expect( page.locator( content.map( ( item ) => `.wp-block-${ item.match( /wp:(\S+)/ )[ 1 ].replace( '/', '-' ) }` ).join() ) ).toHaveCount( content.length );
+		expect( all ).toEqual( { scripts: [], tags: [] } );
+
+		// A component for the browser brings React and its own file, but not those of the others.
+		const interactive = await load( block( 'react-core/accordion', {}, block( 'react-core/accordion-item', { title: 'Item' }, paragraph ) ) );
+		expect( interactive.scripts.some( ( url ) => url.includes( 'react-dom' ) ) ).toBe( true );
+		expect( interactive.scripts.filter( ( url ) => url.includes( '/assets/' ) && ! url.includes( 'chunk-' ) ).map( ( url ) => url.match( /c\d+_(\w+)/ )[ 1 ] ) ).toEqual( [ 'view', 'view' ] );
+	} );
+
+	test( 'shows changes to a new block without loading the page again', async ( { admin, editor, page, requestUtils } ) => {
+		const goats = path.join( path.dirname( plugin ), 'e2e-goats' );
+		const change = ( file, from, to ) => fs.writeFileSync( path.join( goats, 'blocks/card', file ), fs.readFileSync( path.join( goats, 'blocks/card', file ), 'utf8' ).replace( from, to ) );
+		// The plugin is newer than the list of plugins that `requestUtils` has.
+		const setStatus = ( status ) => requestUtils.rest( { path: '/wp/v2/plugins/e2e-goats/e2e-goats', method: 'PUT', data: { status } } );
+		fs.rmSync( goats, { recursive: true, force: true } );
+		execFileSync( process.execPath, [ 'tools/slopfork/react/create.js', 'e2e-goats/card', '--dir', goats ], { cwd: rootDir } );
+		const watcher = spawn( 'npm', [ 'start' ], { cwd: goats } );
+		try {
+			await new Promise( ( resolve ) => watcher.stdout.on( 'data', ( data ) => String( data ).includes( 'Built' ) && resolve() ) );
+			await setStatus( 'active' );
+			await admin.createNewPost();
+			await editor.insertBlock( { name: 'e2e-goats/card' } );
+			const card = editor.canvas.locator( '.wp-block-e2e-goats-card' );
+			await card.getByRole( 'textbox', { name: 'Title' } ).click();
+			await page.keyboard.type( 'Gerda' );
+
+			change( 'view.tsx', '{ children }', '<em>A goat</em>{ children }' );
+			await expect( card.locator( 'em' ) ).toHaveText( 'A goat' );
+			change( 'style.css', '1px solid', '7px solid' );
+			await expect( card ).toHaveCSS( 'border-top-width', '7px' );
+			change( 'view.tsx', 'attribute="title"', 'attribute="titel"' );
+			await expect( page.getByText( 'view.tsx:8: The block e2e-goats/card has no attribute "titel". Did you mean "title"?' ) ).toBeVisible();
+			change( 'view.tsx', 'attribute="titel"', 'attribute="title"' );
+			await expect( page.getByText( 'has no attribute' ) ).toBeHidden();
+			// The definition of the block comes with the page, but not at the expense of the text.
+			change( 'block.json', '"Card"', '"Goat"' );
+			await expect( page.getByText( 'To see this change, save the post' ) ).toBeVisible();
+			await expect( card.getByRole( 'textbox', { name: 'Title' } ) ).toHaveText( 'Gerda' );
+
+			const id = await editor.publishPost();
+			await page.goto( `/?p=${ id }` );
+			await expect( page.locator( '.wp-block-e2e-goats-card h2' ) ).toHaveText( 'Gerda' );
+			change( 'view.tsx', 'A goat', 'The oldest goat' );
+			await expect( page.getByText( 'The oldest goat' ) ).toBeVisible();
+			// Only people who can activate plugins get anything of this.
+			const visitor = await page.context().browser().newContext( { storageState: { cookies: [], origins: [] } } );
+			const response = await visitor.request.get( page.url() );
+			expect( await response.text() ).toContain( 'The oldest goat' );
+			expect( await response.text() ).not.toContain( 'reload.js' );
+			await visitor.close();
+		} finally {
+			watcher.kill( 'SIGINT' );
+			await new Promise( ( resolve ) => watcher.once( 'close', resolve ) );
+			await setStatus( 'inactive' );
+		}
+		expect( fs.readFileSync( path.join( goats, 'build/index.php' ), 'utf8' ) ).not.toContain( 'reload.js' );
+		fs.rmSync( goats, { recursive: true, force: true } );
 	} );
 
 	test( 'works inside of blocks with the Interactivity API', async ( { page, requestUtils } ) => {

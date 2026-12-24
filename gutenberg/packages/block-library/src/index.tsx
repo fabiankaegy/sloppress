@@ -444,4 +444,5 @@ export const __experimentalRegisterExperimentalCoreBlocks =
 			}
 		: undefined;
 
+export { CustomInserterModal as __experimentalIconLibrary } from './icon/components';
 export { privateApis } from './private-apis';

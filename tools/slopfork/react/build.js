@@ -6,6 +6,8 @@
  *     node tools/slopfork/react/build.js src/app.jsx --out build/app --name my-plugin/app
  *     node tools/slopfork/react/build.js src/blocks --out build/blocks --name my-plugin/blocks
  *
+ * With `--watch`, it builds again when a file changes, and shows the change in the browser. See `watch.js`.
+ *
  * The default export of the entry is a server component, or a client component. In a directory, each
  * `block.json` with a `component` or a `filter` is an entry. The component renders that block, or goes around it. It creates:
  *
@@ -14,12 +16,15 @@
  * - `assets/`: the client components for the browser, one file for each module with `"use client"`, and
  *   `editor-*.js`, which has the components of blocks for the editor.
  * - `index.php`: what `wp_register_react_app()` has to know about these files.
+ * - `types/`: the definitions of blocks, for PHP, and `types.d.ts`, for TypeScript.
  */
 
 const { createHash } = require( 'crypto' );
 const fs = require( 'fs' );
 const path = require( 'path' );
+const { gzipSync } = require( 'zlib' );
 const { hoistActions } = require( './actions' );
+const { checkBlock, createTypes, findBlocks } = require( './blocks' );
 const { Compiler } = require( './compiler' );
 
 const rootDir = path.resolve( __dirname, '../../..' );
@@ -29,8 +34,6 @@ const DIRECTIVE = /^\s*(?:(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/|(['"])use strict\1;?)\s
 const SOURCE = /\.[cm]?[jt]sx?$/;
 const SERVER = '@wordpress/react-server';
 const PRIMITIVES = '@wordpress/block-primitives';
-/** What an attribute can have as its `control`. They are in `primitives/editor.jsx`. */
-const CONTROLS = [ 'headingLevel' ];
 const primitivesDir = path.join( __dirname, 'primitives' );
 
 /** Modules that PHP provides. `wordpress` has all PHP functions, and only works on the server. */
@@ -44,6 +47,9 @@ const BROWSER_MODULES = {
 	'react/jsx-runtime': [ 'ReactJSXRuntime', 'react-jsx-runtime' ],
 	'react/jsx-dev-runtime': [ 'ReactJSXRuntime', 'react-jsx-runtime' ],
 };
+
+/** What server components do not have. */
+const BROWSER_ONLY = new Set( [ 'Component', 'PureComponent', 'createContext', 'useActionState', 'useContext', 'useDeferredValue', 'useEffect', 'useEffectEvent', 'useImperativeHandle', 'useInsertionEffect', 'useLayoutEffect', 'useOptimistic', 'useReducer', 'useRef', 'useState', 'useSyncExternalStore', 'useTransition' ] );
 
 const hash = ( ...parts ) => parts.reduce( ( result, part ) => result.update( part ), createHash( 'sha256' ) ).digest( 'hex' ).slice( 0, 10 );
 const camelCase = ( name ) => name.replace( /-([a-z])/g, ( _, letter ) => letter.toUpperCase() );
@@ -70,36 +76,6 @@ function exportNames( utils, file ) {
 			}
 			return exportName.kind === 'Default' ? 'default' : exportName.name;
 		} );
-}
-
-/** Finds the components of the blocks in a directory, and those around blocks. */
-function findBlocks( directory ) {
-	const components = fs
-		.readdirSync( directory, { recursive: true } )
-		.filter( ( file ) => path.basename( file ) === 'block.json' && ! file.includes( 'node_modules' ) )
-		.sort()
-		.map( ( file ) => ( { file: path.join( directory, file ), ...JSON.parse( fs.readFileSync( path.join( directory, file ), 'utf8' ) ) } ) )
-		.flatMap( ( { file, name, title, attributes = {}, editorControls, editorScript, replaceEdit = false, supports, template, ...block } ) => {
-			const resolve = ( reference ) => reference && path.resolve( path.dirname( file ), reference.replace( /^file:/, '' ) );
-			// Without a title, this is not the definition of the block, so the editor has it already.
-			const isInEditor = Boolean( block.component && ( title || replaceEdit ) ) && ! editorScript && ! supports?.autoRegister;
-			if ( editorControls && ! isInEditor ) {
-				throw new Error( `The block ${ name } has \`editorControls\`, but its component is not in the editor. A block of someone else needs \`"replaceEdit": true\`, and \`editorScript\` and \`autoRegister\` do not work with it.` );
-			}
-			for ( const [ attribute, { control } ] of Object.entries( attributes ) ) {
-				if ( control && ! CONTROLS.includes( control ) ) {
-					throw new Error( `The attribute ${ attribute } of ${ name } has the unknown \`control\` "${ control }". There is: ${ CONTROLS.join( ', ' ) }. For others, use \`editorControls\`.` );
-				}
-			}
-			return [ 'component', 'filter' ]
-				.filter( ( type ) => block[ type ] )
-				.map( ( type ) => ( { name, type, file: resolve( block[ type ] ), controls: resolve( editorControls ), isInEditor: isInEditor && type === 'component', settings: { template, replaceEdit } } ) );
-		} )
-		.map( ( component, index ) => ( { ...component, exported: `b${ index }` } ) );
-	if ( ! components.length ) {
-		throw new Error( `There is no block.json with a \`component\` or a \`filter\` in ${ directory }.` );
-	}
-	return components;
 }
 
 /**
@@ -166,10 +142,31 @@ const phpModules = ( isPhpModule ) => ( {
 	load: ( id ) => ( id.startsWith( '\0require:' ) ? { code: `import * as module from ${ js( id.slice( 9 ) ) };\nexport { module as 'module.exports' };`, moduleType: 'js' } : null ),
 } );
 
-async function build( { entry, out, name, minify = true } ) {
+/** Writes the files of a build. A site can use them meanwhile, so none is ever incomplete, and old ones go last. */
+function replaceFiles( directory, files ) {
+	for ( const [ file, content ] of files ) {
+		const target = path.join( directory, file );
+		fs.mkdirSync( path.dirname( target ), { recursive: true } );
+		fs.writeFileSync( `${ target }~`, content );
+		fs.renameSync( `${ target }~`, target );
+	}
+	const old = [ 'assets', 'types' ]
+		.map( ( name ) => path.join( directory, name ) )
+		.filter( fs.existsSync )
+		.flatMap( ( name ) => fs.readdirSync( name, { recursive: true, withFileTypes: true } ).filter( ( file ) => file.isFile() ) )
+		.map( ( file ) => path.join( file.parentPath, file.name ) );
+	[ path.join( directory, 'client.php' ), ...old ].filter( ( file ) => ! files.has( path.relative( directory, file ).split( path.sep ).join( '/' ) ) ).forEach( ( file ) => fs.rmSync( file, { force: true } ) );
+}
+
+async function build( { entry, out, name, minify = true, watch = null } ) {
 	const [ { rolldown }, utils ] = await Promise.all( [ import( path.join( rolldownDir, 'index.mjs' ) ), import( path.join( rolldownDir, 'utils-index.mjs' ) ) ] );
 	entry = path.resolve( entry );
+	out = path.resolve( out );
+	if ( ! fs.existsSync( entry ) ) {
+		throw new Error( `There is no ${ path.relative( process.cwd(), entry ) }.` );
+	}
 	const blocks = fs.statSync( entry ).isDirectory() ? findBlocks( entry ) : null;
+	blocks?.forEach( ( block ) => ( block.uses = checkBlock( utils, block, PRIMITIVES, DIRECTIVE ) ) );
 	const base = blocks ? entry : path.dirname( entry );
 	const entryCode = blocks ? blocks.map( ( { file, exported } ) => `export { default as ${ exported } } from ${ js( file ) };\n` ).join( '' ) : `export { default } from ${ js( entry ) };`;
 	let refreshes = false;
@@ -180,6 +177,8 @@ async function build( { entry, out, name, minify = true } ) {
 	const texts = { browser: {}, editor: {} };
 	const scripts = { browser: new Set( [ 'react', 'react-dom', 'react-jsx-runtime' ] ), editor: new Set() };
 	const editorBlocks = ( blocks ?? [] ).filter( ( { isInEditor } ) => isInEditor );
+	const files = new Set(); // Everything that the app is made of, for `watch.js`.
+	const graph = new Map(); // What the modules of the server import.
 	let hasPrimitives = false;
 
 	const moduleId = ( file ) => `${ name }/${ path.relative( base, file ).split( path.sep ).join( '/' ).replace( SOURCE, '' ).replace( /^(\.\.\/)+/, '' ).replace( /[^\w/-]/g, '-' ) }`; // PHP changes some characters in the names of fields.
@@ -205,10 +204,16 @@ async function build( { entry, out, name, minify = true } ) {
 				return source.endsWith( '?original' ) ? source : null;
 			},
 		},
+		buildEnd() {
+			if ( side === 'server' ) {
+				[ ...this.getModuleIds() ].forEach( ( id ) => graph.set( id, this.getModuleInfo( id ).importedIds ) );
+			}
+		},
 		load: {
 			async handler( id ) {
 				const isOriginal = id.endsWith( '?original' );
 				const file = isOriginal ? id.slice( 0, -9 ) : id;
+				files.add( file );
 				if ( file.endsWith( '.css' ) ) {
 					if ( file.endsWith( '.module.css' ) ) {
 						throw new Error( `CSS modules are not supported: ${ file }` );
@@ -269,14 +274,15 @@ async function build( { entry, out, name, minify = true } ) {
 
 	const isPhpModule = ( id ) => PHP_MODULES.test( id );
 
-	/** Finds packages of WordPress that the app did not install itself. */
+	/** Finds packages of WordPress that the app did not install itself, and the one that all of its blocks use for classes. */
 	const wordpressPackages = {
 		name: 'wordpress-packages',
 		async resolveId( source, importer ) {
-			if ( ! source.startsWith( '@wordpress/' ) || isPhpModule( source ) ) {
+			if ( ( ! source.startsWith( '@wordpress/' ) && source !== 'clsx' ) || isPhpModule( source ) ) {
 				return null;
 			}
-			return ( await this.resolve( source, importer, { skipSelf: true } ) ) ?? this.resolve( path.join( rootDir, 'gutenberg/packages', source.slice( 11 ) ), importer, { skipSelf: true } );
+			const packages = path.join( rootDir, 'gutenberg/packages' );
+			return ( await this.resolve( source, importer, { skipSelf: true } ) ) ?? this.resolve( source === 'clsx' ? source : path.join( packages, source.slice( 11 ) ), path.join( packages, 'block-library/package.json' ), { skipSelf: true } );
 		},
 	};
 
@@ -290,7 +296,12 @@ async function build( { entry, out, name, minify = true } ) {
 			if ( source === SERVER && side === 'editor' && ! isPrimitive ) {
 				return path.join( primitivesDir, 'react-server.editor.js' );
 			}
-			let global = BROWSER_MODULES[ source ];
+			// These are only a few lines for `@wordpress/icons`. As scripts, they would need three more.
+			const isIcon = side === 'browser' && /\/(icons|primitives)\/(src|build-module)\//.test( importer );
+			if ( source === '@wordpress/primitives' && side === 'browser' ) {
+				return null;
+			}
+			let global = BROWSER_MODULES[ isIcon && source === '@wordpress/element' ? 'react' : source ];
 			if ( source === SERVER ) {
 				global = [ 'wp.reactServer', side === 'editor' ? 'wp-react-server' : null ];
 			} else if ( ! global && /^@wordpress\/[^/]+$/.test( source ) ) {
@@ -314,6 +325,7 @@ async function build( { entry, out, name, minify = true } ) {
 		const build = await rolldown( {
 			platform: 'browser',
 			logLevel: 'warn',
+			tsconfig: false, // Its paths are for types.
 			// This is what `boundaries()` is for.
 			onLog: ( level, log, handle ) => log.code !== 'MODULE_LEVEL_DIRECTIVE' && handle( level, log ),
 			...options,
@@ -326,16 +338,26 @@ async function build( { entry, out, name, minify = true } ) {
 			await build.close();
 		}
 	};
-	fs.rmSync( path.join( out, 'assets' ), { recursive: true, force: true } );
-	fs.mkdirSync( path.join( out, 'assets' ), { recursive: true } );
+	const output = new Map();
+	const write = ( file, content ) => output.set( file, content );
 
 	// This comes first, because it finds the components that PHP has to render for the editor.
 	let editor = null;
 	if ( editorBlocks.length ) {
 		const others = blocks.filter( ( { type, isInEditor } ) => type === 'component' && ! isInEditor ).map( ( { name: block } ) => block );
 		const imports = editorBlocks.map( ( { file, controls }, index ) => `import b${ index } from ${ js( file ) };\n${ controls ? `import controls${ index } from ${ js( controls ) };\n` : '' }` );
-		const items = editorBlocks.map( ( block, index ) => `[ ${ js( block.name ) }, b${ index }, ${ js( block.settings ) }, ${ block.controls ? `controls${ index }` : null } ]` );
-		const code = `import { register } from ${ js( path.join( primitivesDir, 'editor.jsx' ) ) };\n${ imports.join( '' ) }register( [ ${ items.join( ', ' ) } ], ${ js( others ) } );`;
+		const items = editorBlocks.map( ( block, index ) => {
+			let icon = null;
+			if ( /^core\//.test( block.icon ) ) {
+				icon = `icons.${ camelCase( block.icon.slice( 5 ) ) }`;
+				imports.push( `import * as icons from '@wordpress/icons';\n` );
+			} else if ( path.isAbsolute( block.icon ?? '' ) ) {
+				files.add( block.icon );
+				icon = `toIcon( ${ js( fs.readFileSync( block.icon, 'utf8' ) ) } )`;
+			}
+			return `[ ${ js( block.name ) }, b${ index }, { ...${ js( block.settings ) }${ icon ? `, icon: ${ icon }` : '' } }, ${ block.controls ? `controls${ index }` : null } ]`;
+		} );
+		const code = `import { register, toIcon } from ${ js( path.join( primitivesDir, 'editor.jsx' ) ) };\n${ [ ...new Set( imports ) ].join( '' ) }register( [ ${ items.join( ', ' ) } ], ${ js( others ) } );`;
 		// A script, because it needs others that are not modules. One file keeps the contexts of blocks the same.
 		const [ file ] = await bundle( 'editor', { input: '\0entry', plugins: [ browserModules( 'editor' ), wordpressPackages, virtual( code ), boundaries( 'editor' ) ] }, { format: 'iife', minify, entryFileNames: 'editor-[hash].js', codeSplitting: false } );
 		// PHP must not render what no block uses.
@@ -347,7 +369,7 @@ async function build( { entry, out, name, minify = true } ) {
 			parts: Object.fromEntries( [ ...parts.keys() ].sort().map( ( id, index ) => [ id, `p${ index }` ] ) ),
 			texts: sortTexts( texts.editor ),
 		};
-		fs.writeFileSync( path.join( out, editor.script ), file.code );
+		write( editor.script, file.code );
 	}
 	const partsCode = [ ...parts ].map( ( [ id, { file, exported } ] ) => `export { ${ exported } as ${ editor.parts[ id ] } } from ${ js( file ) };\n` ).join( '' );
 
@@ -378,11 +400,16 @@ async function build( { entry, out, name, minify = true } ) {
 		] );
 	}
 
+	const [ needsBrowser ] = utils.parseSync( 'server.js', server.code ).module.staticImports.filter( ( { moduleRequest } ) => moduleRequest.value === 'react' ).flatMap( ( { entries } ) => entries.map( ( { importName } ) => importName.name ) ).filter( ( imported ) => BROWSER_ONLY.has( imported ) );
+	if ( needsBrowser ) {
+		const file = [ ...graph.keys() ].find( ( id ) => files.has( id ) && ! clients.has( id ) && ! id.includes( 'node_modules' ) && new RegExp( `\\b${ needsBrowser }\\b` ).test( fs.readFileSync( id, 'utf8' ) ) );
+		throw new Error( `${ path.relative( process.cwd(), file ?? entry ) } uses \`${ needsBrowser }\`, which only works in the browser. Add \`'use client';\` as the first line of the file. To load less JavaScript, move what needs it to a component in another file.` );
+	}
+
 	const compile = ( code, part ) => new Compiler( code, { name: `${ name }/${ part }` } ).compile();
-	const write = ( file, content ) => fs.writeFileSync( path.join( out, file ), content );
 	write( 'server.php', compile( hoistActions( server.code, name ), 'server' ) );
 	const exportsOf = ( type ) => ( blocks ?? [] ).filter( ( block ) => block.type === type ).map( ( block ) => [ block.name, block.exported ] );
-	const manifest = { name, blocks: Object.fromEntries( exportsOf( 'component' ) ), filters: exportsOf( 'filter' ), refresh: refreshes, clients: {}, actions: [ name, ...[ ...actions.values() ].map( ( { id } ) => id ) ], scripts: [ ...scripts.browser ].sort(), style: null, texts: sortTexts( texts.browser ), editor };
+	const manifest = { name, blocks: Object.fromEntries( exportsOf( 'component' ) ), filters: exportsOf( 'filter' ), refresh: refreshes, clients: {}, actions: [ name, ...[ ...actions.values() ].map( ( { id } ) => id ) ], scripts: [ ...scripts.browser ].sort(), style: null, texts: sortTexts( texts.browser ), editor, types: [], ...( watch && { watch } ) };
 	if ( clients.size ) {
 		write( 'client.php', compile( client.code, 'client' ) );
 		for ( const file of browser ) {
@@ -391,8 +418,6 @@ async function build( { entry, out, name, minify = true } ) {
 		for ( const [ file, { id, prefix } ] of clients ) {
 			manifest.clients[ id ] = [ prefix, `assets/${ browser.find( ( { facadeModuleId, isEntry } ) => isEntry && facadeModuleId === file ).fileName }` ];
 		}
-	} else {
-		fs.rmSync( path.join( out, 'client.php' ), { force: true } );
 	}
 	if ( styles.size ) {
 		// The order in which files load is not always the same.
@@ -400,26 +425,84 @@ async function build( { entry, out, name, minify = true } ) {
 		manifest.style = `assets/style-${ hash( css ) }.css`;
 		write( manifest.style, css );
 	}
+	for ( const { metadata, source, uses } of ( blocks ?? [] ).filter( ( { type, metadata } ) => type === 'component' && metadata.title ) ) {
+		const directory = path.join( out, 'types', metadata.name );
+		manifest.types.push( `types/${ metadata.name }` );
+		// What people edit in place is content, which they can also change where the design is locked.
+		for ( const [ attribute, { primitive } ] of Object.entries( uses ) ) {
+			if ( primitive !== 'Query' ) {
+				metadata.attributes[ attribute ].role ??= 'content';
+			}
+		}
+		// Other files are still next to the original.
+		const toRelative = ( key, value ) => ( typeof value === 'string' && value.startsWith( 'file:' ) ? `file:${ path.relative( directory, path.resolve( path.dirname( source ), value.slice( 5 ) ) ) }` : value );
+		write( `types/${ metadata.name }/block.json`, JSON.stringify( metadata, toRelative, '\t' ) + '\n' );
+	}
+	if ( blocks ) {
+		write( 'types.d.ts', createTypes( blocks.filter( ( { type } ) => type === 'component' ) ) );
+	}
 	write( 'index.php', `<?php\n// This file is generated. Do not edit it.\nreturn ${ php( manifest ) };\n` );
-	return { clients: clients.size, actions: actions.size };
+	replaceFiles( out, output );
+
+	/** Returns the size of what the browser loads at most for a module and everything that it imports. */
+	const getSize = ( file ) => {
+		const chunks = new Set();
+		const add = ( fileName ) => {
+			const chunk = browser.find( ( item ) => item.fileName === fileName );
+			if ( chunk && ! chunks.has( chunk ) ) {
+				chunks.add( chunk );
+				chunk.imports.forEach( add );
+			}
+		};
+		const seen = new Set();
+		const visit = ( id ) => {
+			if ( ! seen.has( id ) ) {
+				seen.add( id );
+				if ( clients.has( id ) ) {
+					add( manifest.clients[ clients.get( id ).id ][ 1 ].replace( 'assets/', '' ) );
+				}
+				( graph.get( id ) ?? [] ).forEach( visit );
+			}
+		};
+		visit( file );
+		return [ ...chunks ].reduce( ( size, { code } ) => size + gzipSync( code ).length, 0 );
+	};
+	return {
+		files: [ ...files ].filter( ( file ) => ! file.includes( 'node_modules' ) && ! file.startsWith( primitivesDir ) ),
+		manifest,
+		sizes: Object.fromEntries( blocks ? blocks.map( ( { name: block, file } ) => [ block, getSize( file ) ] ) : [ [ name, getSize( entry ) ] ] ),
+	};
 }
 
-module.exports = { build, phpModules };
+/** Tells how much JavaScript the visitors of the site load at most. */
+function report( { sizes } ) {
+	const width = Math.max( ...Object.keys( sizes ).map( ( { length } ) => length ) );
+	return Object.entries( sizes )
+		.map( ( [ name, size ] ) => `  ${ name.padEnd( width ) }  ${ size ? `React and ${ ( size / 1024 ).toFixed( 1 ) } KB of JavaScript` : 'no JavaScript' }` )
+		.join( '\n' );
+}
+
+module.exports = { build, phpModules, report };
 
 if ( require.main === module ) {
 	const { positionals, values } = require( 'util' ).parseArgs( {
 		allowPositionals: true,
-		options: { out: { type: 'string' }, name: { type: 'string' }, 'no-minify': { type: 'boolean' } },
+		options: { out: { type: 'string' }, name: { type: 'string' }, 'no-minify': { type: 'boolean' }, watch: { type: 'boolean' } },
 	} );
 	if ( positionals.length !== 1 || ! values.out || ! /^[a-z0-9-]+\/[a-z0-9-]+$/.test( values.name ?? '' ) ) {
-		console.error( 'Usage: build.js <file or directory> --out <directory> --name <plugin>/<app> [--no-minify]' );
+		console.error( 'Usage: build.js <file or directory> --out <directory> --name <plugin>/<app> [--watch] [--no-minify]' );
 		process.exit( 1 );
 	}
-	build( { entry: positionals[ 0 ], out: values.out, name: values.name, minify: ! values[ 'no-minify' ] } ).then(
-		( { clients, actions } ) => console.log( `Built ${ values.name } with ${ clients } client and ${ actions } server function modules.` ),
-		( error ) => {
-			console.error( error.message );
-			process.exit( 1 );
-		}
-	);
+	const options = { entry: positionals[ 0 ], out: values.out, name: values.name, minify: ! values[ 'no-minify' ] };
+	if ( values.watch ) {
+		require( './watch' ).watch( options );
+	} else {
+		build( options ).then(
+			( result ) => console.log( `Built ${ values.name }. On the site, visitors load:\n${ report( result ) }` ),
+			( error ) => {
+				console.error( error.message );
+				process.exit( 1 );
+			}
+		);
+	}
 }

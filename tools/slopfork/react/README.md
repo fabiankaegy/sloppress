@@ -1,362 +1,124 @@
-# React on the server
+# Blocks with one React component
 
-Renders React 19 components in PHP 8.4, without Node.js on the server. Server components run in PHP and can use every PHP function. Client components get HTML from PHP, and React continues with it in the browser.
+One React component is the block on the site and what people edit in the editor. PHP renders it, without Node.js on the server, and the site only loads JavaScript for the parts that need it.
 
-`tests/react/demo/` is a plugin that uses everything here.
+## Make a block
 
-## Build an app
-
-The default export of the entry is a server component:
-
-```jsx
-import { get_posts } from 'wordpress';
-import { LikeButton } from './like-button'; // Has 'use client'.
-import { like } from './actions'; // Has 'use server'.
-
-export default function Posts( { count } ) {
-	return get_posts( { numberposts: count } ).map( ( post ) => (
-		<article key={ post.ID }>
-			<h2>{ post.post_title }</h2>
-			<LikeButton action={ like.bind( null, post.ID ) } />
-		</article>
-	) );
-}
-```
+You need Node.js, and a site that runs this fork with PHP 8.4 or newer. Run this in the folder of the fork, after `npm ci && npm run build:dev`:
 
 ```bash
-npm run build:react-app -- src/app.jsx --out build/posts --name my-plugin/posts
+npm run create:react-block -- goats/card
 ```
 
-Import CSS files in any component to add them to the stylesheet of the app. Its handle is `react-my-plugin-posts`.
+This creates the plugin `goats` in `src/wp-content/plugins/`, with the block `card`. For another folder, add `--dir ~/goats`. Activate the plugin, and add the block "Card" to a post.
 
-## Render blocks
-
-A React component can render any block: your own, those of WordPress, and those of other plugins. Name it in a `block.json`:
-
-```json
-{
-	"name": "my-plugin/tabs",
-	"title": "Tabs",
-	"component": "file:./view.jsx"
-}
-```
-
-```jsx
-'use client';
-
-export default function Tabs( { attributes, blockProps, children, innerBlocks, context } ) {
-	const [ active, setActive ] = useState( 0 );
-	return (
-		<div { ...blockProps }>
-			{ innerBlocks.map( ( { attributes }, index ) => (
-				<button key={ index } onClick={ () => setActive( index ) }>{ attributes.title }</button>
-			) ) }
-			{ children[ active ] }
-		</div>
-	);
-}
-```
-
-Build the directory with all blocks at once, and register it:
+Then let the build watch your files:
 
 ```bash
-npm run build:react-app -- src/blocks --out build/blocks --name my-plugin/blocks
+cd src/wp-content/plugins/goats
+npm start
 ```
 
-```php
-add_action( 'init', function () {
-	wp_register_react_app( __DIR__ . '/build/blocks' );
-	register_block_type( __DIR__ . '/src/blocks/tabs' );
-} );
+Change `blocks/card/view.tsx` and save. The open editor shows the new version right away, and what you wrote in it stays. Pages of the site load again by themselves. If there is a mistake, the browser and the terminal tell you which one.
+
+No site yet? This starts one with your plugin at http://127.0.0.1:9500:
+
+```bash
+cp -Rc src "$TMPDIR/sloppress"
+npx @wp-playground/cli@latest server --port=9500 --php=8.4 --login --mount-before-install="$TMPDIR/sloppress:/wordpress" --mount="$PWD/src/wp-content/plugins/goats:/wordpress/wp-content/plugins/goats"
 ```
 
-To replace what a block of someone else looks like on the site, a `block.json` with its `name` and `component` is enough. Posts and the editor stay as they are, unless you add [`replaceEdit`](#replace-the-editor-of-another-block), and without PHP 8.4 the block renders as before.
+It says that it cannot unzip files that exist already, which is fine.
 
-| Prop | Content |
-| --- | --- |
-| `attributes` | All attributes, also those that are only in the HTML of the post. Rich text is HTML, for `dangerouslySetInnerHTML`. |
-| `blockProps` | The attributes for the outermost element, such as `className` and `style`. They include what the supports of the block add. |
-| `children` | One item for each inner block, no matter whether React or PHP renders it. |
-| `innerBlocks` | The `name` of each item in `children`, and its `attributes` if it has a component. |
-| `context` | The block context that `usesContext` asks for. |
-| `setAttributes` | Only in the editor. |
-
-- The component is a server component, unless its file has `'use client'`. Both get HTML from PHP. The browser only loads JavaScript for client components that are on the page.
-- Nested blocks are one React tree, even if there are blocks from PHP in between. So they can share a React context if they are in the same app.
-- The page has no additional elements around blocks, so the styles of themes work.
-- Props of client components are in the page, where everyone can read them. This includes all attributes of the block.
-- `viewScript` and `viewScriptModule` of the block do not load, because the component replaces them.
-- When a component removes a block from the page and adds it again, PHP blocks in it that use the Interactivity API start again. Other scripts do not. Use `hidden` to keep a block as it is.
-
-### One component for the site and the editor
-
-The same component is also what people edit, so there is no `edit`, no `save` and no `editorScript`:
-
-```json
-{
-	"name": "my-plugin/card",
-	"title": "Card",
-	"attributes": {
-		"title": { "type": "string" },
-		"level": { "type": "integer", "enum": [ 2, 3, 4 ], "default": 3, "control": "headingLevel" }
-	},
-	"component": "file:./view.jsx"
-}
-```
-
-```jsx
-import { RichText } from '@wordpress/block-primitives';
-
-export default function Card( { attributes, blockProps, children } ) {
-	return (
-		<div { ...blockProps }>
-			<RichText attribute="title" tagName={ `h${ attributes.level }` } placeholder="Title" />
-			{ children }
-		</div>
-	);
-}
-```
-
-`@wordpress/block-primitives` is a different module on each side. In the editor, `RichText` is the one of the block editor, with its toolbar. On the site, it is only the `<h3>`, or nothing if there is no text. The site never loads code of the editor, and this component is a server component, so the site loads no JavaScript for it at all.
-
-| Primitive | In the editor | On the site | Its value |
-| --- | --- | --- | --- |
-| `RichText` | Text with the toolbar for formats | The element in `tagName` | HTML |
-| `Image` | Upload, media library or URL, "Replace" in the toolbar, alternative text in the sidebar | `<img>`, with `srcset` and lazy loading from WordPress | `{ id, url, alt, width, height }` |
-| `Video`, `Audio` | The same, without a text | `<video>`, `<audio>` | `{ id, url }` |
-| `Link` | The link control in the toolbar and with ⌘K, around editable content | `<a>` | `{ url, opensInNewTab }` |
-
-```jsx
-<Image attribute="photo" className="my-card__photo" />
-<Link attribute="link" className="wp-element-button">
-	<RichText attribute="linkText" tagName="span" placeholder="Add text…" />
-</Link>
-```
-
-- **Attributes:** All except for `RichText` need `"type": "object"`, such as `"photo": { "type": "object" }`. Other props are for the element, such as `controls` of a video.
-- **Nothing to show:** Without a file or a text, there is no element on the site. The same goes for a `Link` that only has a `RichText`, if that is empty.
-- **More than one:** Give each a `label`, such as `label="Before"`, so that people know which one a control is for.
-- **Images:** `size` is the size to use, by default `large`. With `alt`, the component decides about the alternative text, and there is no control for it. As in all blocks, images have a `width` and a `height`, so they need `height: auto` in your CSS. If a client component only adds an image later in the browser, it has no `srcset`.
-- **Which value:** `attribute` is the name of an attribute of the block. For anything else, use `value` and `onChange`, for example for the attributes of inner blocks: `<RichText value={ item.attributes.title } onChange={ ( title ) => item.setAttributes( { title } ) } />`. A client component inside of a server component does not know its block, so it always needs a `value`.
-- **`setAttributes`:** The component and the items in `innerBlocks` have it, but only in the editor. Only call it in functions that run in the editor, such as `onChange`.
-- **Inner blocks:** People can add blocks where the component puts its `children`. Without `children`, the block cannot have any. `allowedBlocks` and `template` go in the `block.json`.
-- **Toolbar:** `"control": "headingLevel"` adds the heading level control of WordPress, with the levels in `enum`. Text alignment and width come from the supports `typography.textAlign` and `align`.
-- **Sidebar:** An attribute with a `label` gets a control, if it is a string, a number or a boolean. Supports such as `color` work as always.
-- **State, effects and context** work in the editor as they do on the site. Server functions do nothing there.
-- **In the post:** Attributes are in the comment of the block, and inner blocks are saved as always. There is no HTML of the component that could get out of date. This also means that without the plugin or PHP 8.4, only the inner blocks are on the page.
-- A block with an `editorScript` keeps its own `edit`. So do blocks of someone else, unless you replace it.
-
-#### Controls
-
-For everything else, name a second file in the `block.json`: `"editorControls": "file:./controls.jsx"`. Only the editor loads it, so it can import every package of the editor. Use the controls of `@wordpress/block-editor` where there is one, so that people find what they know from other blocks.
-
-```jsx
-import { BlockControls, BlockVerticalAlignmentControl } from '@wordpress/block-editor';
-
-export default function Controls( { attributes, setAttributes } ) {
-	return (
-		<BlockControls group="block">
-			<BlockVerticalAlignmentControl value={ attributes.position } onChange={ ( position ) => setAttributes( { position } ) } />
-		</BlockControls>
-	);
-}
-```
-
-It gets `attributes`, `setAttributes`, `context`, `innerBlocks`, `clientId` and `isSelected`.
-
-#### Components that use PHP
-
-A component that imports `wordpress` can be a part of a block that people edit:
-
-```jsx
-<section { ...blockProps }>
-	<RichText attribute="title" tagName="h3" />
-	<LatestPosts count={ attributes.count }>
-		<RichText attribute="note" tagName="p" />
-	</LatestPosts>
-</section>
-```
-
-In the editor, PHP renders `LatestPosts` when its props change. The text in it is still editable, because elements stay in the browser.
-
-- It has to be in another file than the component of the block. The build finds out itself which components need PHP, also if they only use a function from a file that does.
-- Its props can be data and elements, but not functions.
-- **Everyone who can edit posts can ask for it with any props.** So check in the component what people are allowed to see, like in a server function.
-- It sees the post as it was saved last.
-- To let PHP render the whole block instead, add `"supports": { "autoRegister": true }`. People can then only change it in the sidebar.
-
-#### Replace the editor of another block
-
-With `"replaceEdit": true` next to the `name` and `component`, the component also replaces the editor of a block of WordPress or of another plugin. That includes its controls, so add your own with `editorControls`. The block still saves the same HTML, so posts are valid, with and without your plugin.
-
-`<Blocks post={ id } />` from `@wordpress/react-server` renders the content of a post in a server component, also as a part of the tree.
-
-## Change blocks of others
-
-All filters for blocks work, no matter whether PHP or React renders the block. React continues with the changed HTML in the browser, and state and event handlers still work.
-
-| To change | Use |
-| --- | --- |
-| Attributes, before the block renders | `render_block_data` |
-| Context | `render_block_context` |
-| HTML | `render_block` and `render_block_{name}` |
-| What is around a block, with a component | `filter` in a `block.json` |
-| The whole block | `component` in a `block.json` |
-
-### Filters in PHP
-
-A filter gets the complete HTML of server components:
-
-```php
-add_filter( 'render_block_my-plugin/posts', function ( $html ) {
-	$tags = new WP_HTML_Tag_Processor( $html );
-	while ( $tags->next_tag( 'H2' ) ) {
-		$tags->add_class( 'has-large-font-size' );
-	}
-	return $tags->get_updated_html() . '<p>More next week.</p>';
-} );
-```
-
-Client components run again in the browser, so a filter cannot change what they render themselves. It sees them as elements with the attributes and children that they get, and can change both:
-
-```html
-<wp-react-block data-wp-react="…" class="tabs" id="faq"><p>Text</p></wp-react-block>
-```
-
-The attributes are `className`, `id`, `style`, `role`, `data-*` and `aria-*`, from the props or from `blockProps`. A component has to pass them on to an element, or changes have no effect. Client components without attributes are between two comments, so that `next_tag()` finds the first element in them.
-
-Filters for the whole content, such as `the_content`, are too late: they get the HTML of client components, and React does not know what they change.
-
-### Filters in React
-
-A component can go around any block. Name the block, and the component as its `filter`:
-
-```json
-{
-	"name": "core/code",
-	"filter": "file:./copy-code.jsx"
-}
-```
-
-```jsx
-import { CopyButton } from './copy-button'; // Has 'use client'.
-
-export default function CopyCode( { attributes, children, context, name } ) {
-	return (
-		<div className="copy-code">
-			{ children }
-			<CopyButton />
-		</div>
-	);
-}
-```
-
-Build and register it like components for blocks. There is no need to call `register_block_type()`.
-
-- It is a server component, unless its file has `'use client'`. The block is in `children`.
-- It comes after all filters in PHP. If several plugins add one to the same block, the first one is on the inside.
-- It is in the same tree as the components in the block and around it.
-- It does not render if the block shows nothing.
-- A client component only gets the `attributes` and `context` of blocks that have a component, because others do not expect that these are public. Use a server component, and pass on what the browser needs.
-- It changes the site, but not the editor.
-
-## Go to another page
-
-The router of the Interactivity API also updates React components, so a page can change without loading as a new document. The enhanced pagination of the Query block works with components inside of it, around it, or both. Components that are on both pages keep their state.
-
-A client component can go to another page itself:
-
-```jsx
-'use client';
-
-import { useNavigation } from '@wordpress/react-server';
-
-export function Next( { href, children } ) {
-	const { navigate, isPending } = useNavigation();
-	return (
-		<div aria-busy={ isPending }>
-			{ children }
-			<a href={ href } onClick={ ( event ) => { event.preventDefault(); navigate( href ); } }>Older posts</a>
-		</div>
-	);
-}
-```
-
-The server renders the whole block again for the new address, for example with `get_query_var()`, and React applies what is different. `tests/react/demo/src/blocks/archive/` is a list with a search and pages.
-
-| Name | Purpose |
-| --- | --- |
-| `navigate( url, options )` | Opens a page of this site. The options are those of `actions.navigate()` in `@wordpress/interactivity-router`, such as `replace: true`. |
-| `prefetch( url )` | Loads a page before someone opens it. |
-| `isPending` | Whether a page that this component opened is not ready yet. |
-| `url` | The address of the page, without its hash. |
-
-- These parts of a page change: router regions, and the outermost block around a component with `useNavigation()` or around a router region. Everything else stays.
-- Give items in a list a `key`, such as the ID of the post. Then they keep their state when they move.
-- A block with a component supports this unless its `block.json` has `"interactivity": { "clientNavigation": false }` in `supports`. A PHP block that calls `wp_render_react_app()` has to set it to `true`.
-- To and from documents of `wp_stream_react_app()`, the browser loads the page as usual.
-
-## Use it anywhere else
-
-```php
-add_action( 'init', fn () => wp_register_react_app( __DIR__ . '/build/posts' ) );
-
-// In a shortcode, a widget or a template. Without client components, the browser loads no JavaScript.
-echo wp_render_react_app( 'my-plugin/posts', array( 'count' => 5 ) );
-
-// As the whole document, if the app renders `<html>`. What is in a `<Suspense>` follows when it is ready.
-wp_stream_react_app( 'my-plugin/page' );
-```
-
-WordPress adds classes to `<body>` in the browser, so give it `suppressHydrationWarning`.
-
-## Server functions
-
-Functions with `'use server'` run in PHP when the browser calls them, or when a form with them is sent, even without JavaScript.
-
-- **Everyone can call them, with any arguments.** This includes arguments from `bind()` and variables of the component around them. Check them, and check what the user is allowed to do.
-- Calls from other sites are refused, so there is no need for a nonce.
-- `refresh()` from `@wordpress/react-server` renders the app again after the function. In the browser, it does so at any time.
-- `wp_safe_redirect()` works.
-- The browser never sees the message of an error. It is in the error log.
-
-What a server component passes to a client component is in the page, where everyone can read it. The same goes for the props of an app.
-
-## Write components in PHP
-
-```php
-use function WordPress\React\{await, client, fetch, h, suspense};
-
-$weather = function ( array $props ) {
-	$response = await( fetch( "https://example.org/{$props['city']}" ) ); // Other components continue meanwhile.
-	return h( 'p', array( 'className' => 'weather' ), $response['status'] );
-};
-echo WordPress\React\App::render( suspense( 'Loading…', h( $weather, array( 'city' => 'Berlin' ) ) ) )['html'];
-```
-
-## Limits
-
-- PHP needs the extensions `dom`, `intl`, `mbstring` and `zlib`, and `curl` for `fetch()`.
-- The server components of a block are complete before the next block renders. Requests of different blocks run one after the other, and those in one block at the same time.
-- WordPress returns titles and excerpts as HTML, but React escapes text. Use `html_entity_decode()`.
-- Compiled code has no DOM, streams, typed arrays or buffers. Libraries for client components work as long as they do not need these while they render.
-- Code cannot become code while it runs, so there is no `eval()` or `new Function()`. `with`, sloppy mode, `Atomics`, `SharedArrayBuffer`, `ShadowRealm` and `Temporal` are also missing.
-- PHP is slower than Node.js at this: 11,000 components take about 50 ms instead of 4 ms.
-- Without JavaScript, repeated fields of a form need `[]` at the end of their name, as always in PHP.
-- CSS modules are not supported.
-
-## How it works
+## What is in it
 
 | File | Purpose |
 | --- | --- |
-| `build.js` | Bundles an app for server components, for the HTML of client components, for the browser, and for the editor. |
-| `primitives/` | `@wordpress/block-primitives`: `site.jsx` and `editor.jsx`, which also registers the blocks in the editor. `php.jsx` asks PHP for components. |
-| `compiler.js`, `scope.js` | Compile JavaScript to PHP. |
-| `actions.js` | Moves functions with `'use server'` out of components. |
-| `runtime.js`, `island.js` | Continue in the browser, between two comments in the page. `build-runtime.js` builds them as `wp-react-server`. |
-| `interactivity.js` | Runs the directives of the Interactivity API on elements that React renders. |
-| `extract-runtime.js` | Copies the small inline scripts of React to PHP. Run it after React changes. |
+| `blocks/card/block.json` | The name, the attributes and what the block supports |
+| `blocks/card/view.tsx` | The component |
+| `blocks/card/style.css` | Styles for the site and the editor |
+| `goats.php` | One line that registers everything in `build/` |
 
-`npm run test:react` runs the same components with React and with PHP, and compares the results. `npm run test:test262` runs the official tests of JavaScript, from a clone of [test262](https://github.com/tc39/test262), and lists what is missing.
+```tsx
+export default function Card( { attributes, blockProps, children }: BlockProps< 'goats/card' > ) {
+	return (
+		<section { ...blockProps }>
+			<RichText attribute="title" tagName={ `h${ attributes.level }` } placeholder={ __( 'Title', 'goats' ) } />
+			{ children }
+		</section>
+	);
+}
+```
 
-Every built-in class, such as `Map`, is a PHP class in `src/wp-includes/react/src/JS/` that extends `Builtin` and lists its methods. `Realm` creates the constructors and prototypes when code uses them.
+- `blockProps` has the classes and styles of the block. They go on the outermost element.
+- `RichText` is text that people edit in place. On the site, it is only the heading.
+- `children` are the blocks that people add inside. Leave it out if there should be none.
+- `attributes` has the types from the `block.json`.
+
+## Add an image
+
+Add an attribute to the `block.json`:
+
+```json
+"photo": { "type": "object" }
+```
+
+Then use it in the component:
+
+```tsx
+<Image attribute="photo" />
+```
+
+That is all: people can upload an image or choose one, replace it, and describe it. There is also `Link`, `Icon`, `DateTime`, `Video`, `Audio`, `Repeat` for lists, and `Query` for posts.
+
+## Add a setting
+
+What people cannot edit in place gets a control. With a `label`, that is one in the sidebar. `control` chooses another one of WordPress, here the color panel:
+
+```json
+"isNew": { "type": "boolean", "label": "Show that it is new" },
+"accent": { "type": "string", "label": "Accent", "control": "color" }
+```
+
+```tsx
+{ attributes.isNew && <strong style={ { color: attributes.accent } }>New</strong> }
+```
+
+The open editor asks you to load the page again after a change to the `block.json`.
+
+## Make it interactive
+
+The site loads no JavaScript for the block so far, and the build says so. If a part needs some, such as a button with state, put it into its own file that starts with `'use client'`:
+
+```tsx
+'use client';
+
+import { useState } from 'react';
+
+export function Like() {
+	const [ count, setCount ] = useState( 0 );
+	return <button onClick={ () => setCount( count + 1 ) }>♥ { count }</button>;
+}
+```
+
+`import { Like } from './like'` in `view.tsx`, and use `<Like />`. Now the site loads React and this file, but not the rest of the block.
+
+## Use PHP
+
+Components without `'use client'` run in PHP, so they can call every function of WordPress. For a block that people edit, do that in another file:
+
+```tsx
+import { get_bloginfo } from 'wordpress';
+
+export const SiteName = () => <strong>{ get_bloginfo( 'name' ) }</strong>;
+```
+
+## Another block
+
+```bash
+npm run create:react-block -- goats/quote
+```
+
+Before you publish the plugin, run `npm run build` in its folder and include `build/`.
+
+Everything else is in [REFERENCE.md](REFERENCE.md).

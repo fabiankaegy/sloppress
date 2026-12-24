@@ -41,6 +41,21 @@ return Interop::toJs(
 		},
 		// Has something for `<head>`, and elements that are different in an SVG.
 		'head'    => static fn () => h( 'p', array(), h( 'style', array( 'href' => 'test', 'precedence' => 'low' ), 'p{color:red}' ), h( 'svg', array(), h( 'title', array(), 'Picture' ) ) ), // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		// What `Query`, `DateTime` and `Icon` do.
+		'query'   => static fn ( $props ) => ReactServer::forPosts(
+			null,
+			$props['attributes']['query'],
+			new Func(
+				static fn ( $self, $post, $blocks ) => h(
+					'li',
+					array( 'title' => $post->get( 'title' ) ),
+					h( 'time', array(), ReactServer::formatDate( null, $post->get( 'date' ), $props['attributes']['format'] ?? null ) ),
+					h( 'i', array( 'dangerouslySetInnerHTML' => array( '__html' => ReactServer::icon( null, $props['attributes']['icon'] ?? null ) ) ) ),
+					$blocks
+				)
+			)
+		),
+		'broken'  => static fn () => throw new Exception( 'Secret' ),
 		'outer'   => static fn ( $props ) => h( 'main', array(), $props['children'] ),
 		'props'   => static function ( $props ) {
 			$props['title'] = get_the_title();

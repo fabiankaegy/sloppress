@@ -375,8 +375,7 @@ Any block can be rendered by a React component: `"component": "file:./view.jsx"`
 
 The React component of a block is also what people edit in the editor, with rich text and inner blocks in place. There is no `edit`, `save` or `editorScript` to write. `tools/slopfork/react/README.md` explains how to use it.
 
-- **Primitives:** `RichText`, `Image`, `Video`, `Audio` and `Link` from `@wordpress/block-primitives` are editable in the editor and plain HTML on the site. The build uses a different file for each side, so the site never loads code of the editor. They are in `tools/slopfork/react/primitives/`.
-- **Images** on the site only have the class `wp-image-…`. `wp_filter_content_tags()` adds the rest, as for the blocks of WordPress. So `Page::island()` turns off the option `preloadImages`, because React would load a file that the browser might not need.
+- **Primitives:** `RichText` and others from `@wordpress/block-primitives` are editable in the editor and plain HTML on the site. The build uses a different file for each side, so the site never loads code of the editor. They are in `tools/slopfork/react/primitives/`.
 - **The same props:** `editor.jsx` gives components in the editor what `Blocks.php` gives them on the site. Change both together.
 - **One item for each inner block:** `__unstableRenderItems` in `block-list/index.tsx` and `inner-blocks/index.tsx` of `gutenberg/packages/block-editor/src/components/` lets a component put each inner block in a different place.
 - **Server components** have no React context, so `Flight/` keeps the attributes of the block around them.
@@ -388,7 +387,7 @@ The React component of a block is also what people edit in the editor, with rich
 
 ### Client navigation with React components
 
-There is one router, `core/router`. It fetches a page once, and updates PHP blocks and React components from it, so that a query can paginate no matter which of its blocks are React. Components can navigate with `useNavigation()`. `tools/slopfork/react/README.md` has the details.
+There is one router, `core/router`. It fetches a page once, and updates PHP blocks and React components from it, so that a query can paginate no matter which of its blocks are React. Components can navigate with `useNavigation()`. `tools/slopfork/react/REFERENCE.md` has the details.
 
 - **React in a router region:** For Preact, everything that belongs to React is one component, `ReactIsland` in `react-islands.ts`. Its place and the keys around it decide whether React keeps, updates or removes what is there. The data is in `#wp-react-data` of the new page.
 - **A router region in React:** React replaces it, not Preact. `Html.php` puts the component `Interactive` around elements with directives. `react-elements.ts` starts and stops their directives when React adds, changes or removes them. The names of islands have to be the same on all pages.
@@ -401,5 +400,35 @@ There is one router, `core/router`. It fetches a page once, and updates PHP bloc
 Plugins can change every block, no matter whether PHP or React renders it. That is a core principle of WordPress, so a component must not end it.
 
 - **Filters in PHP:** `render_block` and its variants get the complete HTML of a component, and React gets what they return. `App::evaluate()` runs the server components of a block before its filters. `Slots.php` writes the result as HTML, and what HTML cannot have, such as client components, functions and keys, stays in the slots. HTML that no filter changed does not go through this.
+- **Layout inside of a component:** WordPress adds the classes of a layout after the component is done. For an element inside, `Blocks::inner_props()` asks for them before.
 - **Filters in React:** `"filter": "file:./view.jsx"` in a `block.json` puts a component around any block, after all filters in PHP.
 - **Tests:** "filters" in `tests/phpunit/tests/react/blocks.php`, and "lets plugins change blocks" in `tests/e2e/specs/react-server.test.js`.
+
+### Images, lists and posts in components
+
+The other primitives, so that a component can have what blocks usually have, with the controls that people know from the blocks of WordPress.
+
+- **Primitives:** `Image`, `Video`, `Audio`, `Link`, `Icon`, `DateTime`, `Repeat` and `Query`. `REFERENCE.md` in `tools/slopfork/react/` has all of them.
+- **Images** on the site only have the class `wp-image-…`. `wp_filter_content_tags()` adds the rest, as for the blocks of WordPress. So `Page::island()` turns off the option `preloadImages`, because React would load a file that the browser might not need.
+- **Icons:** `Icon` uses the icon library of the icon block. `gutenberg/packages/block-library/src/index.tsx` exports it for that. PHP finds the icons in the attributes and gives them to components in the browser, which cannot ask for them.
+- **Lists:** `Repeat` in `item.jsx` keeps a list in one attribute. The toolbar changes the item with the cursor.
+- **Posts:** `Query` renders the inner blocks again for each post, as the query loop does. `getPosts()` and `Query` only find published posts, because everyone who can edit posts can ask for any query.
+- **Controls:** An attribute names one as its `control`. Those in the sidebar need a small change in `generate-fields-from-attributes.ts`: an attribute can have its own `Edit`.
+- **`innerProps`** has what supports with `__experimentalSkipSerialization` add, for blocks that have it on an element inside, such as a button.
+- **Tests:** `tests/e2e/specs/react-server.test.js` and `tests/phpunit/tests/react/blocks.php`.
+
+### Create and watch blocks
+
+One command makes a block that works, and changes show up in the open editor. `tools/slopfork/react/README.md` is the guide for people who start with this.
+
+- **`create.js`** creates the block and a plugin for it. `wp_register_react_app()` registers all block types of an app, so that the plugin is one line.
+- **`watch.js` and `reload.js`:** The build of `--watch` has the URL of a small server on the computer of the developer. PHP only adds its script for people who can activate plugins. In the editor, a new component replaces the old one, so what people wrote stays. For that, `editor.jsx` keeps the current `edit` of each block.
+- **`blocks.js`** compares components with their `block.json`, and writes types for TypeScript. `types/` has the types of what components import.
+- **Errors:** A block with an error does not take the page with it. Developers see the reason in its place.
+- **Tests:** `npm run test:react-build`, and `tests/e2e/specs/react-server.test.js`.
+
+### Blocks of WordPress as components
+
+`tests/react/demo/src/core/` has eleven blocks of WordPress as single components, to find out what primitives need. They are only a demo, and do not replace the originals.
+
+- **No JavaScript that a page does not need:** `tests/e2e/specs/react-server.test.js` proves that a page with static blocks loads no React at all.

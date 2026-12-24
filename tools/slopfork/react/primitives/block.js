@@ -1,6 +1,6 @@
 import { createContext, use } from 'react';
 
-/** The block around a component in the editor: `attributes`, `setAttributes`, `postId` and `isSelected`. */
+/** The block around a component in the editor: `attributes`, `setAttributes`, `postId`, `isSelected`, its `children` and its element in `root`. */
 export const Block = createContext( null );
 
 /** Returns what a primitive edits, and a function to change it. */

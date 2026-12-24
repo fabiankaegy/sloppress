@@ -7,7 +7,7 @@ export default function Posts( { attributes, blockProps } ) {
 	return (
 		<section { ...blockProps }>
 			<RichText attribute="title" tagName="h3" placeholder={ __( 'Title' ) } />
-			<List count={ attributes.count }>
+			<List query={ attributes.query } page={ attributes.page } topics={ attributes.topics }>
 				<RichText attribute="note" tagName="p" placeholder={ __( 'Add a note…' ) } />
 			</List>
 		</section>

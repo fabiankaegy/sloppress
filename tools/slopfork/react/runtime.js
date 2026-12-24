@@ -175,6 +175,15 @@ if ( document.readyState === 'loading' ) {
 	start();
 }
 
+/** What PHP rendered stays, so this is only for dates that a component adds later. */
+export const formatDate = ( value, format ) => {
+	const date = new Date( value );
+	if ( Number.isNaN( date.getTime() ) ) {
+		return '';
+	}
+	return format === 'c' ? date.toISOString() : date.toLocaleDateString( document.documentElement.lang || undefined, { dateStyle: 'long' } );
+};
+
 /** Whether this is the editor, where nothing may change the site. */
 let isEditor = false;
 

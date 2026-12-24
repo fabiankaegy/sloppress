@@ -9,6 +9,8 @@ return array(
 		'test/text'    => 'text',
 		'test/card'    => 'card',
 		'test/head'    => 'head',
+		'test/query'   => 'query',
+		'test/broken'  => 'broken',
 	),
 	'refresh' => true,
 	'clients' => array( 'test/blocks/client' => array( '', 'assets/client.js' ) ),
