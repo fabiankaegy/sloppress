@@ -37,6 +37,8 @@ import {
 	getParentSlot,
 	getSharingSlots,
 } from './shared-options';
+import { getLostContent } from './lost-content';
+import LostContentNotice from './lost-content-notice';
 import { unlock } from '../lock-unlock';
 import { useToolsPanelDropdownMenuProps } from '../utils/hooks';
 import type { PatternOption } from './instance';
@@ -223,7 +225,7 @@ function Controls( {
 	clientId,
 	patternBlocks,
 	blocks,
-	attributes: { options: values, slots },
+	attributes: { content, options: values, slots },
 	setAttributes,
 }: ControlsProps ) {
 	const registry = useRegistry();
@@ -266,6 +268,10 @@ function Controls( {
 			),
 		[ patternBlocks, sharingSlots, refs, records ]
 	);
+	const lostContent = useMemo(
+		() => getLostContent( patternBlocks, blocks, { content, slots } ),
+		[ patternBlocks, blocks, content, slots ]
+	);
 	const isShared = ( { name }: PatternOption ) =>
 		!! sharedOptions && name in sharedOptions;
 
@@ -293,7 +299,7 @@ function Controls( {
 						max!
 					)
 	);
-	const hasNotices = notices.length > 0;
+	const hasNotices = lostContent.length > 0 || notices.length > 0;
 
 	if ( ! options.length && ! hasNotices ) {
 		return null;
@@ -330,6 +336,15 @@ function Controls( {
 			{ hasNotices && (
 				<PanelBody>
 					<Stack direction="column" gap="lg">
+						{ lostContent.map( ( item ) => (
+							<LostContentNotice
+								key={ `${ item.type }/${ item.name }` }
+								clientId={ clientId }
+								lostContent={ item }
+								attributes={ { content, slots } }
+								setAttributes={ setAttributes }
+							/>
+						) ) }
 						{ notices.map( ( notice ) => (
 							<Notice.Root key={ notice } intent="warning">
 								<Notice.Description>
@@ -399,8 +414,8 @@ function Controls( {
 }
 
 /**
- * The options of a pattern instance, and notices about slots with too few or too many
- * items.
+ * The options of a pattern instance, and notices about blocks that the pattern has no
+ * place for anymore, and about slots with too few or too many items.
  *
  * @param props               Component props.
  * @param props.clientId      Client ID of the instance.
