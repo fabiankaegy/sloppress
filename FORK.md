@@ -873,14 +873,18 @@ A post type without `editor` support has no content to write, only fields. Its p
 - A field is not in the form when a plugin removed its box of the classic screen, or has its own.
 - "Preview" saves a draft, and makes an autosave of a post that visitors see, with the fields and the boxes. Every form has it. The script of the classic screen makes autosaves of the title, the content and the excerpt, and has a backup in the browser.
 - A new post tells plugins that it has no terms, like the classic screen does. A plugin can set a default category then.
+- When a plugin adds something inside of a box of core, such as a setting below the featured image, the whole box is there and not its fields. So the plugin has everything that it expects around it.
+- Custom fields and trackbacks are boxes that someone has to turn on in the screen options, as for posts on the classic screen. A key that has a field is only in the form, because the old value in the box would win. While the box is hidden, a new key in it needs no new page.
+- What a plugin says with `post_updated_messages` is the message after a save, also without content. Its links are buttons.
+- The revisions and the comments have links to their screens. The comments of a post have no box, because their screen can do more.
 
-**PHP:** `wp_use_post_form()`, `wp_admin_app_preview_post_form()` and `_wp_set_no_terms()` in `src/wp-admin/includes/admin-app-post-form.php`, `_wp_get_content_editor()` and `_wp_get_fields_of_plugin_boxes()` in `admin-app-post-boxes.php` next to it, and `_wp_add_content_card()` in `src/wp-includes/post-form.php`.
+**PHP:** `wp_use_post_form()`, `wp_admin_app_preview_post_form()` and `_wp_set_no_terms()` in `src/wp-admin/includes/admin-app-post-form.php`, `_wp_get_content_editor()`, `_wp_is_post_box_extended()` and `_wp_get_fields_of_plugin_boxes()` in `admin-app-post-boxes.php` next to it, and `_wp_add_content_card()` in `src/wp-includes/post-form.php`.
 
-**JavaScript:** `content-control.tsx` and `getChangedContent()` in `use-post-boxes.tsx`, in `gutenberg/routes/admin-post-form/`.
+**JavaScript:** `content-control.tsx`, `count-link.tsx`, `plugin-message.ts` and `getChangedContent()` in `use-post-boxes.tsx`, in `gutenberg/routes/admin-post-form/`.
 
-**When syncing:** If core adds something to `edit-form-advanced.php` around the content, look whether `wp_admin_app_add_post_boxes()` needs it. The button for the preview must not have the ID `post-preview`, because `post.js` would send the form and save the post.
+**When syncing:** If core adds something to `edit-form-advanced.php` around the content, look whether `wp_admin_app_add_post_boxes()` needs it. A new hook inside of a box of core belongs in `_wp_is_post_box_extended()`. The button for the preview must not have the ID `post-preview`, because `post.js` would send the form and save the post.
 
-**Tests:** `tests/e2e/specs/admin-app-post-content.test.js`, `tests/phpunit/tests/admin/wpAdminAppPostContent.php`, and `gutenberg/routes/admin-post-form/test/`.
+**Tests:** `tests/e2e/specs/admin-app-post-content.test.js`, `tests/e2e/specs/admin-app-post-classic.test.js` with the example plugin `tests/e2e/assets/tickets.php`, `tests/phpunit/tests/admin/wpAdminAppPostContent.php`, and `gutenberg/routes/admin-post-form/test/`.
 
 ### Edit posts that are not in the REST API in a form
 

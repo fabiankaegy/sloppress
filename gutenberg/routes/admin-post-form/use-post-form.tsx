@@ -11,7 +11,6 @@ import {
 	RequestError,
 	useFormFields,
 	type AdminScreenState,
-	type Message,
 } from '@wordpress/routes-admin-app';
 import { Badge, Notice } from '@wordpress/ui';
 import {
@@ -30,6 +29,7 @@ import {
 } from './classic-values';
 import { ContentContext } from './content-control';
 import { getPostField } from './fields';
+import { withPluginMessage } from './plugin-message';
 import type { PostBoxes, PostFormData, SavedPost, Values } from './types';
 import { usePostBoxes } from './use-post-boxes';
 import { usePostLock } from './use-post-lock';
@@ -343,16 +343,21 @@ export function usePostForm(
 						: result.error.message || __( 'Saving failed.' );
 				}
 				const { link } = result.saved;
-				const message: Message = {
-					content: getSavedMessage(
-						labels,
-						saved.isNew ? '' : saved.item.status,
-						status,
-						result.saved.item.status
-					),
-					actions: link ? [ { label: labels.view, url: link } ] : [],
-					topic: MESSAGE_TOPIC,
-				};
+				const message = withPluginMessage(
+					{
+						content: getSavedMessage(
+							labels,
+							saved.isNew ? '' : saved.item.status,
+							status,
+							result.saved.item.status
+						),
+						actions: link
+							? [ { label: labels.view, url: link } ]
+							: [],
+						topic: MESSAGE_TOPIC,
+					},
+					result.message
+				);
 				if ( sentBoxes ) {
 					const { saved: newSaved, hasNewRevision } = result;
 					let current;
