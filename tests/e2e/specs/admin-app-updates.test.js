@@ -339,6 +339,27 @@ test.describe(
 			await expect( getApp( page ) ).toHaveCount( 0 );
 		} );
 
+		test( 'hides an update of WordPress before React is there', async ( {
+			page,
+		} ) => {
+			// The code of the app never arrives, so the browser sends the form.
+			await page.route( '**/react-apps/**/*.js*', () => {} );
+			await page.goto( '/wp-admin/update-core.php', {
+				waitUntil: 'commit',
+			} );
+			const core = section( page, /^WordPress/ );
+			await core
+				.getByRole( 'button', { name: 'Hide this update' } )
+				.click( { noWaitAfter: true } );
+			await expect( page ).toHaveURL( /action=upgrade-core/ );
+			await expect(
+				core.getByRole( 'button', { name: 'Show hidden updates' } )
+			).toBeVisible();
+			await expect(
+				core.getByRole( 'button', { name: 'Hide this update' } )
+			).toHaveCount( 0 );
+		} );
+
 		test( 'says when the connection or the login is gone', async ( {
 			admin,
 			page,
@@ -460,15 +481,6 @@ test.describe(
 			} );
 			const classicPage = await context.newPage();
 			await classicPage.goto( '/wp-admin/update-core.php' );
-			// The same happens for a click before React is there.
-			const hide = section( classicPage, /^WordPress/ ).getByRole(
-				'button',
-				{ name: 'Hide this update' }
-			);
-			await hide.click();
-			await expect( classicPage ).toHaveURL( /action=upgrade-core/ );
-			await expect( section( classicPage, /^Plugins/ ) ).toBeVisible();
-			await expect( hide ).toHaveCount( 0 );
 			const form = classicPage.locator(
 				'form[name="upgrade-plugins"]'
 			);
