@@ -8,6 +8,7 @@ import {
 	getPatternBlocks,
 	getPatternGroups,
 	getPreviewBlocks,
+	hasOwnSpace,
 } from '../groups';
 import type { ParsedBlockPattern } from '../../../store/types';
 
@@ -140,5 +141,38 @@ describe( 'the blocks of a pattern', () => {
 		expect(
 			getPreviewBlocks( userPattern, options )[ 0 ].attributes
 		).toEqual( { ref: 7, options } );
+	} );
+} );
+
+describe( 'hasOwnSpace', () => {
+	const block = ( attributes = {}, name = 'core/group' ) => ( {
+		name,
+		attributes,
+		clientId: '',
+		isValid: true,
+		innerBlocks: [],
+	} );
+
+	it( 'is false when the content would touch the edges', () => {
+		expect( hasOwnSpace( [ block(), block( { align: 'wide' } ) ] ) ).toBe(
+			false
+		);
+		expect(
+			hasOwnSpace( [
+				block( { style: { spacing: { padding: { top: '1em' } } } } ),
+			] )
+		).toBe( false );
+	} );
+
+	it.each( [
+		[ 'full width', block( { align: 'full' } ) ],
+		[ 'a background', block( { backgroundColor: 'accent' } ) ],
+		[
+			'padding at the sides',
+			block( { style: { spacing: { padding: { left: '1em' } } } } ),
+		],
+		[ 'an instance', block( {}, 'core/block' ) ],
+	] )( 'is true with %s', ( _, blockWithSpace ) => {
+		expect( hasOwnSpace( [ blockWithSpace ] ) ).toBe( true );
 	} );
 } );

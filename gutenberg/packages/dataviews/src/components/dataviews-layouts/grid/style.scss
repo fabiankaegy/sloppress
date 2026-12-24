@@ -219,6 +219,16 @@
 		.dataviews-view-grid__card {
 			background: var(--wpds-color-background-surface-neutral-strong);
 			box-shadow: 0 0 0 var(--wpds-border-width-xs) var(--wpds-color-stroke-surface-neutral);
+			--dataviews-view-grid-card-selection-outset: 0px;
+
+			// The frame shows the selection too, instead of a second one around it.
+			&.is-selected {
+				box-shadow: 0 0 0 var(--wpds-border-width-sm) var(--wpds-color-stroke-interactive-brand);
+
+				&::before {
+					background: none;
+				}
+			}
 
 			> .dataviews-view-grid__media {
 				border-start-start-radius: inherit;
@@ -384,10 +394,16 @@
 
 // In the footer of the card, where nothing has to be uncovered.
 .dataviews-view-grid.is-masonry .dataviews-view-grid__media-actions {
+	display: flex;
 	top: auto;
-	bottom: var(--wpds-dimension-padding-xs);
+	bottom: var(--wpds-dimension-padding-sm);
 	inset-inline-end: var(--wpds-dimension-padding-sm);
 	opacity: 1;
+
+	// It is in the footer, not on top of a preview.
+	.dataviews-all-actions-button {
+		background-color: transparent;
+	}
 }
 
 .dataviews-view-grid__media--clickable {

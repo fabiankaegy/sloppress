@@ -13,7 +13,15 @@ import {
 	useState,
 } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
-import { arrowLeft, close, Icon, symbol } from '@wordpress/icons';
+import {
+	arrowLeft,
+	close,
+	grid,
+	home,
+	Icon,
+	page,
+	symbol,
+} from '@wordpress/icons';
 import { inertValue } from '@wordpress/react-inert-value';
 import { Stack, Tabs, Text } from '@wordpress/ui';
 import { searchItems } from '../../utils/search-ranking';
@@ -27,7 +35,7 @@ import {
 } from '../inserter/block-patterns-tab/utils';
 import { NoFavorites } from './favorites';
 import { PatternGrid } from './grid';
-import { FAVORITES_GROUP } from './groups';
+import { COMPONENTS_GROUP, FAVORITES_GROUP, PAGES_GROUP } from './groups';
 import { heart } from './icons';
 import { PatternPreview } from './preview';
 import { useAnnounceResults } from './tab';
@@ -44,6 +52,14 @@ interface NavItem {
 	kind?: PatternKind;
 	patterns: ParsedBlockPattern[];
 }
+
+const ICONS: Record< string, typeof grid > = {
+	[ allPatternsCategory.name ]: grid,
+	[ sitePatternsCategory.name ]: home,
+	[ FAVORITES_GROUP ]: heart,
+	[ COMPONENTS_GROUP ]: symbol,
+	[ PAGES_GROUP ]: page,
+};
 
 const getHeading = ( kind?: PatternKind ) => {
 	switch ( kind ) {
@@ -304,17 +320,10 @@ export default function PatternLibraryModal( {
 												value={ name }
 												aria-label={ label }
 											>
-												{ kind === 'favorite' && (
+												{ ICONS[ name ] && (
 													<Icon
 														className="block-editor-pattern-library-modal__nav-icon"
-														icon={ heart }
-														size={ 20 }
-													/>
-												) }
-												{ kind === 'component' && (
-													<Icon
-														className="block-editor-pattern-grid__synced-icon"
-														icon={ symbol }
+														icon={ ICONS[ name ] }
 														size={ 20 }
 													/>
 												) }

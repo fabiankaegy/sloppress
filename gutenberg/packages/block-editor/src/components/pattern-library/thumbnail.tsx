@@ -1,6 +1,7 @@
 import { useResizeObserver } from '@wordpress/compose';
 import { useEffect, useRef, useState } from '@wordpress/element';
 import BlockPreview from '../block-preview';
+import { hasOwnSpace } from './groups';
 import type { PatternThumbnailProps } from './types';
 
 // The height of previews for each pixel of width. Previews that were on the
@@ -9,6 +10,8 @@ const ratios = new Map< string, number >();
 const DEFAULT_RATIO = 0.6;
 // Enough to skip what someone only scrolls past.
 const DELAY = 100;
+// Keeps text away from the edge of the card.
+const SPACE_STYLES = [ { css: 'body { padding: 2vw 4vw; }' } ];
 
 /**
  * Finds what the element scrolls in, or `null` for the window.
@@ -104,6 +107,11 @@ export function PatternThumbnail( {
 							<BlockPreview
 								blocks={ blocks }
 								viewportWidth={ viewportWidth }
+								additionalStyles={
+									hasOwnSpace( blocks )
+										? undefined
+										: SPACE_STYLES
+								}
 							/>
 						</div>
 					</BlockPreview.Async>

@@ -37,8 +37,8 @@ export function useMasonry(
 				const gap =
 					parseFloat( window.getComputedStyle( grid ).columnGap ) ||
 					0;
-				entries.forEach( ( { target } ) => {
-					const { height } = target.getBoundingClientRect();
+				entries.forEach( ( { target, borderBoxSize } ) => {
+					const height = borderBoxSize[ 0 ].blockSize;
 					( target as HTMLElement ).style.gridRowEnd =
 						`span ${ Math.ceil( ( height + gap ) / ROW_HEIGHT ) }`;
 				} );

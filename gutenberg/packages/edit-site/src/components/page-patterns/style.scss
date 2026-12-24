@@ -24,6 +24,11 @@
 		flex-grow: 0;
 		text-wrap: balance; // Fallback for Safari.
 		text-wrap: pretty;
+
+		// Rows of about the same height.
+		.block-editor-pattern-thumbnail__crop {
+			max-height: 60cqi;
+		}
 	}
 }
 
@@ -71,6 +76,15 @@
 		display: flex;
 		align-items: center;
 		gap: var(--wpds-dimension-gap-sm);
+
+		// With swatches it takes a line, and the heart stays next to the actions.
+		&:has(.block-library-pattern-swatches) {
+			flex-basis: 100%;
+		}
+
+		.block-editor-pattern-favorite {
+			margin-inline-start: auto;
+		}
 	}
 
 	// As quiet as in the inserter.

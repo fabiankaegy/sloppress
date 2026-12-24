@@ -145,3 +145,36 @@ export function getPreviewBlocks(
 		? pattern.blocks
 		: getPatternBlocks( pattern, options );
 }
+
+interface SpaceAttributes {
+	align?: string;
+	backgroundColor?: string;
+	gradient?: string;
+	style?: {
+		color?: { background?: string; gradient?: string };
+		spacing?: { padding?: { left?: string } };
+	};
+}
+
+/**
+ * Whether a pattern reaches the edges on purpose, or has space of its own there.
+ * Others rely on the space around the content of a page.
+ *
+ * @param blocks The blocks to preview.
+ */
+export function hasOwnSpace( blocks: Block[] ) {
+	return blocks.some( ( { name, attributes } ) => {
+		const { align, backgroundColor, gradient, style } =
+			attributes as SpaceAttributes;
+		return (
+			// The blocks of an instance are not known here.
+			name === 'core/block' ||
+			align === 'full' ||
+			!! backgroundColor ||
+			!! gradient ||
+			!! style?.color?.background ||
+			!! style?.color?.gradient ||
+			!! style?.spacing?.padding?.left
+		);
+	} );
+}

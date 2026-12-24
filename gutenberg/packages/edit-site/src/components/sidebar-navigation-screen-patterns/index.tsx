@@ -4,7 +4,7 @@ import {
 } from '@wordpress/components';
 import { useMemo } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import { symbol } from '@wordpress/icons';
+import { grid, home, page, symbol } from '@wordpress/icons';
 import { Text } from '@wordpress/ui';
 import { privateApis as blockEditorPrivateApis } from '@wordpress/block-editor';
 import { privateApis as routerPrivateApis } from '@wordpress/router';
@@ -47,8 +47,11 @@ const GENERAL_VIEWS = [
 ];
 
 const ICONS: Record< string, typeof symbol > = {
+	[ PATTERN_DEFAULT_CATEGORY ]: grid,
+	[ PATTERN_USER_CATEGORY ]: home,
 	[ FAVORITES_GROUP ]: heart,
 	[ COMPONENTS_GROUP ]: symbol,
+	[ PAGES_GROUP ]: page,
 };
 
 function Heading( { children }: { children: string } ) {

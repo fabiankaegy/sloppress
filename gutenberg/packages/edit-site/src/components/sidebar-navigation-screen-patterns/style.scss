@@ -28,6 +28,7 @@
 
 .edit-site-sidebar-navigation-screen-patterns__heading.edit-site-sidebar-navigation-screen-patterns__heading {
 	margin: 0;
-	padding: $grid-unit-30 $grid-unit-20 $grid-unit-10;
+	// In line with the items, which have a border.
+	padding: $grid-unit-30 calc(#{$grid-unit-15} + #{$border-width}) $grid-unit-10;
 	color: var(--wpds-color-foreground-content-neutral-weak);
 }

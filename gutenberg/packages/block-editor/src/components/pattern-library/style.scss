@@ -48,7 +48,7 @@
 	}
 
 	&.is-selected::after {
-		border: var(--wpds-border-width-md) solid var(--wp-admin-theme-color);
+		border: var(--wpds-border-width-sm) solid var(--wp-admin-theme-color);
 	}
 
 	&:is([data-focus-visible], :focus-visible) {
@@ -93,7 +93,7 @@
 	&.is-checked {
 		border: 0;
 		background: var(--wp-admin-theme-color);
-		fill: var(--wpds-color-foreground-interactive-brand-strong);
+		color: var(--wpds-color-foreground-interactive-brand-strong);
 	}
 }
 
@@ -127,11 +127,6 @@
 	}
 }
 
-// Next to each other they are one group of controls.
-.block-editor-pattern-favorite + button {
-	margin-inline-start: calc(-1 * var(--wpds-dimension-gap-xs));
-}
-
 // Small cards need the room for the title, so it lies on top of the corner.
 .block-editor-pattern-library-tab {
 	.block-editor-pattern-grid__caption {
@@ -162,8 +157,12 @@
 }
 
 .block-editor-pattern-library-tab__filters {
-	// The tabs bring room of their own.
-	margin-block: calc(-1 * var(--wpds-dimension-gap-md)) var(--wpds-dimension-gap-lg);
+	margin-block: calc(-1 * var(--wpds-dimension-gap-xs)) var(--wpds-dimension-gap-lg);
+
+	// Keeps the line of the current one close to it.
+	[role="tab"] {
+		height: 32px;
+	}
 }
 
 .block-editor-pattern-library-tab__group + .block-editor-pattern-library-tab__group {
@@ -204,7 +203,6 @@
 
 .block-editor-pattern-library-modal__header {
 	flex-shrink: 0;
-	flex-wrap: wrap;
 	min-height: $header-height;
 	box-sizing: border-box;
 	padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-xl);
@@ -215,11 +213,19 @@
 
 .block-editor-pattern-library-modal__search {
 	flex: 0 1 360px;
+	min-width: 0;
 }
 
 .block-editor-pattern-library-modal__size {
+	// There is only room for one column.
+	display: none;
 	width: 120px;
+	flex-shrink: 0;
 	margin-inline-start: auto;
+
+	@include break-small {
+		display: block;
+	}
 
 	.components-base-control__field {
 		margin: 0;
@@ -267,6 +273,9 @@
 
 	.block-editor-pattern-grid__synced-icon,
 	.block-editor-pattern-library-modal__nav-icon {
+		flex-shrink: 0;
+		// Rows with an icon are as tall as those without.
+		margin-block: -2px;
 		margin-inline-end: var(--wpds-dimension-gap-xs);
 	}
 

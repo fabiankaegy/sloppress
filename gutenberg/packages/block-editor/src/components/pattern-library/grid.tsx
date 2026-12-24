@@ -53,8 +53,9 @@ interface ItemProps extends Position {
 }
 
 const useHeight = ( key: string, onResize: ItemProps[ 'onResize' ] ) =>
-	useResizeObserver( ( [ { target } ] ) =>
-		onResize( key, target.getBoundingClientRect().height )
+	useResizeObserver( ( [ { borderBoxSize } ] ) =>
+		// The size on the screen is wrong while the modal scales in.
+		onResize( key, borderBoxSize[ 0 ].blockSize )
 	);
 
 const getCaptionKey = ( name: string ) => `caption:${ name }`;
@@ -234,13 +235,6 @@ const Caption = memo( function PatternCaption( {
 			>
 				{ title }
 			</Text>
-			<PatternOptions
-				pattern={ pattern }
-				values={ options }
-				onChange={ onChangeOptions }
-				isCompact
-				tabIndex={ tabIndex }
-			/>
 			{ onToggleFavorite && (
 				<FavoriteButton
 					isFavorite={ isFavorite }
@@ -248,6 +242,13 @@ const Caption = memo( function PatternCaption( {
 					tabIndex={ tabIndex }
 				/>
 			) }
+			<PatternOptions
+				pattern={ pattern }
+				values={ options }
+				onChange={ onChangeOptions }
+				isCompact
+				tabIndex={ tabIndex }
+			/>
 			{ onPreview && (
 				<WCButton
 					icon={ fullscreen }
