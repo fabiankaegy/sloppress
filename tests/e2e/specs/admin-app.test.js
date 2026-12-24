@@ -628,12 +628,20 @@ test.describe( 'Admin app', () => {
 
 		await page.unrouteAll();
 		sendScripts = await openWithoutScripts();
-		await row.getByRole( 'checkbox' ).click();
 		await row.hover();
 		await row.getByRole( 'button', { name: 'Actions' } ).click();
 		sendScripts();
 		await expect(
 			page.getByRole( 'menuitem', { name: 'Trash' } )
+		).toBeVisible();
+
+		await page.unrouteAll();
+		sendScripts = await openWithoutScripts();
+		await row.getByRole( 'checkbox' ).click();
+		await page.getByRole( 'button', { name: 'Layout' } ).click();
+		sendScripts();
+		await expect(
+			page.getByRole( 'menuitemradio', { name: 'Table' } )
 		).toBeVisible();
 		await page.keyboard.press( 'Escape' );
 		await expect( row.getByRole( 'checkbox' ) ).toBeChecked();

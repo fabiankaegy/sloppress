@@ -354,9 +354,19 @@
 
 .dataviews-view-grid__card:hover .dataviews-selection-checkbox,
 .dataviews-view-grid__card:focus-within .dataviews-selection-checkbox,
-.dataviews-view-grid__card.is-selected .dataviews-selection-checkbox {
+.is-selecting .dataviews-view-grid__card .dataviews-selection-checkbox {
 	opacity: 1;
 	top: var(--wpds-dimension-padding-sm);
+}
+
+// While selecting, a click anywhere on a card selects it, and actions are for
+// all selected items.
+.is-selecting .dataviews-view-grid__card {
+	cursor: var(--wpds-cursor-control);
+
+	.dataviews-view-grid__media-actions {
+		visibility: hidden;
+	}
 }
 
 .dataviews-view-grid__card .dataviews-view-grid__media-actions {

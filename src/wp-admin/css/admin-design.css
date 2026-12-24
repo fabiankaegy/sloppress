@@ -576,6 +576,10 @@
 	--dataviews-view-table-row-background: color-mix(in oklab, var(--wpds-color-background-interactive-brand-weak-active) 75%, var(--wpds-color-background-surface-neutral));
 }
 
+:is(.boot-layout-container, .admin-app) .dataviews-view-grid__card.is-selected.is-selected::before {
+	background-color: color-mix(in oklab, var(--wpds-color-background-interactive-brand-weak-active) 75%, var(--wpds-color-background-surface-neutral));
+}
+
 /* It can do nothing while some filters always show, and next to those is one to add more. */
 :is(.boot-layout-container, .admin-app) .dataviews-filters__container-visibility-toggle:has([aria-disabled="true"]) {
 	display: none;

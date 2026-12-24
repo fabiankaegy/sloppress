@@ -460,6 +460,7 @@ interface CompositeGridProps< Item > {
 	actions: Action< Item >[];
 	onItemMouseDown: ItemSelectionHandler;
 	onItemClickCapture: ItemSelectionHandler;
+	onKeyDown?: React.KeyboardEventHandler;
 }
 
 export default function CompositeGrid< Item >( {
@@ -479,6 +480,7 @@ export default function CompositeGrid< Item >( {
 	actions,
 	onItemMouseDown,
 	onItemClickCapture,
+	onKeyDown,
 }: CompositeGridProps< Item > ) {
 	const { paginationInfo, resizeObserverRef, intersectionObserver } =
 		useContext( DataViewsContext );
@@ -598,6 +600,7 @@ export default function CompositeGrid< Item >( {
 						}
 						role="feed"
 						focusWrap
+						onKeyDown={ onKeyDown }
 						inert={ inertValue( inert ) }
 					>
 						{ /* Render placeholders for unloaded items in first row */ }
@@ -680,6 +683,7 @@ export default function CompositeGrid< Item >( {
 							'is-masonry': isMasonry && isAttached,
 						} ) }
 						focusWrap
+						onKeyDown={ onKeyDown }
 						aria-busy={ isLoading }
 						aria-rowcount={ isAttached ? totalRows : -1 }
 						ref={ gridRef }

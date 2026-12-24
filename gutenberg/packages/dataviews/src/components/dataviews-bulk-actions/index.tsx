@@ -288,14 +288,61 @@ function renderBulkActionsContent< Item >(
 				) }
 			</Field.Root>
 			{ !! selection.length && (
-				<span className="dataviews-bulk-actions-footer__item-count">
-					{ getFooterMessage(
-						selection.length,
-						data.length,
-						totalItems,
-						isInfiniteScroll
-					) }
-				</span>
+				<Menu.Root>
+					<Menu.Trigger
+						disabled={ !! actionInProgress }
+						render={
+							<Button
+								className="dataviews-bulk-actions-footer__item-count"
+								variant="minimal"
+								tone="neutral"
+								size="compact"
+							>
+								{ getFooterMessage(
+									selection.length,
+									data.length,
+									totalItems,
+									isInfiniteScroll
+								) }
+								<Button.Icon icon={ chevronDown } />
+							</Button>
+						}
+					/>
+					<Menu.Popup align="start">
+						<Menu.Group>
+							{ ! isInfiniteScroll && (
+								<Menu.Item
+									onClick={ () =>
+										onChangeSelection(
+											data
+												.filter( ( item ) =>
+													hasAPossibleBulkAction(
+														actions,
+														item
+													)
+												)
+												.map( getItemId )
+										)
+									}
+								>
+									<Menu.ItemLabel>
+										{ __( 'Select all on this page' ) }
+									</Menu.ItemLabel>
+								</Menu.Item>
+							) }
+							<Menu.Item
+								onClick={ () => {
+									onClearSelection?.();
+									onChangeSelection( EMPTY_ARRAY );
+								} }
+							>
+								<Menu.ItemLabel>
+									{ __( 'Select none' ) }
+								</Menu.ItemLabel>
+							</Menu.Item>
+						</Menu.Group>
+					</Menu.Popup>
+				</Menu.Root>
 			) }
 			<Stack
 				direction="row"
