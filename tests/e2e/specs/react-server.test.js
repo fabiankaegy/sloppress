@@ -27,7 +27,7 @@ test.describe( 'React on the server', () => {
 	let post, block;
 
 	test.beforeAll( async ( { requestUtils } ) => {
-		for ( const [ app, entry ] of Object.entries( { blocks: 'blocks', journal: 'journal/app.jsx', poll: 'poll/app.jsx' } ) ) {
+		for ( const [ app, entry ] of Object.entries( { blocks: 'blocks', core: 'core', journal: 'journal/app.jsx', poll: 'poll/app.jsx' } ) ) {
 			execFileSync( process.execPath, [ 'tools/slopfork/react/build.js', `${ demo }/src/${ entry }`, '--out', `${ demo }/build/${ app }`, '--name', `react-demo/${ app }` ], { cwd: rootDir } );
 		}
 		fs.cpSync( demo, plugin, { recursive: true } );
@@ -512,6 +512,122 @@ test.describe( 'React on the server', () => {
 		await page.getByRole( 'checkbox', { name: 'Open by default' } ).click();
 		expect( await editor.getEditedPostContent() ).toBe( `<!-- wp:details {"showContent":true} -->\n${ saved( 'How <em>steep</em>? Is it', ' open' ) }` );
 		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'uploads several images into a gallery', async ( { admin, editor, page } ) => {
+		const errors = watchErrors( page );
+		await admin.createNewPost( { title: 'Gallery' } );
+		await editor.insertBlock( { name: 'react-core/gallery' } );
+		const gallery = editor.canvas.locator( '.wp-block-gallery' );
+		const chooser = page.waitForEvent( 'filechooser' );
+		await gallery.getByRole( 'button', { name: 'Upload' } ).click();
+		await ( await chooser ).setFiles( [ image, image, image ] );
+		// People can write while the files upload.
+		await gallery.getByRole( 'textbox', { name: 'Write gallery caption…' } ).click();
+		await page.keyboard.type( 'Three walls' );
+		await expect( gallery.locator( 'img:not([aria-busy])' ) ).toHaveCount( 3 );
+		const [ { attributes } ] = await editor.getBlocks();
+		expect( new Set( attributes.images.map( ( item ) => item.image.id ) ).size ).toBe( 3 );
+		expect( attributes.caption ).toBe( 'Three walls' );
+
+		const id = await editor.publishPost();
+		await page.goto( `/?p=${ id }` );
+		await expect( page.locator( '.wp-block-gallery img[srcset]' ) ).toHaveCount( 3 );
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'edits a menu with submenus', async ( { admin, editor, page } ) => {
+		const errors = watchErrors( page );
+		await admin.createNewPost( { title: 'Menu' } );
+		await editor.insertBlock( { name: 'react-core/navigation', attributes: { overlay: true } } );
+		const menu = editor.canvas.locator( '.wp-block-navigation' );
+		await menu.getByRole( 'textbox' ).first().click();
+		await page.keyboard.type( 'Home' );
+		await page.keyboard.press( 'Enter' );
+		await expect( menu.getByRole( 'listitem' ) ).toHaveCount( 2 );
+		await page.keyboard.type( 'Work' );
+		await editor.clickBlockToolbarButton( 'Add Submenu link' );
+		await expect( menu.getByRole( 'listitem' ) ).toHaveCount( 3 );
+		await page.keyboard.type( 'Clients' );
+		await page.keyboard.press( 'Enter' );
+		await expect( menu.getByRole( 'listitem' ) ).toHaveCount( 4 );
+		await page.keyboard.type( 'Archive' );
+		await expect.poll( editor.getBlocks ).toMatchObject( [ { attributes: { items: [ { text: 'Home' }, { text: 'Work', items: [ { text: 'Clients' }, { text: 'Archive' } ] } ] } } ] );
+
+		const id = await editor.publishPost();
+		await page.setViewportSize( { width: 400, height: 800 } );
+		await page.goto( `/?p=${ id }` );
+		await page.waitForLoadState( 'networkidle' );
+		const nav = page.locator( '.wp-block-post-content .wp-block-navigation, .entry-content .wp-block-navigation' ).first();
+		await nav.getByRole( 'button' ).first().click();
+		await expect( nav.getByText( 'Work' ) ).toBeVisible();
+		await page.keyboard.press( 'Escape' );
+		await expect( nav.getByText( 'Work' ) ).toBeHidden();
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'edits the blocks of each post of a query', async ( { admin, editor, page, requestUtils } ) => {
+		const errors = watchErrors( page );
+		for ( const title of [ 'Ibex', 'Marmot' ] ) {
+			await requestUtils.createPage( { title, status: 'publish' } );
+		}
+		await admin.createNewPost( { title: 'Query' } );
+		await editor.insertBlock( { name: 'react-core/query', attributes: { query: { postType: 'page', perPage: 2, orderBy: 'date' } }, innerBlocks: [ { name: 'core/post-title', attributes: { level: 3 } } ] } );
+		const items = editor.canvas.locator( '.wp-block-react-core-query > li' );
+		await expect( items ).toHaveCount( 2 );
+		// The preview of another post becomes what people edit.
+		const title = await items.nth( 1 ).textContent();
+		await items.nth( 1 ).getByRole( 'button', { name: 'Edit the blocks of this post' } ).click();
+		await expect( items.nth( 1 ).getByRole( 'textbox' ).or( items.nth( 1 ).getByRole( 'document' ) ).first() ).toHaveText( title );
+
+		const id = await editor.publishPost();
+		await page.goto( `/?p=${ id }` );
+		await expect( page.locator( '.wp-block-react-core-query h3' ) ).toHaveCount( 2 );
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'only loads what the blocks on a page need', async ( { page, requestUtils } ) => {
+		const paragraph = '<!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph -->';
+		const block = ( name, attributes = {}, inner = '' ) => `<!-- wp:${ name } ${ JSON.stringify( attributes ) } -->${ inner }<!-- /wp:${ name } -->`;
+		const load = async ( content ) => {
+			const { link } = await requestUtils.createPost( { title: 'Assets', content, status: 'publish' } );
+			const scripts = [];
+			const onRequest = ( request ) => request.resourceType() === 'script' && scripts.push( new URL( request.url() ).pathname );
+			page.on( 'request', onRequest );
+			await page.goto( link );
+			await page.waitForLoadState( 'networkidle' );
+			page.off( 'request', onRequest );
+			// Also none that are inline, or that the page only announces.
+			const tags = await page.locator( 'script, link[rel="modulepreload"], link[as="script"]' ).evaluateAll( ( all ) => all.map( ( tag ) => tag.outerHTML ) );
+			return { scripts: scripts.filter( ( url ) => /react|blocks|build/.test( url ) ), tags: tags.filter( ( tag ) => /react/i.test( tag ) ) };
+		};
+
+		const link = { url: 'https://example.org' };
+		const items = [ { icon: 'core/bell', title: 'Item', text: 'Item', link, image: { url: '/wall.jpg' }, date: '2026-01-01T10:00:00' } ];
+		const content = [
+			block( 'react-demo/card', { title: 'Card' }, paragraph ),
+			block( 'react-demo/story', { photo: { url: '/wall.jpg' }, link, linkText: 'Read on' } ),
+			block( 'react-demo/clip', { video: { url: '/wall.mp4' }, audio: { url: '/wall.mp3' } } ),
+			block( 'react-demo/agenda', { items } ),
+			block( 'react-demo/posts', { title: 'Posts', query: { perPage: 1 } } ),
+			block( 'react-core/button', { text: 'Button', link } ),
+			block( 'react-core/image', { image: { url: '/wall.jpg' }, caption: 'Wall' } ),
+			block( 'react-core/cover', { image: { url: '/wall.jpg' } }, paragraph ),
+			block( 'react-core/quote', { citation: 'Someone' }, paragraph ),
+			block( 'react-core/details', { summary: 'More' }, paragraph ),
+			block( 'react-core/social-links', { links: items } ),
+			block( 'react-core/gallery', { images: items } ),
+			block( 'react-core/query', { query: { perPage: 1 } }, paragraph ),
+			block( 'react-core/navigation', { items, overlay: false } ),
+		];
+		const all = await load( content.join( '' ) );
+		await expect( page.locator( content.map( ( item ) => `.wp-block-${ item.match( /wp:(\S+)/ )[ 1 ].replace( '/', '-' ) }` ).join() ) ).toHaveCount( content.length );
+		expect( all ).toEqual( { scripts: [], tags: [] } );
+
+		// A component for the browser brings React and its own file, but not those of the others.
+		const interactive = await load( block( 'react-core/accordion', {}, block( 'react-core/accordion-item', { title: 'Item' }, paragraph ) ) );
+		expect( interactive.scripts.some( ( url ) => url.includes( 'react-dom' ) ) ).toBe( true );
+		expect( interactive.scripts.filter( ( url ) => url.includes( '/assets/' ) && ! url.includes( 'chunk-' ) ).map( ( url ) => url.match( /c\d+_(\w+)/ )[ 1 ] ) ).toEqual( [ 'view', 'view' ] );
 	} );
 
 	test( 'shows changes to a new block without loading the page again', async ( { admin, editor, page, requestUtils } ) => {

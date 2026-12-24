@@ -1,0 +1,5 @@
+.wp-block-react-core-query {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(max(10rem, (100% - (var(--columns) - 1) * 1.25rem) / var(--columns)), 1fr));
+	gap: 1.25rem;
+}
