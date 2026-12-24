@@ -253,7 +253,7 @@ function wp_admin_app_print_body_class() {
 function wp_admin_app_print_page_elements() {
 	wp_print_inline_script_tag(
 		<<<'JS'
-		wpAdminAppPage.looseIds = Array.from( document.querySelectorAll( 'body > [id], #wpwrap > [id]' ), ( { id } ) => id )
+		wpAdminAppPage.looseIds = Array.from( document.querySelectorAll( ':is(body, #wpwrap) > [id]:not(script, style, link)' ), ( { id } ) => id )
 			.filter( ( id ) => ! [ 'wpwrap', 'adminmenumain', 'wpcontent', 'wpfooter' ].includes( id ) );
 		wpAdminAppPage.elements = new WeakMap(
 			Array.from( document.querySelectorAll( '#adminmenu *, #wpadminbar *' ), ( element ) => [ element, element.cloneNode() ] )
