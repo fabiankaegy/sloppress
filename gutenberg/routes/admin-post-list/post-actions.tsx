@@ -1,12 +1,12 @@
 import { Button as WCButton } from '@wordpress/components';
 import type { Action, RenderModalProps } from '@wordpress/dataviews';
-import { useMemo, useState, useTransition } from '@wordpress/element';
+import { useMemo, useState } from '@wordpress/element';
 import { __, _n, _x, sprintf } from '@wordpress/i18n';
 import { backup, drawerRight, external, trash } from '@wordpress/icons';
-import { clickRowAction, invalidateScreens } from '@wordpress/routes-admin-app';
+import { clickRowAction } from '@wordpress/routes-admin-app';
 import type { ReactNode } from 'react';
 import { InputControl, Stack, Text } from '@wordpress/ui';
-import type { Item, ListAction, Screen, ServerFunctions } from './types';
+import type { Item, ListAction, Screen } from './types';
 
 interface ActionParts {
 	icon?: ReactNode;
@@ -166,22 +166,20 @@ function ActionForm( {
 	run,
 }: RenderModalProps< Item > & {
 	parts: ActionParts;
-	run: ( items: Item[], value?: string ) => Promise< void >;
+	run: ( items: Item[], value?: string ) => void;
 } ) {
 	const { getQuestion, input, submitLabel } = parts;
 	const [ value, setValue ] = useState(
 		() => input?.getValue( items[ 0 ] ) ?? ''
 	);
-	const [ isBusy, startTransition ] = useTransition();
 
 	return (
 		<form
 			onSubmit={ ( event ) => {
 				event.preventDefault();
-				startTransition( async () => {
-					await run( items, input && value );
-					closeModal?.();
-				} );
+				// The list shows the change at once.
+				closeModal?.();
+				run( items, input && value );
 			} }
 		>
 			<Stack direction="column" gap="lg">
@@ -201,8 +199,6 @@ function ActionForm( {
 						__next40pxDefaultSize
 						variant="tertiary"
 						onClick={ closeModal }
-						disabled={ isBusy }
-						accessibleWhenDisabled
 					>
 						{ __( 'Cancel' ) }
 					</WCButton>
@@ -210,9 +206,6 @@ function ActionForm( {
 						__next40pxDefaultSize
 						variant="primary"
 						type="submit"
-						isBusy={ isBusy }
-						disabled={ isBusy }
-						accessibleWhenDisabled
 					>
 						{ submitLabel ?? __( 'Save' ) }
 					</WCButton>
@@ -228,9 +221,8 @@ function ActionForm( {
  * @param options
  * @param options.screen      The data of the screen.
  * @param options.items       The posts on the page.
- * @param options.runAction   Runs an action on the server.
+ * @param options.runAction   Runs an action of core. The message is for when it is done.
  * @param options.onQuickEdit Opens the form to edit posts.
- * @param options.onDone      Gets a message when an action has changed posts.
  * @return The actions for `DataViews`.
  */
 export function usePostActions( {
@@ -238,16 +230,17 @@ export function usePostActions( {
 	items: allItems,
 	runAction,
 	onQuickEdit,
-	onDone,
 }: {
 	screen: Screen;
 	items: Item[];
-	runAction: ServerFunctions[ 'runAction' ];
+	runAction: (
+		id: string,
+		items: Item[],
+		message: string,
+		value?: string
+	) => void;
 	onQuickEdit: ( items: Item[] ) => void;
-	onDone: ( message: string ) => void;
 } ): Action< Item >[] {
-	const { postType, nonce } = screen;
-
 	return useMemo( () => {
 		const allParts = getActionParts();
 		const isEligible = ( id: string ) => ( item: Item ) =>
@@ -298,38 +291,14 @@ export function usePostActions( {
 			if ( ! parts ) {
 				return null;
 			}
-			const run = async ( items: Item[], value?: string ) => {
-				const { done, errors } = await runAction(
-					postType,
-					nonce,
-					id,
-					items.map( ( item ) => item.id ),
-					value
-				).catch( ( error: unknown ) => {
-					// eslint-disable-next-line no-console
-					console.error( error );
-					return {
-						done: 0,
-						errors: [
-							__(
-								'The action failed. Reload the page and try again.'
-							),
-						],
-					};
-				} );
-				invalidateScreens();
-				onDone(
-					errors.length
-						? errors.join( ' ' )
-						: parts.getMessage( items.slice( 0, done ) )
-				);
-			};
+			const run = ( items: Item[], value?: string ) =>
+				runAction( id, items, parts.getMessage( items ), value );
 			if ( ! parts.getQuestion && ! parts.input ) {
 				return {
 					...base,
 					label,
 					icon: parts.icon,
-					callback: ( items ) => void run( items ),
+					callback: ( items ) => run( items ),
 				};
 			}
 			return {
@@ -379,8 +348,7 @@ export function usePostActions( {
 			...rowActions,
 			...bulkActions,
 		];
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- The callbacks only set states.
-	}, [ screen, allItems, postType, nonce ] );
+	}, [ screen, allItems, runAction, onQuickEdit ] );
 }
 
 /**

@@ -5,8 +5,19 @@ import { gzipSync } from 'node:zlib';
 
 const wait = ( time ) => new Promise( ( resolve ) => setTimeout( resolve, time ) );
 
+/** Ends a response that nothing else ended, so that a mistake does not wait forever. */
+async function endLate( response, text ) {
+	await wait( 5000 );
+	if ( ! response.writableEnded ) {
+		response.end( text );
+	}
+}
+
 /** The responses of `together`. */
 const waiting = [];
+
+/** Sends the next part of `parts`. */
+let sendPart;
 
 const pages = {
 	/** Returns what it got. */
@@ -38,27 +49,38 @@ const pages = {
 		response.writeEarlyHints( { link: '</style.css>; rel=preload' } );
 		response.end( 'After the hints' );
 	},
-	/** Sends its parts slowly. */
-	async parts( request, response ) {
+	/** Sends a part, and the others only when the client asks for them with `next`. */
+	parts( request, response ) {
+		const parts = [ 'one', 'two', 'three' ];
 		response.writeHead( 200, { 'Content-Type': 'text/plain' } );
-		for ( const part of [ 'one', 'two', 'three' ] ) {
-			response.write( part );
-			await wait( 150 );
-		}
+		sendPart = () => {
+			if ( parts.length ) {
+				response.write( parts.shift() );
+			} else {
+				response.end();
+			}
+		};
+		sendPart();
+		return endLate( response, 'Nobody asked' );
+	},
+	next( request, response ) {
+		sendPart();
 		response.end();
 	},
-	async slow( request, response ) {
-		await wait( 200 );
-		response.end( 'Slow' );
+	text( request, response ) {
+		response.end( 'Text' );
+	},
+	/** Does not answer, so that the client ends the request. */
+	nothing( request, response ) {
+		return endLate( response, 'Late' );
 	},
 	/** Answers when five requests wait for it at the same time. */
-	async together( request, response ) {
+	together( request, response ) {
 		waiting.push( response );
 		if ( waiting.length === 5 ) {
 			waiting.splice( 0 ).forEach( ( other ) => other.end( 'Together' ) );
 		}
-		await wait( 10000 );
-		response.end( 'Alone' );
+		return endLate( response, 'Alone' );
 	},
 	/** Ends in the middle. */
 	async broken( request, response ) {

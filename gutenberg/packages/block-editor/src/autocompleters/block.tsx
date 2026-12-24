@@ -12,6 +12,7 @@ import BlockIcon from '../components/block-icon';
 import { store as blockEditorStore } from '../store';
 import { orderBy } from '../utils/sorting';
 import { orderInserterBlockItems } from '../utils/order-inserter-block-items';
+import { unlock } from '../lock-unlock';
 import type { InserterItem } from '../store/types';
 import type { BlockCompleter } from './types';
 
@@ -62,6 +63,11 @@ function createBlockCompleter(): BlockCompleter {
 								?.prioritizedInserterBlocks,
 					};
 				}, [] );
+			const isLoading = useSelect(
+				( select ) =>
+					unlock( select( blockEditorStore ) ).isResolvingPatterns(),
+				[]
+			);
 			const [ items, categories, collections ] = useBlockTypesState(
 				rootClientId,
 				noop,
@@ -116,7 +122,7 @@ function createBlockCompleter(): BlockCompleter {
 				[ filteredItems ]
 			);
 
-			return [ options ];
+			return [ options, isLoading ] as const;
 		},
 		allowContext( before: string, after: string ) {
 			return ! ( /\S/.test( before ) || /\S/.test( after ) );

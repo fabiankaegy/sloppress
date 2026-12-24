@@ -158,6 +158,43 @@ test.describe( 'Changes to single blocks on the server', () => {
 		expect( await getContent( requestUtils ) ).toBe( expected.replace( 'First', results[ 0 ].status === 'fulfilled' ? 'Left' : 'Right' ) );
 	} );
 
+	test( 'can start with a new item that the editor accepts', async ( { admin, editor, page, requestUtils } ) => {
+		const create = ( data ) =>
+			requestUtils.rest( {
+				method: 'POST',
+				path: '/wp-abilities/v1/abilities/core/content-create/run',
+				data: { input: { data: { type: 'page', title: 'From blocks', ...data } } },
+			} );
+		const cell = ( content ) => ( { content } );
+		const blocks = [
+			{ name: 'core/heading', attributes: { content: 'Plans & prices' } },
+			{
+				name: 'core/columns',
+				innerBlocks: [
+					{ name: 'core/column', attributes: { width: '66%' }, innerBlocks: [ { name: 'core/paragraph', attributes: { content: 'One <strong>two</strong>' } } ] },
+					{ name: 'core/column' },
+				],
+			},
+			{ name: 'core/table', attributes: { body: [ { cells: [ cell( 'Water' ), cell( '1 l' ) ] } ] } },
+		];
+		await expect( create( { blocks: [ ...blocks, { name: 'core/nope' } ] } ) ).rejects.toMatchObject( { code: 'unknown_block' } );
+
+		const result = await create( { blocks } );
+		id = result.id;
+		const ref = result.blocks[ 1 ].innerBlocks[ 0 ].innerBlocks[ 0 ].ref;
+		await run( requestUtils, 'blocks-update', { edits: [ { action: 'update', ref, attributes: { content: 'Three' } } ] } );
+
+		await admin.editPost( id );
+		await expect( editor.canvas.getByText( 'Three' ) ).toBeVisible();
+		const [ saved, edited, areValid ] = await page.evaluate( () => {
+			const all = window.wp.data.select( 'core/block-editor' ).getBlocks();
+			const isValid = ( block ) => block.isValid && block.innerBlocks.every( isValid );
+			return [ window.wp.data.select( 'core/editor' ).getCurrentPost().content, window.wp.blocks.serialize( all ), all.every( isValid ) ];
+		} );
+		expect( areValid ).toBe( true );
+		expect( edited ).toBe( saved );
+	} );
+
 	test( 'can be undone, and the editor says what they were', async ( { admin, editor, page, requestUtils } ) => {
 		const [ heading ] = ( await run( requestUtils, 'get' ) ).blocks;
 		const { revision } = await run( requestUtils, 'blocks-update', { edits: [ { action: 'remove', ref: heading.ref } ] } );
