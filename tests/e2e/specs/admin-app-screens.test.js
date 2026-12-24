@@ -140,7 +140,7 @@ test.describe( 'Screens in the admin app', () => {
 		await getApp( page )
 			.getByLabel( 'Description' )
 			.fill( 'About this category' );
-		await getApp( page ).getByRole( 'button', { name: 'Update' } ).click();
+		await getApp( page ).getByRole( 'button', { name: 'Save' } ).click();
 		await expect( getApp( page ) ).toContainText( 'Category updated.' );
 		await expectSamePage();
 		const { description } = await requestUtils.rest( {
@@ -305,11 +305,27 @@ test.describe( 'Screens in the admin app', () => {
 		await expect( beats ).toHaveValue( 'Pol' );
 		await getApp( page ).getByRole( 'button', { name: 'Suggest' } ).click();
 		await getApp( page )
-			.getByRole( 'button', { name: 'Update Profile' } )
+			.getByRole( 'button', { name: 'Save', exact: true } )
 			.click();
 		await expect( snackbars( page ) ).toContainText( 'Profile updated.' );
 		await expect( desk ).toHaveValue( `${ value }, Politics` );
 		await expectSamePage();
+	} );
+
+	test( 'says once how many items a list has', async ( { admin, page } ) => {
+		await admin.visitAdminPage( 'users.php' );
+		const header = page.locator( '.admin-app__count' );
+		const footer = page.locator( '.dataviews-footer' );
+		await expect( header ).toBeVisible();
+		await expect( footer ).toBeHidden();
+
+		// There is no room in the header, and the views have the numbers. Screen readers still
+		// say it after a search, which they would not with `display: none`.
+		await page.setViewportSize( { width: 390, height: 844 } );
+		await expect( header ).toHaveCSS( 'clip-path', 'inset(50%)' );
+		await expect( header ).toHaveCSS( 'width', '1px' );
+		await expect( header ).not.toHaveCSS( 'display', 'none' );
+		await expect( footer ).toBeHidden();
 	} );
 
 	test( 'opens from the list of posts, and goes back', async ( {
@@ -368,9 +384,7 @@ test.describe( 'Screens in the admin app', () => {
 		await page.locator( '#menu-settings > a' ).click();
 		await expect( heading( page, 'General Settings' ) ).toBeVisible();
 		await app.locator( '#date_format_custom' ).fill( '\\t\\e\\s\\t' );
-		await expect(
-			app.locator( '.example' ).first()
-		).toHaveText( 'test' );
+		await expect( app.locator( '.example' ).first() ).toHaveText( 'test' );
 
 		// The browser would ask before it leaves the page, too.
 		const question = page.waitForEvent( 'dialog' );
@@ -497,7 +511,9 @@ test.describe( 'Screens in the admin app', () => {
 			const app = getApp( page );
 			await expect( heading( page, 'Reading Settings' ) ).toBeVisible();
 			const expectSamePage = await markPage( page );
-			const save = app.getByRole( 'button', { name: 'Save Changes' } );
+			const save = app.locator( '[data-admin-app-save]' );
+			await expect( save ).toHaveAccessibleName( 'Save' );
+			await expect( save ).toBeDisabled();
 
 			await expect( app.getByLabel( 'Posts page' ) ).toBeHidden();
 			await app.getByLabel( 'A static page' ).click();
@@ -508,8 +524,15 @@ test.describe( 'Screens in the admin app', () => {
 			const paywall = app.getByRole( 'region', { name: 'Paywall' } );
 			await expect( paywall ).toContainText( 'without a subscription' );
 			await paywall.getByLabel( 'Teaser' ).fill( 'Read on' );
-			await save.click();
-			await expect( snackbars( page ) ).toContainText( 'Settings saved.' );
+			await expect( app ).toContainText( 'You have unsaved changes.' );
+			await save.focus();
+			await page.keyboard.press( 'Enter' );
+			await expect( snackbars( page ) ).toContainText(
+				'Settings saved.'
+			);
+			await expect( save ).toHaveAccessibleName( 'Saved' );
+			await expect( save ).toBeDisabled();
+			await expect( save ).toBeFocused();
 			await expect( paywall.getByLabel( 'Teaser' ) ).toHaveValue(
 				'Read on'
 			);
@@ -520,6 +543,65 @@ test.describe( 'Screens in the admin app', () => {
 		} finally {
 			await requestUtils.updateSiteSettings( { posts_per_page: old } );
 		}
+	} );
+
+	test( 'explains the permalinks, and sees what a script changes', async ( {
+		page,
+		admin,
+	} ) => {
+		await admin.visitAdminPage( 'options-permalink.php' );
+		const app = getApp( page );
+		const save = app.getByRole( 'button', { name: 'Save', exact: true } );
+		await expect( save ).toBeDisabled();
+		await expect(
+			app.getByLabel( 'Day and name' )
+		).toHaveAccessibleDescription( /\/\d{4}\/\d\d\/\d\d\/sample-post\// );
+
+		const tag = app.locator( 'button', { hasText: '%category%' } );
+		await app.getByLabel( 'Plain' ).check();
+		await expect( tag ).toBeHidden();
+		await app.getByRole( 'radio', { name: 'Custom structure' } ).check();
+		await app
+			.getByRole( 'textbox', { name: 'Custom structure' } )
+			.fill( '/%postname%/' );
+		// It changes the field without an event.
+		await tag.click();
+		await expect( save ).toBeEnabled();
+	} );
+
+	test( 'saves the page with the privacy policy', async ( {
+		page,
+		admin,
+		requestUtils,
+	} ) => {
+		const title = `Policy ${ randomUUID() }`;
+		const { id } = await requestUtils.createPage( {
+			title,
+			status: 'publish',
+		} );
+		await admin.visitAdminPage( 'options-privacy.php' );
+		const app = getApp( page );
+		const expectSamePage = await markPage( page );
+		await expect( app.locator( 'section h2' ) ).toHaveText( [
+			'Privacy policy page',
+		] );
+		await expect(
+			app.getByRole( 'button', {
+				name: 'Create a new Privacy Policy page',
+			} )
+		).toBeEnabled();
+		const save = app.locator( '[data-admin-app-save]' );
+		await expect( save ).toBeDisabled();
+		await app.getByLabel( 'Use this page' ).selectOption( String( id ) );
+		await save.click();
+		await expect( save ).toHaveAccessibleName( 'Saved' );
+		await expect( app.getByLabel( 'Use this page' ) ).toHaveValue(
+			String( id )
+		);
+		await expect(
+			app.getByRole( 'link', { name: 'view' } )
+		).toHaveAttribute( 'href', /./ );
+		await expectSamePage();
 	} );
 
 	test( 'shows the classic screen when a plugin breaks the app', async ( {

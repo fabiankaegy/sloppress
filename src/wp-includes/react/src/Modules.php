@@ -14,7 +14,7 @@ final class Modules {
 	/** @var array<string, Obj> */
 	private static array $modules = array();
 
-	/** @var array<string, Obj|\Throwable> The exports of the files that ran, or why one failed. */
+	/** @var array<string, Obj|\Closure|\Throwable> The exports of the files that ran, a function that returns them, or why one failed. */
 	private static array $files = array();
 
 	/** @var array<string, array{0: string, 1: list<string>}> */
@@ -101,8 +101,8 @@ final class Modules {
 		return $reference ?? throw new \OutOfBoundsException( 'The server function does not exist. The page might be from an older version of the site.' );
 	}
 
-	/** Runs a compiled file once, and returns its exports. */
-	public static function load( string $file ): Obj {
+	/** Runs a compiled file once. */
+	public static function run( string $file ): void {
 		if ( ! isset( self::$files[ $file ] ) ) {
 			self::$files[ $file ] = new Obj(); // Two files can import each other.
 			try {
@@ -112,7 +112,18 @@ final class Modules {
 				self::$files[ $file ] = $error;
 			}
 		}
-		return self::$files[ $file ] instanceof Obj ? self::$files[ $file ] : throw self::$files[ $file ];
+		if ( self::$files[ $file ] instanceof \Throwable ) {
+			throw self::$files[ $file ];
+		}
+	}
+
+	/** Runs a compiled file once, and returns its exports. */
+	public static function load( string $file ): Obj {
+		self::run( $file );
+		if ( self::$files[ $file ] instanceof \Closure ) {
+			self::$files[ $file ] = self::$files[ $file ]();
+		}
+		return self::$files[ $file ];
 	}
 
 	/** `import()` of a module, or of a compiled file. */

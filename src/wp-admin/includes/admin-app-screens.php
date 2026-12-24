@@ -19,28 +19,60 @@
  * @return array[] {
  *     The screens, keyed by the name of their file.
  *
- *     @type string[] $actions Optional. The values of the `action` query argument that only show
- *                             something. The app never opens a link with any other action itself.
+ *     @type string[] $actions   Optional. The values of the `action` query argument that only show
+ *                               something. The app never opens a link with any other action itself.
+ *     @type string   $post_type Optional. The post type that the screen is for.
  * }
  */
 function wp_get_admin_app_screens() {
 	$screens = array(
-		'comment.php'            => array( 'actions' => array( 'editcomment' ) ),
-		'edit-comments.php'      => array(),
-		'edit-tags.php'          => array(),
-		'options-discussion.php' => array(),
-		'options-general.php'    => array(),
-		'options-media.php'      => array(),
-		'options-permalink.php'  => array(),
-		'options-privacy.php'    => array(),
-		'options-reading.php'    => array(),
-		'options-writing.php'    => array(),
-		'profile.php'            => array(),
-		'term.php'               => array(),
-		'user-edit.php'          => array(),
-		'user-new.php'           => array(),
-		'users.php'              => array(),
+		'about.php'                => array(),
+		'comment.php'              => array( 'actions' => array( 'editcomment' ) ),
+		'contribute.php'           => array(),
+		'credits.php'              => array(),
+		'edit-comments.php'        => array(),
+		'edit-tags.php'            => array(),
+		'erase-personal-data.php'  => array(),
+		'export-personal-data.php' => array(),
+		'export.php'               => array(),
+		'freedoms.php'             => array(),
+		'import.php'               => array(),
+		'index.php'                => array(),
+		'media-new.php'            => array(),
+		'options-discussion.php'   => array(),
+		'options-general.php'      => array(),
+		'options-media.php'        => array(),
+		'options-permalink.php'    => array(),
+		'options-privacy.php'      => array(),
+		'options-reading.php'      => array(),
+		'options-writing.php'      => array(),
+		'options.php'              => array(),
+		'plugin-editor.php'        => array(),
+		'plugin-install.php'       => array(),
+		'plugins.php'              => array(),
+		'post.php'                 => array(
+			'actions'   => array( 'edit' ),
+			'post_type' => 'attachment',
+		),
+		'privacy-policy-guide.php' => array(),
+		'privacy.php'              => array(),
+		'profile.php'              => array(),
+		'site-health.php'          => array(),
+		'term.php'                 => array( 'actions' => array( 'edit' ) ),
+		'theme-editor.php'         => array(),
+		'theme-install.php'        => array(),
+		'themes.php'               => array(),
+		'tools.php'                => array(),
+		'update-core.php'          => array(),
+		// Its links install something, so the app only sends them.
+		'update.php'               => array( 'actions' => array() ),
+		'upload.php'               => array(),
+		'user-edit.php'            => array(),
+		'user-new.php'             => array(),
+		'users.php'                => array(),
 	);
+	// An application opens it, and its request only counts once.
+	$screens['authorize-application.php'] = array( 'actions' => array() );
 
 	/**
 	 * Filters the screens that the app shows from what their files print.
@@ -51,8 +83,11 @@ function wp_get_admin_app_screens() {
 	 */
 	$screens = apply_filters( 'admin_app_screens', $screens );
 
-	// The network admin has files with the same names.
-	return is_network_admin() || is_user_admin() || ! wp_supports_react_server() ? array() : $screens;
+	if ( is_network_admin() || is_user_admin() ) {
+		// They have files with the same names.
+		$screens = array_intersect_key( $screens, array( 'index.php' => true ) );
+	}
+	return wp_supports_react_server() ? $screens : array();
 }
 
 /**
@@ -111,11 +146,25 @@ function wp_use_admin_app_for_taxonomy( $taxonomy ) {
 function wp_admin_app_show_screen() {
 	global $pagenow, $plugin_page, $taxnow, $wp_admin_app_screen;
 
-	if ( isset( $plugin_page ) || defined( 'IFRAME_REQUEST' ) || wp_doing_ajax() || ! isset( wp_get_admin_app_screens()[ $pagenow ] ) || ( $taxnow && ! wp_use_admin_app_for_taxonomy( $taxnow ) ) ) {
+	// Code outside of the admin can also set the current screen.
+	if ( ! defined( 'WP_ADMIN' ) || ! WP_ADMIN || isset( $plugin_page ) || defined( 'IFRAME_REQUEST' ) || wp_doing_ajax() || ! isset( wp_get_admin_app_screens()[ $pagenow ] ) || ( $taxnow && ! wp_use_admin_app_for_taxonomy( $taxnow ) ) ) {
+		return;
+	}
+
+	$post_type = wp_get_admin_app_screens()[ $pagenow ]['post_type'] ?? null;
+	if ( $post_type && get_current_screen()->post_type !== $post_type ) {
 		return;
 	}
 
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Picks what to show, like the `mode` argument of the classic lists.
+	if ( 'update-core.php' === $pagenow && in_array( $_GET['action'] ?? '', array( 'do-core-upgrade', 'do-core-reinstall' ), true ) ) {
+		// It replaces the files of the app.
+		return;
+	}
+	if ( 'authorize-application.php' === $pagenow && isset( $_POST['action'] ) ) {
+		// The answer to the classic form, which only browsers without JavaScript send.
+		return;
+	}
 	if ( isset( $_GET['admin_screen'] ) && in_array( $_GET['admin_screen'], array( 'app', 'classic' ), true ) ) {
 		set_user_setting( wp_get_admin_app_screen_setting( $pagenow ), $_GET['admin_screen'] );
 	}
@@ -126,6 +175,9 @@ function wp_admin_app_show_screen() {
 		return;
 	}
 
+	if ( 'upload.php' === $pagenow ) {
+		wp_admin_app_prepare_media_library();
+	}
 	require_once ABSPATH . 'wp-admin/includes/class-wp-admin-app-screen.php';
 	$wp_admin_app_screen = new WP_Admin_App_Screen( $pagenow );
 }

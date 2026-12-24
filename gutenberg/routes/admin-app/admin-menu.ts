@@ -12,11 +12,14 @@ const NAME_ARGS = [ 'taxonomy', 'post_type', 'page' ];
 const SAFE_ARGS = [
 	...NAME_ARGS,
 	'action',
+	'attachment-filter',
 	'author',
 	'c',
 	'comment_status',
 	'comment_type',
 	'file',
+	'item',
+	'm',
 	'menu',
 	'order',
 	'orderby',
@@ -24,6 +27,7 @@ const SAFE_ARGS = [
 	'paged',
 	'plugin_status',
 	'post',
+	'post_mime_type',
 	'post_status',
 	'role',
 	's',
@@ -40,9 +44,20 @@ const SAFE_ARGS = [
  * @param path The path.
  */
 export const canPreload = ( path: string ) =>
+	// It locks the post for other users.
+	! path.includes( '/post.php?' ) &&
 	Array.from(
 		new URL( path, window.location.href ).searchParams.keys()
 	).every( ( name ) => SAFE_ARGS.includes( name ) );
+
+/**
+ * Checks whether a link or a form opens in the window that it is in. The links of the
+ * screens that update something have `_parent`, because they can be in a frame.
+ *
+ * @param target The `target` attribute.
+ */
+export const isSameWindow = ( target: string | null ) =>
+	[ '', '_self', '_parent', '_top' ].includes( target ?? '' );
 
 /**
  * Returns the path that a link leads to, when it is one of the app's screens.
@@ -59,7 +74,7 @@ export function getLinkedPath(
 	const { basePath } = settings;
 	if (
 		link.origin !== window.location.origin ||
-		( link.target && link.target !== '_self' ) ||
+		! isSameWindow( link.target ) ||
 		link.hasAttribute( 'download' ) ||
 		link.getAttribute( 'href' )!.startsWith( '#' ) ||
 		! link.pathname.startsWith( `${ basePath }/` )

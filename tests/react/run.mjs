@@ -1,11 +1,11 @@
 /**
  * Compares the React server renderer in PHP with React itself.
  *
- *     npm run test:react [-- language fetch web modules fizz flight build reply]
+ *     npm run test:react [-- language fetch web modules fizz versions lazy flight build reply]
  *
  * The same code runs in Node.js with the packages of React, and as PHP that the compiler makes of it.
  * Delays in the cases are five times as long, so that a busy computer does not change their order.
- * `ONLY` is a pattern for the names of cases, and `PHP` is the command for PHP 8.4 or newer.
+ * `ONLY` is a pattern for the names of cases, and `PHP` is the command for PHP.
  */
 
 import { spawn } from 'node:child_process';
@@ -20,6 +20,8 @@ const require = createRequire( import.meta.url );
 const { build: buildApp, externalModules } = require( '../../tools/slopfork/react/build.js' );
 const { compileStreams, target } = require( '../../tools/slopfork/react/build-web.js' );
 const { Compiler, compileFiles } = require( '../../tools/slopfork/react/compiler.js' );
+const { createPureFinder } = require( '../../tools/slopfork/react/lazy.js' );
+const { serverVersions } = require( '../../tools/slopfork/react/server-versions/index.js' );
 const here = path.dirname( fileURLToPath( import.meta.url ) );
 const out = path.join( here, 'out' );
 const only = new RegExp( process.env.ONLY ?? '' );
@@ -143,7 +145,9 @@ const suites = {
 	async fetch() {
 		const { port, stop } = await start();
 		const files = await build( 'fetch/cases.mjs', { PORT: String( port ) } );
-		const [ expected, actual ] = await Promise.all( [ run( [ process.execPath ], files.js ), phpHost( 'language.php', files.php ) ] );
+		// One after the other, because the server waits for what one client does.
+		const expected = await run( [ process.execPath ], files.js );
+		const actual = await phpHost( 'language.php', files.php );
 		stop();
 		compareLines( 'fetch', expected, actual );
 	},
@@ -179,6 +183,54 @@ const suites = {
 				}
 			} )
 		);
+	},
+
+	/** Whether the modules that have a version for PHP render the same as the originals do in Node.js. */
+	async versions() {
+		const bundle = async ( file, plugins ) => {
+			const build = await rolldown( {
+				input: path.join( here, file ),
+				plugins: [
+					externalModules( ( id ) => /^(react|react-dom)($|\/)/.test( id ) ),
+					...plugins,
+					{
+						name: 'packages',
+						resolveId( id, importer ) {
+							const name = importer?.startsWith( here ) && id.match( /^@(wordpress|base-ui)\// )?.[ 1 ];
+							return name ? this.resolve( id, path.join( here, '../../gutenberg/packages', name === 'wordpress' ? 'dataviews' : 'ui', 'package.json' ), { skipSelf: true } ) : null;
+						},
+					},
+				],
+				resolve: { conditionNames: [ 'import', 'module', 'default' ], mainFields: [ 'module', 'main' ] },
+				transform: { jsx: { runtime: 'automatic' }, define: { 'process.env.NODE_ENV': '"production"', 'typeof window': '"undefined"', 'typeof document': '"undefined"' } },
+				logLevel: 'silent',
+			} );
+			return ( await build.generate( { format: 'esm', codeSplitting: false } ) ).output[ 0 ].code;
+		};
+		await Promise.all(
+			fixtures( 'versions' ).map( async ( file ) => {
+				const [ original, version ] = await Promise.all( [ bundle( file, [] ), bundle( file, [ serverVersions ] ) ] );
+				const name = file.replace( /\.\w+$/, '' ).replace( '/', '-' );
+				const target = path.join( out, name );
+				fs.writeFileSync( `${ target }.mjs`, original );
+				fs.writeFileSync( `${ target }.php`, new Compiler( version, { name } ).compile() );
+				const [ expected, actual ] = ( await Promise.all( [ node( 'fizz.mjs', `${ target }.mjs` ), phpHost( 'fizz.php', `${ target }.php` ) ] ) ).map( read );
+				for ( const name in expected ) {
+					compare( `versions/${ name }`, expected[ name ].all, actual[ name ]?.all );
+				}
+			} )
+		);
+	},
+
+	/** Code that PHP only runs when something needs it. */
+	async lazy() {
+		const pure = createPureFinder();
+		const bundle = await rolldown( { input: path.join( here, 'lazy/cases.mjs' ), plugins: [ pure.plugin ], platform: 'neutral', logLevel: 'silent' } );
+		const { output } = await bundle.generate( { format: 'esm' } );
+		const target = path.join( out, 'lazy' );
+		fs.writeFileSync( `${ target }.mjs`, output[ 0 ].code );
+		fs.writeFileSync( `${ target }.php`, new Compiler( output[ 0 ].code, { name: 'lazy', pure: pure.find( output[ 0 ] ) } ).compile() );
+		compareLines( 'lazy', ...( await Promise.all( [ run( [ process.execPath ], `${ target }.mjs` ), phpHost( 'language.php', `${ target }.php` ) ] ) ) );
 	},
 
 	/** The rows of server components, and the HTML that the clients of React and PHP make of them. */

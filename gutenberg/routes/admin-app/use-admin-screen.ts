@@ -1,17 +1,38 @@
 import {
 	useCallback,
+	useEffect,
 	useMemo,
-	useState,
+	useRef,
 	useTransition,
 } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import { invalidateScreens, useAdminNavigation } from './navigation';
+import {
+	removeMessage,
+	removeOldMessages,
+	showMessage,
+	useMessages,
+	type Message,
+} from './messages';
+import {
+	invalidateScreens,
+	refreshScreen,
+	useAdminNavigation,
+} from './navigation';
+import { RequestError, trackChange } from './requests';
 import type { ScreenData } from './screen';
 
-interface Message {
-	content: string;
-	/** What the user can do about it, such as undo it. */
-	actions?: { label: string; url?: string; onClick?: () => void }[];
+/**
+ * Returns what to say when a change did not work.
+ *
+ * @param error   The error.
+ * @param message What did not work.
+ */
+function getErrorMessage( error: unknown, message?: string ) {
+	const reason = error instanceof RequestError ? error.message : undefined;
+	return (
+		[ message, reason ].filter( Boolean ).join( ' ' ) ||
+		__( 'Something went wrong. Reload the page and try again.' )
+	);
 }
 
 /**
@@ -21,56 +42,56 @@ interface Message {
  * @param screen What the server knows about the screen.
  */
 export function useAdminScreen( screen: ScreenData ) {
-	const [ messages, setMessages ] = useState<
-		( Message & { id: string } )[]
-	>( [] );
-	const showMessage = useCallback(
-		( message: string | Message ) =>
-			setMessages( ( old ) => [
-				...old,
-				{
-					...( typeof message === 'string'
-						? { content: message }
-						: message ),
-					id: String( Date.now() ),
-				},
-			] ),
-		[]
-	);
-	const removeMessage = useCallback(
-		( id: string ) =>
-			setMessages( ( old ) =>
-				old.filter( ( message ) => message.id !== id )
-			),
-		[]
+	const messages = useMessages();
+
+	const {
+		navigate,
+		submit: send,
+		undo,
+		isNavigating,
+	} = useAdminNavigation( screen, { onMessage: showMessage } );
+	const submit = useCallback< typeof send >(
+		( ...args ) => {
+			// Next to an error, "Settings saved." from before would be wrong.
+			removeOldMessages();
+			return send( ...args );
+		},
+		[ send ]
 	);
 
-	const { navigate, submit, isNavigating } = useAdminNavigation( screen, {
-		onMessage: showMessage,
-	} );
+	const isOpenRef = useRef( true );
+	useEffect( () => {
+		isOpenRef.current = true;
+		return () => void ( isOpenRef.current = false );
+	}, [] );
 
 	const [ isChanging, startChange ] = useTransition();
 	const change = useCallback(
 		(
-			run: () => Promise< string | void >,
-			errorMessage: string = __(
-				'Something went wrong. Reload the page and try again.'
-			)
+			run: () => Promise< string | Message | void >,
+			errorMessage?: string
 		) =>
 			startChange( async () => {
+				// The screens from before do not show it from here on.
+				invalidateScreens();
+				const request = run().finally( invalidateScreens );
+				trackChange( request );
 				try {
-					const message = await run();
-					invalidateScreens();
+					const message = await request;
 					if ( message ) {
 						showMessage( message );
 					}
 				} catch ( error ) {
 					// eslint-disable-next-line no-console
 					console.error( error );
-					showMessage( errorMessage );
+					showMessage( getErrorMessage( error, errorMessage ) );
+				}
+				if ( ! isOpenRef.current ) {
+					// Another screen is open by now, and it can show the same thing.
+					refreshScreen();
 				}
 			} ),
-		[ showMessage ]
+		[]
 	);
 
 	return useMemo(
@@ -79,8 +100,13 @@ export function useAdminScreen( screen: ScreenData ) {
 			/** Opens a URL of the admin, without a page load when that is possible. */
 			navigate,
 			isNavigating,
-			/** Sends a form or a link of a classic screen, and shows the screen that the server answers with. */
+			/** Sends a form or a link of a classic screen, and shows the screen that the server answers with. Says whether it worked. */
 			submit,
+			/**
+			 * Follows a link that takes back a change. The user stays on the screen that is open by then.
+			 * The second argument can show the change before that.
+			 */
+			undo,
 			/**
 			 * Runs server functions that change something. What `useOptimistic()` shows stays until
 			 * the server has answered, and goes away when it fails. The function can return a message.
@@ -88,7 +114,7 @@ export function useAdminScreen( screen: ScreenData ) {
 			change,
 			isChanging,
 			messages,
-			/** Shows a message for a moment. It can have actions. */
+			/** Shows a message for a moment. */
 			showMessage,
 			removeMessage,
 		} ),
@@ -97,11 +123,10 @@ export function useAdminScreen( screen: ScreenData ) {
 			navigate,
 			isNavigating,
 			submit,
+			undo,
 			change,
 			isChanging,
 			messages,
-			showMessage,
-			removeMessage,
 		]
 	);
 }

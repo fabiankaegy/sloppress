@@ -69,9 +69,9 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 	/**
 	 * @covers ::wp_get_admin_app_screens
 	 */
-	public function test_the_network_admin_is_not_in_the_app() {
+	public function test_the_network_admin_only_has_the_dashboard_in_the_app() {
 		set_current_screen( 'users-network' );
-		$this->assertSame( array(), wp_get_admin_app_screens() );
+		$this->assertSame( array( 'index.php' ), array_keys( wp_get_admin_app_screens() ) );
 	}
 
 	/**
@@ -80,7 +80,7 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 	 */
 	public function test_the_user_and_plugins_can_keep_a_classic_screen() {
 		$this->assertTrue( wp_is_admin_app_screen( 'users.php' ) );
-		$this->assertFalse( wp_is_admin_app_screen( 'export.php' ) );
+		$this->assertFalse( wp_is_admin_app_screen( 'customize.php' ) );
 
 		$GLOBALS['_updated_user_settings'] = array( 'screen_users' => 'classic' );
 		$this->assertFalse( wp_is_admin_app_screen( 'users.php' ) );
@@ -117,6 +117,10 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The actions for a user are others in a network.
+	 *
+	 * @group ms-excluded
+	 *
 	 * @covers ::wp_admin_app_read_list
 	 * @covers ::wp_admin_app_read_list_column
 	 * @covers ::wp_admin_app_read_list_row
@@ -194,7 +198,7 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 		$actions = array_column( $list['actions'], null, 'id' );
 		$this->assertFalse( $actions['greet']['isRun'], 'Only the plugin knows what it does.' );
 		$this->assertTrue( $actions['resetpassword']['isRun'] );
-		$this->assertTrue( $actions['delete']['isBulk'] );
+		$this->assertSame( 'delete', $actions['delete']['bulkId'] );
 		$this->assertSame( 'users[]', $list['form']['name'] );
 		$this->assertContains( 'editor', array_column( $list['roles'], 'value' ) );
 	}
@@ -227,6 +231,44 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'unapprove', $row['actions'] );
 		$this->assertArrayNotHasKey( 'quickedit', $row['actions'] );
 		$this->assertSame( $post_id, $row['reply']['postId'] );
+		$this->assertSame( '1 comment', $list['countLabel'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_prepare_comment_row
+	 */
+	public function test_only_a_pending_comment_stands_out() {
+		set_current_screen( 'edit-comments' );
+		self::factory()->comment->create( array( 'comment_post_ID' => self::factory()->post->create() ) );
+		$list = wp_admin_app_read_list( 'edit-comments.php', $this->parse( $this->print_list( _get_list_table( 'WP_Comments_List_Table', array( 'screen' => 'edit-comments' ) ) ) ) );
+
+		$this->assertSame( 'Approved', $list['rows'][0]['cells']->status );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_prepare_comment_row
+	 */
+	public function test_all_comments_have_the_same_date_and_those_on_the_site_can_be_viewed() {
+		set_current_screen( 'edit-comments' );
+		$post_id = self::factory()->post->create();
+		foreach ( array( '1', '0' ) as $approved ) {
+			self::factory()->comment->create(
+				array(
+					'comment_post_ID'  => $post_id,
+					'comment_approved' => $approved,
+					'comment_date'     => '2026-12-24 11:06:00',
+				)
+			);
+		}
+		$list = wp_admin_app_read_list( 'edit-comments.php', $this->parse( $this->print_list( _get_list_table( 'WP_Comments_List_Table', array( 'screen' => 'edit-comments' ) ) ) ) );
+		$rows = array_column( $list['rows'], null, 'id' );
+		ksort( $rows );
+		list( $approved, $pending ) = array_values( $rows );
+
+		$this->assertSame( '<time>Dec 24, 2026 11:06 am</time>', $approved['cells']->date );
+		$this->assertSame( $approved['cells']->date, $pending['cells']->date );
+		$this->assertSame( get_comment_link( (int) $approved['id'] ), $approved['actions']['view']['href'] );
+		$this->assertArrayNotHasKey( 'view', $pending['actions'] );
 	}
 
 	/**
@@ -265,6 +307,94 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 			),
 			array_intersect_key( array_column( $rows, 'level', 'title' ), array_flip( array( 'Drinks', 'Tea' ) ) )
 		);
+	}
+
+	/**
+	 * @covers ::wp_admin_app_mark_list_rows
+	 * @covers ::wp_admin_app_get_action_name
+	 * @covers ::wp_admin_app_prepare_plugin_row
+	 * @covers ::wp_admin_app_prepare_extension_row
+	 */
+	public function test_a_plugin_has_a_switch_and_what_wordpress_says_about_it() {
+		$GLOBALS['wp_list_table'] = (object) array(
+			'items' => array(
+				'tea/tea.php' => array(
+					'Version'   => '1.2',
+					'Author'    => 'Ada &amp; Grace',
+					'AuthorURI' => 'https://example.org/',
+				),
+			),
+		);
+
+		$list = wp_admin_app_read_list(
+			'plugins.php',
+			$this->parse(
+				'<form method="post"><select id="bulk-action-selector-top"><option value="-1">Bulk</option><option value="activate-selected">Activate</option></select>
+				<table class="wp-list-table">
+					<thead><tr><td id="cb" class="check-column"></td><th id="name" class="column-primary">Plugin</th><th id="description">Description</th><th id="auto-updates">Automatic Updates</th></tr></thead>
+					<tbody>
+						<tr class="active" data-slug="tea" data-plugin="tea/tea.php">
+							<th class="check-column"><input type="checkbox" name="checked[]" value="tea/tea.php"></th>
+							<td class="plugin-title column-primary"><strong>Tea</strong><div class="row-actions"><span class="0"><a href="?page=tea">Settings</a> | </span><span class="deactivate"><a href="?action=deactivate">Deactivate</a></span></div></td>
+							<td class="column-description"><div class="plugin-description"><p>Makes tea.</p></div><div class="plugin-version-author-uri">Version 1.2 | By <a href="https://example.org/">Ada &amp; Grace</a> | <a href="https://example.org/help">Help</a></div></td>
+							<td class="column-auto-updates"><a href="?action=enable-auto-update" class="toggle-auto-update" data-wp-action="enable">Enable auto-updates</a></td>
+						</tr>
+						<tr class="plugin-update-tr"><td colspan="4"><div class="update-message"><p>Version 2 is here. <a href="update.php" class="update-link">Update now</a></p></div></td></tr>
+						<tr><td colspan="4">The kettle is cold.</td></tr>
+					</tbody>
+				</table></form>'
+			)
+		);
+		unset( $GLOBALS['wp_list_table'] );
+
+		$this->assertCount( 1, $list['rows'] );
+		$row = $list['rows'][0];
+		$this->assertSame( array( 'tea/tea.php', 'tea', 'Tea' ), array( $row['id'], $row['slug'], $row['title'] ) );
+		$this->assertSame(
+			array(
+				'isOn'   => true,
+				'action' => 'deactivate',
+			),
+			$row['switch']
+		);
+		$this->assertSame( array( 'link-Settings', 'deactivate', 'link-Help', 'update', 'enable-auto-update' ), array_keys( $row['actions'] ) );
+		$this->assertSame( 'deactivate', $list['actions'][0]['id'] );
+		$this->assertSame( '1.2', $row['cells']->version );
+		$this->assertSame( '<a href="https://example.org/">Ada &amp; Grace</a>', $row['cells']->author );
+		$this->assertSame( 'Off', $row['cells']->{'auto-updates'} );
+		foreach ( array( 'Makes tea.', 'data-admin-app-control="update"', 'The kettle is cold.' ) as $text ) {
+			$this->assertStringContainsString( $text, $row['cells']->description );
+		}
+		$this->assertStringNotContainsString( 'Version 1.2', $row['cells']->description, 'It has a column.' );
+
+		$actions = array_column( $list['actions'], null, 'id' );
+		$this->assertSame( 'activate-selected', $actions['activate']['bulkId'] );
+		$this->assertTrue( $actions['deactivate']['isClick'], 'Plugins can ask why.' );
+		$this->assertFalse( $actions['enable-auto-update']['isClick'] );
+
+		// The app clicks the controls in it.
+		$control = $this->parse( $list['html'] )->querySelector( '[data-admin-app-row="tea/tea.php"] [data-admin-app-control="deactivate"]' );
+		$this->assertSame( '?action=deactivate', $control->getAttribute( 'href' ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_themes
+	 */
+	public function test_the_active_theme_can_not_be_activated_or_deleted() {
+		$GLOBALS['themes'] = wp_prepare_themes_for_js();
+		$themes            = array_column( wp_admin_app_get_themes(), null, 'id' );
+		unset( $GLOBALS['themes'] );
+
+		$active = $themes[ get_stylesheet() ];
+		$this->assertTrue( $active['isActive'] );
+		$this->assertObjectNotHasProperty( 'activate', $active['actions'] );
+		$this->assertObjectNotHasProperty( 'delete', $active['actions'] );
+		foreach ( $themes as $theme ) {
+			if ( ! $theme['isActive'] && ! $theme['problem'] ) {
+				$this->assertStringContainsString( '_wpnonce=', $theme['actions']->activate );
+				$this->assertStringNotContainsString( '&amp;', $theme['actions']->activate );
+			}
+		}
 	}
 
 	/**
@@ -408,6 +538,172 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'One word per line.', $form->textContent );
 		$this->assertNotNull( $form->querySelector( '#keys [name="key"]' ), 'The script of the element finds its controls.' );
 		$this->assertSame( 'For other apps.', $form->querySelector( '[aria-labelledby="admin-app-section-keys"] p' )->textContent );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_arrange_form
+	 * @covers ::wp_admin_app_prepare_save_button
+	 *
+	 * @dataProvider data_save_buttons
+	 *
+	 * @param string $buttons The buttons of the form.
+	 * @param array  $layout  The layout.
+	 * @param string $label   What the first button says then.
+	 * @param bool   $waits   Whether it waits for changes.
+	 */
+	public function test_the_button_that_saves_waits_for_changes( $buttons, $layout, $label, $waits ) {
+		$form = $this->parse( "<form method='post'><table class='form-table'><tr><td><input name='a'></td></tr></table><p class='submit'>$buttons</p></form>" )->querySelector( 'form' );
+		wp_admin_app_arrange_form( $form, $layout );
+
+		$button = $form->querySelector( '.admin-app__form-footer [type="submit"]' );
+		$this->assertSame( $label, $button->getAttribute( 'value' ) );
+		$this->assertSame( $waits, 'true' === $button->getAttribute( 'aria-disabled' ) );
+		$this->assertFalse( $button->hasAttribute( 'disabled' ), 'It keeps the focus.' );
+		$this->assertCount( $waits ? 1 : 0, $form->querySelectorAll( '[role="status"]' ) );
+	}
+
+	public static function data_save_buttons() {
+		$save = '<input type="submit" name="submit" value="Save Changes">';
+		return array(
+			'one button'                  => array( $save, array(), 'Save', true ),
+			'a form for something new'    => array( '<input type="submit" value="Add User">', array( 'is_new' => true ), 'Add User', false ),
+			'several buttons of a plugin' => array( $save . '<input type="submit" name="reset" value="Reset">', array(), 'Save Changes', false ),
+		);
+	}
+
+	/**
+	 * @covers ::wp_admin_app_change_form_row
+	 */
+	public function test_a_value_that_nobody_can_change_is_text() {
+		$form = $this->parse(
+			'<form><table class="form-table">
+				<tr><th><label for="login">Username</label></th><td><input type="text" id="login" name="login" value="ada &amp; co" readonly></td></tr>
+				<tr><th><label for="home">Address</label></th><td><input type="url" id="home" name="home" value="https://example.org"></td></tr>
+			</table></form>'
+		)->querySelector( 'form' );
+		wp_admin_app_arrange_form(
+			$form,
+			array(
+				'sections' => array(
+					array(
+						'id'     => 'main',
+						'title'  => 'Main',
+						'fields' => array( 'login', 'home' ),
+					),
+				),
+			)
+		);
+
+		$values = $form->querySelectorAll( '.admin-app__value' );
+		$this->assertCount( 1, $values );
+		$this->assertSame( 'ada & co', $values[0]->textContent );
+		$this->assertTrue( $form->querySelector( '#login' )->hasAttribute( 'hidden' ), 'Scripts can still read it.' );
+		$this->assertFalse( $form->querySelector( '#home' )->hasAttribute( 'hidden' ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_take_form_control
+	 * @covers ::wp_admin_app_change_form_row
+	 */
+	public function test_a_choice_keeps_its_description() {
+		$form = $this->parse(
+			'<form><table class="form-table"><tr><th>Structure</th><td>
+				<div><input type="radio" id="plain" name="kind" value="" aria-describedby="plain-example"><label for="plain">Plain</label><p><code id="plain-example">/?p=123</code></p></div>
+				<div><input type="radio" id="own" name="kind" value="custom"><label for="own">Own</label><input name="structure"></div>
+			</td></tr></table></form>'
+		)->querySelector( 'form' );
+		wp_admin_app_arrange_form(
+			$form,
+			array(
+				'sections' => array(
+					array(
+						'id'     => 'main',
+						'title'  => 'Main',
+						'fields' => array( 'kind', 'structure' ),
+					),
+				),
+				'fields'   => array(
+					'kind' => array(
+						'options' => array(
+							'custom' => array(
+								'label'       => 'Custom',
+								'description' => 'Your own.',
+							),
+						),
+					),
+				),
+			)
+		);
+
+		$descriptions = array();
+		foreach ( $form->querySelectorAll( '[name="kind"]' ) as $radio ) {
+			$description = $form->querySelector( '#' . $radio->getAttribute( 'aria-describedby' ) );
+			$descriptions[ trim( $radio->closest( 'label' )->textContent ) ] = $description->textContent;
+			$this->assertSame( $radio->closest( 'label' )->nextElementSibling, $description->closest( 'p' ) );
+		}
+		$this->assertSame(
+			array(
+				'Plain'  => '/?p=123',
+				'Custom' => 'Your own.',
+			),
+			$descriptions
+		);
+	}
+
+	/**
+	 * @covers ::wp_admin_app_create_form_person
+	 */
+	public function test_the_form_of_a_user_starts_with_the_user() {
+		$user   = self::factory()->user->create_and_get(
+			array(
+				'user_login'   => 'ada',
+				'display_name' => 'Ada & Co',
+			)
+		);
+		$layout = array(
+			'person'   => $user,
+			'sections' => array(
+				array(
+					'id'     => 'name',
+					'title'  => 'Name',
+					'fields' => array( 'nickname' ),
+				),
+			),
+		);
+		$html   = '<form><table class="form-table"><tr><td><input name="nickname"></td></tr></table></form>';
+		$form   = $this->parse( $html )->querySelector( 'form' );
+		wp_admin_app_arrange_form( $form, $layout );
+		$person = $form->querySelector( '.admin-app__sections > :first-child' );
+		$this->assertSame( 'Ada & Co', $person->querySelector( '.admin-app__person-name' )->textContent );
+		$this->assertSame( 'ada', $person->querySelector( '.admin-app__person-login' )->textContent );
+		$this->assertCount( 1, $person->querySelectorAll( 'img' ) );
+
+		update_option( 'show_avatars', '0' );
+		$form = $this->parse( $html )->querySelector( 'form' );
+		wp_admin_app_arrange_form( $form, $layout );
+		$this->assertCount( 0, $form->querySelectorAll( '.admin-app__person img' ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_arrange_privacy_settings
+	 */
+	public function test_the_privacy_settings_are_one_section() {
+		$body = $this->parse(
+			'<div class="privacy-settings-body"><h2>Privacy Settings</h2><p>Laws.</p><p><strong><a href="post.php">Edit</a></strong> Help.</p><hr>
+			<table class="form-table">
+				<tr><th><label for="create-page">Create</label></th><td><form class="wp-create-privacy-page" method="post"><input type="hidden" name="action" value="create-privacy-page"><input type="submit" id="create-page" value="Create"></form></td></tr>
+				<tr><th><label for="page_for_privacy_policy">Change</label></th><td><form method="post"><input type="hidden" name="action" value="set-privacy-page"><select name="page_for_privacy_policy" id="page_for_privacy_policy"></select><input type="submit" id="set-page" value="Use This Page"></form></td></tr>
+			</table></div>'
+		);
+		wp_admin_app_arrange_privacy_settings( $body, wp_get_admin_app_form_layout( 'options-privacy.php' ) );
+
+		$this->assertCount( 1, $body->querySelectorAll( 'section' ) );
+		$this->assertCount( 3, $body->querySelectorAll( 'section tr' ) );
+		$this->assertNotNull( $body->querySelector( 'section a[href="post.php"]' ) );
+		$this->assertStringNotContainsString( 'Laws.', $body->textContent );
+		$button = $body->querySelector( '.admin-app__form-footer #set-page' );
+		$this->assertSame( 'Save', $button->getAttribute( 'value' ) );
+		$this->assertSame( $body->querySelector( '#page_for_privacy_policy' )->closest( 'form' )->id, $button->getAttribute( 'form' ), 'The button is not in the form.' );
 	}
 
 	/**

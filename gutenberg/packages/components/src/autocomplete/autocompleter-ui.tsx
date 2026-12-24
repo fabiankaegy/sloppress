@@ -117,7 +117,7 @@ export function AutocompleterUI( {
 	// ensuring a fresh mount (and stable hook identity) when the completer changes.
 	const useItems =
 		autocompleter.useItems ?? getDefaultUseItems( autocompleter );
-	const [ items ] = useItems( filterValue );
+	const [ items, isLoading = false ] = useItems( filterValue );
 	const popoverAnchor = useAnchor( {
 		editableContentElement: contentRef.current,
 	} );
@@ -127,7 +127,10 @@ export function AutocompleterUI( {
 	const debouncedSpeak = useDebounce( speak, 500 );
 	const onInteractOutside = useEvent( reset );
 	const onItemsChange = useEvent( ( nextItems: KeyedOption[] ) => {
-		onChangeOptions( nextItems );
+		onChangeOptions( nextItems, isLoading );
+		if ( isLoading && ! nextItems.length ) {
+			return;
+		}
 		debouncedSpeak(
 			getAnnouncement( nextItems.length, filterValue ),
 			'assertive'
@@ -173,7 +176,7 @@ export function AutocompleterUI( {
 
 	useLayoutEffect( () => {
 		onItemsChange( items );
-	}, [ items, onItemsChange ] );
+	}, [ items, isLoading, onItemsChange ] );
 
 	if ( items.length === 0 ) {
 		return null;

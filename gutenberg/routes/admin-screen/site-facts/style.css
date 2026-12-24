@@ -1,52 +1,52 @@
-.admin-app__facts {
+.admin-app__site-facts {
 	box-sizing: border-box;
 	flex: 1;
 	outline: none;
 	container-type: inline-size;
 }
 
-.admin-app__facts:has(> .admin-app__facts-empty) {
+.admin-app__site-facts:has(> .admin-app__site-facts-empty) {
 	display: grid;
 }
 
-.admin-app__facts-empty {
+.admin-app__site-facts-empty {
 	place-self: center;
 	padding: var(--wpds-dimension-padding-3xl) var(--wpds-dimension-padding-2xl);
 }
 
-.admin-app__facts-search {
+.admin-app__site-facts-search {
 	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
 }
 
-.admin-app__facts-search .components-search-control {
+.admin-app__site-facts-search .components-search-control {
 	width: 240px;
 }
 
-.admin-app__facts > p {
+.admin-app__site-facts > p {
 	margin: 0;
 	padding: var(--wpds-dimension-padding-2xl);
 }
 
-.admin-app__fact-quiet {
+.admin-app__site-fact-quiet {
 	color: var(--wpds-color-foreground-content-neutral-weak);
 }
 
-.admin-app__facts table {
+.admin-app__site-facts table {
 	width: 100%;
 	border-collapse: collapse;
 	table-layout: fixed;
 }
 
-.admin-app__facts tr {
+.admin-app__site-facts tr {
 	border-block-end: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
 }
 
-.admin-app__facts tbody tr:not(.admin-app__fact-editing):hover {
+.admin-app__site-facts tbody tr:not(.admin-app__site-fact-editing):hover {
 	background: var(--wpds-color-background-surface-neutral);
 }
 
 /* The width of a column has its padding in it, as in the form. */
-.admin-app__facts :is(th, td) {
+.admin-app__site-facts :is(th, td) {
 	box-sizing: border-box;
 	padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-md);
 	text-align: start;
@@ -54,46 +54,46 @@
 	overflow-wrap: anywhere;
 }
 
-.admin-app__facts :is(th, td):first-child {
+.admin-app__site-facts :is(th, td):first-child {
 	padding-inline-start: var(--wpds-dimension-padding-2xl);
 }
 
-.admin-app__facts :is(th, td):last-child {
+.admin-app__site-facts :is(th, td):last-child {
 	padding-inline-end: var(--wpds-dimension-padding-2xl);
 }
 
-.admin-app__facts thead :is(th, td) {
+.admin-app__site-facts thead :is(th, td) {
 	padding-block: var(--wpds-dimension-padding-sm);
 	color: var(--wpds-color-foreground-content-neutral-weak);
 }
 
 /* A percentage of a cell would be without its padding. */
-.admin-app__fact-name-column {
+.admin-app__site-fact-name-column {
 	width: 26%;
 }
 
-.admin-app__fact-type-column {
+.admin-app__site-fact-type-column {
 	width: 9%;
 }
 
-.admin-app__fact-usage-column {
+.admin-app__site-fact-usage-column {
 	width: 11%;
 }
 
-.admin-app__fact-actions-column {
+.admin-app__site-fact-actions-column {
 	width: 168px;
 }
 
-.admin-app__facts thead tr {
+.admin-app__site-facts thead tr {
 	height: 49px;
 }
 
 /* As high as the form, so that nothing moves when someone edits a fact. */
-.admin-app__facts tbody tr {
+.admin-app__site-facts tbody tr {
 	height: 57px;
 }
 
-.admin-app__facts tbody th {
+.admin-app__site-facts tbody th {
 	font-weight: 500;
 }
 
@@ -101,7 +101,7 @@
  * All of a long value shows when someone edits it. The build turns `left` around for languages
  * that read from right to left. With `start`, an English value would not be below its heading there.
  */
-.admin-app__fact-value {
+.admin-app__site-fact-value {
 	display: -webkit-box;
 	overflow: hidden;
 	-webkit-box-orient: vertical;
@@ -110,7 +110,7 @@
 	text-align: left;
 }
 
-.admin-app__facts td.admin-app__fact-actions {
+.admin-app__site-facts td.admin-app__site-fact-actions {
 	padding-block: var(--wpds-dimension-padding-xs);
 	text-align: end;
 	white-space: nowrap;
@@ -118,34 +118,34 @@
 
 /* The form. Its fields are in the columns of the table. */
 
-.admin-app__fact-form {
+.admin-app__site-fact-form {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) 168px;
 	padding-block: var(--wpds-dimension-padding-sm);
 }
 
-.admin-app__facts .admin-app__fact-editing > td {
+.admin-app__site-facts .admin-app__site-fact-editing > td {
 	padding: 0;
 }
 
-.admin-app__fact-form .dataforms-record__columns {
+.admin-app__site-fact-form .dataforms-record__columns {
 	max-width: none;
 	padding-inline: var(--wpds-dimension-padding-2xl) var(--wpds-dimension-padding-md);
 }
 
-.admin-app__fact-form .dataforms-layouts-row__field > * {
+.admin-app__site-fact-form .dataforms-layouts-row__field > * {
 	--admin-app-table-width: calc(100cqw + 168px);
 }
 
-.admin-app__fact-form .dataforms-layouts-row__field-control:first-child {
+.admin-app__site-fact-form .dataforms-layouts-row__field-control:first-child {
 	flex: 0 0 calc(0.26 * var(--admin-app-table-width) - 28px);
 }
 
-.admin-app__fact-form .dataforms-layouts-row__field-control:last-child {
+.admin-app__site-fact-form .dataforms-layouts-row__field-control:last-child {
 	flex: 0 0 calc(0.2 * var(--admin-app-table-width) - 24px);
 }
 
-.admin-app__fact-buttons {
+.admin-app__site-fact-buttons {
 	justify-content: flex-end;
 	/* In the middle of the inputs, also when there is a message below them. */
 	margin-block-start: 4px;
@@ -154,7 +154,7 @@
 
 /* The headings of the columns are the labels. For screen readers, each field has its own. */
 @container (min-width: 681px) {
-	.admin-app__fact-form :is(label, .components-flex-item:has(> label)) {
+	.admin-app__site-fact-form :is(label, .components-flex-item:has(> label)) {
 		position: absolute;
 		width: 1px;
 		height: 1px;
@@ -166,70 +166,70 @@
 
 /* On a phone, the parts of a fact are below each other. */
 @container (max-width: 680px) {
-	.admin-app__facts :is(table, tbody) {
+	.admin-app__site-facts :is(table, tbody) {
 		display: block;
 	}
 
-	.admin-app__facts thead,
-	.admin-app__facts td.admin-app__fact-type {
+	.admin-app__site-facts thead,
+	.admin-app__site-facts td.admin-app__site-fact-type {
 		display: none;
 	}
 
-	.admin-app__facts tbody tr {
+	.admin-app__site-facts tbody tr {
 		height: auto;
 	}
 
-	.admin-app__facts tbody tr:not(.admin-app__fact-editing) {
+	.admin-app__site-facts tbody tr:not(.admin-app__site-fact-editing) {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: center;
 		padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-2xl);
 	}
 
-	.admin-app__facts tbody tr:not(.admin-app__fact-editing) > :is(th, td) {
+	.admin-app__site-facts tbody tr:not(.admin-app__site-fact-editing) > :is(th, td) {
 		grid-column: 1 / -1;
 		padding: 0;
 	}
 
-	.admin-app__facts tbody tr:not(.admin-app__fact-editing) > th {
+	.admin-app__site-facts tbody tr:not(.admin-app__site-fact-editing) > th {
 		grid-column: 1;
 	}
 
-	.admin-app__facts tbody tr > td.admin-app__fact-actions {
+	.admin-app__site-facts tbody tr > td.admin-app__site-fact-actions {
 		grid-row: 1;
 		grid-column: 2;
 	}
 
-	.admin-app__facts tbody tr > td.admin-app__fact-usage {
+	.admin-app__site-facts tbody tr > td.admin-app__site-fact-usage {
 		margin-block-start: var(--wpds-dimension-gap-xs);
 	}
 
-	.admin-app__facts .admin-app__fact-editing,
-	.admin-app__facts .admin-app__fact-editing > td {
+	.admin-app__site-facts .admin-app__site-fact-editing,
+	.admin-app__site-facts .admin-app__site-fact-editing > td {
 		display: block;
 	}
 
-	.admin-app__fact-form {
+	.admin-app__site-fact-form {
 		grid-template-columns: minmax(0, 1fr);
 		padding-block: var(--wpds-dimension-padding-lg);
 	}
 
-	.admin-app__fact-form .dataforms-record__columns {
+	.admin-app__site-fact-form .dataforms-record__columns {
 		padding-inline: var(--wpds-dimension-padding-2xl);
 	}
 
-	.admin-app__fact-form .dataforms-layouts-row__field > * {
+	.admin-app__site-fact-form .dataforms-layouts-row__field > * {
 		flex-direction: column;
 		align-items: stretch;
 		gap: var(--wpds-dimension-gap-lg);
 	}
 
-	.admin-app__fact-form .dataforms-layouts-row__field-control:is(:first-child, :last-child) {
+	.admin-app__site-fact-form .dataforms-layouts-row__field-control:is(:first-child, :last-child) {
 		flex: none;
 		width: 100%;
 	}
 
-	.admin-app__fact-buttons {
+	.admin-app__site-fact-buttons {
 		justify-content: flex-start;
 		margin-block-start: var(--wpds-dimension-gap-lg);
 		padding-inline-start: var(--wpds-dimension-padding-2xl);
@@ -238,7 +238,7 @@
 
 /* The places that use a fact. */
 
-.admin-app__fact-places {
+.admin-app__site-fact-places {
 	display: grid;
 	gap: var(--wpds-dimension-gap-sm);
 	max-height: 240px;
@@ -248,11 +248,11 @@
 	list-style: none;
 }
 
-.admin-app__fact-places li {
+.admin-app__site-fact-places li {
 	margin: 0;
 }
 
-.admin-app__fact-popover .components-popover__content {
+.admin-app__site-fact-popover .components-popover__content {
 	min-width: 240px;
 	max-width: 360px;
 	padding: var(--wpds-dimension-padding-lg);

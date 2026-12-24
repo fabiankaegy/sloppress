@@ -2,6 +2,7 @@ import {
 	useCallback,
 	useEffect,
 	useLayoutEffect,
+	useMemo,
 	useTransition,
 } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
@@ -10,11 +11,19 @@ import {
 	canPreload,
 	getLinkedPath,
 	getScreen,
+	isSameWindow,
 	setCurrentMenuItem,
 } from './admin-menu';
 import type { ScreenData } from './screen';
 import { settleServerHtml, showServerHtml } from './morph';
 import { getPageData } from './page';
+import type { Message } from './messages';
+import {
+	fetchAdmin,
+	hasPendingChanges,
+	inOrder,
+	waitForChanges,
+} from './requests';
 import {
 	enableScriptStyles,
 	parseScreen,
@@ -73,11 +82,25 @@ let currentScreen: VisitedScreen | undefined;
 /** A newer version of the screen that the page shows, after a form was sent. */
 let update: VisitedScreen | undefined;
 
+/** The complete version of a screen that the page shows without its slow parts, or an old one. */
+let completion: VisitedScreen | undefined;
+
+/** Shows a page, from the screen that is open. */
+let showPage: Navigate | undefined;
+
 /** When something changed that screens from before may not show. */
 let changeTime = 0;
 
 /** The last navigation. Those before it stop when they notice. */
 let lastNavigation = 0;
+
+/** Tells `send()` that the page shows the answer, or that someone opened something else. */
+let onShown: ( () => void ) | undefined;
+
+function startNavigation() {
+	onShown?.();
+	return ++lastNavigation;
+}
 
 const getPath = ( url: string ) => {
 	const { pathname, search } = new URL( url, window.location.href );
@@ -210,20 +233,26 @@ function rememberPageScreen( path: string, reason: string ) {
 /**
  * Requests the document of a screen, unless that just happened.
  *
- * @param path The path of the screen.
+ * @param path       The path of the screen.
+ * @param isComplete Whether to wait for what is slow. Otherwise the document says when something is not in it.
  * @return The document, or undefined when the server does not have it.
  */
-function request( path: string ): Promise< Version | undefined > {
+function request(
+	path: string,
+	isComplete = false
+): Promise< Version | undefined > {
 	const known = requests.get( path );
-	if ( known && Date.now() - known.time < FRESH_TIME ) {
+	if ( ! isComplete && known && Date.now() - known.time < FRESH_TIME ) {
 		return known.response;
 	}
-	const time = Date.now();
-	const response = window
-		.fetch( path, {
-			credentials: 'same-origin',
-			// The page has the components, so PHP only has to send their data.
-			headers: { 'X-WP-React-Rows': '1' },
+	let time = Date.now();
+	const response = waitForChanges()
+		.then( () => {
+			time = Math.max( Date.now(), changeTime + 1 );
+			return fetchAdmin( path, {
+				// The page has the components, so PHP only has to send their data.
+				headers: { 'X-WP-React-Rows': isComplete ? 'complete' : '1' },
+			} );
 		} )
 		.then( async ( result ) => {
 			if ( ! result.ok || result.redirected ) {
@@ -233,7 +262,9 @@ function request( path: string ): Promise< Version | undefined > {
 			return { time, html, source: parseScreen( html ) };
 		} )
 		.catch( () => undefined );
-	requests.set( path, { time, response } );
+	if ( ! isComplete ) {
+		requests.set( path, { time, response } );
+	}
 	return response;
 }
 
@@ -266,17 +297,67 @@ export function canLeave(): boolean {
 }
 
 /**
+ * Checks whether the app can show the current screen again, with new markup. Otherwise,
+ * the browser has to send its requests, because the answer needs a page load.
+ */
+export const canShowAgain = () =>
+	!! currentScreen && ! findBlockingScript( currentScreen, currentScreen );
+
+/**
+ * Checks whether a URL is one of a file that the app shows.
+ *
+ * @param url          The URL.
+ * @param url.origin
+ * @param url.pathname
+ * @param url.search
+ */
+export function isAppUrl( {
+	origin,
+	pathname,
+	search,
+}: Pick< URL, 'origin' | 'pathname' | 'search' > ): boolean {
+	const page = getPageData();
+	return (
+		!! page &&
+		origin === window.location.origin &&
+		pathname.startsWith( `${ page.basePath }/` ) &&
+		( pathname.slice( page.basePath.length ) in page.screens ||
+			// Such as the one for files, which `post.php` only shows for that post type.
+			getScreen( pathname + search, page ) in page.screens )
+	);
+}
+
+/**
+ * Checks whether a link of the current screen only changes something, and leads back to a
+ * screen of the app. Those of plugins can do anything, such as start a download.
+ *
+ * @param link The link.
+ */
+export function isActionLink( link: HTMLAnchorElement ): boolean {
+	const args = new URLSearchParams( link.search );
+	return (
+		isAppUrl( link ) &&
+		args.has( '_wpnonce' ) &&
+		! args.has( 'page' ) &&
+		isSameWindow( link.target ) &&
+		! link.hasAttribute( 'download' )
+	);
+}
+
+/**
  * Loads a screen, with the files that the page does not have yet.
  *
- * @param path     The path of the screen.
- * @param isActual Tells whether someone still waits for the screen.
+ * @param path       The path of the screen.
+ * @param isActual   Tells whether someone still waits for the screen.
+ * @param isComplete Whether to wait for its slow parts.
  * @return The HTML of the screen, or undefined when it needs a page load.
  */
 async function loadScreen(
 	path: string,
-	isActual: () => boolean
+	isActual: () => boolean,
+	isComplete?: boolean
 ): Promise< string | undefined > {
-	const version = await request( path );
+	const version = await request( path, isComplete );
 	const screen = version && readScreen( version.source );
 	if ( ! screen || ! isActual() ) {
 		return undefined;
@@ -309,7 +390,8 @@ async function loadScreen(
  * @param navigate Shows a page.
  */
 async function open( href: string, options: object, navigate: Navigate ) {
-	const navigation = ++lastNavigation;
+	startNavigation();
+	const navigation = lastNavigation;
 	const path = getPath( href );
 	const { hash } = new URL( href, window.location.href );
 	const isCurrent = path === getPath( window.location.href );
@@ -318,6 +400,7 @@ async function open( href: string, options: object, navigate: Navigate ) {
 		known?.isDrawn &&
 		! isCurrent &&
 		known.time > changeTime &&
+		! hasPendingChanges() &&
 		! needsPageLoad( path ) &&
 		! findBlockingScript( known, currentScreen! )
 	) {
@@ -346,28 +429,121 @@ async function open( href: string, options: object, navigate: Navigate ) {
 	}
 }
 
-/** Sends a request, and shows the screen that the server answers with. */
-export type Send = ( url: string, init?: RequestInit ) => Promise< void >;
+/**
+ * Sends a request, and shows the screen that the server answers with. When someone takes the change
+ * back, `showUndo()` can show that before the server has done it.
+ */
+export type Send = (
+	url: string,
+	init?: RequestInit,
+	showUndo?: () => void
+) => Promise< void >;
+
+/**
+ * Returns the URL that takes back a change. WordPress answers with the page that the request
+ * is from, and someone can be on another one by then.
+ *
+ * @param url  The URL.
+ * @param path The path of the screen with the change.
+ */
+export function getUndoUrl( url: string, path = currentPath ) {
+	const undoUrl = new URL( url, window.location.href );
+	undoUrl.searchParams.set( '_wp_http_referer', path );
+	return undoUrl.href;
+}
+
+/**
+ * Takes the notices that only confirm a change out of a screen, to show them as messages.
+ *
+ * @param screen The screen.
+ * @param path   Its path.
+ * @param undo   Follows a link that takes the change back.
+ * @return The messages.
+ */
+function takeMessages(
+	screen: ScreenDocument,
+	path: string,
+	undo: ( url: string ) => void
+): Message[] {
+	return screen.notices
+		.flatMap( ( node ) =>
+			node instanceof Element
+				? Array.from(
+						node.querySelectorAll( '.notice-success, .updated' )
+					)
+				: []
+		)
+		.flatMap( ( notice ) => {
+			const [ link, ...others ] = notice.querySelectorAll( 'a' );
+			const canUndo = link && isActionLink( link );
+			if (
+				others.length ||
+				notice.querySelector( 'input' ) ||
+				// Such as a link to the post. Those of plugins can ask for anything.
+				( link && ! canUndo && notice.id !== 'message' )
+			) {
+				return [];
+			}
+			const label = link?.textContent?.trim() ?? '';
+			const text = notice.textContent?.trim() ?? '';
+			const content = label ? text.replace( label, '' ).trim() : text;
+			if ( label && ! /[.!?。]$/.test( content ) ) {
+				// The link is a part of the sentence.
+				return [];
+			}
+			notice.remove();
+			return content
+				? {
+						content,
+						actions: link && [
+							canUndo
+								? {
+										label,
+										onClick: () =>
+											undo(
+												getUndoUrl( link.href, path )
+											),
+									}
+								: { label, url: link.href },
+						],
+					}
+				: [];
+		} );
+}
 
 /**
  * Sends a request that changes something, such as the one of a form or of a link with
  * a nonce. The server answers with the screen, and with a notice.
  *
- * @param url       The URL.
- * @param init      The request.
- * @param navigate  Shows a page.
- * @param onMessage Gets the text of a notice that only confirms the change.
+ * It is done when the page shows the answer, so that what the user sees until then can stay
+ * until then.
+ *
+ * @param url               The URL.
+ * @param init              The request.
+ * @param options
+ * @param options.navigate  Shows a page.
+ * @param options.onMessage Gets the notices that only confirm the change.
+ * @param options.undo      Takes the change back, with the link in such a notice.
+ * @param options.isUndo    Whether it takes back a change. The user can be on another screen by then, and stays there.
  */
 async function send(
 	url: string,
 	init: RequestInit | undefined,
-	navigate: Navigate,
-	onMessage?: ( message: string ) => void
+	{
+		navigate,
+		onMessage,
+		undo,
+		isUndo,
+	}: {
+		navigate: Navigate;
+		onMessage?: ( message: Message ) => void;
+		undo: ( url: string ) => void;
+		isUndo?: boolean;
+	}
 ) {
-	const navigation = ++lastNavigation;
-	const response = await window.fetch( url, {
+	const navigation = startNavigation();
+	const response = await fetchAdmin( url, {
 		...init,
-		credentials: 'same-origin',
 		headers: { 'X-WP-React-Rows': '1' },
 	} );
 	const html = await response.text();
@@ -380,9 +556,6 @@ async function send(
 				__( 'Something went wrong. Reload the page and try again.' )
 		);
 	}
-	if ( navigation !== lastNavigation ) {
-		return;
-	}
 	// Without the arguments for the notice.
 	const canonical = source
 		.getElementById( 'wp-admin-canonical' )
@@ -391,6 +564,18 @@ async function send(
 		? getPath( canonical || response.url )
 		: currentPath;
 	const isSame = isSameScreen( path );
+	const isActual = navigation === lastNavigation;
+	// The notices of this screen go away with it.
+	if ( screen && onMessage && ( isSame || isUndo || ! isActual ) ) {
+		takeMessages( screen, path, undo ).forEach( onMessage );
+	}
+	if ( ! isActual ) {
+		return;
+	}
+	if ( isUndo && ! isSame ) {
+		refreshScreen();
+		return;
+	}
 	if (
 		! screen ||
 		( ! isSame &&
@@ -404,22 +589,12 @@ async function send(
 	}
 
 	updateSettingsTime( source );
-	for ( const notice of screen.notices.flatMap( ( node ) =>
-		node instanceof Element
-			? Array.from( node.querySelectorAll( '.notice-success, .updated' ) )
-			: []
-	) ) {
-		const text = notice.textContent?.trim();
-		if ( onMessage && text && ! notice.querySelector( 'a, input' ) ) {
-			onMessage( text );
-			notice.remove();
-		}
-	}
 	await preloadScripts( screen.scripts );
 	const answer = visit( path, screen, Date.now() + 1 );
 	if ( isSame && screen.kind !== 'page' ) {
 		update = answer;
 	}
+	const shown = new Promise< void >( ( resolve ) => ( onShown = resolve ) );
 	navigate( path, {
 		html,
 		force: true,
@@ -427,6 +602,7 @@ async function send(
 		loadingAnimation: false,
 		screenReaderAnnouncement: false,
 	} );
+	await shown;
 }
 
 /**
@@ -458,6 +634,40 @@ async function refreshOldScreen( navigate: Navigate ) {
 			screenReaderAnnouncement: false,
 		} );
 	}
+}
+
+/** Shows a new version of the current screen, because something changed that can be on it. */
+export function refreshScreen() {
+	if ( currentScreen && showPage ) {
+		currentScreen.time = 0;
+		void refreshOldScreen( showPage );
+	}
+}
+
+/**
+ * Loads all parts of the current screen, and shows them. The scripts of the screen wait
+ * for that, because they can work with these parts.
+ */
+async function completeScreen() {
+	const path = currentPath;
+	const screen = currentScreen;
+	const isActual = () => currentScreen === screen && currentPath === path;
+	const html = await loadScreen( path, isActual, true );
+	if ( ! isActual() ) {
+		return;
+	}
+	if ( ! html || ! showPage ) {
+		window.location.reload();
+		return;
+	}
+	completion = visited.get( path );
+	showPage( path, {
+		html,
+		force: true,
+		replace: true,
+		loadingAnimation: false,
+		screenReaderAnnouncement: false,
+	} );
 }
 
 /**
@@ -539,10 +749,10 @@ function listenToLinks( openPath: ( path: string ) => void ) {
  * Makes the page around the app the one of the screen that the router shows now, and
  * starts the scripts of the screen.
  *
- * @param path The path.
- * @param html The markup of the classic screen in it.
+ * @param path  The path.
+ * @param parts The markup of the classic screen in it, by the name of the part.
  */
-function showCurrentScreen( path: string, html: string ) {
+function showCurrentScreen( path: string, parts: Record< string, string > ) {
 	const screen = visited.get( path );
 	const previous = currentScreen;
 	if ( ! screen || ! previous || screen === previous ) {
@@ -550,15 +760,19 @@ function showCurrentScreen( path: string, html: string ) {
 	}
 	const isUpdate =
 		screen === update || ( screen.kind === 'list' && isSameScreen( path ) );
+	const isCompletion = screen === completion;
 	const isNewPath = path !== currentPath;
+	onShown?.();
 	currentScreen = screen;
 	currentPath = path;
-	showServerHtml( html, isUpdate );
+	showServerHtml( parts, isUpdate || isCompletion );
 	if ( isUpdate ) {
 		showScreen( screen, previous );
 		return;
 	}
-	releaseScripts( previous );
+	if ( ! previous.isPartial ) {
+		releaseScripts( previous );
+	}
 	showScreen( screen, previous );
 	if ( isNewPath ) {
 		document.querySelector( '.admin-app__page' )?.scrollTo( 0, 0 );
@@ -566,6 +780,14 @@ function showCurrentScreen( path: string, html: string ) {
 	if ( findBlockingScript( screen, previous ) ) {
 		// It was open before, and the user went back to it.
 		window.location.reload();
+		return;
+	}
+	if (
+		screen.isPartial ||
+		// The user went back to it, and something changed since then.
+		( ! screen.isDrawn && screen.time <= changeTime )
+	) {
+		void completeScreen();
 		return;
 	}
 	void runScripts( screen, () => currentScreen === screen ).then( () => {
@@ -594,7 +816,7 @@ function showCurrentScreen( path: string, html: string ) {
  */
 export function useAdminNavigation(
 	data: ScreenData,
-	{ onMessage }: { onMessage?: ( message: string ) => void } = {}
+	{ onMessage }: { onMessage?: ( message: string | Message ) => void } = {}
 ) {
 	const { url, isPending, navigate } = useNavigation();
 	const [ isLoading, startLoading ] = useTransition();
@@ -605,41 +827,79 @@ export function useAdminNavigation(
 		[ navigate ]
 	);
 
-	const submit = useCallback(
-		( run: ( sendRequest: Send ) => Promise< void > ) =>
-			new Promise< void >( ( resolve ) =>
+	const [ submit, undo ] = useMemo( () => {
+		/**
+		 * Says whether it worked.
+		 * @param run
+		 * @param isUndo
+		 */
+		const sendWith = (
+			run: ( sendRequest: Send ) => Promise< void >,
+			isUndo?: boolean
+		) =>
+			new Promise< boolean >( ( resolve ) =>
 				startLoading( async () => {
 					try {
-						await run( ( href, init ) =>
-							send( href, init, navigate, onMessage )
+						await run( ( href, init, showUndo ) =>
+							send( href, init, {
+								navigate,
+								onMessage,
+								undo: ( undoUrl ) =>
+									takeBack( undoUrl, showUndo ),
+								isUndo,
+							} )
 						);
+						resolve( true );
 					} catch ( error ) {
 						onMessage?.( ( error as Error ).message );
+						resolve( false );
 					}
-					resolve();
 				} )
-			),
-		[ navigate, onMessage ]
-	);
+			);
+		const takeBack = ( href: string, showUndo?: () => void ) => {
+			const path = new URL( href ).searchParams.get( '_wp_http_referer' );
+			return void sendWith( ( sendRequest ) => {
+				// Another page has other items.
+				if ( path === currentPath ) {
+					showUndo?.();
+				}
+				return inOrder( () => sendRequest( href ) );
+			}, true );
+		};
+		return [
+			( run: ( sendRequest: Send ) => Promise< void > ) =>
+				sendWith( run ),
+			takeBack,
+		];
+	}, [ navigate, onMessage ] );
 
 	// Before the browser paints the new screen.
 	useLayoutEffect( () => {
 		start();
 		enableScriptStyles();
-		showCurrentScreen( getPath( url ), data.html ?? '' );
-	}, [ url, data ] );
+		showPage = navigate;
+		showCurrentScreen( getPath( url ), {
+			'': data.html ?? '',
+			...data.parts,
+		} );
+	}, [ url, data, navigate ] );
 
 	useEffect( () => {
 		void refreshOldScreen( navigate );
 	}, [ url, navigate ] );
 
 	useEffect( () => {
-		const onPopState = () => void ++lastNavigation;
+		const onPopState = () => void startNavigation();
 		window.addEventListener( 'popstate', onPopState );
 		return () => window.removeEventListener( 'popstate', onPopState );
 	}, [] );
 
 	useEffect( () => listenToLinks( openUrl ), [ openUrl ] );
 
-	return { navigate: openUrl, submit, isNavigating: isLoading || isPending };
+	return {
+		navigate: openUrl,
+		submit,
+		undo,
+		isNavigating: isLoading || isPending,
+	};
 }

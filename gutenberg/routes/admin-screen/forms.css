@@ -1,0 +1,333 @@
+/* The details of forms. Their sections are in `style.css`. */
+
+/* The line at the first section would repeat the one of the header. */
+.admin-app__section:first-child {
+	padding-block-start: calc(var(--wpds-dimension-padding-2xl) + var(--wpds-dimension-padding-md));
+}
+
+.admin-app__person + .admin-app__section {
+	border: 0;
+}
+
+/* The bar that saves. */
+
+.admin-app__form-status {
+	margin-inline-end: auto;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+.admin-app__form-status:empty {
+	display: none;
+}
+
+.admin-app__form-footer .button-primary {
+	min-width: 100px;
+	margin: 0;
+	text-align: center;
+}
+
+.admin-app .admin-app__form-footer .button-primary[aria-disabled="true"],
+.admin-app .admin-app__form-footer .button-primary[aria-disabled="true"]:is(:hover, :active) {
+	border-color: var(--wp-admin-theme-color);
+	/* The look of a disabled button in the components of WordPress. */
+	background: var(--wp-admin-theme-color) !important;
+	color: rgba(255, 255, 255, 0.4) !important;
+	cursor: default;
+}
+
+/* The user of the form. */
+
+.admin-app__person {
+	display: flex;
+	gap: var(--wpds-dimension-gap-lg);
+	align-items: center;
+	padding-block: var(--wpds-dimension-padding-2xl) var(--wpds-dimension-padding-xl);
+}
+
+.admin-app__person img {
+	width: 64px;
+	height: 64px;
+	border-radius: 50%;
+	object-fit: cover;
+}
+
+.admin-app__person p {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.admin-app__person .admin-app__person-name {
+	font-size: var(--wpds-typography-font-size-lg);
+	font-weight: 500;
+	line-height: var(--wpds-typography-line-height-sm);
+}
+
+.admin-app__person .admin-app__person-login {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-size: var(--wpds-typography-font-size-sm);
+}
+
+/* The picture is at the top. */
+.admin-app__sections:has(.admin-app__person img) .user-profile-picture .avatar {
+	display: none;
+}
+
+/* The fields. */
+
+.admin-app .admin-app__section-fields tr > :is(th, td),
+.admin-app .admin-app__section-fields :is(th label, td label, .admin-app__value) {
+	font-size: var(--wpds-typography-font-size-md);
+}
+
+/* The ID is because the classic forms have styles by their ID. */
+#wp-admin-app .admin-app__section-fields :is(input:is([type="text"], [type="email"], [type="url"], [type="tel"], [type="number"], [type="password"]), select) {
+	min-height: 40px;
+	padding-inline-start: var(--wpds-dimension-padding-md);
+	font-size: var(--wpds-typography-font-size-md);
+}
+
+#wp-admin-app .admin-app__section-fields textarea {
+	padding: var(--wpds-dimension-padding-sm) var(--wpds-dimension-padding-md);
+	font-size: var(--wpds-typography-font-size-md);
+}
+
+#wp-admin-app .admin-app__section-fields input:is([type="email"], [type="url"]) {
+	padding-inline-start: 40px;
+	background-repeat: no-repeat;
+	/* Addresses are from left to right in all languages. */
+	/*rtl:ignore*/
+	background-position: 8px center;
+	background-size: 24px;
+	font-family: inherit;
+}
+
+#wp-admin-app .admin-app__section-fields input[type="email"] {
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231e1e1e' stroke-width='1.5'%3E%3Cpath d='M20.25 8.5V7C20.25 6.30964 19.6904 5.75 19 5.75H5C4.30964 5.75 3.75 6.30964 3.75 7V8.5M20.25 8.5V17C20.25 17.6904 19.6904 18.25 19 18.25H5C4.30964 18.25 3.75 17.6904 3.75 17V8.5M20.25 8.5L12 14.5L3.75 8.5'/%3E%3C/svg%3E");
+}
+
+#wp-admin-app .admin-app__section-fields input[type="url"] {
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231e1e1e' stroke-width='1.5'%3E%3Cpath d='M9.5 12L14.5 12M10 7.75H8.25C5.90279 7.75 4 9.65279 4 12C4 14.3472 5.90279 16.25 8.25 16.25H10M14 16.25H15.75C18.0972 16.25 20 14.3472 20 12C20 9.65279 18.0972 7.75 15.75 7.75L14 7.75'/%3E%3C/svg%3E");
+}
+
+/* On a phone, the classic form shows all fields as blocks. */
+#wp-admin-app .admin-app__section-fields input[hidden] {
+	display: none;
+}
+
+/* The gap between the rows is enough. */
+.admin-app .admin-app__section-fields td fieldset .admin-app__toggle-label {
+	padding: 0;
+}
+
+.admin-app .admin-app__section-fields .admin-app__value {
+	line-height: var(--wpds-typography-line-height-sm);
+	overflow-wrap: anywhere;
+}
+
+/* What a choice means, such as the address that a permalink structure makes. */
+.admin-app .admin-app__section-fields fieldset > label:has(input) + .description {
+	margin: 0 0 var(--wpds-dimension-gap-sm);
+	padding-inline-start: 24px;
+}
+
+.admin-app .admin-app__section-fields .description code {
+	padding: 0;
+	background: none;
+	color: inherit;
+	font-family: inherit;
+	font-size: inherit;
+	overflow-wrap: anywhere;
+}
+
+@media (max-width: 782px) {
+	/* The choices are larger. */
+	.admin-app .admin-app__section-fields fieldset > label:has(input) + .description {
+		padding-inline-start: 33px;
+	}
+
+	/* iOS zooms into a field with smaller text. */
+	#wp-admin-app .admin-app__section-fields :is(input, select, textarea) {
+		font-size: 16px;
+	}
+}
+
+/* The icon of the site, and how it looks in a tab. Both also show before there is one. */
+
+.admin-app__section-fields .form-table > tbody > .site-icon-section > td {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-md);
+	align-items: center;
+}
+
+.admin-app__section-fields .site-icon-section .description {
+	flex-basis: 100%;
+}
+
+.admin-app .admin-app__section-fields .site-icon-section .description {
+	margin-block-start: 0;
+}
+
+.admin-app__section-fields .site-icon-preview.settings,
+.admin-app__section-fields .site-icon-preview .direction-wrap {
+	display: flex;
+	gap: var(--wpds-dimension-gap-md);
+	align-items: center;
+	overflow: visible;
+	width: auto;
+	max-width: 100%;
+	height: auto;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	direction: inherit;
+}
+
+.admin-app__section-fields .site-icon-preview::after,
+.admin-app__section-fields .site-icon-preview .browser-buttons,
+.admin-app__section-fields .site-icon-preview .close-button {
+	display: none;
+}
+
+.admin-app__section-fields .site-icon-preview .app-icon-preview {
+	box-sizing: border-box;
+	width: 64px;
+	height: 64px;
+	border: 1px solid var(--wpds-color-stroke-surface-neutral);
+	border-radius: var(--wpds-border-radius-xl);
+	background: var(--wpds-color-background-surface-neutral-weak);
+	box-shadow: none;
+	object-fit: cover;
+}
+
+.admin-app__section-fields .site-icon-preview .site-icon-preview-browser {
+	flex: 0 1 auto;
+	min-width: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	box-shadow: none;
+}
+
+.admin-app__section-fields .site-icon-preview .site-icon-preview-tab {
+	display: flex;
+	flex: 0 1 auto;
+	gap: var(--wpds-dimension-gap-sm);
+	min-width: 0;
+	max-width: 200px;
+	padding: 10px var(--wpds-dimension-padding-md);
+	border-radius: 0;
+	border-start-start-radius: var(--wpds-border-radius-md);
+	border-start-end-radius: var(--wpds-border-radius-md);
+	background: var(--wpds-color-background-surface-neutral-weak);
+	box-shadow: none;
+}
+
+.admin-app__section-fields .site-icon-preview .browser-icon-preview {
+	box-sizing: border-box;
+	flex: none;
+	width: 16px;
+	height: 16px;
+	border-radius: var(--wpds-border-radius-sm);
+	box-shadow: none;
+}
+
+.admin-app__section-fields .site-icon-preview .site-icon-preview-site-title {
+	color: var(--wpds-color-foreground-content-neutral);
+	font-size: var(--wpds-typography-font-size-sm);
+	font-weight: 400;
+	line-height: 16px;
+}
+
+/* Without an icon. The images have no address then, or the one of the icon that was removed. */
+.admin-app__section-fields .site-icon-preview.hidden img {
+	border: 1px solid var(--wpds-color-stroke-surface-neutral);
+	content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/%3E");
+}
+
+.admin-app__section-fields .site-icon-action-buttons .button {
+	min-height: 40px;
+	padding: 0 var(--wpds-dimension-padding-lg);
+	font-size: var(--wpds-typography-font-size-md);
+	line-height: 2;
+}
+
+/* The color schemes. */
+
+.admin-app__section-fields #color-picker {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+	gap: var(--wpds-dimension-gap-md);
+}
+
+.admin-app__section-fields #color-picker .color-option {
+	display: grid;
+	gap: var(--wpds-dimension-gap-sm);
+	position: relative;
+	width: auto;
+	margin: 0;
+	padding: var(--wpds-dimension-padding-sm);
+	border: 1px solid var(--wpds-color-stroke-surface-neutral);
+	border-radius: var(--wpds-border-radius-md);
+	background: none;
+}
+
+.admin-app__section-fields #color-picker .color-option:hover {
+	border-color: var(--wpds-color-stroke-surface-neutral-strong);
+}
+
+.admin-app__section-fields #color-picker .color-option:has(:checked) {
+	border-color: var(--wp-admin-theme-color);
+	box-shadow: inset 0 0 0 1px var(--wp-admin-theme-color);
+}
+
+.admin-app__section-fields #color-picker .color-option:has(:focus-visible) {
+	outline: 2px solid var(--wp-admin-theme-color);
+	outline-offset: 2px;
+}
+
+.admin-app__section-fields #color-picker .color-option input {
+	position: absolute;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.admin-app__section-fields #color-picker .color-option label {
+	margin: 0;
+	line-height: var(--wpds-typography-line-height-sm);
+}
+
+.admin-app__section-fields #color-picker .color-palette {
+	display: flex;
+	grid-row: 1;
+	overflow: hidden;
+	margin: 0;
+	border-radius: var(--wpds-border-radius-sm);
+	box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+
+.admin-app__section-fields #color-picker .color-palette-shade {
+	flex: 1;
+	height: 32px;
+}
+
+.admin-app__section-fields #color-picker .color-palette-shade:first-child {
+	flex: 2;
+}
+
+/* The privacy settings. */
+
+.admin-app .admin-app__form.privacy-settings-body {
+	max-width: none;
+	margin: 0;
+}
+
+.admin-app .admin-app__form.privacy-settings-body :is(form, .button) {
+	margin: 0;
+}
+
+/* The links to the page. */
+.admin-app__form.privacy-settings-body td > strong {
+	font-weight: inherit;
+}

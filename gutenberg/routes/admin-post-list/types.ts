@@ -13,12 +13,16 @@ export interface ListSearch {
 	paged?: string;
 	/** The slug of a registered view that the arguments above cannot open. */
 	view?: string;
+	/** The ID of the post in the preview. */
+	post?: string;
 }
 
 /** A part of a view, on top of another one. */
 export type ViewOverrides = Partial< Omit< View, 'type' | 'layout' > > & {
 	type?: View[ 'type' ];
 	layout?: Record< string, unknown >;
+	/** The columns of the table, while the list with the preview is open. */
+	tableFields?: string[];
 };
 
 export interface ViewListEntry {
@@ -76,7 +80,9 @@ export interface Screen extends ScreenData {
 	/** Proves to the server functions that the screen sent the request. */
 	nonce: string;
 	userId: number;
-	labels: Record< 'views' | 'notFound', string >;
+	labels: Record< 'views' | 'notFound' | 'search', string >;
+	/** Whether the site has a page for each post. */
+	hasPreview: boolean;
 	search: ListSearch;
 	defaultView: View;
 	defaultLayouts?: SupportedLayouts;
@@ -137,6 +143,8 @@ export type Item = Pick<
 	| 'id'
 	| 'title'
 	| 'level'
+	| 'status'
+	| 'states'
 	| 'actions'
 	| 'link'
 	| 'revisions'
@@ -152,8 +160,6 @@ export interface ActionResult {
 
 /** What `wp_admin_app_get_quick_edit()` returns. */
 export interface QuickEditData {
-	postType: string;
-	nonce: string;
 	/** The posts. With more than one, it is a bulk edit. */
 	ids: number[];
 	/** The values of the post, as the REST API has them. */

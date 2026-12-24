@@ -6,8 +6,12 @@ import { ServerHtml } from './server-html';
 import { getNavigation } from './tabs';
 import type { Screen } from './types';
 import { useForms } from './use-forms';
-/* eslint-disable-next-line @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
+/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
 import './style.css';
+import './forms.css';
+import './content.css';
+import './core-pages.css';
+/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 /**
  * A screen without a list, such as a form. PHP has put its fields into sections.
@@ -18,11 +22,14 @@ import './style.css';
 export function ContentScreen( { screen }: { screen: Screen } ) {
 	const admin = useAdminScreen( screen );
 	const ref = useRef< HTMLDivElement >( null );
-	useForms( ref, screen, admin.submit );
+	useForms( ref, screen, admin );
 
 	return (
 		<AdminScreen admin={ admin } navigation={ getNavigation( screen ) }>
-			<div ref={ ref } className="admin-app__content">
+			<div
+				ref={ ref }
+				className={ `admin-app__content is-${ screen.kind }` }
+			>
 				<ServerHtml html={ screen.html } />
 			</div>
 		</AdminScreen>

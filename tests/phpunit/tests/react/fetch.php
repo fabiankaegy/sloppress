@@ -18,8 +18,6 @@ use function WordPress\React\fetch;
  *
  * @group react
  * @group http
- *
- * @requires PHP 8.4
  * @requires extension curl
  *
  * @covers WordPress\React\Api\Http

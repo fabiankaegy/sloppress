@@ -1,0 +1,381 @@
+/**
+ * External dependencies
+ */
+import { randomUUID } from 'node:crypto';
+
+/**
+ * Internal dependencies
+ */
+import { test, expect } from '../fixtures';
+import { addPagePlugin } from '../fixtures/page-plugin';
+
+const getApp = ( page ) => page.locator( '#wp-admin-app' );
+
+const row = ( page, text ) =>
+	getApp( page ).getByRole( 'row' ).filter( { hasText: text } );
+
+const tab = ( page, name ) =>
+	getApp( page )
+		.getByRole( 'navigation' )
+		.getByRole( 'link', { name, exact: true } );
+
+/** The button that has the focus after a change, so that people who use the keyboard can go on. */
+const actionsButton = ( page, text ) =>
+	row( page, text ).getByRole( 'button', { name: 'Actions', exact: true } );
+
+const snackbar = ( page, text ) =>
+	page.getByTestId( 'snackbar' ).filter( { hasText: text } );
+
+const runAction = async ( page, text, name ) => {
+	await row( page, text ).hover();
+	await actionsButton( page, text ).click();
+	await page
+		.getByRole( 'menuitem', { name: new RegExp( `^${ name }…?$` ) } )
+		.click();
+};
+
+/** Moves a post to the Trash, and confirms it. */
+const trashPost = async ( page, title ) => {
+	await runAction( page, title, 'Trash' );
+	await page
+		.getByRole( 'dialog' )
+		.getByRole( 'button', { name: 'Trash' } )
+		.click();
+};
+
+const isServerFunction = ( request ) =>
+	'x-wp-react-function' in request.headers();
+
+const isCommentAction = ( request ) =>
+	/\/comment\.php\?|doaction=undo/.test( request.url() );
+
+const isPostUndo = ( request ) => /action=untrash/.test( request.url() );
+
+/**
+ * Lets some requests wait, to see what the screen shows until the answer is there.
+ *
+ * @param {Object}   page    The page.
+ * @param {Function} isMatch Whether a request has to wait.
+ * @return {Promise<Function>} Sends them.
+ */
+async function holdRequests( page, isMatch ) {
+	let release;
+	const released = new Promise( ( resolve ) => ( release = resolve ) );
+	await page.route( '**/wp-admin/**', async ( route ) => {
+		if ( isMatch( route.request() ) ) {
+			await released;
+		}
+		await route.continue();
+	} );
+	return release;
+}
+
+test.use( { extraHTTPHeaders: {} } );
+
+test.describe( 'Changes in the lists of the admin app', () => {
+	/**
+	 * Creates posts, and opens the list with only these.
+	 *
+	 * @param {Object}   fixtures The fixtures.
+	 * @param {string[]} statuses The status of each post.
+	 * @return {Promise<Object[]>} The posts, with their `title`.
+	 */
+	const openPosts = async ( { admin, postFactory }, statuses ) => {
+		const name = `Change ${ randomUUID() }`;
+		const posts = [];
+		for ( const status of statuses ) {
+			const title = `${ name } ${ posts.length }`;
+			posts.push( {
+				...( await postFactory.create( { title, status } ) ),
+				title,
+			} );
+		}
+		await admin.visitAdminPage(
+			'edit.php',
+			new URLSearchParams( { posts_list: 'app', s: name } ).toString()
+		);
+		return posts;
+	};
+
+	const getPost = ( requestUtils, { id } ) =>
+		requestUtils.rest( {
+			path: `/wp/v2/posts/${ id }`,
+			params: { context: 'edit' },
+		} );
+
+	/** Creates a post with a comment that waits for approval, and opens its comments. */
+	const openComment = async ( {
+		admin,
+		page,
+		postFactory,
+		requestUtils,
+	} ) => {
+		const post = await postFactory.create( {
+			title: postFactory.uniqueTitle( 'With a comment' ),
+			status: 'publish',
+		} );
+		const text = `Comment ${ randomUUID() }`;
+		await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/comments',
+			data: {
+				post: post.id,
+				content: text,
+				status: 'hold',
+				author_name: 'Reader',
+				author_email: 'reader@example.org',
+			},
+		} );
+		await admin.visitAdminPage( 'edit-comments.php', `p=${ post.id }` );
+		await expect( row( page, text ) ).toContainText( 'Pending' );
+		return text;
+	};
+
+	test( 'moves posts to the Trash at once, and takes it back', async ( {
+		admin,
+		page,
+		postFactory,
+		requestUtils,
+	} ) => {
+		const [ first, second, third ] = await openPosts(
+			{ admin, postFactory },
+			[ 'publish', 'draft', 'draft' ]
+		);
+		const getTrash = async () =>
+			Number(
+				await getApp( page )
+					.getByRole( 'link', { name: /^Trash \d+$/ } )
+					.textContent()
+					.then( ( text ) => text.replace( /\D/g, '' ) )
+					.catch( () => 0 )
+			);
+
+		// The first one makes sure that there is a tab for the Trash.
+		await trashPost( page, second.title );
+		await expect( snackbar( page, 'moved to the trash' ) ).toBeVisible();
+		const trashed = await getTrash();
+
+		const release = await holdRequests( page, isServerFunction );
+		await trashPost( page, first.title );
+		await expect( row( page, first.title ) ).toHaveCount( 0 );
+		await expect( tab( page, `Trash ${ trashed + 1 }` ) ).toBeVisible();
+		await expect( actionsButton( page, third.title ) ).toBeFocused();
+		release();
+
+		const message = snackbar( page, first.title );
+		const undoButton = message.getByRole( 'button', { name: 'Undo' } );
+		await expect( undoButton ).toBeVisible();
+		const releaseUndo = await holdRequests( page, isPostUndo );
+		await undoButton.click();
+		await expect( row( page, first.title ) ).toBeVisible();
+		await expect( actionsButton( page, first.title ) ).toBeFocused();
+		releaseUndo();
+		await expect(
+			snackbar( page, '1 post restored from the Trash.' )
+		).toBeVisible();
+		await expect( tab( page, `Trash ${ trashed }` ) ).toBeVisible();
+		// With the status that it had.
+		expect( ( await getPost( requestUtils, first ) ).status ).toBe(
+			'publish'
+		);
+	} );
+
+	test( 'takes a change back when it does not work', async ( {
+		admin,
+		page,
+		postFactory,
+		requestUtils,
+	} ) => {
+		const [ post, gone ] = await openPosts( { admin, postFactory }, [
+			'publish',
+			'publish',
+		] );
+
+		await page.context().setOffline( true );
+		await trashPost( page, post.title );
+		await expect(
+			snackbar( page, 'The server could not be reached.' )
+		).toBeVisible();
+		await expect( row( page, post.title ) ).toBeVisible();
+		await page.context().setOffline( false );
+
+		// Someone deleted it in another tab.
+		await requestUtils.rest( {
+			method: 'DELETE',
+			path: `/wp/v2/posts/${ gone.id }`,
+			params: { force: true },
+		} );
+		await trashPost( page, gone.title );
+		await expect(
+			snackbar( page, 'you are not allowed to do that' )
+		).toBeVisible();
+		await expect( row( page, gone.title ) ).toHaveCount( 0 );
+		await expect( row( page, post.title ) ).toBeVisible();
+	} );
+
+	test( 'works again after the page was out of date', async ( {
+		admin,
+		page,
+		postFactory,
+		muPlugin,
+		requestUtils,
+	} ) => {
+		const [ post ] = await openPosts( { admin, postFactory }, [
+			'publish',
+		] );
+		// Another length of the periods makes all nonces from before invalid.
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_nonces',
+			`add_filter( 'nonce_life', fn() => 5 * DAY_IN_SECONDS );`
+		);
+		await trashPost( page, post.title );
+		await expect( snackbar( page, 'was out of date' ) ).toBeVisible();
+		await expect( row( page, post.title ) ).toBeVisible();
+		expect( ( await getPost( requestUtils, post ) ).status ).toBe(
+			'publish'
+		);
+
+		// The answer had the current version.
+		await trashPost( page, post.title );
+		await expect( snackbar( page, 'moved to the trash' ) ).toBeVisible();
+		await expect( row( page, post.title ) ).toHaveCount( 0 );
+	} );
+
+	test( 'shows a quick edit at once, and keeps it when it does not work', async ( {
+		admin,
+		page,
+		postFactory,
+		requestUtils,
+	} ) => {
+		const [ post ] = await openPosts( { admin, postFactory }, [ 'draft' ] );
+		await row( page, post.title ).hover();
+		await row( page, post.title )
+			.getByRole( 'button', { name: 'Quick edit' } )
+			.click();
+		const dialog = page.getByRole( 'dialog' );
+		const title = `${ post.title } renamed`;
+		await dialog.getByRole( 'textbox', { name: 'Title' } ).fill( title );
+
+		await page.context().setOffline( true );
+		await dialog.getByRole( 'button', { name: 'Save' } ).click();
+		await expect( dialog ).toContainText(
+			'The server could not be reached.'
+		);
+		await expect(
+			dialog.getByRole( 'textbox', { name: 'Title' } )
+		).toHaveValue( title );
+		await page.context().setOffline( false );
+
+		const release = await holdRequests( page, isServerFunction );
+		await dialog.getByRole( 'button', { name: 'Save' } ).click();
+		await expect( dialog ).toBeHidden();
+		await expect(
+			getApp( page ).getByRole( 'link', { name: title } )
+		).toBeVisible();
+		await expect( actionsButton( page, title ) ).toBeFocused();
+		release();
+		await expect( snackbar( page, '1 item updated.' ) ).toBeVisible();
+		expect( ( await getPost( requestUtils, post ) ).title.raw ).toBe(
+			title
+		);
+	} );
+
+	test( 'keeps a change when someone leaves before the answer', async ( {
+		admin,
+		page,
+		postFactory,
+		requestUtils,
+	} ) => {
+		const [ post, other ] = await openPosts( { admin, postFactory }, [
+			'publish',
+			'publish',
+		] );
+		await page.evaluate( () => ( window.isSameDocument = true ) );
+		const release = await holdRequests( page, isServerFunction );
+		await trashPost( page, post.title );
+		await expect( row( page, post.title ) ).toHaveCount( 0 );
+		await page
+			.locator( '#adminmenu' )
+			.getByRole( 'link', { name: 'Users', exact: true } )
+			.click();
+		release();
+		await expect(
+			getApp( page ).getByRole( 'heading', { name: 'Users', level: 1 } )
+		).toBeVisible();
+		const message = snackbar( page, post.title );
+		await expect( message ).toBeVisible();
+
+		await page.goBack();
+		await expect( row( page, other.title ) ).toBeVisible();
+		await expect( row( page, post.title ) ).toHaveCount( 0 );
+		await page.goForward();
+
+		// The way back works from another screen, too, and stays there.
+		await message.getByRole( 'button', { name: 'Undo' } ).click();
+		await expect(
+			snackbar( page, '1 post restored from the Trash.' )
+		).toBeVisible();
+		await expect(
+			getApp( page ).getByRole( 'heading', { name: 'Users', level: 1 } )
+		).toBeVisible();
+		expect( ( await getPost( requestUtils, post ) ).status ).toBe(
+			'publish'
+		);
+		await page.goBack();
+		await expect( row( page, post.title ) ).toBeVisible();
+		expect( await page.evaluate( () => window.isSameDocument ) ).toBe(
+			true
+		);
+	} );
+
+	test( 'moderates comments at once, and takes it back', async ( {
+		admin,
+		page,
+		postFactory,
+		requestUtils,
+	} ) => {
+		const text = await openComment( {
+			admin,
+			page,
+			postFactory,
+			requestUtils,
+		} );
+		const release = await holdRequests( page, isCommentAction );
+		await runAction( page, text, 'Approve' );
+		await expect( row( page, text ) ).toContainText( 'Approved' );
+		// The server gets this one after the first.
+		await runAction( page, text, 'Trash' );
+		await expect( row( page, text ) ).toHaveCount( 0 );
+		release();
+
+		const undoButton = snackbar(
+			page,
+			'1 comment moved to the Trash.'
+		).getByRole( 'button', { name: 'Undo' } );
+		await expect( undoButton ).toBeVisible();
+		const releaseUndo = await holdRequests( page, isCommentAction );
+		await undoButton.click();
+		await expect( row( page, text ) ).toContainText( 'Approved' );
+		releaseUndo();
+		await expect(
+			snackbar( page, '1 comment restored from the Trash.' )
+		).toBeVisible();
+
+		// The nonce in the link is not valid any more.
+		await page.route( '**/comment.php?**', ( route ) =>
+			route.continue( {
+				url: route
+					.request()
+					.url()
+					.replace( /_wpnonce=\w+/, '_wpnonce=no' ),
+			} )
+		);
+		await runAction( page, text, 'Unapprove' );
+		await expect(
+			snackbar( page, 'The link you followed has expired.' )
+		).toBeVisible();
+		await expect( row( page, text ) ).toContainText( 'Approved' );
+	} );
+} );

@@ -55,6 +55,9 @@ const HANDLED_CODE =
 const CONTENT_FILE =
 	/\/wp-admin\/js\/(?!common|svg-painter)|\/(plupload\/handlers|media-grid)(\.min)?\.js/;
 
+/** The packages of WordPress, and what they need. */
+const LIBRARY_FILE = /\/wp-includes\/js\/dist\//;
+
 /** The scripts in the markup of a screen that have not run. */
 const CONTENT_SCRIPTS = '.admin-app__server-html script:not([data-ran])';
 
@@ -82,21 +85,40 @@ const isCoreFile = ( { src }: HTMLScriptElement ) =>
 const isModule = ( script: HTMLScriptElement ) => script.type === 'module';
 
 /**
- * Returns what a script is recognized by. That is its code, when it has no ID. Many
- * plugins print the same script on every screen, with the URL of the page in it.
+ * Returns the code of a script without its strings and numbers. Many plugins print the
+ * same script on every screen, with the URL of the page in it.
  *
  * @param script The script.
- * @return The ID, or the code without its strings and numbers.
  */
-function getKey( script: HTMLScriptElement ) {
+const getCode = ( script: HTMLScriptElement ) =>
+	( script.textContent ?? '' )
+		.replace( /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g, '""' )
+		.replace( /\d+/g, '0' )
+		.replace( /\s+/g, ' ' )
+		.trim();
+
+/**
+ * Returns what a script is recognized by: its ID, or else its file or its code.
+ *
+ * @param script The script.
+ */
+const getKey = ( script: HTMLScriptElement ) =>
+	script.id || script.src || getCode( script );
+
+/**
+ * Checks whether a script sets up a library of WordPress. The library stays on the page,
+ * so that can only happen once. Lodash gives `_` back to Underscore, for example.
+ *
+ * @param script    The script.
+ * @param script.id
+ */
+function isLibraryCode( script: HTMLScriptElement ) {
+	const file = script.id.match(
+		/^(.+-js)-(before|after|translations)$/
+	)?.[ 1 ];
+	const library = file && document.getElementById( file );
 	return (
-		script.id ||
-		script.src ||
-		( script.textContent ?? '' )
-			.replace( /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g, '""' )
-			.replace( /\d+/g, '0' )
-			.replace( /\s+/g, ' ' )
-			.trim()
+		library instanceof HTMLScriptElement && LIBRARY_FILE.test( library.src )
 	);
 }
 
@@ -191,6 +213,9 @@ export function rememberScripts( screen: ScriptScreen ) {
 function isContentScript( script: HTMLScriptElement ) {
 	if ( isCoreFile( script ) ) {
 		return CONTENT_FILE.test( script.src );
+	}
+	if ( isLibraryCode( script ) ) {
+		return false;
 	}
 	const files = getKnownFiles();
 	const key = getKey( script );
@@ -386,9 +411,14 @@ export async function runScripts(
 				await run( script, ( copy ) => document.body.append( copy ) );
 			} else if (
 				current &&
-				// The data for this screen, such as of `wp_localize_script()`.
-				( script.id.endsWith( '-js-extra' ) || ! isCode( script ) ) &&
-				current.textContent !== script.textContent
+				current.textContent !== script.textContent &&
+				// The data for this screen, such as of `wp_localize_script()`, or other
+				// code with the same ID.
+				( script.id.endsWith( '-js-extra' ) ||
+					! isCode( script ) ||
+					( getCode( current as HTMLScriptElement ) !==
+						getCode( script ) &&
+						! script.textContent!.includes( '.noConflict(' ) ) )
 			) {
 				await run( script, ( copy ) => current.replaceWith( copy ) );
 			}

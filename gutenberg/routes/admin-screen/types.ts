@@ -1,4 +1,9 @@
 import type { ScreenData } from '@wordpress/routes-admin-app';
+import type { FileData, Media } from '../admin-media/types';
+import type { Authorization, Options } from './core-pages/types';
+import type { Dashboard } from './dashboard/types';
+import type { Directory, Plugin } from './directory/types';
+import type { Tool } from './tools/types';
 
 export interface Column {
 	id: string;
@@ -15,6 +20,15 @@ export interface RowAction {
 	label: string;
 	html: string;
 	href: string | null;
+}
+
+/** A request of a person for their personal data. */
+export interface PrivacyRequest {
+	/** Such as `request-confirmed`. */
+	status: string;
+	nonce: string;
+	/** The number of exporters or erasers. */
+	count: number;
 }
 
 export interface Row {
@@ -34,6 +48,12 @@ export interface Row {
 	actions: Record< string, RowAction >;
 	/** For the reply to a comment. */
 	reply?: { postId: number; commentId: number; isPending: boolean };
+	/** Whether a plugin or a theme is on, and the row action that changes it. */
+	switch?: { isOn: boolean; action: string | null };
+	slug?: string;
+	request?: PrivacyRequest;
+	/** For the media library. */
+	file?: FileData;
 }
 
 export interface Filter {
@@ -47,9 +67,12 @@ export interface Filter {
 export interface ListAction {
 	id: string;
 	label: string;
-	isBulk: boolean;
+	/** The name of the bulk action that does the same with several rows. */
+	bulkId: string | null;
 	/** Whether it leads back to the list, so that it does not need a page load. */
 	isRun: boolean;
+	/** Whether scripts of plugins can listen to the control of the classic table. */
+	isClick: boolean;
 }
 
 /** The form around the table of the classic list. */
@@ -68,9 +91,13 @@ export interface Sort {
 
 /** What `wp_admin_app_read_list()` returns. */
 export interface List {
+	/** Whether the classic table is still in the page. */
+	isKept?: boolean;
+	/** What the rows are, when there are updates for them. */
+	itemType: 'plugin' | 'theme' | null;
 	columns: Column[];
 	/** The layout of columns, such as a width. */
-	styles: Record< string, { width?: string } >;
+	styles: Record< string, { width?: string; minWidth?: string } >;
 	titleField: string;
 	titleLabel: string;
 	titleOrderby: string | null;
@@ -81,6 +108,9 @@ export interface List {
 	roles: { value: string; label: string }[] | null;
 	replyNonce: string | null;
 	hasSearch: boolean;
+	searchLabel?: string | null;
+	/** How many items there are, such as "12 people". */
+	countLabel?: string;
 	empty: string;
 	totalItems: number;
 	totalPages: number;
@@ -93,16 +123,56 @@ export interface List {
 	args: Record< string, string >;
 }
 
+/** What `wp_admin_app_get_themes()` returns for each theme. */
+export interface ThemeData {
+	/** The name of the folder. */
+	id: string;
+	name: string;
+	description: string;
+	version: string;
+	author: string;
+	authorUrl: string;
+	tags: string;
+	screenshot: string;
+	parent: string;
+	isActive: boolean;
+	isAutoUpdated: boolean;
+	/** The version that is available, or an empty string. */
+	newVersion: string;
+	canUpdate: boolean;
+	/** Why it does not work here. */
+	problem: string;
+	/** The URLs, by name. */
+	actions: {
+		activate?: string;
+		customize?: string;
+		autoupdate?: string;
+		delete?: string;
+	};
+}
+
 /** What `wp_admin_app_get_screen_data()` returns. */
 export interface Screen extends ScreenData {
 	file: string;
+	/** How the app shows it. See `wp_admin_app_open()`. */
+	kind: 'list' | 'form' | 'page';
 	tabs: {
 		label: string;
 		href: string;
 		count: number | null;
 		isCurrent: boolean;
 	}[];
+	/** The query arguments of the URL. */
+	args: Record< string, string >;
 	list: List | null;
+	themes: ThemeData[] | null;
+	/** For the screens of files. */
+	media: Media | null;
+	dashboard: Dashboard | null;
+	request: Authorization | null;
+	options: Options | null;
+	directory: Directory< Plugin > | null;
+	tool: Tool | null;
 	/** The content, or what is next to the list. */
 	html: string;
 	htmlTitle: string;

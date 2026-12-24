@@ -12,7 +12,7 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 import { moreVertical, plus } from '@wordpress/icons';
 import { ThemeProvider } from '@wordpress/theme';
 import { Link } from '@wordpress/ui';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import { ADMIN_THEME_COLORS } from '../../packages/admin-ui/src/admin-theme-colors';
 import type { PanelWidth } from './panel';
 import { PanelModal, type Panel } from './panel-modal';
@@ -39,10 +39,12 @@ export interface ScreenData {
 	classicInfo?: string | null;
 	/** The main button, such as the one for a new post. */
 	primaryAction?: { label: string; url: string } | null;
-	/** The other links next to the title of the classic screen. */
-	links?: { label: string; url: string }[];
+	/** The other links next to the title of the classic screen. A button that a script listens to has no URL. */
+	links?: { label: string; url: string | null }[];
 	/** The markup of the classic screen that the app shows. */
 	html?: string;
+	/** The same for a screen that the app draws, with the markup of plugins in some places. */
+	parts?: Record< string, string > | null;
 }
 
 /** A button of the header. Those that are not primary are in the menu. */
@@ -50,10 +52,14 @@ export interface HeaderAction {
 	id: string;
 	label: string;
 	isPrimary?: boolean;
-	/** For the header, such as the plus of a button that adds something. */
-	icon?: ComponentProps< typeof WCButton >[ 'icon' ];
 	/** Whether it is the main button, for a panel. It only shows when that panel has no room. */
 	opensPanel?: boolean;
+	/** Whether it is the main button of the screen, which has a plus. */
+	variant?: 'primary';
+	/** Another icon. */
+	icon?: ReactElement;
+	/** For a button that turns something on and off. It only shows its icon. */
+	isPressed?: boolean;
 	disabled?: boolean;
 	onClick: () => void;
 }
@@ -71,6 +77,21 @@ const PANELS = {
 	'contextual-help-link': 'contextual-help-wrap',
 	'show-settings-link': 'screen-options-wrap',
 };
+
+/**
+ * Clicks a button next to the title of the classic screen, which is still in its markup.
+ *
+ * @param label The text of the button.
+ */
+function clickTitleAction( label: string ) {
+	Array.from(
+		document.querySelectorAll< HTMLElement >(
+			'.admin-app__server-html .page-title-action'
+		)
+	)
+		.find( ( { textContent } ) => textContent?.trim() === label )
+		?.click();
+}
 
 /**
  * The menu with what is less important for a screen.
@@ -186,6 +207,7 @@ export function getItemCount( shown: number, total: number ) {
  * @param props.admin      What `useAdminScreen()` returned.
  * @param props.navigation The tabs below the title. The first one always shows.
  * @param props.actions    More actions for the header.
+ * @param props.menu       A menu for the header, next to the one with what is less important.
  * @param props.count      How many items a list has, as text next to the title.
  * @param props.width      How wide the content is, next to panels.
  * @param props.panels     One or two `AdminPanel`s next to the content.
@@ -202,6 +224,7 @@ export function AdminScreen( {
 	},
 	navigation,
 	actions = [],
+	menu,
 	count,
 	width = 'fill',
 	panels,
@@ -213,18 +236,13 @@ export function AdminScreen( {
 		'items'
 	> & { items: HeaderLink[] };
 	actions?: HeaderAction[];
+	menu?: ReactNode;
 	count?: string;
 	width?: PanelWidth;
 	panels?: ReactNode;
 	children: ReactNode;
 } ) {
 	const [ panel, setPanel ] = useState< Panel | null >( null );
-	// There is one main button. Without one from PHP, it is the first action.
-	const mainAction = data.primaryAction
-		? undefined
-		: actions.find(
-				( { isPrimary, opensPanel } ) => isPrimary || opensPanel
-			);
 	const { primary } = ( ADMIN_THEME_COLORS.get( data.colorScheme ) ??
 		ADMIN_THEME_COLORS.get( 'modern' ) )!;
 	const links = navigation?.items
@@ -302,38 +320,63 @@ export function AdminScreen( {
 											( { isPrimary, opensPanel } ) =>
 												isPrimary || opensPanel
 										)
-										.map( ( action ) => (
-											<WCButton
-												key={ action.id }
-												{ ...( action.opensPanel
-													? {
-															className:
-																'admin-app__only-narrow',
-															variant: 'primary',
-															icon: plus,
-														}
-													: {
-															variant:
-																action ===
-																mainAction
-																	? 'primary'
-																	: 'secondary',
-															icon: action.icon,
-														} ) }
-												size="compact"
-												disabled={ action.disabled }
-												accessibleWhenDisabled
-												onClick={ action.onClick }
-											>
-												{ action.label }
-											</WCButton>
-										) ) }
+										.map( ( action ) => {
+											const { isPressed, opensPanel } =
+												action;
+											const isToggle =
+												isPressed !== undefined;
+											const isMain =
+												opensPanel ||
+												action.variant === 'primary';
+											return (
+												<WCButton
+													key={ action.id }
+													className={
+														opensPanel
+															? 'admin-app__only-narrow'
+															: undefined
+													}
+													variant={
+														isMain
+															? 'primary'
+															: 'secondary'
+													}
+													icon={
+														action.icon ??
+														( isMain
+															? plus
+															: undefined )
+													}
+													{ ...( isToggle && {
+														variant: undefined,
+														label: action.label,
+														isPressed,
+													} ) }
+													size="compact"
+													disabled={ action.disabled }
+													accessibleWhenDisabled
+													onClick={ action.onClick }
+												>
+													{ isToggle
+														? undefined
+														: action.label }
+												</WCButton>
+											);
+										} ) }
 									{ data.links?.map( ( { label, url } ) => (
 										<WCButton
-											key={ url }
+											key={ label }
 											variant="secondary"
 											size="compact"
-											href={ url }
+											href={ url ?? undefined }
+											onClick={
+												url
+													? undefined
+													: () =>
+															clickTitleAction(
+																label
+															)
+											}
 										>
 											{ label }
 										</WCButton>
@@ -348,6 +391,7 @@ export function AdminScreen( {
 											{ data.primaryAction.label }
 										</WCButton>
 									) }
+									{ menu }
 									<ScreenMenu
 										data={ data }
 										actions={ actions.filter(

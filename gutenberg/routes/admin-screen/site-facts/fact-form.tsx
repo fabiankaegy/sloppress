@@ -146,7 +146,7 @@ export function FactForm( {
 	return (
 		// eslint-disable-next-line jsx-a11y/no-static-element-interactions -- For the fields in it.
 		<div
-			className="admin-app__fact-form"
+			className="admin-app__site-fact-form"
 			onKeyDown={ ( event ) => {
 				if ( event.key === 'Escape' && ! event.defaultPrevented ) {
 					onCancel();
@@ -158,7 +158,11 @@ export function FactForm( {
 				label={ fact ? __( 'Edit fact' ) : __( 'New fact' ) }
 				onSubmit={ save }
 			/>
-			<Stack direction="row" gap="sm" className="admin-app__fact-buttons">
+			<Stack
+				direction="row"
+				gap="sm"
+				className="admin-app__site-fact-buttons"
+			>
 				<WCButton
 					variant="primary"
 					size="compact"

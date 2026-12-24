@@ -768,6 +768,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	 * Anyone can call a server function with any arguments.
 	 *
 	 * @covers ::wp_admin_app_check_post_list_request
+	 * @covers ::wp_admin_app_get_post_list_problem
 	 *
 	 * @dataProvider data_server_functions
 	 *
@@ -784,8 +785,8 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		);
 		$fails   = static function ( $post_type, $nonce ) use ( $name, $args ) {
 			try {
-				$name( $post_type, $nonce, ...$args );
-				return false;
+				$result = $name( $post_type, $nonce, ...$args );
+				return isset( $result['done'] ) && 0 === $result['done'] && 1 === count( $result['errors'] );
 			} catch ( RuntimeException $error ) {
 				return true;
 			}
@@ -935,6 +936,55 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 
 		wp_admin_app_save_post_list_view( 'post', $nonce, null );
 		$this->assertNull( wp_admin_app_get_post_list_screen( 'post' )['persistedView'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_post_list_screen
+	 */
+	public function test_the_most_common_filters_always_show() {
+		// WordPress keeps the columns of a screen, also those from before an earlier test. So the list has a screen of its own.
+		$list_screen     = clone get_current_screen();
+		$list_screen->id = 'edit-post-filters';
+
+		$GLOBALS['wp_admin_app_posts_list_table'] = new WP_Admin_App_Posts_List_Table( array( 'screen' => $list_screen ) );
+
+		$screen  = wp_admin_app_get_post_list_screen( 'post' );
+		$filters = array_column( $screen['fields'], 'filterBy', 'id' );
+
+		$this->assertTrue( $filters['author']['isPrimary'] );
+		$this->assertSame( array( 'isAny' ), $filters['status']['operators'] );
+		$this->assertTrue( $filters['status']['isPrimary'] );
+		$this->assertArrayNotHasKey( 'isPrimary', $filters['categories'] );
+		$this->assertSame( 'Search Posts', $screen['labels']['search'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_post_list_screen
+	 */
+	public function test_only_posts_with_a_page_on_the_site_have_a_preview() {
+		$this->assertTrue( wp_admin_app_get_post_list_screen( 'post' )['hasPreview'] );
+
+		add_filter( 'is_post_type_viewable', '__return_false' );
+		$this->assertFalse( wp_admin_app_get_post_list_screen( 'post' )['hasPreview'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_hide_preview_toolbar
+	 */
+	public function test_a_preview_has_no_toolbar() {
+		$this->assertTrue( apply_filters( 'show_admin_bar', true ) );
+		$_GET['wp_site_preview'] = '1';
+		$this->assertFalse( apply_filters( 'show_admin_bar', true ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_stop_preview_transitions
+	 */
+	public function test_a_preview_has_no_view_transitions() {
+		$this->assertSame( PHP_INT_MAX, has_action( 'wp_head', 'wp_admin_app_stop_preview_transitions' ), 'It comes after the styles of the theme.' );
+		$this->assertSame( '', get_echo( 'wp_admin_app_stop_preview_transitions' ) );
+		$_GET['wp_site_preview'] = '1';
+		$this->assertStringContainsString( 'navigation: none', get_echo( 'wp_admin_app_stop_preview_transitions' ) );
 	}
 
 	/**

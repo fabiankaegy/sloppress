@@ -208,23 +208,24 @@ function wp_admin_app_print_start_script() {
  */
 function wp_admin_app_print_page_data() {
 	$screens = array();
-	foreach ( get_post_types( array( 'show_ui' => true ) ) as $post_type ) {
+	$is_site = ! is_network_admin() && ! is_user_admin();
+	foreach ( $is_site ? get_post_types( array( 'show_ui' => true ) ) : array() as $post_type ) {
 		if ( wp_is_admin_app_post_type( $post_type ) ) {
 			$screens[ 'post' === $post_type ? '/edit.php' : "/edit.php?post_type=$post_type" ] = array();
 		}
 	}
 	foreach ( wp_get_admin_app_screens() as $file => $screen ) {
 		if ( wp_is_admin_app_screen( $file ) ) {
-			$screens[ "/$file" ] = $screen['actions'] ?? array();
+			$screens[ "/$file" . ( isset( $screen['post_type'] ) ? "?post_type={$screen['post_type']}" : '' ) ] = $screen['actions'] ?? array();
 		}
 	}
-	foreach ( wp_get_admin_app_pages() as $slug => $page ) {
+	foreach ( $is_site ? wp_get_admin_app_pages() : array() as $slug => $page ) {
 		if ( current_user_can( $page['capability'] ) ) {
 			$screens[ "/{$page['parent']}?page=$slug" ] = array();
 		}
 	}
 	$data = array(
-		'basePath' => untrailingslashit( wp_parse_url( admin_url(), PHP_URL_PATH ) ),
+		'basePath' => untrailingslashit( wp_parse_url( self_admin_url(), PHP_URL_PATH ) ),
 		'screens'  => $screens,
 	);
 
@@ -365,8 +366,8 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 		$fields[] = array_merge(
 			array_intersect_key( $field, array_flip( array( 'id', 'label', 'type', 'elements', 'enableHiding', 'enableSorting', 'enableGlobalSearch', 'filterBy' ) ) ),
 			'author' === $field['id'] ? array( 'hasElements' => true ) : array(),
-			// The tabs filter by status.
-			'status' === $field['id'] ? array( 'filterBy' => false ) : array(),
+			// The most common filters are always there.
+			in_array( $field['id'], array( 'author', 'status' ), true ) && ! empty( $field['filterBy'] ) ? array( 'filterBy' => array( 'isPrimary' => true ) + $field['filterBy'] ) : array(),
 			isset( $modules['fields'][ $field['id'] ] ) || 'core' !== $field['origin']['registeredBy'] ? array( 'registered' => $modules['fields'][ $field['id'] ] ?? array() ) : array()
 		);
 	}
@@ -433,14 +434,16 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 		'classicLabel'   => __( 'Switch to the classic list' ),
 		'classicInfo'    => has_action( 'restrict_manage_posts' ) ? __( 'Has the filters that your plugins add.' ) : null,
 		'postType'       => $post_type,
+		'hasPreview'     => is_post_type_viewable( $type ),
 		'nonce'          => wp_create_nonce( "admin-app-posts-$post_type" ),
 		'userId'         => get_current_user_id(),
 		'labels'         => array(
 			'views'    => $type->labels->filter_items_list,
 			'notFound' => $type->labels->not_found,
+			'search'   => $type->labels->search_items,
 		),
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads.
-		'search'         => (object) array_filter( wp_unslash( array_intersect_key( $_GET, array_flip( array( 'post_type', 'post_status', 'author', 's', 'paged', 'view' ) ) ) ), 'is_string' ),
+		'search'         => (object) array_filter( wp_unslash( array_intersect_key( $_GET, array_flip( array( 'post_type', 'post_status', 'author', 's', 'paged', 'view', 'post' ) ) ) ), 'is_string' ),
 		'defaultView'    => $config['default_view'],
 		'defaultLayouts' => $config['default_layouts'],
 		'viewList'       => array_values(
@@ -929,18 +932,37 @@ function wp_admin_app_get_available_post_actions( $post, $revisions = 0 ) {
 }
 
 /**
- * Checks a call of a server function of the posts list.
+ * Returns why someone can not call the server functions of the posts list.
  *
  * Anyone can call a server function with any arguments, so each one checks this.
+ *
+ * @param string $post_type The post type.
+ * @param string $nonce     The nonce of the screen.
+ * @return string|null The message, or null when nothing is wrong.
+ */
+function wp_admin_app_get_post_list_problem( $post_type, $nonce ) {
+	$type = is_string( $post_type ) ? get_post_type_object( $post_type ) : null;
+	if ( ! $type || ! current_user_can( $type->cap->edit_posts ) ) {
+		return __( 'Sorry, you are not allowed to do that.' );
+	}
+	if ( ! is_string( $nonce ) || ! wp_verify_nonce( $nonce, "admin-app-posts-$post_type" ) ) {
+		// The answer has the current version of the list.
+		return __( 'This page was out of date. Try again.' );
+	}
+	return null;
+}
+
+/**
+ * Checks a call of a server function of the posts list that can not say what is wrong.
  *
  * @param string $post_type The post type.
  * @param string $nonce     The nonce of the screen.
  * @throws RuntimeException When the user can not do this.
  */
 function wp_admin_app_check_post_list_request( $post_type, $nonce ) {
-	$type = is_string( $post_type ) ? get_post_type_object( $post_type ) : null;
-	if ( ! $type || ! is_string( $nonce ) || ! wp_verify_nonce( $nonce, "admin-app-posts-$post_type" ) || ! current_user_can( $type->cap->edit_posts ) ) {
-		throw new RuntimeException( 'The user is not allowed to use this list, or its nonce has expired.' );
+	$problem = wp_admin_app_get_post_list_problem( $post_type, $nonce );
+	if ( $problem ) {
+		throw new RuntimeException( $problem );
 	}
 }
 
@@ -955,7 +977,13 @@ function wp_admin_app_check_post_list_request( $post_type, $nonce ) {
  * @return array The number of posts that were `done`, and the messages in `errors`.
  */
 function wp_admin_app_run_post_action( $post_type, $nonce, $action, $ids, $value = null ) {
-	wp_admin_app_check_post_list_request( $post_type, $nonce );
+	$problem = wp_admin_app_get_post_list_problem( $post_type, $nonce );
+	if ( $problem ) {
+		return array(
+			'done'   => 0,
+			'errors' => array( $problem ),
+		);
+	}
 
 	$done   = 0;
 	$errors = array();
@@ -1039,7 +1067,7 @@ function wp_admin_app_save_post_list_view( $post_type, $nonce, $changes ) {
 	if ( is_array( $changes ) && $changes ) {
 		$preferences['core/views'][ $name ] = array_intersect_key(
 			$changes,
-			array_flip( array( 'type', 'filters', 'perPage', 'sort', 'fields', 'layout', 'showLevels', 'showMedia', 'showTitle', 'showDescription', 'titleField', 'mediaField', 'descriptionField', 'groupBy' ) )
+			array_flip( array( 'type', 'filters', 'perPage', 'sort', 'fields', 'tableFields', 'layout', 'showLevels', 'showMedia', 'showTitle', 'showDescription', 'titleField', 'mediaField', 'descriptionField', 'groupBy' ) )
 		);
 	} else {
 		unset( $preferences['core/views'][ $name ] );

@@ -8,6 +8,7 @@ type AutocompleteMatch< TReplacement > = {
 
 type AutocompleteMatchOptions = {
 	matchCount: number;
+	isLoading?: boolean;
 	isBackspacing: boolean;
 	getTextAfterSelection: () => string;
 	lastCompletion?: { name: string; value: string } | null;
@@ -18,8 +19,13 @@ export function getAutocompleteMatch< TReplacement >(
 	completers: Array< ListedOptionCompleter< TReplacement > >,
 	options: AutocompleteMatchOptions
 ): AutocompleteMatch< TReplacement > | null {
-	const { matchCount, isBackspacing, getTextAfterSelection, lastCompletion } =
-		options;
+	const {
+		matchCount,
+		isLoading,
+		isBackspacing,
+		getTextAfterSelection,
+		lastCompletion,
+	} = options;
 
 	if ( ! textContent ) {
 		return null;
@@ -73,7 +79,8 @@ export function getAutocompleteMatch< TReplacement >(
 		return null;
 	}
 
-	const mismatch = matchCount === 0;
+	// What is still loading may match.
+	const mismatch = matchCount === 0 && ! isLoading;
 	const wordsFromTrigger = textWithoutTrigger.split( /\s/ );
 
 	// Allow matching when typing a trigger + the match string or when
