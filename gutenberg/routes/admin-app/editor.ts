@@ -352,9 +352,15 @@ function load( path: string ): Editor {
 	} );
 	listen( frame, 'shown', () => {
 		element.classList.remove( 'is-canvas' );
-		if ( frame.ownerDocument.activeElement === canvas?.frame ) {
+		if (
+			frame.ownerDocument.activeElement === canvas?.frame &&
+			! canvas?.hasCaret()
+		) {
+			// With a caret, the editor does this itself.
 			frame.focus();
 		}
+		// It writes these first, and takes keys itself after that.
+		post( editor, 'keys', { keys: canvas?.takeKeys() } );
 		canvas?.frame.remove();
 		removePrevious( editor );
 	} );
@@ -420,6 +426,20 @@ const afterMovement = ( element: HTMLElement ) =>
 	);
 
 /**
+ * Sets whether an editor can take the focus. The title of a new post does that when it loads.
+ *
+ * @param frame    The frame of the editor.
+ * @param canFocus Whether it can.
+ */
+function setCanFocus( frame: HTMLIFrameElement, canFocus: boolean ) {
+	frame.inert = ! canFocus;
+	if ( ! isEditorSeparate() ) {
+		// Firefox only looks at this.
+		frame.style.visibility = canFocus ? '' : 'hidden';
+	}
+}
+
+/**
  * Shows the editor that `prepareEditor()` has loaded.
  */
 export function showEditor() {
@@ -455,20 +475,24 @@ export function showEditor() {
 	editor.element.style.transition = '';
 	editor.element.classList.add( 'is-open' );
 	const { canvas, element, frame, isReady, ready, start } = editor;
-	( frame.isConnected ? frame : canvas?.frame )?.focus();
 	if ( isReady || ! canvas ) {
+		frame.focus();
 		canvas?.frame.remove();
 		open( editor );
 		removePrevious( editor );
 		return;
 	}
 	element.classList.add( 'is-canvas' );
+	setCanFocus( frame, false );
+	canvas.focus();
 	void afterMovement( element ).then( start );
-	void ready.then( ( is ) => {
+	void ready.then( async ( is ) => {
+		await canvas.finishKey();
 		if ( editor !== current ) {
 			return;
 		}
 		if ( is ) {
+			setCanFocus( frame, true );
 			open( editor, canvas.getState() );
 		} else {
 			listeners?.onFail();
@@ -485,7 +509,7 @@ export function leaveEditor(): Promise< boolean > {
 	const editor = current;
 	return new Promise( ( resolve ) => {
 		if ( ! editor?.isOpened ) {
-			resolve( false );
+			resolve( !! editor?.canvas?.hasText() );
 			return;
 		}
 		const done = ( hasChanges: boolean ) => {

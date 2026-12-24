@@ -197,6 +197,20 @@ test.describe( 'The canvas of the editor from the server', () => {
 		expect( headers ).not.toHaveProperty( 'document-isolation-policy' );
 	} );
 
+	test( 'shows a new post without creating it', async ( {
+		page,
+		requestUtils,
+	} ) => {
+		const getNewest = async () =>
+			( await requestUtils.createPost( { title: 'Newest' } ) ).id;
+		const id = await getNewest();
+		await page.goto( '/wp-admin/post-new.php?action=canvas' );
+
+		await expect( page.locator( 'html[data-wp-canvas]' ) ).toHaveCount( 1 );
+		await expect( page.locator( '.editor-post-title' ) ).toBeVisible();
+		expect( await getNewest() ).toBe( id + 1 );
+	} );
+
 	test( 'does not lock the post', async ( { page, requestUtils } ) => {
 		const { id } = await requestUtils.createPost( {
 			title: 'Nobody edits this',

@@ -355,6 +355,71 @@ test.describe( 'The editor in the admin app', () => {
 			expect( await isSameDocument( page ) ).toBe( true );
 		} );
 
+		test( 'keeps what the user writes in a new post', async ( {
+			page,
+		} ) => {
+			let load;
+			const wait = new Promise( ( resolve ) => ( load = resolve ) );
+			await page.route( /wp_admin_app_editor/, async ( route ) => {
+				await wait;
+				await route.continue();
+			} );
+			await page
+				.locator( '#wp-admin-app' )
+				.getByRole( 'link', { name: 'Add Post' } )
+				.click();
+			const title = page
+				.frameLocator( CANVAS )
+				.getByRole( 'textbox', { name: 'Add title' } );
+			await expect( title ).toBeFocused();
+			await page.keyboard.type( 'Bridgex' );
+			await page.keyboard.press( 'Backspace' );
+			await expect( title ).toHaveText( 'Bridge' );
+
+			// It asks before that is lost.
+			const dialog = page.waitForEvent( 'dialog' );
+			const back = page.goBack().catch( () => {} );
+			await ( await dialog ).dismiss();
+			await back;
+			await expect( title ).toBeFocused();
+
+			await page.keyboard.press( 'Enter' );
+			await page.keyboard.type( 'Built in <1901>.' );
+			await page.keyboard.press( 'Enter' );
+			await page.keyboard.type( 'Closed' );
+			load();
+
+			await expect( page.locator( CANVAS ) ).toHaveCount( 0 );
+			await expect( getTitle( page ) ).toHaveText( 'Bridge' );
+			const paragraphs = getEditor( page )
+				.frameLocator( 'iframe[name="editor-canvas"]' )
+				.getByRole( 'document', { name: 'Block: Paragraph' } );
+			await expect( paragraphs ).toHaveText( [
+				'Built in <1901>.',
+				'Closed',
+			] );
+			await page.keyboard.type( ' since' );
+			await expect( paragraphs.last() ).toHaveText( 'Closed since' );
+			await expect( page ).toHaveURL( /post-new\.php/ );
+			expect( await isSameDocument( page ) ).toBe( true );
+		} );
+
+		test( 'starts a new post in the title', async ( { page } ) => {
+			await page
+				.locator( '#wp-admin-app' )
+				.getByRole( 'link', { name: 'Add Post' } )
+				.click();
+			await expect( page.locator( CANVAS ) ).toHaveCount( 1 );
+			// Some of it in the picture, and some in the editor.
+			await page.keyboard.type( 'A very long title for a bridge', {
+				delay: 80,
+			} );
+			await expect( page.locator( CANVAS ) ).toHaveCount( 0 );
+			await expect( getTitle( page ) ).toHaveText(
+				'A very long title for a bridge'
+			);
+		} );
+
 		test( 'goes back', async ( { page } ) => {
 			const load = await openWithoutEditor( page );
 			await expect( page.locator( CANVAS ) ).toHaveCount( 1 );

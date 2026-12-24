@@ -17,6 +17,9 @@
 	let isOpen = false;
 	let isLeaving = false;
 	let isStarting = false;
+	let takesKeys = false;
+	let isWriting = false;
+	const heldKeys = [];
 
 	/**
 	 * Sends a message to the app.
@@ -136,6 +139,9 @@
 		const interval = setInterval( function() {
 			const source = getCanvas()?.contentDocument ?? document;
 			const content = source.querySelector( '.is-root-container' );
+			// The title of a new post takes the focus before the editor is ready.
+			source.defaultView?.addEventListener( 'keydown', holdKey, true );
+			source.defaultView?.addEventListener( 'beforeinput', holdInput, true );
 			if ( ! getCurrentPostId() || ! content?.childElementCount || ! hasStyles( source ) || ! hasImages( source ) ) {
 				return;
 			}
@@ -197,12 +203,27 @@
 	 * @param {number} state.scroll  How far they scrolled.
 	 * @param {Object} [state.point] Where they clicked, in the document.
 	 * @param {string} state.text    What they wrote after that.
+	 * @param {Object} [state.draft] What they wrote in a new post.
 	 */
-	function replaceCanvas( { scroll, point, text } ) {
+	function replaceCanvas( state ) {
+		const { scroll, point, text, draft } = state;
 		const canvas = getCanvas();
 		const source = canvas?.contentDocument;
+		if ( source && ( draft || point ) && document.activeElement !== canvas ) {
+			canvas.focus();
+			if ( document.activeElement !== canvas ) {
+				// The browser does not know yet that the frame can have the focus. The keys wait.
+				setTimeout( () => replaceCanvas( state ), 4 );
+				return;
+			}
+		}
 		if ( source ) {
 			canvas.contentWindow.scrollTo( { top: scroll, behavior: 'instant' } );
+		}
+		if ( source && draft ) {
+			isWriting = true;
+			writeDraft( source, draft );
+			isWriting = false;
 		}
 		const target = point && source?.elementFromPoint( point.x, point.y - scroll );
 		const block = target?.closest( '[data-block]' );
@@ -210,13 +231,14 @@
 		if ( field ) {
 			const position = source.caretPositionFromPoint?.( point.x, point.y - scroll ) ??
 				source.caretRangeFromPoint?.( point.x, point.y - scroll );
-			canvas.focus();
 			field.focus( { preventScroll: true } );
 			if ( position ) {
 				source.getSelection().collapse( position.offsetNode ?? position.startContainer, position.offset ?? position.startOffset );
 			}
 			if ( text ) {
+				isWriting = true;
 				source.execCommand( 'insertText', false, text );
+				isWriting = false;
 			}
 		} else if ( block ) {
 			window.wp.data.dispatch( 'core/block-editor' ).selectBlock( block.dataset.block );
@@ -228,6 +250,78 @@
 				start();
 			} );
 		} );
+	}
+
+	/**
+	 * Keeps a key for later. The editor can have the focus before it knows everything that the
+	 * user wrote until then.
+	 *
+	 * @param {KeyboardEvent} event The event.
+	 */
+	function holdKey( event ) {
+		const { ctrlKey, key, metaKey } = event;
+		if ( takesKeys || ctrlKey || metaKey ) {
+			return;
+		}
+		event.preventDefault();
+		event.stopImmediatePropagation();
+		heldKeys.push( key );
+	}
+
+	/**
+	 * Leaves out a character whose key was pressed before this page had the focus. The app sends it.
+	 *
+	 * @param {InputEvent} event The event.
+	 */
+	function holdInput( event ) {
+		if ( ! takesKeys && ! isWriting ) {
+			event.preventDefault();
+			event.stopImmediatePropagation();
+		}
+	}
+
+	/** Writes the keys that it kept, and lets the browser do that from here on. */
+	function releaseKeys() {
+		const source = getCanvas()?.contentDocument ?? document;
+		takesKeys = true;
+		heldKeys.splice( 0 ).forEach( function( key ) {
+			if ( 1 === key.length || 'Backspace' === key ) {
+				source.execCommand( 1 === key.length ? 'insertText' : 'delete', false, key );
+			}
+		} );
+	}
+
+	/**
+	 * Writes what the user wrote in a new post before the editor was there.
+	 *
+	 * @param {Document} source          The document with the content.
+	 * @param {Object}   draft           What the user wrote.
+	 * @param {string}   draft.title     The title.
+	 * @param {string}   draft.text      The text below it.
+	 * @param {boolean}  draft.isInTitle Whether the caret is in the title.
+	 * @param {number}   draft.caret     How many characters of the title are before it.
+	 */
+	function writeDraft( source, { title, text, isInTitle, caret } ) {
+		const { blocks, data, richText } = window.wp;
+		if ( text || ! isInTitle ) {
+			// A new post has no blocks, only a button that looks like one.
+			const paragraphs = text.split( '\n' ).map( ( line ) =>
+				blocks.createBlock( 'core/paragraph', { content: richText.RichTextData.fromPlainText( line ) } )
+			);
+			const { insertBlocks, selectBlock } = data.dispatch( 'core/block-editor' );
+			insertBlocks( paragraphs, 0, '', false );
+			if ( ! isInTitle ) {
+				data.dispatch( 'core/editor' ).editPost( { title } );
+				selectBlock( paragraphs.at( -1 ).clientId, -1 );
+				return;
+			}
+		}
+		source.querySelector( '.editor-post-title' ).focus( { preventScroll: true } );
+		source.execCommand( 'insertText', false, title );
+		const { anchorNode } = source.getSelection();
+		if ( caret < anchorNode?.data?.length ) {
+			source.getSelection().collapse( anchorNode, caret );
+		}
 	}
 
 	/** Uses the post from here on. This locks it, or shows who else has it. */
@@ -250,7 +344,12 @@
 					replaceCanvas( data.canvas );
 				} else {
 					start();
+					releaseKeys();
 				}
+				break;
+			case 'keys':
+				heldKeys.unshift( ...data.keys );
+				releaseKeys();
 				break;
 			case 'leave':
 				sendPlace();
@@ -258,16 +357,19 @@
 				break;
 			case 'replace':
 				isOpen = false;
+				takesKeys = false;
 				root.classList.add( 'is-admin-app-editor-replaced' );
 				break;
 			case 'close':
 				isOpen = false;
+				takesKeys = false;
 				root.classList.remove( 'is-admin-app-editor-instant' );
 				root.classList.add( 'is-admin-app-editor-closed' );
 		}
 	} );
 
 	root.classList.add( 'is-admin-app-editor', 'is-admin-app-editor-closed' );
+	window.addEventListener( 'keydown', holdKey, true );
 	document.addEventListener( 'DOMContentLoaded', function() {
 		// Its scripts are broken. Without an answer, the app loads the page after a second.
 		if ( ! window.wp?.editPost ) {

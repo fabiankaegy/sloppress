@@ -29,7 +29,7 @@ class Tests_Admin_WpGetEditorCanvas extends WP_UnitTestCase {
 	}
 
 	public function tear_down() {
-		unset( $GLOBALS['post_ID'] );
+		unset( $GLOBALS['post_ID'], $_GET['action'] );
 		remove_theme_support( 'align-wide' );
 		$GLOBALS['wp_styles']  = null;
 		$GLOBALS['wp_scripts'] = null;
@@ -292,6 +292,50 @@ class Tests_Admin_WpGetEditorCanvas extends WP_UnitTestCase {
 
 		$this->expectException( 'WPDieException' );
 		do_action( 'post_action_canvas', $post_id );
+	}
+
+	public function test_shows_a_new_post_that_is_not_in_the_database() {
+		$count = wp_count_posts()->{'auto-draft'};
+		$post  = get_default_post_to_edit();
+		// Notes of other posts do not count.
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::factory()->post->create(),
+				'comment_type'     => 'note',
+				'comment_approved' => '0',
+			)
+		);
+
+		$canvas = wp_get_editor_canvas( $post );
+
+		$this->assertStringContainsString( 'data-rich-text-placeholder="Add title"', $canvas );
+		$this->assertStringContainsString( 'data-rich-text-placeholder="Type / to choose a block"', $canvas );
+		$this->assertSame( $count, wp_count_posts()->{'auto-draft'} );
+	}
+
+	public function test_makes_no_canvas_for_a_new_post_that_starts_with_blocks() {
+		update_option( 'default_post_format', 'image' );
+		$this->assertNull( wp_get_editor_canvas( get_default_post_to_edit() ) );
+		$this->assertNotNull( wp_get_editor_canvas( get_default_post_to_edit( 'page' ) ) );
+
+		register_post_type(
+			'recipe',
+			array(
+				'public'       => true,
+				'show_in_rest' => true,
+				'template'     => array( array( 'core/list' ) ),
+			)
+		);
+		$this->assertNull( wp_get_editor_canvas( get_default_post_to_edit( 'recipe' ) ) );
+	}
+
+	public function test_a_new_post_is_only_for_people_who_can_create_one() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'contributor' ) ) );
+		set_current_screen( 'page' );
+		$_GET['action'] = 'canvas';
+
+		$this->expectException( 'WPDieException' );
+		do_action( 'load-post-new.php' );
 	}
 
 	public function test_changes_nothing() {
