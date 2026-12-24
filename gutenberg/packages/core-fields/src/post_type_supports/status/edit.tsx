@@ -2,6 +2,7 @@ import { useMemo } from '@wordpress/element';
 import type { DataFormControlProps } from '@wordpress/dataviews';
 import { RadioGroupControl } from '@wordpress/ui';
 import type { PostWithStatus } from './types';
+import useStatusElements from './use-status-elements';
 
 /*
  * The statuses that can't be picked. A post goes to the trash through the
@@ -20,10 +21,12 @@ export default function StatusEdit( {
 	onChange,
 	hideLabelFromVision,
 }: DataFormControlProps< PostWithStatus > ) {
-	const { label, description, elements, getValue, setValue } = field;
+	const { label, description, getValue, setValue } = field;
+	const value = getValue( { item: data } );
+	const elements = useStatusElements( field.elements, value );
 	const items = useMemo(
 		() =>
-			( elements ?? [] )
+			elements
 				.filter(
 					( element ) =>
 						! STATUSES_NOT_EDITABLE.includes(
@@ -46,9 +49,9 @@ export default function StatusEdit( {
 			}
 			hideLabelFromVision={ hideLabelFromVision }
 			items={ items }
-			value={ getValue( { item: data } ) ?? '' }
-			onValueChange={ ( value ) =>
-				onChange( setValue( { item: data, value } ) )
+			value={ value ?? '' }
+			onValueChange={ ( newValue ) =>
+				onChange( setValue( { item: data, value: newValue } ) )
 			}
 			disabled={ field.isDisabled( { item: data, field } ) }
 		/>

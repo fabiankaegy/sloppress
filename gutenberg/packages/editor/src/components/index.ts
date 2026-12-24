@@ -24,6 +24,7 @@ export { default as PageAttributesPanel } from './page-attributes/panel';
 export { default as PageAttributesParent } from './page-attributes/parent';
 export { default as PageTemplate } from './post-template/classic-theme';
 export { default as PluginCanvasMark } from './plugin-canvas-mark';
+export { default as PluginContentLock } from './plugin-content-lock';
 export { default as PluginDocumentBadge } from './plugin-document-badge';
 export { default as PluginDocumentSettingPanel } from './plugin-document-setting-panel';
 export { default as PluginBlockSettingsMenuItem } from './block-settings-menu/plugin-block-settings-menu-item';

@@ -180,28 +180,23 @@ registerBlockType( 'my-plugin/inspector-controls-example', {
 
 ## Adding controls to the panels of other blocks
 
-`registerInspectorControl` adds a control to a panel that a block already has, next to the block's own controls. The control gets an entry in the panel's menu and takes part in _Reset all_. Unlike a filter on `editor.BlockEdit`, it does no work for blocks that are not selected.
+`registerInspectorControl` adds a control to a panel that a block already has, next to the block's own controls. The control gets an entry in the panel's menu and takes part in _Reset all_. A panel without a menu, such as Advanced, always shows it. Unlike a filter on `editor.BlockEdit`, it does no work for blocks that are not selected.
 
 ```jsx
 import { registerInspectorControl } from '@wordpress/block-editor';
 import { ToggleControl } from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
 
-registerInspectorControl( 'my-plugin/featured-image', {
-	blockTypes: [ 'core/query' ],
-	panel: 'filters',
-	label: __( 'Featured image' ),
-	hasValue: ( { query } ) => !! query.hasFeaturedImage,
-	reset: ( { query } ) => ( {
-		query: { ...query, hasFeaturedImage: undefined },
-	} ),
-	edit: ( { attributes: { query }, setAttributes } ) => (
+registerInspectorControl( 'my-plugin/sponsored', {
+	blockTypes: [ 'core/button' ],
+	panel: 'advanced',
+	label: __( 'Sponsored' ),
+	attributes: { isSponsored: { type: 'boolean', default: false } },
+	edit: ( { attributes, setAttributes } ) => (
 		<ToggleControl
-			label={ __( 'Only posts with a featured image' ) }
-			checked={ !! query.hasFeaturedImage }
-			onChange={ ( hasFeaturedImage ) =>
-				setAttributes( { query: { ...query, hasFeaturedImage } } )
-			}
+			label={ __( 'Sponsored link' ) }
+			checked={ attributes.isSponsored }
+			onChange={ ( isSponsored ) => setAttributes( { isSponsored } ) }
 		/>
 	),
 } );
@@ -211,11 +206,14 @@ registerInspectorControl( 'my-plugin/featured-image', {
 - `panel`: Name of the panel.
 - `label`: Label in the panel's menu. It must be unique in the panel.
 - `edit`: Component that renders the control. Receives `attributes`, `setAttributes` and `clientId`.
-- `hasValue`: Receives the attributes, and returns whether the control has a value.
-- `reset`: Receives the attributes, and returns the ones to update to clear the value.
+- `attributes`: Attributes that the control adds to the blocks, in the format of `block.json`.
+- `hasValue`: Receives the attributes, and returns whether the control has a value. Only needed for a control that changes an attribute of the block itself.
+- `reset`: Receives the attributes, and returns the ones to update to clear the value. Only needed together with `hasValue`.
 - `isShownByDefault`: Whether to show the control when it has no value. Default `false`.
 - `isVisible`: Receives the attributes, and returns whether the control applies to this block. Use it for controls that belong to one block variation.
 - `order`: Position among the registered controls. A negative number puts the control before the block's own. Default `0`.
+
+Blocks with a preview from the server, such as Archives, reject attributes that the server does not know. For those, add the attribute in PHP too, with the `register_block_type_args` filter.
 
 `unregisterInspectorControl( name )` removes the control.
 
@@ -223,13 +221,13 @@ registerInspectorControl( 'my-plugin/featured-image', {
 
 The name of a panel is its English label in lowercase, with dashes for spaces: `settings`, `display`, `filters`, `media`. The name does not change with the language of the site.
 
-The panels that block supports add have these names: `typography`, `color`, `background`, `layout`, `dimensions`, `border`, `transform` and `elements`.
+The panels that block supports add have these names: `typography`, `color`, `background`, `layout`, `dimensions`, `border`, `transform` and `elements`. The Advanced panel is `advanced`. The generated panel of a block that is registered only in PHP is `settings`.
 
 A control only appears where the block shows the panel. To add a panel, use `InspectorControls`.
 
 ### Letting plugins extend a panel of your block
 
-The panel with the label `__( 'Settings' )` is `settings`, without further code. Give any other `ToolsPanel` a `name`, and the Settings panel too if its label has the text domain of your plugin:
+A `ToolsPanel` with the label `__( 'Settings' )` is `settings`, without further code. Give any other `ToolsPanel` or `PanelBody` a `name`, and the Settings panel too if its label has the text domain of your plugin:
 
 ```jsx
 <InspectorControls>

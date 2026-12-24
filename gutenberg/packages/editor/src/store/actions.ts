@@ -904,48 +904,6 @@ export function unlockPostAutosaving( lockName: string ) {
 }
 
 /**
- * Action that locks the title and the blocks, for example while somebody
- * reviews the post. People can still select blocks and read the post.
- *
- * It only changes the interface. It does not lock saving, or other fields like
- * the status. Several locks can be active at once.
- *
- * @param lockName The lock name.
- *
- * @example
- * ```
- * wp.data.dispatch( 'core/editor' ).lockPostContent( 'my-plugin/review' );
- * ```
- *
- * @return Action object
- */
-export function lockPostContent( lockName: string ) {
-	return {
-		type: 'LOCK_POST_CONTENT',
-		lockName,
-	};
-}
-
-/**
- * Action that unlocks the title and the blocks.
- *
- * @param lockName The lock name.
- *
- * @example
- * ```
- * wp.data.dispatch( 'core/editor' ).unlockPostContent( 'my-plugin/review' );
- * ```
- *
- * @return Action object
- */
-export function unlockPostContent( lockName: string ) {
-	return {
-		type: 'UNLOCK_POST_CONTENT',
-		lockName,
-	};
-}
-
-/**
  * Returns an action object used to signal that the blocks have been updated.
  *
  * @param blocks                                    Block Array.

@@ -140,6 +140,12 @@ Whether or not the panel will start open.
 -   Required: No
 -   Default: `true`
 
+###### `name`: `string`
+
+A stable name for the panel, which is not translated. Plugins can add controls to a panel in a block's `InspectorControls` by its name, using `registerInspectorControl` from `@wordpress/block-editor`.
+
+-   Required: No
+
 ###### `children`: `| React.ReactNode | ( ( props: { opened: boolean } ) => React.ReactNode )`
 
 The content to display in the `PanelBody`. If a function is provided for this prop, it will receive an object with the `opened` prop as an argument.

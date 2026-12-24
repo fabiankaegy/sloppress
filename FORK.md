@@ -180,21 +180,21 @@ An agent that changes one heading should not have to read and send the whole pag
 
 ### Plugins can add controls to the inspector panels of other blocks
 
-**Intent:** Every `ToolsPanel` in the inspector of a core block has a stable name that is not translated. `registerInspectorControl( name, settings )` adds a control to a panel by block and panel name, with an order, a menu entry, and support for reset. It is a registry and not a filter or a slot, so blocks that are not selected do no work for it.
+**Intent:** Every panel in the inspector of a core block has a stable name that is not translated. `registerInspectorControl( name, settings )` adds a control to a panel by block and panel name, with its own attributes, an order, a menu entry, and support for reset. It is a registry and not a filter or a slot, so blocks that are not selected do no work for it.
 
-**How it works:** `ToolsPanel` accepts a `name`, and hands itself to a private context. `InspectorControls` provides that context, and adds the registered controls. The panels of block supports use their group as the name. The panel with the label `__( 'Settings' )`, which most blocks have, is `settings` without a `name`.
+**How it works:** `ToolsPanel` and `PanelBody` accept a `name`, and hand themselves to a private context. `InspectorControls` provides that context, and adds the registered controls. The panels of block supports use their group as the name, and the Advanced panel is `advanced`. The `ToolsPanel` with the label `__( 'Settings' )`, which most blocks have, is `settings` without a `name`.
 
-**When syncing:** Each `ToolsPanel` in the block library with another label than Settings has one extra line, `name="…"`. The name is the English label in lowercase, with dashes. Add it to new panels, and keep the name when upstream changes a label, also that of a Settings panel. The Filters panel of the Query Loop has no check for its own controls, so that it can show only those of a plugin.
+**When syncing:** Each `PanelBody` in the block library, and each `ToolsPanel` with another label than Settings, has an extra `name="…"`. The name is the English label in lowercase, with dashes. Add it to new panels, and keep the name when upstream changes a label, also that of a Settings panel. The Filters panel of the Query Loop has no check for its own controls, so that it can show only those of a plugin.
 
-**Files:** In `gutenberg/packages/`: `block-editor/src/components/inspector-controls/` (`registry.ts`, `extensible-tools-panel.tsx`, `fill.tsx`, `block-support-tools-panel.tsx`), `components/src/tools-panel/`, and the `ToolsPanel`s in `block-library/src/`.
+**Files:** In `gutenberg/packages/`: `block-editor/src/components/inspector-controls/` (`registry.ts`, `extensible-panel.tsx`, `fill.tsx`, `block-support-tools-panel.tsx`), `block-editor/src/components/inspector-controls-tabs/advanced-controls-panel.tsx`, `components/src/panel/`, `components/src/tools-panel/`, and the panels in `block-library/src/`.
 
-**Tests:** `gutenberg/packages/block-editor/src/components/inspector-controls/test/registry.jsdom.test.tsx`, and `tests/e2e/specs/inspector-controls.test.js` with the example plugin `tests/e2e/assets/query-featured-image.php`. `gutenberg/test/integration/inspector-panel-names.test.js` fails when a `ToolsPanel` in the block library has no name.
+**Tests:** `gutenberg/packages/block-editor/src/components/inspector-controls/test/registry.jsdom.test.tsx`, and `tests/e2e/specs/inspector-controls.test.js` with the example plugin `tests/e2e/assets/query-featured-image.php`. `gutenberg/test/integration/inspector-panel-names.test.js` fails when a panel in the block library has no name and is not the Settings panel.
 
 ### Plugins can add review steps between draft and published
 
 **Intent:** A plugin registers a post status, and the editor and the posts list offer it. It adds its own button next to Publish, or in its place. Before, plugins had to hide the publish button with CSS, add buttons to the page themselves, and keep a second status control in sync.
 
-**How it works:** `register_post_status()` takes `post_types`, the post types that offer the status, and a `description`. Only statuses with `post_types` appear, because many plugins register statuses that nobody should pick by hand. `src/wp-includes/editor-post-statuses.php` adds them to the `status` field of the Entity Fields API, to Quick Edit, and to the posts list. `PluginPublishAction` in `@wordpress/editor` is the button. It only changes the interface: the server has to check who may publish.
+**How it works:** `register_post_status()` takes `post_types`, the post types that offer the status, and a `description`. Only statuses with `post_types` appear, because many plugins register statuses that nobody should pick by hand. A post that already has another status still shows its label: `use-status-elements.ts` gets it from the REST API. `src/wp-includes/editor-post-statuses.php` adds them to the `status` field of the Entity Fields API, to Quick Edit, and to the posts list. `PluginPublishAction` in `@wordpress/editor` is the button. The header shows one, and the options menu the others. It only changes the interface: the server has to check who may publish.
 
 **When syncing:** Core and the editor compare statuses with fixed lists, like `[ 'draft', 'pending', 'auto-draft' ]`, to decide whether the date of a post can still move. Here a status decides that with `date_floating`, which is true for unpublished statuses with `post_types`. `wp_update_post()`, `isEditedPostDateFloating()` and `is-date-floating.ts` must not go back to the fixed list, because posts would then be published with an old date. `wp_update_post()` also names the core statuses, because some plugins register `draft` again without `date_floating`.
 
@@ -564,6 +564,16 @@ One command makes a block that works, and changes show up in the open editor. `t
 
 **Tests:** `Image_GeneratedMetadataContexts_Test.php` and `Image_WpImageEditor_GetPixelColor_Test.php` in `tests/phpunit/tests/image/`, and `tests/e2e/specs/placeholder-color.test.js` with the example plugin `tests/e2e/assets/placeholder-color.php`.
 
+### A guide shows every way to extend the editor, and its examples are tested
+
+**Intent:** A plugin author finds all places for plugins on one page, and can copy a small example that works. An example that needs more than 17 lines means that the API is too complicated.
+
+**How it works:** The guide is the only copy of the examples. The test reads the code from the Markdown file, builds it with `wp-scripts` like the guide says, and uses each plugin in the editor. A new section with code needs its own test.
+
+**Files:** `gutenberg/docs/how-to-guides/extending-the-editor.md`, and the entries for it in `gutenberg/docs/` (`toc.json`, `manifest.json`, `how-to-guides/README.md`).
+
+**Tests:** `tests/e2e/specs/extending-the-editor.test.js` with `tests/e2e/utils/documented-plugins.js`.
+
 ### Forms for any registered meta
 
 **Intent:** Registering meta is enough to edit it in WordPress, whatever it holds. A plugin does not have to write a meta box, a block or JavaScript for a list of speakers, a gallery or a related post.
@@ -583,7 +593,7 @@ One command makes a block that works, and changes show up in the open editor. `t
 
 **Intent:** A plugin shows the state of a post next to its title, adds a switch to the header, and opens or describes a revision. Before, plugins added their own elements to the header, clicked the revisions button with a script, and read the ID of the shown revision from a link.
 
-**How it works:** `PluginDocumentBadge` appears in the document bar and, always, next to the title in the settings sidebar, like the page type badge of core. `PluginHeaderToggle` is a button next to the plugin sidebars. The options menu lists every toggle, the header only the first three, and none on small screens. The actions `openRevisions()` and `closeRevisions()` and the selector `getCurrentRevisionId()` are public, and `PluginRevisionInfo` adds content to the sidebar of the revisions.
+**How it works:** `PluginDocumentBadge` appears in the document bar and, always, next to the title in the settings sidebar, like the page type badge of core. `PluginHeaderToggle` is a button next to the plugin sidebars. The options menu lists every toggle, the header only the first three, and none below 960 pixels. The actions `openRevisions()` and `closeRevisions()` and the selector `getCurrentRevisionId()` are public, and `PluginRevisionInfo` adds content to the sidebar of the revisions.
 
 **When syncing:** `getCurrentRevisionId()` moved from `private-selectors.ts` to `selectors.ts`. If upstream makes actions for revisions public, use theirs.
 
@@ -595,11 +605,11 @@ One command makes a block that works, and changes show up in the open editor. `t
 
 **Intent:** A plugin puts a pin next to a block or highlights a sentence, for example for comments and writing advice, and stops changes while someone reviews. Before, plugins waited for the canvas iframe, added their own elements to it, and measured every block again after each change. They locked the content with CSS.
 
-**How it works:** `PluginCanvasMark` marks a block, or the title. With `range` it also highlights text. CSS anchor positioning puts the pins next to their blocks, so nothing is measured. `highlighter.ts` paints text with the CSS Custom Highlight API and changes no content. Without marks, nothing is added to the canvas. `lockPostContent( name )` and `unlockPostContent( name )` lock the title and the blocks with the preview mode that the revisions use. A lock is only in the interface: the server has to check who may save.
+**How it works:** `PluginCanvasMark` marks a block, or the title. With `text` or `range` it also highlights text. CSS anchor positioning puts the pins next to their blocks, so nothing is measured. `highlighter.ts` paints text with the CSS Custom Highlight API and changes no content. Without marks, nothing is added to the canvas. `PluginContentLock` locks the title, the blocks, the settings, and Undo while it is rendered, and shows above the canvas why, and who can unlock it. The blocks use the preview mode that the revisions use. Controls of plugins keep working. A lock is only in the interface: the server has to check who may save.
 
-**When syncing:** `getInsertBlockTypeDependants()` lists `isPreviewMode`, so that blocks cannot be added right after the mode changes. Comments of core (`collab-sidebar`) do not use the marks. If upstream makes a public component for pins or highlights, use theirs.
+**When syncing:** `getInsertBlockTypeDependants()` lists `isPreviewMode`, so that blocks cannot be added right after the mode changes, and `use-clipboard-handler.ts` does not paste in it. When upstream adds a control that edits the post outside of the canvas, it has to ask `isPostContentLocked()`. Meta boxes are `inert` and not `disabled`, because browsers do not save disabled fields. Comments of core (`collab-sidebar`) do not use the marks. If upstream makes a public component for pins or highlights, use theirs.
 
-**Files:** in `gutenberg/packages/`: `editor/src/components/plugin-canvas-mark/`, `editor/src/components/` (`document-tools`, `editor-interface`, `post-text-editor`, `post-title/post-title-raw.tsx`, `provider/use-block-editor-settings.ts`), `editor/src/store/`, and `block-editor/src/store/utils.ts`.
+**Files:** in `gutenberg/packages/`: `editor/src/components/` (`plugin-canvas-mark`, `plugin-content-lock`, `content-lock-notice`, `collab-sidebar`, `commands`, `document-tools`, `editor-interface`, `post-actions`, `post-publish-panel`, `post-revisions-preview`, `post-taxonomies`, `post-text-editor`, `post-title/post-title-raw.tsx`, `provider/use-block-editor-settings.ts`, `sidebar`), `editor/src/store/`, `edit-post/src/components/meta-boxes/`, and in `block-editor/src/`: `store/utils.ts` and `components/writing-flow/use-clipboard-handler.ts`.
 
 **Tests:** `tests/e2e/specs/canvas-marks.test.js` with the example plugins `long-sentences.php` and `review-lock.php` in `tests/e2e/assets/`, and the unit tests next to the changed files.
 

@@ -1,4 +1,8 @@
-import { __experimentalToolsPanelItem as ToolsPanelItem } from '@wordpress/components';
+import type { ComponentProps, ReactElement, ReactNode } from 'react';
+import {
+	type __experimentalToolsPanel as ToolsPanel,
+	__experimentalToolsPanelItem as ToolsPanelItem,
+} from '@wordpress/components';
 import { useObservableValue } from '@wordpress/compose';
 import { useDispatch, useRegistry, useSelect } from '@wordpress/data';
 import { Children, cloneElement } from '@wordpress/element';
@@ -16,26 +20,42 @@ import {
 } from '../../utils/multi-selection-attributes';
 import { controlsByPanel, getPanelKey } from './registry';
 import type {
-	ExtensibleToolsPanelProps,
+	ExtensiblePanelProps,
 	RegisteredInspectorControl,
-	ToolsPanelElement,
+	PanelElement,
 } from './types';
+
+type ToolsPanelProps = ComponentProps< typeof ToolsPanel >;
 
 type Attributes = Record< string, unknown >;
 
-interface BlockToolsPanelProps {
+interface BlockPanelProps {
 	name?: string;
-	panel: ToolsPanelElement;
+	panel: PanelElement;
 }
+
+const isToolsPanel = (
+	panel: PanelElement
+): panel is ReactElement< ToolsPanelProps > => 'resetAll' in panel.props;
+
+/**
+ * Hides a `ToolsPanel` without controls of its own, which is only there for
+ * those of plugins.
+ *
+ * @param panel The panel element.
+ */
+const withoutControls = ( panel: PanelElement ) =>
+	isToolsPanel( panel ) && ! Children.toArray( panel.props.children ).length
+		? null
+		: panel;
 
 function PanelWithControls( {
 	controls,
 	clientId,
 	panel,
-}: Pick< ExtensibleToolsPanelProps, 'clientId' | 'panel' > & {
+}: Pick< ExtensiblePanelProps, 'clientId' | 'panel' > & {
 	controls: RegisteredInspectorControl[];
 } ) {
-	const { children, panelId, resetAll } = panel.props;
 	const registry = useRegistry();
 	const { updateBlockAttributes } = useDispatch( blockEditorStore );
 	const { getBlockAttributes, getMultiSelectedBlockClientIds } =
@@ -51,8 +71,8 @@ function PanelWithControls( {
 			)
 		: [];
 
-	if ( ! visibleControls.length && ! Children.toArray( children ).length ) {
-		return null;
+	if ( ! visibleControls.length ) {
+		return withoutControls( panel );
 	}
 
 	// The panel shows the first block of a multi-selection, and changes them all.
@@ -96,7 +116,43 @@ function PanelWithControls( {
 			)
 		);
 
-	const renderControls = ( controlsToRender: RegisteredInspectorControl[] ) =>
+	const renderEdit = ( { name, edit: Edit }: RegisteredInspectorControl ) => (
+		// A broken control must not take the block with it.
+		<BlockCrashBoundary key={ name } fallback={ () => null }>
+			<Edit
+				attributes={ attributes! }
+				setAttributes={ setAttributes }
+				clientId={ clientId }
+			/>
+		</BlockCrashBoundary>
+	);
+
+	const before = visibleControls.filter( ( { order } ) => order < 0 );
+	const after = visibleControls.filter( ( { order } ) => order >= 0 );
+
+	// A `PanelBody` has no menu that could show or reset a control.
+	if ( ! isToolsPanel( panel ) ) {
+		const renderControls = (
+			controlsToRender: RegisteredInspectorControl[]
+		) =>
+			controlsToRender.length > 0 && (
+				<div className="block-editor-inspector-controls__registered">
+					{ controlsToRender.map( renderEdit ) }
+				</div>
+			);
+
+		return cloneElement(
+			panel,
+			{},
+			renderControls( before ),
+			panel.props.children as ReactNode,
+			renderControls( after )
+		);
+	}
+
+	const { children, panelId, resetAll } = panel.props;
+
+	const renderItems = ( controlsToRender: RegisteredInspectorControl[] ) =>
 		controlsToRender.length > 0 && (
 			// Panels with an inner wrapper make every `div` in them a grid. This
 			// one must not be a box, so that the controls join the panel's grid.
@@ -110,14 +166,7 @@ function PanelWithControls( {
 						isShownByDefault={ control.isShownByDefault }
 						panelId={ panelId }
 					>
-						{ /* A broken control must not take the block with it. */ }
-						<BlockCrashBoundary fallback={ () => null }>
-							<control.edit
-								attributes={ attributes! }
-								setAttributes={ setAttributes }
-								clientId={ clientId }
-							/>
-						</BlockCrashBoundary>
+						{ renderEdit( control ) }
 					</ToolsPanelItem>
 				) ) }
 			</div>
@@ -133,27 +182,27 @@ function PanelWithControls( {
 					resetControls( visibleControls );
 				} ),
 		},
-		renderControls( visibleControls.filter( ( { order } ) => order < 0 ) ),
+		renderItems( before ),
 		children,
-		renderControls( visibleControls.filter( ( { order } ) => order >= 0 ) )
+		renderItems( after )
 	);
 }
 
 /**
- * Adds the controls that plugins registered to a `ToolsPanel`.
+ * Adds the controls that plugins registered to a `ToolsPanel` or `PanelBody`.
  *
  * @param props           Component props.
  * @param props.name      Name of the panel.
  * @param props.blockName Name of the block that the panel belongs to.
  * @param props.clientId  Client ID of that block.
- * @param props.panel     The `ToolsPanel` element.
+ * @param props.panel     The panel element.
  */
-export default function ExtensibleToolsPanel( {
+export default function ExtensiblePanel( {
 	name,
 	blockName,
 	clientId,
 	panel,
-}: ExtensibleToolsPanelProps ) {
+}: ExtensiblePanelProps ) {
 	const controls = useObservableValue(
 		controlsByPanel,
 		getPanelKey( blockName, name )
@@ -171,17 +220,20 @@ export default function ExtensibleToolsPanel( {
 		);
 	}
 
-	return Children.toArray( panel.props.children ).length ? panel : null;
+	return withoutControls( panel );
 }
 
-function BlockToolsPanel( { name, panel }: BlockToolsPanelProps ) {
+function BlockPanel( { name, panel }: BlockPanelProps ) {
 	const { clientId, name: blockName } = useBlockEditContext();
 	// Most blocks have one panel with this label, so it needs no name.
 	const panelName =
-		name ?? ( panel.props.label === __( 'Settings' ) && 'settings' );
+		name ??
+		( isToolsPanel( panel ) &&
+			panel.props.label === __( 'Settings' ) &&
+			'settings' );
 
 	return panelName ? (
-		<ExtensibleToolsPanel
+		<ExtensiblePanel
 			name={ panelName }
 			blockName={ blockName }
 			clientId={ clientId! }
@@ -193,12 +245,11 @@ function BlockToolsPanel( { name, panel }: BlockToolsPanelProps ) {
 }
 
 /**
- * Extends the `ToolsPanel`s in a block's `InspectorControls`.
+ * Extends the panels in a block's `InspectorControls`.
  *
- * @param panel The `ToolsPanel` element.
+ * @param panel The panel element.
  * @param name  Name of the panel, if it has one.
  */
-export const extendBlockToolsPanel = (
-	panel: ToolsPanelElement,
-	name?: string
-) => <BlockToolsPanel name={ name } panel={ panel } />;
+export const extendBlockPanel = ( panel: PanelElement, name?: string ) => (
+	<BlockPanel name={ name } panel={ panel } />
+);

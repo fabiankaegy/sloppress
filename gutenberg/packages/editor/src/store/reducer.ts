@@ -289,7 +289,7 @@ export function postAutosavingLock(
 /**
  * Post content lock.
  *
- * When the post content is locked, nobody can change the title and the blocks.
+ * Holds the message of each lock. While there is one, nobody can edit the post.
  *
  * @param state  Current state.
  * @param action Dispatched action.
@@ -297,12 +297,16 @@ export function postAutosavingLock(
  * @return Updated state.
  */
 export function postContentLock(
-	state: Record< string, boolean > = {},
+	state: Record< string, string > = {},
 	action: EditorAction
-): Record< string, boolean > {
+): Record< string, string > {
 	switch ( action.type ) {
 		case 'LOCK_POST_CONTENT':
-			return { ...state, [ action.lockName as string ]: true };
+			return {
+				...state,
+				[ action.lockName as string ]:
+					( action.message as string | undefined ) ?? '',
+			};
 
 		case 'UNLOCK_POST_CONTENT': {
 			const {

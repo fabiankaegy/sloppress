@@ -1,9 +1,5 @@
 import { createContext, useContext } from '@wordpress/element';
-import type { ReactElement, ReactNode } from 'react';
-import type {
-	ToolsPanelContext as ToolsPanelContextType,
-	ToolsPanelProps,
-} from './types';
+import type { ToolsPanelContext as ToolsPanelContextType } from './types';
 
 const noop = () => undefined;
 
@@ -20,15 +16,6 @@ export const ToolsPanelContext = createContext< ToolsPanelContextType >( {
 	areAllOptionalControlsHidden: true,
 } );
 ToolsPanelContext.displayName = 'ToolsPanelContext';
-
-/**
- * Extends each `ToolsPanel`. The block editor uses it to add the controls that
- * plugins registered for the panel.
- */
-export const ExtendToolsPanelContext = createContext<
-	( panel: ReactElement< ToolsPanelProps >, name?: string ) => ReactNode
->( ( panel ) => panel );
-ExtendToolsPanelContext.displayName = 'ExtendToolsPanelContext';
 
 export const useToolsPanelContext = () =>
 	useContext< ToolsPanelContextType >( ToolsPanelContext );

@@ -1770,8 +1770,9 @@ describe( 'Editor actions', () => {
 	describe( 'lockPostContent', () => {
 		it( 'locks undo and redo until every lock is gone', () => {
 			const registry = createRegistryWithStores();
-			const { lockPostContent, unlockPostContent } =
-				registry.dispatch( editorStore );
+			const { lockPostContent, unlockPostContent } = unlock(
+				registry.dispatch( editorStore )
+			);
 			const { isPostContentLocked, hasEditorUndo } =
 				registry.select( editorStore );
 			registry
@@ -1799,7 +1800,18 @@ describe( 'Editor actions', () => {
 			expect( hasEditorUndo() ).toBe( false );
 			expect( getTitle() ).toBe( 'New' );
 
+			const { getPostContentLockMessage } = unlock(
+				registry.select( editorStore )
+			);
+			expect( getPostContentLockMessage() ).toMatch( 'locked' );
+			lockPostContent( 'c', 'Alex is reviewing this post.' );
+			expect( getPostContentLockMessage() ).toBe(
+				'Alex is reviewing this post.'
+			);
+			unlockPostContent( 'c' );
+
 			unlockPostContent( 'b' );
+			expect( getPostContentLockMessage() ).toBeUndefined();
 			registry.dispatch( editorStore ).undo();
 			expect( isPostContentLocked() ).toBe( false );
 			expect( getTitle() ).toBe( 'Old' );

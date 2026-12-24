@@ -1,9 +1,12 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { speak } from '@wordpress/a11y';
 import { useState } from '@wordpress/element';
 import DataForm from '../../../dataform';
 import type { Field, FieldAction } from '../../../types';
+
+vi.mock( '@wordpress/a11y', () => ( { speak: vi.fn() } ) );
 
 type Item = { excerpt: string };
 
@@ -54,6 +57,7 @@ describe( 'DataFormFieldActions', () => {
 		await user.click( screen.getByRole( 'button', { name: 'Shorten' } ) );
 
 		expect( screen.getByRole( 'textbox' ) ).toHaveValue( 'O' );
+		expect( speak ).toHaveBeenCalledExactlyOnceWith( 'Excerpt updated.' );
 	} );
 
 	it( 'keeps the value when the action returns nothing', async () => {

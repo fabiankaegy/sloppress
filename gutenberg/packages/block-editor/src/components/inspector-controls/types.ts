@@ -8,8 +8,10 @@ import type {
 } from 'react';
 import type {
 	createSlotFill,
+	PanelBody,
 	__experimentalToolsPanel as ToolsPanel,
 } from '@wordpress/components';
+import type { BlockAttribute } from '@wordpress/blocks';
 import type { ResetAllContext, ResetAllFilter } from '../../hooks/types';
 
 /**
@@ -113,28 +115,29 @@ export interface InspectorControlSettings {
 	panel: string;
 	label: string;
 	edit: ComponentType< InspectorControlEditProps >;
-	hasValue: ( attributes: Record< string, any > ) => boolean;
-	reset: ( attributes: Record< string, any > ) => Record< string, unknown >;
+	attributes?: Record< string, BlockAttribute >;
+	hasValue?: ( attributes: Record< string, any > ) => boolean;
+	reset?: ( attributes: Record< string, any > ) => Record< string, unknown >;
 	isShownByDefault?: boolean;
 	isVisible?: ( attributes: Record< string, any > ) => boolean;
 	order?: number;
 }
 
-export interface RegisteredInspectorControl extends InspectorControlSettings {
-	name: string;
-	order: number;
-}
+export type RegisteredInspectorControl = InspectorControlSettings &
+	Required<
+		Pick< InspectorControlSettings, 'hasValue' | 'reset' | 'order' >
+	> & { name: string };
 
-export type ToolsPanelElement = ReactElement<
-	ComponentProps< typeof ToolsPanel >
->;
+export type PanelElement =
+	| ReactElement< ComponentProps< typeof ToolsPanel > >
+	| ReactElement< ComponentProps< typeof PanelBody > >;
 
 /**
- * Props of the component that adds registered controls to a tools panel.
+ * Props of the component that adds registered controls to a panel.
  */
-export interface ExtensibleToolsPanelProps {
+export interface ExtensiblePanelProps {
 	name: string;
 	blockName: string | null;
 	clientId: string;
-	panel: ToolsPanelElement;
+	panel: PanelElement;
 }

@@ -1,4 +1,5 @@
 import { observableMap } from '@wordpress/compose';
+import { addFilter, removeFilter } from '@wordpress/hooks';
 import type {
 	InspectorControlSettings,
 	RegisteredInspectorControl,
@@ -21,8 +22,9 @@ export const getPanelKey = ( blockType: string | null, panel: string ) =>
 /**
  * Adds a control to an inspector panel of other blocks.
  *
- * A panel is identified by the `name` of its `ToolsPanel`. The control appears
- * in the panel and in its options menu, next to the block's own controls.
+ * A panel is identified by the `name` of its `ToolsPanel` or `PanelBody`. The
+ * control appears next to the block's own controls. In a `ToolsPanel`, it is also
+ * in the options menu. A `PanelBody` has no menu, and always shows it.
  *
  * @param name                      Unique name of the control, including the
  *                                  namespace of the plugin. Registering the
@@ -34,10 +36,16 @@ export const getPanelKey = ( blockType: string | null, panel: string ) =>
  *                                  must be unique in the panel.
  * @param settings.edit             Component that renders the control. Receives
  *                                  `attributes`, `setAttributes` and `clientId`.
+ * @param settings.attributes       Attributes that the control adds to the
+ *                                  blocks, in the format of `block.json`.
  * @param settings.hasValue         Receives the attributes, and returns whether
- *                                  the control has a value.
+ *                                  the control has a value. By default, whether
+ *                                  one of `settings.attributes` is not at its
+ *                                  default.
  * @param settings.reset            Receives the attributes, and returns the
- *                                  ones to update to clear the value.
+ *                                  ones to update to clear the value. By
+ *                                  default, the defaults of
+ *                                  `settings.attributes`.
  * @param settings.isShownByDefault Whether to show the control when it has no
  *                                  value. Default false.
  * @param settings.isVisible        Receives the attributes, and returns whether
@@ -49,21 +57,16 @@ export const getPanelKey = ( blockType: string | null, panel: string ) =>
  *
  * @example
  * ```js
- * registerInspectorControl( 'my-plugin/featured-image', {
- * 	blockTypes: [ 'core/query' ],
- * 	panel: 'filters',
- * 	label: __( 'Featured image' ),
- * 	hasValue: ( { query } ) => !! query.hasFeaturedImage,
- * 	reset: ( { query } ) => ( {
- * 		query: { ...query, hasFeaturedImage: undefined },
- * 	} ),
- * 	edit: ( { attributes: { query }, setAttributes } ) => (
+ * registerInspectorControl( 'my-plugin/sponsored', {
+ * 	blockTypes: [ 'core/button' ],
+ * 	panel: 'advanced',
+ * 	label: __( 'Sponsored' ),
+ * 	attributes: { isSponsored: { type: 'boolean', default: false } },
+ * 	edit: ( { attributes, setAttributes } ) => (
  * 		<ToggleControl
- * 			label={ __( 'Only posts with a featured image' ) }
- * 			checked={ !! query.hasFeaturedImage }
- * 			onChange={ ( hasFeaturedImage ) =>
- * 				setAttributes( { query: { ...query, hasFeaturedImage } } )
- * 			}
+ * 			label={ __( 'Sponsored link' ) }
+ * 			checked={ attributes.isSponsored }
+ * 			onChange={ ( isSponsored ) => setAttributes( { isSponsored } ) }
  * 		/>
  * 	),
  * } );
@@ -75,8 +78,43 @@ export function registerInspectorControl(
 ) {
 	unregisterInspectorControl( name );
 
-	const control = { ...settings, name, order: settings.order ?? 0 };
+	const attributes = settings.attributes ?? {};
+	const control = {
+		hasValue: ( current: Record< string, any > ) =>
+			Object.entries( attributes ).some(
+				( [ key, schema ] ) =>
+					current[ key ] !== undefined &&
+					current[ key ] !== schema.default
+			),
+		reset: () =>
+			Object.fromEntries(
+				Object.entries( attributes ).map( ( [ key, schema ] ) => [
+					key,
+					schema.default,
+				] )
+			),
+		...settings,
+		name,
+		order: settings.order ?? 0,
+	};
 	controlsByName.set( name, control );
+
+	if ( settings.attributes ) {
+		addFilter(
+			'blocks.registerBlockType',
+			name,
+			( blockType, blockName: string ) =>
+				control.blockTypes.includes( blockName )
+					? {
+							...blockType,
+							attributes: {
+								...blockType.attributes,
+								...attributes,
+							},
+						}
+					: blockType
+		);
+	}
 
 	for ( const blockType of control.blockTypes ) {
 		const key = getPanelKey( blockType, control.panel );
@@ -106,6 +144,7 @@ export function unregisterInspectorControl( name: string ) {
 	}
 
 	controlsByName.delete( name );
+	removeFilter( 'blocks.registerBlockType', name );
 
 	for ( const blockType of control.blockTypes ) {
 		const key = getPanelKey( blockType, control.panel );

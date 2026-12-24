@@ -7,6 +7,7 @@ import {
 } from '@wordpress/components';
 import { privateApis } from '@wordpress/block-editor';
 import { useInstanceId } from '@wordpress/compose';
+import { useSelect } from '@wordpress/data';
 import {
 	createContext,
 	createPortal,
@@ -18,13 +19,13 @@ import {
 import { __ } from '@wordpress/i18n';
 import type { Badge } from '@wordpress/ui';
 import { unlock } from '../../lock-unlock';
-import {
-	createHighlighter,
-	type Highlighter,
-	type TextRange,
-} from './highlighter';
+import { createHighlighter, type Highlighter } from './highlighter';
 import { useMarkNavigation } from './use-mark-navigation';
-import { useTextHighlight } from './use-text-highlight';
+import {
+	findText,
+	useTextHighlight,
+	type MarkRange,
+} from './use-text-highlight';
 import styles from './style.module.scss';
 
 const { BlockCanvasCover } = unlock( privateApis );
@@ -39,10 +40,11 @@ interface PluginCanvasMarkProps {
 	isActive?: boolean;
 	label: string;
 	onClick?: () => void;
-	range?: TextRange & { attributeKey?: string };
+	range?: MarkRange;
+	text?: string;
 }
 
-interface PinProps extends Omit< PluginCanvasMarkProps, 'children' > {
+interface PinProps extends Omit< PluginCanvasMarkProps, 'children' | 'text' > {
 	hasPopover: boolean;
 	setElement: ( element: HTMLButtonElement | null ) => void;
 }
@@ -71,7 +73,8 @@ const HighlighterContext = createContext< Highlighter | undefined >(
  * @param {boolean}         [props.isActive]                   Whether to emphasize the mark and outline its block.
  * @param {string}          props.label                        What the mark is about.
  * @param {() => void}      [props.onClick]                    The function to call when the user clicks the pin.
- * @param {Object}          [props.range]                      The text to mark.
+ * @param {string}          [props.text]                       The text to mark. The mark is on the first place in the block that has it, and only there while the block has it.
+ * @param {Object}          [props.range]                      The position of the text to mark, for example when the block has the same text twice.
  * @param {string}          [props.range.attributeKey=content] The attribute that contains the text.
  * @param {number}          props.range.start                  The position of the first character, without formatting.
  * @param {number}          props.range.end                    The position after the last character.
@@ -81,14 +84,14 @@ const HighlighterContext = createContext< Highlighter | undefined >(
  * import { __ } from '@wordpress/i18n';
  * import { PluginCanvasMark } from '@wordpress/editor';
  *
- * const LongSentence = ( { clientId, start, end } ) => (
+ * const WeakWord = ( { clientId } ) => (
  * 	<PluginCanvasMark
  * 		clientId={ clientId }
- * 		range={ { start, end } }
+ * 		text="very"
  * 		intent="medium"
- * 		label={ __( 'Long sentence' ) }
+ * 		label={ __( 'Weak word' ) }
  * 	>
- * 		<p>{ __( 'Try to split this sentence.' ) }</p>
+ * 		<p>{ __( 'Try a stronger word.' ) }</p>
  * 	</PluginCanvasMark>
  * );
  * ```
@@ -99,6 +102,7 @@ function PluginCanvasMark( {
 	children,
 	isActive,
 	onClick,
+	text,
 	...props
 }: PluginCanvasMarkProps ) {
 	const id = useInstanceId( PluginCanvasMark, 'editor-canvas-mark' );
@@ -107,12 +111,22 @@ function PluginCanvasMark( {
 	);
 	const [ isOpen, setIsOpen ] = useState( false );
 	const hasPopover = !! children;
+	const { clientId } = props;
+	const foundRange = useSelect(
+		( select ) => ( text ? findText( select, text, clientId ) : undefined ),
+		[ clientId, text ]
+	);
+
+	if ( text && ! foundRange ) {
+		return null;
+	}
 
 	return (
 		<>
 			<Fill>
 				<Pin
 					{ ...props }
+					range={ foundRange ?? props.range }
 					// The layer sorts the pins into one group for each block.
 					key={ id }
 					hasPopover={ hasPopover }
@@ -138,6 +152,8 @@ function PluginCanvasMark( {
 						}
 					} }
 					placement="bottom-end"
+					role="dialog"
+					aria-label={ props.label }
 				>
 					{ children }
 				</WCPopover>

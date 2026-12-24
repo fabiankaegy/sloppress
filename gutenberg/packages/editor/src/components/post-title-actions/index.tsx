@@ -1,3 +1,4 @@
+import { speak } from '@wordpress/a11y';
 import { useEffect, useRef, useState } from '@wordpress/element';
 import {
 	NavigableToolbar,
@@ -48,6 +49,7 @@ function useTitleActions() {
 			const title = await callback( { item } );
 			if ( title !== undefined ) {
 				editPost( { title } );
+				speak( __( 'Title updated.' ) );
 			}
 		} catch ( error ) {
 			createErrorNotice(
@@ -123,10 +125,12 @@ export function PostTitleActionsControls() {
 
 function Toolbar( {
 	onBlur,
+	onFocus,
 	title,
 	toolbarRef,
 }: {
 	onBlur: () => void;
+	onFocus: () => void;
 	title: HTMLElement;
 	toolbarRef: React.RefObject< HTMLDivElement | null >;
 } ) {
@@ -165,7 +169,10 @@ function Toolbar( {
 				ref={ toolbarRef }
 				className="editor-post-title-actions"
 				onBlur={ onBlur }
-				onFocus={ () => setFocusOnMount( false ) }
+				onFocus={ () => {
+					setFocusOnMount( false );
+					onFocus();
+				} }
 				onKeyDown={ ( event ) => {
 					if ( event.key === 'Escape' ) {
 						event.stopPropagation();
@@ -201,6 +208,11 @@ export default function PostTitleActionsToolbar( {
 	const toolbarRef = useRef< HTMLDivElement >( null );
 	const timeoutRef = useRef< ReturnType< typeof setTimeout > >( undefined );
 
+	function onFocus() {
+		clearTimeout( timeoutRef.current );
+		setIsOpen( true );
+	}
+
 	function onBlur() {
 		clearTimeout( timeoutRef.current );
 		// The next element has the focus after the event.
@@ -215,10 +227,6 @@ export default function PostTitleActionsToolbar( {
 	useEffect( () => {
 		if ( ! title ) {
 			return;
-		}
-		function onFocus() {
-			clearTimeout( timeoutRef.current );
-			setIsOpen( true );
 		}
 		// The title of a new post has the focus already.
 		if ( title.ownerDocument.activeElement === title ) {
@@ -238,6 +246,9 @@ export default function PostTitleActionsToolbar( {
 		title && (
 			<Toolbar
 				onBlur={ onBlur }
+				// React also sends the focus of the menu here, which is
+				// outside of the toolbar in the document.
+				onFocus={ onFocus }
 				title={ title }
 				toolbarRef={ toolbarRef }
 			/>

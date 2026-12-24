@@ -55,12 +55,53 @@ test.describe( 'Field actions', () => {
 
 		await page.keyboard.press( 'Enter' );
 		await expect( title ).toHaveText( 'The harbour wakes up long' );
+		await expect( page.locator( '#a11y-speak-polite' ) ).toHaveText(
+			'Title updated.'
+		);
 		await expect( action ).toBeFocused();
 		await page.keyboard.press( 'Escape' );
 		await expect( title ).toBeFocused();
 
 		await editor.canvas.getByText( 'before the town does' ).click();
 		await expect( action ).toBeHidden();
+	} );
+
+	test( 'should list more than two actions of the title in a menu', async ( {
+		admin,
+		editor,
+		muPlugin,
+		page,
+		requestUtils,
+	} ) => {
+		const { id } = await requestUtils.createPost( {
+			title: 'Draft',
+			status: 'draft',
+			content,
+		} );
+		await muPlugin.write(
+			'change-title.php',
+			`<?php
+			add_action( 'init', function () {
+				// Only for this post, because other tests run with this plugin.
+				$module = 'const action = ( id, label ) => ( { id, label, callback: () => label, isEligible: ( item ) => item.id === ${ id } } );'
+					. 'export default { title: { actions: [ action( "change-title/short", "Short" ), action( "change-title/long", "Long" ) ] } };';
+				wp_register_script_module( 'change-title', 'data:text/javascript,' . rawurlencode( $module ), array(), null );
+			} );
+			add_action( 'wp_entity_fields_api_init', function () {
+				wp_update_entity_fields( 'change-title', 'postType', 'post', array( array( 'id' => 'title' ) ), 'change-title' );
+			} );`
+		);
+		await admin.editPost( id );
+		const title = editor.canvas.getByRole( 'textbox', {
+			name: 'Add title',
+		} );
+		await title.click();
+		await page.getByRole( 'button', { name: 'Title actions' } ).click();
+		await expect(
+			page.getByRole( 'menuitem', { name: 'Suggest a title' } )
+		).toBeVisible();
+		await page.getByRole( 'menuitem', { name: 'Long' } ).click();
+		await expect( title ).toHaveText( 'Long' );
 	} );
 
 	test.describe( 'in a template', () => {
@@ -84,14 +125,18 @@ test.describe( 'Field actions', () => {
 				content,
 			} );
 			await admin.editPost( id );
-			await page.getByRole( 'button', { name: 'View', exact: true } ).click();
+			await page
+				.getByRole( 'region', { name: 'Editor top bar' } )
+				.getByRole( 'button', { name: 'View', exact: true } )
+				.click();
 			await page
 				.getByRole( 'menuitemcheckbox', { name: 'Show template' } )
 				.check();
 			await page.keyboard.press( 'Escape' );
 
+			// The template also lists other posts, with smaller titles.
 			const title = editor.canvas.locator(
-				'[data-type="core/post-title"]'
+				'h1[data-type="core/post-title"]'
 			);
 			await title.click();
 			await page
