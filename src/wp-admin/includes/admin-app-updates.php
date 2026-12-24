@@ -200,8 +200,10 @@ function wp_admin_app_read_core_update( $item ) {
 	foreach ( $form->querySelectorAll( 'input[type="hidden"][name]' ) as $input ) {
 		$fields[] = array( $input->getAttribute( 'name' ), $input->getAttribute( 'value' ) ?? '' );
 	}
+	$values = array_column( $fields, 1, 0 );
 	return array(
-		'id'     => implode( ' ', array_column( $fields, 1, 0 ) ),
+		// The other fields are different after each request.
+		'id'     => trim( ( $values['version'] ?? '' ) . ' ' . ( $values['locale'] ?? '' ) ),
 		'texts'  => $texts,
 		'url'    => $form->getAttribute( 'action' ),
 		'fields' => $fields,
