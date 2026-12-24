@@ -120,7 +120,7 @@ test.describe( 'Gallery', () => {
 	} ) => {
 		await admin.createNewPost();
 		await page.evaluate( () => {
-			window.wp.media.view.settings.defaultProps.link = 'file';
+			window._wpMediaFrames.defaultProps.link = 'file';
 		} );
 		await editor.insertBlock( {
 			name: 'core/gallery',
@@ -538,7 +538,7 @@ test.describe( 'Gallery', () => {
 
 		await expect( mediaLibrary ).toBeVisible();
 		await expect(
-			mediaLibrary.locator( 'role=button[name="Create a new gallery"i]' )
+			mediaLibrary.getByRole( 'button', { name: 'Create gallery' } )
 		).toBeVisible();
 	} );
 

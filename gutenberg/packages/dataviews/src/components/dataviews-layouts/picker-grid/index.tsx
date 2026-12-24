@@ -265,7 +265,7 @@ function ViewPickerGrid< Item >( {
 	className,
 	empty,
 }: ViewPickerGridProps< Item > ) {
-	const { resizeObserverRef, paginationInfo, itemListLabel } =
+	const { resizeObserverRef, paginationInfo, itemListLabel, onConfirmItem } =
 		useContext( DataViewsContext );
 	const titleField = fields.find(
 		( field ) => field.id === view?.titleField
@@ -327,6 +327,7 @@ function ViewPickerGrid< Item >( {
 		onChangeSelection,
 		selectionMode: isMultiselect ? 'multi' : 'single-clearable',
 		shouldSelectOnClick: true,
+		onConfirm: onConfirmItem,
 	} );
 
 	const currentPage = view?.page ?? 1;

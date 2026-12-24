@@ -938,14 +938,13 @@ test.describe( 'Media Library modal undo', () => {
 			.getByRole( 'button', { name: 'Media Library' } )
 			.click();
 
-		const modal = page.locator( '.media-modal' );
+		const modal = page.locator( '.media-upload-modal' );
 		await expect( modal ).toBeVisible();
 
 		await pageUtils.pressKeys( 'primary+z' );
 		await expect( modal ).toBeVisible();
-		await expect( modal.locator( '.media-frame-content' ) ).toBeVisible();
 
-		const closeButton = page.locator( '.media-modal-close' );
+		const closeButton = modal.getByRole( 'button', { name: 'Close' } );
 		await expect( closeButton ).toBeVisible();
 		await closeButton.focus();
 		await pageUtils.pressKeys( 'primary+z' );
@@ -960,7 +959,7 @@ test.describe( 'Media Library modal undo', () => {
 		).toHaveCount( 1 );
 	} );
 
-	test( 'cleans up modal and backdrop when component unmounts', async ( {
+	test( 'cleans up modal when component unmounts', async ( {
 		editor,
 		page,
 	} ) => {
@@ -969,11 +968,9 @@ test.describe( 'Media Library modal undo', () => {
 			.getByRole( 'button', { name: 'Media Library' } )
 			.click();
 
-		const modal = page.locator( '.media-modal' );
-		const backdrop = page.locator( '.media-modal-backdrop' );
+		const modal = page.locator( '.media-upload-modal' );
 
 		await expect( modal ).toBeVisible();
-		await expect( backdrop ).toBeVisible();
 
 		await page.evaluate( () => {
 			const { select, dispatch } = window.wp.data;
@@ -990,7 +987,6 @@ test.describe( 'Media Library modal undo', () => {
 		} );
 
 		await expect( modal ).toHaveCount( 0 );
-		await expect( backdrop ).toHaveCount( 0 );
 	} );
 } );
 

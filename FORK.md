@@ -1258,6 +1258,27 @@ Each entry has the intent, the files, and the tests that prove it works.
 
 **Tests:** `dataviews/src/record-form/test/`, `core-fields/src/controls/test/`, `editor/src/dataviews/fields-loader/test/`, `tests/phpunit/tests/entity-fields/Entity_Fields_WpEntityFieldsRegistry_Test.php`, `tests/phpunit/tests/admin/wpAdminAppForm.php`, `tests/e2e/specs/admin-app-fields.test.js`, and `npm run test:react -- forms`, which compares every control in PHP with React.
 
+### Choose media in the media library
+
+**Intent:** Someone who needs an image in the editor gets the media library that they know, in a dialog. It opens with the current image, and an image is there from the moment someone adds it. Plugins that open or change the dialog from before keep it.
+
+**How it works:** The dialog is `MediaUploadModal` in `media-utils`, which upstream has behind an experiment. The blocks and the featured image use it through `editor.MediaUpload`, so a plugin with its own `MediaUpload` still replaces it.
+
+- **Choose:** One click chooses, and a double click or Enter inserts. Several files have numbers, and go into the page in that order. The button says what it does, such as "Replace image".
+- **Uploads** are cards in the place where they stay, also before the server has them. One that failed stays with the reason, and can be tried again. "Insert" waits for them. `UploadOverlay` in `media-fields` shows their state. They go through `mediaUpload` of the block editor, so the browser makes their sizes and converts HEIC, as in the dialog from before.
+- **What blocks get:** `frame-fields.ts` adds the properties of `wp.media()`, such as `sizes` and `mime`, to those of the REST API, because blocks of plugins read them. When something uses the filter `wp_prepare_attachment_for_js`, the page says so with `_wpHasPreparedMedia`, and the dialog asks the server for the chosen files once more, to get what the filter adds.
+- **Texts:** The alternative text and the caption are next to the list, and are saved when someone leaves the field. Who cannot edit a file sees them as text.
+- **`wp.media()`** was a third of a megabyte on each page of the editor. Now it only loads when a script or a meta box of a plugin uses it. WordPress reads the scripts on the page for that. That is why `edit-post` does not depend on `media-views` anymore, and why the editor only decides which dialog to use when one opens. `wp.loadMediaFrames()` loads it later, for the Classic block. `window._wpMediaFrames` has the site's link for new images until then, which blocks read from its settings.
+- **Plugins that change the dialog from before**, for example with folders, extend `wp.media.view.AttachmentsBrowser` or use `media_upload_tabs`. Then the editor has that dialog. The filter `use_media_picker` decides otherwise.
+- **`ajax_query_attachments_args`** applies to the list too, because plugins limit with it what someone sees.
+- **Who sees what:** Everyone who can upload can choose any file, as in the dialog from before, but only read the texts of a file that they cannot edit. `check_list_permission()` allows that in the REST API, only for requests with `media_picker`, which the dialog sends.
+
+**When syncing:** Upstream still works on this dialog, so its changes to `media-upload-modal/index.tsx` can conflict. `dialog.tsx`, `details.tsx` and `use-uploads.ts` are new here, and replace the notices and the popover for uploads. When upstream turns its experiment on, compare what both have.
+
+**Files:** `src/wp-includes/media-picker.php`, `src/js/_enqueues/admin/media-frames.js`, `src/wp-includes/script-loader.php`, `check_list_permission()` in the controllers for posts and attachments in `src/wp-includes/rest-api/endpoints/`, and in `gutenberg/packages/`: `edit-post/package.json`, `media-utils/src/components/media-upload-modal/`, `media-fields/src/upload_overlay/`, `editor/src/hooks/media-upload.tsx`, `block-library/src/freeform/modal.tsx`, and `onConfirmItem` of `DataViewsPicker` in `dataviews`.
+
+**Tests:** `tests/phpunit/tests/media/Media_Picker_Test.php`, `tests/e2e/specs/media-picker.test.js`, and the unit tests next to the dialog. `media-modal-client-side-upload.test.js` of upstream is about the dialog from before, so it turns the new one off with `use_media_picker`. These tests of Gutenberg use the new one: `gallery`, `playlist`, `adding-inline-tokens`, `multi-block-selection`, `media-upload-filter` and `undo`.
+
 ### Edit fields where the template shows them
 
 A field of a post can be shown and edited without a custom block. A core block in the template is connected to the field, and that is enough.

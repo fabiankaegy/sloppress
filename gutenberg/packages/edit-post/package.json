@@ -42,8 +42,6 @@
 	"wpScript": true,
 	"types": "build-types",
 	"wpScriptExtraDependencies": [
-		"media-models",
-		"media-views",
 		"postbox"
 	],
 	"dependencies": {

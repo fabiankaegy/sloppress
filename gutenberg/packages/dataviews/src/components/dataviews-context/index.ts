@@ -28,6 +28,7 @@ type DataViewsContextType< Item > = {
 	getItemId: ( item: Item ) => string;
 	getItemLevel?: ( item: Item ) => number;
 	onClickItem?: ( item: Item ) => void;
+	onConfirmItem?: ( id: string ) => void;
 	renderItemLink?: (
 		props: {
 			item: Item;
