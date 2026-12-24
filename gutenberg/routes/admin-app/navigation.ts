@@ -31,7 +31,12 @@ import {
 	stayInEditor,
 } from './editor';
 import { ignoreMovedItems } from './menu-hover';
-import { rememberScreen, showMovement, type Movement } from './motion';
+import {
+	rememberScreen,
+	showMovement,
+	wasScrolled,
+	type Movement,
+} from './motion';
 import { settleServerHtml, showServerHtml } from './morph';
 import { getPageData } from './page';
 import type { Message } from './messages';
@@ -1198,7 +1203,9 @@ function showCurrentScreen( path: string, parts: Record< string, string > ) {
 	}
 	showScreen( screen, previous );
 	if ( path !== previousPath ) {
-		document.querySelector( '.admin-app__page' )?.scrollTo( 0, 0 );
+		if ( wasScrolled() ) {
+			document.querySelector( '.admin-app__page' )?.scrollTo( 0, 0 );
+		}
 		showMovement(
 			getMovement( [ previousPath, previous ], [ path, screen ] )
 		);
