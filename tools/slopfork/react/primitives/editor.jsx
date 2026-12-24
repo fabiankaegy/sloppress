@@ -23,6 +23,7 @@ export { Icon } from './icon';
 export { Repeat } from './item';
 export { Link } from './link';
 export { Audio, Image, Video } from './media';
+export { NextPage, PageNumbers, Pagination, PreviousPage } from './pagination';
 export { Query } from './query';
 
 /**

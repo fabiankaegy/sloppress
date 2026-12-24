@@ -18,6 +18,9 @@ use WordPress\React\JS\{Arr, Func, Interop, Obj, Sym};
  * block, and what they add to the attributes goes to the component as `blockProps`.
  */
 final class Blocks {
+	/** How the router regions for pages of a query start. */
+	public const REGION = 'react-';
+
 	/** @var array<string, array{0: string, 1: string}> The app and the export by the name of the block. */
 	private static array $components = array();
 
@@ -286,6 +289,11 @@ final class Blocks {
 		$to->set( 'className', trim( $to->get( 'className' ) . ' ' . implode( ' ', $layout ) ) );
 	}
 
+	/** Returns the name of the block that a component got its attributes from. */
+	public static function name( Obj $attributes ): string {
+		return self::$blocks[ $attributes ]->name ?? '';
+	}
+
 	/**
 	 * Renders the inner blocks of a component again, for example for each post of a query.
 	 *
@@ -371,7 +379,51 @@ final class Blocks {
 			$html = Page::error_html( $error, $block->name );
 		}
 		self::set_post( $post );
-		return $html;
+		return self::add_region( $html, $block->parsed_block );
+	}
+
+	/**
+	 * Lets the router of the Interactivity API replace the block, if `Pagination` wants that.
+	 *
+	 * Its element only names the region, which has to be around the posts, too. A block that runs in the
+	 * browser belongs to React, and one with others that cannot start again needs a new page. The links
+	 * have no effect other than those of a link then.
+	 */
+	private static function add_region( string $html, array $parsed_block ): string {
+		if ( ! str_contains( $html, 'data-wp-router-region="' . self::REGION ) || str_starts_with( $html, '<!--' ) ) {
+			return $html;
+		}
+		$tags = new \WP_HTML_Tag_Processor( $html );
+		$tags->next_tag();
+		$tags->set_bookmark( 'root' );
+		$region = null;
+		while ( $tags->next_tag( 'NAV' ) ) {
+			$name = (string) $tags->get_attribute( 'data-wp-router-region' );
+			if ( str_starts_with( $name, self::REGION ) ) {
+				$region ??= $name;
+				$tags->remove_attribute( 'data-wp-router-region' );
+			}
+		}
+		if ( $region && self::can_navigate( $parsed_block['innerBlocks'] ) && $tags->seek( 'root' ) ) {
+			wp_enqueue_script_module( '@wordpress/block-library/query/view' );
+			$tags->set_attribute( 'data-wp-interactive', 'core/query' );
+			$tags->set_attribute( 'data-wp-router-region', $region );
+			$tags->set_attribute( 'data-wp-context', '{}' );
+			$tags->set_attribute( 'data-wp-key', $region );
+		}
+		return $tags->get_updated_html();
+	}
+
+	/** Whether all blocks still work when the browser replaces them. The query loop has the same rule. */
+	private static function can_navigate( array $parsed_blocks ): bool {
+		return array_all(
+			$parsed_blocks,
+			static function ( array $block ): bool {
+				$type    = \WP_Block_Type_Registry::get_instance()->get_registered( $block['blockName'] );
+				$support = $type->supports['interactivity'] ?? null;
+				return ( isset( self::$components[ $block['blockName'] ] ) || true === $support || true === ( $support['clientNavigation'] ?? null ) ) && self::can_navigate( $block['innerBlocks'] );
+			}
+		);
 	}
 
 	/**

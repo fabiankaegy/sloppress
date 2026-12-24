@@ -73,6 +73,7 @@ To replace what a block of someone else looks like on the site, a `block.json` w
 | `DateTime` | The date picker in the toolbar | `<time>` in the language of the site | A date |
 | `Repeat` | A list that people edit in place, see below | Its items | An array |
 | `Query` | The inner blocks for each post, see below | The same | `{ postType, perPage, … }` |
+| `Pagination` | An example with editable texts, see below | Links to the other pages of a `Query` | The same as for the `Query` |
 
 ```jsx
 <Image attribute="photo" className="my-card__photo" />
@@ -125,6 +126,21 @@ To replace what a block of someone else looks like on the site, a `block.json` w
 ```
 
 `Query` renders the inner blocks for each post. In the editor, people edit those of one post, and the others are previews. It only works in server components, and has published posts only. `getPosts( query )` from `@wordpress/react-server` returns the posts for a component that uses PHP.
+
+```jsx
+<Pagination attribute="query">
+	<PreviousPage attribute="newer"><span aria-hidden="true">← </span></PreviousPage>
+	<PageNumbers midSize={ 2 } />
+	<NextPage attribute="older"><span aria-hidden="true"> →</span></NextPage>
+</Pagination>
+```
+
+`Pagination` is the navigation for the `Query` with the same attribute. If there is only one page, there is none.
+
+- `PreviousPage` and `NextPage` have the text in their `attribute`, or "Previous Page" and "Next Page" without one. Their children are next to the text, for an arrow. `midSize` is how many numbers there are on each side of the current one.
+- The page is in the URL, so links work without JavaScript.
+- With `clientNavigation`, the browser only replaces the block, as in the query loop: it keeps the rest of the page, and moves the focus to the first link in `.wp-block-post-template`. The block needs one element around the posts and the navigation. Links load a new page if a block in it does not support this, or runs React in the browser.
+- For the look of the theme, use the classes of WordPress, as in the block "Query Loop (React)" of the demo.
 
 #### Controls
 

@@ -124,14 +124,15 @@ The React component of a block is also what people edit in the editor, with rich
 
 The other primitives, so that a component can have what blocks usually have, with the controls that people know from the blocks of WordPress.
 
-- **Primitives:** `Image`, `Video`, `Audio`, `Link`, `Icon`, `DateTime`, `Repeat` and `Query`. `REFERENCE.md` in `tools/slopfork/react/` has all of them.
+- **Primitives:** `Image`, `Video`, `Audio`, `Link`, `Icon`, `DateTime`, `Repeat`, `Query` and `Pagination`. `REFERENCE.md` in `tools/slopfork/react/` has all of them.
 - **Images** on the site only have the class `wp-image-…`. `wp_filter_content_tags()` adds the rest, as for the blocks of WordPress. So `Page::island()` turns off the option `preloadImages`, because React would load a file that the browser might not need.
 - **Icons:** `Icon` uses the icon library of the icon block. `gutenberg/packages/block-library/src/index.tsx` exports it for that. PHP finds the icons in the attributes and gives them to components in the browser, which cannot ask for them.
 - **Lists:** `Repeat` in `item.jsx` keeps a list in one attribute. The toolbar changes the item with the cursor.
 - **Posts:** `Query` renders the inner blocks again for each post, as the query loop does. `getPosts()` and `Query` only find published posts, because everyone who can edit posts can ask for any query.
+- **Pages of posts:** `Pagination` has links with the page in the URL, as in the query loop. Its name there comes from the block and the query, so that nothing has to be saved for it. With `clientNavigation`, the Interactivity API changes the page, with the script of the query loop. `Blocks::add_region()` prepares the block for it. A small change in `query/view.ts` of the block library lets the script find it.
 - **Controls:** An attribute names one as its `control`. Those in the sidebar need a small change in `generate-fields-from-attributes.ts`: an attribute can have its own `Edit`.
 - **`innerProps`** has what supports with `__experimentalSkipSerialization` add, for blocks that have it on an element inside, such as a button.
-- **Tests:** `tests/e2e/specs/react-server.test.js` and `tests/phpunit/tests/react/blocks.php`.
+- **Tests:** `tests/e2e/specs/react-server.test.js`, and `blocks.php` and `pagination.php` in `tests/phpunit/tests/react/`.
 
 ### Create and watch blocks
 

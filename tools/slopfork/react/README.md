@@ -69,7 +69,7 @@ Then use it in the component:
 <Image attribute="photo" />
 ```
 
-That is all: people can upload an image or choose one, replace it, and describe it. There is also `Link`, `Icon`, `DateTime`, `Video`, `Audio`, `Repeat` for lists, and `Query` for posts.
+That is all: people can upload an image or choose one, replace it, and describe it. There is also `Link`, `Icon`, `DateTime`, `Video`, `Audio`, `Repeat` for lists, and `Query` for posts, with `Pagination` for its pages.
 
 ## Add a setting
 

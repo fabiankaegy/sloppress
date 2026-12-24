@@ -140,3 +140,17 @@ export interface QueryPost {
 
 /** Posts, each with the inner blocks of the block. It only works in server components. */
 export function Query( props: { children: ( post: QueryPost, blocks: ReactNode ) => ReactNode } & ( { attribute: string } | { value: QueryValue } ) ): ReactNode;
+
+/** The navigation between the pages of a `Query`. It only works in server components, and there is none for a single page. With `clientNavigation`, the browser only replaces the block. */
+export function Pagination( props: Element< 'nav' > & { clientNavigation?: boolean; children?: ReactNode } & ( { attribute: string } | { value: QueryValue } ) ): ReactNode;
+
+type PageLinkProps = Editable< string > & Element< 'a', 'href' > & { placeholder?: string; children?: ReactNode };
+
+/** The link to the previous page, with its text. Its children come before the text. */
+export function PreviousPage( props: PageLinkProps ): ReactNode;
+
+/** The link to the next page, with its text. Its children come after the text. */
+export function NextPage( props: PageLinkProps ): ReactNode;
+
+/** The numbers of the pages. */
+export function PageNumbers( props: Element< 'div' > & { tagName?: keyof JSX.IntrinsicElements; midSize?: number } ): ReactNode;

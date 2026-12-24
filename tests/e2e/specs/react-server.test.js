@@ -659,7 +659,7 @@ test.describe( 'React on the server', () => {
 		}
 		await admin.createNewPost( { title: 'Query' } );
 		await editor.insertBlock( { name: 'react-core/query', attributes: { query: { postType: 'page', perPage: 2, orderBy: 'date' } }, innerBlocks: [ { name: 'core/post-title', attributes: { level: 3 } } ] } );
-		const items = editor.canvas.locator( '.wp-block-react-core-query > li' );
+		const items = editor.canvas.locator( '.wp-block-react-core-query li' );
 		await expect( items ).toHaveCount( 2 );
 		// The preview of another post becomes what people edit.
 		const title = await items.nth( 1 ).textContent();
@@ -669,6 +669,59 @@ test.describe( 'React on the server', () => {
 		const id = await editor.publishPost();
 		await page.goto( `/?p=${ id }` );
 		await expect( page.locator( '.wp-block-react-core-query h3' ) ).toHaveCount( 2 );
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'has links to the other pages of a query', async ( { admin, browser, editor, page, requestUtils } ) => {
+		const errors = watchErrors( page );
+		for ( const title of [ 'Heron 1', 'Heron 2', 'Heron 3' ] ) {
+			await requestUtils.createPage( { title, status: 'publish' } );
+		}
+		await admin.createNewPost( { title: 'Herons' } );
+		const attributes = { query: { postType: 'page', perPage: 1, search: 'Heron', orderBy: 'title', order: 'asc' } };
+		await editor.insertBlock( { name: 'react-core/query', attributes, innerBlocks: [ { name: 'core/post-title', attributes: { level: 3, isLink: true } } ] } );
+		const next = editor.canvas.getByRole( 'textbox', { name: 'Next page link' } );
+		await next.click();
+		await page.keyboard.type( 'x' );
+		// There is always a link, so Backspace in an empty one does not remove the block.
+		await page.keyboard.press( 'Backspace' );
+		await page.keyboard.press( 'Backspace' );
+		await page.keyboard.type( 'More & more' );
+		await expect.poll( editor.getBlocks ).toMatchObject( [ { name: 'react-core/query', attributes: { next: 'More &amp; more' } } ] );
+		const id = await editor.publishPost();
+
+		// Without JavaScript, these are links like all others.
+		const context = await browser.newContext( { javaScriptEnabled: false } );
+		const plain = await context.newPage();
+		await plain.goto( `/?p=${ id }` );
+		const title = ( where ) => where.locator( '.wp-block-react-core-query h3' );
+		const pages = ( where ) => where.getByRole( 'navigation', { name: 'Pagination' } );
+		await expect( title( plain ) ).toHaveText( 'Heron 1' );
+		await expect( pages( plain ).getByRole( 'link' ) ).toHaveText( [ '2', '3', 'More & more' ] );
+		await pages( plain ).getByRole( 'link', { name: 'More & more' } ).click();
+		await expect( title( plain ) ).toHaveText( 'Heron 2' );
+		await pages( plain ).getByRole( 'link', { name: 'Previous Page' } ).click();
+		await expect( title( plain ) ).toHaveText( 'Heron 1' );
+		await context.close();
+
+		// The Interactivity API only replaces the block, if people want that.
+		await requestUtils.rest( { path: `/wp/v2/posts/${ id }`, method: 'PUT', data: { content: `<!-- wp:react-core/query ${ JSON.stringify( { ...attributes, clientNavigation: true } ) } --><!-- wp:post-title {"isLink":true,"level":3} /--><!-- /wp:react-core/query -->` } } );
+		await page.goto( `/?p=${ id }` );
+		await page.waitForLoadState( 'networkidle' );
+		await page.evaluate( () => ( window.isSamePage = true ) );
+		await pages( page ).getByRole( 'link', { name: '3' } ).click();
+		await expect( title( page ) ).toHaveText( 'Heron 3' );
+		await expect( title( page ).getByRole( 'link' ) ).toBeFocused();
+		await expect( pages( page ).getByText( '3' ) ).toHaveAttribute( 'aria-current', 'page' );
+		await page.goBack();
+		await expect( title( page ) ).toHaveText( 'Heron 1' );
+		expect( await page.evaluate( () => window.isSamePage ) ).toBe( true );
+
+		// The URL is that of the page.
+		await page.goForward();
+		await expect( title( page ) ).toHaveText( 'Heron 3' );
+		await page.reload();
+		await expect( title( page ) ).toHaveText( 'Heron 3' );
 		expect( errors ).toEqual( [] );
 	} );
 

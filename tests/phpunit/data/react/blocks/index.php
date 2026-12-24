@@ -8,6 +8,7 @@ return array(
 		'test/client'  => 'client',
 		'test/text'    => 'text',
 		'test/query'   => 'query',
+		'test/pages'   => 'pages',
 		'test/broken'  => 'broken',
 	),
 	'refresh' => true,

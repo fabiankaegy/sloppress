@@ -38,6 +38,19 @@ return Interop::toJs(
 				)
 			)
 		),
+		// What `Query` and `Pagination` do.
+		'pages'   => static function ( $props ) {
+			$query = $props['attributes']['query'];
+			$pages = ReactServer::getPages( null, $query, $props['attributes']['clientNavigation'] ?? null );
+			$link  = static fn ( $name ) => h( 'a', (array) Interop::toPhp( $pages->get( $name )->get( 'link' ) ), $pages->get( $name )->get( 'text' ) );
+			return h(
+				'div',
+				array(),
+				h( 'ul', array(), ReactServer::forPosts( null, $query, new Func( static fn ( $self, $post ) => h( 'li', array(), $post->get( 'title' ) ) ) ) ),
+				$props['children'],
+				h( 'nav', array( 'title' => $pages->get( 'total' ), 'data-wp-router-region' => $pages->get( 'region' ) ), $link( 'previous' ), h( 'b', array( 'dangerouslySetInnerHTML' => array( '__html' => ( $pages->get( 'numbers' )->call )( null, 1 ) ) ) ), $link( 'next' ) ),
+			);
+		},
 		'broken'  => static fn () => throw new Exception( 'Secret' ),
 		'outer'   => static fn ( $props ) => h( 'main', array(), $props['children'] ),
 		'props'   => static function ( $props ) {

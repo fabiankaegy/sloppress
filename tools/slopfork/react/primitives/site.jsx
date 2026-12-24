@@ -1,7 +1,7 @@
 /** `@wordpress/block-primitives` on the site, where primitives are only HTML. `editor.jsx` has the ones of the editor. */
 
 import { Fragment, isValidElement } from 'react';
-import { formatDate, forPosts } from '@wordpress/react-server';
+import { formatDate, forPosts, getPages } from '@wordpress/react-server';
 import { Attributes, useAttributes, useIcon } from './attributes';
 import { iconProps } from './icon-props';
 import { imageStyle } from './image-style';
@@ -110,3 +110,35 @@ export function Repeat( { attribute, value, onChange, label, orientation, option
 
 /** Renders its children for each post, with the post and the inner blocks for it. It only works in server components. */
 export const Query = ( { attribute, value, children } ) => forPosts( useValue( { attribute, value } ), ( post, blocks ) => <Fragment key={ post.id }>{ children( post, blocks ) }</Fragment> );
+
+/** What `Pagination` gives the components in it. Server components have no context, but attributes. */
+const PAGES = 'wp:pages';
+
+/** The navigation between the pages of a `Query`, if there is more than one. It only works in server components. */
+export function Pagination( { attribute, value, clientNavigation, children, ...props } ) {
+	const pages = getPages( useValue( { attribute, value } ), clientNavigation );
+	return pages.total > 1 ? (
+		<nav aria-label={ pages.label } { ...props } data-wp-router-region={ pages.region }>
+			<Attributes value={ { ...useAttributes(), [ PAGES ]: pages } }>{ children }</Attributes>
+		</nav>
+	) : null;
+}
+
+/** Without a text, WordPress has one for it. */
+function PageLink( { page: { link, text }, attribute, value, onChange, placeholder, children, isNext, ...props } ) {
+	const label = <span dangerouslySetInnerHTML={ { __html: useValue( { attribute, value } ) || text } } />;
+	return link ? (
+		<a { ...props } { ...link }>
+			{ ! isNext && children }
+			{ label }
+			{ isNext && children }
+		</a>
+	) : null;
+}
+
+export const PreviousPage = ( props ) => <PageLink { ...props } page={ useAttributes()[ PAGES ].previous } />;
+
+export const NextPage = ( props ) => <PageLink { ...props } page={ useAttributes()[ PAGES ].next } isNext />;
+
+/** The numbers of the pages. `midSize` is how many there are next to the current one. */
+export const PageNumbers = ( { midSize = 2, tagName: Tag = 'div', ...props } ) => <Tag { ...props } dangerouslySetInnerHTML={ { __html: useAttributes()[ PAGES ].numbers( midSize ) } } />;
