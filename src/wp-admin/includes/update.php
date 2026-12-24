@@ -181,7 +181,7 @@ function get_core_checksums( $version, $locale ) {
  * @return bool True if the option was updated, false otherwise.
  */
 function dismiss_core_update( $update ) {
-	$dismissed = get_site_option( 'dismissed_update_core' );
+	$dismissed = get_site_option( 'dismissed_update_core', array() );
 	$dismissed[ $update->current . '|' . $update->locale ] = true;
 
 	return update_site_option( 'dismissed_update_core', $dismissed );

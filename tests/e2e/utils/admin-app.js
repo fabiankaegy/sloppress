@@ -4,16 +4,38 @@
 import { expect } from '@wordpress/e2e-test-utils-playwright';
 
 /**
- * Waits until React is there. Before that, links of the admin app are ordinary ones, and load the page.
+ * Waits until React is there. Before that, links and forms of the admin app are ordinary ones, and
+ * load the page. The parts of a screen can start after its title.
  *
  * @param {import('@playwright/test').Page} page The page.
  */
 export const waitForReact = async ( page ) => {
-	await page.waitForFunction( () =>
-		Object.keys(
-			document.querySelector( '#wp-admin-app h1' ) ?? {}
-		).some( ( key ) => key.startsWith( '__reactFiber' ) )
-	);
+	await page.waitForFunction( () => {
+		const hasReact = ( element ) =>
+			Object.keys( element ).some( ( key ) =>
+				key.startsWith( '__reactFiber' )
+			);
+		const title = document.querySelector( '#wp-admin-app h1' );
+		if ( ! title || ! hasReact( title ) ) {
+			return false;
+		}
+		// React has a comment before each part that starts on its own.
+		const comments = document.createTreeWalker(
+			document.getElementById( 'wp-admin-app' ),
+			window.NodeFilter.SHOW_COMMENT
+		);
+		while ( comments.nextNode() ) {
+			const { data, nextSibling } = comments.currentNode;
+			if (
+				data.startsWith( '$' ) &&
+				nextSibling?.nodeType === 1 &&
+				! hasReact( nextSibling )
+			) {
+				return false;
+			}
+		}
+		return true;
+	} );
 };
 
 /**
