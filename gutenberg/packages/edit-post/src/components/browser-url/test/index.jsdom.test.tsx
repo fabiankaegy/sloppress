@@ -50,6 +50,15 @@ describe( 'getPostEditURL', () => {
 			'post.php?post_type=wp_template&template=theme%2F%2Fhome&action=edit'
 		);
 	} );
+
+	it( 'should use the name of a pattern from a file, and the number of a post', () => {
+		expect( getPostEditURL( 'theme/hero', null, 'wp_block' ) ).toBe(
+			'post.php?post_type=wp_block&template=theme%2Fhero&action=edit'
+		);
+		expect( getPostEditURL( 12, null, 'wp_block' ) ).toBe(
+			'post.php?post=12&action=edit'
+		);
+	} );
 } );
 
 describe( 'BrowserURL', () => {

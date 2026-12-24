@@ -32,6 +32,9 @@
 			"path": "../../packages/api-fetch/tsconfig.build.json"
 		},
 		{
+			"path": "../../packages/block-editor/tsconfig.build.json"
+		},
+		{
 			"path": "../../packages/components/tsconfig.build.json"
 		},
 		{
