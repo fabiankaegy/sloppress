@@ -195,6 +195,73 @@ test.describe( 'Meta boxes in the form of a post', () => {
 		await expect( form.lender ).toHaveCount( 1 );
 	} );
 
+	// Plugins with a bar of their own do all of this.
+	test( 'fit into the window below what a plugin adds', async ( {
+		page,
+		muPlugin,
+	} ) => {
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_post_surroundings',
+			`add_action( 'in_admin_header', function () {
+				echo '<div style="height:60px">Shop</div><style>#wpbody { display: inline-block; width: 100%; }</style>';
+			} );
+			add_action( 'admin_notices', function () {
+				echo '<div style="display:none"><div class="wp-header-end"></div>';
+			}, 1 );
+			add_action( 'admin_notices', function () {
+				wp_admin_notice( 'The prices are old.', array( 'type' => 'warning', 'dismissible' => true ) );
+			} );
+			add_action( 'admin_notices', function () {
+				echo '</div>';
+			}, 99 );
+			add_action( 'admin_print_footer_scripts', function () {
+				wp_print_inline_script_tag( "document.getElementById( 'wpfooter' ).style.cssText = 'visibility:hidden;display:unset';" );
+			}, 99 );`
+		);
+		await page.setViewportSize( { width: 390, height: 844 } );
+		await page.goto( NEW_EXHIBIT );
+		const form = getForm( page );
+		const notice = page
+			.locator( '#wp-admin-app-notices .notice' )
+			.filter( { visible: true } );
+		for ( const width of [ 390, 1440 ] ) {
+			await page.setViewportSize( { width, height: 844 } );
+			await expect( notice ).toHaveCount( 1 );
+			await expect( form.publish ).toBeInViewport( { ratio: 1 } );
+			await expect
+				.poll( () =>
+					page.evaluate( () => {
+						const { scrollHeight, scrollWidth } =
+							document.documentElement;
+						const menu =
+							document.getElementById( 'adminmenuwrap' );
+						return [
+							// A tall admin menu can scroll.
+							scrollHeight <=
+								Math.max(
+									window.innerHeight,
+									menu.offsetHeight + 46
+								),
+							scrollWidth <= window.innerWidth,
+						];
+					} )
+				)
+				.toEqual( [ true, true ] );
+		}
+
+		await form.title.fill( 'The Blue Room' );
+		await form.artist.fill( 'Ida Berg' );
+		await form.publish.click();
+		await expect( form.message ).toBeVisible();
+		await expect( form.save ).toBeVisible();
+		await expect( notice ).toHaveCount( 1 );
+		await expect(
+			notice.getByRole( 'button', { name: 'Dismiss this notice.' } )
+		).toBeVisible();
+	} );
+
 	test( 'can be moved and hidden, also when they are tall', async ( {
 		page,
 	} ) => {

@@ -210,7 +210,7 @@ function _wp_is_visible_output( $html, $with_empty = true ) {
  */
 function wp_admin_app_show_post_form( $replace, $post ) {
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Picks what to show.
-	$is_classic = 'classic' === ( $_GET['admin_screen'] ?? '' );
+	$is_classic = 'classic' === ( $_GET['admin_screen'] ?? '' ) || wp_is_admin_app_off();
 	// WP_Screen applies the filter too, only to ask: before there is a current screen, or for a plugin in one of its hooks.
 	$is_question = ! get_current_screen() || count( $GLOBALS['wp_current_filter'] ) > 1;
 	if ( $replace || $is_classic || $is_question || ! wp_supports_react_server() || ! wp_use_post_form( $post ) ) {
@@ -229,7 +229,8 @@ function wp_admin_app_show_post_form( $replace, $post ) {
 		// The classic form follows, in the page that is already open.
 		return $replace;
 	}
-	echo $end; // phpcs:ignore WordPress.Security.EscapeOutput -- React escapes it.
+	// `common.js` moves the notices of plugins after this element, as on the classic screen.
+	echo '<div class="wrap"><hr class="wp-header-end"></div>', $end; // phpcs:ignore WordPress.Security.EscapeOutput -- React escapes it.
 	return true;
 }
 add_filter( 'replace_editor', 'wp_admin_app_show_post_form', 20, 2 );

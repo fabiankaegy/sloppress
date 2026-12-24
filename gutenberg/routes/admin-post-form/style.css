@@ -166,3 +166,15 @@
 	max-width: 1080px;
 	margin: 0 auto var(--wpds-dimension-gap-xl);
 }
+
+/* A plugin can print only hidden inputs there. */
+#poststuff .admin-app__server-html[data-part="top"]:not(:has(> :not(input[type="hidden"], script, style, div:empty))) {
+	margin: 0;
+}
+
+/* They have the width of the form. */
+.admin-app__notices:has(~ .admin-post-form__content) :is(.notice, .updated, .error) {
+	box-sizing: border-box;
+	max-width: 1080px;
+	margin-inline: auto;
+}
