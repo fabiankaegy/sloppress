@@ -1,4 +1,10 @@
-import { act, render } from '@testing-library/react';
+import {
+	act,
+	fireEvent,
+	render,
+	screen as page,
+	waitFor,
+} from '@testing-library/react';
 import { useRef } from '@wordpress/element';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdminScreenState } from '@wordpress/routes-admin-app';
@@ -151,5 +157,26 @@ describe( 'useForms', () => {
 		expect( leave() ).toBe( true );
 		type( 'Old' );
 		expect( leave() ).toBe( false );
+	} );
+
+	it( 'also works for one form, and says when it was sent', async () => {
+		const onSent = vi.fn();
+		function OwnForm() {
+			const ref = useRef< HTMLFormElement >( null );
+			useForms( ref, {} as Screen, admin, onSent );
+			return (
+				<form ref={ ref } action="link.php" method="post">
+					<input name="link_name" defaultValue="Bus" />
+					<button>Save</button>
+				</form>
+			);
+		}
+		render( <OwnForm /> );
+		fireEvent.click( page.getByRole( 'button' ) );
+		await waitFor( () => expect( onSent ).toHaveBeenCalledTimes( 1 ) );
+		expect( send ).toHaveBeenCalledWith(
+			expect.stringMatching( /link\.php$/ ),
+			expect.objectContaining( { method: 'POST' } )
+		);
 	} );
 } );

@@ -5,9 +5,9 @@ type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 const CONTROLS =
 	':is(input:not([type="submit"], [type="button"], [type="reset"], [type="image"]), select, textarea)[name]';
 
-/** What a script of WordPress saves right away, without the form. */
+/** What a script of WordPress saves right away, without the form, or in its own way. */
 const SAVED_BY_SCRIPTS =
-	'.application-passwords, body.profile-php #color-picker';
+	'.application-passwords, body.profile-php #color-picker, .admin-app__quick-edit';
 
 /** Editors in a form do not say when their text changes. */
 const EDITORS = 'iframe, .wp-editor-wrap';
@@ -46,6 +46,20 @@ function isDefault( control: Control ) {
 	}
 	// The browser changes the line breaks in the value.
 	return control.value === control.defaultValue.replace( /\r\n?/g, '\n' );
+}
+
+/**
+ * Checks whether a hidden field has another value than on the server, which only those of a
+ * component know. One that is off sends nothing.
+ *
+ * @param control The control.
+ * @return Undefined when the control does not know it.
+ */
+function isKnownFieldChanged( control: Control ) {
+	const saved = control.dataset.adminAppValue;
+	return saved === undefined
+		? undefined
+		: ( control.disabled ? '' : control.value ) !== saved;
 }
 
 /**
@@ -115,10 +129,12 @@ export function watchChanges(
 			) ||
 			current.some(
 				( control ) =>
-					! control.disabled &&
-					( control.type === 'hidden'
-						? control.value !== controls.get( control )
-						: ! controls.has( control ) || ! isDefault( control ) )
+					isKnownFieldChanged( control ) ??
+					( ! control.disabled &&
+						( control.type === 'hidden'
+							? control.value !== controls.get( control )
+							: ! controls.has( control ) ||
+								! isDefault( control ) ) )
 			);
 		if ( isDifferent !== isChanged ) {
 			isChanged = isDifferent;

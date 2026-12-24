@@ -133,14 +133,18 @@ export function focusRow( index: number ) {
 	) {
 		return;
 	}
-	const rows = document.querySelectorAll(
-		'#wp-admin-app .dataviews-view-table tbody tr'
+	const rows = document.querySelectorAll< HTMLElement >(
+		'#wp-admin-app :is( .dataviews-view-table tbody tr, .dataviews-view-grid__card[tabindex] )'
 	);
+	const row = rows[ Math.min( index, rows.length - 1 ) ];
 	// The last button opens the menu with all actions.
-	const buttons = rows[
-		Math.min( index, rows.length - 1 )
-	]?.querySelectorAll< HTMLElement >( '.dataviews-item-actions button' );
-	buttons?.[ buttons.length - 1 ]?.focus( { preventScroll: true } );
+	const buttons = row?.querySelectorAll< HTMLElement >(
+		'.dataviews-item-actions button'
+	);
+	const target = row?.matches( '[tabindex]' )
+		? row
+		: buttons?.[ buttons.length - 1 ];
+	target?.focus( { preventScroll: true } );
 }
 
 /**

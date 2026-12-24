@@ -35,6 +35,7 @@ import {
 } from './screen-document';
 import {
 	findBlockingScript,
+	getMissingScreens,
 	preloadScripts,
 	releaseScripts,
 	rememberPageScripts,
@@ -309,17 +310,21 @@ export const canShowAgain = () =>
  * @param url          The URL.
  * @param url.origin
  * @param url.pathname
+ * @param url.search
  */
 export function isAppUrl( {
 	origin,
 	pathname,
-}: Pick< URL, 'origin' | 'pathname' > ): boolean {
+	search,
+}: Pick< URL, 'origin' | 'pathname' | 'search' > ): boolean {
 	const page = getPageData();
 	return (
 		!! page &&
 		origin === window.location.origin &&
 		pathname.startsWith( `${ page.basePath }/` ) &&
-		pathname.slice( page.basePath.length ) in page.screens
+		( pathname.slice( page.basePath.length ) in page.screens ||
+			// Such as the one for files, which `post.php` only shows for that post type.
+			getScreen( pathname + search, page ) in page.screens )
 	);
 }
 
@@ -337,6 +342,36 @@ export function isActionLink( link: HTMLAnchorElement ): boolean {
 		! args.has( 'page' ) &&
 		isSameWindow( link.target ) &&
 		! link.hasAttribute( 'download' )
+	);
+}
+
+/**
+ * Requests screens that nobody has opened, to know which scripts of plugins all screens have.
+ * Otherwise, the first screens in a new browser would load the page.
+ */
+async function learnScripts() {
+	const page = getPageData()!;
+	const { count, files } = getMissingScreens();
+	const paths = new Map< string, string >();
+	document
+		.querySelectorAll< HTMLAnchorElement >( '#adminmenu a[href]' )
+		.forEach( ( link ) => {
+			const path = getLinkedPath( link, page );
+			const file = path && getFile( path );
+			if ( file && ! files.includes( file ) && ! paths.has( file ) ) {
+				paths.set( file, path );
+			}
+		} );
+	await Promise.all(
+		Array.from( paths )
+			.slice( 0, count )
+			.map( async ( [ file, path ] ) => {
+				const version = await request( path );
+				const screen = version && readScreen( version.source );
+				if ( screen ) {
+					rememberScripts( { ...screen, file } );
+				}
+			} )
 	);
 }
 
@@ -359,13 +394,27 @@ async function loadScreen(
 		return undefined;
 	}
 	updateSettingsTime( version.source );
-	if (
-		! ( screen.kind === 'list' && isSameScreen( path ) ) &&
-		findBlockingScript(
-			{ ...screen, file: getFile( path ) },
-			currentScreen!
-		)
-	) {
+	const getBlockingScript = () =>
+		screen.kind === 'list' && isSameScreen( path )
+			? undefined
+			: findBlockingScript(
+					{ ...screen, file: getFile( path ) },
+					currentScreen!
+				);
+	let script = getBlockingScript();
+	if ( script && getMissingScreens().count ) {
+		rememberScripts( { ...screen, file: getFile( path ) } );
+		await learnScripts();
+		if ( ! isActual() ) {
+			return undefined;
+		}
+		script = getBlockingScript();
+	}
+	if ( script ) {
+		// eslint-disable-next-line no-console
+		console.info(
+			`The admin app loads the page of ${ path }, because of a script that can not run again: ${ script }`
+		);
 		return undefined;
 	}
 	await preloadScripts( screen.scripts );
@@ -425,13 +474,19 @@ async function open( href: string, options: object, navigate: Navigate ) {
 	}
 }
 
+/** A request of a screen. */
+export interface SendInit extends RequestInit {
+	/** Whether the answer is another screen, such as one that asks first, and not a new version of this one. */
+	opensScreen?: boolean;
+}
+
 /**
  * Sends a request, and shows the screen that the server answers with. When someone takes the change
  * back, `showUndo()` can show that before the server has done it.
  */
 export type Send = (
 	url: string,
-	init?: RequestInit,
+	init?: SendInit,
 	showUndo?: () => void
 ) => Promise< void >;
 
@@ -524,7 +579,7 @@ function takeMessages(
  */
 async function send(
 	url: string,
-	init: RequestInit | undefined,
+	init: SendInit | undefined,
 	{
 		navigate,
 		onMessage,
@@ -556,10 +611,12 @@ async function send(
 	const canonical = source
 		.getElementById( 'wp-admin-canonical' )
 		?.getAttribute( 'href' );
-	const path = response.redirected
-		? getPath( canonical || response.url )
-		: currentPath;
-	const isSame = isSameScreen( path );
+	const isOther = init?.opensScreen && ! response.redirected;
+	const path =
+		response.redirected || isOther
+			? getPath( canonical || response.url )
+			: currentPath;
+	const isSame = ! isOther && isSameScreen( path );
 	const isActual = navigation === lastNavigation;
 	// The notices of this screen go away with it.
 	if ( screen && onMessage && ( isSame || isUndo || ! isActual ) ) {

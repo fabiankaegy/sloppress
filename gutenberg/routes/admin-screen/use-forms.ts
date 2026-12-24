@@ -8,17 +8,7 @@ import {
 	type AdminScreenState,
 } from '@wordpress/routes-admin-app';
 import type { Screen } from './types';
-import { canRunUpdates, runUpdates } from './updates';
 import { watchChanges } from './watch-changes';
-
-/**
- * The actions of `update-core.php` that update one item after another. Their page shows the
- * progress in a frame.
- */
-const UPDATES: Record< string, string > = {
-	'do-plugin-upgrade': 'update-plugin',
-	'do-theme-upgrade': 'update-theme',
-};
 
 /**
  * Shows the rows that depend on the value of another field.
@@ -116,17 +106,23 @@ function needsPageLoad(
  * Sends the forms of a screen without a page load, and asks before unsaved changes
  * are lost.
  *
- * @param ref            The element with the forms.
+ * @param ref            The element with the forms, or the form.
  * @param screen         The screen. It is another object once the server has answered.
  * @param admin          What `useAdminScreen()` returned.
  * @param admin.submit
  * @param admin.navigate
+ * @param onSent         Runs when the server has answered to a form, for one without a notice.
  */
 export function useForms(
 	ref: RefObject< HTMLElement | null >,
 	screen: Screen,
-	{ submit, navigate }: AdminScreenState
+	{ submit, navigate }: AdminScreenState,
+	onSent?: ( form: HTMLFormElement ) => void
 ) {
+	const onSentRef = useRef( onSent );
+	useEffect( () => {
+		onSentRef.current = onSent;
+	} );
 	// The version of the screen that has changes.
 	const changedRef = useRef< Screen >( undefined );
 	const isSendingRef = useRef( false );
@@ -136,6 +132,9 @@ export function useForms(
 			return undefined;
 		}
 		const forms = Array.from( container.querySelectorAll( 'form' ) );
+		if ( container instanceof HTMLFormElement ) {
+			forms.push( container );
+		}
 		// The values are the ones that the server saved.
 		const isSent = Boolean( container.dataset.isSent );
 		if ( isSent ) {
@@ -166,6 +165,15 @@ export function useForms(
 			}
 			event.preventDefault();
 			const { url, data, isPost } = request;
+			if (
+				data.has( 'bulk_edit' ) &&
+				isAppUrl( url ) &&
+				canShowAgain()
+			) {
+				// WordPress saves several posts with a form that looks like a search.
+				void submit( ( send ) => send( url.href ) );
+				return;
+			}
 			if ( ! isPost ) {
 				// Such as a search. It opens the page when it is not a screen of the app.
 				changedRef.current = undefined;
@@ -179,19 +187,7 @@ export function useForms(
 			isSendingRef.current = true;
 			void submit( async ( send ) => {
 				container.dataset.isSent = 'true';
-				const update =
-					UPDATES[ url.searchParams.get( 'action' ) ?? '' ];
-				const checked = data.getAll( 'checked[]' ).map( String );
-				if ( update && checked.length && canRunUpdates() ) {
-					await runUpdates(
-						update,
-						checked.map( ( id ) => ( {
-							id,
-							slug: id.split( '/' )[ 0 ].replace( '.php', '' ),
-						} ) ),
-						send
-					);
-				} else if ( form.getAttribute( 'id' ) === 'addtag' ) {
+				if ( form.getAttribute( 'id' ) === 'addtag' ) {
 					await addTerm( data );
 					const current = new URL( window.location.href );
 					// The notice that the term was added.
@@ -201,6 +197,7 @@ export function useForms(
 					await send( url.href, { method: 'POST', body: data } );
 				}
 				changedRef.current = undefined;
+				onSentRef.current?.( form );
 			} ).then( () => {
 				isSendingRef.current = false;
 				// `options.php` adds it, and expects a page load.

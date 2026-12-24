@@ -141,6 +141,24 @@ describe( 'watchChanges', () => {
 		expect( getButton() ).toEqual( [ 'Save', 'false' ] );
 	} );
 
+	it( 'knows a change from an older version of the screen, when a field has the value of the server', () => {
+		const html = HTML.replace(
+			'<ul></ul>',
+			'<input type="hidden" name="excerpt" value="New" data-admin-app-value="Old">'
+		);
+		start( false, html );
+		expect( getButton() ).toEqual( [ 'Save', 'false' ] );
+		expect( onChange ).toHaveBeenLastCalledWith( true );
+		stop();
+
+		start( false, html.replace( 'New', 'Old' ) );
+		expect( getButton() ).toEqual( [ 'Save', 'true' ] );
+		// Such as a checkbox that is off now.
+		find( '[name="excerpt"]' ).disabled = true;
+		fireEvent.click( container );
+		expect( getButton() ).toEqual( [ 'Save', 'false' ] );
+	} );
+
 	it( 'leaves out what is saved without the form', () => {
 		start();
 		fireEvent.input( find( '[name="app"]' ), {
