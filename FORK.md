@@ -1119,6 +1119,24 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Tests:** `tests/phpunit/tests/admin/wpGetEditorCanvas.php`, and `tests/e2e/specs/editor-canvas.test.js`, which compares the position of every block and text with the real editor. Each of its themes needs a rule that no other one does.
 
+### A failed save shows at the button that saves
+
+**Intent:** When the post can not be saved, people see it where they clicked, and it stays there until the post is saved. Before, the message was above the content, where it moved everything down, and nothing said it anymore after someone closed it.
+
+**How it works:** The notices `editor-save` and `editor-autosave` stay in the store `core/notices` with their IDs, because the editor and plugins look for them and remove them. Only the place is different: `SaveError` draws them below a button "Not saved" in the header, or in the panel that publishes, because the panel covers the header. Closing one only hides it. Saving by hand opens it each time, and an autosave only when the reason is another one. "Try again" saves with the same options.
+
+- `save-error-reason.ts` says why, when it is known: logged out, not allowed, no answer, or a problem of the server. Offline has a message of upstream. Without a reason, the general message of upstream shows. The page only has to stay open when there are changes that are not saved.
+- Without the header of the editor (distraction-free mode, revisions, or a save button of its own), the notice is above the content, as before.
+- `InlineNotices` has `filter` and `onRemove` for this.
+- "Saved" no longer shows for a moment after a save that failed.
+- Core loads the styles of the notices package, `wp-notices`. Without them, the details of an error have no line breaks.
+
+**When syncing:** The snackbar after saving has the ID `editor-save`, too, so `isSaveError()` also looks at the status.
+
+**Files:** `gutenberg/packages/editor/src/components/save-error/`, with small changes in `header`, `editor-interface`, `post-publish-panel` and `post-saved-state` next to it, in `store/actions.ts`, and in `store/utils/`. `gutenberg/packages/notices/src/components/inline-notices/`, and `src/wp-includes/script-loader.php`.
+
+**Tests:** `tests/e2e/specs/save-error.test.js` and `gutenberg/packages/editor/src/store/utils/test/save-error-reason.ts`.
+
 ### Where something is used
 
 **Intent:** Before someone changes or deletes a template, template part, pattern, menu, or image, they can see which pages it changes. `wp_get_uses( $type, $id )` answers this for a site of any size without searching all content. After a design idea by James Koster.

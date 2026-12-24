@@ -1,5 +1,6 @@
 import { __ } from '@wordpress/i18n';
 import { ATTACHMENT_POST_TYPE } from '../constants';
+import { getSaveErrorMessage } from './save-error-reason';
 import type {
 	NoticeAction,
 	SaveFailData,
@@ -186,6 +187,8 @@ export function getNotificationArgumentsForSaveFail( data: SaveFailData ) {
 			error.code === 'fetch_error' || error.code === 'timeout_error'
 				? AUTO_SAVE_NO_RESPONSE_FAILURE_NOTICE
 				: AUTO_SAVE_FAILURE_NOTICE;
+	} else {
+		noticeMessage = getSaveErrorMessage( data ) ?? noticeMessage;
 	}
 
 	return [ noticeMessage, { id } ];

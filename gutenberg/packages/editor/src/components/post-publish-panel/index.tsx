@@ -18,6 +18,7 @@ import { store as coreStore } from '@wordpress/core-data';
 import PostPublishButton from '../post-publish-button';
 import PostPublishPanelPrepublish from './prepublish';
 import PostPublishPanelPostpublish from './postpublish';
+import SaveError from '../save-error';
 import { store as editorStore } from '../../store';
 
 export interface PostPublishPanelProps {
@@ -186,6 +187,7 @@ export default function PostPublishPanel( {
 				) }
 			</div>
 			<div className="editor-post-publish-panel__content">
+				<SaveError isInline />
 				{ isPrePublish && (
 					<PostPublishPanelPrepublish>
 						{ PrePublishExtension && <PrePublishExtension /> }

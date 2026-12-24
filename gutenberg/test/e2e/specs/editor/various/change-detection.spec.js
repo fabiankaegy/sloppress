@@ -234,7 +234,7 @@ test.describe( 'Change detection', () => {
 		// Ensure save update fails and presents button.
 		await expect(
 			page
-				.getByRole( 'region', { name: 'Editor content' } )
+				.locator( '.editor-save-error__popover' )
 				.locator( '.notices-inline-notices__notice' )
 				.getByText(
 					'Saving failed because you were offline. Please verify your connection and try again.'
