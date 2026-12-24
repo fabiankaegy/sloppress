@@ -134,4 +134,295 @@ test.describe( 'Options and slots of synced patterns', () => {
 		await expect( cards.nth( 1 ) ).not.toContainText( 'New' );
 		await expect( cards.nth( 1 ) ).toHaveClass( /is-dark/ );
 	} );
+
+	test( 'opens the content of a block to instances', async ( {
+		admin,
+		editor,
+		page,
+		postFactory,
+	} ) => {
+		const { id: postId } = await postFactory.create( {
+			title: 'Overrides',
+			status: 'publish',
+			content: `<!-- wp:block {"ref":"e2e/plain-${ id }"} /-->`,
+		} );
+		await admin.editPost( postId );
+		await editor.selectBlocks(
+			editor.canvas.getByRole( 'document', { name: 'Block: Pattern' } )
+		);
+		await editor.clickBlockToolbarButton( 'Edit original' );
+		await editor.openDocumentSettingsSidebar();
+		await editor.selectBlocks( editor.canvas.getByText( 'Default text' ) );
+
+		const overrides = page
+			.getByRole( 'region', { name: 'Editor settings' } )
+			.getByRole( 'switch', { name: 'Overrides' } );
+		await expect( overrides ).not.toBeChecked();
+		await overrides.click();
+		const enable = page.getByRole( 'dialog', { name: 'Enable overrides' } );
+		await enable.getByRole( 'textbox', { name: 'Name' } ).fill( 'Text' );
+		await enable.getByRole( 'button', { name: 'Enable' } ).click();
+		await expect( overrides ).toBeChecked();
+
+		// Without overrides, instances lose their content, so this asks first.
+		await overrides.click();
+		await page
+			.getByRole( 'dialog', { name: 'Disable overrides' } )
+			.getByRole( 'button', { name: 'Disable' } )
+			.click();
+		await expect( overrides ).not.toBeChecked();
+
+		const topBar = page.getByRole( 'region', { name: 'Editor top bar' } );
+		await topBar.getByRole( 'button', { name: 'Undo' } ).click();
+		await expect( overrides ).toBeChecked();
+		await topBar.getByRole( 'button', { name: 'Save', exact: true } ).click();
+		await expect(
+			page.getByRole( 'button', { name: 'Dismiss this notice' } ).first()
+		).toBeVisible();
+
+		await admin.editPost( postId );
+		// The content opens once the pattern is selected.
+		await editor.selectBlocks(
+			editor.canvas.getByRole( 'document', { name: 'Block: Pattern' } )
+		);
+		await editor.canvas.getByText( 'Default text' ).click();
+		await page.keyboard.press( 'End' );
+		await page.keyboard.type( ' and mine' );
+		await expect
+			.poll( () => editor.getEditedPostContent() )
+			.toBe(
+				`<!-- wp:block {"ref":"e2e/plain-${ id }","content":{"Text":{"content":"Default text and mine"}}} /-->`
+			);
+	} );
+
+	test( 'defines an option and a slot in the sidebar', async ( {
+		admin,
+		editor,
+		page,
+		postFactory,
+	} ) => {
+		const { id: postId, link } = await postFactory.create( {
+			title: 'Interface',
+			status: 'publish',
+			content: `<!-- wp:block {"ref":"e2e/plain-${ id }"} /-->`,
+		} );
+		await admin.editPost( postId );
+		await editor.selectBlocks(
+			editor.canvas.getByRole( 'document', { name: 'Block: Pattern' } )
+		);
+		await editor.clickBlockToolbarButton( 'Edit original' );
+
+		// The option.
+		await editor.openDocumentSettingsSidebar();
+		const settings = page.getByRole( 'region', { name: 'Editor settings' } );
+		await editor.selectBlocks(
+			editor.canvas.getByRole( 'document', { name: 'Block: Group' } ).first()
+		);
+		const addToPanel = async ( name ) => {
+			await settings
+				.getByRole( 'button', { name: 'Pattern instances options' } )
+				.click();
+			await page.getByRole( 'menuitemcheckbox', { name } ).click();
+		};
+		await addToPanel( 'Options' );
+		const dialog = page.getByRole( 'dialog', { name: 'Add option' } );
+		await expect( dialog ).toBeVisible();
+		await expect(
+			page.getByRole( 'menuitemcheckbox', { name: 'Options' } )
+		).toBeHidden();
+		await dialog.getByRole( 'radio', { name: 'Between designs' } ).click();
+		await dialog
+			.getByRole( 'textbox', { name: 'Label', exact: true } )
+			.fill( 'Tone' );
+		await dialog
+			.getByRole( 'textbox', { name: 'First choice' } )
+			.fill( 'Light' );
+		await dialog
+			.getByRole( 'textbox', { name: 'Second choice' } )
+			.fill( 'Dark' );
+		await dialog.getByRole( 'button', { name: 'Add', exact: true } ).click();
+
+		// What changes now belongs to the second choice.
+		await expect(
+			page
+				.getByRole( 'toolbar', { name: 'Block tools' } )
+				.getByRole( 'button', { name: 'Design a choice' } )
+		).toHaveText( 'Tone: Dark' );
+		await expect(
+			settings.getByText( 'You are designing “Dark”' )
+		).toBeVisible();
+		await settings.getByRole( 'button', { name: 'Advanced' } ).click();
+		await settings
+			.getByRole( 'textbox', { name: 'Additional CSS class' } )
+			.fill( 'is-dark' );
+		await expect(
+			editor.canvas.locator( '.wp-block-group.is-dark' )
+		).toBeVisible();
+
+		// The slot. Selecting another block shows the default again.
+		await editor.selectBlocks(
+			editor.canvas.getByRole( 'document', { name: 'Block: Group' } ).nth( 1 )
+		);
+		await expect(
+			editor.canvas.locator( '.wp-block-group.is-dark' )
+		).toBeHidden();
+		await addToPanel( 'Slot' );
+		const slot = settings.getByRole( 'switch', { name: 'Slot' } );
+		await expect( slot ).toBeChecked();
+		// Each change is a step to undo, although all of them are in the metadata.
+		await slot.click();
+		await expect( slot ).not.toBeChecked();
+		await page
+			.getByRole( 'region', { name: 'Editor top bar' } )
+			.getByRole( 'button', { name: 'Undo' } )
+			.click();
+		await expect( slot ).toBeChecked();
+
+		// The sidebar of the pattern lists both blocks.
+		await settings.getByRole( 'tab', { name: 'Pattern' } ).click();
+		const list = settings
+			.locator( '.components-panel__body' )
+			.filter( { hasText: 'Pattern instances' } );
+		await expect(
+			list.locator( '.block-editor-block-quick-navigation__item' )
+		).toHaveText( [ 'Group', 'Content' ] );
+		await page
+			.getByRole( 'region', { name: 'Editor top bar' } )
+			.getByRole( 'button', { name: 'Save', exact: true } )
+			.click();
+		await expect(
+			page.getByRole( 'button', { name: 'Dismiss this notice' } ).first()
+		).toBeVisible();
+
+		// The instance has both.
+		await admin.editPost( postId );
+		await editor.selectBlocks(
+			editor.canvas
+				.getByRole( 'document', { name: 'Block: Pattern' } )
+				.first()
+		);
+		await settings.getByRole( 'radio', { name: 'Dark' } ).click();
+		await editor.canvas.getByText( 'Default text' ).click();
+		await page.keyboard.press( 'End' );
+		await page.keyboard.type( ' and mine' );
+		await expect
+			.poll( () => editor.getEditedPostContent() )
+			.toBe( `<!-- wp:block {"ref":"e2e/plain-${ id }","options":{"tone":"dark"}} -->
+<!-- wp:slot {"name":"Content"} -->
+<!-- wp:paragraph -->
+<p>Default text and mine</p>
+<!-- /wp:paragraph -->
+<!-- /wp:slot -->
+<!-- /wp:block -->` );
+		await page
+			.getByRole( 'region', { name: 'Editor top bar' } )
+			.getByRole( 'button', { name: 'Save', exact: true } )
+			.click();
+		await expect(
+			page.getByRole( 'button', { name: 'Dismiss this notice' } ).first()
+		).toBeVisible();
+
+		await page.goto( link );
+		await expect( page.locator( '.wp-block-group.is-dark' ) ).toContainText(
+			'Default text and mine'
+		);
+	} );
+
+	test( 'shares options between the items of an optional slot', async ( {
+		admin,
+		editor,
+		page,
+		postFactory,
+	} ) => {
+		const { id: postId, link } = await postFactory.create( {
+			title: 'Shared',
+			status: 'publish',
+			content: `<!-- wp:block {"ref":"e2e/cards-${ id }"} /-->`,
+		} );
+		await admin.editPost( postId );
+		const instance = editor.canvas
+			.getByRole( 'document', { name: 'Block: Pattern' } )
+			.first();
+		await editor.selectBlocks( instance );
+		await editor.clickBlockToolbarButton( 'Edit original' );
+
+		// The author.
+		await editor.openDocumentSettingsSidebar();
+		const settings = page.getByRole( 'region', { name: 'Editor settings' } );
+		const topBar = page.getByRole( 'region', { name: 'Editor top bar' } );
+		await editor.selectBlocks( editor.canvas.locator( '.cards' ) );
+		await settings.getByRole( 'switch', { name: 'Optional' } ).click();
+		await settings
+			.getByRole( 'group', { name: 'Shared options' } )
+			.getByRole( 'checkbox', { name: 'Tone' } )
+			.click();
+		await settings
+			.getByRole( 'combobox', { name: 'Allowed blocks and patterns' } )
+			.fill( 'Category' );
+		await page.getByRole( 'option', { name: `Category ${ id }` } ).click();
+		await expect
+			.poll( () => editor.getEditedPostContent() )
+			.toContain(
+				`"slot":{"type":"repeat","max":2,"optional":true,"sharedOptions":["tone"],"allowedPatternCategories":["cards-${ id }"]}`
+			);
+		await topBar
+			.getByRole( 'button', { name: 'Save', exact: true } )
+			.click();
+		await expect(
+			page.getByRole( 'button', { name: 'Dismiss this notice' } ).first()
+		).toBeVisible();
+
+		// The instance chooses for all cards, also the ones that come later.
+		await admin.editPost( postId );
+		await editor.selectBlocks( instance );
+		await settings.getByRole( 'radio', { name: 'Dark' } ).click();
+		const dark = editor.canvas.locator( '.card.is-dark' );
+		await expect( dark ).toHaveCount( 1 );
+		await editor.canvas
+			.getByRole( 'button', { name: `Add Card ${ id }` } )
+			.click();
+		await expect( dark ).toHaveCount( 2 );
+
+		// A card can change it too.
+		const cards = editor.canvas.locator( '.cards [data-type="core/block"]' );
+		await editor.selectBlocks( cards.last() );
+		await expect(
+			settings.getByText( 'The same for everything in “Cards”.' )
+		).toBeVisible();
+		await settings.getByRole( 'radio', { name: 'Light' } ).click();
+		await expect( dark ).toHaveCount( 0 );
+		await settings.getByRole( 'radio', { name: 'Dark' } ).click();
+		await expect( dark ).toHaveCount( 2 );
+		await expect
+			.poll( () => editor.getEditedPostContent() )
+			.toContain(
+				`<!-- wp:block {"ref":"e2e/cards-${ id }","options":{"tone":"dark"}} -->`
+			);
+
+		const save = async () => {
+			await topBar
+				.getByRole( 'button', { name: 'Save', exact: true } )
+				.click();
+			await expect(
+				page
+					.getByRole( 'button', { name: 'Dismiss this notice' } )
+					.first()
+			).toBeVisible();
+		};
+		await save();
+		await page.goto( link );
+		await expect( page.locator( '.cards .card.is-dark' ) ).toHaveCount( 2 );
+
+		// Without cards, the site has no container.
+		await admin.editPost( postId );
+		for ( const count of [ 1, 0 ] ) {
+			await editor.selectBlocks( cards.last() );
+			await editor.clickBlockToolbarButton( 'Options' );
+			await page.getByRole( 'menuitem', { name: 'Delete' } ).click();
+			await expect( cards ).toHaveCount( count );
+		}
+		await save();
+		await page.goto( link );
+		await expect( page.locator( '.entry-content' ) ).toBeEmpty();
+	} );
 } );

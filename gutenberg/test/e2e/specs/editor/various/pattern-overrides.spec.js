@@ -87,10 +87,7 @@ test.describe( 'Pattern Overrides', () => {
 				name: 'Editor settings',
 			} );
 			await editorSettings
-				.getByRole( 'button', { name: 'Advanced' } )
-				.click();
-			await editorSettings
-				.getByRole( 'button', { name: 'Enable overrides' } )
+				.getByRole( 'switch', { name: 'Overrides' } )
 				.click();
 			await page
 				.getByRole( 'dialog', { name: 'Enable overrides' } )
@@ -1492,7 +1489,7 @@ test.describe( 'Pattern Overrides', () => {
 			.getByRole( 'button', { name: 'Advanced' } )
 			.click();
 		await expect(
-			editorSettings.getByRole( 'button', { name: 'Enable overrides' } )
+			editorSettings.getByRole( 'switch', { name: 'Overrides' } )
 		).toBeHidden();
 	} );
 } );
