@@ -8,7 +8,7 @@ import type { Fact } from './types';
  */
 export function Facts( { facts }: { facts: Fact[] } ) {
 	return (
-		<dl className="admin-app__facts">
+		<dl className="admin-app__file-facts">
 			{ facts
 				.filter( ( { value } ) => value )
 				.map( ( { label, value, url } ) => (
