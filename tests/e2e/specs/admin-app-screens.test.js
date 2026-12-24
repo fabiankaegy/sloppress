@@ -667,7 +667,7 @@ test.describe( 'Screens in the admin app', () => {
 		] );
 		await expect(
 			app.getByRole( 'button', {
-				name: 'Create a new Privacy Policy page',
+				name: 'Create a privacy policy page',
 			} )
 		).toBeEnabled();
 		const save = app.locator( '[data-admin-app-save]' );
