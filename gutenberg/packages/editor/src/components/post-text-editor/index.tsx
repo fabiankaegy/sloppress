@@ -25,13 +25,18 @@ export default function PostTextEditor() {
 		  }
 		| undefined
 	>( undefined );
-	const { value, type, id } = useSelect( ( select ) => {
-		const { getCurrentPostType, getCurrentPostId, getEditedPostContent } =
-			select( editorStore );
+	const { value, type, id, isLocked } = useSelect( ( select ) => {
+		const {
+			getCurrentPostType,
+			getCurrentPostId,
+			getEditedPostContent,
+			isPostContentLocked,
+		} = select( editorStore );
 		return {
 			value: getEditedPostContent(),
 			type: getCurrentPostType(),
 			id: getCurrentPostId(),
+			isLocked: isPostContentLocked(),
 		};
 	}, [] );
 	const { editEntityRecord } = useDispatch( coreStore );
@@ -103,6 +108,7 @@ export default function PostTextEditor() {
 				dir="auto"
 				ref={ textareaRef }
 				value={ value }
+				readOnly={ isLocked }
 				onChange={ ( event ) => {
 					updateSelection( event );
 					previousValueRef.current = event.target.value;

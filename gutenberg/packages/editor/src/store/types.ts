@@ -109,6 +109,7 @@ export interface EditorState {
 	postSavingLock: Record< string, boolean >;
 	editorSettings: EditorSettings;
 	postAutosavingLock: Record< string, boolean >;
+	postContentLock: Record< string, string >;
 	renderingMode: RenderingMode | string;
 	canvasWidth: number | undefined;
 	canvasHeight: number | undefined;

@@ -287,6 +287,39 @@ export function postAutosavingLock(
 }
 
 /**
+ * Post content lock.
+ *
+ * Holds the message of each lock. While there is one, nobody can edit the post.
+ *
+ * @param state  Current state.
+ * @param action Dispatched action.
+ *
+ * @return Updated state.
+ */
+export function postContentLock(
+	state: Record< string, string > = {},
+	action: EditorAction
+): Record< string, string > {
+	switch ( action.type ) {
+		case 'LOCK_POST_CONTENT':
+			return {
+				...state,
+				[ action.lockName as string ]:
+					( action.message as string | undefined ) ?? '',
+			};
+
+		case 'UNLOCK_POST_CONTENT': {
+			const {
+				[ action.lockName as string ]: removedLockName,
+				...restState
+			} = state;
+			return restState;
+		}
+	}
+	return state;
+}
+
+/**
  * Reducer returning the post editor setting.
  *
  * @param {Object} state  Current state.
@@ -687,6 +720,7 @@ export default combineReducers( {
 	postSavingLock,
 	editorSettings,
 	postAutosavingLock,
+	postContentLock,
 	renderingMode,
 	canvasWidth,
 	canvasHeight,

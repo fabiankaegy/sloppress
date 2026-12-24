@@ -15,6 +15,8 @@ import MoreMenuItem from './more-menu-item';
 import ModeSwitcher from '../mode-switcher';
 import MoreMenuPreferenceItem from './more-menu-preference-item';
 import MoreMenuSubmenu, { toMenuItems } from './more-menu-submenu';
+import PluginHeaderToggle from '../plugin-header-toggle';
+import PluginPublishAction from '../plugin-publish-action';
 import NotesMoreMenuGroup from './notes-more-menu-group';
 import ToolsMoreMenuGroup from './tools-more-menu-group';
 import ViewMoreMenuGroup from './view-more-menu-group';
@@ -75,6 +77,7 @@ export default function MoreMenu( {
 				className="editor-more-menu__popup"
 				positioner={ positioner }
 			>
+				<PluginPublishAction.MenuSlot />
 				<Menu.Group>
 					<Menu.GroupLabel>{ _x( 'View', 'noun' ) }</Menu.GroupLabel>
 					<MoreMenuSubmenu label={ __( 'Appearance' ) }>
@@ -122,6 +125,7 @@ export default function MoreMenu( {
 						/>
 						<ViewMoreMenuGroup.Slot />
 					</MoreMenuSubmenu>
+					<PluginHeaderToggle.MenuSlot />
 					<NotesMoreMenuGroup.Slot />
 					<ActionItem.Slot
 						name="core/plugin-more-menu"

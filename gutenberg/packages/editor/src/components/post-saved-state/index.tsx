@@ -11,6 +11,7 @@ import { Icon, check, cloud, cloudUpload } from '@wordpress/icons';
 import { displayShortcut } from '@wordpress/keycodes';
 import { store as preferencesStore } from '@wordpress/preferences';
 import { STATUS_OPTIONS } from '../post-status/constants';
+import { useIsPublishButtonReplaced } from '../plugin-publish-action';
 import { store as editorStore } from '../../store';
 import { ATTACHMENT_POST_TYPE } from '../../store/constants';
 
@@ -30,6 +31,7 @@ export default function PostSavedState( {
 } ) {
 	const [ forceSavedMessage, setForceSavedMessage ] = useState( false );
 	const isLargeViewport = useViewportMatch( 'small' );
+	const isPublishButtonReplaced = useIsPublishButtonReplaced();
 
 	const {
 		isAutosaving,
@@ -106,25 +108,40 @@ export default function PostSavedState( {
 	// An exception for this is when the post has a custom status and there should be a way to save changes without
 	// having to publish. This should be handled better in the future when custom statuses have better support.
 	// @see https://github.com/WordPress/gutenberg/issues/3144.
-	const isIneligibleStatus =
-		! [ 'pending', 'draft', 'auto-draft' ].includes( postStatus! ) &&
-		STATUS_OPTIONS.map( ( { value } ) => value ).includes( postStatus! );
+	const isUnpublishedCoreStatus = [
+		'pending',
+		'draft',
+		'auto-draft',
+	].includes( postStatus! );
+	const isCustomStatus =
+		!! postStatus &&
+		! isUnpublishedCoreStatus &&
+		! STATUS_OPTIONS.some( ( { value } ) => value === postStatus );
+	const isIneligibleStatus = ! isUnpublishedCoreStatus && ! isCustomStatus;
 
 	if (
 		isPublished ||
 		isScheduled ||
 		isIneligibleStatus ||
+		// The publish button saves a changed status, unless a plugin replaces it.
 		( postStatusHasChanged &&
-			[ 'pending', 'draft' ].includes( postStatus! ) )
+			! isPublishButtonReplaced &&
+			postStatus !== 'auto-draft' )
 	) {
 		return null;
 	}
 
 	/* translators: button label text should, if possible, be under 16 characters. */
-	const label = isPending ? __( 'Save as pending' ) : __( 'Save draft' );
-
-	/* translators: button label text should, if possible, be under 16 characters. */
 	const shortLabel = __( 'Save' );
+
+	let label: string = shortLabel;
+	if ( isPending ) {
+		/* translators: button label text should, if possible, be under 16 characters. */
+		label = __( 'Save as pending' );
+	} else if ( ! isCustomStatus ) {
+		/* translators: button label text should, if possible, be under 16 characters. */
+		label = __( 'Save draft' );
+	}
 
 	const isSaved = forceSavedMessage || ( ! isNew && ! isDirty );
 	const isSavedState = isSaving || isSaved;

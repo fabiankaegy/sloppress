@@ -1355,6 +1355,43 @@ describe( 'Post actions', () => {
 		} );
 	} );
 
+	describe( 'openRevisions()', () => {
+		function setUpRevisions( links: Record< string, unknown > ) {
+			const registry = createRegistryWithStores();
+			registry.dispatch( editorStore ).setEditedPost( 'post', postId );
+			registry
+				.dispatch( coreStore )
+				.receiveEntityRecords( 'postType', 'post', {
+					id: postId,
+					type: 'post',
+					_links: links,
+				} );
+			return registry;
+		}
+
+		it( 'opens the latest revision, and returns to the post', async () => {
+			const registry = setUpRevisions( {
+				'predecessor-version': [ { id: 12 } ],
+			} );
+			const { getCurrentRevisionId } = registry.select( editorStore );
+			expect( getCurrentRevisionId() ).toBeNull();
+
+			await registry.dispatch( editorStore ).openRevisions();
+			expect( getCurrentRevisionId() ).toBe( 12 );
+
+			await registry.dispatch( editorStore ).closeRevisions();
+			expect( getCurrentRevisionId() ).toBeNull();
+		} );
+
+		it( 'does nothing without revisions', async () => {
+			const registry = setUpRevisions( {} );
+			await registry.dispatch( editorStore ).openRevisions();
+			expect(
+				registry.select( editorStore ).getCurrentRevisionId()
+			).toBeNull();
+		} );
+	} );
+
 	describe( 'restoreRevision()', () => {
 		const revisionId = 12;
 
@@ -1727,6 +1764,57 @@ describe( 'Editor actions', () => {
 				type: 'UNLOCK_POST_AUTOSAVING',
 				lockName: 'test',
 			} );
+		} );
+	} );
+
+	describe( 'lockPostContent', () => {
+		it( 'locks undo and redo until every lock is gone', () => {
+			const registry = createRegistryWithStores();
+			const { lockPostContent, unlockPostContent } = unlock(
+				registry.dispatch( editorStore )
+			);
+			const { isPostContentLocked, hasEditorUndo } =
+				registry.select( editorStore );
+			registry
+				.dispatch( coreStore )
+				.receiveEntityRecords( 'postType', 'post', {
+					id: postId,
+					title: { raw: 'Old' },
+				} );
+			registry
+				.dispatch( coreStore )
+				.editEntityRecord( 'postType', 'post', postId, {
+					title: 'New',
+				} );
+			const getTitle = () =>
+				registry
+					.select( editorStore )
+					.getEditedPostAttribute( 'title' );
+			registry.dispatch( editorStore ).setEditedPost( 'post', postId );
+
+			lockPostContent( 'a' );
+			lockPostContent( 'b' );
+			unlockPostContent( 'a' );
+			registry.dispatch( editorStore ).undo();
+			expect( isPostContentLocked() ).toBe( true );
+			expect( hasEditorUndo() ).toBe( false );
+			expect( getTitle() ).toBe( 'New' );
+
+			const { getPostContentLockMessage } = unlock(
+				registry.select( editorStore )
+			);
+			expect( getPostContentLockMessage() ).toMatch( 'locked' );
+			lockPostContent( 'c', 'Alex is reviewing this post.' );
+			expect( getPostContentLockMessage() ).toBe(
+				'Alex is reviewing this post.'
+			);
+			unlockPostContent( 'c' );
+
+			unlockPostContent( 'b' );
+			expect( getPostContentLockMessage() ).toBeUndefined();
+			registry.dispatch( editorStore ).undo();
+			expect( isPostContentLocked() ).toBe( false );
+			expect( getTitle() ).toBe( 'Old' );
 		} );
 	} );
 

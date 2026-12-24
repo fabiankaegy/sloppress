@@ -23,6 +23,7 @@ import {
 import { unlock } from '../../lock-unlock';
 import PostActions from '../post-actions';
 import type { OnActionPerformed } from '../post-actions/types';
+import PluginDocumentBadge from '../plugin-document-badge';
 import usePageTypeBadge from '../../utils/pageTypeBadge';
 const { getTemplateInfo } = unlock( coreDataPrivateApis );
 
@@ -54,13 +55,14 @@ export default function PostCardPanel( {
 		() => ( Array.isArray( postId ) ? postId : [ postId ] ),
 		[ postId ]
 	);
-	const { postTitle, icon, labels } = useSelect(
+	const { postTitle, icon, labels, isEditedPost } = useSelect(
 		( select ) => {
 			const { getEditedEntityRecord, getCurrentTheme, getPostType } =
 				select( coreStore );
 			const {
 				getPostIcon,
 				getCurrentPostType,
+				getCurrentPostId,
 				isRevisionsMode,
 				getShownVersion,
 			} = unlock( select( editorStore ) );
@@ -107,6 +109,10 @@ export default function PostCardPanel( {
 					area: _record?.area,
 				} ),
 				labels: getPostType( postType! )?.labels,
+				isEditedPost:
+					postIds.length === 1 &&
+					postIds[ 0 ] === getCurrentPostId() &&
+					postType === getCurrentPostType(),
 			};
 		},
 		[ postIds, postType ]
@@ -148,6 +154,7 @@ export default function PostCardPanel( {
 					{ pageTypeBadge && postIds.length === 1 && (
 						<Badge>{ pageTypeBadge }</Badge>
 					) }
+					{ isEditedPost && <PluginDocumentBadge.CardSlot /> }
 				</WCText>
 				{ ! hideActions && postIds.length === 1 && (
 					<PostActions
