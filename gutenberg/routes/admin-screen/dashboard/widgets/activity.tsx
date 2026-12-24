@@ -247,9 +247,12 @@ function Views( { counts }: { counts: CommentCounts } ) {
 		[ 'spam', _x( 'Spam', 'comments' ) ],
 		[ 'trash', _x( 'Trash', 'comments' ) ],
 	];
+	const shown = views.filter(
+		( [ name ] ) => name === 'all' || counts[ name ] > 0
+	);
 	return (
 		<ul className="admin-app__comment-views">
-			{ views.map( ( [ name, label ] ) => (
+			{ shown.map( ( [ name, label ] ) => (
 				<li key={ name }>
 					<a href={ `edit-comments.php?comment_status=${ name }` }>
 						{ label }{ ' ' }
