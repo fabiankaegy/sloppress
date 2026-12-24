@@ -1,16 +1,17 @@
-import { getUses, UsedBy, UsesList } from '@wordpress/admin-ui';
-import type { UsedBySummary, Uses } from '@wordpress/admin-ui';
+import { UsedBy, UsesDialog } from '@wordpress/admin-ui';
+import type { UsedBySummary } from '@wordpress/admin-ui';
 import apiFetch from '@wordpress/api-fetch';
-import { Modal } from '@wordpress/components';
 import type { Field } from '@wordpress/dataviews';
 import {
 	createContext,
 	useContext,
 	useEffect,
+	useMemo,
 	useState,
 } from '@wordpress/element';
 import { decodeEntities } from '@wordpress/html-entities';
-import { __, sprintf } from '@wordpress/i18n';
+import { __ } from '@wordpress/i18n';
+import type { ReactNode } from 'react';
 import { TEMPLATE_PART_POST_TYPE, PATTERN_TYPES } from '../../utils/constants';
 import { isComponent } from './pattern-groups';
 import type { PatternItem } from './types';
@@ -93,14 +94,55 @@ export function useUsedBy( postType: string, isReady: boolean ) {
 	return loaded?.postType === postType ? loaded.items : undefined;
 }
 
-/**
- * The uses are not in the items, so that the previews do not render again when
- * they are there.
- */
-export const UsedByContext = createContext< {
+const UsedByContext = createContext< {
 	usedBy?: UsedByItems;
 	onShowPlaces: ( item: PatternItem ) => void;
 } >( { onShowPlaces: () => {} } );
+
+/**
+ * Gives `usedByField` the uses, and shows the dialog with the names of the places.
+ *
+ * The uses are not in the items, so that the previews do not render again when
+ * they are there.
+ *
+ * @param props          The props.
+ * @param props.usedBy   The uses, from `useUsedBy()`.
+ * @param props.children The list.
+ */
+export function UsedByProvider( {
+	usedBy,
+	children,
+}: {
+	usedBy?: UsedByItems;
+	children: ReactNode;
+} ) {
+	const [ item, setItem ] = useState< PatternItem | null >( null );
+	const context = useMemo(
+		() => ( { usedBy, onShowPlaces: setItem } ),
+		[ usedBy ]
+	);
+	return (
+		<UsedByContext.Provider value={ context }>
+			{ children }
+			{ item && (
+				<UsesDialog
+					type={
+						item.type === PATTERN_TYPES.theme
+							? PATTERN_TYPES.user
+							: item.type
+					}
+					id={ getKey( item ) }
+					title={ decodeEntities(
+						typeof item.title === 'string'
+							? item.title
+							: ( item.title?.rendered ?? item.title?.raw ?? '' )
+					) }
+					onClose={ () => setItem( null ) }
+				/>
+			) }
+		</UsedByContext.Provider>
+	);
+}
 
 function UsedByField( { item }: { item: PatternItem } ) {
 	const { usedBy, onShowPlaces } = useContext( UsedByContext );
@@ -158,51 +200,3 @@ export const isStillCounting = ( usedBy?: UsedByItems ) =>
 	[ ...( usedBy?.values() ?? [] ) ].some(
 		( entry ) => entry && ! entry.complete
 	);
-
-/**
- * Shows the names of the places where an item is used.
- *
- * @param props         The props.
- * @param props.item    The item.
- * @param props.onClose Called to close the dialog.
- */
-export function PlacesModal( {
-	item,
-	onClose,
-}: {
-	item: PatternItem;
-	onClose: () => void;
-} ) {
-	const [ uses, setUses ] = useState< Uses | null >();
-	const title =
-		typeof item.title === 'string'
-			? item.title
-			: ( item.title?.rendered ?? item.title?.raw ?? '' );
-
-	useEffect( () => {
-		getUses(
-			item.type === PATTERN_TYPES.theme ? PATTERN_TYPES.user : item.type,
-			getKey( item )
-		).then( setUses, () => setUses( null ) );
-	}, [ item ] );
-
-	return (
-		<Modal
-			title={ sprintf(
-				// translators: %s: Name of a pattern or a template part.
-				__( 'Where “%s” is used' ),
-				decodeEntities( title )
-			) }
-			onRequestClose={ onClose }
-			size="small"
-		>
-			{ uses === undefined && (
-				<p role="status">{ __( 'Looking for uses…' ) }</p>
-			) }
-			{ uses === null && (
-				<p>{ __( 'Could not check where this is used.' ) }</p>
-			) }
-			{ uses && <UsesList uses={ uses } limit={ 20 } /> }
-		</Modal>
-	);
-}

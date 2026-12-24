@@ -62,7 +62,6 @@ test.describe( 'Used by', () => {
 	const openDeleteDialog = async ( page, card ) => {
 		await card.getByRole( 'button', { name: 'Actions' } ).click();
 		await page.getByRole( 'menuitem', { name: 'Delete' } ).click();
-		return page.getByRole( 'dialog' );
 	};
 
 	test( 'a pattern links to the pages that use it', async ( {
@@ -154,13 +153,16 @@ test.describe( 'Used by', () => {
 		} );
 
 		const list = await visitList( admin, page, 'wp_block' );
-		const dialog = await openDeleteDialog( page, getCard( list, 'Hero' ) );
+		await openDeleteDialog( page, getCard( list, 'Hero' ) );
+		const dialog = page.getByRole( 'dialog', {
+			name: `Delete "Hero ${ id }"?`,
+		} );
 		const button = dialog.getByRole( 'button', { name: 'Delete' } );
 		await expect( dialog ).toContainText( 'Looking for uses…' );
 		await expect( button ).toBeDisabled();
 
 		answer();
-		await expect( dialog ).toContainText( 'Used by: 1 page.' );
+		await expect( dialog ).toContainText( 'It disappears from 1 page.' );
 		await expect(
 			dialog.getByRole( 'link', { name: `About ${ id }` } )
 		).toBeVisible();
@@ -252,8 +254,10 @@ test.describe( 'Used by', () => {
 		await details
 			.getByRole( 'button', { name: 'Delete permanently' } )
 			.click();
-		const dialog = page.getByRole( 'dialog' );
-		await expect( dialog ).toContainText( 'Used by: 1 page.' );
+		const dialog = page.getByRole( 'dialog', {
+			name: `Delete "${ used.title }"?`,
+		} );
+		await expect( dialog ).toContainText( 'It disappears from 1 page.' );
 		await expect( dialog ).toContainText( 'About' );
 		await dialog.getByRole( 'button', { name: 'Cancel' } ).click();
 

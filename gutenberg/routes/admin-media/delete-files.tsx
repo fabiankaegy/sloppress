@@ -1,10 +1,30 @@
-import { UsesOfItems, useUsesOfItems } from '@wordpress/admin-ui';
+import { UsesBeforeDelete, useUsesOfItems } from '@wordpress/admin-ui';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { Text } from '@wordpress/ui';
 import { ActionDialog } from '../admin-screen/action-dialog';
 
+type File = { id: string; title: string };
+
 /**
- * Asks before files are deleted, and starts with where they are used.
+ * Returns the title of the question before files are deleted.
+ *
+ * @param files The files.
+ */
+export const getDeleteTitle = ( files: File[] ) =>
+	files.length === 1
+		? sprintf(
+				/* translators: %s: The title of a file. */
+				__( 'Delete "%s"?' ),
+				files[ 0 ].title
+			)
+		: sprintf(
+				/* translators: %d: Number of files. */
+				_n( 'Delete %d file?', 'Delete %d files?', files.length ),
+				files.length
+			);
+
+/**
+ * Asks before files are deleted, and says from where they disappear.
  *
  * @param props
  * @param props.files      The files.
@@ -18,7 +38,7 @@ export function DeleteFiles( {
 	closeModal,
 	onConfirm,
 }: {
-	files: { id: string; title: string }[];
+	files: File[];
 	label?: string;
 	closeModal?: () => void;
 	onConfirm: () => void;
@@ -38,18 +58,8 @@ export function DeleteFiles( {
 			closeModal={ closeModal }
 			onConfirm={ onConfirm }
 		>
-			<UsesOfItems items={ items } uses={ uses } />
-			<Text>
-				{ sprintf(
-					/* translators: %d: Number of files. */
-					_n(
-						'You are about to permanently delete %d file. Posts that use it will no longer show it. This cannot be undone.',
-						'You are about to permanently delete %d files. Posts that use them will no longer show them. This cannot be undone.',
-						files.length
-					),
-					files.length
-				) }
-			</Text>
+			<UsesBeforeDelete items={ items } uses={ uses } />
+			<Text>{ __( 'This cannot be undone.' ) }</Text>
 		</ActionDialog>
 	);
 }

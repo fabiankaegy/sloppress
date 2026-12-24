@@ -12,7 +12,7 @@ import {
 import type { Row } from '../admin-screen/types';
 import { AttachDialog } from './attach-dialog';
 import { copyText } from './copy-text';
-import { DeleteFiles } from './delete-files';
+import { DeleteFiles, getDeleteTitle } from './delete-files';
 
 /**
  * Returns the actions of the media library: those of every list, with what is special
@@ -65,6 +65,9 @@ export function useMediaActions(
 				callback: ( items ) => remove( 'untrash', items ),
 			},
 			delete: {
+				hideModalHeader: false,
+				modalHeader: getDeleteTitle,
+				modalSize: 'medium',
 				RenderModal: ( { items, closeModal } ) => (
 					<DeleteFiles
 						files={ items }

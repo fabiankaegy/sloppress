@@ -37,6 +37,8 @@
  *     @type string      $state    `used`, `maybe` if there are only signs of a use, `none` if there are none, or
  *                                 `counting` if there are none so far, but not all content is counted.
  *     @type string      $message  The same in a sentence.
+ *     @type string      $where    Only the numbers, such as "3 pages, 7 posts, and 1 template part". Empty if there
+ *                                 are none.
  *     @type int         $total    How many places use it.
  *     @type int[]       $counts   The number of places for each type. The types are post types, `widget`,
  *                                 `setting`, and `menu_location`.
@@ -110,6 +112,7 @@ function wp_get_uses( string $type, $id, array $args = array() ) {
 	return array(
 		'state'    => $state,
 		'message'  => _wp_get_uses_message( $state, $counted, $complete ),
+		'where'    => wp_sprintf( '%l', array_map( '_wp_get_use_count_label', array_keys( $counted['counts'] ), $counted['counts'] ) ),
 		'total'    => $total,
 		'counts'   => $counted['counts'],
 		'rule'     => $counted['rule'],

@@ -1,7 +1,9 @@
 import { useEffect, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
+import { Stack, Text } from '@wordpress/ui';
 import { getUses } from './get-uses';
-import type { Uses, UsesOfItemsProps } from './types';
+import styles from './style.module.css';
+import type { Uses, UsesBeforeDeleteProps } from './types';
 import { UsesList } from './uses-list';
 
 const REQUESTS_AT_ONCE = 4;
@@ -14,7 +16,7 @@ const REQUESTS_AT_ONCE = 4;
  *         `undefined` while it still looks.
  */
 export function useUsesOfItems(
-	items: Pick< UsesOfItemsProps[ 'items' ][ number ], 'type' | 'id' >[]
+	items: Pick< UsesBeforeDeleteProps[ 'items' ][ number ], 'type' | 'id' >[]
 ) {
 	const [ uses, setUses ] = useState< ( Uses | null )[] >();
 
@@ -44,60 +46,84 @@ export function useUsesOfItems(
 	return uses;
 }
 
+function getSentence( type: string, uses: Uses ) {
+	if ( uses.state !== 'used' ) {
+		return uses.message;
+	}
+	if ( type === 'wp_template' ) {
+		return [
+			uses.message,
+			__( 'WordPress uses another template there instead.' ),
+		].join( ' ' );
+	}
+	const sentence = sprintf(
+		// translators: %s: List of places, such as "3 pages, 7 posts, and 1 template part".
+		__( 'It disappears from %s.' ),
+		uses.where
+	);
+	return uses.complete
+		? sentence
+		: [ sentence, __( 'Not all content is counted yet.' ) ].join( ' ' );
+}
+
 /**
- * Shows where the items are used, before the question whether to delete them.
+ * Says what happens to the places that use some items when these are deleted, for the
+ * question whether to do that.
  *
  * @param props       The props.
  * @param props.items The items.
  * @param props.uses  Their uses, from `useUsesOfItems()`.
  */
-export function UsesOfItems( { items, uses }: UsesOfItemsProps ) {
+export function UsesBeforeDelete( { items, uses }: UsesBeforeDeleteProps ) {
 	const failed = __( 'Could not check where this is used.' );
 
 	if ( ! uses ) {
-		return <div role="status">{ __( 'Looking for uses…' ) }</div>;
+		return <Text role="status">{ __( 'Looking for uses…' ) }</Text>;
 	}
 	if ( items.length === 1 ) {
 		return uses[ 0 ] ? (
-			<UsesList uses={ uses[ 0 ] } />
+			<UsesList
+				uses={ uses[ 0 ] }
+				message={ getSentence( items[ 0 ].type, uses[ 0 ] ) }
+			/>
 		) : (
-			<div>{ failed }</div>
+			<Text>{ failed }</Text>
 		);
 	}
 
-	const others = uses.filter( ( entry ) => entry?.state === 'none' );
+	const rest = uses.filter( ( entry ) => entry?.state === 'none' );
+	if ( rest.length === items.length ) {
+		return <Text>{ rest[ 0 ]!.message }</Text>;
+	}
 	return (
-		<>
-			{ others.length < items.length && (
-				<ul style={ { margin: 0, maxHeight: 240, overflow: 'auto' } }>
-					{ items.map(
-						( item, index ) =>
-							uses[ index ]?.state !== 'none' && (
-								<li key={ item.id }>
-									<strong>{ item.title }</strong>
-									<br />
-									{ uses[ index ]?.message ?? failed }
-								</li>
-							)
-					) }
-				</ul>
-			) }
-			{ others.length === items.length && (
-				<div>{ others[ 0 ]!.message }</div>
-			) }
-			{ others.length > 0 && others.length < items.length && (
-				<div>
+		<Stack direction="column" gap="lg">
+			<ul className={ styles.items }>
+				{ items.map( ( { type, id, title }, index ) => {
+					const entry = uses[ index ];
+					return (
+						entry?.state !== 'none' && (
+							<li key={ id }>
+								<strong>{ title }</strong>
+								<br />
+								{ entry ? getSentence( type, entry ) : failed }
+							</li>
+						)
+					);
+				} ) }
+			</ul>
+			{ rest.length > 0 && (
+				<Text>
 					{ sprintf(
 						// translators: %d: Number of items.
 						_n(
 							'No uses found for %d other item. The code and the options of plugins were not checked.',
 							'No uses found for %d other items. The code and the options of plugins were not checked.',
-							others.length
+							rest.length
 						),
-						others.length
+						rest.length
 					) }
-				</div>
+				</Text>
 			) }
-		</>
+		</Stack>
 	);
 }

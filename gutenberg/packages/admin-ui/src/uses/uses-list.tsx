@@ -4,14 +4,18 @@ import type { UsesListProps } from './types';
 import styles from './style.module.css';
 
 /**
- * Shows where something is used, with the names of the first places. For a question
- * before something changes or goes away.
+ * Shows where something is used, with the names of the first places.
  *
- * @param props       The props.
- * @param props.uses  The uses, from `getUses()`.
- * @param props.limit How many names to show.
+ * @param props         The props.
+ * @param props.uses    The uses, from `getUses()`.
+ * @param props.message The sentence above the names.
+ * @param props.limit   How many names to show.
  */
-export function UsesList( { uses, limit = 5 }: UsesListProps ) {
+export function UsesList( {
+	uses,
+	message = uses.message,
+	limit = 5,
+}: UsesListProps ) {
 	const places = uses.state === 'maybe' ? uses.maybe : uses.items;
 	const shown = places.slice( 0, limit );
 	// The total also has places that the user can't see.
@@ -20,7 +24,7 @@ export function UsesList( { uses, limit = 5 }: UsesListProps ) {
 
 	return (
 		<Stack direction="column" gap="sm">
-			<Text>{ uses.message }</Text>
+			<Text>{ message }</Text>
 			{ shown.length > 0 && (
 				<ul className={ styles.list }>
 					{ shown.map( ( place, index ) => (

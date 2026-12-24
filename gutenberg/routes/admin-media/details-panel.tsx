@@ -1,3 +1,4 @@
+import { UsesOfItem } from '@wordpress/admin-ui';
 import { Button as WCButton, Modal } from '@wordpress/components';
 import {
 	DataForm,
@@ -19,7 +20,6 @@ import { Text } from '@wordpress/ui';
 import type { Row } from '../admin-screen/types';
 import { Facts } from './facts';
 import { FileUrl } from './file-url';
-import { FileUses } from './file-uses';
 import { PluginFields } from './plugin-fields';
 import { Preview } from './preview';
 import type { FileData, FileValues } from './types';
@@ -295,11 +295,9 @@ export function DetailsPanel( {
 									},
 								] }
 							/>
-							<FileUses
-								key={ `uses-${ id }` }
-								id={ file.id }
-								title={ file.title }
-							/>
+							<div className="admin-app__file-uses">
+								<UsesOfItem type="attachment" id={ file.id } />
+							</div>
 						</div>
 					</>
 				) : (

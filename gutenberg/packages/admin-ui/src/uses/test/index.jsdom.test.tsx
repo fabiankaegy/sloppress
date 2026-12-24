@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import apiFetch from '@wordpress/api-fetch';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { UsedBy, UsesList, UsesOfItems, useUsesOfItems } from '..';
+import {
+	UsedBy,
+	UsesBeforeDelete,
+	UsesDialog,
+	UsesList,
+	useUsesOfItems,
+} from '..';
 import type { UsedBySummary, Uses } from '..';
 
 vi.mock( '@wordpress/api-fetch', () => ( { default: vi.fn() } ) );
@@ -78,6 +84,8 @@ describe( 'UsesList', () => {
 	const uses: Uses = {
 		state: 'used',
 		message: 'Used by: 9 pages.',
+		where: '9 pages',
+		complete: true,
 		total: 9,
 		items: [ 1, 2, 3 ].map( ( id ) => ( {
 			type: 'page',
@@ -135,10 +143,12 @@ describe( 'UsesList', () => {
 	} );
 } );
 
-describe( 'UsesOfItems', () => {
+describe( 'UsesBeforeDelete', () => {
 	const none = {
 		state: 'none',
 		message: 'None.',
+		where: '',
+		complete: true,
 		total: 0,
 		items: [],
 		maybe: [],
@@ -147,16 +157,28 @@ describe( 'UsesOfItems', () => {
 		...none,
 		state: 'used',
 		message: 'Used by: 1 page.',
+		where: '1 page',
 		total: 1,
 	};
 
-	function Question( { ids }: { ids: string[] } ) {
+	function Question( {
+		ids,
+		type = 'attachment',
+	}: {
+		ids: string[];
+		type?: string;
+	} ) {
 		const items = ids.map( ( id ) => ( {
-			type: 'attachment',
+			type,
 			id,
 			title: `File ${ id }`,
 		} ) );
-		return <UsesOfItems items={ items } uses={ useUsesOfItems( items ) } />;
+		return (
+			<UsesBeforeDelete
+				items={ items }
+				uses={ useUsesOfItems( items ) }
+			/>
+		);
 	}
 
 	it( 'names those that have uses, or that could not be checked', async () => {
@@ -178,12 +200,58 @@ describe( 'UsesOfItems', () => {
 
 		expect( await screen.findByText( 'File 1' ) ).toBeVisible();
 		expect( screen.getAllByRole( 'listitem' ) ).toHaveLength( 2 );
-		expect( container ).toHaveTextContent( 'File 1Used by: 1 page.' );
+		expect( container ).toHaveTextContent(
+			'File 1It disappears from 1 page.'
+		);
 		expect( container ).toHaveTextContent(
 			'File 3Could not check where this is used.'
 		);
 		expect( container ).toHaveTextContent(
 			'No uses found for 4 other items.'
 		);
+	} );
+
+	it( 'says what happens to the places', async () => {
+		vi.mocked( apiFetch ).mockResolvedValue( { ...used, complete: false } );
+		const { unmount } = render( <Question ids={ [ '1' ] } /> );
+		expect(
+			await screen.findByText(
+				'It disappears from 1 page. Not all content is counted yet.'
+			)
+		).toBeVisible();
+		unmount();
+
+		// The pages stay, but look different.
+		vi.mocked( apiFetch ).mockResolvedValue( used );
+		render( <Question ids={ [ '1' ] } type="wp_template" /> );
+		expect(
+			await screen.findByText(
+				'Used by: 1 page. WordPress uses another template there instead.'
+			)
+		).toBeVisible();
+	} );
+} );
+
+describe( 'UsesDialog', () => {
+	it( 'has the uses, or says that they could not be loaded', async () => {
+		vi.mocked( apiFetch ).mockResolvedValueOnce( {
+			state: 'used',
+			message: 'Used by: 1 page.',
+			total: 1,
+			items: [ { type: 'page', id: 1, title: 'About', url: '/1' } ],
+			maybe: [],
+		} );
+		const props = { type: 'wp_block', title: 'Hero', onClose: () => {} };
+		const { rerender } = render( <UsesDialog { ...props } id={ 1 } /> );
+		const dialog = screen.getByRole( 'dialog', { name: 'Uses of “Hero”' } );
+		expect( await screen.findByText( 'Used by: 1 page.' ) ).toBeVisible();
+		expect( screen.getByRole( 'link', { name: /About/ } ) ).toBeVisible();
+
+		vi.mocked( apiFetch ).mockRejectedValueOnce( {} );
+		rerender( <UsesDialog { ...props } id={ 2 } /> );
+		expect( dialog ).toHaveTextContent( 'Looking for uses…' );
+		expect(
+			await screen.findByText( 'Could not check where this is used.' )
+		).toBeVisible();
 	} );
 } );

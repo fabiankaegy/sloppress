@@ -1,5 +1,6 @@
 'use client';
 
+import { UsesOfItem } from '@wordpress/admin-ui';
 import { Button as WCButton, Modal } from '@wordpress/components';
 import {
 	RecordForm,
@@ -30,11 +31,10 @@ import type { Screen } from '../admin-screen/types';
 import { useForms } from '../admin-screen/use-forms';
 import { changeImage } from './change-image';
 import { ConfirmDialog } from './confirm-dialog';
-import { DeleteFiles } from './delete-files';
+import { DeleteFiles, getDeleteTitle } from './delete-files';
 import { FileLinks } from './details-panel';
 import { Facts } from './facts';
 import { FileUrl } from './file-url';
-import { FileUses } from './file-uses';
 import { Preview } from './preview';
 import type { FileForm, FormField } from './types';
 /* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
@@ -305,7 +305,9 @@ export function FileScreen( {
 							<ServerHtml html={ screen.html } />
 						</div>
 						<Facts facts={ media.facts } />
-						<FileUses id={ file.id } title={ file.title } />
+						<div className="admin-app__file-uses">
+							<UsesOfItem type="attachment" id={ file.id } />
+						</div>
 					</div>
 				</AdminPanel>
 			}
@@ -328,8 +330,8 @@ export function FileScreen( {
 			) }
 			{ dialog === 'delete' && remove && (
 				<Modal
-					title={ remove.label }
-					size="small"
+					title={ getDeleteTitle( [ file ] ) }
+					size="medium"
 					onRequestClose={ () => setDialog( undefined ) }
 				>
 					<DeleteFiles
