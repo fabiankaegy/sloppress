@@ -96,6 +96,40 @@ test.describe( 'Patterns in the admin app', () => {
 		await expect( text ).toBeHidden();
 	} );
 
+	test( 'keeps the previews when something else changes', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( 'themes.php', 'page=patterns&s=crew' );
+		const card = getCard( page, 'About the crew' );
+		await expect(
+			card.frameLocator( 'iframe' ).getByText( 'Who we are' )
+		).toBeVisible();
+
+		// Each preview is a page of the site.
+		const previews = [];
+		page.on( 'request', ( request ) => {
+			if ( request.url().includes( 'wp-pattern-preview=' ) ) {
+				previews.push( request.url() );
+			}
+		} );
+		await card.hover();
+		const heart = card.getByRole( 'button', { name: 'Favorite' } );
+		await heart.click();
+		await expect( heart ).toHaveAttribute( 'aria-pressed', 'true' );
+		await heart.click();
+		await expect( heart ).toHaveAttribute( 'aria-pressed', 'false' );
+		expect( previews ).toEqual( [] );
+
+		await page.getByRole( 'link', { name: 'About the crew' } ).click();
+		await expect(
+			getPanelFrame( page ).getByText( 'Who we are' )
+		).toBeVisible();
+		await page.getByRole( 'button', { name: 'Close', exact: true } ).click();
+		await expect( getPanelFrame( page ).locator( 'body' ) ).toHaveCount( 0 );
+		expect( previews ).toHaveLength( 1 );
+	} );
+
 	test( 'opens what can be edited, and shows the rest', async ( {
 		admin,
 		page,

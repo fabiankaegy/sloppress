@@ -2,7 +2,14 @@
 
 import { DataViews, filterSortAndPaginate } from '@wordpress/dataviews';
 import type { Field } from '@wordpress/dataviews';
-import { useCallback, useEffect, useMemo, useState } from '@wordpress/element';
+import {
+	createContext,
+	useCallback,
+	useContext,
+	useEffect,
+	useMemo,
+	useState,
+} from '@wordpress/element';
 import { Button as WCButton, Modal } from '@wordpress/components';
 import { __, _x, sprintf } from '@wordpress/i18n';
 import { refresh } from '@wordpress/react-server';
@@ -72,6 +79,9 @@ import {
 
 const getItemId = ( { id }: Pattern ) => id;
 
+/** How long the list waits for the preview in the panel, in milliseconds. */
+const MAX_WAIT = 5000;
+
 interface Change {
 	action: string;
 	ids: string[];
@@ -132,6 +142,80 @@ const applyFavorite = (
 	const others = favorites.filter( ( favorite ) => favorite !== id );
 	return isFavorite ? [ ...others, id ] : others;
 };
+
+/** What the cells need, apart from their pattern. */
+interface CellsData {
+	options: ChosenOptions;
+	setOptions: ( id: string, values: ChosenOptions[ string ] ) => void;
+	favorites: string[];
+	toggleFavorite: ( item: Pattern ) => void;
+	isGrid: boolean;
+	/** Whether the large preview in the panel loads. */
+	isWaiting: boolean;
+}
+
+/**
+ * The cells are always the same components, and get what changes from here. With a new component,
+ * React would replace the cell, and each preview would load its page of the site again.
+ */
+const CellsContext = createContext< CellsData >( null! );
+
+function TitleCell( { item }: { item: Pattern } ) {
+	return (
+		<span className="admin-post-list__title">
+			{ item.isSynced && (
+				<Icon
+					className="admin-app__pattern-mark"
+					icon={ symbol }
+					size={ 20 }
+				/>
+			) }
+			<span className="admin-post-list__title-text">
+				{ item.title || __( '(no title)' ) }
+			</span>
+			{ ( item.hasUpdate || item.isCustomized ) && (
+				<span className="admin-post-list__state">
+					{ item.hasUpdate
+						? __( 'Update available' )
+						: _x( 'Customized', 'template' ) }
+				</span>
+			) }
+		</span>
+	);
+}
+
+function PreviewCell( { item }: { item: Pattern } ) {
+	const { options, isGrid, isWaiting } = useContext( CellsContext );
+	const preview = getPreviewUrl( item, options[ item.id ] );
+	return (
+		<TemplatePreview
+			key={ preview }
+			item={ { title: item.title, preview } }
+			size={ item.size }
+			isContentSize={ isGrid }
+			isWaiting={ isWaiting }
+		/>
+	);
+}
+
+function OptionsCell( { item }: { item: Pattern } ) {
+	const { options, setOptions, favorites, toggleFavorite } =
+		useContext( CellsContext );
+	return (
+		<div className="admin-app__pattern-options">
+			<FavoriteButton
+				isFavorite={ favorites.includes( item.id ) }
+				onToggle={ () => toggleFavorite( item ) }
+			/>
+			<PatternOptions
+				pattern={ item }
+				values={ options[ item.id ] }
+				onChange={ ( values ) => setOptions( item.id, values ) }
+				isCompact
+			/>
+		</div>
+	);
+}
 
 /**
  * All patterns: of the site, its theme, plugins and WordPress. They are all here, so a search or a
@@ -264,6 +348,43 @@ export function PatternsScreen( {
 		},
 		[ favorites, applyFavoriteChange, serverFunctions, nonce ]
 	);
+	const chooseOptions = useCallback(
+		( id: string, values: ChosenOptions[ string ] ) =>
+			setOptions( ( current ) => ( { ...current, [ id ]: values } ) ),
+		[]
+	);
+	const isGrid = view.type === 'grid';
+	// Each preview is a page of the site, and a browser only loads a few at once. Someone who opens a
+	// pattern should not wait for those of the list.
+	const [ shownId, setShownId ] = useState< string | null >( null );
+	const isWaiting =
+		shownId !== openId && items.some( ( { id } ) => id === openId );
+	useEffect( () => {
+		if ( ! isWaiting ) {
+			return;
+		}
+		const timer = setTimeout( () => setShownId( openId ), MAX_WAIT );
+		return () => clearTimeout( timer );
+	}, [ isWaiting, openId ] );
+	const onPreview = useCallback(
+		( doc: Document ) => {
+			if ( doc.URL !== 'about:blank' ) {
+				setShownId( openId );
+			}
+		},
+		[ openId ]
+	);
+	const cells = useMemo(
+		() => ( {
+			options,
+			setOptions: chooseOptions,
+			favorites,
+			toggleFavorite,
+			isGrid,
+			isWaiting,
+		} ),
+		[ options, chooseOptions, favorites, toggleFavorite, isGrid, isWaiting ]
+	);
 	const openPattern = ( id: string | null ) => {
 		setOpenId( id );
 		const url = getViewUrl( ownView, screen );
@@ -290,31 +411,7 @@ export function PatternsScreen( {
 								...field,
 								label: __( 'Name' ),
 								getValue: ( { item } ) => item.title,
-								render: ( { item } ) => (
-									<span className="admin-post-list__title">
-										{ item.isSynced && (
-											<Icon
-												className="admin-app__pattern-mark"
-												icon={ symbol }
-												size={ 20 }
-											/>
-										) }
-										<span className="admin-post-list__title-text">
-											{ item.title || __( '(no title)' ) }
-										</span>
-										{ ( item.hasUpdate ||
-											item.isCustomized ) && (
-											<span className="admin-post-list__state">
-												{ item.hasUpdate
-													? __( 'Update available' )
-													: _x(
-															'Customized',
-															'template'
-														) }
-											</span>
-										) }
-									</span>
-								),
+								render: TitleCell,
 							},
 						];
 					case 'sync-status':
@@ -426,56 +523,17 @@ export function PatternsScreen( {
 				label: __( 'Preview' ),
 				enableSorting: false,
 				filterBy: false,
-				render: ( { item } ) => (
-					<TemplatePreview
-						key={ getPreviewUrl( item, options[ item.id ] ) }
-						item={ {
-							title: item.title,
-							preview: getPreviewUrl( item, options[ item.id ] ),
-						} }
-						size={ item.size }
-						isContentSize={ view.type === 'grid' }
-					/>
-				),
+				render: PreviewCell,
 			},
 			{
 				id: 'pattern-options',
 				label: __( 'Colors and favorite' ),
 				enableSorting: false,
 				filterBy: false,
-				render: ( { item } ) => (
-					<div className="admin-app__pattern-options">
-						<FavoriteButton
-							isFavorite={ favorites.includes( item.id ) }
-							onToggle={ () => toggleFavorite( item ) }
-						/>
-						<PatternOptions
-							pattern={ item }
-							values={ options[ item.id ] }
-							onChange={ ( values ) =>
-								setOptions( ( current ) => ( {
-									...current,
-									[ item.id ]: values,
-								} ) )
-							}
-							isCompact
-						/>
-					</div>
-				),
+				render: OptionsCell,
 			},
 		] as Field< Pattern >[];
-	}, [
-		screen.fields,
-		items,
-		categories,
-		group,
-		options,
-		favorites,
-		toggleFavorite,
-		view.type,
-		openId,
-		usesToFilter,
-	] );
+	}, [ screen.fields, items, categories, group, openId, usesToFilter ] );
 	const allFields = useMemo(
 		() =>
 			fields.map( ( field ) => ( {
@@ -828,10 +886,7 @@ export function PatternsScreen( {
 						categories={ categories }
 						values={ options[ open.id ] }
 						onChangeValues={ ( values ) =>
-							setOptions( ( current ) => ( {
-								...current,
-								[ open.id ]: values,
-							} ) )
+							chooseOptions( open.id, values )
 						}
 						isFavorite={ favorites.includes( open.id ) }
 						onToggleFavorite={ () => toggleFavorite( open ) }
@@ -840,47 +895,50 @@ export function PatternsScreen( {
 								? () => duplicate( open )
 								: undefined
 						}
+						onPreview={ onPreview }
 						onClose={ () => openPattern( null ) }
 					/>
 				)
 			}
 		>
-			<UsedByProvider uses={ uses }>
-				<DataViews
-					data={ data }
-					fields={ allFields }
-					view={ view }
-					onChangeView={ onChangeView }
-					actions={ [ ...actions, ...plugins.actions ] }
-					isLoading={
-						admin.isNavigating ||
-						isLoadingDirectory ||
-						( hasUsesFilter && ! uses )
-					}
-					paginationInfo={ paginationInfo }
-					defaultLayouts={ getLayers( screen ).defaultLayouts }
-					getItemId={ getItemId }
-					selection={ selection }
-					onChangeSelection={ setSelection }
-					onReset={
-						screen.persistedView
-							? () => {
-									setView( {
-										...getView( {
-											...screen,
-											persistedView: null,
-										} ),
-										search: view.search,
-									} );
-									save( null );
-								}
-							: false
-					}
-					isItemClickable={ () => true }
-					renderItemLink={ renderItemLink }
-					empty={ empty }
-				/>
-			</UsedByProvider>
+			<CellsContext.Provider value={ cells }>
+				<UsedByProvider uses={ uses }>
+					<DataViews
+						data={ data }
+						fields={ allFields }
+						view={ view }
+						onChangeView={ onChangeView }
+						actions={ [ ...actions, ...plugins.actions ] }
+						isLoading={
+							admin.isNavigating ||
+							isLoadingDirectory ||
+							( hasUsesFilter && ! uses )
+						}
+						paginationInfo={ paginationInfo }
+						defaultLayouts={ getLayers( screen ).defaultLayouts }
+						getItemId={ getItemId }
+						selection={ selection }
+						onChangeSelection={ setSelection }
+						onReset={
+							screen.persistedView
+								? () => {
+										setView( {
+											...getView( {
+												...screen,
+												persistedView: null,
+											} ),
+											search: view.search,
+										} );
+										save( null );
+									}
+								: false
+						}
+						isItemClickable={ () => true }
+						renderItemLink={ renderItemLink }
+						empty={ empty }
+					/>
+				</UsedByProvider>
+			</CellsContext.Provider>
 			{ modal && (
 				<PatternModal
 					title={

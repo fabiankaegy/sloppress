@@ -132,20 +132,31 @@ function useIsNear() {
  * @param props
  * @param props.item          The template.
  * @param props.isContentSize Whether the preview is as high as the template, up to a limit.
+ * @param props.isWaiting     Whether another page is more important now. A preview that did not load yet waits for it.
  * @param props.size          The size of the page, when that is known before it loads. The preview keeps it then.
  */
 export function TemplatePreview( {
 	item: { preview, title },
 	isContentSize = false,
+	isWaiting = false,
 	size: knownSize,
 }: {
 	item: Pick< Template, 'preview' | 'title' >;
 	isContentSize?: boolean;
+	isWaiting?: boolean;
 	size?: Size;
 } ) {
 	const [ size, setSize ] = useState< Size | undefined >(
 		() => sizes.get( preview ) ?? knownSize
 	);
+	const frameRef = useRef< HTMLIFrameElement >( null );
+	const [ isHeld, setIsHeld ] = useState( false );
+	useEffect( () => {
+		const doc = frameRef.current?.contentDocument;
+		const isThere =
+			doc?.readyState === 'complete' && doc.URL !== 'about:blank';
+		setIsHeld( isWaiting && ! isThere );
+	}, [ isWaiting ] );
 	const onLoad = ( {
 		currentTarget: frame,
 	}: SyntheticEvent< HTMLIFrameElement > ) => {
@@ -181,9 +192,10 @@ export function TemplatePreview( {
 					: undefined
 			}
 		>
-			{ isNear && (
+			{ isNear && ! isHeld && (
 				<iframe
 					key={ preview }
+					ref={ frameRef }
 					src={ preview }
 					title={ title }
 					sandbox="allow-same-origin"

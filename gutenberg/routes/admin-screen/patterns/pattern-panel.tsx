@@ -44,6 +44,7 @@ const getSourceLabel = ( pattern: Pattern ) => {
  * @param props.isFavorite       Whether it is a favorite.
  * @param props.onToggleFavorite Changes that.
  * @param props.onDuplicate      Opens the form for a copy, if the user can create patterns.
+ * @param props.onPreview        Called when the preview is there.
  * @param props.onClose          Closes the panel.
  */
 export function PatternPanel( {
@@ -54,6 +55,7 @@ export function PatternPanel( {
 	isFavorite,
 	onToggleFavorite,
 	onDuplicate,
+	onPreview,
 	onClose,
 }: {
 	pattern: Pattern;
@@ -63,6 +65,7 @@ export function PatternPanel( {
 	isFavorite: boolean;
 	onToggleFavorite: () => void;
 	onDuplicate?: () => void;
+	onPreview: ( doc: Document ) => void;
 	onClose: () => void;
 } ) {
 	const [ device, setDevice ] = useState( 'desktop' );
@@ -154,6 +157,7 @@ export function PatternPanel( {
 				<SiteFrame
 					url={ getPreviewUrl( pattern, values ) }
 					setFrame={ doNothing }
+					onLoad={ onPreview }
 				/>
 			</div>
 			<div className="admin-app__pattern-details">
