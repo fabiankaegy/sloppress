@@ -35,6 +35,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `edit-form-advanced.php` | open | The classic form of a post. `post.php` and `post-new.php` load it |
 | `edit-form-blocks.php` | own app | The block editor. `post.php` and `post-new.php` load it |
 | `edit-form-comment.php` | no screen | Part of `comment.php` |
+| `edit-form-template.php` | own app | The block editor for templates. `post.php` loads it |
 | `edit-link-form.php` | no screen | Part of `link.php` and `link-add.php` |
 | `edit-tag-form.php` | no screen | Part of `term.php` |
 | `edit-tags.php` | done |  |

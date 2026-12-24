@@ -366,10 +366,11 @@ function create_initial_post_types() {
 		)
 	);
 
-	$template_edit_link = 'site-editor.php?' . build_query(
+	$template_edit_link = 'post.php?' . build_query(
 		array(
-			'p'      => '/%s/%s',
-			'canvas' => 'edit',
+			'post_type' => '%s',
+			'template'  => '%s',
+			'action'    => 'edit',
 		)
 	);
 
@@ -384,6 +385,7 @@ function create_initial_post_types() {
 				'new_item'              => __( 'New Template' ),
 				'edit_item'             => __( 'Edit Template' ),
 				'view_item'             => __( 'View Template' ),
+				'view_items'            => __( 'View Templates' ),
 				'all_items'             => __( 'Templates' ),
 				'search_items'          => __( 'Search Templates' ),
 				'parent_item_colon'     => __( 'Parent Template:' ),
@@ -449,6 +451,7 @@ function create_initial_post_types() {
 				'new_item'              => __( 'New Template Part' ),
 				'edit_item'             => __( 'Edit Template Part' ),
 				'view_item'             => __( 'View Template Part' ),
+				'view_items'            => __( 'View Template Parts' ),
 				'all_items'             => __( 'Template Parts' ),
 				'search_items'          => __( 'Search Template Parts' ),
 				'parent_item_colon'     => __( 'Parent Template Part:' ),
