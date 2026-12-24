@@ -59,7 +59,7 @@ let serializer = {};
  * function, so it starts an editor that nobody sees, and keeps it.
  */
 async function getMarkup( blocks, version ) {
-	const { error, markup, needsEditor } = await post( 'markup', { blocks } );
+	const { error, guess, markup, needsEditor } = await post( 'markup', { blocks } );
 	if ( error ) {
 		throw new Error( error );
 	}
@@ -85,7 +85,15 @@ async function getMarkup( blocks, version ) {
 	if ( ! frame.contentWindow.toMarkup ) {
 		throw new Error( frame.contentDocument.getElementById( 'story-error' )?.textContent ?? 'The editor does not start, and only it can write the HTML of this block. The console of the browser has the reason.' );
 	}
-	const written = frame.contentWindow.toMarkup( blocks );
+	let written;
+	try {
+		written = frame.contentWindow.toMarkup( blocks );
+	} catch ( failure ) {
+		if ( ! guess ) {
+			throw failure;
+		}
+		written = guess;
+	}
 	// For `static.js`.
 	( window.wordpressMarkup ??= [] ).push( { blocks, markup: written } );
 	return written;
@@ -254,14 +262,14 @@ const Message = ( { children } ) => (
 	</pre>
 );
 
-export function Story( { blocks, globals, viewMode, storyId, part, intended, error: ownError, onEdit } ) {
+export function Story( { blocks, globals, viewMode, storyId, template, intended, error: ownError, onEdit } ) {
 	const [ { version, error }, setChange ] = useState( window.wordpressChange ?? { version: 0, error: catalog.error } );
 	const [ isIdle, setIsIdle ] = useState( false );
 	const isInDocs = viewMode === 'docs';
 	const view = isInDocs ? 'site' : globals.view ?? 'site';
 	const { variation = '', direction = '', locale = '' } = globals;
 	const { markup, error: markupError } = useMarkup( blocks, version );
-	const story = useMemo( () => ( { markup, part, globals: { variation, direction, locale } } ), [ markup, part, variation, direction, locale ] );
+	const story = useMemo( () => ( { markup, template, globals: { variation, direction, locale } } ), [ markup, template, variation, direction, locale ] );
 	const [ differences, ready ] = useComparison( storyId, intended );
 	const count = differences?.filter( ( { reason } ) => ! reason ).length;
 

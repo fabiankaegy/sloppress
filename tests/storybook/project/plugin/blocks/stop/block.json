@@ -1,0 +1,17 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "bay/stop",
+	"title": "Stop",
+	"parent": [
+		"bay/route"
+	],
+	"attributes": {
+		"title": {
+			"type": "string",
+			"source": "html",
+			"selector": "strong"
+		}
+	},
+	"editorScript": "bay-blocks"
+}

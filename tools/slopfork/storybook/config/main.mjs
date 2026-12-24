@@ -18,7 +18,7 @@ let channel;
 
 /** Lists the stories that `stories.js` creates. */
 const indexer = {
-	test: /(block\.json|\/patterns\/.*\.php|\/parts\/.*\.html|\/style\.css)$/,
+	test: /(block\.json|\/patterns\/.*\.php|\/(parts|templates)\/.*\.html|\/style\.css)$/,
 	async createIndex( file ) {
 		await project.waitFor( file );
 		const { meta, stories } = project.getStories( file ) ?? { stories: [] };
@@ -36,7 +36,7 @@ const writtenIndexer = {
 	createIndex: async ( file, { makeTitle } ) => {
 		await project.waitFor( file );
 		const { meta } = project.getStoriesNextTo( file ) ?? {};
-		return loadCsf( readFileSync( file, 'utf8' ), { fileName: file, makeTitle: ( title ) => ( title || ! meta ? project.getTitlePrefix( file ) + makeTitle( title ) : meta.title ) } ).parse().indexInputs;
+		return loadCsf( readFileSync( file, 'utf8' ), { fileName: file, makeTitle: ( title ) => ( title || ! meta ? project.getOwnTitle( file, makeTitle( title ) ) : meta.title ) } ).parse().indexInputs;
 	},
 };
 
@@ -47,7 +47,7 @@ export default {
 		'!(node_modules|vendor)/**/block.json',
 		'patterns/**/*.php',
 		'!(build|dist|node_modules|vendor)/**/*.stories.@(js|jsx|ts|tsx)',
-		...( type === 'theme' ? [ 'parts/**/*.html', 'style.css' ] : [] ),
+		...( type === 'theme' ? [ '@(parts|templates)/**/*.html', 'style.css' ] : [] ),
 	].map( ( files ) => ( { directory: root, files, titlePrefix: '' } ) ) ),
 	// Stories can also change when another file does, for example when a build is done or a plugin works again.
 	storyIndexGenerator: async ( promise ) => {

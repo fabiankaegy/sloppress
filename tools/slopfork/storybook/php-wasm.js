@@ -3,18 +3,23 @@
 const { execFileSync } = require( 'child_process' );
 const fs = require( 'fs' );
 const path = require( 'path' );
-const { cacheDir } = require( './wordpress' );
+const { cacheDir, moveInto } = require( './wordpress' );
 
-const VERSION = '3.1.72';
+/** All packages with their versions and checksums, which npm compares. */
+const lock = require( './php-wasm-lock.json' );
+const { dependencies } = lock.packages[ '' ];
 
 /** Installs PHP when it is needed for the first time, because it is large, and most computers have one. */
 function install() {
-	const directory = path.join( cacheDir, `php-wasm-${ VERSION }` );
-	if ( ! fs.existsSync( path.join( directory, 'node_modules/@php-wasm/node' ) ) ) {
+	const directory = path.join( cacheDir, `php-wasm-${ dependencies[ '@php-wasm/node' ] }` );
+	if ( ! fs.existsSync( directory ) ) {
 		console.error( 'There is no PHP on this computer that can run WordPress, so this loads one. It happens only once.' );
-		fs.mkdirSync( directory, { recursive: true } );
-		fs.writeFileSync( path.join( directory, 'package.json' ), '{ "private": true }' );
-		execFileSync( process.platform === 'win32' ? 'npm.cmd' : 'npm', [ 'install', '--no-audit', '--no-fund', '--silent', `@php-wasm/node@${ VERSION }`, `@php-wasm/universal@${ VERSION }` ], { cwd: directory, stdio: [ 'ignore', 'ignore', 'inherit' ], shell: process.platform === 'win32' } );
+		const next = `${ directory }.${ process.pid }`;
+		fs.mkdirSync( next, { recursive: true } );
+		fs.writeFileSync( path.join( next, 'package.json' ), JSON.stringify( { name: lock.name, private: true, dependencies } ) );
+		fs.writeFileSync( path.join( next, 'package-lock.json' ), JSON.stringify( lock ) );
+		execFileSync( process.platform === 'win32' ? 'npm.cmd' : 'npm', [ 'ci', '--ignore-scripts', '--no-audit', '--no-fund', '--silent' ], { cwd: next, stdio: [ 'ignore', 'ignore', 'inherit' ], shell: process.platform === 'win32' } );
+		moveInto( next, directory );
 	}
 	return directory;
 }

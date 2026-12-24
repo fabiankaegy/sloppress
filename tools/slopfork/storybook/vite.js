@@ -84,6 +84,8 @@ function wordpress( project ) {
 	return {
 		name: 'wordpress-stories',
 		enforce: 'pre',
+		// Otherwise, Vite answers what the editor asks WordPress with `OPTIONS`: what someone is allowed to do.
+		config: () => ( { server: { cors: false } } ),
 		configResolved( { command, optimizeDeps } ) {
 			isStatic = command === 'build';
 			// Components of WordPress import what is not installed, and stories only need their names.

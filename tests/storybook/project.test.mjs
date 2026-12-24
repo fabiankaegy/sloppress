@@ -9,6 +9,7 @@ import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { removeProject, startStorybook } from './start.mjs';
 
+const cli = fileURLToPath( new URL( '../../tools/slopfork/storybook/cli.js', import.meta.url ) );
 let project, storybook;
 
 before( async () => {
@@ -48,10 +49,16 @@ test( 'blocks, patterns, parts, styles and other components have stories, in the
 	assert.deepEqual( names, {
 		'Bay/Block styles': [ 'Quote: Plaque' ],
 		'Bay/Patterns/Visit': [ 'Default' ],
+		'Bay/Patterns/Twin (bay/twin-one)': [ 'Default' ],
+		'Bay/Patterns/Twin (bay/twin-two)': [ 'Default' ],
 		'Bay/Template parts/Footer': [ 'Default' ],
+		'Bay/Templates/Index': [ 'Default' ],
+		'Bay/Templates/Pages': [ 'Default' ],
 		'Bay Blocks/Components/Rendered': [ 'Default', 'Is loud', 'Variation: Many' ],
+		'Bay Blocks/Components/Route': [ 'Default', 'Too much', 'Empty' ],
+		'Bay Blocks/Components/Route/Stop': [ 'Default', 'Too much', 'Empty' ],
 		'Bay Blocks/Components/Saved': [ 'Default', 'Too much', 'Empty', 'Written' ],
-		'Bay Blocks/Label': [ 'Default' ],
+		'Bay Blocks/Components/Label': [ 'Default' ],
 	} );
 } );
 
@@ -61,6 +68,10 @@ for ( const [ id, text ] of Object.entries( {
 	'bay-blocks-components-saved--default': 'A short text that says what this is about',
 	'bay-patterns-visit--default': 'Boats: 2',
 	'bay-template-parts-footer--default': 'Harbor Street 1',
+	// A list of posts, and not the page that other stories are in.
+	'bay-templates-index--default': 'Notes from the first week',
+	// What only works in this block is in it.
+	'bay-blocks-components-route--default': 'Made to last',
 } ) ) {
 	test( `${ id } looks the same on the site and in the editor`, async () => {
 		const { page, site, expectDifferences } = await storybook.open( id );
@@ -70,6 +81,22 @@ for ( const [ id, text ] of Object.entries( {
 	} );
 }
 
+test( 'a block that needs a parent is shown in it', async () => {
+	const { page, site, expectDifferences } = await storybook.open( 'bay-blocks-components-route-stop--default' );
+	await site.locator( 'section.wp-block-bay-route > .wp-block-bay-stop' ).getByText( 'Made to last' ).waitFor();
+	await expectDifferences( [] );
+	await page.close();
+} );
+
+test( 'inputs start with the default, which is not in the markup', async () => {
+	const page = await storybook.openPage( 'bay-blocks-components-rendered--default' );
+	await page.frameLocator( 'iframe[title="Site"][data-ready]' ).getByText( 'Boats: 1' ).waitFor();
+	assert.equal( await page.evaluate( async () => ( await window.__STORYBOOK_PREVIEW__.loadStory( { storyId: 'bay-blocks-components-rendered--default' } ) ).initialArgs.count ), 1 );
+	await page.close();
+	const { stdout } = spawnSync( process.execPath, [ cli, 'list', 'rendered' ], { cwd: project, encoding: 'utf8' } );
+	assert.match( stdout, /Default:\n\n```html\n<!-- wp:bay\/rendered \/-->/ );
+} );
+
 test( 'someone can write a story for a block without a React component', async () => {
 	const page = await storybook.openPage( 'bay-blocks-components-saved--written' );
 	await page.frameLocator( 'iframe[title="Site"][data-ready]' ).getByText( 'From the story' ).waitFor();
@@ -77,7 +104,7 @@ test( 'someone can write a story for a block without a React component', async (
 } );
 
 test( 'a component that is not a block has the colors of the theme', async () => {
-	const page = await storybook.openPage( 'bay-blocks-label--default' );
+	const page = await storybook.openPage( 'bay-blocks-components-label--default' );
 	const label = page.getByText( 'New' );
 	await label.waitFor();
 	await page.waitForFunction( ( element ) => getComputedStyle( element ).color === 'rgb(29, 92, 107)', await label.elementHandle() );
@@ -89,7 +116,7 @@ test( 'a block can start with an empty file, and shows up without a restart', as
 	const empty = await waitForStory( 'Bay Blocks/Components/Ferry' );
 	const page = await storybook.openPage( empty.id );
 	await page.getByRole( 'alert' ).filter( { hasText: 'plugin/blocks/ferry/block.json is empty. A block needs at least a name and a title' } ).waitFor();
-	const { stderr } = spawnSync( process.execPath, [ fileURLToPath( new URL( '../../tools/slopfork/storybook/cli.js', import.meta.url ) ), 'list' ], { cwd: project, encoding: 'utf8' } );
+	const { stderr } = spawnSync( process.execPath, [ cli, 'list' ], { cwd: project, encoding: 'utf8' } );
 	assert.match( stderr, /Not in the list:\n\nBay Blocks\/Ferry: plugin\/blocks\/ferry\/block\.json is empty/ );
 	write( 'plugin/blocks/ferry/render.php', '<p>Next ferry: <?php echo esc_html( $attributes["time"] ); ?></p>' );
 	write( 'plugin/blocks/ferry/block.json', JSON.stringify( { apiVersion: 3, name: 'bay/ferry', title: 'Ferry', attributes: { time: { type: 'string', default: '10:30' }, isLate: { type: 'boolean' } }, render: 'file:./render.php' } ) );

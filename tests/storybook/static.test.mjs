@@ -60,7 +60,7 @@ for ( const [ id, text ] of Object.entries( {
 
 test( 'a component that is not a block has the colors of the theme', async () => {
 	const page = await browser.newPage();
-	await page.goto( `${ url }/iframe.html?id=bay-blocks-label--default` );
+	await page.goto( `${ url }/iframe.html?id=bay-blocks-components-label--default` );
 	const label = page.getByText( 'New' );
 	await label.waitFor();
 	await page.waitForFunction( ( element ) => getComputedStyle( element ).color === 'rgb(29, 92, 107)', await label.elementHandle() );

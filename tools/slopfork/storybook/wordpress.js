@@ -16,14 +16,32 @@ const os = require( 'os' );
 const path = require( 'path' );
 
 const RELEASE = '7.2';
+/** SHA-256 of what this loads on its own. */
+const CHECKSUMS = {
+	'https://wordpress.org/wordpress-7.2.zip': '1c2cc8b25bf47aedc0bf5efcdd3188280cadab326ef40f2f90f84940517889a7',
+	'https://downloads.wordpress.org/plugin/sqlite-database-integration.3.2.1.zip': '931fb6767b8296e69eb6e681725f4b194cc7faabb9b0976150553d14277bf798',
+};
 const cacheDir = path.join( process.env.XDG_CACHE_HOME ?? path.join( os.homedir(), '.cache' ), 'wordpress-storybook' );
 
 const isWordPress = ( directory ) => fs.existsSync( path.join( directory, 'wp-includes/version.php' ) );
 /** Repositories and ZIP files have it in a folder. */
 const findIn = ( directory ) => [ '', 'wordpress', 'src', 'wp', 'web/wp', 'public', 'public_html' ].map( ( folder ) => path.join( directory, folder ) ).find( isWordPress );
 
-/** Loads and unpacks a ZIP file once. */
-async function getZip( address, name ) {
+/** Another Storybook can load the same at the same time. Then the first one counts. */
+function moveInto( next, target ) {
+	try {
+		fs.renameSync( next, target );
+	} catch ( error ) {
+		if ( ! fs.existsSync( target ) ) {
+			throw error;
+		}
+		fs.rmSync( next, { recursive: true, force: true } );
+	}
+}
+
+/** Loads and unpacks a ZIP file once. Its address can end in `#sha256=…`. */
+async function getZip( source, name ) {
+	const [ address, expected = CHECKSUMS[ source ] ] = source.split( '#sha256=' );
 	const target = path.join( cacheDir, name );
 	if ( ! fs.existsSync( target ) ) {
 		const next = `${ target }.${ process.pid }`;
@@ -36,14 +54,19 @@ async function getZip( address, name ) {
 				throw new Error( `${ address } answers with ${ response.status }.` );
 			}
 			file = `${ next }.zip`;
-			fs.writeFileSync( file, Buffer.from( await response.arrayBuffer() ) );
+			const content = Buffer.from( await response.arrayBuffer() );
+			if ( expected && createHash( 'sha256' ).update( content ).digest( 'hex' ) !== expected.toLowerCase() ) {
+				fs.rmSync( next, { recursive: true, force: true } );
+				throw new Error( `${ address } is not the file that was expected: its checksum is different. Nothing of it was used.` );
+			}
+			fs.writeFileSync( file, content );
 		}
 		// Windows has no `unzip`, but its `tar` can do this.
 		execFileSync( ...( process.platform === 'win32' ? [ 'tar', [ '-xf', file, '-C', next ] ] : [ 'unzip', [ '-q', file, '-d', next ] ] ) );
 		if ( file !== address ) {
 			fs.rmSync( file );
 		}
-		fs.renameSync( next, target );
+		moveInto( next, target );
 	}
 	return target;
 }
@@ -53,7 +76,7 @@ async function findWordPress( { root, settings } ) {
 	if ( setting && ! /^\d+(\.\d+)+$/.test( setting ) ) {
 		const isUrl = /^https?:/.test( setting );
 		const file = isUrl ? setting : path.resolve( root, setting );
-		const directory = /\.zip$/.test( file ) ? await getZip( file, `wordpress-${ createHash( 'sha256' ).update( isUrl ? file : `${ file }${ fs.statSync( file ).mtimeMs }` ).digest( 'hex' ).slice( 0, 12 ) }` ) : file;
+		const directory = /\.zip(#sha256=\w+)?$/.test( file ) ? await getZip( file, `wordpress-${ createHash( 'sha256' ).update( isUrl ? file : `${ file }${ fs.statSync( file ).mtimeMs }` ).digest( 'hex' ).slice( 0, 12 ) }` ) : file;
 		return findIn( directory ) ?? fail( `There is no WordPress in ${ setting }.` );
 	}
 	if ( ! setting ) {
@@ -78,4 +101,4 @@ function fail( message ) {
 /** Returns a value from `wp-includes/version.php`, such as `required_php_version`. */
 const getVersion = ( core, name = 'wp_version' ) => fs.readFileSync( path.join( core, 'wp-includes/version.php' ), 'utf8' ).match( new RegExp( `^\\$${ name } = '([^']+)'`, 'm' ) )?.[ 1 ];
 
-module.exports = { cacheDir, findWordPress, getVersion, getZip };
+module.exports = { cacheDir, findWordPress, getVersion, getZip, moveInto };

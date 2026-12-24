@@ -59,6 +59,17 @@ foreach ( $titles as $index => $title ) {
 	);
 	set_post_thumbnail( $post, $images[ $index % 3 ] );
 }
+// Every navigation without a menu of its own has this one. Otherwise WordPress would show a list of all pages.
+wp_insert_post(
+	array(
+		'post_title'   => 'Navigation',
+		'post_name'    => 'navigation',
+		'post_type'    => 'wp_navigation',
+		'post_status'  => 'publish',
+		'post_date'    => '2026-01-05 09:00:00',
+		'post_content' => implode( "\n\n", array_map( static fn ( $label ) => '<!-- wp:navigation-link ' . wp_json_encode( array( 'label' => $label, 'url' => '#', 'kind' => 'custom' ) ) . ' /-->', array( 'Our work', 'Journal', 'About us' ) ) ),
+	)
+);
 // The page that has the content of the story.
 update_option(
 	'storybook_page',

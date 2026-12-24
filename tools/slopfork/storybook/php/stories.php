@@ -5,18 +5,20 @@
 
 namespace WP_Storybook;
 
-use WP_Block_Editor_Context, WP_Block_Markup, WP_Block_Patterns_Registry, WP_Block_Styles_Registry, WP_Block_Type_Registry, WP_Error, WP_Icons_Registry, WP_Post, WP_Theme_JSON_Resolver;
+use WP_Block_Editor_Context, WP_Block_Markup, WP_Block_Patterns_Registry, WP_Block_Styles_Registry, WP_Block_Type, WP_Block_Type_Registry, WP_Error, WP_Icons_Registry, WP_Post, WP_Theme_JSON_Resolver;
 
 /** Answers a request with a document, or with JSON for the catalog. */
 function respond( string $view, array $story ): void {
 	header( 'Cache-Control: no-store' );
 	if ( 'markup' === $view ) {
-		$markup = create_markup( $story['blocks'] ?? array() );
+		$markup = create_markup( $story['blocks'] ?? array(), $story['canGuess'] ?? false );
+		// For a block that has no JavaScript yet.
+		$guess = is_wp_error( $markup ) ? create_markup( $story['blocks'] ?? array(), true ) : null;
 		header( 'Content-Type: application/json; charset=utf-8' );
 		echo wp_json_encode(
 			match ( true ) {
 				! is_wp_error( $markup )                      => array( 'markup' => $markup ),
-				'needs_editor' === $markup->get_error_code() => array( 'needsEditor' => true ),
+				'needs_editor' === $markup->get_error_code() => array( 'needsEditor' => true, 'guess' => is_wp_error( $guess ) ? null : $guess ),
 				default                                       => array( 'error' => implode( "\n", $markup->get_error_messages() ) ),
 			}
 		);
@@ -34,24 +36,33 @@ function respond( string $view, array $story ): void {
 		return;
 	}
 	header( 'Content-Type: text/html; charset=utf-8' );
-	$post = prepare_page( $story['markup'] ?? '' );
+	$template = $story['template'] ?? null;
+	$markup   = $story['markup'] ?? '';
+	$post     = prepare_page( $template ? null : $markup );
 	if ( 'editor' === $view ) {
-		show_editor( $post, $story['globals'] ?? array(), $story['part'] ?? null );
+		show_editor( $post, $story['globals'] ?? array(), $template, $markup );
 	} else {
-		show_site( $story['part'] ?? null );
+		show_site( $template ? $markup : null );
 	}
+}
+
+/** Whether a React component renders a block in PHP. Its build also creates its `save` function, so it is known. */
+function has_react_component( WP_Block_Type $type ): bool {
+	return $type->render_callback instanceof \Closure && 'WordPress\React\Blocks' === ( new \ReflectionFunction( $type->render_callback ) )->getClosureScopeClass()?->name;
 }
 
 /**
  * Creates block markup from a list of blocks.
  *
- * What a block with a `render_callback` saves is only a comment with its attributes. The HTML of all others comes from
- * their `save` function in JavaScript. For blocks of core, some versions of WordPress have these in PHP, too.
+ * Only the `save` function of a block in JavaScript knows its HTML, also for many blocks with a `render_callback`. For
+ * blocks of core, some versions of WordPress have these functions in PHP, too.
  *
  * @param array[] $blocks Each with a `name`, `attributes` and `innerBlocks`, or with `markup`, or with the name of a
- *                        `pattern` to copy.
+ *                        `pattern` or `template` to copy.
+ * @param bool    $can_guess Whether it is fine to assume that a block with a `render_callback` saves nothing, because
+ *                           there is no browser.
  */
-function create_markup( array $blocks ): string|WP_Error {
+function create_markup( array $blocks, bool $can_guess = false ): string|WP_Error {
 	$parts = array();
 	foreach ( $blocks as $block ) {
 		if ( isset( $block['markup'] ) ) {
@@ -63,6 +74,10 @@ function create_markup( array $blocks ): string|WP_Error {
 			$parts[] = make_relative( WP_Block_Patterns_Registry::get_instance()->get_registered( $block['pattern'] )['content'] ?? '' );
 			continue;
 		}
+		if ( isset( $block['template'] ) ) {
+			$parts[] = make_relative( get_block_template( get_stylesheet() . '//' . $block['template'] )->content ?? '' );
+			continue;
+		}
 		$name       = $block['name'];
 		$attributes = $block['attributes'] ?? array();
 		$type       = WP_Block_Type_Registry::get_instance()->get_registered( $name );
@@ -72,12 +87,12 @@ function create_markup( array $blocks ): string|WP_Error {
 		if ( ! empty( $block['isExample'] ) ) {
 			return new WP_Error( 'needs_editor' );
 		}
-		$inner = create_markup( $block['innerBlocks'] ?? array() );
+		$inner = create_markup( $block['innerBlocks'] ?? array(), $can_guess );
 		if ( is_wp_error( $inner ) ) {
 			return $inner;
 		}
 		$is_core = str_starts_with( $name, 'core/' );
-		if ( in_array( $name, array( 'core/block', 'core/slot' ), true ) || ( $type->is_dynamic() && ! array_filter( $type->attributes ?? array(), static fn ( $attribute ) => isset( $attribute['source'] ) ) && ( ! $is_core || '' === $inner ) ) ) {
+		if ( in_array( $name, array( 'core/block', 'core/slot' ), true ) || ( $type->is_dynamic() && ( $is_core || $can_guess || has_react_component( $type ) ) && ! array_filter( $type->attributes ?? array(), static fn ( $attribute ) => isset( $attribute['source'] ) ) && ( ! $is_core || '' === $inner ) ) ) {
 			$parts[] = get_comment_delimited_block_content( $name, $attributes, '' === $inner ? '' : "\n$inner\n" );
 			continue;
 		}
@@ -95,9 +110,47 @@ function create_markup( array $blocks ): string|WP_Error {
 	return implode( "\n\n", $parts );
 }
 
-/** Puts the story into a page that exists, so that everything that asks for the current post works. */
-function prepare_page( string $markup ): WP_Post {
+/** Whether a template has the content of a page or post. */
+function has_post_content( string $markup ): bool {
+	return str_contains( $markup, '<!-- wp:post-content' );
+}
+
+/** Whether a template shows something of one page or post, which is not in a list of posts. */
+function is_single( string $markup ): bool {
+	return 1 === preg_match( '/<!-- wp:(post-(title|date|content|excerpt|featured-image|author)|avatar|query-title|term-description)/', preg_replace( '/<!-- wp:query .*?<!-- \/wp:query -->/s', '', $markup ) );
+}
+
+/** Copies the patterns that others have in them, which can say what a template is for. */
+function copy_patterns( string $markup ): string {
+	return str_contains( $markup, '<!-- wp:pattern' ) ? serialize_blocks( resolve_pattern_blocks( parse_blocks( $markup ) ) ) : $markup;
+}
+
+/**
+ * Whether a pattern is made for a template or a template part. In the content of a page, it would not work.
+ *
+ * @return ?array{kind: string, area?: string, isSingle?: bool}
+ */
+function get_template_kind( array $pattern ): ?array {
+	foreach ( $pattern['blockTypes'] ?? array() as $block_type ) {
+		if ( str_starts_with( $block_type, 'core/template-part' ) ) {
+			return array( 'kind' => 'part', 'area' => substr( $block_type, 19 ) ?: 'uncategorized', 'isSingle' => is_single( copy_patterns( $pattern['content'] ) ) );
+		}
+	}
+	$content = copy_patterns( $pattern['content'] );
+	if ( ! empty( $pattern['templateTypes'] ) || array( 'wp_template' ) === ( $pattern['postTypes'] ?? null ) || has_post_content( $content ) || str_contains( $content, '"inherit":true' ) ) {
+		return array( 'kind' => 'template', 'isSingle' => is_single( $content ) );
+	}
+	return null;
+}
+
+/**
+ * Puts the story into a page that exists, so that everything that asks for the current post works.
+ *
+ * @param ?string $markup Null for a template, which is around the page.
+ */
+function prepare_page( ?string $markup ): WP_Post {
 	$page = get_post( (int) get_option( 'storybook_page' ) );
+	$markup ??= "<!-- wp:paragraph -->\n<p>The content of a page.</p>\n<!-- /wp:paragraph -->";
 	$page->post_content = $markup;
 	wp_cache_set( $page->ID, (object) $page->to_array(), 'posts' );
 	query_posts( array( 'page_id' => $page->ID ) );
@@ -116,13 +169,22 @@ const SPACE = '.wp-block-post-content.wp-block-post-content{padding-block:32px;m
 /**
  * The same document as on the site, with a template that only has the content.
  *
- * @param ?string $part The name of a template part. It is not in the content, but around it, so other layouts apply.
+ * @param ?string $template The markup of a template or template part. It is not in the content, but around it, so other
+ *                          layouts apply.
  */
-function show_site( ?string $part ): void {
+function show_site( ?string $template ): void {
+	if ( null !== $template ) {
+		$content = copy_patterns( $template );
+		if ( str_contains( $content, '"inherit":true' ) && ! has_post_content( $content ) ) {
+			// The list of posts, as on the blog.
+			query_posts( array( 'post_type' => 'post' ) );
+			$GLOBALS['wp_the_query'] = $GLOBALS['wp_query'];
+		}
+	}
 	$log = tempnam( sys_get_temp_dir(), 'story' );
 	ini_set( 'error_log', $log );
 	$GLOBALS['_wp_current_template_id']      = get_stylesheet() . '//story';
-	$GLOBALS['_wp_current_template_content'] = $part ? $GLOBALS['post']->post_content : '<!-- wp:post-content {"align":"full","layout":{"type":"constrained"}} /-->';
+	$GLOBALS['_wp_current_template_content'] = $template ?? '<!-- wp:post-content {"align":"full","layout":{"type":"constrained"}} /-->';
 	add_action( 'wp_head', static fn () => print( '<style>' . SPACE . '</style>' ), PHP_INT_MAX );
 	add_action(
 		'wp_footer',
@@ -138,12 +200,40 @@ function show_site( ?string $part ): void {
 	require ABSPATH . WPINC . '/template-canvas.php';
 }
 
+/** Returns a template or template part that only exists for a story, as the REST API would. */
+function create_template( array $template, string $markup ): array {
+	if ( 'part' === $template['kind'] && isset( $template['slug'] ) ) {
+		// On the site, its element is around it.
+		$markup = get_block_template( get_stylesheet() . '//' . $template['slug'], 'wp_template_part' )->content ?? '';
+	}
+	$text = static fn ( string $raw ) => array( 'raw' => $raw, 'rendered' => $raw );
+	return array(
+		'id'             => get_stylesheet() . '//' . ( $template['slug'] ?? 'story' ),
+		'type'           => 'part' === $template['kind'] ? 'wp_template_part' : 'wp_template',
+		'slug'           => $template['slug'] ?? 'story',
+		'theme'          => get_stylesheet(),
+		'area'           => $template['area'] ?? 'uncategorized',
+		'source'         => 'theme',
+		'origin'         => null,
+		'status'         => 'publish',
+		'has_theme_file' => true,
+		'wp_id'          => 0,
+		'title'          => $text( 'Story' ),
+		'content'        => $text( $markup ),
+		'description'    => '',
+	);
+}
+
 /** The block editor with the story, without the rest of the screen. */
-function show_editor( WP_Post $post, array $globals, ?string $part ): void {
+function show_editor( WP_Post $post, array $globals, ?array $template, string $markup ): void {
 	require_once ABSPATH . 'wp-admin/includes/admin.php';
+	// The admin has no main query, and plugins look at that, too.
+	$GLOBALS['wp_query']     = new \WP_Query();
+	$GLOBALS['wp_the_query'] = $GLOBALS['wp_query'];
 	remove_action( 'wp_print_styles', 'print_emoji_styles' );
 	remove_action( 'admin_print_styles', 'print_emoji_styles' );
-	set_current_screen( 'post' );
+	$GLOBALS['hook_suffix'] = 'post.php';
+	set_current_screen( $post->post_type );
 	get_current_screen()->is_block_editor( true );
 
 	// Some functions read the global variables that these create.
@@ -192,10 +282,13 @@ function show_editor( WP_Post $post, array $globals, ?string $part ): void {
 	wp_add_inline_script( 'wp-blocks', 'wp.blocks.unstable__bootstrapServerSideBlockDefinitions(' . wp_json_encode( get_block_editor_server_block_settings(), JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ) . ');' );
 	wp_enqueue_registered_block_scripts_and_styles();
 	do_action( 'enqueue_block_editor_assets' );
+	// These belong to the screen around the editor.
+	array_map( static fn ( $callback ) => remove_action( 'admin_enqueue_scripts', $callback ), array( 'wp_auth_check_load', 'wp_enqueue_command_palette_assets', array( 'WP_Internal_Pointers', 'enqueue_scripts' ) ) );
+	do_action( 'admin_enqueue_scripts', 'post.php' );
 	$data = array(
 		'settings' => $settings + array( 'postLock' => array( 'isLocked' => false ) ),
 		'globals'  => (object) $globals,
-		'part'     => $part ? get_stylesheet() . "//$part" : null,
+		'template' => $template ? create_template( $template, $markup ) : null,
 		// With the content of the story, which is not in the database.
 		'post'     => rest_preload_api_request( array(), rest_get_route_for_post( $post ) . '?context=edit' )[ rest_get_route_for_post( $post ) . '?context=edit' ]['body'],
 	);
@@ -249,7 +342,7 @@ function get_catalog(): array {
 			'supports'      => (object) $type->supports,
 			'styles'        => array_values( array_column( array( ...$type->styles, ...$styles->get_registered_styles_for_block( $name ) ), null, 'name' ) ),
 			'allowedBlocks' => $type->allowed_blocks,
-			'parent'        => $type->parent,
+			'parent'        => $type->parent ?? $type->ancestor,
 			'example'       => $type->example,
 			// Since WordPress 6.5, they can also come from PHP.
 			'variations'    => method_exists( $type, 'get_variations' ) ? $type->get_variations() : ( $type->variations ?? array() ),
@@ -278,6 +371,7 @@ function get_catalog(): array {
 			'description' => $pattern['description'] ?? '',
 			'width'       => $pattern['viewportWidth'] ?? null,
 			'synced'      => (bool) $pattern['synced'],
+			'template'    => $pattern['synced'] ? null : get_template_kind( $pattern ),
 		);
 		$parsed     = $data['synced'] ? parse_blocks( $pattern['content'] ) : array();
 		$patterns[] = $data + ( $data['synced'] ? array(
@@ -307,8 +401,19 @@ function get_catalog(): array {
 			static fn ( $part ) => array(
 				'name'  => $part->slug,
 				'title' => $part->title,
+				'area'  => $part->area,
+				'isSingle' => is_single( copy_patterns( $part->content ) ),
 			),
-			get_block_templates( array(), 'wp_template_part' )
+			array_values( get_block_templates( array(), 'wp_template_part' ) )
+		),
+		'templates'  => array_map(
+			static fn ( $template ) => array(
+				'name'        => $template->slug,
+				'title'       => $template->title,
+				'description' => $template->description,
+				'isSingle'    => is_single( copy_patterns( $template->content ) ),
+			),
+			array_values( get_block_templates() )
 		),
 		'styles'     => $styles_of_core,
 		'blocks'     => (object) $blocks,

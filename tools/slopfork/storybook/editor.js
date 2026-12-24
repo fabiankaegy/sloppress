@@ -7,7 +7,7 @@
 ( () => {
 	const { createElement: h, createRoot } = wp.element;
 	const { dispatch, resolveSelect, select, subscribe } = wp.data;
-	const { globals, part, post, settings } = window.story;
+	const { globals, post, settings, template } = window.story;
 	const { unlock } = wp.privateApis.__dangerousOptInToUnstableAPIsOnlyForCoreModules( 'I acknowledge private features are not for use in themes or plugins and doing so will break in the next version of WordPress.', '@wordpress/edit-post' );
 	const editorApis = unlock( wp.editor.privateApis );
 	const { Editor } = editorApis;
@@ -69,6 +69,10 @@
 			dispatch( 'core' ).receiveEntityRecords( 'postType', post.type, [ post ] );
 			// Otherwise it asks for the page, which has no story.
 			dispatch( 'core' ).finishResolution( 'getEntityRecord', [ 'postType', post.type, post.id ] );
-			createRoot( document.getElementById( 'editor' ) ).render( h( Editor, part ? { postType: 'wp_template_part', postId: part, settings } : { postType: post.type, postId: post.id, settings } ) );
+			if ( template ) {
+				dispatch( 'core' ).receiveEntityRecords( 'postType', template.type, [ template ] );
+				dispatch( 'core' ).finishResolution( 'getEntityRecord', [ 'postType', template.type, template.id ] );
+			}
+			createRoot( document.getElementById( 'editor' ) ).render( h( Editor, template ? { postType: template.type, postId: template.id, settings } : { postType: post.type, postId: post.id, settings } ) );
 		} );
 } )();

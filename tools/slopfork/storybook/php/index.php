@@ -29,6 +29,11 @@ if ( $view ) {
 	unset( $_SERVER['CONTENT_TYPE'], $_SERVER['HTTP_CONTENT_TYPE'], $_SERVER['CONTENT_LENGTH'] );
 }
 $_SERVER['SCRIPT_NAME'] = $config['base'] . '/index.php';
+if ( 'editor' === $view ) {
+	// Plugins ask for this when they load, for example to add styles or data for the editor.
+	define( 'WP_ADMIN', true );
+	$_SERVER['SCRIPT_NAME'] = $config['base'] . '/wp-admin/post.php';
+}
 $_SERVER['PHP_SELF']    = $_SERVER['SCRIPT_NAME'];
 
 define( 'ABSPATH', $config['core'] . '/' );

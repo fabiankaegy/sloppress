@@ -7,7 +7,7 @@ const BLOCK = Symbol.for( 'wordpress.block' );
 /** Returns a component that stands for a block, for a synced pattern, or for blocks that never change. */
 export function reference( name, pattern, meta, content ) {
 	const Reference = () => null;
-	Reference[ BLOCK ] = { name, pattern, defaults: meta?.args, content };
+	Reference[ BLOCK ] = { name, pattern, inside: meta?.parameters.wordpress.inside, defaults: pattern ? meta?.args : meta?.parameters.wordpress.defaults, content };
 	// Its examples and controls, for stories that someone writes.
 	Reference.meta = meta;
 	Reference.displayName = pattern ?? name;
@@ -39,9 +39,9 @@ function toInstance( pattern, args, defaults = {} ) {
 }
 
 /** Converts what a story renders to a list of blocks: elements, texts, and blocks as data. */
-export function toBlocks( node ) {
+export function toBlocks( node, isInside = false ) {
 	if ( Array.isArray( node ) ) {
-		return node.flatMap( toBlocks );
+		return node.flatMap( ( item ) => toBlocks( item, isInside ) );
 	}
 	if ( isBlock( node ) ) {
 		return [ node ];
@@ -54,21 +54,21 @@ export function toBlocks( node ) {
 	}
 	const { type, props } = node;
 	if ( type === Fragment ) {
-		return Children.toArray( props.children ).flatMap( toBlocks );
+		return Children.toArray( props.children ).flatMap( ( child ) => toBlocks( child, isInside ) );
 	}
 	if ( ! type?.[ BLOCK ] ) {
 		if ( typeof type === 'function' ) {
-			return toBlocks( type( props ) );
+			return toBlocks( type( props ), isInside );
 		}
 		throw new Error( `A story can only have components and blocks, but this one has <${ type }>.` );
 	}
-	const { content, pattern, defaults, name } = type[ BLOCK ];
+	const { content, pattern, defaults, inside = [], name } = type[ BLOCK ];
 	const { children, ...rest } = props;
 	if ( content ) {
 		return [ content ];
 	}
 	if ( name === null ) {
-		return toBlocks( children );
+		return toBlocks( children, isInside );
 	}
 	if ( name === undefined ) {
 		return [ createBlock( props.name, { ...rest, name: undefined }, children ) ];
@@ -76,12 +76,14 @@ export function toBlocks( node ) {
 	if ( pattern ) {
 		return [ toInstance( pattern, rest, defaults ) ];
 	}
-	return [ createBlock( name, rest, children ) ];
+	const block = createBlock( name, rest, children, defaults );
+	return [ isInside ? block : inside.reduceRight( ( inner, outer ) => ( { ...outer, innerBlocks: [ inner ] } ), block ) ];
 }
 
-function createBlock( name, rest, children ) {
-	const attributes = Object.fromEntries( Object.entries( rest ).filter( ( [ , value ] ) => value !== undefined && value !== null ) );
-	return { name, attributes, innerBlocks: isBlock( children ) || Array.isArray( children ) ? [ children ].flat().flatMap( toBlocks ) : Children.toArray( children ).flatMap( toBlocks ) };
+/** The markup of a block does not have what is the default. */
+function createBlock( name, rest, children, defaults = {} ) {
+	const attributes = Object.fromEntries( Object.entries( rest ).filter( ( [ key, value ] ) => value !== undefined && value !== null && JSON.stringify( value ) !== JSON.stringify( defaults[ key ] ) ) );
+	return { name, attributes, innerBlocks: isBlock( children ) || Array.isArray( children ) ? [ children ].flat().flatMap( ( child ) => toBlocks( child, true ) ) : Children.toArray( children ).flatMap( ( child ) => toBlocks( child, true ) ) };
 }
 
 /** Whether something that a story renders is for WordPress. Everything else is a normal component, such as a shared button. */

@@ -12,7 +12,7 @@ const { toExport } = require( './stories' );
 async function getMarkup( project, { meta }, args ) {
 	const [ { createElement }, { reference, toBlocks } ] = await Promise.all( [ import( 'react' ), import( './preview/reference.mjs' ) ] );
 	const { block, pattern, content } = meta.parameters.wordpress;
-	const { body } = await project.render( 'markup', { blocks: toBlocks( createElement( reference( pattern ? 'core/block' : block ?? null, pattern, meta, content ), args ) ) } );
+	const { body } = await project.render( 'markup', { canGuess: true, blocks: toBlocks( createElement( reference( pattern ? 'core/block' : block ?? null, pattern, meta, content ), args ) ) } );
 	const { error, markup, needsEditor } = JSON.parse( body );
 	return needsEditor ? '<!-- Only the editor can write the HTML of this block. Copy it from the story. -->' : markup ?? error;
 }
@@ -53,13 +53,13 @@ async function getComponents( project, { filter = '', hasMarkup = false } = {} )
 			continue;
 		}
 		const { meta, stories } = component;
-		const { block, pattern, content, part, error } = meta.parameters.wordpress;
-		const type = block ? 'block' : part ? 'part' : pattern || content ? 'pattern' : null;
+		const { block, pattern, content, template, error } = meta.parameters.wordpress;
+		const type = block ? 'block' : template?.slug ? template.kind : pattern || content ? 'pattern' : null;
 		// Styles of blocks are props of these, and what does not work yet cannot be used.
 		if ( ! type || error ) {
 			continue;
 		}
-		const name = block ?? pattern ?? part ?? content.pattern;
+		const name = block ?? pattern ?? template?.slug ?? content.pattern;
 		const title = meta.title.replace( /(^|\/)Components\//, '$1' );
 		if ( ! `${ title } ${ name }`.toLowerCase().includes( filter.toLowerCase() ) ) {
 			continue;

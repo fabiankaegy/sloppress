@@ -47,10 +47,16 @@ function createBlockStories( { group, metadata, settings, uses, hasChildren }, c
 	const toBlocks = ( blocks ) => blocks.map( ( block, index ) => {
 		const [ name, values = {}, inner = [] ] = Array.isArray( block ) ? block : [ block.name, block.attributes, block.innerBlocks ];
 		const child = catalog.blocks[ name ];
-		return { name, attributes: { ...CORE[ name ], ...( child?.uses && sampleAll( child.attributes, child.uses, catalog, false, index ) ), ...values }, innerBlocks: inner.length || ! child?.hasChildren ? toBlocks( inner ) : [ PARAGRAPH ] };
+		return { name, attributes: { ...CORE[ name ], ...( child && sampleAll( child.attributes, child.uses, catalog, false, index ) ), ...values }, innerBlocks: inner.length || ! child?.hasChildren ? toBlocks( inner ) : [ PARAGRAPH ] };
 	} );
-	const children = hasChildren ? toBlocks( example?.innerBlocks ?? template ?? ( metadata.allowedBlocks ? [ [ metadata.allowedBlocks[ 0 ] ] ] : [ PARAGRAPH ] ) ) : undefined;
-	const args = withoutEmpty( { ...sampleAll( attributes, uses, catalog ), ...example?.attributes, children } );
+	// Blocks that only work in this one say what belongs here.
+	const own = Object.keys( catalog.blocks ).filter( ( name ) => name !== metadata.name && catalog.blocks[ name ].parent?.includes( metadata.name ) );
+	const allowed = metadata.allowedBlocks?.[ 0 ] ?? own[ 0 ];
+	const children = hasChildren || own.length ? toBlocks( example?.innerBlocks ?? template ?? ( allowed ? [ [ allowed ], ...( own.length === 1 ? [ [ allowed ] ] : [] ) ] : [ PARAGRAPH ] ) ) : undefined;
+	const samples = withoutEmpty( { ...sampleAll( attributes, uses, catalog ), ...example?.attributes, children } );
+	// Storybook shows a button instead of an input for what has no value. `null` is an empty input.
+	const defaults = withoutEmpty( Object.fromEntries( Object.entries( attributes ).map( ( [ name, definition ] ) => [ name, definition.default ?? ( definition.enum || ! /^(boolean|integer|number|rich-text|string)$/.test( definition.type ) ? undefined : null ) ] ) ) );
+	const args = { ...defaults, ...samples };
 
 	const stories = [ { name: 'Default', args: {} } ];
 	for ( const [ name, definition ] of Object.entries( attributes ) ) {
@@ -66,7 +72,7 @@ function createBlockStories( { group, metadata, settings, uses, hasChildren }, c
 			stories.push( { name: `Variation: ${ title ?? toTitle( name ) }`, args: withoutEmpty( { ...values, children: innerBlocks && toBlocks( innerBlocks ) } ) } );
 		}
 	}
-	const contents = Object.keys( args ).filter( isText );
+	const contents = Object.keys( samples ).filter( isText );
 	if ( contents.length || children ) {
 		const isRepeated = template?.length > 1 || metadata.allowedBlocks?.length === 1;
 		stories.push( {
@@ -74,7 +80,7 @@ function createBlockStories( { group, metadata, settings, uses, hasChildren }, c
 			tags: [ 'worst-case' ],
 			args: withoutEmpty( { ...sampleAll( attributes, uses, catalog, true ), children: children && ( isRepeated ? Array.from( { length: 12 }, ( _, index ) => ( { ...children[ index % children.length ], attributes: { ...children[ index % children.length ].attributes, ...( index % 3 === 1 && catalog.blocks[ children[ index % children.length ].name ]?.uses?.title && { title: LONG_TITLE } ) } } ) ) : [ LONG_PARAGRAPH, ...children, LONG_PARAGRAPH ] ) } ),
 		} );
-		stories.push( { name: 'Empty', tags: [ 'worst-case' ], args: { ...Object.fromEntries( contents.map( ( name ) => [ name, null ] ) ), ...( children && { children: [] } ) } } );
+		stories.push( { name: 'Empty', tags: [ 'worst-case' ], args: { ...Object.fromEntries( contents.map( ( name ) => [ name, typeof defaults[ name ] === 'string' ? '' : null ] ) ), ...( children && { children: [] } ) } } );
 	}
 	return {
 		meta: {
@@ -85,7 +91,7 @@ function createBlockStories( { group, metadata, settings, uses, hasChildren }, c
 				...getSupportArgTypes( metadata.supports, styles, catalog.colors ),
 				...( children && { children: { name: 'Blocks inside', control: 'object', table: { category: 'Content', type: { summary: metadata.allowedBlocks?.join( ', ' ) ?? 'blocks' } } } } ),
 			},
-			parameters: { controls: { disableSaveFromUI: true }, wordpress: { block: metadata.name }, docs: { description: { component: metadata.description ?? type.description ?? '' } } },
+			parameters: { controls: { disableSaveFromUI: true }, wordpress: { block: metadata.name, defaults }, docs: { description: { component: metadata.description ?? type.description ?? '' } } },
 		},
 		stories,
 	};
@@ -94,7 +100,7 @@ function createBlockStories( { group, metadata, settings, uses, hasChildren }, c
 function createPatternStories( pattern, group ) {
 	if ( ! pattern.synced ) {
 		// A copy of it is only blocks, so there is nothing to choose.
-		return { meta: { title: `${ group }/${ pattern.title }`, args: {}, argTypes: {}, parameters: { controls: { disable: true }, wordpress: { content: { pattern: pattern.name } }, docs: { description: { component: pattern.description } } } }, stories: [ { name: 'Default', args: {} } ] };
+		return { meta: { title: `${ group }/${ pattern.title }`, args: {}, argTypes: {}, parameters: { controls: { disable: true }, ...getIntended( pattern.template ), wordpress: { content: { pattern: pattern.name }, template: pattern.template ?? undefined }, docs: { description: { component: pattern.description } } } }, stories: [ { name: 'Default', args: {} } ] };
 	}
 	const argTypes = {};
 	const args = {};
@@ -141,11 +147,27 @@ function createPatternStories( pattern, group ) {
 	return { meta: { title: `${ group }/${ pattern.title }`, args, argTypes, parameters: { controls: { disableSaveFromUI: true }, wordpress: { pattern: pattern.name }, docs: { description: { component: pattern.description } } } }, stories };
 }
 
-/** A part of the templates, such as the header. */
-const createPartStories = ( slug, { parts, theme }, group ) => ( {
-	meta: { title: `${ group }/${ parts.find( ( { name, title } ) => name === slug && title !== slug )?.title ?? toTitle( slug ) }`, args: {}, argTypes: {}, parameters: { controls: { disable: true }, wordpress: { part: slug, content: { markup: `<!-- wp:template-part ${ JSON.stringify( { slug, theme } ) } /-->` } }, docs: { description: { component: `The template part "${ slug }".` } } } },
-	stories: [ { name: 'Default', args: {} } ],
-} );
+/** In a template for one page or post, the editor shows examples for its title, content and image. */
+const getIntended = ( template ) => ( template?.isSingle ? { siteAndEditor: { intended: 'The site shows a page in this template, and the editor shows examples for its content.' } } : {} );
+
+/** A template, or a part of them, such as the header. */
+const createTemplateStories = ( slug, isPart, { parts, templates, theme }, group ) => {
+	const { area, description, isSingle, title } = ( isPart ? parts : templates ).find( ( { name } ) => name === slug ) ?? {};
+	return {
+		meta: {
+			title: `${ group }/${ title && title !== slug ? title : toTitle( slug ) }`,
+			args: {},
+			argTypes: {},
+			parameters: {
+				controls: { disable: true },
+				...getIntended( { isSingle } ),
+				wordpress: { template: { kind: isPart ? 'part' : 'template', slug, area }, content: isPart ? { markup: `<!-- wp:template-part ${ JSON.stringify( { slug, theme } ) } /-->` } : { template: slug } },
+				docs: { description: { component: description || `The ${ isPart ? 'template part' : 'template' } "${ slug }".` } },
+			},
+		},
+		stories: [ { name: 'Default', args: {} } ],
+	};
+};
 
 /** The styles that a theme adds to blocks of WordPress, each with the example that the block has for the inserter. */
 const createStyleStories = ( styles, group ) => ( {
@@ -180,4 +202,4 @@ export default extend( { ...meta, component: reference( ${ JSON.stringify( patte
 ${ stories.map( ( { name, ...story } ) => `export const ${ toExport( name ) } = ${ JSON.stringify( { ...story, name } ) };\n` ).join( '' ) }`;
 }
 
-module.exports = { createBlockStories, createErrorStories, createPartStories, createPatternStories, createStyleStories, toCsf, toExport, toTitle };
+module.exports = { createBlockStories, createErrorStories, createPatternStories, createStyleStories, createTemplateStories, toCsf, toExport, toTitle };

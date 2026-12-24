@@ -21,7 +21,7 @@ function withWordPress( Original, context ) {
 	const { args, component, globals, id, originalStoryFn, parameters, playFunction, viewMode } = context;
 	const [ , updateArgs ] = useArgs();
 	const node = originalStoryFn( args, context );
-	const { block, error, part } = parameters.wordpress ?? component?.meta?.parameters.wordpress ?? {};
+	const { block, error, inside = [], template } = parameters.wordpress ?? component?.meta?.parameters.wordpress ?? {};
 	if ( ! error && ! parameters.wordpress && ! isForWordPress( node ) ) {
 		return (
 			<div dir={ globals.direction || undefined } style={ { padding: 32 } }>
@@ -31,7 +31,8 @@ function withWordPress( Original, context ) {
 	}
 	const blocks = toBlocks( node );
 	/** What people change in the editor is in the controls, and on the site. */
-	const onEdit = ( [ edited ] ) => {
+	const onEdit = ( [ outer ] ) => {
+		const edited = inside.reduce( ( current ) => current?.innerBlocks[ 0 ], outer );
 		if ( ! block || edited?.name !== block || blocks.length !== 1 ) {
 			return;
 		}
@@ -42,7 +43,7 @@ function withWordPress( Original, context ) {
 			updateArgs( changed );
 		}
 	};
-	return <Story key={ id } storyId={ id } blocks={ blocks } globals={ globals } viewMode={ viewMode } part={ part } error={ error } intended={ playFunction ? 'The test of this story changes the site.' : parameters.siteAndEditor?.intended } onEdit={ onEdit } />;
+	return <Story key={ id } storyId={ id } blocks={ blocks } globals={ globals } viewMode={ viewMode } template={ template } error={ error } intended={ playFunction ? 'The test of this story changes the site.' : parameters.siteAndEditor?.intended } onEdit={ onEdit } />;
 }
 
 /** Waits until the story is on the site. Tests look for elements there, and not in the preview around it. */
