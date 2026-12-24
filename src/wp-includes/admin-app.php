@@ -10,16 +10,18 @@
  */
 
 /**
- * Provides the view configuration for the `post` post type: the status views of
- * pages, and the columns and order of the classic Posts screen.
+ * Provides the view configuration for the `post` post type and the ones of plugins:
+ * the status views of pages, and the columns and order of the classic list.
  *
- * @param WP_View_Config_Data $data The view configuration container for the entity.
+ * @param WP_View_Config_Data $data      The view configuration container for the entity.
+ * @param string              $post_type Optional. The post type. Default 'post'.
  * @return WP_View_Config_Data The updated view configuration container.
  */
-function wp_admin_app_post_view_config( $data ) {
-	$data   = _wp_get_entity_view_config_posttype_page( $data );
-	$fields = array( 'author' );
-	foreach ( get_object_taxonomies( 'post', 'objects' ) as $taxonomy ) {
+function wp_admin_app_post_view_config( $data, $post_type = 'post' ) {
+	$data            = _wp_get_entity_view_config_posttype_page( $data );
+	$is_hierarchical = is_post_type_hierarchical( $post_type );
+	$fields          = post_type_supports( $post_type, 'author' ) ? array( 'author' ) : array();
+	foreach ( get_object_taxonomies( $post_type, 'objects' ) as $taxonomy ) {
 		if ( $taxonomy->show_admin_column && $taxonomy->show_in_rest ) {
 			$fields[] = $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name;
 		}
@@ -32,9 +34,10 @@ function wp_admin_app_post_view_config( $data ) {
 				'filters'    => array(),
 				'perPage'    => 20,
 				'sort'       => array(
-					'field'     => 'date',
-					'direction' => 'desc',
+					'field'     => $is_hierarchical ? 'title' : 'date',
+					'direction' => $is_hierarchical ? 'asc' : 'desc',
 				),
+				'showLevels' => $is_hierarchical,
 				'titleField' => 'title',
 				'mediaField' => 'featured_media',
 				'fields'     => array_merge( $fields, array( 'status', 'date' ) ),
@@ -44,6 +47,18 @@ function wp_admin_app_post_view_config( $data ) {
 	);
 }
 add_filter( 'get_entity_view_config_posttype_post', 'wp_admin_app_post_view_config', 5 );
+
+/**
+ * Returns the statuses of the posts in the view of all posts, also the ones that
+ * plugins register.
+ *
+ * @return string[] The names of the statuses.
+ */
+function wp_admin_app_get_all_statuses() {
+	$statuses = array_values( get_post_stati( array( 'show_in_admin_all_list' => true ) ) );
+	sort( $statuses );
+	return $statuses;
+}
 
 /**
  * Adds the views that the classic list screens have, and the number of items in
@@ -58,7 +73,7 @@ add_filter( 'get_entity_view_config_posttype_post', 'wp_admin_app_post_view_conf
  */
 function wp_admin_app_add_views( $data, $post_type ) {
 	$counts = (array) wp_count_posts( $post_type, 'readable' );
-	$all    = array( 'publish', 'future', 'draft', 'pending', 'private' );
+	$all    = wp_admin_app_get_all_statuses();
 	$total  = array_sum( array_intersect_key( $counts, array_flip( $all ) ) );
 
 	$views = array(
@@ -148,6 +163,37 @@ function wp_admin_app_add_page_views( $data ) {
 add_filter( 'get_entity_view_config_posttype_page', 'wp_admin_app_add_page_views', 6 );
 
 /**
+ * Gives a post type of a plugin what the list of posts and pages has: the views,
+ * the columns, the order, and posts below their parent.
+ *
+ * @param string       $post_type        The post type.
+ * @param WP_Post_Type $post_type_object The arguments of the post type.
+ */
+function wp_admin_app_register_post_type( $post_type, $post_type_object ) {
+	if ( $post_type_object->_builtin || ! $post_type_object->show_ui || ! $post_type_object->show_in_rest ) {
+		return;
+	}
+	// Plugins can register a post type again, to change it.
+	if ( has_filter( "rest_{$post_type}_query", 'wp_admin_app_date_order' ) ) {
+		return;
+	}
+
+	add_filter(
+		wp_get_entity_view_config_hook_name( 'postType', $post_type ),
+		static function ( $data ) use ( $post_type ) {
+			return wp_admin_app_add_views( wp_admin_app_post_view_config( $data, $post_type ), $post_type );
+		},
+		5
+	);
+	add_filter( "rest_{$post_type}_query", 'wp_admin_app_date_order', 20, 2 );
+	if ( $post_type_object->hierarchical ) {
+		add_filter( "rest_{$post_type}_collection_params", 'wp_admin_app_page_collection_params' );
+		add_filter( "rest_{$post_type}_query", 'wp_admin_app_page_query', 10, 2 );
+	}
+}
+add_action( 'registered_post_type', 'wp_admin_app_register_post_type', 10, 2 );
+
+/**
  * Registers the parameter that lists each page below its parent.
  *
  * @param array $params The collection parameters of the pages endpoint.
@@ -222,7 +268,7 @@ function wp_admin_app_page_query( $args, $request ) {
 	}
 
 	add_filter(
-		'rest_prepare_page',
+		"rest_prepare_{$args['post_type']}",
 		static function ( $response, $post, $prepared_request ) use ( $request, $levels ) {
 			if ( $prepared_request === $request ) {
 				$response->data['level'] = $levels[ $post->ID ] ?? 0;

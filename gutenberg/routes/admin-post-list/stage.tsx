@@ -72,6 +72,15 @@ interface AdminScreen {
 const getItemId = ( item: Post ) => String( item.id );
 const getItemLevel = ( item: Post ) =>
 	( item as { level?: number } ).level ?? 0;
+
+/** The title of posts that have none, because the title has the link to the post. */
+const noTitleField: Field< Post > = {
+	id: 'title',
+	label: __( 'Title' ),
+	getValue: () => __( '(no title)' ),
+	enableSorting: false,
+	filterBy: false,
+};
 const isTrashed = ( item: Post ) => ( item.status as string ) === 'trash';
 
 function ViewLink( { href, ...props }: ComponentProps< 'a' > ) {
@@ -163,9 +172,8 @@ function PostList( {
 	} );
 
 	const query = useMemo(
-		() =>
-			getListQuery( view, viewParams.defaultView, postType, taxonomies ),
-		[ view, viewParams, postType, taxonomies ]
+		() => getListQuery( view, viewParams.defaultView, screen, taxonomies ),
+		[ view, viewParams, screen, taxonomies ]
 	);
 	// No column is the one that the list is sorted by then.
 	const shownView = isSortedByRelevance( view, viewParams.defaultView )
@@ -208,6 +216,9 @@ function PostList( {
 	const fields = useMemo(
 		() =>
 			[
+				...( postFields.some( ( { id } ) => id === 'title' )
+					? []
+					: [ noTitleField ] ),
 				...postFields
 					.map( isolateField )
 					.filter( ( { id } ) => id !== 'status' || showsAllStatuses )

@@ -95,15 +95,22 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 
 ## Features
 
-### Admin app: the list of posts and pages
+### Admin app: the lists of posts
 
-**Intent:** The lists of posts and pages open and react without page loads, in the same place and at the same URLs as the classic screens. Everything a plugin adds to the classic list still shows up: columns, row actions, bulk actions, notices and menu items. When the app cannot show a request, or the user prefers it, the classic list does.
+**Intent:** The lists of posts, pages and the post types of plugins open and react without page loads, in the same place and at the same URLs as the classic screens. Everything a plugin adds to the classic list still shows up: columns, row actions, bulk actions, notices and menu items. When the app cannot show a request, or the user prefers it, the classic list does.
 
 **How it works:** `edit.php` renders the `admin-app` page of the Gutenberg build in place of the list table. The page is a `@wordpress/boot` app whose routes are admin URLs, such as `/edit.php`. It handles clicks on links in the admin that lead to another of its screens. To open one, it requests the ordinary HTML of that URL, so the hooks of plugins run as usual, and applies what is different: scripts, styles, notices, body classes, the admin menu and the toolbar. Changes that scripts made to the page stay. It loads the page instead when a script could not work without that: an inline script that the page never ran, a script that waits for the page to load, or a module with an import that is not in the import map. A screen that was open before shows right away, and a new version from the server replaces it.
 
 Plugins extend the lists by name, as described under Extension points. A view that the URL of the classic list cannot express has its slug in the `view` argument. An action with the context `page-header` shows in the header of the screen, or in its menu when it is not primary. The hooks of the classic list also work, including to remove a column, a view or an action of core. A view that a plugin adds with a classic hook opens the classic list, because only the plugin knows what it shows.
 
 While the app starts, the browser shows a copy of how the screen looked the last time. The copies are in `localStorage`, for one user, session and version of the app, and the login page deletes them.
+
+Every post type that a plugin registers with a screen (`show_ui`) and the usual endpoint in the REST API (`show_in_rest`) has the app. These lists stay classic:
+
+- A list that a plugin made its own: it replaced the class of the list table, or took out the title column, like WooCommerce does for products. The filters, the order and the quick edit of such a list only work with its own columns.
+- The list of a user who cannot edit the posts of others, because the REST API leaves those out.
+- A link with a filter that the app does not have, such as a month, and a view that a plugin adds with a classic hook.
+- The other post types of core, which have screens of their own.
 
 Large sites get less work for the database: the list of pages is flat above 5,000 pages, only the date can be sorted by above 100,000 posts, and a taxonomy with more than 250 terms has no filter.
 

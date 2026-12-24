@@ -52,6 +52,7 @@ const taxonomies = [
 ] as Taxonomy[];
 
 const screen = {
+	statuses: 'draft,future,pending,private,publish',
 	postType: 'post',
 	columns: [
 		{ id: 'comments', label: 'Comments', isHidden: true },
@@ -121,6 +122,7 @@ describe( 'getViewParams', () => {
 				{}
 			).defaultView.fields;
 		expect( getFields( 'post' ) ).toEqual( [ 'author' ] );
+		expect( getFields( 'acme_book' ) ).toEqual( [ 'author' ] );
 		// The configuration of pages never has them.
 		expect( getFields( 'page' ) ).toEqual( [
 			'author',
@@ -153,7 +155,7 @@ describe( 'getViewParams', () => {
 describe( 'getListQuery', () => {
 	it( 'requests the authors with the posts', () => {
 		expect(
-			getListQuery( defaultView, defaultView, 'post', taxonomies )
+			getListQuery( defaultView, defaultView, screen, taxonomies )
 		).toEqual( {
 			_embed: 'author,wp:featuredmedia',
 			per_page: 20,
@@ -161,6 +163,21 @@ describe( 'getListQuery', () => {
 			order: 'desc',
 			status: 'draft,future,pending,private,publish',
 		} );
+	} );
+
+	it( 'lists the statuses of plugins with all posts, and one status in its view', () => {
+		const pitches = { ...screen, statuses: 'draft,pitch,publish' };
+		const getStatuses = ( view: View ) =>
+			getListQuery( view, defaultView, pitches, taxonomies ).status;
+		expect( getStatuses( defaultView ) ).toBe( 'draft,pitch,publish' );
+		expect(
+			getStatuses( {
+				...defaultView,
+				filters: [
+					{ field: 'status', operator: 'isAny', value: 'draft' },
+				],
+			} as View )
+		).toBe( 'draft' );
 	} );
 
 	it.each( [
@@ -172,7 +189,7 @@ describe( 'getListQuery', () => {
 			filters: [ { field: 'author', operator, value: [ 1, 2 ] } ],
 		} as View;
 		expect(
-			getListQuery( view, defaultView, 'post', taxonomies )
+			getListQuery( view, defaultView, screen, taxonomies )
 		).toMatchObject( {
 			[ param ]: '1,2',
 		} );
@@ -183,7 +200,7 @@ describe( 'getListQuery', () => {
 			getListQuery(
 				{ ...defaultView, search: 'tea', ...view } as View,
 				defaultView,
-				'post',
+				screen,
 				taxonomies
 			).orderby;
 		expect( search( {} ) ).toBe( 'relevance' );

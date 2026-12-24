@@ -95,6 +95,63 @@ test.describe( 'Admin app', () => {
 		);
 	} );
 
+	test( 'lists the post types of plugins, with their statuses', async ( {
+		admin,
+		page,
+		muPlugin,
+	} ) => {
+		await addPlugin(
+			page,
+			muPlugin,
+			'app-types',
+			`add_action( 'init', function () {
+				register_post_type( 'app_story', array( 'labels' => array( 'name' => 'Stories', 'all_items' => 'All Stories' ), 'public' => true, 'show_in_rest' => true, 'supports' => array( 'title', 'editor', 'author' ) ) );
+				register_post_type( 'app_note', array( 'label' => 'Notes', 'public' => true, 'show_in_rest' => true, 'supports' => array( 'excerpt' ) ) );
+				register_post_type( 'app_ware', array( 'label' => 'Wares', 'public' => true, 'show_in_rest' => true ) );
+				register_post_status( 'app_pitch', array( 'label' => 'Pitch', 'protected' => true ) );
+				if ( ! get_posts( array( 'post_type' => 'app_story', 'post_status' => 'any' ) ) ) {
+					wp_insert_post( array( 'post_type' => 'app_story', 'post_title' => 'A published story', 'post_status' => 'publish' ) );
+					wp_insert_post( array( 'post_type' => 'app_story', 'post_title' => 'An idea', 'post_status' => 'app_pitch' ) );
+					wp_insert_post( array( 'post_type' => 'app_note', 'post_excerpt' => 'Milk', 'post_status' => 'publish' ) );
+				}
+			} );
+			add_filter( 'manage_app_ware_posts_columns', function () {
+				return array( 'cb' => '', 'name' => 'Name of the ware' );
+			} );`
+		);
+		await visitList( admin );
+		await expect( heading( page, 'Posts' ) ).toBeVisible();
+		await page.evaluate( () => ( window.isSameDocument = true ) );
+
+		await page.locator( '#menu-posts-app_story > a' ).click();
+		await expect( heading( page, 'Stories' ) ).toBeVisible();
+		await expect(
+			page.getByRole( 'link', { name: 'All Stories (2)' } )
+		).toBeVisible();
+		const idea = page.getByRole( 'link', { name: 'An idea' } );
+		await expect( idea ).toBeVisible();
+		await page.getByRole( 'link', { name: 'Published (1)' } ).click();
+		await expect( idea ).toBeHidden();
+		await page.getByRole( 'link', { name: 'Pitch (1)' } ).click();
+		await expect( idea ).toBeVisible();
+
+		await page.locator( '#menu-posts-app_note > a' ).click();
+		await expect(
+			page.getByRole( 'link', { name: '(no title)' } )
+		).toHaveAttribute( 'href', /post\.php\?post=\d+&action=edit/ );
+		expect( await page.evaluate( () => window.isSameDocument ) ).toBe(
+			true
+		);
+
+		// This plugin draws its own list, without the title column.
+		await page.locator( '#menu-posts-app_ware > a' ).click();
+		await expect(
+			page
+				.locator( '.wp-list-table thead' )
+				.getByText( 'Name of the ware' )
+		).toBeVisible();
+	} );
+
 	test( 'renames a post, and moves it to the Trash', async ( {
 		admin,
 		page,

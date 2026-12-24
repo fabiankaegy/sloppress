@@ -42,6 +42,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	public function tear_down() {
 		unset( $GLOBALS['_updated_user_settings'] );
 		$_GET = array();
+		array_map( 'unregister_post_type', get_post_types( array( '_builtin' => false ) ) );
 		parent::tear_down();
 	}
 
@@ -66,9 +67,10 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_supports_post_type
 	 * @covers ::wp_is_admin_app_post_type
 	 */
-	public function test_app_lists_posts_and_pages_only() {
+	public function test_app_lists_the_post_types_with_a_screen_and_an_endpoint() {
 		register_post_type(
 			'app_book',
 			array(
@@ -76,17 +78,21 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 				'show_in_rest' => true,
 			)
 		);
+		register_post_type( 'app_no_rest', array( 'show_ui' => true ) );
+		register_post_type( 'app_no_ui', array( 'show_in_rest' => true ) );
 
 		$this->assertTrue( wp_is_admin_app_post_type( 'post' ) );
 		$this->assertTrue( wp_is_admin_app_post_type( 'page' ) );
-		$this->assertFalse( wp_is_admin_app_post_type( 'app_book' ) );
+		$this->assertTrue( wp_is_admin_app_post_type( 'app_book' ) );
+		$this->assertFalse( wp_is_admin_app_post_type( 'app_no_rest' ) );
+		$this->assertFalse( wp_is_admin_app_post_type( 'app_no_ui' ) );
+		$this->assertFalse( wp_is_admin_app_post_type( 'attachment' ), 'The media library is a screen of its own.' );
+		$this->assertFalse( wp_is_admin_app_post_type( 'wp_block' ), 'The patterns are a screen of their own.' );
 		$this->assertFalse( wp_is_admin_app_post_type( 'does_not_exist' ) );
 
-		add_filter( 'use_admin_app_for_post_type', '__return_true' );
-		$this->assertTrue( wp_is_admin_app_post_type( 'app_book' ), 'A plugin can turn it on.' );
-
-		add_filter( 'use_admin_app_for_post_type', '__return_false', 11 );
+		add_filter( 'use_admin_app_for_post_type', '__return_false' );
 		$this->assertFalse( wp_is_admin_app_post_type( 'post' ), 'A plugin can turn it off.' );
+		$this->assertFalse( wp_is_admin_app_post_type( 'app_book' ), 'A plugin can turn it off.' );
 	}
 
 	/**
@@ -180,6 +186,67 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		$list_table = new class( array( 'screen' => 'edit-post' ) ) extends WP_Posts_List_Table {};
 
 		$this->assertFalse( wp_use_admin_app_post_list( 'post', $list_table ) );
+	}
+
+	/**
+	 * @covers ::wp_use_admin_app_post_list
+	 */
+	public function test_a_list_without_the_title_column_is_kept() {
+		foreach ( array( 'app_poster', 'app_product' ) as $post_type ) {
+			register_post_type(
+				$post_type,
+				array(
+					'show_ui'      => true,
+					'show_in_rest' => true,
+				)
+			);
+		}
+		add_filter(
+			'manage_app_poster_posts_columns',
+			static function ( $columns ) {
+				return $columns + array( 'price' => 'Price' );
+			}
+		);
+		add_filter(
+			'manage_app_product_posts_columns',
+			static function () {
+				return array(
+					'name'  => 'Name',
+					'price' => 'Price',
+				);
+			}
+		);
+
+		set_current_screen( 'edit-app_poster' );
+		$this->assertTrue( wp_use_admin_app_post_list( 'app_poster', _get_list_table( 'WP_Posts_List_Table', array( 'screen' => 'edit-app_poster' ) ) ) );
+		set_current_screen( 'edit-app_product' );
+		$this->assertFalse( wp_use_admin_app_post_list( 'app_product', _get_list_table( 'WP_Posts_List_Table', array( 'screen' => 'edit-app_product' ) ) ) );
+	}
+
+	/**
+	 * The link is on the classic lists that the user chose, and not on the ones that the
+	 * app cannot show.
+	 *
+	 * @covers ::wp_admin_app_post_list_link
+	 */
+	public function test_classic_list_has_a_link_to_the_app() {
+		register_post_type(
+			'app_book',
+			array(
+				'show_ui'      => true,
+				'show_in_rest' => true,
+			)
+		);
+		register_post_type( 'app_no_rest', array( 'show_ui' => true ) );
+		$get_link = static function ( $post_type ) {
+			return get_echo( 'wp_admin_app_post_list_link', array( $post_type ) );
+		};
+
+		$this->assertSame( '', $get_link( 'app_book' ) );
+		$this->set_list_choice( 'classic' );
+		$this->assertStringContainsString( 'post_type=app_book', $get_link( 'app_book' ) );
+		$this->assertStringContainsString( 'posts_list=app', $get_link( 'app_book' ) );
+		$this->assertSame( '', $get_link( 'app_no_rest' ) );
 	}
 
 	/**
@@ -435,6 +502,16 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	 * @param string $post_type The post type.
 	 */
 	public function test_preloaded_requests_work( $post_type ) {
+		if ( 'app_story' === $post_type ) {
+			register_post_type(
+				'app_story',
+				array(
+					'show_ui'      => true,
+					'show_in_rest' => true,
+					'hierarchical' => true,
+				)
+			);
+		}
 		// The hooks that answer OPTIONS requests are added with the server.
 		$GLOBALS['wp_rest_server'] = null;
 
@@ -462,6 +539,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		return array(
 			array( 'post' ),
 			array( 'page' ),
+			array( 'app_story' ),
 		);
 	}
 
