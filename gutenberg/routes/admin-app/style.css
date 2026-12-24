@@ -28,7 +28,7 @@ body.js:has(.admin-app) #wpbody-content {
 
 /*
  * The app gets the height that is left. A plugin can print something above it, such as a bar
- * of its own. On a large screen, the app stays in the window when the admin menu is taller.
+ * of its own. `#wpcontent` also has the toolbar, so nothing here may put it below the menu.
  */
 body.js:has(.admin-app) :is(#wpcontent, #wpbody, #wpbody-content, #wp-admin-app) {
 	display: flex;
@@ -51,8 +51,6 @@ body.js:has(.admin-app) :is(#wpwrap, #wpcontent) {
 	}
 
 	body.js:has(.admin-app) #wpcontent {
-		position: sticky;
-		top: 32px;
 		height: calc(100vh - 32px);
 	}
 }

@@ -97,6 +97,10 @@ test.describe( 'Panels of the admin app', () => {
 				.locator( '#wp-admin-app' )
 				.getByRole( 'button', { name: 'Save', exact: true } );
 			await expect( save ).toBeInViewport( { ratio: 1 } );
+			// The toolbar is in the same element.
+			await page
+				.locator( '#wp-admin-bar-site-name > a' )
+				.click( { trial: true } );
 			await page.evaluate( () => {
 				const bar = document.createElement( 'div' );
 				bar.style.height = '60px';
