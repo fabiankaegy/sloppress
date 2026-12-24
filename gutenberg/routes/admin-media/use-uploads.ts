@@ -25,8 +25,10 @@ export interface Upload {
  *
  * @param attachment The file.
  */
-export const getImage = ( { type, sizes, url }: Attachment ) =>
-	type === 'image' ? ( sizes?.medium?.url ?? url ?? '' ) : '';
+export const getImage = ( attachment: Attachment ) =>
+	attachment.type === 'image'
+		? ( attachment.sizes?.medium?.url ?? attachment.url ?? '' )
+		: '';
 
 /**
  * Uploads files, one after another, because the server has to do a lot for each image.
@@ -192,7 +194,8 @@ export function useUploads(
 			onDoneRef.current = () => {};
 			currentRef.current?.controller.abort();
 			uploadsRef.current.forEach(
-				( { preview } ) => preview && window.URL.revokeObjectURL( preview )
+				( { preview } ) =>
+					preview && window.URL.revokeObjectURL( preview )
 			);
 		};
 	}, [] );

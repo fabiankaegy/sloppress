@@ -188,7 +188,10 @@ export function MediaLibrary( {
 		() =>
 			isGrid
 				? mediaActions
-				: [ ...getUploadActions( retry, dismissAndFocus ), ...mediaActions ],
+				: [
+						...getUploadActions( retry, dismissAndFocus ),
+						...mediaActions,
+					],
 		[ isGrid, mediaActions, retry, dismissAndFocus ]
 	);
 	const fields = useMemo(
