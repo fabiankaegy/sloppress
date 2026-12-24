@@ -330,7 +330,7 @@ function _wp_menu_output( $menu, $submenu, $submenu_as_parent = true ) {
 
 <?php
 
-_wp_menu_output( $menu, $submenu );
+_wp_menu_output( wp_group_admin_menu( $menu ), $submenu );
 /**
  * Fires after the admin menu has been output.
  *

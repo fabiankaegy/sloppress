@@ -61,9 +61,10 @@ test.describe( 'Admin app', () => {
 		).toBeVisible();
 		await expect( page ).toHaveURL( /\/edit\.php\?post_type=page$/ );
 		await expect( page ).toHaveTitle( /^Pages/ );
+		// The first page of the section, which opens next to the menu.
 		await expect(
-			menu.getByRole( 'link', { name: 'All Pages', exact: true } )
-		).toHaveAttribute( 'aria-current', 'page' );
+			menu.locator( '.wp-submenu [aria-current="page"]' )
+		).toHaveText( 'All Pages' );
 
 		await page.goBack();
 		await expect( heading( page, 'Posts' ) ).toBeVisible();
