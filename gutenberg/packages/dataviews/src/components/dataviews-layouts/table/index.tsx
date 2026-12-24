@@ -366,7 +366,12 @@ function ViewTable< Item >( {
 	const showBulkActions =
 		( hasBulkActions && selection.length > 0 ) || isActionInProgress;
 	// The resize observer reports after the first paint, so measure on show.
-	useLayoutEffect( syncBulkActionsPosition, [ showBulkActions ] );
+	// Not for a list without the toolbar, as that delays its first paint.
+	useLayoutEffect( () => {
+		if ( showBulkActions ) {
+			syncBulkActionsPosition();
+		}
+	}, [ showBulkActions ] );
 	// The toolbar covers the header, so move focus between the two
 	// selection checkboxes when an interaction shows or hides the toolbar.
 	const focusAfterToggle = useBulkActionsFocus( {
