@@ -36,6 +36,7 @@ import { EmptyTrash } from './empty-trash';
 import { PreviewCanvas } from './preview-canvas';
 import { usePostActions } from './post-actions';
 import { QuickEditContext } from './quick-edit-context';
+import { useKnownCells } from './use-known-cells';
 import { usePostChanges } from './use-post-changes';
 import { useRegisteredParts } from './registered-parts';
 import type {
@@ -73,7 +74,7 @@ const getEditUrl = ( item: Item ) => `post.php?post=${ item.id }&action=edit`;
 export function PostList( {
 	screen,
 	view: serverView,
-	items: serverItems,
+	items: shownItems,
 	pagination,
 	serverFunctions,
 }: {
@@ -85,6 +86,7 @@ export function PostList( {
 } ) {
 	const { postType, nonce, search, viewList, labels } = screen;
 	const { getFieldElements, saveView } = serverFunctions;
+	const serverItems = useKnownCells( shownItems, serverView );
 	const layers = useMemo( () => getViewLayers( screen ), [ screen ] );
 	const [ selection, setSelection ] = useState< string[] >( [] );
 	const admin = useAdminScreen( screen );

@@ -944,6 +944,8 @@ function wp_admin_app_get_post_rows( $posts, $table, $view, $levels ) {
 		$row     = array(
 			'id'          => $post->ID,
 			'title'       => html_entity_decode( wp_strip_all_tags( get_the_title( $post ) ), ENT_QUOTES, 'UTF-8' ),
+			// Another layout has room for it before the image is there.
+			'hasImage'    => has_post_thumbnail( $post ),
 			'level'       => $levels[ $post->ID ] ?? 0,
 			'status'      => $post->post_status,
 			'statusLabel' => $status ? $status->label : $post->post_status,
@@ -972,7 +974,7 @@ function wp_admin_app_get_post_rows( $posts, $table, $view, $levels ) {
 				default          => null,
 			};
 		}
-		if ( $has_image && has_post_thumbnail( $post ) ) {
+		if ( $has_image && $row['hasImage'] ) {
 			$row['image'] = wp_get_attachment_image_url( get_post_thumbnail_id( $post ), 'grid' === $view['type'] ? 'medium_large' : 'thumbnail' );
 		}
 		foreach ( get_object_taxonomies( $post, 'objects' ) as $taxonomy ) {
