@@ -7,6 +7,7 @@ import { filterURLForDisplay } from '@wordpress/url';
 import { store as coreStore } from '@wordpress/core-data';
 import { decodeEntities } from '@wordpress/html-entities';
 import { PrivatePostVisibility } from '../post-visibility';
+import ContentCheckList from '../content-checks/list';
 import PostVisibilityLabel from '../post-visibility/label';
 import { PrivatePostSchedule } from '../post-schedule';
 import PostScheduleLabel from '../post-schedule/label';
@@ -114,6 +115,7 @@ function PostPublishPanelPrepublish( { children }: { children?: ReactNode } ) {
 					<span className="components-site-home">{ siteHome }</span>
 				</div>
 			</div>
+			{ ! isLocked && <ContentCheckList /> }
 			{ ! isLocked && <MaybeUploadMedia /> }
 			{ hasPublishAction && isLocked && (
 				<>

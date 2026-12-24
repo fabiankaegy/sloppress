@@ -1738,6 +1738,34 @@ _Returns_
 
 Undocumented declaration.
 
+### registerContentCheck
+
+Adds a check of the content. When it finds a problem, a mark appears next to the block, with the message and the ways to fix it. While someone works on a block, its marks are hidden. The panel before publishing lists all of them.
+
+A check never stops anyone from publishing.
+
+It runs again for a block when the block changes, or when a selector that it called returns something else. So it should only depend on the block and on `select`. Requests belong in a selector with a resolver, such as `getEntityRecord`.
+
+_Usage_
+
+```js
+registerContentCheck( 'my-plugin/long-heading', {
+	blockTypes: [ 'core/heading' ],
+	check: ( { attributes } ) =>
+		attributes.content.length > 70 && {
+			message: __( 'This heading is longer than 70 characters.' ),
+		},
+} );
+```
+
+_Parameters_
+
+- _name_ `string`: Unique name of the check, including the namespace of the plugin. Registering the same name again replaces the check.
+- _settings_ `ContentCheckSettings`: Settings of the check.
+- _settings.blockTypes_ `ContentCheckSettings`: Names of the blocks to check. By default, all.
+- _settings.check_ `ContentCheckSettings`: Receives the block and the `select` function, and returns a problem, a list of problems, or nothing. A problem has a `message`, and optionally `text` or a `range` to highlight, and `actions`. An action has a `label`, and an `href` or a `callback`. The callback receives the block and `{ select, dispatch }`, and returns the attributes to change. It can also return nothing, and do something else.
+- _settings.edit_ `ContentCheckSettings`: Component to fix the problem right there. Receives `attributes`, `setAttributes` and `clientId`. It goes away as soon as the problem is fixed, so call `setAttributes` when the user is done.
+
 ### registerCoreBlockBindingsSources
 
 Function to register core block bindings sources provided by the editor.
@@ -1849,6 +1877,20 @@ _Returns_
 ### transformStyles
 
 Undocumented declaration.
+
+### unregisterContentCheck
+
+Removes a check, also one of WordPress: `core/image-file`, `core/image-alt`, `core/button-link` or `core/unpublished-link`.
+
+_Usage_
+
+```js
+unregisterContentCheck( 'core/image-alt' );
+```
+
+_Parameters_
+
+- _name_ `string`: Name of the check.
 
 ### unregisterEntityAction
 

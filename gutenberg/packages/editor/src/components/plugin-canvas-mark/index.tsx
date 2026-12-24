@@ -151,7 +151,8 @@ function PluginCanvasMark( {
 							setIsOpen( false );
 						}
 					} }
-					placement="bottom-end"
+					// Next to the block, so that it stays visible.
+					placement="right-start"
 					role="dialog"
 					aria-label={ props.label }
 				>
