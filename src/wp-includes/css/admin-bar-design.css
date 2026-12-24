@@ -467,7 +467,8 @@ body {
 		padding: var(--wpds-dimension-padding-xs);
 	}
 
-	#wpadminbar > #wp-toolbar .menupop .ab-sub-wrapper :is(.blavatar, .blavatar::before) {
+	#wpadminbar > #wp-toolbar .menupop .ab-sub-wrapper .blavatar,
+	#wpadminbar > #wp-toolbar .menupop .ab-sub-wrapper .blavatar::before {
 		color: var(--wp-admin-chrome-fg-muted);
 	}
 
@@ -563,7 +564,9 @@ body {
 		color: var(--wp-admin-chrome-fg);
 	}
 
-	#wpadminbar > #wp-toolbar li:hover :is(span.ab-label, .ab-icon, .ab-icon::before, .ab-item::before) {
+	#wpadminbar > #wp-toolbar li:hover :is(span.ab-label, .ab-icon),
+	#wpadminbar > #wp-toolbar li:hover .ab-icon::before,
+	#wpadminbar > #wp-toolbar li:hover .ab-item::before {
 		color: inherit;
 	}
 
