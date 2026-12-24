@@ -137,6 +137,7 @@ class Tests_Admin_WpAdminAppUpdates extends WP_UnitTestCase {
 		$this->assertTrue( $core['offers'][0]['isMain'] );
 		$this->assertContains( array( 'version', '99.0' ), $core['offers'][0]['fields'] );
 		$this->assertSame( 'dismiss', $core['offers'][0]['toggle']['name'] );
+		$this->assertSame( '99.0 en_US', $core['offers'][0]['id'], 'It is the same after the next request.' );
 		$this->assertSame( array(), $tool['sections'], 'Nothing is left for a plugin.' );
 	}
 
