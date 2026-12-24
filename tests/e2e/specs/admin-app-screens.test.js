@@ -429,7 +429,7 @@ test.describe( 'Screens in the admin app', () => {
 		const expectSamePage = await markPage( page );
 		const menu = page.locator( '#menu-settings' );
 		await menu.locator( '> a' ).click();
-		await expect( heading( page, 'General Settings' ) ).toBeVisible();
+		await expect( heading( page, 'General' ) ).toBeVisible();
 
 		const link = menu.getByRole( 'link', { name: 'Permalinks', exact: true } );
 		await link.focus();
@@ -438,7 +438,7 @@ test.describe( 'Screens in the admin app', () => {
 			'0px'
 		);
 		await link.click();
-		await expect( heading( page, 'Permalink Settings' ) ).toBeVisible();
+		await expect( heading( page, 'Permalinks' ) ).toBeVisible();
 		await expectSamePage();
 	} );
 

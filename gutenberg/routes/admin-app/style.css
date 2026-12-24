@@ -601,6 +601,19 @@ a:not(.button):is(:hover, :focus-visible) {
 	}
 }
 
+/* On a phone, the header has one button, and the others are in its menu. */
+@container admin-app-surface (width >= 600px) {
+	.admin-app .admin-app__only-phone {
+		display: none;
+	}
+}
+
+@container admin-app-surface (width < 600px) {
+	.admin-app .admin-app__not-on-phone {
+		display: none;
+	}
+}
+
 /* There is room for two panels. */
 @container admin-app-surface (width >= 820px) {
 	.admin-app .admin-app__only-narrow,

@@ -41,7 +41,10 @@ const isLong = ( label: string ) => label.length > 12;
  * @param label The label.
  * @param names Other classes.
  */
-const getActionClass = ( label: string, ...names: ( string | false )[] ) =>
+const getActionClass = (
+	label: string,
+	...names: ( string | false | undefined )[]
+) =>
 	[ 'admin-app__action', isLong( label ) && 'has-long-label', ...names ]
 		.filter( Boolean )
 		.join( ' ' );
@@ -100,6 +103,12 @@ export interface HeaderAction {
 	onClick: () => void;
 }
 
+/** What a button of the header does, no matter where it comes from. */
+interface HeaderButton extends Omit< HeaderAction, 'onClick' > {
+	href?: string;
+	onClick?: () => void;
+}
+
 /** A view of a list, or a part of a screen. */
 export interface HeaderLink {
 	label: string;
@@ -108,20 +117,16 @@ export interface HeaderLink {
 	count?: number | null;
 }
 
-/**
- * Returns the class that says when a button shows: one that opens a panel without room for it,
- * and one that turns a panel on and off with room. The styles know that from the first HTML on.
- *
- * @param action
- * @param action.opensPanel Whether it opens a panel.
- * @param action.isPressed  Whether it is on, for one that turns something on and off.
- */
-const getVisibilityClass = ( { opensPanel, isPressed }: HeaderAction ) => {
-	if ( opensPanel ) {
-		return 'admin-app__only-narrow';
-	}
-	return isPressed !== undefined && 'admin-app__only-wide';
-};
+/** The class of the buttons that are in the menu on a phone. */
+const NOT_ON_PHONE = 'admin-app__not-on-phone';
+
+/** Whether the header has no room for these buttons. The styles decide that. */
+function isInMenu() {
+	const button = document.querySelector(
+		`.admin-app__panel.is-main .${ NOT_ON_PHONE }`
+	);
+	return !! button && getComputedStyle( button ).display === 'none';
+}
 
 /** The buttons of the classic screen for its help and its options, and what they open. */
 const PANELS = {
@@ -150,15 +155,18 @@ function clickTitleAction( label: string ) {
  * @param props
  * @param props.data    The data of the screen.
  * @param props.actions The actions of plugins.
+ * @param props.buttons The buttons of the header that are in here on a phone.
  * @param props.onOpen  Opens the help or the screen options.
  */
 function ScreenMenu( {
 	data,
 	actions,
+	buttons,
 	onOpen,
 }: {
 	data: ScreenData;
-	actions: HeaderAction[];
+	actions: HeaderButton[];
+	buttons: HeaderButton[];
 	onOpen: ( panel: Panel ) => void;
 } ) {
 	const renderButton = (
@@ -185,50 +193,42 @@ function ScreenMenu( {
 		);
 	};
 
-	if (
+	const isOnlyForButtons =
 		! actions.length &&
-		! data.links?.length &&
 		! data.classicUrl &&
 		! data.hasHelp &&
-		! data.hasScreenSettings
-	) {
+		! data.hasScreenSettings;
+	if ( isOnlyForButtons && ! buttons.length ) {
 		return null;
 	}
 	return (
 		<DropdownMenu
 			icon={ moreVertical }
 			label={ __( 'Options' ) }
-			toggleProps={ { size: 'compact' } }
+			toggleProps={ {
+				size: 'compact',
+				className: isOnlyForButtons
+					? 'admin-app__only-phone'
+					: undefined,
+			} }
 		>
 			{ ( { onClose } ) => (
 				<MenuGroup>
-					{ actions.map( ( { id, label, disabled, onClick } ) => (
-						<MenuItem
-							key={ id }
-							disabled={ disabled }
-							onClick={ () => {
-								onClick();
-								onClose();
-							} }
-						>
-							{ label }
-						</MenuItem>
-					) ) }
-					{ data.links?.map( ( { label, url } ) => (
-						<MenuItem
-							key={ label }
-							className="admin-app__only-in-narrow-menu"
-							href={ url ?? undefined }
-							onClick={ () => {
-								if ( ! url ) {
-									clickTitleAction( label );
-								}
-								onClose();
-							} }
-						>
-							{ label }
-						</MenuItem>
-					) ) }
+					{ [ ...( isInMenu() ? buttons : [] ), ...actions ].map(
+						( { id, label, disabled, href, onClick } ) => (
+							<MenuItem
+								key={ id }
+								disabled={ disabled }
+								href={ href }
+								onClick={ () => {
+									onClick?.();
+									onClose();
+								} }
+							>
+								{ label }
+							</MenuItem>
+						)
+					) }
 					{ Object.entries( PANELS ).map( ( panel ) =>
 						renderButton( panel, onClose )
 					) }
@@ -376,6 +376,42 @@ export function AdminScreen( {
 			onRun: url ? undefined : () => clickTitleAction( label ),
 		} ) ),
 	] );
+	const buttons: HeaderButton[] = [
+		...actions.filter(
+			( { isPrimary, opensPanel } ) => isPrimary || opensPanel
+		),
+		...( data.links ?? [] ).map( ( { label, url } ) => ( {
+			id: `link-${ label }`,
+			label,
+			href: url ?? undefined,
+			onClick: url ? undefined : () => clickTitleAction( label ),
+		} ) ),
+		...( data.primaryAction
+			? [
+					{
+						id: 'primary-action',
+						label: data.primaryAction.label,
+						href: data.primaryAction.url,
+						variant: 'primary' as const,
+						hasPlus: true,
+					},
+				]
+			: [] ),
+	];
+	// On a phone, the title needs the room. So only the most important button stays.
+	const mainButton =
+		buttons.find( ( { opensPanel } ) => opensPanel ) ??
+		buttons.find( ( { variant } ) => variant === 'primary' ) ??
+		buttons.find( ( { isPressed } ) => isPressed === undefined );
+	const menuButtons = buttons.filter(
+		( button ) =>
+			button !== mainButton &&
+			button.isPressed === undefined &&
+			// One that saves is only of use where people see it.
+			! actions.some(
+				( { id, variant } ) => id === button.id && variant === 'primary'
+			)
+	);
 	useScreenCommands(
 		( navigation?.items ?? [] ).map( ( { label, href } ) => ( {
 			name: `core/admin-app/${ href }`,
@@ -459,101 +495,65 @@ export function AdminScreen( {
 							actions={
 								<>
 									{ header?.actions }
-									{ actions
-										.filter(
-											( { isPrimary, opensPanel } ) =>
-												isPrimary || opensPanel
-										)
-										.map( ( action ) => {
-											const {
-												hasPlus,
-												isPressed,
-												opensPanel,
-											} = action;
-											const isToggle =
-												isPressed !== undefined;
-											const isPlus =
-												hasPlus ||
-												( opensPanel &&
-													! action.variant );
-											return (
-												<WCButton
-													key={ action.id }
-													className={ getActionClass(
-														action.label,
-														getVisibilityClass(
-															action
-														)
-													) }
-													variant={
-														action.variant ??
-														( opensPanel
-															? 'primary'
-															: 'secondary' )
-													}
-													icon={
-														action.icon ??
-														( isPlus
-															? plus
-															: undefined )
-													}
-													{ ...( isToggle && {
-														variant: undefined,
-														label: action.label,
-														isPressed,
-													} ) }
-													size="compact"
-													disabled={ action.disabled }
-													accessibleWhenDisabled
-													onClick={ action.onClick }
-												>
-													{ isToggle ? undefined : (
-														<span className="admin-app__action-label">
-															{ action.label }
-														</span>
-													) }
-												</WCButton>
-											);
-										} ) }
-									{ data.links?.map( ( { label, url } ) => (
-										<WCButton
-											key={ label }
-											className={ getActionClass(
-												label,
-												'is-link'
-											) }
-											variant="secondary"
-											size="compact"
-											href={ url ?? undefined }
-											onClick={
-												url
-													? undefined
-													: () =>
-															clickTitleAction(
-																label
-															)
-											}
-										>
-											<span className="admin-app__action-label">
-												{ label }
-											</span>
-										</WCButton>
-									) ) }
-									{ data.primaryAction && (
-										<WCButton
-											className={ getActionClass(
-												data.primaryAction.label
-											) }
-											variant="primary"
-											icon={ plus }
-											size="compact"
-											href={ data.primaryAction.url }
-										>
-											<span className="admin-app__action-label">
-												{ data.primaryAction.label }
-											</span>
-										</WCButton>
-									) }
+									{ buttons.map( ( button ) => {
+										const {
+											hasPlus,
+											isPressed,
+											opensPanel,
+										} = button;
+										const isToggle =
+											isPressed !== undefined;
+										const isPlus =
+											hasPlus ||
+											( opensPanel && ! button.variant );
+										return (
+											<WCButton
+												key={ button.id }
+												className={ getActionClass(
+													button.label,
+													opensPanel &&
+														'admin-app__only-narrow',
+													isToggle &&
+														'admin-app__only-wide',
+													menuButtons.includes(
+														button
+													) && NOT_ON_PHONE
+												) }
+												variant={
+													button.variant ??
+													( opensPanel
+														? 'primary'
+														: 'secondary' )
+												}
+												icon={
+													button.icon ??
+													( isPlus
+														? plus
+														: undefined )
+												}
+												{ ...( isToggle && {
+													variant: undefined,
+													label: button.label,
+													isPressed,
+												} ) }
+												size="compact"
+												{ ...( button.href
+													? { href: button.href }
+													: {
+															disabled:
+																button.disabled,
+															accessibleWhenDisabled: true,
+														} ) }
+												onClick={ button.onClick }
+											>
+												{ isToggle ? undefined : (
+													<span className="admin-app__action-label">
+														{ button.label }
+													</span>
+												) }
+											</WCButton>
+										);
+									} ) }
 									{ menu }
 									<ScreenMenu
 										data={ data }
@@ -561,6 +561,7 @@ export function AdminScreen( {
 											( { isPrimary, opensPanel } ) =>
 												! isPrimary && ! opensPanel
 										) }
+										buttons={ menuButtons }
 										onOpen={ setPanel }
 									/>
 								</>

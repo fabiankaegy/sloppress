@@ -414,6 +414,46 @@ test.describe(
 			await expectSamePage();
 		} );
 
+		test( 'has one button in the header on a phone, and the others in its menu', async ( {
+			admin,
+			attachments,
+			page,
+			requestUtils,
+		} ) => {
+			const { id } = await addImage( attachments, requestUtils );
+			await admin.visitAdminPage(
+				'post.php',
+				`post=${ id }&action=edit&post_type=attachment`
+			);
+			const app = getApp( page );
+			const edit = app.getByRole( 'button', { name: 'Edit image' } );
+			const options = app.getByRole( 'button', {
+				name: 'Options',
+				exact: true,
+			} );
+			const editInMenu = page.getByRole( 'menuitem', {
+				name: 'Edit image',
+			} );
+			await expect( edit ).toBeVisible();
+			await options.click();
+			await expect(
+				page.getByRole( 'menu', { name: 'Options' } )
+			).toBeVisible();
+			await expect( editInMenu ).toHaveCount( 0 );
+			await page.keyboard.press( 'Escape' );
+
+			await page.setViewportSize( { width: 390, height: 844 } );
+			await expect(
+				app.getByRole( 'button', { name: 'Details' } )
+			).toBeVisible();
+			await expect( edit ).toBeHidden();
+			await options.click();
+			await editInMenu.click();
+			await expect(
+				app.getByRole( 'button', { name: 'Rotate right' } )
+			).toBeVisible();
+		} );
+
 		test( 'has the columns and the actions of plugins, and attaches files', async ( {
 			admin,
 			attachments,
