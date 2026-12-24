@@ -31,6 +31,7 @@ const MIN_HEIGHT = 120;
  * @param props.onChangeOptions  Called when an option changes.
  * @param props.isFavorite       Whether it is a favorite.
  * @param props.onToggleFavorite Changes that.
+ * @param props.getBlocks        Returns the blocks to show.
  * @param props.children         Buttons for what can be done with the pattern.
  */
 export function PatternPreview( {
@@ -40,12 +41,13 @@ export function PatternPreview( {
 	onChangeOptions,
 	isFavorite,
 	onToggleFavorite,
+	getBlocks = getPreviewBlocks,
 	children,
 }: PatternPreviewProps ) {
 	const [ device, setDevice ] = useState( 'desktop' );
 	const blocks = useMemo(
-		() => getPreviewBlocks( pattern, options ),
-		[ pattern, options ]
+		() => getBlocks( pattern, options ),
+		[ getBlocks, pattern, options ]
 	);
 	const styles = useMemo( () => getPreviewStyles( blocks ), [ blocks ] );
 	const width =

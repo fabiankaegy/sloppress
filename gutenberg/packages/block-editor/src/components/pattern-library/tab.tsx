@@ -1,7 +1,8 @@
+import type { Block } from '@wordpress/blocks';
 import { speak } from '@wordpress/a11y';
 import { useDebounce } from '@wordpress/compose';
 import { useSelect } from '@wordpress/data';
-import { useEffect, useMemo, useState } from '@wordpress/element';
+import { useCallback, useEffect, useMemo, useState } from '@wordpress/element';
 import { __, _n, _x, sprintf } from '@wordpress/i18n';
 import { Spinner, Tabs, Text } from '@wordpress/ui';
 import { store as blockEditorStore } from '../../store';
@@ -11,6 +12,7 @@ import { NoResults } from './no-results';
 import {
 	COMPONENTS_GROUP,
 	FAVORITES_GROUP,
+	getPatternBlocks,
 	PAGES_GROUP,
 	RECENT_GROUP,
 } from './groups';
@@ -132,6 +134,7 @@ export function useAnnounceResults( searchValue: string, count: number ) {
  * @param props
  * @param props.rootClientId     Where patterns are inserted.
  * @param props.onInsert         Inserts blocks.
+ * @param props.onPreview        Shows where blocks would go, or hides it again.
  * @param props.searchValue      Lists what matches, in place of the groups.
  * @param props.initialCategory  The category to show at first.
  * @param props.onSelectCategory Called when other patterns are shown.
@@ -139,12 +142,14 @@ export function useAnnounceResults( searchValue: string, count: number ) {
 export default function PatternLibraryTab( {
 	rootClientId,
 	onInsert,
+	onPreview,
 	searchValue,
 	initialCategory,
 	onSelectCategory,
 }: {
 	rootClientId?: string | null;
 	onInsert: InsertPattern;
+	onPreview: ( blocks: Block[] | null ) => void;
 	searchValue: string;
 	initialCategory?: PatternCategory | null;
 	onSelectCategory?: () => void;
@@ -199,6 +204,22 @@ export default function PatternLibraryTab( {
 	);
 	useAnnounceResults( searchValue, results.length );
 
+	// Only for who stops at a pattern, and not for each one on the way.
+	const { options } = libraryProps;
+	const schedulePreview = useDebounce( onPreview, 300 );
+	const onHover = useCallback(
+		( pattern: ParsedBlockPattern | null ) =>
+			schedulePreview(
+				pattern && getPatternBlocks( pattern, options[ pattern.name ] )
+			),
+		[ schedulePreview, options ]
+	);
+	const onSelect = ( pattern: ParsedBlockPattern, category?: string ) => {
+		schedulePreview.cancel();
+		insert( [ pattern ], category );
+	};
+	useEffect( () => () => onPreview( null ), [ onPreview ] );
+
 	if ( ! patterns.length && isResolving ) {
 		return (
 			<div className="block-editor-inserter__patterns-loading">
@@ -214,6 +235,9 @@ export default function PatternLibraryTab( {
 		...libraryProps,
 		minColumnWidth: MIN_COLUMN_WIDTH,
 		isDraggable: true,
+		onHover,
+		// The drag shows where the pattern goes.
+		onDragStart: () => schedulePreview.cancel(),
 		onDropped: ( { name }: ParsedBlockPattern ) => addRecent( [ name ] ),
 	};
 
@@ -224,7 +248,7 @@ export default function PatternLibraryTab( {
 					{ ...gridProps }
 					label={ __( 'Patterns' ) }
 					patterns={ results }
-					onSelect={ ( pattern ) => insert( [ pattern ] ) }
+					onSelect={ ( pattern ) => onSelect( pattern ) }
 				/>
 			</div>
 		);
@@ -277,7 +301,7 @@ export default function PatternLibraryTab( {
 								label={ group.label }
 								patterns={ group.patterns }
 								onSelect={ ( pattern ) =>
-									insert( [ pattern ], group.name )
+									onSelect( pattern, group.name )
 								}
 							/>
 						</section>

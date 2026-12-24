@@ -404,6 +404,37 @@
 	&.is-dragged-over {
 		background: $gray-400;
 	}
+
+	// The start of what is dragged.
+	&.has-preview {
+		display: block;
+		font: inherit;
+		color: inherit;
+		background: transparent;
+	}
+}
+
+.block-editor-block-list__insertion-preview {
+	position: relative;
+
+	// Looks like a part of the page, which it is not yet.
+	&::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+		z-index: 1;
+		border: 2px solid var(--wp-admin-theme-color);
+	}
+
+	@media not ( prefers-reduced-motion ) {
+		animation: block-editor-insertion-preview 0.2s ease-out;
+	}
+}
+
+@keyframes block-editor-insertion-preview {
+	from {
+		opacity: 0;
+	}
 }
 
 // In Post Editor allow the separator to occupy the full width by ignoring (cancelling out) the global padding.

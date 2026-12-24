@@ -57,6 +57,12 @@ export interface PatternThumbnailProps {
 	viewportWidth?: number;
 }
 
+/** Returns the blocks to show for a pattern. */
+export type GetPatternBlocks = (
+	pattern: ParsedBlockPattern,
+	options?: OptionValues
+) => Block[];
+
 export interface PatternGridProps {
 	patterns: ParsedBlockPattern[];
 	/** Accessible name of the list. */
@@ -74,8 +80,12 @@ export interface PatternGridProps {
 	/** Not set where favorites cannot be stored. */
 	onToggleFavorite?: ( name: string ) => void;
 	isDraggable?: boolean;
+	/** Called with the pattern under the mouse, and with `null` after it. */
+	onHover?: ( pattern: ParsedBlockPattern | null ) => void;
+	onDragStart?: () => void;
 	/** Called after a pattern was dragged to a place where it can be. */
 	onDropped?: ( pattern: ParsedBlockPattern ) => void;
+	getBlocks?: GetPatternBlocks;
 }
 
 export interface PatternPreviewProps {
@@ -86,6 +96,7 @@ export interface PatternPreviewProps {
 	onChangeOptions: PatternOptionsProps[ 'onChange' ];
 	isFavorite?: boolean;
 	onToggleFavorite?: ( name: string ) => void;
+	getBlocks?: GetPatternBlocks;
 	/** Buttons for what can be done with the pattern. */
 	children?: ReactNode;
 }
