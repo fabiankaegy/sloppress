@@ -409,4 +409,90 @@ class Tests_Admin_WpCommandPalette extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'admin.php?action=wp-command-index', $script );
 		$this->assertStringNotContainsString( 'themes.php', $script );
 	}
+
+	/**
+	 * Returns what the end of a screen has: the scripts of the page, and those of the palette.
+	 *
+	 * @param callable|null $enqueue Adds the scripts of a plugin.
+	 * @return string[] The HTML of both.
+	 */
+	private function get_footer( $enqueue = null ) {
+		$wp_scripts            = $GLOBALS['wp_scripts'] ?? null;
+		$GLOBALS['wp_scripts'] = null;
+		remove_all_actions( 'admin_print_footer_scripts' );
+		add_action( 'admin_print_footer_scripts', 'wp_print_command_palette_scripts', 9 );
+		add_action( 'admin_print_footer_scripts', '_wp_footer_scripts' );
+		wp_enqueue_command_palette_assets();
+		if ( $enqueue ) {
+			$enqueue();
+		}
+		$html                  = get_echo( 'do_action', array( 'admin_print_footer_scripts' ) );
+		$GLOBALS['wp_scripts'] = $wp_scripts;
+		return explode( '<template class="wp-command-palette-scripts">', $html ) + array( '', '' );
+	}
+
+	/**
+	 * @covers ::wp_print_command_palette_scripts
+	 */
+	public function test_its_scripts_do_not_run_with_the_page() {
+		$this->set_menu();
+		list( $page, $palette ) = $this->get_footer(
+			static function () {
+				wp_enqueue_script( 'wp-data' );
+				wp_add_inline_script( 'wp-commands', 'inlineOfAPlugin();' );
+			}
+		);
+
+		$this->assertStringContainsString( 'id="wp-data-js"', $page );
+		$this->assertStringNotContainsString( 'id="wp-core-data-js"', $page );
+		$this->assertStringNotContainsString( 'id="wp-data-js"', $palette, 'The page has it already.' );
+		$this->assertStringContainsString( 'id="wp-core-data-js"', $palette );
+		$this->assertStringContainsString( 'inlineOfAPlugin();', $palette );
+		$this->assertStringContainsString( 'wp.coreCommands.initializeCommandPalette(', $palette );
+	}
+
+	/**
+	 * @covers ::wp_print_command_palette_scripts
+	 */
+	public function test_a_script_gets_what_it_depends_on() {
+		$this->set_menu();
+		list( $page, $palette ) = $this->get_footer(
+			static function () {
+				wp_enqueue_script( 'my-plugin', '/my-plugin.js', array( 'wp-commands' ), '1', true );
+			}
+		);
+		$this->assertMatchesRegularExpression( '/id="wp-commands-js".*id="my-plugin-js"/s', $page );
+		$this->assertStringContainsString( 'id="wp-core-commands-js"', $palette );
+
+		list( $page, $palette ) = $this->get_footer(
+			static function () {
+				wp_enqueue_script( 'my-plugin', '/my-plugin.js', array( 'wp-core-commands' ), '1', true );
+			}
+		);
+		$this->assertMatchesRegularExpression( '/initializeCommandPalette\(.*id="my-plugin-js"/s', $page );
+		$this->assertSame( '', $palette );
+	}
+
+	/**
+	 * @covers ::wp_print_command_palette_scripts
+	 */
+	public function test_a_script_that_is_printed_last_gets_what_it_depends_on() {
+		$this->set_menu();
+		list( , $palette ) = $this->get_footer(
+			static function () {
+				wp_register_script( 'my-plugin', '/my-plugin.js', array( 'wp-core-data' ), '1', true );
+				add_action( 'admin_print_footer_scripts', static fn() => wp_print_scripts( 'my-plugin' ), 99 );
+			}
+		);
+		$this->assertMatchesRegularExpression( '/<\/template>.*id="wp-core-data-js".*id="my-plugin-js"/s', $palette );
+	}
+
+	/**
+	 * @covers ::wp_print_command_palette_scripts
+	 */
+	public function test_a_plugin_can_remove_the_palette() {
+		$this->set_menu();
+		list( $page, $palette ) = $this->get_footer( static fn() => wp_dequeue_script( 'wp-core-commands' ) );
+		$this->assertStringNotContainsString( 'wp-core-commands-js', $page . $palette );
+	}
 }

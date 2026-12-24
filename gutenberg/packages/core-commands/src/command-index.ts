@@ -6,10 +6,6 @@ type Source = NonNullable< CommandPaletteSettings[ 'index' ] >;
 /** The key in the storage of the browser. The value starts with the version. */
 const STORAGE_KEY = 'wp-command-index';
 
-/** What opens the palette, apart from the keyboard shortcut. */
-const OPENERS =
-	'#menu-search, #wp-admin-bar-command-palette, .editor-document-bar__command';
-
 /** What the palette has when the index does not load. It tries again when it opens the next time. */
 const EMPTY: CommandIndex = { commands: [], icons: {} };
 
@@ -68,47 +64,28 @@ export async function loadCommandIndex( source: Source ) {
 	}
 }
 
-function onApproach( event: Event ) {
-	if ( wanted && ( event.target as Element ).closest?.( OPENERS ) ) {
-		void loadCommandIndex( wanted );
-	}
-}
-
 /**
- * Gets the index before someone needs it. When this session does not have it, it loads when the
- * browser has nothing else to do, or when the pointer or the focus is on what opens the palette.
+ * Gets the index before someone needs it, when this session does not have it. The palette itself
+ * only starts when the page is there.
  *
  * @param source Where it is, and its version.
  */
 export function prepareCommandIndex( source: Source ) {
-	if ( ! wanted ) {
-		document.addEventListener( 'pointerover', onApproach );
-		document.addEventListener( 'focusin', onApproach );
-	}
 	wanted = source;
 	const { version } = source;
 	const stored =
 		current?.version === version ? undefined : readStored( version );
 	// Without a stored one, those who read the index still have to know about the new version.
 	setCurrent( stored ? { version, index: stored } : current );
-	if ( current?.version === version ) {
-		return;
-	}
-	const load = () => {
-		// Another screen can have another version by now.
-		if ( wanted === source ) {
-			void loadCommandIndex( source );
-		}
-	};
-	const wait = () =>
-		window.requestIdleCallback
-			? window.requestIdleCallback( load )
-			: // Safari.
-				window.setTimeout( load, 500 );
 	if ( document.readyState === 'complete' ) {
-		wait();
+		void loadCommandIndex( source );
 	} else {
-		window.addEventListener( 'load', wait, { once: true } );
+		// The editor needs the palette with the page.
+		window.addEventListener(
+			'load',
+			() => void loadCommandIndex( source ),
+			{ once: true }
+		);
 	}
 }
 

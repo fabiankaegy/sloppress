@@ -1,7 +1,6 @@
 import { morphChildren } from './morph';
 import { getPageData } from './page';
 import {
-	copyScript,
 	getScripts,
 	GLOBALS_SCRIPT,
 	type ScreenScripts,
@@ -21,8 +20,11 @@ export interface ScreenDocument {
 	/** Whether slow parts are not in the document, so that it needs another request. */
 	isPartial: boolean;
 	scripts: ScreenScripts;
-	/** The script that starts the command palette, with what it knows on this screen. */
-	palette: HTMLScriptElement | null;
+	/**
+	 * The scripts that only the command palette needs, and the one that starts it, with what it knows
+	 * on this screen.
+	 */
+	palette: HTMLScriptElement[];
 	/** The admin notices, and the heading of the classic screen. */
 	notices: Node[];
 	bodyClasses: string[];
@@ -42,6 +44,7 @@ const SHARED_PARTS = [ 'adminmenu', 'wpadminbar' ];
 
 /** What the command palette knows, such as what this screen edits. */
 const PALETTE_ID = 'wp-core-commands-js-after';
+const PALETTE_TEMPLATE = 'template.wp-command-palette-scripts';
 
 /** The screen options and the help. */
 const META_PARTS = [ 'screen-meta', 'screen-meta-links' ];
@@ -88,6 +91,41 @@ function getGlobals( source: Document ): Record< string, unknown > {
 	return {};
 }
 
+function getPaletteScripts( source: Document ): HTMLScriptElement[] {
+	const template =
+		source.querySelector< HTMLTemplateElement >( PALETTE_TEMPLATE );
+	return Array.from(
+		// Without a template, another script of the screen needs all of them.
+		( template?.content ?? source ).querySelectorAll< HTMLScriptElement >(
+			template ? 'script' : `script#${ PALETTE_ID }`
+		)
+	);
+}
+
+/**
+ * Gives the command palette the scripts of a screen. The page runs those that it does not have.
+ *
+ * @param scripts The scripts.
+ */
+function placePalette( scripts: HTMLScriptElement[] ) {
+	if ( ! scripts.length ) {
+		return;
+	}
+	let template =
+		document.querySelector< HTMLTemplateElement >( PALETTE_TEMPLATE );
+	if ( ! template ) {
+		template = document.createElement( 'template' );
+		template.className = 'wp-command-palette-scripts';
+		document.body.append( template );
+	}
+	template.content.replaceChildren(
+		...scripts.map( ( script ) => script.cloneNode( true ) )
+	);
+	// It starts again, with what the palette knows on this screen.
+	document.getElementById( PALETTE_ID )?.remove();
+	window.wpCommandPalette?.update();
+}
+
 function getLooseElements( source: Document ): Element[] {
 	return LOOSE_PARENTS.flatMap( ( parent ) =>
 		Array.from(
@@ -118,7 +156,7 @@ export function readScreen(
 		isDrawn: ! app.hasAttribute( 'data-has-html' ),
 		isPartial: !! source.getElementById( 'wp-admin-app-partial' ),
 		scripts: getScripts( source, app ),
-		palette: source.querySelector( `script#${ PALETTE_ID }` ),
+		palette: getPaletteScripts( source ),
 		notices: Array.from(
 			source.getElementById( NOTICES_ID )?.childNodes ?? []
 		),
@@ -238,11 +276,7 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 			morphChildren( element, newElement, elements );
 		}
 	}
-	if ( screen.palette ) {
-		document
-			.getElementById( PALETTE_ID )
-			?.replaceWith( copyScript( screen.palette ) );
-	}
+	placePalette( screen.palette );
 	placeMeta( screen );
 	( window as any ).wp?.svgPainter?.paint?.();
 

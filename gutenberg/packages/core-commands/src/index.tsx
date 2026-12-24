@@ -27,8 +27,8 @@ const { rememberRecent } = unlock< any >( commandsPrivateApis );
 
 declare global {
 	interface Window {
-		/** What someone did before the palette was there. See `wp_print_early_command_palette_script()`. */
-		wpEarlyCommandPalette?: {
+		/** What someone did before the palette was there. See `wp_print_command_palette_loader()`. */
+		wpCommandPalette?: {
 			isWanted: boolean;
 			text: string;
 			stop: () => void;
@@ -53,7 +53,7 @@ function getRecentsKey( settings: CommandPaletteSettings ) {
 function EarlyOpener( { onText }: { onText: ( text: string ) => void } ) {
 	const { open } = useDispatch( commandsStore );
 	useEffect( () => {
-		const early = window.wpEarlyCommandPalette;
+		const early = window.wpCommandPalette;
 		early?.stop();
 		if ( early?.isWanted ) {
 			early.isWanted = false;

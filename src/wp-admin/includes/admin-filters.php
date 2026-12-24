@@ -39,7 +39,7 @@ add_filter( 'media_upload_tabs', 'update_gallery_tab' );
 
 // Admin color schemes.
 add_action( 'admin_init', 'register_admin_color_schemes', 1 );
-add_action( 'admin_head', 'wp_print_early_command_palette_script' );
+add_action( 'admin_head', 'wp_print_command_palette_loader' );
 add_action( 'admin_action_wp-command-index', 'wp_send_command_index' );
 add_action( 'admin_head', 'wp_color_scheme_settings' );
 add_action( 'admin_enqueue_scripts', 'wp_color_scheme_menu_icon_styles' );
@@ -62,6 +62,7 @@ if ( ! is_customize_preview() ) {
 
 add_action( 'admin_print_scripts', 'print_emoji_detection_script' );
 add_action( 'admin_print_scripts', 'print_head_scripts', 20 );
+add_action( 'admin_print_footer_scripts', 'wp_print_command_palette_scripts', 9 );
 add_action( 'admin_print_footer_scripts', '_wp_footer_scripts' );
 add_action( 'admin_enqueue_scripts', 'wp_enqueue_emoji_styles' );
 add_action( 'admin_print_styles', 'print_emoji_styles' ); // Retained for backwards-compatibility. Unhooked by wp_enqueue_emoji_styles().

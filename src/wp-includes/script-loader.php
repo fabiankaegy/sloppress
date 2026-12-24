@@ -3886,9 +3886,9 @@ function wp_enqueue_command_palette_assets() {
 		);
 	}
 
-	wp_enqueue_script( 'wp-commands' );
 	// Prefetched from the login screen by wp_prefetch_admin_assets(), which needs updating if this changes.
 	wp_enqueue_style( 'wp-commands' );
+	// It runs later than the others, see wp_print_command_palette_scripts().
 	wp_enqueue_script( 'wp-core-commands' );
 
 	wp_add_inline_script(

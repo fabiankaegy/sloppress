@@ -1,10 +1,4 @@
-import {
-	act,
-	fireEvent,
-	renderHook,
-	screen,
-	waitFor,
-} from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { store as commandsStore } from '@wordpress/commands';
 import { select } from '@wordpress/data';
@@ -30,7 +24,6 @@ describe( 'command index', () => {
 
 	beforeEach( () => {
 		window.sessionStorage.clear();
-		window.requestIdleCallback = vi.fn();
 		window.fetch = vi.fn(
 			() =>
 				new Promise< Response >( ( resolve ) => {
@@ -43,12 +36,10 @@ describe( 'command index', () => {
 		);
 	} );
 
-	it( 'loads once in a session, when the browser has nothing to do', async () => {
+	it( 'loads once in a session, for each version', async () => {
 		const first = await openPage();
 		first.prepareCommandIndex( { url: URL, version: 'a' } );
-		expect( window.fetch ).not.toHaveBeenCalled();
-		const [ [ load ] ] = vi.mocked( window.requestIdleCallback ).mock.calls;
-		load( {} as IdleDeadline );
+		first.prepareCommandIndex( { url: URL, version: 'a' } );
 		expect( window.fetch ).toHaveBeenCalledTimes( 1 );
 		answer( JSON.stringify( INDEX ) );
 		await waitFor( () =>
@@ -57,28 +48,11 @@ describe( 'command index', () => {
 
 		const second = await openPage();
 		second.prepareCommandIndex( { url: URL, version: 'a' } );
-		expect( window.requestIdleCallback ).toHaveBeenCalledTimes( 1 );
+		expect( window.fetch ).toHaveBeenCalledTimes( 1 );
 
 		// The user, the menu or the plugins are different.
 		second.prepareCommandIndex( { url: URL, version: 'b' } );
-		expect( window.requestIdleCallback ).toHaveBeenCalledTimes( 2 );
-	} );
-
-	it( 'loads at once when the pointer is on the button', async () => {
-		// The pages of the other tests listen too.
-		const getRequests = () =>
-			vi
-				.mocked( window.fetch )
-				.mock.calls.filter( ( [ url ] ) => url === '/hovered' );
-		const { prepareCommandIndex } = await openPage();
-		prepareCommandIndex( { url: '/hovered', version: 'a' } );
-		document.body.innerHTML =
-			'<p>Text</p><div id="menu-search"><button>Search</button></div>';
-		fireEvent.pointerOver( screen.getByText( 'Text' ) );
-		expect( getRequests() ).toHaveLength( 0 );
-		fireEvent.pointerOver( screen.getByRole( 'button' ) );
-		fireEvent.pointerOver( screen.getByRole( 'button' ) );
-		expect( getRequests() ).toHaveLength( 1 );
+		expect( window.fetch ).toHaveBeenCalledTimes( 2 );
 	} );
 
 	it( 'has no index of another version, and works without one', async () => {

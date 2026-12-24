@@ -41,8 +41,9 @@ let count = 0;
 /**
  * Adds what a screen can do to the command palette, while the screen is open.
  *
- * It uses the store of the palette from the page, because PHP renders the screens too. The palette
- * asks for the commands when it opens, so a screen can have new ones at any time.
+ * It uses the store of the palette from the page, because PHP renders the screens too, and the
+ * palette comes after the screen. The palette asks for the commands when it opens, so a screen can
+ * have new ones at any time.
  *
  * @param commands     The commands.
  * @param isSuggestion Whether they show before someone types.
@@ -56,35 +57,46 @@ export function useScreenCommands(
 		latestRef.current = commands;
 	} );
 	useEffect( () => {
-		const store = ( window as any ).wp?.data?.dispatch( 'core/commands' );
-		if ( ! store ) {
-			return;
-		}
 		// The next screen can be there before this one is gone.
 		const name = `core/admin-app/${ ++count }`;
 		let known: ScreenCommand[] | undefined;
 		let result: object[] = [];
-		store.registerCommandLoader( {
-			name,
-			context: isSuggestion ? 'root' : undefined,
-			hook: () => {
-				if ( known !== latestRef.current ) {
-					known = latestRef.current;
-					result = known.map( ( { onRun, ...command } ) => ( {
-						...command,
-						category: command.url ? 'view' : 'command',
-						callback:
-							onRun &&
-							( ( { close }: { close: () => void } ) => {
-								close();
-								onRun();
-							} ),
-					} ) );
-				}
-				return { commands: result, isLoading: false };
-			},
-		} );
-		return () => store.unregisterCommandLoader( name );
+		const hook = () => {
+			if ( known !== latestRef.current ) {
+				known = latestRef.current;
+				result = known.map( ( { onRun, ...command } ) => ( {
+					...command,
+					category: command.url ? 'view' : 'command',
+					callback:
+						onRun &&
+						( ( { close }: { close: () => void } ) => {
+							close();
+							onRun();
+						} ),
+				} ) );
+			}
+			return { commands: result, isLoading: false };
+		};
+		let isGone = false;
+		let store: any;
+		const register = () => {
+			store = ( window as any ).wp?.data?.dispatch( 'core/commands' );
+			if ( store && ! isGone ) {
+				store.registerCommandLoader( {
+					name,
+					context: isSuggestion ? 'root' : undefined,
+					hook,
+				} );
+			}
+		};
+		register();
+		if ( ! store ) {
+			void window.wpCommandPalette?.ready.then( register );
+		}
+		return () => {
+			isGone = true;
+			store?.unregisterCommandLoader( name );
+		};
 	}, [ isSuggestion ] );
 }
 
