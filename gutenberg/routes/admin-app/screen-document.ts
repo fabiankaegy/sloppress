@@ -27,6 +27,8 @@ export interface ScreenDocument {
 	globals: Record< string, unknown >;
 	/** The elements that plugins print outside the content. */
 	looseElements: Element[];
+	/** What plugins print next to the app, by the ID of its parent. */
+	surroundings: Record< string, Element[] >;
 	/** The parts of the page around the app, by ID. */
 	parts: Record< string, Element | null >;
 }
@@ -45,6 +47,16 @@ const PARTS = [ ...SHARED_PARTS, ...META_PARTS ];
 
 /** The parents that plugins print elements into, from hooks such as `admin_footer`. */
 const LOOSE_PARENTS = [ 'body', '#wpwrap' ];
+
+/** The elements around the app, with what is after the elements of plugins in them. */
+const SURROUNDINGS = {
+	wpcontent: 'wpbody',
+	'wpbody-content': APP_ID,
+};
+
+/** The children of these elements that are not from plugins, or that something else handles. */
+const NO_SURROUNDINGS =
+	'#wpadminbar, #wpbody, #wp-admin-app, #screen-meta, #screen-meta-links, .clear, script, noscript, style, link';
 
 /** The body classes that the browser sets, or the user, such as a folded menu. */
 const BROWSER_CLASSES = [
@@ -93,6 +105,17 @@ function getLooseElements( source: Document ): Element[] {
 	);
 }
 
+function getSurroundings( source: Document ): Record< string, Element[] > {
+	return Object.fromEntries(
+		Object.keys( SURROUNDINGS ).map( ( id ) => [
+			id,
+			Array.from( source.getElementById( id )?.children ?? [] ).filter(
+				( element ) => ! element.matches( NO_SURROUNDINGS )
+			),
+		] )
+	);
+}
+
 /**
  * Reads the document of an admin screen.
  *
@@ -121,6 +144,7 @@ export function readScreen(
 			.filter( ( name ) => name && ! BROWSER_CLASSES.includes( name ) ),
 		globals: getGlobals( source ),
 		looseElements: page?.looseElements ?? getLooseElements( source ),
+		surroundings: page?.surroundings ?? getSurroundings( source ),
 		parts:
 			page?.parts ??
 			Object.fromEntries(
@@ -186,6 +210,39 @@ function placeMeta( screen: ScreenDocument ) {
 	columns?.init();
 }
 
+/**
+ * Replaces what plugins print next to the app, together with what their scripts added there.
+ * It stays when the server printed the same, because these scripts may not run again.
+ *
+ * @param screen   The screen.
+ * @param previous The screen that the page is on.
+ */
+function placeSurroundings( screen: ScreenDocument, previous: ScreenDocument ) {
+	const live = getSurroundings( document );
+	for ( const [ id, nextId ] of Object.entries( SURROUNDINGS ) ) {
+		const elements = screen.surroundings[ id ];
+		const old = previous.surroundings[ id ];
+		if (
+			elements.length === old.length &&
+			elements.every( ( element, index ) =>
+				element.isEqualNode( old[ index ] )
+			) &&
+			// The scripts of the last screen are gone, and with them what they added.
+			previous.isDrawn
+		) {
+			continue;
+		}
+		live[ id ].forEach( ( element ) => element.remove() );
+		document
+			.getElementById( nextId )
+			?.before(
+				...elements.map( ( element ) =>
+					document.importNode( element, true )
+				)
+			);
+	}
+}
+
 /** Where the notices are that show now. React can replace the element. */
 let noticesElement: HTMLElement | null = null;
 
@@ -233,6 +290,7 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 		}
 	}
 	placeMeta( screen );
+	placeSurroundings( screen, previous );
 	( window as any ).wp?.svgPainter?.paint?.();
 
 	// They stay as they are for when the user comes back.

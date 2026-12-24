@@ -230,6 +230,39 @@ class Tests_Admin_WpAdminAppMedia extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_get_image_editor
+	 */
+	public function test_only_images_that_the_server_can_change_have_an_editor() {
+		$editor = wp_admin_app_get_file( get_post( $this->image_id ) )['imageEditor'];
+		$this->assertSame( 1, wp_verify_nonce( $editor['nonce'], "image_editor-{$this->image_id}" ) );
+		$this->assertFalse( $editor['canRestore'] );
+
+		$backups = array( 'full-orig' => array( 'file' => 'old-town.jpg' ) );
+		update_post_meta( $this->image_id, '_wp_attachment_backup_sizes', $backups );
+		$this->assertFalse( wp_admin_app_get_file( get_post( $this->image_id ) )['imageEditor']['canRestore'], 'It is the original.' );
+		update_attached_file( $this->image_id, '2026/12/old-town-e1.jpg' );
+		$this->assertTrue( wp_admin_app_get_file( get_post( $this->image_id ) )['imageEditor']['canRestore'] );
+
+		$vector = self::factory()->attachment->create_object( 'a.svg', 0, array( 'post_mime_type' => 'image/svg+xml' ) );
+		$this->assertNull( wp_admin_app_get_file( get_post( $vector ) )['imageEditor'] );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+		$this->assertNull( wp_admin_app_get_file( get_post( $this->image_id ) )['imageEditor'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_prepare_media_library
+	 */
+	public function test_the_address_can_open_the_image_editor() {
+		update_user_option( get_current_user_id(), 'media_library_mode', 'grid' );
+		$_GET['mode']     = 'edit';
+		$_REQUEST['mode'] = 'edit';
+		$this->assertSame( 'grid', $this->read_library()[0]['mode'] );
+		$this->assertSame( 'edit', wp_admin_app_get_args()->mode );
+		$this->assertArrayNotHasKey( 'mode', $_REQUEST );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_filter_attachment_link
 	 */
 	public function test_only_links_to_files_in_the_admin_have_the_post_type() {

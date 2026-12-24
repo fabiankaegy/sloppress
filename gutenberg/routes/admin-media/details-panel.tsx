@@ -61,40 +61,46 @@ function getFields( { type, nonce }: FileData ): Field< FileData >[] {
  * The links of a file.
  *
  * @param props
- * @param props.file       The file.
- * @param props.isEditable Whether to link to its own screen.
+ * @param props.file        The file.
+ * @param props.isEditable  Whether to link to its own screen.
+ * @param props.onEditImage Opens the image editor.
  */
 export function FileLinks( {
-	file: { type, url, link, editUrl },
+	file: { url, link, editUrl, imageEditor },
 	isEditable,
+	onEditImage,
 }: {
 	file: FileData;
 	isEditable?: boolean;
+	onEditImage?: () => void;
 } ) {
-	const isImage = type === 'image';
 	return (
 		<div className="admin-app__file-links">
 			<WCButton variant="secondary" size="compact" href={ url } download>
 				{ __( 'Download' ) }
 			</WCButton>
-			{ isEditable && editUrl && (
+			{ imageEditor && onEditImage && (
 				<WCButton
 					variant="secondary"
 					size="compact"
-					href={ isImage ? `${ editUrl }&image-editor` : editUrl }
+					onClick={ onEditImage }
 				>
-					{ isImage ? __( 'Edit image' ) : __( 'Edit' ) }
+					{ __( 'Edit image' ) }
+				</WCButton>
+			) }
+			{ isEditable && editUrl && (
+				<WCButton variant="secondary" size="compact" href={ editUrl }>
+					{ __( 'Edit' ) }
 				</WCButton>
 			) }
 			<WCButton
 				variant="tertiary"
 				size="compact"
 				icon={ external }
+				label={ __( 'View' ) }
 				href={ link }
 				target="_blank"
-			>
-				{ __( 'View' ) }
-			</WCButton>
+			/>
 		</div>
 	);
 }
@@ -160,6 +166,7 @@ function RemoveButton( {
  * @param props.status         Whether the changes are saved.
  * @param props.hasFields      Whether plugins can have fields for it.
  * @param props.isOpen         Whether the panel shows.
+ * @param props.onEditImage    Opens the image editor.
  * @param props.onChange       Gets the changes.
  * @param props.onChangeFields Saves the fields of plugins. See `change` of `useAdminScreen()`.
  * @param props.onClose        Closes the panel.
@@ -171,6 +178,7 @@ export function DetailsPanel( {
 	status,
 	hasFields,
 	isOpen,
+	onEditImage,
 	onChange,
 	onChangeFields,
 	onClose,
@@ -181,6 +189,7 @@ export function DetailsPanel( {
 	status: SaveStatus;
 	hasFields: boolean;
 	isOpen: boolean;
+	onEditImage: () => void;
 	onChange: ( values: Partial< FileValues > ) => void;
 	onChangeFields: AdminScreenState[ 'change' ];
 	onClose: () => void;
@@ -256,7 +265,11 @@ export function DetailsPanel( {
 						<Preview file={ file } />
 						<div className="admin-app__details">
 							<FileUrl url={ file.url } />
-							<FileLinks file={ file } isEditable />
+							<FileLinks
+								file={ file }
+								isEditable
+								onEditImage={ onEditImage }
+							/>
 							<DataForm
 								data={ file }
 								fields={ fields }

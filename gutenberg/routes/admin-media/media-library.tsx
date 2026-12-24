@@ -2,7 +2,7 @@
 
 import { DropZone } from '@wordpress/components';
 import type { Field, SupportedLayouts, ViewTable } from '@wordpress/dataviews';
-import { useMemo, useState } from '@wordpress/element';
+import { useEffect, useMemo, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { drawerRight, upload as uploadIcon } from '@wordpress/icons';
 import {
@@ -23,6 +23,7 @@ import { ConfirmDialog } from '../admin-screen/confirm-dialog';
 import { DetailsPanel } from './details-panel';
 import { useFileInput } from './file-input';
 import { useMediaActions } from './media-actions';
+import { ImageEditorDialog } from './image-editor-dialog';
 import { LibraryThumbnail, OpenFile } from './thumbnail';
 import type { Library } from './types';
 import { UploadList } from './upload-list';
@@ -42,14 +43,20 @@ const GRID = {
 /**
  * Sets the file in the URL, which is the same as in the classic grid.
  *
- * @param id The ID of the file, if any.
+ * @param id        The ID of the file, if any.
+ * @param isEditing Whether the image editor is open.
  */
-function setItem( id?: string ) {
+function setItem( id?: string, isEditing = false ) {
 	const url = new URL( window.location.href );
 	if ( id ) {
 		url.searchParams.set( 'item', id );
 	} else {
 		url.searchParams.delete( 'item' );
+	}
+	if ( isEditing ) {
+		url.searchParams.set( 'mode', 'edit' );
+	} else {
+		url.searchParams.delete( 'mode' );
 	}
 	replaceAddress( url.href );
 }
@@ -114,7 +121,7 @@ export function MediaLibrary( {
 		reduceFile
 	);
 	const list = useMemo( (): List => {
-		const { item: _item, ...args } = state.list!.args;
+		const { item: _item, mode: _mode, ...args } = state.list!.args;
 		// Another page or view does not have the open file.
 		return { ...state.list!, args, perPages: media.perPages };
 	}, [ state.list, media.perPages ] );
@@ -196,6 +203,25 @@ export function MediaLibrary( {
 	const open = ( id: string ) => {
 		setOpenId( id );
 		showDetails( true, id );
+	};
+
+	// Not on the server, because a dialog needs the page.
+	const [ isEditing, setIsEditing ] = useState( false );
+	useEffect( () => {
+		setIsEditing( screen.args.mode === 'edit' );
+	}, [ screen ] );
+	const editImage = ( isOpen: boolean ) => {
+		saveNow();
+		setIsEditing( isOpen );
+		setItem( file?.id, isOpen );
+	};
+	const showImage = async ( message: string ) => {
+		setItem( file?.id );
+		await submit( async ( send ) => {
+			await send( window.location.href );
+			showMessage( message );
+		} );
+		setIsEditing( false );
 	};
 
 	const { uploads, upload, retry, dismiss } = useUploads(
@@ -283,6 +309,7 @@ export function MediaLibrary( {
 						status={ status }
 						hasFields={ media.hasFields }
 						isOpen={ hasDetails }
+						onEditImage={ () => editImage( true ) }
 						onChange={ ( values ) => change( file!, values ) }
 						onChangeFields={ admin.change }
 						onClose={ () => showDetails( false ) }
@@ -290,6 +317,15 @@ export function MediaLibrary( {
 				}
 			>
 				{ media.upload && <DropZone onFilesDrop={ upload } /> }
+				{ isEditing && file?.imageEditor && (
+					<ImageEditorDialog
+						key={ file.id }
+						file={ file }
+						onClose={ () => editImage( false ) }
+						onSave={ showImage }
+						onError={ showMessage }
+					/>
+				) }
 				{ isEmptying && (
 					<ConfirmDialog
 						title={ __( 'Empty Trash' ) }

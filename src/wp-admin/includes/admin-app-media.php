@@ -21,7 +21,11 @@ function wp_admin_app_prepare_media_library() {
 	if ( isset( $_GET['mode'] ) && in_array( $_GET['mode'], array( 'grid', 'list' ), true ) ) {
 		update_user_option( get_current_user_id(), 'media_library_mode', $_GET['mode'] );
 	}
-	unset( $_GET['mode'], $_REQUEST['mode'] );
+	// The classic grid opens the image editor for the current file with this one.
+	if ( 'edit' !== ( $_GET['mode'] ?? '' ) ) {
+		unset( $_GET['mode'] );
+	}
+	unset( $_REQUEST['mode'] );
 
 	// The type of the files is a filter in the app, and not a view. So it also works in the other views.
 	$filter = $_GET['attachment-filter'] ?? '';
@@ -130,6 +134,34 @@ function wp_admin_app_get_file( $post ) {
 		'author'      => (string) get_the_author_meta( 'display_name', (int) $post->post_author ),
 		'editUrl'     => $can_edit ? (string) get_edit_post_link( $post->ID, 'raw' ) : '',
 		'nonce'       => $can_edit ? wp_create_nonce( "update-post_{$post->ID}" ) : '',
+		'imageEditor' => $can_edit ? wp_admin_app_get_image_editor( $post, $filename ) : null,
+	);
+}
+
+/**
+ * Returns what the app needs to edit an image.
+ *
+ * @param WP_Post $post     The attachment.
+ * @param string  $filename The name of its file.
+ * @return array|null The `nonce`, and `canRestore` when there is an original to go back to. Null when it is not an
+ *                    image, or the server can not change it.
+ */
+function wp_admin_app_get_image_editor( $post, $filename ) {
+	static $supported = array();
+
+	$type = $post->post_mime_type;
+	if ( ! wp_attachment_is_image( $post ) ) {
+		return null;
+	}
+	// The library asks for each file.
+	$supported[ $type ] ??= wp_image_editor_supports( array( 'mime_type' => $type ) );
+	if ( ! $supported[ $type ] ) {
+		return null;
+	}
+	$backups = get_post_meta( $post->ID, '_wp_attachment_backup_sizes', true );
+	return array(
+		'nonce'      => wp_create_nonce( "image_editor-{$post->ID}" ),
+		'canRestore' => isset( $backups['full-orig']['file'] ) && $filename !== $backups['full-orig']['file'],
 	);
 }
 
@@ -410,7 +442,6 @@ function wp_admin_app_read_file_form( $body ) {
 	// The app has to know that the answer is one of its screens.
 	$form->setAttribute( 'action', 'post.php?post_type=attachment' );
 
-	$is_image = wp_attachment_is_image( $post );
 	$controls = array(
 		array( '#title', 'text', __( 'Title' ) ),
 		array( '#attachment_alt', 'textarea', __( 'Alternative text' ) ),
@@ -504,21 +535,19 @@ function wp_admin_app_read_file_form( $body ) {
 		'label' => WP_Admin_App_Screen::get_text( $delete ),
 		'url'   => $delete->getAttribute( 'href' ),
 	) : null;
-	$nonce  = $form->querySelector( '[id^="imgedit-open-btn"]' ) ? wp_create_nonce( "image_editor-{$post->ID}" ) : null;
+	$file   = wp_admin_app_get_file( $post );
+	if ( ! $form->querySelector( '[id^="imgedit-open-btn"]' ) ) {
+		$file['imageEditor'] = null;
+	}
 
 	wp_admin_app_remove_file_controls( $form );
-	$backups = get_post_meta( $post->ID, '_wp_attachment_backup_sizes', true );
 	return array(
-		'kind'        => 'file',
-		'file'        => wp_admin_app_get_file( $post ),
-		'fields'      => $fields,
-		'facts'       => $facts,
-		'delete'      => $delete,
-		'imageEditor' => $is_image && $nonce ? array(
-			'nonce'      => $nonce,
-			'canRestore' => isset( $backups['full-orig']['file'] ) && wp_basename( (string) get_attached_file( $post->ID ) ) !== $backups['full-orig']['file'],
-		) : null,
-		'hasMore'     => (bool) $form->querySelector( '.compat-attachment-fields, .postbox:not(.hide-if-js), #post-body-content :is(input:not([type="hidden"]), select, textarea, p, a, img)' ),
+		'kind'    => 'file',
+		'file'    => $file,
+		'fields'  => $fields,
+		'facts'   => $facts,
+		'delete'  => $delete,
+		'hasMore' => (bool) $form->querySelector( '.compat-attachment-fields, .postbox:not(.hide-if-js), #post-body-content :is(input:not([type="hidden"]), select, textarea, p, a, img)' ),
 	);
 }
 

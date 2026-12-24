@@ -305,9 +305,66 @@ function wp_admin_app_init( $props, $classic_url = '' ) {
 /**
  * Prints the classes of the body for the app, before scripts add more. When another
  * screen opens, the app replaces them.
+ *
+ * The class `wp-admin-app-page` is for styles of what comes before the app in the page, such as the bar of a plugin.
  */
 function wp_admin_app_print_start_script() {
-	wp_print_inline_script_tag( 'window.wpAdminAppPage = { bodyClass: document.body.className };', array( 'id' => 'wp-admin-app-start' ) );
+	wp_print_inline_script_tag( 'window.wpAdminAppPage = { bodyClass: document.body.className }; document.documentElement.classList.add( "wp-admin-app-page" );', array( 'id' => 'wp-admin-app-start' ) );
+}
+
+/**
+ * Prints the script that measures what is around the app: the height of what plugins print above it, and of the
+ * admin menu. The styles need both to fit the app into the window, and CSS can not know them.
+ *
+ * Many plugins print it with a script, after the first paint. So that the screen does not move then, it has the
+ * room from the last time until the page is ready.
+ */
+function wp_admin_app_print_layout_script() {
+	$script = <<<'JS'
+	( ( { documentElement: root } ) => {
+		const parents = [ 'wpcontent', 'wpbody-content' ].map( ( id ) => document.getElementById( id ) );
+		const menu = document.getElementById( 'adminmenuwrap' );
+		const key = `wpAdminAppTop ${ window.typenow || window.pagenow }`;
+		let reserved = 0;
+		let used = 0;
+		try {
+			reserved = Number( localStorage.getItem( key ) );
+			window.addEventListener( 'pagehide', () => localStorage.setItem( key, used ) );
+		} catch {
+			// The screen moves then.
+		}
+		const update = () => {
+			const app = document.getElementById( 'wp-admin-app' );
+			const place = document.getElementById( 'wp-admin-app-place' );
+			place.style.minHeight = '';
+			const bounds = ( app ?? place ).getBoundingClientRect();
+			used = Math.max( 0, ( app ? bounds.top : bounds.bottom ) - document.getElementById( 'wpwrap' ).getBoundingClientRect().top );
+			if ( reserved > used ) {
+				place.style.minHeight = `${ reserved - used }px`;
+			}
+			root.style.setProperty( '--wp-admin-app-top', `${ Math.max( reserved, used ) }px` );
+			root.style.setProperty( '--wp-admin-app-menu', `${ menu?.offsetHeight ?? 0 }px` );
+		};
+		const sizes = new ResizeObserver( update );
+		const observe = () => {
+			sizes.disconnect();
+			for ( const element of [ menu, ...parents.flatMap( ( { children } ) => [ ...children ] ) ] ) {
+				if ( element && ! element.matches( '#wpadminbar, #wpbody, #wp-admin-app, script' ) ) {
+					sizes.observe( element );
+				}
+			}
+		};
+		const children = new MutationObserver( observe );
+		parents.forEach( ( parent ) => children.observe( parent, { childList: true } ) );
+		observe();
+		update();
+		window.addEventListener( 'load', () => setTimeout( () => {
+			reserved = 0;
+			update();
+		}, 2000 ) );
+	} )( document );
+	JS;
+	wp_print_inline_script_tag( $script, array( 'id' => 'wp-admin-app-layout' ) );
 }
 
 /**
@@ -349,6 +406,12 @@ function wp_admin_app_print_page_data() {
 				return parent.firstChild;
 			}
 		);
+		page.surroundings = {};
+		for ( const id of [ 'wpcontent', 'wpbody-content' ] ) {
+			page.surroundings[ id ] = Array.from(
+				document.getElementById( id ).children
+			).filter( ( element ) => ! element.matches( '#wpadminbar, #wpbody, #wp-admin-app, #screen-meta, #screen-meta-links, .clear, script, noscript, style, link' ) ).map( ( element ) => element.cloneNode( true ) );
+		}
 		page.styles = new Set( document.querySelectorAll( 'style, link[rel="stylesheet"]' ) );
 		page.parts = {};
 		page.elements = new WeakMap();
@@ -423,6 +486,12 @@ function wp_admin_app_open( $props, $classic_url, $kind = 'list', $has_html = fa
 	// The first paint needs the styles of the components, which are only known now.
 	wp_styles()->do_items( array_diff( wp_styles()->queue, $styles ) );
 	$position = strpos( $html, '>', strpos( $html, $notices ) ) + 1;
+	/*
+	 * Scripts of plugins look for this element, and add their own next to it or in it. The one of a classic screen
+	 * has the content, which React has here. So this is outside of what React knows.
+	 */
+	echo '<div class="wrap" id="wp-admin-app-place"></div>';
+	wp_admin_app_print_layout_script();
 	echo '<div id="wp-admin-app" data-kind="', esc_attr( $kind ), $has_html ? '" data-has-html>' : '">', substr( $html, 0, $position ); // phpcs:ignore WordPress.Security.EscapeOutput -- React escapes it.
 	return substr( $html, $position ) . '</div>';
 }

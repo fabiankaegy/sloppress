@@ -18,9 +18,9 @@ function getHtml( { head = '', footer = '', type = 'page' } = {} ) {
 	${ head }
 </head>
 <body class="wp-admin no-js post-type-${ type }">
-<div id="wpwrap"><div id="wpcontent"><div id="wpbody-content">
+<div id="wpwrap"><div id="wpcontent"><div id="wpbody"><div id="wpbody-content">
 	<div id="wp-admin-app" data-kind="list"><div id="wp-admin-app-notices"><div class="notice">About ${ type }s</div></div></div>
-</div></div></div>
+</div></div></div></div>
 ${ footer }
 </body></html>`;
 }
@@ -104,6 +104,36 @@ describe( 'the document of an admin screen', () => {
 		).toHaveTextContent( 'About pages' );
 		// The way back shows the notices as they were.
 		expect( previous.notices[ 0 ] ).toHaveTextContent( 'About posts' );
+	} );
+
+	it( 'replaces what plugins print next to the app, with what their scripts added', () => {
+		const getScreen = ( bar: string ) =>
+			readScreen(
+				parseScreen(
+					getHtml().replace(
+						'<div id="wpcontent">',
+						`<div id="wpcontent">${ bar }<script></script>`
+					)
+				)
+			)!;
+		document.body.insertAdjacentHTML(
+			'beforeend',
+			`<div id="${ id }"><div id="wpcontent"><p>Shop</p><p>Added</p><div id="wpbody"></div></div></div>`
+		);
+		window.wpAdminAppPage = { elements: new WeakMap() } as any;
+		const content = document.getElementById( 'wpcontent' );
+
+		// The scripts of a screen that the app draws may not run again.
+		showScreen( getScreen( '<p>Shop</p>' ), getScreen( '<p>Shop</p>' ) );
+		expect( content ).toHaveTextContent( 'ShopAdded' );
+
+		showScreen( getScreen( '<p>Blog</p>' ), getScreen( '<p>Shop</p>' ) );
+		expect( content?.innerHTML ).toBe(
+			'<p>Blog</p><div id="wpbody"></div>'
+		);
+
+		showScreen( getScreen( '' ), getScreen( '<p>Blog</p>' ) );
+		expect( content?.innerHTML ).toBe( '<div id="wpbody"></div>' );
 	} );
 
 	it( 'turns the styles of scripts on again, and leaves those of the server alone', () => {
