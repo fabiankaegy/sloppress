@@ -180,7 +180,7 @@ test.describe( 'Lists of posts with a table of a plugin in the admin app', () =>
 		await page
 			.getByRole( 'alertdialog' )
 			.or( page.getByRole( 'dialog' ) )
-			.getByRole( 'button', { name: /Empty Trash|Delete/ } )
+			.getByRole( 'button', { name: /Empty trash|Delete/ } )
 			.click();
 		await expect( row( page, 'Assam' ) ).toHaveCount( 0 );
 		await expectSamePage();
