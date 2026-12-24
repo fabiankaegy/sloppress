@@ -32,26 +32,44 @@ export function getPostField( field: Field< Values > ): Field< Values > {
 		};
 	}
 	if ( type === 'array' && elements && ! id.startsWith( 'meta.' ) ) {
-		// The control only accepts strings, and terms have numbers.
+		// The control searches in the values, so it gets the names of the terms and not their IDs.
+		// A taxonomy without a fixed list has names already.
+		const hasIds = typeof elements[ 0 ]?.value === 'number';
+		const names = new Map< string, string | number >();
+		for ( const { value, label } of elements ) {
+			names.set(
+				names.has( label ) ? `${ label } (${ value })` : label,
+				value
+			);
+		}
+		const labels = new Map(
+			Array.from( names, ( [ name, value ] ) => [ value, name ] )
+		);
 		const getValue = ( { item }: { item: Values } ): string[] =>
-			( item[ id ] ?? [] ).map( String );
+			( item[ id ] ?? [] ).map(
+				( value: string | number ) =>
+					labels.get( value ) ?? String( value )
+			);
 		return {
 			...field,
-			elements: elements.map( ( { value, label } ) => ( {
-				value: String( value ),
-				label,
+			elements: Array.from( names.keys(), ( name ) => ( {
+				value: name,
+				label: name,
 			} ) ),
 			getValue,
-			setValue: ( { value } ) => ( { [ id ]: value.map( Number ) } ),
-			render: ( { item } ) => {
-				const value = getValue( { item } );
-				return elements
-					.filter( ( element ) =>
-						value.includes( String( element.value ) )
-					)
-					.map( ( { label } ) => label )
-					.join( ', ' );
-			},
+			setValue: ( { item, value } ) => ( {
+				[ id ]: value.flatMap( ( name: string ) => {
+					// A term that the post has already can be missing in the list. Others have to exist.
+					const known =
+						names.get( name ) ??
+						( item[ id ] ?? [] ).find(
+							( current: string | number ) =>
+								String( current ) === name
+						);
+					return known ?? ( hasIds ? [] : name );
+				} ),
+			} ),
+			render: ( { item } ) => getValue( { item } ).join( ', ' ),
 		};
 	}
 	return field;

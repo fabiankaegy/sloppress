@@ -142,6 +142,12 @@
 		padding-inline: 0;
 	}
 
+	/* The classic screen has it on a gray page, and not in a card. */
+	#wp-content-editor-tools {
+		padding-top: 0;
+		background: var(--wpds-color-background-surface-neutral-strong);
+	}
+
 	.wp-editor-container {
 		border-color: var(--wpds-color-stroke-interactive-neutral);
 	}
@@ -156,6 +162,11 @@
 	background: none;
 	color: var(--wpds-color-foreground-content-neutral-weak);
 	font-size: var(--wpds-typography-font-size-sm);
+}
+
+/* People only see it when a plugin adds something, such as a button that writes the title. */
+.admin-post-form__content .dataforms-layouts-regular__field:has(> .admin-post-form__classic-values):not(:has(.admin-post-form__classic-values > * > :not([type="hidden"], [hidden], script, style))) {
+	display: none;
 }
 
 #poststuff .dataforms-record__main > .admin-post-form__boxes {

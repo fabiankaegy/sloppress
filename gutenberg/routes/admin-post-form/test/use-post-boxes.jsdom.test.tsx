@@ -1,6 +1,7 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useRef } from '@wordpress/element';
+import { ClassicValues } from '../classic-values';
 import { usePostBoxes } from '../use-post-boxes';
 
 const showMessage = vi.hoisted( () => vi.fn() );
@@ -34,6 +35,7 @@ const BOXES = {
 
 const ITEM = {
 	title: 'The Blue Room',
+	content: '',
 	slug: 'blue-room',
 	author: 3,
 	comment_status: 'open',
@@ -54,6 +56,7 @@ function setUpBoxes(
 	const result: { current: Boxes | null } = { current: null };
 	const onSubmit = vi.fn();
 	const getSaved = vi.fn();
+	const onChange = vi.fn();
 	function Form() {
 		const formRef = useRef< HTMLFormElement >( null );
 		result.current = usePostBoxes(
@@ -73,6 +76,7 @@ function setUpBoxes(
 			<form { ...attributes } ref={ formRef }>
 				<input aria-label="Title" />
 				{ header }
+				<ClassicValues data={ ITEM } onChange={ onChange } />
 				{ children }
 				{ aside }
 				<button type="submit" id="publish">
@@ -85,6 +89,7 @@ function setUpBoxes(
 	return {
 		result: result as { current: Boxes },
 		onSubmit,
+		onChange,
 		getSaved,
 		view,
 	};
@@ -338,4 +343,33 @@ it( 'closes the boxes while someone else edits the post', () => {
 	expect( isClosed( 'Lender' ) ).toBe( true );
 	expect( isClosed( 'On display' ) ).toBe( true );
 	expect( isClosed( 'Title' ) ).toBe( false );
+} );
+
+it( 'puts the title into the form that a button of a plugin writes', () => {
+	const { result, onChange } = setUpBoxes();
+	// eslint-disable-next-line testing-library/no-node-access -- Plugins find it like this, and it is hidden.
+	const title = document.querySelector< HTMLInputElement >( '#title' )!;
+	const button = document.createElement( 'button' );
+	button.type = 'button';
+	button.textContent = 'Generate';
+	button.addEventListener( 'click', () => ( title.value = 'SPRING-7' ) );
+	title.after( button );
+	expect( result.current.getTexts() ).toEqual( {} );
+
+	fireEvent.click( screen.getByRole( 'button', { name: 'Generate' } ) );
+	expect( onChange ).toHaveBeenCalledWith( { title: 'SPRING-7' } );
+	// Also when the plugin asks a server first, and writes it later.
+	expect( result.current.getTexts() ).toEqual( { title: 'SPRING-7' } );
+} );
+
+it( 'sends a text of a plugin that the post type does not have', async () => {
+	const bodies = mockServer( '{"savedUrl":"http:\\/\\/localhost\\/#saved"}' );
+	const { result } = setUpBoxes(
+		{},
+		{ top: '<textarea name="excerpt">For spring</textarea>' }
+	);
+	await act( () =>
+		result.current.read( {} ).save( { content: 'Post updated.' }, true )
+	);
+	expect( bodies[ 0 ].get( 'excerpt' ) ).toBe( 'For spring' );
 } );

@@ -16,6 +16,7 @@ import {
 	type Message,
 } from '@wordpress/routes-admin-app';
 import type { RefObject } from 'react';
+import { ClassicValues, getClassicTitle } from './classic-values';
 import { BOXES_CLASS } from './content-control';
 import { followBoxes, normalize } from './refresh-boxes';
 import type { PostBoxes, SavedBoxes, SavedPost, Values } from './types';
@@ -29,57 +30,11 @@ const CLASSIC_FORM = {
 	encType: 'multipart/form-data',
 };
 
-/** Where the classic screen has the title, the excerpt and the slug. */
-const CLASSIC_TITLE = { id: 'title', name: 'post_title', type: 'hidden' };
-const CLASSIC_EXCERPT = { id: 'excerpt', name: 'excerpt', type: 'hidden' };
-const CLASSIC_SLUG = { id: 'post_name', name: 'post_name', type: 'hidden' };
-const CLASSIC_SLUG_TEXTS = [ 'editable-post-name', 'editable-post-name-full' ];
-
 /** The browser changes the line breaks of what it sends, so these are only sent when they are different. */
 const LONG_TEXTS = [ 'content', 'excerpt' ];
 
 /** The names of the buttons that change the status on the classic screen. */
 const STATUS_BUTTONS = [ 'publish', 'saveasdraft', 'saveasprivate' ];
-
-/**
- * What the form has, for the scripts of the classic screen, which make autosaves from it, and of
- * plugins. These can also write to the input of the slug. It is saved with the boxes then.
- *
- * @param props
- * @param props.item         The post.
- * @param props.pluginFields The fields that are in the box of a plugin.
- */
-function ClassicValues( {
-	item: { title, excerpt, slug = '' },
-	pluginFields,
-}: {
-	item: Values;
-	pluginFields: string[];
-} ) {
-	const titleRef = useRef< HTMLInputElement >( null );
-	useEffect( () => {
-		titleRef.current?.dispatchEvent(
-			new window.Event( 'input', { bubbles: true } )
-		);
-	}, [ title ] );
-	return (
-		<div hidden>
-			{ title !== undefined && (
-				<input ref={ titleRef } { ...CLASSIC_TITLE } value={ title } />
-			) }
-			{ excerpt !== undefined && ! pluginFields.includes( 'excerpt' ) && (
-				<input { ...CLASSIC_EXCERPT } value={ excerpt } />
-			) }
-			<input { ...CLASSIC_SLUG } value={ slug } />
-			{ CLASSIC_SLUG_TEXTS.map( ( id ) => (
-				// A script can replace the text, so React adds a new one.
-				<span key={ id + slug } id={ id }>
-					{ slug }
-				</span>
-			) ) }
-		</div>
-	);
-}
 
 /** TinyMCE, which only is on the page when a box has an editor. */
 interface TinyMce {
@@ -404,10 +359,9 @@ export function usePostBoxes(
 			header: (
 				<>
 					{ getPart( 'hidden' ) }
-					<ClassicValues
-						item={ item }
-						pluginFields={ boxes.pluginFields }
-					/>
+					{ item.title === undefined && (
+						<ClassicValues data={ item } />
+					) }
 					{ getPart( 'top' ) }
 				</>
 			),
@@ -429,6 +383,11 @@ export function usePostBoxes(
 		getTexts(): Values {
 			const content = getChangedContent( formRef.current );
 			const texts: Values = content === undefined ? {} : { content };
+			// A plugin can write into it at any time.
+			const title = getClassicTitle( formRef.current );
+			if ( title !== undefined && title !== item.title ) {
+				texts.title = title;
+			}
 			if (
 				boxes.pluginFields.includes( 'excerpt' ) &&
 				item.excerpt !== undefined
@@ -470,6 +429,8 @@ export function usePostBoxes(
 			const body = getBody( changes );
 			for ( const id of LONG_TEXTS ) {
 				if (
+					// A plugin can have a text that the post type does not support.
+					id in item &&
 					! ( id in changes ) &&
 					! boxes.pluginFields.includes( id )
 				) {

@@ -818,6 +818,9 @@ A post type without `editor` support has no content to write, only fields. Its p
 - Plugins also have callbacks for post types that are not theirs, which print nothing, hidden inputs or an empty element. So what the callbacks print decides whether there is something to show.
 - The markup of a box belongs to its plugin, and React only adds it. The fields and the boxes are in one form with the names of the classic one, `#post` in `#poststuff`, because scripts and styles look for these. The fields are saved first, and then the boxes with the request to `post.php` that the block editor sends too. When a plugin refuses it, a message says that the fields are saved and the boxes are not.
 - With boxes, a save is for plugins the same as on the classic screen. The buttons are `#publish` and `#save-post`, and send the form, so that a plugin can stop its `submit` event, for example to check required fields first. After a save, the boxes show what the server has, without a new page: `refresh-boxes.ts` updates the values, texts and attributes that the server changed. The page only loads again when the server has other inputs than the page, such as rows that have an ID by now, because the next save would add them twice, or when a plugin has stopped a save on this page, because many only check their fields once for each page. One save makes one revision: when saving the fields made none, the boxes are saved without `meta-box-loader`, because plugins can write their values into the last revision then. The form also has the title and the slug in the inputs of the classic screen, which plugins read and write.
+- A plugin can put a button next to `#title`, as on the classic screen, for example to generate a code. It shows below the title, and what it writes into `#title` is in the form after the click.
+- When a plugin removed the box with the publish button (`submitdiv`), it has its own way to save, so the classic screen stays.
+- A plugin can print a field that the post type does not support, such as `excerpt`. It is saved with the boxes.
 - An error in a box, or an element that it does not close, stays in the box.
 - There is no code for one plugin. A script that checks a box stops `submit`, as on the classic screen, and scrolls to the problem itself.
 - The notices of plugins are after a `.wp-header-end`, as on the classic screen, because plugins can hide the ones that `common.js` does not move there.
@@ -833,7 +836,7 @@ A post type without `editor` support has no content to write, only fields. Its p
 
 **PHP:** `src/wp-includes/post-form.php` has the fields and the form, and `view-config.php` calls it in two lines. `src/wp-admin/includes/admin-app-post-form.php` has the screen, saving and the lock, and `admin-app-post-boxes.php` the boxes. In `class-wp-rest-meta-fields.php`, `null` is accepted for a field without a stored value.
 
-**JavaScript:** `gutenberg/routes/admin-post-form/`. `usePostForm()` has the form, its buttons and its state, without a place on the screen. `usePostBoxes()` has the boxes, and `RecordForm` places for them. `AdminScreen` has the property `header`, for breadcrumbs, badges and buttons of its own. In DataViews, `compact` also works for the `date` control. A `Breadcrumb` of `@wordpress/ui` shows its first items again when there is space.
+**JavaScript:** `gutenberg/routes/admin-post-form/`. `usePostForm()` has the form, its buttons and its state, without a place on the screen. `usePostBoxes()` has the boxes, and `RecordForm` places for them. `classic-values.tsx` has the inputs of the classic screen. `AdminScreen` has the property `header`, for breadcrumbs, badges and buttons of its own. In DataViews, `compact` also works for the `date` control. A `Breadcrumb` of `@wordpress/ui` shows its first items again when there is space.
 
 **When syncing:** If core adds a meta box or a callback to the classic screen, add it to the lists in `_wp_get_replaced_post_boxes()` and `_wp_get_plugin_output()`. Otherwise the form of every post type has that box, and no list has a form next to it.
 
@@ -843,7 +846,7 @@ A post type without `editor` support has no content to write, only fields. Its p
 
 **Intent:** A post type that has content, but not the block editor, gets the same form: a product of WooCommerce, or a post type of a plugin that turns the block editor off. The content is in the real classic editor, so everything that plugins add to it works.
 
-- It is for post types with `show_in_rest`. Posts and pages still have the classic screen when the block editor is off, because the form does not have all of their boxes yet. When a user can choose the editor, `use_block_editor_for_post` decides for each post.
+- It is also for post types that are not in the REST API, see below. Posts and pages still have the classic screen when the block editor is off, because the form does not have all of their boxes yet. When a user can choose the editor, `use_block_editor_for_post` decides for each post.
 - The editor is printed by `wp_editor()`, in the card with the title, between `edit_form_after_title` and `edit_form_after_editor`. Its scripts only load when there is content.
 - The content is saved with the fields, and not with the boxes after them. Otherwise, a post would be published without its content for a moment, and plugins send emails then.
 - Content that nobody changed is not sent. The editor cleans up what it shows, and the browser changes the line breaks, so that would change content that is made of blocks.
@@ -858,6 +861,26 @@ A post type without `editor` support has no content to write, only fields. Its p
 **When syncing:** If core adds something to `edit-form-advanced.php` around the content, look whether `wp_admin_app_add_post_boxes()` needs it. The button for the preview must not have the ID `post-preview`, because `post.js` would send the form and save the post.
 
 **Tests:** `tests/e2e/specs/admin-app-post-content.test.js`, `tests/phpunit/tests/admin/wpAdminAppPostContent.php`, and `gutenberg/routes/admin-post-form/test/`.
+
+### Edit posts that are not in the REST API in a form
+
+**Intent:** Many plugins register a post type without `show_in_rest`. Its posts get the same form as all others, and nothing about them gets public.
+
+- There is one way to save. The form uses the posts controller of the REST API, in a server object of its own that only this request has. The routes that everybody can request do not change. The checks are the ones of the API, and match those of the classic screen: a test saves with both, for each role, and compares the rows.
+- Plugins get the hooks of a save, as always, and the ones of the REST API too, such as `rest_prepare_{$post_type}`.
+- A taxonomy without `show_in_rest` has a field as well. The terms are saved together with the post by the callback of the classic meta box, so `save_post` has them, and when the API refuses the post, they are not saved either. People choose from a list, or write new names, as in the box that the taxonomy would have.
+- Drafts, previews, autosaves and revisions work.
+- Only people who can publish have the field for a password. The REST API does not check that, but the classic screens do.
+- The list of these posts is still made from the classic table, so it has no form next to it.
+- In every form, the control for terms searches in their names, and people can type them.
+
+**PHP:** `src/wp-admin/includes/admin-app-private-posts.php`. The fields of core are registered for each post type with a screen, in `gutenberg/packages/core-fields/src/index.php`. The REST endpoints for fields and views refuse post types that are not in the API.
+
+**JavaScript:** `getPostField()` in `gutenberg/routes/admin-post-form/fields.ts` has the names of the terms.
+
+**When syncing:** If `WP_REST_Posts_Controller` gets another check for `show_in_rest`, look whether the subclass in `_wp_admin_app_get_private_server()` needs it.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminAppPrivatePosts.php`, `tests/e2e/specs/admin-app-private-posts.test.js`, and `fields.jsdom.test.ts` in `gutenberg/routes/admin-post-form/test/`.
 
 ### Edit posts without content next to their list
 

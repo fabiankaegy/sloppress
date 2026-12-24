@@ -104,7 +104,10 @@ function wp_admin_app_get_quick_edit_fields( $post_type, $ids ) {
 			)
 		);
 	}
-	if ( isset( $fields['password'] ) ) {
+	if ( ! current_user_can( $type->cap->publish_posts ) ) {
+		// They can not protect a post on the classic screens either.
+		unset( $fields['password'] );
+	} elseif ( isset( $fields['password'] ) ) {
 		$fields['password']['visibleWhen'] = array(
 			'field'    => 'status',
 			'operator' => 'isNot',
