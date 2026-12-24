@@ -151,6 +151,8 @@
 
 .dataviews-title-field--clickable {
 	cursor: var(--wpds-cursor-control);
+	// The styles of the admin underline links.
+	text-decoration: none;
 	color: var(--wpds-color-foreground-interactive-neutral);
 	&:hover {
 		color: var(--wpds-color-foreground-interactive-neutral-active);

@@ -5,8 +5,11 @@ import {
 	findUnknownScript,
 	getPreloads,
 	parseScreen,
+	placeContent,
 	readScreen,
+	releaseListeners,
 	rememberInlineScripts,
+	rememberScripts,
 	showScreen,
 	updateSettingsTime,
 	type ScreenDocument,
@@ -37,6 +40,22 @@ const PAGES_KEY = 'wpAdminAppPages';
 /** A screen of the app, such as `/edit.php?post_type=page`, and its document. */
 export interface Screen extends ScreenDocument {
 	name: string;
+	/**
+	 * Sends a request that changes something, such as a form or the link of an
+	 * action, and shows the screen that WordPress answers with.
+	 *
+	 * @param url  The URL.
+	 * @param init The method and body of the request.
+	 * @return The notices of the answer.
+	 */
+	submit: ( url: string, init?: RequestInit ) => Promise< HTMLElement >;
+	/**
+	 * Opens the link of a click, if it leads to a screen of the app. The app does
+	 * this by itself, unless a component stops the event.
+	 *
+	 * @param event The click.
+	 */
+	openLink: ( event: MouseEvent ) => void;
 }
 
 interface Request {
@@ -47,12 +66,26 @@ interface Request {
 
 /** The screens that opened before, or the current one. They show right away. */
 const visited = new Map< string, Screen >();
+
+/** How many screens stay in memory. */
+const MAX_VISITED = 30;
+
 const requests = new Map< string, Request >();
 const preloads = new Set<
 	ReturnType< typeof apiFetch.createPreloadingMiddleware >
 >();
 
-let refreshApp = () => {};
+/** What the screens need from the app. */
+interface App {
+	/** Loads the routes again, when there is a new version of the current screen. */
+	refresh: () => void;
+	/** Opens a URL below the admin. */
+	open: ( url: string ) => void;
+	/** Opens the link of a click, if it leads to a screen of the app. */
+	openLink: ( event: MouseEvent ) => void;
+}
+
+let app: App | undefined;
 
 /** The screen that the page is on. */
 let currentScreen: Screen | undefined;
@@ -100,9 +133,57 @@ function loadPageFrom( screen: string, reason: string ): Promise< never > {
 	}
 	// eslint-disable-next-line no-console
 	console.info(
-		`The admin app loads the page of ${ screen }, because of a script that may not work without it: ${ reason }`
+		`The admin app loads the page of ${ screen }, because of a script: ${ reason }`
 	);
 	return loadPage();
+}
+
+function getFile( name: string ) {
+	return name.split( '?' )[ 0 ];
+}
+
+function createScreen( name: string, content: ScreenDocument ): Screen {
+	return {
+		...content,
+		name,
+		submit,
+		openLink: ( event ) => app?.openLink( event ),
+	};
+}
+
+function keepScreen( screen: Screen ) {
+	visited.delete( screen.name );
+	visited.set( screen.name, screen );
+	if ( visited.size > MAX_VISITED ) {
+		visited.delete( visited.keys().next().value as string );
+	}
+}
+
+/**
+ * Checks whether a screen can show again as it was. A form can not: it would have
+ * what the user typed before, and maybe values that changed since then.
+ *
+ * @param screen The screen.
+ * @return Whether the screen is a list, or draws itself.
+ */
+function isReusable( screen: ScreenDocument ) {
+	const { content } = screen;
+	const list = content?.querySelector( '.wp-list-table' );
+	return (
+		! content || ( !! list && ! list.closest( 'form:has(.form-table)' ) )
+	);
+}
+
+function getAssets( screen: Screen ) {
+	if ( ! screen.document ) {
+		return Promise.resolve( true );
+	}
+	placeContent( screen );
+	rememberScripts( screen, getFile( screen.name ) );
+	return addAssets(
+		screen.document,
+		isReusable( screen ) ? undefined : screen.content
+	);
 }
 
 function isFresh( { time }: Request ) {
@@ -133,7 +214,7 @@ function requestScreen(
 				setTimeout( () => preloads.delete( preload ), PRELOAD_TIME );
 			}
 			const content = readScreen( source );
-			return content && { name: screen, ...content };
+			return content && createScreen( screen, content );
 		} );
 	const newRequest = { time: Date.now(), isLoaded: false, response };
 	response.then(
@@ -156,9 +237,10 @@ function start() {
 	const name = getScreen(
 		pathname.slice( settings.basePath.length ) + search
 	);
-	currentScreen = { name, ...content };
-	visited.set( name, currentScreen );
+	currentScreen = createScreen( name, content );
+	keepScreen( currentScreen );
 	rememberInlineScripts();
+	rememberScripts( currentScreen, getFile( name ) );
 
 	apiFetch.use( ( options, next ) => {
 		if (
@@ -203,7 +285,12 @@ export async function loadScreen(
 		return loadPage();
 	}
 
-	const known = visited.get( name );
+	const last = visited.get( name );
+	const known =
+		last &&
+		( last === currentScreen || last === submitted || isReusable( last ) )
+			? last
+			: undefined;
 	if ( isNavigation ) {
 		const isReady = known || requests.get( name )?.isLoaded;
 		window.wpAdminAppSnapshot?.open( isReady ? undefined : name );
@@ -237,20 +324,110 @@ export async function loadScreen(
 	if ( script ) {
 		return loadPageFrom( name, script );
 	}
-	if ( ! ( await addAssets( screen.document ) ) ) {
-		return loadPageFrom( name, 'it waits for the page to load' );
+	if ( ! ( await getAssets( screen ) ) ) {
+		return loadPageFrom( name, 'it already ran on this page' );
 	}
-	visited.set( name, screen );
+	keepScreen( screen );
+	if ( ! isReusable( screen ) ) {
+		// The next visit gets a new one.
+		requests.delete( name );
+	}
 	return screen;
 }
 
 /**
- * Sets what to do when there is a new version of the current screen.
+ * Requests the document of a screen before it opens.
  *
- * @param callback Loads the routes again.
+ * @param name The name of the screen.
+ * @return Whether the page has the scripts that the modules of its route need.
  */
-export function onRefresh( callback: () => void ) {
-	refreshApp = callback;
+export async function preloadScreen( name: string ): Promise< boolean > {
+	const screen = await loadScreen( name, false );
+	return Array.from(
+		screen?.document?.querySelectorAll( 'script[id][src]' ) ?? []
+	).every( ( { id } ) => document.getElementById( id ) );
+}
+
+/**
+ * Connects the screens to the app that shows them.
+ *
+ * @param newApp The app.
+ */
+export function connectApp( newApp: App ) {
+	app = newApp;
+}
+
+/** The screen that answers the last request of `submit()`. */
+let submitted: Screen | undefined;
+
+async function submit(
+	url: string,
+	init: RequestInit = {}
+): Promise< HTMLElement > {
+	if ( ! settings || ! currentScreen ) {
+		throw new Error( 'The app does not show a screen.' );
+	}
+	const response = await window.fetch( url, {
+		credentials: 'same-origin',
+		...init,
+	} );
+	const html = await response.text();
+	const source = parseScreen( html );
+	const content = response.ok ? readScreen( source ) : undefined;
+
+	// Everything can be different now.
+	requests.clear();
+	visited.clear();
+
+	const target = new URL( response.url );
+	const name =
+		target.pathname.slice( settings.basePath.length ) + target.search;
+	if ( ! content || ! settings.files[ getFile( name ) ] ) {
+		if ( response.redirected ) {
+			window.location.assign( response.url );
+			return new Promise( () => {} );
+		}
+		// Such as an error of `wp_die()`.
+		throw new Error(
+			source
+				.querySelector(
+					'.wp-die-message, #wpbody-content .error, #error-page'
+				)
+				?.textContent?.trim() || response.statusText
+		);
+	}
+
+	updateSettingsTime( source );
+	for ( const arg of settings.removableArgs ) {
+		target.searchParams.delete( arg );
+	}
+	// A request that does something is not a place to come back to.
+	const isPlace = response.redirected || ! init.method;
+	const query = target.searchParams.toString();
+	const cleanName = getScreen(
+		isPlace
+			? getFile( name ) + ( query ? `?${ query }` : '' )
+			: currentScreen.name
+	);
+	const screen = createScreen( cleanName, content );
+	if ( ! ( await getAssets( screen ) ) ) {
+		window.location.assign( response.url );
+		return new Promise( () => {} );
+	}
+	submitted = screen;
+	keepScreen( screen );
+	// A new version would not have the notices any more.
+	requests.set( cleanName, {
+		time: Date.now(),
+		isLoaded: true,
+		response: Promise.resolve( screen ),
+	} );
+	if ( cleanName === currentScreen.name ) {
+		app?.refresh();
+	} else {
+		app?.open( cleanName );
+	}
+	return screen.notices;
 }
 
 /**
@@ -265,15 +442,16 @@ async function refreshScreen( name: string, url: string ) {
 	if (
 		! screen?.document ||
 		findUnknownScript( screen.document ) ||
+		visited.get( name ) !== old ||
 		! ( await addAssets( screen.document ) ) ||
 		visited.get( name ) !== old
 	) {
 		return;
 	}
-	visited.set( name, screen );
+	keepScreen( screen );
 	// Otherwise the user went on to another screen, and it is for the next time.
 	if ( currentScreen?.name === name ) {
-		refreshApp();
+		app?.refresh();
 	}
 }
 
@@ -287,11 +465,21 @@ export function updatePage( screen: Screen ) {
 		return;
 	}
 	showScreen( screen, currentScreen );
+	if ( currentScreen === submitted ) {
+		// Its notices are not for the next visit.
+		requests.delete( currentScreen.name );
+		if ( visited.get( currentScreen.name ) === currentScreen ) {
+			visited.delete( currentScreen.name );
+		}
+	}
+	if ( ! isReusable( currentScreen ) ) {
+		releaseListeners( currentScreen );
+	}
 	currentScreen = screen;
 	window.wpAdminAppSnapshot?.capture( screen.name );
 
 	// The new version can be faster than the screen.
 	if ( visited.get( screen.name ) !== screen ) {
-		refreshApp();
+		app?.refresh();
 	}
 }

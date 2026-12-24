@@ -2,7 +2,7 @@
  * External dependencies
  */
 import { randomUUID } from 'node:crypto';
-import { readdirSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -180,7 +180,8 @@ const muPluginDirectory = join(
 	process.env.LOCAL_DIR ?? 'src',
 	'wp-content/mu-plugins'
 );
-const MU_PLUGIN_PREFIX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-/;
+const MU_PLUGIN_PREFIX =
+	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-/;
 
 /**
  * Deletes the must-use plugins that `muPlugin` wrote. Global setup calls this, while no
@@ -198,6 +199,18 @@ export function removeMuPlugins() {
 			rmSync( join( muPluginDirectory, name ), { force: true } );
 		}
 	}
+}
+
+/**
+ * Installs the plugin that shows the classic screens to requests with a header, which
+ * playwright.config.js sends. Global setup calls this, after `removeMuPlugins()`.
+ */
+export function addClassicScreensPlugin() {
+	mkdirSync( muPluginDirectory, { recursive: true } );
+	copyFileSync(
+		join( process.cwd(), 'tests/e2e/assets/classic-screens.php' ),
+		join( muPluginDirectory, `${ randomUUID() }-classic-screens.php` )
+	);
 }
 
 /**

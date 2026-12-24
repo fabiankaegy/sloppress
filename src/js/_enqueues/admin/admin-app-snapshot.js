@@ -25,7 +25,7 @@
 
 ( function() {
 	const PREFIX = 'wpAdminAppSnapshot:';
-	const CONTENT = '.dataviews-view-table tbody tr, .dataviews-view-grid__card, .dataviews-no-results';
+	const CONTENT = '.dataviews-view-table tbody tr, .dataviews-view-grid__card, .dataviews-no-results, .admin-screen-content';
 	const CAPTURE_DELAY = 1000;
 	const FADE_TIME = 150;
 	const MAX_TIME = 5000;
@@ -205,6 +205,7 @@
 				( window.requestIdleCallback ? requestIdleCallback : setTimeout )( function() {
 					const args = new URLSearchParams( location.search );
 					args.delete( 'post_type' );
+					args.delete( 'taxonomy' );
 					events.forEach( function( type ) {
 						window.removeEventListener( type, onUse, { capture: true } );
 					} );
