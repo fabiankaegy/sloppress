@@ -1,0 +1,12 @@
+.media-crop-dialog__canvas {
+	height: min(50vh, 480px);
+	overflow: hidden;
+	border-radius: var(--wpds-border-radius-md);
+	background: var(--wpds-color-background-surface-neutral-weak);
+}
+
+.media-crop-dialog__actions {
+	display: flex;
+	justify-content: space-between;
+	margin-block-start: var(--wpds-dimension-gap-lg);
+}

@@ -865,7 +865,7 @@ function wp_default_scripts( $scripts ) {
 
 	$scripts->add( 'wp-lists', "/wp-includes/js/wp-lists$suffix.js", array( 'wp-ajax-response', 'jquery-color' ), false, 1 );
 
-	$scripts->add( 'site-icon', '/wp-admin/js/site-icon.js', array( 'jquery' ), false, 1 );
+	$scripts->add( 'site-icon', '/wp-admin/js/site-icon.js', array( 'jquery', 'wp-i18n' ), false, 1 );
 	$scripts->set_translations( 'site-icon' );
 	$scripts->add( 'site-logo', '/wp-admin/js/site-logo.js', array(), false, 1 );
 

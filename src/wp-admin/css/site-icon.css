@@ -2,7 +2,8 @@
   28.0 - Site Icon
 ------------------------------------------------------------------------------*/
 
-.site-icon-section {
+.site-icon-section,
+.site-logo-section {
 	--site-icon-removal: #b32d2e;
 }
 

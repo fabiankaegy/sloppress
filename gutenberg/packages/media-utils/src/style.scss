@@ -1,3 +1,5 @@
 @use "@wordpress/media-fields/build-style/style.css" as *;
+@use "@wordpress/image-editor/build-style/style.css" as *;
+@use "./components/choose-image/style.scss" as *;
 @use "./components/media-edit/style.scss" as *;
 @use "./components/media-upload-modal/style.scss" as *;
