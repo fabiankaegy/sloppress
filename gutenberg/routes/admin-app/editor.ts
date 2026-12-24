@@ -1,3 +1,4 @@
+import { __ } from '@wordpress/i18n';
 import { isSameWindow } from './admin-menu';
 import {
 	createCanvas,
@@ -286,6 +287,8 @@ function load( path: string ): Editor {
 	element.inert = true;
 	const frame = document.createElement( 'iframe' );
 	frame.className = 'admin-app-editor__frame';
+	// Until the page inside has a title.
+	frame.title = __( 'The editor is loading' );
 	const url = new URL( path, window.location.href );
 	url.searchParams.set( ARGUMENT, '1' );
 	const canvas = createCanvas( path );
