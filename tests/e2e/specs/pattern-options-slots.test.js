@@ -51,7 +51,7 @@ const getPlugin = ( id ) => `<?php
 			'settings' => array(
 				'patternOptions' => array(
 					'surface-${ id }' => array(
-						'label'   => 'Surface',
+						'label'   => 'Surface ${ id }',
 						'choices' => array(
 							array( 'value' => 'paper', 'label' => 'Paper' ),
 							array( 'value' => 'ink', 'label' => 'Ink', 'attributes' => array( 'className' => 'is-ink' ) ),
@@ -231,6 +231,7 @@ test.describe( 'Options and slots of synced patterns', () => {
 		editor,
 		page,
 		postFactory,
+		requestUtils,
 	} ) => {
 		const { id: postId } = await postFactory.create( {
 			title: 'Notes',
@@ -262,6 +263,7 @@ test.describe( 'Options and slots of synced patterns', () => {
 		await page.getByRole( 'menuitemradio', { name: /Design/ } ).click();
 		await editor.selectBlocks( note );
 		await expect( typography ).toBeVisible();
+		await requestUtils.resetPreferences();
 	} );
 
 	test( 'opens the content of a block to instances', async ( {
@@ -485,7 +487,7 @@ test.describe( 'Options and slots of synced patterns', () => {
 		await page.getByRole( 'menuitemcheckbox', { name: 'Options' } ).click();
 		const dialog = page.getByRole( 'dialog', { name: 'Add option' } );
 		await dialog
-			.getByRole( 'radio', { name: '“Surface” from the theme' } )
+			.getByRole( 'radio', { name: `“Surface ${ id }” from the theme` } )
 			.click();
 		await dialog.getByRole( 'button', { name: 'Add', exact: true } ).click();
 
@@ -496,7 +498,7 @@ test.describe( 'Options and slots of synced patterns', () => {
 			.poll( () => editor.getEditedPostContent() )
 			.toContain( saved );
 		const ink = editor.canvas.locator( '.is-ink' );
-		await editor.clickBlockToolbarButton( 'Surface: Paper (design a choice)' );
+		await editor.clickBlockToolbarButton( `Surface ${ id }: Paper (design a choice)` );
 		await page.getByRole( 'menuitemradio', { name: 'Ink' } ).click();
 		await expect( ink ).toHaveCount( 1 );
 		expect( await editor.getEditedPostContent() ).toContain( saved );
