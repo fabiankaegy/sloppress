@@ -4,6 +4,11 @@
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
 
+/**
+ * Internal dependencies
+ */
+import { markPage } from '../utils/admin-app';
+
 // The other tests are for the classic screens.
 test.use( { extraHTTPHeaders: {} } );
 
@@ -137,13 +142,7 @@ test.describe( 'Panels of the admin app', () => {
 			.poll( async () => ( await getBoxes( page ) )[ 0 ].top )
 			.toBe( 72 );
 
-		// The next screen does not have it, and the first one gets it again.
-		await page.waitForFunction( () =>
-			Object.keys( document.querySelector( '#wp-admin-app h1' ) ).some(
-				( key ) => key.startsWith( '__reactFiber' )
-			)
-		);
-		await page.evaluate( () => ( window.isSameDocument = true ) );
+		await markPage( page );
 		const menu = page.locator( '#adminmenu' );
 		await menu.getByRole( 'link', { name: 'Tags', exact: true } ).click();
 		await expect(
