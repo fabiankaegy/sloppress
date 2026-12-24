@@ -24,6 +24,9 @@ class WP_Admin_App_Screen {
 	/** The scripts of the classic lists. The app has its own code for what they do. */
 	const LIST_SCRIPTS = array( 'admin-comments', 'admin-tags', 'inline-edit-tax' );
 
+	/** The scripts of the classic dashboard. The app has its own widgets, and moves them itself. */
+	const DASHBOARD_SCRIPTS = array( 'dashboard', 'site-health' );
+
 	/** What `themes.php` prints for its script. */
 	const THEME_PARTS = '.search-form, .theme-browser, .theme-overlay, .no-themes, [id^="tmpl-"]';
 
@@ -49,6 +52,13 @@ class WP_Admin_App_Screen {
 	private $data = array();
 
 	/**
+	 * The widgets, on a dashboard.
+	 *
+	 * @var WP_Admin_App_Dashboard|null
+	 */
+	private $dashboard;
+
+	/**
 	 * The scripts that the app removed from the page.
 	 *
 	 * @var string[]
@@ -62,6 +72,10 @@ class WP_Admin_App_Screen {
 	 */
 	public function __construct( $file ) {
 		$this->file = $file;
+		if ( 'index.php' === $file ) {
+			require_once ABSPATH . 'wp-admin/includes/class-wp-admin-app-dashboard.php';
+			$this->dashboard = new WP_Admin_App_Dashboard();
+		}
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue' ), PHP_INT_MAX );
 		add_action( 'in_admin_header', 'wp_admin_app_print_start_script', PHP_INT_MIN );
 		add_action( 'admin_notices', 'ob_start', PHP_INT_MIN, 0 );
@@ -85,7 +99,14 @@ class WP_Admin_App_Screen {
 	 */
 	public function enqueue() {
 		wp_admin_app_enqueue();
-		$this->removed_scripts = array_filter( array( ...self::LIST_SCRIPTS, ...( 'themes.php' === $this->file ? array( 'theme' ) : array() ) ), 'wp_script_is' );
+		$this->removed_scripts = array_filter(
+			array(
+				...self::LIST_SCRIPTS,
+				...( 'themes.php' === $this->file ? array( 'theme' ) : array() ),
+				...( $this->dashboard ? self::DASHBOARD_SCRIPTS : array() ),
+			),
+			'wp_script_is'
+		);
 		wp_dequeue_script( $this->removed_scripts );
 	}
 
@@ -96,6 +117,7 @@ class WP_Admin_App_Screen {
 		// A plugin can remove all functions from the hook, and then the classic screen shows.
 		if ( did_action( 'admin_notices' ) && has_action( 'admin_notices', 'ob_start' ) ) {
 			$this->notices = ob_get_clean();
+			$this->dashboard?->start();
 			ob_start();
 		}
 	}
@@ -114,14 +136,14 @@ class WP_Admin_App_Screen {
 
 		try {
 			$this->read( $content );
-			$rest = wp_admin_app_open( array( 'screen' => $this->file ), $this->data['classicUrl'], $this->data['kind'], '' !== $this->data['html'] );
+			$rest = wp_admin_app_open( array( 'screen' => $this->file ), $this->data['classicUrl'], $this->data['kind'], '' !== $this->data['html'] || ! empty( $this->data['parts'] ) );
 		} catch ( Throwable $error ) {
 			error_log( "The admin app can not show {$this->file}. $error" );
 			array_map( 'wp_enqueue_script', $this->removed_scripts );
 			if ( $has_vars ) {
 				add_action( 'admin_footer', $js_vars );
 			}
-			echo $this->notices, $content; // phpcs:ignore WordPress.Security.EscapeOutput -- What the file printed.
+			echo $this->notices, $this->dashboard ? $this->dashboard->restore( $content ) : $content; // phpcs:ignore WordPress.Security.EscapeOutput -- What the file printed.
 			if ( 'edit-comments.php' === $this->file ) {
 				remove_filter( 'wp_comment_reply', array( __CLASS__, 'skip_comment_reply' ) );
 				wp_comment_reply( '-1', true, 'detail' );
@@ -131,6 +153,7 @@ class WP_Admin_App_Screen {
 
 		// `common.js` moves the notices of plugins after this element.
 		echo '<div class="wrap"><hr class="wp-header-end">', $this->notices, '</div>', $rest; // phpcs:ignore WordPress.Security.EscapeOutput -- What the file printed, and React escapes.
+		$this->dashboard?->print_late_widgets();
 	}
 
 	/**
@@ -147,6 +170,8 @@ class WP_Admin_App_Screen {
 	 *     @type array|null $description What the screen is for, with a `text` and a `link`.
 	 *     @type array|null $list        The list. See wp_admin_app_read_list().
 	 *     @type array|null $themes      The installed themes. See wp_admin_app_get_themes().
+	 *     @type array|null $dashboard   The dashboard. See WP_Admin_App_Dashboard::get_data().
+	 *     @type string[]   $parts       The markup of plugins in a screen that the app draws, by name.
 	 *     @type string     $html        The content of a screen without a list, or what is next to the list.
 	 *     @type string     $htmlTitle   The title of what is next to the list.
 	 * }
@@ -207,10 +232,16 @@ class WP_Admin_App_Screen {
 		$list       = wp_admin_app_read_list( $this->file, $body );
 		$side       = '';
 		$side_title = '';
+		$dashboard  = null;
+		$parts      = array();
 		if ( $list && $list['html'] ) {
 			$side = $list['html'];
 			unset( $list['html'] );
 			$list['isKept'] = true;
+		} elseif ( $this->dashboard ) {
+			$welcome_panel = $body->querySelector( '#welcome-panel' );
+			$dashboard     = $this->dashboard->get_data( $welcome_panel );
+			$parts         = $this->dashboard->get_parts( $welcome_panel );
 		} elseif ( 'themes.php' === $this->file ) {
 			foreach ( iterator_to_array( $body->querySelectorAll( self::THEME_PARTS ) ) as $element ) {
 				$element->remove();
@@ -218,13 +249,13 @@ class WP_Admin_App_Screen {
 			// Such as the broken themes.
 			$side = '' === self::get_text( $body ) ? '' : $body->innerHTML;
 		} elseif ( $list ) {
-			$parts = iterator_to_array( $body->querySelectorAll( '#col-left .col-wrap > *, .edit-term-notes' ) );
-			$form  = $body->querySelector( '#col-left .form-wrap > h2' );
+			$form_parts = iterator_to_array( $body->querySelectorAll( '#col-left .col-wrap > *, .edit-term-notes' ) );
+			$form       = $body->querySelector( '#col-left .form-wrap > h2' );
 			if ( $form ) {
 				$side_title = self::get_text( $form );
 				$form->remove();
 			}
-			$side = implode( '', array_map( array( __CLASS__, 'take' ), $parts ) );
+			$side = implode( '', array_map( array( __CLASS__, 'take' ), $form_parts ) );
 		} else {
 			foreach ( iterator_to_array( $body->querySelectorAll( 'form' ) ) as $form ) {
 				wp_admin_app_arrange_form( $form, $layout );
@@ -236,7 +267,7 @@ class WP_Admin_App_Screen {
 		$url        = remove_query_arg( wp_removable_query_args() );
 		$this->data = array(
 			'file'              => $this->file,
-			'kind'              => $themes || ( $list && empty( $list['isKept'] ) ) ? 'list' : ( $layout ? 'form' : 'page' ),
+			'kind'              => $themes || ( $dashboard && ! $parts ) || ( $list && empty( $list['isKept'] ) ) ? 'list' : ( $layout ? 'form' : 'page' ),
 			'title'             => '' !== $name ? $name : html_entity_decode( wp_strip_all_tags( (string) $title ), ENT_QUOTES, 'UTF-8' ),
 			'classicUrl'        => add_query_arg( 'admin_screen', 'classic', $url ),
 			'classicLabel'      => __( 'Switch to the classic screen' ),
@@ -250,10 +281,12 @@ class WP_Admin_App_Screen {
 			),
 			'list'              => $list,
 			'themes'            => $themes,
+			'dashboard'         => $dashboard,
+			'parts'             => $parts ? (object) $parts : null,
 			'html'              => $side,
 			'htmlTitle'         => $side_title,
 			// The app has controls for the columns and the number of rows.
-			'hasScreenSettings' => ( ! $list && ! $themes ) || has_filter( 'screen_settings' ),
+			'hasScreenSettings' => ( ! $list && ! $themes && ! $dashboard ) || has_filter( 'screen_settings' ),
 		) + wp_admin_app_get_screen();
 	}
 

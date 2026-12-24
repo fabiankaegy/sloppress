@@ -6,6 +6,7 @@ import {
 } from 'wordpress';
 import AdminPostList from '../admin-post-list/app';
 import { ContentScreen } from './content-screen';
+import { DashboardScreen } from './dashboard/dashboard-screen';
 import { ListScreen } from './list-screen';
 import { pages } from './pages';
 import { ThemesScreen } from './themes-screen';
@@ -40,6 +41,14 @@ export default function AdminApp( {
 		);
 	}
 	const screen = wp_admin_app_get_screen_data();
+	if ( screen.dashboard ) {
+		return (
+			<DashboardScreen
+				key={ screen.dashboard.page }
+				screen={ { ...screen, dashboard: screen.dashboard } }
+			/>
+		);
+	}
 	if ( screen.themes ) {
 		return (
 			<ThemesScreen

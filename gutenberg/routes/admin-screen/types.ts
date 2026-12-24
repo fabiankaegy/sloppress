@@ -1,4 +1,5 @@
 import type { ScreenData } from '@wordpress/routes-admin-app';
+import type { Dashboard } from './dashboard/types';
 
 export interface Column {
 	id: string;
@@ -141,6 +142,7 @@ export interface Screen extends ScreenData {
 	args: Record< string, string >;
 	list: List | null;
 	themes: ThemeData[] | null;
+	dashboard: Dashboard | null;
 	/** The content, or what is next to the list. */
 	html: string;
 	htmlTitle: string;

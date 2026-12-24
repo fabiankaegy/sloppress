@@ -3,8 +3,11 @@
 	"version": "1.0.0",
 	"private": true,
 	"dependencies": {
+		"@wordpress/a11y": "file:../../packages/a11y",
+		"@wordpress/api-fetch": "file:../../packages/api-fetch",
 		"@wordpress/components": "file:../../packages/components",
 		"@wordpress/dataviews": "file:../../packages/dataviews",
+		"@wordpress/date": "file:../../packages/date",
 		"@wordpress/element": "file:../../packages/element",
 		"@wordpress/i18n": "file:../../packages/i18n",
 		"@wordpress/icons": "file:../../packages/icons",
