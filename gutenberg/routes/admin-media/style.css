@@ -337,10 +337,30 @@
 	text-align: center;
 }
 
+.admin-app__upload-problem strong {
+	display: block;
+	overflow: hidden;
+	font-weight: var(--wpds-typography-font-weight-emphasis);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .admin-app__upload-buttons {
 	display: flex;
 	flex: none;
 	justify-content: center;
+}
+
+@media (pointer: coarse) {
+	.admin-app__upload-buttons .components-button.is-small.has-icon {
+		width: 40px;
+		height: 40px;
+	}
+}
+
+/* What to do about an upload shows without the pointer on its row. */
+.dataviews-view-table__row:has(.admin-app__upload-detail) .dataviews-item-actions .components-button.components-button {
+	opacity: 1;
 }
 
 .admin-app__upload-card:not(.is-problem) .admin-app__upload-buttons {

@@ -169,6 +169,8 @@ test.describe( 'The admin app holds still', () => {
 				page.getByTestId( 'snackbar' ).filter( { hasText: '2 files uploaded.' } )
 			).toBeVisible( { timeout: 15000 } );
 			await expect( failed.getByRole( 'alert' ) ).toBeVisible();
+			// The server does not want this type, so another try can not help.
+			await expect( failed.getByRole( 'button', { name: 'Try again' } ) ).toHaveCount( 0 );
 			expect( await last.boundingBox() ).toEqual( place );
 			await expectNoShifts( page, 'uploads' );
 

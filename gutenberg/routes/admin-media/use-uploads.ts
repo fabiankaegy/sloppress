@@ -2,7 +2,12 @@ import { speak } from '@wordpress/a11y';
 import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
 import { _n, sprintf } from '@wordpress/i18n';
 import type { UploadSettings } from './types';
-import { getProblem, uploadFile, type Attachment } from './upload-file';
+import {
+	getProblem,
+	uploadFile,
+	type Attachment,
+	type UploadError,
+} from './upload-file';
 
 export interface Upload {
 	id: number;
@@ -87,8 +92,8 @@ export function useUploads(
 					change( id, { progress: 100, attachment } );
 				} catch ( error ) {
 					change( id, {
-						problem: ( error as Error ).message,
-						canRetry: true,
+						problem: ( error as UploadError ).message,
+						canRetry: ! ( error as UploadError ).isFinal,
 					} );
 				}
 			}

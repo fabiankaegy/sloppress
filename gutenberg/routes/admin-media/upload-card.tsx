@@ -35,6 +35,7 @@ export function UploadCard( {
 			</span>
 			{ problem && (
 				<span className="admin-app__upload-problem" role="alert">
+					<strong dir="auto">{ file.name }</strong>
 					{ problem }
 				</span>
 			) }
