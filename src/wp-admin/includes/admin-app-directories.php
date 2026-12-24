@@ -451,3 +451,23 @@ function wp_admin_app_get_theme_live_preview( $theme ) {
 		? add_query_arg( 'wp_theme_preview', $theme->get_stylesheet(), admin_url( 'site-editor.php' ) )
 		: add_query_arg( 'return', rawurlencode( admin_url( 'theme-install.php', 'relative' ) ), wp_customize_url( $theme->get_stylesheet() ) );
 }
+
+/**
+ * Opens the details of a plugin in the directory, for a link that leads to the page that WordPress
+ * shows in a frame.
+ */
+function wp_admin_app_open_plugin_details() {
+	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- It only leads to another address.
+	$slug = $_GET['plugin'] ?? '';
+	if ( ! is_string( $slug ) || '' === $slug || 'document' !== ( $_SERVER['HTTP_SEC_FETCH_DEST'] ?? '' ) || ! wp_is_admin_app_screen( 'plugin-install.php' ) ) {
+		return;
+	}
+	$args = array( 'plugin' => $slug );
+	if ( isset( $_GET['section'] ) && is_string( $_GET['section'] ) ) {
+		$args['section'] = $_GET['section'];
+	}
+	// phpcs:enable
+	wp_safe_redirect( self_admin_url( 'plugin-install.php?' . http_build_query( wp_unslash( $args ) ) ) );
+	exit;
+}
+add_action( 'install_plugins_pre_plugin-information', 'wp_admin_app_open_plugin_details', 0 );

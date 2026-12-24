@@ -81,16 +81,22 @@ const submitChange = (
 /**
  * Clicks the control of the classic table, which is still in the page. Scripts of
  * plugins can listen to it. When none stops the click, `useForms()` sends the request.
+ * A link that is not among the row actions there, such as "Visit plugin site", is
+ * clicked in a copy.
  *
  * @param item The row.
  * @param id   The name of the row action.
  */
 function clickControl( item: Row, id: string ) {
-	document
-		.querySelector< HTMLElement >(
-			`[data-admin-app-row="${ CSS.escape( item.id ) }"] [data-admin-app-control="${ CSS.escape( id ) }"]`
-		)
-		?.click();
+	const control = document.querySelector< HTMLElement >(
+		`[data-admin-app-row="${ CSS.escape( item.id ) }"] [data-admin-app-control="${ CSS.escape( id ) }"]`
+	);
+	const html = item.actions[ id ]?.html;
+	if ( control ) {
+		control.click();
+	} else if ( html ) {
+		clickRowAction( html );
+	}
 }
 
 /**

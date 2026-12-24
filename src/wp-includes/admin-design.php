@@ -111,6 +111,9 @@ function wp_admin_design_enqueue_styles() {
 	$styles = array( 'admin-bar-design' => "/wp-includes/css/admin-bar-design$suffix.css" );
 	if ( is_admin() ) {
 		$styles['admin-design'] = "/wp-admin/css/admin-design$suffix.css";
+		if ( wp_style_is( 'deprecated-media' ) ) {
+			$styles['deprecated-media-design'] = "/wp-admin/css/deprecated-media-design$suffix.css";
+		}
 	}
 
 	$dependencies = array( 'admin-bar', 'wp-theme' );

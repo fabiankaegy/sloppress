@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from '@wordpress/element';
 import { AdminScreen, useAdminScreen } from '@wordpress/routes-admin-app';
+import { PluginLinks } from './directory/plugin-links';
 import { ServerHtml } from './server-html';
 import { getNavigation } from './tabs';
 import type { Screen } from './types';
@@ -11,6 +12,7 @@ import './style.css';
 import './forms.css';
 import './content.css';
 import './core-pages.css';
+import './directory/style.css';
 /* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 /**
@@ -41,6 +43,7 @@ export function ContentScreen( { screen }: { screen: Screen } ) {
 			>
 				<ServerHtml html={ screen.html } />
 			</div>
+			<PluginLinks admin={ admin } />
 		</AdminScreen>
 	);
 }

@@ -95,6 +95,12 @@ const addDirectory = async ( page, muPlugin ) => {
 				$links[] = '<a href="https://example.com/tea">Try it first</a>';
 			}
 			return $links;
+		}, 10, 2 );
+		add_filter( 'plugin_row_meta', function ( $links, $file ) {
+			if ( 'hello.php' === $file ) {
+				$links[] = '<a class="thickbox open-plugin-details-modal" href="' . self_admin_url( 'plugin-install.php?tab=plugin-information&plugin=green-tea&section=changelog&TB_iframe=true&width=600' ) . '">About Green Tea</a>';
+			}
+			return $links;
 		}, 10, 2 );`
 	);
 };
@@ -252,6 +258,39 @@ test.describe(
 			await page.keyboard.press( 'Escape' );
 			await expect( details ).toHaveCount( 0 );
 			await expect( page ).not.toHaveURL( /plugin=/ );
+		} );
+
+		test( 'shows the details for a link to the page of WordPress', async ( {
+			admin,
+			page,
+		} ) => {
+			await admin.visitAdminPage( 'plugins.php' );
+			const checkPage = await markPage( page );
+			await getApp( page )
+				.getByRole( 'row' )
+				.filter( { hasText: 'Hello Dolly' } )
+				.getByRole( 'button', { name: 'Actions', exact: true } )
+				.click();
+			await page
+				.getByRole( 'menuitem', { name: 'About Green Tea' } )
+				.click();
+			const details = page.getByRole( 'dialog', { name: 'Green Tea' } );
+			await expect( details ).toContainText( 'First version.' );
+			await expect( page.locator( '#TB_window' ) ).toHaveCount( 0 );
+			await page.keyboard.press( 'Escape' );
+			await expect( details ).toHaveCount( 0 );
+			await checkPage();
+
+			// In a new tab, or from another place.
+			await page.goto(
+				'/wp-admin/plugin-install.php?tab=plugin-information&plugin=green-tea&section=changelog&TB_iframe=true'
+			);
+			await expect( page ).toHaveURL(
+				/plugin-install\.php\?plugin=green-tea&section=changelog$/
+			);
+			await expect( details ).toContainText( 'First version.' );
+			await page.keyboard.press( 'Escape' );
+			await expect( page ).not.toHaveURL( /plugin=|section=/ );
 		} );
 
 		test( 'installs and activates a plugin in its place', async ( {
