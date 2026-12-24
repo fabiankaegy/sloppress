@@ -1,0 +1,974 @@
+<?php
+/**
+ * Abilities API: WP_Abilities_Content_Blocks class.
+ *
+ * @package WordPress
+ * @subpackage Abilities API
+ * @since 7.3.0
+ */
+
+declare( strict_types = 1 );
+
+/**
+ * Core class used to register the abilities for the blocks of posts.
+ *
+ * Registers `core/content-blocks-query`, `core/content-blocks-get`, `core/content-blocks-update`, and
+ * `core/content-blocks-undo`. With them, an agent can find and change a part of a long page without
+ * reading and sending all of it. The post types are the ones of `core/content-update`.
+ *
+ * @since 7.3.0
+ *
+ * @access private
+ */
+final class WP_Abilities_Content_Blocks {
+
+	/**
+	 * How many seconds a change waits for another one to the same post.
+	 *
+	 * @since 7.3.0
+	 * @var int
+	 */
+	private const MAX_WAIT = 5;
+
+	/**
+	 * How many locks there are for all posts together. Two posts with the same lock only wait for each other.
+	 *
+	 * @since 7.3.0
+	 * @var int
+	 */
+	private const LOCKS = 64;
+
+	/**
+	 * How many blocks a search returns by default.
+	 *
+	 * @since 7.3.0
+	 * @var int
+	 */
+	private const DEFAULT_PER_PAGE = 20;
+
+	/**
+	 * How many blocks a search can return.
+	 *
+	 * @since 7.3.0
+	 * @var int
+	 */
+	private const MAX_PER_PAGE = 100;
+
+	/**
+	 * How many posts a search looks into, so that it stays fast on large sites.
+	 *
+	 * @since 7.3.0
+	 * @var int
+	 */
+	private const MAX_POSTS = 100;
+
+	/**
+	 * How many lines in a row an update returns, if all of them are new or gone.
+	 *
+	 * @since 7.3.0
+	 * @var int
+	 */
+	private const MAX_DIFF_LINES = 10;
+
+	/**
+	 * Meta key of revisions, for a sentence that says what changed.
+	 *
+	 * @since 7.3.0
+	 * @var string
+	 */
+	private const SUMMARY_KEY = '_change_summary';
+
+	/**
+	 * Names of the locks that this request has.
+	 *
+	 * @since 7.3.0
+	 * @var string[]
+	 */
+	private static $locks = array();
+
+	/**
+	 * Registers the abilities.
+	 *
+	 * Must run on the `wp_abilities_api_init` hook.
+	 *
+	 * @since 7.3.0
+	 */
+	public function register(): void {
+		$post_types = self::get_post_types();
+		if ( ! $post_types ) {
+			return;
+		}
+
+		$where = array(
+			'type'                 => 'object',
+			'additionalProperties' => false,
+			'required'             => array( 'type', 'id' ),
+			'description'          => __( 'Selects the content item, by its type and ID.' ),
+			'properties'           => array(
+				'type' => array(
+					'type' => 'string',
+					'enum' => $post_types,
+				),
+				'id'   => array(
+					'type'    => 'integer',
+					'minimum' => 1,
+				),
+			),
+		);
+		$this->register_query( $post_types );
+		$this->register_get( $where );
+		$this->register_update( $where );
+		$this->register_undo( $where );
+	}
+
+	/**
+	 * Adds what changed to the revisions in the REST API, for the editor.
+	 *
+	 * @since 7.3.0
+	 */
+	public static function register_revision_summary(): void {
+		foreach ( self::get_post_types() as $post_type ) {
+			register_rest_field(
+				"{$post_type}-revision",
+				'summary',
+				array(
+					'get_callback' => static fn( array $revision ): string => (string) get_metadata( 'post', $revision['id'], self::SUMMARY_KEY, true ),
+					'schema'       => array(
+						'description' => __( 'What changed in this revision, if an ability made it.' ),
+						'type'        => 'string',
+						'context'     => array( 'edit' ),
+						'readonly'    => true,
+					),
+				)
+			);
+		}
+	}
+
+	/**
+	 * Registers the `core/content-blocks-query` ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string[] $post_types Post types.
+	 */
+	private function register_query( array $post_types ): void {
+		wp_register_ability(
+			'core/content-blocks-query',
+			array(
+				'label'               => __( 'Search the Blocks of Content Items' ),
+				'description'         => __( 'Finds text in the titles and blocks of all posts and pages that the current user can edit, also in drafts, or only in some of them. Use this to find out where something is, or what the site says about a topic, instead of reading whole pages. Returns a short part of the text of each matching block, and its `ref` for `core/content-blocks-get` and `core/content-blocks-update`. Blocks of different items can have the same `ref`.' ),
+				'category'            => 'content',
+				'input_schema'        => array(
+					'type'                 => 'object',
+					'additionalProperties' => false,
+					'required'             => array( 'where' ),
+					'properties'           => array(
+						'where'      => array(
+							'type'                 => 'object',
+							'additionalProperties' => false,
+							'required'             => array( 'search' ),
+							'properties'           => array(
+								'search' => array(
+									'type'        => 'string',
+									'pattern'     => '\\S',
+									'description' => __( 'Only blocks and titles that have all of these words, in any order. A word also matches as a part of a longer one. Upper and lower case do not matter.' ),
+								),
+								'type'   => array(
+									'type'        => 'string',
+									'enum'        => $post_types,
+									'description' => __( 'Only search in items of this type.' ),
+								),
+								'ids'    => array(
+									'type'        => 'array',
+									'minItems'    => 1,
+									'maxItems'    => self::MAX_POSTS,
+									'items'       => array(
+										'type'    => 'integer',
+										'minimum' => 1,
+									),
+									'description' => __( 'Only search in these items.' ),
+								),
+							),
+						),
+						'pagination' => array(
+							'type'                 => 'object',
+							'additionalProperties' => false,
+							'properties'           => array(
+								'per_page' => array(
+									'type'        => 'integer',
+									'minimum'     => 1,
+									'maximum'     => self::MAX_PER_PAGE,
+									'default'     => self::DEFAULT_PER_PAGE,
+									'description' => __( 'How many blocks to return.' ),
+								),
+								'after'    => array(
+									'type'        => 'string',
+									'pattern'     => '^\\d+:\\d+$',
+									'description' => __( 'To get the next page, the `after` value of the last one.' ),
+								),
+							),
+						),
+					),
+				),
+				'output_schema'       => array(
+					'type'                 => 'object',
+					'additionalProperties' => false,
+					'required'             => array( 'items' ),
+					'properties'           => array(
+						'items' => array(
+							'type'        => 'array',
+							'description' => __( 'The items with a matching title or block, the newest first. Without `blocks` if only the title matches.' ),
+							'items'       => array(
+								'type'                 => 'object',
+								'additionalProperties' => false,
+								'required'             => array( 'type', 'id' ),
+								'properties'           => array(
+									'type'   => array( 'type' => 'string' ),
+									'id'     => array( 'type' => 'integer' ),
+									'title'  => array( 'type' => 'string' ),
+									'blocks' => array(
+										'type'  => 'array',
+										'items' => array(
+											'type'       => 'object',
+											'additionalProperties' => false,
+											'required'   => array( 'ref', 'path', 'text' ),
+											'properties' => array(
+												'ref'  => array( 'type' => 'string' ),
+												'path' => array(
+													'type' => 'string',
+													'description' => __( 'The position and name of the block, and of the blocks around it.' ),
+												),
+												'text' => array(
+													'type' => 'string',
+													'description' => __( 'The part of the text with the first match.' ),
+												),
+											),
+										),
+									),
+								),
+							),
+						),
+						'after' => array(
+							'type'        => 'string',
+							'description' => __( 'Only if there can be more results, even when `items` is empty. Send it as `pagination.after` to get them.' ),
+						),
+					),
+				),
+				'execute_callback'    => static fn( $input ): array => self::search( rest_sanitize_object( $input ) ),
+				'permission_callback' => static fn( $input ): bool => array() !== self::get_searchable_types( rest_sanitize_object( $input ) ),
+				'meta'                => array(
+					'annotations' => array(
+						'readonly'    => true,
+						'destructive' => false,
+						'idempotent'  => true,
+					),
+					'public'      => true,
+				),
+			)
+		);
+	}
+
+	/**
+	 * Registers the `core/content-blocks-get` ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $where Schema that selects a post.
+	 */
+	private function register_get( array $where ): void {
+		wp_register_ability(
+			'core/content-blocks-get',
+			array(
+				'label'               => __( 'Get the Blocks of a Content Item' ),
+				'description'         => __( 'Returns an outline of the blocks in a post or page: a `ref`, name, and the start of the text for each block. Request some of them with `refs` to get all of their attributes and inner blocks, in the format of `core/block-markup-create`. This is much shorter than the raw content, and also has the problems that `core/block-markup-validate` finds. Use the `ref` of a block to change it with `core/content-blocks-update`.' ),
+				'category'            => 'content',
+				'input_schema'        => array(
+					'type'                 => 'object',
+					'additionalProperties' => false,
+					'required'             => array( 'where' ),
+					'properties'           => array(
+						'where' => $where,
+						'refs'  => array(
+							'type'        => 'array',
+							'minItems'    => 1,
+							'items'       => array( 'type' => 'string' ),
+							'description' => __( 'Only return these blocks, with all details.' ),
+						),
+					),
+				),
+				'output_schema'       => self::get_output_schema( __( 'The blocks, in their order.' ) ),
+				'execute_callback'    => static function ( $input ) {
+					$post   = self::get_post( $input );
+					$blocks = $post ? WP_Block_Markup::read( $post->post_content, $input['refs'] ?? null, $post->post_type ) : self::get_not_found_error();
+					return is_wp_error( $blocks ) ? self::add_status( $blocks ) : array( 'blocks' => $blocks );
+				},
+				'permission_callback' => array( self::class, 'check_permission' ),
+				'meta'                => array(
+					'annotations' => array(
+						'readonly'    => true,
+						'destructive' => false,
+						'idempotent'  => true,
+					),
+					'public'      => true,
+				),
+			)
+		);
+	}
+
+	/**
+	 * Registers the `core/content-blocks-update` ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $where Schema that selects a post.
+	 */
+	private function register_update( array $where ): void {
+		wp_register_ability(
+			'core/content-blocks-update',
+			array(
+				'label'               => __( 'Update the Blocks of a Content Item' ),
+				'description'         => __( 'Changes, adds, moves, and removes single blocks in a post or page, and saves it. Everything else stays exactly as it is. Get the `ref` of the blocks from `core/content-blocks-get` first. Send all changes in one call: either all of them are saved, or none. A `ref` stops working when its block changes, so this fails if someone else changed the block in the meantime, or if the item is open in the editor. The blocks are checked like in `core/block-markup-validate`, and new problems are refused. Returns the blocks as they are now, and what is different in the saved content, so there is no need to read, compare, or check it again. `core/content-blocks-undo` takes the change back. To build from a pattern, insert a block with the name `core/pattern` and the name of the pattern as its `slug` attribute: this adds a copy, or a reference if the pattern is synced. To repair a block with `invalid_markup` or `outdated_markup`, update it with empty `attributes`: like in the editor, its attributes win, and HTML that does not fit them is removed. Do this before other changes to an invalid block.' ),
+				'category'            => 'content',
+				'input_schema'        => array(
+					'type'                 => 'object',
+					'additionalProperties' => false,
+					'required'             => array( 'where', 'edits' ),
+					'properties'           => array(
+						'where' => $where,
+						'edits' => array(
+							'type'        => 'array',
+							'minItems'    => 1,
+							'description' => __( 'The changes, in their order. All refs are the ones from before the first change.' ),
+							'items'       => array(
+								'type'                 => 'object',
+								'additionalProperties' => false,
+								'required'             => array( 'action' ),
+								'properties'           => array(
+									'action'     => array(
+										'type'        => 'string',
+										'enum'        => array( 'update', 'insert', 'move', 'remove' ),
+										'description' => __( '`update` needs `ref` and `attributes`, `insert` needs `blocks`, `move` and `remove` need `ref`.' ),
+									),
+									'ref'        => array(
+										'type'        => 'string',
+										'description' => __( 'The block to update, move, or remove.' ),
+									),
+									'attributes' => array(
+										'type'        => 'object',
+										'description' => __( 'For `update`: the attributes to change. Each one replaces the whole old value, also `style`. Null resets an attribute. The others stay. Locks can only be changed in the editor.' ),
+									),
+									'blocks'     => WP_Abilities_Block_Markup::get_blocks_schema(),
+									'to'         => array(
+										'type'        => 'string',
+										'description' => __( 'For `insert` and `move`: the ref of the block that `position` is about. Leave it out for the whole content.' ),
+									),
+									'position'   => array(
+										'type'        => 'string',
+										'enum'        => array( 'before', 'after', 'start', 'end' ),
+										'description' => __( 'For `insert` and `move`: `before` or `after` the block in `to`, or at the `start` or `end` inside of it. The default is `end`.' ),
+									),
+								),
+							),
+						),
+					),
+				),
+				'output_schema'       => self::get_change_schema(),
+				'execute_callback'    => static function ( $input ) {
+					$edits = json_decode( wp_json_encode( $input['edits'] ), true );
+					$edit  = static function ( WP_Post $post ) use ( $edits ) {
+						$content = WP_Block_Markup::edit( $post->post_content, $edits, $post->post_type );
+						return is_wp_error( $content ) ? $content : array(
+							'content' => $content,
+							'summary' => ( new WP_Block_Markup_Editor( $post->post_content, $post->post_type ) )->summarize( $edits ),
+						);
+					};
+					return self::run_alone( $input, static fn() => self::change( $input, $edit ) );
+				},
+				'permission_callback' => array( self::class, 'check_permission' ),
+				'meta'                => array(
+					'annotations' => array(
+						'readonly'    => false,
+						// Blocks can be removed, but there is a revision. The REST API would need DELETE otherwise.
+						'destructive' => false,
+						'idempotent'  => false,
+					),
+					'public'      => true,
+				),
+			)
+		);
+	}
+
+	/**
+	 * Registers the `core/content-blocks-undo` ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $where Schema that selects a post.
+	 */
+	private function register_undo( array $where ): void {
+		wp_register_ability(
+			'core/content-blocks-undo',
+			array(
+				'label'               => __( 'Undo a Change to the Blocks of a Content Item' ),
+				'description'         => __( 'Takes a change by `core/content-blocks-update` back, so that the content is exactly as it was before. This fails if the content changed again after it: undo the later changes first, or change single blocks instead. This is a change too, so it can also be undone.' ),
+				'category'            => 'content',
+				'input_schema'        => array(
+					'type'                 => 'object',
+					'additionalProperties' => false,
+					'required'             => array( 'where', 'revision' ),
+					'properties'           => array(
+						'where'    => $where,
+						'revision' => array(
+							'type'        => 'integer',
+							'minimum'     => 1,
+							'description' => __( 'The `revision` that the change returned.' ),
+						),
+					),
+				),
+				'output_schema'       => self::get_change_schema(),
+				'execute_callback'    => static function ( $input ) {
+					$undo = static fn( WP_Post $post ) => self::get_undo( $post, (int) $input['revision'] );
+					return self::run_alone( $input, static fn() => self::change( $input, $undo ) );
+				},
+				'permission_callback' => array( self::class, 'check_permission' ),
+				'meta'                => array(
+					'annotations' => array(
+						'readonly'    => false,
+						'destructive' => false,
+						'idempotent'  => false,
+					),
+					'public'      => true,
+				),
+			)
+		);
+	}
+
+	/**
+	 * Returns the output schema of the abilities that change blocks.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, mixed> JSON Schema.
+	 */
+	private static function get_change_schema(): array {
+		$schema                = self::get_output_schema( __( 'All blocks at the top level, in their new order. Only the ones that are new or changed have their text, problems, and inner blocks. The others still have the same refs.' ) );
+		$schema['properties'] += array(
+			'diff'     => array(
+				'type'        => 'string',
+				'description' => __( 'The lines of the saved content that are gone, with a `-`, and the new ones, with a `+`. All other lines are the same as before. For many lines in a row, only the first ones, and how many more there are.' ),
+			),
+			'revision' => array(
+				'type'        => 'integer',
+				'description' => __( 'The change, for `core/content-blocks-undo`. Left out if nothing changed, or if the site does not keep revisions.' ),
+			),
+		);
+		return $schema;
+	}
+
+	/**
+	 * Returns the output schema of all abilities that return blocks.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $description Description of the blocks.
+	 * @return array<string, mixed> JSON Schema.
+	 */
+	private static function get_output_schema( string $description ): array {
+		return array(
+			'type'                 => 'object',
+			'additionalProperties' => false,
+			'required'             => array( 'blocks' ),
+			'properties'           => array(
+				'blocks' => array(
+					'type'        => 'array',
+					'description' => $description,
+					'items'       => array(
+						'type'                 => 'object',
+						'additionalProperties' => false,
+						'required'             => array( 'ref' ),
+						'properties'           => array(
+							'ref'         => array( 'type' => 'string' ),
+							'name'        => array(
+								'type'        => 'string',
+								'description' => __( 'The block name. Left out for HTML that is not inside of a block.' ),
+							),
+							'label'       => array(
+								'type'        => 'string',
+								'description' => __( 'The name that someone gave the block, or the name of its pattern.' ),
+							),
+							'text'        => array(
+								'type'        => 'string',
+								'description' => __( 'The start of the text in the block, without its inner blocks. Not for blocks with `attributes`.' ),
+							),
+							'attributes'  => array(
+								'type'        => 'object',
+								'description' => __( 'The attributes that do not have their default value. Left out for blocks with `outdated_markup`, which need an update with empty `attributes` first.' ),
+							),
+							'problems'    => array(
+								'type'        => 'array',
+								'items'       => array( 'type' => 'string' ),
+								'description' => __( 'What is wrong with the block, like in `core/block-markup-validate`.' ),
+							),
+							'innerBlocks' => array(
+								'type'        => 'array',
+								'items'       => array( 'type' => 'object' ),
+								'description' => __( 'The blocks inside of the block, in the same format.' ),
+							),
+						),
+					),
+				),
+			),
+		);
+	}
+
+	/**
+	 * Checks if the current user can edit the post.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Input of the ability.
+	 * @return bool|WP_Error Whether the user can edit it, or an error if there is no such post.
+	 */
+	public static function check_permission( $input ) {
+		$post = self::get_post( rest_sanitize_object( $input ) );
+		if ( $post ) {
+			return current_user_can( 'edit_post', $post->ID );
+		}
+		// Only people who can edit posts can find out which ones exist.
+		return current_user_can( 'edit_posts' ) ? self::get_not_found_error() : false;
+	}
+
+	/**
+	 * Returns the post that the input selects.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $input Input of the ability.
+	 * @return WP_Post|null Post, or null if there is none of this type.
+	 */
+	private static function get_post( array $input ): ?WP_Post {
+		$where = WP_Abilities_Utils::get_input_object( $input, 'where' ) ?? array();
+		$post  = get_post( WP_Abilities_Utils::parse_filter_int( $where['id'] ?? null, 1 ) ?? 0 );
+		return $post && ( $where['type'] ?? null ) === $post->post_type && ! empty( get_post_type_object( $post->post_type )->show_in_abilities ) ? $post : null;
+	}
+
+	/**
+	 * Returns the error for a post that does not exist.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return WP_Error Error, the same as the one of `core/content-update`.
+	 */
+	private static function get_not_found_error(): WP_Error {
+		return new WP_Error( 'content_not_found', __( 'The requested content was not found.' ), array( 'status' => 404 ) );
+	}
+
+	/**
+	 * Adds the HTTP status to an error.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Error $error Error.
+	 * @return WP_Error The same error.
+	 */
+	private static function add_status( WP_Error $error ): WP_Error {
+		if ( ! $error->get_error_data() ) {
+			$is_conflict = array_intersect( array( 'unknown_ref', 'content_in_use', 'content_changed' ), $error->get_error_codes() );
+			$error->add_data( array( 'status' => $is_conflict ? 409 : 400 ) );
+		}
+		return $error;
+	}
+
+	/**
+	 * Returns the post types that have blocks.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return string[] Names.
+	 */
+	private static function get_post_types(): array {
+		return array_values( array_filter( get_post_types( array( 'show_in_abilities' => true ) ), static fn( $type ) => 'attachment' !== $type && post_type_supports( $type, 'editor' ) ) );
+	}
+
+	/**
+	 * Returns the post types to search in.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $input Input of the ability.
+	 * @return string[] Names of the types where the current user can edit posts.
+	 */
+	private static function get_searchable_types( array $input ): array {
+		$where = WP_Abilities_Utils::get_input_object( $input, 'where' ) ?? array();
+		$types = isset( $where['type'] ) ? array_intersect( self::get_post_types(), array( $where['type'] ) ) : self::get_post_types();
+		return array_filter( $types, static fn( $type ) => current_user_can( get_post_type_object( $type )->cap->edit_posts ) );
+	}
+
+	/**
+	 * Searches for blocks.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $input Input of the ability.
+	 * @return array<string, mixed> Output of the ability.
+	 */
+	private static function search( array $input ): array {
+		$where      = WP_Abilities_Utils::get_input_object( $input, 'where' );
+		$pagination = WP_Abilities_Utils::get_input_object( $input, 'pagination' ) ?? array();
+		$search     = $where['search'];
+		$per_page   = (int) ( $pagination['per_page'] ?? self::DEFAULT_PER_PAGE );
+		// The ID of the post to continue with, and how many of its blocks were already returned.
+		list( $last_id, $skip ) = array_map( 'intval', explode( ':', $pagination['after'] ?? '0:0' ) );
+
+		$query  = new WP_Query();
+		$filter = static function ( string $where, WP_Query $current ) use ( $query, $search, $last_id ): string {
+			return $current === $query ? $where . self::get_search_sql( $search, $last_id ) : $where;
+		};
+		add_filter( 'posts_where', $filter, 10, 2 );
+		$posts = $query->query(
+			array(
+				'post_type'              => self::get_searchable_types( $input ),
+				// Not the trash.
+				'post_status'            => 'any',
+				'post__in'               => $where['ids'] ?? array(),
+				'posts_per_page'         => self::MAX_POSTS + 1,
+				'orderby'                => 'ID',
+				'order'                  => 'DESC',
+				'ignore_sticky_posts'    => true,
+				'no_found_rows'          => true,
+				'update_post_term_cache' => false,
+			)
+		);
+		remove_filter( 'posts_where', $filter );
+
+		$items = array();
+		foreach ( $posts as $index => $post ) {
+			if ( self::MAX_POSTS === $index ) {
+				return array(
+					'items' => $items,
+					'after' => "{$post->ID}:0",
+				);
+			}
+			if ( ! current_user_can( 'edit_post', $post->ID ) ) {
+				continue;
+			}
+			$offset = $post->ID === $last_id ? $skip : 0;
+			$found  = array_slice( WP_Block_Markup::search( $post->post_content, $search ), $offset );
+			if ( ! $found && ( $offset || null === WP_Block_Markup_Editor::find_words( $post->post_title, $search ) ) ) {
+				continue;
+			}
+			if ( $per_page < 1 ) {
+				return array(
+					'items' => $items,
+					'after' => "{$post->ID}:{$offset}",
+				);
+			}
+			$items[] = array_filter(
+				array(
+					'type'   => $post->post_type,
+					'id'     => $post->ID,
+					'title'  => $post->post_title,
+					'blocks' => array_slice( $found, 0, $per_page ),
+				)
+			);
+			if ( count( $found ) > $per_page ) {
+				return array(
+					'items' => $items,
+					'after' => $post->ID . ':' . ( $offset + $per_page ),
+				);
+			}
+			$per_page -= max( 1, count( $found ) );
+		}
+		return array( 'items' => $items );
+	}
+
+	/**
+	 * Returns the SQL that leaves out most posts without a match.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string $search  Words to look for.
+	 * @param int    $last_id Highest ID to return, or 0 for all.
+	 * @return string SQL for the end of a WHERE clause.
+	 */
+	private static function get_search_sql( string $search, int $last_id ): string {
+		global $wpdb;
+
+		// Other characters can be escaped in the content.
+		preg_match_all( '/[\p{L}\p{N}]+/u', $search, $matches );
+		// The text of a synced pattern is its title, which is not in the content.
+		$sql = " AND ( {$wpdb->posts}.post_content LIKE '%<!-- wp:block %'";
+		foreach ( array( 'post_title', 'post_content' ) as $column ) {
+			$conditions = array( '1=1' );
+			foreach ( $matches[0] as $word ) {
+				$conditions[] = $wpdb->prepare( '%i.%i LIKE %s', $wpdb->posts, $column, '%' . $wpdb->esc_like( $word ) . '%' );
+			}
+			$sql .= ' OR ( ' . implode( ' AND ', $conditions ) . ' )';
+		}
+		$sql .= ' )';
+		return $last_id ? $sql . $wpdb->prepare( " AND {$wpdb->posts}.ID <= %d", $last_id ) : $sql;
+	}
+
+	/**
+	 * Runs a change to a post while no other ability changes the same post.
+	 *
+	 * Each save writes all fields of the post, also the ones that did not change. So without this, two
+	 * changes at the same time could remove each other, even if one is only about the title.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed    $input  Input of the ability, with the ID of the post in `where`.
+	 * @param callable $change Loads the post, changes it, and returns the output of the ability.
+	 * @return mixed Output of the ability, or an error if the other change takes too long.
+	 */
+	public static function run_alone( $input, callable $change ) {
+		$post_id = WP_Abilities_Utils::parse_filter_int( $input['where']['id'] ?? null, 1 ) ?? 0;
+		$lock    = 'content_blocks_' . $post_id % self::LOCKS . '.lock';
+		if ( in_array( $lock, self::$locks, true ) ) {
+			// A plugin changes a post while this request saves one. It would wait for itself.
+			return $change();
+		}
+		$start = microtime( true );
+		while ( ! ( $time = self::lock( $lock ) ) ) {
+			if ( microtime( true ) - $start > self::MAX_WAIT ) {
+				return self::add_status( new WP_Error( 'content_in_use', __( 'Another change to this item is not finished yet. Nothing was changed. Try again.' ) ) );
+			}
+			usleep( 50000 );
+		}
+		self::$locks[] = $lock;
+		try {
+			// The permission check already loaded the post, before the other change.
+			clean_post_cache( $post_id );
+			return $change();
+		} finally {
+			self::$locks = array_diff( self::$locks, array( $lock ) );
+			self::unlock( $lock, $time );
+		}
+	}
+
+	/**
+	 * Takes a lock, if no other request has it.
+	 *
+	 * This is not `WP_Upgrader::create_lock()`, because that one deletes the row to release the lock.
+	 * When several requests wait, and insert the row again at the same time, MySQL stops all but one of
+	 * them with a deadlock. So these rows are never deleted. There are only a few, for all posts together.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string $name Name of the lock.
+	 * @return int The time that is in the lock, or 0 if another request has it.
+	 */
+	private static function lock( string $name ): int {
+		global $wpdb;
+		$now = time();
+		// A request that stopped with a fatal error does not release its lock.
+		if ( $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->options SET option_value = %d WHERE option_name = %s AND option_value < %d", $now, $name, $now - MINUTE_IN_SECONDS ) ) ) {
+			return $now;
+		}
+		if ( $wpdb->get_var( $wpdb->prepare( "SELECT option_id FROM $wpdb->options WHERE option_name = %s", $name ) ) ) {
+			return 0;
+		}
+		return $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO $wpdb->options ( option_name, option_value, autoload ) VALUES ( %s, %d, 'off' )", $name, $now ) ) ? $now : 0;
+	}
+
+	/**
+	 * Releases a lock.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string $name Name of the lock.
+	 * @param int    $time What `lock()` returned. If it took too long, another request has the lock now.
+	 */
+	private static function unlock( string $name, int $time ): void {
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare( "UPDATE $wpdb->options SET option_value = 0 WHERE option_name = %s AND option_value = %d", $name, $time ) );
+	}
+
+	/**
+	 * Changes the content of a post.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $input      Input of the ability.
+	 * @param callable             $get_change Gets the post, and returns the new `content` and a `summary` of the
+	 *                                         change, or an error.
+	 * @return array<string, mixed>|WP_Error Output of the ability, or an error if nothing was saved.
+	 */
+	private static function change( array $input, callable $get_change ) {
+		$post   = self::get_post( $input );
+		$before = $post ? $post->post_content : '';
+		$change = $post ? $get_change( $post ) : self::get_not_found_error();
+		if ( is_wp_error( $change ) ) {
+			return self::add_status( $change );
+		}
+
+		// This took a moment, and people who save in the editor do not wait.
+		clean_post_cache( $post->ID );
+		$post = self::get_post( $input );
+		if ( ! $post || $post->post_content !== $before ) {
+			return self::add_status( new WP_Error( 'content_in_use', __( 'Someone saved this item at the same time. Nothing was changed. Try again.' ) ) );
+		}
+		$editor = self::get_editor( $post );
+		if ( null !== $editor ) {
+			/* translators: %s: Name of a user. */
+			return self::add_status( new WP_Error( 'content_in_use', sprintf( __( '%s has this item open in the editor, and would overwrite the change with the next save. Nothing was changed. Try again after they close it.' ), $editor ) ) );
+		}
+		$revision = $change['content'] === $before ? 0 : self::save( $post, $change['content'], $change['summary'] );
+		if ( is_wp_error( $revision ) ) {
+			return self::add_status( $revision );
+		}
+
+		WP_Block_Markup::load();
+		$refs   = ( new WP_Block_Markup_Editor( $before, $post->post_type ) )->get_refs();
+		$keys   = array_flip( array( 'ref', 'name', 'label' ) );
+		$after  = get_post( $post->ID )->post_content; // Filters can change it.
+		$output = array(
+			'blocks' => array_map(
+				static fn( array $block ): array => in_array( $block['ref'], $refs, true ) ? array_intersect_key( $block, $keys ) : $block,
+				WP_Block_Markup::read( $after, null, $post->post_type )
+			),
+			'diff'   => self::get_diff( $before, $after ),
+		);
+		return $revision ? $output + array( 'revision' => $revision ) : $output;
+	}
+
+	/**
+	 * Saves new content, with a revision that says what changed.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post $post    Post.
+	 * @param string  $content New content.
+	 * @param string  $summary What changed.
+	 * @return int|WP_Error ID of the revision, 0 if there are no revisions, or an error if nothing was saved.
+	 */
+	private static function save( WP_Post $post, string $content, string $summary ) {
+		$revision_id     = 0;
+		$set_revision_id = static function ( $id, $post_id ) use ( $post, &$revision_id ): void {
+			if ( (int) $post_id === $post->ID ) {
+				$revision_id = (int) $id;
+			}
+		};
+		// By default, a change of spaces in a code block is not worth a revision.
+		$has_changed = static fn( $has_changed, $latest, $current ): bool => $has_changed || $latest->post_content !== $current->post_content;
+		add_action( '_wp_put_post_revision', $set_revision_id, 10, 2 );
+		add_filter( 'wp_save_post_revision_post_has_changed', $has_changed, PHP_INT_MAX, 3 );
+
+		// The revision of a change has the content after it. This is the one before, if there is none yet.
+		wp_save_post_revision( $post->ID );
+		$revision_id = 0;
+
+		$result = wp_update_post(
+			wp_slash(
+				array(
+					'ID'           => $post->ID,
+					'post_content' => $content,
+				)
+			),
+			true
+		);
+
+		remove_action( '_wp_put_post_revision', $set_revision_id );
+		remove_filter( 'wp_save_post_revision_post_has_changed', $has_changed, PHP_INT_MAX );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		if ( $revision_id ) {
+			// Not `update_post_meta()`, which would add it to the post.
+			update_metadata( 'post', $revision_id, self::SUMMARY_KEY, wp_slash( $summary ) );
+		}
+		return $revision_id;
+	}
+
+	/**
+	 * Returns the content from before a change.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post $post        Post.
+	 * @param int     $revision_id Revision that the change made.
+	 * @return array<string, string>|WP_Error The `content` and a `summary`, or an error if the change cannot be undone.
+	 */
+	private static function get_undo( WP_Post $post, int $revision_id ) {
+		// The newest one first.
+		$revisions = array_filter( wp_get_post_revisions( $post->ID, array( 'orderby' => 'ID' ) ), static fn( $revision ) => $revision->ID <= $revision_id && ! wp_is_post_autosave( $revision ) );
+		$summary   = isset( $revisions[ $revision_id ] ) ? get_metadata( 'post', $revision_id, self::SUMMARY_KEY, true ) : '';
+		if ( ! $summary || count( $revisions ) < 2 ) {
+			return new WP_Error( 'revision_not_found', __( 'There is no such change to this item, or its revisions were deleted. Only changes by `core/content-blocks-update` and `core/content-blocks-undo` can be undone.' ), array( 'status' => 404 ) );
+		}
+		list( $revision, $previous ) = array_values( $revisions );
+		if ( $revision->post_content !== $post->post_content ) {
+			return new WP_Error( 'content_changed', __( 'The content changed again after this change, and undoing it would remove that too. Nothing was changed. Undo the later changes first, or change single blocks with `core/content-blocks-update`.' ) );
+		}
+		return array(
+			'content' => $previous->post_content,
+			/* translators: %s: What the change was, for example "Removed Heading." */
+			'summary' => sprintf( __( 'Undone: %s' ), $summary ),
+		);
+	}
+
+	/**
+	 * Returns the lines that are different.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $before Old content.
+	 * @param string $after  New content.
+	 * @return string Lines that start with `-` or `+`.
+	 */
+	private static function get_diff( string $before, string $after ): string {
+		if ( ! class_exists( 'Text_Diff', false ) ) {
+			require ABSPATH . WPINC . '/wp-diff.php';
+		}
+
+		$lines = array();
+		$diff  = new Text_Diff( 'auto', array( explode( "\n", $before ), explode( "\n", $after ) ) );
+		foreach ( $diff->getDiff() as $part ) {
+			if ( ! $part instanceof Text_Diff_Op_copy ) {
+				foreach ( array_filter(
+					array(
+						'-' => $part->orig,
+						'+' => $part->final,
+					)
+				) as $sign => $changed ) {
+					foreach ( array_slice( $changed, 0, self::MAX_DIFF_LINES ) as $line ) {
+						$lines[] = $sign . $line;
+					}
+					$more = count( $changed ) - self::MAX_DIFF_LINES;
+					if ( $more > 0 ) {
+						/* translators: %s: Number of lines. */
+						$lines[] = $sign . sprintf( _n( '… %s more line', '… %s more lines', $more ), number_format_i18n( $more ) );
+					}
+				}
+			}
+		}
+		return implode( "\n", $lines );
+	}
+
+	/**
+	 * Returns who has a post open in the editor.
+	 *
+	 * The editor does not notice changes, and would remove them with the next save. This is not
+	 * `wp_check_post_lock()`, because the current user can also have it open.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post $post Post.
+	 * @return string|null Name of the user, or null if it is not open.
+	 */
+	private static function get_editor( WP_Post $post ): ?string {
+		list( $time, $user_id ) = array_map( 'intval', explode( ':', (string) get_post_meta( $post->ID, '_edit_lock', true ) ) ) + array( 0, 0 );
+		/** This filter is documented in wp-admin/includes/ajax-actions.php */
+		if ( $time <= time() - apply_filters( 'wp_check_post_lock_window', 150 ) ) {
+			return null;
+		}
+		$user = get_userdata( $user_id );
+		return $user ? $user->display_name : __( 'Someone' );
+	}
+}

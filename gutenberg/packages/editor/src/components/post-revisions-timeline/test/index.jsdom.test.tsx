@@ -150,6 +150,7 @@ describe( 'PostRevisionsTimeline', () => {
 				date: '2026-07-07T10:00:00',
 				author: 1,
 				slug: '10-revision-v1',
+				summary: 'Changed Heading “Hi”.',
 				content: { raw: 'Older revision content' },
 				_embedded: { author: [ { id: 1, name: 'Alice' } ] },
 			},
@@ -209,5 +210,11 @@ describe( 'PostRevisionsTimeline', () => {
 			screen.queryByText( 'Current Revision by Bob' )
 		).not.toBeInTheDocument();
 		expect( getCurrentRevision ).not.toHaveBeenCalled();
+	} );
+
+	it( 'says what changed, also when the revision is not selected', () => {
+		render( <PostRevisionsTimeline /> );
+
+		expect( screen.getByText( 'Changed Heading “Hi”.' ) ).toBeVisible();
 	} );
 } );
