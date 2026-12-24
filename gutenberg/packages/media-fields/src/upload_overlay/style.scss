@@ -20,4 +20,10 @@
 
 .media-fields-upload-overlay__progress {
 	width: 60%;
+
+	// The track, which has to be visible on any picture.
+	> * {
+		height: 4px;
+		background-color: rgba(colors.$gray-900, 0.35);
+	}
 }
