@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
 import { signIn } from '../fixtures/user';
+import { markPage } from '../utils/admin-app';
 
 const getApp = ( page ) => page.locator( '#wp-admin-app' );
 
@@ -44,20 +45,6 @@ const runAction = async ( page, text, name ) => {
 	await page
 		.getByRole( 'menuitem', { name: new RegExp( `^${ name }…?$` ) } )
 		.click();
-};
-
-/**
- * Marks the page, to notice when it loads again.
- *
- * @param {Object} page The page.
- * @return {Promise<Function>} Checks that it is still the same page.
- */
-const markPage = async ( page ) => {
-	await page.evaluate( () => ( window.isSameDocument = true ) );
-	return async () =>
-		expect( await page.evaluate( () => window.isSameDocument ) ).toBe(
-			true
-		);
 };
 
 test.use( { extraHTTPHeaders: {} } );
@@ -201,6 +188,43 @@ test.describe( 'Screens in the admin app', () => {
 
 		await signIn( loggedOutPage, username, password );
 		await expect( heading( loggedOutPage, 'Profile' ) ).toBeVisible();
+	} );
+
+	test( 'leaves the form for a new user without a question', async ( {
+		admin,
+		page,
+	} ) => {
+		const questions = [];
+		page.on( 'dialog', ( dialog ) => {
+			questions.push( dialog.message() );
+			return dialog.dismiss();
+		} );
+		// The form gets its first password when this is there.
+		let load;
+		const canLoad = new Promise( ( resolve ) => ( load = resolve ) );
+		await page.route( '**/zxcvbn.min.js*', async ( route ) => {
+			await canLoad;
+			await route.continue();
+		} );
+		await admin.visitAdminPage( 'user-new.php' );
+		await markPage( page );
+		const password = page.locator( '#pass1' );
+		await expect( password ).toHaveValue( '' );
+		load();
+		await expect( password ).not.toHaveValue( '' );
+
+		const users = page
+			.locator( '#adminmenu' )
+			.getByRole( 'link', { name: 'All Users' } );
+		await users.click();
+		await expect( heading( page, 'Users' ) ).toBeVisible();
+		expect( questions ).toEqual( [] );
+
+		// A change still asks.
+		await page.goBack();
+		await page.getByLabel( 'First Name' ).fill( 'Ada' );
+		await users.click();
+		await expect.poll( () => questions ).toHaveLength( 1 );
 	} );
 
 	test( 'creates and revokes an application password', async ( {

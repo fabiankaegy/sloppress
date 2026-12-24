@@ -123,6 +123,9 @@ let changeTime = 0;
 /** The last navigation. Those before it stop when they notice. */
 let lastNavigation = 0;
 
+/** How often the user opened a screen. */
+let openedScreens = 0;
+
 /** Tells `send()` that the page shows the answer, or that someone opened something else. */
 let onShown: ( () => void ) | undefined;
 
@@ -136,11 +139,25 @@ const getPath = ( url: string ) => {
 	return pathname + search;
 };
 
+/** Checks whether a script has filled cells of the list. */
+const hasFilledCells = () =>
+	getPageData()!.pluginHtml.some(
+		( [ element, html ] ) => element.innerHTML !== html
+	);
+
+/** From here on, the app changes the cells itself. Only what is different before that is from a script. */
+function settleCells() {
+	if ( ! hasFilledCells() ) {
+		getPageData()!.pluginHtml = [];
+	}
+}
+
 /**
  * Lets all screens load again before they show, because something changed. Call
  * it after a server function.
  */
 export function invalidateScreens() {
+	settleCells();
 	changeTime = Date.now();
 	requests.clear();
 	forgetPreparedEditor();
@@ -272,11 +289,7 @@ function needsPageLoad( path: string ): boolean {
 		return true;
 	}
 	// Such a script only does that when the page loads, so other rows need that too.
-	if (
-		page.pluginHtml.some(
-			( [ element, html ] ) => element.innerHTML !== html
-		)
-	) {
+	if ( hasFilledCells() ) {
 		rememberPageScreen( currentPath, 'it fills the cells of a column' );
 		return true;
 	}
@@ -469,6 +482,7 @@ async function loadScreen(
 	isActual: () => boolean,
 	isComplete?: boolean
 ): Promise< string | undefined > {
+	settleCells();
 	const version = await request( path, isComplete );
 	const screen = version && readScreen( version.source );
 	if ( ! screen || ! isActual() ) {
@@ -508,6 +522,23 @@ async function loadScreen(
 }
 
 /**
+ * Loads another page, once the server has all changes. The browser would stop their requests.
+ * When one of them does not work, the user stays, and a message says why.
+ *
+ * @param url      The URL.
+ * @param isActual Tells whether someone still waits for the page.
+ */
+async function leavePage( url: string, isActual: () => boolean ) {
+	const changes = await waitForChanges();
+	if (
+		isActual() &&
+		changes.every( ( { status } ) => status === 'fulfilled' )
+	) {
+		window.location.assign( url );
+	}
+}
+
+/**
  * Opens a path of the app. A screen that was open before shows right away, unless
  * something changed since then.
  *
@@ -528,6 +559,8 @@ async function open(
 			screenReaderAnnouncement: false,
 		} ),
 	};
+	openedScreens++;
+	settleCells();
 	const path = getPath( href );
 	if ( getEditorPath( path ) ) {
 		await openEditor( path, options );
@@ -561,7 +594,7 @@ async function open(
 	}
 	if ( ! html ) {
 		// The page load shows what is wrong when the request failed.
-		window.location.assign( path + hash );
+		await leavePage( path + hash, isActual );
 	} else if ( canLeave() ) {
 		rememberScreenBefore( path );
 		navigate( path + hash, {
@@ -684,6 +717,7 @@ function openFromEditor( url: string, hasChanges: boolean ) {
  * @param event The event. The router does not get it when an editor opens or closes.
  */
 function onPopState( event: PopStateEvent ) {
+	openedScreens++;
 	startNavigation();
 	const path = getPath( window.location.href );
 	const editor = getOpenEditor();
@@ -810,6 +844,7 @@ function takeMessages(
  * @param options.onMessage Gets the notices that only confirm the change.
  * @param options.undo      Takes the change back, with the link in such a notice.
  * @param options.isUndo    Whether it takes back a change. The user can be on another screen by then, and stays there.
+ * @param options.opened    The number of `openedScreens` when the user made the change.
  */
 async function send(
 	url: string,
@@ -819,14 +854,17 @@ async function send(
 		onMessage,
 		undo,
 		isUndo,
+		opened,
 	}: {
 		navigate: Navigate;
 		onMessage?: ( message: Message ) => void;
 		undo: ( url: string ) => void;
 		isUndo?: boolean;
+		opened: number;
 	}
 ) {
-	const navigation = startNavigation();
+	// A change waits for the ones before it. A screen that the user opens in the meantime stays.
+	const navigation = opened === openedScreens ? startNavigation() : undefined;
 	const response = await fetchAdmin( url, {
 		...init,
 		headers: { 'X-WP-React-Rows': '1' },
@@ -1050,9 +1088,7 @@ function listenToLinks() {
 	};
 
 	const onClick = ( event: MouseEvent ) => {
-		const path = getTarget( event );
 		if (
-			! path ||
 			// Such as the first tap on a menu with a submenu on a phone.
 			event.defaultPrevented ||
 			event.button !== 0 ||
@@ -1061,6 +1097,29 @@ function listenToLinks() {
 			event.shiftKey ||
 			event.altKey
 		) {
+			return;
+		}
+		const path = getTarget( event );
+		if ( ! path ) {
+			const link = (
+				event.target as Element
+			 ).closest?.< HTMLAnchorElement >( 'a[href]' );
+			if (
+				link &&
+				hasPendingChanges() &&
+				[ '', '_self' ].includes( link.target ) &&
+				/^https?:$/.test( link.protocol ) &&
+				! link.hasAttribute( 'download' ) &&
+				! link.getAttribute( 'href' )!.startsWith( '#' )
+			) {
+				event.preventDefault();
+				openedScreens++;
+				const navigation = startNavigation();
+				void leavePage(
+					link.href,
+					() => navigation === lastNavigation
+				);
+			}
 			return;
 		}
 		event.preventDefault();
@@ -1204,7 +1263,9 @@ export function useAdminNavigation(
 			run: ( sendRequest: Send ) => Promise< void >,
 			isUndo?: boolean
 		) =>
-			new Promise< boolean >( ( resolve ) =>
+			new Promise< boolean >( ( resolve ) => {
+				const opened = openedScreens;
+				settleCells();
 				startLoading( async () => {
 					try {
 						await run( ( href, init, showUndo ) =>
@@ -1214,6 +1275,7 @@ export function useAdminNavigation(
 								undo: ( undoUrl ) =>
 									takeBack( undoUrl, showUndo ),
 								isUndo,
+								opened,
 							} )
 						);
 						resolve( true );
@@ -1221,8 +1283,8 @@ export function useAdminNavigation(
 						onMessage?.( ( error as Error ).message );
 						resolve( false );
 					}
-				} )
-			);
+				} );
+			} );
 		const takeBack = ( href: string, showUndo?: () => void ) => {
 			const path = new URL( href ).searchParams.get( '_wp_http_referer' );
 			return void sendWith( ( sendRequest ) => {

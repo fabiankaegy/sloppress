@@ -106,6 +106,7 @@ require_once ABSPATH . 'wp-admin/includes/admin-app-updates.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-file-editors.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-network.php';
 require_once ABSPATH . 'wp-admin/includes/command-palette.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-widgets.php';
 
 /** WordPress Theme Administration API */
 require_once ABSPATH . 'wp-admin/includes/theme.php';

@@ -3,6 +3,7 @@
  */
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
+import { markPage } from '../utils/admin-app';
 
 // The other tests are for the classic screens.
 test.use( { extraHTTPHeaders: {} } );
@@ -99,7 +100,7 @@ test.describe( 'Panels of the admin app', () => {
 			.click( { trial: true } );
 	} );
 
-	// WooCommerce does this. The first `.wrap` of a classic screen is a child of `#wpbody-content`.
+	// Plugins do this. The first `.wrap` of a classic screen is a child of `#wpbody-content`.
 	test( 'have a place above them for what scripts of plugins add', async ( {
 		admin,
 		muPlugin,
@@ -126,6 +127,7 @@ test.describe( 'Panels of the admin app', () => {
 					};
 					add( 'Before', wrap );
 					add( 'After', wrap.nextSibling );
+					jQuery( '.wrap' ).append( '<aside>A box</aside>' );
 				} )();" );
 			}, 99 );`
 		);
@@ -133,24 +135,33 @@ test.describe( 'Panels of the admin app', () => {
 		await admin.visitAdminPage( 'edit-tags.php', 'taxonomy=category' );
 		const added = page.locator( '#wpbody-content > p' );
 		await expect( added ).toHaveText( [ 'Before', 'After' ] );
+		// What comes at the end of a classic screen is below the content, and there once.
+		const box = page.getByText( 'A box', { exact: true } );
+		await expect( box ).toHaveCount( 1 );
+		await expect( page.locator( '#wp-admin-app-end' ) ).toHaveText(
+			'A box'
+		);
 		await expect
 			.poll( async () => ( await getBoxes( page ) )[ 0 ].top )
 			.toBe( 72 );
 
+		// It is the first row of the panel, and other panels have their corners.
+		const panel = page.locator( '.admin-app__page' ).first();
+		await expect( panel ).toHaveCSS( 'border-top-left-radius', '0px' );
+		await expect( panel ).toHaveCSS( 'border-top-width', '1px' );
+
 		// The next screen does not have it, and the first one gets it again.
-		await page.waitForFunction( () =>
-			Object.keys( document.querySelector( '#wp-admin-app h1' ) ).some(
-				( key ) => key.startsWith( '__reactFiber' )
-			)
-		);
-		await page.evaluate( () => ( window.isSameDocument = true ) );
+		await markPage( page );
 		const menu = page.locator( '#adminmenu' );
 		await menu.getByRole( 'link', { name: 'Tags', exact: true } ).click();
 		await expect(
 			page.getByRole( 'heading', { level: 1, name: 'Tags' } )
 		).toBeVisible();
 		await expect( added ).toHaveCount( 0 );
+		await expect( box ).toHaveCount( 0 );
 		expect( ( await getBoxes( page ) )[ 0 ].top ).toBe( 32 );
+		await expect( panel ).toHaveCSS( 'border-top-left-radius', '12px' );
+		await expect( panel ).toHaveCSS( 'border-top-width', '0px' );
 		await menu
 			.getByRole( 'link', { name: 'Categories', exact: true } )
 			.click();

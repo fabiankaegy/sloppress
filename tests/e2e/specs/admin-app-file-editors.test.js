@@ -9,6 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
 import { PLUGINS, UPGRADER } from '../utils/locks';
+import { markPage, waitForReact } from '../utils/admin-app';
 
 const PLUGIN = 'e2e-files/e2e-files';
 const EDITOR = `plugin=${ PLUGIN }.php`;
@@ -51,14 +52,6 @@ const type = async ( page, line, text ) => {
 		CodeMirror.setCursor( number, 0 );
 	}, line );
 	await page.keyboard.insertText( text );
-};
-
-const markPage = async ( page ) => {
-	await page.evaluate( () => ( window.isSameDocument = true ) );
-	return async () =>
-		expect( await page.evaluate( () => window.isSameDocument ) ).toBe(
-			true
-		);
 };
 
 const getSavedFile = async ( page, file ) => {
@@ -405,6 +398,9 @@ test.describe(
 			await page.keyboard.press( 'ArrowRight' );
 			await expect( getFile( page, 'functions.php' ) ).toBeFocused();
 			await page.keyboard.press( 'ArrowDown' );
+			await expect( getFile( page, 'read-only.php' ) ).toBeFocused();
+			// The folders are after the files.
+			await page.keyboard.press( 'ArrowDown' );
 			await expect( getFile( page, 'admin' ) ).toBeFocused();
 			await page.keyboard.press( 'ArrowLeft' );
 			await expect( folder ).toBeFocused();
@@ -509,6 +505,7 @@ test.describe(
 			const code = app.locator( '.CodeMirror' );
 			await expect( getFile( page, 'e2e-files.php' ) ).toBeVisible();
 			await expect( code ).toBeHidden();
+			await waitForReact( page );
 			await getFile( page, 'e2e-files.php' ).click();
 			await expect( code ).toBeVisible();
 			await expect( getTree( page ) ).toBeHidden();

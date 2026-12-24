@@ -9,7 +9,8 @@
 	cursor: var(--wpds-cursor-control, pointer);
 
 	&:focus-visible {
-		outline: var(--wpds-border-width-focus) solid
+		outline:
+			var(--wpds-border-width-focus) solid
 			var(--wpds-color-stroke-focus);
 		outline-offset: -1px;
 	}

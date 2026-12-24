@@ -9,6 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
 import { signIn } from '../fixtures/user';
+import { markPage } from '../utils/admin-app';
 
 const getApp = ( page ) => page.locator( '#wp-admin-app' );
 
@@ -64,13 +65,7 @@ test.describe( 'Lists of posts with a table of a plugin in the admin app', () =>
 		await expect(
 			getApp( page ).getByRole( 'heading', { name: 'Dashboard' } )
 		).toBeVisible();
-		// Before React is there, a click on the menu loads the page.
-		await page.waitForFunction( () =>
-			Object.keys( document.querySelector( '#wp-admin-app h1' ) ).some(
-				( key ) => key.startsWith( '__reactFiber' )
-			)
-		);
-		await page.evaluate( () => ( window.isSameDocument = true ) );
+		await markPage( page );
 		await page
 			.locator( '#adminmenu' )
 			.getByRole( 'link', { name: 'Teas', exact: true } )

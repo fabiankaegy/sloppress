@@ -33,7 +33,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `custom-header.php` | no screen | Only loads its class. The screen is `themes.php?page=` |
 | `customize.php` | own app | The Customizer |
 | `edit-comments.php` | done |  |
-| `edit-form-advanced.php` | open | The classic form of a post. `post.php` and `post-new.php` load it |
+| `edit-form-advanced.php` | open | The classic form of a post. `post.php` and `post-new.php` load it. Pull request 156 of this repository converts it |
 | `edit-form-blocks.php` | own app | The block editor. `post.php` and `post-new.php` load it |
 | `edit-form-comment.php` | no screen | Part of `comment.php` |
 | `edit-form-template.php` | own app | The block editor for templates. `post.php` loads it |
@@ -111,8 +111,8 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `user-new.php` | done |  |
 | `users.php` | done |  |
 | `widgets-form-blocks.php` | own app | The widgets as blocks. `widgets.php` loads it |
-| `widgets-form.php` | open | The classic widgets. `widgets.php` loads it |
-| `widgets.php` | no screen | Loads one of the two widget screens |
+| `widgets-form.php` | no screen | Part of `widgets.php` |
+| `widgets.php` | done | The classic widgets. For widgets as blocks, it loads `widgets-form-blocks.php`. The form of one widget, for the accessibility mode of WordPress, stays classic |
 | `network/about.php` | done, release text |  |
 | `network/admin.php` | open | Loads WordPress. As `admin.php?page=`, it has the screens of plugins |
 | `network/contribute.php` | done, release text |  |

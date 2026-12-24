@@ -25,6 +25,10 @@ body.has-admin-app #wpwrap :is(#wpcontent, #wpbody-content) {
 	background: var(--wp-admin-chrome-bg);
 }
 
+body.has-admin-app #wpwrap #wpbody-content {
+	background: none;
+}
+
 body.has-admin-app #wpbody-content {
 	padding-bottom: 0;
 }
@@ -36,9 +40,39 @@ body.has-admin-app #wpfooter {
 }
 
 /*
- * What scripts of plugins add outside of the app, such as the bar of WooCommerce, is above it. The
+ * What scripts of plugins add outside of the app, such as a bar, is above it. The
  * height of that is `--wp-admin-app-top`. See `wp_admin_app_print_layout_script()`.
  */
+body.has-admin-app #wp-admin-app-place {
+	margin: 0;
+}
+
+/* It is the first row of the panel. This is the surface behind it, because there can be several elements. */
+body.has-admin-app #wpcontent::before {
+	position: relative;
+	z-index: 0;
+	display: block;
+	/* The row of the menu above it is not a part of the panel. */
+	--wp-admin-app-bars: calc(var(--wp-admin-app-top, 0px) - var(--wp-admin-section-height, 0px));
+	height: var(--wp-admin-app-bars);
+	margin-block-end: calc(-1 * var(--wp-admin-app-bars));
+	background: var(--wpds-color-background-surface-neutral);
+	content: "";
+}
+
+/* What is above that surface. A bar with a position of its own keeps it. */
+:where(#wpcontent > :not(#wpadminbar, #wpbody)) {
+	position: relative;
+}
+
+/* A bar often has the gray of the classic screen, and a line below. Here, the panel has both. */
+body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody),
+body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, header),
+body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, header) > :is(div, header) {
+	border-block-end-color: transparent;
+	background-color: transparent;
+}
+
 .admin-app {
 	min-height: calc(100vh - 46px - var(--wp-admin-app-top, 0px));
 	display: flex;
@@ -63,9 +97,12 @@ body.has-admin-app #wpfooter {
 	container: admin-app-surface / inline-size;
 }
 
+/* The line, and the square corners below, are only there when something is above. */
 .admin-app__page {
+	box-sizing: border-box;
 	height: 100%;
 	overflow-y: auto;
+	border-block-start: min(1px, var(--wp-admin-app-top, 0px)) solid var(--wpds-color-stroke-surface-neutral-weak);
 }
 
 @media (min-width: 782px) {
@@ -78,6 +115,15 @@ body.has-admin-app #wpfooter {
 		position: sticky;
 		z-index: 2;
 		top: 32px;
+		margin-inline-end: 8px;
+	}
+
+	body.has-admin-app #wpcontent::before {
+		position: sticky;
+		top: 32px;
+		margin-inline-end: 8px;
+		border-start-start-radius: var(--wpds-border-radius-xl);
+		border-start-end-radius: var(--wpds-border-radius-xl);
 	}
 
 	.admin-app__surface {
@@ -90,6 +136,8 @@ body.has-admin-app #wpfooter {
 
 	.admin-app__page {
 		border-radius: var(--wpds-border-radius-xl);
+		border-start-start-radius: max(0px, var(--wpds-border-radius-xl) - var(--wp-admin-app-top, 0px));
+		border-start-end-radius: max(0px, var(--wpds-border-radius-xl) - var(--wp-admin-app-top, 0px));
 	}
 }
 

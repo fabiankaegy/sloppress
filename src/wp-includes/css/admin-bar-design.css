@@ -68,8 +68,11 @@ body {
 	 *
 	 * The clip is `!important` because every `background` shorthand resets it
 	 * to `border-box`: the hover and pressed fills, and any plugin
-	 * that paints its node (Query Monitor does). Without it a lit item fills
+	 * that paints its item. Without it a lit item fills
 	 * the bar edge to edge instead of sitting inset in it.
+	 *
+	 * An item with a height of its own still has room for its text next to
+	 * the border.
 	 */
 	#wpadminbar > #wp-toolbar .ab-top-menu > li > .ab-item {
 		align-items: center;
@@ -83,18 +86,8 @@ body {
 		gap: var(--wpds-dimension-gap-xs);
 		line-height: 24px;
 		margin: 0 calc(1px - var(--wpds-dimension-gap-xs));
+		min-block-size: calc(1lh + var(--wpds-dimension-gap-xs) * 2);
 		padding-inline: var(--wpds-dimension-padding-xs) var(--wpds-dimension-padding-sm);
-	}
-
-	/*
-	 * An item that draws its own box at a height of its own: the transparent
-	 * border above would come out of that height and squash it, and the
-	 * negative margin would tuck its neighbours under its edges. There is no
-	 * selector for "paints its own box", so these are named.
-	 */
-	#wpadminbar > #wp-toolbar .ab-top-menu > #wp-admin-bar-woocommerce-site-visibility-badge > .ab-item {
-		border: 0;
-		margin-inline: var(--wpds-dimension-gap-xs);
 	}
 
 	/* The ring hugs the visible pill, not the transparent border around it. */
@@ -190,6 +183,21 @@ body {
 		text-align: center;
 	}
 
+	/*
+	 * An icon of a plugin that is not an `.ab-icon`: an image, or an element with a
+	 * background image, as WordPress makes it for the icons of the admin menu.
+	 */
+	#wpadminbar > #wp-toolbar .ab-top-menu > li > .ab-item > :is(img, svg, [style*="background-image"]):first-child {
+		background-position: center;
+		background-repeat: no-repeat;
+		block-size: 24px;
+		flex: none;
+		inline-size: 24px;
+		inset: auto;
+		object-fit: scale-down;
+		padding: 0;
+	}
+
 	/* ── Account ── */
 
 	#wpadminbar > #wp-toolbar #wp-admin-bar-my-account.with-avatar > .ab-item img {
@@ -268,68 +276,12 @@ body {
 	 *
 	 * A circle for one digit, longer for more. The top-level selector
 	 * outranks the item label rule above, which a count that is also an
-	 * `.ab-label` would otherwise take its 24px from.
+	 * `.ab-label` would otherwise take its 24px from. Plugins use the
+	 * classes that the counts in the admin menu have.
 	 */
 	#wpadminbar > #wp-toolbar :is(#wp-admin-bar-comments, #wp-admin-bar-updates) .ab-label,
-	#wpadminbar > #wp-toolbar .ab-item .count,
+	#wpadminbar > #wp-toolbar .ab-item :is(.count, .update-plugins, .awaiting-mod, .wp-ui-notification),
 	#wpadminbar > #wp-toolbar .ab-top-menu > li > .ab-item span.count {
-		align-items: center;
-		background: var(--wp-admin-chrome-badge);
-		block-size: 18px;
-		border-radius: var(--wpds-border-radius-xl);
-		box-sizing: border-box;
-		color: var(--wp-admin-chrome-fg);
-		display: inline-flex;
-		font-size: var(--wpds-typography-font-size-xs);
-		font-variant-numeric: tabular-nums;
-		font-weight: var(--wpds-typography-font-weight-emphasis);
-		justify-content: center;
-		line-height: 18px;
-		min-inline-size: 18px;
-		padding-inline: var(--wpds-dimension-padding-xs);
-	}
-
-	#wpadminbar > #wp-toolbar #wp-admin-bar-comments .ab-label.count-0 {
-		display: none;
-	}
-
-	/*
-	 * ── Yoast SEO ──
-	 *
-	 * Yoast places its logo, score dots and counter for core's 32px rows,
-	 * with `!important` margins and padding: in the centred rows they sit
-	 * low and the counter stretches. The logo takes the icon box, the dots
-	 * centre, and the counter is the count pill above.
-	 */
-	#wpadminbar > #wp-toolbar #wp-admin-bar-wpseo-menu > .ab-item > .yoast-logo {
-		background-position: center;
-		block-size: var(--wp-admin-chrome-icon);
-		flex: none;
-		inline-size: var(--wp-admin-chrome-icon);
-	}
-
-	/*
-	 * In "More" the logo element, an `.ab-item` itself, also holds the name
-	 * the row reveals: the logo takes the icon box and the name follows.
-	 */
-	#wpadminbar > #wp-toolbar .ab-sub-wrapper #wp-admin-bar-wpseo-menu > .ab-item > .yoast-logo {
-		background-position: 2px center;
-		block-size: auto;
-		display: block;
-		inline-size: auto;
-		line-height: inherit;
-		min-inline-size: 0;
-		padding-block: 0;
-		padding-inline: calc(var(--wp-admin-chrome-icon) + var(--wpds-dimension-gap-sm)) 0;
-	}
-
-	/* stylelint-disable declaration-no-important -- Yoast's adminbar.css sets these margins and padding with !important */
-	#wpadminbar > #wp-toolbar #wp-admin-bar-wpseo-menu .wpseo-score-icon {
-		flex: none;
-		margin: 0 !important;
-	}
-
-	#wpadminbar > #wp-toolbar #wp-admin-bar-wpseo-menu .yoast-issue-counter {
 		align-items: center;
 		background: var(--wp-admin-chrome-badge);
 		block-size: 18px;
@@ -344,30 +296,12 @@ body {
 		justify-content: center;
 		line-height: 18px;
 		min-inline-size: 18px;
-		padding: 0 var(--wpds-dimension-padding-xs) !important;
-	}
-	/* stylelint-enable declaration-no-important */
-
-	/* A value follows its label a space apart, not a row's icon gap. */
-	#wpadminbar > #wp-toolbar #wp-admin-bar-wpseo-menu .ab-sub-wrapper .ab-item:has(> :is(.wpseo-focus-keyword, .wpseo-score-icon)) {
-		gap: var(--wpds-dimension-gap-xs);
+		padding-inline: var(--wpds-dimension-padding-xs);
 	}
 
-	/*
-	 * Its Upgrade and AI Brand Insights buttons span the menu, as in core's
-	 * rows, inset like the rows' labels. The IDs outrank Yoast's own margin.
-	 */
-	#wpadminbar > #wp-toolbar #wp-admin-bar-wpseo-menu #wp-admin-bar-wpseo-menu-default #wp-admin-bar-wpseo-get-premium > .ab-item {
-		flex: 1;
-		margin-inline: var(--wpds-dimension-padding-sm);
-	}
-
-	#wpadminbar > #wp-toolbar #wp-admin-bar-wpseo-menu li[id^="wp-admin-bar-wpseo_brand_insights"] > .ab-item {
-		padding-inline: var(--wpds-dimension-padding-sm);
-	}
-
-	#wpadminbar > #wp-toolbar #wp-admin-bar-wpseo-menu li[id^="wp-admin-bar-wpseo_brand_insights"] > .ab-item > .yoast-brand-insights-gradient-border {
-		flex: 1;
+	#wpadminbar > #wp-toolbar .ab-item :is(.update-plugins, .awaiting-mod).count-0,
+	#wpadminbar > #wp-toolbar #wp-admin-bar-comments .ab-label.count-0 {
+		display: none;
 	}
 
 	/* ── A long site name gives way instead of pushing the bar into overflow ── */
@@ -412,7 +346,7 @@ body {
 	}
 
 	/*
-	 * A menu taller than the window (Query Monitor's panels) scrolls inside
+	 * A menu taller than the window scrolls inside
 	 * its popover instead of running off the screen. The list scrolls, not
 	 * the popover, so the bridge above it is not clipped; and only a menu
 	 * without submenus, whose flyouts a scrolling box would clip.
@@ -457,7 +391,7 @@ body {
 	 * In a menu where any row has an icon, a row without one starts its
 	 * label on the same line.
 	 */
-	#wpadminbar > #wp-toolbar .ab-sub-wrapper:has(> ul > li > .ab-item > :is(.ab-icon, .blavatar, img, .yoast-logo)) > ul > li > .ab-item:not(:has(> :is(.ab-icon, .blavatar, img, .yoast-logo))) {
+	#wpadminbar > #wp-toolbar .ab-sub-wrapper:has(> ul > li > .ab-item > :is(.ab-icon, .blavatar, img, [style*="background-image"])) > ul > li > .ab-item:not(:has(> :is(.ab-icon, .blavatar, img, [style*="background-image"]))) {
 		padding-inline-start: var(--wp-admin-chrome-label-start);
 	}
 
@@ -528,7 +462,8 @@ body {
 		padding: var(--wpds-dimension-padding-xs);
 	}
 
-	#wpadminbar > #wp-toolbar .menupop .ab-sub-wrapper :is(.blavatar, .blavatar::before) {
+	#wpadminbar > #wp-toolbar .menupop .ab-sub-wrapper .blavatar,
+	#wpadminbar > #wp-toolbar .menupop .ab-sub-wrapper .blavatar::before {
 		color: var(--wp-admin-chrome-fg-muted);
 	}
 
@@ -632,7 +567,9 @@ body {
 		color: var(--wp-admin-chrome-fg);
 	}
 
-	#wpadminbar > #wp-toolbar li:hover :is(span.ab-label, .ab-icon, .ab-icon::before, .ab-item::before) {
+	#wpadminbar > #wp-toolbar li:hover :is(span.ab-label, .ab-icon),
+	#wpadminbar > #wp-toolbar li:hover .ab-icon::before,
+	#wpadminbar > #wp-toolbar li:hover .ab-item::before {
 		color: inherit;
 	}
 

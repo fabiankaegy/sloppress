@@ -165,9 +165,15 @@ class WP_Admin_App_Screen {
 			'wp_script_is'
 		);
 		wp_dequeue_script( $this->removed_scripts );
-		if ( 'authorize-application.php' === $this->file ) {
-			$script                            = wp_scripts()->registered['auth-app'];
-			$this->emptied_scripts['auth-app'] = $script->src;
+		// Scripts of plugins can depend on these.
+		$emptied = match ( $this->file ) {
+			'authorize-application.php' => 'auth-app',
+			'widgets.php' => 'admin-widgets',
+			default => null,
+		};
+		if ( $emptied ) {
+			$script                            = wp_scripts()->registered[ $emptied ];
+			$this->emptied_scripts[ $emptied ] = $script->src;
 			$script->src                       = false;
 		}
 	}

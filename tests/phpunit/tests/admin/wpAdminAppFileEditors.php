@@ -113,6 +113,21 @@ class Tests_Admin_WpAdminAppFileEditors extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_sort_file_tree
+	 */
+	public function test_sorts_the_files_of_a_plugin() {
+		$to_files = static fn( ...$names ) => array_map( static fn( $name ) => array( 'name' => $name ), $names );
+		$folder   = array(
+			'name'  => 'includes',
+			'files' => $to_files( 'part-10.php', 'part-9.php' ),
+		);
+		$sorted   = wp_admin_app_sort_file_tree( array( $folder, ...$to_files( 'uninstall.php', 'Acme.php' ) ) );
+
+		$this->assertSame( array( 'Acme.php', 'uninstall.php', 'includes' ), array_column( $sorted, 'name' ) );
+		$this->assertSame( array( 'part-9.php', 'part-10.php' ), array_column( $sorted[2]['files'], 'name' ) );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_read_code_form
 	 */
 	public function test_a_file_that_is_not_writable_says_so() {

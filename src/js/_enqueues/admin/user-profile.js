@@ -49,7 +49,7 @@
 			return;
 		} else if ( ! $pass1.val() || $passwordWrapper.hasClass( 'is-open' ) ) {
 			// The first password is not a change of the user, also when zxcvbn loads after the form was read.
-			var isUnchanged = $form && originalFormContent === $form.serialize();
+			var isUnchanged = ! updateLock && $form && originalFormContent === $form.serialize();
 
 			// zxcvbn loaded before user entered password, or generating new password.
 			$pass1.val( $pass1.data( 'pw' ) );

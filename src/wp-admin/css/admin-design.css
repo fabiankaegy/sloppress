@@ -45,7 +45,7 @@
 
 	/*
 	 * Centred in our 24px box. `background-position` overrides plugins that offset an SVG icon for
-	 * core's 34px box (Site Kit: `center 7px`), which would sit it low here.
+	 * core's 34px box, which would sit it low here.
 	 */
 	#adminmenumain #adminmenu div.wp-menu-image {
 		align-items: center;
@@ -71,7 +71,7 @@
 	}
 
 	/*
-	 * Core's back-compat for an icon drawn in `::before` (Elementor masks its logo there): the
+	 * Core's back-compat for an icon drawn in `::before`, for example as a mask: the
 	 * `::before` fills the box and pushes the inline SVG out of view. That needs the row to start
 	 * at the left; centred, half of each shows. A lone SVG still centres itself (`margin: auto`).
 	 */
@@ -457,7 +457,8 @@
 		background: var(--wp-admin-chrome-bg);
 	}
 
-	#adminmenumain #adminmenu :is(a.menu-top, div.wp-menu-image, div.wp-menu-image::before, .wp-submenu a) {
+	#adminmenumain #adminmenu :is(a.menu-top, div.wp-menu-image, .wp-submenu a),
+	#adminmenumain #adminmenu div.wp-menu-image::before {
 		color: var(--wp-admin-chrome-fg);
 	}
 
@@ -596,43 +597,11 @@
 
 /*
  * The app has no edge around it. That is known before the app is on the page, so that nothing moves then.
- * When the app fails, the classic screen shows, which has its edge.
  */
-.wp-admin-app-page #wpwrap #wpcontent:not(:has(#wpbody-content > .wrap:not(#wp-admin-app-place, #wp-admin-notifications))) {
+.wp-admin-app-page #wpwrap #wpcontent {
 	padding-inline: 0;
 }
 
 .wp-admin-app-page #wp-admin-app-place {
 	margin: 0;
-}
-
-/*
- * WooCommerce has a bar above its screens, with the title of the screen. The app has that already, and also the
- * help and the screen options. So the bar only keeps what is its own, on the frame, and shows when there is any.
- */
-.wp-admin-app-page body .woocommerce-layout__header {
-	--woocommerce-admin-header-height: 36px;
-	border: 0;
-	background: var(--wp-admin-chrome-bg);
-}
-
-.wp-admin-app-page body .woocommerce-layout__header:not(:has(.woocommerce-layout__activity-panel-tab)),
-.wp-admin-app-page body .woocommerce-layout__header :is(.woocommerce-layout__header-heading, .woocommerce-layout__header-meta-icon),
-.wp-admin-app-page #wpbody-content > .woocommerce-layout:not(:has(.woocommerce-layout__primary > :not(.woocommerce-layout__notice-list:empty))) {
-	display: none;
-}
-
-.wp-admin-app-page body .woocommerce-layout__header :is(.woocommerce-layout__header-wrapper, .woocommerce-layout__activity-panel, .woocommerce-layout__activity-panel-tabs, .woocommerce-layout__activity-panel-tab) {
-	justify-content: flex-end;
-	height: var(--woocommerce-admin-header-height);
-	min-height: 0;
-}
-
-.wp-admin-app-page body .woocommerce-layout__header .woocommerce-layout__activity-panel-tab.components-button {
-	color: var(--wp-admin-chrome-fg);
-}
-
-.wp-admin-app-page body .woocommerce-layout__header .woocommerce-layout__activity-panel-tab.components-button:is(:hover, .is-active, .is-opened):not(:disabled, [aria-disabled="true"]) {
-	background: var(--wp-admin-chrome-hover);
-	color: var(--wp-admin-chrome-fg);
 }

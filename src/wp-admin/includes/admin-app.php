@@ -132,8 +132,7 @@ function wp_use_admin_app_post_list( $post_type, $wp_list_table ) {
 
 	/*
 	 * A plugin can make the table its own: it replaces the class, or takes out the title
-	 * column. WooCommerce does the latter for products, whose filters, order and quick edit
-	 * only work with its own columns.
+	 * column. Its filters, its order and quick edit can depend on its own columns then.
 	 */
 	$screen_id = get_current_screen()->id;
 	/** This filter is documented in wp-admin/includes/screen.php */
@@ -327,7 +326,7 @@ function wp_admin_app_print_paint_link() {
  * app replaces them. And the app has to know that the user went back or forward before the
  * router does, which only an earlier listener can.
  *
- * The class `wp-admin-app-page` is for styles of what comes before the app in the page, such as the bar of a plugin.
+ * The class `wp-admin-app-page` is for styles that are needed before the app is in the page.
  */
 function wp_admin_app_print_start_script() {
 	$script = <<<'JS'
@@ -351,29 +350,77 @@ function wp_admin_app_print_layout_script() {
 		const parents = [ 'wpcontent', 'wpbody-content' ].map( ( id ) => document.getElementById( id ) );
 		const menu = document.getElementById( 'adminmenuwrap' );
 		const key = `wpAdminAppTop ${ window.typenow || window.pagenow }`;
+		const getPlace = () => document.getElementById( 'wp-admin-app-place' );
 		let reserved = 0;
 		let used = 0;
+		/** How much of it plugins only add after the first paint. */
+		let late = 0;
+		let usedAtFirst = 0;
 		try {
-			reserved = Number( localStorage.getItem( key ) );
-			window.addEventListener( 'pagehide', () => localStorage.setItem( key, used ) );
+			[ reserved, late = 0 ] = ( localStorage.getItem( key ) || '0' ).split( ' ' ).map( Number );
+			window.addEventListener( 'pagehide', () => localStorage.setItem( key, `${ used } ${ Math.max( 0, used - usedAtFirst ) }` ) );
 		} catch {
 			// The screen moves then.
 		}
-		const update = () => {
+
+		// A new value makes the browser calculate the styles of the whole page.
+		const values = {};
+		const isDifferent = ( [ name, value ] ) => value !== ( values[ name ] ?? 0 );
+		const write = ( [ name, value ] ) => {
+			values[ name ] = value;
+			root.style.setProperty( name, `${ value }px` );
+		};
+		const read = ( extra = 0 ) => {
 			const app = document.getElementById( 'wp-admin-app' );
-			const place = document.getElementById( 'wp-admin-app-place' );
-			place.style.minHeight = '';
-			const bounds = ( app ?? place ).getBoundingClientRect();
+			const bounds = ( app ?? getPlace() ).getBoundingClientRect();
 			// On a small phone, the room for the toolbar is in here, and else it is around the page.
 			const toolbar = parseFloat( getComputedStyle( document.getElementById( 'wpbody' ) ).paddingTop );
-			used = Math.max( 0, ( app ? bounds.top : bounds.bottom ) - document.getElementById( 'wpwrap' ).getBoundingClientRect().top - toolbar );
-			if ( reserved > used ) {
-				place.style.minHeight = `${ reserved - used }px`;
-			}
-			root.style.setProperty( '--wp-admin-app-top', `${ Math.max( reserved, used ) }px` );
-			root.style.setProperty( '--wp-admin-app-menu', `${ menu?.offsetHeight ?? 0 }px` );
+			used = Math.max( 0, ( app ? bounds.top : bounds.bottom ) - document.getElementById( 'wpwrap' ).getBoundingClientRect().top - toolbar - extra );
+			const height = menu?.offsetHeight ?? 0;
+			return [
+				[ '--wp-admin-app-top', Math.max( reserved, used ) ],
+				// It only matters when it is higher than the window.
+				[ '--wp-admin-app-menu', height > window.innerHeight - 32 ? height : 0 ],
+			].filter( isDifferent );
 		};
-		const sizes = new ResizeObserver( update );
+		const update = () => {
+			const place = getPlace();
+			let extra = parseFloat( place.style.minHeight ) || 0;
+			if ( extra && place.childElementCount ) {
+				place.style.minHeight = '';
+				extra = 0;
+			}
+			const different = read( extra );
+			const missing = Math.max( 0, reserved - used );
+			if ( missing !== extra ) {
+				place.style.minHeight = missing ? `${ missing }px` : '';
+			}
+			different.forEach( write );
+		};
+
+		// What it was the last time, without reading anything.
+		if ( reserved ) {
+			write( [ '--wp-admin-app-top', reserved ] );
+		}
+		if ( late ) {
+			getPlace().style.minHeight = `${ late }px`;
+		}
+		// Right between the first layout and the first paint, so reading costs nothing and nobody sees a change.
+		const first = new ResizeObserver( () => {
+			first.disconnect();
+			update();
+			usedAtFirst = used;
+		} );
+		first.observe( root );
+
+		// Later in the next frame, because WebKit reports an error when this changes a size.
+		const check = () => {
+			if ( getPlace().style.minHeight || read().length ) {
+				requestAnimationFrame( update );
+			}
+		};
+		window.addEventListener( 'resize', check );
+		const sizes = new ResizeObserver( check );
 		const observe = () => {
 			sizes.disconnect();
 			// The row with the pages of a section is above the app, too.
@@ -386,7 +433,6 @@ function wp_admin_app_print_layout_script() {
 		const children = new MutationObserver( observe );
 		parents.forEach( ( parent ) => children.observe( parent, { childList: true } ) );
 		observe();
-		update();
 		window.addEventListener( 'load', () => setTimeout( () => {
 			reserved = 0;
 			update();
