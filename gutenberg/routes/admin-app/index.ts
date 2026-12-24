@@ -4,6 +4,7 @@ export {
 	getUndoUrl,
 	invalidateScreens,
 	isActionLink,
+	loadPage,
 	openLink,
 	isAppUrl,
 	refreshScreen,

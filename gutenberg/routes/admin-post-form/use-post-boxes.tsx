@@ -4,6 +4,7 @@ import { __ } from '@wordpress/i18n';
 import {
 	fetchAdmin,
 	inOrder,
+	loadPage,
 	RequestError,
 	ServerHtml,
 	showMessage,
@@ -463,7 +464,7 @@ export function usePostBoxes(
 					pluginWindow()
 						.jQuery?.( window )
 						.off( 'beforeunload.edit-post' );
-					window.location.assign( url );
+					loadPage( url );
 				},
 			};
 		},
