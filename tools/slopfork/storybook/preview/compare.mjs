@@ -32,7 +32,7 @@ const HINTS = `
 `;
 
 /** What the editor always shows as an example, because it does not know what a page of the site will have there. */
-const EXAMPLES = [ 'query-no-results', 'query-pagination', 'post-navigation-link', 'post-terms', 'post-author-biography', 'avatar', 'query-title', 'term-description', 'comments', 'post-comments-form' ].map( ( name ) => `[data-type="core/${ name }"]` ).join( ', ' );
+const EXAMPLES = [ 'query-no-results', 'query-pagination', 'post-navigation-link', 'post-terms', 'post-author-biography', 'avatar', 'query-title', 'term-description', 'comments', 'post-comments-form' ].map( ( name ) => `[data-type="core/${ name }"]` ).join( ', ' ) + ', p[data-type="core/post-template"]';
 
 /** Writes a text as people type it. On the site, WordPress has better quotes and dashes. */
 const normalize = ( text ) => text.replace( /[\uFEFF\s]+/g, ' ' ).replace( /[‘’′]/g, "'" ).replace( /[“”″]/g, '"' ).replace( /…/g, '...' ).replace( /[–—]|--+/g, '-' ).replace( /×/g, 'x' ).trim();

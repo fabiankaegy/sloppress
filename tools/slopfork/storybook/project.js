@@ -157,7 +157,9 @@ async function createProject( directory ) {
 			const outer = blockFiles.has( parent ) ? getBlockStories( blockFiles.get( parent ) ) : null;
 			seen.delete( name );
 			const inParent = createStoriesOf( file, metadata, component );
-			const { children, ...attributes } = outer?.meta.args ?? {};
+			const { children, ...args } = outer?.meta.args ?? {};
+			const { defaults } = outer?.meta.parameters.wordpress ?? {};
+			const attributes = Object.fromEntries( Object.entries( args ).filter( ( [ key, value ] ) => value !== null && value !== defaults[ key ] ) );
 			inParent.meta.parameters.wordpress.inside = [ ...( outer?.meta.parameters.wordpress.inside ?? getOuterBlocks( parent ) ), { name: parent, attributes } ];
 			return outer ? { ...inParent, meta: { ...inParent.meta, title: `${ outer.meta.title }/${ title }` } } : inParent;
 		}

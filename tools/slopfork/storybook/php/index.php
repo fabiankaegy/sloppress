@@ -65,6 +65,18 @@ if ( ! is_file( $config['installed'] ) ) {
 	define( 'WP_INSTALLING', true );
 	require ABSPATH . 'wp-settings.php';
 	require __DIR__ . '/fixtures.php';
+	// Many plugins create their options or tables when someone activates them.
+	require_once ABSPATH . 'wp-admin/includes/plugin.php';
+	ob_start();
+	foreach ( $config['plugins'] as $plugin ) {
+		try {
+			include_once WP_PLUGIN_DIR . "/$plugin";
+			do_action( "activate_$plugin", false );
+		} catch ( Throwable $error ) {
+			error_log( "$plugin cannot be activated: {$error->getMessage()}" );
+		}
+	}
+	ob_end_clean();
 	touch( $config['installed'] );
 	header( 'Content-Type: application/json' );
 	echo '{"installed":true}';

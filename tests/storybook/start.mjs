@@ -4,13 +4,13 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { readdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import net from 'node:net';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath( new URL( '../..', import.meta.url ) );
 const { chromium } = createRequire( `${ root }gutenberg/storybook/package.json` )( 'playwright' );
+const { findPort } = createRequire( import.meta.url )( '../../tools/slopfork/storybook/port.js' );
 
 /** Removes a copy of a project, and its database. */
 export function removeProject( project ) {
@@ -22,12 +22,7 @@ export function removeProject( project ) {
 }
 
 export async function startStorybook( project ) {
-	const port = await new Promise( ( resolve ) => {
-		const server = net.createServer().listen( 0, () => {
-			const { port: free } = server.address();
-			server.close( () => resolve( free ) );
-		} );
-	} );
+	const port = await findPort();
 	const url = `http://localhost:${ port }`;
 	const child = spawn( process.execPath, [ `${ root }tools/slopfork/storybook/cli.js`, 'dev', '-p', port, '--ci' ], { cwd: project, stdio: [ 'ignore', 'pipe', 'pipe' ] } );
 	let output = '';

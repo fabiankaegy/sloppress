@@ -42,7 +42,8 @@ Then add the commands to your `package.json`, so that everybody in the team has 
 | Blocks with `render.php`, with `edit` and `save`, or with a React component | The default, one for each `enum` value, `boolean`, block style and variation in `block.json`, too much content, and no content. Attributes are controls. |
 | Patterns in `patterns/` | One |
 | Synced patterns with options and slots | One for each option, for the fewest and the most items, with controls |
-| Template parts in `parts/` | One |
+| Blocks with a `parent` or `ancestor` | The same as other blocks, shown inside of that one, and listed below it |
+| Templates and template parts | One, with a menu, posts, and a page to show |
 | Block styles for blocks of WordPress, from PHP or `theme.json` | One for each style |
 | Style variations of the theme | A menu in the toolbar, for all stories |
 | React components without a block, such as a shared button | The ones that you write, with the styles of the theme |
@@ -51,10 +52,8 @@ The examples come from the `example` in `block.json`. Without one, they are gues
 
 **These have none:**
 
-- Blocks with a `parent`. They are in the stories of that one.
 - Patterns that a plugin registers without a file in `patterns/`.
 - Variations that only exist in JavaScript.
-- Templates, because they are whole pages.
 - Blocks without a `block.json`.
 
 ## While you build
@@ -89,7 +88,21 @@ All of them are optional, in `storybook` in the `package.json`:
 | `theme` | The folder name of the theme to use, if there are several |
 | `wordpress` | A version such as `"7.2"`, a folder, or a ZIP file or its URL |
 
-Without `wordpress`, it uses the WordPress around your project if there is one, and otherwise loads a release. It never changes that WordPress or its database. What Git ignores is not a part of your project, so plugins from elsewhere have no stories.
+Without `wordpress`, it uses the WordPress around your project if there is one, and otherwise loads WordPress 7.2. It never changes that WordPress or its database. What Git ignores is not a part of your project, so plugins from elsewhere have no stories.
+
+**Tested with:** WordPress 7.2, and the WordPress of this repository. Others may work, but nobody has tried them.
+
+**What it loads,** and only when it is missing:
+
+| What | From | How it is checked |
+| --- | --- | --- |
+| WordPress 7.2 | wordpress.org | SHA-256, which is a part of this package |
+| SQLite Database Integration 3.2.1, so that WordPress needs no database server | wordpress.org | SHA-256, which is a part of this package |
+| PHP 8.4 as WebAssembly, `@php-wasm/node` 3.1.72 | npm | The checksums in `php-wasm-lock.json`, also for its dependencies |
+
+Another version or ZIP file that you name in `wordpress` is only checked if its address ends in `#sha256=…`. All of this is in `~/.cache/wordpress-storybook`.
+
+**Plugins that a theme needs:** Patterns with blocks of another plugin have an error until its folder is in `needs`. Plugins are activated in the example site, so they can create their options and tables there.
 
 ## Site and editor
 
@@ -98,7 +111,7 @@ The first menu in the toolbar switches between the site, the editor, and both.
 - **Site:** PHP renders a real page with the styles, fonts and layout of the theme. Then React starts in the browser.
 - **Editor:** This is the post editor. What you write there is also in the controls and on the site.
 
-The panel "Site and editor" says what looks different: the place and size of texts and images, where lines end, and how texts look. It names each cause once, and not what follows from it. Hints for missing content, such as "Upload", are no difference. If a component has its own, add the attribute `data-editor-hint` to that element.
+The panel "Site and editor" says what looks different: the place and size of texts and images, where lines end, and how texts look. It names each cause once, and not what follows from it. Hints for missing content, such as "Upload", are no difference, and neither are the examples that the editor shows in every template, such as page numbers. If a component has its own, add the attribute `data-editor-hint` to that element.
 
 The other menus change the style variation of the theme and the direction of the text. "Copy as block markup" copies a story with everything that you changed.
 

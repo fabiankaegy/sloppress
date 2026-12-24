@@ -168,13 +168,20 @@ function Editor( { story, version, onEdit, onReady } ) {
 		if ( ! contentWindow.wp ) {
 			return;
 		}
+		// Some blocks change their own attributes when they load. Only what people change is for the story.
+		const listen = ( { document: { documentElement } } ) => [ 'pointerdown', 'keydown', 'drop', 'paste' ].forEach( ( type ) => documentElement.addEventListener( type, () => ( contentWindow.isUsed = true ), { capture: true, once: true } ) );
+		listen( contentWindow );
 		contentWindow.onStoryChange = ( next ) => {
+			if ( ! contentWindow.isUsed ) {
+				return;
+			}
 			markup.current = contentWindow.wp.blocks.serialize( next );
 			handlers.current.onEdit?.( JSON.parse( JSON.stringify( next ) ) );
 		};
 		const canvas = await waitFor( () => frame.current?.contentDocument?.querySelector( 'iframe[name="editor-canvas"]' ) );
 		const root = canvas && ( await waitFor( () => canvas.contentDocument?.querySelector( '.is-root-container > [data-block]' ) ) );
 		if ( root ) {
+			listen( canvas.contentWindow );
 			await settle( canvas );
 			handlers.current.onReady?.( canvas );
 		}

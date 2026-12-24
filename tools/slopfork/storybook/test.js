@@ -76,15 +76,25 @@ async function checkPicture( page, id, { directory, update } ) {
 	return [ { kind: 'picture', cause: 'Looks different than before', detail: path.relative( process.cwd(), differences ) } ];
 }
 
+/** Many scripts have errors that nothing depends on. So this only gives up if nothing happens for some time after one. */
+const waitForStop = ( page ) => new Promise( ( resolve ) => {
+	const check = async () => {
+		await new Promise( ( next ) => setTimeout( next, 30000 ) );
+		resolve( await page.evaluate( () => Boolean( window.storyResult.comparedAt && window.storyResult.finished ) ).catch( () => false ) );
+	};
+	page.once( 'pageerror', check );
+} );
+
 /** Opens a story, and returns what is wrong with it. */
 async function checkStory( page, url, id, options ) {
 	const problems = [];
 	const add = ( kind, cause, detail ) => problems.push( { kind, cause, detail } );
+	page.lastError = null;
 	await page.setViewportSize( { width: 1280, height: 900 } );
 	await page.goto( `${ url }/iframe.html?id=${ id }&viewMode=story` );
-	const isDone = await page
+	const isDone = await Promise.race( [ waitForStop( page ), page
 		.waitForFunction( () => ( window.storyResult.finished || window.storyResult.error ) && ( window.storyResult.error || document.querySelector( '.wordpress-errors' ) || ! document.querySelector( '.wordpress-story' ) || performance.now() - window.storyResult.comparedAt > 400 ), null, { timeout: TIMEOUT, polling: 50 } )
-		.then( () => true, () => false );
+		.then( () => true, () => false ) ] );
 	const { finished, differences = [], error } = await page.evaluate( () => window.storyResult );
 	for ( const message of await page.locator( '.wordpress-errors' ).allTextContents() ) {
 		add( 'error', message.replace( /^\[[^\]]*\] /, '' ).split( '\n' )[ 0 ].replace( / in \/\S+:\d+$/, '' ) );
@@ -92,7 +102,7 @@ async function checkStory( page, url, id, options ) {
 	if ( error ) {
 		add( error.name === 'playFunctionThrewException' ? 'play' : 'error', error.message.split( '\n' )[ 0 ] );
 	} else if ( ! isDone && ! problems.length ) {
-		add( 'error', finished ? `The editor does not show it after ${ TIMEOUT / 1000 } seconds` : `It is not done after ${ TIMEOUT / 1000 } seconds` );
+		add( 'error', page.lastError ? `The editor does not show it: ${ page.lastError.split( '\n' )[ 0 ] }` : finished ? `The editor does not show it after ${ TIMEOUT / 1000 } seconds` : `It is not done after ${ TIMEOUT / 1000 } seconds` );
 	}
 	for ( const { result, type } of finished?.reporters ?? [] ) {
 		if ( type === 'a11y' ) {
@@ -149,6 +159,7 @@ async function test( url, { filter = '', browser: name = 'chromium', workers = M
 			// Movements would make a story different each time.
 			const page = await browser.newPage( { reducedMotion: 'reduce' } );
 			await page.addInitScript( listen );
+			page.on( 'pageerror', ( { message } ) => ( page.lastError = message ) );
 			while ( queue.length ) {
 				const entry = queue.shift();
 				results.push( { entry, problems: await checkStory( page, url, entry.id, { pictures } ) } );

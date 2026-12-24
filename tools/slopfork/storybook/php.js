@@ -8,8 +8,8 @@ const { spawn, execFileSync } = require( 'child_process' );
 const { createHash } = require( 'crypto' );
 const fs = require( 'fs' );
 const http = require( 'http' );
-const net = require( 'net' );
 const path = require( 'path' );
+const { findPort } = require( './port' );
 const { cacheDir, findWordPress, getVersion, getZip } = require( './wordpress' );
 
 const SQLITE = '3.2.1';
@@ -23,7 +23,7 @@ async function prepare( project, base ) {
 	const themes = active.filter( ( { type } ) => type === 'theme' );
 	const plugins = active.filter( ( { type } ) => type === 'plugin' );
 
-	const version = createHash( 'sha256' ).update( project.root + core + getVersion( core ) + fs.readFileSync( path.join( __dirname, 'php/fixtures.php' ) ) ).digest( 'hex' ).slice( 0, 8 );
+	const version = createHash( 'sha256' ).update( project.root + core + getVersion( core ) + plugins.map( ( { file, slug } ) => slug + file ) + [ 'fixtures', 'index' ].map( ( name ) => fs.readFileSync( path.join( __dirname, `php/${ name }.php` ) ) ) ).digest( 'hex' ).slice( 0, 8 );
 	const content = path.join( cacheDir, `${ path.basename( project.root ) }-${ version }`, 'wp-content' );
 	for ( const directory of [ 'database', 'plugins', 'themes' ] ) {
 		fs.mkdirSync( path.join( content, directory ), { recursive: true } );
@@ -59,17 +59,9 @@ async function prepare( project, base ) {
 	};
 }
 
-const getPort = () =>
-	new Promise( ( resolve ) => {
-		const server = net.createServer().listen( 0, '127.0.0.1', () => {
-			const { port } = server.address();
-			server.close( () => resolve( port ) );
-		} );
-	} );
-
 /** Uses the PHP of this computer, with a few processes, because the editor asks for several things at once. */
 async function startNative( config ) {
-	const port = await getPort();
+	const port = await findPort();
 	const [ command, ...args ] = ( process.env.PHP ?? 'php' ).split( ' ' );
 	const child = spawn(
 		command,

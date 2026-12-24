@@ -12,9 +12,9 @@
 
 const { spawn } = require( 'child_process' );
 const fs = require( 'fs' );
-const net = require( 'net' );
 const path = require( 'path' );
 const { parseArgs } = require( 'util' );
+const { findPort } = require( './port' );
 
 // In the repository of WordPress, Storybook is a dependency of Gutenberg's workspace, so that there is only one version.
 const modules = path.resolve( __dirname, '../../../gutenberg/storybook/node_modules' );
@@ -37,12 +37,7 @@ function start( args, { command: action = 'dev', ...options } ) {
 
 /** Starts Storybook on a free port, does something with it, and stops it. */
 async function withStorybook( use ) {
-	const port = await new Promise( ( resolve ) => {
-		const server = net.createServer().listen( 0, '127.0.0.1', () => {
-			const { port: free } = server.address();
-			server.close( () => resolve( free ) );
-		} );
-	} );
+	const port = await findPort();
 	const child = start( [ '-p', port, '--ci' ], { stdio: [ 'ignore', 'pipe', 'pipe' ] } );
 	let output = '';
 	[ child.stdout, child.stderr ].forEach( ( stream ) => stream.on( 'data', ( part ) => ( output += part ) ) );
