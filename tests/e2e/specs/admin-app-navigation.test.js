@@ -396,10 +396,10 @@ test.describe( 'Navigation in the admin app', () => {
 				'News'
 			);
 
-			await page.locator( '.admin-app__menu-switcher' ).click();
+			await page.locator( '.admin-app__title-menu' ).click();
 			await page.getByRole( 'menuitem', { name: 'Main menu' } ).click();
 			await expect( getItem( page, 'News' ) ).toBeVisible();
-			await page.locator( '.admin-app__menu-switcher' ).click();
+			await page.locator( '.admin-app__title-menu' ).click();
 			await page.getByRole( 'menuitem', { name: 'Shop' } ).click();
 			await runMenuAction( page, 'Delete menu' );
 			await page
@@ -570,7 +570,7 @@ test.describe( 'Navigation in the admin app', () => {
 			).toContainText( 'About' );
 			await save( page );
 
-			await page.locator( '.admin-app__menu-switcher' ).click();
+			await page.locator( '.admin-app__title-menu' ).click();
 			await page.getByRole( 'menuitem', { name: 'Other' } ).click();
 			await expect( getItem( page, 'Imprint' ) ).toBeVisible();
 			await runMenuAction( page, 'Menu settings' );
@@ -587,6 +587,48 @@ test.describe( 'Navigation in the admin app', () => {
 			await expect( site.locator( 'header nav' ) ).not.toContainText(
 				'News'
 			);
+		} );
+
+		test( 'opens for links to the classic screen', async ( {
+			admin,
+			muPlugin,
+			page,
+			requestUtils,
+		} ) => {
+			await addPagePlugin(
+				page,
+				muPlugin,
+				'e2e-menu-box',
+				`add_action( 'admin_head-nav-menus.php', function () {
+					add_meta_box( 'products', 'Products', '__return_null', 'nav-menus', 'side' );
+				} );`
+			);
+			await createMenu( requestUtils, 'Main', [ 'primary' ], [ 'News' ] );
+			const { id } = await createMenu(
+				requestUtils,
+				'Other',
+				[],
+				[ 'Imprint' ]
+			);
+			for ( const [ query, title ] of [
+				[ '', 'Main' ],
+				[ 'action=locations', 'Main' ],
+				[ `action=edit&menu=${ id }`, 'Other' ],
+			] ) {
+				await admin.visitAdminPage( 'nav-menus.php', query );
+				await expect( page.locator( 'h1' ) ).toContainText( title );
+				await expect( page ).toHaveURL( /page=navigation/ );
+			}
+
+			// The box of the plugin is only there.
+			await runMenuAction( page, /^Classic screen/ );
+			await expect(
+				page.getByRole( 'heading', { name: 'Products' } )
+			).toBeVisible();
+			await page
+				.getByRole( 'link', { name: 'Switch to the new screen' } )
+				.click();
+			await expect( page ).toHaveURL( /page=navigation/ );
 		} );
 
 		test( 'saves the fields of plugins', async ( {

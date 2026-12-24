@@ -171,7 +171,10 @@ test.describe( 'Templates in the editor of posts', () => {
 			} );
 			add_filter( 'allowed_block_types_all', function ( $allowed, $context ) {
 				return 'core/edit-site' === $context->name && 'wp_template' === $context->post->post_type ? array( 'core/paragraph', 'core/heading' ) : $allowed;
-			}, 10, 2 );`
+			}, 10, 2 );
+			add_action( 'admin_footer', function () {
+				printf( '<i id="e2e-screen" hidden>%s %s</i>', get_current_screen()->base, esc_html( $_REQUEST['postId'] ?? '' ) );
+			} );`
 		);
 
 		const topBar = page.getByRole( 'region', { name: 'Editor top bar' } );
@@ -199,6 +202,11 @@ test.describe( 'Templates in the editor of posts', () => {
 			`${ BLOCK_THEME }//404`,
 			[ 'core/paragraph', 'core/heading' ],
 		] );
+		// Plugins check the name of the screen in PHP.
+		const screen = page.locator( '#e2e-screen' );
+		await expect( screen ).toHaveText(
+			`site-editor ${ BLOCK_THEME }//404`
+		);
 
 		// In a post, it is the other way around, as before.
 		const { id } = await postFactory.create( {
@@ -211,5 +219,6 @@ test.describe( 'Templates in the editor of posts', () => {
 		await expect(
 			topBar.getByRole( 'button', { name: 'Sidebar of editSite' } )
 		).toBeHidden();
+		await expect( screen ).toHaveText( /^post\b/ );
 	} );
 } );

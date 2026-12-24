@@ -1218,7 +1218,7 @@ export function NavigationScreen( {
 								onChange={ changeSelected }
 								loadPluginFields={ loadPluginFields }
 								onChangePluginFields={ changePluginFields }
-								classicUrl={ screen.classicUrl }
+								classicUrl={ screen.fieldsUrl ?? undefined }
 								onDone={ () => {
 									setNamedId( null );
 									setIsPageOpen( false );

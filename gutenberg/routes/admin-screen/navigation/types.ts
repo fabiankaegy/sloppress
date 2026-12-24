@@ -108,6 +108,8 @@ export interface NavigationData extends ScreenData {
 	nonce: string;
 	/** Where someone edits the blocks of the menu, if they can. */
 	editUrl: string | null;
+	/** The classic screen, for the fields of plugins that do not work here. */
+	fieldsUrl: string | null;
 	previewNonce: string;
 	/** The name of the draft that the preview shows. */
 	draft: string;

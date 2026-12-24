@@ -1245,8 +1245,8 @@ function wp_admin_bar_appearance_menu( $wp_admin_bar ) {
 			array(
 				'parent' => 'appearance',
 				'id'     => 'menus',
-				'title'  => __( 'Menus' ),
-				'href'   => admin_url( 'nav-menus.php' ),
+				'title'  => __( 'Navigation' ),
+				'href'   => admin_url( 'themes.php?page=navigation' ),
 			)
 		);
 	}

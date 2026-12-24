@@ -71,7 +71,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `ms-upgrade-network.php` | no screen | Only redirects |
 | `ms-users.php` | no screen | Only redirects |
 | `my-sites.php` | open |  |
-| `nav-menus.php` | open | `themes.php?page=navigation` replaces it in the menu. It stays for boxes of plugins that only work there |
+| `nav-menus.php` | open | Opens `themes.php?page=navigation`. `admin_screen=classic` still shows it, for boxes of plugins that only work there |
 | `network.php` | done | Only shows with `WP_ALLOW_MULTISITE` |
 | `options-connectors.php` | own app |  |
 | `options-discussion.php` | done |  |
@@ -94,7 +94,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `profile.php` | done |  |
 | `revision.php` | open |  |
 | `setup-config.php` | setup |  |
-| `site-editor.php` | own app |  |
+| `site-editor.php` | own app | Its code does not run. The address leads to the screen that has the same part now |
 | `site-health-info.php` | no screen | Part of `site-health.php` |
 | `site-health.php` | done |  |
 | `term.php` | done |  |

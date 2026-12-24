@@ -27,14 +27,70 @@ function wp_admin_app_add_navigation_page() {
 			'parent'     => 'themes.php',
 			'title'      => __( 'Navigation' ),
 			'capability' => 'edit_theme_options',
-			// After "Templates".
-			'position'   => 5,
+			// After "Templates" and "Patterns".
+			'position'   => 6,
 			'data'       => 'wp_admin_app_get_navigation_screen',
 		)
 	);
 	remove_submenu_page( 'themes.php', 'nav-menus.php' );
+	add_action( 'admin_init', 'wp_admin_app_redirect_classic_menus' );
 }
 add_action( 'admin_menu', 'wp_admin_app_add_navigation_page', 11 );
+
+/**
+ * Opens the screen for links to `nav-menus.php`.
+ *
+ * The classic screen only shows for people who chose it with the `admin_screen` argument, as for the other
+ * screens, or when the `admin_app_screens` filter turns the app off. It also handles everything that its own forms and
+ * links send.
+ *
+ * @global string $pagenow The filename of the current screen.
+ */
+function wp_admin_app_redirect_classic_menus() {
+	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Only picks what to show.
+	if ( 'nav-menus.php' !== $GLOBALS['pagenow'] || 'GET' !== $_SERVER['REQUEST_METHOD'] || ! wp_get_admin_app_screens() ) {
+		return;
+	}
+	if ( isset( $_GET['admin_screen'] ) && in_array( $_GET['admin_screen'], array( 'app', 'classic' ), true ) ) {
+		set_user_setting( 'screen_nav_menus', $_GET['admin_screen'] );
+	}
+	if ( ! in_array( $_GET['action'] ?? 'edit', array( 'edit', 'locations' ), true ) ) {
+		return;
+	}
+	if ( 'classic' === get_user_setting( 'screen_nav_menus' ) && ( current_theme_supports( 'menus' ) || current_theme_supports( 'widgets' ) ) ) {
+		add_action( 'all_admin_notices', 'wp_admin_app_print_screen_link', PHP_INT_MAX );
+		return;
+	}
+	$key = '';
+	if ( isset( $_GET['menu'] ) && is_numeric( $_GET['menu'] ) ) {
+		$id  = (int) $_GET['menu'];
+		$key = $id ? "classic-$id" : 'new';
+	}
+	// phpcs:enable
+	wp_safe_redirect( admin_url( wp_admin_app_get_navigation_url( $key ) ) );
+	exit;
+}
+
+/**
+ * Determines whether a plugin adds a box to the classic screen for menus.
+ *
+ * Their HTML and scripts are made for that screen. Most plugins add them just before it shows, so this also
+ * looks for their callbacks.
+ *
+ * @global array     $wp_meta_boxes The boxes of all screens.
+ * @global WP_Hook[] $wp_filter     The callbacks of all hooks.
+ *
+ * @return bool Whether there is one.
+ */
+function wp_admin_app_has_menu_boxes() {
+	global $wp_meta_boxes, $wp_filter;
+	if ( ! empty( $wp_meta_boxes['nav-menus'] ) || has_action( 'load-nav-menus.php' ) ) {
+		return true;
+	}
+	$callbacks = array_merge( ...array_values( $wp_filter['admin_head-nav-menus.php']->callbacks ?? array() ) );
+	unset( $callbacks['_wp_delete_orphaned_draft_menu_items'] );
+	return (bool) $callbacks;
+}
 
 /**
  * Opens the menu "Appearance" on the list and in the editor of a navigation menu.
@@ -111,7 +167,7 @@ function wp_admin_app_get_navigation_screen() {
 	$is_classic = $menu instanceof WP_Classic_Menu;
 	$reach      = $is_new ? array() : wp_admin_app_get_menu_reach( $menu );
 	$places     = $menu->get_locations();
-	$classic    = $is_classic && ( current_theme_supports( 'menus' ) || current_theme_supports( 'widgets' ) ) ? "nav-menus.php?action=edit&menu=$menu->id" : null;
+	$classic    = $is_classic && ( current_theme_supports( 'menus' ) || current_theme_supports( 'widgets' ) ) ? "nav-menus.php?action=edit&menu=$menu->id&admin_screen=classic" : null;
 	if ( $is_new ) {
 		$locations = array();
 	} elseif ( ! $menu->id ) {
@@ -135,8 +191,11 @@ function wp_admin_app_get_navigation_screen() {
 		'shownIn'       => $reach,
 		// The editor for posts, with all settings of the blocks.
 		'editUrl'       => ! $is_classic && $menu->id && current_user_can( 'edit_post', $menu->id ) ? get_edit_post_link( $menu->id, 'raw' ) : null,
-		'classicUrl'    => $classic,
+		'classicUrl'    => $classic && wp_admin_app_has_menu_boxes() ? $classic : null,
 		'classicLabel'  => __( 'Classic screen' ),
+		'classicInfo'   => __( 'Has the boxes that your plugins add.' ),
+		// For the fields of plugins that need the scripts of that screen.
+		'fieldsUrl'     => $classic,
 		'convertUrl'    => $is_classic && wp_is_block_theme() ? wp_admin_app_get_navigation_url( 'new' ) . "&from={$menu->get_key()}" : null,
 		'previewNonce'  => wp_create_nonce( 'wp-menu-preview' ),
 		'draft'         => wp_generate_uuid4(),

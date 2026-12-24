@@ -228,15 +228,7 @@ if ( preg_match( '/\.css$/', $file ) ) {
 		);
 	} elseif ( wp_is_block_theme() && current_user_can( 'edit_theme_options' ) ) {
 		$site_editor_url = admin_url(
-			add_query_arg(
-				urlencode_deep(
-					array(
-						'p'       => '/styles',
-						'section' => '/css',
-					)
-				),
-				'site-editor.php'
-			)
+			add_query_arg( 'section', rawurlencode( '/css' ), wp_admin_app_get_styles_url() )
 		);
 
 		$message = '<p><strong>' . __( 'Did you know?' ) . '</strong></p><p>' . sprintf(

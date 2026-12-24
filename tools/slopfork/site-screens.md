@@ -18,17 +18,17 @@ Below Appearance:
 | Themes | Themes | `themes.php` |
 | Styles | Style Book, if the theme has editor styles or a `theme.json` | `themes.php?page=styles` |
 | Templates, with the tab Template parts | Template parts, if the theme supports `block-template-parts` | `themes.php?page=templates`, with `type=wp_template_part` |
-| Patterns | Patterns | `edit.php?post_type=wp_block` |
+| Patterns | Patterns | `themes.php?page=patterns`, with `group`, `category` or `pattern` |
 | Navigation | Navigation, in place of Menus | `themes.php?page=navigation`, with `menu=<id>` or `menu=classic-<id>` |
 | Fonts | Fonts | `font-library.php` |
 
-Navigation replaces the screens for menus of blocks and for classic ones, because a menu is the same thing for the person who edits it. The classic screen stays at `nav-menus.php`, for boxes of plugins that only work there.
+Navigation replaces the screens for menus of blocks and for classic ones, because a menu is the same thing for the person who edits it. `nav-menus.php` leads to it. The classic screen stays at `nav-menus.php?admin_screen=classic`, for boxes of plugins that only work there.
 
 Pages are in Pages. The title, tagline, icon and logo are in Settings → General. There is no entry "Editor" or "Design".
 
 Template parts are a tab of Templates and not of Patterns: a template part is a piece of a template, belongs to the theme, and is opened by people who work on templates.
 
-Templates is a page of its own, and not `edit.php?post_type=wp_template`. Most templates are files of the theme and not posts, so the query, the columns and the bulk actions of `edit.php` cannot show them. Its post types also keep `show_ui` off, because plugins use that to find the post types that need settings of theirs.
+Templates is a page of its own, and not `edit.php?post_type=wp_template`. The same is true for Patterns, because most of them are code. `edit.php?post_type=wp_block` leads to it, and `posts_list=classic` still shows the old list. Most templates are files of the theme and not posts, so the query, the columns and the bulk actions of `edit.php` cannot show them. Its post types also keep `show_ui` off, because plugins use that to find the post types that need settings of theirs.
 
 ## Addresses
 
@@ -36,9 +36,11 @@ A template that nobody changed is a file and has no numeric ID. Its ID is `theme
 
     post.php?post_type=wp_template&template=twentytwentyfive//home&action=edit
 
+A synced pattern from a file has such an address too, with its name: `post_type=wp_block&template=my-theme/hero`.
+
 `post.php?post=123&action=edit` leads there if 123 is a template. The argument `post` keeps being a number, because plugins expect one.
 
-`site-editor.php` stays as a file that only redirects:
+`site-editor.php` only redirects. `wp_get_site_editor_replacement()` has this table, and arguments of plugins stay:
 
 | Old address | New address |
 | --- | --- |
@@ -51,7 +53,7 @@ A template that nobody changed is a file and has no numeric ID. Its ID is `theme
 | `p=/pattern&postType=wp_template_part`, `path=/wp_template_part/all` | Template parts, with the area from `categoryId` |
 | `p=/wp_block/<id>`, `p=/wp_template_part/<id>`, and the forms with `postType` and `postId` | The editor |
 | `p=/navigation`, `path=/navigation` | Navigation |
-| `p=/wp_navigation/<id>` | The editor |
+| `p=/wp_navigation/<id>` | Navigation with that menu, or the editor with `canvas=edit` |
 | `p=/page`, `p=/page/<id>`, `postType=page` | Pages, or the page in the editor |
 | `p=/identity` | `options-general.php` |
 | Any of these with `wp_theme_preview=<theme>` | The same, with that argument |
@@ -74,7 +76,7 @@ The links in core change to the new addresses, so that nobody goes through a red
 | Revisions of the styles | A section of Styles, which shows a revision in the preview |
 | Pages, and a page in the editor | Pages. Editing a page with its template around it is "Design" in the editor of posts. |
 | Navigation, and one menu | Navigation. It opens the main menu, and its title switches to the others. |
-| Patterns, by category | Patterns. The categories are a filter. |
+| Patterns, by category | Patterns. The categories are a filter. Tabs have what a pattern is: component, page, favorite, or from the site. |
 | Template parts, by area | The tab Template parts of Templates. The area is a filter. |
 | Templates, by author, and "Active templates" | Templates. The author is a filter. |
 | Adding a template | A dialog on Templates, with the same choices: a kind of page, one post, one term, or a custom template. |
@@ -112,7 +114,7 @@ I looked at 19 popular plugins, such as WooCommerce, Jetpack, Elementor and Yoas
 | Scopes `core/edit-site` in `core/interface` and `core/preferences`. Jetpack opens the sidebar with block settings that way. | Works. Those stores already treat it as `core`. |
 | `load-site-editor.php`. One plugin uses it. | Works with a notice. It runs when the editor opens a template, and on Styles. |
 | `admin_print_styles-site-editor.php` and similar hooks | Gone. The new screens have hooks of their own, such as `load-appearance_page_templates`. |
-| `$pagenow` or the base or ID of the screen is `site-editor`. Seven plugins check that. | Gone. They see the screen of the editor of posts, with the post type. All in One SEO, The Events Calendar and WPForms do the same on both. WooCommerce loads the styles of one template only in the Site Editor, and Jetpack its AI sidebar for templates, so these two need a test. |
+| `$pagenow` is `site-editor.php`, or the base or ID of the screen is `site-editor`. Seven plugins check one of them. | The screen of the editor for templates still has that base and ID, and `$_REQUEST` has `postType` and `postId`. WooCommerce loads the styles of an old template that way, and Jetpack its AI sidebar. `$pagenow` is `post.php` now. |
 | The script and style `wp-edit-site` as a dependency | Works. In the editor of templates, the script is an empty one that depends on `wp-edit-post`, which has what plugins use. |
 | `wp.editSite.initializeEditor()` | Gone |
 | `site_editor_no_javascript_message` | Gone. `block_editor_no_javascript_message` is for the editor. |

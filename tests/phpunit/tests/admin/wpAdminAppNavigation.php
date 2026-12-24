@@ -80,6 +80,19 @@ class Tests_Admin_WpAdminAppNavigation extends WP_UnitTestCase {
 		}
 	}
 
+	/**
+	 * @covers ::wp_admin_app_has_menu_boxes
+	 */
+	public function test_the_classic_screen_is_only_offered_for_boxes_of_plugins() {
+		switch_theme( 'default' );
+		add_theme_support( 'menus' );
+		$menu = wp_create_nav_menu( 'Main' );
+		$this->assertNull( $this->get_screen( "classic-$menu" )['classicUrl'] );
+
+		add_action( 'admin_head-nav-menus.php', '__return_null' );
+		$this->assertSame( "nav-menus.php?action=edit&menu=$menu&admin_screen=classic", $this->get_screen( "classic-$menu" )['classicUrl'] );
+	}
+
 	public function test_the_screen_is_for_people_who_can_edit_the_theme() {
 		wp_admin_app_add_navigation_page();
 		$this->assertSame( 'edit_theme_options', wp_get_admin_app_pages()['navigation']['capability'] );

@@ -27,8 +27,9 @@ import {
 } from '@wordpress/routes-admin-app';
 import { Icon, Spinner } from '@wordpress/ui';
 import type { refreshStyles as refresh } from './actions';
+import { ChoiceList, type ChoicesList } from './choice-list';
 import { SitePreview, StyleBookPreview } from './site-preview';
-import type { StylesData } from './types';
+import type { ChoiceKind, PreviewKind, StylesData } from './types';
 import { useControls, type StylesScreenState } from './use-controls';
 
 const getSections = () => ( {
@@ -42,6 +43,9 @@ const getSections = () => ( {
 	'/revisions': { label: __( 'Revisions' ), icon: backup },
 	'/css': { label: __( 'Additional CSS' ), icon: code },
 } );
+
+/** The sections that change every block, which one page of the site hardly shows. */
+const STYLE_BOOK_SECTIONS = [ '/typography', '/colors', '/blocks' ];
 
 type SectionPath = keyof ReturnType< typeof getSections >;
 
@@ -102,52 +106,71 @@ function Sections( {
  *
  * @param props
  * @param props.screen        What the server knows about the styles.
+ * @param props.colors        The colors of the theme to pick from.
+ * @param props.fonts         The fonts of the theme to pick from.
  * @param props.refreshStyles Gets the screen again.
  */
 export function StylesScreen( {
 	screen,
+	colors,
+	fonts,
 	refreshStyles,
 }: {
 	screen: StylesData;
+	colors: ChoicesList;
+	fonts: ChoicesList;
 	refreshStyles: typeof refresh;
 } ) {
 	const admin = useAdminScreen( screen );
 	const { isBlockTheme, previewUrl, theme } = screen;
 
 	const [ section, setSection ] = useState( screen.section );
-	const [ isStyleBook, setIsStyleBook ] = useState( screen.isStyleBook );
+	// What someone chose stays while the screen is open.
+	const [ preview, setPreview ] = useState( screen.preview );
 	const [ opened, setOpened ] = useState( screen );
 	if (
 		opened.section !== screen.section ||
-		opened.isStyleBook !== screen.isStyleBook
+		opened.preview !== screen.preview
 	) {
 		// A link led to another section.
 		setOpened( screen );
 		setSection( screen.section );
-		setIsStyleBook( screen.isStyleBook );
+		setPreview( screen.preview );
 	}
 
 	const show = useCallback(
-		( path: string, styleBook: boolean ) => {
+		( path: string, kind: PreviewKind | null ) => {
 			setSection( path );
-			setIsStyleBook( styleBook );
+			setPreview( kind );
 			replaceAddress(
 				screen.url +
 					( path === '/'
 						? ''
 						: `&section=${ encodeURIComponent( path ) }` ) +
-					( styleBook && isBlockTheme ? '&preview=stylebook' : '' )
+					( kind && isBlockTheme ? `&preview=${ kind }` : '' )
 			);
 		},
 		[ screen.url, isBlockTheme ]
 	);
 	const openSection = useCallback(
-		( path: string ) => show( path, isStyleBook ),
-		[ show, isStyleBook ]
+		( path: string ) => show( path, preview ),
+		[ show, preview ]
 	);
 
 	const controls = useControls();
 	const [ state, setState ] = useState< StylesScreenState | null >( null );
+	// What someone picked before the controls were there.
+	const [ picked, setPicked ] = useState<
+		Partial< Record< ChoiceKind, number > >
+	>( {} );
+	useEffect( () => {
+		const kind = ( Object.keys( picked ) as ChoiceKind[] )[ 0 ];
+		if ( state && kind ) {
+			const { [ kind ]: index, ...rest } = picked;
+			state.choose( kind, index! );
+			setPicked( rest );
+		}
+	}, [ picked, state ] );
 	const [ frame, setFrame ] = useState< HTMLIFrameElement | null >( null );
 	const [ styleBook, setStyleBook ] = useState< HTMLElement | null >( null );
 	const [ isPreviewOpen, setIsPreviewOpen ] = useState( false );
@@ -158,6 +181,11 @@ export function StylesScreen( {
 	if ( current && current !== last ) {
 		setLast( current );
 	}
+	const isStyleBook =
+		! previewUrl ||
+		( preview
+			? preview === 'stylebook'
+			: !! current && STYLE_BOOK_SECTIONS.includes( current ) );
 	const controlsRef = useRef< HTMLDivElement >( null );
 	const needsFocusRef = useRef( false );
 	const isOpen = current !== null && !! state;
@@ -302,8 +330,9 @@ export function StylesScreen( {
 			width="list"
 			panels={
 				<SitePreview
-					title={ theme?.title }
+					theme={ theme?.title }
 					url={ previewUrl }
+					pages={ screen.pages }
 					isStyleBook={ isStyleBook }
 					onChange={ ( value ) => show( section, value ) }
 					isReady={ !! state }
@@ -321,14 +350,42 @@ export function StylesScreen( {
 				}` }
 			>
 				{ section === '/' ? (
-					<Sections
-						screen={ screen }
-						closed={ last }
-						onOpen={ ( path ) => {
-							needsFocusRef.current = true;
-							openSection( path );
-						} }
-					/>
+					<>
+						<div className="admin-app__styles-choices">
+							{ (
+								[
+									[ 'colors', __( 'Colors' ), colors ],
+									[ 'fonts', __( 'Fonts' ), fonts ],
+								] as const
+							 ).map( ( [ kind, label, list ] ) => (
+								<ChoiceList
+									key={ kind }
+									kind={ kind }
+									label={ label }
+									choices={ list.choices }
+									current={
+										picked[ kind ] ??
+										state?.current[ kind ] ??
+										list.current
+									}
+									onChoose={ ( index ) =>
+										setPicked( {
+											...picked,
+											[ kind ]: index,
+										} )
+									}
+								/>
+							) ) }
+						</div>
+						<Sections
+							screen={ screen }
+							closed={ last }
+							onOpen={ ( path ) => {
+								needsFocusRef.current = true;
+								openSection( path );
+							} }
+						/>
+					</>
 				) : (
 					! state && (
 						<div className="admin-app__styles-loading">

@@ -27,6 +27,7 @@ const isHidden = ( element: Element | null ) =>
  *
  * @param props
  * @param props.title      The title, which is also the name of the panel.
+ * @param props.heading    What shows in place of the title, such as a menu with the title on its button.
  * @param props.hasHeader  Whether there is a header. One with a way back always shows without room for other panels.
  * @param props.badges     What is next to the title.
  * @param props.actions    Buttons at the end of the header.
@@ -42,6 +43,7 @@ const isHidden = ( element: Element | null ) =>
  */
 export function AdminPanel( {
 	title,
+	heading,
 	hasHeader = true,
 	badges,
 	actions,
@@ -56,6 +58,7 @@ export function AdminPanel( {
 	children,
 }: {
 	title: string;
+	heading?: ReactNode;
 	hasHeader?: boolean;
 	badges?: ReactNode;
 	actions?: ReactNode;
@@ -144,7 +147,7 @@ export function AdminPanel( {
 							render={ <h2 /> }
 							variant="heading-lg"
 						>
-							{ title }
+							{ heading || title }
 						</Text>
 					</>
 				}

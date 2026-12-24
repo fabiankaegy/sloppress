@@ -69,13 +69,19 @@ function wp_admin_app_get_styles_screen() {
 		'url'          => wp_admin_app_get_styles_url( $theme ? $theme->get_stylesheet() : '' ),
 		'isBlockTheme' => $is_block_theme,
 		'previewUrl'   => $is_same_origin ? wp_get_styles_preview_url() : null,
+		'pages'        => $is_same_origin && $is_block_theme ? wp_get_styles_preview_pages() : array(),
 		'sections'     => $is_block_theme ? wp_admin_app_get_styles_sections() : array(),
 		'revisions'    => is_array( $revisions ) ? $revisions['count'] : 0,
 		'canEditCss'   => current_user_can( 'edit_css' ),
 		'theme'        => null,
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Only reads.
 		'section'      => isset( $_GET['section'] ) && is_string( $_GET['section'] ) ? wp_unslash( $_GET['section'] ) : '/',
-		'isStyleBook'  => ! $is_block_theme || ! $is_same_origin || 'stylebook' === ( $_GET['preview'] ?? '' ),
+		'choices'      => $is_block_theme ? wp_admin_app_get_styles_choices( $post_id ) : array(
+			'variations' => array(),
+			'base'       => array(),
+			'user'       => array(),
+		),
+		'preview'      => in_array( $_GET['preview'] ?? '', array( 'site', 'stylebook' ), true ) ? $_GET['preview'] : null,
 		// phpcs:enable
 	);
 	if ( $theme ) {
@@ -89,6 +95,29 @@ function wp_admin_app_get_styles_screen() {
 		);
 	}
 	return $data;
+}
+
+/**
+ * Returns what the lists of colors and fonts are made from. The browser never gets this, because it has
+ * the same from the REST API. See `choices.ts` in the package `editor`.
+ *
+ * @param int $post_id The ID of the post with the changes of the user.
+ * @return array[] {
+ *     The styles, as in a `theme.json`.
+ *
+ *     @type array[] $variations The variations of the theme.
+ *     @type array   $base       The theme.
+ *     @type array   $user       The changes of the user.
+ * }
+ */
+function wp_admin_app_get_styles_choices( $post_id ) {
+	$post = get_post( $post_id );
+	$user = $post ? json_decode( $post->post_content, true ) : null;
+	return array(
+		'variations' => WP_Theme_JSON_Resolver::get_style_variations(),
+		'base'       => WP_Theme_JSON_Resolver::get_merged_data( 'theme' )->get_raw_data(),
+		'user'       => is_array( $user ) ? $user : array(),
+	);
 }
 
 /**

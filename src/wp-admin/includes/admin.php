@@ -81,6 +81,8 @@ require_once ABSPATH . 'wp-admin/includes/admin-app-homepage.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-screens.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-pages.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-templates.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-patterns.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-site-editor.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-styles.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-navigation.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-lists.php';
