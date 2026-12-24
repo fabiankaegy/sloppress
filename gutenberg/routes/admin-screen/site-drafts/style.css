@@ -51,7 +51,7 @@
 		cursor: var(--wpds-cursor-control);
 
 		&:focus-visible {
-			outline: 2px solid var(--wpds-color-stroke-focus-brand);
+			outline: 2px solid var(--wpds-color-stroke-focus);
 		}
 	}
 
@@ -118,7 +118,7 @@
 	font-size: var(--wpds-typography-font-size-lg);
 
 	&:focus {
-		outline: 2px solid var(--wpds-color-stroke-focus-brand);
+		outline: 2px solid var(--wpds-color-stroke-focus);
 	}
 }
 
