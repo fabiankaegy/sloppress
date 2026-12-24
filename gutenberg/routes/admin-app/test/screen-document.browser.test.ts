@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	enableScriptStyles,
 	parseScreen,
 	readScreen,
 	rememberNotices,
+	runSettingsClock,
 	showScreen,
 } from '../screen-document';
 
@@ -165,5 +166,26 @@ describe( 'the document of an admin screen', () => {
 			false,
 			true,
 		] );
+	} );
+} );
+
+describe( 'the time of the user settings', () => {
+	afterEach( () => {
+		vi.restoreAllMocks();
+		delete window.userSettings;
+	} );
+
+	it( 'goes on while the page is open', () => {
+		window.userSettings = { time: '1000' };
+		const now = vi.spyOn( Date, 'now' );
+		runSettingsClock();
+		now.mockReturnValue( performance.timeOrigin + 1500 );
+		expect( window.userSettings.time ).toBe( '1001' );
+		now.mockReturnValue( performance.timeOrigin + 3_600_000 );
+		expect( window.userSettings.time ).toBe( '4600' );
+	} );
+
+	it( 'does not need the script of WordPress', () => {
+		expect( runSettingsClock ).not.toThrow();
 	} );
 } );

@@ -394,6 +394,18 @@ class WP_Admin_App_Screen {
 			$parts['table'] = $list['tableHtml'];
 			unset( $list['tableHtml'] );
 		}
+		$joined = wp_admin_app_get_joined_tool( $this->path );
+		if ( $joined ) {
+			$name = $joined['title'];
+			foreach ( $joined['tabs'] as $file => $label ) {
+				$tabs[] = array(
+					'label'     => $label,
+					'href'      => admin_url( $file ),
+					'count'     => null,
+					'isCurrent' => $file === $this->path,
+				);
+			}
+		}
 
 		$themes     = 'themes.php' === $this->path ? wp_admin_app_get_themes() : null;
 		$action     = $list || $themes ? array_shift( $links ) : null;

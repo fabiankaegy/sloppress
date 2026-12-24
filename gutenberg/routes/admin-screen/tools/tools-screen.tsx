@@ -1,11 +1,12 @@
 'use client';
 
-import { Button as WCButton } from '@wordpress/components';
 import { useRef } from '@wordpress/element';
-import { __, sprintf } from '@wordpress/i18n';
+import { isRTL } from '@wordpress/i18n';
+import { chevronLeft, chevronRight } from '@wordpress/icons';
 import { AdminScreen, useAdminScreen } from '@wordpress/routes-admin-app';
+import { Icon } from '@wordpress/ui';
 import { useForms } from '../use-forms';
-import { PluginSections, Section } from './section';
+import { PluginSections } from './section';
 import type { ToolProps, ToolsOverview } from './types';
 /* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
 import '../style.css';
@@ -27,27 +28,20 @@ export function ToolsScreen( { screen, tool }: ToolProps< ToolsOverview > ) {
 	return (
 		<AdminScreen admin={ admin }>
 			<div ref={ ref } className="admin-app__tool">
-				<div className="admin-app__sections">
+				<ul className="admin-app__tools">
 					{ tool.items.map( ( { title, description, url } ) => (
-						<Section
-							key={ url }
-							title={ title }
-							description={ description }
-						>
-							<WCButton
-								variant="secondary"
-								size="compact"
-								href={ url }
-								aria-label={ sprintf(
-									/* translators: %s: The name of a screen. */
-									__( 'Open %s' ),
-									title
-								) }
-							>
-								{ __( 'Open' ) }
-							</WCButton>
-						</Section>
+						<li key={ url }>
+							<div>
+								<a href={ url }>{ title }</a>
+								{ description && <p>{ description }</p> }
+							</div>
+							<Icon
+								icon={ isRTL() ? chevronLeft : chevronRight }
+							/>
+						</li>
 					) ) }
+				</ul>
+				<div className="admin-app__sections">
 					<PluginSections
 						screen={ screen }
 						sections={ tool.sections }

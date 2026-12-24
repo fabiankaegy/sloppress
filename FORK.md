@@ -794,6 +794,7 @@ The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays th
 - **Actions:** They use the ajax actions, the REST routes and the forms of WordPress, with their nonces. A personal data request runs each exporter or eraser, page by page, like the script of WordPress, which does not load.
 - **Site Health:** The first HTML has the results of the tests that run on the server, and for the others the status of the last time. The browser runs those one after another. A test that did not run says why, and is not stored.
 - **Downloads** and running an importer are ordinary requests.
+- **One screen for two tools:** Importing and exporting is one item in the menu, with a tab for each. The two for personal data are another one. `wp_admin_app_get_joined_tools()` has them. The files, addresses and permissions stay the same, and so does what plugins add to each. Someone who can only open one of them sees that one, as before. The second item of the menu has the class `hide-if-js`, so it is still in `$submenu`, and browsers without JavaScript show it.
 - **Lists with more than the classic table:** The requests use `ListContent` in `list-screen.tsx`, like the library of files.
 
 **When syncing:** The descriptions of the tools are in `admin-app-tools.php`, because the classic screen has none. A new tool of WordPress shows without a description until it gets one there. When `privacy-tools.js` or `site-health.js` changes, look at `request-data.ts` and `health-tests.ts`.

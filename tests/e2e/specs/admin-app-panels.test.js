@@ -206,6 +206,28 @@ test.describe( 'Panels of the admin app', () => {
 		await expect( open ).toBeFocused();
 	} );
 
+	test( 'have the footer of a short form at their end', async ( {
+		admin,
+		page,
+	} ) => {
+		await page.setViewportSize( { width: 1440, height: 1000 } );
+		await admin.visitAdminPage( 'edit-tags.php', 'taxonomy=post_tag' );
+		const panel = page.locator(
+			'.admin-app__panel:has( .admin-app__side )'
+		);
+		const footer = panel.locator( '.admin-app__form-footer' );
+		await expect( footer ).toBeVisible();
+		const [ { bottom }, end ] = await Promise.all(
+			[ footer, panel ].map( ( locator ) =>
+				locator.evaluate( ( element ) => {
+					const box = element.getBoundingClientRect();
+					return { bottom: box.bottom, top: box.top };
+				} )
+			)
+		);
+		expect( bottom ).toBeCloseTo( end.bottom, 0 );
+	} );
+
 	test( 'end with the window, also below a bar of a plugin', async ( {
 		admin,
 		page,

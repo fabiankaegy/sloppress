@@ -16,6 +16,7 @@ import {
 import type { CSSProperties, MouseEvent } from 'react';
 import { canRunUpdates, runUpdates } from '../updates';
 import { useForms } from '../use-forms';
+import { getNavigation } from '../tabs';
 import { PluginSections } from './section';
 import { getHue, getInitials } from './tile';
 import type { Importer, Importers, ToolProps } from './types';
@@ -178,7 +179,7 @@ export function ImportScreen( { screen, tool }: ToolProps< Importers > ) {
 	};
 
 	return (
-		<AdminScreen admin={ admin }>
+		<AdminScreen admin={ admin } navigation={ getNavigation( screen ) }>
 			<div className="admin-app__tool admin-app__import">
 				{ tool.importers.length ? (
 					// The scripts of WordPress look for `.wrap`.

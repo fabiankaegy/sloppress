@@ -391,7 +391,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		const checkPage = await markPage( page );
 		let release = await holdRequests( page, isCommentAction );
 		await runAction( page, text, 'Approve' );
-		await runAction( page, text, 'Trash' );
+		await runAction( page, text, 'Move to trash' );
 		await getApp( page ).getByRole( 'link', { name: /^Trash/ } ).click();
 		release();
 		await expect( page ).toHaveURL( /comment_status=trash/ );
@@ -403,7 +403,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		await waitForReact( page );
 		release = await holdRequests( page, isCommentAction );
 		await runAction( page, text, 'Approve' );
-		await runAction( page, text, 'Trash' );
+		await runAction( page, text, 'Move to trash' );
 		await page.evaluate( () => {
 			const link = document.createElement( 'a' );
 			link.href = '/';

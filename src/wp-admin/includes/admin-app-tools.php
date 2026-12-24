@@ -164,6 +164,103 @@ function wp_admin_app_is_visible( $node ) {
 }
 
 /**
+ * Returns the tools that share one screen, with a tab for each. The files stay separate, so all
+ * addresses and permissions are the same as before.
+ *
+ * @return array[] {
+ *     The screens.
+ *
+ *     @type string   $title       The title of the screen.
+ *     @type string   $description What it is for, in the overview of the tools.
+ *     @type string[] $tabs        The names of the tabs, by the file. The first one is in the menu.
+ * }
+ */
+function wp_admin_app_get_joined_tools() {
+	return array(
+		array(
+			'title'       => __( 'Import and export' ),
+			'description' => __( 'Bring in posts, pages, and comments from somewhere else, or download your content as a file.' ),
+			'tabs'        => array(
+				'import.php' => __( 'Import' ),
+				'export.php' => __( 'Export' ),
+			),
+		),
+		array(
+			'title'       => __( 'Personal data' ),
+			'description' => __( 'Send someone the data your site holds about them, or erase it, when they ask for it.' ),
+			'tabs'        => array(
+				'export-personal-data.php' => __( 'Export' ),
+				'erase-personal-data.php'  => __( 'Erase' ),
+			),
+		),
+	);
+}
+
+/**
+ * Gives tools that share a screen one item in the admin menu.
+ *
+ * The other item only hides. So browsers without JavaScript, which show the classic screens, still
+ * have it, and so does everything else that reads the menu. Nothing changes when the user can not
+ * open both, when a plugin removed one, or when one of them is a classic screen.
+ *
+ * @global array[] $submenu The items of the admin menu, by their parent.
+ */
+function wp_admin_app_join_tools() {
+	global $submenu;
+
+	foreach ( wp_admin_app_get_joined_tools() as $tool ) {
+		$keys = array();
+		foreach ( array_keys( $tool['tabs'] ) as $file ) {
+			$key = array_find_key(
+				$submenu['tools.php'] ?? array(),
+				static fn( $item ) => $file === $item[2] && current_user_can( $item[1] )
+			);
+			if ( null === $key || ! wp_is_admin_app_screen( $file ) ) {
+				continue 2;
+			}
+			$keys[] = $key;
+		}
+		list( $first, $other )             = $keys;
+		$submenu['tools.php'][ $first ][0] = $tool['title'];
+		$submenu['tools.php'][ $other ][4] = trim( ( $submenu['tools.php'][ $other ][4] ?? '' ) . ' hide-if-js' );
+	}
+}
+add_action( 'admin_menu', 'wp_admin_app_join_tools', PHP_INT_MAX );
+
+/**
+ * Returns the screen that a tool shares with another one.
+ *
+ * @global array[] $submenu The items of the admin menu, by their parent.
+ *
+ * @param string $file The name of the file, such as `export.php`.
+ * @return array|null The screen, or null when the tool has one of its own. See wp_admin_app_get_joined_tools().
+ */
+function wp_admin_app_get_joined_tool( $file ) {
+	global $submenu;
+
+	$tool = array_find( wp_admin_app_get_joined_tools(), static fn( $tool ) => isset( $tool['tabs'][ $file ] ) );
+	if ( ! $tool ) {
+		return null;
+	}
+	$other = array_key_last( $tool['tabs'] );
+	$item  = array_find( $submenu['tools.php'] ?? array(), static fn( $item ) => $other === $item[2] );
+	return str_contains( $item[4] ?? '', 'hide-if-js' ) ? $tool : null;
+}
+
+/**
+ * Highlights the item of the menu that a tool shares with another one.
+ *
+ * @param string|null $submenu_file The file of the current item.
+ * @return string|null The file.
+ */
+function wp_admin_app_filter_tool_submenu( $submenu_file ) {
+	// It is empty on the screens of these tools.
+	$tool = wp_admin_app_get_joined_tool( empty( $submenu_file ) ? $GLOBALS['pagenow'] ?? '' : $submenu_file );
+	return $tool ? array_key_first( $tool['tabs'] ) : $submenu_file;
+}
+add_filter( 'submenu_file', 'wp_admin_app_filter_tool_submenu' );
+
+/**
  * Reads the overview of the tools.
  *
  * @global array[] $submenu The items of the admin menu, by their parent.
@@ -189,7 +286,8 @@ function wp_admin_app_read_tools( $body ) {
 	$items = array();
 	foreach ( $submenu['tools.php'] ?? array() as $item ) {
 		list( $title, $capability, $slug ) = $item;
-		if ( 'tools.php' === $slug || ! current_user_can( $capability ) ) {
+		$joined                            = wp_admin_app_get_joined_tool( $slug );
+		if ( 'tools.php' === $slug || ! current_user_can( $capability ) || ( $joined && array_key_first( $joined['tabs'] ) !== $slug ) ) {
 			continue;
 		}
 		// The page of a plugin has a slug without a file.
@@ -197,7 +295,7 @@ function wp_admin_app_read_tools( $body ) {
 		$items[] = array(
 			// Without the number of issues.
 			'title'       => wp_admin_app_get_label( html_entity_decode( trim( wp_strip_all_tags( preg_replace( '#<span\b.*</span>#is', '', $title ) ) ), ENT_QUOTES, 'UTF-8' ) ),
-			'description' => $descriptions[ $slug ] ?? '',
+			'description' => $joined['description'] ?? $descriptions[ $slug ] ?? '',
 			'url'         => $url ? $url : admin_url( $slug ),
 		);
 	}

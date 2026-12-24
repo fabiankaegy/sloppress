@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { AdminScreen, useAdminScreen } from '@wordpress/routes-admin-app';
 import { RadioGroupControl, SelectControl } from '@wordpress/ui';
+import { getNavigation } from '../tabs';
 import { PluginSections, Section } from './section';
 import type { Export, ExportFilter, ToolProps } from './types';
 /* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
@@ -65,7 +66,7 @@ export function ExportScreen( { screen, tool }: ToolProps< Export > ) {
 	}, [ content ] );
 
 	return (
-		<AdminScreen admin={ admin }>
+		<AdminScreen admin={ admin } navigation={ getNavigation( screen ) }>
 			<form
 				ref={ form }
 				// eslint-disable-next-line no-restricted-syntax -- Scripts of plugins look for it.

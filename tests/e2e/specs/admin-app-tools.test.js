@@ -109,9 +109,7 @@ test.describe( 'Tools in the admin app', () => {
 			.getByRole( 'link', { name: 'Tools', exact: true } )
 			.click();
 		await expect(
-			section( page, 'Acme Cleaner' ).getByRole( 'link', {
-				name: 'Open Acme Cleaner',
-			} )
+			getApp( page ).getByRole( 'link', { name: 'Acme Cleaner' } )
 		).toHaveAttribute( 'href', /tools\.php\?page=acme-cleaner$/ );
 
 		// The script of the card works.
@@ -122,19 +120,36 @@ test.describe( 'Tools in the admin app', () => {
 			page.getByRole( 'button', { name: 'Hello to you' } )
 		).toBeVisible();
 
-		for ( const name of [
-			'Import',
-			'Export',
-			'Site Health',
-			'Export personal data',
-			'Erase personal data',
+		const app = getApp( page );
+		const title = app.getByRole( 'heading', { level: 1 } );
+		const menu = page.locator( '#menu-tools .wp-submenu' );
+		for ( const [ name, tabs ] of [
+			[ 'Import and export', { Import: 'import', Export: 'export' } ],
+			[
+				'Personal data',
+				{
+					Export: 'export-personal-data',
+					Erase: 'erase-personal-data',
+				},
+			],
+			[ 'Site Health', {} ],
 		] ) {
-			await getApp( page )
-				.getByRole( 'link', { name: `Open ${ name }`, exact: true } )
-				.click();
-			await expect(
-				getApp( page ).getByRole( 'heading', { name, level: 1 } )
-			).toBeVisible();
+			await app.getByRole( 'link', { name, exact: true } ).click();
+			await expect( title ).toHaveText( name );
+			for ( const [ tab, file ] of Object.entries( tabs ) ) {
+				await app
+					.getByRole( 'link', { name: tab, exact: true } )
+					.click();
+				await expect( page ).toHaveURL(
+					new RegExp( `/${ file }.php` )
+				);
+				await expect(
+					app.getByRole( 'link', { name: tab, exact: true } )
+				).toHaveAttribute( 'aria-current', 'page' );
+				await expect( menu.locator( 'a.current:visible' ) ).toHaveText(
+					name
+				);
+			}
 			await checkPage();
 			await page
 				.locator( '#wp-admin-section' )
