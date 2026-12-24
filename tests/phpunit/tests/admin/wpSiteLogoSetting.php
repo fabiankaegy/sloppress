@@ -124,4 +124,81 @@ class Tests_Admin_WpSiteLogoSetting extends WP_UnitTestCase {
 		$this->assertSame( self::$logos[0], (int) get_option( 'site_logo' ) );
 		$this->assertSame( 'invalid_site_logo', get_settings_errors( 'general' )[0]['code'] );
 	}
+
+	/**
+	 * @dataProvider data_backgrounds
+	 *
+	 * @covers ::wp_get_site_logo_background
+	 *
+	 * @param string $theme  The name of the theme.
+	 * @param array  $config What the user changed.
+	 * @param mixed  $color  The color.
+	 */
+	public function test_the_background_is_the_one_of_the_global_styles( $theme, $config, $color ) {
+		switch_theme( $theme );
+		WP_Theme_JSON_Resolver::clean_cached_data();
+		if ( $config ) {
+			$post = WP_Theme_JSON_Resolver::get_user_data_from_wp_global_styles( wp_get_theme(), true );
+			wp_update_post(
+				array(
+					'ID'           => $post['ID'],
+					'post_content' => wp_slash( wp_json_encode( $config + array( 'version' => 3 ) ) ),
+				)
+			);
+			WP_Theme_JSON_Resolver::clean_cached_data();
+		}
+
+		$this->assertSame( $color, wp_get_site_logo_background() );
+		$this->assertSame( $color, wp_get_global_styles( array( 'color', 'background' ), array( 'transforms' => array( 'resolve-variables' ) ) ) );
+	}
+
+	public static function data_backgrounds() {
+		$user  = array( 'isGlobalStylesUserThemeJSON' => true );
+		$style = static fn( $color ) => array( 'styles' => array( 'color' => array( 'background' => $color ) ) );
+		return array(
+			'a preset of the theme'            => array( 'twentytwentyfive', array(), '#FFFFFF' ),
+			'another preset'                   => array( 'twentytwentyfive', $user + $style( 'var:preset|color|contrast' ), '#111111' ),
+			'a color'                          => array( 'twentytwentyfive', $user + $style( '#123456' ), '#123456' ),
+			'a color with another notation'    => array( 'twentytwentyfive', $user + $style( 'rgb(1, 2, 3)' ), 'rgb(1, 2, 3)' ),
+			'a preset of WordPress'            => array( 'twentytwentyfive', $user + $style( 'var:preset|color|black' ), '#000000' ),
+			'a palette of the user'            => array(
+				'twentytwentyfive',
+				$user + $style( 'var:preset|color|goat' ) + array(
+					'settings' => array(
+						'color' => array(
+							'palette' => array(
+								'custom' => array(
+									array(
+										'slug'  => 'goat',
+										'name'  => 'Goat',
+										'color' => '#abcdef',
+									),
+								),
+							),
+						),
+					),
+				),
+				'#abcdef',
+			),
+			'data that WordPress did not save' => array( 'twentytwentyfive', $style( '#123456' ), '#FFFFFF' ),
+		);
+	}
+
+	/**
+	 * @covers ::wp_get_site_logo_background
+	 */
+	public function test_plugins_can_change_the_background() {
+		switch_theme( 'twentytwentyfive' );
+		WP_Theme_JSON_Resolver::clean_cached_data();
+		add_filter(
+			'wp_theme_json_data_theme',
+			static fn( $data ) => $data->update_with(
+				array(
+					'version' => 3,
+					'styles'  => array( 'color' => array( 'background' => '#654321' ) ),
+				)
+			)
+		);
+		$this->assertSame( '#654321', wp_get_site_logo_background() );
+	}
 }
