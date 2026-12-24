@@ -41,20 +41,10 @@ export function useEligibleActions< Item = any >( {
 	postType,
 	postId,
 	onActionPerformed,
-	trigger = (
-		<WCButton
-			size="small"
-			icon={ moreVertical }
-			label={ __( 'Actions' ) }
-			accessibleWhenDisabled
-			className="editor-all-actions-button"
-		/>
-	),
 }: {
 	postType?: string;
 	postId?: string | number;
 	onActionPerformed?: OnActionPerformed< Item >;
-	trigger?: ReactElement< Record< string, unknown > >;
 } ) {
 	const { item, permissions, isLocked } = useSelect(
 		( select ) => {
@@ -116,12 +106,20 @@ export default function PostActions< Item = any >( {
 	postType,
 	postId,
 	onActionPerformed,
-	trigger,
+	trigger = (
+		<WCButton
+			size="small"
+			icon={ moreVertical }
+			label={ __( 'Actions' ) }
+			accessibleWhenDisabled
+			className="editor-all-actions-button"
+		/>
+	),
 }: {
 	postType?: string;
 	postId?: string | number;
 	onActionPerformed?: OnActionPerformed< Item >;
-	trigger: ReactElement;
+	trigger?: ReactElement< Record< string, unknown > >;
 } ) {
 	const [ activeModalAction, setActiveModalAction ] =
 		useState< ModalActionItem | null >( null );

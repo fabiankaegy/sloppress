@@ -293,7 +293,7 @@ function wp_admin_app_mark_list_rows( $table, $config ) {
 		if ( ! $element->matches( $config['rows'] ) ) {
 			continue;
 		}
-		$element->setAttribute( 'data-admin-app-row', $checkbox?->getAttribute( 'value' ) ?? $element->getAttribute( 'data-plugin' ) ?? $element->getAttribute( 'data-slug' ) );
+		$element->setAttribute( 'data-admin-app-row', $checkbox?->getAttribute( 'value' ) ?? $element->getAttribute( 'data-plugin' ) ?? $element->getAttribute( 'data-slug' ) ?? $element->id );
 		foreach ( $element->querySelectorAll( '.row-actions > span' ) as $action ) {
 			$control = $action->querySelector( 'a, button' );
 			$control?->setAttribute( 'data-admin-app-control', wp_admin_app_get_action_name( $action, $control ) );

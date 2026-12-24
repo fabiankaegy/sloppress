@@ -189,12 +189,34 @@ describe( 'the scripts of a screen', () => {
 			release: () => {},
 			start: () => {},
 			isLibrary: ( { id } ) => id === 'test-lib-js',
+			canRepeat: () => false,
 		};
 		await run( users );
 		expect( scripts.findBlockingScript( comments, users ) ).toBeUndefined();
 		scripts.releaseScripts( users );
 		await run( comments );
 		expect( calls ).toEqual( [ 'test-lib' ] );
+		delete window.wpAdminAppListeners;
+	} );
+
+	it( 'run the file of a plugin again when the app can remove what it did', async () => {
+		const screen = getScreen( '/term.php', getFile( 'test-form' ) + APP );
+		const list = getScreen( '/edit-tags.php', APP );
+		addToAllScreens( '' );
+		window.wpAdminAppListeners = {
+			release: vi.fn(),
+			start: () => {},
+			isLibrary: () => false,
+			canRepeat: ( { id } ) => id === 'test-form-js',
+		};
+		await run( screen );
+		expect( scripts.findBlockingScript( screen, screen ) ).toBeUndefined();
+		scripts.releaseScripts( screen, list );
+		await run( list );
+		expect( scripts.findBlockingScript( screen, list ) ).toBeUndefined();
+		scripts.releaseScripts( list, screen );
+		await run( screen );
+		expect( calls ).toEqual( [ 'test-form', 'test-form' ] );
 		delete window.wpAdminAppListeners;
 	} );
 

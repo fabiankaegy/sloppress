@@ -462,6 +462,59 @@ test.describe( 'Screens in the admin app', () => {
 		await expectSamePage();
 	} );
 
+	test( 'runs the file of a plugin again when nothing of it is left', async ( {
+		admin,
+		page,
+		muPlugin,
+	} ) => {
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_admin_app_repeated_file',
+			`
+			add_action( 'init', function () {
+				if ( isset( $_GET['e2e-script'] ) ) {
+					header( 'Content-Type: text/javascript' );
+					echo 'jQuery( window ).on( "load", () => jQuery( "form [name=description]" ).after( "<output>Added</output>" ) );
+						jQuery( document ).on( "click", "output", () => { window.outputClicks = ( window.outputClicks || 0 ) + 1; } );';
+					exit( 'timer' === $_GET['e2e-script'] ? 'setInterval( () => {}, 1000 );' : '' );
+				}
+			} );
+			add_action( 'admin_enqueue_scripts', function ( $file ) {
+				if ( in_array( $file, array( 'edit-tags.php', 'term.php' ), true ) ) {
+					wp_enqueue_script( 'e2e-terms', home_url( '/?e2e-script=' . ( 'post_tag' === get_current_screen()->taxonomy ? 'timer' : '1' ) ), array( 'jquery' ), '1', true );
+				}
+			} );`
+		);
+		const app = getApp( page );
+		const output = app.locator( 'output' );
+		const openTerm = () =>
+			app
+				.locator( '.dataviews-view-table tbody a' )
+				.first()
+				.click();
+		await admin.visitAdminPage( 'edit-tags.php', 'taxonomy=category' );
+		await expect( output ).toHaveCount( 1 );
+		const expectSamePage = await markPage( page );
+		for ( const clicks of [ 1, 2 ] ) {
+			await openTerm();
+			await expect( heading( page, 'Edit Category' ) ).toBeVisible();
+			await expect( output ).toHaveCount( 1 );
+			await output.click();
+			// The listeners from before are gone.
+			expect( await page.evaluate( () => window.outputClicks ) ).toBe(
+				clicks
+			);
+			await page
+				.locator( '#adminmenu' )
+				.getByRole( 'link', { name: 'Categories', exact: true } )
+				.click();
+			await expect( heading( page, 'Categories' ) ).toBeVisible();
+			await expect( output ).toHaveCount( 1 );
+		}
+		await expectSamePage();
+	} );
+
 	test( 'opens the first screen in a new browser, with a script of a plugin on every screen', async ( {
 		admin,
 		page,

@@ -1124,7 +1124,7 @@ function showCurrentScreen( path: string, parts: Record< string, string > ) {
 		return;
 	}
 	if ( ! previous.isPartial ) {
-		releaseScripts( previous );
+		releaseScripts( previous, screen );
 	}
 	showScreen( screen, previous );
 	if ( path !== previousPath ) {
@@ -1248,7 +1248,8 @@ export function useAdminNavigation(
 		openPath = openUrl;
 	}, [ openUrl ] );
 
-	useEffect( () => {
+	// Someone can click right after the screen shows.
+	useLayoutEffect( () => {
 		getPageData()!.onPopState = onPopState;
 		setEditorListeners( {
 			onNavigate: openFromEditor,

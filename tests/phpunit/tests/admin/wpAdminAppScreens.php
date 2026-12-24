@@ -224,6 +224,22 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Nobody can delete the default category, so its row has no checkbox.
+	 *
+	 * @covers ::wp_admin_app_mark_list_rows
+	 */
+	public function test_a_row_without_a_checkbox_has_an_id() {
+		set_current_screen( 'edit-category' );
+		$GLOBALS['taxonomy'] = 'category';
+		$table               = $this->print_list( _get_list_table( 'WP_Terms_List_Table', array( 'screen' => 'edit-category' ) ) );
+		$list                = wp_admin_app_read_list( 'edit-tags.php', $this->parse( $table ), true );
+		$id                  = 'tag-' . get_option( 'default_category' );
+		$row                 = array_column( $list['rows'], null, 'id' )[ $id ];
+		$this->assertFalse( $row['isSelectable'] );
+		$this->assertSame( $id, $this->parse( $list['tableHtml'] )->querySelector( "[data-admin-app-row=\"$id\"]" )->id );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_read_list_column
 	 */
 	public function test_a_column_with_an_icon_has_its_text_for_screen_readers() {
