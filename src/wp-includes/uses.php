@@ -838,7 +838,7 @@ function _wp_get_object_types_with_uses( string $type ): array {
 function _wp_can_field_have_uses( string $object_type, string $name ): bool {
 	return WP_Uses_Finder::can_be_id( $name ) &&
 		// WordPress keeps many settings of a user there, but no files.
-		( 'user' !== $object_type || preg_match( '~avatar|image|photo|picture|logo|attachment|media(?!_library)~i', $name ) );
+		( 'user' !== $object_type || preg_match( '~avatar|image|photo|picture|logo|banner|cover|attachment|media(?!_library)~i', $name ) );
 }
 
 /**

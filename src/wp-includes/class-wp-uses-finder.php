@@ -106,7 +106,7 @@ final class WP_Uses_Finder {
 	 * @return bool Whether the value can be an ID.
 	 */
 	public static function can_be_id( string $name ): bool {
-		return preg_match( '~(?:^|[_-])(?i:ids?|ref)$|[a-z]I[dD]s?$|(?i:image|media|photo|picture|avatar|logo|icon|video|audio|file|attachment|gallery|pattern|menu)~', $name )
+		return preg_match( '~(?:^|[_-])(?i:ids?|ref)$|[a-z]I[dD]s?$|(?i:image|img|media|photo|picture|thumb|avatar|logo|icon|banner|cover|poster|background|video|audio|file|document|pdf|download|attachment|gallery|pattern|menu)~', $name )
 			&& ! preg_match( '~width|height|size|ratio|count|position|opacity~i', $name );
 	}
 

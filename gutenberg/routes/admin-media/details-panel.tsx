@@ -18,6 +18,7 @@ import { closeSmall, external } from '@wordpress/icons';
 import { AdminPanel, type AdminScreenState } from '@wordpress/routes-admin-app';
 import { Text } from '@wordpress/ui';
 import type { Row } from '../admin-screen/types';
+import { getDeleteTitle } from './delete-files';
 import { Facts } from './facts';
 import { FileUrl } from './file-url';
 import { PluginFields } from './plugin-fields';
@@ -137,8 +138,8 @@ function RemoveButton( {
 			</WCButton>
 			{ isAsking && 'RenderModal' in action && (
 				<Modal
-					title={ label }
-					size="small"
+					title={ getDeleteTitle( [ item ] ) }
+					size="medium"
 					onRequestClose={ () => setIsAsking( false ) }
 				>
 					<action.RenderModal

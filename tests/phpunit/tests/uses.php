@@ -605,7 +605,7 @@ class Tests_Uses extends WP_UnitTestCase {
 		$create  = fn( $name, $post = 0 ) => self::factory()->attachment->create_object( "2025/01/$name.jpg", $post );
 		$files   = array();
 		$gallery = $this->create( '[gallery]' );
-		foreach ( array( 'image', 'address', 'featured', 'trash', 'plugin', 'post-field', 'term-field', 'user-field', 'logo', 'widget', 'template', 'user-setting', 'none' ) as $name ) {
+		foreach ( array( 'image', 'address', 'featured', 'trash', 'plugin', 'post-field', 'banner', 'term-field', 'user-field', 'logo', 'widget', 'template', 'user-setting', 'none' ) as $name ) {
 			$files[ $name ] = $create( $name );
 		}
 		$files['gallery'] = $create( 'gallery', $gallery );
@@ -618,6 +618,7 @@ class Tests_Uses extends WP_UnitTestCase {
 		wp_trash_post( $this->create( $image( $files['trash'] ) ) );
 		$this->create( '<!-- wp:shop/hero {"imageId":' . $files['plugin'] . '} /-->' );
 		add_post_meta( $this->create( '' ), 'hero_image', $files['post-field'] );
+		add_post_meta( $this->create( '' ), 'shop_banner', $files['banner'] );
 		add_term_meta( self::factory()->category->create(), 'image', $files['term-field'] );
 		update_user_meta( 1, 'avatar', array( 'media_id' => $files['user-field'] ) );
 		update_user_meta( 1, 'wp_dashboard_quick_press_last_post_id', $files['user-setting'] );
