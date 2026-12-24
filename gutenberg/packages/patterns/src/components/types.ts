@@ -222,6 +222,9 @@ export interface AddPatternOptionModalProps {
 		choices: Array< { label: string } & Partial< PatternChoice > >
 	) => void;
 	onJoin: ( name: string ) => void;
+	/** The presets of the theme. */
+	presets: Array< { name: string; label: string } >;
+	onUsePreset: ( name: string ) => void;
 	onClose: () => void;
 }
 

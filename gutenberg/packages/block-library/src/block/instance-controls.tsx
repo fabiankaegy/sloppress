@@ -44,7 +44,12 @@ import { useToolsPanelDropdownMenuProps } from '../utils/hooks';
 import type { PatternOption } from './instance';
 import type { BlockAttributes, ReusableBlockEditProps } from './types';
 
-const { getPatternRecord, getRecordBlocks } = unlock( patternsPrivateApis );
+const {
+	expandPatternPresets,
+	getOptionPresets,
+	getPatternRecord,
+	getRecordBlocks,
+} = unlock( patternsPrivateApis );
 const { globalStylesDataKey } = unlock( blockEditorPrivateApis );
 const { getVariationStyle } = unlock( globalStylesEnginePrivateApis );
 
@@ -232,10 +237,13 @@ function Controls( {
 	const { selectBlock, updateBlockAttributes } =
 		useDispatch( blockEditorStore );
 	const dropdownMenuProps = useToolsPanelDropdownMenuProps();
-	const { parentSlotName, sharedOptions } = useSelect(
+	const { parentSlotName, sharedOptions, optionPresets } = useSelect(
 		( select ) => {
 			const parentSlot = getParentSlot( select, clientId );
 			return {
+				optionPresets: getOptionPresets(
+					select( blockEditorStore ).getSettings()
+				),
 				parentSlotName: parentSlot?.name,
 				sharedOptions: parentSlot?.sharedOptions,
 			};
@@ -262,11 +270,14 @@ function Controls( {
 				new Map(
 					refs.map( ( ref, index ) => [
 						ref,
-						getRecordBlocks( records[ index ] ),
+						expandPatternPresets(
+							getRecordBlocks( records[ index ] ),
+							optionPresets
+						),
 					] )
 				)
 			),
-		[ patternBlocks, sharingSlots, refs, records ]
+		[ patternBlocks, sharingSlots, refs, records, optionPresets ]
 	);
 	const lostContent = useMemo(
 		() => getLostContent( patternBlocks, blocks, { content, slots } ),

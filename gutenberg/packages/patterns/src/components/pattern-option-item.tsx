@@ -15,6 +15,7 @@ import {
 	Fieldset,
 	InputControl,
 	InputLayout,
+	RadioGroupControl,
 	Stack,
 	SwitchControl,
 	Text,
@@ -230,6 +231,44 @@ function Choices( { option, onChange }: ContentProps ) {
 }
 
 /**
+ * The choices of a preset. The theme defines them, so only the default is up to the pattern.
+ */
+function PresetChoices( { option, onChange }: ContentProps ) {
+	const { value: defaultValue } = getDefaultChoice( option );
+	return (
+		<>
+			<RadioGroupControl
+				label={ __( 'Default choice' ) }
+				description={ __(
+					'The choices come from the theme, so other patterns can have the same ones.'
+				) }
+				value={ defaultValue }
+				onValueChange={ ( value ) =>
+					onChange(
+						( current ) => setDefaultChoice( current, value ),
+						{ show: value }
+					)
+				}
+				items={ option.choices.map( ( { value, label } ) => ( {
+					value,
+					label: label ?? value,
+				} ) ) }
+			/>
+			<WCButton
+				__next40pxDefaultSize
+				className="patterns-option__detach"
+				variant="tertiary"
+				onClick={ () =>
+					onChange( ( { preset, ...current } ) => current )
+				}
+			>
+				{ __( 'Change choices for this pattern' ) }
+			</WCButton>
+		</>
+	);
+}
+
+/**
  * An option of a block, as a row that opens its settings.
  *
  * @param props          Component props.
@@ -249,6 +288,7 @@ export default function PatternOptionItem( {
 	const isMobile = useViewportMatch( 'medium', '<' );
 	const { label, choices } = option;
 	const isVisibility = isVisibilityOption( option );
+	const ChoicesControl = option.preset ? PresetChoices : Choices;
 	const isHidden = !! getDefaultChoice( option ).hidden;
 
 	let summary = choices
@@ -256,6 +296,15 @@ export default function PatternOptionItem( {
 		.join( ', ' );
 	if ( isVisibility ) {
 		summary = isHidden ? __( 'Hidden' ) : __( 'Shown' );
+	}
+
+	let help: string | undefined;
+	if ( isVisibility ) {
+		help = __( 'Each instance gets a switch to show or hide this block.' );
+	} else if ( ! option.preset ) {
+		help = __(
+			'Pick a choice in the block toolbar, then style the block for it.'
+		);
 	}
 
 	return (
@@ -284,15 +333,7 @@ export default function PatternOptionItem( {
 				>
 					<InspectorPopoverHeader
 						title={ label ?? name }
-						help={
-							isVisibility
-								? __(
-										'Each instance gets a switch to show or hide this block.'
-									)
-								: __(
-										'Pick a choice in the block toolbar, then style the block for it.'
-									)
-						}
+						help={ help }
 						onClose={ onClose }
 					/>
 					<InputControl
@@ -326,7 +367,10 @@ export default function PatternOptionItem( {
 							}
 						/>
 					) : (
-						<Choices option={ option } onChange={ onChange } />
+						<ChoicesControl
+							option={ option }
+							onChange={ onChange }
+						/>
 					) }
 					<WCButton
 						__next40pxDefaultSize

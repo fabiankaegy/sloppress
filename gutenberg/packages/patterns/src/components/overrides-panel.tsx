@@ -7,6 +7,7 @@ import { useSelect } from '@wordpress/data';
 import { __ } from '@wordpress/i18n';
 import { isOverridableBlock } from '../api';
 import { getBlockOptions, getPatternBlocks } from '../api/pattern-options';
+import { expandPresets, getOptionPresets } from '../api/pattern-option-presets';
 import { unlock } from '../lock-unlock';
 
 const { BlockQuickNavigation, getSlotDefinition } = unlock(
@@ -23,12 +24,17 @@ export default function OverridesPanel() {
 		const supportedBlockTypes = Object.keys(
 			getSettings()?.__experimentalBlockBindingsSupportedAttributes ?? {}
 		);
+		const presets = getOptionPresets( getSettings() );
 		return getPatternBlocks( getBlocks() )
 			.filter(
 				( block ) =>
 					( supportedBlockTypes.includes( block.name ) &&
 						isOverridableBlock( block ) ) ||
-					Object.keys( getBlockOptions( block.attributes ) ).length ||
+					Object.keys(
+						getBlockOptions(
+							expandPresets( block.attributes, presets )
+						)
+					).length ||
 					getSlotDefinition( block.attributes.metadata )
 			)
 			.map( ( { clientId } ) => clientId );
