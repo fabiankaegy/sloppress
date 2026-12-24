@@ -60,6 +60,21 @@ describe( 'registerFieldsAsBindings', () => {
 		expect( source.setValues ).toBeUndefined();
 	} );
 
+	it( 'connects a source that has no fields yet', () => {
+		registerBlockBindingsSource( {
+			name: 'core/site-data',
+			label: 'Site',
+			fields: [],
+		} );
+		registerFieldsAsBindings();
+		expect(
+			getBlockBindingsSource( 'core/site-data' )!.getFieldsList!( {
+				select: undefined,
+				context: {},
+			} )
+		).toEqual( [] );
+	} );
+
 	it( 'keeps the JavaScript of a source', () => {
 		const getValues = () => ( {} );
 		registerBlockBindingsSource( {

@@ -18,6 +18,12 @@
 	scrollbar-gutter: stable;
 }
 
+.editor-bits-picker__add {
+	border-top: var(--wpds-border-width-xs) solid var(--wpds-color-stroke-surface-neutral-weak);
+	margin: var(--wpds-dimension-gap-sm) calc(-1 * var(--wpds-dimension-padding-md)) calc(-1 * var(--wpds-dimension-padding-md));
+	padding: var(--wpds-dimension-padding-xs) var(--wpds-dimension-padding-sm);
+}
+
 .editor-bits-picker__item > div {
 	flex: 1;
 	flex-direction: row;
@@ -58,7 +64,13 @@
 	}
 }
 
-.editor-bits-settings .components-base-control,
-.editor-bits-settings .block-editor-date-format-picker {
+.editor-bits-settings__actions {
+	flex-shrink: 0;
+	// The space around the icons is part of the buttons.
+	margin-block-start: calc(-1 * var(--wpds-dimension-gap-xs));
+	margin-inline-end: calc(-1 * var(--wpds-dimension-gap-sm));
+}
+
+.editor-bits-settings .components-base-control {
 	margin-bottom: 0;
 }

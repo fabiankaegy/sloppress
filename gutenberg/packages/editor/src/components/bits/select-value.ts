@@ -229,28 +229,11 @@ function isMissingContext( bit: Bit, context: BlockContext ) {
 	);
 }
 
-/**
- * Selects the current value of a bit, with changes that are not saved.
- *
- * @param select  The select function.
- * @param bit     The bit.
- * @param context The context of the block that holds the text.
- *
- * @return Safe HTML, null when there is no value, or undefined while it loads.
- */
-export function selectBitValue(
+function selectServerValue(
 	select: SelectFunction,
 	bit: Bit,
 	context: BlockContext
 ): Value {
-	if ( isMissingContext( bit, context ) ) {
-		return null;
-	}
-	const selectSource = sourceSelectors[ bit.name ];
-	if ( selectSource ) {
-		return toHTML( selectSource( select, bit.args, context ), bit );
-	}
-
 	const { value: name, ...attributes } = getBitAttributes( bit );
 	const query = JSON.stringify( {
 		name,
@@ -273,7 +256,57 @@ export function selectBitValue(
 	const post = bit.usesContext.includes( 'postId' )
 		? selectPost( select, context )
 		: undefined;
-	const value = select( bitsStore ).getServerValue( query, post?.modified );
+	return select( bitsStore ).getServerValue( query, post?.modified );
+}
+
+/**
+ * Selects the date of a bit before it is formatted.
+ *
+ * @param select  The select function.
+ * @param bit     The bit.
+ * @param context The context of the block that holds the text.
+ */
+export function selectBitDate(
+	select: SelectFunction,
+	bit: Bit,
+	context: BlockContext
+): string | undefined {
+	if ( isMissingContext( bit, context ) ) {
+		return;
+	}
+	const selectSource = sourceSelectors[ bit.name ];
+	if ( selectSource ) {
+		const date = selectSource( select, bit.args, context );
+		return typeof date === 'string' && date ? date : undefined;
+	}
+	return selectServerValue( select, bit, context )?.match(
+		/ datetime="([^"]+)"/
+	)?.[ 1 ];
+}
+
+/**
+ * Selects the current value of a bit, with changes that are not saved.
+ *
+ * @param select  The select function.
+ * @param bit     The bit.
+ * @param context The context of the block that holds the text.
+ *
+ * @return Safe HTML, null when there is no value, or undefined while it loads.
+ */
+export function selectBitValue(
+	select: SelectFunction,
+	bit: Bit,
+	context: BlockContext
+): Value {
+	if ( isMissingContext( bit, context ) ) {
+		return null;
+	}
+	const selectSource = sourceSelectors[ bit.name ];
+	if ( selectSource ) {
+		return toHTML( selectSource( select, bit.args, context ), bit );
+	}
+
+	const value = selectServerValue( select, bit, context );
 	return typeof value === 'string' ? sanitizeInlineHTML( value ) : value;
 }
 

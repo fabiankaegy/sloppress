@@ -585,9 +585,10 @@ A live value inside a sentence: "Written by Ana on March 3". Upstream now calls 
 - **It renders once, with the block that holds it.** No marker may be left after that, because an ancestor could resolve it with another post.
 - **The sentence is the preview.** The editor shows the current value where the bit is, with changes that are not saved. Without a post, as in a template, it shows the name of the field. The value itself is not written into the content, because it would make every visit an edit.
 - **No JavaScript is needed for a new source.** Core's sources read their values from the editor's data. For all others, the editor asks the server.
+- **A site has its own facts, the site details:** a phone number, a price, an address. They are the option `site_details`, a list, and the source `core/site-details` has a field for each. They are edited on the General Settings screen, and a writer who may change settings can turn the selected text into one. The content refers to the key, which stays when the name changes.
 - **Everything saved is untrusted.** Settings that a field does not declare are dropped, values are checked against their type, and core sanitizes what a source returns.
 
-Files: `src/wp-includes/bits.php`, `src/wp-includes/class-wp-bits-processor.php`, `src/wp-includes/block-bindings/`, `WP_Block::get_block_bindings_source_value()`, `WP_Block_Bindings_Source::get_fields()`, and plain text for attributes in `WP_Block::process_block_bindings()`.
+Files: `src/wp-includes/bits.php`, `src/wp-includes/class-wp-bits-processor.php`, `src/wp-includes/block-bindings/`, `WP_Block::get_block_bindings_source_value()`, `WP_Block_Bindings_Source::get_fields()`, and plain text for attributes in `WP_Block::process_block_bindings()`. The table for site details is `src/wp-admin/includes/site-details.php`.
 
 In the editor: `gutenberg/packages/editor/src/components/bits/`, `hooks/bits.ts` and `bindings/fields.ts`, with the route `/wp-block-editor/v1/bit` for values from the server. It needs these changes in the packages below:
 
@@ -596,7 +597,7 @@ In the editor: `gutenberg/packages/editor/src/components/bits/`, `hooks/bits.ts`
 - `blocks`: `fields` of a block bindings source.
 - `block-library`: `src/bits/`, the module for relative dates on the site.
 
-Tests: `tests/phpunit/tests/bits/`, `tests/phpunit/tests/rest-api/rest-bits-controller.php`, `tests/e2e/specs/bits.test.js`, `gutenberg/packages/editor/src/components/bits/test/`, `bindings/test/fields`, `gutenberg/packages/block-library/src/bits/test/`, and in `gutenberg/packages/rich-text/` `delete`, `to-dom` and `to-plain-text`.
+Tests: `tests/phpunit/tests/bits/`, `tests/phpunit/tests/rest-api/rest-bits-controller.php`, `tests/e2e/specs/bits.test.js`, `tests/e2e/specs/bits-site-details.test.js`, `gutenberg/packages/editor/src/components/bits/test/`, `bindings/test/fields`, `gutenberg/packages/block-library/src/bits/test/`, and in `gutenberg/packages/rich-text/` `delete`, `to-dom` and `to-plain-text`.
 
 ### Plugins can add actions to a field
 

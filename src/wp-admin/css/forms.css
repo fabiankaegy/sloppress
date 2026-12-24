@@ -1259,6 +1259,26 @@ table.form-table td .updated p {
 	margin: -3px 3px 0;
 }
 
+.form-table .site-details {
+	width: 100%;
+	max-width: 680px;
+	border-spacing: 0;
+}
+
+.form-table .site-details th,
+.form-table .site-details td {
+	width: auto;
+	margin: 0;
+	padding: 0 8px 8px 0;
+	font-weight: 400;
+	vertical-align: middle;
+}
+
+.form-table .site-details td:nth-child(3),
+.form-table .site-details input[name$="[value]"] {
+	width: 100%;
+}
+
 .settings-php .language-install-spinner,
 .options-general-php .language-install-spinner,
 .user-edit-php .language-install-spinner,
@@ -1930,6 +1950,35 @@ table.form-table td .updated p {
 	/* rtl:ignore */
 	#mailserver_pass {
 		padding-left: 10px;
+	}
+
+	/* Site details: the name and the type in one row, the value below. */
+	.form-table .site-details,
+	.form-table .site-details tbody {
+		display: block;
+	}
+
+	.form-table .site-details thead {
+		position: absolute;
+		clip-path: inset(50%);
+	}
+
+	.form-table .site-details tbody tr {
+		display: grid;
+		grid-template-columns: 1fr 8em;
+		padding-bottom: 16px;
+	}
+
+	.form-table .site-details td:nth-child(3) {
+		width: auto;
+	}
+
+	.form-table .site-details input[name$="[value]"] {
+		min-height: 40px;
+	}
+
+	.form-table .site-details td:last-child {
+		align-self: center;
 	}
 
 	.options-general-php input[type="text"].small-text {

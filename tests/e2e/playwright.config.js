@@ -22,6 +22,7 @@ const SERIAL_SPECS = [
 	'gutenberg-plugin.test.js',
 	'template-fields.test.js',
 	'theme-activation.test.js',
+	'bits-site-details.test.js',
 ];
 
 const config = defineConfig( {
