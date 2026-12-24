@@ -143,4 +143,36 @@ test.describe( 'Review workflow', () => {
 			).toBeHidden();
 		} );
 	} );
+
+	test( 'should name a status that the post type does not offer', async ( {
+		admin,
+		editor,
+		muPlugin,
+		page,
+		requestUtils,
+	} ) => {
+		await muPlugin.write(
+			'pitch.php',
+			`<?php
+			add_action( 'init', function () {
+				register_post_status( 'pitch', array( 'label' => 'Pitched idea', 'protected' => true ) );
+			} );`
+		);
+		const { id } = await requestUtils.createPost( {
+			title: 'Harbour',
+			status: 'pitch',
+		} );
+		await admin.editPost( id );
+		await editor.openDocumentSettingsSidebar();
+		const { status } = editorParts( page );
+		await expect(
+			page
+				.getByRole( 'region', { name: 'Editor settings' } )
+				.getByText( 'Pitched idea' )
+		).toBeVisible();
+		await status.click();
+		await expect(
+			page.getByRole( 'radio', { name: 'Pitched idea' } )
+		).toBeChecked();
+	} );
 } );

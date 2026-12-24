@@ -1,3 +1,4 @@
+import type { Option } from '@wordpress/dataviews';
 import {
 	trash,
 	drafts,
@@ -8,6 +9,7 @@ import {
 } from '@wordpress/icons';
 import { Icon, Stack } from '@wordpress/ui';
 import type { PostWithStatus } from './types';
+import useStatusElements from './use-status-elements';
 import styles from './style.module.css';
 
 const ICONS: Record< string, typeof drafts > = {
@@ -31,14 +33,13 @@ export default function StatusView( {
 	item: PostWithStatus;
 	field: {
 		getValue: ( args: { item: PostWithStatus } ) => string;
-		elements?: { value: unknown; label: string }[];
+		elements?: Option[];
 	};
 } ) {
 	const currentStatus = field.getValue( { item } );
-	const status = field.elements?.find(
+	const status = useStatusElements( field.elements, currentStatus ).find(
 		( { value } ) => value === currentStatus
 	);
-	const label = status?.label || currentStatus;
 	// A registered status is a step before publishing, like a pending review.
 	const icon = ICONS[ currentStatus ] ?? ( status && pending );
 	return (
@@ -48,7 +49,7 @@ export default function StatusView( {
 					<Icon icon={ icon } />
 				</div>
 			) }
-			<span>{ label }</span>
+			<span>{ status?.label }</span>
 		</Stack>
 	);
 }
