@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+#
+# Runs the linters of core and Gutenberg on what the fork changed.
+#
+# Upstream already checks its own files. So the slow linters only get the files
+# that differ from the last snapshots of upstream, which sync.sh commits. New
+# files count when Git knows them (`git add`).
+#
+# `lint:published-deps` is not here, because it needs a build. CI runs it with the
+# tests of core.
+#
+# Needs `npm ci` here and in gutenberg/, and `composer install` in gutenberg/.
+
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+# Prints the last snapshot of an upstream.
+snapshot() {
+	git log -1 --topo-order --format=%H --grep="^Upstream-$1: " | grep . || {
+		echo "There is no snapshot of $1 in the history. Is this a shallow clone?" >&2
+		return 1
+	}
+}
+
+core="$(snapshot core)" || exit 1
+gutenberg="$(snapshot gutenberg)" || exit 1
+
+# The files as they are now, with changes that are not committed.
+now="$(git stash create)"
+now="${now:-HEAD}"
+
+# Git reads patterns relative to the current folder, but a snapshot of Gutenberg
+# has its files at the root. So these always run from the top.
+top="$PWD"
+changed_core() {
+	git -C "$top" diff -z --name-only --no-renames --diff-filter=d "$core" "$now" -- "$@"
+}
+changed_gutenberg() {
+	git -C "$top" diff -z --name-only --no-renames --diff-filter=d "$gutenberg" "$now:gutenberg" -- "$@"
+}
+
+failed=()
+lint() {
+	local name="$1"
+	shift
+	echo
+	echo "== $name"
+	"$@" || failed+=("$name")
+}
+
+phpcs="$top/gutenberg/vendor/bin/phpcs"
+
+# Upstream allows warnings in PHP, but not in tests.
+lint 'Core PHP' xargs -0 "$phpcs" -n < <(changed_core '*.php' ':!gutenberg')
+lint 'Core PHP tests' xargs -0 "$phpcs" < <(changed_core 'tests/*.php')
+lint 'Core JavaScript' npm run --silent grunt -- jshint:corejs
+
+cd gutenberg || exit 1
+lint 'Gutenberg PHP' xargs -0 "$phpcs" < <(changed_gutenberg '*.php')
+lint 'Gutenberg JavaScript' xargs -0 npm run --silent lint:js -- --quiet --no-warn-ignored \
+	< <(changed_gutenberg '*.js' '*.jsx' '*.ts' '*.tsx' '*.cjs' '*.mjs' '*.cts' '*.mts')
+lint 'Gutenberg CSS' npm run --silent lint:css
+lint 'Gutenberg TypeScript config' npm run --silent lint:tsconfig
+
+echo
+if [ "${#failed[@]}" -gt 0 ]; then
+	printf 'Failed: %s\n' "${failed[@]}"
+	exit 1
+fi
+echo 'No errors.'
