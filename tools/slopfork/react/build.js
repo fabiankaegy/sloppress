@@ -401,6 +401,7 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 		const build = await rolldown( {
 			platform: 'browser',
 			logLevel: 'warn',
+			checks: { bundlerTimings: false }, // People cannot change how long our plugins take.
 			tsconfig: false, // Its paths are for types.
 			// This is what `boundaries()` is for.
 			onLog: ( level, log, handle ) => log.code !== 'MODULE_LEVEL_DIRECTIVE' && handle( level, log ),
