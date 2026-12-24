@@ -49,11 +49,11 @@ test( 'Site facts turn a text into a value that changes everywhere', async ( {
 		.getByRole( 'region', { name: 'Editor top bar' } )
 		.getByRole( 'button', { name: 'Save', exact: true } )
 		.click();
-	await expect(
-		page.getByRole( 'button', { name: 'Dismiss this notice' } ).filter( {
-			hasText: 'Post updated',
-		} )
-	).toBeVisible();
+	// It can be in front of the settings of the fact.
+	await page
+		.getByRole( 'button', { name: 'Dismiss this notice' } )
+		.filter( { hasText: 'Post updated' } )
+		.click();
 
 	// The editor has a link to the form of the fact.
 	await text.locator( '.wp-bit' ).click();
