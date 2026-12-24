@@ -40,6 +40,15 @@ declare module 'wordpress' {
 		ids: number[],
 		changes: object
 	): QuickEditResult;
+	export function wp_admin_app_get_post_list_form(
+		postType: string,
+		nonce: string,
+		id: number
+	): import( '../admin-post-form/types' ).PostFormData | null;
+	export function wp_admin_app_create_post_form(
+		postType: string,
+		nonce: string
+	): import( '../admin-post-form/types' ).PostFormData;
 	export function wp_admin_app_get_field_elements(
 		postType: string,
 		nonce: string,

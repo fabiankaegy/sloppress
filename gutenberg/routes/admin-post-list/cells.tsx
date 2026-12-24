@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Status, Title } from './post-cells';
+import { getTitleStates, Status, Title } from './post-cells';
 import type { Post, Screen, View } from './types';
 
 function Author( { name, avatar }: { name: string; avatar: string | null } ) {
@@ -33,6 +33,17 @@ function PostDate( { time, text }: { time: string; text: string } ) {
 }
 
 /**
+ * Returns the name of the status when it belongs behind the title, because the list next to a
+ * form has no column for it.
+ *
+ * @param post   The post.
+ * @param view   The view.
+ * @param screen The data of the screen.
+ */
+export const getTitleStatus = ( post: Post, view: View, screen: Screen ) =>
+	view.type === 'list' && screen.hasForm ? post.statusLabel : undefined;
+
+/**
  * Returns the cells of a post that the view shows.
  *
  * @param post   The post.
@@ -46,7 +57,15 @@ export function getCells(
 	screen: Screen
 ): Record< string, ReactNode > {
 	const cells: Record< string, ReactNode > = {
-		title: <Title { ...post } />,
+		title: (
+			<Title
+				title={ post.title }
+				states={ getTitleStates( {
+					...post,
+					statusLabel: getTitleStatus( post, view, screen ),
+				} ) }
+			/>
+		),
 	};
 	if ( post.image ) {
 		cells.featured_media = (

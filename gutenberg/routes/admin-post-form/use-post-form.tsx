@@ -15,7 +15,7 @@ import {
 	getFieldErrors,
 	prepareFields,
 } from '../../packages/editor/src/components/post-record-form/utils';
-import { savePost } from './actions';
+import { savePost as savePostOnly } from './actions';
 import { getPostField } from './fields';
 import type { PostFormData, SavedPost, Values } from './types';
 import { usePostLock } from './use-post-lock';
@@ -37,11 +37,33 @@ interface PostFormOptions extends Pick<
 	AdminScreenState,
 	'change' | 'showMessage'
 > {
+	/** The server function that saves the post. A list has its own, to update the list as well. */
+	savePost?: typeof savePostOnly;
+	/** What a newer version of the screen has for the post. */
+	latest?: SavedPost;
+	/** Whether someone is working in the form, so that others can not. */
+	isActive?: boolean;
+	/** Called in the transition of a save, before the server answers. */
+	onSaving?: (
+		changes: Values,
+		request: ReturnType< typeof savePostOnly >
+	) => void;
 	/** Called after the server saved the post. */
 	onSaved?: ( saved: SavedPost, isFirstSave: boolean ) => void;
 	/** Moves the post to the trash. */
 	onTrash: ( title: string ) => void;
 }
+
+/**
+ * Returns the newer one of two versions of a post.
+ *
+ * @param old   The version that the form has.
+ * @param other Another version, which can be from a request that took longer.
+ */
+const getNewer = ( old: SavedPost, other: SavedPost ) =>
+	( other.item.modified_gmt ?? '' ) >= ( old.item.modified_gmt ?? '' )
+		? other
+		: old;
 
 /**
  * Returns the message for a post that the server has saved.
@@ -82,15 +104,33 @@ function getSavedMessage(
  * @param options
  * @param options.change      Runs a server function that changes something.
  * @param options.showMessage Shows a message for a moment.
+ * @param options.savePost    The server function that saves the post.
+ * @param options.latest      What a newer version of the screen has for the post.
+ * @param options.isActive    Whether someone is working in the form.
+ * @param options.onSaving    Called in the transition of a save, before the server answers.
  * @param options.onSaved     Called after the server saved the post.
  * @param options.onTrash     Moves the post to the trash.
  */
 export function usePostForm(
 	data: PostFormData,
-	{ change, showMessage, onSaved, onTrash }: PostFormOptions
+	{
+		change,
+		showMessage,
+		savePost = savePostOnly,
+		latest = data.saved,
+		isActive = true,
+		onSaving,
+		onSaved,
+		onTrash,
+	}: PostFormOptions
 ) {
 	const { postType, nonce, id, form, labels, statuses, canPublish } = data;
 	const [ saved, setSaved ] = useState( data.saved );
+	const [ lastLatest, setLastLatest ] = useState( latest );
+	if ( latest !== lastLatest ) {
+		setLastLatest( latest );
+		setSaved( getNewer( saved, latest ) );
+	}
 	const [ hasSaved, setHasSaved ] = useState( false );
 	const [ { unsaved, saving }, setChanges ] = useState< Changes >( {
 		unsaved: {},
@@ -100,9 +140,12 @@ export function usePostForm(
 
 	const { lockedBy, setLockedBy, takeOver } = usePostLock(
 		data,
-		( current ) => {
-			setSaved( current );
-			setChanges( { unsaved: {}, saving: null } );
+		isActive,
+		( current, isTakeOver ) => {
+			setSaved( ( old ) => getNewer( old, current ) );
+			if ( isTakeOver ) {
+				setChanges( { unsaved: {}, saving: null } );
+			}
 		}
 	);
 	const isReadOnly = !! lockedBy;
@@ -178,13 +221,13 @@ export function usePostForm(
 			} ) );
 		change(
 			async () => {
+				const request = inOrder( () =>
+					callServer( () => savePost( postType, nonce, id, changes ) )
+				);
+				onSaving?.( changes, request );
 				let result;
 				try {
-					result = await inOrder( () =>
-						callServer( () =>
-							savePost( postType, nonce, id, changes )
-						)
-					);
+					result = await request;
 				} catch ( error ) {
 					restore();
 					throw error instanceof RequestError

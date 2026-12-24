@@ -11,3 +11,8 @@
 	max-width: 1080px;
 	margin: 0 auto var(--wpds-dimension-gap-xl);
 }
+
+.admin-post-form__buttons {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+}

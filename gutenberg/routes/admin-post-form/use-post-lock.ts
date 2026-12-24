@@ -1,3 +1,4 @@
+import { useEvent } from '@wordpress/compose';
 import { useEffect, useState } from '@wordpress/element';
 import { addAction, removeAction } from '@wordpress/hooks';
 import { lockPost } from './actions';
@@ -30,24 +31,27 @@ function unlock( data: PostFormData, lock: string ) {
 }
 
 /**
- * Locks the post while its form is open, and notices when someone takes over.
+ * Locks the post while someone works in its form, and notices when someone else takes over.
  *
- * @param data   The form.
- * @param onLoad Gets what is saved after taking over.
+ * @param data     The form.
+ * @param isActive Whether someone works in it. A list only shows the form until then.
+ * @param onLoad   Gets what is saved, because someone else may have changed it.
  * @return Who else is editing the post, a function to say so, and one to take over.
  */
 export function usePostLock(
 	data: PostFormData,
-	onLoad: ( saved: SavedPost ) => void
+	isActive: boolean,
+	onLoad: ( saved: SavedPost, isTakeOver: boolean ) => void
 ) {
 	const { postType, nonce, id } = data;
 	const [ lockedBy, setLockedBy ] = useState< PostEditor | null >(
 		data.lockedBy
 	);
 	const isLocked = !! lockedBy;
+	const load = useEvent( onLoad );
 
 	useEffect( () => {
-		if ( isLocked ) {
+		if ( isLocked || ! isActive ) {
 			return;
 		}
 		let isOpen = true;
@@ -65,6 +69,8 @@ export function usePostLock(
 					release();
 				} else if ( result.lockedBy ) {
 					setLockedBy( result.lockedBy );
+				} else if ( result.saved ) {
+					load( result.saved, false );
 				}
 			} )
 			// Saving checks the lock as well.
@@ -98,12 +104,12 @@ export function usePostLock(
 			removeAction( 'heartbeat.tick', name );
 			window.removeEventListener( 'pagehide', release );
 		};
-	}, [ isLocked, data, postType, nonce, id ] );
+	}, [ isLocked, isActive, data, postType, nonce, id, load ] );
 
 	const takeOver = async () => {
 		const result = await lockPost( postType, nonce, id, true );
 		if ( result.saved ) {
-			onLoad( result.saved );
+			onLoad( result.saved, true );
 		}
 		setLockedBy( result.lockedBy ?? null );
 	};

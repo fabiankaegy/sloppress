@@ -80,6 +80,7 @@ const [ isOpen, setIsOpen ] = useState( false );
 - **`canClose`** is for a panel that people open and close, such as the details of a file. It also goes away when there is room, and has a button for that. Leave it in `panels` with `isOpen={ false }`, so that the focus can go back to where it was.
 - **`width`:** `list` (320 to 420 pixels) for a list with a preview, `navigation` (300 to 340) for a tree, and `details` (356) for a few fields next to a wide list. The default is the rest of the room. The one of the first panel is a prop of `AdminScreen`.
 - **A list with a preview,** such as posts, styles or a menu, is always the same two panels: `width="list"` on `AdminScreen`, and an `AdminPanel` for the rest of the room. Both headers have the same height, so do not add a description there. `hasHeader={ false }` gives the preview all of the panel. The header with the way back still shows without room for two panels. Put what is in the preview into one component, such as `PreviewCanvas` in `../admin-post-list/`, without a `key`: it keeps the last item until the next one is there.
+- **`ListDrawer`** has one `AdminPanel` over a list, when there is no room next to it, such as over a table. Use `isOpen` and `canClose`, so that it has a button to close it.
 - **Three panels** are only for something that belongs to what is in the second one, such as the settings of a menu item. They need 1200 pixels. With less, the first one is behind the button to go back.
 
 `panels` can come and go. The content keeps its state.
