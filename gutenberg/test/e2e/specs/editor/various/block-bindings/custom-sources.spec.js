@@ -46,7 +46,7 @@ test.describe( 'Registered sources', () => {
 			);
 		} );
 
-		test( 'It should not show the attributes panel if there are no sources registered.', async ( {
+		test( 'It should show the attributes panel for the sources of core if no others are registered.', async ( {
 			editor,
 			page,
 		} ) => {
@@ -55,7 +55,7 @@ test.describe( 'Registered sources', () => {
 			} );
 			await expect(
 				page.getByLabel( 'Attributes options' )
-			).toBeHidden();
+			).toBeVisible();
 		} );
 
 		test( 'It should show the attributes panel, no sources registered, readOnlyAttributes.', async ( {
@@ -89,7 +89,8 @@ test.describe( 'Registered sources', () => {
 				name: 'alt',
 			} );
 			await expect( altAttribute ).toBeVisible();
-			await expect( altAttribute ).toBeDisabled();
+			// It can be connected to a source of core instead.
+			await expect( altAttribute ).toBeEnabled();
 			await expect( altAttribute ).toContainText(
 				'Source not registered'
 			);
