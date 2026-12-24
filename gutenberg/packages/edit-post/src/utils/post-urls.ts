@@ -38,13 +38,21 @@ export function getPostEditURL(
  *
  * @param postType Post type.
  * @param args     More arguments for `edit.php`, such as what happened to the post.
+ * @param postId   The post that someone comes from.
  *
  * @return URL of the list.
  */
 export function getPostListURL(
 	postType: string,
-	args?: Record< string, string | number >
+	args?: Record< string, string | number >,
+	postId?: number | string
 ): string {
+	if ( postType === 'wp_navigation' ) {
+		return addQueryArgs( 'themes.php', {
+			page: 'navigation',
+			...( postId && { menu: postId } ),
+		} );
+	}
 	if ( isTemplatePostType( postType ) ) {
 		return addQueryArgs( 'themes.php', {
 			page: 'templates',
