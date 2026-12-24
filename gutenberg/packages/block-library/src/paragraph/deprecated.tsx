@@ -123,7 +123,15 @@ const deprecated: BlockDeprecation<
 				fontSize: true,
 			},
 		},
-		attributes: blockAttributes,
+		attributes: {
+			...blockAttributes,
+			content: {
+				type: 'rich-text',
+				source: 'rich-text',
+				selector: 'p',
+				role: 'content',
+			},
+		},
 		isEligible( attributes ) {
 			return (
 				!! attributes.align ||

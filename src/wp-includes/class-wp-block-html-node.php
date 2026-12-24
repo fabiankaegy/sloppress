@@ -347,7 +347,8 @@ final class WP_Block_HTML_Node {
 
 			case 'rich-text':
 				$html = $node ? $node->get_inner_html() : '';
-				return empty( $schema['__unstablePreserveWhiteSpace'] ) ? trim( $html, " \t\n\r\f" ) : $html;
+				// The editor saves the text as it was, unless there is only white space.
+				return empty( $schema['__unstablePreserveWhiteSpace'] ) && '' === trim( $html, " \t\n\r\f" ) ? '' : $html;
 
 			case 'html':
 				if ( $node && isset( $schema['multiline'] ) ) {
