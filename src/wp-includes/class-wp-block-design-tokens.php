@@ -63,4 +63,33 @@ final class WP_Block_Design_Tokens {
 		}
 		return $presets;
 	}
+
+	/**
+	 * Checks if a token exists, also if it is hidden in the editor or only made for some blocks.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $type Type of the token.
+	 * @param string $slug Slug of the token.
+	 * @return bool Whether there is CSS for it.
+	 */
+	public static function exists( string $type, string $slug ): bool {
+		$metadata = self::get_types()[ $type ] ?? null;
+		if ( ! $metadata ) {
+			return false;
+		}
+
+		$settings = wp_get_global_settings();
+		foreach ( array_merge( array( $settings ), array_values( $settings['blocks'] ?? array() ) ) as $source ) {
+			foreach ( _wp_array_get( $source, $metadata['path'], array() ) as $presets ) {
+				foreach ( $presets as $preset ) {
+					// The names of the classes and custom properties are in kebab case.
+					if ( isset( $preset['slug'] ) && _wp_to_kebab_case( $preset['slug'] ) === _wp_to_kebab_case( $slug ) ) {
+						return true;
+					}
+				}
+			}
+		}
+		return false;
+	}
 }
