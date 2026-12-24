@@ -41,7 +41,18 @@ class WP_REST_Revision_Meta_Fields extends WP_REST_Post_Meta_Fields {
 			return $post_meta->get_value( $object_id, $request );
 		}
 
-		return parent::get_value( $object_id, $request );
+		$value   = parent::get_value( $object_id, $request );
+		$post_id = wp_get_post_parent_id( $object_id );
+		$missing = _wp_get_fields_missing_in_revision( $object_id, $this->post_type );
+		foreach ( $this->get_registered_fields() as $meta_key => $args ) {
+			// The callback of the meta is for the type of the post, and a revision has another one.
+			$is_hidden = $args['is_private'] && ! current_user_can( 'edit_post_meta', $post_id, $meta_key );
+			if ( $is_hidden || in_array( $meta_key, $missing, true ) ) {
+				unset( $value[ $args['name'] ] );
+			}
+		}
+
+		return $value;
 	}
 
 	/**

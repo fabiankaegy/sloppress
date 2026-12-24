@@ -54,26 +54,6 @@ function CollaborationContext() {
 	);
 }
 
-/**
- * Says what is lost when someone takes over a post with fields, because
- * WordPress only saves its content then.
- *
- * @param name The name of the other user.
- */
-function getFieldsTakeoverMessage( name?: string ) {
-	return name
-		? sprintf(
-				/* translators: %s: user's display name */
-				__(
-					'<strong>%s</strong> now has editing control of this post (<PreviewLink />). Your changes to the content have been saved, but not those to the fields.'
-				),
-				name
-			)
-		: __(
-				'Another user now has editing control of this post (<PreviewLink />). Your changes to the content have been saved, but not those to the fields.'
-			);
-}
-
 function PostLockedModal() {
 	const instanceId = useInstanceId( PostLockedModal );
 	const hookName = 'core/editor/post-locked-modal-' + instanceId;
@@ -88,7 +68,6 @@ function PostLockedModal() {
 		activePostLock,
 		postType,
 		previewLink,
-		hasFields,
 	} = useSelect( ( select ) => {
 		const {
 			isPostLocked,
@@ -100,7 +79,6 @@ function PostLockedModal() {
 			getEditedPostPreviewLink,
 			getEditorSettings,
 			isCollaborationEnabledForCurrentPost,
-			getFieldsView,
 		} = unlock( select( editorStore ) );
 		const { getPostType } = select( coreStore );
 		return {
@@ -113,7 +91,6 @@ function PostLockedModal() {
 			activePostLock: getActivePostLock(),
 			postType: getPostType( getEditedPostAttribute( 'type' ) ),
 			previewLink: getEditedPostPreviewLink(),
-			hasFields: !! getFieldsView(),
 		};
 	}, [] );
 
@@ -276,21 +253,17 @@ function PostLockedModal() {
 						<>
 							<p>
 								{ createInterpolateElement(
-									( hasFields &&
-										getFieldsTakeoverMessage(
-											userDisplayName
-										) ) ||
-										( userDisplayName
-											? sprintf(
-													/* translators: %s: user's display name */
-													__(
-														'<strong>%s</strong> now has editing control of this post (<PreviewLink />). Don’t worry, your changes up to this moment have been saved.'
-													),
-													userDisplayName
-												)
-											: __(
-													'Another user now has editing control of this post (<PreviewLink />). Don’t worry, your changes up to this moment have been saved.'
-												) ),
+									userDisplayName
+										? sprintf(
+												/* translators: %s: user's display name */
+												__(
+													'<strong>%s</strong> now has editing control of this post (<PreviewLink />). Don’t worry, your changes up to this moment have been saved.'
+												),
+												userDisplayName
+											)
+										: __(
+												'Another user now has editing control of this post (<PreviewLink />). Don’t worry, your changes up to this moment have been saved.'
+											),
 									{
 										strong: <strong />,
 										PreviewLink: (
@@ -331,13 +304,9 @@ function PostLockedModal() {
 							</p>
 							<CollaborationContext />
 							<p>
-								{ hasFields
-									? __(
-											'If you take over, the other user will lose editing control to the post. Their changes to the content will be saved, but not those to the fields.'
-										)
-									: __(
-											'If you take over, the other user will lose editing control to the post, but their changes will be saved.'
-										) }
+								{ __(
+									'If you take over, the other user will lose editing control to the post, but their changes will be saved.'
+								) }
 							</p>
 						</>
 					) }
