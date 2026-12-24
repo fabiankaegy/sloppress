@@ -56,8 +56,20 @@ const watchShifts = ( page ) =>
 	page.addInitScript( () => {
 		window.layoutShifts = [];
 		new PerformanceObserver( ( list ) => {
-			for ( const { hadRecentInput, value, sources } of list.getEntries() ) {
+			for ( const { hadRecentInput, value, sources, startTime } of list.getEntries() ) {
 				if ( hadRecentInput || value < 0.0005 ) {
+					continue;
+				}
+				// The browser can show the first rows of a table for one frame before it has read the
+				// others, and only these say how wide the columns are. Waiting for them would show
+				// every screen later. Everything else has to be in its place from the first frame.
+				const [ { domInteractive } ] = performance.getEntriesByType( 'navigation' );
+				if (
+					( ! domInteractive || startTime < domInteractive ) &&
+					sources.every( ( { node } ) =>
+						( node?.nodeType === 3 ? node.parentElement : node )?.closest( 'table' )
+					)
+				) {
 					continue;
 				}
 				for ( const { node, previousRect, currentRect } of sources ) {
