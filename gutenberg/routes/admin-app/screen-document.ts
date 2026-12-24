@@ -224,6 +224,8 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 		}
 	}
 
+	// The toolbar puts the items back that it moved into its menu, and moves the new ones after. See `admin-bar-more.js`.
+	document.dispatchEvent( new Event( 'wp-admin-screen-change' ) );
 	for ( const id of SHARED_PARTS ) {
 		const element = document.getElementById( id );
 		const newElement = screen.parts[ id ];
@@ -231,6 +233,7 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 			morphChildren( element, newElement, elements );
 		}
 	}
+	document.dispatchEvent( new Event( 'wp-admin-screen-shown' ) );
 	placeMeta( screen );
 	( window as any ).wp?.svgPainter?.paint?.();
 

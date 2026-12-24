@@ -795,6 +795,22 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminNavigation.php`, and `tests/e2e/specs/admin-navigation.test.js` with the example plugin `tests/e2e/assets/admin-navigation.php`.
 
+### The toolbar has one line
+
+**Intent:** With many plugins, the toolbar had a second line that covered the page, and a phone did not show the items of plugins at all. Now it has one line, and what does not fit is in a menu "More". Every item can be reached on every screen.
+
+- **The items of plugins go first,** from the end. Those of WordPress, the notifications and the account stay. When even these do not fit, the site name gets shorter, and on a phone all of them get narrower. On a phone, the menu has all items of plugins.
+- **There are only general rules,** and no names of plugins. The list of what belongs to WordPress is in `wp_admin_design_print_toolbar_script()`. Add new items of WordPress to it.
+- **In the menu, each item only has its name and its count.** Plugins draw their items for the toolbar, with icons, colors and texts that only screen readers get. Only items that share a name also have their picture, so that people can tell them apart.
+- **A long name has more lines,** and a long list scrolls. The script puts the menus of the items inside of the window. An item with a field, such as a search, keeps it.
+- **An item stays the same element,** with its ID and its listeners. So its script still works.
+- **The script is in the page,** right after the toolbar, because nothing should move after the first paint. Without JavaScript, the toolbar has more lines.
+- **The app** compares the toolbar with the one of the next screen. So the items go back before that (`wp-admin-screen-change`), and into the menu again after it (`wp-admin-screen-shown`).
+
+**Files:** `src/js/_enqueues/lib/admin-bar-more.js`, the end of `src/wp-includes/css/admin-bar-design.css`, `src/wp-includes/admin-design.php`, `gutenberg/routes/admin-app/screen-document.ts` and `src/wp-admin/includes/admin-app.php`.
+
+**Tests:** `tests/e2e/specs/toolbar-more.test.js` with the example plugin `tests/e2e/assets/toolbar-items.php`.
+
 ### DataViews and DataForm only render what changed
 
 **Intent:** Selecting, hovering, searching and typing in a large list or form stay fast. Each change is also an open Gutenberg pull request, and is its own commit here. When upstream merges one, take upstream's version.
