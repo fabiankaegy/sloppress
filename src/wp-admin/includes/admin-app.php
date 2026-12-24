@@ -127,6 +127,7 @@ function wp_use_admin_app_post_list( $post_type, $wp_list_table ) {
 function wp_admin_app_init( $route_name ) {
 	add_filter( 'admin-app-wp-admin_is_current_page', '__return_true' );
 	add_filter( 'script_module_data_@wordpress/boot', 'wp_admin_app_boot_data' );
+	add_filter( 'admin-app-wp-admin_boot_dependencies', 'wp_admin_app_entity_modules', 20 );
 	add_action( 'admin_head', 'wp_admin_app_print_snapshot_styles' );
 	wp_add_inline_script(
 		'jquery-core',
@@ -145,6 +146,31 @@ function wp_admin_app_init( $route_name ) {
 		10,
 		2
 	);
+}
+
+/**
+ * Lets every screen find the modules with the fields and actions of posts.
+ *
+ * The list of posts imports them, also when it opens on the page of another screen.
+ * The browser only knows the import map of the first one.
+ *
+ * @param array[] $dependencies The modules that the page depends on.
+ * @return array[] The updated modules.
+ */
+function wp_admin_app_entity_modules( $dependencies ) {
+	$kinds = array_merge(
+		array_values( wp_get_all_registered_entity_field_modules() ),
+		array_values( wp_get_all_registered_entity_action_modules() )
+	);
+	// There is a list of modules for each entity of a kind.
+	$modules = array_merge( ...array_merge( ...array_map( 'array_values', $kinds ) ) );
+	foreach ( array_diff( array_unique( $modules ), array_column( $dependencies, 'id' ) ) as $id ) {
+		$dependencies[] = array(
+			'import' => 'dynamic',
+			'id'     => $id,
+		);
+	}
+	return $dependencies;
 }
 
 /**

@@ -305,6 +305,30 @@ test.describe( 'Screens in the admin app', () => {
 		await expectSamePage();
 	} );
 
+	test( 'opens the list of posts from the dashboard', async ( {
+		admin,
+		page,
+		postFactory,
+	} ) => {
+		const { title } = await postFactory.create( {
+			title: postFactory.uniqueTitle( 'From the dashboard' ),
+			status: 'publish',
+		} );
+		await admin.visitAdminPage( 'index.php' );
+		await expect( heading( page, 'Dashboard' ) ).toBeVisible();
+		const expectSamePage = await markPage( page );
+
+		await page.locator( '#menu-posts > a' ).click();
+		await expect( heading( page, 'Posts' ) ).toBeVisible();
+		await expect(
+			page
+				.getByRole( 'row' )
+				.filter( { hasText: title.raw } )
+				.getByRole( 'button', { name: 'Actions' } )
+		).toBeVisible();
+		await expectSamePage();
+	} );
+
 	test( 'saves settings, with the ones of a plugin', async ( {
 		page,
 		admin,
