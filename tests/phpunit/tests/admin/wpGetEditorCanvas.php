@@ -263,7 +263,19 @@ class Tests_Admin_WpGetEditorCanvas extends WP_UnitTestCase {
 	public function test_shows_live_values_of_core() {
 		$canvas = $this->get_canvas( '<!-- wp:paragraph --><p>Written on <data class="wp-bit" value="core/post-data" data-field="date">a day</data></p><!-- /wp:paragraph -->', array( 'post_date' => '2020-02-03 10:00:00' ) );
 
-		$this->assertMatchesRegularExpression( '#Written on <data class="wp-bit">(<time[^>]*>)?February 3, 2020(</time>)?</data></p>#', $canvas );
+		$this->assertStringContainsString( 'Written on <data class="wp-bit" data-rich-text-inner-html="a day">February 3, 2020</data></p>', $canvas );
+	}
+
+	public function test_shows_live_values_in_other_blocks_once() {
+		$canvas = $this->get_canvas( '<!-- wp:group --><div class="wp-block-group"><!-- wp:paragraph --><p>On <data class="wp-bit" value="core/post-data" data-field="date">a day</data></p><!-- /wp:paragraph --></div><!-- /wp:group -->', array( 'post_date' => '2020-02-03 10:00:00' ) );
+
+		$this->assertStringContainsString( '>On <data class="wp-bit" data-rich-text-inner-html="a day">February 3, 2020</data></p>', $canvas );
+	}
+
+	public function test_shows_the_saved_text_of_a_live_value_without_a_source() {
+		$canvas = $this->get_canvas( '<!-- wp:paragraph --><p>Call <data class="wp-bit" value="core/missing">Ana</data></p><!-- /wp:paragraph -->' );
+
+		$this->assertStringContainsString( '>Call <data class="wp-bit">Ana</data></p>', $canvas );
 	}
 
 	public function test_shows_a_shortcode_without_running_it() {
