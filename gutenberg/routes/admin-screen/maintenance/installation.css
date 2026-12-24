@@ -42,7 +42,7 @@
 	}
 
 	[data-part="content"] ul {
-		padding-inline-start: 20px;
+		padding-inline-start: var(--wpds-dimension-padding-xl);
 		list-style: disc;
 	}
 
