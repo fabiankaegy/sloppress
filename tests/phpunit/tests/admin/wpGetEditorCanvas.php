@@ -31,6 +31,8 @@ class Tests_Admin_WpGetEditorCanvas extends WP_UnitTestCase {
 	public function tear_down() {
 		unset( $GLOBALS['post_ID'] );
 		remove_theme_support( 'align-wide' );
+		$GLOBALS['wp_styles']  = null;
+		$GLOBALS['wp_scripts'] = null;
 		parent::tear_down();
 	}
 
