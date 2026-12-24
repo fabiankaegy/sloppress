@@ -75,7 +75,7 @@ export default function AdminApp( {
 	if ( screen.options ) {
 		return (
 			<OptionsScreen
-				key={ file }
+				key={ `${ file } ${ screen.args.id }` }
 				screen={ screen }
 				options={ screen.options }
 			/>
@@ -132,11 +132,14 @@ export default function AdminApp( {
 	}
 	return screen.list ? (
 		<ListScreen
-			key={ `${ file } ${ screen.list.args.taxonomy }` }
+			key={ `${ file } ${ screen.list.args.taxonomy } ${ screen.list.args.id }` }
 			screen={ screen }
 			list={ screen.list }
 		/>
 	) : (
-		<ContentScreen key={ file } screen={ screen } />
+		<ContentScreen
+			key={ `${ file } ${ screen.args.id }` }
+			screen={ screen }
+		/>
 	);
 }

@@ -39,6 +39,7 @@ function wp_get_admin_app_screens() {
 		'import.php'               => array(),
 		'index.php'                => array(),
 		'media-new.php'            => array(),
+		'network.php'              => array(),
 		'options-discussion.php'   => array(),
 		'options-general.php'      => array(),
 		'options-media.php'        => array(),
@@ -73,20 +74,17 @@ function wp_get_admin_app_screens() {
 	);
 	// An application opens it, and its request only counts once.
 	$screens['authorize-application.php'] = array( 'actions' => array() );
+	$screens                              = wp_admin_app_get_current_admin_screens( $screens );
 
 	/**
-	 * Filters the screens that the app shows from what their files print.
+	 * Filters the screens that the app shows from what their files print, for the admin of a site,
+	 * of the network or of a user.
 	 *
 	 * Remove a screen to always open the classic one.
 	 *
 	 * @param array[] $screens The screens, keyed by the name of their file. See wp_get_admin_app_screens().
 	 */
 	$screens = apply_filters( 'admin_app_screens', $screens );
-
-	if ( is_network_admin() || is_user_admin() ) {
-		// They have files with the same names.
-		$screens = array_intersect_key( $screens, array( 'index.php' => true ) );
-	}
 	return wp_supports_react_server() ? $screens : array();
 }
 
@@ -98,7 +96,7 @@ function wp_get_admin_app_screens() {
  * @return string The name of the setting.
  */
 function wp_get_admin_app_screen_setting( $file ) {
-	return 'screen_' . str_replace( '-', '_', basename( $file, '.php' ) );
+	return 'screen_' . str_replace( array( '-', '/' ), '_', substr( wp_admin_app_get_file_path( $file ), 0, -strlen( '.php' ) ) );
 }
 
 /**
@@ -108,24 +106,22 @@ function wp_get_admin_app_screen_setting( $file ) {
  * @return bool Whether the app shows the screen.
  */
 function wp_is_admin_app_screen( $file ) {
-	return isset( wp_get_admin_app_screens()[ $file ] ) && 'classic' !== get_user_setting( wp_get_admin_app_screen_setting( $file ) );
+	return isset( wp_get_admin_app_screens()[ $file ] ) && ! wp_is_admin_app_off() && 'classic' !== get_user_setting( wp_get_admin_app_screen_setting( $file ) );
 }
 
 /**
  * Determines whether the app shows the terms of a taxonomy.
  *
- * It does when it lists the posts, too. The plugins of other post types can have
- * scripts that need the classic lists, such as one to sort the terms.
+ * It does, unless plugins keep the classic lists for all of its post types.
  *
  * @param string $taxonomy The taxonomy.
  * @return bool Whether the app shows the terms.
  */
 function wp_use_admin_app_for_taxonomy( $taxonomy ) {
-	$taxonomy   = get_taxonomy( $taxonomy );
-	$post_types = $taxonomy ? $taxonomy->object_type : array();
+	$post_types = get_taxonomy( $taxonomy )->object_type ?? array();
 	foreach ( $post_types as $post_type ) {
 		/** This filter is documented in wp-admin/includes/admin-app.php */
-		if ( apply_filters( 'use_admin_app_for_post_type', in_array( $post_type, array( 'post', 'page' ), true ), $post_type ) ) {
+		if ( apply_filters( 'use_admin_app_for_post_type', true, $post_type ) ) {
 			return true;
 		}
 	}
@@ -171,7 +167,9 @@ function wp_admin_app_show_screen() {
 	// phpcs:enable
 
 	if ( ! wp_is_admin_app_screen( $pagenow ) ) {
-		add_action( 'all_admin_notices', 'wp_admin_app_print_screen_link', PHP_INT_MAX );
+		if ( ! wp_is_admin_app_off() ) {
+			add_action( 'all_admin_notices', 'wp_admin_app_print_screen_link', PHP_INT_MAX );
+		}
 		return;
 	}
 

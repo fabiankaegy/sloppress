@@ -23,8 +23,15 @@ export interface Option {
 	isEditable: boolean;
 }
 
-/** All options. See `wp_admin_app_read_options()`. */
+/** All options. See `wp_admin_app_read_all_settings()`. */
 export interface Options {
-	nonce: string;
+	/** The URL of the form. */
+	url: string;
+	/** What the form always sends. */
+	fields: [ string, string ][];
+	/** The name of the field for an option, such as `option[%s]`. */
+	prefix: string;
+	/** Whether the form says which options it sends. */
+	isList: boolean;
 	items: Option[];
 }

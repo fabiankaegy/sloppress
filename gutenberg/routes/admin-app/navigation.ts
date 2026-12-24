@@ -435,13 +435,18 @@ async function loadScreen(
 		return undefined;
 	}
 	updateSettingsTime( version.source );
-	if (
-		! ( screen.kind === 'list' && isSameScreen( path ) ) &&
-		findBlockingScript(
-			{ ...screen, file: getFile( path ) },
-			currentScreen!
-		)
-	) {
+	const script =
+		screen.kind === 'list' && isSameScreen( path )
+			? undefined
+			: findBlockingScript(
+					{ ...screen, file: getFile( path ) },
+					currentScreen!
+				);
+	if ( script ) {
+		// eslint-disable-next-line no-console
+		console.info(
+			`The admin app loads the page of ${ path }, because of a script that can not run again: ${ script }`
+		);
 		return undefined;
 	}
 	await preloadScripts( screen.scripts );
@@ -506,6 +511,12 @@ async function open( href: string, options: object, navigate: Navigate ) {
 		} );
 		closeEditor();
 	}
+}
+
+/** A request of a screen. */
+export interface SendInit extends RequestInit {
+	/** Whether the answer is another screen, such as one that asks first, and not a new version of this one. */
+	opensScreen?: boolean;
 }
 
 /**
@@ -637,7 +648,7 @@ function onPopState( event: PopStateEvent ) {
  */
 export type Send = (
 	url: string,
-	init?: RequestInit,
+	init?: SendInit,
 	showUndo?: () => void
 ) => Promise< void >;
 
@@ -730,7 +741,7 @@ function takeMessages(
  */
 async function send(
 	url: string,
-	init: RequestInit | undefined,
+	init: SendInit | undefined,
 	{
 		navigate,
 		onMessage,
@@ -762,10 +773,12 @@ async function send(
 	const canonical = source
 		.getElementById( 'wp-admin-canonical' )
 		?.getAttribute( 'href' );
-	const path = response.redirected
-		? getPath( canonical || response.url )
-		: currentPath;
-	const isSame = isSameScreen( path );
+	const isOther = init?.opensScreen && ! response.redirected;
+	const path =
+		response.redirected || isOther
+			? getPath( canonical || response.url )
+			: currentPath;
+	const isSame = ! isOther && isSameScreen( path );
 	const isActual = navigation === lastNavigation;
 	// The notices of this screen go away with it.
 	if ( screen && onMessage && ( isSame || isUndo || ! isActual ) ) {

@@ -120,7 +120,7 @@ class Tests_Admin_WpAdminAppCorePages extends WP_UnitTestCase {
 		$options = wp_admin_app_read_all_settings( $body );
 		$items   = array_column( $options['items'], null, 'name' );
 
-		$this->assertSame( 1, wp_verify_nonce( $options['nonce'], 'options-options' ) );
+		$this->assertSame( 1, wp_verify_nonce( array_column( $options['fields'], 1, 0 )['_wpnonce'], 'options-options' ) );
 		$this->assertSame( $body->querySelectorAll( '#all-options tr' )->length, count( $items ), 'An option is missing.' );
 		$this->assertSame(
 			array(

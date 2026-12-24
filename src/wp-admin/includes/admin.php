@@ -91,6 +91,7 @@ require_once ABSPATH . 'wp-admin/includes/admin-app-core-pages.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-directories.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-tools.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-site-facts.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-network.php';
 
 /** WordPress Theme Administration API */
 require_once ABSPATH . 'wp-admin/includes/theme.php';
@@ -109,6 +110,7 @@ require_once ABSPATH . 'wp-admin/includes/user.php';
 
 /** WordPress Site Icon API */
 require_once ABSPATH . 'wp-admin/includes/class-wp-site-icon.php';
+require_once ABSPATH . 'wp-admin/includes/site-logo.php';
 
 /** WordPress Update Administration API */
 require_once ABSPATH . 'wp-admin/includes/update.php';
