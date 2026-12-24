@@ -38,6 +38,11 @@ function wp_admin_app_has_site_pages( $post_type, $view ) {
 	if ( 'page' !== $post_type || ! empty( $view['search'] ) ) {
 		return false;
 	}
+	// The list of what uses a pattern or a file. It is in the URL, and not a filter of the view.
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads.
+	if ( ! empty( $_GET['uses'] ) ) {
+		return false;
+	}
 	foreach ( $view['filters'] ?? array() as $filter ) {
 		$is_empty = ! isset( $filter['value'] ) || array() === $filter['value'];
 		if ( ! $is_empty && ( 'status' !== $filter['field'] || ! in_array( 'publish', (array) $filter['value'], true ) ) ) {
