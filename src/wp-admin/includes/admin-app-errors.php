@@ -57,7 +57,8 @@ function wp_admin_app_can_show_error() {
  */
 function wp_admin_app_die( $message, $title = '', $args = array() ) {
 	list( $text, , $parsed ) = _wp_die_process_input( $message, $title, $args );
-	if ( ! is_string( $text ) || ! $parsed['exit'] ) {
+	// Plugins also use the function for answers that are no errors.
+	if ( ! is_string( $text ) || ! $parsed['exit'] || $parsed['response'] < 400 ) {
 		_default_wp_die_handler( $message, $title, $args );
 		return;
 	}

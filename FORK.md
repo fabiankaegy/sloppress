@@ -744,7 +744,7 @@ The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays th
 
 **Intent:** "You are not allowed to access this page" and other errors have the menu, the toolbar and the design of every other screen, and say how to go on. Before, they were a gray page where only the back button of the browser helped.
 
-**How it works:** `wp_die_handler` gets the function `wp_admin_app_die()` for errors of the admin. It takes the screen that has already started away, and prints a page with the status of the error. A short first sentence or a heading is the title, and a link that is alone in its paragraph is a button. Where that does not work, the page of WordPress shows: before there is a menu, in frames, for ajax, when a plugin has a handler of its own, and for requests of the app, which show the message themselves.
+**How it works:** `wp_die_handler` gets the function `wp_admin_app_die()` for errors of the admin. It takes the screen that has already started away, and prints a page with the status of the error. A short first sentence or a heading is the title, and a link that is alone in its paragraph is a button. Where that does not work, the page of WordPress shows: before there is a menu, in frames, for ajax, when a plugin has a handler of its own, for answers with a status below 400, and for requests of the app, which show the message themselves.
 
 **When syncing:** `comment_footer_die()` calls `wp_die()` when the page has not started, because it printed a sentence without any design.
 
