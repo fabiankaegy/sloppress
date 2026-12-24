@@ -17,6 +17,7 @@ function watch( options ) {
 	const secret = randomBytes( 8 ).toString( 'hex' );
 	const clients = new Set();
 	const watchers = new Map();
+	const cache = new Map();
 	let last = {};
 	let url, timeout, running, hasChanges;
 
@@ -61,7 +62,7 @@ function watch( options ) {
 		do {
 			hasChanges = false;
 			const start = Date.now();
-			running = build( { ...options, minify: false, watch: url } );
+			running = build( { ...options, minify: false, watch: url, cache } );
 			try {
 				const result = await running;
 				const { name, style, clients: modules, editor, ...rest } = result.manifest;
