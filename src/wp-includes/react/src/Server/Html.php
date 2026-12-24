@@ -4,7 +4,7 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\Server;
 
-use WordPress\React\JS\{Arr, Func, Nil, Obj, Rt, Sym};
+use WordPress\React\JS\{Arr, Func, Nil, Obj, Rt, Str, Sym};
 use WordPress\React\Suspend;
 
 use function array_key_exists, array_slice, count, in_array, is_array, is_bool, is_float, is_int, is_nan, is_object, is_string, preg_match, preg_replace, str_contains, str_replace, str_starts_with, strlen, substr;
@@ -197,6 +197,9 @@ final class Html {
 	}
 
 	private static function string( string $name, mixed $value ): string {
+		if ( is_string( $value ) ) {
+			return " $name=\"" . self::escape( $value ) . '"';
+		}
 		return is_bool( $value ) || self::is_opaque( $value ) ? '' : " $name=\"" . self::escape( Rt::str( $value ) ) . '"';
 	}
 
@@ -287,7 +290,10 @@ final class Html {
 	}
 
 	private static function trim( mixed $value ): string {
-		return \WordPress\React\JS\Str::trim( Rt::str( $value ) );
+		$value = Rt::str( $value );
+		// Most values have nothing to remove.
+		$is_trimmed = '' !== $value && $value[0] > ' ' && $value[0] < "\x7F" && $value[-1] > ' ' && $value[-1] < "\x7F";
+		return $is_trimmed ? $value : Str::trim( $value );
 	}
 
 	private static function tag( string $tag ): string {

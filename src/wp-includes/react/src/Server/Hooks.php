@@ -34,6 +34,9 @@ final class Hooks extends Dispatcher {
 	private bool $updated  = false;
 	private int $renders   = 0;
 
+	/** How often components used something that can be different in another place. */
+	public int $uses = 0;
+
 	/** The number of `useId()` calls. */
 	public int $ids = 0;
 
@@ -91,6 +94,7 @@ final class Hooks extends Dispatcher {
 	}
 
 	private function check(): void {
+		++$this->uses;
 		if ( ! $this->task ) {
 			throw new RenderError( "Invalid hook call. Hooks can only be called inside of the body of a function component. This could happen for one of the following reasons:\n1. You might have mismatching versions of React and the renderer (such as React DOM)\n2. You might be breaking the Rules of Hooks\n3. You might have more than one copy of React in the same app\nSee https://react.dev/link/invalid-hook-call for tips about how to debug and fix this problem." );
 		}
@@ -114,6 +118,7 @@ final class Hooks extends Dispatcher {
 	}
 
 	public function use( mixed $usable ): mixed {
+		++$this->uses;
 		if ( $usable instanceof Context ) {
 			return $usable->value;
 		}
@@ -246,6 +251,7 @@ final class Hooks extends Dispatcher {
 	}
 
 	public function useSyncExternalStore( mixed $get_server_snapshot ): mixed {
+		++$this->uses;
 		if ( null === $get_server_snapshot ) {
 			throw new RenderError( 'Missing getServerSnapshot, which is required for server-rendered content. Will revert to client rendering.' );
 		}
