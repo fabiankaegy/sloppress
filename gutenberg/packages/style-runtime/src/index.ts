@@ -50,11 +50,8 @@ function documentContainsStyleHash(
 	targetDocument: Document,
 	hash: string
 ): boolean {
-	if ( ! targetDocument.head ) {
-		return false;
-	}
-
-	for ( const style of targetDocument.head.querySelectorAll(
+	// A server can also print a style in the body, next to what needs it.
+	for ( const style of targetDocument.querySelectorAll(
 		`style[${ STYLE_HASH_ATTRIBUTE }]`
 	) ) {
 		if ( style.getAttribute( STYLE_HASH_ATTRIBUTE ) === hash ) {
