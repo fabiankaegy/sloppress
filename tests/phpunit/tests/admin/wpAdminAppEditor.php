@@ -11,7 +11,8 @@ class Tests_Admin_wpAdminAppEditor extends WP_UnitTestCase {
 
 	public function tear_down() {
 		unset( $_GET['wp_admin_app_editor'], $_GET['post'], $_GET['post_type'] );
-		$GLOBALS['wp_styles'] = null;
+		$GLOBALS['wp_styles']  = null;
+		$GLOBALS['wp_scripts'] = null;
 		parent::tear_down();
 	}
 
