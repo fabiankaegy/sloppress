@@ -17,6 +17,13 @@ $config = json_decode( getenv( 'WP_STORYBOOK' ), true );
 require __DIR__ . '/errors.php';
 WP_Storybook\watch_errors( $config['root'] );
 
+if ( ! is_dir( $config['root'] ) || ! is_dir( $config['content'] ) ) {
+	// Otherwise, WordPress would start without the project, and nothing would say why it is not there.
+	http_response_code( 500 );
+	error_log( "PHP cannot read {$config['root']} or {$config['content']}. If it runs in a container, it needs both folders." );
+	exit;
+}
+
 $body   = file_get_contents( 'php://input' );
 $path   = substr( strtok( $_SERVER['REQUEST_URI'], '?' ), strlen( $config['base'] ) );
 $view   = preg_match( '#^/@story/(\w+)$#', $path, $matches ) ? $matches[1] : null;

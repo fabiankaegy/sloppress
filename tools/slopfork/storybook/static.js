@@ -66,7 +66,9 @@ async function saveStories( url, directory, { hasVariations } ) {
 			}
 			const key = id ?? getKey( request.postData() );
 			pending.push(
-				response.text().then( async ( text ) => {
+				// The browser forgets an answer when it opens the next story, which can happen first on a slow computer.
+				fetch( response.url(), { method: request.method(), body: request.postData() ?? undefined } ).then( async ( answer ) => {
+					const text = await answer.text();
 					files.set( `${ BASE }@story/${ view }/${ key }${ EXTENSIONS[ view ] }`, Buffer.from( view === 'markup' ? text : makeRelative( text ) ) );
 					await loadFrom( text );
 				} )
@@ -82,6 +84,7 @@ async function saveStories( url, directory, { hasVariations } ) {
 				files.set( `${ BASE }@story/markup/${ getKey( JSON.stringify( { blocks } ) ) }.json`, Buffer.from( JSON.stringify( { markup } ) ) );
 			}
 		}
+		await Promise.all( pending );
 	};
 	try {
 		await Promise.all( Array.from( { length: 4 }, work ) );
