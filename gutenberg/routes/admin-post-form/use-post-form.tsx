@@ -3,6 +3,7 @@ import { useEvent } from '@wordpress/compose';
 import { RecordForm, useRecordForm } from '@wordpress/dataviews';
 import type { Field } from '@wordpress/dataviews';
 import { useEffect, useMemo, useState } from '@wordpress/element';
+import { decodeEntities } from '@wordpress/html-entities';
 import { __, sprintf } from '@wordpress/i18n';
 import {
 	callServer,
@@ -154,6 +155,8 @@ export function usePostForm(
 	}: PostFormOptions
 ) {
 	const { postType, nonce, id, labels, statuses, canPublish } = data;
+	// The box of a plugin also has the status then.
+	const hasOwnButtons = !! boxes?.hasOwnButtons;
 	const form = useMemo(
 		() =>
 			boxes && data.form.fields
@@ -190,9 +193,14 @@ export function usePostForm(
 	);
 	const isReadOnly = !! lockedBy;
 
+	const defaults = saved.isNew ? data.defaults : undefined;
 	const item = useMemo(
-		() => mergeValues( mergeValues( saved.item, saving ?? {} ), unsaved ),
-		[ saved, saving, unsaved ]
+		() =>
+			mergeValues(
+				mergeValues( { ...saved.item, ...defaults }, saving ?? {} ),
+				unsaved
+			),
+		[ saved, defaults, saving, unsaved ]
 	);
 
 	const formFields = useFormFields( data.fields, data.modules );
@@ -239,7 +247,16 @@ export function usePostForm(
 		getSaved: ( url ) =>
 			callServer( () => getSavedBoxes( postType, nonce, id, url ) ),
 		onSubmit( button ) {
-			if ( button?.id === BUTTON_IDS.draft ) {
+			if ( hasOwnButtons ) {
+				if ( postBoxes?.isPreview() ) {
+					preview();
+				} else {
+					save(
+						undefined,
+						! isLive && button?.getAttribute( 'name' ) !== 'publish'
+					);
+				}
+			} else if ( button?.id === BUTTON_IDS.draft ) {
 				save( draftStatus, true );
 			} else if ( button?.id === BUTTON_IDS.main ) {
 				save( mainStatus, false );
@@ -279,7 +296,8 @@ export function usePostForm(
 
 	// Only a draft can be saved while required fields are empty.
 	const save = (
-		status: string,
+		/** The box of a plugin can have it instead. */
+		status: string | undefined,
 		isDraft: boolean,
 		/** Called when the save is over, without a result when it did not work. */
 		onDone?: ( result?: SavedPost ) => void
@@ -292,8 +310,8 @@ export function usePostForm(
 			showMessage( { content: getSaveError(), topic: MESSAGE_TOPIC } );
 			return;
 		}
-		const edits = { ...unsaved, ...postBoxes?.getTexts() };
-		const changes: Values = { ...edits, status };
+		const edits = { ...defaults, ...unsaved, ...postBoxes?.getTexts() };
+		const changes: Values = status ? { ...edits, status } : edits;
 		setChanges( { unsaved: {}, saving: changes } );
 		setErrors( undefined );
 		const sentBoxes = postBoxes?.read( changes );
@@ -345,18 +363,22 @@ export function usePostForm(
 				const { link } = result.saved;
 				const message = withPluginMessage(
 					{
-						content: getSavedMessage(
-							labels,
-							saved.isNew ? '' : saved.item.status,
-							status,
-							result.saved.item.status
-						),
+						content:
+							! status && result.saved.item.status !== 'draft'
+								? labels.updated
+								: getSavedMessage(
+										labels,
+										saved.isNew ? '' : saved.item.status,
+										status ?? 'draft',
+										result.saved.item.status
+									),
 						actions: link
 							? [ { label: labels.view, url: link } ]
 							: [],
 						topic: MESSAGE_TOPIC,
 					},
-					result.message
+					// The boxes can still change the status.
+					status ? result.message : null
 				);
 				if ( sentBoxes ) {
 					const { saved: newSaved, hasNewRevision } = result;
@@ -377,6 +399,9 @@ export function usePostForm(
 						// Plugins can change the post when they save their boxes.
 						setSaved( current );
 						setChanges( ( old ) => ( { ...old, saving: null } ) );
+						if ( newSaved.isNew && ! current.isNew ) {
+							onSaved?.( current, true );
+						}
 					}
 					return undefined;
 				}
@@ -432,8 +457,8 @@ export function usePostForm(
 				tab?.close();
 			}
 		};
-		if ( ! isLive ) {
-			save( draftStatus, true, ( result ) =>
+		if ( hasOwnButtons ? currentStatus === 'draft' : ! isLive ) {
+			save( hasOwnButtons ? undefined : draftStatus, true, ( result ) =>
 				show( result?.previewLink )
 			);
 			return;
@@ -476,7 +501,9 @@ export function usePostForm(
 		saved,
 		hasChanges,
 		isReadOnly,
-		heading: isNew ? labels.add : title || __( '(no title)' ),
+		heading: isNew
+			? labels.add
+			: decodeEntities( title ) || __( '(no title)' ),
 		// Like in the list, a post says when it is not published.
 		badge: ! isNew && currentStatus !== 'publish' && (
 			<Badge intent="draft">
@@ -484,7 +511,7 @@ export function usePostForm(
 			</Badge>
 		),
 		/** The buttons, for below the fields. With the keyboard, they have to come after them. */
-		footer: ! isReadOnly && (
+		footer: ! isReadOnly && ! hasOwnButtons && (
 			<>
 				{ data.canDelete && ! saved.isNew && (
 					<WCButton
@@ -584,18 +611,21 @@ export function usePostForm(
 						{ ...formProps }
 						{ ...postBoxes?.formProps }
 						label={ labels.edit }
-						onSubmit={
-							postBoxes
-								? () =>
-										document
-											.getElementById(
-												isLive
-													? BUTTON_IDS.main
-													: BUTTON_IDS.draft
-											)
-											?.click()
-								: saveAsBefore
-						}
+						onSubmit={ () => {
+							if ( hasOwnButtons ) {
+								postBoxes?.clickOwnButton();
+							} else if ( postBoxes ) {
+								document
+									.getElementById(
+										isLive
+											? BUTTON_IDS.main
+											: BUTTON_IDS.draft
+									)
+									?.click();
+							} else {
+								saveAsBefore();
+							}
+						} }
 					/>
 				</ContentContext.Provider>
 			</>

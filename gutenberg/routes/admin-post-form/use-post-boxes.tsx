@@ -20,6 +20,7 @@ import { ClassicValues, getClassicTitle } from './classic-values';
 import { BOXES_CLASS } from './content-control';
 import { withPluginMessage } from './plugin-message';
 import { followBoxes, normalize } from './refresh-boxes';
+import { followProblems, getNoticeText } from './show-problem';
 import type { PostBoxes, SavedBoxes, SavedPost, Values } from './types';
 
 /** The form of the classic screen. Scripts look for it. */
@@ -58,9 +59,10 @@ interface TinyMceEditor {
 /** What scripts of plugins have on the page. */
 interface PluginWindow {
 	tinyMCE?: TinyMce;
-	jQuery?: ( target: Element | Document | Window ) => {
+	jQuery?: ( target: Element | Document | Window | string ) => {
 		off: ( events: string ) => void;
 		trigger: ( event: string ) => void;
+		removeClass: ( name: string ) => void;
 	};
 	/** The script of the classic screen for autosaves. */
 	wp?: {
@@ -103,17 +105,6 @@ function getChangedContent( form: HTMLFormElement | null ) {
 	return textarea?.value === textarea?.defaultValue
 		? undefined
 		: textarea?.value;
-}
-
-/**
- * Returns the text of a notice, without the button that `common.js` adds to it.
- *
- * @param notice The notice.
- */
-function getNoticeText( notice: Element ) {
-	const copy = notice.cloneNode( true ) as Element;
-	copy.querySelector( '.notice-dismiss' )?.remove();
-	return copy.textContent.trim();
 }
 
 /**
@@ -256,9 +247,13 @@ export function usePostBoxes(
 	// Whether a plugin has stopped a save, to check something first. Many do that once for each page.
 	const isCheckedRef = useRef( false );
 	const boxesRef = useRef< ReturnType< typeof followBoxes > >( undefined );
+	const buttonRef = useRef< HTMLElement | null >( null );
 	// What someone types while the page loads again would be lost.
 	const [ isClosed, setIsClosed ] = useState( false );
-	const submit = useEvent( onSubmit );
+	const submit = useEvent( ( button: HTMLElement | null = null ) => {
+		buttonRef.current = button;
+		onSubmit( button );
+	} );
 
 	const hasBoxes = !! boxes;
 	useEffect( () => {
@@ -275,6 +270,12 @@ export function usePostBoxes(
 				isChangedRef.current = true;
 			}
 		};
+		const problems = followProblems( form );
+		const onBeforeSubmit = ( event: SubmitEvent ) => {
+			if ( event.target === form ) {
+				problems.start();
+			}
+		};
 		// The window gets the event last, after all plugins.
 		const onSubmitEvent = ( event: SubmitEvent ) => {
 			if ( event.target !== form ) {
@@ -282,21 +283,29 @@ export function usePostBoxes(
 			}
 			if ( event.defaultPrevented ) {
 				isCheckedRef.current = true;
+				problems.wait();
 				return;
 			}
 			event.preventDefault();
+			problems.end();
 			submit( event.submitter );
 		};
 		boxesRef.current = followBoxes( form );
 		form.addEventListener( 'input', onChange );
 		form.addEventListener( 'change', onChange );
+		window.addEventListener( 'submit', onBeforeSubmit, true );
 		window.addEventListener( 'submit', onSubmitEvent );
 		// A script that calls it has asked the plugins already.
-		form.submit = () => submit();
+		form.submit = () => {
+			problems.end();
+			submit();
+		};
 		return () => {
+			problems.end();
 			boxesRef.current?.stop();
 			form.removeEventListener( 'input', onChange );
 			form.removeEventListener( 'change', onChange );
+			window.removeEventListener( 'submit', onBeforeSubmit, true );
 			window.removeEventListener( 'submit', onSubmitEvent );
 		};
 	}, [ formRef, hasBoxes, submit ] );
@@ -329,12 +338,18 @@ export function usePostBoxes(
 
 	const getBody = ( changes: Values ) => {
 		getTinyMce()?.triggerSave();
-		const body = new window.FormData( formRef.current! );
+		const body = new window.FormData(
+			formRef.current!,
+			// Its name and value say what a plugin does, such as publishing the post.
+			boxes.hasOwnButtons ? buttonRef.current : null
+		);
 		if ( boxes.content ) {
 			body.set( 'content', changes.content ?? item.content );
 		}
-		// The fields have the status. A script of a plugin can add the first one.
-		STATUS_BUTTONS.forEach( ( name ) => body.delete( name ) );
+		if ( ! boxes.hasOwnButtons ) {
+			// The fields have the status. A script of a plugin can add the first one.
+			STATUS_BUTTONS.forEach( ( name ) => body.delete( name ) );
+		}
 		const others = {
 			comment_status: item.comment_status,
 			ping_status: item.ping_status,
@@ -377,6 +392,22 @@ export function usePostBoxes(
 		isLeaving: () => isLeavingRef.current,
 		/** Whether the server has what was sent last. */
 		isSaved: () => isSavedRef.current,
+		/** Whether the button of a plugin asks for a preview. The script of the classic screen says so in an input. */
+		isPreview: () =>
+			boxes.hasOwnButtons &&
+			new window.FormData( formRef.current! ).get( 'wp-preview' ) ===
+				'dopreview',
+		/** Clicks the button of a plugin that saves, for the save shortcut. */
+		clickOwnButton() {
+			const buttons = Array.from(
+				formRef.current!.elements as unknown as HTMLButtonElement[]
+			).filter( ( { type } ) => type === 'submit' );
+			(
+				buttons.find( ( { name } ) =>
+					[ 'save', 'publish' ].includes( name )
+				) ?? buttons[ 0 ]
+			)?.click();
+		},
 		/**
 		 * Returns the texts of the post that are not in a field, when someone changed them. They are
 		 * saved with the fields, so that a new post has them when it is published, and its revision.
@@ -428,6 +459,7 @@ export function usePostBoxes(
 		 */
 		read( changes: Values ) {
 			const body = getBody( changes );
+			body.delete( 'wp-preview' );
 			for ( const id of LONG_TEXTS ) {
 				if (
 					// A plugin can have a text that the post type does not support.
@@ -450,6 +482,14 @@ export function usePostBoxes(
 			const mayNeedPage = needsPage || sent.mayNeedPage;
 			setIsClosed( mayNeedPage );
 			const openForm = () => {
+				if ( boxes.hasOwnButtons ) {
+					// The script of the classic screen turns them off when the form is sent, and waits for a new page.
+					const { jQuery } = pluginWindow();
+					jQuery?.( document ).trigger( 'autosave-enable-buttons' );
+					jQuery?.( '#submitpost .spinner' ).removeClass(
+						'is-active'
+					);
+				}
 				if ( mayNeedPage ) {
 					// Nothing can have the focus while the form is closed.
 					flushSync( () => setIsClosed( false ) );
@@ -511,7 +551,9 @@ export function usePostBoxes(
 						leave( url, { message } );
 						return undefined;
 					}
-					showMessage( message );
+					if ( ! boxes.hasOwnButtons ) {
+						showMessage( message );
+					}
 
 					let answer: SavedBoxes | undefined;
 					try {
@@ -523,7 +565,7 @@ export function usePostBoxes(
 						message,
 						answer?.message
 					);
-					if ( answer?.message ) {
+					if ( answer?.message || boxes.hasOwnButtons ) {
 						showMessage( lastMessage );
 					}
 					const isShown =

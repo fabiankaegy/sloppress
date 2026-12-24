@@ -50,6 +50,18 @@ add_filter(
 	}
 );
 
+// The editor looks like a box on the classic screen, with space around it.
+add_action(
+	'admin_head',
+	static function () {
+		echo '<style>
+			.wp-admin.wp-core-ui #postdivrich.postarea { margin: 20px 4px 0; }
+			#postdivrich.postarea .wp-editor-wrap { margin: 6px 12px 0; }
+			#postdivrich.postarea #post-status-info { margin: 0 12px 12px; width: calc(100% - 24px); }
+		</style>';
+	}
+);
+
 // phpcs:disable WordPress.Security -- WordPress checks the nonce before it saves the post.
 
 add_filter(

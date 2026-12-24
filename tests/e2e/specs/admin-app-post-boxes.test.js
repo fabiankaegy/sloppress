@@ -134,13 +134,18 @@ test.describe( 'Meta boxes in the form of a post', () => {
 	test( 'are checked by the script of a plugin before every save', async ( {
 		page,
 	} ) => {
+		// The box is below what fits into the window.
+		await page.setViewportSize( { width: 390, height: 600 } );
 		await page.goto( NEW_EXHIBIT );
 		const form = getForm( page );
 		const problem = page.getByText( 'There are only 99 rooms.' );
-		await form.title.fill( 'Checked' );
 		await form.room.fill( '100' );
+		await form.title.fill( 'Checked' );
+		await expect( form.room ).not.toBeInViewport();
 		await form.publish.click();
 		await expect( problem ).toBeVisible();
+		await expect( form.room ).toBeInViewport();
+		await expect( form.room ).toBeFocused();
 		await expect( page ).toHaveURL( /post-new\.php/ );
 
 		await form.room.fill( '7' );
@@ -235,8 +240,7 @@ test.describe( 'Meta boxes in the form of a post', () => {
 					page.evaluate( () => {
 						const { scrollHeight, scrollWidth } =
 							document.documentElement;
-						const menu =
-							document.getElementById( 'adminmenuwrap' );
+						const menu = document.getElementById( 'adminmenuwrap' );
 						return [
 							// A tall admin menu can scroll.
 							scrollHeight <=

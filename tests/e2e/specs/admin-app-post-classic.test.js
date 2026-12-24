@@ -31,6 +31,13 @@ test( 'The form of a post has what plugins add to the boxes of WordPress', async
 	await page
 		.getByRole( 'textbox', { name: 'Title', exact: true } )
 		.fill( 'Balcony' );
+	// The plugin has space around the editor, but all fields have the same left edge.
+	const getEdge = async ( locator ) =>
+		Math.round( ( await locator.boundingBox() ).x );
+	const edge = await getEdge( page.getByText( 'Title', { exact: true } ) );
+	for ( const id of [ '#wp-content-wrap', '#post-status-info' ] ) {
+		expect( await getEdge( page.locator( id ) ) ).toBe( edge );
+	}
 	await page.getByRole( 'textbox', { name: 'Seat' } ).fill( '12' );
 	let loads = 0;
 	page.on( 'load', () => loads++ );

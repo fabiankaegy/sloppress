@@ -26,10 +26,6 @@ function wp_use_post_form( $post ) {
 	$has_form = $type && ( ! $type->_builtin || in_array( $post->post_type, array( 'post', 'page' ), true ) );
 	$is_plain = $has_form && post_type_supports( $post->post_type, 'editor' ) && ! use_block_editor_for_post( $post );
 	$use_form = wp_post_type_uses_form( $post->post_type ) || $is_plain;
-	if ( $use_form && $type->show_in_rest ) {
-		// The API can have a controller for the type that is not for posts.
-		$use_form = '' !== rest_get_route_for_post_type_items( $post->post_type );
-	}
 
 	/**
 	 * Filters whether a post without content is edited in a form.
@@ -226,16 +222,7 @@ function wp_admin_app_show_post_form( $replace, $post ) {
 		return $replace;
 	}
 
-	// phpcs:disable WordPress.WP.GlobalVariablesOverride.Prohibited -- The hooks run again when the classic screen follows.
-	$hooks                = $GLOBALS['wp_filter'];
-	$boxes                = $GLOBALS['wp_meta_boxes'] ?? null;
-	$GLOBALS['wp_filter'] = array_map( static fn( $hook ) => clone $hook, $hooks );
-	if ( ! wp_admin_app_add_post_boxes( $post ) ) {
-		$GLOBALS['wp_filter']     = $hooks;
-		$GLOBALS['wp_meta_boxes'] = $boxes;
-		return $replace;
-	}
-	// phpcs:enable
+	wp_admin_app_add_post_boxes( $post );
 	$url  = get_edit_post_link( $post, 'raw' );
 	$open = wp_admin_app_init( array( 'post' => $post->ID ), add_query_arg( 'admin_screen', 'classic', $url ), true );
 	// It tells when someone else takes over the post.
@@ -299,7 +286,8 @@ function wp_admin_app_create_post_form( $post_type, $nonce ) {
 	if ( ! current_user_can( get_post_type_object( $post_type )->cap->create_posts ) ) {
 		throw new RuntimeException( 'The user can not create posts.' );
 	}
-	return wp_admin_app_get_post_form( $post_type, $nonce, get_default_post_to_edit( $post_type, true )->ID );
+	$post = get_default_post_to_edit( $post_type, true );
+	return wp_admin_app_get_post_form( $post_type, $nonce, $post->ID, $post );
 }
 
 /**
@@ -310,13 +298,17 @@ function wp_admin_app_create_post_form( $post_type, $nonce ) {
  */
 function wp_admin_app_get_post_form_screen( $id ) {
 	$post_type = get_post_type( $id );
-	$boxes     = wp_admin_app_get_post_boxes( get_post( $id ) );
+	$post      = $GLOBALS['post'] ?? null;
+	if ( ! $post instanceof WP_Post || $post->ID !== $id ) {
+		$post = get_post( $id );
+	}
+	$boxes = wp_admin_app_get_post_boxes( $post );
 	// The screen options have the boxes.
 	return ( $boxes ? array( 'hasScreenSettings' => true ) : array() ) + wp_admin_app_get_screen() + array(
 		'title'   => get_post_type_object( $post_type )->labels->edit_item,
 		'listUrl' => wp_admin_app_post_list_url( $post_type ),
 		'boxes'   => $boxes,
-		'form'    => wp_admin_app_get_post_form( $post_type, wp_create_nonce( "admin-app-posts-$post_type" ), $id ),
+		'form'    => wp_admin_app_get_post_form( $post_type, wp_create_nonce( "admin-app-posts-$post_type" ), $id, $post ),
 	);
 }
 
@@ -343,13 +335,14 @@ function wp_admin_app_check_post_form_request( $post_type, $nonce, $id ) {
  *
  * This only reads, so it can run before someone opens the form.
  *
- * @param string $post_type The post type.
- * @param string $nonce     The nonce of the screen.
- * @param int    $id        The ID of the post.
+ * @param string       $post_type The post type.
+ * @param string       $nonce     The nonce of the screen.
+ * @param int          $id        The ID of the post.
+ * @param WP_Post|null $new_post  Optional. A new post, with what plugins want to be in it. Default null.
  * @return array The form. See `PostFormData` in `gutenberg/routes/admin-post-form/types.ts`.
  * @throws RuntimeException When the user can not edit the post.
  */
-function wp_admin_app_get_post_form( $post_type, $nonce, $id ) {
+function wp_admin_app_get_post_form( $post_type, $nonce, $id, $new_post = null ) {
 	$post   = wp_admin_app_check_post_form_request( $post_type, $nonce, $id );
 	$type   = get_post_type_object( $post_type );
 	$saved  = wp_admin_app_get_saved_post( $post );
@@ -379,6 +372,17 @@ function wp_admin_app_get_post_form( $post_type, $nonce, $id ) {
 		'nonce'            => $nonce,
 		'id'               => $id,
 		'saved'            => $saved,
+		// They are only stored when someone saves the post.
+		'defaults'         => $new_post && 'auto-draft' === $new_post->post_status ? array_filter(
+			array_intersect_key(
+				array(
+					'title'   => $new_post->post_title,
+					'content' => $new_post->post_content,
+					'excerpt' => $new_post->post_excerpt,
+				),
+				$saved['item']
+			)
+		) : array(),
 		'fields'           => wp_admin_app_prepare_form_fields( array_values( $fields ), $saved['item'] ),
 		'modules'          => wp_admin_app_get_form_modules( $post_type, array_keys( $fields ) ),
 		'form'             => array( 'fields' => $layout ) + $config,
@@ -560,11 +564,12 @@ function wp_admin_app_save_post_form( $post_type, $nonce, $id, $changes ) {
  *
  * @access private
  *
- * @param WP_Post $post   The post.
- * @param int     $number The number that the message has on the classic screen.
- * @return string|null The markup, or null when no plugin has a message.
+ * @param WP_Post $post         The post.
+ * @param int     $number       The number that the message has on the classic screen.
+ * @param bool    $with_default Optional. Whether to return the usual message when no plugin has one. Default false.
+ * @return string|null The markup, or null when there is no message.
  */
-function _wp_get_post_updated_message( $post, $number ) {
+function _wp_get_post_updated_message( $post, $number, $with_default = false ) {
 	$labels = static function ( $type ) {
 		$labels = get_post_type_object( $type )->labels;
 		return array(
@@ -591,7 +596,10 @@ function _wp_get_post_updated_message( $post, $number ) {
 	$GLOBALS['post'] = $previous; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- See above.
 
 	$message = $changed[ $post->post_type ][ $number ] ?? null;
-	return $message && ( $messages[ $post->post_type ][ $number ] ?? null ) !== $message ? (string) $message : null;
+	if ( $message && ( $messages[ $post->post_type ][ $number ] ?? null ) !== $message ) {
+		return (string) $message;
+	}
+	return $with_default ? $labels( $post->post_type )[ $number ] ?? null : null;
 }
 
 /**

@@ -33,7 +33,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `custom-header.php` | no screen | Only loads its class. The screen is `themes.php?page=` |
 | `customize.php` | own app | The Customizer |
 | `edit-comments.php` | done |  |
-| `edit-form-advanced.php` | open | The classic form of a post. The app has its own form for posts without the block editor, so this one is only for a plugin that asks for it, or that removed the box to publish |
+| `edit-form-advanced.php` | open | The classic form of a post. The app has its own form for posts without the block editor, so this one is only for a plugin that asks for it, and when the app does not work |
 | `edit-form-blocks.php` | own app | The block editor. `post.php` and `post-new.php` load it |
 | `edit-form-comment.php` | no screen | Part of `comment.php` |
 | `edit-link-form.php` | no screen | Part of `link.php` and `link-add.php` |

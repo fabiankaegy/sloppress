@@ -43,11 +43,12 @@ function _wp_get_replaced_post_boxes() {
  * options have them, and scripts can load.
  *
  * @param WP_Post $post The post.
- * @return bool Whether the form can have them. When a plugin removed the box with the publish button, it has its own
- *              way to save, which only works on the classic screen.
  */
 function wp_admin_app_add_post_boxes( $post ) {
 	require_once ABSPATH . 'wp-admin/includes/meta-boxes.php';
+	// Like on the classic screen, whose boxes print texts as they are. A new post has what plugins want to be in it.
+	$post            = 'auto-draft' === $post->post_status ? $post : get_post( $post->ID, OBJECT, 'edit' );
+	$GLOBALS['post'] = $post; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- See above.
 	if ( (int) get_option( 'page_for_posts' ) === $post->ID && '' === $post->post_content ) {
 		// Like on the classic screen, because nobody would see the content.
 		add_action( 'edit_form_after_title', '_wp_posts_page_notice' );
@@ -56,9 +57,6 @@ function wp_admin_app_add_post_boxes( $post ) {
 	register_and_do_post_meta_boxes( $post );
 	$plugin_boxes                     = _wp_find_plugin_post_boxes( $post );
 	$GLOBALS['_wp_plugin_post_boxes'] = $plugin_boxes;
-	if ( in_array( 'submitdiv', $plugin_boxes, true ) ) {
-		return false;
-	}
 
 	$replaced = _wp_get_replaced_post_boxes();
 	if ( post_type_supports( $post->post_type, 'editor' ) ) {
@@ -105,7 +103,21 @@ function wp_admin_app_add_post_boxes( $post ) {
 		add_action( 'admin_footer', '_local_storage_notice' );
 		add_action( 'admin_notices', static fn() => _wp_print_autosave_notice( $post ) );
 	}
-	return true;
+	if ( _wp_has_own_post_buttons() ) {
+		// The box of a plugin can have the parts of the classic one that open, such as the one for the date.
+		wp_enqueue_script( 'post' );
+	}
+}
+
+/**
+ * Checks whether a plugin removed or replaced the box with the publish button. It has its own way to save then.
+ *
+ * @access private
+ *
+ * @return bool Whether it did.
+ */
+function _wp_has_own_post_buttons() {
+	return in_array( 'submitdiv', $GLOBALS['_wp_plugin_post_boxes'] ?? array(), true );
 }
 
 /**
@@ -175,6 +187,7 @@ function _wp_get_fields_of_plugin_boxes() {
 		'postexcerpt'      => array( 'excerpt' ),
 		'postimagediv'     => array( 'featured_media' ),
 		'revisionsdiv'     => array( 'revisions' ),
+		'submitdiv'        => array( 'status', 'date', 'password', 'sticky' ),
 	);
 	foreach ( get_taxonomies( array(), 'objects' ) as $taxonomy ) {
 		$id                                    = $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name;
@@ -219,20 +232,22 @@ function _wp_print_autosave_notice( $post ) {
  *
  * @param WP_Post $post The post.
  * @return array|null The markup by its place: `hidden`, `top`, `content`, `main` and `side`. The `url` that saves it, and
- *                    the `pluginFields` that are in a box instead of the form. Null when nobody would see anything.
+ *                    the `pluginFields` that are in a box instead of the form, and whether it `hasOwnButtons` to save. Null when
+ *                    nobody would see anything.
  */
 function wp_admin_app_get_post_boxes( $post ) {
-	$is_page    = 'page' === $post->post_type;
-	$has_editor = post_type_supports( $post->post_type, 'editor' );
-	$is_visible = $has_editor;
-	$run        = static function ( $action ) use ( $post, &$is_visible ) {
+	$is_page         = 'page' === $post->post_type;
+	$has_editor      = post_type_supports( $post->post_type, 'editor' );
+	$has_own_buttons = _wp_has_own_post_buttons();
+	$is_visible      = $has_editor || $has_own_buttons;
+	$run             = static function ( $action ) use ( $post, &$is_visible ) {
 		/** These actions are documented in wp-admin/edit-form-advanced.php */
 		$html = trim( (string) _wp_get_post_box_output( 'do_action', array( $action, $post ) ) );
 		// The same rule decides whether a list can show the form.
 		$is_visible = $is_visible || _wp_is_visible_output( $html, ! str_starts_with( $action, 'post_submitbox_' ) );
 		return $html;
 	};
-	$print      = static function ( $context ) use ( $post, &$is_visible ) {
+	$print           = static function ( $context ) use ( $post, &$is_visible ) {
 		ob_start();
 		// It also counts the boxes that the user has hidden. The screen options can show them.
 		$count      = do_meta_boxes( $post->post_type, $context, $post );
@@ -248,10 +263,12 @@ function wp_admin_app_get_post_boxes( $post ) {
 	}
 	$content .= $run( 'edit_form_after_editor' );
 	$side     = $run( $is_page ? 'submitpage_box' : 'submitpost_box' );
-	$side    .= _wp_get_publish_box_additions( $run( 'post_submitbox_minor_actions' ), $run( 'post_submitbox_misc_actions' ), $run( 'post_submitbox_start' ) );
-	$side    .= $print( 'side' );
-	$normal   = $print( 'normal' ) . $run( $is_page ? 'edit_page_form' : 'edit_form_advanced' );
-	$normal  .= $print( 'advanced' ) . $run( 'dbx_post_sidebar' );
+	if ( ! $has_own_buttons ) {
+		$side .= _wp_get_publish_box_additions( $run( 'post_submitbox_minor_actions' ), $run( 'post_submitbox_misc_actions' ), $run( 'post_submitbox_start' ) );
+	}
+	$side   .= $print( 'side' );
+	$normal  = $print( 'normal' ) . $run( $is_page ? 'edit_page_form' : 'edit_form_advanced' );
+	$normal .= $print( 'advanced' ) . $run( 'dbx_post_sidebar' );
 
 	if ( ! $is_visible ) {
 		return null;
@@ -260,13 +277,14 @@ function wp_admin_app_get_post_boxes( $post ) {
 	ob_start();
 	_wp_print_post_box_inputs( $post );
 	return array(
-		'hidden'       => ob_get_clean(),
-		'top'          => _wp_balance_html( $top ),
-		'content'      => $has_editor ? _wp_balance_html( $content ) : '',
-		'main'         => _wp_balance_html( ( $has_editor ? '' : $content ) . $normal ),
-		'side'         => _wp_balance_html( $side ),
-		'pluginFields' => _wp_get_fields_of_plugin_boxes(),
-		'url'          => add_query_arg(
+		'hidden'        => ob_get_clean(),
+		'top'           => _wp_balance_html( $top ),
+		'content'       => $has_editor ? _wp_balance_html( $content ) : '',
+		'main'          => _wp_balance_html( ( $has_editor ? '' : $content ) . $normal ),
+		'side'          => _wp_balance_html( $side ),
+		'pluginFields'  => _wp_get_fields_of_plugin_boxes(),
+		'hasOwnButtons' => $has_own_buttons,
+		'url'           => add_query_arg(
 			array(
 				'post'                  => $post->ID,
 				'action'                => 'edit',
@@ -363,12 +381,15 @@ function wp_admin_app_get_saved_post_boxes( $post_type, $nonce, $id, $url ) {
 	do_action( 'all_admin_notices' );
 	$notices = ob_get_clean();
 
+	// Before the REST API sets another version of the post.
+	$boxes   = wp_admin_app_get_post_boxes( $GLOBALS['post'] );
+	$message = (int) ( $args['message'] ?? 0 );
 	return array(
 		'saved'   => wp_admin_app_get_saved_post( $post ),
-		'boxes'   => wp_admin_app_get_post_boxes( $post ),
+		'boxes'   => $boxes,
 		'notices' => _wp_balance_html( $notices ),
 		// Without the names of the buttons, WordPress always has number 4. Another one is from a plugin.
-		'message' => empty( $args['message'] ) || 4 === (int) $args['message'] ? null : _wp_get_post_updated_message( $post, (int) $args['message'] ),
+		'message' => ! $message || 4 === $message ? null : _wp_get_post_updated_message( $post, $message, _wp_has_own_post_buttons() ),
 	);
 }
 

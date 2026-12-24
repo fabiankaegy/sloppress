@@ -64,6 +64,7 @@ $print_loan_box = static function ( $post ) {
 			setTimeout( () => {
 				isChecked = jQuery( '#room' ).val() < 100;
 				jQuery( '#room-problem' ).toggle( ! isChecked );
+				jQuery( '#room' ).attr( 'aria-invalid', ! isChecked );
 				if ( isChecked ) {
 					jQuery( button ).trigger( 'click' );
 				}

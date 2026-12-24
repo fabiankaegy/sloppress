@@ -9,6 +9,9 @@ import { join } from 'node:path';
  */
 import { test, expect } from '../fixtures';
 
+const read = ( asset ) =>
+	readFile( join( __dirname, '../assets', asset ), 'utf8' );
+
 /** What both screens have in the same place. */
 const getScreen = ( page, isClassic ) => ( {
 	title: isClassic
@@ -27,13 +30,17 @@ const getScreen = ( page, isClassic ) => ( {
  */
 const STEPS = [
 	{
-		name: 'a new ware',
+		name: 'what the plugin wants to be in a new ware',
+		run: ( { input } ) => input( 'Code' ).fill( 'A-0' ),
+	},
+	{
+		name: 'a ware',
 		async run( { title, content, input, button } ) {
 			await title.fill( 'Mug & "Saucer" \\ Set' );
 			await content.fill( 'One <em>mug</em>.\n\nTwo saucers \\ "blue".' );
 			await input( 'Code' ).fill( 'A-1 "\\"' );
 			await input( 'Stock' ).fill( '5' );
-			await input( 'Summary' ).fill( 'Line one\nLine two' );
+			await input( 'Summary' ).fill( 'Line one &amp; <b>\nLine two' );
 			await button( 'Add color' ).click();
 			await input( 'Color' ).fill( 'Blue' );
 		},
@@ -102,10 +109,8 @@ test( 'The form of a post leaves the same rows in the database as the classic sc
 	requestUtils,
 } ) => {
 	test.slow();
-	await muPlugin.write(
-		'wares.php',
-		await readFile( join( __dirname, '../assets/wares.php' ), 'utf8' )
-	);
+	await muPlugin.write( 'post-rows.php', await read( 'post-rows.php' ) );
+	await muPlugin.write( 'wares.php', await read( 'wares.php' ) );
 
 	let loads = 0;
 	page.on( 'load', () => loads++ );
@@ -156,7 +161,11 @@ test( 'The form of a post leaves the same rows in the database as the classic sc
 	};
 
 	const classic = await run( true );
-	expect( classic[ 'a new ware' ].meta ).toContainEqual( {
+	expect( Object.values( classic )[ 0 ].post ).toMatchObject( {
+		post_title: 'Cup & saucer',
+		post_excerpt: 'In short',
+	} );
+	expect( classic[ 'a ware' ].meta ).toContainEqual( {
 		meta_key: '_stock',
 		meta_value: '5',
 	} );
@@ -354,10 +363,7 @@ for ( const [ type, steps ] of [
 		requestUtils,
 	} ) => {
 		test.slow();
-		await muPlugin.write(
-			'wares.php',
-			await readFile( join( __dirname, '../assets/wares.php' ), 'utf8' )
-		);
+		await muPlugin.write( 'post-rows.php', await read( 'post-rows.php' ) );
 		await muPlugin.write(
 			'no-blocks.php',
 			// The file stays, and other tests need the block editor.

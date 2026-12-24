@@ -31,7 +31,7 @@ const getValue = ( control: Control ) => {
 	if ( isCheckable( control ) ) {
 		return String( control.checked );
 	}
-	return control instanceof HTMLSelectElement
+	return control instanceof HTMLSelectElement && control.multiple
 		? JSON.stringify(
 				Array.from( control.selectedOptions, ( { value } ) => value )
 			)
@@ -71,6 +71,46 @@ function getControls( roots: Element[] ): Controls {
 	return controls;
 }
 
+const getBoxIds = ( roots: Element[] ) =>
+	roots
+		.flatMap( ( root ) =>
+			Array.from( root.querySelectorAll( '.postbox' ), ( { id } ) => id )
+		)
+		.sort()
+		.join();
+
+/**
+ * Returns the elements in an element that people can see. WordPress prints styles and scripts
+ * where they are needed first, so they can be in another place after a save.
+ *
+ * @param element The element.
+ */
+const getVisibleChildren = ( element: Element ) =>
+	Array.from( element.children ).filter(
+		( child ) => ! child.matches( 'link, script, style' )
+	);
+
+/**
+ * Returns which elements are in an element, without what they say. Inputs do not count, because
+ * they are compared by their names.
+ *
+ * @param element The element.
+ */
+const getShape = ( element: Element ): string =>
+	`${ element.nodeName }(${ getVisibleChildren( element )
+		.filter(
+			( child ) =>
+				! child.matches( '[name]' ) && ! child.querySelector( '[name]' )
+		)
+		.map( getShape ) })`;
+
+const countButtons = ( roots: Element[] ) =>
+	roots.flatMap( ( root ) =>
+		Array.from(
+			root.querySelectorAll< HTMLButtonElement >( 'button, input' )
+		).filter( ( { type } ) => type === 'submit' )
+	).length;
+
 const count = ( controls: Controls, key: string ) =>
 	controls.get( key )?.length ?? 0;
 
@@ -99,9 +139,15 @@ function updateControl( control: Control, next: Control, sentValue?: string ) {
 			? checked
 			: ( next as HTMLInputElement ).checked;
 	} else if ( control instanceof HTMLSelectElement ) {
-		const getSelected = ( { selectedOptions }: HTMLSelectElement ) =>
-			Array.from( selectedOptions, ( option ) => option.value );
-		const saved = getSelected( next as HTMLSelectElement );
+		// A script can make a list out of an input, for example when it knows the choices.
+		const getSelected = ( element: Control ) =>
+			element instanceof HTMLSelectElement
+				? Array.from(
+						element.selectedOptions,
+						( option ) => option.value
+					)
+				: [ element.value ];
+		const saved = getSelected( next );
 		const selected = isKept ? getSelected( control ) : saved;
 		for ( const option of control.options ) {
 			option.defaultSelected = saved.includes( option.value );
@@ -111,7 +157,8 @@ function updateControl( control: Control, next: Control, sentValue?: string ) {
 		}
 	} else {
 		const current = control.value;
-		control.defaultValue = ( next as HTMLInputElement ).defaultValue;
+		control.defaultValue =
+			next instanceof HTMLSelectElement ? next.value : next.defaultValue;
 		control.value = isKept ? current : next.value;
 	}
 }
@@ -137,11 +184,14 @@ export function followBoxes( form: HTMLFormElement ) {
 		elements.get( element ) ??
 		( element.firstElementChild &&
 			elements.get( element.firstElementChild )?.parentElement );
-	const getOldControls = () =>
-		getControls( getParts().flatMap( ( part ) => getOld( part ) ?? [] ) );
+	const getOldParts = () =>
+		getParts().flatMap( ( part ) => getOld( part ) ?? [] );
+	const getOldControls = () => getControls( getOldParts() );
 
 	/** How many inputs scripts added or removed when they started, by input. */
 	let differences: Map< string, number > | undefined;
+	/** What scripts wrote into inputs when they started, such as the time in another format. */
+	const scriptValues = new WeakMap< Control, string >();
 	const compareWithServer = () => {
 		if ( differences ) {
 			return;
@@ -149,12 +199,21 @@ export function followBoxes( form: HTMLFormElement ) {
 		const old = getOldControls();
 		const controls = getControls( getParts() );
 		differences = new Map();
-		for ( const key of old.keys() ) {
-			differences.set( key, count( controls, key ) - count( old, key ) );
+		for ( const [ key, all ] of old ) {
+			const difference = count( controls, key ) - all.length;
+			differences.set( key, difference );
+			if ( ! difference ) {
+				controls.get( key )!.forEach( ( control, index ) => {
+					const value = getValue( control );
+					if ( value !== getValue( all[ index ] ) ) {
+						scriptValues.set( control, value );
+					}
+				} );
+			}
 		}
 	};
 	// The scripts have started when someone uses the form.
-	const events = [ 'pointerdown', 'keydown', 'click' ];
+	const events = [ 'pointerdown', 'keydown', 'click', 'focusin' ];
 	events.forEach( ( type ) =>
 		form.addEventListener( type, compareWithServer, { capture: true } )
 	);
@@ -190,13 +249,13 @@ export function followBoxes( form: HTMLFormElement ) {
 			);
 
 	/**
-	 * Checks whether an input is in the box for custom fields while it is hidden. Plugins store
+	 * Checks whether an element is in the box for custom fields while it is hidden. Plugins store
 	 * new ones at any time, and nobody sees them there. WordPress ignores a row that is gone.
 	 *
-	 * @param control The input.
+	 * @param element The element.
 	 */
-	const isUnseen = ( control: Control ) =>
-		!! control.closest( '#postcustom' ) &&
+	const isUnseen = ( element: Element ) =>
+		!! element.closest( '#postcustom' ) &&
 		! form.querySelector( '#postcustom' )?.getClientRects().length;
 
 	/**
@@ -220,49 +279,58 @@ export function followBoxes( form: HTMLFormElement ) {
 		);
 
 	/**
-	 * Updates the texts and attributes that the server changed.
+	 * Finds out how to show the texts and attributes that the server changed.
 	 *
 	 * @param old         What the server had.
 	 * @param next        What it has.
 	 * @param getOnPage   Returns the element on the page.
+	 * @param changes     Gets the functions that do it.
 	 * @param isInnerPart Whether this is inside of a box that is updated.
+	 * @return Whether the page can show all of it.
 	 */
-	const updateElement = (
+	const planElement = (
 		old: Element,
 		next: Element,
 		getOnPage: ( old: Element ) => Element | undefined,
+		changes: Array< () => void >,
 		isInnerPart = false
-	) => {
+	): boolean => {
 		const element = getOnPage( old );
 		if (
 			! element ||
 			element.matches( 'script, style, select, textarea' ) ||
+			isUnseen( element ) ||
+			// The editor knows whether it shows the code, and the server only knows it for the last one.
+			( isInnerPart && element.matches( '.wp-editor-wrap' ) ) ||
 			// The user can move the boxes, so each one is updated by itself.
 			( isInnerPart && element.matches( '.meta-box-sortables' ) )
 		) {
-			return;
+			return true;
 		}
 		for ( const name of new Set( [
 			...old.getAttributeNames(),
 			...next.getAttributeNames(),
 		] ) ) {
 			const value = next.getAttribute( name );
-			if (
-				value === old.getAttribute( name ) ||
-				[ 'value', 'checked' ].includes( name )
-			) {
+			// The text of a button is its value. Those of other inputs can be changed since the save.
+			const isValue =
+				[ 'value', 'checked' ].includes( name ) &&
+				! BUTTON_TYPES.includes( ( next as Control ).type );
+			if ( value === old.getAttribute( name ) || isValue ) {
 				continue;
 			}
-			if ( name === 'class' ) {
-				element.classList.remove( ...old.classList );
-				element.classList.add( ...next.classList );
-			} else if ( value === null ) {
-				element.removeAttribute( name );
-			} else {
-				element.setAttribute( name, value );
-			}
+			changes.push( () => {
+				if ( name === 'class' ) {
+					element.classList.remove( ...old.classList );
+					element.classList.add( ...next.classList );
+				} else if ( value === null ) {
+					element.removeAttribute( name );
+				} else {
+					element.setAttribute( name, value );
+				}
+			} );
 		}
-		elements.set( element, next );
+		changes.push( () => elements.set( element, next ) );
 
 		const oldNodes = Array.from( old.childNodes );
 		const nextNodes = Array.from( next.childNodes );
@@ -272,20 +340,26 @@ export function followBoxes( form: HTMLFormElement ) {
 				( node, index ) => node.nodeName === nextNodes[ index ].nodeName
 			);
 		if ( isSame ) {
-			const nodes = element.childNodes;
+			const nodes = Array.from( element.childNodes );
 			const isUnchanged = nodes.length === oldNodes.length;
-			oldNodes.forEach( ( node, index ) => {
+			return oldNodes.every( ( node, index ) => {
 				const nextNode = nextNodes[ index ];
 				if ( node instanceof Element ) {
-					updateElement( node, nextNode as Element, getOnPage, true );
-				} else if (
-					isUnchanged &&
-					node.nodeValue !== nextNode.nodeValue
-				) {
-					nodes[ index ].nodeValue = nextNode.nodeValue;
+					return planElement(
+						node,
+						nextNode as Element,
+						getOnPage,
+						changes,
+						true
+					);
 				}
+				if ( isUnchanged && node.nodeValue !== nextNode.nodeValue ) {
+					changes.push( () => {
+						nodes[ index ].nodeValue = nextNode.nodeValue;
+					} );
+				}
+				return true;
 			} );
-			return;
 		}
 		const isFromServer =
 			element.children.length === old.children.length &&
@@ -298,13 +372,34 @@ export function followBoxes( form: HTMLFormElement ) {
 			! old.querySelector( '[name], script' ) &&
 			! next.querySelector( '[name], script' )
 		) {
-			const copy = document.importNode( next, true );
-			const copies = copy.querySelectorAll( '*' );
-			next.querySelectorAll( '*' ).forEach( ( child, index ) =>
-				elements.set( copies[ index ], child )
-			);
-			element.replaceChildren( ...copy.childNodes );
+			changes.push( () => {
+				const copy = document.importNode( next, true );
+				const copies = copy.querySelectorAll( '*' );
+				next.querySelectorAll( '*' ).forEach( ( child, index ) =>
+					elements.set( copies[ index ], child )
+				);
+				element.replaceChildren( ...copy.childNodes );
+			} );
+			return true;
 		}
+		const oldChildren = getVisibleChildren( old );
+		const nextChildren = getVisibleChildren( next );
+		if (
+			oldChildren.map( ( { nodeName } ) => nodeName ).join() ===
+			nextChildren.map( ( { nodeName } ) => nodeName ).join()
+		) {
+			return oldChildren.every( ( child, index ) =>
+				planElement(
+					child,
+					nextChildren[ index ],
+					getOnPage,
+					changes,
+					true
+				)
+			);
+		}
+		// A script can have done the same already, such as adding a row.
+		return getShape( element ) === getShape( next );
 	};
 
 	return {
@@ -356,7 +451,12 @@ export function followBoxes( form: HTMLFormElement ) {
 					if (
 						! hasSameControls( sent, next, names ) ||
 						! hasSameControls( controls, next, names ) ||
-						hasUnknownChanges( sent, names )
+						hasUnknownChanges( sent, names ) ||
+						getBoxIds( getOldParts() ) !== getBoxIds( nextParts ) ||
+						// The buttons to save can be others now, for example when the post is published.
+						( boxes.hasOwnButtons &&
+							countButtons( getOldParts() ) !==
+								countButtons( nextParts ) )
 					) {
 						return false;
 					}
@@ -367,7 +467,14 @@ export function followBoxes( form: HTMLFormElement ) {
 								const control = controls.get( key )?.[ index ];
 								return control &&
 									count( controls, key ) === all.length
-									? [ { control, nextControl } ]
+									? [
+											{
+												control,
+												nextControl,
+												oldControl:
+													old.get( key )?.[ index ],
+											},
+										]
 									: [];
 							} )
 					);
@@ -382,14 +489,30 @@ export function followBoxes( form: HTMLFormElement ) {
 					if ( isRefused ) {
 						return false;
 					}
-					pairs.forEach( ( { control, nextControl } ) =>
-						updateControl(
-							control,
-							nextControl,
-							sentValues.get( control )
+					// Only its script knows how to show what the server has now.
+					const isOfScript = ( {
+						control,
+						nextControl,
+					}: ( typeof pairs )[ 0 ] ) =>
+						scriptValues.has( control ) &&
+						sentValues.get( control ) !== getValue( nextControl );
+					const isSameAsBefore = ( {
+						control,
+						nextControl,
+						oldControl,
+					}: ( typeof pairs )[ 0 ] ) =>
+						!! oldControl &&
+						getValue( oldControl ) === getValue( nextControl ) &&
+						sentValues.get( control ) ===
+							scriptValues.get( control );
+					if (
+						pairs.some(
+							( pair ) =>
+								isOfScript( pair ) && ! isSameAsBefore( pair )
 						)
-					);
-
+					) {
+						return false;
+					}
 					const onPage = new Map< Element, Element >();
 					form.querySelectorAll( '*' ).forEach( ( element ) => {
 						const oldElement = elements.get( element );
@@ -399,6 +522,8 @@ export function followBoxes( form: HTMLFormElement ) {
 					} );
 					const getOnPage = ( element: Element ) =>
 						onPage.get( element );
+					const changes: Array< () => void > = [];
+					let canShow = true;
 					for ( const box of form.querySelectorAll(
 						'.postbox[id]'
 					) ) {
@@ -411,20 +536,39 @@ export function followBoxes( form: HTMLFormElement ) {
 							)
 							.find( Boolean );
 						if ( oldBox && nextBox ) {
-							updateElement( oldBox, nextBox, getOnPage );
+							canShow &&= planElement(
+								oldBox,
+								nextBox,
+								getOnPage,
+								changes
+							);
 						}
 					}
 					parts.forEach( ( part, index ) => {
 						const oldPart = getOld( part );
 						if ( oldPart ) {
 							onPage.set( oldPart, part );
-							updateElement(
+							canShow &&= planElement(
 								oldPart,
 								nextParts[ index ],
-								getOnPage
+								getOnPage,
+								changes
 							);
 						}
 					} );
+					if ( ! canShow ) {
+						return false;
+					}
+					for ( const pair of pairs ) {
+						if ( ! isOfScript( pair ) ) {
+							updateControl(
+								pair.control,
+								pair.nextControl,
+								sentValues.get( pair.control )
+							);
+						}
+					}
+					changes.forEach( ( change ) => change() );
 					return true;
 				},
 			};

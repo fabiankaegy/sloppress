@@ -157,6 +157,12 @@
 	}
 }
 
+/* Its left edge is the one of the other fields, whatever space the plugin has around it. */
+#poststuff.admin-post-form__content [data-part="content"] :is(#postdivrich, #wp-content-wrap, #post-status-info) {
+	width: auto;
+	margin-inline: 0;
+}
+
 #poststuff #post-status-info {
 	display: flex;
 	justify-content: space-between;

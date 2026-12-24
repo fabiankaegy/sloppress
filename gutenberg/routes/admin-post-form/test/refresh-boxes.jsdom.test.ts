@@ -17,6 +17,7 @@ const EMPTY = {
 	main: '',
 	side: '',
 	pluginFields: [],
+	hasOwnButtons: false,
 	url: '',
 };
 
@@ -26,9 +27,13 @@ const box = ( content: string ) =>
 /**
  * Shows a box as the page has it after it has loaded.
  *
- * @param content What the server prints in the box.
+ * @param content   What the server prints in the box.
+ * @param runScript The script of a plugin.
  */
-function showBox( content: string ) {
+function showBox(
+	content: string,
+	runScript?: ( form: HTMLFormElement ) => void
+) {
 	document.body.innerHTML = `<form><div data-part="main">${ box( content ) }</div></form>`;
 	const form = document.querySelector( 'form' )!;
 	const copy = form.cloneNode( true ) as Element;
@@ -37,6 +42,7 @@ function showBox( content: string ) {
 		elements.set( element, copies[ index ] )
 	);
 	const boxes = followBoxes( form );
+	runScript?.( form );
 	form.dispatchEvent( new window.Event( 'pointerdown' ) );
 	return {
 		get: < E extends Element = HTMLInputElement >( selector: string ) =>
@@ -44,13 +50,18 @@ function showBox( content: string ) {
 		/**
 		 * Saves the box.
 		 *
-		 * @param next     What the server prints in the box after it.
-		 * @param onSaving What happens until the server answers.
+		 * @param next          What the server prints in the box after it.
+		 * @param onSaving      What happens until the server answers.
+		 * @param hasOwnButtons Whether the plugin has the buttons to save.
 		 */
-		save( next: string, onSaving?: () => void ) {
+		save( next: string, onSaving?: () => void, hasOwnButtons = false ) {
 			const sent = boxes.send();
 			onSaving?.();
-			const answer: PostBoxes = { ...EMPTY, main: box( next ) };
+			const answer: PostBoxes = {
+				...EMPTY,
+				hasOwnButtons,
+				main: box( next ),
+			};
 			return {
 				mayNeedPage: sent.mayNeedPage,
 				isShown: sent.refresh( answer ),
@@ -120,6 +131,69 @@ it( 'keeps a row that a script added when the server has the same one', () => {
 	expect( added.isConnected ).toBe( true );
 } );
 
+it( 'needs a page when it can not show what the server changed', () => {
+	const { get, save } = showBox( '<p>None</p><input name="a" value="1">' );
+	// It has no place for the text.
+	expect(
+		save( '<p>One</p><p>New</p><input name="a" value="2">' ).isShown
+	).toBe( false );
+	expect( get( 'p' ) ).toHaveTextContent( 'None' );
+	expect( get( 'input' ).value ).toBe( '1' );
+	// Nobody sees a style.
+	expect(
+		save( '<style></style><p>One</p><input name="a" value="2">' ).isShown
+	).toBe( true );
+	expect( get( 'p' ) ).toHaveTextContent( 'One' );
+	// Another box is there now.
+	expect(
+		save(
+			'<p>One</p><input name="a" value="2"><div class="postbox" id="history"></div>'
+		).isShown
+	).toBe( false );
+} );
+
+it( 'keeps what a script wrote into an input when it started', () => {
+	const time = ( value: string, text = value ) =>
+		`<p>${ text }</p><input name="time" value="${ value }">`;
+	const { get, save } = showBox( time( '23:59:59' ), ( form ) => {
+		form.querySelector( 'input' )!.value = '11:59pm';
+	} );
+	expect( save( time( '23:59:59', 'Saved' ) ).isShown ).toBe( true );
+	expect( get( 'p' ) ).toHaveTextContent( 'Saved' );
+	expect( get( 'input' ).value ).toBe( '11:59pm' );
+	// Only the script knows how to write another one.
+	get( 'input' ).value = '1:00pm';
+	expect( save( time( '13:00:00' ) ).isShown ).toBe( false );
+	expect( get( 'input' ).value ).toBe( '1:00pm' );
+} );
+
+it( 'leaves the state of an editor alone', () => {
+	const editor = ( view: string, text: string ) =>
+		`<p>${ text }</p><div class="wp-editor-wrap ${ view }"><textarea name="summary">${ text }</textarea></div>`;
+	const { get, save } = showBox( editor( 'tmce-active', 'Old' ) );
+	get( 'textarea' ).value = 'New';
+	// The server prints it like the editor that someone used last.
+	expect( save( editor( 'html-active', 'New' ) ).isShown ).toBe( true );
+	expect( get( '.wp-editor-wrap' ).className ).toContain( 'tmce-active' );
+	expect( get( 'p' ) ).toHaveTextContent( 'New' );
+} );
+
+it( 'updates a list that a script made out of an input', () => {
+	const { get, save } = showBox( '<input name="state" value="CA">' );
+	const select = document.createElement( 'select' );
+	select.name = 'state';
+	for ( const value of [ 'CA', 'NY' ] ) {
+		select.add( new window.Option( value, value ) );
+	}
+	get( 'input' ).replaceWith( select );
+	expect( save( '<input name="state" value="NY">' ) ).toEqual( {
+		mayNeedPage: false,
+		isShown: true,
+	} );
+	expect( select.value ).toBe( 'NY' );
+	expect( select.isConnected ).toBe( true );
+} );
+
 it( 'needs a page when the server has other inputs', () => {
 	const { get, save } = showBox( '<div id="list"></div>' );
 	const added = document.createElement( 'input' );
@@ -130,6 +204,21 @@ it( 'needs a page when the server has other inputs', () => {
 		save( '<div id="list"><input name="rows[12]" value="Handle"></div>' )
 	).toEqual( { mayNeedPage: true, isShown: false } );
 	expect( added.name ).toBe( 'rows[new-1]' );
+} );
+
+it( 'shows the button that the server has', () => {
+	const { get, save } = showBox(
+		'<input type="submit" name="publish" value="Send">'
+	);
+	const button = get( '[type=submit]' );
+	const next = '<input type="submit" name="save" value="Update">';
+	expect( save( next, undefined, true ).isShown ).toBe( true );
+	expect( get( '[type=submit]' ) ).toBe( button );
+	expect( button.name ).toBe( 'save' );
+	expect( button.value ).toBe( 'Update' );
+
+	// Whether there is another one, or one less.
+	expect( save( next + next, undefined, true ).isShown ).toBe( false );
 } );
 
 it( 'needs a page when someone changed what only a script knows', () => {

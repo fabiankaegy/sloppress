@@ -1,4 +1,10 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import {
+	act,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useRef } from '@wordpress/element';
 import { ClassicValues } from '../classic-values';
@@ -28,6 +34,7 @@ const BOXES = {
 	top: '',
 	content: '',
 	pluginFields: [] as string[],
+	hasOwnButtons: false,
 	main: '<input name="lender" aria-label="Lender" value="City Museum">',
 	side: '<input type="checkbox" name="is_on_display" aria-label="On display">',
 	url: 'http://localhost/wp-admin/post.php?post=7&meta-box-loader=1',
@@ -263,6 +270,32 @@ it( 'does not send a status that a script adds', () => {
 	);
 } );
 
+it( 'sends the button of a plugin that has its own', async () => {
+	const { result, onSubmit } = setUpBoxes(
+		{},
+		{
+			hasOwnButtons: true,
+			side: '<button name="call" value="1">Save and call</button><button name="save" value="Update">Update</button>',
+		}
+	);
+	const bodies = mockServer( '{"savedUrl":"#"}' );
+	const save = () => {
+		const { save: send } = result.current.read( {} );
+		return act( () => send( { content: '' }, true ) );
+	};
+	fireEvent.click( screen.getByText( 'Save and call' ) );
+	expect( onSubmit ).toHaveBeenCalledTimes( 1 );
+	await save();
+	expect( bodies[ 0 ].get( 'call' ) ).toBe( '1' );
+	expect( bodies[ 0 ].has( 'save' ) ).toBe( false );
+
+	// The shortcut takes the one that only saves.
+	act( () => result.current.clickOwnButton() );
+	await save();
+	expect( bodies[ 1 ].has( 'call' ) ).toBe( false );
+	expect( bodies[ 1 ].get( 'save' ) ).toBe( 'Update' );
+} );
+
 it( 'is a save of the classic screen when the fields made no revision', async () => {
 	mockServer( '{"savedUrl":"#"}' );
 	const { result } = setUpBoxes();
@@ -308,6 +341,57 @@ it( 'lets a plugin stop a save, and go on with it later', () => {
 	// This is how jQuery sends a form after its own event.
 	act( () => form.submit() );
 	expect( onSubmit ).toHaveBeenCalledTimes( 2 );
+} );
+
+it( 'shows why a plugin has stopped a save', async () => {
+	setUpBoxes(
+		{},
+		{
+			main: '<div class="notice">Old</div><div class="notice" data-testid="problem"></div><label class="error" for="lender">Lender</label><input id="lender">',
+		}
+	);
+	const publish = screen.getByRole( 'button', { name: 'Publish' } );
+	const lender = screen.getByLabelText( 'Lender' );
+	const problem = screen.getByTestId( 'problem' );
+	let check = () => {};
+	const stop = ( event: Event ) => {
+		event.preventDefault();
+		check();
+	};
+	document.addEventListener( 'submit', stop );
+	const save = () => {
+		publish.focus();
+		fireEvent.click( publish );
+	};
+
+	check = () => lender.setAttribute( 'aria-invalid', 'true' );
+	save();
+	expect( lender ).toHaveFocus();
+
+	// The script asks the server first.
+	lender.removeAttribute( 'aria-invalid' );
+	check = () => {};
+	save();
+	expect( publish ).toHaveFocus();
+	problem.textContent = 'Nobody lends this.';
+	await waitFor( () => expect( problem ).toHaveFocus() );
+
+	// It is still the reason, and comes before a field.
+	check = () => lender.setAttribute( 'aria-invalid', 'true' );
+	save();
+	expect( problem ).toHaveFocus();
+
+	// Someone does something else in the meantime.
+	lender.removeAttribute( 'aria-invalid' );
+	problem.textContent = '';
+	check = () => {};
+	save();
+	fireEvent.pointerDown( lender );
+	lender.setAttribute( 'aria-invalid', 'true' );
+	// The observer would have run by now.
+	await Promise.resolve();
+	expect( publish ).toHaveFocus();
+	document.removeEventListener( 'submit', stop );
 } );
 
 it( 'loads the page again when a plugin has checked its fields', async () => {

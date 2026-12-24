@@ -15,7 +15,7 @@ it( 'makes buttons of the links of a plugin', () => {
 	expect(
 		withPluginMessage(
 			message,
-			'Ticket &amp; seat <strong>saved</strong>. <a href="https://example.com/ticket?a=1&amp;b=2">View\n ticket</a>'
+			'Ticket &amp; seat <strong>saved</strong>. <a href="https://example.com/ticket?a=1&amp;b=2">View\n ticket</a>.'
 		)
 	).toEqual( {
 		content: 'Ticket & seat saved.',

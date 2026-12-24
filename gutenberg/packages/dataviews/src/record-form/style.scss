@@ -29,6 +29,11 @@
 	flex-direction: column;
 	gap: var(--wpds-dimension-gap-md);
 	min-width: 0;
+
+	// Each field decides whether it shows, so the card can be empty.
+	> :has(> * > .dataforms-layouts__wrapper:empty) {
+		display: none;
+	}
 }
 
 // The form is on a page next to the admin menu, or in a drawer, so its own width decides.
