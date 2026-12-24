@@ -1,4 +1,5 @@
 import type { Field } from '@wordpress/dataviews';
+import { ContentControl } from './content-control';
 import type { Values } from './types';
 
 /**
@@ -10,6 +11,9 @@ import type { Values } from './types';
  */
 export function getPostField( field: Field< Values > ): Field< Values > {
 	const { id, type, elements } = field;
+	if ( id === 'content' ) {
+		return { ...field, Edit: ContentControl };
+	}
 	if ( id === 'ping_status' ) {
 		return {
 			...field,

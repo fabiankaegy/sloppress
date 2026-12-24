@@ -17,7 +17,8 @@ import {
 	getFieldErrors,
 	prepareFields,
 } from '../../packages/editor/src/components/post-record-form/utils';
-import { savePost as savePostOnly } from './actions';
+import { previewPost, savePost as savePostOnly } from './actions';
+import { ContentContext } from './content-control';
 import { getPostField } from './fields';
 import type { PostBoxes, PostFormData, SavedPost, Values } from './types';
 import { usePostBoxes } from './use-post-boxes';
@@ -220,6 +221,11 @@ export function usePostForm(
 		},
 	} );
 
+	const contentContext = useMemo(
+		() => ( { boxes, isReadOnly } ),
+		[ boxes, isReadOnly ]
+	);
+
 	const hasChanges = Object.keys( unsaved ).length > 0;
 	const onBeforeUnload = useEvent( ( event: Event ) => {
 		if (
@@ -242,22 +248,31 @@ export function usePostForm(
 	}, [ canBeUnsafe, onBeforeUnload ] );
 
 	// Only a draft can be saved while required fields are empty.
-	const save = ( status: string, isDraft: boolean ) => {
+	const save = (
+		status: string,
+		isDraft: boolean,
+		/** Called when the save is over, without a result when it did not work. */
+		onDone?: ( result?: SavedPost ) => void
+	) => {
 		if ( saving || isReadOnly ) {
 			return;
 		}
 		if ( ! validate( { isDraft } ) ) {
+			onDone?.();
 			showMessage( { content: getSaveError(), topic: MESSAGE_TOPIC } );
 			return;
 		}
-		const changes = { ...unsaved, status };
+		const content = postBoxes?.getContent();
+		const edits = content === undefined ? unsaved : { ...unsaved, content };
+		const changes: Values = { ...edits, status };
 		setChanges( { unsaved: {}, saving: changes } );
 		setErrors( undefined );
-		const sentBoxes = postBoxes?.read();
+		const sentBoxes = postBoxes?.read( changes );
 		const restore = () => {
 			sentBoxes?.keep();
+			onDone?.();
 			setChanges( ( { unsaved: newer } ) => ( {
-				unsaved: mergeValues( unsaved, newer ),
+				unsaved: mergeValues( edits, newer ),
 				saving: null,
 			} ) );
 		};
@@ -310,19 +325,23 @@ export function usePostForm(
 					topic: MESSAGE_TOPIC,
 				};
 				if ( sentBoxes ) {
+					const { saved: newSaved, hasNewRevision } = result;
 					try {
 						// WordPress saves them for a post that it has. The page loads again after that.
 						return await sentBoxes.save(
 							message,
-							result.hasNewRevision
+							hasNewRevision,
+							() => onDone?.( newSaved )
 						);
 					} catch ( error ) {
 						setChanges( ( old ) => ( { ...old, saving: null } ) );
+						onDone?.();
 						throw error;
 					}
 				}
 				setChanges( ( old ) => ( { ...old, saving: null } ) );
 				setHasSaved( true );
+				onDone?.( result.saved );
 				return message;
 			},
 			undefined,
@@ -361,6 +380,43 @@ export function usePostForm(
 			save( isLive ? mainStatus : draftStatus, ! isLive );
 		}
 	};
+	/** Opens the post with what is not saved. The changes of a post that visitors see go to an autosave. */
+	const preview = () => {
+		// Browsers only open a tab right after a click.
+		const tab = window.open( '', `wp-preview-${ id }` );
+		const show = ( url?: string | null ) => {
+			if ( tab && url ) {
+				tab.location.href = url;
+			} else {
+				tab?.close();
+			}
+		};
+		if ( ! isLive ) {
+			save( draftStatus, true, ( result ) =>
+				show( result?.previewLink )
+			);
+			return;
+		}
+		const content = postBoxes?.getContent();
+		const changes =
+			content === undefined ? unsaved : { ...unsaved, content };
+		change( async () => {
+			try {
+				const { link, error } = await callServer( () =>
+					previewPost( postType, nonce, id, changes )
+				);
+				if ( error ) {
+					setErrors( getFieldErrors( error ) );
+					throw new RequestError( error.message );
+				}
+				show( postBoxes ? await postBoxes.preview( changes ) : link );
+			} catch ( error ) {
+				show();
+				throw error;
+			}
+		} );
+	};
+
 	// With boxes, a button sends the form, so that plugins can stop it.
 	const getSaveProps = (
 		button: keyof typeof BUTTON_IDS,
@@ -402,6 +458,18 @@ export function usePostForm(
 					</WCButton>
 				) }
 				<div className="admin-post-form__buttons">
+					{ /* Without the ID of the classic screen, whose script would send the form. */ }
+					{ saved.previewLink && (
+						<WCButton
+							variant="tertiary"
+							__next40pxDefaultSize
+							accessibleWhenDisabled
+							disabled={ !! saving }
+							onClick={ preview }
+						>
+							{ __( 'Preview' ) }
+						</WCButton>
+					) }
 					{ ! isLive && (
 						<WCButton
 							variant="tertiary"
@@ -472,23 +540,25 @@ export function usePostForm(
 						) }
 					</Notice.Root>
 				) }
-				<RecordForm
-					{ ...formProps }
-					{ ...postBoxes?.formProps }
-					label={ labels.edit }
-					onSubmit={
-						postBoxes
-							? () =>
-									document
-										.getElementById(
-											isLive
-												? BUTTON_IDS.main
-												: BUTTON_IDS.draft
-										)
-										?.click()
-							: saveAsBefore
-					}
-				/>
+				<ContentContext.Provider value={ contentContext }>
+					<RecordForm
+						{ ...formProps }
+						{ ...postBoxes?.formProps }
+						label={ labels.edit }
+						onSubmit={
+							postBoxes
+								? () =>
+										document
+											.getElementById(
+												isLive
+													? BUTTON_IDS.main
+													: BUTTON_IDS.draft
+											)
+											?.click()
+								: saveAsBefore
+						}
+					/>
+				</ContentContext.Provider>
 			</>
 		),
 	};

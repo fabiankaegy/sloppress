@@ -52,7 +52,10 @@ export function PostFormScreen( { screen }: { screen: PostFormScreenData } ) {
 			admin={ admin }
 			header={ {
 				breadcrumbs: (
-					<Breadcrumb.Root aria-label={ __( 'Breadcrumbs' ) }>
+					<Breadcrumb.Root
+						className="admin-post-form__breadcrumbs"
+						aria-label={ __( 'Breadcrumbs' ) }
+					>
 						<Breadcrumb.LinkItem href={ listUrl }>
 							{ data.labels.name }
 						</Breadcrumb.LinkItem>

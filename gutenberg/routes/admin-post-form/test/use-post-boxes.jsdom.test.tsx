@@ -23,6 +23,8 @@ type Boxes = NonNullable< ReturnType< typeof usePostBoxes > >;
 const BOXES = {
 	hidden: '<input type="hidden" name="post_ID" value="7">',
 	top: '',
+	content: '',
+	pluginFields: [] as string[],
 	main: '<input name="lender" aria-label="Lender" value="City Museum">',
 	side: '<input type="checkbox" name="is_on_display" aria-label="On display">',
 	url: 'http://localhost/wp-admin/post.php?post=7&meta-box-loader=1',
@@ -41,20 +43,27 @@ const ITEM = {
  *
  * @param options
  * @param options.isReadOnly Whether someone else is editing the post.
+ * @param boxes              What is different from the boxes of a post without content.
  */
-function setUpBoxes( options: { isReadOnly?: boolean } = {} ) {
+function setUpBoxes(
+	options: { isReadOnly?: boolean } = {},
+	boxes: Partial< typeof BOXES > = {}
+) {
 	const result: { current: Boxes | null } = { current: null };
 	const onSubmit = vi.fn();
 	function Form() {
 		const formRef = useRef< HTMLFormElement >( null );
-		result.current = usePostBoxes( BOXES, {
-			formRef,
-			item: ITEM,
-			isReadOnly: false,
-			isSaving: false,
-			onSubmit,
-			...options,
-		} );
+		result.current = usePostBoxes(
+			{ ...BOXES, ...boxes },
+			{
+				formRef,
+				item: ITEM,
+				isReadOnly: false,
+				isSaving: false,
+				onSubmit,
+				...options,
+			}
+		);
 		const { attributes, header, children, aside } =
 			result.current!.formProps;
 		return (
@@ -109,13 +118,14 @@ it( 'saves what was in the boxes when it was read', async () => {
 	const { result, view } = setUpBoxes();
 	const lender = screen.getByLabelText< HTMLInputElement >( 'Lender' );
 	lender.value = 'City Museum Oslo';
-	const { save } = result.current.read();
+	const { save } = result.current.read( {} );
 	lender.value = 'Changed later';
 	await act( () => save( { content: 'Post updated.' }, true ) );
 
 	// A checkbox that is off is not sent, like in every form.
 	expect( Object.fromEntries( bodies[ 0 ] ) ).toEqual( {
 		post_ID: '7',
+		post_title: 'The Blue Room',
 		post_name: 'blue-room',
 		lender: 'City Museum Oslo',
 		post_author: '3',
@@ -130,6 +140,64 @@ it( 'saves what was in the boxes when it was read', async () => {
 	expect( showMessage ).toHaveBeenCalledWith( { content: 'Post updated.' } );
 } );
 
+it( 'leaves the fields that a plugin has in its box to the plugin', async () => {
+	const bodies = mockServer( '{"savedUrl":"#"}' );
+	const { result } = setUpBoxes( {}, { pluginFields: [ 'comment_status' ] } );
+	const { save } = result.current.read( {} );
+	await act( () => save( { content: '' }, true ) );
+	expect( bodies[ 0 ].has( 'comment_status' ) ).toBe( false );
+	expect( bodies[ 0 ].get( 'post_author' ) ).toBe( '3' );
+} );
+
+it( 'only sends the content when it is different', async () => {
+	const bodies = mockServer( '{"savedUrl":"#"}' );
+	const { result } = setUpBoxes(
+		{},
+		{ content: 'The editor', main: '<textarea name="content"></textarea>' }
+	);
+	for ( const changes of [ {}, { content: 'New' } ] ) {
+		const { save } = result.current.read( changes );
+		await act( () => save( { content: '' }, true ) );
+	}
+	expect( bodies.map( ( body ) => body.get( 'content' ) ) ).toEqual( [
+		null,
+		'New',
+	] );
+} );
+
+it( 'only has content when someone changed it', () => {
+	const { result } = setUpBoxes(
+		{},
+		{
+			content: 'The editor',
+			main: '<textarea id="content" aria-label="Content">Text</textarea>',
+		}
+	);
+	const editor = {
+		startContent:
+			'<p><span class="mce_SELRES_start" data-mce-type="bookmark"></span>Text</p>',
+		getContent: () => '<p>Text</p>',
+		isHidden: () => false,
+		save: () => {
+			textarea.value = 'Cleaned up';
+		},
+	};
+	const textarea = screen.getByLabelText< HTMLTextAreaElement >( 'Content' );
+	expect( result.current.getContent() ).toBe( undefined );
+
+	vi.stubGlobal( 'tinyMCE', { get: () => editor } );
+	// Another script has saved the editor.
+	editor.save();
+	expect( result.current.getContent() ).toBe( undefined );
+
+	editor.getContent = () => '<p>Changed</p>';
+	expect( result.current.getContent() ).toBe( 'Cleaned up' );
+
+	editor.isHidden = () => true;
+	textarea.value = 'Code';
+	expect( result.current.getContent() ).toBe( 'Code' );
+} );
+
 it( 'does not send a status that a script adds', () => {
 	const { result } = setUpBoxes();
 	const bodies = mockServer( '{"savedUrl":"#"}' );
@@ -137,7 +205,7 @@ it( 'does not send a status that a script adds', () => {
 	publish.name = 'publish';
 	publish.value = '1';
 	screen.getByLabelText< HTMLInputElement >( 'Lender' ).after( publish );
-	const { save } = result.current.read();
+	const { save } = result.current.read( {} );
 	return act( () => save( { content: '' }, true ) ).then( () =>
 		expect( bodies[ 0 ].has( 'publish' ) ).toBe( false )
 	);
@@ -146,7 +214,7 @@ it( 'does not send a status that a script adds', () => {
 it( 'is a save of the classic screen when the fields made no revision', async () => {
 	mockServer( '{"savedUrl":"#"}' );
 	const { result } = setUpBoxes();
-	const { save } = result.current.read();
+	const { save } = result.current.read( {} );
 	await act( () => save( { content: '' }, true ) );
 	await act( () => save( { content: '' }, false ) );
 	expect(
@@ -162,7 +230,7 @@ it( 'says why the boxes were refused, and keeps them unsaved', async () => {
 		'<body><div class="wp-die-message">Nobody lends this.</div></body>'
 	);
 	const { result } = setUpBoxes();
-	const { save } = result.current.read();
+	const { save } = result.current.read( {} );
 	await expect( save( { content: '' }, true ) ).rejects.toThrow(
 		'The fields are saved, but not the boxes below them. Nobody lends this.'
 	);
@@ -197,9 +265,9 @@ it( 'knows whether someone changed a box', () => {
 	lender.dispatchEvent( new window.Event( 'input', { bubbles: true } ) );
 	expect( result.current.hasChanges() ).toBe( false );
 
-	result.current.read().keep();
+	result.current.read( {} ).keep();
 	expect( result.current.hasChanges() ).toBe( true );
-	result.current.read();
+	result.current.read( {} );
 	expect( result.current.hasChanges() ).toBe( false );
 } );
 
