@@ -201,6 +201,7 @@ describe( 'private actions', () => {
 				selectBlock: vi.fn(),
 			} ) as MockDispatch;
 			const select = {
+				getSettings: vi.fn( () => ( {} ) ),
 				getSelectedBlockClientId: vi.fn( () => 'other-block' ),
 				isSectionBlock: vi.fn( () => true ),
 				getParentSectionBlock: vi.fn(),
@@ -222,6 +223,7 @@ describe( 'private actions', () => {
 				selectBlock: vi.fn(),
 			} ) as MockDispatch;
 			const select = {
+				getSettings: vi.fn( () => ( {} ) ),
 				getSelectedBlockClientId: vi.fn( () => 'child-block' ),
 				isSectionBlock: vi.fn( () => false ),
 				getParentSectionBlock: vi.fn( () => 'parent-section' ),

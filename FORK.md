@@ -333,3 +333,17 @@ A post type without `editor` support has no content to write, only fields. Its p
 **When syncing:** New code that compares the editor mode with `visual` or `text` has to work for `fields` too. The canvas is there, but nobody can click in it.
 
 **Tests:** `tests/phpunit/tests/postForm.php`, `tests/e2e/specs/fields-view.test.js`, `editor/src/store/test/actions.jsdom.test.ts`, and `editor/src/bindings/test/post-meta.jsdom.test.ts`.
+
+### Write and Design modes
+
+Upstream makes every pattern content-only on its own, with an "Edit pattern" button for each. That is too strict to write in, and hard to get out of. Here the whole page has a mode. **Write** is the default and protects the design, but not at the cost of the content. **Design** opens everything.
+
+- **One switch for the page:** It is in the document toolbar, and as a command. It only shows when the page has a pattern or a template part. The choice is remembered for each user. "Edit pattern" stays as a shortcut.
+- **Content areas:** In Write mode, a layout container of a pattern accepts any content block when there already is text, a list, or buttons directly in it. Containers with only media or spacers stay closed, because they are decoration. The last text stays, so that the area does too.
+- **Items:** Two or more containers of the same type in a row or grid, such as cards or columns, can be moved, removed, and added with "Add another", which copies one. The Content tab shows them by name, and opens them one level at a time.
+- **Layout options that are about content:** Media & Text shows the position of its media.
+- **Strict where it has to be:** Explicit `templateLock: contentOnly`, synced patterns, and template parts work as upstream.
+- **Settings:** `block_editor_settings_all` can set `defaultEditingMode` (`write` or `design`), and `canSwitchEditingMode` to `false`, for example for some roles. That only changes the interface. It is not a permission. With `disableContentOnlyForUnsyncedPatterns`, there are no modes and everything is open.
+- **Rules:** `gutenberg/packages/block-editor/src/store/content-areas.ts`. The reducer and the selectors for inserting, moving and removing only call it.
+- **Interface:** `editing-mode-switcher/` in `gutenberg/packages/editor/src/components/`, and `content-tab.tsx`, `add-item-button.tsx` and the appender in `block-list/index.tsx` in `gutenberg/packages/block-editor/src/components/`.
+- **Tests:** `content-areas.jsdom.test.ts`, "switchEditingMode" in `actions.jsdom.test.ts`, and `tests/e2e/specs/editing-modes.test.js`. Some expectations in upstream's `reducer.ts`, `selectors.jsdom.test.tsx`, `patterns.spec.js` and `template-part.spec.js` are different, because a container with text in it is open, and because of the new name of the command.

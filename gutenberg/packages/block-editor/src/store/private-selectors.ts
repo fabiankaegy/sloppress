@@ -39,6 +39,11 @@ import {
 	sectionRootClientIdKey,
 	isIsolatedEditorKey,
 } from './private-keys';
+import {
+	acceptsLayoutBlock,
+	isContentArea,
+	isDecorativeMedia,
+} from './content-areas';
 import { BLOCK_VISIBILITY_VIEWPORTS } from '../components/block-visibility/constants';
 import type { BlockVisibility } from '../components/block-visibility/use-block-visibility';
 import type { BlockVisibilityViewport } from '../components/block-visibility/constants';
@@ -54,6 +59,13 @@ const { getViewportBreakpoints } = unlock( globalStylesEnginePrivateApis );
 
 export { getBlockSettings } from './get-block-settings';
 export { canChangeSlotCount, getPatternSlot } from './pattern-slots';
+export {
+	hasContentItems,
+	isContentArea,
+	isContentItem,
+	isOpenLayoutBlock,
+	isWithinOpenPattern,
+} from './content-areas';
 
 /**
  * Checks whether the current multi-selection is stored as a list of block client IDs
@@ -167,9 +179,18 @@ export function isContainerInsertableToInContentOnlyMode(
 
 	// In contentOnly mode, containers shouldn't be inserted into unless:
 	// 1. they are a section root;
-	// 2. they are a content block and the block to be inserted is also content.
+	// 2. they are a content block and the block to be inserted is also content,
+	//    unless they only have decoration in them;
+	// 3. they are a content area, and the block to be inserted is content;
+	// 4. they accept the block although it is not content, such as another one
+	//    of their repeated items.
 	return (
-		isRootBlockMain || ( isContainerContentBlock && isBlockContentBlock )
+		isRootBlockMain ||
+		( isBlockContentBlock &&
+			( isContainerContentBlock
+				? ! isDecorativeMedia( state, rootClientId )
+				: isContentArea( state, rootClientId ) ) ) ||
+		acceptsLayoutBlock( state, blockName, rootClientId )
 	);
 }
 
@@ -950,6 +971,29 @@ export function isWithinEditedContentOnlySection(
 	let current: string | undefined = clientId;
 	while ( ( current = state.blocks.parents.get( current ) ) ) {
 		if ( state.editedContentOnlySection === current ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * Whether there is a pattern or a template part that people can edit, which is
+ * what the Write and Design modes are for.
+ *
+ * @param state Global application state.
+ * @return Whether the modes make a difference.
+ */
+export function hasEditableSections( state: State ) {
+	if ( state.settings?.[ isIsolatedEditorKey ] ) {
+		return false;
+	}
+	for ( const [ clientId, attributes ] of state.blocks.attributes ) {
+		if (
+			( attributes?.metadata?.patternName ||
+				getBlockName( state, clientId ) === 'core/template-part' ) &&
+			getBlockEditingMode( state, clientId ) !== 'disabled'
+		) {
 			return true;
 		}
 	}

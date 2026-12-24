@@ -16,6 +16,7 @@ import {
 	getPatternSlot,
 	isPartOfPattern,
 } from './pattern-slots';
+import { getContentAreaScope, isOpenLayoutBlock } from './content-areas';
 import { unlock } from '../lock-unlock';
 import type {
 	Action,
@@ -3140,7 +3141,10 @@ function getDerivedBlockEditingModesForTree( state: State, treeClientId = '' ) {
 				clientId
 			).some( ( parent ) => contentOnlyParents.includes( parent ) );
 			if ( hasContentOnlyParent ) {
-				if ( isContentBlock( blockName ) ) {
+				if (
+					isContentBlock( blockName ) ||
+					isOpenLayoutBlock( state, clientId )
+				) {
 					derivedBlockEditingModes.set( clientId, 'contentOnly' );
 				} else {
 					derivedBlockEditingModes.set( clientId, 'disabled' );
@@ -3224,6 +3228,36 @@ function getDerivedBlockEditingModesUpdates( {
 					...updates,
 				] );
 			}
+		}
+	} );
+
+	// Whether a container of a pattern is open depends on what is in it, so the
+	// containers around the change are computed again.
+	const scopes = new Set(
+		[
+			...( removedClientIds ?? [] ).map( ( clientId ) =>
+				prevState.blocks.parents.get( clientId )
+			),
+			...( addedBlocks ?? [] ).map( ( addedBlock ) =>
+				nextState.blocks.parents.get( addedBlock!.clientId )
+			),
+		].map( ( clientId ) => getContentAreaScope( nextState, clientId ) )
+	);
+	scopes.forEach( ( clientId ) => {
+		if ( ! clientId || ! nextState.blocks.byClientId.has( clientId ) ) {
+			return;
+		}
+		const updates = getDerivedBlockEditingModesForTree(
+			nextState,
+			clientId
+		);
+		if ( updates.size ) {
+			nextDerivedBlockEditingModes = new Map( [
+				...( nextDerivedBlockEditingModes ??
+					prevDerivedBlockEditingModes ??
+					[] ),
+				...updates,
+			] );
 		}
 	} );
 

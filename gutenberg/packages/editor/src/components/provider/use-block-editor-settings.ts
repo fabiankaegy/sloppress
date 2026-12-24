@@ -191,6 +191,8 @@ function useBlockEditorSettings(
 		deviceType,
 		isNavigationOverlayContext,
 		isRevisionsMode,
+		editingMode,
+		canSwitchEditingMode,
 		viewablePostTypeLabel,
 		currentPostId,
 	} = useSelect(
@@ -206,9 +208,12 @@ function useBlockEditorSettings(
 			const { getBlockTypes } = select( blocksStore );
 			const { getCurrentPostId, getCurrentPostType } =
 				select( editorStore );
-			const { getDeviceType, isRevisionsMode: _isRevisionsMode } = unlock(
-				select( editorStore )
-			);
+			const {
+				getDeviceType,
+				isRevisionsMode: _isRevisionsMode,
+				getEditingMode,
+				canSwitchEditingMode: _canSwitchEditingMode,
+			} = unlock( select( editorStore ) );
 			const { getBlocksByName, getBlockAttributes } =
 				select( blockEditorStore );
 			const siteSettings = canUser( 'read', {
@@ -308,6 +313,8 @@ function useBlockEditorSettings(
 							)?.area === 'navigation-overlay'
 						: false,
 				isRevisionsMode: _isRevisionsMode(),
+				editingMode: getEditingMode(),
+				canSwitchEditingMode: _canSwitchEditingMode(),
 			};
 		},
 		[ postType, postId, isLargeViewport, renderingMode ]
@@ -516,7 +523,15 @@ function useBlockEditorSettings(
 			// don't treat template parts as contentOnly sections.
 			disableContentOnlyForTemplateParts:
 				renderingMode === 'template-locked' ||
+				editingMode === 'design' ||
 				settings.disableContentOnlyForTemplateParts,
+			disableContentOnlyForUnsyncedPatterns:
+				editingMode === 'design' ||
+				settings.disableContentOnlyForUnsyncedPatterns,
+			// Someone who has to stay in Write mode cannot open one pattern
+			// after the other either.
+			canEditContentOnlySections:
+				editingMode === 'design' || canSwitchEditingMode,
 			...( deviceType ? { [ deviceTypeKey ]: deviceType } : {} ),
 			[ isNavigationOverlayContextKey ]: isNavigationOverlayContext,
 		};
@@ -528,6 +543,8 @@ function useBlockEditorSettings(
 		return blockEditorSettings;
 	}, [
 		isRevisionsMode,
+		editingMode,
+		canSwitchEditingMode,
 		allowedBlockTypes,
 		allowRightClickOverrides,
 		focusMode,
