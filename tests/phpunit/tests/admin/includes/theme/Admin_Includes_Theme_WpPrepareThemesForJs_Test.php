@@ -294,7 +294,7 @@ class Admin_Includes_Theme_WpPrepareThemesForJs_Test extends WP_UnitTestCase {
 	 */
 	public static function data_block_theme_customize_action() {
 		return array(
-			'inactive block theme is previewed' => array( false, '/wp-admin/site-editor.php?wp_theme_preview=block-theme&#038;return=%2Fwp-admin%2Fthemes.php' ),
+			'inactive block theme is previewed' => array( false, '/wp-admin/themes.php?page=styles&#038;wp_theme_preview=block-theme&#038;return=%2Fwp-admin%2Fthemes.php' ),
 			'active block theme'                => array( true, '/wp-admin/site-editor.php?return=%2Fwp-admin%2Fthemes.php' ),
 		);
 	}

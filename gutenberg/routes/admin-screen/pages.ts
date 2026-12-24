@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react';
 import { Example } from './example/app';
+import { Styles } from './styles/app';
 import { Templates } from './templates/app';
 
 /**
@@ -8,5 +9,6 @@ import { Templates } from './templates/app';
  */
 export const pages: Record< string, ComponentType< { screen: any } > > = {
 	'admin-app-example': Example,
+	styles: Styles,
 	templates: Templates,
 };
