@@ -4,6 +4,7 @@ declare( strict_types = 1 );
 
 namespace WordPress\React;
 
+use WordPress\React\Api\Interactivity;
 use WordPress\React\Flight\{ClientReference, LocalReference};
 use WordPress\React\JS\{Arr, Interop, Obj, Promise, Sym};
 
@@ -36,6 +37,9 @@ final class Blocks {
 
 	/** @var list<array{0: int, 1: string, 2: int, 3: array<string, true>}> The states of the trees around this one. */
 	private static array $outer = array();
+
+	/** The outermost block of a tree that the browser already has. */
+	private static ?\WP_Block $root = null;
 
 	/** Whether to render what was in the content of a post again. */
 	private static bool $was_in_content = false;
@@ -211,8 +215,12 @@ final class Blocks {
 
 	/** Renders an app in the tree of the component around it. */
 	public static function app( string $name, Element $element ): string {
-		[ $node, $html ] = self::evaluate( $name, $element );
-		return Slots::wrap( $node, $html );
+		return self::part( ...self::evaluate( $name, $element ) );
+	}
+
+	/** Returns the HTML for something in the tree of another component. */
+	private static function part( mixed $node, string $html ): string {
+		return Slots::wrap( Slots::needs_react( $html ) ? Interactivity::wrap_block( $node, self::$prefix . ++self::$count ) : $node, $html );
 	}
 
 	/**
@@ -363,7 +371,11 @@ final class Blocks {
 			}
 		}
 		if ( 1 < self::$depth ) {
-			return $has_node ? Slots::wrap( $node, $html ) : Page::protect( $html );
+			if ( ! $has_node ) {
+				$html = Page::protect( $html );
+				$node = Slots::html( $html );
+			}
+			return $block === self::$root ? Slots::wrap( $node, $html ) : self::part( $node, $html );
 		}
 		// Inner blocks get everything that the blocks around them provide.
 		$context = \Closure::bind( static fn (): array => $block->available_context, null, \WP_Block::class )();
@@ -392,7 +404,8 @@ final class Blocks {
 	/** Renders a block again that `finish()` rendered. */
 	public static function tree( array $parsed_block, array $context, bool $is_content ): Arr {
 		self::$was_in_content = $is_content;
-		return Slots::read( self::inside( static fn (): string => new \WP_Block( $parsed_block, $context )->render() ) );
+		self::$root           = new \WP_Block( $parsed_block, $context );
+		return Slots::read( self::inside( self::$root->render( ... ) ) );
 	}
 
 	/** Does what `WP_Block::render()` does for inner blocks. */

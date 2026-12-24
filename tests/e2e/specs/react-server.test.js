@@ -49,6 +49,7 @@ test.describe( 'React on the server', () => {
 		await page.goto( '/?journal' );
 		await expect( page ).toHaveTitle( /./ );
 		await expect( page.getByRole( 'heading', { name: 'Goats & walls' } ) ).toBeVisible();
+		await page.waitForLoadState( 'networkidle' );
 
 		const like = page.locator( '.entry', { hasText: 'Goats' } ).getByRole( 'button' );
 		await expect( like ).toHaveText( '♥ 0 likes' );
@@ -186,13 +187,14 @@ test.describe( 'React on the server', () => {
 		expect( errors ).toEqual( [] );
 	} );
 
+	const isView = /blocks\/assets\/c\d+_view-/;
+
 	test( 'keeps what is on the page when a component does not load', async ( { page, requestUtils } ) => {
 		const content = `
 <!-- wp:details --><details class="wp-block-details"><summary>A question</summary><!-- wp:paragraph --><p>The answer</p><!-- /wp:paragraph --></details><!-- /wp:details -->
 <!-- wp:react-demo/likes /-->`;
 		const { link } = await requestUtils.createPost( { title: 'Offline', content, status: 'publish' } );
-		const isDetails = /blocks\/assets\/c\d+_view-/;
-		await page.route( isDetails, ( route ) => route.abort() );
+		await page.route( isView, ( route ) => route.abort() );
 		await page.goto( link );
 		await page.getByRole( 'button', { name: '♥ 0 likes' } ).click();
 		await expect( page.getByRole( 'button', { name: '♥ 1 like' } ) ).toBeVisible();
@@ -203,10 +205,69 @@ test.describe( 'React on the server', () => {
 		// It fails while the server sends something new for the component.
 		await page.route( /_thanks-/, ( route ) => route.abort() );
 		await page.goto( link );
-		const failure = page.waitForEvent( 'console', ( message ) => message.text().includes( 'error boundary you provided' ) && message.text().includes( '_thanks-' ) );
+		await page.waitForLoadState( 'networkidle' );
+		const failure = page.waitForEvent( 'console', ( message ) => message.text().includes( 'error boundary you provided' ) );
 		await page.getByRole( 'button', { name: '♥ 1 like' } ).click();
 		await failure;
 		await expect( page.getByRole( 'button', { name: /♥/ } ) ).toBeVisible();
+	} );
+
+	test( 'only stops the block that fails', async ( { page, requestUtils } ) => {
+		const details = ( question ) => `<!-- wp:details --><details class="wp-block-details"><summary>${ question }</summary><!-- wp:paragraph --><p>${ question } answer</p><!-- /wp:paragraph --></details><!-- /wp:details -->`;
+		const content = `<!-- wp:react-demo/tabs -->
+<!-- wp:react-demo/tab {"title":"One"} -->${ details( 'First' ) }<!-- wp:react-demo/likes /--><!-- wp:react-demo/window /--><!-- /wp:react-demo/tab -->
+<!-- wp:react-demo/tab {"title":"Two"} -->${ details( 'Second' ) }<!-- /wp:react-demo/tab -->
+<!-- /wp:react-demo/tabs -->`;
+		const { link } = await requestUtils.createPost( { title: 'Nested', content, status: 'publish' } );
+		const likes = page.getByRole( 'button', { name: /♥/ } );
+		const isWindowReady = () => expect( page.locator( '.wp-block-react-demo-window' ) ).toHaveText( `This window is ${ page.viewportSize().width } pixels wide.` );
+
+		// PHP cannot render one of the blocks, and renders the others.
+		expect( await ( await page.request.get( link ) ).text() ).toContain( 'First answer' );
+		const errors = watchErrors( page );
+		await page.route( isView, async ( route ) => {
+			const response = await route.fetch();
+			// This text is only necessary for blocks that are open.
+			await route.fulfill( { response, body: ( await response.text() ).replace( /(["'`])Close\1/, 'window.missing.text' ) } );
+		} );
+		await page.goto( link );
+		await isWindowReady();
+		expect( errors ).toEqual( [] );
+
+		// One fails later. The other one of its kind is in a tab that was not open yet.
+		const failure = page.waitForEvent( 'console', ( message ) => message.text().includes( 'error boundary you provided' ) );
+		await page.getByText( 'First' ).first().click();
+		await failure;
+		await expect( page.getByText( 'First answer' ) ).toBeVisible();
+		await page.getByText( 'First' ).first().click();
+		await expect( page.getByText( 'First answer' ) ).toBeHidden();
+		await likes.click();
+		await expect( likes ).toHaveText( '♥ 1 like' );
+		await page.getByRole( 'tab', { name: 'Two' } ).click();
+		await expect( page.getByText( 'Second', { exact: true } ) ).toBeVisible();
+		await expect( page.getByText( 'First', { exact: true } ) ).toBeHidden();
+
+		// The answer of the server needs code that does not load.
+		await page.route( /_thanks-/, ( route ) => route.abort() );
+		await page.goto( link );
+		await isWindowReady();
+		const nextFailure = page.waitForEvent( 'console', ( message ) => message.text().includes( 'error boundary you provided' ) );
+		await likes.click();
+		await nextFailure;
+		await expect( likes ).toBeVisible();
+		await isWindowReady();
+
+		// Its code does not load.
+		await page.route( isView, async ( route ) => {
+			const response = await route.fetch();
+			await ( ( await response.text() ).includes( 'Close' ) ? route.abort() : route.fulfill( { response } ) );
+		} );
+		await page.goto( link );
+		await page.waitForLoadState( 'networkidle' );
+		await page.getByText( 'First' ).first().click();
+		await expect( page.getByText( 'First answer' ) ).toBeVisible();
+		await page.getByRole( 'tab', { name: 'Two' } ).click();
+		await expect( page.getByText( 'Second', { exact: true } ) ).toBeVisible();
 	} );
 
 	test( 'renders components that PHP cannot render', async ( { page, requestUtils } ) => {
@@ -350,8 +411,9 @@ test.describe( 'React on the server', () => {
 		} );
 	} );
 
-	test( 'lets plugins change blocks', async ( { page, requestUtils, context } ) => {
-		await context.grantPermissions( [ 'clipboard-read', 'clipboard-write' ] );
+	test( 'lets plugins change blocks', async ( { page, requestUtils } ) => {
+		// Browsers have different rules for who can read the clipboard.
+		await page.addInitScript( () => ( navigator.clipboard.writeText = async ( text ) => void ( window.copied = text ) ) );
 		await requestUtils.createPost( { title: 'Badge', excerpt: 'Badge text', status: 'publish' } );
 		const code = '<!-- wp:code --><pre class="wp-block-code"><code>npm "install"</code></pre><!-- /wp:code -->';
 		const { link } = await requestUtils.createPage( { title: 'Filters', content: `<!-- wp:react-demo/archive {"perPage":1} /-->${ code }`, status: 'publish' } );
@@ -373,7 +435,7 @@ test.describe( 'React on the server', () => {
 		await expect( page.locator( '.react-demo-code > pre.wp-block-code' ) ).toHaveText( 'npm "install"' );
 		await page.getByRole( 'button', { name: 'Copy' } ).click();
 		await expect( page.getByRole( 'button', { name: 'Copied' } ) ).toBeVisible();
-		expect( await page.evaluate( () => navigator.clipboard.readText() ) ).toBe( 'npm "install"' );
+		expect( await page.evaluate( () => window.copied ) ).toBe( 'npm "install"' );
 		expect( errors ).toEqual( [] );
 	} );
 

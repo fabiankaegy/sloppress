@@ -277,7 +277,7 @@ What a server component passes to a client component is in the page, where every
 ## When something fails
 
 - **On the server:** If a component of a block throws, only that block is missing, and there is a warning in the log. A client component can still work in the browser, for example because it needs `window`. React renders it there then, but it is not in the HTML. `wp_render_react_app()` and `wp_stream_react_app()` throw the error, so that your code can decide.
-- **In the browser:** If a component throws or does not load, the last HTML stays on the page, but its app does not react to the user anymore until it shows something new. Use an error boundary to show something else, or to keep the rest of the app working.
+- **In the browser:** If a component throws or does not load, the last HTML stays on the page, but it does not react to the user anymore until the server sends something new. This stops the block and what is in it. The blocks around it and next to it continue. In an app that is not a block, it stops the whole app. Use an error boundary to show something else, or to stop less.
 - **Navigation:** If a component of the next page does not load, the browser opens that page as a new document.
 
 ## Write components in PHP

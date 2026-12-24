@@ -6,9 +6,10 @@
  */
 
 import { preload } from 'react-dom';
+import { Boundary } from './boundary';
 import { Interactive, Slot } from './interactivity';
 
-const modules = new Map( [ [ '@wordpress/react-server/interactivity', { Interactive, Slot } ] ] );
+const modules = new Map( [ [ '@wordpress/react-server/blocks', { Boundary, Interactive, Slot } ] ] );
 const loading = new Set();
 
 window.__wpReactRequire = ( id ) => modules.get( id );

@@ -232,7 +232,7 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 		$button = '<!-- wp:test/client --><!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph --><!-- /wp:test/client -->';
 		$html   = do_blocks( "<!-- wp:test/client --><!-- wp:group --><div class=\"wp-block-group\">$button</div><!-- /wp:group --><!-- /wp:test/client -->" );
 		$this->assertSame( 1, preg_match_all( '/<!--wp-react:/', $html ) );
-		$this->assertMatchesRegularExpression( '~^<!--wp-react:(test-client-\d+-)--><button class="wp-block-test-client"><div class="wp-block-group">.*<button class="wp-block-test-client"><p class="wp-block-paragraph">Text</p></button></div></div></button><!--/&--><!--/wp-react:\1-->$~', $html );
+		$this->assertMatchesRegularExpression( '~^<!--wp-react:(test-client-\d+-)--><button class="wp-block-test-client"><div class="wp-block-group">.*<!--(react-block:\1\d+)--><!--\$--><button class="wp-block-test-client"><p class="wp-block-paragraph">Text</p></button><!--/\$--><!--/\2--></div></div></button><!--/&--><!--/wp-react:\1-->$~', $html );
 		$this->assertTrue( wp_script_is( 'wp-react-server' ) );
 	}
 
@@ -543,7 +543,8 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 		$this->add_component( 'core/group', 'client' );
 		$content       = '<!-- wp:group {"secret":1} --><div class="wp-block-group"><!-- wp:test/client /-->...</div><!-- /wp:group -->';
 		[ , $html, $rows ] = $this->filter_block( 'core/group', static fn ( $html ) => $html, $content );
-		$this->assertStringContainsString( '<button><div class="wp-block-group"><div class="wp-block-group__inner-container is-layout-flow wp-block-group-is-layout-flow"><button class="wp-block-test-client"></button>', $html );
+		$this->assertStringContainsString( '<button><div class="wp-block-group"><div class="wp-block-group__inner-container is-layout-flow wp-block-group-is-layout-flow"><!--react-block:', $html );
+		$this->assertStringContainsString( '<button class="wp-block-test-client"></button>', $html );
 		$this->assertSame( 1, preg_match_all( '/<!--wp-react:/', $html ), 'The components in the block are in the same tree.' );
 		$this->assertStringNotContainsString( 'secret', $rows, 'The attributes of blocks without a component are not public.' );
 

@@ -7,9 +7,10 @@
 import { loaded } from './runtime-modules';
 import { importModule } from './interactivity';
 import { createFromFetch, createFromReadableStream, createServerReference, encodeReply } from 'react-server-dom-webpack/client.browser';
-import { Component, createContext, createElement, startTransition, use, useCallback, useContext, useEffect, useState, useSyncExternalStore, useTransition } from 'react';
+import { createContext, createElement, startTransition, use, useCallback, useContext, useEffect, useState, useSyncExternalStore, useTransition } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot, hydrateRoot } from 'react-dom/client';
+import { RootBoundary } from './boundary';
 import { Island } from './island';
 
 /**
@@ -73,42 +74,6 @@ function createPayload( stream, token ) {
 const apps = new Map();
 const AppContext = createContext( null );
 
-/**
- * Keeps what is on the page when a component fails, or does not load. React would leave an empty place.
- *
- * It does not react to the user then, until the app shows something new.
- */
-class Boundary extends Component {
-	state = { hasFailed: false };
-
-	static getDerivedStateFromError() {
-		return { hasFailed: true };
-	}
-	render() {
-		if ( ! this.state.hasFailed ) {
-			return this.props.children;
-		}
-		this.nodes ??= this.props.container.childNodes; // React removes them after this.
-		this.failed ??= this.props.children;
-		return null;
-	}
-	componentDidCatch() {
-		this.nodes.forEach( ( node ) => this.props.container.appendChild( node ) );
-	}
-	componentDidUpdate() {
-		if ( ! this.nodes ) {
-			return;
-		}
-		if ( ! this.state.hasFailed ) {
-			this.nodes.forEach( ( node ) => node.remove() );
-			this.nodes = null;
-		} else if ( this.failed !== this.props.children ) {
-			this.failed = null;
-			this.setState( { hasFailed: false } ); // The nodes stay until this works.
-		}
-	}
-}
-
 function createApp( container, payload, url ) {
 	const app = { payload, url, setTree: null, navigators: 0 };
 	payload.app = app;
@@ -131,7 +96,7 @@ function createApp( container, payload, url ) {
 			setTree( app.payload.tree );
 		}, [] );
 		const { node } = tree ?? { node: model.tree };
-		return createElement( AppContext, { value: app }, container === document ? node : createElement( Boundary, { container }, node ) );
+		return createElement( AppContext, { value: app }, container === document ? node : createElement( RootBoundary, { container }, node ) );
 	};
 	return app;
 }

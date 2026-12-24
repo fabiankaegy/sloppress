@@ -746,6 +746,19 @@ final class Request {
 		$task->key_path = $key_path;
 	}
 
+	/** Renders children between two comments, which tell the browser where they are. */
+	private function marked( Task $task, array $key_path, string $mark, array $props ): void {
+		$segment                   = $task->segment;
+		$previous                  = $task->key_path;
+		$segment->html            .= $this->is_static ? '' : "<!--$mark-->";
+		$segment->last_pushed_text = false;
+		$task->key_path            = $key_path;
+		$this->render( $task, $props['children'] ?? null );
+		$task->key_path            = $previous;
+		$segment->html            .= $this->is_static ? '' : "<!--/$mark-->";
+		$segment->last_pushed_text = false;
+	}
+
 	private function within( Task $task, array $key_path, mixed $children ): void {
 		$previous       = $task->key_path;
 		$task->key_path = $key_path;
@@ -788,16 +801,12 @@ final class Request {
 
 				case 'react.activity':
 					if ( 'hidden' !== ( $element->props['mode'] ?? null ) ) {
-						$segment                   = $task->segment;
-						$previous                  = $task->key_path;
-						$segment->html            .= $this->is_static ? '' : '<!--&-->';
-						$segment->last_pushed_text = false;
-						$task->key_path            = $key_path;
-						$this->render( $task, $element->props['children'] ?? null );
-						$task->key_path            = $previous;
-						$segment->html            .= $this->is_static ? '' : '<!--/&-->';
-						$segment->last_pushed_text = false;
+						$this->marked( $task, $key_path, '&', $element->props );
 					}
+					return;
+
+				case 'wp.marked':
+					$this->marked( $task, $key_path, $element->props['mark'], $element->props );
 					return;
 
 				case 'react.view_transition':
@@ -988,7 +997,7 @@ final class Request {
 		$hoistables = $task->hoistables;
 		$parent     = $task->segment;
 		$stack      = $task->stack;
-		$boundary   = new Boundary( ! $this->is_string && $format->mode < FormatContext::HTML );
+		$boundary   = new Boundary( ! $this->is_string && $format->mode < FormatContext::HTML, $props['wpDigest'] ?? null );
 
 		$placeholder              = new Segment( strlen( $parent->html ), $boundary, $format );
 		$parent->children[]       = $placeholder;
@@ -1220,7 +1229,8 @@ final class Request {
 		$segment->boundary        = null;
 		$boundary->parent_flushed = true;
 		if ( Boundary::CLIENT === $boundary->status ) {
-			$this->output .= $this->is_static ? '' : '<!--$!--><template' . ( null === $boundary->digest ? '' : ' data-dgst="' . Html::escape( $boundary->digest ) . '"' ) . '></template>';
+			$digest        = $boundary->digest ?? $boundary->default_digest;
+			$this->output .= $this->is_static ? '' : '<!--$!--><template' . ( null === $digest ? '' : ' data-dgst="' . Html::escape( $digest ) . '"' ) . '></template>';
 			$this->flush_subtree( $segment, $hoistables );
 		} elseif ( Boundary::COMPLETED !== $boundary->status ) {
 			$boundary->root_segment_id = $this->next_segment_id++;
