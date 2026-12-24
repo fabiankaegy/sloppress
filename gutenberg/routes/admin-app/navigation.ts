@@ -805,7 +805,6 @@ function listenToLinks( openPath: ( path: string ) => void ) {
 	};
 
 	const onClick = ( event: MouseEvent ) => {
-		const path = getTarget( event );
 		if (
 			// Such as the first tap on a menu with a submenu on a phone.
 			event.defaultPrevented ||
@@ -817,10 +816,11 @@ function listenToLinks( openPath: ( path: string ) => void ) {
 		) {
 			return;
 		}
+		const path = getTarget( event );
 		if ( ! path ) {
-			const link = ( event.target as Element ).closest?.<
-				HTMLAnchorElement
-			>( 'a[href]' );
+			const link = (
+				event.target as Element
+			 ).closest?.< HTMLAnchorElement >( 'a[href]' );
 			if (
 				link &&
 				hasPendingChanges() &&
