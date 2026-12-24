@@ -114,6 +114,7 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 | --- | --- | --- |
 | PHP 8.4 is the minimum | New code can use everything in PHP 8.4, and the React renderer needs it. Upstream supports 7.4. Its code for older versions stays, because removing it makes every sync harder. | `$required_php_version` in `src/wp-includes/version.php`, `composer.json`, `phpcompat.xml.dist`, `src/readme.html`, `.github/workflows/slopfork-ci.yml` |
 | Gutenberg is built from source | Upstream downloads a build, which replaces `gutenberg/`. Here that is the source, so nothing may download into it. | `tools/slopfork/build-gutenberg.js`, `Gruntfile.js`, `package.json`, `tools/gutenberg/download.js` |
+| The build has no file that an update deletes | An update deletes everything in `$_old_files`, and `npm run build` fails if the build has one of these files. The pattern block has editor styles again, so they are not in the list anymore. The source of Gutenberg has more icons than its download, so only those in the manifest are copied. | `$_old_files` in `src/wp-admin/includes/update-core.php`, `icon-library-images` in `Gruntfile.js` |
 | Generated files are not tracked | Every build and every upstream Gutenberg update changes them. | `tools/slopfork/untracked-paths.txt`, `.gitignore` |
 | Upstream workflows are removed | They target upstream's infrastructure. The fork has its own. | `tools/slopfork/untracked-paths.txt` |
 | Gutenberg's end-to-end tests run on core | Upstream runs them with the Gutenberg plugin and Docker. Here they show if a change to the fork breaks what the editor did before. They run for `trunk` and the branches of the sync, in Chromium. `known-failures.json` has the tests that can't pass here, each with the reason. A sync can add to it when the reason is the plugin or the setup, and never for a change of the fork: that needs a fix, or a new expectation in the test. `KNOWN_FAILURES=only` runs the ones in it, to find those that pass again. | `tools/slopfork/gutenberg-e2e/`, `npm run test:e2e:gutenberg`, `.github/workflows/slopfork-ci.yml` |
@@ -122,6 +123,7 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 | No `prepare` script in Gutenberg | It installs git hooks, and fails because `gutenberg/` is not a repository. | `gutenberg/package.json` |
 | Test for missing functions | Core blocks are built from the Gutenberg source, which can call a function that core does not have. That is a fatal error when the block renders. | `Blocks_CoreBlockFunctionsExist_Test.php` |
 | React 19 | Core ships Gutenberg's React 19 build instead of React 18. That build keeps APIs that React 19 removed, such as `findDOMNode`, working for plugins. React 19 can call the updater of a state twice, so an updater must not change anything else. Drop this when upstream core does the same. | `tools/gutenberg/copy.js`, `Gruntfile.js`, `package.json`, `src/wp-includes/script-loader.php`, `gutenberg/packages/customize-widgets/src/components/sidebar-block-editor/use-sidebar-block-editor.ts` |
+| Fewer reads from the disk | `path_is_absolute()` asked the file system about every path before it looked at the first character, which decides it anyway. A list of files in the media library calls it several times for each one. | `path_is_absolute()` in `src/wp-includes/functions.php`; its tests in `tests/phpunit/tests/functions.php` |
 | No core updates | WordPress.org would offer the official release as an update, which would replace the fork. | `src/wp-includes/slopfork.php`, `src/wp-settings.php` |
 | The import map comes before all modules | Firefox ignores an import map after the first module, and only reads one. Core prints it in the footer of the admin, but React and plugins have modules before. So the page is held back from its first module on, until the footer knows what belongs in the map. The menu still shows early. The import map of a plugin is added to it. | `hold_page_for_import_map()` in `src/wp-includes/class-wp-script-modules.php`, `src/wp-admin/admin-header.php`; `Script_Modules_ImportMapOrder_Test.php`, `tests/e2e/specs/admin-app-browsers.test.js`, which also runs in Firefox and WebKit |
 | Theme fonts only where they show | Core prints the font faces of the theme on every admin screen, which took about a third of the time of the dashboard. Only the block editor shows these fonts, so they are printed when its stylesheet is on the page, also on screens of plugins. | `_wp_limit_admin_font_faces()` in `src/wp-includes/fonts.php`, `src/wp-admin/includes/admin-filters.php`; `tests/phpunit/tests/fonts/font-face/wpLimitAdminFontFaces.php`, `tests/e2e/specs/admin-font-faces.test.js` |
@@ -316,6 +318,18 @@ Tests: `tests/phpunit/tests/bits/`, `tests/phpunit/tests/rest-api/rest-bits-cont
 
 **Tests:** `tests/e2e/specs/canvas-marks.test.js` with the example plugins `long-sentences.php` and `review-lock.php` in `tests/e2e/assets/`, and the unit tests next to the changed files.
 
+### Checks of the content
+
+**Intent:** The editor says next to a block what is wrong with it, such as an image without alternative text, with a way to fix it right there. It is quiet while someone works on the block, and lists everything in the panel before publishing. It never stops anyone from publishing. A plugin adds a check in a few lines.
+
+**How it works:** `registerContentCheck()` takes a function that gets a block and returns a message, and buttons or a control to fix it. WordPress draws the rest, with `PluginCanvasMark`. The checks run when the browser has time. A check only runs again for a block when that block changes, or when a selector that it called returns something else, which a `Proxy` around the stores finds out. A check that throws does not run again. Blocks that nobody can change here, such as those in a synced pattern, are not checked. The four checks of core are images without a file, images without alternative text, buttons without a link, and links to posts that are not published or in the trash. An image with `isDecorative` needs no text. Patterns can have empty images and buttons.
+
+**When syncing:** `prepare` is only for the check of links, which needs one request for all of them. If the image block or the button block stores its content in other attributes, change `core-checks.tsx`.
+
+**Files:** in `gutenberg/packages/editor/src/components/`: `content-checks/`, `editor-interface/index.tsx`, and `post-publish-panel/prepublish.tsx`.
+
+**Tests:** `tests/e2e/specs/content-checks.test.js`, "should check the content" in `tests/e2e/specs/extending-the-editor.test.js`, and `content-checks/test/`.
+
 ### Plugins can add actions to a field
 
 **Intent:** A plugin adds a button like "Suggest a title" to the title, the slug, the excerpt, or its own field. Before, plugins searched the page for the input or the popover, waited for it with a `MutationObserver`, and put their own React app next to it.
@@ -377,11 +391,12 @@ PHP renders React 19 components to HTML that React hydrates, and runs React Serv
 - **Speed:** A table of `DataViews` creates 20,000 functions and reads 75,000 properties, so what `Rt.php`, `Obj.php` and `Func.php` do for each one decides how fast a page is. That is why `use function` is at the top of files, and why some constructors have no types. `Hooks::pause_garbage_collector()` is for apps that are most of a page. The lists of users and posts in the admin are the benchmark. Compare CPU instructions, for example with `/usr/bin/time -l` on a Mac, because the time depends on what else runs. PHP's JIT saves at most 4 %. Most of what remains is the libraries: a list creates 28,000 functions and calls 4,000 of them.
 - **Admin color schemes:** `ThemeProvider` calculates its colors from the primary color, which takes longer than all of the rest of a page. `gutenberg/packages/theme/src/color-ramps/lib/admin-color-schemes.ts` has the results for the color schemes of core. When a sync changes them, `gutenberg/tools/monorepo/test/admin-color-schemes.ts` fails, and `npm run wpds:admin-color-schemes --workspace @wordpress/monorepo-tools` in `gutenberg/` writes them again.
 - **What waits:** Starting the code of a big app took longer than rendering a small page, because each file created all of its functions and constants. Compiled code creates them when something first reads them, but only if that cannot change the result: functions, simple values, calls with `@__PURE__`, and files whose package says in `sideEffects` that they have none. A constant that fills a registry never waits. `tools/slopfork/react/lazy.js` decides it, and `npm run test:react -- lazy` compares the order with Node.js. It is always safe to let less wait.
-- **Closed menus and tooltips:** They took half of the time of a list. `tools/slopfork/react/server-versions/` has shorter versions of these modules of Base UI and `@wordpress/components`, which PHP uses while they are closed. They have to make the same HTML as the originals, with the same IDs. When a sync updates one of the originals, `npm run test:react -- versions` shows what is different. Removing all entries of a component in `index.js` there is always safe, because PHP then uses the originals.
+- **Shorter versions of libraries:** Closed menus and tooltips took half of the time of a list, and a checkbox a fifth of the time of a row, because they prepare what happens after a click. `tools/slopfork/react/server-versions/` has shorter versions of these modules of Base UI and `@wordpress/components`, which PHP uses when nothing is open. `clsx` is a function of PHP. They have to make the same HTML as the originals, with the same IDs. When a sync updates one of the originals, `npm run test:react -- versions` shows what is different. Removing all entries of a component in `index.js` there is always safe, because PHP then uses the originals.
 - **Failures:** `boundary.js` keeps the HTML when a component fails in the browser, because the content matters more than its behavior. React would remove it. `turnOff()` in `dom.js` disables what does nothing then, and `Page::note()` tells people who can edit. `RootBoundary` is around an app, and `Boundary` around each block in the component of another one. PHP writes comments with `react-block:` around these, so that the browser can find their HTML.
 - **Before React is ready:** `events.js` holds clicks and changes, and gives them to React later. Everything else on the page also gets them only then, so that nobody gets one twice. React does this only for hovering and focus. `isWaiting()` in `dom.js` reads React's private data, so look there first when a new version of React loses clicks.
 - **IDs of `useInstanceId()`:** React starts again when someone clicks or presses a key while it hydrates. The hook in `gutenberg/packages/compose/` then gives each component the same number as before, because the HTML of the server has it. For that, it recognizes the IDs that `useId()` has while hydrating. When React changes their format, its test fails.
 - **Only the data:** With the header `X-WP-React-Rows`, screens of the admin have the data of components, but not their HTML. A router can use it when it does not need the HTML. Pages of the site ignore it, because they can be in a cache.
+- **Icons:** `shape()` in `Request.php` writes the HTML of an element in an `<svg>` once, and repeats it when the same element comes again. It does not do that if a component inside uses a hook, because the result could be different. `tests/react/fizz/shapes.jsx` has these cases.
 - **`@wordpress/date`:** `Api/Date.php` replaces it on the server, because Moment.js with all time zones is slow to start. It has to write the same as the package. `tests/react/language/date.mjs` compares them.
 - **CI:** Uses PHP 8.4. Run the tests with that version too, because newer ones have functions that it does not.
 - **JavaScript:** `JS/` follows the specification, because libraries depend on details such as property descriptors and iterators. `tests/react/test262.mjs` runs the official tests of the language and shows what is missing. Compare its numbers before and after a change to `JS/` or the compiler.
@@ -840,6 +855,67 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 **Files:** `src/wp-includes/notices.php`, `src/wp-admin/includes/admin-notifications.php` and `class-wp-admin-notifications.php`, `class-wp-rest-notices-controller.php`, `src/js/_enqueues/admin/admin-notifications.js` and `src/wp-admin/css/admin-notifications.css`. Small changes are in `common.js`, in `screen-document.ts`, `screen-scripts.ts` and `style.css` in `gutenberg/routes/admin-app/`, in the store of `gutenberg/packages/notices/`, and in `entities.ts` of `core-data`.
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminNotifications.php`, `tests/phpunit/tests/notices/wpCreateNotice.php`, `tests/e2e/specs/admin-notifications.test.js` with the example plugin `tests/e2e/assets/admin-notifications.php`, which also runs in Firefox and WebKit, and `gutenberg/routes/admin-app/test/screen-document.browser.test.ts`.
+
+### The canvas of the editor, from the server
+
+**Intent:** People see their post right away, while the editor still starts. `post.php?post=<ID>&action=canvas` is the title and the content of a post as they look in the editor. Nothing may move when the editor takes over, so the canvas ends where a post could look different.
+
+**How it works:** It is a picture. It has no scripts, nothing in it can be used, and asking for it does not lock or change the post. The attribute `data-wp-canvas` on its `html` element says that it looks like the editor. Its value is `start` when it ends in front of a block that the server does not know, with a quiet area in its place: everything above that block is right, and nothing below it is there. Without the attribute, the document is empty, for example because the template is around the post.
+
+- **Blocks of plugins never render,** because that could start a session, count a view, or ask another site. The same goes for shortcodes and for live values that are not from core. The filter `editor_canvas_block_types` adds a block for which `edit` and the HTML on the site look the same, and that changes nothing.
+- **Most blocks render as on the site,** and get the few classes and elements that they only have in the editor.
+- **`WP_Editor_Canvas_Blocks` renders the others,** such as the posts of a query, social links, and shortcodes. For a query, it asks the REST API for the same posts as the editor, without a request. As in the editor, all posts but the first one are previews, which have no placeholders.
+
+Whoever shows the canvas has to wait until the editor has the posts of a query, and not only its blocks.
+
+**When syncing:** This repeats what the canvas does in JavaScript: `visual-editor/index.tsx` and `getTemplateId()` for the layout, `iframe/index.tsx` and `get-compatibility-styles.ts` for the styles, `use-available-alignments` for the alignments, `collapseWhiteSpace()` for spaces, and the `edit` functions of the blocks. When the end-to-end test fails after a sync, it names the block that moved. Change the PHP, or take the block out of the list until someone does.
+
+**Files:** `editor-canvas.php`, which `admin.php` loads, and `class-wp-editor-canvas-blocks.php`, all in `src/wp-admin/includes/`.
+
+**Tests:** `tests/phpunit/tests/admin/wpGetEditorCanvas.php`, and `tests/e2e/specs/editor-canvas.test.js`, which compares the position of every block and text with the real editor. Each of its themes needs a rule that no other one does.
+
+### Where something is used
+
+**Intent:** Before someone changes or deletes a template, template part, pattern, menu, or image, they can see which pages it changes. `wp_get_uses( $type, $id )` answers this for a site of any size without searching all content. After a design idea by James Koster.
+
+- **An index in post meta:** Each post has one empty row for each thing that it uses, no matter how often. The thing is in the meta key, such as `_uses:pattern:12`, because only keys have an index in the database. A table of its own would only save a fraction of a millisecond, and every site would need a change of its database. A name with upper case or other letters than ASCII is a hash there, because the database takes some of them for the same.
+- **Nobody should read or write these rows directly.** Their format can change at any time, and they know nothing about files, other themes, the trash, or permissions. `wp_get_uses()` does. The only exception is a list of the posts that use something: `WP_Uses_Index::get_meta_key()` returns the `meta_key` for `WP_Query`.
+- **The rows are made from the content and never travel.** Saving, deleting, and a new featured image or template update them. Exports, revisions, REST, and the custom fields box do not have them. `add_post_meta()` refuses them, so an import or a copy gets its own.
+- **Existing content** is counted in the background, 10 seconds at a time, after someone opens the admin. `wp uses count` does it at once. Until then, `complete` is false.
+- **Templates, template parts, and synced patterns that are only files** are read when someone asks, so nothing has to notice when a file changes. A part without a theme belongs to the active theme, so switching themes needs no new count.
+- **It never says "not used".** The states are `used`, `maybe`, `none`, and `counting`. When there are no uses, it looks for signs of others: a number in a shortcode, in a block of a plugin, or in a custom field with a name such as `hero_image` (for files also those of users), the PHP code of the theme, other themes, inactive widgets, and the trash. The code and the options of plugins are not checked, and the message says so. Interfaces should say "No uses found".
+- **Templates that nobody chooses,** such as `single`, have a `rule` that says what they are for.
+- **Permissions:** The numbers have everything, so that nobody breaks a page that they can't see. Names are only for people who can read the post.
+- **REST:** `used_by` has the numbers, and is null unless `_fields` asks for it, because each item needs a query. The names and signs are in the ability `core/uses-get`, and in `wp uses get`.
+
+**When syncing:** When a core block gets an attribute with the ID of a file, add it to `FILE_ATTRIBUTES` in the finder. When the finder finds more than before, increase `VERSION` in the index, so that sites count again.
+
+**Files:** `uses.php`, `class-wp-uses-index.php`, `class-wp-uses-finder.php`, `class-wp-cli-uses-command.php`, and `abilities/class-wp-abilities-uses.php` in `src/wp-includes/`. The upstream files `wp-settings.php` and `abilities.php` only load them.
+
+**Tests:** `tests/phpunit/tests/uses.php` and `abilities-api/wpRegisterCoreUsesAbility.php` next to it.
+
+### Site drafts
+
+**Intent:** Someone changes several live things, such as two pages and the header, looks at the real site with all of them, and publishes them in one step or at a given time. Nothing is overwritten silently, and one step undoes it. This is the data and the API. The screens of the admin come on top of the server-rendered admin.
+
+- **What it is:** A post of the type `wp_site_draft`, with one `wp_site_change` below it for each thing. A change only has what is different, each with the value `from` and the value `to`. So undoing is the same change in the other direction, and there is one way to publish.
+- **Reading:** `WP_Site_Draft_Lens` puts a subquery with the new values in the place of the tables of posts, custom fields, and terms, in each SELECT of a request that has a site draft open. So themes, queries, menus, REST, search, and SQL of plugins see the same. Requests without a site draft only look at one parameter and one header.
+- **The one rule:** A request that shows a site draft saves nothing, except to the site draft. `WP_Site_Draft_Sandbox` runs it in a transaction that is never committed, and only takes over the rows that belong to the site draft. So SQL of plugins, their own tables, options, and transients cannot change the live site or keep a text that is not published. It leaves out queries that would end the transaction, such as `COMMIT` and `CREATE TABLE`, and writes to tables that are not InnoDB. Such a request does not use the object cache drop-in.
+- **Which requests:** Pages of the site, and the REST routes for the types that people edit in the block editor. Everything else is always live, and the admin says so: other screens, orders, settings, uploads, cron, and REST routes of plugins. A product with its own screen and tables is not part of a site draft.
+- **One tab:** The address has `site-draft=<ID>`, and a cookie has the key. A script adds it to the links that someone follows, and brings it back when it got lost. Nobody else gets this script. The editor sends it as a header.
+- **Saving:** `wp_insert_post()`, custom fields, terms, and the trash collect changes instead of saving them. So the editor, its meta boxes, and every REST client work without knowing about it: `/wp/v2/pages/12?site-draft=<ID>-<key>`. The hooks for saved posts run when it is published. When a plugin changes content with its own SQL, this is not saved, the editor says so, and the action `wp_site_draft_not_saved` has the queries.
+- **A tab that is still open** after somebody published the site draft cannot save. It would change the live site.
+- **New things** are normal drafts that become live. A template that was only a file waits with the status `site-draft`, because core also reads templates that are drafts.
+- **Changes on the live site:** Each one is taken over into the open site drafts right away, block by block (`WP_Block_Merge`). So the preview is what publishing will do. When both changed the same block, nothing can be published until someone decides. A scheduled one then goes back to being a draft, with the action `wp_site_draft_not_published`.
+- **Publishing** is one transaction of the database. HTML is checked when it is added, with the rights of the person who adds it, and not again.
+- **The cookies** start with `wp-postpass_`, because page caches already leave out requests with them.
+- **Not supported:** settings, users, plugins, classic menus, widgets, and files. An upload is public right away.
+
+**When syncing:** `wp_insert_post()` calls `WP_Site_Draft_Preview::collect()` right before it writes, and `wp_after_insert_post()` does nothing for a post that went to a site draft. `wp_set_object_terms()` and `wp_remove_object_terms()` have the filter `pre_set_object_terms`. `wp_insert_post()` also calls `add_new()` after it inserts a post. `wp-settings.php` starts the preview between the database and the object cache.
+
+**Files:** `site-drafts.php`, `class-wp-site-draft.php`, `class-wp-site-draft-lens.php`, `class-wp-site-draft-preview.php`, `class-wp-site-draft-sandbox.php`, `class-wp-block-merge.php`, and `rest-api/endpoints/class-wp-rest-site-drafts-controller.php` in `src/wp-includes/`.
+
+**Tests:** `tests/phpunit/tests/site-drafts/`, and `tests/e2e/specs/site-drafts.test.js` with the example plugin `tests/e2e/assets/site-draft-index.php`.
 
 ### DataViews and DataForm only render what changed
 

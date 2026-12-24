@@ -147,6 +147,13 @@ if ( ! isset( $GLOBALS['table_prefix'] ) ) {
 // Set the database table prefix and the format specifiers for database table columns.
 wp_set_wpdb_vars();
 
+// Show the changes of a site draft, if the request asks for one.
+require ABSPATH . WPINC . '/class-wp-site-draft.php';
+require ABSPATH . WPINC . '/class-wp-site-draft-lens.php';
+require ABSPATH . WPINC . '/class-wp-site-draft-sandbox.php';
+require ABSPATH . WPINC . '/class-wp-site-draft-preview.php';
+WP_Site_Draft_Preview::start();
+
 // Start the WordPress object cache, or an external object cache if the drop-in is present.
 wp_start_object_cache();
 
@@ -367,6 +374,7 @@ require ABSPATH . WPINC . '/rest-api/endpoints/class-wp-rest-comments-controller
 require ABSPATH . WPINC . '/rest-api/endpoints/class-wp-rest-search-controller.php';
 require ABSPATH . WPINC . '/rest-api/endpoints/class-wp-rest-blocks-controller.php';
 require ABSPATH . WPINC . '/rest-api/endpoints/class-wp-rest-synced-patterns-controller.php';
+require ABSPATH . WPINC . '/rest-api/endpoints/class-wp-rest-site-drafts-controller.php';
 require ABSPATH . WPINC . '/rest-api/endpoints/class-wp-rest-block-types-controller.php';
 require ABSPATH . WPINC . '/rest-api/endpoints/class-wp-rest-block-renderer-controller.php';
 require ABSPATH . WPINC . '/rest-api/endpoints/class-wp-rest-settings-controller.php';
@@ -450,6 +458,11 @@ require ABSPATH . WPINC . '/block-editor.php';
 require ABSPATH . WPINC . '/block-patterns.php';
 require ABSPATH . WPINC . '/synced-patterns.php';
 require ABSPATH . WPINC . '/pattern-instances.php';
+require ABSPATH . WPINC . '/class-wp-uses-finder.php';
+require ABSPATH . WPINC . '/class-wp-uses-index.php';
+require ABSPATH . WPINC . '/uses.php';
+require ABSPATH . WPINC . '/class-wp-block-merge.php';
+require ABSPATH . WPINC . '/site-drafts.php';
 require ABSPATH . WPINC . '/class-wp-block-supports.php';
 require ABSPATH . WPINC . '/block-supports/utils.php';
 require ABSPATH . WPINC . '/block-supports/align.php';
