@@ -257,7 +257,7 @@ class Tests_Admin_WpAdminAppDashboard extends WP_UnitTestCase {
 		$this->assertSame( '<div hidden id="wp-admin-app-partial"></div>', get_echo( array( $dashboard, 'print_late_widgets' ) ) );
 
 		unset( $GLOBALS['wp_meta_boxes'] );
-		$_SERVER['HTTP_X_WP_REACT_ROWS'] = 'complete';
+		$_SERVER['HTTP_X_WP_REACT_ROWS']                     = 'complete';
 		list( 'dashboard' => $dashboard, 'parts' => $parts ) = $this->print_dashboard( $setup );
 		$this->assertSame( 'Hello from Acme', $parts['acme'] );
 		$this->assertSame( '', get_echo( array( $dashboard, 'print_late_widgets' ) ) );
