@@ -102,7 +102,9 @@ final class Page {
 			$app['style_handle'] = 'react-' . str_replace( '/', '-', $name );
 			wp_register_style( $app['style_handle'], "$url/{$app['style']}", array(), null );
 			wp_style_add_data( $app['style_handle'], 'rtl', 'replace' );
-			wp_style_add_data( $app['style_handle'], 'hash', implode( ' ', $app['hashes'] ?? array() ) );
+			if ( ! empty( $app['hashes'] ) ) {
+				wp_style_add_data( $app['style_handle'], 'hash', implode( ' ', $app['hashes'] ) );
+			}
 			wp_style_add_data( $app['style_handle'], 'path', "$path/" . ( is_rtl() ? str_replace( '.css', '-rtl.css', $app['style'] ) : $app['style'] ) );
 		}
 		self::$apps[ $name ] = array( 'path' => $path ) + $app;

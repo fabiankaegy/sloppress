@@ -30,6 +30,8 @@ class Tests_React_Page extends WP_UnitTestCase {
 	 */
 	public function test_register_returns_the_name() {
 		$this->assertSame( 'test/app', wp_register_react_app( DIR_TESTDATA . '/react/app' ) );
+		// WordPress prints an empty one too, when it puts a small style file into the page.
+		$this->assertArrayNotHasKey( 'hash', wp_styles()->registered['react-test-app']->extra );
 	}
 
 	/**
