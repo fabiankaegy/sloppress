@@ -81,6 +81,10 @@ abstract class WP_REST_Meta_Fields {
 		$response = array();
 
 		foreach ( $fields as $meta_key => $args ) {
+			if ( $args['is_private'] && ( 'edit' !== $request['context'] || ! current_user_can( "edit_{$this->get_meta_type()}_meta", $object_id, $meta_key ) ) ) {
+				continue;
+			}
+
 			$name       = $args['name'];
 			$all_values = get_metadata( $this->get_meta_type(), $object_id, $meta_key, false );
 
@@ -519,7 +523,9 @@ abstract class WP_REST_Meta_Fields {
 		}
 
 		foreach ( $meta_keys as $name => $args ) {
-			if ( empty( $args['show_in_rest'] ) ) {
+			// Meta that is only edited in forms is not for anybody else.
+			$is_private = empty( $args['show_in_rest'] );
+			if ( $is_private && ( empty( $args['label'] ) || empty( $args['field'] ) ) ) {
 				continue;
 			}
 
@@ -554,6 +560,11 @@ abstract class WP_REST_Meta_Fields {
 				$rest_args['schema']['default'] = static::get_empty_value_for_type( $type );
 			}
 
+			// Without a schema, only the sanitize callback knows what is inside of an object.
+			if ( $is_private && 'object' === $type ) {
+				$rest_args['schema']['additionalProperties'] = true;
+			}
+
 			$rest_args['schema'] = rest_default_additional_properties_to_false( $rest_args['schema'] );
 
 			if ( ! in_array( $type, array( 'string', 'boolean', 'integer', 'number', 'array', 'object' ), true ) ) {
@@ -566,6 +577,11 @@ abstract class WP_REST_Meta_Fields {
 					'items' => $rest_args['schema'],
 				);
 			}
+
+			if ( $is_private ) {
+				$rest_args['schema']['context'] = array( 'edit' );
+			}
+			$rest_args['is_private'] = $is_private;
 
 			$registered[ $name ] = $rest_args;
 		}
