@@ -31,15 +31,13 @@ function parse( screen: AdminScreen ): Parsed {
 		if ( table ) {
 			getListConfig( screen ).prepare?.( table );
 		}
+		const layout = getLayout( screen );
 		const form = screen.content.querySelector< HTMLFormElement >(
-			'form:has(.form-table)'
+			layout?.form ?? 'form:has(.form-table)'
 		);
 		parsed = {
 			table,
-			form:
-				! table && form
-					? parseForm( form, getLayout( screen ) )
-					: undefined,
+			form: ! table && form ? parseForm( form, layout ) : undefined,
 		};
 		parsedScreens.set( screen, parsed );
 	}
