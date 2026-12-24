@@ -3,6 +3,7 @@
 import {
 	__experimentalItem as WCItem,
 	__experimentalItemGroup as ItemGroup,
+	Button as WCButton,
 } from '@wordpress/components';
 import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
 import { __, isRTL } from '@wordpress/i18n';
@@ -269,25 +270,6 @@ export function StylesScreen( {
 			isPrimary: true,
 			onClick: () => window.location.assign( theme.closeUrl ),
 		} );
-		actions.push( {
-			id: 'activate',
-			label: state?.isDirty
-				? __( 'Activate and save' )
-				: __( 'Activate' ),
-			isPrimary: true,
-			variant: 'primary',
-			disabled: ! state || admin.isChanging,
-			onClick: activate,
-		} );
-	} else if ( isBlockTheme ) {
-		actions.push( {
-			id: 'save',
-			label: __( 'Save' ),
-			isPrimary: true,
-			variant: 'primary',
-			disabled: ! state?.isDirty || admin.isChanging,
-			onClick: save,
-		} );
 	}
 	if ( isBlockTheme ) {
 		actions.push( {
@@ -325,10 +307,32 @@ export function StylesScreen( {
 			</AdminScreen>
 		);
 	}
+	const footer = theme ? (
+		<WCButton
+			variant="primary"
+			__next40pxDefaultSize
+			disabled={ ! state || admin.isChanging }
+			accessibleWhenDisabled
+			onClick={ activate }
+		>
+			{ state?.isDirty ? __( 'Activate and save' ) : __( 'Activate' ) }
+		</WCButton>
+	) : (
+		<WCButton
+			variant="primary"
+			__next40pxDefaultSize
+			disabled={ ! state?.isDirty || admin.isChanging }
+			accessibleWhenDisabled
+			onClick={ save }
+		>
+			{ __( 'Save' ) }
+		</WCButton>
+	);
 	return (
 		<AdminScreen
 			admin={ admin }
 			actions={ actions }
+			footer={ isBlockTheme && footer }
 			width="list"
 			panels={
 				<SitePreview
