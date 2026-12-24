@@ -258,6 +258,52 @@ describe( 'registerInspectorControl', () => {
 		expect( getQuery() ).toEqual( {} );
 	} );
 
+	it( 'adds its attributes to the blocks, and resets them', async () => {
+		const user = userEvent.setup();
+		registerInspectorControl( CONTROL, {
+			blockTypes: [ NAME ],
+			panel: 'filters',
+			label: 'Badge',
+			attributes: { hasBadge: { type: 'boolean', default: false } },
+			edit: ( { attributes, setAttributes } ) => (
+				<button onClick={ () => setAttributes( { hasBadge: true } ) }>
+					Badge: { `${ attributes.hasBadge }` }
+				</button>
+			),
+		} );
+		const { save, ...blockType } = getBlockType( NAME )!;
+		unregisterBlockType( NAME );
+		registerBlockType( NAME, { ...blockType, save } );
+		blocks = [ createBlock( NAME ) ];
+		await registry.dispatch( blockEditorStore ).resetBlocks( blocks );
+		const getAttributes = () =>
+			registry
+				.select( blockEditorStore )
+				.getBlockAttributes( blocks[ 0 ].clientId );
+		expect( getAttributes() ).toEqual( { hasBadge: false, query: {} } );
+		renderPanel();
+
+		// Without a value, it is only in the menu.
+		const options = screen.getByRole( 'button', {
+			name: 'Filters options',
+		} );
+		expect( getControls() ).toEqual( [ 'Author' ] );
+		await user.click( options );
+		await user.click(
+			screen.getByRole( 'menuitemcheckbox', { name: 'Badge, show' } )
+		);
+		await user.click(
+			screen.getByRole( 'button', { name: 'Badge: false' } )
+		);
+		expect( getAttributes() ).toEqual( { hasBadge: true, query: {} } );
+
+		await user.click( options );
+		await user.click(
+			screen.getByRole( 'menuitem', { name: 'Reset all' } )
+		);
+		expect( getAttributes()!.hasBadge ).toBe( false );
+	} );
+
 	it( 'changes only its own value in every block of a multi-selection', async () => {
 		const user = userEvent.setup();
 		registerInspectorControl( CONTROL, settings );

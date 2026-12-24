@@ -86,7 +86,7 @@ Add an entry with the intent, the files, and the tests that prove it works.
 
 ### Plugins can add controls to the inspector panels of other blocks
 
-**Intent:** Every panel in the inspector of a core block has a stable name that is not translated. `registerInspectorControl( name, settings )` adds a control to a panel by block and panel name, with an order, a menu entry, and support for reset. It is a registry and not a filter or a slot, so blocks that are not selected do no work for it.
+**Intent:** Every panel in the inspector of a core block has a stable name that is not translated. `registerInspectorControl( name, settings )` adds a control to a panel by block and panel name, with its own attributes, an order, a menu entry, and support for reset. It is a registry and not a filter or a slot, so blocks that are not selected do no work for it.
 
 **How it works:** `ToolsPanel` and `PanelBody` accept a `name`, and hand themselves to a private context. `InspectorControls` provides that context, and adds the registered controls. The panels of block supports use their group as the name, and the Advanced panel is `advanced`. The `ToolsPanel` with the label `__( 'Settings' )`, which most blocks have, is `settings` without a `name`.
 
