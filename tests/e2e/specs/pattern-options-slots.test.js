@@ -17,9 +17,11 @@ import { test, expect } from '../fixtures';
  */
 const getPlugin = ( id ) => `<?php
 	add_action( 'init', function () {
+		register_block_pattern_category( 'cards-${ id }', array( 'label' => 'Category ${ id }' ) );
 		register_block_pattern( 'e2e/card-${ id }', array(
 			'title'   => 'Card ${ id }',
 			'synced'  => true,
+			'categories' => array( 'cards-${ id }' ),
 			'content' => '<!-- wp:group {"metadata":{"name":"Card","options":{"tone":{"label":"Tone","choices":[{"value":"light","label":"Light"},{"value":"dark","label":"Dark","attributes":{"className":"card is-dark"}}]}}},"className":"card"} --><div class="wp-block-group card"><!-- wp:paragraph {"metadata":{"options":{"badge":{"label":"Badge","choices":[{"value":"show"},{"value":"hide","hidden":true}]}}}} --><p>New</p><!-- /wp:paragraph --><!-- wp:heading {"metadata":{"name":"Title","bindings":{"__default":{"source":"core/pattern-overrides"}}}} --><h2 class="wp-block-heading">Card title</h2><!-- /wp:heading --></div><!-- /wp:group -->',
 		) );
 		register_block_pattern( 'e2e/cards-${ id }', array(
@@ -470,5 +472,103 @@ test.describe( 'Options and slots of synced patterns', () => {
 			notices.filter( { hasText: '“Content” needs at least 2 items.' } )
 		).toBeVisible();
 		await expect( items ).toHaveCount( 2 );
+	} );
+
+	test( 'shares options between the items of an optional slot', async ( {
+		admin,
+		editor,
+		page,
+		postFactory,
+	} ) => {
+		const { id: postId, link } = await postFactory.create( {
+			title: 'Shared',
+			status: 'publish',
+			content: `<!-- wp:block {"ref":"e2e/cards-${ id }"} /-->`,
+		} );
+		await admin.editPost( postId );
+		const instance = editor.canvas
+			.getByRole( 'document', { name: 'Block: Pattern' } )
+			.first();
+		await editor.selectBlocks( instance );
+		await editor.clickBlockToolbarButton( 'Edit original' );
+
+		// The author.
+		await editor.openDocumentSettingsSidebar();
+		const settings = page.getByRole( 'region', { name: 'Editor settings' } );
+		const topBar = page.getByRole( 'region', { name: 'Editor top bar' } );
+		await editor.selectBlocks( editor.canvas.locator( '.cards' ) );
+		await settings.getByRole( 'switch', { name: 'Optional' } ).click();
+		await settings
+			.getByRole( 'group', { name: 'Shared options' } )
+			.getByRole( 'checkbox', { name: 'Tone' } )
+			.click();
+		await settings
+			.getByRole( 'combobox', { name: 'Allowed blocks and patterns' } )
+			.fill( 'Category' );
+		await page.getByRole( 'option', { name: `Category ${ id }` } ).click();
+		await expect
+			.poll( () => editor.getEditedPostContent() )
+			.toContain(
+				`"slot":{"type":"repeat","max":2,"optional":true,"sharedOptions":["tone"],"allowedPatternCategories":["cards-${ id }"]}`
+			);
+		await topBar
+			.getByRole( 'button', { name: 'Save', exact: true } )
+			.click();
+		await expect(
+			page.getByRole( 'button', { name: 'Dismiss this notice' } ).first()
+		).toBeVisible();
+
+		// The instance chooses for all cards, also the ones that come later.
+		await admin.editPost( postId );
+		await editor.selectBlocks( instance );
+		await settings.getByRole( 'radio', { name: 'Dark' } ).click();
+		const dark = editor.canvas.locator( '.card.is-dark' );
+		await expect( dark ).toHaveCount( 1 );
+		await editor.canvas
+			.getByRole( 'button', { name: `Add Card ${ id }` } )
+			.click();
+		await expect( dark ).toHaveCount( 2 );
+
+		// A card can change it too.
+		const cards = editor.canvas.locator( '.cards [data-type="core/block"]' );
+		await editor.selectBlocks( cards.last() );
+		await expect(
+			settings.getByText( 'The same for everything in “Cards”.' )
+		).toBeVisible();
+		await settings.getByRole( 'radio', { name: 'Light' } ).click();
+		await expect( dark ).toHaveCount( 0 );
+		await settings.getByRole( 'radio', { name: 'Dark' } ).click();
+		await expect( dark ).toHaveCount( 2 );
+		await expect
+			.poll( () => editor.getEditedPostContent() )
+			.toContain(
+				`<!-- wp:block {"ref":"e2e/cards-${ id }","options":{"tone":"dark"}} -->`
+			);
+
+		const save = async () => {
+			await topBar
+				.getByRole( 'button', { name: 'Save', exact: true } )
+				.click();
+			await expect(
+				page
+					.getByRole( 'button', { name: 'Dismiss this notice' } )
+					.first()
+			).toBeVisible();
+		};
+		await save();
+		await page.goto( link );
+		await expect( page.locator( '.cards .card.is-dark' ) ).toHaveCount( 2 );
+
+		// Without cards, the site has no container.
+		await admin.editPost( postId );
+		for ( const count of [ 1, 0 ] ) {
+			await editor.selectBlocks( cards.last() );
+			await editor.clickBlockToolbarButton( 'Options' );
+			await page.getByRole( 'menuitem', { name: 'Delete' } ).click();
+			await expect( cards ).toHaveCount( count );
+		}
+		await save();
+		await page.goto( link );
+		await expect( page.locator( '.entry-content' ) ).toBeEmpty();
 	} );
 } );

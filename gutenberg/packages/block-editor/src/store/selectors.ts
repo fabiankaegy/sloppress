@@ -2117,10 +2117,11 @@ function isInnerContentRoot( state: State, rootClientId?: string | null ) {
  *
  * @param {Object} state    Editor state.
  * @param {string} clientId The block client Id.
+ * @param {number} removed  How many blocks of the same parent get removed with it.
  *
  * @return {boolean} Whether the given block is allowed to be removed.
  */
-export function canRemoveBlock( state: State, clientId: string ) {
+export function canRemoveBlock( state: State, clientId: string, removed = 1 ) {
 	// Disable removal in preview mode.
 	if ( state.settings.isPreviewMode ) {
 		return false;
@@ -2139,7 +2140,7 @@ export function canRemoveBlock( state: State, clientId: string ) {
 		return true;
 	}
 	const rootClientId = getBlockRootClientId( state, clientId );
-	if ( ! canChangeSlotCount( state, rootClientId, -1 ) ) {
+	if ( ! canChangeSlotCount( state, rootClientId, -removed ) ) {
 		return false;
 	}
 	if ( attributes.lock?.remove !== undefined ) {
@@ -2227,10 +2228,11 @@ export function canRemoveBlocks( state: State, clientIds: string[] ) {
 		const rootClientId = getBlockRootClientId( state, clientId );
 		counts.set( rootClientId, ( counts.get( rootClientId ) ?? 0 ) + 1 );
 	}
-	return (
-		clientIds.every( ( clientId ) => canRemoveBlock( state, clientId ) ) &&
-		[ ...counts ].every( ( [ rootClientId, count ] ) =>
-			canChangeSlotCount( state, rootClientId, -count )
+	return clientIds.every( ( clientId ) =>
+		canRemoveBlock(
+			state,
+			clientId,
+			counts.get( getBlockRootClientId( state, clientId ) )
 		)
 	);
 }

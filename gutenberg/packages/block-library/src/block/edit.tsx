@@ -26,7 +26,8 @@ import type { Block } from '@wordpress/blocks';
 import { unlock } from '../lock-unlock';
 import EditOriginalInspectorButton from '../utils/edit-original-inspector-button';
 import PatternInstanceControls from './instance-controls';
-import { createPatternInstance } from './instance';
+import { createPatternInstance, hasPatternCategories } from './instance';
+import { getParentSlot } from './shared-options';
 import type {
 	PatternRecord,
 	ReusableBlockControlProps,
@@ -223,7 +224,25 @@ function ReusableBlockEdit( {
 	}, [ record?.blocks, patternContent ] );
 	const isMissing = ! isResolving && ! record;
 	const [ instance ] = useState( createPatternInstance );
-	const blocks = instance.getBlocks( patternBlocks, options, slots );
+	const { sharedOptions, patterns } = useSelect(
+		( select ) => ( {
+			sharedOptions: getParentSlot( select, clientId )?.sharedOptions,
+			patterns: hasPatternCategories( patternBlocks )
+				? unlock( select( blockEditorStore ) ).getAllPatterns()
+				: undefined,
+		} ),
+		[ clientId, patternBlocks ]
+	);
+	const instanceOptions = useMemo(
+		() => ( sharedOptions ? { ...options, ...sharedOptions } : options ),
+		[ options, sharedOptions ]
+	);
+	const blocks = instance.getBlocks(
+		patternBlocks,
+		instanceOptions,
+		slots,
+		patterns
+	);
 
 	const {
 		__unstableMarkLastChangeAsPersistent,

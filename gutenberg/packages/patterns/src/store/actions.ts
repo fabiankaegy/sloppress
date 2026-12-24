@@ -137,9 +137,13 @@ export const convertSyncedPatternToStatic =
 			PatternOverrides | undefined;
 
 		function cloneBlocksAndRemoveOverrideBindings(
-			blocks: Array< Block >
+			blocks: Array< Block >,
+			// What a slot around the blocks sets for the patterns in it.
+			sharedOptions?: Record< string, unknown >
 		): Array< Block > {
 			return blocks.map( ( block ) => {
+				const slot = ( block.attributes.metadata as BlockMetadata )
+					?.slot as { sharedOptions?: typeof sharedOptions };
 				// Block attributes are untyped; every block may carry `metadata`.
 				let metadata = block.attributes.metadata as
 					BlockMetadata | undefined;
@@ -184,8 +188,21 @@ export const convertSyncedPatternToStatic =
 							metadata && Object.keys( metadata ).length > 0
 								? metadata
 								: undefined,
+						...( sharedOptions &&
+							block.name === 'core/block' && {
+								options: {
+									...( block.attributes.options as object ),
+									...sharedOptions,
+								},
+							} ),
 					},
-					cloneBlocksAndRemoveOverrideBindings( block.innerBlocks )
+					cloneBlocksAndRemoveOverrideBindings(
+						block.innerBlocks,
+						slot?.sharedOptions ??
+							( block.name === 'core/block'
+								? undefined
+								: sharedOptions )
+					)
 				);
 			} );
 		}

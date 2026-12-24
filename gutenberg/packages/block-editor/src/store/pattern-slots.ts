@@ -22,6 +22,8 @@ export interface PatternSlot {
 	min?: number;
 	/** The most items. There is no limit by default. */
 	max?: number;
+	/** Whether the slot can be empty, whatever `min` is. The site then leaves out the container. */
+	optional?: boolean;
 	/** The block that gets added. It comes from the pattern, and is not saved. */
 	item?: Pick< Block, 'name' | 'attributes' | 'innerBlocks' >;
 }
@@ -203,7 +205,9 @@ export function canChangeSlotCount(
 	const { min, max } = getSlotLimits( slot );
 	const count =
 		( state.blocks.order.get( rootClientId! )?.length ?? 0 ) + change;
-	return change > 0 ? count <= max : count >= min;
+	return change > 0
+		? count <= max
+		: count >= min || ( !! slot.optional && count === 0 );
 }
 
 /**
@@ -282,6 +286,18 @@ export function getSlotMessage(
 		);
 	}
 	const { min, max } = getSlotLimits( slot );
+	if ( change < 0 && slot.optional ) {
+		return sprintf(
+			/* translators: 1: Name of an area in a pattern. 2: Number of items. */
+			_n(
+				'“%1$s” needs at least %2$d item, or none.',
+				'“%1$s” needs at least %2$d items, or none.',
+				min
+			),
+			name,
+			min
+		);
+	}
 	return change > 0
 		? sprintf(
 				/* translators: 1: Name of an area in a pattern. 2: Number of items. */

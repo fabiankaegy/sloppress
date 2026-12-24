@@ -2,18 +2,17 @@ import {
 	privateApis as blockEditorPrivateApis,
 	store as blockEditorStore,
 } from '@wordpress/block-editor';
-import { store as blocksStore } from '@wordpress/blocks';
+import type { Block } from '@wordpress/blocks';
 import {
 	__experimentalToggleGroupControl as ToggleGroupControl,
 	__experimentalToggleGroupControlOption as ToggleGroupControlOption,
 	__experimentalToolsPanelItem as ToolsPanelItem,
 } from '@wordpress/components';
 import { useDispatch, useSelect } from '@wordpress/data';
-import { useMemo, useState } from '@wordpress/element';
+import { useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import {
 	Notice,
-	SearchableChipSelectControl,
 	Stack,
 	SwitchControl,
 	// eslint-disable-next-line @wordpress/use-recommended-components
@@ -22,16 +21,11 @@ import {
 import { getPatternBlocks } from '../api/pattern-options';
 import { unlock } from '../lock-unlock';
 import type { BlockMetadata } from '../types';
-import type { PatternOptionsProps } from './types';
-
-interface Slot {
-	type: 'free' | 'repeat';
-	name?: string;
-	allowedBlocks?: string[];
-	allowedPatterns?: string[];
-	min?: number;
-	max?: number;
-}
+import {
+	AllowedContentControl,
+	SharedOptionsControl,
+} from './pattern-slot-content';
+import type { PatternOptionsProps, Slot } from './types';
 
 const { getSlotDefinition, getSlotLimits } = unlock(
 	blockEditorPrivateApis
@@ -41,19 +35,6 @@ const { getSlotDefinition, getSlotLimits } = unlock(
 	) => { name: string; slot: Slot } | undefined;
 	getSlotLimits: ( slot: Slot ) => { min: number; max: number };
 };
-
-interface Pattern {
-	name: string;
-	title: string;
-	/** The ID of a pattern that was created in the editor. */
-	id?: number;
-	/** Whether a pattern from code is synced. */
-	synced?: boolean;
-	syncStatus?: string;
-}
-
-const PATTERN = 'pattern:';
-const BLOCK = 'block:';
 
 const parseLimit = ( text: string ) => {
 	const number = parseInt( text, 10 );
@@ -128,69 +109,25 @@ function LimitControls( {
 function SlotSettings( {
 	name,
 	slot,
-	count,
+	blocks,
 	takenNames,
 	onChange,
 }: {
 	name: string;
 	slot: Slot;
-	count: number;
+	/** What the pattern has in the slot. */
+	blocks: Block[];
 	takenNames: string[];
 	onChange: ( name: string, slot: Slot ) => void;
 } ) {
 	const [ editedName, setEditedName ] = useState( name );
-	const { blockTypes, patterns } = useSelect(
-		( select ) => ( {
-			blockTypes: select( blocksStore ).getBlockTypes(),
-			patterns: unlock(
-				select( blockEditorStore )
-			).getAllPatterns() as Pattern[],
-		} ),
-		[]
-	);
-	const items = useMemo(
-		() => [
-			...patterns
-				.filter( ( { synced, id, syncStatus } ) =>
-					id ? syncStatus !== 'unsynced' : synced
-				)
-				.map( ( pattern ) => ( {
-					value: PATTERN + pattern.name,
-					label: pattern.title,
-					description: __( 'Synced pattern' ),
-				} ) ),
-			...blockTypes
-				.filter(
-					( { name: blockName, supports, parent, ancestor } ) =>
-						blockName !== 'core/block' &&
-						! parent &&
-						! ancestor &&
-						( supports as { inserter?: boolean } | undefined )
-							?.inserter !== false
-				)
-				.map( ( blockType ) => ( {
-					value: BLOCK + blockType.name,
-					label: blockType.title,
-				} ) ),
-		],
-		[ blockTypes, patterns ]
-	);
-	const value = [
-		...( slot.allowedPatterns ?? [] ).map( ( item ) => PATTERN + item ),
-		...( slot.allowedBlocks ?? [] ).map( ( item ) => BLOCK + item ),
-	].map(
-		( item ) =>
-			items.find( ( { value: known } ) => known === item ) ?? {
-				value: item,
-				// It can come from code, or from a plugin that is not active.
-				label: item.slice( item.indexOf( ':' ) + 1 ),
-			}
-	);
 
 	const nextName = editedName.trim();
 	const isTaken = takenNames.includes( nextName );
 	const isRepeat = slot.type === 'repeat';
+	const count = blocks.length;
 	const { min, max } = getSlotLimits( slot );
+	const isTooFew = count < min && ! ( slot.optional && ! count );
 	const change = ( changes: Partial< Slot > ) =>
 		onChange( name, { ...slot, ...changes } );
 
@@ -255,10 +192,10 @@ function SlotSettings( {
 				/>
 			</ToggleGroupControl>
 			{ isRepeat && <LimitControls slot={ slot } onChange={ change } /> }
-			{ isRepeat && ( count < min || count > max ) && (
+			{ isRepeat && ( isTooFew || count > max ) && (
 				<Notice.Root intent="warning">
 					<Notice.Description>
-						{ count < min
+						{ isTooFew
 							? sprintf(
 									/* translators: %d: Number of items. */
 									_n(
@@ -280,33 +217,21 @@ function SlotSettings( {
 					</Notice.Description>
 				</Notice.Root>
 			) }
-			<SearchableChipSelectControl
-				label={ __( 'Allowed blocks and patterns' ) }
-				description={
-					isRepeat
-						? __(
-								'Leave this empty to repeat the first block in here.'
-							)
-						: __( 'Leave this empty to allow everything.' )
+			<SwitchControl
+				label={ __( 'Optional' ) }
+				description={ __(
+					'Instances can leave this empty. The site then leaves out the whole block.'
+				) }
+				checked={ !! slot.optional }
+				onCheckedChange={ ( isOptional ) =>
+					change( { optional: isOptional || undefined } )
 				}
-				items={ items }
-				value={ value }
-				onValueChange={ ( next ) => {
-					const getNames = ( prefix: string ) => {
-						const names = next
-							.filter( ( item ) =>
-								item.value.startsWith( prefix )
-							)
-							.map( ( item ) =>
-								item.value.slice( prefix.length )
-							);
-						return names.length ? names : undefined;
-					};
-					change( {
-						allowedPatterns: getNames( PATTERN ),
-						allowedBlocks: getNames( BLOCK ),
-					} );
-				} }
+			/>
+			<AllowedContentControl slot={ slot } onChange={ change } />
+			<SharedOptionsControl
+				slot={ slot }
+				blocks={ blocks }
+				onChange={ change }
 			/>
 		</>
 	);
@@ -328,17 +253,16 @@ export default function PatternSlotItem( {
 }: PatternOptionsProps ) {
 	const { updateBlockAttributes, __unstableMarkLastChangeAsPersistent } =
 		useDispatch( blockEditorStore );
-	const { blocks, count, isContainer } = useSelect(
+	const { blocks, slotBlocks, isContainer } = useSelect(
 		( select ) => {
 			const {
 				getBlocks,
-				getBlockCount,
 				getBlockListSettings,
 				areInnerBlocksControlled,
 			} = select( blockEditorStore );
 			return {
 				blocks: getBlocks(),
-				count: getBlockCount( clientId ),
+				slotBlocks: getBlocks( clientId ),
 				isContainer:
 					blockName !== 'core/block' &&
 					!! getBlockListSettings( clientId ) &&
@@ -417,7 +341,7 @@ export default function PatternSlotItem( {
 						key={ definition.name }
 						name={ definition.name }
 						slot={ definition.slot }
-						count={ count }
+						blocks={ slotBlocks }
 						takenNames={ takenNames }
 						onChange={ ( name, slot ) => {
 							// The slot can have its own name, apart from the block.

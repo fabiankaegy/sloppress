@@ -12,9 +12,10 @@ import {
 	__experimentalToolsPanel as ToolsPanel,
 	__experimentalToolsPanelItem as ToolsPanelItem,
 } from '@wordpress/components';
-import { useDispatch, useSelect } from '@wordpress/data';
+import { useDispatch, useRegistry, useSelect } from '@wordpress/data';
 import { useMemo } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
+import { privateApis as patternsPrivateApis } from '@wordpress/patterns';
 import {
 	Fieldset,
 	Notice,
@@ -29,16 +30,25 @@ import {
 	getSlotsOutsideLimits,
 	parseSlots,
 } from './instance';
+import {
+	addSharedOptions,
+	getOptionOwner,
+	getParentSlot,
+	getSharingSlots,
+} from './shared-options';
 import { unlock } from '../lock-unlock';
 import { useToolsPanelDropdownMenuProps } from '../utils/hooks';
 import type { PatternOption } from './instance';
 import type { BlockAttributes, ReusableBlockEditProps } from './types';
+
+const { getPatternRecord, getRecordBlocks } = unlock( patternsPrivateApis );
 
 type Color = { slug: string; color: string };
 
 interface OptionControlProps {
 	option: PatternOption;
 	value: string;
+	description?: string;
 	onChange: ( value: string ) => void;
 }
 
@@ -46,7 +56,12 @@ interface OptionControlProps {
 const MAX_SEGMENTS = 3;
 const MAX_CHARACTERS = 30;
 
-function OptionControl( { option, value, onChange }: OptionControlProps ) {
+function OptionControl( {
+	option,
+	value,
+	description,
+	onChange,
+}: OptionControlProps ) {
 	const { label, choices, isColor } = option;
 	const palettes = useSettings(
 		'color.palette.custom',
@@ -61,6 +76,7 @@ function OptionControl( { option, value, onChange }: OptionControlProps ) {
 		return (
 			<SwitchControl
 				label={ label }
+				description={ description }
 				checked={ value === shown.value }
 				onCheckedChange={ ( isShown ) =>
 					onChange( isShown ? shown.value : hidden.value )
@@ -90,6 +106,9 @@ function OptionControl( { option, value, onChange }: OptionControlProps ) {
 							?.label ?? value
 					) }
 				</Fieldset.Legend>
+				{ description && (
+					<Fieldset.Description>{ description }</Fieldset.Description>
+				) }
 				<ColorPalette
 					aria-label={ label }
 					colors={ colors as Array< { name: string } & Color > }
@@ -115,6 +134,7 @@ function OptionControl( { option, value, onChange }: OptionControlProps ) {
 			<ToggleGroupControl
 				isBlock
 				label={ label }
+				help={ description }
 				value={ value }
 				onChange={ ( next ) => onChange( next as string ) }
 			>
@@ -132,6 +152,7 @@ function OptionControl( { option, value, onChange }: OptionControlProps ) {
 	return (
 		<SelectControl
 			label={ label }
+			description={ description }
 			items={ choices }
 			value={ choices.find( ( choice ) => choice.value === value ) }
 			onValueChange={ ( choice ) => onChange( choice!.value! ) }
@@ -139,60 +160,74 @@ function OptionControl( { option, value, onChange }: OptionControlProps ) {
 	);
 }
 
-/**
- * The options of a pattern instance, and notices about blocks that the pattern has no
- * place for anymore, and about slots with too few or too many items.
- *
- * @param props               Component props.
- * @param props.clientId      Client ID of the instance.
- * @param props.patternBlocks Blocks of the pattern.
- * @param props.blocks        Blocks of the instance.
- * @param props.attributes    Attributes of the instance.
- * @param props.setAttributes Sets attributes of the instance.
- */
-export default function PatternInstanceControls( {
+interface ControlsProps {
+	clientId: string;
+	/** Blocks of the pattern. */
+	patternBlocks: Block[];
+	/** Blocks of the instance. */
+	blocks: Block[];
+	attributes: BlockAttributes;
+	setAttributes: ReusableBlockEditProps[ 'setAttributes' ];
+}
+
+function Controls( {
 	clientId,
 	patternBlocks,
 	blocks,
 	attributes: { options: values, slots },
 	setAttributes,
-}: {
-	clientId: string;
-	patternBlocks: Block[];
-	blocks: Block[];
-	attributes: BlockAttributes;
-	setAttributes: ReusableBlockEditProps[ 'setAttributes' ];
-} ) {
-	const { selectBlock } = useDispatch( blockEditorStore );
+}: ControlsProps ) {
+	const registry = useRegistry();
+	const { selectBlock, updateBlockAttributes } =
+		useDispatch( blockEditorStore );
 	const dropdownMenuProps = useToolsPanelDropdownMenuProps();
-	// An instance in a slot has its own options. They must not mix with the ones of the
-	// pattern around it, which also shows its controls while something in it is selected.
-	const isInspected = useSelect(
+	const { parentSlotName, sharedOptions } = useSelect(
 		( select ) => {
-			const { getSelectedBlockClientId, getParentSectionBlock } = unlock(
-				select( blockEditorStore )
-			);
-			const selected = getSelectedBlockClientId();
-			return (
-				selected === clientId ||
-				getParentSectionBlock( selected ) === clientId
-			);
+			const parentSlot = getParentSlot( select, clientId );
+			return {
+				parentSlotName: parentSlot?.name,
+				sharedOptions: parentSlot?.sharedOptions,
+			};
 		},
 		[ clientId ]
 	);
-	const options = useMemo(
-		() => getPatternOptions( patternBlocks ),
-		[ patternBlocks ]
-	);
-	const lostSlots = useMemo( () => {
+	const { sharingSlots, lostSlots } = useMemo( () => {
+		const instanceSlots = parseSlots( slots );
 		const patternSlots = getSlots( patternBlocks );
-		return Object.entries( parseSlots( slots ) )
-			.filter(
-				( [ name, slotBlocks ] ) =>
-					slotBlocks.length && ! patternSlots[ name ]
-			)
-			.map( ( [ name ] ) => name );
+		return {
+			sharingSlots: getSharingSlots( patternBlocks, instanceSlots ),
+			lostSlots: Object.entries( instanceSlots )
+				.filter(
+					( [ name, slotBlocks ] ) =>
+						slotBlocks.length && ! patternSlots[ name ]
+				)
+				.map( ( [ name ] ) => name ),
+		};
 	}, [ patternBlocks, slots ] );
+	const refs = useMemo(
+		() => [ ...new Set( sharingSlots.flatMap( ( slot ) => slot.refs ) ) ],
+		[ sharingSlots ]
+	);
+	const records = useSelect(
+		( select ) => refs.map( ( ref ) => getPatternRecord( select, ref ) ),
+		[ refs ]
+	);
+	const options = useMemo(
+		() =>
+			addSharedOptions(
+				getPatternOptions( patternBlocks ),
+				sharingSlots,
+				new Map(
+					refs.map( ( ref, index ) => [
+						ref,
+						getRecordBlocks( records[ index ] ),
+					] )
+				)
+			),
+		[ patternBlocks, sharingSlots, refs, records ]
+	);
+	const isShared = ( { name }: PatternOption ) =>
+		!! sharedOptions && name in sharedOptions;
 
 	const notices = [
 		...lostSlots.map( ( name ) =>
@@ -229,7 +264,7 @@ export default function PatternInstanceControls( {
 		),
 	];
 
-	if ( ! isInspected || ( ! options.length && ! notices.length ) ) {
+	if ( ! options.length && ! notices.length ) {
 		return null;
 	}
 
@@ -237,9 +272,21 @@ export default function PatternInstanceControls( {
 		// An option can replace or remove the selected block inside of the pattern.
 		selectBlock( clientId, null );
 
+		if ( isShared( option ) ) {
+			const { select } = registry;
+			const ownerId = getOptionOwner( select, clientId, option.name );
+			const owner = select( blockEditorStore ).getBlockAttributes(
+				ownerId
+			) as BlockAttributes | null;
+			updateBlockAttributes( ownerId, {
+				options: { ...owner?.options, [ option.name ]: value },
+			} );
+			return;
+		}
+
 		const { [ option.name ]: previous, ...next } = values ?? {};
 		// The default is not stored, so that the pattern can change it.
-		if ( value !== option.choices[ 0 ].value ) {
+		if ( value !== getOptionValue( option ) ) {
 			next[ option.name ] = value;
 		}
 		setAttributes( {
@@ -273,15 +320,22 @@ export default function PatternInstanceControls( {
 					dropdownMenuProps={ dropdownMenuProps }
 				>
 					{ options.map( ( option ) => {
-						const value = getOptionValue( option, values );
-						const defaultValue = option.choices[ 0 ].value;
+						const shared = isShared( option );
+						const value = getOptionValue(
+							option,
+							shared ? sharedOptions : values
+						);
+						const defaultValue = getOptionValue( option );
 						return (
 							<ToolsPanelItem
 								key={ option.name }
 								label={ option.label }
 								panelId={ clientId }
 								isShownByDefault
-								hasValue={ () => value !== defaultValue }
+								// The instance around it can reset a shared one.
+								hasValue={ () =>
+									! shared && value !== defaultValue
+								}
 								onDeselect={ () =>
 									setOption( option, defaultValue )
 								}
@@ -289,6 +343,17 @@ export default function PatternInstanceControls( {
 								<OptionControl
 									option={ option }
 									value={ value }
+									description={
+										shared
+											? sprintf(
+													/* translators: %s: Name of an area in a pattern, for example "Members". */
+													__(
+														'The same for everything in “%s”.'
+													),
+													parentSlotName!
+												)
+											: undefined
+									}
 									onChange={ ( next ) =>
 										setOption( option, next )
 									}
@@ -300,4 +365,35 @@ export default function PatternInstanceControls( {
 			) }
 		</InspectorControls>
 	);
+}
+
+/**
+ * The options of a pattern instance, and notices about blocks that the pattern has no
+ * place for anymore, and about slots with too few or too many items.
+ *
+ * @param props               Component props.
+ * @param props.clientId      Client ID of the instance.
+ * @param props.patternBlocks Blocks of the pattern.
+ * @param props.blocks        Blocks of the instance.
+ * @param props.attributes    Attributes of the instance.
+ * @param props.setAttributes Sets attributes of the instance.
+ */
+export default function PatternInstanceControls( props: ControlsProps ) {
+	const { clientId } = props;
+	// An instance in a slot has its own options. They must not mix with the ones of the
+	// pattern around it, which also shows its controls while something in it is selected.
+	const isInspected = useSelect(
+		( select ) => {
+			const { getSelectedBlockClientId, getParentSectionBlock } = unlock(
+				select( blockEditorStore )
+			);
+			const selected = getSelectedBlockClientId();
+			return (
+				selected === clientId ||
+				getParentSectionBlock( selected ) === clientId
+			);
+		},
+		[ clientId ]
+	);
+	return isInspected ? <Controls { ...props } /> : null;
 }

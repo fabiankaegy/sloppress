@@ -227,6 +227,22 @@ describe( 'pattern slots', () => {
 			expect( ids() ).toHaveLength( 0 );
 		} );
 
+		it( 'can be empty if it is optional, but not between that and the minimum', () => {
+			const { ids, removeBlocks } = loadItems( 2, {
+				min: 2,
+				optional: true,
+			} );
+			removeBlocks( ids()[ 0 ] );
+			expect( ids() ).toHaveLength( 2 );
+			expect(
+				registry.select( noticesStore ).getNotices()
+			).toMatchObject( [
+				{ content: '“Slot” needs at least 2 items, or none.' },
+			] );
+			removeBlocks( ids() );
+			expect( ids() ).toHaveLength( 0 );
+		} );
+
 		it( 'adds all blocks or none', () => {
 			const { ids, insert, duplicateBlocks, area } = loadItems( 2, {
 				max: 3,

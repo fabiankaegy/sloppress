@@ -11,7 +11,10 @@
  * - A slot is a container that instances fill with their own blocks. What the
  *   pattern has in the container is the default. Slots go by their own name, or the
  *   block's. The type `free` is for any blocks. The type `repeat` is for items of the
- *   same kind, between `min` and `max` of them.
+ *   same kind, between `min` and `max` of them. An `optional` slot that is empty does
+ *   not show at all.
+ * - A slot can set options for the synced patterns in it, with their names in its
+ *   `sharedOptions`. The instance stores the choice like the ones of its own options.
  *
  * Only the editor enforces what a slot accepts. A pattern can change that later, and
  * blocks that someone added must not disappear from the site then.
@@ -45,7 +48,7 @@ function wp_get_pattern_options( $blocks, $options = array() ) {
 		}
 
 		// Blocks in a slot belong to the instance, once it has its own.
-		if ( null === _wp_get_pattern_slot_name( $block ) ) {
+		if ( ! _wp_get_pattern_slot( $block ) ) {
 			$options = wp_get_pattern_options( $block['innerBlocks'], $options );
 		}
 	}
@@ -71,7 +74,7 @@ function wp_apply_pattern_instance( $blocks, $values, $slots ) {
 			: (string) array_key_first( $option['choices'] );
 	}
 
-	return array_values( _wp_apply_pattern_instance( $blocks, $chosen, $slots ) );
+	return array_values( _wp_apply_pattern_instance( $blocks, $chosen, $slots, $values ) );
 }
 
 /**
@@ -82,9 +85,10 @@ function wp_apply_pattern_instance( $blocks, $values, $slots ) {
  * @param array[]  $blocks Parsed blocks.
  * @param string[] $chosen Values by option name.
  * @param array[]  $slots  Parsed blocks by slot name.
+ * @param string[] $values What the instance stores, which has the shared options too.
  * @return array[] Parsed blocks with their previous keys, without the hidden ones.
  */
-function _wp_apply_pattern_instance( $blocks, $chosen, $slots ) {
+function _wp_apply_pattern_instance( $blocks, $chosen, $slots, $values ) {
 	foreach ( $blocks as $key => $block ) {
 		$block = _wp_apply_pattern_options( $block, $chosen );
 		if ( null === $block ) {
@@ -92,9 +96,9 @@ function _wp_apply_pattern_instance( $blocks, $chosen, $slots ) {
 			continue;
 		}
 
-		$slot_name = _wp_get_pattern_slot_name( $block );
-		if ( null === $slot_name ) {
-			$inner_blocks = _wp_apply_pattern_instance( $block['innerBlocks'], $chosen, $slots );
+		$slot = _wp_get_pattern_slot( $block );
+		if ( ! $slot ) {
+			$inner_blocks = _wp_apply_pattern_instance( $block['innerBlocks'], $chosen, $slots, $values );
 			$index        = 0;
 
 			// Remove the positions of hidden blocks.
@@ -107,11 +111,68 @@ function _wp_apply_pattern_instance( $blocks, $chosen, $slots ) {
 				)
 			);
 			$block['innerBlocks']  = array_values( $inner_blocks );
-		} elseif ( isset( $slots[ $slot_name ] ) ) {
-			$block = _wp_fill_pattern_slot( $block, $slots[ $slot_name ] );
+		} else {
+			$inner_blocks = $slots[ $slot['name'] ] ?? $block['innerBlocks'];
+			if ( ! $inner_blocks && ! empty( $slot['optional'] ) ) {
+				unset( $blocks[ $key ] );
+				continue;
+			}
+
+			$shared = array();
+			foreach ( array_filter( (array) ( $slot['sharedOptions'] ?? array() ), 'is_string' ) as $name ) {
+				// By default, all of them are like the first one that the pattern has.
+				$shared[ $name ] = $chosen[ $name ] ?? $values[ $name ] ?? _wp_get_first_pattern_choice( $block['innerBlocks'], $name );
+			}
+			if ( $shared ) {
+				$inner_blocks = _wp_share_pattern_options( $inner_blocks, $shared );
+			}
+			if ( $inner_blocks !== $block['innerBlocks'] ) {
+				$block = _wp_fill_pattern_slot( $block, $inner_blocks );
+			}
 		}
 
 		$blocks[ $key ] = $block;
+	}
+
+	return $blocks;
+}
+
+/**
+ * Gets the choice that the first synced pattern in some blocks has.
+ *
+ * @access private
+ *
+ * @param array[] $blocks Parsed blocks.
+ * @param string  $name   Name of the option.
+ * @return string|null Value of the choice, or null for the default of the pattern.
+ */
+function _wp_get_first_pattern_choice( $blocks, $name ) {
+	foreach ( $blocks as $block ) {
+		if ( 'core/block' === $block['blockName'] ) {
+			return $block['attrs']['options'][ $name ] ?? null;
+		}
+	}
+
+	return null;
+}
+
+/**
+ * Sets options for the synced patterns in a slot.
+ *
+ * @access private
+ *
+ * @param array[] $blocks Parsed blocks of the slot.
+ * @param array   $shared Values by option name. Null means the default of the pattern.
+ * @return array[] Parsed blocks.
+ */
+function _wp_share_pattern_options( $blocks, $shared ) {
+	foreach ( $blocks as &$block ) {
+		if ( 'core/block' === $block['blockName'] ) {
+			// What it has in its own slots is up to its pattern.
+			$block['attrs']['options'] = $shared + (array) ( $block['attrs']['options'] ?? array() );
+		} else {
+			$block['innerBlocks'] = _wp_share_pattern_options( $block['innerBlocks'], $shared );
+		}
 	}
 
 	return $blocks;
@@ -366,16 +427,16 @@ function _wp_get_block_pattern_options( $block ) {
 }
 
 /**
- * Gets the name of the slot that a block is, if it is one.
+ * Gets the slot that a block is, if it is one.
  *
  * Other types than these two are not supported, and leave the block closed.
  *
  * @access private
  *
  * @param array $block Parsed block.
- * @return string|null Name of the slot, or null.
+ * @return array|null What the pattern defines about the slot, always with its `name`, or null.
  */
-function _wp_get_pattern_slot_name( $block ) {
+function _wp_get_pattern_slot( $block ) {
 	$metadata = $block['attrs']['metadata'] ?? array();
 	$slot     = $metadata['slot'] ?? null;
 	if ( ! is_array( $slot ) || ! in_array( $slot['type'] ?? null, array( 'free', 'repeat' ), true ) ) {
@@ -385,7 +446,7 @@ function _wp_get_pattern_slot_name( $block ) {
 	$name = $slot['name'] ?? '';
 	$name = $name ? $name : ( $metadata['name'] ?? '' );
 
-	return $name ? $name : null;
+	return $name ? array( 'name' => $name ) + $slot : null;
 }
 
 /**
