@@ -234,6 +234,22 @@ export const cycleDeep = () => {
 	a.b = b;
 	return <Same a={ a } b={ b.a } />;
 };
+const bytes = Uint8Array.of( 0, 200, 10, 255 );
+export const binary = () => (
+	<Show
+		a={ bytes }
+		b={ bytes.subarray( 1, 3 ) }
+		c={ bytes.buffer }
+		d={ new DataView( bytes.buffer, 1, 2 ) }
+		e={ [ Int8Array.of( -1 ), Uint8ClampedArray.of( 300 ), Int16Array.of( -2 ), Uint16Array.of( 3 ), Int32Array.of( -4 ), Uint32Array.of( 5 ) ] }
+		f={ [ Float32Array.of( 0.5 ), Float64Array.of( 0.1, NaN, -0 ), BigInt64Array.of( -5n ), BigUint64Array.of( 6n ), Float16Array.of( 1.5 ) ] }
+		g={ bytes }
+		h={ new Uint8Array() }
+	>
+		{ Uint8Array.of( 1, 2 ) }
+		é
+	</Show>
+);
 export const cycleMap = () => {
 	const m = new Map();
 	const o = { m, n: 1 };

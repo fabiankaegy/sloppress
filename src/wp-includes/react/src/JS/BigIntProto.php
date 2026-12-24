@@ -41,7 +41,7 @@ final class BigIntProto extends Builtin {
 		if ( $radix < 2 || $radix > 36 ) {
 			Rt::fail( 'RangeError', 'toString() radix must be between 2 and 36' );
 		}
-		return 10 === $radix ? $value->digits : gmp_strval( $value->gmp(), $radix );
+		return $value->in_radix( $radix );
 	}
 
 	public static function toLocaleString( mixed $self, mixed $locales = null, mixed $options = null ): string {

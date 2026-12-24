@@ -1,0 +1,10 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "react-demo/waveform",
+	"title": "React waveform",
+	"category": "widgets",
+	"component": "file:./view.jsx",
+	"editorScript": "react-demo-editor",
+	"style": "react-react-demo-blocks"
+}

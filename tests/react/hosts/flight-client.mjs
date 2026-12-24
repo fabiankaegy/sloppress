@@ -17,7 +17,7 @@ const moduleMap = new Proxy( {}, { get: ( _, id ) => names( id ) } );
 async function render( rows ) {
 	const input = new PassThrough();
 	const value = createFromNodeStream( input, { moduleMap, serverModuleMap: null, moduleLoading: null } );
-	input.end( rows );
+	input.end( Buffer.from( rows, 'latin1' ) );
 	await new Promise( ( resolve ) => setTimeout( resolve, 2 ) );
 	return new Promise( ( resolve ) => {
 		const errors = [];

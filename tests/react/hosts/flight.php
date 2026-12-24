@@ -38,7 +38,7 @@ foreach ( cases( $argv[1] ) as $name => $make ) {
 	print_case(
 		array(
 			'name'   => $name,
-			'rows'   => $rows,
+			'rows'   => mb_convert_encoding( $rows, 'UTF-8', 'ISO-8859-1' ), // One character for each byte.
 			'errors' => implode( "\n", $errors ),
 		)
 	);

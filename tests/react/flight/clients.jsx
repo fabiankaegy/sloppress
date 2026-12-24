@@ -30,6 +30,9 @@ function show( v ) {
 	if ( typeof v === 'function' ) return 'function';
 	if ( typeof v === 'number' ) return Object.is( v, -0 ) ? '-0' : String( v );
 	if ( typeof v !== 'object' ) return JSON.stringify( v );
+	if ( v instanceof ArrayBuffer ) return 'ArrayBuffer ' + show( new Uint8Array( v ) );
+	if ( v instanceof DataView ) return 'DataView ' + show( v.buffer.slice( v.byteOffset, v.byteOffset + v.byteLength ) );
+	if ( ArrayBuffer.isView( v ) ) return v.constructor.name + ' ' + show( [ ...v ] );
 	if ( v instanceof Date ) return 'Date ' + v.getTime();
 	if ( v instanceof Map ) return 'Map ' + show( [ ...v ] );
 	if ( v instanceof Set ) return 'Set ' + show( [ ...v ] );

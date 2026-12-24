@@ -206,7 +206,8 @@ final class App {
 	private function data(): string {
 		$code = '';
 		if ( '' !== $this->rows ) {
-			$code       = '(self.' . self::ROWS . '||=[]).push(' . self::literal( $this->rows ) . ');';
+			$rows       = self::portable( $this->rows );
+			$code       = '(self.' . self::ROWS . '||=[]).push(' . ( is_array( $rows ) ? "[\"$rows[0]\"]" : self::literal( $rows ) ) . ');';
 			$this->rows = '';
 		}
 		if ( ! $this->is_ended && $this->flight->is_closed() ) {
@@ -214,6 +215,15 @@ final class App {
 			$code          .= '(self.' . self::ROWS . '||=[]).push(0);';
 		}
 		return '' === $code ? '' : $this->html->resources->script . ">$code</script>";
+	}
+
+	/**
+	 * Prepares rows for a page, which can only have text. Rows with typed arrays become an array with Base64.
+	 *
+	 * @return string|array{0: string}
+	 */
+	public static function portable( string $rows ): string|array {
+		return mb_check_encoding( $rows, 'UTF-8' ) ? $rows : array( base64_encode( $rows ) );
 	}
 
 	/** Writes text as JavaScript or JSON that can be inside of a `<script>`. */

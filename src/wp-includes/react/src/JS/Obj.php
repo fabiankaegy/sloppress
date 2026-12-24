@@ -71,7 +71,7 @@ class Obj {
 		if ( null === $own || $own instanceof Accessor ) {
 			$object = $this;
 			while ( $object ) {
-				if ( $object instanceof Proxy || $object instanceof TypedArray ) {
+				if ( $object !== $this && ( $object instanceof Proxy || $object instanceof TypedArray ) ) {
 					$object->set( $key, $value, $this );
 					return;
 				}

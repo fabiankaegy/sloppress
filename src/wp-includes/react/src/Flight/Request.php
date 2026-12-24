@@ -712,6 +712,12 @@ final class Request {
 		if ( $value instanceof Err ) {
 			return '"$Z"';
 		}
+		$bytes = Bytes::encode( $value );
+		if ( $bytes ) {
+			$id          = dechex( $this->next_id++ );
+			$this->rows .= "$id:$bytes[0]" . dechex( strlen( $bytes[1] ) ) . ",$bytes[1]";
+			return "\"\$$id\"";
+		}
 		if ( $value instanceof DateObj ) {
 			return self::date( $value );
 		}

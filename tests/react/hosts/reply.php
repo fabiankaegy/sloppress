@@ -2,7 +2,7 @@
 /** Decodes arguments of server functions, encodes and decodes them again, and tries what an attacker could send. */
 
 use WordPress\React\Flight\{Reply, ReplyEncoder, ServerReference};
-use WordPress\React\JS\{Arr, BigInt, DateObj, File, FormData, Func, Json, MapObj, Nil, Obj, Promise, Rt, SetObj};
+use WordPress\React\JS\{Arr, BigInt, BlobProto, Buffer, DataViewObj, DateObj, File, FormData, Func, Json, MapObj, Nil, Obj, Promise, Rt, SetObj, TypedArray};
 
 require __DIR__ . '/host.php';
 
@@ -24,7 +24,9 @@ function show( mixed $value ): string {
 		$value instanceof MapObj => 'Map [' . $all( iterator_to_array( $value->entries() ) ) . ']',
 		$value instanceof SetObj => 'Set [' . $all( iterator_to_array( $value->entries() ) ) . ']',
 		$value instanceof FormData => 'FormData [' . $all( array_map( static fn ( array $entry ): Arr => new Arr( $entry ), $value->entries ) ) . ']',
-		$value instanceof File => "File $value->name $value->type " . file_get_contents( $value->path ),
+		$value instanceof File => "File $value->name $value->type " . $value->content(),
+		$value instanceof Buffer, $value instanceof DataViewObj => $value->className() . ' ' . show( TypedArray::of( 'Uint8', BlobProto::bytesOf( $value ) ) ),
+		$value instanceof TypedArray => $value->className() . ' [' . $all( $value->items() ) . ']',
 		$value instanceof Arr => '[' . $all( $value->list ) . ']',
 		$value instanceof Obj => '{' . implode( ',', array_map( static fn ( string $key ): string => "$key:" . show( $value->get( $key ) ), $value->keys() ) ) . '}',
 	};
@@ -35,7 +37,7 @@ $field = static function ( array $field ) use ( &$files ): array {
 	[ $name, $value ] = $field;
 	if ( is_array( $value ) ) {
 		$files[] = $path = tempnam( sys_get_temp_dir(), 'reply' );
-		file_put_contents( $path, $value['content'] );
+		file_put_contents( $path, base64_decode( $value['content'] ) );
 		$value = new File( $path, $value['type'], $value['name'] );
 	}
 	return array( (string) $name, $value );
@@ -64,14 +66,18 @@ $attacks = array(
 	'no function'               => array( '["$h1"]', '{"id":["a#act"],"bound":null}' ),
 	'broken JSON'               => array( '[' ),
 	'a missing part'            => array( '["$5"]' ),
-	'an unknown type'           => array( '["$o5"]' ),
+	'an unknown type'           => array( '["$j5"]' ),
+	'bytes that are missing'    => array( '["$o5"]' ),
+	'bytes that are JSON'       => array( '["$o1"]', '[1]' ),
+	'an incomplete typed array' => array( '["$g1"]', new File( null, '', 'blob', 'abc' ) ),
+	'bytes as a value'          => array( '["$o1","$1"]', new File( null, '', 'blob', '1' ) ),
 	'bound that is not a list'  => array( '["$h1"]', '{"id":"a#act","bound":{"length":5}}' ),
 	'too deep'                  => array( str_repeat( '[', 600 ) . str_repeat( ']', 600 ) ),
 	'arguments that are no list' => array( '{"length":1}' ),
 	'a promise of an attacker'  => array( '[{"then":"$h1"}]', $function ),
 );
 foreach ( $attacks as $name => $parts ) {
-	$fields = array_map( static fn ( int $id, string $part ): array => array( (string) $id, $part ), array_keys( $parts ), $parts );
+	$fields = array_map( static fn ( int $id, string|File $part ): array => array( (string) $id, $part ), array_keys( $parts ), $parts );
 	try {
 		$shown = show( Reply::decode( new FormData( $fields ) ) );
 		// A function that `await` would call is removed.

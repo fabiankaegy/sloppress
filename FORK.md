@@ -98,6 +98,8 @@ PHP 8.4 renders React 19 components to HTML that React hydrates, and runs React 
 - **CI:** Uses PHP 8.4.
 - **JavaScript:** `JS/` follows the specification, because libraries depend on details such as property descriptors and iterators. `tests/react/test262.mjs` runs the official tests of the language and shows what is missing. Compare its numbers before and after a change to `JS/` or the compiler.
 - **Languages:** `JS/Intl/` has all of `Intl`, with the ICU data of PHP's intl extension. The text has to be the same as in browsers, so compare with Chromium and not only with Node.js. `English.php` is for servers without the extension.
+- **Bytes:** An `ArrayBuffer` is a string of PHP in `JS/Buffer.php`, and typed arrays read it with `unpack()`. A page can only have text, so rows with bytes are in it as Base64.
+- **`BigInt`:** `BigMath.php` calculates on servers without PHP's GMP extension, such as the one in CI. Test a change with and without it: `PHP="php -d disable_functions=gmp_init" npm run test:react`.
 - **Tests:** `tests/react/` compares with React, `tests/phpunit/tests/react/` and `tests/e2e/specs/react-server.test.js` test WordPress.
 
 ### React components for blocks

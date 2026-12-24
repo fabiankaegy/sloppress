@@ -181,7 +181,7 @@ final class ArrayProto extends Builtin {
 	// `Array.prototype`
 
 	private static function length( Obj $self ): int {
-		return $self instanceof Arr ? $self->length() : Rt::length( $self->get( 'length' ) );
+		return $self instanceof Arr || $self instanceof TypedArray ? $self->length() : Rt::length( $self->get( 'length' ) );
 	}
 
 	public static function callback( mixed $callback ): \Closure {
@@ -194,12 +194,17 @@ final class ArrayProto extends Builtin {
 		return static fn ( $self, ...$arguments ) => Rt::call( $callback, $self, ...$arguments );
 	}
 
+	/** Whether it has an item. A typed array never has holes, and has `undefined` where its buffer became too small. */
+	private static function hasItem( Obj $self, int $index ): bool {
+		return $self instanceof TypedArray || $self->has( $index );
+	}
+
 	/** Goes through the items, without holes. */
 	private static function each( Obj $self, int $length ): \Generator {
 		for ( $index = 0; $index < $length; $index++ ) {
 			if ( $self instanceof Arr && isset( $self->list[ $index ] ) ) {
 				yield $index => $self->list[ $index ];
-			} elseif ( $self->has( $index ) ) {
+			} elseif ( self::hasItem( $self, $index ) ) {
 				yield $index => $self->get( $index );
 			}
 		}
@@ -596,7 +601,7 @@ final class ArrayProto extends Builtin {
 		$result = $initial[0] ?? null;
 		for ( $step = 0; $step < $length; $step++ ) {
 			$index = $backwards ? $length - 1 - $step : $step;
-			if ( ! $self->has( $index ) ) {
+			if ( ! self::hasItem( $self, $index ) ) {
 				continue;
 			}
 			$value = $self->get( $index );
@@ -676,7 +681,7 @@ final class ArrayProto extends Builtin {
 	}
 
 	/** @param list<mixed> $items */
-	private static function sorted( array $items, ?\Closure $compare ): array {
+	public static function sorted( array $items, ?\Closure $compare ): array {
 		$defined = array_values( array_filter( $items, static fn ( mixed $item ): bool => null !== $item ) );
 		if ( $compare ) {
 			usort(

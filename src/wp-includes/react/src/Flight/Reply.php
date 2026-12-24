@@ -26,6 +26,9 @@ final class Reply {
 	/** @var array<int, mixed> The parts that are decoded, or that are being decoded. */
 	private array $values = array();
 
+	/** @var array<int, string> The bytes of files that are typed arrays. */
+	private array $contents = array();
+
 	/** The part that is being decoded. */
 	private int $current = 0;
 
@@ -199,6 +202,16 @@ final class Reply {
 		return new FormData( $entries );
 	}
 
+	/** Reads a buffer or a typed array, which React sends as a file. */
+	private function bytes( string $tag, int $id ): Obj {
+		$file = $this->parts[ $id ] ?? null;
+		if ( ! $file instanceof File ) {
+			self::invalid( 'A file is missing.' );
+		}
+		// PHP copies a string only when it changes, so the same file can be there many times.
+		return Bytes::decode( $tag, $this->contents[ $id ] ??= $file->content() );
+	}
+
 	/** Remembers how large an object is. */
 	private function sized( Obj $object, int $size ): Obj {
 		if ( $size > self::MAX_SIZE ) {
@@ -304,8 +317,11 @@ final class Reply {
 			case 'n':
 				return strlen( $rest ) <= 300 && preg_match( '/^-?\d+$/D', $rest ) ? new BigInt( $rest ) : self::invalid( 'A BigInt is not valid.' );
 		}
+		if ( Bytes::is_tag( $value[1] ?? '' ) ) {
+			return $this->bytes( $value[1], self::id( $rest ) );
+		}
 		if ( ! ctype_xdigit( $value[1] ?? '' ) ) {
-			self::invalid( 'Streams and binary arrays are not supported as arguments of server functions. Send a file or a string.' );
+			self::invalid( 'Streams are not supported as arguments of server functions. Send a file or a string.' );
 		}
 		$value = $this->outlined( substr( $value, 1 ) );
 		return 'then' === $key && $value instanceof Func ? Nil::Null : $value;

@@ -34,11 +34,21 @@ final class Realm {
 	/** @var array<string, class-string<Builtin>> */
 	private const CLASSES = array(
 		'Array'                => ArrayProto::class,
+		'ArrayBuffer'          => ArrayBufferProto::class,
 		'BigInt'               => BigIntProto::class,
+		'BigInt64Array'        => TypedArrayType::class,
+		'BigUint64Array'       => TypedArrayType::class,
 		'Boolean'              => BooleanProto::class,
+		'DataView'             => DataViewProto::class,
 		'Date'                 => DateProto::class,
 		'FinalizationRegistry' => FinalizationRegistryProto::class,
+		'Float16Array'         => TypedArrayType::class,
+		'Float32Array'         => TypedArrayType::class,
+		'Float64Array'         => TypedArrayType::class,
 		'Function'             => FunctionProto::class,
+		'Int16Array'           => TypedArrayType::class,
+		'Int32Array'           => TypedArrayType::class,
+		'Int8Array'            => TypedArrayType::class,
 		'Iterator'             => IteratorProto::class,
 		'Map'                  => MapProto::class,
 		'Number'               => NumberProto::class,
@@ -49,6 +59,10 @@ final class Realm {
 		'Set'                  => SetProto::class,
 		'String'               => StringProto::class,
 		'Symbol'               => SymbolProto::class,
+		'Uint16Array'          => TypedArrayType::class,
+		'Uint32Array'          => TypedArrayType::class,
+		'Uint8Array'           => Uint8ArrayProto::class,
+		'Uint8ClampedArray'    => TypedArrayType::class,
 		'WeakMap'              => WeakMapProto::class,
 		'WeakRef'              => WeakRefProto::class,
 		'WeakSet'              => WeakSetProto::class,
@@ -144,6 +158,7 @@ final class Realm {
 		$parent = match ( true ) {
 			'Object' === $name => null,
 			isset( ErrorProto::TYPES[ $name ] ) && 'Error' !== $name => self::prototype( 'Error' ),
+			defined( "$class::PARENT" ) => self::prototype( $class::PARENT ),
 			default => self::$object ??= self::object(),
 		};
 		$is_error = ErrorProto::class === $class;
@@ -174,7 +189,11 @@ final class Realm {
 
 	/** @return class-string<Builtin>|null */
 	private static function classOf( string $name ): ?string {
-		return self::CLASSES[ $name ] ?? Intl::CLASSES[ $name ] ?? ( isset( ErrorProto::TYPES[ $name ] ) ? ErrorProto::class : Web::classOf( $name ) );
+		return self::CLASSES[ $name ] ?? Intl::CLASSES[ $name ] ?? match ( true ) {
+			isset( ErrorProto::TYPES[ $name ] ) => ErrorProto::class,
+			'TypedArray' === $name => TypedArrayProto::class,
+			default => Web::classOf( $name ),
+		};
 	}
 
 	/** Returns something that the language has, even if code replaced the global variable. */
@@ -232,6 +251,9 @@ final class Realm {
 		if ( $is_error && 'Error' !== $name ) {
 			$function->proto = self::intrinsic( 'Error' );
 			return $function;
+		}
+		if ( defined( "$class_name::PARENT" ) ) {
+			$function->proto = self::intrinsic( $class_name::PARENT );
 		}
 		foreach ( $class_name::STATIC_METHODS as $method => $arguments ) {
 			$function->define( $method, new Func( $class_name::$method( ... ), $method, $arguments, is_arrow: true ), Obj::NOT_ENUMERABLE );
