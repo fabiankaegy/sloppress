@@ -90,7 +90,7 @@ function HeaderContent< Item >( {
 	data: Item;
 	fields: NormalizedField< Item >[];
 	label: string | undefined;
-	description: string | undefined;
+	description: FieldLayoutProps< Item >[ 'field' ][ 'description' ];
 	layout: NormalizedCardLayout;
 	isOpen: boolean;
 	touched: boolean;
@@ -395,6 +395,8 @@ export default function FormCardField< Item >( {
 				<CollapsibleCard.Content
 					ref={ contentRef }
 					onFocus={ handleContentFocus }
+					// A field with a problem has to be visible to get the focus.
+					onInvalidCapture={ () => setIsOpen( true ) }
 				>
 					{ bodyContent }
 				</CollapsibleCard.Content>

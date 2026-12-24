@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { BaseControlProps } from '../base-control/types';
 
 export type ContentEditableControlProps = Pick<
@@ -27,4 +28,8 @@ export type ContentEditableControlProps = Pick<
 	 * when the element is empty.
 	 */
 	placeholder?: string;
+	/**
+	 * A toolbar to show above the editable element, inside of its border.
+	 */
+	toolbar?: ReactNode;
 };

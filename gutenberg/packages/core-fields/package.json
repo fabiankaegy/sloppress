@@ -35,6 +35,10 @@
 			"types": "./build-types/attachment/index.d.ts",
 			"import": "./build-module/attachment/index.mjs"
 		},
+		"./controls": {
+			"types": "./build-types/controls/index.d.ts",
+			"import": "./build-module/controls/index.mjs"
+		},
 		"./page": {
 			"types": "./build-types/page/index.d.ts",
 			"import": "./build-module/page/index.mjs"
@@ -63,6 +67,7 @@
 	},
 	"wpScriptModuleExports": {
 		"./attachment": "./build-module/attachment/index.mjs",
+		"./controls": "./build-module/controls/index.mjs",
 		"./page": "./build-module/page/index.mjs",
 		"./post_type_supports": "./build-module/post_type_supports/index.mjs",
 		"./root_site": "./build-module/root_site/index.mjs",
@@ -86,12 +91,15 @@
 	],
 	"dependencies": {
 		"@wordpress/a11y": "file:../a11y",
+		"@wordpress/block-editor": "file:../block-editor",
 		"@wordpress/components": "file:../components",
 		"@wordpress/compose": "file:../compose",
 		"@wordpress/core-data": "file:../core-data",
 		"@wordpress/data": "file:../data",
 		"@wordpress/dataviews": "file:../dataviews",
 		"@wordpress/date": "file:../date",
+		"@wordpress/dom": "file:../dom",
+		"@wordpress/editor": "file:../editor",
 		"@wordpress/element": "file:../element",
 		"@wordpress/hooks": "file:../hooks",
 		"@wordpress/html-entities": "file:../html-entities",
@@ -109,6 +117,7 @@
 	},
 	"devDependencies": {
 		"@testing-library/react": "^16.3.3",
+		"@testing-library/user-event": "^14.6.13",
 		"vitest": "^5.1.1"
 	},
 	"peerDependencies": {

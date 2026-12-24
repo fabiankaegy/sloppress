@@ -16,5 +16,8 @@ export default function isValidMaxLength< Item >(
 		return true;
 	}
 
-	return String( value ).length <= field.isValid.maxLength.constraint;
+	return (
+		( Array.isArray( value ) ? value : String( value ) ).length <=
+		field.isValid.maxLength.constraint
+	);
 }

@@ -147,6 +147,10 @@ export default function FormDetailsField< Item >( {
 				ref={ contentRef }
 				className="dataforms-layouts-details__content"
 				onFocus={ handleContentFocus }
+				// A field with a problem has to be visible to get the focus.
+				onInvalidCapture={ () => {
+					detailsRef.current!.open = true;
+				} }
 			>
 				<DataFormLayout
 					data={ data }
