@@ -23,7 +23,7 @@ test.describe( 'Quick Edit page', () => {
 
 		await admin.visitAdminPage(
 			'edit.php',
-			`post_type=page&s=${ encodeURIComponent( title ) }`
+			`post_type=page&posts_list=classic&s=${ encodeURIComponent( title ) }`
 		);
 		const row = postRow( page, pageId );
 		await row.getByRole( 'link', { name: title, exact: true } ).hover();

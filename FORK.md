@@ -54,6 +54,19 @@ npx @wp-playground/cli@latest server --port=9500 --php=8.3 --mount-before-instal
 
 CI runs PHPUnit and the end-to-end tests on every pull request. Gutenberg's tests run locally with `npm run test:unit` and `npm run typecheck` in `gutenberg/`.
 
+## Extension points
+
+Every part of the admin and the editor that a plugin can change follows the same rules:
+
+- Each part has a stable name that is not translated. Where a test can check that, it fails when a part has none.
+- Plugins extend by name: register, update, unregister. They do not change the DOM. A component in a slot is only for a contribution that depends on unsaved changes in the editor, next to the `Plugin*` components that exist.
+- Before adding a registry, use one that WordPress has: `wp_register_entity_fields()` for columns, filters and form controls, `wp_register_entity_actions()` for actions, and the `get_entity_view_config_{$kind}_{$name}` filter with `merge()` for views, default columns and the layout of a form. A new registry looks like these.
+- PHP registers the data. A script module has only what needs JavaScript, by the same name. Blocks are registered in JavaScript, so what extends them is too, such as `registerInspectorControl()`.
+- A registration says where it belongs, such as a post type or a block, and shows nowhere else.
+- Names of plugins have a prefix, such as `my-plugin/approve`. Names that the database stores, such as post types and statuses, do not need one.
+- The plugin gives data or a control, and WordPress draws the rest. An error in one contribution does not break the screen.
+- The hooks of the classic screens keep working next to this.
+
 ## Upstream
 
 Never open pull requests, issues, or comments upstream automatically. To propose something from here, a person writes it up, opens it, and answers the review.
@@ -213,3 +226,37 @@ When upstream changes a file that is removed here, look whether the new files ne
 **JavaScript:** `block-editor/src/components/pattern-library/` has the grid, the tab, the modal, and the preview. `inserter/menu.tsx` uses them. The block editor cannot import from the packages above it, so `editor/src/components/provider/use-block-editor-settings.ts` passes in two private settings: `block-library/src/block/pattern-options-control.tsx` for the options, and `pattern-favorites.ts` for the favorites. The Site Editor keeps DataViews, where `layout.aspectRatio: 'auto'` gives cards their own height (`dataviews-layouts/grid/use-masonry.ts`). The rest is in `edit-site/src/components/page-patterns/` and `sidebar-navigation-screen-patterns/`, and the mark is in `core-fields/src/shared/title/pattern-view.tsx`.
 
 **Tests:** `tests/e2e/specs/pattern-library.test.js`, and `details.jsdom.test.ts`, `groups.jsdom.test.ts`, and `masonry.ts` in `block-editor/src/components/pattern-library/test/`.
+
+### Admin app: the list of posts and pages
+
+**Intent:** The lists of posts and pages open and react without page loads, in the same place and at the same URLs as the classic screens. Everything a plugin adds to the classic list still shows up: columns, row actions, bulk actions, notices and menu items. When the app cannot show a request, or the user prefers it, the classic list does.
+
+**How it works:** `edit.php` renders the `admin-app` page of the Gutenberg build in place of the list table. The page is a `@wordpress/boot` app whose routes are admin URLs, such as `/edit.php`. It handles clicks on links in the admin that lead to another of its screens. To open one, it requests the ordinary HTML of that URL, so the hooks of plugins run as usual, and applies what is different: scripts, styles, notices, body classes, the admin menu and the toolbar. Changes that scripts made to the page stay. It loads the page instead when a script could not work without that: an inline script that the page never ran, a script that waits for the page to load, or a module with an import that is not in the import map. A screen that was open before shows right away, and a new version from the server replaces it.
+
+Plugins extend the lists by name, as described under Extension points. A view that the URL of the classic list cannot express has its slug in the `view` argument. An action with the context `page-header` shows in the header of the screen, or in its menu when it is not primary. The hooks of the classic list also work, including to remove a column, a view or an action of core. A view that a plugin adds with a classic hook opens the classic list, because only the plugin knows what it shows.
+
+While the app starts, the browser shows a copy of how the screen looked the last time. The copies are in `localStorage`, for one user, session and version of the app, and the login page deletes them.
+
+Large sites get less work for the database: the list of pages is flat above 5,000 pages, only the date can be sorted by above 100,000 posts, and a taxonomy with more than 250 terms has no filter.
+
+- `src/wp-includes/admin-app.php`: the number of posts in each view, pages below their parent, and a fixed order for posts with the same date, in the REST API. The login page also deletes the copies here. The Gutenberg plugin has its own versions of the first two (`view_list` counts and `orderby_hierarchy`). When core gets them, delete these.
+- `src/wp-admin/includes/admin-app.php`: decides between the app and the classic list, and prepares the data that the app starts with. Two small branches in `src/wp-admin/edit.php` call it. The `use_admin_app_for_post_type` filter turns the app on or off for a post type.
+- `src/js/_enqueues/admin/admin-app-snapshot.js`: keeps and shows the copies of the screens.
+- `src/wp-admin/includes/class-wp-admin-app-posts-list-table.php`: runs the hooks of the list table to find what plugins add.
+- `src/wp-includes/class-wp-entity-actions-registry.php`: one more context for actions, `page-header`.
+- `gutenberg/routes/admin-post-list/`: the screen. It uses the view, the query and the quick edit panel of `gutenberg/routes/post-list/`.
+- `gutenberg/packages/boot/src/components/admin-app/`: requests screens and applies their documents to the page. `router.tsx` and `single-page.tsx` use it.
+- `gutenberg/packages/wp-build/templates/page-wp-admin.php.template`: a filter to render a page on a screen that is not its own.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminApp.php`, `tests/phpunit/tests/rest-api/adminAppLists.php`, `tests/e2e/specs/admin-app.test.js` with the example plugin `tests/e2e/assets/admin-app-extension.php`, the `test/` folders next to the JavaScript, and `router.browser.test.tsx` in boot. After a change to how screens open, also try it with a few large plugins, because their scripts are the hard part. The tests of the classic list open it with `posts_list=classic`. An upstream test that opens `edit.php` for posts or pages needs that argument as well.
+
+### DataViews and DataForm only render what changed
+
+**Intent:** Selecting, hovering, searching and typing in a large list or form stay fast. Each change is also an open Gutenberg pull request, and is its own commit here. When upstream merges one, take upstream's version.
+
+| Gutenberg pull request | Change | Tests |
+| --- | --- | --- |
+| gutenberg 88576 | Items keep their identity between renders. | `rendering.browser.test.tsx` in `gutenberg/packages/dataviews/src/dataviews/test/` |
+| gutenberg 88577 | Only the items that an interaction changes render. | The same, and `interaction-benchmark.browser.test.tsx` |
+| gutenberg 88579 | The items of the grid stay mounted when the number of columns changes. | The same |
+| gutenberg 88578 | Only the fields that an edit can affect render. | `rendering.jsdom.test.tsx` in `gutenberg/packages/dataviews/src/dataform/test/` |

@@ -8,11 +8,14 @@ import {
 } from '@wordpress/route';
 import { resolveSelect } from '@wordpress/data';
 import { store as coreStore } from '@wordpress/core-data';
+import { buildQueryString } from '@wordpress/url';
 import Root from '../root';
 import styles from '../root/style.module.scss';
 import ErrorBoundary from '../error-boundary';
 import type { Route, RouteConfig, RouteLoaderContext } from '../../store/types';
 import { unlock } from '../../lock-unlock';
+import { loadScreen } from '../admin-app/screens';
+import { getAdminAppSettings } from '../admin-app/settings';
 
 const {
 	createLazyRoute,
@@ -63,6 +66,11 @@ function createRouteFromDefinition( route: Route, parentRoute: AnyRoute ) {
 			}
 		},
 		loader: async ( opts: any ) => {
+			const adminScreen = await loadScreen(
+				opts.location.pathname + opts.location.searchStr,
+				! opts.preload
+			);
+
 			// Import route module here (lazy)
 			let routeConfig: RouteConfig = {};
 			if ( route.route_module ) {
@@ -73,6 +81,7 @@ function createRouteFromDefinition( route: Route, parentRoute: AnyRoute ) {
 			const context: RouteLoaderContext = {
 				params: opts.params || {},
 				search: opts.deps || {},
+				adminScreen,
 			};
 
 			const [ , loaderData, canvasData, titleData ] = await Promise.all( [
@@ -108,6 +117,7 @@ function createRouteFromDefinition( route: Route, parentRoute: AnyRoute ) {
 				stage,
 				title: titleData,
 				routeContentModule: route.content_module,
+				adminScreen,
 			};
 		},
 		loaderDeps: ( opts: any ) => opts.search,
@@ -203,8 +213,30 @@ export default function Router( {
 	rootComponent = Root,
 }: RouterProps ) {
 	const router = useMemo( () => {
-		const history = createPathHistory();
 		const routeTree = createRouteTree( routes, rootComponent );
+		const adminApp = getAdminAppSettings();
+
+		if ( adminApp ) {
+			// The routes are admin screens, so the app uses their URLs as they
+			// are: every value in the query is a string, as it is for PHP.
+			return createRouter( {
+				history: createBrowserHistory(),
+				basepath: adminApp.basePath,
+				routeTree,
+				parseSearch: ( search: string ) =>
+					Object.fromEntries( new URLSearchParams( search ) ),
+				stringifySearch: ( search: Record< string, unknown > ) => {
+					const query = buildQueryString( search );
+					return query ? `?${ query }` : '';
+				},
+				defaultPreload: 'intent',
+				// Loading a screen in advance does not run its scripts yet.
+				defaultPreloadStaleTime: 0,
+				defaultNotFoundComponent: NotFoundComponent,
+			} );
+		}
+
+		const history = createPathHistory();
 
 		return createRouter( {
 			history,

@@ -1156,11 +1156,11 @@ Whether the action is disabled.
 
 ### `context`
 
-The context the action is limited to: `list` for the lists of items. Without it, the action shows everywhere. DataViews does not filter the actions by context: the consumer does, before passing them.
+The context the action is limited to: `list` for the lists of items, `page-header` for the header of a screen that lists them. An action of a page header gets no items. Without it, the action shows everywhere. DataViews does not filter the actions by context: the consumer does, before passing them.
 
 -   Type: `string`
 -   Optional
--   One of: `list`
+-   One of: `list`, `page-header`
 
 ### `callback`
 

@@ -24,6 +24,19 @@ export interface MenuItem {
 export interface RouteLoaderContext {
 	params: Record< string, string >;
 	search: Record< string, unknown >;
+	/** The admin screen of the route, when the routes are admin screens. */
+	adminScreen?: AdminScreen;
+}
+
+/**
+ * The parts of an admin screen that come from its document, and not from the
+ * REST API.
+ */
+export interface AdminScreen {
+	/** The data that the screen prints for its route. */
+	data: unknown;
+	/** The admin notices of the screen. */
+	notices: HTMLElement;
 }
 
 /**

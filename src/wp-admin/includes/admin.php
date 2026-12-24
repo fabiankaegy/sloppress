@@ -69,6 +69,9 @@ require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
 require_once ABSPATH . 'wp-admin/includes/class-wp-list-table-compat.php';
 require_once ABSPATH . 'wp-admin/includes/list-table.php';
 
+/** WordPress Admin App API */
+require_once ABSPATH . 'wp-admin/includes/admin-app.php';
+
 /** WordPress Theme Administration API */
 require_once ABSPATH . 'wp-admin/includes/theme.php';
 

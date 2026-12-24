@@ -1,0 +1,43 @@
+.progress {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline: 0;
+	z-index: 3;
+	height: 2px;
+	overflow: hidden;
+	opacity: 0;
+	// Most screens are there before anyone could notice.
+	animation: progress-appear 100ms 150ms forwards;
+
+	&::after {
+		content: "";
+		position: absolute;
+		inset-block: 0;
+		width: 40%;
+		background: var(--wp-admin-theme-color);
+		animation: progress-move 1.2s linear infinite;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		&::after {
+			width: 100%;
+			animation: none;
+		}
+	}
+}
+
+@keyframes progress-appear {
+	to {
+		opacity: 1;
+	}
+}
+
+@keyframes progress-move {
+	from {
+		transform: translateX(-100%);
+	}
+
+	to {
+		transform: translateX(250%);
+	}
+}
