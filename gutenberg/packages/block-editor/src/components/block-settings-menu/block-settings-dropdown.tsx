@@ -144,6 +144,21 @@ export function BlockSettingsDropdown( {
 
 	const { moveBlocksDown, moveBlocksUp } = useDispatch( blockEditorStore );
 
+	// Why a slot of a synced pattern does not allow it, instead of leaving the item out.
+	const { duplicateHint, removeHint } = useSelect(
+		( select ) => {
+			const { getBlockRootClientId, getSlotMessage } = unlock(
+				select( blockEditorStore )
+			);
+			const rootClientId = getBlockRootClientId( clientIds[ 0 ] );
+			return {
+				duplicateHint: getSlotMessage( rootClientId, clientIds.length ),
+				removeHint: getSlotMessage( rootClientId, -clientIds.length ),
+			};
+		},
+		[ clientIds ]
+	);
+
 	// `MenuItem` renders no shortcut for `null`.
 	const shortcuts = useSelect( ( select ) => {
 		const { getShortcutRepresentation } = select( keyboardShortcutsStore );
@@ -311,8 +326,10 @@ export function BlockSettingsDropdown( {
 											}
 										/>
 									) }
-									{ canDuplicate && (
+									{ ( canDuplicate || duplicateHint ) && (
 										<MenuItem
+											disabled={ ! canDuplicate }
+											info={ duplicateHint }
 											onClick={ pipe(
 												onClose,
 												onDuplicate,
@@ -389,9 +406,11 @@ export function BlockSettingsDropdown( {
 										Children.map( ( child ) =>
 											cloneElement( child, { onClose } )
 										) }
-								{ canRemove && (
+								{ ( canRemove || removeHint ) && (
 									<MenuGroup>
 										<MenuItem
+											disabled={ ! canRemove }
+											info={ removeHint }
 											onClick={ pipe(
 												onClose,
 												onRemove,

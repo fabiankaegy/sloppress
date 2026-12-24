@@ -29,6 +29,16 @@ const getPlugin = ( id ) => `<?php
 			'synced'  => true,
 			'content' => '<!-- wp:group {"metadata":{"name":"Cards","slot":{"type":"repeat","max":2}},"className":"cards"} --><div class="wp-block-group cards"><!-- wp:block {"ref":"e2e/card-${ id }","content":{"Title":{"content":"Example"}}} /--></div><!-- /wp:group -->',
 		) );
+		register_block_pattern( 'e2e/notes-${ id }', array(
+			'title'   => 'Notes ${ id }',
+			'synced'  => true,
+			'content' => '<!-- wp:group {"metadata":{"name":"Notes","slot":{"type":"free"}}} --><div class="wp-block-group"><!-- wp:paragraph --><p>A note</p><!-- /wp:paragraph --></div><!-- /wp:group -->',
+		) );
+		register_block_pattern( 'e2e/board-${ id }', array(
+			'title'   => 'Board ${ id }',
+			'synced'  => true,
+			'content' => '<!-- wp:group {"metadata":{"name":"Board","slot":{"type":"repeat"}}} --><div class="wp-block-group"><!-- wp:block {"ref":"e2e/notes-${ id }"} /--></div><!-- /wp:group -->',
+		) );
 		register_block_pattern( 'e2e/plain-${ id }', array(
 			'title'   => 'Plain ${ id }',
 			'synced'  => true,
@@ -67,6 +77,7 @@ test.describe( 'Options and slots of synced patterns', () => {
 		admin,
 		editor,
 		page,
+		pageUtils,
 		postFactory,
 	} ) => {
 		const { id: postId, link } = await postFactory.create( {
@@ -89,9 +100,34 @@ test.describe( 'Options and slots of synced patterns', () => {
 			editor.canvas.getByRole( 'document', { name: 'Block: Pattern' } ).first()
 		);
 		await editor.canvas
-			.getByRole( 'button', { name: `Add Card ${ id }` } )
+			.getByRole( 'button', { name: `Add card ${ id }` } )
 			.click();
 		await expect( titles ).toHaveText( [ 'Example', 'Card title' ] );
+		// Two are the maximum.
+		await expect(
+			editor.canvas.getByRole( 'button', { name: `Add card ${ id }` } )
+		).toBeHidden();
+		await expect( editor.canvas.getByText( 'Maximum of 2 items' ) ).toBeVisible();
+
+		// The slot only accepts cards, so a paragraph does not replace this one.
+		await editor.selectBlocks(
+			editor.canvas
+				.getByRole( 'document', { name: 'Block: Pattern' } )
+				.last()
+		);
+		pageUtils.setClipboardData( {
+			html: '<!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph -->',
+		} );
+		await pageUtils.pressKeys( 'primary+v' );
+		await expect(
+			page
+				.getByRole( 'button', { name: 'Dismiss this notice' } )
+				.filter( {
+					hasText: '“Cards” does not accept the block “Paragraph”.',
+				} )
+		).toBeVisible();
+		await expect( titles ).toHaveCount( 2 );
+
 		await titles.nth( 1 ).click();
 		await page.keyboard.press( 'ControlOrMeta+a' );
 		await page.keyboard.type( 'Second card' );
@@ -328,6 +364,135 @@ test.describe( 'Options and slots of synced patterns', () => {
 		);
 	} );
 
+	test( 'limits the number of items in a slot', async ( {
+		admin,
+		editor,
+		page,
+		pageUtils,
+		postFactory,
+	} ) => {
+		const { id: postId } = await postFactory.create( {
+			title: 'Limits',
+			status: 'publish',
+			content: `<!-- wp:block {"ref":"e2e/plain-${ id }"} /-->`,
+		} );
+		await admin.editPost( postId );
+		const instance = editor.canvas
+			.getByRole( 'document', { name: 'Block: Pattern' } )
+			.first();
+		await editor.selectBlocks( instance );
+		await editor.clickBlockToolbarButton( 'Edit original' );
+		await editor.openDocumentSettingsSidebar();
+		const settings = page.getByRole( 'region', { name: 'Editor settings' } );
+		await editor.selectBlocks(
+			editor.canvas.getByRole( 'document', { name: 'Block: Group' } ).nth( 1 )
+		);
+		await settings
+			.getByRole( 'button', { name: 'Pattern instances options' } )
+			.click();
+		await page.getByRole( 'menuitemcheckbox', { name: 'Slot' } ).click();
+		await page.keyboard.press( 'Escape' );
+
+		await settings.getByRole( 'radio', { name: 'Repeated items' } ).click();
+		const minimum = settings.getByRole( 'spinbutton', { name: 'Minimum' } );
+		const maximum = settings.getByRole( 'spinbutton', { name: 'Maximum' } );
+		await maximum.fill( '3' );
+		await minimum.fill( '4' );
+		await maximum.focus();
+		await expect(
+			settings.getByText( 'More than the maximum.' )
+		).toBeVisible();
+		await expect( minimum ).toHaveValue( '4' );
+		expect( await editor.getEditedPostContent() ).not.toContain( '"min"' );
+		await minimum.fill( '2' );
+		await maximum.focus();
+		await expect
+			.poll( () => editor.getEditedPostContent() )
+			.toContain( '"slot":{"type":"repeat","min":2,"max":3}' );
+		await page
+			.getByRole( 'region', { name: 'Editor top bar' } )
+			.getByRole( 'button', { name: 'Save', exact: true } )
+			.click();
+		await expect(
+			page.getByRole( 'button', { name: 'Dismiss this notice' } ).first()
+		).toBeVisible();
+
+		// The pattern has one item, so the instance needs another one.
+		await admin.editPost( postId );
+		await editor.selectBlocks( instance );
+		const notice = settings.getByText( '“Content” needs at least 2 items.' );
+		await expect( notice ).toBeVisible();
+		const items = editor.canvas.getByText( 'Default text' );
+		const add = editor.canvas.getByRole( 'button', {
+			name: 'Add paragraph',
+		} );
+		await add.click();
+		await expect( items ).toHaveCount( 2 );
+		await editor.selectBlocks( instance );
+		await expect( notice ).toBeHidden();
+		await add.click();
+		await expect( items ).toHaveCount( 3 );
+		await expect( add ).toBeHidden();
+
+		// Pasting over all items replaces them, although there is no room for more.
+		const replaced = await items.last().getAttribute( 'data-block' );
+		await items.last().click();
+		// The text first, then all items.
+		await pageUtils.pressKeys( 'primary+a', { times: 2 } );
+		await pageUtils.pressKeys( 'primary+c' );
+		await pageUtils.pressKeys( 'primary+v' );
+		await expect(
+			editor.canvas.locator( `[data-block="${ replaced }"]` )
+		).toHaveCount( 0 );
+		await expect( items ).toHaveCount( 3 );
+
+		// Enter would add another item. The text stays, and so does the caret.
+		const notices = page.getByRole( 'button', {
+			name: 'Dismiss this notice',
+		} );
+		await items.last().click();
+		await page.keyboard.press( 'End' );
+		await page.keyboard.press( 'Enter' );
+		await expect(
+			notices.filter( { hasText: '“Content” can have 3 items at most.' } )
+		).toBeVisible();
+		await page.keyboard.type( '!' );
+		await expect( items ).toHaveText( [
+			'Default text',
+			'Default text',
+			'Default text!',
+		] );
+
+		const openMenuOfLast = async () => {
+			await editor.selectBlocks( items.last() );
+			await editor.clickBlockToolbarButton( 'Options' );
+		};
+		const duplicate = page.getByRole( 'menuitem', { name: 'Duplicate' } );
+		const remove = page.getByRole( 'menuitem', { name: 'Delete' } );
+		await openMenuOfLast();
+		await expect( duplicate ).toBeDisabled();
+		await expect( duplicate ).toContainText(
+			'“Content” can have 3 items at most.'
+		);
+		await remove.click();
+		await expect( items ).toHaveCount( 2 );
+		await openMenuOfLast();
+		await expect( duplicate ).toBeEnabled();
+		await expect( remove ).toBeDisabled();
+		await expect( remove ).toContainText(
+			'“Content” needs at least 2 items.'
+		);
+		await page.keyboard.press( 'Escape' );
+
+		// Shortcuts do not go through the menu, so a notice says why nothing happens.
+		await editor.selectBlocks( items.last() );
+		await pageUtils.pressKeys( 'access+z' );
+		await expect(
+			notices.filter( { hasText: '“Content” needs at least 2 items.' } )
+		).toBeVisible();
+		await expect( items ).toHaveCount( 2 );
+	} );
+
 	test( 'shares options between the items of an optional slot', async ( {
 		admin,
 		editor,
@@ -379,7 +544,7 @@ test.describe( 'Options and slots of synced patterns', () => {
 		const dark = editor.canvas.locator( '.card.is-dark' );
 		await expect( dark ).toHaveCount( 1 );
 		await editor.canvas
-			.getByRole( 'button', { name: `Add Card ${ id }` } )
+			.getByRole( 'button', { name: `Add card ${ id }` } )
 			.click();
 		await expect( dark ).toHaveCount( 2 );
 
@@ -424,5 +589,35 @@ test.describe( 'Options and slots of synced patterns', () => {
 		await save();
 		await page.goto( link );
 		await expect( page.locator( '.entry-content' ) ).toBeEmpty();
+	} );
+
+	test( 'only offers to add to the closest slot', async ( {
+		admin,
+		editor,
+		postFactory,
+	} ) => {
+		const { id: postId } = await postFactory.create( {
+			title: 'Board',
+			content: `<!-- wp:block {"ref":"e2e/board-${ id }"} /-->`,
+		} );
+		await admin.editPost( postId );
+		const buttons = editor.canvas.locator(
+			'.block-editor-pattern-slot-appender'
+		);
+		const note = editor.canvas.getByText( 'A note' );
+		const instances = editor.canvas.locator( '[data-type="core/block"]' );
+
+		// The note is in "Notes", which is in "Board".
+		await editor.selectBlocks( note );
+		await expect( buttons ).toHaveText( [ 'Add to Notes' ] );
+		await editor.selectBlocks( instances.last() );
+		await expect( buttons ).toHaveText( [ `Add notes ${ id }` ] );
+		await editor.selectBlocks( instances.first() );
+		await expect( buttons ).toHaveText( [ `Add notes ${ id }` ] );
+
+		await buttons.click();
+		await expect( note ).toHaveCount( 2 );
+		await editor.selectBlocks( note.first() );
+		await expect( buttons ).toHaveText( [ 'Add to Notes' ] );
 	} );
 } );
