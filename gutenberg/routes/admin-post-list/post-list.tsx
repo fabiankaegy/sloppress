@@ -13,7 +13,6 @@ import { __ } from '@wordpress/i18n';
 import { refresh } from '@wordpress/react-server';
 import type { ReactNode } from 'react';
 import {
-	AdminList,
 	AdminPanel,
 	AdminScreen,
 	focusRow,
@@ -26,6 +25,7 @@ import {
 	useOptimisticList,
 	type ListChange,
 } from '@wordpress/routes-admin-app';
+import { AdminList } from '@wordpress/routes-admin-app/list';
 import { getUserModifications } from '../../packages/views/src/resolve-view';
 import {
 	getActiveSlug,

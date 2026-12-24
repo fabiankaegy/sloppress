@@ -763,7 +763,7 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 
 A view of a plugin with the number 0 does not show, like the views of core.
 
-**Files:** `list.tsx` in `gutenberg/routes/admin-app/`, `wp_admin_app_read_empty_list()` in `src/wp-admin/includes/admin-app-lists.php`, and `get_extra_views()` in `class-wp-admin-app-posts-list-table.php`.
+**Files:** `list.tsx` and `empty.tsx` in `gutenberg/routes/admin-app/`. `index.ts` does not export the list, so that forms do not load its styles. `wp_admin_app_read_empty_list()` in `src/wp-admin/includes/admin-app-lists.php`, and `get_extra_views()` in `class-wp-admin-app-posts-list-table.php`.
 
 **Tests:** `gutenberg/routes/admin-app/test/list.browser.test.tsx`, `tests/phpunit/tests/admin/wpAdminAppScreens.php` and `tests/e2e/specs/admin-app-empty.test.js`.
 
