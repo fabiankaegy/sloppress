@@ -86,7 +86,7 @@ function findBlocks( directory ) {
 
 /** Finds the texts that code translates, as the arguments of `_nx()`, by text domain. */
 function translations( utils, file, code, moduleType, found ) {
-	const ARGUMENTS = { __: [ 'single', 'domain' ], _x: [ 'single', 'context', 'domain' ], _n: [ 'single', 'plural', 'number', 'domain' ], _nx: [ 'single', 'plural', 'number', 'context', 'domain' ] };
+	const ARGUMENTS = { __proto__: null, __: [ 'single', 'domain' ], _x: [ 'single', 'context', 'domain' ], _n: [ 'single', 'plural', 'number', 'domain' ], _nx: [ 'single', 'plural', 'number', 'context', 'domain' ] };
 	const { program } = utils.parseSync( file, code, { lang: moduleType === 'js' ? 'jsx' : moduleType } );
 	new utils.Visitor( {
 		CallExpression( { callee, arguments: values } ) {
