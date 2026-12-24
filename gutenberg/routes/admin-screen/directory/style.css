@@ -344,6 +344,14 @@
 	background: var(--wpds-color-background-surface-neutral-weak);
 }
 
+/* A theme without one has an icon. */
+.admin-app__theme-screenshot:has(> svg) {
+	display: grid;
+	place-items: center;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	fill: currentcolor;
+}
+
 .admin-app__theme-screenshot img {
 	display: block;
 	width: 100%;
