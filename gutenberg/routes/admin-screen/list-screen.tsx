@@ -2,6 +2,7 @@
 
 import {
 	type Action,
+	type DataViewRenderFieldProps,
 	type Field,
 	type SupportedLayouts,
 	type View,
@@ -11,6 +12,7 @@ import {
 import {
 	createContext,
 	useContext,
+	useEffect,
 	useLayoutEffect,
 	useMemo,
 	useRef,
@@ -106,9 +108,24 @@ function ItemSwitch( { item }: { item: Row } ) {
 		// The answer is here, or a script asks something first.
 		setIsClicked( false );
 	}
+	const ref = useRef< HTMLSpanElement >( null );
+	useEffect( () => {
+		const element = ref.current;
+		if ( ! isClicked ) {
+			return undefined;
+		}
+		return () => {
+			// Nothing in the list can have the focus while it waits for the server.
+			const { activeElement, body } = document;
+			if ( activeElement === body ) {
+				element?.focus( { preventScroll: true } );
+			}
+		};
+	}, [ isClicked ] );
 	return (
 		<span className="admin-app__switch">
 			<Switch
+				ref={ ref }
 				// It moves right away, and back when the request fails.
 				checked={ isOn !== isClicked }
 				disabled={ isClicked || ! action }
@@ -175,6 +192,39 @@ function States( { states }: { states: NonNullable< Row[ 'states' ] > } ) {
 	);
 }
 
+type CellProps = DataViewRenderFieldProps< Row >;
+
+/*
+ * What `getFields()` renders. These are not functions inside of it, because React would take
+ * them for other components after each answer of the server, and replace all cells. A switch
+ * loses the focus then.
+ */
+
+export function TitleCell( { item }: CellProps ) {
+	return item.detail ? (
+		<span className="admin-app__title">
+			<span dir="auto">{ item.title }</span>
+			<span className="admin-app__title-detail">{ item.detail }</span>
+		</span>
+	) : (
+		<span className="admin-app__title-text" dir="auto">
+			{ item.title }
+		</span>
+	);
+}
+
+function ImageCell( { item }: CellProps ) {
+	return item.switch ? <ItemSwitch item={ item } /> : <Media item={ item } />;
+}
+
+function ColumnCell( { item, field: { id } }: CellProps ) {
+	return id === 'status' && item.states?.length ? (
+		<States states={ item.states } />
+	) : (
+		<Cell item={ item } column={ id } />
+	);
+}
+
 /**
  * What is next to the title of a row: its image, and the handle that moves it.
  *
@@ -215,31 +265,14 @@ export function getFields( list: List ): Field< Row >[] {
 			enableHiding: false,
 			filterBy: false,
 			getValue: ( { item } ) => item.title,
-			render: ( { item } ) =>
-				item.detail ? (
-					<span className="admin-app__title">
-						<span dir="auto">{ item.title }</span>
-						<span className="admin-app__title-detail">
-							{ item.detail }
-						</span>
-					</span>
-				) : (
-					<span className="admin-app__title-text" dir="auto">
-						{ item.title }
-					</span>
-				),
+			render: TitleCell,
 		},
 		{
 			id: 'image',
 			label: __( 'Image' ),
 			enableSorting: false,
 			filterBy: false,
-			render: ( { item } ) =>
-				item.switch ? (
-					<ItemSwitch item={ item } />
-				) : (
-					<Media item={ item } />
-				),
+			render: ImageCell,
 		},
 		...list.columns.map( ( { id, label, orderby } ): Field< Row > => ( {
 			id,
@@ -247,12 +280,7 @@ export function getFields( list: List ): Field< Row >[] {
 			enableSorting: !! orderby,
 			filterBy: false,
 			getValue: ( { item } ) => item.cells[ id ],
-			render: ( { item } ) =>
-				id === 'status' && item.states?.length ? (
-					<States states={ item.states } />
-				) : (
-					<Cell item={ item } column={ id } />
-				),
+			render: ColumnCell,
 		} ) ),
 		...list.filters.map( ( { name, label, elements } ): Field< Row > => ( {
 			id: name,

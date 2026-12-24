@@ -1258,7 +1258,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 ### DataViews and DataForm only render what changed
 
-**Intent:** Selecting, hovering, searching and typing in a large list or form stay fast. Each change with a number is also an open Gutenberg pull request, and is its own commit here. When upstream merges one, take upstream's version.
+**Intent:** Selecting, hovering, searching and typing in a large list or form stay fast. The `render` of a field has to be the same function each time, so it belongs outside of components and `useMemo`, and gets what changes from a context. Otherwise, React replaces all cells, which loads their images again and loses the focus. Each change is also an open Gutenberg pull request, and is its own commit here. When upstream merges one, take upstream's version.
 
 | Gutenberg pull request | Change | Tests |
 | --- | --- | --- |

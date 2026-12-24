@@ -1,7 +1,11 @@
 'use client';
 
 import { Button as WCButton, Modal } from '@wordpress/components';
-import type { Action, Field } from '@wordpress/dataviews';
+import type {
+	Action,
+	DataViewRenderFieldProps,
+	Field,
+} from '@wordpress/dataviews';
 import {
 	Suspense,
 	useCallback,
@@ -104,6 +108,11 @@ function openInPlace( event: MouseEvent, run: () => void ) {
 		event.preventDefault();
 		run();
 	}
+}
+
+// Not inside of the fields, or all cells are replaced after each answer of the server.
+function Cell( { item, field }: DataViewRenderFieldProps< Item > ) {
+	return <>{ item.cells[ field.id ] }</>;
 }
 
 /**
@@ -306,7 +315,7 @@ export function PostList( {
 						} ),
 						getValue: ( { item } ) =>
 							id === 'title' ? item.title : item.cells[ id ],
-						render: ( { item } ) => <>{ item.cells[ id ] }</>,
+						render: Cell,
 						...plugins.fields.find( ( part ) => part.id === id ),
 						// The tab has one.
 						...( id === 'status' &&

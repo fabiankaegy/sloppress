@@ -1,8 +1,20 @@
 'use client';
 
 import { DropZone } from '@wordpress/components';
-import type { Field, SupportedLayouts, ViewTable } from '@wordpress/dataviews';
-import { useCallback, useEffect, useMemo, useState } from '@wordpress/element';
+import type {
+	DataViewRenderFieldProps,
+	Field,
+	SupportedLayouts,
+	ViewTable,
+} from '@wordpress/dataviews';
+import {
+	createContext,
+	useCallback,
+	useContext,
+	useEffect,
+	useMemo,
+	useState,
+} from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { drawerRight, upload as uploadIcon } from '@wordpress/icons';
 import {
@@ -16,6 +28,7 @@ import { getBulkRequest } from '../admin-screen/list-actions';
 import {
 	getFields,
 	ListContent,
+	TitleCell,
 	useChangedList,
 } from '../admin-screen/list-screen';
 import { getView } from '../admin-screen/list-view';
@@ -49,6 +62,43 @@ const GRID = {
 		mediaFit: 'contain' as const,
 	},
 };
+
+/** What the cells of an upload need. */
+const UploadsContext = createContext< {
+	isGrid: boolean;
+	onRetry: ( upload: Upload ) => void;
+	onDismiss: ( upload: Upload ) => void;
+} >( { isGrid: false, onRetry: () => {}, onDismiss: () => {} } );
+
+// Not inside of the fields, or all images are replaced after each change.
+function ImageCell( { item }: { item: Row } ) {
+	const { isGrid, onRetry, onDismiss } = useContext( UploadsContext );
+	return (
+		<>
+			<LibraryThumbnail file={ item.file! } />
+			{ item.upload && isGrid && ! item.upload.attachment && (
+				<UploadCard
+					upload={ item.upload }
+					onRetry={ onRetry }
+					onDismiss={ onDismiss }
+				/>
+			) }
+		</>
+	);
+}
+
+function FileTitleCell( props: DataViewRenderFieldProps< Row > ) {
+	const { onRetry, onDismiss } = useContext( UploadsContext );
+	return props.item.upload ? (
+		<UploadTitle
+			upload={ props.item.upload }
+			onRetry={ onRetry }
+			onDismiss={ onDismiss }
+		/>
+	) : (
+		<TitleCell { ...props } />
+	);
+}
 
 /**
  * Sets the file in the URL, which is the same as in the classic grid.
@@ -192,43 +242,18 @@ export function MediaLibrary( {
 		() =>
 			getFields( list ).map( ( field ): Field< Row > => {
 				if ( field.id === 'image' ) {
-					return {
-						...field,
-						render: ( { item } ) => (
-							<>
-								<LibraryThumbnail file={ item.file! } />
-								{ item.upload &&
-									isGrid &&
-									! item.upload.attachment && (
-										<UploadCard
-											upload={ item.upload }
-											onRetry={ retry }
-											onDismiss={ dismissAndFocus }
-										/>
-									) }
-							</>
-						),
-					};
+					return { ...field, render: ImageCell };
 				}
 				if ( field.id === list.titleField ) {
-					const Title = field.render!;
-					return {
-						...field,
-						render: ( props ) =>
-							props.item.upload ? (
-								<UploadTitle
-									upload={ props.item.upload }
-									onRetry={ retry }
-									onDismiss={ dismissAndFocus }
-								/>
-							) : (
-								<Title { ...props } />
-							),
-					};
+					return { ...field, render: FileTitleCell };
 				}
 				return field;
 			} ),
-		[ list, isGrid, retry, dismissAndFocus ]
+		[ list ]
+	);
+	const uploadsContext = useMemo(
+		() => ( { isGrid, onRetry: retry, onDismiss: dismissAndFocus } ),
+		[ isGrid, retry, dismissAndFocus ]
 	);
 	const layouts = useMemo( (): SupportedLayouts => {
 		const { fields: columns, layout } = getView( screen.list! );
@@ -338,61 +363,63 @@ export function MediaLibrary( {
 
 	return (
 		<OpenFile.Provider value={ hasDetails ? file?.id : undefined }>
-			<ListContent
-				admin={ admin }
-				changedList={ shownList }
-				actions={ actions }
-				fields={ fields }
-				layouts={ layouts }
-				prepareView={ prepareView }
-				headerActions={ headerActions }
-				onOpen={ ( { id } ) => open( id ) }
-				before={ fileInput }
-				hasDetails={ hasDetails }
-				panels={
-					<DetailsPanel
-						file={ file }
-						item={ openItem }
-						actions={ actions }
-						status={ status }
-						hasFields={ media.hasFields }
-						isOpen={ hasDetails }
-						onEditImage={ () => editImage( true ) }
-						onChange={ ( values ) => change( file!, values ) }
-						onChangeFields={ admin.change }
-						onClose={ () => showDetails( false ) }
-					/>
-				}
-			>
-				{ media.upload && <DropZone onFilesDrop={ upload } /> }
-				{ isEditing && file?.imageEditor && (
-					<ImageEditorDialog
-						key={ file.id }
-						file={ file }
-						onClose={ () => editImage( false ) }
-						onSave={ showImage }
-						onError={ showMessage }
-					/>
-				) }
-				{ isEmptying && (
-					<ConfirmDialog
-						title={ __( 'Empty trash' ) }
-						text={ __(
-							'All files in the trash will be permanently deleted. Posts that use them will no longer show them. This cannot be undone.'
-						) }
-						onClose={ () => setIsEmptying( false ) }
-						onConfirm={ () => {
-							void submit( ( send ) =>
-								send(
-									...getBulkRequest( list, [], {
-										delete_all: '1',
-									} )
-								)
-							);
-						} }
-					/>
-				) }
-			</ListContent>
+			<UploadsContext.Provider value={ uploadsContext }>
+				<ListContent
+					admin={ admin }
+					changedList={ shownList }
+					actions={ actions }
+					fields={ fields }
+					layouts={ layouts }
+					prepareView={ prepareView }
+					headerActions={ headerActions }
+					onOpen={ ( { id } ) => open( id ) }
+					before={ fileInput }
+					hasDetails={ hasDetails }
+					panels={
+						<DetailsPanel
+							file={ file }
+							item={ openItem }
+							actions={ actions }
+							status={ status }
+							hasFields={ media.hasFields }
+							isOpen={ hasDetails }
+							onEditImage={ () => editImage( true ) }
+							onChange={ ( values ) => change( file!, values ) }
+							onChangeFields={ admin.change }
+							onClose={ () => showDetails( false ) }
+						/>
+					}
+				>
+					{ media.upload && <DropZone onFilesDrop={ upload } /> }
+					{ isEditing && file?.imageEditor && (
+						<ImageEditorDialog
+							key={ file.id }
+							file={ file }
+							onClose={ () => editImage( false ) }
+							onSave={ showImage }
+							onError={ showMessage }
+						/>
+					) }
+					{ isEmptying && (
+						<ConfirmDialog
+							title={ __( 'Empty trash' ) }
+							text={ __(
+								'All files in the trash will be permanently deleted. Posts that use them will no longer show them. This cannot be undone.'
+							) }
+							onClose={ () => setIsEmptying( false ) }
+							onConfirm={ () => {
+								void submit( ( send ) =>
+									send(
+										...getBulkRequest( list, [], {
+											delete_all: '1',
+										} )
+									)
+								);
+							} }
+						/>
+					) }
+				</ListContent>
+			</UploadsContext.Provider>
 		</OpenFile.Provider>
 	);
 }
