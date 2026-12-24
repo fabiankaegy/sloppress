@@ -1,6 +1,6 @@
 import { speak } from '@wordpress/a11y';
 import { Button as WCButton } from '@wordpress/components';
-import { DataViews, type Field } from '@wordpress/dataviews';
+import { DataViews, type Field, type ViewTable } from '@wordpress/dataviews';
 import { useEffect, useMemo, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import type { ComponentProps, MouseEvent, ReactNode } from 'react';
@@ -51,7 +51,7 @@ export function prepareFilters< Item >(
  * @param search     What someone searches for.
  * @param hasFilters Whether there are filters.
  */
-function getReason( search: string | undefined, hasFilters: boolean ) {
+export function getReason( search: string | undefined, hasFilters: boolean ) {
 	if ( ! search ) {
 		return [
 			__( 'Nothing matches these filters.' ),
@@ -77,6 +77,65 @@ function getReason( search: string | undefined, hasFilters: boolean ) {
 			];
 }
 
+/** How many fields an item has on a phone. The others are on its own screen. */
+const PHONE_FIELDS = 2;
+
+/**
+ * Returns the fields with a mark on the values that show on a phone, where an item has its
+ * title first and these below it. `style.css` hides the others there.
+ *
+ * @param fields       The fields.
+ * @param view         The view.
+ * @param view.fields
+ * @param view.layout
+ * @param phoneFields  Returns the ones of an item.
+ * @param getPhoneUnit Returns what a number counts.
+ */
+export function preparePhoneFields< Item >(
+	fields: Field< Item >[],
+	{ fields: shown = [], layout }: Pick< ViewTable, 'fields' | 'layout' >,
+	phoneFields: ( item: Item ) => string[] = () =>
+		shown.slice( 0, PHONE_FIELDS ),
+	getPhoneUnit?: ( item: Item, field: string ) => string | undefined
+): Field< Item >[] {
+	return fields.map( ( field ) => {
+		if ( ! shown.includes( field.id ) ) {
+			return field;
+		}
+		const { id, label, render: Render } = field;
+		const isNumber = layout?.styles?.[ id ]?.align === 'end';
+		return {
+			...field,
+			render: ( props ) => {
+				const value = Render ? (
+					<Render { ...props } />
+				) : (
+					props.field.getValueFormatted( props )
+				);
+				const unit = getPhoneUnit?.( props.item, id );
+				return phoneFields( props.item ).includes( id ) ? (
+					<span className="admin-app__phone-value">
+						{ isNumber && ! unit && (
+							// A number says nothing without it.
+							<span className="admin-app__phone-label">
+								{ label }
+							</span>
+						) }
+						{ value }
+						{ unit && (
+							<span className="admin-app__phone-label">
+								{ ` ${ unit }` }
+							</span>
+						) }
+					</span>
+				) : (
+					<>{ value }</>
+				);
+			},
+		};
+	} );
+}
+
 /** `DataViews`, with what the list of a screen needs on top. */
 export type AdminListProps< Item > = Omit<
 	ComponentProps< typeof DataViews< Item > >,
@@ -94,6 +153,13 @@ export type AdminListProps< Item > = Omit<
 	emptyContent?: ReactNode;
 	/** The number of items in all views, when the list has the ones of one view. */
 	allItems?: number;
+	/**
+	 * Returns the IDs of what shows below the title of an item on a phone: at most two values
+	 * that people look for. By default, these are the first two columns.
+	 */
+	phoneFields?: ( item: Item ) => string[];
+	/** Returns what a number counts, such as "posts". Without it, the number has the title of its column. */
+	getPhoneUnit?: ( item: Item, field: string ) => string | undefined;
 };
 
 /**
@@ -102,6 +168,7 @@ export type AdminListProps< Item > = Omit<
  * - Without any items, there is nothing to search, to filter or to configure, so only a message shows.
  * - When nothing matches, the message has a button that shows everything again.
  * - The filters are always in view, but a short list has none.
+ * - On a phone, an item has its title first, and at most two values below it.
  * - Screen readers hear how many items a search or a filter finds.
  *
  * @param props
@@ -111,6 +178,8 @@ export type AdminListProps< Item > = Omit<
  * @param props.noMatchLink
  * @param props.emptyContent
  * @param props.allItems
+ * @param props.phoneFields
+ * @param props.getPhoneUnit
  */
 export function AdminList< Item >( {
 	emptyTitle,
@@ -119,6 +188,8 @@ export function AdminList< Item >( {
 	noMatchLink,
 	emptyContent,
 	allItems = 0,
+	phoneFields,
+	getPhoneUnit,
 	...props
 }: AdminListProps< Item > ) {
 	const { view, fields, onChangeView, isLoading, paginationInfo } = props;
@@ -141,10 +212,27 @@ export function AdminList< Item >( {
 
 	const hasFilters =
 		isFiltered || Math.max( total, allItems ) >= MIN_ITEMS_FOR_FILTERS;
-	const shownFields = useMemo(
-		() => prepareFilters( fields, hasFilters ),
-		[ fields, hasFilters ]
-	);
+	const { fields: columns, layout } = view as ViewTable;
+	const isTable = view.type === 'table';
+	const shownFields = useMemo( () => {
+		const prepared = prepareFilters( fields, hasFilters );
+		return isTable
+			? preparePhoneFields(
+					prepared,
+					{ fields: columns, layout },
+					phoneFields,
+					getPhoneUnit
+				)
+			: prepared;
+	}, [
+		fields,
+		hasFilters,
+		isTable,
+		columns,
+		layout,
+		phoneFields,
+		getPhoneUnit,
+	] );
 
 	const matchKey = JSON.stringify( [ search ?? '', activeFilters ] );
 	const lastMatchKeyRef = useRef( matchKey );

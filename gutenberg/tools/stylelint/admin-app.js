@@ -50,8 +50,8 @@ module.exports = {
 				font: [ /^(?!var\(--wp-admin-text-|inherit)/ ],
 				'font-size': [ /\d(px|r?em)/ ],
 				'font-weight': [ /^(\d|bold)/ ],
-				'line-height': [ /\dpx/ ],
-				'/radius$/': [ /(?<![\w.-])\d+px/ ],
+				'line-height': [ /(?<![\w.-])([3-9]|\d{2,})(\.\d+)?px/ ],
+				'/radius$/': [ /(?<![\w.-])[1-9]\d*px/ ],
 			},
 			{
 				message: ( property, value ) =>

@@ -2,6 +2,7 @@ import { UsesBeforeDelete, useUsesOfItems } from '@wordpress/admin-ui';
 import { __ } from '@wordpress/i18n';
 import { Text } from '@wordpress/ui';
 import { ActionDialog } from '../admin-screen/action-dialog';
+import { CANNOT_BE_UNDONE } from '../admin-screen/questions';
 
 /**
  * Asks before files are deleted, and says from where they disappear.
@@ -39,7 +40,7 @@ export function DeleteFiles( {
 			onConfirm={ onConfirm }
 		>
 			<UsesBeforeDelete items={ items } uses={ uses } />
-			<Text>{ __( 'This cannot be undone.' ) }</Text>
+			<Text>{ CANNOT_BE_UNDONE() }</Text>
 		</ActionDialog>
 	);
 }

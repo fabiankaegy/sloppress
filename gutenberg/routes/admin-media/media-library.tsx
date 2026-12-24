@@ -34,6 +34,7 @@ import {
 import { getView } from '../admin-screen/list-view';
 import type { List, Row, Screen } from '../admin-screen/types';
 import { ConfirmDialog } from '../admin-screen/confirm-dialog';
+import { getQuestion } from '../admin-screen/questions';
 import { DetailsPanel } from './details-panel';
 import { useFileInput } from './file-input';
 import { useMediaActions } from './media-actions';
@@ -402,9 +403,11 @@ export function MediaLibrary( {
 					) }
 					{ isEmptying && (
 						<ConfirmDialog
-							title={ __( 'Empty trash' ) }
+							title={ getQuestion( __( 'Empty trash' ) ) }
+							label={ __( 'Empty trash' ) }
+							isDestructive
 							text={ __(
-								'All files in the trash will be permanently deleted. Posts that use them will no longer show them. This cannot be undone.'
+								'All files in the trash will be deleted. Posts that use them will no longer show them. You can’t undo this.'
 							) }
 							onClose={ () => setIsEmptying( false ) }
 							onConfirm={ () => {

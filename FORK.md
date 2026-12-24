@@ -1001,6 +1001,16 @@ No rule may start with `body:has(…)` or something else around the app. Browser
 
 **Tests:** `tests/e2e/specs/admin-app-content-limits.test.js`, `gutenberg/routes/admin-app/test/content-limits.browser.test.ts` and `tests/phpunit/tests/admin/wpAdminApp.php`.
 
+### All forms have the same rules
+
+**Intent:** A form looks and works the same on every screen: for settings, for a new item and for one that exists. Before, the footers had two colors and two sizes of buttons, and what deletes was bold in one place and not in the other.
+
+**How it works:** "Forms" in `gutenberg/routes/admin-screen/README.md` has the rule. `AdminPanel` and the class `admin-app__form-footer`, which PHP gives to the end of a classic form, share the styles of the footer. So a screen has none of its own for it.
+
+**Files:** `gutenberg/routes/admin-app/style.css`, and `style.css` and `forms.css` in `gutenberg/routes/admin-screen/` for the sections and the fields.
+
+**Tests:** "The footer of a form" in `gutenberg/routes/admin-app/test/footer.browser.test.tsx`.
+
 ### All lists have the same rules
 
 **Intent:** A list looks and works the same on every screen, also when it is empty, short, or nothing matches.
@@ -1012,14 +1022,16 @@ No rule may start with `body:has(…)` or something else around the app. Browser
 - Up to three filters are always in view, and the others are in the menu of "Add filter". A list with fewer than ten items has none. All views of a list count for that, so filters do not come and go between them.
 - Screen readers hear how many items a search finds.
 - In a narrow table, a text gets up to 240 pixels, and the table scrolls. Otherwise, it had one word in each line.
+- The column of the actions is only as wide as its menu, and has no visible title. The other buttons lie on top of the row while the pointer or the focus is in it, so they cover no column before that, and nothing moves. They make room for what has the focus in the last column. On a touch screen, there is only the menu, so every item has one. "Edit" is only in the menu when the title already leads there.
+- On a phone, an item has its title first, and its marks and at most two values on the line below, such as the status and the date of a post. A post that has a mark and is published has no status, because only a different one is news. A number says what it counts, such as "3 posts" (`getPhoneUnit`). `phoneFields` of the list has them, and `PHONE_COLUMNS` in `list-screen.tsx` for the lists of WordPress. So a column that a plugin adds to one of these never shows up there by itself. A list that says nothing, such as one of a plugin, has its first two columns. There is no header, and the actions for selected items are at the bottom, so nothing moves.
 
 `Empty` is the message on its own. The other screens use it, also when something did not load. A plugin that shows markup in its empty table keeps it.
 
 A view of a plugin with the number 0 does not show, like the views of core.
 
-**Files:** `list.tsx` and `empty.tsx` in `gutenberg/routes/admin-app/`. `index.ts` does not export the list, so that forms do not load its styles. `wp_admin_app_read_empty_list()` in `src/wp-admin/includes/admin-app-lists.php`, and `get_extra_views()` in `class-wp-admin-app-posts-list-table.php`.
+**Files:** `list.tsx` and `empty.tsx` in `gutenberg/routes/admin-app/`. The styles for the actions are in `src/wp-admin/css/admin-design.css`, so the site editor has them too. `index.ts` does not export the list, so that forms do not load its styles. `wp_admin_app_read_empty_list()` in `src/wp-admin/includes/admin-app-lists.php`, and `get_extra_views()` in `class-wp-admin-app-posts-list-table.php`.
 
-**Tests:** `gutenberg/routes/admin-app/test/list.browser.test.tsx`, `tests/phpunit/tests/admin/wpAdminAppScreens.php` and `tests/e2e/specs/admin-app-empty.test.js`.
+**Tests:** `gutenberg/routes/admin-app/test/list.browser.test.tsx` and `table.browser.test.tsx` next to it, `tests/phpunit/tests/admin/wpAdminAppScreens.php` and `tests/e2e/specs/admin-app-empty.test.js`.
 
 ### One word for each action, in sentence case
 
@@ -1037,6 +1049,16 @@ A view of a plugin with the number 0 does not show, like the views of core.
 **Files:** `src/wp-admin/includes/admin-app-words.php`. `WP_Admin_App_Screen::read()` calls it.
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminAppWords.php`.
+
+### One kind of question before an action
+
+**Intent:** Deleting asked in five ways, with and without a title, and moving a post to the trash asked although there is "Undo". Now every question looks the same, and there is none where "Undo" works.
+
+**How it works:** The title is the question, the text says what is going to happen, and the button names the action, such as "Delete 3 items". `ConfirmDialog` and `QuestionForm` have the look, and `questions.ts` the texts. The trash only asks for the homepage and the posts page, because visitors notice that at once. Questions that WordPress or a plugin asks with `confirm()` stay as they are.
+
+**Files:** `confirm-dialog.tsx`, `action-dialog.tsx` and `questions.ts` in `gutenberg/routes/admin-screen/`, `post-actions.tsx` in `gutenberg/routes/admin-post-list/`, and `media-actions.tsx` in `gutenberg/routes/admin-media/`. The header of these dialogs is in `src/wp-admin/css/admin-design.css`.
+
+**Tests:** `tests/e2e/specs/admin-app.test.js`, `admin-app-changes.test.js`, `admin-app-screens.test.js` and `admin-app-homepage.test.js` next to it.
 
 ### Selecting is a state of a list
 

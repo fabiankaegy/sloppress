@@ -26,7 +26,7 @@ import {
 import { Icon, Stack, Text } from '@wordpress/ui';
 import { symbol } from '@wordpress/icons';
 import type { ComponentProps, ReactNode } from 'react';
-import { ActionForm } from '../../admin-post-list/post-actions';
+import { ActionForm } from '../../admin-post-list/action-form';
 import { useRegisteredParts } from '../../admin-post-list/registered-parts';
 import type { View } from '../../admin-post-list/types';
 import { TemplatePreview } from '../templates/preview';

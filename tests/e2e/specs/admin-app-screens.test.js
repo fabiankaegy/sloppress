@@ -109,7 +109,7 @@ test.describe( 'Screens in the admin app', () => {
 
 		await runAction( page, name, 'Delete' );
 		await page
-			.getByRole( 'dialog' )
+			.getByRole( 'dialog', { name: `Delete “${ name }”?` } )
 			.getByRole( 'button', { name: 'Delete' } )
 			.click();
 		await expect( snackbars( page ) ).toContainText( 'Category deleted.' );
@@ -317,7 +317,7 @@ test.describe( 'Screens in the admin app', () => {
 			.getByRole( 'button', { name: 'Empty spam' } )
 			.click();
 		await page
-			.getByRole( 'dialog', { name: 'Empty spam' } )
+			.getByRole( 'dialog', { name: 'Empty spam?' } )
 			.getByRole( 'button', { name: 'Empty spam' } )
 			.click();
 		await expect( snackbars( page ) ).toContainText(

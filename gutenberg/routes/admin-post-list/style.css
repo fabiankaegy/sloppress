@@ -39,6 +39,17 @@
 	white-space: nowrap;
 }
 
+/* On a phone, the marks are on the line below, before the status. */
+@container (max-width: 600px) {
+	.dataviews-view-table .admin-post-list__title {
+		display: inline;
+	}
+
+	.admin-app__phone-value > .admin-post-list__icon-cell {
+		display: flex;
+	}
+}
+
 .admin-post-list__icon-cell {
 	display: flex;
 	align-items: flex-start;

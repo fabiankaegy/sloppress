@@ -16,7 +16,7 @@ import {
 } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import type { ReactNode } from 'react';
-import { ActionForm, type ActionParts } from '../admin-post-list/post-actions';
+import { ActionForm, type ActionParts } from '../admin-post-list/action-form';
 
 /** What the server says about the items of a list. */
 export type UsesOfItems = { id: string; usedBy: UsedBySummary | null }[];

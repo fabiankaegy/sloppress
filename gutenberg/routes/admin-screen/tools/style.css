@@ -175,7 +175,7 @@
 	margin: 0;
 }
 
-#export-filters .admin-app__section-about p {
+#export-filters .admin-app__section .admin-app__section-about p {
 	margin-block-start: var(--wpds-dimension-gap-sm);
 }
 

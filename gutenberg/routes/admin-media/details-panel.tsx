@@ -1,4 +1,4 @@
-import { getDeleteTitle, UsesOfItem } from '@wordpress/admin-ui';
+import { UsesOfItem } from '@wordpress/admin-ui';
 import { Button as WCButton, Modal } from '@wordpress/components';
 import {
 	DataForm,
@@ -143,8 +143,14 @@ function RemoveButton( {
 			</WCButton>
 			{ isAsking && 'RenderModal' in action && (
 				<Modal
-					title={ getDeleteTitle( [ item ] ) }
+					title={
+						typeof action.modalHeader === 'function'
+							? action.modalHeader( [ item ] )
+							: ( action.modalHeader ?? label )
+					}
+					// There is a list of the uses in it.
 					size="medium"
+					focusOnMount="firstContentElement"
 					onRequestClose={ () => setIsAsking( false ) }
 				>
 					<action.RenderModal

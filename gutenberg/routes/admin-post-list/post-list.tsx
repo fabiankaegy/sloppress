@@ -1,6 +1,6 @@
 'use client';
 
-import { Button as WCButton, Modal } from '@wordpress/components';
+import { Button as WCButton } from '@wordpress/components';
 import type {
 	Action,
 	DataViewRenderFieldProps,
@@ -48,10 +48,15 @@ import {
 	getViewLayers,
 	isSortedByRelevance,
 } from './list-view';
-import { EmptyTrash } from './empty-trash';
 import { HomepageContext } from './homepage-context';
 import { PreviewCanvas } from './preview-canvas';
 import { usePostActions } from './post-actions';
+import { ConfirmDialog } from '../admin-screen/confirm-dialog';
+import {
+	getEmptyText,
+	getQuestion,
+	type Question,
+} from '../admin-screen/questions';
 import { getEdit } from './post-changes';
 import { PostPaneContext, type PostPaneOptions } from './post-pane-context';
 import { QuickEditContext } from './quick-edit-context';
@@ -79,6 +84,14 @@ const getItemLevel = ( item: Item ) => item.level;
 const canEdit = ( item: Item ) => item.actions.includes( 'edit' );
 const getEditUrl = ( item: Item ) =>
 	item.editUrl ?? `post.php?post=${ item.id }&action=edit`;
+
+/** What shows below the title on a phone. */
+const getPhoneFields = ( { cells, status, states }: Item ) =>
+	// Most pages with a mark, such as the homepage, are published.
+	( states.length && status === 'publish'
+		? [ 'date' ]
+		: [ 'status', 'date' ]
+	).filter( ( id ) => cells[ id ] );
 
 /** With more posts, an action for all of them would take too long. The server has the same limit. */
 const MAX_ITEMS = 5000;
@@ -169,8 +182,10 @@ export function PostList( {
 			}, [ serverItems, pagination, viewList, longChange ] ),
 			getItemId
 		);
-	const [ trashed, setTrashed ] = useState< Item | null >( null );
 	const [ isEmptyingTrash, setIsEmptyingTrash ] = useState( false );
+	const [ question, setQuestion ] = useState<
+		( Question & { run: () => void } ) | null
+	>( null );
 	const [ quickEdit, setQuickEdit ] = useState< ReactNode >( null );
 	const [ homepageSettings, setHomepageSettings ] =
 		useState< ReactNode >( null );
@@ -392,6 +407,10 @@ export function PostList( {
 			setSelection( [] );
 			runAction( ...args );
 		} ),
+		onAsk: useCallback(
+			( asked, run ) => setQuestion( { ...asked, run } ),
+			[]
+		),
 		onQuickEdit,
 		onEdit: screen.hasForm ? ( { id } ) => detail.select( id ) : undefined,
 		onHomepage: useCallback(
@@ -475,7 +494,18 @@ export function PostList( {
 			}
 		},
 		// The action only needs these, and the post can be on another page of the list.
-		onDelete: ( id, title ) => setTrashed( { id, title } as Item ),
+		onDelete: ( id, title ) => {
+			const item = items.find( ( post ) => post.id === id );
+			const action = actions.find(
+				( entry ) => entry.id === 'move-to-trash'
+			);
+			if ( action && 'callback' in action ) {
+				action.callback( [ item ?? ( { id, title } as Item ) ], {
+					registry: undefined,
+					onActionPerformed: undefined,
+				} );
+			}
+		},
 		isOpen: ! hasPane || detail.isOpen,
 		canClose: ! hasPane,
 		onClose: hasPane ? detail.back : detail.close,
@@ -489,7 +519,6 @@ export function PostList( {
 			{ detail.shown.form }
 		</PostPaneContext.Provider>
 	);
-	const trashAction = actions.find( ( { id } ) => id === 'move-to-trash' );
 	const homepageContext = useMemo(
 		() => ( {
 			onClose: () => setHomepageSettings( null ),
@@ -720,6 +749,7 @@ export function PostList( {
 					}
 					emptyAction={ activeSlug === 'all' && screen.primaryAction }
 					allItems={ counts.all ?? undefined }
+					phoneFields={ getPhoneFields }
 				/>
 			</div>
 			<ActionCommands
@@ -740,19 +770,6 @@ export function PostList( {
 					</ListDrawer>
 				</Suspense>
 			) }
-			{ trashed && trashAction && 'RenderModal' in trashAction && (
-				<Modal
-					title={ __( 'Move to trash' ) }
-					__experimentalHideHeader
-					size="small"
-					onRequestClose={ () => setTrashed( null ) }
-				>
-					<trashAction.RenderModal
-						items={ [ trashed ] }
-						closeModal={ () => setTrashed( null ) }
-					/>
-				</Modal>
-			) }
 			<QuickEditContext.Provider value={ quickEditContext }>
 				{ quickEdit }
 			</QuickEditContext.Provider>
@@ -761,8 +778,11 @@ export function PostList( {
 			</HomepageContext.Provider>
 			{ plugins.modal }
 			{ isEmptyingTrash && (
-				<EmptyTrash
-					count={ trashCount }
+				<ConfirmDialog
+					title={ getQuestion( __( 'Empty trash' ) ) }
+					label={ __( 'Empty trash' ) }
+					isDestructive
+					text={ getEmptyText( trashCount ) }
 					onClose={ () => setIsEmptyingTrash( false ) }
 					// WordPress deletes the posts, and comes back with a notice.
 					onConfirm={ () =>
@@ -772,6 +792,13 @@ export function PostList( {
 							)
 						)
 					}
+				/>
+			) }
+			{ question && (
+				<ConfirmDialog
+					{ ...question }
+					onClose={ () => setQuestion( null ) }
+					onConfirm={ question.run }
 				/>
 			) }
 		</AdminScreen>

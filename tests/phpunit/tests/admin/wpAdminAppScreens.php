@@ -456,7 +456,9 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 		$html = $this->print_list( _get_list_table( 'WP_Terms_List_Table', array( 'screen' => 'edit-category' ) ) );
 		unset( $GLOBALS['taxonomy'], $GLOBALS['post_type'] );
 
-		$rows = wp_admin_app_read_list( 'edit-tags.php', $this->parse( $html ) )['rows'];
+		$list = wp_admin_app_read_list( 'edit-tags.php', $this->parse( $html ) );
+		$rows = $list['rows'];
+		$this->assertSame( array( 'posts' => array( 'post', 'posts' ) ), $list['units'] );
 		$this->assertSame(
 			array(
 				'Drinks' => 0,
@@ -523,6 +525,7 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 			$this->assertStringContainsString( $text, $row['cells']->description );
 		}
 		$this->assertStringNotContainsString( 'Version 1.2', $row['cells']->description, 'It has a column.' );
+		$this->assertStringContainsString( '<div class="admin-app__row-notes"><div class="update-message">', $row['cells']->description, 'A phone only shows the notes.' );
 
 		$actions = array_column( $list['actions'], null, 'id' );
 		$this->assertSame( 'activate-selected', $actions['activate']['bulkId'] );

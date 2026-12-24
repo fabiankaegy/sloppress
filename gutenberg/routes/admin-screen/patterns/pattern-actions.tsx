@@ -11,7 +11,7 @@ import {
 import {
 	ActionForm,
 	type ActionParts,
-} from '../../admin-post-list/post-actions';
+} from '../../admin-post-list/action-form';
 import type { ListAction } from '../../admin-post-list/types';
 import { getDeleteDialog } from '../used-by';
 import { CategoryForm } from './pattern-form';

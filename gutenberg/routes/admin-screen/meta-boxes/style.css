@@ -10,14 +10,6 @@
 	[hidden] {
 		display: none;
 	}
-
-	.admin-app__panel-footer {
-		.button-primary {
-			min-width: 88px;
-			margin: 0;
-			text-align: center;
-		}
-	}
 }
 
 .admin-app__meta-box-column {

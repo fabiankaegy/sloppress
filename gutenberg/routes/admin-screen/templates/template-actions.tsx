@@ -4,7 +4,7 @@ import { backup, trash } from '@wordpress/icons';
 import {
 	ActionForm,
 	type ActionParts,
-} from '../../admin-post-list/post-actions';
+} from '../../admin-post-list/action-form';
 import type { ListAction } from '../../admin-post-list/types';
 import { getDeleteDialog, type UsedItem } from '../used-by';
 import type { Template } from './types';

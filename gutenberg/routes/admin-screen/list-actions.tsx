@@ -23,6 +23,12 @@ import {
 import { SelectControl, Text, TextareaControl } from '@wordpress/ui';
 import { ActionDialog } from './action-dialog';
 import { getListChange, getRoleChange } from './list-changes';
+import {
+	CANNOT_BE_UNDONE,
+	getDeleteLabel,
+	getDeleteQuestion,
+	getQuestion,
+} from './questions';
 import type { List, ListAction, Row, Screen } from './types';
 import { canRunUpdates, runUpdates } from './updates';
 
@@ -371,28 +377,16 @@ function getNames( items: Row[] ): string {
 }
 
 /**
- * Returns what the dialog says before items are deleted.
+ * Returns the question before items are deleted.
  *
+ * @param file  The name of the file of the screen.
  * @param items The items.
  */
-const getDeleteQuestion = ( items: Row[] ) =>
-	items.length === 1
-		? sprintf(
-				/* translators: %s: Title of an item. */
-				__(
-					'“%s” will be permanently deleted. This cannot be undone.'
-				),
-				items[ 0 ].title
-			)
-		: sprintf(
-				/* translators: %d: Number of items. */
-				_n(
-					'%d item will be permanently deleted. This cannot be undone.',
-					'%d items will be permanently deleted. This cannot be undone.',
-					items.length
-				),
-				items.length
-			);
+const getDeleteTitle = ( file: string, items: Row[] ) =>
+	file === 'edit-comments.php' && items.length === 1
+		? /* translators: %s: Name of the person who wrote a comment. */
+			sprintf( __( 'Delete the comment by %s?' ), items[ 0 ].title )
+		: getDeleteQuestion( items.map( ( { title } ) => title ) );
 
 /**
  * Returns the actions of a list: the row actions, and the bulk actions.
@@ -403,6 +397,11 @@ const getDeleteQuestion = ( items: Row[] ) =>
 export function useListActions( changedList: ChangedList ): Action< Row >[] {
 	return useMemo( () => {
 		const { screen, list, submit } = changedList;
+		// Where the title already leads to the same screen, "Edit" is only in the menu.
+		const isEditInTitle = list.rows.some(
+			( { href, isLinked, actions: { edit } } ) =>
+				!! href && isLinked !== false && href === edit?.href
+		);
 		const getAction = ( action: ListAction ): Action< Row > => {
 			const { id, label, bulkId, isRun, confirm } = action;
 			const run = ( items: Row[] ) =>
@@ -411,7 +410,9 @@ export function useListActions( changedList: ChangedList ): Action< Row >[] {
 				id,
 				label,
 				icon: ICONS[ id ],
-				isPrimary: PRIMARY.includes( id ),
+				isPrimary:
+					PRIMARY.includes( id ) &&
+					! ( id === 'edit' && isEditInTitle ),
 				supportsBulk: !! bulkId,
 				isEligible: ( item: Row ) =>
 					!! item.actions[ id ] ||
@@ -429,11 +430,19 @@ export function useListActions( changedList: ChangedList ): Action< Row >[] {
 			}
 			return {
 				...base,
-				hideModalHeader: true,
-				modalHeader: label,
+				modalHeader: ( items ) =>
+					confirm
+						? getQuestion( label )
+						: getDeleteTitle( screen.file, items ),
+				modalSize: 'small',
+				modalFocusOnMount: 'firstContentElement',
 				RenderModal: ( { items, closeModal } ) => (
 					<ActionDialog
-						label={ label }
+						label={
+							confirm
+								? label
+								: getDeleteLabel( items.length, label )
+						}
 						isDestructive={ [ 'delete', 'remove' ].includes( id ) }
 						closeModal={ closeModal }
 						onConfirm={ () => {
@@ -451,7 +460,7 @@ export function useListActions( changedList: ChangedList ): Action< Row >[] {
 								<Text>{ confirm }</Text>
 							</>
 						) : (
-							<Text>{ getDeleteQuestion( items ) }</Text>
+							<Text>{ CANNOT_BE_UNDONE() }</Text>
 						) }
 					</ActionDialog>
 				),

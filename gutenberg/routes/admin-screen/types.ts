@@ -115,6 +115,8 @@ export interface List {
 	columns: Column[];
 	/** The layout of columns, such as a width. */
 	styles: Record< string, { width?: string; minWidth?: string } >;
+	/** What the numbers in a column count: the words for one, and for several. */
+	units?: Record< string, [ string, string ] > | null;
 	titleField: string;
 	titleLabel: string;
 	titleOrderby: string | null;

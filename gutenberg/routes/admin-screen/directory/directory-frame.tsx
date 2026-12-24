@@ -5,7 +5,7 @@ import { __ } from '@wordpress/i18n';
 import { Empty } from '@wordpress/routes-admin-app';
 import type { AdminScreenState } from '@wordpress/routes-admin-app';
 import { InputControl, SelectControl, Stack } from '@wordpress/ui';
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { ServerHtml } from '../server-html';
 import type { Directory } from './types';
 
@@ -230,6 +230,26 @@ export function DirectoryFrame( {
 									}
 								>
 									{ __( 'Try again' ) }
+								</WCButton>
+							) }
+							{ ! directory.problem && search && (
+								<WCButton
+									variant="secondary"
+									size="compact"
+									onClick={ ( {
+										currentTarget,
+									}: MouseEvent< HTMLElement > ) => {
+										// This button goes away.
+										currentTarget
+											.closest( '.dataviews-wrapper' )
+											?.querySelector< HTMLElement >(
+												'input[type="search"]'
+											)
+											?.focus();
+										onQuery( { tab: firstTab } );
+									} }
+								>
+									{ getReason( search, false )[ 1 ] }
 								</WCButton>
 							) }
 						</Empty>

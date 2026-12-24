@@ -297,8 +297,14 @@ export function RequestsScreen( {
 				icon: trash,
 				isEligible: ( { id, request } ) =>
 					! running[ id ] && request!.status !== 'request-confirmed',
-				hideModalHeader: true,
-				modalHeader: __( 'Force erase personal data' ),
+				modalHeader: ( [ { title } ] ) =>
+					sprintf(
+						/* translators: %s: An email address. */
+						__( 'Erase the personal data of %s?' ),
+						title
+					),
+				modalSize: 'small',
+				modalFocusOnMount: 'firstContentElement',
 				RenderModal: ( { items: [ item ], closeModal } ) => (
 					<ActionDialog
 						label={ __( 'Force erase personal data' ) }
@@ -307,12 +313,8 @@ export function RequestsScreen( {
 						onConfirm={ async () => void run( item, 'erase' ) }
 					>
 						<Text>
-							{ sprintf(
-								/* translators: %s: An email address. */
-								__(
-									'The personal data of %s will be erased without waiting for their confirmation. This cannot be undone.'
-								),
-								item.title
+							{ __(
+								'This person has not confirmed the request. You can’t undo this.'
 							) }
 						</Text>
 					</ActionDialog>

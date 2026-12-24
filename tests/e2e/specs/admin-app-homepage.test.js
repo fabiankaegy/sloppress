@@ -76,6 +76,9 @@ test.describe( 'The homepage in the list of pages', () => {
 
 		// The trash says what happens, and Undo brings all of it back.
 		await choose( 'Move to trash' );
+		await expect( dialog ).toHaveAccessibleName(
+			'Move “Welcome” to the trash?'
+		);
 		await expect( dialog ).toContainText( 'This is your homepage.' );
 		await dialog.getByRole( 'button', { name: 'Move to trash' } ).click();
 		await expect( titles.first() ).toHaveText( 'HomepageLatest posts' );

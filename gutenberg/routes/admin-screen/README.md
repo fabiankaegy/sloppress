@@ -47,12 +47,13 @@ export function NotesScreen( { screen, serverFunctions }: Props ) {
 
 `AdminScreen` has the frame, the header, the notices and the messages. What to put in it:
 
-- **A list:** `AdminList` from `@wordpress/routes-admin-app/list`, which is `DataViews` with the rules that all lists have. Tell it what to say when it has nothing (`emptyTitle`, `emptyText`), and how to add the first item (`emptyAction`). It decides when the search and the filters show. Keep the page, the search and the filters in the URL with `admin.navigate( url )`, and read them from `$_GET` in PHP. `admin-post-list/` does that.
+- **A list:** `AdminList` from `@wordpress/routes-admin-app/list`, which is `DataViews` with the rules that all lists have. Tell it what to say when it has nothing (`emptyTitle`, `emptyText`), and how to add the first item (`emptyAction`). It decides when the search and the filters show. On a phone, an item has its title first, and then at most two values. Say which with `phoneFields`: the ones that people look for, such as the status and the date. Otherwise, these are the first two columns. `getPhoneUnit` says what a number counts, such as "posts". Keep the page, the search and the filters in the URL with `admin.navigate( url )`, and read them from `$_GET` in PHP. `admin-post-list/` does that.
 - **A form:** `useRecordForm()` and `RecordForm` from `@wordpress/dataviews`. `admin-post-list/quick-edit.tsx` does that, also with errors for a field that come from the server.
 - **A form with meta boxes:** `MetaBoxForm` in `meta-boxes/`, with the boxes from `wp_admin_app_read_meta_boxes()`. `links/link-screen.tsx` does that. One form is around both panels, so a box of a plugin can be in each. Give the component of a box in `components`, by its ID. A box without one keeps its markup. The values of the fields are in `useFormValues()`, and a control that is no input of the browser, such as a switch, needs a `ValueField` with its name.
 - **The header:** Data from PHP can have a `primaryAction`, which is the button with a plus, `links`, and a `description` when there is something to say. The prop `actions` has more buttons. `navigation` has the views of a list, or the parts of a screen. Give a view its number as `count`, not in the label. One with a count of 0 only shows while it is open. Call the first one "All". `count` is the text next to the title, such as "Showing 20 of 300 items" from `getItemCount( 20, 300 )`. A screen for one item, such as the form of a post, has the property `header` instead, with breadcrumbs, badges and its own buttons.
 - **Two or three things next to each other:** Panels, see below. Do not draw a line in one surface.
 - **A notice:** `admin.showMessage( text )` for what is only interesting now. It can have a button: `admin.showMessage( { content, actions: [ { label: __( 'Undo' ), onClick } ] } )`. Anything else is an admin notice in PHP, or `Notice` from `@wordpress/ui`.
+- **A question before an action:** `ConfirmDialog`, with the texts from `questions.ts`. The title is the question, such as "Delete “Notes”?", the text says what is going to happen, and the button names the action, such as "Delete 3 items", never "OK" or "Yes". It starts with the focus on "Cancel". An action in a list has its own dialog with `RenderModal`, so use `QuestionForm` in it, and the question as its `modalHeader`. Do not ask when "Undo" works: a message with "Undo" is faster for everyone. The exception is something that visitors notice at once, such as moving the homepage to the trash.
 - **Nothing to show:** `Empty`, with a title, a sentence and the next step. It is also for something that did not load, with "Try again".
 - **The rest:** `@wordpress/ui` first, then `@wordpress/components`. The design comes with them. Styles of a screen are in `style.css`, with the `--wpds-*` variables.
 
@@ -118,6 +119,18 @@ All screens are one design, so a screen never needs its own version of something
 - **Take away first:** No help that repeats a label, no control that has nothing to work on, and no second title.
 
 Look at the screen when it is empty, when nothing matches, with one item and with a thousand, on a phone, at 200 % zoom, in a right-to-left language, and with texts that are 40 % longer, like German.
+
+### Forms
+
+Every form looks the same, on a page and in a panel, no matter whether it is for settings, a new item, or one that exists.
+
+- **Sections, no cards.** A section has its heading at the start, one sentence below it that says what it is for, and the fields next to it. On a phone, and in a panel, the fields are below the heading. A line is between two sections. A short form in a panel, such as the one to add a category, needs no sections.
+- **Fields** have their label above them, and what explains them below. Two short ones that belong together, such as a first and a last name, share a line. A form does not get wider than its fields need.
+- **One footer,** in the color of the panel, with a line above it. It stays in view. `AdminPanel` has it as `footer`, and the class `admin-app__form-footer` is for a form that is the whole page. Do not add styles for the buttons in it.
+- **"Save" is always at the end** and the only primary button. It waits until something is different, and says "Saved" afterwards. A form for something new says what it adds there, such as "Add category".
+- **What deletes is at the start,** as red text in the normal weight: a tertiary button with `isDestructive`, as the first child. Everything else that someone can do with the item is in the menu of the header.
+- **One header for new and existing.** The title is "Add category" or "Edit category", in the same place and with the same height. When the item has a name that people look for, the title has it too.
+- **Errors** are next to the field that they are about, and the focus goes to the first one.
 
 ### Words
 
