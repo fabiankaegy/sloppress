@@ -197,7 +197,11 @@ function UnmemoizedGridItemContent< Item >( {
 					<ItemActions item={ item } actions={ actions } isCompact />
 				</div>
 			) }
-			<Stack direction="column" gap="xs">
+			<Stack
+				direction="column"
+				gap="xs"
+				className="dataviews-view-grid__card-content"
+			>
 				{ showTitle && (
 					<div className="dataviews-view-grid__title-actions">
 						<ItemClickWrapper

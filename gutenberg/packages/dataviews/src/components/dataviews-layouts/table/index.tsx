@@ -392,6 +392,7 @@ function ViewTable< Item >( {
 		hasVerticalScrollStart,
 		hasHorizontalScrollStart,
 		hasHorizontalScrollEnd,
+		hasNoHorizontalScroll,
 	} = useScrollState( {
 		scrollContainerRef: containerRef,
 	} );
@@ -548,6 +549,7 @@ function ViewTable< Item >( {
 					'has-actions': !! actions?.length,
 					'has-columns-before': hasHorizontalScrollStart,
 					'has-columns-after': hasHorizontalScrollEnd,
+					'has-no-scroll': hasNoHorizontalScroll,
 					'is-refreshing': ! isInfiniteScroll && isDelayedLoading,
 					'has-media-aspect-ratio': !! mediaAspectRatio,
 				} ) }

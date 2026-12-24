@@ -24,7 +24,7 @@ const fs = require( 'fs' );
 const path = require( 'path' );
 const { gzipSync } = require( 'zlib' );
 const { hoistActions } = require( './actions' );
-const { checkBlock, createTypes, findBlocks } = require( './blocks' );
+const { addPrimitives, checkBlock, createTypes, findBlocks, showsInnerBlocks } = require( './blocks' );
 const { Compiler, compileFiles } = require( './compiler' );
 const { createPureFinder } = require( './lazy' );
 const { loadLater } = require( './load-later' );
@@ -219,7 +219,22 @@ const globalVariables = ( utils ) => ( {
 	},
 } );
 
-async function build( { entry, out, name, minify = true, watch = null } ) {
+/** Changes when the file does. */
+const getVersion = ( file ) => {
+	const { mtimeMs, size } = fs.statSync( file, { throwIfNoEntry: false } ) ?? {};
+	return `${ mtimeMs } ${ size }`;
+};
+
+/**
+ * @param {Object}  options
+ * @param {string}  options.entry  The file or the directory with the components.
+ * @param {string}  options.out    The directory for the result.
+ * @param {string}  options.name   The name of the app.
+ * @param {boolean} options.minify
+ * @param {?string} options.watch  The URL of `reload.js`, while someone works on the app.
+ * @param {Map}     options.cache  Give the same one to each build of an app, to do again only what changed.
+ */
+async function build( { entry, out, name, minify = true, watch = null, cache = new Map() } ) {
 	const [ { rolldown }, utils ] = await Promise.all( [ import( path.join( rolldownDir, 'index.mjs' ) ), import( path.join( rolldownDir, 'utils-index.mjs' ) ) ] );
 	entry = path.resolve( entry );
 	out = path.resolve( out );
@@ -243,6 +258,7 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 	const graph = new Map(); // What the modules of the server import.
 	let hasPrimitives = false;
 	const packageStyles = new Map(); // By file: the styles of packages that it imports, as handles or files.
+	const clientFiles = new Map(); // What the bundles of client components have read: the version of each file.
 
 	const moduleId = ( file ) => `${ name }/${ path.relative( base, file ).split( path.sep ).join( '/' ).replace( SOURCE, '' ).replace( /^(\.\.\/)+/, '' ).replace( /[^\w/-]/g, '-' ) }`; // PHP changes some characters in the names of fields.
 	const reexport = ( names, create ) => names.map( ( exported, index ) => `const $${ index } = ${ create( exported ) };\nexport { $${ index } as ${ exported } };\n` ).join( '' );
@@ -272,6 +288,9 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 				const isOriginal = id.endsWith( '?original' );
 				const file = isOriginal ? id.slice( 0, -9 ) : id;
 				files.add( file );
+				if ( side === 'client' || side === 'browser' ) {
+					clientFiles.set( file, getVersion( file ) );
+				}
 				if ( file.endsWith( '.css' ) ) {
 					const { css, names } = await compileStyle( file, name, base );
 					styles.set( file, css );
@@ -447,6 +466,9 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 			script: `assets/${ file.fileName }`,
 			scripts: [ ...editorScripts ].sort(),
 			blocks: editorBlocks.map( ( block ) => block.name ),
+			// What PHP has to know to write their markup.
+			replaces: editorBlocks.filter( ( { settings } ) => settings.replaceEdit ).map( ( block ) => block.name ),
+			leaves: editorBlocks.filter( ( block ) => ! showsInnerBlocks( block.file ) ).map( ( block ) => block.name ),
 			parts: Object.fromEntries( [ ...parts.keys() ].sort().map( ( id, index ) => [ id, `p${ index }` ] ) ),
 			texts: [ ...new Set( editorTexts.map( js ) ) ].sort().map( ( text ) => JSON.parse( text ) ),
 		};
@@ -455,10 +477,43 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 	const partsCode = [ ...parts ].map( ( [ id, { file, exported } ] ) => `export { ${ exported } as ${ editor.parts[ id ] } } from ${ js( file ) };\n` ).join( '' );
 
 	// Server functions can return elements, so that they can add client components, and the other way around.
-	let server, client, browser;
-	const pureFinder = createPureFinder();
+	let server, client, browser, clientCode;
+
+	/** The order in which files load is not always the same, but the result has to be. */
+	const sortByFile = ( modules ) => {
+		const sorted = [ ...modules ].sort( ( [ a ], [ b ] ) => ( a < b ? -1 : 1 ) );
+		modules.clear();
+		sorted.forEach( ( [ file, module ] ) => modules.set( file, module ) );
+	};
+
+	/**
+	 * Returns the bundles of the client components from the cache, if no file in them has changed. They take most of
+	 * the time, and most changes are somewhere else.
+	 */
+	const reuse = async ( key, create ) => {
+		const maps = { styles, importsOf, texts, packageStyles };
+		const known = cache.get( key );
+		if ( known?.versions.every( ( [ file, version ] ) => version === getVersion( file ) ) ) {
+			// What they have found out about their files.
+			for ( const [ map, entries ] of Object.entries( known.found ) ) {
+				entries.forEach( ( [ file, value ] ) => maps[ map ].set( file, value instanceof Set ? new Set( [ ...( maps[ map ].get( file ) ?? [] ), ...value ] ) : value ) );
+			}
+			known.actions.forEach( ( [ file, module ] ) => actions.set( file, module ) );
+			known.versions.forEach( ( [ file ] ) => files.add( file ) );
+			hasPrimitives ||= known.hasPrimitives;
+			refreshes ||= known.refreshes;
+			return known.result;
+		}
+		clientFiles.clear();
+		const result = await create();
+		const versions = [ ...clientFiles ].filter( ( [ file ] ) => path.isAbsolute( file ) );
+		const found = Object.fromEntries( Object.entries( maps ).map( ( [ map, values ] ) => [ map, [ ...values ].filter( ( [ file ] ) => clientFiles.has( file ) ).map( ( [ file, value ] ) => [ file, value instanceof Set ? new Set( value ) : value ] ) ] ) );
+		cache.set( key, { result, versions, found, actions: [ ...actions ], hasPrimitives, refreshes } );
+		return result;
+	};
 	for ( let known = -1; known !== clients.size + actions.size + hasPrimitives;  ) {
 		known = clients.size + actions.size + hasPrimitives;
+		sortByFile( actions );
 		const imports = [ ...actions.keys() ].map( ( file ) => `import ${ js( file ) };\n` ).join( '' );
 		[ server ] = await bundle( 'server', {
 			input: '\0entry',
@@ -467,16 +522,19 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 		if ( ! clients.size ) {
 			break;
 		}
-		// The order in which files load is not always the same.
-		const sorted = [ ...clients ].sort( ( [ a ], [ b ] ) => ( a < b ? -1 : 1 ) );
-		clients.clear();
-		sorted.forEach( ( [ file, module ], index ) => clients.set( file, { ...module, prefix: `c${ index }_` } ) );
-		const input = Object.fromEntries( [ ...clients ].map( ( [ file, { prefix } ] ) => [ prefix + path.basename( file ).replace( SOURCE, '' ), file ] ) );
-		const bundleClients = ( side, plugins, output ) => bundle( side, { input, preserveEntrySignatures: 'strict', plugins: [ loadLater, ...plugins, wordpressPackages, boundaries( side ) ] }, { chunkFileNames: 'chunk-[hash].js', ...output } );
-		[ client, browser ] = await Promise.all( [
-			bundleClients( 'client', [ externalModules( isPhpModule ), serverVersions, pureFinder.plugin ], { entryFileNames: '[name].js' } ),
-			bundleClients( 'browser', [ onlyOnServer, iconModules, externalModules( scriptOf ), globalVariables( utils ) ], { minify, entryFileNames: '[name]-[hash].js' } ),
-		] );
+		sortByFile( clients );
+		sortByFile( actions );
+		[ ...clients.values() ].forEach( ( module, index ) => ( module.prefix = `c${ index }_` ) );
+		[ client, browser, clientCode ] = await reuse( JSON.stringify( [ minify, hasPrimitives, ...clients, ...actions ] ), async () => {
+			const input = Object.fromEntries( [ ...clients ].map( ( [ file, { prefix } ] ) => [ prefix + path.basename( file ).replace( SOURCE, '' ), file ] ) );
+			const bundleClients = ( side, plugins, output ) => bundle( side, { input, preserveEntrySignatures: 'strict', plugins: [ loadLater, ...plugins, wordpressPackages, boundaries( side ) ] }, { chunkFileNames: 'chunk-[hash].js', ...output } );
+			const pureFinder = createPureFinder();
+			const [ forPhp, forBrowser ] = await Promise.all( [
+				bundleClients( 'client', [ externalModules( isPhpModule ), serverVersions, pureFinder.plugin ], { entryFileNames: '[name].js' } ),
+				bundleClients( 'browser', [ onlyOnServer, iconModules, externalModules( scriptOf ), globalVariables( utils ) ], { minify, entryFileNames: '[name]-[hash].js' } ),
+			] );
+			return [ forPhp, forBrowser, compileFiles( forPhp.map( ( file ) => ( { ...file, pure: pureFinder.find( file ) } ) ), `${ name }/client` ) ];
+		} );
 	}
 
 	const [ needsBrowser ] = utils.parseSync( 'server.js', server.code ).module.staticImports.filter( ( { moduleRequest } ) => moduleRequest.value === 'react' ).flatMap( ( { entries } ) => entries.map( ( { importName } ) => importName.name ) ).filter( ( imported ) => BROWSER_ONLY.has( imported ) );
@@ -510,7 +568,7 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 	const manifest = { format: 2, name, blocks: Object.fromEntries( exportsOf( 'component' ) ), filters: exportsOf( 'filter' ), refresh: refreshes, clients: {}, actions: [ name, ...[ ...actions.values() ].map( ( { id } ) => id ) ], styles: stylesOf( modulesOf( [ server ] ).filter( ( file ) => ! clients.has( file ) ) ), style: null, texts: [], editor, types: [], ...( watch && { watch } ) };
 	const allTexts = new Map();
 	if ( clients.size ) {
-		compileFiles( client.map( ( file ) => ( { ...file, pure: pureFinder.find( file ) } ) ), `${ name }/client` ).forEach( ( { file, code } ) => write( `client/${ file }`, code ) );
+		clientCode.forEach( ( { file, code } ) => write( `client/${ file }`, code ) );
 		browser.forEach( ( file ) => write( `assets/${ file.fileName }`, file.code ?? file.source ) );
 	}
 	for ( const [ file, { id, prefix } ] of clients ) {
@@ -536,7 +594,7 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 			found.add( file );
 			importsOf.get( file )?.forEach( ( imported ) => sortStyles( imported, found ) );
 		}
-		return [ ...found ].flatMap( ( name ) => styles.get( name ) ?? [] );
+		return found;
 	};
 	/** Returns the files in the order in which their code runs: what a file imports comes before it. */
 	const runOrder = ( file = '\0entry', found = new Set(), order = [] ) => {
@@ -555,7 +613,7 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 	const componentStyles = new Map( blocks ? [] : runOrder().flatMap( ( id ) => [ ...( componentCode.get( id ) ?? '' ).matchAll( COMPONENT_STYLE ) ] ).map( ( [ , id, css ] ) => [ JSON.parse( id ), JSON.parse( css ).replace( '@charset "UTF-8";', '' ) ] ) );
 	manifest.hashes = [ ...componentStyles.keys() ];
 	if ( styles.size || bundledStyles.length || componentStyles.size ) {
-		const css = [ '/*rtl:begin:ignore*/', ...componentStyles.values(), '/*rtl:end:ignore*/', ...bundledStyles.map( ( file ) => fs.readFileSync( file, 'utf8' ) ), ...sortStyles( '\0entry' ) ].join( '\n' );
+		const css = [ '/*rtl:begin:ignore*/', ...componentStyles.values(), '/*rtl:end:ignore*/', ...bundledStyles.map( ( file ) => fs.readFileSync( file, 'utf8' ) ), ...[ ...sortStyles( '\0entry' ) ].flatMap( ( file ) => styles.get( file ) ?? [] ) ].join( '\n' );
 		manifest.style = `assets/style-${ hash( css ) }.css`;
 		const [ postcss, cssnano ] = [ 'postcss', 'cssnano' ].map( ( module ) => require( path.join( buildModules, module ) ) );
 		const save = async ( file, text ) => write( file, minify ? ( await postcss( [ cssnano() ] ).process( text, { from: undefined } ) ).css : text );
@@ -571,6 +629,7 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 				metadata.attributes[ attribute ].role ??= 'content';
 			}
 		}
+		addPrimitives( ( metadata.attributes ??= {} ), uses );
 		// Other files are still next to the original.
 		const toRelative = ( key, value ) => ( typeof value === 'string' && value.startsWith( 'file:' ) ? `file:${ path.relative( directory, path.resolve( path.dirname( source ), value.slice( 5 ) ) ) }` : value );
 		write( `types/${ metadata.name }/block.json`, JSON.stringify( metadata, toRelative, '\t' ) + '\n' );
@@ -605,6 +664,7 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 		return [ ...chunks ].reduce( ( size, { code } ) => size + gzipSync( code ).length, 0 );
 	};
 	return {
+		blocks: blocks ?? [],
 		files: [ ...files ].filter( ( file ) => ! file.includes( 'node_modules' ) && ! file.startsWith( primitivesDir ) ),
 		manifest,
 		sizes: Object.fromEntries( blocks ? blocks.map( ( { name: block, file } ) => [ block, getSize( file ) ] ) : [ [ name, getSize( entry ) ] ] ),

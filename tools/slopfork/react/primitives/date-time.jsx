@@ -31,7 +31,7 @@ export function DateTime( { attribute, value, onChange, label, placeholder, form
 				/>
 			</ItemControls>
 			{ /* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */ }
-			<time { ...props } dateTime={ date && dateI18n( 'c', getDate( date ) ) } onClick={ item?.select } style={ date ? props.style : { ...props.style, opacity: 0.6 } }>
+			<time { ...props } data-editor-hint={ date ? undefined : '' } dateTime={ date && dateI18n( 'c', getDate( date ) ) } onClick={ item?.select } style={ date ? props.style : { ...props.style, opacity: 0.6 } }>
 				{ date ? dateI18n( format ?? formats.date, getDate( date ) ) : ( placeholder ?? __( 'Choose a date' ) ) }
 			</time>
 		</>

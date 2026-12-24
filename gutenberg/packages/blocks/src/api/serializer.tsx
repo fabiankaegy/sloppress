@@ -15,6 +15,7 @@ import {
 	getUnregisteredTypeHandlerName,
 } from './registration';
 import { serializeRawBlock } from './parser/serialize-raw-block';
+import { addUnknownAttributes } from './unknown-attributes';
 import { isUnmodifiedDefaultBlock, normalizeBlockType } from './utils';
 import type { Block, BlockType, BlockSerializationOptions } from '../types';
 
@@ -242,7 +243,7 @@ export function getCommentAttributes(
 	blockType: BlockType,
 	attributes: Record< string, unknown >
 ): Record< string, unknown > {
-	return Object.entries( blockType.attributes ?? {} ).reduce(
+	const known = Object.entries( blockType.attributes ?? {} ).reduce(
 		( accumulator, [ key, attributeSchema ] ) => {
 			const value = attributes[ key ];
 			// Ignore undefined values.
@@ -286,6 +287,8 @@ export function getCommentAttributes(
 		},
 		{} as Record< string, unknown >
 	);
+
+	return addUnknownAttributes( blockType, attributes, known );
 }
 
 /**

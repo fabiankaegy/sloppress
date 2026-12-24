@@ -151,7 +151,6 @@ module.exports = function(grunt) {
 			'clean',
 			'concat',
 			'copy',
-			'cssmin',
 			'jshint',
 			'uglify'
 		],
@@ -187,6 +186,9 @@ module.exports = function(grunt) {
 
 	// Load PostCSS tasks.
 	grunt.loadNpmTasks('@lodder/grunt-postcss');
+
+	// Load `cssmin`, with a minifier that knows the CSS of today.
+	require( './tools/slopfork/minify-css' ).registerTask( grunt );
 
 	// Project configuration.
 	grunt.initConfig({
@@ -873,9 +875,6 @@ module.exports = function(grunt) {
 			}
 		},
 		cssmin: {
-			options: {
-				compatibility: 'ie11'
-			},
 			codemirror: {
 				files: {
 					[ WORKING_DIR + 'wp-includes/js/codemirror/codemirror.min.css' ]: [

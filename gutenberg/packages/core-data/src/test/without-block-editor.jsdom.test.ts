@@ -47,10 +47,11 @@ describe( 'without the block editor', () => {
 		);
 		expect( note ).toMatchObject( { id: 1 } );
 		const block = createBlock( 'test/text', { content: 'No footnotes' } );
-		( dispatch( 'core/block-editor' ) as any ).insertBlock( block );
-		expect(
-			( select( 'core/block-editor' ) as any ).getBlocks()
-		).toHaveLength( 1 );
+		// The types of the store are in the package that this must not need.
+		const { insertBlock } = dispatch( 'core/block-editor' ) as any;
+		insertBlock( block );
+		const { getBlocks } = select( 'core/block-editor' ) as any;
+		expect( getBlocks() ).toHaveLength( 1 );
 
 		// Now it can read the text, so it knows that the footnote is gone.
 		const { meta } = updateFootnotesFromMeta( [ block ], {

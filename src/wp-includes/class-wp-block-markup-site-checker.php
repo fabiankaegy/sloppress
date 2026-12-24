@@ -141,8 +141,9 @@ final class WP_Block_Markup_Site_Checker {
 			$this->check_nesting( $block_type, $block_path, $container, $ancestors );
 			$has_html = '' !== trim( $block['innerHTML'] );
 			$this->check_attributes( $block_type, $attributes, $has_html, $block_path );
-			$this->check_scripts( $name, $attributes, $block['innerHTML'], $block_path );
-			$this->check_bits( $block['innerHTML'], $block_path );
+			$html = WP_Block_Type_Details::saves_no_html( $name ) ? WP_Block_Component_Details::get_html( $block_type, $attributes ) : $block['innerHTML'];
+			$this->check_scripts( $name, $attributes, $html, $block_path );
+			$this->check_bits( $html, $block_path );
 			$this->check_blocks(
 				$block['innerBlocks'],
 				"{$block_path}.innerBlocks",

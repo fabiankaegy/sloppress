@@ -75,7 +75,7 @@ function getPlugin( plugin, directory ) {
 
 add_action( 'init', fn () => wp_register_react_app( __DIR__ . '/build' ) );
 `,
-		'package.json': toJson( { name: plugin, private: true, scripts: { start: `${ command } --watch`, build: command } } ),
+		'package.json': toJson( { name: plugin, private: true, scripts: { start: `${ command } --watch`, build: command, storybook: `node ${ path.posix.join( tools, '../storybook/cli.js' ) }`, 'storybook:test': `node ${ path.posix.join( tools, '../storybook/cli.js' ) } test` } } ),
 		'tsconfig.json': toJson( { extends: `${ tools }/tsconfig.json`, files: [ `${ tools }/types/wordpress.d.ts`, 'build/types.d.ts' ], include: [ 'blocks' ] } ),
 		'.gitignore': 'build\nnode_modules\n',
 	};

@@ -31,6 +31,8 @@ import useContainerWidth from '../hooks/use-container-width';
 import useData from '../hooks/use-data';
 import { useInfiniteScroll } from '../hooks/use-infinite-scroll';
 import usePageClamp from '../hooks/use-page-clamp';
+import { RenderItemLinkContext } from '../components/dataviews-layouts/utils/item-click-wrapper';
+import useStableArray from '../hooks/use-stable-array';
 import type { SupportedLayouts, DataViewsProps, ItemWithId } from '../types';
 import type { SelectionOrUpdater } from '../types/private';
 
@@ -142,6 +144,10 @@ function DataViews< Item >( {
 	};
 	const stableOnClickItem = useEvent( onClickItem );
 	const _onClickItem = onClickItem ? stableOnClickItem : undefined;
+	// Only says that there is one. The links get it from `RenderItemLinkContext`.
+	const stableRenderItemLink = useEvent( renderItemLink );
+	const _renderItemLink = renderItemLink ? stableRenderItemLink : undefined;
+	const stableActions = useStableArray( actions );
 	const containerRef = useRef< HTMLDivElement >( null );
 	const [ containerWidth, resizeObserverRef ] = useContainerWidth();
 	const [ openedFilter, setOpenedFilter ] = useState< string | null >( null );
@@ -270,7 +276,7 @@ function DataViews< Item >( {
 			view,
 			onChangeView,
 			fields: _fields,
-			actions,
+			actions: stableActions,
 			data: displayData,
 			isLoading,
 			paginationInfo: contextPaginationInfo,
@@ -282,7 +288,7 @@ function DataViews< Item >( {
 			getItemLevel,
 			isItemClickable,
 			onClickItem: _onClickItem,
-			renderItemLink,
+			renderItemLink: _renderItemLink,
 			containerWidth,
 			containerRef,
 			resizeObserverRef,
@@ -302,7 +308,7 @@ function DataViews< Item >( {
 			view,
 			onChangeView,
 			_fields,
-			actions,
+			stableActions,
 			displayData,
 			isLoading,
 			contextPaginationInfo,
@@ -313,7 +319,7 @@ function DataViews< Item >( {
 			getItemLevel,
 			isItemClickable,
 			_onClickItem,
-			renderItemLink,
+			_renderItemLink,
 			containerWidth,
 			resizeObserverRef,
 			defaultLayouts,
@@ -335,17 +341,19 @@ function DataViews< Item >( {
 	}
 
 	return (
-		<DataViewsContext.Provider value={ contextValue }>
-			<div className="dataviews-wrapper">
-				{ children ?? (
-					<DefaultUI
-						header={ header }
-						search={ search }
-						searchLabel={ searchLabel }
-					/>
-				) }
-			</div>
-		</DataViewsContext.Provider>
+		<RenderItemLinkContext.Provider value={ renderItemLink }>
+			<DataViewsContext.Provider value={ contextValue }>
+				<div className="dataviews-wrapper">
+					{ children ?? (
+						<DefaultUI
+							header={ header }
+							search={ search }
+							searchLabel={ searchLabel }
+						/>
+					) }
+				</div>
+			</DataViewsContext.Provider>
+		</RenderItemLinkContext.Provider>
 	);
 }
 

@@ -59,6 +59,7 @@ function UnforwardedContentEditableControl(
 					[ styles[ 'has-toolbar' ] ]: !! toolbar,
 				} ) }
 				visuallyDisabled={ disabled }
+				data-content-editable-layout=""
 			>
 				{ toolbar }
 				<div

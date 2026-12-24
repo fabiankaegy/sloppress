@@ -121,7 +121,7 @@ abstract class WP_Block_Save_Runtime {
 	 * @return array{name: string, attributes: array, supports: array, apiVersion: int, save: Closure|null} Version.
 	 */
 	public static function get_version( WP_Block_Type $block_type ): array {
-		$method = static::BLOCKS[ $block_type->name ];
+		$method = static::BLOCKS[ $block_type->name ] ?? null;
 		return self::filter_block_type(
 			array(
 				'name'       => $block_type->name,
@@ -230,7 +230,8 @@ abstract class WP_Block_Save_Runtime {
 	 */
 	public static function save( array $version, array $attributes, string $inner_html = '' ): string {
 		if ( null === $version['save'] ) {
-			return '';
+			// A component has no HTML in the post, but its inner blocks.
+			return ! array_key_exists( $version['name'], static::BLOCKS ) && WP_Block_Component_Details::is_component( $version['name'] ) ? $inner_html : '';
 		}
 
 		// The blocks inside of a pattern instance fill its slots, which are an attribute. See `parseRawBlock()`.

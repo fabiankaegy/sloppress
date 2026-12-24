@@ -24,13 +24,23 @@ final class Blocks {
 	/** Stands for the HTML around the inner blocks, when `wp_render_layout_support_flag()` looks for it. */
 	private const LAYOUT = '<div><div class="' . self::LAYOUT_CLASS . '">';
 
+	/** The URL that an `Image` has when people choose the featured image of the post. The editor has the same in `media.jsx`. */
+	public const FEATURED_IMAGE = '#wp-bit=core/post-data&field=image';
+
 	/** How the router regions for pages of a query start. */
 	public const REGION = 'react-';
 
 	/** @var array<string, array{0: string, 1: string}> The app and the export by the name of the block. */
 	private static array $components = array();
 
-	/** @var array<string, array{0: string, 1: ?string}> The handles of the script and the style for the editor, for blocks whose component is also there. */
+	/**
+	 * The blocks whose component is also in the editor.
+	 *
+	 * Each has the handles of the script and the style, whether the app defines the whole block and not only
+	 * its `edit`, and whether the component shows inner blocks.
+	 *
+	 * @var array<string, array{0: string, 1: ?string, 2: bool, 3: bool}>
+	 */
 	private static array $editors = array();
 
 	/** @var array<string, list<array{0: string, 1: string}>> The components around a block, from the inside to the outside. */
@@ -75,7 +85,7 @@ final class Blocks {
 	 * @param string                $app        The app that exports the components.
 	 * @param array<string, string> $components The names of the exports by the name of the block.
 	 * @param list<array{0: string, 1: string}> $filters The name of the block and of the export, for components around blocks.
-	 * @param array<string, array{0: string, 1: ?string}> $editors See `$editors`.
+	 * @param array<string, array{0: string, 1: ?string, 2: bool, 3: bool}> $editors See `$editors`.
 	 */
 	public static function register( string $app, array $components, array $filters, array $editors = array() ): void {
 		self::$open    ??= new \WeakMap();
@@ -144,6 +154,16 @@ final class Blocks {
 			}
 		}
 		return $args;
+	}
+
+	/** Whether the component is all of a block, so that its markup only has attributes and inner blocks. */
+	public static function is_edited_in_place( string $name ): bool {
+		return isset( self::$components[ $name ] ) && ( self::$editors[ $name ][2] ?? false );
+	}
+
+	/** Whether the component shows inner blocks, as far as the build can tell. */
+	public static function has_place_for_blocks( string $name ): bool {
+		return self::$editors[ $name ][3] ?? true;
 	}
 
 	/** Tells inner blocks about the component that comes around their parent when it is complete. */
@@ -693,12 +713,29 @@ final class Blocks {
 		return function_exists( '_wp_render_block_bits' ) ? self::bits( $attributes, $block ) : $attributes;
 	}
 
+	/** Returns the featured image of the current post, as the value of an `Image`. */
+	private static function featured_image( \WP_Block $block ): ?array {
+		$source = get_block_bindings_source( 'core/post-data' );
+		$id     = (int) $block->get_block_bindings_source_value( $source, array( 'field' => 'image' ) );
+		$file   = $id ? wp_get_attachment_image_src( $id, 'large' ) : false;
+		return $file ? array(
+			'id'     => $id,
+			'url'    => $file[0],
+			'alt'    => trim( wp_strip_all_tags( (string) get_post_meta( $id, '_wp_attachment_image_alt', true ) ) ),
+			'width'  => $file[1],
+			'height' => $file[2],
+		) : null;
+	}
+
 	/**
-	 * Puts the current values into texts and links, see `bits.php`. The text of a component is not in the HTML that its filter gets.
+	 * Puts the current values into texts, links and images, see `bits.php`. The text of a component is not in the HTML that its filter gets.
 	 *
 	 * @param mixed $value An attribute, or a part of one.
 	 */
 	private static function bits( mixed $value, \WP_Block $block ): mixed {
+		if ( is_array( $value ) && self::FEATURED_IMAGE === ( $value['url'] ?? null ) ) {
+			return self::featured_image( $block );
+		}
 		if ( is_array( $value ) || $value instanceof \stdClass ) {
 			$values = array_map( static fn ( mixed $item ): mixed => self::bits( $item, $block ), (array) $value );
 			return is_array( $value ) ? $values : (object) $values;
