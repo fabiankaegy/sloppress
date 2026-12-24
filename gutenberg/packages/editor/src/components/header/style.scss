@@ -130,6 +130,13 @@
 	gap: $grid-unit-10;
 }
 
+// A plugin with a long label must not push the publish button away.
+.editor-header__plugin-action-label {
+	max-width: 160px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
 /**
  * Show icon labels.
  */
