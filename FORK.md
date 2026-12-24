@@ -599,6 +599,24 @@ The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays th
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminAppDashboard.php`, `tests/e2e/specs/admin-app-dashboard.test.js` with the example widgets `tests/e2e/assets/dashboard-widgets.php`, and `gutenberg/routes/admin-screen/dashboard/test/`.
 
+### Tools
+
+**Intent:** The screens of the Tools menu, and the guide for the privacy policy, look and react like the rest of the app. Everything that plugins add to them stays, without a change to the plugin: tools, importers, export options, tests and tabs of Site Health, exporters and erasers of personal data.
+
+**How it works:** The classic file runs as always. `wp_admin_app_read_tool()` turns what it printed, or what the same functions return, into data for a component. What a plugin printed next to that keeps its markup, in a section of its own. When that fails, the classic screen shows.
+
+- **Actions:** They use the ajax actions, the REST routes and the forms of WordPress, with their nonces. A personal data request runs each exporter or eraser, page by page, like the script of WordPress, which does not load.
+- **Site Health:** The first HTML has the results of the tests that run on the server, and for the others the status of the last time. The browser runs those one after another. A test that did not run says why, and is not stored.
+- **Downloads** and running an importer are ordinary requests.
+- **Lists with more than the classic table:** The requests use `ListFrame` in `list-screen.tsx`. It is the list of every screen, with a place for cells, actions and content of their own.
+
+**When syncing:** The descriptions of the tools are in `admin-app-tools.php`, because the classic screen has none. A new tool of WordPress shows without a description until it gets one there. When `privacy-tools.js` or `site-health.js` changes, look at `request-data.ts` and `health-tests.ts`.
+
+- `src/wp-admin/includes/admin-app-tools.php`: the data.
+- `gutenberg/routes/admin-screen/tools/`: the screens, and `test/` in it.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminAppTools.php`, `tests/e2e/specs/admin-app-tools.test.js` with the example plugin `tests/e2e/assets/admin-app-tools.php`, and `gutenberg/routes/admin-screen/tools/test/`.
+
 ### New screens are screens of the admin app
 
 **Intent:** We do not add classic screens. A new screen renders on the server with the parts of the app, so it opens without a page load, and changes show at once.

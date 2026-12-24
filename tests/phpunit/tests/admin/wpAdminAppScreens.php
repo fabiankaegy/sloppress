@@ -80,7 +80,7 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 	 */
 	public function test_the_user_and_plugins_can_keep_a_classic_screen() {
 		$this->assertTrue( wp_is_admin_app_screen( 'users.php' ) );
-		$this->assertFalse( wp_is_admin_app_screen( 'export.php' ) );
+		$this->assertFalse( wp_is_admin_app_screen( 'about.php' ) );
 
 		$GLOBALS['_updated_user_settings'] = array( 'screen_users' => 'classic' );
 		$this->assertFalse( wp_is_admin_app_screen( 'users.php' ) );

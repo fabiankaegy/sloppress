@@ -2,6 +2,7 @@
 
 import {
 	DataViews,
+	type Action,
 	type Field,
 	type View,
 	type ViewTable,
@@ -21,8 +22,10 @@ import {
 	AdminScreen,
 	getItemCount,
 	useAdminScreen,
+	type AdminScreenState,
 } from '@wordpress/routes-admin-app';
 import { Icon, Switch } from '@wordpress/ui';
+import type { ReactNode } from 'react';
 import { runListAction, useListActions } from './list-actions';
 import { getView, getViewUrl } from './list-view';
 import { ServerHtml } from './server-html';
@@ -41,7 +44,11 @@ interface ListContext {
 	isNavigating: boolean;
 	/** Runs a row action. */
 	run: ( id: string, item: Row ) => void;
+	renderers?: Renderers;
 }
+
+/** Draws the cells of a column that needs more than the markup of the classic table. */
+type Renderers = Record< string, ( item: Row ) => ReactNode >;
 
 const Context = createContext< ListContext >( null! );
 
@@ -95,7 +102,10 @@ function ItemSwitch( { item }: { item: Row } ) {
  * @param props.column The name of the column.
  */
 function Cell( { item, column }: { item: Row; column: string } ) {
-	const { run } = useContext( Context );
+	const { run, renderers } = useContext( Context );
+	if ( renderers?.[ column ] ) {
+		return renderers[ column ]( item );
+	}
 	return (
 		// eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- For the controls in it.
 		<div
@@ -202,9 +212,50 @@ function saveColumns( list: List, visible: string[] ) {
  */
 export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 	const admin = useAdminScreen( screen );
+	return <ListFrame admin={ admin } screen={ screen } list={ list } />;
+}
+
+const NO_ACTIONS: Action< Row >[] = [];
+
+/**
+ * The same for a screen that adds something to its list.
+ *
+ * @param props
+ * @param props.admin     What `useAdminScreen()` returned.
+ * @param props.screen    The data of the screen.
+ * @param props.list      The list.
+ * @param props.renderers Draw cells, by column.
+ * @param props.actions   More actions, before the ones of the list.
+ * @param props.menu      What to add to the header.
+ * @param props.empty     What to show when there are no items.
+ * @param props.children  What is above the list.
+ */
+export function ListFrame( {
+	admin,
+	screen,
+	list,
+	renderers,
+	actions: moreActions = NO_ACTIONS,
+	menu,
+	empty = list.empty,
+	children,
+}: {
+	admin: AdminScreenState;
+	screen: Screen;
+	list: List;
+	renderers?: Renderers;
+	actions?: Action< Row >[];
+	menu?: ReactNode;
+	empty?: ReactNode;
+	children?: ReactNode;
+} ) {
 	const { navigate, submit, isNavigating } = admin;
 	const [ selection, setSelection ] = useState< string[] >( [] );
-	const actions = useListActions( list, submit );
+	const listActions = useListActions( list, submit );
+	const actions = useMemo(
+		() => [ ...moreActions, ...listActions ],
+		[ moreActions, listActions ]
+	);
 	const fields = useMemo( () => getFields( list ), [ list ] );
 	const side = useRef< HTMLDivElement >( null );
 	useForms( side, screen, admin );
@@ -255,6 +306,7 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 	const context = {
 		list,
 		isNavigating,
+		renderers,
 		run: ( id: string, item: Row ) => {
 			const action = list.actions.find( ( other ) => other.id === id );
 			if ( action ) {
@@ -275,6 +327,7 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 		<AdminScreen
 			admin={ admin }
 			navigation={ getNavigation( screen ) }
+			menu={ menu }
 			count={
 				list.totalItems
 					? ( list.countLabel ??
@@ -311,6 +364,7 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 				)
 			}
 		>
+			{ children }
 			<div className="admin-app__list">
 				<Context.Provider value={ context }>
 					<DataViews
@@ -336,7 +390,7 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 								{ props.children }
 							</a>
 						) }
-						empty={ list.empty }
+						empty={ empty }
 						config={ {
 							perPageSizes: list.perPage
 								? Array.from(

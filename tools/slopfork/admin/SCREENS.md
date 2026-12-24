@@ -39,12 +39,12 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `edit-tag-form.php` | no screen | Part of `term.php` |
 | `edit-tags.php` | done |  |
 | `edit.php` | done | The lists of posts. A few lists stay classic, see FORK.md |
-| `erase-personal-data.php` | open |  |
-| `export-personal-data.php` | open |  |
-| `export.php` | open |  |
+| `erase-personal-data.php` | done |  |
+| `export-personal-data.php` | done |  |
+| `export.php` | done |  |
 | `font-library.php` | own app |  |
 | `freedoms.php` | open |  |
-| `import.php` | open |  |
+| `import.php` | done |  |
 | `index.php` | done | The dashboard. Widgets of plugins keep their markup |
 | `install-helper.php` | setup |  |
 | `install.php` | setup |  |
@@ -87,19 +87,19 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `post-new.php` | no screen | Loads the block editor or the classic form |
 | `post.php` | no screen | Loads the block editor or the classic form |
 | `press-this.php` | no screen | Only loads the plugin with the same name |
-| `privacy-policy-guide.php` | open |  |
+| `privacy-policy-guide.php` | done |  |
 | `privacy.php` | open |  |
 | `profile.php` | done |  |
 | `revision.php` | open |  |
 | `setup-config.php` | setup |  |
 | `site-editor.php` | own app |  |
 | `site-health-info.php` | no screen | Part of `site-health.php` |
-| `site-health.php` | open |  |
+| `site-health.php` | done |  |
 | `term.php` | done |  |
 | `theme-editor.php` | markup |  |
 | `theme-install.php` | markup |  |
 | `themes.php` | done | Also has the background and the header, as `themes.php?page=` |
-| `tools.php` | open |  |
+| `tools.php` | done |  |
 | `update-core.php` | markup | An update of WordPress itself needs a page load. The fork has none |
 | `update.php` | markup | The answer when something is installed |
 | `upgrade-functions.php` | no screen | Part of the screens |

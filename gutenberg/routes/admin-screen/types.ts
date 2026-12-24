@@ -1,5 +1,6 @@
 import type { ScreenData } from '@wordpress/routes-admin-app';
 import type { Dashboard } from './dashboard/types';
+import type { Tool } from './tools/types';
 
 export interface Column {
 	id: string;
@@ -16,6 +17,15 @@ export interface RowAction {
 	label: string;
 	html: string;
 	href: string | null;
+}
+
+/** A request of a person for their personal data. */
+export interface PrivacyRequest {
+	/** Such as `request-confirmed`. */
+	status: string;
+	nonce: string;
+	/** The number of exporters or erasers. */
+	count: number;
 }
 
 export interface Row {
@@ -38,6 +48,7 @@ export interface Row {
 	/** Whether a plugin or a theme is on, and the row action that changes it. */
 	switch?: { isOn: boolean; action: string | null };
 	slug?: string;
+	request?: PrivacyRequest;
 }
 
 export interface Filter {
@@ -81,7 +92,7 @@ export interface List {
 	itemType: 'plugin' | 'theme' | null;
 	columns: Column[];
 	/** The layout of columns, such as a width. */
-	styles: Record< string, { width?: string } >;
+	styles: Record< string, { width?: string; minWidth?: string } >;
 	titleField: string;
 	titleLabel: string;
 	titleOrderby: string | null;
@@ -151,6 +162,7 @@ export interface Screen extends ScreenData {
 	list: List | null;
 	themes: ThemeData[] | null;
 	dashboard: Dashboard | null;
+	tool: Tool | null;
 	/** The content, or what is next to the list. */
 	html: string;
 	htmlTitle: string;

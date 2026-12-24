@@ -70,8 +70,8 @@
 	}
 
 	.admin-app__list .dataviews-view-table:has(.column-comment) thead,
-	.admin-app__list .dataviews-view-table td:has(.column-response, .column-date),
-	.admin-app__list .dataviews-view-table td:has(.column-status):not(:has(.admin-app__badge)) {
+	.admin-app__list .dataviews-view-table tr:has(.column-comment) > td:has(.column-response, .column-date),
+	.admin-app__list .dataviews-view-table tr:has(.column-comment) > td:has(.column-status):not(:has(.admin-app__badge)) {
 		display: none;
 	}
 

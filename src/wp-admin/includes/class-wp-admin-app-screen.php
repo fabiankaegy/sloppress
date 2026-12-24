@@ -116,6 +116,7 @@ class WP_Admin_App_Screen {
 				...self::LIST_SCRIPTS,
 				...( 'themes.php' === $this->file ? array( 'theme' ) : array() ),
 				...( $this->dashboard ? self::DASHBOARD_SCRIPTS : array() ),
+				...wp_admin_app_get_tool_scripts( $this->file ),
 			),
 			'wp_script_is'
 		);
@@ -183,6 +184,7 @@ class WP_Admin_App_Screen {
 	 *     @type array|null $list        The list. See wp_admin_app_read_list().
 	 *     @type array|null $themes      The installed themes. See wp_admin_app_get_themes().
 	 *     @type array|null $dashboard   The dashboard. See WP_Admin_App_Dashboard::get_data().
+	 *     @type array|null $tool        A screen of the Tools menu. See wp_admin_app_read_tool().
 	 *     @type string[]   $parts       The markup of plugins in a screen that the app draws, by name.
 	 *     @type string     $html        The content of a screen without a list, or what is next to the list.
 	 *     @type string     $htmlTitle   The title of what is next to the list.
@@ -203,7 +205,7 @@ class WP_Admin_App_Screen {
 		global $title;
 
 		$body = HTMLDocument::createFromString( "<!DOCTYPE html><meta charset=\"utf-8\"><body>$content", LIBXML_NOERROR )->body;
-		foreach ( array( ...self::get_children( $body ), ...$body->querySelectorAll( 'body > .wrap > *' ) ) as $element ) {
+		foreach ( array( ...self::get_children( $body ), ...$body->querySelectorAll( 'body > :is(.wrap, .health-check-header) > *' ) ) as $element ) {
 			if ( $element->matches( self::NOTICES ) && ! $element->matches( '.inline' ) ) {
 				$this->notices .= self::take( $element );
 			}
@@ -238,10 +240,11 @@ class WP_Admin_App_Screen {
 		}
 
 		$tabs = $this->read_tabs( $body );
-		// The header of the screens about privacy only has the title and the tabs.
-		$heading?->closest( '.privacy-settings-header' )?->remove();
+		// The header of these screens only has the title and the tabs.
+		$heading?->closest( '.privacy-settings-header, .health-check-header' )?->remove();
 		$layout     = wp_get_admin_app_form_layout( $this->file );
 		$list       = wp_admin_app_read_list( $this->file, $body );
+		$tool       = wp_admin_app_read_tool( $this->file, $body );
 		$side       = '';
 		$side_title = '';
 		$dashboard  = null;
@@ -250,6 +253,9 @@ class WP_Admin_App_Screen {
 			$side = $list['html'];
 			unset( $list['html'] );
 			$list['isKept'] = true;
+		} elseif ( $tool ) {
+			$parts = $tool['parts'];
+			unset( $tool['parts'] );
 		} elseif ( $this->dashboard ) {
 			$welcome_panel = $body->querySelector( '#welcome-panel' );
 			$dashboard     = $this->dashboard->get_data( $welcome_panel );
@@ -279,7 +285,7 @@ class WP_Admin_App_Screen {
 		$url        = remove_query_arg( wp_removable_query_args() );
 		$this->data = array(
 			'file'              => $this->file,
-			'kind'              => $themes || ( $dashboard && ! $parts ) || ( $list && empty( $list['isKept'] ) ) ? 'list' : ( $layout ? 'form' : 'page' ),
+			'kind'              => $themes || ( ( $dashboard || $tool ) && ! $parts ) || ( $list && empty( $list['isKept'] ) ) ? 'list' : ( $layout ? 'form' : 'page' ),
 			'title'             => '' !== $name ? $name : html_entity_decode( wp_strip_all_tags( (string) $title ), ENT_QUOTES, 'UTF-8' ),
 			'classicUrl'        => add_query_arg( 'admin_screen', 'classic', $url ),
 			'classicLabel'      => __( 'Switch to the classic screen' ),
@@ -287,18 +293,19 @@ class WP_Admin_App_Screen {
 			'links'             => $links,
 			'tabs'              => $tabs,
 			'args'              => wp_admin_app_get_args(),
-			'description'       => empty( $layout['description'] ) ? null : array(
+			'description'       => $tool['description'] ?? ( empty( $layout['description'] ) ? null : array(
 				'text' => $layout['description'],
 				'link' => $layout['link'] ?? null,
-			),
+			) ),
 			'list'              => $list,
 			'themes'            => $themes,
 			'dashboard'         => $dashboard,
+			'tool'              => $tool,
 			'parts'             => $parts ? (object) $parts : null,
 			'html'              => $side,
 			'htmlTitle'         => $side_title,
 			// The app has controls for the columns and the number of rows.
-			'hasScreenSettings' => ( ! $list && ! $themes && ! $dashboard ) || has_filter( 'screen_settings' ),
+			'hasScreenSettings' => ( ! $list && ! $themes && ! $dashboard && ! $tool ) || has_filter( 'screen_settings' ),
 		) + wp_admin_app_get_screen();
 	}
 
