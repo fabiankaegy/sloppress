@@ -394,6 +394,33 @@ function wp_admin_app_arrange_privacy_settings( $body, $layout ) {
 }
 
 /**
+ * Prepares the screen for the background or the header of a theme. Its first table is around several
+ * forms, and the heading of the last form is in front of it.
+ *
+ * @param Element $body The content of the screen.
+ */
+function wp_admin_app_prepare_theme_image( $body ) {
+	foreach ( iterator_to_array( $body->querySelectorAll( 'h2 + :is(table.form-table, form)' ) ) as $element ) {
+		$heading = $element->previousElementSibling;
+		if ( $element->matches( 'form' ) ) {
+			$element->prepend( $heading );
+			continue;
+		}
+		if ( $element->closest( 'form' ) ) {
+			continue;
+		}
+		$sections = $body->ownerDocument->createElement( 'div' );
+		$section  = array(
+			'title'   => WP_Admin_App_Screen::get_text( $heading ),
+			'heading' => $heading,
+		);
+		$sections->setAttribute( 'class', 'admin-app__sections' );
+		$element->replaceWith( $sections );
+		$sections->append( wp_admin_app_create_form_section( $body->ownerDocument, $section, array(), array( $element ) ) );
+	}
+}
+
+/**
  * Makes the button of a form say what it does: "Save" once something is different, and
  * "Saved" afterwards. `watchChanges()` in the app does the rest.
  *

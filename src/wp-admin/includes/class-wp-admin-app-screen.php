@@ -386,6 +386,9 @@ class WP_Admin_App_Screen {
 				$side       = '<div class="admin-app__section-fields">' . implode( '', array_map( array( __CLASS__, 'take' ), iterator_to_array( $body->querySelectorAll( $config['side'] ) ) ) ) . '</div>';
 			}
 		} else {
+			if ( in_array( $this->file, array( 'custom-background.php', 'custom-header.php' ), true ) ) {
+				wp_admin_app_prepare_theme_image( $body );
+			}
 			foreach ( iterator_to_array( $body->querySelectorAll( 'form' ) ) as $form ) {
 				wp_admin_app_arrange_form( $form, $layout );
 			}

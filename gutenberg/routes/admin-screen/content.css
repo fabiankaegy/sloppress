@@ -356,3 +356,16 @@
 		margin-block-end: 0;
 	}
 }
+
+/* The part to crop is on top of the image, at any size. */
+.admin-app__content [id="crop_image"] {
+	isolation: isolate;
+	width: fit-content;
+	max-width: 100%;
+}
+
+.admin-app__content [id="crop_image"] > img {
+	display: block;
+	max-width: 100%;
+	height: auto;
+}

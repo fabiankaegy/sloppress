@@ -30,6 +30,9 @@ function wp_get_admin_app_screens() {
 		'comment.php'              => array( 'actions' => array( 'editcomment' ) ),
 		'contribute.php'           => array(),
 		'credits.php'              => array(),
+		// These two are pages of `themes.php`. See wp_admin_app_show_screen().
+		'custom-background.php'    => array(),
+		'custom-header.php'        => array(),
 		'edit-comments.php'        => array(),
 		'edit-tags.php'            => array(),
 		'erase-personal-data.php'  => array(),
@@ -153,42 +156,50 @@ function wp_use_admin_app_for_taxonomy( $taxonomy ) {
 function wp_admin_app_show_screen() {
 	global $pagenow, $plugin_page, $taxnow, $wp_admin_app_screen;
 
-	// Code outside of the admin can also set the current screen.
-	if ( ! defined( 'WP_ADMIN' ) || ! WP_ADMIN || isset( $plugin_page ) || defined( 'IFRAME_REQUEST' ) || wp_doing_ajax() || ! isset( wp_get_admin_app_screens()[ $pagenow ] ) || ( $taxnow && ! wp_use_admin_app_for_taxonomy( $taxnow ) ) ) {
+	$file = $pagenow;
+	if ( 'themes.php' === $pagenow && in_array( $plugin_page, array( 'custom-background', 'custom-header' ), true ) ) {
+		// WordPress adds them like the pages of a plugin.
+		$file = "$plugin_page.php";
+	} elseif ( isset( $plugin_page ) ) {
 		return;
 	}
 
-	$post_type = wp_get_admin_app_screens()[ $pagenow ]['post_type'] ?? null;
+	// Code outside of the admin can also set the current screen.
+	if ( ! defined( 'WP_ADMIN' ) || ! WP_ADMIN || defined( 'IFRAME_REQUEST' ) || wp_doing_ajax() || ! isset( wp_get_admin_app_screens()[ $file ] ) || ( $taxnow && ! wp_use_admin_app_for_taxonomy( $taxnow ) ) ) {
+		return;
+	}
+
+	$post_type = wp_get_admin_app_screens()[ $file ]['post_type'] ?? null;
 	if ( $post_type && get_current_screen()->post_type !== $post_type ) {
 		return;
 	}
 
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Picks what to show, like the `mode` argument of the classic lists.
-	if ( 'update-core.php' === $pagenow && in_array( $_GET['action'] ?? '', array( 'do-core-upgrade', 'do-core-reinstall' ), true ) ) {
+	if ( 'update-core.php' === $file && in_array( $_GET['action'] ?? '', array( 'do-core-upgrade', 'do-core-reinstall' ), true ) ) {
 		// It replaces the files of the app.
 		return;
 	}
-	if ( 'authorize-application.php' === $pagenow && isset( $_POST['action'] ) ) {
+	if ( 'authorize-application.php' === $file && isset( $_POST['action'] ) ) {
 		// The answer to the classic form, which only browsers without JavaScript send.
 		return;
 	}
 	if ( isset( $_GET['admin_screen'] ) && in_array( $_GET['admin_screen'], array( 'app', 'classic' ), true ) ) {
-		set_user_setting( wp_get_admin_app_screen_setting( $pagenow ), $_GET['admin_screen'] );
+		set_user_setting( wp_get_admin_app_screen_setting( $file ), $_GET['admin_screen'] );
 	}
 	// phpcs:enable
 
-	if ( ! wp_is_admin_app_screen( $pagenow ) ) {
+	if ( ! wp_is_admin_app_screen( $file ) ) {
 		if ( ! wp_is_admin_app_off() ) {
 			add_action( 'all_admin_notices', 'wp_admin_app_print_screen_link', PHP_INT_MAX );
 		}
 		return;
 	}
 
-	if ( 'upload.php' === $pagenow ) {
+	if ( 'upload.php' === $file ) {
 		wp_admin_app_prepare_media_library();
 	}
 	require_once ABSPATH . 'wp-admin/includes/class-wp-admin-app-screen.php';
-	$wp_admin_app_screen = new WP_Admin_App_Screen( $pagenow );
+	$wp_admin_app_screen = new WP_Admin_App_Screen( $file );
 }
 add_action( 'current_screen', 'wp_admin_app_show_screen', PHP_INT_MAX, 0 );
 

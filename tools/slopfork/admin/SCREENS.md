@@ -29,8 +29,8 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `comment.php` | done |  |
 | `contribute.php` | done, release text |  |
 | `credits.php` | done, release text |  |
-| `custom-background.php` | no screen | Only loads its class. The screen is `themes.php?page=` |
-| `custom-header.php` | no screen | Only loads its class. The screen is `themes.php?page=` |
+| `custom-background.php` | done | The screen is `themes.php?page=custom-background`, for a theme that supports it. |
+| `custom-header.php` | done | The screen is `themes.php?page=custom-header`, for a theme that supports it. The step that crops an image keeps its markup |
 | `customize.php` | own app | The Customizer |
 | `edit-comments.php` | done |  |
 | `edit-form-advanced.php` | open | The classic form of a post. `post.php` and `post-new.php` load it. Pull request 156 of this repository converts it |

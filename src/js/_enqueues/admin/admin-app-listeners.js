@@ -105,12 +105,18 @@
 	const { appendChild } = Node.prototype;
 	Node.prototype.appendChild = function( node ) {
 		const script = this === document.body && getScript();
-		if ( script && node !== script && Node.ELEMENT_NODE === node.nodeType && 'SCRIPT' !== node.tagName ) {
-			activeScripts.add( script );
-			records.push( {
-				script,
-				remove: function() {
-					node.remove();
+		if ( script ) {
+			// jQuery adds several elements in a fragment.
+			const nodes = Node.DOCUMENT_FRAGMENT_NODE === node.nodeType ? Array.from( node.children ) : [ node ];
+			nodes.forEach( function( element ) {
+				if ( element !== script && Node.ELEMENT_NODE === element.nodeType && 'SCRIPT' !== element.tagName ) {
+					activeScripts.add( script );
+					records.push( {
+						script,
+						remove: function() {
+							element.remove();
+						}
+					} );
 				}
 			} );
 		}

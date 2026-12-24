@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef } from '@wordpress/element';
+import { useEffect, useRef } from '@wordpress/element';
 import { AdminScreen, useAdminScreen } from '@wordpress/routes-admin-app';
 import { ServerHtml } from './server-html';
 import { getNavigation } from './tabs';
@@ -23,6 +23,15 @@ export function ContentScreen( { screen }: { screen: Screen } ) {
 	const admin = useAdminScreen( screen );
 	const ref = useRef< HTMLDivElement >( null );
 	useForms( ref, screen, admin );
+
+	// The next step of a form, such as cropping an image, starts at the top.
+	const titleRef = useRef( screen.title );
+	useEffect( () => {
+		if ( titleRef.current !== screen.title ) {
+			titleRef.current = screen.title;
+			ref.current?.closest( '.admin-app__page' )?.scrollTo( 0, 0 );
+		}
+	}, [ screen.title ] );
 
 	return (
 		<AdminScreen admin={ admin } navigation={ getNavigation( screen ) }>
