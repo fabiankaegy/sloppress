@@ -981,6 +981,53 @@
 				}
 			}
 		},
+		"settingsPatternOptionsProperties": {
+			"type": "object",
+			"properties": {
+				"patternOptions": {
+					"description": "Presets for the options of synced patterns, by name. An option of a block uses one with `\"preset\":\"name\"`, and changes here apply to all patterns that do.",
+					"type": "object",
+					"additionalProperties": {
+						"type": "object",
+						"properties": {
+							"label": {
+								"description": "Label of the option.",
+								"type": "string"
+							},
+							"default": {
+								"description": "Value of the default, if it is not the first choice.",
+								"type": "string"
+							},
+							"choices": {
+								"description": "What people can choose.",
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"value": {
+											"description": "What instances of the patterns store.",
+											"type": "string"
+										},
+										"label": {
+											"description": "Label of the choice.",
+											"type": "string"
+										},
+										"attributes": {
+											"description": "Block attributes that the choice sets. What only other choices set is removed.",
+											"type": "object"
+										}
+									},
+									"required": [ "value" ],
+									"additionalProperties": false
+								}
+							}
+						},
+						"required": [ "choices" ],
+						"additionalProperties": false
+					}
+				}
+			}
+		},
 		"settingsCustomProperties": {
 			"type": "object",
 			"properties": {
@@ -999,6 +1046,7 @@
 				{ "$ref": "#/definitions/settingsDimensionsProperties" },
 				{ "$ref": "#/definitions/settingsLayoutProperties" },
 				{ "$ref": "#/definitions/settingsLightboxProperties" },
+				{ "$ref": "#/definitions/settingsPatternOptionsProperties" },
 				{ "$ref": "#/definitions/settingsPositionProperties" },
 				{ "$ref": "#/definitions/settingsShadowProperties" },
 				{ "$ref": "#/definitions/settingsSpacingProperties" },
@@ -1035,6 +1083,7 @@
 				"dimensions",
 				"layout",
 				"lightbox",
+				"patternOptions",
 				"position",
 				"shadow",
 				"spacing",

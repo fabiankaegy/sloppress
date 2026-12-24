@@ -39,6 +39,8 @@ export interface PatternOptionDefinition {
 	label?: string;
 	/** The value of the default, if it is not the first choice. */
 	default?: string;
+	/** Name of the preset in `theme.json` that has the label and the choices. */
+	preset?: string;
 	choices: PatternChoice[];
 }
 

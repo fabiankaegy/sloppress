@@ -31,6 +31,11 @@ import {
 	setBlockOption,
 	showChoice,
 } from '../api/pattern-options';
+import {
+	collapsePresets,
+	expandPresets,
+	getOptionPresets,
+} from '../api/pattern-option-presets';
 import AddPatternOptionModal from './add-pattern-option-modal';
 import PatternOptionItem from './pattern-option-item';
 import PatternOverridesControls, {
@@ -61,7 +66,7 @@ const unsetMissing = (
  * can share one, and then have the same choices.
  */
 function useUpdateOption() {
-	const { getBlocks } = useSelect( blockEditorStore );
+	const { getBlocks, getSettings } = useSelect( blockEditorStore );
 	const {
 		updateBlockAttributes,
 		__unstableMarkNextChangeAsNotPersistent,
@@ -82,8 +87,9 @@ function useUpdateOption() {
 		} = {}
 	) => {
 		const changes: Record< string, Attributes > = {};
+		const presets = getOptionPresets( getSettings() );
 		for ( const block of getPatternBlocks( getBlocks() ) ) {
-			const attributes = block.attributes as Attributes;
+			const attributes = expandPresets( block.attributes, presets );
 			if (
 				! getBlockOptions( attributes )[ name ] ||
 				( clientId && block.clientId !== clientId )
@@ -92,7 +98,10 @@ function useUpdateOption() {
 			}
 			const next = change( attributes );
 			if ( next !== attributes ) {
-				changes[ block.clientId ] = unsetMissing( attributes, next );
+				changes[ block.clientId ] = unsetMissing(
+					attributes,
+					collapsePresets( next, presets )
+				);
 			}
 		}
 
@@ -127,7 +136,7 @@ function useUpdateOption() {
 export default function PatternOptionsControls( {
 	clientId,
 	name: blockName,
-	attributes,
+	attributes: savedAttributes,
 }: PatternOptionsProps ) {
 	const { getSelectedBlock } = useSelect( blockEditorStore );
 	const {
@@ -137,9 +146,16 @@ export default function PatternOptionsControls( {
 	} = useDispatch( blockEditorStore );
 	const updateOption = useUpdateOption();
 	const blockTitle = useBlockDisplayInformation( clientId )?.title ?? '';
-	const blocks = useSelect(
-		( select ) => select( blockEditorStore ).getBlocks(),
-		[]
+	const { blocks, presets } = useSelect( ( select ) => {
+		const { getBlocks, getSettings } = select( blockEditorStore );
+		return {
+			blocks: getBlocks(),
+			presets: getOptionPresets( getSettings() ),
+		};
+	}, [] );
+	const attributes = useMemo(
+		() => expandPresets( savedAttributes, presets ),
+		[ savedAttributes, presets ]
 	);
 	// Which choice shows follows from the blocks, unless several look the same.
 	const [ selected, setSelected ] = useState< Record< string, string > >(
@@ -154,8 +170,9 @@ export default function PatternOptionsControls( {
 		const patternBlocks = getPatternBlocks( blocks );
 		const _blocksByOption: Record< string, Attributes[] > = {};
 		for ( const block of patternBlocks ) {
-			for ( const name in getBlockOptions( block.attributes ) ) {
-				( _blocksByOption[ name ] ??= [] ).push( block.attributes );
+			const blockAttributes = expandPresets( block.attributes, presets );
+			for ( const name in getBlockOptions( blockAttributes ) ) {
+				( _blocksByOption[ name ] ??= [] ).push( blockAttributes );
 			}
 		}
 		return {
@@ -165,7 +182,7 @@ export default function PatternOptionsControls( {
 			options: getBlockOptions( attributes ),
 			blocksByOption: _blocksByOption,
 		};
-	}, [ blocks, clientId, attributes ] );
+	}, [ blocks, clientId, attributes, presets ] );
 
 	const getShown = ( name: string ) =>
 		getShownChoice(
@@ -177,23 +194,28 @@ export default function PatternOptionsControls( {
 		getDefaultChoice( options[ name ] ).value;
 
 	// Gives a change of the block to the choice that shows.
-	const previousAttributesRef = useRef( attributes );
+	const previousAttributesRef = useRef( savedAttributes );
 	useEffect( () => {
 		const before = previousAttributesRef.current;
-		previousAttributesRef.current = attributes;
+		previousAttributesRef.current = savedAttributes;
 		if (
 			! isPatternBlock ||
-			before === attributes ||
+			before === savedAttributes ||
 			// The choices changed too, so this is an undo, or a change from here.
-			before.metadata?.options !== attributes.metadata?.options
+			before.metadata?.options !== savedAttributes.metadata?.options
 		) {
 			return;
 		}
 
 		const canDiffer = getCanDiffer( blockName, attributes );
 		const next = Object.keys( options )
-			.filter( ( name ) => getShown( name ) !== getDefault( name ) )
-			.reduce(
+			.filter(
+				( name ) =>
+					// The choices of a preset are not the ones of this block.
+					! options[ name ].preset &&
+					getShown( name ) !== getDefault( name )
+			)
+			.reduce< Attributes >(
 				( result, name ) =>
 					keepOtherChoices(
 						before,
@@ -202,9 +224,9 @@ export default function PatternOptionsControls( {
 						getShown( name ),
 						canDiffer
 					),
-				attributes
+				savedAttributes
 			);
-		if ( next !== attributes ) {
+		if ( next !== savedAttributes ) {
 			__unstableMarkNextChangeAsNotPersistent();
 			updateBlockAttributes( clientId, { metadata: next.metadata } );
 		}
@@ -215,7 +237,7 @@ export default function PatternOptionsControls( {
 	useEffect( () => {
 		leaveRef.current = () => {
 			const selectedOptions = getBlockOptions(
-				getSelectedBlock()?.attributes ?? {}
+				expandPresets( getSelectedBlock()?.attributes ?? {}, presets )
 			);
 			for ( const name in options ) {
 				if ( isPatternBlock && ! selectedOptions[ name ] ) {
@@ -255,6 +277,10 @@ export default function PatternOptionsControls( {
 		}
 	);
 
+	const hasOwnDesign = designed.some(
+		( { name } ) => ! options[ name ].preset
+	);
+
 	const design = ( name: string, value: string ) => {
 		setSelected( { ...selected, [ name ]: value } );
 		updateOption( name, ( current ) => showChoice( current, name, value ), {
@@ -274,7 +300,10 @@ export default function PatternOptionsControls( {
 	};
 
 	const replaceAttributes = ( next: Attributes ) => {
-		updateBlockAttributes( clientId, unsetMissing( attributes, next ) );
+		updateBlockAttributes(
+			clientId,
+			unsetMissing( attributes, collapsePresets( next, presets ) )
+		);
 		__unstableMarkLastChangeAsPersistent();
 	};
 
@@ -494,9 +523,13 @@ export default function PatternOptionsControls( {
 										) }
 									</Notice.Title>
 									<Notice.Description>
-										{ __(
-											'The default keeps its look when you change styles now.'
-										) }
+										{ hasOwnDesign
+											? __(
+													'The default keeps its look when you change styles now.'
+												)
+											: __(
+													'The theme sets this look, so changes to its styles do not apply.'
+												) }
 									</Notice.Description>
 									<Notice.Actions>
 										<Notice.ActionButton
@@ -513,7 +546,7 @@ export default function PatternOptionsControls( {
 					<PatternSlotItem
 						clientId={ clientId }
 						name={ blockName }
-						attributes={ attributes }
+						attributes={ savedAttributes }
 					/>
 				</ToolsPanel>
 			</InspectorControls>
@@ -552,8 +585,32 @@ export default function PatternOptionsControls( {
 							[ name ]: values[ choices[ 1 ].hidden ? 0 : 1 ],
 						} );
 					} }
+					presets={ Object.entries( presets ?? {} )
+						.filter(
+							( [ preset ] ) =>
+								! Object.values( options ).some(
+									( option ) => option.preset === preset
+								)
+						)
+						.map( ( [ name, { label } ] ) => ( {
+							name,
+							label: label ?? name,
+						} ) ) }
+					onUsePreset={ ( preset ) =>
+						replaceAttributes(
+							setBlockOption(
+								savedAttributes,
+								getUniqueSlug(
+									preset,
+									Object.keys( blocksByOption ),
+									'option'
+								),
+								{ ...presets![ preset ], preset }
+							)
+						)
+					}
 					onJoin={ ( name ) => {
-						const option = getBlockOptions(
+						const { preset, ...option } = getBlockOptions(
 							blocksByOption[ name ][ 0 ]
 						)[ name ];
 						addOption( name, {
