@@ -108,7 +108,12 @@ export function EditMedia( {
 			replace: true,
 		} );
 
-	const title = ( media && getTitle( media ) ) || __( '(no title)' );
+	const title =
+		( media
+			? getTitle( media )
+			: // The classic form has it before the record of the file loads.
+				screen.content.querySelector< HTMLInputElement >( '#title' )
+					?.value ) || __( '(no title)' );
 
 	return (
 		<ClassicFormProvider value={ classicForm }>
