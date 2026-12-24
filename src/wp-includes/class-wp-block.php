@@ -346,25 +346,47 @@ class WP_Block {
 				continue;
 			}
 
-			// Adds the necessary context defined by the source.
-			if ( ! empty( $block_binding_source->uses_context ) ) {
-				foreach ( $block_binding_source->uses_context as $context_name ) {
-					if ( array_key_exists( $context_name, $this->available_context ) ) {
-						$this->context[ $context_name ] = $this->available_context[ $context_name ];
-					}
-				}
-			}
-
 			$source_args  = ! empty( $block_binding['args'] ) && is_array( $block_binding['args'] ) ? $block_binding['args'] : array();
-			$source_value = $block_binding_source->get_value( $source_args, $this, $attribute_name );
+			$source_value = $this->get_block_bindings_source_value( $block_binding_source, $source_args, $attribute_name );
 
 			// If the value is not null, process the HTML based on the block and the attribute.
 			if ( ! is_null( $source_value ) ) {
+				// The fields of a source are HTML, but an attribute in HTML is plain text.
+				if (
+					is_string( $source_value ) &&
+					null !== $block_binding_source->get_fields() &&
+					'attribute' === ( $this->block_type->attributes[ $attribute_name ]['source'] ?? '' )
+				) {
+					$source_value = html_entity_decode( wp_strip_all_tags( $source_value ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+				}
 				$computed_attributes[ $attribute_name ] = $source_value;
 			}
 		}
 
 		return $computed_attributes;
+	}
+
+	/**
+	 * Gets a value from a block bindings source, with the context that the source needs.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Block_Bindings_Source $source         The source.
+	 * @param array                    $source_args    Arguments for the source.
+	 * @param string                   $attribute_name Optional. The attribute that gets the value. Empty
+	 *                                                 for a value inside a sentence.
+	 * @return mixed The value.
+	 */
+	public function get_block_bindings_source_value( WP_Block_Bindings_Source $source, array $source_args, string $attribute_name = '' ) {
+		if ( ! empty( $source->uses_context ) ) {
+			foreach ( $source->uses_context as $context_name ) {
+				if ( array_key_exists( $context_name, $this->available_context ) ) {
+					$this->context[ $context_name ] = $this->available_context[ $context_name ];
+				}
+			}
+		}
+
+		return $source->get_value( $source_args, $this, $attribute_name );
 	}
 
 	/**
@@ -537,6 +559,9 @@ class WP_Block {
 		global $post;
 
 		$before_wp_enqueue_scripts_count = did_action( 'wp_enqueue_scripts' );
+
+		$outer_width             = WP_Block_Width::$current;
+		WP_Block_Width::$current = WP_Block_Width::of( $this, $outer_width );
 
 		// Capture the current assets queues.
 		$before_styles_queue         = wp_styles()->queue;
@@ -737,6 +762,8 @@ class WP_Block {
 		 * @param WP_Block $instance      The block instance.
 		 */
 		$block_content = apply_filters( "render_block_{$this->name}", $block_content, $this->parsed_block, $this );
+
+		WP_Block_Width::$current = $outer_width;
 
 		if ( $root_interactive_block === $this ) {
 			// The root interactive block has finished rendering. Time to process directives.

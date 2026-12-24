@@ -52,6 +52,14 @@ final class WP_Block_Bindings_Source {
 	public $uses_context = null;
 
 	/**
+	 * The fields of the source, or a function that returns them.
+	 *
+	 * @since 7.3.0
+	 * @var array[]|callable|null
+	 */
+	private $fields = null;
+
+	/**
 	 * Constructor.
 	 *
 	 * Do not use this constructor directly. Instead, use the
@@ -96,6 +104,52 @@ final class WP_Block_Bindings_Source {
 		 * @param string   $attribute_name The name of an attribute.
 		 */
 		return apply_filters( 'block_bindings_source_value', $value, $this->name, $source_args, $block_instance, $attribute_name );
+	}
+
+	/**
+	 * Gets the fields of the source, the values that a writer can choose from.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see register_block_bindings_source()
+	 *
+	 * @return array[]|null The fields with all their properties, or null when the source does not declare them.
+	 */
+	public function get_fields(): ?array {
+		if ( null === $this->fields ) {
+			return null;
+		}
+
+		$fields = is_callable( $this->fields ) ? call_user_func( $this->fields ) : $this->fields;
+
+		return array_map(
+			function ( $field ) {
+				$field = array_merge(
+					array(
+						'label'      => $this->label,
+						'type'       => 'string',
+						'args'       => array(),
+						'settings'   => array(),
+						'post_types' => null,
+					),
+					$field
+				);
+
+				// Every date can be written in another way.
+				if ( 'date' === $field['type'] ) {
+					$field['settings'] += array(
+						'format' => array(
+							'label'   => __( 'Date format' ),
+							'type'    => 'string',
+							'default' => '',
+						),
+					);
+				}
+
+				return $field;
+			},
+			$fields
+		);
 	}
 
 	/**

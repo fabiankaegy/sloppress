@@ -104,7 +104,7 @@ export function GallerySourcePanel( {
 	if ( isDynamic ) {
 		return (
 			<>
-				<PanelBody title={ __( 'Source' ) }>
+				<PanelBody name="source" title={ __( 'Source' ) }>
 					<div className="wp-block-gallery__source-settings">
 						<p className="wp-block-gallery__source-description">
 							{ sourceDescriptor?.description ??
@@ -163,7 +163,7 @@ export function GallerySourcePanel( {
 
 	return (
 		<>
-			<PanelBody title={ __( 'Source' ) }>
+			<PanelBody name="source" title={ __( 'Source' ) }>
 				<div className="wp-block-gallery__source-settings">
 					{ /*
 					 * Hardcoded on purpose: this single-source entry button (and

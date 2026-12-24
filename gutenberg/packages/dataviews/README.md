@@ -275,7 +275,7 @@ Right-align (`'end'`) whenever the cell value is fundamentally quantitative—nu
 -   `badgeFields`: a list of field's `id` to render without label and styled as badges.
 -   `density`: one of `comfortable`, `balanced`, or `compact`. Configures the gap between items in the grid.
 -   `previewSize`: a `number` representing the size of the preview.
--   `aspectRatio` (`grid` only): one of the preset ratios `'1/1'`, `'4/3'`, `'3/4'`, `'3/2'`, `'2/3'`, `'16/9'`, or `'9/16'`, applied uniformly to every item preview, keeping rows aligned. Defaults to `'1/1'`.
+-   `aspectRatio` (`grid` only): one of the preset ratios `'1/1'`, `'4/3'`, `'3/4'`, `'3/2'`, `'2/3'`, `'16/9'`, or `'9/16'`, applied uniformly to every item preview, keeping rows aligned. With `'auto'`, every preview keeps its own height and the grid closes the gaps. Defaults to `'1/1'`.
 -   `mediaFit`: how the media field fills the preview box, either `'cover'` (crop it to fill) or `'contain'` (fit the whole media inside, letterboxing it so its own aspect ratio stays visible). The box keeps the shape set by `aspectRatio` either way, so rows stay aligned, and takes a neutral background under `'contain'` so a letterboxed preview still reads as a single item. Defaults to `'cover'`. To let users switch this themselves, pass `config={ { mediaFitControl: true } }` to `DataViews` or `DataViewsPicker`, which adds an "Original aspect ratio" toggle to the view options.
 
 `list` layout:
@@ -1673,6 +1673,34 @@ Finally, the field author can always provide its own custom `Edit` control. It r
 			/>
 		);
 	};
+}
+```
+
+### `actions`
+
+Buttons below the control of the field in `DataForm`, which suggest or compute a value. They do not show for read-only and disabled fields.
+
+-   Type: `array` of objects with
+    -   `id` (`string`): the unique identifier of the action.
+    -   `label` (`string`): the label of the button.
+    -   `callback` (`function`): receives the `item`, and returns the new value or a promise of it. The button is busy until then. Return `undefined` to keep the value. When it throws, the message of the error appears next to the button.
+    -   `icon` (SVG element, optional): the icon of the button.
+    -   `isEligible` (`function`, optional): receives the item, and returns whether to show the button.
+-   Optional.
+-   Example:
+
+```js
+{
+	id: 'summary',
+	type: 'text',
+	Edit: 'textarea',
+	actions: [
+		{
+			id: 'suggest',
+			label: 'Suggest a summary',
+			callback: async ( { item } ) => await summarize( item.content ),
+		},
+	],
 }
 ```
 

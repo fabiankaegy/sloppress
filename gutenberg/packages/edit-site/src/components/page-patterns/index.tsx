@@ -1,15 +1,19 @@
 import { Page } from '@wordpress/admin-ui';
 import { __ } from '@wordpress/i18n';
-import { useMemo } from '@wordpress/element';
+import { useCallback, useMemo, useState } from '@wordpress/element';
+import { fullscreen, heart } from '@wordpress/icons';
 import { privateApis as blockEditorPrivateApis } from '@wordpress/block-editor';
 import { DataViews, filterSortAndPaginate } from '@wordpress/dataviews';
-import type { View } from '@wordpress/dataviews';
+import type { Filter, View } from '@wordpress/dataviews';
 import { store as coreStore } from '@wordpress/core-data';
 import type { TemplatePartArea } from '@wordpress/core-data';
-import { privateApis as editorPrivateApis } from '@wordpress/editor';
+import {
+	privateApis as editorPrivateApis,
+	store as editorStore,
+} from '@wordpress/editor';
 import { privateApis as routerPrivateApis } from '@wordpress/router';
 import { useView, useViewConfig } from '@wordpress/views';
-import { useSelect } from '@wordpress/data';
+import { useRegistry, useSelect } from '@wordpress/data';
 import { addQueryArgs } from '@wordpress/url';
 import {
 	PATTERN_TYPES,
@@ -21,11 +25,23 @@ import { unlock } from '../../lock-unlock';
 import usePatterns, { useAugmentPatternsWithPermissions } from './use-patterns';
 import PatternsActions from './actions';
 import { useEditPostAction } from '../dataviews-actions';
+import { addToCategoryAction } from './add-to-category-action';
 import { previewField } from './fields';
+import {
+	COMPONENTS_GROUP,
+	FAVORITES_GROUP,
+	getPatternName,
+} from './pattern-groups';
+import { optionsField, PatternOptionsContext } from './pattern-options';
+import PatternPreviewModal from './pattern-preview-modal';
+import { sourceField } from './pattern-source';
+import type { PatternItem } from './types';
 import usePatternCategories from '../sidebar-navigation-screen-patterns/use-pattern-categories';
 
-const { ExperimentalBlockEditorProvider } = unlock( blockEditorPrivateApis );
-const { usePostActions, usePostFields } = unlock( editorPrivateApis );
+const { ExperimentalBlockEditorProvider, NoPatternsFound, patternFilterRules } =
+	unlock( blockEditorPrivateApis );
+const { patternPreferences, usePostActions, usePostFields } =
+	unlock( editorPrivateApis );
 const { useLocation, useHistory } = unlock( routerPrivateApis );
 
 const VIEW_CONFIG_FIELDS = [ 'default_view', 'default_layouts' ];
@@ -94,26 +110,79 @@ export default function DataviewsPatterns() {
 	)?.value;
 	const { patterns, isResolving } = usePatterns( postType, categoryId, {
 		search: view.search,
-		syncStatus: viewSyncStatus,
+		syncStatus:
+			categoryId === COMPONENTS_GROUP ? undefined : viewSyncStatus,
 	} );
+	const { patterns: unfilteredPatterns } = usePatterns(
+		postType,
+		categoryId,
+		{ search: view.search }
+	);
 
 	const postTypeFields = usePostFields( { postType } );
+	// Titles and filters come from the fields. The cards wait for them, because
+	// they would move when these show up.
+	const hasFields = useSelect(
+		( select ) =>
+			unlock( select( editorStore ) ).hasFinishedResolution(
+				'getEntityFields',
+				[ 'postType', postType ]
+			),
+		[ postType ]
+	);
 	const fields = useMemo( () => {
-		return [ previewField, ...( postTypeFields || [] ) ];
-	}, [ postTypeFields ] );
+		return [
+			previewField,
+			...( postType === PATTERN_TYPES.user ? [ optionsField ] : [] ),
+			...( postType === PATTERN_TYPES.user &&
+			patternFilterRules.hasSourceFilter( categoryId )
+				? [ sourceField ]
+				: [] ),
+			...( postTypeFields || [] ).filter(
+				( { id }: { id: string } ) =>
+					// All components are synced.
+					id !== 'sync-status' || categoryId !== COMPONENTS_GROUP
+			),
+		];
+	}, [ postTypeFields, postType, categoryId ] );
+
+	// Filters stay the same from one list to the next, so some may be of no use in
+	// this one. They are left out here, and kept in the preference.
+	const [ shownView, onChangeView ] = useMemo( () => {
+		const isShown = ( { field }: Filter ) =>
+			fields.some( ( { id } ) => id === field );
+		const otherFilters = view.filters?.filter(
+			( filter ) => ! isShown( filter )
+		);
+		if ( ! otherFilters?.length ) {
+			return [ view, updateView ];
+		}
+		return [
+			{ ...view, filters: view.filters?.filter( isShown ) },
+			( newView: View ) =>
+				updateView( {
+					...newView,
+					filters: [ ...( newView.filters ?? [] ), ...otherFilters ],
+				} ),
+		];
+	}, [ view, updateView, fields ] );
 
 	const { data, paginationInfo } = useMemo( () => {
 		// Search is managed server-side as well as filters for patterns.
-		// However, the author filter is done client-side.
-		const viewWithoutFilters = { ...view };
+		// However, the author and source filters are done client-side.
+		const viewWithoutFilters = { ...shownView };
 		delete viewWithoutFilters.search;
 		if ( postType !== TEMPLATE_PART_POST_TYPE ) {
-			viewWithoutFilters.filters = view.filters?.filter(
-				( { field } ) => field === 'author'
+			viewWithoutFilters.filters = shownView.filters?.filter(
+				( { field } ) => field === 'author' || field === sourceField.id
 			);
 		}
-		return filterSortAndPaginate( patterns, viewWithoutFilters, fields );
-	}, [ patterns, view, fields, postType ] );
+		return filterSortAndPaginate(
+			hasFields ? patterns : [],
+			viewWithoutFilters,
+			fields
+		);
+	}, [ patterns, shownView, fields, hasFields, postType ] );
 
 	const dataWithPermissions = useAugmentPatternsWithPermissions( data );
 
@@ -126,18 +195,80 @@ export default function DataviewsPatterns() {
 		context: 'list',
 	} );
 	const editAction = useEditPostAction();
+	const registry = useRegistry();
+
+	const [ previewed, setPreviewed ] = useState< PatternItem | null >( null );
+	const [ options, setOptions ] = useState<
+		Record< string, Record< string, string > | undefined >
+	>( {} );
+	const onChangeOptions = useCallback(
+		( name: string, values?: Record< string, string > ) =>
+			setOptions( ( current ) => ( { ...current, [ name ]: values } ) ),
+		[]
+	);
+	const patternOptions = useMemo(
+		() => ( { options, onChangeOptions } ),
+		[ options, onChangeOptions ]
+	);
 
 	const actions = useMemo( () => {
 		if ( postType === TEMPLATE_PART_POST_TYPE ) {
 			return [ editAction, ...templatePartActions ].filter( Boolean );
 		}
-		return [ editAction, ...patternActions ].filter( Boolean );
-	}, [ editAction, postType, templatePartActions, patternActions ] );
+		return [
+			editAction,
+			{
+				id: 'preview-pattern',
+				label: __( 'Preview' ),
+				icon: fullscreen,
+				callback: ( [ item ]: PatternItem[] ) => setPreviewed( item ),
+			},
+			{
+				id: 'favorite-pattern',
+				label: ( [ item ]: PatternItem[] ) =>
+					patternPreferences
+						.getFavorites( registry.select )
+						?.includes( getPatternName( item ) )
+						? __( 'Remove from favorites' )
+						: __( 'Add to favorites' ),
+				icon: heart,
+				callback: ( [ item ]: PatternItem[] ) =>
+					patternPreferences.toggleFavorite(
+						registry,
+						getPatternName( item )
+					),
+			},
+			addToCategoryAction,
+			...patternActions,
+		].filter( Boolean );
+	}, [
+		editAction,
+		postType,
+		templatePartActions,
+		patternActions,
+		registry,
+	] );
 	const settings = usePatternSettings();
 	const { title, description } = usePagePatternsHeader(
 		postType,
 		categoryId
 	);
+
+	let empty;
+	if ( postType === PATTERN_TYPES.user && unfilteredPatterns.length ) {
+		empty = (
+			<NoPatternsFound
+				hiddenCount={ unfilteredPatterns.length }
+				onClearFilters={ () =>
+					onChangeView( { ...shownView, filters: [] } )
+				}
+			/>
+		);
+	} else if ( categoryId === FAVORITES_GROUP && ! view.search ) {
+		empty = __(
+			'No favorites yet. Select the heart on a pattern to find it here.'
+		);
+	}
 
 	// Wrap everything in a block editor provider.
 	// This ensures 'styles' that are needed for the previews are synced
@@ -156,34 +287,55 @@ export default function DataviewsPatterns() {
 					/>
 				}
 			>
-				<DataViews
-					key={ categoryId + postType }
-					paginationInfo={ paginationInfo }
-					fields={ fields }
-					actions={ actions }
-					data={ dataWithPermissions }
-					getItemId={ ( item ) => ( item.name ?? item.id ) as string }
-					isLoading={ isResolving }
-					isItemClickable={ ( item ) =>
-						item.type !== PATTERN_TYPES.theme
-					}
-					onClickItem={ ( item ) => {
-						history.navigate(
-							`/${ item.type }/${
-								[
-									PATTERN_TYPES.user,
-									TEMPLATE_PART_POST_TYPE,
-								].includes( item.type )
-									? item.id
-									: item.name
-							}?canvas=edit`
-						);
-					} }
-					view={ view }
-					onChangeView={ updateView }
-					defaultLayouts={ defaultLayouts }
-					onReset={ isModified ? resetToDefault : false }
-				/>
+				<PatternOptionsContext.Provider value={ patternOptions }>
+					<DataViews
+						key={ categoryId + postType }
+						paginationInfo={ paginationInfo }
+						fields={ fields }
+						actions={ actions }
+						data={ dataWithPermissions }
+						getItemId={ ( item ) =>
+							( item.name ?? item.id ) as string
+						}
+						isLoading={ isResolving || ! hasFields }
+						empty={ empty }
+						onClickItem={ ( item ) => {
+							if ( item.type === PATTERN_TYPES.theme ) {
+								if ( editAction.isEligible( item ) ) {
+									editAction.callback( [ item ] );
+								} else {
+									setPreviewed( item );
+								}
+								return;
+							}
+							history.navigate(
+								`/${ item.type }/${
+									[
+										PATTERN_TYPES.user,
+										TEMPLATE_PART_POST_TYPE,
+									].includes( item.type )
+										? item.id
+										: item.name
+								}?canvas=edit`
+							);
+						} }
+						view={ shownView }
+						onChangeView={ onChangeView }
+						defaultLayouts={ defaultLayouts }
+						onReset={ isModified ? resetToDefault : false }
+					/>
+					{ previewed && (
+						<PatternPreviewModal
+							item={ previewed }
+							onEdit={
+								editAction.isEligible( previewed )
+									? () => editAction.callback( [ previewed ] )
+									: undefined
+							}
+							onClose={ () => setPreviewed( null ) }
+						/>
+					) }
+				</PatternOptionsContext.Provider>
 			</Page>
 		</ExperimentalBlockEditorProvider>
 	);

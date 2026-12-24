@@ -20,6 +20,7 @@ import {
 	InspectorControls,
 	BlockControls,
 	__experimentalImageSizeControl as ImageSizeControl,
+	useBlockEditingMode,
 	useBlockProps,
 	store as blockEditorStore,
 } from '@wordpress/block-editor';
@@ -210,6 +211,7 @@ function Controls( {
 	return (
 		<>
 			<ToolsPanel
+				name="post-content"
 				label={ __( 'Post content' ) }
 				resetAll={ () =>
 					setAttributes( {
@@ -292,6 +294,7 @@ function Controls( {
 					) }
 			</ToolsPanel>
 			<ToolsPanel
+				name="post-meta"
 				label={ __( 'Post meta' ) }
 				resetAll={ () =>
 					setAttributes( {
@@ -335,6 +338,7 @@ function Controls( {
 				</ToolsPanelItem>
 			</ToolsPanel>
 			<ToolsPanel
+				name="featured-image"
 				label={ __( 'Featured image' ) }
 				resetAll={ () =>
 					setAttributes( {
@@ -476,6 +480,7 @@ function Controls( {
 			</ToolsPanel>
 
 			<ToolsPanel
+				name="sorting-and-filtering"
 				label={ __( 'Sorting and filtering' ) }
 				resetAll={ () =>
 					setAttributes( {
@@ -627,6 +632,7 @@ export default function LatestPostsEdit( {
 		</InspectorControls>
 	);
 
+	const canChangeLayout = useBlockEditingMode() === 'default';
 	const blockProps = useBlockProps( {
 		className: clsx( __unstableLayoutClassNames, {
 			'wp-block-latest-posts__list': true,
@@ -692,9 +698,11 @@ export default function LatestPostsEdit( {
 	return (
 		<>
 			{ inspectorControls }
-			<BlockControls>
-				<ToolbarGroup controls={ layoutControls } />
-			</BlockControls>
+			{ canChangeLayout && (
+				<BlockControls>
+					<ToolbarGroup controls={ layoutControls } />
+				</BlockControls>
+			) }
 			<ul { ...blockProps }>
 				{ displayPosts.map( ( post ) => {
 					const titleTrimmed = post.title.rendered.trim();

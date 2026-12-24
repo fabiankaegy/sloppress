@@ -548,7 +548,9 @@ final class Html {
 				return $children;
 
 			case 'img':
-				$request->resources->image( $task, $props );
+				if ( $request->preload_images ) {
+					$request->resources->image( $task, $props );
+				}
 				$segment->html .= self::void( 'img', $props, $context );
 				return null;
 

@@ -16,7 +16,9 @@ import {
 	privateApis,
 	store as blockEditorStore,
 } from '@wordpress/block-editor';
+import { privateApis as blockLibraryPrivateApis } from '@wordpress/block-library';
 import { privateApis as mediaEditorPrivateApis } from '@wordpress/media-editor';
+import { bitLinks } from '../bits/links';
 import getInserterMediaCategories from '../media-categories';
 import { mediaUpload } from '../../utils';
 import mediaUploadOnSuccess from '../../utils/media-upload/on-success';
@@ -27,7 +29,9 @@ import { default as mediaDelete } from '../../utils/media-delete';
 import { store as editorStore } from '../../store';
 import { unlock } from '../../lock-unlock';
 import { useGlobalStyles } from '../global-styles';
+import { patternPreferences } from './pattern-preferences';
 
+const { PatternOptionsControl } = unlock( blockLibraryPrivateApis );
 const { store: mediaEditorStore } = unlock( mediaEditorPrivateApis );
 
 const EMPTY_OBJECT = {};
@@ -134,6 +138,8 @@ const {
 	reusableBlocksSelectKey,
 	currentUserIdSelectKey,
 	userPatternCategoriesSelectKey,
+	patternPreferencesKey,
+	patternOptionsKey,
 	sectionRootClientIdKey,
 	mediaEditKey,
 	getMediaSelectKey,
@@ -144,6 +150,7 @@ const {
 	mediaUploadOnSuccessKey,
 	mediaSideloadFromUrlKey,
 	openMediaEditorModalKey,
+	dynamicLinksKey,
 } = unlock( privateApis );
 
 /**
@@ -185,7 +192,9 @@ function useBlockEditorSettings(
 		sectionRootClientId,
 		deviceType,
 		isNavigationOverlayContext,
-		isRevisionsMode,
+		isReadOnly,
+		editingMode,
+		canSwitchEditingMode,
 		viewablePostTypeLabel,
 		currentPostId,
 	} = useSelect(
@@ -199,11 +208,17 @@ function useBlockEditorSettings(
 			} = select( coreStore );
 			const { get } = select( preferencesStore );
 			const { getBlockTypes } = select( blocksStore );
-			const { getCurrentPostId, getCurrentPostType } =
-				select( editorStore );
-			const { getDeviceType, isRevisionsMode: _isRevisionsMode } = unlock(
-				select( editorStore )
-			);
+			const {
+				getCurrentPostId,
+				getCurrentPostType,
+				isPostContentLocked,
+			} = select( editorStore );
+			const {
+				getDeviceType,
+				isRevisionsMode,
+				getEditingMode,
+				canSwitchEditingMode: _canSwitchEditingMode,
+			} = unlock( select( editorStore ) );
 			const { getBlocksByName, getBlockAttributes } =
 				select( blockEditorStore );
 			const siteSettings = canUser( 'read', {
@@ -302,7 +317,9 @@ function useBlockEditorSettings(
 								postId
 							)?.area === 'navigation-overlay'
 						: false,
-				isRevisionsMode: _isRevisionsMode(),
+				isReadOnly: isRevisionsMode() || isPostContentLocked(),
+				editingMode: getEditingMode(),
+				canSwitchEditingMode: _canSwitchEditingMode(),
 			};
 		},
 		[ postType, postId, isLargeViewport, renderingMode ]
@@ -464,6 +481,8 @@ function useBlockEditorSettings(
 					? patterns
 					: undefined;
 			},
+			[ patternPreferencesKey ]: patternPreferences,
+			[ patternOptionsKey ]: PatternOptionsControl,
 			[ reusableBlocksSelectKey ]: __experimentalReusableBlocksSelect,
 			[ currentUserIdSelectKey ]: currentUserIdSelect,
 			[ userPatternCategoriesSelectKey ]:
@@ -475,6 +494,7 @@ function useBlockEditorSettings(
 			) => fetchLinkSuggestions( search, searchOptions, settings ),
 			inserterMediaCategories,
 			__experimentalFetchRichUrlData: fetchUrlData,
+			[ dynamicLinksKey ]: bitLinks,
 			// Todo: This only checks the top level post, not the post within a template or any other entity that can be edited.
 			// This might be better as a generic "canUser" selector.
 			__experimentalCanUserUseUnfilteredHTML: canUseUnfilteredHTML,
@@ -509,18 +529,28 @@ function useBlockEditorSettings(
 			// don't treat template parts as contentOnly sections.
 			disableContentOnlyForTemplateParts:
 				renderingMode === 'template-locked' ||
+				editingMode === 'design' ||
 				settings.disableContentOnlyForTemplateParts,
+			disableContentOnlyForUnsyncedPatterns:
+				editingMode === 'design' ||
+				settings.disableContentOnlyForUnsyncedPatterns,
+			// Someone who has to stay in Write mode cannot open one pattern
+			// after the other either.
+			canEditContentOnlySections:
+				editingMode === 'design' || canSwitchEditingMode,
 			...( deviceType ? { [ deviceTypeKey ]: deviceType } : {} ),
 			[ isNavigationOverlayContextKey ]: isNavigationOverlayContext,
 		};
 
-		if ( isRevisionsMode ) {
+		if ( isReadOnly ) {
 			blockEditorSettings.isPreviewMode = true;
 		}
 
 		return blockEditorSettings;
 	}, [
-		isRevisionsMode,
+		isReadOnly,
+		editingMode,
+		canSwitchEditingMode,
 		allowedBlockTypes,
 		allowRightClickOverrides,
 		focusMode,

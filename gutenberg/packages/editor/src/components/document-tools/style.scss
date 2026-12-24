@@ -86,6 +86,10 @@
 	}
 }
 
+.editor-document-tools .editor-document-tools__left > .editor-editing-mode-switcher.has-text {
+	padding-inline: $grid-unit-05 $grid-unit-10;
+}
+
 .show-icon-labels .editor-document-tools__left > :where(:not(:first-child)) {
 	margin-left: $grid-unit-10;
 }

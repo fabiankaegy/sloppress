@@ -70,6 +70,10 @@ export {
 	InspectorAdvancedControls,
 } from './inspector-controls';
 export {
+	registerInspectorControl,
+	unregisterInspectorControl,
+} from './inspector-controls/registry';
+export {
 	JustifyToolbar,
 	JustifyContentControl,
 } from './justify-content-control';

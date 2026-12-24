@@ -348,6 +348,7 @@ describe( 'selectors', () => {
 	describe( 'hasEditorUndo', () => {
 		it( 'should return true when the past history is not empty', () => {
 			const state = {
+				postContentLock: {},
 				editor: {
 					past: [ {} ],
 				},
@@ -358,6 +359,7 @@ describe( 'selectors', () => {
 
 		it( 'should return false when the past history is empty', () => {
 			const state = {
+				postContentLock: {},
 				editor: {
 					past: [],
 				},
@@ -370,6 +372,7 @@ describe( 'selectors', () => {
 	describe( 'hasEditorRedo', () => {
 		it( 'should return true when the future history is not empty', () => {
 			const state = {
+				postContentLock: {},
 				editor: {
 					future: [ {} ],
 				},
@@ -380,6 +383,7 @@ describe( 'selectors', () => {
 
 		it( 'should return false when the future history is empty', () => {
 			const state = {
+				postContentLock: {},
 				editor: {
 					future: [],
 				},
@@ -2012,6 +2016,24 @@ describe( 'selectors', () => {
 
 			expect( isEditedPostDateFloating( state ) ).toBe( true );
 		} );
+
+		it.each( [
+			[ 'in-review', true ],
+			[ 'publish', false ],
+			[ 'future', false ],
+		] )(
+			'should tell whether a post with the status %s floats',
+			( status, expected ) => {
+				const date = '2018-09-27T01:23:45.678Z';
+				const state = {
+					currentPost: { date, modified: date, status },
+					editor: { present: { edits: {} } },
+					initialEdits: {},
+				};
+
+				expect( isEditedPostDateFloating( state ) ).toBe( expected );
+			}
+		);
 
 		it( 'should return false for draft posts where the date does not match the modified date', () => {
 			const state = {

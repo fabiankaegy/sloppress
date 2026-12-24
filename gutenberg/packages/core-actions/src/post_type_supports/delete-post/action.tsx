@@ -35,8 +35,8 @@ const deletePost: ActionScriptParts< Template | TemplatePart | Pattern > = {
 		if ( isTemplateOrTemplatePart( post ) ) {
 			return isTemplateRemovable( post );
 		}
-		// We can only remove user patterns.
-		return post.type === PATTERN_TYPES.user;
+		// We can only remove user patterns. Patterns from a file are reset.
+		return post.type === PATTERN_TYPES.user && ! post.has_theme_file;
 	},
 	RenderModal: ( { items, closeModal, onActionPerformed } ) => {
 		const [ isBusy, setIsBusy ] = useState( false );

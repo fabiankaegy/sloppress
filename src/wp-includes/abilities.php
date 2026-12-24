@@ -9,6 +9,9 @@
 
 declare( strict_types = 1 );
 
+require_once __DIR__ . '/abilities/class-wp-abilities-block-catalog.php';
+require_once __DIR__ . '/abilities/class-wp-abilities-block-markup.php';
+require_once __DIR__ . '/abilities/class-wp-abilities-content-blocks.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-content.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-media.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-settings.php';
@@ -438,4 +441,9 @@ function wp_register_core_abilities(): void {
 
 	// Register the media abilities.
 	( new WP_Abilities_Media() )->register();
+
+	// Register the block abilities.
+	( new WP_Abilities_Block_Markup() )->register();
+	( new WP_Abilities_Block_Catalog() )->register();
+	( new WP_Abilities_Content_Blocks() )->register();
 }

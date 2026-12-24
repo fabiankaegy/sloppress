@@ -4,11 +4,11 @@ declare( strict_types = 1 );
 
 namespace WordPress\React;
 
-use WordPress\React\Api\Interactivity;
-use WordPress\React\Flight\{ClientReference, LocalReference};
+use WordPress\React\Api\{Interactivity, React};
+use WordPress\React\Flight\{ClientReference, Hooks, LocalReference};
 use WordPress\React\JS\{Arr, Interop, Obj, Promise, Sym};
 
-use function count, sprintf, trim;
+use function count, in_array, is_array, is_string, sprintf, trim;
 
 /**
  * Renders blocks with React components, and puts components around blocks.
@@ -19,8 +19,19 @@ use function count, sprintf, trim;
  * becomes one tree again. See `Slots`.
  */
 final class Blocks {
+	private const LAYOUT_CLASS = 'wp-react-layout';
+
+	/** Stands for the HTML around the inner blocks, when `wp_render_layout_support_flag()` looks for it. */
+	private const LAYOUT = '<div><div class="' . self::LAYOUT_CLASS . '">';
+
+	/** How the router regions for pages of a query start. */
+	public const REGION = 'react-';
+
 	/** @var array<string, array{0: string, 1: string}> The app and the export by the name of the block. */
 	private static array $components = array();
+
+	/** @var array<string, array{0: string, 1: ?string}> The handles of the script and the style for the editor, for blocks whose component is also there. */
+	private static array $editors = array();
 
 	/** @var array<string, list<array{0: string, 1: string}>> The components around a block, from the inside to the outside. */
 	private static array $filters = array();
@@ -55,16 +66,22 @@ final class Blocks {
 	/** What `cache()` in server components remembers for the whole page. */
 	private static \WeakMap $cache;
 
+	/** @var \WeakMap<Obj, \WP_Block> The blocks by the attributes that their components got, to render inner blocks again. */
+	private static \WeakMap $blocks;
+
 	/**
 	 * Lets components render blocks, and adds others around blocks. It does not matter whether the blocks are registered already.
 	 *
 	 * @param string                $app        The app that exports the components.
 	 * @param array<string, string> $components The names of the exports by the name of the block.
 	 * @param list<array{0: string, 1: string}> $filters The name of the block and of the export, for components around blocks.
+	 * @param array<string, array{0: string, 1: ?string}> $editors See `$editors`.
 	 */
-	public static function register( string $app, array $components, array $filters ): void {
-		self::$open  ??= new \WeakMap();
-		self::$cache ??= new \WeakMap();
+	public static function register( string $app, array $components, array $filters, array $editors = array() ): void {
+		self::$open    ??= new \WeakMap();
+		self::$cache   ??= new \WeakMap();
+		self::$blocks  ??= new \WeakMap();
+		self::$editors   = $editors + self::$editors;
 		add_filter( 'register_block_type_args', array( self::class, 'args' ), PHP_INT_MAX, 2 );
 		add_filter( 'get_the_excerpt', array( self::class, 'start_excerpt' ), PHP_INT_MIN );
 		add_filter( 'get_the_excerpt', array( self::class, 'end_excerpt' ), PHP_INT_MAX );
@@ -82,8 +99,11 @@ final class Blocks {
 			$type = \WP_Block_Type_Registry::get_instance()->get_registered( $name );
 			if ( $type ) {
 				$args = array(
-					'supports'        => $type->supports,
-					'render_callback' => $type->render_callback,
+					'attributes'            => $type->attributes,
+					'editor_script_handles' => $type->editor_script_handles,
+					'editor_style_handles'  => $type->editor_style_handles,
+					'supports'              => $type->supports,
+					'render_callback'       => $type->render_callback,
 				);
 				foreach ( self::args( $args, $name ) as $key => $value ) {
 					$type->$key = $value;
@@ -109,6 +129,19 @@ final class Blocks {
 				self::enter( $block );
 				return (string) $callback( $attributes, $content, $block );
 			};
+		}
+		if ( isset( self::$editors[ $name ] ) ) {
+			[ $script, $style ]              = self::$editors[ $name ];
+			$args['editor_script_handles'][] = $script;
+			if ( $style ) {
+				$args['editor_style_handles'][] = $style;
+			}
+			// What people cannot edit in place gets a control in the sidebar, if it has a label.
+			foreach ( $args['attributes'] ?? array() as $key => $attribute ) {
+				if ( isset( $attribute['label'] ) && ! isset( $attribute['control'] ) && in_array( $attribute['type'] ?? null, array( 'string', 'number', 'integer', 'boolean' ), true ) ) {
+					$args['attributes'][ $key ]['autoGenerateControl'] = true;
+				}
+			}
 		}
 		return $args;
 	}
@@ -200,6 +233,8 @@ final class Blocks {
 					array(
 						'identifierPrefix' => $prefix,
 						'cache'            => self::$cache,
+						// `Page::island()` has the reason.
+						'preloadImages'    => false,
 					),
 					$hints
 				);
@@ -303,7 +338,17 @@ final class Blocks {
 		// The HTML that the block saved is gone, so filters must not look for it.
 		$block->parsed_block['innerHTML']    = '';
 		$block->parsed_block['innerContent'] = array_fill( 0, count( $block->inner_blocks ), null );
+		if ( wp_should_skip_block_supports_serialization( $block->block_type, 'layout' ) ) {
+			// The component has the classes of the layout already, so they must not go to the outermost element.
+			$block->parsed_block['innerContent'] = array( self::LAYOUT, null );
+		}
 		return $html;
+	}
+
+	/** Returns the HTML of an inner block. Components decide about their text themselves. */
+	private static function inner_html( ?string $name, \Closure $render ): string {
+		$html = trim( self::inside( $render ) );
+		return isset( self::$components[ $name ] ) || isset( self::$filters[ $name ] ) ? $html : self::text( $html );
 	}
 
 	/** @return array{0: mixed, 1: string} */
@@ -311,11 +356,7 @@ final class Blocks {
 		$children = array();
 		$inner    = array();
 		foreach ( $block->inner_blocks as $index => $inner_block ) {
-			$html = trim( self::inside( static fn (): string => self::render_inner( $inner_block, $block ) ) );
-			// Components decide about their text themselves.
-			if ( ! isset( self::$components[ $inner_block->name ] ) && ! isset( self::$filters[ $inner_block->name ] ) ) {
-				$html = self::text( $html );
-			}
+			$html = self::inner_html( $inner_block->name, static fn (): string => self::render_inner( $inner_block, $block ) );
 			if ( '' !== $html ) {
 				$children[] = new Element( Sym::for( 'react.fragment' ), array( 'children' => Slots::html( $html ) ), (string) $index );
 				// Other blocks do not expect that their attributes are public.
@@ -332,17 +373,166 @@ final class Blocks {
 		[ $app, $export ] = self::$components[ $block->name ];
 		$props            = array(
 			'blockProps'  => new Obj( Html::attribute_props( '<div ' . get_block_wrapper_attributes() . '>' ) ),
+			'innerProps'  => self::inner_props( $block ),
 			'attributes'  => Interop::toJs( (object) $attributes ),
 			'context'     => Interop::toJs( (object) $block->context ),
 			'innerBlocks' => Interop::toJs( $inner ),
 			'children'    => new Arr( $children ),
 		);
-		$result = self::attempt( $block, static fn (): array => self::evaluate( $app, new Element( Page::component( $app, $export ), $props ) ), $error );
+		$component        = Page::component( $app, $export );
+		$icons            = $component instanceof ClientReference ? self::icons( array( $attributes, $inner ) ) : array();
+		if ( $icons ) {
+			$props['icons'] = Interop::toJs( (object) $icons );
+		}
+		self::$blocks[ $props['attributes'] ] = $block;
+		if ( ! $component instanceof ClientReference ) {
+			$attributes = $props['attributes'];
+			$element    = new Element( $component, $props );
+			$component  = static function () use ( $element, $attributes ): Element {
+				// For primitives, which only know their block from what is around them.
+				if ( React::$dispatcher instanceof Hooks ) {
+					React::$dispatcher->attributes = $attributes;
+				}
+				return $element;
+			};
+			$props      = array();
+		}
+		$post = $GLOBALS['post'] ?? null;
+		try {
+			$result = self::attempt( $block, static fn (): array => self::evaluate( $app, new Element( $component, $props ) ), $error );
+		} finally {
+			self::set_post( $post );
+		}
 		if ( $error ) {
 			$note   = Page::note( $block->name, $error->getMessage() );
 			$result = array( $note ? Slots::html( $note ) : null, $note );
 		}
 		return $result;
+	}
+
+	/**
+	 * Returns what the supports of a block add to an element inside of it, instead of the outermost one.
+	 *
+	 * These are the supports with `__experimentalSkipSerialization`. WordPress leaves them to the block.
+	 */
+	private static function inner_props( \WP_Block $block ): Obj {
+		$type     = $block->block_type;
+		$original = $type->supports;
+		$skipped  = array();
+		foreach ( $original ?? array() as $name => $support ) {
+			$skip = $support['__experimentalSkipSerialization'] ?? false;
+			if ( $skip ) {
+				$features         = is_array( $skip ) ? $skip : array_keys( $support );
+				$skipped[ $name ] = array( '__experimentalSkipSerialization' => array_values( array_diff( array_keys( $support ), $features ) ) ) + $support;
+			}
+		}
+		if ( ! $skipped ) {
+			return new Obj();
+		}
+		$type->supports = $skipped + array_fill_keys( array( 'className', 'customClassName' ), false );
+		try {
+			$props = Html::attribute_props( '<div ' . get_block_wrapper_attributes() . '>' );
+		} finally {
+			$type->supports = $original;
+		}
+		if ( wp_should_skip_block_supports_serialization( $type, 'layout' ) ) {
+			// WordPress finds the element around inner blocks by its class, and adds those of the layout to it.
+			$tags = new \WP_HTML_Tag_Processor( wp_render_layout_support_flag( self::LAYOUT . '</div></div>', array( 'innerContent' => array( self::LAYOUT, null ) ) + $block->parsed_block ) );
+			$tags->next_tag( array( 'class_name' => self::LAYOUT_CLASS ) );
+			$tags->remove_class( self::LAYOUT_CLASS );
+			$tags->get_updated_html();
+			$props['className'] = trim( ( $props['className'] ?? '' ) . ' ' . $tags->get_attribute( 'class' ) );
+		}
+		return new Obj( $props );
+	}
+
+	/** Returns the name of the block that a component got its attributes from. */
+	public static function name( Obj $attributes ): string {
+		return self::$blocks[ $attributes ]->name ?? '';
+	}
+
+	/**
+	 * Renders the inner blocks of a component again, for example for each post of a query.
+	 *
+	 * @param Obj   $attributes What the component got.
+	 * @param array $context    The context to add.
+	 */
+	public static function inner_blocks( Obj $attributes, array $context ): Element {
+		$block     = self::$blocks[ $attributes ];
+		$available = \Closure::bind( static fn (): array => $block->available_context, null, \WP_Block::class )();
+		$html      = '';
+		foreach ( $block->parsed_block['innerBlocks'] as $inner ) {
+			$html .= self::inner_html( $inner['blockName'], static fn (): string => ( new \WP_Block( $inner, $context + $available ) )->render() );
+		}
+		return Slots::html( $html );
+	}
+
+	/** Returns the SVG of an icon that people can choose. */
+	public static function icon( string $name ): string {
+		$icon       = \WP_Icons_Registry::get_instance()->get_registered_icon( $name );
+		$collection = $icon ? \WP_Icon_Collections_Registry::get_instance()->get_registered( $icon['collection'] ) : null;
+		return $collection && ! $collection['public'] ? '' : wp_get_icon( $name, array( 'size' => null ) );
+	}
+
+	/**
+	 * Finds the icons in attributes, so that a component in the browser can show them later.
+	 *
+	 * @return array<string, string> The SVGs by the names of the icons.
+	 */
+	private static function icons( array|\stdClass $values ): array {
+		$icons = array();
+		foreach ( (array) $values as $value ) {
+			if ( is_array( $value ) || $value instanceof \stdClass ) {
+				$icons += self::icons( $value );
+			} elseif ( wp_is_valid_icon_name( $value ) ) {
+				$icons[ $value ] = self::icon( $value );
+			}
+		}
+		return array_filter( $icons );
+	}
+
+	/**
+	 * Lets the router of the Interactivity API replace the block, if `Pagination` wants that.
+	 *
+	 * Its element only names the region, which has to be around the posts, too. A block that runs in the
+	 * browser belongs to React, and one with others that cannot start again needs a new page. The links
+	 * have no effect other than those of a link then.
+	 */
+	private static function add_region( string $html, array $parsed_block ): string {
+		if ( ! str_contains( $html, 'data-wp-router-region="' . self::REGION ) || str_starts_with( $html, '<!--' ) ) {
+			return $html;
+		}
+		$tags = new \WP_HTML_Tag_Processor( $html );
+		$tags->next_tag();
+		$tags->set_bookmark( 'root' );
+		$region = null;
+		while ( $tags->next_tag( 'NAV' ) ) {
+			$name = (string) $tags->get_attribute( 'data-wp-router-region' );
+			if ( str_starts_with( $name, self::REGION ) ) {
+				$region ??= $name;
+				$tags->remove_attribute( 'data-wp-router-region' );
+			}
+		}
+		if ( $region && self::can_navigate( $parsed_block['innerBlocks'] ) && $tags->seek( 'root' ) ) {
+			wp_enqueue_script_module( '@wordpress/block-library/query/view' );
+			$tags->set_attribute( 'data-wp-interactive', 'core/query' );
+			$tags->set_attribute( 'data-wp-router-region', $region );
+			$tags->set_attribute( 'data-wp-context', '{}' );
+			$tags->set_attribute( 'data-wp-key', $region );
+		}
+		return $tags->get_updated_html();
+	}
+
+	/** Whether all blocks still work when the browser replaces them. The query loop has the same rule. */
+	private static function can_navigate( array $parsed_blocks ): bool {
+		return array_all(
+			$parsed_blocks,
+			static function ( array $block ): bool {
+				$type    = \WP_Block_Type_Registry::get_instance()->get_registered( $block['blockName'] );
+				$support = $type->supports['interactivity'] ?? null;
+				return ( isset( self::$components[ $block['blockName'] ] ) || true === $support || true === ( $support['clientNavigation'] ?? null ) ) && self::can_navigate( $block['innerBlocks'] );
+			}
+		);
 	}
 
 	/**
@@ -409,7 +599,7 @@ final class Blocks {
 		$nodes ??= Slots::remove( $html );
 		Page::prepare_note( self::$prefix, $block->name );
 		// Some components only work in the browser, which renders them then.
-		return self::attempt( $block, static fn (): string => Page::island( $nodes, self::$prefix, $source ) ) ?? Page::island( $nodes, self::$prefix, $source, has_html: false );
+		return self::attempt( $block, static fn (): string => self::add_region( Page::island( $nodes, self::$prefix, $source ), $block->parsed_block ) ) ?? Page::island( $nodes, self::$prefix, $source, has_html: false );
 	}
 
 	/** Calls a function that runs components. If one fails, only this block is missing, and not the rest of the page. */
@@ -500,6 +690,22 @@ final class Blocks {
 				$attributes[ $name ] = new \stdClass();
 			}
 		}
-		return $attributes;
+		return function_exists( '_wp_render_block_bits' ) ? self::bits( $attributes, $block ) : $attributes;
+	}
+
+	/**
+	 * Puts the current values into texts and links, see `bits.php`. The text of a component is not in the HTML that its filter gets.
+	 *
+	 * @param mixed $value An attribute, or a part of one.
+	 */
+	private static function bits( mixed $value, \WP_Block $block ): mixed {
+		if ( is_array( $value ) || $value instanceof \stdClass ) {
+			$values = array_map( static fn ( mixed $item ): mixed => self::bits( $item, $block ), (array) $value );
+			return is_array( $value ) ? $values : (object) $values;
+		}
+		if ( ! is_string( $value ) || ! str_contains( $value, 'wp-bit' ) ) {
+			return $value;
+		}
+		return str_contains( $value, '<' ) ? _wp_render_block_bits( $value, $block->parsed_block, $block ) : ( function_exists( '_wp_render_url_bit' ) ? _wp_render_url_bit( $value, $block ) : $value );
 	}
 }

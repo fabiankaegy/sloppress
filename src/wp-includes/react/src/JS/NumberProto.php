@@ -6,7 +6,7 @@ namespace WordPress\React\JS;
 
 use WordPress\React\JS\Intl\NumberFormatProto;
 
-use function is_float, is_int, is_nan, max, min, preg_match, sprintf, str_ends_with, str_replace, strlen, strpos, strtr, substr;
+use function abs, base_convert, is_float, is_int, is_nan, max, min, preg_match, sprintf, str_ends_with, str_replace, strlen, strpos, strtr, substr;
 
 /** `Number` */
 final class NumberProto extends Builtin {
@@ -82,8 +82,11 @@ final class NumberProto extends Builtin {
 	}
 
 	private static function inRadix( int|float $value, int $radix ): string {
-		$sign     = $value < 0 ? '-' : '';
-		$value    = abs( $value );
+		$sign  = $value < 0 ? '-' : '';
+		$value = abs( $value );
+		if ( is_int( $value ) && $value < 2 ** 53 ) {
+			return $sign . base_convert( (string) $value, 10, $radix );
+		}
 		$whole    = floor( $value );
 		$fraction = $value - $whole;
 		$digits   = '';

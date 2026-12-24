@@ -1,28 +1,31 @@
 import { __ } from '@wordpress/i18n';
-import { useMemo, useId } from '@wordpress/element';
-import { BlockPreview } from '@wordpress/block-editor';
-import { parse } from '@wordpress/blocks';
+import { useContext, useMemo, useId } from '@wordpress/element';
+import { privateApis as blockEditorPrivateApis } from '@wordpress/block-editor';
 import { privateApis as editorPrivateApis } from '@wordpress/editor';
 import { TEMPLATE_PART_POST_TYPE } from '../../utils/constants';
 import { unlock } from '../../lock-unlock';
+import { PatternOptionsContext, usePatternOfItem } from './pattern-options';
 import type { PreviewFieldProps } from './types';
 
+const { getPreviewBlocks, PatternThumbnail } = unlock( blockEditorPrivateApis );
 const { useStyle } = unlock( editorPrivateApis );
 
 function PreviewField( { item }: PreviewFieldProps ) {
 	const descriptionId = useId();
-	const description = item.description || item?.excerpt?.raw;
 	const isTemplatePart = item.type === TEMPLATE_PART_POST_TYPE;
 	const backgroundColor = useStyle( 'color.background' );
-	const blocks = useMemo( () => {
-		return (
-			item.blocks ??
-			parse( item.content.raw, {
-				__unstableSkipMigrationLogs: true,
-			} )
-		);
-	}, [ item?.content?.raw, item.blocks ] );
-	const isEmpty = ! blocks?.length;
+	const { options } = useContext( PatternOptionsContext );
+	const pattern = usePatternOfItem( item );
+	const { description } = pattern;
+	const values = options[ pattern.name ];
+	const blocks = useMemo(
+		() =>
+			isTemplatePart
+				? pattern.blocks
+				: getPreviewBlocks( pattern, values ),
+		[ isTemplatePart, pattern, values ]
+	);
+	const isEmpty = ! pattern.blocks.length;
 
 	return (
 		<div
@@ -33,12 +36,11 @@ function PreviewField( { item }: PreviewFieldProps ) {
 			{ isEmpty && isTemplatePart && __( 'Empty template part' ) }
 			{ isEmpty && ! isTemplatePart && __( 'Empty pattern' ) }
 			{ ! isEmpty && (
-				<BlockPreview.Async>
-					<BlockPreview
-						blocks={ blocks }
-						viewportWidth={ item.viewportWidth }
-					/>
-				</BlockPreview.Async>
+				<PatternThumbnail
+					pattern={ pattern }
+					blocks={ blocks }
+					options={ values }
+				/>
 			) }
 			{ !! description && (
 				<div hidden id={ descriptionId }>

@@ -48,6 +48,7 @@ const EmbedControls = ( {
 			{ themeSupportsResponsive && blockSupportsResponsive && (
 				<InspectorControls>
 					<ToolsPanel
+						name="media-settings"
 						label={ __( 'Media settings' ) }
 						resetAll={ () => {
 							toggleResponsive( true );

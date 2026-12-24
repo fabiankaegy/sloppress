@@ -31,6 +31,7 @@ function RevisionsHeader( {
 		currentRevisionId,
 		isViewingBrowserBackup,
 		browserBackupDate,
+		isLocked,
 		sidebarIsOpened,
 	} = useSelect( ( select ) => {
 		const editor = unlock( select( editorStore ) );
@@ -38,6 +39,7 @@ function RevisionsHeader( {
 			currentRevisionId: editor.getCurrentRevisionId(),
 			isViewingBrowserBackup: editor.isViewingBrowserBackup(),
 			browserBackupDate: editor.getBrowserBackup()?.date,
+			isLocked: editor.isPostContentLocked(),
 			sidebarIsOpened:
 				!! select( interfaceStore ).getActiveComplementaryArea(
 					'core'
@@ -51,7 +53,8 @@ function RevisionsHeader( {
 	const { enableComplementaryArea, disableComplementaryArea } =
 		useDispatch( interfaceStore );
 
-	const canRestore = !! currentRevisionId || isViewingBrowserBackup;
+	const canRestore =
+		! isLocked && ( !! currentRevisionId || isViewingBrowserBackup );
 
 	const handleRestore = () => {
 		if ( isViewingBrowserBackup ) {
