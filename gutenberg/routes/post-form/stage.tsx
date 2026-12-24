@@ -9,7 +9,7 @@ import {
 } from '@wordpress/ui';
 import { getScreenData } from './screen-data';
 import { useEditedPost, usePostForm } from './use-post-form';
-import styles from './style.module.scss';
+import styles from './style.module.css';
 
 function PostForm() {
 	const screen = getScreenData();

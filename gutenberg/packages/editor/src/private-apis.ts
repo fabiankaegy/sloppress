@@ -2,13 +2,10 @@ import * as interfaceApis from '@wordpress/interface';
 import { lock } from './lock-unlock';
 import BackButton from './components/header/back-button';
 import Editor from './components/editor';
-import {
-	prepareFields,
-	splitForm,
-	withoutRequired,
-} from './components/fields-view/utils';
 import PluginPostExcerpt from './components/post-excerpt/plugin';
 import PostCardPanel from './components/post-card-panel';
+import usePostRecordForm from './components/post-record-form';
+import RichTextControl from './components/collab-sidebar/rich-text-control';
 import PreferencesModal from './components/preferences-modal';
 import { usePostActions } from './components/post-actions/actions';
 import usePostFields from './components/post-fields';
@@ -34,12 +31,11 @@ lock( privateApis, {
 	Editor,
 	PluginPostExcerpt,
 	PostCardPanel,
+	RichTextControl,
 	PreferencesModal,
 	usePostActions,
 	usePostFields,
-	prepareFields,
-	splitForm,
-	withoutRequired,
+	usePostRecordForm,
 	MoreMenuItem,
 	MoreMenuPreferenceItem,
 	ToolsMoreMenuGroup,

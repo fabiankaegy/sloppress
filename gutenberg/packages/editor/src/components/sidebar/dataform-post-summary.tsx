@@ -10,7 +10,6 @@ import PostCardPanel from '../post-card-panel';
 import PatternSourceHint from './pattern-source-hint';
 import PluginPostStatusInfo from '../plugin-post-status-info';
 import PostPanelSection from '../post-panel-section';
-import { splitForm } from '../fields-view/utils';
 import { store as editorStore } from '../../store';
 import { unlock } from '../../lock-unlock';
 import PostTrash from '../post-trash';
@@ -234,7 +233,16 @@ export default function DataFormPostSummary( {
 	);
 	const settingsForm = useMemo( () => {
 		const allFields = formConfig ?? EMPTY_FORM;
-		return hasFieldsView ? splitForm( allFields ).settings : allFields;
+		return hasFieldsView
+			? {
+					...allFields,
+					fields: allFields.fields?.filter(
+						( field ) =>
+							typeof field === 'string' ||
+							field.layout?.type !== 'card'
+					),
+				}
+			: allFields;
 	}, [ formConfig, hasFieldsView ] );
 	const form = useInspectorPanelVisibility( settingsForm );
 	const record = useSelect(

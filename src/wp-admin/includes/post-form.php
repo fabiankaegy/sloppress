@@ -200,6 +200,8 @@ function wp_replace_editor_with_post_form( $replace, $post ) {
 	wp_enqueue_script( 'heartbeat' );
 	wp_enqueue_style( 'wp-editor' );
 	wp_enqueue_media( array( 'post' => $post->ID ) );
+	// The formats of fields with rich text.
+	wp_enqueue_script( 'wp-format-library' );
 
 	require_once ABSPATH . 'wp-admin/admin-header.php';
 	wp_post_form_wp_admin_render_page();

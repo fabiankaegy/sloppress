@@ -29,11 +29,6 @@ $duration: 0.35s;
 	font-size: var(--wpds-typography-font-size-md);
 	line-height: $default-line-height;
 
-	form {
-		max-width: 640px;
-		margin-inline: auto;
-	}
-
 	// The canvas covers the fields in the end.
 	.editor-fields-view:not(.is-active) & {
 		visibility: hidden;

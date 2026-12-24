@@ -139,9 +139,10 @@ function wp_admin_app_post_list_init( $post_type ) {
 	add_filter( 'admin-app-wp-admin_boot_dependencies', 'wp_admin_app_post_list_modules' );
 	add_filter( 'script_module_data_@wordpress/boot', 'wp_admin_app_boot_data' );
 
-	// The form that opens over the list has a featured image.
+	// The form that opens over the list has images and rich text.
 	if ( wp_post_type_uses_form( $post_type ) ) {
 		wp_enqueue_media();
+		wp_enqueue_script( 'wp-format-library' );
 		wp_enqueue_style( 'wp-editor' );
 	}
 

@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { DataForm } from '@wordpress/dataviews';
+import { RecordForm, type Form } from '@wordpress/dataviews';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { useEvent } from '@wordpress/compose';
 import { useEffect, useRef } from '@wordpress/element';
@@ -10,7 +10,7 @@ import type { ReactNode } from 'react';
 import { store as editorStore } from '../../store';
 import type { FieldsViewSetting } from '../../store/utils/fields-view';
 import { unlock } from '../../lock-unlock';
-import useFieldsForm from './use-fields-form';
+import usePostRecordForm from '../post-record-form';
 
 const LIVE_STATUSES = [ 'publish', 'private', 'future' ];
 
@@ -24,23 +24,34 @@ function FieldsAndCanvas( {
 	children: ReactNode;
 } ) {
 	const isActive = mode === 'fields';
-	const { isReady, isValid, isValidDraft, formProps } =
-		useFieldsForm( setting );
+	const { postId, titlePlaceholder } = useSelect( ( select ) => {
+		const { getCurrentPostId, getEditorSettings } = select( editorStore );
+		return {
+			postId: getCurrentPostId() as number,
+			titlePlaceholder: getEditorSettings().titlePlaceholder as string,
+		};
+	}, [] );
+	const { isReady, validate, formProps } = usePostRecordForm( {
+		postType: setting.postType,
+		postId,
+		form: setting.form as Form,
+		titlePlaceholder,
+	} );
+	const { formRef } = formProps;
 	const { switchEditorMode } = useDispatch( editorStore );
 	const { getCurrentPostAttribute, isCleanNewPost } =
 		useSelect( editorStore );
-	const formRef = useRef< HTMLFormElement >( null );
 	const canvasRef = useRef< HTMLDivElement >( null );
-	const hasErrorsToShowRef = useRef( false );
+	const refusedSaveRef = useRef< { isDraft: boolean } >( undefined );
 
-	// Shows the message of each field and moves the focus to the first.
-	const showErrors = useEvent( () => {
-		if ( isActive && hasErrorsToShowRef.current ) {
-			hasErrorsToShowRef.current = false;
-			formRef.current?.reportValidity();
+	// The fields cannot get the focus while the canvas covers them.
+	const showProblems = useEvent( () => {
+		if ( isActive && refusedSaveRef.current ) {
+			validate( refusedSaveRef.current );
+			refusedSaveRef.current = undefined;
 		}
 	} );
-	useEffect( showErrors, [ isActive, showErrors ] );
+	useEffect( showProblems, [ isActive, showProblems ] );
 
 	// Only a draft can be saved while required fields are empty.
 	const checkFields = useEvent(
@@ -50,21 +61,15 @@ function FieldsAndCanvas( {
 		) => {
 			const savedStatus = getCurrentPostAttribute( 'status' ) as string;
 			const status = ( edits.status as string ) ?? savedStatus;
-			const isComplete =
-				LIVE_STATUSES.includes( status ) ||
-				( status === 'pending' && savedStatus !== 'pending' );
-			if (
-				options?.isAutosave ||
-				! isReady ||
-				( isComplete ? isValid : isValidDraft )
-			) {
+			const isDraft =
+				! LIVE_STATUSES.includes( status ) &&
+				( status !== 'pending' || savedStatus === 'pending' );
+			if ( options?.isAutosave || ! isReady || validate( { isDraft } ) ) {
 				return edits;
 			}
 
-			hasErrorsToShowRef.current = true;
-			if ( isActive ) {
-				showErrors();
-			} else {
+			if ( ! isActive ) {
+				refusedSaveRef.current = { isDraft };
 				switchEditorMode( 'fields' );
 			}
 			throw Object.assign(
@@ -101,14 +106,9 @@ function FieldsAndCanvas( {
 				className="editor-fields-view__fields"
 				inert={ inertValue( ! isActive ) }
 			>
-				<form
-					ref={ formRef }
-					noValidate
-					aria-label={ __( 'Fields' ) }
-					onSubmit={ ( event ) => event.preventDefault() }
-				>
-					{ isReady && <DataForm { ...formProps } /> }
-				</form>
+				{ isReady && (
+					<RecordForm { ...formProps } label={ __( 'Fields' ) } />
+				) }
 			</div>
 			<div className="editor-fields-view__canvas">
 				<div

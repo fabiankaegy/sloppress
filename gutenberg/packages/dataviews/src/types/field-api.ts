@@ -1,4 +1,5 @@
 import type { ReactElement, ComponentType } from 'react';
+import type { Form } from './dataform';
 
 /**
  * Utility type that makes all properties of T optional recursively.
@@ -307,6 +308,47 @@ export type EditConfigGeneric = {
 };
 
 /**
+ * Edit configuration for a value that is an object, with a field for each of
+ * its properties.
+ */
+export type EditConfigGroup = {
+	/**
+	 * The control to render.
+	 */
+	control: 'group';
+	/**
+	 * The fields of the object. Their ids are its properties.
+	 */
+	fields: Field< any >[];
+	/**
+	 * How to lay out the fields. By default, they are below each other.
+	 */
+	form?: Form;
+};
+
+/**
+ * Edit configuration for a value that is a list of objects.
+ */
+export type EditConfigRepeater = {
+	/**
+	 * The control to render.
+	 */
+	control: 'repeater';
+	/**
+	 * The fields of each item. The first one is the title of the item.
+	 */
+	fields: Field< any >[];
+	/**
+	 * How to lay out the fields of an item. By default, they are below each other.
+	 */
+	form?: Form;
+	/**
+	 * The label of the button that adds an item.
+	 */
+	addLabel?: string;
+};
+
+/**
  * Edit configuration object with type-safe control options.
  * Each control type has its own specific configuration properties.
  */
@@ -314,7 +356,27 @@ export type EditConfig =
 	| EditConfigTextarea
 	| EditConfigText
 	| EditConfigDatetime
+	| EditConfigGroup
+	| EditConfigRepeater
 	| EditConfigGeneric;
+
+/**
+ * A condition for the value of another field of the same item.
+ */
+export type VisibilityRule = {
+	/**
+	 * The id of the other field.
+	 */
+	field: string;
+	/**
+	 * How to compare its value. Defaults to `is`.
+	 */
+	operator?: Operator;
+	/**
+	 * What to compare it with.
+	 */
+	value?: any;
+};
 
 /**
  * A field of an item, as provided by the consumer.
@@ -384,6 +446,12 @@ export type Field< Item > = {
 	 * Callback used to decide if a field should be displayed.
 	 */
 	isVisible?: ( item: Item ) => boolean;
+
+	/**
+	 * Conditions for the values of other fields that all have to be met for the
+	 * field to be displayed. It can be serialized, unlike `isVisible`.
+	 */
+	visibleWhen?: VisibilityRule | VisibilityRule[];
 
 	/**
 	 * Whether a field should be disabled.
@@ -543,7 +611,7 @@ export type FormatInteger = {
  */
 export type NormalizedField< Item > = Omit<
 	Field< Item >,
-	'Edit' | 'isValid'
+	'Edit' | 'isValid' | 'visibleWhen'
 > & {
 	/**
 	 * The label of the field. Defaults to the id.
@@ -806,6 +874,18 @@ export type DataFormControlProps< Item > = {
 		 * (date and datetime controls).
 		 */
 		compact?: boolean;
+		/**
+		 * The fields inside of the value (group and repeater controls).
+		 */
+		fields?: Field< any >[];
+		/**
+		 * How to lay out these fields (group and repeater controls).
+		 */
+		form?: Form;
+		/**
+		 * The label of the button that adds an item (repeater control).
+		 */
+		addLabel?: string;
 	};
 };
 

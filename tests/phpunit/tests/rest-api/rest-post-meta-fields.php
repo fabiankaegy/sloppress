@@ -4103,4 +4103,27 @@ class WP_Test_REST_Post_Meta_Fields extends WP_Test_REST_TestCase {
 		$this->assertSame( 200, rest_do_request( $request )->get_status() );
 		$this->assertFalse( metadata_exists( 'post', $post_id, 'pages' ) );
 	}
+
+	/**
+	 * A format has a message of its own, which does not have the name of the field.
+	 */
+	public function test_error_of_an_invalid_value_has_the_name_of_the_field() {
+		register_post_meta(
+			'post',
+			'contact',
+			array(
+				'single'       => true,
+				'type'         => 'string',
+				'show_in_rest' => array( 'schema' => array( 'format' => 'email' ) ),
+			)
+		);
+		$this->grant_write_permission();
+
+		$request = new WP_REST_Request( 'POST', sprintf( '/wp/v2/posts/%d', self::$post_id ) );
+		$request->set_body_params( array( 'meta' => array( 'contact' => 'a@b' ) ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_invalid_email', $response, 400 );
+		$this->assertSame( 'contact', $response->as_error()->get_error_data()['key'] );
+	}
 }

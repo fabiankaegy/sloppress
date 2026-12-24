@@ -275,6 +275,25 @@ Large sites get less work for the database: the list of pages is flat above 5,00
 | gutenberg 88579 | The items of the grid stay mounted when the number of columns changes. | The same |
 | gutenberg 88578 | Only the fields that an edit can affect render. | `rendering.jsdom.test.tsx` in `gutenberg/packages/dataviews/src/dataform/test/` |
 
+### One form for one item
+
+**Intent:** A post, a term, a user and a group of settings are edited in the same form, on a page, in a drawer or in the block editor. It is built from the fields of DataForm, so there is no second way to describe a form, and there are controls for everything that a form in the admin usually needs.
+
+- `useRecordForm()` and `RecordForm` show what is wrong next to each field, including what the server refused, and move the focus to the first problem. They do not save, so a screen can put its buttons anywhere.
+- `group` is a control for an object, `repeater` for a list of objects. Both take `fields` and `form`, like a DataForm.
+- `visibleWhen` shows a field only for certain values of another field. PHP can send it, because it is data. A field that is not shown is not validated.
+- `image`, `gallery`, `file`, `relation`, `link` and `richText` are in the script module `@wordpress/core-fields/controls`, which only loads when a field names one of them. `useFieldControls()` loads it on a screen without the editor.
+- The default export of a script module for fields can be a function. It gets each field, so a plugin can add controls by name in the same way.
+- An image, a file and a relation are stored as IDs, and a link as an address or an object. `richText` has bold, italic and links only. Longer content belongs in blocks.
+
+**PHP:** `class-wp-entity-fields-registry.php` adds the module to a field that names one of its controls.
+
+**JavaScript:** `dataviews/src/record-form/`, `group.tsx` and `repeater.tsx` in `dataviews/src/components/dataform-controls/`, `dataviews/src/field-types/utils/`, `dataviews/src/hooks/use-form-validity.ts`, `core-fields/src/controls/` and `lazy-editor/src/hooks/use-field-controls.ts`. `richText` is the control of the notes in the editor, with a toolbar.
+
+**When syncing:** If DataForm gets a control for a list or an object, or a rule for the visibility of a field that is data, use it and delete the one here.
+
+**Tests:** `dataviews/src/record-form/test/`, `core-fields/src/controls/test/`, `editor/src/dataviews/fields-loader/test/` and `tests/phpunit/tests/entity-fields/Entity_Fields_WpEntityFieldsRegistry_Test.php`.
+
 ### Edit fields where the template shows them
 
 A field of a post can be shown and edited without a custom block. A core block in the template is connected to the field, and that is enough.
@@ -305,7 +324,7 @@ A post type without `editor` support has no content to write, only fields. Its p
 
 **PHP:** `src/wp-includes/post-form.php` has the fields and the form, and `view-config.php` calls it in two lines. `src/wp-admin/includes/post-form.php` has the screen. In `class-wp-rest-meta-fields.php`, `null` is accepted for a field without a stored value.
 
-**JavaScript:** The screen is `routes/post-form/`. In DataViews, `compact` also works for the `date` control. The page template of `wp-build` has the filter `<page>-wp-admin_is_current_page`, which lets a page render at another address.
+**JavaScript:** The screen is `routes/post-form/`, and the form is `editor/src/components/post-record-form/`, which the drawer and the block editor use too. In DataViews, `compact` also works for the `date` control. A `Breadcrumb` of `@wordpress/ui` shows its first items again when there is space. The page template of `wp-build` has the filter `<page>-wp-admin_is_current_page`, which lets a page render at another address.
 
 **When syncing:** If core adds a meta box or a callback to the classic screen, add it to the lists in `wp_has_custom_post_screen_output()`. Otherwise every post type falls back to the classic screen.
 
@@ -340,7 +359,7 @@ A post type without `editor` support has no content to write, only fields. Its p
 
 **PHP:** `wp_get_fields_view_form()` and `wp_add_fields_view_editor_setting()` in `src/wp-includes/post-form.php`.
 
-**JavaScript:** `editor/src/components/fields-view/` and `editor/src/store/utils/fields-view.ts`. Its `utils.ts` is also used by `routes/post-form/`. Small changes are in `getEditorMode()`, `switchEditorMode()`, the `editor-interface`, `header`, `mode-switcher`, `template-content-panel` and `sidebar/dataform-post-summary.tsx` components, `bindings/post-meta.ts`, and `block-editor/src/components/block-edit/edit.tsx`.
+**JavaScript:** `editor/src/components/fields-view/` and `editor/src/store/utils/fields-view.ts`. Small changes are in `getEditorMode()`, `switchEditorMode()`, the `editor-interface`, `header`, `mode-switcher`, `template-content-panel` and `sidebar/dataform-post-summary.tsx` components, `bindings/post-meta.ts`, and `block-editor/src/components/block-edit/edit.tsx`.
 
 **When syncing:** New code that compares the editor mode with `visual` or `text` has to work for `fields` too. The canvas is there, but nobody can click in it.
 
