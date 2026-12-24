@@ -74,6 +74,14 @@ class WP_Admin_App_Screen {
 	private $removed_scripts = array();
 
 	/**
+	 * The addresses of scripts that do nothing in the app, by their handle. Scripts of plugins can
+	 * depend on them, so they are still there.
+	 *
+	 * @var string[]
+	 */
+	private $emptied_scripts = array();
+
+	/**
 	 * The hook for the notices of the current admin.
 	 *
 	 * @var string
@@ -128,6 +136,11 @@ class WP_Admin_App_Screen {
 			'wp_script_is'
 		);
 		wp_dequeue_script( $this->removed_scripts );
+		if ( 'authorize-application.php' === $this->file ) {
+			$script                            = wp_scripts()->registered['auth-app'];
+			$this->emptied_scripts['auth-app'] = $script->src;
+			$script->src                       = false;
+		}
 	}
 
 	/**
@@ -160,6 +173,9 @@ class WP_Admin_App_Screen {
 		} catch ( Throwable $error ) {
 			error_log( "The admin app can not show {$this->file}. $error" );
 			array_map( 'wp_enqueue_script', $this->removed_scripts );
+			foreach ( $this->emptied_scripts as $handle => $src ) {
+				wp_scripts()->registered[ $handle ]->src = $src;
+			}
 			if ( $has_vars ) {
 				add_action( 'admin_footer', $js_vars );
 			}
@@ -192,6 +208,9 @@ class WP_Admin_App_Screen {
 	 *     @type array|null $themes      The installed themes. See wp_admin_app_get_themes().
 	 *     @type array|null $media       What a screen for files has. See wp_admin_app_read_media().
 	 *     @type array|null $dashboard   The dashboard. See WP_Admin_App_Dashboard::get_data().
+	 *     @type array|null $request     The request of an application. See wp_admin_app_read_authorization().
+	 *     @type array|null $options     All options. See wp_admin_app_read_all_settings().
+	 *     @type array|null $directory   The plugins or themes that the user can install. See wp_admin_app_read_plugin_directory().
 	 *     @type string[]   $parts       The markup of plugins in a screen that the app draws, by name.
 	 *     @type string     $html        The content of a screen without a list, or what is next to the list.
 	 *     @type string     $htmlTitle   The title of what is next to the list.
@@ -233,7 +252,7 @@ class WP_Admin_App_Screen {
 		foreach ( iterator_to_array( $body->querySelectorAll( '.page-title-action' ) ) as $link ) {
 			// "Upload Plugin" also has the text for the way back.
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads.
-			$label = $link->querySelector( 'upload' === ( $_GET['tab'] ?? '' ) ? '.browse' : '.upload' ) ?? $link;
+			$label   = $link->querySelector( 'upload' === ( $_GET['tab'] ?? '' ) ? '.browse' : '.upload' ) ?? $link;
 			$links[] = array(
 				'label' => self::get_text( $label ),
 				'url'   => $link->getAttribute( 'href' ),
@@ -256,7 +275,21 @@ class WP_Admin_App_Screen {
 		$side_title = '';
 		$dashboard  = null;
 		$parts      = array();
-		if ( $list && $list['html'] ) {
+		$intro      = $layout['description'] ?? wp_admin_app_read_introduction( $body );
+		$request    = 'authorize-application.php' === $this->file ? wp_admin_app_read_authorization( $body ) : null;
+		$options    = 'options.php' === $this->file ? wp_admin_app_read_all_settings( $body ) : null;
+		$directory  = 'plugin-install.php' === $this->file ? wp_admin_app_read_plugin_directory( $body ) : null;
+		if ( $directory ) {
+			$parts = array_filter( array( 'intro' => $directory['intro'] ) );
+			$side  = $body->innerHTML;
+			$links = array_values( array_filter( $links, static fn( $link ) => ! str_contains( (string) $link['url'], 'tab=upload' ) ) );
+			unset( $directory['intro'] );
+		} elseif ( $request ) {
+			$parts = $request['parts'];
+			unset( $request['parts'] );
+		} elseif ( $options ) {
+			$side = '';
+		} elseif ( $list && $list['html'] ) {
 			$side = $list['html'];
 			unset( $list['html'] );
 			$list['isKept'] = true;
@@ -282,6 +315,9 @@ class WP_Admin_App_Screen {
 			foreach ( iterator_to_array( $body->querySelectorAll( 'form' ) ) as $form ) {
 				wp_admin_app_arrange_form( $form, $layout );
 			}
+			if ( 'options-privacy.php' === $this->file ) {
+				wp_admin_app_arrange_privacy_settings( $body, $layout );
+			}
 			$side = $body->innerHTML;
 		}
 
@@ -290,7 +326,7 @@ class WP_Admin_App_Screen {
 		$url        = remove_query_arg( wp_removable_query_args() );
 		$this->data = array(
 			'file'              => $this->file,
-			'kind'              => $themes || ( $dashboard && ! $parts ) || ( $list && empty( $list['isKept'] ) ) ? 'list' : ( $layout || $media ? 'form' : 'page' ),
+			'kind'              => $themes || $options || $directory || ( ( $dashboard || $request ) && ! $parts ) || ( $list && empty( $list['isKept'] ) ) ? 'list' : ( $layout || $media ? 'form' : 'page' ),
 			'title'             => '' !== $name ? $name : html_entity_decode( wp_strip_all_tags( (string) $title ), ENT_QUOTES, 'UTF-8' ),
 			'classicUrl'        => add_query_arg( 'admin_screen', 'classic', $url ),
 			'classicLabel'      => __( 'Switch to the classic screen' ),
@@ -299,14 +335,17 @@ class WP_Admin_App_Screen {
 			'links'             => $links,
 			'tabs'              => $tabs,
 			'args'              => wp_admin_app_get_args(),
-			'description'       => empty( $layout['description'] ) ? null : array(
-				'text' => $layout['description'],
+			'description'       => ! $intro ? null : array(
+				'text' => $intro,
 				'link' => $layout['link'] ?? null,
 			),
 			'list'              => $list,
 			'themes'            => $themes,
 			'media'             => $media,
 			'dashboard'         => $dashboard,
+			'request'           => $request,
+			'options'           => $options,
+			'directory'         => $directory,
 			'parts'             => $parts ? (object) $parts : null,
 			'html'              => $side,
 			'htmlTitle'         => $side_title,

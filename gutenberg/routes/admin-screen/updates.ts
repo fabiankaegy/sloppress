@@ -1,4 +1,4 @@
-import type { Send } from '@wordpress/routes-admin-app';
+import { RequestError, type Send } from '@wordpress/routes-admin-app';
 import type { Row } from './types';
 
 interface Updates {
@@ -13,6 +13,28 @@ export function canRunUpdates(): boolean {
 	const updates = getUpdates();
 	return !! updates && ! updates.shouldRequestFilesystemCredentials;
 }
+
+/**
+ * Sends one of the requests that the script of WordPress sends for a plugin or a theme.
+ *
+ * @param action      The name of the action, such as `install-plugin`.
+ * @param item        The plugin or the theme.
+ * @param item.slug   The slug.
+ * @param item.name   The name. Only the activation of a plugin needs it.
+ * @param item.plugin The file of an installed plugin.
+ */
+export const runUpdate = (
+	action: string,
+	item: { slug: string; name?: string; plugin?: string | null }
+) =>
+	new Promise< void >( ( resolve, reject ) =>
+		getUpdates()!.ajax( action, {
+			...item,
+			success: () => resolve(),
+			error: ( { errorMessage }: { errorMessage?: string } ) =>
+				reject( new RequestError( errorMessage ) ),
+		} )
+	);
 
 /**
  * Updates or deletes plugins or themes one by one, like the classic screens do, and
@@ -30,15 +52,10 @@ export async function runUpdates(
 	let problem: Error | undefined;
 	try {
 		for ( const { id, slug } of items ) {
-			await new Promise< void >( ( resolve, reject ) =>
-				getUpdates()!.ajax( action, {
-					...( action.endsWith( '-plugin' ) && { plugin: id } ),
-					slug: slug ?? id,
-					success: () => resolve(),
-					error: ( { errorMessage }: { errorMessage?: string } ) =>
-						reject( new Error( errorMessage ) ),
-				} )
-			);
+			await runUpdate( action, {
+				slug: slug ?? id,
+				...( action.endsWith( '-plugin' ) && { plugin: id } ),
+			} );
 		}
 	} catch ( error ) {
 		problem = error as Error;

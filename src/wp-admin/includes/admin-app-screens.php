@@ -26,39 +26,46 @@
  */
 function wp_get_admin_app_screens() {
 	$screens = array(
-		'comment.php'               => array( 'actions' => array( 'editcomment' ) ),
-		'edit-comments.php'         => array(),
-		'edit-tags.php'             => array(),
-		'index.php'                 => array(),
-		'media-new.php'             => array(),
-		'options.php'               => array(),
-		'options-discussion.php'    => array(),
-		'options-general.php'       => array(),
-		'options-media.php'         => array(),
-		'options-permalink.php'     => array(),
-		'options-privacy.php'       => array(),
-		'options-reading.php'       => array(),
-		'options-writing.php'       => array(),
-		'plugin-editor.php'         => array(),
-		'plugin-install.php'        => array(),
-		'plugins.php'               => array(),
-		'post.php'                  => array(
+		'about.php'              => array(),
+		'comment.php'            => array( 'actions' => array( 'editcomment' ) ),
+		'contribute.php'         => array(),
+		'credits.php'            => array(),
+		'edit-comments.php'      => array(),
+		'edit-tags.php'          => array(),
+		'freedoms.php'           => array(),
+		'index.php'              => array(),
+		'media-new.php'          => array(),
+		'options-discussion.php' => array(),
+		'options-general.php'    => array(),
+		'options-media.php'      => array(),
+		'options-permalink.php'  => array(),
+		'options-privacy.php'    => array(),
+		'options-reading.php'    => array(),
+		'options-writing.php'    => array(),
+		'options.php'            => array(),
+		'plugin-editor.php'      => array(),
+		'plugin-install.php'     => array(),
+		'plugins.php'            => array(),
+		'post.php'               => array(
 			'actions'   => array( 'edit' ),
 			'post_type' => 'attachment',
 		),
-		'profile.php'               => array(),
-		'term.php'                  => array( 'actions' => array( 'edit' ) ),
-		'theme-editor.php'          => array(),
-		'theme-install.php'         => array(),
-		'themes.php'                => array(),
+		'privacy.php'            => array(),
+		'profile.php'            => array(),
+		'term.php'               => array( 'actions' => array( 'edit' ) ),
+		'theme-editor.php'       => array(),
+		'theme-install.php'      => array(),
+		'themes.php'             => array(),
+		'update-core.php'        => array(),
 		// Its links install something, so the app only sends them.
-		'update.php'                => array( 'actions' => array() ),
-		'update-core.php'           => array(),
-		'upload.php'                => array(),
-		'user-edit.php'             => array(),
-		'user-new.php'              => array(),
-		'users.php'                 => array(),
+		'update.php'             => array( 'actions' => array() ),
+		'upload.php'             => array(),
+		'user-edit.php'          => array(),
+		'user-new.php'           => array(),
+		'users.php'              => array(),
 	);
+	// An application opens it, and its request only counts once.
+	$screens['authorize-application.php'] = array( 'actions' => array() );
 
 	/**
 	 * Filters the screens that the app shows from what their files print.
@@ -145,6 +152,10 @@ function wp_admin_app_show_screen() {
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Picks what to show, like the `mode` argument of the classic lists.
 	if ( 'update-core.php' === $pagenow && in_array( $_GET['action'] ?? '', array( 'do-core-upgrade', 'do-core-reinstall' ), true ) ) {
 		// It replaces the files of the app.
+		return;
+	}
+	if ( 'authorize-application.php' === $pagenow && isset( $_POST['action'] ) ) {
+		// The answer to the classic form, which only browsers without JavaScript send.
 		return;
 	}
 	if ( isset( $_GET['admin_screen'] ) && in_array( $_GET['admin_screen'], array( 'app', 'classic' ), true ) ) {

@@ -9,7 +9,10 @@ import { MediaLibrary } from '../admin-media/media-library';
 import { UploadScreen } from '../admin-media/upload-screen';
 import AdminPostList from '../admin-post-list/app';
 import { ContentScreen } from './content-screen';
+import { AuthorizeScreen } from './core-pages/authorize-screen';
+import { OptionsScreen } from './core-pages/options-screen';
 import { DashboardScreen } from './dashboard/dashboard-screen';
+import { PluginsScreen } from './directory/plugins-screen';
 import { ListScreen } from './list-screen';
 import { pages } from './pages';
 import { ThemesScreen } from './themes-screen';
@@ -49,6 +52,33 @@ export default function AdminApp( {
 			<DashboardScreen
 				key={ screen.dashboard.page }
 				screen={ { ...screen, dashboard: screen.dashboard } }
+			/>
+		);
+	}
+	if ( screen.request ) {
+		return (
+			<AuthorizeScreen
+				key={ file }
+				screen={ screen }
+				request={ screen.request }
+			/>
+		);
+	}
+	if ( screen.options ) {
+		return (
+			<OptionsScreen
+				key={ file }
+				screen={ screen }
+				options={ screen.options }
+			/>
+		);
+	}
+	if ( screen.directory ) {
+		return (
+			<PluginsScreen
+				key={ file }
+				screen={ screen }
+				directory={ screen.directory }
 			/>
 		);
 	}

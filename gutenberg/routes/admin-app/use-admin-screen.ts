@@ -8,6 +8,7 @@ import {
 import { __ } from '@wordpress/i18n';
 import {
 	removeMessage,
+	removeOldMessages,
 	showMessage,
 	useMessages,
 	type Message,
@@ -43,11 +44,19 @@ function getErrorMessage( error: unknown, message?: string ) {
 export function useAdminScreen( screen: ScreenData ) {
 	const messages = useMessages();
 
-	const { navigate, submit, undo, isNavigating } = useAdminNavigation(
-		screen,
-		{
-			onMessage: showMessage,
-		}
+	const {
+		navigate,
+		submit: send,
+		undo,
+		isNavigating,
+	} = useAdminNavigation( screen, { onMessage: showMessage } );
+	const submit = useCallback< typeof send >(
+		( ...args ) => {
+			// Next to an error, "Settings saved." from before would be wrong.
+			removeOldMessages();
+			return send( ...args );
+		},
+		[ send ]
 	);
 
 	const isOpenRef = useRef( true );

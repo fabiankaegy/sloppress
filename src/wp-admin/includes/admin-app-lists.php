@@ -175,6 +175,20 @@ function wp_admin_app_prepare_comment_row( $row, $element ) {
 	// The classic list has both, and hides one.
 	unset( $row['actions'][ $is_pending ? 'unapprove' : 'approve' ] );
 
+	// The same format as in the list of posts. The classic one is a link to the comment on the site.
+	$link = $element->querySelector( '.column-date a[href]' );
+	if ( $link ) {
+		$row['actions']['view'] = array(
+			'label' => __( 'View' ),
+			'href'  => $link->getAttribute( 'href' ),
+			'html'  => $element->ownerDocument->saveHtml( $link ),
+		);
+	}
+	$comment = get_comment( (int) substr( $element->id, strlen( 'comment-' ) ) );
+	if ( $comment ) {
+		$row['cells']['date'] = '<time>' . esc_html( get_comment_date( __( 'M j, Y g:i a' ), $comment ) ) . '</time>';
+	}
+
 	$reply = $element->querySelector( '.row-actions .reply button' );
 	if ( $reply ) {
 		$row['reply'] = array(

@@ -1,6 +1,8 @@
 import type { ScreenData } from '@wordpress/routes-admin-app';
 import type { FileData, Media } from '../admin-media/types';
+import type { Authorization, Options } from './core-pages/types';
 import type { Dashboard } from './dashboard/types';
+import type { Directory, Plugin } from './directory/types';
 
 export interface Column {
 	id: string;
@@ -156,6 +158,9 @@ export interface Screen extends ScreenData {
 	/** For the screens of files. */
 	media: Media | null;
 	dashboard: Dashboard | null;
+	request: Authorization | null;
+	options: Options | null;
+	directory: Directory< Plugin > | null;
 	/** The content, or what is next to the list. */
 	html: string;
 	htmlTitle: string;
