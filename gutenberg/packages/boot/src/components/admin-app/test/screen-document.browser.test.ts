@@ -71,6 +71,16 @@ describe( 'the document of an admin screen', () => {
 		] );
 	} );
 
+	it( 'has the notices in their order when nothing marks their place', () => {
+		const html = getHtml()
+			.replace( '<hr class="wp-header-end">', '' )
+			.replace( '<div class="wrap">', '<div class="error">Next</div>$&' );
+
+		expect( readScreen( parseScreen( html ) )?.notices ).toHaveTextContent(
+			/Above\s*Next\s*Below/
+		);
+	} );
+
 	it( 'is undefined for a screen that is not in the app', () => {
 		expect(
 			readScreen( parseScreen( '<body class="wp-admin"></body>' ) )
