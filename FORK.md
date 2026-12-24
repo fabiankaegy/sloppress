@@ -96,7 +96,7 @@ PHP can also update outdated blocks, as if someone opened and saved the post in 
 - A block stays as it is when its new markup would be invalid, or would contain HTML that is nested incorrectly.
 - Escaped HTML in an old list stays escaped. The editor turns some of it into real HTML, which is not safe on the server.
 
-PHP can also check if blocks fit this site: whether each one is allowed where it is, whether the design tokens, block styles, layout types, and patterns exist that it uses, whether it does anything with its styles, and whether a link or attribute runs a script. The editor opens such content without an error. The rules for nesting are written by hand, and must be the ones of `canInsertBlockType()`. Rules and block styles that only exist in JavaScript are not known in PHP. A name that is not registered is fine when a stylesheet of the site has CSS for it.
+PHP can also check if blocks fit this site: whether each one is allowed where it is, whether the design tokens, block styles, layout types, and patterns exist that it uses, whether it does anything with its styles, whether the live values in its text exist, and whether a link or attribute runs a script. The editor opens such content without an error. The rules for nesting are written by hand, and must be the ones of `canInsertBlockType()`. Rules and block styles that only exist in JavaScript are not known in PHP. A name that is not registered is fine when a stylesheet of the site has CSS for it.
 
 - **Build:** `tools/slopfork/block-save/` writes `src/wp-includes/blocks/save.php`, which is not tracked. `Gruntfile.js` runs it after the Gutenberg build.
 - **PHP:** `WP_Block_Markup` in `class-wp-block-markup.php` is the only public class. Behind it are `class-wp-block-markup-creator.php`, `-validator.php` for the rules in `gutenberg/packages/blocks/src/api/parser/` and `validation/`, `-site-checker.php`, `-updater.php`, and `-tree.php`, which keeps the source of blocks that do not change. `class-wp-block-html-node.php` reads attributes from HTML, `class-wp-block-save-runtime.php` has what JavaScript does differently from PHP, and `class-wp-block-type-details.php` and `class-wp-block-design-tokens.php` have what blocks accept. The abilities `core/block-markup-create` and `core/block-markup-validate` are in `abilities/class-wp-abilities-block-markup.php`. Upstream files only load these: `wp-settings.php`, `abilities.php`.
@@ -108,10 +108,11 @@ Attributes come from users, and PHP can call strings as functions. Compiled code
 
 ### List blocks, patterns, and design tokens for agents
 
-An agent needs to know what a site has before it can build content. Three read-only abilities return it, in the terms that `core/block-markup-create` takes, so that content uses the design of the site instead of new values.
+An agent needs to know what a site has before it can build content. Four read-only abilities return it, in the terms that `core/block-markup-create` takes, so that content uses the design of the site instead of new values.
 
 - `core/block-types-query` lists the blocks. With `where.names`, it also returns their attributes, styles, and rules for inner blocks. This must match what `WP_Block_Markup::create()` accepts, so both use the same code. The paths in the `style` attribute come from the editor's own list, which the build adds to `save.php`.
 - `core/patterns-query` lists the patterns of the theme, plugins, and users. With `where.names`, it also returns the content to insert, which is a reference for synced patterns. Outdated blocks in it are updated, and the first block gets the name of the pattern, as in the editor.
+- `core/bits-query` lists the live values of the feature "Bits", with the HTML or address to put into a text. It reads the `fields` of all block bindings sources, so values from plugins and facts of the site appear on their own.
 - `core/design-tokens-get` returns the presets of `theme.json`, with the value to use in a block. It reads them from `WP_Theme_JSON::PRESETS_METADATA`, so new types appear on their own.
 
 Lists are short, and only have what people can insert. Anything else needs its name.

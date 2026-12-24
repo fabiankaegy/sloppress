@@ -89,4 +89,27 @@ test.describe( 'Block catalog on the server', () => {
 		await expect( editor.canvas.locator( '.block-editor-warning' ) ).toHaveCount( 0 );
 		await expect( editor.canvas.locator( `.has-${ color.slug }-background-color` ).first() ).toHaveCSS( 'padding-top', /[1-9]/ );
 	} );
+
+	test( 'has live values that work in the editor and for visitors', async ( { admin, editor, page, requestUtils } ) => {
+		await requestUtils.rest( { method: 'POST', path: '/wp/v2/settings', data: { site_details: [ { key: 'phone', label: 'Phone', type: 'string', value: '555 1234' } ] } } );
+		const { items } = await run( 'bits-query' );
+		const { html } = items.find( ( { label } ) => label === 'Phone' );
+		const { url } = items.find( ( item ) => item.url?.endsWith( 'field=link' ) );
+		const { content } = await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp-abilities/v1/abilities/core/block-markup-create/run',
+			data: { input: { blocks: [ { name: 'core/paragraph', attributes: { content: `Call ${ html } or see <a href="${ url }">this post</a>.` } } ] } },
+		} );
+		const post = await requestUtils.createPost( { title: 'Live', status: 'publish', content } );
+		await requestUtils.rest( { method: 'POST', path: '/wp/v2/settings', data: { site_details: [ { key: 'phone', label: 'Phone', type: 'string', value: '555 9999' } ] } } );
+
+		await admin.editPost( post.id );
+		await expect( editor.canvas.getByRole( 'document', { name: 'Block: Paragraph' } ) ).toContainText( 'Call 555 9999' );
+		expect( await page.evaluate( () => window.wp.data.select( 'core/block-editor' ).getBlocks().every( ( { isValid } ) => isValid ) ) ).toBe( true );
+
+		await page.goto( post.link );
+		await expect( page.getByText( 'Call 555 9999 or see this post.' ) ).toBeVisible();
+		await expect( page.getByRole( 'link', { name: 'this post' } ) ).toHaveAttribute( 'href', post.link );
+		await requestUtils.rest( { method: 'POST', path: '/wp/v2/settings', data: { site_details: [] } } );
+	} );
 } );
