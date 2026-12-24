@@ -1,4 +1,5 @@
 import clsx from 'clsx';
+import { useInstanceId } from '@wordpress/compose';
 import deprecated from '@wordpress/deprecated';
 import { Children, Fragment, forwardRef, isValidElement } from 'react';
 import Icon from '../icon/index.mjs';
@@ -15,9 +16,6 @@ const hasContent = ( children ) =>
 		}
 		return child.type === Fragment ? hasContent( child.props.children ) : child.props.className !== 'components-tooltip';
 	} );
-
-/** The number of buttons so far, which is in the ID of a description. */
-let count = 0;
 
 export const Button = forwardRef( function Button( props, ref ) {
 	const {
@@ -52,7 +50,7 @@ export const Button = forwardRef( function Button( props, ref ) {
 		children,
 		...otherProps
 	} = props;
-	const id = `components-button__description-${ count++ }`;
+	const id = useInstanceId( Button, 'components-button__description' );
 	const description = 'description' in props ? ownDescription : describedBy;
 	const pressed = 'aria-pressed' in props ? props[ 'aria-pressed' ] : isPressed;
 	const isAccessible = 'accessibleWhenDisabled' in props ? accessibleWhenDisabled : __experimentalIsFocusable;
