@@ -128,6 +128,14 @@ function _register_core_block_patterns_and_categories() {
 			'description' => __( 'Display your latest posts in lists, grids or other layouts.' ),
 		)
 	);
+	// Every synced pattern is in here, see WP_REST_Block_Patterns_Controller.
+	register_block_pattern_category(
+		'components',
+		array(
+			'label'       => _x( 'Components', 'Block pattern category' ),
+			'description' => __( 'Patterns that stay in sync with their source wherever they are used.' ),
+		)
+	);
 	register_block_pattern_category(
 		'featured',
 		array(
