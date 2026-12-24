@@ -6,10 +6,11 @@ import {
 import { useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { desktop, mobile, tablet } from '@wordpress/icons';
+import { UsesOfItem } from '@wordpress/admin-ui';
 import { AdminPanel, openLink } from '@wordpress/routes-admin-app';
 import type { ReactNode } from 'react';
 import { SiteFrame } from '../site-frame';
-import { getSource } from './groups';
+import { getSource, getUsedItem } from './groups';
 import {
 	FavoriteButton,
 	getPreviewUrl,
@@ -74,6 +75,12 @@ export function PatternPanel( {
 	const details: [ string, ReactNode ][] = [
 		[ __( 'From' ), getSourceLabel( pattern ) ],
 		[ __( 'Categories' ), names.join( ', ' ) ],
+		[
+			__( 'Used by' ),
+			pattern.isSynced && (
+				<UsesOfItem { ...getUsedItem( pattern ) } limit={ 5 } />
+			),
+		],
 		[ __( 'Blocks' ), pattern.blocks.join( ', ' ) ],
 		...pattern.slots.map( ( { name, accepts } ): [ string, string ] => [
 			/* translators: %s: Name of a place for blocks in a pattern. */

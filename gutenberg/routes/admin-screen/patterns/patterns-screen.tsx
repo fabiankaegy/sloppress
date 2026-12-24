@@ -30,6 +30,13 @@ import { ActionForm } from '../../admin-post-list/post-actions';
 import { useRegisteredParts } from '../../admin-post-list/registered-parts';
 import type { View } from '../../admin-post-list/types';
 import { TemplatePreview } from '../templates/preview';
+import {
+	getCountingMessage,
+	getUsedByField,
+	USED_BY,
+	UsedByProvider,
+	useUsedBy,
+} from '../used-by';
 import { downloadFiles, pickFiles, readPattern } from './files';
 import {
 	ALL,
@@ -41,6 +48,7 @@ import {
 	getGroupCounts,
 	getGroups,
 	getSource,
+	getUsedItem,
 	hasSourceFilter,
 	searchPatterns,
 	UNCATEGORIZED,
@@ -290,6 +298,17 @@ export function PatternsScreen( {
 		];
 	}, [ savedItems, directory ] );
 
+	const uses = useUsedBy(
+		savedItems.flatMap( ( item ) =>
+			item.isSynced ? [ getUsedItem( item ).id ] : []
+		),
+		( ids ) => serverFunctions.getUses( nonce, ids )
+	);
+	const hasUsesFilter = view.filters?.some(
+		( { field, value } ) => field === USED_BY && value
+	);
+	const usesToFilter = hasUsesFilter ? uses : undefined;
+
 	const save = ( changes: ReturnType< typeof getChanges > | null ) =>
 		change(
 			() => serverFunctions.savePatternsView( nonce, changes ?? null ),
@@ -494,6 +513,11 @@ export function PatternsScreen( {
 						} as Field< Pattern >,
 					]
 				: [] ),
+			getUsedByField< Pattern >(
+				// One that is not synced becomes a copy, so nobody can tell where it is.
+				( item ) => ( item.isSynced ? getUsedItem( item ) : null ),
+				usesToFilter
+			),
 			{
 				id: 'preview',
 				label: __( 'Preview' ),
@@ -509,7 +533,7 @@ export function PatternsScreen( {
 				render: OptionsCell,
 			},
 		] as Field< Pattern >[];
-	}, [ screen.fields, items, categories, group, openId ] );
+	}, [ screen.fields, items, categories, group, openId, usesToFilter ] );
 	const allFields = useMemo(
 		() =>
 			fields.map( ( field ) => ( {
@@ -753,7 +777,9 @@ export function PatternsScreen( {
 	const open = items.find( ( { id } ) => id === openId );
 
 	let empty: ReactNode = labels.notFound;
-	if ( inGroup.length && view.filters?.length ) {
+	if ( hasUsesFilter && getCountingMessage( uses ) ) {
+		empty = getCountingMessage( uses );
+	} else if ( inGroup.length && view.filters?.length ) {
 		empty = (
 			<Stack direction="column" gap="md" align="center">
 				<Text>
@@ -876,36 +902,42 @@ export function PatternsScreen( {
 			}
 		>
 			<CellsContext.Provider value={ cells }>
-				<DataViews
-					data={ data }
-					fields={ allFields }
-					view={ view }
-					onChangeView={ onChangeView }
-					actions={ [ ...actions, ...plugins.actions ] }
-					isLoading={ admin.isNavigating || isLoadingDirectory }
-					paginationInfo={ paginationInfo }
-					defaultLayouts={ getLayers( screen ).defaultLayouts }
-					getItemId={ getItemId }
-					selection={ selection }
-					onChangeSelection={ setSelection }
-					onReset={
-						screen.persistedView
-							? () => {
-									setView( {
-										...getView( {
-											...screen,
-											persistedView: null,
-										} ),
-										search: view.search,
-									} );
-									save( null );
-								}
-							: false
-					}
-					isItemClickable={ () => true }
-					renderItemLink={ renderItemLink }
-					empty={ empty }
-				/>
+				<UsedByProvider uses={ uses }>
+					<DataViews
+						data={ data }
+						fields={ allFields }
+						view={ view }
+						onChangeView={ onChangeView }
+						actions={ [ ...actions, ...plugins.actions ] }
+						isLoading={
+							admin.isNavigating ||
+							isLoadingDirectory ||
+							( hasUsesFilter && ! uses )
+						}
+						paginationInfo={ paginationInfo }
+						defaultLayouts={ getLayers( screen ).defaultLayouts }
+						getItemId={ getItemId }
+						selection={ selection }
+						onChangeSelection={ setSelection }
+						onReset={
+							screen.persistedView
+								? () => {
+										setView( {
+											...getView( {
+												...screen,
+												persistedView: null,
+											} ),
+											search: view.search,
+										} );
+										save( null );
+									}
+								: false
+						}
+						isItemClickable={ () => true }
+						renderItemLink={ renderItemLink }
+						empty={ empty }
+					/>
+				</UsedByProvider>
 			</CellsContext.Provider>
 			{ modal && (
 				<PatternModal

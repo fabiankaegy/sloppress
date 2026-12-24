@@ -1,6 +1,11 @@
 // PHP functions that server components can call. They are in `wp-admin/includes/admin-app-templates.php`.
 
 declare module 'wordpress' {
+	export function wp_admin_app_get_uses(
+		postType: string,
+		nonce: string,
+		ids: string[]
+	): import( '../used-by' ).UsesOfItems;
 	export function wp_admin_app_run_template_action(
 		postType: string,
 		nonce: string,

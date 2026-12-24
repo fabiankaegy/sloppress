@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
  * Internal dependencies
  */
 import { test, expect } from '../fixtures';
+import { useBlockTheme } from '../fixtures/block-theme';
 
 test.use( { extraHTTPHeaders: {} } );
 
@@ -41,15 +42,9 @@ test.describe( 'Used by', () => {
 			content: `<!-- wp:block {"ref":${ pattern.id }} /-->`,
 		} );
 
-	// Filters are stored for the user, whom all tests share. So these stay here.
-	const visitList = async ( admin, page, postType ) => {
-		await page.route( /users(\/|%2F)me/, ( route ) =>
-			route.request().method() === 'GET'
-				? route.continue()
-				: route.fulfill( { json: {} } )
-		);
-		await admin.visitSiteEditor( { postType } );
-		const list = page.locator( '.edit-site-page-patterns-dataviews' );
+	const visitList = async ( admin, page, query ) => {
+		await admin.visitAdminPage( 'themes.php', query );
+		const list = page.locator( '#wp-admin-app' );
 		await list.getByRole( 'searchbox', { name: 'Search' } ).fill( id );
 		return list;
 	};
@@ -77,7 +72,7 @@ test.describe( 'Used by', () => {
 
 		// WordPress remembers the classic list when another test opened it.
 		await admin.visitAdminPage( 'edit.php', 'posts_list=app' );
-		const list = await visitList( admin, page, 'wp_block' );
+		const list = await visitList( admin, page, 'page=patterns' );
 		await getCard( list, 'Hero' )
 			.getByRole( 'link', { name: '2 pages' } )
 			.click();
@@ -100,6 +95,23 @@ test.describe( 'Used by', () => {
 		await expect( page ).not.toHaveURL( /uses=/ );
 	} );
 
+	test( 'the closer look has the names', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		const pattern = await createPattern( requestUtils, 'Hero' );
+		await createPage( requestUtils, 'About', pattern );
+		const list = await visitList( admin, page, 'page=patterns' );
+		await getCard( list, 'Hero' )
+			.getByRole( 'button', { name: 'Actions' } )
+			.click();
+		await page.getByRole( 'menuitem', { name: 'Preview' } ).click();
+		await expect(
+			page.getByRole( 'link', { name: `About ${ id }` } )
+		).toBeVisible();
+	} );
+
 	test( 'the filter leaves out what may be used', async ( {
 		admin,
 		page,
@@ -115,7 +127,7 @@ test.describe( 'Used by', () => {
 			path: `/wp/v2/pages/${ trashed.id }`,
 		} );
 
-		const list = await visitList( admin, page, 'wp_block' );
+		const list = await visitList( admin, page, 'page=patterns' );
 		await expect(
 			getCard( list, 'Free' ).getByText( 'No uses found' )
 		).toBeVisible();
@@ -135,6 +147,12 @@ test.describe( 'Used by', () => {
 			list.locator( '.dataviews-view-grid__card' )
 		).toHaveCount( 1 );
 		await expect( getCard( list, 'Free' ) ).toBeVisible();
+
+		// It is not there anymore the next time.
+		await page.reload();
+		await expect( getCard( list, 'Used' ).or( list.getByRole( 'searchbox' ) ).first() ).toBeVisible();
+		await list.getByRole( 'searchbox', { name: 'Search' } ).fill( id );
+		await expect( getCard( list, 'Used' ) ).toBeVisible();
 	} );
 
 	test( 'the question before deleting shows the uses first', async ( {
@@ -154,7 +172,7 @@ test.describe( 'Used by', () => {
 			await route.continue();
 		} );
 
-		const list = await visitList( admin, page, 'wp_block' );
+		const list = await visitList( admin, page, 'page=patterns' );
 		await openDeleteDialog( page, getCard( list, 'Hero' ) );
 		const dialog = page.getByRole( 'dialog', {
 			name: `Delete “Hero ${ id }”?`,
@@ -175,30 +193,31 @@ test.describe( 'Used by', () => {
 
 	test( 'a template part shows the templates that use it', async ( {
 		admin,
+		muPlugin,
 		page,
-		requestUtils,
 	} ) => {
-		const part = await requestUtils.rest( {
-			method: 'POST',
-			path: '/wp/v2/template-parts',
-			data: {
-				slug: `part-${ id }`,
-				title: `Part ${ id }`,
-				content: '<!-- wp:site-title /-->',
-				area: 'header',
-			},
+		// Only this browser has a block theme, so it has to create them.
+		await useBlockTheme( page, muPlugin );
+		await admin.visitAdminPage( 'post-new.php' );
+		await page.waitForFunction( () => window.wp?.apiFetch );
+		const create = ( type, data ) =>
+			page.evaluate(
+				( request ) => window.wp.apiFetch( request ),
+				{ method: 'POST', path: `/wp/v2/${ type }`, data }
+			);
+		const part = await create( 'template-parts', {
+			slug: `part-${ id }`,
+			title: `Part ${ id }`,
+			content: '<!-- wp:site-title /-->',
+			area: 'header',
 		} );
-		await requestUtils.rest( {
-			method: 'POST',
-			path: '/wp/v2/templates',
-			data: {
-				slug: `landing-${ id }`,
-				title: `Landing ${ id }`,
-				content: `<!-- wp:template-part {"slug":"${ part.slug }"} /-->`,
-			},
+		await create( 'templates', {
+			slug: `landing-${ id }`,
+			title: `Landing ${ id }`,
+			content: `<!-- wp:template-part {"slug":"${ part.slug }"} /-->`,
 		} );
 
-		const list = await visitList( admin, page, 'wp_template_part' );
+		const list = await visitList( admin, page, 'page=templates&type=wp_template_part' );
 		await getCard( list, 'Part' )
 			.getByRole( 'button', { name: '1 template' } )
 			.click();

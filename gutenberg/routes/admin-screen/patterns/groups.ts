@@ -35,6 +35,19 @@ export const getSource = ( { id, source }: Pattern ) =>
 	getPatternSource( { name: id, source } );
 
 /**
+ * Returns what `wp_get_uses()` needs to know about a pattern. The list has the names of the inserter.
+ *
+ * @param pattern       The pattern.
+ * @param pattern.id
+ * @param pattern.title
+ */
+export const getUsedItem = ( { id, title }: Pattern ) => ( {
+	type: 'wp_block',
+	id: id.replace( /^core\/block\//, '' ),
+	title: title || __( '(no title)' ),
+} );
+
+/**
  * Returns the patterns of a group.
  *
  * @param patterns  The patterns.

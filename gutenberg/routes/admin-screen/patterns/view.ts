@@ -4,6 +4,7 @@ import {
 	resolveView,
 } from '../../../packages/views/src/resolve-view';
 import type { View, ViewOverrides } from '../../admin-post-list/types';
+import { USED_BY } from '../used-by';
 import { hasSourceFilter } from './groups';
 import type { PatternsData } from './types';
 
@@ -77,7 +78,8 @@ export const getShownView = ( view: View, group: string ): View => ( {
 } );
 
 /**
- * Returns what the user changed of the default view. A category is only in the URL.
+ * Returns what the user changed of the default view. A category is only in the URL, and nobody
+ * expects that the list still only has what is not used the next time.
  *
  * @param view   The view.
  * @param screen The data of the screen.
@@ -90,7 +92,7 @@ export const getChanges = (
 		{
 			...view,
 			filters: view.filters?.filter(
-				( { field } ) => field !== 'category'
+				( { field } ) => field !== 'category' && field !== USED_BY
 			),
 		},
 		getLayers( screen )
