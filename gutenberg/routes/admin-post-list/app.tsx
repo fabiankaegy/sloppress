@@ -32,7 +32,7 @@ export default function AdminPostList( { postType }: { postType: string } ) {
 
 	const getForm = ( id: number ) =>
 		wp_admin_app_get_post_list_form( postType, screen.nonce, id );
-	const { edit } = search;
+	const { edit } = screen.search;
 	const isNew = edit === 'new';
 	const form =
 		( screen.hasForm &&

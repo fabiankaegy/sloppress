@@ -209,7 +209,9 @@ export function ActionForm< T >( {
 		>
 			<Stack direction="column" gap="lg">
 				{ getQuestion && <Text>{ getQuestion( items ) }</Text> }
-				{ items.some( ( { isPartial } ) => isPartial ) && (
+				{ ( items as { isPartial?: boolean }[] ).some(
+					( { isPartial } ) => isPartial
+				) && (
 					<Text>
 						{ __(
 							'They are on all pages of this list, not only on this one.'
