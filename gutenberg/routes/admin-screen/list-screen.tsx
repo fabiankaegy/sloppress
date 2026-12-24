@@ -25,6 +25,7 @@ import {
 	getItemCount,
 	useAdminScreen,
 	useOptimisticList,
+	openLink,
 	type AdminScreenState,
 	type HeaderAction,
 } from '@wordpress/routes-admin-app';
@@ -535,6 +536,8 @@ export function ListContent( {
 									) {
 										event.preventDefault();
 										onOpen( item );
+									} else {
+										openLink( event.nativeEvent );
 									}
 								} }
 							>

@@ -134,9 +134,9 @@ test.describe( 'Screens in the admin app', () => {
 			data: { name },
 		} );
 		await admin.visitAdminPage( 'edit-tags.php', 'taxonomy=category' );
+		const expectSamePage = await markPage( page );
 		await getApp( page ).getByRole( 'link', { name, exact: true } ).click();
 		await expect( heading( page, 'Edit Category' ) ).toBeVisible();
-		const expectSamePage = await markPage( page );
 		await getApp( page )
 			.getByLabel( 'Description' )
 			.fill( 'About this category' );

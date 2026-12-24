@@ -678,6 +678,19 @@ async function completeScreen() {
 	} );
 }
 
+/** Opens the link of a click in the app, when it leads there. */
+let onLinkClick: ( ( event: MouseEvent ) => void ) | undefined;
+
+/**
+ * Opens a link in the app, when it leads there. For links whose click does not reach the
+ * window, such as the ones of the items in `DataViews`.
+ *
+ * @param event The click.
+ */
+export function openLink( event: MouseEvent ) {
+	onLinkClick?.( event );
+}
+
 /**
  * Listens to links that lead to the app, such as those in the admin menu.
  * @param openPath
@@ -744,6 +757,7 @@ function listenToLinks( openPath: ( path: string ) => void ) {
 	);
 	// On the window, so the listeners of the menu and of the screen run first.
 	window.addEventListener( 'click', onClick );
+	onLinkClick = onClick;
 	return () => {
 		clearTimeout( timeout );
 		intents.forEach( ( type ) =>
