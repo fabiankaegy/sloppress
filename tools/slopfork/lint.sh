@@ -44,10 +44,13 @@ changed_gutenberg() {
 # - `.card:has(img) > :last-child`. When any other rule on the page has `:has()`, also one of a
 #   plugin, browsers calculate the styles of all elements again for each one that something adds.
 #   With a class at the end, they only look at the elements that have it.
+# - `:has([class~="open"])`. Browsers check it for the whole page whenever any class changes. Use
+#   `:has(.open)`.
 # - `transition: all` watches every property, and the ones for the size and place of an element
 #   make browsers calculate the layout for each frame. Use `transform` and `opacity`.
 slow_css() {
 	local pattern=':has\([^{]*\)[[:space:]>+~]+(\*|:[a-z-]+(\([^).#[]*\))?)[[:space:]]*[,{]' found
+	pattern+='|:has\([^{]*\[(class|style)[~^$*|]?='
 	pattern+='|transition(-property)?:[^;]*[[:space:],](all|width|height|top|left|right|bottom|margin[a-z-]*|padding[a-z-]*|inset[a-z-]*|grid-template[a-z-]*)([[:space:],;]|$)'
 	found="$(
 		changed_core 'src/wp-admin/css/admin-*.css' ':!src/wp-admin/css/admin-menu.css' | xargs -0 grep -nHE "$pattern"
