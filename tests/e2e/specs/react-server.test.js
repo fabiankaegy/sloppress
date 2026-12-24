@@ -483,6 +483,37 @@ test.describe( 'React on the server', () => {
 		expect( errors ).toEqual( [] );
 	} );
 
+	test( 'shows the featured image and the excerpt of the post', async ( { admin, editor, page, requestUtils } ) => {
+		const errors = watchErrors( page );
+		const first = await requestUtils.uploadMedia( image );
+		await requestUtils.rest( { path: `/wp/v2/media/${ first.id }`, method: 'POST', data: { alt_text: 'A goat' } } );
+		await admin.createNewPost( { title: 'Goats', excerpt: 'They climb.' } );
+		await editor.insertBlock( { name: 'react-demo/story', attributes: { title: '<data class="wp-bit" value="core/post-data" data-field="excerpt">Excerpt</data>' } } );
+		const story = editor.canvas.locator( '.wp-block-react-demo-story' );
+		await expect( story.getByRole( 'textbox', { name: 'Title' } ) ).toHaveText( 'They climb.' );
+
+		// The post has no image yet. Then it follows the post, before that is saved.
+		await story.getByRole( 'button', { name: 'Use featured image' } ).click();
+		await expect( story.getByRole( 'button', { name: 'Upload' } ) ).toBeHidden();
+		await page.evaluate( ( id ) => window.wp.data.dispatch( 'core/editor' ).editPost( { featured_media: id } ), first.id );
+		await expect( story.getByRole( 'img', { name: 'A goat' } ) ).toHaveAttribute( 'src', /test-image/ );
+		await expect.poll( editor.getBlocks ).toMatchObject( [ { attributes: { photo: { url: '#wp-bit=core/post-data&field=image' } } } ] );
+
+		const id = await editor.publishPost();
+		await page.goto( `/?p=${ id }` );
+		const article = page.locator( '.wp-block-react-demo-story' );
+		await expect( article.getByRole( 'img', { name: 'A goat' } ) ).toHaveClass( new RegExp( `wp-image-${ first.id }` ) );
+		await expect( article.getByRole( 'heading' ) ).toHaveText( 'They climb.' );
+
+		// The same button gives the block an image of its own again.
+		await admin.editPost( id );
+		await editor.selectBlocks( story );
+		await editor.clickBlockToolbarButton( 'Replace' );
+		await page.getByRole( 'menuitem', { name: 'Use featured image' } ).click();
+		await expect( story.getByRole( 'button', { name: 'Upload' } ) ).toBeVisible();
+		expect( errors ).toEqual( [] );
+	} );
+
 	test( 'has media in components that run in the browser', async ( { admin, editor, page, requestUtils } ) => {
 		const errors = watchErrors( page );
 		const { id: media, source_url: url } = await requestUtils.uploadMedia( image );

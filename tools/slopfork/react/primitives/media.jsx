@@ -2,9 +2,10 @@
 
 import { use, useLayoutEffect, useRef, useState } from 'react';
 import { isBlobURL } from '@wordpress/blob';
-import { BlockIcon, InspectorControls, MediaPlaceholder, MediaReplaceFlow, useBlockEditingMode } from '@wordpress/block-editor';
-import { FocalPointPicker, TextareaControl, __experimentalToolsPanel as ToolsPanel, __experimentalToolsPanelItem as ToolsPanelItem } from '@wordpress/components';
-import { useDispatch } from '@wordpress/data';
+import { BlockIcon, InspectorControls, MediaPlaceholder, MediaReplaceFlow, privateApis, useBlockEditingMode } from '@wordpress/block-editor';
+import { FocalPointPicker, Placeholder, TextareaControl, __experimentalToolsPanel as ToolsPanel, __experimentalToolsPanelItem as ToolsPanelItem } from '@wordpress/components';
+import { store as coreStore } from '@wordpress/core-data';
+import { useDispatch, useSelect } from '@wordpress/data';
 import { __ } from '@wordpress/i18n';
 import { audio, image, video } from '@wordpress/icons';
 import { store as noticesStore } from '@wordpress/notices';
@@ -13,6 +14,12 @@ import { Block, updateFile, useValue } from './block';
 import { imageStyle } from './image-style';
 import { EditImage, ResizeHandles, WidthField } from './image-tools';
 import { ItemControls, useItem } from './item';
+import { unlock } from './unlock';
+
+const { BlockContext } = unlock( privateApis );
+
+/** The URL that stands for the featured image of the current post. PHP has the same in `Blocks.php`. */
+const FEATURED_IMAGE = '#wp-bit=core/post-data&field=image';
 
 /** Returns what the block saves. Uploads and the media library describe the sizes of an image differently. */
 function toValue( type, size, { id, url, alt, width, height, sizes, media_details: details } ) {
@@ -50,9 +57,25 @@ function ImageSettings( { label, media, onChange, hasAlt, hasFocalPoint } ) {
 	);
 }
 
+/** Returns the featured image of the post around the block, also if it is not saved yet. */
+function useFeaturedImage( isUsed ) {
+	const { postId, postType } = use( BlockContext );
+	return useSelect(
+		( select ) => {
+			const id = isUsed && postId && postType && select( coreStore ).getEditedEntityRecord( 'postType', postType, postId )?.featured_media;
+			const file = id ? select( coreStore ).getEntityRecord( 'postType', 'attachment', id, { context: 'view' } ) : undefined;
+			return file && toValue( 'image', 'large', { ...file, url: file.source_url, alt: file.alt_text } );
+		},
+		[ isUsed, postId, postType ]
+	);
+}
+
 /** Shows the file, or a placeholder to choose one. */
 function Media( { type, icon, title, addLabel, attribute, value, onChange, label, size = 'large', placeholder = true, render, ...props } ) {
-	const [ media, setMedia ] = useValue( { attribute, value, onChange } );
+	const [ saved, setMedia ] = useValue( { attribute, value, onChange } );
+	const isFeatured = type === 'image' && saved?.url === FEATURED_IMAGE;
+	const featured = useFeaturedImage( isFeatured );
+	const media = isFeatured ? featured : saved;
 	const [ upload, setUpload ] = useState();
 	// An upload ends later than the render that started it.
 	const latest = useRef( media );
@@ -85,17 +108,20 @@ function Media( { type, icon, title, addLabel, attribute, value, onChange, label
 			setUpload( undefined );
 			createErrorNotice( message, { type: 'snackbar' } );
 		},
+		// In a list, each item has its own image.
+		...( type === 'image' && ! item && { onToggleFeaturedImage: () => setMedia( isFeatured ? undefined : { url: FEATURED_IMAGE } ) } ),
 	};
 	return (
 		<>
 			<ItemControls group={ isContentOnly ? 'inline' : 'other' }>
-				<MediaReplaceFlow { ...select } mediaId={ media?.id } mediaURL={ media?.url } name={ label ?? ( media?.url ? __( 'Replace' ) : addLabel ) } onReset={ () => setMedia( undefined ) } />
+				<MediaReplaceFlow { ...select } mediaId={ media?.id } mediaURL={ media?.url } useFeaturedImage={ isFeatured } name={ label ?? ( media?.url ? __( 'Replace' ) : addLabel ) } onReset={ () => setMedia( undefined ) } />
 			</ItemControls>
-			{ type === 'image' && ! upload && <EditImage label={ label } media={ media } onUpdate={ ( file ) => setMedia( toValue( type, size, file ) ) } onUndo={ setMedia } /> }
+			{ type === 'image' && ! upload && ! isFeatured && <EditImage label={ label } media={ media } onUpdate={ ( file ) => setMedia( toValue( type, size, file ) ) } onUndo={ setMedia } /> }
 			{ url && (
-				render( { ...props, src: url, onClick: item?.select, 'aria-busy': upload ? true : undefined, style: upload ? { ...props.style, opacity: 0.3 } : props.style }, media, setMedia )
+				render( { ...props, src: url, onClick: item?.select, 'aria-busy': upload ? true : undefined, style: upload ? { ...props.style, opacity: 0.3 } : props.style }, media, isFeatured ? undefined : setMedia )
 			) }
-			{ ! url && placeholder && (
+			{ ! url && isFeatured && <Placeholder className={ `block-editor-media-placeholder ${ props.className ?? '' }` } style={ { minHeight: 200, ...props.style } } withIllustration /> }
+			{ ! url && ! isFeatured && placeholder && (
 				<MediaPlaceholder { ...select } className={ props.className } icon={ <BlockIcon icon={ icon } /> } labels={ { title: label ?? title } } />
 			) }
 		</>
@@ -116,7 +142,7 @@ function ImageElement( { element, media, onChange, label, alt, hasFocalPoint, is
 					<WidthField />
 				</>
 			) }
-			{ media && ( alt === undefined || hasFocalPoint ) && <ImageSettings label={ label } media={ media } onChange={ onChange } hasAlt={ alt === undefined } hasFocalPoint={ hasFocalPoint } /> }
+			{ media && onChange && ( alt === undefined || hasFocalPoint ) && <ImageSettings label={ label } media={ media } onChange={ onChange } hasAlt={ alt === undefined } hasFocalPoint={ hasFocalPoint } /> }
 		</>
 	);
 }
