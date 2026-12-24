@@ -92,11 +92,6 @@ function _block_bindings_post_data_get_value( array $source_args, $block_instanc
 		return $post->post_excerpt;
 	}
 
-	// The ID of the featured image. It is not one of the fields, because it is no text.
-	if ( 'image' === $field ) {
-		return (int) get_post_thumbnail_id( $post );
-	}
-
 	if ( 'author' === $field ) {
 		$author = get_userdata( $post->post_author );
 		if ( ! $author ) {

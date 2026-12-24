@@ -361,7 +361,6 @@ parameters:
 			- ../../src/wp-includes/class-wp-text-diff-renderer-table.php
 			- ../../src/wp-includes/php-ai-client
 			- ../../src/wp-includes/pomo
-			- ../../src/wp-includes/react
 			- ../../src/wp-includes/rss.php
 			- ../../src/wp-includes/sodium_compat
 

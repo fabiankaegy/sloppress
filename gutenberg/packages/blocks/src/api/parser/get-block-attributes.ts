@@ -13,7 +13,6 @@ import {
 	prop,
 	richText,
 } from '../matchers';
-import { getUnknownAttributes } from '../unknown-attributes';
 import { normalizeBlockType, getDefault } from '../utils';
 import type { BlockAttribute, BlockType } from '../../types';
 
@@ -305,15 +304,7 @@ export function getBlockAttributes(
 		Object.entries( blockType?.attributes ?? {} ).map(
 			( [ key, schema ] ) => [
 				key,
-				schema.source === 'unknown'
-					? getUnknownAttributes( blockType!, attributes )
-					: getBlockAttribute(
-							key,
-							schema,
-							doc,
-							attributes,
-							innerHTML
-						),
+				getBlockAttribute( key, schema, doc, attributes, innerHTML ),
 			]
 		)
 	);

@@ -7,7 +7,6 @@ import type {
 } from 'react';
 import type { Block, BlockType } from '@wordpress/blocks';
 import type { Layout } from '../../layouts/types';
-import type { RenderBlockListItems } from '../block-list/types';
 import type { UseBlockSyncProps } from '../provider/types';
 import type { BlockTemplate } from '../../store/types';
 
@@ -67,8 +66,6 @@ export interface InnerBlocksOptions extends Pick<
 	wrapperRef?: Ref< HTMLElement >;
 	__unstableDisableLayoutClassNames?: boolean;
 	__unstableDisableDropZone?: boolean;
-	/** Puts the inner blocks in different places. */
-	__unstableRenderItems?: RenderBlockListItems;
 	/** An element to use as the drop zone, in place of the wrapper. */
 	dropZoneElement?: HTMLElement | null;
 }

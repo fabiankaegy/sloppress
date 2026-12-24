@@ -25,31 +25,25 @@ final class WP_Block_Type_Details {
 	 * @return bool Whether it supports the block.
 	 */
 	public static function can_create( string $name ): bool {
-		return array_key_exists( $name, WP_Block_Save_Functions::BLOCKS ) || WP_Block_Component_Details::is_supported( $name );
+		return array_key_exists( $name, WP_Block_Save_Functions::BLOCKS ) || self::is_only_in_php( $name );
 	}
 
 	/**
-	 * Checks if a block only saves attributes and inner blocks, such as a block with a React component.
+	 * Checks if a block has no JavaScript, so that it only saves its attributes.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param string $name Block name, including the namespace.
-	 * @return bool Whether it does. False for the blocks of WordPress, also if a component renders them.
-	 */
-	public static function saves_no_html( string $name ): bool {
-		return ! array_key_exists( $name, WP_Block_Save_Functions::BLOCKS ) && WP_Block_Component_Details::is_supported( $name );
-	}
-
-	/**
-	 * Checks if a block shows its inner blocks.
-	 *
-	 * @since 7.3.0
+	 * @see _wp_enqueue_auto_register_blocks()
 	 *
 	 * @param string $name Block name, including the namespace.
-	 * @return bool Whether it does. Only false if a block could save them, but visitors would not see them.
+	 * @return bool Whether PHP registers the block in the editor.
 	 */
-	public static function has_place_for_blocks( string $name ): bool {
-		return ! self::saves_no_html( $name ) || WP_Block_Component_Details::accepts_inner_blocks( $name );
+	public static function is_only_in_php( string $name ): bool {
+		$block_type = WP_Block_Type_Registry::get_instance()->get_registered( $name );
+		return ! array_key_exists( $name, WP_Block_Save_Functions::BLOCKS )
+			&& $block_type
+			&& ! empty( $block_type->supports['autoRegister'] )
+			&& ! empty( $block_type->render_callback );
 	}
 
 	/**
@@ -135,9 +129,6 @@ final class WP_Block_Type_Details {
 	 * @return bool Whether the block can have inner blocks.
 	 */
 	private static function accepts_inner_blocks( WP_Block_Type $block_type, array $schemas ): bool {
-		if ( ! self::has_place_for_blocks( $block_type->name ) ) {
-			return false;
-		}
 		$inner_html = WP_Block_Markup_Tree::INNER_BLOCKS;
 		$attributes = array();
 		foreach ( $schemas as $name => $schema ) {
@@ -166,7 +157,7 @@ final class WP_Block_Type_Details {
 	 *     @type bool                 $accepts_inner_blocks Whether the block can have inner blocks. Only for blocks
 	 *                                                      that `create()` supports.
 	 *     @type array<string, array> $attributes           Attributes, with the `type`, `enum`, and `default` of each
-	 *                                                      one. Lists also have `items`, and objects `properties`.
+	 *                                                      one. Lists of objects also have `items`.
 	 *     @type string[]             $style_properties     Paths that the block supports in its `style` attribute,
 	 *                                                      such as `spacing.padding`.
 	 * }
@@ -174,7 +165,7 @@ final class WP_Block_Type_Details {
 	public static function describe( WP_Block_Type $block_type ): array {
 		$schemas     = self::get_attribute_schemas( $block_type );
 		$description = array(
-			'attributes'       => array_map( self::saves_no_html( $block_type->name ) ? array( WP_Block_Component_Details::class, 'describe' ) : array( self::class, 'describe_attribute' ), $schemas ),
+			'attributes'       => array_map( array( self::class, 'describe_attribute' ), $schemas ),
 			'style_properties' => isset( $schemas['style'] ) ? self::get_style_properties( $block_type ) : array(),
 		);
 		if ( self::can_create( $block_type->name ) ) {
@@ -193,6 +184,9 @@ final class WP_Block_Type_Details {
 	 */
 	private static function describe_attribute( array $schema ): array {
 		$description = array_intersect_key( $schema, array_flip( array( 'type', 'enum', 'default', 'description' ) ) );
+		if ( ! isset( $description['description'] ) && is_string( $schema['label'] ?? null ) ) {
+			$description['description'] = $schema['label'];
+		}
 		if ( 'query' === ( $schema['source'] ?? null ) ) {
 			$description['items'] = array(
 				'type'       => 'object',

@@ -1,4 +1,3 @@
-import type { ReactElement, ReactNode } from 'react';
 import clsx from 'clsx';
 import type { DataRegistry } from '@wordpress/data';
 import {
@@ -36,12 +35,7 @@ import { deviceTypeKey } from '../../store/private-keys';
 import { CanvasWindowContext } from '../iframe/canvas-window-context';
 import { useCurrentViewport } from '../block-visibility/use-block-visibility';
 import type { BlockVisibilityViewport } from '../block-visibility/constants';
-import type { Layout } from '../../layouts/types';
-import type {
-	BlockListItemsProps,
-	BlockListProps,
-	RenderBlockListItems,
-} from './types';
+import type { BlockListItemsProps, BlockListProps } from './types';
 
 // The viewport block visibility rules apply to, matched once per canvas.
 export const CurrentViewport =
@@ -220,42 +214,11 @@ export default function BlockList( settings: BlockListProps ) {
 const EMPTY_ARRAY: string[] = [];
 const EMPTY_SET = new Set< string >();
 
-function ItemsLayout( {
-	layout,
-	render,
-	children,
-}: {
-	layout: Layout;
-	render?: RenderBlockListItems;
-	children: [ ReactElement[], ReactNode, ReactNode, ReactNode ];
-} ) {
-	const [ blocks, insertionPreview, placeholder, appender ] = children;
-	const end = placeholder || appender;
-	return (
-		<LayoutProvider value={ layout }>
-			{ render
-				? render(
-						blocks,
-						insertionPreview ? (
-							<>
-								{ insertionPreview }
-								{ end }
-							</>
-						) : (
-							end
-						)
-					)
-				: children }
-		</LayoutProvider>
-	);
-}
-
 function Items( {
 	placeholder,
 	rootClientId,
 	renderAppender: CustomAppender,
 	__experimentalAppenderTagName,
-	__unstableRenderItems,
 	layout = defaultLayout,
 }: BlockListItemsProps ) {
 	// Avoid passing CustomAppender to useSelect because it could be a new
@@ -473,7 +436,7 @@ function Items( {
 	const items = showGhost ? [ ...order, ghostBlock.clientId ] : order;
 
 	return (
-		<ItemsLayout layout={ layout } render={ __unstableRenderItems }>
+		<LayoutProvider value={ layout }>
 			{ items.map( ( clientId: string, index: number ) => (
 				<AsyncModeProvider
 					key={ clientId }
@@ -533,7 +496,7 @@ function Items( {
 					className={ hasActiveAppender ? 'is-active' : undefined }
 				/>
 			) }
-		</ItemsLayout>
+		</LayoutProvider>
 	);
 }
 

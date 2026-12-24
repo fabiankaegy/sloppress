@@ -115,11 +115,6 @@ jobs:
       - run: npm run "$SCRIPT"
         env:
           SCRIPT: ${{ matrix.script }}
-      # This compares the renderer in PHP with React, so it needs both on one machine.
-      - if: matrix.script == 'test:php'
-        run: npm run test:react && npm run test:react-build
-        env:
-          PHP: docker run --rm --network host --volume ${{ github.workspace }}:${{ github.workspace }} --env TZ=UTC --entrypoint php wordpressdevelop/php:8.4-fpm
       # It needs the build, which this job has. The version of Playwright is the one
       # of Gutenberg, which can need another browser, and looks for it in the cache folder.
       # Some tests copy a project to `/tmp`, so PHP needs that, too.
@@ -127,7 +122,6 @@ jobs:
         run: |
           ( cd gutenberg/storybook && npm exec --no -- playwright install chromium )
           npm run test:storybook
-          npm run storybook:test --prefix tests/react/demo
         env:
           XDG_CACHE_HOME: ${{ github.workspace }}/.cache
           PHP: docker run --rm --init --network host --user 1001 --volume ${{ github.workspace }}:${{ github.workspace }} --volume /tmp:/tmp --env PHP_CLI_SERVER_WORKERS --env WP_STORYBOOK --entrypoint php wordpressdevelop/php:8.4-fpm

@@ -28,7 +28,9 @@ store(
 			navigate: withSyncEvent( function* ( event: MouseEvent ) {
 				const ctx = getContext< QueryViewContext >();
 				const { ref } = getElement();
-				const queryRef = ref!.closest( '[data-wp-router-region]' );
+				const queryRef = ref!.closest(
+					'.wp-block-query[data-wp-router-region]'
+				);
 
 				if ( isValidLink( ref ) && isValidEvent( event ) ) {
 					event.preventDefault();
