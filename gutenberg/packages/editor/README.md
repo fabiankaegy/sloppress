@@ -932,7 +932,7 @@ _Returns_
 
 Renders a button next to the publish button, for example to submit a post for review. Like the publish button, it is disabled while the post can't be saved.
 
-On phones, only one of these buttons fits into the header, so an action that does not replace the publish button moves into the options menu.
+The header has room for one of these buttons. When plugins add more, those are in the options menu. On phones, all that don't replace the publish button are.
 
 It only changes the interface. Check on the server who may publish a post.
 
