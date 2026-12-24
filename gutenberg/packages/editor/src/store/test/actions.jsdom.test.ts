@@ -430,7 +430,9 @@ describe( 'Post actions', () => {
 					'Updating failed. Keep this page open and try updating again.',
 				details: 'Details from server.',
 			} );
-			expect( notice.actions ).toEqual( [] );
+			expect( notice.actions.map( ( { label } ) => label ) ).toEqual( [
+				'Try again',
+			] );
 			expect( notice.__unstableHTML ).toBeUndefined();
 			// The message is a plain string again, so the notice announces
 			// itself and nothing has to be spoken by hand.
@@ -659,7 +661,7 @@ describe( 'Post actions', () => {
 			[
 				'fetch_error',
 				'Could not get a valid response from the server.',
-				'Updating failed. Keep this page open and try updating again.',
+				'Updating failed. The server did not answer. Keep this page open, or your changes will be lost.',
 			],
 		].forEach( ( [ code, message, expectedNotice ] ) => {
 			it( `omits the details disclosure for ${ code } failures`, async () => {

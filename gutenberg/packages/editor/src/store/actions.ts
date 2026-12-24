@@ -31,6 +31,7 @@ import {
 	getNotificationArgumentsForSaveFail,
 	getNotificationArgumentsForTrashFail,
 } from './utils/notice-builder';
+import { isLoggedOutError } from './utils/save-error-reason';
 import attachMediaInPost from './utils/attach-media-in-post';
 import { unlock } from '../lock-unlock';
 import { setCanvasWidth } from './private-actions';
@@ -484,6 +485,16 @@ export const savePost =
 				edits,
 				error: error as SavePostError,
 				options,
+				// Publishing a draft as it is loses nothing.
+				hasUnsavedChanges: Object.keys(
+					registry
+						.select( coreStore )
+						.getEntityRecordNonTransientEdits(
+							'postType',
+							previousRecord.type as string,
+							previousRecord.id as string | number
+						) ?? {}
+				).some( ( name ) => name !== 'status' ),
 			} ) as [ string, Record< string, unknown > ] | [];
 			// A failed manual save is the notice to act on, so a failed autosave
 			// doesn't add a second one next to it.
@@ -529,10 +540,23 @@ export const savePost =
 				]
 					.filter( Boolean )
 					.join( '\n\n' );
-				if ( details ) {
+				// Nobody can do more about it than the message says.
+				if ( details && ! isLoggedOutError( error as SavePostError ) ) {
 					args[ 1 ] = {
 						...args[ 1 ],
 						details,
+					};
+				}
+				if ( ! options.isAutosave ) {
+					// An autosave tries again on its own.
+					args[ 1 ] = {
+						...args[ 1 ],
+						actions: [
+							{
+								label: __( 'Try again' ),
+								onClick: () => dispatch.savePost( options ),
+							},
+						],
 					};
 				}
 				if ( options.isAutosave ) {
