@@ -931,6 +931,45 @@ _Returns_
 
 - `React.JSX.Element`: A React element.
 
+### registerInspectorControl
+
+Adds a control to an inspector panel of other blocks.
+
+A panel is identified by the `name` of its `ToolsPanel` or `PanelBody`. The control appears next to the block's own controls. In a `ToolsPanel`, it is also in the options menu. A `PanelBody` has no menu, and always shows it.
+
+_Usage_
+
+```js
+registerInspectorControl( 'my-plugin/sponsored', {
+	blockTypes: [ 'core/button' ],
+	panel: 'settings',
+	label: __( 'Sponsored' ),
+	attributes: { isSponsored: { type: 'boolean', default: false } },
+	edit: ( { attributes, setAttributes } ) => (
+		<ToggleControl
+			label={ __( 'Sponsored link' ) }
+			checked={ attributes.isSponsored }
+			onChange={ ( isSponsored ) => setAttributes( { isSponsored } ) }
+		/>
+	),
+} );
+```
+
+_Parameters_
+
+- _name_ `string`: Unique name of the control, including the namespace of the plugin. Registering the same name again replaces the control.
+- _settings_ `InspectorControlSettings`: Settings of the control.
+- _settings.blockTypes_ `InspectorControlSettings`: Names of the blocks to add the control to.
+- _settings.panel_ `InspectorControlSettings`: Name of the panel, for example `settings`.
+- _settings.label_ `InspectorControlSettings`: Label in the options menu of the panel. It must be unique in the panel.
+- _settings.edit_ `InspectorControlSettings`: Component that renders the control. Receives `attributes`, `setAttributes` and `clientId`.
+- _settings.attributes_ `InspectorControlSettings`: Attributes that the control adds to the blocks, in the format of `block.json`.
+- _settings.hasValue_ `InspectorControlSettings`: Receives the attributes, and returns whether the control has a value. By default, whether one of `settings.attributes` is not at its default.
+- _settings.reset_ `InspectorControlSettings`: Receives the attributes, and returns the ones to update to clear the value. By default, the defaults of `settings.attributes`.
+- _settings.isShownByDefault_ `InspectorControlSettings`: Whether to show the control when it has no value. Default false.
+- _settings.isVisible_ `InspectorControlSettings`: Receives the attributes, and returns whether the control applies to this block. Use it for controls that belong to one block variation.
+- _settings.order_ `InspectorControlSettings`: Position among the registered controls. A negative number puts the control before the block's own. Default 0.
+
 ### RichText
 
 _Related_
@@ -1049,6 +1088,20 @@ _Returns_
 ### Typewriter
 
 Ensures that the text selection keeps the same vertical distance from the viewport during keyboard events within this component. The vertical distance can vary. It is the last clicked or scrolled to position.
+
+### unregisterInspectorControl
+
+Removes a control that was added with `registerInspectorControl`.
+
+_Usage_
+
+```js
+unregisterInspectorControl( 'my-plugin/featured-image' );
+```
+
+_Parameters_
+
+- _name_ `string`: Name of the control.
 
 ### URLInput
 

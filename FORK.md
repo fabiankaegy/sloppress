@@ -119,3 +119,15 @@ Add an entry with the intent, the files, and the tests that prove it works.
 **Files:** in `gutenberg/packages/`: `editor/src/components/` (`plugin-canvas-mark`, `content-lock-notice`, `collab-sidebar`, `commands`, `document-tools`, `editor-interface`, `post-actions`, `post-publish-panel`, `post-revisions-preview`, `post-taxonomies`, `post-text-editor`, `post-title/post-title-raw.tsx`, `provider/use-block-editor-settings.ts`, `sidebar`), `editor/src/store/`, `edit-post/src/components/meta-boxes/`, and in `block-editor/src/`: `store/utils.ts` and `components/writing-flow/use-clipboard-handler.ts`.
 
 **Tests:** `tests/e2e/specs/canvas-marks.test.js` with the example plugins `long-sentences.php` and `review-lock.php` in `tests/e2e/assets/`, and the unit tests next to the changed files.
+
+### Plugins can add controls to the inspector panels of other blocks
+
+**Intent:** Every panel in the inspector of a core block has a stable name that is not translated. `registerInspectorControl( name, settings )` adds a control to a panel by block and panel name, with its own attributes, an order, a menu entry, and support for reset. It is a registry and not a filter or a slot, so blocks that are not selected do no work for it.
+
+**How it works:** `ToolsPanel` and `PanelBody` accept a `name`, and hand themselves to a private context. `InspectorControls` provides that context, and adds the registered controls. The panels of block supports use their group as the name, and the Advanced panel is `advanced`. The `ToolsPanel` with the label `__( 'Settings' )`, which most blocks have, is `settings` without a `name`.
+
+**When syncing:** Each `PanelBody` in the block library, and each `ToolsPanel` with another label than Settings, has an extra `name="…"`. The name is the English label in lowercase, with dashes. Add it to new panels, and keep the name when upstream changes a label, also that of a Settings panel. The Filters panel of the Query Loop has no check for its own controls, so that it can show only those of a plugin.
+
+**Files:** In `gutenberg/packages/`: `block-editor/src/components/inspector-controls/` (`registry.ts`, `extensible-panel.tsx`, `fill.tsx`, `block-support-tools-panel.tsx`), `block-editor/src/components/inspector-controls-tabs/advanced-controls-panel.tsx`, `components/src/panel/`, `components/src/tools-panel/`, and the panels in `block-library/src/`.
+
+**Tests:** `gutenberg/packages/block-editor/src/components/inspector-controls/test/registry.jsdom.test.tsx`, and `tests/e2e/specs/inspector-controls.test.js` with the example plugin `tests/e2e/assets/query-featured-image.php`. `gutenberg/test/integration/inspector-panel-names.test.js` fails when a panel in the block library has no name and is not the Settings panel.

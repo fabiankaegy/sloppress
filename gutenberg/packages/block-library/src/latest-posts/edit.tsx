@@ -210,6 +210,7 @@ function Controls( {
 	return (
 		<>
 			<ToolsPanel
+				name="post-content"
 				label={ __( 'Post content' ) }
 				resetAll={ () =>
 					setAttributes( {
@@ -292,6 +293,7 @@ function Controls( {
 					) }
 			</ToolsPanel>
 			<ToolsPanel
+				name="post-meta"
 				label={ __( 'Post meta' ) }
 				resetAll={ () =>
 					setAttributes( {
@@ -335,6 +337,7 @@ function Controls( {
 				</ToolsPanelItem>
 			</ToolsPanel>
 			<ToolsPanel
+				name="featured-image"
 				label={ __( 'Featured image' ) }
 				resetAll={ () =>
 					setAttributes( {
@@ -476,6 +479,7 @@ function Controls( {
 			</ToolsPanel>
 
 			<ToolsPanel
+				name="sorting-and-filtering"
 				label={ __( 'Sorting and filtering' ) }
 				resetAll={ () =>
 					setAttributes( {

@@ -174,6 +174,7 @@ export default function CoverInspectorControls( {
 	const mediaInspectorPanel = isSelected ? (
 		<InspectorControls group="content">
 			<ToolsPanel
+				name="media"
 				label={ __( 'Media' ) }
 				resetAll={ onClearMedia }
 				dropdownMenuProps={ dropdownMenuProps }

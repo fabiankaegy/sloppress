@@ -178,6 +178,14 @@ panel's dropdown menu.
 
 -   Required: Yes
 
+### `name`: `string`
+
+A stable name for the panel, which is not translated. Plugins can add controls to
+a panel in a block's `InspectorControls` by its name, using
+`registerInspectorControl` from `@wordpress/block-editor`.
+
+-   Required: No
+
 ### `panelId`: `string | null`
 
 If a `panelId` is set, it is passed through the `ToolsPanelContext` and used
