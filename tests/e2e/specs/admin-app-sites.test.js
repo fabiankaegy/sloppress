@@ -8,6 +8,7 @@ import { readFile } from 'node:fs/promises';
  */
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
+import { markPage, waitForReact } from '../utils/admin-app';
 
 const getApp = ( page ) => page.locator( '#wp-admin-app' );
 
@@ -21,11 +22,7 @@ const snackbar = ( page, text ) =>
 
 const open = async ( page, path ) => {
 	await page.goto( path );
-	await page.waitForFunction( () =>
-		Object.keys( document.querySelector( '#wp-admin-app h1' ) ).some(
-			( key ) => key.startsWith( '__reactFiber' )
-		)
-	);
+	await waitForReact( page );
 };
 
 test.use( { extraHTTPHeaders: {} } );
@@ -68,7 +65,7 @@ test.describe( 'Sites of a user in the admin app', () => {
 		expect( app ).toContain( 'Acme writes to you once a week.' );
 
 		await open( page, '/wp-admin/index.php' );
-		await page.evaluate( () => ( window.isSameDocument = true ) );
+		await markPage( page );
 		await page
 			.locator( '#adminmenu' )
 			.getByRole( 'link', { name: 'My Sites' } )

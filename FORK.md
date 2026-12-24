@@ -616,7 +616,7 @@ All of them open and save without a page load. The app asks before unsaved chang
 
 - `useOptimisticState()` shows a change while its request runs. The changes reach the server in the order they were made, and one that fails takes back only itself. The ones that the server saved belong to the data that it sent, so they are still there after going back to a screen.
 - `useOptimisticList()` does this for the rows of a list, the number of items and the numbers in the tabs. A change of a list says what is the case after it, so it can run again on the answer of the server. It also moves the focus to the next row when the one with the focus leaves.
-- `inOrder()` sends the changes of all lists and widgets one after another, so that the last answer has all of them.
+- `inOrder()` sends the changes of all lists and widgets one after another, so that the last answer has all of them. A link that someone clicks in the meantime opens after them, also when it leads to another page, because the browser would stop the requests.
 - `requests.ts` sends requests to `admin-ajax.php` and the files of the screens, and says what went wrong: refused, offline, or a session that ended. `postAjaxJson()` is for actions that answer with JSON. It also knows which changes still wait for an answer.
 - `showMessage()` in `messages.ts` shows a message, which can have actions such as "Undo". It stays when another screen opens, because an answer can come after that. Undo works from there too. The success notices of WordPress become messages, with their link to undo.
 
@@ -707,7 +707,7 @@ The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays th
 
 - **Code editor:** It is `wp.codeEditor`, with the settings of WordPress and plugins. A text area is there until its scripts run, and for people who turned off the colors of the syntax. The code has its own state, because a file can be large. `wp-theme-plugin-editor`, the script of the classic screens, does not load.
 - **Saving** uses the ajax action `edit-theme-plugin-file`. An error of PHP moves the cursor to its line, and the change stays in the editor. The button waits until something is different from what the server has. The keys to save work too.
-- **Files** are a tree with the keys that people know from others. Folders are closed at first, apart from those with the current file.
+- **Files** are a tree with the keys that people know from others. Folders are closed at first, apart from those with the current file. The files of a plugin are sorted, because WordPress has them in the order of the disk.
 - `#template` and `#newcontent` still have their IDs, because plugins look for them.
 
 **When syncing:** When `theme-plugin-editor.js` changes, look at `file-panel.tsx` and `save-file.ts`.

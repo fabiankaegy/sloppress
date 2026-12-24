@@ -40,6 +40,9 @@ add_filter(
 	2
 );
 
+// The files of the tests can be in a Git repository, where WordPress does not update itself.
+add_filter( 'automatic_updates_is_vcs_checkout', '__return_false' );
+
 // WordPress would update the translations with each plugin.
 add_filter( 'async_update_translation', '__return_false' );
 
