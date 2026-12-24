@@ -13,7 +13,8 @@ declare( strict_types = 1 );
  * Core class used to register the abilities for block markup.
  *
  * Registers `core/block-markup-create`, which turns a list of blocks into the markup that
- * the content abilities take as `content`.
+ * the content abilities take as `content`, and `core/block-markup-validate`, which checks
+ * such markup.
  *
  * @since 7.3.0
  *
@@ -30,6 +31,7 @@ final class WP_Abilities_Block_Markup {
 	 */
 	public function register(): void {
 		$this->register_create();
+		$this->register_validate();
 	}
 
 	/**
@@ -79,6 +81,81 @@ final class WP_Abilities_Block_Markup {
 				'meta'                => array(
 					'annotations' => array(
 						// The REST API runs read-only abilities with GET, and blocks do not fit in a URL.
+						'readonly'    => false,
+						'destructive' => false,
+						'idempotent'  => true,
+					),
+					'public'      => true,
+				),
+			)
+		);
+	}
+
+	/**
+	 * Registers the `core/block-markup-validate` ability.
+	 *
+	 * @since 7.3.0
+	 */
+	private function register_validate(): void {
+		wp_register_ability(
+			'core/block-markup-validate',
+			array(
+				'label'               => __( 'Validate Block Markup' ),
+				'description'         => __( 'Checks block markup, such as the content of a post, like the block editor does when it opens a post. Returns a list of problems, which is empty if there are none. Each problem has the path of the block, a message, and a code: `invalid_markup` (the editor shows an error instead of the block, and `expected` has the HTML that fits the attributes), `outdated_markup` (the editor reads the block as an older version, and changes its markup without an error), `ignored_attribute` (the editor removes the attribute), `unknown_block` (the block is not registered), `html_outside_blocks` (the editor shows the HTML in a Classic block), or `not_checked` (only the editor can check this block). Does not change anything.' ),
+				'category'            => 'content',
+				'input_schema'        => array(
+					'type'                 => 'object',
+					'additionalProperties' => false,
+					'required'             => array( 'content' ),
+					'properties'           => array(
+						'content' => array(
+							'type'        => 'string',
+							'description' => __( 'The block markup.' ),
+						),
+					),
+				),
+				'output_schema'       => array(
+					'type'                 => 'object',
+					'additionalProperties' => false,
+					'required'             => array( 'problems' ),
+					'properties'           => array(
+						'problems' => array(
+							'type'  => 'array',
+							'items' => array(
+								'type'                 => 'object',
+								'additionalProperties' => false,
+								'required'             => array( 'path', 'code', 'message' ),
+								'properties'           => array(
+									'path'     => array(
+										'type'        => 'string',
+										'description' => __( 'Where the block or attribute is, such as `blocks[0] (core/group).innerBlocks[1] (core/paragraph)`.' ),
+									),
+									'code'     => array(
+										'type' => 'string',
+										'enum' => array( 'invalid_markup', 'outdated_markup', 'ignored_attribute', 'unknown_block', 'html_outside_blocks', 'not_checked' ),
+									),
+									'message'  => array(
+										'type' => 'string',
+									),
+									'expected' => array(
+										'type'        => 'string',
+										'description' => __( 'The HTML that the block should have, without its inner blocks.' ),
+									),
+								),
+							),
+						),
+					),
+				),
+				'execute_callback'    => static function ( $input ) {
+					$input = rest_sanitize_object( $input );
+					return array( 'problems' => WP_Block_Markup::validate( $input['content'] ) );
+				},
+				'permission_callback' => static function (): bool {
+					return current_user_can( 'edit_posts' );
+				},
+				'meta'                => array(
+					'annotations' => array(
+						// The REST API runs read-only abilities with GET, and posts do not fit in a URL.
 						'readonly'    => false,
 						'destructive' => false,
 						'idempotent'  => true,

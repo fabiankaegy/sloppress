@@ -28,7 +28,9 @@ const NATIVE_FUNCTIONS = {
 	'change-case#paramCase': 'param_case',
 	'is-plain-object#isPlainObject': 'is_plain_object',
 	'@wordpress/hooks#addFilter': 'add_filter',
+	'@wordpress/i18n#__': 'translate',
 	'@wordpress/i18n#isRTL': 'is_rtl',
+	'@wordpress/i18n#sprintf': 'sprintf',
 	'@wordpress/blocks#getBlockSupport': 'get_block_support',
 	'@wordpress/blocks#hasBlockSupport': 'has_block_support',
 	'@wordpress/blocks#getBlockDefaultClassName': 'get_block_default_class_name',
@@ -40,8 +42,14 @@ const NATIVE_FUNCTIONS = {
 	'style-engine/src/styles/utils.ts#safeDecodeURI': 'safe_decode_uri',
 	// Changes its argument when it calls itself.
 	'block-editor/src/hooks/style.tsx#omitStyle': 'omit_style',
+	// Uses the DOM.
+	'block-library/src/columns/deprecated.tsx#getDeprecatedLayoutColumn': 'get_deprecated_layout_column',
+	'block-library/src/table-of-contents/deprecated.tsx#hasOwn': 'has_own_property',
 	// Only used by `RichText.Content` for values that are not strings.
 	'@wordpress/blocks#children': 'unavailable',
+	// Reads the state of the editor.
+	'@wordpress/data#select': 'unavailable',
+	'@wordpress/block-editor#store': 'unavailable',
 	// Only used with theme settings, which `save` does not have.
 	'global-styles-engine/src/utils/fluid.ts#getComputedFluidTypographyValue': 'unavailable',
 	'global-styles-engine/src/utils/fluid.ts#getTypographyValueAndUnit': 'unavailable',
@@ -62,6 +70,7 @@ const GLOBAL_FUNCTIONS = new Set( [
 	'Array.from',
 	'Array.isArray',
 	'Boolean',
+	'Math.min',
 	'Math.round',
 	'Number',
 	'Number.isFinite',
@@ -71,13 +80,18 @@ const GLOBAL_FUNCTIONS = new Set( [
 	'Object.values',
 	'String',
 	'encodeURI',
+	'isFinite',
+	'isNaN',
 	'parseFloat',
+	'parseInt',
 ] );
 
 const METHODS = new Set( [
 	'concat',
 	'endsWith',
+	'every',
 	'filter',
+	'find',
 	'flat',
 	'flatMap',
 	'forEach',
@@ -94,6 +108,7 @@ const METHODS = new Set( [
 	'some',
 	'split',
 	'startsWith',
+	'substring',
 	'test',
 	'toLowerCase',
 	'toString',
@@ -109,8 +124,13 @@ const UNSUPPORTED_METHODS = new Set(
 		.filter( ( name ) => ! METHODS.has( name ) )
 );
 
-// Editor-only members of the block support definitions in `block-editor/src/hooks`.
-const EDITOR_ONLY_KEYS = new Set( [ 'edit', 'isMatch', 'useBlockProps' ] );
+// Members of objects that only the editor uses, by the directory of the file.
+const EDITOR_ONLY_KEYS = {
+	// Block support definitions.
+	'block-editor/src/hooks/': [ 'edit', 'isMatch', 'useBlockProps' ],
+	// Older versions of blocks. Only the editor updates them.
+	'block-library/src/': [ 'migrate' ],
+};
 
 const ASSIGNMENTS = new Map( [
 	[ K.EqualsToken, null ],
@@ -192,6 +212,18 @@ class Compiler {
 		return symbol.flags & ts.SymbolFlags.Alias ? this.checker.getAliasedSymbol( symbol ) : symbol;
 	}
 
+	// The symbol of the value that a name refers to, in the file that declares it.
+	getSymbol( identifier ) {
+		const symbol = this.getLocalSymbol( identifier );
+		return symbol && this.unalias( symbol );
+	}
+
+	getLocalSymbol( identifier ) {
+		return ts.isShorthandPropertyAssignment( identifier.parent )
+			? this.checker.getShorthandAssignmentValueSymbol( identifier.parent )
+			: this.checker.getSymbolAtLocation( identifier );
+	}
+
 	/**
 	 * Compiles a declaration to a method, unless that happened before.
 	 *
@@ -249,9 +281,7 @@ class Compiler {
 	 * @return {Object} Either `{ native }` or `{ method, isFunction }`.
 	 */
 	resolve( identifier ) {
-		const local = ts.isShorthandPropertyAssignment( identifier.parent )
-			? this.checker.getShorthandAssignmentValueSymbol( identifier.parent )
-			: this.checker.getSymbolAtLocation( identifier );
+		const local = this.getLocalSymbol( identifier );
 		if ( ! local ) {
 			this.fail( identifier, `Unknown name ${ identifier.text }` );
 		}
@@ -272,7 +302,11 @@ class Compiler {
 		// Leaves out types, overloads and packages without source files.
 		const declaration = symbol.declarations?.find(
 			( candidate ) =>
-				( candidate.body || candidate.initializer || ts.isBindingElement( candidate ) || ts.isExportAssignment( candidate ) ) &&
+				( candidate.body ||
+					candidate.initializer ||
+					ts.isBindingElement( candidate ) ||
+					ts.isExportAssignment( candidate ) ||
+					isJson( candidate ) ) &&
 				! candidate.getSourceFile().isDeclarationFile
 		);
 		if ( ! declaration ) {
@@ -289,6 +323,12 @@ class Compiler {
 			if ( initializer && ts.isCallExpression( initializer ) && initializer.expression.getText() === 'unlock' ) {
 				return this.resolveLocked( initializer.arguments[ 0 ], ( declaration.propertyName ?? declaration.name ).text );
 			}
+			if ( initializer && ts.isObjectBindingPattern( declaration.parent ) ) {
+				return { method: this.compile( declaration, symbol.name ), isFunction: false };
+			}
+		}
+		if ( isJson( declaration ) ) {
+			return { method: this.compile( declaration, 'json' ), isFunction: false };
 		}
 
 		if ( ts.isFunctionDeclaration( declaration ) ) {
@@ -320,6 +360,7 @@ class Compiler {
 	}
 }
 
+const isJson = ( node ) => ts.isSourceFile( node ) && ts.isJsonSourceFile( node );
 const isFunctionExpression = ( node ) => ts.isArrowFunction( node ) || ts.isFunctionExpression( node );
 
 function unwrap( node ) {
@@ -355,15 +396,32 @@ class Scope {
 	}
 
 	method( name, declaration ) {
+		if ( ts.isBindingElement( declaration ) ) {
+			return this.constant( name, this.bindingElement( declaration ) );
+		}
+		if ( isJson( declaration ) ) {
+			return this.constant( name, this.expression( declaration.statements[ 0 ].expression ) );
+		}
 		const value = unwrap( declaration.initializer ?? declaration.expression ?? declaration );
 		if ( ts.isFunctionDeclaration( value ) || isFunctionExpression( value ) ) {
 			const { parameters, body } = this.function( value );
 			return `protected static function ${ name }(${ parameters }) {\n${ indent( body ) }}`;
 		}
-		return (
-			`protected static function ${ name }() {\n` +
-			`\tstatic $value = null;\n\treturn $value ??= ${ this.expression( value ) };\n}`
-		);
+		return this.constant( name, this.expression( value ) );
+	}
+
+	constant( name, value ) {
+		return `protected static function ${ name }() {\n\tstatic $value = null;\n\treturn $value ??= ${ value };\n}`;
+	}
+
+	// const { name, ...rest } = value;
+	bindingElement( node ) {
+		const { elements, parent } = node.parent;
+		const value = this.expression( parent.initializer );
+		const getName = ( element ) => this.propertyName( element.propertyName ?? element.name );
+		return node.dotDotDotToken
+			? `self::omit( ${ value }, array( ${ elements.filter( ( element ) => element !== node ).map( getName ).join( ', ' ) } ) )`
+			: `( ${ value }[${ getName( node ) }] ?? null )`;
 	}
 
 	/* Functions. */
@@ -681,9 +739,7 @@ class Scope {
 
 	// Whether a name is declared in the method that is being compiled.
 	isLocal( identifier ) {
-		const symbol = ts.isShorthandPropertyAssignment( identifier.parent )
-			? this.compiler.checker.getShorthandAssignmentValueSymbol( identifier.parent )
-			: this.compiler.checker.getSymbolAtLocation( identifier );
+		const symbol = this.compiler.getLocalSymbol( identifier );
 		const declaration = symbol?.valueDeclaration;
 		const index = declaration
 			? this.functions.findIndex( ( { node } ) => declaration.getStart() >= node.getStart() && declaration.end <= node.end && declaration !== node )
@@ -811,8 +867,9 @@ class Scope {
 	}
 
 	object( node ) {
-		const isSupport = this.compiler.relative( node.getSourceFile() ).startsWith( 'block-editor/src/hooks/' );
-		const properties = node.properties.filter( ( { name } ) => ! ( isSupport && EDITOR_ONLY_KEYS.has( name?.text ) ) );
+		const file = this.compiler.relative( node.getSourceFile() );
+		const [ , skipped ] = Object.entries( EDITOR_ONLY_KEYS ).find( ( [ directory ] ) => file.startsWith( directory ) ) ?? [ null, [] ];
+		const properties = node.properties.filter( ( { name } ) => ! skipped.includes( name?.text ) );
 		return this.spread(
 			properties,
 			( property ) => {
