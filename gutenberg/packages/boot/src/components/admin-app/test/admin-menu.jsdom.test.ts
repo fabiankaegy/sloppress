@@ -4,6 +4,8 @@ import { getLinkedScreen, getScreen, setCurrentMenuItem } from '../admin-menu';
 const settings = {
 	basePath: '/site/wp-admin',
 	screens: [ '/edit.php', '/edit.php?post_type=page' ],
+	files: { '/users.php': [], '/comment.php': [ 'editcomment' ] },
+	removableArgs: [],
 };
 
 function getLink( href: string, target = '' ) {

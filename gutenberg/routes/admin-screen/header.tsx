@@ -1,0 +1,171 @@
+import {
+	Button as WCButton,
+	DropdownMenu,
+	MenuGroup,
+	MenuItem,
+} from '@wordpress/components';
+import { useEffect, useRef } from '@wordpress/element';
+import { __ } from '@wordpress/i18n';
+import { moreVertical } from '@wordpress/icons';
+import { getText } from './dom';
+import styles from './style.module.css';
+import type { AdminScreen } from './types';
+
+/**
+ * Shows the admin notices of the screen. They keep their elements, so the scripts
+ * that listen to them still work.
+ *
+ * @param props
+ * @param props.notices The element that holds the notices.
+ */
+export function AdminNotices( { notices }: { notices: HTMLElement } ) {
+	const ref = useRef< HTMLDivElement >( null );
+	useEffect( () => {
+		ref.current?.append( notices );
+		// `common.js` adds the dismiss buttons.
+		( window as any )
+			.jQuery?.( document )
+			.trigger( 'wp-updates-notice-added' );
+		return () => notices.remove();
+	}, [ notices ] );
+	return <div ref={ ref } className={ styles.notices } />;
+}
+
+/**
+ * Opens one of the panels at the top of the screen, which WordPress and plugins
+ * fill with help and screen options.
+ *
+ * @param id The ID of the button that opens the panel.
+ */
+function openPanel( id: string ) {
+	document.getElementById( id )?.click();
+	window.scrollTo( { top: 0 } );
+}
+
+function OptionsMenu( { screen }: { screen: AdminScreen } ) {
+	const panels = [
+		{ id: 'show-settings-link', label: __( 'Screen options' ) },
+		{ id: 'contextual-help-link', label: __( 'Help' ) },
+	].filter( ( { id } ) => document.getElementById( id ) );
+	return (
+		<DropdownMenu
+			icon={ moreVertical }
+			label={ __( 'Options' ) }
+			toggleProps={ { size: 'compact' } }
+		>
+			{ ( { onClose } ) => (
+				<>
+					{ panels.length > 0 && (
+						<MenuGroup>
+							{ panels.map( ( { id, label } ) => (
+								<MenuItem
+									key={ id }
+									onClick={ () => {
+										onClose();
+										openPanel( id );
+									} }
+								>
+									{ label }
+								</MenuItem>
+							) ) }
+						</MenuGroup>
+					) }
+					<MenuGroup>
+						<MenuItem href={ screen.data.classicUrl }>
+							{ __( 'Switch to the classic screen' ) }
+						</MenuItem>
+					</MenuGroup>
+				</>
+			) }
+		</DropdownMenu>
+	);
+}
+
+const titles = new WeakMap< AdminScreen, string >();
+
+/**
+ * Returns the title of a screen. That is its heading, because some screens have the
+ * same title for all that they do.
+ *
+ * @param screen The screen.
+ * @return The title.
+ */
+export function getTitle( screen: AdminScreen ): string {
+	let title = titles.get( screen );
+	if ( title === undefined ) {
+		const heading = screen.content.querySelector( '.wrap h1' );
+		const copy = heading?.cloneNode( true ) as Element | undefined;
+		copy?.querySelectorAll(
+			'.page-title-action, .subtitle, .count, .title-count, .hidden'
+		).forEach( ( element ) => element.remove() );
+		title = getText( copy ) || screen.data.title;
+		titles.set( screen, title );
+	}
+	return title;
+}
+
+export interface TitleAction {
+	label: string;
+	href?: string;
+	onClick?: () => void;
+}
+
+/**
+ * Returns the links next to the title of the classic screen, such as "Add User".
+ *
+ * @param content The markup of the screen.
+ * @return The links.
+ */
+export function getTitleActions( content: HTMLElement ): TitleAction[] {
+	return Array.from(
+		content.querySelectorAll< HTMLElement >( '.page-title-action' )
+	).map( ( element ) => ( {
+		label: element.textContent?.trim() ?? '',
+		href: element.getAttribute( 'href' ) ?? undefined,
+		// Some plugins add a button with a script.
+		onClick: element.hasAttribute( 'href' )
+			? undefined
+			: () => element.click(),
+	} ) );
+}
+
+/**
+ * The buttons in the header of a screen.
+ *
+ * @param props
+ * @param props.screen     The screen.
+ * @param props.actions    The links next to the title.
+ * @param props.hasPrimary Whether the first link is the main thing to do here.
+ * @param props.children   Buttons that come first.
+ */
+export function HeaderActions( {
+	screen,
+	actions,
+	hasPrimary = false,
+	children,
+}: {
+	screen: AdminScreen;
+	actions: TitleAction[];
+	hasPrimary?: boolean;
+	children?: React.ReactNode;
+} ) {
+	return (
+		<>
+			{ children }
+			{ actions.map( ( { label, href, onClick }, index ) => (
+				<WCButton
+					key={ label }
+					variant={
+						hasPrimary && index === 0 ? 'primary' : 'secondary'
+					}
+					size="compact"
+					href={ href }
+					onClick={ onClick }
+				>
+					{ label }
+				</WCButton>
+			) ) }
+			<OptionsMenu screen={ screen } />
+		</>
+	);
+}
