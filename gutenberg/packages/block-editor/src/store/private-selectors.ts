@@ -29,6 +29,7 @@ import {
 	getFallbackInsertionRoots,
 } from './utils';
 import { STORE_NAME } from './constants';
+import { getParentsWithinSlot } from './pattern-slots';
 import { unlock } from '../lock-unlock';
 import {
 	selectBlockPatternsKey,
@@ -52,6 +53,11 @@ const { isContentBlock, editableRootKey } = unlock( blocksPrivateApis );
 const { getViewportBreakpoints } = unlock( globalStylesEnginePrivateApis );
 
 export { getBlockSettings } from './get-block-settings';
+export {
+	canChangeSlotCount,
+	getPatternSlot,
+	getSlotMessage,
+} from './pattern-slots';
 
 /**
  * Checks whether the current multi-selection is stored as a list of block client IDs
@@ -866,17 +872,10 @@ export const getParentSectionBlock = ( state: State, clientId: string ) => {
 		return undefined;
 	}
 
-	let current: string | undefined = clientId;
-	let result;
-
 	// If sections are nested, return the top level section block.
-	// Don't return early.
-	while ( ( current = state.blocks.parents.get( current ) ) ) {
-		if ( isSectionBlockCandidate( state, current ) ) {
-			result = current;
-		}
-	}
-	return result;
+	return getParentsWithinSlot( state, clientId ).findLast( ( parent ) =>
+		isSectionBlockCandidate( state, parent )
+	);
 };
 
 /**

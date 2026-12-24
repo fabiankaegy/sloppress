@@ -110,4 +110,58 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 
 ## Features
 
-None yet. Add an entry with the intent, the files, and the tests that prove it works.
+Each entry has the intent, the files, and the tests that prove it works.
+
+### Synced patterns from a file
+
+A theme or a plugin ships a synced pattern as code. Instances refer to it by slug and keep only their own content, so a deploy updates all of them.
+
+- A pattern opts in with the `Synced: yes` header, or `'synced' => true` in `register_block_pattern()`. Other patterns are still copied when they are inserted.
+- An instance is `<!-- wp:block {"ref":"theme/hero","content":{…}} /-->`. `ref` holds the slug, because the editor already passes it on as the ID of the pattern.
+- Inserting or opening a pattern never writes to the database. The first change that someone saves creates a `wp_block` post, linked by its `_wp_pattern_slug` meta. From then on that post is the source, until someone resets the pattern.
+- When the file changes after that, nothing happens on its own. The editor and the list of patterns say that there is an update, and a dialog lists what changed, with a preview. Changes that replace nothing of the site are selected, and the others say so. Applying them is an edit that can be undone until it is saved.
+- To compare, the post keeps what the file had in `_wp_pattern_base`. Revisions have it too, so restoring one from before an update offers the update again. A file can translate its text, so only the same language compares.
+- A reset moves the changes to the trash, and has an Undo.
+- The editor preloads the patterns that a post uses, and the ones inside of them, because it would otherwise wait for a request for each level.
+- `/wp/v2/blocks/<slug>` works like the templates endpoint, with `source`, `has_theme_file`, and `wp_id`.
+- Content never disappears silently. Switching themes copies the synced patterns that are in use, and those copies give way when the files are back. When a pattern is missing for another reason, the editor and people who can edit posts see a notice, and instances keep their content.
+
+**PHP:** `src/wp-includes/synced-patterns.php` and `class-wp-rest-synced-patterns-controller.php` have nearly everything. Small changes are in `blocks.php`, `class-wp-theme.php`, `class-wp-rest-block-patterns-controller.php`, `wp-settings.php`, and the `index.php` files of `core/block` and `core/pattern`.
+
+**JavaScript:** The `synced` and `hasUpdate` properties of patterns in `block-editor`, `core-fields`, `edit-site`, and `routes/pattern-list`. The slug as the ID of a pattern in `routes/post-edit`. Reset instead of delete in `core-actions`. `patterns/src/api/pattern-update.ts` compares the three versions, and `editor/src/components/pattern-update/` is the notice and the dialog. The missing notice in `block-library/src/block/edit.tsx`. The preload in `edit-post/src/utils/preload-synced-patterns.ts`. The hint in `editor/src/components/sidebar/pattern-source-hint.tsx`.
+
+**Tests:** `tests/phpunit/tests/blocks/syncedPatterns.php`, `tests/e2e/specs/synced-patterns.test.js`, `block-editor/src/store/test/parsed-pattern.jsdom.test.ts`, `patterns/src/api/test/pattern-update.jsdom.test.ts`, `core-actions/src/test/post-type-supports.jsdom.test.ts`, and `routes/post-edit/test/route.jsdom.test.ts`.
+
+### Options and slots of synced patterns
+
+The author of a synced pattern decides what an instance may change, beyond its content. Everything else stays closed.
+
+- An option is a list of choices, in the `metadata` of any block of the pattern: `"options":{"color":{"label":"Background","choices":[{"value":"grey","label":"Grey"},{"value":"violet","label":"Violet","attributes":{"backgroundColor":"accent-3"}}]}}`. A choice changes `attributes`, or removes the block with `"hidden":true`. Objects such as `style` are merged, and `null` removes a value. The first choice is the default, or the one that `"default":"violet"` names, so that the choices can have a natural order. Blocks that have the same option share one control.
+- A choice can set a section style of the theme, with `"className":"is-style-section-5"`. Everything inside follows it then, for example the buttons in a slot, which a background color would leave as they are. Instances get a color for each choice in both cases.
+- Patterns can share choices. The theme defines them once in its `theme.json`, in `settings.patternOptions`, for example as `"backgrounds":{"label":"Background","choices":[…]}`, and the option of a block is only `"options":{"color":{"preset":"backgrounds"}}`, with its own label or default if it needs one. A change in the file applies to all of these patterns. The choices look the same for every block that uses them, so what only some of them set is removed for the others. That can be the first one, for "None". A child theme replaces a preset as a whole, and the labels can be translated. Without the preset, for example in another theme, the block looks like it does in the pattern, and instances keep their choice.
+- An instance only stores the choice, as `"options":{"color":"violet"}`, so the pattern can change what it means. An unknown choice falls back to the default.
+- A slot is a container with `"slot":{"type":"free"}` in its `metadata`. It accepts any block, or only what `"allowedBlocks":[…]`, `"allowedPatterns":[…]`, and `"allowedPatternCategories":[…]` list. A pattern that was created in the editor is `core/block/<ID>`. The slot goes by the name of the block, or by its own `"name"`.
+- With `"type":"repeat"`, the blocks are items of the same kind. Without a list, an item is what the pattern has first in the slot, and a button adds another one. `"min"` is 1 by default, and `"max"` has no default.
+- With `"optional":true`, a slot can be empty, whatever its `"min"` is. The site then leaves out the container too. The editor keeps showing it, so that people can fill it.
+- With `"sharedOptions":["color"]`, the instance chooses this option once for all synced patterns in the slot, for example one color for all cards. The choices come from these patterns, so there is only one place to change them. Each of the patterns shows the control too, and changes it for all. What they had chosen on their own is kept, and applies again when the option is not shared anymore. By default, it is what the first one in the pattern has. If the pattern has an option with the same name, both change together.
+- Enter on an item, and "Add after", add another one of the same kind. Instances have the title of their pattern in their accessible name.
+- Only the editor enforces the limits, for every way to add, move, or remove blocks. The pattern can change them later, so an instance outside of them keeps all of its items, shows a notice, and can only get closer to them.
+- Nothing is silent at a limit. Where the button to add an item was, the slot says how many it can have. "Duplicate" and "Delete" stay in the menu with the reason, and everything else that is blocked, such as a shortcut, a drop, or pasting a block that the slot does not accept, shows a notice. What does not fit is refused as a whole, because leaving out a part would lose it.
+- The button that adds to a slot says what it adds: "Add plan" if there is only one kind of item, and "Add to Cards" if there are more. It hangs below the slot, so nothing moves when it appears. If slots are nested, only the closest one to the selection has it.
+- The format has two more types, `extend` and `replace`. They are not supported. Such a block stays closed, and the panel leaves its settings alone.
+- What the pattern has in the slot is the default, and follows the pattern until someone changes the slot. From then on, the instance has its own blocks in a `core/slot` block, in the post content.
+- Blocks in a slot behave as if they were outside of the pattern. The slots of a pattern that is a fixed part of another pattern stay closed.
+- Overrides go by the name of the block, so they do not work for the items of a slot. What the pattern has in a slot turns into normal blocks, with the overrides that an instance already had.
+- Content never disappears silently. When a pattern renames or loses a slot or a block with overrides, instances keep the content. A notice says so, and offers to move it to the place that is still free, below the pattern, or to delete it. When the pattern is missing, visitors still see the blocks in its slots.
+- People who edit a synced pattern define both in the "Pattern instances" panel of a block. It is a `ToolsPanel` like the ones of core, so options and slots only show on blocks that have them. An option is a row that opens a popover.
+- Overrides are in this panel too, not under Advanced like upstream, so that one place says what an instance can change. Blocks that support them always show the switch. The sidebar of the pattern lists all blocks with overrides, options, or a slot.
+- A menu in the toolbar of the block switches between the choices of all its options. The block in the editor then looks like that choice, and changes belong to it. The panel says so, with a way back to the default. The choices are stored relative to the block as it looks now, so saving at any time keeps every choice as it was.
+- All synced patterns from code are in the "Components" category, in the inserter and in the Site Editor.
+
+**PHP:** `src/wp-includes/pattern-instances.php` applies options and slots, called from the `index.php` of `core/block`. `class-wp-theme-json.php` knows `patternOptions`, and `gutenberg/lib/theme-i18n.json` says what to translate in it. The category is in `block-patterns.php` and `class-wp-rest-block-patterns-controller.php`.
+
+**JavaScript:** `block-library/src/block/instance.ts` does the same as the PHP, and turns changes in the editor into slots. `instance-controls.tsx` has the controls of an instance, `shared-options.ts` finds the ones that a slot sets, and `lost-content.ts` the content that has no place anymore. In `patterns`, `api/pattern-options.ts` stores choices relative to the block, `api/pattern-option-presets.ts` gives options the choices of the theme and leaves them out before the block is saved, and `components/pattern-options-controls.tsx`, `pattern-option-item.tsx`, `pattern-slot-item.tsx`, `pattern-slot-content.tsx`, `pattern-overrides-controls.tsx`, and `add-pattern-option-modal.tsx` are the panel. `editor/src/hooks/pattern-options.tsx` adds it to blocks, and upstream's `pattern-overrides.tsx` only keeps the reset of instances. `block-editor/src/store/pattern-slots.ts` reads the format of slots for all packages, and decides which blocks are open and how many a slot can have. The reducer and the selectors use it, and `canInsertBlockType()` has a third argument for the number of blocks. `is-blocked-by-slot.ts` next to it is the check of the actions, and shows the notice, and `components/inner-blocks/pattern-slot-appender.tsx` is the button. `blocks/src/api/parser/serialize-slots.ts` reads the inner blocks of an instance into its `slots` attribute. `use-block-sync.ts` keeps the client IDs of blocks that are the same after an undo, so that the caret stays.
+
+**Tests:** `tests/phpunit/tests/blocks/patternInstances.php`, `tests/e2e/specs/pattern-options-slots.test.js`, `block-library/src/block/test/instance.jsdom.test.ts` and `lost-content.jsdom.test.ts` next to it, `patterns/src/api/test/pattern-options.jsdom.test.ts` and `pattern-option-presets.jsdom.test.ts` next to it, `block-editor/src/store/test/pattern-slots.jsdom.test.ts`, and the `core__block__slots` and `core__slot` fixtures.
+
+**Demo:** `tools/slopfork/components-demo` is a theme with twelve of these patterns, such as a hero, a card grid, and pricing. Its README says how to try it.

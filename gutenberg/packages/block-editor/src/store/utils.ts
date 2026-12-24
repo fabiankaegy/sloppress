@@ -13,6 +13,7 @@ import {
 	getSectionRootClientId,
 	isSectionBlock,
 	getParentSectionBlock,
+	getPatternSlot,
 } from './private-selectors';
 import { getBlockEditingMode, getBlockRootClientId } from './selectors';
 import { INSERTER_PATTERN_TYPES } from '../components/inserter/block-patterns-tab/utils';
@@ -92,7 +93,8 @@ function parsePattern( pattern: BlockPattern ): ParsedBlockPattern {
 	const blocks = parse( pattern.content, {
 		__unstableSkipMigrationLogs: true,
 	} );
-	if ( blocks.length === 1 ) {
+	// An instance of a synced pattern already refers to its pattern.
+	if ( blocks.length === 1 && ! pattern.synced ) {
 		blocks[ 0 ].attributes = {
 			...blocks[ 0 ].attributes,
 			metadata: {
@@ -208,6 +210,7 @@ export const getInsertBlockTypeDependants: (
 			getSectionRootClientId( state ),
 			isSectionBlock( state, rootClientId! ),
 			getParentSectionBlock( state, rootClientId! ),
+			getPatternSlot( state, rootClientId! ),
 		];
 	};
 

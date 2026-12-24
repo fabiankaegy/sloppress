@@ -266,6 +266,7 @@ function BlockInspector() {
 			const {
 				getClientIdsOfDescendants,
 				getBlockEditingMode,
+				getParentSectionBlock,
 				shouldRenderBlockListView,
 			} = unlock( select( blockEditorStore ) );
 
@@ -289,7 +290,9 @@ function BlockInspector() {
 			return descendants.filter( ( current: string ) => {
 				return (
 					! listViewDescendants.has( current ) &&
-					getBlockEditingMode( current ) === 'contentOnly'
+					getBlockEditingMode( current ) === 'contentOnly' &&
+					// Patterns in a slot are sections of their own.
+					getParentSectionBlock( current ) === renderedBlockClientId
 				);
 			} );
 		},

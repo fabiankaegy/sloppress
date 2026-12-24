@@ -15,16 +15,12 @@ import type {
 	PatternOverridesControlsProps,
 } from './types';
 
-const {
-	PatternOverridesControls,
-	ResetOverridesControl,
-	PATTERN_TYPES,
-	PATTERN_SYNC_TYPES,
-} = unlock( patternsPrivateApis );
+const { ResetOverridesControl, PATTERN_TYPES, PATTERN_SYNC_TYPES } =
+	unlock( patternsPrivateApis );
 
 /**
- * Override the default edit UI to include a new block inspector control for
- * assigning a partial syncing controls to supported blocks in the pattern editor.
+ * Override the default edit UI to include a control that resets the overrides of a
+ * block. The one that enables them is in the panel of `pattern-options.tsx`.
  *
  * @param BlockEdit Original component.
  *
@@ -87,8 +83,6 @@ function ControlsWithStoreSubscription( props: PatternOverridesControlsProps ) {
 			( binding ) => binding.source === 'core/pattern-overrides'
 		);
 
-	const shouldShowPatternOverridesControls =
-		isEditingSyncedPattern && blockEditingMode === 'default';
 	const shouldShowResetOverridesControl =
 		! isEditingSyncedPattern &&
 		!! props.attributes.metadata?.name &&
@@ -101,9 +95,6 @@ function ControlsWithStoreSubscription( props: PatternOverridesControlsProps ) {
 
 	return (
 		<>
-			{ shouldShowPatternOverridesControls && (
-				<PatternOverridesControls { ...props } />
-			) }
 			{ shouldShowResetOverridesControl && (
 				<ResetOverridesControl { ...props } />
 			) }

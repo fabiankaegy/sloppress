@@ -11,6 +11,11 @@ import type { Block } from '@wordpress/blocks';
 import { PREFERENCES_DEFAULTS, SETTINGS_DEFAULTS } from './defaults';
 import { insertAt, moveTo } from './array';
 import { sectionRootClientIdKey, isIsolatedEditorKey } from './private-keys';
+import {
+	getParentsWithinSlot,
+	getPatternSlot,
+	isPartOfPattern,
+} from './pattern-slots';
 import { unlock } from '../lock-unlock';
 import type {
 	Action,
@@ -3077,13 +3082,7 @@ function getDerivedBlockEditingModesForTree( state: State, treeClientId = '' ) {
 			if ( syncedPatternClientIds.includes( clientId ) ) {
 				// This is a synced pattern nested in another synced pattern,
 				// disable the core/block itself.
-				if (
-					findParentInClientIdsList(
-						state,
-						clientId,
-						syncedPatternClientIds
-					)
-				) {
+				if ( isPartOfPattern( state, clientId ) ) {
 					derivedBlockEditingModes.set( clientId, 'disabled' );
 					return;
 				}
@@ -3098,21 +3097,22 @@ function getDerivedBlockEditingModesForTree( state: State, treeClientId = '' ) {
 				clientId,
 				syncedPatternClientIds
 			);
-			if ( parentSyncedPatternClientId ) {
+			// Blocks in a slot follow the rules below, as if they were outside of the pattern.
+			if (
+				parentSyncedPatternClientId &&
+				isPartOfPattern( state, clientId )
+			) {
 				// This is an inner block of a synced pattern that's nested in another synced pattern,
 				// disable its contents.
-				if (
-					findParentInClientIdsList(
-						state,
-						parentSyncedPatternClientId,
-						syncedPatternClientIds
-					)
-				) {
+				if ( isPartOfPattern( state, parentSyncedPatternClientId ) ) {
 					derivedBlockEditingModes.set( clientId, 'disabled' );
 					return;
 				}
 
-				if ( hasBindings( block ) ) {
+				if (
+					hasBindings( block ) ||
+					getPatternSlot( state, clientId )
+				) {
 					derivedBlockEditingModes.set( clientId, 'contentOnly' );
 					return;
 				}
@@ -3135,11 +3135,10 @@ function getDerivedBlockEditingModesForTree( state: State, treeClientId = '' ) {
 
 		// Handle `templateLock=contentOnly` blocks and unsynced patterns.
 		if ( contentOnlyParents.length ) {
-			const hasContentOnlyParent = !! findParentInClientIdsList(
+			const hasContentOnlyParent = getParentsWithinSlot(
 				state,
-				clientId,
-				contentOnlyParents
-			);
+				clientId
+			).some( ( parent ) => contentOnlyParents.includes( parent ) );
 			if ( hasContentOnlyParent ) {
 				if ( isContentBlock( blockName ) ) {
 					derivedBlockEditingModes.set( clientId, 'contentOnly' );

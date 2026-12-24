@@ -242,6 +242,8 @@ export interface BlockPattern {
 	id?: number;
 	type?: string;
 	syncStatus?: string;
+	/** Whether the content is an instance of a synced pattern from a file. */
+	synced?: boolean;
 	blockTypes?: string[];
 	inserter?: boolean;
 	/** Where the pattern comes from, e.g. `core` or `theme`. */
@@ -328,6 +330,8 @@ export interface InserterItem {
 	blocks?: Block[];
 	syncStatus?: string;
 	isAllowedInCurrentRoot?: boolean;
+	/** Whether this is a pattern that the slot asks for. */
+	isAllowedPattern?: boolean;
 	utility?: number;
 }
 
@@ -339,7 +343,11 @@ export type BlockListSettings = Record< string, unknown > & {
 	orientation?: 'horizontal' | 'vertical';
 	prioritizedInserterBlocks?: string[];
 	templateLock?: string | false;
-	defaultBlock?: { name: string; attributes?: Record< string, unknown > };
+	defaultBlock?: {
+		name: string;
+		attributes?: Record< string, unknown >;
+		innerBlocks?: Block[];
+	};
 	/** A function is deprecated. */
 	directInsert?: boolean | ( ( ...args: never[] ) => unknown );
 };

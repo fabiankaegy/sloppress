@@ -8,6 +8,8 @@ import {
 import { useDispatch, useRegistry, useSelect } from '@wordpress/data';
 import { useRefEffect } from '@wordpress/compose';
 import { store as blockEditorStore } from '../../store';
+import { isBlockedBySlot } from '../../store/is-blocked-by-slot';
+import { unlock } from '../../lock-unlock';
 import { useNotifyCopy } from '../../utils/use-notify-copy';
 import {
 	getBlocksFromFiles,
@@ -235,11 +237,28 @@ export default function useClipboardHandler() {
 
 			const rootClientId = getBlockRootClientId( clientId );
 			const rootBlockName = getBlockName( rootClientId );
+			// Whole blocks make room for the new ones, which matters in a slot with limits.
+			const added = isFullySelected
+				? blocks.length - selectedBlockClientIds.length
+				: 1;
 			const newBlocks = getInsertableBlocks(
 				blocks,
 				rootBlockName,
-				( { name } ) => canInsertBlockType( name, rootClientId )
+				( { name } ) => canInsertBlockType( name, rootClientId, added )
 			);
+
+			// Text still goes into the selected block, so this also says what happened then.
+			if ( ! newBlocks ) {
+				isBlockedBySlot(
+					{
+						select: unlock( registry.select( blockEditorStore ) ),
+						registry,
+					},
+					rootClientId,
+					added,
+					blocks
+				);
+			}
 
 			if ( isFullySelected ) {
 				// Whole blocks are selected, so there's no text field to paste into.
