@@ -139,6 +139,37 @@ test( 'a build with a cache has the same result as one without', async () => {
 	await compare( 'No button' );
 } );
 
+test( 'files for the browser use the language of the page if the code does not ask for one', async () => {
+	const { addPageLanguage } = createRequire( import.meta.url )( '../../tools/slopfork/react/page-language.js' );
+	const utils = await import( '../../gutenberg/packages/wp-build/node_modules/rolldown/dist/utils-index.mjs' );
+	const cases = {
+		'n.toLocaleString()': 'n.toLocaleString($pageLanguage())',
+		'n?.toLocaleString( void 0, { a: 1 } )': 'n?.toLocaleString( $pageLanguage(), { a: 1 } )',
+		'n.toLocaleString( locale )': 'n.toLocaleString( ((locale) ?? $pageLanguage()) )',
+		'new Intl.NumberFormat': 'new Intl.NumberFormat($pageLanguage())',
+		'Intl.DateTimeFormat().format( date )': 'Intl.DateTimeFormat($pageLanguage()).format( date )',
+		'a.localeCompare( n.toLocaleString(), )': 'a.localeCompare( n.toLocaleString($pageLanguage()), $pageLanguage(), )',
+		"a.localeCompare( b, undefined, { sensitivity: 'base' } )": "a.localeCompare( b, $pageLanguage(), { sensitivity: 'base' } )",
+		"n.toLocaleString( 'de' )": "n.toLocaleString( 'de' )",
+		'new Intl.Locale( tag )': 'new Intl.Locale( tag )',
+		'n.toLocaleString( ...values )': 'n.toLocaleString( ...values )',
+		'a.localeCompare()': 'a.localeCompare()',
+	};
+	for ( const [ code, expected ] of Object.entries( cases ) ) {
+		assert.equal( addPageLanguage( utils, code ).split( '\n' )[ 0 ], expected );
+	}
+
+	// The function that finds the language, with what a page can have.
+	const getLanguage = ( lang, data ) => {
+		const dates = addPageLanguage( utils, 'new Intl.NumberFormat().resolvedOptions().locale' );
+		return new Function( 'document', `return ${ dates }` )( { documentElement: { lang }, getElementById: () => data && { dataset: { language: data } } } );
+	};
+	assert.equal( getLanguage( 'de-CH' ), 'de-CH' );
+	assert.equal( getLanguage( 'pt-PT-ao90' ), 'pt-PT', 'Some languages of WordPress are not valid.' );
+	assert.equal( getLanguage( '' ), 'en-US' );
+	assert.equal( getLanguage( 'de', 'en-US' ), 'en-US', 'PHP could not use the language.' );
+} );
+
 test( 'one command creates a plugin with a block, and another block for it', () => {
 	const plugin = path.join( directory, 'my-goats' );
 	const create = ( name ) => execFileSync( process.execPath, [ path.join( rootDir, 'tools/slopfork/react/create.js' ), name, '--dir', plugin ], { encoding: 'utf8', stdio: 'pipe' } );

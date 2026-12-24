@@ -26,6 +26,7 @@ const { gzipSync } = require( 'zlib' );
 const { hoistActions } = require( './actions' );
 const { addPrimitives, checkBlock, createTypes, findBlocks, showsInnerBlocks } = require( './blocks' );
 const { Compiler, compileFiles } = require( './compiler' );
+const { pageLanguage } = require( './page-language' );
 const { createPureFinder } = require( './lazy' );
 const { findPackage, isScript, loadRolldown, requireTool, resolveFrom } = require( './modules' );
 const { serverVersions } = require( './server-versions' );
@@ -452,7 +453,7 @@ async function build( { entry, out, name, minify = true, watch = null, cache = n
 		} );
 		const code = `import { register, toIcon } from ${ js( path.join( primitivesDir, 'editor.jsx' ) ) };\n${ [ ...new Set( imports ) ].join( '' ) }register( [ ${ items.join( ', ' ) } ], ${ js( others ) } );`;
 		// A script, because it needs others that are not modules. One file keeps the contexts of blocks the same.
-		const [ file ] = await bundle( 'editor', { input: '\0entry', plugins: [ onlyOnServer, editorModules, wordpressPackages, virtual( code ), boundaries( 'editor' ) ] }, { format: 'iife', minify, entryFileNames: 'editor-[hash].js', codeSplitting: false } );
+		const [ file ] = await bundle( 'editor', { input: '\0entry', plugins: [ onlyOnServer, editorModules, wordpressPackages, virtual( code ), boundaries( 'editor' ), pageLanguage( utils ) ] }, { format: 'iife', minify, entryFileNames: 'editor-[hash].js', codeSplitting: false } );
 		// PHP must not render what no block uses.
 		[ ...parts.keys() ].filter( ( id ) => ! [ '"', "'", '`' ].some( ( quote ) => file.code.includes( quote + id + quote ) ) ).forEach( ( id ) => parts.delete( id ) );
 		editor = {
@@ -524,7 +525,7 @@ async function build( { entry, out, name, minify = true, watch = null, cache = n
 			const pureFinder = createPureFinder();
 			const [ forPhp, forBrowser ] = await Promise.all( [
 				bundleClients( 'client', [ externalModules( isPhpModule ), serverVersions, pureFinder.plugin ], { entryFileNames: '[name].js' } ),
-				bundleClients( 'browser', [ onlyOnServer, iconModules, externalModules( scriptOf ), globalVariables( utils ) ], { minify, entryFileNames: '[name]-[hash].js' } ),
+				bundleClients( 'browser', [ onlyOnServer, iconModules, externalModules( scriptOf ), globalVariables( utils ), pageLanguage( utils ) ], { minify, entryFileNames: '[name]-[hash].js' } ),
 			] );
 			return [ forPhp, forBrowser, compileFiles( forPhp.map( ( file ) => ( { ...file, pure: pureFinder.find( file ) } ) ), `${ name }/client` ) ];
 		} );
