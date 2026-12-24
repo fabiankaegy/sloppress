@@ -1,0 +1,305 @@
+/**
+ * External dependencies
+ */
+import { randomUUID } from 'node:crypto';
+
+/**
+ * Internal dependencies
+ */
+import { test, expect } from '../fixtures';
+
+/**
+ * Registers a card in three colors, a section with a slot for cards that share
+ * their color, and a pattern that is not synced.
+ *
+ * @param {string} id Makes the patterns unique to one test.
+ * @return {string} The plugin.
+ */
+const getPlugin = ( id ) => `<?php
+	add_action( 'init', function () {
+		register_block_pattern( 'e2e/card-${ id }', array(
+			'title'   => 'Card ${ id }',
+			'synced'  => true,
+			'content' => '<!-- wp:group {"metadata":{"name":"Card","options":{"tone":{"label":"Tone","choices":[{"value":"white","label":"White"},{"value":"yellow","label":"Yellow","attributes":{"backgroundColor":"yellow"}},{"value":"purple","label":"Purple","attributes":{"backgroundColor":"purple"}}]}}},"backgroundColor":"white"} --><div class="wp-block-group has-white-background-color has-background"><!-- wp:paragraph --><p>Card text</p><!-- /wp:paragraph --></div><!-- /wp:group -->',
+		) );
+		register_block_pattern( 'e2e/cards-${ id }', array(
+			'title'   => 'Section ${ id }',
+			'synced'  => true,
+			'content' => '<!-- wp:group {"metadata":{"name":"Cards","slot":{"type":"free","allowedPatterns":["e2e/card-${ id }"],"sharedOptions":["tone"]}}} --><div class="wp-block-group"><!-- wp:block {"ref":"e2e/card-${ id }"} /--></div><!-- /wp:group -->',
+		) );
+		register_block_pattern( 'e2e/text-${ id }', array(
+			'title'      => 'Text ${ id }',
+			'categories' => array( 'text' ),
+			'source'     => 'pattern-directory/core',
+			'content'    => '<!-- wp:paragraph --><p>Plain ${ id }</p><!-- /wp:paragraph -->',
+		) );
+	} );`;
+
+test.describe( 'Pattern library', () => {
+	let id, card, section, text;
+
+	test.beforeEach( async ( { muPlugin } ) => {
+		// The plugin stays until the next run, so every test needs its own patterns.
+		id = randomUUID();
+		card = `Card ${ id }`;
+		section = `Section ${ id }`;
+		text = `Text ${ id }`;
+		await muPlugin.write( 'pattern-library.php', getPlugin( id ) );
+	} );
+
+	const openPatterns = async ( page ) => {
+		await page
+			.getByRole( 'button', { name: 'Block Inserter', exact: true } )
+			.click();
+		const library = page.getByRole( 'region', { name: 'Block Library' } );
+		await library.getByRole( 'tab', { name: 'Patterns' } ).click();
+		return library;
+	};
+
+	// Cards move while the list gets shorter.
+	const searchForTestPatterns = async ( library ) => {
+		await library.getByRole( 'searchbox', { name: 'Search' } ).fill( id );
+		await expect( library.getByRole( 'option' ) ).toHaveCount( 3 );
+		await expect(
+			library.locator( '.block-editor-pattern-thumbnail.is-loading' )
+		).toHaveCount( 0 );
+	};
+
+	test( 'inserts a component with the color that was picked on its card', async ( {
+		admin,
+		editor,
+		page,
+	} ) => {
+		await admin.createNewPost( { title: 'Sidebar' } );
+		const library = await openPatterns( page );
+		const swatches = library
+			.getByRole( 'group', { name: card } )
+			.getByRole( 'group', { name: 'Tone' } );
+
+		await expect(
+			swatches.getByRole( 'button', { name: 'White' } )
+		).toHaveAttribute( 'aria-pressed', 'true' );
+		await swatches.getByRole( 'button', { name: 'Purple' } ).click();
+		// The card shows the choice, and nothing is inserted yet.
+		await expect(
+			library
+				.getByRole( 'option', { name: card } )
+				.frameLocator( 'iframe' )
+				.locator( '.has-purple-background-color' )
+		).toBeVisible();
+		expect( await editor.getEditedPostContent() ).toBe( '' );
+
+		await library.getByRole( 'option', { name: card } ).click();
+		expect( await editor.getEditedPostContent() ).toBe(
+			`<!-- wp:block {"ref":"e2e/card-${ id }","options":{"tone":"purple"}} /-->`
+		);
+	} );
+
+	test( 'narrows the list down by kind and by search', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.createNewPost( { title: 'Filters' } );
+		const library = await openPatterns( page );
+		const cardOption = library.getByRole( 'option', { name: card } );
+		const textOption = library.getByRole( 'option', { name: text } );
+		await expect( cardOption ).toBeVisible();
+		await expect(
+			library
+				.getByRole( 'listbox', { name: 'Text' } )
+				.getByRole( 'option', { name: text } )
+		).toBeVisible();
+
+		await library.getByRole( 'tab', { name: 'Components' } ).click();
+		await expect( cardOption ).toBeVisible();
+		await expect( textOption ).toBeHidden();
+
+		await library.getByRole( 'tab', { name: 'Sections' } ).click();
+		await expect( textOption ).toBeVisible();
+		await expect( cardOption ).toBeHidden();
+
+		await library.getByRole( 'searchbox', { name: 'Search' } ).fill( id );
+		await expect(
+			library
+				.getByRole( 'listbox', { name: 'Patterns' } )
+				.getByRole( 'option' )
+		).toHaveCount( 3 );
+	} );
+
+	test( 'inserts several patterns at once, in the order of the clicks', async ( {
+		admin,
+		editor,
+		page,
+	} ) => {
+		await admin.createNewPost( { title: 'Several' } );
+		const library = await openPatterns( page );
+		await library
+			.getByRole( 'button', { name: 'Explore all patterns' } )
+			.click();
+
+		const modal = page.getByRole( 'dialog', { name: 'Patterns' } );
+		await modal
+			.getByRole( 'searchbox', { name: 'Search patterns' } )
+			.fill( id );
+		await modal.getByRole( 'option', { name: text } ).click();
+		await modal
+			.getByRole( 'group', { name: card } )
+			.getByRole( 'button', { name: 'Yellow' } )
+			.click();
+		await modal.getByRole( 'option', { name: card } ).click();
+		await expect(
+			modal.getByRole( 'option', { name: card, selected: true } )
+		).toBeVisible();
+		await modal
+			.getByRole( 'button', { name: 'Insert 2 patterns' } )
+			.click();
+
+		await expect( modal ).toBeHidden();
+		expect( await editor.getEditedPostContent() )
+			.toBe( `<!-- wp:paragraph {"metadata":{"categories":["text"],"patternName":"e2e/text-${ id }","name":"${ text }"}} -->
+<p>Plain ${ id }</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:block {"ref":"e2e/card-${ id }","options":{"tone":"yellow"}} /-->` );
+	} );
+
+	test( 'shows a pattern up close, and goes back to the list with Escape', async ( {
+		admin,
+		editor,
+		page,
+	} ) => {
+		await admin.createNewPost( { title: 'Preview' } );
+		const library = await openPatterns( page );
+		await library
+			.getByRole( 'button', { name: 'Explore all patterns' } )
+			.click();
+
+		const modal = page.getByRole( 'dialog', { name: 'Patterns' } );
+		await modal.getByRole( 'tab', { name: 'Components' } ).click();
+		const openPreview = async ( name ) => {
+			await modal.getByRole( 'option', { name } ).hover();
+			await modal
+				.getByRole( 'group', { name } )
+				.getByRole( 'button', { name: 'Preview' } )
+				.click();
+		};
+
+		await openPreview( section );
+		await expect(
+			modal.getByRole( 'heading', { name: section } )
+		).toBeVisible();
+		await expect( modal.getByText( `Takes ${ card }.` ) ).toBeVisible();
+		// The section sets this option for all cards in it.
+		await expect(
+			modal.getByRole( 'option', { name: 'Yellow' } )
+		).toBeVisible();
+		await page.keyboard.press( 'Escape' );
+		await expect(
+			modal
+				.getByRole( 'group', { name: section } )
+				.getByRole( 'button', { name: 'Preview' } )
+		).toBeFocused();
+
+		await openPreview( card );
+		// The blocks of a component are those of the original.
+		await expect(
+			modal.getByRole( 'listitem' ).filter( { hasText: 'Paragraph' } )
+		).toBeVisible();
+		await expect(
+			modal.getByRole( 'definition' ).getByText( `e2e/card-${ id }` )
+		).toBeVisible();
+		await modal.getByRole( 'radio', { name: 'Mobile' } ).click();
+		await expect(
+			modal.getByRole( 'radio', { name: 'Mobile' } )
+		).toBeChecked();
+		await modal.getByRole( 'option', { name: 'Yellow' } ).click();
+		await modal
+			.getByRole( 'button', { name: 'Insert', exact: true } )
+			.click();
+
+		await expect( modal ).toBeHidden();
+		expect( await editor.getEditedPostContent() ).toBe(
+			`<!-- wp:block {"ref":"e2e/card-${ id }","options":{"tone":"yellow"}} /-->`
+		);
+	} );
+
+	test( 'stores favorites for the user', async ( { admin, page } ) => {
+		await admin.createNewPost( { title: 'Favorites' } );
+		const library = await openPatterns( page );
+		const saved = page.waitForRequest( ( request ) =>
+			request.postData()?.includes( `"e2e/text-${ id }"` )
+		);
+		await library.getByRole( 'option', { name: text } ).hover();
+		await library
+			.getByRole( 'group', { name: text } )
+			.getByRole( 'button', { name: 'Add to favorites' } )
+			.click();
+		await library.getByRole( 'tab', { name: 'Favorites' } ).click();
+		const favorite = library
+			.getByRole( 'listbox', { name: 'Favorites' } )
+			.getByRole( 'option', { name: text } );
+		await expect( favorite ).toBeVisible();
+
+		const { persisted_preferences: preferences } = (
+			await saved
+		).postDataJSON().meta;
+		expect( preferences.core.favoritePatterns ).toContain(
+			`e2e/text-${ id }`
+		);
+
+		await favorite.hover();
+		await library
+			.getByRole( 'group', { name: text } )
+			.getByRole( 'button', { name: 'Remove from favorites' } )
+			.click();
+		await expect( favorite ).toBeHidden();
+	} );
+
+	test( 'keeps cards in place while their previews load', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.createNewPost( { title: 'Stable' } );
+		const library = await openPatterns( page );
+
+		// Collects the heights of every card from the moment that it is there. The
+		// previews of these patterns were never on the screen before.
+		await library.evaluate( ( element ) => {
+			window.cardHeights = new Map();
+			const measure = () => {
+				const cards = element.querySelectorAll(
+					'.block-editor-pattern-grid__option'
+				);
+				// Only the results of the search are all in view.
+				for ( const item of cards.length === 3 ? cards : [] ) {
+					if ( ! window.cardHeights.has( item ) ) {
+						window.cardHeights.set( item, new Set() );
+					}
+					window.cardHeights.get( item ).add( item.offsetHeight );
+				}
+				window.requestAnimationFrame( measure );
+			};
+			measure();
+		} );
+		await searchForTestPatterns( library );
+		await expect(
+			library
+				.getByRole( 'option', { name: section } )
+				.frameLocator( 'iframe' )
+				.getByText( 'Card text' )
+		).toBeVisible();
+
+		const heights = await page.evaluate( () =>
+			Array.from( window.cardHeights, ( [ item, values ] ) => [
+				item.ariaLabel,
+				values.size,
+			] )
+		);
+		expect( Object.fromEntries( heights ) ).toEqual( {
+			[ card ]: 1,
+			[ section ]: 1,
+			[ text ]: 1,
+		} );
+	} );
+
+} );

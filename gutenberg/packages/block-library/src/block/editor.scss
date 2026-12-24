@@ -4,3 +4,58 @@
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 }
+
+// The options of a synced pattern that is not inserted yet.
+.block-library-pattern-swatches {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-xs);
+}
+
+.block-library-pattern-swatches__swatch {
+	width: 20px;
+	height: 20px;
+	// The ring around the chosen one needs room.
+	padding: 0;
+	border: 2px solid transparent;
+	border-radius: 50%;
+	background: currentColor content-box;
+	cursor: var(--wpds-cursor-control);
+
+	// The color can be the same as the background.
+	&::after {
+		content: "";
+		display: block;
+		height: 100%;
+		border-radius: 50%;
+		box-shadow:
+			inset 0 0 0 var(--wpds-border-width-xs)
+			var(--wpds-color-stroke-surface-neutral-strong);
+	}
+
+	&[aria-pressed="true"] {
+		border-color: var(--wpds-color-stroke-interactive-neutral-strong);
+	}
+
+	&:focus-visible {
+		outline:
+			var(--wpds-border-width-focus) solid
+			var(--wpds-color-stroke-focus);
+		outline-offset: 1px;
+	}
+}
+
+.block-library-pattern-slots {
+	display: grid;
+	gap: var(--wpds-dimension-gap-sm);
+
+	ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	li + li {
+		margin-block-start: var(--wpds-dimension-gap-sm);
+	}
+}

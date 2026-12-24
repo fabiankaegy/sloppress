@@ -129,21 +129,12 @@ export function isPatternFiltered(
 		return true;
 	}
 
-	// Filter by sync status.
-	if (
-		syncFilter === INSERTER_SYNC_TYPES.full &&
-		pattern.syncStatus !== ''
-	) {
-		return true;
-	}
-
-	if (
-		syncFilter === INSERTER_SYNC_TYPES.unsynced &&
-		pattern.syncStatus !== 'unsynced' &&
-		isUserPattern
-	) {
-		return true;
-	}
-
-	return false;
+	// Filter by sync status. Patterns of themes and plugins can be synced too.
+	const isSynced = isUserPattern
+		? pattern.syncStatus !== INSERTER_SYNC_TYPES.unsynced
+		: !! pattern.synced;
+	return (
+		( syncFilter === INSERTER_SYNC_TYPES.full && ! isSynced ) ||
+		( syncFilter === INSERTER_SYNC_TYPES.unsynced && isSynced )
+	);
 }
