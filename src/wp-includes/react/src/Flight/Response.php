@@ -28,7 +28,8 @@ final class Response {
 	private string $buffer = '';
 	private ?Err $closed   = null;
 
-	public function __construct() {
+	/** @param ?\ArrayObject<int, Func> $local The references, if the rows are from a `Request` with the same object. */
+	public function __construct( private readonly ?\ArrayObject $local = null ) {
 		$this->lazies = new \WeakMap();
 	}
 
@@ -425,6 +426,7 @@ final class Response {
 			'L' => $this->lazy( $this->chunk( (int) hexdec( $rest ) ) ),
 			'@' => $this->chunk( (int) hexdec( $rest ) )->promise,
 			'S' => Sym::for( $rest ),
+			'l' => $this->local[ (int) hexdec( $rest ) ],
 			'h' => $this->outlined( $rest, $parent, $key, self::server_reference( ... ) ),
 			'Q' => $this->outlined( $rest, $parent, $key, self::map( ... ) ),
 			'W' => $this->outlined( $rest, $parent, $key, static fn ( Arr $values ): SetObj => SetObj::of( $values->list ) ),
@@ -444,7 +446,7 @@ final class Response {
 	private static function map( Arr $entries ): MapObj {
 		$map = new MapObj();
 		foreach ( $entries->list as $entry ) {
-			$map->entries[ MapObj::hash( $entry->list[0] ) ] = $entry->list;
+			$map->put( ...$entry->list );
 		}
 		return $map;
 	}

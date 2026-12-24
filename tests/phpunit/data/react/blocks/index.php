@@ -7,6 +7,8 @@ return array(
 		'test/props'   => 'props',
 		'test/client'  => 'client',
 		'test/text'    => 'text',
+		'test/card'    => 'card',
+		'test/head'    => 'head',
 	),
 	'refresh' => true,
 	'clients' => array( 'test/blocks/client' => array( '', 'assets/client.js' ) ),

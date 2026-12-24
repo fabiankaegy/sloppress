@@ -26,6 +26,8 @@ final class Promise extends Obj {
 	/** @var ?\WeakMap<Obj, self> */
 	private static ?\WeakMap $adopted = null;
 
+	private static ?bool $is_webassembly = null;
+
 	/** @var ?\WeakMap<\Fiber, true> */
 	private static ?\WeakMap $fibers = null;
 
@@ -38,7 +40,7 @@ final class Promise extends Obj {
 	}
 
 	public static function of( mixed $value ): self {
-		if ( $value instanceof self ) {
+		if ( $value instanceof self && $value->get( 'constructor' ) === Realm::intrinsic( 'Promise' ) ) {
 			return $value;
 		}
 		$promise = new self();
@@ -54,8 +56,9 @@ final class Promise extends Obj {
 		self::$adopted ??= new \WeakMap();
 		if ( ! isset( self::$adopted[ $thenable ] ) ) {
 			$then                       = $thenable->get( 'then' );
-			self::$adopted[ $thenable ] = $then instanceof Func ? new self() : self::of( $thenable );
-			if ( $then instanceof Func ) {
+			$is_thenable                = Rt::callable( $then );
+			self::$adopted[ $thenable ] = $is_thenable ? new self() : self::of( $thenable );
+			if ( $is_thenable ) {
 				// It can call back at once.
 				self::$adopted[ $thenable ]->follow( $thenable, $then );
 			}
@@ -78,15 +81,6 @@ final class Promise extends Obj {
 			$this->settle( self::REJECTED, Err::create( 'TypeError', 'Chaining cycle detected for promise #<Promise>' ) );
 			return;
 		}
-		if ( $value instanceof self && ! isset( $value->props['then'] ) ) {
-			Loop::enqueue(
-				fn () => $value->subscribe(
-					fn ( mixed $result ) => $this->settle( self::FULFILLED, $result ),
-					fn ( mixed $reason ) => $this->settle( self::REJECTED, $reason )
-				)
-			);
-			return;
-		}
 		if ( $value instanceof Obj ) {
 			try {
 				$then = $value->get( 'then' );
@@ -94,7 +88,17 @@ final class Promise extends Obj {
 				$this->settle( self::REJECTED, Rt::caught( $error ) );
 				return;
 			}
-			if ( $then instanceof Func ) {
+			if ( $value instanceof self && Realm::$promise?->get( 'then' ) === $then && Realm::intrinsic( 'Promise' ) === $value->get( 'constructor' ) ) {
+				// The same as below, without functions and promises that nothing can see.
+				Loop::enqueue(
+					fn () => $value->subscribe(
+						fn ( mixed $result ) => $this->settle( self::FULFILLED, $result ),
+						fn ( mixed $reason ) => $this->settle( self::REJECTED, $reason )
+					)
+				);
+				return;
+			}
+			if ( Rt::callable( $then ) ) {
 				Loop::enqueue( fn () => $this->follow( $value, $then ) );
 				return;
 			}
@@ -103,22 +107,31 @@ final class Promise extends Obj {
 	}
 
 	/** Follows an object with a `then()` method. */
-	private function follow( Obj $value, Func $then ): void {
-		$this->resolved                 = false;
+	private function follow( Obj $value, mixed $then ): void {
+		$this->resolved             = false;
 		[ $on_resolve, $on_reject ] = $this->resolvers();
 		try {
-			( $then->call )( $value, $on_resolve, $on_reject );
+			Rt::call( $then, $value, $on_resolve, $on_reject );
 		} catch ( \Throwable $error ) {
-			$this->reject( Rt::caught( $error ) );
+			Rt::call( $on_reject, null, Rt::caught( $error ) );
 		}
 	}
 
 	/** @return array{0: Func, 1: Func} The functions that `new Promise()` passes to its callback. */
 	public function resolvers(): array {
-		return array(
-			new Func( fn ( mixed $self, mixed $value = null ) => $this->resolve( $value ), '', 1 ),
-			new Func( fn ( mixed $self, mixed $reason = null ) => $this->reject( $reason ), '', 1 ),
+		$is_done = false;
+		$once    = static fn ( \Closure $settle ): Func => new Func(
+			static function ( mixed $self, mixed $value = null ) use ( &$is_done, $settle ): void {
+				if ( ! $is_done ) {
+					$is_done = true;
+					$settle( $value );
+				}
+			},
+			'',
+			1,
+			is_arrow: true
 		);
+		return array( $once( $this->resolve( ... ) ), $once( $this->reject( ... ) ) );
 	}
 
 	/** Settles it with exactly this value, even if that is another promise. */
@@ -174,23 +187,28 @@ final class Promise extends Obj {
 		}
 	}
 
-	public function then( ?\Closure $on_fulfilled = null, ?\Closure $on_rejected = null ): self {
+	/** With `$resolve` and `$reject`, these get the result instead of a new promise. */
+	public function then( ?\Closure $on_fulfilled = null, ?\Closure $on_rejected = null, mixed $resolve = null, mixed $reject = null ): self {
 		$next    = new self();
+		$resolve = $resolve ? static fn ( mixed $value ) => Rt::call( $resolve, null, $value ) : $next->resolve( ... );
+		$reject  = $reject ? static fn ( mixed $reason ) => Rt::call( $reject, null, $reason ) : $next->reject( ... );
 		$context = self::$context;
-		$run     = static function ( ?\Closure $callback, bool $failed ) use ( $next, $context ): \Closure {
-			return static function ( mixed $value ) use ( $callback, $failed, $next, $context ): void {
+		$run     = static function ( ?\Closure $callback, bool $failed ) use ( $resolve, $reject, $context ): \Closure {
+			return static function ( mixed $value ) use ( $callback, $failed, $resolve, $reject, $context ): void {
 				if ( ! $callback ) {
-					$failed ? $next->reject( $value ) : $next->resolve( $value );
+					$failed ? $reject( $value ) : $resolve( $value );
 					return;
 				}
 				self::within(
 					$context,
-					static function () use ( $callback, $next, $value ): void {
+					static function () use ( $callback, $resolve, $reject, $value ): void {
 						try {
-							$next->resolve( $callback( $value ) );
+							$result = $callback( $value );
 						} catch ( \Throwable $error ) {
-							$next->reject( Rt::caught( $error ) );
+							$reject( Rt::caught( $error ) );
+							return;
 						}
+						$resolve( $result );
 					}
 				);
 			};
@@ -201,6 +219,10 @@ final class Promise extends Obj {
 
 	/** Runs a function that can wait for other promises. */
 	public static function async( \Closure $body ): self {
+		// Fibers crash PHP in WebAssembly, for example in WordPress Playground. There, `await()` runs other code itself, so async functions finish one after the other.
+		if ( self::$is_webassembly ??= 'Emscripten' === php_uname( 's' ) ) {
+			return self::sync( $body );
+		}
 		$promise = new self();
 		$fiber   = new \Fiber(
 			static function () use ( $body, $promise ): void {

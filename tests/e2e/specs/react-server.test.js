@@ -538,6 +538,33 @@ test.describe( 'React on the server', () => {
 		} );
 	} );
 
+	test( 'lets plugins change blocks', async ( { page, requestUtils, context } ) => {
+		await context.grantPermissions( [ 'clipboard-read', 'clipboard-write' ] );
+		await requestUtils.createPost( { title: 'Badge', excerpt: 'Badge text', status: 'publish' } );
+		const code = '<!-- wp:code --><pre class="wp-block-code"><code>npm "install"</code></pre><!-- /wp:code -->';
+		const { link } = await requestUtils.createPage( { title: 'Filters', content: `<!-- wp:react-demo/archive {"perPage":1} /-->${ code }`, status: 'publish' } );
+		const errors = watchErrors( page );
+		await page.goto( link );
+		await page.waitForLoadState( 'networkidle' );
+
+		// A filter in PHP adds this to a list that React renders. It stays when React renders the list again.
+		const posts = page.locator( '.wp-block-react-demo-archive' );
+		await expect( posts.locator( 'li time mark' ) ).toHaveText( 'New' );
+		await posts.getByRole( 'button', { name: 'More' } ).click();
+		await expect( posts.getByText( 'Badge text' ) ).toBeVisible();
+		await posts.getByRole( 'searchbox' ).fill( 'Badge' );
+		await expect( page ).toHaveURL( /posts-search=Badge$/ );
+		await expect( posts.locator( 'li time mark' ) ).toHaveText( 'New' );
+		await expect( posts.getByText( 'Badge text' ) ).toBeVisible();
+
+		// A component goes around a block of WordPress.
+		await expect( page.locator( '.react-demo-code > pre.wp-block-code' ) ).toHaveText( 'npm "install"' );
+		await page.getByRole( 'button', { name: 'Copy' } ).click();
+		await expect( page.getByRole( 'button', { name: 'Copied' } ) ).toBeVisible();
+		expect( await page.evaluate( () => navigator.clipboard.readText() ) ).toBe( 'npm "install"' );
+		expect( errors ).toEqual( [] );
+	} );
+
 	test( 'works inside of blocks with the Interactivity API', async ( { page, requestUtils } ) => {
 		const item = ( title, content ) => `<!-- wp:accordion-item --><div class="wp-block-accordion-item"><!-- wp:accordion-heading --><h3 class="wp-block-accordion-heading"><button type="button" class="wp-block-accordion-heading__toggle"><span class="wp-block-accordion-heading__toggle-title">${ title }</span><span class="wp-block-accordion-heading__toggle-icon" aria-hidden="true">+</span></button></h3><!-- /wp:accordion-heading --><!-- wp:accordion-panel --><div role="region" class="wp-block-accordion-panel">${ content }</div><!-- /wp:accordion-panel --></div><!-- /wp:accordion-item -->`;
 		const accordion = ( ...items ) => `<!-- wp:accordion --><div role="group" class="wp-block-accordion">${ items.join( '' ) }</div><!-- /wp:accordion -->`;

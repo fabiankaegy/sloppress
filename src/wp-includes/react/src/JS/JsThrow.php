@@ -5,7 +5,7 @@ declare( strict_types = 1 );
 namespace WordPress\React\JS;
 
 /** Carries a value that JavaScript code throws, which can be anything. */
-final class JsThrow extends \Exception {
+class JsThrow extends \Exception {
 	public function __construct( public readonly mixed $value ) {
 		parent::__construct( self::describe( $value ), 0, $value instanceof Err ? $value->native : null );
 	}

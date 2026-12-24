@@ -56,8 +56,8 @@ final class Modules {
 		if ( Api\WordPress::class === $class ) {
 			return new Api\WordPress();
 		}
-		$module = new Native( $class, $class::METHODS, $class::constants() );
-		$module->define( 'default', $module );
+		$module = new Native( $class, $class::METHODS, $class::constants(), is_module: true );
+		$module->define( 'default', $module, Obj::NOT_ENUMERABLE );
 		return $module;
 	}
 

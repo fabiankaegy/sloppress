@@ -80,8 +80,8 @@ final class Page {
 		self::$apps[ $name ] = array( 'path' => $path ) + $app;
 		add_action( 'wp_head', array( self::class, 'print_head' ), 3 );
 		add_action( 'wp_footer', array( self::class, 'print_footer' ) );
-		if ( $app['blocks'] ) {
-			Blocks::register( $name, $app['blocks'], self::register_editor( $name, $url ) );
+		if ( $app['blocks'] || ! empty( $app['filters'] ) ) {
+			Blocks::register( $name, $app['blocks'], $app['filters'] ?? array(), self::register_editor( $name, $url ) );
 		}
 		return $name;
 	}
@@ -150,7 +150,16 @@ final class Page {
 			self::respond();
 		}
 		$element = self::element( $name, $props );
-		return Blocks::is_inside() ? Blocks::slot( $name, static fn (): Element => $element ) : self::island( $element, $name, array( 'app', $name, $props ), array( $name ) );
+		if ( Blocks::is_inside() ) {
+			return Blocks::app( $name, $element );
+		}
+		$prefix = self::prefix( $name );
+		Blocks::start_tree( $prefix );
+		try {
+			return self::island( $element, $prefix, array( 'app', $name, $props ), $name );
+		} finally {
+			Blocks::end_tree();
+		}
 	}
 
 	/**
@@ -159,35 +168,37 @@ final class Page {
 	 * There is no element around it, because themes style blocks as the children of their container.
 	 * Instead, comments tell the browser where it starts and ends.
 	 *
-	 * @param mixed        $node
-	 * @param string       $name   The app or the block.
-	 * @param array        $source How to render it again. See `tree()`.
-	 * @param list<string> $names  The apps that it needs, apart from those of blocks in it.
+	 * @param mixed       $node   If it is a string, it is HTML that does not need React.
+	 * @param string      $prefix
+	 * @param array       $source How to render it again. See `tree()`.
+	 * @param string|null $name   The app, if it is one. The tree can also need those of blocks in it.
 	 */
-	public static function island( mixed $node, string $name, array $source, array $names = array() ): string {
-		$prefix     = self::prefix( $name );
+	public static function island( mixed $node, string $prefix, array $source, ?string $name = null ): string {
 		$options    = array(
 			'separateHead'  => true,
 			// WordPress adds `srcset` and `loading` later, so the browser might want another file, or none yet.
 			'preloadImages' => false,
 		);
-		$app        = App::render( $node, $options + self::options( $prefix ) );
+		$app        = is_string( $node ) ? array( 'html' => $node ) : App::render( $node, $options + self::options( $prefix ) );
 		$html       = self::protect( $app['html'] );
-		$has_client = null !== $app['rows'] && ! self::$is_response && ! is_feed() && ! doing_filter( 'get_the_excerpt' ) && ! wp_is_serving_rest_request();
-		$names      = array_unique( array( ...$names, ...Blocks::take_apps() ) );
+		$is_page    = ! self::$is_response && ! is_feed() && ! doing_filter( 'get_the_excerpt' ) && ! wp_is_serving_rest_request();
+		$has_client = $is_page && isset( $app['rows'] );
+		$names      = array_unique( array( ...(array) $name, ...Blocks::take_apps() ) );
 		foreach ( $names as $name ) {
 			self::enqueue( $name, $has_client );
+		}
+		if ( $is_page ) {
+			self::$head += array_fill_keys( preg_split( '/(?<=>)(?=<(?:link|meta|script|style|title)\b)/', $app['head'] ?? '', -1, PREG_SPLIT_NO_EMPTY ), true );
 		}
 		if ( ! $has_client ) {
 			return $html;
 		}
-		self::$head            += array_fill_keys( preg_split( '/(?<=>)(?=<(?:link|meta|script|style|title)\b)/', $app['head'], -1, PREG_SPLIT_NO_EMPTY ), true );
 		self::$islands[ $prefix ] = array( 'rows' => $app['rows'] ) + self::token( $names, $source, $prefix );
 		return "<!--wp-react:$prefix-->$html<!--/&--><!--/wp-react:$prefix-->";
 	}
 
 	/** Returns what identifies a tree. It is the same on the next page, so that the tree can stay when the browser goes there. */
-	private static function prefix( string $name ): string {
+	public static function prefix( string $name ): string {
 		self::$counts[ $name ] = ( self::$counts[ $name ] ?? 0 ) + 1;
 		return strtr( $name, '/', '-' ) . '-' . self::$counts[ $name ] . '-';
 	}
@@ -235,6 +246,7 @@ final class Page {
 			self::respond();
 		}
 		$prefix = self::prefix( $name );
+		Blocks::start_tree( $prefix );
 		$node   = self::element( $name, $props );
 		$data   = wp_json_encode( (object) ( array( 'prefix' => $prefix, 'url' => self::url() ) + self::token( array( $name ), array( 'app', $name, $props ), $prefix ) ), JSON_HEX_TAG | JSON_UNESCAPED_SLASHES );
 		self::enqueue( $name, true );
@@ -437,6 +449,7 @@ final class Page {
 				$GLOBALS['post'] = get_post( $post );
 				setup_postdata( $GLOBALS['post'] );
 			}
+			Blocks::start_tree( $prefix );
 			$props['tree'] = self::tree( $source );
 		}
 		status_header( 200 );

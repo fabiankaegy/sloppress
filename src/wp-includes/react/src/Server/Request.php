@@ -152,10 +152,13 @@ final class Request {
 
 	public function start(): void {
 		Loop::enqueue( $this->work( ... ) );
+		// This can run long after everything is done, and must not keep it in memory until then.
+		$request = \WeakReference::create( $this );
 		Loop::immediate(
-			function (): void {
-				if ( self::OPENING === $this->status ) {
-					$this->status = self::OPEN;
+			static function () use ( $request ): void {
+				$request = $request->get();
+				if ( self::OPENING === $request?->status ) {
+					$request->status = self::OPEN;
 				}
 			}
 		);
@@ -642,7 +645,7 @@ final class Request {
 			return;
 		}
 		if ( $node instanceof Arr ) {
-			$this->children( $task, $node->list, $task->child_index );
+			$this->children( $task, $node->items(), $task->child_index );
 			return;
 		}
 		if ( is_array( $node ) ) {

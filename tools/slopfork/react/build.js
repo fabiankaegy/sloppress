@@ -7,7 +7,7 @@
  *     node tools/slopfork/react/build.js src/blocks --out build/blocks --name my-plugin/blocks
  *
  * The default export of the entry is a server component, or a client component. In a directory, each
- * `block.json` with a `component` is an entry, and its component renders that block. It creates:
+ * `block.json` with a `component` or a `filter` is an entry. The component renders that block, or goes around it. It creates:
  *
  * - `server.php`: the server components, and the server functions that the browser can call.
  * - `client.php`: the client components, to render their HTML.
@@ -72,18 +72,17 @@ function exportNames( utils, file ) {
 		} );
 }
 
-/** Finds the components of the blocks in a directory. */
+/** Finds the components of the blocks in a directory, and those around blocks. */
 function findBlocks( directory ) {
-	const blocks = fs
+	const components = fs
 		.readdirSync( directory, { recursive: true } )
 		.filter( ( file ) => path.basename( file ) === 'block.json' && ! file.includes( 'node_modules' ) )
 		.sort()
 		.map( ( file ) => ( { file: path.join( directory, file ), ...JSON.parse( fs.readFileSync( path.join( directory, file ), 'utf8' ) ) } ) )
-		.filter( ( { component } ) => component )
-		.map( ( { file, name, title, component, attributes = {}, editorControls, editorScript, replaceEdit = false, supports, template } ) => {
+		.flatMap( ( { file, name, title, attributes = {}, editorControls, editorScript, replaceEdit = false, supports, template, ...block } ) => {
 			const resolve = ( reference ) => reference && path.resolve( path.dirname( file ), reference.replace( /^file:/, '' ) );
 			// Without a title, this is not the definition of the block, so the editor has it already.
-			const isInEditor = Boolean( title || replaceEdit ) && ! editorScript && ! supports?.autoRegister;
+			const isInEditor = Boolean( block.component && ( title || replaceEdit ) ) && ! editorScript && ! supports?.autoRegister;
 			if ( editorControls && ! isInEditor ) {
 				throw new Error( `The block ${ name } has \`editorControls\`, but its component is not in the editor. A block of someone else needs \`"replaceEdit": true\`, and \`editorScript\` and \`autoRegister\` do not work with it.` );
 			}
@@ -92,12 +91,15 @@ function findBlocks( directory ) {
 					throw new Error( `The attribute ${ attribute } of ${ name } has the unknown \`control\` "${ control }". There is: ${ CONTROLS.join( ', ' ) }. For others, use \`editorControls\`.` );
 				}
 			}
-			return { name, file: resolve( component ), controls: resolve( editorControls ), isInEditor, settings: { template, replaceEdit } };
-		} );
-	if ( ! blocks.length ) {
-		throw new Error( `There is no block.json with a \`component\` in ${ directory }.` );
+			return [ 'component', 'filter' ]
+				.filter( ( type ) => block[ type ] )
+				.map( ( type ) => ( { name, type, file: resolve( block[ type ] ), controls: resolve( editorControls ), isInEditor: isInEditor && type === 'component', settings: { template, replaceEdit } } ) );
+		} )
+		.map( ( component, index ) => ( { ...component, exported: `b${ index }` } ) );
+	if ( ! components.length ) {
+		throw new Error( `There is no block.json with a \`component\` or a \`filter\` in ${ directory }.` );
 	}
-	return blocks;
+	return components;
 }
 
 /**
@@ -132,7 +134,7 @@ async function usesPhp( utils, resolve, file, seen = new Set() ) {
 
 /** Finds the texts that code translates, as the arguments of `_nx()`, by text domain. */
 function translations( utils, file, code, moduleType, found ) {
-	const ARGUMENTS = { __: [ 'single', 'domain' ], _x: [ 'single', 'context', 'domain' ], _n: [ 'single', 'plural', 'number', 'domain' ], _nx: [ 'single', 'plural', 'number', 'context', 'domain' ] };
+	const ARGUMENTS = { __proto__: null, __: [ 'single', 'domain' ], _x: [ 'single', 'context', 'domain' ], _n: [ 'single', 'plural', 'number', 'domain' ], _nx: [ 'single', 'plural', 'number', 'context', 'domain' ] };
 	const { program } = utils.parseSync( file, code, { lang: moduleType === 'js' ? 'jsx' : moduleType } );
 	new utils.Visitor( {
 		CallExpression( { callee, arguments: values } ) {
@@ -152,12 +154,24 @@ function translations( utils, file, code, moduleType, found ) {
 /** The order in which files load is not always the same. */
 const sortTexts = ( texts ) => Object.fromEntries( Object.entries( texts ).sort().map( ( [ domain, items ] ) => [ domain, Object.keys( items ).sort().map( ( key ) => items[ key ] ) ] ) );
 
+/** Leaves the imports of modules that PHP has. Packages with `require()` get them through a module that imports them. */
+const phpModules = ( isPhpModule ) => ( {
+	name: 'php-modules',
+	resolveId( source, importer, { kind } ) {
+		if ( ! isPhpModule( source ) ) {
+			return null;
+		}
+		return kind === 'require-call' ? `\0require:${ source }` : { id: source, external: true };
+	},
+	load: ( id ) => ( id.startsWith( '\0require:' ) ? { code: `import * as module from ${ js( id.slice( 9 ) ) };\nexport { module as 'module.exports' };`, moduleType: 'js' } : null ),
+} );
+
 async function build( { entry, out, name, minify = true } ) {
 	const [ { rolldown }, utils ] = await Promise.all( [ import( path.join( rolldownDir, 'index.mjs' ) ), import( path.join( rolldownDir, 'utils-index.mjs' ) ) ] );
 	entry = path.resolve( entry );
 	const blocks = fs.statSync( entry ).isDirectory() ? findBlocks( entry ) : null;
 	const base = blocks ? entry : path.dirname( entry );
-	const entryCode = blocks ? blocks.map( ( { file }, index ) => `export { default as b${ index } } from ${ js( file ) };\n` ).join( '' ) : `export { default } from ${ js( entry ) };`;
+	const entryCode = blocks ? blocks.map( ( { file, exported } ) => `export { default as ${ exported } } from ${ js( file ) };\n` ).join( '' ) : `export { default } from ${ js( entry ) };`;
 	let refreshes = false;
 	const clients = new Map(); // By file: the id, the prefix of its exports in `client.php` and their names.
 	const actions = new Map(); // By file: the id and the names of the exports.
@@ -318,7 +332,7 @@ async function build( { entry, out, name, minify = true } ) {
 	// This comes first, because it finds the components that PHP has to render for the editor.
 	let editor = null;
 	if ( editorBlocks.length ) {
-		const others = blocks.filter( ( { isInEditor } ) => ! isInEditor ).map( ( { name: block } ) => block );
+		const others = blocks.filter( ( { type, isInEditor } ) => type === 'component' && ! isInEditor ).map( ( { name: block } ) => block );
 		const imports = editorBlocks.map( ( { file, controls }, index ) => `import b${ index } from ${ js( file ) };\n${ controls ? `import controls${ index } from ${ js( controls ) };\n` : '' }` );
 		const items = editorBlocks.map( ( block, index ) => `[ ${ js( block.name ) }, b${ index }, ${ js( block.settings ) }, ${ block.controls ? `controls${ index }` : null } ]` );
 		const code = `import { register } from ${ js( path.join( primitivesDir, 'editor.jsx' ) ) };\n${ imports.join( '' ) }register( [ ${ items.join( ', ' ) } ], ${ js( others ) } );`;
@@ -344,8 +358,7 @@ async function build( { entry, out, name, minify = true } ) {
 		const imports = [ ...actions.keys() ].map( ( file ) => `import ${ js( file ) };\n` ).join( '' );
 		[ server ] = await bundle( 'server', {
 			input: '\0entry',
-			external: ( id ) => id === 'wordpress' || isPhpModule( id ),
-			plugins: [ wordpressPackages, virtual( imports + entryCode + partsCode ), boundaries( 'server' ) ],
+			plugins: [ phpModules( ( id ) => id === 'wordpress' || isPhpModule( id ) ), wordpressPackages, virtual( imports + entryCode + partsCode ), boundaries( 'server' ) ],
 		} );
 		if ( ! clients.size ) {
 			break;
@@ -356,7 +369,7 @@ async function build( { entry, out, name, minify = true } ) {
 		sorted.forEach( ( [ file, module ], index ) => clients.set( file, { ...module, prefix: `c${ index }_` } ) );
 		const exports = [ ...clients ].map( ( [ file, { prefix, names } ] ) => `export { ${ names.map( ( exported ) => `${ exported } as ${ prefix }${ exported }` ).join( ', ' ) } } from ${ js( file ) };\n` );
 		[ [ client ], browser ] = await Promise.all( [
-			bundle( 'client', { input: '\0entry', external: isPhpModule, plugins: [ wordpressPackages, virtual( exports.join( '' ) ), boundaries( 'client' ) ] } ),
+			bundle( 'client', { input: '\0entry', plugins: [ phpModules( isPhpModule ), wordpressPackages, virtual( exports.join( '' ) ), boundaries( 'client' ) ] } ),
 			bundle(
 				'browser',
 				{ input: Object.fromEntries( [ ...clients ].map( ( [ file, { prefix } ] ) => [ prefix + path.basename( file ).replace( SOURCE, '' ), file ] ) ), preserveEntrySignatures: 'strict', plugins: [ browserModules( 'browser' ), wordpressPackages, boundaries( 'browser' ) ] },
@@ -368,7 +381,8 @@ async function build( { entry, out, name, minify = true } ) {
 	const compile = ( code, part ) => new Compiler( code, { name: `${ name }/${ part }` } ).compile();
 	const write = ( file, content ) => fs.writeFileSync( path.join( out, file ), content );
 	write( 'server.php', compile( hoistActions( server.code, name ), 'server' ) );
-	const manifest = { name, blocks: Object.fromEntries( ( blocks ?? [] ).map( ( block, index ) => [ block.name, `b${ index }` ] ) ), refresh: refreshes, clients: {}, actions: [ name, ...[ ...actions.values() ].map( ( { id } ) => id ) ], scripts: [ ...scripts.browser ].sort(), style: null, texts: sortTexts( texts.browser ), editor };
+	const exportsOf = ( type ) => ( blocks ?? [] ).filter( ( block ) => block.type === type ).map( ( block ) => [ block.name, block.exported ] );
+	const manifest = { name, blocks: Object.fromEntries( exportsOf( 'component' ) ), filters: exportsOf( 'filter' ), refresh: refreshes, clients: {}, actions: [ name, ...[ ...actions.values() ].map( ( { id } ) => id ) ], scripts: [ ...scripts.browser ].sort(), style: null, texts: sortTexts( texts.browser ), editor };
 	if ( clients.size ) {
 		write( 'client.php', compile( client.code, 'client' ) );
 		for ( const file of browser ) {
@@ -390,7 +404,7 @@ async function build( { entry, out, name, minify = true } ) {
 	return { clients: clients.size, actions: actions.size };
 }
 
-module.exports = { build };
+module.exports = { build, phpModules };
 
 if ( require.main === module ) {
 	const { positionals, values } = require( 'util' ).parseArgs( {

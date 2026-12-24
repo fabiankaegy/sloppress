@@ -43,6 +43,16 @@ final class MathApi {
 		'tanh'   => 1,
 		'trunc'  => 1,
 	);
+	public const CONSTANTS = array(
+		'E'       => M_E,
+		'LN10'    => M_LN10,
+		'LN2'     => M_LN2,
+		'LOG10E'  => M_LOG10E,
+		'LOG2E'   => M_LOG2E,
+		'PI'      => M_PI,
+		'SQRT1_2' => M_SQRT1_2,
+		'SQRT2'   => M_SQRT2,
+	);
 
 	public static function abs( mixed $self, mixed $value = null ): int|float {
 		return abs( Rt::num( $value ) );

@@ -8,11 +8,24 @@ namespace WordPress\React\JS;
  * A function or a class.
  *
  * `$call` gets `this` and then the arguments. `$construct`, which classes and native constructors
- * have, gets `new.target` and then the arguments, and returns the new object.
+ * have, gets `new.target` and then the arguments, and returns the new object. Arrow functions, methods
+ * and most native functions cannot be constructors, which is what `$is_arrow` says.
  */
 class Func extends Obj {
 	/** The object that has the method, for `super`. */
 	public ?Obj $home = null;
+
+	/** What a bound function calls. */
+	public ?Obj $bound_target = null;
+
+	/** What the `prototype` inherits from, if it is for the objects that a generator function returns. */
+	public ?Obj $result_prototype = null;
+
+	/** Whether it is the `next()` of an iterator that PHP code implements. */
+	public bool $is_native_next = false;
+
+	/** Whether `name` and `length` are still the ones from the constructor, and not in `$props`. */
+	private bool $has_meta = true;
 
 	public function __construct(
 		public \Closure $call,
@@ -32,13 +45,27 @@ class Func extends Obj {
 
 	/** Creates what the function has only when something asks for it. */
 	private function materialize( int|string $key ): void {
-		if ( 'prototype' === $key && ! $this->is_arrow && ! array_key_exists( 'prototype', $this->props ) ) {
+		if ( 'prototype' === $key && $this->result_prototype ) {
+			$this->props['prototype']      = new Obj( array(), $this->result_prototype );
+			$this->attributes['prototype'] = self::NOT_ENUMERABLE | self::NOT_CONFIGURABLE;
+			$this->result_prototype        = null;
+			return;
+		}
+		if ( 'prototype' === $key && ! $this->is_arrow && ( ! $this->construct || $this->is_class ) && ! array_key_exists( 'prototype', $this->props ) ) {
 			$prototype = new Obj( array( 'constructor' => $this ) );
 
 			$prototype->attributes['constructor'] = self::NOT_ENUMERABLE;
 
 			$this->props['prototype']      = $prototype;
 			$this->attributes['prototype'] = self::NOT_ENUMERABLE | self::NOT_CONFIGURABLE;
+		} elseif ( $this->has_meta && ( 'name' === $key || 'length' === $key ) ) {
+			$this->has_meta = false;
+			$this->props   += array(
+				'length' => $this->length,
+				'name'   => $this->name,
+			);
+			// Classes can have their own.
+			$this->attributes += array_fill_keys( array( 'length', 'name' ), self::NOT_ENUMERABLE | self::NOT_WRITABLE );
 		}
 	}
 
@@ -52,7 +79,7 @@ class Func extends Obj {
 		if ( isset( $this->props[ $key ] ) ) {
 			return parent::get( $key, $receiver );
 		}
-		if ( ( 'name' === $key || 'length' === $key ) && ! array_key_exists( $key, $this->props ) ) {
+		if ( $this->has_meta && ( 'name' === $key || 'length' === $key ) ) {
 			return $this->$key;
 		}
 		$this->materialize( $key );
@@ -60,26 +87,37 @@ class Func extends Obj {
 	}
 
 	public function set( int|string $key, mixed $value, mixed $receiver = null ): void {
-		if ( ( 'name' === $key || 'length' === $key ) && ! array_key_exists( $key, $this->props ) ) {
-			Rt::fail( 'TypeError', "Cannot assign to read only property '$key' of function" );
-		}
+		$this->materialize( $key );
 		parent::set( $key, $value, $receiver );
+	}
+
+	public function define( int|string $key, mixed $value, int $attributes = 0 ): void {
+		$this->materialize( $key );
+		parent::define( $key, $value, $attributes );
+	}
+
+	public function delete( int|string $key ): bool {
+		$this->materialize( $key );
+		return parent::delete( $key );
 	}
 
 	public function hasOwn( int|string $key ): bool {
 		$this->materialize( $key );
-		return 'name' === $key || 'length' === $key || parent::hasOwn( $key );
+		return parent::hasOwn( $key );
 	}
 
 	public function getOwn( int|string $key ): ?array {
 		$this->materialize( $key );
-		if ( ( 'name' === $key || 'length' === $key ) && ! array_key_exists( $key, $this->props ) ) {
-			return array( $this->$key, self::NOT_ENUMERABLE | self::NOT_WRITABLE );
-		}
 		return parent::getOwn( $key );
 	}
 
 	public function keys( bool $only_enumerable = true ): array {
-		return $only_enumerable ? parent::keys() : array( 'length', 'name', ...parent::keys( false ) );
+		if ( $only_enumerable ) {
+			return parent::keys();
+		}
+		$this->materialize( 'name' );
+		$this->materialize( 'prototype' );
+		$keys = parent::keys( false );
+		return array_values( array_unique( array( ...array_intersect( array( 'length', 'name', 'prototype' ), $keys ), ...$keys ) ) );
 	}
 }

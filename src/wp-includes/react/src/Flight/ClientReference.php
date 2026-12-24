@@ -7,7 +7,7 @@ namespace WordPress\React\Flight;
 use WordPress\React\JS\{Func, Rt, Sym};
 
 /** Stands for an export of a module that runs in the browser. Server components can only pass it on. */
-final class ClientReference extends Func {
+class ClientReference extends Func {
 	/** What code that looks at any value may ask for. */
 	private const HARMLESS = array( 'defaultProps', 'displayName', 'toJSON', 'then', '_debugInfo', 'prototype' );
 

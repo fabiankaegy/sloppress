@@ -37,13 +37,14 @@ final class Interactivity {
 				'props'    => new Obj( $props ),
 				'version'  => $version,
 				'children' => $element->props['children'] ?? null,
-			)
+			),
+			$element->key
 		);
 	}
 
 	/** Marks a component in an element with directives, whose HTML only React changes. */
 	public static function wrap_component( Element $element ): Element {
-		return new Element( new ClientReference( self::MODULE, 'Slot' ), array( 'children' => $element ) );
+		return new Element( new ClientReference( self::MODULE, 'Slot' ), array( 'children' => $element ), $element->key );
 	}
 
 	public static function Interactive( mixed $self, mixed $props = null ): Element { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName -- This is the name of a component.

@@ -58,7 +58,7 @@ final class Interop {
 		}
 		if ( $value instanceof Obj ) {
 			if ( $value instanceof Arr ) {
-				return array_map( self::toPhp( ... ), $value->list );
+				return array_map( self::toPhp( ... ), $value->items() );
 			}
 			if ( $value instanceof DateObj ) {
 				return $value->toPhp();
