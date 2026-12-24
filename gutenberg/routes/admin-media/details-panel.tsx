@@ -136,8 +136,13 @@ function RemoveButton( {
 			</WCButton>
 			{ isAsking && 'RenderModal' in action && (
 				<Modal
-					title={ label }
+					title={
+						typeof action.modalHeader === 'function'
+							? action.modalHeader( [ item ] )
+							: ( action.modalHeader ?? label )
+					}
 					size="small"
+					focusOnMount="firstContentElement"
 					onRequestClose={ () => setIsAsking( false ) }
 				>
 					<action.RenderModal

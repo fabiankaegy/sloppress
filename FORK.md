@@ -788,6 +788,16 @@ A view of a plugin with the number 0 does not show, like the views of core.
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminAppWords.php`.
 
+### One kind of question before an action
+
+**Intent:** Deleting asked in five ways, with and without a title, and moving a post to the trash asked although there is "Undo". Now every question looks the same, and there is none where "Undo" works.
+
+**How it works:** The title is the question, the text says what is going to happen, and the button names the action, such as "Delete 3 items". `ConfirmDialog` and `QuestionForm` have the look, and `questions.ts` the texts. The trash only asks for the homepage and the posts page, because visitors notice that at once. Questions that WordPress or a plugin asks with `confirm()` stay as they are.
+
+**Files:** `confirm-dialog.tsx`, `action-dialog.tsx` and `questions.ts` in `gutenberg/routes/admin-screen/`, `post-actions.tsx` in `gutenberg/routes/admin-post-list/`, and `media-actions.tsx` in `gutenberg/routes/admin-media/`. The header of these dialogs is in `src/wp-admin/css/admin-design.css`.
+
+**Tests:** `tests/e2e/specs/admin-app.test.js`, `admin-app-changes.test.js`, `admin-app-screens.test.js` and `admin-app-homepage.test.js` next to it.
+
 ### Selecting is a state of a list
 
 **Intent:** People who select the first item of a list usually want to select more. From then on, a click anywhere on an item selects it, and the actions for all of them are in the place of the column headers. Nothing moves when this starts or ends.

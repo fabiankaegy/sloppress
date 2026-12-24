@@ -35,14 +35,8 @@ const runAction = async ( page, text, name ) => {
 		.click();
 };
 
-/** Moves a post to the Trash, and confirms it. */
-const trashPost = async ( page, title ) => {
-	await runAction( page, title, 'Move to trash' );
-	await page
-		.getByRole( 'dialog' )
-		.getByRole( 'button', { name: 'Move to trash' } )
-		.click();
-};
+/** Moves a post to the Trash. There is no question, because "Undo" takes it back. */
+const trashPost = ( page, title ) => runAction( page, title, 'Move to trash' );
 
 const isServerFunction = ( request ) =>
 	'x-wp-react-function' in request.headers();

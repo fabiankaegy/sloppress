@@ -314,6 +314,11 @@
 	text-wrap: pretty;
 }
 
+/* The links in a text have the color of the scheme, like the one in the header. */
+.admin-app .admin-app__section a:not([class]) {
+	color: var(--wpds-color-foreground-interactive-brand);
+}
+
 .admin-app__section-fields {
 	min-width: 0;
 }
@@ -389,6 +394,27 @@
 }
 
 /* The controls. */
+
+/* On a phone, WordPress makes these larger than the ones of the components. Their labels are easy to hit. */
+@media (max-width: 782px) {
+	.admin-app input:is([type="radio"], [type="checkbox"]):not(.admin-app__toggle) {
+		width: 16px;
+		height: 16px;
+	}
+
+	.admin-app input[type="radio"]:checked::before {
+		width: 8px;
+		height: 8px;
+		margin: auto;
+	}
+
+	.admin-app input[type="checkbox"]:not(.admin-app__toggle):checked::before {
+		width: 21px;
+		height: 21px;
+		margin: 0;
+		translate: -4px -3px;
+	}
+}
 
 /* The ID is because the classic forms have styles by their ID. */
 #wp-admin-app :is(.admin-app__section-fields, .admin-app__side) :is(input:is([type="text"], [type="email"], [type="url"], [type="tel"], [type="number"], [type="password"]), select, textarea) {

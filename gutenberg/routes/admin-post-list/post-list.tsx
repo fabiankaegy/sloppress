@@ -36,10 +36,15 @@ import {
 	getViewLayers,
 	isSortedByRelevance,
 } from './list-view';
-import { EmptyTrash } from './empty-trash';
 import { HomepageContext } from './homepage-context';
 import { PreviewCanvas } from './preview-canvas';
 import { usePostActions } from './post-actions';
+import { ConfirmDialog } from '../admin-screen/confirm-dialog';
+import {
+	getEmptyText,
+	getQuestion,
+	type Question,
+} from '../admin-screen/questions';
 import { QuickEditContext } from './quick-edit-context';
 import { usePostChanges } from './use-post-changes';
 import { useRegisteredParts } from './registered-parts';
@@ -140,6 +145,9 @@ export function PostList( {
 			getItemId
 		);
 	const [ isEmptyingTrash, setIsEmptyingTrash ] = useState( false );
+	const [ question, setQuestion ] = useState<
+		( Question & { run: () => void } ) | null
+	>( null );
 	const [ quickEdit, setQuickEdit ] = useState< ReactNode >( null );
 	const [ homepageSettings, setHomepageSettings ] =
 		useState< ReactNode >( null );
@@ -326,6 +334,10 @@ export function PostList( {
 			setSelection( [] );
 			runAction( ...args );
 		},
+		onAsk: useCallback(
+			( asked, run ) => setQuestion( { ...asked, run } ),
+			[]
+		),
 		onQuickEdit,
 		onHomepage: useCallback(
 			() =>
@@ -507,8 +519,11 @@ export function PostList( {
 			</HomepageContext.Provider>
 			{ plugins.modal }
 			{ isEmptyingTrash && (
-				<EmptyTrash
-					count={ trashCount }
+				<ConfirmDialog
+					title={ getQuestion( __( 'Empty trash' ) ) }
+					label={ __( 'Empty trash' ) }
+					isDestructive
+					text={ getEmptyText( trashCount ) }
 					onClose={ () => setIsEmptyingTrash( false ) }
 					// WordPress deletes the posts, and comes back with a notice.
 					onConfirm={ () =>
@@ -518,6 +533,13 @@ export function PostList( {
 							)
 						)
 					}
+				/>
+			) }
+			{ question && (
+				<ConfirmDialog
+					{ ...question }
+					onClose={ () => setQuestion( null ) }
+					onConfirm={ question.run }
 				/>
 			) }
 		</AdminScreen>

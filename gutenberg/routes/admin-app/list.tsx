@@ -51,7 +51,7 @@ export function prepareFilters< Item >(
  * @param search     What someone searches for.
  * @param hasFilters Whether there are filters.
  */
-function getReason( search: string | undefined, hasFilters: boolean ) {
+export function getReason( search: string | undefined, hasFilters: boolean ) {
 	if ( ! search ) {
 		return [
 			__( 'Nothing matches these filters.' ),

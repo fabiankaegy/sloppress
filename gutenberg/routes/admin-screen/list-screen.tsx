@@ -17,7 +17,7 @@ import {
 	useRef,
 	useState,
 } from '@wordpress/element';
-import { __, _n, sprintf } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import { brush, plugins as pluginIcon } from '@wordpress/icons';
 import {
 	AdminPanel,
@@ -42,6 +42,7 @@ import {
 	type ChangedList,
 } from './list-actions';
 import { ConfirmDialog } from './confirm-dialog';
+import { getEmptyText, getQuestion } from './questions';
 import { getTabName } from './list-changes';
 import { getView, getViewUrl } from './list-view';
 import { QuickEditPanel } from './quick-edit-panel';
@@ -343,16 +344,10 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 		>
 			{ isEmptying && emptyAll && (
 				<ConfirmDialog
-					title={ emptyAll }
-					text={ sprintf(
-						/* translators: %s: Number of items. */
-						_n(
-							'%s item will be permanently deleted. This cannot be undone.',
-							'%s items will be permanently deleted. This cannot be undone.',
-							list.totalItems
-						),
-						list.totalItems.toLocaleString()
-					) }
+					title={ getQuestion( emptyAll ) }
+					label={ emptyAll }
+					isDestructive
+					text={ getEmptyText( list.totalItems ) }
 					onClose={ () => setIsEmptying( false ) }
 					onConfirm={ () =>
 						void admin.submit( ( send ) =>

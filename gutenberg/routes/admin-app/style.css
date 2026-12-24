@@ -304,6 +304,7 @@ body.js:has(.admin-app) #wpfooter {
 		display: inline-block;
 		max-width: 100%;
 		margin-inline-end: var(--wpds-dimension-gap-md);
+		color: var(--wpds-color-foreground-content-neutral-weak);
 		vertical-align: top;
 
 		> * {

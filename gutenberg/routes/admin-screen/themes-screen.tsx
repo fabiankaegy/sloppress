@@ -19,6 +19,7 @@ import {
 import { AdminList } from '@wordpress/routes-admin-app/list';
 import { Stack, Text } from '@wordpress/ui';
 import { ActionDialog } from './action-dialog';
+import { CANNOT_BE_UNDONE, getDeleteQuestion } from './questions';
 import { ServerHtml } from './server-html';
 import type { Screen, ThemeData } from './types';
 import { runUpdates } from './updates';
@@ -261,8 +262,9 @@ const getThemeActions = (
 		id: 'delete',
 		label: __( 'Delete' ),
 		icon: trash,
-		hideModalHeader: true,
-		modalHeader: __( 'Delete' ),
+		modalHeader: ( [ { name } ] ) => getDeleteQuestion( [ name ] ),
+		modalSize: 'small',
+		modalFocusOnMount: 'firstContentElement',
 		isEligible: ( { actions } ) => !! actions.delete,
 		RenderModal: ( { items, closeModal } ) => (
 			<ActionDialog
@@ -275,15 +277,7 @@ const getThemeActions = (
 					)
 				}
 			>
-				<Text>
-					{ sprintf(
-						/* translators: %s: Title of an item. */
-						__(
-							'“%s” will be permanently deleted. This cannot be undone.'
-						),
-						items[ 0 ].name
-					) }
-				</Text>
+				<Text>{ CANNOT_BE_UNDONE() }</Text>
 			</ActionDialog>
 		),
 	},

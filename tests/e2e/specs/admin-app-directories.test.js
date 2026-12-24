@@ -150,6 +150,10 @@ test.describe(
 
 			await search.fill( 'coffee' );
 			await expect( app ).toContainText( 'Nothing found' );
+			await app.getByRole( 'button', { name: 'Clear search' } ).click();
+			await expect( search ).toHaveValue( '' );
+			await expect( search ).toBeFocused();
+			await expect( app ).not.toContainText( 'Nothing found' );
 
 			await search.fill( 'broken' );
 			await expect( app ).toContainText( 'The directory is closed.' );
