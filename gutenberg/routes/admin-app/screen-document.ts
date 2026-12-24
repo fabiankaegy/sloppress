@@ -1,6 +1,7 @@
 import { morphChildren } from './morph';
 import { getPageData } from './page';
 import {
+	copyScript,
 	getScripts,
 	GLOBALS_SCRIPT,
 	type ScreenScripts,
@@ -20,6 +21,8 @@ export interface ScreenDocument {
 	/** Whether slow parts are not in the document, so that it needs another request. */
 	isPartial: boolean;
 	scripts: ScreenScripts;
+	/** The script that starts the command palette, with what it knows on this screen. */
+	palette: HTMLScriptElement | null;
 	/** The admin notices, and the heading of the classic screen. */
 	notices: Node[];
 	bodyClasses: string[];
@@ -36,6 +39,9 @@ const NOTICES_ID = 'wp-admin-app-notices';
 
 /** The parts of the page that all screens have, with small differences. */
 const SHARED_PARTS = [ 'adminmenu', 'wpadminbar' ];
+
+/** What the command palette knows, such as what this screen edits. */
+const PALETTE_ID = 'wp-core-commands-js-after';
 
 /** The screen options and the help. */
 const META_PARTS = [ 'screen-meta', 'screen-meta-links' ];
@@ -112,6 +118,7 @@ export function readScreen(
 		isDrawn: ! app.hasAttribute( 'data-has-html' ),
 		isPartial: !! source.getElementById( 'wp-admin-app-partial' ),
 		scripts: getScripts( source, app ),
+		palette: source.querySelector( `script#${ PALETTE_ID }` ),
 		notices: Array.from(
 			source.getElementById( NOTICES_ID )?.childNodes ?? []
 		),
@@ -230,6 +237,11 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 		if ( element && newElement ) {
 			morphChildren( element, newElement, elements );
 		}
+	}
+	if ( screen.palette ) {
+		document
+			.getElementById( PALETTE_ID )
+			?.replaceWith( copyScript( screen.palette ) );
 	}
 	placeMeta( screen );
 	( window as any ).wp?.svgPainter?.paint?.();

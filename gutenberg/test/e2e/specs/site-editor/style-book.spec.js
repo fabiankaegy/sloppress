@@ -293,8 +293,10 @@ test.describe( 'Style Book in Styles', () => {
 				.getByRole( 'combobox', {
 					name: 'Search commands and settings',
 				} )
-				.fill( 'Go to: Styles' );
-			await page.getByRole( 'option', { name: 'Go to: Styles' } ).click();
+				.fill( 'Styles' );
+			await page
+				.getByRole( 'option', { name: 'Styles', exact: true } )
+				.click();
 		};
 
 		// Going to Styles from elsewhere opens the Style Book.

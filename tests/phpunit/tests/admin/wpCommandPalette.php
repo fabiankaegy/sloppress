@@ -1,0 +1,283 @@
+<?php
+/**
+ * Tests for the index of the command palette.
+ *
+ * @package WordPress
+ * @subpackage Administration
+ *
+ * @group admin
+ * @group admin-app
+ */
+class Tests_Admin_WpCommandPalette extends WP_UnitTestCase {
+
+	private static $admin;
+	private static $author;
+
+	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) {
+		require_once ABSPATH . 'wp-admin/includes/admin.php';
+		self::$admin  = $factory->user->create( array( 'role' => 'administrator' ) );
+		self::$author = $factory->user->create( array( 'role' => 'author' ) );
+	}
+
+	public function set_up() {
+		parent::set_up();
+		wp_set_current_user( self::$admin );
+	}
+
+	public function tear_down() {
+		unset( $GLOBALS['wp_admin_commands'], $GLOBALS['wp_settings_sections'], $GLOBALS['wp_settings_fields'], $GLOBALS['plugin_page'], $GLOBALS['wp_actions']['admin_head'], $_REQUEST['tag_ID'], $_REQUEST['user_id'] );
+		$GLOBALS['pagenow'] = 'index.php';
+		remove_theme_support( 'custom-logo' );
+		parent::tear_down();
+	}
+
+	/**
+	 * Returns the index for one screen of the Settings menu, keyed by name.
+	 *
+	 * @param string $file  The file, or the address of a screen of a plugin.
+	 * @param string $label The label of the screen.
+	 */
+	private function get_index( $file, $label = 'Screen' ) {
+		$index = wp_get_command_index(
+			array(
+				array(
+					'name'  => 'options-general.php',
+					'label' => 'Settings',
+					'url'   => 'options-general.php',
+					'menu'  => 'options-general.php',
+				),
+				array(
+					'name'   => "options-general.php-$file",
+					'label'  => "Settings > $label",
+					'title'  => $label,
+					'parent' => 'Settings',
+					'menu'   => 'options-general.php',
+					'url'    => $file,
+				),
+			)
+		);
+		return array_column( $index, null, 'name' );
+	}
+
+	/**
+	 * @covers ::wp_get_command_index
+	 * @covers ::wp_get_layout_commands
+	 */
+	public function test_has_the_settings_of_a_screen() {
+		$index = $this->get_index( 'options-general.php', 'General' );
+
+		$this->assertArrayNotHasKey( 'options-general.php', $index, 'The menu and its first screen have the same address.' );
+		$setting = $index['options-general.php#timezone_string'];
+		$this->assertSame( 'setting', $setting['type'] );
+		$this->assertSame( 'options-general.php#setting=timezone_string', $setting['url'] );
+		$this->assertSame( 'Settings › General', $setting['path'] );
+	}
+
+	/**
+	 * @covers ::wp_get_command_index
+	 */
+	public function test_the_first_screen_of_a_menu_has_its_name() {
+		$index = wp_get_command_index(
+			array(
+				array(
+					'name'  => 'upload.php',
+					'label' => 'Media',
+					'url'   => 'upload.php',
+					'menu'  => 'upload.php',
+				),
+				array(
+					'name'   => 'upload.php-upload.php',
+					'label'  => 'Media > Library',
+					'title'  => 'Library',
+					'parent' => 'Media',
+					'url'    => 'upload.php',
+					'menu'   => 'upload.php',
+				),
+			)
+		);
+
+		$this->assertCount( 1, $index );
+		$this->assertSame( 'Media', $index[0]['label'] );
+		$this->assertArrayNotHasKey( 'path', $index[0] );
+		$this->assertSame( 'upload.php', $index[0]['menu'] );
+		$this->assertStringStartsWith( 'Library, images', $index[0]['keywords'], 'People still find it with its own name.' );
+		$this->assertArrayNotHasKey( 'other', $index[0] );
+	}
+
+	/**
+	 * @covers ::wp_get_menu_icons
+	 */
+	public function test_has_the_icons_of_the_menu() {
+		$before          = $GLOBALS['menu'] ?? null;
+		$svg             = 'data:image/svg+xml;base64,PHN2Zy8+';
+		$GLOBALS['menu'] = array(
+			array( 'Posts', 'read', 'edit.php', '', 'menu-top', 'menu-posts', 'dashicons-admin-post' ),
+			array( 'Shop', 'read', 'shop', '', 'menu-top', 'menu-shop', $svg ),
+			array( 'Old', 'read', 'old', '', 'menu-top', 'menu-old', 'dashicons-not-a-real-one' ),
+			array( 'None', 'read', 'none', '', 'menu-top', 'menu-none', 'none' ),
+			array( '', 'read', 'separator1', '', 'wp-menu-separator' ),
+		);
+		$icons           = wp_get_menu_icons();
+		$GLOBALS['menu'] = $before;
+
+		$this->assertSame( array( 'edit.php', 'shop', 'old' ), array_keys( $icons ) );
+		$this->assertStringStartsWith( '<svg', $icons['edit.php'] );
+		$this->assertSame( $svg, $icons['shop'] );
+		$this->assertSame( 'dashicons-not-a-real-one', $icons['old'] );
+	}
+
+	/**
+	 * @covers ::wp_get_command_index
+	 */
+	public function test_leaves_out_a_screen_without_a_label() {
+		$this->assertArrayNotHasKey( 'options-general.php-options-reading.php', $this->get_index( 'options-reading.php', '' ) );
+	}
+
+	/**
+	 * A setting without a label would be missing in the palette, for example a new one of upstream.
+	 *
+	 * @dataProvider data_settings_screens
+	 *
+	 * @covers ::wp_get_layout_commands
+	 * @covers ::wp_get_setting_words
+	 *
+	 * @param string $file The file.
+	 */
+	public function test_every_setting_has_a_label( $file ) {
+		add_theme_support( 'custom-logo' );
+		update_option( 'link_manager_enabled', 1 );
+		update_option( 'upload_path', 'files' );
+		$index  = $this->get_index( $file );
+		$words  = wp_get_setting_words();
+		$layout = wp_get_admin_app_form_layout( wp_admin_app_get_file_path( $file ) );
+		$this->assertNotEmpty( $layout['sections'] );
+		foreach ( $layout['sections'] as $section ) {
+			foreach ( wp_flatten_layout_fields( $section['fields'] ) as $name ) {
+				if ( ! ( $words[ $name ]['is_available'] ?? true ) ) {
+					// It is not on every site, such as the ones of a network.
+					continue;
+				}
+				$this->assertArrayHasKey( "$file#$name", $index, "$name needs words in wp_get_setting_words()." );
+			}
+		}
+	}
+
+	public static function data_settings_screens() {
+		return array_map(
+			static fn ( $name ) => array( "options-$name.php" ),
+			array( 'general', 'writing', 'reading', 'discussion', 'media' )
+		);
+	}
+
+	/**
+	 * @covers ::wp_get_registered_setting_commands
+	 */
+	public function test_has_the_settings_of_plugins() {
+		add_settings_section( 'acme', 'Shipping &amp; returns', '__return_empty_string', 'reading' );
+		add_settings_field( 'acme_days', 'Days to <em>return</em>', '__return_empty_string', 'reading', 'acme', array( 'label_for' => 'acme-days' ) );
+		add_settings_field( 'acme_empty', '', '__return_empty_string', 'reading', 'acme' );
+
+		$index = $this->get_index( 'options-reading.php', 'Reading' );
+		$this->assertSame(
+			array(
+				'name'  => 'options-reading.php#acme-days',
+				'label' => 'Days to return',
+				'url'   => 'options-reading.php#setting=acme-days',
+				'type'  => 'setting',
+				'path'  => 'Settings › Reading',
+				'about' => 'Shipping & returns',
+			),
+			$index['options-reading.php#acme-days']
+		);
+		$this->assertArrayNotHasKey( 'options-reading.php#acme_empty', $index );
+	}
+
+	/**
+	 * @covers ::wp_remember_settings_screen
+	 */
+	public function test_learns_on_which_screen_the_settings_of_a_plugin_are() {
+		add_settings_section( 'acme', 'Acme', '__return_empty_string', 'acme-page' );
+		add_settings_field( 'acme_days', 'Days', '__return_empty_string', 'acme-page', 'acme' );
+		$url = 'options-general.php?page=acme-screen';
+		$this->assertArrayNotHasKey( 'acme-screen#acme_days', $this->get_index( $url ) );
+
+		$GLOBALS['plugin_page']              = 'acme-screen';
+		$GLOBALS['wp_actions']['admin_head'] = 1;
+		get_echo( 'do_settings_sections', array( 'acme-page' ) );
+		$this->assertSame( "$url#setting=acme_days", $this->get_index( $url )['acme-screen#acme_days']['url'] );
+	}
+
+	/**
+	 * @covers ::wp_register_command
+	 */
+	public function test_plugins_can_add_a_command() {
+		wp_register_command(
+			'acme/export',
+			array(
+				'label'      => 'Export orders',
+				'url'        => 'admin.php?page=acme',
+				'keywords'   => array( 'csv', 'download' ),
+				'capability' => 'edit_posts',
+			)
+		);
+		wp_register_command(
+			'acme/keys',
+			array(
+				'label' => 'Keys',
+				'url'   => 'admin.php?page=acme-keys',
+			)
+		);
+		$this->assertSame( 'csv, download', $this->get_index( 'options-reading.php' )['acme/export']['keywords'] );
+		$this->assertArrayHasKey( 'acme/keys', $this->get_index( 'options-reading.php' ) );
+
+		wp_set_current_user( self::$author );
+		$this->assertArrayHasKey( 'acme/export', $this->get_index( 'options-reading.php' ) );
+		$this->assertArrayNotHasKey( 'acme/keys', $this->get_index( 'options-reading.php' ) );
+	}
+
+	/**
+	 * @covers ::wp_register_command
+	 *
+	 * @expectedIncorrectUsage wp_register_command
+	 */
+	public function test_a_command_needs_an_address() {
+		wp_register_command( 'acme/export', array( 'label' => 'Export' ) );
+		$this->assertArrayNotHasKey( 'acme/export', $this->get_index( 'options-reading.php' ) );
+	}
+
+	/**
+	 * @covers ::wp_get_create_commands
+	 */
+	public function test_offers_to_add_what_the_user_can_add() {
+		$this->assertSame( array( 'Add Page', 'Add Post' ), array_column( wp_get_create_commands(), 'label' ) );
+		wp_set_current_user( self::$author );
+		$this->assertSame( array( 'Add Post' ), array_column( wp_get_create_commands(), 'label' ) );
+	}
+
+	/**
+	 * @covers ::wp_get_current_command_item
+	 */
+	public function test_knows_what_is_open() {
+		$post = self::factory()->post->create_and_get( array( 'post_title' => 'Harbour &amp; pier' ) );
+
+		$GLOBALS['pagenow'] = 'post.php';
+		$GLOBALS['post']    = $post;
+		$item               = wp_get_current_command_item();
+		$this->assertSame( "post-$post->ID", $item['name'] );
+		$this->assertSame( 'Harbour & pier', $item['label'] );
+
+		$GLOBALS['pagenow'] = 'term.php';
+		$_REQUEST['tag_ID'] = self::factory()->category->create( array( 'name' => 'Boats' ) );
+		$this->assertSame( 'Boats', wp_get_current_command_item()['label'] );
+
+		if ( is_multisite() ) {
+			grant_super_admin( self::$admin );
+		}
+		$GLOBALS['pagenow']  = 'user-edit.php';
+		$_REQUEST['user_id'] = self::$author;
+		$this->assertSame( 'user-' . self::$author, wp_get_current_command_item()['name'] );
+
+		$GLOBALS['pagenow'] = 'index.php';
+		$this->assertNull( wp_get_current_command_item() );
+	}
+}

@@ -14,6 +14,7 @@ import { __ } from '@wordpress/i18n';
 import { refresh } from '@wordpress/react-server';
 import type { ReactNode } from 'react';
 import {
+	ActionCommands,
 	AdminPanel,
 	AdminScreen,
 	focusRow,
@@ -396,6 +397,17 @@ export function PostList( {
 					</a>
 				) }
 				empty={ labels.notFound }
+			/>
+			<ActionCommands
+				actions={ [ ...actions, ...plugins.actions ] }
+				items={
+					previewed
+						? [ previewed ]
+						: items.filter( ( item ) =>
+								selection.includes( getItemId( item ) )
+							)
+				}
+				getTitle={ ( { title } ) => title || __( '(no title)' ) }
 			/>
 			<QuickEditContext.Provider value={ quickEditContext }>
 				{ quickEdit }

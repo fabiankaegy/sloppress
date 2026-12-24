@@ -28,6 +28,7 @@ import type { CommandConfig } from '../store/types';
 export function useCommand( command: CommandConfig ) {
 	const { registerCommand, unregisterCommand } = useDispatch( commandsStore );
 	const currentCallbackRef = useRef( command.callback );
+	const hasCallback = !! command.callback;
 	useEffect( () => {
 		currentCallbackRef.current = command.callback;
 	}, [ command.callback ] );
@@ -44,8 +45,15 @@ export function useCommand( command: CommandConfig ) {
 			searchLabel: command.searchLabel,
 			icon: command.icon,
 			keywords: command.keywords,
-			callback: ( ...args: Parameters< CommandConfig[ 'callback' ] > ) =>
-				currentCallbackRef.current( ...args ),
+			url: command.url,
+			path: command.path,
+			kind: command.kind,
+			image: command.image,
+			about: command.about,
+			isFallback: command.isFallback,
+			callback: hasCallback
+				? ( options ) => currentCallbackRef.current?.( options )
+				: undefined,
 		} );
 		return () => {
 			unregisterCommand( command.name );
@@ -58,6 +66,12 @@ export function useCommand( command: CommandConfig ) {
 		command.context,
 		command.category,
 		command.keywords,
+		command.url,
+		command.path,
+		command.kind,
+		command.image,
+		command.about,
+		hasCallback,
 		command.disabled,
 		registerCommand,
 		unregisterCommand,
@@ -131,15 +145,18 @@ export function useCommands( commands: CommandConfig[] ) {
 				searchLabel: command.searchLabel,
 				icon: command.icon,
 				keywords: command.keywords,
-				callback: (
-					...args: Parameters< CommandConfig[ 'callback' ] >
-				) => {
-					const callback =
-						currentCallbacksRef.current[ command.name ];
-					if ( callback ) {
-						callback( ...args );
-					}
-				},
+				url: command.url,
+				path: command.path,
+				kind: command.kind,
+				image: command.image,
+				about: command.about,
+				isFallback: command.isFallback,
+				callback: command.callback
+					? ( options ) =>
+							currentCallbacksRef.current[ command.name ]?.(
+								options
+							)
+					: undefined,
 			} );
 		} );
 
