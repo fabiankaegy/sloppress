@@ -36,7 +36,12 @@ const GRID = {
 	mediaField: 'image',
 	showTitle: false,
 	fields: [],
-	layout: { previewSize: 120, density: 'compact' as const },
+	// Pictures keep their shape, as in the media picker of the editor.
+	layout: {
+		previewSize: 120,
+		density: 'compact' as const,
+		mediaFit: 'contain' as const,
+	},
 };
 
 /**
