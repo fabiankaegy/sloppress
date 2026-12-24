@@ -135,12 +135,17 @@ export function getViewLayers( screen: Screen ) {
  * @return The view.
  */
 export function getChangedView( changed: View, view: View ): View {
+	const { tableFields, ...rest } = changed as View & {
+		tableFields?: string[];
+	};
 	return {
-		...changed,
+		...rest,
 		sort: changed.sort ?? view.sort,
-		// The layout with the preview has its own, and the others get these back.
-		...( changed.type === 'list' &&
-			view.type !== 'list' && { tableFields: view.fields } ),
+		// The layout with the preview has its own, and the others get these back. After that they
+		// are not saved anymore, because the list would not show a new column of a plugin then.
+		...( changed.type === 'list' && {
+			tableFields: view.type === 'list' ? tableFields : view.fields,
+		} ),
 	} as View;
 }
 
