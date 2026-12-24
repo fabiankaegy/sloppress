@@ -45,7 +45,7 @@
 
 	/*
 	 * Centred in our 24px box. `background-position` overrides plugins that offset an SVG icon for
-	 * core's 34px box (Site Kit: `center 7px`), which would sit it low here.
+	 * core's 34px box, which would sit it low here.
 	 */
 	#adminmenumain #adminmenu div.wp-menu-image {
 		align-items: center;
@@ -71,7 +71,7 @@
 	}
 
 	/*
-	 * Core's back-compat for an icon drawn in `::before` (Elementor masks its logo there): the
+	 * Core's back-compat for an icon drawn in `::before`, for example as a mask: the
 	 * `::before` fills the box and pushes the inline SVG out of view. That needs the row to start
 	 * at the left; centred, half of each shows. A lone SVG still centres itself (`margin: auto`).
 	 */
