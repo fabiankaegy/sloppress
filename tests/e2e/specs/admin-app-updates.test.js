@@ -159,7 +159,7 @@ test.describe(
 			);
 			const checkPage = await markPage( page );
 			await page
-				.locator( '#menu-dashboard .wp-submenu' )
+				.locator( '#adminmenu .wp-has-current-submenu .wp-submenu' )
 				.getByRole( 'link', { name: /^Updates/ } )
 				.click();
 			const plugins = section( page, /^Plugins/ );

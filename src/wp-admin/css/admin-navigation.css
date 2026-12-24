@@ -1,0 +1,419 @@
+/**
+ * The menu of the admin has groups, and scrolls on its own. The pages of the current section are below it,
+ * and those of the others open next to the menu.
+ *
+ * It comes after `admin-design.css`. The rules start with a class of the body and two IDs, so they win
+ * over the ones there.
+ */
+
+.wp-admin {
+	--wp-admin-menu-size: 160px;
+}
+
+.wp-admin.folded {
+	--wp-admin-menu-size: 36px;
+}
+
+@media screen and (max-width: 960px) {
+	.wp-admin.auto-fold {
+		--wp-admin-menu-size: 36px;
+	}
+}
+
+/* All counts are quiet. The current item has its own color for them. */
+.wp-admin #adminmenumain #adminmenu :is(.awaiting-mod, .update-plugins, .menu-counter) {
+	background: var(--wp-admin-chrome-badge);
+	color: var(--wp-admin-chrome-fg);
+}
+
+/* The classic menu has an arrow at an item, and some plugins draw their own. The sheet has round corners there. */
+.wp-admin #adminmenumain #adminmenu :is(li, a):is(.wp-has-submenu, .wp-has-current-submenu, .current)::after {
+	display: none;
+}
+
+@media screen and (min-width: 783px) {
+
+	/*
+	 * ── The sheet of a classic screen ──
+	 *
+	 * Its background can come from the body, or from any element that a plugin has. So the frame is
+	 * on top of it, as the shadow of an element with the size of the sheet. It is a part of the menu,
+	 * so it goes away on screens where a plugin hides the menu.
+	 */
+	.wp-admin.has-admin-sheet #wpcontent {
+		margin-inline-end: var(--wpds-dimension-gap-sm);
+	}
+
+	.wp-admin.has-admin-sheet #wpfooter {
+		inset-block-end: var(--wpds-dimension-gap-sm);
+		inset-inline-end: var(--wpds-dimension-gap-sm);
+	}
+
+	.wp-admin.has-admin-sheet #adminmenumain::after {
+		border-radius: var(--wpds-border-radius-xl);
+		/* Wider than the frame, because its outer corners are round, too. */
+		box-shadow: 0 0 0 calc(var(--wpds-dimension-gap-sm) * 3) var(--wp-admin-chrome-bg);
+		/* It must not cover the toolbar. */
+		clip-path: inset(0 calc(var(--wpds-dimension-gap-sm) * -1) calc(var(--wpds-dimension-gap-sm) * -1));
+		content: "";
+		inset-block: 0 var(--wpds-dimension-gap-sm);
+		inset-inline: var(--wp-admin-menu-size) var(--wpds-dimension-gap-sm);
+		pointer-events: none;
+		position: absolute;
+		/* Above the fixed bars of plugins, and below the menu. */
+		z-index: 9980;
+	}
+
+	/* ── The menu scrolls on its own ── */
+
+	.wp-admin #adminmenumain #adminmenuwrap {
+		bottom: 0 !important;
+		overflow: hidden auto;
+		overscroll-behavior: contain;
+		position: fixed !important;
+		scrollbar-color: var(--wp-admin-chrome-badge) transparent;
+		scrollbar-width: thin;
+		top: 32px !important;
+	}
+
+	.wp-admin #adminmenumain #adminmenu {
+		margin-block-end: 0;
+	}
+
+	.wp-admin #adminmenumain #adminmenu li.wp-menu-separator {
+		block-size: 0;
+		margin-block: var(--wpds-dimension-gap-lg) 0;
+	}
+
+	/* It stays in view when the menu scrolls. */
+	.wp-admin #adminmenumain #adminmenu > #collapse-menu {
+		background: var(--wp-admin-chrome-bg);
+		bottom: 0;
+		padding-block: var(--wpds-dimension-gap-xs) var(--wpds-dimension-gap-sm);
+		position: sticky;
+		z-index: 1;
+	}
+
+	/* While its pages close, they are a copy that nobody can use. */
+	.wp-admin #adminmenumain #adminmenu .is-closing {
+		pointer-events: none;
+	}
+
+	/* ── The pages of the other sections, and of all in a folded menu ── */
+
+	.wp-admin #adminmenumain #adminmenu .menu-top:not(.wp-has-current-submenu) > .wp-submenu,
+	.wp-admin.folded #adminmenumain #adminmenu .wp-has-current-submenu > .wp-submenu {
+		background: var(--wp-admin-chrome-bg);
+		border: 0;
+		border-radius: var(--wpds-border-radius-lg);
+		box-shadow: var(--wp-admin-chrome-popover-shadow);
+		box-sizing: border-box;
+		inline-size: max-content;
+		inset-block: var(--wp-admin-popover-top, 0) auto;
+		inset-inline: calc(var(--wp-admin-menu-size) + var(--wpds-dimension-gap-xs)) auto;
+		margin: 0 !important;
+		max-block-size: calc(100vh - 48px);
+		max-inline-size: 280px;
+		min-inline-size: 160px;
+		overflow-y: auto;
+		padding: var(--wpds-dimension-padding-xs);
+		position: fixed;
+		/* Also for the keyboard and screen readers, that would have to go through all pages. */
+		visibility: hidden;
+	}
+
+	.wp-admin #adminmenumain #adminmenu .menu-top.opensub.opensub > .wp-submenu {
+		visibility: visible;
+	}
+
+	.wp-admin #adminmenumain #adminmenu .menu-top:not(.wp-has-current-submenu) > .wp-submenu > li > a,
+	.wp-admin.folded #adminmenumain #adminmenu .wp-has-current-submenu > .wp-submenu > li > a {
+		align-items: center;
+		block-size: auto;
+		border-radius: var(--wpds-border-radius-md);
+		box-sizing: border-box;
+		color: var(--wp-admin-chrome-fg);
+		display: flex;
+		gap: var(--wpds-dimension-gap-xs);
+		margin: 0;
+		min-block-size: var(--wp-admin-chrome-menu-row);
+		padding-block: var(--wpds-dimension-padding-xs);
+		padding-inline: var(--wpds-dimension-padding-sm) var(--wpds-dimension-padding-md);
+		/* Otherwise, they are hidden for a moment, and cannot have the focus. */
+		transition: none;
+	}
+
+	.wp-admin #adminmenumain #adminmenu .menu-top > .wp-submenu::before {
+		display: none;
+	}
+}
+
+/* ── A folded menu ── */
+
+@media screen and (min-width: 783px) {
+
+	/* It shows the name of an item without pages. */
+	.wp-admin.folded #adminmenumain #adminmenu .opensub:not(.wp-has-submenu) .wp-menu-name {
+		background: var(--wp-admin-chrome-bg);
+		border-radius: var(--wpds-border-radius-lg);
+		box-shadow: var(--wp-admin-chrome-popover-shadow);
+		color: var(--wp-admin-chrome-fg);
+		display: block;
+		inset-block: var(--wp-admin-popover-top, 0) auto;
+		inset-inline: calc(var(--wp-admin-menu-size) + var(--wpds-dimension-gap-xs)) auto;
+		padding: var(--wpds-dimension-padding-md);
+		position: fixed;
+		white-space: nowrap;
+	}
+}
+
+@media screen and (min-width: 783px) and (max-width: 960px) {
+
+	/* The same, folded by WordPress because the window is small. */
+	.wp-admin.auto-fold #adminmenumain #adminmenu .wp-has-current-submenu > .wp-submenu {
+		background: var(--wp-admin-chrome-bg);
+		border: 0;
+		border-radius: var(--wpds-border-radius-lg);
+		box-shadow: var(--wp-admin-chrome-popover-shadow);
+		box-sizing: border-box;
+		inline-size: max-content;
+		inset-block: var(--wp-admin-popover-top, 0) auto;
+		inset-inline: calc(var(--wp-admin-menu-size) + var(--wpds-dimension-gap-xs)) auto;
+		margin: 0 !important;
+		max-block-size: calc(100vh - 48px);
+		max-inline-size: 280px;
+		min-inline-size: 160px;
+		overflow-y: auto;
+		padding: var(--wpds-dimension-padding-xs);
+		position: fixed;
+		visibility: hidden;
+	}
+
+	.wp-admin.auto-fold #adminmenumain #adminmenu .wp-has-current-submenu > .wp-submenu > li > a {
+		align-items: center;
+		block-size: auto;
+		border-radius: var(--wpds-border-radius-md);
+		box-sizing: border-box;
+		color: var(--wp-admin-chrome-fg);
+		display: flex;
+		gap: var(--wpds-dimension-gap-xs);
+		margin: 0;
+		min-block-size: var(--wp-admin-chrome-menu-row);
+		padding-block: var(--wpds-dimension-padding-xs);
+		padding-inline: var(--wpds-dimension-padding-sm) var(--wpds-dimension-padding-md);
+		transition: none;
+	}
+
+	.wp-admin.auto-fold #adminmenumain #adminmenu .opensub:not(.wp-has-submenu) .wp-menu-name {
+		background: var(--wp-admin-chrome-bg);
+		border-radius: var(--wpds-border-radius-lg);
+		box-shadow: var(--wp-admin-chrome-popover-shadow);
+		color: var(--wp-admin-chrome-fg);
+		display: block;
+		inset-block: var(--wp-admin-popover-top, 0) auto;
+		inset-inline: calc(var(--wp-admin-menu-size) + var(--wpds-dimension-gap-xs)) auto;
+		padding: var(--wpds-dimension-padding-md);
+		position: fixed;
+		white-space: nowrap;
+	}
+}
+
+/*
+ * ── The drawer on a phone ──
+ *
+ * It lies on top of the page, which stays in its place under a dark layer. The toolbar is above both, so the
+ * button that opened it closes it, too. `common.js` opens it.
+ */
+@media screen and (max-width: 782px) {
+
+	.wp-admin .wp-responsive-open :is(#wpcontent, #wpfooter) {
+		inset-inline: auto;
+	}
+
+	.has-open-admin-menu,
+	.has-open-admin-menu body {
+		overflow: hidden;
+	}
+
+	.wp-admin .wp-responsive-open #wpadminbar {
+		position: fixed;
+	}
+
+	/* The color schemes of core draw a box around the button, which is higher than the toolbar. */
+	.wp-admin .wp-responsive-open #wpadminbar #wp-admin-bar-menu-toggle {
+		background: transparent;
+	}
+
+	.wp-admin #adminmenumain #adminmenuback {
+		display: none;
+	}
+
+	.wp-admin #adminmenumain::before {
+		background: rgb(0 0 0 / 0.5);
+		content: "";
+		inset: 46px 0 0;
+		opacity: 0;
+		position: fixed;
+		touch-action: none;
+		visibility: hidden;
+		z-index: 99990;
+	}
+
+	.wp-admin .wp-responsive-open #adminmenumain::before {
+		opacity: 1;
+		visibility: visible;
+	}
+
+	.wp-admin #adminmenumain #adminmenuwrap {
+		bottom: 0 !important;
+		box-sizing: border-box;
+		display: block;
+		inline-size: min(280px, 80vw);
+		inset-inline-start: 0;
+		overflow: hidden auto;
+		overscroll-behavior: contain;
+		position: fixed !important;
+		top: 46px !important;
+		transform: translateX(-100%);
+		visibility: hidden;
+		z-index: 99991;
+	}
+
+	.wp-admin.rtl #adminmenumain #adminmenuwrap {
+		transform: translateX(100%);
+	}
+
+	.wp-admin .wp-responsive-open #adminmenumain #adminmenuwrap {
+		transform: none;
+		visibility: visible;
+	}
+
+	/* ── Its items look like those on a large screen, with room for a finger ── */
+
+	.wp-admin #adminmenumain #adminmenu {
+		inline-size: auto;
+		inset: auto;
+		margin: 0;
+		padding-block: var(--wpds-dimension-padding-sm) calc(var(--wpds-dimension-padding-sm) + env(safe-area-inset-bottom));
+		position: static;
+	}
+
+	.wp-admin #adminmenumain #adminmenu li.menu-top {
+		inline-size: auto;
+		min-block-size: 0;
+	}
+
+	.wp-admin #adminmenumain #adminmenu li.wp-menu-separator {
+		block-size: 0;
+		margin-block: var(--wpds-dimension-gap-lg) 0;
+	}
+
+	.wp-admin #adminmenumain #adminmenu li > a.menu-top {
+		align-items: center;
+		background: transparent;
+		border-radius: var(--wpds-border-radius-md);
+		box-shadow: none;
+		box-sizing: border-box;
+		display: flex;
+		gap: var(--wpds-dimension-gap-md);
+		margin: 1px var(--wpds-dimension-padding-sm);
+		min-block-size: 44px;
+		padding: 0 var(--wpds-dimension-padding-sm);
+	}
+
+	.wp-admin #adminmenumain #adminmenu li:is(.wp-has-current-submenu, .current) > a.menu-top {
+		background: var(--wp-admin-chrome-current-bg);
+		box-shadow: var(--wp-admin-chrome-current-shadow);
+		color: var(--wp-admin-chrome-current-fg);
+	}
+
+	.wp-admin #adminmenumain #adminmenu div.wp-menu-image {
+		align-items: center;
+		background-color: transparent;
+		background-position: center;
+		block-size: 24px;
+		display: flex;
+		flex: none;
+		float: none;
+		inline-size: 24px;
+		justify-content: center;
+		margin: 0;
+		padding: 0;
+		position: static;
+	}
+
+	.wp-admin #adminmenumain #adminmenu div.wp-menu-image::before {
+		background: none;
+		block-size: 20px;
+		font-size: 20px;
+		inline-size: 20px;
+		line-height: 1;
+		margin: 0;
+		padding: 0;
+	}
+
+	.wp-admin #adminmenumain #adminmenu div.wp-menu-image.svg-icon {
+		justify-content: flex-start;
+	}
+
+	.wp-admin #adminmenumain #adminmenu div.wp-menu-image img {
+		padding: 0;
+	}
+
+	.wp-admin #adminmenumain #adminmenu div.wp-menu-name {
+		flex: 1;
+		line-height: 1.3;
+		padding: var(--wpds-dimension-padding-sm) 0;
+	}
+
+	.wp-admin #adminmenumain #adminmenu .menu-top > .wp-submenu {
+		background: transparent;
+		inline-size: auto;
+		inset: auto;
+		margin: 0;
+		min-inline-size: 0;
+		padding-block: var(--wpds-dimension-gap-xs);
+	}
+
+	.wp-admin #adminmenumain #adminmenu .menu-top > .wp-submenu > li > a {
+		border-radius: var(--wpds-border-radius-md);
+		box-shadow: none;
+		color: var(--wp-admin-chrome-fg-muted);
+		display: block;
+		line-height: 1.3;
+		margin-inline: var(--wpds-dimension-padding-sm);
+		/* The pages start where the name of their section does. */
+		padding: 11px var(--wpds-dimension-padding-sm) 11px calc(var(--wpds-dimension-padding-sm) + 24px + var(--wpds-dimension-gap-md));
+	}
+
+	.wp-admin.rtl #adminmenumain #adminmenu .menu-top > .wp-submenu > li > a {
+		padding: 11px calc(var(--wpds-dimension-padding-sm) + 24px + var(--wpds-dimension-gap-md)) 11px var(--wpds-dimension-padding-sm);
+	}
+
+	.wp-admin #adminmenumain #adminmenu .menu-top > .wp-submenu > li.current > a {
+		color: var(--wp-admin-chrome-fg);
+		font-weight: var(--wpds-typography-font-weight-emphasis);
+	}
+
+	/* Only the keyboard needs to see the focus. Touch leaves it, and the pointer, on what someone tapped. */
+	.wp-admin #adminmenumain #adminmenu a:focus-visible {
+		outline: var(--wpds-border-width-focus) solid var(--wp-admin-chrome-accent);
+		outline-offset: calc(var(--wpds-border-width-focus) * -1);
+	}
+}
+
+@media screen and (max-width: 782px) and (prefers-reduced-motion: no-preference) {
+
+	.wp-admin #adminmenumain::before {
+		transition: opacity 0.2s ease-out, visibility 0.2s;
+	}
+
+	.wp-admin #adminmenumain #adminmenuwrap {
+		transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1), visibility 0.2s;
+	}
+
+	/* It is visible at once, so that its items can have the focus. */
+	.wp-admin .wp-responsive-open #adminmenumain #adminmenuwrap {
+		transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1), visibility 0s;
+	}
+}

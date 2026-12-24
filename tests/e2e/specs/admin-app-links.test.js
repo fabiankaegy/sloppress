@@ -302,7 +302,7 @@ test.describe( 'Links in the admin app', () => {
 		await expect( save ).toBeDisabled();
 
 		await page
-			.locator( '#adminmenu' )
+			.locator( '#adminmenu .wp-has-current-submenu .wp-submenu' )
 			.getByRole( 'link', { name: 'All Links' } )
 			.click();
 		const link = row( page, 'Night Buses' );
@@ -388,7 +388,7 @@ test.describe( 'Links in the admin app', () => {
 			void dialog.dismiss();
 		} );
 		await page
-			.locator( '#adminmenu' )
+			.locator( '#adminmenu .wp-has-current-submenu .wp-submenu' )
 			.getByRole( 'link', { name: 'All Links' } )
 			.click();
 		await expect.poll( () => question ).toBeTruthy();

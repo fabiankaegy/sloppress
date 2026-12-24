@@ -110,7 +110,7 @@ test.describe( 'Styles in the admin app', () => {
 				return dialog.dismiss();
 			} );
 			await page
-				.locator( '#menu-appearance .wp-submenu' )
+				.locator( '#adminmenu .wp-has-current-submenu .wp-submenu' )
 				.getByRole( 'link', { name: 'Templates' } )
 				.click();
 			await expect.poll( () => messages ).toHaveLength( 1 );

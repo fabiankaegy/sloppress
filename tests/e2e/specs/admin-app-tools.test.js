@@ -156,7 +156,7 @@ test.describe( 'Tools in the admin app', () => {
 			).toBeVisible();
 			await checkPage();
 			await page
-				.locator( '#adminmenu' )
+				.locator( '#adminmenu .wp-has-current-submenu .wp-submenu' )
 				.getByRole( 'link', { name: 'Available Tools' } )
 				.click();
 			await expect( section( page, 'Acme Card' ) ).toBeVisible();

@@ -776,6 +776,25 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminDesign.php` and `tests/e2e/specs/admin-app-panels.test.js`.
 
+### Menu of the admin
+
+**Intent:** The menu that people know, with a clear order, also with twenty plugins. The content is at the same place on every screen. Before, the order of the items was only what each plugin had chosen.
+
+**How it works:** `$menu`, `$submenu`, all functions and hooks for them, and the markup stay the same. It is plain PHP and a small script, and does not need the admin app.
+
+- **Groups:** The dashboard, the content, the site (appearance to settings), and what plugins add. They are only set apart by space. The order in a group is the one of the plugins and of `menu_order`. Plugins are last, so that a new one moves nothing. A public post type is content, except when it is in the section of its plugin, as in a shop. The filter `admin_menu_item_group` changes the group of an item.
+- **The pages of the current section** are below it, also without JavaScript. When the app opens another section, one slides closed while the other opens. Nothing moves for the keyboard or with reduced motion.
+- **The pages of other sections** open next to the menu. The pointer can go to them across other items. They are not in the order of the Tab key: the arrow keys open them, and Escape closes them. On touch screens, a tap opens the section.
+- **The menu scrolls on its own,** and only when it is too long. That is why the pages next to it are `position: fixed`.
+- **A classic screen is a sheet, too,** with the corners of the app. Its background can come from any element of a plugin, so the frame is on top of it: the shadow of an element that belongs to the menu. Bars of plugins stay visible. Nothing is between the toolbar and the sheet, so the sheet never moves.
+- **On a phone,** the menu is a drawer on top of the page, under the toolbar. The page keeps its place under a dark layer, does not scroll, and is `inert`. The drawer opens at the current section. `common.js` still opens and closes it, by a class on `#wpwrap`, and `admin-navigation.js` follows that class.
+
+**When syncing:** `common.js` does not open submenus when `admin-navigation.js` is on the page. When upstream changes how it does that, look whether the new script needs it.
+
+**Files:** `src/wp-admin/includes/admin-navigation.php`, `src/js/_enqueues/admin/admin-navigation.js` and `src/wp-admin/css/admin-navigation.css`. Small changes are in `menu-header.php`, `admin-header.php` and `common.js`.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminNavigation.php`, and `tests/e2e/specs/admin-navigation.test.js` with the example plugin `tests/e2e/assets/admin-navigation.php`.
+
 ### DataViews and DataForm only render what changed
 
 **Intent:** Selecting, hovering, searching and typing in a large list or form stay fast. Each change is also an open Gutenberg pull request, and is its own commit here. When upstream merges one, take upstream's version.

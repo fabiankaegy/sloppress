@@ -947,7 +947,10 @@ $( function() {
 		}
 	}
 
-	if ( 'ontouchstart' in window || /IEMobile\/[1-9]/.test(navigator.userAgent) ) { // Touch screen device.
+	// Then `admin-navigation.js` opens them.
+	const hasNavigation = !! window.wpAdminNavigation;
+
+	if ( ! hasNavigation && ( 'ontouchstart' in window || /IEMobile\/[1-9]/.test(navigator.userAgent) ) ) { // Touch screen device.
 		// iOS Safari works with touchstart, the rest work with click.
 		mobileEvent = isIOS ? 'touchstart' : 'click';
 
@@ -996,7 +999,7 @@ $( function() {
 		});
 	}
 
-	if ( ! isIOS && ! isAndroid ) {
+	if ( ! hasNavigation && ! isIOS && ! isAndroid ) {
 		$adminmenu.find( 'li.wp-has-submenu' ).hoverIntent({
 
 			/**

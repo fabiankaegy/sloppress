@@ -409,7 +409,7 @@ test.describe( 'Screens in the admin app', () => {
 		const app = getApp( page );
 		const open = async ( name, title = `${ name } Settings` ) => {
 			await page
-				.locator( '#menu-settings .wp-submenu' )
+				.locator( '#adminmenu .wp-has-current-submenu .wp-submenu' )
 				.getByRole( 'link', { name, exact: true } )
 				.click();
 			await expect( heading( page, title ) ).toBeVisible();
@@ -426,7 +426,7 @@ test.describe( 'Screens in the admin app', () => {
 		// The browser would ask before it leaves the page, too.
 		const question = page.waitForEvent( 'dialog' );
 		await page
-			.locator( '#menu-settings .wp-submenu' )
+			.locator( '#adminmenu .wp-has-current-submenu .wp-submenu' )
 			.getByRole( 'link', { name: 'Reading', exact: true } )
 			.click( { noWaitAfter: true } );
 		await ( await question ).dismiss();
