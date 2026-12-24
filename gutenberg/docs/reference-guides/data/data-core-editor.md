@@ -1055,7 +1055,7 @@ _Returns_
 
 ### isPostContentLocked
 
-Returns whether the content of the post is locked, see `lockPostContent()`.
+Returns whether a plugin locks the content of the post with `PluginContentLock`.
 
 _Parameters_
 
@@ -1323,28 +1323,6 @@ _Usage_
 _Parameters_
 
 - _lockName_ `string`: The lock name.
-
-_Returns_
-
-- Action object
-
-### lockPostContent
-
-Action that locks the content of the post, for example during a review: the title, the blocks, and the settings of the post. People can still read it and select blocks, and the controls of plugins keep working.
-
-It only changes the interface, and does not lock saving or publishing. See `lockPostSaving()` for that. Several locks can be active at once.
-
-_Usage_
-
-    wp.data.dispatch( 'core/editor' ).lockPostContent(
-    	'my-plugin/review',
-    	__( 'Alex is reviewing this post. To edit it, ask Alex to end the review.' )
-    );
-
-_Parameters_
-
-- _lockName_ `string`: The lock name.
-- _message_ `string`: One sentence that tells people why they can't edit, and who can unlock the post. The editor shows it above the canvas.
 
 _Returns_
 
@@ -1748,22 +1726,6 @@ _Usage_
 
     // Unlock post saving with the lock key `mylock`:
     wp.data.dispatch( 'core/editor' ).unlockPostAutosaving( 'mylock' );
-
-_Parameters_
-
-- _lockName_ `string`: The lock name.
-
-_Returns_
-
-- Action object
-
-### unlockPostContent
-
-Action that unlocks the content of the post.
-
-_Usage_
-
-    wp.data.dispatch( 'core/editor' ).unlockPostContent( 'my-plugin/review' );
 
 _Parameters_
 

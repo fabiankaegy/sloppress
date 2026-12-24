@@ -730,7 +730,7 @@ export const isCollaborationEnabledForCurrentPost = createRegistrySelector(
 );
 
 /**
- * Returns why the content of the post is locked, see `lockPostContent()`.
+ * Returns why the content of the post is locked, see `PluginContentLock`.
  *
  * @param state Global application state.
  * @return The message of the first lock, or nothing without a lock.

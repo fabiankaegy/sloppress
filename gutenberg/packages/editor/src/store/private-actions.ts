@@ -1209,3 +1209,31 @@ export function registerWelcomeGuide() {
 export function unregisterWelcomeGuide() {
 	return { type: 'UNREGISTER_WELCOME_GUIDE' };
 }
+
+/**
+ * Locks the content of the post. `PluginContentLock` is the public way to do it.
+ *
+ * @param lockName The lock name.
+ * @param message  Why people can't edit, and who can unlock the post.
+ * @return Action object
+ */
+export function lockPostContent( lockName: string, message?: string ) {
+	return {
+		type: 'LOCK_POST_CONTENT',
+		lockName,
+		message,
+	};
+}
+
+/**
+ * Unlocks the content of the post.
+ *
+ * @param lockName The lock name.
+ * @return Action object
+ */
+export function unlockPostContent( lockName: string ) {
+	return {
+		type: 'UNLOCK_POST_CONTENT',
+		lockName,
+	};
+}
