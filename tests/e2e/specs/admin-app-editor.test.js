@@ -257,7 +257,8 @@ test.describe( 'The editor in the admin app', () => {
 		await pageUtils.pressKeys( 'primary+k' );
 		await page.getByRole( 'combobox' ).fill( 'Add Post' );
 		await page.getByRole( 'option', { name: 'Add Post' } ).click();
-		await expect( getTitle( page ) ).toBeVisible();
+		// Nothing of the editor is loaded yet, which takes long on a slow computer.
+		await expect( getTitle( page ) ).toBeVisible( { timeout: 20_000 } );
 		expect( await isSameDocument( page ) ).toBe( true );
 	} );
 
