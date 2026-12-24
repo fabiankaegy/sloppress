@@ -221,7 +221,7 @@ When upstream changes a file that is removed here, look whether the new files ne
 
 ### Icons
 
-`gutenberg/packages/icons` has the icons that upstream does not have: `heart` and `heart-filled` for favorites, and `cursor` for the Design mode.
+`gutenberg/packages/icons` has the icons that upstream does not have: `heart` and `heart-filled` for favorites, also in PHP, and `cursor` for the Design mode.
 
 - **Use an icon of upstream first.** A new one goes into this package, as an SVG in `src/library/` and an entry in `src/manifest.json`, not into the feature that needs it.
 - **Draw it like its neighbors:** a line of 1.5 on a 24 by 24 canvas, one object, about 14 to 16 wide. Compare it with them at 24 pixels.
@@ -775,6 +775,30 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 - `gutenberg/packages/admin-ui/src/navigation/types.ts`: a label can have a quieter part, for the number of items of a view.
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminDesign.php` and `tests/e2e/specs/admin-app-panels.test.js`.
+
+### Navigation of the admin
+
+**Intent:** People find a page in a menu that never moves, also with twenty plugins. The menu has the sections, and a row above the screen has the pages of the current one. Before, these pages opened inside the menu and pushed everything below them away. The order of the items was only what each plugin had chosen.
+
+**How it works:** Only the output changes. `$menu`, `$submenu` and all functions and hooks for them stay the same.
+
+- **Groups:** The dashboard, the content, the site (appearance to settings), and what plugins add. They are only set apart by space. The order in a group is the one of the plugins and of `menu_order`. Plugins are last, so that a new one moves nothing. A public post type is content, except when it is in the section of its plugin, as in a shop. The filter `admin_menu_item_group` changes the group of an item.
+- **The row** comes from the menu, in the browser, before the first paint. It follows the menu when the app or a plugin marks another page there. A click in it is a click on the link in the menu, because plugins listen to these. It leaves out pages to add something, because the header has a button for that, and does not show for one page. What does not fit is under "More". There is no row when a plugin prints the same links above its screen. The block editor has none either.
+- **The pages of other sections** open next to the menu. The pointer can go to them across other items. They are not in the order of the Tab key: the arrow keys open them, and Escape closes them. On touch screens, a tap opens the section.
+- **Favorites** are below the dashboard. The heart in the row adds the current page. They are in the user option `admin_menu_favorites`, as addresses. Nothing sorts itself by use, because people remember places.
+- **Search** is the command palette. The button in the menu only opens it, and the one in the toolbar only shows on phones.
+- **The menu scrolls on its own,** and only when it is too long. That is why the pages next to it are `position: fixed`.
+- **A classic screen is a sheet, too,** with the corners of the app. Its background can come from any element of a plugin, so the frame is on top of it: the shadow of an element that belongs to the menu. Bars of plugins stay visible.
+- **The classic menu** is a choice in the profile. The filter `admin_navigation` decides it for a site. Without the app, the menu is the classic one too, so the tests of upstream do not change.
+- **Phones** keep the drawer of WordPress, with the pages below their section.
+
+`--wp-admin-section-height` is the height of the row, or not set without one. Everything that is as high as the window subtracts it.
+
+**When syncing:** `common.js` does not open submenus when the body has the class `has-admin-navigation`. When upstream changes how it does that, look whether `admin-navigation.js` needs it. When `_wp_menu_output()` builds an address in another way, change `wp_get_admin_submenu_url()`.
+
+**Files:** `src/wp-admin/includes/admin-navigation.php`, `src/js/_enqueues/admin/admin-navigation.js` and `src/wp-admin/css/admin-navigation.css`. Small changes are in `menu-header.php`, `admin-header.php`, `gutenberg/routes/admin-app/` (`admin-menu.ts`, `screen-document.ts`, `style.css`), and `gutenberg/packages/boot/src/components/root/_layout.module.scss`.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminNavigation.php`, `tests/e2e/specs/admin-navigation.test.js` with the example plugin `tests/e2e/assets/admin-navigation.php`, and `gutenberg/routes/admin-app/test/admin-menu.jsdom.test.ts`.
 
 ### DataViews and DataForm only render what changed
 

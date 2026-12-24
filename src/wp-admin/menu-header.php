@@ -324,7 +324,11 @@ function _wp_menu_output( $menu, $submenu, $submenu_as_parent = true ) {
 
 <?php
 
-_wp_menu_output( $menu, $submenu );
+if ( wp_has_admin_navigation() ) {
+	wp_print_admin_navigation( $menu, $submenu );
+} else {
+	_wp_menu_output( $menu, $submenu );
+}
 /**
  * Fires after the admin menu has been output.
  *
