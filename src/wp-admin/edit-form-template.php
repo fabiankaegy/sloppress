@@ -72,6 +72,6 @@ wp_register_script( 'wp-edit-site', false, array( 'wp-edit-post' ), false, array
 
 $title        = $post_type_object->labels->edit_item;
 $parent_file  = 'themes.php';
-$submenu_file = 'site-editor.php';
+$submenu_file = 'templates';
 
 require ABSPATH . 'wp-admin/edit-form-blocks.php';

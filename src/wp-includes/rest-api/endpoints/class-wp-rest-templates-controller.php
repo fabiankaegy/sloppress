@@ -921,7 +921,7 @@ class WP_REST_Templates_Controller extends WP_REST_Controller {
 	 * @param WP_Block_Template $template_object Template instance.
 	 * @return string Human readable text for the author.
 	 */
-	private static function get_wp_templates_author_text_field( $template_object ) {
+	public static function get_wp_templates_author_text_field( $template_object ) {
 		$original_source = self::get_wp_templates_original_source_field( $template_object );
 		switch ( $original_source ) {
 			case 'theme':

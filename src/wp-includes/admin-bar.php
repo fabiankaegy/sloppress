@@ -548,7 +548,7 @@ function wp_admin_bar_edit_site_menu( $wp_admin_bar ) {
 					),
 					admin_url( 'post.php' )
 				)
-				: admin_url( 'site-editor.php?p=/template' ),
+				: admin_url( 'themes.php?page=templates' ),
 		)
 	);
 }
