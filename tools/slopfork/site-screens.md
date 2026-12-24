@@ -19,8 +19,10 @@ Below Appearance:
 | Styles | Style Book, if the theme has editor styles or a `theme.json` | `themes.php?page=styles` |
 | Templates, with the tab Template parts | Template parts, if the theme supports `block-template-parts` | `themes.php?page=templates`, with `type=wp_template_part` |
 | Patterns | Patterns | `edit.php?post_type=wp_block` |
-| Navigation | None. Menus stays. | `edit.php?post_type=wp_navigation` |
+| Navigation | Navigation, in place of Menus | `themes.php?page=navigation`, with `menu=<id>` or `menu=classic-<id>` |
 | Fonts | Fonts | `font-library.php` |
+
+Navigation replaces the screens for menus of blocks and for classic ones, because a menu is the same thing for the person who edits it. `nav-menus.php` leads to it. The classic screen stays at `nav-menus.php?admin_screen=classic`, for boxes of plugins that only work there.
 
 Pages are in Pages. The title, tagline, icon and logo are in Settings → General. There is no entry "Editor" or "Design".
 
@@ -71,7 +73,7 @@ The links in core change to the new addresses, so that nobody goes through a red
 | Style Book, also for classic themes | A view of the preview in Styles |
 | Revisions of the styles | A section of Styles, which shows a revision in the preview |
 | Pages, and a page in the editor | Pages. Editing a page with its template around it is "Design" in the editor of posts. |
-| Navigation, and one menu | Navigation. Without any menu, or with one, today's screen shows the menu directly. The list replaces that. |
+| Navigation, and one menu | Navigation. It opens the main menu, and its title switches to the others. |
 | Patterns, by category | Patterns. The categories are a filter. |
 | Template parts, by area | The tab Template parts of Templates. The area is a filter. |
 | Templates, by author, and "Active templates" | Templates. The author is a filter. |

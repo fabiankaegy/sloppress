@@ -206,6 +206,7 @@ export function getItemCount( shown: number, total: number ) {
  *
  * @param props
  * @param props.admin      What `useAdminScreen()` returned.
+ * @param props.title      The title, when it is more than the text of the screen.
  * @param props.navigation The tabs below the title. The first one always shows.
  * @param props.actions    More actions for the header.
  * @param props.menu       A menu for the header, next to the one with what is less important.
@@ -223,6 +224,7 @@ export function AdminScreen( {
 		messages,
 		removeMessage,
 	},
+	title,
 	navigation,
 	actions = [],
 	menu,
@@ -232,6 +234,7 @@ export function AdminScreen( {
 	children,
 }: {
 	admin: AdminScreenState;
+	title?: ReactNode;
 	navigation?: Omit<
 		NonNullable< ComponentProps< typeof Page >[ 'navigation' ] >,
 		'items'
@@ -281,7 +284,7 @@ export function AdminScreen( {
 						) }
 						<Page
 							className={ `admin-app__page admin-app__panel is-main is-${ width } is-open` }
-							title={ data.title }
+							title={ title ?? data.title }
 							badges={
 								count && (
 									<span
