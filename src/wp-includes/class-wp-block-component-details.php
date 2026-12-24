@@ -199,6 +199,10 @@ final class WP_Block_Component_Details {
 		if ( isset( $parts['properties'] ) ) {
 			$description['properties'] = array_map( array( self::class, 'describe' ), $parts['properties'] );
 		}
+		if ( 'Image' === ( $definition['primitive'] ?? null ) ) {
+			/* translators: %s: A URL that stands for the featured image. */
+			$description['properties']['url']['description'] = sprintf( __( 'Address of the file. With only `%s`, and nothing else in the object, this is always the featured image of the post.' ), WordPress\React\Blocks::FEATURED_IMAGE );
+		}
 		return $description;
 	}
 
@@ -287,7 +291,7 @@ final class WP_Block_Component_Details {
 	}
 
 	/**
-	 * Returns the HTML in the attributes of a block, with an element for each link.
+	 * Returns the HTML in the attributes of a block, with an element for each link, and for each live address of an image.
 	 *
 	 * @since 7.3.0
 	 *
@@ -301,6 +305,9 @@ final class WP_Block_Component_Details {
 			if ( 'RichText' === $definition['primitive'] && is_string( $value ) ) {
 				$html .= "{$value}\n";
 			} elseif ( 'Link' === $definition['primitive'] && is_string( $value['url'] ?? null ) ) {
+				$html .= '<a href="' . esc_attr( $value['url'] ) . "\"></a>\n";
+			} elseif ( 'Image' === $definition['primitive'] && is_string( $value['url'] ?? null ) && str_contains( $value['url'], '#wp-bit=' ) && WordPress\React\Blocks::FEATURED_IMAGE !== $value['url'] ) {
+				// The featured image is no field of its source, but every other live value is one.
 				$html .= '<a href="' . esc_attr( $value['url'] ) . "\"></a>\n";
 			}
 			return $value;

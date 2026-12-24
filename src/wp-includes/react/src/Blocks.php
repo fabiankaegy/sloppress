@@ -25,7 +25,7 @@ final class Blocks {
 	private const LAYOUT = '<div><div class="' . self::LAYOUT_CLASS . '">';
 
 	/** The URL that an `Image` has when people choose the featured image of the post. The editor has the same in `media.jsx`. */
-	private const FEATURED_IMAGE = '#wp-bit=core/post-data&field=image';
+	public const FEATURED_IMAGE = '#wp-bit=core/post-data&field=image';
 
 	/** How the router regions for pages of a query start. */
 	public const REGION = 'react-';
