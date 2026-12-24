@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import {
 	useCallback,
+	useContext,
 	useEffect,
 	useMemo,
 	useReducer,
@@ -9,6 +10,7 @@ import {
 import styles from '../style.module.scss';
 import type { WordPressComponentProps } from '../../context';
 import { useContextSystem } from '../../context';
+import { PanelSectionContext } from '../section-context';
 import type {
 	RegisteredToolsPanelItem,
 	ToolsPanelMenuItemKey,
@@ -317,10 +319,12 @@ export function useToolsPanel(
 		);
 	}, [ menuItems ] );
 
+	const isSection = !! useContext( PanelSectionContext );
 	const classes = clsx(
 		styles[ 'tools-panel' ],
 		hasInnerWrapper && styles[ 'tools-panel-with-inner-wrapper' ],
 		areAllOptionalControlsHidden &&
+			! isSection &&
 			styles[ 'tools-panel-hidden-inner-wrapper' ],
 		className
 	);

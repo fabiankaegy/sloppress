@@ -11,6 +11,7 @@ import {
 	useBlockEditContext,
 	mayDisplayControlsKey,
 	mayDisplayParentControlsKey,
+	mayDisplaySharedStylesKey,
 	mayDisplayPatternEditingControlsKey,
 } from '../components/block-edit/context';
 import { useSettings } from '../components';
@@ -620,6 +621,7 @@ export function createBlockEditFilter( features: BlockEditFeature[] ) {
 							attributeKeys = [],
 							shareWithChildBlocks,
 							supportsPatternEditing,
+							hasSharedStyles,
 						} = feature as BlockEditFeature & {
 							Edit: BlockEditFeature[ 'edit' ];
 						};
@@ -640,6 +642,8 @@ export function createBlockEditFilter( features: BlockEditFeature[] ) {
 									mayDisplayPatternEditingControlsKey
 								] ) ||
 							context[ mayDisplayControlsKey ] ||
+							( context[ mayDisplaySharedStylesKey ] &&
+								hasSharedStyles ) ||
 							( context[ mayDisplayParentControlsKey ] &&
 								shareWithChildBlocks );
 

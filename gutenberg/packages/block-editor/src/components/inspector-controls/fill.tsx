@@ -8,6 +8,7 @@ import { useEffect, useContext, useMemo } from '@wordpress/element';
 import {
 	useBlockEditContext,
 	mayDisplayControlsKey,
+	mayDisplaySharedStylesKey,
 	mayDisplayPatternEditingControlsKey,
 	isInListViewBlockSupportTreeKey,
 } from '../block-edit/context';
@@ -45,6 +46,9 @@ const DESIGN_GROUPS = [
 	'typography',
 ];
 
+// What blocks of different types can have in common.
+const SHARED_GROUPS = [ 'background', 'border', 'dimensions', 'typography' ];
+
 export default function InspectorControlsFill( {
 	children,
 	group = 'default',
@@ -78,7 +82,13 @@ export default function InspectorControlsFill( {
 		if ( ! canShowGroup ) {
 			return null;
 		}
-	} else if ( ! isSelectedBlock ) {
+	} else if (
+		! isSelectedBlock &&
+		! (
+			context[ mayDisplaySharedStylesKey ] &&
+			SHARED_GROUPS.includes( group )
+		)
+	) {
 		// Outside pattern editing, use the standard rules for displaying controls.
 		return null;
 	} else if ( isContentOnly && DESIGN_GROUPS.includes( group ) ) {

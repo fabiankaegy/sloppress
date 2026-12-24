@@ -1,4 +1,5 @@
 import type { ForwardedRef } from 'react';
+import { useContext } from '@wordpress/element';
 import { speak } from '@wordpress/a11y';
 import { check, moreVertical, plus } from '@wordpress/icons';
 import { __, _x, sprintf } from '@wordpress/i18n';
@@ -9,6 +10,7 @@ import { HStack } from '../../h-stack';
 import { Heading } from '../../heading';
 import { useToolsPanelHeader } from './hook';
 import styles from '../style.module.scss';
+import { PanelSectionContext } from '../section-context';
 import type { WordPressComponentProps } from '../../context';
 import { contextConnect } from '../../context';
 import type {
@@ -159,9 +161,20 @@ const ToolsPanelHeader = (
 		dropdownMenuProps,
 		...headerProps
 	} = useToolsPanelHeader( props );
+	const section = useContext( PanelSectionContext );
 
 	if ( ! labelText ) {
 		return null;
+	}
+
+	if ( section ) {
+		return (
+			<section.Header
+				label={ labelText }
+				menuItems={ menuItems }
+				resetAll={ resetAll }
+			/>
+		);
 	}
 
 	const defaultItems = Object.entries( menuItems?.default || {} );

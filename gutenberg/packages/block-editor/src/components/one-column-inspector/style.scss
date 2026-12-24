@@ -1,0 +1,245 @@
+@use "@wordpress/base-styles/variables" as *;
+
+.block-editor-inspector-section {
+	// The panels in it draw their own lines.
+	display: contents;
+}
+
+// Nothing in it is for all of the selected blocks.
+.block-editor-inspector-section.is-empty {
+	display: none;
+}
+
+// The title of a section is as high as the one of a `PanelBody`.
+.block-editor-inspector-section__title.block-editor-inspector-section__title {
+	grid-column: 1 / -1;
+	margin: (-$grid-unit-20) (-$grid-unit-20) (-$grid-unit-10);
+
+	h2 {
+		margin: 0;
+	}
+}
+
+.is-closed > * > .block-editor-inspector-section__title.block-editor-inspector-section__title {
+	margin-bottom: -$grid-unit-20;
+}
+
+.block-editor-inspector-section__toggle.components-button {
+	width: 100%;
+	height: $grid-unit-60;
+	padding: 0 $grid-unit-20;
+	gap: $grid-unit-10;
+	color: inherit;
+	font-weight: var(--wpds-typography-font-weight-emphasis);
+
+	&:not(:hover):not(:focus-visible),
+	&[aria-expanded="true"] {
+		color: inherit;
+	}
+
+	> svg {
+		flex-shrink: 0;
+		margin-inline-start: auto;
+	}
+
+	&:focus-visible {
+		z-index: 1;
+	}
+}
+
+.block-editor-inspector-section__swatch.component-color-indicator {
+	display: inline-block;
+	width: 16px;
+	height: 16px;
+	margin-inline-start: $grid-unit-05;
+	vertical-align: text-bottom;
+}
+
+.block-editor-inspector-section__summary {
+	flex: 1;
+	overflow: hidden;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-weight: var(--wpds-typography-font-weight-default);
+	text-align: end;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+
+	+ svg {
+		margin-inline-start: 0;
+	}
+}
+
+// What is in a closed section is only there for the search.
+.block-editor-inspector-section.is-closed {
+	> .components-panel__body > :not(.components-panel__body-title),
+	> * > div:not(.block-editor-inspector-section__title) {
+		display: none;
+	}
+}
+
+.block-editor-inspector-section__footer {
+	display: flex;
+	justify-content: space-between;
+	margin-top: -$grid-unit-10;
+	flex-wrap: wrap;
+	// The words line up with the controls, and not the buttons around them.
+	padding: 0 $grid-unit-10 $grid-unit-15;
+
+	> .components-button {
+		padding-inline: $grid-unit-10;
+	}
+}
+
+.block-editor-inspector-section__reset {
+	margin-inline-start: auto;
+}
+
+// A mark in the space next to the control, so that nothing else has to move.
+[data-wp-component="ToolsPanelItem"]:has(> .block-editor-inspector-origin) {
+	position: relative;
+}
+
+.block-editor-inspector-origin {
+	display: flex;
+	position: absolute;
+	inset-block-start: -($grid-unit-05);
+	// Large enough to hit, with the dot in the middle of the space.
+	inset-inline-start: -20px;
+	align-items: center;
+	justify-content: center;
+	width: $grid-unit-30;
+	height: $grid-unit-30;
+	padding: 0;
+	border: 0;
+	border-radius: var(--wpds-border-radius-sm);
+	background: none;
+	cursor: var(--wpds-cursor-control);
+
+	&::before {
+		content: "";
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		box-shadow: inset 0 0 0 1px var(--wpds-color-stroke-interactive-neutral-strong);
+		opacity: 0;
+	}
+
+	&.is-set::before {
+		background: var(--wpds-color-foreground-interactive-brand);
+		box-shadow: none;
+		opacity: 1;
+	}
+
+	[data-wp-component="ToolsPanelItem"]:is(:hover, :focus-within) > &::before,
+	&[aria-expanded="true"]::before {
+		opacity: 1;
+	}
+
+	// There is no pointer that could show it.
+	@media (hover: none) {
+		&::before {
+			opacity: 1;
+		}
+	}
+
+	&:focus-visible {
+		outline: var(--wpds-border-width-focus) solid var(--wpds-color-stroke-focus);
+		outline-offset: -2px;
+	}
+}
+
+.block-editor-inspector-origins {
+	width: 240px;
+	padding: $grid-unit-10;
+
+	h3 {
+		margin: 0 0 $grid-unit-10;
+		font-size: var(--wpds-typography-font-size-md);
+	}
+
+	ul {
+		margin: 0 0 $grid-unit-15;
+	}
+
+	li {
+		display: flex;
+		justify-content: space-between;
+		gap: $grid-unit-15;
+		margin: 0;
+		padding: $grid-unit-05 0;
+		color: var(--wpds-color-foreground-content-neutral-weak);
+
+		&.is-current {
+			color: var(--wpds-color-foreground-content-neutral);
+			font-weight: var(--wpds-typography-font-weight-emphasis);
+		}
+
+		span:last-child {
+			text-align: end;
+		}
+	}
+
+	.components-button {
+		width: 100%;
+		justify-content: center;
+	}
+}
+
+// Stands for a control whose value is not the same in all selected blocks.
+.block-editor-inspector-mixed {
+	display: block;
+	max-width: none;
+
+	> .components-button {
+		width: 100%;
+		justify-content: space-between;
+		box-shadow: inset 0 0 0 var(--wpds-border-width-xs) var(--wpds-color-stroke-interactive-neutral);
+	}
+}
+
+.block-editor-inspector-mixed__value {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-weight: var(--wpds-typography-font-weight-default);
+}
+
+.block-editor-multi-selection-inspector__card > .components-button {
+	margin-inline-start: auto;
+}
+
+// The frame around a color is there already.
+.block-editor-color-gradient-item .block-editor-inspector-mixed > .components-button {
+	box-shadow: none;
+}
+
+.block-editor-inspector-origin-hint .components-popover__content {
+	padding: $grid-unit-05 $grid-unit-10;
+	white-space: nowrap;
+}
+
+.block-editor-inspector-section__dot {
+	display: inline-block;
+	width: 6px;
+	height: 6px;
+	margin-inline: $grid-unit-10 $grid-unit-05;
+	border-radius: 50%;
+	background: var(--wpds-color-foreground-interactive-brand);
+	vertical-align: middle;
+}
+
+// One line for the styles that hardly anyone needs.
+.block-editor-inspector-fold {
+	border-top: var(--wpds-border-width-xs) solid var(--wpds-color-stroke-surface-neutral);
+}
+
+.block-editor-inspector-fold__content[hidden] {
+	display: none;
+}
+
+// The labels are like the ones of the fields in the rest of the admin.
+.block-editor-one-column-inspector .components-base-control__label.components-base-control__label {
+	color: var(--wpds-color-foreground-content-neutral);
+	font-size: var(--wpds-typography-font-size-md);
+	font-weight: var(--wpds-typography-font-weight-emphasis);
+	line-height: var(--wpds-typography-line-height-sm);
+	text-transform: none;
+}

@@ -40,6 +40,7 @@ export default function BlockModeToggle( {
 
 	return (
 		<MenuItem
+			data-menu-section="more"
 			onClick={ () => {
 				toggleBlockMode( clientId );
 				onToggle();

@@ -15,6 +15,8 @@ const UnconnectedToolsPanelItem = (
 		children,
 		isShown,
 		shouldRenderPlaceholder,
+		section,
+		itemProps,
 		...toolsPanelItemProps
 	} = useToolsPanelItem( props );
 
@@ -26,7 +28,11 @@ const UnconnectedToolsPanelItem = (
 
 	return (
 		<View { ...toolsPanelItemProps } ref={ forwardedRef }>
-			{ children }
+			{ section ? (
+				<section.Item { ...itemProps }>{ children }</section.Item>
+			) : (
+				children
+			) }
 		</View>
 	);
 };

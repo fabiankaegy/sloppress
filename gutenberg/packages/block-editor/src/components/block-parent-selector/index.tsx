@@ -4,6 +4,7 @@ import { __, _x, sprintf } from '@wordpress/i18n';
 import { useRef } from '@wordpress/element';
 import { getBlockType, hasBlockSupport } from '@wordpress/blocks';
 import type { BlockType } from '@wordpress/blocks';
+import type { ReactNode } from 'react';
 import { plus } from '@wordpress/icons';
 import useBlockDisplayInformation from '../use-block-display-information';
 import BlockIcon from '../block-icon';
@@ -16,9 +17,15 @@ import { unlock } from '../../lock-unlock';
  * Block parent selector component, displaying the hierarchy of the
  * current block selection as a single icon to "go up" a level.
  *
+ * @param props
+ * @param props.children What comes after the button of the parent.
  * @return Parent block selector.
  */
-export default function BlockParentSelector() {
+export default function BlockParentSelector( {
+	children,
+}: {
+	children?: ReactNode;
+} ) {
 	const { selectBlock } = useDispatch( blockEditorStore );
 	const { parentClientId, nextSiblingClientId, showInserter } = useSelect(
 		( select ) => {
@@ -121,13 +128,22 @@ export default function BlockParentSelector() {
 			ref={ nodeRef }
 			{ ...showHoveredOrFocusedGestures }
 		>
-			{ ! showInserter && parentButton }
+			{ ! showInserter &&
+				( children ? (
+					<ToolbarGroup>
+						{ parentButton }
+						{ children }
+					</ToolbarGroup>
+				) : (
+					parentButton
+				) ) }
 			{ showInserter && (
 				// A real toolbar group, so the buttons get the standard
 				// toolbar sizing, and the group overlaps the container
 				// border the way toolbar groups overlap the toolbar box.
 				<ToolbarGroup>
 					{ parentButton }
+					{ children }
 					<Inserter
 						position="bottom right"
 						rootClientId={ parentClientId }

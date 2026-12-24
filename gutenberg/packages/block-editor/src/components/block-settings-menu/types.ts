@@ -1,4 +1,9 @@
-import type { ComponentProps, ReactElement, ReactNode } from 'react';
+import type {
+	ComponentProps,
+	ComponentType,
+	ReactElement,
+	ReactNode,
+} from 'react';
 import type { BlockType, BlockVariation } from '@wordpress/blocks';
 import type { createSlotFill, DropdownMenu } from '@wordpress/components';
 
@@ -30,6 +35,8 @@ export interface CopyMenuItemProps {
 	eventType?: CopyEventType;
 	/** Whether to update the selection after cutting. */
 	__experimentalUpdateSelection?: boolean;
+	/** The part of the Options menu that the item belongs to. */
+	'data-menu-section'?: string;
 }
 
 export interface BlockSettingsDropdownProps extends Omit<
@@ -52,6 +59,8 @@ export interface BlockSettingsDropdownProps extends Omit<
 	) => void;
 	/** Whether the list view shows content only blocks. */
 	isContentOnlyListView?: boolean;
+	/** Renders the items instead of a dropdown menu. */
+	as?: ComponentType< ComponentProps< typeof DropdownMenu > >;
 }
 
 export type BlockSettingsMenuProps = BlockSettingsDropdownProps;

@@ -2,12 +2,14 @@ import clsx from 'clsx';
 import { useEvent } from '@wordpress/compose';
 import {
 	useCallback,
+	useContext,
 	useEffect,
 	useLayoutEffect,
 	useRef,
 } from '@wordpress/element';
 import styles from '../style.module.scss';
 import { useToolsPanelContext } from '../context';
+import { PanelSectionContext } from '../section-context';
 import type { WordPressComponentProps } from '../../context';
 import { useContextSystem } from '../../context';
 import type { ToolsPanelItemProps } from '../types';
@@ -188,7 +190,12 @@ export function useToolsPanelItem(
 
 	// A default control shows whether or not it has a value; an optional one
 	// shows once checked.
-	const isShown = isShownByDefault ? isRegistered : isMenuItemChecked;
+	const section = useContext( PanelSectionContext );
+	const isAlwaysShown = isShownByDefault || section?.isShowingAll;
+	const isShown =
+		section?.isOpen !== false &&
+		section?.isAvailable?.( label ) !== false &&
+		( isAlwaysShown ? isRegistered : isMenuItemChecked );
 
 	const shouldApplyPlaceholderStyles = shouldRenderPlaceholder && ! isShown;
 	const classes = clsx(
@@ -203,6 +210,8 @@ export function useToolsPanelItem(
 	return {
 		...otherProps,
 		isShown,
+		section,
+		itemProps: { label, hasValue, onDeselect },
 		shouldRenderPlaceholder,
 		className: classes,
 	};

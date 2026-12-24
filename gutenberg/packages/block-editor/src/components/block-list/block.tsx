@@ -18,6 +18,7 @@ import { useRegistry, useSelect } from '@wordpress/data';
 import type { ComponentType, ReactNode } from 'react';
 import type { Block as BlockObject } from '@wordpress/blocks';
 import type { DataRegistry } from '@wordpress/data';
+import { store as preferencesStore } from '@wordpress/preferences';
 import BlockEdit from '../block-edit';
 import BlockInvalidWarning from './block-invalid-warning';
 import BlockCrashWarning from './block-crash-warning';
@@ -115,6 +116,7 @@ function BlockListBlock( {
 	const {
 		mayDisplayControls,
 		mayDisplayParentControls,
+		mayDisplaySharedStyles,
 		isSelectionWithinCurrentSection,
 		themeSupportsLayout,
 		...context
@@ -145,6 +147,7 @@ function BlockListBlock( {
 			}
 			mayDisplayControls={ mayDisplayControls }
 			mayDisplayParentControls={ mayDisplayParentControls }
+			mayDisplaySharedStyles={ mayDisplaySharedStyles }
 			mayDisplayPatternEditingControls={ isSelectionWithinCurrentSection }
 			blockEditingMode={ context.blockEditingMode }
 			isPreviewMode={ context.isPreviewMode }
@@ -856,6 +859,13 @@ function BlockListBlockProvider( props: BlockListBlockProviderProps ) {
 						getMultiSelectedBlockClientIds().every(
 							( id: string ) => getBlockName( id ) === blockName
 						) ),
+				mayDisplaySharedStyles:
+					isFirstMultiSelectedBlock( clientId ) &&
+					!! select( preferencesStore ).get(
+						'core',
+						'oneColumnInspector'
+					) &&
+					blockEditingMode === 'default',
 				mayDisplayParentControls:
 					_hasBlockSupport(
 						getBlockName( clientId ),
@@ -937,6 +947,7 @@ function BlockListBlockProvider( props: BlockListBlockProviderProps ) {
 		blockEditingMode,
 		mayDisplayControls,
 		mayDisplayParentControls,
+		mayDisplaySharedStyles,
 		index,
 		blockApiVersion,
 		blockType,
@@ -998,6 +1009,7 @@ function BlockListBlockProvider( props: BlockListBlockProviderProps ) {
 		isEditingContentOnlySection,
 		mayDisplayControls,
 		mayDisplayParentControls,
+		mayDisplaySharedStyles,
 		originalBlockClientId,
 		themeSupportsLayout,
 		canMove,

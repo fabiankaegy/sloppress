@@ -3,6 +3,8 @@ import type { BlockEditContextValue } from './types';
 
 export const mayDisplayControlsKey = Symbol( 'mayDisplayControls' );
 export const mayDisplayParentControlsKey = Symbol( 'mayDisplayParentControls' );
+// The styles that different blocks of a selection have in common.
+export const mayDisplaySharedStylesKey = Symbol( 'mayDisplaySharedStyles' );
 export const mayDisplayPatternEditingControlsKey = Symbol(
 	'mayDisplayPatternEditingControls'
 );

@@ -90,6 +90,7 @@ function FiltersToolsPanel( {
 
 	return (
 		<ToolsPanel
+			name="duotone"
 			label={ _x( 'Filters', 'Name for applying graphical effects' ) }
 			resetAll={ resetAll }
 			panelId={ panelId }

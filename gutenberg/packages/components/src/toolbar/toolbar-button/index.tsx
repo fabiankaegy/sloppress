@@ -4,6 +4,7 @@ import { useContext, forwardRef } from '@wordpress/element';
 import Button from '../../button';
 import ToolbarItem from '../toolbar-item';
 import ToolbarContext from '../toolbar-context';
+import { MenuEntryButton, useMenuEntryPlace } from '../../menu-entries';
 import ToolbarButtonContainer from './toolbar-button-container';
 import type { ToolbarButtonOverriddenProps, ToolbarButtonProps } from './types';
 import type { WordPressComponentProps } from '../../context';
@@ -36,6 +37,32 @@ function UnforwardedToolbarButton(
 		...restProps
 	} = useDeprecatedProps( props );
 	const accessibleToolbarState = useContext( ToolbarContext );
+	const { store: menuEntries, isPrimary } = useMenuEntryPlace();
+
+	if ( menuEntries ) {
+		return (
+			<MenuEntryButton
+				label={ title }
+				{ ...extraProps }
+				{ ...restProps }
+				store={ menuEntries }
+				isActive={ isActive }
+				className={ className }
+				buttonRef={ ref }
+			>
+				{ children }
+			</MenuEntryButton>
+		);
+	}
+
+	// In a short toolbar, everything else than a well-known icon has a word.
+	if ( isPrimary ) {
+		Object.assign( restProps, { 'data-is-primary': true } );
+		if ( ! children && ! restProps.text ) {
+			restProps.text = restProps.label ?? title;
+			restProps.icon = undefined;
+		}
+	}
 
 	if ( ! accessibleToolbarState ) {
 		return (

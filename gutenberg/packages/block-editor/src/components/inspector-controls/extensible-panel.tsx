@@ -18,6 +18,10 @@ import {
 	applyAttributeChanges,
 	getAttributeChanges,
 } from '../../utils/multi-selection-attributes';
+import {
+	PanelBodySection,
+	ToolsPanelSection,
+} from '../one-column-inspector/section';
 import { controlsByPanel, getPanelKey } from './registry';
 import type {
 	ExtensiblePanelProps,
@@ -232,7 +236,7 @@ function BlockPanel( { name, panel }: BlockPanelProps ) {
 			panel.props.label === __( 'Settings' ) &&
 			'settings' );
 
-	return panelName ? (
+	const extendedPanel = panelName ? (
 		<ExtensiblePanel
 			name={ panelName }
 			blockName={ blockName }
@@ -241,6 +245,20 @@ function BlockPanel( { name, panel }: BlockPanelProps ) {
 		/>
 	) : (
 		panel
+	);
+	// With one column for all settings, each panel is a section of it.
+	return isToolsPanel( panel ) ? (
+		<ToolsPanelSection id={ panelName || panel.props.label }>
+			{ extendedPanel }
+		</ToolsPanelSection>
+	) : (
+		<PanelBodySection name={ panelName || undefined } panel={ panel }>
+			{ ( section ) =>
+				panelName
+					? cloneElement( extendedPanel, { panel: section } )
+					: section
+			}
+		</PanelBodySection>
 	);
 }
 

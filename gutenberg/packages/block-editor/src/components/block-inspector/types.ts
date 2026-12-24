@@ -39,6 +39,8 @@ export interface AnimatedContainerProps {
 }
 
 export interface BlockInspectorSingleBlockProps {
+	/** Whether all settings are below each other, and not in tabs. */
+	isOneColumn: boolean;
 	/**
 	 * The block that is displayed in the inspector. This is the block whose
 	 * controls and information are shown to the user.

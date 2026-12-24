@@ -51,6 +51,7 @@ import type {
 } from './types';
 import { overlayMiddlewares } from './overlay-middlewares';
 import { StyleProvider } from '../style-provider';
+import { MenuEntriesProvider } from '../menu-entries/context';
 /**
  * Name of slot in which popover should fill.
  *
@@ -518,7 +519,12 @@ const UnforwardedPopover = (
 					/>
 				</div>
 			) }
-			<div className="components-popover__content">{ children }</div>
+			<div className="components-popover__content">
+				{ /* Controls in here belong to the popover, and not to the toolbar. */ }
+				<MenuEntriesProvider store={ undefined }>
+					{ children }
+				</MenuEntriesProvider>
+			</div>
 			{ hasArrow && (
 				<div
 					ref={ arrowCallbackRef }

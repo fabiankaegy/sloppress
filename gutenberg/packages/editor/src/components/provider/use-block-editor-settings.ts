@@ -108,6 +108,8 @@ const BLOCK_EDITOR_SETTINGS = [
 	'enableCustomUnits',
 	'enableOpenverseMediaCategory',
 	'fontSizes',
+	'simpleBlockToolbar',
+	'oneColumnInspector',
 	'gradients',
 	'generateAnchors',
 	'onNavigateToEntityRecord',
@@ -134,6 +136,7 @@ const BLOCK_EDITOR_SETTINGS = [
 const {
 	globalStylesDataKey,
 	globalStylesLinksDataKey,
+	globalStylesOriginsKey,
 	selectBlockPatternsKey,
 	reusableBlocksSelectKey,
 	currentUserIdSelectKey,
@@ -325,7 +328,18 @@ function useBlockEditorSettings(
 		[ postType, postId, isLargeViewport, renderingMode ]
 	);
 
-	const { merged: mergedGlobalStyles } = useGlobalStyles();
+	const {
+		merged: mergedGlobalStyles,
+		base: baseGlobalStyles,
+		user: userGlobalStyles,
+	} = useGlobalStyles();
+	const globalStylesOrigins = useMemo(
+		() => ( {
+			theme: baseGlobalStyles.styles,
+			user: userGlobalStyles.styles,
+		} ),
+		[ baseGlobalStyles.styles, userGlobalStyles.styles ]
+	);
 	const globalStylesData = mergedGlobalStyles.styles ?? EMPTY_OBJECT;
 	const globalStylesLinksData = mergedGlobalStyles._links ?? EMPTY_OBJECT;
 
@@ -427,6 +441,7 @@ function useBlockEditorSettings(
 			),
 			[ globalStylesDataKey ]: globalStylesData,
 			[ globalStylesLinksDataKey ]: globalStylesLinksData,
+			[ globalStylesOriginsKey ]: globalStylesOrigins,
 			allImageSizes,
 			bigImageSizeThreshold,
 			imageStripMeta,
@@ -573,6 +588,7 @@ function useBlockEditorSettings(
 		sectionRootClientId,
 		globalStylesData,
 		globalStylesLinksData,
+		globalStylesOrigins,
 		renderingMode,
 		editMediaEntity,
 		openMediaEditorModal,
