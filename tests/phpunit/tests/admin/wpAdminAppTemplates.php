@@ -50,7 +50,7 @@ class Tests_Admin_WpAdminAppTemplates extends WP_UnitTestCase {
 		add_theme_support( 'block-template-parts' );
 		wp_admin_app_add_templates_page();
 		remove_theme_support( 'block-template-parts' );
-		$this->assertSame( 'Template Parts', wp_get_admin_app_pages()['templates']['title'] );
+		$this->assertSame( 'Template parts', wp_get_admin_app_pages()['templates']['title'] );
 		$this->assertSame( 'wp_template_part', wp_admin_app_get_template_type() );
 	}
 

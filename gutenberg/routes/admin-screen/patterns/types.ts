@@ -106,7 +106,7 @@ export interface PatternsData extends ScreenData {
 	/** The URL of the list without any filters. */
 	url: string;
 	nonce: string;
-	labels: { add: string; notFound: string };
+	labels: { add: string; search: string; notFound: string };
 	/** The query arguments of the URL. */
 	search: {
 		s?: string;

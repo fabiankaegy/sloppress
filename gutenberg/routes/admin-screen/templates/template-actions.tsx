@@ -71,6 +71,7 @@ const getActionParts = (): Record< string, ActionParts< Template > > => ( {
  * @param actions     The actions of core that no plugin removed.
  * @param run         Runs an action, and shows the message.
  * @param onDuplicate Opens the dialog for a copy.
+ * @param onEdit      Opens the editor.
  */
 export function getTemplateActions(
 	actions: ListAction[],
@@ -80,10 +81,17 @@ export function getTemplateActions(
 		message: string,
 		value?: string
 	) => void,
-	onDuplicate: ( item: Template ) => void
+	onDuplicate: ( item: Template ) => void,
+	onEdit: ( item: Template ) => void
 ) {
 	const allParts = getActionParts();
-	return actions.flatMap(
+	// Most templates are files of the theme, which have no other action.
+	const edit: Action< Template > = {
+		id: 'edit-post',
+		label: __( 'Edit' ),
+		callback: ( [ item ] ) => onEdit( item ),
+	};
+	const others = actions.flatMap(
 		( { id, label, supportsBulk } ): Action< Template >[] => {
 			const base = {
 				id,
@@ -142,4 +150,5 @@ export function getTemplateActions(
 			];
 		}
 	);
+	return [ edit, ...others ];
 }

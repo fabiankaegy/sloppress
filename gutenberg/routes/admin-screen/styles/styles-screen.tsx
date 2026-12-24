@@ -39,7 +39,7 @@ const getSections = () => ( {
 	'/background': { label: __( 'Background' ), icon: background },
 	'/shadows': { label: __( 'Shadows' ), icon: shadow },
 	'/layout': { label: __( 'Layout' ), icon: layout },
-	'/blocks': { label: __( 'Blocks & Elements' ), icon: blockDefault },
+	'/blocks': { label: __( 'Blocks and elements' ), icon: blockDefault },
 	'/revisions': { label: __( 'Revisions' ), icon: backup },
 	'/css': { label: __( 'Additional CSS' ), icon: code },
 } );
@@ -271,7 +271,9 @@ export function StylesScreen( {
 		} );
 		actions.push( {
 			id: 'activate',
-			label: state?.isDirty ? __( 'Activate & Save' ) : __( 'Activate' ),
+			label: state?.isDirty
+				? __( 'Activate and save' )
+				: __( 'Activate' ),
 			isPrimary: true,
 			variant: 'primary',
 			disabled: ! state || admin.isChanging,

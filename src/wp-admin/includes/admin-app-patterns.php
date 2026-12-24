@@ -140,7 +140,8 @@ function wp_admin_app_get_patterns_screen() {
 		'url'            => wp_admin_app_get_patterns_url(),
 		'nonce'          => wp_create_nonce( 'admin-app-posts-wp_block' ),
 		'labels'         => array(
-			'add'      => $type->labels->add_new_item,
+			'add'      => __( 'Add pattern' ),
+			'search'   => __( 'Search patterns' ),
 			'notFound' => $type->labels->not_found,
 		),
 		'search'         => (object) $search,

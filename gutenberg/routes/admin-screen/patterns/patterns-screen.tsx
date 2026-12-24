@@ -482,7 +482,7 @@ export function PatternsScreen( {
 								{ value: 'user', label: __( 'User' ) },
 								{
 									value: 'theme',
-									label: __( 'Theme & Plugins' ),
+									label: __( 'Theme and plugins' ),
 								},
 								{
 									value: 'directory',
@@ -904,6 +904,7 @@ export function PatternsScreen( {
 					}
 					isItemClickable={ () => true }
 					renderItemLink={ renderItemLink }
+					searchLabel={ labels.search }
 					empty={ empty }
 				/>
 			</CellsContext.Provider>

@@ -83,7 +83,7 @@ export interface TemplatesData extends ScreenData {
 	/** The URL of the list without any filters. */
 	url: string;
 	nonce: string;
-	labels: { add: string; notFound: string };
+	labels: { add: string; search: string; notFound: string };
 	/** The query arguments of the URL. */
 	search: { s?: string; paged?: string; area?: string; author?: string };
 	defaultView: View;

@@ -107,7 +107,11 @@ const DescriptionCell = ( { item }: { item: Template } ) =>
 function PreviewCell( { item }: { item: Template } ) {
 	const { isGrid, hasAreas } = useContext( CellsContext );
 	return (
-		<TemplatePreview item={ item } isContentSize={ isGrid && hasAreas } />
+		<TemplatePreview
+			item={ item }
+			isContentSize={ isGrid && hasAreas }
+			isCard={ isGrid }
+		/>
 	);
 }
 
@@ -153,7 +157,7 @@ function getFields( { fields, items, areas, groups }: TemplatesData ) {
 			? [
 					{
 						id: 'group',
-						label: __( 'For' ),
+						label: __( 'Group' ),
 						// The label is what groups in a list show.
 						getValue: ( { item }: { item: Template } ) =>
 							groups.find( ( { name } ) => name === item.group )
@@ -165,7 +169,7 @@ function getFields( { fields, items, areas, groups }: TemplatesData ) {
 							value: label,
 							label,
 						} ) ),
-						filterBy: { operators: [ 'isAny' ] },
+						filterBy: { operators: [ 'isAny' ], isPrimary: true },
 					},
 					{
 						id: 'slug',
@@ -305,7 +309,8 @@ export function TemplatesScreen( {
 				return { message };
 			} );
 		},
-		( original ) => setDialog( { original } )
+		( original ) => setDialog( { original } ),
+		( { id } ) => void navigate( getEditUrl( postType, id ) )
 	);
 
 	const create = async (
@@ -398,6 +403,7 @@ export function TemplatesScreen( {
 					}
 					isItemClickable={ () => true }
 					renderItemLink={ renderItemLink }
+					searchLabel={ labels.search }
 					empty={ labels.notFound }
 				/>
 			</CellsContext.Provider>
