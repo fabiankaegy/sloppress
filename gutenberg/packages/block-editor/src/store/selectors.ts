@@ -57,6 +57,12 @@ import {
 	DEFAULT_BLOCK_STYLE_STATE,
 	getStyleStateViewport,
 } from './private-selectors';
+import {
+	acceptsContentItem,
+	acceptsLayoutBlock,
+	canArrangeBlock,
+	isWithinOpenPattern,
+} from './content-areas';
 import type {
 	InserterItem,
 	InserterVariation,
@@ -1898,7 +1904,11 @@ const canInsertBlockTypeUnmemoized = (
 	// It shouldn't be possible to insert inside a section block unless in
 	// some cases when the block is a content block.
 	const isContentRoleBlock = isContentBlock( blockName );
-	if ( isWithinSection && ! isContentRoleBlock ) {
+	if (
+		isWithinSection &&
+		! isContentRoleBlock &&
+		! acceptsLayoutBlock( state, blockName!, rootClientId )
+	) {
 		return false;
 	}
 
@@ -2160,6 +2170,9 @@ export function canRemoveBlock( state: State, clientId: string, removed = 1 ) {
 		: getParentSectionBlock( state, rootClientId! );
 	const isWithinSection =
 		!! sectionClientId && ! getPatternSlot( state, rootClientId! );
+	if ( isWithinSection && isWithinOpenPattern( state, rootClientId! ) ) {
+		return canArrangeBlock( state, clientId );
+	}
 	const isContentRoleBlock = isContentBlock(
 		getBlockName( state, clientId )
 	);
@@ -2274,6 +2287,9 @@ export function canMoveBlock( state: State, clientId: string ) {
 	}
 
 	const isBlockWithinSection = !! getParentSectionBlock( state, clientId );
+	if ( isBlockWithinSection && isWithinOpenPattern( state, rootClientId! ) ) {
+		return canArrangeBlock( state, clientId );
+	}
 	const isContentRoleBlock = isContentBlock(
 		getBlockName( state, clientId )
 	);
@@ -2822,6 +2838,19 @@ export const getInserterItems = createRegistrySelector( ( select ) =>
 			}
 
 			let blockTypeInserterItems = getBlockTypeInserterItems( state );
+
+			// People add another item by copying one. An empty container would
+			// not have the design of the others.
+			if (
+				rootClientId &&
+				( isSectionBlock( state, rootClientId ) ||
+					getParentSectionBlock( state, rootClientId ) )
+			) {
+				blockTypeInserterItems = blockTypeInserterItems.filter(
+					( { name } ) =>
+						! acceptsContentItem( state, name, rootClientId )
+				);
+			}
 
 			if ( options[ isFiltered ] !== false ) {
 				blockTypeInserterItems = blockTypeInserterItems.filter(
@@ -3707,15 +3736,18 @@ export function __unstableHasActiveBlockOverlayActive(
 	// selected (and doesn't contain a selected child). The same behavior is
 	// also enabled in all modes for blocks that have controlled children
 	// (reusable block, template part, navigation), unless explicitly disabled
-	// with `supports.__experimentalDisableBlockOverlay`.
+	// with `supports.__experimentalDisableBlockOverlay`. When people only edit
+	// content, it is not: the first click puts the cursor in the text.
 	const blockSupportDisable = hasBlockSupport(
 		getBlockName( state, clientId )!,
 		'__experimentalDisableBlockOverlay',
 		false
 	);
-	const shouldEnableIfUnselected = blockSupportDisable
-		? false
-		: areInnerBlocksControlled( state, clientId );
+	const shouldEnableIfUnselected =
+		blockSupportDisable ||
+		! getSettings( state ).disableContentOnlyForUnsyncedPatterns
+			? false
+			: areInnerBlocksControlled( state, clientId );
 
 	return (
 		shouldEnableIfUnselected &&

@@ -7,12 +7,17 @@ test.describe( 'Template Part', () => {
 		await requestUtils.deleteAllTemplates( 'wp_template_part' );
 	} );
 
+	test.beforeEach( async ( { requestUtils } ) => {
+		await requestUtils.resetPreferences();
+	} );
+
 	test.afterEach( async ( { requestUtils } ) => {
 		await requestUtils.deleteAllTemplates( 'wp_template' );
 		await requestUtils.deleteAllTemplates( 'wp_template_part' );
 	} );
 
 	test.afterAll( async ( { requestUtils } ) => {
+		await requestUtils.resetPreferences();
 		await requestUtils.activateTheme( 'twentytwentyone' );
 	} );
 
@@ -454,10 +459,8 @@ test.describe( 'Template Part', () => {
 		await pageUtils.pressKeys( 'primary+k' );
 		await page
 			.getByRole( 'combobox', { name: 'Search commands and settings' } )
-			.fill( 'editing all patterns' );
-		await page
-			.getByRole( 'option', { name: 'Enable editing all patterns' } )
-			.click();
+			.fill( 'design mode' );
+		await page.getByRole( 'option', { name: 'Switch to Design' } ).click();
 		await editor.insertBlock( {
 			name: 'core/template-part',
 			attributes: { slug: 'import-target', theme: 'emptytheme' },

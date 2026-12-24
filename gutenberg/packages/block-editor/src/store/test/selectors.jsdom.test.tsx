@@ -5008,8 +5008,8 @@ describe( 'selectors', () => {
 					blockEditingModes: new Map(),
 				},
 				blockListSettings: new Map( [
-					[ 'section', {} ],
-					[ 'container', {} ],
+					[ 'section', { templateLock: 'contentOnly' } ],
+					[ 'container', { templateLock: 'contentOnly' } ],
 				] ),
 				settings: {
 					[ sectionRootClientIdKey ]: '',
@@ -5265,7 +5265,7 @@ describe( 'selectors', () => {
 			expect( canMoveBlock( state, 'child' ) ).toBe( true );
 		} );
 
-		it( 'prevents moving within a contentOnly container inside a section', () => {
+		it( 'prevents moving within a contentOnly container inside a locked section', () => {
 			// When the parent is within a section and has contentOnly
 			// editing mode, blocks in a non-insertable container
 			// cannot be moved.
@@ -5304,9 +5304,10 @@ describe( 'selectors', () => {
 					] ),
 					blockEditingModes: new Map(),
 				},
+				// Without a lock, the containers of a pattern are open.
 				blockListSettings: new Map( [
-					[ 'section', {} ],
-					[ 'container', {} ],
+					[ 'section', { templateLock: 'contentOnly' } ],
+					[ 'container', { templateLock: 'contentOnly' } ],
 				] ),
 				settings: {
 					[ sectionRootClientIdKey ]: '',

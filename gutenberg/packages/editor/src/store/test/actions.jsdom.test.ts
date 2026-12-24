@@ -82,6 +82,98 @@ const getMethod = ( options: {
 } ) => options.headers?.[ 'X-HTTP-Method-Override' ] || options.method || 'GET';
 
 describe( 'Post actions', () => {
+	describe( 'switchEditingView', () => {
+		function setup( settings: Record< string, unknown > = {} ) {
+			const registry = createRegistryWithStores();
+			registry.dispatch( editorStore ).updateEditorSettings( settings );
+			const { getEditingMode, canSwitchEditingMode } = unlock(
+				registry.select( editorStore )
+			);
+			const { switchEditingView } = unlock(
+				registry.dispatch( editorStore )
+			);
+			return { getEditingMode, canSwitchEditingMode, switchEditingView };
+		}
+
+		it( 'starts in Write mode, and remembers the choice', () => {
+			const { getEditingMode, switchEditingView } = setup();
+			expect( getEditingMode() ).toBe( 'write' );
+			switchEditingView( 'design' );
+			expect( getEditingMode() ).toBe( 'design' );
+			switchEditingView( 'write' );
+			expect( getEditingMode() ).toBe( 'write' );
+		} );
+
+		it( 'starts in the mode of the site', () => {
+			const { getEditingMode, switchEditingView } = setup( {
+				defaultEditingMode: 'design',
+			} );
+			expect( getEditingMode() ).toBe( 'design' );
+			switchEditingView( 'write' );
+			expect( getEditingMode() ).toBe( 'write' );
+		} );
+
+		it( 'stays in the mode of the site when it cannot be switched', () => {
+			const { getEditingMode, canSwitchEditingMode, switchEditingView } =
+				setup( { canSwitchEditingMode: false } );
+			switchEditingView( 'design' );
+			expect( canSwitchEditingMode() ).toBe( false );
+			expect( getEditingMode() ).toBe( 'write' );
+		} );
+
+		it( 'has no modes when the site opted out of content-only patterns', () => {
+			const { getEditingMode, canSwitchEditingMode } = setup( {
+				disableContentOnlyForUnsyncedPatterns: true,
+			} );
+			expect( canSwitchEditingMode() ).toBe( false );
+			expect( getEditingMode() ).toBe( 'design' );
+		} );
+
+		it( 'switches to a registered view, and back to a mode', () => {
+			const registry = createRegistryWithStores();
+			const { registerEditingView, switchEditingView } = unlock(
+				registry.dispatch( editorStore )
+			);
+			const { getEditingMode } = unlock( registry.select( editorStore ) );
+			const { getEditorMode } = registry.select( editorStore );
+			registerEditingView( {
+				name: 'fields',
+				label: 'Fields',
+				description: 'Fill in the fields.',
+				icon: null,
+			} );
+
+			switchEditingView( 'fields' );
+			expect( getEditorMode() ).toBe( 'fields' );
+			expect( getEditingMode() ).toBe( 'write' );
+
+			switchEditingView( 'design' );
+			expect( getEditorMode() ).toBe( 'visual' );
+			expect( getEditingMode() ).toBe( 'design' );
+		} );
+
+		it( 'goes back from a view when the mode cannot be switched', () => {
+			const registry = createRegistryWithStores();
+			const { registerEditingView, switchEditingView } = unlock(
+				registry.dispatch( editorStore )
+			);
+			const { getEditorMode } = registry.select( editorStore );
+			registry
+				.dispatch( editorStore )
+				.updateEditorSettings( { canSwitchEditingMode: false } );
+			registerEditingView( {
+				name: 'fields',
+				label: 'Fields',
+				description: 'Fill in the fields.',
+				icon: null,
+			} );
+
+			switchEditingView( 'fields' );
+			switchEditingView( 'write' );
+			expect( getEditorMode() ).toBe( 'visual' );
+		} );
+	} );
+
 	describe( 'setCanvasWidth', () => {
 		it( 'syncs the viewport style state while Responsive editing is enabled', () => {
 			const registry = createRegistryWithStores();
