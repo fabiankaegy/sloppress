@@ -61,18 +61,19 @@ function getContentRect( doc: Document ) {
  * Finds the size of a page that shows a template part as large as possible. What is narrow gets a
  * narrow page, and is in the middle of it.
  *
- * @param frame The frame with the page.
+ * @param frame      The frame with the page.
+ * @param knownWidth The width of the page, if it is known. Then this only finds the height.
  */
-function fitPage( frame: HTMLIFrameElement ): Size | null {
+function fitPage( frame: HTMLIFrameElement, knownWidth?: number ): Size | null {
 	const doc = frame.contentDocument;
 	const content = doc?.querySelector( '.wp-site-blocks' );
 	if ( ! doc || ! content ) {
 		return null;
 	}
-	frame.style.setProperty( '--width', `${ WIDTH }px` );
+	let width = knownWidth ?? WIDTH;
+	frame.style.setProperty( '--width', `${ width }px` );
 	doc.body.style.translate = '';
-	let width = WIDTH;
-	const rect = getContentRect( doc );
+	const rect = knownWidth ? null : getContentRect( doc );
 	if ( rect && rect.width < WIDTH / 2 ) {
 		width = Math.max(
 			Math.ceil( rect.width ) + 2 * NARROW_PADDING,
@@ -99,22 +100,31 @@ function fitPage( frame: HTMLIFrameElement ): Size | null {
  * @param props
  * @param props.item          The template.
  * @param props.isContentSize Whether the preview is as high as the template, up to a limit.
+ * @param props.size          The size of the page, when that is known before it loads. The preview keeps it then.
  */
 export function TemplatePreview( {
 	item: { preview, title },
 	isContentSize = false,
+	size: knownSize,
 }: {
-	item: Template;
+	item: Pick< Template, 'preview' | 'title' >;
 	isContentSize?: boolean;
+	size?: Size;
 } ) {
-	const [ size, setSize ] = useState( () => sizes.get( preview ) );
+	const [ size, setSize ] = useState< Size | undefined >(
+		() => sizes.get( preview ) ?? knownSize
+	);
 	const onLoad = ( {
 		currentTarget: frame,
 	}: SyntheticEvent< HTMLIFrameElement > ) => {
 		const update = () => {
-			const newSize = fitPage( frame );
-			if ( newSize ) {
-				sizes.set( preview, newSize );
+			const newSize = fitPage( frame, knownSize?.width );
+			if ( ! newSize ) {
+				return;
+			}
+			sizes.set( preview, newSize );
+			// Other cards would move. A known size only changes the next time.
+			if ( ! knownSize ) {
 				setSize( newSize );
 			}
 		};

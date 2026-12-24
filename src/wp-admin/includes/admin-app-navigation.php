@@ -27,8 +27,8 @@ function wp_admin_app_add_navigation_page() {
 			'parent'     => 'themes.php',
 			'title'      => __( 'Navigation' ),
 			'capability' => 'edit_theme_options',
-			// After "Templates".
-			'position'   => 5,
+			// After "Templates" and "Patterns".
+			'position'   => 6,
 			'data'       => 'wp_admin_app_get_navigation_screen',
 		)
 	);

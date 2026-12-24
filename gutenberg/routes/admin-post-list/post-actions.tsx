@@ -13,6 +13,8 @@ export interface ActionParts< T = Item > {
 	/** What to confirm before the action runs. */
 	getQuestion?: ( items: T[] ) => string;
 	submitLabel?: string;
+	/** Whether it deletes something for good. */
+	isDestructive?: boolean;
 	/** The input for the new value. */
 	input?: {
 		label: string;
@@ -168,7 +170,7 @@ export function ActionForm< T >( {
 	parts: Omit< ActionParts< T >, 'getMessage' >;
 	run: ( items: T[], value?: string ) => void;
 } ) {
-	const { getQuestion, input, submitLabel } = parts;
+	const { getQuestion, input, submitLabel, isDestructive } = parts;
 	const [ value, setValue ] = useState(
 		() => input?.getValue( items[ 0 ] ) ?? ''
 	);
@@ -205,6 +207,7 @@ export function ActionForm< T >( {
 					<WCButton
 						__next40pxDefaultSize
 						variant="primary"
+						isDestructive={ isDestructive }
 						type="submit"
 					>
 						{ submitLabel ?? __( 'Save' ) }
