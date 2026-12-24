@@ -317,8 +317,10 @@ test.describe( 'Dashboard in the admin app', () => {
 	test( 'saves a draft with paragraphs', async ( { requestUtils } ) => {
 		const widget = card( page, 'Quick Draft' );
 		const title = `Draft ${ randomUUID() }`;
+		// Browsers refuse requests of this size when they should outlive the page.
+		const long = 'Two '.repeat( 20000 ).trim();
 		await widget.getByLabel( 'Title' ).fill( title );
-		await widget.getByLabel( 'Content' ).fill( 'One <b>\n\nTwo' );
+		await widget.getByLabel( 'Content' ).fill( `One <b>\n\n${ long }` );
 		await widget.getByRole( 'button', { name: 'Save Draft' } ).click();
 		await expect( widget.getByLabel( 'Title' ) ).toHaveValue( '' );
 		await expect( widget.getByLabel( 'Title' ) ).toBeFocused();
@@ -333,7 +335,7 @@ test.describe( 'Dashboard in the admin app', () => {
 			params: { context: 'edit' },
 		} );
 		expect( content.raw ).toBe(
-			'<!-- wp:paragraph -->\n<p>One &lt;b&gt;</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>Two</p>\n<!-- /wp:paragraph -->'
+			`<!-- wp:paragraph -->\n<p>One &lt;b&gt;</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>${ long }</p>\n<!-- /wp:paragraph -->`
 		);
 	} );
 

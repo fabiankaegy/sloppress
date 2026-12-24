@@ -1,6 +1,6 @@
 import apiFetch from '@wordpress/api-fetch';
 import { __ } from '@wordpress/i18n';
-import { RequestError } from '@wordpress/routes-admin-app';
+import { canOutlivePage, RequestError } from '@wordpress/routes-admin-app';
 import type { Draft } from './types';
 
 /** The drafts that show, and one more to know that there are others. */
@@ -47,12 +47,13 @@ export async function saveDraft(
 	title: string,
 	text: string
 ): Promise< Draft > {
+	const data = { status: 'draft', title, content: getBlocks( text ) };
 	try {
 		const { id } = await apiFetch< { id: number } >( {
 			path: '/wp/v2/posts',
 			method: 'POST',
-			data: { status: 'draft', title, content: getBlocks( text ) },
-			keepalive: true,
+			data,
+			keepalive: canOutlivePage( JSON.stringify( data ) ),
 		} );
 		return { ...draft, id, href: `post.php?post=${ id }&action=edit` };
 	} catch ( error ) {
