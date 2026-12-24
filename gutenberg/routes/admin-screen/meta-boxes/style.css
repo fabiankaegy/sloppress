@@ -17,15 +17,6 @@
 			margin: 0;
 			text-align: center;
 		}
-
-		.button-primary[aria-disabled="true"],
-		.button-primary[aria-disabled="true"]:is(:hover, :active) {
-			border-color: var(--wp-admin-theme-color);
-			/* The look of a disabled button in the components of WordPress. */
-			background: var(--wp-admin-theme-color) !important;
-			color: rgba(255, 255, 255, 0.4) !important;
-			cursor: default;
-		}
 	}
 }
 

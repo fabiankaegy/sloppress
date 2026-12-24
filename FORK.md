@@ -740,6 +740,8 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 - `src/wp-includes/admin-design.php`: the stylesheets, the colors and the two schemes.
 - `src/wp-includes/css/admin-bar-design.css`: the toolbar. Some rules are for the items of WooCommerce and Yoast SEO, which draw their own boxes.
 - `src/wp-admin/css/admin-classes.css`: the classes of core, such as `.button`, `.notice` and `.form-table`, with the values of the components, also on the screens of plugins. It has the selectors of core, no layout and no `!important`, and is printed between core and plugins. So a plugin with its own design keeps it. When upstream changes one of its values to a token, delete it here.
+- The seven text styles, such as `--wp-admin-text-label`, are at the start of `admin-classes.css`.
+- `gutenberg/tools/stylelint/admin-app.js`: the rules that keep it one design. The CSS of the app can only use the variables of the design system, and the text styles. `gutenberg/.stylelintrc.mjs` loads them. `gutenberg/test/integration/admin-app-design.test.js` does the same for headers and lists. The guide is `README.md` in `gutenberg/routes/admin-screen/`.
 - `src/wp-admin/css/admin-design.css`: the menu, and what every screen of the app has. It changes the look of the Gutenberg packages from here, so that the packages stay the same as upstream.
 - `gutenberg/packages/boot/src/components/root/_layout.module.scss`: the backdrop.
 - `gutenberg/routes/admin-app/panel.tsx` and the styles next to it: the panels. The header is in `screen.tsx`.

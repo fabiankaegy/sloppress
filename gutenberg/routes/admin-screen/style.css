@@ -62,8 +62,7 @@
 
 .admin-app__title-detail {
 	color: var(--wpds-color-foreground-content-neutral-weak);
-	font-size: var(--wpds-typography-font-size-sm);
-	font-weight: var(--wpds-typography-font-weight-default);
+	font: var(--wp-admin-text-small);
 }
 
 .admin-app__image {
@@ -336,9 +335,7 @@
 .admin-app__section-about :is(h2, h3) {
 	margin: 0;
 	padding: 0;
-	font-size: var(--wpds-typography-font-size-lg);
-	font-weight: var(--wpds-typography-font-weight-emphasis);
-	line-height: var(--wpds-typography-line-height-sm);
+	font: var(--wp-admin-text-section);
 }
 
 .admin-app__section-about p {
@@ -412,9 +409,7 @@
 .admin-app__section-fields .form-table > tbody > tr > th,
 .admin-app__side .form-field > label {
 	color: var(--wpds-color-foreground-content-neutral);
-	font-size: var(--wpds-typography-font-size-md);
-	font-weight: 500;
-	line-height: var(--wpds-typography-line-height-sm);
+	font: var(--wp-admin-text-label);
 }
 
 .admin-app__section-fields .form-table > tbody > tr > th:not(:empty, .screen-reader-text) {
@@ -465,9 +460,8 @@
 .admin-app__side .form-field p {
 	margin: var(--wpds-dimension-gap-sm) 0 0;
 	color: var(--wpds-color-foreground-content-neutral-weak);
-	font-size: var(--wpds-typography-font-size-sm);
+	font: var(--wp-admin-text-small);
 	font-style: normal;
-	line-height: var(--wpds-typography-line-height-sm);
 }
 
 .admin-app .admin-app__section-fields td .admin-app__toggle-label {
@@ -475,12 +469,12 @@
 	gap: var(--wpds-dimension-gap-sm);
 	align-items: center;
 	padding: 0;
-	font-weight: 400;
+	font-weight: var(--wpds-typography-font-weight-default);
 }
 
 .admin-app .admin-app__section-fields td:has(.admin-app__toggle) :is(.description, .admin-app__toggle-label ~ a) {
 	margin-block-start: var(--wpds-dimension-gap-xs);
-	padding-inline-start: calc(32px + var(--wpds-dimension-gap-sm));
+	padding-inline-start: calc(var(--wpds-dimension-size-md) + var(--wpds-dimension-gap-sm));
 }
 
 .admin-app__section-fields .available-structure-tags ul {
@@ -514,7 +508,7 @@
 	margin: 0;
 	padding: 0;
 	border: 1px solid var(--wpds-color-foreground-content-neutral-weak);
-	border-radius: 8px;
+	border-radius: var(--wpds-border-radius-lg);
 	background: transparent;
 	box-shadow: none;
 	transition: background-color 0.1s, border-color 0.1s;
@@ -538,7 +532,7 @@
 }
 
 .admin-app input.admin-app__toggle[type="checkbox"]:checked::before {
-	background: #fff;
+	background: var(--wpds-color-background-surface-neutral-strong);
 	transform: translateX(16px);
 }
 

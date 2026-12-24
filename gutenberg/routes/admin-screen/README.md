@@ -1,4 +1,4 @@
-# Add a screen to the admin app
+# How a screen of the admin is built
 
 Every new screen of the admin is one of this app. PHP renders it with React, so the first HTML has the content. In the browser, React continues with it, and other screens open without a page load. A test fails when new code in WordPress uses `admin-header.php`, `add_settings_field()`, `WP_List_Table` or `.form-table`. Plugins can use all of these as before.
 
@@ -78,7 +78,7 @@ const [ isOpen, setIsOpen ] = useState( false );
 ```
 
 - **`isOpen` is for narrow windows.** Without room for all panels, the last one that is open shows alone, with a button to go back that calls `onClose`. With room, all of them show. The styles decide that, not JavaScript, so it is right in the first HTML. Do the same for anything that is only for one of the two cases: the class `admin-app__only-narrow` hides an element when there is room.
-- **The way in:** When nothing in the first panel opens the other one, give `actions` a button with `opensPanel: true`. It only shows when the panel has no room, like "Add Category" on a phone.
+- **The way in:** When nothing in the first panel opens the other one, give `actions` a button with `opensPanel: true`. It only shows when the panel has no room, like "Add category" on a phone.
 - **`canClose`** is for a panel that people open and close, such as the details of a file. It also goes away when there is room, and has a button for that. Leave it in `panels` with `isOpen={ false }`, so that the focus can go back to where it was. Escape closes it too.
 - **`isEmpty`** says that an open panel only has a hint, such as "Click a file to see its details". Without room for two panels, the first one shows then, and not the hint.
 - **`width`:** `list` (320 to 420 pixels) for a list with a preview, `navigation` (300 to 340) for a tree, and `details` (356) for a few fields next to a wide list. The default is the rest of the room. The one of the first panel is a prop of `AdminScreen`.
@@ -88,6 +88,41 @@ const [ isOpen, setIsOpen ] = useState( false );
 `panels` can come and go. The content keeps its state.
 
 The first render has to be the same on the server and in the browser. So do not read `window`, the time or a random number while rendering.
+
+### Design
+
+All screens are one design, so a screen never needs its own version of something. When a part is missing here, add it to `../admin-app/`, and use it on the other screens too.
+
+- **One edge:** The title, the tabs, the search and the first column start 24 pixels from the edge of the panel. The parts do that on their own, so do not add a margin around them.
+- **Text** has seven styles. Use `font: var(--wp-admin-text-label)`, and not a size or a weight:
+
+  | Style | For |
+  | --- | --- |
+  | `title` | The title of a screen. `AdminScreen` has it. |
+  | `section` | The title of a section |
+  | `heading` | The title of a card or a group of fields |
+  | `label` | The name of a field, an item of a list, a tab |
+  | `body` | Everything else |
+  | `small` | What explains something else |
+  | `code` | Code and keys |
+
+- **Colors, spaces and corners** are `--wpds-*` variables. Red is only for what is broken, or what deletes something.
+- **Buttons:** One is `primary`, the one that most people came for. What saves is at the end of the footer, and what deletes is at its start.
+- **What is special about an item** is a `Badge` from `@wordpress/ui`, or the class `admin-app__badge` in markup from PHP.
+- **Take away first:** No help that repeats a label, no control that has nothing to work on, and no second title.
+
+Look at the screen when it is empty, when nothing matches, with one item and with a thousand, on a phone, at 200 % zoom, in a right-to-left language, and with texts that are 40 % longer, like German.
+
+### Words
+
+- Sentence case: "Add category", also for titles and buttons. Names stay as they are, such as Site Health.
+- One word for each action: "Add", "Save", "Move to trash", "Restore", "Delete permanently", "Empty trash". "Delete" is for what has no trash, and "Remove" for what still exists somewhere else.
+- A title says what is there, such as "Users" or "Edit category". It does not repeat the menu above it: "General", and not "General settings".
+- Labels that WordPress prints go through `wp_admin_app_get_label()`. The rest is in the [copy guide](../../docs/contributors/documentation/copy-guide.md).
+
+### What a check finds
+
+`npm run lint:css` fails for a color, a space of more than 2 pixels, a corner or a text that is not from the design system. The rules are in `tools/stylelint/admin-app.js`. For an exception, put the reason next to it: `/* stylelint-disable-next-line color-no-hex -- It is on top of a picture. */`. `test/integration/admin-app-design.test.js` fails for a screen with its own header or its own `DataViews`.
 
 ## 3. Change something
 

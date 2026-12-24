@@ -11,6 +11,26 @@
  *   what overrides core also overrides this, and a plugin with its own design keeps it.
  */
 
+/*
+ * The text of the admin has seven styles. Use them with `font`, for example
+ * `font: var(--wp-admin-text-label)`.
+ */
+:root {
+	/* The title of a screen. It is a little higher than the buttons next to it. */
+	--wp-admin-title-height: 36px;
+	--wp-admin-text-title: var(--wpds-typography-font-weight-emphasis) var(--wpds-typography-font-size-xl) / var(--wp-admin-title-height) var(--wpds-typography-font-family-heading);
+	/* The title of a section of a screen. */
+	--wp-admin-text-section: var(--wpds-typography-font-weight-emphasis) var(--wpds-typography-font-size-lg) / var(--wpds-typography-line-height-sm) var(--wpds-typography-font-family-heading);
+	/* The title of something small, such as a card or a group of fields. */
+	--wp-admin-text-heading: var(--wpds-typography-font-weight-emphasis) var(--wpds-typography-font-size-md) / var(--wpds-typography-line-height-sm) var(--wpds-typography-font-family-heading);
+	/* The name of a field, an item of a list or a tab. */
+	--wp-admin-text-label: 500 var(--wpds-typography-font-size-md) / var(--wpds-typography-line-height-sm) var(--wpds-typography-font-family-body);
+	--wp-admin-text-body: var(--wpds-typography-font-weight-default) var(--wpds-typography-font-size-md) / var(--wpds-typography-line-height-sm) var(--wpds-typography-font-family-body);
+	/* What explains something else. */
+	--wp-admin-text-small: var(--wpds-typography-font-weight-default) var(--wpds-typography-font-size-sm) / var(--wpds-typography-line-height-sm) var(--wpds-typography-font-family-body);
+	--wp-admin-text-code: var(--wpds-typography-font-weight-default) var(--wpds-typography-font-size-md) / var(--wpds-typography-line-height-sm) var(--wpds-typography-font-family-mono);
+}
+
 /* Text. */
 
 body,

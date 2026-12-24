@@ -44,11 +44,11 @@
 	flex-shrink: 0;
 	fill: currentColor;
 	/* The icons have empty edges. */
-	margin-inline: -4px;
+	margin-inline: calc(-1 * var(--wpds-dimension-gap-xs));
 }
 
 .admin-post-list__avatar {
-	margin-block: calc((1lh - 16px) / 2);
+	margin-block: calc((1lh - var(--wpds-dimension-size-2xs)) / 2);
 	border-radius: 50%;
 }
 
