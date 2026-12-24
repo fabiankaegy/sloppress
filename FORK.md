@@ -798,6 +798,28 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminNavigation.php`, `tests/e2e/specs/admin-navigation.test.js` with the example plugin `tests/e2e/assets/admin-navigation.php`, and `gutenberg/routes/admin-app/test/admin-menu.jsdom.test.ts`.
 
+### Notifications
+
+**Intent:** The notices of plugins and themes do not push the screen down. They are in a tray at the bell in the toolbar, without a change to the plugin. Before, 16 plugins took 340 to 690 pixels above the content of every screen, with notices that were not about it.
+
+**The rule:** A notice stays on the page when it is new right after the user did something, or on the plugin's own screen. Everything else is in the tray.
+
+**How it works:** `sort_hook()` runs before all others on the hooks for notices, and looks at what each callback prints. The file of the callback says which plugin it is from.
+
+- **What WordPress prints** stays on the page. So does what is hidden, because a script shows it when something happens, and what is not a complete element, because it can end in the next callback.
+- **"Right after"** is a request that sent a form, the screen that a request with a nonce redirects to (a cookie says so), or an address with one of `wp_removable_query_args()`. "New" means that the tray does not have it yet. A number in the text does not count.
+- **An error is never only in the tray:** One line on the page has the first one, until the user has opened the tray. After that, the same text does not come back.
+- **What the user has seen or closed** is in the user option `admin_notifications`, which is written when something is new, once when the tray opens, and when a notice closes. What someone closed in the tray stays closed, also when the plugin does not save it.
+- **The tray** is a `popover` of the browser, so it opens without JavaScript. It has the notices themselves, with their forms, nonces and scripts, and not copies. Their boxes, colors and logos do not show. The script counts, and reads out the problem.
+- **Only what this screen prints** is in the tray. Notices from other screens would have old nonces.
+- The filter `admin_notice_place` moves a notice. The filter `admin_notifications` turns the tray off. Without the app, there is none.
+
+**When syncing:** `common.js` moves all notices below the title, except the ones in the tray. The app replaces what is in the tray in `showScreen()`, together with the notices, and sends `wp-admin-screen-shown` after that.
+
+**Files:** `src/wp-admin/includes/admin-notifications.php` and `class-wp-admin-notifications.php`, `src/js/_enqueues/admin/admin-notifications.js` and `src/wp-admin/css/admin-notifications.css`. Small changes are in `common.js`, and in `screen-document.ts`, `screen-scripts.ts` and `style.css` in `gutenberg/routes/admin-app/`.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminNotifications.php`, `tests/e2e/specs/admin-notifications.test.js` with the example plugin `tests/e2e/assets/admin-notifications.php`, which also runs in Firefox and WebKit, and `gutenberg/routes/admin-app/test/screen-document.browser.test.ts`.
+
 ### DataViews and DataForm only render what changed
 
 **Intent:** Selecting, hovering, searching and typing in a large list or form stay fast. Each change is also an open Gutenberg pull request, and is its own commit here. When upstream merges one, take upstream's version.

@@ -73,6 +73,7 @@ require_once ABSPATH . 'wp-admin/includes/list-table.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-quick-edit.php';
 require_once ABSPATH . 'wp-admin/includes/admin-navigation.php';
+require_once ABSPATH . 'wp-admin/includes/admin-notifications.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-screens.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-pages.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-templates.php';
