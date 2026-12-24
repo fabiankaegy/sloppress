@@ -790,7 +790,7 @@ test.describe( 'React on the server', () => {
 		const setStatus = ( status ) => requestUtils.rest( { path: '/wp/v2/plugins/e2e-goats/e2e-goats', method: 'PUT', data: { status } } );
 		fs.rmSync( goats, { recursive: true, force: true } );
 		execFileSync( process.execPath, [ 'tools/slopfork/react/create.js', 'e2e-goats/card', '--dir', goats ], { cwd: rootDir } );
-		const watcher = spawn( 'npm', [ 'start' ], { cwd: goats } );
+		const watcher = spawn( 'npm', [ 'start' ], { cwd: goats, detached: true, stdio: [ 'ignore', 'pipe', 'inherit' ] } );
 		try {
 			await new Promise( ( resolve ) => watcher.stdout.on( 'data', ( data ) => String( data ).includes( 'Built' ) && resolve() ) );
 			await setStatus( 'active' );
@@ -825,8 +825,10 @@ test.describe( 'React on the server', () => {
 			expect( await response.text() ).not.toContain( 'reload.js' );
 			await visitor.close();
 		} finally {
-			watcher.kill( 'SIGINT' );
-			await new Promise( ( resolve ) => watcher.once( 'close', resolve ) );
+			// Like Ctrl+C in a terminal, this also reaches the processes that npm started. On Linux, the shell between npm and them does not pass it on.
+			const closed = new Promise( ( resolve ) => watcher.once( 'close', resolve ) );
+			process.kill( -watcher.pid, 'SIGINT' );
+			await closed;
 			await setStatus( 'inactive' );
 		}
 		expect( fs.readFileSync( path.join( goats, 'build/index.php' ), 'utf8' ) ).not.toContain( 'reload.js' );
