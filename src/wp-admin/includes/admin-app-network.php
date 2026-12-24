@@ -170,7 +170,7 @@ function wp_admin_app_get_network_list_config( $file ) {
 		case 'network/site-themes.php':
 			return array(
 				'description' => __( 'The themes that only this site can use. Those that are enabled for the network are not here.' ),
-				'views' => array(
+				'views'       => array(
 					'name'  => 'theme_status',
 					'label' => __( 'Status' ),
 				),
@@ -282,7 +282,7 @@ function wp_admin_app_prepare_network_user_row( $row, $element ) {
 		return $row;
 	}
 	// The status has the rest.
-	$row['detail'] = $user->user_login !== $row['title'] ? $user->user_login : '';
+	$row['detail']  = $user->user_login !== $row['title'] ? $user->user_login : '';
 	$is_super_admin = is_super_admin( $user->ID );
 	$row['id']      = (string) $user->ID;
 	$row['states']  = wp_admin_app_get_row_states(
@@ -720,7 +720,7 @@ function wp_admin_app_read_network_upgrade( $body ) {
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Only reads.
 	$is_running = 'upgrade' === ( $_GET['action'] ?? '' );
 	$count      = $is_running ? (int) ( $_GET['n'] ?? 0 ) : 0;
-	// phpcs:enable
+	// phpcs:enable WordPress.Security.NonceVerification.Recommended
 	if ( $is_running ) {
 		foreach ( $body->querySelectorAll( '.wrap > ul > li' ) as $site ) {
 			$sites[] = WP_Admin_App_Screen::get_text( $site );

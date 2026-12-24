@@ -67,14 +67,6 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @covers ::wp_get_admin_app_screens
-	 */
-	public function test_the_network_admin_only_has_the_dashboard_in_the_app() {
-		set_current_screen( 'users-network' );
-		$this->assertSame( array( 'index.php' ), array_keys( wp_get_admin_app_screens() ) );
-	}
-
-	/**
 	 * @covers ::wp_is_admin_app_screen
 	 * @covers ::wp_get_admin_app_screens
 	 */

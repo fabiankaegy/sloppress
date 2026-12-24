@@ -71,7 +71,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `ms-users.php` | no screen | Only redirects |
 | `my-sites.php` | open |  |
 | `nav-menus.php` | open |  |
-| `network.php` | open |  |
+| `network.php` | done | Only shows with `WP_ALLOW_MULTISITE` |
 | `options-connectors.php` | own app |  |
 | `options-discussion.php` | done |  |
 | `options-general.php` | done |  |
@@ -112,43 +112,43 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `widgets-form-blocks.php` | own app | The widgets as blocks. `widgets.php` loads it |
 | `widgets-form.php` | open | The classic widgets. `widgets.php` loads it |
 | `widgets.php` | no screen | Loads one of the two widget screens |
-| `network/about.php` | open |  |
+| `network/about.php` | done, release text |  |
 | `network/admin.php` | open | Loads WordPress. As `admin.php?page=`, it has the screens of plugins |
-| `network/contribute.php` | open |  |
-| `network/credits.php` | open |  |
+| `network/contribute.php` | done, release text |  |
+| `network/credits.php` | done, release text |  |
 | `network/edit.php` | no screen | Answers requests |
-| `network/freedoms.php` | open |  |
+| `network/freedoms.php` | done, release text |  |
 | `network/index.php` | done |  |
 | `network/menu.php` | no screen | Part of the screens |
-| `network/plugin-editor.php` | open |  |
-| `network/plugin-install.php` | open |  |
-| `network/plugins.php` | open |  |
-| `network/privacy.php` | open |  |
-| `network/profile.php` | open |  |
-| `network/settings.php` | open |  |
-| `network/setup.php` | open |  |
-| `network/site-info.php` | open |  |
-| `network/site-new.php` | open |  |
-| `network/site-settings.php` | open |  |
-| `network/site-themes.php` | open |  |
-| `network/site-users.php` | open |  |
-| `network/sites.php` | open |  |
-| `network/theme-editor.php` | open |  |
-| `network/theme-install.php` | open |  |
-| `network/themes.php` | open |  |
-| `network/update-core.php` | open |  |
-| `network/update.php` | open |  |
-| `network/upgrade.php` | open |  |
-| `network/user-edit.php` | open |  |
-| `network/user-new.php` | open |  |
-| `network/users.php` | open |  |
-| `user/about.php` | open |  |
+| `network/plugin-editor.php` | markup |  |
+| `network/plugin-install.php` | done |  |
+| `network/plugins.php` | done |  |
+| `network/privacy.php` | done, release text |  |
+| `network/profile.php` | done |  |
+| `network/settings.php` | done |  |
+| `network/setup.php` | done | Loads `network.php` |
+| `network/site-info.php` | done |  |
+| `network/site-new.php` | done |  |
+| `network/site-settings.php` | done |  |
+| `network/site-themes.php` | done |  |
+| `network/site-users.php` | done |  |
+| `network/sites.php` | done |  |
+| `network/theme-editor.php` | markup |  |
+| `network/theme-install.php` | markup |  |
+| `network/themes.php` | done |  |
+| `network/update-core.php` | markup |  |
+| `network/update.php` | markup |  |
+| `network/upgrade.php` | done | Updates the databases of a few sites after another |
+| `network/user-edit.php` | done |  |
+| `network/user-new.php` | done |  |
+| `network/users.php` | done |  |
+| `user/about.php` | done, release text |  |
 | `user/admin.php` | open | Loads WordPress. As `admin.php?page=`, it has the screens of plugins |
-| `user/contribute.php` | open |  |
-| `user/credits.php` | open |  |
-| `user/freedoms.php` | open |  |
+| `user/contribute.php` | done, release text |  |
+| `user/credits.php` | done, release text |  |
+| `user/freedoms.php` | done, release text |  |
 | `user/index.php` | done |  |
 | `user/menu.php` | no screen | Part of the screens |
-| `user/privacy.php` | open |  |
-| `user/profile.php` | open |  |
-| `user/user-edit.php` | open |  |
+| `user/privacy.php` | done, release text |  |
+| `user/profile.php` | done |  |
+| `user/user-edit.php` | done |  |

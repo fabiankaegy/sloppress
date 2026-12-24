@@ -61,6 +61,10 @@ class Tests_Admin_WpAdminAppTools extends WP_UnitTestCase {
 	 * @covers ::wp_admin_app_read_tools
 	 */
 	public function test_the_tools_are_the_items_of_the_menu() {
+		if ( is_multisite() ) {
+			// Only they can see the health of a site.
+			grant_super_admin( get_current_user_id() );
+		}
 		$GLOBALS['submenu'] = array(
 			'tools.php' => array(
 				array( 'Available Tools', 'edit_posts', 'tools.php' ),
@@ -281,6 +285,10 @@ class Tests_Admin_WpAdminAppTools extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A network does not have the sizes of its folders.
+	 *
+	 * @group ms-excluded
+	 *
 	 * @covers ::wp_admin_app_read_site_info
 	 */
 	public function test_the_details_about_the_site_are_groups_of_fields() {

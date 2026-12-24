@@ -429,7 +429,7 @@ export function useListActions( changedList: ChangedList ): Action< Row >[] {
 					>
 						{ confirm ? (
 							<>
-								<Text variant="heading-sm">
+								<Text variant="heading-md">
 									{ getNames( items ) }
 								</Text>
 								<Text>{ confirm }</Text>
