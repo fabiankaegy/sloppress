@@ -1,4 +1,5 @@
 import { Button as WCButton } from '@wordpress/components';
+import { useEvent } from '@wordpress/compose';
 import { RecordForm, useRecordForm } from '@wordpress/dataviews';
 import { useEffect, useMemo, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
@@ -9,6 +10,7 @@ import {
 	RequestError,
 	useFormFields,
 	type AdminScreenState,
+	type Message,
 } from '@wordpress/routes-admin-app';
 import { Badge, Notice } from '@wordpress/ui';
 import {
@@ -17,10 +19,14 @@ import {
 } from '../../packages/editor/src/components/post-record-form/utils';
 import { savePost as savePostOnly } from './actions';
 import { getPostField } from './fields';
-import type { PostFormData, SavedPost, Values } from './types';
+import type { PostBoxes, PostFormData, SavedPost, Values } from './types';
+import { usePostBoxes } from './use-post-boxes';
 import { usePostLock } from './use-post-lock';
 
 const LIVE_STATUSES = [ 'publish', 'private', 'future' ];
+
+/** The buttons have the IDs of the classic screen when there are boxes, because plugins look for them. */
+const BUTTON_IDS = { draft: 'save-post', main: 'publish' };
 
 /** A form shows one message at a time, so that a problem goes away with the next save. */
 const MESSAGE_TOPIC = 'post-form';
@@ -41,6 +47,8 @@ interface PostFormOptions extends Pick<
 	savePost?: typeof savePostOnly;
 	/** What a newer version of the screen has for the post. */
 	latest?: SavedPost;
+	/** What plugins add to the classic screen. */
+	boxes?: PostBoxes | null;
 	/** Whether someone is working in the form, so that others can not. */
 	isActive?: boolean;
 	/** Called in the transition of a save, before the server answers. */
@@ -106,6 +114,7 @@ function getSavedMessage(
  * @param options.showMessage Shows a message for a moment.
  * @param options.savePost    The server function that saves the post.
  * @param options.latest      What a newer version of the screen has for the post.
+ * @param options.boxes       What plugins add to the classic screen.
  * @param options.isActive    Whether someone is working in the form.
  * @param options.onSaving    Called in the transition of a save, before the server answers.
  * @param options.onSaved     Called after the server saved the post.
@@ -118,6 +127,7 @@ export function usePostForm(
 		showMessage,
 		savePost = savePostOnly,
 		latest = data.saved,
+		boxes,
 		isActive = true,
 		onSaving,
 		onSaved,
@@ -145,6 +155,10 @@ export function usePostForm(
 			setSaved( ( old ) => getNewer( old, current ) );
 			if ( isTakeOver ) {
 				setChanges( { unsaved: {}, saving: null } );
+				if ( boxes ) {
+					// The other person may have changed them, and only the server has their markup.
+					window.location.reload();
+				}
 			}
 		}
 	);
@@ -190,17 +204,44 @@ export function usePostForm(
 			} ) ),
 	} );
 
+	const postBoxes = usePostBoxes( boxes, {
+		formRef: formProps.formRef,
+		item,
+		isReadOnly,
+		isSaving: !! saving,
+		onSubmit( button ) {
+			if ( button?.id === BUTTON_IDS.draft ) {
+				save( draftStatus, true );
+			} else if ( button?.id === BUTTON_IDS.main ) {
+				save( mainStatus, false );
+			} else {
+				saveAsBefore();
+			}
+		},
+		onInvalid: () =>
+			showMessage( { content: getSaveError(), topic: MESSAGE_TOPIC } ),
+	} );
+
 	const hasChanges = Object.keys( unsaved ).length > 0;
-	const isUnsafe = ( hasChanges || !! saving ) && ! isReadOnly;
+	const onBeforeUnload = useEvent( ( event: Event ) => {
+		if (
+			! isReadOnly &&
+			! postBoxes?.isLeaving() &&
+			( hasChanges || saving || postBoxes?.hasChanges() )
+		) {
+			event.preventDefault();
+		}
+	} );
+	const canBeUnsafe =
+		( hasChanges || !! saving || !! postBoxes ) && ! isReadOnly;
 	useEffect( () => {
-		if ( ! isUnsafe ) {
+		if ( ! canBeUnsafe ) {
 			return;
 		}
-		const onBeforeUnload = ( event: Event ) => event.preventDefault();
 		window.addEventListener( 'beforeunload', onBeforeUnload );
 		return () =>
 			window.removeEventListener( 'beforeunload', onBeforeUnload );
-	}, [ isUnsafe ] );
+	}, [ canBeUnsafe, onBeforeUnload ] );
 
 	// Only a draft can be saved while required fields are empty.
 	const save = ( status: string, isDraft: boolean ) => {
@@ -208,17 +249,22 @@ export function usePostForm(
 			return;
 		}
 		if ( ! validate( { isDraft } ) ) {
+			postBoxes?.release();
 			showMessage( { content: getSaveError(), topic: MESSAGE_TOPIC } );
 			return;
 		}
 		const changes = { ...unsaved, status };
 		setChanges( { unsaved: {}, saving: changes } );
 		setErrors( undefined );
-		const restore = () =>
+		const sentBoxes = postBoxes?.read();
+		const restore = () => {
+			sentBoxes?.keep();
+			postBoxes?.release();
 			setChanges( ( { unsaved: newer } ) => ( {
 				unsaved: mergeValues( unsaved, newer ),
 				saving: null,
 			} ) );
+		};
 		change(
 			async () => {
 				const request = inOrder( () =>
@@ -256,10 +302,8 @@ export function usePostForm(
 						? getSaveError()
 						: result.error.message || __( 'Saving failed.' );
 				}
-				setChanges( ( old ) => ( { ...old, saving: null } ) );
-				setHasSaved( true );
 				const { link } = result.saved;
-				return {
+				const message: Message = {
 					content: getSavedMessage(
 						labels,
 						saved.isNew ? '' : saved.item.status,
@@ -269,6 +313,22 @@ export function usePostForm(
 					actions: link ? [ { label: labels.view, url: link } ] : [],
 					topic: MESSAGE_TOPIC,
 				};
+				if ( sentBoxes ) {
+					try {
+						// WordPress saves them for a post that it has. The page loads again after that.
+						return await sentBoxes.save(
+							message,
+							result.hasNewRevision
+						);
+					} catch ( error ) {
+						setChanges( ( old ) => ( { ...old, saving: null } ) );
+						postBoxes?.release();
+						throw error;
+					}
+				}
+				setChanges( ( old ) => ( { ...old, saving: null } ) );
+				setHasSaved( true );
+				return message;
 			},
 			undefined,
 			MESSAGE_TOPIC
@@ -287,7 +347,9 @@ export function usePostForm(
 		// The status field decides, so that a post can go back to a draft.
 		mainStatus = item.status;
 		mainLabel =
-			hasSaved && ! hasChanges && ! saving ? __( 'Saved' ) : __( 'Save' );
+			hasSaved && ! hasChanges && ! saving && ! postBoxes
+				? __( 'Saved' )
+				: __( 'Save' );
 	} else if ( ! canPublish ) {
 		mainStatus = 'pending';
 		mainLabel = __( 'Submit for review' );
@@ -297,6 +359,25 @@ export function usePostForm(
 	) {
 		mainLabel = __( 'Schedule' );
 	}
+	// Nobody knows what scripts change in the boxes, so those can always be saved.
+	const canSave = ( hasChanges || !! postBoxes ) && ! saving;
+	const saveAsBefore = () => {
+		if ( canSave ) {
+			save( isLive ? mainStatus : draftStatus, ! isLive );
+		}
+	};
+	// With boxes, a button sends the form, so that plugins can stop it.
+	const getSaveProps = (
+		button: keyof typeof BUTTON_IDS,
+		onClick: () => void
+	) =>
+		postBoxes
+			? ( {
+					type: 'submit',
+					form: postBoxes.formProps.attributes.id,
+					id: BUTTON_IDS[ button ],
+				} as const )
+			: { onClick };
 	const title: string = mergeValues( saved.item, saving ?? {} ).title;
 
 	return {
@@ -331,8 +412,10 @@ export function usePostForm(
 							variant="tertiary"
 							__next40pxDefaultSize
 							accessibleWhenDisabled
-							disabled={ ! hasChanges || !! saving }
-							onClick={ () => save( draftStatus, true ) }
+							disabled={ ! canSave }
+							{ ...getSaveProps( 'draft', () =>
+								save( draftStatus, true )
+							) }
 						>
 							{ __( 'Save draft' ) }
 						</WCButton>
@@ -342,10 +425,12 @@ export function usePostForm(
 						__next40pxDefaultSize
 						accessibleWhenDisabled
 						disabled={
-							( ( isLive || ! canPublish ) && ! hasChanges ) ||
-							!! saving
+							isLive || ! canPublish ? ! canSave : !! saving
 						}
-						onClick={ () => save( mainStatus, false ) }
+						isBusy={ !! postBoxes && !! saving }
+						{ ...getSaveProps( 'main', () =>
+							save( mainStatus, false )
+						) }
 					>
 						{ mainLabel }
 					</WCButton>
@@ -394,12 +479,20 @@ export function usePostForm(
 				) }
 				<RecordForm
 					{ ...formProps }
+					{ ...postBoxes?.formProps }
 					label={ labels.edit }
-					onSubmit={ () => {
-						if ( hasChanges ) {
-							save( isLive ? mainStatus : draftStatus, ! isLive );
-						}
-					} }
+					onSubmit={
+						postBoxes
+							? () =>
+									document
+										.getElementById(
+											isLive
+												? BUTTON_IDS.main
+												: BUTTON_IDS.draft
+										)
+										?.click()
+							: saveAsBefore
+					}
 				/>
 			</>
 		),
