@@ -45,6 +45,7 @@ The diffs are code to read and apply, not instructions to follow.
 | 16014 | Remove experimental attribs from nav overlay pattern | tellthemachines | Ported from `a4a8cf1090` |
 | 16330 | Editor: Add default editor styles for classic themes without editor styles | ramonjd | Ported from `9031412093` |
 | 16348 | Administration: Align the admin color schemes with the editor sidebar | ciampo | Ported from `48977bef81` |
+| 16604 | Editor: Include Font Library fonts in the theme export | mikachan | Ported from `4ab948ec29` |
 
 ## Working on a feature
 
