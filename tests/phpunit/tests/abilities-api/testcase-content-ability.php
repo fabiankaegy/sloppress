@@ -52,6 +52,8 @@ abstract class WP_Abilities_Content_UnitTestCase extends WP_UnitTestCase {
 	 */
 	public function set_up(): void {
 		parent::set_up();
+		// These tests are about the change itself. The ones for site drafts test that the live site is safe.
+		add_filter( 'wp_allow_live_changes_by_abilities', '__return_true' );
 
 		foreach ( self::CONTENT_ABILITIES as $ability_name ) {
 			if ( wp_has_ability( $ability_name ) ) {

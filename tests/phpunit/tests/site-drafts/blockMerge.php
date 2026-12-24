@@ -84,19 +84,47 @@ class Tests_SiteDrafts_BlockMerge extends WP_UnitTestCase {
 		$this->assertCount( 1, $merge( 'live, changed again', array( $id => 'ours' ) ) );
 	}
 
-	public function test_finds_the_blocks_to_mark() {
-		$changed = WP_Block_Merge::get_changed_blocks(
-			self::group( '', self::text( 'We open at six', 'b' ) ) . "\n\n" . self::text( 'c' ),
+	public function test_lists_single_changes() {
+		$changes = WP_Block_Merge::get_changes(
+			self::group( '', self::text( 'We open at six', 'b' ) ) . "\n\n" . self::text( 'c', 'gone' ),
 			self::group( '', self::text( 'We open at six', 'B' ) ) . "\n\n" . self::text( 'new', 'c' )
 		);
 		$this->assertSame(
 			array(
-				serialize_block( parse_blocks( self::text( 'B' ) )[0] )   => 'changed',
-				serialize_block( parse_blocks( self::text( 'new' ) )[0] ) => 'added',
+				array( 'changed', self::text( 'b' ), self::text( 'B' ) ),
+				array( 'added', '', self::text( 'new' ) ),
+				array( 'removed', self::text( 'gone' ), '' ),
 			),
-			$changed,
+			array_map( static fn( array $change ): array => array( $change['kind'], $change['from'], $change['to'] ), $changes ),
 			'Only the paragraph in the group, and not the group.'
 		);
+	}
+
+	public function test_takes_only_some_changes() {
+		$from = self::group( '', self::text( 'We open at six', 'b' ) ) . "\n\n" . self::text( 'c', 'gone' );
+		$to   = self::group( '', self::text( 'We open at six', 'B' ) ) . "\n\n" . self::text( 'new', 'c' );
+		$ids  = array_column( WP_Block_Merge::get_changes( $from, $to ), 'id' );
+		$this->assertSame( $from, WP_Block_Merge::pick( $from, $to, array() ) );
+		$this->assertSame( $to, WP_Block_Merge::pick( $from, $to, $ids ) );
+		$this->assertSame(
+			self::group( '', self::text( 'We open at six', 'B' ) ) . "\n\n" . self::text( 'c', 'gone' ),
+			WP_Block_Merge::pick( $from, $to, array( $ids[0] ) )
+		);
+		$this->assertSame(
+			self::group( '', self::text( 'We open at six', 'b' ) ) . "\n\n" . self::text( 'new', 'c' ),
+			WP_Block_Merge::pick( $from, $to, array( $ids[1], $ids[2] ) )
+		);
+	}
+
+	public function test_a_note_is_no_change() {
+		$from  = self::text( 'a', 'b' );
+		$to    = self::text( 'a', 'B' );
+		$id    = WP_Block_Merge::get_changes( $from, $to )[0]['id'];
+		$noted = str_replace( self::text( 'B' ), WP_Block_Merge::add_note( self::text( 'B' ), 12 ), $to );
+		$this->assertStringContainsString( '"noteId":12', $noted );
+		$this->assertSame( $id, WP_Block_Merge::get_changes( $from, $noted )[0]['id'] );
+		$this->assertSame( array(), WP_Block_Merge::get_changes( $to, $noted ) );
+		$this->assertStringContainsString( '"noteId":[12,13]', WP_Block_Merge::add_note( WP_Block_Merge::add_note( self::text( 'B' ), 12 ), 13 ) );
 	}
 
 	public static function data_conflicts(): array {

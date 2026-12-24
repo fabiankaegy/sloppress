@@ -79,7 +79,16 @@ final class WP_Site_Draft {
 			),
 			true
 		);
-		return is_wp_error( $id ) ? $id : new self( $id );
+		if ( is_wp_error( $id ) ) {
+			return $id;
+		}
+		$uuid = rest_get_authenticated_app_password();
+		$app  = $uuid ? WP_Application_Passwords::get_user_application_password( get_current_user_id(), $uuid ) : null;
+		if ( $app ) {
+			// Such as an agent, which works in the name of a person.
+			add_post_meta( $id, '_wp_site_draft_client', wp_slash( $app['name'] ), true );
+		}
+		return new self( $id );
 	}
 
 	/**
@@ -469,6 +478,348 @@ final class WP_Site_Draft {
 		if ( 'site-draft' === get_post_status( $post_id ) ) {
 			wp_delete_post( $post_id, true );
 		}
+	}
+
+	/**
+	 * Splits what a post changes into parts that can be accepted one by one.
+	 *
+	 * That is each block, and each other value, such as the title. A new post, or one that goes to the trash, is one part.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $post_id Post ID.
+	 * @return array[] For each part, an `id`, the `kind` (`added`, `changed`, or `removed`), the `group` and `name` of the
+	 *                 value, and the values `from` and `to`. If someone decided, also the `state` (`accepted` or
+	 *                 `rejected`), and the ID of the `note` with the reason.
+	 */
+	public function get_parts( int $post_id ): array {
+		$change    = $this->get_changes()[ $post_id ] ?? array();
+		$decisions = $this->get_decisions( $post_id );
+		$parts     = array();
+		$status    = $change['fields']['post_status'] ?? null;
+		if ( $status ) {
+			$parts[] = array(
+				'id'    => md5( 'post_status' . $status['to'] ),
+				'kind'  => self::is_live_status( $status['from'] ) ? 'removed' : 'added',
+				'group' => 'fields',
+				'name'  => 'post_status',
+			) + $status;
+			$change  = array();
+		}
+		if ( isset( $change['fields'] ) ) {
+			// Like on the page: the title, then the content, then everything else.
+			$change['fields'] = array_merge( array_intersect_key( array_flip( array( 'post_title', 'post_content' ) ), $change['fields'] ), $change['fields'] );
+		}
+		foreach ( $change as $group => $list ) {
+			foreach ( $list as $name => $value ) {
+				if ( str_ends_with( $name, '_gmt' ) ) {
+					continue;
+				}
+				$details = array(
+					'group' => $group,
+					'name'  => $name,
+				);
+				if ( 'post_content' === $name ) {
+					$parts = array_merge( $parts, array_map( static fn( array $found ): array => $found + $details, WP_Block_Merge::get_changes( $value['from'], $value['to'] ) ) );
+					continue;
+				}
+				$parts[] = array(
+					'id'   => md5( serialize( array( $group, $name, $value ) ) ),
+					'kind' => 'changed',
+				) + $details + $value;
+			}
+		}
+		return array_map( static fn( array $part ): array => $part + ( $decisions[ $part['id'] ] ?? array() ), $parts );
+	}
+
+	/**
+	 * Returns what someone decided about the parts of a change.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return array<string, array> The `state` and `note`, by the ID of the part.
+	 */
+	private function get_decisions( int $post_id ): array {
+		global $wpdb;
+		$json = $wpdb->get_var( $wpdb->prepare( "SELECT post_content_filtered FROM $wpdb->posts WHERE post_parent = %d AND post_name = %s AND post_type = %s", $this->id, "change-$post_id", self::CHANGE_TYPE ) );
+		return $json ? json_decode( $json, true ) : array();
+	}
+
+	/**
+	 * Accepts or rejects one part of a change.
+	 *
+	 * The reason is a note, like the ones that people write in the editor. If the part is a block, the note is at this
+	 * block in the site draft.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param int    $post_id Post ID.
+	 * @param string $part_id ID of the part, from `get_parts()`.
+	 * @param string $state   `accepted`, `rejected`, or an empty string to decide later.
+	 * @param string $reason  Optional. Why it is rejected. Default empty string.
+	 * @return true|WP_Error Whether it worked.
+	 */
+	public function decide( int $post_id, string $part_id, string $state, string $reason = '' ) {
+		return $this->run_alone( $post_id, fn() => $this->save_decision( $post_id, $part_id, $state, $reason ) );
+	}
+
+	/**
+	 * Runs a function that changes what is stored for a post, while no other request does the same.
+	 *
+	 * Someone who works with the keys decides faster than the requests are done, and two people can review together.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param int      $post_id  Post ID.
+	 * @param callable $callback The function.
+	 * @return mixed What the function returns.
+	 */
+	private function run_alone( int $post_id, callable $callback ) {
+		global $wpdb;
+		$wpdb->query( 'START TRANSACTION' );
+		try {
+			$wpdb->get_var( $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE post_parent = %d AND post_name = %s AND post_type = %s FOR UPDATE", $this->id, "change-$post_id", self::CHANGE_TYPE ) );
+			$result = $callback();
+			$wpdb->query( 'COMMIT' );
+			return $result;
+		} catch ( Throwable $exception ) {
+			$wpdb->query( 'ROLLBACK' );
+			throw $exception;
+		}
+	}
+
+	/**
+	 * Stores a decision about one part of a change.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int    $post_id Post ID.
+	 * @param string $part_id ID of the part.
+	 * @param string $state   `accepted`, `rejected`, or an empty string.
+	 * @param string $reason  Why it is rejected.
+	 * @return true|WP_Error Whether it worked.
+	 */
+	private function save_decision( int $post_id, string $part_id, string $state, string $reason ) {
+		$parts = $this->get_parts( $post_id );
+		$part  = current( wp_list_filter( $parts, array( 'id' => $part_id ) ) );
+		if ( ! $part ) {
+			return new WP_Error( 'site_draft_missing_part', __( 'This changed in the meantime. Look at it again.' ), array( 'status' => 409 ) );
+		}
+		$decisions = $this->get_decisions( $post_id );
+		if ( isset( $decisions[ $part_id ]['note'] ) ) {
+			wp_delete_comment( $decisions[ $part_id ]['note'], true );
+		}
+		unset( $decisions[ $part_id ] );
+		if ( '' !== $state ) {
+			$decisions[ $part_id ] = array( 'state' => $state );
+		}
+		if ( 'rejected' === $state && '' !== $reason ) {
+			$user = wp_get_current_user();
+			$note = wp_insert_comment(
+				wp_slash(
+					array(
+						'comment_post_ID'      => $post_id,
+						'comment_type'         => 'note',
+						'comment_content'      => $reason,
+						'comment_approved'     => '0',
+						'user_id'              => $user->ID,
+						'comment_author'       => $user->display_name,
+						'comment_author_email' => $user->user_email,
+						// The live page does not have it.
+						'comment_meta'         => array( '_wp_site_draft' => $this->id ),
+					)
+				)
+			);
+
+			$decisions[ $part_id ]['note'] = $note;
+			$change                        = $this->get_changes()[ $post_id ];
+			if ( 'post_content' === $part['name'] && '' !== $part['to'] ) {
+				$content = $change['fields']['post_content']['to'];
+				$place   = -1;
+				// The same block can be new in several places.
+				foreach ( wp_list_filter( $parts, array( 'to' => $part['to'] ) ) as $same ) {
+					$place = strpos( $content, $part['to'], $place + 1 );
+					if ( false === $place || $same['id'] === $part_id ) {
+						break;
+					}
+				}
+				if ( false !== $place ) {
+					$change['fields']['post_content']['to'] = substr_replace( $content, WP_Block_Merge::add_note( $part['to'], $note ), $place, strlen( $part['to'] ) );
+					$this->save_change( $post_id, $change );
+				}
+			}
+		}
+		$this->save_decisions( $post_id, $decisions );
+		return true;
+	}
+
+	/**
+	 * Stores all decisions about a change.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param int                  $post_id   Post ID.
+	 * @param array<string, array> $decisions The `state` and `note`, by the ID of the part.
+	 */
+	private function save_decisions( int $post_id, array $decisions ): void {
+		global $wpdb;
+		$wpdb->update(
+			$wpdb->posts,
+			array( 'post_content_filtered' => $decisions ? wp_json_encode( $decisions ) : '' ),
+			array(
+				'post_parent' => $this->id,
+				'post_name'   => "change-$post_id",
+				'post_type'   => self::CHANGE_TYPE,
+			)
+		);
+	}
+
+	/**
+	 * Publishes the parts that are accepted. The others stay in this site draft.
+	 *
+	 * The accepted parts are a site draft of their own, so they can be undone. This one notices that they are live now,
+	 * like with any other change of the live site.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return self|WP_Error The site draft that is published. It is this one, if everything is accepted.
+	 */
+	public function publish_accepted() {
+		$accepted = array();
+		$waiting  = array();
+		$is_all   = true;
+		foreach ( $this->get_changes() as $post_id => $change ) {
+			$parts = $this->get_parts( $post_id );
+			$ids   = array_column( wp_list_filter( $parts, array( 'state' => 'accepted' ) ), 'id' );
+			if ( count( $ids ) === count( $parts ) ) {
+				$accepted[ $post_id ] = $change;
+				continue;
+			}
+			$is_all              = false;
+			$waiting[ $post_id ] = array_values( array_filter( $parts, static fn( array $part ): bool => 'accepted' !== ( $part['state'] ?? '' ) ) );
+			$picked              = array();
+			foreach ( $parts as $part ) {
+				if ( ! in_array( $part['id'], $ids, true ) || 'post_content' === $part['name'] ) {
+					continue;
+				}
+				foreach ( array( $part['name'], "$part[name]_gmt" ) as $name ) {
+					if ( isset( $change[ $part['group'] ][ $name ] ) ) {
+						$picked[ $part['group'] ][ $name ] = $change[ $part['group'] ][ $name ];
+					}
+				}
+			}
+			$content = $change['fields']['post_content'] ?? null;
+			$new     = $content ? WP_Block_Merge::pick( $content['from'], $content['to'], $ids ) : null;
+			if ( $content && $new !== $content['from'] ) {
+				$picked['fields']['post_content'] = array(
+					'from' => $content['from'],
+					'to'   => $new,
+				);
+			}
+			if ( $picked ) {
+				$accepted[ $post_id ] = $picked;
+			}
+		}
+		if ( ! $accepted ) {
+			return new WP_Error( 'site_draft_nothing_accepted', __( 'Nothing is accepted yet.' ), array( 'status' => 409 ) );
+		}
+		if ( $is_all ) {
+			$result = $this->publish();
+			return is_wp_error( $result ) ? $result : $this;
+		}
+
+		$draft = self::create( get_post( $this->id )->post_title );
+		if ( is_wp_error( $draft ) ) {
+			return $draft;
+		}
+		foreach ( $accepted as $post_id => $change ) {
+			$draft->save_change( $post_id, $change );
+		}
+		$result = $draft->publish();
+		if ( is_wp_error( $result ) ) {
+			$draft->delete();
+			return $result;
+		}
+		foreach ( $waiting as $post_id => $old_parts ) {
+			$decisions = array();
+			$new_parts = $this->get_parts( $post_id );
+			if ( count( $new_parts ) !== count( $old_parts ) ) {
+				// Something else changed at the same moment, so people decide again.
+				$old_parts = array();
+			}
+			foreach ( $new_parts as $index => $part ) {
+				// The same change several times has IDs by its order, which is different now.
+				$old = $old_parts[ $index ] ?? null;
+				if ( isset( $old['state'] ) ) {
+					$decisions[ $part['id'] ] = array_intersect_key(
+						$old,
+						array(
+							'state' => true,
+							'note'  => true,
+						)
+					);
+				}
+			}
+			$this->save_decisions( $post_id, $decisions );
+		}
+		return $draft;
+	}
+
+	/**
+	 * Suggests the site draft to the people who can publish it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return true|WP_Error Whether it worked.
+	 */
+	public function suggest() {
+		if ( ! $this->get_changes() ) {
+			return new WP_Error( 'site_draft_empty', __( 'There is nothing in this site draft yet.' ), array( 'status' => 400 ) );
+		}
+		return $this->set_open_status( 'pending' );
+	}
+
+	/**
+	 * Gives a suggestion back to its author, with the reasons for what is rejected.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return true|WP_Error Whether it worked.
+	 */
+	public function send_back() {
+		return $this->set_open_status( 'draft' );
+	}
+
+	/**
+	 * Changes the status between those that are not published.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $status Post status.
+	 * @return true|WP_Error Whether it worked.
+	 */
+	private function set_open_status( string $status ) {
+		if ( ! in_array( get_post_status( $this->id ), self::OPEN, true ) ) {
+			return new WP_Error( 'site_draft_not_open', __( 'This site draft is already published.' ), array( 'status' => 409 ) );
+		}
+		wp_clear_scheduled_hook( 'wp_publish_site_draft', array( $this->id ) );
+		$result = wp_update_post(
+			array(
+				'ID'          => $this->id,
+				'post_status' => $status,
+			),
+			true
+		);
+		return is_wp_error( $result ) ? $result : true;
 	}
 
 	/**

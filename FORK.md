@@ -936,6 +936,28 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Tests:** `tests/phpunit/tests/site-drafts/`, and `tests/e2e/specs/site-drafts.test.js`.
 
+### Suggest changes, and accept them one by one
+
+**Intent:** Someone who may not publish, or does not want to, suggests changes to something that is live. That can be a person or an agent. Someone else accepts or rejects each change, and publishes what is accepted without waiting for the rest. An agent never changes the live site by accident.
+
+- **A suggestion is a site draft** with the status `pending`, and not a second system. `suggest()` and `send_back()` change the status. The people who can publish get one notification, and the author one when it comes back.
+- **One change is one part:** a block, or a value such as the title. `WP_Block_Merge::get_changes()` finds them, and `pick()` takes only some. The ID of a part is made of its content, so a decision ends when the author changes the part, but not when a note is added to it.
+- **Rows say what changed,** so that most of them can be decided without looking at the page: the words that are new and gone, settings with both values, and both pictures. Arrows go through them, `A` accepts, and `R` rejects.
+- **It stays fast with many changes:** a key shows the next change in less than 100 ms with 100 changes, on a CPU that is four times slower. A row only renders when it is different itself, so what the list gives to its rows never changes. `:has()` in the styles of the rows made each key twice as slow. The buttons to publish stay in view, and so does the selected change, in the list and on the page.
+- **The same change can be there several times,** on one page or on several. So a row is the post and the ID of the part, and the page marks them in their order.
+- **No decision gets lost** when the next one comes before the first one is saved, or when two people review together: `run_alone()` locks the row, and the browser sends one after another.
+- **The reason is a note of the editor** at the block in the site draft. Its comment has the site draft in `_wp_site_draft`, so the editor of the live page does not show it.
+- **Publishing what is accepted** makes a second site draft, which can be undone alone. The first one notices that these parts are live now, like with any other change of the live site.
+- **Who made it:** The author, and the name of the application password when an app did it in their name.
+- **Authors who may not edit their published posts** can suggest changes to them, from the list of posts. `_wp_map_site_draft_caps()` lets them into the editor. It is only for their own posts, because the editor also shows what visitors do not see.
+- **Agents:** The abilities that change content refuse something that is live, unless they get a `site_draft` or `live: true`. The filter `wp_allow_live_changes_by_abilities` turns that off. With `site_draft`, they run in the site draft in the middle of a request, with `WP_Site_Draft_Preview::run()`. For that moment, `WP_Site_Draft_Cache` takes the place of the object cache. Their answer has the link to the review. `core/site-drafts-get` has the reasons, so that an agent can try again.
+
+**When syncing:** New abilities that change content belong into the list in `WP_Abilities_Site_Drafts`. The tests of upstream's abilities turn the check off with the filter.
+
+**Files:** `src/wp-includes/abilities/class-wp-abilities-site-drafts.php`, `src/wp-includes/class-wp-site-draft-cache.php`, and `draft-item.tsx` and `parts.tsx` in `gutenberg/routes/admin-screen/site-drafts/`. Everything else is in the files of site drafts.
+
+**Tests:** `tests/phpunit/tests/site-drafts/`, and `tests/e2e/specs/site-draft-suggestions.test.js`. `tests/e2e/assets/site-draft-slow-decisions.php` makes two decisions overlap every time, so that a missing lock always fails.
+
 ### DataViews and DataForm only render what changed
 
 **Intent:** Selecting, hovering, searching and typing in a large list or form stay fast. Each change is also an open Gutenberg pull request, and is its own commit here. When upstream merges one, take upstream's version.

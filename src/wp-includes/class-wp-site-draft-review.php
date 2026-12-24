@@ -18,10 +18,10 @@
  */
 final class WP_Site_Draft_Review {
 	/**
-	 * The markup of the blocks to mark, with `added`, `changed` or `removed`.
+	 * The changes to mark, by the markup of the block. Several can have the same, in the order of the page.
 	 *
 	 * @since 7.3.0
-	 * @var array<string, string>
+	 * @var array<string, array[]>
 	 */
 	private static array $blocks = array();
 
@@ -75,11 +75,12 @@ final class WP_Site_Draft_Review {
 				);
 			}
 			if ( $content ) {
-				$from  = $is_before ? $content['to'] : $content['from'];
-				$to    = $is_before ? $content['from'] : $content['to'];
-				$found = WP_Block_Merge::get_changed_blocks( $from, $to );
-				// What was added is missing on the live site, and what is only there was removed.
-				self::$blocks += $is_before ? array_map( static fn( string $kind ): string => 'added' === $kind ? 'removed' : $kind, $found ) : $found;
+				foreach ( WP_Block_Merge::get_changes( $content['from'], $content['to'] ) as $found ) {
+					$markup = $found[ $is_before ? 'from' : 'to' ];
+					if ( '' !== $markup ) {
+						self::$blocks[ serialize_blocks( parse_blocks( $markup ) ) ][] = $found;
+					}
+				}
 			}
 			if ( isset( $change['fields']['post_title'] ) ) {
 				self::$titles[ $post_id ] = true;
@@ -98,7 +99,12 @@ final class WP_Site_Draft_Review {
 	 * @return string HTML.
 	 */
 	public static function mark( $html, $parsed_block, $block ) {
-		$kind = self::$blocks[ serialize_block( $parsed_block ) ] ?? null;
+		$markup = self::$blocks ? serialize_block( $parsed_block ) : '';
+		$change = self::$blocks[ $markup ][0] ?? null;
+		$kind   = $change['kind'] ?? null;
+		if ( count( self::$blocks[ $markup ] ?? array() ) > 1 ) {
+			array_shift( self::$blocks[ $markup ] );
+		}
 		if ( ! $kind && 'core/post-title' === $block->name && isset( self::$titles[ $block->context['postId'] ?? 0 ] ) ) {
 			$kind = 'changed';
 		}
@@ -108,6 +114,7 @@ final class WP_Site_Draft_Review {
 		$tags = new WP_HTML_Tag_Processor( $html );
 		if ( $tags->next_tag() ) {
 			$tags->set_attribute( 'data-wp-site-draft', $kind );
+			$tags->set_attribute( 'data-wp-site-draft-change', $change['id'] ?? 'post_title' );
 		}
 		return $tags->get_updated_html();
 	}
@@ -127,7 +134,8 @@ final class WP_Site_Draft_Review {
 			[data-wp-site-draft=changed]{--mark:#9a7000}
 			[data-wp-site-draft=removed]{--mark:#d63638}
 			[data-wp-site-draft].alignfull{outline-offset:-1px}
-			[data-wp-hide-marks] [data-wp-site-draft]{outline:0}
+			[data-wp-site-draft-active]{outline-width:2px;background-color:color-mix(in srgb,var(--mark) 10%,transparent)}
+			[data-wp-hide-marks] [data-wp-site-draft]{outline:0;background-color:revert-layer}
 		</style>
 		<?php
 		wp_print_inline_script_tag( "document.querySelector( '[data-wp-site-draft]' )?.scrollIntoView( { block: 'center' } );" );

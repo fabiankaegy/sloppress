@@ -95,6 +95,8 @@ class Tests_REST_API_WpRestAbilitiesContentController extends WP_UnitTestCase {
 
 	public function set_up(): void {
 		parent::set_up();
+		// These tests are about the change itself. The ones for site drafts test that the live site is safe.
+		add_filter( 'wp_allow_live_changes_by_abilities', '__return_true' );
 
 		global $wp_rest_server;
 		$wp_rest_server = new WP_REST_Server();

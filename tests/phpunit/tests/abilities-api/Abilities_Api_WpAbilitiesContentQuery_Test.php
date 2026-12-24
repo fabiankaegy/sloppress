@@ -231,7 +231,7 @@ class Abilities_Api_WpAbilitiesContentQuery_Test extends WP_Abilities_Content_Un
 		$this->assertFalse( $schema['additionalProperties'], 'The input schema should reject unknown root keys.' );
 		$this->assertSame( array( 'where' ), $schema['required'], 'The input schema should require where.' );
 		$this->assertSame( array(), $this->find_schema_keywords( $schema, array( 'oneOf', 'anyOf', 'allOf' ) ), 'The input schema should not use a combinator at any depth.' );
-		$this->assertSame( array( 'where', 'fields', 'pagination' ), array_keys( $schema['properties'] ), 'The input schema should take where, fields and pagination, in that order.' );
+		$this->assertSame( array( 'where', 'fields', 'pagination', 'site_draft' ), array_keys( $schema['properties'] ), 'The input schema should take where, fields, pagination, and a site draft, in that order.' );
 
 		$where = $schema['properties']['where'];
 

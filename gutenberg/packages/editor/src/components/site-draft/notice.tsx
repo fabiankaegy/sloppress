@@ -12,7 +12,7 @@ export function SiteDraftNotice() {
 	const message = sprintf(
 		/* translators: %s: Name of a site draft. */
 		__(
-			'You are editing the site draft “%s”. Nothing is live until you publish it.'
+			'You are editing the site draft “%s”. Nothing is live until it is published.'
 		),
 		title
 	);

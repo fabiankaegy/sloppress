@@ -149,7 +149,7 @@ final class WP_Block_Merge {
 	}
 
 	/**
-	 * Finds the blocks that are different in the second version, to mark them.
+	 * Lists what is different in the second version, as changes that can be accepted one by one.
 	 *
 	 * When only something inside of a block changed, it is that inner block.
 	 *
@@ -157,28 +157,87 @@ final class WP_Block_Merge {
 	 *
 	 * @param string $from Block markup.
 	 * @param string $to   Block markup.
-	 * @return array<string, string> Whether each block is `added` or `changed`, by its markup from `serialize_block()`.
+	 * @return array[] For each change, an `id`, the `kind` (`added`, `changed`, or `removed`), and the block markup `from` and
+	 *                 `to`. The ID stays the same when a note is added to the block.
 	 */
-	public static function get_changed_blocks( string $from, string $to ): array {
-		WP_Block_Markup::load();
-		$changed = array();
-		self::compare_lists( WP_Block_Markup_Tree::parse( $from )['innerBlocks'], WP_Block_Markup_Tree::parse( $to )['innerBlocks'], $changed );
-		return $changed;
+	public static function get_changes( string $from, string $to ): array {
+		$changes = array();
+		self::walk( $from, $to, null, $changes );
+		return $changes;
 	}
 
 	/**
-	 * Compares two lists of blocks.
+	 * Returns the first version with some of the changes of the second one.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param array[]               $from    Blocks.
-	 * @param array[]               $to      Blocks.
-	 * @param array<string, string> $changed The result, which this adds to.
+	 * @param string   $from Block markup.
+	 * @param string   $to   Block markup.
+	 * @param string[] $ids  IDs of the changes to take.
+	 * @return string Block markup.
 	 */
-	private static function compare_lists( array $from, array $to, array &$changed ): void {
+	public static function pick( string $from, string $to, array $ids ): string {
+		$changes = array();
+		return self::walk( $from, $to, $ids, $changes );
+	}
+
+	/**
+	 * Goes through both versions of the content.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string        $from    Block markup.
+	 * @param string        $to      Block markup.
+	 * @param string[]|null $ids     IDs of the changes to take, or null for all.
+	 * @param array[]       $changes The changes, which this adds to.
+	 * @return string Block markup.
+	 */
+	private static function walk( string $from, string $to, ?array $ids, array &$changes ): string {
+		WP_Block_Markup::load();
+		return implode( "\n\n", self::walk_lists( WP_Block_Markup_Tree::parse( $from )['innerBlocks'], WP_Block_Markup_Tree::parse( $to )['innerBlocks'], $ids, $changes ) );
+	}
+
+	/**
+	 * Goes through both versions of a list of blocks.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array[]       $from    Blocks.
+	 * @param array[]       $to      Blocks.
+	 * @param string[]|null $ids     IDs of the changes to take, or null for all.
+	 * @param array[]       $changes The changes, which this adds to.
+	 * @return string[] Block markup of each block.
+	 */
+	private static function walk_lists( array $from, array $to, ?array $ids, array &$changes ): array {
 		$serialize = array( WP_Block_Markup_Tree::class, 'serialize' );
-		$same      = self::find_same( array_map( $serialize, $from ), array_map( $serialize, $to ) );
+		$sources   = array_map( $serialize, $from );
+		$same      = self::find_same( $sources, array_map( $serialize, $to ) );
 		$at        = array( 0, 0 );
+		$result    = array();
+		$add       = static function ( string $kind, ?array $before, ?array $after ) use ( $serialize, $ids, &$changes, &$result ): void {
+			$old = $before ? $serialize( $before ) : '';
+			$new = $after ? $serialize( $after ) : '';
+			if ( $before && $after && self::remove_notes( $old ) === self::remove_notes( $new ) ) {
+				$result[] = $new;
+				return;
+			}
+			$id = md5( $kind . "\0" . self::remove_notes( $old ) . "\0" . self::remove_notes( $new ) );
+			while ( in_array( $id, array_column( $changes, 'id' ), true ) ) {
+				// The same change twice, such as two equal new blocks.
+				$id = md5( $id );
+			}
+			$changes[] = array(
+				'id'   => $id,
+				'kind' => $kind,
+				'from' => $old,
+				'to'   => $new,
+			);
+			$source    = null === $ids || in_array( $id, $ids, true ) ? $new : $old;
+			if ( '' !== $source ) {
+				$result[] = $source;
+			}
+		};
+
 		for ( $index = 0, $count = count( $from ); $index <= $count; $index++ ) {
 			if ( $index < $count && ! isset( $same[ $index ] ) ) {
 				continue;
@@ -189,24 +248,84 @@ final class WP_Block_Merge {
 
 			$is_aligned = count( $old ) === count( $new );
 			foreach ( $new as $offset => $block ) {
-				$before = null;
+				$found = null;
 				foreach ( $old as $key => $candidate ) {
 					if ( self::is_same_block( $candidate, $block, $is_aligned && $key === $offset ) ) {
-						$before = $candidate;
-						// Blocks keep their order.
-						$old = array_slice( $old, array_search( $key, array_keys( $old ), true ) + 1, null, true );
+						$found = $key;
 						break;
 					}
 				}
-				$frame = self::get_frame( $block );
-				if ( $before && $frame && self::get_frame( $before ) === $frame ) {
-					self::compare_lists( $before['innerBlocks'], $block['innerBlocks'], $changed );
-				} else {
-					$changed[ serialize_block( $block['parsed'] ) ] = $before ? 'changed' : 'added';
+				if ( null === $found ) {
+					$add( 'added', null, $block );
+					continue;
 				}
+				// Blocks keep their order, so the ones before it are gone.
+				foreach ( $old as $key => $candidate ) {
+					unset( $old[ $key ] );
+					if ( $key === $found ) {
+						break;
+					}
+					$add( 'removed', $candidate, null );
+				}
+				$frame = self::get_frame( $block );
+				if ( $frame && self::get_frame( $candidate ) === $frame ) {
+					$result[] = $frame[0] . implode( "\n\n", self::walk_lists( $candidate['innerBlocks'], $block['innerBlocks'], $ids, $changes ) ) . $frame[1];
+				} else {
+					$add( 'changed', $candidate, $block );
+				}
+			}
+			foreach ( $old as $candidate ) {
+				$add( 'removed', $candidate, null );
+			}
+			if ( $index < $count ) {
+				$result[] = $sources[ $index ];
 			}
 			$at = array( $end[0] + 1, $end[1] + 1 );
 		}
+		return $result;
+	}
+
+	/**
+	 * Returns block markup without the IDs of notes, to compare it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $markup Block markup.
+	 * @return string Block markup.
+	 */
+	private static function remove_notes( string $markup ): string {
+		if ( ! str_contains( $markup, '"noteId"' ) ) {
+			return $markup;
+		}
+		$clean = static function ( array $block ) use ( &$clean ): array {
+			unset( $block['attrs']['metadata']['noteId'] );
+			if ( empty( $block['attrs']['metadata'] ) ) {
+				unset( $block['attrs']['metadata'] );
+			}
+			$block['innerBlocks'] = array_map( $clean, $block['innerBlocks'] );
+			return $block;
+		};
+		return serialize_blocks( array_map( $clean, parse_blocks( $markup ) ) );
+	}
+
+	/**
+	 * Adds a note to a block, like the editor does.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $markup  Block markup of one block.
+	 * @param int    $note_id ID of the note.
+	 * @return string Block markup, which is the same if this is not a block.
+	 */
+	public static function add_note( string $markup, int $note_id ): string {
+		$block = parse_blocks( $markup )[0] ?? null;
+		if ( ! $block || null === $block['blockName'] ) {
+			return $markup;
+		}
+		$ids = array_unique( array( ...array_map( 'intval', (array) ( $block['attrs']['metadata']['noteId'] ?? array() ) ), $note_id ) );
+
+		$block['attrs']['metadata']['noteId'] = 1 === count( $ids ) ? $note_id : array_values( $ids );
+		return serialize_block( $block );
 	}
 
 	/**

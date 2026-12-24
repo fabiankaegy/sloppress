@@ -17,6 +17,14 @@ add_action( 'admin_bar_menu', '_wp_add_site_draft_to_toolbar', 85 );
 add_action( 'wp_site_draft_not_published', '_wp_notify_about_site_draft', 10, 2 );
 add_action( 'wp_site_draft_published', '_wp_remove_site_draft_notice' );
 add_action( 'before_delete_post', '_wp_remove_site_draft_notice' );
+add_action( 'transition_post_status', '_wp_notify_about_suggestion', 10, 3 );
+add_filter( 'rest_comment_query', '_wp_filter_site_draft_notes', 10, 2 );
+add_filter( 'wp_register_ability_args', array( 'WP_Abilities_Site_Drafts', 'extend_input' ), 10, 2 );
+add_filter( 'wp_pre_execute_ability', array( 'WP_Abilities_Site_Drafts', 'run_in_site_draft' ), 10, 4 );
+add_filter( 'map_meta_cap', '_wp_map_site_draft_caps', 10, 4 );
+add_filter( 'post_row_actions', '_wp_add_suggest_action', 10, 2 );
+add_filter( 'page_row_actions', '_wp_add_suggest_action', 10, 2 );
+add_action( 'admin_action_suggest_changes', '_wp_start_suggestion' );
 add_filter( 'display_post_states', '_wp_add_site_draft_state', 10, 2 );
 add_filter( 'block_editor_rest_api_preload_paths', '_wp_skip_preload_for_site_draft' );
 add_action( 'enqueue_block_editor_assets', '_wp_open_site_draft_in_editor' );
@@ -104,6 +112,9 @@ function wp_can_use_site_draft( WP_Site_Draft $draft, string $action ): bool {
 	}
 	if ( 'read' === $action ) {
 		return get_current_user_id() === (int) $post->post_author || current_user_can( 'edit_others_posts' );
+	}
+	if ( ! current_user_can( 'publish_posts' ) && ! current_user_can( 'publish_pages' ) ) {
+		return false;
 	}
 	// Someone who publishes needs the permission for each thing in it.
 	foreach ( $draft->get_changes() as $post_id => $change ) {
@@ -378,7 +389,7 @@ function _wp_add_site_draft_to_toolbar( $wp_admin_bar ): void {
 	if ( $screen && str_ends_with( $screen->id, '_page_site-drafts' ) ) {
 		return;
 	}
-	$label  = $screen && ! $screen->is_block_editor()
+	$label = $screen && ! $screen->is_block_editor()
 		? __( 'This screen is live' )
 		/* translators: %d: Number of changes. */
 		: sprintf( _n( '%d change, not published', '%d changes, not published', $count ), $count );
@@ -476,6 +487,217 @@ function _wp_notify_about_site_draft( $draft, $error ): void {
 			),
 		)
 	);
+}
+
+/**
+ * Tells people about a suggestion: once those who can publish it, and its author when it comes back.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string  $new_status New status.
+ * @param string  $old_status Old status.
+ * @param WP_Post $post       Post.
+ */
+function _wp_notify_about_suggestion( $new_status, $old_status, $post ): void {
+	if ( WP_Site_Draft::POST_TYPE !== $post->post_type || $new_status === $old_status ) {
+		return;
+	}
+	$actions = array(
+		array(
+			'label' => __( 'Review' ),
+			'url'   => admin_url( "index.php?page=site-drafts&draft=$post->ID" ),
+		),
+	);
+	if ( 'pending' === $new_status ) {
+		wp_remove_notice( "core/site-draft-back/$post->ID", (int) $post->post_author );
+		wp_create_notice(
+			'info',
+			/* translators: 1: Name of a person, or of an app and a person. 2: Name of a site draft. */
+			sprintf( __( '%1$s suggests “%2$s”' ), wp_get_site_draft_author( new WP_Site_Draft( $post->ID ) ), $post->post_title ),
+			array(
+				'id'         => "core/site-draft-suggestion/$post->ID",
+				'capability' => 'edit_others_pages',
+				'actions'    => $actions,
+			)
+		);
+	} elseif ( 'pending' === $old_status ) {
+		wp_remove_notice( "core/site-draft-suggestion/$post->ID" );
+		if ( 'draft' === $new_status && get_current_user_id() !== (int) $post->post_author ) {
+			wp_create_notice(
+				'info',
+				/* translators: %s: Name of a site draft. */
+				sprintf( __( '“%s” came back to you' ), $post->post_title ),
+				array(
+					'id'      => "core/site-draft-back/$post->ID",
+					'details' => __( 'Look at the reasons, change it, and suggest it again.' ),
+					'user'    => (int) $post->post_author,
+					'actions' => $actions,
+				)
+			);
+		}
+	}
+}
+
+/**
+ * Lets people change their own published posts in a site draft, also if they may not edit them on the live site.
+ *
+ * What they save only goes to the site draft, and someone else publishes it. It is only for their own posts, because the
+ * editor also shows what visitors do not see, such as custom fields.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string[] $caps    Primitive capabilities that the user needs.
+ * @param string   $cap     Capability.
+ * @param int      $user_id User ID.
+ * @param array    $args    Arguments, with the ID of the post.
+ * @return string[] Primitive capabilities that the user needs.
+ */
+function _wp_map_site_draft_caps( $caps, $cap, $user_id, $args ) {
+	if ( 'edit_post' !== $cap || empty( $args[0] ) ) {
+		return $caps;
+	}
+	$id = WP_Site_Draft_Preview::get_draft()->id ?? 0;
+	if ( ! $id && is_admin() && 'GET' === ( $_SERVER['REQUEST_METHOD'] ?? '' ) && 'edit' === ( $_GET['action'] ?? '' ) ) {
+		// The page of the editor shows the live site, but only to start it.
+		$id = WP_Site_Draft_Preview::get_requested_id();
+	}
+	$post  = $id ? get_post( $args[0] ) : null;
+	$draft = $id ? get_post( $id ) : null;
+	if ( ! $post || ! $draft || 'publish' !== $post->post_status || (int) $post->post_author !== (int) $user_id || (int) $draft->post_author !== (int) $user_id
+		|| WP_Site_Draft::POST_TYPE !== $draft->post_type || ! in_array( $draft->post_status, WP_Site_Draft::OPEN, true ) || ! WP_Site_Draft::supports( $post ) ) {
+		return $caps;
+	}
+	return array( get_post_type_object( $post->post_type )->cap->edit_posts );
+}
+
+/**
+ * Adds "Suggest changes" to published posts that their author may not edit.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string[] $actions Links.
+ * @param WP_Post  $post    Post.
+ * @return string[] Links.
+ */
+function _wp_add_suggest_action( $actions, $post ) {
+	if ( _wp_can_only_suggest( $post ) ) {
+		$url = add_query_arg(
+			array(
+				'action'   => 'suggest_changes',
+				'post'     => $post->ID,
+				'_wpnonce' => wp_create_nonce( "suggest-changes-$post->ID" ),
+			),
+			admin_url( 'admin.php' )
+		);
+
+		$actions['suggest_changes'] = sprintf( '<a href="%s">%s</a>', esc_url( $url ), esc_html__( 'Suggest changes' ) );
+	}
+	return $actions;
+}
+
+/**
+ * Returns whether someone can suggest changes to a post, but not make them.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param WP_Post $post Post.
+ * @return bool Whether it is like that.
+ */
+function _wp_can_only_suggest( $post ): bool {
+	return 'publish' === $post->post_status && get_current_user_id() === (int) $post->post_author && WP_Site_Draft::supports( $post )
+		&& ! current_user_can( 'edit_post', $post->ID ) && current_user_can( get_post_type_object( $post->post_type )->cap->edit_posts );
+}
+
+/**
+ * Opens the editor with a site draft for someone who can only suggest changes.
+ *
+ * It is the one that the person already works on, or a new one.
+ *
+ * @since 7.3.0
+ * @access private
+ */
+function _wp_start_suggestion(): void {
+	$post = get_post( absint( $_GET['post'] ?? 0 ) );
+	if ( ! $post || ! wp_verify_nonce( $_GET['_wpnonce'] ?? '', "suggest-changes-$post->ID" ) || ! _wp_can_only_suggest( $post ) ) {
+		wp_die( esc_html__( 'Sorry, you are not allowed to do that.' ), '', array( 'response' => 403 ) );
+	}
+	$open  = get_posts(
+		array(
+			'post_type'   => WP_Site_Draft::POST_TYPE,
+			'post_status' => array( 'draft', 'pending' ),
+			'author'      => get_current_user_id(),
+			'numberposts' => 1,
+		)
+	);
+	$draft = $open ? new WP_Site_Draft( $open[0]->ID ) : WP_Site_Draft::create( $post->post_title );
+	if ( is_wp_error( $draft ) ) {
+		wp_die( esc_html( $draft->get_error_message() ) );
+	}
+	wp_safe_redirect(
+		add_query_arg(
+			array(
+				'post'                           => $post->ID,
+				'action'                         => 'edit',
+				WP_Site_Draft_Preview::PARAMETER => $draft->id,
+			),
+			admin_url( 'post.php' )
+		)
+	);
+	exit;
+}
+
+/**
+ * Returns who made a site draft.
+ *
+ * @since 7.3.0
+ *
+ * @param WP_Site_Draft $draft Site draft.
+ * @return string The name of the person. If an app did it in their name, such as an agent, also its name.
+ */
+function wp_get_site_draft_author( WP_Site_Draft $draft ): string {
+	$name   = get_the_author_meta( 'display_name', (int) get_post( $draft->id )->post_author );
+	$client = get_post_meta( $draft->id, '_wp_site_draft_client', true );
+	/* translators: 1: Name of an app. 2: Name of a person. */
+	return $client ? sprintf( __( '%1$s, for %2$s' ), $client, $name ) : $name;
+}
+
+/**
+ * Leaves out the notes of site drafts in the editor of the live site.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param array           $args    Arguments of the query.
+ * @param WP_REST_Request $request Request.
+ * @return array Arguments of the query.
+ */
+function _wp_filter_site_draft_notes( $args, $request ) {
+	if ( 'note' !== $request['type'] ) {
+		return $args;
+	}
+	$draft = WP_Site_Draft_Preview::get_draft();
+	$query = array(
+		array(
+			'key'     => '_wp_site_draft',
+			'compare' => 'NOT EXISTS',
+		),
+	);
+	if ( $draft ) {
+		$query = array(
+			'relation' => 'OR',
+			$query[0],
+			array(
+				'key'   => '_wp_site_draft',
+				'value' => $draft->id,
+			),
+		);
+	}
+	$args['meta_query'] = isset( $args['meta_query'] ) ? array( $args['meta_query'], $query ) : $query; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- The query is for the notes of one post.
+	return $args;
 }
 
 /**

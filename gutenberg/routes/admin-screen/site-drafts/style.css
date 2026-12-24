@@ -20,6 +20,7 @@
 
 	> li {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		margin: 0;
 		padding-inline-end: var(--wpds-dimension-padding-xs);
@@ -60,7 +61,7 @@
 		overflow-wrap: anywhere;
 	}
 
-	span:not([class]) {
+	button > span:not([class]) {
 		color: var(--wpds-color-foreground-content-neutral-weak);
 	}
 }
@@ -126,4 +127,188 @@
 .admin-app__site-draft-comparison > iframe[hidden] {
 	display: block;
 	visibility: hidden;
+}
+
+.admin-app__site-draft-state > span {
+	display: block;
+}
+
+/* What to do with a suggestion. It stays in view, however long the list is. */
+.admin-app__site-draft-decision {
+	position: sticky;
+	z-index: 1;
+	top: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: center;
+	padding: var(--wpds-dimension-padding-sm) var(--wpds-dimension-padding-2xl) var(--wpds-dimension-padding-md);
+	border-block-end: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	background: var(--wpds-color-background-surface-neutral);
+}
+
+.admin-app__site-draft-keys {
+	flex-basis: 100%;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-size: var(--wpds-typography-font-size-sm);
+}
+
+/* A phone has no such keys. */
+@media (pointer: coarse) {
+	.admin-app__site-draft-keys {
+		display: none;
+	}
+}
+
+/* What a suggestion changes, below its page. */
+.admin-app .admin-app__site-draft-items > li.has-parts {
+	padding-inline-end: 0;
+
+	&,
+	&:hover,
+	&.is-selected {
+		background: none;
+	}
+
+	> button:first-child {
+		padding-block-end: var(--wpds-dimension-padding-xs);
+	}
+
+	& + li {
+		margin-block-start: var(--wpds-dimension-gap-md);
+	}
+}
+
+.admin-app__site-draft-parts {
+	flex-basis: 100%;
+	min-width: 0;
+
+	> ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	/* Its text is in line with the texts above it. */
+	> .components-button {
+		padding-inline-start: calc(var(--wpds-dimension-padding-md) - 1px);
+	}
+}
+
+.admin-app .admin-app__site-draft-part {
+	position: relative;
+	margin: 0;
+	border-inline-start: 2px solid transparent;
+	border-radius: var(--wpds-border-radius-md);
+	/* The buttons stay on top of the list. */
+	scroll-margin-block: 96px var(--wpds-dimension-gap-md);
+
+	&:hover {
+		background: var(--wpds-color-background-surface-neutral-weak);
+	}
+
+	&.is-active {
+		border-color: var(--wpds-color-stroke-interactive-brand);
+		background: var(--wpds-color-background-surface-brand);
+	}
+
+	/* The frame is around the whole row, also around its buttons. */
+	> div > button:first-child:focus-visible {
+		outline: none;
+
+		&::after {
+			position: absolute;
+			inset: 0;
+			inset-inline-start: -2px;
+			border: 2px solid var(--wpds-color-stroke-focus);
+			border-radius: inherit;
+			pointer-events: none;
+			content: "";
+		}
+	}
+
+	> div {
+		display: flex;
+		gap: var(--wpds-dimension-gap-xs);
+		align-items: center;
+		padding-inline-end: var(--wpds-dimension-padding-xs);
+	}
+
+	> div > button:first-child {
+		padding: var(--wpds-dimension-padding-sm) calc(var(--wpds-dimension-padding-md) - 2px);
+	}
+
+	ins {
+		background: color-mix(in srgb, #00a32a 16%, transparent);
+		text-decoration: none;
+	}
+
+	del {
+		color: var(--wpds-color-foreground-content-neutral-weak);
+		text-decoration: line-through;
+	}
+
+	/* A decision also shows without its color. */
+	&.is-accepted > div > button:first-child > span:first-child,
+	&.is-rejected > div > button:first-child > span:first-child {
+		color: var(--wpds-color-foreground-content-neutral);
+		font-weight: 500;
+	}
+
+	&.is-rejected .admin-app__site-draft-words,
+	&.is-removed .admin-app__site-draft-words {
+		text-decoration: line-through;
+	}
+
+	> p,
+	> form {
+		margin: 0;
+		padding-block-end: var(--wpds-dimension-padding-sm);
+		padding-inline: calc(var(--wpds-dimension-padding-md) - 2px) var(--wpds-dimension-padding-md);
+	}
+
+	> p {
+		color: var(--wpds-color-foreground-content-error);
+	}
+
+	> form {
+		display: grid;
+		gap: var(--wpds-dimension-gap-sm);
+		justify-items: start;
+
+		> :first-child {
+			width: 100%;
+		}
+	}
+}
+
+.admin-app__site-draft-words,
+.admin-app__site-draft-setting {
+	color: var(--wpds-color-foreground-content-neutral);
+	overflow-wrap: anywhere;
+}
+
+.admin-app__site-draft-images {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: center;
+
+	img {
+		width: 56px;
+		height: 56px;
+		border-radius: var(--wpds-border-radius-sm);
+		object-fit: cover;
+	}
+}
+
+.admin-app__site-draft-arrow:dir(rtl) {
+	display: inline-block;
+	transform: scaleX(-1);
+}
+
+/* One control with two sides, and not two buttons. */
+.admin-app__preview-actions .admin-app__site-draft-versions {
+	margin-inline-start: var(--wpds-dimension-gap-sm);
+	border-color: var(--wpds-color-stroke-interactive-neutral);
+	background: var(--wpds-color-background-surface-neutral-weak);
 }

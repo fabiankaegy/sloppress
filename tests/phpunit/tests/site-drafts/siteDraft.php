@@ -237,6 +237,112 @@ class Tests_SiteDrafts_SiteDraft extends WP_UnitTestCase {
 		return array( array( 'ours', 'Ours' ), array( 'live', 'Live' ) );
 	}
 
+	public function test_publishes_only_what_is_accepted() {
+		$draft = $this->create(
+			array(
+				self::$page => array(
+					'fields' => array(
+						'post_title'   => 'New title',
+						'post_content' => self::text( 'Monday, short' ) . "\n\n" . self::text( 'Sunday, long' ),
+					),
+				),
+			)
+		);
+		$this->assertTrue( $draft->suggest() );
+		$this->assertSame( 'site_draft_nothing_accepted', $draft->publish_accepted()->get_error_code() );
+
+		$parts = $draft->get_parts( self::$page );
+		$this->assertSame( array( 'post_title', 'post_content', 'post_content' ), array_column( $parts, 'name' ) );
+		$draft->decide( self::$page, $parts[0]['id'], 'accepted' );
+		$draft->decide( self::$page, $parts[2]['id'], 'accepted' );
+		$draft->decide( self::$page, $parts[1]['id'], 'rejected', 'We stay open.' );
+		$published = $draft->publish_accepted();
+
+		$this->assertSame( 'New title', get_post( self::$page )->post_title );
+		$this->assertSame( self::text( 'Monday' ) . "\n\n" . self::text( 'Sunday, long' ), get_post( self::$page )->post_content );
+
+		// The rest waits with its reason, which is a note at the block.
+		$rest = $draft->get_parts( self::$page );
+		$this->assertCount( 1, $rest );
+		$this->assertSame( 'rejected', $rest[0]['state'] );
+		$this->assertSame( 'We stay open.', get_comment( $rest[0]['note'] )->comment_content );
+		$this->assertStringContainsString( '"noteId":' . $rest[0]['note'], $rest[0]['to'] );
+		$this->assertStringNotContainsString( 'noteId', get_post( self::$page )->post_content );
+
+		$published->undo();
+		$this->assertSame( 'Hours', get_post( self::$page )->post_title );
+		$this->assertSame( self::text( 'Monday' ) . "\n\n" . self::text( 'Sunday' ), get_post( self::$page )->post_content );
+	}
+
+	public function test_the_same_change_twice_has_two_decisions() {
+		$draft = $this->create(
+			array(
+				self::$page => array(
+					'fields' => array( 'post_content' => implode( "\n\n", array( self::text( 'New' ), self::text( 'Monday' ), self::text( 'New' ), self::text( 'Sunday' ) ) ) ),
+				),
+			)
+		);
+		$parts = $draft->get_parts( self::$page );
+		$this->assertCount( 2, array_unique( array_column( $parts, 'id' ) ) );
+		$draft->decide( self::$page, $parts[0]['id'], 'accepted' );
+		$draft->decide( self::$page, $parts[1]['id'], 'rejected', 'Once is enough.' );
+
+		// The note is at the second one.
+		$content = $draft->get_changes()[ self::$page ]['fields']['post_content']['to'];
+		$this->assertGreaterThan( strpos( $content, 'Monday' ), strpos( $content, 'noteId' ) );
+
+		$draft->publish_accepted();
+		$this->assertSame( self::text( 'New' ) . "\n\n" . self::text( 'Monday' ) . "\n\n" . self::text( 'Sunday' ), get_post( self::$page )->post_content );
+		$rest = $draft->get_parts( self::$page );
+		$this->assertSame( array( 'rejected' ), array_column( $rest, 'state' ) );
+		$this->assertSame( 'Once is enough.', get_comment( $rest[0]['note'] )->comment_content );
+		$this->assertSame( 'site_draft_nothing_accepted', $draft->publish_accepted()->get_error_code() );
+	}
+
+	public function test_the_review_marks_the_same_change_twice() {
+		$draft = $this->create(
+			array(
+				self::$page => array(
+					'fields' => array( 'post_content' => self::text( 'New' ) . "\n\n" . self::text( 'Monday' ) . "\n\n" . self::text( 'New' ) . "\n\n" . self::text( 'Sunday' ) ),
+				),
+			)
+		);
+		require_once ABSPATH . WPINC . '/class-wp-site-draft-review.php';
+		$find = new ReflectionMethod( WP_Site_Draft_Review::class, 'find_changes' );
+		$find->invoke( null, $draft, self::$page, false );
+		add_filter( 'render_block', array( WP_Site_Draft_Review::class, 'mark' ), PHP_INT_MAX, 3 );
+		$html = do_blocks( $draft->get_changes()[ self::$page ]['fields']['post_content']['to'] );
+		foreach ( array_column( $draft->get_parts( self::$page ), 'id' ) as $id ) {
+			$this->assertSame( 1, substr_count( $html, $id ) );
+		}
+	}
+
+	public function test_a_decision_ends_when_the_author_changes_the_part() {
+		$draft = $this->create( array( self::$page => array( 'fields' => array( 'post_title' => 'New title' ) ) ) );
+		$part  = $draft->get_parts( self::$page )[0];
+		$draft->decide( self::$page, $part['id'], 'rejected', 'Too short.' );
+		$this->assertSame( 'rejected', $draft->get_parts( self::$page )[0]['state'] );
+		$draft->add( self::$page, array( 'fields' => array( 'post_title' => 'A longer title' ) ) );
+		$this->assertArrayNotHasKey( 'state', $draft->get_parts( self::$page )[0] );
+		$this->assertSame( 'site_draft_missing_part', $draft->decide( self::$page, $part['id'], 'accepted' )->get_error_code() );
+	}
+
+	public function test_one_notification_for_a_suggestion_and_one_when_it_comes_back() {
+		$author = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$get    = static fn() => array_column( wp_get_notices(), 'id' );
+		wp_set_current_user( $author );
+		$draft  = $this->create( array( self::$page => array( 'fields' => array( 'post_title' => 'New title' ) ) ) );
+		$draft->suggest();
+		wp_set_current_user( 1 );
+		$this->assertContains( "core/site-draft-suggestion/$draft->id", $get() );
+		$draft->send_back();
+		$this->assertNotContains( "core/site-draft-suggestion/$draft->id", $get() );
+		wp_set_current_user( $author );
+		$this->assertContains( "core/site-draft-back/$draft->id", $get() );
+		$draft->suggest();
+		$this->assertNotContains( "core/site-draft-back/$draft->id", $get() );
+	}
+
 	public function test_a_failure_in_the_middle_publishes_nothing() {
 		$draft = $this->create(
 			array(

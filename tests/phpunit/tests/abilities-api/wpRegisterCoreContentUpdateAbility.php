@@ -221,7 +221,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 		$this->assertSame( 'object', $schema['type'], 'The input should be an object.' );
 		$this->assertFalse( $schema['additionalProperties'], 'The input should reject unknown keys.' );
 		$this->assertSame( array( 'where', 'data' ), $schema['required'], 'The input should require where and data.' );
-		$this->assertSame( array( 'where', 'data', 'fields' ), array_keys( $schema['properties'] ), 'The input should take where, data, and fields.' );
+		$this->assertSame( array( 'where', 'data', 'fields', 'site_draft', 'live' ), array_keys( $schema['properties'] ), 'The input should take where, data, fields, and a site draft or live.' );
 
 		$where = $schema['properties']['where'];
 

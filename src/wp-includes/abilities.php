@@ -12,6 +12,7 @@ declare( strict_types = 1 );
 require_once __DIR__ . '/abilities/class-wp-abilities-block-catalog.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-block-markup.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-content-blocks.php';
+require_once __DIR__ . '/abilities/class-wp-abilities-site-drafts.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-content.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-media.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-settings.php';
@@ -450,4 +451,5 @@ function wp_register_core_abilities(): void {
 
 	// Register the ability that tells where something is used.
 	( new WP_Abilities_Uses() )->register();
+	( new WP_Abilities_Site_Drafts() )->register();
 }

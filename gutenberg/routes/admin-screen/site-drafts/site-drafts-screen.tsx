@@ -9,22 +9,35 @@ import {
 	__experimentalToggleGroupControl as ToggleGroupControl,
 	__experimentalToggleGroupControlOption as ToggleGroupControlOption,
 } from '@wordpress/components';
-import { useRef, useState } from '@wordpress/element';
+import { useEvent } from '@wordpress/compose';
+import { useMemo, useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { check, moreVertical } from '@wordpress/icons';
 import {
 	AdminPanel,
 	AdminScreen,
+	inOrder,
 	replaceAddress,
 	useAdminScreen,
+	type AdminScreenState,
 } from '@wordpress/routes-admin-app';
-import { Badge, InputControl, Notice } from '@wordpress/ui';
+import { InputControl, Notice, SwitchControl } from '@wordpress/ui';
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- `@wordpress/element` does not have it yet.
+import { useOptimistic } from 'react';
 import { ActionDialog } from '../action-dialog';
 import { ConfirmDialog } from '../confirm-dialog';
 import { TitleMenu } from '../title-menu';
 import { Comparison } from './comparison';
 import { ConflictChoice } from './conflict';
-import type { Action, Draft, Item, SiteDraftsData } from './types';
+import { DraftItem } from './draft-item';
+import type {
+	Action,
+	Decision,
+	Draft,
+	Item,
+	Part,
+	SiteDraftsData,
+} from './types';
 /* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
 import '../style.css';
 import './style.css';
@@ -137,17 +150,7 @@ export function SiteDraftsScreen( {
 	runAction: typeof import( './actions' ).runAction;
 } ) {
 	const admin = useAdminScreen( screen );
-	const { draft, drafts, nonce } = screen;
-	const [ itemId, setItemId ] = useState( draft?.items[ 0 ]?.id );
-	const [ isPanelOpen, setIsPanelOpen ] = useState( false );
-	const [ view, setView ] = useState< 'after' | 'before' >( 'after' );
-	const [ dialog, setDialog ] = useState< 'schedule' | 'delete' | null >(
-		null
-	);
-	const hintRef = useRef< string >( undefined );
-	const [ hasMarks, setHasMarks ] = useState( true );
-
-	if ( ! draft ) {
+	if ( ! screen.draft ) {
 		return (
 			<AdminScreen admin={ admin }>
 				<p className="admin-app__site-draft-empty">
@@ -158,8 +161,79 @@ export function SiteDraftsScreen( {
 			</AdminScreen>
 		);
 	}
+	return (
+		<Review
+			key={ screen.draft.id }
+			admin={ admin }
+			screen={ screen }
+			draft={ screen.draft }
+			runAction={ runAction }
+		/>
+	);
+}
 
-	const { items, conflicts, isOpen, isScheduled, state, link } = draft;
+/**
+ * The review of one site draft.
+ *
+ * @param props
+ * @param props.admin     The state of the screen.
+ * @param props.screen    The data of the screen.
+ * @param props.draft     The site draft.
+ * @param props.runAction The server function.
+ */
+function Review( {
+	admin,
+	screen: { drafts, nonce },
+	draft,
+	runAction,
+}: {
+	admin: AdminScreenState;
+	screen: SiteDraftsData;
+	draft: Draft;
+	runAction: typeof import( './actions' ).runAction;
+} ) {
+	const [ itemId, setItemId ] = useState( draft.items[ 0 ]?.id );
+	const [ isPanelOpen, setIsPanelOpen ] = useState( false );
+	const [ view, setView ] = useState< 'after' | 'before' >( 'after' );
+	const [ dialog, setDialog ] = useState< 'schedule' | 'delete' | null >(
+		null
+	);
+	const hintRef = useRef< string >( undefined );
+	const [ hasMarks, setHasMarks ] = useState( true );
+	const [ active, setActive ] = useState< {
+		postId: number;
+		id: string;
+		mark: string;
+		count: number;
+	} >();
+	const [ isRejecting, setIsRejecting ] = useState( false );
+	// The decision shows before the server knows it.
+	const [ shownItems, showDecision ] = useOptimistic(
+		draft.items,
+		(
+			all: Item[],
+			{ postId, partId, state, reason }: Decision & { postId: number }
+		) =>
+			all.map( ( entry ) =>
+				entry.id === postId
+					? {
+							...entry,
+							parts: entry.parts.map( ( part ) =>
+								partId === undefined || part.id === partId
+									? {
+											...part,
+											state: state || null,
+											reason: reason || null,
+										}
+									: part
+							),
+						}
+					: entry
+			)
+	);
+
+	const items = shownItems;
+	const { conflicts, isOpen, isScheduled, state, link } = draft;
 	const item = items.find( ( { id } ) => id === itemId ) ?? items[ 0 ];
 	const conflict = conflicts.find( ( { postId } ) => postId === item?.id );
 	const run: Run = async ( action, args ) => {
@@ -167,11 +241,8 @@ export function SiteDraftsScreen( {
 			admin.removeMessage( hintRef.current );
 		}
 		return admin.change( async () => {
-			const { message, error } = await runAction(
-				nonce,
-				draft.id,
-				action,
-				args
+			const { message, error } = await inOrder( () =>
+				runAction( nonce, draft.id, action, args )
 			);
 			if ( error || action !== 'publish' ) {
 				return error ?? message;
@@ -197,13 +268,126 @@ export function SiteDraftsScreen( {
 		}
 		run( 'publish' );
 	};
-	const open = ( { id }: Item ) => {
+	const showPart = ( postId: number, { id, mark, kind }: Part ) => {
+		setItemId( postId );
+		setIsRejecting( false );
+		// What is removed is only there before.
+		setView( kind === 'removed' ? 'before' : 'after' );
+		setActive( ( last ) => ( {
+			postId,
+			id,
+			mark,
+			count: ( last?.count ?? 0 ) + 1,
+		} ) );
+	};
+	const focusPart = ( { postId, part }: { postId: number; part: Part } ) => {
+		showPart( postId, part );
+		document
+			.querySelector< HTMLElement >(
+				`[data-part="${ postId }-${ part.id }"]`
+			)
+			// The row scrolls into view on its own.
+			?.focus( { preventScroll: true } );
+	};
+	// Two pages can have the same change, so the ID of the part is not enough.
+	const allParts = items.flatMap( ( { id: postId, parts: list } ) =>
+		list.map( ( part ) => ( { postId, part } ) )
+	);
+	const findPart = ( postId: number, partId?: string ) =>
+		allParts.findIndex(
+			( entry ) => entry.postId === postId && entry.part.id === partId
+		);
+	const onShow = useEvent(
+		( postId: number, part: Part, isOnPhone?: boolean ) => {
+			showPart( postId, part );
+			if ( isOnPhone ) {
+				setIsPanelOpen( true );
+			}
+		}
+	);
+	const onDecide = useEvent( ( postId: number, decision: Decision ) => {
+		setIsRejecting( false );
+		const index = findPart( postId, decision.partId );
+		if ( decision.state && index !== -1 ) {
+			// The next open one, also from the start again.
+			const next = [
+				...allParts.slice( index + 1 ),
+				...allParts.slice( 0, index ),
+			].find( ( { part } ) => ! part.state );
+			focusPart( next ?? allParts[ index ] );
+		}
+		admin.change( async () => {
+			showDecision( { postId, ...decision } );
+			const { error } = await inOrder( () =>
+				runAction( nonce, draft.id, 'decide', {
+					postId,
+					...decision,
+				} )
+			);
+			return error;
+		} );
+	} );
+	const onKeyDown = useEvent(
+		( event: React.KeyboardEvent, postId: number, part: Part ) => {
+			if ( event.metaKey || event.ctrlKey || event.altKey ) {
+				return;
+			}
+			const move = { ArrowDown: 1, ArrowUp: -1 }[ event.key ];
+			const key = event.key.toLowerCase();
+			if ( move ) {
+				event.preventDefault();
+				const next = allParts[ findPart( postId, part.id ) + move ];
+				if ( next ) {
+					focusPart( next );
+				}
+			} else if ( ! draft.isPending || ! draft.canPublish ) {
+				// Someone who can not decide can still look at all of them.
+			} else if ( key === 'a' ) {
+				event.preventDefault();
+				onDecide( postId, {
+					partId: part.id,
+					state: part.state === 'accepted' ? '' : 'accepted',
+				} );
+			} else if ( key === 'r' ) {
+				event.preventDefault();
+				if ( part.state === 'rejected' ) {
+					onDecide( postId, { partId: part.id, state: '' } );
+				} else {
+					showPart( postId, part );
+					setIsRejecting( true );
+				}
+			}
+		}
+	);
+	const parts = items.flatMap( ( entry ) => entry.parts );
+	const acceptedCount = parts.filter(
+		( { state: decision } ) => decision === 'accepted'
+	).length;
+	const rejectedCount = parts.filter(
+		( { state: decision } ) => decision === 'rejected'
+	).length;
+	const open = useEvent( ( { id }: Item ) => {
 		setItemId( id );
+		setActive( undefined );
 		setIsPanelOpen( true );
 		replaceAddress(
 			`index.php?page=site-drafts&draft=${ draft.id }&item=${ id }`
 		);
-	};
+	} );
+	const onRemove = useEvent( ( postId: number ) =>
+		run( 'remove', { postId } )
+	);
+	const handlers = useMemo(
+		() => ( {
+			onOpen: open,
+			onRemove,
+			onShow,
+			onDecide,
+			onKeyDown,
+			setIsRejecting,
+		} ),
+		[ open, onRemove, onShow, onDecide, onKeyDown ]
+	);
 
 	return (
 		<AdminScreen
@@ -211,7 +395,19 @@ export function SiteDraftsScreen( {
 			width="list"
 			title={ <DraftSwitcher draft={ draft } drafts={ drafts } /> }
 			actions={ [
-				...( isOpen && draft.canPublish
+				...( isOpen && ! draft.isPending && ! draft.canPublish
+					? [
+							{
+								id: 'suggest',
+								label: __( 'Suggest' ),
+								isPrimary: true,
+								variant: 'primary' as const,
+								disabled: ! items.length,
+								onClick: () => run( 'suggest' ),
+							},
+						]
+					: [] ),
+				...( isOpen && ! draft.isPending && draft.canPublish
 					? [
 							{
 								id: 'publish',
@@ -255,7 +451,20 @@ export function SiteDraftsScreen( {
 						{ ( { onClose } ) => (
 							<>
 								<MenuGroup>
-									{ draft.canPublish && (
+									{ draft.canPublish && ! draft.isPending && (
+										<WCMenuItem
+											info={ __(
+												'Someone else accepts or rejects each change.'
+											) }
+											onClick={ () => {
+												run( 'suggest' );
+												onClose();
+											} }
+										>
+											{ __( 'Suggest to others' ) }
+										</WCMenuItem>
+									) }
+									{ draft.canPublish && ! draft.isPending && (
 										<WCMenuItem
 											onClick={ () => {
 												if ( isScheduled ) {
@@ -322,18 +531,15 @@ export function SiteDraftsScreen( {
 									</WCButton>
 								) }
 								{ ! conflict && item.before && (
-									<WCButton
-										size="compact"
-										isPressed={ hasMarks }
-										onClick={ () =>
-											setHasMarks( ! hasMarks )
-										}
-									>
-										{ __( 'Changes' ) }
-									</WCButton>
+									<SwitchControl
+										label={ __( 'Changes' ) }
+										checked={ hasMarks }
+										onCheckedChange={ setHasMarks }
+									/>
 								) }
 								{ ! conflict && item.before && (
 									<ToggleGroupControl
+										className="admin-app__site-draft-versions"
 										label={ __( 'Version' ) }
 										hideLabelFromVision
 										isAdaptiveWidth
@@ -386,6 +592,11 @@ export function SiteDraftsScreen( {
 								item={ item }
 								version={ view }
 								hasMarks={ hasMarks }
+								active={
+									active?.postId === item.id
+										? active
+										: undefined
+								}
 							/>
 						) }
 					</AdminPanel>
@@ -393,16 +604,33 @@ export function SiteDraftsScreen( {
 			}
 		>
 			<p className="admin-app__site-draft-state">
-				{ state ??
-					sprintf(
-						/* translators: %d: Number of changes. */
-						_n(
-							'%d change, not published',
-							'%d changes, not published',
+				{ draft.isPending
+					? sprintf(
+							/* translators: %s: Name of a person, or of an app and a person. */
+							__( 'Suggested by %s' ),
+							draft.author
+						)
+					: ( state ??
+						sprintf(
+							/* translators: %d: Number of changes. */
+							_n(
+								'%d change, not published',
+								'%d changes, not published',
+								items.length
+							),
 							items.length
-						),
-						items.length
-					) }
+						) ) }
+				{ draft.isPending && (
+					<span aria-live="polite">
+						{ sprintf(
+							/* translators: 1: Number of accepted changes. 2: Number of rejected ones. 3: Number of all. */
+							__( '%1$d accepted, %2$d rejected, of %3$d' ),
+							acceptedCount,
+							rejectedCount,
+							parts.length
+						) }
+					</span>
+				) }
 				{ conflicts.length > 0 && (
 					<strong>
 						{ sprintf(
@@ -417,71 +645,54 @@ export function SiteDraftsScreen( {
 					</strong>
 				) }
 			</p>
+			{ draft.isPending && draft.canPublish && (
+				<div className="admin-app__site-draft-decision">
+					<WCButton
+						variant="primary"
+						size="compact"
+						disabled={ ! acceptedCount }
+						accessibleWhenDisabled
+						onClick={ () => run( 'publish-accepted' ) }
+					>
+						{ sprintf(
+							/* translators: %d: Number of accepted changes. */
+							__( 'Publish %d accepted' ),
+							acceptedCount
+						) }
+					</WCButton>
+					{ rejectedCount > 0 && (
+						<WCButton
+							variant="secondary"
+							size="compact"
+							onClick={ () => run( 'send-back' ) }
+						>
+							{ __( 'Send back' ) }
+						</WCButton>
+					) }
+					<span className="admin-app__site-draft-keys">
+						{ __( 'Keys: ↑ ↓, A to accept, R to reject' ) }
+					</span>
+				</div>
+			) }
 			<ul className="admin-app__site-draft-items">
 				{ items.map( ( entry ) => (
-					<li
+					<DraftItem
 						key={ entry.id }
-						className={
-							entry.id === item?.id ? 'is-selected' : undefined
-						}
-					>
-						<button
-							type="button"
-							aria-current={ entry.id === item?.id || undefined }
-							onClick={ () => open( entry ) }
-						>
-							<strong>{ entry.title }</strong>{ ' ' }
-							{ entry.oldTitle && (
-								<span>
-									{ sprintf(
-										/* translators: %s: Title of a page. */
-										__( 'Before: %s' ),
-										entry.oldTitle
-									) }
-								</span>
-							) }
-							<span>
-								{ `${ entry.type } · ${ entry.changes.join(
-									', '
-								) }` }
-							</span>
-							{ conflicts.some(
-								( { postId } ) => postId === entry.id
-							) && (
-								<Badge intent="medium">
-									{ __( 'Also changed live' ) }
-								</Badge>
-							) }
-						</button>
-						{ isOpen && (
-							<DropdownMenu
-								icon={ moreVertical }
-								label={ sprintf(
-									/* translators: %s: Title of a page. */
-									__( 'Actions for %s' ),
-									entry.title
-								) }
-								toggleProps={ { size: 'compact' } }
-							>
-								{ ( { onClose } ) => (
-									<MenuGroup>
-										<WCMenuItem
-											onClick={ () => {
-												run( 'remove', {
-													postId: entry.id,
-												} );
-												onClose();
-											} }
-										>
-											{ __(
-												'Take out of the site draft'
-											) }
-										</WCMenuItem>
-									</MenuGroup>
-								) }
-							</DropdownMenu>
+						item={ entry }
+						isSelected={ entry.id === item?.id }
+						isOpen={ isOpen }
+						hasConflict={ conflicts.some(
+							( { postId } ) => postId === entry.id
 						) }
-					</li>
+						canDecide={ draft.isPending && draft.canPublish }
+						activeId={
+							active?.postId === entry.id ? active.id : undefined
+						}
+						isRejecting={
+							active?.postId === entry.id && isRejecting
+						}
+						handlers={ handlers }
+					/>
 				) ) }
 			</ul>
 			{ dialog === 'schedule' && (

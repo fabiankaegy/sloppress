@@ -1,5 +1,30 @@
 import type { ScreenData } from '@wordpress/routes-admin-app';
 
+/** One part of a change, such as a paragraph. */
+export interface Part {
+	id: string;
+	/** The mark on the page. */
+	mark: string;
+	kind: 'added' | 'changed' | 'removed';
+	/** What it is, such as "Paragraph" or "Title". */
+	label: string;
+	/** Its text, word by word. */
+	words: { kind: 'same' | 'new' | 'gone'; text: string }[];
+	/** What is different apart from the text. The name is null when the label says it. */
+	settings: { name: string | null; from: string; to: string }[];
+	images: { from: string | null; to: string | null } | null;
+	state: 'accepted' | 'rejected' | null;
+	reason: string | null;
+}
+
+export interface Decision {
+	/** Without it, the decision is for the whole page. */
+	partId?: string;
+	/** An empty text takes a decision back. */
+	state: 'accepted' | 'rejected' | '';
+	reason?: string;
+}
+
 /** Something that a site draft changes. */
 export interface Item {
 	id: number;
@@ -15,6 +40,8 @@ export interface Item {
 	/** The page with the changes. */
 	after: string;
 	editUrl: string | null;
+	/** What someone can accept or reject. Only a suggestion has them. */
+	parts: Part[];
 }
 
 /** Something that also changed on the live site. */
@@ -34,6 +61,10 @@ export interface Draft {
 	title: string;
 	status: string;
 	isOpen: boolean;
+	isPending: boolean;
+	/** Who made it, with the name of an app. */
+	author: string;
+	isMine: boolean;
 	isScheduled: boolean;
 	/** When it was or will be published, in words. */
 	state: string | null;
@@ -60,6 +91,10 @@ export type SiteDraftsData = ScreenData & {
 
 export type Action =
 	| 'publish'
+	| 'publish-accepted'
+	| 'decide'
+	| 'suggest'
+	| 'send-back'
 	| 'undo'
 	| 'schedule'
 	| 'unschedule'

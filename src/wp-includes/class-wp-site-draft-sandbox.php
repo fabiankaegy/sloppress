@@ -62,9 +62,10 @@ final class WP_Site_Draft_Sandbox {
 	 *
 	 * @global wpdb $wpdb WordPress database abstraction object.
 	 *
-	 * @param int $draft_id ID of the site draft to change, or 0 if this request keeps nothing.
+	 * @param int  $draft_id   ID of the site draft to change, or 0 if this request keeps nothing.
+	 * @param bool $is_request Optional. Whether this is for the rest of the request. Otherwise, call `stop()`. Default true.
 	 */
-	public static function start( int $draft_id ): void {
+	public static function start( int $draft_id, bool $is_request = true ): void {
 		global $wpdb;
 		self::$draft_id = $draft_id;
 		self::run(
@@ -79,7 +80,9 @@ final class WP_Site_Draft_Sandbox {
 			}
 		);
 		add_filter( 'query', array( self::class, 'filter' ), 2 );
-		if ( $draft_id ) {
+		if ( ! $is_request ) {
+			self::$reconnect_retries = $wpdb->reconnect_retries;
+		} elseif ( $draft_id ) {
 			add_filter( 'rest_post_dispatch', array( self::class, 'finish_rest' ), PHP_INT_MAX );
 			add_action( 'shutdown', array( self::class, 'finish' ), 0 );
 		}
@@ -88,6 +91,38 @@ final class WP_Site_Draft_Sandbox {
 		 * write when everything else is done. A new connection would not be in the transaction.
 		 */
 		$wpdb->reconnect_retries = 0;
+	}
+
+	/**
+	 * How often `wpdb` connects again, to go back to it.
+	 *
+	 * @since 7.3.0
+	 */
+	private static int $reconnect_retries = 5;
+
+	/**
+	 * Saves the site draft, and goes back to the live site in the same request.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param bool $is_saved Whether to save the site draft. Everything else is undone in any case.
+	 * @return int[] IDs of the new posts.
+	 */
+	public static function stop( bool $is_saved ): array {
+		global $wpdb;
+		if ( ! $is_saved ) {
+			self::$kept = array();
+		}
+		$post_ids = array_column( array_filter( self::$kept, static fn( array $row ): bool => 'ID' === $row[1] ), 2 );
+		self::finish();
+		self::run( static fn() => $wpdb->query( 'ROLLBACK' ) );
+		remove_filter( 'query', array( self::class, 'filter' ), 2 );
+		$wpdb->reconnect_retries = self::$reconnect_retries;
+		self::$kept              = array();
+		self::$queries           = array();
+		return $post_ids;
 	}
 
 	/**
@@ -247,7 +282,9 @@ final class WP_Site_Draft_Sandbox {
 				$wpdb->query( 'START TRANSACTION' );
 			}
 		);
-		self::clean_shared_cache( $post_ids );
+		if ( ! WP_Site_Draft_Preview::is_part_of_request() ) {
+			self::clean_shared_cache( $post_ids );
+		}
 		if ( $not_saved ) {
 			/**
 			 * Fires when a plugin changed content with its own queries, while a site draft is open.

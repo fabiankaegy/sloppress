@@ -152,13 +152,89 @@ final class WP_Site_Draft_Preview {
 		add_action( 'send_headers', array( self::class, 'send_headers' ) );
 		add_filter( 'rest_send_nocache_headers', '__return_true' );
 
-		add_filter( 'pre_trash_post', array( self::class, 'trash' ), 10, 2 );
-		add_filter( 'pre_delete_post', array( self::class, 'keep_post' ), 10, 2 );
-		add_action( 'created_term', array( self::class, 'keep_term' ), 10, 2 );
-		add_filter( 'pre_set_object_terms', array( self::class, 'set_terms' ), 10, 5 );
+		self::toggle_hooks( 'add_filter' );
+	}
+
+	/**
+	 * Starts or stops to collect what the request changes.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param callable $toggle `add_filter` or `remove_filter`.
+	 */
+	private static function toggle_hooks( callable $toggle ): void {
+		$toggle( 'pre_trash_post', array( self::class, 'trash' ), 10, 2 );
+		$toggle( 'pre_delete_post', array( self::class, 'keep_post' ), 10, 2 );
+		$toggle( 'created_term', array( self::class, 'keep_term' ), 10, 2 );
+		$toggle( 'pre_set_object_terms', array( self::class, 'set_terms' ), 10, 5 );
 		foreach ( array( 'add', 'update', 'delete' ) as $action ) {
-			add_filter( "{$action}_post_metadata", array( self::class, "{$action}_meta" ), 10, 5 );
+			$toggle( "{$action}_post_metadata", array( self::class, "{$action}_meta" ), 10, 5 );
 		}
+	}
+
+	/**
+	 * Returns whether only a part of the request works with the site draft, see `run()`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return bool Whether it is.
+	 */
+	public static function is_part_of_request(): bool {
+		return $GLOBALS['wp_object_cache'] instanceof WP_Site_Draft_Cache;
+	}
+
+	/**
+	 * Runs a function in a site draft, in the middle of a request that works with the live site.
+	 *
+	 * The same rule counts as for a whole request: nothing is saved, except to the site draft. When the function returns an
+	 * error, the site draft does not change either.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global WP_Object_Cache $wp_object_cache Object cache.
+	 *
+	 * @param WP_Site_Draft $draft    Site draft.
+	 * @param callable      $callback The function.
+	 * @return mixed What the function returns, or an error if this is not possible.
+	 */
+	public static function run( WP_Site_Draft $draft, callable $callback ) {
+		if ( self::$draft ) {
+			return $draft->id === self::$draft->id ? $callback() : new WP_Error( 'site_draft_other_open', __( 'Another site draft is open already.' ), array( 'status' => 409 ) );
+		}
+		if ( ! in_array( get_post_status( $draft->id ), WP_Site_Draft::OPEN, true ) ) {
+			return new WP_Error( 'site_draft_not_open', __( 'This site draft is published or deleted.' ), array( 'status' => 409 ) );
+		}
+
+		require_once ABSPATH . WPINC . '/class-wp-site-draft-cache.php';
+		$live_cache                 = $GLOBALS['wp_object_cache'];
+		$cache                      = new WP_Site_Draft_Cache();
+		$GLOBALS['wp_object_cache'] = $cache; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- It comes back below.
+		if ( ! $cache->is_used() ) {
+			$GLOBALS['wp_object_cache'] = $live_cache; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+			return new WP_Error( 'site_draft_cache', __( 'The object cache of this site does not work with this. Use the REST API with the parameter `site-draft` instead.' ), array( 'status' => 500 ) );
+		}
+
+		self::$draft = $draft;
+		$post_ids    = array();
+		$result      = new WP_Error( 'site_draft_failed', __( 'That did not work.' ) );
+		try {
+			WP_Site_Draft_Sandbox::start( $draft->id, false );
+			self::toggle_hooks( 'add_filter' );
+			self::show();
+			$result = $callback();
+		} finally {
+			$post_ids = WP_Site_Draft_Sandbox::stop( ! is_wp_error( $result ) );
+			self::toggle_hooks( 'remove_filter' );
+			WP_Site_Draft_Lens::show( array() );
+			self::$draft      = null;
+			self::$collected  = array();
+			self::$created    = array();
+			self::$new_status = null;
+
+			$GLOBALS['wp_object_cache'] = $live_cache; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+			array_map( 'clean_post_cache', $post_ids );
+		}
+		return $result;
 	}
 
 	/**
@@ -420,13 +496,17 @@ final class WP_Site_Draft_Preview {
 			return;
 		}
 		self::$created[ $post_id ] = true;
+		$post                      = get_post( $post_id );
+		if ( 'revision' === $post->post_type && ! str_contains( $post->post_name, 'autosave' ) ) {
+			// The live post has not changed. It gets its revision when the site draft is published.
+			return;
+		}
 		WP_Site_Draft_Sandbox::keep_post( $post_id );
 		if ( null === self::$new_status ) {
 			return;
 		}
 		$status           = self::$new_status;
 		self::$new_status = null;
-		$post             = get_post( $post_id );
 		$fields           = array( 'post_status' => $status );
 		if ( '' === $post->post_name ) {
 			$fields['post_name'] = wp_unique_post_slug( sanitize_title( $post->post_title, $post_id ), $post_id, $status, $post->post_type, $post->post_parent );

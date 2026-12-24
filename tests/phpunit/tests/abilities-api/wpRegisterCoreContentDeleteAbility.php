@@ -97,7 +97,7 @@ class Tests_Abilities_API_WpRegisterCoreContentDeleteAbility extends WP_Abilitie
 		$this->assertSame( 'object', $schema['type'], 'The input should be an object.' );
 		$this->assertFalse( $schema['additionalProperties'], 'The input should reject unknown keys.' );
 		$this->assertSame( array( 'where' ), $schema['required'], 'The input should require where.' );
-		$this->assertSame( array( 'where', 'permanent' ), array_keys( $schema['properties'] ), 'The input should take where and permanent.' );
+		$this->assertSame( array( 'where', 'permanent', 'site_draft', 'live' ), array_keys( $schema['properties'] ), 'The input should take where, permanent, and a site draft or live.' );
 		$this->assertSame( 'boolean', $schema['properties']['permanent']['type'], 'Permanent should be a boolean.' );
 
 		$update_where = wp_get_ability( 'core/content-update' )->get_input_schema()['properties']['where'];

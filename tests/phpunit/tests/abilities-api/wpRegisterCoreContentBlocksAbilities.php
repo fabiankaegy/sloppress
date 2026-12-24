@@ -37,6 +37,12 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		parent::tear_down_after_class();
 	}
 
+	public function set_up(): void {
+		parent::set_up();
+		// These tests are about the change itself. The ones for site drafts test that the live site is safe.
+		add_filter( 'wp_allow_live_changes_by_abilities', '__return_true' );
+	}
+
 	private function log_in( string $role ): void {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => $role ) ) );
 	}
