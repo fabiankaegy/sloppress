@@ -49,6 +49,17 @@ export interface UsedByProps {
 	isCompact?: boolean;
 }
 
+export interface UsesOfItemsProps {
+	items: {
+		/** The post type, such as `wp_block`. */
+		type: string;
+		id: number | string;
+		title: string;
+	}[];
+	/** What `useUsesOfItems()` returned. */
+	uses?: ( Uses | null )[];
+}
+
 export interface UsesListProps {
 	uses: Uses;
 	/** How many names to show. */

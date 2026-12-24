@@ -1,10 +1,8 @@
 import type { Action } from '@wordpress/dataviews';
 import { useMemo } from '@wordpress/element';
-import { __, _n, sprintf } from '@wordpress/i18n';
+import { __ } from '@wordpress/i18n';
 import { copy, download, link, linkOff } from '@wordpress/icons';
 import type { AdminScreenState } from '@wordpress/routes-admin-app';
-import { Text } from '@wordpress/ui';
-import { ActionDialog } from '../admin-screen/action-dialog';
 import {
 	getBulkRequest,
 	runListAction,
@@ -14,22 +12,7 @@ import {
 import type { Row } from '../admin-screen/types';
 import { AttachDialog } from './attach-dialog';
 import { copyText } from './copy-text';
-
-/**
- * What the user reads before files are deleted.
- *
- * @param count The number of files.
- */
-export const getDeleteText = ( count: number ) =>
-	sprintf(
-		/* translators: %d: Number of files. */
-		_n(
-			'You are about to permanently delete %d file. Posts that use it will no longer show it. This cannot be undone.',
-			'You are about to permanently delete %d files. Posts that use them will no longer show them. This cannot be undone.',
-			count
-		),
-		count
-	);
+import { DeleteFiles } from './delete-files';
 
 /**
  * Returns the actions of the media library: those of every list, with what is special
@@ -83,14 +66,11 @@ export function useMediaActions(
 			},
 			delete: {
 				RenderModal: ( { items, closeModal } ) => (
-					<ActionDialog
-						label={ __( 'Delete' ) }
-						isDestructive
+					<DeleteFiles
+						files={ items }
 						closeModal={ closeModal }
 						onConfirm={ () => remove( 'delete', items ) }
-					>
-						<Text>{ getDeleteText( items.length ) }</Text>
-					</ActionDialog>
+					/>
 				),
 			},
 		};

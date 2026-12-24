@@ -1,6 +1,6 @@
 'use client';
 
-import { Button as WCButton } from '@wordpress/components';
+import { Button as WCButton, Modal } from '@wordpress/components';
 import {
 	RecordForm,
 	useRecordForm,
@@ -30,10 +30,11 @@ import type { Screen } from '../admin-screen/types';
 import { useForms } from '../admin-screen/use-forms';
 import { changeImage } from './change-image';
 import { ConfirmDialog } from './confirm-dialog';
+import { DeleteFiles } from './delete-files';
 import { FileLinks } from './details-panel';
 import { Facts } from './facts';
 import { FileUrl } from './file-url';
-import { getDeleteText } from './media-actions';
+import { FileUses } from './file-uses';
 import { Preview } from './preview';
 import type { FileForm, FormField } from './types';
 /* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
@@ -304,6 +305,7 @@ export function FileScreen( {
 							<ServerHtml html={ screen.html } />
 						</div>
 						<Facts facts={ media.facts } />
+						<FileUses id={ file.id } title={ file.title } />
 					</div>
 				</AdminPanel>
 			}
@@ -325,12 +327,18 @@ export function FileScreen( {
 				</div>
 			) }
 			{ dialog === 'delete' && remove && (
-				<ConfirmDialog
+				<Modal
 					title={ remove.label }
-					text={ getDeleteText( 1 ) }
-					onClose={ () => setDialog( undefined ) }
-					onConfirm={ runDelete }
-				/>
+					size="small"
+					onRequestClose={ () => setDialog( undefined ) }
+				>
+					<DeleteFiles
+						files={ [ file ] }
+						label={ remove.label }
+						closeModal={ () => setDialog( undefined ) }
+						onConfirm={ runDelete }
+					/>
+				</Modal>
 			) }
 			{ dialog === 'restore' && imageEditor && (
 				<ConfirmDialog

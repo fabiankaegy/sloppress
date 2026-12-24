@@ -1,23 +1,21 @@
-import { getUses, UsesList } from '@wordpress/admin-ui';
-import type { Uses } from '@wordpress/admin-ui';
 import { useEffect, useState } from '@wordpress/element';
-import { decodeEntities } from '@wordpress/html-entities';
 import { __, _n, sprintf } from '@wordpress/i18n';
-import { getItemTitle } from '../../shared/utils';
-import type { Pattern, Template, TemplatePart } from '../../shared/types';
-
-type Item = Template | TemplatePart | Pattern;
+import { getUses } from './get-uses';
+import type { Uses, UsesOfItemsProps } from './types';
+import { UsesList } from './uses-list';
 
 const REQUESTS_AT_ONCE = 4;
 
 /**
- * Finds out where some items are used.
+ * Finds out where some items are used, once for each time that the component mounts.
  *
- * @param items The items.
+ * @param items The items, with the post type and the ID of each.
  * @return The uses of each item, with `null` for those that could not be checked.
  *         `undefined` while it still looks.
  */
-export function useUsesOfItems( items: Item[] ) {
+export function useUsesOfItems(
+	items: Pick< UsesOfItemsProps[ 'items' ][ number ], 'type' | 'id' >[]
+) {
 	const [ uses, setUses ] = useState< ( Uses | null )[] >();
 
 	useEffect( () => {
@@ -44,11 +42,6 @@ export function useUsesOfItems( items: Item[] ) {
 	}, [] );
 
 	return uses;
-}
-
-interface UsesOfItemsProps {
-	items: Item[];
-	uses?: ( Uses | null )[];
 }
 
 /**
@@ -81,11 +74,7 @@ export function UsesOfItems( { items, uses }: UsesOfItemsProps ) {
 						( item, index ) =>
 							uses[ index ]?.state !== 'none' && (
 								<li key={ item.id }>
-									<strong>
-										{ decodeEntities(
-											getItemTitle( item )
-										) }
-									</strong>
+									<strong>{ item.title }</strong>
 									<br />
 									{ uses[ index ]?.message ?? failed }
 								</li>

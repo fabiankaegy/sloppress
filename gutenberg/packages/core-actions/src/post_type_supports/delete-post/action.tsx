@@ -1,3 +1,4 @@
+import { UsesOfItems, useUsesOfItems } from '@wordpress/admin-ui';
 import { trash } from '@wordpress/icons';
 import { __, _x, _n, sprintf } from '@wordpress/i18n';
 import { useState } from '@wordpress/element';
@@ -22,7 +23,6 @@ import type {
 } from '../../shared/types';
 import type { NoticeSettings } from './delete-post-with-notices';
 import { deletePostWithNotices } from './delete-post-with-notices';
-import { UsesOfItems, useUsesOfItems } from './uses-of-items';
 import { unlock } from '../../lock-unlock';
 
 const { PATTERN_TYPES } = unlock( patternsPrivateApis );
@@ -47,7 +47,14 @@ const deletePost: ActionScriptParts< Template | TemplatePart | Pattern > = {
 		);
 		return (
 			<VStack spacing="5">
-				<UsesOfItems items={ items } uses={ uses } />
+				<UsesOfItems
+					items={ items.map( ( item ) => ( {
+						type: item.type,
+						id: item.id,
+						title: decodeEntities( getItemTitle( item ) ),
+					} ) ) }
+					uses={ uses }
+				/>
 				<WCText>
 					{ items.length > 1
 						? sprintf(

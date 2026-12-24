@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+import apiFetch from '@wordpress/api-fetch';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { UsedBy, UsesList } from '..';
+import { UsedBy, UsesList, UsesOfItems, useUsesOfItems } from '..';
 import type { UsedBySummary, Uses } from '..';
+
+vi.mock( '@wordpress/api-fetch', () => ( { default: vi.fn() } ) );
 
 const usedBy: UsedBySummary = {
 	state: 'used',
@@ -128,6 +131,59 @@ describe( 'UsesList', () => {
 		);
 		expect( screen.getByRole( 'listitem' ) ).toHaveTextContent(
 			'Something that you can’t seeIt is in the trash.'
+		);
+	} );
+} );
+
+describe( 'UsesOfItems', () => {
+	const none = {
+		state: 'none',
+		message: 'None.',
+		total: 0,
+		items: [],
+		maybe: [],
+	};
+	const used = {
+		...none,
+		state: 'used',
+		message: 'Used by: 1 page.',
+		total: 1,
+	};
+
+	function Question( { ids }: { ids: string[] } ) {
+		const items = ids.map( ( id ) => ( {
+			type: 'attachment',
+			id,
+			title: `File ${ id }`,
+		} ) );
+		return <UsesOfItems items={ items } uses={ useUsesOfItems( items ) } />;
+	}
+
+	it( 'names those that have uses, or that could not be checked', async () => {
+		vi.mocked( apiFetch ).mockImplementation( async ( { path } ) => {
+			const id = new URLSearchParams( path!.split( '?' )[ 1 ] ).get(
+				'input[id]'
+			);
+			if ( id === '3' ) {
+				throw new Error();
+			}
+			return id === '1' ? used : none;
+		} );
+		const { container } = render(
+			<Question ids={ [ '1', '2', '3', '4', '5', '6' ] } />
+		);
+		expect( screen.getByRole( 'status' ) ).toHaveTextContent(
+			'Looking for uses…'
+		);
+
+		expect( await screen.findByText( 'File 1' ) ).toBeVisible();
+		expect( screen.getAllByRole( 'listitem' ) ).toHaveLength( 2 );
+		expect( container ).toHaveTextContent( 'File 1Used by: 1 page.' );
+		expect( container ).toHaveTextContent(
+			'File 3Could not check where this is used.'
+		);
+		expect( container ).toHaveTextContent(
+			'No uses found for 4 other items.'
 		);
 	} );
 } );

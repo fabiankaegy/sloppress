@@ -19,6 +19,7 @@ import { Text } from '@wordpress/ui';
 import type { Row } from '../admin-screen/types';
 import { Facts } from './facts';
 import { FileUrl } from './file-url';
+import { FileUses } from './file-uses';
 import { PluginFields } from './plugin-fields';
 import { Preview } from './preview';
 import type { FileData, FileValues } from './types';
@@ -293,6 +294,11 @@ export function DetailsPanel( {
 										value: file.author,
 									},
 								] }
+							/>
+							<FileUses
+								key={ `uses-${ id }` }
+								id={ file.id }
+								title={ file.title }
 							/>
 						</div>
 					</>

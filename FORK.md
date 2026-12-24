@@ -677,7 +677,7 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 
 ### "Used by" in the lists
 
-**Intent:** People see how much a pattern or a template part is used while they look at the list, find those that nobody seems to use, and see the uses before they delete one. This is the interface for "Where something is used".
+**Intent:** People see how much a pattern, a template part or a file is used, find those that nobody seems to use, and see the uses before they delete one. This is the interface for "Where something is used".
 
 - **After the list, never with it:** The field `used-by` gets its values with a second request. They are in a React context and not in the items, so that the previews do not render again, and the line has its space from the start, so that no card moves.
 - **"3 pages" opens the list of these pages,** with the `uses` argument, such as `edit.php?post_type=page&uses=wp_block:12`. It works in the app and in the classic list. What has no such list, such as templates, opens a dialog with the names.
@@ -685,9 +685,12 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 - **Patterns that are not synced** have no such line, because they become copies.
 - **The question before deleting** shows the uses first, and its button waits for them. It is the same for patterns, template parts and templates, also in the editor.
 
-**For another screen:** `UsedBy` shows the field `used_by` of the REST API, `getUses()` gets the names, and `UsesList` shows them. All are in `@wordpress/admin-ui`.
+- **The details of a file** show its uses with their names, from a request of their own. Deleting files asks in the same way.
+- **The filter "No uses found" of the media library** is a control above the classic list, which the app reads like the ones of plugins. `_wp_find_files_without_uses()` finds the files of the whole site, because the library has pages. It has the same rules as `wp_get_uses()`, in the direction that is fast for all files, and a test compares them. A new rule has to be in both. The filter is not there while WordPress still counts.
 
-**Files:** `_wp_get_uses_summary()`, `_wp_get_requested_use()` and `_wp_filter_list_by_use()` in `src/wp-includes/uses.php`, the fields in `view-config.php`, the description of the list in `src/wp-admin/includes/admin-app.php` and `src/wp-admin/edit.php`, and in `gutenberg/packages/`: `admin-ui/src/uses/`, `edit-site/src/components/page-patterns/used-by.tsx`, and `core-actions/src/post_type_supports/delete-post/uses-of-items.tsx`.
+**For another screen:** `UsedBy` shows the field `used_by` of the REST API, `getUses()` gets the names, and `UsesList` shows them. `UsesOfItems` is for a question about one or several things. All are in `@wordpress/admin-ui`.
+
+**Files:** `_wp_get_uses_summary()`, `_wp_get_requested_use()` and `_wp_filter_list_by_use()` in `src/wp-includes/uses.php`, the fields in `view-config.php`, the description of the list in `src/wp-admin/includes/admin-app.php` and `src/wp-admin/edit.php`, and in `gutenberg/packages/`: `admin-ui/src/uses/`, `edit-site/src/components/page-patterns/used-by.tsx`, and `core-actions/src/post_type_supports/delete-post/action.tsx`. For files, `file-uses.tsx` and `delete-files.tsx` in `gutenberg/routes/admin-media/`.
 
 **Tests:** `tests/phpunit/tests/uses.php`, `tests/phpunit/tests/admin/wpAdminApp.php`, `tests/e2e/specs/used-by.test.js`, and the `test/` folders next to the JavaScript.
 

@@ -43,7 +43,7 @@ final class WP_Uses_Index {
 	 * @since 7.3.0
 	 * @var int
 	 */
-	private const VERSION = 1;
+	private const VERSION = 2;
 
 	/**
 	 * How many posts are counted at once.
@@ -304,6 +304,30 @@ final class WP_Uses_Index {
 	}
 
 	/**
+	 * Returns everything of some kinds that posts use.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string[] $kinds The kinds, such as `file`.
+	 * @return array<string, true> The keys, as array keys.
+	 */
+	public static function get_all_keys( array $kinds ): array {
+		global $wpdb;
+
+		$keys = array();
+		foreach ( $kinds as $kind ) {
+			$meta_keys = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT meta_key FROM $wpdb->postmeta WHERE meta_key LIKE %s", $wpdb->esc_like( self::PREFIX . "$kind:" ) . '%' ) );
+			foreach ( $meta_keys as $meta_key ) {
+				$keys[ substr( $meta_key, strlen( self::PREFIX ) ) ] = true;
+			}
+		}
+
+		return $keys;
+	}
+
+	/**
 	 * Returns the meta key for a use.
 	 *
 	 * WP_Query can use it as `meta_key`, to list the posts that use something.
@@ -362,10 +386,8 @@ final class WP_Uses_Index {
 		$insert = array();
 		foreach ( $posts as $post ) {
 			$row  = $rows[ (int) $post->ID ] ?? array( 'uses' => array() );
-			$uses = array_map(
-				array( self::class, 'get_meta_key' ),
-				WP_Uses_Finder::in_post( $post->post_type, $post->post_content, $row['_thumbnail_id'] ?? '', $row['_wp_page_template'] ?? '' )
-			);
+			$keys = WP_Uses_Finder::in_post( $post->post_type, $post->post_content, $row['_thumbnail_id'] ?? '', $row['_wp_page_template'] ?? '' );
+			$uses = array_map( array( self::class, 'get_meta_key' ), str_replace( 'attached:self', "attached:$post->ID", $keys ) );
 
 			$delete[ $post->ID ] = array_diff( $row['uses'], $uses );
 			$insert[ $post->ID ] = array_diff( $uses, $row['uses'] );
