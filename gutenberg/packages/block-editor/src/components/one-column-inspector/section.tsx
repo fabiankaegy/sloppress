@@ -161,12 +161,14 @@ function OpenToolsPanelSection( {
 		[ header, isAvailable ]
 	);
 	const labels = menuItems && getLabels( menuItems );
+	// The content of a pattern comes first, so only its design starts closed.
+	const isDesignOfSection = column.isSection && ! column.isContent;
 	// What has a value is open. It stays like that while the block is selected,
 	// so that a reset closes nothing.
 	const [ startsOpen, setStartsOpen ] = useState< boolean >();
 	if ( startsOpen === undefined && labels?.all.length ) {
 		setStartsOpen(
-			! column.isSection &&
+			! isDesignOfSection &&
 				( hasStyles
 					? id === column.firstStyle || labels.changed.length > 0
 					: labels.hasDefault )
@@ -178,7 +180,7 @@ function OpenToolsPanelSection( {
 		startsOpen ??
 			( hasStyles
 				? id === column.firstStyle
-				: hasDefaultControls.has( key ) && ! column.isSection )
+				: hasDefaultControls.has( key ) && ! isDesignOfSection )
 	);
 	// A section that would be empty shows everything it has.
 	const isShowingAll =

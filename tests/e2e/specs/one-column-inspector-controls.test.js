@@ -201,12 +201,9 @@ async function compareInspectors( [ part, parts ] ) {
 const PARTS = 4;
 
 test.describe( 'Settings of blocks in one column', () => {
-	test.afterEach( async ( { page } ) => {
-		await page.evaluate( () => {
-			const { set } = window.wp.data.dispatch( 'core/preferences' );
-			set( 'core', 'oneColumnInspector', false );
-			set( 'core', 'inspectorSections', {} );
-		} );
+	test.afterEach( async ( { requestUtils } ) => {
+		// The editor saves preferences too late, after the page has closed.
+		await requestUtils.resetPreferences();
 	} );
 
 	for ( let part = 0; part < PARTS; part++ ) {

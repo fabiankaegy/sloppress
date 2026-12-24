@@ -36,12 +36,9 @@ test.describe( 'Settings of a block in one column', () => {
 		await editor.openDocumentSettingsSidebar();
 	} );
 
-	test.afterEach( async ( { page } ) => {
-		await page.evaluate( () => {
-			const { set } = window.wp.data.dispatch( 'core/preferences' );
-			set( 'core', 'inspectorSections', {} );
-			set( 'core', 'oneColumnInspector', false );
-		} );
+	test.afterEach( async ( { requestUtils } ) => {
+		// The editor saves preferences too late, after the page has closed.
+		await requestUtils.resetPreferences();
 	} );
 
 	test( 'should show everything below each other, and remember what is open', async ( { editor, page } ) => {
@@ -98,6 +95,20 @@ test.describe( 'Settings of a block in one column', () => {
 		// What has a value is not folded away.
 		await select( 1 );
 		await expect( getSection( page, 'Advanced' ) ).toBeVisible();
+	} );
+
+	test( 'should open the content of a pattern, and not its design', async ( { editor, page } ) => {
+		await editor.setContent(
+			`<!-- wp:group {"metadata":{"patternName":"test/card","name":"Card"}} --><div class="wp-block-group">${ PARAGRAPH }<!-- wp:image --><figure class="wp-block-image"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt=""/></figure><!-- /wp:image --></div><!-- /wp:group -->`
+		);
+		await page.evaluate( () => {
+			const { getBlocks } = window.wp.data.select( 'core/block-editor' );
+			const [ , image ] = getBlocks()[ 0 ].innerBlocks;
+			window.wp.data.dispatch( 'core/block-editor' ).selectBlock( image.clientId );
+		} );
+		await expect( getSection( page, 'Content' ) ).toHaveAttribute( 'aria-expanded', 'true' );
+		await expect( getSection( page, 'Media' ) ).toHaveAttribute( 'aria-expanded', 'true' );
+		await expect( getSection( page, 'Typography' ) ).toHaveAttribute( 'aria-expanded', 'false' );
 	} );
 
 	test( 'should say where a value comes from, and go back one step', async ( { editor, page } ) => {
