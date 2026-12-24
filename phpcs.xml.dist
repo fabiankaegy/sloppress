@@ -87,6 +87,7 @@
 	<!-- Test data and fixtures. -->
 	<exclude-pattern>/tests/phpunit/build*</exclude-pattern>
 	<exclude-pattern>/tests/phpunit/data/*</exclude-pattern>
+	<exclude-pattern>/tests/storybook/*.asset.php</exclude-pattern>
 
 	<!-- PHPStan bootstrap, stubs, and baseline. -->
 	<exclude-pattern>/tests/phpstan/*</exclude-pattern>
