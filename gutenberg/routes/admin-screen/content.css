@@ -337,8 +337,11 @@
 	white-space: normal;
 }
 
-/* The message of an error. */
 .admin-app__error {
+	padding-block-start: var(--wpds-dimension-padding-2xl);
+}
+
+.admin-app__error-message {
 	max-width: 720px;
 	margin-block-end: var(--wpds-dimension-gap-lg);
 	font-size: var(--wpds-typography-font-size-md);

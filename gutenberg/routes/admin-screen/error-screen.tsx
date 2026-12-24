@@ -44,10 +44,10 @@ export function ErrorScreen( {
 	useEffect( () => setCanGoBack( window.history.length > 1 ), [] );
 	return (
 		<AdminScreen admin={ admin }>
-			<div className="admin-app__sections">
+			<div className="admin-app__sections admin-app__error">
 				{ html && (
 					<div
-						className="admin-app__error"
+						className="admin-app__error-message"
 						dangerouslySetInnerHTML={ { __html: html } }
 					/>
 				) }
