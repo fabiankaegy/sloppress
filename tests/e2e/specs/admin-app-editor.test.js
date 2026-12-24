@@ -2,6 +2,7 @@
  * Internal dependencies
  */
 import { test, expect } from '../fixtures';
+import { signIn } from '../fixtures/user';
 
 const EDITOR = '.admin-app-editor.is-open .admin-app-editor__frame';
 
@@ -152,23 +153,14 @@ test.describe( 'The editor in the admin app', () => {
 	test( 'locks the post when it opens, and not before', async ( {
 		browser,
 		page,
-		requestUtils,
+		userFactory,
 	} ) => {
-		const name = `editor${ Date.now() }`;
-		await requestUtils.createUser( {
-			username: name,
-			email: `${ name }@example.org`,
-			password: 'password',
+		const { username, password } = await userFactory.create( {
 			roles: [ 'editor' ],
 		} );
 		const context = await browser.newContext( { storageState: undefined } );
 		const other = await context.newPage();
-		await other.goto( '/wp-login.php' );
-		await other.getByLabel( 'Username or Email Address' ).fill( name );
-		await other
-			.getByLabel( 'Password', { exact: true } )
-			.fill( 'password' );
-		await other.getByRole( 'button', { name: 'Log In' } ).click();
+		await signIn( other, username, password );
 		await expect( other ).toHaveURL( /wp-admin/ );
 
 		const dialog = ( root ) =>
