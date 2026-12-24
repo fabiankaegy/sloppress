@@ -1,6 +1,6 @@
 import { Button as WCButton } from '@wordpress/components';
 import { useEffect, useState } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import { __, isRTL } from '@wordpress/i18n';
 import {
 	// eslint-disable-next-line @wordpress/use-recommended-components -- The admin has no other drawer.
 	Drawer,
@@ -222,7 +222,7 @@ export function PluginDetails( {
 		<Drawer.Root
 			open={ !! slug }
 			onOpenChange={ ( isOpen ) => ! isOpen && onClose() }
-			swipeDirection="right"
+			swipeDirection={ isRTL() ? 'left' : 'right' }
 		>
 			<Drawer.Popup size="large">
 				{ slug && <Details key={ slug } slug={ slug } { ...props } /> }

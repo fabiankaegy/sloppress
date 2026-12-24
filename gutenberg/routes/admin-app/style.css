@@ -56,16 +56,34 @@ body.js:has(.admin-app) #wpfooter {
 }
 
 @media (min-width: 782px) {
-	.admin-app {
-		min-height: calc(100vh - 32px);
-	}
-
-	/* The list stays in the window when the admin menu is taller. */
-	.admin-app__surface {
+	/*
+	 * The screen has what is left of the window. A plugin can have a bar above it, such as
+	 * WooCommerce. When the admin menu is taller, the screen stays in the window.
+	 */
+	body.js:has(.admin-app) #wpwrap #wpcontent {
 		position: sticky;
 		top: 32px;
-		height: calc(100vh - 32px - 8px);
-		margin-block-end: 8px;
+		display: flex;
+		flex-direction: column;
+		height: calc(100vh - 32px);
+	}
+
+	body.js:has(.admin-app) #wpbody {
+		flex: 1;
+		min-height: 0;
+	}
+
+	body.js:has(.admin-app) :is(#wpbody-content, #wp-admin-app) {
+		height: 100%;
+	}
+
+	.admin-app {
+		height: 100%;
+		min-height: 0;
+	}
+
+	.admin-app__surface {
+		height: calc(100% - 8px);
 		margin-inline-end: 8px;
 	}
 

@@ -584,7 +584,7 @@ Large sites get less work for the database: the list of pages is flat above 5,00
 - **Deleting users** shows each person with the content that they have on each site, and waits until somebody decided about all of it. The screen for one site is the same.
 - **Updating the databases** runs a few sites after another, as in the classic screen, and shows how far it is.
 
-The end-to-end tests of these screens need a network, and are skipped on the site of CI. Run them on one after a change: `admin-app-network.test.js`.
+The end-to-end tests of these screens, `admin-app-network.test.js`, need a network, and are skipped on other sites. CI installs its site again as one and runs them after all others. `LOCAL_MULTISITE=true npm run env:install` does the same.
 
 **Files:** The library, the upload and the page of one file have parts of their own, in `gutenberg/routes/admin-media/`. The files come from the list table of `upload.php`, with the columns and actions of plugins.
 
@@ -682,7 +682,7 @@ The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays th
 - `src/wp-admin/includes/`: `admin-app-revisions.php`, `admin-app-links.php`, `admin-app-meta-boxes.php` and `admin-app-sites.php` have the data.
 - `gutenberg/routes/admin-screen/`: `revisions/`, `links/`, `meta-boxes/` and `sites/`. `use-board.tsx` in `dashboard/` has what the dashboard and a form with meta boxes share.
 
-**Tests:** `wpAdminAppRevisions.php`, `wpAdminAppLinks.php` and `wpAdminAppSites.php` in `tests/phpunit/tests/admin/`, the last one only in a network. `admin-app-revisions.test.js`, `admin-app-links.test.js` and `admin-app-sites.test.js` in `tests/e2e/specs/`, with the example plugins of the same names in `tests/e2e/assets/`. CI has no network for the browser, so run the last one on one after a change. Also the `test/` folders next to the JavaScript.
+**Tests:** `wpAdminAppRevisions.php`, `wpAdminAppLinks.php` and `wpAdminAppSites.php` in `tests/phpunit/tests/admin/`, the last one only in a network. `admin-app-revisions.test.js`, `admin-app-links.test.js` and `admin-app-sites.test.js` in `tests/e2e/specs/`, with the example plugins of the same names in `tests/e2e/assets/`. CI runs the last one on a network, like the tests of the network admin. Also the `test/` folders next to the JavaScript.
 
 ### Updates
 
@@ -738,6 +738,8 @@ The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays th
 **Intent:** The toolbar, the admin menu and the backdrop of a screen are one frame in one color, and the screen is a sheet on it. Titles are large, labels are quiet, and the views of a list are tabs. The toolbar has the same design on the site. The menu and the toolbar keep their size.
 
 **How it works:** Two stylesheets after those of core. The color of the frame is the first color of the color scheme of the user, so the schemes of core and of plugins all work. The default one has the dark gray of the block editor instead of its almost black. Paper and Stone are two more schemes, with a light frame.
+
+A screen has the height of the window, and what is in it scrolls. A bar that a plugin prints above it, such as the one of WooCommerce, takes its room from the screen.
 
 Things next to each other, such as a list and a form, are panels on that frame. `AdminPanel` is one, and `README.md` in `gutenberg/routes/admin-screen/` explains them. Container queries decide how many fit, so the server does not have to know the size of the window. Without room, one shows at a time.
 
