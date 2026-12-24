@@ -33,6 +33,7 @@ import DimensionsTool from './components/dimensions-tool';
 import ResolutionTool from './components/resolution-tool';
 import TextAlignmentControl from './components/text-alignment-control';
 import { usesContextKey } from './components/rich-text/format-edit';
+import { selectObjectContentKey } from './components/rich-text/object-content';
 import {
 	ExperimentalBlockCanvas,
 	BlockCanvasCover,
@@ -72,6 +73,7 @@ import {
 } from './components/block-list/use-block-props/use-block-refs';
 import { LinkPicker } from './components/link-picker';
 import useRemoteUrlData from './components/link-control/use-rich-url-data';
+import BlockContext from './components/block-context';
 import { PrivateBlockContext } from './components/block-list/private-block-context';
 import useListViewPanelState from './components/use-list-view-panel-state';
 import InnerContent from './components/inner-content';
@@ -119,6 +121,7 @@ lock( privateApis, {
 	TabbedSidebar,
 	TextAlignmentControl,
 	usesContextKey,
+	selectObjectContentKey,
 	useFlashEditableBlocks,
 	HTMLElementControl,
 	useZoomOut,
@@ -152,6 +155,7 @@ lock( privateApis, {
 	useBlockElementRef,
 	LinkPicker,
 	useRemoteUrlData,
+	BlockContext,
 	PrivateBlockContext,
 	useListViewPanelState,
 	isHashLink,

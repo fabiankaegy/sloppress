@@ -384,6 +384,7 @@ export function blockBindingsSources(
 						state[ action.name ]?.usesContext,
 						action.usesContext
 					),
+					fields: action.fields ?? state[ action.name ]?.fields,
 					getValues: action.getValues,
 					setValues: action.setValues,
 					// Only set `canUserEditValue` if `setValues` is also defined.

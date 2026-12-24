@@ -4,7 +4,7 @@ import { createElement } from './create-element';
 import { mergePair } from './concat';
 import { OBJECT_REPLACEMENT_CHARACTER, ZWNBSP } from './special-characters';
 import { toHTMLString } from './to-html-string';
-import { getTextContent } from './get-text-content';
+import { toPlainText } from './to-plain-text';
 import type {
 	FormatType,
 	ParsedFormat,
@@ -168,7 +168,7 @@ export class RichTextData {
 		this.#value = init;
 	}
 	toPlainText() {
-		return getTextContent( this.#value );
+		return toPlainText( this.#value );
 	}
 	// We could expose `toHTMLElement` at some point as well, but we'd only use
 	// it internally.
@@ -650,7 +650,13 @@ function createFromElement( {
 				replacements: [
 					{
 						...format,
-						innerHTML: ( node as Element ).innerHTML,
+						// The element can show other content than its value has.
+						innerHTML:
+							( isEditableTree
+								? ( node as Element ).getAttribute(
+										'data-rich-text-inner-html'
+									)
+								: null ) ?? ( node as Element ).innerHTML,
 					},
 				],
 				text: OBJECT_REPLACEMENT_CHARACTER,
