@@ -25,8 +25,8 @@ const { Fill: MenuFill, Slot: MenuSlot } = createSlotFill(
  * Renders a button in the header that turns something in the editor on or off,
  * for example an overlay on the canvas.
  *
- * The options menu lists it too. On small screens, and when plugins add more
- * than three toggles, that is the only place that shows it.
+ * The options menu lists it too. On screens narrower than 960 pixels, and
+ * when plugins add more than three toggles, that is the only place that shows it.
  *
  * @param {Object}   props            Component properties.
  * @param {boolean}  [props.disabled] Whether the toggle is disabled.
@@ -93,8 +93,8 @@ function PluginHeaderToggle( {
 }
 
 function PluginHeaderToggleSlot() {
-	const isMediumViewport = useViewportMatch( 'medium' );
-	if ( ! isMediumViewport ) {
+	const isLargeViewport = useViewportMatch( 'large' );
+	if ( ! isLargeViewport ) {
 		return null;
 	}
 	return (

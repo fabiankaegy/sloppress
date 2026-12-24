@@ -6,7 +6,6 @@ import {
 } from '@wordpress/components';
 import { useViewportMatch } from '@wordpress/compose';
 import { useSelect } from '@wordpress/data';
-import { Children } from '@wordpress/element';
 import {
 	// eslint-disable-next-line @wordpress/use-recommended-components
 	Menu,
@@ -22,6 +21,12 @@ interface PluginPublishActionProps extends Pick<
 	onClick?: () => void;
 	replacesPublishButton?: boolean;
 }
+
+/**
+ * How many buttons the header shows next to the publish button. The options
+ * menu has the others, so that they never push the publish button away.
+ */
+const MAX_BUTTONS = 1;
 
 const REPLACE_NAME = 'PluginPublishAction/replace';
 const { Fill, Slot } = createSlotFill( 'PluginPublishAction' );
@@ -43,8 +48,8 @@ export function useIsPublishButtonReplaced(): boolean {
  * Renders a button next to the publish button, for example to submit a post for
  * review. Like the publish button, it is disabled while the post can't be saved.
  *
- * On phones, only one of these buttons fits into the header, so an action that
- * does not replace the publish button moves into the options menu.
+ * The header has room for one of these buttons. When plugins add more, those are
+ * in the options menu. On phones, all that don't replace the publish button are.
  *
  * It only changes the interface. Check on the server who may publish a post.
  *
@@ -94,55 +99,72 @@ function PluginPublishAction( {
 			isEditedPostSaveable() && ! isPostSavingLocked() && ! isSavingPost()
 		);
 	}, [] );
-	const isPhone = useViewportMatch( 'mobile', '<' );
 	const isDisabled = disabled || ! canSave;
-	const ActionFill = replacesPublishButton ? ReplaceFill : Fill;
+	const button = (
+		<WCButton
+			{ ...props }
+			variant={ variant }
+			size="compact"
+			disabled={ isDisabled }
+			accessibleWhenDisabled
+		>
+			{ children && (
+				<span className="editor-header__plugin-action-label">
+					{ children }
+				</span>
+			) }
+		</WCButton>
+	);
 
-	if ( isPhone && ! replacesPublishButton ) {
-		return (
+	if ( replacesPublishButton ) {
+		return <ReplaceFill>{ button }</ReplaceFill>;
+	}
+
+	return (
+		<>
+			<Fill>{ button }</Fill>
 			<MenuFill>
 				<MoreMenuItem disabled={ isDisabled } onClick={ props.onClick }>
 					{ children ?? props.label }
 				</MoreMenuItem>
 			</MenuFill>
-		);
-	}
-
-	return (
-		<ActionFill>
-			<WCButton
-				{ ...props }
-				variant={ variant }
-				size="compact"
-				disabled={ isDisabled }
-				accessibleWhenDisabled
-			>
-				{ children }
-			</WCButton>
-		</ActionFill>
+		</>
 	);
 }
 
+function useMaxButtons() {
+	return useViewportMatch( 'mobile', '<' ) ? 0 : MAX_BUTTONS;
+}
+
 function PluginPublishActionSlot() {
+	const maxButtons = useMaxButtons();
 	return (
 		<>
-			<Slot />
+			<Slot>
+				{ ( buttons ) => (
+					<>{ ( buttons as ReactNode[] ).slice( 0, maxButtons ) }</>
+				) }
+			</Slot>
 			<ReplaceSlot />
 		</>
 	);
 }
 
 function PluginPublishActionMenuSlot() {
+	const maxButtons = useMaxButtons();
 	return (
 		<MenuSlot>
-			{ ( items ) =>
-				Children.count( items ) > 0 && (
-					<>
-						<Menu.Group>{ items }</Menu.Group>
-						<Menu.Separator />
-					</>
-				)
-			}
+			{ ( fills ) => {
+				const items = ( fills as ReactNode[] ).slice( maxButtons );
+				return (
+					items.length > 0 && (
+						<>
+							<Menu.Group>{ items }</Menu.Group>
+							<Menu.Separator />
+						</>
+					)
+				);
+			} }
 		</MenuSlot>
 	);
 }
