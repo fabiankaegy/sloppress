@@ -76,7 +76,7 @@ function ButtonTrigger< Item >( {
 	);
 }
 
-function MenuItemTrigger< Item >( {
+export function MenuItemTrigger< Item >( {
 	action,
 	onClick,
 	items,

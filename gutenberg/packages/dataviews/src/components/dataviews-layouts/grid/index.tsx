@@ -7,6 +7,7 @@ import { Stack } from '@wordpress/ui';
 import type { ViewGridProps } from '../../../types';
 import useBulkActionsFocus from '../utils/use-bulk-actions-focus';
 import getDataByGroup from '../utils/get-data-by-group';
+import useItemMenu from '../utils/use-item-menu';
 import useLeaveSelection from '../utils/use-leave-selection';
 import useSelectionProps from '../utils/use-selection-props';
 import {
@@ -67,6 +68,12 @@ function ViewGrid< Item >( {
 		selectionMode: 'multi',
 		shouldSelectOnClick: false,
 	} );
+	const [ onItemContextMenu, itemMenu ] = useItemMenu( {
+		data,
+		getItemId,
+		actions,
+		selection,
+	} );
 	const hasBulkActions = useSomeItemHasAPossibleBulkAction( actions, data );
 	if ( ! hasData && ! isActionInProgress ) {
 		return (
@@ -97,10 +104,12 @@ function ViewGrid< Item >( {
 		actions,
 		onItemMouseDown,
 		onItemClickCapture,
+		onItemContextMenu,
 		onKeyDown: leaveSelection,
 	};
 	return (
 		<>
+			{ itemMenu }
 			{ ( hasBulkActions || isActionInProgress ) && (
 				// The controls inside have the focus. This only adds the Escape key.
 				// eslint-disable-next-line jsx-a11y/no-static-element-interactions

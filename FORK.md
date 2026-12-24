@@ -660,6 +660,18 @@ A layout where a click already selects, such as "List" and the pickers, stays as
 
 **Tests:** `gutenberg/packages/dataviews/src/dataviews/test/bulk-selection.browser.test.tsx` and `tests/e2e/specs/admin-app-selecting.test.js`.
 
+### Right-click on an item opens its actions
+
+**Intent:** People who come from a desktop app right-click on a row, and got the menu of the browser, which has nothing about the row.
+
+**How it works:** `DataViews` opens the actions of the item at the pointer, in every layout with actions. On an item that is one of several selected ones, they are for all of them, and the menu says how many. The menu of the browser stays on links, in fields, on selected text, and with Shift, because people need "Open in new tab" and "Copy" there. Browsers on a Mac select a word before they send the event, so the hook reads the selection when the button goes down.
+
+**When syncing:** When upstream has a context menu for items, take it.
+
+**Files:** `use-item-menu.tsx` in `gutenberg/packages/dataviews/src/components/dataviews-layouts/utils/`, and the handler for an item in each layout next to it.
+
+**Tests:** `gutenberg/packages/dataviews/src/dataviews/test/item-menu.browser.test.tsx`.
+
 ### The homepage is always in the list of pages
 
 **Intent:** Almost everyone looks for the homepage first, and expects it in Pages. A homepage that shows the latest posts is not a page, so it was nowhere.
