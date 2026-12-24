@@ -1066,9 +1066,9 @@
 	background: var(--wpds-color-background-interactive-neutral-weak-active);
 }
 
-/* The same as in the lists that have a panel. */
+/* The same as in all lists: a light tint of the accent. */
 .admin-app__menu-item:is(.is-selected, .is-checked) {
-	background: var(--wpds-color-background-interactive-neutral-weak-active);
+	background: color-mix(in oklab, var(--wpds-color-background-interactive-brand-weak-active) 75%, var(--wpds-color-background-surface-neutral));
 }
 
 /* While someone selects several items, everything is for all of them. */

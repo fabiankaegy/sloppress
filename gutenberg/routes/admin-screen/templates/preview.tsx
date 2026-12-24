@@ -100,17 +100,20 @@ function fitPage( frame: HTMLIFrameElement, knownWidth?: number ): Size | null {
  * @param props
  * @param props.item          The template.
  * @param props.isContentSize Whether the preview is as high as the template, up to a limit.
+ * @param props.isCard        Whether the preview is in a card, which has no height of its own.
  * @param props.isWaiting     Whether another page is more important now. A preview that did not load yet waits for it.
  * @param props.size          The size of the page, when that is known before it loads. The preview keeps it then.
  */
 export function TemplatePreview( {
 	item: { preview, title },
 	isContentSize = false,
+	isCard = false,
 	isWaiting = false,
 	size: knownSize,
 }: {
 	item: Pick< Template, 'preview' | 'title' >;
 	isContentSize?: boolean;
+	isCard?: boolean;
 	isWaiting?: boolean;
 	size?: Size;
 } ) {
@@ -143,21 +146,18 @@ export function TemplatePreview( {
 		// Text has another width in the fonts of the theme.
 		void frame.contentDocument?.fonts.ready.then( update );
 	};
+	let style: CSSProperties | undefined;
+	if ( isContentSize ) {
+		style = {
+			aspectRatio: size ? `${ size.width } / ${ size.height }` : '16 / 9',
+			height: 'auto',
+			'--width': size && `${ size.width }px`,
+		} as CSSProperties;
+	} else if ( isCard ) {
+		style = { aspectRatio: '4 / 3', height: 'auto' };
+	}
 	return (
-		<span
-			className="admin-app__template-preview"
-			style={
-				isContentSize
-					? ( {
-							aspectRatio: size
-								? `${ size.width } / ${ size.height }`
-								: '16 / 9',
-							height: 'auto',
-							'--width': size && `${ size.width }px`,
-						} as CSSProperties )
-					: undefined
-			}
-		>
+		<span className="admin-app__template-preview" style={ style }>
 			{ ! isHeld && (
 				<iframe
 					key={ preview }

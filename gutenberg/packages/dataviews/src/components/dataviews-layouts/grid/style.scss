@@ -38,6 +38,8 @@
 	grid-auto-rows: 4px;
 	grid-auto-flow: dense;
 	row-gap: 0;
+	// So the last row has one too.
+	padding-block-end: 0;
 }
 
 .dataviews-view-grid,

@@ -90,7 +90,7 @@ test.describe( 'Templates in the admin app', () => {
 			preview.contentFrame().locator( '#wpadminbar, script, [rel=modulepreload]' )
 		).toHaveCount( 0 );
 
-		await page.getByRole( 'searchbox', { name: 'Search' } ).fill( 'archives' );
+		await page.getByRole( 'searchbox', { name: 'Search templates' } ).fill( 'archives' );
 		await expect( getCard( page, 'All Archives' ) ).toBeVisible();
 		await expect( getCard( page, 'Pages' ) ).toBeHidden();
 		await expect( page ).toHaveURL( /page=templates&s=archives$/ );
@@ -101,13 +101,24 @@ test.describe( 'Templates in the admin app', () => {
 		await expect( getCard( page, 'Pages' ) ).toBeHidden();
 	} );
 
+	test( 'has a menu on every card, also of a template from the theme', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( 'themes.php', 'page=templates' );
+		const card = getCard( page, 'All Archives' );
+		await card.getByRole( 'button', { name: 'Actions' } ).click();
+		await page.getByRole( 'menuitem', { name: 'Edit' } ).click();
+		await expect( page ).toHaveURL( /post\.php\?post_type=wp_template&template=/ );
+	} );
+
 	test( 'adds a template for one item, and deletes it', async ( {
 		admin,
 		editor,
 		page,
 	} ) => {
 		await admin.visitAdminPage( 'themes.php', 'page=templates' );
-		await page.getByRole( 'button', { name: 'Add Template' } ).click();
+		await page.getByRole( 'button', { name: 'Add template' } ).click();
 		const dialog = page.getByRole( 'dialog' );
 		await dialog.getByRole( 'button', { name: 'Category Archives' } ).click();
 		await dialog.getByRole( 'button', { name: 'Category', exact: true } ).click();
@@ -126,7 +137,7 @@ test.describe( 'Templates in the admin app', () => {
 			.click();
 
 		// It is not offered again.
-		await page.getByRole( 'button', { name: 'Add Template' } ).click();
+		await page.getByRole( 'button', { name: 'Add template' } ).click();
 		await dialog.getByRole( 'button', { name: 'Category Archives' } ).click();
 		await dialog.getByRole( 'button', { name: 'Category', exact: true } ).click();
 		await dialog.getByRole( 'searchbox' ).fill( 'uncat' );
@@ -257,10 +268,10 @@ test.describe( 'Templates in the admin app', () => {
 		).toBeVisible();
 
 		await admin.visitAdminPage( 'themes.php', PARTS );
-		// It was the only one.
-		await expect(
-			getCard( page, 'Header' ).getByRole( 'button', { name: 'Actions' } )
-		).toBeDisabled();
+		// The plugin takes out the action to duplicate.
+		await getCard( page, 'Header' ).getByRole( 'button', { name: 'Actions' } ).click();
+		await expect( page.getByRole( 'menuitem', { name: 'Edit', exact: true } ) ).toBeVisible();
+		await expect( page.getByRole( 'menuitem', { name: 'Duplicate', exact: true } ) ).toHaveCount( 0 );
 	} );
 
 	test( 'is in the first HTML', async ( { admin, page, browser } ) => {

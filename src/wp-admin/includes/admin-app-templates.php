@@ -25,7 +25,7 @@ function wp_admin_app_add_templates_page() {
 		'templates',
 		array(
 			'parent'     => 'themes.php',
-			'title'      => $is_block_theme ? __( 'Templates' ) : __( 'Template Parts' ),
+			'title'      => $is_block_theme ? __( 'Templates' ) : __( 'Template parts' ),
 			'capability' => 'edit_theme_options',
 			// Below "Themes", "Add Theme" and "Editor".
 			'position'   => 3,
@@ -105,9 +105,13 @@ function wp_admin_app_get_templates_screen() {
 
 	$tabs = array();
 	if ( wp_is_block_theme() ) {
-		foreach ( array( 'wp_template', 'wp_template_part' ) as $tab ) {
+		$names = array(
+			'wp_template'      => __( 'Templates' ),
+			'wp_template_part' => __( 'Template parts' ),
+		);
+		foreach ( $names as $tab => $name ) {
 			$tabs[] = array(
-				'label'     => get_post_type_object( $tab )->labels->name,
+				'label'     => $name,
 				'href'      => wp_admin_app_get_templates_url( $tab ),
 				'count'     => null,
 				'isCurrent' => $tab === $type,
@@ -121,7 +125,8 @@ function wp_admin_app_get_templates_screen() {
 		'url'            => wp_admin_app_get_templates_url( $type ),
 		'nonce'          => wp_create_nonce( "admin-app-posts-$type" ),
 		'labels'         => array(
-			'add'      => $labels->add_new_item,
+			'add'      => $is_part ? __( 'Add template part' ) : __( 'Add template' ),
+			'search'   => $is_part ? __( 'Search template parts' ) : __( 'Search templates' ),
 			'notFound' => $labels->not_found,
 		),
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads.
@@ -471,8 +476,8 @@ function wp_admin_app_get_template_choices( $templates ) {
 			'type'     => 'user',
 			'name'     => 'user',
 			'singular' => __( 'Author' ),
-			'all'      => __( 'All Authors' ),
-			'search'   => __( 'Search Authors' ),
+			'all'      => __( 'All authors' ),
+			'search'   => __( 'Search authors' ),
 			'notFound' => __( 'No authors found.' ),
 		);
 	}

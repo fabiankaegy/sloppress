@@ -18,12 +18,10 @@ const URL_FILTERS = [ 'area', 'author' ] as const;
 export function getLayers( screen: TemplatesData ) {
 	const area = screen.postType === 'wp_template_part' ? [ 'area' ] : [];
 	const fields = [ ...area, ...( screen.defaultView.fields ?? [] ) ];
-	// Most templates are from the theme. A card says next to the title when one is not.
+	// A card has the name. Most templates are from the theme, and it says next to the name when one is not.
 	const cardFields = fields.filter( ( id ) => id !== 'author' );
-	// A footer is wide, and a sidebar is high. The area needs no label.
-	const cardLayout = area.length
-		? { aspectRatio: 'auto', badgeFields: area }
-		: {};
+	// With this one, a card has a frame, and the name and the menu are in its footer. The area needs no label.
+	const cardLayout = { aspectRatio: 'auto', badgeFields: area };
 	const grid = screen.defaultLayouts?.grid as Partial< ViewGrid > | undefined;
 	return {
 		defaultView: {
@@ -34,17 +32,20 @@ export function getLayers( screen: TemplatesData ) {
 			} ),
 			...screen.defaultView,
 			fields: screen.defaultView.type === 'grid' ? cardFields : fields,
+			showDescription: screen.defaultView.type !== 'grid',
 			layout: { ...screen.defaultView.layout, ...cardLayout },
 		} as View,
 		// The list with a preview needs a second pane.
 		defaultLayouts: {
 			table: {
 				showMedia: false,
+				showDescription: true,
 				fields,
 				...( screen.defaultLayouts?.table as Partial< View > ),
 			},
 			grid: {
 				showMedia: true,
+				showDescription: false,
 				fields: cardFields,
 				...grid,
 				layout: { ...grid?.layout, ...cardLayout },

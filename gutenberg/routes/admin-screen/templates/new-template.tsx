@@ -242,7 +242,7 @@ export function NewTemplateModal( {
 	let content;
 	if ( step === 'name' ) {
 		heading = isPart ? heading : __( 'Create custom template' );
-		const defaultTitle = __( 'Custom Template' );
+		const defaultTitle = __( 'Custom template' );
 		content = (
 			<form
 				onSubmit={ ( event ) => {
