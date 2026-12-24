@@ -60,21 +60,23 @@ export function morphChildren(
 	const nodes = Array.from( element.childNodes ).filter(
 		( node ) => ! ( node instanceof Element ) || serverElements.has( node )
 	);
+	// A script can give an element another ID, such as the date picker of jQuery UI.
+	const ids = nodes.map( ( node ) =>
+		node instanceof Element ? serverElements.get( node )?.id : undefined
+	);
 	let index = 0;
 
 	for ( const newNode of Array.from( newElement.childNodes ) ) {
 		const { id } = newNode as Element;
 		const match = id
-			? nodes.findIndex(
-					( node, i ) => i >= index && ( node as Element ).id === id
-				)
+			? ids.findIndex( ( oldId, i ) => i >= index && oldId === id )
 			: index;
 		const node = nodes[ match ];
 
 		if (
 			! node ||
 			node.nodeName !== newNode.nodeName ||
-			( node as Element ).id !== id
+			ids[ match ] !== id
 		) {
 			element.insertBefore(
 				copyNode( newNode, serverElements ),

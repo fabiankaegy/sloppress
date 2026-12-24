@@ -54,6 +54,17 @@ describe( 'morphChildren', () => {
 		);
 	} );
 
+	it( 'recognizes an element that a script gave another ID', () => {
+		const [ posts, media ] = Array.from( menu.children );
+		media.querySelector( 'b' )!.id = 'picker-1';
+		posts.id = 'renamed';
+		update(
+			`<li id="posts" class="menu">Posts</li><li id="media" class="menu">Media <b>2</b></li>`
+		);
+		expect( Array.from( menu.children ) ).toEqual( [ posts, media ] );
+		expect( menu.querySelector( '#picker-1' ) ).toHaveTextContent( '2' );
+	} );
+
 	it( 'updates the elements that it added before', () => {
 		update( `<li id="pages" class="menu"><a href="a">Pages</a></li>` );
 		update( `<li id="pages"><a href="b">Pages</a></li>` );

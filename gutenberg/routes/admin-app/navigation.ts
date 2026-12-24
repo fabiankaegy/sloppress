@@ -843,7 +843,7 @@ function showCurrentScreen( path: string, parts: Record< string, string > ) {
 		return;
 	}
 	if ( ! previous.isPartial ) {
-		releaseScripts( previous );
+		releaseScripts( previous, screen );
 	}
 	showScreen( screen, previous );
 	if ( isNewPath ) {
@@ -966,7 +966,8 @@ export function useAdminNavigation(
 		return () => window.removeEventListener( 'popstate', onPopState );
 	}, [] );
 
-	useEffect( () => listenToLinks( openUrl ), [ openUrl ] );
+	// Someone can click right after the screen shows.
+	useLayoutEffect( () => listenToLinks( openUrl ), [ openUrl ] );
 
 	return {
 		navigate: openUrl,

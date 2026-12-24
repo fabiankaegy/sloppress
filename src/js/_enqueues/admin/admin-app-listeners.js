@@ -6,7 +6,8 @@
  * the last one, and starts the scripts that wait for the page to load.
  *
  * A script that did nothing with the page while it ran only defines something, such as
- * a jQuery plugin. That is still there on the next screen, so it does not run again.
+ * a jQuery plugin. That is still there on the next screen, so it does not run again. One
+ * that left something that this script can not remove can not run again either.
  *
  * WordPress prints this script right after jQuery. See wp_admin_app_enqueue().
  *
@@ -16,6 +17,11 @@
 /* global jQuery */
 
 ( function( $ ) {
+	// A plugin can add code after jQuery for one screen, which is in the same element.
+	if ( window.wpAdminAppListeners ) {
+		return;
+	}
+
 	const { add } = $.event;
 	const { ready } = $.fn;
 	let records = [];
@@ -25,6 +31,8 @@
 	const ownScript = document.currentScript;
 	// The scripts that did something with the page.
 	const activeScripts = new WeakSet();
+	// Those that left something that stays, such as a timer or a hook.
+	const lastingScripts = new WeakSet();
 
 	// The script of a callback that runs later, where `document.currentScript` is empty.
 	let currentScript = null;
@@ -33,18 +41,21 @@
 		return currentScript || document.currentScript;
 	}
 
-	function markActive() {
+	function markActive( isLasting ) {
 		const script = getScript();
 		if ( script ) {
 			activeScripts.add( script );
+			if ( true === isLasting ) {
+				lastingScripts.add( script );
+			}
 		}
 	}
 
-	function markCallsOf( object, names ) {
+	function markCallsOf( object, names, isLasting ) {
 		names.forEach( function( name ) {
 			const original = object[ name ];
 			object[ name ] = function() {
-				markActive();
+				markActive( isLasting );
 				return original.apply( this, arguments );
 			};
 		} );
@@ -58,8 +69,48 @@
 		'querySelectorAll'
 	] );
 	// It does something later.
-	markCallsOf( window, [ 'setTimeout', 'setInterval', 'requestAnimationFrame' ] );
-	markCallsOf( window.MutationObserver.prototype, [ 'observe' ] );
+	markCallsOf( window, [ 'setTimeout', 'requestAnimationFrame' ] );
+	markCallsOf( window, [ 'setInterval' ], true );
+	markCallsOf( window.MutationObserver.prototype, [ 'observe' ], true );
+	markCallsOf( window.customElements, [ 'define' ], true );
+
+	// The hooks of WordPress load later, and call this hook for each new callback.
+	const wp = window.wp = window.wp || {};
+	let hooks = wp.hooks;
+	const watchHooks = function() {
+		if ( hooks ) {
+			hooks.addAction( 'hookAdded', 'wp-admin-app/listeners', function() {
+				markActive( true );
+			} );
+		}
+	};
+	watchHooks();
+	Object.defineProperty( wp, 'hooks', {
+		configurable: true,
+		enumerable: true,
+		get: function() {
+			return hooks;
+		},
+		set: function( value ) {
+			hooks = value;
+			watchHooks();
+		}
+	} );
+
+	// Such as a dialog, which many scripts add to the end of the page.
+	const { appendChild } = Node.prototype;
+	Node.prototype.appendChild = function( node ) {
+		const script = this === document.body && getScript();
+		if ( script && node !== script && Node.ELEMENT_NODE === node.nodeType && 'SCRIPT' !== node.tagName ) {
+			records.push( {
+				script,
+				remove: function() {
+					node.remove();
+				}
+			} );
+		}
+		return appendChild.call( this, node );
+	};
 
 	[ window, document ].forEach( function( target ) {
 		const { addEventListener } = target;
@@ -75,7 +126,7 @@
 					}
 				} );
 				if ( 'complete' === document.readyState && listener && ( 'DOMContentLoaded' === type || ( 'load' === type && target === window ) ) ) {
-					waiting.push( { target, type, listener } );
+					waiting.push( { script, target, listener, event: new Event( type ) } );
 				}
 			}
 			return addEventListener.apply( target, arguments );
@@ -92,6 +143,10 @@
 					$.event.remove( element, types, handler, selector );
 				}
 			} );
+			// The page is there already, so jQuery would never call it.
+			if ( element === window && 'complete' === document.readyState && 'string' === typeof types && /(^|\s)load(\.|\s|$)/.test( types ) ) {
+				waiting.push( { script, target: window, listener: handler.handler || handler, event: $.Event( 'load', { data } ) } );
+			}
 		}
 		isJQuery = true;
 		try {
@@ -115,6 +170,10 @@
 		} );
 	};
 
+	const isKnown = function( script ) {
+		return 'module' !== script.type && Boolean( ownScript.compareDocumentPosition( script ) & Node.DOCUMENT_POSITION_FOLLOWING );
+	};
+
 	window.wpAdminAppListeners = {
 		/**
 		 * Checks whether a script did nothing with the page while it ran.
@@ -123,9 +182,16 @@
 		 *                                   can have done something.
 		 */
 		isLibrary: function( script ) {
-			return 'module' !== script.type &&
-				! activeScripts.has( script ) &&
-				Boolean( ownScript.compareDocumentPosition( script ) & Node.DOCUMENT_POSITION_FOLLOWING );
+			return isKnown( script ) && ! activeScripts.has( script );
+		},
+
+		/**
+		 * Checks whether a script can run again, because `release()` removes what it did.
+		 *
+		 * @param {HTMLScriptElement} script The element of the script.
+		 */
+		canRepeat: function( script ) {
+			return isKnown( script ) && ! lastingScripts.has( script );
 		},
 
 		/**
@@ -150,8 +216,9 @@
 		start: function() {
 			const listeners = waiting;
 			waiting = [];
-			listeners.forEach( function( { target, type, listener } ) {
-				const event = new Event( type );
+			listeners.forEach( function( { script, target, listener, event } ) {
+				const lastScript = currentScript;
+				currentScript = script;
 				try {
 					if ( 'function' === typeof listener ) {
 						listener.call( target, event );
@@ -160,6 +227,8 @@
 					}
 				} catch ( error ) {
 					window.reportError( error );
+				} finally {
+					currentScript = lastScript;
 				}
 			} );
 		}

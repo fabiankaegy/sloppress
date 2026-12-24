@@ -29,6 +29,8 @@ declare global {
 		wpAdminAppListeners?: {
 			/** Checks whether a script did nothing with the page while it ran. */
 			isLibrary: ( script: HTMLScriptElement ) => boolean;
+			/** Checks whether a script can run again. */
+			canRepeat: ( script: HTMLScriptElement ) => boolean;
 			/** Removes the listeners that scripts have on the whole page. */
 			release: (
 				isDone: ( script: HTMLScriptElement ) => boolean
@@ -57,8 +59,9 @@ const HANDLED_CODE =
 const CONTENT_FILE =
 	/\/wp-admin\/js\/(?!common|svg-painter)|\/(plupload\/handlers|media-grid)(\.min)?\.js/;
 
-/** The packages of WordPress, and what they need. */
-const LIBRARY_FILE = /\/wp-includes\/js\/dist\//;
+/** The packages of WordPress, and what they need, and jQuery. The app adds its own script to that one. */
+const LIBRARY_FILE =
+	/\/wp-includes\/js\/(dist\/|jquery\/jquery(\.min)?\.js)/;
 
 /** The scripts in the markup of a screen that have not run. */
 const CONTENT_SCRIPTS = '.admin-app__server-html script:not([data-ran])';
@@ -125,20 +128,83 @@ function isLibraryCode( script: HTMLScriptElement ) {
 }
 
 /**
- * Checks whether a file of a plugin only defines something, such as a jQuery plugin. The page
- * keeps that, so the file does not have to run again.
+ * Returns the element of a file that ran on the page.
  *
  * @param script     The script.
  * @param script.id
  * @param script.src
  */
-function isLibraryFile( { id, src }: HTMLScriptElement ) {
+function getCurrent( { id, src }: HTMLScriptElement ) {
 	const current = src && id && document.getElementById( id );
+	return current instanceof HTMLScriptElement && current.src === src
+		? current
+		: undefined;
+}
+
+/**
+ * Checks whether a file of a plugin only defines something, such as a jQuery plugin. The page
+ * keeps that, so the file does not have to run again.
+ *
+ * @param script The script.
+ */
+function isLibraryFile( script: HTMLScriptElement ) {
+	const current = getCurrent( script );
+	return !! current && !! window.wpAdminAppListeners?.isLibrary( current );
+}
+
+/**
+ * Checks whether a file of a plugin can run again: it is not known to fail then, and it left
+ * nothing on the page that the app can not remove.
+ *
+ * @param script The script.
+ */
+function canRepeat( script: HTMLScriptElement ) {
+	const current = getCurrent( script );
 	return (
-		current instanceof HTMLScriptElement &&
-		current.src === src &&
-		!! window.wpAdminAppListeners?.isLibrary?.( current )
+		!! current &&
+		! getFailedFiles().includes( getFileName( script ) ) &&
+		!! window.wpAdminAppListeners?.canRepeat( current )
 	);
+}
+
+/** The files that failed when they ran again, such as with a constant that exists already. */
+const FAILED_KEY = 'wpAdminAppFailedScripts';
+
+const getFileName = ( { src }: HTMLScriptElement ) => src.split( '?' )[ 0 ];
+
+function getFailedFiles(): string[] {
+	try {
+		return JSON.parse( sessionStorage.getItem( FAILED_KEY ) ?? '[]' );
+	} catch {
+		return [];
+	}
+}
+
+/** The files of plugins that ran for a screen before, and run again now. */
+const repeatedFiles = new Set< string >();
+
+/**
+ * Loads the page when a file fails that runs again, and never runs it again after that.
+ *
+ * @param event          The error.
+ * @param event.filename
+ */
+function onScriptError( { filename }: ErrorEvent ) {
+	if ( repeatedFiles.has( filename ) ) {
+		try {
+			sessionStorage.setItem(
+				FAILED_KEY,
+				JSON.stringify( [
+					...getFailedFiles(),
+					filename.split( '?' )[ 0 ],
+				] )
+			);
+		} catch {
+			// Without it, this could go on forever.
+			return;
+		}
+		window.location.reload();
+	}
 }
 
 function getImports( source: Document ): string[] {
@@ -282,7 +348,8 @@ export function findBlockingScript(
 			}
 			return isOnPage( script )
 				? ! ( screen.isDrawn && current.isDrawn ) &&
-						isContentScript( script )
+						isContentScript( script ) &&
+						! canRepeat( script )
 				: isModule( script ) && ! screen.scripts.canImport;
 		}
 	)?.src;
@@ -334,9 +401,10 @@ function copyScript( script: HTMLScriptElement ) {
  * the whole page. They run again when their screen opens the next time.
  *
  * @param screen The screen.
+ * @param next   The one that opens. Between two that the app draws, scripts stay.
  */
-export function releaseScripts( screen: ScriptScreen ) {
-	if ( screen.isDrawn ) {
+export function releaseScripts( screen: ScriptScreen, next?: ScriptScreen ) {
+	if ( screen.isDrawn && ( ! next || next.isDrawn ) ) {
 		return;
 	}
 	const scripts = new Map(
@@ -351,9 +419,13 @@ export function releaseScripts( screen: ScriptScreen ) {
 			( ! script.isConnected && ! script.src )
 	);
 	for ( const [ key, script ] of scripts ) {
-		if ( script.src && ! isCoreFile( script ) ) {
+		const isFile = script.src && ! isCoreFile( script );
+		if ( isFile && ! canRepeat( script ) ) {
 			spentFiles.add( key );
 		} else if ( script.id ) {
+			if ( isFile ) {
+				repeatedFiles.add( script.src );
+			}
 			document.getElementById( script.id )?.remove();
 		} else {
 			ranCode.delete( key );
@@ -387,6 +459,16 @@ export async function runScripts(
 	screen: ScriptScreen,
 	isActual: () => boolean
 ) {
+	// An error later, such as after a click, has another reason.
+	window.addEventListener( 'error', onScriptError );
+	try {
+		await runInOrder( screen, isActual );
+	} finally {
+		window.removeEventListener( 'error', onScriptError );
+	}
+}
+
+async function runInOrder( screen: ScriptScreen, isActual: () => boolean ) {
 	const { scripts } = screen;
 	// The router changes the URL right after it shows the screen.
 	await undefined;
