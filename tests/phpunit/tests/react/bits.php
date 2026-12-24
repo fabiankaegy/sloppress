@@ -143,6 +143,42 @@ class Tests_React_Bits extends WP_UnitTestCase {
 		);
 	}
 
+	/** Returns what an `Image` gets that shows the featured image of the current post. */
+	private function get_featured_image( int $post ): ?array {
+		$image = array( 'photo' => array( 'url' => '#wp-bit=core/post-data&field=image' ) );
+		$this->go_to( get_permalink( $post ) );
+		the_post();
+		return $this->get_attributes( array( 'link' => $image ) )['link']['photo'];
+	}
+
+	public function test_image_is_the_featured_image_of_the_post() {
+		$post  = self::factory()->post->create();
+		$image = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg', $post );
+		$this->assertNull( $this->get_featured_image( $post ) );
+
+		set_post_thumbnail( $post, $image );
+		update_post_meta( $image, '_wp_attachment_image_alt', 'A field & a hill' );
+		list( $url, $width, $height ) = wp_get_attachment_image_src( $image, 'large' );
+		$this->assertSame(
+			array(
+				'id'     => $image,
+				'url'    => $url,
+				'alt'    => 'A field & a hill',
+				'width'  => $width,
+				'height' => $height,
+			),
+			$this->get_featured_image( $post )
+		);
+
+		wp_update_post(
+			array(
+				'ID'            => $post,
+				'post_password' => 'goat',
+			)
+		);
+		$this->assertNull( $this->get_featured_image( $post ), 'Only who knows the password can see it.' );
+	}
+
 	public function test_values_are_those_of_the_post_in_a_query() {
 		foreach ( array( 'Alpha', 'Beta' ) as $title ) {
 			self::factory()->post->create( array( 'post_title' => $title ) );

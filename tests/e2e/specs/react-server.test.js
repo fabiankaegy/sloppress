@@ -444,6 +444,14 @@ test.describe( 'React on the server', () => {
 		await expect.poll( () => page.evaluate( () => window.wp.data.select( 'core/upload-media' ).isUploading() ) ).toBeFalsy();
 		await expect( story.getByRole( 'img', { name: 'A wall & a goat' } ) ).toBeVisible();
 
+		// A theme can stretch the link over the whole block. People still reach the text in it, and what is below.
+		await story.evaluate( ( element ) => {
+			const style = element.ownerDocument.createElement( 'style' );
+			style.textContent = '.wp-block-react-demo-story { position: relative; } .wp-block-react-demo-story a::after { content: ""; position: absolute; inset: 0; }';
+			element.ownerDocument.head.append( style );
+		} );
+		await story.getByRole( 'textbox', { name: 'Title' } ).click();
+
 		// The shortcut for links in text is for the link around it. A pasted link becomes text.
 		await story.getByRole( 'textbox', { name: 'Add text…' } ).click();
 		await page.keyboard.type( 'Read ' );
@@ -480,6 +488,51 @@ test.describe( 'React on the server', () => {
 		await page.evaluate( () => window.wp.data.dispatch( 'core/editor' ).savePost() );
 		await page.goto( `/?p=${ id }` );
 		await expect( article ).toHaveJSProperty( 'innerHTML', '<div></div>' );
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'marks a live value in a sentence, but not one that is all of a text', async ( { admin, editor } ) => {
+		const title = '<data class="wp-bit" value="core/post-data" data-field="title">Title</data>';
+		await admin.createNewPost( { title: 'Goats' } );
+		await editor.insertBlock( { name: 'react-demo/story', attributes: { title, linkText: `Read ${ title }` } } );
+		const values = editor.canvas.locator( '.wp-block-react-demo-story data' );
+		await expect( values ).toHaveText( [ 'Goats', 'Goats' ] );
+		await expect( values.first() ).toHaveCSS( 'background-color', 'rgba(0, 0, 0, 0)' );
+		await expect( values.last() ).not.toHaveCSS( 'background-color', 'rgba(0, 0, 0, 0)' );
+
+		// It is marked while the pointer is on it, so that people see what it is.
+		await values.first().hover();
+		await expect( values.first() ).not.toHaveCSS( 'background-color', 'rgba(0, 0, 0, 0)' );
+	} );
+
+	test( 'shows the featured image and the excerpt of the post', async ( { admin, editor, page, requestUtils } ) => {
+		const errors = watchErrors( page );
+		const first = await requestUtils.uploadMedia( image );
+		await requestUtils.rest( { path: `/wp/v2/media/${ first.id }`, method: 'POST', data: { alt_text: 'A goat' } } );
+		await admin.createNewPost( { title: 'Goats', excerpt: 'They climb.' } );
+		await editor.insertBlock( { name: 'react-demo/story', attributes: { title: '<data class="wp-bit" value="core/post-data" data-field="excerpt">Excerpt</data>' } } );
+		const story = editor.canvas.locator( '.wp-block-react-demo-story' );
+		await expect( story.getByRole( 'textbox', { name: 'Title' } ) ).toHaveText( 'They climb.' );
+
+		// The post has no image yet. Then it follows the post, before that is saved.
+		await story.getByRole( 'button', { name: 'Use featured image' } ).click();
+		await expect( story.getByRole( 'button', { name: 'Upload' } ) ).toBeHidden();
+		await page.evaluate( ( id ) => window.wp.data.dispatch( 'core/editor' ).editPost( { featured_media: id } ), first.id );
+		await expect( story.getByRole( 'img', { name: 'A goat' } ) ).toHaveAttribute( 'src', /test-image/ );
+		await expect.poll( editor.getBlocks ).toMatchObject( [ { attributes: { photo: { url: '#wp-bit=core/post-data&field=image' } } } ] );
+
+		const id = await editor.publishPost();
+		await page.goto( `/?p=${ id }` );
+		const article = page.locator( '.wp-block-react-demo-story' );
+		await expect( article.getByRole( 'img', { name: 'A goat' } ) ).toHaveClass( new RegExp( `wp-image-${ first.id }` ) );
+		await expect( article.getByRole( 'heading' ) ).toHaveText( 'They climb.' );
+
+		// The same button gives the block an image of its own again.
+		await admin.editPost( id );
+		await editor.selectBlocks( story );
+		await editor.clickBlockToolbarButton( 'Replace' );
+		await page.getByRole( 'menuitem', { name: 'Use featured image' } ).click();
+		await expect( story.getByRole( 'button', { name: 'Upload' } ) ).toBeVisible();
 		expect( errors ).toEqual( [] );
 	} );
 

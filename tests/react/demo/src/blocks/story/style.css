@@ -10,3 +10,8 @@
 	height: auto;
 	border-radius: 0.75rem;
 }
+
+/* Otherwise, the background of each line covers the one before. */
+.react-demo-story__link {
+	display: inline-block;
+}
