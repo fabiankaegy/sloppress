@@ -9,6 +9,7 @@ import {
 	// eslint-disable-next-line @wordpress/use-recommended-components
 	Menu,
 } from '@wordpress/ui';
+import { EditingModeMenuGroup } from '../editing-mode-switcher';
 import CopyContentMenuItem from './copy-content-menu-item';
 import MoreMenuItem from './more-menu-item';
 import ModeSwitcher from '../mode-switcher';
@@ -135,6 +136,7 @@ export default function MoreMenu( {
 						) }
 					</ActionItem.Slot>
 				</Menu.Group>
+				<EditingModeMenuGroup />
 				<Menu.Separator />
 				<ModeSwitcher />
 				<Menu.Separator />

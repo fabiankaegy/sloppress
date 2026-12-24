@@ -1,5 +1,5 @@
 import { Button as WCButton } from '@wordpress/components';
-import { Stack } from '@wordpress/ui';
+import { Stack, Text } from '@wordpress/ui';
 import { __ } from '@wordpress/i18n';
 import { useSelect } from '@wordpress/data';
 import { isReusableBlock, isTemplatePart } from '@wordpress/blocks';
@@ -63,11 +63,7 @@ export default function EditContents( { clientId }: { clientId: string } ) {
 		[ clientId ]
 	);
 
-	if (
-		! canEdit ||
-		! canEditSections ||
-		( ! isWithinSection && ! isWithinEditedSection )
-	) {
+	if ( ! canEdit || ( ! isWithinSection && ! isWithinEditedSection ) ) {
 		return null;
 	}
 
@@ -79,11 +75,29 @@ export default function EditContents( { clientId }: { clientId: string } ) {
 	}
 
 	return (
-		<InlineEditButton
-			clientId={ clientId }
-			editedContentOnlySection={ editedContentOnlySection }
-			editContentOnlySection={ editContentOnlySection }
-			stopEditingContentOnlySection={ stopEditingContentOnlySection }
-		/>
+		<>
+			{ ! editedContentOnlySection && (
+				<Text
+					render={ <p /> }
+					className="block-editor-block-inspector__locked-layout"
+				>
+					{ canEditSections
+						? __( 'Edit the pattern to change its layout.' )
+						: __(
+								'You can change the content, but not the layout.'
+							) }
+				</Text>
+			) }
+			{ canEditSections && (
+				<InlineEditButton
+					clientId={ clientId }
+					editedContentOnlySection={ editedContentOnlySection }
+					editContentOnlySection={ editContentOnlySection }
+					stopEditingContentOnlySection={
+						stopEditingContentOnlySection
+					}
+				/>
+			) }
+		</>
 	);
 }

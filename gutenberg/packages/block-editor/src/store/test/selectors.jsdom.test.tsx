@@ -5008,8 +5008,8 @@ describe( 'selectors', () => {
 					blockEditingModes: new Map(),
 				},
 				blockListSettings: new Map( [
-					[ 'section', {} ],
-					[ 'container', {} ],
+					[ 'section', { templateLock: 'contentOnly' } ],
+					[ 'container', { templateLock: 'contentOnly' } ],
 				] ),
 				settings: {
 					[ sectionRootClientIdKey ]: '',

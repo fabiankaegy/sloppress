@@ -106,8 +106,18 @@ test.describe( 'Write and Design modes', () => {
 			sidebar.getByRole( 'button', { name: 'Back from Grace' } )
 		).toBeFocused();
 
-		await editor.clickBlockToolbarButton( 'Add another' );
+		await editor.canvas
+			.getByRole( 'button', { name: 'Add another' } )
+			.click();
 		await expect( names ).toHaveText( [ 'Ada', 'Grace', 'Grace' ] );
+
+		await sidebar.getByRole( 'button', { name: 'Add another' } ).click();
+		await expect( names ).toHaveCount( 4 );
+		await expect(
+			sidebar.getByRole( 'button', { name: 'Back from Grace' } )
+		).toBeFocused();
+		await editor.clickBlockOptionsMenuItem( 'Delete' );
+		await expect( names ).toHaveCount( 3 );
 
 		await names.nth( 2 ).fill( 'Katherine' );
 		await editor.clickBlockToolbarButton( 'Select parent block: Group' );
@@ -137,7 +147,7 @@ test.describe( 'Write and Design modes', () => {
 			} );
 
 		expect( await getSpacerMode() ).toBe( 'disabled' );
-		await tools.getByRole( 'button', { name: 'Write' } ).click();
+		await tools.getByRole( 'button', { name: 'Mode: Write' } ).click();
 		await page.getByRole( 'menuitemradio', { name: 'Design' } ).click();
 		await expect( spacer ).toBeVisible();
 		expect( await getSpacerMode() ).toBe( 'default' );
@@ -151,13 +161,61 @@ test.describe( 'Write and Design modes', () => {
 		await admin.createNewPost( { postType: 'page' } );
 		await editor.setContent( CONTENT );
 		await expect(
-			tools.getByRole( 'button', { name: 'Design' } )
+			tools.getByRole( 'button', { name: 'Mode: Design' } )
 		).toBeVisible();
+	} );
+
+	test( 'keeps the place on the page when the selected block closes', async ( {
+		editor,
+		page,
+	} ) => {
+		const tools = page.getByRole( 'toolbar', { name: 'Document tools' } );
+		await tools.getByRole( 'button', { name: 'Mode: Write' } ).click();
+		await page.getByRole( 'menuitemradio', { name: 'Design' } ).click();
+		await editor.selectBlocks(
+			editor.canvas.getByRole( 'document', { name: 'Block: Columns' } )
+		);
+
+		await tools.getByRole( 'button', { name: 'Mode: Design' } ).click();
+		await page.getByRole( 'menuitemradio', { name: 'Write' } ).click();
+		await expect(
+			tools.getByRole( 'button', { name: 'Mode: Write' } )
+		).toBeFocused();
+		await expect
+			.poll( () =>
+				page.evaluate( () => {
+					const { getSelectedBlock } =
+						window.wp.data.select( 'core/block-editor' );
+					return getSelectedBlock()?.attributes.metadata?.name;
+				} )
+			)
+			.toBe( 'Hero' );
+
+		await editor.openDocumentSettingsSidebar();
+		await expect(
+			page.getByText( 'Edit the pattern to change its layout.' )
+		).toBeVisible();
+	} );
+
+	test( 'is in the Options menu on a phone', async ( { page } ) => {
+		await page.setViewportSize( { width: 375, height: 700 } );
+		await expect(
+			page.getByRole( 'button', { name: /^Mode:/ } )
+		).toBeHidden();
+		const options = page
+			.getByRole( 'region', { name: 'Editor top bar' } )
+			.getByRole( 'button', { name: 'Options' } );
+		await options.click();
+		await page.getByRole( 'menuitemradio', { name: 'Design' } ).click();
+		await options.click();
+		await expect(
+			page.getByRole( 'menuitemradio', { name: 'Design' } )
+		).toBeChecked();
 	} );
 
 	test( 'has no switcher without patterns', async ( { editor, page } ) => {
 		const tools = page.getByRole( 'toolbar', { name: 'Document tools' } );
-		const switcher = tools.getByRole( 'button', { name: 'Write' } );
+		const switcher = tools.getByRole( 'button', { name: 'Mode: Write' } );
 		await expect( switcher ).toBeVisible();
 		await editor.setContent(
 			'<!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph -->'
@@ -195,7 +253,7 @@ test.describe( 'Write and Design modes', () => {
 		await expect(
 			page
 				.getByRole( 'toolbar', { name: 'Document tools' } )
-				.getByRole( 'button', { name: /^(Write|Design)$/ } )
+				.getByRole( 'button', { name: /^Mode:/ } )
 		).toBeHidden();
 	} );
 } );

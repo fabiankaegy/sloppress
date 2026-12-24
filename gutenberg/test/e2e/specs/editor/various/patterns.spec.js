@@ -18,7 +18,6 @@ test.describe( 'Unsynced pattern', () => {
 	} );
 
 	test.beforeEach( async ( { admin, requestUtils } ) => {
-		// The Write or Design mode is remembered.
 		await requestUtils.resetPreferences();
 		await admin.createNewPost();
 	} );
@@ -278,7 +277,7 @@ test.describe( 'Unsynced pattern', () => {
 			.getByTestId( 'list-view-expander' )
 			.click( { force: true } );
 
-		// Verify spacer is initially hidden in content-only mode.
+		// Verify separator is initially hidden in content-only mode.
 		await expect(
 			listView.getByRole( 'gridcell', {
 				name: 'Spacer',
@@ -286,13 +285,13 @@ test.describe( 'Unsynced pattern', () => {
 			} )
 		).not.toBeAttached();
 
-		// Double-click the spacer to enter edit mode.
-		const spacer = editor.canvas.getByRole( 'document', {
+		// Double-click the separator to enter edit mode.
+		const separator = editor.canvas.getByRole( 'document', {
 			name: 'Block: Spacer',
 		} );
-		await spacer.dblclick( { force: true } );
+		await separator.dblclick( { force: true } );
 
-		// Expand the inner Group to see all blocks including spacer.
+		// Expand the inner Group to see all blocks including separator.
 		await listView
 			.getByRole( 'gridcell', { name: 'Group' } )
 			.getByTestId( 'list-view-expander' )
@@ -319,7 +318,7 @@ test.describe( 'Unsynced pattern', () => {
 			.filter( { hasText: 'Outside paragraph' } )
 			.click( { force: true } );
 
-		// Verify pattern is back to content-only mode (spacer hidden again).
+		// Verify pattern is back to content-only mode (separator hidden again).
 		await expect(
 			listView.getByRole( 'gridcell', {
 				name: 'Spacer',
@@ -389,7 +388,13 @@ test.describe( 'Unsynced pattern', () => {
 			.getByTestId( 'list-view-expander' )
 			.click( { force: true } );
 
-		// Verify spacer is initially hidden in content-only mode.
+		// Expand the inner Group to see all blocks including separator.
+		await listView
+			.getByRole( 'gridcell', { name: 'Group' } )
+			.getByTestId( 'list-view-expander' )
+			.click( { force: true } );
+
+		// Verify separator is initially hidden in content-only mode.
 		await expect(
 			listView.getByRole( 'gridcell', {
 				name: 'Spacer',
@@ -407,12 +412,6 @@ test.describe( 'Unsynced pattern', () => {
 			.getByRole( 'region', { name: 'Editor settings' } )
 			.getByRole( 'button', { name: 'Edit pattern' } )
 			.click();
-
-		// Expand the inner Group to see all blocks including spacer.
-		await listView
-			.getByRole( 'gridcell', { name: 'Group' } )
-			.getByTestId( 'list-view-expander' )
-			.click( { force: true } );
 
 		// Assert all blocks are now visible in List View.
 		await expect(
@@ -435,7 +434,7 @@ test.describe( 'Unsynced pattern', () => {
 			.getByRole( 'button', { name: 'Exit pattern' } )
 			.click();
 
-		// Verify pattern is back to content-only mode (spacer hidden again).
+		// Verify pattern is back to content-only mode (separator hidden again).
 		await expect(
 			listView.getByRole( 'gridcell', {
 				name: 'Spacer',
@@ -805,7 +804,13 @@ test.describe( 'Unsynced pattern', () => {
 			.getByTestId( 'list-view-expander' )
 			.click( { force: true } );
 
-		// Verify spacer is initially hidden in content-only mode.
+		// Expand the inner Group to see all blocks including separator.
+		await listView
+			.getByRole( 'gridcell', { name: 'Group' } )
+			.getByTestId( 'list-view-expander' )
+			.click( { force: true } );
+
+		// Verify separator is initially hidden in content-only mode.
 		await expect(
 			listView.getByRole( 'gridcell', {
 				name: 'Spacer',
@@ -818,12 +823,6 @@ test.describe( 'Unsynced pattern', () => {
 
 		// Click "Edit pattern" in the block toolbar.
 		await editor.clickBlockToolbarButton( 'Edit pattern' );
-
-		// Expand the inner Group to see all blocks including spacer.
-		await listView
-			.getByRole( 'gridcell', { name: 'Group' } )
-			.getByTestId( 'list-view-expander' )
-			.click( { force: true } );
 
 		// Assert all blocks are now visible in List View.
 		await expect(
@@ -843,7 +842,7 @@ test.describe( 'Unsynced pattern', () => {
 		// Exit pattern editing by clicking "Exit pattern" in the block toolbar.
 		await editor.clickBlockToolbarButton( 'Exit pattern' );
 
-		// Verify pattern is back to content-only mode (spacer hidden again).
+		// Verify pattern is back to content-only mode (separator hidden again).
 		await expect(
 			listView.getByRole( 'gridcell', {
 				name: 'Spacer',

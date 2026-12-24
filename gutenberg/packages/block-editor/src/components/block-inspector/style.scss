@@ -74,6 +74,11 @@
 	}
 }
 
+.block-editor-block-inspector__locked-layout {
+	padding: 0 var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-md);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
 // An item of a pattern, such as a card, and the way back out of it.
 .block-editor-block-inspector__item.components-button {
 	gap: var(--wpds-dimension-gap-sm);

@@ -8,7 +8,6 @@ test.describe( 'Template Part', () => {
 	} );
 
 	test.beforeEach( async ( { requestUtils } ) => {
-		// The Write or Design mode is remembered.
 		await requestUtils.resetPreferences();
 	} );
 
@@ -18,8 +17,8 @@ test.describe( 'Template Part', () => {
 	} );
 
 	test.afterAll( async ( { requestUtils } ) => {
-		await requestUtils.activateTheme( 'twentytwentyone' );
 		await requestUtils.resetPreferences();
+		await requestUtils.activateTheme( 'twentytwentyone' );
 	} );
 
 	test( 'can create template parts via the block placeholder start blank option', async ( {

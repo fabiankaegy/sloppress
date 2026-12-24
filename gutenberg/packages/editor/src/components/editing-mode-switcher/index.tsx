@@ -1,5 +1,7 @@
 import { __ } from '@wordpress/i18n';
 import { useDispatch, useSelect } from '@wordpress/data';
+import { useViewportMatch } from '@wordpress/compose';
+import { useEffect } from '@wordpress/element';
 import {
 	Button as WCButton,
 	Path,
@@ -24,6 +26,80 @@ const cursor = (
 );
 
 /**
+ * Whether the toolbar has space for the switcher. It is in the Options menu
+ * otherwise, for example on phones.
+ */
+function useIsInToolbar() {
+	const isMobileViewport = useViewportMatch( 'mobile' );
+	const isWideViewport = useViewportMatch( 'wide' );
+	const showIconLabels = useSelect(
+		( select ) =>
+			select( preferencesStore ).get( 'core', 'showIconLabels' ),
+		[]
+	);
+	return isWideViewport || ( isMobileViewport && ! showIconLabels );
+}
+
+function useEditingMode() {
+	return useSelect( ( select ) => {
+		const { getEditingMode, canSwitchEditingMode } = unlock(
+			select( editorStore )
+		);
+		return {
+			mode: getEditingMode() as EditingMode,
+			isVisible:
+				canSwitchEditingMode() &&
+				unlock( select( blockEditorStore ) ).hasEditableSections(),
+		};
+	}, [] );
+}
+
+function EditingModeOptions( { mode }: { mode: EditingMode } ) {
+	const { switchEditingMode } = unlock( useDispatch( editorStore ) );
+	return (
+		<Menu.RadioGroup
+			value={ mode }
+			onValueChange={ ( value: EditingMode ) =>
+				switchEditingMode( value )
+			}
+		>
+			<Menu.GroupLabel>{ __( 'Mode' ) }</Menu.GroupLabel>
+			<Menu.RadioItem value="write" closeOnClick>
+				<Menu.ItemLabel>{ __( 'Write' ) }</Menu.ItemLabel>
+				<Menu.ItemDescription>
+					{ __( 'Focus on content.' ) }
+				</Menu.ItemDescription>
+			</Menu.RadioItem>
+			<Menu.RadioItem value="design" closeOnClick>
+				<Menu.ItemLabel>{ __( 'Design' ) }</Menu.ItemLabel>
+				<Menu.ItemDescription>
+					{ __( 'Edit layout and styles.' ) }
+				</Menu.ItemDescription>
+			</Menu.RadioItem>
+		</Menu.RadioGroup>
+	);
+}
+
+/**
+ * The switcher in the Options menu, if the toolbar has no space for it.
+ */
+export function EditingModeMenuGroup() {
+	const { mode, isVisible } = useEditingMode();
+	const isInToolbar = useIsInToolbar();
+
+	if ( ! isVisible || isInToolbar ) {
+		return null;
+	}
+
+	return (
+		<>
+			<Menu.Separator />
+			<EditingModeOptions mode={ mode } />
+		</>
+	);
+}
+
+/**
  * Switches the whole page between Write, where patterns only let people change
  * their content, and Design, where everything can be changed.
  *
@@ -35,29 +111,44 @@ export default function EditingModeSwitcher( {
 }: {
 	disabled?: boolean;
 } ) {
-	const { mode, isVisible, showIconLabels } = useSelect( ( select ) => {
-		const { getEditingMode, canSwitchEditingMode } = unlock(
-			select( editorStore )
-		);
+	const { mode, isVisible } = useEditingMode();
+	const isInToolbar = useIsInToolbar();
+	const { showIconLabels, closestOpenBlock } = useSelect( ( select ) => {
+		const {
+			getBlockEditingMode,
+			getEnabledBlockParents,
+			getSelectedBlockClientId,
+		} = unlock( select( blockEditorStore ) );
+		const selected = getSelectedBlockClientId();
 		return {
-			mode: getEditingMode() as EditingMode,
-			isVisible:
-				canSwitchEditingMode() &&
-				unlock( select( blockEditorStore ) ).hasEditableSections(),
+			closestOpenBlock:
+				selected && getBlockEditingMode( selected ) === 'disabled'
+					? getEnabledBlockParents( selected, true )[ 0 ]
+					: undefined,
 			showIconLabels: select( preferencesStore ).get(
 				'core',
 				'showIconLabels'
 			),
 		};
 	}, [] );
-	// eslint-disable-next-line @wordpress/no-unused-vars-before-return
-	const { switchEditingMode } = unlock( useDispatch( editorStore ) );
 
-	if ( ! isVisible ) {
+	// Write closes the layout of patterns. If a part of it was selected, the
+	// closest block that is still open is, so that people keep their place.
+	const { selectBlock } = useDispatch( blockEditorStore );
+	useEffect( () => {
+		if ( mode === 'write' && closestOpenBlock ) {
+			// Without moving the focus into the canvas.
+			selectBlock( closestOpenBlock, null );
+		}
+	}, [ mode, closestOpenBlock, selectBlock ] );
+
+	if ( ! isVisible || ! isInToolbar ) {
 		return null;
 	}
 
-	const label = mode === 'design' ? __( 'Design' ) : __( 'Write' );
+	const label =
+		mode === 'design' ? __( 'Mode: Design' ) : __( 'Mode: Write' );
+	const modeName = mode === 'design' ? __( 'Design' ) : __( 'Write' );
 
 	return (
 		<Menu.Root modal={ false }>
@@ -76,32 +167,15 @@ export default function EditingModeSwitcher( {
 								variant={
 									showIconLabels ? 'tertiary' : undefined
 								}
-							/>
+							>
+								{ ! showIconLabels && modeName }
+							</WCButton>
 						}
 					/>
 				) }
 			</ToolbarItem>
 			<Menu.Popup positioner={ <Menu.Positioner align="start" /> }>
-				<Menu.RadioGroup
-					value={ mode }
-					onValueChange={ ( value: EditingMode ) =>
-						switchEditingMode( value )
-					}
-				>
-					<Menu.GroupLabel>{ __( 'Mode' ) }</Menu.GroupLabel>
-					<Menu.RadioItem value="write">
-						<Menu.ItemLabel>{ __( 'Write' ) }</Menu.ItemLabel>
-						<Menu.ItemDescription>
-							{ __( 'Focus on content.' ) }
-						</Menu.ItemDescription>
-					</Menu.RadioItem>
-					<Menu.RadioItem value="design">
-						<Menu.ItemLabel>{ __( 'Design' ) }</Menu.ItemLabel>
-						<Menu.ItemDescription>
-							{ __( 'Edit layout and styles.' ) }
-						</Menu.ItemDescription>
-					</Menu.RadioItem>
-				</Menu.RadioGroup>
+				<EditingModeOptions mode={ mode } />
 			</Menu.Popup>
 		</Menu.Root>
 	);

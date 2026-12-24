@@ -77,6 +77,12 @@ export default function QueryContent( {
 		};
 	}, [] );
 
+	const isSectionBlock = useSelect(
+		( select ) =>
+			unlock( select( blockEditorStore ) ).isSectionBlock( clientId ),
+		[ clientId ]
+	);
+
 	// Whether the "exclude current" filter applies: we're in a singular template
 	// and the post type matches the query.
 	const shouldExcludeCurrentPost =
@@ -183,7 +189,8 @@ export default function QueryContent( {
 					hasInnerBlocks
 				/>
 			) }
-			<InspectorControls>
+			{ /* Which posts there are is the content of a pattern. */ }
+			<InspectorControls group={ isSectionBlock ? 'content' : 'default' }>
 				<QueryInspectorControls
 					name={ name }
 					attributes={ attributes }

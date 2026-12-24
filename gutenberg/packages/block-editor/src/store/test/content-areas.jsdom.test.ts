@@ -15,6 +15,7 @@ const text = { content: { type: 'string', role: 'content' } };
 const media = { url: { type: 'string', role: 'content' } };
 
 const BLOCKS: Record< string, Record< string, unknown > > = {
+	'core/block': { category: 'reusable' },
 	'core/separator': { category: 'design' },
 	'test/paragraph': { category: 'text', attributes: text },
 	'test/heading': { category: 'text', attributes: text },
@@ -24,13 +25,19 @@ const BLOCKS: Record< string, Record< string, unknown > > = {
 	'test/spacer': { category: 'design' },
 	'test/group': {
 		category: 'design',
+		supports: { layout: true },
 		attributes: { layout: { type: 'object' } },
 	},
 	'test/columns': {
 		category: 'design',
 		supports: { layout: { default: { type: 'flex' } } },
+		allowedBlocks: [ 'test/column' ],
 	},
-	'test/column': { category: 'design', parent: [ 'test/columns' ] },
+	'test/column': {
+		category: 'design',
+		parent: [ 'test/columns' ],
+		supports: { layout: true },
+	},
 };
 
 const pattern = { metadata: { patternName: 'theme/hero' } };
@@ -179,14 +186,105 @@ describe( 'content areas of patterns', () => {
 		);
 	} );
 
-	it( 'keeps the last text of a content area', () => {
+	it( 'removes all content, and stays open to fill it again', () => {
 		const hero = createHero();
 		const { select, dispatch } = setup( [ hero.root ] );
-		const [ heading, paragraph ] = hero.content.innerBlocks;
+		const { clientId } = hero.content;
 
-		expect( select.canRemoveBlock( heading.clientId ) ).toBe( true );
-		dispatch.removeBlock( paragraph.clientId, false );
-		expect( select.canRemoveBlock( heading.clientId ) ).toBe( false );
+		expect( select.canRemoveBlock( clientId ) ).toBe( false );
+		dispatch.removeBlocks(
+			hero.content.innerBlocks.map( ( inner ) => inner.clientId ),
+			false
+		);
+		expect( select.getBlockCount( clientId ) ).toBe( 0 );
+		expect( select.canInsertBlockType( 'test/image', clientId ) ).toBe(
+			true
+		);
+		expect( select.canRemoveBlock( clientId ) ).toBe( true );
+	} );
+
+	it( 'does not select the layout after a block was removed', () => {
+		const hero = createHero();
+		const note = block( 'paragraph' );
+		const root = block( 'group', [ hero.columns, note ], pattern );
+		const { select, dispatch } = setup( [ root ] );
+		dispatch.removeBlock( note.clientId );
+		expect( select.getSelectedBlockClientId() ).toBe( root.clientId );
+	} );
+
+	it( 'removes and moves media that is alone in a column', () => {
+		const hero = createHero();
+		const { select } = setup( [ hero.root ] );
+		expect( select.canRemoveBlock( hero.cover.clientId ) ).toBe( true );
+		expect( select.canMoveBlock( hero.cover.clientId ) ).toBe( true );
+	} );
+
+	it( 'does not take the columns of a layout for items', () => {
+		const hero = createHero();
+		const createPlan = () =>
+			block( 'column', [
+				block( 'columns', [
+					block( 'column', [ block( 'heading' ) ] ),
+					block( 'column', [ block( 'heading' ) ] ),
+				] ),
+				block( 'paragraph' ),
+			] );
+		const plan = createPlan();
+		const plans = block( 'columns', [ plan, createPlan() ] );
+		const { select } = setup( [
+			hero.root,
+			block( 'group', [ plans ], pattern ),
+		] );
+
+		expect( select.isContentItem( hero.content.clientId ) ).toBe( false );
+		expect( select.isContentItem( plan.clientId ) ).toBe( true );
+		const [ name ] = plan.innerBlocks[ 0 ].innerBlocks;
+		expect( select.isContentItem( name.clientId ) ).toBe( false );
+	} );
+
+	it( 'finds the cards of a grid that also has a heading in it', () => {
+		const { grid, cards } = createCards();
+		const title = block( 'group', [ block( 'paragraph' ) ] );
+		const root = block(
+			'group',
+			[
+				block( 'group', [ title, ...cards ], {
+					layout: ( grid.attributes as { layout: object } ).layout,
+				} ),
+			],
+			pattern
+		);
+		const { select } = setup( [ root ] );
+		expect( select.isContentItem( title.clientId ) ).toBe( false );
+		expect( select.isContentItem( cards[ 0 ].clientId ) ).toBe( true );
+	} );
+
+	it( 'finds rows that repeat below each other', () => {
+		const createRow = () =>
+			block( 'columns', [
+				block( 'column', [ block( 'image' ) ] ),
+				block( 'column', [ block( 'heading' ), block( 'paragraph' ) ] ),
+			] );
+		const rows = [ createRow(), createRow() ];
+		const intro = block( 'group', [ block( 'heading' ) ] );
+		const root = block( 'group', [ intro, ...rows ], pattern );
+		const { select, dispatch } = setup( [ root ] );
+		const [ first ] = rows;
+
+		expect( select.canMoveBlock( first.clientId ) ).toBe( true );
+		expect( select.canMoveBlock( intro.clientId ) ).toBe( false );
+		expect( select.isContentItem( first.innerBlocks[ 0 ].clientId ) ).toBe(
+			false
+		);
+
+		// More content does not make it something else.
+		dispatch.insertBlock(
+			block( 'buttons' ),
+			undefined,
+			first.innerBlocks[ 1 ].clientId,
+			false
+		);
+		expect( select.canMoveBlock( first.clientId ) ).toBe( true );
 	} );
 
 	it( 'lets people arrange, copy, and remove cards', () => {
@@ -220,22 +318,13 @@ describe( 'content areas of patterns', () => {
 		expect( names ).not.toContain( 'test/group' );
 	} );
 
-	it( 'keeps the last card, and closes it when it has no text', () => {
-		const cards = [
-			block( 'group', [ block( 'image' ) ] ),
-			block( 'group', [ block( 'image' ) ] ),
-		];
-		const grid = block( 'group', cards, { layout: { type: 'grid' } } );
-		const { select, dispatch } = setup( [
-			block( 'group', [ grid ], pattern ),
-		] );
+	it( 'can still add cards when only one is left', () => {
+		const { root, grid, cards } = createCards( 2 );
+		const { select, dispatch } = setup( [ root ] );
 
 		dispatch.removeBlock( cards[ 0 ].clientId, false );
-		expect( select.getBlockCount( grid.clientId ) ).toBe( 1 );
-		expect( select.canRemoveBlock( cards[ 1 ].clientId ) ).toBe( false );
-		expect( select.getBlockEditingMode( cards[ 1 ].clientId ) ).toBe(
-			'disabled'
-		);
+		dispatch.duplicateBlocks( [ cards[ 1 ].clientId ] );
+		expect( select.getBlockCount( grid.clientId ) ).toBe( 2 );
 	} );
 
 	it( 'moves content from one pattern to another', () => {
@@ -253,6 +342,28 @@ describe( 'content areas of patterns', () => {
 		expect( select.getBlockRootClientId( clientId ) ).toBe(
 			to.content.clientId
 		);
+	} );
+
+	it( 'opens a pattern in the slot of a synced pattern, but not around it', () => {
+		const inSlot = createHero();
+		const slot = block( 'group', [ inSlot.root ], {
+			metadata: { name: 'Slot', slot: { type: 'free' } },
+		} );
+		const outside = createHero();
+		const { select } = setup( [
+			createBlock( 'core/block', {}, [ outside.root, slot ] ),
+		] );
+		const canInsert = ( { clientId }: Block ) =>
+			select.canInsertBlockType( 'test/buttons', clientId );
+
+		expect( canInsert( inSlot.content ) ).toBe( true );
+		expect( canInsert( inSlot.media ) ).toBe( false );
+		expect( canInsert( outside.content ) ).toBe( false );
+		expect( select.canRemoveBlock( inSlot.heading.clientId ) ).toBe( true );
+		expect( select.canRemoveBlock( inSlot.columns.clientId ) ).toBe(
+			false
+		);
+		expect( select.canRemoveBlock( inSlot.root.clientId ) ).toBe( true );
 	} );
 
 	it( 'leaves an explicit content lock as strict as it was', () => {

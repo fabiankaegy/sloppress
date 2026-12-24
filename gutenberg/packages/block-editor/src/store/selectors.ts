@@ -59,8 +59,8 @@ import {
 import {
 	acceptsContentItem,
 	acceptsLayoutBlock,
-	isLastOfContentArea,
-	isMovableLayoutBlock,
+	canArrangeBlock,
+	isWithinOpenPattern,
 } from './content-areas';
 import type {
 	InserterItem,
@@ -2165,18 +2165,13 @@ export function canRemoveBlock( state: State, clientId: string ) {
 		: getParentSectionBlock( state, rootClientId! );
 	const isWithinSection =
 		!! sectionClientId && ! getPatternSlot( state, rootClientId! );
+	if ( isWithinSection && isWithinOpenPattern( state, rootClientId! ) ) {
+		return canArrangeBlock( state, clientId );
+	}
 	const isContentRoleBlock = isContentBlock(
 		getBlockName( state, clientId )
 	);
-	if (
-		isWithinSection &&
-		! isContentRoleBlock &&
-		! isMovableLayoutBlock( state, clientId )
-	) {
-		return false;
-	}
-
-	if ( isWithinSection && isLastOfContentArea( state, clientId ) ) {
+	if ( isWithinSection && ! isContentRoleBlock ) {
 		return false;
 	}
 
@@ -2286,14 +2281,13 @@ export function canMoveBlock( state: State, clientId: string ) {
 	}
 
 	const isBlockWithinSection = !! getParentSectionBlock( state, clientId );
+	if ( isBlockWithinSection && isWithinOpenPattern( state, rootClientId! ) ) {
+		return canArrangeBlock( state, clientId );
+	}
 	const isContentRoleBlock = isContentBlock(
 		getBlockName( state, clientId )
 	);
-	if (
-		isBlockWithinSection &&
-		! isContentRoleBlock &&
-		! isMovableLayoutBlock( state, clientId )
-	) {
+	if ( isBlockWithinSection && ! isContentRoleBlock ) {
 		return false;
 	}
 
@@ -2832,8 +2826,8 @@ export const getInserterItems = createRegistrySelector( ( select ) =>
 
 			let blockTypeInserterItems = getBlockTypeInserterItems( state );
 
-			// People add another item by copying one. An empty container has
-			// no content that would open it in Write mode.
+			// People add another item by copying one. An empty container would
+			// not have the design of the others.
 			if (
 				rootClientId &&
 				( isSectionBlock( state, rootClientId ) ||

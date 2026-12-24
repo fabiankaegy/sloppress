@@ -8,9 +8,11 @@
 import {
 	getBlockSupport,
 	getBlockType,
+	hasBlockSupport,
 	privateApis as blocksPrivateApis,
 } from '@wordpress/blocks';
 import { unlock } from '../lock-unlock';
+import { getPatternSlot } from './pattern-slots';
 import type { State } from './types';
 
 const { isContentBlock } = unlock( blocksPrivateApis );
@@ -38,7 +40,8 @@ const getChildren = ( state: State, clientId: string ) =>
 export function isWithinOpenPattern( state: State, clientId: string ) {
 	let isWithinPattern = false;
 	let current: string | undefined = clientId;
-	while ( current ) {
+	// Blocks in a slot do not belong to the synced pattern around it.
+	while ( current && ! getPatternSlot( state, current ) ) {
 		if (
 			state.blockListSettings.get( current )?.templateLock ===
 				'contentOnly' ||
@@ -85,8 +88,25 @@ function isFilledContainer( state: State, clientId: string ) {
 }
 
 /**
- * Whether a layout container accepts any content block, because there already
- * is text, a list, or buttons directly in it.
+ * Whether a block is a container for layout that has nothing in it.
+ *
+ * @param state    Block editor state.
+ * @param clientId Client ID of the block.
+ * @return Whether the block is an empty layout container.
+ */
+function isEmptyContainer( state: State, clientId: string ) {
+	const name = getName( state, clientId );
+	return (
+		! isContentBlock( name ) &&
+		! SYNCED_BLOCKS.includes( name ) &&
+		! getChildren( state, clientId ).length &&
+		hasBlockSupport( name, 'layout' )
+	);
+}
+
+/**
+ * Whether a layout container accepts any content block: there already is text,
+ * a list, or buttons directly in it, or somebody removed everything from it.
  *
  * @param state    Block editor state.
  * @param clientId Client ID of the container.
@@ -94,10 +114,11 @@ function isFilledContainer( state: State, clientId: string ) {
  */
 export function isContentArea( state: State, clientId: string ) {
 	return (
-		! isContentBlock( getName( state, clientId ) ) &&
-		getChildren( state, clientId ).some( ( id ) =>
-			marksContentArea( state, id )
-		) &&
+		( isEmptyContainer( state, clientId ) ||
+			( isFilledContainer( state, clientId ) &&
+				getChildren( state, clientId ).some( ( id ) =>
+					marksContentArea( state, id )
+				) ) ) &&
 		isWithinOpenPattern( state, clientId )
 	);
 }
@@ -122,36 +143,149 @@ export function isDecorativeMedia( state: State, clientId: string ) {
 }
 
 /**
- * Returns the repeated items of a container: two or more filled containers of
- * the same type that a row, a stack, or a grid lays out, such as cards.
+ * Whether a container lays its blocks out in a row, a stack, or a grid.
  *
  * @param state    Block editor state.
  * @param clientId Client ID of the container.
- * @return Client IDs of the items.
+ * @return The type of the layout, or undefined if the blocks just follow each other.
  */
-export function getContentItems( state: State, clientId: string ): string[] {
+function getArrangement( state: State, clientId: string ) {
 	const layout = state.blocks.attributes.get( clientId )?.layout as
 		{ type?: string } | undefined;
-	const layoutType =
+	const type =
 		layout?.type ??
 		getBlockSupport( getName( state, clientId ), [
 			'layout',
 			'default',
 			'type',
 		] );
-	if ( layoutType !== 'flex' && layoutType !== 'grid' ) {
-		return [];
-	}
+	return type === 'flex' || type === 'grid' ? type : undefined;
+}
 
-	const containers = getChildren( state, clientId ).filter( ( id ) =>
+const getFilledContainers = ( state: State, clientId: string ) =>
+	getChildren( state, clientId ).filter( ( id ) =>
 		isFilledContainer( state, id )
 	);
-	const items = containers.filter(
-		( id ) => getName( state, id ) === getName( state, containers[ 0 ] )
+
+/**
+ * Returns the type of the first content in a container.
+ *
+ * @param state    Block editor state.
+ * @param clientId Client ID of the container.
+ * @return Name of the block.
+ */
+function getFirstContent( state: State, clientId: string ): string | undefined {
+	for ( const id of getChildren( state, clientId ) ) {
+		const name = getName( state, id );
+		const content = isContentBlock( name )
+			? name
+			: getFirstContent( state, id );
+		if ( content ) {
+			return content;
+		}
+	}
+}
+
+/**
+ * Whether two containers have the same containers in them, all the way down.
+ * What people wrote into them does not matter.
+ *
+ * @param state Block editor state.
+ * @param a     Client ID of a container.
+ * @param b     Client ID of the other container.
+ * @return Whether the layout is the same.
+ */
+function hasSameLayout( state: State, a: string, b: string ): boolean {
+	const others = getFilledContainers( state, b );
+	const containers = getFilledContainers( state, a );
+	return (
+		getName( state, a ) === getName( state, b ) &&
+		containers.length === others.length &&
+		containers.every( ( id, index ) =>
+			hasSameLayout( state, id, others[ index ] )
+		)
 	);
-	return items.length > 1 && isWithinOpenPattern( state, clientId )
-		? items
-		: [];
+}
+
+/**
+ * Whether two containers next to each other are of the same kind. Two columns
+ * with a picture and a text are a layout, and not two of the same thing. Below
+ * each other, there also are sections, so everything has to match there.
+ *
+ * @param state      Block editor state.
+ * @param a          Client ID of a container.
+ * @param b          Client ID of the other container.
+ * @param isArranged Whether they are in a row, a stack, or a grid.
+ * @return Whether the containers are similar.
+ */
+function isSimilar( state: State, a: string, b: string, isArranged: boolean ) {
+	if ( ! isArranged ) {
+		return (
+			hasSameLayout( state, a, b ) &&
+			getFirstContent( state, a ) === getFirstContent( state, b )
+		);
+	}
+	const names = getChildren( state, b ).map( ( id ) => getName( state, id ) );
+	return (
+		getName( state, a ) === getName( state, b ) &&
+		getChildren( state, a ).some( ( id ) =>
+			names.includes( getName( state, id ) )
+		)
+	);
+}
+
+function getSimilarContainers( state: State, clientId: string ): string[] {
+	const containers = getFilledContainers( state, clientId );
+	const arrangement = getArrangement( state, clientId );
+	if (
+		containers.length === 1 &&
+		getChildren( state, clientId ).length === 1
+	) {
+		// The last card of a grid is still a card, so that people can add more.
+		const isCard =
+			arrangement === 'grid' ||
+			getBlockType( getName( state, clientId ) )?.allowedBlocks?.includes(
+				getName( state, containers[ 0 ] )
+			);
+		return isCard ? containers : [];
+	}
+	return containers.filter( ( id ) =>
+		containers.some(
+			( other ) =>
+				other !== id && isSimilar( state, id, other, !! arrangement )
+		)
+	);
+}
+
+/**
+ * Returns the repeated items of a container, such as cards, or the rows of a
+ * schedule. Columns inside of a card are its layout, and not items again.
+ *
+ * @param state    Block editor state.
+ * @param clientId Client ID of the container.
+ * @return Client IDs of the items.
+ */
+export function getContentItems( state: State, clientId: string ): string[] {
+	const items = getSimilarContainers( state, clientId );
+	if ( ! items.length || ! isWithinOpenPattern( state, clientId ) ) {
+		return [];
+	}
+	if ( ! getArrangement( state, clientId ) ) {
+		return items;
+	}
+	let child = clientId;
+	let parent = state.blocks.parents.get( child );
+	while ( parent ) {
+		if (
+			getArrangement( state, parent ) &&
+			getSimilarContainers( state, parent ).includes( child )
+		) {
+			return [];
+		}
+		child = parent;
+		parent = state.blocks.parents.get( child );
+	}
+	return items;
 }
 
 /**
@@ -217,19 +351,36 @@ export function acceptsLayoutBlock(
 }
 
 /**
- * Whether people can move and remove a block that has no content itself.
+ * Whether a block is a separator in a content area.
  *
  * @param state    Block editor state.
  * @param clientId Client ID of the block.
- * @return Whether the block is an item, or a separator in a content area.
+ * @return Whether the block is an open separator.
  */
-export function isMovableLayoutBlock( state: State, clientId: string ) {
+function isOpenDivider( state: State, clientId: string ) {
 	const parent = state.blocks.parents.get( clientId );
 	return (
+		getName( state, clientId ) === DIVIDER_BLOCK &&
+		!! parent &&
+		isContentArea( state, parent )
+	);
+}
+
+/**
+ * Whether people can move and remove a block of an open pattern: its content,
+ * its items, separators, and containers that they emptied, but not the layout
+ * around the content.
+ *
+ * @param state    Block editor state.
+ * @param clientId Client ID of the block.
+ * @return Whether the block can be moved and removed.
+ */
+export function canArrangeBlock( state: State, clientId: string ) {
+	return (
+		isContentBlock( getName( state, clientId ) ) ||
 		isContentItem( state, clientId ) ||
-		( getName( state, clientId ) === DIVIDER_BLOCK &&
-			!! parent &&
-			isContentArea( state, parent ) )
+		isOpenDivider( state, clientId ) ||
+		isEmptyContainer( state, clientId )
 	);
 }
 
@@ -244,42 +395,30 @@ export function isOpenLayoutBlock( state: State, clientId: string ) {
 	return (
 		isContentArea( state, clientId ) ||
 		hasContentItems( state, clientId ) ||
-		isMovableLayoutBlock( state, clientId )
+		isContentItem( state, clientId ) ||
+		isOpenDivider( state, clientId )
 	);
 }
 
 /**
- * Whether a content area would close if a block was removed from it. The last
- * text stays, so that nobody ends up with a container they cannot fill again.
- *
- * @param state    Block editor state.
- * @param clientId Client ID of the block.
- * @return Whether the block keeps its container open.
- */
-export function isLastOfContentArea( state: State, clientId: string ) {
-	const parent = state.blocks.parents.get( clientId );
-	if ( ! parent || ! isContentArea( state, parent ) ) {
-		return false;
-	}
-	const markers = getChildren( state, parent ).filter( ( id ) =>
-		marksContentArea( state, id )
-	);
-	return markers.length === 1 && markers[ 0 ] === clientId;
-}
-
-/**
- * Returns the block from which on the editing modes can be different, after the
- * children of a container changed. That can open or close the container, and
- * the containers next to it, because they are items together.
+ * Returns the outermost pattern around a container. A change in the container
+ * can open or close any other container of that pattern.
  *
  * @param state    Block editor state.
  * @param clientId Client ID of the container.
- * @return Client ID of the block, or undefined outside of patterns.
+ * @return Client ID of the pattern, or undefined outside of open patterns.
  */
 export function getContentAreaScope( state: State, clientId?: string ) {
 	if ( ! clientId || ! isWithinOpenPattern( state, clientId ) ) {
 		return undefined;
 	}
-	const parent = state.blocks.parents.get( clientId );
-	return parent && isWithinOpenPattern( state, parent ) ? parent : clientId;
+	let scope = clientId;
+	let current: string | undefined = clientId;
+	while ( current ) {
+		if ( state.blocks.attributes.get( current )?.metadata?.patternName ) {
+			scope = current;
+		}
+		current = state.blocks.parents.get( current );
+	}
+	return scope;
 }

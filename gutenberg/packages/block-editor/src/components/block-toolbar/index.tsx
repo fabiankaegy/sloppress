@@ -27,7 +27,6 @@ import { useHasBlockToolbar } from './use-has-block-toolbar';
 import ChangeDesign from './change-design';
 import SwitchSectionStyle from './switch-section-style';
 import EditSectionButton from './edit-section-button';
-import AddItemButton from './add-item-button';
 import { unlock } from '../../lock-unlock';
 import BlockToolbarIcon from './block-toolbar-icon';
 import { hasViewportBlockStyleState } from '../../hooks/block-style-state';
@@ -91,6 +90,7 @@ export function PrivateBlockToolbar( {
 			getEnabledBlockParents,
 			isZoomOut,
 			isSectionBlock,
+			isOpenLayoutBlock,
 			getSelectedBlockStyleState,
 			isResponsiveEditing,
 		} = unlock( select( blockEditorStore ) );
@@ -158,7 +158,11 @@ export function PrivateBlockToolbar( {
 				) &&
 				selectedBlockClientIds.length === 1,
 			isUsingBindings: _isUsingBindings,
-			isSectionContainer: _isSectionBlock,
+			// Their controls are about the layout.
+			isSectionContainer:
+				_isSectionBlock ||
+				( !! parentSection &&
+					isOpenLayoutBlock( selectedBlockClientId ) ),
 			hasContentOnlyLocking: _hasTemplateLock,
 			showShuffleButton: _isZoomOut,
 			showSlots: ! _isZoomOut && ! _isEditingResponsiveStyleState,
@@ -242,9 +246,6 @@ export function PrivateBlockToolbar( {
 				showGroupButtons && <BlockGroupToolbar /> }
 			{ ! isPlaceholder && ! isMultiToolbar && canEdit && (
 				<EditSectionButton clientId={ blockClientIds[ 0 ] } />
-			) }
-			{ ! isPlaceholder && ! isMultiToolbar && canEdit && (
-				<AddItemButton clientId={ blockClientIds[ 0 ] } />
 			) }
 			{ showShuffleButton && (
 				<ChangeDesign clientId={ blockClientIds[ 0 ] } />
