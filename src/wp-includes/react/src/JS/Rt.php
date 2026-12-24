@@ -177,11 +177,7 @@ final class Rt {
 
 	/** Converts a value like `String()`, which also accepts symbols. */
 	public static function display( mixed $value ): string {
-		return match ( true ) {
-			$value instanceof Sym => (string) $value,
-			$value instanceof BigInt => self::str( $value ) . 'n',
-			default => self::str( $value ),
-		};
+		return $value instanceof Sym ? (string) $value : self::str( $value );
 	}
 
 	public static function str( mixed $value ): string {

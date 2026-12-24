@@ -96,6 +96,7 @@ PHP 8.4 renders React 19 components to HTML that React hydrates, and runs React 
 - **Build:** `tools/slopfork/react/`. `npm run build:dev` also builds the script `wp-react-server`, with the task `build:react-server` in `Gruntfile.js`. Update `react-server-dom-webpack` together with React.
 - **CI:** Uses PHP 8.4.
 - **JavaScript:** `JS/` follows the specification, because libraries depend on details such as property descriptors and iterators. `tests/react/test262.mjs` runs the official tests of the language and shows what is missing. Compare its numbers before and after a change to `JS/` or the compiler.
+- **Languages:** `JS/Intl/` has all of `Intl`, with the ICU data of PHP's intl extension. The text has to be the same as in browsers, so compare with Chromium and not only with Node.js. `English.php` is for servers without the extension.
 - **Tests:** `tests/react/` compares with React, `tests/phpunit/tests/react/` and `tests/e2e/specs/react-server.test.js` test WordPress.
 
 ### React components for blocks

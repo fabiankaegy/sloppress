@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use WordPress\React\JS\Intl\DateTimeFormatProto;
+
 /** `Date` and `Date.prototype` */
 final class DateProto extends Builtin {
 	public const LENGTH         = 7;
@@ -208,7 +210,7 @@ final class DateProto extends Builtin {
 	}
 
 	public static function toString( DateObj $self ): string {
-		return self::format( $self, 'D M d Y H:i:s \G\M\TO' ) . ( is_finite( $self->time ) ? ' (' . Intl::zoneName( $self->toPhp() ) . ')' : '' );
+		return self::format( $self, 'D M d Y H:i:s \G\M\TO' ) . ( is_finite( $self->time ) ? ' (' . DateTimeFormatProto::zoneName( $self->toPhp() ) . ')' : '' );
 	}
 
 	public static function toDateString( DateObj $self ): string {
@@ -224,14 +226,14 @@ final class DateProto extends Builtin {
 	}
 
 	public static function toLocaleString( DateObj $self, mixed $locales = null, mixed $options = null ): string {
-		return Intl::formatDate( $self, $locales, $options, 'any', 'all' );
+		return DateTimeFormatProto::toText( $self, $locales, $options, 'any', 'all' );
 	}
 
 	public static function toLocaleDateString( DateObj $self, mixed $locales = null, mixed $options = null ): string {
-		return Intl::formatDate( $self, $locales, $options, 'date', 'date' );
+		return DateTimeFormatProto::toText( $self, $locales, $options, 'date', 'date' );
 	}
 
 	public static function toLocaleTimeString( DateObj $self, mixed $locales = null, mixed $options = null ): string {
-		return Intl::formatDate( $self, $locales, $options, 'time', 'time' );
+		return DateTimeFormatProto::toText( $self, $locales, $options, 'time', 'time' );
 	}
 }
