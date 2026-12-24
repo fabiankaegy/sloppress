@@ -44,7 +44,7 @@ final class WP_Abilities_Block_Markup {
 			'core/block-markup-create',
 			array(
 				'label'               => __( 'Create Block Markup' ),
-				'description'         => __( 'Turns a list of blocks into valid markup, for the content of a new post. Use this instead of writing block markup by hand. It saves nothing: to add blocks to an existing post, send them to `core/content-blocks-update` directly. Get the attributes of the blocks from `core/block-types-query`, and colors and sizes from `core/design-tokens-get`. Texts are attributes too, such as `content` of core/paragraph and `text` of core/button.' ),
+				'description'         => __( 'Turns a list of blocks into valid markup, without saving anything. To save blocks, send them to `core/content-create` or `core/content-blocks-update` directly. Get the attributes of the blocks from `core/block-types-query`, and colors and sizes from `core/design-tokens-get`. Texts are attributes too, such as `content` of core/paragraph and `text` of core/button.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -67,20 +67,9 @@ final class WP_Abilities_Block_Markup {
 					),
 				),
 				'execute_callback'    => static function ( $input ) {
-					$input = rest_sanitize_object( $input );
-					// Blocks can also be objects when PHP runs the ability.
-					$content = WP_Block_Markup::create( json_decode( wp_json_encode( $input['blocks'] ), true ) );
-					$errors  = is_wp_error( $content ) ? $content : new WP_Error();
-					if ( ! is_wp_error( $content ) ) {
-						foreach ( WP_Block_Markup::validate( $content, $input['post_type'] ?? '' ) as $problem ) {
-							$errors->add( $problem['code'], "{$problem['path']}: {$problem['message']}" );
-						}
-					}
-					if ( $errors->has_errors() ) {
-						$errors->add_data( array( 'status' => 400 ) );
-						return $errors;
-					}
-					return array( 'content' => $content );
+					$input   = rest_sanitize_object( $input );
+					$content = self::create_content( $input['blocks'], $input['post_type'] ?? '' );
+					return is_wp_error( $content ) ? $content : array( 'content' => $content );
 				},
 				'permission_callback' => static function (): bool {
 					return current_user_can( 'edit_posts' );
@@ -108,7 +97,7 @@ final class WP_Abilities_Block_Markup {
 			'core/block-markup-validate',
 			array(
 				'label'               => __( 'Validate Block Markup' ),
-				'description'         => __( 'Checks block markup like the editor does when it opens a post, and if everything in it fits together and exists on this site. Returns the problems. Blocks from `core/block-markup-create` and `core/content-blocks-update` are checked already.' ),
+				'description'         => __( 'Checks block markup like the editor does when it opens a post, and if everything in it fits together and exists on this site. Returns the problems. The abilities that take `blocks` check them already.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -172,6 +161,23 @@ final class WP_Abilities_Block_Markup {
 				),
 			)
 		);
+	}
+
+	/**
+	 * Turns the blocks that an ability received into content.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array  $blocks    List of blocks. They can also be objects when PHP runs the ability.
+	 * @param string $post_type Post type of the content, or an empty string.
+	 * @return string|WP_Error Block markup, or an error with a message for each problem.
+	 */
+	public static function create_content( array $blocks, string $post_type ) {
+		$content = WP_Block_Markup::create_content( json_decode( wp_json_encode( $blocks ), true ), $post_type );
+		if ( is_wp_error( $content ) ) {
+			$content->add_data( array( 'status' => 400 ) );
+		}
+		return $content;
 	}
 
 	/**

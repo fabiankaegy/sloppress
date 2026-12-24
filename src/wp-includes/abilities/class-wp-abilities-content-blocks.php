@@ -467,7 +467,7 @@ final class WP_Abilities_Content_Blocks {
 	 * @param string $description Description of the blocks.
 	 * @return array<string, mixed> JSON Schema.
 	 */
-	private static function get_output_schema( string $description ): array {
+	public static function get_output_schema( string $description ): array {
 		return array(
 			'type'                 => 'object',
 			'additionalProperties' => false,
@@ -703,6 +703,25 @@ final class WP_Abilities_Content_Blocks {
 		}
 		$sql .= ' )';
 		return $last_id ? $sql . $wpdb->prepare( " AND {$wpdb->posts}.ID <= %d", $last_id ) : $sql;
+	}
+
+	/**
+	 * Says how to change blocks, when someone sends them to `core/content-update`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param true|WP_Error $is_valid Whether the input is valid.
+	 * @param mixed         $input    Input of the ability.
+	 * @param string        $name     Name of the ability.
+	 * @return true|WP_Error Whether the input is valid.
+	 */
+	public static function explain_blocks_in_update( $is_valid, $input, string $name ) {
+		if ( 'core/content-update' !== $name || ! is_wp_error( $is_valid ) || ! isset( rest_sanitize_object( $input )['data'] ) ) {
+			return $is_valid;
+		}
+		return isset( rest_sanitize_object( rest_sanitize_object( $input )['data'] )['blocks'] )
+			? new WP_Error( $is_valid->get_error_code(), __( 'This ability does not take `blocks`. Use `core/content-blocks-update` to change, add, or remove blocks of an existing item.' ) )
+			: $is_valid;
 	}
 
 	/**

@@ -567,6 +567,7 @@ add_action( 'parse_request', 'rest_api_loaded' );
 add_action( 'wp_abilities_api_categories_init', 'wp_register_core_ability_categories' );
 add_action( 'wp_abilities_api_init', '_wp_register_initial_settings_for_abilities', 1 );
 add_action( 'wp_abilities_api_init', 'wp_register_core_abilities' );
+add_filter( 'wp_ability_validate_input', array( 'WP_Abilities_Content_Blocks', 'explain_blocks_in_update' ), 10, 3 );
 
 // Connectors API.
 add_action( 'init', '_wp_connectors_init', 15 );
