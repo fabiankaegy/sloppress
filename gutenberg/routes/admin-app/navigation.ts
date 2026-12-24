@@ -14,6 +14,19 @@ import {
 	isSameWindow,
 	setCurrentMenuItem,
 } from './admin-menu';
+import {
+	closeEditor,
+	forgetPreparedEditor,
+	getEditorPath,
+	getLinkedEditorPath,
+	getOpenEditor,
+	isIntent,
+	leaveEditor,
+	prepareEditor,
+	setEditorListeners,
+	showEditor,
+	stayInEditor,
+} from './editor';
 import { ignoreMovedItems } from './menu-hover';
 import { rememberScreen, showMovement, type Movement } from './motion';
 import { settleServerHtml, showServerHtml } from './morph';
@@ -84,6 +97,16 @@ let completion: VisitedScreen | undefined;
 /** Shows a page, from the screen that is open. */
 let showPage: Navigate | undefined;
 
+/** Opens a path, from the screen that is open. */
+let openPath:
+	( ( path: string, options?: { replace?: boolean } ) => void ) | undefined;
+
+/** Whether an editor only works with a page load. */
+let isLoadingPage = false;
+
+/** Whether the user has already agreed to leave the editor. */
+let hasLeftEditor = false;
+
 /** When something changed that screens from before may not show. */
 let changeTime = 0;
 
@@ -102,6 +125,7 @@ const getPath = ( url: string ) => {
 export function invalidateScreens() {
 	changeTime = Date.now();
 	requests.clear();
+	forgetPreparedEditor();
 	// The server function has already sent a new version of this one.
 	if ( currentScreen && currentPath === getPath( window.location.href ) ) {
 		currentScreen.time = changeTime + 1;
@@ -155,7 +179,7 @@ const isSameScreen = ( path: string ) =>
  * @param path The path of the other one.
  */
 function rememberScreenBefore( path: string ) {
-	if ( ! isSameScreen( path ) ) {
+	if ( ! getOpenEditor() && ! isSameScreen( path ) ) {
 		rememberScreen();
 	}
 }
@@ -291,6 +315,12 @@ function request(
 	return response;
 }
 
+const canLoseChanges = () =>
+	// eslint-disable-next-line no-alert -- The browser asks the same way.
+	window.confirm(
+		__( 'You have unsaved changes. If you go on, they will be lost.' )
+	);
+
 /**
  * Asks before the user loses changes, like the browser does before it leaves a page.
  *
@@ -302,10 +332,7 @@ export function canLeave(): boolean {
 	window.dispatchEvent( event );
 	if (
 		( event.defaultPrevented || event.returnValue ) &&
-		// eslint-disable-next-line no-alert -- The browser asks the same way.
-		! window.confirm(
-			__( 'You have unsaved changes. If you go on, they will be lost.' )
-		)
+		! canLoseChanges()
 	) {
 		setCurrentMenuItem(
 			document.getElementById( 'adminmenu' )!,
@@ -409,8 +436,12 @@ async function loadScreen(
  * @param navigate Shows a page.
  */
 async function open( href: string, options: object, navigate: Navigate ) {
-	const navigation = ++lastNavigation;
 	const path = getPath( href );
+	if ( getEditorPath( path ) ) {
+		await openEditor( path, options );
+		return;
+	}
+	const navigation = ++lastNavigation;
 	const { hash } = new URL( href, window.location.href );
 	const isCurrent = path === getPath( window.location.href );
 	const known = visited.get( path );
@@ -425,6 +456,7 @@ async function open( href: string, options: object, navigate: Navigate ) {
 		if ( canLeave() ) {
 			rememberScreenBefore( path );
 			navigate( path + hash, options );
+			closeEditor();
 		}
 		return;
 	}
@@ -446,7 +478,131 @@ async function open( href: string, options: object, navigate: Navigate ) {
 			html,
 			force: true,
 		} );
+		closeEditor();
 	}
+}
+
+/**
+ * Opens the block editor over the current screen, which stays as it is.
+ *
+ * @param path              The path of the editor.
+ * @param options
+ * @param options.replace   Whether the address replaces the current one.
+ * @param options.isCurrent Whether the page has the address already, because the user went back or forward to it.
+ */
+async function openEditor(
+	path: string,
+	{ replace, isCurrent }: { replace?: boolean; isCurrent?: boolean } = {}
+) {
+	const navigation = ++lastNavigation;
+	const isAvailable = await prepareEditor( path );
+	if ( navigation !== lastNavigation ) {
+		return;
+	}
+	if ( ! isAvailable ) {
+		forgetPreparedEditor();
+		isLoadingPage = true;
+		if ( isCurrent ) {
+			window.location.reload();
+		} else {
+			window.location.assign( path );
+		}
+		return;
+	}
+	if ( ! isCurrent ) {
+		const from = getPath( window.location.href );
+		const isReplacing = replace || path === from;
+		window.history[ isReplacing ? 'replaceState' : 'pushState' ](
+			isReplacing ? window.history.state : { editorFrom: from },
+			'',
+			path
+		);
+	}
+	showEditor();
+}
+
+/**
+ * Closes the editor, and shows what it has changed in the screen below.
+ */
+function returnToScreen() {
+	if ( closeEditor() ) {
+		refreshScreen();
+	}
+}
+
+/**
+ * Follows a link in the editor.
+ *
+ * @param url        The URL.
+ * @param hasChanges Whether the editor has unsaved changes.
+ */
+function openFromEditor( url: string, hasChanges: boolean ) {
+	if ( hasChanges && ! canLoseChanges() ) {
+		stayInEditor();
+		return;
+	}
+	const page = getPageData()!;
+	const link = document.createElement( 'a' );
+	link.href = url;
+	const path = getLinkedPath( link, page ) ?? getEditorPath( url );
+	if ( ! path || ! openPath ) {
+		window.location.assign( url );
+		return;
+	}
+	const isSame = isSameScreen( path );
+	const isPlain = ! Array.from(
+		new URLSearchParams( link.search ).keys()
+	).some( ( name ) => name !== 'post_type' );
+	if (
+		isSame &&
+		isPlain &&
+		window.history.state?.editorFrom === currentPath
+	) {
+		// With the filters, the page and the order that it had.
+		hasLeftEditor = true;
+		window.history.back();
+		return;
+	}
+	if ( isSame ) {
+		invalidateScreens();
+	}
+	openPath( path, { replace: isSame } );
+}
+
+/**
+ * Handles that the user went back or forward.
+ *
+ * @param event The event. The router does not get it when an editor opens or closes.
+ */
+function onPopState( event: PopStateEvent ) {
+	++lastNavigation;
+	const path = getPath( window.location.href );
+	const editor = getOpenEditor();
+	if ( ! editor && ! getEditorPath( path ) ) {
+		rememberScreenBefore( path );
+		return;
+	}
+	event.stopImmediatePropagation();
+	if ( path === editor ) {
+		return;
+	}
+	void ( async () => {
+		if ( editor && ! hasLeftEditor && ( await leaveEditor() ) ) {
+			if ( ! canLoseChanges() ) {
+				stayInEditor();
+				window.history.forward();
+				return;
+			}
+		}
+		hasLeftEditor = false;
+		if ( getEditorPath( path ) ) {
+			await openEditor( path, { isCurrent: true } );
+		} else if ( path === currentPath ) {
+			returnToScreen();
+		} else {
+			openPath?.( path, { replace: true } );
+		}
+	} )();
 }
 
 /** Sends a request, and shows the screen that the server answers with. */
@@ -604,10 +760,35 @@ async function completeScreen() {
 }
 
 /**
- * Listens to links that lead to the app, such as those in the admin menu.
- * @param openPath
+ * Loads the editor of a link that the user will probably follow. It is a complete page, so
+ * this is not for everyone, and a new post would be in the database already.
+ *
+ * @param path  The path.
+ * @param event What the user did.
  */
-function listenToLinks( openPath: ( path: string ) => void ) {
+function prepareLinkedEditor( path: string, event: Event ) {
+	const { navigator } = window as unknown as {
+		navigator: {
+			connection?: { saveData?: boolean };
+			userAgentData?: object;
+		};
+	};
+	// Only browsers that isolate the page of the editor load it without stopping this one.
+	const isSeparate = !! navigator.userAgentData;
+	if (
+		path.includes( '/post.php' ) &&
+		( isSeparate || event.type === 'pointerdown' ) &&
+		( event as PointerEvent ).pointerType !== 'touch' &&
+		! navigator.connection?.saveData
+	) {
+		void prepareEditor( path );
+	}
+}
+
+/**
+ * Listens to links that lead to the app, such as those in the admin menu.
+ */
+function listenToLinks() {
 	const page = getPageData();
 	const menu = document.getElementById( 'adminmenu' );
 	if ( ! page || ! menu ) {
@@ -619,6 +800,10 @@ function listenToLinks( openPath: ( path: string ) => void ) {
 		const link = ( event.target as Element ).closest?.< HTMLAnchorElement >(
 			'a[href]'
 		);
+		const editor = link && getLinkedEditorPath( link );
+		if ( editor ) {
+			return editor;
+		}
 		const path = link && getLinkedPath( link, page );
 		return path && ! needsPageLoad( path ) ? path : undefined;
 	};
@@ -628,10 +813,14 @@ function listenToLinks( openPath: ( path: string ) => void ) {
 	let timeout: ReturnType< typeof setTimeout >;
 	const onIntent = ( event: Event ) => {
 		clearTimeout( timeout );
-		const path = getTarget( event );
+		const path = isIntent( event ) ? getTarget( event ) : undefined;
 		if ( path && path !== currentPath && canPreload( path ) ) {
 			timeout = setTimeout(
 				() => {
+					if ( getEditorPath( path ) ) {
+						prepareLinkedEditor( path, event );
+						return;
+					}
 					const known = visited.get( path );
 					if ( ! known || known.time <= changeTime ) {
 						void request( path );
@@ -657,12 +846,32 @@ function listenToLinks( openPath: ( path: string ) => void ) {
 			return;
 		}
 		event.preventDefault();
-		setCurrentMenuItem( menu, getScreen( path, page ), page );
+		if ( ! getEditorPath( path ) ) {
+			setCurrentMenuItem( menu, getScreen( path, page ), page );
+		}
 		document
 			.getElementById( 'wpwrap' )
 			?.classList.remove( 'wp-responsive-open' );
-		openPath( path );
+		openPath?.( path );
 	};
+
+	// Scripts that open an editor by its address, such as the commands.
+	const onNavigate = ( event: NavigateEvent ) => {
+		const { url, sameDocument } = event.destination;
+		const path = getEditorPath( url );
+		if (
+			path &&
+			event.cancelable &&
+			! sameDocument &&
+			! isLoadingPage &&
+			event.navigationType !== 'reload' &&
+			event.downloadRequest === null
+		) {
+			event.preventDefault();
+			openPath?.( path );
+		}
+	};
+	window.navigation?.addEventListener( 'navigate', onNavigate );
 
 	const intents = [ 'pointerover', 'pointerdown', 'focusin' ];
 	intents.forEach( ( type ) =>
@@ -677,6 +886,7 @@ function listenToLinks( openPath: ( path: string ) => void ) {
 	);
 	return () => {
 		stopIgnoringMovedItems();
+		window.navigation?.removeEventListener( 'navigate', onNavigate );
 		clearTimeout( timeout );
 		intents.forEach( ( type ) =>
 			document.removeEventListener( type, onIntent )
@@ -804,28 +1014,27 @@ export function useAdminNavigation(
 	}, [ url, navigate ] );
 
 	useEffect( () => {
-		const onPopState = () => void ++lastNavigation;
-		// The router may show the other screen before other listeners of `popstate` run.
-		const onEntryChange = ( {
-			navigationType,
-		}: NavigationCurrentEntryChangeEvent ) => {
-			if ( navigationType === 'traverse' ) {
-				rememberScreenBefore( getPath( window.location.href ) );
-			}
-		};
-		const { navigation } = window;
-		window.addEventListener( 'popstate', onPopState );
-		navigation?.addEventListener( 'currententrychange', onEntryChange );
-		return () => {
-			window.removeEventListener( 'popstate', onPopState );
-			navigation?.removeEventListener(
-				'currententrychange',
-				onEntryChange
-			);
-		};
-	}, [] );
+		openPath = openUrl;
+	}, [ openUrl ] );
 
-	useEffect( () => listenToLinks( openUrl ), [ openUrl ] );
+	useEffect( () => {
+		getPageData()!.onPopState = onPopState;
+		setEditorListeners( {
+			onNavigate: openFromEditor,
+			onAddress: ( address ) =>
+				window.history.replaceState(
+					window.history.state,
+					'',
+					address
+				),
+			onSave: () => {
+				invalidateScreens();
+				// So that the screen is there when the editor closes.
+				void request( currentPath );
+			},
+		} );
+		return listenToLinks();
+	}, [] );
 
 	return { navigate: openUrl, submit, isNavigating: isLoading || isPending };
 }

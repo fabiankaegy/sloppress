@@ -189,15 +189,28 @@ body.js:has(.admin-app) #wpfooter {
 
 /* Not for three. The first one is behind the button to go back. */
 @container admin-app-surface (820px <= width < 1200px) {
-	.admin-app__panel:has(~ .admin-app__panel:is(.is-open, :not(.can-close)) ~ .admin-app__panel:is(.is-open, :not(.can-close))) {
+	.admin-app__panel:has(
+		~ .admin-app__panel:is(.is-open, :not(.can-close))
+			~ .admin-app__panel:is(.is-open, :not(.can-close))
+	) {
 		display: none;
 	}
 
-	.admin-app__panel:has(~ .admin-app__panel:is(.is-open, :not(.can-close)) ~ .admin-app__panel:is(.is-open, :not(.can-close))) + .admin-app__panel .admin-app__panel-back {
+	.admin-app__panel:has(
+			~ .admin-app__panel:is(.is-open, :not(.can-close))
+				~ .admin-app__panel:is(.is-open, :not(.can-close))
+		)
+		+ .admin-app__panel
+		.admin-app__panel-back {
 		display: inline-flex;
 	}
 
-	.admin-app__panel:has(~ .admin-app__panel:is(.is-open, :not(.can-close)) ~ .admin-app__panel:is(.is-open, :not(.can-close))) + .admin-app__panel .admin-app__panel-close {
+	.admin-app__panel:has(
+			~ .admin-app__panel:is(.is-open, :not(.can-close))
+				~ .admin-app__panel:is(.is-open, :not(.can-close))
+		)
+		+ .admin-app__panel
+		.admin-app__panel-close {
 		display: none;
 	}
 }
@@ -241,7 +254,8 @@ body.js:has(.admin-app) #wpfooter {
 }
 
 /* Some plugins have a banner that covers the padding of the classic screen. */
-:is(#wp-admin-app-notices, #wp-admin-app-notices > .wrap) > :not(.wrap, .notice, .updated, .error, :empty) {
+:is(#wp-admin-app-notices, #wp-admin-app-notices > .wrap)
+	> :not(.wrap, .notice, .updated, .error, :empty) {
 	margin: var(--wpds-dimension-gap-lg) 0 0;
 }
 
@@ -293,6 +307,71 @@ body.js:has(.admin-app) #wpfooter {
 	}
 }
 
+/*
+ * The block editor over the screen. See `editor.ts`. It has its last size from the start,
+ * so its text does not move. First the content of the screen goes away, then the surface
+ * grows over the menu, with the post in it. It closes in the reverse order.
+ * `admin-app-editor.css` in WordPress has the movement of what is in the frame.
+ */
+.admin-app-editor {
+	position: fixed;
+	inset: 0;
+	z-index: 100000;
+	opacity: 0;
+	pointer-events: none;
+	background: var(--wpds-color-background-surface-neutral-strong);
+	clip-path: inset(
+		var(--admin-app-editor-inset, 0) round var(--wpds-border-radius-xl)
+	);
+}
+
+.admin-app-editor.is-open {
+	opacity: 1;
+	pointer-events: auto;
+	clip-path: inset(0 round 0);
+}
+
+.admin-app-editor iframe {
+	display: block;
+	width: 100%;
+	height: 100%;
+	border: 0;
+}
+
+.is-behind-editor .admin-app__page > * {
+	opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.admin-app-editor {
+		transition:
+			clip-path var(--wpds-motion-duration-md)
+				var(--wpds-motion-easing-expressive),
+			opacity 0s var(--wpds-motion-duration-md);
+	}
+
+	.admin-app-editor.is-open {
+		transition:
+			clip-path var(--wpds-motion-duration-lg)
+				var(--wpds-motion-easing-expressive)
+				var(--wpds-motion-duration-sm),
+			opacity 0s var(--wpds-motion-duration-sm);
+	}
+
+	.admin-app-editor.is-instant {
+		transition: none;
+	}
+
+	.admin-app__page > * {
+		transition: opacity var(--wpds-motion-duration-md)
+			var(--wpds-motion-duration-md);
+	}
+
+	.is-behind-editor .admin-app__page > * {
+		transition: opacity var(--wpds-motion-duration-sm) linear;
+	}
+}
+
 /* Shows that a screen is loading, while the last one is still there. */
 
 .admin-app__progress {
@@ -341,7 +420,6 @@ body.js:has(.admin-app) #wpfooter {
 
 /* The screen options and the help, in a dialog. WordPress prints their markup. */
 .admin-app__dialog {
-
 	:is(#screen-options-wrap, #contextual-help-wrap) {
 		display: block;
 		margin: 0;
@@ -401,7 +479,11 @@ body.js:has(.admin-app) #wpfooter {
 		gap: var(--wpds-dimension-gap-xl);
 	}
 
-	:is(.contextual-help-tabs, .contextual-help-sidebar, .contextual-help-tabs-wrap) {
+	:is(
+		.contextual-help-tabs,
+		.contextual-help-sidebar,
+		.contextual-help-tabs-wrap
+	) {
 		float: none;
 		width: auto;
 		margin: 0;
@@ -409,7 +491,6 @@ body.js:has(.admin-app) #wpfooter {
 	}
 
 	.contextual-help-tabs {
-
 		ul {
 			margin: 0;
 		}
@@ -431,7 +512,9 @@ body.js:has(.admin-app) #wpfooter {
 		}
 
 		:is(a:hover, .active a) {
-			background: var(--wpds-color-background-interactive-neutral-weak-active);
+			background: var(
+				--wpds-color-background-interactive-neutral-weak-active
+			);
 		}
 
 		.active a {
@@ -470,7 +553,6 @@ body.js:has(.admin-app) #wpfooter {
 	}
 
 	@media (max-width: 600px) {
-
 		#contextual-help-columns {
 			grid-template-columns: minmax(0, 1fr);
 		}

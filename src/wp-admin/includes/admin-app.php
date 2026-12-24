@@ -193,11 +193,18 @@ function wp_admin_app_init( $props, $classic_url = '' ) {
 }
 
 /**
- * Prints the classes of the body for the app, before scripts add more. When another
- * screen opens, the app replaces them.
+ * Prints what the app needs before other scripts run.
+ *
+ * That is the classes of the body, before scripts add more. When another screen opens, the
+ * app replaces them. And the app has to know that the user went back or forward before the
+ * router does, which only an earlier listener can.
  */
 function wp_admin_app_print_start_script() {
-	wp_print_inline_script_tag( 'window.wpAdminAppPage = { bodyClass: document.body.className };', array( 'id' => 'wp-admin-app-start' ) );
+	$script = <<<'JS'
+	window.wpAdminAppPage = { bodyClass: document.body.className };
+	window.addEventListener( 'popstate', ( event ) => window.wpAdminAppPage.onPopState?.( event ) );
+	JS;
+	wp_print_inline_script_tag( $script, array( 'id' => 'wp-admin-app-start' ) );
 }
 
 /**
@@ -227,6 +234,7 @@ function wp_admin_app_print_page_data() {
 	$data = array(
 		'basePath' => untrailingslashit( wp_parse_url( self_admin_url(), PHP_URL_PATH ) ),
 		'screens'  => $screens,
+		'editors'  => wp_admin_app_get_editor_post_types(),
 	);
 
 	$script = <<<'JS'

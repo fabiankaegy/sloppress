@@ -1,0 +1,165 @@
+/**
+ * Connects the block editor in a frame of the admin app to the page around it.
+ *
+ * The app shows the page of the editor over a list, so that it opens and closes without
+ * a page load. It can be there before the user opens it. The two pages only send
+ * messages, because the editor can be isolated from other pages. The other side is
+ * `gutenberg/routes/admin-app/editor.ts`.
+ *
+ * WordPress prints this script before all others. See wp_admin_app_editor_init().
+ *
+ * @output wp-admin/js/admin-app-editor.js
+ */
+
+( function() {
+	const root = document.documentElement;
+	const { history, navigation, parent } = window;
+	let isOpen = false;
+	let isLeaving = false;
+	let isStarting = false;
+
+	function send( type, data ) {
+		parent.postMessage( { ...data, wpAdminAppEditor: type }, window.location.origin );
+	}
+
+	[ 'pushState', 'replaceState' ].forEach( function( name ) {
+		const change = history[ name ];
+		history[ name ] = function() {
+			const { href } = window.location;
+			change.apply( history, arguments );
+			if ( window.location.href !== href ) {
+				send( 'address', { url: window.location.href } );
+			}
+		};
+	} );
+
+	// The app has asked already, or will, so the browser does not when the page goes away.
+	window.addEventListener( 'beforeunload', function( event ) {
+		if ( isLeaving && event.isTrusted ) {
+			event.stopImmediatePropagation();
+		}
+	} );
+
+	/**
+	 * Tells the editor that it closes, like the browser does before it leaves a page. It
+	 * also unlocks the post then.
+	 *
+	 * @return {boolean} Whether there are unsaved changes. The app asks what to do with them.
+	 */
+	function leave() {
+		const event = document.createEvent( 'BeforeUnloadEvent' );
+		event.initEvent( 'beforeunload', false, true );
+		window.dispatchEvent( event );
+		isLeaving = true;
+		return !! ( event.defaultPrevented || event.returnValue );
+	}
+
+	function open( url ) {
+		send( 'navigate', { url, hasChanges: leave() } );
+	}
+
+	// Links and scripts that open another page. That is for the window, and not for the frame.
+	if ( navigation ) {
+		navigation.addEventListener( 'navigate', function( event ) {
+			const { cancelable, destination, downloadRequest, formData, hashChange } = event;
+			if ( ! cancelable || destination.sameDocument || hashChange || formData || null !== downloadRequest || ! /^https?:/.test( destination.url ) ) {
+				return;
+			}
+			event.preventDefault();
+			const { searchParams } = new URL( destination.url );
+			if ( searchParams.has( 'get-post-lock' ) ) {
+				// The server takes the lock from the other user, and leads back to the editor.
+				window.fetch( destination.url ).then( function( response ) {
+					open( response.url );
+				} );
+				return;
+			}
+			open( destination.url );
+		} );
+	}
+
+	/**
+	 * Tells the app when the user can see the post, and when it was saved.
+	 */
+	function watchEditor() {
+		const { data, hooks } = window.wp;
+		const { getCurrentPostId, isAutosavingPost, isSavingPost } = data.select( 'core/editor' );
+		let isSaving = false;
+		data.subscribe( function() {
+			const wasSaving = isSaving;
+			isSaving = isSavingPost() && ! isAutosavingPost();
+			if ( wasSaving && ! isSaving ) {
+				send( 'saved' );
+			}
+		}, 'core/editor' );
+
+		// An editor that nobody has opened does not lock its post.
+		hooks.addAction( 'heartbeat.send', 'core/admin-app-editor', function( request ) {
+			if ( ! isOpen ) {
+				delete request[ 'wp-refresh-post-lock' ];
+			}
+		}, Number.MAX_SAFE_INTEGER );
+
+		// Someone else has the post since before it opened, so nobody has taken it away.
+		hooks.addAction( 'heartbeat.tick', 'core/admin-app-editor', function( response ) {
+			const lock = response[ 'wp-refresh-post-lock' ];
+			if ( ! isStarting || ! lock ) {
+				return;
+			}
+			isStarting = false;
+			if ( lock.lock_error ) {
+				delete response[ 'wp-refresh-post-lock' ];
+				data.dispatch( 'core/editor' ).updatePostLock( {
+					isLocked: true,
+					isTakeover: false,
+					user: {
+						name: lock.lock_error.name,
+						avatar: lock.lock_error.avatar_src_2x
+					}
+				} );
+			}
+		}, 1 );
+
+		const interval = setInterval( function() {
+			const canvas = document.querySelector( 'iframe[name="editor-canvas"]' );
+			const content = ( canvas ? canvas.contentDocument : document )?.querySelector( '.is-root-container' );
+			if ( ! getCurrentPostId() || ! content?.childElementCount ) {
+				return;
+			}
+			clearInterval( interval );
+			send( 'ready' );
+		}, 16 );
+	}
+
+	/** Uses the post from here on. This locks it, or shows who else has it. */
+	function start() {
+		isOpen = true;
+		isStarting = true;
+		isLeaving = false;
+		root.classList.remove( 'is-admin-app-editor-closed' );
+		window.wp.heartbeat.connectNow();
+	}
+
+	window.addEventListener( 'message', function( { data, origin, source } ) {
+		if ( source !== parent || origin !== window.location.origin || ! data?.wpAdminAppEditor ) {
+			return;
+		}
+		switch ( data.wpAdminAppEditor ) {
+			case 'open':
+				start();
+				break;
+			case 'leave':
+				send( 'left', { hasChanges: leave() } );
+				break;
+			case 'close':
+				isOpen = false;
+				root.classList.add( 'is-admin-app-editor-closed' );
+		}
+	} );
+
+	root.classList.add( 'is-admin-app-editor', 'is-admin-app-editor-closed' );
+	document.addEventListener( 'DOMContentLoaded', function() {
+		send( 'start', { title: document.title } );
+		window._wpLoadBlockEditor?.then( watchEditor );
+	} );
+}() );

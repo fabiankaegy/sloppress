@@ -643,6 +643,26 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 
 **Tests:** `gutenberg/routes/admin-app/test/motion.browser.test.ts` and `tests/e2e/specs/admin-app-motion.test.js`.
 
+### Admin app: the editor opens over the list
+
+**Intent:** Opening a post, and going back to the list, feels like one place. The surface of the list grows over the menu, with the post in it, and closes in the reverse order. The list keeps its filters, its scroll position and the focus. Plugins do not notice a difference.
+
+**How it works:** The editor is the ordinary page `post.php` or `post-new.php`, in a frame over the screen. So plugins have the globals, the hooks, the import map and the order of scripts that they know, and when the frame goes away, its heartbeat, autosave and memory go too. The browser isolates this page for its media processing, so the list and the editor can only send messages to each other, and in Chromium the editor has a process of its own.
+
+- **Addresses:** The address bar has the real address of the editor. When it loads, there is the editor without a list. Links and scripts in the editor never open an admin in the frame: the app opens their address in the window.
+- **Loading ahead:** The editor loads when the pointer rests on a link or the link has the focus, and shows when its post is there. Until then the list stays, with a line for the progress. Only one waits at a time, because it takes about 220 MB. Browsers that do not isolate it load it when the button goes down, because otherwise the list would stop for up to half a second. Touch screens and users who save data load it on the click. New posts do too, because WordPress puts them into the database.
+- **Locks:** With `wp_admin_app_editor` in its address, the page does not lock the post, and does not delete an old autosave. The first heartbeat after it opened locks the post, or shows who else has it.
+- **Movement:** The frame has its last size from the start, and only `clip-path`, `transform` and `opacity` change.
+- **Without a frame:** A post type with the classic editor, a host that forbids frames, or an error: the app loads the page. The screens that `replace_editor` replaces do too.
+
+- `gutenberg/routes/admin-app/editor.ts`: the frame. `navigation.ts` next to it has the history and the links.
+- `src/js/_enqueues/admin/admin-app-editor.js`: the other side, in the page of the editor. `src/wp-admin/css/admin-app-editor.css` has the movement of its parts.
+- `src/wp-admin/includes/admin-app-editor.php`: prepares the page. Two small conditions in `src/wp-admin/edit-form-blocks.php` leave out the lock and the deletion.
+
+**When syncing:** The movement uses the class names of `interface-skeleton`. When `edit-form-blocks.php` gets something else that changes the post when it opens, leave it out in a frame.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminAppEditor.php` and `tests/e2e/specs/admin-app-editor.test.js`. Also try it in Firefox and Safari, where the editor is not isolated.
+
 ### DataViews and DataForm only render what changed
 
 **Intent:** Selecting, hovering, searching and typing in a large list or form stay fast. Each change is also an open Gutenberg pull request, and is its own commit here. When upstream merges one, take upstream's version.

@@ -1,0 +1,297 @@
+/**
+ * Internal dependencies
+ */
+import { test, expect } from '../fixtures';
+
+const EDITOR = '.admin-app-editor.is-open iframe';
+
+const getEditor = ( page ) => page.frameLocator( EDITOR );
+
+const getTitle = ( page ) =>
+	getEditor( page )
+		.frameLocator( 'iframe[name="editor-canvas"]' )
+		.getByRole( 'textbox', { name: 'Add title' } );
+
+const getRow = ( page, name ) =>
+	page.locator( '#wp-admin-app' ).getByRole( 'link', { name, exact: true } );
+
+const getHeading = ( page ) =>
+	page
+		.locator( '#wp-admin-app' )
+		.getByRole( 'heading', { level: 1, name: 'Posts', exact: true } );
+
+/** @param {Object} page The page. A page load would remove what this sets. */
+const markDocument = ( page ) =>
+	page.evaluate( () => ( window.isSameDocument = true ) );
+
+const isSameDocument = ( page ) =>
+	page.evaluate( () => window.isSameDocument === true );
+
+test.use( {
+	extraHTTPHeaders: {},
+	contextOptions: { reducedMotion: 'no-preference', strictSelectors: true },
+	viewport: { width: 1280, height: 900 },
+} );
+
+test.describe( 'The editor in the admin app', () => {
+	let post;
+
+	test.beforeEach( async ( { admin, page, requestUtils } ) => {
+		post = await requestUtils.createPost( {
+			title: `River ${ Date.now() }`,
+			content:
+				'<!-- wp:paragraph --><p>It bends twice.</p><!-- /wp:paragraph -->',
+			status: 'publish',
+		} );
+		// The welcome guide would be over the editor.
+		await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/users/me',
+			data: {
+				meta: {
+					persisted_preferences: {
+						'core/edit-post': { welcomeGuide: false },
+						_modified: new Date().toISOString(),
+					},
+				},
+			},
+		} );
+		await admin.visitAdminPage( 'edit.php', 's=River' );
+		await markDocument( page );
+	} );
+
+	test.afterAll( async ( { requestUtils } ) => {
+		await requestUtils.deleteAllPosts();
+	} );
+
+	test( 'opens over the list, and goes back to the same row', async ( {
+		page,
+	} ) => {
+		const row = getRow( page, post.title.raw );
+		const listUrl = page.url();
+		const listTitle = await page.title();
+		await row.click();
+
+		await expect( getTitle( page ) ).toHaveText( post.title.raw );
+		await expect( page ).toHaveURL(
+			new RegExp( `/post\\.php\\?post=${ post.id }&action=edit$` )
+		);
+		await expect( page ).toHaveTitle( /^Edit Post/ );
+		await expect( page.locator( EDITOR ) ).toHaveAttribute(
+			'title',
+			/^Edit Post/
+		);
+		await expect( page.locator( EDITOR ) ).toBeFocused();
+		await expect( page.locator( '#wpwrap' ) ).toHaveJSProperty(
+			'inert',
+			true
+		);
+
+		await page.goBack();
+		await expect( getHeading( page ) ).toBeVisible();
+		await expect( page.locator( '.admin-app-editor' ) ).toHaveCount( 0 );
+		await expect( row ).toBeFocused();
+		await expect( page ).toHaveTitle( listTitle );
+		await expect( page ).toHaveURL( listUrl );
+
+		await page.goForward();
+		await expect( getTitle( page ) ).toHaveText( post.title.raw );
+
+		// The link has no filters, but the list still has them.
+		await getEditor( page )
+			.getByRole( 'link', { name: 'View Posts' } )
+			.click();
+		await expect( page.locator( '.admin-app-editor' ) ).toHaveCount( 0 );
+		await expect( page ).toHaveURL( listUrl );
+		expect( await isSameDocument( page ) ).toBe( true );
+	} );
+
+	test( 'shows what was saved in the list', async ( { page } ) => {
+		await getRow( page, post.title.raw ).click();
+		await getTitle( page ).fill( `${ post.title.raw } saved` );
+		await getEditor( page )
+			.getByRole( 'button', { name: 'Save', exact: true } )
+			.click();
+		await expect(
+			getEditor( page ).getByTestId( 'snackbar' )
+		).toBeVisible();
+		await page.goBack();
+
+		await expect(
+			getRow( page, `${ post.title.raw } saved` )
+		).toBeVisible();
+		expect( await isSameDocument( page ) ).toBe( true );
+	} );
+
+	test( 'asks once before changes are lost', async ( { page } ) => {
+		const dialogs = [];
+		page.on( 'dialog', ( dialog ) => {
+			dialogs.push( dialog.message() );
+			return dialogs.length === 1 ? dialog.dismiss() : dialog.accept();
+		} );
+		await getRow( page, post.title.raw ).click();
+		await getTitle( page ).fill( 'River lost' );
+
+		await page.goBack();
+		await expect.poll( () => dialogs.length ).toBe( 1 );
+		await expect( page ).toHaveURL( /post\.php/ );
+		await expect( getTitle( page ) ).toHaveText( 'River lost' );
+
+		await getEditor( page )
+			.getByRole( 'link', { name: 'View Posts' } )
+			.click();
+		await expect( page.locator( '.admin-app-editor' ) ).toHaveCount( 0 );
+		await expect( getRow( page, post.title.raw ) ).toBeVisible();
+		expect( dialogs ).toHaveLength( 2 );
+		expect( await isSameDocument( page ) ).toBe( true );
+	} );
+
+	test( 'locks the post when it opens, and not before', async ( {
+		browser,
+		page,
+		requestUtils,
+	} ) => {
+		const name = `editor${ Date.now() }`;
+		await requestUtils.createUser( {
+			username: name,
+			email: `${ name }@example.org`,
+			password: 'password',
+			roles: [ 'editor' ],
+		} );
+		const context = await browser.newContext( { storageState: undefined } );
+		const other = await context.newPage();
+		await other.goto( '/wp-login.php' );
+		await other.getByLabel( 'Username or Email Address' ).fill( name );
+		await other
+			.getByLabel( 'Password', { exact: true } )
+			.fill( 'password' );
+		await other.getByRole( 'button', { name: 'Log In' } ).click();
+		await expect( other ).toHaveURL( /wp-admin/ );
+
+		const dialog = ( root ) =>
+			root.getByRole( 'dialog', {
+				name: 'This post is already being edited',
+			} );
+		const editorUrl = `/wp-admin/post.php?post=${ post.id }&action=edit`;
+		const isLocked = async () => {
+			const response = await context.request.get( editorUrl );
+			return /"postLock":\{"isLocked":true/.test( await response.text() );
+		};
+
+		await getRow( page, post.title.raw ).hover();
+		await expect( page.locator( '.admin-app-editor' ) ).toHaveCount( 1 );
+		await expect(
+			page
+				.frameLocator( '.admin-app-editor iframe' )
+				.locator( 'iframe[name="editor-canvas"]' )
+		).toHaveCount( 1 );
+		// This locks it for the other user.
+		expect( await isLocked() ).toBe( false );
+
+		await getRow( page, post.title.raw ).click();
+		await expect( dialog( getEditor( page ) ) ).toBeVisible();
+		await dialog( getEditor( page ) )
+			.getByRole( 'link', { name: 'Take over' } )
+			.click();
+		await expect( getTitle( page ) ).toHaveText( post.title.raw );
+		await expect( dialog( getEditor( page ) ) ).toHaveCount( 0 );
+		await expect.poll( isLocked ).toBe( true );
+		expect( await isSameDocument( page ) ).toBe( true );
+		await context.close();
+	} );
+
+	test( 'adds a post', async ( { page } ) => {
+		await page
+			.locator( '#wp-admin-app' )
+			.getByRole( 'link', { name: 'Add Post' } )
+			.click();
+		await getTitle( page ).fill( 'River new' );
+		await expect( page ).toHaveURL( /post-new\.php/ );
+		await getEditor( page )
+			.getByRole( 'button', { name: 'Save draft' } )
+			.click();
+		await expect( page ).toHaveURL( /post\.php\?post=\d+&action=edit$/ );
+		await getEditor( page )
+			.getByRole( 'link', { name: 'View Posts' } )
+			.click();
+		await expect( getRow( page, 'River new' ) ).toBeVisible();
+		expect( await isSameDocument( page ) ).toBe( true );
+	} );
+
+	test( 'opens other screens from the editor', async ( { page } ) => {
+		await getRow( page, post.title.raw ).click();
+		await expect( getTitle( page ) ).toBeVisible();
+		// What a command or a plugin does.
+		await page
+			.frames()
+			.find( ( frame ) => frame.parentFrame() === page.mainFrame() )
+			.evaluate( () => {
+				window.location.href = 'users.php';
+			} );
+
+		await expect( page.locator( '.admin-app-editor' ) ).toHaveCount( 0 );
+		await expect(
+			page
+				.locator( '#wp-admin-app' )
+				.getByRole( 'heading', { level: 1, name: 'Users' } )
+		).toBeVisible();
+		await expect( page ).toHaveURL( /users\.php$/ );
+
+		await page.goBack();
+		await expect( getTitle( page ) ).toHaveText( post.title.raw );
+		await page.goBack();
+		await expect( getHeading( page ) ).toBeVisible();
+		expect( await isSameDocument( page ) ).toBe( true );
+	} );
+
+	test( 'turns around while it opens', async ( { page } ) => {
+		const listUrl = page.url();
+		const row = getRow( page, post.title.raw );
+		for ( const delay of [ 0, 50, 150, 250 ] ) {
+			await row.click();
+			await expect( page.locator( EDITOR ) ).toHaveCount( 1 );
+			await page.waitForTimeout( delay );
+			await page.goBack();
+			await expect( page.locator( EDITOR ) ).toHaveCount( 0 );
+			// The editor also writes its address, a moment after it has loaded.
+			await page.waitForTimeout( 400 );
+			await expect( page ).toHaveURL( listUrl );
+		}
+		await expect( row ).toBeFocused();
+		expect( await isSameDocument( page ) ).toBe( true );
+	} );
+
+	test( 'opens from a command', async ( { page, pageUtils } ) => {
+		await pageUtils.pressKeys( 'primary+k' );
+		await page.getByRole( 'combobox' ).fill( 'Add Post' );
+		await page.getByRole( 'option', { name: 'Add Post' } ).click();
+		await expect( getTitle( page ) ).toBeVisible();
+		expect( await isSameDocument( page ) ).toBe( true );
+	} );
+
+	test( 'has a page of its own', async ( { page } ) => {
+		await getRow( page, post.title.raw ).click();
+		await expect( getTitle( page ) ).toBeVisible();
+		await page.reload();
+		await expect(
+			page
+				.frameLocator( 'iframe[name="editor-canvas"]' )
+				.getByRole( 'textbox', { name: 'Add title' } )
+		).toHaveText( post.title.raw );
+		await page.goBack();
+		await expect( getHeading( page ) ).toBeVisible();
+	} );
+
+	test( 'loads the page when the frame has no editor', async ( { page } ) => {
+		await page.route( /wp_admin_app_editor/, ( route ) =>
+			route.fulfill( { status: 500, body: '' } )
+		);
+		await getRow( page, post.title.raw ).click();
+		await expect(
+			page
+				.frameLocator( 'iframe[name="editor-canvas"]' )
+				.getByRole( 'textbox', { name: 'Add title' } )
+		).toHaveText( post.title.raw );
+		expect( await isSameDocument( page ) ).toBe( false );
+	} );
+} );
