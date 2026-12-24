@@ -111,6 +111,6 @@
 }
 
 /* The forms that add a user to a site have their button right after the fields. */
-.admin-app .admin-app__side form > .button {
+.admin-app .admin-app__side .submit {
 	margin-block-start: var(--wpds-dimension-gap-lg);
 }
