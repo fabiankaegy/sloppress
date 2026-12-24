@@ -21,7 +21,8 @@ final class WP_Block_Markup {
 	 * Creates the markup of a list of blocks.
 	 *
 	 * Problems with the blocks are never ignored or repaired, except for unclosed tags and
-	 * unescaped characters in rich text.
+	 * unescaped characters in rich text. `validate()` finds more problems, such as colors that
+	 * the theme does not have.
 	 *
 	 * @since 7.3.0
 	 *
@@ -53,9 +54,19 @@ final class WP_Block_Markup {
 	 * - `html_outside_blocks`: The editor shows the HTML in a Classic block.
 	 * - `not_checked`: PHP cannot tell if the block is valid.
 	 *
+	 * The editor loads the other ones without an error, but people could not make them there:
+	 *
+	 * - `wrong_nesting`: The block is not allowed where it is.
+	 * - `unknown_value`: The site does not have the design token, block style, layout type, or pattern.
+	 * - `unsupported_style`: The block does nothing with this part of the `style` attribute.
+	 * - `unsafe_html`: A link or an event handler runs a script.
+	 *
+	 * Rules and block styles that only exist in JavaScript are not known here.
+	 *
 	 * @since 7.3.0
 	 *
-	 * @param string $content Block markup.
+	 * @param string $content   Block markup.
+	 * @param string $post_type Optional. Post type of the content, which can limit the blocks. Default empty string.
 	 * @return array[] {
 	 *     List of problems, or an empty array if there are none.
 	 *
@@ -65,10 +76,13 @@ final class WP_Block_Markup {
 	 *     @type string $expected Only for `invalid_markup`. The HTML that the block should have, without its inner blocks.
 	 * }
 	 */
-	public static function validate( string $content ): array {
+	public static function validate( string $content, string $post_type = '' ): array {
 		self::load();
 
-		return ( new WP_Block_Markup_Validator() )->validate( $content );
+		return array_merge(
+			( new WP_Block_Markup_Validator() )->validate( $content ),
+			( new WP_Block_Markup_Site_Checker() )->check( $content, $post_type )
+		);
 	}
 
 	/**
@@ -113,6 +127,7 @@ final class WP_Block_Markup {
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-creator.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-tree.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-validator.php';
+		require_once ABSPATH . WPINC . '/class-wp-block-markup-site-checker.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-updater.php';
 	}
 }
