@@ -29,8 +29,8 @@ import {
 	parseScreen,
 	readScreen,
 	rememberNotices,
+	runSettingsClock,
 	showScreen,
-	updateSettingsTime,
 	type ScreenDocument,
 } from './screen-document';
 import {
@@ -172,6 +172,7 @@ function start() {
 	rememberPageScripts( screen.scripts );
 	rememberNotices();
 	settleServerHtml();
+	runSettingsClock();
 }
 
 function getPageScreens(): string[] {
@@ -393,7 +394,6 @@ async function loadScreen(
 	if ( ! screen || ! isActual() ) {
 		return undefined;
 	}
-	updateSettingsTime( version.source );
 	const getBlockingScript = () =>
 		screen.kind === 'list' && isSameScreen( path )
 			? undefined
@@ -641,7 +641,6 @@ async function send(
 		return;
 	}
 
-	updateSettingsTime( source );
 	await preloadScripts( screen.scripts );
 	const answer = visit( path, screen, Date.now() + 1 );
 	if ( isSame && screen.kind !== 'page' ) {

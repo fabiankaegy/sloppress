@@ -154,6 +154,16 @@ class Tests_Admin_WpAdminAppHomepage extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_has_site_pages
+	 */
+	public function test_the_list_of_what_uses_something_has_only_that() {
+		$_GET['uses'] = 'wp_block:1';
+		$has_pages    = wp_admin_app_has_site_pages( 'page', array() );
+		unset( $_GET['uses'] );
+		$this->assertFalse( $has_pages );
+	}
+
+	/**
 	 * Data provider.
 	 *
 	 * @return array[]
