@@ -207,6 +207,7 @@ export const getInsertBlockTypeDependants: (
 			state.blocks.order.get( rootClientId || '' ),
 			state.settings.allowedBlockTypes,
 			state.settings.templateLock,
+			state.settings.isPreviewMode,
 			getBlockEditingMode( state, rootClientId! ),
 			getSectionRootClientId( state ),
 			isSectionBlock( state, rootClientId! ),

@@ -727,8 +727,10 @@ export const __unstableSaveForPreview =
  */
 export const redo =
 	() =>
-	( { registry }: EditorThunkArgs ) => {
-		registry.dispatch( coreStore ).redo();
+	( { registry, select }: EditorThunkArgs ) => {
+		if ( ! select.isPostContentLocked() ) {
+			registry.dispatch( coreStore ).redo();
+		}
 	};
 
 /**
@@ -736,8 +738,10 @@ export const redo =
  */
 export const undo =
 	() =>
-	( { registry }: EditorThunkArgs ) => {
-		registry.dispatch( coreStore ).undo();
+	( { registry, select }: EditorThunkArgs ) => {
+		if ( ! select.isPostContentLocked() ) {
+			registry.dispatch( coreStore ).undo();
+		}
 	};
 
 /**
@@ -895,6 +899,48 @@ export function lockPostAutosaving( lockName: string ) {
 export function unlockPostAutosaving( lockName: string ) {
 	return {
 		type: 'UNLOCK_POST_AUTOSAVING',
+		lockName,
+	};
+}
+
+/**
+ * Action that locks the title and the blocks, for example while somebody
+ * reviews the post. People can still select blocks and read the post.
+ *
+ * It only changes the interface. It does not lock saving, or other fields like
+ * the status. Several locks can be active at once.
+ *
+ * @param lockName The lock name.
+ *
+ * @example
+ * ```
+ * wp.data.dispatch( 'core/editor' ).lockPostContent( 'my-plugin/review' );
+ * ```
+ *
+ * @return Action object
+ */
+export function lockPostContent( lockName: string ) {
+	return {
+		type: 'LOCK_POST_CONTENT',
+		lockName,
+	};
+}
+
+/**
+ * Action that unlocks the title and the blocks.
+ *
+ * @param lockName The lock name.
+ *
+ * @example
+ * ```
+ * wp.data.dispatch( 'core/editor' ).unlockPostContent( 'my-plugin/review' );
+ * ```
+ *
+ * @return Action object
+ */
+export function unlockPostContent( lockName: string ) {
+	return {
+		type: 'UNLOCK_POST_CONTENT',
 		lockName,
 	};
 }
@@ -1226,6 +1272,45 @@ export const toggleDistractionFree =
 			}
 		} );
 	};
+
+/**
+ * Opens the revisions of the post. Does nothing when the post has none.
+ *
+ * On sites that turned off revisions in the editor, this leaves the editor for
+ * the classic revisions screen.
+ *
+ * @param revisionId ID of the revision to show. Defaults to the latest one.
+ */
+export const openRevisions =
+	( revisionId?: number ) =>
+	( { dispatch, select }: EditorThunkArgs ) => {
+		const lastRevisionId = select.getCurrentPostLastRevisionId();
+		const id = revisionId ?? lastRevisionId;
+		if ( ! id ) {
+			return;
+		}
+		if ( select.getEditorSettings().disableVisualRevisions ) {
+			window.location.assign(
+				addQueryArgs( 'revision.php', { revision: id } )
+			);
+			return;
+		}
+		// The latest revision is on the first page, so there is no need to
+		// look for its page.
+		if ( id === lastRevisionId && select.getRevisionPage() === 1 ) {
+			dispatch.setCurrentRevisionId( id );
+			return;
+		}
+		return dispatch.openRevision( id );
+	};
+
+/**
+ * Closes the revisions and returns to the post.
+ */
+export const closeRevisions =
+	() =>
+	( { dispatch }: EditorThunkArgs ) =>
+		dispatch.setCurrentRevisionId( null );
 
 /**
  * Action that toggles the Spotlight Mode view option.

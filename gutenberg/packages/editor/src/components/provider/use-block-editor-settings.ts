@@ -190,7 +190,7 @@ function useBlockEditorSettings(
 		sectionRootClientId,
 		deviceType,
 		isNavigationOverlayContext,
-		isRevisionsMode,
+		isReadOnly,
 		editingMode,
 		canSwitchEditingMode,
 		viewablePostTypeLabel,
@@ -206,11 +206,14 @@ function useBlockEditorSettings(
 			} = select( coreStore );
 			const { get } = select( preferencesStore );
 			const { getBlockTypes } = select( blocksStore );
-			const { getCurrentPostId, getCurrentPostType } =
-				select( editorStore );
+			const {
+				getCurrentPostId,
+				getCurrentPostType,
+				isPostContentLocked,
+			} = select( editorStore );
 			const {
 				getDeviceType,
-				isRevisionsMode: _isRevisionsMode,
+				isRevisionsMode,
 				getEditingMode,
 				canSwitchEditingMode: _canSwitchEditingMode,
 			} = unlock( select( editorStore ) );
@@ -312,7 +315,7 @@ function useBlockEditorSettings(
 								postId
 							)?.area === 'navigation-overlay'
 						: false,
-				isRevisionsMode: _isRevisionsMode(),
+				isReadOnly: isRevisionsMode() || isPostContentLocked(),
 				editingMode: getEditingMode(),
 				canSwitchEditingMode: _canSwitchEditingMode(),
 			};
@@ -536,13 +539,13 @@ function useBlockEditorSettings(
 			[ isNavigationOverlayContextKey ]: isNavigationOverlayContext,
 		};
 
-		if ( isRevisionsMode ) {
+		if ( isReadOnly ) {
 			blockEditorSettings.isPreviewMode = true;
 		}
 
 		return blockEditorSettings;
 	}, [
-		isRevisionsMode,
+		isReadOnly,
 		editingMode,
 		canSwitchEditingMode,
 		allowedBlockTypes,

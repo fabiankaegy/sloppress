@@ -164,7 +164,7 @@ An agent that changes one heading should not have to read and send the whole pag
 
 **How it works:** `register_post_status()` takes `post_types`, the post types that offer the status, and a `description`. Only statuses with `post_types` appear, because many plugins register statuses that nobody should pick by hand. `src/wp-includes/editor-post-statuses.php` adds them to the `status` field of the Entity Fields API, to Quick Edit, and to the posts list. `PluginPublishAction` in `@wordpress/editor` is the button. It only changes the interface: the server has to check who may publish.
 
-**When syncing:** Core and the editor compare statuses with fixed lists, like `[ 'draft', 'pending', 'auto-draft' ]`, to decide whether the date of a post can still move. Here a status decides that with `date_floating`, which is true for unpublished statuses with `post_types`. `wp_update_post()`, `isEditedPostDateFloating()` and `is-date-floating.ts` must not go back to the fixed list, because posts would then be published with an old date.
+**When syncing:** Core and the editor compare statuses with fixed lists, like `[ 'draft', 'pending', 'auto-draft' ]`, to decide whether the date of a post can still move. Here a status decides that with `date_floating`, which is true for unpublished statuses with `post_types`. `wp_update_post()`, `isEditedPostDateFloating()` and `is-date-floating.ts` must not go back to the fixed list, because posts would then be published with an old date. `wp_update_post()` also names the core statuses, because some plugins register `draft` again without `date_floating`.
 
 **Files:** `src/wp-includes/editor-post-statuses.php`, `src/wp-includes/post.php`, and in `gutenberg/packages/`: `editor/src/components/plugin-publish-action/`, `editor/src/components/` (`header`, `more-menu`, `post-saved-state`, `save-publish-panels`), `editor/src/store/`, and `core-fields/src/post_type_supports/` (`date`, `status`).
 
@@ -523,3 +523,27 @@ One command makes a block that works, and changes show up in the open editor. `t
 **When syncing:** `register_meta()` removes `field` from the defaults after the filter `register_meta_args`, as it does with `default`. Meta that is registered without it looks the same as upstream's.
 
 **Tests:** `tests/phpunit/tests/postForm.php`, `tests/phpunit/tests/rest-api/rest-post-meta-fields.php` and `tests/e2e/specs/post-meta-fields.test.js`.
+
+### Plugins have a place in the editor header, and can open revisions
+
+**Intent:** A plugin shows the state of a post next to its title, adds a switch to the header, and opens or describes a revision. Before, plugins added their own elements to the header, clicked the revisions button with a script, and read the ID of the shown revision from a link.
+
+**How it works:** `PluginDocumentBadge` appears in the document bar and, always, next to the title in the settings sidebar, like the page type badge of core. `PluginHeaderToggle` is a button next to the plugin sidebars. The options menu lists every toggle, the header only the first three, and none on small screens. The actions `openRevisions()` and `closeRevisions()` and the selector `getCurrentRevisionId()` are public, and `PluginRevisionInfo` adds content to the sidebar of the revisions.
+
+**When syncing:** `getCurrentRevisionId()` moved from `private-selectors.ts` to `selectors.ts`. If upstream makes actions for revisions public, use theirs.
+
+**Files:** in `gutenberg/packages/editor/src/`: `components/plugin-document-badge/`, `components/plugin-header-toggle/`, `components/plugin-revision-info/`, `components/` (`document-bar`, `header`, `more-menu`, `post-card-panel`, `sidebar/post-revision-summary.tsx`), and `store/`.
+
+**Tests:** `tests/e2e/specs/editor-header-plugins.test.js` with the example plugins `editor-header-tools.php` and `revision-summary.php` in `tests/e2e/assets/`, and the unit tests next to the components.
+
+### Plugins can mark blocks and text in the canvas, and lock it for a review
+
+**Intent:** A plugin puts a pin next to a block or highlights a sentence, for example for comments and writing advice, and stops changes while someone reviews. Before, plugins waited for the canvas iframe, added their own elements to it, and measured every block again after each change. They locked the content with CSS.
+
+**How it works:** `PluginCanvasMark` marks a block, or the title. With `range` it also highlights text. CSS anchor positioning puts the pins next to their blocks, so nothing is measured. `highlighter.ts` paints text with the CSS Custom Highlight API and changes no content. Without marks, nothing is added to the canvas. `lockPostContent( name )` and `unlockPostContent( name )` lock the title and the blocks with the preview mode that the revisions use. A lock is only in the interface: the server has to check who may save.
+
+**When syncing:** `getInsertBlockTypeDependants()` lists `isPreviewMode`, so that blocks cannot be added right after the mode changes. Comments of core (`collab-sidebar`) do not use the marks. If upstream makes a public component for pins or highlights, use theirs.
+
+**Files:** in `gutenberg/packages/`: `editor/src/components/plugin-canvas-mark/`, `editor/src/components/` (`document-tools`, `editor-interface`, `post-text-editor`, `post-title/post-title-raw.tsx`, `provider/use-block-editor-settings.ts`), `editor/src/store/`, and `block-editor/src/store/utils.ts`.
+
+**Tests:** `tests/e2e/specs/canvas-marks.test.js` with the example plugins `long-sentences.php` and `review-lock.php` in `tests/e2e/assets/`, and the unit tests next to the changed files.

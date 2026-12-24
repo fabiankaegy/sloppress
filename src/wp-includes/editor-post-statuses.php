@@ -22,7 +22,8 @@ function wp_get_post_type_statuses( $post_type ) {
 	return array_filter(
 		get_post_stati( array( '_builtin' => false ), 'objects' ),
 		static function ( $status ) use ( $post_type ) {
-			return in_array( $post_type, $status->post_types, true );
+			// Some plugins change the global list of statuses directly, without this property.
+			return in_array( $post_type, (array) ( $status->post_types ?? array() ), true );
 		}
 	);
 }

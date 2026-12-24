@@ -5664,9 +5664,12 @@ function wp_update_post( $postarr = array(), $wp_error = false, $fire_after_hook
 		$post_cats = $post['post_category'];
 	}
 
+	// Plugins that register the core statuses again rarely repeat `date_floating`, so these are named here.
+	$floating_statuses = array_merge( array( 'draft', 'pending', 'auto-draft' ), get_post_stati( array( 'date_floating' => true ) ) );
+
 	// Drafts shouldn't be assigned a date unless explicitly done so by the user.
 	if ( isset( $post['post_status'] )
-		&& in_array( $post['post_status'], get_post_stati( array( 'date_floating' => true ) ), true )
+		&& in_array( $post['post_status'], $floating_statuses, true )
 		&& empty( $postarr['edit_date'] ) && ( '0000-00-00 00:00:00' === $post['post_date_gmt'] )
 	) {
 		$clear_date = true;

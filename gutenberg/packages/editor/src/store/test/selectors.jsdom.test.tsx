@@ -348,6 +348,7 @@ describe( 'selectors', () => {
 	describe( 'hasEditorUndo', () => {
 		it( 'should return true when the past history is not empty', () => {
 			const state = {
+				postContentLock: {},
 				editor: {
 					past: [ {} ],
 				},
@@ -358,6 +359,7 @@ describe( 'selectors', () => {
 
 		it( 'should return false when the past history is empty', () => {
 			const state = {
+				postContentLock: {},
 				editor: {
 					past: [],
 				},
@@ -370,6 +372,7 @@ describe( 'selectors', () => {
 	describe( 'hasEditorRedo', () => {
 		it( 'should return true when the future history is not empty', () => {
 			const state = {
+				postContentLock: {},
 				editor: {
 					future: [ {} ],
 				},
@@ -380,6 +383,7 @@ describe( 'selectors', () => {
 
 		it( 'should return false when the future history is empty', () => {
 			const state = {
+				postContentLock: {},
 				editor: {
 					future: [],
 				},

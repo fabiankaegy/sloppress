@@ -19,6 +19,7 @@ import {
 	getCurrentPostId,
 	getEditorSettings,
 	getCurrentPostRevisionsCount,
+	getCurrentRevisionId,
 } from './selectors';
 import {
 	getEntityFields as _getEntityFields,
@@ -470,16 +471,6 @@ export function isRevisionsMode( state: EditorState ): boolean {
  */
 export function isShowingRevisionDiff( state: EditorState ): boolean {
 	return state.showRevisionDiff;
-}
-
-/**
- * Returns the current revision ID in revisions mode.
- *
- * @param state Global application state.
- * @return The revision ID, or null if not in revisions mode.
- */
-export function getCurrentRevisionId( state: EditorState ): number | null {
-	return state.revisionId;
 }
 
 /**
