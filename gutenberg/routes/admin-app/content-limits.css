@@ -128,32 +128,35 @@
 	white-space: normal;
 }
 
-/* Not for a cell with controls, which can have menus. */
-.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:not(:has(> *)),
-.admin-app .dataviews-view-table td .admin-app__plugin-html:not(
-	.column-comment,
-	:has(
-		.plugin-description,
-		.theme-description,
-		.button,
-		button,
-		input,
-		select,
-		textarea,
-		iframe,
-		img,
-		svg,
-		table)) {
-	display: -webkit-box;
-	overflow: hidden;
-	overflow-wrap: anywhere;
-	white-space: normal;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 3;
+/* Not for a cell with controls, which can have menus. On a phone, a list is lines of text. */
+@container admin-app-surface (width > 600px) {
+	.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:not(:has(> *)),
+	.admin-app .dataviews-view-table td .admin-app__plugin-html:not(
+		.column-comment,
+		:has(
+			.plugin-description,
+			.theme-description,
+			.button,
+			button,
+			input,
+			select,
+			textarea,
+			iframe,
+			img,
+			svg,
+			table)) {
+		display: -webkit-box;
+		overflow: hidden;
+		overflow-wrap: anywhere;
+		white-space: normal;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 3;
+	}
 }
 
 /* The first line is next to the title. A padding would show the start of the fourth line. */
 .admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:not(:has(> *)) {
+	box-sizing: border-box;
 	border-block: calc((var(--wpds-dimension-size-md) - 1lh) / 2) solid transparent;
 }
 

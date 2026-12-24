@@ -80,6 +80,21 @@ test.describe( 'The admin with more content than expected', () => {
 		).toBeInViewport();
 	} );
 
+	test( 'has low rows for short texts', async ( {
+		admin,
+		page,
+		postFactory,
+	} ) => {
+		await postFactory.create( { title: 'Short', status: 'publish' } );
+		await page.setViewportSize( { width: 1280, height: 720 } );
+		await admin.visitAdminPage( 'edit.php' );
+		const row = page.getByRole( 'row' ).filter( {
+			has: page.getByRole( 'link', { name: 'Short', exact: true } ),
+		} );
+		await expect( row ).toBeVisible();
+		expect( ( await getSize( row ) ).height ).toBeLessThan( 60 );
+	} );
+
 	test( 'has a short button for a long action on a phone', async ( {
 		admin,
 		muPlugin,
