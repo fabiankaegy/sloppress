@@ -252,7 +252,8 @@ function wp_admin_app_get_joined_tool( $file ) {
  * @return string|null The file.
  */
 function wp_admin_app_filter_tool_submenu( $submenu_file ) {
-	$tool = wp_admin_app_get_joined_tool( $submenu_file ?? $GLOBALS['pagenow'] ?? '' );
+	// It is empty on the screens of these tools.
+	$tool = wp_admin_app_get_joined_tool( empty( $submenu_file ) ? $GLOBALS['pagenow'] ?? '' : $submenu_file );
 	return $tool ? array_key_first( $tool['tabs'] ) : $submenu_file;
 }
 add_filter( 'submenu_file', 'wp_admin_app_filter_tool_submenu' );

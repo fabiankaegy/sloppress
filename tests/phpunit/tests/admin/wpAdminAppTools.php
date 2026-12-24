@@ -80,6 +80,11 @@ class Tests_Admin_WpAdminAppTools extends WP_UnitTestCase {
 		$this->assertNull( wp_admin_app_get_joined_tool( 'site-health.php' ) );
 		$this->assertSame( 'import.php', apply_filters( 'submenu_file', 'export.php', 'tools.php' ) );
 		$this->assertSame( 'acme', apply_filters( 'submenu_file', 'acme', 'tools.php' ) );
+		$pagenow            = $GLOBALS['pagenow'] ?? null;
+		$GLOBALS['pagenow'] = 'export.php';
+		$marked             = array( apply_filters( 'submenu_file', null, 'tools.php' ), apply_filters( 'submenu_file', '', 'tools.php' ) );
+		$GLOBALS['pagenow'] = $pagenow;
+		$this->assertSame( array( 'import.php', 'import.php' ), $marked );
 
 		$overview = wp_admin_app_read_tools( $this->parse( '<div class="wrap"></div>' ) );
 		$this->assertSame( array( 'Import and export', 'Personal data', 'Acme' ), wp_list_pluck( $overview['items'], 'title' ) );
