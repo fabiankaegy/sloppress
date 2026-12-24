@@ -52,7 +52,7 @@ $titles   = array(
 	$sentence . '. ' . $sentence,
 	'Đặng Thị Ngọc Hân: Những điều cần biết',
 	"Line one\nLine two",
-	'wp_woocommerce_order_product_customer_lookup_archive_2026_final_v12.csv',
+	'wp_northwind_order_customer_address_lookup_archive_2026_final_v12.csv',
 );
 
 // People. user_login has 60 characters, user_nicename 50, user_email 100, user_url 100, and display_name 250.
@@ -184,8 +184,6 @@ foreach ( array( 'post', 'page', 'worst_long', 'worst_form' ) as $type ) {
 							'worst_email'           => WORST_CASE_EMAIL,
 							'worst_amount'          => 12345678.9,
 							'worst_state'           => 'Wartet auf Rückmeldung der Aufsichtsbehörde',
-							'_yoast_wpseo_focuskw'  => 'Datenschutz-Folgenabschätzungsverordnung Aufsichtsbehörde',
-							'_yoast_wpseo_metadesc' => $sentence,
 						),
 					)
 				),
@@ -287,11 +285,11 @@ foreach ( $titles as $i => $title ) {
 
 // Plugins and themes.
 $plugins = array(
-	'worst-case-long'   => array( 'WooCommerce Subscriptions & Memberships – Automatische Rechnungen, Mahnungen und Datenschutz-Folgenabschätzungen für WordPress', str_repeat( $sentence . '. ', 5 ), '2025.11.3-beta.2+build.20251103183022', 'Rechtsschutzversicherungsgesellschaft Oberhauser-Wettstein & Partner GmbH & Co. KG' ),
+	'worst-case-long'   => array( 'Northwind Subscriptions & Memberships – Automatische Rechnungen, Mahnungen und Datenschutz-Folgenabschätzungen für WordPress', str_repeat( $sentence . '. ', 5 ), '2025.11.3-beta.2+build.20251103183022', 'Rechtsschutzversicherungsgesellschaft Oberhauser-Wettstein & Partner GmbH & Co. KG' ),
 	'worst-case-short'  => array( 'A', '', '', '' ),
 	'worst-case-word'   => array( 'Datenschutzgrundverordnungseinwilligungsverwaltung', WORST_CASE_URL, '1', 'dana' ),
 	'worst-case-rtl'    => array( 'مراجعة المحتوى قبل النشر', 'أداة لمراجعة المحتوى', '1.0', 'نور الهدى عبد الرحمن' ),
-	'worst-case-broken' => array( 'Needs a plugin and a PHP version that do not exist', '', '1.0', 'dana', "\n * Requires PHP: 9.9\n * Requires at least: 12.0\n * Requires Plugins: advanced-custom-fields-extended-pro-for-woocommerce-subscriptions" ),
+	'worst-case-broken' => array( 'Needs a plugin and a PHP version that do not exist', '', '1.0', 'dana', "\n * Requires PHP: 9.9\n * Requires at least: 12.0\n * Requires Plugins: northwind-forms-extended-pro-for-northwind-subscriptions" ),
 );
 foreach ( $plugins as $slug => $data ) {
 	wp_mkdir_p( WP_PLUGIN_DIR . "/$slug" );
@@ -316,19 +314,6 @@ wp_clean_themes_cache();
 foreach ( array( 'export_personal_data', 'remove_personal_data' ) as $action ) {
 	worst_case_check( wp_create_user_request( WORST_CASE_EMAIL, $action ), $action );
 	worst_case_check( wp_create_user_request( 'a@b.test', $action, array(), 'confirmed' ), $action );
-}
-
-// A WooCommerce product, when the plugin is there. A SKU has 100 characters.
-if ( class_exists( 'WC_Product_Simple' ) ) {
-	foreach ( array( $sentence, 'Rechtsschutzversicherungsgesellschaften', '東京都渋谷区' ) as $i => $name ) {
-		$product = new WC_Product_Simple();
-		$product->set_name( $name );
-		$product->set_regular_price( array( '12345678.90', '0', '' )[ $i ] );
-		$product->set_sku( worst_case_limit( "worst-$i-" . uniqid() . '-' . str_repeat( '9f8e7d6c-5b4a-', 10 ), 100 ) );
-		$product->set_manage_stock( true );
-		$product->set_stock_quantity( array( 1284000, 0, -3 )[ $i ] );
-		$product->save();
-	}
 }
 
 wp_defer_term_counting( false );

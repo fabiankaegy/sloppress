@@ -149,7 +149,7 @@ foreach ( array( 'edit-post', 'edit-worst_long', 'users', 'upload', 'edit-commen
 add_action(
 	'admin_menu',
 	static function () {
-		$names = array( 'Suchmaschinenoptimierung', 'Benachrichtigungseinstellungen', 'Advanced Custom Fields: Extended Pro', 'SEO', 'WooCommerce Subscriptions & Memberships', 'مراجعة المحتوى', '予約管理システム', 'Forms <em>&</em> Surveys' );
+		$names = array( 'Suchmaschinenoptimierung', 'Benachrichtigungseinstellungen', 'Northwind Forms: Extended Pro', 'SEO', 'Northwind Subscriptions & Memberships', 'مراجعة المحتوى', '予約管理システム', 'Forms <em>&</em> Surveys' );
 		$badge = static fn( $number ) => ' <span class="update-plugins count-' . $number . '"><span class="plugin-count">' . number_format_i18n( $number ) . '</span></span>';
 		$page  = static function () {
 			echo '<div class="wrap"><h1>' . esc_html( get_admin_page_title() ) . '</h1><p>' . esc_html( WORST_CASE_URL ) . '</p><table class="widefat striped"><tbody><tr>';
@@ -179,7 +179,7 @@ add_action(
 add_action(
 	'admin_bar_menu',
 	static function ( $bar ) {
-		foreach ( array( 'Caches der Datenschutzseiten leeren', 'SEO', 'WooCommerce Subscriptions & Memberships', WORST_CASE_WORD ) as $i => $title ) {
+		foreach ( array( 'Caches der Datenschutzseiten leeren', 'SEO', 'Northwind Subscriptions & Memberships', WORST_CASE_WORD ) as $i => $title ) {
 			$bar->add_node( array( 'id' => "worst-$i", 'title' => $title, 'href' => '#' ) );
 			$bar->add_node( array( 'id' => "worst-$i-1", 'parent' => "worst-$i", 'title' => 'Automatische Benachrichtigungen über Sicherheitslücken', 'href' => '#' ) );
 		}
@@ -217,10 +217,10 @@ add_action(
 		$word = esc_html( WORST_CASE_WORD );
 		$url  = esc_html( WORST_CASE_URL );
 		echo "<div class='notice notice-error'><p><strong>$word:</strong> Could not connect to $url (cURL error 28: Operation timed out after 10001 milliseconds with 0 bytes received).</p></div>";
-		echo "<div class='notice notice-warning is-dismissible'><p>Your license for <strong>Advanced Custom Fields: Extended Pro</strong> expired 12 days ago. Renew it to get updates and support.</p><p><a class='button button-primary' href='#'>Lizenz jetzt kostenpflichtig verlängern</a> <a class='button' href='#'>Später erinnern</a> <a href='#'>Nicht mehr anzeigen</a></p></div>";
+		echo "<div class='notice notice-warning is-dismissible'><p>Your license for <strong>Northwind Forms: Extended Pro</strong> expired 12 days ago. Renew it to get updates and support.</p><p><a class='button button-primary' href='#'>Lizenz jetzt kostenpflichtig verlängern</a> <a class='button' href='#'>Später erinnern</a> <a href='#'>Nicht mehr anzeigen</a></p></div>";
 		echo "<div class='notice notice-info is-dismissible'><h3>Help us make $word better</h3><form><p><label>E-mail <input type='email' class='regular-text' value='" . esc_attr( WORST_CASE_EMAIL ) . "'></label> <select><option>Wartet auf Rückmeldung der Aufsichtsbehörde</option></select> <button class='button'>Anmelden</button></p></form></div>";
 		echo "<div class='updated'><p>Done.</p></div>";
-		echo "<div class='notice notice-success'><p>The database was updated. Tables:</p><ul>" . str_repeat( '<li><code>wp_woocommerce_order_product_customer_lookup_archive_2026</code></li>', 6 ) . '</ul></div>';
+		echo "<div class='notice notice-success'><p>The database was updated. Tables:</p><ul>" . str_repeat( '<li><code>wp_northwind_order_customer_address_lookup_archive_2026</code></li>', 6 ) . '</ul></div>';
 	}
 );
 
