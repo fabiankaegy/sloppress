@@ -106,6 +106,11 @@ function wp_admin_app_get_list_config( $file ) {
 				'run'        => array( 'resend', 'complete', 'delete' ),
 				'hidden'     => array(),
 				'prepare'    => 'wp_admin_app_prepare_request_row',
+				// The tabs are for exporting and erasing.
+				'views'      => array(
+					'name'  => 'filter-status',
+					'label' => __( 'Status' ),
+				),
 				'styles'     => array(
 					'status'            => array( 'minWidth' => '130px' ),
 					'created_timestamp' => array( 'minWidth' => '130px' ),

@@ -29,8 +29,6 @@ const VIEW_ARGS: Record< string, string[] > = {
 	'edit-comments.php': [ 'comment_status', 'comment_type', 'p', 'user_id' ],
 	'sites.php': [ 'status' ],
 	'upload.php': [ 'attachment-filter' ],
-	'export-personal-data.php': [ 'filter-status' ],
-	'erase-personal-data.php': [ 'filter-status' ],
 };
 
 /**

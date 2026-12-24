@@ -40,6 +40,79 @@ class Tests_Admin_WpAdminAppTools extends WP_UnitTestCase {
 		parent::tear_down();
 	}
 
+	/**
+	 * Has the menu of the tools, as `menu.php` creates it.
+	 */
+	private function add_menu() {
+		$GLOBALS['submenu'] = array(
+			'tools.php' => array(
+				5  => array( 'Available Tools', 'edit_posts', 'tools.php' ),
+				10 => array( 'Import', 'import', 'import.php' ),
+				15 => array( 'Export', 'export', 'export.php' ),
+				25 => array( 'Export Personal Data', 'export_others_personal_data', 'export-personal-data.php' ),
+				30 => array( 'Erase Personal Data', 'erase_others_personal_data', 'erase-personal-data.php' ),
+				40 => array( 'Acme', 'edit_posts', 'acme' ),
+			),
+		);
+	}
+
+	/**
+	 * @covers ::wp_admin_app_join_tools
+	 * @covers ::wp_admin_app_get_joined_tool
+	 * @covers ::wp_admin_app_filter_tool_submenu
+	 */
+	public function test_two_tools_share_a_screen_and_an_item_of_the_menu() {
+		if ( is_multisite() ) {
+			grant_super_admin( get_current_user_id() );
+		}
+		$this->add_menu();
+		$this->assertNull( wp_admin_app_get_joined_tool( 'export.php' ) );
+
+		wp_admin_app_join_tools();
+		$items = $GLOBALS['submenu']['tools.php'];
+		$this->assertSame( array( 'Available Tools', 'Import and export', 'Export', 'Personal data', 'Erase Personal Data', 'Acme' ), array_values( wp_list_pluck( $items, 0 ) ) );
+		// Everything that reads the menu still finds the other one.
+		$this->assertSame( 'hide-if-js', $items[15][4] );
+		$this->assertSame( 'hide-if-js', $items[30][4] );
+		$this->assertArrayNotHasKey( 4, $items[40] );
+
+		$this->assertSame( array( 'import.php', 'export.php' ), array_keys( wp_admin_app_get_joined_tool( 'export.php' )['tabs'] ) );
+		$this->assertNull( wp_admin_app_get_joined_tool( 'site-health.php' ) );
+		$this->assertSame( 'import.php', apply_filters( 'submenu_file', 'export.php', 'tools.php' ) );
+		$this->assertSame( 'acme', apply_filters( 'submenu_file', 'acme', 'tools.php' ) );
+
+		$overview = wp_admin_app_read_tools( $this->parse( '<div class="wrap"></div>' ) );
+		$this->assertSame( array( 'Import and export', 'Personal data', 'Acme' ), wp_list_pluck( $overview['items'], 'title' ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_join_tools
+	 */
+	public function test_a_tool_stays_alone_without_the_other_one() {
+		// A user who can only export.
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		wp_get_current_user()->add_cap( 'export' );
+		$this->add_menu();
+		$before = $GLOBALS['submenu'];
+		wp_admin_app_join_tools();
+		$this->assertSame( $before, $GLOBALS['submenu'] );
+		$this->assertNull( wp_admin_app_get_joined_tool( 'export.php' ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_join_tools
+	 */
+	public function test_a_classic_screen_keeps_its_item() {
+		if ( is_multisite() ) {
+			grant_super_admin( get_current_user_id() );
+		}
+		add_filter( 'admin_app_screens', static fn( $screens ) => array_diff_key( $screens, array( 'export.php' => true ) ) );
+		$this->add_menu();
+		wp_admin_app_join_tools();
+		$this->assertSame( 'Import', $GLOBALS['submenu']['tools.php'][10][0] );
+		$this->assertSame( 'Personal data', $GLOBALS['submenu']['tools.php'][25][0] );
+	}
+
 	private function parse( $html ) {
 		return Dom\HTMLDocument::createFromString( "<!DOCTYPE html><body>$html", LIBXML_NOERROR )->body;
 	}
