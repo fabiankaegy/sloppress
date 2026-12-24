@@ -132,8 +132,7 @@ function wp_use_admin_app_post_list( $post_type, $wp_list_table ) {
 
 	/*
 	 * A plugin can make the table its own: it replaces the class, or takes out the title
-	 * column. WooCommerce does the latter for products, whose filters, order and quick edit
-	 * only work with its own columns.
+	 * column. Its filters, its order and quick edit can depend on its own columns then.
 	 */
 	$screen_id = get_current_screen()->id;
 	/** This filter is documented in wp-admin/includes/screen.php */
@@ -305,11 +304,9 @@ function wp_admin_app_init( $props, $classic_url = '' ) {
 /**
  * Prints the classes of the body for the app, before scripts add more. When another
  * screen opens, the app replaces them.
- *
- * The class `wp-admin-app-page` is for styles of what comes before the app in the page, such as the bar of a plugin.
  */
 function wp_admin_app_print_start_script() {
-	wp_print_inline_script_tag( 'window.wpAdminAppPage = { bodyClass: document.body.className }; document.documentElement.classList.add( "wp-admin-app-page" );', array( 'id' => 'wp-admin-app-start' ) );
+	wp_print_inline_script_tag( 'window.wpAdminAppPage = { bodyClass: document.body.className };', array( 'id' => 'wp-admin-app-start' ) );
 }
 
 /**

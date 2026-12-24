@@ -99,7 +99,7 @@ test.describe( 'Panels of the admin app', () => {
 			.click( { trial: true } );
 	} );
 
-	// WooCommerce does this. The first `.wrap` of a classic screen is a child of `#wpbody-content`.
+	// Plugins do this. The first `.wrap` of a classic screen is a child of `#wpbody-content`.
 	test( 'have a place above them for what scripts of plugins add', async ( {
 		admin,
 		muPlugin,
