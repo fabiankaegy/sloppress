@@ -6,7 +6,7 @@
 	font: inherit;
 	text-align: start;
 	text-decoration: underline;
-	cursor: var(--wpds-cursor-control, pointer);
+	cursor: var(--wpds-cursor-control);
 
 	&:focus-visible {
 		outline: var(--wpds-border-width-focus) solid
