@@ -2,6 +2,7 @@
 
 const fs = require( 'fs' );
 const path = require( 'path' );
+const { createComponentStories, load: loadComponents } = require( './components' );
 const { startPhp } = require( './php' );
 const { findProject } = require( './sources' );
 const { watchBuild } = require( './watch-build' );
@@ -10,6 +11,7 @@ const { createBlockStories, createErrorStories, createPatternStories, createStyl
 const BASE = '/wordpress';
 const IS_IGNORED = /[\\/](node_modules|vendor|\.git)[\\/]/;
 const IS_BUILT = /[\\/](build|dist)[\\/]/;
+const IS_COMPONENT = /(?<!\.(stories|test|spec))\.tsx$/;
 const EMPTY_CATALOG = { blocks: {}, colors: [], images: [], parts: [], patterns: [], styles: [], templates: [], variations: {} };
 
 const findFiles = ( directory, pattern ) =>
@@ -60,6 +62,9 @@ async function createProject( directory ) {
 	const loadCatalog = async () => {
 		loadedAt = Date.now();
 		blockFiles = findBlockFiles();
+		if ( getSources().some( ( file ) => IS_COMPONENT.test( file ) ) ) {
+			await loadComponents();
+		}
 		const { body } = await render( 'catalog', {} );
 		try {
 			catalog = JSON.parse( body );
@@ -150,11 +155,12 @@ async function createProject( directory ) {
 
 	/** Several patterns of a theme can have the same title, but Storybook stops when two stories have the same address. */
 	const toKey = ( text ) => text.toLowerCase().replace( /[^\p{L}\p{N}]+/gu, '-' );
-	const nameUniquely = ( { meta, stories }, file ) => {
-		const { block, content, template } = meta.parameters.wordpress;
+	const nameUniquely = ( { meta, stories, component }, file ) => {
+		const { block, content, template } = meta.parameters.wordpress ?? {};
 		const names = new Map();
 		return {
-			meta: { ...meta, title: ( titles.get( toKey( meta.title ) ) ?? 0 ) > 1 ? `${ meta.title } (${ block ?? content?.pattern ?? template?.slug ?? path.basename( file, '.php' ) })` : meta.title },
+			component,
+			meta: { ...meta, title: ( titles.get( toKey( meta.title ) ) ?? 0 ) > 1 ? `${ meta.title } (${ block ?? content?.pattern ?? template?.slug ?? path.basename( file ).replace( /\.\w+$/, '' ) })` : meta.title },
 			stories: stories.map( ( story ) => {
 				const key = toExport( story.name ).toLowerCase();
 				const count = ( names.get( key ) ?? 0 ) + 1;
@@ -184,7 +190,21 @@ async function createProject( directory ) {
 			const isPart = path.relative( getSource( file ).root, file ).startsWith( 'parts' );
 			return catalog.themeRoot === getSource( file ).root ? createTemplateStories( name.slice( 0, -5 ), isPart, catalog, getGroup( file, isPart ? 'Template parts' : 'Templates' ) ) : null;
 		}
+		if ( IS_COMPONENT.test( name ) ) {
+			return isShared( file ) && ! findStoriesFile( file ) ? createComponentStories( file, getGroup( file, 'Components' ) ) : null;
+		}
 		return getPatternStories( file );
+	};
+
+	/** Whether a component is on its own. What is next to a `block.json` is a part of that block. */
+	const isShared = ( file ) => {
+		const { root } = getSource( file );
+		for ( let directory = path.dirname( file ); directory.startsWith( root ); directory = path.dirname( directory ) ) {
+			if ( fs.existsSync( path.join( directory, 'block.json' ) ) ) {
+				return false;
+			}
+		}
+		return ! IS_IGNORED.test( file ) && ! IS_BUILT.test( file );
 	};
 
 	/** Returns the files that can have stories. */
@@ -193,6 +213,7 @@ async function createProject( directory ) {
 			...[ ...blockFiles.values() ].filter( ( file ) => file.startsWith( root + path.sep ) ),
 			...findFiles( path.join( root, 'patterns' ), /\.php$/ ),
 			...( type === 'theme' ? [ ...[ 'parts', 'templates' ].flatMap( ( directory ) => findFiles( path.join( root, directory ), /\.html$/ ) ), path.join( root, 'style.css' ) ] : [] ),
+			...findFiles( root, IS_COMPONENT ),
 		] );
 
 	/** Returns the generated stories of the component that a file with stories belongs to. */
@@ -213,7 +234,7 @@ async function createProject( directory ) {
 		}
 		const isBlock = path.basename( source ) === 'block.json';
 		const name = isBlock ? null : path.basename( source ).replace( /\.\w+$/, '' );
-		const file = fs.readdirSync( directory ).find( ( candidate ) => ( isBlock ? /\.stories\.[jt]sx?$/.test( candidate ) : new RegExp( `^${ name }\\.stories\\.[jt]sx?$` ).test( candidate ) ) );
+		const file = fs.readdirSync( directory ).find( ( candidate ) => ( isBlock || name === 'index' ? /\.stories\.[jt]sx?$/.test( candidate ) : new RegExp( `^${ name }\\.stories\\.[jt]sx?$` ).test( candidate ) ) );
 		return file ? path.join( directory, file ) : null;
 	};
 
@@ -286,6 +307,9 @@ async function createProject( directory ) {
 		},
 		/** Storybook can ask for the stories of a new file before this has seen it. */
 		waitFor: async ( file ) => {
+			if ( IS_COMPONENT.test( file ) ) {
+				await loadComponents();
+			}
 			if ( isSource( file ) && fs.existsSync( file ) && fs.statSync( file ).mtimeMs > loadedAt ) {
 				await run( file );
 			}

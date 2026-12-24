@@ -20,7 +20,7 @@ let channel;
 
 /** Lists the stories that `stories.js` creates. */
 const indexer = {
-	test: /(block\.json|\/patterns\/.*\.php|\/(parts|templates)\/.*\.html|\/style\.css)$/,
+	test: /(block\.json|\/patterns\/.*\.php|\/(parts|templates)\/.*\.html|\/style\.css|(?<!\.(stories|test|spec))\.tsx)$/,
 	async createIndex( file ) {
 		await project.waitFor( file );
 		const { meta, stories } = project.getStories( file ) ?? { stories: [] };
@@ -49,6 +49,7 @@ export default {
 		'!(node_modules|vendor)/**/block.json',
 		'patterns/**/*.php',
 		'!(build|dist|node_modules|vendor)/**/*.stories.@(js|jsx|ts|tsx)',
+		'!(build|dist|node_modules|vendor)/**/!(*.stories|*.test|*.spec).tsx',
 		...( type === 'theme' ? [ '@(parts|templates)/**/*.html', 'style.css' ] : [] ),
 	].map( ( files ) => ( { directory: root, files, titlePrefix: '' } ) ) ),
 	// Stories can also change when another file does, for example when a build is done or a plugin works again.

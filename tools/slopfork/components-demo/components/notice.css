@@ -1,0 +1,17 @@
+.demo-notice {
+	display: grid;
+	gap: 0.25rem;
+	max-width: 32rem;
+	padding: 1rem 1.25rem;
+	border-inline-start: 4px solid var(--wp--preset--color--accent-3);
+	background: var(--wp--preset--color--accent-5);
+	font-size: var(--wp--preset--font-size--medium);
+
+	&.is-success {
+		background: var(--wp--preset--color--accent-2);
+	}
+
+	&.is-warning {
+		background: var(--wp--preset--color--accent-1);
+	}
+}

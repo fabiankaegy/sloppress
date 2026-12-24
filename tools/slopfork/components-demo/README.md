@@ -1,6 +1,6 @@
 # Components demo
 
-A child theme of Twenty Twenty-Five with twelve synced patterns, to try out and test what options and slots can do. It has no CSS and no JavaScript, and its PHP only registers categories. It is not part of a build.
+A child theme of Twenty Twenty-Five with twelve synced patterns, to try out and test what options and slots can do. These have no CSS and no JavaScript, and its PHP only registers categories. `components/` has two React components without a block, a notice and a price. They only show that Storybook has stories for these, too. No pattern uses them. It is not part of a build.
 
 | Component | What it shows |
 | --- | --- |

@@ -3,6 +3,7 @@
 const { createHash } = require( 'crypto' );
 const fs = require( 'fs' );
 const path = require( 'path' );
+const { toComponentCsf } = require( './components' );
 const { toCsf } = require( './stories' );
 
 const TYPES = { css: 'text/css', gif: 'image/gif', html: 'text/html', jpeg: 'image/jpeg', jpg: 'image/jpeg', js: 'text/javascript', json: 'application/json', map: 'application/json', mjs: 'text/javascript', mp3: 'audio/mpeg', mp4: 'video/mp4', png: 'image/png', svg: 'image/svg+xml', ttf: 'font/ttf', webm: 'video/webm', webp: 'image/webp', woff: 'font/woff', woff2: 'font/woff2' };
@@ -104,6 +105,13 @@ function wordpress( project ) {
 				server.ws.send( { type: 'custom', event: 'wordpress:change', data: change } );
 			} );
 		},
+		/** The props of a component can be different after a change, and so its stories. */
+		handleHotUpdate( { file, server } ) {
+			const stories = server.moduleGraph.getModuleById( `${ PREFIX }${ file }.js` );
+			if ( stories && file.endsWith( '.tsx' ) ) {
+				server.moduleGraph.invalidateModule( stories );
+			}
+		},
 		async resolveId( source, importer, options ) {
 			if ( source === '@sloppress/storybook' ) {
 				return path.join( __dirname, 'preview/reference.mjs' );
@@ -111,7 +119,7 @@ function wordpress( project ) {
 			if ( source === 'virtual:wordpress-catalog' ) {
 				return '\0wordpress-catalog';
 			}
-			if ( /block\.json$|\.(php|html|css)$/.test( source ) && /storybook-stories/.test( importer ) ) {
+			if ( /block\.json$|\.(php|html|css)$|(?<!\.stories)\.tsx$/.test( source ) && /storybook-stories/.test( importer ) ) {
 				const file = path.isAbsolute( source ) && fs.existsSync( source ) ? source : ( await this.resolve( source, importer, { ...options, skipSelf: true } ) )?.id;
 				return file ? `${ PREFIX }${ file }.js` : null;
 			}
@@ -152,6 +160,9 @@ function wordpress( project ) {
 			if ( id.startsWith( PREFIX ) ) {
 				const file = id.slice( PREFIX.length, -3 );
 				const stories = project.getStories( file );
+				if ( stories?.component ) {
+					return toComponentCsf( stories );
+				}
 				return stories ? toCsf( stories, project.findStoriesFile( file ) ) : 'export default {};';
 			}
 			if ( id.startsWith( '\0reference:' ) ) {
