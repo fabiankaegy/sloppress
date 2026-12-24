@@ -158,7 +158,7 @@ add_action(
 		}
 		update_option( 'everything_demo', 1 );
 		update_option( 'blogdescription', 'Everything together' );
-		switch_theme( 'twentytwentyfive' );
+		switch_theme( 'components-demo' );
 		update_option( 'active_plugins', array( 'react-demo/react-demo.php' ) );
 		wp_set_current_user( 1 );
 		kses_remove_filters();
@@ -213,6 +213,9 @@ add_action(
 		}
 		$insert( 'story', 'Goats climb again', array( 'post_status' => 'in-review' ) );
 		$insert( 'page', 'Patterns', array( 'post_content' => $cards . $team ) );
+		// The patterns of the theme are only there from the next request on.
+		$parts = array( 'hero', 'logos', 'cards', 'team', 'testimonial', 'pricing', 'questions', 'call-to-action' );
+		$insert( 'page', 'Studio', array( 'post_content' => implode( '', array_map( static fn ( $part ) => '<!-- wp:block {"ref":"components-demo/' . $part . '"} /-->', $parts ) ) ) );
 		$bit  = static fn ( $source, $field, $text, $attributes = '' ) => '<data class="wp-bit" value="core/' . $source . '" data-field="' . $field . '"' . $attributes . '>' . $text . '</data>';
 		$card = static fn ( $title, $text ) => get_comment_delimited_block_content(
 			'core/block',
