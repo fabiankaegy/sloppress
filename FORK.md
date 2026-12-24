@@ -752,6 +752,26 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminDesign.php` and `tests/e2e/specs/admin-app-panels.test.js`.
 
+### Screens hold more content than expected
+
+**Intent:** The admin works with the content of a real site: long names, 25 columns, many notices, languages from right to left, and pictures that are gone. Nothing covers something else, and every action stays in reach. That is part of the parts that all screens share, so a new screen has it too.
+
+**How it works:**
+
+- **Toolbar:** It is one line. `admin-bar-more.js` moves items without room into the menu "More", those of plugins first. The elements stay the same. The app puts them back before it compares the toolbar with the one of the next screen, with the events `wp-admin-bar-before-update` and `wp-admin-bar-after-update`. Site, New, search and account always stay. Phones hide the items of plugins, as in core.
+- **Header:** On a phone, a button with a label of more than 12 characters only shows its icon, and the links of plugins are in the menu of the screen. The number of characters decides, so that the server knows it.
+- **Lists:** A title has one line, and two on a phone and in the layout "List". Other columns have 40 characters and three lines. The whole text is in a tooltip, and a title shows all of it with the keyboard focus. Below many notices, a list still has 60 % of the height of the window.
+- **Tables on a phone:** The status, the date, the role or the number of items is below the title, for every table.
+- **Pictures** that do not load have an icon in their place.
+- **Dates** in the lists of posts have the format of the settings.
+- **Quick edit** has the author of the post, also when that person can not write anymore.
+
+**To try it:** `php tools/slopfork/admin/worst-case/seed.php <folder of a test site>` fills a site with such content, and with a plugin that adds columns, notices, menus and fields. `?worst_notices=1` shows many notices on any screen. Only use it for a test site.
+
+**Files:** `content-limits.css` and `content-limits.ts` in `gutenberg/routes/admin-app/`, `src/js/_enqueues/lib/admin-bar-more.js`, and "Items without room" in `src/wp-includes/css/admin-bar-design.css`. Small changes are in `screen.tsx` and `screen-document.ts` next to the first ones, `admin-screen/list-screen.tsx`, and `admin-app-quick-edit.php`.
+
+**Tests:** `tests/e2e/specs/admin-app-content-limits.test.js`, `gutenberg/routes/admin-app/test/content-limits.browser.test.ts`, `tests/phpunit/tests/admin/wpAdminApp.php` and `wpAdminDesign.php`.
+
 ### DataViews and DataForm only render what changed
 
 **Intent:** Selecting, hovering, searching and typing in a large list or form stay fast. Each change is also an open Gutenberg pull request, and is its own commit here. When upstream merges one, take upstream's version.
