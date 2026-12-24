@@ -319,9 +319,12 @@ test.describe( 'Screens in the admin app', () => {
 		await expect( header ).toBeVisible();
 		await expect( footer ).toBeHidden();
 
-		// There is no room in the header, and the views have the numbers.
+		// There is no room in the header, and the views have the numbers. Screen readers still
+		// say it after a search, which they would not with `display: none`.
 		await page.setViewportSize( { width: 390, height: 844 } );
-		await expect( header ).toBeHidden();
+		await expect( header ).toHaveCSS( 'clip-path', 'inset(50%)' );
+		await expect( header ).toHaveCSS( 'width', '1px' );
+		await expect( header ).not.toHaveCSS( 'display', 'none' );
 		await expect( footer ).toBeHidden();
 	} );
 

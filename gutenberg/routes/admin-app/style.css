@@ -102,10 +102,16 @@ body.js:has(.admin-app) #wpfooter {
 	}
 }
 
-/* There is no room for it. */
+/* There is no room for it, but screen readers still say how many items a search finds. */
 @container admin-app-surface (width < 600px) {
 	.admin-app__count {
-		display: none;
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 }
 
@@ -153,7 +159,13 @@ body.js:has(.admin-app) #wpfooter {
 }
 
 .admin-app__panel:is(.is-list, .is-navigation) .admin-app__count {
-	display: none;
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
 
 .admin-app__panel.can-close:not(.is-open) {
