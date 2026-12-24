@@ -19,7 +19,10 @@ const indexer = {
 	test: /(block\.json|\/patterns\/.*\.php)$/,
 	async createIndex( file ) {
 		const { meta, stories } = project.getStories( file ) ?? { stories: [] };
-		return stories.map( ( { name, tags = [] } ) => ( { type: 'story', importPath: file, exportName: toExport( name ), name, title: meta.title, tags: [ 'autodocs', ...tags ] } ) );
+		const written = project.findStoriesFile( file );
+		// Such as `!test`, for a component that cannot pass.
+		const shared = written ? loadCsf( readFileSync( written, 'utf8' ), { fileName: written, makeTitle: () => meta.title } ).parse().meta.tags ?? [] : [];
+		return stories.map( ( { name, tags = [] } ) => ( { type: 'story', importPath: file, exportName: toExport( name ), name, title: meta.title, tags: [ 'autodocs', ...shared, ...tags ] } ) );
 	},
 };
 

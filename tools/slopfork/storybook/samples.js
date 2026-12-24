@@ -35,7 +35,9 @@ function sample( name, definition = {}, use, site, isLong, index ) {
 		case 'Repeat':
 			return Array.from( { length: isLong ? 12 : 3 }, ( _, item ) => sampleAll( definition.items?.properties, use.uses, site, isLong, item ) );
 	}
-	return undefined;
+	// A text that people write in the sidebar, such as a name for screen readers.
+	const { control, default: initial, enum: options, label, type } = definition;
+	return type === 'string' && label && ! control && ! options && ! initial ? pick( SHORT ) : undefined;
 }
 
 /** Returns values for all attributes that people edit in place. `site` has its images and icons. */

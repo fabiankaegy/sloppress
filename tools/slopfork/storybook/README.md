@@ -76,6 +76,29 @@ parameters: { siteAndEditor: { intended: 'The editor shows an example of the pag
 
 Use an object for only some of them, with the names from the panel: `intended: { color: 'It is red, so that everybody sees it.' }`.
 
+## Test all stories
+
+```bash
+npm run storybook:test
+```
+
+This opens every story in a browser, also those that nobody wrote. A story fails if
+
+- PHP or the browser reports an error,
+- its `play` function fails,
+- it is not accessible,
+- it looks different in the editor, and the story does not say why that is right.
+
+The result has each cause once, with the stories that have it. To try only some stories, add a part of their title: `npm run storybook:test -- card`. With `-- --browser firefox` or `webkit`, it uses another browser.
+
+In a project from before, the script is `node …/tools/slopfork/storybook/cli.js test`. The browser has to be installed once: `npx playwright install chromium`, in `gutenberg/storybook`.
+
+**Pictures:** With `-- --pictures`, stories also have to look like the last time. The first time, this saves a picture of each one in `tests/pictures/`, and `--update` saves them again. Next to a picture that changed, there is one ending in `.different.png` that shows where. Pictures from another computer are always a bit different, because it draws letters in another way. So make them where you compare them, such as in CI.
+
+**A component that cannot pass:** Add `tags: [ '!test' ]` to its default export, with a comment that says why.
+
+**CI:** `github-workflow.yml` next to this file is for the repository of a theme or plugin. Copy it to `.github/workflows/stories.yml`, and change the first lines.
+
 ## How it works
 
 Storybook is a dependency of `gutenberg/storybook`, so nothing here adds to the installation. It is another Storybook than the one of Gutenberg, which has the packages for the interface.
@@ -88,6 +111,7 @@ Storybook is a dependency of `gutenberg/storybook`, so nothing here adds to the 
 | `php.js`, `php/` | WordPress for one request at a time |
 | `editor.js` | The post editor without its bars |
 | `vite.js`, `config/` | What this adds to Storybook |
+| `test.js` | The command that tests all stories |
 | `preview/` | The site and the editor in a story, and `compare.js` |
 
 - **WordPress** consists of the files of core with a database of its own, which `php/fixtures.php` fills with six posts, three images and a page. This is in `~/.cache/wordpress-storybook`, and it is safe to delete it. Nothing is written to core or to the project.
