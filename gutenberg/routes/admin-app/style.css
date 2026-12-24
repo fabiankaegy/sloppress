@@ -84,6 +84,7 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 }
 
 .admin-app {
+	--admin-app-details-width: 356px;
 	min-height: calc(100vh - 46px - var(--wp-admin-app-top, 0px));
 	display: flex;
 	background: var(--wp-admin-chrome-bg);
@@ -285,7 +286,7 @@ a:not(.button):is(:hover, :focus-visible) {
 }
 
 .admin-app__panel.is-details {
-	flex: 0 0 356px;
+	flex: 0 0 var(--admin-app-details-width);
 }
 
 .admin-app__panel:is(.is-list, .is-navigation) .admin-app__count {
@@ -376,7 +377,7 @@ a:not(.button):is(:hover, :focus-visible) {
 	 * is its room. In Chromium, nothing is a `:last-child` before all of its parent is there.
 	 */
 	.admin-app__surface.has-details > .admin-app__panel.is-main:not(:has(~ .admin-app__panel)) {
-		margin-inline-end: calc(356px + var(--wpds-dimension-gap-sm));
+		margin-inline-end: calc(var(--admin-app-details-width) + var(--wpds-dimension-gap-sm));
 	}
 }
 
