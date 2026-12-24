@@ -14,6 +14,14 @@ import GlobalStylesUIWrapper from '../global-styles';
 import { useGlobalStyles } from '../global-styles/hooks';
 import { StyleBookPreview } from '../style-book';
 import { applyStyles } from './apply-styles';
+import {
+	applyChoice,
+	getChoices,
+	getCurrentChoice,
+	type Choice,
+	type ChoiceKind,
+	type StylesConfig,
+} from './choices';
 
 const { ToolsPanelPopoverPropsContext } = unlock( blockEditorPrivateApis );
 
@@ -33,6 +41,9 @@ export interface StylesScreenState {
 	reset: () => void;
 	undo: () => void;
 	redo: () => void;
+	/** Which colors and fonts of the theme the site has, or -1 for other ones. */
+	current: Record< ChoiceKind, number >;
+	choose: ( kind: ChoiceKind, index: number ) => void;
 }
 
 export interface StylesScreenProps {
@@ -133,8 +144,8 @@ export function StylesScreen( {
 	isStatic,
 	onChangeState,
 }: StylesScreenProps ) {
-	const { user, setUser, isReady } = useGlobalStyles();
-	const { id, isDirty, settings } = useSelect( ( select ) => {
+	const { base, user, setUser, isReady } = useGlobalStyles();
+	const { id, isDirty, settings, variations } = useSelect( ( select ) => {
 		const {
 			__experimentalGetCurrentGlobalStylesId,
 			hasEditsForEntityRecord,
@@ -146,6 +157,10 @@ export function StylesScreen( {
 				!! stylesId &&
 				hasEditsForEntityRecord( 'root', 'globalStyles', stylesId ),
 			settings: select( editorStore ).getEditorSettings(),
+			variations:
+				select(
+					coreStore
+				).__experimentalGetCurrentThemeGlobalStylesVariations(),
 		};
 	}, [] );
 	const { saveEditedEntityRecord, clearEntityRecordEdits, undo, redo } =
@@ -155,8 +170,27 @@ export function StylesScreen( {
 		Object.keys( user.styles ?? {} ).length > 0 ||
 		Object.keys( user.settings ?? {} ).length > 0;
 
+	const choices = useMemo(
+		(): Record< ChoiceKind, Choice[] > | null =>
+			variations
+				? {
+						colors: getChoices(
+							'colors',
+							variations as unknown as StylesConfig[],
+							base
+						),
+						fonts: getChoices(
+							'fonts',
+							variations as unknown as StylesConfig[],
+							base
+						),
+					}
+				: null,
+		[ variations, base ]
+	);
+
 	useEffect( () => {
-		if ( isReady && id ) {
+		if ( isReady && id && choices ) {
 			onChangeState( {
 				isDirty,
 				canReset,
@@ -167,6 +201,18 @@ export function StylesScreen( {
 				reset: () => setUser( { styles: {}, settings: {} } ),
 				undo,
 				redo,
+				current: {
+					colors: getCurrentChoice( 'colors', choices.colors, user ),
+					fonts: getCurrentChoice( 'fonts', choices.fonts, user ),
+				},
+				choose: ( kind, index ) =>
+					setUser(
+						applyChoice(
+							kind,
+							choices[ kind ][ index ],
+							user
+						) as GlobalStylesConfig
+					),
 			} );
 		}
 	}, [
@@ -174,6 +220,8 @@ export function StylesScreen( {
 		id,
 		isDirty,
 		canReset,
+		choices,
+		user,
 		onChangeState,
 		saveEditedEntityRecord,
 		setUser,

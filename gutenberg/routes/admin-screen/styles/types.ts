@@ -1,4 +1,21 @@
 import type { ScreenData } from '@wordpress/routes-admin-app';
+import type {
+	Choice,
+	ChoiceKind,
+	StylesConfig,
+} from '../../../packages/editor/src/components/styles-screen/choices';
+
+export type { ChoiceKind };
+
+/** The colors and fonts to pick from, as `getChoices()` makes them. */
+export type ShownChoice = Omit< Choice, 'config' >;
+
+/** What the server needs for them. */
+export interface ChoicesData {
+	variations: StylesConfig[];
+	base: StylesConfig;
+	user: StylesConfig;
+}
 
 /** What `wp_admin_app_get_styles_screen()` returns. */
 export interface StylesData extends ScreenData {

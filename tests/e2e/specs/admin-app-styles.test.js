@@ -235,6 +235,77 @@ test.describe( 'Styles in the admin app', () => {
 			await expect( getTitle( 'Tide tables' ) ).toBeVisible();
 		} );
 
+		test( 'picks colors and fonts, and keeps the other ones', async ( {
+			admin,
+			browser,
+			baseURL,
+			page,
+		} ) => {
+			await admin.visitAdminPage( 'themes.php', 'page=styles' );
+			const body = getFrame( page ).locator( 'body' );
+			const getChoice = ( list, name, from = page ) =>
+				from
+					.getByRole( 'group', { name: new RegExp( `^${ list }` ) } )
+					.getByRole( 'radio', { name, exact: true } );
+			await expect( getChoice( 'Colors', 'Default' ) ).toBeChecked();
+			// The picture of the choice is what people click.
+			await getChoice( 'Colors', 'Evening' ).check( { force: true } );
+			await expect( body ).toHaveCSS(
+				'background-color',
+				'rgb(27, 27, 27)'
+			);
+			await getChoice( 'Fonts', 'Platypi & Literata' ).check( {
+				force: true,
+			} );
+			await expect( body ).toHaveCSS( 'font-family', /Literata/ );
+			await expect( body ).toHaveCSS(
+				'background-color',
+				'rgb(27, 27, 27)'
+			);
+			await getSave( page ).click();
+			await expect( getSave( page ) ).toBeDisabled();
+
+			// The server knows the choice too.
+			const context = await browser.newContext( {
+				baseURL,
+				javaScriptEnabled: false,
+				storageState: await page.context().storageState(),
+			} );
+			const plain = await context.newPage();
+			await plain.goto( '/wp-admin/themes.php?page=styles' );
+			await expect( getChoice( 'Colors', 'Evening', plain ) ).toBeChecked();
+			await expect(
+				getChoice( 'Fonts', 'Platypi & Literata', plain )
+			).toBeChecked();
+			await context.close();
+
+			// Another color is not one of the theme.
+			await page.evaluate( async () => {
+				const { data } = window.wp;
+				const id = data
+					.select( 'core' )
+					.__experimentalGetCurrentGlobalStylesId();
+				const { styles } = data
+					.select( 'core' )
+					.getEditedEntityRecord( 'root', 'globalStyles', id );
+				data.dispatch( 'core' ).editEntityRecord(
+					'root',
+					'globalStyles',
+					id,
+					{ styles: { ...styles, color: { background: 'red' } } }
+				);
+			} );
+			await expect( page.getByText( 'Colors Custom' ) ).toBeVisible();
+			await getChoice( 'Colors', 'Default' ).check( { force: true } );
+			await expect( body ).toHaveCSS(
+				'background-color',
+				'rgb(255, 255, 255)'
+			);
+			await expect(
+				getChoice( 'Fonts', 'Platypi & Literata' )
+			).toBeChecked();
+		} );
+
 		test( 'has the sections and the site before any script runs', async ( {
 			browser,
 			baseURL,
