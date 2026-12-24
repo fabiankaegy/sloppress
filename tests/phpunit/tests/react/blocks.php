@@ -23,6 +23,8 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 		wp_register_react_app( DIR_TESTDATA . '/react/blocks' );
 		register_block_type( 'test/outer' );
 		register_block_type( 'test/head' );
+		register_block_type( 'test/broken' );
+		register_block_type( 'test/window' );
 		register_block_type( 'test/card', array( 'supports' => array( 'layout' => true ) ) );
 		register_block_type( 'test/client', array( 'supports' => array( 'color' => array( 'background' => true ) ) ) );
 		register_block_type(
@@ -50,7 +52,7 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 		foreach ( array( 'components', 'filters' ) as $name ) {
 			( new ReflectionProperty( 'WordPress\React\Blocks', $name ) )->setValue( null, array() );
 		}
-		foreach ( array( 'outer', 'card', 'client', 'head', 'props' ) as $name ) {
+		foreach ( array( 'outer', 'card', 'client', 'head', 'broken', 'window', 'props' ) as $name ) {
 			unregister_block_type( "test/$name" );
 		}
 		foreach ( $this->types as $name => $type ) {
@@ -477,6 +479,43 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 		}
 		remove_filter( 'render_block_core/group', $fail );
 		$this->assertStringStartsWith( '<!--wp-react:', do_blocks( '<!-- wp:test/client /-->' ) );
+	}
+
+	/** Renders blocks with components that fail, and returns the HTML and the messages. */
+	private function render_with_errors( string $content ): array {
+		$messages = array();
+		$log      = static function ( $trigger, $function_name, $message ) use ( &$messages ): bool {
+			$messages[] = $message;
+			return false;
+		};
+		$path     = ini_set( 'error_log', '/dev/null' ); // phpcs:ignore WordPress.PHP.IniSet.Risky
+		add_filter( 'wp_trigger_error_trigger_error', $log, 10, 3 );
+		get_echo( array( 'WordPress\React\Page', 'print_footer' ) );
+		$html = do_blocks( $content );
+		ini_set( 'error_log', $path ); // phpcs:ignore WordPress.PHP.IniSet.Risky
+		return array( $html, $messages );
+	}
+
+	public function test_a_component_that_fails_only_removes_its_block() {
+		[ $html, $messages ] = $this->render_with_errors( '<!-- wp:test/outer --><!-- wp:test/broken /--><!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph --><!-- /wp:test/outer -->' );
+		$this->assertSame( '<main><p class="wp-block-paragraph">Text</p></main>', $html );
+		$this->assertSame( array( 'A React component of the block "test/broken" failed: Broken' ), $messages );
+	}
+
+	public function test_a_component_around_a_block_that_fails_does_not_remove_the_block() {
+		$this->add_component( 'core/paragraph', 'broken' );
+		$this->add_component( 'core/paragraph', 'shadow' );
+		[ $html, $messages ] = $this->render_with_errors( '<!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph -->' );
+		$this->assertSame( '<aside><p class="wp-block-paragraph">Text</p></aside>', $html );
+		$this->assertCount( 1, $messages );
+	}
+
+	public function test_a_component_that_needs_the_browser_renders_there() {
+		[ $html, $messages ] = $this->render_with_errors( '<!-- wp:test/window /-->' );
+		$this->assertStringStartsWith( '<!--wp-react:', $html );
+		$this->assertSame( '', trim( preg_replace( '/<!--.*?-->/', '', $html ) ) );
+		$this->assertStringContainsString( '"Window"', $this->get_island()['rows'] );
+		$this->assertSame( array( 'A React component of the block "test/window" failed: There is no window.' ), $messages );
 	}
 
 	private function add_component( string $name, string $export ): void {

@@ -32,6 +32,8 @@ return Interop::toJs(
 		},
 		// Goes around other blocks.
 		'frame'   => static fn ( $props ) => h( 'figure', array( 'title' => $props['name'] . ' ' . wp_json_encode( $props['attributes'] ) ), $props['children'] ),
+		'broken'  => static fn () => throw new Exception( 'Broken' ),
+		'window'  => client( 'test/blocks/client', 'Window' ),
 		'shadow'  => static fn ( $props ) => h( 'aside', array(), $props['children'] ),
 	)
 );

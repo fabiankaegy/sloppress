@@ -1,4 +1,7 @@
 <?php
+
+use WordPress\React\Page;
+
 /**
  * Tests how WordPress renders React apps. `tests/react/` compares the renderer itself with React.
  *
@@ -233,5 +236,42 @@ class Tests_React_Page extends WP_UnitTestCase {
 		$this->assertStringContainsString( '"This is a dummy plugin":["Das ist ein Dummy Plugin"]', $script );
 		$this->assertStringContainsString( '"domain":"internationalized-plugin"', $script );
 		$this->assertStringNotContainsString( 'Missing', $script );
+	}
+
+	/**
+	 * @covers WordPress\React\App::rows
+	 * @covers WordPress\React\Page::island
+	 */
+	public function test_admin_screens_can_ask_for_only_the_data() {
+		$props = array(
+			'text'  => 'Clicked',
+			'count' => 3,
+		);
+
+		$_SERVER['HTTP_X_WP_REACT_ROWS'] = '1';
+		$on_site                         = wp_render_react_app( 'test/app', $props );
+		set_current_screen( 'edit.php' );
+		$in_admin = wp_render_react_app( 'test/app', $props );
+		unset( $_SERVER['HTTP_X_WP_REACT_ROWS'], $GLOBALS['current_screen'] );
+
+		$this->assertStringContainsString( '<button', $on_site, 'Pages of the site can be in a cache.' );
+		$this->assertMatchesRegularExpression( '~^<!--wp-react:([\w-]+)--><!--/&--><!--/wp-react:\1-->$~', $in_admin );
+		$islands = json_decode( strip_tags( get_echo( array( Page::class, 'print_footer' ) ) ), true )['islands'];
+		$this->assertCount( 2, $islands );
+		[ $first, $second ] = array_column( $islands, 'rows' );
+		$this->assertSame( $first, $second );
+	}
+
+	/**
+	 * @covers WordPress\React\Page::register
+	 */
+	public function test_right_to_left_languages_have_their_own_styles() {
+		$GLOBALS['wp_locale']->text_direction = 'rtl';
+		$GLOBALS['wp_styles']                 = null;
+		wp_register_react_app( DIR_TESTDATA . '/react/app' );
+		wp_render_react_app( 'test/app', array( 'text' => 'a' ) );
+		$styles                               = get_echo( 'wp_print_styles', array( 'react-test-app' ) );
+		$GLOBALS['wp_locale']->text_direction = 'ltr';
+		$this->assertStringContainsString( '/assets/style-rtl.css', $styles );
 	}
 }

@@ -164,6 +164,52 @@ final class App {
 	}
 
 	/**
+	 * Returns only the data for the browser, for when nobody uses the HTML.
+	 *
+	 * @param mixed $node
+	 * @param array $options `identifierPrefix`, and `timeout`, a number of seconds.
+	 * @return array{html: string, head: null, rows: ?string, clients: list<string>} Like `render()`.
+	 * @throws \Throwable If something throws.
+	 */
+	public static function rows( mixed $node, array $options = array() ): array {
+		$error  = null;
+		$rows   = '';
+		$model  = array(
+			'tree'      => $node,
+			'formState' => Nil::Null,
+		);
+		$flight = new FlightRequest(
+			new Obj( $model ),
+			array(
+				'identifierPrefix' => $options['identifierPrefix'] ?? '',
+				'onError'          => static function ( \Throwable $thrown ) use ( &$error ): string {
+					$error ??= $thrown;
+					return '';
+				},
+			)
+		);
+		$flight->start();
+		$flight->flow(
+			static function ( string $part ) use ( &$rows ): void {
+				$rows .= $part;
+			}
+		);
+		if ( ! Loop::run( static fn (): bool => null !== $error || $flight->is_closed(), self::deadline( $options ) ) ) {
+			$error = new RenderError( 'A component did not finish.' );
+		}
+		if ( $error ) {
+			throw $error;
+		}
+		$clients = $flight->clients();
+		return array(
+			'html'    => '',
+			'head'    => null,
+			'rows'    => $clients ? $rows : null,
+			'clients' => $clients,
+		);
+	}
+
+	/**
 	 * Writes a whole page. The first part has everything outside of `<Suspense>`.
 	 *
 	 * @param mixed                  $node    An element for `<html>`.

@@ -7,7 +7,7 @@
 import { loaded } from './runtime-modules';
 import { importModule } from './interactivity';
 import { createFromFetch, createFromReadableStream, createServerReference, encodeReply } from 'react-server-dom-webpack/client.browser';
-import { createContext, createElement, startTransition, use, useCallback, useContext, useEffect, useState, useSyncExternalStore, useTransition } from 'react';
+import { Component, createContext, createElement, startTransition, use, useCallback, useContext, useEffect, useState, useSyncExternalStore, useTransition } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot, hydrateRoot } from 'react-dom/client';
 import { Island } from './island';
@@ -73,6 +73,42 @@ function createPayload( stream, token ) {
 const apps = new Map();
 const AppContext = createContext( null );
 
+/**
+ * Keeps what is on the page when a component fails, or does not load. React would leave an empty place.
+ *
+ * It does not react to the user then, until the app shows something new.
+ */
+class Boundary extends Component {
+	state = { hasFailed: false };
+
+	static getDerivedStateFromError() {
+		return { hasFailed: true };
+	}
+	render() {
+		if ( ! this.state.hasFailed ) {
+			return this.props.children;
+		}
+		this.nodes ??= this.props.container.childNodes; // React removes them after this.
+		this.failed ??= this.props.children;
+		return null;
+	}
+	componentDidCatch() {
+		this.nodes.forEach( ( node ) => this.props.container.appendChild( node ) );
+	}
+	componentDidUpdate() {
+		if ( ! this.nodes ) {
+			return;
+		}
+		if ( ! this.state.hasFailed ) {
+			this.nodes.forEach( ( node ) => node.remove() );
+			this.nodes = null;
+		} else if ( this.failed !== this.props.children ) {
+			this.failed = null;
+			this.setState( { hasFailed: false } ); // The nodes stay until this works.
+		}
+	}
+}
+
 function createApp( container, payload, url ) {
 	const app = { payload, url, setTree: null, navigators: 0 };
 	payload.app = app;
@@ -94,7 +130,8 @@ function createApp( container, payload, url ) {
 			app.setTree = setTree;
 			setTree( app.payload.tree );
 		}, [] );
-		return createElement( AppContext, { value: app }, ( tree ?? { node: model.tree } ).node );
+		const { node } = tree ?? { node: model.tree };
+		return createElement( AppContext, { value: app }, container === document ? node : createElement( Boundary, { container }, node ) );
 	};
 	return app;
 }
@@ -102,6 +139,12 @@ function createApp( container, payload, url ) {
 function hydrate( container, payload, { prefix = '', url } = {} ) {
 	const app = createApp( container, payload, url );
 	payload.model.then( ( { formState } ) => {
+		if ( container !== document && container.childNodes.every( ( { nodeType } ) => nodeType === Node.COMMENT_NODE ) ) {
+			// The server could not render the component.
+			app.root = createRoot( container, { identifierPrefix: prefix } );
+			app.root.render( createElement( app.Root ) );
+			return;
+		}
 		startTransition( () => {
 			app.root = hydrateRoot( container, createElement( app.Root ), { identifierPrefix: prefix, formState } );
 		} );
@@ -156,9 +199,21 @@ function start() {
 /**
  * Returns the app that an element is in.
  *
- * @param {Element|null} element
+ * @param {EventTarget|null} element
  */
-const appOf = ( element ) => apps.get( element && [ ...apps.keys() ].findLast( ( container ) => container !== document && container.contains( element ) ) ) ?? apps.get( document );
+function appOf( element ) {
+	// An element in a portal is somewhere else on the page. Only React knows where it belongs.
+	for ( let node = element; node; node = node.parentNode ) {
+		let fiber = node[ Object.keys( node ).find( ( key ) => key.startsWith( '__reactFiber$' ) ) ];
+		while ( fiber?.return ) {
+			fiber = fiber.return;
+		}
+		if ( apps.has( fiber?.stateNode.containerInfo ) ) {
+			return apps.get( fiber.stateNode.containerInfo );
+		}
+	}
+	return apps.get( [ ...apps.keys() ].findLast( ( container ) => container !== document && element instanceof Node && container.contains( element ) ) ) ?? apps.get( document );
+}
 
 /** Returns the container that starts at a comment. */
 const containerAt = ( comment ) => [ ...apps.keys() ].find( ( container ) => container.start === comment );
@@ -275,8 +330,8 @@ function subscribe( listener ) {
 
 /** Connects the forms and buttons of client components to a server function. */
 export const reference = ( id ) =>
-	// The function is the same for all apps on the page, so the one with the focus is the best guess.
-	createServerReference( id, ( ...call ) => ( appOf( document.activeElement )?.payload ?? createPayload( read( () => {} ) ) ).callServer( ...call ) );
+	// The function is the same for all apps on the page, so the one that the user just used is the best guess.
+	createServerReference( id, ( ...call ) => ( appOf( window.event?.target ?? document.activeElement )?.payload ?? createPayload( read( () => {} ) ) ).callServer( ...call ) );
 
 /**
  * Renders the server components of an app again, for example after something changed.

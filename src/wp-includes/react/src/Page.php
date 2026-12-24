@@ -19,6 +19,9 @@ final class Page {
 	private const FUNCTION_HEADER = 'HTTP_X_WP_REACT_FUNCTION';
 	private const APP_HEADER      = 'HTTP_X_WP_REACT_APP';
 
+	/** An admin screen that already shows the page sends this, because it only needs the data of the next one. */
+	private const ROWS_HEADER = 'HTTP_X_WP_REACT_ROWS';
+
 	/** The version of what `tools/slopfork/react/build.js` writes. Change it there, too. */
 	private const FORMAT = 2;
 
@@ -90,7 +93,8 @@ final class Page {
 		if ( $app['style'] ) {
 			$app['style_handle'] = 'react-' . str_replace( '/', '-', $name );
 			wp_register_style( $app['style_handle'], "$url/{$app['style']}", array(), null );
-			wp_style_add_data( $app['style_handle'], 'path', "$path/{$app['style']}" );
+			wp_style_add_data( $app['style_handle'], 'rtl', 'replace' );
+			wp_style_add_data( $app['style_handle'], 'path', "$path/" . ( is_rtl() ? str_replace( '.css', '-rtl.css', $app['style'] ) : $app['style'] ) );
 		}
 		self::$apps[ $name ] = array( 'path' => $path ) + $app;
 		add_action( 'wp_head', array( self::class, 'print_head' ), 3 );
@@ -212,13 +216,19 @@ final class Page {
 	 * There is no element around it, because themes style blocks as the children of their container.
 	 * Instead, comments tell the browser where it starts and ends.
 	 *
-	 * @param mixed       $node   If it is a string, it is HTML that does not need React.
+	 * @param mixed       $node     If it is a string, it is HTML that does not need React.
 	 * @param string      $prefix
-	 * @param array       $source How to render it again. See `tree()`.
-	 * @param string|null $name   The app, if it is one. The tree can also need those of blocks in it.
+	 * @param array       $source   How to render it again. See `tree()`.
+	 * @param string|null $name     The app, if it is one. The tree can also need those of blocks in it.
+	 * @param bool        $has_html Whether to render the HTML. Without it, the browser does that.
 	 */
-	public static function island( mixed $node, string $prefix, array $source, ?string $name = null ): string {
-		$app        = is_string( $node ) ? array( 'html' => $node ) : App::render( $node, array( 'separateHead' => true ) + self::options( $prefix ) );
+	public static function island( mixed $node, string $prefix, array $source, ?string $name = null, bool $has_html = true ): string {
+		$app        = match ( true ) {
+			is_string( $node ) => array( 'html' => $node ),
+			// Pages of the site can be in a cache that does not know the header.
+			! $has_html, is_admin() && isset( $_SERVER[ self::ROWS_HEADER ] ) => self::rows( $node, $prefix ),
+			default => App::render( $node, array( 'separateHead' => true ) + self::options( $prefix ) ),
+		};
 		$html       = self::protect( $app['html'] );
 		$is_page    = ! self::$is_response && ! is_feed() && ! doing_filter( 'get_the_excerpt' ) && ! wp_is_serving_rest_request();
 		$has_client = $is_page && isset( $app['rows'] );
@@ -234,6 +244,25 @@ final class Page {
 		}
 		self::$islands[ $prefix ] = array( 'rows' => App::portable( $app['rows'] ) ) + self::token( $names, $source, $prefix );
 		return "<!--wp-react:$prefix-->$html<!--/&--><!--/wp-react:$prefix-->";
+	}
+
+	/** Whether the browser already has the page, and called a server function. */
+	public static function is_response(): bool {
+		return self::$is_response;
+	}
+
+	/** Returns a tree without its HTML. */
+	private static function rows( mixed $node, string $prefix ): array {
+		$app = App::rows( $node, self::options( $prefix ) );
+		// The code of packages adds their styles when it runs, and the router turns off those that the page does not have.
+		foreach ( $app['clients'] as $module ) {
+			try {
+				Modules::client( $module, 'default' );
+			} catch ( \Throwable ) {
+				continue; // The browser can still run it.
+			}
+		}
+		return $app;
 	}
 
 	/** Returns what identifies a tree. It is the same on the next page, so that the tree can stay when the browser goes there. */

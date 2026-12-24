@@ -363,7 +363,10 @@ async function build( { entry, out, name, minify = true } ) {
 	if ( styles.size || bundledStyles.length ) {
 		const css = [ ...bundledStyles.map( ( file ) => fs.readFileSync( file, 'utf8' ) ), ...styles.values() ].join( '\n' );
 		manifest.style = `assets/style-${ hash( css ) }.css`;
-		write( manifest.style, css );
+		const [ postcss, cssnano ] = [ 'postcss', 'cssnano' ].map( ( module ) => require( path.join( buildModules, module ) ) );
+		const save = async ( file, text ) => write( file, minify ? ( await postcss( [ cssnano() ] ).process( text, { from: undefined } ) ).css : text );
+		// Comments such as `rtl:ignore` have to be there until the styles for right-to-left languages are done.
+		await Promise.all( [ save( manifest.style, css ), save( manifest.style.replace( '.css', '-rtl.css' ), require( 'rtlcss' ).process( css ) ) ] );
 	}
 	write( 'index.php', `<?php\n// This file is generated. Do not edit it.\nreturn ${ php( manifest ) };\n` );
 	return { clients: clients.size, actions: actions.size };

@@ -27,7 +27,7 @@ export default function Posts( { count } ) {
 npm run build:react-app -- src/app.jsx --out build/posts --name my-plugin/posts
 ```
 
-Import CSS files in any component to add them to the stylesheet of the app. Its handle is `react-my-plugin-posts`. The classes of a CSS module only apply to the components that import it:
+Import CSS files in any component to add them to the stylesheet of the app. Its handle is `react-my-plugin-posts`, and the build also creates the one for right-to-left languages. The classes of a CSS module only apply to the components that import it:
 
 ```jsx
 import styles from './card.module.css';
@@ -232,8 +232,15 @@ Functions with `'use server'` run in PHP when the browser calls them, or when a 
 - `wp_safe_redirect()` works.
 - Arguments and results can have files, blobs, buffers and typed arrays, and so can the props of client components. An upload is a `File`: `await file.arrayBuffer()` has its bytes, and a function of PHP gets a buffer as a string. The limits of PHP for uploads also count for typed arrays from the browser.
 - The browser never sees the message of an error. It is in the error log.
+- A client component can also import a server function. It updates the app that the user just used, also from a portal such as a modal.
 
 What a server component passes to a client component is in the page, where everyone can read it. The same goes for the props of an app.
+
+## When something fails
+
+- **On the server:** If a component of a block throws, only that block is missing, and there is a warning in the log. A client component can still work in the browser, for example because it needs `window`. React renders it there then, but it is not in the HTML. `wp_render_react_app()` and `wp_stream_react_app()` throw the error, so that your code can decide.
+- **In the browser:** If a component throws or does not load, the last HTML stays on the page, but its app does not react to the user anymore until it shows something new. Use an error boundary to show something else, or to keep the rest of the app working.
+- **Navigation:** If a component of the next page does not load, the browser opens that page as a new document.
 
 ## Write components in PHP
 
@@ -267,7 +274,7 @@ The data comes from the ICU library of PHP. Browsers have their own version of i
 - PHP needs the extensions `dom`, `mbstring` and `zlib`, `curl` for `fetch()`, and `intl` for `Intl`. Without `intl`, such as in WordPress Playground, dates, numbers and prices are always in English, and everything else in `Intl` fails with an error. With `gmp`, calculating with a `BigInt` that has hundreds of digits is faster.
 - The server components of a block are complete before the next block renders. Requests of different blocks run one after the other, and those in one block at the same time.
 - WordPress returns titles and excerpts as HTML, but React escapes text. Use `html_entity_decode()`.
-- Compiled code has no DOM and no streams. Libraries for client components work as long as they do not need these while they render.
+- Compiled code has no DOM and no streams. If a library for client components needs these while it renders, the component is not in the HTML, and only works in the browser.
 - Code cannot become code while it runs, so there is no `eval()` or `new Function()`. `with`, sloppy mode, `Atomics`, `SharedArrayBuffer`, `ShadowRealm` and `Temporal` are also missing.
 - PHP is slower than Node.js at this: 11,000 components take about 50 ms instead of 4 ms.
 - Without JavaScript, repeated fields of a form need `[]` at the end of their name, as always in PHP.

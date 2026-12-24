@@ -15,7 +15,7 @@ window.__wpReactRequire = ( id ) => modules.get( id );
 window.__wpReactRequire.u = ( id ) => id;
 
 /** WordPress puts short stylesheets into the page. */
-const isInPage = ( { id } ) => id && ( document.getElementById( id ) ?? document.getElementById( id.replace( /-css$/, '-inline-css' ) ) );
+const isInPage = ( { id } ) => id && ( document.getElementById( id ) ?? document.getElementById( id.replace( /(-rtl)?-css$/, '-inline-css' ) ) );
 
 /** Browsers do not run scripts from a parser, so this creates them again. */
 function addToPage( tag ) {
@@ -56,10 +56,15 @@ async function load( id ) {
 }
 
 window.__wpReactLoad = ( id ) => {
-	const promise = load( id ).finally( () => loading.delete( promise ) );
+	const promise = load( id );
 	loading.add( promise );
+	// One that failed stays, so that the router loads the next page as a new document.
+	promise.then(
+		() => loading.delete( promise ),
+		() => {}
+	);
 	return promise;
 };
 
-/** Waits for everything that loads now. */
+/** Waits for everything that loads now, and rejects if something did not load. */
 export const loaded = () => Promise.all( loading );

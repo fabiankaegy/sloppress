@@ -315,7 +315,7 @@ final class Blocks {
 			'innerBlocks' => Interop::toJs( $inner ),
 			'children'    => new Arr( $children ),
 		);
-		return self::evaluate( $app, new Element( Page::component( $app, $export ), $props ) );
+		return self::attempt( $block, static fn (): array => self::evaluate( $app, new Element( Page::component( $app, $export ), $props ) ) ) ?? array( null, '' );
 	}
 
 	/**
@@ -356,8 +356,11 @@ final class Blocks {
 				'context'    => Interop::toJs( (object) ( $is_public ? array() : $block->context ) ),
 				'children'   => Slots::html( $has_node ? Slots::wrap( $node, $html ) : ( $rendered ? Page::protect( $html ) : self::text( $html ) ) ),
 			);
-			[ $node, $html ] = self::evaluate( $app, new Element( $component, $props ) );
-			$has_node        = true;
+			$result          = self::attempt( $block, static fn (): array => self::evaluate( $app, new Element( $component, $props ) ) );
+			if ( $result ) {
+				[ $node, $html ] = $result;
+				$has_node        = true;
+			}
 		}
 		if ( 1 < self::$depth ) {
 			return $has_node ? Slots::wrap( $node, $html ) : Page::protect( $html );
@@ -368,7 +371,22 @@ final class Blocks {
 		if ( Slots::needs_react( $html ) ) {
 			$nodes = $has_node ? Slots::original( $node ) : Slots::read( Page::protect( $html ) );
 		}
-		return Page::island( $nodes ?? Slots::remove( $html ), self::$prefix, $source );
+		$nodes ??= Slots::remove( $html );
+		// Some components only work in the browser, which renders them then.
+		return self::attempt( $block, static fn (): string => Page::island( $nodes, self::$prefix, $source ) ) ?? Page::island( $nodes, self::$prefix, $source, has_html: false );
+	}
+
+	/** Calls a function that runs components. If one fails, only this block is missing, and not the rest of the page. */
+	private static function attempt( \WP_Block $block, \Closure $run ): mixed {
+		try {
+			return $run();
+		} catch ( \Throwable $error ) {
+			if ( Page::is_response() ) {
+				throw $error; // The browser keeps what it has.
+			}
+			wp_trigger_error( '', sprintf( 'A React component of the block "%s" failed: %s', $block->name, $error->getMessage() ), E_USER_WARNING );
+			return null;
+		}
 	}
 
 	/** Renders a block again that `finish()` rendered. */

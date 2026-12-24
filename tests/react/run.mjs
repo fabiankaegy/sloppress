@@ -198,16 +198,18 @@ const suites = {
 			await buildApp( { entry: path.join( here, `build/${ entry }.jsx` ), out: directory, name: `test/${ entry }` } );
 			const app = JSON.parse( await run( php, path.join( here, 'hosts/manifest.php' ), directory ) );
 			const clients = Object.entries( app.clients ).map( ( [ id, { scripts, styles, texts } ] ) => [ id.split( '/' ).pop(), { scripts, styles, texts: texts.map( ( index ) => app.texts[ index ][ 1 ] ) } ] );
-			const css = app.style ? fs.readFileSync( path.join( directory, app.style ), 'utf8' ) : '';
-			return { styles: app.styles, css, ...Object.fromEntries( clients ) };
+			const [ css, rtl ] = app.style ? [ app.style, app.style.replace( '.css', '-rtl.css' ) ].map( ( file ) => fs.readFileSync( path.join( directory, file ), 'utf8' ) ) : [ '', '' ];
+			return { styles: app.styles, css, rtl, ...Object.fromEntries( clients ) };
 		};
 		const button = { scripts: [ 'wp-components' ], styles: [ 'wp-components' ], texts: [] };
 		const counter = { scripts: [ 'react', 'react-jsx-runtime', 'wp-i18n' ], styles: [], texts: [ 'Add', 'Later' ] };
 		const [ separate, returned, styled ] = await Promise.all( [ needs( 'separate' ), needs( 'returned' ), needs( 'styled' ) ] );
-		compare( 'build/separate', JSON.stringify( { styles: [], css: '', button, counter } ), JSON.stringify( separate ) );
-		compare( 'build/returned', JSON.stringify( { styles: [], css: '', counter } ), JSON.stringify( returned ) );
+		compare( 'build/separate', JSON.stringify( { styles: [], css: '', rtl: '', button, counter } ), JSON.stringify( separate ) );
+		compare( 'build/returned', JSON.stringify( { styles: [], css: '', rtl: '', counter } ), JSON.stringify( returned ) );
 		// WordPress does not have the styles of this package.
 		compare( 'build/styled', 'true', String( styled.css.includes( '.interface-' ) && ! styled.styled.styles.includes( 'wp-interface' ) ) );
+		compare( 'build/styled css', '.styled{margin-left:1px;padding-left:2px}', styled.css.slice( styled.css.indexOf( '.styled{' ) ) );
+		compare( 'build/styled rtl', '.styled{margin-right:1px;padding-left:2px}', styled.rtl.slice( styled.rtl.indexOf( '.styled{' ) ) );
 	},
 
 	/** The arguments of server functions, and what PHP has to refuse. */

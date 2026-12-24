@@ -9,6 +9,8 @@ return array(
 		'test/client'  => 'client',
 		'test/card'    => 'card',
 		'test/head'    => 'head',
+		'test/broken'  => 'broken',
+		'test/window'  => 'window',
 	),
 	'filters' => array(),
 	'refresh' => true,

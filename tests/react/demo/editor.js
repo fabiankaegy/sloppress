@@ -15,5 +15,6 @@
 	blocks.registerBlockType( 'react-demo/next-tab', { edit: () => h( 'span', useBlockProps(), 'Next →' ), save: () => null } );
 	blocks.registerBlockType( 'react-demo/archive', { edit: () => h( 'p', useBlockProps(), 'A list of posts with a search' ), save: () => null } );
 	blocks.registerBlockType( 'react-demo/waveform', { edit: () => h( 'p', useBlockProps(), 'The waveform of a recording' ), save: () => null } );
+	blocks.registerBlockType( 'react-demo/window', { edit: () => h( 'p', useBlockProps(), 'The width of the window' ), save: () => null } );
 	blocks.registerBlockType( 'react-demo/likes', { edit: () => h( 'span', useBlockProps(), '♥ likes' ), save: () => null } );
 } )( window.wp );

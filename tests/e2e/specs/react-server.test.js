@@ -161,11 +161,45 @@ test.describe( 'React on the server', () => {
 		await expect( like ).toHaveText( '♥ 1 like' );
 		const message = page.locator( '.components-snackbar' ).filter( { hasText: 'Thank you' } );
 		await expect( message ).toHaveCSS( 'cursor', 'pointer' );
-		await message.click();
+		// The message is in a portal, but the server function still updates the app that it belongs to.
+		await message.getByRole( 'button', { name: 'Undo' } ).click();
+		await expect( like ).toHaveText( '♥ 0 likes' );
 		await expect( message ).toBeHidden();
 		await expect( panels.nth( 1 ) ).toBeVisible();
 		await page.getByRole( 'tab', { name: 'One' } ).click();
 		await expect( details ).toHaveAttribute( 'open' );
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'keeps what is on the page when a component does not load', async ( { page, requestUtils } ) => {
+		const content = `
+<!-- wp:details --><details class="wp-block-details"><summary>A question</summary><!-- wp:paragraph --><p>The answer</p><!-- /wp:paragraph --></details><!-- /wp:details -->
+<!-- wp:react-demo/likes /-->`;
+		const { link } = await requestUtils.createPost( { title: 'Offline', content, status: 'publish' } );
+		const isDetails = /blocks\/assets\/c\d+_view-/;
+		await page.route( isDetails, ( route ) => route.abort() );
+		await page.goto( link );
+		await page.getByRole( 'button', { name: '♥ 0 likes' } ).click();
+		await expect( page.getByRole( 'button', { name: '♥ 1 like' } ) ).toBeVisible();
+		// The browser opens it without React.
+		await page.locator( 'summary', { hasText: 'A question' } ).click();
+		await expect( page.getByText( 'The answer' ) ).toBeVisible();
+
+		// It fails while the server sends something new for the component.
+		await page.route( /_thanks-/, ( route ) => route.abort() );
+		await page.goto( link );
+		const failure = page.waitForEvent( 'console', ( message ) => message.text().includes( 'error boundary you provided' ) && message.text().includes( '_thanks-' ) );
+		await page.getByRole( 'button', { name: '♥ 1 like' } ).click();
+		await failure;
+		await expect( page.getByRole( 'button', { name: /♥/ } ) ).toBeVisible();
+	} );
+
+	test( 'renders components that PHP cannot render', async ( { page, requestUtils } ) => {
+		const { link } = await requestUtils.createPost( { title: 'Window', content: '<!-- wp:react-demo/window /--><!-- wp:react-demo/likes /-->', status: 'publish' } );
+		const errors = watchErrors( page );
+		await page.goto( link );
+		await expect( page.locator( '.wp-block-react-demo-window' ) ).toHaveText( `This window is ${ page.viewportSize().width } pixels wide.` );
+		await expect( page.getByRole( 'button', { name: '♥ 0 likes' } ) ).toBeVisible();
 		expect( errors ).toEqual( [] );
 	} );
 
