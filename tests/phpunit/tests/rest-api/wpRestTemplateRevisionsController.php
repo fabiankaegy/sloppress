@@ -949,14 +949,14 @@ class Tests_REST_wpRestTemplateRevisionsController extends WP_Test_REST_Controll
 			'templates'      => array(
 				'templates',
 				self::TEST_THEME . '//' . self::TEMPLATE_NAME,
-				20,
-				array( 'is_custom', 'plugin' ),
+				21,
+				array( 'is_custom', 'plugin', 'used_by' ),
 			),
 			'template parts' => array(
 				'template-parts',
 				self::TEST_THEME . '//' . self::TEMPLATE_PART_NAME,
-				19,
-				array( 'area' ),
+				20,
+				array( 'area', 'used_by' ),
 			),
 		);
 	}
