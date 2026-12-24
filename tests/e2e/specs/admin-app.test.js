@@ -619,6 +619,64 @@ test.describe( 'Admin app', () => {
 		expect( await getCopies() ).toBe( '' );
 	} );
 
+	// After `:has()`, a selector that ends without a class, an ID, an attribute or a
+	// type, such as `.a:has( .b ) > *`, makes Chrome style the whole page again for
+	// each element that a script adds.
+	for ( const path of [ '/edit.php' ] ) {
+		test( `has no style rule that makes ${ path } slow`, async ( {
+			admin,
+			page,
+		} ) => {
+			await admin.visitAdminPage( path );
+			await expect(
+				page.locator( '.boot-layout-container h1' ).first()
+			).toBeVisible();
+			const selectors = await page.evaluate( () => {
+				// Splits at characters that are not in brackets.
+				const split = ( text, characters ) => {
+					const parts = [ '' ];
+					let depth = 0;
+					for ( const character of text ) {
+						if ( '(['.includes( character ) ) {
+							depth++;
+						} else if ( ')]'.includes( character ) ) {
+							depth--;
+						}
+						if ( ! depth && characters.includes( character ) ) {
+							parts.push( '' );
+						} else {
+							parts[ parts.length - 1 ] += character;
+						}
+					}
+					return parts.map( ( part ) => part.trim() ).filter( Boolean );
+				};
+				const getSelectors = ( { cssRules } ) =>
+					Array.from( cssRules ).flatMap( ( rule ) => {
+						if ( rule.selectorText ) {
+							return split( rule.selectorText, ',' );
+						}
+						return rule.cssRules &&
+							( ! rule.media ||
+								window.matchMedia( rule.media.mediaText ).matches )
+							? getSelectors( rule )
+							: [];
+					} );
+				return Array.from( document.styleSheets )
+					.flatMap( getSelectors )
+					.filter( ( selector ) => {
+						const compounds = split( selector, ' >+~' );
+						const subject = compounds.pop();
+						return (
+							compounds.join( ' ' ).includes( ':has(' ) &&
+							/^[*:]/.test( subject ) &&
+							! /^:(where|is)\(/.test( subject )
+						);
+					} );
+			} );
+			expect( selectors ).toEqual( [] );
+		} );
+	}
+
 	test( 'remembers the choice of the classic list', async ( {
 		admin,
 		page,

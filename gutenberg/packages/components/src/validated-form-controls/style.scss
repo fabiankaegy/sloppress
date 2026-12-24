@@ -24,9 +24,10 @@
 .components-validated-control__wrapper-with-error-delegate {
 	position: relative;
 
-	// For ContentEditableControl
+	// For ContentEditableControl. Without the type of the element, the browser
+	// styles the whole page again for each element that a script adds.
 	&:has(input:invalid[data-validity-visible])
-	.components-validated-control__content-editable :has(> [role="textbox"]) {
+	.components-validated-control__content-editable div:has(> [role="textbox"]) {
 		@extend %red-error-border;
 	}
 }

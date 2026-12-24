@@ -52,13 +52,14 @@ div.dataviews-view-list {
 		}
 
 		// The actions menu renders outside the row, so the row is neither hovered
-		// nor focused while the menu is open.
-		&:where(.is-selected, :hover, :focus-within, :has([aria-expanded="true"])) {
-			.dataviews-view-list__item-actions > :not(:last-child) {
-				flex-basis: min-content;
-				width: auto;
-				overflow: unset;
-			}
+		// nor focused while the menu is open. Its button is in the last cell. With
+		// `:has()` on the row, the browser would style the whole page again for each
+		// element that a script adds.
+		&:where(.is-selected, :hover, :focus-within) .dataviews-view-list__item-actions > :not(:last-child),
+		.dataviews-view-list__item-actions > :has(~ :last-child [aria-expanded="true"]) {
+			flex-basis: min-content;
+			width: auto;
+			overflow: unset;
 		}
 
 		@media (hover: none) {

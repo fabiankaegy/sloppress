@@ -89,10 +89,12 @@
 	> :last-child .components-toolbar,
 	> :last-child .components-accessible-toolbar,
 	// If the last toolbar group is empty,
-	// we need to remove the divider from the penultimate one.
-	&:has(> :last-child:empty) > :nth-last-child(2),
-	&:has(> :last-child:empty) > :nth-last-child(2) .components-toolbar-group,
-	&:has(> :last-child:empty) > :nth-last-child(2) .components-toolbar {
+	// we need to remove the divider from the penultimate one. With `:has()` on the
+	// toolbar, the browser would style the whole page again for each element that a
+	// script adds.
+	> :has(+ :last-child:empty),
+	> :has(+ :last-child:empty) .components-toolbar-group,
+	> :has(+ :last-child:empty) .components-toolbar {
 		// `display`, not `content`, so header toolbars that restyle the
 		// hairline cannot bring it back on the last segment.
 		&::after {

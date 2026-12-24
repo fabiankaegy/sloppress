@@ -161,3 +161,9 @@ Large sites get less work for the database: the list of pages is flat above 5,00
 | gutenberg 88577 | Only the items that an interaction changes render. | The same, and `interaction-benchmark.browser.test.tsx` |
 | gutenberg 88579 | The items of the grid stay mounted when the number of columns changes. | The same |
 | gutenberg 88578 | Only the fields that an edit can affect render. | `rendering.jsdom.test.tsx` in `gutenberg/packages/dataviews/src/dataform/test/` |
+
+### Adding an element does not style the whole page
+
+**Intent:** Opening a menu or a screen of the app costs what is new on the page, not what is there already. A selector that has `:has()`, and ends without a class, an ID, an attribute or a type, makes Chrome style the whole page again for each element that a script adds. The rules in `components` (validated controls), `dataviews` (the actions of the list layout) and `block-editor` (the toolbar of a block) end in one here. Two such rules are left: the one for the captions of a gallery, which only the editor loads, and the one of `boot` that turns off view transitions on narrow screens. When upstream changes one of these rules, take upstream's version, and look at the test.
+
+**Tests:** "has no style rule that makes /edit.php slow" in `tests/e2e/specs/admin-app.test.js`.
