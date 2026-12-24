@@ -32,7 +32,6 @@ import {
 } from '../../dataviews-bulk-actions';
 import type {
 	Action,
-	ColumnStyle,
 	MediaAspectRatio,
 	NormalizedField,
 	ViewTableProps,
@@ -62,9 +61,15 @@ function getEffectiveAlign(
 	return undefined;
 }
 
+interface TableColumn< Item > {
+	id: string;
+	field?: NormalizedField< Item >;
+	align?: 'start' | 'center' | 'end';
+	style: CSSProperties;
+}
+
 interface TableColumnFieldProps< Item > {
-	fields: NormalizedField< Item >[];
-	column: string;
+	field: NormalizedField< Item >;
 	item: Item;
 	align?: 'start' | 'center' | 'end';
 }
@@ -74,15 +79,13 @@ interface TableRowProps< Item > {
 	item: Item;
 	level?: number;
 	actions: Action< Item >[];
-	fields: NormalizedField< Item >[];
 	id: string;
 	// Not the whole view, which changes with every search keystroke.
 	showTitle: boolean;
 	showMedia: boolean;
 	showDescription: boolean;
 	isInfiniteScroll: boolean;
-	columns: string[];
-	columnStyles?: Record< string, ColumnStyle >;
+	tableColumns: TableColumn< Item >[];
 	titleField?: NormalizedField< Item >;
 	mediaField?: NormalizedField< Item >;
 	mediaAspectRatio?: MediaAspectRatio;
@@ -104,16 +107,9 @@ interface TableRowProps< Item > {
 
 function TableColumnField< Item >( {
 	item,
-	fields,
-	column,
+	field,
 	align,
 }: TableColumnFieldProps< Item > ) {
-	const field = fields.find( ( f ) => f.id === column );
-
-	if ( ! field ) {
-		return null;
-	}
-
 	const className = clsx( 'dataviews-view-table__cell-content-wrapper', {
 		'dataviews-view-table__cell-align-end': align === 'end',
 		'dataviews-view-table__cell-align-center': align === 'center',
@@ -135,14 +131,12 @@ function UnmemoizedTableRow< Item >( {
 	item,
 	level,
 	actions,
-	fields,
 	id,
 	showTitle,
 	showMedia,
 	showDescription,
 	isInfiniteScroll,
-	columns,
-	columnStyles,
+	tableColumns,
 	titleField,
 	mediaField,
 	mediaAspectRatio,
@@ -230,31 +224,17 @@ function UnmemoizedTableRow< Item >( {
 					/>
 				</td>
 			) }
-			{ columns.map( ( column: string ) => {
-				// Explicit picks the supported styles.
-				const { width, maxWidth, minWidth, align } =
-					columnStyles?.[ column ] ?? {};
-				const field = fields.find( ( f ) => f.id === column );
-				const effectiveAlign = getEffectiveAlign( align, field?.type );
-
-				return (
-					<td
-						key={ column }
-						style={ {
-							width,
-							maxWidth,
-							minWidth,
-						} }
-					>
+			{ tableColumns.map( ( { id: columnId, field, align, style } ) => (
+				<td key={ columnId } style={ style }>
+					{ field && (
 						<TableColumnField
-							fields={ fields }
 							item={ item }
-							column={ column }
-							align={ effectiveAlign }
+							field={ field }
+							align={ align }
 						/>
-					</td>
-				);
-			} ) }
+					) }
+				</td>
+			) ) }
 			{ !! actions?.length && (
 				// Disable reason: we are not making the element interactive,
 				// but preventing any click events from bubbling up to the
@@ -318,6 +298,23 @@ function ViewTable< Item >( {
 	const columns = useMemo(
 		() => getTableColumns( { fields: viewFields }, fields ),
 		[ viewFields, fields ]
+	);
+	const columnStyles = view.layout?.styles;
+	const tableColumns = useMemo< TableColumn< Item >[] >(
+		() =>
+			columns.map( ( column ) => {
+				// Explicit picks the supported styles.
+				const { width, maxWidth, minWidth, align } =
+					columnStyles?.[ column ] ?? {};
+				const field = fields.find( ( f ) => f.id === column );
+				return {
+					id: column,
+					field,
+					align: getEffectiveAlign( align, field?.type ),
+					style: { width, maxWidth, minWidth },
+				};
+			} ),
+		[ columns, columnStyles, fields ]
 	);
 	const headerMenuRefs = useRef<
 		Map< string, { node: HTMLButtonElement; fallback: string } >
@@ -646,52 +643,47 @@ function ViewTable< Item >( {
 								) }
 							</th>
 						) }
-						{ columns.map( ( column, index ) => {
-							// Explicit picks the supported styles.
-							const { width, maxWidth, minWidth, align } =
-								view.layout?.styles?.[ column ] ?? {};
-							const field = fields.find(
-								( f ) => f.id === column
-							);
-							const effectiveAlign = getEffectiveAlign(
-								align,
-								field?.type
-							);
-							const canInsertOrMove =
-								view.layout?.enableMoving ?? true;
-							return (
-								<th
-									key={ column }
-									style={ {
-										width,
-										maxWidth,
-										minWidth,
-										textAlign: effectiveAlign,
-									} }
-									aria-sort={
-										view.sort?.direction &&
-										view.sort?.field === column
-											? sortValues[ view.sort.direction ]
-											: undefined
-									}
-									scope="col"
-								>
-									<ColumnHeaderMenu
-										ref={ headerMenuRef( column, index ) }
-										fieldId={ column }
-										isCovered={ disableHeaderControls }
-										view={ view }
-										fields={ fields }
-										onChangeView={ onChangeView }
-										onHide={ onHide }
-										setOpenedFilter={ setOpenedFilter }
-										canMove={ canInsertOrMove }
-										canInsertLeft={ canInsertOrMove }
-										canInsertRight={ canInsertOrMove }
-									/>
-								</th>
-							);
-						} ) }
+						{ tableColumns.map(
+							( { id: column, align, style }, index ) => {
+								const canInsertOrMove =
+									view.layout?.enableMoving ?? true;
+								return (
+									<th
+										key={ column }
+										style={ {
+											...style,
+											textAlign: align,
+										} }
+										aria-sort={
+											view.sort?.direction &&
+											view.sort?.field === column
+												? sortValues[
+														view.sort.direction
+													]
+												: undefined
+										}
+										scope="col"
+									>
+										<ColumnHeaderMenu
+											ref={ headerMenuRef(
+												column,
+												index
+											) }
+											fieldId={ column }
+											isCovered={ disableHeaderControls }
+											view={ view }
+											fields={ fields }
+											onChangeView={ onChangeView }
+											onHide={ onHide }
+											setOpenedFilter={ setOpenedFilter }
+											canMove={ canInsertOrMove }
+											canInsertLeft={ canInsertOrMove }
+											canInsertRight={ canInsertOrMove }
+										/>
+									</th>
+								);
+							}
+						) }
 						{ !! actions?.length && (
 							<th className="dataviews-view-table__actions-column">
 								<span className="dataviews-view-table-header">
@@ -737,7 +729,6 @@ function ViewTable< Item >( {
 											}
 											hasBulkActions={ hasBulkActions }
 											actions={ actions }
-											fields={ fields }
 											id={ id }
 											showTitle={ showTitle }
 											showMedia={ showMedia }
@@ -745,8 +736,7 @@ function ViewTable< Item >( {
 											isInfiniteScroll={
 												!! view.infiniteScrollEnabled
 											}
-											columns={ columns }
-											columnStyles={ view.layout?.styles }
+											tableColumns={ tableColumns }
 											titleField={ titleField }
 											mediaField={ mediaField }
 											mediaAspectRatio={
@@ -794,7 +784,6 @@ function ViewTable< Item >( {
 										}
 										hasBulkActions={ hasBulkActions }
 										actions={ actions }
-										fields={ fields }
 										id={ id }
 										showTitle={ showTitle }
 										showMedia={ showMedia }
@@ -802,8 +791,7 @@ function ViewTable< Item >( {
 										isInfiniteScroll={
 											!! view.infiniteScrollEnabled
 										}
-										columns={ columns }
-										columnStyles={ view.layout?.styles }
+										tableColumns={ tableColumns }
 										titleField={ titleField }
 										mediaField={ mediaField }
 										mediaAspectRatio={ mediaAspectRatio }
