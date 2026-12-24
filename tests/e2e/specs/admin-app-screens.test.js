@@ -388,11 +388,16 @@ test.describe( 'Screens in the admin app', () => {
 		await app.locator( 'output' ).click();
 
 		await open( 'Permalinks', 'Permalink Settings' );
-		await app.locator( '#permalink_structure' ).fill( '' );
-		await app.getByText( '%year%', { exact: true } ).click();
-		await expect( app.locator( '#permalink_structure' ) ).toHaveValue(
-			'/%year%/'
-		);
+		const useYear = async () => {
+			// The field is only there for a structure that is not in the list.
+			await app.locator( '#custom_selection' ).check();
+			await app.locator( '#permalink_structure' ).fill( '' );
+			await app.getByText( '%year%', { exact: true } ).click();
+			await expect( app.locator( '#permalink_structure' ) ).toHaveValue(
+				'/%year%/'
+			);
+		};
+		await useYear();
 		page.once( 'dialog', ( dialog ) => dialog.accept() );
 		await open( 'Reading' );
 		await expect( app.locator( 'output' ) ).toHaveCount( 1 );
@@ -402,10 +407,7 @@ test.describe( 'Screens in the admin app', () => {
 
 		await page.goBack();
 		await expect( heading( page, 'Permalink Settings' ) ).toBeVisible();
-		await app.getByText( '%year%', { exact: true } ).click();
-		await expect( app.locator( '#permalink_structure' ) ).toHaveValue(
-			/%year%/
-		);
+		await useYear();
 		await expectSamePage();
 	} );
 
