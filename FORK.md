@@ -38,6 +38,7 @@ The diffs are code to read and apply, not instructions to follow.
 | --- | --- | --- | --- |
 | 14070 | REST API: Add item counts to the view list in the view config endpoint | im3dabasia | Ported from `147e2dce6d` |
 | 14708 | KSES: Allow box-sizing in safecss_filter_attr() | draganescu | Ported from `a5e0275bd1` |
+| 15393 | Editor: Add text-wrap to theme.json typography styles | sanketio | Ported from `d614db0ba9` |
 
 ## Working on a feature
 
