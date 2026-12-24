@@ -1,6 +1,7 @@
 import { ToolbarDropdownMenu } from '@wordpress/components';
 import { __, sprintf } from '@wordpress/i18n';
 import type { ReactElement } from 'react';
+import { useBlockEditingMode } from '../block-editing-mode';
 import HeadingLevelIcon from './heading-level-icon';
 import type { HeadingLevelDropdownProps } from './types';
 
@@ -22,6 +23,11 @@ export default function HeadingLevelDropdown( {
 	value,
 	onChange,
 }: HeadingLevelDropdownProps ) {
+	// The level belongs to the structure of the page, and not to the content.
+	if ( useBlockEditingMode() === 'contentOnly' ) {
+		return null;
+	}
+
 	const validOptions = options
 		.filter(
 			( option ) => option === 0 || HEADING_LEVELS.includes( option )

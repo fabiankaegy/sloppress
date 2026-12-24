@@ -20,6 +20,7 @@ import {
 	InspectorControls,
 	BlockControls,
 	__experimentalImageSizeControl as ImageSizeControl,
+	useBlockEditingMode,
 	useBlockProps,
 	store as blockEditorStore,
 } from '@wordpress/block-editor';
@@ -627,6 +628,7 @@ export default function LatestPostsEdit( {
 		</InspectorControls>
 	);
 
+	const canChangeLayout = useBlockEditingMode() === 'default';
 	const blockProps = useBlockProps( {
 		className: clsx( __unstableLayoutClassNames, {
 			'wp-block-latest-posts__list': true,
@@ -692,9 +694,11 @@ export default function LatestPostsEdit( {
 	return (
 		<>
 			{ inspectorControls }
-			<BlockControls>
-				<ToolbarGroup controls={ layoutControls } />
-			</BlockControls>
+			{ canChangeLayout && (
+				<BlockControls>
+					<ToolbarGroup controls={ layoutControls } />
+				</BlockControls>
+			) }
 			<ul { ...blockProps }>
 				{ displayPosts.map( ( post ) => {
 					const titleTrimmed = post.title.rendered.trim();

@@ -9,6 +9,7 @@ import {
 	BlockControls,
 	BlockContextProvider,
 	__experimentalUseBlockPreview as useBlockPreview,
+	useBlockEditingMode,
 	useBlockProps,
 	useInnerBlocksProps,
 	store as blockEditorStore,
@@ -139,6 +140,7 @@ export default function TermTemplateEdit( {
 		( select ) => select( blockEditorStore ).getBlocks( clientId ),
 		[ clientId ]
 	);
+	const canChangeLayout = useBlockEditingMode() === 'default';
 	const blockProps = useBlockProps( {
 		className: __unstableLayoutClassNames,
 	} );
@@ -177,37 +179,39 @@ export default function TermTemplateEdit( {
 
 	return (
 		<>
-			<BlockControls>
-				<ToolbarGroup
-					controls={ [
-						{
-							icon: list,
-							title: _x(
-								'List view',
-								'Term template block display setting'
-							),
-							onClick: () =>
-								setDisplayLayout( { type: 'default' } ),
-							isActive:
-								layoutType === 'default' ||
-								layoutType === 'constrained',
-						},
-						{
-							icon: grid,
-							title: _x(
-								'Grid view',
-								'Term template block display setting'
-							),
-							onClick: () =>
-								setDisplayLayout( {
-									type: 'grid',
-									columnCount,
-								} ),
-							isActive: layoutType === 'grid',
-						},
-					] }
-				/>
-			</BlockControls>
+			{ canChangeLayout && (
+				<BlockControls>
+					<ToolbarGroup
+						controls={ [
+							{
+								icon: list,
+								title: _x(
+									'List view',
+									'Term template block display setting'
+								),
+								onClick: () =>
+									setDisplayLayout( { type: 'default' } ),
+								isActive:
+									layoutType === 'default' ||
+									layoutType === 'constrained',
+							},
+							{
+								icon: grid,
+								title: _x(
+									'Grid view',
+									'Term template block display setting'
+								),
+								onClick: () =>
+									setDisplayLayout( {
+										type: 'grid',
+										columnCount,
+									} ),
+								isActive: layoutType === 'grid',
+							},
+						] }
+					/>
+				</BlockControls>
+			) }
 			<ul { ...blockProps }>
 				{ blockContexts?.map( ( blockContext ) => (
 					<BlockContextProvider

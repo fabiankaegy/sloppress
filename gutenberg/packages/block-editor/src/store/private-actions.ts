@@ -480,6 +480,10 @@ export const editContentOnlySection =
 			return;
 		}
 
+		if ( select.getSettings().canEditContentOnlySections === false ) {
+			return;
+		}
+
 		const sectionClientId = select.isSectionBlock( clientId )
 			? clientId
 			: ( select.getParentSectionBlock( clientId ) ?? clientId );
