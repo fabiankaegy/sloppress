@@ -3,11 +3,11 @@ import { useRegistry, useSelect } from '@wordpress/data';
 import type { SelectFunction, DataRegistry } from '@wordpress/data';
 import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
+import { heart, heartFilled } from '@wordpress/icons';
 import { Text } from '@wordpress/ui';
 import { store as blockEditorStore } from '../../store';
 import { patternPreferencesKey } from '../../store/private-keys';
 import { unlock } from '../../lock-unlock';
-import { heart, heartFilled } from './icons';
 
 const NO_PATTERNS: string[] = [];
 

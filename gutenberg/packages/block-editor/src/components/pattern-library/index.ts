@@ -5,5 +5,4 @@ export { PatternOptions } from './options';
 export { PatternPreview } from './preview';
 export { PatternThumbnail } from './thumbnail';
 export { getPreviewBlocks } from './groups';
-export { heart } from './icons';
 export { searchPatterns } from './search';

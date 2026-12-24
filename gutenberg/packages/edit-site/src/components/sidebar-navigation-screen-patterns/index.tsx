@@ -4,9 +4,8 @@ import {
 } from '@wordpress/components';
 import { useMemo } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import { grid, home, page, symbol } from '@wordpress/icons';
+import { grid, heart, home, page, symbol } from '@wordpress/icons';
 import { Text } from '@wordpress/ui';
-import { privateApis as blockEditorPrivateApis } from '@wordpress/block-editor';
 import { privateApis as routerPrivateApis } from '@wordpress/router';
 import { useViewConfig } from '@wordpress/views';
 import SidebarNavigationScreen from '../sidebar-navigation-screen';
@@ -34,7 +33,6 @@ import type {
 
 const VIEW_CONFIG_FIELDS = [ 'view_list' ];
 
-const { heart } = unlock( blockEditorPrivateApis );
 const { useLocation } = unlock( routerPrivateApis );
 
 // Listed before the categories, without a heading.

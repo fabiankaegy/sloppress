@@ -20,6 +20,7 @@ import {
 	backup,
 	close,
 	grid,
+	heart,
 	home,
 	Icon,
 	page,
@@ -44,7 +45,6 @@ import {
 	RECENT_GROUP,
 	sortGroups,
 } from './groups';
-import { heart } from './icons';
 import { NoResults } from './no-results';
 import { PatternGridPlaceholder } from './placeholder';
 import { PatternPreview } from './preview';

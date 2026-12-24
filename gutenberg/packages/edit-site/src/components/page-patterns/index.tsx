@@ -1,7 +1,7 @@
 import { Page } from '@wordpress/admin-ui';
 import { __ } from '@wordpress/i18n';
 import { useCallback, useMemo, useState } from '@wordpress/element';
-import { fullscreen } from '@wordpress/icons';
+import { fullscreen, heart } from '@wordpress/icons';
 import { privateApis as blockEditorPrivateApis } from '@wordpress/block-editor';
 import { DataViews, filterSortAndPaginate } from '@wordpress/dataviews';
 import type { View } from '@wordpress/dataviews';
@@ -37,9 +37,7 @@ import PatternPreviewModal from './pattern-preview-modal';
 import type { PatternItem } from './types';
 import usePatternCategories from '../sidebar-navigation-screen-patterns/use-pattern-categories';
 
-const { ExperimentalBlockEditorProvider, heart } = unlock(
-	blockEditorPrivateApis
-);
+const { ExperimentalBlockEditorProvider } = unlock( blockEditorPrivateApis );
 const { patternPreferences, usePostActions, usePostFields } =
 	unlock( editorPrivateApis );
 const { useLocation, useHistory } = unlock( routerPrivateApis );
