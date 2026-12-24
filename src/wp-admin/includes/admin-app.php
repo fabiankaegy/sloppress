@@ -311,6 +311,40 @@ function wp_admin_app_print_start_script() {
 }
 
 /**
+ * Prints the script that measures what is around the app: the height of what plugins print above it, and of the
+ * admin menu. The styles need both to fit the app into the window, and CSS can not know them.
+ */
+function wp_admin_app_print_layout_script() {
+	$script = <<<'JS'
+	( ( { documentElement: root } ) => {
+		const parents = [ 'wpcontent', 'wpbody-content' ].map( ( id ) => document.getElementById( id ) );
+		const menu = document.getElementById( 'adminmenuwrap' );
+		const update = () => {
+			const app = document.getElementById( 'wp-admin-app' );
+			const bounds = ( app ?? document.getElementById( 'wp-admin-app-place' ) ).getBoundingClientRect();
+			const top = ( app ? bounds.top : bounds.bottom ) - document.getElementById( 'wpwrap' ).getBoundingClientRect().top;
+			root.style.setProperty( '--wp-admin-app-top', `${ Math.max( 0, top ) }px` );
+			root.style.setProperty( '--wp-admin-app-menu', `${ menu?.offsetHeight ?? 0 }px` );
+		};
+		const sizes = new ResizeObserver( update );
+		const observe = () => {
+			sizes.disconnect();
+			for ( const element of [ menu, ...parents.flatMap( ( { children } ) => [ ...children ] ) ] ) {
+				if ( element && ! element.matches( '#wpadminbar, #wpbody, #wp-admin-app, script' ) ) {
+					sizes.observe( element );
+				}
+			}
+		};
+		const children = new MutationObserver( observe );
+		parents.forEach( ( parent ) => children.observe( parent, { childList: true } ) );
+		observe();
+		update();
+	} )( document );
+	JS;
+	wp_print_inline_script_tag( $script, array( 'id' => 'wp-admin-app-layout' ) );
+}
+
+/**
  * Prints what the app needs to open other screens without a page load.
  *
  * That is which screens it has, and what WordPress and plugins print around the app,
@@ -349,6 +383,12 @@ function wp_admin_app_print_page_data() {
 				return parent.firstChild;
 			}
 		);
+		page.surroundings = {};
+		for ( const id of [ 'wpcontent', 'wpbody-content' ] ) {
+			page.surroundings[ id ] = Array.from(
+				document.getElementById( id ).children
+			).filter( ( element ) => ! element.matches( '#wpadminbar, #wpbody, #wp-admin-app, #screen-meta, #screen-meta-links, .clear, script, noscript, style, link' ) ).map( ( element ) => element.cloneNode( true ) );
+		}
 		page.styles = new Set( document.querySelectorAll( 'style, link[rel="stylesheet"]' ) );
 		page.parts = {};
 		page.elements = new WeakMap();
@@ -408,6 +448,12 @@ function wp_admin_app_open( $props, $classic_url, $kind = 'list', $has_html = fa
 	// The first paint needs the styles of the components, which are only known now.
 	wp_styles()->do_items( array_diff( wp_styles()->queue, $styles ) );
 	$position = strpos( $html, '>', strpos( $html, $notices ) ) + 1;
+	/*
+	 * Scripts of plugins look for this element, and add their own next to it or in it. The one of a classic screen
+	 * has the content, which React has here. So this is outside of what React knows.
+	 */
+	echo '<div class="wrap" id="wp-admin-app-place"></div>';
+	wp_admin_app_print_layout_script();
 	echo '<div id="wp-admin-app" data-kind="', esc_attr( $kind ), $has_html ? '" data-has-html>' : '">', substr( $html, 0, $position ); // phpcs:ignore WordPress.Security.EscapeOutput -- React escapes it.
 	return substr( $html, $position ) . '</div>';
 }

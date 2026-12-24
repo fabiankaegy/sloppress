@@ -22,6 +22,11 @@ body.js:has(.admin-app) #screen-meta {
 	margin: 0;
 }
 
+body.js:has(.admin-app) #wpwrap :is(#wpcontent, #wpbody-content) {
+	min-height: 0;
+	background: var(--wp-admin-chrome-bg);
+}
+
 body.js:has(.admin-app) #wpbody-content {
 	padding-bottom: 0;
 }
@@ -32,8 +37,16 @@ body.js:has(.admin-app) #wpfooter {
 	display: none;
 }
 
+/*
+ * What scripts of plugins add outside of the app, such as the bar of WooCommerce, is above it. The
+ * height of that is `--wp-admin-app-top`. See `wp_admin_app_print_layout_script()`.
+ */
+body.js:has(.admin-app) #wp-admin-app-place {
+	margin: 0;
+}
+
 .admin-app {
-	min-height: calc(100vh - 46px);
+	min-height: calc(100vh - 46px - var(--wp-admin-app-top, 0px));
 	display: flex;
 	background: var(--wp-admin-chrome-bg);
 	color: var(--wpds-color-foreground-content-neutral);
@@ -46,7 +59,7 @@ body.js:has(.admin-app) #wpfooter {
 	gap: var(--wpds-dimension-gap-sm);
 	flex-grow: 1;
 	min-width: 0;
-	height: calc(100vh - 46px);
+	height: calc(100vh - 46px - var(--wp-admin-app-top, 0px));
 	container: admin-app-surface / inline-size;
 }
 
@@ -56,34 +69,22 @@ body.js:has(.admin-app) #wpfooter {
 }
 
 @media (min-width: 782px) {
-	/*
-	 * The screen has what is left of the window. A plugin can have a bar above it, such as
-	 * WooCommerce. When the admin menu is taller, the screen stays in the window.
-	 */
-	body.js:has(.admin-app) #wpwrap #wpcontent {
-		position: sticky;
-		top: 32px;
-		display: flex;
-		flex-direction: column;
-		height: calc(100vh - 32px);
-	}
-
-	body.js:has(.admin-app) #wpbody {
-		flex: 1;
-		min-height: 0;
-	}
-
-	body.js:has(.admin-app) :is(#wpbody-content, #wp-admin-app) {
-		height: 100%;
-	}
-
+	/* The admin menu can be taller than the window. The screen stays in view then, with what is above it. */
 	.admin-app {
-		height: 100%;
-		min-height: 0;
+		min-height: calc(max(100vh - 32px, var(--wp-admin-app-menu, 0px)) - var(--wp-admin-app-top, 0px));
+	}
+
+	body.js:has(.admin-app) #wpcontent > :not(#wpadminbar, #wpbody) {
+		position: sticky;
+		z-index: 2;
+		top: 32px;
 	}
 
 	.admin-app__surface {
-		height: calc(100% - 8px);
+		position: sticky;
+		top: calc(32px + var(--wp-admin-app-top, 0px));
+		height: calc(100vh - 32px - 8px - var(--wp-admin-app-top, 0px));
+		margin-block-end: 8px;
 		margin-inline-end: 8px;
 	}
 
