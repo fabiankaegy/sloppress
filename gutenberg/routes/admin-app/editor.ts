@@ -593,30 +593,51 @@ export function stayInEditor() {
  * Returns the link that opened the editor, in the version of the screen that is there now,
  * or the row that a preview is for.
  */
-const getOpener = () =>
-	Array.from(
+const getOpener = () => {
+	const links = Array.from(
 		getSurface()?.querySelectorAll< HTMLAnchorElement >( 'a[href]' ) ?? []
-	).find(
+	).filter(
 		( link ) =>
 			isVisible( link ) && getLinkedEditorPath( link ) === before?.path
-	) ??
-	getSurface()?.querySelector< HTMLElement >(
-		'.is-selected .dataviews-view-list__item'
 	);
+	return (
+		// The title, and not the preview of a card, which is another one after a change.
+		links.find( ( { textContent } ) => textContent?.trim() ) ??
+		links[ 0 ] ??
+		getSurface()?.querySelector< HTMLElement >(
+			'.is-selected .dataviews-view-list__item'
+		)
+	);
+};
 
 /**
- * Gives the focus back to what opened the editor.
+ * Gives the focus back to what opened the editor. A list is locked while it loads what the
+ * editor has changed, and takes the focus away from its items for that time.
  *
  * @param opener The element.
  */
 function returnFocus( opener: HTMLElement ) {
+	if ( current || ! opener.isConnected ) {
+		return;
+	}
+	if ( opener.closest( '[inert]' ) ) {
+		requestAnimationFrame( () => {
+			const { activeElement } = opener.ownerDocument;
+			// The user may have gone on already.
+			if ( ! getSurface()?.contains( activeElement ) ) {
+				returnFocus( opener );
+			}
+		} );
+		return;
+	}
 	isReturningFocus = true;
 	opener.focus( { preventScroll: true } );
 	isReturningFocus = false;
-	// A list is busy until React knows that the editor is there.
-	if ( ! current && opener.isConnected && opener.closest( '[inert]' ) ) {
-		requestAnimationFrame( () => returnFocus( opener ) );
-	}
+	opener.addEventListener(
+		'blur',
+		() => opener.closest( '[inert]' ) && returnFocus( opener ),
+		{ once: true }
+	);
 }
 
 /**

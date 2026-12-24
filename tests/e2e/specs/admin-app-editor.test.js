@@ -124,9 +124,10 @@ test.describe( 'The editor in the admin app', () => {
 		).toBeVisible();
 		await page.goBack();
 
-		await expect(
-			getRow( page, `${ post.title.raw } saved` )
-		).toBeVisible();
+		const row = getRow( page, `${ post.title.raw } saved` );
+		await expect( row ).toBeVisible();
+		// The list is locked while it loads that, and then the row has the focus again.
+		await expect( row ).toBeFocused();
 		expect( await isSameDocument( page ) ).toBe( true );
 	} );
 
