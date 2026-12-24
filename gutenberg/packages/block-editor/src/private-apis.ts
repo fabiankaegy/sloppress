@@ -82,7 +82,11 @@ import isURLLike, {
 	isRelativePath,
 } from './components/link-control/is-url-like';
 import { isElementVisible } from './utils/dom';
-import { getSlotDefinition, getSlotLimits } from './store/pattern-slots';
+import {
+	getSlotDefinition,
+	getSlotLimits,
+	isBlockAllowedInSlot,
+} from './store/pattern-slots';
 
 const { getDuotoneFilter } = unlock( globalStylesEnginePrivateApis );
 
@@ -167,4 +171,5 @@ lock( privateApis, {
 	searchItems,
 	getSlotDefinition,
 	getSlotLimits,
+	isBlockAllowedInSlot,
 } );
