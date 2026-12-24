@@ -34,6 +34,19 @@ const LAYOUTS = `<!-- wp:paragraph --><p></p><!-- /wp:paragraph -->
 <!-- wp:paragraph --><p>Next to the image</p><!-- /wp:paragraph -->
 <!-- wp:gallery {"linkTo":"none","align":"wide"} --><figure class="wp-block-gallery alignwide has-nested-images columns-default is-cropped"><!-- wp:image {"id":ID} --><figure class="wp-block-image"><img src="URL" alt="" class="wp-image-ID"/><figcaption class="wp-element-caption">Caption</figcaption></figure><!-- /wp:image --><!-- wp:image {"id":ID} --><figure class="wp-block-image"><img src="URL" alt="" class="wp-image-ID"/></figure><!-- /wp:image --></figure><!-- /wp:gallery -->`;
 
+// Blocks that the server renders like the editor, and not like the site.
+const DYNAMIC = `<!-- wp:paragraph --><p>Written on <data class="wp-bit" value="core/post-data" data-field="date">a day</data>.</p><!-- /wp:paragraph -->
+<!-- wp:query {"queryId":1,"query":{"perPage":3,"postType":"post","order":"asc","orderBy":"date","sticky":""}} --><div class="wp-block-query"><!-- wp:post-template {"layout":{"type":"grid","columnCount":3}} --><!-- wp:post-featured-image {"isLink":true,"aspectRatio":"4/3"} /--><!-- wp:post-title {"level":3,"isLink":true} /--><!-- wp:post-date {"metadata":{"bindings":{"datetime":{"source":"core/post-data","args":{"field":"date"}}}}} /--><!-- wp:post-terms {"term":"category"} /--><!-- wp:post-terms {"term":"post_tag","prefix":"Tags: "} /--><!-- wp:post-excerpt {"excerptLength":10} /--><!-- wp:post-excerpt {"moreText":"More","showMoreOnNewLine":false} /--><!-- wp:read-more /--><!-- /wp:post-template --><!-- wp:query-no-results --><!-- wp:paragraph --><p>Nothing</p><!-- /wp:paragraph --><!-- /wp:query-no-results --><!-- wp:query-pagination {"paginationArrow":"arrow"} --><!-- wp:query-pagination-previous /--><!-- wp:query-pagination-numbers /--><!-- wp:query-pagination-next {"label":"Go on"} /--><!-- /wp:query-pagination --></div><!-- /wp:query -->
+<!-- wp:query {"queryId":2,"query":{"perPage":3,"postType":"post","offset":1}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template --></div><!-- /wp:query -->
+<!-- wp:query {"queryId":3,"query":{"perPage":3,"postType":"post","search":"xyzzy"}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template --></div><!-- /wp:query -->
+<!-- wp:social-links {"showLabels":true} --><ul class="wp-block-social-links has-visible-labels"><!-- wp:social-link {"url":"https://example.org","service":"mastodon"} /--><!-- wp:social-link {"service":"bluesky","label":"Later"} /--></ul><!-- /wp:social-links -->
+<!-- wp:shortcode -->[gallery ids="1,2"]<!-- /wp:shortcode -->`;
+
+// The canvas ends in front of the list of posts.
+const UNKNOWN = `<!-- wp:heading {"textAlign":"center"} --><h2 class="wp-block-heading has-text-align-center">Two <br>lines</h2><!-- /wp:heading -->
+<!-- wp:latest-posts {"align":"wide"} /-->
+<!-- wp:paragraph --><p>After it</p><!-- /wp:paragraph -->`;
+
 // Returns the position and the style of the title, all blocks, and all text.
 const measure = () => {
 	const items = [];
@@ -101,6 +114,8 @@ test.describe( 'The canvas of the editor from the server', () => {
 		for ( const content of [
 			blocks,
 			LAYOUTS.replaceAll( 'ID', id ).replaceAll( 'URL', url ),
+			DYNAMIC,
+			UNKNOWN,
 			'',
 		] ) {
 			posts.push(
@@ -108,6 +123,8 @@ test.describe( 'The canvas of the editor from the server', () => {
 					title: 'A title that is long enough for more than one line in a narrow window',
 					content,
 					status: 'publish',
+					// The others show that there is none.
+					featured_media: posts.length ? 0 : id,
 				} )
 			);
 		}
@@ -138,7 +155,8 @@ test.describe( 'The canvas of the editor from the server', () => {
 			await requestUtils.activateTheme( theme );
 			const canvas = await context.newPage();
 
-			for ( const { id } of posts ) {
+			for ( const { id, content } of posts ) {
+				const isComplete = content.raw !== UNKNOWN;
 				for ( const width of [ 1400, 600 ] ) {
 					await page.setViewportSize( { width, height: 900 } );
 					await admin.editPost( id );
@@ -154,15 +172,22 @@ test.describe( 'The canvas of the editor from the server', () => {
 					await canvas.goto(
 						`/wp-admin/post.php?post=${ id }&action=canvas`
 					);
-					await expect(
-						canvas.locator( 'html[data-wp-canvas]' )
-					).toHaveCount( 1 );
+					await expect( canvas.locator( 'html' ) ).toHaveAttribute(
+						'data-wp-canvas',
+						isComplete ? '' : 'start'
+					);
 
 					await expect( async () => {
 						const expected = await page
 							.frame( 'editor-canvas' )
 							.evaluate( measure );
 						const actual = await canvas.evaluate( measure );
+						if ( ! isComplete ) {
+							expect( expected.length ).toBeGreaterThan(
+								actual.length
+							);
+							expected.length = actual.length;
+						}
 						const list = ( items ) =>
 							items.map(
 								( { name, style } ) => `${ name } ${ style }`

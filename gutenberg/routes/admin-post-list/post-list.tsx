@@ -498,9 +498,7 @@ export function PostList( {
 			title={ __( 'Preview' ) }
 			hasHeader={ false }
 			isOpen={ isPreviewOpen }
-			onClose={ () =>
-				movePanels( () => setIsPreviewOpen( false ) )
-			}
+			onClose={ () => movePanels( () => setIsPreviewOpen( false ) ) }
 			actions={
 				previewed &&
 				canEdit( previewed ) && (
@@ -519,7 +517,9 @@ export function PostList( {
 					postType={ postType }
 					postId={ previewed.id }
 					editUrl={
-						canEdit( previewed ) ? getEditUrl( previewed ) : undefined
+						canEdit( previewed )
+							? getEditUrl( previewed )
+							: undefined
 					}
 					onOpen={ () => navigate( getEditUrl( previewed ) ) }
 				/>
@@ -693,9 +693,7 @@ export function PostList( {
 						</a>
 					) }
 					searchLabel={ labels.search }
-					getAllItems={
-						total <= MAX_ITEMS ? getAllItems : undefined
-					}
+					getAllItems={ total <= MAX_ITEMS ? getAllItems : undefined }
 					empty={ labels.notFound }
 				/>
 			</div>

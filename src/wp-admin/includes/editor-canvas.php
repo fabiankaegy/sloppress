@@ -35,10 +35,26 @@ function wp_get_editor_canvas_block_types(): array {
 		'core/list-item',
 		'core/media-text',
 		'core/paragraph',
+		'core/post-date',
+		'core/post-excerpt',
+		'core/post-featured-image',
+		'core/post-template',
+		'core/post-terms',
+		'core/post-title',
 		'core/preformatted',
 		'core/pullquote',
+		'core/query',
+		'core/query-no-results',
+		'core/query-pagination',
+		'core/query-pagination-next',
+		'core/query-pagination-numbers',
+		'core/query-pagination-previous',
 		'core/quote',
+		'core/read-more',
 		'core/separator',
+		'core/shortcode',
+		'core/social-link',
+		'core/social-links',
 		'core/spacer',
 		'core/table',
 		'core/verse',
@@ -48,9 +64,9 @@ function wp_get_editor_canvas_block_types(): array {
 	/**
 	 * Filters the blocks that look the same in the editor and on the server.
 	 *
-	 * The canvas is only made for a post when all of its blocks are in this list. Otherwise,
-	 * the content would jump when the editor replaces it. Add a block of a plugin when its
-	 * `edit` and its HTML on the site have the same elements and sizes.
+	 * The canvas ends in front of the first block that is not in this list, because the content
+	 * would jump when the editor replaces it. Add a block of a plugin when its `edit` and its
+	 * HTML on the site have the same elements and sizes, and rendering it changes nothing.
 	 *
 	 * @since 7.3.0
 	 *
@@ -116,20 +132,81 @@ function _wp_can_make_editor_canvas( WP_Post $post ): bool {
 }
 
 /**
- * Returns the content of a post as the editor opens it.
+ * Checks whether a block looks the same in the editor and on the server, with the blocks in it.
  *
  * @since 7.3.0
  * @access private
  *
- * @param string $content The saved content.
- * @return string|null The content, or null when it could look different in the editor.
+ * @param array $block       The parsed block.
+ * @param int[] $block_types The blocks that can be the same, as keys.
+ * @param bool  $in_query    Whether the block is in a query.
+ * @param bool  $in_loop     Whether the block shows a post of a query.
+ * @return bool Whether it does.
  */
-function _wp_get_editor_canvas_content( string $content ): ?string {
-	if ( str_contains( $content, 'class="wp-bit"' ) ) {
-		// The editor asks for these live values after it has started, and for those of bindings below.
+function _wp_is_editor_canvas_block( array $block, array $block_types, bool $in_query = false, bool $in_loop = false ): bool {
+	$name = $block['blockName'];
+	if ( null === $name ) {
+		return '' === trim( $block['innerHTML'] );
+	}
+	$attributes = $block['attrs'];
+	$html       = $block['innerHTML'];
+	$query      = $attributes['query'] ?? array();
+	$type       = get_post_type_object( $query['postType'] ?? 'post' );
+	$has_file   = str_contains( $html, ' src="' );
+	$has_text   = '' !== trim( strip_tags( $html ) );
+	if (
+		! isset( $block_types[ $name ] ) || ! empty( $attributes['useFeaturedImage'] ) ||
+		// The dates of posts always have a binding, and the server knows its value.
+		array_diff( array_column( $attributes['metadata']['bindings'] ?? array(), 'source' ), 'core/post-date' === $name ? array( 'core/post-data' ) : array() ) ||
+		// The editor also shows blocks that the site hides.
+		isset( $attributes['metadata']['blockVisibility'] ) ||
+		// JavaScript finds the size of a text that fills its line.
+		! empty( $attributes['fitText'] ) ||
+		// Live values of plugins could ask other sites.
+		preg_match( '~<data\b(?=[^>]*\bwp-bit\b)(?![^>]*\bvalue="core/)|#wp-bit=(?!core/)~', $html )
+	) {
+		return false;
+	}
+	// Without content, the editor shows a form or a button to add some.
+	$is_known = match ( $name ) {
+		'core/audio', 'core/image', 'core/video' => $has_file,
+		'core/button', 'core/code', 'core/preformatted', 'core/pullquote', 'core/verse', 'core/shortcode' => $has_text,
+		'core/buttons', 'core/column', 'core/columns', 'core/cover', 'core/gallery', 'core/group', 'core/list', 'core/quote', 'core/social-links' => (bool) $block['innerBlocks'],
+		'core/details' => $has_text && $block['innerBlocks'],
+		'core/media-text' => $has_file && $block['innerBlocks'],
+		// Plugins change the queries that have a namespace.
+		'core/query' => $block['innerBlocks'] && empty( $attributes['namespace'] ) && ( $query['perPage'] ?? 1 ) <= 100 &&
+			$type?->show_in_rest && current_user_can( $type->cap->edit_posts ),
+		'core/post-template' => $in_query && $block['innerBlocks'],
+		'core/query-no-results', 'core/query-pagination' => $in_query && $block['innerBlocks'],
+		'core/query-pagination-next', 'core/query-pagination-numbers', 'core/query-pagination-previous' => $in_query,
+		'core/post-date', 'core/post-terms', 'core/post-title', 'core/read-more' => $in_loop,
+		'core/post-featured-image' => $in_loop && empty( $attributes['useFirstImageFromPost'] ),
+		// In some languages, the length is a number of characters.
+		'core/post-excerpt' => $in_loop && 'words' === _x( 'words', 'Word count type. Do not translate!' ),
+		default => true,
+	};
+	return $is_known && array_all(
+		$block['innerBlocks'],
+		static fn( $inner_block ) => _wp_is_editor_canvas_block( $inner_block, $block_types, $in_query || 'core/query' === $name, $in_loop || 'core/post-template' === $name )
+	);
+}
+
+/**
+ * Returns a block as the editor opens it.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param array $block       The parsed block.
+ * @param int[] $block_types The blocks that can be the same, as keys.
+ * @return array|null The block, or null when it could look different in the editor.
+ */
+function _wp_get_editor_canvas_block( array $block, array $block_types ): ?array {
+	if ( ! isset( $block_types[ $block['blockName'] ] ) ) {
 		return null;
 	}
-
+	$content  = serialize_block( $block );
 	$problems = array();
 	foreach ( WP_Block_Markup::validate( $content ) as $problem ) {
 		// PHP cannot check blocks of plugins. The plugin said with the filter that it is fine to show them.
@@ -145,36 +222,51 @@ function _wp_get_editor_canvas_content( string $content ): ?string {
 		if ( preg_match( '#<(?:p|h[1-6])\b[^>]*>\s|\s</(?:p|h[1-6])>|<(p|h[1-6])\b[^>]*>(?:(?!</\1>).)*?[\n\t]#s', $content ) ) {
 			return null;
 		}
-		$content = WP_Block_Markup::update( $content );
+		$block = parse_blocks( WP_Block_Markup::update( $content ) )[0];
 	}
+	return _wp_is_editor_canvas_block( $block, $block_types ) ? $block : null;
+}
 
+/**
+ * Returns the blocks that the canvas can show, up to the first one that could look different in the editor.
+ *
+ * Nothing in front of that block moves when the editor replaces the canvas. So the canvas ends
+ * there, with a quiet area in its place.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param array[] $blocks The parsed blocks.
+ * @return array {
+ *     @type array[] $0 The blocks.
+ *     @type bool    $1 Whether these are all of them.
+ * }
+ */
+function _wp_get_editor_canvas_blocks( array $blocks ): array {
 	$block_types = array_flip( wp_get_editor_canvas_block_types() );
-	$is_known    = static function ( array $block ) use ( &$is_known, $block_types ): bool {
-		$name = $block['blockName'];
-		if ( null === $name ) {
-			return '' === trim( $block['innerHTML'] );
+	$shown       = array();
+	foreach ( $blocks as $block ) {
+		if ( null === $block['blockName'] && '' === trim( $block['innerHTML'] ) ) {
+			continue;
 		}
-		$attributes = $block['attrs'];
-		$has_file   = str_contains( $block['innerHTML'], ' src="' );
-		$has_text   = '' !== trim( strip_tags( $block['innerHTML'] ) );
-		return isset( $block_types[ $name ] ) &&
-			empty( $attributes['metadata']['bindings'] ) && empty( $attributes['useFeaturedImage'] ) &&
-			// The editor also shows blocks that the site hides.
-			! isset( $attributes['metadata']['blockVisibility'] ) &&
-			// JavaScript finds the size of a text that fills its line.
-			empty( $attributes['fitText'] ) &&
-			// Without content, the editor shows a form or a button to add some.
-		match ( $name ) {
-			'core/audio', 'core/image', 'core/video' => $has_file,
-			'core/button', 'core/code', 'core/preformatted', 'core/pullquote', 'core/verse' => $has_text,
-			'core/buttons', 'core/column', 'core/columns', 'core/cover', 'core/gallery', 'core/group', 'core/list', 'core/quote' => (bool) $block['innerBlocks'],
-			'core/details' => $has_text && $block['innerBlocks'],
-			'core/media-text' => $has_file && $block['innerBlocks'],
-			default => true,
-		} &&
-			array_all( $block['innerBlocks'], $is_known );
-	};
-	return array_all( parse_blocks( $content ), $is_known ) ? $content : null;
+		$known = _wp_get_editor_canvas_block( $block, $block_types );
+		if ( $known ) {
+			$shown[] = $known;
+			continue;
+		}
+		$align   = $block['attrs']['align'] ?? '';
+		$class   = 'wp-block' . ( in_array( $align, array( 'wide', 'full' ), true ) ? " align$align" : '' );
+		$rest    = "<div class=\"$class\" data-wp-canvas-rest></div>";
+		$shown[] = array(
+			'blockName'    => null,
+			'attrs'        => array(),
+			'innerBlocks'  => array(),
+			'innerHTML'    => $rest,
+			'innerContent' => array( $rest ),
+		);
+		return array( $shown, false );
+	}
+	return array( $shown, true );
 }
 
 /**
@@ -269,9 +361,14 @@ function _wp_get_editor_canvas_compatibility_styles(): string {
  * @return string The HTML.
  */
 function _wp_render_editor_canvas_blocks( string $content, string $root_layout, array $theme_layout ): string {
+	require_once ABSPATH . 'wp-admin/includes/class-wp-editor-canvas-blocks.php';
 	$has_layout = wp_theme_has_theme_json();
 
 	$get_layout = static function ( WP_Block $block ): array {
+		if ( 'core/post-template' === $block->name ) {
+			// Its layout is for the posts, and not for the blocks in them.
+			return array( 'type' => 'default' );
+		}
 		$layout = $block->parsed_block['attrs']['layout'] ?? array();
 		$type   = ! empty( $layout['inherit'] ) || ! empty( $layout['contentSize'] )
 			? 'constrained'
@@ -335,14 +432,22 @@ function _wp_render_editor_canvas_blocks( string $content, string $root_layout, 
 		}
 	};
 
-	$prepare_html = static function ( string $html, array $block ) use ( $has_layout, $set_size ): string {
+	$blocks       = new WP_Editor_Canvas_Blocks();
+	$prepare_html = static function ( string $html, array $block ) use ( $blocks, $has_layout, $set_size ): string {
 		$name       = $block['blockName'];
 		$class      = wp_get_block_default_classname( $name );
-		$processor  = new WP_HTML_Tag_Processor( $html );
 		$is_wrapped = false;
+		$is_text    = in_array( $name, array( 'core/heading', 'core/list-item', 'core/paragraph' ), true ) && ! $block['innerBlocks'];
+		if ( $is_text ) {
+			// The editor removes spaces like `collapseWhiteSpace()`, and shows all others, also at the end of a line.
+			$keeps_last = preg_match( '#\s</\w+>[\n\t]\s*</\w+>\s*$#', $html );
+			$html       = preg_replace( array( '#[\n\t\r\f ]+#', '#^ ?(<[^>]*>(?:<\w[^>]*>)*) #', '# (</\w+>) ?$#' ), array( ' ', '$1', '$1' ), $html );
+			$html       = $keeps_last ? $html : preg_replace( '# ((?:</\w+>)+)$#', '$1', $html );
+		}
+		$processor = new WP_HTML_Tag_Processor( $html );
 
-		// The first element has what the editor adds, and editor styles select.
-		if ( $processor->next_tag() ) {
+		// The first element has what the editor adds, and editor styles select. In a social link, it is the button.
+		if ( $processor->next_tag( 'core/social-link' === $name ? 'BUTTON' : null ) ) {
 			$processor->set_attribute( 'data-block', '' );
 			$processor->set_attribute( 'data-type', $name );
 			if ( block_has_support( WP_Block_Type_Registry::get_instance()->get_registered( $name ), 'align' ) ) {
@@ -354,14 +459,19 @@ function _wp_render_editor_canvas_blocks( string $content, string $root_layout, 
 					}
 				}
 			}
+			$processor->remove_class( 'align' );
 			$processor->add_class( $class );
+			if ( $is_text ) {
+				$processor->set_attribute( 'style', 'white-space:pre-wrap;' . $processor->get_attribute( 'style' ) );
+			}
 			// Themes have selectors for how the attribute starts.
 			$processor->set_attribute( 'class', 'block-editor-block-list__block ' . ( $is_wrapped ? '' : 'wp-block ' ) . $processor->get_attribute( 'class' ) );
 		}
 		// The editor adds these to the elements in the block.
-		while ( in_array( $name, array( 'core/image', 'core/media-text', 'core/pullquote', 'core/quote', 'core/table' ), true ) && $processor->next_tag() ) {
+		while ( in_array( $name, array( 'core/image', 'core/media-text', 'core/post-featured-image', 'core/pullquote', 'core/quote', 'core/table' ), true ) && $processor->next_tag() ) {
 			match ( "$name " . $processor->get_tag() ) {
 				'core/image IMG', 'core/media-text IMG'  => $set_size( $processor, $block['attrs']['id'] ?? $block['attrs']['mediaId'] ?? 0 ),
+				'core/post-featured-image IMG'           => $set_size( $processor, attachment_url_to_postid( $processor->get_attribute( 'src' ) ) ),
 				'core/image A'                           => $processor->set_attribute( 'style', $processor->get_attribute( 'style' ) . ';display:inline' ),
 				'core/pullquote P'                       => $processor->add_class( 'rich-text' ),
 				'core/pullquote CITE', 'core/quote CITE' => $processor->add_class( "{$class}__citation" ),
@@ -391,12 +501,15 @@ function _wp_render_editor_canvas_blocks( string $content, string $root_layout, 
 				$processor->set_attribute( 'data-empty', 'true' );
 				$processor->set_attribute( 'data-custom-placeholder', isset( $block['attrs']['placeholder'] ) ? 'true' : false );
 			}
-			$html = $processor->get_updated_html() . "\u{FEFF}<span data-rich-text-placeholder=\"" . esc_attr( $placeholder ) . '"></span>' . substr( $html, strlen( $matches[0] ) );
+			$html = ( $blocks->is_preview ? $matches[0] : $processor->get_updated_html() ) . $blocks->get_rich_text( '', $placeholder ) . substr( $html, strlen( $matches[0] ) );
 		}
-		// A line break at the end starts a new line in the editor.
-		$html = preg_replace( '#<br\s*/?>(?=</)#', "$0\u{FEFF}", $html );
+		// A line break at the end starts a new line in the editor, but not in a preview. The blocks around it must not change that.
+		$html = preg_replace( '#<br\s*/?>(?=</)#', $blocks->is_preview ? '<br data-is-preview>' : "$0\u{FEFF}", $html );
 		return $is_wrapped ? '<div class="wp-block" data-align="' . $block['attrs']['align'] . '">' . $html . '</div>' : $html;
 	};
+
+	// Live values are elements in the editor.
+	$prepare_bit = static fn( string $html ) => "<data class=\"wp-bit\">$html</data>";
 
 	add_filter( 'render_block_data', $prepare_data, PHP_INT_MAX, 3 );
 	// These filters are the last ones, after those that add elements in themes without a `theme.json`.
@@ -405,7 +518,19 @@ function _wp_render_editor_canvas_blocks( string $content, string $root_layout, 
 		add_filter( "render_block_$name", $prepare_html, PHP_INT_MAX, 2 );
 	}
 	remove_filter( 'render_block_core/image', 'wp_restore_image_outer_container', 10 );
+	add_filter( 'render_bit', $prepare_bit, PHP_INT_MAX );
+	$registry  = WP_Block_Type_Registry::get_instance();
+	$callbacks = array();
+	foreach ( $blocks->get_renderers() as $name => $renderer ) {
+		$callbacks[ $name ] = $registry->get_registered( $name )->render_callback;
+
+		$registry->get_registered( $name )->render_callback = $renderer;
+	}
 	$html = do_blocks( $content );
+	foreach ( $callbacks as $name => $callback ) {
+		$registry->get_registered( $name )->render_callback = $callback;
+	}
+	remove_filter( 'render_bit', $prepare_bit, PHP_INT_MAX );
 	add_filter( 'render_block_core/image', 'wp_restore_image_outer_container', 10, 2 );
 	foreach ( $block_types as $name ) {
 		remove_filter( "render_block_$name", $prepare_html, PHP_INT_MAX );
@@ -422,7 +547,7 @@ function _wp_render_editor_canvas_blocks( string $content, string $root_layout, 
  * @since 7.3.0
  *
  * @param WP_Post $post The post. A new one has no ID.
- * @return string|null The document, or null when it could look different in the editor.
+ * @return string|null The document, or null when nothing in it would surely look like the editor.
  */
 function wp_get_editor_canvas( WP_Post $post ): ?string {
 	if ( ! $post->ID ) {
@@ -432,12 +557,16 @@ function wp_get_editor_canvas( WP_Post $post ): ?string {
 
 	// What plugins print in filters, also as warnings, would be in front of the document and change its layout.
 	ob_start();
-	$content = _wp_can_make_editor_canvas( $post ) ? _wp_get_editor_canvas_content( $post->post_content ) : null;
-	if ( null === $content ) {
+	list( $blocks, $is_complete ) = _wp_can_make_editor_canvas( $post )
+		? _wp_get_editor_canvas_blocks( parse_blocks( $post->post_content ) )
+		: array( array(), false );
+	// A quiet area alone says nothing.
+	if ( ! $is_complete && count( $blocks ) < ( post_type_supports( $post->post_type, 'title' ) ? 1 : 2 ) ) {
 		ob_end_clean();
 		return null;
 	}
-	if ( '' === trim( $content ) ) {
+	$content = serialize_blocks( $blocks );
+	if ( '' === $content ) {
 		/** This filter is documented in wp-admin/edit-form-blocks.php */
 		$placeholder = apply_filters( 'write_your_story', __( 'Type / to choose a block' ), $post );
 		$content     = get_comment_delimited_block_content( 'core/paragraph', array( 'placeholder' => html_entity_decode( $placeholder ) ), '<p></p>' );
@@ -482,6 +611,7 @@ function wp_get_editor_canvas( WP_Post $post ): ?string {
 	$css[] = implode( "\n", (array) wp_styles()->get_data( 'wp-block-custom-css', 'after' ) );
 	$css[] = ':where(.block-editor-iframe__body){display:flow-root;}.is-root-container{display:flow-root;}';
 	$css[] = ':root :where(.editor-styles-wrapper)::after{content:"";display:block;height:40vh;}';
+	$css[] = '[data-wp-canvas-rest]{height:60vh;border-radius:2px;background:linear-gradient(currentColor,transparent);opacity:.06;}';
 
 	$padding_class = '';
 	if ( ! empty( $features['useRootPaddingAwareAlignments'] ) ) {
@@ -531,7 +661,7 @@ function wp_get_editor_canvas( WP_Post $post ): ?string {
 			"<h1 class=\"wp-block wp-block-post-title block-editor-block-list__block editor-post-title editor-post-title__input rich-text\">$title</h1></div>";
 	}
 
-	$canvas = '<!DOCTYPE html><html class="block-editor-iframe__html" data-wp-canvas' . ( is_rtl() ? ' dir="rtl"' : '' ) . '><head><meta charset="utf-8">' .
+	$canvas = '<!DOCTYPE html><html class="block-editor-iframe__html" data-wp-canvas' . ( $is_complete ? '' : '="start"' ) . ( is_rtl() ? ' dir="rtl"' : '' ) . '><head><meta charset="utf-8">' .
 		'<style>html{height:auto!important;min-height:100%}:where(body){margin:0;background-color:white}</style>' .
 		$settings['__unstableResolvedAssets']['styles'] . _wp_get_editor_canvas_compatibility_styles() .
 		'</head><body class="' . esc_attr( $body_classes ) . '" inert>' .
@@ -544,8 +674,9 @@ function wp_get_editor_canvas( WP_Post $post ): ?string {
 /**
  * Sends the canvas of the editor.
  *
- * The document has the attribute `data-wp-canvas` when it looks like the editor. Without
- * it, there is nothing to show.
+ * The document has the attribute `data-wp-canvas` when it looks like the editor. Its value is
+ * `start` when it ends in front of a block that the server does not know. Without the
+ * attribute, there is nothing to show.
  *
  * @since 7.3.0
  * @access private

@@ -513,6 +513,7 @@ async function open( href: string, options: object, navigate: Navigate ) {
 		return;
 	}
 	const navigation = startNavigation();
+	const isActual = () => navigation === lastNavigation;
 	const { hash } = new URL( href, window.location.href );
 	const isCurrent = path === getPath( window.location.href );
 	const known = visited.get( path );
@@ -531,7 +532,6 @@ async function open( href: string, options: object, navigate: Navigate ) {
 		}
 		return;
 	}
-	const isActual = () => navigation === lastNavigation;
 	const html = needsPageLoad( path )
 		? undefined
 		: await loadScreen( path, isActual );

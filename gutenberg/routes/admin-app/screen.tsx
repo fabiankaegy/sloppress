@@ -323,7 +323,7 @@ export function AdminScreen( {
 							title={
 								header?.breadcrumbs
 									? undefined
-									: title ?? data.title
+									: ( title ?? data.title )
 							}
 							ariaLabel={ data.title }
 							breadcrumbs={ header?.breadcrumbs }
