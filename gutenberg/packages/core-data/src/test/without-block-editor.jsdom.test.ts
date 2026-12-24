@@ -48,7 +48,9 @@ describe( 'without the block editor', () => {
 		expect( note ).toMatchObject( { id: 1 } );
 		const block = createBlock( 'test/text', { content: 'No footnotes' } );
 		dispatch( 'core/block-editor' ).insertBlock( block );
-		expect( select( 'core/block-editor' ).getBlocks() ).toHaveLength( 1 );
+		expect(
+			( select( 'core/block-editor' ) as any ).getBlocks()
+		).toHaveLength( 1 );
 
 		// Now it can read the text, so it knows that the footnote is gone.
 		const { meta } = updateFootnotesFromMeta( [ block ], {

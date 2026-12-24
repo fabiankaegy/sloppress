@@ -116,10 +116,12 @@ export default function PostActions< Item = any >( {
 	postType,
 	postId,
 	onActionPerformed,
+	trigger,
 }: {
 	postType?: string;
 	postId?: string | number;
 	onActionPerformed?: OnActionPerformed< Item >;
+	trigger: ReactElement;
 } ) {
 	const [ activeModalAction, setActiveModalAction ] =
 		useState< ModalActionItem | null >( null );
