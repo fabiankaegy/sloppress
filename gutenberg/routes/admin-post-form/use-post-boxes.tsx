@@ -10,9 +10,8 @@ import {
 	type Message,
 } from '@wordpress/routes-admin-app';
 import type { RefObject } from 'react';
+import { BOXES_CLASS } from './content-control';
 import type { PostBoxes, Values } from './types';
-
-const BOXES_CLASS = 'admin-post-form__boxes';
 
 /** The form of the classic screen. Scripts look for it. */
 const CLASSIC_FORM = {
@@ -23,23 +22,34 @@ const CLASSIC_FORM = {
 	encType: 'multipart/form-data',
 };
 
-/** Where the classic screen has the title and the slug. */
-const CLASSIC_TITLE = { id: 'title', type: 'hidden' };
+/** Where the classic screen has the title, the excerpt and the slug. */
+const CLASSIC_TITLE = { id: 'title', name: 'post_title', type: 'hidden' };
+const CLASSIC_EXCERPT = { id: 'excerpt', name: 'excerpt', type: 'hidden' };
 const CLASSIC_SLUG = { id: 'post_name', name: 'post_name', type: 'hidden' };
 const CLASSIC_SLUG_TEXTS = [ 'editable-post-name', 'editable-post-name-full' ];
+
+/** The browser changes the line breaks of what it sends, so these are only sent when they are different. */
+const LONG_TEXTS = [ 'content', 'excerpt' ];
 
 /** The names of the buttons that change the status on the classic screen. */
 const STATUS_BUTTONS = [ 'publish', 'saveasdraft', 'saveasprivate' ];
 
 /**
- * The title and the slug for scripts of plugins. Yoast SEO reads both, and writes the slug that
- * someone enters in its preview to them. The slug is saved with the boxes then.
+ * What the form has, for the scripts of the classic screen, which make autosaves from it, and of
+ * plugins. Yoast SEO also writes the slug that someone enters in its preview to its input. It is
+ * saved with the boxes then.
  *
  * @param props
- * @param props.title The title.
- * @param props.slug  The slug.
+ * @param props.item         The post.
+ * @param props.pluginFields The fields that are in the box of a plugin.
  */
-function ClassicValues( { title, slug }: { title: string; slug: string } ) {
+function ClassicValues( {
+	item: { title, excerpt, slug = '' },
+	pluginFields,
+}: {
+	item: Values;
+	pluginFields: string[];
+} ) {
 	const titleRef = useRef< HTMLInputElement >( null );
 	useEffect( () => {
 		titleRef.current?.dispatchEvent(
@@ -48,7 +58,12 @@ function ClassicValues( { title, slug }: { title: string; slug: string } ) {
 	}, [ title ] );
 	return (
 		<div hidden>
-			<input ref={ titleRef } { ...CLASSIC_TITLE } value={ title } />
+			{ title !== undefined && (
+				<input ref={ titleRef } { ...CLASSIC_TITLE } value={ title } />
+			) }
+			{ excerpt !== undefined && ! pluginFields.includes( 'excerpt' ) && (
+				<input { ...CLASSIC_EXCERPT } value={ excerpt } />
+			) }
 			<input { ...CLASSIC_SLUG } value={ slug } />
 			{ CLASSIC_SLUG_TEXTS.map( ( id ) => (
 				// A script can replace the text, so React adds a new one.
@@ -64,13 +79,26 @@ function ClassicValues( { title, slug }: { title: string; slug: string } ) {
 interface TinyMce {
 	/** Writes what is in the editors to their inputs. */
 	triggerSave: () => void;
-	editors?: { isDirty: () => boolean }[];
+	get?: ( id: string ) => TinyMceEditor | null;
+	editors?: TinyMceEditor[];
+}
+
+interface TinyMceEditor {
+	isDirty: () => boolean;
+	getContent: ( options: { format: 'raw' } ) => string;
+	/** What it had when it opened. */
+	startContent: string;
+	/** Whether the "Code" tab is open instead. */
+	isHidden: () => boolean;
+	save: () => void;
 }
 
 /** What scripts of plugins have on the page. */
 interface PluginWindow {
 	tinyMCE?: TinyMce;
-	jQuery?: ( element: Element ) => unknown;
+	jQuery?: ( target: Element | Window ) => {
+		off: ( events: string ) => void;
+	};
 	/** Advanced Custom Fields. */
 	acf?: {
 		validation?: { reset?: ( form: unknown ) => void };
@@ -82,6 +110,39 @@ interface PluginWindow {
 const pluginWindow = () => window as unknown as PluginWindow;
 
 const getTinyMce = () => pluginWindow().tinyMCE;
+
+/**
+ * Removes what marks the cursor when someone changes the tab of the editor.
+ *
+ * @param html The content.
+ */
+const withoutBookmarks = ( html: string ) =>
+	html.replace( /<span [^>]*data-mce-type="bookmark".*?<\/span>/gs, '' );
+
+/**
+ * Returns the content that is in the classic editor.
+ *
+ * @param form The form with the editor.
+ * @return The content, or undefined when nobody changed it. The editor cleans up what it shows,
+ *         which would change content that is made of blocks.
+ */
+function getChangedContent( form: HTMLFormElement | null ) {
+	const textarea = form?.querySelector< HTMLTextAreaElement >( '#content' );
+	const editor = getTinyMce()?.get?.( 'content' );
+	if ( editor && ! editor.isHidden() ) {
+		// Autosaves and plugins save the editor too, so it does not know whether it is changed.
+		if (
+			withoutBookmarks( editor.getContent( { format: 'raw' } ) ) ===
+			withoutBookmarks( editor.startContent )
+		) {
+			return undefined;
+		}
+		editor.save();
+	}
+	return textarea?.value === textarea?.defaultValue
+		? undefined
+		: textarea?.value;
+}
 
 /** What the page shows after it has loaded again. */
 interface AfterReload {
@@ -126,13 +187,20 @@ function getBoxesUrl( url: string, hasNewRevision: boolean ) {
 }
 
 /**
- * Saves the boxes, with the request of the classic screen that the block editor sends too.
+ * Sends the boxes, with the request of the classic screen that the block editor sends too.
  *
- * @param url  The URL.
- * @param body What is in the boxes.
+ * @param url     The URL.
+ * @param body    What is in the boxes.
+ * @param problem What to say when it does not work.
  * @return The URL that WordPress leads to then. Plugins add to it what they want to say.
  */
-async function sendBoxes( url: string, body: FormData ) {
+async function sendBoxes(
+	url: string,
+	body: FormData,
+	problem: string = __(
+		'The fields are saved, but not the boxes below them.'
+	)
+) {
 	const response = await fetchAdmin( url, { method: 'POST', body } );
 	const html = await response.text();
 	// See `_wp_answer_post_boxes_request()`. Plugins can print something before it.
@@ -142,12 +210,7 @@ async function sendBoxes( url: string, body: FormData ) {
 		new URL( JSON.parse( answer ).savedUrl, window.location.href );
 	if ( ! savedUrl || ! savedUrl.protocol.startsWith( 'http' ) ) {
 		throw new RequestError(
-			[
-				__( 'The fields are saved, but not the boxes below them.' ),
-				getReason( html ),
-			]
-				.filter( Boolean )
-				.join( ' ' )
+			[ problem, getReason( html ) ].filter( Boolean ).join( ' ' )
 		);
 	}
 	return savedUrl.href;
@@ -267,6 +330,32 @@ export function usePostBoxes(
 			</div>
 		);
 
+	const getBody = ( changes: Values ) => {
+		getTinyMce()?.triggerSave();
+		const body = new window.FormData( formRef.current! );
+		if ( boxes.content ) {
+			body.set( 'content', changes.content ?? item.content );
+		}
+		// The fields have the status. WooCommerce adds the first one when it sends the form.
+		STATUS_BUTTONS.forEach( ( name ) => body.delete( name ) );
+		const others = {
+			comment_status: item.comment_status,
+			ping_status: item.ping_status,
+			sticky: item.sticky,
+			author: item.author,
+		};
+		for ( const [ id, value ] of Object.entries( others ) ) {
+			// A check box that is off is not in the form, so the one of a plugin decides.
+			if ( value && ! boxes.pluginFields.includes( id ) ) {
+				body.append(
+					id === 'author' ? 'post_author' : id,
+					String( value )
+				);
+			}
+		}
+		return body;
+	};
+
 	return {
 		/** The props of `RecordForm` that add the boxes. */
 		formProps: {
@@ -276,8 +365,8 @@ export function usePostBoxes(
 				<>
 					{ getPart( 'hidden' ) }
 					<ClassicValues
-						title={ item.title }
-						slug={ item.slug ?? '' }
+						item={ item }
+						pluginFields={ boxes.pluginFields }
 					/>
 					{ getPart( 'top' ) }
 				</>
@@ -299,25 +388,36 @@ export function usePostBoxes(
 				acf?.validation?.reset?.( jQuery( formRef.current ) );
 			}
 		},
+		/** Returns the content that someone changed. */
+		getContent: () => getChangedContent( formRef.current ),
+		/**
+		 * Returns the URL of the preview, after plugins could add what is in their boxes.
+		 *
+		 * @param changes What is not saved.
+		 */
+		preview( changes: Values ) {
+			const body = getBody( changes );
+			body.set( 'wp-preview', 'dopreview' );
+			return sendBoxes(
+				getBoxesUrl( boxes.url, false ),
+				body,
+				__( 'The preview does not work.' )
+			);
+		},
 		/**
 		 * Reads what is in the boxes now, and what WordPress would reset without it.
 		 *
+		 * @param changes What the fields save.
 		 * @return A function that saves it, and one to call when that does not happen.
 		 */
-		read() {
-			getTinyMce()?.triggerSave();
-			const body = new window.FormData( formRef.current! );
-			// The fields have the status. WooCommerce adds the first one when it sends the form.
-			STATUS_BUTTONS.forEach( ( name ) => body.delete( name ) );
-			const others = {
-				comment_status: item.comment_status,
-				ping_status: item.ping_status,
-				sticky: item.sticky,
-				post_author: item.author,
-			};
-			for ( const [ name, value ] of Object.entries( others ) ) {
-				if ( value ) {
-					body.append( name, String( value ) );
+		read( changes: Values ) {
+			const body = getBody( changes );
+			for ( const id of LONG_TEXTS ) {
+				if (
+					! ( id in changes ) &&
+					! boxes.pluginFields.includes( id )
+				) {
+					body.delete( id );
 				}
 			}
 			isChangedRef.current = false;
@@ -329,8 +429,13 @@ export function usePostBoxes(
 				/**
 				 * @param message        What to say when the page has loaded again.
 				 * @param hasNewRevision Whether saving the fields made a revision.
+				 * @param onDone         Called before the page loads again.
 				 */
-				async save( message: Message, hasNewRevision: boolean ) {
+				async save(
+					message: Message,
+					hasNewRevision: boolean,
+					onDone?: () => void
+				) {
 					let url;
 					try {
 						url = await inOrder( () =>
@@ -352,7 +457,12 @@ export function usePostBoxes(
 						AFTER_RELOAD_KEY,
 						JSON.stringify( afterReload )
 					);
+					onDone?.();
 					isLeavingRef.current = true;
+					// The script of the classic screen compares the content with the one from before the save.
+					pluginWindow()
+						.jQuery?.( window )
+						.off( 'beforeunload.edit-post' );
 					window.location.assign( url );
 				},
 			};

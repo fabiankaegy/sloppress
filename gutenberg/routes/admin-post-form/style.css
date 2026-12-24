@@ -93,15 +93,48 @@
 }
 
 #poststuff #submitdiv {
-	:is(#misc-publishing-actions, #major-publishing-actions, .misc-pub-section) {
+	:is(#misc-publishing-actions, #major-publishing-actions) {
 		padding: 0;
 		border: 0;
 		background: none;
 	}
 
+	/* The icons of plugins are in the space next to the text. */
+	.misc-pub-section {
+		margin-inline: -10px;
+		border: 0;
+	}
+
 	:is(#minor-publishing-actions, #misc-publishing-actions, #major-publishing-actions):empty {
 		display: none;
 	}
+}
+
+/* It is in the card with the title. WooCommerce makes a box out of the editor. */
+#poststuff [data-part="content"] {
+	.postbox {
+		border: 0;
+		background: none;
+	}
+
+	:is(.postbox-header, .inside) {
+		padding-inline: 0;
+	}
+
+	.wp-editor-container {
+		border-color: var(--wpds-color-stroke-interactive-neutral);
+	}
+}
+
+#poststuff #post-status-info {
+	display: flex;
+	justify-content: space-between;
+	min-height: var(--wpds-typography-line-height-sm);
+	padding-top: var(--wpds-dimension-padding-xs);
+	border: 0;
+	background: none;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-size: var(--wpds-typography-font-size-sm);
 }
 
 #poststuff .dataforms-record__main > .admin-post-form__boxes {

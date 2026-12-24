@@ -117,6 +117,10 @@ test.describe( 'Form of a post type without an editor', () => {
 		await saved.focus();
 		await page.keyboard.press( 'Shift+Tab' );
 		await expect(
+			page.getByRole( 'button', { name: 'Preview' } )
+		).toBeFocused();
+		await page.keyboard.press( 'Shift+Tab' );
+		await expect(
 			page.getByRole( 'button', { name: 'Move to trash' } )
 		).toBeFocused();
 		await page.keyboard.press( 'Shift+Tab' );
