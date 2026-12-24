@@ -362,8 +362,43 @@ function wp_admin_app_arrange_form( $form, $layout ) {
 			$element->setAttribute( 'hidden', '' );
 		}
 	}
+	wp_admin_app_hide_form_rows( $form );
 	// They run after the elements that were in front of them.
 	$form->append( ...$scripts );
+}
+
+/**
+ * Hides the rows that depend on the value of another field, as `updateRows()` does in the
+ * browser. Without this, everything below them would move when the scripts are there.
+ *
+ * @param Element $form The form.
+ */
+function wp_admin_app_hide_form_rows( $form ) {
+	foreach ( $form->querySelectorAll( '[data-visible-when]' ) as $row ) {
+		list( $name, $value ) = json_decode( $row->getAttribute( 'data-visible-when' ), true );
+
+		$is_field = false;
+		$is_shown = false;
+		foreach ( $form->querySelectorAll( '[name]:not([type="hidden"])' ) as $control ) {
+			if ( $name !== $control->getAttribute( 'name' ) ) {
+				continue;
+			}
+			$is_field = true;
+			if ( in_array( $control->getAttribute( 'type' ), array( 'radio', 'checkbox' ), true ) ) {
+				$is_match = $control->hasAttribute( 'checked' ) && ( true === $value || $control->getAttribute( 'value' ) === $value );
+			} elseif ( 'SELECT' === $control->nodeName ) {
+				$option   = $control->querySelector( 'option[selected]' ) ?? $control->querySelector( 'option' );
+				$is_match = ( $option?->getAttribute( 'value' ) ?? $option?->textContent ) === $value;
+			} else {
+				$is_match = $control->getAttribute( 'value' ) === $value;
+			}
+			$is_shown = $is_shown || $is_match;
+		}
+		// A plugin can remove the field.
+		if ( $is_field && ! $is_shown ) {
+			$row->setAttribute( 'hidden', '' );
+		}
+	}
 }
 
 /**

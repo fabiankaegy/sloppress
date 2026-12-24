@@ -71,8 +71,13 @@
 
 /* The preview is a page of the site, which has its own background and scrolls. */
 .admin-post-list__preview {
+	display: flex;
 	flex: 1;
 	min-height: 0;
+}
+
+.admin-post-list__preview iframe {
+	flex: 1;
 	border: 0;
 }
 

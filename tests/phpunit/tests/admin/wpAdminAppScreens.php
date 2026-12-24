@@ -591,7 +591,40 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 		$this->assertSame( 'Send an email', trim( $form->querySelector( '.admin-app__toggle-label' )->textContent ) );
 		$this->assertSame( '["email",true]', $form->querySelector( '[name="days"]' )->closest( 'tr' )->getAttribute( 'data-visible-when' ) );
 		$this->assertSame( 'days', $form->querySelector( '[name="days"]' )->closest( 'tr' )->querySelector( 'label' )->getAttribute( 'for' ) );
+		$this->assertSame( $form->querySelector( '[name="email"]' )->hasAttribute( 'checked' ), ! $form->querySelector( '[name="days"]' )->closest( 'tr' )->hasAttribute( 'hidden' ) );
 		$this->assertSame( 'SCRIPT', $form->lastChild->nodeName, 'A script runs after the elements that it looks for.' );
+	}
+
+	/**
+	 * @dataProvider data_rows_that_depend_on_a_field
+	 *
+	 * @covers ::wp_admin_app_hide_form_rows
+	 *
+	 * @param string $control   The other field.
+	 * @param mixed  $value     The value that shows the row.
+	 * @param bool   $is_hidden Whether the row is hidden.
+	 */
+	public function test_rows_that_depend_on_a_field_are_hidden_in_the_first_html( $control, $value, $is_hidden ) {
+		$document = Dom\HTMLDocument::createFromString( "<!DOCTYPE html><form><input type=\"hidden\" name=\"front\" value=\"no\">$control<p id=\"row\"></p></form>" );
+		$row      = $document->getElementById( 'row' );
+		$row->setAttribute( 'data-visible-when', wp_json_encode( array( 'front', $value ) ) );
+		wp_admin_app_hide_form_rows( $document->querySelector( 'form' ) );
+		$this->assertSame( $is_hidden, $row->hasAttribute( 'hidden' ) );
+	}
+
+	public function data_rows_that_depend_on_a_field() {
+		$radios = '<input type="radio" name="front" value="posts"%s><input type="radio" name="front" value="page"%s>';
+		$select = '<select name="front"><option value="posts">Posts</option><option value="page"%s>Page</option></select>';
+		return array(
+			'another radio is on'    => array( sprintf( $radios, ' checked', '' ), 'page', true ),
+			'the radio is on'        => array( sprintf( $radios, '', ' checked' ), 'page', false ),
+			'the checkbox is off'    => array( '<input type="checkbox" name="front" value="1">', true, true ),
+			'the checkbox is on'     => array( '<input type="checkbox" name="front" value="1" checked>', true, false ),
+			'the first option is on' => array( sprintf( $select, '' ), 'page', true ),
+			'the option is on'       => array( sprintf( $select, ' selected' ), 'page', false ),
+			'the text is different'  => array( '<input name="front" value="posts">', 'page', true ),
+			'there is no field'      => array( '', 'page', false ),
+		);
 	}
 
 	/**

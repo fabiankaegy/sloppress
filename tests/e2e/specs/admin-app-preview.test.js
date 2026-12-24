@@ -104,6 +104,53 @@ test.describe( 'The list of posts with a preview', () => {
 		await expect( page ).toHaveURL( /post\.php\?post=\d+&action=edit/ );
 	} );
 
+	test( 'keeps a click from before it is ready', async ( {
+		admin,
+		page,
+		muPlugin,
+	} ) => {
+		await page.setViewportSize( { width: 1440, height: 900 } );
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'app_tale_slow',
+			`add_action( 'wp_footer', function () {
+				echo '<img src="/never-there.png" alt="">';
+			} );`
+		);
+		await openPreviews( { admin, page, muPlugin }, 'app_tale_early' );
+		const frame = page.locator( 'iframe[title="Preview"]' );
+		const preview = page.frameLocator( 'iframe[title="Preview"]' );
+		await expect(
+			preview.getByText( 'The text of C tale.' )
+		).toBeVisible();
+
+		// The page is there, but React is not.
+		let startApp;
+		const appStarts = new Promise( ( resolve ) => ( startApp = resolve ) );
+		await page.route( /\/react-apps\/.*\.js/, async ( route ) => {
+			await appStarts;
+			await route.continue();
+		} );
+		await page.reload( { waitUntil: 'commit' } );
+		const { x, y } = await frame.boundingBox();
+		await page.mouse.click( x + 100, y + 100 );
+		await expect( page ).toHaveURL( /edit\.php/ );
+		startApp();
+		await expect( page ).toHaveURL( /post\.php\?post=\d+&action=edit/ );
+
+		// The post is there, but one of its images is not.
+		await page.route( '**/never-there.png', () => {} );
+		await page.goBack( { waitUntil: 'commit' } );
+		await expect(
+			preview.getByText( 'The text of C tale.' )
+		).toBeVisible();
+		await preview
+			.getByText( 'The text of C tale.' )
+			.click( { noWaitAfter: true } );
+		await expect( page ).toHaveURL( /post\.php\?post=\d+&action=edit/ );
+	} );
+
 	// Chromium crashes when they run in a frame while the next page opens.
 	test( 'has no view transitions, whatever the theme does', async ( {
 		admin,

@@ -54,4 +54,36 @@ test.describe( 'Toolbar', () => {
 			] );
 		expect( room ).toBeGreaterThanOrEqual( text );
 	} );
+
+	test( 'opens the command palette also when its scripts are not there yet', async ( {
+		page,
+	} ) => {
+		const palette = page.getByRole( 'dialog', { name: 'Command palette' } );
+		const actions = [
+			() =>
+				page
+					.getByRole( 'menuitem', { name: 'Open command palette' } )
+					.click( { noWaitAfter: true } ),
+			() => page.keyboard.press( 'ControlOrMeta+k' ),
+		];
+		for ( const act of actions ) {
+			let loadScripts;
+			const scriptsLoad = new Promise(
+				( resolve ) => ( loadScripts = resolve )
+			);
+			await page.route( /\/commands(\.min)?\.js/, async ( route ) => {
+				await scriptsLoad;
+				await route.continue();
+			} );
+			await page.goto( '/wp-admin/edit.php', { waitUntil: 'commit' } );
+			await expect(
+				page.getByRole( 'menuitem', { name: 'Open command palette' } )
+			).toBeVisible();
+			await act();
+			await expect( palette ).toBeHidden();
+			loadScripts();
+			await expect( palette ).toBeVisible();
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
+		}
+	} );
 } );

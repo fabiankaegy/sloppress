@@ -1056,7 +1056,21 @@ function wp_admin_bar_command_palette_menu( WP_Admin_Bar $wp_admin_bar ): void {
 		wp_json_encode( $apple_pattern, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ),
 		wp_json_encode( $shortcut_labels['appleOS'], JSON_HEX_TAG | JSON_UNESCAPED_SLASHES )
 	);
+	// The shortcut works before the scripts of the palette are there. They listen to it later.
+	$script  .= <<<'JS'
+
+		window.addEventListener( 'keydown', ( event ) => {
+			const isShortcut = ( event.metaKey || event.ctrlKey ) && ! event.shiftKey && ! event.altKey && event.key === 'k';
+			if ( isShortcut && ! event.defaultPrevented && document.readyState === 'loading' ) {
+				event.preventDefault();
+				document.querySelector( '#wp-admin-bar-command-palette > a' ).click();
+			}
+		} );
+	JS;
 	$script  .= "\n//# sourceURL=" . rawurlencode( __FUNCTION__ );
+	// It opens as soon as the scripts are there, if they are not yet.
+	$open_palette = 'const open = () => window.wp?.data?.dispatch( "core/commands" )?.open(); '
+		. 'document.readyState === "loading" ? document.addEventListener( "DOMContentLoaded", open, { once: true } ) : open(); return false;';
 	$wp_admin_bar->add_node(
 		array(
 			'id'    => 'command-palette',
@@ -1065,7 +1079,7 @@ function wp_admin_bar_command_palette_menu( WP_Admin_Bar $wp_admin_bar ): void {
 			'href'  => '#',
 			'meta'  => array(
 				'class'   => 'hide-if-no-js',
-				'onclick' => 'wp.data.dispatch( "core/commands" ).open(); return false;',
+				'onclick' => $open_palette,
 				'html'    => wp_get_inline_script_tag( $script ),
 			),
 		)
