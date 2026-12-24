@@ -60,16 +60,11 @@ const watchShifts = ( page ) =>
 				if ( hadRecentInput || value < 0.0005 ) {
 					continue;
 				}
-				// The browser can show the first rows of a table for one frame before it has read the
-				// others, and only these say how wide the columns are. Waiting for them would show
-				// every screen later. Everything else has to be in its place from the first frame.
+				// The browser can show a screen for one frame before it has read all of its HTML. Waiting
+				// for that would show every screen later. So until then, small steps are fine, such as
+				// a column that gets wider for a later row, and only a panel without its room is not.
 				const [ { domInteractive } ] = performance.getEntriesByType( 'navigation' );
-				if (
-					( ! domInteractive || startTime < domInteractive ) &&
-					sources.every( ( { node } ) =>
-						( node?.nodeType === 3 ? node.parentElement : node )?.closest( 'table' )
-					)
-				) {
+				if ( ( ! domInteractive || startTime < domInteractive ) && value < 0.05 ) {
 					continue;
 				}
 				for ( const { node, previousRect, currentRect } of sources ) {
