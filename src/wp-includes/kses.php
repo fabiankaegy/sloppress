@@ -4015,17 +4015,18 @@ function kses_init() {
  *
  * The rules mirror the style engine: `rotate` takes one angle, `scale` one
  * non-negative number or percentage, and `translate` one or two lengths or
- * percentages. The value of `translate` is empty when it was made of functions
- * such as `var()`, because safecss_filter_attr() removes those before this check.
+ * percentages. Only `translate` may also have functions such as `var()`, which
+ * safecss_filter_attr() removes from the test string before this check.
  *
  * @since 7.3.0
  * @access private
  *
- * @param string $css_test_string The CSS declaration to test, without its safe functions.
+ * @param string $css             The CSS declaration.
+ * @param string $css_test_string The same declaration, without its safe functions.
  * @return bool Whether the value is safe. True for every other property.
  */
-function _wp_is_safe_transform_css( $css_test_string ) {
-	$parts    = explode( ':', $css_test_string, 2 );
+function _wp_is_safe_transform_css( $css, $css_test_string ) {
+	$parts    = explode( ':', $css, 2 );
 	$property = strtolower( trim( $parts[0] ) );
 	$value    = trim( $parts[1] ?? '' );
 
@@ -4041,6 +4042,7 @@ function _wp_is_safe_transform_css( $css_test_string ) {
 			return 1 === preg_match( WP_Style_Engine::VALID_LENGTH_PERCENTAGE_PATTERN, $value );
 
 		case 'translate':
+			$value = trim( explode( ':', $css_test_string, 2 )[1] ?? '' );
 			if ( '' === $value ) {
 				return true;
 			}
@@ -4147,7 +4149,8 @@ REGEX;
  * @since 7.2.0 Added support for CSS anchor positioning properties and `text-shadow`.
  *              Added support for `background-clip`.
  *              Added support for `box-sizing`.
- * @since 7.3.0 Added support for `text-wrap`, `rotate`, `scale`, `translate`, and color functions.
+ * @since 7.3.0 Added support for `text-wrap`, `rotate`, `scale`, `translate`,
+ *              and color functions.
  *
  * @param string $css        A string of CSS rules, decoded from an HTML `style` attribute.
  * @param string $deprecated Not used.
@@ -4581,7 +4584,7 @@ function safecss_filter_attr( $css, $deprecated = '' ) {
 			$allow_css = 0 === preg_match( '%[\\\(&=}]|/\*%', $css_test_string );
 
 			// The transform properties only take the values that the style engine creates.
-			$allow_css = $allow_css && _wp_is_safe_transform_css( $css_test_string );
+			$allow_css = $allow_css && _wp_is_safe_transform_css( $css_item, $css_test_string );
 
 			/**
 			 * Filters the check for unsafe CSS in `safecss_filter_attr`.

@@ -261,7 +261,8 @@ class WP_Theme_JSON {
 	 *              Added `text-indent` property.
 	 * @since 7.1.0 Added `min-width` and `text-shadow`.
 	 * @since 7.2.0 Added `background-clip`.
-	 * @since 7.3.0 Added `text-wrap`, `rotate`, `translate`, its axis custom properties, and `scale`.
+	 * @since 7.3.0 Added `text-wrap`.
+	 * @since 7.3.0 Added `rotate`, `translate`, its axis custom properties, and `scale`.
 	 * @var array
 	 */
 	const PROPERTIES_METADATA = array(
@@ -601,9 +602,9 @@ class WP_Theme_JSON {
 	 * @since 7.1.0 Added support for `background.gradient`,`dimensions.minWidth`,
 	 *              and `typography.textShadow`.
 	 * @since 7.2.0 Added support for `background.backgroundClip`.
-	 * @since 7.3.0 Added support for `typography.textWrap`, and for `transform.rotate`,
-	 *              `transform.translate` and `transform.scale`, for blocks and block style
-	 *              variations only.
+	 * @since 7.3.0 Added support for `typography.textWrap`.
+	 * @since 7.3.0 Added support for `transform.rotate`, `transform.translate` and `transform.scale`,
+	 *              for blocks and block style variations only.
 	 * @var array
 	 */
 	const VALID_STYLES = array(

@@ -56,6 +56,7 @@ class Tests_Kses_SafecssFilterAttrTransform extends WP_UnitTestCase {
 			'vector'      => array( 'rotate: 1 0 0 45deg' ),
 			'calc()'      => array( 'rotate: calc(10deg + 5deg)' ),
 			'var()'       => array( 'rotate: var(--angle)' ),
+			'var() first' => array( 'rotate: var(--angle) 45deg' ),
 		);
 	}
 
@@ -106,6 +107,7 @@ class Tests_Kses_SafecssFilterAttrTransform extends WP_UnitTestCase {
 			'keyword'      => array( 'scale: none' ),
 			'calc()'       => array( 'scale: calc(1 + 0.2)' ),
 			'var()'        => array( 'scale: var(--scale)' ),
+			'var() first'  => array( 'scale: var(--scale) 2' ),
 		);
 	}
 
@@ -156,14 +158,15 @@ class Tests_Kses_SafecssFilterAttrTransform extends WP_UnitTestCase {
 	 */
 	public function data_translate_dropped_declarations() {
 		return array(
-			'z axis'           => array( 'translate: 1px 2px 3px' ),
-			'bare number'      => array( 'translate: 10 20' ),
-			'angle'            => array( 'translate: 5deg' ),
-			'keyword'          => array( 'translate: none' ),
-			'axis keyword'     => array( '--wp--style--translate-x: red' ),
-			'axis list'        => array( '--wp--style--translate-x: 1px 2px' ),
-			'axis calc()'      => array( '--wp--style--translate-y: calc(1px + 2px)' ),
-			'axis bare number' => array( '--wp--style--translate-y: 10' ),
+			'z axis'            => array( 'translate: 1px 2px 3px' ),
+			'bare number'       => array( 'translate: 10 20' ),
+			'angle'             => array( 'translate: 5deg' ),
+			'keyword'           => array( 'translate: none' ),
+			'axis keyword'      => array( '--wp--style--translate-x: red' ),
+			'axis list'         => array( '--wp--style--translate-x: 1px 2px' ),
+			'axis calc()'       => array( '--wp--style--translate-y: calc(1px + 2px)' ),
+			'axis calc() first' => array( '--wp--style--translate-x: calc(1px) 5px' ),
+			'axis bare number'  => array( '--wp--style--translate-y: 10' ),
 		);
 	}
 
