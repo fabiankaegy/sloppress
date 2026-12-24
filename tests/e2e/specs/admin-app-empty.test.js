@@ -36,7 +36,7 @@ test.describe( 'Lists of the admin app without items', () => {
 		await expect( app.getByRole( 'link', { name: 'Tea' } ) ).toBeVisible();
 		// There is nothing to filter yet.
 		await expect(
-			app.getByRole( 'button', { name: 'Author' } )
+			app.getByRole( 'button', { name: 'Add filter' } )
 		).toBeHidden();
 
 		await search.fill( 'coffee' );
