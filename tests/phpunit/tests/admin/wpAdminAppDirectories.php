@@ -28,7 +28,7 @@ class Tests_Admin_WpAdminAppDirectories extends WP_UnitTestCase {
 	}
 
 	public function tear_down() {
-		unset( $GLOBALS['wp_list_table'], $GLOBALS['tab'], $GLOBALS['paged'] );
+		unset( $GLOBALS['wp_list_table'], $GLOBALS['tabs'], $GLOBALS['tab'], $GLOBALS['paged'] );
 		parent::tear_down();
 	}
 
