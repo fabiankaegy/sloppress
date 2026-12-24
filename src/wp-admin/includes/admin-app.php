@@ -279,6 +279,7 @@ function wp_admin_app_post_list_init( $post_type ) {
  */
 function wp_admin_app_init( $props, $classic_url = '' ) {
 	wp_admin_app_enqueue();
+	add_action( 'admin_head', 'wp_admin_app_print_paint_link' );
 	add_action( 'in_admin_header', 'wp_admin_app_print_start_script', PHP_INT_MIN );
 
 	/*
@@ -300,6 +301,16 @@ function wp_admin_app_init( $props, $classic_url = '' ) {
 	};
 	add_action( 'admin_notices', $open, PHP_INT_MIN );
 	return $open;
+}
+
+/**
+ * Lets the browser wait with the first paint until the HTML of the app is complete.
+ *
+ * With the styles in its cache, it would paint while the HTML arrives. Then the columns of a table
+ * move with each new row, and the first panel gets smaller when the next one comes.
+ */
+function wp_admin_app_print_paint_link() {
+	echo '<link rel="expect" href="#wp-admin-app-ready" blocking="render">', "\n";
 }
 
 /**
@@ -492,7 +503,7 @@ function wp_admin_app_open( $props, $classic_url, $kind = 'list', $has_html = fa
 	echo '<div class="wrap" id="wp-admin-app-place"><i hidden></i></div>';
 	wp_admin_app_print_layout_script();
 	echo '<div id="wp-admin-app" data-kind="', esc_attr( $kind ), $has_html ? '" data-has-html>' : '">', substr( $html, 0, $position ); // phpcs:ignore WordPress.Security.EscapeOutput -- React escapes it.
-	return substr( $html, $position ) . '</div>';
+	return substr( $html, $position ) . '<i id="wp-admin-app-ready" hidden></i></div>';
 }
 
 /**
