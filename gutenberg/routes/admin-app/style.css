@@ -305,6 +305,10 @@ body.js:has(.admin-app) #wp-admin-app-place {
 	margin: var(--wpds-dimension-gap-lg) 0 0;
 }
 
+.admin-app__end:not(:empty) {
+	padding: 0 var(--wpds-dimension-padding-2xl) var(--wpds-dimension-padding-xl);
+}
+
 /* The links next to the title of the classic screen. */
 #wp-admin-app-notices :is(.page-title-action, .subtitle, .wp-header-end) {
 	display: none;

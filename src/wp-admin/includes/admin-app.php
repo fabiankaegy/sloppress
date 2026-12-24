@@ -428,6 +428,21 @@ function wp_admin_app_print_page_data() {
 				page.parts[ id ] = copyElements( element );
 			}
 		}
+		// The classic screen is one element, and here only the notices are in it. So what scripts of
+		// plugins put at its end would be above the content, and move that.
+		page.endObserver = new MutationObserver( ( records ) => {
+			for ( const { target, addedNodes } of records ) {
+				if ( ! target.matches( '#wp-admin-app-notices > .wrap' ) ) {
+					continue;
+				}
+				for ( const node of addedNodes ) {
+					if ( node === target.lastChild && node.matches?.( ':not(.notice, .updated, .error)' ) ) {
+						document.getElementById( 'wp-admin-app-end' )?.append( node );
+					}
+				}
+			}
+		} );
+		page.endObserver.observe( document.getElementById( 'wp-admin-app-notices' ), { childList: true, subtree: true } );
 	} )
 	JS;
 	wp_print_inline_script_tag(
