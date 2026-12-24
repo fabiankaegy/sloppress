@@ -78,7 +78,7 @@ final class ObjectApi extends Builtin {
 		);
 	}
 
-	private static function object( mixed $value ): Obj {
+	public static function object( mixed $value ): Obj {
 		return $value instanceof Obj ? $value : Rt::fail( 'TypeError', Rt::describe( $value ) . ' is not an object' );
 	}
 

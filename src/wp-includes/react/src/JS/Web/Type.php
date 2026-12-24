@@ -18,6 +18,21 @@ abstract class Type extends Builtin {
 		}
 	}
 
+	/**
+	 * Changes the first entry with a name, or adds one, and removes the others.
+	 *
+	 * @param list<array{0: string, 1: mixed}> $entries
+	 * @return list<array{0: string, 1: mixed}>
+	 */
+	public static function replaced( array $entries, string $name, mixed $value ): array {
+		$index  = array_find_key( $entries, static fn ( array $entry ): bool => $entry[0] === $name ) ?? count( $entries );
+		$result = array_filter( $entries, static fn ( array $entry ): bool => $entry[0] !== $name );
+
+		$result[ $index ] = array( $name, $value );
+		ksort( $result );
+		return array_values( $result );
+	}
+
 	public static function isMissing( mixed $value ): bool {
 		return null === $value || Nil::Null === $value;
 	}

@@ -74,4 +74,22 @@ class Tests_React_Modules extends WP_UnitTestCase {
 		Page::init();
 		$this->assertSame( '14:37 +05:30', Date::dateI18n( null, 'H:i P', new DateObj( 1709629629045 ) ) );
 	}
+
+	/**
+	 * Components can call these with values that PHP would refuse.
+	 *
+	 * @covers WordPress\React\Api\I18n
+	 */
+	public function test_translations_accept_what_the_browser_does() {
+		$i18n = Modules::get( '@wordpress/i18n' );
+		$call = static fn ( string $name, ...$arguments ) => ( $i18n->get( $name )->call )( null, ...$arguments );
+		$this->assertNull( WordPress\React\JS\Interop::toPhp( $call( '__', null ) ) );
+		$this->assertSame( 'Close', $call( '__', 'Close' ) );
+		$this->assertSame( 'star', $call( '_n', 'star', 'stars', 1 ) );
+		$this->assertSame( 'star', $call( '_n', 'star', 'stars', '1' ) );
+		foreach ( array( null, 0, 1.5, '3', 'many' ) as $count ) {
+			$this->assertSame( 'stars', $call( '_n', 'star', 'stars', $count ) );
+			$this->assertSame( 'stars', $call( '_nx', 'star', 'stars', $count, 'sky' ) );
+		}
+	}
 }

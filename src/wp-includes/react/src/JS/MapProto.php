@@ -28,30 +28,7 @@ final class MapProto extends Builtin {
 	public const SPECIES        = true;
 
 	public static function make( Obj $target, mixed $entries = null ): MapObj {
-		return self::fill( new MapObj( Rt::targetPrototype( $target, 'Map' ) ), $entries );
-	}
-
-	/** Adds entries with the `set()` method, which a subclass can replace. */
-	public static function fill( Obj $map, mixed $entries ): Obj {
-		if ( null === $entries || Nil::Null === $entries ) {
-			return $map;
-		}
-		$set = $map->get( 'set' );
-		if ( ! Rt::callable( $set ) ) {
-			Rt::fail( 'TypeError', "'set' returned for property 'set' of object is not a function" );
-		}
-		$items = Rt::iterate( $entries );
-		foreach ( $items as $entry ) {
-			try {
-				if ( ! $entry instanceof Obj ) {
-					Rt::fail( 'TypeError', 'Iterator value ' . Rt::display( $entry ) . ' is not an entry object' );
-				}
-				Rt::call( $set, $map, $entry->get( 0 ), $entry->get( 1 ) );
-			} catch ( \Throwable $error ) {
-				Rt::abort( $items, $error );
-			}
-		}
-		return $map;
+		return self::filled( new MapObj( Rt::targetPrototype( $target, 'Map' ) ), $entries, 'set' );
 	}
 
 	public static function size( MapObj $self ): int {

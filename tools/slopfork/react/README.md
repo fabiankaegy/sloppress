@@ -58,6 +58,8 @@ A React component can render any block: your own, those of WordPress, and those 
 ```jsx
 'use client';
 
+import { useState } from 'react';
+
 export default function Tabs( { attributes, blockProps, children, innerBlocks, context } ) {
 	const [ active, setActive ] = useState( 0 );
 	return (
@@ -239,6 +241,8 @@ A result can arrive in parts, for example a text that an AI service writes. Retu
 ```jsx
 'use server';
 
+import { get_post_field } from 'wordpress';
+
 export async function summarize( post ) {
 	const response = await fetch( 'https://ai.example.org', { method: 'POST', body: get_post_field( 'post_content', post ) } );
 	return response.body.pipeThrough( new TextDecoderStream() );
@@ -279,20 +283,20 @@ What a server component passes to a client component is in the page, where every
 People can use the page as soon as they see it. What they do with a component before its code is there is not lost:
 
 - **At once:** what the browser does itself. Links open, `<details>` opens, fields change, and forms with a server function are sent.
-- **As soon as React is there:** `onClick`, `onChange`, `onInput`, `onToggle` and `onSubmit` run, once for each time and in the same order. Other events, such as `onKeyDown`, do not run for what happened before.
+- **As soon as React is there:** `onClick`, `onChange`, `onInput`, `onToggle` and `onSubmit` run, in the same order. `onClick` and `onSubmit` run once for each time, and the others once for each field, with its last value. Other events, such as `onKeyDown`, do not run for what happened before.
 
 `event.preventDefault()` has no effect on a link or checkbox then, because it is too late.
 
 ## When something fails
 
-- **On the server:** If a component of a block throws, only that block is missing, and there is a warning in the log. People who can edit the page see a note in its place, and administrators also the message. A client component can still work in the browser, for example because it needs `window`. React renders it there then, but it is not in the HTML. `wp_render_react_app()` and `wp_stream_react_app()` throw the error, so that your code can decide.
+- **On the server:** If a component of a block throws, only that block is missing, and there is a warning in the log. If a `filter` throws, the block shows without it. People who can edit the page see a note there, and administrators also the message. A client component can still work in the browser, for example because it needs `window`. React renders it there then, but it is not in the HTML. `wp_render_react_app()` and `wp_stream_react_app()` throw the error, so that your code can decide.
 - **In the browser:** If a component throws or does not load, the last HTML stays on the page until the server sends something new. Links and forms with a server function still work. Other buttons and fields are disabled, so that nobody tries to use them, and people who can edit the page see a note. This stops the block and what is in it. The blocks around it and next to it continue. In an app that is not a block, it stops the whole app. Use an error boundary to show something else, or to stop less.
 - **Navigation:** If a component of the next page does not load, the browser opens that page as a new document.
 
 ## Write components in PHP
 
 ```php
-use function WordPress\React\{await, client, fetch, h, suspense};
+use function WordPress\React\{await, fetch, h, suspense};
 
 $weather = function ( array $props ) {
 	$response = await( fetch( "https://example.org/{$props['city']}" ) ); // Other components continue meanwhile.
@@ -339,9 +343,11 @@ The data comes from the ICU library of PHP. Browsers have their own version of i
 | `runtime.js`, `island.js`, `boundary.js` | Continue in the browser, between two comments in the page. `build-runtime.js` builds them as `wp-react-server`. |
 | `events.js` | Keeps what people do before that. PHP puts it into the page together with the first component. |
 | `web/`, `build-web.js` | The streams, which are JavaScript that `build-web.js` compiles to `stream-classes.php`. Run it after a change there or in the compiler. |
+| `dom.js` | What these share: finding what React rendered, and turning off what failed. |
+| `runtime-modules.js` | Loads client components, with the scripts and styles that they need. |
 | `interactivity.js` | Runs the directives of the Interactivity API on elements that React renders. |
 | `extract-runtime.js` | Copies the small inline scripts of React to PHP. Run it after React changes. |
 
-`npm run test:react` runs the same components with React and with PHP, and compares the results. `npm run test:test262` runs the official tests of JavaScript, from a clone of [test262](https://github.com/tc39/test262), and lists what is missing. `npm run test:wpt` does the same with the [tests of the web platform](https://github.com/web-platform-tests/wpt).
+`npm run test:react` runs the same components with React and with PHP, and compares the results. `npm run test:test262` runs the official tests of JavaScript, from a clone of [test262](https://github.com/tc39/test262), and lists what is missing. `npm run test:wpt` does the same with the [tests of the web platform](https://github.com/web-platform-tests/wpt). They look for the clones in `test262` and `wpt`, or where the variables `TEST262` and `WPT` say.
 
 Every built-in class, such as `Map` or `URL`, is a PHP class in `src/wp-includes/react/src/JS/` that extends `Builtin` and lists its methods. `Realm` creates the constructors and prototypes when code uses them.

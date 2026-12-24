@@ -5,7 +5,7 @@ declare( strict_types = 1 );
 namespace WordPress\React\Flight;
 
 use WordPress\React\{Element, Hints, Lazy, Modules};
-use WordPress\React\JS\{Arr, BigInt, BlobProto, DateObj, Err, File, FormData, Func, MapObj, Nil, Obj, Promise, Rt, SetObj, Sym};
+use WordPress\React\JS\{Arr, AsyncGen, BigInt, BlobProto, DateObj, Err, File, FormData, Func, Gen, MapObj, Nil, Obj, Promise, Rt, SetObj, Sym};
 use WordPress\React\JS\Web\Streams;
 
 use function array_slice, count, explode, implode, is_array, is_float, is_int, is_string, str_starts_with, strlen, strpos, substr;
@@ -111,8 +111,9 @@ final class Response {
 				return;
 
 			case 'E':
-				$error = self::error();
-				$error->set( 'digest', json_decode( $row )->digest );
+				$data  = json_decode( $row );
+				$error = isset( $data->local ) ? $this->local[ $data->local ] : self::error();
+				$error->set( 'digest', $data->digest );
 				$chunk->items ? $this->end_items( $chunk, $error ) : $this->reject( $chunk, $error );
 				return;
 
@@ -147,7 +148,7 @@ final class Response {
 		if ( 'T' === $tag || 'b' === $tag || Bytes::is_tag( $tag ) ) {
 			$value = 'T' === $tag ? $row : Bytes::decode( 'b' === $tag ? 'o' : $tag, $row );
 			if ( $chunk->items ) {
-				$this->fulfill( $this->next_item( $chunk ), self::result( $value, false ) );
+				$this->fulfill( $this->next_item( $chunk ), Gen::result( $value, false ) );
 			} else {
 				$this->fulfill( $chunk, $value );
 			}
@@ -488,16 +489,6 @@ final class Response {
 
 	// Async iterables.
 
-	/** Creates what the iterators of JavaScript return. */
-	public static function result( mixed $value, bool $done ): Obj {
-		return new Obj(
-			array(
-				'done'  => $done,
-				'value' => $value,
-			)
-		);
-	}
-
 	private function next_item( Chunk $chunk ): Chunk {
 		return $chunk->items['chunks'][ $chunk->items['received']++ ] ??= new Chunk();
 	}
@@ -519,21 +510,14 @@ final class Response {
 	}
 
 	private function iterator( Chunk $chunk ): Obj {
-		$index    = 0;
-		$iterator = new Obj();
-		$iterator->set(
-			'next',
-			new Func(
-				static function () use ( $chunk, &$index ): Promise {
-					if ( $chunk->items['closed'] && $index >= count( $chunk->items['chunks'] ) ) {
-						return Promise::of( self::result( null, true ) );
-					}
-					$chunk->items['chunks'][ $index ] ??= new Chunk();
-					return $chunk->items['chunks'][ $index++ ]->promise;
-				}
-			)
-		);
-		$iterator->set( Sym::wellKnown( 'asyncIterator' )->key, new Func( static fn (): Obj => $iterator ) );
-		return $iterator;
+		$index = 0;
+		$next  = static function () use ( $chunk, &$index ): Promise {
+			if ( $chunk->items['closed'] && $index >= count( $chunk->items['chunks'] ) ) {
+				return Promise::of( Gen::result( null, true ) );
+			}
+			$chunk->items['chunks'][ $index ] ??= new Chunk();
+			return $chunk->items['chunks'][ $index++ ]->promise;
+		};
+		return new Obj( array( 'next' => new Func( $next ) ), AsyncGen::iteratorPrototype() );
 	}
 }

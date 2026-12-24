@@ -100,58 +100,6 @@ final class Realm {
 	/** @var array<string, true> */
 	private static array $deleted = array();
 
-	public static function object(): Obj {
-		return self::prototype( 'Object' );
-	}
-
-	public static function array(): Obj {
-		return self::prototype( 'Array' );
-	}
-
-	public static function function(): Obj {
-		return self::prototype( 'Function' );
-	}
-
-	public static function string(): Obj {
-		return self::prototype( 'String' );
-	}
-
-	public static function number(): Obj {
-		return self::prototype( 'Number' );
-	}
-
-	public static function boolean(): Obj {
-		return self::prototype( 'Boolean' );
-	}
-
-	public static function symbol(): Obj {
-		return self::prototype( 'Symbol' );
-	}
-
-	public static function bigint(): Obj {
-		return self::prototype( 'BigInt' );
-	}
-
-	public static function regexp(): Obj {
-		return self::prototype( 'RegExp' );
-	}
-
-	public static function promise(): Obj {
-		return self::prototype( 'Promise' );
-	}
-
-	public static function map(): Obj {
-		return self::prototype( 'Map' );
-	}
-
-	public static function set(): Obj {
-		return self::prototype( 'Set' );
-	}
-
-	public static function date(): Obj {
-		return self::prototype( 'Date' );
-	}
-
 	/** Returns the prototype for objects of a class. */
 	public static function prototype( string $name ): Obj {
 		if ( isset( self::$prototypes[ $name ] ) ) {
@@ -163,7 +111,7 @@ final class Realm {
 			'Object' === $name => null,
 			isset( ErrorProto::TYPES[ $name ] ) && 'Error' !== $name => self::prototype( 'Error' ),
 			defined( "$class::PARENT" ) => self::prototype( $class::PARENT ),
-			default => self::$object ??= self::object(),
+			default => self::$object ??= self::prototype( 'Object' ),
 		};
 		$is_error = ErrorProto::class === $class;
 		$proto    = new Native(
@@ -215,7 +163,7 @@ final class Realm {
 		}
 		if ( isset( self::NAMESPACES[ $name ] ) ) {
 			$class = self::NAMESPACES[ $name ];
-			return new Native( $class, $class::METHODS, proto: self::$object ??= self::object(), tag: $name, constants: defined( "$class::CONSTANTS" ) ? $class::CONSTANTS : array() );
+			return new Native( $class, $class::METHODS, proto: self::$object ??= self::prototype( 'Object' ), tag: $name, constants: defined( "$class::CONSTANTS" ) ? $class::CONSTANTS : array() );
 		}
 		return match ( $name ) {
 			'Intl' => Intl::create(),
@@ -240,10 +188,7 @@ final class Realm {
 			defined( "$class_name::IS_FUNCTION" ) => static fn ( mixed $self, mixed ...$arguments ): Obj => $class_name::adopt( $self, $class_name::make( self::$intrinsics[ $name ], ...$arguments ) ),
 			default => static fn (): never => Rt::fail( 'TypeError', "Constructor $name requires 'new'" ),
 		};
-		$length   = match ( true ) {
-			$is_error => ErrorProto::TYPES[ $name ],
-			default => $class_name::LENGTH,
-		};
+		$length   = $is_error ? ErrorProto::TYPES[ $name ] : $class_name::LENGTH;
 		$function = Func::constructor( $convert, str_starts_with( $name, 'Intl.' ) ? substr( $name, 5 ) : $name, $length, $make );
 		if ( $is_error ) {
 			$function->call = static fn ( mixed $self, mixed ...$arguments ): Err => $make( $function, ...$arguments );
@@ -328,7 +273,7 @@ final class Realm {
 		}
 		$tag         = Sym::wellKnown( 'toStringTag' )->key;
 		$fixed       = Obj::NOT_ENUMERABLE | Obj::NOT_WRITABLE;
-		$proto       = new Obj( array(), self::$function ??= self::function() );
+		$proto       = new Obj( array(), self::$function ??= self::prototype( 'Function' ) );
 		$fail        = FunctionProto::make( ... );
 		$constructor = Func::constructor( FunctionProto::convert( ... ), $kind, 1, $fail );
 

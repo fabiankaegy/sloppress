@@ -19,10 +19,6 @@ final class ReactServer {
 		'useNavigation' => 0,
 	);
 
-	public static function constants(): array {
-		return array();
-	}
-
 	/** A component that renders the content of a `post`, or other `content`. The components of its blocks become a part of the tree. */
 	public static function Blocks( mixed $self, mixed $props = null ): Element { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName -- This is the name in JavaScript.
 		$content = Rt::get( $props, 'content' );

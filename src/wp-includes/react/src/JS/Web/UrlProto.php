@@ -62,10 +62,7 @@ final class UrlProto extends Type {
 	}
 
 	public static function setHref( Url $self, mixed $value = null ): void {
-		$address = Address::parse( Rt::str( $value ) ) ?? Rt::fail( 'TypeError', 'Invalid URL' );
-		foreach ( get_object_vars( $address ) as $name => $part ) {
-			$self->address->$name = $part;
-		}
+		$self->address = Address::parse( Rt::str( $value ) ) ?? Rt::fail( 'TypeError', 'Invalid URL' );
 		$self->update();
 	}
 

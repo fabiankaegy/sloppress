@@ -13,10 +13,6 @@ final class ReactDomClient {
 		'hydrateRoot' => 2,
 	);
 
-	public static function constants(): array {
-		return array();
-	}
-
 	public static function createRoot(): never {
 		Rt::fail( 'Error', 'createRoot() only works in the browser.' );
 	}

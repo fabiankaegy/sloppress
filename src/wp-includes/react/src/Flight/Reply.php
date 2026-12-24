@@ -4,7 +4,7 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\Flight;
 
-use WordPress\React\JS\{Arr, BigInt, BlobProto, DateObj, File, FormData, Func, MapObj, Nil, Obj, Promise, Rt, SetObj, Sym};
+use WordPress\React\JS\{Arr, AsyncGen, BigInt, BlobProto, DateObj, File, FormData, Func, Gen, MapObj, Nil, Obj, Promise, Rt, SetObj, Sym};
 use WordPress\React\JS\Web\Streams;
 use WordPress\React\Modules;
 
@@ -34,6 +34,9 @@ final class Reply {
 
 	/** @var array<int, mixed> The parts that are decoded, or that are being decoded. */
 	private array $values = array();
+
+	/** @var array<string, true> The collections that exist already. */
+	private array $used = array();
 
 	/** @var array<int, string> The bytes of files that are typed arrays. */
 	private array $contents = array();
@@ -209,9 +212,22 @@ final class Reply {
 		return $value;
 	}
 
+	/** Returns the items of a collection. */
 	private function outlined_list( string $reference ): array {
 		$value = $this->outlined( $reference );
-		return $value instanceof Arr ? $value->list : self::invalid( 'A collection is not valid.' );
+		if ( ! $value instanceof Arr ) {
+			self::invalid( 'A collection is not valid.' );
+		}
+		$this->use_once( 'list ' . spl_object_id( $value ) );
+		return $value->list;
+	}
+
+	/** React sends each collection once. Using it more often would copy it, so a small request could fill the memory. */
+	private function use_once( string $source ): void {
+		if ( isset( $this->used[ $source ] ) ) {
+			self::invalid( 'A collection is used twice.' );
+		}
+		$this->used[ $source ] = true;
 	}
 
 	private function promise( int $id ): Promise {
@@ -225,6 +241,7 @@ final class Reply {
 	}
 
 	private function form_data( string $id ): FormData {
+		$this->use_once( "form $id" );
 		$prefix  = "{$this->prefix}_{$id}_";
 		$entries = array();
 		foreach ( $this->body->entries as [ $name, $value ] ) {
@@ -272,20 +289,13 @@ final class Reply {
 			return $this->sized( Streams::ofBytes( implode( '', $parts ) ), $size );
 		}
 		$iterate = static function () use ( $values, $last ): Obj {
-			$index    = 0;
-			$iterator = new Obj();
-			$iterator->set(
-				'next',
-				new Func(
-					static function () use ( $values, $last, &$index ): Promise {
-						$count = count( $values );
-						$value = $index === $count ? $last : ( $values[ $index ] ?? null );
-						return Promise::of( Response::result( $value, $index++ >= $count ) );
-					}
-				)
-			);
-			$iterator->set( Sym::wellKnown( 'asyncIterator' )->key, new Func( static fn (): Obj => $iterator ) );
-			return $iterator;
+			$index = 0;
+			$next  = static function () use ( $values, $last, &$index ): Promise {
+				$count = count( $values );
+				$value = $index === $count ? $last : ( $values[ $index ] ?? null );
+				return Promise::of( Gen::result( $value, $index++ >= $count ) );
+			};
+			return new Obj( array( 'next' => new Func( $next ) ), AsyncGen::iteratorPrototype() );
 		};
 		$result  = match ( $tag ) {
 			'R' => Streams::ofValues( $iterate() ),

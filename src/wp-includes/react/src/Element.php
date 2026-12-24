@@ -24,7 +24,7 @@ final class Element extends Obj {
 	 */
 	public function __construct( public readonly mixed $type, array $props = array(), public readonly ?string $key = null ) {
 		$this->props = $props;
-		$this->proto = Realm::$object ??= Realm::object();
+		$this->proto = Realm::$object ??= Realm::prototype( 'Object' );
 	}
 
 	/** `jsx()` for props that can have a `key`, because they come from a spread. */

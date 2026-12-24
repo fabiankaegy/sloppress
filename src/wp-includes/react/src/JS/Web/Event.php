@@ -8,7 +8,6 @@ use WordPress\React\JS\{Accessor, Func, Obj, Realm, Web};
 
 /** An `Event`. */
 class Event extends Obj {
-	public bool $is_initialized  = true;
 	public bool $is_dispatching  = false;
 	public bool $is_stopped      = false;
 	public bool $is_stopped_now  = false;

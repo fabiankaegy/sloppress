@@ -8,7 +8,7 @@ use function explode, preg_match, preg_replace, trim;
 
 /** A type such as `text/html; charset=utf-8`, https://mimesniff.spec.whatwg.org. */
 final class Mime {
-	private const TOKEN = '[!#$%&\'*+\-.^_`|~\da-zA-Z]+';
+	public const TOKEN = '[!#$%&\'*+\-.^_`|~\da-zA-Z]+';
 
 	/** @param array<string, string> $parameters */
 	private function __construct( public readonly string $name, public readonly array $parameters ) {}

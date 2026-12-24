@@ -11,9 +11,10 @@ use function strlen;
 /** Compresses or decompresses bytes, for the streams that do that. Its static methods are the module `wordpress:codec`. */
 final class Codec extends Obj {
 	public const METHODS = array(
-		'add'  => 2,
-		'end'  => 1,
-		'open' => 2,
+		'add'   => 2,
+		'check' => 1,
+		'end'   => 1,
+		'open'  => 2,
 	);
 
 	private const FORMATS = array(
@@ -23,6 +24,9 @@ final class Codec extends Obj {
 	);
 
 	private readonly \DeflateContext|\InflateContext $context;
+
+	/** Whether there is something after the end of the data. */
+	private bool $has_rest = false;
 
 	private function __construct( int $format, private readonly bool $is_decompressing ) {
 		parent::__construct();
@@ -45,11 +49,19 @@ final class Codec extends Obj {
 		$before = inflate_get_read_len( $this->context );
 		$is_end = ZLIB_STREAM_END === inflate_get_status( $this->context );
 		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- It throws an error instead.
-		$result = $is_end ? false : @inflate_add( $this->context, $bytes );
-		if ( false === $result || ( ZLIB_STREAM_END === inflate_get_status( $this->context ) && inflate_get_read_len( $this->context ) - $before < strlen( $bytes ) ) ) {
+		$result = $is_end ? '' : @inflate_add( $this->context, $bytes );
+		if ( false === $result ) {
 			Rt::fail( 'TypeError', 'The compressed data is not valid' );
 		}
+		$this->has_rest = ZLIB_STREAM_END === inflate_get_status( $this->context ) && ( $is_end || inflate_get_read_len( $this->context ) - $before < strlen( $bytes ) );
 		return $result;
+	}
+
+	/** Fails if there was more than the data. The stream calls this after it has the bytes of the data. */
+	public static function check( mixed $self, self $codec ): void {
+		if ( $codec->has_rest ) {
+			Rt::fail( 'TypeError', 'There is something after the end of the compressed data' );
+		}
 	}
 
 	public static function end( mixed $self, self $codec ): TypedArray {

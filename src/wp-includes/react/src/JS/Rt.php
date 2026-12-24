@@ -272,11 +272,13 @@ final class Rt {
 			return self::norm( (float) $value );
 		}
 		if ( preg_match( '/^0(?:x([\da-f]+)|o([0-7]+)|b([01]+))$/iD', $value, $match ) ) {
-			return match ( strtolower( $value[1] ) ) {
-				'x' => hexdec( $match[1] ),
-				'o' => octdec( $match[2] ),
-				'b' => bindec( $match[3] ),
-			};
+			return self::round(
+				match ( strtolower( $value[1] ) ) {
+					'x' => hexdec( $match[1] ),
+					'o' => octdec( $match[2] ),
+					'b' => bindec( $match[3] ),
+				}
+			);
 		}
 		return match ( $value ) {
 			'Infinity', '+Infinity' => INF,
@@ -691,12 +693,12 @@ final class Rt {
 	/** The prototype of a value that is not an object of JavaScript. */
 	public static function prototypeOf( mixed $value ): ?Obj {
 		return match ( true ) {
-			is_string( $value ) => Realm::$string ??= Realm::string(),
-			is_int( $value ), is_float( $value ) => Realm::$number ??= Realm::number(),
-			is_bool( $value ) => Realm::$boolean ??= Realm::boolean(),
-			$value instanceof Sym => Realm::$symbol ??= Realm::symbol(),
-			$value instanceof BigInt => Realm::$bigint ??= Realm::bigint(),
-			$value instanceof \Closure => Realm::$function ??= Realm::function(),
+			is_string( $value ) => Realm::$string ??= Realm::prototype( 'String' ),
+			is_int( $value ), is_float( $value ) => Realm::$number ??= Realm::prototype( 'Number' ),
+			is_bool( $value ) => Realm::$boolean ??= Realm::prototype( 'Boolean' ),
+			$value instanceof Sym => Realm::$symbol ??= Realm::prototype( 'Symbol' ),
+			$value instanceof BigInt => Realm::$bigint ??= Realm::prototype( 'BigInt' ),
+			$value instanceof \Closure => Realm::$function ??= Realm::prototype( 'Function' ),
 			$value instanceof Obj => $value->proto,
 			default => null,
 		};
@@ -725,6 +727,9 @@ final class Rt {
 	}
 
 	public static function delete( mixed $object, mixed $key ): bool {
+		if ( null === $object || Nil::Null === $object ) {
+			self::fail( 'TypeError', 'Cannot convert undefined or null to object' );
+		}
 		return ! $object instanceof Obj || $object->delete( self::key( $key ) );
 	}
 
@@ -930,10 +935,7 @@ final class Rt {
 
 	/** @return list<mixed> */
 	public static function list( mixed $value ): array {
-		if ( ( $value instanceof Arr || $value instanceof TypedArray ) && self::isOrdinary( $value ) ) {
-			return $value->items();
-		}
-		$list = self::iterate( $value );
+		$list = self::each( $value );
 		return is_array( $list ) ? $list : iterator_to_array( $list, false );
 	}
 
@@ -960,10 +962,19 @@ final class Rt {
 		return $list;
 	}
 
+	/** The keys for `for…in`, in a loop that can delete some of them. */
+	public static function forInLive( mixed $value ): \Generator {
+		foreach ( self::forIn( $value ) as $key ) {
+			if ( ! $value instanceof Obj || $value->has( $key ) ) {
+				yield $key;
+			}
+		}
+	}
+
 	/** The keys for `for…in`. */
 	public static function forIn( mixed $value ): array {
 		if ( is_string( $value ) ) {
-			return array_map( strval( ... ), range( 0, max( 0, Str::length( $value ) - 1 ) ) );
+			return '' === $value ? array() : array_map( strval( ... ), range( 0, Str::length( $value ) - 1 ) );
 		}
 		if ( ! $value instanceof Obj ) {
 			return array();
@@ -991,8 +1002,9 @@ final class Rt {
 	 * Copies the properties of a value to an object literal.
 	 *
 	 * @param array<int|string, mixed> $props
+	 * @param array<int|string, mixed> $without The names of properties to leave out, as keys.
 	 */
-	public static function spread( array &$props, mixed $value ): void {
+	public static function spread( array &$props, mixed $value, array $without = array() ): void {
 		if ( $value instanceof Obj ) {
 			if ( Obj::class === $value::class && ! $value->attributes ) {
 				$plain = true;
@@ -1003,15 +1015,18 @@ final class Rt {
 					}
 				}
 				if ( $plain ) {
-					$props = $props ? array_replace( $props, $value->props ) : $value->props;
+					$added = $without ? array_diff_key( $value->props, $without ) : $value->props;
+					$props = $props ? array_replace( $props, $added ) : $added;
 					return;
 				}
 			}
 			foreach ( $value->keys() as $key ) {
-				$props[ $key ] = $value->get( $key );
+				if ( ! isset( $without[ $key ] ) ) {
+					$props[ $key ] = $value->get( $key );
+				}
 			}
 			foreach ( $value->symbols() as $symbol ) {
-				if ( ! ( ( $value->attributes[ $symbol->key ] ?? 0 ) & Obj::NOT_ENUMERABLE ) ) {
+				if ( ! isset( $without[ $symbol->key ] ) && ! ( ( $value->attributes[ $symbol->key ] ?? 0 ) & Obj::NOT_ENUMERABLE ) ) {
 					$props[ $symbol->key ] = $value->get( $symbol->key );
 				}
 			}
@@ -1025,10 +1040,7 @@ final class Rt {
 	/** Returns the other properties for `{ a, ...rest }`. */
 	public static function rest( mixed $value, array $without ): Obj {
 		$props = array();
-		self::spread( $props, $value );
-		foreach ( $without as $key ) {
-			unset( $props[ $key ] );
-		}
+		self::spread( $props, $value, array_flip( $without ) );
 		return new Obj( $props );
 	}
 
@@ -1049,14 +1061,6 @@ final class Rt {
 			$set ??= $current->set;
 		}
 		$object->define( $key, new Accessor( $get, $set ), $attributes );
-	}
-
-	/** Gives a function the name of the variable or property that it is assigned to. */
-	public static function named( Func $function, mixed $key ): Func {
-		if ( '' === $function->name ) {
-			$function->name = $key instanceof Sym ? '[' . $key->description . ']' : self::str( $key );
-		}
-		return $function;
 	}
 
 	/**

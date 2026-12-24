@@ -13,7 +13,7 @@ final class DateObj extends Obj {
 	/** @param int|float $time Milliseconds since 1970, or `NAN`. */
 	public function __construct( public int|float $time, ?Obj $proto = null ) {
 		$this->props = array();
-		$this->proto = $proto ?? Realm::$date ??= Realm::date();
+		$this->proto = $proto ?? Realm::$date ??= Realm::prototype( 'Date' );
 	}
 
 	public function className(): string {
@@ -65,6 +65,10 @@ final class DateObj extends Obj {
 			}
 			return self::clip( $time );
 		}
+		// PHP also knows words such as "tomorrow".
+		if ( ! preg_match( '/\d/', $text ) ) {
+			return NAN;
+		}
 		try {
 			$date = new \DateTimeImmutable( preg_replace( '/\s*\([^)]*\)$/', '', $text ), self::timezone() );
 			return $date->getTimestamp() * 1000 + (int) $date->format( 'v' );
@@ -83,8 +87,8 @@ final class DateObj extends Obj {
 		return $date->getTimestamp() * 1000 + $milliseconds;
 	}
 
-	/** @return array{0: int, 1: int, 2: int, 3: int, 4: int, 5: int, 6: int} */
+	/** @return array{0: int, 1: int, 2: int, 3: int, 4: int, 5: int, 6: int} The same as for `compose()`, but the month from 1. */
 	public function parts( bool $utc ): array {
-		return array_map( intval( ... ), explode( ' ', $this->toPhp( $utc )->modify( '-0 month' )->format( 'Y n j G i s v' ) ) );
+		return array_map( intval( ... ), explode( ' ', $this->toPhp( $utc )->format( 'Y n j G i s v' ) ) );
 	}
 }

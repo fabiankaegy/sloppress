@@ -383,11 +383,15 @@ final class Blocks {
 				'context'    => Interop::toJs( (object) ( $is_public ? array() : $block->context ) ),
 				'children'   => Slots::html( $has_node ? Slots::wrap( $node, $html ) : ( $rendered ? Page::protect( $html ) : self::text( $html ) ) ),
 			);
-			$result          = self::attempt( $block, static fn (): array => self::evaluate( $app, new Element( $component, $props ) ) );
+			$result          = self::attempt( $block, static fn (): array => self::evaluate( $app, new Element( $component, $props ) ), $error );
 			if ( $result ) {
 				[ $node, $html ] = $result;
 				$has_node        = true;
+				continue;
 			}
+			$note     = Page::note( $app, "The component around \"$block->name\" failed: " . $error->getMessage() );
+			$has_node = $has_node && '' === $note;
+			$html    .= $note;
 		}
 		if ( 1 < self::$depth ) {
 			if ( ! $has_node ) {

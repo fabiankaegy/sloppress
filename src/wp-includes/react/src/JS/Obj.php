@@ -33,7 +33,7 @@ class Obj {
 	 */
 	public function __construct( $props = array(), $proto = null ) {
 		$this->props = $props;
-		$this->proto = $proto ?? ( Realm::$object ??= Realm::object() );
+		$this->proto = $proto ?? ( Realm::$object ??= Realm::prototype( 'Object' ) );
 	}
 
 	public static function bare( array $props = array() ): self {

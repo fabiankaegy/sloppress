@@ -71,7 +71,7 @@ final class ReactDom {
 	}
 
 	public static function useFormStatus(): Obj {
-		return ( React::$dispatcher ?? throw new JsThrow( Err::create( 'Error', 'Invalid hook call. Hooks can only be called inside of the body of a function component.' ) ) )->useHostTransitionStatus();
+		return React::hooks()->useHostTransitionStatus();
 	}
 
 	// Hints about what the browser needs.

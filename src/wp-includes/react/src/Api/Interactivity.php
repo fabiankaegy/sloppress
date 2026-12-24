@@ -9,10 +9,10 @@ use WordPress\React\Flight\ClientReference;
 use WordPress\React\JS\{Obj, Rt, Sym};
 
 /**
- * Client components around HTML with directives of the Interactivity API. `Html` adds them.
+ * Client components that PHP puts around blocks, and around HTML with directives of the Interactivity API.
  *
- * In the browser, they are in `tools/slopfork/react/interactivity.js`, and tell the Interactivity API
- * when React adds, changes and removes such HTML. Here, they only render it.
+ * In the browser, they keep errors in a block from the others (`tools/slopfork/react/boundary.js`), and tell the
+ * Interactivity API when React adds, changes and removes such HTML (`interactivity.js`). Here, they only render it.
  */
 final class Interactivity {
 	public const MODULE = '@wordpress/react-server/blocks';
@@ -22,10 +22,6 @@ final class Interactivity {
 		'Interactive' => 1,
 		'Slot'        => 1,
 	);
-
-	public static function constants(): array {
-		return array();
-	}
 
 	/** Creates the element for one with directives. */
 	public static function wrap( Element $element, string $version ): Element {

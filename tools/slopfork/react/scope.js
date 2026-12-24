@@ -5,7 +5,7 @@
  * and right for a variable that has its final value before the closure is created.
  */
 
-const isFunction = ( node ) => /^(Arrow)?Function(Expression|Declaration)?$/.test( node.type ) || node.type === 'FunctionExpression';
+const isFunction = ( node ) => /^(Arrow)?Function(Expression|Declaration)?$/.test( node.type );
 
 class Binding {
 	constructor( name, kind, scope ) {
@@ -286,7 +286,6 @@ function analyze( program ) {
 		for ( const name of [ '%class', '%parent', '%proto', '%fields' ] ) {
 			scope.declare( name, 'internal' );
 		}
-		scope.privates = new Set();
 		if ( node.id ) {
 			const binding = scope.declare( node.id.name, 'internal' );
 			binding.alias = '%class';

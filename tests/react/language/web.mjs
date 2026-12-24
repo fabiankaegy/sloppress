@@ -57,6 +57,16 @@ form.append( 'file', new File( [ 'content' ], 'ä "1".txt', { type: 'text/plain'
 const sent = new Response( form );
 const received = await sent.formData();
 print( 'form', received.get( 'text' ), received.get( 'file' ).name, received.get( 'file' ).type, await received.get( 'file' ).text() );
+form.set( 'text', 'c' );
+form.append( 'later', '1' );
+for ( const [ name ] of form ) {
+	print( 'loop over a form', name );
+	if ( name === 'later' ) {
+		form.append( 'last', '2' );
+	}
+}
+await attempt( 'forEach without a function', () => form.forEach() );
+await attempt( 'loop over something else', () => Headers.prototype.entries.call( form ) );
 
 // Events.
 const target = new EventTarget();
@@ -165,6 +175,10 @@ for ( const label of [ 'utf-16le', 'big5', 'gbk', 'euc-kr' ] ) {
 	const text = long.decode( new Uint8Array( 300_001 ).fill( 0xb0 ), { stream: true } );
 	print( 'long', label, text.length, text.includes( '\ufffd' ), long.decode( new Uint8Array( [ 0xb0 ] ) ).length );
 }
+const packed = new Uint8Array( await new Response( new Blob( [ 'content' ] ).stream().pipeThrough( new CompressionStream( 'gzip' ) ) ).arrayBuffer() );
+const unpacked = new Blob( [ packed, 'more' ] ).stream().pipeThrough( new DecompressionStream( 'gzip' ) ).getReader();
+print( 'content before the rest', new TextDecoder().decode( ( await unpacked.read() ).value ) );
+await attempt( 'after the end', () => unpacked.read() );
 await attempt( 'fatal', () => new TextDecoder( 'utf-8', { fatal: true } ).decode( new Uint8Array( [ 0xff ] ) ) );
 await attempt( 'encoding', () => new TextDecoder( 'none' ) );
 print( 'encodeInto', new TextEncoder().encodeInto( 'aä😀', new Uint8Array( 4 ) ) );

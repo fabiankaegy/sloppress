@@ -193,7 +193,7 @@ final class ArrayProto extends Builtin {
 		if ( ! Rt::callable( $callback ) ) {
 			Rt::fail( 'TypeError', Rt::describe( $callback ) . ' is not a function' );
 		}
-		return static fn ( $self, ...$arguments ) => Rt::call( $callback, $self, ...$arguments );
+		return Rt::callee( $callback );
 	}
 
 	/** Whether it has an item. A typed array never has holes, and has `undefined` where its buffer became too small. */

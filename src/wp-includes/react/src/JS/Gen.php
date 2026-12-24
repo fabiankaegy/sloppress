@@ -77,7 +77,7 @@ final class Gen extends Obj {
 
 	/** Checks what a method was called on. Every kind of iterator has its own `next()`. */
 	private static function self( mixed $self, string $tag = '' ): self {
-		return $self instanceof self && $self->tag === $tag ? $self : Rt::fail( 'TypeError', "next method called on incompatible receiver " . Rt::describe( $self ) );
+		return $self instanceof self && $self->tag === $tag ? $self : Rt::fail( 'TypeError', 'Iterator method called on incompatible receiver ' . Rt::describe( $self ) );
 	}
 
 	public static function next( mixed $self, mixed $value = null ): Obj {

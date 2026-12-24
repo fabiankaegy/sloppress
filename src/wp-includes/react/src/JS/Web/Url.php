@@ -10,7 +10,7 @@ use WordPress\React\JS\{Obj, Realm};
 final class Url extends Obj {
 	private ?SearchParams $params = null;
 
-	public function __construct( public readonly Address $address, ?Obj $proto = null ) {
+	public function __construct( public Address $address, ?Obj $proto = null ) {
 		parent::__construct( array(), $proto ?? Realm::prototype( 'URL' ) );
 	}
 

@@ -112,8 +112,8 @@ final class Json {
 		$parents[] = $value;
 		$inner     = $margin . $indent;
 		$parts     = array();
-		if ( $value instanceof Arr ) {
-			foreach ( $value->items() as $index => $item ) {
+		if ( ArrayProto::isArray( null, $value ) ) {
+			foreach ( Rt::arrayLike( $value ) as $index => $item ) {
 				$parts[] = self::write( $value, (string) $index, $item, $replacer, $allow, $indent, $inner, $parents ) ?? 'null';
 			}
 			[ $open, $close ] = array( '[', ']' );

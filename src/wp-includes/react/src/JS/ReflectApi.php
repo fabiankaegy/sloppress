@@ -22,10 +22,6 @@ final class ReflectApi {
 		'setPrototypeOf'           => 2,
 	);
 
-	private static function object( mixed $value ): Obj {
-		return $value instanceof Obj ? $value : Rt::fail( 'TypeError', Rt::describe( $value ) . ' is not an object' );
-	}
-
 	public static function apply( mixed $self, mixed $function = null, mixed $this_arg = null, mixed $arguments = null ): mixed {
 		if ( ! Rt::callable( $function ) ) {
 			Rt::fail( 'TypeError', Rt::describe( $function ) . ' is not a function' );
@@ -42,14 +38,14 @@ final class ReflectApi {
 	}
 
 	public static function defineProperty( mixed $self, mixed $object = null, mixed $key = null, mixed $descriptor = null ): bool {
-		$object = self::object( $object );
+		$object = ObjectApi::object( $object );
 		$key    = Rt::key( $key );
 		return $object->defineOwn( $key, ObjectApi::toDescriptor( $descriptor ) );
 	}
 
 	public static function deleteProperty( mixed $self, mixed $object = null, mixed $key = null ): bool {
 		try {
-			$object = self::object( $object );
+			$object = ObjectApi::object( $object );
 			return $object->delete( Rt::key( $key ) );
 		} catch ( Refused ) {
 			return false;
@@ -57,37 +53,37 @@ final class ReflectApi {
 	}
 
 	public static function get( mixed $self, mixed $object = null, mixed $key = null, mixed ...$receiver ): mixed {
-		$object = self::object( $object );
+		$object = ObjectApi::object( $object );
 		return $object->get( Rt::key( $key ), $receiver ? $receiver[0] : $object );
 	}
 
 	public static function getOwnPropertyDescriptor( mixed $self, mixed $object = null, mixed $key = null ): ?Obj {
-		return ObjectApi::getOwnPropertyDescriptor( null, self::object( $object ), $key );
+		return ObjectApi::getOwnPropertyDescriptor( null, ObjectApi::object( $object ), $key );
 	}
 
 	public static function getPrototypeOf( mixed $self, mixed $object = null ): Obj|Nil {
-		return self::object( $object )->parent() ?? Nil::Null;
+		return ObjectApi::object( $object )->parent() ?? Nil::Null;
 	}
 
 	public static function has( mixed $self, mixed $object = null, mixed $key = null ): bool {
-		$object = self::object( $object );
+		$object = ObjectApi::object( $object );
 		return $object->has( Rt::key( $key ) );
 	}
 
 	public static function isExtensible( mixed $self, mixed $object = null ): bool {
-		return self::object( $object )->isExtensible();
+		return ObjectApi::object( $object )->isExtensible();
 	}
 
 	public static function ownKeys( mixed $self, mixed $object = null ): Arr {
-		return new Arr( self::object( $object )->ownKeys() );
+		return new Arr( ObjectApi::object( $object )->ownKeys() );
 	}
 
 	public static function preventExtensions( mixed $self, mixed $object = null ): bool {
-		return self::object( $object )->preventExtensions();
+		return ObjectApi::object( $object )->preventExtensions();
 	}
 
 	public static function set( mixed $self, mixed $object = null, mixed $key = null, mixed $value = null, mixed ...$receiver ): bool {
-		$object = self::object( $object );
+		$object = ObjectApi::object( $object );
 		$key    = Rt::key( $key );
 		try {
 			// `undefined` is a receiver too, but not one that can have properties.
@@ -99,7 +95,7 @@ final class ReflectApi {
 	}
 
 	public static function setPrototypeOf( mixed $self, mixed $object = null, mixed $proto = null ): bool {
-		$object = self::object( $object );
+		$object = ObjectApi::object( $object );
 		if ( Nil::Null !== $proto && ! $proto instanceof Obj ) {
 			Rt::fail( 'TypeError', 'Object prototype may only be an Object or null: ' . Rt::display( $proto ) );
 		}

@@ -183,7 +183,8 @@ async function build( { entry, out, name, minify = true } ) {
 	let refreshes = false;
 	const clients = new Map(); // By file: the id and the names of the exports.
 	const actions = new Map(); // By file: the id and the names of the exports.
-	const styles = new Map();
+	const styles = new Map(); // By file.
+	const importsOf = new Map(); // By file: the files that it imports, in the order of the code.
 	const texts = new Map(); // By file: what `translations()` found.
 	const packageStyles = new Map(); // By file: the styles of packages that it imports, as handles or files.
 
@@ -207,7 +208,6 @@ async function build( { entry, out, name, minify = true } ) {
 				const isOriginal = id.endsWith( '?original' );
 				const file = isOriginal ? id.slice( 0, -9 ) : id;
 				if ( file.endsWith( '.css' ) ) {
-					styles.set( file, '' ); // Keeps the order of the imports.
 					const { css, names } = await compileStyle( file, name, base );
 					styles.set( file, css );
 					return { code: names ? `export default ${ js( names ) };` : '', moduleType: 'js', moduleSideEffects: false };
@@ -236,6 +236,15 @@ async function build( { entry, out, name, minify = true } ) {
 				}
 				return { code, moduleType: moduleType === 'js' ? 'jsx' : moduleType };
 			},
+		},
+		buildEnd() {
+			const toFile = ( id ) => id.replace( /\?original$/, '' );
+			for ( const id of this.getModuleIds() ) {
+				const { importedIds, dynamicallyImportedIds } = this.getModuleInfo( id );
+				const files = importsOf.get( toFile( id ) ) ?? new Set();
+				[ ...importedIds, ...dynamicallyImportedIds ].forEach( ( imported ) => files.add( toFile( imported ) ) );
+				importsOf.set( toFile( id ), files );
+			}
 		},
 	} );
 
@@ -319,6 +328,13 @@ async function build( { entry, out, name, minify = true } ) {
 		] );
 	}
 
+	const files = Map.groupBy( [ ...clients, ...actions ], ( [ , { id } ] ) => id );
+	for ( const [ first, second ] of files.values() ) {
+		if ( second ) {
+			throw new Error( `${ path.relative( base, first[ 0 ] ) } and ${ path.relative( base, second[ 0 ] ) } need names that are more different, because both would be ${ first[ 1 ].id }.` );
+		}
+	}
+
 	const write = ( file, content ) => fs.writeFileSync( path.join( out, file ), content );
 	write( 'server.php', new Compiler( hoistActions( server.code, name ), { name: `${ name }/server` } ).compile() );
 
@@ -358,10 +374,18 @@ async function build( { entry, out, name, minify = true } ) {
 			} ),
 		};
 	}
+	/** Returns the styles in the order of the imports, because later ones win. Files do not always load in the same order. */
+	const sortStyles = ( file, found = new Set() ) => {
+		if ( ! found.has( file ) ) {
+			found.add( file );
+			importsOf.get( file )?.forEach( ( imported ) => sortStyles( imported, found ) );
+		}
+		return [ ...found ].flatMap( ( name ) => styles.get( name ) ?? [] );
+	};
 	// WordPress does not have the styles of all packages. The app comes later, so that it can change them.
 	const bundledStyles = stylesOf( modulesOf( [ server, ...( browser ?? [] ) ] ), true );
 	if ( styles.size || bundledStyles.length ) {
-		const css = [ ...bundledStyles.map( ( file ) => fs.readFileSync( file, 'utf8' ) ), ...styles.values() ].join( '\n' );
+		const css = [ ...bundledStyles.map( ( file ) => fs.readFileSync( file, 'utf8' ) ), ...sortStyles( '\0entry' ) ].join( '\n' );
 		manifest.style = `assets/style-${ hash( css ) }.css`;
 		const [ postcss, cssnano ] = [ 'postcss', 'cssnano' ].map( ( module ) => require( path.join( buildModules, module ) ) );
 		const save = async ( file, text ) => write( file, minify ? ( await postcss( [ cssnano() ] ).process( text, { from: undefined } ) ).css : text );

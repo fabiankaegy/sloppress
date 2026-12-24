@@ -4,7 +4,7 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS\Web;
 
-use WordPress\React\JS\{Json, Nil, Obj, Rt, TextEncoderProto};
+use WordPress\React\JS\{Json, Obj, Rt, TextEncoderProto};
 
 use function in_array, preg_match;
 
@@ -48,9 +48,7 @@ final class ResponseProto extends HasBody {
 				Rt::fail( 'TypeError', "A response with the status $status cannot have a body" );
 			}
 			$response->body = $body;
-			if ( null !== $body->type && null === $response->headers->find( 'content-type' ) ) {
-				$response->headers->append( 'content-type', $body->type );
-			}
+			$response->headers->describe( $body );
 		}
 		return $response;
 	}

@@ -6,7 +6,7 @@ namespace WordPress\React\Server;
 
 /** Something to render, and everything about where it is. */
 final class Task {
-	/** @var list<\WordPress\React\JS\Obj>|null The promises that the component used until it was interrupted. */
+	/** @var list<\WordPress\React\JS\Promise>|null The promises that the component used until it was interrupted. */
 	public ?array $thenables = null;
 
 	/**

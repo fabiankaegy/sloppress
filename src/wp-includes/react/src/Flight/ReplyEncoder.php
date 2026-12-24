@@ -85,11 +85,8 @@ final class ReplyEncoder {
 			}
 			return '[' . implode( ',', $items ) . ']';
 		}
-		if ( $value instanceof MapObj ) {
-			return $this->outline( '$Q', new Arr( iterator_to_array( $value->entries(), false ) ) );
-		}
-		if ( $value instanceof SetObj ) {
-			return $this->outline( '$W', new Arr( iterator_to_array( $value->entries(), false ) ) );
+		if ( $value instanceof MapObj || $value instanceof SetObj ) {
+			return $this->outline( $value instanceof MapObj ? '$Q' : '$W', new Arr( iterator_to_array( $value->entries(), false ) ) );
 		}
 		if ( $value instanceof FormData ) {
 			$id = ++$this->last_id;

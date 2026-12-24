@@ -5,7 +5,7 @@ declare( strict_types = 1 );
 namespace WordPress\React\Api;
 
 use WordPress\React\{Context, Dispatcher, Element, ForwardRef, Lazy, Memo};
-use WordPress\React\JS\{Arr, Err, Func, Interop, JsThrow, MapObj, Native, Nil, Obj, Promise, Rt, Sym};
+use WordPress\React\JS\{Arr, Func, MapObj, Native, Nil, Obj, Promise, Rt, Sym};
 use WordPress\React\Server\{ClassComponent, RenderError, Runtime};
 
 use function count;
@@ -99,18 +99,14 @@ final class React {
 		return $class;
 	}
 
-	private static function hooks(): Dispatcher {
+	public static function hooks(): Dispatcher {
 		return self::$dispatcher ?? throw new RenderError( 'Invalid hook call. Hooks can only be called inside of the body of a function component. See https://react.dev/link/invalid-hook-call for tips about how to debug and fix this problem.' );
-	}
-
-	private static function error( string $message ): JsThrow {
-		return new JsThrow( Err::create( 'Error', $message ) );
 	}
 
 	// Elements.
 
 	/** @param array<int|string, mixed> $props */
-	private static function apply( array $props, mixed $config, bool $is_clone ): array {
+	private static function apply( array $props, mixed $config, array $children, bool $is_clone ): array {
 		if ( $config instanceof Obj ) {
 			$config = Rt::merge( $config );
 			unset( $config['key'], $config['__self'], $config['__source'] );
@@ -119,14 +115,14 @@ final class React {
 			}
 			$props = $props ? array_replace( $props, $config ) : $config;
 		}
+		if ( $children ) {
+			$props['children'] = 1 === count( $children ) ? $children[0] : new Arr( $children );
+		}
 		return $props;
 	}
 
 	public static function createElement( mixed $self, mixed $type = null, mixed $config = null, mixed ...$children ): Element {
-		$props = self::apply( array(), $config, false );
-		if ( $children ) {
-			$props['children'] = 1 === count( $children ) ? $children[0] : new Arr( $children );
-		}
+		$props    = self::apply( array(), $config, $children, false );
 		$defaults = $type instanceof Obj ? $type->get( 'defaultProps' ) : null;
 		if ( $defaults instanceof Obj ) {
 			foreach ( Rt::merge( $defaults ) as $name => $value ) {
@@ -138,12 +134,9 @@ final class React {
 
 	public static function cloneElement( mixed $self, mixed $element = null, mixed $config = null, mixed ...$children ): Element {
 		if ( ! $element instanceof Element ) {
-			throw self::error( 'The argument must be a React element, but you passed ' . Rt::display( $element ) . '.' );
+			Rt::fail( 'Error', 'The argument must be a React element, but you passed ' . Rt::display( $element ) . '.' );
 		}
-		$props = self::apply( $element->props, $config, true );
-		if ( $children ) {
-			$props['children'] = 1 === count( $children ) ? $children[0] : new Arr( $children );
-		}
+		$props = self::apply( $element->props, $config, $children, true );
 		return new Element( $element->type, $props, Element::key( $config instanceof Obj ? $config->get( 'key' ) : null ) ?? $element->key );
 	}
 
@@ -228,7 +221,7 @@ final class React {
 	}
 
 	public static function useContext( mixed $self, mixed $context = null ): mixed {
-		return self::hooks()->useContext( $context instanceof Context ? $context : throw self::error( 'useContext() needs a context, but got ' . Rt::display( $context ) . '.' ) );
+		return self::hooks()->useContext( $context instanceof Context ? $context : Rt::fail( 'Error', 'useContext() needs a context, but got ' . Rt::display( $context ) . '.' ) );
 	}
 
 	public static function useDebugValue(): void {}

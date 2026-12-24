@@ -4,12 +4,14 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS\Web;
 
-use WordPress\React\JS\{Arr, Gen, Nil, Obj, Rt, Str, Sym};
+use WordPress\React\JS\{Arr, Nil, Obj, Rt, Str, Sym};
 
 use function array_slice, count, str_starts_with, substr;
 
 /** `URLSearchParams` */
 final class SearchParamsProto extends Type {
+	use Entries;
+
 	public const TAG     = 'URLSearchParams';
 	public const METHODS = array(
 		'append'   => 2,
@@ -29,7 +31,6 @@ final class SearchParamsProto extends Type {
 	public const SYMBOLS = array( 'iterator' => 'entries' );
 
 	public static function make( Obj $target, mixed $source = null ): SearchParams {
-		$pairs = array();
 		if ( ! $source instanceof Obj ) {
 			$text  = null === $source ? '' : Rt::str( $source );
 			$pairs = SearchParams::parse( str_starts_with( $text, '?' ) ? substr( $text, 1 ) : $text );
@@ -103,17 +104,9 @@ final class SearchParamsProto extends Type {
 		return new Arr( array_column( array_filter( $self->pairs, self::matcher( array_slice( $arguments, 0, 1 ) ) ), 1 ) );
 	}
 
-	/** Changes the first parameter with the name, and removes the others. */
 	public static function set( SearchParams $self, mixed ...$arguments ): void {
 		self::need( $arguments, 2 );
-		$pair    = array( self::wellFormed( $arguments[0] ), self::wellFormed( $arguments[1] ) );
-		$matches = self::matcher( array( $pair[0] ) );
-		$index   = array_find_key( $self->pairs, $matches ) ?? count( $self->pairs );
-		$pairs   = array_filter( $self->pairs, static fn ( array $pair ): bool => ! $matches( $pair ) );
-
-		$pairs[ $index ] = $pair;
-		ksort( $pairs );
-		$self->replace( $pairs );
+		$self->replace( self::replaced( $self->pairs, self::wellFormed( $arguments[0] ), self::wellFormed( $arguments[1] ) ) );
 	}
 
 	public static function sort( SearchParams $self ): void {
@@ -122,39 +115,9 @@ final class SearchParamsProto extends Type {
 		$self->replace( $pairs );
 	}
 
-	public static function forEach( SearchParams $self, mixed ...$arguments ): void {
-		self::need( $arguments, 1 );
-		if ( ! Rt::callable( $arguments[0] ) ) {
-			Rt::fail( 'TypeError', 'The callback has to be a function' );
-		}
-		// The list can change meanwhile.
-		for ( $index = 0; isset( $self->pairs[ $index ] ); $index++ ) {
-			Rt::call( $arguments[0], $arguments[1] ?? null, $self->pairs[ $index ][1], $self->pairs[ $index ][0], $self );
-		}
-	}
-
-	/** @param \Closure(array{0: string, 1: string}): mixed $pick */
-	private static function iterator( SearchParams $self, \Closure $pick ): Gen {
-		return Gen::native(
-			'URLSearchParams Iterator',
-			static function () use ( $self, $pick ): \Generator {
-				for ( $index = 0; isset( $self->pairs[ $index ] ); $index++ ) {
-					yield $pick( $self->pairs[ $index ] );
-				}
-			}
-		);
-	}
-
-	public static function entries( SearchParams $self ): Gen {
-		return self::iterator( $self, static fn ( array $pair ): Arr => new Arr( $pair ) );
-	}
-
-	public static function keys( SearchParams $self ): Gen {
-		return self::iterator( $self, static fn ( array $pair ): string => $pair[0] );
-	}
-
-	public static function values( SearchParams $self ): Gen {
-		return self::iterator( $self, static fn ( array $pair ): string => $pair[1] );
+	/** @return list<array{0: string, 1: string}> */
+	private static function current( SearchParams $self ): array {
+		return $self->pairs;
 	}
 
 	public static function toString( SearchParams $self ): string {

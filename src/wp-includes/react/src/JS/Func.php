@@ -14,9 +14,6 @@ use function array_key_exists;
  * and most native functions cannot be constructors, which is what `$is_arrow` says.
  */
 class Func extends Obj {
-	/** The object that has the method, for `super`. */
-	public ?Obj $home = null;
-
 	/** What a bound function calls. */
 	public ?Obj $bound_target = null;
 
@@ -55,7 +52,7 @@ class Func extends Obj {
 	 * @param bool     $is_arrow
 	 */
 	public function __construct( $call, $name = '', $length = 0, $is_arrow = false ) {
-		$this->proto    = Realm::$function ??= Realm::function();
+		$this->proto    = Realm::$function ??= Realm::prototype( 'Function' );
 		$this->call     = $call;
 		$this->name     = $name;
 		$this->length   = $length;
@@ -102,7 +99,7 @@ class Func extends Obj {
 	public function prototype(): Obj {
 		$this->materialize( 'prototype' );
 		$prototype = $this->props['prototype'] ?? null;
-		return $prototype instanceof Obj ? $prototype : Realm::$object ??= Realm::object();
+		return $prototype instanceof Obj ? $prototype : Realm::$object ??= Realm::prototype( 'Object' );
 	}
 
 	public function get( int|string $key, mixed $receiver = null ): mixed {

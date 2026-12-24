@@ -7,11 +7,11 @@ namespace WordPress\React;
 use WordPress\React\Flight\ServerReference;
 use WordPress\React\JS\{Err, Interop, JsThrow, Loop, Native, Obj, Promise, Rt};
 
-use function is_array, strstr;
+use function strstr;
 
 /** The modules that compiled code can import, and the compiled modules themselves. */
 final class Modules {
-	/** @var array<string, Obj|\Closure> */
+	/** @var array<string, Obj> */
 	private static array $modules = array();
 
 	/** @var array<string, Obj|\Throwable> The exports of the files that ran, or why one failed. */
@@ -23,25 +23,14 @@ final class Modules {
 	/** @var array<string, string> */
 	private static array $servers = array();
 
-	/**
-	 * Makes a module available to `import`.
-	 *
-	 * @param string                     $name    The name, such as `@wordpress/i18n`.
-	 * @param Obj|array|\Closure(): mixed $exports The exports by name, or a function that returns them.
-	 */
-	public static function register( string $name, Obj|array|\Closure $exports ): void {
-		self::$modules[ $name ] = is_array( $exports ) ? Interop::toJs( $exports ) : $exports;
-	}
-
 	public static function get( string $name ): Obj {
-		$module = self::$modules[ $name ] ?? self::builtin( $name ) ?? throw new JsThrow( Err::create( 'Error', "Cannot find module '$name'" ) );
-		if ( $module instanceof \Closure ) {
-			$module = Interop::toJs( $module() );
-		}
-		return self::$modules[ $name ] = $module;
+		return self::$modules[ $name ] ??= self::builtin( $name ) ?? throw new JsThrow( Err::create( 'Error', "Cannot find module '$name'" ) );
 	}
 
 	private static function builtin( string $name ): ?Obj {
+		if ( '@wordpress/i18n' === $name ) {
+			return Interop::toJs( Api\I18n::exports() );
+		}
 		$class = array(
 			'react'                   => Api\React::class,
 			'react-dom'               => Api\ReactDom::class,

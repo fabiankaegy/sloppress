@@ -518,6 +518,16 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 		$this->assertSame( $has_note, str_contains( $data, 'test/window does not work.' ) );
 	}
 
+	public function test_the_note_has_the_message_of_a_component_in_the_block() {
+		$this->add_component( 'test/client', 'nested' );
+		[ $html ] = $this->render_with_errors( '<!-- wp:test/client /-->' );
+		$this->assertStringNotContainsString( 'Inside', $html . get_echo( array( 'WordPress\React\Page', 'print_footer' ) ) );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		[ $html ] = $this->render_with_errors( '<!-- wp:test/client /-->' );
+		$this->assertStringContainsString( 'failed: Error: Inside', $html );
+	}
+
 	public static function data_readers(): array {
 		return array(
 			'visitor'       => array( null, false, false ),
@@ -533,6 +543,15 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 		[ $html, $messages ] = $this->render_with_errors( '<!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph -->' );
 		$this->assertSame( '<aside><p class="wp-block-paragraph">Text</p></aside>', $html );
 		$this->assertCount( 1, $messages );
+
+		// People who can edit see why it is not there.
+		$this->add_component( 'test/client', 'broken' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		[ $html ] = $this->render_with_errors( '<!-- wp:test/client --><!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph --><!-- /wp:test/client -->' );
+		$this->assertStringContainsString( 'test/blocks does not work.', $html );
+		$this->assertStringContainsString( 'The component around "test/client" failed: Broken', $html );
+		$this->assertStringContainsString( '<p class="wp-block-paragraph">Text</p>', $html );
+		$this->assertStringContainsString( 'test/blocks does not work.', $this->get_island()['rows'], 'React has the note too, or it would remove it.' );
 	}
 
 	public function test_a_component_that_needs_the_browser_renders_there() {

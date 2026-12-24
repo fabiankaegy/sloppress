@@ -26,7 +26,7 @@ class Arr extends Obj {
 	 * @param list<mixed> $list
 	 */
 	public function __construct( public array $list = array() ) {
-		$this->proto = Realm::$array ??= Realm::array();
+		$this->proto = Realm::$array ??= Realm::prototype( 'Array' );
 	}
 
 	/** Creates an array that consists of holes. */

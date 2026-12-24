@@ -94,9 +94,7 @@ final class RequestProto extends HasBody {
 			if ( $body->isStream() && null === $options->get( 'duplex' ) ) {
 				Rt::fail( 'TypeError', "A body that is a stream needs the option duplex: 'half'" );
 			}
-			if ( null !== $body->type && null === $request->headers->find( 'content-type' ) ) {
-				$request->headers->append( 'content-type', $body->type );
-			}
+			$request->headers->describe( $body );
 		} elseif ( $source?->body ) {
 			if ( $source->body->isUnusable() ) {
 				Rt::fail( 'TypeError', 'Something already used the body of the request' );
@@ -108,7 +106,7 @@ final class RequestProto extends HasBody {
 	}
 
 	private static function toMethod( string $method ): string {
-		if ( ! preg_match( '/^[!#$%&\'*+\-.^_`|~\da-z]+$/iD', $method ) || in_array( strtoupper( $method ), array( 'CONNECT', 'TRACE', 'TRACK' ), true ) ) {
+		if ( ! preg_match( '/^' . Mime::TOKEN . '$/D', $method ) || in_array( strtoupper( $method ), array( 'CONNECT', 'TRACE', 'TRACK' ), true ) ) {
 			Rt::fail( 'TypeError', "'$method' is not a method for requests" );
 		}
 		$upper = strtoupper( $method );

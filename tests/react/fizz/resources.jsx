@@ -268,6 +268,13 @@ export const transitionImages = () => {
 		</VT>
 	);
 };
+export const imagesWithoutSrcSet = () => (
+	<div>
+		<img src="/a.png" srcSet={ null } />
+		<img src="/b.png" srcSet="0" />
+		<img src="/c.png" srcSet="" />
+	</div>
+);
 export const bootstrapDuplicates = () => ( {
 	node: (
 		<div>

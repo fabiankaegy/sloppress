@@ -4,7 +4,7 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS\Web;
 
-use WordPress\React\JS\{GlobalObj, Obj, Rt};
+use WordPress\React\JS\{Obj, Rt};
 
 /** `EventTarget` */
 final class EventTargetProto extends Type {
@@ -64,7 +64,7 @@ final class EventTargetProto extends Type {
 	}
 
 	public static function dispatchEvent( EventTarget $self, Event $event ): bool {
-		if ( $event->is_dispatching || ! $event->is_initialized ) {
+		if ( $event->is_dispatching ) {
 			Rt::fail( 'InvalidStateError', 'The event is already being dispatched.' );
 		}
 		$event->is_trusted = false;

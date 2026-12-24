@@ -65,14 +65,11 @@ final class Interop {
 			return array_map( self::toPhp( ... ), $value );
 		}
 		if ( $value instanceof Obj ) {
-			if ( $value instanceof Arr ) {
+			if ( $value instanceof Arr || $value instanceof TypedArray && 'Uint8' !== $value->type ) {
 				return array_map( self::toPhp( ... ), $value->items() );
 			}
 			if ( $value instanceof DateObj ) {
 				return $value->toPhp();
-			}
-			if ( $value instanceof TypedArray && 'Uint8' !== $value->type ) {
-				return array_map( self::toPhp( ... ), $value->items() );
 			}
 			if ( $value instanceof TypedArray || $value instanceof Buffer ) {
 				return BlobProto::bytesOf( $value );

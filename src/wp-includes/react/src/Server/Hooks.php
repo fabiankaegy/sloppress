@@ -43,10 +43,6 @@ final class Hooks extends Dispatcher {
 	/** Which `useActionState()` has the result of the form that was submitted. */
 	public int $matching_action = -1;
 
-	/** @var list<Promise>|null */
-	private ?array $thenables   = null;
-	private int $thenable_index = 0;
-
 	public function __construct( private readonly Request $request ) {}
 
 	/**
@@ -94,13 +90,6 @@ final class Hooks extends Dispatcher {
 		}
 	}
 
-	/** Returns the promises that the interrupted component used, for its next attempt. */
-	public function take_thenables(): ?array {
-		$thenables       = $this->thenables;
-		$this->thenables = null;
-		return $thenables;
-	}
-
 	private function check(): void {
 		if ( ! $this->task ) {
 			throw new RenderError( "Invalid hook call. Hooks can only be called inside of the body of a function component. This could happen for one of the following reasons:\n1. You might have mismatching versions of React and the renderer (such as React DOM)\n2. You might be breaking the Rules of Hooks\n3. You might have more than one copy of React in the same app\nSee https://react.dev/link/invalid-hook-call for tips about how to debug and fix this problem." );
@@ -129,9 +118,7 @@ final class Hooks extends Dispatcher {
 			return $usable->value;
 		}
 		if ( $usable instanceof Promise || $usable instanceof Obj && $usable->get( 'then' ) instanceof Func ) {
-			$this->thenables ??= array();
-			$promise           = $this->thenables[ $this->thenable_index++ ] ??= Promise::adopt( $usable );
-			return self::unwrap( $promise );
+			return self::unwrap( $this->thenables[ $this->thenable_index++ ] ??= Promise::adopt( $usable ) );
 		}
 		if ( $usable instanceof Obj && Sym::for( 'react.recoverable' ) === $usable->get( '$$typeof' ) ) {
 			throw self::bailout( $usable );

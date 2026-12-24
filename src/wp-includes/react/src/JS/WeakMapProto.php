@@ -19,7 +19,7 @@ final class WeakMapProto extends Builtin {
 	public const TAG     = 'WeakMap';
 
 	public static function make( Obj $target, mixed $entries = null ): Obj {
-		return MapProto::fill( new WeakMapObj( Rt::targetPrototype( $target, 'WeakMap' ) ), $entries );
+		return self::filled( new WeakMapObj( Rt::targetPrototype( $target, 'WeakMap' ) ), $entries, 'set' );
 	}
 
 	/** Whether PHP can tell when nothing uses the value any more. */

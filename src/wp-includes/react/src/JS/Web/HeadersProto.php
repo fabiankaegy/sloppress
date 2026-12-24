@@ -4,10 +4,12 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS\Web;
 
-use WordPress\React\JS\{Arr, Gen, Nil, Obj, Rt};
+use WordPress\React\JS\{Arr, Nil, Obj, Rt};
 
 /** `Headers` */
 final class HeadersProto extends Type {
+	use Entries;
+
 	public const TAG     = 'Headers';
 	public const METHODS = array(
 		'append'       => 2,
@@ -75,38 +77,8 @@ final class HeadersProto extends Type {
 		$self->put( $name, $value );
 	}
 
-	public static function forEach( Headers $self, mixed ...$arguments ): void {
-		self::need( $arguments, 1 );
-		if ( ! Rt::callable( $arguments[0] ) ) {
-			Rt::fail( 'TypeError', 'The callback has to be a function' );
-		}
-		// They can change meanwhile.
-		for ( $index = 0; $entry = $self->sorted()[ $index ] ?? null; $index++ ) {
-			Rt::call( $arguments[0], $arguments[1] ?? null, $entry[1], $entry[0], $self );
-		}
-	}
-
-	/** @param \Closure(array{0: string, 1: string}): mixed $pick */
-	private static function iterator( Headers $self, \Closure $pick ): Gen {
-		return Gen::native(
-			'Headers Iterator',
-			static function () use ( $self, $pick ): \Generator {
-				for ( $index = 0; $entry = $self->sorted()[ $index ] ?? null; $index++ ) {
-					yield $pick( $entry );
-				}
-			}
-		);
-	}
-
-	public static function entries( Headers $self ): Gen {
-		return self::iterator( $self, static fn ( array $entry ): Arr => new Arr( $entry ) );
-	}
-
-	public static function keys( Headers $self ): Gen {
-		return self::iterator( $self, static fn ( array $entry ): string => $entry[0] );
-	}
-
-	public static function values( Headers $self ): Gen {
-		return self::iterator( $self, static fn ( array $entry ): string => $entry[1] );
+	/** @return list<array{0: string, 1: string}> */
+	private static function current( Headers $self ): array {
+		return $self->sorted();
 	}
 }

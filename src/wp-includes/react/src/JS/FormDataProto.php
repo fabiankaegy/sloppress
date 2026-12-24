@@ -6,6 +6,8 @@ namespace WordPress\React\JS;
 
 /** `FormData` */
 final class FormDataProto extends Web\Type {
+	use Web\Entries;
+
 	public const METHODS = array(
 		'append'  => 2,
 		'delete'  => 1,
@@ -57,38 +59,12 @@ final class FormDataProto extends Web\Type {
 		return null !== $self->first( Rt::str( $name ) );
 	}
 
-	/** Replaces the first entry with this name, and removes the others. */
 	public static function set( FormData $self, mixed $name = null, mixed $value = null, mixed $file_name = null ): void {
-		$name    = Rt::str( $name );
-		$value   = self::value( $value, $file_name );
-		$entries = array();
-		$is_set  = false;
-		foreach ( $self->entries as $entry ) {
-			if ( $entry[0] !== $name ) {
-				$entries[] = $entry;
-			} elseif ( ! $is_set ) {
-				$entries[] = array( $name, $value );
-				$is_set    = true;
-			}
-		}
-		$self->entries = $is_set ? $entries : array( ...$entries, array( $name, $value ) );
+		$self->entries = self::replaced( $self->entries, Rt::str( $name ), self::value( $value, $file_name ) );
 	}
 
-	public static function forEach( FormData $self, mixed $callback = null, mixed $context = null ): void {
-		foreach ( $self->entries as [ $name, $value ] ) {
-			Rt::call( $callback, $context, $value, $name, $self );
-		}
-	}
-
-	public static function entries( FormData $self ): Gen {
-		return Gen::native( 'FormData Iterator', static fn () => yield from array_map( static fn ( array $entry ): Arr => new Arr( $entry ), $self->entries ) );
-	}
-
-	public static function keys( FormData $self ): Gen {
-		return Gen::native( 'FormData Iterator', static fn () => yield from array_column( $self->entries, 0 ) );
-	}
-
-	public static function values( FormData $self ): Gen {
-		return Gen::native( 'FormData Iterator', static fn () => yield from array_column( $self->entries, 1 ) );
+	/** @return list<array{0: string, 1: mixed}> */
+	private static function current( FormData $self ): array {
+		return $self->entries;
 	}
 }

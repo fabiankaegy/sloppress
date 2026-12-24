@@ -7,7 +7,7 @@ namespace WordPress\React\Compiled;
 use WordPress\React\{Element, Modules};
 use WordPress\React\JS\{Accessor, Arr, ArrayProto, AsyncGen, BigInt, Func, Gen, Json, MathApi, Nil, NumberProto, Obj, ObjectApi, Promise, Realm, RegExp, Rt, StringProto, Sym};
 
-final class Module_4ca4d8fcdbf11637 {
+final class Module_4c1c8ac96c7a0b6a {
 	public static $x = null;
 	public static $ReadableStreamDefaultReader = null;
 	public static $Ne = null;
@@ -337,7 +337,6 @@ final class Module_4ca4d8fcdbf11637 {
 	public static $Wi = null;
 	public static $S_ = null;
 	public static $Gi = null;
-	public static $cancel = null;
 	public static $getReader = null;
 	public static $split = null;
 	public static $next = null;
@@ -348,7 +347,6 @@ final class Module_4ca4d8fcdbf11637 {
 	public static $create = null;
 	public static $drain = null;
 	public static $tee = null;
-	public static $stop = null;
 	public static $take = null;
 
 	public static function init(): Obj {
@@ -2278,7 +2276,7 @@ final class Module_4ca4d8fcdbf11637 {
 		if ( ( ( Rt::loose( Rt::typeof( Rt::get( Realm::read( 'Symbol' ), 'toStringTag' ) ), 'symbol' ) ) ) ) {
 			ObjectApi::defineProperty( null, Rt::get( self::$TransformStreamDefaultController, 'prototype' ), Rt::get( Realm::read( 'Symbol' ), 'toStringTag' ), new Obj( array( 'value' => 'TransformStreamDefaultController', 'configurable' => ! Rt::truthy( 0 ) ) ) );
 		}
-		[ self::$cancel, self::$getReader, self::$split ] = Rt::pick( Rt::get( self::$ReadableStream, 'prototype' ), array( 'cancel', 'getReader', 'tee' ) );
+		[ self::$getReader, self::$split ] = Rt::pick( Rt::get( self::$ReadableStream, 'prototype' ), array( 'getReader', 'tee' ) );
 		$_118 = Rt::pattern( ObjectApi::getPrototypeOf( null, Rt::methodOf( self::$getReader, 'call' )( self::$getReader, Rt::construct( self::$ReadableStream ) ) ) );
 		self::$next = Rt::get( $_118, 'read' );
 		self::$call = Rt::get( Realm::read( 'Reflect' ), 'apply' );
@@ -2424,9 +2422,8 @@ final class Module_4ca4d8fcdbf11637 {
 		} )();
 		self::describe( null, self::$DecompressionStream, 'readable', 'writable' );
 		self::$tee = new Func( self::tee( ... ), 'tee', 1, true );
-		self::$stop = new Func( self::stop( ... ), 'stop', 1, true );
 		self::$take = new Func( self::take( ... ), 'take', 1, true );
-		return new Obj( array( 'ByteLengthQueuingStrategy' => self::$ByteLengthQueuingStrategy, 'CompressionStream' => self::$CompressionStream, 'CountQueuingStrategy' => self::$CountQueuingStrategy, 'DecompressionStream' => self::$DecompressionStream, 'ReadableByteStreamController' => self::$ReadableByteStreamController, 'ReadableStream' => self::$ReadableStream, 'ReadableStreamBYOBReader' => self::$ReadableStreamBYOBReader, 'ReadableStreamBYOBRequest' => self::$ReadableStreamBYOBRequest, 'ReadableStreamDefaultController' => self::$ReadableStreamDefaultController, 'ReadableStreamDefaultReader' => self::$ReadableStreamDefaultReader, 'TextDecoderStream' => self::$TextDecoderStream, 'TextEncoderStream' => self::$TextEncoderStream, 'TransformStream' => self::$TransformStream, 'TransformStreamDefaultController' => self::$TransformStreamDefaultController, 'WritableStream' => self::$WritableStream, 'WritableStreamDefaultController' => self::$WritableStreamDefaultController, 'WritableStreamDefaultWriter' => self::$WritableStreamDefaultWriter, 'create' => self::$create, 'drain' => self::$drain, 'stop' => self::$stop, 'take' => self::$take, 'tee' => self::$tee ) );
+		return new Obj( array( 'ByteLengthQueuingStrategy' => self::$ByteLengthQueuingStrategy, 'CompressionStream' => self::$CompressionStream, 'CountQueuingStrategy' => self::$CountQueuingStrategy, 'DecompressionStream' => self::$DecompressionStream, 'ReadableByteStreamController' => self::$ReadableByteStreamController, 'ReadableStream' => self::$ReadableStream, 'ReadableStreamBYOBReader' => self::$ReadableStreamBYOBReader, 'ReadableStreamBYOBRequest' => self::$ReadableStreamBYOBRequest, 'ReadableStreamDefaultController' => self::$ReadableStreamDefaultController, 'ReadableStreamDefaultReader' => self::$ReadableStreamDefaultReader, 'TextDecoderStream' => self::$TextDecoderStream, 'TextEncoderStream' => self::$TextEncoderStream, 'TransformStream' => self::$TransformStream, 'TransformStreamDefaultController' => self::$TransformStreamDefaultController, 'WritableStream' => self::$WritableStream, 'WritableStreamDefaultController' => self::$WritableStreamDefaultController, 'WritableStreamDefaultWriter' => self::$WritableStreamDefaultWriter, 'create' => self::$create, 'drain' => self::$drain, 'take' => self::$take, 'tee' => self::$tee ) );
 	}
 
 	public static function e( $_this = null ) {
@@ -5194,7 +5191,7 @@ final class Module_4ca4d8fcdbf11637 {
 		$members = new Arr( $members );
 		$_82 = Rt::pattern( $constructor );
 		$prototype = Rt::get( $_82, 'prototype' );
-		foreach ( Rt::each( $members ) as $member ) {
+		foreach ( Rt::iterate( $members ) as $member ) {
 			ObjectApi::defineProperty( null, $prototype, $member, new Obj( array( 'enumerable' => ! Rt::truthy( 0 ) ) ) );
 		}
 		ObjectApi::defineProperty( null, $prototype, Rt::get( Realm::read( 'Symbol' ), 'toStringTag' ), new Obj( array( 'value' => Rt::get( $constructor, 'name' ), 'configurable' => ! Rt::truthy( 0 ) ) ) );
@@ -5206,16 +5203,17 @@ final class Module_4ca4d8fcdbf11637 {
 			return ( ( Rt::truthy( $_83 = Rt::get( $bytes, 'length' ) ) ) ? Rt::methodOf( $controller, 'enqueue' )( $controller, $bytes ) : $_83 );
 		}, 'enqueue', 2, true );
 		return Rt::construct( self::$TransformStream, array( new Obj( array(
-			'transform' => new Func( static function ( $_ = null, $chunk = null, $controller_2 = null ) use ( $enqueue, $codec ) {
-				return ( $enqueue instanceof Func ? $enqueue->call : Rt::callee( $enqueue ) )( null, Rt::call( Modules::get( 'wordpress:codec' )->get( 'add' ), null, $codec, $chunk ), $controller_2 );
-			}, 'transform', 2, true ),
+			'transform' => new Func( static function ( $_this = null, $chunk = null, $controller_2 = null ) use ( $enqueue, $codec ) {
+				( $enqueue instanceof Func ? $enqueue->call : Rt::callee( $enqueue ) )( null, Rt::call( Modules::get( 'wordpress:codec' )->get( 'add' ), null, $codec, $chunk ), $controller_2 );
+				Rt::call( Modules::get( 'wordpress:codec' )->get( 'check' ), null, $codec );
+			}, 'transform', 2 ),
 			'flush' => new Func( static function ( $_ = null, $controller_3 = null ) use ( $enqueue, $codec ) {
 				return ( $enqueue instanceof Func ? $enqueue->call : Rt::callee( $enqueue ) )( null, Rt::call( Modules::get( 'wordpress:codec' )->get( 'end' ), null, $codec ), $controller_3 );
 			}, 'flush', 1, true ),
 		) ) ) );
 	}
 
-	public static function create( $_this = null, $pull = null, $stop_2 = null ) {
+	public static function create( $_this = null, $pull = null, $stop = null ) {
 		return Rt::construct( self::$ReadableStream, array( new Obj( array(
 			'type' => 'bytes',
 			'pull' => new Func( static function ( $_ = null, $controller_4 = null ) use ( $pull ) {
@@ -5228,7 +5226,7 @@ final class Module_4ca4d8fcdbf11637 {
 					}
 				}, '', 1, true ) );
 			}, 'pull', 1, true ),
-			'cancel' => $stop_2,
+			'cancel' => $stop,
 		) ) ) );
 	}
 
@@ -5272,14 +5270,10 @@ final class Module_4ca4d8fcdbf11637 {
 		return ( self::$call instanceof Func ? self::$call->call : Rt::callee( self::$call ) )( null, self::$split, $stream_2, new Arr() );
 	}
 
-	public static function stop( $_ = null, $stream_3 = null ) {
-		return ( self::$call instanceof Func ? self::$call->call : Rt::callee( self::$call ) )( null, self::$cancel, $stream_3, new Arr() );
-	}
-
-	public static function take( $_ = null, $stream_4 = null ) {
-		return Rt::methodOf( $stream_4, 'pipeThrough' )( $stream_4, Rt::construct( self::$TransformStream ) );
+	public static function take( $_ = null, $stream_3 = null ) {
+		return Rt::methodOf( $stream_3, 'pipeThrough' )( $stream_3, Rt::construct( self::$TransformStream ) );
 	}
 
 }
 
-return Module_4ca4d8fcdbf11637::init();
+return Module_4c1c8ac96c7a0b6a::init();

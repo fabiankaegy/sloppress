@@ -296,7 +296,7 @@ final class IteratorProto extends Builtin {
 		);
 	}
 
-	/** `Iterator.zip()`, for the usual case that all iterators have the same length or the shortest one decides. */
+	/** `Iterator.zip()` */
 	public static function zip( mixed $self, mixed $iterables = null, mixed $options = null ): Gen {
 		$mode      = $options instanceof Obj ? $options->get( 'mode' ) ?? 'shortest' : 'shortest';
 		$iterators = array_map( static fn ( mixed $value ): Obj => self::flattenable( $value, false ), Rt::list( $iterables ) );

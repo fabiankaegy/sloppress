@@ -34,27 +34,7 @@ final class SetProto extends Builtin {
 	}
 
 	public static function make( Obj $target, mixed $values = null ): SetObj {
-		return self::fill( new SetObj( Rt::targetPrototype( $target, 'Set' ) ), $values );
-	}
-
-	/** Adds values with the `add()` method, which a subclass can replace. */
-	public static function fill( Obj $set, mixed $values ): Obj {
-		if ( null === $values || Nil::Null === $values ) {
-			return $set;
-		}
-		$add = $set->get( 'add' );
-		if ( ! Rt::callable( $add ) ) {
-			Rt::fail( 'TypeError', "'add' returned for property 'add' of object is not a function" );
-		}
-		$items = Rt::iterate( $values );
-		foreach ( $items as $value ) {
-			try {
-				Rt::call( $add, $set, $value );
-			} catch ( \Throwable $error ) {
-				Rt::abort( $items, $error );
-			}
-		}
-		return $set;
+		return self::filled( new SetObj( Rt::targetPrototype( $target, 'Set' ) ), $values, 'add' );
 	}
 
 	public static function size( SetObj $self ): int {

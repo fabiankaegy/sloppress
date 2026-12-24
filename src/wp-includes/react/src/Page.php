@@ -69,14 +69,8 @@ final class Page {
 	/** @var array<string, bool> Tags for `<head>`, and whether they still have to be printed. */
 	private static array $head = array();
 
-	/** Sets what does not depend on an app. */
+	/** Sets the time zone and the language, which can change during a request, for example with `switch_to_locale()`. */
 	public static function init(): void {
-		static $is_ready = false;
-		if ( ! $is_ready ) {
-			$is_ready = true;
-			Modules::register( '@wordpress/i18n', Api\I18n::exports( ... ) );
-		}
-		// These can change during a request, for example with `switch_to_locale()`.
 		DateObj::setTimezone( wp_timezone() );
 		Intl::setLocale( determine_locale() );
 	}

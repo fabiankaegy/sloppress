@@ -32,7 +32,7 @@ final class Promise extends Obj {
 	private static ?\WeakMap $fibers = null;
 
 	public function __construct( ?Obj $proto = null ) {
-		parent::__construct( array(), $proto ?? Realm::$promise ??= Realm::promise() );
+		parent::__construct( array(), $proto ?? Realm::$promise ??= Realm::prototype( 'Promise' ) );
 	}
 
 	public function className(): string {

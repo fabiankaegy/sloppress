@@ -161,3 +161,109 @@ function own( me = () => typeof me ) {
 	return me();
 }
 console.log( ...later(), ...later( { value: 5 } ), own() );
+
+// Loops over something that functions change.
+{
+	const seen = [];
+	const queue = [ 1 ];
+	const visit = ( n ) => {
+		seen.push( n );
+		if ( n < 4 ) {
+			queue.push( n + 1 );
+		}
+	};
+	for ( const n of queue ) {
+		visit( n );
+	}
+	const object = { a: 1, b: 2, c: 3 };
+	for ( const key in object ) {
+		seen.push( key );
+		delete object.b;
+	}
+	for ( const index in '' ) {
+		seen.push( 'never', index );
+	}
+	for ( const index in 'ab' ) {
+		seen.push( index );
+	}
+	console.log( seen.join() );
+}
+
+// These only assign when they have to.
+{
+	const log = [];
+	const frozen = Object.freeze( { a: 1, zero: 0 } );
+	const accessor = {
+		get a() {
+			log.push( 'get' );
+			return 1;
+		},
+		set b( value ) {
+			log.push( value );
+		},
+		get b() {
+			return null;
+		},
+	};
+	const key = () => log.push( 'key' ) && 'b';
+	console.log( ( frozen.a ??= 2 ), ( frozen.a ||= 2 ), ( frozen.zero &&= 2 ), ( accessor.a ||= 2 ), ( accessor[ key() ] ??= 3 ), log.join() );
+	class Base {
+		count = 0;
+	}
+	class Counter extends Base {
+		#hits = 0;
+		hit() {
+			this.#hits ||= 5;
+			this.#hits &&= this.#hits + 1;
+			super.count ??= 7;
+			return [ this.#hits, this.count ];
+		}
+	}
+	console.log( new Counter().hit().join() );
+	const named = {};
+	named.make ??= () => 1;
+	console.log( named.make() );
+}
+
+// `delete`
+{
+	const object = { a: { b: 1, c: 2 }, list: [ 1, 2 ] };
+	const missing = null;
+	const log = [];
+	console.log( delete object?.a.b, delete object.a?.[ 'c' ], delete missing?.x.y, JSON.stringify( object ) );
+	console.log( delete log.push( 1 ), log.length );
+	try {
+		console.log( delete missing.x );
+	} catch ( error ) {
+		console.log( error.name );
+	}
+}
+
+// Native functions that objects inherit, dates without a number, large numbers and proxies.
+console.log( Object.hasOwnProperty( 'keys' ), Math.toString(), JSON.hasOwnProperty( 'nothing' ), Object.groupBy( [ 1, 2, 3 ], ( n ) => ( n % 2 ? 'odd' : 'even' ) ).odd.join() );
+console.log( [ '', 'tomorrow', 'x', 'now' ].map( ( text ) => new Date( text ).getTime() ).join(), Date.parse( 'monday' ) );
+console.log( Number( '0x20000000000001' ), Number( '0b11' ), Number( '0o17' ) );
+console.log( JSON.stringify( { list: new Proxy( [ 1, undefined, [ 2 ] ], {} ), object: new Proxy( { a: 1 }, {} ) } ) );
+{
+	let reads = 0;
+	const source = {
+		get a() {
+			reads++;
+			return 1;
+		},
+		b: 2,
+		[ Symbol.for( 'c' ) ]: 3,
+	};
+	const { a, ...rest } = source;
+	const { b, ...plain } = { b: 1, c: 2, d: 3 };
+	console.log( a, reads, rest.b, rest[ Symbol.for( 'c' ) ], b, JSON.stringify( plain ) );
+}
+for ( const make of [ () => new Map( [ 1 ] ), () => new Set( 1 ), () => new WeakMap( [ [ 1, 2 ] ] ), () => new WeakSet( [ 'x' ] ), () => 'a'.matchAll( /a/ ), () => new Int8Array( 2 ).sort( 1 ) ] ) {
+	try {
+		make();
+		console.log( 'ok' );
+	} catch ( error ) {
+		console.log( error.name );
+	}
+}
+console.log( new Map( [ [ 1, 2 ] ] ).get( 1 ), new Set( 'aab' ).size, 'x1y2'.match( /\d/ )[ 0 ], [ ...'x1y2'.matchAll( /\d/g ) ].join(), 'x1'.search( '1' ), new Int8Array( [ 3, 1, 2 ] ).toSorted( ( x, y ) => y - x ).join() );

@@ -1,7 +1,7 @@
 /**
  * Compares the React server renderer in PHP with React itself.
  *
- *     npm run test:react [-- language fetch modules fizz flight reply]
+ *     npm run test:react [-- language fetch web modules fizz flight build reply]
  *
  * The same code runs in Node.js with the packages of React, and as PHP that the compiler makes of it.
  * Delays in the cases are five times as long, so that a busy computer does not change their order.
@@ -56,6 +56,11 @@ function compare( name, expected, actual ) {
 	}
 	const excerpt = ( text ) => JSON.stringify( text?.slice( Math.max( 0, index - 80 ), index + 200 ) );
 	problems.push( `${ name } is different at ${ index }\n  React: ${ excerpt( expected ) }\n  PHP:   ${ excerpt( actual ) }` );
+}
+
+function compareLines( name, expected, actual ) {
+	const lines = actual.split( '\n' );
+	expected.split( '\n' ).forEach( ( line, index ) => compare( `${ name } line ${ index + 1 }`, line, lines[ index ] ) );
 }
 
 /** Runs a script, and returns its output. Its errors are problems. */
@@ -129,9 +134,7 @@ const suites = {
 		await Promise.all(
 			fixtures( 'language' ).map( async ( file ) => {
 				const files = await build( file );
-				const [ expected, actual ] = await Promise.all( [ run( [ process.execPath ], files.js ), phpHost( 'language.php', files.php ) ] );
-				const lines = actual.split( '\n' );
-				expected.split( '\n' ).forEach( ( line, index ) => compare( `${ file } line ${ index + 1 }`, line, lines[ index ] ) );
+				compareLines( file, ...( await Promise.all( [ run( [ process.execPath ], files.js ), phpHost( 'language.php', files.php ) ] ) ) );
 			} )
 		);
 	},
@@ -142,8 +145,7 @@ const suites = {
 		const files = await build( 'fetch/cases.mjs', { PORT: String( port ) } );
 		const [ expected, actual ] = await Promise.all( [ run( [ process.execPath ], files.js ), phpHost( 'language.php', files.php ) ] );
 		stop();
-		const lines = actual.split( '\n' );
-		expected.split( '\n' ).forEach( ( line, index ) => compare( `fetch line ${ index + 1 }`, line, lines[ index ] ) );
+		compareLines( 'fetch', expected, actual );
 	},
 
 	/** Whether the compiled streams are from the current compiler and polyfill. */
@@ -225,9 +227,13 @@ const suites = {
 		};
 		const button = { scripts: [ 'wp-components' ], styles: [ 'wp-components' ], texts: [] };
 		const counter = { scripts: [ 'react', 'react-jsx-runtime', 'wp-i18n' ], styles: [], texts: [ 'Add', 'Later' ] };
-		const [ separate, returned, styled ] = await Promise.all( [ needs( 'separate' ), needs( 'returned' ), needs( 'styled' ) ] );
+		const [ separate, returned, styled, order ] = await Promise.all( [ needs( 'separate' ), needs( 'returned' ), needs( 'styled' ), needs( 'order' ) ] );
 		compare( 'build/separate', JSON.stringify( { styles: [], css: '', rtl: '', button, counter } ), JSON.stringify( separate ) );
 		compare( 'build/returned', JSON.stringify( { styles: [], css: '', rtl: '', counter } ), JSON.stringify( returned ) );
+		const refused = await buildApp( { entry: path.join( here, 'build/same.jsx' ), out: path.join( out, 'build-same' ), name: 'test/same' } ).catch( ( { message } ) => message );
+		compare( 'build/same', 'same/part.js and same/part.jsx need names that are more different, because both would be test/same/same/part.', refused );
+		// The last import wins, even if its file loads first.
+		compare( 'build/order', 'red blue', order.css.match( /red|blue/g ).join( ' ' ) );
 		// WordPress does not have the styles of this package.
 		compare( 'build/styled', 'true', String( styled.css.includes( '.interface-' ) && ! styled.styled.styles.includes( 'wp-interface' ) ) );
 		compare( 'build/styled css', '.styled{margin-left:1px;padding-left:2px}', styled.css.slice( styled.css.indexOf( '.styled{' ) ) );

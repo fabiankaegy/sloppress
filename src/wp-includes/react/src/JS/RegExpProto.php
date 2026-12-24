@@ -96,12 +96,6 @@ final class RegExpProto extends Builtin {
 		return $flags;
 	}
 
-	/** Makes a new object, of the class that `Symbol.species` names. */
-	private static function species( Obj $self, string $flags ): Obj {
-		$constructor = Rt::species( $self, 'RegExp' );
-		return Rt::construct( $constructor, array( $self, $flags ) );
-	}
-
 	/** Runs the `exec()` of the object, or the one that all regular expressions have. */
 	private static function run( Obj $self, string $subject ): Obj|Nil {
 		$exec = $self->get( 'exec' );
@@ -179,7 +173,7 @@ final class RegExpProto extends Builtin {
 		$self    = self::object( $self );
 		$subject = Rt::str( $subject );
 		$flags   = Rt::str( $self->get( 'flags' ) );
-		$matcher = self::species( $self, $flags );
+		$matcher = Rt::construct( Rt::species( $self, 'RegExp' ), array( $self, $flags ) );
 		$matcher->set( 'lastIndex', Rt::length( $self->get( 'lastIndex' ) ) );
 		$unicode = str_contains( $flags, 'u' ) || str_contains( $flags, 'v' );
 		$global  = str_contains( $flags, 'g' );

@@ -34,9 +34,6 @@ final class Slots {
 	/** Props that work differently than the attribute with the same name. */
 	private const VALUES = array( 'value', 'checked', 'defaultValue', 'defaultChecked' );
 
-	/** React can move these elements to `<head>`. */
-	private const HOISTED = array( 'link', 'meta', 'noscript', 'script', 'style', 'template', 'title' );
-
 	/** What these elements contain is not only HTML. */
 	private const TEXTS = array( 'listing', 'option', 'pre', 'style', 'textarea', 'title' );
 
@@ -162,7 +159,7 @@ final class Slots {
 		if ( ! is_string( $type ) ) {
 			return self::component( $element, $format );
 		}
-		if ( FormatContext::SVG !== $format->mode && in_array( $type, self::HOISTED, true ) ) {
+		if ( FormatContext::SVG !== $format->mode && in_array( $type, Html::SPECIAL, true ) ) {
 			return self::add( $element, '', '' );
 		}
 

@@ -113,7 +113,6 @@ final class Request {
 	/**
 	 * @param array{
 	 *     identifierPrefix?: string,
-	 *     namespaceURI?: string,
 	 *     nonce?: string|array{script?: string, style?: string},
 	 *     bootstrapScriptContent?: string,
 	 *     bootstrapScripts?: list<string|array>,
@@ -141,13 +140,7 @@ final class Request {
 		$this->resources  = new Resources( $this, $options['nonce'] ?? null, $options['importMap'] ?? null );
 		$this->resources->bootstrap( $options['bootstrapScriptContent'] ?? null, $options['bootstrapScripts'] ?? array(), $options['bootstrapModules'] ?? array() );
 
-		$format  = new FormatContext(
-			match ( $options['namespaceURI'] ?? '' ) {
-				'http://www.w3.org/2000/svg' => FormatContext::SVG,
-				'http://www.w3.org/1998/Math/MathML' => FormatContext::MATHML,
-				default => FormatContext::ROOT,
-			}
-		);
+		$format  = new FormatContext( FormatContext::ROOT );
 		$segment = new Segment( 0, null, $format );
 
 		$segment->parent_flushed = true;
@@ -228,11 +221,11 @@ final class Request {
 	}
 
 	/** Leaves everything that is not ready to the browser. */
-	public function abort( ?\Throwable $reason = null ): void {
+	public function abort( \Throwable $reason ): void {
 		if ( $this->is_aborted || $this->status >= self::FAILED ) {
 			return;
 		}
-		$this->abort_tasks( $reason ?? new RenderError( 'The render was aborted by the server without a reason.' ) );
+		$this->abort_tasks( $reason );
 		Loop::immediate( $this->finish_abort( ... ) );
 	}
 
@@ -545,7 +538,7 @@ final class Request {
 		$digest = $this->log( $error, $task->stack );
 		--$boundary->pending_tasks;
 		$this->fail_boundary( $boundary, $digest );
-		if ( 0 === $this->pending_tasks ) {
+		if ( 0 === $this->pending_root_tasks && $boundary->content_preamble || 0 === $this->pending_tasks ) {
 			$this->prepare_head();
 		}
 	}
@@ -559,9 +552,6 @@ final class Request {
 		$boundary->digest = $digest;
 		if ( $boundary->parent_flushed ) {
 			$this->failed_boundaries[] = $boundary;
-		}
-		if ( 0 === $this->pending_root_tasks && $boundary->content_preamble ) {
-			$this->prepare_head();
 		}
 	}
 
@@ -589,11 +579,7 @@ final class Request {
 			return;
 		}
 		if ( Boundary::CLIENT !== $boundary->status ) {
-			$boundary->status = Boundary::CLIENT;
-			$boundary->digest = $this->log( $this->error, $task->stack );
-			if ( $boundary->parent_flushed ) {
-				$this->failed_boundaries[] = $boundary;
-			}
+			$this->fail_boundary( $boundary, $this->log( $this->error, $task->stack ) );
 		}
 		--$boundary->pending_tasks;
 		foreach ( $boundary->fallback_tasks as $fallback ) {
@@ -861,31 +847,21 @@ final class Request {
 		$hooks  = $this->hooks;
 		$result = $hooks->render( $task, $key_path, $component, $props, $second );
 		$this->check_abort();
-		$has_ids = $hooks->ids > 0;
-		if ( $hooks->actions && $this->form_state ) {
-			for ( $index = 0; $index < $hooks->actions; $index++ ) {
-				$task->segment->html .= $index === $hooks->matching_action ? '<!--F!-->' : '<!--F-->';
-			}
-			$previous       = $task->key_path;
-			$task->key_path = $key_path;
-			$tree           = $task->tree;
-			$task->tree     = $has_ids ? new TreeContext( $tree, 1, 0 ) : $tree;
-			$this->render( $task, $result );
-			$task->tree     = $tree;
-			$task->key_path = $previous;
+		$actions = $this->form_state ? $hooks->actions : 0;
+		if ( ! $actions && ! $hooks->ids ) {
+			$this->within( $task, $key_path, $result );
 			return;
 		}
-		if ( $has_ids ) {
-			$previous       = $task->key_path;
-			$tree           = $task->tree;
-			$task->key_path = $key_path;
-			$task->tree     = new TreeContext( $tree, 1, 0 );
-			$this->render( $task, $result );
-			$task->tree     = $tree;
-			$task->key_path = $previous;
-			return;
+		for ( $index = 0; $index < $actions; $index++ ) {
+			$task->segment->html .= $index === $hooks->matching_action ? '<!--F!-->' : '<!--F-->';
 		}
-		$this->within( $task, $key_path, $result );
+		$previous       = $task->key_path;
+		$tree           = $task->tree;
+		$task->key_path = $key_path;
+		$task->tree     = $hooks->ids ? new TreeContext( $tree, 1, 0 ) : $tree;
+		$this->render( $task, $result );
+		$task->tree     = $tree;
+		$task->key_path = $previous;
 	}
 
 	/** @param array<int|string, mixed> $props */
@@ -1140,9 +1116,10 @@ final class Request {
 		$this->flush_completed();
 
 		$this->is_partial = true;
-		foreach ( $this->partial_boundaries as $boundary ) {
-			$this->flushed = $boundary->size;
-			$this->flush_segments( $boundary );
+		// Writing one can add others.
+		for ( $index = 0; $index < count( $this->partial_boundaries ); $index++ ) {
+			$this->flushed = $this->partial_boundaries[ $index ]->size;
+			$this->flush_segments( $this->partial_boundaries[ $index ] );
 		}
 		$this->partial_boundaries = array();
 		$this->is_partial         = false;
@@ -1161,11 +1138,10 @@ final class Request {
 		$has_head      = null !== $preamble->html || null !== $preamble->head;
 		$this->flushed = $this->size;
 		$this->output .= $preamble->html . ( $preamble->head ?? ( $has_head ? '<head>' : '' ) );
-		$head          = $resources->take_head() . $resources->hoistable;
+		$head          = $resources->take_head();
 		if ( ! $has_head ) {
 			$this->instructions |= self::SENT_SHELL_ID;
 		}
-		$resources->hoistable = '';
 		$this->write_head( $head );
 		foreach ( $this->head as $segments ) {
 			foreach ( $segments as $segment ) {

@@ -85,7 +85,7 @@ final class Loop {
 	 *
 	 * @return bool Whether the condition is true.
 	 */
-	public static function run( ?\Closure $until = null, float $deadline = INF ): bool {
+	public static function run( ?\Closure $until = null ): bool {
 		while ( true ) {
 			self::drain();
 			if ( $until && $until() ) {
@@ -95,12 +95,12 @@ final class Loop {
 				( array_shift( self::$immediates ) )();
 				continue;
 			}
-			if ( ! self::$timers && ! self::$transfers || microtime( true ) >= $deadline ) {
+			if ( ! self::$timers && ! self::$transfers ) {
 				return ! $until;
 			}
 
 			$next = self::$timers ? min( array_column( self::$timers, 0 ) ) : INF;
-			$wait = max( 0.0, min( $next - microtime( true ), $deadline - microtime( true ), 1.0 ) );
+			$wait = max( 0.0, min( $next - microtime( true ), 1.0 ) );
 			if ( self::$transfers ) {
 				self::poll( $wait );
 			} elseif ( $wait > 0 ) {
@@ -145,17 +145,5 @@ final class Loop {
 			}
 			curl_multi_remove_handle( self::$curl, $handle );
 		}
-	}
-
-	/** Forgets everything, for tests and for servers that handle several requests in one process. */
-	public static function reset(): void {
-		foreach ( self::$transfers as [ $handle ] ) {
-			curl_multi_remove_handle( self::$curl, $handle );
-		}
-		self::$jobs       = array();
-		self::$next_job   = 0;
-		self::$immediates = array();
-		self::$timers     = array();
-		self::$transfers  = array();
 	}
 }

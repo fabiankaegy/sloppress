@@ -46,10 +46,9 @@ const NATIVE_MODULES = {
 /** Hooks that never call their function on the server, and the position of the function. */
 const EFFECTS = { __proto__: null, useEffect: 0, useImperativeHandle: 1, useInsertionEffect: 0, useLayoutEffect: 0 };
 
-const STRING_METHODS = new Set( 'charAt concat join padEnd padStart repeat replace replaceAll slice substr substring toFixed toLowerCase toString toUpperCase trim trimEnd trimStart'.split( ' ' ) );
-STRING_METHODS.delete( 'concat' );
-STRING_METHODS.delete( 'slice' );
-const BOOLEAN_METHODS = new Set( [ 'endsWith', 'every', 'hasOwnProperty', 'includes', 'some', 'startsWith', 'test' ] );
+const STRING_METHODS = new Set( 'charAt concat padEnd padStart repeat replace replaceAll slice substr substring toLowerCase toString toUpperCase trim trimEnd trimStart'.split( ' ' ) );
+const BOOLEAN_METHODS = new Set( [ 'endsWith', 'hasOwnProperty', 'includes', 'startsWith' ] );
+const JSX_MODULES = [ 'react/jsx-runtime', 'react/jsx-dev-runtime' ];
 
 const COMPARISONS = { '<': 'lt', '>': 'gt', '<=': 'le', '>=': 'ge' };
 const ARITHMETIC = { '-': 'sub', '*': 'mul', '/': 'div', '%': 'mod', '**': 'pow' };
@@ -136,14 +135,13 @@ class Compiler {
 	 * @param {Object} options.links The compiled files that it imports, by the source of the import: the name of the `file`, and
 	 *                               its `exports`, which is `exported` of its compiler. Without them, the names are read when they are used.
 	 */
-	constructor( source, { name = 'module', jsxModules = [ 'react/jsx-runtime', 'react/jsx-dev-runtime' ], links = {} } = {} ) {
+	constructor( source, { name = 'module', links = {} } = {} ) {
 		this.source = source;
 		this.links = links;
 		this.className = `Module_${ createHash( 'sha256' ).update( name ).update( source ).digest( 'hex' ).slice( 0, 16 ) }`;
 		/** How other files get the exports. */
 		this.exported = {};
 		this.name = name;
-		this.jsxModules = jsxModules;
 		this.usedNames = new Set( [ '_', ...Object.values( INTERNAL_NAMES ) ] );
 		this.usedMethods = new Set( RESERVED_METHODS );
 		this.methods = [];
@@ -279,7 +277,7 @@ return ${ className }::init();
 		if ( ! binding.php ) {
 			if ( INTERNAL_NAMES[ binding.name ] && binding.kind === 'internal' ) {
 				binding.php = INTERNAL_NAMES[ binding.name ];
-				if ( binding.name.startsWith( '%' ) || binding.name !== 'this' ) {
+				if ( binding.name !== 'this' ) {
 					// Classes can be nested, and an arrow function can use the outer one.
 					binding.php = this.unique( binding.php + '_', this.usedNames );
 				}
@@ -343,7 +341,7 @@ return ${ className }::init();
 			case 'ClassExpression':
 				return 'function';
 			case 'UnaryExpression':
-				return { '!': 'boolean', typeof: 'string', void: 'undefined', delete: 'boolean' }[ node.operator ] ?? ( [ 'number' ].includes( this.type( node.argument ) ) || node.operator === '+' ? 'number' : 'unknown' );
+				return { '!': 'boolean', typeof: 'string', void: 'undefined', delete: 'boolean' }[ node.operator ] ?? ( this.type( node.argument ) === 'number' || node.operator === '+' ? 'number' : 'unknown' );
 			case 'UpdateExpression':
 				return this.type( node.argument );
 			case 'BinaryExpression': {
@@ -370,9 +368,6 @@ return ${ className }::init();
 				return this.merge( this.type( node.left ?? node.consequent ), this.type( node.right ?? node.alternate ) );
 			case 'SequenceExpression':
 				return this.type( node.expressions.at( -1 ) );
-			case 'ParenthesizedExpression':
-			case 'ChainExpression':
-				return 'unknown';
 			case 'CallExpression': {
 				const { callee } = node;
 				if ( callee.type === 'MemberExpression' && ! callee.computed && ! node.optional && ! callee.optional ) {
@@ -382,7 +377,7 @@ return ${ className }::init();
 					}
 					const type = this.type( callee.object );
 					if ( type === 'string' ) {
-						return STRING_METHODS.has( name ) || name === 'slice' ? 'string' : BOOLEAN_METHODS.has( name ) ? 'boolean' : 'unknown';
+						return STRING_METHODS.has( name ) ? 'string' : BOOLEAN_METHODS.has( name ) ? 'boolean' : 'unknown';
 					}
 				}
 				if ( callee.type === 'Identifier' && ! callee.binding ) {
@@ -861,10 +856,7 @@ return ${ className }::init();
 			case 'ContinueStatement':
 				return this.jump( node );
 			case 'LabeledStatement':
-				if ( /^(For|While|DoWhile|Switch)/.test( node.body.type ) || node.body.type === 'BlockStatement' ) {
-					return this.statement( node.body, [ ...( label ?? [] ), node.label.name ] );
-				}
-				if ( node.body.type === 'LabeledStatement' ) {
+				if ( /^(For|While|DoWhile|Switch|Block|Labeled)/.test( node.body.type ) ) {
 					return this.statement( node.body, [ ...( label ?? [] ), node.label.name ] );
 				}
 				return `do ${ this.block( node.body, { label: [ node.label.name ] } ) } while ( false );\n`;
@@ -961,10 +953,11 @@ return ${ className }::init();
 
 	forEach( node, label ) {
 		const source = this.expression( node.right );
-		let iterable = `Rt::forIn( ${ source } )`;
+		const body = this.source.slice( node.body.start, node.body.end );
+		let iterable = `Rt::${ /\bdelete\b/.test( body ) ? 'forInLive' : 'forIn' }( ${ source } )`;
 		if ( node.type === 'ForOfStatement' ) {
-			// Only code that changes the array needs to see the changes.
-			const mutates = /\.\s*(push|splice|shift|unshift|pop|length|delete|add|set)\b/.test( this.source.slice( node.body.start, node.body.end ) );
+			// Only code that changes the array needs to see the changes. A function that the loop calls can do that, too.
+			const mutates = /[\w\])]\s*(\?\.\s*)?[(`]|\bnew\b|\.\s*length\b/.test( body.replace( /\b(if|for|while|switch|return|typeof)\s*\(/g, '$1 ' ) );
 			iterable = node.await ? `AsyncGen::iterate( ${ source } )` : `Rt::${ mutates ? 'iterate' : 'each' }( ${ source } )`;
 		}
 		const isDeclaration = node.left.type === 'VariableDeclaration';
@@ -1105,7 +1098,7 @@ return ${ className }::init();
 	call( node ) {
 		const { callee } = node;
 		const jsx = this.importOf( callee );
-		if ( jsx && this.jsxModules.includes( jsx.source ) && /^jsx/.test( jsx.imported ) ) {
+		if ( jsx && JSX_MODULES.includes( jsx.source ) && /^jsx/.test( jsx.imported ) ) {
 			return this.element( node );
 		}
 		const effect = this.effect( callee );
@@ -1133,7 +1126,7 @@ return ${ className }::init();
 				if ( Object.hasOwn( NATIVE_FUNCTIONS, `${ global }.${ name }` ) ) {
 					return `${ NATIVE_FUNCTIONS[ `${ global }.${ name }` ] }( ${ [ 'null', ...args ].join( ', ' ) } )`;
 				}
-				if ( Object.hasOwn( NATIVE_CLASSES, global ) && /^[a-z]\w*$/.test( name ) && name !== 'groupBy' ) {
+				if ( Object.hasOwn( NATIVE_CLASSES, global ) && /^[a-z]\w*$/.test( name ) && ! ( name in Object.prototype ) ) {
 					return `${ NATIVE_CLASSES[ global ] }::${ name }( ${ [ 'null', ...args ].join( ', ' ) } )`;
 				}
 			}
@@ -1263,10 +1256,17 @@ return ${ className }::init();
 		return `Rt::merge( ${ parts.filter( ( part ) => typeof part === 'string' || part.length ).map( code ).join( ', ' ) } )`;
 	}
 
-	/** Compiles an assignment to a property. The callback gets code that reads the current value. */
-	assignMember( node, value ) {
+	/**
+	 * Compiles an assignment to a property.
+	 *
+	 * @param {Object}   node
+	 * @param {Function} value     Gets code that reads the current value, and returns code for the new one.
+	 * @param {boolean=} isLogical Whether it only sometimes assigns. Then `value` also gets a function that returns code for that.
+	 */
+	assignMember( node, value, isLogical ) {
 		if ( node.object.type === 'Super' ) {
-			return `Rt::set( $${ this.variableName( node.object.self ) }, ${ this.key( node ) }, ${ value( this.expression( node ) ) } )`;
+			const store = ( code ) => `Rt::set( $${ this.variableName( node.object.self ) }, ${ this.key( node ) }, ${ code } )`;
+			return isLogical ? `( ${ value( this.expression( node ), store ) } )` : store( value( this.expression( node ) ) );
 		}
 		const isPrivate = node.property.type === 'PrivateIdentifier';
 		const [ get, set ] = isPrivate ? [ 'Rt::getPrivate', 'Rt::setPrivate' ] : [ 'Rt::get', 'Rt::set' ];
@@ -1280,6 +1280,10 @@ return ${ className }::init();
 			const variable = this.temp();
 			first = `${ variable } = Rt::key( ${ key } )`;
 			key = variable;
+		}
+		if ( isLogical ) {
+			const read = `${ get }( ${ object } = ${ this.expression( node.object ) }, ${ first } )`;
+			return `( ${ value( read, ( code ) => `${ set }( ${ object }, ${ key }, ${ code } )` ) } )`;
 		}
 		return `${ set }( ${ object } = ${ this.expression( node.object ) }, ${ first }, ${ value( `${ get }( ${ object }, ${ key } )` ) } )`;
 	}
@@ -1337,8 +1341,8 @@ return ${ className }::init();
 
 		const binaryOperator = operator.slice( 0, -1 );
 		const logical = [ '??', '||', '&&' ].includes( binaryOperator );
-		const combine = ( current ) => {
-			const value = logical ? this.named( right, left.name ) : this.expression( right );
+		const combine = ( current, store = ( code ) => code ) => {
+			const value = store( logical ? this.named( right, left.name ) : this.expression( right ) );
 			if ( binaryOperator === '??' ) {
 				return `Rt::nn( ${ current } ) ?? ${ value }`;
 			}
@@ -1351,7 +1355,7 @@ return ${ className }::init();
 		if ( left.type === 'Identifier' ) {
 			return `( ${ this.bind( left, combine( this.expression( left ) ) )[ 0 ] } )`;
 		}
-		return this.assignMember( left, ( current ) => combine( current ) );
+		return this.assignMember( left, combine, logical );
 	}
 
 	update( node ) {
@@ -1364,7 +1368,7 @@ return ${ className }::init();
 		}
 		const old = this.temp();
 		const increase = ( current ) => `Rt::increase( ${ prefix ? current : `${ old } = Rt::numeric( ${ current } )` }, ${ change } )`;
-		const code = isVariable ? `( ${ this.bind( argument, increase( this.expression( argument ) ) )[ 0 ] } )` : this.assignMember( argument, ( current ) => increase( current ) );
+		const code = isVariable ? `( ${ this.bind( argument, increase( this.expression( argument ) ) )[ 0 ] } )` : this.assignMember( argument, increase );
 		return prefix ? code : this.sequence( [ code, old ] );
 	}
 
@@ -1382,8 +1386,9 @@ return ${ className }::init();
 	 * @param {Object}   node
 	 * @param {Function} wrap Gets the code for the value, and returns the code that uses it.
 	 * @param {string=}  self The variable that gets the object of the last property.
+	 * @param {Function} read Returns the code for the last property of an object.
 	 */
-	chain( node, wrap, self ) {
+	chain( node, wrap, self, read = ( member, object ) => this.member( member, object ) ) {
 		if ( ! this.isChain( node ) ) {
 			return wrap( this.expression( node ) );
 		}
@@ -1395,7 +1400,7 @@ return ${ className }::init();
 			return `( null === ( ${ variable } = Rt::nn( ${ code } ) ) ? null : ${ use( variable ) } )`;
 		};
 		if ( node.type === 'MemberExpression' ) {
-			return this.chain( node.object, ( object ) => guard( node.optional, object, ( value ) => wrap( this.member( node, self ? `${ self } = ${ value }` : value ) ) ) );
+			return this.chain( node.object, ( object ) => guard( node.optional, object, ( value ) => wrap( read( node, self ? `${ self } = ${ value }` : value ) ) ) );
 		}
 		const { callee } = node;
 		if ( callee.type === 'MemberExpression' && callee.object.type !== 'Super' ) {
@@ -1639,7 +1644,10 @@ return ${ className }::init();
 				if ( argument.type === 'MemberExpression' ) {
 					return `Rt::delete( ${ this.expression( argument.object ) }, ${ this.key( argument ) } )`;
 				}
-				return 'true';
+				if ( argument.type === 'ChainExpression' && argument.expression.type === 'MemberExpression' ) {
+					return `( ${ this.chain( argument.expression, ( code ) => code, null, ( node, object ) => `Rt::delete( ${ object }, ${ this.key( node ) } )` ) } ?? true )`;
+				}
+				return argument.type === 'Identifier' ? 'true' : `[ ${ this.expression( argument ) }, true ][1]`;
 		}
 	}
 }

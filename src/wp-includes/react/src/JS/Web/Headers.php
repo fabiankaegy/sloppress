@@ -6,7 +6,7 @@ namespace WordPress\React\JS\Web;
 
 use WordPress\React\JS\{Obj, Realm, Rt};
 
-use function count, implode, preg_match, trim;
+use function implode, preg_match, trim;
 
 /** A `Headers`. */
 final class Headers extends Obj {
@@ -24,7 +24,7 @@ final class Headers extends Obj {
 
 	public static function name( mixed $name ): string {
 		$name = Rt::str( $name );
-		return preg_match( '/^[!#$%&\'*+\-.^_`|~\da-z]+$/iD', $name ) ? strtolower( $name ) : Rt::fail( 'TypeError', "'$name' is not a name for a header" );
+		return preg_match( '/^' . Mime::TOKEN . '$/D', $name ) ? strtolower( $name ) : Rt::fail( 'TypeError', "'$name' is not a name for a header" );
 	}
 
 	/** Every character is one byte. */
@@ -58,13 +58,15 @@ final class Headers extends Obj {
 		return $values ? implode( ', ', $values ) : null;
 	}
 
-	/** Changes the first value with this name, and removes the others. */
 	public function put( string $name, string $value ): void {
-		$index         = array_find_key( $this->entries, static fn ( array $entry ): bool => $entry[0] === $name ) ?? count( $this->entries );
-		$entries       = array_filter( $this->entries, static fn ( array $entry ): bool => $entry[0] !== $name );
-		$entries[ $index ] = array( $name, $value );
-		ksort( $entries );
-		$this->entries = array_values( $entries );
+		$this->entries = Type::replaced( $this->entries, $name, $value );
+	}
+
+	/** Sets the type of a body, if code did not. */
+	public function describe( Body $body ): void {
+		if ( null !== $body->type && null === $this->find( 'content-type' ) ) {
+			$this->append( 'content-type', $body->type );
+		}
 	}
 
 	public function remove( string $name ): void {

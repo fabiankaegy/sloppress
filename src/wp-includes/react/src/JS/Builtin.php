@@ -36,4 +36,31 @@ abstract class Builtin {
 
 	/** Whether it is from the web platform, where members are enumerable. */
 	public const IS_WEB = false;
+
+	/**
+	 * Adds what the constructor of a map or a set got, with a method that a subclass can replace.
+	 *
+	 * @param 'add'|'set' $method
+	 */
+	protected static function filled( Obj $target, mixed $values, string $method ): Obj {
+		if ( null === $values || Nil::Null === $values ) {
+			return $target;
+		}
+		$add = $target->get( $method );
+		if ( ! Rt::callable( $add ) ) {
+			Rt::fail( 'TypeError', "'$method' returned for property '$method' of object is not a function" );
+		}
+		$items = Rt::iterate( $values );
+		foreach ( $items as $item ) {
+			try {
+				if ( 'set' === $method && ! $item instanceof Obj ) {
+					Rt::fail( 'TypeError', 'Iterator value ' . Rt::display( $item ) . ' is not an entry object' );
+				}
+				Rt::call( $add, $target, ...( 'set' === $method ? array( $item->get( 0 ), $item->get( 1 ) ) : array( $item ) ) );
+			} catch ( \Throwable $error ) {
+				Rt::abort( $items, $error );
+			}
+		}
+		return $target;
+	}
 }

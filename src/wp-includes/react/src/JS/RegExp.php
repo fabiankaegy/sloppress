@@ -24,7 +24,7 @@ final class RegExp extends Obj {
 	public function __construct( public readonly string $source, public readonly string $flags = '', ?Obj $proto = null ) {
 		$this->props      = array( 'lastIndex' => 0 );
 		$this->attributes = array( 'lastIndex' => self::NOT_ENUMERABLE | self::NOT_CONFIGURABLE );
-		$this->proto      = $proto ?? Realm::$regexp ??= Realm::regexp();
+		$this->proto      = $proto ?? Realm::$regexp ??= Realm::prototype( 'RegExp' );
 		$this->global     = str_contains( $flags, 'g' );
 		$this->sticky     = str_contains( $flags, 'y' );
 		$this->unicode    = str_contains( $flags, 'u' ) || str_contains( $flags, 'v' );

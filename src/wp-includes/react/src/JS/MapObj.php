@@ -15,7 +15,7 @@ final class MapObj extends Obj {
 
 	public function __construct( ?Obj $proto = null ) {
 		$this->props = array();
-		$this->proto = $proto ?? Realm::$map ??= Realm::map();
+		$this->proto = $proto ?? Realm::$map ??= Realm::prototype( 'Map' );
 	}
 
 	public function className(): string {

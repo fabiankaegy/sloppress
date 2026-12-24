@@ -112,7 +112,6 @@ final class EventProto extends Type {
 		$self->type           = Rt::str( $arguments[0] );
 		$self->bubbles        = Rt::truthy( $arguments[1] ?? null );
 		$self->cancelable     = Rt::truthy( $arguments[2] ?? null );
-		$self->is_initialized = true;
 		$self->is_stopped     = false;
 		$self->is_stopped_now = false;
 		$self->is_canceled    = false;

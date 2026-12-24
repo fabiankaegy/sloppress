@@ -1,7 +1,7 @@
 <?php
 /** Runs web-platform-tests, each file in its own process. */
 
-use WordPress\React\JS\{Func, GlobalObj, JsThrow, Loop, Obj, Realm, Rt};
+use WordPress\React\JS\{Func, JsThrow, Loop, Obj, Realm, Rt};
 use WordPress\React\Modules;
 
 require __DIR__ . '/host.php';
@@ -45,9 +45,7 @@ foreach ( json_decode( file_get_contents( $tests ), true ) as $test ) {
 				)
 			)
 		);
-		if ( class_exists( 'WordPress\React\JS\Web\Fetch' ) ) {
-			WordPress\React\JS\Web\Fetch::$base = $test['url'];
-		}
+		WordPress\React\JS\Web\Fetch::$base = $test['url'];
 		$is_done = false;
 		Rt::call(
 			Realm::global( 'add_result_callback' ),

@@ -5,7 +5,7 @@ declare( strict_types = 1 );
 namespace WordPress\React\Server;
 
 use WordPress\React\{Context, Element};
-use WordPress\React\JS\{Arr, Func, Native, Nil, Obj, Rt};
+use WordPress\React\JS\{Func, Nil, Obj, Rt};
 
 use function array_key_exists;
 

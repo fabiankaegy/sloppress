@@ -65,7 +65,7 @@ final class Html {
 	private const BOOLEANS = array( 'allowfullscreen', 'async', 'autofocus', 'autoplay', 'checked', 'controls', 'default', 'defer', 'disabled', 'download', 'formnovalidate', 'hidden', 'inert', 'itemscope', 'loop', 'multiple', 'muted', 'nomodule', 'novalidate', 'open', 'playsinline', 'readonly', 'required', 'reversed', 'selected' );
 
 	/** Elements that React moves to `<head>`, or whose content it ignores. */
-	private const SPECIAL = array( 'link', 'meta', 'noscript', 'script', 'style', 'template', 'title' );
+	public const SPECIAL = array( 'link', 'meta', 'noscript', 'script', 'style', 'template', 'title' );
 
 	/** What an element needs around it, or the parser drops it. */
 	private const PARENTS = array(

@@ -6,7 +6,7 @@ namespace WordPress\React\JS\Intl;
 
 use WordPress\React\JS\{Arr, Obj, Rt};
 
-use function array_slice, in_array, str_ends_with, substr;
+use function in_array, str_ends_with, substr;
 
 /** `Intl.RelativeTimeFormat` */
 final class RelativeTimeFormatProto extends Service {
@@ -22,19 +22,18 @@ final class RelativeTimeFormatProto extends Service {
 	private const UNITS = array( 'second', 'minute', 'hour', 'day', 'week', 'month', 'quarter', 'year' );
 
 	public static function make( Obj $target, mixed $locales = null, mixed $options = null ): Formatter {
-		$self    = self::create( $target, array() );
+		$self    = self::create( $target );
 		$locales = self::locales( $locales );
 		$options = self::coerce( $options );
 		self::matcher( $options );
-		$numbering = self::keyword( $options, 'numberingSystem' );
-		$resolved  = self::resolve( $locales, array( 'nu' => $numbering ), array( 'nu' => self::isNumbering( ... ) ) );
+		$resolved = self::resolveNumbering( $locales, $options );
 
 		$self->options = array(
 			'locale'          => $resolved['locale'],
 			'icu'             => $resolved['icu'],
 			'style'           => self::choice( $options, 'style', array( 'long', 'short', 'narrow' ), 'long' ),
 			'numeric'         => self::choice( $options, 'numeric', array( 'always', 'auto' ), 'always' ),
-			'numberingSystem' => $resolved['nu'] ?? self::numbering( $resolved['icu'] ),
+			'numberingSystem' => $resolved['nu'],
 		);
 		return $self;
 	}
@@ -59,10 +58,7 @@ final class RelativeTimeFormatProto extends Service {
 			Rt::fail( 'RangeError', 'Invalid time value' );
 		}
 		Data::demand();
-		$paths = static fn ( string ...$path ): array => array_map(
-			static fn ( string $suffix ): array => array( 'fields', $unit . $suffix, ...$path ),
-			array_slice( array( '-narrow', '-short', '' ), array( 'narrow' => 0, 'short' => 1, 'long' => 2 )[ $options['style'] ] )
-		);
+		$paths = static fn ( string ...$path ): array => self::widths( $options['style'], static fn ( string $suffix ): array => array( 'fields', $unit . $suffix, ...$path ) );
 		if ( 'auto' === $options['numeric'] ) {
 			$text = Data::first( $options['icu'], 'ICUDATA', $paths( 'relative', Rt::str( $value ) ) );
 			if ( null !== $text ) {

@@ -6,7 +6,7 @@ namespace WordPress\React\JS\Intl;
 
 use WordPress\React\JS\{Obj, Rt};
 
-use function array_slice, implode, is_string, preg_match, strtr;
+use function implode, is_string, preg_match, strtr;
 
 /** `Intl.DisplayNames` */
 final class DisplayNamesProto extends Service {
@@ -36,7 +36,7 @@ final class DisplayNamesProto extends Service {
 	);
 
 	public static function make( Obj $target, mixed $locales = null, mixed $options = null ): Formatter {
-		$self    = self::create( $target, array() );
+		$self    = self::create( $target );
 		$locales = self::locales( $locales );
 		if ( null === $options ) {
 			Rt::fail( 'TypeError', 'The options of Intl.DisplayNames need a type' );
@@ -103,11 +103,6 @@ final class DisplayNamesProto extends Service {
 			return $name;
 		}
 		return 'code' === $options['fallback'] ? $code : null;
-	}
-
-	/** @return list<list<string>> The places of a name, the best first. */
-	private static function widths( string $style, \Closure $path ): array {
-		return array_map( $path, array_slice( array( '-narrow', '-short', '' ), array( 'narrow' => 0, 'short' => 1, 'long' => 2 )[ $style ] ) );
 	}
 
 	private static function named( array $options, string $package, string $table, string $code ): ?string {

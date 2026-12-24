@@ -5,12 +5,12 @@
  */
 
 import { ReadableStream, TransformStream } from 'web-streams-polyfill';
-import { add, end, open } from 'wordpress:codec';
+import { add, check, end, open } from 'wordpress:codec';
 
 export * from 'web-streams-polyfill';
 
 // Code can replace these later, but bodies still have to work.
-const { cancel, getReader, tee: split } = ReadableStream.prototype;
+const { getReader, tee: split } = ReadableStream.prototype;
 const { read: next } = Object.getPrototypeOf( getReader.call( new ReadableStream() ) );
 const call = Reflect.apply;
 
@@ -97,7 +97,10 @@ function codecStream( format, isDecompressing ) {
 	const codec = open( String( format ), isDecompressing );
 	const enqueue = ( bytes, controller ) => bytes.length && controller.enqueue( bytes );
 	return new TransformStream( {
-		transform: ( chunk, controller ) => enqueue( add( codec, chunk ), controller ),
+		transform( chunk, controller ) {
+			enqueue( add( codec, chunk ), controller );
+			check( codec );
+		},
 		flush: ( controller ) => enqueue( end( codec ), controller ),
 	} );
 }
@@ -165,7 +168,6 @@ export async function drain( stream, push ) {
 }
 
 export const tee = ( stream ) => call( split, stream, [] );
-export const stop = ( stream ) => call( cancel, stream, [] );
 
 /** Returns a stream with the same content, after which nothing else can use this one. */
 export const take = ( stream ) => stream.pipeThrough( new TransformStream() );

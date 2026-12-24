@@ -21,7 +21,7 @@ final class SegmenterProto extends Service {
 	private static ?Obj $segments = null;
 
 	public static function make( Obj $target, mixed $locales = null, mixed $options = null ): Formatter {
-		$self    = self::create( $target, array() );
+		$self    = self::create( $target );
 		$locales = self::locales( $locales );
 		$options = self::demandObject( $options );
 		self::matcher( $options );

@@ -6,7 +6,7 @@ namespace WordPress\React\Flight;
 
 use WordPress\React\Api\{Interactivity, React};
 use WordPress\React\{Context, Element, ForwardRef, Lazy, Memo, Modules, Suspend};
-use WordPress\React\JS\{Arr, AsyncGen, BigInt, BlobProto, DateObj, Err, File, FormData, Func, Interop, Json, Loop, MapObj, Nil, Obj, Promise, Rt, SetObj, Sym, TypedArray};
+use WordPress\React\JS\{Arr, BigInt, BlobProto, DateObj, Err, File, FormData, Func, Interop, Json, Loop, MapObj, Nil, Obj, Promise, Rt, SetObj, Sym, TypedArray};
 use WordPress\React\JS\Web\Streams;
 use WordPress\React\Server\{RenderError, Request as ClientRequest};
 
@@ -51,7 +51,6 @@ final class Request {
 	private int $next_id          = 0;
 	private int $size             = 0;
 	private string $abort_id      = '';
-	private ?\Throwable $error    = null;
 	private ?\Closure $write      = null;
 	private ?\Closure $tags;
 
@@ -139,11 +138,6 @@ final class Request {
 		return array_keys( $this->clients );
 	}
 
-	/** Why it stopped before the end. Errors of components are rows, and do not count. */
-	public function error(): ?\Throwable {
-		return $this->error;
-	}
-
 	/** Starts to write, and continues whenever there is more. */
 	public function flow( \Closure $write ): void {
 		if ( ! $this->is_closed() && ! $this->write ) {
@@ -153,17 +147,16 @@ final class Request {
 	}
 
 	/** Replaces everything that is not ready with an error. */
-	public function abort( ?\Throwable $reason = null ): void {
+	public function abort( \Throwable $reason ): void {
 		if ( $this->status >= self::ABORTED ) {
 			return;
 		}
 		$this->status = self::ABORTED;
-		$reason     ??= new RenderError( 'The render was aborted by the server without a reason.' );
 		foreach ( $this->iterables as $stop ) {
 			$stop( $reason );
 		}
 		if ( $this->tasks ) {
-			$this->abort_id = $this->error_row( $this->next_id++, $this->log( $reason ) );
+			$this->abort_id = $this->error_row( $this->next_id++, $reason );
 			foreach ( $this->tasks as $task ) {
 				if ( Task::PENDING === $task->status ) {
 					$task->status = Task::ABORTED;
@@ -290,7 +283,7 @@ final class Request {
 
 	private function fail( Task $task, \Throwable $error ): void {
 		$task->status = Task::ERRORED;
-		$this->error_row( $task->id, $this->log( $error ) );
+		$this->error_row( $task->id, $error );
 		unset( $this->tasks[ $task->id ] );
 	}
 
@@ -310,9 +303,17 @@ final class Request {
 		return ( $this->on_error )( $error ) ?? '';
 	}
 
-	private function error_row( int $id, string $digest ): string {
-		$id                = dechex( $id );
-		$this->error_rows .= "$id:E{\"digest\":" . Json::quote( $digest ) . "}\n";
+	private function error_row( int $id, \Throwable $error ): string {
+		$id     = dechex( $id );
+		$digest = Json::quote( $this->log( $error ) );
+		$local  = '';
+		if ( $this->local ) {
+			// Only the browser must not know the message.
+			$value         = Rt::caught( $error );
+			$this->local[] = Err::create( 'Error', Rt::display( $value instanceof Obj ? $value->get( 'message' ) : $value ) );
+			$local         = ',"local":' . ( count( $this->local ) - 1 );
+		}
+		$this->error_rows .= "$id:E{\"digest\":$digest$local}\n";
 		return $id;
 	}
 
@@ -345,9 +346,10 @@ final class Request {
 				( $this->write )( $rows );
 			}
 		} catch ( \Throwable $error ) {
-			$this->error = $error;
+			$this->log( $error );
+			$this->tasks = array();
 		}
-		if ( ! $this->tasks || $this->error ) {
+		if ( ! $this->tasks ) {
 			$this->status = self::CLOSED;
 			$this->write  = null;
 		}
@@ -565,7 +567,7 @@ final class Request {
 				$id              = dechex( $rest->id );
 				$this->wait( $rest, $promise );
 			} else {
-				$id = $this->error_row( $this->next_id++, $this->log( $error ) );
+				$id = $this->error_row( $this->next_id++, $error );
 			}
 			$task->key_path      = $key_path;
 			$task->implicit_slot = $implicit_slot;
@@ -719,11 +721,8 @@ final class Request {
 		if ( $value instanceof Arr ) {
 			return $this->fragment( $task, $value );
 		}
-		if ( $value instanceof MapObj ) {
-			return '"$Q' . $this->outline( new Arr( iterator_to_array( $value->entries(), false ) ) ) . '"';
-		}
-		if ( $value instanceof SetObj ) {
-			return '"$W' . $this->outline( new Arr( iterator_to_array( $value->entries(), false ) ) ) . '"';
+		if ( $value instanceof MapObj || $value instanceof SetObj ) {
+			return ( $value instanceof MapObj ? '"$Q' : '"$W' ) . $this->outline( new Arr( iterator_to_array( $value->entries(), false ) ) ) . '"';
 		}
 		if ( $value instanceof FormData ) {
 			return '"$K' . $this->outline( new Arr( array_map( static fn ( array $entry ): Arr => new Arr( $entry ), $value->entries ) ) ) . '"';
@@ -787,8 +786,7 @@ final class Request {
 	}
 
 	private function promise( Task $task, Promise $promise ): string {
-		$rest        = $this->task( null, $task->key_path, $task->implicit_slot, $task->format );
-		$rest->model = $promise;
+		$rest = $this->task( null, $task->key_path, $task->implicit_slot, $task->format );
 		if ( Promise::REJECTED === $promise->state ) {
 			$this->fail( $rest, Rt::throwable( $promise->value ) );
 		} elseif ( self::ABORTED === $this->status ) {

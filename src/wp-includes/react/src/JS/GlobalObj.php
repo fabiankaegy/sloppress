@@ -10,7 +10,7 @@ use function array_key_exists, is_string, str_starts_with;
 final class GlobalObj extends Exotic {
 	public function __construct() {
 		$this->props = array();
-		$this->proto = Realm::$object ??= Realm::object();
+		$this->proto = Realm::$object ??= Realm::prototype( 'Object' );
 	}
 
 	/** Copies a global variable to the properties, where everything can find it. */
