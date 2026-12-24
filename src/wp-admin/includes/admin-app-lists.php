@@ -91,6 +91,15 @@ function wp_admin_app_get_list_config( $file ) {
 				/* translators: %s: Number of requests. */
 				'itemLabels' => _n_noop( '%s request', '%s requests' ),
 			);
+		case 'link-manager.php':
+			return array(
+				'run'         => array( 'delete' ),
+				'hidden'      => array(),
+				'prepare'     => 'wp_admin_app_prepare_link_row',
+				'searchLabel' => __( 'Search links' ),
+				/* translators: %s: Number of links. */
+				'itemLabels'  => _n_noop( '%s link', '%s links' ),
+			);
 		case 'plugins.php':
 			$switches = array( 'activate', 'deactivate', 'network-activate', 'network-deactivate' );
 			return array(
@@ -352,6 +361,7 @@ function wp_admin_app_read_list( $file, $body ) {
 	$columns = array_replace( array_flip( $order ), $columns );
 
 	$form = $table->closest( 'form' );
+	$total = wp_admin_app_read_number( $body->querySelector( '.tablenav-pages .displaying-num' ) );
 	$list = array(
 		'html'         => $html,
 		'itemType'     => $config['itemType'] ?? null,
@@ -369,7 +379,7 @@ function wp_admin_app_read_list( $file, $body ) {
 		'hasSearch'    => (bool) $body->querySelector( 'input[name="s"]' ),
 		'searchLabel'  => $config['searchLabel'] ?? $body->querySelector( '.search-box input[type="submit"]' )?->getAttribute( 'value' ),
 		'empty'        => WP_Admin_App_Screen::get_text( $table->querySelector( '.no-items' ) ),
-		'totalItems'   => wp_admin_app_read_number( $body->querySelector( '.tablenav-pages .displaying-num' ) ) ?? count( $rows ),
+		'totalItems'   => $total ? $total : count( $rows ), // A table without pages does not know it.
 		'totalPages'   => wp_admin_app_read_number( $body->querySelector( '.tablenav-pages .total-pages' ) ) ?? 1,
 		'perPage'      => null,
 		'sort'         => $sort,

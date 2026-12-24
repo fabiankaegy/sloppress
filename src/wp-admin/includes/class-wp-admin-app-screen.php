@@ -188,8 +188,12 @@ class WP_Admin_App_Screen {
 			return;
 		}
 
+		$forms = '';
+		if ( isset( $this->data['tool']['formId'] ) ) {
+			list( $this->notices, $forms ) = wp_admin_app_take_forms( $this->notices );
+		}
 		// `common.js` moves the notices of plugins after this element.
-		echo '<div class="wrap"><hr class="wp-header-end">', $this->notices, '</div>', $rest; // phpcs:ignore WordPress.Security.EscapeOutput -- What the file printed, and React escapes.
+		echo '<div class="wrap"><hr class="wp-header-end">', $this->notices, '</div>', $rest, $forms; // phpcs:ignore WordPress.Security.EscapeOutput -- What the file printed, and React escapes.
 		$this->dashboard?->print_late_widgets();
 	}
 
@@ -332,7 +336,7 @@ class WP_Admin_App_Screen {
 		$url        = remove_query_arg( wp_removable_query_args() );
 		$this->data = array(
 			'file'              => $this->file,
-			'kind'              => $themes || $options || $directory || ( ( $dashboard || $request || $tool ) && ! $parts ) || ( $list && empty( $list['isKept'] ) ) ? 'list' : ( $layout || $media ? 'form' : 'page' ),
+			'kind'              => $tool['kind'] ?? ( $themes || $options || $directory || ( ( $dashboard || $request || $tool ) && ! $parts ) || ( $list && empty( $list['isKept'] ) ) ? 'list' : ( $layout || $media ? 'form' : 'page' ) ),
 			'title'             => '' !== $name ? $name : html_entity_decode( wp_strip_all_tags( (string) $title ), ENT_QUOTES, 'UTF-8' ),
 			'classicUrl'        => add_query_arg( 'admin_screen', 'classic', $url ),
 			'classicLabel'      => __( 'Switch to the classic screen' ),

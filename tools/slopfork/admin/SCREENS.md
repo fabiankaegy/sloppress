@@ -49,10 +49,10 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `index.php` | done | The dashboard. Widgets of plugins keep their markup |
 | `install-helper.php` | setup |  |
 | `install.php` | setup |  |
-| `link-add.php` | open |  |
-| `link-manager.php` | open |  |
+| `link-add.php` | done | Boxes of plugins keep their markup |
+| `link-manager.php` | done | Only there when a plugin turns the links on |
 | `link-parse-opml.php` | no screen | Part of an importer |
-| `link.php` | open |  |
+| `link.php` | done | Boxes of plugins keep their markup |
 | `load-scripts.php` | no screen | Answers requests |
 | `load-styles.php` | no screen | Answers requests |
 | `media-new.php` | done |  |
@@ -62,14 +62,14 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `menu.php` | no screen | Part of the screens |
 | `moderation.php` | no screen | Only redirects |
 | `ms-admin.php` | no screen | Only redirects |
-| `ms-delete-site.php` | open |  |
+| `ms-delete-site.php` | done | The link in the email opens the classic answer |
 | `ms-edit.php` | no screen | Only redirects |
 | `ms-options.php` | no screen | Only redirects |
 | `ms-sites.php` | no screen | Only redirects |
 | `ms-themes.php` | no screen | Only redirects |
 | `ms-upgrade-network.php` | no screen | Only redirects |
 | `ms-users.php` | no screen | Only redirects |
-| `my-sites.php` | open |  |
+| `my-sites.php` | done | What plugins add keeps its markup |
 | `nav-menus.php` | open |  |
 | `network.php` | open |  |
 | `options-connectors.php` | own app |  |
@@ -91,7 +91,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `privacy-policy-guide.php` | done |  |
 | `privacy.php` | done, release text |  |
 | `profile.php` | done |  |
-| `revision.php` | open |  |
+| `revision.php` | done | The block editor has a view of its own |
 | `setup-config.php` | setup |  |
 | `site-editor.php` | own app |  |
 | `site-health-info.php` | no screen | Part of `site-health.php` |

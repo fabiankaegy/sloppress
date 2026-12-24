@@ -164,7 +164,10 @@ export function getListChange(
 	) {
 		return getMediaChange( list, action, ids );
 	}
-	if ( file === 'edit-tags.php' && action === 'delete' ) {
+	if (
+		[ 'edit-tags.php', 'link-manager.php' ].includes( file ) &&
+		action === 'delete'
+	) {
 		return { update: ( row ) => ( ids.has( row.id ) ? null : row ) };
 	}
 	if ( file.endsWith( '-personal-data.php' ) && action === 'delete' ) {

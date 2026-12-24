@@ -1,3 +1,6 @@
+import type { LinkForm } from '../links/types';
+import type { Revisions } from '../revisions/types';
+import type { DeleteSite, MySites } from '../sites/types';
 import type { Screen } from '../types';
 
 /** What a plugin prints. Its markup is in the `parts` of the screen, by the ID. */
@@ -142,6 +145,10 @@ export type Tool = { sections: PluginSection[] } & (
 	| Health
 	| SiteInfo
 	| PolicyGuide
+	| Revisions
+	| LinkForm
+	| MySites
+	| DeleteSite
 );
 
 export interface ToolProps< Data > {

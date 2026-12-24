@@ -44,7 +44,7 @@
 	margin: var(--wpds-dimension-padding-3xl) auto;
 }
 
-/* Cards. */
+/* Cards. The widgets of the dashboard are cards as well, so the list is in these selectors. */
 
 .admin-app__cards {
 	display: grid;
@@ -55,7 +55,7 @@
 	list-style: none;
 }
 
-.admin-app__card {
+.admin-app__cards .admin-app__card {
 	position: relative;
 	display: flex;
 	flex-direction: column;
@@ -69,11 +69,11 @@
 	background: var(--wpds-color-background-surface-neutral-strong);
 }
 
-.admin-app__card:hover {
+.admin-app__cards .admin-app__card:hover {
 	border-color: var(--wpds-color-stroke-surface-neutral);
 }
 
-.admin-app__card p {
+.admin-app__cards .admin-app__card p {
 	margin: 0;
 	font-size: inherit;
 }
@@ -116,7 +116,7 @@
 	outline: none;
 }
 
-.admin-app__card:has(h2 button:focus-visible) {
+.admin-app__cards .admin-app__card:has(h2 button:focus-visible) {
 	outline: var(--wpds-border-width-focus) solid var(--wpds-color-stroke-focus);
 	outline-offset: 1px;
 }
@@ -128,7 +128,7 @@
 	font-size: var(--wpds-typography-font-size-sm);
 }
 
-.admin-app__card .admin-app__card-description {
+.admin-app__cards .admin-app__card .admin-app__card-description {
 	display: -webkit-box;
 	overflow: hidden;
 	-webkit-box-orient: vertical;
@@ -144,7 +144,7 @@
 }
 
 /* These work on their own, above the button that covers the card. */
-.admin-app__card :is(.admin-app__card-action, .admin-app__card-link, a) {
+.admin-app__cards .admin-app__card :is(.admin-app__card-action, .admin-app__card-link, a) {
 	position: relative;
 	z-index: 1;
 }
@@ -196,7 +196,7 @@
 	fill: currentcolor;
 }
 
-.admin-app__card .admin-app__plugin-note,
+.admin-app__cards .admin-app__card .admin-app__plugin-note,
 .admin-app__plugin-note {
 	margin: 0;
 	padding: var(--wpds-dimension-padding-sm) var(--wpds-dimension-padding-md);

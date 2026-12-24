@@ -1,5 +1,5 @@
 /*
- * The screens about WordPress, and the ones of menus, revisions and sites.
+ * The screens about WordPress, and the ones of menus.
  * WordPress prints their markup, and these rules give it the design of
  * the app.
  */
@@ -362,62 +362,6 @@
 	.widget-access-link {
 		float: inline-end;
 		margin: 0;
-	}
-
-	/*
-	 * My Sites: a card for each site.
-	 */
-	.my-sites {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
-		gap: var(--wpds-dimension-gap-lg);
-		margin: var(--wpds-dimension-gap-2xl) 0;
-
-		&,
-		&.striped > li {
-			border: 0;
-			background: none;
-		}
-
-		&.striped > li::after {
-			content: none;
-		}
-
-		&.striped > li {
-			width: auto;
-			min-height: 0;
-			margin: 0;
-			padding: var(--wpds-dimension-padding-lg);
-			border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
-			border-radius: var(--wpds-border-radius-lg);
-			background: var(--wpds-color-background-surface-neutral-strong);
-		}
-
-		h2 {
-			margin: 0 0 var(--wpds-dimension-gap-xs);
-			font-size: var(--wpds-typography-font-size-lg);
-		}
-
-		p {
-			margin: 0;
-		}
-	}
-
-	/*
-	 * Compare revisions. Its script measures the slider.
-	 */
-	.revisions {
-		:is(.revisions-meta, .revisions-diff) {
-			overflow: hidden;
-			border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
-			border-radius: var(--wpds-border-radius-lg);
-			background: var(--wpds-color-background-surface-neutral-strong);
-			box-shadow: none;
-		}
-
-		.diff-title {
-			font-size: var(--wpds-typography-font-size-md);
-		}
 	}
 
 	/*

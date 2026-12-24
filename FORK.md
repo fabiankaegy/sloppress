@@ -645,6 +645,24 @@ The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays th
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminAppTools.php`, `tests/e2e/specs/admin-app-tools.test.js` with the example plugin `tests/e2e/assets/admin-app-tools.php`, and `gutenberg/routes/admin-screen/tools/test/`.
 
+### Revisions, links and the sites of a user
+
+**Intent:** The screen that compares revisions, the links, which only exist with a plugin, and the two screens that a site has in a network, look and react like the rest of the app. What plugins add stays, without a change to the plugin. The form of a link is also the first one with meta boxes in a shared part, for the classic form of a post.
+
+**How it works:** They are read like the tools, by `wp_admin_app_read_tool()`. The files of WordPress save everything, with their nonces and checks.
+
+- **Revisions** use the data that `revision.php` prepares for its script. The first HTML has the difference that shows, and the ones around it load ahead with the ajax action of the script. So plugins can add fields with `_wp_post_revision_fields`. The list and the slider do the same, and the list works for several hundred revisions. After restoring one, the page loads, because that leads to the editor.
+- **The form with meta boxes** is `MetaBoxForm`. It is one `<form>` around both panels, with the names and IDs of the classic fields, so scripts and boxes of plugins work. The user moves, closes and hides the boxes with the code of the dashboard, and the options are the ones of the classic screen. A box of WordPress has a component, unless a plugin replaced its callback. Forms in notices move out of the form, because a form can not be in another one.
+- **My Sites** changes the primary site right away. The settings of plugins have a button to save.
+- **Deleting a site** only sends the email. The link in it is a page load, and the only way to delete the site.
+
+**When syncing:** When a box in `meta-boxes.php` for links gets a new field, add it to `wp_admin_app_read_link_form()` and `links/link-screen.tsx`.
+
+- `src/wp-admin/includes/`: `admin-app-revisions.php`, `admin-app-links.php`, `admin-app-meta-boxes.php` and `admin-app-sites.php` have the data.
+- `gutenberg/routes/admin-screen/`: `revisions/`, `links/`, `meta-boxes/` and `sites/`. `use-board.tsx` in `dashboard/` has what the dashboard and a form with meta boxes share.
+
+**Tests:** `wpAdminAppRevisions.php`, `wpAdminAppLinks.php` and `wpAdminAppSites.php` in `tests/phpunit/tests/admin/`, the last one only in a network. `admin-app-revisions.test.js`, `admin-app-links.test.js` and `admin-app-sites.test.js` in `tests/e2e/specs/`, with the example plugins of the same names in `tests/e2e/assets/`. CI has no network for the browser, so run the last one on one after a change. Also the `test/` folders next to the JavaScript.
+
 ### New screens are screens of the admin app
 
 **Intent:** We do not add classic screens. A new screen renders on the server with the parts of the app, so it opens without a page load, and changes show at once.

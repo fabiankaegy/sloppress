@@ -34,6 +34,11 @@ function wp_admin_app_get_tool_scripts( $file ) {
 		case 'site-health.php':
 			// What plugins add to the other tabs can use what the script does.
 			return '' === $tab ? array( 'site-health' ) : array();
+		case 'link.php':
+		case 'link-add.php':
+			return array( 'link', 'xfn' );
+		case 'revision.php':
+			return array( 'revisions' );
 	}
 	return array();
 }
@@ -47,6 +52,7 @@ function wp_admin_app_get_tool_scripts( $file ) {
  *     The data for the component, or null when the screen has none.
  *
  *     @type string     $type        The name of the component.
+ *     @type string     $kind        Optional. How the app shows the screen, when it is not like the others. See wp_admin_app_open().
  *     @type array|null $description What the screen is for, with a `text` and a `link`.
  *     @type array[]    $sections    What plugins print, with an `id` and a `title` for each. The title is empty
  *                                   when there is nothing to see, such as for a script.
@@ -69,6 +75,10 @@ function wp_admin_app_read_tool( $file, $body ) {
 		},
 		'privacy-policy-guide.php' => wp_admin_app_read_policy_guide( $body ),
 		'options-privacy.php' => 'policyguide' === $tab ? wp_admin_app_read_policy_guide( $body ) : null,
+		'revision.php' => wp_admin_app_read_revisions(),
+		'link.php', 'link-add.php' => wp_admin_app_read_link_form( $body ),
+		'my-sites.php' => wp_admin_app_read_my_sites( $body ),
+		'ms-delete-site.php' => wp_admin_app_read_delete_site( $body ),
 		default => null,
 	};
 	return $tool ? $tool + array(
