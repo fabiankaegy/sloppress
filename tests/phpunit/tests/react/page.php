@@ -296,6 +296,47 @@ class Tests_React_Page extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers WordPress\React\Page::island
+	 */
+	public function test_admin_screens_have_long_html_only_once() {
+		$long  = '<p>Ä "quoted" text, with a line' . "\n1:T5,<br></p>" . str_repeat( '<i>long &amp; safe</i>', 200 );
+		$twice = str_repeat( '<b>two of these</b>', 200 );
+		$props = array(
+			'text'  => 'Text',
+			'count' => 1,
+			'html'  => array( "$long<b>1</b>", '<b>short</b>', $twice, $twice, "$long<b>2</b>" ),
+		);
+
+		$on_site = wp_render_react_app( 'test/app', $props );
+		set_current_screen( 'options-general.php' );
+		$GLOBALS['wp_actions']['admin_head'] = 1;
+		$in_admin                        = wp_render_react_app( 'test/app', $props );
+		$_SERVER['HTTP_X_WP_REACT_ROWS'] = '1';
+		wp_render_react_app( 'test/app', $props );
+		unset( $_SERVER['HTTP_X_WP_REACT_ROWS'], $GLOBALS['current_screen'], $GLOBALS['wp_actions']['admin_head'] );
+		$islands = json_decode( preg_replace( '~^.*<script id="wp-react-data"[^>]*>|</script>.*$~s', '', get_echo( array( Page::class, 'print_footer' ) ) ), true )['islands'];
+		$this->assertCount( 3, $islands );
+		list( $site, $admin, $rows ) = array_values( $islands );
+
+		$this->assertStringNotContainsString( 'data-wp-react-html', $on_site, 'Filters can change the HTML of a page later.' );
+		$this->assertArrayNotHasKey( 'html', $site );
+		$this->assertSame( $site['rows'], $rows['rows'], 'Without the HTML, the data is complete.' );
+
+		$prefix = array_keys( $islands )[1];
+		$this->assertCount( 2, $admin['html'] );
+		$texts = '';
+		foreach ( $admin['html'] as $index => $id ) {
+			$text = $props['html'][ $index ? 4 : 0 ];
+			$this->assertStringContainsString( "<div data-wp-react-html=\"$prefix$id\">$text</div>", $in_admin );
+			$texts .= sprintf( '%s:T%x,%s', $id, strlen( $text ), $text );
+		}
+		$this->assertStringContainsString( 'window.wpReactHtml', $in_admin );
+		$this->assertStringContainsString( $twice, $admin['rows'] );
+		$this->assertStringNotContainsString( 'safe</i>', $admin['rows'] );
+		$this->assertSame( strlen( $site['rows'] ), strlen( $admin['rows'] . $texts ) );
+	}
+
+	/**
 	 * @covers WordPress\React\Page::register
 	 */
 	public function test_right_to_left_languages_have_their_own_styles() {

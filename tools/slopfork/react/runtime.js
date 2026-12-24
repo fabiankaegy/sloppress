@@ -127,6 +127,19 @@ const encoder = new TextEncoder();
 /** Rows with typed arrays are an array with Base64, because a page can only have text. */
 const toBytes = ( rows ) => ( typeof rows === 'string' ? encoder.encode( rows ) : Uint8Array.from( atob( rows[ 0 ] ), ( char ) => char.charCodeAt( 0 ) ) );
 
+/** Returns the rows whose text is only in the HTML of a page. */
+function readHtml( page, prefix, ids ) {
+	return ids
+		.map( ( id ) => {
+			const element = page.querySelector( `[data-wp-react-html="${ prefix }${ id }"]` );
+			// On the first page, scripts can have changed it. See `Page::island()`.
+			const html = ( page === document ? window.wpReactHtml?.[ prefix + id ] : null ) ?? element?.innerHTML ?? '';
+			element?.removeAttribute( 'data-wp-react-html' );
+			return `${ id }:T${ encoder.encode( html ).length.toString( 16 ) },${ html }`;
+		} )
+		.join( '' );
+}
+
 const pages = new WeakMap();
 
 /**
@@ -139,14 +152,17 @@ export async function readPage( page ) {
 	if ( ! pages.has( page ) ) {
 		const { islands = {}, notes: newNotes, url } = JSON.parse( page.getElementById( 'wp-react-data' )?.textContent ?? '{}' );
 		Object.assign( notes, newNotes );
-		const create = ( { rows, token } ) => {
+		const create = ( name, { rows, html, token } ) => {
 			const stream = read( ( controller ) => {
+				if ( html ) {
+					controller.enqueue( encoder.encode( readHtml( page, name, html ) ) );
+				}
 				controller.enqueue( toBytes( rows ) );
 				controller.close();
 			} );
 			return createPayload( stream, token );
 		};
-		pages.set( page, { url, payloads: new Map( Object.entries( islands ).map( ( [ name, island ] ) => [ name, create( island ) ] ) ) } );
+		pages.set( page, { url, payloads: new Map( Object.entries( islands ).map( ( [ name, island ] ) => [ name, create( name, island ) ] ) ) } );
 	}
 	const { payloads } = pages.get( page );
 	await Promise.all( [ ...payloads.values() ].map( ( { model } ) => model ) );
