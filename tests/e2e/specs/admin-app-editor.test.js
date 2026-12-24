@@ -382,6 +382,33 @@ test.describe( 'The editor in the admin app', () => {
 			expect( await isSameDocument( page ) ).toBe( false );
 		} );
 
+		test( 'shows the post in the size of the desktop after a preview for phones', async ( {
+			page,
+		} ) => {
+			const getWidth = async () =>
+				( await page.locator( CANVAS ).boundingBox() ).width;
+			await getRow( page, post.title.raw ).click();
+			await expect( getTitle( page ) ).toBeVisible();
+			const { width } = await getEditor( page )
+				.locator( 'iframe[name="editor-canvas"]' )
+				.boundingBox();
+			await getEditor( page )
+				.getByRole( 'button', { name: 'View', exact: true } )
+				.click();
+			await getEditor( page )
+				.getByRole( 'menuitemradio', { name: 'Mobile' } )
+				.click();
+			await page.goBack();
+			await expect( page.locator( '.admin-app-editor' ) ).toHaveCount(
+				0
+			);
+
+			const load = await openWithoutEditor( page );
+			await expect( page.locator( CANVAS ) ).toHaveCount( 1 );
+			expect( await getWidth() ).toBe( width );
+			load();
+		} );
+
 		test( 'loads the page when a script of the editor is broken', async ( {
 			page,
 		} ) => {
