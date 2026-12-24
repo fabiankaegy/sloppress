@@ -53,6 +53,7 @@ require_once ABSPATH . 'wp-admin/includes/plugin.php';
 
 /** WordPress Post Administration API */
 require_once ABSPATH . 'wp-admin/includes/post.php';
+require_once ABSPATH . 'wp-admin/includes/editor-canvas.php';
 
 /** WordPress Administration Screen API */
 require_once ABSPATH . 'wp-admin/includes/class-wp-screen.php';
