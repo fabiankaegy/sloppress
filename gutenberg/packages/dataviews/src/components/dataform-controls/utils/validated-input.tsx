@@ -11,7 +11,7 @@ export type DataFormValidatedTextControlProps< Item > =
 		/**
 		 * The input type of the control.
 		 */
-		type?: 'text' | 'email' | 'tel' | 'url' | 'password';
+		type?: 'text' | 'email' | 'tel' | 'url' | 'password' | 'date';
 		/**
 		 * Optional prefix element to display before the input.
 		 */

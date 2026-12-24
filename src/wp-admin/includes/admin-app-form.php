@@ -11,6 +11,39 @@
  */
 
 /**
+ * Returns a post as the REST API has it for someone who edits it.
+ *
+ * @param int $id The ID of the post.
+ * @return WP_REST_Response The response.
+ * @throws RuntimeException When the API does not return the post.
+ */
+function wp_admin_app_get_rest_post( $id ) {
+	$request            = new WP_REST_Request( 'GET', rest_get_route_for_post( $id ) );
+	$request['context'] = 'edit';
+	$response           = rest_do_request( $request );
+	if ( $response->is_error() ) {
+		throw new RuntimeException( $response->as_error()->get_error_message() );
+	}
+	return $response;
+}
+
+/**
+ * Returns the values that a form can edit, such as the title without what
+ * `the_title` changes.
+ *
+ * @param array $data An item from the REST API.
+ * @return array The values.
+ */
+function wp_admin_app_get_raw_values( $data ) {
+	return array_map(
+		static function ( $value ) {
+			return is_array( $value ) && isset( $value['raw'] ) ? $value['raw'] : $value;
+		},
+		$data
+	);
+}
+
+/**
  * Adds to fields what their controls show for the values of an item, such as the
  * title of a page whose ID the value is.
  *

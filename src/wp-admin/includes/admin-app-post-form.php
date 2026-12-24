@@ -1,0 +1,479 @@
+<?php
+/**
+ * Admin app: the form of a post without content to write.
+ *
+ * It is a screen of the app at `post.php` and `post-new.php`, instead of an editor. The
+ * components are in `gutenberg/routes/admin-post-form/`. The values come from the REST
+ * API and go back to it, like in quick edit.
+ *
+ * @package WordPress
+ * @subpackage Administration
+ */
+
+/**
+ * Checks whether a post is edited in a form.
+ *
+ * Only posts without content to write are, and only if nothing on the classic
+ * screen would go missing: with a meta box or any other output added to that
+ * screen, the post keeps it.
+ *
+ * @param WP_Post $post The post.
+ * @return bool Whether the post is edited in a form.
+ */
+function wp_use_post_form( $post ) {
+	$use_form = wp_post_type_uses_form( $post->post_type )
+		&& '' !== rest_get_route_for_post( $post )
+		&& ! wp_has_custom_post_screen_output( $post );
+
+	/**
+	 * Filters whether a post without content is edited in a form.
+	 *
+	 * @param bool    $use_form Whether the post is edited in a form.
+	 * @param WP_Post $post     The post.
+	 */
+	return (bool) apply_filters( 'use_post_form', $use_form, $post );
+}
+
+/**
+ * Checks whether a theme or plugin adds something to the classic screen of a post.
+ *
+ * Many plugins have a callback for every post type, and only show something for their
+ * own. So this looks at what they show, and not at who has a callback.
+ *
+ * @param WP_Post $post The post.
+ * @return bool Whether the classic screen has meta boxes or output that core did not add.
+ */
+function wp_has_custom_post_screen_output( $post ) {
+	require_once ABSPATH . 'wp-admin/includes/meta-boxes.php';
+
+	// Leave no trace: the classic screen may follow, and the list asks too, from another screen.
+	$previous = array();
+	foreach ( array( 'wp_filter', 'wp_meta_boxes', 'current_screen', 'post', 'pagenow' ) as $name ) {
+		$previous[ $name ] = $GLOBALS[ $name ] ?? null;
+	}
+	$scripts = wp_scripts()->queue;
+	$styles  = wp_styles()->queue;
+	// phpcs:disable WordPress.WP.GlobalVariablesOverride.Prohibited -- set_current_screen() would run the hooks of the other screen.
+	$GLOBALS['wp_filter']      = array_map( static fn( $hook ) => clone $hook, $GLOBALS['wp_filter'] );
+	$GLOBALS['current_screen'] = WP_Screen::get( $post->post_type );
+	$GLOBALS['post']           = $post;
+	try {
+		if ( ! did_action( 'load-post.php' ) && ! did_action( 'load-post-new.php' ) ) {
+			// Plugins often add their meta boxes only here.
+			$GLOBALS['pagenow'] = 'post.php';
+			_wp_get_plugin_output( 'load-post.php', array() );
+		}
+		return _wp_has_custom_meta_box( $post ) || _wp_has_custom_edit_form_output( $post );
+	} catch ( Throwable $error ) {
+		// The classic screen shows what is wrong.
+		return true;
+	} finally {
+		foreach ( $previous as $name => $value ) {
+			$GLOBALS[ $name ] = $value;
+		}
+		wp_scripts()->queue = $scripts;
+		wp_styles()->queue  = $styles;
+	}
+	// phpcs:enable
+}
+
+/**
+ * Checks whether the classic screen of a post has a meta box that the form does not replace.
+ *
+ * @access private
+ *
+ * @param WP_Post $post The post.
+ * @return bool Whether it has one.
+ */
+function _wp_has_custom_meta_box( $post ) {
+	// The boxes that the form replaces.
+	$core_callbacks = array(
+		'page_attributes_meta_box',
+		'post_author_meta_box',
+		'post_categories_meta_box',
+		'post_comment_meta_box',
+		'post_comment_status_meta_box',
+		'post_custom_meta_box',
+		'post_excerpt_meta_box',
+		'post_format_meta_box',
+		'post_revisions_meta_box',
+		'post_slug_meta_box',
+		'post_submit_meta_box',
+		'post_tags_meta_box',
+		'post_thumbnail_meta_box',
+		'post_trackback_meta_box',
+	);
+
+	register_and_do_post_meta_boxes( $post );
+	foreach ( $GLOBALS['wp_meta_boxes'][ $post->post_type ] ?? array() as $priorities ) {
+		foreach ( $priorities as $context_boxes ) {
+			foreach ( $context_boxes as $box ) {
+				// A removed box is false.
+				if ( $box && ! in_array( $box['callback'], $core_callbacks, true ) ) {
+					return true;
+				}
+			}
+		}
+	}
+	return false;
+}
+
+/**
+ * Checks whether people see something that a theme or plugin prints on a hook of the classic screen of a post.
+ *
+ * @access private
+ *
+ * @param WP_Post $post The post.
+ * @return bool Whether they do.
+ */
+function _wp_has_custom_edit_form_output( $post ) {
+	$actions = array(
+		'post_edit_form_tag',
+		'edit_form_top',
+		'edit_form_before_permalink',
+		'edit_form_after_title',
+		'edit_form_after_editor',
+		'page' === $post->post_type ? 'submitpage_box' : 'submitpost_box',
+		'page' === $post->post_type ? 'edit_page_form' : 'edit_form_advanced',
+		'dbx_post_sidebar',
+		'post_submitbox_minor_actions',
+		'post_submitbox_misc_actions',
+		'post_submitbox_start',
+	);
+	foreach ( $actions as $action ) {
+		foreach ( _wp_get_plugin_output( $action, array( $post ) ) as $output ) {
+			if ( _wp_is_visible_output( $output, ! str_starts_with( $action, 'post_submitbox_' ) ) ) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+/**
+ * Runs the callbacks that core did not add to an action, and returns what each one prints.
+ *
+ * @access private
+ *
+ * @param string $action The action.
+ * @param array  $args   The arguments of the action.
+ * @return string[] The output.
+ */
+function _wp_get_plugin_output( $action, $args ) {
+	// What core adds to the classic screen is for the content editor.
+	$core_callbacks = array(
+		'_disable_content_editor_for_navigation_post_type',
+		'_enable_content_editor_for_navigation_post_type',
+		array( $GLOBALS['wp_embed'], 'maybe_run_ajax_cache' ),
+	);
+
+	$outputs = array();
+	foreach ( $GLOBALS['wp_filter'][ $action ]->callbacks ?? array() as $callbacks ) {
+		foreach ( $callbacks as $callback ) {
+			if ( ! in_array( $callback['function'], $core_callbacks, true ) ) {
+				ob_start();
+				try {
+					call_user_func_array( $callback['function'], array_slice( $args, 0, $callback['accepted_args'] ) );
+				} finally {
+					$outputs[] = ob_get_clean();
+				}
+			}
+		}
+	}
+	return $outputs;
+}
+
+/**
+ * Checks whether HTML of a plugin on the classic screen shows something, or has a script.
+ *
+ * Styles, hidden inputs and the elements around them do not count. Plugins print them on
+ * every screen, for the controls that they only have on some.
+ *
+ * @access private
+ *
+ * @param string $html       The HTML.
+ * @param bool   $with_empty Whether an empty element counts, because a script can fill it. In
+ *                           the publish box, many plugins have one for every post type.
+ * @return bool Whether it does.
+ */
+function _wp_is_visible_output( $html, $with_empty = true ) {
+	$tags          = new WP_HTML_Tag_Processor( $html );
+	$has_hidden    = false;
+	$has_container = false;
+	while ( $tags->next_token() ) {
+		if ( '#text' === $tags->get_token_type() ) {
+			if ( '' !== trim( $tags->get_modifiable_text() ) ) {
+				return true;
+			}
+		} elseif ( '#tag' === $tags->get_token_type() && ! $tags->is_tag_closer() ) {
+			if ( 'INPUT' === $tags->get_tag() && 'hidden' === strtolower( (string) $tags->get_attribute( 'type' ) ) ) {
+				$has_hidden = true;
+			} elseif ( in_array( $tags->get_tag(), array( 'DIV', 'P', 'SPAN' ), true ) ) {
+				$has_container = true;
+			} elseif ( ! in_array( $tags->get_tag(), array( 'STYLE', 'LINK' ), true ) ) {
+				return true;
+			}
+		}
+	}
+	return $with_empty && $has_container && ! $has_hidden;
+}
+
+/**
+ * Shows the form in place of the editor.
+ *
+ * @param bool    $replace Whether something replaces the editor already.
+ * @param WP_Post $post    The post.
+ * @return bool Whether the editor is replaced.
+ */
+function wp_admin_app_show_post_form( $replace, $post ) {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Picks what to show.
+	$is_classic = 'classic' === ( $_GET['admin_screen'] ?? '' );
+	// WP_Screen applies the filter too, only to ask: before there is a current screen, or for a plugin in one of its hooks.
+	$is_question = ! get_current_screen() || count( $GLOBALS['wp_current_filter'] ) > 1;
+	if ( $replace || $is_classic || $is_question || ! wp_supports_react_server() || ! wp_use_post_form( $post ) ) {
+		return $replace;
+	}
+
+	$url  = get_edit_post_link( $post, 'raw' );
+	$open = wp_admin_app_init( array( 'post' => $post->ID ), add_query_arg( 'admin_screen', 'classic', $url ) );
+	// It tells when someone else takes over the post.
+	wp_enqueue_script( 'heartbeat' );
+	require_once ABSPATH . 'wp-admin/admin-header.php';
+
+	$end = $open();
+	if ( ! $end ) {
+		// The classic form follows, in the page that is already open.
+		return $replace;
+	}
+	echo $end; // phpcs:ignore WordPress.Security.EscapeOutput -- React escapes it.
+	return true;
+}
+add_filter( 'replace_editor', 'wp_admin_app_show_post_form', 20, 2 );
+
+/**
+ * Returns what the screen with the form of a post shows.
+ *
+ * @param int $id The ID of the post.
+ * @return array The data of the screen, with the form in `form`.
+ */
+function wp_admin_app_get_post_form_screen( $id ) {
+	$post_type = get_post_type( $id );
+	return wp_admin_app_get_screen() + array(
+		'title'   => get_post_type_object( $post_type )->labels->edit_item,
+		'listUrl' => wp_admin_app_post_list_url( $post_type ),
+		'form'    => wp_admin_app_get_post_form( $post_type, wp_create_nonce( "admin-app-posts-$post_type" ), $id ),
+	);
+}
+
+/**
+ * Checks a call of a server function for the form of a post.
+ *
+ * @param string $post_type The post type.
+ * @param string $nonce     The nonce of the screen.
+ * @param int    $id        The ID of the post.
+ * @return WP_Post The post.
+ * @throws RuntimeException When the user can not do this.
+ */
+function wp_admin_app_check_post_form_request( $post_type, $nonce, $id ) {
+	wp_admin_app_check_post_list_request( $post_type, $nonce );
+	$post = is_int( $id ) ? get_post( $id ) : null;
+	if ( ! $post || $post->post_type !== $post_type || ! current_user_can( 'edit_post', $id ) ) {
+		throw new RuntimeException( 'The user can not edit this post.' );
+	}
+	return $post;
+}
+
+/**
+ * Returns the form of a post: its values, its fields, and their layout.
+ *
+ * This only reads, so it can run before someone opens the form.
+ *
+ * @param string $post_type The post type.
+ * @param string $nonce     The nonce of the screen.
+ * @param int    $id        The ID of the post.
+ * @return array The form. See `PostFormData` in `gutenberg/routes/admin-post-form/types.ts`.
+ * @throws RuntimeException When the user can not edit the post.
+ */
+function wp_admin_app_get_post_form( $post_type, $nonce, $id ) {
+	$post   = wp_admin_app_check_post_form_request( $post_type, $nonce, $id );
+	$type   = get_post_type_object( $post_type );
+	$saved  = wp_admin_app_get_saved_post( $post );
+	$fields = wp_admin_app_get_post_form_fields( $post );
+	$layout = wp_admin_app_get_quick_edit_layout( $post_type, $fields, false );
+
+	foreach ( $fields as &$field ) {
+		// The value can be one that nobody can choose, such as a user who was deleted. The API checks what changes.
+		$field['isValid'] = array( 'elements' => false ) + ( $field['isValid'] ?? array() );
+	}
+	unset( $field );
+
+	$labels   = $type->labels;
+	$statuses = array();
+	foreach ( get_post_stati( array( 'internal' => false ), 'objects' ) as $name => $status ) {
+		$statuses[ $name ] = $status->label;
+	}
+
+	return array(
+		'postType'         => $post_type,
+		'nonce'            => $nonce,
+		'id'               => $id,
+		'saved'            => $saved,
+		'fields'           => wp_admin_app_prepare_form_fields( array_values( $fields ), $saved['item'] ),
+		'modules'          => wp_admin_app_get_form_modules( $post_type, array_keys( $fields ) ),
+		'form'             => array( 'fields' => $layout ) + ( wp_get_entity_view_config( 'postType', $post_type )['form'] ?? array() ),
+		'labels'           => array(
+			'name'      => $labels->name,
+			'add'       => $labels->add_new_item,
+			'edit'      => $labels->edit_item,
+			'view'      => $labels->view_item,
+			'updated'   => $labels->item_updated,
+			'published' => $labels->item_published,
+			'scheduled' => $labels->item_scheduled,
+			'reverted'  => $labels->item_reverted_to_draft,
+		),
+		'statuses'         => $statuses,
+		/** This filter is documented in wp-admin/edit-form-advanced.php */
+		'titlePlaceholder' => apply_filters( 'enter_title_here', __( 'Add title' ), $post ),
+		'canPublish'       => current_user_can( $type->cap->publish_posts ),
+		'canDelete'        => current_user_can( 'delete_post', $id ) && EMPTY_TRASH_DAYS,
+		'editUrl'          => get_edit_post_link( $post, 'raw' ),
+		'trashUrl'         => html_entity_decode( (string) get_delete_post_link( $post ), ENT_QUOTES, 'UTF-8' ),
+		'unlockNonce'      => wp_create_nonce( "update-post_$id" ),
+		'lockedBy'         => wp_admin_app_get_post_editor( $post ),
+	);
+}
+
+/**
+ * Returns the fields that the form of a post can have. The layout decides which it does have.
+ *
+ * @param WP_Post $post The post.
+ * @return array[] The fields, by ID.
+ */
+function wp_admin_app_get_post_form_fields( $post ) {
+	$post_type = $post->post_type;
+	$fields    = wp_admin_app_get_quick_edit_fields( $post_type, array( $post->ID ) );
+	$type      = get_post_type_object( $post_type );
+
+	if ( post_type_supports( $post_type, 'thumbnail' ) && current_theme_supports( 'post-thumbnails', $post_type ) ) {
+		$fields['featured_media'] = array(
+			'id'    => 'featured_media',
+			'label' => $type->labels->featured_image,
+			'type'  => 'integer',
+			'Edit'  => 'image',
+		);
+	}
+	foreach ( get_object_taxonomies( $post_type, 'objects' ) as $taxonomy ) {
+		$id = $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name;
+		unset( $fields[ $id ] );
+		if ( $taxonomy->show_ui && $taxonomy->show_in_rest && false !== $taxonomy->meta_box_cb && current_user_can( $taxonomy->cap->assign_terms ) ) {
+			$fields[ $id ] = array(
+				'id'    => $id,
+				'label' => $taxonomy->labels->name,
+				'Edit'  => array(
+					'control'  => 'relation',
+					'kind'     => 'taxonomy',
+					'name'     => $taxonomy->name,
+					'multiple' => true,
+				),
+			);
+		}
+	}
+	return $fields;
+}
+
+/**
+ * Returns what the server has for a post. It is different after a save.
+ *
+ * @param WP_Post $post The post.
+ * @return array The values in `item`, whether the post `isNew`, its `link`, and the `editableMeta`.
+ * @throws RuntimeException When the REST API does not return the post.
+ */
+function wp_admin_app_get_saved_post( $post ) {
+	$response = wp_admin_app_get_rest_post( $post->ID );
+	$item     = wp_admin_app_get_raw_values( $response->get_data() );
+	$is_new   = 'auto-draft' === $post->post_status;
+	if ( $is_new ) {
+		// WordPress names a new post "Auto Draft" until someone saves it.
+		$item['title']  = '';
+		$item['status'] = 'draft';
+	}
+	return array(
+		'item'         => $item,
+		'isNew'        => $is_new,
+		'link'         => is_post_publicly_viewable( $post ) ? get_permalink( $post ) : null,
+		'editableMeta' => $response->get_links()['https://api.w.org/action-edit-meta'][0]['attributes']['keys'] ?? array(),
+	);
+}
+
+/**
+ * Saves the form of a post.
+ *
+ * @param string $post_type The post type.
+ * @param string $nonce     The nonce of the screen.
+ * @param int    $id        The ID of the post.
+ * @param array  $changes   The new values, as the REST API accepts them.
+ * @return array What the server has for the post in `saved`, and why it refused values in `error`. Or who is editing the
+ *               post in `lockedBy`.
+ * @throws RuntimeException When the user can not edit the post.
+ */
+function wp_admin_app_save_post_form( $post_type, $nonce, $id, $changes ) {
+	$post      = wp_admin_app_check_post_form_request( $post_type, $nonce, $id );
+	$locked_by = wp_admin_app_get_post_editor( $post );
+	if ( $locked_by ) {
+		return array( 'lockedBy' => $locked_by );
+	}
+
+	// The API checks what the user can do, and the values.
+	$request = new WP_REST_Request( 'POST', rest_get_route_for_post( $post ) );
+	$request->set_body_params( is_array( $changes ) ? $changes : array() );
+	$response = rest_do_request( $request );
+	return array(
+		// When the API refuses meta, it has already saved the rest.
+		'saved' => wp_admin_app_get_saved_post( get_post( $id ) ),
+		'error' => $response->is_error() ? $response->get_data() : null,
+	);
+}
+
+/**
+ * Returns who else is editing a post.
+ *
+ * @param WP_Post $post The post.
+ * @return array|null The `name` of the user, and whether the current user `canTakeOver`. Null when nobody is.
+ */
+function wp_admin_app_get_post_editor( $post ) {
+	$user = get_userdata( (int) wp_check_post_lock( $post->ID ) );
+
+	/** This filter is documented in wp-admin/includes/post.php */
+	if ( ! $user || ! apply_filters( 'show_post_locked_dialog', true, $post, $user ) ) {
+		return null;
+	}
+	return array(
+		'name'        => $user->display_name,
+		/** This filter is documented in wp-admin/includes/post.php */
+		'canTakeOver' => (bool) apply_filters( 'override_post_lock', true, $post, $user ),
+	);
+}
+
+/**
+ * Locks a post for the current user.
+ *
+ * @param string $post_type    The post type.
+ * @param string $nonce        The nonce of the screen.
+ * @param int    $id           The ID of the post.
+ * @param bool   $is_take_over Optional. Whether to take over from someone else. Default false.
+ * @return array The `lock`, and the current values in `saved` after taking over. Or who is editing the post in `lockedBy`.
+ * @throws RuntimeException When the user can not edit the post.
+ */
+function wp_admin_app_lock_post( $post_type, $nonce, $id, $is_take_over = false ) {
+	$post      = wp_admin_app_check_post_form_request( $post_type, $nonce, $id );
+	$locked_by = wp_admin_app_get_post_editor( $post );
+	if ( $locked_by && ! ( $is_take_over && $locked_by['canTakeOver'] ) ) {
+		return array( 'lockedBy' => $locked_by );
+	}
+	$lock = wp_set_post_lock( $id );
+	return array(
+		'lock'  => $lock ? implode( ':', $lock ) : '',
+		// Someone else may have changed them.
+		'saved' => $is_take_over ? wp_admin_app_get_saved_post( $post ) : null,
+	);
+}
