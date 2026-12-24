@@ -35,6 +35,7 @@ async function openPreviews( { admin, page, muPlugin }, postType ) {
 				$key         = $GLOBALS['wpdb']->get_blog_prefix() . 'persisted_preferences';
 				$preferences = (array) get_user_meta( 1, $key, true );
 				unset( $preferences['core/views']['dataviews-postType-${ postType }-admin'] );
+				$preferences['core/edit-post']['welcomeGuide'] = false;
 				update_user_meta( 1, $key, $preferences );
 				foreach ( array( 'A tale' => 'publish', 'B tale' => 'draft', 'C tale' => 'private' ) as $title => $status ) {
 					wp_insert_post( array( 'post_type' => '${ postType }', 'post_title' => $title, 'post_content' => "The text of $title.", 'post_status' => $status, 'post_author' => 1 ) );
