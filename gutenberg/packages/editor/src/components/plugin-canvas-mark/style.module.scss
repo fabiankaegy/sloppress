@@ -5,6 +5,7 @@
 
 $pin-size: 24px;
 $pin-gap: 8px;
+$pin-offset: $pin-size + $pin-gap;
 // Where a pin goes while the canvas doesn't show its block.
 $off-canvas: -9999px;
 
@@ -35,10 +36,7 @@ $colors: (
 .pins {
 	top: anchor(top, #{$off-canvas});
 	// Next to the block, or on it when the canvas is too narrow.
-	inset-inline-end: max(
-		$pin-gap,
-		calc(anchor(end, 0px) - #{$pin-size + $pin-gap})
-	);
+	inset-inline-end: max($pin-gap, calc(anchor(end, 0px) - #{$pin-offset}));
 	display: flex;
 	flex-direction: column;
 	// Pins keep their size when the canvas is zoomed out.
@@ -53,12 +51,12 @@ $colors: (
 
 .outline {
 	top: anchor(top, #{$off-canvas});
-	right: anchor(right, 100%);
+	inset-inline-end: anchor(end, 100%);
 	bottom: anchor(bottom, 100%);
-	left: anchor(left, 0);
+	inset-inline-start: anchor(start, 0);
 	margin: -$grid-unit-05;
 	border: 1.5px solid var(--mark-color);
-	border-radius: $radius-small;
+	border-radius: var(--wpds-border-radius-sm);
 	pointer-events: none;
 }
 
@@ -76,7 +74,7 @@ $colors: (
 		0 0 0 1px rgba(0, 0, 0, 0.12),
 		0 1px 3px rgba(0, 0, 0, 0.12);
 	color: var(--mark-color);
-	cursor: pointer;
+	cursor: var(--wpds-cursor-control);
 
 	// The pins of one block overlap until someone uses them.
 	& + & {
@@ -150,7 +148,7 @@ $colors: (
 	max-width: 240px;
 	overflow: hidden;
 	padding: 0 $grid-unit-10;
-	border-radius: $radius-small;
+	border-radius: var(--wpds-border-radius-sm);
 	background: #1e1e1e;
 	color: #f0f0f0;
 	font:
