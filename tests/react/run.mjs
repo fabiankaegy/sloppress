@@ -5,7 +5,7 @@
  *
  * The same code runs in Node.js with the packages of React, and as PHP that the compiler makes of it.
  * Delays in the cases are five times as long, so that a busy computer does not change their order.
- * `ONLY` is a pattern for the names of cases, and `PHP` is the command for PHP 8.4 or newer.
+ * `ONLY` is a pattern for the names of cases, and `PHP` is the command for PHP.
  */
 
 import { spawn } from 'node:child_process';
@@ -143,7 +143,9 @@ const suites = {
 	async fetch() {
 		const { port, stop } = await start();
 		const files = await build( 'fetch/cases.mjs', { PORT: String( port ) } );
-		const [ expected, actual ] = await Promise.all( [ run( [ process.execPath ], files.js ), phpHost( 'language.php', files.php ) ] );
+		// One after the other, because the server waits for what one client does.
+		const expected = await run( [ process.execPath ], files.js );
+		const actual = await phpHost( 'language.php', files.php );
 		stop();
 		compareLines( 'fetch', expected, actual );
 	},

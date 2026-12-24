@@ -53,12 +53,12 @@ await show( 'head', async () => {
 await show( 'gzip', async () => ( await ( await fetch( `${ origin }/gzip` ) ).text() ).length );
 await show( 'early hints', async () => ( await fetch( `${ origin }/hints` ) ).text() );
 await show( 'everything twice', async () => {
-	const response = await fetch( `${ origin }/parts` );
+	const response = await fetch( `${ origin }/text` );
 	const copy = response.clone();
 	return [ await response.text(), response.bodyUsed, copy.bodyUsed, await copy.text() ];
 } );
 await show( 'a used body', async () => {
-	const response = await fetch( `${ origin }/slow` );
+	const response = await fetch( `${ origin }/text` );
 	await response.text();
 	return response.text();
 } );
@@ -85,16 +85,16 @@ await show( 'parts', async () => {
 	const parts = [];
 	for await ( const part of ( await fetch( `${ origin }/parts` ) ).body.pipeThrough( new TextDecoderStream() ) ) {
 		parts.push( part );
+		await fetch( `${ origin }/next` );
 	}
 	return parts;
 } );
 await show( 'the first part', async () => {
-	const start = performance.now();
 	const response = await fetch( `${ origin }/parts` );
 	const reader = response.body.getReader();
 	const { value } = await reader.read();
 	await reader.cancel();
-	return [ new TextDecoder().decode( value ), performance.now() - start < 140 ];
+	return new TextDecoder().decode( value );
 } );
 await show( 'a broken response', async () => {
 	const response = await fetch( `${ origin }/broken` );
@@ -106,15 +106,15 @@ await show( 'a broken response', async () => {
 } );
 
 // Ending requests.
-await show( 'aborted before', () => fetch( `${ origin }/slow`, { signal: AbortSignal.abort() } ) );
-await show( 'aborted with a reason', () => fetch( `${ origin }/slow`, { signal: AbortSignal.abort( 'Reason' ) } ) );
+await show( 'aborted before', () => fetch( `${ origin }/nothing`, { signal: AbortSignal.abort() } ) );
+await show( 'aborted with a reason', () => fetch( `${ origin }/nothing`, { signal: AbortSignal.abort( 'Reason' ) } ) );
 await show( 'aborted', () => {
 	const controller = new AbortController();
 	setTimeout( () => controller.abort(), 20 );
-	return fetch( `${ origin }/slow`, { signal: controller.signal } );
+	return fetch( `${ origin }/nothing`, { signal: controller.signal } );
 } );
-await show( 'timeout', () => fetch( `${ origin }/slow`, { signal: AbortSignal.timeout( 20 ) } ) );
-await show( 'any', () => fetch( `${ origin }/slow`, { signal: AbortSignal.any( [ new AbortController().signal, AbortSignal.timeout( 20 ) ] ) } ) );
+await show( 'timeout', () => fetch( `${ origin }/nothing`, { signal: AbortSignal.timeout( 20 ) } ) );
+await show( 'any', () => fetch( `${ origin }/nothing`, { signal: AbortSignal.any( [ new AbortController().signal, AbortSignal.timeout( 20 ) ] ) } ) );
 await show( 'aborted in the body', async () => {
 	const controller = new AbortController();
 	const response = await fetch( `${ origin }/parts`, { signal: controller.signal } );
@@ -123,7 +123,7 @@ await show( 'aborted in the body', async () => {
 } );
 await show( 'a late signal', async () => {
 	const controller = new AbortController();
-	const response = await fetch( `${ origin }/slow`, { signal: controller.signal } );
+	const response = await fetch( `${ origin }/text`, { signal: controller.signal } );
 	const text = await response.text();
 	controller.abort();
 	return text;
@@ -147,8 +147,8 @@ await show( 'more data', async () => {
 	const response = await fetch( 'data:,A%20B#hash' );
 	return [ await response.text(), response.headers.get( 'content-type' ) ];
 } );
-await show( 'right integrity', async () => ( await fetch( `${ origin }/slow`, { integrity: 'sha256-SyvrvzOut66hHLq52VAZpkfKA4tjj5n1k6roW5hu0uI=' } ) ).text() );
-await show( 'wrong integrity', () => fetch( `${ origin }/slow`, { integrity: 'sha256-AAAA' } ) );
+await show( 'right integrity', async () => ( await fetch( `${ origin }/text`, { integrity: 'sha256-cZiMTY4IA7pFGfCyhkwTMcFKGJC/hpTiUTeRd7/ttcM=' } ) ).text() );
+await show( 'wrong integrity', () => fetch( `${ origin }/text`, { integrity: 'sha256-AAAA' } ) );
 await show( 'a form from a response', async () => {
 	const form = new FormData();
 	form.append( 'a', 'ü' );
