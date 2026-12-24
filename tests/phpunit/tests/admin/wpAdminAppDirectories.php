@@ -197,11 +197,11 @@ class Tests_Admin_WpAdminAppDirectories extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @covers ::wp_admin_app_read_upload_form
+	 * @covers ::wp_admin_app_read_plugin_upload
 	 */
 	public function test_the_form_for_a_file_is_the_one_of_wordpress() {
 		$html   = get_echo( 'install_plugins_upload' );
-		$upload = wp_admin_app_read_upload_form( Dom\HTMLDocument::createFromString( "<!DOCTYPE html><body>$html", LIBXML_NOERROR )->body );
+		$upload = wp_admin_app_read_plugin_upload( Dom\HTMLDocument::createFromString( "<!DOCTYPE html><body>$html", LIBXML_NOERROR )->body );
 		$this->assertStringContainsString( 'update.php?action=upload-plugin', $upload['url'] );
 		$this->assertSame( 1, wp_verify_nonce( $upload['nonce'], 'plugin-upload' ) );
 		$this->assertSame( 'pluginzip', $upload['field'] );

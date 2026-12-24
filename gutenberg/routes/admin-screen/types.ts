@@ -3,6 +3,7 @@ import type { FileData, Media } from '../admin-media/types';
 import type { Authorization, Options } from './core-pages/types';
 import type { Dashboard } from './dashboard/types';
 import type { Directory, Plugin } from './directory/types';
+import type { Tool } from './tools/types';
 
 export interface Column {
 	id: string;
@@ -19,6 +20,15 @@ export interface RowAction {
 	label: string;
 	html: string;
 	href: string | null;
+}
+
+/** A request of a person for their personal data. */
+export interface PrivacyRequest {
+	/** Such as `request-confirmed`. */
+	status: string;
+	nonce: string;
+	/** The number of exporters or erasers. */
+	count: number;
 }
 
 export interface Row {
@@ -41,6 +51,7 @@ export interface Row {
 	/** Whether a plugin or a theme is on, and the row action that changes it. */
 	switch?: { isOn: boolean; action: string | null };
 	slug?: string;
+	request?: PrivacyRequest;
 	/** For the media library. */
 	file?: FileData;
 }
@@ -86,7 +97,7 @@ export interface List {
 	itemType: 'plugin' | 'theme' | null;
 	columns: Column[];
 	/** The layout of columns, such as a width. */
-	styles: Record< string, { width?: string } >;
+	styles: Record< string, { width?: string; minWidth?: string } >;
 	titleField: string;
 	titleLabel: string;
 	titleOrderby: string | null;
@@ -161,6 +172,7 @@ export interface Screen extends ScreenData {
 	request: Authorization | null;
 	options: Options | null;
 	directory: Directory< Plugin > | null;
+	tool: Tool | null;
 	/** The content, or what is next to the list. */
 	html: string;
 	htmlTitle: string;

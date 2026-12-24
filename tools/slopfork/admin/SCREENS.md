@@ -5,7 +5,8 @@ The goal is that React on the server shows every screen of the admin. This table
 | State | What it means |
 | --- | --- |
 | done | The server renders the screen with React, with the lists and forms of the app. It opens from the menu, and works, without a page load. The classic screen is there when something fails |
-| markup | The same, but inside the frame and the header, the content is still the markup of WordPress, with the design of the app. This is on the way to `done`, and does not count as finished |
+| done, release text | The same, for the screens about WordPress. The header, the tabs and the design are React. The text is the markup of the release, because it is different in each one |
+| markup | The same as `done`, but inside the frame and the header, the content is still the markup of WordPress, with the design of the app. This is on the way to `done`, and does not count as finished |
 | open | The classic screen |
 | own app | Already an app in JavaScript, such as the block editor. It only needs the way in and out |
 | no screen | Nobody sees it |
@@ -16,7 +17,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | File | State | Notes |
 | --- | --- | --- |
 | `_index.php` | no screen | Part of `index.php` |
-| `about.php` | markup | The header is React. The text belongs to the release, so it stays as WordPress prints it |
+| `about.php` | done, release text |  |
 | `admin-ajax.php` | no screen | Answers requests |
 | `admin-footer.php` | no screen | Part of the screens |
 | `admin-functions.php` | no screen | Part of the screens |
@@ -26,8 +27,8 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `async-upload.php` | no screen | Answers requests |
 | `authorize-application.php` | done | Without JavaScript, the answer to the form is the classic screen |
 | `comment.php` | done |  |
-| `contribute.php` | markup | The header is React. The text belongs to the release, so it stays as WordPress prints it |
-| `credits.php` | markup | The header is React. The text belongs to the release, so it stays as WordPress prints it |
+| `contribute.php` | done, release text |  |
+| `credits.php` | done, release text |  |
 | `custom-background.php` | no screen | Only loads its class. The screen is `themes.php?page=` |
 | `custom-header.php` | no screen | Only loads its class. The screen is `themes.php?page=` |
 | `customize.php` | own app | The Customizer |
@@ -39,12 +40,12 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `edit-tag-form.php` | no screen | Part of `term.php` |
 | `edit-tags.php` | done |  |
 | `edit.php` | done | The lists of posts. A few lists stay classic, see FORK.md |
-| `erase-personal-data.php` | open |  |
-| `export-personal-data.php` | open |  |
-| `export.php` | open |  |
+| `erase-personal-data.php` | done |  |
+| `export-personal-data.php` | done |  |
+| `export.php` | done |  |
 | `font-library.php` | own app |  |
-| `freedoms.php` | markup | The header is React. The text belongs to the release, so it stays as WordPress prints it |
-| `import.php` | open |  |
+| `freedoms.php` | done, release text |  |
+| `import.php` | done |  |
 | `index.php` | done | The dashboard. Widgets of plugins keep their markup |
 | `install-helper.php` | setup |  |
 | `install.php` | setup |  |
@@ -87,19 +88,19 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `post-new.php` | no screen | Loads the block editor or the classic form |
 | `post.php` | done | The page of a file. For other posts, it loads the block editor or the classic form |
 | `press-this.php` | no screen | Only loads the plugin with the same name |
-| `privacy-policy-guide.php` | open |  |
-| `privacy.php` | markup | The header is React. The text belongs to the release, so it stays as WordPress prints it |
+| `privacy-policy-guide.php` | done |  |
+| `privacy.php` | done, release text |  |
 | `profile.php` | done |  |
 | `revision.php` | open |  |
 | `setup-config.php` | setup |  |
 | `site-editor.php` | own app |  |
 | `site-health-info.php` | no screen | Part of `site-health.php` |
-| `site-health.php` | open |  |
+| `site-health.php` | done |  |
 | `term.php` | done |  |
 | `theme-editor.php` | markup |  |
 | `theme-install.php` | markup |  |
 | `themes.php` | done | Also has the background and the header, as `themes.php?page=` |
-| `tools.php` | open |  |
+| `tools.php` | done |  |
 | `update-core.php` | markup | An update of WordPress itself needs a page load. The fork has none |
 | `update.php` | markup | The answer when something is installed |
 | `upgrade-functions.php` | no screen | Part of the screens |

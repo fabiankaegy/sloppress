@@ -27,11 +27,13 @@ const escapeHtml = ( text: string ) =>
 const VIEW_ARGS: Record< string, string[] > = {
 	'edit-comments.php': [ 'comment_status', 'comment_type', 'p', 'user_id' ],
 	'upload.php': [ 'attachment-filter' ],
+	'export-personal-data.php': [ 'filter-status' ],
+	'erase-personal-data.php': [ 'filter-status' ],
 };
 
 /**
- * The name of the view of comments or files that a tab opens. The tabs of plugins and of other
- * lists have their URL.
+ * The name of the view that a tab opens, for the lists in `VIEW_ARGS`. The tabs of
+ * plugins and of other lists have their URL.
  * @param href
  */
 export function getTabName( href: string ) {
@@ -164,6 +166,15 @@ export function getListChange(
 	}
 	if ( file === 'edit-tags.php' && action === 'delete' ) {
 		return { update: ( row ) => ( ids.has( row.id ) ? null : row ) };
+	}
+	if ( file.endsWith( '-personal-data.php' ) && action === 'delete' ) {
+		return {
+			update: ( row ) => ( ids.has( row.id ) ? null : row ),
+			getCounts: ( { request } ) => ( {
+				all: -1,
+				[ request!.status ]: -1,
+			} ),
+		};
 	}
 	return undefined;
 }
