@@ -134,8 +134,9 @@ test.describe( 'Field actions', () => {
 				.check();
 			await page.keyboard.press( 'Escape' );
 
+			// The template also lists other posts, with smaller titles.
 			const title = editor.canvas.locator(
-				'[data-type="core/post-title"]'
+				'h1[data-type="core/post-title"]'
 			);
 			await title.click();
 			await page
