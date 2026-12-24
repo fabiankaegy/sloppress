@@ -34,4 +34,6 @@ npm run env:install
 
 Nearly everything here was made by the thousands of people who contribute to [wordpress-develop](https://github.com/WordPress/wordpress-develop) and [Gutenberg](https://github.com/WordPress/gutenberg). This repository holds snapshots of their work without the commit history, so look there to see who wrote what. If you want to report a bug in WordPress or contribute to it, please go there too.
 
+Thank you to Anthropic for sponsoring my Claude Ultra account through the [Claude for Open Source](https://claude.com/contact-sales/claude-for-oss) program. Agents do much of the work here, and I couldn't explore this without it.
+
 Licensed under the GPLv2 or later, like both of them.
