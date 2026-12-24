@@ -220,6 +220,164 @@
 	content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23757575'%3E%3Cpath d='M12 5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM5 19v-1a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v1Z'/%3E%3C/svg%3E");
 }
 
+/*
+ * Tables on a phone. Only the title has room next to the actions, so what matters most about
+ * the row is below it. Comments have their own rules, in `admin-screen/style.css`.
+ */
+@container admin-app-surface (width < 600px) {
+	.admin-app .dataviews-view-table:not(:has(.column-comment)),
+	.admin-app
+		.dataviews-view-table:not(:has(.column-comment))
+		:is(thead, tbody) {
+		display: block;
+	}
+
+	.admin-app .dataviews-view-table:not(:has(.column-comment)) {
+		tr:not(.dataviews-view-table__group-header-row) {
+			position: relative;
+			display: flex;
+			flex-wrap: wrap;
+			gap: 0 var(--wpds-dimension-gap-sm);
+			box-sizing: border-box;
+			padding: var(--wpds-dimension-padding-md) 56px
+				var(--wpds-dimension-padding-md) 24px;
+		}
+
+		tr:has(
+			.dataviews-view-table__checkbox-column,
+			.dataviews-view-table__checkbox-column--header,
+			.dataviews-selection-checkbox
+		) {
+			padding-inline-start: 52px;
+		}
+
+		tbody tr:not(.dataviews-view-table__group-header-row) {
+			border-block-start: 1px solid
+				var(--wpds-color-stroke-surface-neutral-weak);
+		}
+
+		tr:not(.dataviews-view-table__group-header-row)::before,
+		tr:not(.dataviews-view-table__group-header-row)::after {
+			display: none;
+		}
+
+		tr:not(.dataviews-view-table__group-header-row) > :is(td, th) {
+			display: none;
+			/* The width of a column is in its style attribute. */
+			width: auto !important;
+			min-width: 0 !important;
+			padding: 0;
+			border: 0;
+			/* The line between the rows. */
+			background-image: none;
+		}
+
+		tr:not(.dataviews-view-table__group-header-row)
+			> .dataviews-view-table__checkbox-column {
+			position: absolute;
+			inset-block-start: var(--wpds-dimension-padding-md);
+			inset-inline-start: 24px;
+			display: block;
+		}
+
+		tr:not(.dataviews-view-table__group-header-row)
+			> .dataviews-view-table__actions-column {
+			position: absolute;
+			inset-block-start: var(--wpds-dimension-padding-md);
+			inset-inline-end: 16px;
+			display: block;
+			background: none;
+
+			&::before,
+			&::after {
+				content: none;
+			}
+		}
+
+		thead
+			tr:not(.dataviews-view-table__group-header-row)
+			> :is(
+				.dataviews-view-table__checkbox-column,
+				.dataviews-view-table__checkbox-column--header
+			) {
+			inset-block: 0;
+			display: flex;
+			align-items: center;
+		}
+
+		/* The name of the column is only for the ones with text. */
+		thead
+			tr:not(.dataviews-view-table__group-header-row)
+			> .dataviews-view-table__actions-column {
+			display: none;
+		}
+
+		tr
+			> :is(
+				th:has(
+						.dataviews-view-table-header-button,
+						.dataviews-view-table-header
+					):nth-child(-n + 2),
+				td:has(.dataviews-view-table__primary-column-content)
+			) {
+			display: block;
+			flex: 0 0 100%;
+		}
+
+		/* The line below the title. */
+		tr
+			> td:has(
+				time,
+				.admin-post-list__icon,
+				.column-date,
+				.column-status,
+				.column-role,
+				.column-posts,
+				.column-count,
+				.column-version,
+				.column-price
+			) {
+			display: block;
+			flex: none;
+			max-width: 100%;
+			color: var(--wpds-color-foreground-content-neutral-weak);
+			font-size: var(--wpds-typography-font-size-sm);
+		}
+
+		td:not(
+				.dataviews-view-table__checkbox-column,
+				.dataviews-view-table__actions-column,
+				:has(.dataviews-view-table__primary-column-content)
+			)
+			> .dataviews-view-table__cell-content-wrapper {
+			min-width: 0;
+			max-width: 100%;
+			min-height: 0;
+			text-align: start;
+		}
+
+		/* A number says nothing without the name of its column. */
+		td [data-label]::before {
+			content: attr(data-label) ": ";
+		}
+	}
+
+	.admin-app
+		.dataviews-view-table
+		td
+		> :has(> .dataviews-view-table__primary-column-content) {
+		width: 100%;
+		min-width: 0;
+	}
+
+	.admin-app
+		.dataviews-view-table
+		td
+		> .dataviews-view-table__cell-content-wrapper:has(.column-comment) {
+		width: auto;
+		max-width: 100%;
+	}
+}
 
 /* Two lines for a title where there is room for them, but not next to it. */
 @container admin-app-surface (width < 600px) {
