@@ -65,6 +65,26 @@ class Tests_React_Page extends WP_UnitTestCase {
 		$this->assertStringContainsString( '{"count":3}', $rows );
 	}
 
+	/**
+	 * @covers WordPress\React\Page::render
+	 */
+	public function test_styles_of_components_are_in_the_page() {
+		// What `registerStyle()` of `@wordpress/style-runtime` does.
+		$window  = WordPress\React\JS\Realm::global( 'globalThis' );
+		$runtime = $window->get( '__wpStyleRuntime' );
+		if ( ! $runtime ) {
+			$runtime = new WordPress\React\JS\Obj( array( 'styles' => WordPress\React\JS\Rt::construct( WordPress\React\JS\Realm::global( 'Map' ), array() ) ) );
+			$window->set( '__wpStyleRuntime', $runtime );
+		}
+		$runtime->get( 'styles' )->put( 'abc123', '.a > .b { color: red; }' );
+		$render = static function (): string {
+			wp_render_react_app( 'test/app', array( 'text' => '' ) );
+			return get_echo( array( wp_styles(), 'do_items' ) );
+		};
+		$this->assertMatchesRegularExpression( '~<style data-wp-hash="abc123" id="react-css-abc123-inline-css">\s*\.a > \.b { color: red; }~', $render() );
+		$this->assertStringNotContainsString( 'abc123', $render(), 'It is only there once.' );
+	}
+
 	public function test_errors_of_client_components() {
 		$log = ini_set( 'error_log', get_temp_dir() . 'react-error.log' );
 		try {

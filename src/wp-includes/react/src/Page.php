@@ -5,7 +5,7 @@ declare( strict_types = 1 );
 namespace WordPress\React;
 
 use WordPress\React\Flight\{Reply, Request as FlightRequest, ServerReference};
-use WordPress\React\JS\{DateObj, File, FormData, Interop, Intl, Loop, Obj, Promise, Rt};
+use WordPress\React\JS\{DateObj, File, FormData, Interop, Intl, Loop, Obj, Promise, Realm, Rt};
 
 /**
  * Connects apps to WordPress: their files, scripts and URLs, and the requests that the browser sends.
@@ -108,9 +108,12 @@ final class Page {
 
 	private static function enqueue( string $name, bool $has_clients ): void {
 		$app = self::$apps[ $name ];
+		// Packages of WordPress, such as `wp-components`.
+		array_map( wp_enqueue_style( ... ), array_filter( $app['styles'] ?? array(), static fn ( string $handle ): bool => wp_style_is( $handle, 'registered' ) ) );
 		if ( isset( $app['style_handle'] ) ) {
 			wp_enqueue_style( $app['style_handle'] );
 		}
+		self::enqueue_component_styles();
 		if ( $has_clients ) {
 			array_map( wp_enqueue_script( ... ), array( ...$app['scripts'], self::SCRIPT ) );
 			if ( ! isset( $app['has_texts'] ) ) {
@@ -118,6 +121,25 @@ final class Page {
 				wp_add_inline_script( self::SCRIPT, Api\I18n::script( $app['texts'] ), 'before' );
 			}
 		}
+	}
+
+	/**
+	 * Enqueues the styles that packages such as `@wordpress/ui` have in their JavaScript.
+	 *
+	 * They add them to `@wordpress/style-runtime` when their code runs. The browser would only do that after the
+	 * first paint. It does not add those that the page has already, which it recognizes by their hash.
+	 */
+	private static function enqueue_component_styles(): void {
+		static $count = 0;
+		$runtime      = Realm::global( 'globalThis' )->get( '__wpStyleRuntime' );
+		$styles       = $runtime ? $runtime->get( 'styles' )->entries : array();
+		foreach ( array_slice( $styles, $count ) as [ $hash, $css ] ) {
+			wp_register_style( "react-css-$hash", false, array(), null );
+			wp_add_inline_style( "react-css-$hash", $css );
+			wp_style_add_data( "react-css-$hash", 'hash', $hash );
+			wp_enqueue_style( "react-css-$hash" );
+		}
+		$count = count( $styles );
 	}
 
 	/** Returns the HTML of an app, which can be anywhere in a page. */
@@ -242,7 +264,10 @@ final class Page {
 			},
 			array(
 				'wait'    => self::$has_no_scripts,
-				'head'    => static fn (): string => $capture( wp_head( ... ) ),
+				'head'    => static function () use ( $capture ): string {
+					self::enqueue_component_styles();
+					return $capture( wp_head( ... ) );
+				},
 				'scripts' => static function () use ( $name, $data, $capture ): string {
 					// The browser runs these before the rest of the page arrives, and not after all of it.
 					wp_scripts()->add_data( self::SCRIPT, 'strategy', false );

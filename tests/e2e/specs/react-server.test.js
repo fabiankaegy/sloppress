@@ -258,6 +258,13 @@ test.describe( 'React on the server', () => {
 			const search = posts.getByRole( 'searchbox' );
 			await expect( links ).toHaveCount( 3 );
 
+			// The server prints the styles of components, and the browser does not add them again.
+			const styles = () => page.evaluate( () => Array.from( document.querySelectorAll( 'style[data-wp-hash]' ), ( { dataset, sheet } ) => `${ dataset.wpHash } ${ sheet.disabled }` ).sort() );
+			const html = await ( await page.request.get( page.url() ) ).text();
+			const hashes = Array.from( html.split( '</head>' )[ 0 ].matchAll( /<style data-wp-hash="(\w+)"/g ), ( match ) => `${ match[ 1 ] } false` ).sort();
+			expect( hashes ).not.toEqual( [] );
+			expect( await styles() ).toEqual( hashes );
+
 			await search.pressSequentially( 'Walk' );
 			await expect( links ).toHaveText( [ /Walk/, /Walk/, /Walk/ ] );
 			await expect( page ).toHaveURL( /posts-search=Walk$/ );
@@ -268,8 +275,10 @@ test.describe( 'React on the server', () => {
 			await expect( links ).toHaveCount( 3 );
 			await expect( posts.getByText( /Summary/ ).first() ).toBeHidden();
 			await expect( search ).toHaveValue( 'Walk' );
+			expect( await styles() ).toEqual( hashes );
 			await page.goBack();
 			await expect( links ).toHaveText( titles );
+			expect( await styles() ).toEqual( hashes );
 
 			// A post that is in the list before and after a search keeps its state.
 			await posts.getByRole( 'button', { name: 'More' } ).first().click();
