@@ -179,4 +179,23 @@ test.describe( 'Lists of posts with a table of a plugin in the admin app', () =>
 		await expect( row( page, 'Assam' ) ).toHaveCount( 0 );
 		await expectSamePage();
 	} );
+
+	test( 'shows the posts of others to an author', async ( {
+		loggedOutPage,
+		postFactory,
+		userFactory,
+	} ) => {
+		const title = postFactory.uniqueTitle( 'App of others' );
+		await postFactory.create( { title, status: 'publish' } );
+		const { username, password } = await userFactory.create( {
+			roles: [ 'author' ],
+		} );
+		await loggedOutPage.context().clearCookies();
+		await signIn( loggedOutPage, username, password );
+		await loggedOutPage.goto( `/wp-admin/edit.php?s=${ title }` );
+		await expect( row( loggedOutPage, title ) ).toBeVisible();
+		await expect(
+			row( loggedOutPage, title ).getByRole( 'checkbox' )
+		).toHaveCount( 0 );
+	} );
 } );
