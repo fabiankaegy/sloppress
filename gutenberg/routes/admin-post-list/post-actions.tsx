@@ -209,6 +209,13 @@ function ActionForm( {
 		>
 			<Stack direction="column" gap="lg">
 				{ getQuestion && <Text>{ getQuestion( items ) }</Text> }
+				{ items.some( ( { isPartial } ) => isPartial ) && (
+					<Text>
+						{ __(
+							'They are on all pages of this list, not only on this one.'
+						) }
+					</Text>
+				) }
 				{ consequence && <Text>{ consequence }</Text> }
 				{ input && (
 					<InputControl
@@ -247,7 +254,7 @@ function ActionForm( {
  * @param options
  * @param options.screen      The data of the screen.
  * @param options.items       The posts on the page.
- * @param options.runAction   Runs an action of core. The message is for when it is done.
+ * @param options.runAction   Runs an action of core. The function returns the message for when it is done.
  * @param options.onQuickEdit Opens the form to edit posts.
  * @param options.onHomepage  Opens the homepage settings.
  * @return The actions for `DataViews`.
@@ -264,7 +271,7 @@ export function usePostActions( {
 	runAction: (
 		id: string,
 		items: Item[],
-		message: string,
+		getMessage: ( items: Item[] ) => string,
 		value?: string
 	) => void;
 	onQuickEdit: ( items: Item[] ) => void;
@@ -324,7 +331,7 @@ export function usePostActions( {
 				return null;
 			}
 			const run = ( items: Item[], value?: string ) =>
-				runAction( id, items, parts.getMessage( items ), value );
+				runAction( id, items, parts.getMessage, value );
 			if ( ! parts.getQuestion && ! parts.input ) {
 				return {
 					...base,
@@ -363,8 +370,9 @@ export function usePostActions( {
 				id: `bulk-${ id }`,
 				label,
 				supportsBulk: true,
-				// A homepage with the latest posts is not a post.
-				isEligible: ( item ) => !! item.id,
+				// A homepage with the latest posts is not a post. The URL has no room for the
+				// posts of all pages.
+				isEligible: ( item ) => !! item.id && ! item.isPartial,
 				callback: ( items ) => {
 					const url = new URL( screen.bulkUrl );
 					url.searchParams.set( 'action', id );

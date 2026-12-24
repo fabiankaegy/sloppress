@@ -46,6 +46,26 @@ describe( 'changeList', () => {
 		expect( changeList( after, trash, getId ) ).toEqual( after );
 	} );
 
+	it( 'counts rows on other pages, and takes that back', () => {
+		const change = {
+			...trash,
+			elsewhere: { total: -10, counts: { all: -10, trash: 10 } },
+		};
+		const after = changeList( list, change, getId );
+		expect( after.total ).toBe( 14 );
+		expect( after.counts ).toEqual( {
+			all: 14,
+			draft: 3,
+			mine: null,
+			trash: 11,
+		} );
+		const undo = revertChange( change, list.rows, [ list.rows[ 1 ] ] );
+		expect( changeList( after, undo, getId ) ).toEqual( {
+			...list,
+			isChanged: true,
+		} );
+	} );
+
 	it( 'brings rows back to their place, once', () => {
 		const undo = revertChange( trash, list.rows, [ list.rows[ 1 ] ] );
 		const after = changeList(

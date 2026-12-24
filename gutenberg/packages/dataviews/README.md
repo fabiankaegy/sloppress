@@ -454,6 +454,12 @@ If `selection` and `onChangeSelection` are provided, the `DataViews` component b
 
 Note: `DataViews` still requires at least one bulk action to make items selectable.
 
+#### `getAllItems`: `function`
+
+A function that returns a promise with all items that match the view, on all pages. With it, the menu of the selection has "Select all 312 items", and the bulk actions get all of them. The items only need what the bulk actions use, such as their ID.
+
+An action that needs more than that has to say so with `isEligible`.
+
 #### `isItemClickable`: `function`
 
 A function that determines if a media field or a primary field is clickable. It receives an item as an argument and returns a boolean value indicating whether the item can be clicked.

@@ -671,6 +671,14 @@ function wp_admin_app_get_posts( $post_type, $view, $is_relevance ) {
 
 	$table    = wp_admin_app_get_posts_list_table();
 	$per_page = max( 1, min( 999, (int) $view['perPage'] ) );
+	if ( 'POST' === ( $_SERVER['REQUEST_METHOD'] ?? '' ) && $table->get_pagenum() > 1 ) {
+		// A server function can have removed the posts of this page. WordPress would redirect
+		// then, which loads the page. This shows the last one, and the browser follows.
+		wp_admin_app_query_post_ids( $post_type, $view, 1 );
+		$last_page         = max( 1, (int) ceil( $wp_query->found_posts / $per_page ) );
+		$_GET['paged']     = min( $table->get_pagenum(), $last_page );
+		$_REQUEST['paged'] = $_GET['paged'];
+	}
 	// The order of a tree needs all pages, which is too much for a site with many.
 	$is_tree = ! empty( $view['showLevels'] ) && is_post_type_hierarchical( $post_type ) && array_sum( (array) wp_count_posts( $post_type ) ) <= 5000;
 
@@ -726,6 +734,76 @@ function wp_admin_app_get_posts( $post_type, $view, $is_relevance ) {
 		'totalItems' => (int) $table->get_pagination_arg( 'total_items' ),
 		'totalPages' => (int) $table->get_pagination_arg( 'total_pages' ),
 	);
+}
+
+/**
+ * Runs the main query of the posts list for a view, from the first page, only for the IDs.
+ *
+ * It is the query of the list, so plugins change both in the same way.
+ *
+ * @global WP_Query $wp_query WordPress Query object. It has the number of all posts that match.
+ *
+ * @param string $post_type The post type.
+ * @param array  $view      The view.
+ * @param int    $limit     How many posts.
+ * @return int[] The IDs.
+ */
+function wp_admin_app_query_post_ids( $post_type, $view, $limit ) {
+	global $wp_query;
+
+	$set_query = static function ( $vars ) use ( $post_type, $view, $limit ) {
+		return array(
+			'fields'                 => 'ids',
+			'paged'                  => 1,
+			'posts_per_page'         => $limit,
+			'posts_per_archive_page' => $limit,
+		) + wp_admin_app_get_view_query( $post_type, $view, false ) + $vars;
+	};
+	add_filter( 'request', $set_query, PHP_INT_MIN );
+	add_filter( 'wp_headers', '__return_empty_array', PHP_INT_MAX );
+	wp_edit_posts_query();
+	remove_filter( 'wp_headers', '__return_empty_array', PHP_INT_MAX );
+	remove_filter( 'request', $set_query, PHP_INT_MIN );
+	return array_map( 'intval', $wp_query->posts );
+}
+
+/**
+ * Returns all posts that match a view, on all pages, for the actions for several posts.
+ *
+ * @global WP_Post_Type $post_type_object The post type, for the hooks of plugins.
+ *
+ * @param string $post_type The post type.
+ * @param string $nonce     The nonce of the screen.
+ * @param array  $view      The view: its `filters`. The search is in the URL.
+ * @return array[] Groups of posts that are the same: their `ids`, `status`, `sitePage`, and the
+ *                 `actions` that the user can take on them.
+ */
+function wp_admin_app_get_all_posts( $post_type, $nonce, $view ) {
+	global $post_type_object;
+
+	wp_admin_app_check_post_list_request( $post_type, $nonce );
+	$post_type_object = get_post_type_object( $post_type );
+
+	$site_pages = 'page' === $post_type ? wp_admin_app_get_site_pages() : array();
+	$groups     = array();
+	foreach ( array_chunk( wp_admin_app_query_post_ids( $post_type, $view, 5000 ), 500 ) as $ids ) {
+		_prime_post_caches( $ids, false );
+		foreach ( $ids as $id ) {
+			$post      = get_post( $id );
+			$actions   = array_values( array_intersect( array( 'quick-edit', 'move-to-trash', 'restore', 'permanently-delete' ), wp_admin_app_get_available_post_actions( $post ) ) );
+			$site_page = array_search( $id, $site_pages, true );
+			$key       = implode( ' ', array( $post->post_status, $site_page, ...$actions ) );
+
+			$groups[ $key ]        ??= array(
+				'status'   => $post->post_status,
+				'actions'  => $actions,
+				'sitePage' => $site_page ? $site_page : null,
+				'ids'      => array(),
+			);
+			$groups[ $key ]['ids'][] = $id;
+		}
+	}
+	return array_values( $groups );
 }
 
 /**
@@ -1012,7 +1090,7 @@ function wp_admin_app_check_post_list_request( $post_type, $nonce ) {
  * @param string $nonce     The nonce of the screen.
  * @param string $action    The ID of the action.
  * @param int[]  $ids       The IDs of the posts.
- * @param mixed  $value     The new title, or the new order.
+ * @param mixed  $value     The new title, the new order, or `undo` to restore posts as they were before the trash.
  * @return array The number of posts that were `done`, and the messages in `errors`.
  */
 function wp_admin_app_run_post_action( $post_type, $nonce, $action, $ids, $value = null ) {
@@ -1041,7 +1119,7 @@ function wp_admin_app_run_post_action( $post_type, $nonce, $action, $ids, $value
 
 		$result = match ( $action ) {
 			'move-to-trash'      => wp_trash_post( $id ),
-			'restore'            => wp_untrash_post( $id ),
+			'restore'            => wp_admin_app_restore_post( $id, 'undo' === $value ),
 			'permanently-delete' => wp_delete_post( $id, true ),
 			'rename-post'        => wp_update_post(
 				wp_slash(
@@ -1073,6 +1151,22 @@ function wp_admin_app_run_post_action( $post_type, $nonce, $action, $ids, $value
 		'done'   => $done,
 		'errors' => array_values( array_unique( $errors ) ),
 	);
+}
+
+/**
+ * Takes a post out of the trash.
+ *
+ * @param int  $id      The ID of the post.
+ * @param bool $is_undo Whether it gets the status that it had before. WordPress makes it a draft otherwise.
+ * @return WP_Post|false|null The post, or something empty when it did not work.
+ */
+function wp_admin_app_restore_post( $id, $is_undo ) {
+	if ( $is_undo ) {
+		add_filter( 'wp_untrash_post_status', 'wp_untrash_post_set_previous_status', 10, 3 );
+	}
+	$result = wp_untrash_post( $id );
+	remove_filter( 'wp_untrash_post_status', 'wp_untrash_post_set_previous_status', 10 );
+	return $result;
 }
 
 /**

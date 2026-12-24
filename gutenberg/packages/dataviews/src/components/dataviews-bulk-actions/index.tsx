@@ -1,4 +1,4 @@
-import { __ } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import { useMemo, useState, useContext } from '@wordpress/element';
 import { useRegistry } from '@wordpress/data';
 import { closeSmall, chevronDown } from '@wordpress/icons';
@@ -230,6 +230,8 @@ function renderBulkActionsContent< Item >(
 	onChangeSelection: SetSelection,
 	totalItems: number,
 	isMobile: boolean,
+	isSelectingAll: boolean,
+	onSelectAll?: () => void,
 	selectionCheckboxRef?: React.Ref< HTMLSpanElement >,
 	onClearSelection?: () => void
 ) {
@@ -297,6 +299,7 @@ function renderBulkActionsContent< Item >(
 								variant="minimal"
 								tone="neutral"
 								size="compact"
+								loading={ isSelectingAll }
 							>
 								{ getFooterMessage(
 									selection.length,
@@ -329,6 +332,21 @@ function renderBulkActionsContent< Item >(
 								>
 									<Menu.ItemLabel>
 										{ __( 'Select all on this page' ) }
+									</Menu.ItemLabel>
+								</Menu.Item>
+							) }
+							{ onSelectAll && (
+								<Menu.Item onClick={ onSelectAll }>
+									<Menu.ItemLabel>
+										{ sprintf(
+											/* translators: %s: formatted number of items, on all pages. */
+											_n(
+												'Select all %s item',
+												'Select all %s items',
+												totalItems
+											),
+											totalItems.toLocaleString()
+										) }
 									</Menu.ItemLabel>
 								</Menu.Item>
 							) }
@@ -394,7 +412,21 @@ function BulkActionsContent< Item >( {
 	onActionInProgressChange,
 	onClearSelection,
 }: ToolbarContentProps< Item > ) {
-	const { paginationInfo } = useContext( DataViewsContext );
+	const { paginationInfo, allItems, selectAllItems } =
+		useContext( DataViewsContext );
+	const [ isSelectingAll, setIsSelectingAll ] = useState( false );
+	const onSelectAll = async () => {
+		setIsSelectingAll( true );
+		try {
+			await selectAllItems?.();
+		} catch ( error ) {
+			// The selection stays as it is.
+			// eslint-disable-next-line no-console
+			console.error( error );
+		} finally {
+			setIsSelectingAll( false );
+		}
+	};
 	const [ pendingContent, setPendingContent ] =
 		useState< React.JSX.Element >();
 	const registry = useRegistry();
@@ -422,21 +454,14 @@ function BulkActionsContent< Item >( {
 		() => actions.filter( ( action ) => action.supportsBulk ),
 		[ actions ]
 	);
-	const selectableItems = useMemo( () => {
-		return data.filter( ( item ) => {
-			return bulkActions.some(
-				( action ) => ! action.isEligible || action.isEligible( item )
-			);
-		} );
-	}, [ data, bulkActions ] );
-
 	const selectedItems = useMemo( () => {
-		return data.filter(
+		const ids = new Set( selection );
+		return ( ( allItems ?? data ) as Item[] ).filter(
 			( item ) =>
-				selection.includes( getItemId( item ) ) &&
-				selectableItems.includes( item )
+				ids.has( getItemId( item ) ) &&
+				hasAPossibleBulkAction( bulkActions, item )
 		);
-	}, [ selection, data, getItemId, selectableItems ] );
+	}, [ selection, data, allItems, getItemId, bulkActions ] );
 
 	const actionsToShow = useMemo(
 		() =>
@@ -465,6 +490,12 @@ function BulkActionsContent< Item >( {
 			onChangeSelection,
 			paginationInfo.totalItems,
 			isMobile,
+			isSelectingAll,
+			selectAllItems &&
+				! isInfiniteScroll &&
+				paginationInfo.totalPages > 1
+				? onSelectAll
+				: undefined,
 			selectionCheckboxRef,
 			onClearSelection
 		);

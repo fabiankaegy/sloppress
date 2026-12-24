@@ -5,8 +5,10 @@ import { refresh } from '@wordpress/react-server';
 /* eslint-disable camelcase, @eslint-community/eslint-comments/disable-enable-pair */
 import {
 	wp_admin_app_find_pages,
+	wp_admin_app_get_all_posts,
 	wp_admin_app_get_field_elements,
 	wp_admin_app_get_homepage_settings,
+	wp_admin_app_get_post_list_screen,
 	wp_admin_app_get_quick_edit,
 	wp_admin_app_run_post_action,
 	wp_admin_app_save_homepage_settings,
@@ -14,6 +16,7 @@ import {
 	wp_admin_app_save_quick_edit,
 } from 'wordpress';
 import { HomepageSettings } from './homepage-settings';
+import { getView } from './list-view';
 import { QuickEdit } from './quick-edit';
 import type { ChosenPage, ViewOverrides } from './types';
 
@@ -26,7 +29,8 @@ export async function runAction(
 	nonce: string,
 	action: string,
 	ids: number[],
-	value?: number | string
+	value?: number | string,
+	hasSteps?: boolean
 ) {
 	const result = wp_admin_app_run_post_action(
 		postType,
@@ -35,8 +39,19 @@ export async function runAction(
 		ids,
 		value
 	);
-	refresh();
+	if ( ! hasSteps ) {
+		refresh();
+	}
 	return result;
+}
+
+/** Returns all posts that match what the list shows, on all pages. */
+export async function getAllPosts( postType: string, nonce: string ) {
+	return wp_admin_app_get_all_posts(
+		postType,
+		nonce,
+		getView( wp_admin_app_get_post_list_screen( postType ) )
+	);
 }
 
 export async function saveView(
@@ -70,7 +85,8 @@ export async function saveQuickEdit(
 	postType: string,
 	nonce: string,
 	ids: number[],
-	changes: Record< string, unknown >
+	changes: Record< string, unknown >,
+	hasSteps?: boolean
 ) {
 	const result = wp_admin_app_save_quick_edit(
 		postType,
@@ -78,7 +94,9 @@ export async function saveQuickEdit(
 		ids,
 		changes
 	);
-	refresh();
+	if ( ! hasSteps ) {
+		refresh();
+	}
 	return result;
 }
 

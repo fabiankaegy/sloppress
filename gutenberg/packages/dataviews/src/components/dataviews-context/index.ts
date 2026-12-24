@@ -47,6 +47,10 @@ type DataViewsContextType< Item > = {
 	itemListLabel?: string;
 	onReset?: ( () => void ) | false;
 	intersectionObserver?: IntersectionObserver | null;
+	/** All items that match the view, while someone has selected them. */
+	allItems?: Item[];
+	/** Selects them. */
+	selectAllItems?: () => Promise< void >;
 };
 
 const DataViewsContext = createContext< DataViewsContextType< any > >( {

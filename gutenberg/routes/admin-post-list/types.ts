@@ -157,7 +157,19 @@ export type Item = Pick<
 	| 'record'
 	| 'sitePage'
 	| 'editUrl'
-> & { cells: Record< string, ReactNode > };
+> & {
+	cells: Record< string, ReactNode >;
+	/** Whether it is one of all posts that match, which only have what the actions of core need. */
+	isPartial?: boolean;
+};
+
+/** Posts that are the same, from `wp_admin_app_get_all_posts()`. */
+export interface PostGroup extends Pick<
+	Post,
+	'status' | 'actions' | 'sitePage'
+> {
+	ids: number[];
+}
 
 export interface ActionResult {
 	done: number;
