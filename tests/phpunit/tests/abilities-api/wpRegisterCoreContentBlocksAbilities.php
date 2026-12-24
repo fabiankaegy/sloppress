@@ -3,7 +3,7 @@
 declare( strict_types=1 );
 
 /**
- * Tests for the core/content-blocks-get and core/content-blocks-update abilities.
+ * Tests for the core/content-blocks-query, core/content-blocks-get, and core/content-blocks-update abilities.
  *
  * @covers WP_Abilities_Content_Blocks
  *
@@ -69,6 +69,135 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 				),
 			),
 		);
+	}
+
+	private function create_with_paragraphs( array $texts, array $args = array() ): int {
+		$content = implode( "\n\n", array_map( static fn( $text ) => "<!-- wp:paragraph -->\n<p>{$text}</p>\n<!-- /wp:paragraph -->", $texts ) );
+		return self::factory()->post->create( $args + array( 'post_content' => $content ) );
+	}
+
+	private function search( string $search, array $where = array(), array $pagination = array() ): array {
+		return wp_get_ability( 'core/content-blocks-query' )->execute(
+			array(
+				'where'      => array( 'search' => $search ) + $where,
+				'pagination' => $pagination,
+			)
+		);
+	}
+
+	public function test_finds_text_in_all_posts() {
+		$this->log_in( 'editor' );
+		$first  = $this->create_with_paragraphs( array( 'Zebra crossing', 'Horse' ), array( 'post_title' => 'First' ) );
+		$draft  = $this->create_with_paragraphs(
+			array( 'Horse', 'One <em>zebra</em>', 'Two zebras' ),
+			array(
+				'post_type'   => 'page',
+				'post_status' => 'draft',
+			)
+		);
+		$result = $this->search( 'zebra' );
+		$this->create_with_paragraphs( array( 'Zebra' ), array( 'post_status' => 'trash' ) );
+
+		$this->assertSame( $result, $this->search( 'zebra' ) );
+		$this->assertSame( array( 'items' ), array_keys( $result ) );
+		$this->assertSame( array( $draft, $first ), array_column( $result['items'], 'id' ) );
+		$this->assertSame( array( 'One zebra', 'Two zebras' ), array_column( $result['items'][0]['blocks'], 'text' ) );
+		$this->assertSame(
+			array(
+				'type'   => 'post',
+				'id'     => $first,
+				'title'  => 'First',
+				'blocks' => array(
+					array(
+						'ref'  => WP_Block_Markup::read( get_post( $first )->post_content )[0]['ref'],
+						'path' => 'blocks[0] (core/paragraph)',
+						'text' => 'Zebra crossing',
+					),
+				),
+			),
+			$result['items'][1]
+		);
+		$this->assertSame( array( $first ), array_column( $this->search( 'zebra', array( 'type' => 'post' ) )['items'], 'id' ) );
+		$this->assertSame( array( $draft ), array_column( $this->search( 'zebra', array( 'ids' => array( $draft ) ) )['items'], 'id' ) );
+		$this->assertSame( array( 'items' => array() ), $this->search( 'zebra horse' ) );
+	}
+
+	public function test_returns_all_results_in_pages() {
+		$this->log_in( 'editor' );
+		$expected = array();
+		foreach ( array( 1, 4, 2 ) as $count ) {
+			$texts = array_map( static fn( $number ) => "Giraffe {$count}.{$number}", range( 1, $count ) );
+			$this->create_with_paragraphs( $texts );
+			$expected = array_merge( $texts, $expected );
+		}
+
+		$found = array();
+		$pages = array();
+		$after = array();
+		do {
+			$result  = $this->search( 'giraffe', array(), array( 'per_page' => 2 ) + $after );
+			$texts   = array_column( array_merge( array(), ...array_column( $result['items'], 'blocks' ) ), 'text' );
+			$found   = array_merge( $found, $texts );
+			$pages[] = count( $texts );
+			$after   = array_intersect_key( $result, array( 'after' => true ) );
+		} while ( $after && count( $pages ) < 10 );
+
+		$this->assertSame( $expected, $found );
+		$this->assertSame( array( 2, 2, 2, 1 ), $pages );
+	}
+
+	public function test_finds_titles() {
+		$this->log_in( 'editor' );
+		$both  = $this->create_with_paragraphs( array( 'Bright quokka', 'Quokka' ), array( 'post_title' => 'The Quokka' ) );
+		$title = $this->create_with_paragraphs( array( 'Horse' ), array( 'post_title' => 'My quokka' ) );
+
+		$result = $this->search( 'quokka', array(), array( 'per_page' => 2 ) );
+		$this->assertSame(
+			array(
+				'type'  => 'post',
+				'id'    => $title,
+				'title' => 'My quokka',
+			),
+			$result['items'][0]
+		);
+		$this->assertSame( array( 'Bright quokka' ), array_column( $result['items'][1]['blocks'], 'text' ) );
+
+		$rest = $this->search( 'quokka', array(), array( 'after' => $result['after'] ) );
+		$this->assertSame( array( $both ), array_column( $rest['items'], 'id' ) );
+		$this->assertSame( array( 'Quokka' ), array_column( $rest['items'][0]['blocks'], 'text' ) );
+		$this->assertArrayNotHasKey( 'after', $rest );
+	}
+
+	public function test_finds_synced_patterns_by_their_title() {
+		$this->log_in( 'editor' );
+		$pattern = self::factory()->post->create(
+			array(
+				'post_type'  => 'wp_block',
+				'post_title' => 'Okapi facts',
+			)
+		);
+		$id      = self::factory()->post->create( array( 'post_content' => "<!-- wp:block {\"ref\":{$pattern}} /-->" ) );
+
+		$this->assertSame( array( $id ), array_column( $this->search( 'okapi' )['items'], 'id' ) );
+	}
+
+	public function test_only_searches_in_posts_that_the_user_can_edit() {
+		$this->log_in( 'editor' );
+		$this->create_with_paragraphs( array( 'Lemur' ) );
+		$this->create_with_paragraphs( array( 'Lemur' ), array( 'post_type' => 'page' ) );
+
+		$this->log_in( 'author' );
+		$own = $this->create_with_paragraphs( array( 'Lemur' ), array( 'post_author' => get_current_user_id() ) );
+		$this->assertSame( array( $own ), array_column( $this->search( 'lemur' )['items'], 'id' ) );
+		$ability = wp_get_ability( 'core/content-blocks-query' );
+		$where   = array(
+			'search' => 'lemur',
+			'type'   => 'page',
+		);
+		$this->assertFalse( $ability->check_permissions( array( 'where' => $where ) ) );
+
+		$this->log_in( 'subscriber' );
+		$this->assertFalse( $ability->check_permissions( array( 'where' => array( 'search' => 'lemur' ) ) ) );
 	}
 
 	public function test_returns_the_outline_and_details() {

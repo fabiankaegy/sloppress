@@ -119,14 +119,14 @@ Lists are short, and only have what people can insert. Anything else needs its n
 - **PHP:** `abilities/class-wp-abilities-block-catalog.php`, `class-wp-block-type-details.php`, `class-wp-block-pattern-content.php`, and `class-wp-block-design-tokens.php`. The upstream file `abilities.php` only loads it.
 - **Tests:** `abilities-api/wpRegisterCoreBlockCatalogAbilities.php`, and `tests/e2e/specs/block-catalog.test.js`, which compares with the real editor. When upstream adds a type of preset, `test_tokens_work_in_the_style_attribute` fails until the type is in its list: check if `style` accepts it as `var:preset|type|slug`.
 
-### Change single blocks of a post
+### Find and change single blocks of a post
 
-An agent that changes one heading should not have to read and send the whole page. `core/content-blocks-get` returns an outline of a post, with a reference for each block. `core/content-blocks-update` updates, inserts, moves, and removes blocks by their reference, and saves the post. Everything else keeps its exact source, and the changed blocks are what the editor saves.
+An agent that changes one heading should not have to read and send the whole page. `core/content-blocks-query` searches for text in the titles and blocks of all posts that the user can edit, and returns a short part of the text and a reference for each block. `core/content-blocks-get` returns an outline of a post, with a reference for each block. `core/content-blocks-update` updates, inserts, moves, and removes blocks by their reference, and saves the post. Everything else keeps its exact source, and the changed blocks are what the editor saves.
 
 - Nobody overwrites someone else. A reference is made from the markup of the block, so it stops working when the block changes. A change also fails while the post is open in the editor, which would overwrite it with the next save. Changes to the same post run one after another.
 - Either all changes are saved, or none. Changes that add a problem are refused, but problems that are already there, or that come from a pattern, are not.
 - The locks that people set in the editor also apply here.
 - Updating a block with no attributes repairs it, like "Attempt recovery" in the editor.
 
-- **PHP:** `WP_Block_Markup::read()` and `::edit()`, with `class-wp-block-markup-editor.php`, and `abilities/class-wp-abilities-content-blocks.php`. The upstream file `abilities.php` only loads it.
+- **PHP:** `WP_Block_Markup::read()`, `::search()`, and `::edit()`, with `class-wp-block-markup-editor.php`, and `abilities/class-wp-abilities-content-blocks.php`. The upstream file `abilities.php` only loads it. In the upstream file `abilities/class-wp-abilities-content.php`, the description of `core/content-query` sends agents to these abilities, because reading `content` is what costs them most.
 - **Tests:** `blocks/wpBlockMarkupEdit.php`, `abilities-api/wpRegisterCoreContentBlocksAbilities.php`, and `tests/e2e/specs/content-blocks.test.js`, which makes the same changes in the real editor.

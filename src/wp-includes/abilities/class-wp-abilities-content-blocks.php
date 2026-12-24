@@ -10,11 +10,11 @@
 declare( strict_types = 1 );
 
 /**
- * Core class used to register the abilities for the blocks of one post.
+ * Core class used to register the abilities for the blocks of posts.
  *
- * Registers `core/content-blocks-get` and `core/content-blocks-update`. With them, an agent can
- * change a part of a long page without reading and sending all of it. The post types are the ones
- * of `core/content-update`.
+ * Registers `core/content-blocks-query`, `core/content-blocks-get`, and `core/content-blocks-update`.
+ * With them, an agent can find and change a part of a long page without reading and sending all of
+ * it. The post types are the ones of `core/content-update`.
  *
  * @since 7.3.0
  *
@@ -31,6 +31,30 @@ final class WP_Abilities_Content_Blocks {
 	private const MAX_WAIT = 5;
 
 	/**
+	 * How many blocks a search returns by default.
+	 *
+	 * @since 7.3.0
+	 * @var int
+	 */
+	private const DEFAULT_PER_PAGE = 20;
+
+	/**
+	 * How many blocks a search can return.
+	 *
+	 * @since 7.3.0
+	 * @var int
+	 */
+	private const MAX_PER_PAGE = 100;
+
+	/**
+	 * How many posts a search looks into, so that it stays fast on large sites.
+	 *
+	 * @since 7.3.0
+	 * @var int
+	 */
+	private const MAX_POSTS = 100;
+
+	/**
 	 * Registers the abilities.
 	 *
 	 * Must run on the `wp_abilities_api_init` hook.
@@ -38,7 +62,7 @@ final class WP_Abilities_Content_Blocks {
 	 * @since 7.3.0
 	 */
 	public function register(): void {
-		$post_types = array_values( array_filter( get_post_types( array( 'show_in_abilities' => true ) ), static fn( $type ) => 'attachment' !== $type && post_type_supports( $type, 'editor' ) ) );
+		$post_types = self::get_post_types();
 		if ( ! $post_types ) {
 			return;
 		}
@@ -59,8 +83,133 @@ final class WP_Abilities_Content_Blocks {
 				),
 			),
 		);
+		$this->register_query( $post_types );
 		$this->register_get( $where );
 		$this->register_update( $where );
+	}
+
+	/**
+	 * Registers the `core/content-blocks-query` ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string[] $post_types Post types.
+	 */
+	private function register_query( array $post_types ): void {
+		wp_register_ability(
+			'core/content-blocks-query',
+			array(
+				'label'               => __( 'Search the Blocks of Content Items' ),
+				'description'         => __( 'Finds text in the titles and blocks of all posts and pages that the current user can edit, also in drafts, or only in some of them. Use this to find out where something is, or what the site says about a topic, instead of reading whole pages. Returns a short part of the text of each matching block, and its `ref` for `core/content-blocks-get` and `core/content-blocks-update`. Blocks of different items can have the same `ref`.' ),
+				'category'            => 'content',
+				'input_schema'        => array(
+					'type'                 => 'object',
+					'additionalProperties' => false,
+					'required'             => array( 'where' ),
+					'properties'           => array(
+						'where'      => array(
+							'type'                 => 'object',
+							'additionalProperties' => false,
+							'required'             => array( 'search' ),
+							'properties'           => array(
+								'search' => array(
+									'type'        => 'string',
+									'pattern'     => '\\S',
+									'description' => __( 'Only blocks and titles that have all of these words, in any order. A word also matches as a part of a longer one. Upper and lower case do not matter.' ),
+								),
+								'type'   => array(
+									'type'        => 'string',
+									'enum'        => $post_types,
+									'description' => __( 'Only search in items of this type.' ),
+								),
+								'ids'    => array(
+									'type'        => 'array',
+									'minItems'    => 1,
+									'maxItems'    => self::MAX_POSTS,
+									'items'       => array(
+										'type'    => 'integer',
+										'minimum' => 1,
+									),
+									'description' => __( 'Only search in these items.' ),
+								),
+							),
+						),
+						'pagination' => array(
+							'type'                 => 'object',
+							'additionalProperties' => false,
+							'properties'           => array(
+								'per_page' => array(
+									'type'        => 'integer',
+									'minimum'     => 1,
+									'maximum'     => self::MAX_PER_PAGE,
+									'default'     => self::DEFAULT_PER_PAGE,
+									'description' => __( 'How many blocks to return.' ),
+								),
+								'after'    => array(
+									'type'        => 'string',
+									'pattern'     => '^\\d+:\\d+$',
+									'description' => __( 'To get the next page, the `after` value of the last one.' ),
+								),
+							),
+						),
+					),
+				),
+				'output_schema'       => array(
+					'type'                 => 'object',
+					'additionalProperties' => false,
+					'required'             => array( 'items' ),
+					'properties'           => array(
+						'items' => array(
+							'type'        => 'array',
+							'description' => __( 'The items with a matching title or block, the newest first. Without `blocks` if only the title matches.' ),
+							'items'       => array(
+								'type'                 => 'object',
+								'additionalProperties' => false,
+								'required'             => array( 'type', 'id' ),
+								'properties'           => array(
+									'type'   => array( 'type' => 'string' ),
+									'id'     => array( 'type' => 'integer' ),
+									'title'  => array( 'type' => 'string' ),
+									'blocks' => array(
+										'type'  => 'array',
+										'items' => array(
+											'type'       => 'object',
+											'additionalProperties' => false,
+											'required'   => array( 'ref', 'path', 'text' ),
+											'properties' => array(
+												'ref'  => array( 'type' => 'string' ),
+												'path' => array(
+													'type' => 'string',
+													'description' => __( 'The position and name of the block, and of the blocks around it.' ),
+												),
+												'text' => array(
+													'type' => 'string',
+													'description' => __( 'The part of the text with the first match.' ),
+												),
+											),
+										),
+									),
+								),
+							),
+						),
+						'after' => array(
+							'type'        => 'string',
+							'description' => __( 'Only if there can be more results, even when `items` is empty. Send it as `pagination.after` to get them.' ),
+						),
+					),
+				),
+				'execute_callback'    => static fn( $input ): array => self::search( rest_sanitize_object( $input ) ),
+				'permission_callback' => static fn( $input ): bool => array() !== self::get_searchable_types( rest_sanitize_object( $input ) ),
+				'meta'                => array(
+					'annotations' => array(
+						'readonly'    => true,
+						'destructive' => false,
+						'idempotent'  => true,
+					),
+					'public'      => true,
+				),
+			)
+		);
 	}
 
 	/**
@@ -298,6 +447,138 @@ final class WP_Abilities_Content_Blocks {
 			$error->add_data( array( 'status' => $is_conflict ? 409 : 400 ) );
 		}
 		return $error;
+	}
+
+	/**
+	 * Returns the post types that have blocks.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return string[] Names.
+	 */
+	private static function get_post_types(): array {
+		return array_values( array_filter( get_post_types( array( 'show_in_abilities' => true ) ), static fn( $type ) => 'attachment' !== $type && post_type_supports( $type, 'editor' ) ) );
+	}
+
+	/**
+	 * Returns the post types to search in.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $input Input of the ability.
+	 * @return string[] Names of the types where the current user can edit posts.
+	 */
+	private static function get_searchable_types( array $input ): array {
+		$where = WP_Abilities_Utils::get_input_object( $input, 'where' ) ?? array();
+		$types = isset( $where['type'] ) ? array_intersect( self::get_post_types(), array( $where['type'] ) ) : self::get_post_types();
+		return array_filter( $types, static fn( $type ) => current_user_can( get_post_type_object( $type )->cap->edit_posts ) );
+	}
+
+	/**
+	 * Searches for blocks.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $input Input of the ability.
+	 * @return array<string, mixed> Output of the ability.
+	 */
+	private static function search( array $input ): array {
+		$where      = WP_Abilities_Utils::get_input_object( $input, 'where' );
+		$pagination = WP_Abilities_Utils::get_input_object( $input, 'pagination' ) ?? array();
+		$search     = $where['search'];
+		$per_page   = (int) ( $pagination['per_page'] ?? self::DEFAULT_PER_PAGE );
+		// The ID of the post to continue with, and how many of its blocks were already returned.
+		list( $last_id, $skip ) = array_map( 'intval', explode( ':', $pagination['after'] ?? '0:0' ) );
+
+		$query  = new WP_Query();
+		$filter = static function ( string $where, WP_Query $current ) use ( $query, $search, $last_id ): string {
+			return $current === $query ? $where . self::get_search_sql( $search, $last_id ) : $where;
+		};
+		add_filter( 'posts_where', $filter, 10, 2 );
+		$posts = $query->query(
+			array(
+				'post_type'              => self::get_searchable_types( $input ),
+				// Not the trash.
+				'post_status'            => 'any',
+				'post__in'               => $where['ids'] ?? array(),
+				'posts_per_page'         => self::MAX_POSTS + 1,
+				'orderby'                => 'ID',
+				'order'                  => 'DESC',
+				'ignore_sticky_posts'    => true,
+				'no_found_rows'          => true,
+				'update_post_term_cache' => false,
+			)
+		);
+		remove_filter( 'posts_where', $filter );
+
+		$items = array();
+		foreach ( $posts as $index => $post ) {
+			if ( self::MAX_POSTS === $index ) {
+				return array(
+					'items' => $items,
+					'after' => "{$post->ID}:0",
+				);
+			}
+			if ( ! current_user_can( 'edit_post', $post->ID ) ) {
+				continue;
+			}
+			$offset = $post->ID === $last_id ? $skip : 0;
+			$found  = array_slice( WP_Block_Markup::search( $post->post_content, $search ), $offset );
+			if ( ! $found && ( $offset || null === WP_Block_Markup_Editor::find_words( $post->post_title, $search ) ) ) {
+				continue;
+			}
+			if ( $per_page < 1 ) {
+				return array(
+					'items' => $items,
+					'after' => "{$post->ID}:{$offset}",
+				);
+			}
+			$items[] = array_filter(
+				array(
+					'type'   => $post->post_type,
+					'id'     => $post->ID,
+					'title'  => $post->post_title,
+					'blocks' => array_slice( $found, 0, $per_page ),
+				)
+			);
+			if ( count( $found ) > $per_page ) {
+				return array(
+					'items' => $items,
+					'after' => $post->ID . ':' . ( $offset + $per_page ),
+				);
+			}
+			$per_page -= max( 1, count( $found ) );
+		}
+		return array( 'items' => $items );
+	}
+
+	/**
+	 * Returns the SQL that leaves out most posts without a match.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string $search  Words to look for.
+	 * @param int    $last_id Highest ID to return, or 0 for all.
+	 * @return string SQL for the end of a WHERE clause.
+	 */
+	private static function get_search_sql( string $search, int $last_id ): string {
+		global $wpdb;
+
+		// Other characters can be escaped in the content.
+		preg_match_all( '/[\p{L}\p{N}]+/u', $search, $matches );
+		// The text of a synced pattern is its title, which is not in the content.
+		$sql = " AND ( {$wpdb->posts}.post_content LIKE '%<!-- wp:block %'";
+		foreach ( array( 'post_title', 'post_content' ) as $column ) {
+			$conditions = array( '1=1' );
+			foreach ( $matches[0] as $word ) {
+				$conditions[] = $wpdb->prepare( '%i.%i LIKE %s', $wpdb->posts, $column, '%' . $wpdb->esc_like( $word ) . '%' );
+			}
+			$sql .= ' OR ( ' . implode( ' AND ', $conditions ) . ' )';
+		}
+		$sql .= ' )';
+		return $last_id ? $sql . $wpdb->prepare( " AND {$wpdb->posts}.ID <= %d", $last_id ) : $sql;
 	}
 
 	/**

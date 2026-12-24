@@ -1,11 +1,12 @@
 <?php
 /**
- * Tests for WP_Block_Markup::read() and WP_Block_Markup::edit().
+ * Tests for WP_Block_Markup::read(), WP_Block_Markup::search(), and WP_Block_Markup::edit().
  *
  * @package WordPress
  * @subpackage Blocks
  *
  * @covers WP_Block_Markup::read
+ * @covers WP_Block_Markup::search
  * @covers WP_Block_Markup::edit
  * @covers WP_Block_Markup_Editor
  * @covers WP_Block_Markup_Tree
@@ -166,6 +167,60 @@ HTML;
 		$blocks  = WP_Block_Markup::read( $content, array( self::get_ref( $content, 'core/columns' ) ) );
 
 		$this->assertSame( $content, WP_Block_Markup::create( $blocks ) );
+	}
+
+	/**
+	 * @dataProvider data_searches
+	 *
+	 * @param string $search   Words.
+	 * @param array  $expected Text of each block that is found, by its path.
+	 */
+	public function test_finds_blocks_by_their_text( string $search, array $expected ) {
+		$this->assertSame( $expected, array_column( WP_Block_Markup::search( self::CONTENT, $search ), 'text', 'path' ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string, 1: array<string, string>}>
+	 */
+	public static function data_searches(): array {
+		$heading = array( 'blocks[0] (core/heading)' => 'Prices & plans' );
+		return array(
+			'a part of a word, in another case' => array( 'PRICE', $heading ),
+			'words in another order'            => array( ' plans  prices', $heading ),
+			'an escaped character'              => array( '&', $heading ),
+			'words with HTML between them'      => array( 'one two', array( 'blocks[1] (core/group).innerBlocks[0] (core/paragraph)' => 'One two' ) ),
+			'text without a block'              => array( 'loose', array( 'blocks[3]' => 'Loose' ) ),
+			'several blocks'                    => array(
+				'o',
+				array(
+					'blocks[1] (core/group).innerBlocks[0] (core/paragraph)' => 'One two',
+					'blocks[1] (core/group).innerBlocks[1] (core/buttons).innerBlocks[0] (core/button)' => 'Join',
+					'blocks[2] (core/list)' => 'Old',
+					'blocks[3]'             => 'Loose',
+				),
+			),
+			'words in different blocks'         => array( 'prices join', array() ),
+			'an attribute'                      => array( 'has-black-color', array() ),
+			'only spaces'                       => array( ' ', array() ),
+		);
+	}
+
+	public function test_search_results_have_the_reference_and_the_part_with_the_match() {
+		$text    = str_repeat( 'ééénnn ', 100 ) . 'It’s “here” ' . str_repeat( 'z ', 100 );
+		$content = "<!-- wp:paragraph -->\n<p>{$text}</p>\n<!-- /wp:paragraph -->";
+
+		$this->assertSame(
+			array(
+				array(
+					'ref'  => self::get_ref( $content, 'core/paragraph' ),
+					'path' => 'blocks[0] (core/paragraph)',
+					'text' => '…ééénnn ééénnn ééénnn It’s “here” ' . str_repeat( 'z ', 32 ) . 'z…',
+				),
+			),
+			WP_Block_Markup::search( $content, "it's \"HERE\"" )
+		);
 	}
 
 	/**

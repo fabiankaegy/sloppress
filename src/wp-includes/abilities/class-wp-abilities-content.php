@@ -182,7 +182,7 @@ final class WP_Abilities_Content {
 				'label'               => __( 'Query Content' ),
 				'description'         => sprintf(
 					/* translators: %s: Comma-separated list of content types. */
-					__( 'Retrieves a paginated list of the content items of one of these types that the current user can read: %s. Items can be filtered by IDs, slugs, status, author, and parent. Filters match exact values only and do not perform full-text search. By default only published items are returned, unless the items are selected by ID or slug. Requires an authenticated user.' ),
+					__( 'Retrieves a paginated list of the content items of one of these types that the current user can read: %s. Items can be filtered by IDs, slugs, status, author, and parent. Filters match exact values only: to search for text, use `core/content-blocks-query`. The `content` of one page can be longer than 50 KB: to read or change a part of it, use `core/content-blocks-get`. By default only published items are returned, unless the items are selected by ID or slug. Requires an authenticated user.' ),
 					'`' . implode( '`, `', $post_types ) . '`'
 				),
 				'category'            => self::CATEGORY,
