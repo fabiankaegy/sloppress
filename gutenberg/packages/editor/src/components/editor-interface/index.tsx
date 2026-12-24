@@ -19,6 +19,7 @@ import { Stack } from '@wordpress/ui';
 import { store as editorStore } from '../../store';
 import { unlock } from '../../lock-unlock';
 import TemplateValidationNotice from '../template-validation-notice';
+import FieldsView from '../fields-view';
 import Header from '../header';
 import InserterSidebar from '../inserter-sidebar';
 import ListViewSidebar from '../list-view-sidebar';
@@ -278,15 +279,19 @@ export default function EditorInterface( {
 										} }
 									/>
 								) }
-							{ ( isPreviewMode || mode === 'visual' ) && (
-								<VisualEditor
-									contentRef={ contentRef }
-									// We should auto-focus the canvas (title) on load.
-									// eslint-disable-next-line jsx-a11y/no-autofocus
-									autoFocus={ autoFocus }
-									iframeProps={ iframeProps }
-								/>
-							) }
+							<FieldsView mode={ mode }>
+								{ ( isPreviewMode || mode !== 'text' ) && (
+									<VisualEditor
+										contentRef={ contentRef }
+										// We should auto-focus the canvas (title) on load.
+										// eslint-disable-next-line jsx-a11y/no-autofocus
+										autoFocus={
+											autoFocus && mode !== 'fields'
+										}
+										iframeProps={ iframeProps }
+									/>
+								) }
+							</FieldsView>
 							{ children }
 							<PluginCanvasMark.Slot />
 							<CollaboratorsOverlay
