@@ -1,11 +1,11 @@
 'use client';
 
 import { Button as WCButton } from '@wordpress/components';
-import { DataViews } from '@wordpress/dataviews';
 import type { Field, View } from '@wordpress/dataviews';
 import { useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { AdminScreen, useAdminScreen } from '@wordpress/routes-admin-app';
+import { AdminList } from '@wordpress/routes-admin-app/list';
 import { InputControl } from '@wordpress/ui';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- `@wordpress/element` does not have it yet.
 import { useOptimistic } from 'react';
@@ -75,7 +75,7 @@ export function ExampleScreen( {
 					{ __( 'Add' ) }
 				</WCButton>
 			</form>
-			<DataViews
+			<AdminList
 				data={ notes }
 				fields={ fields }
 				view={ view }
@@ -96,6 +96,7 @@ export function ExampleScreen( {
 				defaultLayouts={ { table: {} } }
 				getItemId={ ( { id } ) => id }
 				search={ false }
+				emptyTitle={ __( 'No notes yet' ) }
 			/>
 		</AdminScreen>
 	);

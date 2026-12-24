@@ -1,7 +1,9 @@
 /* The directories of plugins and themes. */
 
+/* The message without cards is in the middle. */
 .admin-app__directory {
 	display: flex;
+	flex: 1;
 	flex-direction: column;
 	gap: var(--wpds-dimension-gap-lg);
 	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl) var(--wpds-dimension-padding-2xl);
@@ -37,11 +39,7 @@
 
 /* Next to the field, and not to its label. */
 .admin-app__favorites > button {
-	margin-block-start: 28px;
-}
-
-.admin-app__directory-empty {
-	margin: var(--wpds-dimension-padding-3xl) auto;
+	margin-block-start: calc(var(--wpds-typography-line-height-sm) + var(--wpds-dimension-gap-sm));
 }
 
 /* Cards. The widgets of the dashboard are cards as well, so the list is in these selectors. */
@@ -85,8 +83,7 @@
 
 .admin-app__card-heading h2 {
 	margin: 0;
-	font-size: var(--wpds-typography-font-size-md);
-	line-height: var(--wpds-typography-line-height-sm);
+	font: var(--wp-admin-text-heading);
 }
 
 .admin-app__card-heading h2 button {
@@ -160,6 +157,7 @@
 }
 
 .admin-app__rating svg {
+	/* stylelint-disable-next-line color-no-hex -- The gold of the stars is not a state. */
 	color: #dba617;
 }
 
@@ -240,8 +238,7 @@
 
 .admin-app__plugin-facts dt {
 	color: var(--wpds-color-foreground-content-neutral-weak);
-	font-size: var(--wpds-typography-font-size-sm);
-	font-weight: var(--wpds-typography-font-weight-default);
+	font: var(--wp-admin-text-small);
 }
 
 .admin-app__plugin-facts dd {
@@ -282,7 +279,7 @@
 }
 
 .admin-app__prose :is(ul, ol) {
-	padding-inline-start: 20px;
+	padding-inline-start: var(--wpds-dimension-padding-xl);
 }
 
 .admin-app__prose ul {

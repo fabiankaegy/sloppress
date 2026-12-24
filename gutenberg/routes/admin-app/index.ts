@@ -13,6 +13,9 @@ export {
 	type SendInit,
 } from './navigation';
 export { ListDrawer } from './list-drawer';
+// `AdminList` is in `@wordpress/routes-admin-app/list`. From here, screens without a list would load the styles of
+// `DataViews` as well, which are about 100 KB.
+export { Empty } from './empty';
 export { AdminPanel, type PanelWidth } from './panel';
 export * from './screen';
 export * from './use-admin-screen';

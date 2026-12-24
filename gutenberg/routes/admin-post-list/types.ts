@@ -84,7 +84,10 @@ export interface Screen extends ScreenData {
 	/** Proves to the server functions that the screen sent the request. */
 	nonce: string;
 	userId: number;
-	labels: Record< 'views' | 'notFound' | 'search' | 'edit', string >;
+	labels: Record<
+		'views' | 'notFound' | 'notFoundInTrash' | 'search' | 'edit',
+		string
+	>;
 	/** Whether the site has a page for each post. */
 	hasPreview: boolean;
 	search: ListSearch;

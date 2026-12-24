@@ -88,7 +88,7 @@ test.describe(
 		} ) => {
 			const name = `app-media-${ randomUUID() }`;
 			await admin.visitAdminPage( 'upload.php', `mode=grid&s=${ name }` );
-			await expect( heading( page, 'Media Library' ) ).toBeVisible();
+			await expect( heading( page, 'Media library' ) ).toBeVisible();
 			const expectSamePage = await markPage( page );
 
 			await chooseFiles( page, 'Add media', [
@@ -132,14 +132,14 @@ test.describe(
 
 			await getFile( page, `${ name }-sound` ).click();
 			await details
-				.getByRole( 'button', { name: 'Delete Permanently' } )
+				.getByRole( 'button', { name: 'Delete permanently' } )
 				.click();
 			await page
 				.getByRole( 'dialog' )
 				.getByRole( 'button', { name: 'Delete' } )
 				.click();
 			await expect( files ).toHaveCount( 0 );
-			await expect( details ).toContainText( 'Click a file' );
+			await expect( details ).toBeHidden();
 			await expect(
 				snackbar( page, 'Media file permanently deleted.' )
 			).toBeVisible();
@@ -159,7 +159,10 @@ test.describe(
 				'e2e_admin_app_media_page',
 				`add_filter( 'upload_per_page', fn() => 1 );`
 			);
-			await addImage( attachments, requestUtils );
+			// A library with fewer files has no filters.
+			for ( let count = 1; count < 10; count++ ) {
+				await addImage( attachments, requestUtils );
+			}
 			const { title } = await addImage( attachments, requestUtils );
 			await admin.visitAdminPage( 'upload.php', 'mode=grid&paged=2' );
 			const app = getApp( page );
@@ -169,8 +172,9 @@ test.describe(
 			await expect( file ).toBeHidden();
 			const expectSamePage = await markPage( page );
 
-			await app.getByRole( 'button', { name: 'Add filter' } ).click();
-			await page.getByRole( 'menuitem', { name: 'Date' } ).click();
+			await app
+				.getByRole( 'button', { name: 'Date', exact: true } )
+				.click();
 			await page.getByRole( 'option' ).first().click();
 			await expect( page ).toHaveURL( /[?&]m=\d{6}/ );
 			await expect( page ).not.toHaveURL( /paged/ );
@@ -204,12 +208,14 @@ test.describe(
 			await expect( details ).toBeHidden();
 			await expect( file ).toBeFocused();
 
-			// WordPress remembers whether they show.
+			// Without a file they are empty, and only show when someone wants that.
 			await page.reload();
 			await expect( file ).toBeVisible();
 			await expect( details ).toBeHidden();
 			await app.getByRole( 'button', { name: 'Show details' } ).click();
-			await expect( details ).toBeVisible();
+			await expect( details ).toContainText( 'Click a file' );
+			await page.reload();
+			await expect( details ).toContainText( 'Click a file' );
 
 			await page.setViewportSize( { width: 390, height: 844 } );
 			await expect( details ).toBeHidden();
@@ -294,7 +300,7 @@ test.describe(
 			await comments.click();
 			await details.getByLabel( 'Caption' ).fill( 'Near the river' );
 			await details.getByLabel( 'Name of the license' ).fill( 'CC BY' );
-			await details.getByRole( 'button', { name: 'Update' } ).click();
+			await details.getByRole( 'button', { name: 'Save' } ).click();
 			await expect(
 				snackbar( page, 'Media file updated.' )
 			).toBeVisible();
@@ -378,7 +384,7 @@ test.describe(
 			const expectSamePage = await markPage( page );
 			await expect( heading( page, title ) ).toBeVisible();
 			await expect( app ).toContainText( '640 × 480 px' );
-			const update = details.getByRole( 'button', { name: 'Update' } );
+			const update = details.getByRole( 'button', { name: 'Save' } );
 			await expect( update ).toBeDisabled();
 			await details.getByLabel( 'Caption' ).fill( 'Not saved' );
 			await expect( update ).toBeEnabled();
@@ -415,7 +421,7 @@ test.describe(
 				.click();
 			await ( await question ).accept();
 			await click;
-			await expect( heading( page, 'Media Library' ) ).toBeVisible();
+			await expect( heading( page, 'Media library' ) ).toBeVisible();
 			await expectSamePage();
 		} );
 
@@ -505,7 +511,7 @@ test.describe(
 			page,
 		} ) => {
 			await admin.visitAdminPage( 'media-new.php' );
-			await expect( heading( page, 'Upload Media' ) ).toBeVisible();
+			await expect( heading( page, 'Upload media' ) ).toBeVisible();
 			const app = getApp( page );
 			const expectSamePage = await markPage( page );
 			await chooseFiles( page, 'Select files', [
@@ -549,7 +555,7 @@ test.describe(
 			await page
 				.getByRole( 'link', { name: 'Switch to the new screen' } )
 				.click();
-			await expect( heading( page, 'Media Library' ) ).toBeVisible();
+			await expect( heading( page, 'Media library' ) ).toBeVisible();
 		} );
 	}
 );

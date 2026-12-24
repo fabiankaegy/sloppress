@@ -46,7 +46,13 @@ body.js:has(.admin-app) #wp-admin-app-place {
 	display: flex;
 	background: var(--wp-admin-chrome-bg);
 	color: var(--wpds-color-foreground-content-neutral);
+	font: var(--wp-admin-text-body);
 	isolation: isolate;
+}
+
+/* The lists have the text of the other screens. */
+.admin-app .dataviews-wrapper {
+	line-height: inherit;
 }
 
 .admin-app__surface {
@@ -79,9 +85,9 @@ body.js:has(.admin-app) #wp-admin-app-place {
 	.admin-app__surface {
 		position: sticky;
 		top: calc(32px + var(--wp-admin-app-top, 0px));
-		height: calc(100vh - 32px - 8px - var(--wp-admin-app-top, 0px));
-		margin-block-end: 8px;
-		margin-inline-end: 8px;
+		height: calc(100vh - 32px - var(--wpds-dimension-gap-sm) - var(--wp-admin-app-top, 0px));
+		margin-block-end: var(--wpds-dimension-gap-sm);
+		margin-inline-end: var(--wpds-dimension-gap-sm);
 	}
 
 	.admin-app__page {
@@ -101,9 +107,8 @@ body.js:has(.admin-app) #wp-admin-app-place {
 .admin-app__link-count {
 	margin-inline-start: var(--wpds-dimension-gap-xs);
 	color: var(--wpds-color-foreground-content-neutral-weak);
-	font-size: var(--wpds-typography-font-size-sm);
+	font: var(--wp-admin-text-small);
 	font-variant-numeric: tabular-nums;
-	font-weight: var(--wpds-typography-font-weight-default);
 }
 
 /* The header says it, so the footer of a list is only for its pages. */
@@ -197,7 +202,7 @@ a:not(.button):is(:hover, :focus-visible) {
 	inset-block: var(--wpds-border-radius-xl);
 	inset-inline-start: calc(50% - 1.5px);
 	width: 3px;
-	border-radius: 3px;
+	border-radius: var(--wpds-border-radius-sm);
 	background: var(--wp-admin-theme-color);
 	opacity: 0;
 	transition: opacity 0.1s;
@@ -244,7 +249,7 @@ a:not(.button):is(:hover, :focus-visible) {
 .admin-app__panel-title {
 	min-width: 0;
 	/* As high as the title of the screen, so that the lines below the headers meet. */
-	line-height: 36px;
+	line-height: var(--wp-admin-title-height);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -362,7 +367,7 @@ body:has(.admin-app__panel-footer) .admin-app__snackbars {
 	position: fixed;
 	bottom: var(--wpds-dimension-size-md);
 	inset-inline: 0;
-	padding-inline: 16px;
+	padding-inline: var(--wpds-dimension-padding-lg);
 	box-sizing: border-box;
 	display: flex;
 	flex-direction: column;
@@ -398,7 +403,11 @@ body:has(.admin-app__panel-footer) .admin-app__snackbars {
 }
 
 .admin-app__notices :is(.notice, .updated, .error) {
+	box-sizing: border-box;
+	/* Some have a width in their markup, for the space around them on the classic screen. */
+	min-width: 100%;
 	margin: var(--wpds-dimension-gap-lg) 0 0;
+	font: var(--wp-admin-text-body);
 }
 
 .admin-app :is(.notice, .updated, .error):is(div) {
@@ -436,7 +445,7 @@ body:has(.admin-app__panel-footer) .admin-app__snackbars {
 }
 
 .admin-app :is(.notice, .updated, .error).is-dismissible {
-	padding-inline-end: 48px;
+	padding-inline-end: calc(2 * var(--wpds-dimension-padding-2xl));
 }
 
 .admin-app .notice-dismiss {
@@ -698,8 +707,7 @@ body:has(.admin-app__panel-footer) .admin-app__snackbars {
 	#screen-options-wrap legend {
 		padding: 0 0 var(--wpds-dimension-gap-xs);
 		color: var(--wpds-color-foreground-content-neutral);
-		font-size: var(--wpds-typography-font-size-md);
-		font-weight: 600;
+		font: var(--wp-admin-text-heading);
 	}
 
 	fieldset > p {
@@ -717,7 +725,7 @@ body:has(.admin-app__panel-footer) .admin-app__snackbars {
 		margin: 0;
 		margin-inline-end: var(--wpds-dimension-gap-lg);
 		padding: 0;
-		line-height: 24px;
+		line-height: var(--wpds-typography-line-height-md);
 	}
 
 	.submit {
@@ -762,11 +770,11 @@ body:has(.admin-app__panel-footer) .admin-app__snackbars {
 		}
 
 		:is(a, .active a) {
-			padding: 6px 12px;
+			padding: 0 var(--wpds-dimension-padding-md);
 			border: 0;
 			border-radius: var(--wpds-border-radius-sm);
 			color: var(--wpds-color-foreground-content-neutral);
-			line-height: 20px;
+			line-height: var(--wpds-typography-line-height-xl);
 		}
 
 		:is(a:hover, .active a) {
@@ -774,7 +782,7 @@ body:has(.admin-app__panel-footer) .admin-app__snackbars {
 		}
 
 		.active a {
-			font-weight: 500;
+			font: var(--wp-admin-text-label);
 		}
 	}
 
@@ -818,5 +826,32 @@ body:has(.admin-app__panel-footer) .admin-app__snackbars {
 			grid-column: 1;
 			min-height: 0;
 		}
+	}
+}
+
+/* What a screen says when it has nothing to show. */
+.admin-app__blank {
+	display: flex;
+	flex: 1;
+}
+
+.admin-app__empty {
+	margin: auto;
+	padding: var(--wpds-dimension-padding-3xl) var(--wpds-dimension-padding-2xl);
+}
+
+/* What is special about an item, like `Badge` from `@wordpress/ui`, for the cells that PHP writes and for lists with many. */
+.admin-app__badge {
+	display: inline-block;
+	flex-shrink: 0;
+	padding: 2px var(--wpds-dimension-padding-sm);
+	border-radius: var(--wpds-border-radius-lg);
+	background: var(--wpds-color-background-surface-neutral-weak);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font: var(--wp-admin-text-small);
+
+	&.is-caution {
+		background: var(--wpds-color-background-surface-caution);
+		color: var(--wpds-color-foreground-content-caution);
 	}
 }

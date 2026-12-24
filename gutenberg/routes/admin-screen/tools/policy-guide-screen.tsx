@@ -208,7 +208,7 @@ export function PolicyGuideScreen( {
 						) ) }
 					</Section>
 					<Section
-						title={ __( 'Privacy Policy Guide' ) }
+						title={ __( 'Privacy policy guide' ) }
 						description={ __(
 							'The sections a policy usually has, with a note under each heading on what it should say.'
 						) }

@@ -309,7 +309,8 @@ function wp_admin_app_read_media_library( $body ) {
 		'perPages'   => $has_per_page ? null : WP_ADMIN_APP_MEDIA_PER_PAGE,
 		// The open file can be on another page of the list.
 		'item'       => $item ? wp_admin_app_get_file( $item ) : null,
-		'hasDetails' => $item || 'hide' !== get_user_setting( 'mediadetails' ),
+		// Without a file, the details are empty. They only show then for someone who opened them on purpose.
+		'hasDetails' => 'show' === get_user_setting( 'mediadetails' ),
 		'upload'     => wp_admin_app_get_upload_settings(),
 		'findNonce'  => (string) $body->querySelector( '#find-posts [name="_ajax_nonce"]' )?->getAttribute( 'value' ),
 		'emptyTrash' => (bool) $body->querySelector( '#delete_all' ),

@@ -8,8 +8,11 @@ import {
 	useState,
 } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
-import { AdminScreen, useAdminScreen } from '@wordpress/routes-admin-app';
-import { EmptyState } from '@wordpress/ui';
+import {
+	AdminScreen,
+	Empty,
+	useAdminScreen,
+} from '@wordpress/routes-admin-app';
 import type { CSSProperties, MouseEvent } from 'react';
 import { canRunUpdates, runUpdates } from '../updates';
 import { useForms } from '../use-forms';
@@ -208,11 +211,7 @@ export function ImportScreen( { screen, tool }: ToolProps< Importers > ) {
 						) ) }
 					</ul>
 				) : (
-					<EmptyState.Root>
-						<EmptyState.Title>
-							{ __( 'No importers are available' ) }
-						</EmptyState.Title>
-					</EmptyState.Root>
+					<Empty title={ __( 'No importers are available' ) } />
 				) }
 				{ tool.searchUrl && (
 					<p className="admin-app__import-more">

@@ -195,7 +195,7 @@ function wp_admin_app_read_tools( $body ) {
 		$url     = html_entity_decode( menu_page_url( $slug, false ), ENT_QUOTES, 'UTF-8' );
 		$items[] = array(
 			// Without the number of issues.
-			'title'       => html_entity_decode( trim( wp_strip_all_tags( preg_replace( '#<span\b.*</span>#is', '', $title ) ) ), ENT_QUOTES, 'UTF-8' ),
+			'title'       => wp_admin_app_get_label( html_entity_decode( trim( wp_strip_all_tags( preg_replace( '#<span\b.*</span>#is', '', $title ) ) ), ENT_QUOTES, 'UTF-8' ) ),
 			'description' => $descriptions[ $slug ] ?? '',
 			'url'         => $url ? $url : admin_url( $slug ),
 		);

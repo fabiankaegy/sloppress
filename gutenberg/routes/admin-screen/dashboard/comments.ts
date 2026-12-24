@@ -110,7 +110,7 @@ const ACTIONS: Record<
 		status: 'trash',
 		fields: { action: 'delete-comment', trash: '1' },
 		undo: { action: 'delete-comment', untrash: '1' },
-		getMessage: () => __( 'Comment moved to the Trash.' ),
+		getMessage: () => __( 'Comment moved to the trash.' ),
 	},
 	delete: {
 		status: 'deleted',

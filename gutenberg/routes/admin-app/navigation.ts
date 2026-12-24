@@ -502,11 +502,23 @@ async function loadScreen(
  * Opens a path of the app. A screen that was open before shows right away, unless
  * something changed since then.
  *
- * @param href     The URL.
- * @param options  The options for the router.
- * @param navigate Shows a page.
+ * @param href                  The URL.
+ * @param routerOptions         The options for the router.
+ * @param routerOptions.replace Whether it is not a step in the history.
+ * @param navigate              Shows a page.
  */
-async function open( href: string, options: object, navigate: Navigate ) {
+async function open(
+	href: string,
+	routerOptions: { replace?: boolean },
+	navigate: Navigate
+) {
+	const options = {
+		...routerOptions,
+		...( routerOptions.replace && {
+			// It is still the same list, which says how many items the search found.
+			screenReaderAnnouncement: false,
+		} ),
+	};
 	const path = getPath( href );
 	if ( getEditorPath( path ) ) {
 		await openEditor( path, options );

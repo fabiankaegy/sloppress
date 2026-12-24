@@ -192,7 +192,7 @@ test.describe( 'Dashboard in the admin app', () => {
 
 	test( 'lets someone drag a widget', async () => {
 		const title = card( page, 'Acme Side' ).getByRole( 'heading' );
-		const target = card( page, 'At a Glance' );
+		const target = card( page, 'At a glance' );
 		const before = await getColumns( page );
 		const drag = async () => {
 			await title.hover();
@@ -232,17 +232,17 @@ test.describe( 'Dashboard in the admin app', () => {
 		await saved;
 
 		saved = page.waitForResponse( isAjax( 'closed-postboxes' ) );
-		await chooseOption( page, 'Quick Draft', 'Hide from the dashboard' );
-		await expect( card( page, 'Quick Draft' ) ).toBeHidden();
+		await chooseOption( page, 'Quick draft', 'Hide from the dashboard' );
+		await expect( card( page, 'Quick draft' ) ).toBeHidden();
 		await saved;
 
 		await page.reload();
 		await expect( widget ).toBeVisible();
 		await expect( text ).toBeHidden();
-		await expect( card( page, 'Quick Draft' ) ).toBeHidden();
+		await expect( card( page, 'Quick draft' ) ).toBeHidden();
 
-		await toggleInMenu( page, 'Quick Draft' );
-		await expect( card( page, 'Quick Draft' ) ).toBeVisible();
+		await toggleInMenu( page, 'Quick draft' );
+		await expect( card( page, 'Quick draft' ) ).toBeVisible();
 		// New users do not get this one.
 		await toggleInMenu( page, 'Welcome' );
 		await page
@@ -290,7 +290,7 @@ test.describe( 'Dashboard in the admin app', () => {
 
 		await comment( approved ).hover();
 		await comment( approved )
-			.getByRole( 'button', { name: 'Trash' } )
+			.getByRole( 'button', { name: 'Move to trash' } )
 			.click();
 		await expect( comment( approved ) ).toBeHidden();
 		await snackbar( page, 'Comment moved to the Trash.' )
@@ -315,13 +315,13 @@ test.describe( 'Dashboard in the admin app', () => {
 	} );
 
 	test( 'saves a draft with paragraphs', async ( { requestUtils } ) => {
-		const widget = card( page, 'Quick Draft' );
+		const widget = card( page, 'Quick draft' );
 		const title = `Draft ${ randomUUID() }`;
 		// Browsers refuse requests of this size when they should outlive the page.
 		const long = 'Two '.repeat( 20000 ).trim();
 		await widget.getByLabel( 'Title' ).fill( title );
 		await widget.getByLabel( 'Content' ).fill( `One <b>\n\n${ long }` );
-		await widget.getByRole( 'button', { name: 'Save Draft' } ).click();
+		await widget.getByRole( 'button', { name: 'Save draft' } ).click();
 		await expect( widget.getByLabel( 'Title' ) ).toHaveValue( '' );
 		await expect( widget.getByLabel( 'Title' ) ).toBeFocused();
 		await expect( snackbar( page, 'Draft saved.' ) ).toBeVisible();
@@ -371,9 +371,9 @@ test.describe( 'Dashboard in the admin app', () => {
 				body: '{"code":"acme","message":"Acme says no."}',
 			} )
 		);
-		const widget = card( page, 'Quick Draft' );
+		const widget = card( page, 'Quick draft' );
 		await widget.getByLabel( 'Title' ).fill( 'An idea' );
-		await widget.getByRole( 'button', { name: 'Save Draft' } ).click();
+		await widget.getByRole( 'button', { name: 'Save draft' } ).click();
 		await expect( snackbar( page, 'Acme says no.' ) ).toBeVisible();
 		await expect( widget.getByLabel( 'Title' ) ).toHaveValue( 'An idea' );
 	} );
@@ -384,7 +384,7 @@ test.describe( 'Dashboard in the admin app', () => {
 			await new Promise( ( resolve ) => setTimeout( resolve, 800 ) );
 			await route.continue();
 		} );
-		await chooseOption( page, 'Quick Draft', 'Hide from the dashboard' );
+		await chooseOption( page, 'Quick draft', 'Hide from the dashboard' );
 		const menu = page.locator( '#adminmenu' );
 		await menu.getByRole( 'link', { name: 'Users', exact: true } ).click();
 		await expect(
@@ -392,11 +392,11 @@ test.describe( 'Dashboard in the admin app', () => {
 		).toBeVisible();
 		await page.goBack();
 		await expect( card( page, 'Acme Side' ) ).toBeVisible();
-		await expect( card( page, 'Quick Draft' ) ).toBeHidden();
+		await expect( card( page, 'Quick draft' ) ).toBeHidden();
 		await isSamePage();
 		await page.reload();
 		await expect( card( page, 'Acme Side' ) ).toBeVisible();
-		await expect( card( page, 'Quick Draft' ) ).toBeHidden();
+		await expect( card( page, 'Quick draft' ) ).toBeHidden();
 	} );
 
 	test( 'shows the classic dashboard without JavaScript', async ( {

@@ -80,13 +80,13 @@ const install = async ( page, type, file ) => {
 		},
 	} );
 	// It asks before it replaces the version of an earlier test.
-	const replace = answer.match(
-		/href="([^"]*overwrite=[^"]*)"/
-	);
+	const replace = answer.match( /href="([^"]*overwrite=[^"]*)"/ );
 	if ( replace ) {
 		await send(
 			new URL(
-				replace[ 1 ].replaceAll( '&#038;', '&' ).replaceAll( '&amp;', '&' ),
+				replace[ 1 ]
+					.replaceAll( '&#038;', '&' )
+					.replaceAll( '&amp;', '&' ),
 				new URL( '/wp-admin/', page.url() )
 			).href
 		);
@@ -116,15 +116,15 @@ test.describe(
 					.replace( '<?php', '' )
 					.replace(
 						'PLUGIN_ZIP',
-						( await readAsset( 'e2e-test-plugin-2.0.zip' ) ).toString(
-							'base64'
-						)
+						(
+							await readAsset( 'e2e-test-plugin-2.0.zip' )
+						).toString( 'base64' )
 					)
 					.replace(
 						'THEME_ZIP',
-						( await readAsset( 'e2e-test-theme-2.0.zip' ) ).toString(
-							'base64'
-						)
+						(
+							await readAsset( 'e2e-test-theme-2.0.zip' )
+						).toString( 'base64' )
 					)
 			);
 			await admin.visitAdminPage( 'index.php', 'e2e-reset=1' );
@@ -174,7 +174,9 @@ test.describe(
 			await expect( works ).toContainText(
 				/Compatibility with WordPress .+: Yes/
 			);
-			await expect( fails ).toContainText( 'This version has a new song.' );
+			await expect( fails ).toContainText(
+				'This version has a new song.'
+			);
 			await expect( fails ).toContainText( 'Acme needs a new license.' );
 
 			// Each update has a request of its own.
@@ -197,10 +199,12 @@ test.describe(
 				return route.continue();
 			} );
 			const update = plugins.getByRole( 'button', {
-				name: /^Update Plugins/,
+				name: /^Update plugins/,
 			} );
 			await expect( update ).toBeDisabled();
-			await plugins.getByRole( 'checkbox', { name: 'Select All' } ).check();
+			await plugins
+				.getByRole( 'checkbox', { name: 'Select all' } )
+				.check();
 			await plugins
 				.getByRole( 'button', { name: 'Update Plugins (2)' } )
 				.click();
@@ -216,7 +220,9 @@ test.describe(
 				'1 plugin has a new version.'
 			);
 			await expect(
-				plugins.getByRole( 'checkbox', { name: 'Select E2E Test Plugin' } )
+				plugins.getByRole( 'checkbox', {
+					name: 'Select E2E Test Plugin',
+				} )
 			).toHaveCount( 0 );
 			// The other one can be tried again.
 			await expect(
@@ -228,9 +234,13 @@ test.describe(
 				'This update does not work with your version of PHP.'
 			);
 			await expect(
-				themes.getByRole( 'checkbox', { name: 'Select Twenty Twenty-One' } )
+				themes.getByRole( 'checkbox', {
+					name: 'Select Twenty Twenty-One',
+				} )
 			).toHaveCount( 0 );
-			await themes.getByRole( 'checkbox', { name: 'Select E2E Test Theme' } ).check();
+			await themes
+				.getByRole( 'checkbox', { name: 'Select E2E Test Theme' } )
+				.check();
 			await themes
 				.getByRole( 'button', { name: 'Update Themes (1)' } )
 				.click();
@@ -243,7 +253,9 @@ test.describe(
 			);
 
 			const translations = section( page, /^Translations/ );
-			await translations.getByRole( 'checkbox', { name: /^Select WordPress/ } ).uncheck();
+			await translations
+				.getByRole( 'checkbox', { name: /^Select WordPress/ } )
+				.uncheck();
 			await translations
 				.getByRole( 'button', { name: 'Update Translations (1)' } )
 				.click();
@@ -255,7 +267,9 @@ test.describe(
 			).toHaveText( [ 'WordPress' ] );
 			// WordPress remembers what someone left for later.
 			await expect(
-				translations.getByRole( 'checkbox', { name: /^Select WordPress/ } )
+				translations.getByRole( 'checkbox', {
+					name: /^Select WordPress/,
+				} )
 			).not.toBeChecked();
 			await checkPage();
 		} );
@@ -270,7 +284,9 @@ test.describe(
 			await expect( app ).toContainText(
 				'Acme installs updates at night.'
 			);
-			const button = section( page, 'Acme Add-ons' ).getByRole( 'button' );
+			const button = section( page, 'Acme Add-ons' ).getByRole(
+				'button'
+			);
 			await button.click();
 			await expect( button ).toHaveText( 'The add-ons are up to date' );
 
@@ -334,7 +350,9 @@ test.describe(
 			await expect( core ).toContainText( 'Update available' );
 			await expect( core ).toContainText( 'Before updating, please' );
 			const checkPage = await markPage( page );
-			await core.getByRole( 'button', { name: 'Hide this update' } ).click();
+			await core
+				.getByRole( 'button', { name: 'Hide this update' } )
+				.click();
 			const update = core.getByRole( 'button', {
 				name: /^Update to version 99\.0/,
 			} );
@@ -364,20 +382,24 @@ test.describe(
 			await admin.visitAdminPage( 'update-core.php' );
 			const app = getApp( page );
 			const plugins = section( page, /^Plugins/ );
-			const checkbox = plugins.getByRole( 'checkbox', { name: 'Select E2E Test Plugin' } );
+			const checkbox = plugins.getByRole( 'checkbox', {
+				name: 'Select E2E Test Plugin',
+			} );
 			await checkbox.check();
 			const update = plugins.getByRole( 'button', {
-				name: 'Update Plugins (1)',
+				name: 'Update plugins (1)',
 			} );
 
 			await page.context().setOffline( true );
 			await update.click();
-			await expect( item( page, 'E2E Test Plugin' ).first() ).toContainText(
-				/connection|offline/i
-			);
+			await expect(
+				item( page, 'E2E Test Plugin' ).first()
+			).toContainText( /connection|offline/i );
 			await expect( update ).toBeEnabled();
 			await app.getByRole( 'button', { name: 'Check again' } ).click();
-			await expect( snackbar( page, /connection|offline/i ) ).toBeVisible();
+			await expect(
+				snackbar( page, /connection|offline/i )
+			).toBeVisible();
 			await page.context().setOffline( false );
 
 			// The nonce is too old.
@@ -385,13 +407,13 @@ test.describe(
 				() => ( window.wp.updates.ajaxNonce = 'old' )
 			);
 			await update.click();
-			await expect( item( page, 'E2E Test Plugin' ).first() ).toContainText(
-				'This page is out of date.'
-			);
+			await expect(
+				item( page, 'E2E Test Plugin' ).first()
+			).toContainText( 'This page is out of date.' );
 			await expect( checkbox ).toBeChecked();
-			await expect( item( page, 'E2E Test Plugin' ).first() ).toContainText(
-				'You have version 1.0 installed.'
-			);
+			await expect(
+				item( page, 'E2E Test Plugin' ).first()
+			).toContainText( 'You have version 1.0 installed.' );
 		} );
 
 		test( 'asks for the credentials that the server needs', async ( {
@@ -407,9 +429,11 @@ test.describe(
 			);
 			await admin.visitAdminPage( 'update-core.php' );
 			const plugins = section( page, /^Plugins/ );
-			await plugins.getByRole( 'checkbox', { name: 'Select E2E Test Plugin' } ).check();
+			await plugins
+				.getByRole( 'checkbox', { name: 'Select E2E Test Plugin' } )
+				.check();
 			const update = plugins.getByRole( 'button', {
-				name: 'Update Plugins (1)',
+				name: 'Update plugins (1)',
 			} );
 			await update.click();
 			const dialog = page.getByRole( 'dialog', {
@@ -476,12 +500,10 @@ test.describe(
 			} );
 			const classicPage = await context.newPage();
 			await classicPage.goto( '/wp-admin/update-core.php' );
-			const form = classicPage.locator(
-				'form[name="upgrade-plugins"]'
-			);
+			const form = classicPage.locator( 'form[name="upgrade-plugins"]' );
 			await form.getByLabel( 'Select E2E Test Plugin' ).check();
 			await form
-				.getByRole( 'button', { name: 'Update Plugins' } )
+				.getByRole( 'button', { name: 'Update plugins' } )
 				.first()
 				.click();
 			await expect( classicPage ).toHaveURL( /do-plugin-upgrade/ );
@@ -496,7 +518,7 @@ test.describe(
 			);
 			await expect( getApp( page ) ).toHaveCount( 0 );
 			await expect(
-				page.getByRole( 'heading', { name: 'WordPress Updates' } )
+				page.getByRole( 'heading', { name: 'WordPress updates' } )
 			).toBeVisible();
 			// WordPress remembers the choice of the user.
 			await page

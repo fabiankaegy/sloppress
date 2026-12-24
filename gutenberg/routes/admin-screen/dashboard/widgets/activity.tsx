@@ -95,7 +95,7 @@ function ReplyForm( {
 					accessibleWhenDisabled
 				>
 					{ comment.status === 'unapproved'
-						? __( 'Approve and Reply' )
+						? __( 'Approve and reply' )
 						: _x( 'Reply', 'verb' ) }
 				</WCButton>
 				<WCButton variant="tertiary" size="compact" onClick={ onClose }>
@@ -117,8 +117,8 @@ const ACTION_LABELS: Record< string, () => string > = {
 	reply: () => _x( 'Reply', 'verb' ),
 	edit: () => __( 'Edit' ),
 	spam: () => _x( 'Spam', 'verb' ),
-	trash: () => _x( 'Trash', 'verb' ),
-	delete: () => __( 'Delete Permanently' ),
+	trash: () => __( 'Move to trash' ),
+	delete: () => __( 'Delete permanently' ),
 	view: () => __( 'View' ),
 };
 
@@ -295,16 +295,16 @@ export function Activity( {
 	}
 	return (
 		<>
-			<Posts title={ __( 'Publishing Soon' ) } posts={ future } />
-			<Posts title={ __( 'Recently Published' ) } posts={ published } />
+			<Posts title={ __( 'Publishing soon' ) } posts={ future } />
+			<Posts title={ __( 'Recently published' ) } posts={ published } />
 			{ comments.length > 0 && (
 				<>
-					<h3>{ __( 'Recent Comments' ) }</h3>
+					<h3>{ __( 'Recent comments' ) }</h3>
 					<ul
 						ref={ ref }
 						className="admin-app__rows"
 						tabIndex={ -1 }
-						aria-label={ __( 'Recent Comments' ) }
+						aria-label={ __( 'Recent comments' ) }
 					>
 						{ shown.map( ( comment ) => (
 							<Comment

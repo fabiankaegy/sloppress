@@ -1,0 +1,230 @@
+import { speak } from '@wordpress/a11y';
+import { Button as WCButton } from '@wordpress/components';
+import { DataViews, type Field } from '@wordpress/dataviews';
+import { useEffect, useMemo, useRef, useState } from '@wordpress/element';
+import { __, sprintf } from '@wordpress/i18n';
+import type { ComponentProps, MouseEvent, ReactNode } from 'react';
+import { Empty } from './empty';
+import { getItemCount } from './screen';
+
+/** With fewer items, looking is faster than filtering. */
+const MIN_ITEMS_FOR_FILTERS = 10;
+
+/** How many filters always show. The others are in the menu of "Add filter". */
+const VISIBLE_FILTERS = 3;
+
+interface FilterView {
+	search?: string;
+	filters?: { field: string; value?: unknown }[];
+}
+
+const hasValue = ( { value }: { value?: unknown } ) =>
+	Array.isArray( value ) ? value.length > 0 : !! value;
+
+/**
+ * Returns the fields with the filters that show: the first ones, or none for a short list.
+ *
+ * @param fields  The fields.
+ * @param isShown Whether the list has filters.
+ */
+export function prepareFilters< Item >(
+	fields: Field< Item >[],
+	isShown: boolean
+): Field< Item >[] {
+	if ( ! isShown ) {
+		return fields.map( ( field ) => ( { ...field, filterBy: false } ) );
+	}
+	if ( fields.some( ( { filterBy } ) => filterBy && filterBy.isPrimary ) ) {
+		return fields;
+	}
+	let count = 0;
+	return fields.map( ( field ) =>
+		field.filterBy && count++ < VISIBLE_FILTERS
+			? { ...field, filterBy: { ...field.filterBy, isPrimary: true } }
+			: field
+	);
+}
+
+/**
+ * Returns why nothing matches, and the label of the button that shows everything again.
+ *
+ * @param search     What someone searches for.
+ * @param hasFilters Whether there are filters.
+ */
+function getReason( search: string | undefined, hasFilters: boolean ) {
+	if ( ! search ) {
+		return [
+			__( 'Nothing matches these filters.' ),
+			__( 'Clear filters' ),
+		];
+	}
+	return hasFilters
+		? [
+				sprintf(
+					/* translators: %s: What someone searches for. */
+					__( 'Nothing matches “%s” and these filters.' ),
+					search
+				),
+				__( 'Clear search and filters' ),
+			]
+		: [
+				sprintf(
+					/* translators: %s: What someone searches for. */
+					__( 'Nothing matches “%s”.' ),
+					search
+				),
+				__( 'Clear search' ),
+			];
+}
+
+/** `DataViews`, with what the list of a screen needs on top. */
+export type AdminListProps< Item > = Omit<
+	ComponentProps< typeof DataViews< Item > >,
+	'empty'
+> & {
+	/** What to say when there is nothing. */
+	emptyTitle?: string;
+	/** What will be here. */
+	emptyText?: ReactNode;
+	/** Adds the first one, when there is nothing at all. */
+	emptyAction?: { label: string; url: string } | null | false;
+	/** The next step when nothing matches, next to the button that shows everything. */
+	noMatchLink?: { label: string; url: string } | null;
+	/** The markup of a plugin, in the place of all of these. */
+	emptyContent?: ReactNode;
+	/** The number of items in all views, when the list has the ones of one view. */
+	allItems?: number;
+};
+
+/**
+ * The list of a screen. All of them have the same rules:
+ *
+ * - Without any items, there is nothing to search, to filter or to configure, so only a message shows.
+ * - When nothing matches, the message has a button that shows everything again.
+ * - The filters are always in view, but a short list has none.
+ * - Screen readers hear how many items a search or a filter finds.
+ *
+ * @param props
+ * @param props.emptyTitle
+ * @param props.emptyText
+ * @param props.emptyAction
+ * @param props.noMatchLink
+ * @param props.emptyContent
+ * @param props.allItems
+ */
+export function AdminList< Item >( {
+	emptyTitle,
+	emptyText,
+	emptyAction,
+	noMatchLink,
+	emptyContent,
+	allItems = 0,
+	...props
+}: AdminListProps< Item > ) {
+	const { view, fields, onChangeView, isLoading, paginationInfo } = props;
+	const total = paginationInfo.totalItems;
+	const { search, filters = [] } = view as FilterView;
+	// The other filters belong to the tab.
+	const activeFilters = filters.filter(
+		( filter ) =>
+			hasValue( filter ) &&
+			fields.find( ( { id } ) => id === filter.field )?.filterBy
+	);
+	const isFiltered = !! search || activeFilters.length > 0;
+
+	// While another page loads, the list stays as it is.
+	const isBlankNow = ! total && ! isFiltered;
+	const [ isBlank, setIsBlank ] = useState( isBlankNow );
+	if ( ! isLoading && isBlank !== isBlankNow ) {
+		setIsBlank( isBlankNow );
+	}
+
+	const hasFilters =
+		isFiltered || Math.max( total, allItems ) >= MIN_ITEMS_FOR_FILTERS;
+	const shownFields = useMemo(
+		() => prepareFilters( fields, hasFilters ),
+		[ fields, hasFilters ]
+	);
+
+	const matchKey = JSON.stringify( [ search ?? '', activeFilters ] );
+	const lastMatchKeyRef = useRef( matchKey );
+	const title =
+		emptyTitle ??
+		( isFiltered ? __( 'Nothing found' ) : __( 'Nothing here' ) );
+	const message = total ? getItemCount( total, total ) : title;
+	useEffect( () => {
+		if ( ! isLoading && lastMatchKeyRef.current !== matchKey ) {
+			lastMatchKeyRef.current = matchKey;
+			speak( message );
+		}
+	}, [ isLoading, matchKey, message ] );
+
+	if ( isBlank ) {
+		return (
+			<div className="admin-app__blank">
+				{ emptyContent ?? (
+					<Empty title={ title } text={ emptyText }>
+						{ emptyAction && (
+							<WCButton
+								variant="secondary"
+								size="compact"
+								href={ emptyAction.url }
+							>
+								{ emptyAction.label }
+							</WCButton>
+						) }
+					</Empty>
+				) }
+			</div>
+		);
+	}
+
+	const [ reason, clearLabel ] = getReason(
+		search,
+		activeFilters.length > 0
+	);
+	const empty = isFiltered ? (
+		<Empty
+			title={ title }
+			// Some messages of WordPress already say it.
+			text={ search && title.includes( search ) ? undefined : reason }
+		>
+			<WCButton
+				variant="secondary"
+				size="compact"
+				onClick={ ( event: MouseEvent< HTMLElement > ) => {
+					// This button goes away.
+					event.currentTarget
+						.closest( '.dataviews-wrapper' )
+						?.querySelector< HTMLElement >( 'input[type="search"]' )
+						?.focus();
+					onChangeView( {
+						...view,
+						search: '',
+						page: 1,
+						filters: view.filters?.filter(
+							( { field } ) =>
+								! activeFilters.some(
+									( active ) => active.field === field
+								)
+						),
+					} );
+				} }
+			>
+				{ clearLabel }
+			</WCButton>
+			{ noMatchLink && (
+				<WCButton
+					variant="tertiary"
+					size="compact"
+					href={ noMatchLink.url }
+				>
+					{ noMatchLink.label.replace( /\.$/, '' ) }
+				</WCButton>
+			) }
+		</Empty>
+	) : undefined;
+	// The type of `getItemId` depends on the items, which TypeScript can not follow here.
+	const listProps = { ...props, fields: shownFields, empty } as any;
+	return <DataViews< Item > { ...listProps } />;
+}

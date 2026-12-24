@@ -4,9 +4,11 @@
 	"private": true,
 	"exports": {
 		".": "./index.ts",
+		"./list": "./list.tsx",
 		"./package.json": "./package.json"
 	},
 	"dependencies": {
+		"@wordpress/a11y": "file:../../packages/a11y",
 		"@wordpress/admin-ui": "file:../../packages/admin-ui",
 		"@wordpress/components": "file:../../packages/components",
 		"@wordpress/compose": "file:../../packages/compose",

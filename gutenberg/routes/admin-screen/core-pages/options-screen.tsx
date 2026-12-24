@@ -2,7 +2,6 @@
 
 import { Button as WCButton } from '@wordpress/components';
 import {
-	DataViews,
 	filterSortAndPaginate,
 	type Field,
 	type View,
@@ -21,6 +20,7 @@ import {
 	getItemCount,
 	useAdminScreen,
 } from '@wordpress/routes-admin-app';
+import { AdminList } from '@wordpress/routes-admin-app/list';
 import { InputControl, TextareaControl } from '@wordpress/ui';
 import type { ChangeEvent } from 'react';
 import { ServerHtml } from '../server-html';
@@ -182,7 +182,7 @@ export function OptionsScreen( {
 			count={ getItemCount( data.length, paginationInfo.totalItems ) }
 		>
 			<ChangesContext.Provider value={ context }>
-				<DataViews
+				<AdminList
 					data={ data }
 					fields={ fields }
 					view={ view }
@@ -191,6 +191,7 @@ export function OptionsScreen( {
 					paginationInfo={ paginationInfo }
 					defaultLayouts={ LAYOUTS }
 					getItemId={ getItemId }
+					emptyTitle={ __( 'No settings found' ) }
 					searchLabel={ __( 'Search names and values' ) }
 				/>
 			</ChangesContext.Provider>

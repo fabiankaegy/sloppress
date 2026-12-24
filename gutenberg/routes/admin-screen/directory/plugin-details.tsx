@@ -1,10 +1,10 @@
 import { Button as WCButton } from '@wordpress/components';
 import { useEffect, useState } from '@wordpress/element';
 import { __, isRTL } from '@wordpress/i18n';
+import { Empty } from '@wordpress/routes-admin-app';
 import {
 	// eslint-disable-next-line @wordpress/use-recommended-components -- The admin has no other drawer.
 	Drawer,
-	EmptyState,
 	Skeleton,
 	Stack,
 	Tabs,
@@ -99,25 +99,20 @@ function Details( {
 						) )
 					) }
 					{ problem && (
-						<EmptyState.Root>
-							<EmptyState.Title>
-								{ __( 'The details did not load' ) }
-							</EmptyState.Title>
-							<EmptyState.Description>
-								{ problem }
-							</EmptyState.Description>
-							<EmptyState.Actions>
-								<WCButton
-									__next40pxDefaultSize
-									variant="secondary"
-									onClick={ () =>
-										setAttempt( ( count ) => count + 1 )
-									}
-								>
-									{ __( 'Try again' ) }
-								</WCButton>
-							</EmptyState.Actions>
-						</EmptyState.Root>
+						<Empty
+							title={ __( 'The details did not load' ) }
+							text={ problem }
+						>
+							<WCButton
+								__next40pxDefaultSize
+								variant="secondary"
+								onClick={ () =>
+									setAttempt( ( count ) => count + 1 )
+								}
+							>
+								{ __( 'Try again' ) }
+							</WCButton>
+						</Empty>
 					) }
 					{ ! information && ! problem && (
 						<Stack direction="column" gap="sm" aria-busy="true">

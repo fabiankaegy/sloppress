@@ -25,8 +25,8 @@ function wp_site_logo_setting_row() {
 	$logo_id = (int) get_theme_mod( 'custom_logo' );
 	$url     = $logo_id ? (string) wp_get_attachment_image_url( $logo_id, 'medium_large' ) : '';
 	$labels  = array(
-		'choose' => __( 'Choose a Site Logo' ),
-		'change' => __( 'Change Site Logo' ),
+		'choose' => __( 'Choose a site logo' ),
+		'change' => __( 'Change site logo' ),
 	);
 
 	// Many logos are only visible on the background that they are made for.
@@ -46,7 +46,7 @@ function wp_site_logo_setting_row() {
 			<?php echo esc_html( $labels[ $url ? 'change' : 'choose' ] ); ?>
 		</button>
 		<button type="button" id="remove-site-logo" class="button button-secondary reset remove-site-icon<?php echo $url ? '' : ' hidden'; ?>">
-			<?php _e( 'Remove Site Logo' ); ?>
+			<?php _e( 'Remove site logo' ); ?>
 		</button>
 	</div>
 	<p class="description"><?php _e( 'Your theme shows it where it has a place for a logo, such as the header. It is not cropped.' ); ?></p>

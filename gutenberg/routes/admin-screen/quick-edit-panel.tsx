@@ -58,7 +58,7 @@ export function QuickEditPanel( {
 				);
 				setTitle(
 					form.querySelector( '.inline-edit-legend' )?.textContent ||
-						__( 'Quick Edit' )
+						__( 'Quick edit' )
 				);
 				return;
 			}
@@ -98,7 +98,7 @@ export function QuickEditPanel( {
 
 	return (
 		<AdminPanel
-			title={ title || __( 'Quick Edit' ) }
+			title={ title || __( 'Quick edit' ) }
 			width="details"
 			hasPadding
 			canClose

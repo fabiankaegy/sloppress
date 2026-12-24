@@ -553,6 +553,9 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 				return $views + array(
 					'long'    => '<a href="edit.php?post_type=post&amp;length=long" class="current">Long &amp; good <span class="count">(2)</span></a>',
 					'reports' => '<a href="admin.php?page=reports">Reports</a>',
+					// Some plugins have the number in the text, also when there is nothing.
+					'short'   => '<a href="admin.php?page=short">Short</a> (1,200)',
+					'none'    => '<a href="admin.php?page=none">None</a> (0)',
 					'text'    => 'No link',
 				);
 			}
@@ -568,6 +571,11 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 					'label' => 'Reports',
 					'count' => null,
 					'url'   => 'admin.php?page=reports',
+				),
+				array(
+					'label' => 'Short',
+					'count' => 1200,
+					'url'   => 'admin.php?page=short',
 				),
 			),
 			$this->get_table()->get_extra_views()
@@ -1112,7 +1120,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		$this->assertSame( array( 'isAny' ), $filters['status']['operators'] );
 		$this->assertTrue( $filters['status']['isPrimary'] );
 		$this->assertArrayNotHasKey( 'isPrimary', $filters['categories'] );
-		$this->assertSame( 'Search Posts', $screen['labels']['search'] );
+		$this->assertSame( 'Search posts', $screen['labels']['search'] );
 	}
 
 	/**

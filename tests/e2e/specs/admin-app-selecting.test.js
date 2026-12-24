@@ -101,14 +101,14 @@ test.describe( 'Selecting in the lists of the admin app', () => {
 			list.getByRole( 'button', { name: '52 items selected' } )
 		).toBeVisible();
 
-		await list.getByRole( 'button', { name: 'Trash', exact: true } ).click();
+		await list.getByRole( 'button', { name: 'Move to trash' } ).click();
 		const dialog = page.getByRole( 'dialog' );
 		await expect( dialog ).toContainText( 'move 52 items to the trash?' );
 		await expect( dialog ).toContainText( 'on all pages' );
 		await dialog.getByRole( 'button', { name: 'Trash' } ).click();
-		await expect(
-			snackbar( '52 items moved to the trash.' )
-		).toBeVisible( { timeout: 20_000 } );
+		await expect( snackbar( '52 items moved to the trash.' ) ).toBeVisible(
+			{ timeout: 20_000 }
+		);
 		expect( await getCount( 'trash' ) ).toBe( 52 );
 
 		await snackbar( 'moved to the trash' )

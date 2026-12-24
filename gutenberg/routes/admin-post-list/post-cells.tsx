@@ -31,7 +31,7 @@ export function Title( { title, states }: Pick< Post, 'title' | 'states' > ) {
 				{ title || __( '(no title)' ) }
 			</span>
 			{ states.map( ( state ) => (
-				<span key={ state } className="admin-post-list__state">
+				<span key={ state } className="admin-app__badge">
 					{ state }
 				</span>
 			) ) }

@@ -24,7 +24,7 @@ test.describe( 'Panels of the admin app', () => {
 		await page.setViewportSize( { width: 1440, height: 900 } );
 		await admin.visitAdminPage( 'edit-tags.php', 'taxonomy=category' );
 		await expect(
-			page.getByRole( 'region', { name: 'Add Category' } )
+			page.getByRole( 'region', { name: 'Add category' } )
 		).toBeVisible();
 
 		const [ list, form ] = await getBoxes( page );
@@ -43,7 +43,7 @@ test.describe( 'Panels of the admin app', () => {
 		// The form is there already, so nothing has to open it.
 		const buttons = page
 			.locator( '#wp-admin-app' )
-			.getByRole( 'button', { name: 'Add Category' } );
+			.getByRole( 'button', { name: 'Add category' } );
 		await expect( buttons ).toHaveCount( 1 );
 		await expect(
 			page.getByRole( 'button', { name: 'Back' } )
@@ -168,8 +168,8 @@ test.describe( 'Panels of the admin app', () => {
 		await page.setViewportSize( { width: 390, height: 844 } );
 		await admin.visitAdminPage( 'edit-tags.php', 'taxonomy=category' );
 		const list = page.getByRole( 'region', { name: 'Categories' } );
-		const form = page.getByRole( 'region', { name: 'Add Category' } );
-		const open = list.getByRole( 'button', { name: 'Add Category' } );
+		const form = page.getByRole( 'region', { name: 'Add category' } );
+		const open = list.getByRole( 'button', { name: 'Add category' } );
 		await expect( open ).toBeVisible();
 		await expect( form ).toBeHidden();
 		expect( await getBoxes( page ) ).toHaveLength( 1 );
@@ -193,5 +193,32 @@ test.describe( 'Panels of the admin app', () => {
 		await back.press( 'Enter' );
 		await expect( list ).toBeVisible();
 		await expect( open ).toBeFocused();
+	} );
+
+	test( 'end with the window, also below a bar of a plugin', async ( {
+		admin,
+		page,
+	} ) => {
+		for ( const size of [
+			{ width: 1280, height: 800 },
+			{ width: 390, height: 800 },
+		] ) {
+			await page.setViewportSize( size );
+			await admin.visitAdminPage( 'options-general.php' );
+			const save = page
+				.locator( '#wp-admin-app' )
+				.getByRole( 'button', { name: 'Save', exact: true } );
+			await expect( save ).toBeInViewport( { ratio: 1 } );
+			// The toolbar is in the same element.
+			await page
+				.locator( '#wp-admin-bar-site-name > a' )
+				.click( { trial: true } );
+			await page.evaluate( () => {
+				const bar = document.createElement( 'div' );
+				bar.style.height = '60px';
+				document.getElementById( 'wpbody' ).before( bar );
+			} );
+			await expect( save ).toBeInViewport( { ratio: 1 } );
+		}
 	} );
 } );

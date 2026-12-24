@@ -9,9 +9,7 @@
 	> h2 {
 		margin: var(--wpds-dimension-gap-xl) 0 var(--wpds-dimension-gap-xs);
 		color: var(--wpds-color-foreground-content-neutral-weak);
-		font-size: var(--wpds-typography-font-size-sm);
-		font-weight: var(--wpds-typography-font-weight-default);
-		line-height: var(--wpds-typography-line-height-sm);
+		font: var(--wp-admin-text-small);
 	}
 
 	> p {
@@ -30,7 +28,7 @@
 
 	ul {
 		margin: 0;
-		padding-inline-start: 20px;
+		padding-inline-start: var(--wpds-dimension-padding-xl);
 		list-style: none;
 	}
 
@@ -43,10 +41,10 @@
 		display: block;
 		padding: var(--wpds-dimension-padding-xs) var(--wpds-dimension-padding-sm);
 		/* As far as the name of a folder, which is after its icon. */
-		padding-inline-start: 24px;
+		padding-inline-start: var(--wpds-dimension-padding-2xl);
 		border-radius: var(--wpds-border-radius-sm);
 		color: var(--wpds-color-foreground-content-neutral);
-		line-height: 20px;
+		line-height: var(--wpds-typography-line-height-sm);
 		overflow-wrap: anywhere;
 		text-decoration: none;
 	}
@@ -85,9 +83,7 @@
 	a > span {
 		display: block;
 		color: var(--wpds-color-foreground-content-neutral-weak);
-		font-size: var(--wpds-typography-font-size-sm);
-		font-weight: var(--wpds-typography-font-weight-default);
-		line-height: 16px;
+		font: var(--wp-admin-text-small);
 	}
 }
 
@@ -133,8 +129,8 @@
 	}
 
 	textarea {
-		padding: 4px;
-		padding-inline-start: 54px;
+		padding: var(--wpds-dimension-padding-xs);
+		padding-inline-start: calc(var(--wpds-dimension-size-md) + var(--wpds-dimension-padding-2xl));
 		overflow: auto;
 		resize: none;
 		white-space: pre;
@@ -224,8 +220,7 @@
 
 .admin-app__warning p {
 	margin: 0;
-	font-size: var(--wpds-typography-font-size-md);
-	line-height: var(--wpds-typography-line-height-md);
+	font: var(--wp-admin-text-body);
 
 	& + & {
 		margin-block-start: var(--wpds-dimension-gap-md);

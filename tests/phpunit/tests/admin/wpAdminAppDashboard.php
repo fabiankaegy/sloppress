@@ -103,7 +103,7 @@ class Tests_Admin_WpAdminAppDashboard extends WP_UnitTestCase {
 			$this->assertTrue( $widgets[ $id ]['hasComponent'], $id );
 			$this->assertArrayNotHasKey( $id, $parts );
 		}
-		$this->assertSame( 'Quick Draft', $widgets['dashboard_quick_press']['title'] );
+		$this->assertSame( 'Quick draft', $widgets['dashboard_quick_press']['title'] );
 	}
 
 	/**

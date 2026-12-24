@@ -126,6 +126,8 @@ export interface List {
 	/** How many items there are, such as "12 people". */
 	countLabel?: string;
 	empty: string;
+	/** The link in it, such as the one to search somewhere else. */
+	emptyLink?: { label: string; url: string } | null;
 	/** Its markup, when a plugin shows more than a sentence. */
 	emptyHtml?: string | null;
 	/** The label of the button that deletes everything in the Trash or in the spam. */

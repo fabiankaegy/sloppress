@@ -145,7 +145,7 @@ function wp_admin_app_read_code_form( $form ) {
 		'content'    => $form->querySelector( '#newcontent' )->textContent,
 		'url'        => $form->getAttribute( 'action' ),
 		'fields'     => $fields,
-		'submit'     => $submit?->getAttribute( 'value' ),
+		'submit'     => $submit ? __( 'Save' ) : null,
 		'readOnly'   => $submit ? null : $form->querySelector( 'p:has(> a)' )?->innerHTML,
 		'notices'    => $notices,
 		'functions'  => array_values( array_filter( $functions ) ),

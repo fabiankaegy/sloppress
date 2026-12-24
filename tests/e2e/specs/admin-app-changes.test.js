@@ -36,10 +36,10 @@ const runAction = async ( page, text, name ) => {
 
 /** Moves a post to the Trash, and confirms it. */
 const trashPost = async ( page, title ) => {
-	await runAction( page, title, 'Trash' );
+	await runAction( page, title, 'Move to trash' );
 	await page
 		.getByRole( 'dialog' )
-		.getByRole( 'button', { name: 'Trash' } )
+		.getByRole( 'button', { name: 'Move to trash' } )
 		.click();
 };
 
@@ -346,7 +346,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		await runAction( page, text, 'Approve' );
 		await expect( row( page, text ) ).toContainText( 'Approved' );
 		// The server gets this one after the first.
-		await runAction( page, text, 'Trash' );
+		await runAction( page, text, 'Move to trash' );
 		await expect( row( page, text ) ).toHaveCount( 0 );
 		release();
 

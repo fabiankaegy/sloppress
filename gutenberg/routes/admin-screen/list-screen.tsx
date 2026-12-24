@@ -1,7 +1,6 @@
 'use client';
 
 import {
-	DataViews,
 	type Action,
 	type Field,
 	type SupportedLayouts,
@@ -30,6 +29,10 @@ import {
 	type AdminScreenState,
 	type HeaderAction,
 } from '@wordpress/routes-admin-app';
+import {
+	AdminList,
+	type AdminListProps,
+} from '@wordpress/routes-admin-app/list';
 import { Badge, Icon, Switch } from '@wordpress/ui';
 import type { ComponentProps, ReactNode } from 'react';
 import {
@@ -168,24 +171,6 @@ function States( { states }: { states: NonNullable< Row[ 'states' ] > } ) {
 				</Badge>
 			) ) }
 		</span>
-	);
-}
-
-/**
- * What shows without rows.
- *
- * @param props
- * @param props.list The list.
- */
-function Empty( { list: { empty, emptyHtml } }: { list: List } ) {
-	return emptyHtml ? (
-		<div
-			className="admin-app__plugin-html"
-			suppressHydrationWarning
-			dangerouslySetInnerHTML={ { __html: emptyHtml } }
-		/>
-	) : (
-		empty
 	);
 }
 
@@ -405,7 +390,7 @@ const DEFAULT_LAYOUTS: SupportedLayouts = { table: {} };
  * @param props.prepareView   Changes the view that the server rendered.
  * @param props.headerActions More actions for the header.
  * @param props.onOpen        Opens a row right here, instead of its screen.
- * @param props.empty         What to show when there are no items.
+ * @param props.empty         What to say when there are no items.
  * @param props.before        What is above the list.
  * @param props.panels        The panels next to the list.
  * @param props.children      What belongs to the list, such as a dialog.
@@ -419,7 +404,7 @@ export function ListContent( {
 	prepareView = ( view ) => view,
 	headerActions = [],
 	onOpen,
-	empty = <Empty list={ changedList.list } />,
+	empty,
 	before,
 	panels,
 	children,
@@ -432,7 +417,7 @@ export function ListContent( {
 	prepareView?: ( view: ViewTable ) => ViewTable | ViewGrid;
 	headerActions?: HeaderAction[];
 	onOpen?: ( item: Row ) => void;
-	empty?: ReactNode;
+	empty?: Pick< AdminListProps< Row >, 'emptyTitle' | 'emptyText' >;
 	before?: ReactNode;
 	panels?: ReactNode;
 	children?: ReactNode;
@@ -584,7 +569,7 @@ export function ListContent( {
 			{ before }
 			<div className="admin-app__list">
 				<Context.Provider value={ context }>
-					<DataViews
+					<AdminList
 						data={ rows }
 						fields={ fields }
 						view={ view }
@@ -647,7 +632,30 @@ export function ListContent( {
 								</a>
 							)
 						}
-						empty={ empty }
+						emptyTitle={ list.emptyHtml ? undefined : list.empty }
+						emptyContent={
+							list.emptyHtml && (
+								<div
+									className="admin-app__plugin-html"
+									suppressHydrationWarning
+									dangerouslySetInnerHTML={ {
+										__html: list.emptyHtml,
+									} }
+								/>
+							)
+						}
+						emptyAction={
+							// A tab without items is not where they are added.
+							( screen.tabs.length < 2 ||
+								screen.tabs[ 0 ].isCurrent ) &&
+							screen.primaryAction
+						}
+						noMatchLink={ list.emptyLink }
+						allItems={ Math.max(
+							0,
+							...screen.tabs.map( ( { count } ) => count ?? 0 )
+						) }
+						{ ...empty }
 						config={ {
 							perPageSizes: list.perPage
 								? Array.from(

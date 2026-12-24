@@ -415,7 +415,7 @@ class WP_Admin_App_Dashboard {
 		$title = is_array( $box['args'] ) && isset( $box['args']['__widget_basename'] ) ? $box['args']['__widget_basename'] : $box['title'];
 		// Such as the title that the list of drafts has without JavaScript.
 		$title = preg_replace( '~<(span|a) class=["\'](?:hide-if-js|postbox-title-action|edit-box open-box)["\'].*?</\1>~s', '', $title );
-		return self::decode( wp_strip_all_tags( $title ) );
+		return wp_admin_app_get_label( self::decode( wp_strip_all_tags( $title ) ) );
 	}
 
 	/**

@@ -1,7 +1,6 @@
 'use client';
 
 import { Button as WCButton, Modal } from '@wordpress/components';
-import { DataViews } from '@wordpress/dataviews';
 import type { Action, Field } from '@wordpress/dataviews';
 import {
 	Suspense,
@@ -32,6 +31,7 @@ import {
 	useOptimisticList,
 	type ListChange,
 } from '@wordpress/routes-admin-app';
+import { AdminList } from '@wordpress/routes-admin-app/list';
 import { getUserModifications } from '../../packages/views/src/resolve-view';
 import {
 	getActiveSlug,
@@ -621,7 +621,7 @@ export function PostList( {
 					? [
 							{
 								id: 'empty-trash',
-								label: __( 'Empty Trash' ),
+								label: __( 'Empty trash' ),
 								isPrimary: true,
 								onClick: () => setIsEmptyingTrash( true ),
 							},
@@ -635,7 +635,7 @@ export function PostList( {
 				{ ...( hasPane ? split.list : {} ) }
 				className="admin-post-list__items"
 			>
-				<DataViews
+				<AdminList
 					data={ items }
 					fields={ fields }
 					view={
@@ -696,7 +696,13 @@ export function PostList( {
 					) }
 					searchLabel={ labels.search }
 					getAllItems={ total <= MAX_ITEMS ? getAllItems : undefined }
-					empty={ labels.notFound }
+					emptyTitle={
+						activeSlug === 'trash'
+							? labels.notFoundInTrash
+							: labels.notFound
+					}
+					emptyAction={ activeSlug === 'all' && screen.primaryAction }
+					allItems={ counts.all ?? undefined }
 				/>
 			</div>
 			{ ! hasPane && detail.isOpen && ! detail.isLoading && form && (
