@@ -10,6 +10,7 @@ import { readFile } from 'node:fs/promises';
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
 import { signIn } from '../fixtures/user';
+import { markPage } from '../utils/admin-app';
 
 const getApp = ( page ) => page.locator( '#wp-admin-app' );
 
@@ -62,20 +63,6 @@ const getColumns = ( page ) =>
 const isAjax = ( action ) => ( response ) =>
 	response.url().includes( 'admin-ajax.php' ) &&
 	!! response.request().postDataBuffer()?.toString().includes( action );
-
-/**
- * Marks the page, to notice when it loads again.
- *
- * @param {Object} page The page.
- * @return {Promise<Function>} Checks that it is still the same page.
- */
-const markPage = async ( page ) => {
-	await page.evaluate( () => ( window.isSameDocument = true ) );
-	return async () =>
-		expect( await page.evaluate( () => window.isSameDocument ) ).toBe(
-			true
-		);
-};
 
 test.use( { extraHTTPHeaders: {} } );
 
