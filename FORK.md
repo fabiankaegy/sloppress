@@ -527,7 +527,7 @@ An agent that changes one heading should not have to read and send the whole pag
 
 Actions, quick edit and changes of the view are server functions. Each one checks the nonce and what the user can do by itself. They run at `load-edit.php` with the same query as the screen, and their answer has the new list.
 
-`core/router` opens other screens, as on the site. It handles clicks on links in the admin that lead to another screen of the app. To open one, it requests the ordinary HTML of that URL, so the hooks of plugins run as usual. The admin adds what is different around the app: scripts, notices, body classes, the admin menu and the toolbar. Changes that scripts made to the page stay. Many scripts of plugins look for the first `.wrap`, and add something next to it or in it. On a classic screen that is around the content, which React has here. So there is an empty one before the app, `#wp-admin-app-place`, which React does not know. What is there, and what plugins print above the content, goes away with its screen. A list that was open before shows right away, and a new version from the server replaces it.
+`core/router` opens other screens, as on the site. It handles clicks on links in the admin that lead to another screen of the app. To open one, it requests the ordinary HTML of that URL, so the hooks of plugins run as usual. The admin adds what is different around the app: scripts, notices, body classes, the admin menu and the toolbar. Changes that scripts made to the page stay. Many scripts of plugins look for the first `.wrap`, and add something next to it or in it. On a classic screen that is around the content, which React has here. So there is an empty one before the app, `#wp-admin-app-place`, which React does not know. It is the only `.wrap`, because jQuery adds a copy to each. What scripts put at its end moves below the content. What is there, and what plugins print above the content, goes away with its screen. A list that was open before shows right away, and a new version from the server replaces it.
 
 The scripts of a screen run after it shows, in the order of its HTML, and then get the events of a page load, such as `DOMContentLoaded`. When a screen closes, everything that its scripts listen to on the document, the window or the body goes away, and they run again the next time. `admin-app-listeners.js` keeps track of that, so it runs right after jQuery. Scripts that all screens have only run once, and so do files of plugins that did nothing with the page while they ran, because these only define something, such as a jQuery plugin. The app learns which these are from the last screens that opened. In a new browser, it asks for another screen when it does not know enough yet. It loads the page instead when a file of a plugin would have to run a second time, when a script fills the cells of a column, or when a module has an import that is not in the import map.
 
@@ -620,7 +620,7 @@ All of them open and save without a page load. The app asks before unsaved chang
 
 - `useOptimisticState()` shows a change while its request runs. The changes reach the server in the order they were made, and one that fails takes back only itself. The ones that the server saved belong to the data that it sent, so they are still there after going back to a screen.
 - `useOptimisticList()` does this for the rows of a list, the number of items and the numbers in the tabs. A change of a list says what is the case after it, so it can run again on the answer of the server. It also moves the focus to the next row when the one with the focus leaves.
-- `inOrder()` sends the changes of all lists and widgets one after another, so that the last answer has all of them.
+- `inOrder()` sends the changes of all lists and widgets one after another, so that the last answer has all of them. A link that someone clicks in the meantime opens after them, also when it leads to another page, because the browser would stop the requests.
 - `requests.ts` sends requests to `admin-ajax.php` and the files of the screens, and says what went wrong: refused, offline, or a session that ended. `postAjaxJson()` is for actions that answer with JSON. It also knows which changes still wait for an answer.
 - `showMessage()` in `messages.ts` shows a message, which can have actions such as "Undo". It stays when another screen opens, because an answer can come after that. Undo works from there too. The success notices of WordPress become messages, with their link to undo.
 
@@ -729,7 +729,7 @@ The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays th
 
 - **Code editor:** It is `wp.codeEditor`, with the settings of WordPress and plugins. A text area is there until its scripts run, and for people who turned off the colors of the syntax. The code has its own state, because a file can be large. `wp-theme-plugin-editor`, the script of the classic screens, does not load.
 - **Saving** uses the ajax action `edit-theme-plugin-file`. An error of PHP moves the cursor to its line, and the change stays in the editor. The button waits until something is different from what the server has. The keys to save work too.
-- **Files** are a tree with the keys that people know from others. Folders are closed at first, apart from those with the current file.
+- **Files** are a tree with the keys that people know from others. Folders are closed at first, apart from those with the current file. The files of a plugin are sorted, because WordPress has them in the order of the disk.
 - `#template` and `#newcontent` still have their IDs, because plugins look for them.
 
 **When syncing:** When `theme-plugin-editor.js` changes, look at `file-panel.tsx` and `save-file.ts`.
@@ -757,18 +757,18 @@ The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays th
 
 **How it works:** Two stylesheets after those of core. The color of the frame is the first color of the color scheme of the user, so the schemes of core and of plugins all work. The default one has the dark gray of the block editor instead of its almost black. Paper and Stone are two more schemes, with a light frame.
 
-A screen has the height of the window, and what is in it scrolls. A bar that a plugin prints above it, such as the one of WooCommerce, takes its room from the screen. CSS can not know how tall that is, or the admin menu, so a small script measures both (`wp_admin_app_print_layout_script()`). It also remembers the first one for each screen, because most plugins print their bar with a script, and nothing should move then.
+A screen has the height of the window, and what is in it scrolls. A bar that a plugin prints above it takes its room from the screen. It is the first row of the panel, with its background and a line below, also when it repeats the title. CSS can not know how tall that is, or the admin menu, so a small script measures both (`wp_admin_app_print_layout_script()`). It also remembers the first one for each screen, because most plugins print their bar with a script, and nothing should move then.
 
 Things next to each other, such as a list and a form, are panels on that frame. `AdminPanel` is one, and `README.md` in `gutenberg/routes/admin-screen/` explains them. Container queries decide how many fit, so the server does not have to know the size of the window. Without room, one shows at a time.
 
 - `src/wp-includes/admin-design.php`: the stylesheets, the colors and the two schemes.
-- `src/wp-includes/css/admin-bar-design.css`: the toolbar. Some rules are for the items of WooCommerce and Yoast SEO, which draw their own boxes.
+- `src/wp-includes/css/admin-bar-design.css`: the toolbar. No rule is for one plugin: it is about what the items of plugins have in common, such as an icon as a background image, or the classes of WordPress for a count. An item that a plugin draws on its own can sit a few pixels off.
 - `src/wp-admin/css/admin-design.css`: the menu, and what every screen of the app has. It changes the look of the Gutenberg packages from here, so that the packages stay the same as upstream.
 - `gutenberg/packages/boot/src/components/root/_layout.module.scss`: the backdrop.
 - `gutenberg/routes/admin-app/panel.tsx` and the styles next to it: the panels. The header is in `screen.tsx`.
 - `gutenberg/packages/admin-ui/src/navigation/types.ts`: a label can have a quieter part, for the number of items of a view.
 
-**Tests:** `tests/phpunit/tests/admin/wpAdminDesign.php` and `tests/e2e/specs/admin-app-panels.test.js`.
+**Tests:** `tests/phpunit/tests/admin/wpAdminDesign.php`, `tests/e2e/specs/admin-app-panels.test.js` and `tests/e2e/specs/toolbar-design.test.js`.
 
 ### DataViews and DataForm only render what changed
 

@@ -9,6 +9,7 @@ import { readFile } from 'node:fs/promises';
  */
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
+import { markPage, waitForReact } from '../utils/admin-app';
 
 const IMAGE = 'tests/e2e/assets/test-image.jpg';
 const SOUND = 'tests/e2e/assets/test-audio.wav';
@@ -28,20 +29,6 @@ const getFile = ( page, name ) =>
 	page
 		.locator( '.admin-app__list' )
 		.getByRole( 'link', { name, exact: true } );
-
-/**
- * Marks the page, to notice when it loads again.
- *
- * @param {Object} page The page.
- * @return {Promise<Function>} Checks that it is still the same page.
- */
-const markPage = async ( page ) => {
-	await page.evaluate( () => ( window.isSameDocument = true ) );
-	return async () =>
-		expect( await page.evaluate( () => window.isSameDocument ) ).toBe(
-			true
-		);
-};
 
 /**
  * Chooses files in the dialog that a button opens.
@@ -193,6 +180,8 @@ test.describe(
 			const app = getApp( page );
 			const details = getDetails( page );
 			const file = getFile( page, title );
+			// Before React is there, the file is an ordinary link.
+			await waitForReact( page );
 			await file.focus();
 			await page.keyboard.press( 'Enter' );
 			await expect(
