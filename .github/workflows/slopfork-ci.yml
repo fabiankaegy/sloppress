@@ -122,6 +122,8 @@ jobs:
         run: npm run test:storybook
         env:
           XDG_CACHE_HOME: ${{ github.workspace }}/.cache
+          # Playwright would look for its browsers in that folder too.
+          PLAYWRIGHT_BROWSERS_PATH: /home/runner/.cache/ms-playwright
           PHP: docker run --rm --init --network host --user 1001 --volume ${{ github.workspace }}:${{ github.workspace }} --env PHP_CLI_SERVER_WORKERS --env WP_STORYBOOK --entrypoint php wordpressdevelop/php:8.4-fpm
       # Reads the packages that `build:dev` made.
       - if: matrix.script == 'test:php'
