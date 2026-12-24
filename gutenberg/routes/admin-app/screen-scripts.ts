@@ -60,8 +60,7 @@ const CONTENT_FILE =
 	/\/wp-admin\/js\/(?!common|svg-painter)|\/(plupload\/handlers|media-grid)(\.min)?\.js/;
 
 /** The packages of WordPress, and what they need, and jQuery. The app adds its own script to that one. */
-const LIBRARY_FILE =
-	/\/wp-includes\/js\/(dist\/|jquery\/jquery(\.min)?\.js)/;
+const LIBRARY_FILE = /\/wp-includes\/js\/(dist\/|jquery\/jquery(\.min)?\.js)/;
 
 /** The scripts in the markup of a screen that have not run. */
 const CONTENT_SCRIPTS = '.admin-app__server-html script:not([data-ran])';
