@@ -33,7 +33,15 @@ class Tests_REST_API_AdminAppLists extends WP_UnitTestCase {
 	 * @return array[] The views.
 	 */
 	private function get_views( $post_type ) {
-		return array_column( wp_get_entity_view_config( 'postType', $post_type )['view_list'], null, 'slug' );
+		$request = new WP_REST_Request( 'GET', '/wp/v2/view-config' );
+		$request->set_query_params(
+			array(
+				'kind' => 'postType',
+				'name' => $post_type,
+			)
+		);
+		$data = json_decode( wp_json_encode( rest_do_request( $request )->get_data() ), true );
+		return array_column( $data['view_list'], null, 'slug' );
 	}
 
 	/**
@@ -89,6 +97,7 @@ class Tests_REST_API_AdminAppLists extends WP_UnitTestCase {
 
 	/**
 	 * @covers ::wp_admin_app_add_views
+	 * @covers ::wp_admin_app_count_views
 	 *
 	 * @dataProvider data_post_types
 	 *
@@ -229,7 +238,7 @@ class Tests_REST_API_AdminAppLists extends WP_UnitTestCase {
 		);
 
 		$config = wp_get_entity_view_config( 'postType', 'app_story' );
-		$views  = array_column( $config['view_list'], null, 'slug' );
+		$views  = $this->get_views( 'app_story' );
 		$this->assertSame( array( 'app_genre', 'status', 'date' ), $config['default_view']['fields'], 'A post type without authors has no column for them.' );
 		$this->assertSame( 'date', $config['default_view']['sort']['field'] );
 		$this->assertFalse( $config['default_view']['showLevels'] );

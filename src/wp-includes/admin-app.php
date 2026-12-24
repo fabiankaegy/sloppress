@@ -61,8 +61,28 @@ function wp_admin_app_get_all_statuses() {
 }
 
 /**
- * Adds the views that the classic list screens have, and the number of items in
- * each view.
+ * Queries the posts that the current user, or everybody else, has in the view of all posts.
+ *
+ * @param string $post_type The post type.
+ * @param array  $args      The arguments that say whose posts.
+ * @return WP_Query The query.
+ */
+function wp_admin_app_query_authors( $post_type, $args ) {
+	return new WP_Query(
+		$args + array(
+			'post_type'              => $post_type,
+			'post_status'            => wp_admin_app_get_all_statuses(),
+			'perm'                   => 'readable',
+			'posts_per_page'         => 1,
+			'fields'                 => 'ids',
+			'update_post_meta_cache' => false,
+			'update_post_term_cache' => false,
+		)
+	);
+}
+
+/**
+ * Adds the views that the classic list screens have.
  *
  * It adds the posts of the current user when other people have posts too, and
  * the statuses that plugins register.
@@ -72,39 +92,21 @@ function wp_admin_app_get_all_statuses() {
  * @return WP_View_Config_Data The updated view configuration container.
  */
 function wp_admin_app_add_views( $data, $post_type ) {
-	$counts = (array) wp_count_posts( $post_type, 'readable' );
-	$all    = wp_admin_app_get_all_statuses();
-	$total  = array_sum( array_intersect_key( $counts, array_flip( $all ) ) );
-
-	$views = array(
-		array(
-			'slug'  => 'all',
-			'count' => $total,
-		),
-	);
-
-	$mine = new WP_Query(
-		array(
-			'post_type'              => $post_type,
-			'post_status'            => $all,
-			'author'                 => get_current_user_id(),
-			'posts_per_page'         => 1,
-			'fields'                 => 'ids',
-			'update_post_meta_cache' => false,
-			'update_post_term_cache' => false,
-		)
-	);
-	if ( $mine->found_posts && $mine->found_posts !== $total ) {
+	$views   = array( array( 'slug' => 'all' ) );
+	$user_id = get_current_user_id();
+	$is_any  = static function ( $args ) use ( $post_type ) {
+		return (bool) wp_admin_app_query_authors( $post_type, $args + array( 'no_found_rows' => true ) )->posts;
+	};
+	if ( $is_any( array( 'author' => $user_id ) ) && $is_any( array( 'author__not_in' => array( $user_id ) ) ) ) {
 		$views[] = array(
 			'title' => __( 'Mine' ),
 			'slug'  => 'mine',
-			'count' => $mine->found_posts,
 			'view'  => array(
 				'filters' => array(
 					array(
 						'field'    => 'author',
 						'operator' => 'isAny',
-						'value'    => array( get_current_user_id() ),
+						'value'    => array( $user_id ),
 						'isLocked' => true,
 					),
 				),
@@ -117,10 +119,7 @@ function wp_admin_app_add_views( $data, $post_type ) {
 		'draft'   => 'drafts',
 	);
 	foreach ( get_post_stati( array( 'show_in_admin_status_list' => true ), 'objects' ) as $status ) {
-		$view = array(
-			'slug'  => $slugs[ $status->name ] ?? $status->name,
-			'count' => (int) ( $counts[ $status->name ] ?? 0 ),
-		);
+		$view = array( 'slug' => $slugs[ $status->name ] ?? $status->name );
 		if ( ! $status->_builtin ) {
 			$view['title'] = $status->label;
 			$view['view']  = array(
@@ -139,6 +138,38 @@ function wp_admin_app_add_views( $data, $post_type ) {
 
 	return $data->merge( array( 'view_list' => $views ), 1 );
 }
+
+/**
+ * Adds the number of posts to the views that WordPress does not count: the posts of
+ * the current user, and all posts when a plugin has registered a status.
+ *
+ * @param WP_REST_Response|WP_HTTP_Response|WP_Error|mixed $response The response.
+ * @param array                                            $handler  The route handler.
+ * @param WP_REST_Request                                  $request  The request.
+ * @return WP_REST_Response|WP_HTTP_Response|WP_Error|mixed The response.
+ */
+function wp_admin_app_count_views( $response, $handler, $request ) {
+	if ( ! $response instanceof WP_REST_Response || '/wp/v2/view-config' !== $request->get_route() || 'postType' !== $request['kind'] ) {
+		return $response;
+	}
+	$data = $response->get_data();
+	foreach ( $data['view_list'] ?? array() as $index => $view ) {
+		// The views have no counts when the request does not ask for them.
+		if ( ! array_key_exists( 'count', $view ) ) {
+			break;
+		}
+		if ( 'mine' === $view['slug'] && null === $view['count'] ) {
+			$data['view_list'][ $index ]['count'] = wp_admin_app_query_authors( $request['name'], array( 'author' => get_current_user_id() ) )->found_posts;
+		} elseif ( 'all' === $view['slug'] && null !== $view['count'] ) {
+			$counts = (array) wp_count_posts( $request['name'], 'readable' );
+
+			$data['view_list'][ $index ]['count'] = array_sum( array_intersect_key( $counts, array_flip( wp_admin_app_get_all_statuses() ) ) );
+		}
+	}
+	$response->set_data( $data );
+	return $response;
+}
+add_filter( 'rest_request_after_callbacks', 'wp_admin_app_count_views', 10, 3 );
 
 /**
  * Adds the views of the `post` post type.
