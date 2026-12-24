@@ -91,8 +91,16 @@ A live value inside a sentence: "Written by Ana on March 3". Upstream now calls 
 - **A bit is a block bindings source used inside text.** There is no second registry. A source declares its `fields` in PHP, and with that works in a sentence and for a whole block.
 - **It is saved as a `data` element with readable text in it.** kses allows it for every role, and the sentence stays whole without the source. Upstream discusses a comment without a fallback, `<!--[wp:post-data field="date"]-->`. The name and attributes map one to one, so moving to that is a search for `data.wp-bit`.
 - **It renders once, with the block that holds it.** No marker may be left after that, because an ancestor could resolve it with another post.
+- **The sentence is the preview.** The editor shows the current value where the bit is, with changes that are not saved. Without a post, as in a template, it shows the name of the field. The value itself is not written into the content, because it would make every visit an edit.
+- **No JavaScript is needed for a new source.** Core's sources read their values from the editor's data. For all others, the editor asks the server.
 - **Everything saved is untrusted.** Settings that a field does not declare are dropped, values are checked against their type, and core sanitizes what a source returns.
 
 Files: `src/wp-includes/bits.php`, `src/wp-includes/class-wp-bits-processor.php`, `src/wp-includes/block-bindings/`, `WP_Block::get_block_bindings_source_value()`, `WP_Block_Bindings_Source::get_fields()`.
 
-Tests: `tests/phpunit/tests/bits/`.
+In the editor: `gutenberg/packages/editor/src/components/bits/` and `hooks/bits.ts`, with the route `/wp-block-editor/v1/bit` for values from the server. It needs these changes in the packages below:
+
+- `rich-text`: a format that is not editable can show other content than it saves (`getObjectContentKey`). The saved content stays on the element, in `data-rich-text-inner-html`. The caret works after such a format at the end of a line, Backspace removes it, and its text is part of `toPlainText()`.
+- `block-editor`: the format option `selectObjectContentKey` selects that content, and the completer option `formatName` hides a completer where its format is not allowed.
+- `blocks`: `fields` of a block bindings source.
+
+Tests: `tests/phpunit/tests/bits/`, `tests/phpunit/tests/rest-api/rest-bits-controller.php`, `tests/e2e/specs/bits.test.js`, `gutenberg/packages/editor/src/components/bits/test/`, and in `gutenberg/packages/rich-text/` `delete`, `to-dom` and `to-plain-text`.

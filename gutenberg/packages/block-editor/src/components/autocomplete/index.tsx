@@ -22,9 +22,10 @@ const EMPTY_ARRAY: Completer[] = [];
 function useCompleters( {
 	completers = EMPTY_ARRAY,
 	onReplace,
+	formatTypes,
 }: Pick<
 	UseBlockEditorAutocompletePropsOptions,
-	'completers' | 'onReplace'
+	'completers' | 'onReplace' | 'formatTypes'
 > ) {
 	const { name } = useBlockEditContext();
 	// A block that cannot be removed has no `onReplace`.
@@ -60,20 +61,28 @@ function useCompleters( {
 			) as Completer[];
 		}
 
-		return filteredCompleters;
-	}, [ completers, name, canReplace ] );
+		// A completer that inserts a format needs a field that allows it.
+		return formatTypes
+			? filteredCompleters.filter(
+					( { formatName } ) =>
+						! formatName ||
+						formatTypes.some( ( type ) => type.name === formatName )
+				)
+			: filteredCompleters;
+	}, [ completers, name, canReplace, formatTypes ] );
 }
 
 const noop = () => {};
 
-export function useBlockEditorAutocompleteProps(
-	props: UseBlockEditorAutocompletePropsOptions
-) {
+export function useBlockEditorAutocompleteProps( {
+	formatTypes,
+	...props
+}: UseBlockEditorAutocompletePropsOptions ) {
 	return useAutocompleteProps( {
 		...props,
 		// A filtered completer may still replace.
 		onReplace: props.onReplace ?? noop,
-		completers: useCompleters( props ),
+		completers: useCompleters( { ...props, formatTypes } ),
 	} );
 }
 
