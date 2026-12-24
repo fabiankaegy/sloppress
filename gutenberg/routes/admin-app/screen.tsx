@@ -52,9 +52,12 @@ export interface HeaderAction {
 	id: string;
 	label: string;
 	isPrimary?: boolean;
-	/** Whether it is the main button, for a panel. It only shows when that panel has no room. */
+	/** Whether it is for a panel. It only shows when that panel has no room. */
 	opensPanel?: boolean;
-	/** `primary` is for the main button of a screen, such as the one that adds something. */
+	/**
+	 * `primary` is for the main button of a screen, such as the one that saves. A button for a panel
+	 * is the one that adds something, with a plus, unless this is `secondary`.
+	 */
 	variant?: 'primary' | 'secondary';
 	/** Whether it adds something. */
 	hasPlus?: boolean;
@@ -325,8 +328,12 @@ export function AdminScreen( {
 													? {
 															className:
 																'admin-app__only-narrow',
-															variant: 'primary',
-															icon: plus,
+															variant:
+																action.variant ??
+																'primary',
+															icon: action.variant
+																? undefined
+																: plus,
 														}
 													: {
 															variant:

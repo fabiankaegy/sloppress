@@ -16,6 +16,7 @@ import ViewMoreMenuGroup from './components/more-menu/view-more-menu-group';
 import ResizableEditor from './components/resizable-editor';
 import GlobalStylesUIWrapper from './components/global-styles';
 import { StyleBookPreview } from './components/style-book';
+import { StylesScreen } from './components/styles-screen';
 import { useGlobalStyles, useStyle } from './components/global-styles/hooks';
 import { GlobalStylesActionMenu } from './components/global-styles/menu';
 import UploadProgressSnackbar from './components/upload-progress-snackbar';
@@ -46,6 +47,7 @@ lock( privateApis, {
 	GlobalStylesUIWrapper,
 	GlobalStylesActionMenu,
 	StyleBookPreview,
+	StylesScreen,
 	useGlobalStyles,
 	useStyle,
 	patternPreferences,
