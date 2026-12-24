@@ -353,10 +353,9 @@ const v6: BlockDeprecation< HeadingAttributes, DeprecatedHeadingAttributes > = {
 			type: 'string',
 		},
 		content: {
-			type: 'string',
-			source: 'html',
+			type: 'rich-text',
+			source: 'rich-text',
 			selector: 'h1,h2,h3,h4,h5,h6',
-			default: '',
 			role: 'content',
 		},
 		level: {
