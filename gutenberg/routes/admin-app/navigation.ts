@@ -401,6 +401,7 @@ async function loadScreen(
 	isActual: () => boolean,
 	isComplete?: boolean
 ): Promise< string | undefined > {
+	settleCells();
 	const version = await request( path, isComplete );
 	const screen = version && readScreen( version.source );
 	if ( ! screen || ! isActual() ) {
@@ -466,6 +467,7 @@ async function leavePage( url: string, isActual: () => boolean ) {
  */
 async function open( href: string, options: object, navigate: Navigate ) {
 	openedScreens++;
+	settleCells();
 	startNavigation();
 	const navigation = lastNavigation;
 	const path = getPath( href );
@@ -890,7 +892,6 @@ function showCurrentScreen( path: string, parts: Record< string, string > ) {
 		screen === update || ( screen.kind === 'list' && isSameScreen( path ) );
 	const isCompletion = screen === completion;
 	const isNewPath = path !== currentPath;
-	settleCells();
 	onShown?.();
 	currentScreen = screen;
 	currentPath = path;
