@@ -260,3 +260,76 @@ Large sites get less work for the database: the list of pages is flat above 5,00
 | gutenberg 88577 | Only the items that an interaction changes render. | The same, and `interaction-benchmark.browser.test.tsx` |
 | gutenberg 88579 | The items of the grid stay mounted when the number of columns changes. | The same |
 | gutenberg 88578 | Only the fields that an edit can affect render. | `rendering.jsdom.test.tsx` in `gutenberg/packages/dataviews/src/dataform/test/` |
+
+Each entry has the intent, the files, and the tests that prove it works.
+
+### Edit fields where the template shows them
+
+A field of a post can be shown and edited without a custom block. A core block in the template is connected to the field, and that is enough.
+
+- With the template visible, a connected block can be edited in place by anyone who may edit that field. Only the field: every other attribute belongs to the template and stays locked. Typing changes the post, never the template.
+- The server decides who may edit a field. In the `edit` context, a post has the link `https://api.w.org/action-edit-meta` with the `keys` that the user can edit.
+- Saving a post does not fail because of a field that the user cannot edit and did not change. The editor always sends all of them.
+- A block with `metadata.blockVisibility.whenEmpty` set to `false` is not rendered while all fields connected inside it are empty. In the editor it is dimmed if someone can fill in a field, and hidden if not.
+- Query, Terms Query, Comments, Navigation, and Post Content show other content, so their fields do not count for the blocks around them. The list is in PHP and JavaScript (`FIELD_SCOPES`), and both must match.
+
+**PHP:** `class-wp-block.php` counts the fields while it renders. `block-supports/block-visibility.php` hides the block. `class-wp-rest-meta-fields.php` and `class-wp-rest-posts-controller.php` have the permissions.
+
+**JavaScript:** Most of it is in new files: `block-editor/src/utils/bound-fields.ts`, `block-editor/src/hooks/empty-fields-visibility.ts`, `editor/src/hooks/template-fields.tsx`, and `editor/src/components/provider/use-post-content-block-ids.ts`. Small changes are in `editor/src/bindings/`, in the `block-visibility`, `block-inspector`, and `block-variation-transforms` components, and in the Button block, which hides the new tab setting when it is locked.
+
+**When syncing:** A new control that writes to the block with `updateBlockAttributes` instead of `setAttributes` gets around the lock. Hide it when the parent of the block is `disabled`.
+
+**Tests:** `tests/phpunit/tests/block-supports/emptyFieldsVisibility.php`, `tests/phpunit/tests/rest-api/rest-post-meta-fields.php`, `tests/e2e/specs/template-fields.test.js`, `block-editor/src/utils/test/bound-fields.jsdom.test.ts`, `block-editor/src/components/block-visibility/test/utils.ts`, and `editor/src/bindings/test/post-meta.jsdom.test.ts`.
+
+### Edit posts without content in a form
+
+A post type without `editor` support has no content to write, only fields. Its posts are edited in a form at the usual `post.php` and `post-new.php` addresses, and not in the classic screen. Registering the meta is enough to get the form.
+
+- Registered meta with `show_in_rest` and a `label` becomes the field `meta.<name>`. Its REST API schema decides the control and the validation. The label is the opt-in, so meta that a block or plugin edits stays out. This is for every post type with `custom-fields` support, so a plugin can put the fields into other forms too.
+- The form is the `form` of the view configuration. Entries with the `card` layout are the main column, and all others are the settings next to it. Meta that a plugin has not placed goes into a last card, "Details".
+- The classic screen stays for any post type that something is added to: a meta box, or output on one of the hooks of that screen. Nothing that a plugin shows there may get lost. The `use_post_form` filter overrides the decision.
+- A draft can be saved while required fields are empty. Publishing and submitting for review need them.
+- Meta that the user cannot edit is read-only, from the link `https://api.w.org/action-edit-meta`.
+
+**PHP:** `src/wp-includes/post-form.php` has the fields and the form, and `view-config.php` calls it in two lines. `src/wp-admin/includes/post-form.php` has the screen. In `class-wp-rest-meta-fields.php`, `null` is accepted for a field without a stored value.
+
+**JavaScript:** The screen is `routes/post-form/`. In DataViews, `compact` also works for the `date` control. The page template of `wp-build` has the filter `<page>-wp-admin_is_current_page`, which lets a page render at another address.
+
+**When syncing:** If core adds a meta box or a callback to the classic screen, add it to the lists in `wp_has_custom_post_screen_output()`. Otherwise every post type falls back to the classic screen.
+
+**Tests:** `tests/phpunit/tests/postForm.php`, `tests/phpunit/tests/rest-api/rest-post-meta-fields.php`, `tests/e2e/specs/post-form.test.js`, and `dataviews/src/components/dataform-controls/test/date.jsdom.test.tsx`.
+
+### Open posts without content over their list
+
+**Intent:** Posts that are edited in a form are listed in the admin app, and open in a drawer over the list. Editing a few fields does not leave the list, and the list is up to date when the drawer closes. This is one screen of the admin app and one form, not a third way to edit a post.
+
+- The open post is in the URL, as `edit=<ID>` or `edit=new`, so the back button and a shared link work. The links still lead to the page of the post, for a new tab.
+- To open a post, the app requests its page with `admin_app=form`, and gets the data of the form as JSON. This locks the post, or creates the new one. Any other answer, such as the classic screen, loads the page.
+- When a meta box keeps the classic screen of the post type, no drawer opens.
+
+**PHP:** `wp_replace_editor_with_post_form()` answers that request. `wp_is_new_post_form()` tells the list whether to open the drawer. `wp_admin_app_register_form_views()` adds the views of the list.
+
+**JavaScript:** `admin-post-list/post-drawer.tsx` is the drawer. `post-form/use-post-form.tsx` has the form, for both the drawer and the page.
+
+**When syncing:** The drawer is outside of the layer that `@wordpress/ui` uses for overlays, because that layer is above the media library and all dialogs of `@wordpress/components`.
+
+**Tests:** `tests/phpunit/tests/postForm.php` and `tests/e2e/specs/post-form.test.js`.
+
+### Switch between the fields and the page
+
+**Intent:** A post with content and fields can be edited in a form, with the live page next to it, or in the page itself. Both are views of the block editor, so unsaved changes, undo, saving, meta boxes, plugin sidebars and the post lock are the same in both.
+
+- Every post type with `editor` support and labelled meta gets the view "Fields". It has the cards of the view configuration and the card "Details", as in the form of a post without content. All other entries stay in the settings sidebar.
+- The visual editor still opens first. A post type opens in the fields with `'supports' => array( 'editor' => array( 'default-view' => 'fields' ) )`. After that, the choice of the user counts, for each post type.
+- "Fields" is a third editor mode next to `visual` and `text`. It is not stored as the mode, because that preference is shared by all post types. `getEditorMode()` returns it.
+- The canvas stays mounted and is scaled down, so switching is instant and keeps its state.
+- Required and invalid fields stop a save from any mode, and lead to the field. A draft can be saved while required fields are empty.
+- A block shows a field that stores a number, as it does on the server. `&` in a field is stored as it is, and not as `&amp;`, which the form would show.
+
+**PHP:** `wp_get_fields_view_form()` and `wp_add_fields_view_editor_setting()` in `src/wp-includes/post-form.php`.
+
+**JavaScript:** `editor/src/components/fields-view/` and `editor/src/store/utils/fields-view.ts`. Its `utils.ts` is also used by `routes/post-form/`. Small changes are in `getEditorMode()`, `switchEditorMode()`, the `editor-interface`, `header`, `mode-switcher`, `template-content-panel` and `sidebar/dataform-post-summary.tsx` components, `bindings/post-meta.ts`, and `block-editor/src/components/block-edit/edit.tsx`.
+
+**When syncing:** New code that compares the editor mode with `visual` or `text` has to work for `fields` too. The canvas is there, but nobody can click in it.
+
+**Tests:** `tests/phpunit/tests/postForm.php`, `tests/e2e/specs/fields-view.test.js`, `editor/src/store/test/actions.jsdom.test.ts`, and `editor/src/bindings/test/post-meta.jsdom.test.ts`.

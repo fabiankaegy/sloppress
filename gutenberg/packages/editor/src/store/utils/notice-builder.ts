@@ -151,6 +151,10 @@ export function getNotificationArgumentsForSaveFail( data: SaveFailData ) {
 		return [ noticeMessage, { id } ];
 	}
 
+	if ( error.code === 'invalid_fields' ) {
+		return [ error.message, { id } ];
+	}
+
 	const messages: Record< string, string > = {
 		publish: __(
 			'Publishing failed. Keep this page open and try publishing again.'

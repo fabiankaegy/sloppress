@@ -198,9 +198,10 @@ function wp_get_entity_view_config( $kind, $name ) {
 		'form'            => 'postType' === $kind ? _wp_get_default_posttype_form() : array(),
 	);
 
-	$data = new WP_View_Config_Data( $config );
+	$config = _wp_add_post_form_content( $config, $kind, $name );
+	$data   = new WP_View_Config_Data( $config );
 
-	return $data->apply_filters( $kind, $name );
+	return _wp_add_unplaced_meta_fields( $data->apply_filters( $kind, $name ), $kind, $name );
 }
 
 /**

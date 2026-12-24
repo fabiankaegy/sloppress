@@ -233,7 +233,12 @@ function BlockInspector() {
 		);
 		const blockStyles =
 			_renderedBlockName && getBlockStyles( _renderedBlockName );
-		const _hasBlockStyles = blockStyles && blockStyles.length > 0;
+		const _hasBlockStyles =
+			blockStyles &&
+			blockStyles.length > 0 &&
+			// Styles are not content, but a section has its own styles.
+			( _isSectionBlock( _renderedBlockClientId ) ||
+				getBlockEditingMode( _renderedBlockClientId ) === 'default' );
 
 		return {
 			selectedBlockCount: getSelectedBlockCount(),

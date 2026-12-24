@@ -22,6 +22,7 @@ import {
 	AUTOSAVE_PROPERTIES,
 } from './constants';
 import { getPostRawValue } from './reducer';
+import { getFieldsViewSetting } from './utils/fields-view';
 import { unlock } from '../lock-unlock';
 import { getDeviceTypeByCanvasWidth } from '../utils/device-type';
 import type { EditorState, PostRecord } from './types';
@@ -1452,8 +1453,18 @@ export function isInserterOpened( state: EditorState ): boolean {
  * @return {string} Editing mode.
  */
 export const getEditorMode = createRegistrySelector(
-	( select ) => () =>
-		select( preferencesStore ).get( 'core', 'editorMode' ) ?? 'visual'
+	( select ) =>
+		( state: EditorState ): string => {
+			const { get } = select( preferencesStore );
+			const mode = get( 'core', 'editorMode' ) ?? 'visual';
+			const fieldsView = getFieldsViewSetting( state );
+			return mode === 'visual' &&
+				fieldsView &&
+				( get( 'core', 'fieldsViews' )?.[ fieldsView.postType ] ??
+					fieldsView.isDefault )
+				? 'fields'
+				: mode;
+		}
 );
 
 /*

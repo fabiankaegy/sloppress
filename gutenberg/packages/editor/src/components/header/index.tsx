@@ -9,6 +9,7 @@ import CollapsibleBlockToolbar from '../collapsible-block-toolbar';
 import type { PostPublishButtonProps } from '../post-publish-button/types';
 import DocumentBar from '../document-bar';
 import DocumentTools from '../document-tools';
+import FieldsViewToggle from '../fields-view/toggle';
 import HeaderSkeleton from './header-skeleton';
 import MoreMenu from '../more-menu';
 import PluginPublishAction, {
@@ -40,7 +41,7 @@ function Header( {
 	const {
 		postId,
 		postType,
-		isTextEditor,
+		isCanvasHidden,
 		isPublishSidebarOpened,
 		showIconLabels,
 		hasFixedToolbar,
@@ -65,7 +66,7 @@ function Header( {
 		return {
 			postId: getCurrentPostId(),
 			postType: getCurrentPostType(),
-			isTextEditor: getEditorMode() === 'text',
+			isCanvasHidden: getEditorMode() !== 'visual',
 			isPublishSidebarOpened: _isPublishSidebarOpened(),
 			showIconLabels: getPreference( 'core', 'showIconLabels' ),
 			hasFixedToolbar: getPreference( 'core', 'fixedToolbar' ),
@@ -96,9 +97,10 @@ function Header( {
 				<>
 					<DocumentTools
 						disableBlockTools={
-							isStylesCanvasActive || isTextEditor
+							isStylesCanvasActive || isCanvasHidden
 						}
 					/>
+					<FieldsViewToggle />
 					{ hasFixedToolbar && isLargeViewport && (
 						<CollapsibleBlockToolbar
 							isCollapsed={ isBlockToolsCollapsed }

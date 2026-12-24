@@ -131,10 +131,17 @@ const postData = {
 	canUserEditValue( {
 		select,
 		context,
+		args,
 	}: {
 		select: BindingSelect;
 		context: PostDataContext;
+		args?: { field?: string };
 	} ) {
+		// The modified date and the link are set by WordPress.
+		if ( args?.field === 'modified' || args?.field === 'link' ) {
+			return false;
+		}
+
 		const { getBlockName, getSelectedBlockClientId } =
 			select( blockEditorStore );
 		const clientId = getSelectedBlockClientId();

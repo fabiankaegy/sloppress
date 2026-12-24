@@ -18,7 +18,9 @@ process.env.STORAGE_STATE_PATH ??= path.join(
 const SERIAL_SPECS = [
 	'install.test.js',
 	'maintenance-mode.test.js',
+	'post-form.test.js',
 	'gutenberg-plugin.test.js',
+	'template-fields.test.js',
 	'theme-activation.test.js',
 ];
 

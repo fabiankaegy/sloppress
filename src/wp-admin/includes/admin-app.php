@@ -40,18 +40,29 @@ function wp_is_admin_app_post_type( $post_type ) {
 		return false;
 	}
 
-	$use = in_array( $post_type, array( 'post', 'page' ), true ) && 'classic' !== get_user_setting( 'posts_list' );
+	$use = wp_is_default_admin_app_post_type( $post_type ) && 'classic' !== get_user_setting( 'posts_list' );
 
 	/**
 	 * Filters whether the admin app lists the posts of a post type.
 	 *
 	 * Return false to keep the classic list table.
 	 *
-	 * @param bool   $use       Whether to use the app. Default true for posts and
-	 *                          pages, unless the user chose the classic list.
+	 * @param bool   $use       Whether to use the app. Default true for posts,
+	 *                          pages, and posts that are edited in a form,
+	 *                          unless the user chose the classic list.
 	 * @param string $post_type The post type.
 	 */
 	return (bool) apply_filters( 'use_admin_app_for_post_type', $use, $post_type );
+}
+
+/**
+ * Determines whether the app lists the posts of a post type when nobody chose otherwise.
+ *
+ * @param string $post_type The post type.
+ * @return bool Whether the app is the default.
+ */
+function wp_is_default_admin_app_post_type( $post_type ) {
+	return in_array( $post_type, array( 'post', 'page' ), true ) || wp_post_type_uses_form( $post_type );
 }
 
 /**
@@ -127,6 +138,12 @@ function wp_admin_app_post_list_init( $post_type ) {
 	add_filter( 'admin-app-wp-admin_is_current_page', '__return_true' );
 	add_filter( 'admin-app-wp-admin_boot_dependencies', 'wp_admin_app_post_list_modules' );
 	add_filter( 'script_module_data_@wordpress/boot', 'wp_admin_app_boot_data' );
+
+	// The form that opens over the list has a featured image.
+	if ( wp_post_type_uses_form( $post_type ) ) {
+		wp_enqueue_media();
+		wp_enqueue_style( 'wp-editor' );
+	}
 
 	// Finds the posts that the list shows first, to add what plugins add to them.
 	$GLOBALS['wp_admin_app_ids'] = array();
@@ -297,7 +314,7 @@ function wp_admin_app_print_snapshot( $screen ) {
  * @param string $post_type The post type.
  */
 function wp_admin_app_post_list_link( $post_type ) {
-	if ( 'classic' !== get_user_setting( 'posts_list' ) || ! in_array( $post_type, array( 'post', 'page' ), true ) ) {
+	if ( 'classic' !== get_user_setting( 'posts_list' ) || ! wp_is_default_admin_app_post_type( $post_type ) ) {
 		return;
 	}
 
@@ -377,6 +394,7 @@ function wp_admin_app_post_list_data( $post_type ) {
 		'hasFilters'    => (bool) has_action( 'restrict_manage_posts' ),
 		'isLarge'       => array_sum( (array) wp_count_posts( $post_type ) ) > 100000,
 		'filters'       => wp_admin_app_get_taxonomy_filters( $post_type ),
+		'usesForm'      => wp_is_new_post_form( $post_type ),
 		'rows'          => (object) ( $table->has_rows() ? $table->get_rows( $GLOBALS['wp_admin_app_ids'] ) : array() ),
 		'terms'         => (object) wp_admin_app_get_term_names( $post_type, $GLOBALS['wp_admin_app_ids'] ),
 	);

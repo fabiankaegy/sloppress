@@ -61,6 +61,9 @@ require_once ABSPATH . 'wp-admin/includes/screen.php';
 /** WordPress Taxonomy Administration API */
 require_once ABSPATH . 'wp-admin/includes/taxonomy.php';
 
+/** Form for posts without content */
+require_once ABSPATH . 'wp-admin/includes/post-form.php';
+
 /** WordPress Template Administration API */
 require_once ABSPATH . 'wp-admin/includes/template.php';
 

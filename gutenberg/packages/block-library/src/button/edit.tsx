@@ -150,14 +150,15 @@ function useEnter( clientId: string ) {
  * `setText`, `setLink`, and `unlink` so the three surfaces can't drift.
  *
  * @param props
- * @param props.text           The button text.
- * @param props.url            The button link.
- * @param props.opensInNewTab  Whether the link opens in a new tab.
- * @param props.isTextEditable Whether the text field is enabled.
- * @param props.isLinkEditable Whether the link fields are shown.
- * @param props.setText        Updates the button text.
- * @param props.setLink        Updates the link, new tab, and nofollow attributes.
- * @param props.unlink         Removes the link and its attributes.
+ * @param props.text             The button text.
+ * @param props.url              The button link.
+ * @param props.opensInNewTab    Whether the link opens in a new tab.
+ * @param props.isTextEditable   Whether the text field is enabled.
+ * @param props.isLinkEditable   Whether the link fields are shown.
+ * @param props.isTargetEditable Whether the new tab setting is shown.
+ * @param props.setText          Updates the button text.
+ * @param props.setLink          Updates the link, new tab, and nofollow attributes.
+ * @param props.unlink           Removes the link and its attributes.
  */
 function ContentControls( {
 	text,
@@ -165,6 +166,7 @@ function ContentControls( {
 	opensInNewTab,
 	isTextEditable,
 	isLinkEditable,
+	isTargetEditable,
 	setText,
 	setLink,
 	unlink,
@@ -215,7 +217,7 @@ function ContentControls( {
 						/>
 					</ToolsPanelItem>
 					{ /* Like the toolbar link popover, only offer the new tab setting once there is a link to open. */ }
-					{ url && (
+					{ url && isTargetEditable && (
 						<ToolsPanelItem
 							hasValue={ () => opensInNewTab }
 							label={ __( 'Open in new tab' ) }
@@ -319,6 +321,7 @@ function ButtonEdit( props: BlockEditProps< ButtonAttributes > ) {
 		userCanCreatePages,
 		lockUrlControls = false,
 		lockTextControls = false,
+		lockTargetControls = false,
 	} = useSelect(
 		( select ) => {
 			if ( ! isSelected ) {
@@ -346,6 +349,7 @@ function ButtonEdit( props: BlockEditProps< ButtonAttributes > ) {
 				userCanCreatePages: _settings.__experimentalUserCanCreatePages,
 				lockUrlControls: isLocked( metadata?.bindings?.url ),
 				lockTextControls: isLocked( metadata?.bindings?.text ),
+				lockTargetControls: isLocked( metadata?.bindings?.linkTarget ),
 			};
 		},
 		[
@@ -353,6 +357,7 @@ function ButtonEdit( props: BlockEditProps< ButtonAttributes > ) {
 			isSelected,
 			metadata?.bindings?.url,
 			metadata?.bindings?.text,
+			metadata?.bindings?.linkTarget,
 		]
 	);
 
@@ -569,7 +574,7 @@ function ButtonEdit( props: BlockEditProps< ButtonAttributes > ) {
 							richTextRef.current?.focus();
 						} }
 						forceIsEditingLink={ ! isURLSet }
-						settings={ LINK_SETTINGS }
+						settings={ lockTargetControls ? [] : LINK_SETTINGS }
 						createSuggestion={ createPageEntity && handleCreate }
 						withCreateSuggestion={ userCanCreatePages }
 						createSuggestionButtonText={ createButtonText }
@@ -584,6 +589,7 @@ function ButtonEdit( props: BlockEditProps< ButtonAttributes > ) {
 						opensInNewTab={ opensInNewTab }
 						isTextEditable={ ! lockTextControls }
 						isLinkEditable={ isLinkTag && ! lockUrlControls }
+						isTargetEditable={ ! lockTargetControls }
 						setText={ setText }
 						setLink={ setLink }
 						unlink={ unlink }

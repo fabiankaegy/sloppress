@@ -39,6 +39,8 @@ export interface ScreenData {
 	isLarge: boolean;
 	/** The REST bases of the taxonomies that are small enough to filter by. */
 	filters: string[];
+	/** Whether posts are edited in a form, which opens over the list. */
+	usesForm: boolean;
 	/** What plugins add to the posts that the screen shows first. */
 	rows: Record< string, Row >;
 	/** The names of the terms of these posts. */

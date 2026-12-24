@@ -1,5 +1,6 @@
 import { store as coreDataStore } from '@wordpress/core-data';
 import type { BlockBindingsSource } from '@wordpress/blocks';
+import { RichTextData } from '@wordpress/rich-text';
 import { store as editorStore } from '../store';
 import { unlock } from '../lock-unlock';
 import type {
@@ -8,6 +9,7 @@ import type {
 	BindingSelect,
 	PostMetaContext,
 	PostMetaField,
+	PostWithEditableMeta,
 	RegisteredPostMetaItem,
 } from './types';
 
@@ -94,7 +96,26 @@ function getValue( {
 		) as { meta?: Record< string, unknown > }
 	 ).meta;
 
-	return entityMetaValues?.[ args.key ] ?? metaField?.label ?? args.key;
+	const value = entityMetaValues?.[ args.key ];
+	// The post has the field, but no value for it.
+	if ( value === null ) {
+		return undefined;
+	}
+	return value ?? metaField?.label ?? args.key;
+}
+
+/**
+ * Returns the text of a block as a field stores it.
+ *
+ * Rich text writes `&` as `&amp;`, which a form would show as it is. In HTML,
+ * both mean the same, unless the text looks like an entity.
+ *
+ * @param value The value of the block attribute.
+ */
+function toFieldValue( value: unknown ) {
+	return typeof value === 'string' || value instanceof RichTextData
+		? value.toString().replace( /&amp;(?!#?\w+;)/g, '&' )
+		: value;
 }
 
 const postMeta = {
@@ -129,7 +150,7 @@ const postMeta = {
 	} ) {
 		const newMeta: Record< string, unknown > = {};
 		Object.values( bindings ).forEach( ( { args, newValue } ) => {
-			newMeta[ args.key ] = newValue;
+			newMeta[ args.key ] = toFieldValue( newValue );
 		} );
 
 		dispatch( coreDataStore ).editEntityRecord(
@@ -182,6 +203,18 @@ const postMeta = {
 			id: context?.postId,
 		} );
 		if ( ! canUserEdit ) {
+			return false;
+		}
+
+		// A field can require more than the permission to edit the post.
+		const record = select( coreDataStore ).getEntityRecord(
+			'postType',
+			context.postType,
+			context.postId!
+		) as PostWithEditableMeta | undefined;
+		const editableKeys =
+			record?._links?.[ 'wp:action-edit-meta' ]?.[ 0 ]?.keys;
+		if ( editableKeys && ! editableKeys.includes( args.key ) ) {
 			return false;
 		}
 
