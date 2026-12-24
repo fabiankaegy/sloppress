@@ -12,20 +12,27 @@ final class RegExp extends Obj {
 	public readonly bool $global;
 	public readonly bool $sticky;
 	public readonly bool $unicode;
-	private readonly string $pattern;
 
-	/** @var array<string, list<int>> The numbers of the groups with a name. */
-	private readonly array $names;
-	private readonly int $groups;
+	/** @var array{0: string, 1: array<string, list<int>>, 2: int} The code for PCRE, the numbers of the groups with a name, and how many groups there are. */
+	private array $code {
+		// Libraries have hundreds of regular expressions, and a page only needs a few.
+		get => $this->code ??= self::$translated[ $this->flags . '/' . $this->source ] ??= self::translate( $this->source, $this->flags );
+	}
 
 	public function __construct( public readonly string $source, public readonly string $flags = '', ?Obj $proto = null ) {
 		$this->props      = array( 'lastIndex' => 0 );
 		$this->attributes = array( 'lastIndex' => self::NOT_ENUMERABLE | self::NOT_CONFIGURABLE );
 		$this->proto      = $proto ?? Realm::$regexp ??= Realm::regexp();
-		$this->global  = str_contains( $flags, 'g' );
-		$this->sticky  = str_contains( $flags, 'y' );
-		$this->unicode = str_contains( $flags, 'u' ) || str_contains( $flags, 'v' );
-		[ $this->pattern, $this->names, $this->groups ] = self::$translated[ $flags . '/' . $source ] ??= self::translate( $source, $flags );
+		$this->global     = str_contains( $flags, 'g' );
+		$this->sticky     = str_contains( $flags, 'y' );
+		$this->unicode    = str_contains( $flags, 'u' ) || str_contains( $flags, 'v' );
+	}
+
+	/** Creates one from text that could have mistakes. Compiled code only has those that are correct. */
+	public static function parse( string $source, string $flags = '', ?Obj $proto = null ): self {
+		$regexp = new self( $source, $flags, $proto );
+		$regexp->code;
+		return $regexp;
 	}
 
 	public function className(): string {
@@ -70,7 +77,7 @@ final class RegExp extends Obj {
 	}
 
 	private function match( string $subject, int $offset ): ?array {
-		$result = preg_match( $this->pattern, $subject, $found, PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL, $offset );
+		$result = preg_match( $this->code[0], $subject, $found, PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL, $offset );
 		if ( false === $result ) {
 			Rt::fail( 'RangeError', "The regular expression /$this->source/$this->flags is too complex: " . preg_last_error_msg() );
 		}
@@ -84,7 +91,7 @@ final class RegExp extends Obj {
 	 */
 	public function all( string $subject ): array {
 		$valid = self::valid( $subject );
-		$count = preg_match_all( $this->pattern, $valid, $all, PREG_SET_ORDER | PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL );
+		$count = preg_match_all( $this->code[0], $valid, $all, PREG_SET_ORDER | PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL );
 		if ( $count && ! array_any( $all, static fn ( array $found ): bool => '' === $found[0][0] ) ) {
 			return $all;
 		}
@@ -108,10 +115,10 @@ final class RegExp extends Obj {
 
 	/** Returns the values of the groups with names, or `undefined` if there are none. */
 	public function named( array $values ): ?Obj {
-		if ( ! $this->names ) {
+		if ( ! $this->code[1] ) {
 			return null;
 		}
-		return Obj::bare( array_map( static fn ( array $numbers ): mixed => array_find( array_map( static fn ( int $number ): mixed => $values[ $number ] ?? null, $numbers ), static fn ( mixed $value ): bool => null !== $value ), $this->names ) );
+		return Obj::bare( array_map( static fn ( array $numbers ): mixed => array_find( array_map( static fn ( int $number ): mixed => $values[ $number ] ?? null, $numbers ), static fn ( mixed $value ): bool => null !== $value ), $this->code[1] ) );
 	}
 
 	/**
@@ -124,7 +131,7 @@ final class RegExp extends Obj {
 		foreach ( $found as [ $text, $offset ] ) {
 			$texts[] = null === $text ? null : substr( $subject, $offset, strlen( $text ) );
 		}
-		return array_pad( $texts, $this->groups + 1, null );
+		return array_pad( $texts, $this->code[2] + 1, null );
 	}
 
 	public function result( array $found, string $subject ): Arr {
@@ -135,7 +142,7 @@ final class RegExp extends Obj {
 		$result->props['input']  = $subject;
 		$result->props['groups'] = $this->named( $texts );
 		if ( str_contains( $this->flags, 'd' ) ) {
-			$positions = array_pad( array_map( static fn ( array $group ): ?Arr => null === $group[0] ? null : new Arr( array( Str::toIndex( $subject, $group[1] ), Str::toIndex( $subject, $group[1] + strlen( $group[0] ) ) ) ), $found ), $this->groups + 1, null );
+			$positions = array_pad( array_map( static fn ( array $group ): ?Arr => null === $group[0] ? null : new Arr( array( Str::toIndex( $subject, $group[1] ), Str::toIndex( $subject, $group[1] + strlen( $group[0] ) ) ) ), $found ), $this->code[2] + 1, null );
 			$indices   = new Arr( $positions );
 
 			$indices->props['groups'] = $this->named( $positions );
@@ -182,7 +189,7 @@ final class RegExp extends Obj {
 				continue;
 			}
 			$parts[] = substr( $subject, $last, $offset - $last );
-			for ( $index = 1; $index <= $this->groups; $index++ ) {
+			for ( $index = 1; $index <= $this->code[2]; $index++ ) {
 				$parts[] = $found[ $index ][0] ?? null;
 			}
 			$last = $offset + strlen( $match );

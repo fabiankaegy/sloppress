@@ -10,8 +10,8 @@
  * `block.json` with a `component` or a `filter` is an entry. The component renders that block, or goes around it. It creates:
  *
  * - `server.php`: the server components, and the server functions that the browser can call.
- * - `client.php`: the client components, to render their HTML.
- * - `assets/`: the client components for the browser, one file for each module with `"use client"`.
+ * - `client/`: the client components, to render their HTML, one file for each module with `"use client"`, and files for what they share.
+ * - `assets/`: the same for the browser.
  * - `index.php`: what `wp_register_react_app()` has to know about these files.
  */
 
@@ -19,7 +19,7 @@ const { createHash } = require( 'crypto' );
 const fs = require( 'fs' );
 const path = require( 'path' );
 const { hoistActions } = require( './actions' );
-const { Compiler } = require( './compiler' );
+const { Compiler, compileFiles } = require( './compiler' );
 
 const rootDir = path.resolve( __dirname, '../../..' );
 const buildModules = path.join( rootDir, 'gutenberg/packages/wp-build/node_modules' );
@@ -30,10 +30,11 @@ const SOURCE = /\.[cm]?[jt]sx?$/;
 const SERVER = '@wordpress/react-server';
 
 /** Modules that PHP provides. `wordpress` has all PHP functions, and only works on the server. */
-const PHP_MODULES = /^(react|react-dom|react-dom\/client|react\/jsx-runtime|react\/jsx-dev-runtime|@wordpress\/(i18n|react-server))$/;
+const PHP_MODULES = /^(react|react-dom|react-dom\/client|react\/jsx-runtime|react\/jsx-dev-runtime|@wordpress\/(date|i18n|react-server))$/;
 
-/** Modules that the browser gets from scripts of WordPress. */
+/** Modules that the browser gets from scripts of WordPress: the name of the global variable, and the handle of the script. */
 const BROWSER_MODULES = {
+	[ SERVER ]: [ 'wp.reactServer', 'wp-react-server' ],
 	react: [ 'React', 'react' ],
 	'react-dom': [ 'ReactDOM', 'react-dom' ],
 	'react-dom/client': [ 'ReactDOM', 'react-dom' ],
@@ -51,7 +52,7 @@ const php = ( value ) => {
 	if ( value && typeof value === 'object' ) {
 		return ! Object.keys( value ).length ? 'array()' : `array(\n${ Object.entries( value ).map( ( [ key, item ] ) => `${ php( key ) } => ${ php( item ) },\n` ).join( '' ) })`;
 	}
-	return value === null || typeof value === 'boolean' ? String( value ) : `'${ String( value ).replace( /[\\']/g, '\\$&' ) }'`;
+	return value === null || typeof value !== 'string' ? String( value ) : `'${ String( value ).replace( /[\\']/g, '\\$&' ) }'`;
 };
 
 /** Returns the names that a module exports. */
@@ -102,8 +103,9 @@ function findBlocks( directory ) {
 	return components;
 }
 
-/** Finds the texts that code translates, as the arguments of `_nx()`, by text domain. */
-function translations( utils, file, code, moduleType, found ) {
+/** Finds the texts that code translates. Returns lists of the text domain, the text, its plural and its context. */
+function translations( utils, file, code, moduleType ) {
+	const found = [];
 	const ARGUMENTS = { __proto__: null, __: [ 'single', 'domain' ], _x: [ 'single', 'context', 'domain' ], _n: [ 'single', 'plural', 'number', 'domain' ], _nx: [ 'single', 'plural', 'number', 'context', 'domain' ] };
 	const { program } = utils.parseSync( file, code, { lang: moduleType === 'js' ? 'jsx' : moduleType } );
 	new utils.Visitor( {
@@ -114,23 +116,62 @@ function translations( utils, file, code, moduleType, found ) {
 			}
 			const text = Object.fromEntries( names.map( ( name, index ) => [ name, values[ index ]?.type === 'Literal' ? String( values[ index ].value ) : '' ] ) );
 			if ( text.single ) {
-				const domain = ( found[ text.domain || 'default' ] ??= {} );
-				domain[ JSON.stringify( text ) ] = [ text.single, text.plural ?? '', text.context ?? '' ];
+				found.push( [ text.domain || 'default', text.single, text.plural ?? '', text.context ?? '' ] );
 			}
 		},
 	} ).visit( program );
+	return found;
 }
 
-/** Leaves the imports of modules that PHP has. Packages with `require()` get them through a module that imports them. */
-const phpModules = ( isPhpModule ) => ( {
-	name: 'php-modules',
+/** Returns the global variable and the script for a module, if WordPress has it as a script. */
+function scriptOf( source ) {
+	if ( Object.hasOwn( BROWSER_MODULES, source ) ) {
+		return BROWSER_MODULES[ source ];
+	}
+	const name = source.match( /^@wordpress\/([^/]+)$/ )?.[ 1 ];
+	const file = path.join( rootDir, 'gutenberg/packages', name ?? '', 'package.json' );
+	return name && fs.existsSync( file ) && JSON.parse( fs.readFileSync( file, 'utf8' ) ).wpScript ? [ `wp.${ camelCase( name ) }`, `wp-${ name }` ] : null;
+}
+
+/** Leaves the imports of modules that are not a part of the bundle. Packages with `require()` get them through a module that imports them. */
+const externalModules = ( isExternal ) => ( {
+	name: 'external-modules',
 	resolveId( source, importer, { kind } ) {
-		if ( ! isPhpModule( source ) ) {
+		if ( ! isExternal( source ) ) {
 			return null;
 		}
 		return kind === 'require-call' ? `\0require:${ source }` : { id: source, external: true };
 	},
 	load: ( id ) => ( id.startsWith( '\0require:' ) ? { code: `import * as module from ${ js( id.slice( 9 ) ) };\nexport { module as 'module.exports' };`, moduleType: 'js' } : null ),
+} );
+
+/** Reads what a file for the browser imports from scripts of WordPress, which are global variables. */
+const globalVariables = ( utils ) => ( {
+	name: 'global-variables',
+	renderChunk( code ) {
+		const { program } = utils.parseSync( 'chunk.js', code );
+		let result = '';
+		let last = 0;
+		for ( const { type, source, specifiers, start, end } of program.body ) {
+			const [ name ] = ( source && scriptOf( source.value ) ) ?? [];
+			if ( ! name ) {
+				continue;
+			}
+			if ( type === 'ExportAllDeclaration' ) {
+				throw new Error( `\`export * from '${ source.value }'\` does not work in client components. List the names instead.` );
+			}
+			const values = specifiers.map( ( { type: kind, imported, local } ) => {
+				if ( kind === 'ImportNamespaceSpecifier' ) {
+					return `${ local.name } = window.${ name }`;
+				}
+				const key = imported?.name ?? imported?.value ?? 'default';
+				return key === 'default' ? `${ local.name } = window.${ name }.__esModule ? window.${ name }.default : window.${ name }` : `{ ${ js( key ) }: ${ local.name } } = window.${ name }`;
+			} );
+			result += code.slice( last, start ) + ( values.length ? `const ${ values.join( ', ' ) };` : '' );
+			last = end;
+		}
+		return { code: result + code.slice( last ) };
+	},
 } );
 
 async function build( { entry, out, name, minify = true } ) {
@@ -140,12 +181,11 @@ async function build( { entry, out, name, minify = true } ) {
 	const base = blocks ? entry : path.dirname( entry );
 	const entryCode = blocks ? blocks.map( ( { file, exported } ) => `export { default as ${ exported } } from ${ js( file ) };\n` ).join( '' ) : `export { default } from ${ js( entry ) };`;
 	let refreshes = false;
-	const clients = new Map(); // By file: the id, the prefix of its exports in `client.php` and their names.
+	const clients = new Map(); // By file: the id and the names of the exports.
 	const actions = new Map(); // By file: the id and the names of the exports.
 	const styles = new Map();
-	const packageStyles = new Set();
-	const texts = {};
-	const scripts = new Set( [ 'react', 'react-dom', 'react-jsx-runtime' ] );
+	const texts = new Map(); // By file: what `translations()` found.
+	const packageStyles = new Map(); // By file: the styles of packages that it imports, as handles or files.
 
 	const moduleId = ( file ) => `${ name }/${ path.relative( base, file ).split( path.sep ).join( '/' ).replace( SOURCE, '' ).replace( /^(\.\.\/)+/, '' ).replace( /[^\w/-]/g, '-' ) }`; // PHP changes some characters in the names of fields.
 	const reexport = ( names, create ) => names.map( ( exported, index ) => `const $${ index } = ${ create( exported ) };\nexport { $${ index } as ${ exported } };\n` ).join( '' );
@@ -192,7 +232,7 @@ async function build( { entry, out, name, minify = true } ) {
 						: { code: `import { reference } from ${ js( SERVER ) };\n${ reexport( module.names, ( exported ) => `reference( ${ js( `${ module.id }#${ exported }` ) } )` ) }`, moduleType: 'js', moduleSideEffects: false };
 				}
 				if ( side === 'browser' && code.includes( '@wordpress/i18n' ) ) {
-					translations( utils, file, code, moduleType, texts );
+					texts.set( file, translations( utils, file, code, moduleType ) );
 				}
 				return { code, moduleType: moduleType === 'js' ? 'jsx' : moduleType };
 			},
@@ -215,37 +255,23 @@ async function build( { entry, out, name, minify = true } ) {
 			if ( ! source.startsWith( '@wordpress/' ) || isPhpModule( source ) ) {
 				return null;
 			}
-			if ( fs.existsSync( path.join( rootDir, 'gutenberg/packages', source.slice( 11 ), 'src/style.scss' ) ) ) {
-				packageStyles.add( `wp-${ source.slice( 11 ) }` );
+			const directory = path.join( rootDir, 'gutenberg/packages', source.slice( 11 ) );
+			const style = path.join( directory, 'build-style/style.css' );
+			if ( fs.existsSync( path.join( directory, 'src/style.scss' ) ) ) {
+				const file = importer.replace( /\?original$/, '' );
+				packageStyles.set( file, ( packageStyles.get( file ) ?? new Set() ).add( scriptOf( source ) ? `wp-${ source.slice( 11 ) }` : style ) );
 			}
-			return ( await this.resolve( source, importer, { skipSelf: true } ) ) ?? this.resolve( path.join( rootDir, 'gutenberg/packages', source.slice( 11 ) ), importer, { skipSelf: true } );
+			return ( await this.resolve( source, importer, { skipSelf: true } ) ) ?? this.resolve( directory, importer, { skipSelf: true } );
 		},
 	};
 
-	const browserModules = {
-		name: 'browser-modules',
-		async resolveId( source, importer ) {
+	const onlyOnServer = {
+		name: 'only-on-server',
+		resolveId( source, importer ) {
 			if ( source === 'wordpress' ) {
 				throw new Error( `The module \`wordpress\` only works in server components, but ${ path.relative( process.cwd(), importer ) } runs in the browser.` );
 			}
-			let global = BROWSER_MODULES[ source ];
-			if ( source === SERVER ) {
-				global = [ 'wp.reactServer', null ];
-			} else if ( ! global && /^@wordpress\/[^/]+$/.test( source ) ) {
-				const file = path.join( rootDir, 'gutenberg/packages', source.slice( 11 ), 'package.json' );
-				if ( fs.existsSync( file ) && JSON.parse( fs.readFileSync( file, 'utf8' ) ).wpScript ) {
-					global = [ `wp.${ camelCase( source.slice( 11 ) ) }`, `wp-${ source.slice( 11 ) }` ];
-				}
-			}
-			if ( ! global ) {
-				return null;
-			}
-			if ( global[ 1 ] ) {
-				scripts.add( global[ 1 ] );
-			}
-			return `\0global:${ global[ 0 ] }`;
 		},
-		load: ( id ) => ( id.startsWith( '\0global:' ) ? { code: `module.exports = window.${ id.slice( 8 ) };`, moduleType: 'js' } : null ),
 	};
 
 	const bundle = async ( side, options, output ) => {
@@ -264,8 +290,10 @@ async function build( { entry, out, name, minify = true } ) {
 			await build.close();
 		}
 	};
-	fs.rmSync( path.join( out, 'assets' ), { recursive: true, force: true } );
-	fs.mkdirSync( path.join( out, 'assets' ), { recursive: true } );
+	for ( const directory of [ 'assets', 'client' ] ) {
+		fs.rmSync( path.join( out, directory ), { recursive: true, force: true } );
+		fs.mkdirSync( path.join( out, directory ), { recursive: true } );
+	}
 
 	// Server functions can return elements, so that they can add client components, and the other way around.
 	let server, client, browser;
@@ -274,7 +302,7 @@ async function build( { entry, out, name, minify = true } ) {
 		const imports = [ ...actions.keys() ].map( ( file ) => `import ${ js( file ) };\n` ).join( '' );
 		[ server ] = await bundle( 'server', {
 			input: '\0entry',
-			plugins: [ phpModules( ( id ) => id === 'wordpress' || isPhpModule( id ) ), wordpressPackages, virtual( imports + entryCode ), boundaries( 'server' ) ],
+			plugins: [ externalModules( ( id ) => id === 'wordpress' || isPhpModule( id ) ), wordpressPackages, virtual( imports + entryCode ), boundaries( 'server' ) ],
 		} );
 		if ( ! clients.size ) {
 			break;
@@ -283,35 +311,57 @@ async function build( { entry, out, name, minify = true } ) {
 		const sorted = [ ...clients ].sort( ( [ a ], [ b ] ) => ( a < b ? -1 : 1 ) );
 		clients.clear();
 		sorted.forEach( ( [ file, module ], index ) => clients.set( file, { ...module, prefix: `c${ index }_` } ) );
-		const exports = [ ...clients ].map( ( [ file, { prefix, names } ] ) => `export { ${ names.map( ( exported ) => `${ exported } as ${ prefix }${ exported }` ).join( ', ' ) } } from ${ js( file ) };\n` );
-		[ [ client ], browser ] = await Promise.all( [
-			bundle( 'client', { input: '\0entry', plugins: [ phpModules( isPhpModule ), wordpressPackages, virtual( exports.join( '' ) ), boundaries( 'client' ) ] } ),
-			bundle(
-				'browser',
-				{ input: Object.fromEntries( [ ...clients ].map( ( [ file, { prefix } ] ) => [ prefix + path.basename( file ).replace( SOURCE, '' ), file ] ) ), preserveEntrySignatures: 'strict', plugins: [ browserModules, wordpressPackages, boundaries( 'browser' ) ] },
-				{ minify, entryFileNames: '[name]-[hash].js', chunkFileNames: 'chunk-[hash].js' }
-			),
+		const input = Object.fromEntries( [ ...clients ].map( ( [ file, { prefix } ] ) => [ prefix + path.basename( file ).replace( SOURCE, '' ), file ] ) );
+		const bundleClients = ( side, plugins, output ) => bundle( side, { input, preserveEntrySignatures: 'strict', plugins: [ ...plugins, wordpressPackages, boundaries( side ) ] }, { chunkFileNames: 'chunk-[hash].js', ...output } );
+		[ client, browser ] = await Promise.all( [
+			bundleClients( 'client', [ externalModules( isPhpModule ) ], { entryFileNames: '[name].js' } ),
+			bundleClients( 'browser', [ onlyOnServer, externalModules( scriptOf ), globalVariables( utils ) ], { minify, entryFileNames: '[name]-[hash].js' } ),
 		] );
 	}
 
-	const compile = ( code, part ) => new Compiler( code, { name: `${ name }/${ part }` } ).compile();
 	const write = ( file, content ) => fs.writeFileSync( path.join( out, file ), content );
-	write( 'server.php', compile( hoistActions( server.code, name ), 'server' ) );
+	write( 'server.php', new Compiler( hoistActions( server.code, name ), { name: `${ name }/server` } ).compile() );
+
+	/** Returns a file for the browser and those that it imports. */
+	const withImports = ( file, isDynamic, found = new Set() ) => {
+		if ( file && ! found.has( file ) ) {
+			found.add( file );
+			[ ...file.imports, ...( isDynamic ? file.dynamicImports : [] ) ].forEach( ( name ) => withImports( browser.find( ( { fileName } ) => fileName === name ), isDynamic, found ) );
+		}
+		return [ ...found ];
+	};
+	const sortedSet = ( values ) => [ ...new Set( values ) ].sort();
+	const modulesOf = ( files ) => sortedSet( files.flatMap( ( { moduleIds } ) => moduleIds ).map( ( id ) => id.replace( /\?original$/, '' ) ) );
+	const stylesOf = ( modules, areFiles = false ) => sortedSet( modules.flatMap( ( id ) => [ ...( packageStyles.get( id ) ?? [] ) ] ).filter( ( style ) => path.isAbsolute( style ) === areFiles ) );
+
 	const exportsOf = ( type ) => ( blocks ?? [] ).filter( ( block ) => block.type === type ).map( ( block ) => [ block.name, block.exported ] );
-	const manifest = { name, blocks: Object.fromEntries( exportsOf( 'component' ) ), filters: exportsOf( 'filter' ), refresh: refreshes, clients: {}, actions: [ name, ...[ ...actions.values() ].map( ( { id } ) => id ) ], scripts: [ ...scripts ].sort(), styles: [ ...packageStyles ].sort(), style: null, texts: Object.fromEntries( Object.entries( texts ).sort().map( ( [ domain, items ] ) => [ domain, Object.keys( items ).sort().map( ( key ) => items[ key ] ) ] ) ) };
+	const manifest = { format: 2, name, blocks: Object.fromEntries( exportsOf( 'component' ) ), filters: exportsOf( 'filter' ), refresh: refreshes, clients: {}, actions: [ name, ...[ ...actions.values() ].map( ( { id } ) => id ) ], styles: stylesOf( modulesOf( [ server ] ).filter( ( file ) => ! clients.has( file ) ) ), style: null, texts: [] };
+	const allTexts = new Map();
 	if ( clients.size ) {
-		write( 'client.php', compile( client.code, 'client' ) );
-		for ( const file of browser ) {
-			write( `assets/${ file.fileName }`, file.code ?? file.source );
-		}
-		for ( const [ file, { id, prefix } ] of clients ) {
-			manifest.clients[ id ] = [ prefix, `assets/${ browser.find( ( { facadeModuleId, isEntry } ) => isEntry && facadeModuleId === file ).fileName }` ];
-		}
-	} else {
-		fs.rmSync( path.join( out, 'client.php' ), { force: true } );
+		compileFiles( client, `${ name }/client` ).forEach( ( { file, code } ) => write( `client/${ file }`, code ) );
+		browser.forEach( ( file ) => write( `assets/${ file.fileName }`, file.code ?? file.source ) );
 	}
-	if ( styles.size ) {
-		const css = [ ...styles.values() ].join( '\n' );
+	for ( const [ file, { id, prefix } ] of clients ) {
+		const entry = browser.find( ( { facadeModuleId, isEntry } ) => isEntry && facadeModuleId === file );
+		const modules = modulesOf( withImports( entry, true ) );
+		manifest.clients[ id ] = {
+			file: `client/${ prefix }${ path.basename( file ).replace( SOURCE, '' ) }.php`,
+			assets: withImports( entry ).map( ( { fileName } ) => `assets/${ fileName }` ),
+			scripts: sortedSet( withImports( entry, true ).flatMap( ( { imports } ) => imports.map( ( source ) => scriptOf( source )?.[ 1 ] ) ).filter( Boolean ) ),
+			styles: stylesOf( modules ),
+			texts: sortedSet( modules.flatMap( ( module ) => texts.get( module ) ?? [] ).map( js ) ).map( ( text ) => {
+				if ( ! allTexts.has( text ) ) {
+					allTexts.set( text, allTexts.size );
+					manifest.texts.push( JSON.parse( text ) );
+				}
+				return allTexts.get( text );
+			} ),
+		};
+	}
+	// WordPress does not have the styles of all packages. The app comes later, so that it can change them.
+	const bundledStyles = stylesOf( modulesOf( [ server, ...( browser ?? [] ) ] ), true );
+	if ( styles.size || bundledStyles.length ) {
+		const css = [ ...bundledStyles.map( ( file ) => fs.readFileSync( file, 'utf8' ) ), ...styles.values() ].join( '\n' );
 		manifest.style = `assets/style-${ hash( css ) }.css`;
 		write( manifest.style, css );
 	}
@@ -319,7 +369,7 @@ async function build( { entry, out, name, minify = true } ) {
 	return { clients: clients.size, actions: actions.size };
 }
 
-module.exports = { build, phpModules };
+module.exports = { build, externalModules };
 
 if ( require.main === module ) {
 	const { positionals, values } = require( 'util' ).parseArgs( {

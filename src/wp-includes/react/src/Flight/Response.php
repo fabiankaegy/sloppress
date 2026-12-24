@@ -98,8 +98,8 @@ final class Response {
 			case 'I':
 				try {
 					[ $module, $files, $export ] = $this->revive( json_decode( $row, false, 512, JSON_THROW_ON_ERROR ), null, '' )->list;
-					if ( $files->list ) {
-						$this->hints?->preload_module( $files->list[1], array() );
+					for ( $index = 1; $index < count( $files->list ); $index += 2 ) {
+						$this->hints?->preload_module( $files->list[ $index ], array() );
 					}
 					$this->fulfill( $chunk, Modules::client( $module, $export ) );
 				} catch ( \Throwable $error ) {

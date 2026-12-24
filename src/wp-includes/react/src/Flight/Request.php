@@ -45,12 +45,15 @@ final class Request {
 	private int $status           = self::OPENING;
 	private bool $is_working      = false;
 	private bool $flush_scheduled = false;
-	private bool $has_clients     = false;
 	private int $next_id          = 0;
 	private int $size             = 0;
 	private string $abort_id      = '';
 	private ?\Throwable $error    = null;
 	private ?\Closure $write      = null;
+	private ?\Closure $tags;
+
+	/** @var array<string, true> The modules of the client components. */
+	private array $clients = array();
 
 	/** The object that the current row is about, until the row has its content. */
 	private ?Obj $root = null;
@@ -81,8 +84,9 @@ final class Request {
 	private int $import_strings_size = 0;
 
 	/**
-	 * @param array{identifierPrefix?: string, cache?: \WeakMap, local?: \ArrayObject, onError?: \Closure(\Throwable): (?string)} $options
-	 *        `onError` returns what the browser can know about an error. With `local`, the rows are for a `Response` that has the same
+	 * @param array{identifierPrefix?: string, cache?: \WeakMap, local?: \ArrayObject, onError?: \Closure(\Throwable): (?string), tags?: \Closure(string): string} $options
+	 *        `onError` returns what the browser can know about an error. `tags` returns the HTML of scripts and styles that a client
+	 *        module needs, for a page that could be without them. With `local`, the rows are for a `Response` that has the same
 	 *        object. References are in it, and stay what they are.
 	 */
 	public function __construct( mixed $node, array $options = array() ) {
@@ -91,6 +95,7 @@ final class Request {
 		$this->hooks    = new Hooks( $options['identifierPrefix'] ?? '' );
 		$this->on_error = $options['onError'] ?? null;
 		$this->local    = $options['local'] ?? null;
+		$this->tags     = $options['tags'] ?? null;
 		$this->hints    = new HintRows(
 			function ( string $row ): void {
 				$this->hint_rows .= $row;
@@ -126,9 +131,9 @@ final class Request {
 		return ! $this->tasks;
 	}
 
-	/** Whether there is a client component, so that the browser has something to do. */
-	public function has_clients(): bool {
-		return $this->has_clients;
+	/** @return list<string> The modules of the client components. Without them, the browser has nothing to do. */
+	public function clients(): array {
+		return array_keys( $this->clients );
 	}
 
 	/** Why it stopped before the end. Errors of components are rows, and do not count. */
@@ -841,13 +846,21 @@ final class Request {
 		$key = "client $reference->module#$reference->export";
 		if ( ! isset( $this->shared[ $key ] ) ) {
 			$module = $this->import_string( $reference->module );
-			$files  = '[]';
+			$files  = '';
 			// This one is in the runtime. Without other components, the HTML does not need React.
 			if ( Interactivity::MODULE !== $reference->module ) {
-				$this->has_clients = true;
-				$files             = "[$module," . $this->import_string( Modules::client_url( $reference->module ) ) . ']';
+				$this->clients[ $reference->module ] = true;
+				$tags = $this->tags ? ( $this->tags )( $reference->module ) : '';
+				if ( '' !== $tags ) {
+					$files = $this->import_string( "tags:$reference->module" ) . ',' . $this->import_string( $tags ) . ',';
+				}
+				// The browser loads all of them at the same time.
+				foreach ( Modules::client_urls( $reference->module ) as $index => $url ) {
+					$url    = $this->import_string( $url );
+					$files .= ( $index ? ",$url" : $module ) . ",$url";
+				}
 			}
-			$row                  = "[$module,$files," . $this->import_string( $reference->export ) . ']';
+			$row                  = "[$module,[$files]," . $this->import_string( $reference->export ) . ']';
 			$this->shared[ $key ] = $this->next_id++;
 			$this->imports       .= dechex( $this->shared[ $key ] ) . ":I$row\n";
 		}

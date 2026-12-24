@@ -111,8 +111,19 @@ const number = ( value ) => {
 const indent = ( code ) => code.replace( /^(?=.)/gm, '\t' );
 
 class Compiler {
-	constructor( source, { name = 'module', jsxModules = [ 'react/jsx-runtime', 'react/jsx-dev-runtime' ] } = {} ) {
+	/**
+	 * @param {string} source
+	 * @param {Object} options
+	 * @param {string} options.name
+	 * @param {Object} options.links The compiled files that it imports, by the source of the import: the name of the `file`, and
+	 *                               its `exports`, which is `exported` of its compiler. Without them, the names are read when they are used.
+	 */
+	constructor( source, { name = 'module', jsxModules = [ 'react/jsx-runtime', 'react/jsx-dev-runtime' ], links = {} } = {} ) {
 		this.source = source;
+		this.links = links;
+		this.className = `Module_${ createHash( 'sha256' ).update( name ).update( source ).digest( 'hex' ).slice( 0, 16 ) }`;
+		/** How other files get the exports. */
+		this.exported = {};
 		this.name = name;
 		this.jsxModules = jsxModules;
 		this.usedNames = new Set( [ '_', ...Object.values( INTERNAL_NAMES ) ] );
@@ -147,7 +158,9 @@ class Compiler {
 		const hoisted = module.scope.functions.map( ( node ) => this.assignFunction( node ) ).join( '' );
 		const body = program.body.map( ( node ) => this.statement( node ) ).join( '' );
 		const exports = this.exports( program );
-		const className = `Module_${ createHash( 'sha256' ).update( this.name ).update( this.source ).digest( 'hex' ).slice( 0, 16 ) }`;
+		const { className } = this;
+		const imports = [ ...new Set( program.body.map( ( node ) => this.links[ node.source?.value ] ).filter( Boolean ) ) ].map( ( link ) => `${ this.load( link ) };
+` ).join( '' );
 		const statics = [ ...this.statics ].map( ( [ name, value ] ) => `public static $${ name } = ${ value };\n` ).join( '' );
 
 		return `<?php
@@ -158,7 +171,7 @@ namespace WordPress\\React\\Compiled;
 use WordPress\\React\\{Element, Modules};
 use WordPress\\React\\JS\\{Accessor, Arr, ArrayProto, AsyncGen, BigInt, Func, Gen, Json, MathApi, Nil, NumberProto, Obj, ObjectApi, Promise, Realm, RegExp, Rt, StringProto, Sym};
 
-final class ${ className } {
+${ imports && imports + '\n' }final class ${ className } {
 ${ indent( `${ statics }
 public static function init(): Obj {
 ${ indent( `${ hoisted }${ body }return new Obj( array( ${ exports } ) );` ) }
@@ -170,21 +183,56 @@ return ${ className }::init();
 `.replace( /[ \t]+$/gm, '' );
 	}
 
+	/** Returns the code that runs a linked file, if it did not run before. */
+	load( { file } ) {
+		return `Modules::load( __DIR__ . ${ quote( `/${ file }` ) } )`;
+	}
+
+	/** Returns the code for an export of another module. */
+	import( source, name ) {
+		const link = this.links[ source ];
+		const module = link ? this.load( link ) : `Modules::get( ${ quote( source ) } )`;
+		return name === '*' ? module : ( link?.exports?.[ name ].value ?? `${ module }->get( ${ quote( name ) } )` );
+	}
+
+	/** Returns what is known about an import from a linked file. */
+	linked( binding ) {
+		return binding?.kind === 'import' ? this.links[ binding.source ]?.exports?.[ binding.imported ] : null;
+	}
+
+	/** Lets other files use an export without looking it up. */
+	export( name, binding ) {
+		const outside = ( code ) => code?.replace( /^self::/, `${ this.className }::` );
+		const value = this.read( binding );
+		this.exported[ name ] = this.linked( binding ) ?? {
+			value: outside( value ),
+			method: outside( this.method( binding ) ),
+			type: binding.reassigned || binding.kind === 'class' ? 'unknown' : this.bindingType( binding ),
+			isLive: binding.reassigned,
+		};
+		return `${ quote( name ) } => ${ this.exported[ name ].isLive ? `new Accessor( new Func( static fn () => ${ value }, is_arrow: true ) )` : value }`;
+	}
+
 	exports( program ) {
 		const exports = [];
 		for ( const node of program.body ) {
 			if ( node.type === 'ExportDefaultDeclaration' ) {
+				this.exported.default = { value: `${ this.className }::$export_default` };
 				exports.push( `'default' => self::$export_default` );
 			} else if ( node.type === 'ExportNamedDeclaration' ) {
 				if ( node.declaration ) {
 					const ids = node.declaration.id ? [ node.declaration.id ] : node.declaration.declarations.flatMap( ( { id } ) => [ ...patternNames( id ) ] );
-					ids.forEach( ( id ) => exports.push( `${ quote( id.name ) } => ${ this.read( program.scope.find( id.name ) ) }` ) );
+					ids.forEach( ( id ) => exports.push( this.export( id.name, program.scope.find( id.name ) ) ) );
 				}
 				for ( const { local, exported } of node.specifiers ) {
-					const name = quote( exported.name ?? exported.value );
-					exports.push(
-						node.source ? `${ name } => Modules::get( ${ quote( node.source.value ) } )->get( ${ quote( local.name ?? local.value ) } )` : `${ name } => ${ this.read( local.binding ) }`
-					);
+					const name = exported.name ?? exported.value;
+					if ( node.source ) {
+						const value = this.import( node.source.value, local.name ?? local.value );
+						this.exported[ name ] = { value };
+						exports.push( `${ quote( name ) } => ${ value }` );
+					} else {
+						exports.push( this.export( name, local.binding ) );
+					}
 				}
 			} else if ( node.type === 'ExportAllDeclaration' ) {
 				this.fail( node, '`export *` has to be resolved by the bundler' );
@@ -234,10 +282,7 @@ return ${ className }::init();
 	/** Returns the code for the value of a variable. */
 	read( binding ) {
 		if ( binding.kind === 'import' ) {
-			if ( binding.imported === '*' ) {
-				return `Modules::get( ${ quote( binding.source ) } )`;
-			}
-			return `Modules::get( ${ quote( binding.source ) } )->get( ${ quote( binding.imported ) } )`;
+			return this.import( binding.source, binding.imported );
 		}
 		return this.variable( binding );
 	}
@@ -252,6 +297,12 @@ return ${ className }::init();
 			return null;
 		}
 		return ( node.method ??= this.unique( this.variableName( binding ), this.usedMethods, 'method' ) );
+	}
+
+	/** Returns the code for that method. */
+	method( binding ) {
+		const name = this.directMethod( binding );
+		return name ? `self::${ name }` : this.linked( binding )?.method;
 	}
 
 	// Types, as far as they are obvious: string, number, boolean, function, object, undefined, null, or unknown.
@@ -335,6 +386,9 @@ return ${ className }::init();
 	}
 
 	bindingType( binding ) {
+		if ( binding.kind === 'import' ) {
+			return this.linked( binding )?.type ?? 'unknown';
+		}
 		if ( binding.type ) {
 			return binding.type;
 		}
@@ -1027,9 +1081,9 @@ return ${ className }::init();
 
 		if ( callee.type === 'Identifier' ) {
 			const { binding } = callee;
-			const method = this.directMethod( binding );
+			const method = this.method( binding );
 			if ( method ) {
-				return `self::${ method }( ${ [ 'null', ...args ].join( ', ' ) } )`;
+				return `${ method }( ${ [ 'null', ...args ].join( ', ' ) } )`;
 			}
 			if ( binding && this.bindingType( binding ) === 'function' && ! binding.reassigned && binding.kind !== 'class' ) {
 				return `( ${ this.read( binding ) }->call )( ${ [ 'null', ...args ].join( ', ' ) } )`;
@@ -1340,7 +1394,7 @@ return ${ className }::init();
 				return `Rt::construct( ${ this.expression( node.callee ) }${ node.arguments.length ? `, array( ${ this.args( node.arguments ).join( ', ' ) } )` : '' } )`;
 
 			case 'ImportExpression':
-				return `Modules::import( ${ this.expression( node.source ) } )`;
+				return this.links[ node.source.value ] ? `Modules::import( static fn (): Obj => ${ this.load( this.links[ node.source.value ] ) } )` : `Modules::import( ${ this.expression( node.source ) } )`;
 
 			case 'UnaryExpression':
 				return this.unary( node );
@@ -1453,4 +1507,30 @@ return ${ className }::init();
 	}
 }
 
-module.exports = { Compiler, Unsupported };
+/**
+ * Compiles the files of a bundle that import each other.
+ *
+ * Those that others import come first, so that they can use the exports without looking them up.
+ *
+ * @param {Array}  files What rolldown generated.
+ * @param {string} name  What makes the names of the classes different from those of other bundles.
+ * @return {Object[]} The name and the code of each PHP file.
+ */
+function compileFiles( files, name ) {
+	const links = Object.fromEntries( files.map( ( { fileName } ) => [ `./${ fileName }`, { file: fileName.replace( /js$/, 'php' ) } ] ) );
+	const results = new Map();
+	const compile = ( { fileName, code, imports } ) => {
+		const link = links[ `./${ fileName }` ];
+		if ( ! results.has( link ) ) {
+			results.set( link, null );
+			files.filter( ( other ) => imports.includes( other.fileName ) ).forEach( compile );
+			const compiler = new Compiler( code, { name: `${ name }/${ fileName }`, links } );
+			results.set( link, { file: link.file, code: compiler.compile() } );
+			link.exports = compiler.exported;
+		}
+	};
+	files.forEach( compile );
+	return [ ...results.values() ];
+}
+
+module.exports = { Compiler, Unsupported, compileFiles };

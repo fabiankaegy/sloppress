@@ -90,12 +90,14 @@ Add an entry with the intent, the files, and the tests that prove it works.
 PHP 8.4 renders React 19 components to HTML that React hydrates, and runs React Server Components and server functions. There is no Node.js on the server: a build step compiles the JavaScript of components to PHP. How to use it is in `tools/slopfork/react/README.md`.
 
 - **Output:** The HTML and the rows of server components are the same as those of React, byte for byte, because React in the browser reads both. When React changes in a sync, `npm run test:react` shows what is different. Change the PHP, not the expectations.
-- **Renderer:** `src/wp-includes/react/` knows nothing about WordPress, apart from `Page.php` and `Api/I18n.php`. `Server/` makes HTML ("Fizz" in React), `Flight/` has server components, and `JS/` is the runtime for compiled code.
+- **Renderer:** `src/wp-includes/react/` knows nothing about WordPress, apart from `Page.php`, `Api/I18n.php` and `Api/Date.php`. `Server/` makes HTML ("Fizz" in React), `Flight/` has server components, and `JS/` is the runtime for compiled code.
 - **WordPress Playground:** Its PHP cannot use fibers. `Promise::async()` works without them there, but async components finish one after the other, so nothing streams. Compare speed and streaming only in native PHP.
 - **WordPress:** `src/wp-includes/react.php` has the public functions. It loads in `src/wp-settings.php`. On older versions of PHP it does nothing.
 - **Styles:** Packages such as `@wordpress/ui` add their styles when their JavaScript runs. `Page.php` puts them in the page as styles of WordPress. `data-wp-hash`, which `class-wp-styles.php` prints, tells `@wordpress/style-runtime` that they are there. The router needs that too, because it turns off all styles that the next page does not have.
 - **Build:** `tools/slopfork/react/`. `npm run build:dev` also builds the script `wp-react-server`, with the task `build:react-server` in `Gruntfile.js`. Update `react-server-dom-webpack` together with React.
-- **CI:** Uses PHP 8.4.
+- **Parts:** Each client module is a file in PHP and in the browser, so that a page does not start code that it does not use. `index.php` of a build says what each one needs. Starting the code can take longer than rendering, so measure both, with OPcache.
+- **`@wordpress/date`:** `Api/Date.php` replaces it on the server, because Moment.js with all time zones is slow to start. It has to write the same as the package. `tests/react/language/date.mjs` compares them.
+- **CI:** Uses PHP 8.4. Run the tests with that version too, because newer ones have functions that it does not.
 - **JavaScript:** `JS/` follows the specification, because libraries depend on details such as property descriptors and iterators. `tests/react/test262.mjs` runs the official tests of the language and shows what is missing. Compare its numbers before and after a change to `JS/` or the compiler.
 - **Languages:** `JS/Intl/` has all of `Intl`, with the ICU data of PHP's intl extension. The text has to be the same as in browsers, so compare with Chromium and not only with Node.js. `English.php` is for servers without the extension.
 - **Bytes:** An `ArrayBuffer` is a string of PHP in `JS/Buffer.php`, and typed arrays read it with `unpack()`. A page can only have text, so rows with bytes are in it as Base64.

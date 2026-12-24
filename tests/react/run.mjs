@@ -1,7 +1,7 @@
 /**
  * Compares the React server renderer in PHP with React itself.
  *
- *     npm run test:react [-- language fizz flight reply]
+ *     npm run test:react [-- language modules fizz flight reply]
  *
  * The same code runs in Node.js with the packages of React, and as PHP that the compiler makes of it.
  * Delays in the cases are five times as long, so that a busy computer does not change their order.
@@ -16,8 +16,8 @@ import { fileURLToPath } from 'node:url';
 import { rolldown } from '../../gutenberg/packages/wp-build/node_modules/rolldown/dist/index.mjs';
 
 const require = createRequire( import.meta.url );
-const { phpModules } = require( '../../tools/slopfork/react/build.js' );
-const { Compiler } = require( '../../tools/slopfork/react/compiler.js' );
+const { build: buildApp, externalModules } = require( '../../tools/slopfork/react/build.js' );
+const { Compiler, compileFiles } = require( '../../tools/slopfork/react/compiler.js' );
 const here = path.dirname( fileURLToPath( import.meta.url ) );
 const out = path.join( here, 'out' );
 const only = new RegExp( process.env.ONLY ?? '' );
@@ -84,7 +84,7 @@ function read( output ) {
 async function build( file ) {
 	const bundle = await rolldown( {
 		input: path.join( here, file ),
-		plugins: [ phpModules( ( id ) => /^(react|react-dom)($|\/)|^@wordpress\/react-server$/.test( id ) ) ],
+		plugins: [ externalModules( ( id ) => /^(react|react-dom)($|\/)|^@wordpress\/(date|react-server)$/.test( id ) ) ],
 		platform: 'neutral',
 		transform: { jsx: { runtime: 'automatic' }, define: { 'process.env.NODE_ENV': '"production"' } },
 		logLevel: 'silent',
@@ -93,9 +93,21 @@ async function build( file ) {
 	const code = output[ 0 ].code;
 	const name = file.replace( /\.\w+$/, '' ).replace( '/', '-' );
 	const files = { js: path.join( out, `${ name }.mjs` ), php: path.join( out, `${ name }.php` ), name };
-	fs.writeFileSync( files.js, code.replace( '"@wordpress/react-server"', '"../hosts/react-server.mjs"' ) );
+	fs.writeFileSync( files.js, code.replace( '"@wordpress/react-server"', '"../hosts/react-server.mjs"' ).replace( '"@wordpress/date"', '"./packages/date.mjs"' ) );
 	fs.writeFileSync( files.php, new Compiler( code, { name } ).compile() );
 	return files;
+}
+
+/** Bundles the packages of WordPress that PHP has its own version of. */
+async function buildPackages() {
+	const source = ( name ) => path.join( here, '../../gutenberg/packages', name, 'src/index.ts' );
+	const bundle = await rolldown( {
+		input: { date: source( 'date' ) },
+		plugins: [ { name: 'packages', resolveId: ( id ) => ( id.startsWith( '@wordpress/' ) ? source( id.slice( 11 ) ) : null ) } ],
+		platform: 'node',
+		logLevel: 'silent',
+	} );
+	await bundle.write( { format: 'esm', dir: path.join( out, 'packages' ), entryFileNames: '[name].mjs' } );
 }
 
 const fixtures = ( directory ) =>
@@ -115,6 +127,19 @@ const suites = {
 				expected.split( '\n' ).forEach( ( line, index ) => compare( `${ file } line ${ index + 1 }`, line, lines[ index ] ) );
 			} )
 		);
+	},
+
+	/** What several files print that import each other. */
+	async modules() {
+		const bundle = await rolldown( { input: { first: path.join( here, 'modules/first.mjs' ), second: path.join( here, 'modules/second.mjs' ) }, preserveEntrySignatures: 'strict', platform: 'neutral', logLevel: 'silent' } );
+		const { output } = await bundle.write( { format: 'esm', dir: path.join( out, 'modules' ), entryFileNames: '[name].js' } );
+		fs.writeFileSync( path.join( out, 'modules/package.json' ), '{"type":"module"}' );
+		compileFiles( output, 'modules' ).forEach( ( { file, code } ) => fs.writeFileSync( path.join( out, 'modules', file ), code ) );
+		for ( const name of [ 'first', 'second' ] ) {
+			const file = path.join( out, 'modules', name );
+			const [ expected, actual ] = await Promise.all( [ run( [ process.execPath ], `${ file }.js` ), phpHost( 'language.php', `${ file }.php` ) ] );
+			compare( `modules/${ name }`, expected, actual );
+		}
 	},
 
 	/** The HTML of components, all at once and as a stream, and their errors. */
@@ -166,6 +191,25 @@ const suites = {
 		);
 	},
 
+	/** What a build says that each client module needs. */
+	async build() {
+		const needs = async ( entry ) => {
+			const directory = path.join( out, `build-${ entry }` );
+			await buildApp( { entry: path.join( here, `build/${ entry }.jsx` ), out: directory, name: `test/${ entry }` } );
+			const app = JSON.parse( await run( php, path.join( here, 'hosts/manifest.php' ), directory ) );
+			const clients = Object.entries( app.clients ).map( ( [ id, { scripts, styles, texts } ] ) => [ id.split( '/' ).pop(), { scripts, styles, texts: texts.map( ( index ) => app.texts[ index ][ 1 ] ) } ] );
+			const css = app.style ? fs.readFileSync( path.join( directory, app.style ), 'utf8' ) : '';
+			return { styles: app.styles, css, ...Object.fromEntries( clients ) };
+		};
+		const button = { scripts: [ 'wp-components' ], styles: [ 'wp-components' ], texts: [] };
+		const counter = { scripts: [ 'react', 'react-jsx-runtime', 'wp-i18n' ], styles: [], texts: [ 'Add', 'Later' ] };
+		const [ separate, returned, styled ] = await Promise.all( [ needs( 'separate' ), needs( 'returned' ), needs( 'styled' ) ] );
+		compare( 'build/separate', JSON.stringify( { styles: [], css: '', button, counter } ), JSON.stringify( separate ) );
+		compare( 'build/returned', JSON.stringify( { styles: [], css: '', counter } ), JSON.stringify( returned ) );
+		// WordPress does not have the styles of this package.
+		compare( 'build/styled', 'true', String( styled.css.includes( '.interface-' ) && ! styled.styled.styles.includes( 'wp-interface' ) ) );
+	},
+
 	/** The arguments of server functions, and what PHP has to refuse. */
 	async reply() {
 		const file = path.join( out, 'reply.json' );
@@ -185,6 +229,7 @@ const suites = {
 const names = process.argv.slice( 2 );
 fs.rmSync( out, { recursive: true, force: true } );
 fs.mkdirSync( out );
+await buildPackages();
 await Promise.all( Object.keys( suites ).map( ( name ) => ( names.length && ! names.includes( name ) ? null : suites[ name ]() ) ) );
 
 console.log( problems.slice( 0, 20 ).join( '\n\n' ) );

@@ -137,8 +137,8 @@ final class App {
 	 *
 	 * @param mixed $node
 	 * @param array $options The options of `Server\Request`, and `timeout`, a number of seconds.
-	 * @return array{html: string, head: ?string, rows: ?string} `head` is only separate with the option `separateHead`. Without
-	 *                                                           client components there are no rows, because the browser has nothing to do.
+	 * @return array{html: string, head: ?string, rows: ?string, clients: list<string>} `head` is only separate with the option `separateHead`.
+	 *                       `clients` are the modules of the client components. Without them there are no rows, because the browser has nothing to do.
 	 * @throws \Throwable If something throws outside of a `<Suspense>`.
 	 */
 	public static function render( mixed $node, array $options = array() ): array {
@@ -154,10 +154,12 @@ final class App {
 			}
 		);
 		Loop::run( static fn (): bool => $app->html->is_closed() );
+		$clients = $app->flight->clients();
 		return array(
-			'html' => $html,
-			'head' => $app->html->separate_head,
-			'rows' => $app->flight->has_clients() ? $app->rows : null,
+			'html'    => $html,
+			'head'    => $app->html->separate_head,
+			'rows'    => $clients ? $app->rows : null,
+			'clients' => $clients,
 		);
 	}
 
@@ -183,10 +185,9 @@ final class App {
 		$first = true;
 		$app->html->flow(
 			static function ( string $html ) use ( $app, $write, $options, &$first ): void {
-				$end = '';
-				if ( str_ends_with( $html, self::END ) ) {
+				$is_end = str_ends_with( $html, self::END );
+				if ( $is_end ) {
 					$html = substr( $html, 0, -strlen( self::END ) );
-					$end  = ( $options['footer'] ?? strval( ... ) )( '' ) . self::END;
 				}
 				if ( $first && isset( $options['head'] ) ) {
 					$html = substr_replace( $html, $options['head'](), (int) strpos( $html, '</head>' ), 0 );
@@ -196,7 +197,7 @@ final class App {
 					$html .= $options['scripts']();
 				}
 				$first = false;
-				$write( $html . $end );
+				$write( $is_end ? $html . ( $options['footer'] ?? strval( ... ) )( '' ) . self::END : $html );
 			}
 		);
 		$app->run( static fn (): bool => $app->html->is_closed() || null !== $app->html->error(), $deadline );

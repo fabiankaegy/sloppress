@@ -32,11 +32,15 @@ final class I18n {
 	/**
 	 * Returns a script with the translations that client components need.
 	 *
-	 * @param array<string, list<array{0: string, 1: string, 2: string}>> $texts By text domain: the text, its plural and its context.
+	 * @param list<array{0: string, 1: string, 2: string, 3: string}> $texts The text domain, the text, its plural and its context.
 	 */
 	public static function script( array $texts ): string {
-		$script = '';
-		foreach ( $texts as $domain => $items ) {
+		$script  = '';
+		$domains = array();
+		foreach ( $texts as [ $domain, $single, $plural, $context ] ) {
+			$domains[ $domain ][] = array( $single, $plural, $context );
+		}
+		foreach ( $domains as $domain => $items ) {
 			get_translations_for_domain( $domain ); // Loads the file.
 			$controller = \WP_Translation_Controller::get_instance();
 			$entries    = $controller->get_entries( $domain );

@@ -155,8 +155,14 @@ test.describe( 'React on the server', () => {
 		// The server renders the blocks again, and what happened in the browser stays.
 		const like = page.getByRole( 'button', { name: '♥' } );
 		await expect( like ).toHaveText( '♥ 0 likes' );
+		// What a component needs that only the server function returns comes with it.
+		expect( await page.evaluate( () => Boolean( window.wp.components ) ) ).toBe( false );
 		await like.click();
 		await expect( like ).toHaveText( '♥ 1 like' );
+		const message = page.locator( '.components-snackbar' ).filter( { hasText: 'Thank you' } );
+		await expect( message ).toHaveCSS( 'cursor', 'pointer' );
+		await message.click();
+		await expect( message ).toBeHidden();
 		await expect( panels.nth( 1 ) ).toBeVisible();
 		await page.getByRole( 'tab', { name: 'One' } ).click();
 		await expect( details ).toHaveAttribute( 'open' );

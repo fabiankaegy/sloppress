@@ -35,7 +35,13 @@ import styles from './card.module.css';
 const Card = ( { children } ) => <section className={ styles.card }>{ children }</section>;
 ```
 
-Components of `@wordpress/ui`, `@wordpress/components` and other packages bring their styles with them. They are in the page before the first paint, and only in pages that use the app.
+Components of `@wordpress/ui`, `@wordpress/components` and other packages bring their styles with them. They are in the page before the first paint, and only in pages that use the app. Packages whose styles WordPress does not have, such as `@wordpress/dataviews`, add them to the stylesheet of the app.
+
+### What a page loads
+
+Each file with `'use client'` that a server component imports is a part of its own, in PHP and in the browser. A page only loads the parts that are on it, with the scripts, styles and translations that these need, so a build can have many components. `import()` splits a part further: PHP and the browser load that code when it runs.
+
+When a server function returns a component that is not on the page yet, what it needs comes with it. The CSS files of an app are always one stylesheet, and an app that renders the whole document loads all parts, because most of it is not rendered when the browser starts.
 
 ## Render blocks
 
@@ -252,6 +258,8 @@ export default function Event( { date } ) {
 }
 ```
 
+`dateI18n()` and the other functions of `@wordpress/date` use the language and time zone of the site in both places, so a client component can call them directly.
+
 The data comes from the ICU library of PHP. Browsers have their own version of it, so some texts can still be different, mostly in rare languages or when the ICU of the server is old. Put `suppressHydrationWarning` on the element if that happens.
 
 ## Limits
@@ -269,7 +277,7 @@ The data comes from the ICU library of PHP. Browsers have their own version of i
 | File | Purpose |
 | --- | --- |
 | `build.js` | Bundles an app three times, for server components, for the HTML of client components, and for the browser. |
-| `compiler.js`, `scope.js` | Compile JavaScript to PHP. |
+| `compiler.js`, `scope.js` | Compile JavaScript to PHP, one class for each file. |
 | `actions.js` | Moves functions with `'use server'` out of components. |
 | `runtime.js`, `island.js` | Continue in the browser, between two comments in the page. `build-runtime.js` builds them as `wp-react-server`. |
 | `interactivity.js` | Runs the directives of the Interactivity API on elements that React renders. |

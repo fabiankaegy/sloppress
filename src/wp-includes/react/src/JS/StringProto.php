@@ -306,7 +306,7 @@ final class StringProto extends Builtin {
 			return $result[0];
 		}
 		$self = Rt::str( $self );
-		return Rt::invoke( new RegExp( null === $pattern ? '' : Rt::str( $pattern ) ), Sym::wellKnown( 'match' ), $self );
+		return Rt::invoke( RegExp::parse( null === $pattern ? '' : Rt::str( $pattern ) ), Sym::wellKnown( 'match' ), $self );
 	}
 
 	public static function matchAll( mixed $self, mixed $pattern = null ): mixed {
@@ -317,7 +317,7 @@ final class StringProto extends Builtin {
 			return $result[0];
 		}
 		$self = Rt::str( $self );
-		return Rt::invoke( new RegExp( null === $pattern ? '' : Rt::str( $pattern ), 'g' ), Sym::wellKnown( 'matchAll' ), $self );
+		return Rt::invoke( RegExp::parse( null === $pattern ? '' : Rt::str( $pattern ), 'g' ), Sym::wellKnown( 'matchAll' ), $self );
 	}
 
 	public static function search( mixed $self, mixed $pattern = null ): mixed {
@@ -327,7 +327,7 @@ final class StringProto extends Builtin {
 			return $result[0];
 		}
 		$self = Rt::str( $self );
-		return Rt::invoke( new RegExp( null === $pattern ? '' : Rt::str( $pattern ) ), Sym::wellKnown( 'search' ), $self );
+		return Rt::invoke( RegExp::parse( null === $pattern ? '' : Rt::str( $pattern ) ), Sym::wellKnown( 'search' ), $self );
 	}
 
 	public static function normalize( mixed $self, mixed $form = null ): string {

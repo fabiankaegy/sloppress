@@ -349,7 +349,7 @@ final class RegExpProto extends Builtin {
 			$source = $pattern;
 		}
 		$proto = Rt::targetPrototype( $target, 'RegExp' );
-		return new RegExp( null === $source ? '' : Rt::str( $source ), null === $flags ? '' : Rt::str( $flags ), $proto );
+		return RegExp::parse( null === $source ? '' : Rt::str( $source ), null === $flags ? '' : Rt::str( $flags ), $proto );
 	}
 
 	public static function isRegExp( mixed $value ): bool {

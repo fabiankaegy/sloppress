@@ -9,7 +9,7 @@ use WordPress\React\Server\Request;
 
 require __DIR__ . '/host.php';
 
-Modules::register_client( '/clients.js', $argv[1], 'https://example.test/clients.js' );
+Modules::register_client( '/clients.js', $argv[1], array( 'https://example.test/clients.js' ) );
 
 function error_digest( Throwable $error ): ?string {
 	$value = Rt::caught( $error );

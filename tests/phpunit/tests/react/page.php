@@ -32,6 +32,20 @@ class Tests_React_Page extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_register_react_app
+	 *
+	 * @expectedIncorrectUsage wp_register_react_app
+	 */
+	public function test_register_refuses_apps_of_another_version() {
+		$path = get_temp_dir() . 'old-app';
+		wp_mkdir_p( $path );
+		file_put_contents( "$path/index.php", "<?php return array( 'name' => 'test/old' );" );
+		$this->assertFalse( wp_register_react_app( $path ) );
+		unlink( "$path/index.php" );
+		rmdir( $path );
+	}
+
+	/**
 	 * @covers ::wp_render_react_app
 	 */
 	public function test_app_without_client_components_needs_no_script() {
@@ -56,11 +70,14 @@ class Tests_React_Page extends WP_UnitTestCase {
 		$this->assertTrue( wp_script_is( 'wp-i18n' ) );
 
 		$footer = get_echo( array( 'WordPress\React\Page', 'print_footer' ) );
-		$this->assertSame( 1, preg_match( '~<link rel="modulepreload" href="[^"]*/assets/counter.js"/><script id="wp-react-data" type="application/json">(.*)</script>~s', $footer, $data ), $footer );
+		$this->assertSame( 1, preg_match( '~<link rel="modulepreload" href="[^"]*/assets/counter.js"/><link rel="modulepreload" href="[^"]*/assets/shared.js"/><script id="wp-react-data" type="application/json">(.*)</script>~s', $footer, $data ), $footer );
 		$data = json_decode( $data[1], true );
 		$rows = $data['islands'][ $matches[1] ]['rows'];
 		$this->assertSame( 'http://' . $_SERVER['HTTP_HOST'] . $_SERVER['REQUEST_URI'], $data['url'] );
 		$this->assertSame( array(), array_diff( array( 'wp-react-server', 'react', 'react-dom', 'wp-i18n', 'wp-hooks' ), $data['scripts'] ), 'The browser can need scripts that others depend on.' );
+		$this->assertFalse( wp_script_is( 'wp-components' ), 'Only a component that is not on the page needs this script.' );
+		$this->assertFalse( wp_style_is( 'wp-components' ) );
+		$this->assertNotContains( 'wp-components', $data['scripts'] );
 		$this->assertStringContainsString( '/assets/counter.js', $rows );
 		$this->assertStringContainsString( '{"count":3}', $rows );
 	}
@@ -148,7 +165,7 @@ class Tests_React_Page extends WP_UnitTestCase {
 	 */
 	public function test_document_has_the_output_of_wordpress() {
 		add_action( 'wp_head', static fn () => print( '<meta name="test">' ) );
-		add_action( 'wp_footer', static fn () => print( '<i>footer</i>' ) );
+		add_action( 'wp_footer', static fn () => print( did_action( 'wp_head' ) ? '<i>footer</i>' : '' ) );
 		ob_start();
 		// This runs in the middle of other output, so the headers are not relevant.
 		@wp_stream_react_app(
@@ -164,7 +181,7 @@ class Tests_React_Page extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '~<meta name="test">.*</head><body><p>Whole page</p><button>1 times</button>~s', $html );
 		$this->assertStringContainsString( 'window.__wpReactApp={"prefix":', $html );
 		$this->assertTrue( wp_interactivity_config( 'core/router' )['clientNavigationDisabled'] );
-		$this->assertMatchesRegularExpression( '~js/dist/react-server(\.min)?\.js~', $html );
+		$this->assertMatchesRegularExpression( '~js/dist/i18n(\.min)?\.js.*js/dist/react-server(\.min)?\.js~s', $html, 'Components can start as soon as React runs.' );
 		$this->assertMatchesRegularExpression( '~<i>footer</i>.*</body></html>$~s', $html );
 		$this->assertSame( 1, substr_count( $html, '<head>' ) );
 	}
@@ -205,7 +222,7 @@ class Tests_React_Page extends WP_UnitTestCase {
 	 * @covers WordPress\React\Api\I18n::script
 	 */
 	public function test_browser_gets_the_translations_of_client_components() {
-		$texts = array( 'internationalized-plugin' => array( array( 'This is a dummy plugin', '', '' ), array( 'Missing', '', '' ) ) );
+		$texts = array( array( 'internationalized-plugin', 'This is a dummy plugin', '', '' ), array( 'internationalized-plugin', 'Missing', '', '' ) );
 		$this->assertSame( '', WordPress\React\Api\I18n::script( $texts ) );
 
 		switch_to_locale( 'de_DE' );

@@ -30,7 +30,7 @@ if ( wp_supports_react_server() ) {
  * That includes blocks that someone else registers, before or after this.
  *
  * @param string $path The directory with the built files.
- * @return string|false The name of the app, or false if the server cannot render React.
+ * @return string|false The name of the app, or false if the server cannot render React, or if the app has to be built again.
  */
 function wp_register_react_app( $path ) {
 	return wp_supports_react_server() ? WordPress\React\Page::register( $path ) : false;

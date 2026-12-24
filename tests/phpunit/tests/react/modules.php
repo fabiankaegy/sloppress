@@ -1,0 +1,77 @@
+<?php
+
+use WordPress\React\Api\Date;
+use WordPress\React\JS\DateObj;
+use WordPress\React\Modules;
+use WordPress\React\Page;
+
+/**
+ * Tests the modules that compiled code can import.
+ *
+ * @package WordPress
+ * @subpackage React
+ *
+ * @group react
+ *
+ * @requires PHP 8.4
+ */
+class Tests_React_Modules extends WP_UnitTestCase {
+
+	public function set_up() {
+		parent::set_up();
+		$GLOBALS['wp_scripts'] = null;
+	}
+
+	public function tear_down() {
+		$GLOBALS['wp_scripts'] = null;
+		parent::tear_down();
+		Page::init();
+	}
+
+	/**
+	 * PHP cannot declare the class of a file twice, so the second component has to get the same error.
+	 *
+	 * @covers WordPress\React\Modules::load
+	 */
+	public function test_a_file_that_fails_can_be_loaded_again() {
+		for ( $count = 0; $count < 2; $count++ ) {
+			try {
+				Modules::load( DIR_TESTDATA . '/react/fails.php' );
+				$this->fail( 'There is no error.' );
+			} catch ( RuntimeException $error ) {
+				$this->assertSame( 'Cannot start.', $error->getMessage() );
+			}
+		}
+	}
+
+	/**
+	 * @covers WordPress\React\Api\Date
+	 */
+	public function test_dates_have_the_time_zone_and_the_language_of_the_site() {
+		update_option( 'timezone_string', 'Asia/Tokyo' );
+		update_option( 'date_format', 'j. F Y' );
+		Page::init();
+		$locale                            = $GLOBALS['wp_locale'];
+		$GLOBALS['wp_locale']              = clone $locale;
+		$GLOBALS['wp_locale']->weekday[2]  = 'Dienstag';
+		$GLOBALS['wp_locale']->month['03'] = 'März';
+		wp_scripts();
+		$GLOBALS['wp_locale'] = $locale;
+
+		$time = new DateObj( 1709629629045 );
+		$this->assertSame( 'Dienstag, 5. März 2024, 18:07', Date::dateI18n( null, 'l, j. F Y, H:i', $time ) );
+		$this->assertSame( 'Tuesday, 5. March 2024, 18:07', Date::date( null, 'l, j. F Y, H:i', $time ) );
+		$this->assertSame( '09:07', Date::gmdate( null, 'H:i', $time ) );
+		$this->assertSame( 'j. F Y', Date::getSettings()->get( 'formats' )->get( 'date' ) );
+	}
+
+	/**
+	 * @covers WordPress\React\Api\Date
+	 */
+	public function test_dates_use_the_offset_of_the_site() {
+		update_option( 'timezone_string', '' );
+		update_option( 'gmt_offset', 5.5 );
+		Page::init();
+		$this->assertSame( '14:37 +05:30', Date::dateI18n( null, 'H:i P', new DateObj( 1709629629045 ) ) );
+	}
+}
