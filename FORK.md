@@ -125,3 +125,23 @@ The author of a synced pattern decides what an instance may change, beyond its c
 **JavaScript:** `block-library/src/block/instance.ts` does the same as the PHP, and turns changes in the editor into slots. `instance-controls.tsx` has the controls of an instance, and `shared-options.ts` finds the ones that a slot sets. `block-editor/src/store/pattern-slots.ts` reads the format of slots for all packages, and decides which blocks are open and how many a slot can have. The reducer and the selectors use it, and `canInsertBlockType()` has a third argument for the number of blocks. `blocks/src/api/parser/serialize-slots.ts` reads the inner blocks of an instance into its `slots` attribute. `use-block-sync.ts` keeps the client IDs of blocks that are the same after an undo, so that the caret stays.
 
 **Tests:** `tests/phpunit/tests/blocks/patternInstances.php`, `tests/e2e/specs/pattern-options-slots.test.js`, `block-library/src/block/test/instance.jsdom.test.ts`, `block-editor/src/store/test/pattern-slots.jsdom.test.ts`, and the `core__block__slots` and `core__slot` fixtures.
+
+### Pattern library
+
+Patterns look the same everywhere: a card with the whole preview, and its title and controls in a footer.
+
+- Previews keep their own height, and very tall ones are cut off. A card never moves or grows while someone looks at it: its height is known before the preview loads, from the last time in this browser, or estimated from its blocks. When the estimate was wrong, the preview is cut off or centered until the list is opened again. For the same reason, the list waits until all patterns are there. Only components (synced patterns) have a mark. Colors of a component, and those that a slot shares, can be picked on its card. They are stored on the instance when it is inserted.
+- The patterns tab of the inserter is one panel: search, then all, favorites, components, pages, or sections, in groups. It does not open a second column.
+- There is one component for the cards. Search results in the Blocks tab, the quick inserter, the designs of a Query Loop, and lists of templates use it too, so `BlockPatternsList` is only a thin layer on top.
+- In the modal, a click selects, so several patterns can be inserted at once. A pattern can be opened at its real size, for desktop and mobile, with all of its options, what its slots accept, where it is from, and the blocks it is made of. Patterns of themes have `theme` as their `source` for that.
+- Favorites belong to the user, and are marked with a heart that only shows up on the current card. They are names of patterns in the `favoritePatterns` preference of the `core` scope. Names of patterns that are missing stay there, since a theme or plugin can come back.
+- Speed is part of the design. A card only renders again when its own size changes, and the patterns endpoint has the content of synced patterns (`synced_content`), so that they need no requests of their own.
+- A `listbox` cannot contain buttons, so the controls of the cards are next to it. Only those of the current card are tab stops. The arrow keys follow the columns.
+
+When upstream changes a file that is removed here, look whether the new files need the same change. The removed files are `block-patterns-explorer/`, `category-tabs/`, `mobile-tab-navigation.tsx`, `hooks/use-patterns-paging.ts`, and most of `block-patterns-tab/`, all in `block-editor/src/components/inserter/`, and `block-patterns-paging/` next to it.
+
+**PHP:** The source in `src/wp-includes/block-patterns.php`, and `synced_content` in `class-wp-rest-block-patterns-controller.php`.
+
+**JavaScript:** `block-editor/src/components/pattern-library/` has the grid, the tab, the modal, and the preview. `thumbnail.tsx` keeps the height of a card, and `estimate.ts` guesses it. `inserter/menu.tsx` uses them. The block editor cannot import from the packages above it, so `editor/src/components/provider/use-block-editor-settings.ts` passes in two private settings: `block-library/src/block/pattern-options-control.tsx` for the options, and `pattern-preferences.ts` for the favorites. `getBlockPatterns` in `core-data` stores the content of synced patterns.
+
+**Tests:** `tests/e2e/specs/pattern-library.test.js`, everything in `block-editor/src/components/pattern-library/test/`, and `editor/src/components/provider/test/pattern-preferences.jsdom.test.ts`.

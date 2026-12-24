@@ -119,7 +119,6 @@ export default function ChangeDesign( { clientId }: { clientId: string } ) {
 					<BlockPatternsList
 						blockPatterns={ sameCategoryPatternsWithSingleWrapper }
 						onClickPattern={ onClickPattern }
-						showTitlesAsTooltip
 					/>
 				</DropdownContentWrapper>
 			) }

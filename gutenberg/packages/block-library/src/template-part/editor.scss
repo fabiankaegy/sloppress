@@ -5,19 +5,6 @@
 
 .block-editor-template-part__selection-modal {
 	z-index: z-index(".block-editor-template-part__selection-modal");
-
-	.block-editor-block-patterns-list {
-		column-count: 2;
-		column-gap: $grid-unit-30;
-
-		@include break-wide() {
-			column-count: 3;
-		}
-
-		.block-editor-block-patterns-list__list-item {
-			break-inside: avoid-column;
-		}
-	}
 }
 
 .block-library-template-part__selection-search {

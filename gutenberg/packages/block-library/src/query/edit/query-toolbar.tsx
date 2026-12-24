@@ -46,7 +46,6 @@ function PatternPicker( {
 							clientId={ clientId }
 							attributes={ attributes }
 							showSearch={ false }
-							showTitlesAsTooltip
 						/>
 					) }
 				/>

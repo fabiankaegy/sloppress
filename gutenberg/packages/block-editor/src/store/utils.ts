@@ -84,6 +84,7 @@ export function mapUserPattern(
 		} ),
 		content: userPattern.content?.raw,
 		syncStatus: userPattern.wp_pattern_sync_status,
+		modified: userPattern.modified,
 		isCurrentUserPattern:
 			!! currentUserId && userPattern.author === currentUserId,
 	};

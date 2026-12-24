@@ -39,26 +39,12 @@ export const Default: StoryObj< typeof meta > = {
 		blockPatterns: patterns,
 		isDraggable: false,
 		label: 'Block patterns story',
-		showTitlesAsTooltip: false,
 		onClickPattern: fn(),
-		onHover: fn(),
 	},
 	argTypes: {
 		blockPatterns: { description: 'The patterns to render.' },
 		onClickPattern: { type: 'function' },
-		onHover: { type: 'function' },
-		showTitlesAsTooltip: {
-			description:
-				'Whether to render the title of each pattern as a tooltip. If enabled',
-		},
-		orientation: {
-			description: 'Orientation for the underlying composite widget.',
-			table: {
-				defaultValue: { summary: 'both' },
-				type: { summary: 'string' },
-			},
-		},
-		category: { description: 'The currently selected pattern category.' },
+		minColumnWidth: { description: 'The narrowest that a column gets.' },
 		isDraggable: {
 			description: 'Whether the pattern list item should be draggable.',
 		},
