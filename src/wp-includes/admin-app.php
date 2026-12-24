@@ -389,6 +389,21 @@ function wp_admin_app_hide_preview_toolbar( $show ) {
 add_filter( 'show_admin_bar', 'wp_admin_app_hide_preview_toolbar' );
 
 /**
+ * Turns off the view transitions of the theme in the previews of posts.
+ *
+ * The next post replaces the last one at once. Chromium also crashes when pages in a
+ * frame follow each other quickly with view transitions.
+ */
+function wp_admin_app_stop_preview_transitions() {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads.
+	if ( ! empty( $_GET['wp_site_preview'] ) ) {
+		echo "<style>@view-transition { navigation: none; }</style>\n";
+	}
+}
+// The last rule counts, so this comes after the styles of the theme.
+add_action( 'wp_head', 'wp_admin_app_stop_preview_transitions', PHP_INT_MAX );
+
+/**
  * Registers the React apps of the admin.
  */
 function wp_admin_app_register() {
