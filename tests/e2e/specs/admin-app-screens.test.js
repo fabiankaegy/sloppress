@@ -457,6 +457,102 @@ test.describe( 'Screens in the admin app', () => {
 		}
 	} );
 
+	test( 'turns plugins on and off, and lets one ask first', async ( {
+		page,
+		admin,
+		muPlugin,
+		requestUtils,
+	} ) => {
+		const name = 'e2e_admin_app_plugins';
+		await page
+			.context()
+			.addCookies( [
+				{ name, value: '1', url: test.info().project.use.baseURL },
+			] );
+		// Like the plugins that ask why. Hello Dolly prints a line when it is on.
+		await muPlugin.write(
+			`${ name }.php`,
+			`<?php
+			add_action( 'admin_footer-plugins.php', function () {
+				if ( isset( $_COOKIE['${ name }'] ) && function_exists( 'hello_dolly' ) ) {
+					?>
+					<script>
+						jQuery( 'tr[data-slug="hello-dolly"] .deactivate a' ).on( 'click', function ( event ) {
+							if ( ! window.e2eAsked ) {
+								event.preventDefault();
+								window.e2eAsked = true;
+							}
+						} );
+					</script>
+					<?php
+				}
+			} );`
+		);
+		await requestUtils.deactivatePlugin( 'hello-dolly' );
+		await admin.visitAdminPage( 'plugins.php' );
+		const app = getApp( page );
+		const toggle = app.getByRole( 'switch', {
+			name: 'Hello Dolly is active',
+		} );
+		await expect( toggle ).not.toBeChecked();
+		const expectSamePage = await markPage( page );
+
+		await toggle.click();
+		await expect( app ).toContainText( 'Plugin activated.' );
+		await expect( toggle ).toBeChecked();
+
+		await toggle.click();
+		await expect
+			.poll( () => page.evaluate( () => window.e2eAsked ) )
+			.toBe( true );
+		await expect( toggle ).toBeEnabled();
+		await expect( toggle ).toBeChecked();
+
+		await toggle.click();
+		await expect( toggle ).not.toBeChecked();
+		await expectSamePage();
+	} );
+
+	test( 'shows, activates and searches themes', async ( {
+		page,
+		admin,
+		requestUtils,
+	} ) => {
+		await requestUtils.activateTheme( 'twentytwentyone' );
+		await admin.visitAdminPage( 'themes.php' );
+		const app = getApp( page );
+		await expect( heading( page, 'Themes' ) ).toBeVisible();
+		const expectSamePage = await markPage( page );
+
+		await app.getByRole( 'searchbox' ).fill( 'Twenty Twenty-Two' );
+		await app.getByText( 'Twenty Twenty-Two', { exact: true } ).click();
+		await expect( page ).toHaveURL( /theme=twentytwentytwo/ );
+		const dialog = page.getByRole( 'dialog', { name: 'Twenty Twenty-Two' } );
+		await dialog.getByRole( 'button', { name: 'Activate' } ).click();
+		await expect( dialog ).toBeHidden();
+		await expect( app ).toContainText( 'New theme activated.' );
+		await expectSamePage();
+		await requestUtils.activateTheme( 'twentytwentyone' );
+	} );
+
+	test( 'keeps the scripts of the file editor', async ( { page, admin } ) => {
+		await admin.visitAdminPage(
+			'plugin-editor.php',
+			'plugin=hello.php&file=hello.php'
+		);
+		const app = getApp( page );
+		// WordPress only warns a user once.
+		await page.addLocatorHandler(
+			page.getByRole( 'button', { name: 'I understand' } ),
+			( button ) => button.click()
+		);
+		await expect( app.locator( '.CodeMirror' ) ).toBeVisible();
+		await app.getByRole( 'button', { name: 'Update File' } ).click();
+		await expect( app.locator( '.editor-notices' ) ).toContainText(
+			'File edited successfully.'
+		);
+	} );
+
 	test( 'remembers the choice of the classic screen', async ( {
 		admin,
 		page,

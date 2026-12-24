@@ -50,6 +50,109 @@
 	font-weight: var(--wpds-typography-font-weight-default);
 }
 
+/* The switch and the icon of a plugin are in the place of its image. */
+.page :global(.dataviews-column-primary__media):has(.plugin-state) {
+	max-width: none;
+	overflow: visible;
+	background: none;
+}
+
+.page :global(.dataviews-column-primary__media):has(.plugin-state)::after {
+	content: none;
+}
+
+.plugin-state {
+	display: flex;
+	gap: var(--wpds-dimension-gap-md);
+	align-items: center;
+}
+
+.plugin-icon {
+	display: grid;
+	place-items: center;
+	flex-shrink: 0;
+	width: 32px;
+	height: 32px;
+	overflow: hidden;
+	border-radius: var(--wpds-border-radius-sm);
+	background: var(--wpds-color-background-surface-neutral-weak);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+.plugin-icon img {
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+}
+
+.plugin-description,
+.theme-description {
+	display: -webkit-box;
+	max-width: 80ch;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+/* A theme that is not active has no status. */
+.page :global(.dataviews-view-grid__badge-fields):not(:has(> :not(:empty))) {
+	display: none;
+}
+
+.theme-details {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	gap: var(--wpds-dimension-gap-2xl);
+	align-items: start;
+}
+
+.theme-details img {
+	width: 100%;
+	border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	border-radius: var(--wpds-border-radius-md);
+}
+
+.theme-details dl {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: var(--wpds-dimension-gap-sm) var(--wpds-dimension-gap-lg);
+	margin: 0;
+}
+
+.theme-details dt {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+.theme-details dd {
+	margin: 0;
+}
+
+.theme-problem {
+	color: var(--wpds-color-foreground-content-error);
+}
+
+@media (max-width: 782px) {
+
+	.theme-details {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+/* What WordPress says about the plugin, such as that there is a new version. */
+.lines :global(.update-message) {
+	max-width: 80ch;
+	margin: var(--wpds-dimension-gap-sm) 0 0;
+}
+
+.lines :global(.update-message p::before) {
+	margin-inline-end: var(--wpds-dimension-gap-xs);
+}
+
+/* They show above. */
+.plugin-details :global(:is(.plugin-description, .plugin-version-author-uri)) {
+	display: none;
+}
+
 /* The footer is at the end of the page, or of a longer form. */
 .form {
 	display: flex;

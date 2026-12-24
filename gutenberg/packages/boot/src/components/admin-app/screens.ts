@@ -171,9 +171,13 @@ function keepScreen( screen: Screen ) {
  */
 function isReusable( screen: ScreenDocument ) {
 	const { content } = screen;
-	const list = content?.querySelector( '.wp-list-table' );
+	const list = content?.querySelector( 'table.wp-list-table' );
 	return (
-		! content || ( !! list && ! list.closest( 'form:has(.form-table)' ) )
+		! content ||
+		( !! list &&
+			// Plugins listen to their own links there, to ask before they are off.
+			! list.matches( '.plugins' ) &&
+			! list.closest( 'form:has(.form-table)' ) )
 	);
 }
 
@@ -183,10 +187,7 @@ function getAssets( screen: Screen ) {
 	}
 	placeContent( screen );
 	rememberScripts( screen, getFile( screen.name ) );
-	return addAssets(
-		screen.document,
-		isReusable( screen ) ? undefined : screen.content
-	);
+	return addAssets( screen.document, screen.content, isReusable( screen ) );
 }
 
 function isFresh( { time }: Request ) {

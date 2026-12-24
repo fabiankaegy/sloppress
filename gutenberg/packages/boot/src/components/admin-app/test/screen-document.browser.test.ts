@@ -170,6 +170,20 @@ wp.apiFetch.use( wp.apiFetch.createPreloadingMiddleware( {"/b":{"body":1}} ) );
 		document.getElementById( 'theme-js-after' )?.remove();
 	} );
 
+	it( 'runs a new inline script of a list that can show again only once', async () => {
+		( window as any ).testCalls = [];
+		rememberInlineScripts();
+		const footer = `<script>testCalls.push( document.title + "asks" );</script>`;
+		const open = () => {
+			const source = parse( { footer, data: { file: 'users.php' } } );
+			return addAssets( source, readScreen( source )!.content, true );
+		};
+
+		expect( await open() ).toBe( true );
+		expect( await open() ).toBe( true );
+		expect( ( window as any ).testCalls ).toHaveLength( 1 );
+	} );
+
 	it( 'reports the file of a plugin that would run twice', async () => {
 		const footer = `<script id="${ id }-js" src="data:text/javascript,"></script>`;
 		const open = () => {
