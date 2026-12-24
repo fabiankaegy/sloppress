@@ -23,6 +23,9 @@ function watchErrors( page ) {
 	return errors;
 }
 
+// The header for the classic screens would also go to the server of `watch.js`, which does not allow it.
+test.use( { extraHTTPHeaders: {} } );
+
 test.describe( 'React on the server', () => {
 	let post, block;
 
