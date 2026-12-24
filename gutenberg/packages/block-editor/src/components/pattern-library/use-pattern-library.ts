@@ -9,6 +9,7 @@ import { unlock } from '../../lock-unlock';
 import usePatternsState from '../inserter/hooks/use-patterns-state';
 import { usePatternPreferences } from './favorites';
 import { getPatternBlocks, getPatternGroups } from './groups';
+import { searchPatterns } from './search';
 import type { InsertPattern } from '../inserter/types';
 import type { ParsedBlockPattern } from '../../store/types';
 import type { PatternOptionValues, PatternOptionsProps } from './types';
@@ -32,7 +33,23 @@ export function usePatternLibrary(
 		() => getPatternGroups( patterns, categories ),
 		[ patterns, categories ]
 	);
-	const { favorites, onToggleFavorite } = usePatternPreferences();
+	const search = useCallback(
+		( list: ParsedBlockPattern[], searchValue: string ) =>
+			searchPatterns( list, searchValue, ( pattern ) => ( {
+				...pattern,
+				keywords: pattern.keywords as string[] | undefined,
+				categories: categories
+					.filter( ( { name } ) =>
+						pattern.categories?.includes( name )
+					)
+					.map( ( { label } ) => label ),
+				// The content of a component is only a reference to it.
+				content: ( pattern.syncedContent ?? pattern.content ) as string,
+			} ) ),
+		[ categories ]
+	);
+	const { favorites, onToggleFavorite, recent, addRecent } =
+		usePatternPreferences();
 	const [ options, setOptions ] = useState< PatternOptionValues >( {} );
 	const onChangeOptions: PatternOptionsProps[ 'onChange' ] = useCallback(
 		( name, values ) =>
@@ -85,10 +102,11 @@ export function usePatternLibrary(
 				return;
 			}
 
-			const names = inserted.map( ( { name } ) => name ).join( ', ' );
+			const names = inserted.map( ( { name } ) => name );
 			blocksByRoot.forEach( ( blocks, root ) =>
-				onInsert( blocks, names, false, root )
+				onInsert( blocks, names.join( ', ' ), false, root )
 			);
+			addRecent( names );
 			createSuccessNotice(
 				inserted.length === 1
 					? sprintf(
@@ -110,6 +128,7 @@ export function usePatternLibrary(
 			);
 		},
 		[
+			addRecent,
 			createSuccessNotice,
 			getClosestAllowedInsertionPointForPattern,
 			onInsert,
@@ -123,6 +142,9 @@ export function usePatternLibrary(
 		categories,
 		groups,
 		favorites,
+		recent,
+		addRecent,
+		search,
 		insert,
 		// What every list of patterns takes.
 		gridProps: { options, onChangeOptions, favorites, onToggleFavorite },

@@ -52,6 +52,7 @@ interface ItemProps extends Position {
 	/** Not set when patterns are inserted right away. */
 	isSelected?: boolean;
 	isDraggable?: boolean;
+	onDropped: PatternGridProps[ 'onDropped' ];
 	onSelect: ( pattern: ParsedBlockPattern ) => void;
 	onHover: ( pattern: ParsedBlockPattern | null ) => void;
 	onResize: ( key: string, height: number ) => void;
@@ -87,6 +88,7 @@ const Item = memo( function PatternItem( {
 	width,
 	isSelected,
 	isDraggable,
+	onDropped,
 	onSelect,
 	onHover,
 	onResize,
@@ -121,7 +123,12 @@ const Item = memo( function PatternItem( {
 					onMouseEnter={ () => onHover( pattern ) }
 					onMouseLeave={ () => onHover( null ) }
 					onDragStart={ onDragStart }
-					onDragEnd={ onDragEnd }
+					onDragEnd={ ( event ) => {
+						onDragEnd?.( event );
+						if ( event.dataTransfer.dropEffect !== 'none' ) {
+							onDropped?.( pattern );
+						}
+					} }
 				>
 					<Composite.Item
 						id={ id }
@@ -289,6 +296,7 @@ const Caption = memo( function PatternCaption( {
  * @param props.favorites        Names of the favorite patterns.
  * @param props.onToggleFavorite Adds a pattern to them, or removes it.
  * @param props.isDraggable      Whether patterns can be dragged to the canvas.
+ * @param props.onDropped        Called after a pattern was dragged to the canvas.
  */
 export function PatternGrid( {
 	patterns,
@@ -302,6 +310,7 @@ export function PatternGrid( {
 	favorites,
 	onToggleFavorite,
 	isDraggable,
+	onDropped,
 }: PatternGridProps ) {
 	const prefix = `${ useInstanceId( PatternGrid, 'pattern-grid' ) }-`;
 	const [ width, setWidth ] = useState( 0 );
@@ -424,6 +433,7 @@ export function PatternGrid( {
 						width={ columnWidth }
 						isSelected={ selected?.includes( pattern.name ) }
 						isDraggable={ isDraggable }
+						onDropped={ onDropped }
 						onSelect={ onSelect }
 						onHover={ onHoverCard }
 						onResize={ onResize }
