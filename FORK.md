@@ -760,7 +760,7 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 
 - **Header:** On a phone, a button with a label of more than 12 characters only shows its icon, and the links of plugins are in the menu of the screen. The number of characters decides, so that the server knows it.
 - **Lists:** A title has one line, and two on a phone and in the layout "List". Other columns have 40 characters and three lines. The whole text is in a tooltip, and a title shows all of it with the keyboard focus. Below many notices, a list still has 60 % of the height of the window.
-- **Pictures** that do not load have an icon in their place, also in the toolbar.
+- **Pictures** that do not load have an icon in their place. `admin-bar.js` does this for the toolbar, which is also on the site.
 - **Dates** in the lists of posts have the format of the settings.
 - **Quick edit** has the author of the post, also when that person can not write anymore.
 

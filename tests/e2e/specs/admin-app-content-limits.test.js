@@ -109,4 +109,22 @@ test.describe( 'The admin with more content than expected', () => {
 		expect( box.width ).toBeLessThan( 45 );
 		expect( box.right ).toBeLessThanOrEqual( 390 );
 	} );
+
+	test( 'has an icon for a picture of the user that is gone, also on the site', async ( {
+		admin,
+		muPlugin,
+		page,
+	} ) => {
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_missing_avatar',
+			`add_filter( 'get_avatar_url', fn() => home_url( '/wp-includes/images/not-there.png' ) );`
+		);
+		const picture = page.locator( '#wp-admin-bar-my-account img' ).first();
+		await admin.visitAdminPage( 'edit.php' );
+		await expect( picture ).toHaveCSS( 'content', /^url\("data:image/ );
+		await page.goto( '/' );
+		await expect( picture ).toHaveCSS( 'content', /^url\("data:image/ );
+	} );
 } );
