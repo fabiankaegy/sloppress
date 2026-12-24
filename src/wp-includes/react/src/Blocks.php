@@ -30,7 +30,14 @@ final class Blocks {
 	/** @var array<string, array{0: string, 1: string}> The app and the export by the name of the block. */
 	private static array $components = array();
 
-	/** @var array<string, array{0: string, 1: ?string}> The handles of the script and the style for the editor, for blocks whose component is also there. */
+	/**
+	 * The blocks whose component is also in the editor.
+	 *
+	 * Each has the handles of the script and the style, whether the app defines the whole block and not only
+	 * its `edit`, and whether the component shows inner blocks.
+	 *
+	 * @var array<string, array{0: string, 1: ?string, 2: bool, 3: bool}>
+	 */
 	private static array $editors = array();
 
 	/** @var array<string, list<array{0: string, 1: string}>> The components around a block, from the inside to the outside. */
@@ -75,7 +82,7 @@ final class Blocks {
 	 * @param string                $app        The app that exports the components.
 	 * @param array<string, string> $components The names of the exports by the name of the block.
 	 * @param list<array{0: string, 1: string}> $filters The name of the block and of the export, for components around blocks.
-	 * @param array<string, array{0: string, 1: ?string}> $editors See `$editors`.
+	 * @param array<string, array{0: string, 1: ?string, 2: bool, 3: bool}> $editors See `$editors`.
 	 */
 	public static function register( string $app, array $components, array $filters, array $editors = array() ): void {
 		self::$open    ??= new \WeakMap();
@@ -144,6 +151,16 @@ final class Blocks {
 			}
 		}
 		return $args;
+	}
+
+	/** Whether the component is all of a block, so that its markup only has attributes and inner blocks. */
+	public static function is_edited_in_place( string $name ): bool {
+		return isset( self::$components[ $name ] ) && ( self::$editors[ $name ][2] ?? false );
+	}
+
+	/** Whether the component shows inner blocks, as far as the build can tell. */
+	public static function has_place_for_blocks( string $name ): bool {
+		return self::$editors[ $name ][3] ?? true;
 	}
 
 	/** Tells inner blocks about the component that comes around their parent when it is complete. */

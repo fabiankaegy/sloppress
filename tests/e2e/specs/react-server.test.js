@@ -531,6 +531,50 @@ test.describe( 'React on the server', () => {
 		expect( errors ).toEqual( [] );
 	} );
 
+	test( 'lets agents change components like the editor does', async ( { admin, editor, page, requestUtils } ) => {
+		const errors = watchErrors( page );
+		const run = ( name, input, method = 'POST' ) =>
+			requestUtils.rest( { path: `/wp-abilities/v1/abilities/core/${ name }/run`, method, ...( method === 'GET' ? { params: input } : { data: { input } } ) } );
+		const { items } = await run( 'block-types-query', { 'input[where][names][0]': 'react-demo/story', 'input[where][names][1]': 'react-demo/agenda' }, 'GET' );
+		const { story, agenda } = Object.fromEntries( items.map( ( item ) => [ item.name.slice( 11 ), item ] ) );
+		expect( story ).toMatchObject( { can_create: true, accepts_inner_blocks: true, attributes: { title: { type: 'rich-text' }, level: { enum: [ 2, 3, 4 ] }, link: { properties: { url: { type: 'string' } } } } } );
+		expect( agenda ).toMatchObject( { accepts_inner_blocks: false, attributes: { items: { items: { properties: { title: { type: 'rich-text' }, size: { enum: [ 16, 24, 32 ] } } } } } } );
+
+		const { id } = await requestUtils.createPost( { title: 'Agents', status: 'publish', content: '<!-- wp:react-demo/story {"title":"Now","headline":"Goats climb"} /-->\n\n<!-- wp:react-demo/agenda {"items":[{"title":"One"}]} /-->' } );
+		const where = { type: 'post', id };
+		const { blocks } = await run( 'content-blocks-get', { 'input[where][type]': 'post', 'input[where][id]': id }, 'GET' );
+		expect( blocks.map( ( { text } ) => text ) ).toEqual( [ 'Now', 'One' ] );
+
+		const change = ( attributes, block = blocks[ 0 ] ) => ( { action: 'update', ref: block.ref, attributes } );
+		await expect( run( 'content-blocks-update', { where, edits: [ change( { level: 7 } ) ] } ) ).rejects.toMatchObject( { message: expect.stringContaining( '"level" of React story cannot be 7. It can be: 2, 3, 4.' ) } );
+		const bit = '<data class="wp-bit" value="core/post-data" data-field="title">Title</data>';
+		await run( 'content-blocks-update', {
+			where,
+			edits: [
+				change( { title: `About ${ bit }`, level: 2, link: { url: 'https://example.org/' }, linkText: 'Read <em>on</em>' } ),
+				{ action: 'insert', to: blocks[ 0 ].ref, position: 'end', blocks: [ { name: 'core/paragraph', attributes: { content: 'Inside' } } ] },
+				change( { items: [ { title: 'One', size: 16 }, { title: 'Two' } ] }, blocks[ 1 ] ),
+				{ action: 'insert', position: 'end', blocks: [ { name: 'react-demo/card', attributes: { title: 'New' } } ] },
+			],
+		} );
+
+		await page.goto( `/?p=${ id }` );
+		const article = page.locator( '.wp-block-react-demo-story' );
+		await expect( article.getByRole( 'heading', { level: 2 } ) ).toHaveText( 'About Agents' );
+		await expect( article ).toContainText( 'Inside' );
+		await expect( article.getByRole( 'link', { name: 'Read on' } ) ).toHaveAttribute( 'href', 'https://example.org/' );
+		await expect( page.locator( '.wp-block-react-demo-agenda > li' ) ).toHaveCount( 2 );
+		await expect( page.locator( '.wp-block-react-demo-card' ) ).toContainText( 'New' );
+
+		// The editor would save exactly the same.
+		await admin.editPost( id );
+		await expect( editor.canvas.locator( '.wp-block-react-demo-card' ) ).toBeVisible();
+		const { content } = await requestUtils.rest( { path: `/wp/v2/posts/${ id }`, params: { context: 'edit' } } );
+		expect( content.raw ).toContain( '"headline":"Goats climb"' );
+		expect( await page.evaluate( ( raw ) => window.wp.blocks.serialize( window.wp.blocks.parse( raw ) ), content.raw ) ).toBe( content.raw );
+		expect( errors ).toEqual( [] );
+	} );
+
 	test( 'has media in components that run in the browser', async ( { admin, editor, page, requestUtils } ) => {
 		const errors = watchErrors( page );
 		const { id: media, source_url: url } = await requestUtils.uploadMedia( image );

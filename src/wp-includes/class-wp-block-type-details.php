@@ -25,7 +25,31 @@ final class WP_Block_Type_Details {
 	 * @return bool Whether it supports the block.
 	 */
 	public static function can_create( string $name ): bool {
-		return array_key_exists( $name, WP_Block_Save_Functions::BLOCKS );
+		return array_key_exists( $name, WP_Block_Save_Functions::BLOCKS ) || WP_Block_Component_Details::is_supported( $name );
+	}
+
+	/**
+	 * Checks if a block only saves attributes and inner blocks, such as a block with a React component.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $name Block name, including the namespace.
+	 * @return bool Whether it does. False for the blocks of WordPress, also if a component renders them.
+	 */
+	public static function saves_no_html( string $name ): bool {
+		return ! array_key_exists( $name, WP_Block_Save_Functions::BLOCKS ) && WP_Block_Component_Details::is_supported( $name );
+	}
+
+	/**
+	 * Checks if a block shows its inner blocks.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $name Block name, including the namespace.
+	 * @return bool Whether it does. Only false if a block could save them, but visitors would not see them.
+	 */
+	public static function has_place_for_blocks( string $name ): bool {
+		return ! self::saves_no_html( $name ) || WP_Block_Component_Details::accepts_inner_blocks( $name );
 	}
 
 	/**
@@ -111,6 +135,9 @@ final class WP_Block_Type_Details {
 	 * @return bool Whether the block can have inner blocks.
 	 */
 	private static function accepts_inner_blocks( WP_Block_Type $block_type, array $schemas ): bool {
+		if ( ! self::has_place_for_blocks( $block_type->name ) ) {
+			return false;
+		}
 		$inner_html = WP_Block_Markup_Tree::INNER_BLOCKS;
 		$attributes = array();
 		foreach ( $schemas as $name => $schema ) {
@@ -139,7 +166,7 @@ final class WP_Block_Type_Details {
 	 *     @type bool                 $accepts_inner_blocks Whether the block can have inner blocks. Only for blocks
 	 *                                                      that `create()` supports.
 	 *     @type array<string, array> $attributes           Attributes, with the `type`, `enum`, and `default` of each
-	 *                                                      one. Lists of objects also have `items`.
+	 *                                                      one. Lists also have `items`, and objects `properties`.
 	 *     @type string[]             $style_properties     Paths that the block supports in its `style` attribute,
 	 *                                                      such as `spacing.padding`.
 	 * }
@@ -147,7 +174,7 @@ final class WP_Block_Type_Details {
 	public static function describe( WP_Block_Type $block_type ): array {
 		$schemas     = self::get_attribute_schemas( $block_type );
 		$description = array(
-			'attributes'       => array_map( array( self::class, 'describe_attribute' ), $schemas ),
+			'attributes'       => array_map( self::saves_no_html( $block_type->name ) ? array( WP_Block_Component_Details::class, 'describe' ) : array( self::class, 'describe_attribute' ), $schemas ),
 			'style_properties' => isset( $schemas['style'] ) ? self::get_style_properties( $block_type ) : array(),
 		);
 		if ( self::can_create( $block_type->name ) ) {

@@ -352,6 +352,188 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 		$this->assertSame( str_replace( 'One', 'Two', $paragraph ) . $content, WP_Block_Markup::edit( $paragraph . $content, array( $edit ) ) );
 	}
 
+	/** Has what the build writes: which primitive edits an attribute. */
+	private function register_story(): void {
+		unregister_block_type( 'test/text' );
+		register_block_type(
+			'test/text',
+			array(
+				'title'      => 'Story',
+				'attributes' => array(
+					'text'  => array(
+						'type'      => 'string',
+						'primitive' => 'RichText',
+						'role'      => 'content',
+					),
+					'size'  => array(
+						'type'    => 'string',
+						'enum'    => array( 'line', 'small' ),
+						'default' => 'line',
+						'label'   => 'Size',
+					),
+					'more'  => array(
+						'type'           => 'string',
+						'primitive'      => 'RichText',
+						'allowedFormats' => array( 'core/bold' ),
+					),
+					'photo' => array(
+						'type'      => 'object',
+						'primitive' => 'Image',
+					),
+					'link'  => array(
+						'type'      => 'object',
+						'primitive' => 'Link',
+					),
+					'items' => array(
+						'type'      => 'array',
+						'primitive' => 'Repeat',
+						'items'     => array(
+							'type'       => 'object',
+							'properties' => array(
+								'size'  => array(
+									'type' => 'integer',
+									'enum' => array( 16, 24 ),
+								),
+								'title' => array(
+									'type'      => 'string',
+									'primitive' => 'RichText',
+									'isInLink'  => true,
+								),
+							),
+						),
+					),
+				),
+			)
+		);
+	}
+
+	/** Changes the first block, like an agent. */
+	private function edit_first( string $content, array $attributes ) {
+		$edit = array(
+			'action'     => 'update',
+			'ref'        => WP_Block_Markup::read( $content )[0]['ref'],
+			'attributes' => $attributes,
+		);
+		return WP_Block_Markup::edit( $content, array( $edit ) );
+	}
+
+	public function test_agents_change_components() {
+		$this->register_story();
+		$inner   = "\n<!-- wp:paragraph -->\n<p>Inside</p>\n<!-- /wp:paragraph -->\n";
+		$content = '<!-- wp:test/text {"text":"Now","size":"huge","items":[{"size":48,"title":"One"}],"headline":"Before"} -->' . $inner . '<!-- /wp:test/text -->';
+
+		// What the code does not know stays, also a choice or an item that was allowed before.
+		$expected = '<!-- wp:test/text {"text":"\u003cstrong\u003eLater\u003c/strong\u003e","items":[{"size":48,"title":"One"}],"size":"huge","headline":"Before"} -->' . $inner . '<!-- /wp:test/text -->';
+		$this->assertSame( $expected, $this->edit_first( $content, array( 'text' => '<strong>Later' ) ) );
+		$this->assertSame( str_replace( 'huge', 'small', $content ), $this->edit_first( $content, array( 'size' => 'small' ) ) );
+		$this->assertSame( str_replace( ',"size":"huge"', '', $content ), $this->edit_first( $content, array( 'size' => 'line' ) ) );
+
+		// Live values, in a text and as an address.
+		$bit = '<data class="wp-bit" value="core/post-data" data-field="title">Title</data>';
+		$this->assertStringContainsString( '"link":{"url":"#wp-bit=core/post-data\u0026field=link"}', $this->edit_first( $content, array( 'link' => array( 'url' => '#wp-bit=core/post-data&field=link' ) ) ) );
+		$this->assertStringContainsString( 'data-field', $this->edit_first( $content, array( 'text' => "About $bit" ) ) );
+	}
+
+	/**
+	 * @dataProvider data_mistakes_in_components
+	 */
+	public function test_agents_learn_what_is_wrong( array $attributes, string $message ) {
+		$this->register_story();
+		$block = array(
+			'name'       => 'test/text',
+			'attributes' => $attributes,
+		);
+		foreach ( array( $this->edit_first( '<!-- wp:test/text /-->', $attributes ), WP_Block_Markup::create( array( $block ) ) ) as $result ) {
+			$this->assertWPError( $result );
+			$this->assertStringContainsString( $message, implode( "\n", $result->get_error_messages() ) );
+		}
+	}
+
+	public static function data_mistakes_in_components(): array {
+		return array(
+			'choice'         => array( array( 'size' => 'huge' ), '(test/text).attributes.size: "size" of Story cannot be "huge". It can be: line, small.' ),
+			'choice in list' => array( array( 'items' => array( array( 'size' => 48 ) ) ), '.attributes.items[0][size] is not one of 16 and 24.' ),
+			'type'           => array( array( 'text' => array( 'a' ) ), '.attributes.text is not of type string.' ),
+			'name'           => array( array( 'titel' => 'A' ), 'This block has no such attribute. It has: text, size, ' ),
+			'media'          => array( array( 'photo' => array( 'id' => 'a' ) ), '.attributes.photo[id] is not of type integer.' ),
+			'format'         => array( array( 'more' => '<b>A</b> <em>b</em>' ), '.attributes.more: This text cannot have `<em>`. Allowed tags: `<strong>`, `<b>`.' ),
+			'heading'        => array( array( 'text' => '<h2>A</h2>' ), '.attributes.text: This can only have text and inline HTML' ),
+			'link in link'   => array( array( 'items' => array( array( 'title' => '<a href="/">A</a>' ) ) ), '.attributes.items[0].title: This text is in a link' ),
+		);
+	}
+
+	public function test_agents_cannot_add_scripts_or_live_values_that_do_not_exist() {
+		$this->register_story();
+		foreach ( array(
+			'The HTML has a script.'                   => array( 'text' => 'A<script>b()</script>' ),
+			'The HTML attribute `onclick` runs a script.' => array( 'text' => '<strong onclick="b()">A</strong>' ),
+			'A link runs a script.'                    => array( 'link' => array( 'url' => 'javascript:b()' ) ),
+			'The site has no such value of "core/nope"' => array( 'text' => '<data class="wp-bit" value="core/nope" data-field="title">Title</data>' ),
+			'The site has no such address of "core/nope"' => array( 'link' => array( 'url' => '#wp-bit=core/nope' ) ),
+		) as $message => $attributes ) {
+			$result = $this->edit_first( '<!-- wp:test/text /-->', $attributes );
+			$this->assertWPError( $result, $message );
+			$this->assertStringContainsString( $message, implode( "\n", $result->get_error_messages() ) );
+		}
+	}
+
+	public function test_agents_find_components() {
+		$this->register_story();
+		$content = WP_Block_Markup::create(
+			array(
+				array(
+					'name'        => 'test/text',
+					'attributes'  => array(
+						'text'  => 'Goats &amp; <em>walls</em>',
+						'items' => array( array( 'title' => 'Up' ) ),
+					),
+					'innerBlocks' => array( array( 'name' => 'test/text' ) ),
+				),
+			)
+		);
+		$this->assertSame( "<!-- wp:test/text {\"text\":\"Goats \\u0026amp; \\u003cem\\u003ewalls\\u003c/em\\u003e\",\"items\":[{\"title\":\"Up\"}]} -->\n<!-- wp:test/text /-->\n<!-- /wp:test/text -->", $content );
+		$this->assertSame( array(), WP_Block_Markup::validate( $content ) );
+		$this->assertSame( 'Goats & walls Up', WP_Block_Markup::read( $content )[0]['text'] );
+		$this->assertCount( 1, WP_Block_Markup::search( $content, 'walls up' ) );
+
+		// The catalogue says what each attribute takes.
+		$details = WP_Block_Type_Details::describe( WP_Block_Type_Registry::get_instance()->get_registered( 'test/text' ) );
+		$this->assertTrue( $details['accepts_inner_blocks'] );
+		$this->assertSame( array( 'type' => 'rich-text' ), $details['attributes']['text'] );
+		$this->assertSame(
+			array(
+				'type'        => 'string',
+				'enum'        => array( 'line', 'small' ),
+				'default'     => 'line',
+				'description' => 'Size',
+			),
+			$details['attributes']['size']
+		);
+		$this->assertSame( array( 'strong', 'b' ), $details['attributes']['more']['allowed_tags'] );
+		$this->assertSame( array( 'id', 'url', 'alt', 'width', 'height', 'focalPoint' ), array_keys( $details['attributes']['photo']['properties'] ) );
+		$this->assertSame( array( 16, 24 ), $details['attributes']['items']['items']['properties']['size']['enum'] );
+	}
+
+	public function test_blocks_that_only_the_editor_can_write() {
+		// Its component is not in the editor, so nobody knows here what it saves.
+		$this->assertFalse( WP_Block_Type_Details::can_create( 'test/client' ) );
+		register_block_type(
+			'test/auto',
+			array(
+				'supports'        => array( 'autoRegister' => true ),
+				'attributes'      => array( 'count' => array( 'type' => 'integer' ) ),
+				'render_callback' => '__return_empty_string',
+			)
+		);
+		$block = array(
+			'name'       => 'test/auto',
+			'attributes' => array( 'count' => 2 ),
+		);
+		$this->assertSame( '<!-- wp:test/auto {"count":2} /-->', WP_Block_Markup::create( array( $block ) ) );
+		$this->assertWPError( WP_Block_Markup::create( array( $block + array( 'innerBlocks' => array( $block ) ) ) ) );
+		unregister_block_type( 'test/auto' );
+	}
+
 	public function test_php_renders_components_for_the_editor() {
 		$author = self::factory()->user->create( array( 'role' => 'author' ) );
 		$post   = self::factory()->post->create(

@@ -86,7 +86,7 @@ final class WP_Abilities_Block_Catalog {
 						'allowed_blocks'       => $names + array( 'description' => __( 'Only these blocks can be directly inside the block.' ) ),
 						'attributes'           => array(
 							'type'                 => 'object',
-							'description'          => __( 'The attributes by name, each with its `type`, and with `enum`, `default`, and `items` if it has them. The type `rich-text` is a string with inline HTML.' ),
+							'description'          => __( 'The attributes by name, each with its `type`, and with `enum`, `default`, `items`, and `properties` if it has them. The type `rich-text` is a string with inline HTML, sometimes only with the `allowed_tags`.' ),
 							'additionalProperties' => array( 'type' => 'object' ),
 						),
 						'style_properties'     => array(
