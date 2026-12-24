@@ -137,14 +137,14 @@ describe( 'Post actions', () => {
 			const { getEditingMode } = unlock( registry.select( editorStore ) );
 			const { getEditorMode } = registry.select( editorStore );
 			registerEditingView( {
-				name: 'fields',
-				label: 'Fields',
-				description: 'Fill in the fields.',
+				name: 'outline',
+				label: 'Outline',
+				description: 'Move the headings.',
 				icon: null,
 			} );
 
-			switchEditingView( 'fields' );
-			expect( getEditorMode() ).toBe( 'fields' );
+			switchEditingView( 'outline' );
+			expect( getEditorMode() ).toBe( 'outline' );
 			expect( getEditingMode() ).toBe( 'write' );
 
 			switchEditingView( 'design' );
@@ -162,13 +162,13 @@ describe( 'Post actions', () => {
 				.dispatch( editorStore )
 				.updateEditorSettings( { canSwitchEditingMode: false } );
 			registerEditingView( {
-				name: 'fields',
-				label: 'Fields',
-				description: 'Fill in the fields.',
+				name: 'outline',
+				label: 'Outline',
+				description: 'Move the headings.',
 				icon: null,
 			} );
 
-			switchEditingView( 'fields' );
+			switchEditingView( 'outline' );
 			switchEditingView( 'write' );
 			expect( getEditorMode() ).toBe( 'visual' );
 		} );
