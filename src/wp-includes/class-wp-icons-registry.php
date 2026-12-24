@@ -29,6 +29,14 @@ class WP_Icons_Registry {
 	private $core_icon_library_directory = null;
 
 	/**
+	 * Core icon SVG contents loaded from the generated PHP map, keyed by filename.
+	 *
+	 * @since 7.3.0
+	 * @var array<string, string>|null
+	 */
+	private $core_icon_contents = null;
+
+	/**
 	 * Container for the main instance of the class.
 	 *
 	 * @since 7.0.0
@@ -382,7 +390,18 @@ class WP_Icons_Registry {
 	 */
 	protected function get_content( $icon_name ) {
 		if ( ! isset( $this->registered_icons[ $icon_name ]['content'] ) ) {
-			$file_path  = $this->registered_icons[ $icon_name ]['file_path'] ?? '';
+			$file_path = $this->registered_icons[ $icon_name ]['file_path'] ?? '';
+			$core_dir  = ABSPATH . WPINC . '/images/icon-library/';
+
+			if ( is_string( $file_path ) && str_starts_with( $file_path, $core_dir ) ) {
+				$relative = substr( $file_path, strlen( $core_dir ) );
+				$contents = $this->get_core_icon_contents();
+				if ( isset( $contents[ $relative ] ) && '' !== $contents[ $relative ] ) {
+					$this->registered_icons[ $icon_name ]['content'] = $contents[ $relative ];
+					return $contents[ $relative ];
+				}
+			}
+
 			$is_stringy = is_string( $file_path ) || ( is_object( $file_path ) && method_exists( $file_path, '__toString' ) );
 			$icon_path  = $is_stringy ? realpath( (string) $file_path ) : false;
 
@@ -417,6 +436,23 @@ class WP_Icons_Registry {
 			$this->registered_icons[ $icon_name ]['content'] = $content;
 		}
 		return $this->registered_icons[ $icon_name ]['content'];
+	}
+
+	/**
+	 * Loads the generated PHP map of core icon SVG contents once per request.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, string> Map of core icon filename to raw SVG markup.
+	 */
+	private function get_core_icon_contents() {
+		if ( null === $this->core_icon_contents ) {
+			$contents_path            = ABSPATH . WPINC . '/assets/icon-library-contents.php';
+			$contents                 = is_readable( $contents_path ) ? include $contents_path : array();
+			$this->core_icon_contents = is_array( $contents ) ? $contents : array();
+		}
+
+		return $this->core_icon_contents;
 	}
 
 	/**

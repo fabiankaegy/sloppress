@@ -533,6 +533,29 @@ class Icons_WpIconsRegistry_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Generated core icon contents map should match every core icon SVG file byte for byte.
+	 *
+	 * @covers ::get_content
+	 */
+	public function test_core_icon_contents_map_matches_svg_files() {
+		$contents_path = ABSPATH . WPINC . '/assets/icon-library-contents.php';
+		$this->assertFileIsReadable( $contents_path );
+
+		$contents = include $contents_path;
+		$this->assertIsArray( $contents );
+		$this->assertNotEmpty( $contents );
+
+		$svg_files = glob( ABSPATH . WPINC . '/images/icon-library/*.svg' );
+		$this->assertCount( count( $svg_files ), $contents );
+
+		foreach ( $svg_files as $svg_file ) {
+			$name = basename( $svg_file );
+			$this->assertArrayHasKey( $name, $contents );
+			$this->assertSame( file_get_contents( $svg_file ), $contents[ $name ] );
+		}
+	}
+
+	/**
 	 * Provides icon files that cannot yield valid content.
 	 *
 	 * @return array<string, array{0: string|null, 1: string}> Data sets of [ $contents, $extension ].
