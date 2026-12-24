@@ -301,6 +301,7 @@ export function MediaLibrary( {
 						/>
 					</>
 				}
+				hasDetails={ hasDetails }
 				panels={
 					<DetailsPanel
 						file={ file }

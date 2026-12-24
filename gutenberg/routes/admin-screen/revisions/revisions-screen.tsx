@@ -158,6 +158,7 @@ export function RevisionsScreen( { screen, tool }: ToolProps< Revisions > ) {
 					onClick: () => setIsListOpen( true ),
 				},
 			] }
+			hasDetails
 			panels={
 				<AdminPanel
 					title={ __( 'All revisions' ) }

@@ -259,6 +259,7 @@ export function FileScreen( {
 			count={ [ file.format.toUpperCase(), file.dimensions ]
 				.filter( Boolean )
 				.join( ' · ' ) }
+			hasDetails
 			panels={
 				<AdminPanel
 					title={ __( 'Details' ) }

@@ -407,6 +407,7 @@ const DEFAULT_LAYOUTS: SupportedLayouts = { table: {} };
  * @param props.empty         What to show when there are no items.
  * @param props.before        What is above the list.
  * @param props.panels        The panels next to the list.
+ * @param props.hasDetails    Whether one of them has the width `details`, and shows from the start when there is room.
  * @param props.children      What belongs to the list, such as a dialog.
  */
 export function ListContent( {
@@ -421,6 +422,7 @@ export function ListContent( {
 	empty = <Empty list={ changedList.list } />,
 	before,
 	panels,
+	hasDetails,
 	children,
 }: {
 	admin: AdminScreenState;
@@ -434,6 +436,7 @@ export function ListContent( {
 	empty?: ReactNode;
 	before?: ReactNode;
 	panels?: ReactNode;
+	hasDetails?: boolean;
 	children?: ReactNode;
 } ) {
 	const { navigate, submit, isNavigating } = admin;
@@ -526,12 +529,13 @@ export function ListContent( {
 	}, [ page ] );
 
 	// What is next to the list.
+	const hasForm = ! hasQuickEdit && ! list.isKept && !! screen.html;
 	let sidePanel = panels;
 	if ( hasQuickEdit ) {
 		sidePanel = (
 			<QuickEditPanel ref={ side } screen={ screen } admin={ admin } />
 		);
-	} else if ( ! list.isKept && screen.html ) {
+	} else if ( hasForm ) {
 		sidePanel = (
 			<AdminPanel
 				title={ screen.htmlTitle || screen.title }
@@ -577,6 +581,7 @@ export function ListContent( {
 						]
 					: headerActions
 			}
+			hasDetails={ hasForm || hasDetails }
 			panels={ sidePanel }
 		>
 			{ before }

@@ -237,6 +237,14 @@ body.js:has(.admin-app) #wpfooter {
 	.admin-app__panel.has-no-header .admin-app__page > :first-child {
 		display: none;
 	}
+
+	/*
+	 * The browser can show the content before the HTML of the panel is there. Until then, the
+	 * content is the last child, and this is the room of the panel.
+	 */
+	.admin-app__surface.has-details > .admin-app__panel.is-main:last-child {
+		margin-inline-end: calc(356px + var(--wpds-dimension-gap-sm));
+	}
 }
 
 /* Not for three. The first one is behind the button to go back. */
