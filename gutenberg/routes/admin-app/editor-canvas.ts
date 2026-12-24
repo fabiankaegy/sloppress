@@ -27,8 +27,12 @@ export interface EditorCanvas {
 	hasText: () => boolean;
 	/** Whether someone can write in it. */
 	hasCaret: () => boolean;
-	/** Returns the keys since `getState()`. */
-	takeKeys: () => string[];
+	/** Returns what the user did since `getState()`. */
+	getRest: () => {
+		input: Input[];
+		/** Where they clicked, when that is in another field of a new post. */
+		isInTitle?: boolean;
+	};
 	/** Returns what the user did in it, so that the editor can go on with that. */
 	getState: () => {
 		scroll: number;
@@ -46,6 +50,9 @@ interface Draft {
 	isInTitle: boolean;
 	caret: number;
 }
+
+/** What someone entered while the editor took over: a key, or text at once. */
+type Input = { key: string } | { text: string; html?: string };
 
 const PLACE_KEY = 'wpAdminAppCanvas';
 
@@ -151,15 +158,18 @@ function createDraft( source: Document ) {
 	if ( ! fields.length ) {
 		return undefined;
 	}
-	// The key that the browser has not written yet, and whether it waits for others, as in Japanese.
-	let unwritten: string | undefined;
+	// Whether the browser has not written a key yet, or waits for others, as in Japanese.
+	let isWriting = false;
 	let isComposing = false;
 	source.addEventListener( 'keydown', ( { key } ) => {
-		unwritten = key.length === 1 ? key : undefined;
+		isWriting = key.length === 1;
 	} );
-	source.addEventListener( 'input', () => ( unwritten = undefined ) );
+	source.addEventListener( 'input', () => ( isWriting = false ) );
 	source.addEventListener( 'compositionstart', () => ( isComposing = true ) );
 	source.addEventListener( 'compositionend', () => ( isComposing = false ) );
+	source.defaultView?.addEventListener( 'blur', () => {
+		isWriting = isComposing = false;
+	} );
 	source.body.inert = false;
 	source.querySelector< HTMLElement >( '.is-root-container' )!.inert = ! text;
 	fields.forEach( makeEditable );
@@ -182,17 +192,16 @@ function createDraft( source: Document ) {
 	return {
 		focus: () => fields[ 0 ].focus(),
 		finishKey: async () => {
+			// Some keys write nothing.
 			const end = Date.now() + 50;
-			while ( isComposing || ( unwritten && Date.now() < end ) ) {
+			while ( isComposing || ( isWriting && Date.now() < end ) ) {
 				await new Promise( ( resolve ) => setTimeout( resolve, 4 ) );
 			}
-			// The editor took the focus before the browser wrote it.
-			return unwritten;
 		},
 		get: (): Draft => {
 			const selection = source.getSelection();
 			return {
-				title: title?.textContent ?? '',
+				title: title?.textContent?.replaceAll( '\n', ' ' ) ?? '',
 				text: text?.textContent ?? '',
 				isInTitle: field === title,
 				caret:
@@ -230,7 +239,8 @@ export function createCanvas( path: string ): EditorCanvas | undefined {
 	let text = '';
 	let draft: ReturnType< typeof createDraft >;
 	let isTakenOver = false;
-	const keys: string[] = [];
+	let wasInTitle: boolean | undefined;
+	const input: Input[] = [];
 	const listen = ( source: Document ) => {
 		source.addEventListener(
 			'keydown',
@@ -239,11 +249,28 @@ export function createCanvas( path: string ): EditorCanvas | undefined {
 				if ( isTakenOver && ! metaKey && ! ctrlKey ) {
 					event.preventDefault();
 					event.stopImmediatePropagation();
-					keys.push( key );
+					input.push( { key } );
 				}
 			},
 			true
 		);
+		source.addEventListener( 'compositionend', ( { data } ) => {
+			if ( isTakenOver ) {
+				input.push( { text: data } );
+			}
+		} );
+		source.addEventListener( 'paste', ( event ) => {
+			const pasted = event.clipboardData?.getData( 'text/plain' ) ?? '';
+			if ( isTakenOver ) {
+				event.preventDefault();
+				input.push( {
+					text: pasted,
+					html: event.clipboardData?.getData( 'text/html' ),
+				} );
+			} else if ( point ) {
+				text += pasted;
+			}
+		} );
 		draft = isNew ? createDraft( source ) : undefined;
 		if ( draft ) {
 			return;
@@ -276,20 +303,22 @@ export function createCanvas( path: string ): EditorCanvas | undefined {
 			frame.focus();
 			draft?.focus();
 		},
-		finishKey: async () => {
-			const key = await draft?.finishKey();
-			if ( key ) {
-				keys.push( key );
-			}
-		},
+		finishKey: async () => draft?.finishKey(),
 		hasText: () => {
 			const { title, text: firstLine } = draft?.get() ?? {};
 			return !! ( text || title || firstLine );
 		},
 		hasCaret: () => !! ( draft || point ),
-		takeKeys: () => keys,
+		getRest: () => {
+			const isInTitle = draft?.get().isInTitle;
+			return {
+				input,
+				isInTitle: isInTitle === wasInTitle ? undefined : isInTitle,
+			};
+		},
 		getState: () => {
 			isTakenOver = true;
+			wasInTitle = draft?.get().isInTitle;
 			return {
 				scroll: frame.contentWindow?.scrollY ?? 0,
 				point,

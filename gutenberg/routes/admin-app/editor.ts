@@ -6,6 +6,7 @@ import {
 	type CanvasPlace,
 	type EditorCanvas,
 } from './editor-canvas';
+import { showStatus } from './editor-status';
 import { getPageData } from './page';
 
 /**
@@ -26,6 +27,9 @@ const ANSWER_TIME = 1000;
 /** How long to wait for the content of an editor. After that, it shows as it is. */
 const CONTENT_TIME = 10000;
 
+/** How long to wait for the editor before the user reads why it is not there yet. */
+const SLOW_TIME = 4000;
+
 const ARGUMENT = 'wp_admin_app_editor';
 
 const PREVIEW = '[data-admin-app-editor]';
@@ -43,6 +47,8 @@ interface Editor {
 	canvas?: EditorCanvas;
 	/** Loads the page of the editor, unless it does that already. */
 	start: () => void;
+	/** Loads it again. */
+	restart: () => void;
 	/** Whether it is ready. */
 	isReady: boolean;
 	/** Whether it knows that the user has opened it. */
@@ -117,6 +123,13 @@ const getPreview = ( path: string ) =>
 	);
 
 export function setEditorListeners( newListeners: EditorListeners ) {
+	if ( ! listeners ) {
+		window.addEventListener( 'beforeunload', ( event ) => {
+			if ( hasUnsavedText() ) {
+				event.preventDefault();
+			}
+		} );
+	}
 	listeners = newListeners;
 }
 
@@ -298,6 +311,29 @@ function load( path: string ): Editor {
 		element.append( canvas.frame );
 	}
 
+	const waitForEditor = () =>
+		new Promise< boolean >( ( resolve ) => {
+			listen( frame, 'start', ( { title = '' } ) => {
+				editor.title = title;
+				frame.title = title;
+				if ( editor === current ) {
+					document.title = title;
+				}
+				// It cannot take over text before it is ready.
+				setTimeout(
+					() => ! canvas?.hasText() && resolve( true ),
+					CONTENT_TIME
+				);
+			} );
+			listen( frame, 'ready', () => resolve( true ) );
+			frame.addEventListener( 'load', () => {
+				setTimeout(
+					() => ! editor.title && resolve( false ),
+					ANSWER_TIME
+				);
+			} );
+		} ).then( ( isReady ) => ( editor.isReady = isReady ) );
+
 	const editor: Editor = {
 		path,
 		time: Date.now(),
@@ -312,26 +348,16 @@ function load( path: string ): Editor {
 				element.append( frame );
 			}
 		},
+		restart: () => {
+			editor.title = '';
+			editor.ready = waitForEditor();
+			// Without a step in the history.
+			frame.contentWindow?.location.replace( url.href );
+		},
 		isReady: false,
 		isOpened: false,
 		isSaved: false,
-		ready: new Promise< boolean >( ( resolve ) => {
-			listen( frame, 'start', ( { title = '' } ) => {
-				editor.title = title;
-				frame.title = title;
-				if ( editor === current ) {
-					document.title = title;
-				}
-				setTimeout( () => resolve( true ), CONTENT_TIME );
-			} );
-			listen( frame, 'ready', () => resolve( true ) );
-			frame.addEventListener( 'load', () => {
-				setTimeout(
-					() => ! editor.title && resolve( false ),
-					ANSWER_TIME
-				);
-			} );
-		} ).then( ( isReady ) => ( editor.isReady = isReady ) ),
+		ready: waitForEditor(),
 	};
 	listen( frame, 'navigate', ( { url: target = '', hasChanges = false } ) =>
 		listeners?.onNavigate( target, hasChanges )
@@ -350,8 +376,11 @@ function load( path: string ): Editor {
 		canvas?.setPlace( place! );
 		cutCanvas( editor );
 	} );
-	listen( frame, 'shown', () => {
+	listen( frame, 'shown', async () => {
+		// Another one may have started since.
+		await canvas?.finishKey();
 		element.classList.remove( 'is-canvas' );
+		showStatus( element );
 		if (
 			frame.ownerDocument.activeElement === canvas?.frame &&
 			! canvas?.hasCaret()
@@ -359,8 +388,8 @@ function load( path: string ): Editor {
 			// With a caret, the editor does this itself.
 			frame.focus();
 		}
-		// It writes these first, and takes keys itself after that.
-		post( editor, 'keys', { keys: canvas?.takeKeys() } );
+		// It writes this first, and takes keys itself after that.
+		post( editor, 'rest', canvas?.getRest() );
 		canvas?.frame.remove();
 		removePrevious( editor );
 	} );
@@ -426,20 +455,6 @@ const afterMovement = ( element: HTMLElement ) =>
 	);
 
 /**
- * Sets whether an editor can take the focus. The title of a new post does that when it loads.
- *
- * @param frame    The frame of the editor.
- * @param canFocus Whether it can.
- */
-function setCanFocus( frame: HTMLIFrameElement, canFocus: boolean ) {
-	frame.inert = ! canFocus;
-	if ( ! isEditorSeparate() ) {
-		// Firefox only looks at this.
-		frame.style.visibility = canFocus ? '' : 'hidden';
-	}
-}
-
-/**
  * Shows the editor that `prepareEditor()` has loaded.
  */
 export function showEditor() {
@@ -474,7 +489,7 @@ export function showEditor() {
 	void editor.element.offsetWidth;
 	editor.element.style.transition = '';
 	editor.element.classList.add( 'is-open' );
-	const { canvas, element, frame, isReady, ready, start } = editor;
+	const { canvas, element, frame, isReady, start } = editor;
 	if ( isReady || ! canvas ) {
 		frame.focus();
 		canvas?.frame.remove();
@@ -483,22 +498,63 @@ export function showEditor() {
 		return;
 	}
 	element.classList.add( 'is-canvas' );
-	setCanFocus( frame, false );
 	canvas.focus();
 	void afterMovement( element ).then( start );
-	void ready.then( async ( is ) => {
-		await canvas.finishKey();
-		if ( editor !== current ) {
-			return;
-		}
-		if ( is ) {
-			setCanFocus( frame, true );
-			open( editor, canvas.getState() );
-		} else {
-			listeners?.onFail();
-		}
-	} );
+	void takeOver( editor, canvas );
 }
+
+/**
+ * Lets the editor replace its canvas, once it is ready.
+ *
+ * What someone wrote stays in the canvas until the editor has it, also when that never happens.
+ *
+ * @param editor The editor.
+ * @param canvas Its canvas.
+ */
+async function takeOver( editor: Editor, canvas: EditorCanvas ) {
+	const { element, ready } = editor;
+	const retry = () => {
+		editor.restart();
+		canvas.focus();
+		void takeOver( editor, canvas );
+		showStatus( element, __( 'The editor is loading again.' ) );
+	};
+	const showSlow = ( onRetry?: () => void ) =>
+		showStatus(
+			element,
+			canvas.hasCaret()
+				? __( 'The editor is still loading. You can already write.' )
+				: __( 'The editor is still loading.' ),
+			onRetry
+		);
+	const timeouts = [
+		setTimeout( showSlow, SLOW_TIME ),
+		// Not every browser says that a request failed.
+		setTimeout( showSlow, CONTENT_TIME, retry ),
+	];
+	const isReady = await ready;
+	timeouts.forEach( clearTimeout );
+	await canvas.finishKey();
+	if ( editor !== current || editor.ready !== ready ) {
+		return;
+	}
+	if ( isReady ) {
+		open( editor, canvas.getState() );
+	} else if ( canvas.hasText() ) {
+		showStatus(
+			element,
+			__( 'The editor could not be loaded. Your text is still here.' ),
+			retry
+		);
+	} else {
+		listeners?.onFail();
+	}
+}
+
+/** Whether someone wrote something that the editor does not have yet. */
+const hasUnsavedText = () =>
+	!! current?.element.classList.contains( 'is-canvas' ) &&
+	!! current.canvas?.hasText();
 
 /**
  * Asks the editor whether it can close. It also unlocks the post.
@@ -508,14 +564,15 @@ export function showEditor() {
 export function leaveEditor(): Promise< boolean > {
 	const editor = current;
 	return new Promise( ( resolve ) => {
+		const hasText = hasUnsavedText();
 		if ( ! editor?.isOpened ) {
-			resolve( !! editor?.canvas?.hasText() );
+			resolve( hasText );
 			return;
 		}
 		const done = ( hasChanges: boolean ) => {
 			stop();
 			clearTimeout( timeout );
-			resolve( hasChanges );
+			resolve( hasChanges || hasText );
 		};
 		const stop = listen( editor.frame, 'left', ( { hasChanges = false } ) =>
 			done( hasChanges )
@@ -536,30 +593,51 @@ export function stayInEditor() {
  * Returns the link that opened the editor, in the version of the screen that is there now,
  * or the row that a preview is for.
  */
-const getOpener = () =>
-	Array.from(
+const getOpener = () => {
+	const links = Array.from(
 		getSurface()?.querySelectorAll< HTMLAnchorElement >( 'a[href]' ) ?? []
-	).find(
+	).filter(
 		( link ) =>
 			isVisible( link ) && getLinkedEditorPath( link ) === before?.path
-	) ??
-	getSurface()?.querySelector< HTMLElement >(
-		'.is-selected .dataviews-view-list__item'
 	);
+	return (
+		// The title, and not the preview of a card, which is another one after a change.
+		links.find( ( { textContent } ) => textContent?.trim() ) ??
+		links[ 0 ] ??
+		getSurface()?.querySelector< HTMLElement >(
+			'.is-selected .dataviews-view-list__item'
+		)
+	);
+};
 
 /**
- * Gives the focus back to what opened the editor.
+ * Gives the focus back to what opened the editor. A list is locked while it loads what the
+ * editor has changed, and takes the focus away from its items for that time.
  *
  * @param opener The element.
  */
 function returnFocus( opener: HTMLElement ) {
+	if ( current || ! opener.isConnected ) {
+		return;
+	}
+	if ( opener.closest( '[inert]' ) ) {
+		requestAnimationFrame( () => {
+			const { activeElement } = opener.ownerDocument;
+			// The user may have gone on already.
+			if ( ! getSurface()?.contains( activeElement ) ) {
+				returnFocus( opener );
+			}
+		} );
+		return;
+	}
 	isReturningFocus = true;
 	opener.focus( { preventScroll: true } );
 	isReturningFocus = false;
-	// A list is busy until React knows that the editor is there.
-	if ( ! current && opener.isConnected && opener.closest( '[inert]' ) ) {
-		requestAnimationFrame( () => returnFocus( opener ) );
-	}
+	opener.addEventListener(
+		'blur',
+		() => opener.closest( '[inert]' ) && returnFocus( opener ),
+		{ once: true }
+	);
 }
 
 /**
