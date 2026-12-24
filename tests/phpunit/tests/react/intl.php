@@ -16,8 +16,6 @@ use WordPress\React\Page;
  * @subpackage React
  *
  * @group react
- *
- * @requires PHP 8.4
  * @requires extension intl
  */
 class Tests_React_Intl extends WP_UnitTestCase {

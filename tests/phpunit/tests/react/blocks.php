@@ -7,8 +7,6 @@
  *
  * @group react
  * @group blocks
- *
- * @requires PHP 8.4
  */
 class Tests_React_Blocks extends WP_UnitTestCase {
 
