@@ -8,7 +8,7 @@ import type {
 import { Flex, FlexItem, Composite } from '@wordpress/components';
 import { Badge, Stack, Tooltip } from '@wordpress/ui';
 import { __, sprintf } from '@wordpress/i18n';
-import { useInstanceId } from '@wordpress/compose';
+import { useInstanceId, useMergeRefs } from '@wordpress/compose';
 import {
 	useCallback,
 	useContext,
@@ -18,6 +18,7 @@ import {
 import { inertValue } from '@wordpress/react-inert-value';
 import { MEDIA_ASPECT_RATIOS } from '../../../constants';
 import ItemActions from '../../dataviews-item-actions';
+import { useMasonry } from './use-masonry';
 import DataViewsSelectionCheckbox from '../../dataviews-selection-checkbox';
 import DataViewsContext from '../../dataviews-context';
 import {
@@ -369,6 +370,7 @@ export default function CompositeGrid< Item >( {
 	const gridStyle = {
 		'--wp-dataviews-media-aspect-ratio':
 			view.layout?.aspectRatio &&
+			view.layout.aspectRatio !== 'auto' &&
 			MEDIA_ASPECT_RATIOS.includes( view.layout.aspectRatio )
 				? view.layout.aspectRatio
 				: '1/1',
@@ -377,6 +379,11 @@ export default function CompositeGrid< Item >( {
 	// ratio above) because it switches the preview box's background token as
 	// well as its `object-fit`, which a custom property can't do.
 	const isMediaContain = view.layout?.mediaFit === 'contain';
+	const isMasonry = view.layout?.aspectRatio === 'auto' && ! isInfiniteScroll;
+	const gridRef = useMergeRefs( [
+		resizeObserverRef,
+		useMasonry( isMasonry, gridColumns, data ),
+	] );
 	const hasBulkActions = useSomeItemHasAPossibleBulkAction( actions, data );
 	const titleField = fields.find(
 		( field ) => field.id === view?.titleField
@@ -537,7 +544,12 @@ export default function CompositeGrid< Item >( {
 				! isInfiniteScroll && (
 					<Composite
 						role="grid"
-						style={ gridStyle }
+						style={ {
+							...gridStyle,
+							gridTemplateColumns: isMasonry
+								? `repeat( ${ gridColumns }, minmax(0, 1fr) )`
+								: undefined,
+						} }
 						className={ clsx( 'dataviews-view-grid', className, {
 							[ `has-${ view.layout?.density }-density` ]:
 								view.layout?.density &&
@@ -545,11 +557,12 @@ export default function CompositeGrid< Item >( {
 									view.layout.density
 								),
 							'has-media-fit-contain': isMediaContain,
+							'is-masonry': isMasonry,
 						} ) }
 						focusWrap
 						aria-busy={ isLoading }
 						aria-rowcount={ totalRows }
-						ref={ resizeObserverRef }
+						ref={ gridRef }
 						inert={ inertValue( inert ) }
 					>
 						{ chunk( data, gridColumns ).map( ( row, i ) => (

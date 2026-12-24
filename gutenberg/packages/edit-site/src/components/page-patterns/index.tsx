@@ -1,6 +1,7 @@
 import { Page } from '@wordpress/admin-ui';
 import { __ } from '@wordpress/i18n';
-import { useMemo } from '@wordpress/element';
+import { useCallback, useMemo, useState } from '@wordpress/element';
+import { fullscreen } from '@wordpress/icons';
 import { privateApis as blockEditorPrivateApis } from '@wordpress/block-editor';
 import { DataViews, filterSortAndPaginate } from '@wordpress/dataviews';
 import type { View } from '@wordpress/dataviews';
@@ -9,7 +10,7 @@ import type { TemplatePartArea } from '@wordpress/core-data';
 import { privateApis as editorPrivateApis } from '@wordpress/editor';
 import { privateApis as routerPrivateApis } from '@wordpress/router';
 import { useView, useViewConfig } from '@wordpress/views';
-import { useSelect } from '@wordpress/data';
+import { useRegistry, useSelect } from '@wordpress/data';
 import { addQueryArgs } from '@wordpress/url';
 import {
 	PATTERN_TYPES,
@@ -22,10 +23,17 @@ import usePatterns, { useAugmentPatternsWithPermissions } from './use-patterns';
 import PatternsActions from './actions';
 import { useEditPostAction } from '../dataviews-actions';
 import { previewField } from './fields';
+import { FAVORITES_GROUP, getPatternName } from './pattern-groups';
+import { optionsField, PatternOptionsContext } from './pattern-options';
+import PatternPreviewModal from './pattern-preview-modal';
+import type { PatternItem } from './types';
 import usePatternCategories from '../sidebar-navigation-screen-patterns/use-pattern-categories';
 
-const { ExperimentalBlockEditorProvider } = unlock( blockEditorPrivateApis );
-const { usePostActions, usePostFields } = unlock( editorPrivateApis );
+const { ExperimentalBlockEditorProvider, heart } = unlock(
+	blockEditorPrivateApis
+);
+const { patternPreferences, usePostActions, usePostFields } =
+	unlock( editorPrivateApis );
 const { useLocation, useHistory } = unlock( routerPrivateApis );
 
 const VIEW_CONFIG_FIELDS = [ 'default_view', 'default_layouts' ];
@@ -99,8 +107,12 @@ export default function DataviewsPatterns() {
 
 	const postTypeFields = usePostFields( { postType } );
 	const fields = useMemo( () => {
-		return [ previewField, ...( postTypeFields || [] ) ];
-	}, [ postTypeFields ] );
+		return [
+			previewField,
+			...( postType === PATTERN_TYPES.user ? [ optionsField ] : [] ),
+			...( postTypeFields || [] ),
+		];
+	}, [ postTypeFields, postType ] );
 
 	const { data, paginationInfo } = useMemo( () => {
 		// Search is managed server-side as well as filters for patterns.
@@ -126,13 +138,58 @@ export default function DataviewsPatterns() {
 		context: 'list',
 	} );
 	const editAction = useEditPostAction();
+	const registry = useRegistry();
+
+	const [ previewed, setPreviewed ] = useState< PatternItem | null >( null );
+	const [ options, setOptions ] = useState<
+		Record< string, Record< string, string > | undefined >
+	>( {} );
+	const onChangeOptions = useCallback(
+		( name: string, values?: Record< string, string > ) =>
+			setOptions( ( current ) => ( { ...current, [ name ]: values } ) ),
+		[]
+	);
+	const patternOptions = useMemo(
+		() => ( { options, onChangeOptions } ),
+		[ options, onChangeOptions ]
+	);
 
 	const actions = useMemo( () => {
 		if ( postType === TEMPLATE_PART_POST_TYPE ) {
 			return [ editAction, ...templatePartActions ].filter( Boolean );
 		}
-		return [ editAction, ...patternActions ].filter( Boolean );
-	}, [ editAction, postType, templatePartActions, patternActions ] );
+		return [
+			editAction,
+			{
+				id: 'preview-pattern',
+				label: __( 'Preview' ),
+				icon: fullscreen,
+				callback: ( [ item ]: PatternItem[] ) => setPreviewed( item ),
+			},
+			{
+				id: 'favorite-pattern',
+				label: ( [ item ]: PatternItem[] ) =>
+					patternPreferences
+						.getFavorites( registry.select )
+						?.includes( getPatternName( item ) )
+						? __( 'Remove from favorites' )
+						: __( 'Add to favorites' ),
+				icon: heart,
+				callback: ( [ item ]: PatternItem[] ) =>
+					patternPreferences.toggleFavorite(
+						registry,
+						getPatternName( item )
+					),
+			},
+			...patternActions,
+		].filter( Boolean );
+	}, [
+		editAction,
+		postType,
+		templatePartActions,
+		patternActions,
+		registry,
+	] );
 	const settings = usePatternSettings();
 	const { title, description } = usePagePatternsHeader(
 		postType,
@@ -156,38 +213,61 @@ export default function DataviewsPatterns() {
 					/>
 				}
 			>
-				<DataViews
-					key={ categoryId + postType }
-					paginationInfo={ paginationInfo }
-					fields={ fields }
-					actions={ actions }
-					data={ dataWithPermissions }
-					getItemId={ ( item ) => ( item.name ?? item.id ) as string }
-					isLoading={ isResolving }
-					isItemClickable={ ( item ) =>
-						item.type !== PATTERN_TYPES.theme || !! item.synced
-					}
-					onClickItem={ ( item ) => {
-						if ( item.type === PATTERN_TYPES.theme ) {
-							editAction.callback( [ item ] );
-							return;
+				<PatternOptionsContext.Provider value={ patternOptions }>
+					<DataViews
+						key={ categoryId + postType }
+						paginationInfo={ paginationInfo }
+						fields={ fields }
+						actions={ actions }
+						data={ dataWithPermissions }
+						getItemId={ ( item ) =>
+							( item.name ?? item.id ) as string
 						}
-						history.navigate(
-							`/${ item.type }/${
-								[
-									PATTERN_TYPES.user,
-									TEMPLATE_PART_POST_TYPE,
-								].includes( item.type )
-									? item.id
-									: item.name
-							}?canvas=edit`
-						);
-					} }
-					view={ view }
-					onChangeView={ updateView }
-					defaultLayouts={ defaultLayouts }
-					onReset={ isModified ? resetToDefault : false }
-				/>
+						isLoading={ isResolving }
+						empty={
+							categoryId === FAVORITES_GROUP && ! view.search
+								? __(
+										'No favorites yet. Select the heart on a pattern to find it here.'
+									)
+								: undefined
+						}
+						onClickItem={ ( item ) => {
+							if ( item.type === PATTERN_TYPES.theme ) {
+								if ( editAction.isEligible( item ) ) {
+									editAction.callback( [ item ] );
+								} else {
+									setPreviewed( item );
+								}
+								return;
+							}
+							history.navigate(
+								`/${ item.type }/${
+									[
+										PATTERN_TYPES.user,
+										TEMPLATE_PART_POST_TYPE,
+									].includes( item.type )
+										? item.id
+										: item.name
+								}?canvas=edit`
+							);
+						} }
+						view={ view }
+						onChangeView={ updateView }
+						defaultLayouts={ defaultLayouts }
+						onReset={ isModified ? resetToDefault : false }
+					/>
+					{ previewed && (
+						<PatternPreviewModal
+							item={ previewed }
+							onEdit={
+								editAction.isEligible( previewed )
+									? () => editAction.callback( [ previewed ] )
+									: undefined
+							}
+							onClose={ () => setPreviewed( null ) }
+						/>
+					) }
+				</PatternOptionsContext.Provider>
 			</Page>
 		</ExperimentalBlockEditorProvider>
 	);

@@ -84,6 +84,14 @@ import isURLLike, {
 	isRelativePath,
 } from './components/link-control/is-url-like';
 import { isElementVisible } from './utils/dom';
+import {
+	getPreviewBlocks,
+	heart,
+	FavoriteButton,
+	PatternOptions,
+	PatternPreview,
+	PatternThumbnail,
+} from './components/pattern-library';
 
 const { getDuotoneFilter } = unlock( globalStylesEnginePrivateApis );
 
@@ -168,4 +176,10 @@ lock( privateApis, {
 	searchItems,
 	patternPreferencesKey,
 	patternOptionsKey,
+	FavoriteButton,
+	PatternOptions,
+	PatternPreview,
+	PatternThumbnail,
+	getPreviewBlocks,
+	heart,
 } );
