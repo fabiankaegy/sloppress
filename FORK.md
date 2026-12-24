@@ -769,3 +769,18 @@ A post type without `editor` support has no content to write, only fields. Its p
 **When syncing:** New code that compares the editor mode with `visual` or `text` has to work for `fields` too. The canvas is there, but nobody can click in it.
 
 **Tests:** `tests/phpunit/tests/postForm.php`, `tests/e2e/specs/fields-view.test.js`, `editor/src/store/test/actions.jsdom.test.ts`, and `editor/src/bindings/test/post-meta.jsdom.test.ts`.
+
+### Forms for any registered meta
+
+**Intent:** Registering meta is enough to edit it in WordPress, whatever it holds. A plugin does not have to write a meta box, a block or JavaScript for a list of speakers, a gallery or a related post.
+
+- The schema decides the control. An object becomes a group, and a list of objects a repeater. The titles, options and limits in the schema are used for the labels, choices and messages.
+- `register_meta()` has the new argument `field`, with the properties of `wp_register_entity_fields()`. It says what a schema cannot, for example that a number is an image. `false` keeps meta with a label out of forms.
+- Meta with a `label` and a `field`, but without `show_in_rest`, can be edited too. It is only in the REST API in the `edit` context, and only for users who can edit that key. The list of posts follows the same rule. Saving checks and sanitizes it with the callbacks of the meta, like a classic meta box should.
+- Meta boxes keep working below the form.
+
+**PHP:** `wp_get_post_meta_field()` in `src/wp-includes/post-form.php`, the argument in `src/wp-includes/meta.php`, and the private meta in `class-wp-rest-meta-fields.php`.
+
+**When syncing:** `register_meta()` removes `field` from the defaults after the filter `register_meta_args`, as it does with `default`. Meta that is registered without it looks the same as upstream's.
+
+**Tests:** `tests/phpunit/tests/postForm.php`, `tests/phpunit/tests/rest-api/rest-post-meta-fields.php` and `tests/e2e/specs/post-meta-fields.test.js`.

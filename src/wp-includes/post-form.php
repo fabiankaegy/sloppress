@@ -8,9 +8,10 @@
 /**
  * Registers the labelled meta of each post type as fields.
  *
- * A meta key becomes the field `meta.<name>` when it is shown in the REST API
- * and has a `label`. The label is the opt-in: without one there is nothing to
- * show, and meta that a block or a plugin already edits stays out of forms.
+ * A meta key becomes the field `meta.<name>` when it has a `label`, and is shown in
+ * the REST API or has the `field` argument. The label is the opt-in: without one
+ * there is nothing to show, and meta that a block or a plugin already edits stays
+ * out of forms.
  *
  * Plugins can refine a field with wp_update_entity_fields(), for example to
  * make it required.
@@ -39,15 +40,21 @@ function wp_register_post_meta_fields() {
 /**
  * Builds the field for a registered meta key.
  *
- * The rules in the REST API schema of the meta become the rules of the field,
- * so that the form refuses what the server would refuse.
+ * The REST API schema of the meta decides the control and the rules, so that the
+ * form refuses what the server would refuse. An object becomes a group of fields,
+ * and a list of objects a repeater.
+ *
+ * The `field` argument of register_meta() changes the result. It has the same
+ * properties as a field for wp_register_entity_fields(). The fields inside of a
+ * group or a repeater are changed by their id.
  *
  * @param string $key  The meta key.
  * @param array  $args The arguments the meta was registered with.
  * @return array|null The field, or null if the meta cannot be shown in a form.
  */
 function wp_get_post_meta_field( $key, $args ) {
-	if ( empty( $args['show_in_rest'] ) || empty( $args['label'] ) ) {
+	$changes = $args['field'] ?? array();
+	if ( empty( $args['label'] ) || false === $changes || ( empty( $args['show_in_rest'] ) && ! $changes ) ) {
 		return null;
 	}
 
@@ -62,39 +69,68 @@ function wp_get_post_meta_field( $key, $args ) {
 		);
 	}
 
-	$formats = array(
-		'date'           => 'date',
-		'date-time'      => 'datetime',
-		'email'          => 'email',
-		'hex-color'      => 'color',
-		'uri'            => 'url',
-		'textarea-field' => 'text',
-	);
-	$types   = array(
-		'string'  => $formats[ $schema['format'] ?? '' ] ?? 'text',
-		'integer' => 'integer',
-		'number'  => 'number',
-		'boolean' => 'boolean',
-		'array'   => 'array',
-	);
+	$schema['title']       = $args['label'];
+	$schema['description'] = $args['description'];
 
-	$type = is_string( $schema['type'] ) ? ( $types[ $schema['type'] ] ?? null ) : null;
-	if ( ! $type || ( 'array' === $type && 'string' !== ( $schema['items']['type'] ?? '' ) ) ) {
+	$field = _wp_get_field_for_schema( 'meta.' . ( ! empty( $rest['name'] ) ? $rest['name'] : $key ), $schema );
+	if ( is_array( $changes ) ) {
+		$field = _wp_change_field( $field, $changes );
+	}
+	if ( isset( $field['Edit']['fields'] ) ) {
+		$field['Edit'] += array( 'control' => 'array' === $schema['type'] ? 'repeater' : 'group' );
+	}
+
+	// There is no control for lists of numbers, for example, unless the meta names one.
+	if ( empty( $field['type'] ) && empty( $field['Edit'] ) ) {
 		return null;
 	}
 
-	$field = array(
-		'id'            => 'meta.' . ( ! empty( $rest['name'] ) ? $rest['name'] : $key ),
-		'type'          => $type,
-		'label'         => $args['label'],
+	return $field + array(
 		// The REST API cannot sort or filter posts by meta.
 		'enableSorting' => false,
 		'filterBy'      => false,
 	);
+}
 
-	if ( ! empty( $args['description'] ) ) {
-		$field['description'] = $args['description'];
+/**
+ * Builds a field from a JSON schema.
+ *
+ * @param string $id     The id of the field.
+ * @param array  $schema The schema of its value.
+ * @return array The field. Without a `type`, there is no control for the value.
+ */
+function _wp_get_field_for_schema( $id, $schema ) {
+	$format  = $schema['format'] ?? '';
+	$formats = array(
+		'date'      => 'date',
+		'date-time' => 'datetime',
+		'email'     => 'email',
+		'hex-color' => 'color',
+		'uri'       => 'url',
+	);
+	$types   = array(
+		'string'  => $formats[ $format ] ?? 'text',
+		'integer' => 'integer',
+		'number'  => 'number',
+		'boolean' => 'boolean',
+	);
+	$type    = is_string( $schema['type'] ?? null ) ? $schema['type'] : '';
+	$items   = 'array' === $type ? ( $schema['items'] ?? array() ) : array();
+
+	// The control for a list without a control of its own has texts.
+	if ( 'string' === ( $items['type'] ?? '' ) ) {
+		$types['array'] = 'array';
 	}
+
+	$field = array_filter(
+		array(
+			'id'          => $id,
+			'type'        => $types[ $type ] ?? null,
+			'label'       => ! empty( $schema['title'] ) ? $schema['title'] : _wp_get_field_label( $id ),
+			'description' => $schema['description'] ?? null,
+			'readOnly'    => ! empty( $schema['readonly'] ),
+		)
+	);
 
 	// Many numbers are not amounts, such as a year, an ID or a coordinate.
 	if ( 'integer' === $type ) {
@@ -106,25 +142,32 @@ function wp_get_post_meta_field( $key, $args ) {
 		);
 	}
 
-	if ( 'date' === $type || 'datetime' === $type ) {
+	if ( 'date' === $format || 'date-time' === $format ) {
 		$field['Edit'] = array(
-			'control' => $type,
+			'control' => $field['type'],
 			'compact' => true,
 		);
-	}
-
-	if ( 'textarea-field' === ( $schema['format'] ?? '' ) ) {
+	} elseif ( 'textarea-field' === $format ) {
 		$field['Edit'] = array(
 			'control' => 'textarea',
 			'rows'    => 4,
 		);
+	} elseif ( 'object' === $type && ! empty( $schema['properties'] ) ) {
+		$field['Edit'] = array(
+			'control' => 'group',
+			'fields'  => _wp_get_fields_for_properties( $schema ),
+		);
+	} elseif ( ! empty( $items['properties'] ) ) {
+		$field['Edit'] = array(
+			'control' => 'repeater',
+			'fields'  => _wp_get_fields_for_properties( $items ),
+		);
 	}
 
-	$options = 'array' === $type ? ( $schema['items']['enum'] ?? array() ) : ( $schema['enum'] ?? array() );
-	foreach ( $options as $option ) {
+	foreach ( $items['enum'] ?? $schema['enum'] ?? array() as $option ) {
 		$field['elements'][] = array(
 			'value' => $option,
-			'label' => '' === $option ? __( 'None' ) : ucfirst( str_replace( array( '-', '_' ), ' ', (string) $option ) ),
+			'label' => '' === $option ? __( 'None' ) : _wp_get_field_label( (string) $option ),
 		);
 	}
 
@@ -133,6 +176,8 @@ function wp_get_post_meta_field( $key, $args ) {
 		'maximum'   => 'max',
 		'minLength' => 'minLength',
 		'maxLength' => 'maxLength',
+		'minItems'  => 'minLength',
+		'maxItems'  => 'maxLength',
 		'pattern'   => 'pattern',
 	);
 	foreach ( $rules as $keyword => $rule ) {
@@ -142,6 +187,63 @@ function wp_get_post_meta_field( $key, $args ) {
 	}
 
 	return $field;
+}
+
+/**
+ * Builds the fields for the properties of an object in a JSON schema.
+ *
+ * @param array $schema The schema of the object.
+ * @return array[] The fields.
+ */
+function _wp_get_fields_for_properties( $schema ) {
+	$fields = array();
+	foreach ( $schema['properties'] as $name => $property ) {
+		$field = _wp_get_field_for_schema( $name, $property );
+		if ( true === ( $property['required'] ?? null ) || in_array( $name, (array) ( $schema['required'] ?? array() ), true ) ) {
+			$field['isValid']['required'] = true;
+		}
+		$fields[] = $field;
+	}
+	return $fields;
+}
+
+/**
+ * Makes a label from the name of a property or an option, such as "Hard cover" from `hard_cover`.
+ *
+ * @param string $name The name.
+ * @return string The label.
+ */
+function _wp_get_field_label( $name ) {
+	return ucfirst( str_replace( array( '-', '_' ), ' ', $name ) );
+}
+
+/**
+ * Changes some properties of a field. The rules, the configuration of the control,
+ * and the fields inside of it keep what is not changed.
+ *
+ * @param array $field   The field.
+ * @param array $changes The properties to change.
+ * @return array The changed field.
+ */
+function _wp_change_field( $field, $changes ) {
+	if ( isset( $changes['isValid'], $field['isValid'] ) ) {
+		$changes['isValid'] += $field['isValid'];
+	}
+
+	$edit = $changes['Edit'] ?? null;
+	if ( is_array( $edit ) && ! isset( $edit['control'] ) ) {
+		$edit += is_array( $field['Edit'] ?? null ) ? $field['Edit'] : array();
+		if ( isset( $changes['Edit']['fields'], $field['Edit']['fields'] ) ) {
+			$fields = array_column( $field['Edit']['fields'], null, 'id' );
+			foreach ( $changes['Edit']['fields'] as $nested ) {
+				$fields[ $nested['id'] ] = _wp_change_field( $fields[ $nested['id'] ] ?? array(), $nested );
+			}
+			$edit['fields'] = array_values( $fields );
+		}
+		$changes['Edit'] = $edit;
+	}
+
+	return array_merge( $field, $changes );
 }
 
 /**
