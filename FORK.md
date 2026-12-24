@@ -262,8 +262,6 @@ Large sites get less work for the database: the list of pages is flat above 5,00
 | gutenberg 88579 | The items of the grid stay mounted when the number of columns changes. | The same |
 | gutenberg 88578 | Only the fields that an edit can affect render. | `rendering.jsdom.test.tsx` in `gutenberg/packages/dataviews/src/dataform/test/` |
 
-Each entry has the intent, the files, and the tests that prove it works.
-
 ### Edit fields where the template shows them
 
 A field of a post can be shown and edited without a custom block. A core block in the template is connected to the field, and that is enough.

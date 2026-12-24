@@ -5,7 +5,7 @@
 	"title": "React archive",
 	"category": "widgets",
 	"attributes": { "perPage": { "type": "number", "default": 3 } },
-	"supports": { "align": [ "wide", "full" ] },
+	"supports": { "align": [ "wide", "full" ], "autoRegister": true },
 	"component": "file:./view.jsx",
 	"style": "react-react-demo-blocks"
 }
