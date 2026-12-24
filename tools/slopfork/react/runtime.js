@@ -10,7 +10,8 @@ import { createFromFetch, createFromReadableStream, createServerReference, encod
 import { createContext, createElement, startTransition, use, useCallback, useContext, useEffect, useState, useSyncExternalStore, useTransition } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot, hydrateRoot } from 'react-dom/client';
-import { RootBoundary } from './boundary';
+import { notes, RootBoundary } from './boundary';
+import { fiberOf, turnOff } from './dom';
 import { Island } from './island';
 
 /**
@@ -96,14 +97,14 @@ function createApp( container, payload, url ) {
 			setTree( app.payload.tree );
 		}, [] );
 		const { node } = tree ?? { node: model.tree };
-		return createElement( AppContext, { value: app }, container === document ? node : createElement( RootBoundary, { container }, node ) );
+		return createElement( AppContext, { value: app }, container === document ? node : createElement( RootBoundary, { container, name: container.prefix }, node ) );
 	};
 	return app;
 }
 
 function hydrate( container, payload, { prefix = '', url } = {} ) {
 	const app = createApp( container, payload, url );
-	payload.model.then( ( { formState } ) => {
+	const start = ( { formState } ) => {
 		if ( container !== document && container.childNodes.every( ( { nodeType } ) => nodeType === Node.COMMENT_NODE ) ) {
 			// The server could not render the component.
 			app.root = createRoot( container, { identifierPrefix: prefix } );
@@ -113,6 +114,10 @@ function hydrate( container, payload, { prefix = '', url } = {} ) {
 		startTransition( () => {
 			app.root = hydrateRoot( container, createElement( app.Root ), { identifierPrefix: prefix, formState } );
 		} );
+	};
+	payload.model.then( start, ( error ) => {
+		turnOff( container.childNodes );
+		window.reportError( error );
 	} );
 }
 
@@ -132,7 +137,8 @@ const pages = new WeakMap();
  */
 export async function readPage( page ) {
 	if ( ! pages.has( page ) ) {
-		const { islands = {}, url } = JSON.parse( page.getElementById( 'wp-react-data' )?.textContent ?? '{}' );
+		const { islands = {}, notes: newNotes, url } = JSON.parse( page.getElementById( 'wp-react-data' )?.textContent ?? '{}' );
+		Object.assign( notes, newNotes );
 		const create = ( { rows, token } ) => {
 			const stream = read( ( controller ) => {
 				controller.enqueue( toBytes( rows ) );
@@ -157,6 +163,8 @@ function start() {
 		const payload = payloads.get( island.prefix );
 		if ( payload ) {
 			hydrate( island, payload, { prefix: island.prefix, url } );
+		} else {
+			turnOff( island.childNodes );
 		}
 	}
 }
@@ -169,7 +177,7 @@ function start() {
 function appOf( element ) {
 	// An element in a portal is somewhere else on the page. Only React knows where it belongs.
 	for ( let node = element; node; node = node.parentNode ) {
-		let fiber = node[ Object.keys( node ).find( ( key ) => key.startsWith( '__reactFiber$' ) ) ];
+		let fiber = fiberOf( node );
 		while ( fiber?.return ) {
 			fiber = fiber.return;
 		}

@@ -1,4 +1,5 @@
 import { Component, createElement, Suspense } from 'react';
+import { fiberOf, turnOff } from './dom';
 
 const START = 'react-block:';
 
@@ -23,12 +24,21 @@ function takeMark( name ) {
 	return mark;
 }
 
-const fiberOf = ( node ) => node[ Object.keys( node ).find( ( name ) => name.startsWith( '__reactFiber$' ) ) ];
+/** Notes about components that fail, for people who can edit them. PHP has the text. */
+export const notes = {};
+
+function createNote( name, error ) {
+	const template = document.createElement( 'template' );
+	template.innerHTML = notes[ name ] ?? '';
+	const message = template.content.querySelector( 'code' );
+	message?.append( `: ${ error?.message ?? error }` );
+	return [ ...template.content.childNodes ];
+}
 
 /**
  * Keeps what is on the page when a component fails, or does not load. React would leave an empty place.
  *
- * It does not react to the user then, until the app shows something new.
+ * Its controls are off then, until the app shows something new.
  */
 export class RootBoundary extends Component {
 	state = { hasFailed: false };
@@ -55,6 +65,11 @@ export class RootBoundary extends Component {
 		return null;
 	}
 	componentDidCatch() {
+		if ( ! this.note ) {
+			turnOff( this.nodes );
+			this.note = createNote( this.props.name, this.state.error );
+			this.nodes = [ ...this.nodes, ...this.note ];
+		}
 		this.nodes.forEach( ( node ) => this.insert( node ) );
 	}
 	componentDidUpdate() {
@@ -63,7 +78,7 @@ export class RootBoundary extends Component {
 		}
 		if ( ! this.state.hasFailed ) {
 			this.removeNodes();
-			this.nodes = null;
+			this.nodes = this.note = null;
 		} else if ( this.failed !== this.props.children ) {
 			this.failed = null;
 			this.setState( { hasFailed: false } ); // The nodes stay until this works.

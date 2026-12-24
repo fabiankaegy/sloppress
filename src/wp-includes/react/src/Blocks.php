@@ -220,12 +220,21 @@ final class Blocks {
 
 	/** Renders an app in the tree of the component around it. */
 	public static function app( string $name, Element $element ): string {
-		return self::part( ...self::evaluate( $name, $element ) );
+		return self::part( $name, ...self::evaluate( $name, $element ) );
 	}
 
-	/** Returns the HTML for something in the tree of another component. */
-	private static function part( mixed $node, string $html ): string {
-		return Slots::wrap( Slots::needs_react( $html ) ? Interactivity::wrap_block( $node, self::$prefix . ++self::$count ) : $node, $html );
+	/**
+	 * Returns the HTML for something in the tree of another component.
+	 *
+	 * @param string $name The block or app.
+	 */
+	private static function part( string $name, mixed $node, string $html ): string {
+		if ( Slots::needs_react( $html ) ) {
+			$id   = self::$prefix . ++self::$count;
+			$node = Interactivity::wrap_block( $node, $id );
+			Page::prepare_note( $id, $name );
+		}
+		return Slots::wrap( $node, $html );
 	}
 
 	/**
@@ -328,7 +337,12 @@ final class Blocks {
 			'innerBlocks' => Interop::toJs( $inner ),
 			'children'    => new Arr( $children ),
 		);
-		return self::attempt( $block, static fn (): array => self::evaluate( $app, new Element( Page::component( $app, $export ), $props ) ) ) ?? array( null, '' );
+		$result = self::attempt( $block, static fn (): array => self::evaluate( $app, new Element( Page::component( $app, $export ), $props ) ), $error );
+		if ( $error ) {
+			$note   = Page::note( $block->name, $error->getMessage() );
+			$result = array( $note ? Slots::html( $note ) : null, $note );
+		}
+		return $result;
 	}
 
 	/**
@@ -380,7 +394,7 @@ final class Blocks {
 				$html = Page::protect( $html );
 				$node = Slots::html( $html );
 			}
-			return $block === self::$root ? Slots::wrap( $node, $html ) : self::part( $node, $html );
+			return $block === self::$root ? Slots::wrap( $node, $html ) : self::part( $block->name, $node, $html );
 		}
 		// Inner blocks get everything that the blocks around them provide.
 		$context = \Closure::bind( static fn (): array => $block->available_context, null, \WP_Block::class )();
@@ -389,12 +403,13 @@ final class Blocks {
 			$nodes = $has_node ? Slots::original( $node ) : Slots::read( Page::protect( $html ) );
 		}
 		$nodes ??= Slots::remove( $html );
+		Page::prepare_note( self::$prefix, $block->name );
 		// Some components only work in the browser, which renders them then.
 		return self::attempt( $block, static fn (): string => Page::island( $nodes, self::$prefix, $source ) ) ?? Page::island( $nodes, self::$prefix, $source, has_html: false );
 	}
 
 	/** Calls a function that runs components. If one fails, only this block is missing, and not the rest of the page. */
-	private static function attempt( \WP_Block $block, \Closure $run ): mixed {
+	private static function attempt( \WP_Block $block, \Closure $run, ?\Throwable &$error = null ): mixed {
 		try {
 			return $run();
 		} catch ( \Throwable $error ) {

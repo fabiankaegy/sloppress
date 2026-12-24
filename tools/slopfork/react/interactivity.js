@@ -6,6 +6,7 @@
  */
 
 import { createElement, useEffect, useRef } from 'react';
+import { fiberOf } from './dom';
 
 const CONSENT = 'I acknowledge that using private APIs means my theme or plugin will inevitably break in the next version of WordPress.';
 
@@ -17,8 +18,6 @@ const getApi = () => ( api ??= importModule( '@wordpress/interactivity' ).then( 
 
 /** Marks the place of a component in an element with directives. */
 export const Slot = ( { children } ) => children;
-
-const fiberOf = ( node ) => node[ Object.keys( node ).find( ( name ) => name.startsWith( '__reactFiber$' ) ) ];
 
 /** Tells whether React created a node for a component in a `Slot`, and not for the HTML around it. */
 function isInSlot( node, parent ) {

@@ -18,7 +18,7 @@ add_action(
 		// These components also replace the details block of WordPress.
 		wp_register_react_app( __DIR__ . '/build/blocks' );
 		wp_register_script( 'react-demo-editor', plugins_url( 'editor.js', __FILE__ ), array( 'wp-blocks', 'wp-block-editor', 'wp-element' ), '1', true );
-		foreach ( array( 'tabs', 'tab', 'next-tab', 'likes', 'archive', 'waveform', 'window' ) as $name ) {
+		foreach ( array( 'tabs', 'tab', 'next-tab', 'likes', 'archive', 'waveform', 'window', 'broken' ) as $name ) {
 			register_block_type( __DIR__ . "/src/blocks/$name" );
 		}
 

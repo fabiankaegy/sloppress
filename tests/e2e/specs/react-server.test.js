@@ -30,7 +30,8 @@ test.describe( 'React on the server', () => {
 			execFileSync( process.execPath, [ 'tools/slopfork/react/build.js', `${ demo }/src/${ entry }`, '--out', `${ demo }/build/${ app }`, '--name', `react-demo/${ app }` ], { cwd: rootDir } );
 		}
 		fs.cpSync( demo, plugin, { recursive: true } );
-		await requestUtils.activatePlugin( 'react-demo' );
+		// The list of plugins that `requestUtils` has can be older.
+		await requestUtils.rest( { path: '/wp/v2/plugins/react-demo/react-demo', method: 'PUT', data: { status: 'active' } } );
 		post = await requestUtils.createPost( { title: 'Goats & walls', content: '<!-- wp:paragraph --><p>They heard us.</p><!-- /wp:paragraph -->', status: 'publish' } );
 		// The texts have what `wptexturize()` and others would replace.
 		const poll = { question: 'Early -- or (tm) late?', answers: [ 'Before 9x9...', "It's [gallery] :)" ] };
@@ -38,7 +39,7 @@ test.describe( 'React on the server', () => {
 	} );
 
 	test.afterAll( async ( { requestUtils } ) => {
-		await requestUtils.deactivatePlugin( 'react-demo' );
+		await requestUtils.rest( { path: '/wp/v2/plugins/react-demo/react-demo', method: 'PUT', data: { status: 'inactive' } } );
 		await requestUtils.deleteAllPosts();
 		await requestUtils.deleteAllPages();
 		fs.rmSync( plugin, { recursive: true, force: true } );
@@ -268,6 +269,85 @@ test.describe( 'React on the server', () => {
 		await expect( page.getByText( 'First answer' ) ).toBeVisible();
 		await page.getByRole( 'tab', { name: 'Two' } ).click();
 		await expect( page.getByText( 'Second', { exact: true } ) ).toBeVisible();
+	} );
+
+	/** Holds the code of all components back, until the returned function runs. */
+	async function holdCode( page ) {
+		let release;
+		const isReleased = new Promise( ( resolve ) => ( release = resolve ) );
+		await page.route( /react-demo\/build\/.*\/assets\/.*\.js/, async ( route ) => {
+			await isReleased;
+			await route.continue();
+		} );
+		return release;
+	}
+
+	test( 'keeps what people do before React is ready', async ( { page, requestUtils } ) => {
+		const content = `<!-- wp:react-demo/likes /-->
+<!-- wp:react-demo/tabs --><!-- wp:react-demo/tab {"title":"One"} --><!-- wp:details --><details class="wp-block-details"><summary>Question</summary><!-- wp:paragraph --><p>Answer</p><!-- /wp:paragraph --></details><!-- /wp:details --><!-- /wp:react-demo/tab --><!-- wp:react-demo/tab {"title":"Two"} /--><!-- /wp:react-demo/tabs -->
+<!-- wp:react-demo/archive /-->`;
+		const { link } = await requestUtils.createPage( { title: 'Early', content, status: 'publish' } );
+		const errors = watchErrors( page );
+		const release = await holdCode( page );
+		await page.goto( link, { waitUntil: 'commit' } );
+		const likes = page.getByRole( 'button', { name: '♥' } );
+		const search = page.getByRole( 'searchbox', { name: 'Search posts' } ); // Themes can have another one.
+		await likes.click();
+		await page.locator( 'summary' ).click();
+		await expect( page.getByText( 'Answer' ) ).toBeVisible();
+		await page.getByRole( 'tab', { name: 'Two' } ).click();
+		await search.pressSequentially( 'No such' );
+		await page.waitForLoadState( 'domcontentloaded' );
+		await search.pressSequentially( ' post' );
+		await expect( likes ).toHaveText( '♥ 0 likes' );
+
+		release();
+		await expect( likes ).toHaveText( '♥ 1 like' );
+		await expect( page.locator( 'summary' ) ).toHaveText( 'Question (Close)' );
+		await expect( page.getByRole( 'tab', { name: 'Two' } ) ).toHaveAttribute( 'aria-selected', 'true' );
+		await expect( page ).toHaveURL( /posts-search=No\+such\+post$/ );
+		await expect( search ).toHaveValue( 'No such post' );
+		// Each one has its effect only once.
+		await page.waitForLoadState( 'networkidle' );
+		await expect( likes ).toHaveText( '♥ 1 like' );
+		await likes.click();
+		await expect( likes ).toHaveText( '♥ 2 likes' );
+		// The server function brought this with it. A navigation does not turn off its styles.
+		await expect( page.locator( '.components-snackbar' ).last() ).toHaveCSS( 'cursor', 'pointer' );
+		expect( errors.filter( ( error ) => ! error.includes( 'hydrat' ) ) ).toEqual( [] );
+	} );
+
+	test( 'keeps what people write before a document is ready', async ( { page } ) => {
+		const errors = watchErrors( page );
+		const release = await holdCode( page );
+		await page.goto( '/?journal', { waitUntil: 'commit' } );
+		await page.getByRole( 'searchbox' ).fill( 'no such entry' );
+		release();
+		await expect( page.getByText( 'No entry matches.' ) ).toBeVisible();
+		await expect( page.getByRole( 'searchbox' ) ).toHaveValue( 'no such entry' );
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'turns off what does not work, and tells people who can edit', async ( { page, browser, baseURL, requestUtils } ) => {
+		const content = '<!-- wp:react-demo/tabs --><!-- wp:react-demo/tab {"title":"One"} --><!-- wp:react-demo/likes /--><!-- /wp:react-demo/tab --><!-- /wp:react-demo/tabs --><!-- wp:react-demo/broken /-->';
+		const { link } = await requestUtils.createPage( { title: 'Broken', content, status: 'publish' } );
+		const context = await browser.newContext( { baseURL, storageState: undefined } );
+		const visitor = await context.newPage();
+		for ( const reader of [ page, visitor ] ) {
+			await reader.route( /blocks\/assets\/c\d+_button-/, ( route ) => route.abort() );
+			await reader.goto( link );
+			// The text stays, and everyone sees that the button does nothing.
+			await expect( reader.getByRole( 'button', { name: '♥ 0 likes' } ) ).toBeDisabled();
+			await expect( reader.getByRole( 'tab', { name: 'One' } ) ).toBeEnabled();
+		}
+		const notes = page.getByRole( 'note' );
+		await expect( notes ).toHaveCount( 2 );
+		await expect( notes.first() ).toContainText( 'React likes does not work.' );
+		await expect( notes.first() ).toContainText( 'react-demo/likes: ' );
+		await expect( notes.last() ).toContainText( 'react-demo/broken: Error: Nobody can render this.' );
+		await expect( notes.last().getByRole( 'link', { name: 'Edit' } ) ).toHaveAttribute( 'href', /action=edit/ );
+		await expect( visitor.getByRole( 'note' ) ).toHaveCount( 0 );
+		await context.close();
 	} );
 
 	test( 'renders components that PHP cannot render', async ( { page, requestUtils } ) => {

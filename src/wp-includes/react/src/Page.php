@@ -46,11 +46,19 @@ final class Page {
 	/** @var ?array{0: ?Promise, 1: ?array} The result of a server function, and what to render again. */
 	private static ?array $response = null;
 
+	/** Whether an app renders the whole document. */
+	private static bool $is_document = false;
+
+	private static bool $has_events_script = false;
+
 	/** Whether this is the response to a server function, which has no scripts. */
 	private static bool $is_response = false;
 
 	/** @var array<string, array{rows: string|array{0: string}, token?: string}> What the browser needs to start apps, by their prefix. */
 	private static array $islands = array();
+
+	/** @var array<string, string> What the browser shows if one of them fails, by their names. */
+	private static array $notes = array();
 
 	/** @var array<string, true> The scripts that the components on the page need. */
 	private static array $scripts = array( self::SCRIPT => true );
@@ -100,6 +108,8 @@ final class Page {
 			wp_style_add_data( $app['style_handle'], 'path', "$path/" . ( is_rtl() ? str_replace( '.css', '-rtl.css', $app['style'] ) : $app['style'] ) );
 		}
 		self::$apps[ $name ] = array( 'path' => $path ) + $app;
+		add_action( 'wp_head', array( self::class, 'print_events_script' ), 0 );
+		add_action( 'admin_head', array( self::class, 'print_events_script' ), 0 );
 		add_action( 'wp_head', array( self::class, 'print_head' ), 3 );
 		add_action( 'wp_footer', array( self::class, 'print_footer' ) );
 		if ( $app['blocks'] || $app['filters'] ) {
@@ -208,6 +218,7 @@ final class Page {
 			self::expect_large_app();
 		}
 		$prefix = self::prefix( $name );
+		self::prepare_note( $prefix, $name );
 		Blocks::start_tree( $prefix );
 		try {
 			return self::island( $element, $prefix, array( 'app', $name, $props ), $name );
@@ -249,7 +260,8 @@ final class Page {
 			return $html;
 		}
 		self::$islands[ $prefix ] = array( 'rows' => App::portable( $app['rows'] ) ) + self::token( $names, $source, $prefix );
-		return "<!--wp-react:$prefix-->$html<!--/&--><!--/wp-react:$prefix-->";
+		$script = did_action( is_admin() ? 'admin_head' : 'wp_head' ) ? self::take_events_script() : '';
+		return "<!--wp-react:$prefix-->$html<!--/&-->$script<!--/wp-react:$prefix-->";
 	}
 
 	/** Whether the browser already has the page, and called a server function. */
@@ -282,6 +294,57 @@ final class Page {
 		return set_url_scheme( 'http://' . wp_unslash( $_SERVER['HTTP_HOST'] ?? '' ) . wp_unslash( $_SERVER['REQUEST_URI'] ?? '/' ) );
 	}
 
+	/**
+	 * Returns a note about a component that failed, for people who can edit the page. Visitors get nothing.
+	 *
+	 * @param string      $name  The name of the block or app.
+	 * @param string|null $error The message, if there is one already. Otherwise, the browser adds it.
+	 */
+	public static function note( string $name, ?string $error = null ): string {
+		$post = is_admin() ? 0 : (int) get_the_ID();
+		if ( ! ( $post ? current_user_can( 'edit_post', $post ) : current_user_can( 'edit_theme_options' ) ) ) {
+			return '';
+		}
+		$title = \WP_Block_Type_Registry::get_instance()->get_registered( $name )->title ?? '';
+		/* translators: %s: The title of a block, or the name of an app. */
+		$html = '<strong>' . esc_html( sprintf( __( '%s does not work.' ), $title ? $title : $name ) ) . '</strong> ' . esc_html__( 'Only people who can edit this page see this note.' );
+		$link = $post ? get_edit_post_link( $post ) : null;
+		if ( $link ) {
+			$html .= sprintf( ' <a href="%s">%s</a>', esc_url( $link ), esc_html__( 'Edit' ) );
+		}
+		// The message can have details that are only for developers.
+		if ( current_user_can( 'activate_plugins' ) ) {
+			$html .= '<br><code>' . esc_html( $name . ( null === $error ? '' : ": $error" ) ) . '</code>';
+		}
+		return "<p role=\"note\" style=\"box-sizing:border-box;border:1px dashed;padding:1em;font-size:14px\">$html</p>";
+	}
+
+	/** Prepares the note for a component that fails in the browser. */
+	public static function prepare_note( string $id, string $name ): void {
+		$note = self::$is_response || ! is_user_logged_in() ? '' : self::note( $name );
+		if ( $note ) {
+			self::$notes[ $id ] = $note;
+		}
+	}
+
+	/** Prints the script for early events in `<head>` if the page has components for sure. Otherwise, the first one brings it. */
+	public static function print_events_script(): void {
+		if ( self::$islands || self::$is_document ) {
+			echo self::take_events_script();
+		}
+	}
+
+	/** Returns the script that keeps what people do before React is ready, but only once. */
+	private static function take_events_script(): string {
+		$file = ABSPATH . WPINC . '/js/dist/react-server-events' . wp_scripts_get_suffix() . '.js';
+		if ( self::$has_events_script || ! is_readable( $file ) ) {
+			return '';
+		}
+		self::$has_events_script = true;
+		// React would find a line break after it.
+		return trim( wp_get_inline_script_tag( (string) file_get_contents( $file ) ) );
+	}
+
 	/** Block themes render blocks before `<head>`. Otherwise, the rest is in the footer. */
 	public static function print_head(): void {
 		echo implode( '', array_keys( self::$head, true, true ) );
@@ -299,7 +362,7 @@ final class Page {
 				'url'     => self::url(),
 				'scripts' => $scripts, // The browser can come here from a page without React.
 				'islands' => self::$islands,
-			);
+			) + array_filter( array( 'notes' => self::$notes ) );
 			wp_print_inline_script_tag(
 				wp_json_encode( $data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ),
 				array(
@@ -308,6 +371,7 @@ final class Page {
 				)
 			);
 			self::$islands = array();
+			self::$notes   = array();
 		}
 	}
 
@@ -329,6 +393,7 @@ final class Page {
 		$node   = self::element( $name, $props );
 		$data   = wp_json_encode( (object) ( array( 'prefix' => $prefix, 'url' => self::url() ) + self::token( array( $name ), array( 'app', $name, $props ), $prefix ) ), JSON_HEX_TAG | JSON_UNESCAPED_SLASHES );
 		self::enqueue( $name, null, true );
+		self::$is_document = true;
 		// The browser cannot replace a document with parts of another one.
 		wp_interactivity_config( 'core/router', array( 'clientNavigationDisabled' => true ) );
 		remove_action( 'wp_footer', 'the_block_template_skip_link' ); // This is not a block template.

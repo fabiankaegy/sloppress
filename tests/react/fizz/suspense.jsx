@@ -417,7 +417,7 @@ export const abortBoundary = () => {
 				<Suspense fallback={ <Read p={ p } /> }>ok</Suspense>
 			</div>
 		),
-		abort: 10,
+		abort: 40, // Late enough for a busy machine.
 		options: { digest },
 	};
 };

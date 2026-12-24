@@ -164,6 +164,41 @@ class Tests_React_Page extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @dataProvider data_has_component_before_head
+	 */
+	public function test_only_pages_with_components_have_the_script_for_early_events( bool $is_early ) {
+		( new ReflectionProperty( 'WordPress\React\Page', 'islands' ) )->setValue( null, array() );
+		( new ReflectionProperty( 'WordPress\React\Page', 'has_events_script' ) )->setValue( null, false );
+		$actions = $GLOBALS['wp_actions'];
+		unset( $GLOBALS['wp_actions']['wp_head'] );
+		$render = static fn () => wp_render_react_app(
+			'test/app',
+			array(
+				'text'  => 'App',
+				'count' => 1,
+			)
+		);
+		$script = 'document.currentScript.remove()';
+
+		$early = $is_early ? $render() : '';
+		$head  = get_echo( 'wp_head' );
+		$first = $render();
+		$later = $render();
+
+		$GLOBALS['wp_actions'] = $actions;
+		$this->assertStringNotContainsString( $script, $early . $later );
+		$this->assertSame( $is_early, str_contains( $head, $script ) );
+		$this->assertSame( ! $is_early, str_contains( $first, $script ) );
+	}
+
+	public static function data_has_component_before_head(): array {
+		return array(
+			'block theme'   => array( true ),
+			'classic theme' => array( false ),
+		);
+	}
+
+	/**
 	 * @covers ::wp_stream_react_app
 	 */
 	public function test_document_has_the_output_of_wordpress() {

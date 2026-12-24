@@ -502,6 +502,31 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 		$this->assertSame( array( 'A React component of the block "test/broken" failed: Broken' ), $messages );
 	}
 
+	/**
+	 * @dataProvider data_readers
+	 */
+	public function test_only_people_who_can_edit_see_a_note( ?string $role, bool $has_note, bool $has_message ) {
+		WP_Block_Type_Registry::get_instance()->get_registered( 'test/broken' )->title = 'Broken';
+		$GLOBALS['post'] = self::factory()->post->create_and_get();
+		wp_set_current_user( $role ? self::factory()->user->create( array( 'role' => $role ) ) : 0 );
+		[ $html ] = $this->render_with_errors( '<!-- wp:test/outer --><!-- wp:test/broken /--><!-- /wp:test/outer --><!-- wp:test/window /-->' );
+		$data     = get_echo( array( 'WordPress\React\Page', 'print_footer' ) );
+		$this->assertSame( $has_note, str_contains( $html, 'Broken does not work.' ) );
+		$this->assertSame( $has_note, str_contains( $html, '>Edit</a>' ) );
+		$this->assertSame( $has_message, str_contains( $html, 'test/broken: Broken' ) );
+		// The browser gets one for each block that can still fail there.
+		$this->assertSame( $has_note, str_contains( $data, 'test/window does not work.' ) );
+	}
+
+	public static function data_readers(): array {
+		return array(
+			'visitor'       => array( null, false, false ),
+			'author'        => array( 'author', false, false ),
+			'editor'        => array( 'editor', true, false ),
+			'administrator' => array( 'administrator', true, true ),
+		);
+	}
+
 	public function test_a_component_around_a_block_that_fails_does_not_remove_the_block() {
 		$this->add_component( 'core/paragraph', 'broken' );
 		$this->add_component( 'core/paragraph', 'shadow' );
