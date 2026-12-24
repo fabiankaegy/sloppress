@@ -37,6 +37,16 @@ class Post_WpGetPostTypeStatuses_Test extends WP_Entity_Fields_UnitTestCase {
 		$this->assertSame( array(), wp_get_post_type_statuses( 'page' ) );
 	}
 
+	public function test_ignores_a_status_that_a_plugin_added_without_registering_it() {
+		$GLOBALS['wp_post_statuses']['legacy'] = (object) array(
+			'name'     => 'legacy',
+			'label'    => 'Legacy',
+			'_builtin' => false,
+		);
+
+		$this->assertSame( array( 'in-review' ), array_keys( wp_get_post_type_statuses( 'post' ) ) );
+	}
+
 	public function test_the_status_field_offers_the_statuses_after_pending() {
 		$register_status_field = static function () {
 			foreach ( array( 'post', 'page' ) as $post_type ) {
@@ -121,6 +131,33 @@ class Post_WpGetPostTypeStatuses_Test extends WP_Entity_Fields_UnitTestCase {
 		$this->assertTrue( get_post_status_object( 'in-review' )->date_floating );
 		$this->assertFalse( get_post_status_object( 'archived' )->date_floating );
 		$this->assertFalse( get_post_status_object( 'internal-step' )->date_floating );
+	}
+
+	/**
+	 * @covers ::wp_update_post
+	 */
+	public function test_a_draft_keeps_its_floating_date_when_a_plugin_registers_its_status_again() {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_status'   => 'draft',
+				'post_date'     => '2020-01-01 00:00:00',
+				'post_date_gmt' => '0000-00-00 00:00:00',
+			)
+		);
+		$draft = get_post_status_object( 'draft' );
+		register_post_status( 'draft', array( 'protected' => true ) );
+
+		wp_update_post(
+			array(
+				'ID'         => $post_id,
+				'post_title' => 'New title',
+			)
+		);
+
+		// Other tests need the status of core.
+		$GLOBALS['wp_post_statuses']['draft'] = $draft;
+
+		$this->assertEqualsWithDelta( time(), get_post_timestamp( $post_id ), 5 );
 	}
 
 	public function test_a_post_is_published_with_the_current_date() {
