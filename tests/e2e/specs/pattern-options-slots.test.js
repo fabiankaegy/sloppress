@@ -620,4 +620,57 @@ test.describe( 'Options and slots of synced patterns', () => {
 		await editor.selectBlocks( note.first() );
 		await expect( buttons ).toHaveText( [ 'Add to Notes' ] );
 	} );
+
+	test( 'keeps content when the pattern changes around it', async ( {
+		admin,
+		editor,
+		page,
+	} ) => {
+		const card = ( title ) =>
+			`<!-- wp:block {"ref":"e2e/card-${ id }","content":{"Title":{"content":"${ title }"}}} /-->`;
+		await admin.createNewPost( { title: 'Renamed' } );
+		await editor.setContent(
+			`<!-- wp:block {"ref":"e2e/cards-${ id }","content":{"Headline":{"content":"Hello"}}} -->
+<!-- wp:slot {"name":"Items"} -->
+${ card( 'One' ) }
+
+${ card( 'Two' ) }
+<!-- /wp:slot -->
+<!-- /wp:block -->`
+		);
+		const titles = editor.canvas.getByRole( 'document', {
+			name: 'Block: Heading',
+		} );
+		await expect( titles ).toHaveText( [ 'Example' ] );
+
+		await editor.openDocumentSettingsSidebar();
+		const settings = page.getByRole( 'region', { name: 'Editor settings' } );
+		await editor.selectBlocks(
+			editor.canvas
+				.getByRole( 'document', { name: 'Block: Pattern' } )
+				.first()
+		);
+		// Nothing in the pattern has overrides, so there is no place for this one.
+		await expect( settings.getByText( '“Hello”' ) ).toBeVisible();
+		await settings.getByRole( 'button', { name: 'Move to “Cards”' } ).click();
+		await expect( titles ).toHaveText( [ 'One', 'Two' ] );
+		// The notice is gone, and the focus is on the next one.
+		const remove = settings.getByRole( 'button', {
+			name: 'Delete',
+			exact: true,
+		} );
+		await expect( remove ).toBeFocused();
+		await remove.click();
+		await expect( remove ).toBeHidden();
+
+		expect( await editor.getEditedPostContent() ).toBe(
+			`<!-- wp:block {"ref":"e2e/cards-${ id }"} -->
+<!-- wp:slot {"name":"Cards"} -->
+${ card( 'One' ) }
+
+${ card( 'Two' ) }
+<!-- /wp:slot -->
+<!-- /wp:block -->`
+		);
+	} );
 } );
