@@ -53,8 +53,6 @@ function wp_admin_app_get_quick_edit( $post_type, $nonce, $ids ) {
 	}
 	unset( $field );
 	return array(
-		'postType' => $post_type,
-		'nonce'    => $nonce,
 		'ids'      => $ids,
 		'item'     => $item,
 		'fields'   => array_values( $fields ),
@@ -262,13 +260,15 @@ function wp_admin_app_get_quick_edit_layout( $post_type, $fields, $is_bulk ) {
  *               those for a field in `fieldErrors`.
  */
 function wp_admin_app_save_quick_edit( $post_type, $nonce, $ids, $changes ) {
-	wp_admin_app_check_post_list_request( $post_type, $nonce );
-
+	$problem = wp_admin_app_get_post_list_problem( $post_type, $nonce );
 	$result  = array(
 		'done'        => 0,
-		'errors'      => array(),
+		'errors'      => $problem ? array( $problem ) : array(),
 		'fieldErrors' => array(),
 	);
+	if ( $problem ) {
+		return $result;
+	}
 	$changes = is_array( $changes ) ? $changes : array();
 	foreach ( wp_parse_id_list( $ids ) as $id ) {
 		$user = wp_check_post_lock( $id );

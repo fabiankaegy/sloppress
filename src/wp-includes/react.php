@@ -10,12 +10,12 @@
  */
 
 /**
- * Tells whether the server can render React, which needs PHP 8.4 with `dom`, `mbstring` and `zlib`.
+ * Tells whether the server can render React, which needs the extensions `dom`, `mbstring` and `zlib` of PHP.
  *
  * @return bool
  */
 function wp_supports_react_server() {
-	return PHP_VERSION_ID >= 80400 && extension_loaded( 'dom' ) && extension_loaded( 'mbstring' ) && extension_loaded( 'zlib' );
+	return extension_loaded( 'dom' ) && extension_loaded( 'mbstring' ) && extension_loaded( 'zlib' );
 }
 
 if ( wp_supports_react_server() ) {
@@ -60,7 +60,7 @@ function wp_render_react_app( $name, $props = array() ) {
  */
 function wp_stream_react_app( $name, $props = array() ) {
 	if ( ! wp_supports_react_server() ) {
-		wp_die( esc_html__( 'This page needs PHP 8.4 or newer, with the extensions dom, mbstring and zlib.' ), '', array( 'response' => 500 ) );
+		wp_die( esc_html__( 'This page needs the PHP extensions dom, mbstring and zlib.' ), '', array( 'response' => 500 ) );
 	}
 	WordPress\React\Page::stream( $name, $props );
 }

@@ -3,17 +3,25 @@
 import { Button as WCButton } from '@wordpress/components';
 import { DataViews } from '@wordpress/dataviews';
 import type { Action, Field } from '@wordpress/dataviews';
-import { useLayoutEffect, useMemo, useState } from '@wordpress/element';
+import {
+	useCallback,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { refresh } from '@wordpress/react-server';
 import type { ReactNode } from 'react';
 import {
 	AdminPanel,
 	AdminScreen,
+	focusRow,
 	getItemCount,
 	movePanels,
 	replaceAddress,
 	useAdminScreen,
+	useOptimisticList,
 } from '@wordpress/routes-admin-app';
 import { getUserModifications } from '../../packages/views/src/resolve-view';
 import {
@@ -21,13 +29,15 @@ import {
 	getChangedView,
 	getEntrySearch,
 	getListUrl,
+	getStatus,
 	getViewLayers,
 	isSortedByRelevance,
 } from './list-view';
 import { EmptyTrash } from './empty-trash';
 import { PreviewCanvas } from './preview-canvas';
-import { QuickEditContext } from './quick-edit-context';
 import { usePostActions } from './post-actions';
+import { QuickEditContext } from './quick-edit-context';
+import { usePostChanges } from './use-post-changes';
 import { useRegisteredParts } from './registered-parts';
 import type {
 	Item,
@@ -56,7 +66,7 @@ const getEditUrl = ( item: Item ) => `post.php?post=${ item.id }&action=edit`;
  * @param props
  * @param props.screen          The data of the screen.
  * @param props.view            The view that the posts are for.
- * @param props.items           The posts.
+ * @param props.items           The posts, as the server has them.
  * @param props.pagination      The number of posts and pages.
  * @param props.serverFunctions The functions from `actions.ts`. They come from the server, so that React knows which
  *                              app to update, also for calls from a dialog, which is outside of the app.
@@ -64,7 +74,7 @@ const getEditUrl = ( item: Item ) => `post.php?post=${ item.id }&action=edit`;
 export function PostList( {
 	screen,
 	view: serverView,
-	items,
+	items: serverItems,
 	pagination,
 	serverFunctions,
 }: {
@@ -80,6 +90,20 @@ export function PostList( {
 	const [ selection, setSelection ] = useState< string[] >( [] );
 	const admin = useAdminScreen( screen );
 	const { navigate, submit, change, showMessage } = admin;
+	const [ { rows: items, total, counts, isChanged }, showChange ] =
+		useOptimisticList(
+			useMemo(
+				() => ( {
+					rows: serverItems,
+					total: pagination.totalItems,
+					counts: Object.fromEntries(
+						viewList.map( ( { slug, count } ) => [ slug, count ] )
+					),
+				} ),
+				[ serverItems, pagination, viewList ]
+			),
+			getItemId
+		);
 	const [ isEmptyingTrash, setIsEmptyingTrash ] = useState( false );
 	const [ quickEdit, setQuickEdit ] = useState< ReactNode >( null );
 
@@ -212,10 +236,18 @@ export function PostList( {
 		]
 	);
 
-	const actions: Action< Item >[] = usePostActions( {
+	const { runAction, saveQuickEdit } = usePostChanges( {
+		admin,
 		screen,
-		runAction: serverFunctions.runAction,
-		onQuickEdit: ( posts ) =>
+		items,
+		showChange,
+		shownStatus: getStatus( { view: layers.activeViewOverrides } ),
+		serverFunctions,
+	} );
+	const quickEditRowRef = useRef( 0 );
+	const onQuickEdit = useCallback(
+		( posts: Item[] ) => {
+			quickEditRowRef.current = items.indexOf( posts[ 0 ] );
 			change(
 				async () =>
 					setQuickEdit(
@@ -228,12 +260,18 @@ export function PostList( {
 				__(
 					'The form could not be opened. Reload the page and try again.'
 				)
-			),
-		items,
-		onDone: ( message ) => {
-			setSelection( [] );
-			showMessage( message );
+			);
 		},
+		[ items, change, nonce, postType, serverFunctions ]
+	);
+	const actions: Action< Item >[] = usePostActions( {
+		screen,
+		items,
+		runAction: ( ...args ) => {
+			setSelection( [] );
+			runAction( ...args );
+		},
+		onQuickEdit,
 	} );
 
 	// Another page starts at the top, and the element that scrolls stays the same.
@@ -243,28 +281,21 @@ export function PostList( {
 			?.scrollTo( 0, 0 );
 	}, [ serverView.page ] );
 
-	const quickEditContext = useMemo( () => {
-		const onClose = () => setQuickEdit( null );
-		return {
-			saveQuickEdit: serverFunctions.saveQuickEdit,
-			onClose,
-			onSaved: ( message: string ) => {
-				onClose();
-				setSelection( [] );
-				showMessage( message );
-			},
-		};
-	}, [ serverFunctions, showMessage ] );
+	const quickEditContext = useMemo(
+		() => ( {
+			save: saveQuickEdit,
+			onClose: () => setQuickEdit( null ),
+			onHide: () => focusRow( quickEditRowRef.current ),
+		} ),
+		[ saveQuickEdit ]
+	);
 
-	const trashCount =
-		( activeSlug === 'trash' &&
-			viewList.find( ( { slug } ) => slug === 'trash' )?.count ) ||
-		0;
+	const trashCount = ( activeSlug === 'trash' && counts.trash ) || 0;
 
 	const links = viewList.map( ( entry ) => ( {
 		slug: entry.slug,
 		label: entry.title,
-		count: entry.count,
+		count: counts[ entry.slug ],
 		href: getListUrl(
 			getEntrySearch( entry, viewList, postType, screen.userId )
 		),
@@ -326,11 +357,7 @@ export function PostList( {
 							ariaLabel: labels.views,
 						}
 			}
-			count={
-				pagination.totalItems
-					? getItemCount( items.length, pagination.totalItems )
-					: undefined
-			}
+			count={ total ? getItemCount( items.length, total ) : undefined }
 			actions={ [
 				...( trashCount
 					? [
@@ -356,8 +383,12 @@ export function PostList( {
 				}
 				onChangeView={ onChangeView }
 				actions={ [ ...actions, ...plugins.actions ] }
-				isLoading={ admin.isNavigating || admin.isChanging }
-				paginationInfo={ pagination }
+				isLoading={
+					( admin.isNavigating || admin.isChanging ) &&
+					// The next posts are on their way.
+					( ! isChanged || ( ! items.length && total > 0 ) )
+				}
+				paginationInfo={ { ...pagination, totalItems: total } }
 				defaultLayouts={ layers.defaultLayouts }
 				getItemId={ getItemId }
 				getItemLevel={ getItemLevel }

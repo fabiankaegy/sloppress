@@ -143,6 +143,8 @@ export type Item = Pick<
 	| 'id'
 	| 'title'
 	| 'level'
+	| 'status'
+	| 'states'
 	| 'actions'
 	| 'link'
 	| 'revisions'
@@ -158,8 +160,6 @@ export interface ActionResult {
 
 /** What `wp_admin_app_get_quick_edit()` returns. */
 export interface QuickEditData {
-	postType: string;
-	nonce: string;
 	/** The posts. With more than one, it is a bulk edit. */
 	ids: number[];
 	/** The values of the post, as the REST API has them. */
