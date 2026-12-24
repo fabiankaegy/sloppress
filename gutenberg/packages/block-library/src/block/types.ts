@@ -1,7 +1,8 @@
 import type { Block, BlockEditProps } from '@wordpress/blocks';
 
 export interface BlockAttributes extends Record< string, unknown > {
-	ref?: number;
+	/** The ID of a `wp_block` post, or the slug of a registered pattern. */
+	ref?: number | string;
 	content?: Record< string, unknown >;
 }
 
@@ -15,7 +16,7 @@ export interface ReusableBlockEditProps extends BlockEditProps< BlockAttributes 
 }
 
 export interface ReusableBlockControlProps {
-	recordId?: number;
+	recordId?: number | string;
 	canOverrideBlocks?: boolean;
 	hasContent: boolean;
 	handleEditOriginal?: () => void;

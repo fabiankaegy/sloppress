@@ -19,6 +19,7 @@ export interface PatternItem {
 	area?: string;
 	wp_pattern_category?: number[];
 	wp_pattern_sync_status?: string;
+	synced?: boolean;
 }
 
 /**

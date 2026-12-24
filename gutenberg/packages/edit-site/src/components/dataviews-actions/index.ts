@@ -20,12 +20,17 @@ export const useEditPostAction = () => {
 				if ( post.status === 'trash' ) {
 					return false;
 				}
-				// It's eligible for all post types except theme patterns.
-				return post.type !== PATTERN_TYPES.theme;
+				// It's eligible for all post types except theme patterns that aren't synced.
+				return post.type !== PATTERN_TYPES.theme || !! post.synced;
 			},
 			callback( items: PostActionItem[] ) {
 				const post = items[ 0 ];
-				history.navigate( `/${ post.type }/${ post.id }?canvas=edit` );
+				history.navigate(
+					post.type === PATTERN_TYPES.theme
+						? // Synced patterns from a file are edited by their slug.
+							`/${ PATTERN_TYPES.user }/${ post.name }?canvas=edit`
+						: `/${ post.type }/${ post.id }?canvas=edit`
+				);
 			},
 		} ),
 		[ history ]

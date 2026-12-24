@@ -73,7 +73,8 @@ export default function ChangeDesign( { clientId }: { clientId: string } ) {
 						return categories.includes( category );
 					} ) &&
 					// Check if the pattern is not a synced pattern.
-					( pattern.syncStatus === 'unsynced' || ! pattern.id )
+					( pattern.syncStatus === 'unsynced' || ! pattern.id ) &&
+					! pattern.synced
 				);
 			} )
 			.slice( 0, MAX_PATTERNS_TO_SHOW );
