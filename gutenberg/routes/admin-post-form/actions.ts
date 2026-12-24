@@ -3,6 +3,7 @@
 // The functions of PHP have the names that they have there.
 /* eslint-disable camelcase, @eslint-community/eslint-comments/disable-enable-pair */
 import {
+	wp_admin_app_get_saved_post_boxes,
 	wp_admin_app_lock_post,
 	wp_admin_app_preview_post_form,
 	wp_admin_app_save_post_form,
@@ -28,6 +29,15 @@ export async function previewPost(
 	changes: Record< string, unknown >
 ) {
 	return wp_admin_app_preview_post_form( postType, nonce, id, changes );
+}
+
+export async function getSavedBoxes(
+	postType: string,
+	nonce: string,
+	id: number,
+	url: string
+) {
+	return wp_admin_app_get_saved_post_boxes( postType, nonce, id, url );
 }
 
 export async function lockPost(

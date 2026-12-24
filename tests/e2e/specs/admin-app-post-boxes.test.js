@@ -70,6 +70,8 @@ test.describe( 'Meta boxes in the form of a post', () => {
 			mimeType: 'text/plain',
 			buffer: Buffer.from( 'Two doors.' ),
 		} );
+		// The user can have another tab open since the last time.
+		await page.locator( '#wall_label-tmce' ).click();
 		await form.wallLabel.click();
 		await page.keyboard.type( 'Painted in one winter.' );
 		// The error of one box does not change the others.
@@ -151,6 +153,46 @@ test.describe( 'Meta boxes in the form of a post', () => {
 		await expect( problem ).toBeVisible();
 		await page.reload();
 		await expect( form.room ).toHaveValue( '7' );
+	} );
+
+	test( 'stay as they are after a save, with the focus', async ( {
+		page,
+	} ) => {
+		await page.goto( NEW_EXHIBIT );
+		const form = getForm( page );
+		await form.title.fill( 'In place' );
+		await form.publish.click();
+		await expect( form.message ).toHaveText( [ /published/ ] );
+		await expect( form.save ).not.toHaveClass( /is-busy/ );
+		await page.evaluate( () => ( window.isSamePage = true ) );
+
+		await page.locator( '#exhibit-label .handlediv' ).click();
+		await form.addLender.click();
+		await page.keyboard.type( 'City Museum' );
+		await form.subtitle.focus();
+		await page.keyboard.type( 'Oil canvas' );
+		for ( let i = 0; i < 'canvas'.length; i++ ) {
+			await page.keyboard.press( 'ArrowLeft' );
+		}
+		await page.keyboard.press( 'Enter' );
+		await expect( form.message ).toHaveText( [ /updated/ ] );
+		await expect( form.save ).not.toHaveClass( /is-busy/ );
+		// The cursor is where it was.
+		await page.keyboard.type( 'on ' );
+		await expect( form.subtitle ).toHaveValue( 'Oil on canvas' );
+		await expect( form.lender ).toHaveValue( 'City Museum' );
+		await expect( page.locator( '#exhibit-label' ) ).toHaveClass(
+			/closed/
+		);
+		expect( await page.evaluate( () => window.isSamePage ) ).toBe( true );
+
+		await form.save.click();
+		await expect( form.save ).not.toHaveClass( /is-busy/ );
+		await page.locator( '#exhibit-label .handlediv' ).click();
+		await page.reload();
+		await expect( form.subtitle ).toHaveValue( 'Oil on canvas' );
+		// The list is not longer than before.
+		await expect( form.lender ).toHaveCount( 1 );
 	} );
 
 	test( 'can be moved and hidden, also when they are tall', async ( {

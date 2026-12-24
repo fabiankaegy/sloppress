@@ -17,7 +17,11 @@ import {
 	getFieldErrors,
 	prepareFields,
 } from '../../packages/editor/src/components/post-record-form/utils';
-import { previewPost, savePost as savePostOnly } from './actions';
+import {
+	getSavedBoxes,
+	previewPost,
+	savePost as savePostOnly,
+} from './actions';
 import { ContentContext } from './content-control';
 import { getPostField } from './fields';
 import type { PostBoxes, PostFormData, SavedPost, Values } from './types';
@@ -209,7 +213,8 @@ export function usePostForm(
 		formRef: formProps.formRef,
 		item,
 		isReadOnly,
-		isSaving: !! saving,
+		getSaved: ( url ) =>
+			callServer( () => getSavedBoxes( postType, nonce, id, url ) ),
 		onSubmit( button ) {
 			if ( button?.id === BUTTON_IDS.draft ) {
 				save( draftStatus, true );
@@ -231,7 +236,9 @@ export function usePostForm(
 		if (
 			! isReadOnly &&
 			! postBoxes?.isLeaving() &&
-			( hasChanges || saving || postBoxes?.hasChanges() )
+			( hasChanges ||
+				( saving && ! postBoxes?.isSaved() ) ||
+				postBoxes?.hasChanges() )
 		) {
 			event.preventDefault();
 		}
@@ -262,8 +269,7 @@ export function usePostForm(
 			showMessage( { content: getSaveError(), topic: MESSAGE_TOPIC } );
 			return;
 		}
-		const content = postBoxes?.getContent();
-		const edits = content === undefined ? unsaved : { ...unsaved, content };
+		const edits = { ...unsaved, ...postBoxes?.getTexts() };
 		const changes: Values = { ...edits, status };
 		setChanges( { unsaved: {}, saving: changes } );
 		setErrors( undefined );
@@ -326,9 +332,10 @@ export function usePostForm(
 				};
 				if ( sentBoxes ) {
 					const { saved: newSaved, hasNewRevision } = result;
+					let current;
 					try {
-						// WordPress saves them for a post that it has. The page loads again after that.
-						return await sentBoxes.save(
+						// WordPress saves them for a post that it has.
+						current = await sentBoxes.save(
 							message,
 							hasNewRevision,
 							() => onDone?.( newSaved )
@@ -338,6 +345,12 @@ export function usePostForm(
 						onDone?.();
 						throw error;
 					}
+					if ( current ) {
+						// Plugins can change the post when they save their boxes.
+						setSaved( current );
+						setChanges( ( old ) => ( { ...old, saving: null } ) );
+					}
+					return undefined;
 				}
 				setChanges( ( old ) => ( { ...old, saving: null } ) );
 				setHasSaved( true );
@@ -397,9 +410,7 @@ export function usePostForm(
 			);
 			return;
 		}
-		const content = postBoxes?.getContent();
-		const changes =
-			content === undefined ? unsaved : { ...unsaved, content };
+		const changes = { ...unsaved, ...postBoxes?.getTexts() };
 		change( async () => {
 			try {
 				const { link, error } = await callServer( () =>

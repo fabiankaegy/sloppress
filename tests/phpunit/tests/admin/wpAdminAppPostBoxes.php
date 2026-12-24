@@ -56,8 +56,10 @@ class Tests_Admin_WpAdminAppPostBoxes extends WP_UnitTestCase {
 		$GLOBALS['wp_rest_server']                            = null;
 		list( $GLOBALS['wp_scripts'], $GLOBALS['wp_styles'] ) = $this->assets;
 
+		$_GET     = array();
 		$_POST    = array();
 		$_REQUEST = array();
+		unset( $GLOBALS['hook_suffix'] );
 		parent::tear_down();
 	}
 
@@ -164,6 +166,53 @@ class Tests_Admin_WpAdminAppPostBoxes extends WP_UnitTestCase {
 		$boxes = $this->get_boxes();
 		$this->assertStringContainsString( 'Lender', $boxes['main'] );
 		$this->assertStringContainsString( '<div id="submitdiv" hidden="">', $boxes['side'], 'It is not a box, because the browser would store that it is hidden.' );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_saved_post_boxes
+	 */
+	public function test_boxes_after_a_save_are_the_ones_of_a_new_page() {
+		$_GET      = array( 'post' => (string) $this->book->ID );
+		$is_loaded = false;
+		add_action(
+			'admin_enqueue_scripts',
+			static function () use ( &$is_loaded ) {
+				$is_loaded = true;
+				echo 'Printed too early';
+			}
+		);
+		add_action(
+			'admin_notices',
+			static function () {
+				// What the plugin added to the URL after the save.
+				if ( isset( $_GET['stock_problem'] ) ) {
+					echo '<div class="notice"><p>' . esc_html( wp_unslash( $_GET['stock_problem'] ) );
+				}
+			}
+		);
+		add_action(
+			'add_meta_boxes_box_book',
+			static function ( $post ) use ( &$is_loaded ) {
+				add_meta_box(
+					'stock',
+					'Stock',
+					static function () use ( $post, &$is_loaded ) {
+						echo $is_loaded && $post->ID === $GLOBALS['post']->ID ? 'Seven' : 'Too early';
+					}
+				);
+			}
+		);
+		$nonce                  = wp_create_nonce( 'admin-app-posts-box_book' );
+		$GLOBALS['hook_suffix'] = 'post.php';
+		$url                    = admin_url( 'post.php?post=' . $this->book->ID . '&action=edit&stock_problem=It%27s+gone' );
+		$result                 = wp_admin_app_get_saved_post_boxes( 'box_book', $nonce, $this->book->ID, $url );
+		$this->assertStringContainsString( 'Seven', $result['boxes']['main'] );
+		$this->assertSame( '<div class="notice"><p>It\'s gone</p></div>', $result['notices'] );
+		$this->assertSame( $this->book->post_title, $result['saved']['item']['title'] );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+		$this->expectException( RuntimeException::class );
+		wp_admin_app_get_saved_post_boxes( 'box_book', $nonce, $this->book->ID, $url );
 	}
 
 	/**

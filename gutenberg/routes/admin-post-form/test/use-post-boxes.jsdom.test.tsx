@@ -4,6 +4,7 @@ import { useRef } from '@wordpress/element';
 import { usePostBoxes } from '../use-post-boxes';
 
 const showMessage = vi.hoisted( () => vi.fn() );
+const elements = vi.hoisted( () => new WeakMap< Element, Element >() );
 
 // The whole app needs the code of React for server components, which only its build has.
 vi.mock(
@@ -14,6 +15,7 @@ vi.mock(
 			ServerHtml: ( { html }: { html: string } ) => (
 				<div dangerouslySetInnerHTML={ { __html: html } } />
 			),
+			getPageData: () => ( { elements } ),
 			showMessage,
 		} ) as any
 );
@@ -51,6 +53,7 @@ function setUpBoxes(
 ) {
 	const result: { current: Boxes | null } = { current: null };
 	const onSubmit = vi.fn();
+	const getSaved = vi.fn();
 	function Form() {
 		const formRef = useRef< HTMLFormElement >( null );
 		result.current = usePostBoxes(
@@ -59,7 +62,7 @@ function setUpBoxes(
 				formRef,
 				item: ITEM,
 				isReadOnly: false,
-				isSaving: false,
+				getSaved,
 				onSubmit,
 				...options,
 			}
@@ -79,7 +82,12 @@ function setUpBoxes(
 		);
 	}
 	const view = render( <Form /> );
-	return { result: result as { current: Boxes }, onSubmit, view };
+	return {
+		result: result as { current: Boxes },
+		onSubmit,
+		getSaved,
+		view,
+	};
 }
 
 /**
@@ -133,11 +141,40 @@ it( 'saves what was in the boxes when it was read', async () => {
 	} );
 	expect( result.current.isLeaving() ).toBe( true );
 
-	// The page shows the message after it has loaded again.
-	expect( showMessage ).not.toHaveBeenCalled();
+	// The server did not say what the boxes have, so the page loads again, and shows the message there too.
+	expect( showMessage ).toHaveBeenCalledTimes( 1 );
 	view.unmount();
 	setUpBoxes();
-	expect( showMessage ).toHaveBeenCalledWith( { content: 'Post updated.' } );
+	expect( showMessage ).toHaveBeenCalledTimes( 2 );
+	expect( showMessage ).toHaveBeenLastCalledWith( {
+		content: 'Post updated.',
+	} );
+} );
+
+it( 'stays on the page when it can show what the server has', async () => {
+	mockServer( '{"savedUrl":"#"}' );
+	const { result, getSaved } = setUpBoxes();
+	const notices = document.createElement( 'div' );
+	notices.id = 'wp-admin-app-notices';
+	notices.innerHTML =
+		'<div class="notice">Still true</div><div class="notice">Solved</div>';
+	document.body.append( notices );
+	getSaved.mockResolvedValue( {
+		saved: 'The post',
+		boxes: BOXES,
+		notices:
+			'<div class="notice">Still true</div><div class="notice">New</div>',
+	} );
+	const { save } = result.current.read( {} );
+	let saved;
+	await act( async () => {
+		saved = await save( { content: 'Post updated.' }, true );
+	} );
+	expect( saved ).toBe( 'The post' );
+	expect( result.current.isLeaving() ).toBe( false );
+	expect( result.current.hasChanges() ).toBe( false );
+	expect( notices ).toHaveTextContent( 'Still trueNew' );
+	notices.remove();
 } );
 
 it( 'leaves the fields that a plugin has in its box to the plugin', async () => {
@@ -183,19 +220,23 @@ it( 'only has content when someone changed it', () => {
 		},
 	};
 	const textarea = screen.getByLabelText< HTMLTextAreaElement >( 'Content' );
-	expect( result.current.getContent() ).toBe( undefined );
+	expect( result.current.getTexts() ).toEqual( {} );
 
 	vi.stubGlobal( 'tinyMCE', { get: () => editor } );
 	// Another script has saved the editor.
 	editor.save();
-	expect( result.current.getContent() ).toBe( undefined );
+	expect( result.current.getTexts() ).toEqual( {} );
 
 	editor.getContent = () => '<p>Changed</p>';
-	expect( result.current.getContent() ).toBe( 'Cleaned up' );
+	expect( result.current.getTexts() ).toEqual( {
+		content: 'Cleaned up',
+	} );
 
 	editor.isHidden = () => true;
 	textarea.value = 'Code';
-	expect( result.current.getContent() ).toBe( 'Code' );
+	expect( result.current.getTexts() ).toEqual( {
+		content: 'Code',
+	} );
 } );
 
 it( 'does not send a status that a script adds', () => {
@@ -256,6 +297,19 @@ it( 'lets a plugin stop a save, and go on with it later', () => {
 	// This is how jQuery sends a form after its own event.
 	act( () => form.submit() );
 	expect( onSubmit ).toHaveBeenCalledTimes( 2 );
+} );
+
+it( 'loads the page again when a plugin has checked its fields', async () => {
+	mockServer( '{"savedUrl":"#"}' );
+	const { result, getSaved } = setUpBoxes();
+	document.addEventListener( 'submit', ( event ) => event.preventDefault(), {
+		once: true,
+	} );
+	const button = screen.getByRole( 'button', { name: 'Publish' } );
+	act( () => button.click() );
+	await act( () => result.current.read( {} ).save( { content: '' }, true ) );
+	expect( getSaved ).not.toHaveBeenCalled();
+	expect( result.current.isLeaving() ).toBe( true );
 } );
 
 it( 'knows whether someone changed a box', () => {

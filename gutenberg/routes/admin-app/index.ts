@@ -15,6 +15,7 @@ export { AdminPanel, type PanelWidth } from './panel';
 export * from './screen';
 export * from './use-admin-screen';
 export { useListAndDetail } from './use-list-and-detail';
+export { getPageData } from './page';
 export { ServerHtml } from './server-html';
 export * from './requests';
 export * from './row-action';
