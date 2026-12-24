@@ -199,7 +199,7 @@ test.describe(
 				return route.continue();
 			} );
 			const update = plugins.getByRole( 'button', {
-				name: /^Update Plugins/,
+				name: /^Update plugins/,
 			} );
 			await expect( update ).toBeDisabled();
 			await plugins
