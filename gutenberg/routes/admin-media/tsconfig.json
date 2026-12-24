@@ -48,6 +48,7 @@
 	],
 	"include": [
 		"../admin-app/*.d.ts",
+		"../admin-post-form/*.d.ts",
 		"../admin-post-list/*.d.ts",
 		"../admin-screen/*.d.ts",
 		"**/*.ts",

@@ -1,11 +1,19 @@
 'use client';
 
-import { Button as WCButton, Modal } from '@wordpress/components';
+import { Button as WCButton } from '@wordpress/components';
 import { RecordForm, useRecordForm } from '@wordpress/dataviews';
 import type { Field } from '@wordpress/dataviews';
 import { useContext, useEffect, useMemo, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
-import { Notice, Stack } from '@wordpress/ui';
+import {
+	AdminPanel,
+	ListDrawer,
+	mergeValues,
+	useFormFields,
+} from '@wordpress/routes-admin-app';
+import { Notice } from '@wordpress/ui';
+import { prepareMetaField } from '../../packages/editor/src/components/post-record-form/utils';
+import { getPostField } from '../admin-post-form/fields';
 import {
 	QuickEditContext,
 	type Changes,
@@ -15,48 +23,10 @@ import type { QuickEditData } from './types';
 
 type Values = Record< string, any >;
 
-/**
- * Adds to a field what only JavaScript can have.
- *
- * @param field The field, from PHP.
- * @return The field.
- */
-function getField( field: Field< Values > ): Field< Values > {
-	const { id, type, elements } = field;
-	if ( id === 'ping_status' ) {
-		return {
-			...field,
-			getValue: ( { item } ) => item.ping_status === 'open',
-			setValue: ( { value } ) => ( {
-				ping_status: value ? 'open' : 'closed',
-			} ),
-		};
-	}
-	if ( type === 'array' && elements ) {
-		// The control only accepts strings, and terms have numbers.
-		const getValue = ( { item }: { item: Values } ): string[] =>
-			( item[ id ] ?? [] ).map( String );
-		return {
-			...field,
-			elements: elements.map( ( { value, label } ) => ( {
-				value: String( value ),
-				label,
-			} ) ),
-			getValue,
-			setValue: ( { value } ) => ( { [ id ]: value.map( Number ) } ),
-			render: ( { item } ) => {
-				const value = getValue( { item } );
-				return elements
-					.filter( ( element ) =>
-						value.includes( String( element.value ) )
-					)
-					.map( ( { label } ) => label )
-					.join( ', ' );
-			},
-		};
-	}
-	return field;
-}
+const getField = ( field: Field< Values > ) =>
+	field.id.startsWith( 'meta.' )
+		? prepareMetaField( field )
+		: getPostField( field );
 
 /**
  * Quick edit for one post, or bulk edit for several. The browser only loads this
@@ -66,17 +36,15 @@ function getField( field: Field< Values > ): Field< Values > {
  */
 export function QuickEdit( props: QuickEditData ) {
 	const { ids, form } = props;
-	const fields = useMemo(
-		() => props.fields.map( getField ),
-		[ props.fields ]
-	);
+	const formFields = useFormFields( props.fields, props.modules );
+	const fields = useMemo( () => formFields.map( getField ), [ formFields ] );
 	const isBulk = ids.length > 1;
 	const { onClose, onHide, save } = useContext( QuickEditContext );
 	const [ changes, setChanges ] = useState< Changes >( {} );
 	const [ problem, setProblem ] = useState< QuickEditProblem >();
 	const [ isSaving, setIsSaving ] = useState( false );
 	const data = useMemo(
-		() => ( { ...props.item, ...changes } ),
+		() => mergeValues( props.item, changes ),
 		[ props.item, changes ]
 	);
 
@@ -85,7 +53,7 @@ export function QuickEdit( props: QuickEditData ) {
 		fields,
 		form,
 		onChange: ( edits ) =>
-			setChanges( ( old ) => ( { ...old, ...edits } ) ),
+			setChanges( ( old ) => mergeValues( old, edits ) ),
 		errors: problem?.fieldErrors,
 	} );
 
@@ -129,47 +97,57 @@ export function QuickEdit( props: QuickEditData ) {
 		return null;
 	}
 
+	const title = isBulk
+		? sprintf(
+				/* translators: %s: Number of items. */
+				__( 'Edit %s items' ),
+				String( ids.length )
+			)
+		: __( 'Quick edit' );
+	const close = () => {
+		onClose();
+		return true;
+	};
+
 	return (
-		<Modal
-			title={
-				isBulk
-					? sprintf(
-							/* translators: %s: Number of items. */
-							__( 'Edit %s items' ),
-							String( ids.length )
-						)
-					: __( 'Quick edit' )
-			}
-			size="medium"
-			onRequestClose={ onClose }
-			focusOnMount="firstContentElement"
-		>
-			<Stack direction="column" gap="xl">
+		<ListDrawer label={ title } onClose={ close }>
+			<AdminPanel
+				title={ title }
+				hasPadding
+				isOpen
+				canClose
+				onClose={ close }
+				footer={
+					<>
+						<WCButton
+							__next40pxDefaultSize
+							variant="tertiary"
+							onClick={ close }
+						>
+							{ __( 'Cancel' ) }
+						</WCButton>
+						<WCButton
+							__next40pxDefaultSize
+							variant="primary"
+							onClick={ submit }
+						>
+							{ __( 'Save' ) }
+						</WCButton>
+					</>
+				}
+			>
 				{ problem?.message && (
-					<Notice.Root intent="error">
+					<Notice.Root
+						intent="error"
+						className="admin-post-list__problem"
+					>
 						<Notice.Description>
 							{ problem.message }
 						</Notice.Description>
 					</Notice.Root>
 				) }
 				<RecordForm { ...formProps } onSubmit={ submit } />
-				<Stack direction="row" gap="sm" justify="flex-end">
-					<WCButton
-						__next40pxDefaultSize
-						variant="tertiary"
-						onClick={ onClose }
-					>
-						{ __( 'Cancel' ) }
-					</WCButton>
-					<WCButton
-						__next40pxDefaultSize
-						variant="primary"
-						onClick={ submit }
-					>
-						{ __( 'Save' ) }
-					</WCButton>
-				</Stack>
-			</Stack>
-		</Modal>
+			</AdminPanel>
+		</ListDrawer>
 	);
 }

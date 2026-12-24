@@ -1,5 +1,5 @@
 import { store as coreStore, type Attachment } from '@wordpress/core-data';
-import { useSelect } from '@wordpress/data';
+import { resolveSelect, useSelect } from '@wordpress/data';
 import { decodeEntities } from '@wordpress/html-entities';
 import { privateApis as mediaUtilsPrivateApis } from '@wordpress/media-utils';
 import { unlock } from '../lock-unlock';
@@ -22,6 +22,16 @@ const getPreviewUrl = ( attachment: Attachment< 'view' > ) =>
  * An image, a gallery, or a file of the media library.
  */
 export const media: Control< ConfigOf< 'image' | 'gallery' | 'file' > > = {
+	async prepare( config, value ) {
+		const { canUser, getEntityRecords } = resolveSelect( coreStore );
+		const include = getIds( value ).toSorted( ( a, b ) => a - b );
+		// The same requests as in `MediaEditControl`.
+		await Promise.all( [
+			canUser( 'create', { kind: 'postType', name: 'attachment' } ),
+			include.length &&
+				getEntityRecords( 'postType', 'attachment', { include } ),
+		] );
+	},
 	Edit( { config, field, validity, markWhenOptional, ...props } ) {
 		const isFile = config.control === 'file';
 		return (

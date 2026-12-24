@@ -4,6 +4,7 @@ import {
 	wp_admin_app_get_page_data,
 	wp_admin_app_get_screen_data,
 } from 'wordpress';
+import AdminPostForm from '../admin-post-form/app';
 import { FileScreen } from '../admin-media/file-screen';
 import { MediaLibrary } from '../admin-media/media-library';
 import { UploadScreen } from '../admin-media/upload-screen';
@@ -26,20 +27,26 @@ import { ToolScreen } from './tools/tool-screen';
  *
  * @param props
  * @param props.postType The post type, for the posts list.
+ * @param props.post     The ID of a post, for the form that edits it.
  * @param props.page     The slug of a screen that only exists in the app.
  * @param props.screen   The name of the file, such as `users.php`.
  */
 export default function AdminApp( {
 	postType,
+	post,
 	page,
 	screen: file,
 }: {
 	postType?: string;
+	post?: number;
 	page?: string;
 	screen?: string;
 } ) {
 	if ( postType ) {
 		return <AdminPostList postType={ postType } />;
+	}
+	if ( post ) {
+		return <AdminPostForm id={ post } />;
 	}
 	if ( page ) {
 		const Page = pages[ page ];

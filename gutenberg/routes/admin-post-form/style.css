@@ -1,0 +1,18 @@
+/* The form of a post, on a page or next to a list. */
+
+.admin-post-form__content {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	padding: var(--wpds-dimension-padding-2xl);
+}
+
+.admin-post-form__lock {
+	max-width: 1080px;
+	margin: 0 auto var(--wpds-dimension-gap-xl);
+}
+
+.admin-post-form__buttons {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+}

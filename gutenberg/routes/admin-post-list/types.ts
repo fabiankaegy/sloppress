@@ -1,5 +1,5 @@
 import type { Field, Form, SupportedLayouts, View } from '@wordpress/dataviews';
-import type { ScreenData } from '@wordpress/routes-admin-app';
+import type { FieldModule, ScreenData } from '@wordpress/routes-admin-app';
 import type { ReactNode } from 'react';
 
 export type { View };
@@ -15,6 +15,8 @@ export interface ListSearch {
 	view?: string;
 	/** The ID of the post in the preview. */
 	post?: string;
+	/** The ID of the post whose form is open, or `new`. */
+	edit?: string;
 }
 
 /** A part of a view, on top of another one. */
@@ -80,7 +82,7 @@ export interface Screen extends ScreenData {
 	/** Proves to the server functions that the screen sent the request. */
 	nonce: string;
 	userId: number;
-	labels: Record< 'views' | 'notFound' | 'search', string >;
+	labels: Record< 'views' | 'notFound' | 'search' | 'edit', string >;
 	/** Whether the site has a page for each post. */
 	hasPreview: boolean;
 	search: ListSearch;
@@ -100,6 +102,14 @@ export interface Screen extends ScreenData {
 	/** The bulk actions of plugins. */
 	bulkActions: { id: string; label: string }[];
 	bulkUrl: string;
+	/** Whether the list has a form for its posts, because they have no content to write. */
+	hasForm: boolean;
+}
+
+/** The form of a post, next to the list or over it. */
+export interface PostDetail {
+	id: number;
+	form: ReactNode;
 }
 
 /** A post, as `wp_admin_app_get_posts()` returns it. */
@@ -151,7 +161,11 @@ export type Item = Pick<
 	| 'order'
 	| 'rowActions'
 	| 'record'
-> & { cells: Record< string, ReactNode > };
+> & {
+	cells: Record< string, ReactNode >;
+	/** The name of the status, when the title has it because there is no column for it. */
+	statusLabel?: string;
+};
 
 export interface ActionResult {
 	done: number;
@@ -166,6 +180,8 @@ export interface QuickEditData {
 	item: Record< string, unknown >;
 	fields: Field< Record< string, unknown > >[];
 	form: Form;
+	/** What plugins have for the fields in JavaScript. */
+	modules: FieldModule[];
 }
 
 export interface QuickEditResult extends ActionResult {

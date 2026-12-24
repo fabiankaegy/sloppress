@@ -19,6 +19,7 @@ const SERIAL_SPECS = [
 	'install.test.js',
 	'maintenance-mode.test.js',
 	'gutenberg-plugin.test.js',
+	'template-fields.test.js',
 	'theme-activation.test.js',
 	'site-facts.test.js',
 ];

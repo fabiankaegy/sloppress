@@ -19,6 +19,12 @@
 			"path": "../../packages/components/tsconfig.build.json"
 		},
 		{
+			"path": "../../packages/compose/tsconfig.build.json"
+		},
+		{
+			"path": "../../packages/dataviews/tsconfig.build.json"
+		},
+		{
 			"path": "../../packages/element/tsconfig.build.json"
 		},
 		{
@@ -37,6 +43,7 @@
 	"include": [
 		"**/*.ts",
 		"**/*.tsx",
+		"../admin-post-form/wordpress.d.ts",
 		"../admin-post-list/wordpress.d.ts"
 	],
 	"exclude": [

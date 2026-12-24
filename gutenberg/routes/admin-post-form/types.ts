@@ -1,0 +1,84 @@
+import type { Field, Form } from '@wordpress/dataviews';
+import type { FieldModule, ScreenData } from '@wordpress/routes-admin-app';
+
+/** A post as the REST API has it, with raw values. */
+export type Values = Record< string, any >;
+
+/** Someone else who is editing the post. */
+export interface PostEditor {
+	name: string;
+	canTakeOver: boolean;
+}
+
+/** What the server has for a post. See `wp_admin_app_get_saved_post()`. */
+export interface SavedPost {
+	item: Values;
+	/** Whether nobody has saved it yet. */
+	isNew: boolean;
+	/** Where visitors see it. */
+	link: string | null;
+	/** The meta that the user can edit. */
+	editableMeta: string[];
+}
+
+/** What `wp_admin_app_get_post_form()` returns. */
+export interface PostFormData {
+	postType: string;
+	/** Proves to the server functions that the screen sent the request. */
+	nonce: string;
+	id: number;
+	saved: SavedPost;
+	fields: Field< Values >[];
+	form: Form;
+	/** What plugins have for the fields in JavaScript. */
+	modules: FieldModule[];
+	labels: Record<
+		| 'name'
+		| 'add'
+		| 'edit'
+		| 'view'
+		| 'updated'
+		| 'published'
+		| 'scheduled'
+		| 'reverted',
+		string
+	>;
+	/** The names of the statuses. */
+	statuses: Record< string, string >;
+	titlePlaceholder: string;
+	canPublish: boolean;
+	canDelete: boolean;
+	editUrl: string;
+	/** Moves the post to the trash, and opens the list. */
+	trashUrl: string;
+	unlockNonce: string;
+	lockedBy: PostEditor | null;
+}
+
+/** What `wp_admin_app_get_post_form_screen()` returns. */
+export interface PostFormScreenData extends ScreenData {
+	listUrl: string;
+	form: PostFormData;
+}
+
+/** An error of the REST API. */
+export interface RestError {
+	message?: string;
+	data?: {
+		param?: string;
+		key?: string;
+		params?: Record< string, string >;
+	};
+	additional_errors?: RestError[];
+}
+
+export type SaveResult =
+	{ lockedBy: PostEditor } | { saved: SavedPost; error: RestError | null };
+
+export interface LockResult {
+	/** The time and the user. */
+	lock?: string;
+	/** What is saved. Someone else may have changed it since the form has loaded. */
+	saved?: SavedPost | null;
+	lockedBy?: PostEditor;
+}

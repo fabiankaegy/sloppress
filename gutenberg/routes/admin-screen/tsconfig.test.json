@@ -13,6 +13,7 @@
 	"include": [
 		"**/*.d.ts",
 		"../admin-app/*.d.ts",
+		"../admin-post-form/*.d.ts",
 		"../admin-post-list/*.d.ts",
 		"**/test/**/*.ts",
 		"**/test/**/*.tsx"

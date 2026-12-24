@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { lock } from '../../lock-unlock';
+import { RichTextData } from '@wordpress/rich-text';
+import { lock, unlock } from '../../lock-unlock';
 import postMetaBindings from '../post-meta';
-import type { BindingSelect, PostMetaContext } from '../types';
+import type { BindingDispatch, BindingSelect, PostMetaContext } from '../types';
 
 vi.hoisted( () => globalThis.wpVitest.mockMatchMedia() );
 
@@ -55,6 +56,82 @@ describe( 'post-meta bindings', () => {
 		lock( selectReturn, { getRegisteredPostMeta } );
 
 		select = ( () => selectReturn ) as unknown as BindingSelect;
+	} );
+
+	describe( 'canUserEditValue', () => {
+		const canEdit = ( key: string, links?: object ) => {
+			const extended = {
+				...selectReturn,
+				canUser: () => true,
+				getEntityRecord: () => ( { _links: links } ),
+			};
+			lock( extended, unlock( selectReturn ) );
+			return postMetaBindings.canUserEditValue( {
+				select: ( () => extended ) as unknown as BindingSelect,
+				context: { postType: 'movie', postId: 123 },
+				args: { key },
+			} );
+		};
+
+		it( 'should follow the list of fields that the user may edit', () => {
+			const links = {
+				'wp:action-edit-meta': [ { keys: [ 'movie_field' ] } ],
+			};
+			expect( canEdit( 'movie_field', links ) ).toBe( true );
+			expect( canEdit( 'field_with_label_only', links ) ).toBe( false );
+		} );
+
+		it( 'should not allow any field when the list is empty', () => {
+			expect(
+				canEdit( 'movie_field', {
+					'wp:action-edit-meta': [ { keys: [] } ],
+				} )
+			).toBe( false );
+		} );
+
+		it( 'should rely on the post when there is no list', () => {
+			expect( canEdit( 'movie_field' ) ).toBe( true );
+		} );
+	} );
+
+	it( 'should not show the label of a field that is empty', () => {
+		const store = {
+			getEditedEntityRecord: () => ( { meta: { movie_year: null } } ),
+		};
+		lock( store, {
+			getRegisteredPostMeta: () => ( {
+				movie_year: { title: 'Year', default: 0, type: 'integer' },
+			} ),
+		} );
+		expect(
+			postMetaBindings.getValues( {
+				select: ( () => store ) as unknown as BindingSelect,
+				context: { postType: 'movie', postId: 123 },
+				bindings: { content: { args: { key: 'movie_year' } } },
+			} )
+		).toEqual( { content: undefined } );
+	} );
+
+	it.each( [
+		[ 'Atomic &amp; Sons', 'Atomic & Sons' ],
+		[ RichTextData.fromPlainText( 'Atomic & Sons' ), 'Atomic & Sons' ],
+		[ 'Type &amp;copy; for &lt;b&gt;', 'Type &amp;copy; for &lt;b&gt;' ],
+		[ 7, 7 ],
+	] )( 'should store the text "%s" as "%s"', ( newValue, stored ) => {
+		const editEntityRecord = vi.fn();
+		postMetaBindings.setValues( {
+			dispatch: ( () => ( {
+				editEntityRecord,
+			} ) ) as unknown as BindingDispatch,
+			context: { postType: 'movie', postId: 123 },
+			bindings: { content: { args: { key: 'movie_field' }, newValue } },
+		} );
+		expect( editEntityRecord ).toHaveBeenCalledWith(
+			'postType',
+			'movie',
+			123,
+			{ meta: { movie_field: stored } }
+		);
 	} );
 
 	describe( 'when no postId is provided in context', () => {

@@ -219,6 +219,11 @@ body.js:has(.admin-app) #wpfooter {
 	background: var(--wpds-color-background-surface-neutral-strong);
 }
 
+/* A message would cover the buttons. */
+body:has(.admin-app__panel-footer) .admin-app__snackbars {
+	bottom: 88px;
+}
+
 /* What is on its own at the start, such as a button to delete. */
 .admin-app__panel-footer > :first-child:not(:only-child) {
 	margin-inline-end: auto;
@@ -272,6 +277,22 @@ body.js:has(.admin-app) #wpfooter {
 	.admin-app__panel.is-open {
 		flex: 1;
 	}
+}
+
+/* A panel in a drawer over a list. It is above the admin menu and the toolbar, and below the media library. */
+
+.admin-app__drawer {
+	position: relative;
+	z-index: 99999;
+}
+
+.admin-app__drawer .admin-app__panel {
+	flex: none;
+	height: 100%;
+}
+
+.admin-app__drawer .admin-app__panel-back {
+	display: none;
 }
 
 .admin-app__snackbars {

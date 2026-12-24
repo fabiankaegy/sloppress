@@ -108,6 +108,8 @@
 		{ "path": "packages/workflow" },
 		{ "path": "routes/admin-app" },
 		{ "path": "routes/admin-app/tsconfig.test.json" },
+		{ "path": "routes/admin-post-form" },
+		{ "path": "routes/admin-post-form/tsconfig.test.json" },
 		{ "path": "routes/admin-media" },
 		{ "path": "routes/admin-media/tsconfig.test.json" },
 		{ "path": "routes/admin-post-list" },
