@@ -1,0 +1,168 @@
+/**
+ * External dependencies
+ */
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+/**
+ * Internal dependencies
+ */
+import { test, expect } from '../fixtures';
+import { addPagePlugin } from '../fixtures/page-plugin';
+
+// The places of the boxes belong to the user, so a test has to put them back.
+const RESET = `
+if ( isset( $_GET['reset_boxes'] ) ) {
+	add_action( 'admin_init', function () {
+		foreach ( array( 'meta-box-order', 'metaboxhidden', 'closedpostboxes' ) as $key ) {
+			delete_user_option( get_current_user_id(), $key . '_e2e_exhibit', true );
+		}
+	} );
+}
+`;
+
+const NEW_EXHIBIT = '/wp-admin/post-new.php?post_type=e2e_exhibit';
+
+const getForm = ( page ) => {
+	const button = ( name ) =>
+		page.getByRole( 'button', { name, exact: true } );
+	return {
+		title: page.getByRole( 'textbox', { name: 'Title', exact: true } ),
+		artist: page.getByRole( 'textbox', { name: 'Artist' } ),
+		subtitle: page.getByLabel( 'Subtitle' ),
+		lender: page.getByLabel( 'Lender', { exact: true } ),
+		room: page.locator( '#room' ),
+		wallLabel: page.frameLocator( '#wall_label_ifr' ).locator( 'body' ),
+		message: page.getByTestId( 'snackbar' ),
+		publish: button( 'Publish' ),
+		save: button( 'Save' ),
+		addLender: button( 'Add lender' ),
+	};
+};
+
+test.use( { extraHTTPHeaders: {} } );
+
+test.describe( 'Meta boxes in the form of a post', () => {
+	test.beforeEach( async ( { page, muPlugin } ) => {
+		const plugin = await readFile(
+			join( __dirname, '../assets/post-boxes.php' ),
+			'utf8'
+		);
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_post_boxes',
+			plugin.replace( '<?php', '' ) + RESET
+		);
+	} );
+
+	test( 'are saved together with the fields', async ( { page } ) => {
+		await page.goto( NEW_EXHIBIT );
+		const form = getForm( page );
+		await form.title.fill( 'The Blue Room' );
+		await form.artist.fill( 'Ida Berg' );
+		await form.subtitle.fill( 'Oil on canvas' );
+		await form.addLender.click();
+		await form.lender.fill( 'City Museum' );
+		await page.getByLabel( 'On display' ).check();
+		await page.getByLabel( 'Floor plan' ).setInputFiles( {
+			name: 'plan.txt',
+			mimeType: 'text/plain',
+			buffer: Buffer.from( 'Two doors.' ),
+		} );
+		await form.wallLabel.click();
+		await page.keyboard.type( 'Painted in one winter.' );
+		// The error of one box does not change the others.
+		await expect( page.locator( '#exhibit-broken' ) ).toContainText(
+			'This box does not work right now.'
+		);
+		// Enter saves, as in a field.
+		await form.room.fill( '12' );
+		await form.room.press( 'Enter' );
+		await expect( form.message ).toHaveText( [ /Draft saved/ ] );
+		await form.publish.click();
+		await expect( form.message ).toHaveText( [ /published/ ] );
+
+		await page.reload();
+		await expect( form.title ).toHaveValue( 'The Blue Room' );
+		await expect( form.artist ).toHaveValue( 'Ida Berg' );
+		await expect( form.subtitle ).toHaveValue( 'Oil on canvas' );
+		await expect( form.lender ).toHaveValue( 'City Museum' );
+		await expect( form.room ).toHaveValue( '12' );
+		await expect( page.getByLabel( 'On display' ) ).toBeChecked();
+		await expect( page.locator( '#plan-name' ) ).toHaveText( 'plan.txt' );
+		await expect( form.wallLabel ).toHaveText( 'Painted in one winter.' );
+	} );
+
+	test( 'stay unsaved when a plugin refuses them', async ( { page } ) => {
+		await page.goto( NEW_EXHIBIT );
+		const form = getForm( page );
+		await form.title.fill( 'On loan' );
+		await form.addLender.click();
+		await form.lender.fill( 'Nobody' );
+		await form.publish.click();
+		await expect( form.message ).toHaveText( [
+			/The fields are saved, but not the boxes below them\. Nobody can not lend anything\./,
+		] );
+
+		// Someone who leaves now would lose something.
+		const dialogs = [];
+		page.on( 'dialog', async ( dialog ) => {
+			dialogs.push( dialog.message() );
+			await dialog.dismiss();
+		} );
+		await page
+			.getByRole( 'navigation', { name: 'Breadcrumbs' } )
+			.getByRole( 'link', { name: 'Exhibits' } )
+			.click();
+		await expect.poll( () => dialogs.length ).toBe( 1 );
+		await expect( form.lender ).toHaveValue( 'Nobody' );
+
+		await form.lender.fill( 'Harbour Museum' );
+		await form.save.click();
+		await expect( form.message ).toHaveText( [ /updated/ ] );
+		await page.reload();
+		await expect( form.title ).toHaveValue( 'On loan' );
+		await expect( form.lender ).toHaveValue( 'Harbour Museum' );
+		expect( dialogs ).toHaveLength( 1 );
+	} );
+
+	test( 'can be moved and hidden, also when they are tall', async ( {
+		page,
+	} ) => {
+		const resetBoxes = () => page.goto( `${ NEW_EXHIBIT }&reset_boxes=1` );
+		await resetBoxes();
+		const side = page.locator( '#side-sortables' );
+		await expect( side.locator( '.postbox' ) ).toHaveCount( 2 );
+
+		const from = page.locator( '#exhibit-label .hndle' );
+		await from.scrollIntoViewIfNeeded();
+		const start = await from.boundingBox();
+		const end = await page
+			.locator( '#exhibit-broken .hndle' )
+			.boundingBox();
+		const isSaved = page.waitForResponse(
+			( response ) =>
+				!! response
+					.request()
+					.postData()
+					?.includes( 'action=meta-box-order' )
+		);
+		await page.mouse.move( start.x + 20, start.y + 10 );
+		await page.mouse.down();
+		await page.mouse.move( start.x + 60, start.y + 20, { steps: 4 } );
+		await page.mouse.move( end.x + 40, end.y + 10, { steps: 10 } );
+		await page.mouse.up();
+		await isSaved;
+		await page.goto( NEW_EXHIBIT );
+		await expect( side.locator( '#exhibit-label' ) ).toBeVisible();
+
+		await page
+			.getByRole( 'button', { name: 'Options', exact: true } )
+			.click();
+		await page.getByRole( 'menuitem', { name: 'Screen Options' } ).click();
+		await page.getByRole( 'checkbox', { name: 'Room' } ).uncheck();
+		await expect( page.locator( '#exhibit-room' ) ).toBeHidden();
+		await resetBoxes();
+	} );
+} );

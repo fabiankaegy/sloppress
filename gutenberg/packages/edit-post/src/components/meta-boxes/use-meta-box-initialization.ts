@@ -77,13 +77,11 @@ export const useMetaBoxInitialization = ( enabled: boolean ) => {
 				setCollaborationSupported( false );
 			}
 
-			// Classic meta box values are saved through a separate
-			// admin-ajax submission that the in-editor revisions restore
-			// does not drive, so visual revisions would silently leave
-			// them untouched. Fall back to the classic revision.php
-			// admin screen instead.
+			// Plugins restore the values of their meta boxes in PHP, and only
+			// the server has the markup with these values. A restore in the
+			// editor would leave the values out, and save the old ones again.
 			if ( hasActiveMetaBoxes ) {
-				updateEditorSettings( { disableVisualRevisions: true } );
+				updateEditorSettings( { restoreRevisionsOnServer: true } );
 			}
 		}
 	}, [

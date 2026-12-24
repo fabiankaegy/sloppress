@@ -17,7 +17,7 @@ export * from './screen';
 export * from './use-admin-screen';
 export { movePanels } from './motion';
 export { useListAndDetail } from './use-list-and-detail';
-export { rememberServerHtml } from './morph';
+export { ServerHtml } from './server-html';
 export * from './requests';
 export * from './row-action';
 export * from './use-optimistic-list';

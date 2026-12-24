@@ -261,6 +261,55 @@ function _wp_add_fields_to_revision_diff( $entries, $compare_from, $compare_to )
 	return $entries;
 }
 
+/**
+ * Adds the link that restores a revision to the REST API, when a request asks for `_links`.
+ *
+ * The editor follows it for a post with meta boxes, because plugins restore the values of
+ * these on the action `wp_restore_post_revision`.
+ *
+ * @access private
+ *
+ * @param WP_REST_Response $response The revision.
+ * @param WP_Post          $revision The revision.
+ * @param WP_REST_Request  $request  The request.
+ * @return WP_REST_Response The revision with the link, for users who can edit the post.
+ */
+function _wp_add_restore_link_to_revision( $response, $revision, $request ) {
+	$is_requested = in_array( '_links', wp_parse_list( $request['_fields'] ?? '' ), true );
+	if ( $is_requested && 'edit' === $request['context'] && current_user_can( 'edit_post', $revision->post_parent ) ) {
+		$url = add_query_arg(
+			array(
+				'revision' => $revision->ID,
+				'action'   => 'restore',
+				'_wpnonce' => wp_create_nonce( "restore-post_$revision->ID" ),
+			),
+			admin_url( 'revision.php' )
+		);
+		$response->add_link( 'https://api.w.org/action-restore', $url );
+	}
+	return $response;
+}
+
+/**
+ * Tells the editor that it opens after a revision was restored, so that it shows the post and not the revision in the URL.
+ *
+ * The URL has a message for that, but the admin removes it before the editor starts.
+ *
+ * @access private
+ *
+ * @param array $settings The settings of the editor.
+ * @return array The settings.
+ */
+function _wp_add_restored_revision_setting( $settings ) {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- It only shows a message.
+	if ( isset( $_GET['revision'] ) && '5' === ( $_GET['message'] ?? '' ) ) {
+		$settings['isRevisionRestored'] = true;
+	}
+	return $settings;
+}
+
 add_filter( 'wp_post_revision_meta_keys', '_wp_add_fields_to_revisions', 5, 2 );
 add_action( '_wp_put_post_revision', '_wp_note_fields_of_revision', 10, 2 );
 add_filter( 'wp_get_revision_ui_diff', '_wp_add_fields_to_revision_diff', 10, 3 );
+add_filter( 'rest_prepare_revision', '_wp_add_restore_link_to_revision', 10, 3 );
+add_filter( 'block_editor_settings_all', '_wp_add_restored_revision_setting' );

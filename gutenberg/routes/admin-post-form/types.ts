@@ -55,9 +55,24 @@ export interface PostFormData {
 	lockedBy: PostEditor | null;
 }
 
+/** The meta boxes, and what plugins print on the classic screen. See `wp_admin_app_get_post_boxes()`. */
+export interface PostBoxes {
+	/** The inputs that its request needs. */
+	hidden: string;
+	/** Above the fields. */
+	top: string;
+	/** Below the fields. */
+	main: string;
+	/** Below the settings. */
+	side: string;
+	/** Where the boxes are saved. */
+	url: string;
+}
+
 /** What `wp_admin_app_get_post_form_screen()` returns. */
 export interface PostFormScreenData extends ScreenData {
 	listUrl: string;
+	boxes: PostBoxes | null;
 	form: PostFormData;
 }
 

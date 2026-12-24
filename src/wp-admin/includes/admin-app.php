@@ -252,10 +252,11 @@ function wp_admin_app_post_list_init( $post_type ) {
  *
  * @param array  $props       The props of the app. See `gutenberg/routes/admin-screen/app.tsx`.
  * @param string $classic_url Optional. The URL of the classic screen. Default empty string.
+ * @param bool   $has_html    Optional. Whether there is markup of the classic screen in it. Default false.
  * @return Closure Prints the app up to its notices, once. Returns the rest, or an empty string when it fails. It also
  *                 runs before the notices.
  */
-function wp_admin_app_init( $props, $classic_url = '' ) {
+function wp_admin_app_init( $props, $classic_url = '', $has_html = false ) {
 	wp_admin_app_enqueue();
 	add_action( 'in_admin_header', 'wp_admin_app_print_start_script', PHP_INT_MIN );
 
@@ -264,10 +265,10 @@ function wp_admin_app_init( $props, $classic_url = '' ) {
 	 * the app is in there.
 	 */
 	$end  = null;
-	$open = static function () use ( $props, $classic_url, &$end ) {
+	$open = static function () use ( $props, $classic_url, $has_html, &$end ) {
 		if ( null === $end ) {
 			try {
-				$end = wp_admin_app_open( $props, $classic_url );
+				$end = wp_admin_app_open( $props, $classic_url, 'list', $has_html );
 			} catch ( Throwable $error ) {
 				// Most likely, the code of a plugin.
 				error_log( 'The admin app can not show ' . wp_json_encode( $props ) . ". $error" );
