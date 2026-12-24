@@ -583,9 +583,23 @@ ${ cards }
 				'postTypes'  => array( '${ postType }' ),
 				'content'    => '<!-- wp:heading --><h2 class="wp-block-heading">Start</h2><!-- /wp:heading --><!-- wp:paragraph --><p>${ postType }</p><!-- /wp:paragraph -->',
 			) );`;
+		// Only for this test, because the plugin stays until the next run.
+		const cookie = 'e2e_pattern_starters';
+		await page
+			.context()
+			.addCookies( [
+				{
+					name: cookie,
+					value: '1',
+					url: test.info().project.use.baseURL,
+				},
+			] );
 		await muPlugin.write(
 			'pattern-starters.php',
 			`<?php add_action( 'init', function () {
+				if ( ! isset( $_COOKIE['${ cookie }'] ) ) {
+					return;
+				}
 				${ getStarter( 'page' ) }
 				${ getStarter( 'post' ) }
 			} );`
