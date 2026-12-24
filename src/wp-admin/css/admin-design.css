@@ -222,6 +222,15 @@
 		font-weight: var(--wpds-typography-font-weight-emphasis);
 	}
 
+	/*
+	 * The Customizer has these. `admin-menu.css` hides them too, but the rules for links
+	 * above are stronger.
+	 */
+	.customize-support #adminmenumain #adminmenu #menu-appearance a[href="themes.php?page=custom-header"],
+	.customize-support #adminmenumain #adminmenu #menu-appearance a[href="themes.php?page=custom-background"] {
+		display: none;
+	}
+
 	/* ── Collapse ── */
 
 	#adminmenumain #collapse-button {

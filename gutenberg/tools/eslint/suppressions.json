@@ -54,16 +54,6 @@
 			"count": 2
 		}
 	},
-	"packages/block-editor/src/components/block-patterns-list/index.tsx": {
-		"@wordpress/use-recommended-components": {
-			"count": 1
-		}
-	},
-	"packages/block-editor/src/components/block-patterns-paging/index.tsx": {
-		"@wordpress/use-recommended-components": {
-			"count": 3
-		}
-	},
 	"packages/block-editor/src/components/block-quick-navigation/index.tsx": {
 		"@wordpress/use-recommended-components": {
 			"count": 4
@@ -1773,7 +1763,7 @@
 	},
 	"packages/editor/src/components/start-page-options/index.tsx": {
 		"@wordpress/use-recommended-components": {
-			"count": 3
+			"count": 1
 		}
 	},
 	"packages/editor/src/components/start-template-options/index.tsx": {
@@ -2275,11 +2265,6 @@
 	"packages/prettier-config/test/index.js": {
 		"gutenberg/use-typescript": {
 			"count": 1
-		}
-	},
-	"packages/rich-text/src/hook/index.ts": {
-		"react-hooks/refs": {
-			"count": 8
 		}
 	},
 	"packages/server-side-render/src/server-side-render.tsx": {
