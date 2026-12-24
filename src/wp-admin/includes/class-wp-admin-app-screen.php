@@ -130,6 +130,17 @@ class WP_Admin_App_Screen {
 	}
 
 	/**
+	 * Does not show the screen, because of an error. It has not printed anything yet.
+	 */
+	public function stop() {
+		remove_action( 'admin_enqueue_scripts', array( $this, 'enqueue' ), PHP_INT_MAX );
+		remove_action( 'in_admin_header', 'wp_admin_app_print_start_script', PHP_INT_MIN );
+		remove_action( $this->notices_hook, 'ob_start', PHP_INT_MIN );
+		remove_action( 'all_admin_notices', array( $this, 'capture_notices' ), PHP_INT_MAX );
+		remove_action( 'admin_content_end', array( $this, 'print_screen' ) );
+	}
+
+	/**
 	 * Skips the form that replies to a comment, and the editor in it. The app has a dialog.
 	 *
 	 * @param string $content What a plugin shows in place of the form.

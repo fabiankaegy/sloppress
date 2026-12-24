@@ -331,3 +331,25 @@
 		}
 	}
 }
+
+/* The title of an error is a sentence. */
+.admin-app__page:has(.admin-app__error-actions) h1 {
+	white-space: normal;
+}
+
+/* The message of an error. */
+.admin-app__error {
+	max-width: 720px;
+	margin-block-end: var(--wpds-dimension-gap-lg);
+	font-size: var(--wpds-typography-font-size-md);
+	line-height: var(--wpds-typography-line-height-md);
+	overflow-wrap: anywhere;
+
+	> :first-child {
+		margin-block-start: 0;
+	}
+
+	> :last-child {
+		margin-block-end: 0;
+	}
+}
