@@ -22,6 +22,7 @@ import {
 	getItemCount,
 	useAdminScreen,
 	useOptimisticList,
+	openLink,
 } from '@wordpress/routes-admin-app';
 import { Icon, Switch } from '@wordpress/ui';
 import {
@@ -378,7 +379,13 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 							!! href && isLinked !== false
 						}
 						renderItemLink={ ( { item, ...props } ) => (
-							<a { ...props } href={ item.href ?? undefined }>
+							<a
+								{ ...props }
+								href={ item.href ?? undefined }
+								onClick={ ( { nativeEvent } ) =>
+									openLink( nativeEvent )
+								}
+							>
 								{ props.children }
 							</a>
 						) }
