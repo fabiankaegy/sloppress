@@ -71,14 +71,9 @@ function wp_get_editor_canvas_block_types(): array {
 function _wp_can_make_editor_canvas( WP_Post $post ): bool {
 	global $wpdb;
 
-	// Plugins print their own editor in this filter.
-	ob_start();
-	/** This filter is documented in wp-admin/post.php */
-	$is_replaced = apply_filters( 'replace_editor', false, $post );
-	ob_end_clean();
-
 	if (
-		true === $is_replaced ||
+		/** This filter is documented in wp-admin/post.php */
+		true === apply_filters( 'replace_editor', false, $post ) ||
 		in_array( $post->post_status, array( 'auto-draft', 'trash' ), true ) ||
 		// These have an editor of their own.
 		in_array( $post->post_type, array( 'wp_block', 'wp_navigation', 'wp_template', 'wp_template_part' ), true ) ||
@@ -158,6 +153,8 @@ function _wp_get_editor_canvas_content( string $content ): ?string {
 			empty( $attributes['metadata']['bindings'] ) && empty( $attributes['useFeaturedImage'] ) &&
 			// The editor also shows blocks that the site hides.
 			! isset( $attributes['metadata']['blockVisibility'] ) &&
+			// JavaScript finds the size of a text that fills its line.
+			empty( $attributes['fitText'] ) &&
 			// Without content, the editor shows a form or a button to add some.
 		match ( $name ) {
 			'core/audio', 'core/image', 'core/video' => $has_file,
@@ -209,7 +206,7 @@ function _wp_get_editor_canvas_template( WP_Post $post, array $settings ): array
 			'is_root'    => false,
 		);
 	}
-	$blocks = parse_blocks( $template->content );
+	$blocks = resolve_pattern_blocks( parse_blocks( $template->content ) );
 	return array(
 		'attributes' => wp_get_first_block( $blocks, 'core/post-content' )['attrs'] ?? null,
 		'is_root'    => in_array( 'core/post-content', array_column( $blocks, 'blockName' ), true ),
@@ -266,21 +263,22 @@ function _wp_get_editor_canvas_compatibility_styles(): string {
 function _wp_render_editor_canvas_blocks( string $content, string $root_layout, array $theme_layout ): string {
 	$has_layout = wp_theme_has_theme_json();
 
+	$get_layout = static function ( WP_Block $block ): array {
+		$layout = $block->parsed_block['attrs']['layout'] ?? array();
+		$type   = ! empty( $layout['inherit'] ) || ! empty( $layout['contentSize'] )
+			? 'constrained'
+			: $layout['type'] ?? $block->block_type->supports['layout']['default']['type'] ?? 'default';
+		return array( 'type' => $type ) + $layout;
+	};
+
 	// The editor only aligns a block if the layout around it allows that, see `useAvailableAlignments()`.
 	// Images and galleries do it on their own.
-	$get_align = static function ( array $block, ?WP_Block $parent_block ) use ( $has_layout, $root_layout, $theme_layout ): string {
+	$get_align = static function ( array $block, ?WP_Block $parent_block ) use ( $get_layout, $has_layout, $root_layout, $theme_layout ): string {
 		$align = $block['attrs']['align'] ?? '';
 		if ( 'core/image' === $block['blockName'] ) {
 			return $align;
 		}
-		if ( $parent_block ) {
-			$layout = $parent_block->parsed_block['attrs']['layout'] ?? array();
-			$type   = ! empty( $layout['inherit'] ) || ! empty( $layout['contentSize'] )
-				? 'constrained'
-				: $layout['type'] ?? $parent_block->block_type->supports['layout']['default']['type'] ?? 'default';
-		} else {
-			$type = $root_layout;
-		}
+		$type       = $parent_block ? $get_layout( $parent_block )['type'] : $root_layout;
 		$is_offered = match ( $align ) {
 			'left', 'center', 'right' => true,
 			'wide', 'full'            => $has_layout
@@ -291,13 +289,30 @@ function _wp_render_editor_canvas_blocks( string $content, string $root_layout, 
 		return $is_offered && in_array( $type, array( 'default', 'constrained' ), true ) ? $align : '';
 	};
 
-	$prepare_data = static function ( array $block, array $source, ?WP_Block $parent_block ) use ( $get_align ): array {
+	$prepare_data = static function ( array $block, array $source, ?WP_Block $parent_block ) use ( $get_align, $get_layout ): array {
 		if ( block_has_support( WP_Block_Type_Registry::get_instance()->get_registered( $block['blockName'] ), 'align' ) ) {
 			$block['attrs']['align'] = $get_align( $block, $parent_block );
 		}
 		if ( 'core/image' === $block['blockName'] ) {
 			// Enlarging images adds a container to them, only on the site.
 			$block['attrs']['lightbox'] = array( 'enabled' => false );
+		}
+		$layout = 'core/spacer' === $block['blockName'] && $parent_block ? $get_layout( $parent_block ) : array( 'type' => 'default' );
+		if ( 'flex' === $layout['type'] ) {
+			// Spacers have another size in the editor when they are in a row or a stack.
+			$css = 'min-width:48px';
+			if ( 'vertical' !== ( $layout['orientation'] ?? 'horizontal' ) ) {
+				$css = 'height:24px';
+				if ( empty( $block['attrs']['style']['layout'] ) ) {
+					$size = $block['attrs']['width'] ?? $block['attrs']['height'] ?? '100px';
+					$css .= ';' . safecss_filter_attr( 'flex-basis:' . preg_replace( '#^var:preset\|spacing\|#', 'var(--wp--preset--spacing--', $size, 1, $count ) . ( $count ? ')' : '' ) );
+				}
+			}
+			$processor = new WP_HTML_Tag_Processor( $block['innerHTML'] );
+			$processor->next_tag();
+			$processor->set_attribute( 'style', $processor->get_attribute( 'style' ) . ";$css" );
+			$block['innerHTML']    = $processor->get_updated_html();
+			$block['innerContent'] = array( $block['innerHTML'] );
 		}
 		return $block;
 	};
@@ -402,9 +417,17 @@ function _wp_render_editor_canvas_blocks( string $content, string $root_layout, 
  * @return string|null The document, or null when it could look different in the editor.
  */
 function wp_get_editor_canvas( WP_Post $post ): ?string {
+	// What plugins print in filters, also as warnings, would be in front of the document and change its layout.
+	ob_start();
 	$content = _wp_can_make_editor_canvas( $post ) ? _wp_get_editor_canvas_content( $post->post_content ) : null;
 	if ( null === $content ) {
+		ob_end_clean();
 		return null;
+	}
+	if ( '' === trim( $content ) ) {
+		/** This filter is documented in wp-admin/edit-form-blocks.php */
+		$placeholder = apply_filters( 'write_your_story', __( 'Type / to choose a block' ), $post );
+		$content     = get_comment_delimited_block_content( 'core/paragraph', array( 'placeholder' => html_entity_decode( $placeholder ) ), '<p></p>' );
 	}
 
 	$settings     = get_block_editor_settings( array(), new WP_Block_Editor_Context( array( 'post' => $post ) ) );
@@ -488,12 +511,14 @@ function wp_get_editor_canvas( WP_Post $post ): ?string {
 			"<h1 class=\"wp-block wp-block-post-title block-editor-block-list__block editor-post-title editor-post-title__input rich-text\">$title</h1></div>";
 	}
 
-	return '<!DOCTYPE html><html class="block-editor-iframe__html" data-wp-canvas' . ( is_rtl() ? ' dir="rtl"' : '' ) . '><head><meta charset="utf-8">' .
+	$canvas = '<!DOCTYPE html><html class="block-editor-iframe__html" data-wp-canvas' . ( is_rtl() ? ' dir="rtl"' : '' ) . '><head><meta charset="utf-8">' .
 		'<style>html{height:auto!important;min-height:100%}:where(body){margin:0;background-color:white}</style>' .
 		$settings['__unstableResolvedAssets']['styles'] . _wp_get_editor_canvas_compatibility_styles() .
 		'</head><body class="' . esc_attr( $body_classes ) . '" inert>' .
 		'<style>' . str_replace( '</style', '<\/style', implode( "\n", $css ) ) . '</style>' .
 		$title . '<div class="' . esc_attr( $root_classes ) . '">' . $html . '</div>' . $svgs . '</body></html>';
+	ob_end_clean();
+	return $canvas;
 }
 
 /**

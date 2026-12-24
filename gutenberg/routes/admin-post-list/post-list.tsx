@@ -22,6 +22,7 @@ import {
 	getItemCount,
 	ListDrawer,
 	movePanels,
+	openLink,
 	replaceAddress,
 	useAdminScreen,
 	useListAndDetail,
@@ -621,6 +622,9 @@ export function PostList( {
 					renderItemLink={ ( { item, ...props } ) => (
 						<a
 							{ ...props }
+							onClick={ ( { nativeEvent } ) =>
+								openLink( nativeEvent )
+							}
 							{ ...( screen.hasForm && {
 								onPointerOver: ( event: PointerEvent ) => {
 									// The app would load the page of the form.

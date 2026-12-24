@@ -1005,13 +1005,8 @@ function listenToLinks() {
 	intents.forEach( ( type ) =>
 		document.addEventListener( type, onIntent, { passive: true } )
 	);
-	// On the window, so the listeners of the menu and of the screen run first. A click that
-	// a component keeps from the rest of the page, such as on the title of a row, only gets
-	// as far as the element that React listens on.
-	const targets = [ window, document.getElementById( 'wp-admin-app' )! ];
-	targets.forEach( ( target ) =>
-		target.addEventListener( 'click', onClick as EventListener )
-	);
+	// On the window, so the listeners of the menu and of the screen run first.
+	window.addEventListener( 'click', onClick );
 	onLinkClick = onClick;
 	return () => {
 		stopIgnoringMovedItems();
@@ -1020,9 +1015,7 @@ function listenToLinks() {
 		intents.forEach( ( type ) =>
 			document.removeEventListener( type, onIntent )
 		);
-		targets.forEach( ( target ) =>
-			target.removeEventListener( 'click', onClick as EventListener )
-		);
+		window.removeEventListener( 'click', onClick );
 	};
 }
 
