@@ -74,21 +74,20 @@ class Tests_Admin_wpAdminDesign extends WP_UnitTestCase {
 		$user_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
 		update_user_option( $user_id, 'admin_color', 'paper', true );
 		wp_set_current_user( $user_id );
-		add_filter( 'show_admin_bar', '__return_true' );
+		wp_enqueue_style( 'admin-bar' );
 
 		wp_admin_design_enqueue_styles();
 
 		$this->assertTrue( wp_style_is( 'admin-bar-design' ) );
 		$this->assertFalse( wp_style_is( 'admin-design' ) );
 		$this->assertStringStartsWith( 'body{--wp-admin-chrome-bg:#ebebeb;', implode( '', wp_styles()->get_data( 'admin-bar-design', 'after' ) ) );
+		$this->assertSame( array(), $GLOBALS['_wp_admin_css_colors'] );
 	}
 
 	/**
 	 * @covers ::wp_admin_design_enqueue_styles
 	 */
 	public function test_visitors_get_no_stylesheet() {
-		add_filter( 'show_admin_bar', '__return_false' );
-
 		wp_admin_design_enqueue_styles();
 
 		$this->assertFalse( wp_style_is( 'admin-bar-design' ) );
