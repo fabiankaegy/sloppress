@@ -211,6 +211,12 @@
 	}
 }
 
+[data-details] > .admin-app__preview > :is(img, video)[style*="--ratio"] {
+	width: min(100%, var(--width), 320px * var(--ratio));
+	height: auto;
+	aspect-ratio: var(--ratio);
+}
+
 [data-details] > .admin-app__preview {
 	border-block-end: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
 }
