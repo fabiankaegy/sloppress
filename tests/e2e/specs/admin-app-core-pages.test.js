@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
  */
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
+import { markPage } from '../utils/admin-app';
 
 const PASSWORDS = '/wp/v2/users/me/application-passwords';
 
@@ -182,7 +183,7 @@ test.describe( 'All Settings in the admin app', () => {
 		// The plugin adds the options in the first request.
 		await admin.visitAdminPage( 'options.php' );
 		await admin.visitAdminPage( 'options.php' );
-		await page.evaluate( () => ( window.isSameDocument = true ) );
+		await markPage( page );
 		const app = getApp( page );
 		await app.getByRole( 'searchbox' ).fill( 'e2e' );
 		const tea = app.getByLabel( 'e2e_app_tea' );
@@ -246,7 +247,7 @@ test.describe( 'The screens about WordPress in the admin app', () => {
 		page,
 	} ) => {
 		await admin.visitAdminPage( 'about.php' );
-		await page.evaluate( () => ( window.isSameDocument = true ) );
+		await markPage( page );
 		const app = getApp( page );
 		await expect( app.locator( '.about__section' ).first() ).toBeVisible();
 

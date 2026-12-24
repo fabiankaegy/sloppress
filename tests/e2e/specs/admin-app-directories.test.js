@@ -9,6 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
 import { PLUGINS, UPGRADER } from '../utils/locks';
+import { markPage } from '../utils/admin-app';
 
 const PLUGIN = 'e2e-test-plugin/e2e-test-plugin';
 
@@ -188,7 +189,7 @@ test.describe(
 		} ) => {
 			await deletePlugin( requestUtils );
 			await admin.visitAdminPage( 'plugin-install.php', 'tab=popular' );
-			await page.evaluate( () => ( window.isSameDocument = true ) );
+			await markPage( page );
 			const card = getCard( page, 'E2E Test Plugin' );
 			await card
 				.getByRole( 'button', { name: /^Install E2E Test Plugin/ } )

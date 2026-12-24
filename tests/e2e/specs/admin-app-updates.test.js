@@ -10,6 +10,7 @@ import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
 import { PLUGINS, UPGRADER } from '../utils/locks';
 import { deleteTheme } from '../utils/themes';
+import { markPage, waitForReact } from '../utils/admin-app';
 
 const PLUGIN = 'e2e-test-plugin/e2e-test-plugin';
 
@@ -29,20 +30,6 @@ const snackbar = ( page, text ) =>
 	page.getByTestId( 'snackbar' ).filter( { hasText: text } );
 
 const readAsset = ( name ) => readFile( `tests/e2e/assets/${ name }` );
-
-/**
- * Marks the page, to notice when it loads again.
- *
- * @param {Object} page The page.
- * @return {Promise<Function>} Checks that it is still the same page.
- */
-const markPage = async ( page ) => {
-	await page.evaluate( () => ( window.isSameDocument = true ) );
-	return async () =>
-		expect( await page.evaluate( () => window.isSameDocument ) ).toBe(
-			true
-		);
-};
 
 /**
  * Installs the old version of a plugin or a theme, with the form of WordPress.
@@ -152,11 +139,6 @@ test.describe(
 			await expect(
 				getApp( page ).getByRole( 'heading', { name: 'Dashboard' } )
 			).toBeVisible();
-			await page.waitForFunction( () =>
-				Object.keys(
-					document.querySelector( '#wp-admin-app h1' )
-				).some( ( key ) => key.startsWith( '__reactFiber' ) )
-			);
 			const checkPage = await markPage( page );
 			await page
 				.locator( '#menu-dashboard .wp-submenu' )
@@ -380,6 +362,7 @@ test.describe(
 			page,
 		} ) => {
 			await admin.visitAdminPage( 'update-core.php' );
+			await waitForReact( page );
 			const app = getApp( page );
 			const plugins = section( page, /^Plugins/ );
 			const checkbox = plugins.getByRole( 'checkbox', {
@@ -428,6 +411,7 @@ test.describe(
 				`add_filter( 'filesystem_method', fn() => 'ftpext' );`
 			);
 			await admin.visitAdminPage( 'update-core.php' );
+			await waitForReact( page );
 			const plugins = section( page, /^Plugins/ );
 			await plugins
 				.getByRole( 'checkbox', { name: 'Select E2E Test Plugin' } )

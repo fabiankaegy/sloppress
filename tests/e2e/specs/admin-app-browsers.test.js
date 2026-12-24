@@ -2,6 +2,7 @@
  * Internal dependencies
  */
 import { test, expect } from '../fixtures';
+import { markPage } from '../utils/admin-app';
 
 test.use( { extraHTTPHeaders: {} } );
 
@@ -22,7 +23,7 @@ for ( const name of [ 'chromium', 'firefox', 'webkit' ] ) {
 				}
 			} );
 			await page.goto( new URL( 'wp-admin/edit.php', baseURL ).href );
-			await page.evaluate( () => ( window.isSameDocument = true ) );
+			await markPage( page );
 
 			const app = page.locator( '#wp-admin-app' );
 			const menu = page.locator( '#adminmenu' );
