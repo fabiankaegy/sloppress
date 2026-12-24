@@ -235,7 +235,7 @@ class Tests_Admin_WpAdminAppMedia extends WP_UnitTestCase {
 	/**
 	 * Finding the image takes longer than the rest of the row, and nobody sees the table.
 	 *
-	 * @covers ::wp_admin_app_use_media_list_table
+	 * @covers ::wp_admin_app_use_list_table
 	 */
 	public function test_the_table_has_no_images_of_its_own() {
 		list( , $list, $body ) = $this->read_library();
@@ -246,11 +246,11 @@ class Tests_Admin_WpAdminAppMedia extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @covers ::wp_admin_app_use_media_list_table
+	 * @covers ::wp_admin_app_use_list_table
 	 */
 	public function test_a_plugin_can_choose_the_table() {
-		$this->assertSame( 'WP_Admin_App_Media_List_Table', wp_admin_app_use_media_list_table( 'WP_Media_List_Table' ) );
-		$this->assertSame( 'Tea_Media_List_Table', wp_admin_app_use_media_list_table( 'Tea_Media_List_Table' ) );
+		$this->assertSame( 'WP_Admin_App_Media_List_Table', wp_admin_app_use_list_table( 'WP_Media_List_Table' ) );
+		$this->assertSame( 'Tea_Media_List_Table', wp_admin_app_use_list_table( 'Tea_Media_List_Table' ) );
 	}
 
 	/**

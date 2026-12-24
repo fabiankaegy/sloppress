@@ -245,17 +245,10 @@ function wp_admin_app_prepare_comment_row( $row, $element ) {
 	$row['image']    = $author?->querySelector( 'img' )?->getAttribute( 'src' );
 	$row['isLinked'] = false;
 
-	$row['cells']['status'] = $is_pending ? '<span class="admin-app__badge">' . esc_html__( 'Pending' ) . '</span>' : esc_html(
-		match ( true ) {
-			$element->matches( '.spam' ) => _x( 'Spam', 'comment status' ),
-			$element->matches( '.trash' ) => _x( 'Trash', 'comment status' ),
-			default => _x( 'Approved', 'comment status' ),
-		}
-	);
 	// The classic list has both, and hides one.
 	unset( $row['actions'][ $is_pending ? 'unapprove' : 'approve' ] );
 
-	// The same format as in the list of posts. The classic one is a link to the comment on the site.
+	// The classic date is a link to the comment on the site.
 	$link = $element->querySelector( '.column-date a[href]' );
 	if ( $link ) {
 		$row['actions']['view'] = array(
@@ -264,10 +257,9 @@ function wp_admin_app_prepare_comment_row( $row, $element ) {
 			'html'  => $element->ownerDocument->saveHtml( $link ),
 		);
 	}
-	$comment = get_comment( (int) substr( $element->id, strlen( 'comment-' ) ) );
-	if ( $comment ) {
-		$row['cells']['date'] = '<time>' . esc_html( get_comment_date( __( 'M j, Y g:i a' ), $comment ) ) . '</time>';
-	}
+	$comment      = get_comment( (int) substr( $element->id, strlen( 'comment-' ) ) );
+	$status       = array_find( array( 'unapproved', 'spam', 'trash' ), static fn( $name ) => $element->matches( ".$name" ) ) ?? 'approved';
+	$row['cells'] = wp_admin_app_add_comment_cells( $row['cells'], $status, $comment );
 
 	$reply = $element->querySelector( '.row-actions .reply button' );
 	if ( $reply ) {
@@ -278,6 +270,29 @@ function wp_admin_app_prepare_comment_row( $row, $element ) {
 		);
 	}
 	return $row;
+}
+
+/**
+ * Adds the cells of a comment that are different in the app.
+ *
+ * @param string[]        $cells   The markup of the cells, by the names of the columns.
+ * @param string          $status  The status. See wp_get_comment_status().
+ * @param WP_Comment|null $comment The comment.
+ * @return string[] The cells.
+ */
+function wp_admin_app_add_comment_cells( $cells, $status, $comment ) {
+	$cells['status'] = 'unapproved' === $status ? '<span class="admin-app__badge">' . esc_html__( 'Pending' ) . '</span>' : esc_html(
+		match ( $status ) {
+			'spam' => _x( 'Spam', 'comment status' ),
+			'trash' => _x( 'Trash', 'comment status' ),
+			default => _x( 'Approved', 'comment status' ),
+		}
+	);
+	if ( $comment ) {
+		// The same format as in the list of posts.
+		$cells['date'] = '<time>' . esc_html( get_comment_date( __( 'M j, Y g:i a' ), $comment ) ) . '</time>';
+	}
+	return $cells;
 }
 
 /**
@@ -321,6 +336,7 @@ function wp_admin_app_get_action_name( $action, $control ) {
  *
  * @param string  $file The path of the file, such as `users.php`. See wp_admin_app_get_file_path().
  * @param Element $body The content of the screen.
+ * @param WP_List_Table|null $list_table Optional. The table that printed it. Default null.
  * @return array|null {
  *     The list, or null when there is none.
  *
@@ -344,7 +360,7 @@ function wp_admin_app_get_action_name( $action, $control ) {
  *     ...
  * }
  */
-function wp_admin_app_read_list( $file, $body ) {
+function wp_admin_app_read_list( $file, $body, $list_table = null ) {
 	$table = $body->querySelector( 'table.wp-list-table' );
 	// A form can have one, such as the application passwords of a user.
 	if ( ! $table || $table->closest( 'form' )?->querySelector( '.form-table' ) ) {
@@ -377,7 +393,7 @@ function wp_admin_app_read_list( $file, $body ) {
 	}
 
 	$title = $config['title'] ?? $primary;
-	$rows  = array();
+	$rows  = $list_table->app_rows ?? array();
 	foreach ( $table->querySelectorAll( 'tbody:not([id*="extra"]) > ' . ( $config['rows'] ?? 'tr:not(.no-items, .inline-edit-row, .hidden)' ) ) as $element ) {
 		$rows[] = wp_admin_app_read_list_row( $element, array_keys( $columns ), $primary, $config );
 	}
@@ -449,7 +465,7 @@ function wp_admin_app_read_list( $file, $body ) {
 			...wp_admin_app_read_list_filters( $body ),
 		),
 		'actions'      => array_values( $actions ),
-		'form'         => $form ? wp_admin_app_read_list_form( $form ) : null,
+		'form'         => $form ? wp_admin_app_read_list_form( $form, $list_table ) : null,
 		'roles'        => null,
 		'replyNonce'   => 'edit-comments.php' === $file ? wp_create_nonce( 'replyto-comment' ) : null,
 		'hasSearch'    => (bool) $body->querySelector( 'input[name="s"]' ),
@@ -613,6 +629,55 @@ function wp_admin_app_read_list_row( $element, $columns, $primary, $config ) {
 }
 
 /**
+ * Returns the class of a list table that hands its rows to the app, unless a plugin has chosen another one.
+ *
+ * @param string $class_name The class.
+ * @return string The class.
+ */
+function wp_admin_app_use_list_table( $class_name ) {
+	switch ( $class_name ) {
+		case 'WP_Comments_List_Table':
+			require_once ABSPATH . 'wp-admin/includes/class-wp-admin-app-comments-list-table.php';
+			return 'WP_Admin_App_Comments_List_Table';
+		case 'WP_Media_List_Table':
+			require_once ABSPATH . 'wp-admin/includes/class-wp-admin-app-media-list-table.php';
+			return 'WP_Admin_App_Media_List_Table';
+	}
+	return $class_name;
+}
+
+/**
+ * Reads the actions of a row from their markup.
+ *
+ * @param string[] $links  The markup, by the names of the actions.
+ * @param array    $config The configuration of the list. See wp_admin_app_get_list_config().
+ * @return array[] The actions. See wp_admin_app_read_list_row().
+ */
+function wp_admin_app_read_actions( $links, $config ) {
+	$actions = array();
+	foreach ( $links as $name => $html ) {
+		// Such as "approve hide-if-no-js".
+		$name = (string) strtok( (string) $name, ' ' );
+		if ( in_array( $name, $config['hidden'], true ) || ! preg_match( '~<(a|button)\b((?:"[^"]*"|\'[^\']*\'|[^>"\'])*)>(.*?)</\1>~is', $html, $matches ) ) {
+			continue;
+		}
+		list( $control, , $attributes, $content ) = $matches;
+
+		$href  = preg_match( '~(?:^|\s)href=("|\')(.*?)\1~is', $attributes, $matches ) ? html_entity_decode( $matches[2], ENT_QUOTES | ENT_HTML5 ) : null;
+		$label = html_entity_decode( trim( preg_replace( '/\s+/u', ' ', strip_tags( $content ) ) ), ENT_QUOTES | ENT_HTML5 );
+		$name  = is_numeric( $name ) ? "link-$label" : $name;
+
+		$actions[ $name ] = array(
+			'label' => $label,
+			'href'  => $href,
+			// See wp_admin_app_read_list_row().
+			'html'  => $href && in_array( $name, array( ...$config['run'], ...( $config['open'] ?? array() ) ), true ) ? '' : $control,
+		);
+	}
+	return $actions;
+}
+
+/**
  * Reads the filters of a list table.
  *
  * @param Element $body The content of the screen.
@@ -690,7 +755,7 @@ function wp_admin_app_read_options( $select ) {
  * @param Element $form The form.
  * @return array The form. See wp_admin_app_read_list().
  */
-function wp_admin_app_read_list_form( $form ) {
+function wp_admin_app_read_list_form( $form, $list_table = null ) {
 	$fields = array();
 	foreach ( $form->querySelectorAll( 'input[type="hidden"][name]' ) as $input ) {
 		if ( ! $input->closest( 'tbody' ) ) {
@@ -701,7 +766,7 @@ function wp_admin_app_read_list_form( $form ) {
 		'url'    => $form->getAttribute( 'action' ) ?? '',
 		'method' => strtolower( $form->getAttribute( 'method' ) ?? 'get' ),
 		'fields' => $fields,
-		'name'   => $form->querySelector( 'tbody .check-column input[type="checkbox"]' )?->getAttribute( 'name' ) ?? '',
+		'name'   => array_any( $list_table->app_rows ?? array(), static fn( $row ) => $row['isSelectable'] ) ? $list_table->get_checkbox_name() : $form->querySelector( 'tbody .check-column input[type="checkbox"]' )?->getAttribute( 'name' ) ?? '',
 	);
 }
 
