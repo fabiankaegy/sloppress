@@ -157,7 +157,9 @@ it( 'stays on the page when it can show what the server has', async () => {
 	const notices = document.createElement( 'div' );
 	notices.id = 'wp-admin-app-notices';
 	notices.innerHTML =
-		'<div class="notice">Still true</div><div class="notice">Solved</div>';
+		// Copies in the hidden element of a plugin, and one with the button that `common.js` adds.
+		'<div hidden><div class="notice">Still true</div><div class="notice">Solved</div></div>' +
+		'<div class="notice">Still true<button class="notice-dismiss">Dismiss</button></div><div class="notice">Solved</div>';
 	document.body.append( notices );
 	getSaved.mockResolvedValue( {
 		saved: 'The post',
@@ -173,7 +175,11 @@ it( 'stays on the page when it can show what the server has', async () => {
 	expect( saved ).toBe( 'The post' );
 	expect( result.current.isLeaving() ).toBe( false );
 	expect( result.current.hasChanges() ).toBe( false );
-	expect( notices ).toHaveTextContent( 'Still trueNew' );
+	expect( notices.innerHTML ).toBe(
+		'<div hidden=""><div class="notice">Still true</div></div>' +
+			'<div class="notice">Still true<button class="notice-dismiss">Dismiss</button></div>' +
+			'<div class="notice">New</div>'
+	);
 	notices.remove();
 } );
 

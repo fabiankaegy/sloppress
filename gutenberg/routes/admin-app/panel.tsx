@@ -97,6 +97,7 @@ export function AdminPanel( {
 			ref={ mergedRef }
 			tabIndex={ -1 }
 			onKeyDown={ ( event ) => {
+				panelProps?.onKeyDown?.( event );
 				if (
 					canClose &&
 					event.key === 'Escape' &&

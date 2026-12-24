@@ -102,8 +102,9 @@ interface TinyMceEditor {
 /** What scripts of plugins have on the page. */
 interface PluginWindow {
 	tinyMCE?: TinyMce;
-	jQuery?: ( target: Element | Window ) => {
+	jQuery?: ( target: Element | Document | Window ) => {
 		off: ( events: string ) => void;
+		trigger: ( event: string ) => void;
 	};
 	/** The script of the classic screen for autosaves. */
 	wp?: {
@@ -149,6 +150,17 @@ function getChangedContent( form: HTMLFormElement | null ) {
 }
 
 /**
+ * Returns the text of a notice, without the button that `common.js` adds to it.
+ *
+ * @param notice The notice.
+ */
+function getNoticeText( notice: Element ) {
+	const copy = notice.cloneNode( true ) as Element;
+	copy.querySelector( '.notice-dismiss' )?.remove();
+	return copy.textContent.trim();
+}
+
+/**
  * Shows the notices of plugins after a save. Those that are not there anymore go away.
  *
  * @param html The markup of the notices.
@@ -158,18 +170,22 @@ function showNotices( html: string ) {
 	const { body } = new DOMParser().parseFromString( html, 'text/html' );
 	const selector = '.notice, .error, .updated';
 	const notices = Array.from( body.querySelectorAll( selector ) );
-	const texts = notices.map( ( notice ) => notice.textContent );
+	const texts = new Set( notices.map( getNoticeText ) );
+	const kept = new Set< string >();
+	// `common.js` copies a notice when a plugin has a place for them too, so two can have the same text.
 	element?.querySelectorAll( selector ).forEach( ( notice ) => {
-		const index = texts.indexOf( notice.textContent );
-		if ( index === -1 ) {
-			notice.remove();
+		const text = getNoticeText( notice );
+		if ( texts.has( text ) ) {
+			kept.add( text );
 		} else {
-			// It stays, with its button to close it.
-			notices.splice( index, 1 );
-			texts.splice( index, 1 );
+			notice.remove();
 		}
 	} );
-	element?.append( ...notices );
+	element?.append(
+		...notices.filter( ( notice ) => ! kept.has( getNoticeText( notice ) ) )
+	);
+	// They get their button to close them.
+	pluginWindow().jQuery?.( document ).trigger( 'wp-updates-notice-added' );
 }
 
 /** What the page shows after it has loaded again. */

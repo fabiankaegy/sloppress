@@ -149,7 +149,13 @@ test.describe( 'Form of a post type without an editor', () => {
 		expect( html ).toContain( 'value="Slack Water"' );
 		expect( html ).toContain( 'value="9781234567897"' );
 		// Without JavaScript, the classic form opens.
-		expect( html ).toMatch( /<noscript>.*admin_screen=classic/ );
+		const [ , url ] = html.match( /<noscript>.*?url=([^"]+)"/ );
+		const classic = await context.request.get(
+			url.replaceAll( '&#038;', '&' )
+		);
+		const classicHtml = await classic.text();
+		expect( classicHtml ).toContain( 'id="titlewrap"' );
+		expect( classicHtml ).not.toContain( 'http-equiv="refresh"' );
 		await context.close();
 	} );
 
