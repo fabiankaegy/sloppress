@@ -340,7 +340,10 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 						config={ {
 							perPageSizes: list.perPage
 								? Array.from(
-										new Set( [ ...PAGE_SIZES, list.perPage ] )
+										new Set( [
+											...PAGE_SIZES,
+											list.perPage,
+										] )
 									).sort( ( a, b ) => a - b )
 								: [ Math.max( list.rows.length, 1 ) ],
 						} }
