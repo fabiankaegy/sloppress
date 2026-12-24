@@ -168,7 +168,7 @@ Installed plugins have a switch, which follows the original link with a click, s
 
 - `src/wp-admin/includes/admin-app-screens.php`: the list of screens, the choice of each user, and what the server prints for the app.
 - `src/wp-admin/includes/admin-app-forms.php`: the layouts of forms. `admin-app-settings-forms.php` has the ones of the settings screens.
-- `src/wp-admin/includes/admin-app-extensions.php`: what the markup of the plugins and themes screens does not say.
+- `src/wp-admin/includes/admin-app-extensions.php` and `admin-app-tools.php`: what the markup of the plugins, themes and tools screens does not say.
 - `gutenberg/routes/admin-screen/`: reads the markup and draws it. `list-config.tsx` has what is special about each list, `screens/` has what is special about one screen, and `content.scss` is the design of markup that the app shows as it is.
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminAppScreens.php`, `tests/e2e/specs/admin-app-screens.test.js`, and the `test/` folder of the route. The end-to-end tests of upstream use the classic screens, because `playwright.config.js` sends a header that `tests/e2e/assets/classic-screens.php` looks for. Tests of the app turn it off with `test.use( { extraHTTPHeaders: {} } )`.
