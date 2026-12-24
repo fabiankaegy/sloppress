@@ -112,6 +112,90 @@
 	white-space: normal;
 }
 
+/*
+ * The other columns have up to 40 characters in a line, and three lines. Without a width,
+ * each would be as wide as its longest text.
+ */
+.admin-app
+	.dataviews-view-table
+	td
+	> .dataviews-view-table__cell-content-wrapper:not(
+		:has(.column-comment, .plugin-description, .theme-description)
+	) {
+	width: max-content;
+	max-width: 40ch;
+}
+
+/* A comment is what its list is about. */
+.admin-app
+	.dataviews-view-table
+	td
+	> .dataviews-view-table__cell-content-wrapper:has(.column-comment) {
+	width: max-content;
+	max-width: 56ch;
+}
+
+.admin-app .dataviews-view-table .admin-post-list__icon-cell {
+	max-width: 100%;
+}
+
+.admin-app .dataviews-view-table .admin-post-list__author {
+	white-space: nowrap;
+}
+
+.admin-app .dataviews-view-table td .admin-app__plugin-html {
+	overflow-wrap: anywhere;
+	white-space: normal;
+}
+
+/* Not for a cell with controls, which can have menus. */
+.admin-app
+	.dataviews-view-table
+	td
+	> .dataviews-view-table__cell-content-wrapper:not(:has(> *)),
+.admin-app
+	.dataviews-view-table
+	td
+	.admin-app__plugin-html:not(
+		.column-comment,
+		:has(
+			.plugin-description,
+			.theme-description,
+			.button,
+			button,
+			input,
+			select,
+			textarea,
+			iframe,
+			img,
+			svg,
+			table
+		)
+	) {
+	display: -webkit-box;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	white-space: normal;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+}
+
+/* The first line is next to the title. A padding would show the start of the fourth line. */
+.admin-app
+	.dataviews-view-table
+	td
+	> .dataviews-view-table__cell-content-wrapper:not(:has(> *)) {
+	border-block: calc((var(--wpds-dimension-size-md) - 1lh) / 2) solid
+		transparent;
+}
+
+/* A table with many columns in the settings of a plugin scrolls on its own. */
+.admin-app__section-fields table:not(.form-table):has(tr > :nth-child(5)) {
+	display: block;
+	max-width: 100%;
+	overflow-x: auto;
+}
+
 
 /* Two lines for a title where there is room for them, but not next to it. */
 @container admin-app-surface (width < 600px) {
