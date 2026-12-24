@@ -2347,7 +2347,7 @@ module.exports = function(grunt) {
 	 * @ticket 36083
 	 */
 	grunt.registerTask( 'verify:old-files', 'Verifies that no files listed in $_old_files exist in the build directory.', function() {
-		const file = `${ BUILD_DIR }wp-admin/includes/update-core.php`;
+		const file = `${ WORKING_DIR }wp-admin/includes/update-core.php`;
 
 		assert(
 			fs.existsSync( file ),
@@ -2388,7 +2388,7 @@ module.exports = function(grunt) {
 		} );
 
 		files.forEach(function( file ){
-			const search = `${ BUILD_DIR }${ file }`;
+			const search = `${ WORKING_DIR }${ file }`;
 			assert(
 				false === fs.existsSync( search ),
 				`${ search } should not be present in the $_old_files array.`
