@@ -89,9 +89,13 @@ export type WPCompleter<
 	/**
 	 * A function that returns an array of items to be displayed in the
 	 * Autocomplete UI. These items have uniform shape and have been filtered by
-	 * `AutocompleterUIProps.filterValue`.
+	 * `AutocompleterUIProps.filterValue`. The second value is whether more items
+	 * are still loading. Until they are there, a query without a match does not
+	 * dismiss the completer.
 	 */
-	useItems?: ( filterValue: string ) => readonly [ Array< KeyedOption > ];
+	useItems?: (
+		filterValue: string
+	) => readonly [ items: Array< KeyedOption >, isLoading?: boolean ];
 	/**
 	 * Whether or not changes to the `filterValue` should be debounced.
 	 */
@@ -141,7 +145,10 @@ export type AutocompleterUIProps = {
 	/**
 	 * A function to be called when the filterValue changes.
 	 */
-	onChangeOptions: ( items: Array< KeyedOption > ) => void;
+	onChangeOptions: (
+		items: Array< KeyedOption >,
+		isLoading: boolean
+	) => void;
 	/**
 	 * A function to be called when an option is selected.
 	 */
@@ -193,6 +200,7 @@ export type UseAutocompleteProps< TReplacement = RichTextValue > = {
 export type AutocompleteState< TReplacement = RichTextValue > = {
 	selectedIndex: number;
 	filteredOptions: KeyedOption[];
+	isLoading: boolean;
 	filterValue: string;
 	autocompleter: ListedOptionCompleter< TReplacement > | null;
 };
@@ -200,7 +208,7 @@ export type AutocompleteState< TReplacement = RichTextValue > = {
 export type AutocompleteAction< TReplacement = RichTextValue > =
 	| { type: 'RESET' }
 	| { type: 'SELECT'; index: number }
-	| { type: 'OPTIONS'; options: KeyedOption[] }
+	| { type: 'OPTIONS'; options: KeyedOption[]; isLoading: boolean }
 	| {
 			type: 'MATCH';
 			completer: ListedOptionCompleter< TReplacement >;
