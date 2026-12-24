@@ -18,6 +18,7 @@ import PluginPublishAction, {
 import PostPublishButtonOrToggle from '../post-publish-button/post-publish-button-or-toggle';
 import PostSavedState from '../post-saved-state';
 import PreviewDropdown from '../preview-dropdown';
+import SaveError from '../save-error';
 import ZoomOutToggle from '../zoom-out-toggle';
 import { store as editorStore } from '../../store';
 import { CollaboratorsPresence } from '../collaborators-presence/index';
@@ -42,6 +43,7 @@ function Header( {
 		isCanvasHidden,
 		isPublishSidebarOpened,
 		showIconLabels,
+		isDistractionFree,
 		hasFixedToolbar,
 		hasBlockSelection,
 		hasSectionRootClientId,
@@ -67,6 +69,7 @@ function Header( {
 			isCanvasHidden: getEditorMode() !== 'visual',
 			isPublishSidebarOpened: _isPublishSidebarOpened(),
 			showIconLabels: getPreference( 'core', 'showIconLabels' ),
+			isDistractionFree: getPreference( 'core', 'distractionFree' ),
 			hasFixedToolbar: getPreference( 'core', 'fixedToolbar' ),
 			hasBlockSelection: !! getBlockSelectionStart(),
 			hasSectionRootClientId: !! getSectionRootClientId(),
@@ -135,6 +138,9 @@ function Header( {
 						 */
 						<PostSavedState forceIsDirty={ forceIsDirty } />
 					) }
+					{ ! customSaveButton &&
+						! isPublishSidebarOpened &&
+						! isDistractionFree && <SaveError /> }
 
 					<PreviewDropdown
 						forceIsAutosaveable={ forceIsDirty }
