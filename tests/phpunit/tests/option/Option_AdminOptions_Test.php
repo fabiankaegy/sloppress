@@ -70,7 +70,13 @@ class Option_AdminOptions_Test extends WP_UnitTestCase {
 		global $wpdb;
 		$this->learn();
 		$wpdb->update( $wpdb->options, array( 'option_value' => 'Blue' ), array( 'option_name' => 'shop_color' ) );
-		$wpdb->insert( $wpdb->options, array( 'option_name' => 'shop_missing', 'option_value' => 'Found' ) );
+		$wpdb->insert(
+			$wpdb->options,
+			array(
+				'option_name'  => 'shop_missing',
+				'option_value' => 'Found',
+			)
+		);
 
 		$this->assertSame( 1, $this->open( 'edit-post', self::SHARED ) );
 		$this->assertSame( 'Blue', get_option( 'shop_color' ) );
