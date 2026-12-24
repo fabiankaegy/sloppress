@@ -4,8 +4,8 @@
 #
 #   tools/slopfork/everything/start.sh [port]
 #
-# It needs a finished `npm run build:dev`, and PHP 8.4 with SQLite. WordPress Playground cannot
-# run it, because React on the server needs fibers. The site is new every time, in a copy of
+# It needs a finished `npm run build:dev`, and PHP 8.4 with SQLite. It is not WordPress
+# Playground, where React on the server cannot stream. The site is new every time, in a copy of
 # `src/`, and everybody who can open it is logged in as an administrator.
 
 set -euo pipefail
