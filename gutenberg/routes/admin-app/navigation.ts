@@ -24,11 +24,13 @@ import {
 	getPreviewedEditorPath,
 	isEditorSeparate,
 	isIntent,
+	keepEarlyKeys,
 	leaveEditor,
 	prepareEditor,
 	setEditorListeners,
 	showEditor,
 	stayInEditor,
+	takeEarlyKeys,
 } from './editor';
 import { ignoreMovedItems } from './menu-hover';
 import { rememberScreen, showMovement, type Movement } from './motion';
@@ -126,6 +128,7 @@ let lastNavigation = 0;
 let onShown: ( () => void ) | undefined;
 
 function startNavigation() {
+	takeEarlyKeys();
 	onShown?.();
 	return ++lastNavigation;
 }
@@ -513,6 +516,9 @@ async function openEditor(
 	{ replace, isCurrent }: { replace?: boolean; isCurrent?: boolean } = {}
 ) {
 	const navigation = startNavigation();
+	if ( path.includes( '/post-new.php' ) ) {
+		keepEarlyKeys();
+	}
 	const isAvailable = await prepareEditor( path );
 	if ( navigation !== lastNavigation ) {
 		return;
@@ -520,10 +526,19 @@ async function openEditor(
 	if ( ! isAvailable ) {
 		forgetPreparedEditor();
 		isLoadingPage = true;
-		if ( isCurrent ) {
+		const [ title, ...lines ] = takeEarlyKeys().split( '\n' );
+		if ( isCurrent && ! title ) {
 			window.location.reload();
 		} else {
-			window.location.assign( path );
+			// WordPress starts a new post with these.
+			const url = new URL( path, window.location.href );
+			if ( title ) {
+				url.searchParams.set( 'post_title', title );
+			}
+			if ( lines.length ) {
+				url.searchParams.set( 'content', lines.join( '\n' ) );
+			}
+			window.location.assign( url );
 		}
 		return;
 	}

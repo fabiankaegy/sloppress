@@ -19,8 +19,8 @@ export interface EditorCanvas {
 	ready: Promise< boolean >;
 	place: CanvasPlace;
 	setPlace: ( place: CanvasPlace ) => void;
-	/** Gives the focus to it, and to the title of a new post. */
-	focus: () => void;
+	/** Gives the focus to it, and to the title of a new post, with what someone wrote already. */
+	focus: ( text?: string ) => void;
 	/** Waits until the browser has written a key that the user pressed, also in Japanese. */
 	finishKey: () => Promise< void >;
 	/** Whether someone has written something in it. */
@@ -190,7 +190,21 @@ function createDraft( source: Document ) {
 		}
 	} );
 	return {
-		focus: () => fields[ 0 ].focus(),
+		focus: ( written: string ) => {
+			field.focus();
+			if ( written ) {
+				const [ line, ...lines ] = written.split( '\n' );
+				source.execCommand( 'insertText', false, line );
+				if ( lines.length && text ) {
+					text.focus();
+					source.execCommand(
+						'insertText',
+						false,
+						lines.join( '\n' )
+					);
+				}
+			}
+		},
 		finishKey: async () => {
 			// Some keys write nothing.
 			const end = Date.now() + 50;
@@ -299,9 +313,9 @@ export function createCanvas( path: string ): EditorCanvas | undefined {
 			frame.style.width = `calc(100% - ${ left + right }px)`;
 			frame.style.height = `calc(100% - ${ top + bottom }px)`;
 		},
-		focus: () => {
+		focus: ( written = '' ) => {
 			frame.focus();
-			draft?.focus();
+			draft?.focus( written );
 		},
 		finishKey: async () => draft?.finishKey(),
 		hasText: () => {
