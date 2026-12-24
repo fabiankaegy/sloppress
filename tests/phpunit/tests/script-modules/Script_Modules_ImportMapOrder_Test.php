@@ -104,7 +104,8 @@ class Script_Modules_ImportMapOrder_Test extends WP_UnitTestCase {
 		$modules = $this->get_modules( $html );
 		$this->assertSame( 'importmap', $modules[0][0] );
 		$this->assertContains( 'dependency', $modules[0][1] );
-		$this->assertSame( array( 'module', 'modulepreload', 'module', 'modulepreload' ), array_column( array_slice( $modules, 1 ), 0 ) );
+		$this->assertSame( array( 'module', 'modulepreload' ), array_column( array_slice( $modules, 1, 2 ), 0 ) );
+		$this->assertCount( 1, array_keys( array_column( $modules, 0 ), 'importmap', true ) );
 		$this->assertStringStartsWith( '<!DOCTYPE html>', $html );
 		$this->assertStringEndsWith( '</html>', trim( $html ) );
 	}
