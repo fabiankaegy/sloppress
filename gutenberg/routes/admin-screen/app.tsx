@@ -10,6 +10,7 @@ import AdminPostForm from '../admin-post-form/app';
 import { FileScreen } from '../admin-media/file-screen';
 import { MediaLibrary } from '../admin-media/media-library';
 import { UploadScreen } from '../admin-media/upload-screen';
+import { AdminTheme } from '../admin-app/theme';
 import AdminPostList from '../admin-post-list/app';
 import { ContentScreen } from './content-screen';
 import { AuthorizeScreen } from './core-pages/authorize-screen';
@@ -30,11 +31,12 @@ import { ToolScreen } from './tools/tool-screen';
  * from what their classic file prints.
  *
  * @param props
- * @param props.postType The post type, for the posts list.
- * @param props.post     The ID of a post, for the form that edits it.
- * @param props.page     The slug of a screen that only exists in the app.
- * @param props.screen   The name of the file, such as `users.php`.
- * @param props.error    An error, in place of a screen.
+ * @param props.postType    The post type, for the posts list.
+ * @param props.post        The ID of a post, for the form that edits it.
+ * @param props.page        The slug of a screen that only exists in the app.
+ * @param props.screen      The name of the file, such as `users.php`.
+ * @param props.error       An error, in place of a screen.
+ * @param props.colorScheme The admin color scheme, for only its colors. See `wp_admin_app_print_theme()`.
  */
 export default function AdminApp( {
 	postType,
@@ -42,13 +44,18 @@ export default function AdminApp( {
 	page,
 	screen: file,
 	error,
+	colorScheme,
 }: {
 	postType?: string;
 	post?: number;
 	page?: string;
 	screen?: string;
 	error?: AdminError;
+	colorScheme?: string;
 } ) {
+	if ( colorScheme !== undefined ) {
+		return <AdminTheme colorScheme={ colorScheme } />;
+	}
 	if ( error ) {
 		return (
 			<ErrorScreen

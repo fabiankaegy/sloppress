@@ -298,6 +298,11 @@ final class Page {
 		}
 	}
 
+	/** Returns only the HTML of an app, for something that the browser does not continue with. */
+	public static function html( string $name, array $props ): string {
+		return App::render( self::element( $name, $props ) )['html'];
+	}
+
 	/**
 	 * Renders a tree of its own, which starts in the browser independently of the rest of the page.
 	 *

@@ -10,7 +10,6 @@ import { Page } from '@wordpress/admin-ui';
 import { useEffect, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { moreVertical, plus } from '@wordpress/icons';
-import { ThemeProvider } from '@wordpress/theme';
 import { Link, VisuallyHidden } from '@wordpress/ui';
 import type {
 	ComponentProps,
@@ -18,11 +17,11 @@ import type {
 	ReactElement,
 	ReactNode,
 } from 'react';
-import { ADMIN_THEME_COLORS } from '../../packages/admin-ui/src/admin-theme-colors';
 import { watchContent } from './content-limits';
 import { Divider, useListWidth } from './divider';
 import type { PanelWidth } from './panel';
 import { PanelModal, type Panel } from './panel-modal';
+import { AdminTheme } from './theme';
 import type { AdminScreenState } from './use-admin-screen';
 import { useScreenCommands } from './use-commands';
 /* eslint-disable-next-line @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
@@ -329,8 +328,6 @@ export function AdminScreen( {
 	const [ listWidth, setListWidth ] = useListWidth( data.listWidth );
 	useEffect( () => watchContent( document.getElementById( 'wpwrap' )! ), [] );
 	const Surface = ( form ? 'form' : 'div' ) as 'form';
-	const { primary } = ( ADMIN_THEME_COLORS.get( data.colorScheme ) ??
-		ADMIN_THEME_COLORS.get( 'modern' ) )!;
 	const links = navigation?.items
 		.filter(
 			( link, index ) =>
@@ -392,7 +389,7 @@ export function AdminScreen( {
 	return (
 		<SlotFillProvider>
 			{ /* This is for the content. The frame has no theme, because its shades take PHP a second to calculate. */ }
-			<ThemeProvider isRoot color={ { primary } }>
+			<AdminTheme colorScheme={ data.colorScheme }>
 				<div className="admin-app">
 					<Surface
 						{ ...form }
@@ -625,7 +622,7 @@ export function AdminScreen( {
 						) }
 					</Surface>
 				</div>
-			</ThemeProvider>
+			</AdminTheme>
 		</SlotFillProvider>
 	);
 }

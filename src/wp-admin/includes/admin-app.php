@@ -238,8 +238,36 @@ function wp_admin_app_enqueue() {
 	wp_register_script( 'wp-admin-app-controls', false );
 	wp_script_add_data( 'wp-admin-app-controls', 'module_dependencies', array( WP_Entity_Fields_Registry::CONTROLS_MODULE ) );
 	wp_enqueue_script( 'wp-admin-app-controls' );
+	add_action( 'admin_head', 'wp_admin_app_print_theme' );
 	// Scripts of the admin expect that everything they listen to is gone on the next screen.
 	wp_add_inline_script( 'jquery-core', (string) file_get_contents( ABSPATH . 'wp-admin/js/admin-app-listeners' . wp_scripts_get_suffix() . '.js' ) );
+}
+
+/**
+ * Puts the colors of the design system on the root element, for what is outside of the app.
+ *
+ * `ThemeProvider` does that too, but only after the first paint. This is in the head, because the browser has to
+ * calculate every element again that is on the page when they change.
+ */
+function wp_admin_app_print_theme() {
+	try {
+		$html = WordPress\React\Page::html( 'wordpress/admin-app', array( 'colorScheme' => (string) get_user_option( 'admin_color' ) ) );
+	} catch ( Throwable $error ) {
+		// The colors still come with the app, only later.
+		error_log( "The admin app can not print its colors. $error" );
+		return;
+	}
+	$provider = new WP_HTML_Tag_Processor( $html );
+	// Links to scripts can be before the element.
+	while ( $provider->next_tag() && ! $provider->get_attribute( 'data-wpds-root-provider' ) ) {
+		continue;
+	}
+	$json   = static fn ( $name ) => wp_json_encode( (string) $provider->get_attribute( $name ), JSON_HEX_TAG | JSON_UNESCAPED_SLASHES );
+	$script = 'document.documentElement.style.cssText += ' . $json( 'style' ) . ';';
+	foreach ( array( 'data-wpds-root-provider', 'data-wpds-corner-radius' ) as $name ) {
+		$script .= sprintf( 'document.documentElement.setAttribute( %s, %s );', wp_json_encode( $name ), $json( $name ) );
+	}
+	wp_print_inline_script_tag( $script, array( 'id' => 'wp-admin-app-theme' ) );
 }
 
 /**
@@ -560,18 +588,7 @@ function wp_admin_app_open( $props, $classic_url, $kind = 'list', $has_html = fa
 	// The first paint needs the styles of the components, which are only known now.
 	wp_styles()->do_items( array_diff( wp_styles()->queue, $styles ) );
 	// For the styles of what is around the app.
-	$script = "document.body.classList.add( 'has-admin-app' );";
-	/*
-	 * `ThemeProvider` also has its variables on the root element, for what is outside of the app. React can only add
-	 * them after the first paint, and the browser would calculate the whole page again. So they are there already.
-	 */
-	$provider = new WP_HTML_Tag_Processor( $html );
-	if ( $provider->next_tag() && 'true' === $provider->get_attribute( 'data-wpds-root-provider' ) ) {
-		foreach ( array( 'style', 'data-wpds-root-provider', 'data-wpds-corner-radius' ) as $name ) {
-			$script .= sprintf( 'document.documentElement.setAttribute( %s, %s );', wp_json_encode( $name ), wp_json_encode( (string) $provider->get_attribute( $name ), JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ) );
-		}
-	}
-	wp_print_inline_script_tag( $script, array( 'id' => 'wp-admin-app-open' ) );
+	wp_print_inline_script_tag( "document.body.classList.add( 'has-admin-app' );", array( 'id' => 'wp-admin-app-open' ) );
 	$position = strpos( $html, '>', strpos( $html, $notices ) ) + 1;
 	/*
 	 * Scripts of plugins look for this element, and add their own next to it or in it. The one of a classic screen
