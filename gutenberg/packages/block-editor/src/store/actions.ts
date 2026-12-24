@@ -454,7 +454,8 @@ export const replaceBlocks =
 			const block = blocks[ index ];
 			const canInsertBlock = select.canInsertBlockType(
 				block.name,
-				rootClientId
+				rootClientId,
+				blocks.length - clientIds.length
 			);
 			if ( ! canInsertBlock ) {
 				return;
@@ -771,7 +772,15 @@ export const insertBlocks =
 				allowedBlocks.push( block );
 			}
 		}
-		if ( allowedBlocks.length ) {
+		if (
+			allowedBlocks.length &&
+			// A slot has to have room for all of them. Leaving some out would lose content.
+			select.canInsertBlockType(
+				allowedBlocks[ 0 ].name,
+				rootClientId,
+				allowedBlocks.length
+			)
+		) {
 			const blocksWithTemplates =
 				applyBlockTypeTemplates( allowedBlocks );
 			registry.batch( () => {
@@ -2042,6 +2051,9 @@ export const duplicateBlocks =
 		}
 
 		const rootClientId = select.getBlockRootClientId( clientIds[ 0 ] );
+		if ( ! select.canChangeSlotCount( rootClientId, clientIds.length ) ) {
+			return;
+		}
 		const clientIdsArray = castArray( clientIds );
 		const lastSelectedIndex = select.getBlockIndex(
 			clientIdsArray[ clientIdsArray.length - 1 ]
@@ -2086,15 +2098,21 @@ export const insertBeforeBlock =
 			return dispatch.insertDefaultBlock( {}, rootClientId, blockIndex );
 		}
 
-		const block = createBlock( directInsertBlock.name, {
-			...directInsertBlock.attributes,
-			...( select.getBlockName( clientId ) === directInsertBlock.name
-				? getSiblingBlockAttributes(
-						directInsertBlock.name,
-						select.getBlockAttributes( clientId )
-					)
-				: {} ),
-		} );
+		const block = createBlock(
+			directInsertBlock.name,
+			{
+				...directInsertBlock.attributes,
+				...( select.getBlockName( clientId ) === directInsertBlock.name
+					? getSiblingBlockAttributes(
+							directInsertBlock.name,
+							select.getBlockAttributes( clientId )
+						)
+					: {} ),
+			},
+			directInsertBlock.innerBlocks?.map( ( child ) =>
+				cloneBlock( child )
+			)
+		);
 		return dispatch.insertBlock( block, blockIndex, rootClientId );
 	};
 
@@ -2124,15 +2142,21 @@ export const insertAfterBlock =
 			);
 		}
 
-		const block = createBlock( directInsertBlock.name, {
-			...directInsertBlock.attributes,
-			...( select.getBlockName( clientId ) === directInsertBlock.name
-				? getSiblingBlockAttributes(
-						directInsertBlock.name,
-						select.getBlockAttributes( clientId )
-					)
-				: {} ),
-		} );
+		const block = createBlock(
+			directInsertBlock.name,
+			{
+				...directInsertBlock.attributes,
+				...( select.getBlockName( clientId ) === directInsertBlock.name
+					? getSiblingBlockAttributes(
+							directInsertBlock.name,
+							select.getBlockAttributes( clientId )
+						)
+					: {} ),
+			},
+			directInsertBlock.innerBlocks?.map( ( child ) =>
+				cloneBlock( child )
+			)
+		);
 		return dispatch.insertBlock( block, blockIndex + 1, rootClientId );
 	};
 

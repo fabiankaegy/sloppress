@@ -1,0 +1,25 @@
+[
+	{
+		"blockName": "core/slot",
+		"attrs": {
+			"name": "Cards"
+		},
+		"innerBlocks": [
+			{
+				"blockName": "core/paragraph",
+				"attrs": {},
+				"innerBlocks": [],
+				"innerHTML": "\n<p>One</p>\n",
+				"innerContent": [
+					"\n<p>One</p>\n"
+				]
+			}
+		],
+		"innerHTML": "\n\n",
+		"innerContent": [
+			"\n",
+			null,
+			"\n"
+		]
+	}
+]

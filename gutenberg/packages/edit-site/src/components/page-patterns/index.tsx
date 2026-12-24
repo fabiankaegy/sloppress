@@ -165,9 +165,13 @@ export default function DataviewsPatterns() {
 					getItemId={ ( item ) => ( item.name ?? item.id ) as string }
 					isLoading={ isResolving }
 					isItemClickable={ ( item ) =>
-						item.type !== PATTERN_TYPES.theme
+						item.type !== PATTERN_TYPES.theme || !! item.synced
 					}
 					onClickItem={ ( item ) => {
+						if ( item.type === PATTERN_TYPES.theme ) {
+							editAction.callback( [ item ] );
+							return;
+						}
 						history.navigate(
 							`/${ item.type }/${
 								[

@@ -154,3 +154,43 @@ Lists are short, and only have what people can insert. Anything else needs its n
 **Files:** `src/wp-includes/class-wp-block-width.php`, `src/wp-includes/block-image-sizes.php`, `src/wp-includes/class-wp-block.php`.
 
 **Tests:** `tests/phpunit/tests/blocks/Blocks_ImageSizes_Test.php`.
+
+### Synced patterns from a file
+
+A theme or a plugin ships a synced pattern as code. Instances refer to it by slug and keep only their own content, so a deploy updates all of them.
+
+- A pattern opts in with the `Synced: yes` header, or `'synced' => true` in `register_block_pattern()`. Other patterns are still copied when they are inserted.
+- An instance is `<!-- wp:block {"ref":"theme/hero","content":{…}} /-->`. `ref` holds the slug, because the editor already passes it on as the ID of the pattern.
+- Inserting or opening a pattern never writes to the database. The first change that someone saves creates a `wp_block` post, linked by its `_wp_pattern_slug` meta. From then on that post is the source, until someone resets the pattern.
+- `/wp/v2/blocks/<slug>` works like the templates endpoint, with `source`, `has_theme_file`, and `wp_id`.
+- Content never disappears silently. Switching themes copies the synced patterns that are in use, and those copies give way when the files are back. When a pattern is missing for another reason, the editor and people who can edit posts see a notice, and instances keep their content.
+
+**PHP:** `src/wp-includes/synced-patterns.php` and `class-wp-rest-synced-patterns-controller.php` have nearly everything. Small changes are in `blocks.php`, `class-wp-theme.php`, `class-wp-rest-block-patterns-controller.php`, `wp-settings.php`, and the `index.php` files of `core/block` and `core/pattern`.
+
+**JavaScript:** The `synced` property of patterns in `block-editor`, `core-fields`, and `edit-site`. Reset instead of delete in `core-actions`. The missing notice in `block-library/src/block/edit.tsx`. The hint in `editor/src/components/sidebar/pattern-source-hint.tsx`.
+
+**Tests:** `tests/phpunit/tests/blocks/syncedPatterns.php`, `tests/e2e/specs/synced-patterns.test.js`, `block-editor/src/store/test/parsed-pattern.jsdom.test.ts`, and `core-actions/src/test/post-type-supports.jsdom.test.ts`.
+
+### Options and slots of synced patterns
+
+The author of a synced pattern decides what an instance may change, beyond its content. Everything else stays closed.
+
+- An option is a list of choices, in the `metadata` of any block of the pattern: `"options":{"color":{"label":"Background","choices":[{"value":"grey","label":"Grey"},{"value":"violet","label":"Violet","attributes":{"backgroundColor":"accent-3"}}]}}`. A choice changes `attributes`, or removes the block with `"hidden":true`. Objects such as `style` are merged, and `null` removes a value. The first choice is the default. Blocks that have the same option share one control.
+- An instance only stores the choice, as `"options":{"color":"violet"}`, so the pattern can change what it means. An unknown choice falls back to the default.
+- A slot is a container with `"slot":{"type":"free"}` in its `metadata`. It accepts any block, or only what `"allowedBlocks":[…]` and `"allowedPatterns":[…]` list. A pattern that was created in the editor is `core/block/<ID>`. The slot goes by the name of the block, or by its own `"name"`.
+- With `"type":"repeat"`, the blocks are items of the same kind. Without a list, an item is what the pattern has first in the slot, and a button adds another one. `"min"` is 1 by default, and `"max"` has no default.
+- Only the editor enforces the limits, for every way to add, move, or remove blocks. The pattern can change them later, so an instance outside of them keeps all of its items, shows a notice, and can only get closer to them.
+- The format has more in it: the types `extend` and `replace`, and `"optional"`. They are not supported. Such a block stays closed, and the panel leaves its settings alone.
+- What the pattern has in the slot is the default, and follows the pattern until someone changes the slot. From then on, the instance has its own blocks in a `core/slot` block, in the post content.
+- Blocks in a slot behave as if they were outside of the pattern. The slots of a pattern that is a fixed part of another pattern stay closed.
+- Content never disappears silently. When a pattern loses a slot, instances keep the blocks, and the editor says so. When the pattern is missing, visitors still see them.
+- People who edit a synced pattern define both in the "Pattern instances" panel of a block. It is a `ToolsPanel` like the ones of core, so options and slots only show on blocks that have them. An option is a row that opens a popover.
+- Overrides are in this panel too, not under Advanced like upstream, so that one place says what an instance can change. Blocks that support them always show the switch.
+- The toolbar of the block switches between the choices. The block in the editor then looks like that choice, and changes belong to it. The choices are stored relative to the block as it looks now, so saving at any time keeps every choice as it was.
+- All synced patterns from code are in the "Components" category, in the inserter and in the Site Editor.
+
+**PHP:** `src/wp-includes/pattern-instances.php` applies options and slots, called from the `index.php` of `core/block`. The category is in `block-patterns.php` and `class-wp-rest-block-patterns-controller.php`.
+
+**JavaScript:** `block-library/src/block/instance.ts` does the same as the PHP, and turns changes in the editor into slots. `instance-controls.tsx` has the controls of an instance. In `patterns`, `api/pattern-options.ts` stores choices relative to the block, and `components/pattern-options-controls.tsx`, `pattern-option-item.tsx`, `pattern-slot-item.tsx`, `pattern-overrides-controls.tsx`, and `add-pattern-option-modal.tsx` are the panel. `editor/src/hooks/pattern-options.tsx` adds it to blocks, and upstream's `pattern-overrides.tsx` only keeps the reset of instances. `block-editor/src/store/pattern-slots.ts` reads the format of slots for all packages, and decides which blocks are open and how many a slot can have. The reducer and the selectors use it, and `canInsertBlockType()` has a third argument for the number of blocks. `blocks/src/api/parser/serialize-slots.ts` reads the inner blocks of an instance into its `slots` attribute. `use-block-sync.ts` keeps the client IDs of blocks that are the same after an undo, so that the caret stays.
+
+**Tests:** `tests/phpunit/tests/blocks/patternInstances.php`, `tests/e2e/specs/pattern-options-slots.test.js`, `block-library/src/block/test/instance.jsdom.test.ts`, `patterns/src/api/test/pattern-options.jsdom.test.ts`, `block-editor/src/store/test/pattern-slots.jsdom.test.ts`, and the `core__block__slots` and `core__slot` fixtures.

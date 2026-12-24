@@ -1,0 +1,197 @@
+import type { Block } from '@wordpress/blocks';
+import type { BlockAttributes, State } from './types';
+
+const SLOT_TYPES = [ 'free', 'repeat' ];
+
+/**
+ * A slot, as the `metadata` of a container defines it. Without a list, a `free` slot
+ * accepts everything, and a `repeat` slot what its first block is in the pattern.
+ */
+export interface PatternSlot {
+	/** With `repeat`, the blocks are items of the same kind, which `min` and `max` count. */
+	type: 'free' | 'repeat';
+	/** Name of the slot, if it is not the name of the block. */
+	name?: string;
+	/** Block names. */
+	allowedBlocks?: string[];
+	/** Names of synced patterns. */
+	allowedPatterns?: string[];
+	/** The fewest items. The default is 1. */
+	min?: number;
+	/** The most items. There is no limit by default. */
+	max?: number;
+	/** The block that gets added. It comes from the pattern, and is not saved. */
+	item?: Pick< Block, 'name' | 'attributes' | 'innerBlocks' >;
+}
+
+/**
+ * Returns the slot that the `metadata` of a block defines.
+ *
+ * The format has more types, for changes that are not possible here. Such a block is not
+ * a slot, because opening it would allow more than its author wants.
+ *
+ * @param metadata The `metadata` attribute.
+ *
+ * @return The slot with its name, or `undefined` if there is none.
+ */
+export function getSlotDefinition( metadata: unknown ) {
+	const { name: blockName, slot } = ( metadata ?? {} ) as {
+		name?: string;
+		slot?: PatternSlot;
+	};
+	const name = slot?.name || blockName;
+	return slot && name && SLOT_TYPES.includes( slot.type )
+		? { name, slot }
+		: undefined;
+}
+
+/**
+ * Returns how many items a slot can have.
+ *
+ * @param slot The slot.
+ *
+ * @return The limits.
+ */
+export function getSlotLimits( slot: PatternSlot ) {
+	return slot.type === 'repeat'
+		? { min: slot.min ?? 1, max: slot.max ?? Infinity }
+		: { min: 0, max: Infinity };
+}
+
+const isPatternInstance = ( state: State, clientId: string ) =>
+	state.blocks.byClientId.get( clientId )?.name === 'core/block';
+
+const getDefinedSlot = ( state: State, clientId: string ) =>
+	getSlotDefinition(
+		(
+			state.blocks.attributes.get( clientId ) as
+				BlockAttributes | undefined
+		 )?.metadata
+	)?.slot;
+
+/**
+ * Returns what a block accepts as a slot, if it is a container that an instance of a
+ * synced pattern can fill with its own blocks.
+ *
+ * It is not a slot while the pattern itself is edited, and not when the instance is a
+ * fixed part of another pattern.
+ *
+ * @param state    Editor state.
+ * @param clientId Client ID of the container.
+ *
+ * @return What the slot accepts, or `undefined` if the block is not a slot.
+ */
+export function getPatternSlot(
+	state: State,
+	clientId: string
+): PatternSlot | undefined {
+	const slot = getDefinedSlot( state, clientId );
+	if ( ! slot ) {
+		return undefined;
+	}
+
+	let current = state.blocks.parents.get( clientId );
+	while ( current ) {
+		if ( isPatternInstance( state, current ) ) {
+			return isPartOfPattern( state, current ) ? undefined : slot;
+		}
+		// Whatever is in a slot belongs to the instance, so it has no slots itself.
+		if ( getDefinedSlot( state, current ) ) {
+			return undefined;
+		}
+		current = state.blocks.parents.get( current );
+	}
+	return undefined;
+}
+
+/**
+ * Returns the ancestors of a block, closest first. It stops at a slot, because a block
+ * in a slot does not belong to the pattern around it.
+ *
+ * @param state    Editor state.
+ * @param clientId Client ID of the block.
+ *
+ * @return Client IDs of the ancestors, without the slot.
+ */
+export function getParentsWithinSlot( state: State, clientId: string ) {
+	const parents: string[] = [];
+	let current = state.blocks.parents.get( clientId );
+	while ( current && ! getPatternSlot( state, current ) ) {
+		parents.push( current );
+		current = state.blocks.parents.get( current );
+	}
+	return parents;
+}
+
+/**
+ * Returns whether a synced pattern contains the block, other than in a slot.
+ *
+ * @param state    Editor state.
+ * @param clientId Client ID of the block.
+ *
+ * @return Whether the block is part of a pattern.
+ */
+export function isPartOfPattern( state: State, clientId: string ): boolean {
+	return getParentsWithinSlot( state, clientId ).some( ( parent ) =>
+		isPatternInstance( state, parent )
+	);
+}
+
+/**
+ * Returns the `ref` of an instance of a pattern.
+ *
+ * @param patternName Name of a synced pattern.
+ *
+ * @return The name, or the ID if the pattern was created in the editor.
+ */
+export function getPatternRef( patternName: string ) {
+	const [ , id ] = patternName.match( /^core\/block\/(\d+)$/ ) ?? [];
+	return id ? Number( id ) : patternName;
+}
+
+/**
+ * Returns whether a slot accepts a type of block.
+ *
+ * @param slot      What the slot accepts.
+ * @param blockName Name of the block type.
+ *
+ * @return Whether the block type is allowed.
+ */
+export function isBlockAllowedInSlot( slot: PatternSlot, blockName: string ) {
+	if ( ! slot.allowedBlocks && ! slot.allowedPatterns ) {
+		return true;
+	}
+	return blockName === 'core/block'
+		? !! slot.allowedPatterns?.length
+		: !! slot.allowedBlocks?.includes( blockName );
+}
+
+/**
+ * Returns whether a container can have more or fewer blocks. Only a slot has limits.
+ *
+ * The pattern can change its limits later, so an instance can be outside of them. Changes
+ * that bring it closer to them are always possible.
+ *
+ * @param state        Editor state.
+ * @param rootClientId Client ID of the container.
+ * @param change       How many blocks it gets. A negative number removes blocks.
+ *
+ * @return Whether the change is possible.
+ */
+export function canChangeSlotCount(
+	state: State,
+	rootClientId: string | null | undefined,
+	change: number
+) {
+	const slot =
+		rootClientId && change
+			? getPatternSlot( state, rootClientId )
+			: undefined;
+	if ( ! slot ) {
+		return true;
+	}
+	const { min, max } = getSlotLimits( slot );
+	const count =
+		( state.blocks.order.get( rootClientId! )?.length ?? 0 ) + change;
+	return change > 0 ? count <= max : count >= min;
+}

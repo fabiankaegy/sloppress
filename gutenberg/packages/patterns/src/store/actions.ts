@@ -146,6 +146,9 @@ export const convertSyncedPatternToStatic =
 				if ( metadata ) {
 					metadata = { ...metadata };
 					delete metadata.id;
+					// Options and slots mean nothing outside of a pattern.
+					delete metadata.options;
+					delete metadata.slot;
 					const bindings = getBindingsToKeep( metadata.bindings );
 					if ( bindings ) {
 						metadata.bindings =

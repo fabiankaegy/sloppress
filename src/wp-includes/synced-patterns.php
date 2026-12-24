@@ -1,0 +1,270 @@
+<?php
+/**
+ * Synced patterns that a theme or a plugin ships as a file.
+ *
+ * An instance is a `core/block` block whose `ref` is the slug of a registered
+ * pattern instead of the ID of a `wp_block` post. The file is the source until
+ * someone edits the pattern. The changes are then stored in a `wp_block` post,
+ * called a copy here, which holds the slug in its `_wp_pattern_slug` meta.
+ *
+ * Only these functions write that meta. It is protected and not in the REST API,
+ * because a copy changes the pattern everywhere it is used.
+ *
+ * @package WordPress
+ */
+
+/**
+ * Retrieves the `wp_block` post that stores the changes to a registered pattern.
+ *
+ * @param string $slug Pattern slug.
+ * @return WP_Post|null The copy, or null if there is none.
+ */
+function wp_get_synced_pattern_copy( $slug ) {
+	$posts = get_posts(
+		array(
+			'post_type'   => 'wp_block',
+			'post_status' => 'publish',
+			'numberposts' => 1,
+			'orderby'     => 'ID',
+			'order'       => 'ASC',
+			'meta_key'    => '_wp_pattern_slug',
+			'meta_value'  => $slug,
+		)
+	);
+
+	return $posts[0] ?? null;
+}
+
+/**
+ * Retrieves the pattern that a slug refers to.
+ *
+ * A pattern does not have to be registered as synced. Otherwise, instances would
+ * disappear when that property is removed.
+ *
+ * @param string $slug      Pattern slug.
+ * @param bool   $from_file Optional. Whether to ignore the copy. Default false.
+ * @return WP_Post|null The copy if there is one, a post without an ID that holds
+ *                      the registered pattern, or null if the slug is unknown.
+ */
+function wp_get_synced_pattern( $slug, $from_file = false ) {
+	$copy       = $from_file ? null : wp_get_synced_pattern_copy( $slug );
+	$registered = WP_Block_Patterns_Registry::get_instance()->get_registered( $slug );
+
+	// A copy that only stands in for a missing file gives way when the file is back.
+	if ( $copy && ( ! $registered || ! get_post_meta( $copy->ID, '_wp_pattern_is_stand_in', true ) ) ) {
+		return $copy;
+	}
+
+	if ( ! $registered ) {
+		return null;
+	}
+
+	return new WP_Post(
+		(object) array(
+			'ID'           => 0,
+			'post_type'    => 'wp_block',
+			'post_status'  => 'publish',
+			'post_name'    => $slug,
+			'post_title'   => $registered['title'],
+			'post_excerpt' => $registered['description'] ?? '',
+			'post_content' => $registered['content'],
+			'filter'       => 'raw',
+		)
+	);
+}
+
+/**
+ * Creates or refreshes the copy of a registered pattern from its file.
+ *
+ * @param string $slug        Pattern slug.
+ * @param bool   $is_stand_in Whether the copy only stands in for a file that is
+ *                            going away, instead of storing someone's changes.
+ * @return int|WP_Error The ID of the copy, or an error.
+ */
+function wp_save_synced_pattern_copy( $slug, $is_stand_in = false ) {
+	$registered = WP_Block_Patterns_Registry::get_instance()->get_registered( $slug );
+	if ( ! $registered ) {
+		return new WP_Error( 'pattern_not_found', __( 'The pattern is not registered.' ), array( 'status' => 404 ) );
+	}
+
+	$copy = wp_get_synced_pattern_copy( $slug );
+
+	// The content comes from a file, so what the current user may write does not matter.
+	kses_remove_filters();
+	$post_id = wp_insert_post(
+		wp_slash(
+			array(
+				'ID'           => $copy ? $copy->ID : 0,
+				'post_type'    => 'wp_block',
+				'post_status'  => 'publish',
+				'post_title'   => $registered['title'],
+				'post_excerpt' => $registered['description'] ?? '',
+				// Patterns inside this one may go away with it.
+				'post_content' => serialize_blocks( resolve_pattern_blocks( parse_blocks( $registered['content'] ) ) ),
+			)
+		),
+		true
+	);
+	kses_init();
+
+	if ( is_wp_error( $post_id ) ) {
+		return $post_id;
+	}
+
+	update_post_meta( $post_id, '_wp_pattern_slug', $slug );
+	if ( $is_stand_in ) {
+		update_post_meta( $post_id, '_wp_pattern_is_stand_in', true );
+	} else {
+		delete_post_meta( $post_id, '_wp_pattern_is_stand_in' );
+	}
+
+	return $post_id;
+}
+
+/**
+ * Retrieves the markup of an instance of a synced pattern.
+ *
+ * @param string $slug Pattern slug.
+ * @return string Block markup.
+ */
+function wp_get_synced_pattern_instance( $slug ) {
+	return get_comment_delimited_block_content( 'core/block', array( 'ref' => $slug ), '' );
+}
+
+/**
+ * Tells people who can edit posts that a pattern is missing. Visitors see nothing.
+ *
+ * @param string $slug Pattern slug.
+ * @return string The notice, or an empty string.
+ */
+function wp_get_missing_synced_pattern_notice( $slug ) {
+	if ( ! current_user_can( 'edit_posts' ) ) {
+		return '';
+	}
+
+	return sprintf(
+		'<div role="note" style="box-sizing:border-box;padding:16px;border-left:4px solid #dba617;background:#fcf9e8;color:#1e1e1e;font:13px/1.5 system-ui,sans-serif">%s</div>',
+		sprintf(
+			/* translators: %s: Pattern slug. */
+			esc_html__( 'The pattern %s is missing, so visitors see nothing here. Its theme or plugin may have removed it. The content entered here is still saved in the editor.' ),
+			'<code>' . esc_html( $slug ) . '</code>'
+		)
+	);
+}
+
+/**
+ * Keeps the synced patterns of the previous theme that are in use.
+ *
+ * Their files go away with the theme, and the content that uses them would go
+ * away too. The registry still holds them during the request that switches themes.
+ *
+ * @access private
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @param string   $new_name  Name of the new theme.
+ * @param WP_Theme $new_theme The new theme.
+ * @param WP_Theme $old_theme The previous theme.
+ */
+function _wp_keep_synced_patterns_on_theme_switch( $new_name, $new_theme, $old_theme ) {
+	global $wpdb;
+
+	$get_slugs = static function ( $theme ) {
+		$patterns = array();
+		foreach ( array_filter( array( $theme, $theme->parent() ) ) as $source ) {
+			array_push( $patterns, ...array_values( $source->get_block_patterns() ) );
+			// Switching themes clears this cache, and reading the patterns fills it again.
+			$source->delete_pattern_cache();
+		}
+		return array_unique( wp_list_pluck( wp_list_filter( $patterns, array( 'synced' => true ) ), 'slug' ) );
+	};
+
+	$slugs = array_diff( $get_slugs( $old_theme ), $get_slugs( $new_theme ) );
+
+	// A kept pattern can use other patterns, so look again after each round.
+	do {
+		$kept = false;
+		foreach ( $slugs as $index => $slug ) {
+			$ref     = trim( serialize_block_attributes( array( 'ref' => $slug ) ), '{}' );
+			$is_used = $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT ID FROM $wpdb->posts WHERE post_type <> 'revision' AND post_content LIKE %s LIMIT 1",
+					'%' . $wpdb->esc_like( $ref ) . '%'
+				)
+			);
+			if ( ! $is_used ) {
+				continue;
+			}
+
+			$copy = wp_get_synced_pattern_copy( $slug );
+			if ( ! $copy || get_post_meta( $copy->ID, '_wp_pattern_is_stand_in', true ) ) {
+				wp_save_synced_pattern_copy( $slug, true );
+			}
+			unset( $slugs[ $index ] );
+			$kept = true;
+		}
+	} while ( $kept );
+}
+add_action( 'switch_theme', '_wp_keep_synced_patterns_on_theme_switch', 10, 3 );
+
+/**
+ * Makes a copy permanent when someone edits it.
+ *
+ * @access private
+ *
+ * @param int     $post_id     Post ID.
+ * @param WP_Post $post_after  The post after the update.
+ * @param WP_Post $post_before The post before the update.
+ */
+function _wp_claim_edited_synced_pattern_copy( $post_id, $post_after, $post_before ) {
+	if (
+		'wp_block' === $post_after->post_type &&
+		( $post_after->post_content !== $post_before->post_content || $post_after->post_title !== $post_before->post_title )
+	) {
+		delete_post_meta( $post_id, '_wp_pattern_is_stand_in' );
+	}
+}
+add_action( 'post_updated', '_wp_claim_edited_synced_pattern_copy', 10, 3 );
+
+/**
+ * Leaves copies of registered patterns out of the list of patterns.
+ *
+ * The registered pattern already represents them. A copy is only listed when
+ * its pattern is no longer registered.
+ *
+ * @access private
+ *
+ * @param array $args Query arguments.
+ * @return array Query arguments.
+ */
+function _wp_exclude_synced_pattern_copies( $args ) {
+	$registry = WP_Block_Patterns_Registry::get_instance();
+	$copies   = get_posts(
+		array(
+			'post_type'   => 'wp_block',
+			'post_status' => 'any',
+			'numberposts' => -1,
+			'meta_key'    => '_wp_pattern_slug',
+		)
+	);
+
+	foreach ( $copies as $copy ) {
+		if ( $registry->is_registered( get_post_meta( $copy->ID, '_wp_pattern_slug', true ) ) ) {
+			$args['post__not_in'][] = $copy->ID;
+		}
+	}
+
+	return $args;
+}
+add_filter( 'rest_wp_block_query', '_wp_exclude_synced_pattern_copies' );
+
+/**
+ * Registers the REST API routes for synced patterns that are referenced by slug.
+ *
+ * @access private
+ */
+function _wp_register_synced_pattern_routes() {
+	$controller = new WP_REST_Synced_Patterns_Controller( 'wp_block' );
+	$controller->register_routes();
+}
+add_action( 'rest_api_init', '_wp_register_synced_pattern_routes' );

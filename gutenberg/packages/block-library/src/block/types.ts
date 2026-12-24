@@ -1,8 +1,13 @@
 import type { Block, BlockEditProps } from '@wordpress/blocks';
 
 export interface BlockAttributes extends Record< string, unknown > {
-	ref?: number;
+	/** The ID of a `wp_block` post, or the slug of a registered pattern. */
+	ref?: number | string;
 	content?: Record< string, unknown >;
+	/** Values of the chosen options, by name. */
+	options?: Record< string, string >;
+	/** Serialized `core/slot` blocks. */
+	slots?: string;
 }
 
 export interface PatternRecord {
@@ -15,11 +20,11 @@ export interface ReusableBlockEditProps extends BlockEditProps< BlockAttributes 
 }
 
 export interface ReusableBlockControlProps {
-	recordId?: number;
-	canOverrideBlocks?: boolean;
-	hasContent: boolean;
+	recordId?: number | string;
+	canChangeInstance?: boolean;
+	hasChanges: boolean;
 	handleEditOriginal?: () => void;
-	resetContent: () => void;
+	resetInstance: () => void;
 }
 
 export interface LegacyContentEntry {

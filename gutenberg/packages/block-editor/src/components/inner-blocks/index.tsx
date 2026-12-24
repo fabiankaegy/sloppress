@@ -17,6 +17,7 @@ import DefaultBlockAppender from './default-block-appender';
 import useNestedSettingsUpdate from './use-nested-settings-update';
 import useInnerBlockTemplateSync from './use-inner-block-template-sync';
 import useBlockContext from './use-block-context';
+import usePatternSlotOptions from './use-pattern-slot-options';
 import { BlockListItems } from '../block-list';
 import { BlockContextProvider } from '../block-context';
 import { useBlockEditContext } from '../block-edit/context';
@@ -38,6 +39,9 @@ const EMPTY_OBJECT: Layout & {
 	allowSizingOnChildren?: boolean;
 	default?: Layout;
 } = {};
+
+// Blocks in a slot belong to the instance, so they are edited directly.
+const SLOT_CONTEXT = { 'pattern/overrides': undefined };
 
 function BlockContext( {
 	children,
@@ -87,6 +91,7 @@ function UncontrolledInnerBlocks( props: InnerBlocksProps ) {
 		blockType,
 		parentLock,
 		defaultLayout,
+		isPatternSlot,
 	} = props;
 
 	useNestedSettingsUpdate(
@@ -157,6 +162,14 @@ function UncontrolledInnerBlocks( props: InnerBlocksProps ) {
 			placeholder={ placeholder }
 		/>
 	);
+
+	if ( isPatternSlot ) {
+		return (
+			<BlockContextProvider value={ SLOT_CONTEXT }>
+				{ items }
+			</BlockContextProvider>
+		);
+	}
 
 	if (
 		! blockType?.providesContext ||
@@ -305,6 +318,8 @@ export function useInnerBlocksProps<
 	} = selected;
 	const autoGridDrop = useAutoGridDrop();
 
+	const patternSlotOptions = usePatternSlotOptions( clientId );
+
 	const blockDropZoneRef = useBlockDropZone( {
 		dropZoneElement,
 		rootClientId: clientId,
@@ -330,6 +345,7 @@ export function useInnerBlocksProps<
 		parentLock,
 		defaultLayout,
 		...options,
+		...patternSlotOptions,
 	};
 	const InnerBlocks =
 		innerBlocksProps.value && innerBlocksProps.onChange

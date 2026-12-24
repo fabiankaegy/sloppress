@@ -1,0 +1,58 @@
+[
+	{
+		"blockName": "core/block",
+		"attrs": {
+			"ref": "theme/cards",
+			"options": {
+				"columns": "2"
+			}
+		},
+		"innerBlocks": [
+			{
+				"blockName": "core/slot",
+				"attrs": {
+					"name": "Cards"
+				},
+				"innerBlocks": [
+					{
+						"blockName": "core/block",
+						"attrs": {
+							"ref": "theme/card",
+							"content": {
+								"Title": {
+									"content": "One"
+								}
+							}
+						},
+						"innerBlocks": [],
+						"innerHTML": "",
+						"innerContent": []
+					},
+					{
+						"blockName": "core/paragraph",
+						"attrs": {},
+						"innerBlocks": [],
+						"innerHTML": "\n<p>Two</p>\n",
+						"innerContent": [
+							"\n<p>Two</p>\n"
+						]
+					}
+				],
+				"innerHTML": "\n\n\n\n",
+				"innerContent": [
+					"\n",
+					null,
+					"\n\n",
+					null,
+					"\n"
+				]
+			}
+		],
+		"innerHTML": "\n\n",
+		"innerContent": [
+			"\n",
+			null,
+			"\n"
+		]
+	}
+]

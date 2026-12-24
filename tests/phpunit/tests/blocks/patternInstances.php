@@ -1,0 +1,305 @@
+<?php
+/**
+ * Tests for the options and slots of synced patterns.
+ *
+ * @package WordPress
+ * @subpackage Blocks
+ *
+ * @group blocks
+ */
+class Tests_Blocks_PatternInstances extends WP_UnitTestCase {
+	const CARD  = 'synced-patterns-theme/card';
+	const CARDS = 'synced-patterns-theme/cards';
+
+	public function set_up() {
+		parent::set_up();
+
+		foreach ( array( self::CARD, self::CARDS ) as $slug ) {
+			register_block_pattern(
+				$slug,
+				array(
+					'title'    => $slug,
+					'synced'   => true,
+					'filePath' => DIR_TESTDATA . '/synced-patterns/synced-patterns-theme/patterns/' . basename( $slug ) . '.php',
+				)
+			);
+		}
+	}
+
+	public function tear_down() {
+		unregister_block_pattern( self::CARD );
+		unregister_block_pattern( self::CARDS );
+
+		parent::tear_down();
+	}
+
+	private function render_card( $options ) {
+		return do_blocks(
+			get_comment_delimited_block_content(
+				'core/block',
+				array_filter(
+					array(
+						'ref'     => self::CARD,
+						'options' => $options,
+					)
+				),
+				''
+			)
+		);
+	}
+
+	private function get_card_markup( $title ) {
+		return '<!-- wp:block {"ref":"' . self::CARD . '","content":{"Title":{"content":"' . $title . '"}}} /-->';
+	}
+
+	private function render_cards( $slots ) {
+		return do_blocks( '<!-- wp:block {"ref":"' . self::CARDS . '"} -->' . $slots . '<!-- /wp:block -->' );
+	}
+
+	/**
+	 * Applies the choices of the option `test` to a block, like an instance that chose `b`.
+	 */
+	private function apply_choice( $markup, $choice ) {
+		$blocks = parse_blocks( $markup );
+
+		$blocks[0]['attrs']['metadata']['options']['test']['choices'] = array(
+			array( 'value' => 'a' ),
+			array( 'value' => 'b' ) + $choice,
+		);
+
+		return wp_apply_pattern_instance( $blocks, array( 'test' => 'b' ), array() )[0];
+	}
+
+	public function test_collects_options_with_their_labels() {
+		$options = wp_get_pattern_options( parse_blocks( wp_get_synced_pattern( self::CARD )->post_content ) );
+
+		$this->assertSame(
+			array(
+				'tone'  => array(
+					'label'   => 'Tone',
+					'choices' => array(
+						'light' => 'Light',
+						'dark'  => 'Dark',
+					),
+				),
+				'label' => array(
+					'label'   => 'Label',
+					'choices' => array(
+						'show' => 'show',
+						'hide' => 'hide',
+					),
+				),
+			),
+			$options
+		);
+	}
+
+	public function test_chosen_option_replaces_classes_in_saved_html() {
+		$output = $this->render_card( array( 'tone' => 'dark' ) );
+		$card   = new WP_HTML_Tag_Processor( $output );
+
+		$this->assertTrue( $card->next_tag( array( 'class_name' => 'card' ) ) );
+		$this->assertTrue( $card->has_class( 'has-black-background-color' ) );
+		$this->assertTrue( $card->has_class( 'has-background' ) );
+		$this->assertFalse( $card->has_class( 'has-white-background-color' ) );
+		$this->assertFalse( $card->has_class( 'has-black-color' ), 'An attribute that is null should be removed.' );
+		$this->assertFalse( $card->has_class( 'has-text-color' ) );
+	}
+
+	/**
+	 * @dataProvider data_values_without_effect
+	 */
+	public function test_values_that_the_pattern_does_not_have_mean_the_default( $options ) {
+		$this->assertSame(
+			wp_strip_all_tags( $this->render_card( array() ) ),
+			wp_strip_all_tags( $this->render_card( $options ) )
+		);
+		$this->assertStringContainsString( 'has-white-background-color', $this->render_card( $options ) );
+	}
+
+	public function data_values_without_effect() {
+		return array(
+			'default'        => array( array( 'tone' => 'light' ) ),
+			'unknown value'  => array( array( 'tone' => 'pink' ) ),
+			'unknown option' => array( array( 'size' => 'large' ) ),
+			'wrong type'     => array( array( 'tone' => array( 'dark' ) ) ),
+		);
+	}
+
+	public function test_option_hides_a_block() {
+		$this->assertStringContainsString( '<p class="wp-block-paragraph">Label</p>', $this->render_card( array( 'label' => 'show' ) ) );
+
+		$output = $this->render_card( array( 'label' => 'hide' ) );
+		$this->assertStringNotContainsString( 'Label', $output );
+		$this->assertStringContainsString( 'Default title', $output, 'The blocks after a hidden block should stay.' );
+	}
+
+	public function test_option_moves_the_media_of_media_and_text() {
+		$markup = '<!-- wp:media-text {"mediaWidth":30} --><div class="wp-block-media-text is-stacked-on-mobile" style="grid-template-columns:30% auto"><figure class="wp-block-media-text__media"></figure><div class="wp-block-media-text__content"></div></div><!-- /wp:media-text -->';
+		$block  = $this->apply_choice( $markup, array( 'attributes' => array( 'mediaPosition' => 'right' ) ) );
+
+		$this->assertStringContainsString( 'has-media-on-the-right', $block['innerContent'][0] );
+		$this->assertStringContainsString( 'grid-template-columns:auto 30%', $block['innerContent'][0] );
+	}
+
+	public function test_option_changes_only_the_styles_it_is_about() {
+		$markup = '<!-- wp:group {"style":{"spacing":{"padding":{"top":"1px"}}}} --><div class="wp-block-group theirs" id="mine" style="padding-top:1px;--custom:url(data:a;b)"></div><!-- /wp:group -->';
+		$block  = $this->apply_choice( $markup, array( 'attributes' => array( 'style' => array( 'spacing' => array( 'padding' => array( 'left' => '2px' ) ) ) ) ) );
+
+		$this->assertSame(
+			'<div class="wp-block-group theirs" id="mine" style="--custom:url(data:a;b);padding-top:1px;padding-left:2px"></div>',
+			$block['innerContent'][0]
+		);
+	}
+
+	public function test_option_removes_a_single_style() {
+		$markup = '<!-- wp:group {"style":{"spacing":{"padding":{"top":"1px"}}}} --><div class="wp-block-group theirs" id="mine" style="padding-top:1px;--custom:url(data:a;b)"></div><!-- /wp:group -->';
+		$block  = $this->apply_choice(
+			$markup,
+			array(
+				'attributes' => array(
+					'style' => array(
+						'spacing' => array(
+							'padding' => array(
+								'top'  => null,
+								'left' => '2px',
+							),
+						),
+					),
+				),
+			)
+		);
+
+		$this->assertSame(
+			'<div class="wp-block-group theirs" id="mine" style="--custom:url(data:a;b);padding-left:2px"></div>',
+			$block['innerContent'][0]
+		);
+	}
+
+	/**
+	 * @dataProvider data_pattern_changes
+	 */
+	public function test_merges_the_attributes_of_a_choice( $attributes, $changes, $expected ) {
+		$this->assertSame( $expected, _wp_apply_pattern_changes( $attributes, $changes ) );
+	}
+
+	public function data_pattern_changes() {
+		return array(
+			'nested value'      => array(
+				array( 'style' => array( 'color' => array( 'text' => 'red' ) ) ),
+				array( 'style' => array( 'color' => array( 'background' => 'blue' ) ) ),
+				array(
+					'style' => array(
+						'color' => array(
+							'text'       => 'red',
+							'background' => 'blue',
+						),
+					),
+				),
+			),
+			'last nested value' => array(
+				array(
+					'align' => 'wide',
+					'style' => array( 'color' => array( 'text' => 'red' ) ),
+				),
+				array( 'style' => array( 'color' => array( 'text' => null ) ) ),
+				array( 'align' => 'wide' ),
+			),
+			'list'              => array(
+				array( 'items' => array( 1, 2, 3 ) ),
+				array( 'items' => array( 4 ) ),
+				array( 'items' => array( 4 ) ),
+			),
+			'missing value'     => array(
+				array( 'align' => 'wide' ),
+				array( 'style' => array( 'color' => array( 'text' => null ) ) ),
+				array( 'align' => 'wide' ),
+			),
+		);
+	}
+
+	/**
+	 * @expectedIncorrectUsage _wp_update_static_block_wrapper
+	 */
+	public function test_option_that_cannot_work_is_reported() {
+		$this->apply_choice( '<!-- wp:heading --><h2 class="wp-block-heading">Title</h2><!-- /wp:heading -->', array( 'attributes' => array( 'level' => 3 ) ) );
+	}
+
+	public function test_option_can_choose_an_option_of_a_nested_pattern() {
+		$block = $this->apply_choice( '<!-- wp:block {"ref":"' . self::CARD . '"} /-->', array( 'attributes' => array( 'options' => array( 'tone' => 'dark' ) ) ) );
+
+		$this->assertStringContainsString( 'has-black-background-color', render_block( $block ) );
+	}
+
+	public function test_slot_shows_the_blocks_of_the_pattern_by_default() {
+		$output = do_blocks( '<!-- wp:block {"ref":"' . self::CARDS . '"} /-->' );
+
+		$this->assertStringContainsString( 'Example', $output );
+	}
+
+	public function test_slot_shows_the_blocks_of_the_instance() {
+		$output = $this->render_cards( '<!-- wp:slot {"name":"Cards"} -->' . $this->get_card_markup( 'One' ) . $this->get_card_markup( 'Two' ) . '<!-- /wp:slot -->' );
+		$cards  = strpos( $output, 'wp-block-group cards' );
+
+		$this->assertStringNotContainsString( 'Example', $output );
+		$this->assertSame( 1, substr_count( $output, '>One<' ), 'Blocks in a slot should not render twice.' );
+		$this->assertGreaterThan( $cards, strpos( $output, '>One<' ), 'Blocks should render inside of the container.' );
+		$this->assertGreaterThan( strpos( $output, '>One<' ), strpos( $output, '>Two<' ) );
+		$this->assertStringContainsString( 'Default cards title', $output );
+	}
+
+	public function test_empty_slot_stays_empty() {
+		$output = $this->render_cards( '<!-- wp:slot {"name":"Cards"} /-->' );
+
+		$this->assertStringContainsString( 'wp-block-group cards', $output );
+		$this->assertStringNotContainsString( 'Example', $output );
+	}
+
+	public function test_fills_a_container_that_the_pattern_leaves_empty() {
+		$pattern = parse_blocks( '<!-- wp:group {"metadata":{"name":"Block","slot":{"type":"free","name":"Area"}}} --><div class="wp-block-group"></div><!-- /wp:group -->' );
+		$blocks  = wp_apply_pattern_instance( $pattern, array(), array( 'Area' => parse_blocks( '<!-- wp:paragraph --><p>Mine</p><!-- /wp:paragraph -->' ) ) );
+
+		$this->assertMatchesRegularExpression( '#<div class="wp-block-group[^"]*"><p[^>]*>Mine</p></div>#', render_block( $blocks[0] ) );
+	}
+
+	public function test_slot_shows_more_items_than_the_pattern_allows() {
+		$output = $this->render_cards( '<!-- wp:slot {"name":"Cards"} -->' . str_repeat( $this->get_card_markup( 'One' ), 4 ) . '<!-- /wp:slot -->' );
+
+		$this->assertSame( 4, substr_count( $output, '>One<' ) );
+	}
+
+	/**
+	 * @dataProvider data_metadata_that_is_not_a_slot
+	 *
+	 * @param string $slot Value of `slot` as JSON.
+	 */
+	public function test_container_stays_closed_without_a_supported_type( $slot ) {
+		$pattern = parse_blocks( '<!-- wp:group {"metadata":{"name":"Area","slot":' . $slot . '}} --><div class="wp-block-group"><!-- wp:paragraph --><p>Fixed</p><!-- /wp:paragraph --></div><!-- /wp:group -->' );
+		$blocks  = wp_apply_pattern_instance( $pattern, array(), array( 'Area' => array() ) );
+
+		$this->assertStringContainsString( 'Fixed', render_block( $blocks[0] ) );
+	}
+
+	public function data_metadata_that_is_not_a_slot() {
+		return array(
+			array( 'true' ),
+			array( '"Area"' ),
+			array( '{}' ),
+			array( '{"optional":true}' ),
+			array( '{"type":"extend"}' ),
+		);
+	}
+
+	public function test_slot_content_shows_without_the_pattern() {
+		$output = do_blocks( '<!-- wp:block {"ref":"synced-patterns-theme/gone"} --><!-- wp:slot {"name":"Cards"} --><!-- wp:paragraph --><p>Mine</p><!-- /wp:paragraph --><!-- /wp:slot --><!-- /wp:block -->' );
+
+		$this->assertStringContainsString( 'Mine', $output );
+	}
+
+	public function test_slots_and_options_survive_filtering_for_users_without_unfiltered_html() {
+		$content = '<!-- wp:block {"ref":"' . self::CARDS . '","options":{"tone":"dark"}} -->' . "\n" .
+			'<!-- wp:slot {"name":"Cards"} -->' . "\n" . $this->get_card_markup( 'One' ) . "\n" . '<!-- /wp:slot -->' . "\n" . '<!-- /wp:block -->';
+
+		$this->assertSame( $content, wp_unslash( wp_filter_post_kses( wp_slash( $content ) ) ) );
+	}
+}

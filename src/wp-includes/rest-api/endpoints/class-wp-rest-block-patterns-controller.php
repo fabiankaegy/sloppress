@@ -162,6 +162,12 @@ class WP_REST_Block_Patterns_Controller extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error object on failure.
 	 */
 	public function prepare_item_for_response( $item, $request ) {
+		// Inserting a synced pattern creates an instance of it.
+		if ( ! empty( $item['synced'] ) ) {
+			$item['content']      = wp_get_synced_pattern_instance( $item['name'] );
+			$item['categories'][] = 'components';
+		}
+
 		// Resolve pattern blocks so they don't need to be resolved client-side
 		// in the editor, improving performance.
 		$blocks          = parse_blocks( $item['content'] );
@@ -182,6 +188,7 @@ class WP_REST_Block_Patterns_Controller extends WP_REST_Controller {
 			'postTypes'     => 'post_types',
 			'templateTypes' => 'template_types',
 			'source'        => 'source',
+			'synced'        => 'synced',
 		);
 		$data   = array();
 		foreach ( $keys as $item_key => $rest_key ) {
@@ -293,6 +300,12 @@ class WP_REST_Block_Patterns_Controller extends WP_REST_Controller {
 						'pattern-directory/theme',
 						'pattern-directory/featured',
 					),
+				),
+				'synced'         => array(
+					'description' => __( 'Whether the content is an instance that follows the registered pattern.' ),
+					'type'        => 'boolean',
+					'readonly'    => true,
+					'context'     => array( 'view', 'edit', 'embed' ),
 				),
 			),
 		);

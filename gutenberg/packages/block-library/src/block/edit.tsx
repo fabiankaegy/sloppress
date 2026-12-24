@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import { useSelect, useDispatch } from '@wordpress/data';
-import { useRef, useMemo } from '@wordpress/element';
+import { useRef, useMemo, useState } from '@wordpress/element';
 import { store as coreStore } from '@wordpress/core-data';
 import {
 	Placeholder,
@@ -8,7 +8,7 @@ import {
 	ToolbarButton,
 	ToolbarGroup,
 } from '@wordpress/components';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import {
 	useInnerBlocksProps,
 	RecursionProvider,
@@ -25,6 +25,8 @@ import { getBlockBindingsSource, parse } from '@wordpress/blocks';
 import type { Block } from '@wordpress/blocks';
 import { unlock } from '../lock-unlock';
 import EditOriginalInspectorButton from '../utils/edit-original-inspector-button';
+import PatternInstanceControls from './instance-controls';
+import { createPatternInstance } from './instance';
 import type {
 	PatternRecord,
 	ReusableBlockControlProps,
@@ -81,8 +83,6 @@ function RecursionWarning() {
 	);
 }
 
-const NOOP = () => {};
-
 // Wrap the main Edit function for the pattern block with a recursion wrapper
 // that allows short-circuiting rendering as early as possible, before any
 // of the other effects in the block edit have run.
@@ -105,10 +105,10 @@ export default function ReusableBlockEditRecursionWrapper(
 
 function ReusableBlockControl( {
 	recordId,
-	canOverrideBlocks,
-	hasContent,
+	canChangeInstance,
+	hasChanges,
 	handleEditOriginal,
-	resetContent,
+	resetInstance,
 }: ReusableBlockControlProps ) {
 	const canUserEdit = useSelect(
 		( select ) =>
@@ -132,12 +132,12 @@ function ReusableBlockControl( {
 				</BlockControls>
 			) }
 
-			{ canOverrideBlocks && (
+			{ canChangeInstance && (
 				<BlockControls group="other">
 					<ToolbarGroup>
 						<ToolbarButton
-							onClick={ resetContent }
-							disabled={ ! hasContent }
+							onClick={ resetInstance }
+							disabled={ ! hasChanges }
 						>
 							{ __( 'Reset' ) }
 						</ToolbarButton>
@@ -154,10 +154,11 @@ const EMPTY_ARRAY: Block[] = [];
 function ReusableBlockEdit( {
 	name,
 	clientId,
-	attributes: { ref, content },
+	attributes,
 	__unstableParentLayout: parentLayout,
 	setAttributes,
 }: ReusableBlockEditProps ) {
+	const { ref, content, options, slots } = attributes;
 	const { record, isResolving } = useSelect(
 		( select ) => {
 			// Prefer the `edit` record once it's loaded, for example by "Edit
@@ -181,12 +182,12 @@ function ReusableBlockEdit( {
 			}
 			// Otherwise use the `view` record, which every user who can read
 			// the pattern can load, even if they can't edit it.
-			const args: [ string, string, number, { context: string } ] = [
-				'postType',
-				'wp_block',
-				ref!,
-				{ context: 'view' },
-			];
+			const args: [
+				string,
+				string,
+				number | string,
+				{ context: string },
+			] = [ 'postType', 'wp_block', ref!, { context: 'view' } ];
 			const viewRecord = select( coreStore ).getEntityRecord(
 				...args
 			) as PatternRecord | undefined;
@@ -210,7 +211,7 @@ function ReusableBlockEdit( {
 		typeof record?.content === 'object'
 			? record.content?.raw
 			: record?.content;
-	const blocks = useMemo( () => {
+	const patternBlocks = useMemo( () => {
 		if ( record?.blocks ) {
 			return record.blocks;
 		}
@@ -221,9 +222,24 @@ function ReusableBlockEdit( {
 			: EMPTY_ARRAY;
 	}, [ record?.blocks, patternContent ] );
 	const isMissing = ! isResolving && ! record;
+	const [ instance ] = useState( createPatternInstance );
+	const blocks = instance.getBlocks( patternBlocks, options, slots );
 
-	const { __unstableMarkLastChangeAsPersistent } =
-		useDispatch( blockEditorStore );
+	const {
+		__unstableMarkLastChangeAsPersistent,
+		__unstableMarkNextChangeAsNotPersistent,
+	} = useDispatch( blockEditorStore );
+
+	const saveSlots = ( nextBlocks: Block[], isPersistent: boolean ) => {
+		const nextSlots = instance.change( nextBlocks, isPersistent );
+		if ( nextSlots === undefined ) {
+			return;
+		}
+		if ( ! isPersistent ) {
+			__unstableMarkNextChangeAsNotPersistent();
+		}
+		setAttributes( { slots: nextSlots } );
+	};
 
 	const {
 		onNavigateToEntityRecord,
@@ -257,8 +273,10 @@ function ReusableBlockEdit( {
 				}
 				return hasOverridableBlocks( block.innerBlocks );
 			} );
-		return hasPatternOverridesSource && hasOverridableBlocks( blocks );
-	}, [ hasPatternOverridesSource, blocks, supportedBlockTypesRaw ] );
+		return (
+			hasPatternOverridesSource && hasOverridableBlocks( patternBlocks )
+		);
+	}, [ hasPatternOverridesSource, patternBlocks, supportedBlockTypesRaw ] );
 
 	const { alignment, layout } = useInferredLayout( blocks, parentLayout );
 	const layoutClasses = useLayoutClasses( { layout }, name );
@@ -274,8 +292,8 @@ function ReusableBlockEdit( {
 	const innerBlocksProps = useInnerBlocksProps( blockProps, {
 		layout,
 		value: blocks,
-		onInput: NOOP,
-		onChange: NOOP,
+		onInput: ( nextBlocks ) => saveSlots( nextBlocks, false ),
+		onChange: ( nextBlocks ) => saveSlots( nextBlocks, true ),
 		renderAppender: blocks?.length
 			? undefined
 			: InnerBlocks.ButtonBlockAppender,
@@ -288,11 +306,18 @@ function ReusableBlockEdit( {
 		} );
 	};
 
-	const resetContent = () => {
-		if ( content ) {
+	// The server registers the default of `content` as an empty array.
+	const hasChanges =
+		Object.keys( content ?? {} ).length > 0 || !! options || !! slots;
+	const resetInstance = () => {
+		if ( hasChanges ) {
 			// Make sure any previous changes are persisted before resetting.
 			__unstableMarkLastChangeAsPersistent();
-			setAttributes( { content: undefined } );
+			setAttributes( {
+				content: undefined,
+				options: undefined,
+				slots: undefined,
+			} );
 		}
 	};
 
@@ -301,7 +326,15 @@ function ReusableBlockEdit( {
 	if ( isMissing ) {
 		children = (
 			<Warning>
-				{ __( 'Block has been deleted or is unavailable.' ) }
+				{ typeof ref === 'string'
+					? sprintf(
+							/* translators: %s: Pattern slug. */
+							__(
+								'The pattern “%s” is missing. Its theme or plugin may have removed it. The content you entered here is kept, and shows again when the pattern is back.'
+							),
+							ref
+						)
+					: __( 'Block has been deleted or is unavailable.' ) }
 			</Warning>
 		);
 	}
@@ -325,14 +358,21 @@ function ReusableBlockEdit( {
 					/>
 					<ReusableBlockControl
 						recordId={ ref }
-						canOverrideBlocks={ canOverrideBlocks }
-						hasContent={ !! content }
+						canChangeInstance={ canOverrideBlocks || hasChanges }
+						hasChanges={ hasChanges }
 						handleEditOriginal={
 							onNavigateToEntityRecord
 								? handleEditOriginal
 								: undefined
 						}
-						resetContent={ resetContent }
+						resetInstance={ resetInstance }
+					/>
+					<PatternInstanceControls
+						clientId={ clientId }
+						patternBlocks={ patternBlocks }
+						blocks={ blocks }
+						attributes={ attributes }
+						setAttributes={ setAttributes }
 					/>
 				</>
 			) }

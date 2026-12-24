@@ -8,7 +8,7 @@ import type { PaginationProps } from '../block-patterns-paging/types';
  */
 export interface BlockPatternsListPattern extends Pick<
 	BlockPattern,
-	'title' | 'description' | 'type' | 'syncStatus'
+	'title' | 'description' | 'type' | 'syncStatus' | 'synced'
 > {
 	/** Template patterns carry the template's string ID. */
 	id?: number | string;
