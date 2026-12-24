@@ -638,16 +638,22 @@ export async function addAssets(
 		isCode( script ) &&
 		! PREFETCH_SCRIPT.test( script.textContent ?? '' ) &&
 		! knownShapes?.has( getShape( script ) );
-	const run = ( script: HTMLScriptElement, parent: HTMLElement ) => {
+	// Files load at the same time and run in their order. Code in the page runs
+	// right away, so it waits for the files before it. The data of
+	// `wp_localize_script()` does not need them.
+	let files: Promise< void >[] = [];
+	const run = async ( script: HTMLScriptElement, parent: HTMLElement ) => {
+		if ( ! script.src && ! script.id.endsWith( '-js-extra' ) ) {
+			await Promise.all( files );
+			files = [];
+		}
 		if ( ! script.id && ! script.src ) {
 			knownShapes?.add( getShape( script ) );
 		}
 		const copy = copyElement( script ) as HTMLScriptElement;
 		contentScripts.add( copy );
-		return insert(
-			copy,
-			parent,
-			parent.contains( script ) ? script : null
+		files.push(
+			insert( copy, parent, parent.contains( script ) ? script : null )
 		);
 	};
 	contentScripts = new Set();
@@ -680,6 +686,7 @@ export async function addAssets(
 			script.remove();
 		}
 	}
+	await Promise.all( files );
 	window.wpAdminAppListeners?.start();
 
 	if ( canImportModules( source ) ) {
