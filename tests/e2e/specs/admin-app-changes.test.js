@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
  */
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
-import { markPage } from '../utils/admin-app';
+import { markPage, waitForReact } from '../utils/admin-app';
 
 const getApp = ( page ) => page.locator( '#wp-admin-app' );
 
@@ -378,5 +378,46 @@ test.describe( 'Changes in the lists of the admin app', () => {
 			snackbar( page, 'The link you followed has expired.' )
 		).toBeVisible();
 		await expect( row( page, text ) ).toContainText( 'Approved' );
+	} );
+
+	test( 'opens what someone clicks while several changes wait', async ( {
+		admin,
+		page,
+		postFactory,
+		requestUtils,
+	} ) => {
+		const comment = { admin, page, postFactory, requestUtils };
+		let text = await openComment( comment );
+		const checkPage = await markPage( page );
+		let release = await holdRequests( page, isCommentAction );
+		await runAction( page, text, 'Approve' );
+		await runAction( page, text, 'Trash' );
+		await getApp( page ).getByRole( 'link', { name: /^Trash/ } ).click();
+		release();
+		await expect( page ).toHaveURL( /comment_status=trash/ );
+		await expect( row( page, text ) ).toBeVisible();
+		await checkPage();
+
+		// A page of the site, which is another document. The server gets both changes before that.
+		text = await openComment( comment );
+		await waitForReact( page );
+		release = await holdRequests( page, isCommentAction );
+		await runAction( page, text, 'Approve' );
+		await runAction( page, text, 'Trash' );
+		await page.evaluate( () => {
+			const link = document.createElement( 'a' );
+			link.href = '/';
+			link.textContent = 'To the site';
+			link.style = 'position: fixed; bottom: 0; right: 0';
+			document.body.append( link );
+		} );
+		await page.getByRole( 'link', { name: 'To the site' } ).click();
+		release();
+		await expect( page.locator( 'body.home' ) ).toBeVisible();
+		await admin.visitAdminPage(
+			'edit-comments.php',
+			`comment_status=trash&s=${ encodeURIComponent( text ) }`
+		);
+		await expect( row( page, text ) ).toBeVisible();
 	} );
 } );
