@@ -44,6 +44,10 @@ export const showMessage = ( message: string | Message ) =>
 export const removeMessage = ( id: string ) =>
 	update( messages.filter( ( message ) => message.id !== id ) );
 
+/** Removes what is out of date after the next request, but not what the user can still undo. */
+export const removeOldMessages = () =>
+	update( messages.filter( ( { actions } ) => actions?.length ) );
+
 export const useMessages = () =>
 	useSyncExternalStore(
 		subscribe,

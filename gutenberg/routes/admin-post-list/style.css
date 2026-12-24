@@ -76,6 +76,12 @@
 	border: 0;
 }
 
+/* No image. The place stays when other rows have one, so that the titles are below each other. */
 .admin-app .dataviews-view-list__media-wrapper:empty {
-	background: var(--wpds-color-background-surface-neutral-weak);
+	background: color-mix(in sRGB, currentcolor 5%, transparent);
+}
+
+.admin-app .dataviews-view-list__media-wrapper:empty::after,
+.admin-app .dataviews-view-list:not(:has(.dataviews-view-list__media-wrapper > *)) .dataviews-view-list__media-wrapper {
+	display: none;
 }

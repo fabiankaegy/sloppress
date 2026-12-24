@@ -43,8 +43,8 @@ function wp_admin_app_prepare_plugin_row( $row, $element, $current ) {
  * @return array The row.
  */
 function wp_admin_app_prepare_extension_row( $row, $element, $current ) {
-	$row['slug'] = $element->getAttribute( 'data-slug' );
-	$switch      = array_intersect( array( 'network-activate', 'network-deactivate', 'activate', 'deactivate', 'enable', 'disable' ), array_keys( $row['actions'] ) );
+	$row['slug']   = $element->getAttribute( 'data-slug' );
+	$switch        = array_intersect( array( 'network-activate', 'network-deactivate', 'activate', 'deactivate', 'enable', 'disable' ), array_keys( $row['actions'] ) );
 	$row['switch'] = array(
 		'isOn'   => $element->matches( '.active' ),
 		'action' => $switch ? reset( $switch ) : null,

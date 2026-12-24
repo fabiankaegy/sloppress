@@ -224,7 +224,7 @@ class WP_Admin_App_Screen {
 		foreach ( iterator_to_array( $body->querySelectorAll( '.page-title-action' ) ) as $link ) {
 			// "Upload Plugin" also has the text for the way back.
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads.
-			$label = $link->querySelector( 'upload' === ( $_GET['tab'] ?? '' ) ? '.browse' : '.upload' ) ?? $link;
+			$label   = $link->querySelector( 'upload' === ( $_GET['tab'] ?? '' ) ? '.browse' : '.upload' ) ?? $link;
 			$links[] = array(
 				'label' => self::get_text( $label ),
 				'url'   => $link->getAttribute( 'href' ),
@@ -271,6 +271,9 @@ class WP_Admin_App_Screen {
 		} else {
 			foreach ( iterator_to_array( $body->querySelectorAll( 'form' ) ) as $form ) {
 				wp_admin_app_arrange_form( $form, $layout );
+			}
+			if ( 'options-privacy.php' === $this->file ) {
+				wp_admin_app_arrange_privacy_settings( $body, $layout );
 			}
 			$side = $body->innerHTML;
 		}
