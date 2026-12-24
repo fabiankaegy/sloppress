@@ -5,6 +5,7 @@ import { refresh } from '@wordpress/react-server';
 /* eslint-disable camelcase, @eslint-community/eslint-comments/disable-enable-pair */
 import {
 	wp_admin_app_create_template,
+	wp_admin_app_get_uses,
 	wp_admin_app_run_template_action,
 	wp_admin_app_save_post_list_view,
 	wp_admin_app_search_template_items,
@@ -42,6 +43,14 @@ export async function createTemplate(
 	const result = wp_admin_app_create_template( postType, nonce, template );
 	refresh();
 	return result;
+}
+
+export async function getUses(
+	postType: string,
+	nonce: string,
+	ids: string[]
+) {
+	return wp_admin_app_get_uses( postType, nonce, ids );
 }
 
 export async function searchItems(

@@ -1,11 +1,12 @@
 import type { Action } from '@wordpress/dataviews';
-import { __, _n, _x, sprintf } from '@wordpress/i18n';
+import { __, _x, sprintf } from '@wordpress/i18n';
 import { backup, trash } from '@wordpress/icons';
 import {
 	ActionForm,
 	type ActionParts,
 } from '../../admin-post-list/post-actions';
 import type { ListAction } from '../../admin-post-list/types';
+import { getDeleteDialog, type UsedItem } from '../used-by';
 import type { Template } from './types';
 
 const getTitle = ( [ { title } ]: Template[] ) => title || __( '(no title)' );
@@ -38,22 +39,6 @@ const getActionParts = (): Record< string, ActionParts< Template > > => ( {
 		icon: trash,
 		submitLabel: __( 'Delete' ),
 		isDestructive: true,
-		getQuestion: ( items ) =>
-			items.length > 1
-				? sprintf(
-						// translators: %d: number of items to delete.
-						_n(
-							'Delete %d item?',
-							'Delete %d items?',
-							items.length
-						),
-						items.length
-					)
-				: sprintf(
-						// translators: %s: The template or template part's title
-						_x( 'Delete "%s"?', 'template part' ),
-						getTitle( items )
-					),
 		getMessage: ( items ) =>
 			items.length > 1
 				? __( 'Items deleted.' )
@@ -71,6 +56,7 @@ const getActionParts = (): Record< string, ActionParts< Template > > => ( {
  * @param actions     The actions of core that no plugin removed.
  * @param run         Runs an action, and shows the message.
  * @param onDuplicate Opens the dialog for a copy.
+ * @param getUsedItem Returns what `wp_get_uses()` needs to know about a template.
  */
 export function getTemplateActions(
 	actions: ListAction[],
@@ -80,7 +66,8 @@ export function getTemplateActions(
 		message: string,
 		value?: string
 	) => void,
-	onDuplicate: ( item: Template ) => void
+	onDuplicate: ( item: Template ) => void,
+	getUsedItem: ( item: Template ) => UsedItem
 ) {
 	const allParts = getActionParts();
 	return actions.flatMap(
@@ -116,6 +103,18 @@ export function getTemplateActions(
 			const parts = allParts[ id ];
 			if ( ! parts ) {
 				return [];
+			}
+			if ( id === 'delete-post' ) {
+				return [
+					{
+						...base,
+						icon: parts.icon,
+						modalFocusOnMount: 'firstContentElement',
+						...getDeleteDialog( getUsedItem, parts, ( items ) =>
+							run( id, items, parts.getMessage( items ) )
+						),
+					},
+				];
 			}
 			return [
 				{

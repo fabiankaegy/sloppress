@@ -184,15 +184,21 @@ const getActionParts = (): Record< string, ActionParts > => ( {
  * @param props.closeModal Closes the dialog.
  * @param props.parts      The parts of the action.
  * @param props.run        Runs the action.
+ * @param props.children   What someone should know before.
+ * @param props.isWaiting  Whether that is not there yet.
  */
 export function ActionForm< T >( {
 	items,
 	closeModal,
 	parts,
 	run,
+	children,
+	isWaiting,
 }: RenderModalProps< T > & {
 	parts: Omit< ActionParts< T >, 'getMessage' >;
 	run: ( items: T[], value?: string ) => void;
+	children?: ReactNode;
+	isWaiting?: boolean;
 } ) {
 	const { getQuestion, getConsequence, input, submitLabel, isDestructive } =
 		parts;
@@ -222,6 +228,7 @@ export function ActionForm< T >( {
 					</Text>
 				) }
 				{ consequence && <Text>{ consequence }</Text> }
+				{ children }
 				{ input && (
 					<InputControl
 						label={ input.label }
@@ -244,6 +251,8 @@ export function ActionForm< T >( {
 						__next40pxDefaultSize
 						variant="primary"
 						isDestructive={ isDestructive }
+						disabled={ isWaiting }
+						accessibleWhenDisabled
 						type="submit"
 					>
 						{ submitLabel ?? __( 'Save' ) }
