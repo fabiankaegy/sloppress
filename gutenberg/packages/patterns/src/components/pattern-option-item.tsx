@@ -256,7 +256,8 @@ function PresetChoices( { option, onChange }: ContentProps ) {
 			/>
 			<WCButton
 				__next40pxDefaultSize
-				variant="secondary"
+				className="patterns-option__detach"
+				variant="tertiary"
 				onClick={ () =>
 					onChange( ( { preset, ...current } ) => current )
 				}

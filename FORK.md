@@ -261,9 +261,9 @@ A theme or a plugin ships a synced pattern as code. Instances refer to it by slu
 
 **PHP:** `src/wp-includes/synced-patterns.php` and `class-wp-rest-synced-patterns-controller.php` have nearly everything. Small changes are in `blocks.php`, `class-wp-theme.php`, `class-wp-rest-block-patterns-controller.php`, `wp-settings.php`, and the `index.php` files of `core/block` and `core/pattern`.
 
-**JavaScript:** The `synced` and `hasUpdate` properties of patterns in `block-editor`, `core-fields`, `edit-site`, and `routes/pattern-list`. Reset instead of delete in `core-actions`. `patterns/src/api/pattern-update.ts` compares the three versions, and `editor/src/components/pattern-update/` is the notice and the dialog. The missing notice in `block-library/src/block/edit.tsx`. The preload in `edit-post/src/utils/preload-synced-patterns.ts`. The hint in `editor/src/components/sidebar/pattern-source-hint.tsx`.
+**JavaScript:** The `synced` and `hasUpdate` properties of patterns in `block-editor`, `core-fields`, `edit-site`, and `routes/pattern-list`. The slug as the ID of a pattern in `routes/post-edit`. Reset instead of delete in `core-actions`. `patterns/src/api/pattern-update.ts` compares the three versions, and `editor/src/components/pattern-update/` is the notice and the dialog. The missing notice in `block-library/src/block/edit.tsx`. The preload in `edit-post/src/utils/preload-synced-patterns.ts`. The hint in `editor/src/components/sidebar/pattern-source-hint.tsx`.
 
-**Tests:** `tests/phpunit/tests/blocks/syncedPatterns.php`, `tests/e2e/specs/synced-patterns.test.js`, `block-editor/src/store/test/parsed-pattern.jsdom.test.ts`, `patterns/src/api/test/pattern-update.jsdom.test.ts`, and `core-actions/src/test/post-type-supports.jsdom.test.ts`.
+**Tests:** `tests/phpunit/tests/blocks/syncedPatterns.php`, `tests/e2e/specs/synced-patterns.test.js`, `block-editor/src/store/test/parsed-pattern.jsdom.test.ts`, `patterns/src/api/test/pattern-update.jsdom.test.ts`, `core-actions/src/test/post-type-supports.jsdom.test.ts`, and `routes/post-edit/test/route.jsdom.test.ts`.
 
 ### Options and slots of synced patterns
 
