@@ -576,7 +576,7 @@ test.describe(
 			await classic
 				.locator( '#newcontent' )
 				.fill( '<?php\n// Without JavaScript.\n' );
-			await classic.getByRole( 'button', { name: 'Save' } ).click();
+			await classic.getByRole( 'button', { name: 'Update File' } ).click();
 			await expect( classic.locator( '#message' ) ).toContainText(
 				'File edited successfully.'
 			);
