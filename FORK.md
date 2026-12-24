@@ -625,7 +625,9 @@ After a change, all screens that were open before are old. A list shows at once 
 
 `post-changes.tsx` in `gutenberg/routes/admin-post-list/` and `list-changes.ts` in `gutenberg/routes/admin-screen/` say what each action changes. Only the server knows some of it, such as the status that a post had before the trash, so that comes with the answer. The form of quick edit hides while it saves, and comes back with what someone typed when the server refuses it.
 
-**Tests:** The `test/` folders next to the JavaScript, `tests/e2e/specs/admin-app-changes.test.js`, and "goes back when a change does not work" in `tests/e2e/specs/admin-app-dashboard.test.js`.
+A message does not repeat what the screen shows. When the button says "Saved" or the switch is on, "Settings saved." and "Plugin activated." are only read out (`isVisible` in `messages.ts`). A message stays when it says more, when it has Undo or a link, or when the row left the view. `get_places_of_results()` in `class-wp-admin-app-screen.php` has the texts of WordPress and where their result shows. A text that is not in it, also when upstream changes one, shows as a message. `CopyButton` says "Copied" itself.
+
+**Tests:** `tests/e2e/specs/admin-app-quiet-messages.test.js`, the `test/` folders next to the JavaScript, `tests/e2e/specs/admin-app-changes.test.js`, and "goes back when a change does not work" in `tests/e2e/specs/admin-app-dashboard.test.js`.
 
 ### Dashboard
 

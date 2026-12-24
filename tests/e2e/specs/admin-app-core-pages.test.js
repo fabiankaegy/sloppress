@@ -201,9 +201,7 @@ test.describe( 'All Settings in the admin app', () => {
 		await expect( save ).toBeDisabled();
 		const value = `Tea & "milk" ${ randomUUID() }`;
 		await tea.fill( value );
-		await expect( app.getByRole( 'status' ) ).toContainText(
-			'You have unsaved changes.'
-		);
+		await expect( app ).toContainText( 'You have unsaved changes.' );
 		// It is still different when the search does not find it anymore.
 		await app.getByRole( 'searchbox' ).fill( 'e2e_app_lines' );
 		await expect( tea ).toBeHidden();
@@ -223,9 +221,6 @@ test.describe( 'All Settings in the admin app', () => {
 		expect( body ).toContain( value );
 		expect( body ).not.toContain( 'e2e_app_lines' );
 		expect( body ).not.toContain( 'blogname' );
-		await expect( page.getByTestId( 'snackbar' ).last() ).toContainText(
-			'Settings saved.'
-		);
 		await expect( tea ).toHaveValue( value );
 		await expect(
 			app.getByRole( 'button', { name: 'Saved' } )
