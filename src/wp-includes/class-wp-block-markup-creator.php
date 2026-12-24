@@ -43,6 +43,23 @@ final class WP_Block_Markup_Creator {
 	}
 
 	/**
+	 * Checks the attributes of a block, and adds default values.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Block_Type $block_type Block type.
+	 * @param array         $attributes Attributes.
+	 * @param string        $path       Where the block is, for error messages.
+	 * @return array|WP_Error Attributes, or an error with a message for each problem.
+	 */
+	public function get_attributes( WP_Block_Type $block_type, array $attributes, string $path ) {
+		$this->errors = new WP_Error();
+
+		$attributes = $this->prepare_attributes( $attributes, WP_Block_Type_Details::get_attribute_schemas( $block_type ), $path );
+		return $attributes ?? $this->errors;
+	}
+
+	/**
 	 * Creates the markup of a list of blocks, and adds the problems to an error.
 	 *
 	 * @since 7.3.0
