@@ -105,6 +105,8 @@ export interface Sort {
 export interface List {
 	/** Whether the classic table is still in the page. */
 	isKept?: boolean;
+	/** Whether the script of a plugin sorts the rows. Its table is in the `table` part, or in the `html`. */
+	isSortable?: boolean;
 	/** What the rows are, when there are updates for them. */
 	itemType: 'plugin' | 'theme' | null;
 	columns: Column[];

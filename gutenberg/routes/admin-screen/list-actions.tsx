@@ -172,7 +172,7 @@ export async function runListAction(
 		await submit( ( send ) => send( url, { ...init, opensScreen: true } ) );
 		return;
 	}
-	if ( isRun && ( ! list.isKept || canShowAgain() ) ) {
+	if ( isRun && ( ! ( list.isKept || list.isSortable ) || canShowAgain() ) ) {
 		const change = getListChange( screen, list, id, items );
 		await ( change
 			? submitChange( changedList, change, items, request )

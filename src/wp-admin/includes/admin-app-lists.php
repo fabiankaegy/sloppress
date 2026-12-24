@@ -187,7 +187,7 @@ function wp_admin_app_prepare_user_row( $row, $element ) {
 }
 
 /**
- * Prepares the row of a term: its depth is not in the title.
+ * Prepares the row of a term: its depth is not in the title, and an image in a cell of its own is next to it.
  *
  * @param array   $row     The row.
  * @param Element $element The table row.
@@ -197,6 +197,13 @@ function wp_admin_app_prepare_term_row( $row, $element ) {
 	if ( preg_match( '/\blevel-(\d+)\b/', $element->className, $matches ) ) {
 		$row['level'] = (int) $matches[1];
 		$row['title'] = preg_replace( '/^(&#8212;|—|\s)+/u', '', $row['title'] );
+	}
+	foreach ( $row['cells'] as $column => $html ) {
+		if ( ! $row['image'] && str_contains( $html, '<img' ) && '' === trim( strip_tags( $html ) ) ) {
+			$row['image']            = $element->querySelector( ".column-$column img" )?->getAttribute( 'src' );
+			$row['cells'][ $column ] = '';
+			$row['imageColumn']      = $column;
+		}
 	}
 	return $row;
 }
@@ -217,13 +224,6 @@ function wp_admin_app_prepare_post_row( $row, $element ) {
 	$title         = $element->querySelector( '.row-title' );
 	$row['title']  = $title ? WP_Admin_App_Screen::get_text( $title ) : $row['title'];
 	$row['status'] = preg_match( '/\bstatus-(\S+)/', $element->className, $matches ) ? $matches[1] : null;
-	foreach ( $row['cells'] as $column => $html ) {
-		if ( ! $row['image'] && str_contains( $html, '<img' ) && '' === trim( strip_tags( $html ) ) ) {
-			$row['image']            = $element->querySelector( ".column-$column img" )?->getAttribute( 'src' );
-			$row['cells'][ $column ] = '';
-			$row['imageColumn']      = $column;
-		}
-	}
 	return wp_admin_app_prepare_term_row( $row, $element );
 }
 
@@ -321,6 +321,7 @@ function wp_admin_app_get_action_name( $action, $control ) {
  *
  * @param string  $file The path of the file, such as `users.php`. See wp_admin_app_get_file_path().
  * @param Element $body The content of the screen.
+ * @param bool    $has_sortable_rows Optional. Whether a script of a plugin sorts the rows. Default false.
  * @return array|null {
  *     The list, or null when there is none.
  *
@@ -334,6 +335,8 @@ function wp_admin_app_get_action_name( $action, $control ) {
  *                                    classic table (`isClick`). Some have a text for the dialog that asks first (`confirm`),
  *                                    or a `form` of their own. Those with `isInRow` are only for the rows that have them.
  *     @type string     $html         The classic screen, when it stays in the page.
+ *     @type string     $tableHtml    The classic table, when only that stays in the page.
+ *     @type bool       $isSortable   Whether the user can move the rows.
  *     @type array|null $form         The form with the bulk actions: its `url`, its `method`, the `fields` to send,
  *                                    and the `name` of the checkboxes.
  *     @type array|null $roles        The roles that users can get.
@@ -344,18 +347,24 @@ function wp_admin_app_get_action_name( $action, $control ) {
  *     ...
  * }
  */
-function wp_admin_app_read_list( $file, $body ) {
+function wp_admin_app_read_list( $file, $body, $has_sortable_rows = false ) {
 	$table = $body->querySelector( 'table.wp-list-table' );
 	// A form can have one, such as the application passwords of a user.
 	if ( ! $table || $table->closest( 'form' )?->querySelector( '.form-table' ) ) {
 		return null;
 	}
 
-	$config = wp_admin_app_get_list_config( $file );
-	$html   = '';
-	if ( ! empty( $config['keep'] ) ) {
+	$config     = wp_admin_app_get_list_config( $file );
+	$html       = '';
+	$table_html = null;
+	if ( ! empty( $config['keep'] ) || $has_sortable_rows ) {
+		$config['rows'] ??= 'tr:not(.no-items, .inline-edit-row, .hidden)';
 		wp_admin_app_mark_list_rows( $table, $config );
-		$html = $body->innerHTML;
+		if ( ! empty( $config['keep'] ) ) {
+			$html = $body->innerHTML;
+		} else {
+			$table_html = $table->ownerDocument->saveHtml( $table );
+		}
 	}
 	$columns = array();
 	$primary = null;
@@ -384,6 +393,13 @@ function wp_admin_app_read_list( $file, $body ) {
 
 	// The image of a row is next to its title.
 	$columns = array_diff_key( $columns, array_flip( array_filter( array_column( $rows, 'imageColumn' ) ) ) );
+	// Such as the one that a plugin has for its handles, which only has hidden fields.
+	foreach ( $columns as $id => $column ) {
+		$cells = implode( '', array_map( static fn( $row ) => $row['cells']->$id ?? '', $rows ) );
+		if ( $column['label'] === $id && $rows && '' === trim( strip_tags( preg_replace( '/<input[^>]*type="hidden"[^>]*>/', '', $cells ), '<img><svg><button><input><select>' ) ) ) {
+			unset( $columns[ $id ] );
+		}
+	}
 
 	$actions = array();
 	foreach ( $rows as $row ) {
@@ -433,6 +449,8 @@ function wp_admin_app_read_list( $file, $body ) {
 	$total = wp_admin_app_read_number( $body->querySelector( '.tablenav-pages .displaying-num' ) );
 	$list  = array(
 		'html'         => $html,
+		'tableHtml'    => $table_html,
+		'isSortable'   => $has_sortable_rows,
 		'itemType'     => $config['itemType'] ?? null,
 		'columns'      => array_values( $columns ),
 		'styles'       => (object) ( $config['styles'] ?? array() ),
@@ -518,7 +536,9 @@ function wp_admin_app_read_list_column( $cell ) {
 	};
 	$walker( $cell );
 	if ( '' === $label ) {
-		$label = trim( preg_replace( '/\s+/u', ' ', $cell->textContent ) );
+		// Not the ones after it, which are about the order.
+		$text  = $cell->querySelector( '.screen-reader-text' ) ?? $cell;
+		$label = trim( preg_replace( '/\s+/u', ' ', $text->textContent ) );
 	}
 
 	return array(

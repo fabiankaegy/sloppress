@@ -200,6 +200,39 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 
 	/**
 	 * @covers ::wp_admin_app_read_list
+	 * @covers ::wp_admin_app_mark_list_rows
+	 */
+	public function test_the_table_that_a_plugin_sorts_stays_in_the_page() {
+		set_current_screen( 'edit-post_tag' );
+		$term_id             = self::factory()->tag->create( array( 'name' => 'Oolong' ) );
+		$GLOBALS['taxonomy'] = 'post_tag';
+		$table               = $this->print_list( _get_list_table( 'WP_Terms_List_Table', array( 'screen' => 'edit-post_tag' ) ) );
+
+		// WooCommerce has a column for its handles.
+		$table = preg_replace( array( '#</tr>\s*</thead>#', '#</tr>(?=\s*</tbody>)#' ), array( '<th id="handle"></th></tr></thead>', '<td><input type="hidden" name="term_id" value="1"></td></tr>' ), $table );
+		$list  = wp_admin_app_read_list( 'edit-tags.php', $this->parse( $table ), true );
+		$this->assertNotContains( 'handle', array_column( $list['columns'], 'id' ) );
+		$this->assertTrue( $list['isSortable'] );
+		$this->assertSame( '', $list['html'], 'The form that adds a term is still next to the list.' );
+		$kept = $this->parse( $list['tableHtml'] )->querySelector( "[data-admin-app-row=\"$term_id\"]" );
+		$this->assertSame( "tag-$term_id", $kept->id, 'The script of the plugin needs the ID.' );
+		$this->assertSame( (string) $term_id, $list['rows'][0]['id'] );
+
+		$list = wp_admin_app_read_list( 'edit-tags.php', $this->parse( $table ) );
+		$this->assertFalse( $list['isSortable'] );
+		$this->assertNull( $list['tableHtml'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_read_list_column
+	 */
+	public function test_a_column_with_an_icon_has_its_text_for_screen_readers() {
+		$cell = $this->parse( '<table><tr><th id="score"><a href="?orderby=score"><span class="icon"></span><span class="screen-reader-text">SEO score</span><span class="sorting-indicators"></span> <span class="screen-reader-text">Sort ascending.</span></a></th></tr></table>' )->querySelector( 'th' );
+		$this->assertSame( 'SEO score', wp_admin_app_read_list_column( $cell )['label'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_read_list
 	 * @covers ::wp_admin_app_prepare_post_row
 	 */
 	public function test_a_table_of_posts_has_its_own_columns_and_stays_in_the_page() {

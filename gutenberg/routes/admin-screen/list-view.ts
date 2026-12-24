@@ -13,9 +13,10 @@ export function getView( list: List ): ViewTable {
 		type: 'table',
 		titleField: list.titleField,
 		// Avatars can be off, and a plugin can add its own images.
-		mediaField: rows.some( ( row ) => row.image || row.switch )
-			? 'image'
-			: undefined,
+		mediaField:
+			list.isSortable || rows.some( ( row ) => row.image || row.switch )
+				? 'image'
+				: undefined,
 		showLevels: rows.some( ( { level } ) => level > 0 ),
 		fields: columns
 			.filter( ( { isHidden } ) => ! isHidden )

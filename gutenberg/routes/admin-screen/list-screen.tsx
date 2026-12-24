@@ -42,6 +42,8 @@ import { getTabName } from './list-changes';
 import { getView, getViewUrl } from './list-view';
 import { QuickEditPanel } from './quick-edit-panel';
 import { ServerHtml } from './server-html';
+import { RowHandle } from './sorting/row-handle';
+import { useRowOrder, type RowOrder } from './sorting/use-row-order';
 import { getNavigation } from './tabs';
 import type { List, Row, Screen } from './types';
 import { useForms } from './use-forms';
@@ -49,6 +51,7 @@ import { useForms } from './use-forms';
 import './style.css';
 import './network/style.css';
 import './quick-edit.css';
+import './sorting/style.css';
 /* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 const getItemId = ( { id }: Row ) => id;
@@ -72,6 +75,8 @@ interface ListContext {
 	isNavigating: boolean;
 	/** Runs a row action. */
 	run: ( id: string, item: Row ) => void;
+	/** For a list whose rows the user can move. */
+	order?: RowOrder;
 }
 
 const Context = createContext< ListContext >( null! );
@@ -184,6 +189,32 @@ function Empty( { list: { empty, emptyHtml } }: { list: List } ) {
 }
 
 /**
+ * What is next to the title of a row: its image, and the handle that moves it.
+ *
+ * @param props
+ * @param props.item The row.
+ */
+function Media( { item }: { item: Row } ) {
+	const { order } = useContext( Context );
+	const image = item.image && (
+		<img
+			className="admin-app__image"
+			src={ item.image }
+			alt=""
+			loading="lazy"
+		/>
+	);
+	return order ? (
+		<span className="admin-app__sortable">
+			<RowHandle item={ item } order={ order } />
+			{ image }
+		</span>
+	) : (
+		image || null
+	);
+}
+
+/**
  * Returns the fields of a list: the title, the image, the columns and the filters.
  *
  * @param list The list.
@@ -214,19 +245,12 @@ export function getFields( list: List ): Field< Row >[] {
 			label: __( 'Image' ),
 			enableSorting: false,
 			filterBy: false,
-			render: ( { item } ) => {
-				if ( item.switch ) {
-					return <ItemSwitch item={ item } />;
-				}
-				return item.image ? (
-					<img
-						className="admin-app__image"
-						src={ item.image }
-						alt=""
-						loading="lazy"
-					/>
-				) : null;
-			},
+			render: ( { item } ) =>
+				item.switch ? (
+					<ItemSwitch item={ item } />
+				) : (
+					<Media item={ item } />
+				),
 		},
 		...list.columns.map( ( { id, label, orderby } ): Field< Row > => ( {
 			id,
@@ -413,7 +437,8 @@ export function ListContent( {
 	children?: ReactNode;
 } ) {
 	const { navigate, submit, isNavigating } = admin;
-	const { screen, list, rows, total, counts, isChanged } = changedList;
+	const { screen, list, total, counts, isChanged } = changedList;
+	const [ rows, order ] = useRowOrder( list, changedList.rows, admin );
 	const [ selection, setSelection ] = useState< string[] >( [] );
 	const side = useRef< HTMLDivElement >( null );
 	const hasQuickEdit = screen.file === 'edit.php';
@@ -483,6 +508,7 @@ export function ListContent( {
 	const context = {
 		list,
 		isNavigating,
+		order,
 		run: ( id: string, item: Row ) => {
 			const action = list.actions.find( ( other ) => other.id === id );
 			if ( action ) {
@@ -581,37 +607,44 @@ export function ListContent( {
 						isItemClickable={ ( { href, isLinked } ) =>
 							!! href && isLinked !== false
 						}
-						renderItemLink={ ( { item, ...props } ) => (
-							<a
-								{ ...props }
-								// Otherwise, only the title has a name.
-								aria-label={
-									view.type === 'grid' &&
-									view.showTitle === false
-										? item.title
-										: undefined
-								}
-								href={ item.href ?? undefined }
-								onClick={ ( event ) => {
-									props.onClick?.( event );
-									if (
-										onOpen &&
-										! (
-											event.metaKey ||
-											event.ctrlKey ||
-											event.shiftKey
-										)
-									) {
-										event.preventDefault();
-										onOpen( item );
-									} else {
-										openLink( event.nativeEvent );
+						renderItemLink={ ( { item, ...props } ) =>
+							order && props.className?.includes( '__media' ) ? (
+								// The handle can not be in a link. The title is one.
+								<div className={ props.className }>
+									{ props.children }
+								</div>
+							) : (
+								<a
+									{ ...props }
+									// Otherwise, only the title has a name.
+									aria-label={
+										view.type === 'grid' &&
+										view.showTitle === false
+											? item.title
+											: undefined
 									}
-								} }
-							>
-								{ props.children }
-							</a>
-						) }
+									href={ item.href ?? undefined }
+									onClick={ ( event ) => {
+										props.onClick?.( event );
+										if (
+											onOpen &&
+											! (
+												event.metaKey ||
+												event.ctrlKey ||
+												event.shiftKey
+											)
+										) {
+											event.preventDefault();
+											onOpen( item );
+										} else {
+											openLink( event.nativeEvent );
+										}
+									} }
+								>
+									{ props.children }
+								</a>
+							)
+						}
 						empty={ empty }
 						config={ {
 							perPageSizes: list.perPage
@@ -625,6 +658,11 @@ export function ListContent( {
 						} }
 					/>
 				</Context.Provider>
+				{ screen.parts?.table && (
+					<div hidden>
+						<ServerHtml name="table" html={ screen.parts.table } />
+					</div>
+				) }
 				{ list.isKept && screen.html && ! hasQuickEdit && (
 					<div ref={ side } hidden>
 						<ServerHtml html={ screen.html } />

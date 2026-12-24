@@ -53,10 +53,10 @@ function wp_admin_app_get_quick_edit( $post_type, $nonce, $ids ) {
 	}
 	unset( $field );
 	return array(
-		'ids'      => $ids,
-		'item'     => $item,
-		'fields'   => array_values( $fields ),
-		'form'     => array(
+		'ids'    => $ids,
+		'item'   => $item,
+		'fields' => array_values( $fields ),
+		'form'   => array(
 			'layout' => array(
 				'type'                   => 'panel',
 				'showPlaceholderIfEmpty' => $is_bulk,

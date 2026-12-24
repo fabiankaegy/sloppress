@@ -169,18 +169,19 @@ function wp_admin_app_show_posts_table() {
 }
 
 /**
- * Determines whether a script of a plugin sorts the rows of the list table by dragging.
+ * Finds out whether a script of a plugin sorts the rows of the list table by dragging.
  *
- * Such a list stays classic, because the script needs the rows of the table. What the script
- * does decides, and not that there is one, because many plugins have scripts on every list.
- * It is one that makes the table sortable, with jQuery UI or SortableJS.
+ * What the script does decides, and not that there is one, because many plugins have scripts
+ * on every list. It is one that makes the table sortable, with jQuery UI or SortableJS.
  *
  * Plugins enqueue their scripts in `admin_enqueue_scripts`, or when the main query runs, so
  * this only knows them after that.
  *
- * @return bool Whether a script sorts the rows.
+ * @return string An empty string when there is none. 'jquery' when jQuery UI tells the script
+ *                about each move, which the app can do as well. 'other' when only the classic
+ *                table works.
  */
-function wp_admin_app_has_sortable_rows() {
+function wp_admin_app_get_row_sorting() {
 	$scripts        = clone wp_scripts();
 	$scripts->done  = array();
 	$scripts->to_do = array();
@@ -191,6 +192,7 @@ function wp_admin_app_has_sortable_rows() {
 		content_url()   => WP_CONTENT_DIR,
 		WPMU_PLUGIN_URL => WPMU_PLUGIN_DIR,
 	);
+	$sorting = '';
 	foreach ( $scripts->to_do as $handle ) {
 		$url = set_url_scheme( explode( '?', (string) $scripts->registered[ $handle ]->src )[0] );
 		foreach ( $folders as $folder_url => $folder ) {
@@ -200,23 +202,32 @@ function wp_admin_app_has_sortable_rows() {
 				continue;
 			}
 			$code = file_get_contents( $file );
-			if (
-				preg_match( '/\.sortable\(|\bSortable\b/', $code )
-				// A selector for the table or its body, and not for something in a row.
-				&& preg_match( '/(#the-list|\.wp-list-table|\.widefat)(\s+(tbody|#the-list))?["\'`]/', $code )
-			) {
-				return true;
+			// A selector for the table or its body, and not for something in a row.
+			if ( preg_match( '/(#the-list|\.wp-list-table|\.widefat)(\s+(tbody|#the-list))?["\'`]/', $code ) ) {
+				if ( preg_match( '/\bSortable\.(create|get)\(|\bnew Sortable\(/', $code ) ) {
+					return 'other';
+				}
+				if ( preg_match( '/\.sortable\(/', $code ) ) {
+					// Without this callback, the user saves the order with a button in the classic list.
+					if ( ! preg_match( '/\bupdate["\']?\s*[:(]/', $code ) ) {
+						return 'other';
+					}
+					$sorting = 'jquery';
+				}
 			}
 			break;
 		}
 	}
-	return false;
+	return $sorting;
 }
 
 /**
  * Enqueues what every screen of the app needs.
  */
 function wp_admin_app_enqueue() {
+	if ( wp_style_is( 'react-wordpress-admin-app' ) ) {
+		return;
+	}
 	wp_enqueue_style( 'wp-components' );
 	// The app renders after the head, and the first paint needs its styles.
 	wp_enqueue_style( 'react-wordpress-admin-app' );
@@ -238,7 +249,24 @@ function wp_admin_app_enqueue() {
  */
 function wp_admin_app_post_list_init( $post_type ) {
 	wp_admin_app_enqueue_plugin_modules( $post_type );
-	return wp_admin_app_init( array( 'postType' => $post_type ), wp_admin_app_post_list_url( $post_type, array( 'posts_list' => 'classic' ) ) );
+	$open     = wp_admin_app_init( array( 'postType' => $post_type ), wp_admin_app_post_list_url( $post_type, array( 'posts_list' => 'classic' ) ) );
+	$is_table = false;
+	add_action(
+		'admin_enqueue_scripts',
+		static function () use ( $open, &$is_table ) {
+			// The script of a plugin needs the rows of the classic table.
+			if ( '' !== wp_admin_app_get_row_sorting() ) {
+				$is_table = true;
+				remove_action( 'admin_notices', $open, PHP_INT_MIN );
+				wp_admin_app_show_posts_table();
+				$GLOBALS['wp_admin_app_screen']->enqueue();
+			}
+		},
+		PHP_INT_MAX
+	);
+	return static function () use ( $open, &$is_table ) {
+		return $is_table ? '' : $open();
+	};
 }
 
 /**
@@ -360,7 +388,7 @@ function wp_admin_app_print_page_data() {
 function wp_admin_app_open( $props, $classic_url, $kind = 'list', $has_html = false ) {
 	$styles = wp_styles()->queue;
 	$html   = wp_render_react_app( 'wordpress/admin-app', $props );
-	if ( isset( $props['postType'] ) && wp_admin_app_has_sortable_rows() ) {
+	if ( isset( $props['postType'] ) && '' !== wp_admin_app_get_row_sorting() ) {
 		return '';
 	}
 

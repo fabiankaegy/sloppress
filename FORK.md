@@ -544,11 +544,13 @@ Every post type that a plugin registers with a screen (`show_ui`) is in the app.
 
 The classic table of such a list stays in the page for the scripts of plugins, and is hidden. Its form for quick edit and bulk edit shows in a panel, with the fields that plugins add. `inline-edit-post.js` opens, fills and saves it, as on the classic screen.
 
-A list stays classic only when a script of a plugin sorts its rows by dragging, because such a script needs the rows of the table. `wp_admin_app_has_sortable_rows()` looks at what the scripts on the screen do, and not at whether there is one. This also counts for terms. The other post types of core have screens of their own.
+**Sorting by dragging:** Plugins such as WooCommerce make the rows of the classic table sortable with jQuery UI. This also counts for terms. That table stays in the page, hidden, and the app has handles of its own, for the pointer and the arrow keys. `sorting/plugin-sorting.ts` moves the row in the hidden table and calls the callbacks of jQuery UI, as if someone had dragged it. So the plugin saves the order with its own request, and can refuse a move. A row moves among those with the same parent, with everything below it.
+
+A list stays classic only when a plugin sorts it in another way: with SortableJS, or with a button that saves the order. `wp_admin_app_get_row_sorting()` looks at what the scripts on the screen do, and not at whether there is one. The other post types of core have screens of their own.
 
 Large sites get less work for the database: the list of pages is flat above 5,000 pages, only the date can be sorted by above 100,000 posts, and a taxonomy with more than 250 terms has no filter and no control in quick edit.
 
-- `gutenberg/routes/admin-post-list/`: the screen. `app.tsx` and `cells.tsx` only run in PHP, `actions.tsx` has the server functions, `post-list.tsx` is what runs in both, and `preview-canvas.tsx` is all that is in the preview, so that it can be replaced. Lists from the classic table are in `gutenberg/routes/admin-screen/`, where `quick-edit-panel.tsx` has their form.
+- `gutenberg/routes/admin-post-list/`: the screen. `app.tsx` and `cells.tsx` only run in PHP, `actions.tsx` has the server functions, `post-list.tsx` is what runs in both, and `preview-canvas.tsx` is all that is in the preview, so that it can be replaced. Lists from the classic table are in `gutenberg/routes/admin-screen/`, where `quick-edit-panel.tsx` has their form, and `sorting/` moves rows.
 - `gutenberg/routes/admin-app/`: what all screens share: the frame, and how a screen opens. `useAdminScreen()` is all that a screen needs. `screen-scripts.ts` decides which scripts run.
 - `src/wp-admin/includes/admin-app.php`: decides between the app and the classic list, prints it, and has the data and the changes. `admin-app-quick-edit.php` next to it has the form. Two small branches in `src/wp-admin/edit.php` call it. The `use_admin_app_for_post_type` filter turns the app on or off for a post type.
 - `src/wp-admin/includes/class-wp-admin-app-posts-list-table.php`: runs the hooks of the list table to find what plugins add.
@@ -556,7 +558,7 @@ Large sites get less work for the database: the list of pages is flat above 5,00
 - `src/wp-includes/class-wp-entity-actions-registry.php`: one more context for actions, `page-header`.
 - `build:admin-app` in `Gruntfile.js`: compiles the app, from `gutenberg/routes/admin-screen/app.tsx`, to `wp-includes/js/dist/react-apps/`.
 
-**Tests:** `tests/phpunit/tests/admin/wpAdminApp.php`, `tests/phpunit/tests/rest-api/adminAppLists.php`, `tests/e2e/specs/admin-app-preview.test.js`, `tests/e2e/specs/admin-app.test.js` with the example plugin `tests/e2e/assets/admin-app-extension.php`, `tests/e2e/specs/admin-app-post-tables.test.js` with `tests/e2e/assets/posts-table.php`, and the `test/` folders next to the JavaScript. After a change to how screens open, also try it with a few large plugins, because their scripts are the hard part. The tests of the classic list open it with `posts_list=classic`. An upstream test that opens `edit.php` for posts or pages needs that argument as well.
+**Tests:** `tests/phpunit/tests/admin/wpAdminApp.php`, `tests/phpunit/tests/rest-api/adminAppLists.php`, `tests/e2e/specs/admin-app-preview.test.js`, `tests/e2e/specs/admin-app.test.js` with the example plugin `tests/e2e/assets/admin-app-extension.php`, `tests/e2e/specs/admin-app-post-tables.test.js` with `tests/e2e/assets/posts-table.php`, `tests/e2e/specs/admin-app-sorting.test.js` with `tests/e2e/assets/sorted-terms.php`, and the `test/` folders next to the JavaScript. After a change to how screens open, also try it with a few large plugins, because their scripts are the hard part. The tests of the classic list open it with `posts_list=classic`. An upstream test that opens `edit.php` for posts or pages needs that argument as well.
 
 ### Admin app: the other screens
 

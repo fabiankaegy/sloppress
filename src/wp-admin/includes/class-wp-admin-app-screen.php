@@ -96,6 +96,13 @@ class WP_Admin_App_Screen {
 	private $notices_hook = 'admin_notices';
 
 	/**
+	 * Whether a script of a plugin sorts the rows of the list.
+	 *
+	 * @var bool
+	 */
+	private $has_sortable_rows = false;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param string $file The name of the file, such as `users.php`.
@@ -135,7 +142,9 @@ class WP_Admin_App_Screen {
 	 * Enqueues what the app needs.
 	 */
 	public function enqueue() {
-		if ( isset( $GLOBALS['wp_list_table'] ) && wp_admin_app_has_sortable_rows() ) {
+		$sorting                 = isset( $GLOBALS['wp_list_table'] ) ? wp_admin_app_get_row_sorting() : '';
+		$this->has_sortable_rows = 'jquery' === $sorting;
+		if ( 'other' === $sorting ) {
 			// Without this, the classic screen shows. See capture_notices().
 			remove_action( $this->notices_hook, 'ob_start', PHP_INT_MIN );
 			remove_action( 'in_admin_header', 'wp_admin_app_print_start_script', PHP_INT_MIN );
@@ -304,7 +313,7 @@ class WP_Admin_App_Screen {
 		$heading?->closest( '.privacy-settings-header, .health-check-header' )?->remove();
 		$tool       = wp_admin_app_read_tool( $this->path, $body );
 		$layout     = wp_get_admin_app_form_layout( $this->path );
-		$list       = $media && 'library' !== $media['kind'] ? null : wp_admin_app_read_list( $this->path, $body );
+		$list       = $media && 'library' !== $media['kind'] ? null : wp_admin_app_read_list( $this->path, $body, $this->has_sortable_rows );
 		$side       = '';
 		$side_title = '';
 		$dashboard  = null;
@@ -363,13 +372,18 @@ class WP_Admin_App_Screen {
 			$side = $body->innerHTML;
 		}
 
+		if ( isset( $list['tableHtml'] ) ) {
+			$parts['table'] = $list['tableHtml'];
+			unset( $list['tableHtml'] );
+		}
+
 		$themes     = 'themes.php' === $this->path ? wp_admin_app_get_themes() : null;
 		$action     = $list || $themes ? array_shift( $links ) : null;
 		$links      = array( ...$links, ...$site_links );
 		$url        = remove_query_arg( wp_removable_query_args() );
 		$this->data = array(
 			'file'              => $this->file,
-			'kind'              => $tool['kind'] ?? ( $themes || $options || $directory || ( ( $dashboard || $request || $tool ) && ! $parts ) || ( $list && empty( $list['isKept'] ) ) ? 'list' : ( $layout || $media ? 'form' : 'page' ) ),
+			'kind'              => $tool['kind'] ?? ( $themes || $options || $directory || ( ( $dashboard || $request || $tool ) && ! $parts ) || ( $list && empty( $list['isKept'] ) && ! $parts ) ? 'list' : ( $layout || $media ? 'form' : 'page' ) ),
 			'title'             => '' !== $name ? $name : html_entity_decode( wp_strip_all_tags( (string) $title ), ENT_QUOTES, 'UTF-8' ),
 			'classicUrl'        => add_query_arg( 'edit.php' === $this->file ? 'posts_list' : 'admin_screen', 'classic', $url ),
 			'classicLabel'      => __( 'Switch to the classic screen' ),
