@@ -529,6 +529,8 @@ function wp_admin_app_open( $props, $classic_url, $kind = 'list', $has_html = fa
 	}
 	// The first paint needs the styles of the components, which are only known now.
 	wp_styles()->do_items( array_diff( wp_styles()->queue, $styles ) );
+	// For the styles of what is around the app.
+	wp_print_inline_script_tag( "document.body.classList.add( 'has-admin-app' );", array( 'id' => 'wp-admin-app-open' ) );
 	$position = strpos( $html, '>', strpos( $html, $notices ) ) + 1;
 	/*
 	 * Scripts of plugins look for this element, and add their own next to it or in it. The one of a classic screen
