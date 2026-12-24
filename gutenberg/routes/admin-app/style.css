@@ -93,7 +93,7 @@ body.js:has(.admin-app) #wpfooter {
 
 /* The header says it, so the footer of a list is only for its pages. */
 .admin-app__page:has(.admin-app__count)
-	.dataviews-footer:not(:has(.dataviews-pagination)) {
+.dataviews-footer:not(:has(.dataviews-pagination)) {
 	display: none;
 }
 
@@ -121,8 +121,8 @@ body.js:has(.admin-app) #wpfooter {
  * so they have the color of the text around them. The line says that they are links.
  */
 .admin-app
-	:is(.admin-app__plugin-html, .dataviews-view-grid__fields)
-	a:not(.button) {
+:is(.admin-app__plugin-html, .dataviews-view-grid__fields)
+a:not(.button) {
 	color: inherit;
 	text-decoration: underline;
 	text-decoration-color: color-mix(in sRGB, currentcolor 60%, transparent);
@@ -131,8 +131,8 @@ body.js:has(.admin-app) #wpfooter {
 }
 
 .admin-app
-	:is(.admin-app__plugin-html, .dataviews-view-grid__fields)
-	a:not(.button):is(:hover, :focus-visible) {
+:is(.admin-app__plugin-html, .dataviews-view-grid__fields)
+a:not(.button):is(:hover, :focus-visible) {
 	color: var(--wp-admin-theme-color);
 	text-decoration-color: currentcolor;
 }
@@ -237,26 +237,24 @@ body.js:has(.admin-app) #wpfooter {
 @container admin-app-surface (820px <= width < 1200px) {
 	.admin-app__panel:has(
 		~ .admin-app__panel:is(.is-open, :not(.can-close))
-			~ .admin-app__panel:is(.is-open, :not(.can-close))
+		~ .admin-app__panel:is(.is-open, :not(.can-close))
 	) {
 		display: none;
 	}
 
 	.admin-app__panel:has(
-			~ .admin-app__panel:is(.is-open, :not(.can-close))
-				~ .admin-app__panel:is(.is-open, :not(.can-close))
-		)
-		+ .admin-app__panel
-		.admin-app__panel-back {
+		~ .admin-app__panel:is(.is-open, :not(.can-close))
+		~ .admin-app__panel:is(.is-open, :not(.can-close))
+	) + .admin-app__panel
+	.admin-app__panel-back {
 		display: inline-flex;
 	}
 
 	.admin-app__panel:has(
-			~ .admin-app__panel:is(.is-open, :not(.can-close))
-				~ .admin-app__panel:is(.is-open, :not(.can-close))
-		)
-		+ .admin-app__panel
-		.admin-app__panel-close {
+		~ .admin-app__panel:is(.is-open, :not(.can-close))
+		~ .admin-app__panel:is(.is-open, :not(.can-close))
+	) + .admin-app__panel
+	.admin-app__panel-close {
 		display: none;
 	}
 }
@@ -300,8 +298,7 @@ body.js:has(.admin-app) #wpfooter {
 }
 
 /* Some plugins have a banner that covers the padding of the classic screen. */
-:is(#wp-admin-app-notices, #wp-admin-app-notices > .wrap)
-	> :not(.wrap, .notice, .updated, .error, :empty) {
+:is(#wp-admin-app-notices, #wp-admin-app-notices > .wrap) > :not(.wrap, .notice, .updated, .error, :empty) {
 	margin: var(--wpds-dimension-gap-lg) 0 0;
 }
 
@@ -410,9 +407,7 @@ body.js:has(.admin-app) #wpfooter {
 	opacity: 0;
 	pointer-events: none;
 	/* All sides are in one value, so that the stylesheet for RTL does not swap them. */
-	clip-path: inset(
-		var(--admin-app-editor-inset, 0) round var(--wpds-border-radius-xl)
-	);
+	clip-path: inset(var(--admin-app-editor-inset, 0) round var(--wpds-border-radius-xl));
 }
 
 .admin-app-editor.is-open {
@@ -456,14 +451,14 @@ body.js:has(.admin-app) #wpfooter {
 	.admin-app-editor {
 		transition:
 			clip-path var(--wpds-motion-duration-md)
-				var(--wpds-motion-easing-expressive),
+			var(--wpds-motion-easing-expressive),
 			opacity 0s var(--wpds-motion-duration-md);
 	}
 
 	.admin-app-editor.is-open {
 		transition:
 			clip-path var(--wpds-motion-duration-lg)
-				var(--wpds-motion-easing-expressive),
+			var(--wpds-motion-easing-expressive),
 			z-index 0s var(--wpds-motion-duration-lg);
 	}
 
@@ -472,7 +467,8 @@ body.js:has(.admin-app) #wpfooter {
 	}
 
 	.admin-app-editor.is-open iframe {
-		transition: opacity var(--wpds-motion-duration-md)
+		transition:
+			opacity var(--wpds-motion-duration-md)
 			var(--wpds-motion-easing-expressive) var(--wpds-motion-duration-xs);
 	}
 
@@ -482,7 +478,8 @@ body.js:has(.admin-app) #wpfooter {
 	}
 
 	.admin-app__page > * {
-		transition: opacity var(--wpds-motion-duration-md)
+		transition:
+			opacity var(--wpds-motion-duration-md)
 			var(--wpds-motion-easing-expressive) var(--wpds-motion-duration-sm);
 	}
 
@@ -631,9 +628,7 @@ body.js:has(.admin-app) #wpfooter {
 		}
 
 		:is(a:hover, .active a) {
-			background: var(
-				--wpds-color-background-interactive-neutral-weak-active
-			);
+			background: var(--wpds-color-background-interactive-neutral-weak-active);
 		}
 
 		.active a {
