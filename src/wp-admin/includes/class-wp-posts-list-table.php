@@ -1972,7 +1972,11 @@ class WP_Posts_List_Table extends WP_List_Table {
 
 				<?php endif; // post_type_supports( ... 'page-attributes' ) ?>
 
-				<?php if ( 0 < count( get_page_templates( null, $screen->post_type ) ) ) : ?>
+				<?php
+				// The same for both forms. With a block theme, finding them takes longer than the rest of the form.
+				$templates ??= get_page_templates( null, $screen->post_type );
+				if ( 0 < count( $templates ) ) :
+					?>
 
 					<label>
 						<span class="title"><?php _e( 'Template' ); ?></span>
@@ -1985,7 +1989,7 @@ class WP_Posts_List_Table extends WP_List_Table {
 							$default_title = apply_filters( 'default_page_template_title', __( 'Default template' ), 'quick-edit' );
 							?>
 							<option value="default"><?php echo esc_html( $default_title ); ?></option>
-							<?php page_template_dropdown( '', $screen->post_type ); ?>
+							<?php page_template_dropdown( '', $screen->post_type, $templates ); ?>
 						</select>
 					</label>
 
