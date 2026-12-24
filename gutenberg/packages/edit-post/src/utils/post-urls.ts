@@ -45,13 +45,10 @@ export function getPostListURL(
 	postType: string,
 	args?: Record< string, string | number >
 ): string {
-	if ( postType === 'wp_template' ) {
-		return addQueryArgs( 'site-editor.php', { p: '/template' } );
-	}
-	if ( postType === 'wp_template_part' ) {
-		return addQueryArgs( 'site-editor.php', {
-			p: '/pattern',
-			postType,
+	if ( isTemplatePostType( postType ) ) {
+		return addQueryArgs( 'themes.php', {
+			page: 'templates',
+			...( postType === 'wp_template_part' && { type: postType } ),
 		} );
 	}
 	return addQueryArgs( 'edit.php', { ...args, post_type: postType } );
