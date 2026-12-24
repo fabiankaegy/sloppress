@@ -29,7 +29,6 @@ import {
 import { ServerHtml } from '../admin-screen/server-html';
 import type { Screen } from '../admin-screen/types';
 import { useForms } from '../admin-screen/use-forms';
-import { ConfirmDialog } from '../admin-screen/confirm-dialog';
 import { DeleteFiles } from './delete-files';
 import { FileLinks } from './details-panel';
 import { Facts } from './facts';
