@@ -1,0 +1,429 @@
+/**
+ * The notifications: the button in the toolbar, the tray, and the line on the page for a problem.
+ *
+ * See `admin-notifications.php`. It works in both directions, so there is no other version for
+ * right-to-left languages.
+ */
+
+/* ── The button in the toolbar ── */
+
+#wpadminbar #wp-admin-bar-notifications > .ab-item {
+	padding: 0;
+}
+
+#wp-admin-notifications-button {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	height: 24px;
+	margin: 0;
+	padding: 0 var(--wpds-dimension-padding-xs);
+	border: 0;
+	border-radius: var(--wpds-border-radius-md);
+	background: none;
+	color: var(--wp-admin-chrome-fg);
+	font: inherit;
+	cursor: var(--wpds-cursor-control);
+}
+
+#wpadminbar #wp-admin-notifications-button .ab-icon {
+	float: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	margin: 0;
+	padding: 0;
+	color: var(--wp-admin-chrome-fg-muted);
+}
+
+#wpadminbar #wp-admin-bar-notifications:has([aria-expanded="true"]) > .ab-item {
+	background: var(--wp-admin-chrome-hover);
+}
+
+#wp-admin-notifications-button:focus-visible {
+	outline: var(--wpds-border-width-focus) solid var(--wp-admin-chrome-fg);
+	outline-offset: calc(var(--wpds-border-width-focus) * -1);
+}
+
+#wpadminbar .wp-admin-notifications__count {
+	box-sizing: border-box;
+	min-width: 18px;
+	height: 18px;
+	padding: 0 5px;
+	border-radius: 9px;
+	background: var(--wp-admin-chrome-badge);
+	color: var(--wp-admin-chrome-fg);
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 18px;
+	text-align: center;
+}
+
+#wpadminbar .wp-admin-notifications__count.has-problem {
+	background: #cc1818;
+	color: #fff;
+}
+
+#wpadminbar .wp-admin-notifications__count[hidden] {
+	display: none;
+}
+
+/* ── The tray ── */
+
+#wp-admin-notifications {
+	position: fixed;
+	inset: auto;
+	inset-block-start: 36px;
+	inset-inline-end: var(--wpds-dimension-gap-sm);
+	box-sizing: border-box;
+	width: 400px;
+	max-height: min(720px, calc(100dvh - 44px));
+	margin: 0;
+	padding: 0;
+	overflow: hidden;
+	border: 0;
+	border-radius: var(--wpds-border-radius-lg);
+	background: var(--wpds-color-background-surface-neutral-strong);
+	box-shadow: 0 0 0 1px rgb(0 0 0 / 0.08), 0 12px 32px rgb(0 0 0 / 0.22);
+	color: var(--wpds-color-foreground-content-neutral);
+	font-size: var(--wpds-typography-font-size-md);
+	line-height: 20px;
+	transition: opacity 100ms ease-in, display 100ms allow-discrete, overlay 100ms allow-discrete;
+}
+
+#wp-admin-notifications:popover-open {
+	display: flex;
+	flex-direction: column;
+	transition-duration: 150ms;
+}
+
+#wp-admin-notifications:not(:popover-open) {
+	opacity: 0;
+}
+
+@starting-style {
+
+	#wp-admin-notifications:popover-open {
+		opacity: 0;
+	}
+}
+
+#wp-admin-notifications:focus {
+	outline: none;
+}
+
+.wp-admin-notifications__header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl) var(--wpds-dimension-padding-sm);
+}
+
+.wp-admin-notifications__header h2 {
+	margin: 0;
+	padding: 0;
+	font-size: var(--wpds-typography-font-size-lg);
+	font-weight: 600;
+	line-height: 24px;
+}
+
+.wp-admin-notifications__close {
+	display: flex;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--wpds-border-radius-sm);
+	background: none;
+	color: inherit;
+	cursor: var(--wpds-cursor-control);
+}
+
+.wp-admin-notifications__close:focus-visible {
+	outline: var(--wpds-border-width-focus) solid var(--wp-admin-theme-color);
+}
+
+.wp-admin-notifications__content {
+	overflow: auto;
+	overscroll-behavior: contain;
+	padding-block-end: var(--wpds-dimension-padding-sm);
+}
+
+.wp-admin-notifications__content h3 {
+	margin: 0;
+	padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-2xl) var(--wpds-dimension-padding-xs);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-size: var(--wpds-typography-font-size-sm);
+	font-weight: 500;
+	line-height: 16px;
+}
+
+.wp-admin-notifications__content ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.wp-admin-notifications__item {
+	position: relative;
+	margin: 0;
+	padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-2xl);
+}
+
+.wp-admin-notifications__item + .wp-admin-notifications__item {
+	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+}
+
+.wp-admin-notifications__item.is-new::before {
+	content: "";
+	position: absolute;
+	inset-block-start: 17px;
+	inset-inline-start: 10px;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--wp-admin-theme-color);
+}
+
+.wp-admin-notifications__item.is-new.is-error::before {
+	background: #cc1818;
+}
+
+.wp-admin-notifications__source {
+	margin: 0 0 2px;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-size: var(--wpds-typography-font-size-sm);
+	line-height: 16px;
+}
+
+/* The button of the plugin that closes its notice is next to the name. */
+.wp-admin-notifications__item:has(.notice-dismiss, [class*="dismiss"]:empty) .wp-admin-notifications__source {
+	padding-inline-end: 32px;
+}
+
+.wp-admin-notifications__empty {
+	margin: 0;
+	padding: var(--wpds-dimension-padding-sm) var(--wpds-dimension-padding-2xl) var(--wpds-dimension-padding-lg);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+/* ── What plugins print ──
+ *
+ * Only the text, the links and the controls of a notice show in the tray, all in one look.
+ * Its box, its colors and its logo were made for a page. Plugins set these with IDs, inline
+ * styles and `!important`, so nothing weaker works here.
+ */
+.wp-admin-notifications__notice {
+	overflow-wrap: anywhere;
+}
+
+.wp-admin-notifications__notice :not(.notice-dismiss, [class*="dismiss"]:empty) {
+	position: static !important;
+}
+
+.wp-admin-notifications__notice * {
+	float: none !important;
+	box-shadow: none !important;
+	font-family: inherit !important;
+	letter-spacing: 0 !important;
+	text-align: start !important;
+	text-transform: none !important;
+}
+
+.wp-admin-notifications__notice :is(div, aside, section, header, footer, form, ul, ol, li):not([hidden], .hidden, .screen-reader-text) {
+	display: block !important;
+	width: auto !important;
+	min-width: 0 !important;
+	max-width: none !important;
+	height: auto !important;
+	min-height: 0 !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	border: 0 !important;
+	list-style: none !important;
+}
+
+.wp-admin-notifications__notice :not(a, button, input, select, textarea, .button) {
+	background: none !important;
+	color: inherit !important;
+	font-size: var(--wpds-typography-font-size-md) !important;
+	line-height: 20px !important;
+}
+
+.wp-admin-notifications__notice :is(p, h1, h2, h3, h4, h5) {
+	margin: 0 !important;
+	padding: 0 !important;
+}
+
+.wp-admin-notifications__notice :is(p, span):empty {
+	display: none !important;
+}
+
+.wp-admin-notifications__notice p + p {
+	margin-block-start: var(--wpds-dimension-gap-xs) !important;
+}
+
+.wp-admin-notifications__notice :is(h1, h2, h3, h4, h5) {
+	font-weight: 500 !important;
+}
+
+.wp-admin-notifications__notice :is(img, svg, figure, i, video, iframe):not(button *, .button *) {
+	display: none !important;
+}
+
+.wp-admin-notifications__notice :is(input:not([type="checkbox"], [type="radio"], [type="submit"], [type="button"]), select, textarea) {
+	max-width: 100% !important;
+	margin: var(--wpds-dimension-gap-xs) 0 !important;
+}
+
+.wp-admin-notifications__notice :is(a:is([class*="button"], [class*="btn"]), button, input:is([type="submit"], [type="button"])):not(.button-link, .notice-dismiss, [class*="dismiss"]:empty) {
+	display: inline-flex !important;
+	align-items: center;
+	box-sizing: border-box !important;
+	width: auto !important;
+	max-width: 100% !important;
+	height: auto !important;
+	min-height: 24px !important;
+	margin: var(--wpds-dimension-gap-sm) 0 0 !important;
+	margin-inline-end: var(--wpds-dimension-gap-sm) !important;
+	padding: 1px var(--wpds-dimension-padding-sm) !important;
+	border: 1px solid var(--wpds-color-stroke-interactive-neutral) !important;
+	border-radius: var(--wpds-border-radius-sm) !important;
+	background: transparent !important;
+	color: inherit !important;
+	font-size: var(--wpds-typography-font-size-sm) !important;
+	font-weight: 400 !important;
+	line-height: 20px !important;
+	text-decoration: none !important;
+	white-space: normal !important;
+}
+
+.wp-admin-notifications__notice :is(a, button, input, select):focus-visible {
+	outline: var(--wpds-border-width-focus) solid var(--wp-admin-theme-color) !important;
+	outline-offset: 1px;
+}
+
+.wp-admin-notifications__notice :is(.notice-dismiss, [class*="dismiss"]:empty) {
+	position: absolute !important;
+	inset: auto !important;
+	inset-block-start: 4px !important;
+	inset-inline-end: 20px !important;
+	display: flex !important;
+	align-items: center;
+	justify-content: center;
+	width: 24px !important;
+	height: 24px !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	border: 0 !important;
+	transform: none !important;
+	color: inherit !important;
+	font-size: 0 !important;
+}
+
+.wp-admin-notifications__notice :is(.notice-dismiss, [class*="dismiss"]:empty)::before {
+	content: "\f335" / "" !important;
+	width: 24px !important;
+	background: none !important;
+	color: inherit !important;
+	font-family: dashicons, sans-serif !important;
+	font-size: 16px !important;
+	font-weight: 400 !important;
+	line-height: 24px !important;
+	text-align: center !important;
+}
+
+/* ── The line on the page ── */
+
+.wp-admin-notifications-problem:is(div) {
+	display: flex;
+	align-items: baseline;
+	gap: var(--wpds-dimension-gap-sm);
+	font-size: var(--wpds-typography-font-size-md);
+	line-height: 20px;
+}
+
+.wp-admin-notifications-problem strong {
+	flex: none;
+	font-weight: 500;
+}
+
+.wp-admin-notifications-problem span {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.wp-admin-notifications-problem .button-link {
+	flex: none;
+	margin-inline-start: auto;
+}
+
+@media screen and (max-width: 782px) {
+
+	#wpadminbar #wp-admin-bar-notifications {
+		display: block;
+	}
+
+	#wp-admin-notifications-button {
+		justify-content: center;
+		position: relative;
+		width: 100%;
+		min-width: 46px;
+		height: 46px;
+		padding: 0;
+	}
+
+	#wpadminbar #wp-admin-notifications-button .ab-icon {
+		width: 32px;
+		height: 32px;
+	}
+
+	/* The items of a full toolbar are in the other order, see `admin-bar-design.css`. The account stays last. */
+	#wpadminbar.is-tight #wp-admin-bar-my-account {
+		order: 1;
+	}
+
+	/* On the corner of the bell, because an item can be as narrow as its icon. */
+	#wpadminbar .wp-admin-notifications__count {
+		position: absolute;
+		inset-block-start: 4px;
+		inset-inline-start: 50%;
+		background: color-mix(in sRGB, var(--wp-admin-chrome-fg) 30%, var(--wp-admin-chrome-bg));
+	}
+
+	#wp-admin-notifications {
+		inset: 46px 0 0;
+		width: 100%;
+		height: auto;
+		max-height: none;
+		border-radius: 0;
+		box-shadow: none;
+	}
+
+	.wp-admin-notifications__notice :is(.notice-dismiss, [class*="dismiss"]:empty)::before {
+		font-size: 20px !important;
+	}
+
+	.wp-admin-notifications-problem:is(div) {
+		flex-wrap: wrap;
+		row-gap: 0;
+	}
+
+	.wp-admin-notifications-problem strong {
+		flex-basis: 100%;
+	}
+
+	.wp-admin-notifications-problem span {
+		flex: 1;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+	#wp-admin-notifications {
+		transition: none;
+	}
+}

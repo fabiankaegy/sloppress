@@ -302,6 +302,25 @@ body.js:has(.admin-app) #wpfooter {
 	background: var(--wpds-color-background-surface-info-weak);
 	box-shadow: none;
 	color: var(--wpds-color-foreground-content-neutral);
+	/* Such as an address, on a phone. */
+	overflow-wrap: anywhere;
+}
+
+.admin-app :is(.notice, .updated, .error):is(div) :is(input, select, textarea, button, .button, img) {
+	max-width: 100%;
+}
+
+.admin-app :is(.notice, .updated, .error):is(div) :is(button, .button) {
+	white-space: normal;
+}
+
+@media (max-width: 782px) {
+
+	/* The buttons of core have one tall line here. These can have several. */
+	.admin-app :is(.notice, .updated, .error):is(div) .button {
+		padding-block: 9px;
+		line-height: 20px;
+	}
 }
 
 .admin-app :is(.notice-error, .error):is(div) {
@@ -331,11 +350,6 @@ body.js:has(.admin-app) #wpfooter {
 
 .admin-app :is(.notice, .updated, .error).is-dismissible {
 	padding-inline-end: 48px;
-}
-
-.admin-app .notice-dismiss {
-	inset-block-start: 50%;
-	transform: translateY(-50%);
 }
 
 /* Shows that a screen is loading, while the last one is still there. */
