@@ -1,0 +1,74 @@
+[
+	{
+		"reason": "Real-time collaboration only exists in the Gutenberg plugin. Core has no PHP for it.",
+		"tests": [
+			"editor/collaboration/",
+			"editor/various/preview.spec.js Preview should not use stale autosave data after reverting title",
+			"preload/post-editor.spec.js Preload Should fetch a known set of routes during startup"
+		]
+	},
+	{
+		"reason": "The test turns on an experiment of the Gutenberg plugin, such as an experimental block. Core has no experiments.",
+		"tests": [
+			"admin/guidelines.spec.js",
+			"admin/workflow-palette.spec.js",
+			"editor/blocks/description-list.spec.ts",
+			"editor/blocks/group.spec.js Group grid and canvas variations drops a block into a specific Canvas cell",
+			"editor/blocks/group.spec.js Group grid and canvas variations keeps sizing and focus when switching between Grid and Canvas",
+			"editor/blocks/group.spec.js Group grid and canvas variations keeps the block expanded in List View when switching between Grid and Canvas",
+			"editor/blocks/table-of-contents.spec.js",
+			"interactivity/router-navigation-lifecycle.spec.ts Router navigation lifecycle Full-page navigation mode a plain link outside every block region reads as having no initiator",
+			"interactivity/router-navigation-lifecycle.spec.ts Router navigation lifecycle Full-page navigation mode a plain link inside a router region reads as having no initiator",
+			"interactivity/router-navigation-lifecycle.spec.ts Router navigation lifecycle Full-page navigation mode a scoped element outside every block region derives core/body",
+			"site-editor/entity-fields-api.spec.js Entity fields API loads the fields in the extensible site editor embedded in wp-admin",
+			"site-editor/site-editor-inserter.spec.js Site Editor Inserter offers the experimental blocks"
+		]
+	},
+	{
+		"reason": "The address or the content of the screen is different in the Gutenberg plugin.",
+		"tests": [
+			"admin/connectors.spec.js Connectors should show a Connectors link in the Settings menu",
+			"admin/connectors.spec.js Connectors should display default providers with install buttons",
+			"admin/connectors.spec.js Connectors should display the AI plugin callout banner with install button",
+			"admin/connectors.spec.js Connectors Test provider setup flow",
+			"admin/connectors.spec.js Connectors Empty state",
+			"admin/connectors.spec.js Connectors Connectors page capability checks",
+			"admin/connectors.spec.js Connectors Application password setup flow should save, mask, reload, and remove both credentials",
+			"admin/connectors.spec.js Connectors Application password setup flow should show an environment-configured connector as connected and read-only",
+			"admin/connectors.spec.js Connectors JS extensibility should display a custom connector registered via JS with merging strategy",
+			"admin/connectors.spec.js Connectors JS extensibility should preserve a custom render for an api_key connector registered before registerDefaultConnectors",
+			"admin/font-library.spec.js",
+			"site-editor/page-list-tab-counts.spec.ts Page List status counts updates the counts when a page is duplicated"
+		]
+	},
+	{
+		"reason": "The test uses a filter that only the Gutenberg plugin has.",
+		"tests": [
+			"editor/various/heic-wrong-extension.spec.js Uploading a HEIC file with a mismatched extension HEIC-only canvas mode"
+		]
+	},
+	{
+		"reason": "The fork only has React 19.",
+		"tests": [
+			"editor/plugins/react-18-compat-block.spec.js React 18 compatibility block (React 18 runtime) renders a React 19 boolean inert attribute with React 18 runtime"
+		]
+	},
+	{
+		"reason": "Passes with the production version of React, which upstream uses for the tests. The build in `src/` has the development version.",
+		"tests": [
+			"editor/various/post-content-focus-mode.spec.js Post Content focus mode Navigation block in Post Content undo of choosing a menu brings back its inline links"
+		]
+	},
+	{
+		"reason": "Needs MySQL. These sites use SQLite.",
+		"tests": [
+			"editor/various/autosave-failure-notice.spec.js Autosave failure notice database connection lost"
+		]
+	},
+	{
+		"reason": "PHP's own web server does not answer requests for a part of a file, which seeking in an audio file needs.",
+		"tests": [
+			"editor/blocks/playlist.spec.js Playlist block waveform seek control can be reached and operated with the keyboard on the frontend"
+		]
+	}
+]
