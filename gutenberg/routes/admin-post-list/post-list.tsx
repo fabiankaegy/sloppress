@@ -64,6 +64,10 @@ const canEdit = ( item: Item ) => item.actions.includes( 'edit' );
 const getEditUrl = ( item: Item ) =>
 	item.editUrl ?? `post.php?post=${ item.id }&action=edit`;
 
+/** What shows below the title on a phone. */
+const getPhoneFields = ( { cells }: Item ) =>
+	[ 'status', 'date' ].filter( ( id ) => cells[ id ] );
+
 /** With more posts, an action for all of them would take too long. The server has the same limit. */
 const MAX_ITEMS = 5000;
 
@@ -489,6 +493,7 @@ export function PostList( {
 				}
 				emptyAction={ activeSlug === 'all' && screen.primaryAction }
 				allItems={ counts.all ?? undefined }
+				phoneFields={ getPhoneFields }
 			/>
 			<QuickEditContext.Provider value={ quickEditContext }>
 				{ quickEdit }

@@ -10,6 +10,7 @@ import {
 } from '@wordpress/dataviews';
 import {
 	createContext,
+	useCallback,
 	useContext,
 	useLayoutEffect,
 	useMemo,
@@ -57,6 +58,53 @@ import './quick-edit.css';
 const getItemId = ( { id }: Row ) => id;
 const getItemLevel = ( { level }: Row ) => level;
 const PAGE_SIZES = [ 10, 20, 50, 100 ];
+
+/** What people look for in each list. On a phone, these columns are below the title. */
+const PHONE_COLUMNS: Record< string, string[] > = {
+	'edit-comments.php': [ 'comment', 'status' ],
+	'edit-tags.php': [ 'posts' ],
+	'edit.php': [ 'status', 'date' ],
+	'erase-personal-data.php': [ 'status', 'next_steps' ],
+	'export-personal-data.php': [ 'status', 'next_steps' ],
+	'link-manager.php': [ 'url', 'categories' ],
+	'network/site-themes.php': [ 'description' ],
+	'network/site-users.php': [ 'role' ],
+	'network/sites.php': [ 'status', 'lastupdated' ],
+	'network/themes.php': [ 'description' ],
+	'network/users.php': [ 'status', 'blogs' ],
+	'plugins.php': [ 'description' ],
+	'network/plugins.php': [ 'description' ],
+	'upload.php': [ 'date' ],
+	'users.php': [ 'role' ],
+};
+
+/**
+ * Whether a column has something to say about a row on a phone.
+ *
+ * @param row    The row.
+ * @param column The name of the column.
+ * @param file   The name of the file of the screen.
+ */
+function hasPhoneValue(
+	{ cells, states }: Row,
+	column: string,
+	file: string
+): boolean {
+	const html = cells[ column ] ?? '';
+	if ( column === 'status' && states?.length ) {
+		return true;
+	}
+	if ( column === 'status' && file === 'edit-comments.php' ) {
+		// Most comments are approved.
+		return html.includes( 'admin-app__badge' );
+	}
+	if ( column === 'description' ) {
+		// Such as an update. What a plugin does is on the wider screens.
+		return html.includes( 'admin-app__row-notes' );
+	}
+	// WordPress has a dash for nothing.
+	return /^\s*[^\s—–]/.test( html.replace( /<[^>]*>/g, '' ) );
+}
 
 /** How the states of a row look, by their name. */
 const STATE_INTENTS: Record<
@@ -476,6 +524,14 @@ export function ListContent( {
 		},
 	};
 
+	const columns = view.fields;
+	const phoneFields = useCallback(
+		( row: Row ) =>
+			( PHONE_COLUMNS[ screen.file ] ?? columns?.slice( 0, 2 ) ?? [] )
+				.filter( ( id ) => hasPhoneValue( row, id, screen.file ) ),
+		[ screen.file, columns ]
+	);
+
 	// Another page starts at the top, and the element that scrolls stays the same.
 	const page = list.args.paged;
 	useLayoutEffect( () => {
@@ -559,6 +615,7 @@ export function ListContent( {
 						defaultLayouts={ layouts }
 						getItemId={ getItemId }
 						getItemLevel={ getItemLevel }
+						phoneFields={ phoneFields }
 						search={ list.hasSearch }
 						searchLabel={ list.searchLabel ?? undefined }
 						selection={ selection }

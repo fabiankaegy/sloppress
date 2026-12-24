@@ -13,8 +13,8 @@
 	white-space: normal;
 }
 
-/* Without room, the table scrolls, instead of having one word in each line. */
-@container (max-width: 960px) {
+/* Without room, the table scrolls, instead of having one word in each line. A phone has no columns. */
+@container (600px < width <= 960px) {
 	.dataviews-view-table .admin-app__cell {
 		width: max-content;
 		max-width: 240px;
@@ -71,54 +71,10 @@
 	object-fit: cover;
 }
 
-/* On a phone, a comment is below its author. */
+/* On a phone, only what needs attention. */
 @container (max-width: 600px) {
-	.admin-app__list .dataviews-view-table:has(.column-comment),
-	.admin-app__list .dataviews-view-table:has(.column-comment) tbody {
-		display: block;
-	}
-
-	.admin-app__list .dataviews-view-table:has(.column-comment) thead,
-	.admin-app__list .dataviews-view-table tr:has(.column-comment) > td:has(.column-response, .column-date),
-	.admin-app__list .dataviews-view-table tr:has(.column-comment) > td:has(.column-status):not(:has(.admin-app__badge)) {
+	.dataviews-view-table .admin-app__cell.column-description > :not(.admin-app__row-notes) {
 		display: none;
-	}
-
-	.admin-app__list .dataviews-view-table tbody tr:has(.column-comment) {
-		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) auto;
-		border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
-	}
-
-	.admin-app__list .dataviews-view-table tbody tr:has(.column-comment) > td {
-		grid-row: 1;
-		/* The width of a column is in its style attribute. */
-		width: auto !important;
-		/* The line between the rows. */
-		background-image: none;
-	}
-
-	.admin-app__list .dataviews-view-table tbody tr:has(.column-comment)::before,
-	.admin-app__list .dataviews-view-table tbody tr:has(.column-comment)::after,
-	.admin-app__list .dataviews-view-table tbody tr:has(.column-comment) > td::before {
-		display: none;
-	}
-
-	.admin-app__list .dataviews-view-table tbody tr > td:has(.column-comment) {
-		grid-row: 2;
-		grid-column: 2 / -1;
-		padding-block-start: 0;
-		padding-inline-end: var(--wpds-dimension-padding-2xl);
-	}
-
-	.admin-app__list .dataviews-view-table tbody tr:has(.column-comment) > td:has(.column-status) {
-		grid-row: 3;
-		grid-column: 2;
-		padding-block-start: 0;
-	}
-
-	.admin-app__list .dataviews-view-table tbody tr:has(.column-comment) > td:first-child {
-		padding-inline-start: var(--wpds-dimension-padding-2xl);
 	}
 }
 

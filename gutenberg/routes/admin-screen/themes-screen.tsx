@@ -44,6 +44,7 @@ const DEFAULT_VIEW: View = {
 };
 
 const getItemId = ( { id }: ThemeData ) => id;
+const getPhoneFields = () => [ 'status' ];
 
 function Author( { item }: { item: ThemeData } ) {
 	return item.authorUrl ? (
@@ -338,6 +339,7 @@ export function ThemesScreen( {
 				view={ view }
 				onChangeView={ setView }
 				actions={ actions }
+				phoneFields={ getPhoneFields }
 				isLoading={ isNavigating }
 				allItems={ themes.length }
 				emptyTitle={ __( 'No themes found' ) }

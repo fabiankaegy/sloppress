@@ -21,6 +21,19 @@
 	white-space: nowrap;
 }
 
+/* On a phone, the marks are below a title that can have several lines. */
+@container (max-width: 600px) {
+	.dataviews-view-table .admin-post-list__title {
+		flex-wrap: wrap;
+		gap: var(--wpds-dimension-gap-xs);
+	}
+
+	.dataviews-view-table .admin-post-list__title-text {
+		flex: 1 0 100%;
+		white-space: normal;
+	}
+}
+
 .admin-post-list__icon-cell {
 	display: flex;
 	align-items: flex-start;

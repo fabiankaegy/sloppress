@@ -159,6 +159,153 @@ body.js:has(.admin-app) #wpfooter {
 }
 
 /*
+ * A list on a phone. An item has its title first, then its marks, and then the values that its
+ * list has chosen. See `preparePhoneFields()`. There are no columns, so they need no titles.
+ */
+
+.admin-app__phone-value {
+	display: contents;
+}
+
+.admin-app__phone-label {
+	display: none;
+}
+
+@container (max-width: 600px) {
+	.admin-app .dataviews-view-table.dataviews-view-table {
+		--admin-app-phone-start: 0px;
+
+		&,
+		> tbody {
+			display: block;
+		}
+
+		> :is(colgroup, thead) {
+			display: none;
+		}
+
+		&.has-bulk-actions {
+			--admin-app-phone-start: calc(16px + var(--wpds-dimension-gap-md));
+		}
+
+		/* What is below the title starts where the title does. */
+		> tbody > tr {
+			--admin-app-phone-media: 0px;
+
+			display: flex;
+			flex-wrap: wrap;
+			align-items: flex-start;
+			gap: 0 var(--wpds-dimension-gap-lg);
+			padding-block: var(--wpds-dimension-padding-md);
+			padding-inline: calc(var(--wpds-dimension-padding-2xl) + var(--admin-app-phone-start) + var(--admin-app-phone-media)) var(--wpds-dimension-padding-2xl);
+			border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+
+			&:has(.dataviews-column-primary__media) {
+				--admin-app-phone-media: calc(var(--wpds-dimension-size-md) + var(--wpds-dimension-gap-md));
+			}
+
+			&::before {
+				display: none;
+			}
+
+			/* The values are in the next line. */
+			&::after {
+				content: "";
+				position: static;
+				display: block;
+				order: 1;
+				flex: 0 0 100%;
+				width: auto;
+				background: none;
+			}
+		}
+
+		> tbody > tr > td {
+			display: none;
+			flex: 0 1 auto;
+			order: 2;
+			/* The width of a column is in its style attribute. */
+			width: auto !important;
+			min-width: 0 !important;
+			max-width: 100% !important;
+			padding: 0;
+			background-image: none;
+
+			&:has(.admin-app__phone-value),
+			&:has(.dataviews-view-table__primary-column-content),
+			&.dataviews-view-table__checkbox-column,
+			&.dataviews-view-table__actions-column {
+				display: block;
+			}
+
+			&.dataviews-view-table__checkbox-column {
+				order: 0;
+				margin-inline: calc(-1 * var(--admin-app-phone-start) - var(--admin-app-phone-media)) calc(var(--wpds-dimension-gap-md) - var(--wpds-dimension-gap-lg));
+			}
+
+			&:has(.dataviews-view-table__primary-column-content) {
+				flex: 1 1 0;
+				order: 0;
+			}
+
+			&.dataviews-view-table__actions-column.dataviews-view-table__actions-column {
+				position: static;
+				order: 0;
+				background: none;
+
+				&::before,
+				&::after {
+					content: none;
+				}
+
+				> .dataviews-item-actions {
+					position: static;
+				}
+			}
+
+			&.dataviews-view-table__checkbox-column .dataviews-view-table__cell-content-wrapper.dataviews-view-table__cell-content-wrapper {
+				min-height: var(--wpds-dimension-size-md);
+			}
+
+			&:first-child:has(.dataviews-view-table__primary-column-content) {
+				margin-inline-start: calc(-1 * var(--admin-app-phone-media));
+			}
+
+			.dataviews-view-table__cell-content-wrapper:not(.dataviews-column-primary__media) {
+				min-width: 0;
+				min-height: 0;
+				max-width: 100%;
+				white-space: normal;
+				overflow-wrap: anywhere;
+			}
+
+			.dataviews-title-field {
+				padding-block: calc((var(--wpds-dimension-size-md) - 1lh) / 2);
+			}
+		}
+	}
+
+	.admin-app__phone-label {
+		display: inline;
+		margin-inline-end: var(--wpds-dimension-gap-xs);
+	}
+
+	/* There is no place for it at the top, so nothing moves when it shows. */
+	.admin-app .dataviews-view-table__bulk-actions-overlay:not([hidden]) {
+		order: 1;
+		inset-block: auto 0 !important;
+		height: auto;
+		border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+
+		> .dataviews-bulk-actions {
+			position: static;
+			height: auto;
+			min-height: var(--wpds-dimension-size-lg);
+		}
+	}
+}
+
+/*
  * Panels. The surface is a row of them on the frame, and each one scrolls on its own.
  * The first is the content of the screen. The others are `AdminPanel`.
  */
