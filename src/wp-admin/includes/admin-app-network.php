@@ -274,10 +274,10 @@ function wp_admin_app_get_row_states( $states ) {
  * @return array The row.
  */
 function wp_admin_app_prepare_network_user_row( $row, $element ) {
-	$row  = wp_admin_app_prepare_user_row( $row, $element );
-	$args = array();
-	parse_str( (string) wp_parse_url( $row['actions']['edit']['href'] ?? $row['href'] ?? '', PHP_URL_QUERY ), $args );
-	$user = get_userdata( (int) ( $args['user_id'] ?? $row['id'] ) );
+	$row = wp_admin_app_prepare_user_row( $row, $element );
+	// Super admins have no checkbox with their ID.
+	$login = WP_Admin_App_Screen::get_text( $element->querySelector( '.column-username strong > a' ) );
+	$user  = is_numeric( $row['id'] ) ? get_userdata( (int) $row['id'] ) : get_user_by( 'login', $login );
 	if ( ! $user ) {
 		return $row;
 	}
@@ -399,8 +399,8 @@ function wp_admin_app_get_network_form_layout( $file ) {
 					array(
 						'id'          => 'account',
 						'title'       => __( 'Account' ),
-						'description' => __( 'The username and email are how they sign in. They get an email with a link to set a password.' ),
-						'fields'      => array( 'user[username]', 'user[email]' ),
+						'description' => __( 'The username and email are how they sign in.' ),
+						'fields'      => array( 'user[username]', 'user[email]', '.td-full' ),
 					),
 				),
 				'fields'      => array(
