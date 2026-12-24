@@ -94,6 +94,7 @@ class WP_Admin_App_Screen {
 		add_action( 'all_admin_notices', array( $this, 'capture_notices' ), PHP_INT_MAX );
 		add_action( 'admin_content_end', array( $this, 'print_screen' ) );
 		add_filter( 'wp_comment_reply', array( __CLASS__, 'skip_comment_reply' ) );
+		wp_admin_app_give_lists_a_fixed_order();
 	}
 
 	/**
