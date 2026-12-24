@@ -168,6 +168,26 @@ test.describe( 'Templates in the admin app', () => {
 		).toBeVisible();
 	} );
 
+	test( 'has groups for what templates are for', async ( {
+		admin,
+		muPlugin,
+		page,
+	} ) => {
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e-template-groups',
+			`add_action( 'init', function () {
+				register_block_template( 'e2e-events//page-tickets', array( 'title' => 'Tickets', 'content' => '' ) );
+				wp_register_block_template_group( 'e2e/events', array( 'label' => 'Events', 'slugs' => array( 'page-tickets' ) ) );
+			} );`
+		);
+		await admin.visitAdminPage( 'themes.php', 'page=templates' );
+		await expect(
+			page.locator( '.dataviews-view-grid__group-header' )
+		).toHaveText( [ 'Pages', 'Blog', 'Events', 'General' ] );
+	} );
+
 	test( 'resets a template that someone changed', async ( {
 		admin,
 		page,
@@ -188,15 +208,15 @@ test.describe( 'Templates in the admin app', () => {
 		);
 
 		await admin.visitAdminPage( 'themes.php', 'page=templates' );
-		const card = getCard( page, 'Index Customized' );
+		const card = getCard( page, 'Everything else Customized' );
 		await expect(
 			card.locator( 'iframe' ).contentFrame().getByText( 'Changed by someone' )
 		).toBeVisible();
-		await openAction( page, 'Index Customized', 'Reset' );
+		await openAction( page, 'Everything else Customized', 'Reset' );
 		await page.getByRole( 'button', { name: 'Reset' } ).click();
-		await expect( getMessage( page, '"Index" reset.' ) ).toBeVisible();
+		await expect( getMessage( page, '"Everything else" reset.' ) ).toBeVisible();
 		await expect(
-			getCard( page, 'Index' )
+			getCard( page, 'Everything else' )
 				.locator( 'iframe' )
 				.contentFrame()
 				.locator( '.wp-block-site-title' )
@@ -233,7 +253,7 @@ test.describe( 'Templates in the admin app', () => {
 		);
 		await admin.visitAdminPage( 'themes.php', 'page=templates' );
 		await expect(
-			getCard( page, 'Blog Home' ).getByText( 'Approved' )
+			getCard( page, 'Latest posts Homepage' ).getByText( 'Approved' )
 		).toBeVisible();
 
 		await admin.visitAdminPage( 'themes.php', PARTS );

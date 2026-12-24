@@ -2,7 +2,12 @@
 
 import { DataViews, filterSortAndPaginate } from '@wordpress/dataviews';
 import type { Field } from '@wordpress/dataviews';
-import { useMemo, useState } from '@wordpress/element';
+import {
+	createContext,
+	useContext,
+	useMemo,
+	useState,
+} from '@wordpress/element';
 import { __, _x, sprintf } from '@wordpress/i18n';
 import { refresh } from '@wordpress/react-server';
 import {
@@ -54,22 +59,61 @@ function applyChange( items: Template[], change: Change ) {
 	} );
 }
 
-function getFields(
-	{ fields, items, areas }: TemplatesData,
-	viewType: View[ 'type' ]
-) {
-	const getState = ( { isCustomized, isFromTheme, author }: Template ) => {
-		if ( isCustomized ) {
-			return _x( 'Customized', 'template' );
-		}
+/**
+ * What the cells need, apart from their template. The cells are always the same components, because
+ * React replaces the cell of a new one, and each preview would load its page of the site again.
+ */
+const CellsContext = createContext( { isGrid: false, hasAreas: false } );
+
+function TitleCell( { item }: { item: Template } ) {
+	const { isGrid } = useContext( CellsContext );
+	let state;
+	if ( item.isCustomized ) {
+		state = _x( 'Customized', 'template' );
+	} else if (
 		// The table has a column for that.
-		return (
-			viewType === 'grid' &&
-			! isFromTheme &&
-			/* translators: %s: Name of the plugin or user that a template is from. */
-			sprintf( __( 'By %s' ), author )
-		);
-	};
+		isGrid &&
+		! item.isFromTheme &&
+		// The group has the name of the plugin.
+		! item.group.startsWith( 'plugin:' )
+	) {
+		/* translators: %s: Name of the plugin or user that a template is from. */
+		state = sprintf( __( 'By %s' ), item.author );
+	}
+	return (
+		<span className="admin-post-list__title">
+			<span className="admin-post-list__title-text">
+				{ item.title || __( '(no title)' ) }
+			</span>
+			{ item.isHomepage && item.slug !== 'front-page' && (
+				<span className="admin-post-list__state">
+					{ __( 'Homepage' ) }
+				</span>
+			) }
+			{ state && (
+				<span className="admin-post-list__state">{ state }</span>
+			) }
+		</span>
+	);
+}
+
+const DescriptionCell = ( { item }: { item: Template } ) =>
+	item.description ? (
+		<span className="admin-app__template-description">
+			{ item.description }
+		</span>
+	) : null;
+
+function PreviewCell( { item }: { item: Template } ) {
+	const { isGrid, hasAreas } = useContext( CellsContext );
+	return (
+		<TemplatePreview item={ item } isContentSize={ isGrid && hasAreas } />
+	);
+}
+
+function getFields( { fields, items, areas, groups }: TemplatesData ) {
+	const getIndex = ( groupLabel: string ) =>
+		groups.findIndex( ( { label } ) => label === groupLabel );
 	const all = fields.map( ( { registered, ...field } ): Field< Template > => {
 		switch ( field.id ) {
 			case 'title':
@@ -77,28 +121,12 @@ function getFields(
 					...field,
 					label: __( 'Name' ),
 					getValue: ( { item } ) => item.title,
-					render: ( { item } ) => (
-						<span className="admin-post-list__title">
-							<span className="admin-post-list__title-text">
-								{ item.title || __( '(no title)' ) }
-							</span>
-							{ getState( item ) && (
-								<span className="admin-post-list__state">
-									{ getState( item ) }
-								</span>
-							) }
-						</span>
-					),
+					render: TitleCell,
 				};
 			case 'description':
 				return {
 					...field,
-					render: ( { item } ) =>
-						item.description && (
-							<span className="admin-app__template-description">
-								{ item.description }
-							</span>
-						),
+					render: DescriptionCell,
 				};
 			case 'author':
 				return {
@@ -119,13 +147,35 @@ function getFields(
 			label: __( 'Preview' ),
 			enableSorting: false,
 			filterBy: false,
-			render: ( { item } ) => (
-				<TemplatePreview
-					item={ item }
-					isContentSize={ viewType === 'grid' && areas.length > 0 }
-				/>
-			),
+			render: PreviewCell,
 		},
+		...( groups.length
+			? [
+					{
+						id: 'group',
+						label: __( 'For' ),
+						// The label is what groups in a list show.
+						getValue: ( { item }: { item: Template } ) =>
+							groups.find( ( { name } ) => name === item.group )
+								?.label,
+						sort: ( a: string, b: string, direction: string ) =>
+							( getIndex( a ) - getIndex( b ) ) *
+							( direction === 'desc' ? -1 : 1 ),
+						elements: groups.map( ( { label } ) => ( {
+							value: label,
+							label,
+						} ) ),
+						filterBy: { operators: [ 'isAny' ] },
+					},
+					{
+						id: 'slug',
+						label: __( 'Slug' ),
+						getValue: ( { item }: { item: Template } ) => item.slug,
+						filterBy: false,
+						enableGlobalSearch: true,
+					},
+				]
+			: [] ),
 		...( areas.length
 			? [
 					{
@@ -201,11 +251,17 @@ export function TemplatesScreen( {
 	} );
 	const fields = useMemo(
 		() =>
-			getFields( screen, view.type ).map( ( field ) => ( {
+			getFields( screen ).map( ( field ) => ( {
 				...field,
 				...plugins.fields.find( ( { id } ) => id === field.id ),
 			} ) ),
-		[ screen, view.type, plugins.fields ]
+		[ screen, plugins.fields ]
+	);
+	const isGrid = view.type === 'grid';
+	const hasAreas = screen.areas.length > 0;
+	const cells = useMemo(
+		() => ( { isGrid, hasAreas } ),
+		[ isGrid, hasAreas ]
 	);
 	const [ items, applyAction ] = useOptimisticState(
 		admin,
@@ -312,37 +368,39 @@ export function TemplatesScreen( {
 					: [] ),
 			] }
 		>
-			<DataViews
-				data={ data }
-				fields={ fields }
-				view={ view }
-				onChangeView={ onChangeView }
-				actions={ [ ...actions, ...plugins.actions ] }
-				isLoading={ admin.isNavigating }
-				paginationInfo={ paginationInfo }
-				defaultLayouts={ getLayers( screen ).defaultLayouts }
-				getItemId={ getItemId }
-				selection={ selection }
-				onChangeSelection={ setSelection }
-				onReset={
-					screen.persistedView
-						? () => {
-								setView( {
-									...getView( {
-										...screen,
-										persistedView: null,
-									} ),
-									filters: view.filters,
-									search: view.search,
-								} );
-								save( null );
-							}
-						: false
-				}
-				isItemClickable={ () => true }
-				renderItemLink={ renderItemLink }
-				empty={ labels.notFound }
-			/>
+			<CellsContext.Provider value={ cells }>
+				<DataViews
+					data={ data }
+					fields={ fields }
+					view={ view }
+					onChangeView={ onChangeView }
+					actions={ [ ...actions, ...plugins.actions ] }
+					isLoading={ admin.isNavigating }
+					paginationInfo={ paginationInfo }
+					defaultLayouts={ getLayers( screen ).defaultLayouts }
+					getItemId={ getItemId }
+					selection={ selection }
+					onChangeSelection={ setSelection }
+					onReset={
+						screen.persistedView
+							? () => {
+									setView( {
+										...getView( {
+											...screen,
+											persistedView: null,
+										} ),
+										filters: view.filters,
+										search: view.search,
+									} );
+									save( null );
+								}
+							: false
+					}
+					isItemClickable={ () => true }
+					renderItemLink={ renderItemLink }
+					empty={ labels.notFound }
+				/>
+			</CellsContext.Provider>
 			{ dialog && (
 				<NewTemplateModal
 					screen={ screen }
