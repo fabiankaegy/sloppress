@@ -21,6 +21,18 @@ _This package assumes that your code will run in an **ES2015+** environment. If 
 
 Undocumented declaration.
 
+### chooseImage
+
+Opens the media library to choose an image. It is for forms that are not made with React.
+
+_Parameters_
+
+- _options_ `ChooseImageOptions`: What the image is for.
+
+_Returns_
+
+- `Promise< Attachment | undefined >`: Resolves with the image, or with undefined when someone closes the dialog.
+
 ### MediaUpload
 
 Undocumented declaration.
