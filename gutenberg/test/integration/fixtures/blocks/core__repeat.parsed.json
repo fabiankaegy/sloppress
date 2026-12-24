@@ -1,0 +1,45 @@
+[
+	{
+		"blockName": "core/repeat",
+		"attrs": {
+			"maxItems": 3,
+			"metadata": {
+				"bindings": {
+					"items": {
+						"source": "core/post-meta",
+						"args": {
+							"key": "speakers"
+						}
+					}
+				}
+			},
+			"layout": {
+				"type": "grid",
+				"minimumColumnWidth": "14rem"
+			}
+		},
+		"innerBlocks": [
+			{
+				"blockName": "core/heading",
+				"attrs": {
+					"level": 3,
+					"metadata": {
+						"bindings": {
+							"content": {
+								"source": "core/item",
+								"args": {
+									"property": "name"
+								}
+							}
+						}
+					}
+				},
+				"innerBlocks": [],
+				"innerHTML": "\n<h3 class=\"wp-block-heading\"></h3>\n",
+				"innerContent": [ "\n<h3 class=\"wp-block-heading\"></h3>\n" ]
+			}
+		],
+		"innerHTML": "\n\n",
+		"innerContent": [ "\n", null, "\n" ]
+	}
+]

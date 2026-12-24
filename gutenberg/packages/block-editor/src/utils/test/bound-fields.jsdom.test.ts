@@ -31,7 +31,14 @@ const VALUES: Record< string, unknown > = {
 	off: false,
 	list: [],
 };
-const BLOCKS = [ 'core/group', 'core/query', 'core/post-date', 'core/text' ];
+const BLOCKS = [
+	'core/group',
+	'core/query',
+	'core/repeat',
+	'core/post-date',
+	'core/text',
+];
+const ITEMS = [ { label: 'Name', type: 'string', args: { property: 'name' } } ];
 
 describe( 'bound fields', () => {
 	let registry: ReturnType< typeof createRegistry >;
@@ -44,7 +51,9 @@ describe( 'bound fields', () => {
 				title: name,
 				category: 'text',
 				attributes: {
-					content: { type: 'rich-text' },
+					content: {
+						type: name === 'core/repeat' ? 'array' : 'rich-text',
+					},
 					metadata: { type: 'object' },
 				},
 				save: () => null,
@@ -67,13 +76,36 @@ describe( 'bound fields', () => {
 			getFieldsList: () => [
 				{ label: 'Text', type: 'string', args: { key: 'filled' } },
 				{ label: 'Number', type: 'integer', args: { key: 'blank' } },
+				{
+					label: 'People',
+					type: 'array',
+					args: { key: 'people' },
+					items: ITEMS,
+				},
 			],
+		} );
+		// The source for the items gets what is known about their list.
+		registerBlockBindingsSource( {
+			name: 'test/item',
+			label: 'Item',
+			usesContext: [ 'repeat/item' ],
+			setValues: () => {},
+			canUserEditValue: ( { context, args }: any ) => {
+				const { fields, isEditable } = context[ 'repeat/item' ];
+				return (
+					isEditable &&
+					fields.some(
+						( field: any ) => field.args.property === args.key
+					)
+				);
+			},
 		} );
 	} );
 
 	afterAll( () => {
 		BLOCKS.forEach( ( name ) => unregisterBlockType( name ) );
 		unregisterBlockBindingsSource( 'test/fields' );
+		unregisterBlockBindingsSource( 'test/item' );
 	} );
 
 	beforeEach( () => {
@@ -150,5 +182,56 @@ describe( 'bound fields', () => {
 		registry.dispatch( store ).resetBlocks( [ block ] );
 		const [ field ] = getBoundFields( select, block.clientId );
 		expect( isFieldEditable( select, field, {} ) ).toBe( isEditable );
+	} );
+
+	describe( 'in a list', () => {
+		const list = ( key: string ) => {
+			const block = bound( key, 'core/repeat' );
+			block.innerBlocks = [
+				createBlock( 'core/group', {}, [
+					bound( 'name', 'core/text', 'test/item' ),
+					bound( 'other', 'core/text', 'test/item' ),
+				] ),
+			];
+			return block;
+		};
+		const getFields = ( block: Block ) => {
+			registry.dispatch( store ).resetBlocks( [ block ] );
+			return getBoundFields( select, '', true );
+		};
+
+		it( 'only the list belongs to the blocks around it', () => {
+			expect( getKeys( list( 'people' ) ) ).toEqual( [ 'people' ] );
+		} );
+
+		it( 'the items know their list', () => {
+			const [ people, ...items ] = getFields( list( 'people' ) );
+			expect( items.map( ( { args } ) => args?.key ) ).toEqual( [
+				'name',
+				'other',
+			] );
+			expect( items.every( ( item ) => item.list === people ) ).toBe(
+				true
+			);
+		} );
+
+		it( 'only a part that the items have can be edited', () => {
+			const [ people, name, other ] = getFields( list( 'people' ) );
+			expect( isFieldEditable( select, people, {} ) ).toBe( true );
+			expect( isFieldEditable( select, name, {} ) ).toBe( true );
+			expect( isFieldEditable( select, other, {} ) ).toBe( false );
+		} );
+
+		it( 'the items of a list that the user may not edit are closed', () => {
+			const [ people, name ] = getFields( list( 'people' ) );
+			const source = { ...people.source, canUserEditValue: () => false };
+			expect(
+				isFieldEditable(
+					select,
+					{ ...name, list: { ...people, source } },
+					{}
+				)
+			).toBe( false );
+		} );
 	} );
 } );

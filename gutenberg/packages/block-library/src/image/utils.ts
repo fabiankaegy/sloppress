@@ -158,12 +158,15 @@ export function canUserReplaceImage(
 			context,
 			args: binding.args,
 		} as never );
+	const { key, property = '' } = url?.args ?? {};
 	return (
 		canEdit( url ) ||
-		( !! url &&
-			id?.source === url.source &&
-			!! id?.args?.key &&
-			id.args.key === url.args?.key &&
+		// The address is a part of the image, such as `photo.url` of `photo`.
+		( /(^|\.)url$/.test( String( property ) ) &&
+			id?.source === url?.source &&
+			id?.args?.key === key &&
+			( id?.args?.property ?? '' ) ===
+				String( property ).replace( /\.?url$/, '' ) &&
 			canEdit( id ) )
 	);
 }

@@ -10,10 +10,14 @@ import { count as countWords } from '@wordpress/wordcount';
 import { formatBitDate } from './date';
 import { escapeText, getPlainText, sanitizeInlineHTML } from './html';
 import { store as bitsStore } from './store';
+import type { ServerItem } from './store';
 import { getBitAttributes, parseBit } from './utils';
 import type { Bit, BitArgs, BlockContext } from './utils';
-import { findMetaPart, selectMetaPart } from '../../bindings/meta-parts';
+import { selectItemPart } from '../../bindings/item';
+import type { ItemContext } from '../../bindings/item';
+import { findMetaPart, selectPart } from '../../bindings/meta-parts';
 import type { MetaArgs } from '../../bindings/meta-parts';
+import { toList } from '../../bindings/values';
 import type { BindingSelect } from '../../bindings/types';
 import { store as editorStore } from '../../store';
 
@@ -29,17 +33,6 @@ const toText = ( text: unknown ) =>
 
 const toLink = ( html: string, { link }: BitArgs ) =>
 	link && html ? `<a>${ html }</a>` : html;
-
-/**
- * Joins texts into a part of a sentence, such as "a, b, and c".
- *
- * @param items The texts.
- */
-export function toList( items: string[] ) {
-	return new Intl.ListFormat( document.documentElement.lang || undefined, {
-		type: 'conjunction',
-	} ).format( items );
-}
 
 const readingTimes = new WeakMap< object, string >();
 
@@ -164,17 +157,25 @@ const sourceSelectors: Record< string, SourceSelector > = {
 		const part =
 			args.property &&
 			findMetaPart( args as MetaArgs, context.postType as string );
+		const value = meta?.[ args.key as string ];
 		return (
 			( part
-				? selectMetaPart(
+				? selectPart(
 						select as BindingSelect,
-						meta,
-						args as MetaArgs,
+						value,
+						args.property as string,
 						part
 					)
-				: meta?.[ args.key as string ] ) ?? null
+				: value ) ?? null
 		);
 	},
+
+	'core/item': ( select, args, context ) =>
+		selectItemPart(
+			select as BindingSelect,
+			context[ 'repeat/item' ] as ItemContext,
+			args as { property?: string }
+		) ?? null,
 
 	'core/term-data'( select, args, { taxonomy, termId } ) {
 		const term = select( coreStore ).getEditedEntityRecord(
@@ -242,18 +243,18 @@ function toHTML( value: unknown, { field, args }: Bit ): Value {
  * @param context The context of the block that holds the text.
  */
 function isMissingContext( bit: Bit, context: BlockContext ) {
+	if ( bit.usesContext.includes( 'repeat/item' ) ) {
+		const item = context[ 'repeat/item' ] as ItemContext | undefined;
+		return item?.value === undefined;
+	}
 	return [ 'postId', 'termId' ].some(
 		( key ) => bit.usesContext.includes( key ) && ! context[ key ]
 	);
 }
 
-function selectServerValue(
-	select: SelectFunction,
-	bit: Bit,
-	context: BlockContext
-): Value {
+function getServerQuery( bit: Bit, context: BlockContext ) {
 	const { value: name, ...attributes } = getBitAttributes( bit );
-	const query = JSON.stringify( {
+	return JSON.stringify( {
 		name,
 		attributes: Object.fromEntries(
 			Object.entries( attributes ).map( ( [ key, saved ] ) => [
@@ -271,10 +272,20 @@ function selectServerValue(
 				.map( ( key ) => [ key, context[ key ] ] )
 		),
 	} );
+}
+
+function selectServerValue(
+	select: SelectFunction,
+	bit: Bit,
+	context: BlockContext
+): Value {
 	const post = bit.usesContext.includes( 'postId' )
 		? selectPost( select, context )
 		: undefined;
-	return select( bitsStore ).getServerValue( query, post?.modified );
+	return select( bitsStore ).getServerValue(
+		getServerQuery( bit, context ),
+		post?.modified
+	);
 }
 
 /**
@@ -329,6 +340,26 @@ export function selectBitValue(
 }
 
 /**
+ * Selects the items of a list that only the server knows.
+ *
+ * @param select  The select function.
+ * @param bit     The field with the list.
+ * @param context The context of the block that shows the list.
+ *
+ * @return The items, or undefined when they are not known.
+ */
+export function selectServerItems(
+	select: SelectFunction,
+	bit: Bit,
+	context: BlockContext
+): ServerItem[] | undefined {
+	const items =
+		! isMissingContext( bit, context ) &&
+		select( bitsStore ).getServerItems( getServerQuery( bit, context ) );
+	return items || undefined;
+}
+
+/**
  * Selects what a saved bit shows in the editor.
  *
  * @param select  The select function.
@@ -343,7 +374,7 @@ export function selectBitContent(
 	object: RichTextFormat,
 	context: BlockContext
 ) {
-	const bit = parseBit( object );
+	const bit = parseBit( object, context );
 	if ( ! bit ) {
 		return;
 	}
@@ -370,7 +401,8 @@ export function selectOwnValue(
 	const { getCurrentPostId } = select( editorStore );
 	const isOwnValue =
 		! bit.usesContext.length ||
-		( !! context.postId &&
+		( ! bit.usesContext.includes( 'repeat/item' ) &&
+			!! context.postId &&
 			context.postId === getCurrentPostId() &&
 			context.queryId === undefined );
 	return getPlainText(

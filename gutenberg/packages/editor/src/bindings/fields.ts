@@ -6,7 +6,10 @@ import {
 import { store as blockEditorStore } from '@wordpress/block-editor';
 import type { SelectFunction } from '@wordpress/data';
 import { getPlainText } from '../components/bits/html';
-import { selectBitValue } from '../components/bits/select-value';
+import {
+	selectBitValue,
+	selectServerItems,
+} from '../components/bits/select-value';
 import { getAvailableBits, getDefaultArgs } from '../components/bits/utils';
 import type { BitArgs, BlockContext } from '../components/bits/utils';
 import type { BindingEntry } from './types';
@@ -27,11 +30,12 @@ export function registerFieldsAsBindings() {
 		registerBlockBindingsSource( {
 			name,
 			getFieldsList: ( { context } ) =>
-				getAvailableBits( context, [ 'string', 'url' ] )
+				getAvailableBits( context, [ 'string', 'url', 'list' ] )
 					.filter( ( bit ) => bit.name === name )
 					.map( ( { field, args } ) => ( {
 						label: field.label,
-						type: 'string',
+						type: field.type === 'list' ? 'array' : 'string',
+						items: field.items,
 						args: Object.fromEntries(
 							Object.entries( args ).filter(
 								( [ , value ] ) => value !== null
@@ -65,17 +69,25 @@ export function registerFieldsAsBindings() {
 							if ( ! field ) {
 								return [ attribute, source.label ];
 							}
+							const bit = {
+								name,
+								usesContext,
+								field,
+								args: {
+									...getDefaultArgs( field ),
+									...args,
+								},
+							};
+							if ( field.type === 'list' ) {
+								return [
+									attribute,
+									selectServerItems( select, bit, context ) ??
+										field.label,
+								];
+							}
 							const value = selectBitValue(
 								select,
-								{
-									name,
-									usesContext,
-									field,
-									args: {
-										...getDefaultArgs( field ),
-										...args,
-									},
-								},
+								bit,
 								context
 							);
 							if ( typeof value !== 'string' ) {

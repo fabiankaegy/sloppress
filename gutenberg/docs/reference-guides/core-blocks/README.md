@@ -894,6 +894,15 @@ Display the link of a post, page, or any other content-type.
 -	**Supports:** anchor, background (backgroundImage, backgroundSize, gradient), color (background, gradients, text), dimensions (minHeight, minWidth), interactivity (clientNavigation), shadow, spacing (margin, padding), typography (fontSize, lineHeight), ~~html~~
 -	**Attributes:** content, linkTarget
 
+## List of Items
+
+Show the items of a field, such as the speakers of an event or the images of a gallery, in a design of your own.
+
+-	**Name:** [core/repeat](https://developer.wordpress.org/block-editor/reference-guides/core-blocks/core-blocks-design/core-block-repeat/)
+-	**Category:** [design](https://developer.wordpress.org/block-editor/reference-guides/core-blocks/core-blocks-design/)
+-	**Supports:** align (full, wide), anchor, background (backgroundImage, backgroundSize, gradient), color (background, button, gradients, heading, link, text), dimensions (minHeight, minWidth), interactivity (clientNavigation), layout, shadow, spacing (blockGap, margin, padding), typography (fontSize, lineHeight), ~~html~~
+-	**Attributes:** items, maxItems
+
 ## RSS
 
 Display entries from any RSS or Atom feed.

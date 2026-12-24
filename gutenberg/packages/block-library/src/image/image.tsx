@@ -973,7 +973,10 @@ export default function Image( {
 				lockHrefControls:
 					// Disable editing the link of the URL if the image is inside a pattern instance.
 					// This is a temporary solution until we support overriding the link on the frontend.
-					hasParentPattern || arePatternOverridesEnabled,
+					hasParentPattern ||
+					arePatternOverridesEnabled ||
+					// It belongs to the template.
+					!! metadata?.bindings?.href,
 				hideCaptionControls: !! captionBinding,
 				lockAltControls:
 					!! altBinding &&

@@ -74,6 +74,7 @@ class Block_Bindings_SourceRegistration_Test extends WP_UnitTestCase {
 			$source_three_name       => new WP_Block_Bindings_Source( $source_three_name, $source_three_properties ),
 			'core/post-data'         => get_block_bindings_source( 'core/post-data' ),
 			'core/post-meta'         => get_block_bindings_source( 'core/post-meta' ),
+			'core/item'              => get_block_bindings_source( 'core/item' ),
 			'core/pattern-overrides' => get_block_bindings_source( 'core/pattern-overrides' ),
 			'core/term-data'         => get_block_bindings_source( 'core/term-data' ),
 			'core/site-data'         => get_block_bindings_source( 'core/site-data' ),

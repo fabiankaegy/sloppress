@@ -116,4 +116,42 @@ class WP_REST_Bits_Controller_Test extends WP_UnitTestCase {
 
 		$this->assertSame( 400, $this->request( array( 'block_context' => array( 'other' => 'x' ) ) )->get_status() );
 	}
+
+	public function test_returns_the_items_of_a_list() {
+		register_block_bindings_source(
+			'test/prices',
+			array(
+				'label'              => 'Prices',
+				'get_value_callback' => static fn() => array(
+					array(
+						'size'   => 'Small',
+						'secret' => 'Nobody declared this',
+					),
+				),
+				'fields'             => array(
+					array(
+						'type'  => 'list',
+						'items' => array(
+							array( 'args' => array( 'property' => 'size' ) ),
+							array( 'args' => array( 'property' => 'price' ) ),
+						),
+					),
+				),
+			)
+		);
+		wp_set_current_user( self::$author_id );
+		$data = $this->request( array( 'name' => 'test/prices' ) )->get_data();
+		unregister_block_bindings_source( 'test/prices' );
+
+		$this->assertNull( $data['value'] );
+		$this->assertEquals(
+			array(
+				(object) array(
+					'size'  => 'Small',
+					'price' => null,
+				),
+			),
+			$data['items']
+		);
+	}
 }
