@@ -109,7 +109,7 @@ function readBlock( file ) {
 		controls: editorControls && resolve( 'editorControls', editorControls ),
 		icon: icon?.startsWith( 'file:' ) ? resolve( 'icon', icon ) : icon,
 		isInEditor,
-		settings: { template, replaceEdit },
+		settings: { template, replaceEdit, splitting: supports?.splitting },
 	};
 }
 

@@ -585,13 +585,50 @@ test.describe( 'React on the server', () => {
 
 		// An empty block goes away.
 		await editor.setContent( '' );
-		await editor.insertBlock( { name: 'react-core/button' } );
+		await editor.insertBlock( { name: 'react-core/buttons' } );
 		await editor.canvas.getByRole( 'textbox', { name: 'Add text…' } ).click();
 		await page.keyboard.type( 'A' );
 		await page.keyboard.press( 'Backspace' );
 		expect( await editor.getBlocks() ).toHaveLength( 1 );
 		await page.keyboard.press( 'Backspace' );
 		await expect.poll( editor.getBlocks ).toEqual( [] );
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'has the keys of the buttons block in a group of buttons', async ( { admin, editor, page } ) => {
+		const errors = watchErrors( page );
+		await admin.createNewPost( { title: 'Buttons' } );
+		await editor.insertBlock( { name: 'react-core/buttons', innerBlocks: [ { name: 'react-core/button', attributes: { text: 'Sign up', backgroundColor: 'black', link: { url: 'https://example.org' } } } ] } );
+		const button = ( text, attributes ) => ( { name: 'react-core/button', attributes: { text, backgroundColor: 'black', ...attributes } } );
+		const group = ( ...innerBlocks ) => ( { name: 'react-core/buttons', innerBlocks } );
+		await editor.canvas.getByRole( 'textbox', { name: 'Add text…' } ).click();
+		await page.keyboard.press( 'End' );
+
+		// Another button looks the same, but does not have the same link.
+		await page.keyboard.press( 'Enter' );
+		await page.keyboard.type( 'All dates' );
+		await expect.poll( editor.getBlocks ).toMatchObject( [ group( button( 'Sign up' ), button( 'All dates' ) ) ] );
+		expect( ( await editor.getBlocks() )[ 0 ].innerBlocks[ 1 ].attributes.link ).toBeUndefined();
+		// Enter in the middle makes two, and Backspace puts them together again.
+		await page.keyboard.press( 'ArrowLeft' );
+		await page.keyboard.press( 'Enter' );
+		await expect.poll( editor.getBlocks ).toMatchObject( [ group( button( 'Sign up' ), button( 'All date' ), button( 's' ) ) ] );
+		await page.keyboard.press( 'Backspace' );
+		await expect.poll( editor.getBlocks ).toMatchObject( [ group( button( 'Sign up' ), button( 'All dates' ) ) ] );
+		// The arrows go from one to the next.
+		await page.keyboard.press( 'End' );
+		await page.keyboard.press( 'Enter' );
+		await page.keyboard.press( 'ArrowLeft' );
+		await page.keyboard.type( '!' );
+		await page.keyboard.press( 'ArrowRight' );
+		// Enter in an empty one goes on after the group.
+		await page.keyboard.press( 'Enter' );
+		await page.keyboard.type( 'After' );
+		await expect.poll( editor.getBlocks ).toMatchObject( [ group( button( 'Sign up' ), button( 'All dates!' ) ), { name: 'core/paragraph', attributes: { content: 'After' } } ] );
+
+		const id = await editor.publishPost();
+		await page.goto( `/?p=${ id }` );
+		await expect( page.locator( '.wp-block-react-core-buttons > .wp-block-button' ) ).toHaveText( [ 'Sign up', 'All dates!' ] );
 		expect( errors ).toEqual( [] );
 	} );
 
@@ -749,7 +786,7 @@ test.describe( 'React on the server', () => {
 			block( 'react-demo/clip', { video: { url: '/wall.mp4' }, audio: { url: '/wall.mp3' } } ),
 			block( 'react-demo/agenda', { items } ),
 			block( 'react-demo/posts', { title: 'Posts', query: { perPage: 1 } } ),
-			block( 'react-core/button', { text: 'Button', link } ),
+			block( 'react-core/buttons', {}, block( 'react-core/button', { text: 'Button', link } ) ),
 			block( 'react-core/image', { image: { url: '/wall.jpg' }, caption: 'Wall' } ),
 			block( 'react-core/cover', { image: { url: '/wall.jpg' } }, paragraph ),
 			block( 'react-core/quote', { citation: 'Someone' }, paragraph ),

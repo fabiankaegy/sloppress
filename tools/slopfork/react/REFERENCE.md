@@ -83,12 +83,13 @@ To replace what a block of someone else looks like on the site, a `block.json` w
 ```
 
 - **Attributes:** `RichText`, `Icon` and `DateTime` are a `string`, `Repeat` is an `array`, and the others are an `object`, such as `"photo": { "type": "object" }`. The build tells if one has another type. Other props are for the element, such as `controls` of a video.
-- **Nothing to show:** Without a file or a text, there is no element on the site. The same goes for a `Link` that only has a `RichText`, if that is empty.
+- **Nothing to show:** Without a file or a text, there is no element on the site. The same goes for a `Link` that only has a `RichText`, if that is empty. To leave out even more, check for `setAttributes`, which only the editor has: `if ( ! attributes.text && ! setAttributes ) { return null; }`.
 - **More than one:** Give each a `label`, such as `label="Before"`, so that people know which one a control is for.
 - **Images:** `size` is the size to use, by default `large`. With `alt`, the component decides about the alternative text, and there is no control for it. As in all blocks, images have a `width` and a `height`, so they need `height: auto` in your CSS. If a client component only adds an image later in the browser, it has no `srcset`. `focalPoint` lets people choose the part that is always visible, and `placeholder={ false }` hides the placeholder if there is no image.
 - **Images that people can resize:** `<Image attribute="photo" resizable { ...innerProps } />` has handles. They change the same width as the field in the sidebar, so the block needs `"supports": { "dimensions": { "width": true, "__experimentalSkipSerialization": true } }`, which puts the width into `innerProps`. It does not work for images in lists.
 - **Links:** Without a URL, an `optional` link is only its content. If the only text in a link is empty, it gets the title of the page that people choose.
 - **Keyboard:** Enter at the end of a text goes to the next text or inner block, and after the last one it adds a block. Shift+Enter adds a line, unless the text has `disableLineBreaks`. Backspace in an empty block removes it. Lists have [their own keys](#lists).
+- **Blocks with one text, such as buttons:** With `"supports": { "splitting": true }`, Enter adds another block of the same kind or divides the text, and Backspace joins two of them. In a group that only has such blocks (`allowedBlocks`), Enter in an empty one goes on after the group. It needs only one attribute with text.
 - **Titles that open something:** A click on a text in a `<summary>`, or in a button with `aria-expanded`, opens what belongs to it, but does not close it, so that people can place the cursor.
 - **Icons:** `size` is 24 by default. An icon with an `aria-label` is an image for screen readers, and all others are hidden from them.
 - **Dates:** `format` is one of PHP, by default that of the site.
