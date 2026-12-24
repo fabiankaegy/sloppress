@@ -5,6 +5,8 @@
  * same, so what plugins do with them keeps working. All of this is only for the toolbar of
  * large screens, because the one for phones hides most items.
  *
+ * It also marks the picture of the user when it does not load, so that the styles can replace it.
+ *
  * It runs before `admin-bar.js`, which then opens the menu like any other one.
  *
  * @output wp-includes/js/admin-bar-more.js
@@ -24,6 +26,15 @@
 	if ( ! bar || ! toolbar || ! start ) {
 		return;
 	}
+
+	const markMissing = ( image ) => image.setAttribute( 'data-is-missing', '' );
+	bar.querySelectorAll( 'img' ).forEach( ( image ) => {
+		if ( image.complete && ! image.naturalWidth && image.currentSrc ) {
+			markMissing( image );
+		}
+	} );
+	// This event does not bubble.
+	bar.addEventListener( 'error', ( event ) => 'IMG' === event.target.tagName && markMissing( event.target ), true );
 
 	const template = document.createElement( 'template' );
 	template.innerHTML =

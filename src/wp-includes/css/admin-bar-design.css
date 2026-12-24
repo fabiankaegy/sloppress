@@ -792,3 +792,9 @@ body {
 		margin-inline-start: 0;
 	}
 }
+
+/* A picture of the user that does not load. */
+#wpadminbar > #wp-toolbar img[data-is-missing] {
+	background: none;
+	content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23a7aaad'%3E%3Cpath d='M12 5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM5 19v-1a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v1Z'/%3E%3C/svg%3E");
+}
