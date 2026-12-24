@@ -108,7 +108,10 @@ function wp_use_admin_app_post_list( $post_type, $wp_list_table ) {
 	 * the list table, or took out the title column. WooCommerce does the latter for
 	 * products, whose filters, order and quick edit only work with its own columns.
 	 */
-	if ( 'WP_Posts_List_Table' !== get_class( $wp_list_table ) || ! isset( get_column_headers( get_current_screen() )['title'] ) ) {
+	$screen_id = get_current_screen()->id;
+	/** This filter is documented in wp-admin/includes/screen.php */
+	$columns = apply_filters( "manage_{$screen_id}_columns", array() );
+	if ( 'WP_Posts_List_Table' !== get_class( $wp_list_table ) || ! isset( $columns['title'] ) ) {
 		return false;
 	}
 
