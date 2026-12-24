@@ -578,3 +578,187 @@
 	align-items: end;
 	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
 }
+
+/* Templates. */
+
+.admin-app__template-preview {
+	display: block;
+	position: relative;
+	width: 100%;
+	height: 100%;
+	overflow: hidden;
+	background: #fff;
+	container-type: size;
+}
+
+/* All cards of a row have about the same height. The table has the complete text. */
+.dataviews-view-grid__card .admin-app__template-description {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+}
+
+/* The angle turns the two widths into a number. */
+.admin-app__template-preview iframe {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	width: var(--width, 1200px);
+	height: calc(var(--width, 1200px) * tan(atan2(100cqh, 100cqw)));
+	border: 0;
+	pointer-events: none;
+	transform: scale(tan(atan2(100cqw, var(--width, 1200px))));
+	transform-origin: 0 0;
+}
+
+[dir="rtl"] .admin-app__template-preview iframe {
+	transform-origin: 100% 0;
+}
+
+/* The cards have about the same height until the previews are there. */
+.admin-app__first-grid .is-masonry {
+	grid-auto-rows: auto;
+	row-gap: var(--wpds-dimension-gap-xl);
+}
+
+.dataviews-no-results:has(> .admin-app__first-grid) {
+	display: block;
+	padding: 0;
+}
+
+.admin-app__template-search {
+	transition: opacity 0.1s;
+}
+
+/* The styles. */
+
+.admin-app__styles-controls {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+}
+
+/* So that the controls start where the title of the screen does. */
+.admin-app__styles-controls.is-section {
+	padding-inline: var(--wpds-dimension-padding-sm);
+}
+
+/* The controls expect this from their parent. */
+.admin-app__styles-controls * {
+	box-sizing: border-box;
+}
+
+/* The menu next to a title is too narrow for its button. */
+.admin-app__styles-controls .components-flex-item:has(> .components-spacer > button[aria-haspopup="menu"]) {
+	flex: none;
+}
+
+.admin-app__styles-controls nav {
+	display: grid;
+	gap: var(--wpds-dimension-gap-lg);
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-md);
+}
+
+.admin-app__styles-controls .admin-app__styles-section {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: center;
+}
+
+.admin-app__styles-section svg {
+	flex: none;
+	fill: currentcolor;
+}
+
+.admin-app__styles-section > span:first-of-type {
+	flex: 1;
+}
+
+.admin-app__styles-section > svg:last-child,
+.admin-app__styles-count {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+.admin-app__styles-count {
+	font-variant-numeric: tabular-nums;
+}
+
+.admin-app__styles-loading {
+	display: grid;
+	height: 100%;
+	place-items: center;
+}
+
+/* These controls are higher than a title, and the headers of both panels have the same height. */
+.admin-app__preview-actions {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+	margin-block: -2px;
+}
+
+/* A page of the site in a panel. */
+
+.admin-app__canvas {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+	overflow: hidden;
+	background: var(--wpds-color-background-surface-neutral-weak);
+	container-type: size;
+}
+
+/* The page is as wide as on a computer. The angle turns the two widths into a number. */
+.admin-app__canvas > iframe {
+	--width: max(100cqw, 1280px);
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	width: var(--width);
+	height: calc(var(--width) * tan(atan2(100cqh, 100cqw)));
+	border: 0;
+	background: #fff;
+	transform: scale(tan(atan2(100cqw, var(--width))));
+	transform-origin: 0 0;
+}
+
+[dir="rtl"] .admin-app__canvas > iframe {
+	transform-origin: 100% 0;
+}
+
+.admin-app__canvas[data-device="tablet"] > * {
+	--width: min(100cqw, 782px);
+}
+
+.admin-app__canvas[data-device="mobile"] > * {
+	--width: min(100cqw, 390px);
+}
+
+.admin-app__canvas:is([data-device="tablet"], [data-device="mobile"]) > iframe {
+	inset-inline-start: calc((100cqw - var(--width)) / 2);
+	height: 100%;
+	transform: none;
+}
+
+.admin-app__style-book {
+	--width: 100cqw;
+	display: grid;
+	position: absolute;
+	inset-block: 0;
+	inset-inline: calc((100cqw - var(--width)) / 2);
+	background: #fff;
+}
+
+.admin-app__style-book > svg {
+	place-self: center;
+}
+
+@container admin-app-surface (width < 820px) {
+	.admin-app__devices {
+		display: none;
+	}
+
+	.admin-app__canvas > iframe {
+		--width: 100cqw;
+	}
+}

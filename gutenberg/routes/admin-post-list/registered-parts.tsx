@@ -3,7 +3,12 @@ import { useEvent } from '@wordpress/compose';
 import type { Action, Field, RenderModalProps } from '@wordpress/dataviews';
 import { Component, useEffect, useMemo, useState } from '@wordpress/element';
 import type { ComponentType, ReactNode } from 'react';
-import type { Item, ListField, PostRecord, Screen } from './types';
+import type { ListField, PostRecord, Screen } from './types';
+
+/** A row of a list, with the item as the REST API has it. */
+interface Item {
+	record: PostRecord | null;
+}
 
 /**
  * The JavaScript of a field or an action, which the script module of a plugin has
@@ -162,12 +167,12 @@ function isEligible( parts: Parts, { record }: Item ) {
  * @param options.onMessage Gets the messages that plugins show.
  * @return What the list and its header get from plugins.
  */
-export function useRegisteredParts( {
+export function useRegisteredParts< T extends Item >( {
 	screen,
 	onChange: onChangeProp,
 	onMessage: onMessageProp,
 }: {
-	screen: Screen;
+	screen: Pick< Screen, 'fields' | 'pluginActions' >;
 	onChange: () => void;
 	onMessage: ( message: string ) => void;
 } ) {
@@ -208,7 +213,7 @@ export function useRegisteredParts( {
 		() =>
 			fields
 				.filter( ( { registered } ) => registered )
-				.map( ( config ): Field< Item > => ( {
+				.map( ( config ): Field< T > => ( {
 					id: config.id,
 					render: ( { item } ) => (
 						<CellBoundary>
@@ -224,7 +229,7 @@ export function useRegisteredParts( {
 	);
 
 	const listActions = useMemo( () => {
-		const run = async ( action: Parts, items: Item[] ) => {
+		const run = async ( action: Parts, items: T[] ) => {
 			try {
 				await action.callback( getRecords( items ), {
 					registry: getRegistry(),
@@ -236,7 +241,7 @@ export function useRegisteredParts( {
 			}
 			onChange();
 		};
-		return pluginActions.flatMap( ( config ): Action< Item >[] => {
+		return pluginActions.flatMap( ( config ): Action< T >[] => {
 			const { modules: _, context, ...definition } = config;
 			const part = parts?.[ config.id ];
 			if (
@@ -254,9 +259,9 @@ export function useRegisteredParts( {
 				id: config.id,
 				label:
 					typeof label === 'function'
-						? ( items: Item[] ) => label( getRecords( items ) )
+						? ( items: T[] ) => label( getRecords( items ) )
 						: label,
-				isEligible: ( item: Item ) => isEligible( part, item ),
+				isEligible: ( item: T ) => isEligible( part, item ),
 			};
 			return [
 				RenderModal
@@ -264,7 +269,7 @@ export function useRegisteredParts( {
 							...base,
 							modalHeader:
 								typeof action.modalHeader === 'function'
-									? ( items: Item[] ) =>
+									? ( items: T[] ) =>
 											action.modalHeader(
 												getRecords( items )
 											)
@@ -272,7 +277,7 @@ export function useRegisteredParts( {
 							RenderModal: ( {
 								items,
 								closeModal,
-							}: RenderModalProps< Item > ) => (
+							}: RenderModalProps< T > ) => (
 								<RenderModal
 									items={ getRecords( items ) }
 									closeModal={ closeModal }
@@ -282,9 +287,9 @@ export function useRegisteredParts( {
 						}
 					: {
 							...base,
-							callback: ( items: Item[] ) => run( part, items ),
+							callback: ( items: T[] ) => run( part, items ),
 						},
-			] as Action< Item >[];
+			] as Action< T >[];
 		} );
 	}, [ pluginActions, parts, onChange ] );
 

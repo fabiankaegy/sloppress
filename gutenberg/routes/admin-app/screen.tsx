@@ -52,11 +52,16 @@ export interface HeaderAction {
 	id: string;
 	label: string;
 	isPrimary?: boolean;
-	/** Whether it is the main button, for a panel. It only shows when that panel has no room. */
+	/** Whether it is for a panel. It only shows when that panel has no room. */
 	opensPanel?: boolean;
-	/** Whether it is the main button of the screen, which has a plus. */
-	variant?: 'primary';
-	/** Another icon. */
+	/**
+	 * `primary` is for the main button of a screen, such as the one that saves. A button for a panel
+	 * is the one that adds something, with a plus, unless this is `secondary`.
+	 */
+	variant?: 'primary' | 'secondary';
+	/** Whether it adds something. */
+	hasPlus?: boolean;
+	/** Another icon than the plus. */
 	icon?: ReactElement;
 	/** For a button that turns something on and off. It only shows its icon. */
 	isPressed?: boolean;
@@ -321,13 +326,17 @@ export function AdminScreen( {
 												isPrimary || opensPanel
 										)
 										.map( ( action ) => {
-											const { isPressed, opensPanel } =
-												action;
+											const {
+												hasPlus,
+												isPressed,
+												opensPanel,
+											} = action;
 											const isToggle =
 												isPressed !== undefined;
-											const isMain =
-												opensPanel ||
-												action.variant === 'primary';
+											const isPlus =
+												hasPlus ||
+												( opensPanel &&
+													! action.variant );
 											return (
 												<WCButton
 													key={ action.id }
@@ -337,13 +346,14 @@ export function AdminScreen( {
 															: undefined
 													}
 													variant={
-														isMain
+														action.variant ??
+														( opensPanel
 															? 'primary'
-															: 'secondary'
+															: 'secondary' )
 													}
 													icon={
 														action.icon ??
-														( isMain
+														( isPlus
 															? plus
 															: undefined )
 													}

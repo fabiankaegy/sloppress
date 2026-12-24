@@ -9,7 +9,7 @@ import type { Screen } from './types';
  * @param counts      The number of items by the name of the tab, with changes that the server has not made yet.
  */
 export function getNavigation(
-	{ tabs }: Screen,
+	{ tabs }: Pick< Screen, 'tabs' >,
 	counts?: Record< string, number | null | undefined >
 ) {
 	return tabs.length > 1

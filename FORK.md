@@ -655,6 +655,21 @@ The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays th
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminAppPages.php`, `tests/phpunit/tests/admin/wpAdminAppInventory.php` and `tests/e2e/specs/admin-app-example.test.js`.
 
+### Screens instead of the Site Editor
+
+**Intent:** There is no separate Site Editor. Its parts are ordinary screens in the menu, and there is one block editor, that of posts. `tools/slopfork/site-screens.md` has the plan: every address, feature and hook of the Site Editor, and where it goes. What is done:
+
+- **The editor for templates and template parts.** Most templates are files, so `post.php?post_type=wp_template&template=theme//slug&action=edit` has their ID and not the number of a post. This address does not change when someone saves or resets the template. The number leads to it. A template has no autosaves, locks or meta boxes, as in the Site Editor.
+- **Plugins:** The name of the editor context is still `core/edit-site`, and the hook `load-site-editor.php` still runs. `site-editor-compat.tsx` has a small version of the store `core/edit-site` and of the components in `wp.editSite`, with notices. The script `wp-edit-site` leads to it.
+- **Templates, with the tab Template parts,** are at `themes.php?page=templates`. All of them are in the data of the screen, because a site only has a few dozen, so a search or a filter needs no request. Changes go through the REST API in PHP, so its checks and hooks stay. A classic theme only has the template parts, when it supports them.
+- **Previews of templates** are the site with one template and real content, in a frame without scripts. So the list needs no code of the editor.
+- **Styles** are at `themes.php?page=styles`, with the sections of the Site Editor next to the site. PHP renders the list of sections, and the controls are those of the Site Editor. The scripts of the editor load after that. A classic theme has the Style Book, when it has editor styles or a `theme.json`. "Live Preview" of a block theme opens this screen too, and "Activate" also saves the changes.
+- **The preview of the styles** is the page that visitors see, in a frame, with one stylesheet for all global styles. A change replaces that stylesheet, so links in the preview work and the content is real. The CSS from JavaScript has to be the same as the one from PHP. The scripts of the site run in it, as when the same person visits the site. The `sandbox` only stops dialogs, forms, new windows and leaving the admin. It is no protection from these scripts, because they are on the same origin.
+
+`src/wp-admin/edit-form-template.php` opens a template, with a few branches for `$edited_block_template` in `edit-form-blocks.php`. In `gutenberg/packages/edit-post/src/`, `utils/post-urls.ts` has the addresses. `src/wp-admin/includes/admin-app-templates.php` has the list of templates and `gutenberg/routes/admin-screen/templates/` its component. `src/wp-includes/block-template-preview.php` has the previews. `src/wp-admin/includes/admin-app-styles.php` has the styles, `src/wp-includes/styles-preview.php` their preview, `gutenberg/routes/admin-screen/styles/` the component, and `gutenberg/packages/editor/src/components/styles-screen/` the controls and what puts the CSS in the frame. `first-grid.tsx` has cards for the first HTML, because the grid of `DataViews` has none before it knows its width. Delete it when that changes.
+
+**Tests:** `tests/phpunit/tests/admin/editFormTemplate.php`, `tests/phpunit/tests/admin/wpAdminAppTemplates.php`, `tests/phpunit/tests/admin/wpAdminAppStyles.php`, `tests/e2e/specs/template-editor.test.js`, `tests/e2e/specs/admin-app-templates.test.js`, `tests/e2e/specs/admin-app-styles.test.js`, `styles-preview.jsdom.test.ts` in `gutenberg/routes/admin-screen/test/`, `styles-screen/test/` in the package `editor`, and `edit-post/src/components/browser-url/test/`.
+
 ### Admin design
 
 **Intent:** The toolbar, the admin menu and the backdrop of a screen are one frame in one color, and the screen is a sheet on it. Titles are large, labels are quiet, and the views of a list are tabs. The toolbar has the same design on the site. The menu and the toolbar keep their size.
@@ -672,7 +687,6 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminDesign.php` and `tests/e2e/specs/admin-app-panels.test.js`.
 
-<<<<<<< HEAD
 ### Selecting is a state of a list
 
 **Intent:** People who select the first item of a list usually want to select more. From then on, a click anywhere on an item selects it, and the actions for all of them are in the place of the column headers. Nothing moves when this starts or ends.
@@ -691,7 +705,7 @@ A layout where a click already selects, such as "List" and the pickers, stays as
 **Files:** in `gutenberg/packages/dataviews/src/components/`: `dataviews-layouts/utils/` (`use-selection-props.ts`, `use-leave-selection.ts`), `dataviews-bulk-actions/`, and `table/` and `grid/` in `dataviews-layouts/`. The color of a selected card is in `src/wp-admin/css/admin-design.css`.
 
 **Tests:** `gutenberg/packages/dataviews/src/dataviews/test/bulk-selection.browser.test.tsx` and `tests/e2e/specs/admin-app-selecting.test.js`.
-=======
+
 ### Admin app: how screens move
 
 **Intent:** Someone who changes the screen sees where they went, and never waits for it. The frame, the menu and the toolbar hold still. The content of the next screen fades in, or it comes in with a small step when it is part of the last one, such as the form of a term, and leaves the other way. Two texts are never readable at the same time.
@@ -727,7 +741,6 @@ A layout where a click already selects, such as "List" and the pickers, stays as
 **When syncing:** The movement uses the class names of `interface-skeleton`. When `edit-form-blocks.php` gets something else that changes the post when it opens, leave it out in a frame.
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminAppEditor.php` and `tests/e2e/specs/admin-app-editor.test.js`. Also try it in Firefox and Safari, where the editor is not isolated.
->>>>>>> origin/feature/admin-preview-editor
 
 ### DataViews and DataForm only render what changed
 

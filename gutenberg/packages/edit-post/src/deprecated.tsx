@@ -13,11 +13,12 @@ import {
 import { getPath } from '@wordpress/url';
 import deprecated from '@wordpress/deprecated';
 import { unlock } from './lock-unlock';
+import { isSiteEditorPostType } from './utils/is-site-editor-post-type';
 const { PluginPostExcerpt } = unlock( editorPrivateApis );
 
-const isSiteEditor = getPath( window.location.href )?.includes(
-	'site-editor.php'
-);
+const isSiteEditor =
+	isSiteEditorPostType ||
+	getPath( window.location.href )?.includes( 'site-editor.php' );
 
 const deprecateSlot = ( name: string ) => {
 	deprecated( `wp.editPost.${ name }`, {

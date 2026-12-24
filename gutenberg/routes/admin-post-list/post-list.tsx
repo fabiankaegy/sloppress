@@ -193,7 +193,7 @@ export function PostList( {
 		save( changes ?? null );
 	};
 
-	const plugins = useRegisteredParts( {
+	const plugins = useRegisteredParts< Item >( {
 		screen,
 		onChange: () => {
 			setSelection( [] );
