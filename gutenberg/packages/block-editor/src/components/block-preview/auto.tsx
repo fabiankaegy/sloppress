@@ -1,6 +1,6 @@
 import { useResizeObserver, useRefEffect } from '@wordpress/compose';
 import { useSelect } from '@wordpress/data';
-import { memo, useMemo } from '@wordpress/element';
+import { memo, useEffect, useMemo } from '@wordpress/element';
 import { Disabled } from '@wordpress/components';
 import BlockList from '../block-list';
 import Iframe from '../iframe';
@@ -21,6 +21,7 @@ function ScaledBlockPreview( {
 	minHeight,
 	maxHeight = MAX_HEIGHT,
 	additionalStyles = EMPTY_ADDITIONAL_STYLES,
+	onResize,
 }: ScaledBlockPreviewProps ) {
 	if ( ! viewportWidth ) {
 		viewportWidth = containerWidth;
@@ -53,6 +54,13 @@ function ScaledBlockPreview( {
 
 		return styles;
 	}, [ styles, additionalStyles ] );
+
+	const contentRatio = ( contentHeight ?? 0 ) / viewportWidth;
+	useEffect( () => {
+		if ( contentRatio ) {
+			onResize?.( contentRatio );
+		}
+	}, [ contentRatio, onResize ] );
 
 	const scale = containerWidth / viewportWidth;
 	const aspectRatio = contentHeight

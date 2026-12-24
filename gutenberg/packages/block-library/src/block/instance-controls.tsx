@@ -64,7 +64,7 @@ type Color = { slug: string; color: string };
  *
  * @return The color of each choice, or nothing if they are not about colors.
  */
-function useChoiceColors( { choices, isColor }: PatternOption ) {
+export function useChoiceColors( { choices, isColor }: PatternOption ) {
 	const palettes = useSettings(
 		'color.palette.custom',
 		'color.palette.theme',
@@ -216,6 +216,55 @@ export function OptionControl( {
 	);
 }
 
+/**
+ * Returns the options of an instance: the ones of the pattern, and the ones that its slots
+ * set for the patterns in them.
+ *
+ * @param patternBlocks Blocks of the pattern.
+ * @param slots         Blocks that the instance has in its slots.
+ *
+ * @return The options.
+ */
+export function useInstanceOptions(
+	patternBlocks: Block[],
+	slots?: BlockAttributes[ 'slots' ]
+) {
+	const optionPresets = useSelect(
+		( select ) =>
+			getOptionPresets( select( blockEditorStore ).getSettings() ),
+		[]
+	);
+	const sharingSlots = useMemo(
+		() => getSharingSlots( patternBlocks, parseSlots( slots ) ),
+		[ patternBlocks, slots ]
+	);
+	const refs = useMemo(
+		() => [ ...new Set( sharingSlots.flatMap( ( slot ) => slot.refs ) ) ],
+		[ sharingSlots ]
+	);
+	const records = useSelect(
+		( select ) => refs.map( ( ref ) => getPatternRecord( select, ref ) ),
+		[ refs ]
+	);
+	return useMemo(
+		() =>
+			addSharedOptions(
+				getPatternOptions( patternBlocks ),
+				sharingSlots,
+				new Map(
+					refs.map( ( ref, index ) => [
+						ref,
+						expandPatternPresets(
+							getRecordBlocks( records[ index ] ),
+							optionPresets
+						),
+					] )
+				)
+			),
+		[ patternBlocks, sharingSlots, refs, records, optionPresets ]
+	);
+}
+
 interface ControlsProps {
 	clientId: string;
 	/** Blocks of the pattern. */
@@ -237,48 +286,17 @@ function Controls( {
 	const { selectBlock, updateBlockAttributes } =
 		useDispatch( blockEditorStore );
 	const dropdownMenuProps = useToolsPanelDropdownMenuProps();
-	const { parentSlotName, sharedOptions, optionPresets } = useSelect(
+	const { parentSlotName, sharedOptions } = useSelect(
 		( select ) => {
 			const parentSlot = getParentSlot( select, clientId );
 			return {
-				optionPresets: getOptionPresets(
-					select( blockEditorStore ).getSettings()
-				),
 				parentSlotName: parentSlot?.name,
 				sharedOptions: parentSlot?.sharedOptions,
 			};
 		},
 		[ clientId ]
 	);
-	const sharingSlots = useMemo(
-		() => getSharingSlots( patternBlocks, parseSlots( slots ) ),
-		[ patternBlocks, slots ]
-	);
-	const refs = useMemo(
-		() => [ ...new Set( sharingSlots.flatMap( ( slot ) => slot.refs ) ) ],
-		[ sharingSlots ]
-	);
-	const records = useSelect(
-		( select ) => refs.map( ( ref ) => getPatternRecord( select, ref ) ),
-		[ refs ]
-	);
-	const options = useMemo(
-		() =>
-			addSharedOptions(
-				getPatternOptions( patternBlocks ),
-				sharingSlots,
-				new Map(
-					refs.map( ( ref, index ) => [
-						ref,
-						expandPatternPresets(
-							getRecordBlocks( records[ index ] ),
-							optionPresets
-						),
-					] )
-				)
-			),
-		[ patternBlocks, sharingSlots, refs, records, optionPresets ]
-	);
+	const options = useInstanceOptions( patternBlocks, slots );
 	const lostContent = useMemo(
 		() => getLostContent( patternBlocks, blocks, { content, slots } ),
 		[ patternBlocks, blocks, content, slots ]

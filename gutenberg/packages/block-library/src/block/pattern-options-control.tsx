@@ -1,22 +1,43 @@
-import { useSettings } from '@wordpress/block-editor';
-import { parse, store as blocksStore } from '@wordpress/blocks';
+import {
+	privateApis as blockEditorPrivateApis,
+	store as blockEditorStore,
+} from '@wordpress/block-editor';
+import { store as blocksStore } from '@wordpress/blocks';
 import type { Block } from '@wordpress/blocks';
 import { store as coreStore } from '@wordpress/core-data';
 import { useSelect } from '@wordpress/data';
 import { useMemo } from '@wordpress/element';
 import type { ReactNode } from 'react';
-import { __, sprintf } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
+import { privateApis as patternsPrivateApis } from '@wordpress/patterns';
 import { Stack, Text, Tooltip } from '@wordpress/ui';
-import { getOptionValue, getPatternOptions } from './instance';
-import { OptionControl } from './instance-controls';
-import type { PatternOption } from './instance';
+import { getOptionValue } from './instance';
+import {
+	OptionControl,
+	useChoiceColors,
+	useInstanceOptions,
+} from './instance-controls';
+import { unlock } from '../lock-unlock';
+import type { PatternOption, Slot as SlotDefinition } from './instance';
+
+const { getSlotDefinition } = unlock( blockEditorPrivateApis ) as {
+	getSlotDefinition: (
+		metadata: unknown
+	) => { name: string; slot: SlotDefinition } | undefined;
+};
+const {
+	expandPatternPresets,
+	getOptionPresets,
+	getPatternRecord,
+	getRecordBlocks,
+} = unlock( patternsPrivateApis );
 
 type Values = Record< string, string >;
 
-interface Slot {
+interface Slot extends SlotDefinition {
 	name: string;
-	allowedBlocks?: string[];
-	allowedPatterns?: string[];
+	/** The first block that the pattern has in the slot. */
+	item?: Block;
 }
 
 interface PatternOptionsControlProps {
@@ -34,36 +55,27 @@ interface PatternOptionsControlProps {
  *
  * @param blocks Blocks of the pattern.
  */
-export function getSlotDetails( blocks: Block[] ): Slot[] {
+function getSlotDetails( blocks: Block[] ): Slot[] {
 	return blocks.flatMap( ( { attributes, innerBlocks } ) => {
-		const { name, slot } = ( attributes.metadata ?? {} ) as {
-			name?: string;
-			slot?: true | Omit< Slot, 'name' >;
-		};
-		return name && slot
-			? [ { name, ...( slot === true ? {} : slot ) } ]
+		const definition = getSlotDefinition( attributes.metadata );
+		return definition
+			? [
+					{
+						...definition.slot,
+						name: definition.name,
+						item: innerBlocks[ 0 ],
+					},
+				]
 			: getSlotDetails( innerBlocks );
 	} );
 }
 
-function useSourceBlocks( ref: number | string, isKnown: boolean ) {
-	const content = useSelect(
-		( select ) => {
-			if ( isKnown ) {
-				return;
-			}
-			// The same request as the block makes for its preview.
-			const record = select( coreStore ).getEntityRecord(
-				'postType',
-				'wp_block',
-				ref,
-				{ context: 'view' }
-			) as { content?: { raw?: string } } | undefined;
-			return record?.content?.raw;
-		},
+function useSourceBlocks( ref: number | string, isKnown: boolean ): Block[] {
+	const record = useSelect(
+		( select ) => ( isKnown ? undefined : getPatternRecord( select, ref ) ),
 		[ ref, isKnown ]
 	);
-	return useMemo( () => ( content ? parse( content ) : [] ), [ content ] );
+	return useMemo( () => getRecordBlocks( record ), [ record ] );
 }
 
 function Swatches( {
@@ -77,18 +89,8 @@ function Swatches( {
 	onChange: ( value: string ) => void;
 	tabIndex?: number;
 } ) {
-	const palettes = useSettings(
-		'color.palette.custom',
-		'color.palette.theme',
-		'color.palette.default'
-	) as Array< Array< { slug: string; color: string } > | undefined >;
-	const colors = option.choices.map(
-		( { color } ) =>
-			palettes
-				.flatMap( ( palette ) => palette ?? [] )
-				.find( ( { slug } ) => slug === color )?.color
-	);
-	if ( ! colors.every( ( color ) => color ) ) {
+	const colors = useChoiceColors( option );
+	if ( ! colors ) {
 		return null;
 	}
 	return (
@@ -120,31 +122,64 @@ function Swatches( {
 }
 
 function SlotDetails( { slot }: { slot: Slot } ) {
-	const { name, allowedBlocks, allowedPatterns } = slot;
 	const accepted = useSelect(
 		( select ) => {
-			const patterns: Array< { name: string; title: string } > =
-				allowedPatterns?.length
-					? ( select( coreStore ).getBlockPatterns() ?? [] )
-					: [];
-			return [
-				...( allowedPatterns ?? [] ).map(
-					( slug ) =>
-						patterns.find( ( pattern ) => pattern.name === slug )
-							?.title ?? slug
+			const { getBlockType } = select( blocksStore );
+			const getPatternTitle = ( name: string ) =>
+				unlock( select( blockEditorStore ) )
+					.getAllPatterns()
+					.find(
+						( pattern: { name: string } ) => pattern.name === name
+					)?.title ?? name;
+			const {
+				type,
+				allowedPatterns = [],
+				allowedPatternCategories = [],
+				allowedBlocks = [],
+				item,
+			} = slot;
+			const names = [
+				...allowedPatterns.map( getPatternTitle ),
+				...allowedPatternCategories.map( ( name ) => {
+					const categories: Array< { name: string; label: string } > =
+						select( coreStore ).getBlockPatternCategories() ?? [];
+					return sprintf(
+						/* translators: %s: Name of a pattern category. */
+						__( 'patterns in “%s”' ),
+						categories.find(
+							( category ) => category.name === name
+						)?.label ?? name
+					);
+				} ),
+				...allowedBlocks.map(
+					( name ) => getBlockType( name )?.title ?? name
 				),
-				...( allowedBlocks ?? [] ).map(
-					( type ) =>
-						select( blocksStore ).getBlockType( type )?.title ??
-						type
-				),
-			].join( ', ' );
+			];
+			// Without a list, more of the same can be added.
+			if ( ! names.length && type === 'repeat' && item ) {
+				const { ref, metadata } = item.attributes as {
+					ref?: number | string;
+					metadata?: { name?: string };
+				};
+				names.push(
+					ref
+						? getPatternTitle(
+								typeof ref === 'number'
+									? `core/block/${ ref }`
+									: ref
+							)
+						: ( metadata?.name ??
+								getBlockType( item.name )?.title ??
+								item.name )
+				);
+			}
+			return names.join( ', ' );
 		},
-		[ allowedBlocks, allowedPatterns ]
+		[ slot ]
 	);
 	return (
 		<li>
-			<strong>{ name }</strong>
+			<strong>{ slot.name }</strong>
 			<br />
 			{ accepted
 				? sprintf(
@@ -153,6 +188,16 @@ function SlotDetails( { slot }: { slot: Slot } ) {
 						accepted
 					)
 				: __( 'Takes any block.' ) }
+			{ slot.type === 'repeat' && slot.max !== undefined && (
+				<>
+					{ ' ' }
+					{ sprintf(
+						/* translators: %d: Number of items. */
+						_n( 'Up to %d item.', 'Up to %d items.', slot.max ),
+						slot.max
+					) }
+				</>
+			) }
 		</li>
 	);
 }
@@ -180,11 +225,17 @@ export function PatternOptionsControl( {
 	children,
 }: PatternOptionsControlProps ) {
 	const loadedBlocks = useSourceBlocks( patternRef, !! blocks );
-	const patternBlocks = blocks ?? loadedBlocks;
-	const options = useMemo(
-		() => getPatternOptions( patternBlocks ),
-		[ patternBlocks ]
+	const optionPresets = useSelect(
+		( select ) =>
+			getOptionPresets( select( blockEditorStore ).getSettings() ),
+		[]
 	);
+	const sourceBlocks = blocks ?? loadedBlocks;
+	const patternBlocks = useMemo(
+		() => expandPatternPresets( sourceBlocks, optionPresets ),
+		[ sourceBlocks, optionPresets ]
+	);
+	const options = useInstanceOptions( patternBlocks );
 	const slots = useMemo(
 		() => ( isCompact ? [] : getSlotDetails( patternBlocks ) ),
 		[ patternBlocks, isCompact ]
@@ -193,7 +244,7 @@ export function PatternOptionsControl( {
 	const setOption = ( option: PatternOption, value: string ) => {
 		const { [ option.name ]: previous, ...next } = values ?? {};
 		// The default is not stored, so that the pattern can change it.
-		if ( value !== option.choices[ 0 ].value ) {
+		if ( value !== getOptionValue( option ) ) {
 			next[ option.name ] = value;
 		}
 		onChange( Object.keys( next ).length ? next : undefined );

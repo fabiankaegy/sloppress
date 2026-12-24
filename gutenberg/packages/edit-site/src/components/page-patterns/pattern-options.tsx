@@ -56,6 +56,7 @@ export function usePatternOfItem(
 			viewportWidth: item.viewportWidth,
 			content,
 			blocks,
+			syncedContent: item.syncedContent,
 		};
 	}, [ item ] );
 }

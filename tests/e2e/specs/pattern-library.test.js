@@ -9,8 +9,8 @@ import { randomUUID } from 'node:crypto';
 import { test, expect } from '../fixtures';
 
 /**
- * Registers a card in three colors, a section with a slot for cards, and a
- * pattern that is not synced.
+ * Registers a card in three colors, a section with a slot for cards that share
+ * their color, and a pattern that is not synced.
  *
  * @param {string} id Makes the patterns unique to one test.
  * @return {string} The plugin.
@@ -25,11 +25,12 @@ const getPlugin = ( id ) => `<?php
 		register_block_pattern( 'e2e/cards-${ id }', array(
 			'title'   => 'Section ${ id }',
 			'synced'  => true,
-			'content' => '<!-- wp:group {"metadata":{"name":"Cards","slot":{"allowedPatterns":["e2e/card-${ id }"]}}} --><div class="wp-block-group"><!-- wp:block {"ref":"e2e/card-${ id }"} /--></div><!-- /wp:group -->',
+			'content' => '<!-- wp:group {"metadata":{"name":"Cards","slot":{"type":"free","allowedPatterns":["e2e/card-${ id }"],"sharedOptions":["tone"]}}} --><div class="wp-block-group"><!-- wp:block {"ref":"e2e/card-${ id }"} /--></div><!-- /wp:group -->',
 		) );
 		register_block_pattern( 'e2e/text-${ id }', array(
 			'title'      => 'Text ${ id }',
 			'categories' => array( 'text' ),
+			'source'     => 'pattern-directory/core',
 			'content'    => '<!-- wp:paragraph --><p>Plain ${ id }</p><!-- /wp:paragraph -->',
 		) );
 	} );`;
@@ -53,6 +54,15 @@ test.describe( 'Pattern library', () => {
 		const library = page.getByRole( 'region', { name: 'Block Library' } );
 		await library.getByRole( 'tab', { name: 'Patterns' } ).click();
 		return library;
+	};
+
+	// Cards move while the list gets shorter.
+	const searchForTestPatterns = async ( library ) => {
+		await library.getByRole( 'searchbox', { name: 'Search' } ).fill( id );
+		await expect( library.getByRole( 'option' ) ).toHaveCount( 3 );
+		await expect(
+			library.locator( '.block-editor-pattern-thumbnail.is-loading' )
+		).toHaveCount( 0 );
 	};
 
 	test( 'inserts a component with the color that was picked on its card', async ( {
@@ -179,6 +189,10 @@ test.describe( 'Pattern library', () => {
 			modal.getByRole( 'heading', { name: section } )
 		).toBeVisible();
 		await expect( modal.getByText( `Takes ${ card }.` ) ).toBeVisible();
+		// The section sets this option for all cards in it.
+		await expect(
+			modal.getByRole( 'option', { name: 'Yellow' } )
+		).toBeVisible();
 		await page.keyboard.press( 'Escape' );
 		await expect(
 			modal
@@ -290,46 +304,84 @@ test.describe( 'Pattern library', () => {
 		).toBeHidden();
 	} );
 
-	test( 'keeps cards in place while their previews load again', async ( {
+	test( 'keeps cards in place in the Site Editor while it loads', async ( {
+		admin,
+		page,
+	} ) => {
+		// The browser reports what moved from one frame to the next.
+		await page.addInitScript( () => {
+			window.movedCards = [];
+			new window.PerformanceObserver( ( list ) => {
+				for ( const { sources } of list.getEntries() ) {
+					for ( const { node } of sources ) {
+						const element =
+							node instanceof window.Element
+								? node
+								: node?.parentElement;
+						if (
+							element?.closest( '.dataviews-view-grid__card' )
+						) {
+							window.movedCards.push( node.textContent );
+						}
+					}
+				}
+			} ).observe( { type: 'layout-shift', buffered: true } );
+		} );
+		await admin.visitSiteEditor( { postType: 'wp_block' } );
+		const all = page.getByRole( 'region', { name: 'All patterns' } );
+		const preview = all
+			.locator( '.block-editor-pattern-thumbnail' )
+			.first();
+		await expect( preview.locator( 'iframe' ) ).toBeVisible();
+		await expect( preview ).not.toHaveClass( /is-loading/ );
+		expect( await page.evaluate( () => window.movedCards ) ).toEqual( [] );
+	} );
+
+	test( 'keeps cards in place while their previews load', async ( {
 		admin,
 		page,
 	} ) => {
 		await admin.createNewPost( { title: 'Stable' } );
 		const library = await openPatterns( page );
-		await library.getByRole( 'searchbox', { name: 'Search' } ).fill( id );
-		const preview = library
-			.getByRole( 'option', { name: section } )
-			.frameLocator( 'iframe' )
-			.getByText( 'Card text' );
-		await expect( preview ).toBeVisible();
 
-		// Collects every height that the cards have from now on. The Blocks tab
-		// lists found patterns too, in another way.
+		// Collects the heights of every card from the moment that it is there. The
+		// previews of these patterns were never on the screen before.
 		await library.evaluate( ( element ) => {
-			window.cardHeights = {};
+			window.cardHeights = new Map();
 			const measure = () => {
-				for ( const card of element.querySelectorAll(
+				const cards = element.querySelectorAll(
 					'.block-editor-pattern-grid__option'
-				) ) {
-					( window.cardHeights[ card.ariaLabel ] ??= new Set() ).add(
-						card.offsetHeight
-					);
+				);
+				// Only the results of the search are all in view.
+				for ( const item of cards.length === 3 ? cards : [] ) {
+					if ( ! window.cardHeights.has( item ) ) {
+						window.cardHeights.set( item, new Set() );
+					}
+					window.cardHeights.get( item ).add( item.offsetHeight );
 				}
 				window.requestAnimationFrame( measure );
 			};
 			measure();
 		} );
-		await library.getByRole( 'tab', { name: 'Blocks' } ).click();
-		await library.getByRole( 'tab', { name: 'Patterns' } ).click();
-		await library.getByRole( 'searchbox', { name: 'Search' } ).fill( id );
-		await expect( preview ).toBeVisible();
+		await searchForTestPatterns( library );
+		await expect(
+			library
+				.getByRole( 'option', { name: section } )
+				.frameLocator( 'iframe' )
+				.getByText( 'Card text' )
+		).toBeVisible();
 
-		const heights = await page.evaluate(
-			( names ) =>
-				names.map( ( name ) => window.cardHeights[ name ].size ),
-			[ card, section, text ]
+		const heights = await page.evaluate( () =>
+			Array.from( window.cardHeights, ( [ item, values ] ) => [
+				item.ariaLabel,
+				values.size,
+			] )
 		);
-		expect( heights ).toEqual( [ 1, 1, 1 ] );
+		expect( Object.fromEntries( heights ) ).toEqual( {
+			[ card ]: 1,
+			[ section ]: 1,
+			[ text ]: 1,
+		} );
 	} );
 
 	test( 'finds a pattern by its content, and lists it as recently used once inserted', async ( {
@@ -376,7 +428,7 @@ test.describe( 'Pattern library', () => {
 <p>Second</p>
 <!-- /wp:paragraph -->` );
 		const library = await openPatterns( page );
-		await library.getByRole( 'searchbox', { name: 'Search' } ).fill( id );
+		await searchForTestPatterns( library );
 		const option = library.getByRole( 'option', { name: text } );
 		const previewed = editor.canvas.getByText( `Plain ${ id }` );
 
@@ -443,8 +495,18 @@ test.describe( 'Pattern library', () => {
 		);
 		await editor.clickBlockToolbarButton( 'Change design' );
 		const modal = page.getByRole( 'dialog', { name: 'Change design' } );
-		await modal.getByRole( 'searchbox' ).fill( `New ${ id }` );
-		await modal.getByRole( 'option', { name: `New ${ id }` } ).click();
+		await modal.getByRole( 'searchbox' ).fill( id );
+		// A design with a place for everything comes first. The others say what is
+		// missing.
+		const options = modal.getByRole( 'option' );
+		await expect( options.first() ).toHaveAccessibleName( `New ${ id }` );
+		await expect( options.first() ).not.toHaveAccessibleDescription(
+			/No place for/
+		);
+		await expect(
+			modal.getByRole( 'option', { name: text } )
+		).toHaveAccessibleDescription( 'No place for: Heading.' );
+		await options.first().click();
 
 		// The title was changed, and the text was still that of the old pattern.
 		await expect.poll( editor.getBlocks ).toMatchObject( [
@@ -455,6 +517,45 @@ test.describe( 'Pattern library', () => {
 					{ attributes: { content: 'New' } },
 				],
 			},
+		] );
+	} );
+
+	test( 'starts a new page with a pattern', async ( {
+		admin,
+		editor,
+		muPlugin,
+		page,
+	} ) => {
+		const getStarter = ( postType ) => `
+			register_block_pattern( 'e2e/${ postType }-${ id }', array(
+				'title'      => 'Start ${ postType } ${ id }',
+				'blockTypes' => array( 'core/post-content' ),
+				'postTypes'  => array( '${ postType }' ),
+				'content'    => '<!-- wp:heading --><h2 class="wp-block-heading">Start</h2><!-- /wp:heading --><!-- wp:paragraph --><p>${ postType }</p><!-- /wp:paragraph -->',
+			) );`;
+		await muPlugin.write(
+			'pattern-starters.php',
+			`<?php add_action( 'init', function () {
+				${ getStarter( 'page' ) }
+				${ getStarter( 'post' ) }
+			} );`
+		);
+		await admin.createNewPost( { postType: 'page' } );
+		const modal = page.getByRole( 'dialog', { name: 'Choose a pattern' } );
+		await expect(
+			modal.getByRole( 'tab', { name: 'Pages' } )
+		).toHaveAttribute( 'aria-selected', 'true' );
+		await expect(
+			modal.getByRole( 'option', { name: `Start post ${ id }` } )
+		).toBeHidden();
+		await modal
+			.getByRole( 'option', { name: `Start page ${ id }` } )
+			.click();
+
+		await expect( modal ).toBeHidden();
+		await expect.poll( editor.getBlocks ).toMatchObject( [
+			{ name: 'core/heading', attributes: { content: 'Start' } },
+			{ name: 'core/paragraph', attributes: { content: 'page' } },
 		] );
 	} );
 

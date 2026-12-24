@@ -1,3 +1,10 @@
+// The block has a wrapper only in the editor. In a grid, what the pattern consists of has to
+// fill its cell like it does on the site.
+.is-layout-grid > .block-library-block__reusable-block-container:has(> :only-child) {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+}
+
 // The options of a synced pattern that is not inserted yet.
 .block-library-pattern-swatches {
 	display: flex;
@@ -51,11 +58,4 @@
 	li + li {
 		margin-block-start: var(--wpds-dimension-gap-sm);
 	}
-}
-
-// The block has a wrapper only in the editor. In a grid, what the pattern consists of has to
-// fill its cell like it does on the site.
-.is-layout-grid > .block-library-block__reusable-block-container:has(> :only-child) {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
 }

@@ -4,19 +4,6 @@
 @use "@wordpress/base-styles/variables" as *;
 
 .block-library-query-pattern__selection-modal {
-	.block-editor-block-patterns-list {
-		column-count: 2;
-		column-gap: $grid-unit-30;
-
-		@include break-wide() {
-			column-count: 3;
-		}
-
-		.block-editor-block-patterns-list__list-item {
-			break-inside: avoid-column;
-		}
-	}
-
 	.block-library-query-pattern__selection-search {
 		background: $white;
 		position: sticky;
@@ -34,21 +21,10 @@
 	}
 	.block-library-query-pattern__selection-content {
 		height: 100%;
-	}
-	.block-editor-block-patterns-list {
-		display: grid;
-		grid-template-columns: 1fr;
-		@include break-small() {
-			grid-template-columns: 1fr 1fr;
-		}
-		gap: $grid-unit-15;
 		min-width: $break-zoomed-in;
 		@include break-small() {
 			min-width: $break-mobile;
 		}
-	}
-	.block-editor-block-patterns-list__list-item {
-		margin-bottom: 0;
 	}
 }
 

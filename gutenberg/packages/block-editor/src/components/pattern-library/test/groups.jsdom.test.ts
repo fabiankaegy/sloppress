@@ -181,9 +181,11 @@ describe( 'hasOwnSpace', () => {
 		const padding = expect.objectContaining( {
 			css: expect.stringContaining( 'padding' ),
 		} );
-		expect( getPreviewStyles( [ block() ] ) ).toContainEqual( padding );
-		expect(
-			getPreviewStyles( [ block( { align: 'full' } ) ] )
-		).not.toContainEqual( padding );
+		const getStyles = ( attributes?: object ) =>
+			getPreviewStyles(
+				pattern( 'hero', { blocks: [ block( attributes ) ] } )
+			);
+		expect( getStyles() ).toContainEqual( padding );
+		expect( getStyles( { align: 'full' } ) ).not.toContainEqual( padding );
 	} );
 } );

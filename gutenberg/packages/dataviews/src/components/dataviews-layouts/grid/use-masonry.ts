@@ -31,22 +31,41 @@ export function useMasonry(
 					'.dataviews-view-grid__card'
 				)
 			);
-			const observer = new ResizeObserver( ( entries ) => {
-				// The rows are the unit for the gap too, so there is none
-				// between them.
-				const gap =
-					parseFloat( window.getComputedStyle( grid ).columnGap ) ||
-					0;
-				entries.forEach( ( { target, borderBoxSize } ) => {
-					const height = borderBoxSize[ 0 ].blockSize;
-					( target as HTMLElement ).style.gridRowEnd =
-						`span ${ Math.ceil( ( height + gap ) / ROW_HEIGHT ) }`;
-				} );
-			} );
+			// The rows are the unit for the gap too, so there is none between
+			// them.
+			const getGap = () =>
+				parseFloat( window.getComputedStyle( grid ).columnGap ) || 0;
+			const setSpan = (
+				card: HTMLElement,
+				height: number,
+				gap: number
+			) => {
+				card.style.gridRowEnd = `span ${ Math.ceil(
+					( height + gap ) / ROW_HEIGHT
+				) }`;
+			};
 			cards.forEach( ( card, index ) => {
 				card.style.gridColumn = `${ ( index % columns ) + 1 }`;
-				observer.observe( card );
 			} );
+			// The observer can report the first heights a frame too late, and
+			// the cards would be on top of each other until then.
+			const initialGap = getGap();
+			cards
+				.map( ( card ) => card.getBoundingClientRect().height )
+				.forEach( ( height, index ) =>
+					setSpan( cards[ index ], height, initialGap )
+				);
+			const observer = new ResizeObserver( ( entries ) => {
+				const gap = getGap();
+				entries.forEach( ( { target, borderBoxSize } ) =>
+					setSpan(
+						target as HTMLElement,
+						borderBoxSize[ 0 ].blockSize,
+						gap
+					)
+				);
+			} );
+			cards.forEach( ( card ) => observer.observe( card ) );
 			return () => {
 				observer.disconnect();
 				cards.forEach( ( card ) => {

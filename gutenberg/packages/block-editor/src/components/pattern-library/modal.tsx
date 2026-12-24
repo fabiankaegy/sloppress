@@ -26,7 +26,7 @@ import {
 	symbol,
 } from '@wordpress/icons';
 import { inertValue } from '@wordpress/react-inert-value';
-import { Stack, Tabs, Text } from '@wordpress/ui';
+import { Spinner, Stack, Tabs, Text } from '@wordpress/ui';
 import useInsertionPoint from '../inserter/hooks/use-insertion-point';
 import { PatternsFilter } from '../inserter/block-patterns-tab/patterns-filter';
 import {
@@ -42,6 +42,7 @@ import {
 	FAVORITES_GROUP,
 	PAGES_GROUP,
 	RECENT_GROUP,
+	sortGroups,
 } from './groups';
 import { heart } from './icons';
 import { NoResults } from './no-results';
@@ -111,21 +112,29 @@ function Header( {
 }
 
 /**
- * All patterns, with room to compare them. Several can be inserted at once.
+ * All patterns, with room to compare them. Several can be inserted at once,
+ * unless one is chosen to start or to replace something.
  *
  * @param props
  * @param props.rootClientId     Where patterns are inserted.
  * @param props.replacedClientId A block to replace, instead of inserting. Its
  *                               content is kept.
+ * @param props.starters         Names of the patterns that can start an empty
+ *                               post, when it is opened for that.
+ * @param props.footer           What to show below the patterns.
  * @param props.onClose          Closes the modal.
  */
 export default function PatternLibraryModal( {
 	rootClientId,
 	replacedClientId,
+	starters,
+	footer,
 	onClose,
 }: {
 	rootClientId?: string | null;
 	replacedClientId?: string;
+	starters?: string[];
+	footer?: ReactNode;
 	onClose: () => void;
 } ) {
 	const [ destinationRootClientId, onInsertBlocks ] = useInsertionPoint( {
@@ -135,9 +144,10 @@ export default function PatternLibraryModal( {
 	const onInsert: InsertPattern = ( blocks, patternName, ...args ) =>
 		onInsertBlocks( blocks, { patternName }, ...args );
 	const {
+		isLoading,
 		patterns: allPatterns,
 		categories,
-		groups,
+		groups: allGroups,
 		favorites,
 		recent,
 		addRecent,
@@ -149,10 +159,32 @@ export default function PatternLibraryModal( {
 	const { options, onChangeOptions, onToggleFavorite } = gridProps;
 	const canStoreFavorites = !! onToggleFavorite;
 
+	const groups = useMemo(
+		() =>
+			starters
+				? allGroups.map( ( group ) =>
+						group.name === PAGES_GROUP
+							? {
+									...group,
+									// The others are for other post types.
+									patterns: group.patterns.filter(
+										( { name } ) =>
+											starters.includes( name )
+									),
+								}
+							: group
+					)
+				: allGroups,
+		[ allGroups, starters ]
+	);
+
 	const replacement = useReplacement( replacedClientId );
 	const [ chosen, setCurrent ] = useState< string >();
 	// Other designs for the same thing are most likely in its category.
-	const current = chosen ?? replacement?.category ?? allPatternsCategory.name;
+	const current =
+		chosen ??
+		replacement?.category ??
+		( starters ? PAGES_GROUP : allPatternsCategory.name );
 	const [ searchValue, setSearchValue ] = useState( '' );
 	const [ size, setSize ] = useState( PREVIEW_SIZES.initial );
 	const [ selected, setSelected ] = useState< string[] >( [] );
@@ -176,9 +208,12 @@ export default function PatternLibraryModal( {
 		return [
 			{
 				...allPatternsCategory,
-				// In the order of the groups, so components are first.
 				patterns: Array.from(
-					new Set( groups.flatMap( ( group ) => group.patterns ) )
+					new Set(
+						sortGroups( groups ).flatMap(
+							( group ) => group.patterns
+						)
+					)
 				),
 			},
 			...( sitePatterns.length
@@ -225,11 +260,20 @@ export default function PatternLibraryModal( {
 				! isPatternFiltered(
 					pattern,
 					source,
-					syncStatus,
+					// All components are synced.
+					item.name === COMPONENTS_GROUP ? 'all' : syncStatus,
 					currentAuthor
 				)
 		);
-		return searchValue ? search( filtered, searchValue ) : filtered;
+		const found = searchValue ? search( filtered, searchValue ) : filtered;
+		if ( ! replacement ) {
+			return found;
+		}
+		// Designs that keep everything come first.
+		return [
+			...found.filter( ( pattern ) => ! replacement.getNote( pattern ) ),
+			...found.filter( replacement.getNote ),
+		];
 	}, [
 		item,
 		replacement,
@@ -268,7 +312,28 @@ export default function PatternLibraryModal( {
 		addRecent( [ pattern.name ] );
 		onClose();
 	};
-	const modalTitle = replacement ? __( 'Change design' ) : __( 'Patterns' );
+	let modalTitle: string = __( 'Patterns' );
+	if ( replacement ) {
+		modalTitle = __( 'Change design' );
+	} else if ( starters ) {
+		modalTitle = __( 'Choose a pattern' );
+	}
+	const getSelectProps = () => {
+		if ( replacement ) {
+			return {
+				onSelect: replaceAndClose,
+				getBlocks: replacement.getBlocks,
+				getNote: replacement.getNote,
+			};
+		}
+		if ( starters ) {
+			return {
+				onSelect: ( pattern: ParsedBlockPattern ) =>
+					insertAndClose( [ pattern ] ),
+			};
+		}
+		return { selected, onSelect: toggle };
+	};
 	const selectedPatterns = selected
 		.map( ( name ) => allPatterns.find( ( p ) => p.name === name ) )
 		.filter( ( pattern ) => !! pattern );
@@ -401,6 +466,11 @@ export default function PatternLibraryModal( {
 						ref={ scrollRef }
 						className="block-editor-pattern-library-modal__content"
 					>
+						{ isLoading && (
+							<div className="block-editor-inserter__patterns-loading">
+								<Spinner />
+							</div>
+						) }
 						{ items.map( ( { name, label } ) => (
 							<Tabs.Panel
 								key={ name }
@@ -419,13 +489,7 @@ export default function PatternLibraryModal( {
 										{ ...gridProps }
 										patterns={ patterns }
 										minColumnWidth={ size }
-										{ ...( replacement
-											? {
-													onSelect: replaceAndClose,
-													getBlocks:
-														replacement.getBlocks,
-												}
-											: { selected, onSelect: toggle } ) }
+										{ ...getSelectProps() }
 										onPreview={ openPreview }
 									/>
 								) : (
@@ -489,6 +553,11 @@ export default function PatternLibraryModal( {
 						</WCButton>
 					</Stack>
 				) }
+				{ footer && (
+					<div className="block-editor-pattern-library-modal__footer">
+						{ footer }
+					</div>
+				) }
 			</div>
 			{ previewed && (
 				// Escape goes back to the list first.
@@ -525,13 +594,20 @@ export default function PatternLibraryModal( {
 						getBlocks={ replacement?.getBlocks }
 					>
 						{ replacement && (
-							<WCButton
-								variant="primary"
-								__next40pxDefaultSize
-								onClick={ () => replaceAndClose( previewed ) }
-							>
-								{ __( 'Use this design' ) }
-							</WCButton>
+							<>
+								<WCButton
+									variant="primary"
+									__next40pxDefaultSize
+									onClick={ () =>
+										replaceAndClose( previewed )
+									}
+								>
+									{ __( 'Use this design' ) }
+								</WCButton>
+								<Text className="block-editor-pattern-library__hint">
+									{ replacement.getNote( previewed ) }
+								</Text>
+							</>
 						) }
 						{ ! replacement && selectedPatterns.length > 0 && (
 							// Inserting only this one would drop the others.

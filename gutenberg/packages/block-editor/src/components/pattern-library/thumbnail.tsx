@@ -1,8 +1,16 @@
 import clsx from 'clsx';
-import { useResizeObserver } from '@wordpress/compose';
-import { useEffect, useMemo, useRef, useState } from '@wordpress/element';
+import { useMergeRefs, useResizeObserver } from '@wordpress/compose';
+import {
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from '@wordpress/element';
 import BlockPreview from '../block-preview';
-import { getPreviewStyles } from './groups';
+import { estimateRatio } from './estimate';
+import { getContentBlocks, getPreviewStyles } from './groups';
+import type { ParsedBlockPattern } from '../../store/types';
 import type { PatternThumbnailProps } from './types';
 
 // The height of previews for each pixel of width. Previews that were on the
@@ -25,24 +33,28 @@ function setRatio( name: string, value: number ) {
 	} catch {}
 }
 
-const DEFAULT_RATIO = 0.6;
-// As in the stylesheet, which cuts off what is taller. A lone button or heading
-// still gets a card that looks like one.
+// What is taller gets cut off. A lone button or heading still gets a card that
+// looks like one.
 const MAX_RATIO = 1.35;
 const MIN_RATIO = 0.25;
 
+const clampRatio = ( ratio: number ) =>
+	Math.max( MIN_RATIO, Math.min( MAX_RATIO, ratio ) );
+
 /**
- * Returns how tall the preview of a pattern is for its width. It is a guess
+ * Returns how tall the preview of a pattern is for its width. It is an estimate
  * until the preview was on the screen once.
  *
- * @param pattern
- * @param pattern.name Name of the pattern.
+ * @param pattern The pattern.
  */
-export const getRatio = ( { name }: { name: string } ) =>
-	Math.max(
-		MIN_RATIO,
-		Math.min( MAX_RATIO, ratios[ name ] ?? DEFAULT_RATIO )
+export function getRatio( pattern: ParsedBlockPattern ) {
+	const { name, viewportWidth } = pattern;
+	ratios[ name ] ??= estimateRatio(
+		getContentBlocks( pattern ),
+		viewportWidth as number | undefined
 	);
+	return clampRatio( ratios[ name ] );
+}
 
 // Enough to skip what someone only scrolls past.
 const DELAY = 100;
@@ -67,27 +79,32 @@ function getScrollRoot( element: HTMLElement ) {
 }
 
 /**
- * A preview of a pattern in its own shape. Very tall ones are cut off by the
- * stylesheet.
+ * A preview of a pattern in its own shape. Very tall ones are cut off.
+ *
+ * The frame has its height before the preview loads, and keeps it while someone
+ * can see it, so that nothing on the screen moves.
  *
  * Each preview is an iframe, so there is only one while the thumbnail is on the
  * screen or close to it.
  *
  * @param props
- * @param props.name          Identifies the content, to remember its size.
+ * @param props.pattern       The pattern, to remember its size.
  * @param props.blocks        The blocks to show.
- * @param props.width         How wide the thumbnail is.
- * @param props.viewportWidth How wide the blocks are laid out.
+ * @param props.options       The options that the blocks have.
+ * @param props.isReplacement Whether the blocks have other content than the pattern.
  */
 export function PatternThumbnail( {
-	name,
+	pattern,
 	blocks,
-	width,
-	viewportWidth,
+	options,
+	isReplacement,
 }: PatternThumbnailProps ) {
 	const ref = useRef< HTMLDivElement >( null );
 	const [ isNear, setIsNear ] = useState( false );
 	const [ isReady, setIsReady ] = useState( false );
+	const [ width, setWidth ] = useState( 0 );
+	const [ ratio, setFrameRatio ] = useState( () => getRatio( pattern ) );
+	const [ initialOptions ] = useState( options );
 
 	useEffect( () => {
 		const element = ref.current!;
@@ -122,51 +139,57 @@ export function PatternThumbnail( {
 	}, [] );
 
 	const additionalStyles = useMemo(
-		() => getPreviewStyles( blocks ),
-		[ blocks ]
+		() => getPreviewStyles( pattern ),
+		[ pattern ]
 	);
-	const contentRef = useResizeObserver( ( [ { contentRect } ] ) => {
-		if ( contentRect.height && contentRect.width ) {
-			setRatio( name, contentRect.height / contentRect.width );
+	const onResize = useCallback(
+		( value: number ) => {
+			const newRatio = clampRatio( value );
 			setIsReady( true );
-		}
-	} );
+			if ( ! options && ! isReplacement ) {
+				setRatio( pattern.name, newRatio );
+			}
+			const element = ref.current!;
+			const bottom =
+				getScrollRoot( element )?.getBoundingClientRect().bottom ??
+				window.innerHeight;
+			// Someone who picks another option expects a change.
+			if (
+				options !== initialOptions ||
+				element.getBoundingClientRect().top >= bottom
+			) {
+				setFrameRatio( newRatio );
+			}
+		},
+		[ pattern.name, options, initialOptions, isReplacement ]
+	);
 
 	return (
-		<div ref={ ref } className="block-editor-pattern-thumbnail">
-			<div
-				className={ clsx( 'block-editor-pattern-thumbnail__crop', {
-					'is-loading': ! isReady,
-				} ) }
-				style={
-					isReady
-						? undefined
-						: {
-								aspectRatio: `1 / ${ getRatio( {
-									name,
-								} ) }`,
-							}
-				}
-			>
-				{ isNear && (
-					<BlockPreview.Async>
-						<div ref={ contentRef }>
-							<BlockPreview
-								blocks={ blocks }
-								viewportWidth={ viewportWidth }
-								// A minimum counts as a height before the
-								// content is there.
-								minHeight={
-									isReady
-										? Math.round( width * MIN_RATIO )
-										: undefined
-								}
-								additionalStyles={ additionalStyles }
-							/>
-						</div>
-					</BlockPreview.Async>
-				) }
-			</div>
+		<div
+			ref={ useMergeRefs( [
+				ref,
+				useResizeObserver( ( [ { contentRect } ] ) =>
+					setWidth( contentRect.width )
+				),
+			] ) }
+			className={ clsx( 'block-editor-pattern-thumbnail', {
+				'is-loading': ! isReady,
+			} ) }
+			style={ { aspectRatio: 1 / ratio } }
+		>
+			{ isNear && (
+				<BlockPreview.Async>
+					<BlockPreview
+						blocks={ blocks }
+						viewportWidth={
+							pattern.viewportWidth as number | undefined
+						}
+						minHeight={ Math.ceil( width * ratio ) }
+						additionalStyles={ additionalStyles }
+						onResize={ onResize }
+					/>
+				</BlockPreview.Async>
+			) }
 		</div>
 	);
 }

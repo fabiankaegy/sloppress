@@ -16,7 +16,7 @@ function PreviewField( { item }: PreviewFieldProps ) {
 	const backgroundColor = useStyle( 'color.background' );
 	const { options } = useContext( PatternOptionsContext );
 	const pattern = usePatternOfItem( item );
-	const { description, viewportWidth } = pattern;
+	const { description } = pattern;
 	const values = options[ pattern.name ];
 	const blocks = useMemo(
 		() =>
@@ -37,9 +37,9 @@ function PreviewField( { item }: PreviewFieldProps ) {
 			{ isEmpty && ! isTemplatePart && __( 'Empty pattern' ) }
 			{ ! isEmpty && (
 				<PatternThumbnail
-					name={ String( item.id ?? pattern.name ) }
+					pattern={ pattern }
 					blocks={ blocks }
-					viewportWidth={ viewportWidth }
+					options={ values }
 				/>
 			) }
 			{ !! description && (

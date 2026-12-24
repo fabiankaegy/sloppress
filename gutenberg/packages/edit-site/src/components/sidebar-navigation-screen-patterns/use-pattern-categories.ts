@@ -63,7 +63,8 @@ export default function usePatternCategories() {
 			if ( isPage( pattern ) ) {
 				return;
 			}
-			pattern.categories?.forEach( ( category: string ) => {
+			// Some patterns list a category twice.
+			new Set< string >( pattern.categories ).forEach( ( category ) => {
 				if ( categoryMap[ category ] ) {
 					categoryMap[ category ].count += 1;
 					categoryMap[ category ].isSitePart =
@@ -72,7 +73,12 @@ export default function usePatternCategories() {
 				}
 			} );
 			// If the pattern has no categories, add it to uncategorized.
-			if ( ! pattern.categories?.length && ! isComponent( pattern ) ) {
+			if (
+				! pattern.categories?.some(
+					( category: string ) => categoryMap[ category ]
+				) &&
+				! isComponent( pattern )
+			) {
 				categoryMap.uncategorized.count += 1;
 			}
 		} );

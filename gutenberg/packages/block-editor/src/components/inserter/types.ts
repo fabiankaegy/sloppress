@@ -13,11 +13,7 @@ import type {
 	BlockTypeIconRender,
 } from '@wordpress/blocks';
 import type { Popover as WCPopover } from '@wordpress/components';
-import type {
-	BlockPattern,
-	InserterItem,
-	ParsedBlockPattern,
-} from '../../store/types';
+import type { InserterItem, ParsedBlockPattern } from '../../store/types';
 
 /**
  * Props the inserter passes to its toggle, or to `renderToggle`.
@@ -105,19 +101,7 @@ export type BlockTypesState = [
 	OnSelectInserterItem,
 ];
 
-/**
- * Inserts the blocks of a pattern.
- */
-export type OnClickPattern = (
-	pattern: BlockPattern,
-	blocks?: Block[]
-) => void;
-
-export type PatternsState = [
-	Array< ParsedBlockPattern >,
-	PatternCategory[],
-	OnClickPattern,
-];
+export type PatternsState = [ Array< ParsedBlockPattern >, PatternCategory[] ];
 
 export type PatternsScrollContainerRef = RefObject< HTMLElement | null >;
 
@@ -159,7 +143,6 @@ export interface InserterSearchResultsProps {
 	filterValue: string;
 	onSelect?: InserterConfig[ 'onSelect' ];
 	onHover?: ( item: InserterItem | null ) => void;
-	onHoverPattern?: ( pattern: BlockPattern | null ) => void;
 	rootClientId?: string | null;
 	clientId?: string | null;
 	isAppender?: boolean;

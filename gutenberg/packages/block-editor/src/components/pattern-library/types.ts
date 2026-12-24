@@ -50,11 +50,14 @@ export interface PatternOptionsProps {
 }
 
 export interface PatternThumbnailProps {
-	/** Identifies the content, to remember its size. */
-	name: string;
+	/** The pattern, to remember its size. */
+	pattern: ParsedBlockPattern;
+	/** The blocks to show. */
 	blocks: Block[];
-	width: number;
-	viewportWidth?: number;
+	/** The options that the blocks have. */
+	options?: OptionValues;
+	/** Whether the blocks have other content than the pattern. */
+	isReplacement?: boolean;
 }
 
 /** Returns the blocks to show for a pattern. */
@@ -70,7 +73,8 @@ export interface PatternGridProps {
 	/** The narrowest that a column gets. */
 	minColumnWidth: number;
 	options: PatternOptionValues;
-	onChangeOptions: PatternOptionsProps[ 'onChange' ];
+	/** Not set where options cannot be chosen. */
+	onChangeOptions?: PatternOptionsProps[ 'onChange' ];
 	onSelect: ( pattern: ParsedBlockPattern ) => void;
 	/** Names of the selected patterns. Leave out for no selection. */
 	selected?: string[];
@@ -86,6 +90,8 @@ export interface PatternGridProps {
 	/** Called after a pattern was dragged to a place where it can be. */
 	onDropped?: ( pattern: ParsedBlockPattern ) => void;
 	getBlocks?: GetPatternBlocks;
+	/** Returns something to know about a pattern before choosing it. */
+	getNote?: ( pattern: ParsedBlockPattern ) => string | undefined;
 }
 
 export interface PatternPreviewProps {

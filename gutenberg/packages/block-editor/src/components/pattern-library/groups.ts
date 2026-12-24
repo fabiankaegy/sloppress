@@ -1,4 +1,4 @@
-import { createBlock } from '@wordpress/blocks';
+import { createBlock, parse } from '@wordpress/blocks';
 import type { Block } from '@wordpress/blocks';
 import { __ } from '@wordpress/i18n';
 import {
@@ -103,6 +103,19 @@ export function getPatternGroups(
 	return groups.filter( ( group ) => group.patterns.length );
 }
 
+const KIND_ORDER = [ 'component', 'section', 'page', 'part' ];
+
+/**
+ * Orders groups for a list of everything. Whole pages come after the sections,
+ * because they take a lot of space and are used less often.
+ *
+ * @param groups The groups.
+ */
+export const sortGroups = ( groups: PatternGroup[] ) =>
+	KIND_ORDER.flatMap( ( kind ) =>
+		groups.filter( ( group ) => group.kind === kind )
+	);
+
 /**
  * Returns what an instance of a component has as its `ref`.
  *
@@ -111,6 +124,17 @@ export function getPatternGroups(
 export function getPatternRef( pattern: BlockPattern ) {
 	return isUserPattern( pattern ) ? pattern.id! : pattern.name;
 }
+
+/**
+ * Returns the blocks that a pattern consists of. For a synced pattern from code,
+ * the blocks of the pattern itself are only an instance.
+ *
+ * @param pattern The pattern.
+ */
+export const getContentBlocks = ( pattern: ParsedBlockPattern ) =>
+	typeof pattern.syncedContent === 'string'
+		? parse( pattern.syncedContent )
+		: pattern.blocks;
 
 /**
  * Returns the blocks that inserting a pattern adds. For a component that is an
@@ -191,7 +215,9 @@ const SPACE_STYLES = { css: 'body { padding: 2vw 4vw; }' };
 /**
  * Returns what the preview of a pattern needs to look good in its frame.
  *
- * @param blocks The blocks to preview.
+ * @param pattern The pattern.
  */
-export const getPreviewStyles = ( blocks: Block[] ) =>
-	hasOwnSpace( blocks ) ? [ CENTER_STYLES ] : [ CENTER_STYLES, SPACE_STYLES ];
+export const getPreviewStyles = ( pattern: ParsedBlockPattern ) =>
+	hasOwnSpace( getContentBlocks( pattern ) )
+		? [ CENTER_STYLES ]
+		: [ CENTER_STYLES, SPACE_STYLES ];

@@ -7,7 +7,10 @@ import { DataViews, filterSortAndPaginate } from '@wordpress/dataviews';
 import type { View } from '@wordpress/dataviews';
 import { store as coreStore } from '@wordpress/core-data';
 import type { TemplatePartArea } from '@wordpress/core-data';
-import { privateApis as editorPrivateApis } from '@wordpress/editor';
+import {
+	privateApis as editorPrivateApis,
+	store as editorStore,
+} from '@wordpress/editor';
 import { privateApis as routerPrivateApis } from '@wordpress/router';
 import { useView, useViewConfig } from '@wordpress/views';
 import { useRegistry, useSelect } from '@wordpress/data';
@@ -24,7 +27,11 @@ import PatternsActions from './actions';
 import { useEditPostAction } from '../dataviews-actions';
 import { addToCategoryAction } from './add-to-category-action';
 import { previewField } from './fields';
-import { FAVORITES_GROUP, getPatternName } from './pattern-groups';
+import {
+	COMPONENTS_GROUP,
+	FAVORITES_GROUP,
+	getPatternName,
+} from './pattern-groups';
 import { optionsField, PatternOptionsContext } from './pattern-options';
 import PatternPreviewModal from './pattern-preview-modal';
 import type { PatternItem } from './types';
@@ -103,17 +110,32 @@ export default function DataviewsPatterns() {
 	)?.value;
 	const { patterns, isResolving } = usePatterns( postType, categoryId, {
 		search: view.search,
-		syncStatus: viewSyncStatus,
+		syncStatus:
+			categoryId === COMPONENTS_GROUP ? undefined : viewSyncStatus,
 	} );
 
 	const postTypeFields = usePostFields( { postType } );
+	// Titles and filters come from the fields. The cards wait for them, because
+	// they would move when these show up.
+	const hasFields = useSelect(
+		( select ) =>
+			unlock( select( editorStore ) ).hasFinishedResolution(
+				'getEntityFields',
+				[ 'postType', postType ]
+			),
+		[ postType ]
+	);
 	const fields = useMemo( () => {
 		return [
 			previewField,
 			...( postType === PATTERN_TYPES.user ? [ optionsField ] : [] ),
-			...( postTypeFields || [] ),
+			...( postTypeFields || [] ).filter(
+				( { id }: { id: string } ) =>
+					// All components are synced.
+					id !== 'sync-status' || categoryId !== COMPONENTS_GROUP
+			),
 		];
-	}, [ postTypeFields, postType ] );
+	}, [ postTypeFields, postType, categoryId ] );
 
 	const { data, paginationInfo } = useMemo( () => {
 		// Search is managed server-side as well as filters for patterns.
@@ -125,8 +147,12 @@ export default function DataviewsPatterns() {
 				( { field } ) => field === 'author'
 			);
 		}
-		return filterSortAndPaginate( patterns, viewWithoutFilters, fields );
-	}, [ patterns, view, fields, postType ] );
+		return filterSortAndPaginate(
+			hasFields ? patterns : [],
+			viewWithoutFilters,
+			fields
+		);
+	}, [ patterns, view, fields, hasFields, postType ] );
 
 	const dataWithPermissions = useAugmentPatternsWithPermissions( data );
 
@@ -225,7 +251,7 @@ export default function DataviewsPatterns() {
 						getItemId={ ( item ) =>
 							( item.name ?? item.id ) as string
 						}
-						isLoading={ isResolving }
+						isLoading={ isResolving || ! hasFields }
 						empty={
 							categoryId === FAVORITES_GROUP && ! view.search
 								? __(

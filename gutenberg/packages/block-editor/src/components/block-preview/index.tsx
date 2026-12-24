@@ -22,6 +22,7 @@ export function BlockPreview( {
 	minHeight,
 	maxHeight,
 	additionalStyles = EMPTY_ADDITIONAL_STYLES,
+	onResize,
 	// Deprecated props:
 	__experimentalMinHeight,
 	__experimentalPadding,
@@ -78,6 +79,7 @@ export function BlockPreview( {
 				minHeight={ minHeight }
 				maxHeight={ maxHeight }
 				additionalStyles={ additionalStyles }
+				onResize={ onResize }
 			/>
 		</ExperimentalBlockEditorProvider>
 	);

@@ -76,16 +76,14 @@ test.describe( 'Unsynced pattern', () => {
 				name: 'Patterns',
 			} )
 			.click();
-		await page
-			.getByRole( 'tab', {
-				name: newCategory,
-			} )
-			.click();
 
-		const pattern = page.getByLabel( 'My unsynced pattern' ).first();
+		const pattern = page
+			.getByRole( 'listbox', { name: newCategory } )
+			.getByRole( 'option', { name: 'My unsynced pattern' } );
 
 		const insertedPatternId = await pattern.evaluate(
-			( element ) => element.id
+			// The name of the pattern, after the prefix of the list.
+			( element ) => element.id.replace( /^pattern-grid-\d+-/, '' )
 		);
 
 		// Check that the block content is still the same. If the pattern was added as synced
@@ -959,11 +957,9 @@ test.describe( 'Synced pattern', () => {
 			} )
 			.click();
 		await page
-			.getByRole( 'tab', {
-				name: newCategory,
-			} )
+			.getByRole( 'listbox', { name: newCategory } )
+			.getByRole( 'option', { name: 'My synced pattern' } )
 			.click();
-		await page.getByRole( 'option', { name: 'My synced pattern' } ).click();
 
 		const [ firstSyncedPattern, secondSyncedPattern ] =
 			await editor.getBlocks();

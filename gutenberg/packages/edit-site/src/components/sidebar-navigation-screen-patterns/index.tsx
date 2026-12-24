@@ -76,7 +76,8 @@ function CategoriesGroup( {
 	currentType,
 }: CategoriesGroupProps ) {
 	const views = ( patternViews ?? [] ).filter(
-		( { slug } ) => patternCounts[ slug ]
+		// Favorites are also there without any, as in the inserter.
+		( { slug } ) => patternCounts[ slug ] || slug === FAVORITES_GROUP
 	);
 	const isGeneral = ( { slug }: ViewListItem ) =>
 		GENERAL_VIEWS.includes( slug );
@@ -114,19 +115,21 @@ function CategoriesGroup( {
 			{ templatePartCounts[ TEMPLATE_PART_ALL_AREAS_CATEGORY ] > 0 && (
 				<Heading>{ __( 'Template parts' ) }</Heading>
 			) }
-			{ templatePartViews?.map( ( view ) => (
-				<CategoryItem
-					key={ view.slug }
-					count={ templatePartCounts[ view.slug ] }
-					label={ view.title }
-					id={ view.slug }
-					type={ TEMPLATE_PART_POST_TYPE }
-					isActive={
-						currentCategory === view.slug &&
-						currentType === TEMPLATE_PART_POST_TYPE
-					}
-				/>
-			) ) }
+			{ templatePartViews
+				?.filter( ( { slug } ) => templatePartCounts[ slug ] )
+				.map( ( view ) => (
+					<CategoryItem
+						key={ view.slug }
+						count={ templatePartCounts[ view.slug ] }
+						label={ view.title }
+						id={ view.slug }
+						type={ TEMPLATE_PART_POST_TYPE }
+						isActive={
+							currentCategory === view.slug &&
+							currentType === TEMPLATE_PART_POST_TYPE
+						}
+					/>
+				) ) }
 		</ItemGroup>
 	);
 }

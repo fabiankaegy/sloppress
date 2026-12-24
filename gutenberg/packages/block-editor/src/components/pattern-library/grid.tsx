@@ -32,6 +32,9 @@ import type { GetPatternBlocks, OptionValues, PatternGridProps } from './types';
 // would replace the blocks with an instance that has no options.
 const DRAGGED_PATTERN = {};
 
+// Two columns fit next to each other in the inserter.
+export const MIN_COLUMN_WIDTH = 140;
+
 interface Position {
 	/** Starts at 1, as in CSS. */
 	column: number;
@@ -48,7 +51,6 @@ interface ItemProps extends Position {
 	id: string;
 	pattern: ParsedBlockPattern;
 	options?: OptionValues;
-	width: number;
 	/** Not set when patterns are inserted right away. */
 	isSelected?: boolean;
 	/** Which of several selected patterns it is, from 1. */
@@ -58,6 +60,7 @@ interface ItemProps extends Position {
 	onDropped: PatternGridProps[ 'onDropped' ];
 	getBlocks: GetPatternBlocks;
 	onSelect: ( pattern: ParsedBlockPattern ) => void;
+	note?: string;
 	onHover: ( pattern: ParsedBlockPattern | null ) => void;
 	onResize: ( key: string, height: number ) => void;
 }
@@ -70,9 +73,9 @@ function useHeight( key: string, onResize: ItemProps[ 'onResize' ] ) {
 			( element ) => onResize( key, element.offsetHeight ),
 			[ key, onResize ]
 		),
-		useResizeObserver( ( [ { borderBoxSize } ] ) =>
-			// The size on the screen is wrong while the modal scales in.
-			onResize( key, borderBoxSize[ 0 ].blockSize )
+		// The size on the screen is wrong while the modal scales in.
+		useResizeObserver( ( [ { target } ] ) =>
+			onResize( key, ( target as HTMLElement ).offsetHeight )
 		),
 	] );
 }
@@ -89,9 +92,9 @@ const Item = memo( function PatternItem( {
 	options,
 	column,
 	rows,
-	width,
 	isSelected,
 	order,
+	note,
 	isDraggable,
 	onDragged,
 	onDropped,
@@ -100,7 +103,7 @@ const Item = memo( function PatternItem( {
 	onHover,
 	onResize,
 }: ItemProps ) {
-	const { name, title, description, viewportWidth } = pattern;
+	const { name, title, description } = pattern;
 	const ref = useHeight( name, onResize );
 	const previewBlocks = useMemo(
 		() => getBlocks( pattern, options ),
@@ -114,6 +117,7 @@ const Item = memo( function PatternItem( {
 	const details = [
 		isComponent( pattern ) && __( 'Synced pattern.' ),
 		description,
+		note && `${ note }.`,
 		order &&
 			sprintf(
 				/* translators: %d: place of a pattern among the selected ones. */
@@ -170,12 +174,10 @@ const Item = memo( function PatternItem( {
 							className="block-editor-pattern-grid__media"
 						>
 							<PatternThumbnail
-								name={ name }
+								pattern={ pattern }
 								blocks={ previewBlocks }
-								width={ width }
-								viewportWidth={
-									viewportWidth as number | undefined
-								}
+								options={ options }
+								isReplacement={ getBlocks !== getPreviewBlocks }
 							/>
 						</div>
 						{ !! details.length && (
@@ -201,6 +203,7 @@ const Caption = memo( function PatternCaption( {
 	rows,
 	isSelected,
 	order,
+	note,
 	isActive,
 	isHovered,
 	isFavorite,
@@ -217,6 +220,7 @@ const Caption = memo( function PatternCaption( {
 	| keyof Position
 	| 'isSelected'
 	| 'order'
+	| 'note'
 	| 'onHover'
 	| 'onResize'
 > &
@@ -282,13 +286,15 @@ const Caption = memo( function PatternCaption( {
 					tabIndex={ tabIndex }
 				/>
 			) }
-			<PatternOptions
-				pattern={ pattern }
-				values={ options }
-				onChange={ onChangeOptions }
-				isCompact
-				tabIndex={ tabIndex }
-			/>
+			{ onChangeOptions && (
+				<PatternOptions
+					pattern={ pattern }
+					values={ options }
+					onChange={ onChangeOptions }
+					isCompact
+					tabIndex={ tabIndex }
+				/>
+			) }
 			{ onPreview && (
 				<WCButton
 					icon={ fullscreen }
@@ -297,6 +303,16 @@ const Caption = memo( function PatternCaption( {
 					tabIndex={ tabIndex }
 					onClick={ () => onPreview( pattern ) }
 				/>
+			) }
+			{ /* The option has it as its description. */ }
+			{ note && (
+				<Text
+					render={ <span aria-hidden /> }
+					className="block-editor-pattern-grid__note"
+					variant="body-sm"
+				>
+					{ note }
+				</Text>
 			) }
 		</div>
 	);
@@ -321,6 +337,7 @@ const Caption = memo( function PatternCaption( {
  * @param props.onDragStart      Called when a pattern starts to be dragged.
  * @param props.onDropped        Called after a pattern was dragged to the canvas.
  * @param props.getBlocks        Returns the blocks to show for a pattern.
+ * @param props.getNote          Returns something to know before choosing one.
  */
 export function PatternGrid( {
 	patterns,
@@ -338,6 +355,7 @@ export function PatternGrid( {
 	onDragStart,
 	onDropped,
 	getBlocks = getPreviewBlocks,
+	getNote,
 }: PatternGridProps ) {
 	const prefix = `${ useInstanceId( PatternGrid, 'pattern-grid' ) }-`;
 	const [ width, setWidth ] = useState( 0 );
@@ -467,9 +485,9 @@ export function PatternGrid( {
 						pattern={ pattern }
 						options={ options[ pattern.name ] }
 						{ ...getPosition( pattern, index ) }
-						width={ columnWidth }
 						isSelected={ selected?.includes( pattern.name ) }
 						order={ getOrder( pattern ) }
+						note={ getNote?.( pattern ) }
 						isDraggable={ isDraggable }
 						onDragged={ onDragStart }
 						onDropped={ onDropped }
@@ -492,6 +510,7 @@ export function PatternGrid( {
 						{ ...getPosition( pattern, index ) }
 						isSelected={ selected?.includes( pattern.name ) }
 						order={ getOrder( pattern ) }
+						note={ getNote?.( pattern ) }
 						isActive={ pattern.name === currentName }
 						isHovered={ pattern.name === hoveredName }
 						isFavorite={ favorites.includes( pattern.name ) }

@@ -16,6 +16,11 @@ export interface BlockPreviewProps {
 	maxHeight?: number;
 	/** Styles added to the preview iframe. */
 	additionalStyles?: EditorStylesStyle[];
+	/**
+	 * Called with the height of the content for its width, without the minimum
+	 * and the maximum.
+	 */
+	onResize?: ( ratio: number ) => void;
 	/** @deprecated Use `minHeight` instead. */
 	__experimentalMinHeight?: number;
 	/** @deprecated Use `additionalStyles` instead. */
@@ -31,6 +36,11 @@ export interface AutoBlockPreviewProps {
 	maxHeight?: number;
 	/** Styles added to the preview iframe. */
 	additionalStyles?: EditorStylesStyle[];
+	/**
+	 * Called with the height of the content for its width, without the minimum
+	 * and the maximum.
+	 */
+	onResize?: ( ratio: number ) => void;
 }
 
 export interface ScaledBlockPreviewProps extends AutoBlockPreviewProps {

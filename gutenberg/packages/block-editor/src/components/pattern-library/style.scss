@@ -3,14 +3,7 @@
 @use "@wordpress/base-styles/variables" as *;
 
 .block-editor-pattern-thumbnail {
-	// The crop is relative to the width of the thumbnail.
-	container-type: inline-size;
 	width: 100%;
-}
-
-.block-editor-pattern-thumbnail__crop {
-	min-height: 25cqi;
-	max-height: 135cqi;
 	overflow: hidden;
 
 	> * {
@@ -95,7 +88,7 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--wpds-dimension-gap-sm);
+	gap: var(--wpds-dimension-gap-sm) var(--wpds-dimension-gap-xs);
 	min-height: 40px;
 	box-sizing: border-box;
 	padding: var(--wpds-dimension-padding-sm);
@@ -107,11 +100,12 @@
 	}
 
 	// The swatches can take a line of their own.
-	> button:last-child {
+	> .components-button:last-of-type {
 		margin-inline-start: auto;
 	}
 
 	.block-editor-pattern-library-modal & {
+		column-gap: var(--wpds-dimension-gap-sm);
 		min-height: 48px;
 		padding-inline-start: var(--wpds-dimension-padding-md);
 	}
@@ -153,6 +147,12 @@
 	overflow-wrap: anywhere;
 }
 
+// On a line of its own.
+.block-editor-pattern-grid__note {
+	flex-basis: 100%;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
 // Quiet: it only shows up on the card that is being looked at, or to mark a
 // favorite. Without hover, it is always there.
 .block-editor-pattern-favorite.block-editor-pattern-favorite {
@@ -163,15 +163,15 @@
 	}
 }
 
+// Small cards need the space for the title, and the button has some of its own.
+.block-editor-pattern-grid__caption .block-editor-pattern-favorite:last-of-type {
+	margin-inline: calc(-1 * var(--wpds-dimension-gap-sm));
+}
+
 @media (hover: hover) {
 	.block-editor-pattern-grid__caption:not(.is-hovered, :focus-within) .block-editor-pattern-favorite:not([data-favorite]) {
 		opacity: 0;
 	}
-}
-
-// Small cards need the room for the title.
-.block-editor-pattern-library-tab .block-editor-pattern-grid__caption {
-	column-gap: var(--wpds-dimension-gap-xs);
 }
 
 .block-editor-pattern-library__count {

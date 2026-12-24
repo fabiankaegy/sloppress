@@ -1,12 +1,9 @@
 import type { Block } from '@wordpress/blocks';
 import { speak } from '@wordpress/a11y';
 import { useDebounce } from '@wordpress/compose';
-import { useSelect } from '@wordpress/data';
 import { useCallback, useEffect, useMemo, useState } from '@wordpress/element';
 import { __, _n, _x, sprintf } from '@wordpress/i18n';
 import { Spinner, Tabs, Text } from '@wordpress/ui';
-import { store as blockEditorStore } from '../../store';
-import { unlock } from '../../lock-unlock';
 import { NoFavorites } from './favorites';
 import { NoResults } from './no-results';
 import {
@@ -15,20 +12,16 @@ import {
 	getPatternBlocks,
 	PAGES_GROUP,
 	RECENT_GROUP,
+	sortGroups,
 } from './groups';
-import { PatternGrid } from './grid';
+import { MIN_COLUMN_WIDTH, PatternGrid } from './grid';
 import { usePatternLibrary } from './use-pattern-library';
 import type { InsertPattern, PatternCategory } from '../inserter/types';
 import type { ParsedBlockPattern } from '../../store/types';
 import type { PatternGroup, PatternKind } from './types';
 
-// Two columns fit next to each other in the sidebar.
-const MIN_COLUMN_WIDTH = 140;
-
 // Two rows, so that the rest is not far.
 const MAX_RECENT = 4;
-
-const KIND_ORDER: PatternKind[] = [ 'component', 'section', 'page', 'part' ];
 
 interface Filter {
 	name: string;
@@ -59,9 +52,7 @@ const getFilters = (
 							},
 						]
 					: [] ),
-				...KIND_ORDER.flatMap( ( kind ) =>
-					groups.filter( ( group ) => group.kind === kind )
-				),
+				...sortGroups( groups ),
 			],
 		},
 		favorites && {
@@ -83,15 +74,15 @@ const getFilters = (
 			label: __( 'Components' ),
 			groups: groups.filter( ( { kind } ) => kind === 'component' ),
 		},
-		hasKind( 'section' ) && {
-			name: 'sections',
-			label: __( 'Sections' ),
-			groups: groups.filter( ( { kind } ) => kind === 'section' ),
-		},
 		hasKind( 'page' ) && {
 			name: PAGES_GROUP,
 			label: __( 'Pages' ),
 			groups: groups.filter( ( { kind } ) => kind === 'page' ),
+		},
+		hasKind( 'section' ) && {
+			name: 'sections',
+			label: __( 'Sections' ),
+			groups: groups.filter( ( { kind } ) => kind === 'section' ),
 		},
 	].filter( ( filter ) => !! filter );
 
@@ -155,6 +146,7 @@ export default function PatternLibraryTab( {
 	onSelectCategory?: () => void;
 } ) {
 	const {
+		isLoading,
 		patterns,
 		groups,
 		favorites,
@@ -165,11 +157,6 @@ export default function PatternLibraryTab( {
 		gridProps: libraryProps,
 	} = usePatternLibrary( onInsert, rootClientId );
 	const [ filter, setFilter ] = useState( initialCategory?.name ?? 'all' );
-	const isResolving = useSelect(
-		( select ) =>
-			unlock( select( blockEditorStore ) ).isResolvingPatterns(),
-		[]
-	);
 
 	const canStoreFavorites = !! libraryProps.onToggleFavorite;
 	const filters = useMemo(
@@ -220,7 +207,7 @@ export default function PatternLibraryTab( {
 	};
 	useEffect( () => () => onPreview( null ), [ onPreview ] );
 
-	if ( ! patterns.length && isResolving ) {
+	if ( isLoading ) {
 		return (
 			<div className="block-editor-inserter__patterns-loading">
 				<Spinner />

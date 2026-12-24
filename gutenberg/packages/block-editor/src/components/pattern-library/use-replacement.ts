@@ -1,4 +1,4 @@
-import { createBlock, parse } from '@wordpress/blocks';
+import { createBlock, getBlockType } from '@wordpress/blocks';
 import type { Block } from '@wordpress/blocks';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { useMemo } from '@wordpress/element';
@@ -8,20 +8,9 @@ import { store as blockEditorStore } from '../../store';
 import { getParsedPattern } from '../../store/utils';
 import { unlock } from '../../lock-unlock';
 import { carryContent } from './carry-content';
-import { getPatternRef, isComponent } from './groups';
+import { getContentBlocks, getPatternRef, isComponent } from './groups';
 import type { BlockPattern, ParsedBlockPattern } from '../../store/types';
 import type { OptionValues } from './types';
-
-/**
- * Returns the blocks that a pattern consists of. For a synced pattern from code,
- * the blocks of the pattern itself are only an instance.
- *
- * @param pattern The pattern.
- */
-const getSourceBlocks = ( pattern: BlockPattern ) =>
-	typeof pattern.syncedContent === 'string'
-		? parse( pattern.syncedContent )
-		: getParsedPattern( pattern ).blocks;
 
 // What inserting a pattern adds to its first block.
 const getMetadata = ( { attributes }: Block ) =>
@@ -41,6 +30,29 @@ function getPatternName( block: Block ) {
 	return typeof attributes.ref === 'number'
 		? `core/block/${ attributes.ref }`
 		: ( attributes.ref as string | undefined );
+}
+
+/**
+ * Says what kinds of blocks have no place for their content.
+ *
+ * @param lost The blocks.
+ */
+function getNote( lost: Block[] ) {
+	if ( ! lost.length ) {
+		return;
+	}
+	const counts = new Map< string, number >();
+	for ( const { name } of lost ) {
+		const title = getBlockType( name )!.title;
+		counts.set( title, ( counts.get( title ) ?? 0 ) + 1 );
+	}
+	return sprintf(
+		/* translators: %s: names of blocks, for example "Heading, Image (2)". */
+		__( 'No place for: %s' ),
+		Array.from( counts, ( [ title, count ] ) =>
+			count > 1 ? `${ title } (${ count })` : title
+		).join( ', ' )
+	);
 }
 
 /**
@@ -74,7 +86,9 @@ export function useReplacement( clientId?: string ) {
 		}
 		const from =
 			block.name === 'core/block' ? block.innerBlocks : [ block ];
-		const original = current ? getSourceBlocks( current ) : [];
+		const original = current
+			? getContentBlocks( getParsedPattern( current ) )
+			: [];
 
 		const getReplacement = (
 			pattern: ParsedBlockPattern,
@@ -84,7 +98,7 @@ export function useReplacement( clientId?: string ) {
 			const { blocks, overrides, lost } = carryContent(
 				from,
 				original,
-				getSourceBlocks( pattern ),
+				getContentBlocks( pattern ),
 				isInstance
 			);
 			return {
@@ -103,6 +117,7 @@ export function useReplacement( clientId?: string ) {
 			};
 		};
 
+		const notes = new Map< string, string | undefined >();
 		return {
 			patternName: getPatternName( block ),
 			category:
@@ -112,6 +127,21 @@ export function useReplacement( clientId?: string ) {
 				pattern: ParsedBlockPattern,
 				options?: OptionValues
 			) => getReplacement( pattern, options ).blocks,
+			/**
+			 * Says what a pattern has no place for, if anything.
+			 *
+			 * @param pattern The pattern.
+			 */
+			getNote: ( pattern: ParsedBlockPattern ) => {
+				const { name } = pattern;
+				if ( ! notes.has( name ) ) {
+					notes.set(
+						name,
+						getNote( getReplacement( pattern ).lost )
+					);
+				}
+				return notes.get( name );
+			},
 			replace: (
 				pattern: ParsedBlockPattern,
 				options?: OptionValues
@@ -121,15 +151,15 @@ export function useReplacement( clientId?: string ) {
 					patternName: pattern.name,
 				} );
 				createSuccessNotice(
-					lost
+					lost.length
 						? sprintf(
 								/* translators: %d: number of blocks. */
 								_n(
 									'Design changed. There was no place for the content of %d block.',
 									'Design changed. There was no place for the content of %d blocks.',
-									lost
+									lost.length
 								),
-								lost
+								lost.length
 							)
 						: __( 'Design changed.' ),
 					{ type: 'snackbar', id: 'inserter-notice' }

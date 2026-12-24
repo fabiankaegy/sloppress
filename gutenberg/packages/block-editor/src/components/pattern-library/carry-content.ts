@@ -77,8 +77,8 @@ const isOverridable = ( block: Block ) =>
  * @param onlyOverridable Whether the new pattern is synced, so that only some of
  *                        its content can change.
  *
- * @return The new blocks, the content by block name for an instance, and how many
- *         blocks with content had no place.
+ * @return The new blocks, the content by block name for an instance, and the
+ *         current blocks that have no place for their content.
  */
 export function carryContent(
 	from: Block[],
@@ -147,5 +147,5 @@ export function carryContent(
 		sameType.find( ( target ) => ! taken.has( target ) )
 	);
 
-	return { blocks, overrides, lost: left.length };
+	return { blocks, overrides, lost: left.map( ( { block } ) => block ) };
 }

@@ -38,3 +38,36 @@ export const isSitePart = ( item: Item ) =>
 	!! item.blockTypes?.some( ( name ) =>
 		name.startsWith( 'core/template-part' )
 	);
+
+/**
+ * Orders patterns for the list of everything like the inserter does: components,
+ * sections, whole pages, and parts of the site. Sections and parts are in the
+ * order of their categories.
+ *
+ * @param patterns   The patterns.
+ * @param categories The registered categories.
+ */
+export function sortPatterns<
+	T extends Item & Pick< PatternItem, 'categories' >,
+>( patterns: T[], categories: { name: string; label: string }[] = [] ): T[] {
+	const names = [ ...categories ]
+		.sort( ( a, b ) => a.label.localeCompare( b.label ) )
+		.map( ( { name } ) => name );
+	const getPlace = ( item: T ) => {
+		if ( isComponent( item ) ) {
+			return -1;
+		}
+		if ( isPage( item ) ) {
+			return names.length + 1;
+		}
+		const index = names.findIndex( ( name ) =>
+			item.categories?.includes( name )
+		);
+		const place = index < 0 ? names.length : index;
+		return isSitePart( item ) ? names.length + 2 + place : place;
+	};
+	return patterns
+		.map( ( item ) => ( { item, place: getPlace( item ) } ) )
+		.sort( ( a, b ) => a.place - b.place )
+		.map( ( { item } ) => item );
+}

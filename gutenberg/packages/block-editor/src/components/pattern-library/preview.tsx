@@ -49,7 +49,7 @@ export function PatternPreview( {
 		() => getBlocks( pattern, options ),
 		[ getBlocks, pattern, options ]
 	);
-	const styles = useMemo( () => getPreviewStyles( blocks ), [ blocks ] );
+	const styles = useMemo( () => getPreviewStyles( pattern ), [ pattern ] );
 	const width =
 		device === 'mobile'
 			? MOBILE_WIDTH

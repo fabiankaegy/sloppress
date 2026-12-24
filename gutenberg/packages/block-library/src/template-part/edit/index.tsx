@@ -115,7 +115,6 @@ function TemplatesList( {
 				label={ __( 'Templates' ) }
 				blockPatterns={ blockPatterns }
 				onClickPattern={ onSelect }
-				showTitlesAsTooltip
 			/>
 		</PanelBody>
 	);
