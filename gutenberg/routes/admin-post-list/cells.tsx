@@ -1,51 +1,6 @@
-import {
-	drafts,
-	notAllowed,
-	pending,
-	published,
-	scheduled,
-	trash,
-} from '@wordpress/icons';
-import { __ } from '@wordpress/i18n';
 import type { ReactNode } from 'react';
+import { Status, Title } from './post-cells';
 import type { Post, Screen, View } from './types';
-
-const STATUS_ICONS: Record< string, ReactNode > = {
-	draft: drafts,
-	future: scheduled,
-	pending,
-	private: notAllowed,
-	publish: published,
-	trash,
-};
-
-function Title( { title, states }: Post ) {
-	return (
-		<span className="admin-post-list__title">
-			<span className="admin-post-list__title-text">
-				{ title || __( '(no title)' ) }
-			</span>
-			{ states.map( ( state ) => (
-				<span key={ state } className="admin-post-list__state">
-					{ state }
-				</span>
-			) ) }
-		</span>
-	);
-}
-
-function Status( { status, statusLabel }: Post ) {
-	return (
-		<span className="admin-post-list__icon-cell">
-			{ STATUS_ICONS[ status ] && (
-				<span className="admin-post-list__icon">
-					{ STATUS_ICONS[ status ] }
-				</span>
-			) }
-			<span>{ statusLabel }</span>
-		</span>
-	);
-}
 
 function Author( { name, avatar }: { name: string; avatar: string | null } ) {
 	return (
