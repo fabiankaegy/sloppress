@@ -10,6 +10,7 @@ import { readFile } from 'node:fs/promises';
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
 import { PLUGINS, UPGRADER } from '../utils/locks';
+import { markPage } from '../utils/admin-app';
 
 const PLUGIN = 'e2e-test-plugin/e2e-test-plugin';
 
@@ -20,20 +21,6 @@ const heading = ( page, name ) =>
 
 const snackbar = ( page, text ) =>
 	page.getByTestId( 'snackbar' ).filter( { hasText: text } );
-
-/**
- * Marks the page, to notice when it loads again.
- *
- * @param {Object} page The page.
- * @return {Promise<Function>} Checks that it is still the same page.
- */
-const markPage = async ( page ) => {
-	await page.evaluate( () => ( window.isSameDocument = true ) );
-	return async () =>
-		expect( await page.evaluate( () => window.isSameDocument ) ).toBe(
-			true
-		);
-};
 
 const readZip = async ( version ) =>
 	(

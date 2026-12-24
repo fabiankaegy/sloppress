@@ -9,6 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
 import { signIn } from '../fixtures/user';
+import { markPage, waitForReact } from '../utils/admin-app';
 
 const getApp = ( page ) => page.locator( '#wp-admin-app' );
 
@@ -20,33 +21,12 @@ const box = ( page, name ) => getApp( page ).getByRole( 'region', { name } );
 const snackbar = ( page, text ) =>
 	page.getByTestId( 'snackbar' ).filter( { hasText: text } );
 
-const waitForReact = ( page ) =>
-	page.waitForFunction( () =>
-		Object.keys( document.querySelector( '#wp-admin-app h1' ) ).some(
-			( key ) => key.startsWith( '__reactFiber' )
-		)
-	);
-
 const address = ( page ) =>
 	page.getByRole( 'textbox', { name: 'Web address' } );
 
 const open = async ( page, path ) => {
 	await page.goto( `/wp-admin/${ path }` );
 	await waitForReact( page );
-};
-
-/**
- * Marks the page, to notice when it loads again.
- *
- * @param {Object} page The page.
- * @return {Promise<Function>} Checks that it is still the same page.
- */
-const markPage = async ( page ) => {
-	await page.evaluate( () => ( window.isSameDocument = true ) );
-	return async () =>
-		expect( await page.evaluate( () => window.isSameDocument ) ).toBe(
-			true
-		);
 };
 
 test.use( { extraHTTPHeaders: {} } );
@@ -88,7 +68,6 @@ test.describe( 'Links in the admin app', () => {
 	} );
 
 	test( 'lists the links, with what plugins add', async () => {
-		await waitForReact( page );
 		const checkPage = await markPage( page );
 		await page
 			.locator( '#adminmenu' )

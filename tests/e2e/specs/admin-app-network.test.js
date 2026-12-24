@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
  * Internal dependencies
  */
 import { test, expect } from '../fixtures';
+import { markPage } from '../utils/admin-app';
 
 const getApp = ( page ) => page.locator( '#wp-admin-app' );
 
@@ -46,12 +47,7 @@ const confirm = ( page, name ) =>
  */
 const open = async ( page, path ) => {
 	await page.goto( `/wp-admin/network/${ path }` );
-	await page.waitForFunction( () =>
-		Object.keys( document.querySelector( '#wp-admin-app h1' ) ).some(
-			( key ) => key.startsWith( '__reactFiber' )
-		)
-	);
-	await page.evaluate( () => ( window.isSameDocument = true ) );
+	await markPage( page );
 	return async () =>
 		expect( await page.evaluate( () => window.isSameDocument ) ).toBe(
 			true
