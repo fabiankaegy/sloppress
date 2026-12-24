@@ -183,30 +183,28 @@ function copyScripts( config ) {
 			) {
 				/*
 				 * Copy special directories with rename (vendors/ → vendor/).
-				 * Only copy react-jsx-runtime from vendors (react and react-dom come from Core's node_modules).
+				 * React comes from Gutenberg's React 19 build, which keeps APIs that React 19 removed
+				 * working for plugins. Its files end in `-19`, because the plugin also ships React 18.
 				 */
 				const destName = config.directoryRenames[ entry.name ];
 				const dest = path.join( scriptsDest, destName );
 
 				if ( entry.name === 'vendors' ) {
-					// Only copy react-jsx-runtime files, skip react and react-dom.
-					const vendorFiles = fs.readdirSync( src );
-					let copiedCount = 0;
 					fs.mkdirSync( dest, { recursive: true } );
-					for ( const file of vendorFiles ) {
-						if (
-							file.startsWith( 'react-jsx-runtime' ) &&
-							file.endsWith( '.js' )
-						) {
-							const srcFile = path.join( src, file );
-							const destFile = path.join( dest, file );
-
-							fs.copyFileSync( srcFile, destFile );
-							copiedCount++;
+					for ( const handle of [
+						'react',
+						'react-dom',
+						'react-jsx-runtime',
+					] ) {
+						for ( const extension of [ '.js', '.min.js' ] ) {
+							fs.copyFileSync(
+								path.join( src, `${ handle }-19${ extension }` ),
+								path.join( dest, handle + extension )
+							);
 						}
 					}
 					console.log(
-						`   ✅ ${ entry.name }/ → ${ destName }/ (react-jsx-runtime only, ${ copiedCount } files)`
+						`   ✅ ${ entry.name }/ → ${ destName }/ (React 19)`
 					);
 				}
 			} else {

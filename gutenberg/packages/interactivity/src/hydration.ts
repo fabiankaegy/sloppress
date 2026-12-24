@@ -1,5 +1,6 @@
 import { hydrate, type ContainerNode, type ComponentChild } from 'preact';
 import { toVdom } from './vdom';
+import { isNestedRegion, withoutReactIslands } from './react-islands';
 import { createRootFragment, splitTask } from './utils';
 
 // Keep the same root fragment for each interactive region node.
@@ -42,9 +43,7 @@ export const initialVdomPromise = new Promise<
 export const hydrateRegions = async () => {
 	const nodes = [
 		...document.querySelectorAll( `[data-wp-interactive]` ),
-	].filter(
-		( node ) => ! node.parentElement?.closest( '[data-wp-interactive]' )
-	);
+	].filter( ( node ) => ! isNestedRegion( node ) );
 
 	for ( const node of nodes ) {
 		await splitTask();
@@ -52,7 +51,7 @@ export const hydrateRegions = async () => {
 		const vdom = toVdom( node );
 		initialVdom.set( node, vdom );
 		await splitTask();
-		hydrate( vdom, fragment );
+		withoutReactIslands( node, () => hydrate( vdom, fragment ) );
 	}
 
 	// Resolve the promise with the fully populated initialVdom after all regions are hydrated.

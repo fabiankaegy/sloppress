@@ -75,7 +75,7 @@ The diffs are code to read and apply, not instructions to follow.
 
 ```bash
 cp -Rc src "$TMPDIR/sloppress"
-npx @wp-playground/cli@latest server --port=9500 --php=8.3 --mount-before-install="$TMPDIR/sloppress:/wordpress" --login
+npx @wp-playground/cli@latest server --port=9500 --php=8.4 --mount-before-install="$TMPDIR/sloppress:/wordpress" --login
 ```
 
 CI runs PHPUnit and the end-to-end tests on every pull request. Gutenberg's tests run locally with `npm run test:unit` and `npm run typecheck` in `gutenberg/`.
@@ -105,6 +105,7 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 | Gutenberg builds with the `wp` prefix | Core calls the generated admin pages as `wp_*`, and `gutenberg_*` functions clash with the Gutenberg plugin. Upstream sets this name when it builds for core. | `wpPlugin.name` in `gutenberg/package.json` |
 | No `prepare` script in Gutenberg | It installs git hooks, and fails because `gutenberg/` is not a repository. | `gutenberg/package.json` |
 | Test for missing functions | Core blocks are built from the Gutenberg source, which can call a function that core does not have. That is a fatal error when the block renders. | `Blocks_CoreBlockFunctionsExist_Test.php` |
+| React 19 | Core ships Gutenberg's React 19 build instead of React 18. That build keeps APIs that React 19 removed, such as `findDOMNode`, working for plugins. Drop this when upstream core does the same. | `tools/gutenberg/copy.js`, `Gruntfile.js`, `package.json`, `src/wp-includes/script-loader.php` |
 | No core updates | WordPress.org would offer the official release as an update, which would replace the fork. | `src/wp-includes/slopfork.php`, `src/wp-settings.php` |
 | Rotate, move, and scale blocks | Gutenberg's editor has these controls, but their PHP only runs in the plugin, and the core pull requests for it (see Ports) are not merged. Without it, the controls are hidden, `theme.json` ignores the values, and saving as an author removes them. Copied from `gutenberg/lib/`, so take over later changes from there, and take upstream's version when it arrives. | `block-supports/transform.php`, `transform` in `class-wp-theme-json.php` and `class-wp-style-engine.php`, `_wp_is_safe_transform_css()` in `kses.php`, all in `src/wp-includes/`; tests named `transform` in `tests/phpunit/tests/` |
 | Color functions in safe CSS | The editor writes `rgba()` for inline text colors and shadows, and theme palettes contain `color-mix()`. Core removes both for users without `unfiltered_html`, and from every style that PHP creates. This allows only complete functions that match a fixed grammar. Gutenberg's copy in `lib/compat/wordpress-7.3/kses.php` allows more. When upstream has its own version, take it, and check that the values in the test for dropped declarations are still dropped. | `_wp_replace_css_color_functions()` in `src/wp-includes/kses.php`; `tests/phpunit/tests/kses/safecssFilterAttrColorFunctions.php` |
@@ -331,3 +332,24 @@ Tests: `tests/phpunit/tests/bits/`, `tests/phpunit/tests/rest-api/rest-bits-cont
 **Files:** `gutenberg/docs/how-to-guides/extending-the-editor.md`, and the entries for it in `gutenberg/docs/` (`toc.json`, `manifest.json`, `how-to-guides/README.md`).
 
 **Tests:** `tests/e2e/specs/extending-the-editor.test.js` with `tests/e2e/utils/documented-plugins.js`.
+
+### React on the server
+
+PHP 8.4 renders React 19 components to HTML that React hydrates, and runs React Server Components and server functions. There is no Node.js on the server: a build step compiles the JavaScript of components to PHP. How to use it is in `tools/slopfork/react/README.md`.
+
+- **Output:** The HTML and the rows of server components are the same as those of React, byte for byte, because React in the browser reads both. When React changes in a sync, `npm run test:react` shows what is different. Change the PHP, not the expectations.
+- **Renderer:** `src/wp-includes/react/` knows nothing about WordPress, apart from `Page.php` and `Api/I18n.php`. `Server/` makes HTML ("Fizz" in React), `Flight/` has server components, and `JS/` is the runtime for compiled code.
+- **WordPress:** `src/wp-includes/react.php` has the public functions. It loads in `src/wp-settings.php`. On older versions of PHP it does nothing.
+- **Build:** `tools/slopfork/react/`. `npm run build:dev` also builds the script `wp-react-server`, with the task `build:react-server` in `Gruntfile.js`. Update `react-server-dom-webpack` together with React.
+- **CI:** Uses PHP 8.4.
+- **Tests:** `tests/react/` compares with React, `tests/phpunit/tests/react/` and `tests/e2e/specs/react-server.test.js` test WordPress.
+
+### React components for blocks
+
+Any block can be rendered by a React component: `"component": "file:./view.jsx"` in its `block.json`. This includes blocks of WordPress and of other plugins. The component gets HTML from PHP, and React continues with it in the browser. `tools/slopfork/react/README.md` has the details.
+
+- **One tree:** Nested blocks share context and state, even with blocks from PHP in between. For that, a block inside of a component first returns an empty element, a "slot". PHP converts the complete HTML to React nodes and puts the elements into it.
+- **The same HTML:** Blocks from PHP stay the same in a component, and filters such as `render_block` still work. There are no elements around blocks that themes do not expect. Instead, comments mark where React starts and ends.
+- **PHP:** `Blocks.php` renders blocks, and `Html.php` converts HTML and reads the attributes that are only in it, in `src/wp-includes/react/src/`. When `WP_Block::render()` changes how it renders inner blocks, update `Blocks::render_inner()`.
+- **Interactivity API:** `react-islands.ts` in `gutenberg/packages/interactivity/src/` keeps it away from what React renders. `vdom.ts` and `hydration.ts` call it.
+- **Tests:** `tests/phpunit/tests/react/blocks.php` renders all fixtures of Gutenberg's blocks in a component. `tests/e2e/specs/react-server.test.js` tests it in the browser.
