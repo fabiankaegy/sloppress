@@ -9,24 +9,13 @@
 
 @media (prefers-reduced-motion: no-preference) {
 
-	/* The toolbar is the same on both pages, so only the editor fades. */
-	.is-admin-app-editor .interface-interface-skeleton__editor {
-		transition: opacity var(--wpds-motion-duration-md) var(--wpds-motion-duration-sm);
-	}
-
-	.is-admin-app-editor-closed .interface-interface-skeleton__editor {
-		opacity: 0;
-		transition: opacity var(--wpds-motion-duration-sm) linear var(--wpds-motion-duration-sm);
-	}
-
 	/* Its parts come from the sides, over the text, which stays where it is. */
 	.is-admin-app-editor :is(.interface-interface-skeleton__header, .interface-interface-skeleton__sidebar, .interface-interface-skeleton__footer) {
-		transition: transform var(--wpds-motion-duration-lg) var(--wpds-motion-easing-expressive) var(--wpds-motion-duration-sm);
+		transition: transform var(--wpds-motion-duration-lg) var(--wpds-motion-easing-expressive);
 	}
 
 	.is-admin-app-editor-closed :is(.interface-interface-skeleton__header, .interface-interface-skeleton__sidebar, .interface-interface-skeleton__footer) {
 		transition-duration: var(--wpds-motion-duration-md);
-		transition-delay: 0s;
 	}
 
 	.is-admin-app-editor-closed .interface-interface-skeleton__header {

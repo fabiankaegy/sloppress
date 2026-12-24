@@ -92,7 +92,8 @@ body.js:has(.admin-app) #wpfooter {
 }
 
 /* The header says it, so the footer of a list is only for its pages. */
-.admin-app__page:has(.admin-app__count) .dataviews-footer:not(:has(.dataviews-pagination)) {
+.admin-app__page:has(.admin-app__count)
+	.dataviews-footer:not(:has(.dataviews-pagination)) {
 	display: none;
 }
 
@@ -119,7 +120,9 @@ body.js:has(.admin-app) #wpfooter {
  * Links in the fields of a list. An item has several, and none of them is what it is about,
  * so they have the color of the text around them. The line says that they are links.
  */
-.admin-app :is(.admin-app__plugin-html, .dataviews-view-grid__fields) a:not(.button) {
+.admin-app
+	:is(.admin-app__plugin-html, .dataviews-view-grid__fields)
+	a:not(.button) {
 	color: inherit;
 	text-decoration: underline;
 	text-decoration-color: color-mix(in sRGB, currentcolor 60%, transparent);
@@ -127,7 +130,9 @@ body.js:has(.admin-app) #wpfooter {
 	text-underline-offset: 3px;
 }
 
-.admin-app :is(.admin-app__plugin-html, .dataviews-view-grid__fields) a:not(.button):is(:hover, :focus-visible) {
+.admin-app
+	:is(.admin-app__plugin-html, .dataviews-view-grid__fields)
+	a:not(.button):is(:hover, :focus-visible) {
 	color: var(--wp-admin-theme-color);
 	text-decoration-color: currentcolor;
 }
@@ -400,32 +405,59 @@ body.js:has(.admin-app) #wpfooter {
 .admin-app-editor {
 	position: fixed;
 	inset: 0;
-	z-index: 100000;
+	/* Below the toolbar, which is the same on both pages, until the editor is in place. */
+	z-index: 99998;
 	opacity: 0;
 	pointer-events: none;
-	background: var(--wpds-color-background-surface-neutral-strong);
 	clip-path: inset(
-		var(--admin-app-editor-inset, 0) round var(--wpds-border-radius-xl)
+		var(--admin-app-editor-top, 0) var(--admin-app-editor-right, 0)
+			var(--admin-app-editor-bottom, 0) var(--admin-app-editor-left, 0)
+			round var(--wpds-border-radius-xl)
 	);
 }
 
 .admin-app-editor.is-open {
+	z-index: 100000;
 	opacity: 1;
 	pointer-events: auto;
 	clip-path: inset(0 round 0);
 }
 
+/*
+ * The surface that grows around the one of the screen. It is not over that one, so the
+ * content of the screen and the one of the editor only have to fade. It covers its corners.
+ */
+.admin-app-editor::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border: solid var(--wpds-color-background-surface-neutral-strong);
+	border-width: calc(
+			var(--admin-app-editor-top, 0px) + var(--wpds-border-radius-xl)
+		)
+		calc(var(--admin-app-editor-right, 0px) + var(--wpds-border-radius-xl))
+		calc(var(--admin-app-editor-bottom, 0px) + var(--wpds-border-radius-xl))
+		calc(var(--admin-app-editor-left, 0px) + var(--wpds-border-radius-xl));
+}
+
 .admin-app-editor iframe {
+	position: relative;
 	display: block;
 	width: 100%;
 	height: 100%;
 	border: 0;
+	opacity: 0;
+}
+
+.admin-app-editor.is-open iframe {
+	opacity: 1;
 }
 
 .is-behind-editor .admin-app__page > * {
 	opacity: 0;
 }
 
+/* One content is gone before the other one is readable, and the surface is never empty for long. */
 @media (prefers-reduced-motion: no-preference) {
 	.admin-app-editor {
 		transition:
@@ -437,22 +469,31 @@ body.js:has(.admin-app) #wpfooter {
 	.admin-app-editor.is-open {
 		transition:
 			clip-path var(--wpds-motion-duration-lg)
-				var(--wpds-motion-easing-expressive)
-				var(--wpds-motion-duration-sm),
-			opacity 0s var(--wpds-motion-duration-sm);
+				var(--wpds-motion-easing-expressive),
+			z-index 0s var(--wpds-motion-duration-lg);
 	}
 
-	.admin-app-editor.is-instant {
+	.admin-app-editor iframe {
+		transition: opacity var(--wpds-motion-duration-sm) linear;
+	}
+
+	.admin-app-editor.is-open iframe {
+		transition: opacity var(--wpds-motion-duration-md)
+			var(--wpds-motion-easing-expressive) var(--wpds-motion-duration-xs);
+	}
+
+	.admin-app-editor.is-instant,
+	.admin-app-editor.is-instant iframe {
 		transition: none;
 	}
 
 	.admin-app__page > * {
 		transition: opacity var(--wpds-motion-duration-md)
-			var(--wpds-motion-duration-md);
+			var(--wpds-motion-easing-expressive) var(--wpds-motion-duration-sm);
 	}
 
 	.is-behind-editor .admin-app__page > * {
-		transition: opacity var(--wpds-motion-duration-sm) linear;
+		transition: opacity var(--wpds-motion-duration-xs) linear;
 	}
 }
 
