@@ -14,10 +14,14 @@
 class Script_Modules_ImportMapOrder_Test extends WP_UnitTestCase {
 
 	protected ?WP_Script_Modules $original_script_modules;
+	protected ?WP_Scripts $original_scripts;
 
 	public function set_up() {
-		global $wp_script_modules;
+		global $wp_script_modules, $wp_scripts;
 		parent::set_up();
+		// Other tests can have scripts with modules.
+		$this->original_scripts        = $wp_scripts;
+		$wp_scripts                    = null;
 		$this->original_script_modules = $wp_script_modules;
 		$wp_script_modules             = new WP_Script_Modules();
 		wp_register_script_module( 'dependency', '/dependency.js' );
@@ -26,6 +30,7 @@ class Script_Modules_ImportMapOrder_Test extends WP_UnitTestCase {
 
 	public function tear_down() {
 		$GLOBALS['wp_script_modules'] = $this->original_script_modules;
+		$GLOBALS['wp_scripts']        = $this->original_scripts;
 		parent::tear_down();
 	}
 
