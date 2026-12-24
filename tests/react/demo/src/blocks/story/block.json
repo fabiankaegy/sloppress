@@ -4,6 +4,7 @@
 	"name": "react-demo/story",
 	"title": "React story",
 	"category": "media",
+	"icon": "core/image",
 	"attributes": {
 		"photo": { "type": "object" },
 		"title": { "type": "string" },

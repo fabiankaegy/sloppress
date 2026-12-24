@@ -124,7 +124,7 @@ The React component of a block is also what people edit in the editor, with rich
 
 The other primitives, so that a component can have what blocks usually have, with the controls that people know from the blocks of WordPress.
 
-- **Primitives:** `Image`, `Video`, `Audio`, `Link`, `Icon`, `DateTime`, `Repeat` and `Query`. `tools/slopfork/react/README.md` has all of them.
+- **Primitives:** `Image`, `Video`, `Audio`, `Link`, `Icon`, `DateTime`, `Repeat` and `Query`. `REFERENCE.md` in `tools/slopfork/react/` has all of them.
 - **Images** on the site only have the class `wp-image-…`. `wp_filter_content_tags()` adds the rest, as for the blocks of WordPress. So `Page::island()` turns off the option `preloadImages`, because React would load a file that the browser might not need.
 - **Icons:** `Icon` uses the icon library of the icon block. `gutenberg/packages/block-library/src/index.tsx` exports it for that. PHP finds the icons in the attributes and gives them to components in the browser, which cannot ask for them.
 - **Lists:** `Repeat` in `item.jsx` keeps a list in one attribute. The toolbar changes the item with the cursor.
@@ -132,3 +132,13 @@ The other primitives, so that a component can have what blocks usually have, wit
 - **Controls:** An attribute names one as its `control`. Those in the sidebar need a small change in `generate-fields-from-attributes.ts`: an attribute can have its own `Edit`.
 - **`innerProps`** has what supports with `__experimentalSkipSerialization` add, for blocks that have it on an element inside, such as a button.
 - **Tests:** `tests/e2e/specs/react-server.test.js` and `tests/phpunit/tests/react/blocks.php`.
+
+### Create and watch blocks
+
+One command makes a block that works, and changes show up in the open editor. `tools/slopfork/react/README.md` is the guide for people who start with this.
+
+- **`create.js`** creates the block and a plugin for it. `wp_register_react_app()` registers all block types of an app, so that the plugin is one line.
+- **`watch.js` and `reload.js`:** The build of `--watch` has the URL of a small server on the computer of the developer. PHP only adds its script for people who can activate plugins. In the editor, a new component replaces the old one, so what people wrote stays. For that, `editor.jsx` keeps the current `edit` of each block.
+- **`blocks.js`** compares components with their `block.json`, and writes types for TypeScript. `types/` has the types of what components import.
+- **Errors:** A block with an error does not take the page with it. Developers see the reason in its place.
+- **Tests:** `npm run test:react-build`, and `tests/e2e/specs/react-server.test.js`.

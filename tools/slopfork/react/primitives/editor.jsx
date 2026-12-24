@@ -4,7 +4,7 @@
  * The build bundles this into the editor script of an app, and never into what the site loads.
  */
 
-import { Fragment, use, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createElement, Fragment, use, useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { InnerBlocks, RichText as EditableText, store as blockEditorStore, useBlockProps, useInnerBlocksProps } from '@wordpress/block-editor';
 import { getBlockType, registerBlockType } from '@wordpress/blocks';
 import { useDispatch, useSelect } from '@wordpress/data';
@@ -13,6 +13,7 @@ import { RichTextData } from '@wordpress/rich-text';
 import { Block, useValue } from './block';
 import { AttributeControls, withFields } from './controls';
 import { join, skips, useSkippedProps } from './inner-props';
+import { iconProps } from './icon-props';
 import { useItem } from './item';
 import { IsInLink } from './link';
 
@@ -23,8 +24,18 @@ export { Link } from './link';
 export { Audio, Image, Video } from './media';
 export { Query } from './query';
 
-/** The blocks with a component, from all apps. The site only gives components the attributes of these. */
-const withComponent = ( window.__wpReactBlocks ??= new Set() );
+/**
+ * The blocks of all apps: the names of those with a component, and the current `edit` of those in the editor.
+ *
+ * The site only gives components the attributes of blocks with a component. An `edit` can change while
+ * someone works on it, because `reload.js` runs the script of the app again.
+ */
+const { withComponent, edits, listeners } = ( window.__wpReactBlocks ??= { withComponent: new Set(), edits: new Map(), listeners: new Set() } );
+
+function subscribe( listener ) {
+	listeners.add( listener );
+	return () => listeners.delete( listener );
+}
 
 const NONE = [];
 
@@ -125,6 +136,9 @@ function createEdit( Component, Controls ) {
 	};
 }
 
+/** Creates the icon of a block from a file. */
+export const toIcon = ( svg ) => () => <span { ...iconProps( svg, 24, {} ) } />;
+
 /**
  * Registers blocks whose component is also their `edit`.
  *
@@ -132,9 +146,16 @@ function createEdit( Component, Controls ) {
  * @param {string[]} others Names of blocks that have a component, but not in the editor.
  */
 export function register( blocks, others ) {
-	[ ...others, ...blocks.map( ( [ name ] ) => name ) ].forEach( ( name ) => withComponent.add( name ) );
+	others.forEach( ( name ) => withComponent.add( name ) );
 	for ( const [ name, Component, { replaceEdit, ...settings }, Controls ] of blocks ) {
-		const edit = createEdit( Component, Controls );
+		withComponent.add( name );
+		const isUpdate = edits.has( name );
+		edits.set( name, createEdit( Component, Controls ) );
+		if ( isUpdate ) {
+			listeners.forEach( ( listener ) => listener() );
+			continue;
+		}
+		const edit = ( props ) => createElement( useSyncExternalStore( subscribe, () => edits.get( name ) ), props );
 		addFilter( 'blocks.registerBlockType', `react/${ name }`, ( original, block ) => {
 			if ( block !== name ) {
 				return original;

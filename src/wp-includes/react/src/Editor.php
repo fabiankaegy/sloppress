@@ -92,7 +92,7 @@ final class Editor {
 		}
 		if ( $error ) {
 			error_log( (string) $error );
-			$message = WP_DEBUG && WP_DEBUG_DISPLAY ? $error->getMessage() : __( 'PHP could not render this part of the block. The reason is in the error log.' );
+			$message = Page::shows_errors() ? $error->getMessage() : __( 'PHP could not render this part of the block. The reason is in the error log.' );
 			return new \WP_Error( 'react_render_failed', $message, array( 'status' => 500 ) );
 		}
 		return array( 'rows' => $rows );
