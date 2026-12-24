@@ -339,6 +339,7 @@ function wp_admin_app_arrange_form( $form, $layout ) {
 		$holder->append( wp_admin_app_create_form_section( $document, $section, $section['intro'], $content ) );
 	}
 	$form->append( $holder );
+	wp_admin_app_hide_form_rows( $form );
 	$form->classList->add( 'admin-app__form' );
 	if ( ! empty( $layout['is_new'] ) && $form->previousElementSibling?->matches( 'p' ) ) {
 		// The header says it.
@@ -611,6 +612,38 @@ function wp_admin_app_take_form_control( $form, $controls ) {
 	// Such as the ones that a script shows with a setting.
 	$row->className = $old_row->className;
 	return $row;
+}
+
+/**
+ * Hides the rows that do not apply, so that they are not in the first HTML. `updateRows()` in `use-forms.ts`
+ * does the same after each change.
+ *
+ * @param Element $form The form.
+ */
+function wp_admin_app_hide_form_rows( $form ) {
+	foreach ( $form->querySelectorAll( '[data-visible-when]' ) as $row ) {
+		list( $name, $value ) = json_decode( $row->getAttribute( 'data-visible-when' ) );
+
+		$controls = array_filter(
+			iterator_to_array( $form->querySelectorAll( '[name]' ) ),
+			static function ( $control ) use ( $name ) {
+				return $control->getAttribute( 'name' ) === $name && 'hidden' !== $control->getAttribute( 'type' );
+			}
+		);
+		$is_shown = ! $controls;
+		foreach ( $controls as $control ) {
+			if ( in_array( $control->getAttribute( 'type' ), array( 'radio', 'checkbox' ), true ) ) {
+				$matches = $control->hasAttribute( 'checked' ) && ( true === $value || $control->getAttribute( 'value' ) === $value );
+			} else {
+				$option  = $control->querySelector( 'option[selected]' ) ?? $control->querySelector( 'option' ) ?? $control;
+				$matches = $option->getAttribute( 'value' ) === $value;
+			}
+			$is_shown = $is_shown || $matches;
+		}
+		if ( ! $is_shown ) {
+			$row->setAttribute( 'hidden', '' );
+		}
+	}
 }
 
 /**

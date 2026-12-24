@@ -574,6 +574,7 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 		$this->assertSame( 2, $form->querySelectorAll( '.admin-app__half' )->length );
 		$this->assertSame( 'Send an email', trim( $form->querySelector( '.admin-app__toggle-label' )->textContent ) );
 		$this->assertSame( '["email",true]', $form->querySelector( '[name="days"]' )->closest( 'tr' )->getAttribute( 'data-visible-when' ) );
+		$this->assertTrue( $form->querySelector( '[name="days"]' )->closest( 'tr' )->hasAttribute( 'hidden' ), 'The first HTML is without a row that does not apply.' );
 		$this->assertSame( 'days', $form->querySelector( '[name="days"]' )->closest( 'tr' )->querySelector( 'label' )->getAttribute( 'for' ) );
 		$this->assertSame( 'SCRIPT', $form->lastChild->nodeName, 'A script runs after the elements that it looks for.' );
 	}
