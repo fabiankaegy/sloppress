@@ -9,6 +9,11 @@ const path = require( 'node:path' );
  */
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 
+/**
+ * Internal dependencies
+ */
+import { markPage } from '../utils/admin-app';
+
 const muPlugin = path.join(
 	process.cwd(),
 	process.env.LOCAL_DIR ?? 'src',
@@ -42,7 +47,7 @@ test.describe( 'A new screen of the admin app', () => {
 		await expect(
 			page.getByRole( 'heading', { name: 'Users', level: 1 } )
 		).toBeVisible();
-		await page.evaluate( () => ( window.isSamePage = true ) );
+		await markPage( page );
 		await page.locator( '#menu-tools > a' ).hover();
 		await page
 			.locator( '#menu-tools .wp-submenu' )
@@ -85,7 +90,7 @@ test.describe( 'A new screen of the admin app', () => {
 		).toBeVisible();
 		await expect( list.getByText( 'Locked' ) ).toBeVisible();
 		await expect( list.getByText( 'Call back' ) ).toBeHidden();
-		expect( await page.evaluate( () => window.isSamePage ) ).toBe( true );
+		expect( await page.evaluate( () => window.isSameDocument ) ).toBe( true );
 
 		await page.reload();
 		await expect( list.getByText( 'Locked' ) ).toBeVisible();

@@ -473,6 +473,14 @@ export function AdminScreen( {
 								dangerouslySetInnerHTML={ { __html: '' } }
 							/>
 							{ children }
+							{ /* What scripts of plugins put at the end of the classic screen. */ }
+							<div
+								// eslint-disable-next-line no-restricted-syntax -- A page has one, and PHP looks for it.
+								id="wp-admin-app-end"
+								className="admin-app__end"
+								suppressHydrationWarning
+								dangerouslySetInnerHTML={ { __html: '' } }
+							/>
 						</Page>
 						{ panels }
 						<SnackbarList
