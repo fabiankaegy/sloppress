@@ -300,6 +300,92 @@ test.describe( 'Screens in the admin app', () => {
 		await expectSamePage();
 	} );
 
+	test( 'leads from every screen to the lists of posts, and back', async ( {
+		admin,
+		page,
+		postFactory,
+		requestUtils,
+		userFactory,
+	} ) => {
+		// About three seconds for each screen.
+		test.setTimeout( 240_000 );
+		const post = await postFactory.create( {
+			title: postFactory.uniqueTitle( 'Post' ),
+			status: 'publish',
+		} );
+		await postFactory.createPage( {
+			// The list is in alphabetical order.
+			title: postFactory.uniqueTitle( '0 Page' ),
+			status: 'publish',
+		} );
+		const comment = await requestUtils.createComment( {
+			post: post.id,
+			content: 'From every screen',
+		} );
+		const { user } = await userFactory.create( {
+			roles: [ 'author' ],
+		} );
+		// These need to know what to show.
+		const queries = {
+			'/comment.php': `action=editcomment&c=${ comment.id }`,
+			'/term.php': 'taxonomy=category&tag_ID=1',
+			'/user-edit.php': `user_id=${ user.id }`,
+		};
+
+		// The file editors have a warning that shows until the user closes it.
+		await page.addLocatorHandler(
+			page.getByRole( 'button', { name: 'I understand' } ),
+			( button ) => button.click()
+		);
+
+		await admin.visitAdminPage( 'edit.php' );
+		const files = await page.evaluate( () =>
+			Object.keys(
+				JSON.parse(
+					document.getElementById(
+						'wp-script-module-data-@wordpress/boot'
+					).textContent
+				).adminApp.files
+			)
+		);
+		expect( files.length ).toBeGreaterThan( 5 );
+
+		// WordPress only has links when a plugin turns them on.
+		for ( const file of files.filter(
+			( name ) => ! name.startsWith( '/link' )
+		) ) {
+			await test.step( file, async () => {
+				await admin.visitAdminPage( file.slice( 1 ), queries[ file ] );
+				const title = getApp( page ).getByRole( 'heading', {
+					level: 1,
+				} );
+				await expect( title ).toBeVisible();
+				const name = await title.textContent();
+
+				for ( const [ menu, list ] of [
+					[ '#menu-posts', 'Posts' ],
+					[ '#menu-pages', 'Pages' ],
+				] ) {
+					const expectSamePage = await markPage( page );
+					await page.locator( `${ menu } > a` ).click();
+					await expect( heading( page, list ) ).toBeVisible();
+					await expect(
+						getApp( page )
+							.getByRole( 'row' )
+							.getByRole( 'button', {
+								name: 'Actions',
+								exact: true,
+							} )
+							.first()
+					).toBeVisible();
+					await expectSamePage();
+					await page.goBack();
+					await expect( heading( page, name ) ).toBeVisible();
+				}
+			} );
+		}
+	} );
+
 	test( 'remembers the choice of the classic screen', async ( {
 		admin,
 		page,

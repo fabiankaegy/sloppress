@@ -11,6 +11,7 @@ import { store as preferencesStore } from '@wordpress/preferences';
 import { useNavigate } from '@wordpress/route';
 import { getActions, useRun } from './actions';
 import { DomContent, getText } from './dom';
+import { EmptyButton } from './empty-button';
 import { FormModal } from './form-modal';
 import {
 	AdminNotices,
@@ -177,7 +178,19 @@ export function ListScreen( {
 		view: TableView;
 	} >();
 	const isPending = pending?.screen === screen;
-	const view = isPending ? pending.view : urlView;
+	// A filter that has no value yet is not in the URL.
+	const [ draft, setDraft ] = useState< {
+		screen: AdminScreen;
+		filters: View[ 'filters' ];
+	} >();
+	const view = useMemo( () => {
+		if ( isPending ) {
+			return pending.view;
+		}
+		return draft?.screen === screen
+			? { ...urlView, filters: draft.filters }
+			: urlView;
+	}, [ isPending, pending, draft, screen, urlView ] );
 	const [ selection, setSelection ] = useState< string[] >( [] );
 	useEffect( () => setSelection( [] ), [ screen ] );
 
@@ -250,6 +263,8 @@ export function ListScreen( {
 				// Typing a search is one step back, not one for each letter.
 				replace: newView.search !== view.search,
 			} );
+		} else if ( newView.filters !== view.filters ) {
+			setDraft( { screen, filters: newView.filters } );
 		}
 	};
 
@@ -279,6 +294,7 @@ export function ListScreen( {
 					actions={ getTitleActions( screen.content ) }
 					hasPrimary
 				>
+					<EmptyButton screen={ screen } table={ table } />
 					<FormModal screen={ screen } />
 				</HeaderActions>
 			}
