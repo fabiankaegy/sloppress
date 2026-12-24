@@ -36,6 +36,8 @@ export interface ScreenDocument {
 const APP_ID = 'wp-admin-app';
 const NOTICES_ID = 'wp-admin-app-notices';
 const END_ID = 'wp-admin-app-end';
+/** Where scripts of plugins add something. */
+const PLACE_ID = 'wp-admin-app-place';
 
 /** The parts of the page that all screens have, with small differences. */
 const SHARED_PARTS = [ 'adminmenu', 'wpadminbar' ];
@@ -291,6 +293,10 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 	}
 	placeMeta( screen );
 	placeSurroundings( screen, previous );
+	const place = document.getElementById( PLACE_ID );
+	if ( place ) {
+		getPageData()!.endObserver.observe( place, { childList: true } );
+	}
 	( window as any ).wp?.svgPainter?.paint?.();
 
 	// They stay as they are for when the user comes back.
@@ -306,10 +312,4 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 /** Remembers where the notices of the page are. Call it when the app starts. */
 export function rememberNotices() {
 	noticesElement = document.getElementById( NOTICES_ID );
-	if ( noticesElement ) {
-		getPageData()!.endObserver.observe( noticesElement, {
-			childList: true,
-			subtree: true,
-		} );
-	}
 }

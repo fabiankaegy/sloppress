@@ -637,7 +637,7 @@ After a change, all screens that were open before are old. A list shows at once 
 **How it works:** The size of what comes later is known before it is there.
 
 - **First HTML:** It has the layout that React continues with. PHP leaves out fields that do not apply (`wp_admin_app_hide_form_rows()`), and styles, not components, decide what a phone shows.
-- **The end of the classic screen:** Scripts of plugins add boxes to the end of `.wrap`, which only has the notices here. `endObserver` moves them to `#wp-admin-app-end`, below the content.
+- **The end of the classic screen:** Scripts of plugins add boxes to the end of `.wrap`, which is `#wp-admin-app-place` above the content here. `endObserver` moves what they put at its end to `#wp-admin-app-end`, below the content. A screen has only one `.wrap`, because jQuery adds a copy to each.
 - **Widgets that load later:** The browser remembers the height of each widget on the dashboard (`widget-heights.ts`), so only the first visit moves.
 - **Before the answer:** Another layout of the posts keeps the cells that it knows (`use-known-cells.ts`), and has room for the pictures that will come.
 - **Dialogs** use CSS transitions between two states, and no keyframes, which always start from the beginning. The page behind one can be used as soon as it starts to close.
