@@ -23,6 +23,7 @@ export interface PatternItem {
 	wp_pattern_category?: number[];
 	wp_pattern_sync_status?: string;
 	synced?: boolean;
+	syncedContent?: string;
 }
 
 /**
@@ -58,6 +59,8 @@ export interface SearchItemsConfig {
 		item: PatternItem,
 		categoryId: string | undefined
 	) => boolean | number | undefined;
+	/** Returns the labels to search in. */
+	getCategories?: ( item: PatternItem ) => string[] | undefined;
 }
 
 export interface UsePatternsOptions {

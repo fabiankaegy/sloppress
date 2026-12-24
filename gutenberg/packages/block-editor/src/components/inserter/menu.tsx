@@ -122,7 +122,15 @@ function InserterMenu(
 			insertionIndex: __experimentalInsertionIndex,
 			shouldFocusBlock,
 		} );
-	const { hideInsertionPoint } = useDispatch( blockEditorStore );
+	const { hideInsertionPoint, setInsertionPreview } = unlock(
+		useDispatch( blockEditorStore )
+	);
+
+	// Loads the patterns, so that they are there when their tab is opened.
+	const { getAllPatterns } = unlock( useSelect( blockEditorStore ) );
+	useEffect( () => {
+		getAllPatterns();
+	}, [ getAllPatterns ] );
 	const blockTypesTabRef = useRef< HTMLDivElement >( null );
 
 	const onInsert = useCallback(
@@ -194,6 +202,16 @@ function InserterMenu(
 			setHoveredItem( item );
 		},
 		[ onToggleInsertionPoint, setHoveredItem ]
+	);
+
+	const onPreviewPattern = useCallback(
+		( blocks: Block[] | null ) => {
+			setInsertionPreview( blocks );
+			onToggleInsertionPoint(
+				blocks && { name: blocks.map( ( { name } ) => name ) }
+			);
+		},
+		[ onToggleInsertionPoint, setInsertionPreview ]
 	);
 
 	const [ isScrolled, setIsScrolled ] = useState( false );
@@ -315,6 +333,7 @@ function InserterMenu(
 			<PatternLibraryTab
 				rootClientId={ destinationRootClientId }
 				onInsert={ onInsertPattern }
+				onPreview={ onPreviewPattern }
 				searchValue={ delayedFilterValue }
 				initialCategory={ __experimentalInitialCategory }
 				onSelectCategory={ onPatternCategorySelection }
@@ -323,6 +342,7 @@ function InserterMenu(
 	}, [
 		destinationRootClientId,
 		onInsertPattern,
+		onPreviewPattern,
 		delayedFilterValue,
 		__experimentalInitialCategory,
 		onPatternCategorySelection,

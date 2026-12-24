@@ -29,6 +29,7 @@ import {
 	BlockEditContextProvider,
 	DEFAULT_BLOCK_EDIT_CONTEXT,
 } from '../block-edit/context';
+import { InsertionPreview } from './insertion-preview';
 import { ZoomOutSeparator } from './zoom-out-separator';
 import { unlock } from '../../lock-unlock';
 import { deviceTypeKey } from '../../store/private-keys';
@@ -226,12 +227,25 @@ function ItemsLayout( {
 }: {
 	layout: Layout;
 	render?: RenderBlockListItems;
-	children: [ ReactElement[], ReactNode, ReactNode ];
+	children: [ ReactElement[], ReactNode, ReactNode, ReactNode ];
 } ) {
-	const [ blocks, placeholder, appender ] = children;
+	const [ blocks, insertionPreview, placeholder, appender ] = children;
+	const end = placeholder || appender;
 	return (
 		<LayoutProvider value={ layout }>
-			{ render ? render( blocks, placeholder || appender ) : children }
+			{ render
+				? render(
+						blocks,
+						insertionPreview ? (
+							<>
+								{ insertionPreview }
+								{ end }
+							</>
+						) : (
+							end
+						)
+				  )
+				: children }
 		</LayoutProvider>
 	);
 }
@@ -261,6 +275,7 @@ function Items( {
 		shouldRenderAppender,
 		hasActiveAppender,
 		hasItemAppender,
+		insertionPreviewIndex,
 	} = useSelect(
 		( select ) => {
 			const {
@@ -283,6 +298,7 @@ function Items( {
 				getBlockListSettings,
 				isZoomOut: _isZoomOut,
 				canInsertBlockType,
+				getInsertionPreviewIndex,
 			} = unlock( select( blockEditorStore ) );
 
 			const _order = getBlockOrder( rootClientId );
@@ -413,6 +429,7 @@ function Items( {
 				selectionAncestor: _selectionAncestor,
 				visibleBlocks: __unstableGetVisibleBlocks(),
 				isZoomOut: _isZoomOut(),
+				insertionPreviewIndex: getInsertionPreviewIndex( rootClientId ),
 				// The ghost is the block list's empty state: it renders
 				// whether or not the block is selected.
 				ghostBlockName: appenderAllowed ? _ghostBlockName : undefined,
@@ -457,7 +474,7 @@ function Items( {
 
 	return (
 		<ItemsLayout layout={ layout } render={ __unstableRenderItems }>
-			{ items.map( ( clientId: string ) => (
+			{ items.map( ( clientId: string, index: number ) => (
 				<AsyncModeProvider
 					key={ clientId }
 					value={
@@ -473,6 +490,7 @@ function Items( {
 						clientId !== selectionAncestor
 					}
 				>
+					{ index === insertionPreviewIndex && <InsertionPreview /> }
 					{ isZoomOut && (
 						<ZoomOutSeparator
 							clientId={ clientId }
@@ -503,6 +521,7 @@ function Items( {
 					) }
 				</AsyncModeProvider>
 			) ) }
+			{ items.length === insertionPreviewIndex && <InsertionPreview /> }
 			{ order.length < 1 && placeholder }
 			{ ( shouldRenderAppender || hasItemAppender ) && ! showGhost && (
 				<BlockListAppender

@@ -127,6 +127,12 @@ class Tests_Blocks_SyncedPatterns extends WP_UnitTestCase {
 		$this->assertTrue( $hero['synced'] );
 		$this->assertSame( '<!-- wp:block {"ref":"' . self::HERO . '"} /-->', $hero['content'] );
 		$this->assertContains( 'components', $hero['categories'] );
+		$this->assertStringContainsString( 'Default title', $hero['synced_content'] );
+
+		$others = wp_list_filter( $patterns, array( 'synced' => true ), 'NOT' );
+		foreach ( $others as $pattern ) {
+			$this->assertArrayNotHasKey( 'synced_content', $pattern );
+		}
 	}
 
 	public function test_pattern_block_resolves_to_an_instance() {

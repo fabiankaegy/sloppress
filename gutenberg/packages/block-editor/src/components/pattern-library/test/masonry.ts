@@ -1,41 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { getColumnCount, getMasonryLayout } from '../masonry';
+import { getColumnCount, getColumns, getRowSpan } from '../masonry';
 
-describe( 'getMasonryLayout', () => {
+describe( 'getColumns', () => {
 	it( 'puts each item where there is the most room', () => {
-		expect( getMasonryLayout( [ 100, 40, 40, 20 ], 2, 10 ) ).toEqual( {
-			items: [
-				{ column: 0, top: 0 },
-				{ column: 1, top: 0 },
-				{ column: 1, top: 50 },
-				{ column: 1, top: 100 },
-			],
-			height: 120,
-		} );
-	} );
-
-	it( 'reads from left to right while all items have the same height', () => {
-		const { items } = getMasonryLayout( [ 50, 50, 50, 50 ], 3, 10 );
-		expect( items.map( ( { column } ) => column ) ).toEqual( [
-			0, 1, 2, 0,
+		expect( getColumns( [ 100, 40, 40, 20 ], 2 ) ).toEqual( [
+			0, 1, 1, 1,
 		] );
 	} );
 
-	it( 'takes no space without items', () => {
-		expect( getMasonryLayout( [], 3, 10 ) ).toEqual( {
-			items: [],
-			height: 0,
-		} );
+	it( 'reads from left to right while all items have the same height', () => {
+		expect( getColumns( [ 50, 50, 50, 50 ], 3 ) ).toEqual( [ 0, 1, 2, 0 ] );
+	} );
+} );
+
+describe( 'getRowSpan', () => {
+	it( 'has room for all parts and the gap', () => {
+		expect( getRowSpan( 100, 40 ) ).toBe( 39 );
+		expect( getRowSpan( 101, 40 ) ).toBe( 40 );
 	} );
 } );
 
 describe( 'getColumnCount', () => {
 	it.each( [
 		[ 0, 1 ],
-		[ 319, 1 ],
-		[ 320, 2 ],
+		[ 315, 1 ],
+		[ 316, 2 ],
 		[ 500, 3 ],
 	] )( 'fits a width of %d in %d column(s)', ( width, count ) => {
-		expect( getColumnCount( width, 150, 20 ) ).toBe( count );
+		expect( getColumnCount( width, 150 ) ).toBe( count );
 	} );
 } );

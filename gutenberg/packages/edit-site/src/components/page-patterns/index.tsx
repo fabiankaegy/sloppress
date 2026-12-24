@@ -22,6 +22,7 @@ import { unlock } from '../../lock-unlock';
 import usePatterns, { useAugmentPatternsWithPermissions } from './use-patterns';
 import PatternsActions from './actions';
 import { useEditPostAction } from '../dataviews-actions';
+import { addToCategoryAction } from './add-to-category-action';
 import { previewField } from './fields';
 import { FAVORITES_GROUP, getPatternName } from './pattern-groups';
 import { optionsField, PatternOptionsContext } from './pattern-options';
@@ -32,7 +33,7 @@ import usePatternCategories from '../sidebar-navigation-screen-patterns/use-patt
 const { ExperimentalBlockEditorProvider, heart } = unlock(
 	blockEditorPrivateApis
 );
-const { patternFavorites, usePostActions, usePostFields } =
+const { patternPreferences, usePostActions, usePostFields } =
 	unlock( editorPrivateApis );
 const { useLocation, useHistory } = unlock( routerPrivateApis );
 
@@ -169,15 +170,19 @@ export default function DataviewsPatterns() {
 			{
 				id: 'favorite-pattern',
 				label: ( [ item ]: PatternItem[] ) =>
-					patternFavorites
-						.get( registry.select )
+					patternPreferences
+						.getFavorites( registry.select )
 						?.includes( getPatternName( item ) )
 						? __( 'Remove from favorites' )
 						: __( 'Add to favorites' ),
 				icon: heart,
 				callback: ( [ item ]: PatternItem[] ) =>
-					patternFavorites.toggle( registry, getPatternName( item ) ),
+					patternPreferences.toggleFavorite(
+						registry,
+						getPatternName( item )
+					),
 			},
+			addToCategoryAction,
 			...patternActions,
 		].filter( Boolean );
 	}, [

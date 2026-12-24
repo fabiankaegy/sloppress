@@ -1,8 +1,11 @@
 import clsx from 'clsx';
+import type { KeyboardEvent } from 'react';
 import { Button as WCButton, Composite } from '@wordpress/components';
 import {
 	useInstanceId,
+	useMergeRefs,
 	usePrevious,
+	useRefEffect,
 	useResizeObserver,
 } from '@wordpress/compose';
 import {
@@ -13,50 +16,66 @@ import {
 	useRef,
 	useState,
 } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import { check, fullscreen, Icon, symbol } from '@wordpress/icons';
 import { Text, VisuallyHidden } from '@wordpress/ui';
 import InserterDraggableBlocks from '../inserter-draggable-blocks';
 import { FavoriteButton } from './favorites';
 import { getPatternBlocks, getPreviewBlocks, isComponent } from './groups';
-import { getColumnCount, getMasonryLayout } from './masonry';
+import { GAP, getColumnCount, getColumns, getRowSpan } from './masonry';
 import { PatternOptions } from './options';
-import { PatternThumbnail } from './thumbnail';
+import { getRatio, PatternThumbnail } from './thumbnail';
 import type { ParsedBlockPattern } from '../../store/types';
-import type { OptionValues, PatternGridProps } from './types';
-
-// The same as `--wpds-dimension-gap-lg`.
-const GAP = 16;
+import type { GetPatternBlocks, OptionValues, PatternGridProps } from './types';
 
 // Tells the drag source that it is a pattern. With the type of a user pattern it
 // would replace the blocks with an instance that has no options.
 const DRAGGED_PATTERN = {};
 
 interface Position {
-	insetInlineStart: string;
-	top: number;
-	width: string;
+	/** Starts at 1, as in CSS. */
+	column: number;
+	/** How many of the thin rows the card takes. */
+	rows?: number;
 }
+
+const getStyle = ( { column, rows }: Position ) => ( {
+	gridColumnStart: column,
+	gridRowEnd: rows && `span ${ rows }`,
+} );
 
 interface ItemProps extends Position {
 	id: string;
 	pattern: ParsedBlockPattern;
 	options?: OptionValues;
-	/** Room for the caption, which is not inside of the option. */
-	captionHeight: number;
+	width: number;
 	/** Not set when patterns are inserted right away. */
 	isSelected?: boolean;
+	/** Which of several selected patterns it is, from 1. */
+	order?: number;
 	isDraggable?: boolean;
+	onDragged: PatternGridProps[ 'onDragStart' ];
+	onDropped: PatternGridProps[ 'onDropped' ];
+	getBlocks: GetPatternBlocks;
 	onSelect: ( pattern: ParsedBlockPattern ) => void;
-	onHover: ( name: string | null ) => void;
+	onHover: ( pattern: ParsedBlockPattern | null ) => void;
 	onResize: ( key: string, height: number ) => void;
 }
 
-const useHeight = ( key: string, onResize: ItemProps[ 'onResize' ] ) =>
-	useResizeObserver( ( [ { borderBoxSize } ] ) =>
-		// The size on the screen is wrong while the modal scales in.
-		onResize( key, borderBoxSize[ 0 ].blockSize )
-	);
+function useHeight( key: string, onResize: ItemProps[ 'onResize' ] ) {
+	return useMergeRefs( [
+		// The first time it has to be known before the browser paints, or all
+		// cards would jump.
+		useRefEffect< HTMLElement >(
+			( element ) => onResize( key, element.offsetHeight ),
+			[ key, onResize ]
+		),
+		useResizeObserver( ( [ { borderBoxSize } ] ) =>
+			// The size on the screen is wrong while the modal scales in.
+			onResize( key, borderBoxSize[ 0 ].blockSize )
+		),
+	] );
+}
 
 const getCaptionKey = ( name: string ) => `caption:${ name }`;
 
@@ -68,12 +87,15 @@ const Item = memo( function PatternItem( {
 	id,
 	pattern,
 	options,
-	insetInlineStart,
-	top,
+	column,
+	rows,
 	width,
-	captionHeight,
 	isSelected,
+	order,
 	isDraggable,
+	onDragged,
+	onDropped,
+	getBlocks,
 	onSelect,
 	onHover,
 	onResize,
@@ -81,8 +103,8 @@ const Item = memo( function PatternItem( {
 	const { name, title, description, viewportWidth } = pattern;
 	const ref = useHeight( name, onResize );
 	const previewBlocks = useMemo(
-		() => getPreviewBlocks( pattern, options ),
-		[ pattern, options ]
+		() => getBlocks( pattern, options ),
+		[ getBlocks, pattern, options ]
 	);
 	const draggedBlocks = useMemo(
 		() => ( isDraggable ? getPatternBlocks( pattern, options ) : [] ),
@@ -92,6 +114,12 @@ const Item = memo( function PatternItem( {
 	const details = [
 		isComponent( pattern ) && __( 'Synced pattern.' ),
 		description,
+		order &&
+			sprintf(
+				/* translators: %d: place of a pattern among the selected ones. */
+				__( 'Number %d of the selection.' ),
+				order
+			),
 	].filter( Boolean );
 
 	return (
@@ -103,12 +131,22 @@ const Item = memo( function PatternItem( {
 			{ ( { draggable, onDragStart, onDragEnd } ) => (
 				<div
 					className="block-editor-pattern-grid__item"
-					style={ { insetInlineStart, top, width } }
+					style={ getStyle( { column, rows } ) }
 					draggable={ draggable }
-					onMouseEnter={ () => onHover( name ) }
+					onMouseEnter={ () => onHover( pattern ) }
 					onMouseLeave={ () => onHover( null ) }
-					onDragStart={ onDragStart }
-					onDragEnd={ onDragEnd }
+					onFocus={ () => onHover( pattern ) }
+					onBlur={ () => onHover( null ) }
+					onDragStart={ ( event ) => {
+						onDragStart?.( event );
+						onDragged?.();
+					} }
+					onDragEnd={ ( event ) => {
+						onDragEnd?.( event );
+						if ( event.dataTransfer.dropEffect !== 'none' ) {
+							onDropped?.( pattern );
+						}
+					} }
 				>
 					<Composite.Item
 						id={ id }
@@ -120,7 +158,6 @@ const Item = memo( function PatternItem( {
 									details.length ? descriptionId : undefined
 								}
 								aria-selected={ isSelected }
-								style={ { paddingBottom: captionHeight } }
 							/>
 						}
 						className={ clsx( 'block-editor-pattern-grid__option', {
@@ -135,6 +172,7 @@ const Item = memo( function PatternItem( {
 							<PatternThumbnail
 								name={ name }
 								blocks={ previewBlocks }
+								width={ width }
 								viewportWidth={
 									viewportWidth as number | undefined
 								}
@@ -159,10 +197,10 @@ const Item = memo( function PatternItem( {
 const Caption = memo( function PatternCaption( {
 	pattern,
 	options,
-	insetInlineStart,
-	top,
-	width,
+	column,
+	rows,
 	isSelected,
+	order,
 	isActive,
 	isHovered,
 	isFavorite,
@@ -178,6 +216,7 @@ const Caption = memo( function PatternCaption( {
 	| 'options'
 	| keyof Position
 	| 'isSelected'
+	| 'order'
 	| 'onHover'
 	| 'onResize'
 > &
@@ -204,10 +243,10 @@ const Caption = memo( function PatternCaption( {
 			className={ clsx( 'block-editor-pattern-grid__caption', {
 				'is-hovered': isHovered,
 			} ) }
-			style={ { insetInlineStart, top, width } }
+			style={ getStyle( { column, rows } ) }
 			onFocus={ () => onActivate( name ) }
 			// Only the buttons react to the mouse.
-			onMouseEnter={ () => onHover( name ) }
+			onMouseEnter={ () => onHover( pattern ) }
 			onMouseLeave={ () => onHover( null ) }
 		>
 			{ /* The option has the state, and the title as its name. */ }
@@ -218,7 +257,8 @@ const Caption = memo( function PatternCaption( {
 						'is-checked': isSelected,
 					} ) }
 				>
-					{ isSelected && <Icon icon={ check } size={ 20 } /> }
+					{ isSelected &&
+						( order ?? <Icon icon={ check } size={ 20 } /> ) }
 				</span>
 			) }
 			{ isComponent( pattern ) && (
@@ -277,6 +317,10 @@ const Caption = memo( function PatternCaption( {
  * @param props.favorites        Names of the favorite patterns.
  * @param props.onToggleFavorite Adds a pattern to them, or removes it.
  * @param props.isDraggable      Whether patterns can be dragged to the canvas.
+ * @param props.onHover          Called with the pattern under the mouse.
+ * @param props.onDragStart      Called when a pattern starts to be dragged.
+ * @param props.onDropped        Called after a pattern was dragged to the canvas.
+ * @param props.getBlocks        Returns the blocks to show for a pattern.
  */
 export function PatternGrid( {
 	patterns,
@@ -290,6 +334,10 @@ export function PatternGrid( {
 	favorites,
 	onToggleFavorite,
 	isDraggable,
+	onHover,
+	onDragStart,
+	onDropped,
+	getBlocks = getPreviewBlocks,
 }: PatternGridProps ) {
 	const prefix = `${ useInstanceId( PatternGrid, 'pattern-grid' ) }-`;
 	const [ width, setWidth ] = useState( 0 );
@@ -310,30 +358,36 @@ export function PatternGrid( {
 		[]
 	);
 
-	const columns = getColumnCount( width, minColumnWidth, GAP );
-	const columnWidth = `(100% - ${ ( columns - 1 ) * GAP }px) / ${ columns }`;
-	const layout = useMemo(
-		() =>
-			getMasonryLayout(
-				patterns.map(
-					( { name } ) =>
-						( heights[ name ] ?? 0 ) +
-						( heights[ getCaptionKey( name ) ] ?? 0 )
-				),
-				columns,
-				GAP
-			),
-		[ patterns, heights, columns ]
+	const onHoverCard = useCallback(
+		( pattern: ParsedBlockPattern | null ) => {
+			setHoveredName( pattern?.name ?? null );
+			onHover?.( pattern );
+		},
+		[ onHover ]
 	);
-	// Strings and numbers, so that a card only renders again when it moves.
-	const getPosition = ( index: number, offset = 0 ): Position => {
-		const { column, top } = layout.items[ index ];
-		return {
-			insetInlineStart: `calc((${ columnWidth } + ${ GAP }px) * ${ column })`,
-			top: top + offset,
-			width: `calc(${ columnWidth })`,
-		};
-	};
+	// The order only matters when there are several.
+	const getOrder = ( { name }: ParsedBlockPattern ) =>
+		selected && selected.length > 1 && selected.includes( name )
+			? selected.indexOf( name ) + 1
+			: undefined;
+
+	const columns = getColumnCount( width, minColumnWidth );
+	const columnWidth = ( width + GAP ) / columns - GAP;
+	// Decided with the heights that are known at the start. A card that jumps to
+	// another column while previews load would be worse than uneven columns.
+	const [ ratios, columnOf ] = useMemo( () => {
+		const known = patterns.map( getRatio );
+		return [ known, getColumns( known, columns ) ];
+	}, [ patterns, columns ] );
+	// Only numbers, so that a card renders again when its own size changes, and
+	// not when others above it do.
+	const getPosition = ( { name }: ParsedBlockPattern, index: number ) => ( {
+		column: columnOf[ index ] + 1,
+		rows: getRowSpan(
+			heights[ name ] ?? columnWidth * ratios[ index ],
+			heights[ getCaptionKey( name ) ] ?? 0
+		),
+	} );
 
 	// The first card is the way into the list, until another one was active.
 	const currentName = patterns.some( ( { name } ) => name === activeName )
@@ -361,6 +415,36 @@ export function PatternGrid( {
 		}
 	}, [ patterns, previousPatterns, activeName, prefix ] );
 
+	// Up and down stay in the column. The next card in the list is most often in
+	// another one.
+	const onKeyDown = ( event: KeyboardEvent ) => {
+		if ( event.key !== 'ArrowUp' && event.key !== 'ArrowDown' ) {
+			return;
+		}
+		event.preventDefault();
+		const step = event.key === 'ArrowDown' ? 1 : -1;
+		const start = patterns.findIndex(
+			( { name } ) => name === currentName
+		);
+		let index = start + step;
+		while ( patterns[ index ] && columnOf[ index ] !== columnOf[ start ] ) {
+			index += step;
+		}
+		if ( patterns[ index ] ) {
+			listRef
+				.current!.ownerDocument.getElementById(
+					`${ prefix }${ patterns[ index ].name }`
+				)
+				?.focus();
+		}
+	};
+
+	// Until the width is known, cards would be in the wrong place.
+	const cards = width ? patterns : [];
+	const gridStyle = {
+		gridTemplateColumns: `repeat(${ columns }, minmax(0, 1fr))`,
+	};
+
 	return (
 		<div className="block-editor-pattern-grid" ref={ ref }>
 			<Composite
@@ -369,48 +453,57 @@ export function PatternGrid( {
 				aria-label={ label }
 				aria-multiselectable={ selected ? true : undefined }
 				className="block-editor-pattern-grid__list"
-				style={ { height: layout.height } }
+				style={ gridStyle }
+				onKeyDownCapture={ onKeyDown }
 				activeId={ `${ prefix }${ currentName }` }
 				setActiveId={ ( id ) =>
 					setActiveName( id ? id.slice( prefix.length ) : null )
 				}
 			>
-				{ patterns.map( ( pattern, index ) => (
+				{ cards.map( ( pattern, index ) => (
 					<Item
 						key={ pattern.name }
 						id={ `${ prefix }${ pattern.name }` }
 						pattern={ pattern }
 						options={ options[ pattern.name ] }
-						{ ...getPosition( index ) }
-						captionHeight={
-							heights[ getCaptionKey( pattern.name ) ] ?? 0
-						}
+						{ ...getPosition( pattern, index ) }
+						width={ columnWidth }
 						isSelected={ selected?.includes( pattern.name ) }
+						order={ getOrder( pattern ) }
 						isDraggable={ isDraggable }
+						onDragged={ onDragStart }
+						onDropped={ onDropped }
+						getBlocks={ getBlocks }
 						onSelect={ onSelect }
-						onHover={ setHoveredName }
+						onHover={ onHoverCard }
 						onResize={ onResize }
 					/>
 				) ) }
 			</Composite>
-			{ patterns.map( ( pattern, index ) => (
-				<Caption
-					key={ pattern.name }
-					pattern={ pattern }
-					options={ options[ pattern.name ] }
-					{ ...getPosition( index, heights[ pattern.name ] ?? 0 ) }
-					isSelected={ selected?.includes( pattern.name ) }
-					isActive={ pattern.name === currentName }
-					isHovered={ pattern.name === hoveredName }
-					isFavorite={ favorites.includes( pattern.name ) }
-					onActivate={ setActiveName }
-					onHover={ setHoveredName }
-					onToggleFavorite={ onToggleFavorite }
-					onChangeOptions={ onChangeOptions }
-					onPreview={ onPreview }
-					onResize={ onResize }
-				/>
-			) ) }
+			<div
+				className="block-editor-pattern-grid__captions"
+				style={ gridStyle }
+			>
+				{ cards.map( ( pattern, index ) => (
+					<Caption
+						key={ pattern.name }
+						pattern={ pattern }
+						options={ options[ pattern.name ] }
+						{ ...getPosition( pattern, index ) }
+						isSelected={ selected?.includes( pattern.name ) }
+						order={ getOrder( pattern ) }
+						isActive={ pattern.name === currentName }
+						isHovered={ pattern.name === hoveredName }
+						isFavorite={ favorites.includes( pattern.name ) }
+						onActivate={ setActiveName }
+						onHover={ onHoverCard }
+						onToggleFavorite={ onToggleFavorite }
+						onChangeOptions={ onChangeOptions }
+						onPreview={ onPreview }
+						onResize={ onResize }
+					/>
+				) ) }
+			</div>
 		</div>
 	);
 }

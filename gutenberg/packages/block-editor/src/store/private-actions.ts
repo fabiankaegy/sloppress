@@ -427,6 +427,21 @@ export function startDragging() {
 }
 
 /**
+ * Sets the blocks to show at the insertion point, for example the pattern that is
+ * hovered in the inserter, or dragged.
+ *
+ * @param blocks The blocks, or `null` to show none.
+ *
+ * @return Action object.
+ */
+export function setInsertionPreview( blocks: Block[] | null ) {
+	return {
+		type: 'SET_INSERTION_PREVIEW',
+		blocks,
+	};
+}
+
+/**
  * Returns an action object used in signalling that the user has stopped dragging.
  *
  * @return Action object.

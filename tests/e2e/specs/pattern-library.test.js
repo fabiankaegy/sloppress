@@ -140,7 +140,9 @@ test.describe( 'Pattern library', () => {
 		await expect(
 			modal.getByRole( 'option', { name: card, selected: true } )
 		).toBeVisible();
-		await modal.getByRole( 'button', { name: 'Insert 2 patterns' } ).click();
+		await modal
+			.getByRole( 'button', { name: 'Insert 2 patterns' } )
+			.click();
 
 		await expect( modal ).toBeHidden();
 		expect( await editor.getEditedPostContent() )
@@ -286,5 +288,218 @@ test.describe( 'Pattern library', () => {
 		await expect(
 			modal.getByRole( 'button', { name: 'Edit' } )
 		).toBeHidden();
+	} );
+
+	test( 'keeps cards in place while their previews load again', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.createNewPost( { title: 'Stable' } );
+		const library = await openPatterns( page );
+		await library.getByRole( 'searchbox', { name: 'Search' } ).fill( id );
+		const preview = library
+			.getByRole( 'option', { name: section } )
+			.frameLocator( 'iframe' )
+			.getByText( 'Card text' );
+		await expect( preview ).toBeVisible();
+
+		// Collects every height that the cards have from now on. The Blocks tab
+		// lists found patterns too, in another way.
+		await library.evaluate( ( element ) => {
+			window.cardHeights = {};
+			const measure = () => {
+				for ( const card of element.querySelectorAll(
+					'.block-editor-pattern-grid__option'
+				) ) {
+					( window.cardHeights[ card.ariaLabel ] ??= new Set() ).add(
+						card.offsetHeight
+					);
+				}
+				window.requestAnimationFrame( measure );
+			};
+			measure();
+		} );
+		await library.getByRole( 'tab', { name: 'Blocks' } ).click();
+		await library.getByRole( 'tab', { name: 'Patterns' } ).click();
+		await library.getByRole( 'searchbox', { name: 'Search' } ).fill( id );
+		await expect( preview ).toBeVisible();
+
+		const heights = await page.evaluate(
+			( names ) =>
+				names.map( ( name ) => window.cardHeights[ name ].size ),
+			[ card, section, text ]
+		);
+		expect( heights ).toEqual( [ 1, 1, 1 ] );
+	} );
+
+	test( 'finds a pattern by its content, and lists it as recently used once inserted', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.createNewPost( { title: 'Search' } );
+		const library = await openPatterns( page );
+		const search = library.getByRole( 'searchbox', { name: 'Search' } );
+		const option = library.getByRole( 'option', { name: text } );
+
+		await search.fill( `plain ${ id.slice( 0, 8 ) }` );
+		await expect( library.getByRole( 'option' ) ).toHaveCount( 1 );
+		await option.click();
+
+		await search.fill( 'qqqqqq' );
+		await expect( library.getByText( 'No results found.' ) ).toBeVisible();
+
+		await search.fill( '' );
+		await library.getByRole( 'tab', { name: 'Components' } ).click();
+		await page
+			.getByRole( 'button', { name: 'Block Inserter', exact: true } )
+			.click();
+		await openPatterns( page );
+		await expect(
+			library
+				.getByRole( 'listbox', { name: 'Recently used' } )
+				.getByRole( 'option' )
+				.first()
+		).toHaveAccessibleName( text );
+	} );
+
+	test( 'shows where a pattern goes, and lets it be dragged there', async ( {
+		admin,
+		editor,
+		page,
+	} ) => {
+		await admin.createNewPost( { title: 'Place' } );
+		await editor.setContent( `<!-- wp:paragraph -->
+<p>First</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph -->
+<p>Second</p>
+<!-- /wp:paragraph -->` );
+		const library = await openPatterns( page );
+		await library.getByRole( 'searchbox', { name: 'Search' } ).fill( id );
+		const option = library.getByRole( 'option', { name: text } );
+		const previewed = editor.canvas.getByText( `Plain ${ id }` );
+
+		await option.hover();
+		await expect( previewed ).toBeVisible();
+		expect( await editor.getEditedPostContent() ).not.toContain( id );
+		await page.mouse.move( 0, 0 );
+		await expect( previewed ).toBeHidden();
+
+		await option.hover();
+		await page.mouse.down();
+		// The page moves back once the drag starts.
+		await page.mouse.move( 500, 500, { steps: 10 } );
+		await expect( previewed ).toBeHidden();
+		const target = await editor.canvas
+			.getByRole( 'document', { name: 'Block: Paragraph' } )
+			.filter( { hasText: 'Second' } )
+			.boundingBox();
+		await page.mouse.move( target.x + 200, target.y + 40, { steps: 10 } );
+		await page.mouse.move( target.x + 200, target.y + 2, { steps: 5 } );
+		// The line follows the pointer with a delay.
+		const line = page.locator(
+			'.block-editor-block-list__insertion-point-indicator'
+		);
+		await expect
+			.poll( async () => ( await line.boundingBox() )?.y )
+			.toBeLessThanOrEqual( target.y );
+		await page.mouse.up();
+
+		await expect
+			.poll( editor.getBlocks )
+			.toMatchObject( [
+				{ attributes: { content: 'First' } },
+				{ attributes: { content: `Plain ${ id }` } },
+				{ attributes: { content: 'Second' } },
+			] );
+		await expect( previewed ).toHaveCount( 1 );
+	} );
+
+	test( 'keeps the content of a section when its design changes', async ( {
+		admin,
+		editor,
+		muPlugin,
+		page,
+	} ) => {
+		const getSection = ( name, tag, level ) => `
+			register_block_pattern( 'e2e/${ name }-${ id }', array(
+				'title'   => '${ name } ${ id }',
+				'content' => '<!-- wp:${ tag } --><${ tag === 'quote' ? 'blockquote' : 'div' } class="wp-block-${ tag }"><!-- wp:heading {"level":${ level }} --><h${ level } class="wp-block-heading">Title</h${ level }><!-- /wp:heading --><!-- wp:paragraph --><p>${ name }</p><!-- /wp:paragraph --></${ tag === 'quote' ? 'blockquote' : 'div' }><!-- /wp:${ tag } -->',
+			) );`;
+		await muPlugin.write(
+			'pattern-designs.php',
+			`<?php add_action( 'init', function () {
+				${ getSection( 'Old', 'group', 2 ) }
+				${ getSection( 'New', 'quote', 3 ) }
+			} );`
+		);
+		await admin.createNewPost( { title: 'Design', postType: 'page' } );
+		await editor.setContent(
+			`<!-- wp:group {"metadata":{"patternName":"e2e/Old-${ id }","name":"Old ${ id }"}} --><div class="wp-block-group"><!-- wp:heading --><h2 class="wp-block-heading">My title</h2><!-- /wp:heading --><!-- wp:paragraph --><p>Old</p><!-- /wp:paragraph --></div><!-- /wp:group -->`
+		);
+		await editor.selectBlocks(
+			editor.canvas.locator( '[data-type="core/group"]' )
+		);
+		await editor.clickBlockToolbarButton( 'Change design' );
+		const modal = page.getByRole( 'dialog', { name: 'Change design' } );
+		await modal.getByRole( 'searchbox' ).fill( `New ${ id }` );
+		await modal.getByRole( 'option', { name: `New ${ id }` } ).click();
+
+		// The title was changed, and the text was still that of the old pattern.
+		await expect.poll( editor.getBlocks ).toMatchObject( [
+			{
+				name: 'core/quote',
+				innerBlocks: [
+					{ attributes: { content: 'My title', level: 3 } },
+					{ attributes: { content: 'New' } },
+				],
+			},
+		] );
+	} );
+
+	test( 'adds several patterns to a category in the Site Editor', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		const names = [ `One ${ id }`, `Two ${ id }` ];
+		await Promise.all(
+			names.map( ( title ) =>
+				requestUtils.createBlock( {
+					title,
+					status: 'publish',
+					content:
+						'<!-- wp:paragraph --><p>Mine</p><!-- /wp:paragraph -->',
+				} )
+			)
+		);
+		await admin.visitSiteEditor( { postType: 'wp_block' } );
+		const all = page.getByRole( 'region', { name: 'All patterns' } );
+		await all.getByRole( 'searchbox', { name: 'Search' } ).fill( id );
+		for ( const name of names ) {
+			const card = all.getByRole( 'gridcell', { name } );
+			await card.hover();
+			await card.getByRole( 'checkbox' ).click();
+		}
+		await all.getByRole( 'button', { name: 'Add to category' } ).click();
+
+		const modal = page.getByRole( 'dialog', { name: 'Add to category' } );
+		await modal
+			.getByRole( 'combobox', { name: 'Categories' } )
+			.fill( `Mine ${ id }` );
+		await page.keyboard.press( 'Enter' );
+		await modal.getByRole( 'button', { name: 'Add', exact: true } ).click();
+		await expect( modal ).toBeHidden();
+
+		await page
+			.getByRole( 'region', { name: 'Navigation' } )
+			.getByRole( 'button', { name: `Mine ${ id }` } )
+			.click();
+		await expect(
+			page
+				.getByRole( 'region', { name: `Mine ${ id }` } )
+				.getByRole( 'gridcell' )
+		).toHaveCount( 2 );
 	} );
 } );

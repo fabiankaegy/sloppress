@@ -8,6 +8,7 @@ import {
 	getPatternBlocks,
 	getPatternGroups,
 	getPreviewBlocks,
+	getPreviewStyles,
 	hasOwnSpace,
 } from '../groups';
 import type { ParsedBlockPattern } from '../../../store/types';
@@ -174,5 +175,15 @@ describe( 'hasOwnSpace', () => {
 		[ 'an instance', block( {}, 'core/block' ) ],
 	] )( 'is true with %s', ( _, blockWithSpace ) => {
 		expect( hasOwnSpace( [ blockWithSpace ] ) ).toBe( true );
+	} );
+
+	it( 'only adds space to previews that have none', () => {
+		const padding = expect.objectContaining( {
+			css: expect.stringContaining( 'padding' ),
+		} );
+		expect( getPreviewStyles( [ block() ] ) ).toContainEqual( padding );
+		expect(
+			getPreviewStyles( [ block( { align: 'full' } ) ] )
+		).not.toContainEqual( padding );
 	} );
 } );

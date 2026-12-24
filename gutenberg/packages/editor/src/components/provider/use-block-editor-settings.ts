@@ -29,7 +29,7 @@ import { default as mediaDelete } from '../../utils/media-delete';
 import { store as editorStore } from '../../store';
 import { unlock } from '../../lock-unlock';
 import { useGlobalStyles } from '../global-styles';
-import { patternFavorites } from './pattern-favorites';
+import { patternPreferences } from './pattern-preferences';
 
 const { PatternOptionsControl } = unlock( blockLibraryPrivateApis );
 const { store: mediaEditorStore } = unlock( mediaEditorPrivateApis );
@@ -138,7 +138,7 @@ const {
 	reusableBlocksSelectKey,
 	currentUserIdSelectKey,
 	userPatternCategoriesSelectKey,
-	patternFavoritesKey,
+	patternPreferencesKey,
 	patternOptionsKey,
 	sectionRootClientIdKey,
 	mediaEditKey,
@@ -481,7 +481,7 @@ function useBlockEditorSettings(
 					? patterns
 					: undefined;
 			},
-			[ patternFavoritesKey ]: patternFavorites,
+			[ patternPreferencesKey ]: patternPreferences,
 			[ patternOptionsKey ]: PatternOptionsControl,
 			[ reusableBlocksSelectKey ]: __experimentalReusableBlocksSelect,
 			[ currentUserIdSelectKey ]: currentUserIdSelect,

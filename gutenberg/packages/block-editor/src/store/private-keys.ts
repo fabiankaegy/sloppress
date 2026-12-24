@@ -7,7 +7,7 @@ export const userPatternCategoriesSelectKey = Symbol(
 	'userPatternCategoriesSelect'
 );
 export const patternOptionsKey = Symbol( 'patternOptions' );
-export const patternFavoritesKey = Symbol( 'patternFavorites' );
+export const patternPreferencesKey = Symbol( 'patternPreferences' );
 export const sectionRootClientIdKey = Symbol( 'sectionRootClientIdKey' );
 export const mediaEditKey = Symbol( 'mediaEditKey' );
 export const getMediaSelectKey = Symbol( 'getMediaSelect' );

@@ -169,7 +169,6 @@ export interface InserterSearchResultsProps {
 	showBlockDirectory?: boolean;
 	isDraggable?: boolean;
 	shouldFocusBlock?: boolean;
-	prioritizePatterns?: boolean;
 	selectBlockOnInsert?: boolean;
 	isQuick?: boolean;
 }

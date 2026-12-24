@@ -42,7 +42,6 @@ function InserterSearchResults( {
 	showBlockDirectory = false,
 	isDraggable = true,
 	shouldFocusBlock = true,
-	prioritizePatterns,
 	selectBlockOnInsert,
 	isQuick,
 }: InserterSearchResultsProps ) {
@@ -98,13 +97,8 @@ function InserterSearchResults( {
 			: results;
 	}, [ filterValue, patterns, maxBlockPatterns ] );
 
-	let maxBlockTypesToShow = maxBlockTypes;
-	if ( prioritizePatterns && filteredBlockPatterns.length > 2 ) {
-		maxBlockTypesToShow = 0;
-	}
-
 	const filteredBlockTypes = useMemo( () => {
-		if ( maxBlockTypesToShow === 0 ) {
+		if ( maxBlockTypes === 0 ) {
 			return [];
 		}
 		const nonPatternBlockTypes = blockTypes.filter(
@@ -127,15 +121,15 @@ function InserterSearchResults( {
 			filterValue
 		);
 
-		return maxBlockTypesToShow !== undefined
-			? results.slice( 0, maxBlockTypesToShow )
+		return maxBlockTypes !== undefined
+			? results.slice( 0, maxBlockTypes )
 			: results;
 	}, [
 		filterValue,
 		blockTypes,
 		blockTypeCategories,
 		blockTypeCollections,
-		maxBlockTypesToShow,
+		maxBlockTypes,
 		prioritizedBlocks,
 	] );
 
@@ -198,14 +192,14 @@ function InserterSearchResults( {
 		<InserterListbox>
 			{ ! showBlockDirectory && ! hasItems && <InserterNoResults /> }
 
-			{ prioritizePatterns ? patternsUI : blocksUI }
+			{ blocksUI }
 
 			{ !! filteredBlockTypes.length &&
 				!! filteredBlockPatterns.length && (
 					<div className="block-editor-inserter__quick-inserter-separator" />
 				) }
 
-			{ prioritizePatterns ? blocksUI : patternsUI }
+			{ patternsUI }
 
 			{ showBlockDirectory && (
 				<__unstableInserterMenuExtension.Slot

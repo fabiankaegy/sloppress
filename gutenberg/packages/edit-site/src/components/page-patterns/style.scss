@@ -6,6 +6,12 @@
 	width: $modal-width-small;
 }
 
+.edit-site-page-patterns__categories {
+	// Space for the suggestions. The buttons would move away from the pointer when
+	// a click on them closes the list.
+	min-height: 220px;
+}
+
 .page-patterns-preview-field {
 	display: flex;
 	justify-content: center;
@@ -73,6 +79,8 @@
 	// The swatches are in the line of the title, at its end.
 	.dataviews-view-grid & {
 		flex: none;
+		// Next to the actions, also when the title has two lines.
+		align-self: end;
 		display: flex;
 		align-items: center;
 		gap: var(--wpds-dimension-gap-sm);
@@ -107,6 +115,15 @@
 }
 
 .edit-site-page-patterns-dataviews {
+	// Two lines, as in the inserter.
+	.dataviews-view-grid .fields-field__pattern-title > :last-child {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+
 	.dataviews-view-grid__badge-fields {
 		.dataviews-view-grid__field-value:has(.fields-field__pattern-sync-status-fully) {
 			background: rgba(var(--wp-block-synced-color--rgb), 0.04);

@@ -24,7 +24,7 @@ import {
 import { unlock } from '../../lock-unlock';
 import type { PatternCategory } from './types';
 
-const { patternFavorites } = unlock( editorPrivateApis );
+const { patternPreferences } = unlock( editorPrivateApis );
 
 export default function usePatternCategories() {
 	const defaultCategories = useDefaultPatternCategories();
@@ -37,7 +37,7 @@ export default function usePatternCategories() {
 		usePatterns( PATTERN_TYPES.user ) as UserPatternsResult;
 
 	const favorites = useSelect(
-		( select ) => patternFavorites.get( select ),
+		( select ) => patternPreferences.getFavorites( select ),
 		[]
 	);
 

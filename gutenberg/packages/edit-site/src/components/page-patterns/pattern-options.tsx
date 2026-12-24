@@ -11,7 +11,7 @@ import { getPatternName } from './pattern-groups';
 import type { PatternItem, PreviewFieldProps } from './types';
 
 const { FavoriteButton, PatternOptions } = unlock( blockEditorPrivateApis );
-const { patternFavorites } = unlock( editorPrivateApis );
+const { patternPreferences } = unlock( editorPrivateApis );
 
 type Values = Record< string, string > | undefined;
 
@@ -69,10 +69,11 @@ export function useFavorite( name: string ) {
 	const registry = useRegistry();
 	return {
 		isFavorite: useSelect(
-			( select ) => !! patternFavorites.get( select )?.includes( name ),
+			( select ) =>
+				!! patternPreferences.getFavorites( select )?.includes( name ),
 			[ name ]
 		),
-		onToggle: () => patternFavorites.toggle( registry, name ),
+		onToggle: () => patternPreferences.toggleFavorite( registry, name ),
 	};
 }
 

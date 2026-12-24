@@ -15,6 +15,7 @@ import type { OptionValues, PatternGroup } from './types';
 export const COMPONENTS_GROUP = 'components';
 export const PAGES_GROUP = starterPatternsCategory.name;
 export const FAVORITES_GROUP = 'core/favorites';
+export const RECENT_GROUP = 'core/recent';
 
 const isUserPattern = ( pattern: BlockPattern ) =>
 	pattern.type === INSERTER_PATTERN_TYPES.user;
@@ -168,7 +169,7 @@ export function hasOwnSpace( blocks: Block[] ) {
 			attributes as SpaceAttributes;
 		return (
 			// The blocks of an instance are not known here.
-			name === 'core/block' ||
+			( name === 'core/block' && blocks.length === 1 ) ||
 			align === 'full' ||
 			!! backgroundColor ||
 			!! gradient ||
@@ -178,3 +179,19 @@ export function hasOwnSpace( blocks: Block[] ) {
 		);
 	} );
 }
+
+// The middle, for previews that are less tall than their frame. Taller ones
+// start at the top.
+const CENTER_STYLES = {
+	css: 'body { top: 50vh; translate: 0 max( -50%, -50vh ); }',
+};
+// Keeps text away from the edge.
+const SPACE_STYLES = { css: 'body { padding: 2vw 4vw; }' };
+
+/**
+ * Returns what the preview of a pattern needs to look good in its frame.
+ *
+ * @param blocks The blocks to preview.
+ */
+export const getPreviewStyles = ( blocks: Block[] ) =>
+	hasOwnSpace( blocks ) ? [ CENTER_STYLES ] : [ CENTER_STYLES, SPACE_STYLES ];

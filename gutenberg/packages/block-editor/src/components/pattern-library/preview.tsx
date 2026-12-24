@@ -9,7 +9,7 @@ import { Stack, Text } from '@wordpress/ui';
 import BlockPreview from '../block-preview';
 import { PatternDetails } from './details';
 import { FavoriteButton } from './favorites';
-import { getPreviewBlocks, isComponent } from './groups';
+import { getPreviewBlocks, getPreviewStyles, isComponent } from './groups';
 import { PatternOptions } from './options';
 import type { PatternPreviewProps } from './types';
 
@@ -18,6 +18,7 @@ const MOBILE_WIDTH = 390;
 // Enough for a whole page. There has to be a limit, because blocks that are as
 // tall as the screen keep growing with the preview.
 const MAX_HEIGHT = 8000;
+const MIN_HEIGHT = 120;
 
 /**
  * A closer look at a pattern: at the size it has on the site, next to
@@ -30,6 +31,7 @@ const MAX_HEIGHT = 8000;
  * @param props.onChangeOptions  Called when an option changes.
  * @param props.isFavorite       Whether it is a favorite.
  * @param props.onToggleFavorite Changes that.
+ * @param props.getBlocks        Returns the blocks to show.
  * @param props.children         Buttons for what can be done with the pattern.
  */
 export function PatternPreview( {
@@ -39,13 +41,15 @@ export function PatternPreview( {
 	onChangeOptions,
 	isFavorite,
 	onToggleFavorite,
+	getBlocks = getPreviewBlocks,
 	children,
 }: PatternPreviewProps ) {
 	const [ device, setDevice ] = useState( 'desktop' );
 	const blocks = useMemo(
-		() => getPreviewBlocks( pattern, options ),
-		[ pattern, options ]
+		() => getBlocks( pattern, options ),
+		[ getBlocks, pattern, options ]
 	);
+	const styles = useMemo( () => getPreviewStyles( blocks ), [ blocks ] );
 	const width =
 		device === 'mobile'
 			? MOBILE_WIDTH
@@ -80,7 +84,9 @@ export function PatternPreview( {
 					<BlockPreview
 						blocks={ blocks }
 						viewportWidth={ width }
+						minHeight={ MIN_HEIGHT }
 						maxHeight={ MAX_HEIGHT }
+						additionalStyles={ styles }
 					/>
 				</div>
 			</div>
@@ -91,7 +97,11 @@ export function PatternPreview( {
 			>
 				<Stack direction="column" gap="sm">
 					<Stack justify="space-between" align="flex-start" gap="sm">
-						<Text variant="heading-lg" render={ <h2 /> }>
+						<Text
+							variant="heading-lg"
+							render={ <h2 /> }
+							className="block-editor-pattern-preview__title"
+						>
 							{ pattern.title }
 						</Text>
 						{ onToggleFavorite && (
@@ -109,7 +119,7 @@ export function PatternPreview( {
 					{ isComponent( pattern ) && (
 						<Text
 							render={ <p /> }
-							className="block-editor-pattern-preview__hint"
+							className="block-editor-pattern-library__hint"
 						>
 							{ __(
 								'Changes to the original show everywhere this pattern is used.'

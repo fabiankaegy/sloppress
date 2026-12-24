@@ -30,7 +30,7 @@ import type {
 	UsePatternsOptions,
 } from './types';
 
-const { patternFavorites } = unlock( editorPrivateApis );
+const { patternPreferences } = unlock( editorPrivateApis );
 
 const EMPTY_PATTERN_LIST: PatternItem[] = [];
 
@@ -179,10 +179,26 @@ const selectPatterns = createSelector(
 			} );
 		}
 
-		const favorites = patternFavorites.get( select );
+		const registeredCategories =
+			select( coreStore ).getBlockPatternCategories();
+		const getCategories = ( item: PatternItem ) =>
+			item.type === PATTERN_TYPES.user
+				? userPatternCategories
+						?.filter( ( { id } ) =>
+							item.wp_pattern_category?.includes( id )
+						)
+						.map( ( { label } ) => label )
+				: registeredCategories
+						?.filter( ( { name } ) =>
+							item.categories?.includes( name )
+						)
+						.map( ( { label } ) => label );
+
+		const favorites = patternPreferences.getFavorites( select );
 		if ( categoryId ) {
 			patterns = searchItems( patterns, search, {
 				categoryId,
+				getCategories,
 				hasCategory: ( item, currentCategory ) => {
 					if ( currentCategory === FAVORITES_GROUP ) {
 						return favorites?.includes( getPatternName( item ) );
@@ -208,6 +224,7 @@ const selectPatterns = createSelector(
 			} );
 		} else {
 			patterns = searchItems( patterns, search, {
+				getCategories,
 				hasCategory: ( item ) => {
 					if ( isComponent( item ) || isPage( item ) ) {
 						return false;
@@ -236,7 +253,8 @@ const selectPatterns = createSelector(
 	( select ) => [
 		selectThemePatterns( select ),
 		selectUserPatterns( select ),
-		patternFavorites.get( select ),
+		select( coreStore ).getBlockPatternCategories(),
+		patternPreferences.getFavorites( select ),
 	]
 );
 
