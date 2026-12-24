@@ -164,7 +164,7 @@ function _block_bindings_post_data_get_fields(): array {
 			'args'  => array( 'field' => 'reading-time' ),
 		),
 		array(
-			'label' => _x( 'Link', 'post field' ),
+			'label' => _x( 'Post link', 'post field' ),
 			'args'  => array( 'field' => 'link' ),
 			'type'  => 'url',
 		),

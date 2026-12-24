@@ -351,6 +351,14 @@ class WP_Block {
 
 			// If the value is not null, process the HTML based on the block and the attribute.
 			if ( ! is_null( $source_value ) ) {
+				// The fields of a source are HTML, but an attribute in HTML is plain text.
+				if (
+					is_string( $source_value ) &&
+					null !== $block_binding_source->get_fields() &&
+					'attribute' === ( $this->block_type->attributes[ $attribute_name ]['source'] ?? '' )
+				) {
+					$source_value = html_entity_decode( wp_strip_all_tags( $source_value ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+				}
 				$computed_attributes[ $attribute_name ] = $source_value;
 			}
 		}

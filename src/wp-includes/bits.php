@@ -16,6 +16,12 @@
  * plain text. It shows when the source is not registered or has no answer, and
  * everywhere the content is read without rendering its blocks.
  *
+ * The address of a link can be a bit too. It is in the fragment of the URL:
+ *
+ *     <a href="https://example.com/tickets#wp-bit=core/post-meta&amp;key=ticket_url">
+ *
+ * Everything before it is the fallback, so the link always works.
+ *
  * @package WordPress
  * @subpackage Bits
  * @since 7.3.0
@@ -23,6 +29,9 @@
 
 /**
  * Replaces the bits of a block with their current values.
+ *
+ * Also works for a piece of HTML, such as one attribute of a block whose text does
+ * not pass the `render_block` filter.
  *
  * Runs on the block that holds them, with its context. No marker is left after
  * that, also not for bits that keep their fallback. The filter runs again for
@@ -42,6 +51,8 @@ function _wp_render_block_bits( $block_content, $parsed_block, $block ) {
 		return $block_content;
 	}
 
+	$block_content = _wp_render_link_bits( $block_content, $block );
+
 	$processor = new WP_Bits_Processor( $block_content );
 	$output    = '';
 	$at        = 0;
@@ -53,6 +64,102 @@ function _wp_render_block_bits( $block_content, $parsed_block, $block ) {
 	}
 
 	return $output . substr( $block_content, $at );
+}
+
+/**
+ * Replaces the bits in the addresses of links with their current values.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string   $html  The rendered block.
+ * @param WP_Block $block The block instance.
+ * @return string The rendered block, with links that work.
+ */
+function _wp_render_link_bits( string $html, WP_Block $block ): string {
+	if ( ! str_contains( $html, '#wp-bit=' ) ) {
+		return $html;
+	}
+
+	$links = new WP_HTML_Tag_Processor( $html );
+	while ( $links->next_tag( 'A' ) ) {
+		$href = $links->get_attribute( 'href' );
+		if ( ! is_string( $href ) || ! str_contains( $href, '#wp-bit=' ) ) {
+			continue;
+		}
+
+		$url = _wp_render_url_bit( $href, $block );
+
+		// A link without an address is plain text. An empty address would link to the current page.
+		if ( '' === $url ) {
+			$links->remove_attribute( 'href' );
+		} else {
+			$links->set_attribute( 'href', $url );
+		}
+	}
+
+	return $links->get_updated_html();
+}
+
+/**
+ * Replaces an address that is a bit with its current value.
+ *
+ * Also for a URL that is not in the HTML of a link, such as one in an attribute
+ * of a block.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string   $url   The saved URL, which has the bit in its fragment.
+ * @param WP_Block $block The block that holds the URL.
+ * @return string A URL that is not escaped: the current one, or the part before
+ *                the bit when there is none. Empty when the value is empty.
+ */
+function _wp_render_url_bit( string $url, WP_Block $block ): string {
+	if ( ! str_contains( $url, '#wp-bit=' ) ) {
+		return $url;
+	}
+
+	list( $fallback, $query ) = explode( '#wp-bit=', $url, 2 );
+	wp_parse_str( "wp-bit=$query", $attributes );
+	$attributes = array_filter( $attributes, 'is_string' );
+
+	return _wp_get_bit_url(
+		array(
+			'name'       => $attributes['wp-bit'] ?? '',
+			'attributes' => array_diff_key( $attributes, array( 'wp-bit' => '' ) ),
+		),
+		$block
+	) ?? $fallback;
+}
+
+/**
+ * Gets the current value of a bit as a URL.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param array    $bit   The `name` of the block bindings source, and its saved `attributes`.
+ * @param WP_Block $block The block that holds the bit.
+ * @return string|null A URL that is not escaped, or null when the value is not a URL.
+ */
+function _wp_get_bit_url( array $bit, WP_Block $block ): ?string {
+	$source = get_block_bindings_source( $bit['name'] );
+	$parsed = $source ? _wp_parse_bit( $source, $bit['attributes'] ) : null;
+
+	// A source without fields has no types.
+	if ( ! $parsed || ( 'url' !== $parsed['type'] && null !== $source->get_fields() ) ) {
+		return null;
+	}
+
+	$value = $block->get_block_bindings_source_value( $source, $parsed['args'] );
+	if ( ! is_string( $value ) ) {
+		return null;
+	}
+
+	// The value is HTML, as for a bit in a sentence.
+	$url = sanitize_url( html_entity_decode( $value, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+	return '' === $url && '' !== $value ? null : $url;
 }
 
 /**
