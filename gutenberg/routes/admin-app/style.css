@@ -14,10 +14,6 @@
  * Without the app, the classic screen shows. The ID in the body is for the screens about
  * WordPress, which have a rule of their own.
  */
-body.js:has(.admin-app) #wpwrap #wpcontent {
-	padding-inline: 0;
-}
-
 body.js:has(.admin-app) #screen-meta {
 	margin: 0;
 }
@@ -390,6 +386,10 @@ body:has(.admin-app__panel-footer) .admin-app__snackbars {
 /* Some plugins have a banner that covers the padding of the classic screen. */
 :is(#wp-admin-app-notices, #wp-admin-app-notices > .wrap) > :not(.wrap, .notice, .updated, .error, :empty) {
 	margin: var(--wpds-dimension-gap-lg) 0 0;
+}
+
+.admin-app__end:not(:empty) {
+	padding: 0 var(--wpds-dimension-padding-2xl) var(--wpds-dimension-padding-xl);
 }
 
 /* The links next to the title of the classic screen. */

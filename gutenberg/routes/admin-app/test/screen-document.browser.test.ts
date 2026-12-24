@@ -79,7 +79,10 @@ describe( 'the document of an admin screen', () => {
 			'beforeend',
 			`<div id="${ id }-app"><div id="wp-admin-app-notices"><p>Before</p></div></div>`
 		);
-		window.wpAdminAppPage = { elements: new WeakMap() } as any;
+		window.wpAdminAppPage = {
+			elements: new WeakMap(),
+			endObserver: new MutationObserver( () => {} ),
+		} as any;
 		rememberNotices();
 		const previous = readScreen( posts )!;
 		showScreen( previous, readScreen( pages )! );

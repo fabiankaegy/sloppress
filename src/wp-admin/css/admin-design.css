@@ -600,6 +600,14 @@
 }
 
 /*
+ * The app has no edge around it. That is known before the app is on the page, so that nothing moves then.
+ * When the app fails, the classic screen shows, which has its edge.
+ */
+.wp-admin-app-page #wpwrap #wpcontent:not(:has(#wpbody-content > .wrap)) {
+	padding-inline: 0;
+}
+
+/*
  * WooCommerce has a bar above its screens, with the title of the screen. The app has that already, and also the
  * help and the screen options. So the bar only keeps what is its own, on the frame, and shows when there is any.
  */

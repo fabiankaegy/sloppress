@@ -447,6 +447,21 @@ function wp_admin_app_print_page_data() {
 				page.parts[ id ] = copyElements( element );
 			}
 		}
+		// The classic screen is one element, and here only the notices are in it. So what scripts of
+		// plugins put at its end would be above the content, and move that.
+		page.endObserver = new MutationObserver( ( records ) => {
+			for ( const { target, addedNodes } of records ) {
+				if ( ! target.matches( '#wp-admin-app-notices > .wrap' ) ) {
+					continue;
+				}
+				for ( const node of addedNodes ) {
+					if ( node === target.lastChild && node.matches?.( ':not(.notice, .updated, .error)' ) ) {
+						document.getElementById( 'wp-admin-app-end' )?.append( node );
+					}
+				}
+			}
+		} );
+		page.endObserver.observe( document.getElementById( 'wp-admin-app-notices' ), { childList: true, subtree: true } );
 	} )
 	JS;
 	wp_print_inline_script_tag(
@@ -1182,6 +1197,8 @@ function wp_admin_app_get_post_rows( $posts, $table, $view, $levels ) {
 		$row     = array(
 			'id'          => $post->ID,
 			'title'       => html_entity_decode( wp_strip_all_tags( get_the_title( $post ) ), ENT_QUOTES, 'UTF-8' ),
+			// Another layout has room for it before the image is there.
+			'hasImage'    => has_post_thumbnail( $post ),
 			'level'       => $levels[ $post->ID ] ?? 0,
 			'status'      => $post->post_status,
 			'statusLabel' => $status ? $status->label : $post->post_status,
@@ -1210,7 +1227,7 @@ function wp_admin_app_get_post_rows( $posts, $table, $view, $levels ) {
 				default          => $texts[ $field ][ $post->ID ] ?? null,
 			};
 		}
-		if ( $has_image && has_post_thumbnail( $post ) ) {
+		if ( $has_image && $row['hasImage'] ) {
 			$row['image'] = wp_get_attachment_image_url( get_post_thumbnail_id( $post ), 'grid' === $view['type'] ? 'medium_large' : 'thumbnail' );
 		}
 		foreach ( get_object_taxonomies( $post, 'objects' ) as $taxonomy ) {

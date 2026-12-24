@@ -15,6 +15,8 @@ export interface FileData {
 	image: string;
 	/** The URL of a larger one. */
 	preview: string;
+	/** The width and the height of that, or of the video, when WordPress knows them. */
+	previewSize: [ number, number ] | null;
 	url: string;
 	/** Its page on the site, or else the file. */
 	link: string;

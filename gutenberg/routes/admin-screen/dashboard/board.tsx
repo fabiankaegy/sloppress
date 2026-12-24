@@ -2,6 +2,7 @@ import { useRef } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { CONTEXTS } from './layout';
 import { useBoard } from './use-board';
+import { useWidgetHeights } from './widget-heights';
 
 /** The contexts on each side of a board with two columns. */
 const SIDES = [
@@ -28,6 +29,7 @@ export function Board(
 		hideLabel: __( 'Hide from the dashboard' ),
 		dragLabel: __( 'Drag widgets here' ),
 	} );
+	useWidgetHeights( ref );
 	return (
 		<div
 			ref={ ref }

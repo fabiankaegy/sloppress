@@ -76,6 +76,8 @@ export function getCells(
 				loading="lazy"
 			/>
 		);
+	} else if ( post.hasImage ) {
+		cells.featured_media = <span className="admin-post-list__image" />;
 	}
 
 	for ( const field of view.fields ?? [] ) {

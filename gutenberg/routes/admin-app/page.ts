@@ -27,6 +27,8 @@ export interface PageData {
 	onPopState?: ( event: PopStateEvent ) => void;
 	/** The elements in the app with markup of plugins, and that markup. */
 	pluginHtml: [ Element, string ][];
+	/** Moves what scripts put at the end of the classic screen below the content. */
+	endObserver: MutationObserver;
 }
 
 declare global {

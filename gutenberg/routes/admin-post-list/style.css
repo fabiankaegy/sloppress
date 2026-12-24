@@ -94,6 +94,10 @@
 	border: 0;
 }
 
+span.admin-post-list__image {
+	background: color-mix(in sRGB, currentcolor 5%, transparent);
+}
+
 /* No image. The place stays when other rows have one, so that the titles are below each other. */
 .admin-app .dataviews-view-list__media-wrapper:empty {
 	background: color-mix(in sRGB, currentcolor 5%, transparent);

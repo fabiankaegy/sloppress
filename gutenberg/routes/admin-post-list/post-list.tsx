@@ -49,6 +49,7 @@ import { usePostActions } from './post-actions';
 import { getEdit } from './post-changes';
 import { PostPaneContext, type PostPaneOptions } from './post-pane-context';
 import { QuickEditContext } from './quick-edit-context';
+import { useKnownCells } from './use-known-cells';
 import { usePostChanges } from './use-post-changes';
 import { useRegisteredParts } from './registered-parts';
 import type {
@@ -119,7 +120,7 @@ function openInPlace( event: MouseEvent, run: () => void ) {
 export function PostList( {
 	screen,
 	view: serverView,
-	items: serverItems,
+	items: shownItems,
 	pagination,
 	detail: serverDetail,
 	serverFunctions,
@@ -133,6 +134,7 @@ export function PostList( {
 } ) {
 	const { postType, nonce, search, viewList, labels } = screen;
 	const { getFieldElements, saveView } = serverFunctions;
+	const serverItems = useKnownCells( shownItems, serverView );
 	const layers = useMemo( () => getViewLayers( screen ), [ screen ] );
 	const [ selection, setSelection ] = useState< string[] >( [] );
 	const admin = useAdminScreen( screen );
