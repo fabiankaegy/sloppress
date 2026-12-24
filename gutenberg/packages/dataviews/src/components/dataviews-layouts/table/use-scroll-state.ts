@@ -27,6 +27,7 @@ export function useScrollState( {
 	hasVerticalScrollStart: boolean;
 	hasHorizontalScrollStart: boolean;
 	hasHorizontalScrollEnd: boolean;
+	hasNoHorizontalScroll: boolean;
 } {
 	const [ hasVerticalScrollStart, setHasVerticalScrollStart ] =
 		useState( false );
@@ -34,6 +35,8 @@ export function useScrollState( {
 		useState( false );
 	const [ hasHorizontalScrollEnd, setHasHorizontalScrollEnd ] =
 		useState( false );
+	// Unknown until it is measured, for example in HTML from a server.
+	const [ isMeasured, setIsMeasured ] = useState( false );
 
 	useEffect( () => {
 		const scrollContainer = scrollContainerRef.current;
@@ -52,6 +55,7 @@ export function useScrollState( {
 				scrolled;
 			setHasHorizontalScrollStart( scrolled >= 1 );
 			setHasHorizontalScrollEnd( remaining >= 1 );
+			setIsMeasured( true );
 		};
 
 		update();
@@ -79,5 +83,9 @@ export function useScrollState( {
 		hasVerticalScrollStart,
 		hasHorizontalScrollStart,
 		hasHorizontalScrollEnd,
+		hasNoHorizontalScroll:
+			isMeasured &&
+			! hasHorizontalScrollStart &&
+			! hasHorizontalScrollEnd,
 	};
 }

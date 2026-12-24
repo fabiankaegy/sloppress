@@ -26,7 +26,7 @@
 
 	// For ContentEditableControl
 	&:has(input:invalid[data-validity-visible])
-	.components-validated-control__content-editable :has(> [role="textbox"]) {
+	.components-validated-control__content-editable [data-content-editable-layout] {
 		@extend %red-error-border;
 	}
 }

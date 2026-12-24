@@ -39,6 +39,28 @@ changed_gutenberg() {
 	git -C "$top" diff -z --name-only --no-renames --diff-filter=d "$gutenberg" "$now:gutenberg" -- "$@"
 }
 
+# Finds CSS that makes a page slow. What does it must not come back, because nobody sees the reason:
+#
+# - `.card:has(img) > :last-child`. When any other rule on the page has `:has()`, also one of a
+#   plugin, browsers calculate the styles of all elements again for each one that something adds.
+#   With a class at the end, they only look at the elements that have it.
+# - `transition: all` watches every property, and the ones for the size and place of an element
+#   make browsers calculate the layout for each frame. Use `transform` and `opacity`.
+slow_css() {
+	local pattern=':has\([^{]*\)[[:space:]>+~]+(\*|:[a-z-]+(\([^).#[]*\))?)[[:space:]]*[,{]' found
+	pattern+='|transition(-property)?:[^;]*[[:space:],](all|width|height|top|left|right|bottom|margin[a-z-]*|padding[a-z-]*|inset[a-z-]*|grid-template[a-z-]*)([[:space:],;]|$)'
+	found="$(
+		changed_core 'src/wp-admin/css/admin-*.css' ':!src/wp-admin/css/admin-menu.css' | xargs -0 grep -nHE "$pattern"
+		cd gutenberg && changed_gutenberg 'routes/admin-*.css' 'packages/components/*.scss' 'packages/dataviews/*.scss' 'packages/ui/*.css' | xargs -0 grep -nHE "$pattern"
+	)"
+	# The edges of a list when its width changes, from upstream.
+	found="$(grep -v 'transition: padding ease-out 0.1s' <<< "$found")"
+	[ -z "$found" ] && return
+	echo "$found"
+	echo 'This CSS is slow. See slow_css() in tools/slopfork/lint.sh.'
+	return 1
+}
+
 failed=()
 lint() {
 	local name="$1"
@@ -54,6 +76,7 @@ phpcs="$top/gutenberg/vendor/bin/phpcs"
 lint 'Core PHP' xargs -0 "$phpcs" -n < <(changed_core '*.php' ':!gutenberg')
 lint 'Core PHP tests' xargs -0 "$phpcs" < <(changed_core 'tests/*.php')
 lint 'Core JavaScript' npm run --silent grunt -- jshint:corejs
+lint 'Slow CSS' slow_css
 
 cd gutenberg || exit 1
 lint 'Gutenberg PHP' xargs -0 "$phpcs" < <(changed_gutenberg '*.php')
