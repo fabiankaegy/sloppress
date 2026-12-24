@@ -50,7 +50,7 @@
 	box-sizing: border-box;
 	padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-md);
 	text-align: start;
-	font-weight: 400;
+	font-weight: var(--wpds-typography-font-weight-default);
 	overflow-wrap: anywhere;
 }
 
@@ -148,7 +148,7 @@
 .admin-app__site-fact-buttons {
 	justify-content: flex-end;
 	/* In the middle of the inputs, also when there is a message below them. */
-	margin-block-start: 4px;
+	margin-block-start: var(--wpds-dimension-gap-xs);
 	padding-inline-end: var(--wpds-dimension-padding-2xl);
 }
 
