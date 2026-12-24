@@ -889,7 +889,7 @@ Each entry has the intent, the files, and the tests that prove it works.
 
 **JavaScript:** `dataviews/src/record-form/`, `group.tsx` and `repeater.tsx` in `dataviews/src/components/dataform-controls/`, `dataviews/src/field-types/utils/`, `dataviews/src/hooks/use-form-validity.ts`, `core-fields/src/controls/` and `lazy-editor/src/hooks/use-field-controls.ts`, and `gutenberg/routes/admin-app/form-controls.tsx`. `richText` is the control of the notes in the editor, with a toolbar.
 
-`useFocusOnMount()` in `compose` skips controls that are not visible, because a row of a `repeater` can be closed. `useInstanceId()` keeps its numbers when React starts again while it hydrates, for example after a click. Otherwise the labels of a form would no longer belong to its controls.
+`useFocusOnMount()` in `compose` skips controls that are not visible, because a row of a `repeater` can be closed.
 
 **When syncing:** If DataForm gets a control for a list or an object, or a rule for the visibility of a field that is data, use it and delete the one here.
 
@@ -995,3 +995,24 @@ A post type without `editor` support has no content to write, only fields. Its p
 **When syncing:** `register_meta()` removes `field` from the defaults after the filter `register_meta_args`, as it does with `default`. Meta that is registered without it looks the same as upstream's.
 
 **Tests:** `tests/phpunit/tests/postForm.php`, `tests/phpunit/tests/rest-api/rest-post-meta-fields.php` and `tests/e2e/specs/post-meta-fields.test.js`.
+
+### Fields in autosaves, revisions and previews
+
+**Intent:** What someone typed into a field is as safe as the content. When somebody else takes over, or the browser closes, it is in the autosave. A preview shows it, and a revision brings it back.
+
+- This is for every meta with a label, see "Forms for any registered meta". Core only has it for meta with `revisions_enabled`. A plugin takes a key out with the filter `wp_post_revision_meta_keys`.
+- Restoring never empties a field that is newer than the revision. For that, each revision lists the fields that it has, in `_wp_revision_fields`.
+- A user who cannot edit a field cannot change it with an autosave or by restoring. Private meta is only in the revisions of the REST API for users who can edit it.
+- An autosave leaves out a value that the schema of the field does not allow, such as half of an email address. The saved value is there instead.
+- The author of a draft has no autosave, because WordPress saves the draft itself. The fields are saved with it.
+- The comparison of two revisions shows the fields with their label, in the editor and on the screen for revisions. In the editor they are in a panel "Fields", which is open. Other meta stays in the closed panel "Meta" of upstream.
+
+The form of a post without content has no autosave and no preview yet. Its revisions have the fields.
+
+**PHP:** `src/wp-includes/post-field-revisions.php` has nearly everything. Small changes are in `revision.php`, `class-wp-rest-autosaves-controller.php` and `class-wp-rest-revision-meta-fields.php`.
+
+**JavaScript:** `restoreRevision()` in `editor/src/store/private-actions.ts`, and `editor/src/components/revision-fields-diff/`.
+
+**When syncing:** In the autosaves controller, the loops of core skip the fields, because these compare numbers with the text in the database and always find a change.
+
+**Tests:** `tests/phpunit/tests/postFieldRevisions.php`, `tests/e2e/specs/field-revisions.test.js`, and the unit tests next to the changed files.

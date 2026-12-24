@@ -1415,10 +1415,11 @@ describe( 'Post actions', () => {
 		 * Sets up a registry with the given post open in the editor, and
 		 * records the data sent with each save.
 		 *
-		 * @param {Object}                   post             The post to edit.
-		 * @param {Object}                   [options]        Options.
-		 * @param {Object}                   [options.edits]  Unsaved edits to apply to the post.
-		 * @param {(data: Object) => Object} [options.onSave] Handles a save request. Returns the response.
+		 * @param {Object}                   post                   The post to edit.
+		 * @param {Object}                   [options]              Options.
+		 * @param {Object}                   [options.edits]        Unsaved edits to apply to the post.
+		 * @param {Object}                   [options.revisionMeta] The meta of the revision.
+		 * @param {(data: Object) => Object} [options.onSave]       Handles a save request. Returns the response.
 		 * @return {Object} The registry and the data sent with each save.
 		 */
 		function setUpRestore(
@@ -1426,8 +1427,10 @@ describe( 'Post actions', () => {
 			{
 				edits,
 				onSave,
+				revisionMeta,
 			}: {
 				edits?: Record< string, unknown >;
+				revisionMeta?: Record< string, unknown >;
 				onSave?: ( data: Record< string, unknown > ) => unknown;
 			} = {}
 		) {
@@ -1452,7 +1455,7 @@ describe( 'Post actions', () => {
 						`/wp/v2/posts/${ postId }/revisions/${ revisionId }`
 					)
 				) {
-					return revision;
+					return { ...revision, meta: revisionMeta };
 				} else if (
 					method === 'GET' &&
 					path!.startsWith( '/wp/v2/types/post' )
@@ -1505,6 +1508,32 @@ describe( 'Post actions', () => {
 			expect(
 				registry.select( editorStore ).getEditedPostContent()
 			).toBe( 'autosaved content' );
+		} );
+
+		it( 'leaves out the fields that the user cannot edit', async () => {
+			const post = {
+				id: postId,
+				type: 'post',
+				title: 'Saved title',
+				content: 'saved content',
+				excerpt: '',
+				status: 'publish',
+				meta: { client: 'Saved', budget: 2 },
+				_links: { 'wp:action-edit-meta': [ { keys: [ 'client' ] } ] },
+			};
+			const { registry, savedData } = setUpRestore( post, {
+				revisionMeta: { client: 'Restored', budget: 1 },
+			} );
+
+			await unlock( registry.dispatch( editorStore ) ).restoreRevision(
+				revisionId
+			);
+
+			expect( savedData ).toHaveLength( 1 );
+			expect( savedData[ 0 ].meta ).toEqual( {
+				client: 'Restored',
+				budget: 2,
+			} );
 		} );
 
 		it( 'does not save first for a published post', async () => {
