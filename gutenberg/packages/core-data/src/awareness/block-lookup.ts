@@ -1,6 +1,6 @@
 import { useSelect } from '@wordpress/data';
 import { Y } from '@wordpress/sync';
-import { store as blockEditorStore } from '@wordpress/block-editor';
+import { blockEditorStore } from '../block-editor-store';
 import type { AbsoluteBlockIndexPath } from '../types';
 import { unlock } from '../lock-unlock';
 

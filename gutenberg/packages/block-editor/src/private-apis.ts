@@ -1,3 +1,4 @@
+import type { Block } from '@wordpress/blocks';
 import { privateApis as globalStylesEnginePrivateApis } from '@wordpress/global-styles-engine';
 import * as globalStyles from './components/global-styles';
 import { ExperimentalBlockEditorProvider } from './components/provider';
@@ -92,6 +93,7 @@ import {
 	getSlotLimits,
 	isBlockAllowedInSlot,
 } from './store/pattern-slots';
+import { addPrivateSelectors } from './store';
 import {
 	getPreviewBlocks,
 	FavoriteButton,
@@ -105,6 +107,12 @@ import {
 } from './components/pattern-library';
 
 const { getDuotoneFilter } = unlock( globalStylesEnginePrivateApis );
+
+// `core-data` only knows the store by its name, so that it does not load this package.
+addPrivateSelectors( {
+	getRichTextValues: ( state: unknown, blocks: Block[] ) =>
+		getRichTextValues( blocks ),
+} );
 
 /**
  * Private `@wordpress/block-editor` APIs.
