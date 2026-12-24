@@ -131,6 +131,17 @@ describe( 'generateFieldsFromAttributes', () => {
 		} );
 	} );
 
+	it( 'should use the control of an attribute that has its own', () => {
+		const Edit = () => null;
+		const { fields } = generateFieldsFromAttributes(
+			markForAutoInspectorControl( {
+				author: { type: 'integer', label: 'Author', Edit },
+			} )
+		);
+
+		expect( fields ).toEqual( [ { id: 'author', label: 'Author', Edit } ] );
+	} );
+
 	it( 'should return empty fields array for empty attributes', () => {
 		const result = generateFieldsFromAttributes( {} );
 

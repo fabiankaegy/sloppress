@@ -1,20 +1,22 @@
 /** `Link` in the editor: its content is editable, and the toolbar has the link control of WordPress. */
 
 import { createContext, use, useMemo, useState } from 'react';
-import { BlockControls, LinkControl } from '@wordpress/block-editor';
+import { LinkControl } from '@wordpress/block-editor';
 import { Popover, ToolbarButton } from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
 import { link as icon } from '@wordpress/icons';
 import { displayShortcut, isKeyboardEvent } from '@wordpress/keycodes';
 import { prependHTTPS } from '@wordpress/url';
 import { Block, useValue } from './block';
+import { ItemControls, useItem } from './item';
 
 /** Text in a link cannot have links. */
 export const IsInLink = createContext( false );
 
-export function Link( { attribute, value, onChange, label, children, ...props } ) {
+export function Link( { attribute, value, onChange, label, optional, children, ...props } ) {
 	const [ link, setLink ] = useValue( { attribute, value, onChange } );
 	const { isSelected } = use( Block );
+	const item = useItem();
 	const [ isOpen, setIsOpen ] = useState( false );
 	const [ anchor, setAnchor ] = useState( null );
 	const { url, opensInNewTab = false } = link ?? {};
@@ -31,12 +33,22 @@ export function Link( { attribute, value, onChange, label, children, ...props } 
 	};
 	return (
 		<>
-			<BlockControls group="block">
+			<ItemControls group="block">
 				<ToolbarButton icon={ icon } label={ label ?? __( 'Link' ) } shortcut={ displayShortcut.primary( 'k' ) } isActive={ !! url } onClick={ () => setIsOpen( ! isOpen ) } />
-			</BlockControls>
+			</ItemControls>
 			{ /* The text inside gets the events of the keyboard first. */ }
 			{ /* eslint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events */ }
-			<a { ...props } ref={ setAnchor } href={ url } draggable={ false } onClick={ ( event ) => event.preventDefault() } onKeyDown={ handleKeyDown }>
+			<a
+				{ ...props }
+				ref={ setAnchor }
+				href={ url }
+				draggable={ false }
+				onClick={ ( event ) => {
+					event.preventDefault();
+					item?.select();
+				} }
+				onKeyDown={ handleKeyDown }
+			>
 				<IsInLink value>{ children }</IsInLink>
 			</a>
 			{ isOpen && isSelected && (

@@ -7,6 +7,8 @@ return array(
 		'test/props'   => 'props',
 		'test/client'  => 'client',
 		'test/text'    => 'text',
+		'test/query'   => 'query',
+		'test/broken'  => 'broken',
 	),
 	'refresh' => true,
 	'clients' => array( 'test/blocks/client' => array( '', 'assets/client.js' ) ),

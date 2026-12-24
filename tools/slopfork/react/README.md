@@ -76,6 +76,7 @@ To replace what a block of someone else looks like on the site, a `block.json` w
 | --- | --- |
 | `attributes` | All attributes, also those that are only in the HTML of the post. Rich text is HTML, for `dangerouslySetInnerHTML`. |
 | `blockProps` | The attributes for the outermost element, such as `className` and `style`. They include what the supports of the block and `render_block` filters add. |
+| `innerProps` | The same for an element inside, from supports with `"__experimentalSkipSerialization": true`. If that is `layout`, put them on the element around `children`. |
 | `children` | One item for each inner block, no matter whether React or PHP renders it. |
 | `innerBlocks` | The `name` of each item in `children`, and its `attributes` if it has a component. |
 | `context` | The block context that `usesContext` asks for. |
@@ -125,6 +126,10 @@ export default function Card( { attributes, blockProps, children } ) {
 | `Image` | Upload, media library or URL, "Replace" in the toolbar, alternative text in the sidebar | `<img>`, with `srcset` and lazy loading from WordPress | `{ id, url, alt, width, height }` |
 | `Video`, `Audio` | The same, without a text | `<video>`, `<audio>` | `{ id, url }` |
 | `Link` | The link control in the toolbar and with ⌘K, around editable content | `<a>` | `{ url, opensInNewTab }` |
+| `Icon` | The icon library | `<span>` with the SVG | The name, such as `core/bell` |
+| `DateTime` | The date picker in the toolbar | `<time>` in the language of the site | A date |
+| `Repeat` | A list that people edit in place, see below | Its items | An array |
+| `Query` | The inner blocks for each post, see below | The same | `{ postType, perPage, … }` |
 
 ```jsx
 <Image attribute="photo" className="my-card__photo" />
@@ -133,20 +138,68 @@ export default function Card( { attributes, blockProps, children } ) {
 </Link>
 ```
 
-- **Attributes:** All except for `RichText` need `"type": "object"`, such as `"photo": { "type": "object" }`. Other props are for the element, such as `controls` of a video.
+- **Attributes:** `RichText`, `Icon` and `DateTime` are a `string`, `Repeat` is an `array`, and the others are an `object`, such as `"photo": { "type": "object" }`. Other props are for the element, such as `controls` of a video.
 - **Nothing to show:** Without a file or a text, there is no element on the site. The same goes for a `Link` that only has a `RichText`, if that is empty.
 - **More than one:** Give each a `label`, such as `label="Before"`, so that people know which one a control is for.
-- **Images:** `size` is the size to use, by default `large`. With `alt`, the component decides about the alternative text, and there is no control for it. As in all blocks, images have a `width` and a `height`, so they need `height: auto` in your CSS. If a client component only adds an image later in the browser, it has no `srcset`.
+- **Images:** `size` is the size to use, by default `large`. With `alt`, the component decides about the alternative text, and there is no control for it. As in all blocks, images have a `width` and a `height`, so they need `height: auto` in your CSS. If a client component only adds an image later in the browser, it has no `srcset`. `focalPoint` lets people choose the part that is always visible, and `placeholder={ false }` hides the placeholder if there is no image.
+- **Links:** Without a URL, an `optional` link is only its content.
+- **Icons:** `size` is 24 by default. An icon with an `aria-label` is an image for screen readers, and all others are hidden from them.
+- **Dates:** `format` is one of PHP, by default that of the site.
 - **Which value:** `attribute` is the name of an attribute of the block. For anything else, use `value` and `onChange`, for example for the attributes of inner blocks: `<RichText value={ item.attributes.title } onChange={ ( title ) => item.setAttributes( { title } ) } />`. A client component inside of a server component does not know its block, so it always needs a `value`.
 - **`setAttributes`:** The component and the items in `innerBlocks` have it, but only in the editor. Only call it in functions that run in the editor, such as `onChange`.
 - **Inner blocks:** People can add blocks where the component puts its `children`. Without `children`, the block cannot have any. `allowedBlocks` and `template` go in the `block.json`.
-- **Toolbar:** `"control": "headingLevel"` adds the heading level control of WordPress, with the levels in `enum`. Text alignment and width come from the supports `typography.textAlign` and `align`.
-- **Sidebar:** An attribute with a `label` gets a control, if it is a string, a number or a boolean. Supports such as `color` work as always.
 - **State, effects and context** work in the editor as they do on the site. Server functions do nothing there.
 - **In the post:** Attributes are in the comment of the block, and inner blocks are saved as always. There is no HTML of the component that could get out of date. This also means that without the plugin or PHP 8.4, only the inner blocks are on the page.
 - A block with an `editorScript` keeps its own `edit`. So do blocks of someone else, unless you replace it.
 
+#### Lists
+
+```jsx
+<Repeat attribute="events" label="Event" tagName="ul">
+	{ ( event, index ) => (
+		<li>
+			<Icon attribute="icon" />
+			<RichText attribute="title" tagName="strong" disableLineBreaks />
+		</li>
+	) }
+</Repeat>
+```
+
+- In `Repeat`, `attribute` is the name of a property of the item.
+- The toolbar has a menu with the name in `label`, to move, add, duplicate and delete items. Enter in a text with `disableLineBreaks` adds an item, and Backspace in an empty one removes it. Several images at once fill several items.
+- Without items there is one to start with, unless the list is `optional`. `orientation="horizontal"` changes the names in the menu.
+- An item can have another `Repeat`, such as a submenu.
+- Properties with a `label` in `"items": { "type": "object", "properties": { … } }` are the settings of the current item in the sidebar.
+- Use inner blocks instead if people should add different things, or if each item has styles of its own.
+
+#### Posts
+
+```jsx
+<Query attribute="query">{ ( post, blocks ) => <li><a href={ post.url }>{ post.title }</a>{ blocks }</li> }</Query>
+```
+
+`Query` renders the inner blocks for each post. In the editor, people edit those of one post, and the others are previews. It only works in server components, and has published posts only. `getPosts( query )` from `@wordpress/react-server` returns the posts for a component that uses PHP.
+
 #### Controls
+
+An attribute gets a control of WordPress, where people know it from other blocks. With only a `label`, that is one for its type in the sidebar. Others have a name:
+
+```json
+"level": { "type": "integer", "enum": [ 2, 3, 4 ], "default": 3, "control": "headingLevel" },
+"accent": { "type": "string", "label": "Accent", "control": "color" }
+```
+
+| `control` | Where | Value |
+| --- | --- | --- |
+| `headingLevel` | Toolbar | A number. The levels are in `enum`. |
+| `justification`, `verticalAlignment`, `contentPosition` | Toolbar | Such as `left`, `top` or `center center` |
+| `color` | Color panel | For `style`: `var(--wp--preset--color--…)`, or the color |
+| `spacing` | Dimensions panel | For `style`: `var(--wp--preset--spacing--…)`, or a size |
+| `range` | Settings | A number between `minimum` and `maximum`, in steps of `step` |
+| `post`, `term` | Settings | An id, or several if the `type` is `array`. `postType` and `taxonomy` say of what. |
+| `query` | Settings | What `Query` and `getPosts()` need |
+
+Text alignment, width, colors of the whole block and more come from its supports, as always.
 
 For everything else, name a second file in the `block.json`: `"editorControls": "file:./controls.jsx"`. Only the editor loads it, so it can import every package of the editor. Use the controls of `@wordpress/block-editor` where there is one, so that people find what they know from other blocks.
 

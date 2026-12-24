@@ -29,8 +29,19 @@ const DIRECTIVE = /^\s*(?:(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/|(['"])use strict\1;?)\s
 const SOURCE = /\.[cm]?[jt]sx?$/;
 const SERVER = '@wordpress/react-server';
 const PRIMITIVES = '@wordpress/block-primitives';
-/** What an attribute can have as its `control`. They are in `primitives/editor.jsx`. */
-const CONTROLS = [ 'headingLevel' ];
+/** What an attribute can have as its `control`, and the types that it can have then. They are in `primitives/controls.jsx`. */
+const CONTROLS = {
+	color: [ 'string' ],
+	contentPosition: [ 'string' ],
+	headingLevel: [ 'integer', 'number' ],
+	justification: [ 'string' ],
+	post: [ 'integer', 'number', 'array' ],
+	query: [ 'object' ],
+	range: [ 'integer', 'number' ],
+	spacing: [ 'string' ],
+	term: [ 'integer', 'number', 'array' ],
+	verticalAlignment: [ 'string' ],
+};
 const primitivesDir = path.join( __dirname, 'primitives' );
 
 /** Modules that PHP provides. `wordpress` has all PHP functions, and only works on the server. */
@@ -87,9 +98,12 @@ function findBlocks( directory ) {
 			if ( editorControls && ! isInEditor ) {
 				throw new Error( `The block ${ name } has \`editorControls\`, but its component is not in the editor. A block of someone else needs \`"replaceEdit": true\`, and \`editorScript\` and \`autoRegister\` do not work with it.` );
 			}
-			for ( const [ attribute, { control } ] of Object.entries( attributes ) ) {
-				if ( control && ! CONTROLS.includes( control ) ) {
-					throw new Error( `The attribute ${ attribute } of ${ name } has the unknown \`control\` "${ control }". There is: ${ CONTROLS.join( ', ' ) }. For others, use \`editorControls\`.` );
+			for ( const [ attribute, { control, type } ] of Object.entries( attributes ) ) {
+				if ( control && ! CONTROLS[ control ] ) {
+					throw new Error( `The attribute ${ attribute } of ${ name } has the unknown \`control\` "${ control }". There is: ${ Object.keys( CONTROLS ).join( ', ' ) }. For others, use \`editorControls\`.` );
+				}
+				if ( control && ! CONTROLS[ control ].includes( type ) ) {
+					throw new Error( `The attribute ${ attribute } of ${ name } has the \`control\` "${ control }", so its \`type\` has to be ${ CONTROLS[ control ].map( js ).join( ' or ' ) }.` );
 				}
 			}
 			return { name, file: resolve( component ), controls: resolve( editorControls ), isInEditor, settings: { template, replaceEdit } };
@@ -255,14 +269,15 @@ async function build( { entry, out, name, minify = true } ) {
 
 	const isPhpModule = ( id ) => PHP_MODULES.test( id );
 
-	/** Finds packages of WordPress that the app did not install itself. */
+	/** Finds packages of WordPress that the app did not install itself, and the one that all of its blocks use for classes. */
 	const wordpressPackages = {
 		name: 'wordpress-packages',
 		async resolveId( source, importer ) {
-			if ( ! source.startsWith( '@wordpress/' ) || isPhpModule( source ) ) {
+			if ( ( ! source.startsWith( '@wordpress/' ) && source !== 'clsx' ) || isPhpModule( source ) ) {
 				return null;
 			}
-			return ( await this.resolve( source, importer, { skipSelf: true } ) ) ?? this.resolve( path.join( rootDir, 'gutenberg/packages', source.slice( 11 ) ), importer, { skipSelf: true } );
+			const packages = path.join( rootDir, 'gutenberg/packages' );
+			return ( await this.resolve( source, importer, { skipSelf: true } ) ) ?? this.resolve( source === 'clsx' ? source : path.join( packages, source.slice( 11 ) ), path.join( packages, 'block-library/package.json' ), { skipSelf: true } );
 		},
 	};
 
@@ -276,7 +291,12 @@ async function build( { entry, out, name, minify = true } ) {
 			if ( source === SERVER && side === 'editor' && ! isPrimitive ) {
 				return path.join( primitivesDir, 'react-server.editor.js' );
 			}
-			let global = BROWSER_MODULES[ source ];
+			// These are only a few lines for `@wordpress/icons`. As scripts, they would need three more.
+			const isIcon = side === 'browser' && /\/(icons|primitives)\/(src|build-module)\//.test( importer );
+			if ( source === '@wordpress/primitives' && side === 'browser' ) {
+				return null;
+			}
+			let global = BROWSER_MODULES[ isIcon && source === '@wordpress/element' ? 'react' : source ];
 			if ( source === SERVER ) {
 				global = [ 'wp.reactServer', side === 'editor' ? 'wp-react-server' : null ];
 			} else if ( ! global && /^@wordpress\/[^/]+$/.test( source ) ) {
