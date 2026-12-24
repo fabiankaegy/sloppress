@@ -107,9 +107,13 @@ jobs:
       - run: npm run "$SCRIPT"
         env:
           SCRIPT: ${{ matrix.script }}
-      # Some screens only exist in a network, so the site is installed again as one.
+      # Some screens only exist in a network, so the site is installed again as one. The theme of the tests has to be
+      # allowed there.
       - if: matrix.script == 'test:e2e' && ! cancelled()
-        run: npm run env:install && npm run test:e2e -- admin-app-network admin-app-sites
+        run: |
+          npm run env:install
+          npm run env:cli -- theme enable twentytwentyone --network
+          npm run test:e2e -- admin-app-network admin-app-sites
         env:
           LOCAL_MULTISITE: 'true'
       # This compares the renderer in PHP with React, so it needs both on one machine.

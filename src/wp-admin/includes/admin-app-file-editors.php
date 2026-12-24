@@ -121,7 +121,12 @@ function wp_admin_app_read_file_tree( $group ) {
  * @return array[] The same ones, sorted.
  */
 function wp_admin_app_sort_file_tree( $files ) {
-	usort( $files, static fn( $a, $b ) => isset( $a['files'] ) <=> isset( $b['files'] ) ?: strnatcasecmp( $a['name'], $b['name'] ) );
+	usort(
+		$files,
+		static fn( $a, $b ) => isset( $a['files'] ) === isset( $b['files'] )
+			? strnatcasecmp( $a['name'], $b['name'] )
+			: isset( $a['files'] ) <=> isset( $b['files'] )
+	);
 	foreach ( $files as &$file ) {
 		if ( isset( $file['files'] ) ) {
 			$file['files'] = wp_admin_app_sort_file_tree( $file['files'] );
