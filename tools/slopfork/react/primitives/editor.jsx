@@ -41,6 +41,9 @@ function subscribe( listener ) {
 
 const NONE = [];
 
+/** A text that is only a live value, such as the title of a post in a card. */
+const LIVE_VALUE = /^<data [^>]*class="wp-bit"[^>]*>[^<]*<\/data>$/;
+
 /** On the site, rich text is HTML. */
 const toHtml = ( attributes ) => Object.fromEntries( Object.entries( attributes ).map( ( [ name, value ] ) => [ name, value instanceof RichTextData ? value.toHTMLString() : value ] ) );
 
@@ -88,22 +91,32 @@ export function RichText( { attribute, value, onChange, onClick, onKeyDown, onKe
 		}
 		onKeyUp?.( event );
 	};
+	const isLive = LIVE_VALUE.test( String( text ?? '' ) );
 	return (
-		<EditableText
-			ref={ element }
-			identifier={ attribute && `${ item?.path ?? '' }${ attribute }` }
-			withoutInteractiveFormatting={ !! textsInLink }
-			// In a list, Enter adds an item, or a line. Blocks with the support `splitting` leave it to the block editor.
-			__unstableOnSplitAtEnd={ item || onMerge ? undefined : goOn }
-			onMerge={ item ? undefined : onMerge }
-			onRemove={ removeEmpty }
-			{ ...props }
-			value={ text ?? '' }
-			onChange={ handleChange }
-			onClick={ handleClick }
-			onKeyDown={ handleKeyDown }
-			onKeyUp={ handleKeyUp }
-		/>
+		<>
+			{ isLive && (
+				// The color marks a value inside of a sentence. Here it would cover all of the text.
+				<style href="wp-block-primitives-live-value" precedence="default">
+					{ '.is-live-value:not(:hover, :focus) [data-rich-text-inner-html] { background: none; }' }
+				</style>
+			) }
+			<EditableText
+				ref={ element }
+				identifier={ attribute && `${ item?.path ?? '' }${ attribute }` }
+				withoutInteractiveFormatting={ !! textsInLink }
+				// In a list, Enter adds an item, or a line. Blocks with the support `splitting` leave it to the block editor.
+				__unstableOnSplitAtEnd={ item || onMerge ? undefined : goOn }
+				onMerge={ item ? undefined : onMerge }
+				onRemove={ removeEmpty }
+				{ ...props }
+				className={ isLive ? `${ props.className ?? '' } is-live-value` : props.className }
+				value={ text ?? '' }
+				onChange={ handleChange }
+				onClick={ handleClick }
+				onKeyDown={ handleKeyDown }
+				onKeyUp={ handleKeyUp }
+			/>
+		</>
 	);
 }
 

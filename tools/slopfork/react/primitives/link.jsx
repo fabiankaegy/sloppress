@@ -43,6 +43,10 @@ export function Link( { attribute, value, onChange, label, optional, children, .
 	};
 	return (
 		<>
+			{ /* A link can cover a whole card, with a pseudo-element. Here, people have to reach the text and the image below it. */ }
+			<style href="wp-block-primitives-link" precedence="default">
+				{ '[data-wp-block-link]::before, [data-wp-block-link]::after { pointer-events: none; }' }
+			</style>
 			<ItemControls group="block">
 				<ToolbarButton icon={ icon } label={ label ?? __( 'Link' ) } shortcut={ displayShortcut.primary( 'k' ) } isActive={ !! url } onClick={ () => setIsOpen( ! isOpen ) } />
 			</ItemControls>
@@ -51,6 +55,7 @@ export function Link( { attribute, value, onChange, label, optional, children, .
 			<a
 				{ ...props }
 				ref={ setAnchor }
+				data-wp-block-link=""
 				href={ url }
 				draggable={ false }
 				onClick={ ( event ) => {

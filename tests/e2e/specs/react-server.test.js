@@ -444,6 +444,14 @@ test.describe( 'React on the server', () => {
 		await expect.poll( () => page.evaluate( () => window.wp.data.select( 'core/upload-media' ).isUploading() ) ).toBeFalsy();
 		await expect( story.getByRole( 'img', { name: 'A wall & a goat' } ) ).toBeVisible();
 
+		// A theme can stretch the link over the whole block. People still reach the text in it, and what is below.
+		await story.evaluate( ( element ) => {
+			const style = element.ownerDocument.createElement( 'style' );
+			style.textContent = '.wp-block-react-demo-story { position: relative; } .wp-block-react-demo-story a::after { content: ""; position: absolute; inset: 0; }';
+			element.ownerDocument.head.append( style );
+		} );
+		await story.getByRole( 'textbox', { name: 'Title' } ).click();
+
 		// The shortcut for links in text is for the link around it. A pasted link becomes text.
 		await story.getByRole( 'textbox', { name: 'Add text…' } ).click();
 		await page.keyboard.type( 'Read ' );
@@ -481,6 +489,20 @@ test.describe( 'React on the server', () => {
 		await page.goto( `/?p=${ id }` );
 		await expect( article ).toHaveJSProperty( 'innerHTML', '<div></div>' );
 		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'marks a live value in a sentence, but not one that is all of a text', async ( { admin, editor } ) => {
+		const title = '<data class="wp-bit" value="core/post-data" data-field="title">Title</data>';
+		await admin.createNewPost( { title: 'Goats' } );
+		await editor.insertBlock( { name: 'react-demo/story', attributes: { title, linkText: `Read ${ title }` } } );
+		const values = editor.canvas.locator( '.wp-block-react-demo-story data' );
+		await expect( values ).toHaveText( [ 'Goats', 'Goats' ] );
+		await expect( values.first() ).toHaveCSS( 'background-color', 'rgba(0, 0, 0, 0)' );
+		await expect( values.last() ).not.toHaveCSS( 'background-color', 'rgba(0, 0, 0, 0)' );
+
+		// It is marked while the pointer is on it, so that people see what it is.
+		await values.first().hover();
+		await expect( values.first() ).not.toHaveCSS( 'background-color', 'rgba(0, 0, 0, 0)' );
 	} );
 
 	test( 'has media in components that run in the browser', async ( { admin, editor, page, requestUtils } ) => {
