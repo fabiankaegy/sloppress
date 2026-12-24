@@ -272,6 +272,67 @@ class Tests_React_Page extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Language packs have the texts of scripts in files that only the browser used.
+	 *
+	 * @covers WordPress\React\Api\I18n
+	 */
+	public function test_finds_translations_that_only_scripts_have() {
+		$loads = new MockAction();
+		$forms = array(
+			'Add filter'        => array( 'Filter hinzufügen' ),
+			"verb\4Order"       => array( 'Ordnen' ),
+			'%d hidden column'  => array( '%d verborgene Spalte', '%d verborgene Spalten' ),
+			'This is a dummy plugin' => array( 'Not used, because PHP has it' ),
+			'Not in the app'    => array( 'Nicht in der App' ),
+		);
+		wp_register_script( 'react-test-grid', '/grid.js', array( 'wp-i18n' ), null );
+		wp_set_script_translations( 'react-test-grid', 'internationalized-plugin' );
+		add_filter( 'pre_load_script_translations', array( $loads, 'filter' ) );
+		add_filter(
+			'pre_load_script_translations',
+			static fn ( $json, $file, $handle ) => 'react-test-grid' === $handle ? wp_json_encode( array( 'locale_data' => array( 'messages' => array( '' => array( 'domain' => 'messages' ) ) + $forms ) ) ) : $json,
+			10,
+			3
+		);
+		$texts = array_map(
+			static fn ( array $text ): array => array( 'internationalized-plugin', ...$text ),
+			array( array( 'Add filter', '', '' ), array( 'Order', '', 'verb' ), array( '%d hidden column', '%d hidden columns', '' ), array( 'This is a dummy plugin', '', '' ), array( 'Missing', '', '' ) )
+		);
+		$i18n  = WordPress\React\Api\I18n::exports();
+		$load  = static fn () => WordPress\React\Api\I18n::load( 'test/translated', __FILE__, $texts );
+		$load();
+		$this->assertSame( 'Add filter', $i18n['__']( 'Add filter', 'internationalized-plugin' ), 'English needs no files.' );
+		$this->assertSame( 0, $loads->get_call_count() );
+
+		switch_to_locale( 'de_DE' );
+		load_textdomain( 'internationalized-plugin', DIR_TESTDATA . '/languages/plugins/internationalized-plugin-de_DE.mo', 'de_DE' );
+		$load();
+		$result = array(
+			$i18n['__']( 'Add filter', 'internationalized-plugin' ),
+			$i18n['__']( 'Add filter', 'another-plugin' ),
+			$i18n['__']( 'This is a dummy plugin', 'internationalized-plugin' ),
+			$i18n['__']( 'Missing', 'internationalized-plugin' ),
+			$i18n['_x']( 'Order', 'verb', 'internationalized-plugin' ),
+			$i18n['_x']( 'Order', 'noun', 'internationalized-plugin' ),
+			$i18n['_n']( '%d hidden column', '%d hidden columns', 1, 'internationalized-plugin' ),
+			$i18n['_n']( '%d hidden column', '%d hidden columns', 3, 'internationalized-plugin' ),
+			$i18n['hasTranslation']( 'Add filter', null, 'internationalized-plugin' ),
+		);
+		$script = WordPress\React\Api\I18n::script( $texts );
+		$count  = $loads->get_call_count();
+		( new ReflectionProperty( WordPress\React\Api\I18n::class, 'loaded' ) )->setValue( null, array() );
+		$load();
+		restore_previous_locale();
+		wp_deregister_script( 'react-test-grid' );
+
+		$this->assertSame( array( 'Filter hinzufügen', 'Add filter', 'Das ist ein Dummy Plugin', 'Missing', 'Ordnen', 'Order', '%d verborgene Spalte', '%d verborgene Spalten', true ), $result );
+		$this->assertStringContainsString( '"%d hidden column":["%d verborgene Spalte","%d verborgene Spalten"]', $script, 'The browser gets the same.' );
+		$this->assertStringNotContainsString( 'Nicht in der App', $script );
+		$this->assertSame( $count, $loads->get_call_count(), 'The next page does not read the files again.' );
+		$this->assertSame( 'Add filter', $i18n['__']( 'Add filter', 'internationalized-plugin' ), 'Every language has its own.' );
+	}
+
+	/**
 	 * @covers WordPress\React\App::rows
 	 * @covers WordPress\React\Page::island
 	 */

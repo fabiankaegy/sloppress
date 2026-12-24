@@ -152,7 +152,7 @@ final class Page {
 	/**
 	 * Registers the script that has the components for the editor.
 	 *
-	 * @return array<string, array{0: string, 1: ?string}> Its handle and that of the style, by the name of the block.
+	 * @return array<string, array{0: string, 1: ?string, 2: bool, 3: bool}> See `Blocks::$editors`.
 	 */
 	private static function register_editor( string $name, string $url ): array {
 		$editor = self::$apps[ $name ]['editor'] ?? null;
@@ -171,13 +171,18 @@ final class Page {
 			'enqueue_block_editor_assets',
 			static fn () => wp_add_inline_script( $handle, implode( '', array_map( Api\I18n::script( ... ), $texts ) ), 'before' )
 		);
-		return array_fill_keys( $editor['blocks'], array( $handle, self::$apps[ $name ]['style_handle'] ?? null ) );
+		$blocks = array();
+		foreach ( $editor['blocks'] as $block ) {
+			$blocks[ $block ] = array( $handle, self::$apps[ $name ]['style_handle'] ?? null, ! in_array( $block, $editor['replaces'] ?? array(), true ), ! in_array( $block, $editor['leaves'] ?? array(), true ) );
+		}
+		return $blocks;
 	}
 
 	/** Returns a component that an app exports. */
 	public static function component( string $name, string $export = 'default' ): mixed {
 		self::init();
 		$app = self::$apps[ $name ] ?? throw new \OutOfBoundsException( "The React app '$name' is not registered." );
+		Api\I18n::load( $name, "{$app['path']}/index.php", $app['texts'] );
 		return Modules::load( "{$app['path']}/server.php" )->get( $export );
 	}
 

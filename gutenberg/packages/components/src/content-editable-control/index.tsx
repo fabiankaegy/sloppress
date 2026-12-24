@@ -55,6 +55,7 @@ function UnforwardedContentEditableControl(
 			<InputLayout
 				className={ styles.layout }
 				visuallyDisabled={ disabled }
+				data-content-editable-layout=""
 			>
 				<div
 					className={ styles.editable }

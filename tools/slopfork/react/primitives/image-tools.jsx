@@ -7,11 +7,10 @@ import { store as coreStore } from '@wordpress/core-data';
 import { useDispatch, useRegistry, useSelect } from '@wordpress/data';
 import { __, isRTL, sprintf } from '@wordpress/i18n';
 import { crop } from '@wordpress/icons';
-import { __dangerousOptInToUnstableAPIsOnlyForCoreModules as optIn } from '@wordpress/private-apis';
 import { Block } from './block';
 import { ItemControls } from './item';
+import { unlock } from './unlock';
 
-const { unlock } = optIn( 'I acknowledge private features are not for use in themes or plugins and doing so will break in the next version of WordPress.', '@wordpress/block-primitives' );
 const { openMediaEditorModalKey } = unlock( privateApis );
 
 /** Opens the media editor, to crop, rotate and flip. It saves a new image. */

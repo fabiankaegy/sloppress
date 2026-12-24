@@ -395,6 +395,14 @@ $scroll-fade-ramp: var(--wpds-dimension-padding-2xl);
 	&.has-columns-after .dataviews-view-table__actions-column::after {
 		opacity: 1;
 	}
+
+	// Browsers keep a layer for each sticky cell. With hundreds of rows, that
+	// makes scrolling slow, and here there are no columns to stay on top of.
+	&.has-no-scroll tr::before,
+	&.has-no-scroll:not(.has-actions) tr::after,
+	&.has-no-scroll :is(td, th).dataviews-view-table__actions-column {
+		position: relative;
+	}
 }
 
 

@@ -1,5 +1,18 @@
 import type { ReactNode, ReactElement, ComponentProps } from 'react';
-import { cloneElement } from '@wordpress/element';
+import { cloneElement, createContext, useContext } from '@wordpress/element';
+
+type RenderItemLink = (
+	props: { item: any } & ComponentProps< 'a' >
+) => ReactElement;
+
+/**
+ * The current `renderItemLink` of `DataViews`. Consumers often pass a new
+ * function with every render. Only the links read it from here, so the rest
+ * of each item doesn't have to render again for it.
+ */
+export const RenderItemLinkContext = createContext<
+	RenderItemLink | undefined
+>( undefined );
 
 function getClickableItemProps< Item >( {
 	item,
@@ -45,7 +58,7 @@ export function ItemClickWrapper< Item >( {
 	item,
 	isItemClickable,
 	onClickItem,
-	renderItemLink,
+	renderItemLink: renderItemLinkProp,
 	className,
 	children,
 	...extraProps
@@ -62,6 +75,9 @@ export function ItemClickWrapper< Item >( {
 	title?: string;
 	children: ReactNode;
 } ) {
+	const latestRenderItemLink = useContext( RenderItemLinkContext );
+	const renderItemLink = latestRenderItemLink ?? renderItemLinkProp;
+
 	// Always render a wrapper element so layout and styling relying on the wrapper
 	// still works even if the item is not clickable.
 	if ( ! isItemClickable( item ) ) {

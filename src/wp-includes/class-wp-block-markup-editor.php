@@ -347,12 +347,18 @@ final class WP_Block_Markup_Editor {
 			return $pattern ? $pattern->post_title : '';
 		}
 
+		$html = $block['originalContent'] ?? '';
+		if ( null !== $block['name'] && WP_Block_Type_Details::saves_no_html( $block['name'] ) ) {
+			$block_type = WP_Block_Type_Registry::get_instance()->get_registered( $block['name'] );
+			$html       = implode( ' ', WP_Block_Component_Details::get_texts( $block_type, $block['attributes'] ?? array() ) );
+		}
+
 		// There is no space between the cells of a table, for example.
-		$text = preg_replace( '~<(?=/?(?:br|cite|div|figcaption|h\d|li|p|summary|t[dhr])\b)~', ' <', $block['originalContent'] );
+		$text = preg_replace( '~<(?=/?(?:br|cite|div|figcaption|h\d|li|p|summary|t[dhr])\b)~', ' <', $html );
 		$text = html_entity_decode( wp_strip_all_tags( $text ), ENT_QUOTES | ENT_HTML5 );
 		$text = trim( preg_replace( '/\s+/u', ' ', $text ) ?? '' );
 		if ( '' === $text ) {
-			$processor = new WP_HTML_Tag_Processor( $block['originalContent'] );
+			$processor = new WP_HTML_Tag_Processor( $html );
 			$text      = $processor->next_tag( 'IMG' ) ? (string) $processor->get_attribute( 'alt' ) : '';
 		}
 		return $text;
@@ -513,7 +519,7 @@ final class WP_Block_Markup_Editor {
 			$pattern = WP_Block_Patterns_Registry::get_instance()->get_registered( $block['attributes']['slug'] ?? '' );
 			$text    = $pattern['title'] ?? '';
 		} else {
-			$text = $block['attributes']['metadata']['name'] ?? ( isset( $block['originalContent'] ) ? self::get_text( $block ) : $block['attributes']['content'] ?? '' );
+			$text = $block['attributes']['metadata']['name'] ?? ( isset( $block['originalContent'] ) || WP_Block_Type_Details::saves_no_html( $name ) ? self::get_text( $block ) : $block['attributes']['content'] ?? '' );
 		}
 		$text = is_string( $text ) ? wp_strip_all_tags( $text ) : '';
 		/* translators: 1: Type of a block. 2: Name or text of the block. */
@@ -612,12 +618,16 @@ final class WP_Block_Markup_Editor {
 		}
 
 		if ( $inner_blocks ) {
+			if ( ! WP_Block_Type_Details::has_place_for_blocks( $block['name'] ) ) {
+				$this->errors->add( 'invalid_inner_blocks', "{$path}: " . __( 'This block cannot have inner blocks.' ) );
+				return $block;
+			}
 			$block['innerBlocks'] = $inner_blocks;
 		}
 		$schemas    = WP_Block_Type_Details::get_attribute_schemas( $block_type );
 		$attributes = array_diff_key( array_intersect_key( $result['attributes'], $schemas ), $changes );
 		$attributes = array_merge( $attributes, array_filter( $changes, static fn( $value ) => null !== $value ) );
-		$attributes = ( new WP_Block_Markup_Creator() )->get_attributes( $block_type, $attributes, $path );
+		$attributes = ( new WP_Block_Markup_Creator() )->get_attributes( $block_type, $attributes, $path, array_keys( $changes ) );
 		if ( is_wp_error( $attributes ) ) {
 			$this->errors->merge_from( $attributes );
 			return $block;
@@ -625,7 +635,11 @@ final class WP_Block_Markup_Editor {
 
 		try {
 			// A plugin can add attributes that only it knows.
-			return WP_Block_Markup_Tree::save( array( 'attributes' => $attributes ) + $block, array_diff_key( $result['comment_attributes'], $schemas, $changes ) );
+			$unknown = array_diff_key( $result['comment_attributes'], $schemas, $changes );
+			if ( WP_Block_Type_Details::saves_no_html( $block['name'] ) ) {
+				$unknown = array_filter( array_diff_key( $result['comment_attributes'], $changes ), static fn( $value, $name ) => ! isset( $schemas[ $name ] ) || ( $result['attributes'][ $name ] ?? null ) !== $value, ARRAY_FILTER_USE_BOTH );
+			}
+			return WP_Block_Markup_Tree::save( array( 'attributes' => $attributes ) + $block, $unknown );
 		} catch ( Throwable $error ) {
 			$this->errors->add( 'invalid_attributes', "{$path}: " . __( 'The block cannot be saved with these attributes and inner blocks.' ) );
 			return $block;

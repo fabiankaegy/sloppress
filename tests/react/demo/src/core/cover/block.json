@@ -20,6 +20,6 @@
 		"layout": { "allowJustification": false, "__experimentalSkipSerialization": true }
 	},
 	"component": "file:./view.jsx",
-	"template": [ [ "core/heading", { "style": { "typography": { "textAlign": "center" } } } ] ],
+	"template": [ [ "core/paragraph", { "style": { "typography": { "textAlign": "center" } } } ] ],
 	"style": "wp-block-cover"
 }

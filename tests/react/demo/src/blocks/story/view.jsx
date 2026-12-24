@@ -10,7 +10,7 @@ export default function Story( { attributes, blockProps, children } ) {
 			<div>
 				<RichText attribute="title" tagName={ `h${ attributes.level }` } placeholder={ __( 'Title' ) } />
 				{ children }
-				<Link attribute="link" className="wp-element-button">
+				<Link attribute="link" className="react-demo-story__link wp-element-button">
 					<RichText attribute="linkText" tagName="span" placeholder={ __( 'Add text…' ) } />
 				</Link>
 			</div>

@@ -1,0 +1,9 @@
+{
+	"name": "storybook-test",
+	"private": true,
+	"scripts": {
+		"build": "node ../../../tools/slopfork/react/build.js blocks --out build --name storybook-test/blocks",
+		"storybook": "node ../../../tools/slopfork/storybook/cli.js",
+		"storybook:test": "node ../../../tools/slopfork/storybook/cli.js test"
+	}
+}

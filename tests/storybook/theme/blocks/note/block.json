@@ -1,0 +1,17 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "storybook-test/note",
+	"title": "Note",
+	"description": "A title, and any blocks.",
+	"attributes": {
+		"title": { "type": "string" },
+		"image": { "type": "object" },
+		"size": { "type": "string", "enum": [ "small", "large" ], "default": "small", "label": "Size" },
+		"isMoved": { "type": "boolean", "default": false, "label": "Moved in the editor" },
+		"isNew": { "type": "boolean", "default": false, "label": "New" }
+	},
+	"supports": { "align": [ "wide" ], "color": { "background": true } },
+	"styles": [ { "name": "default", "label": "Default", "isDefault": true }, { "name": "quiet", "label": "Quiet" } ],
+	"component": "file:./view.jsx"
+}

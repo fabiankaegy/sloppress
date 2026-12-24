@@ -28,6 +28,7 @@ export function Icon( { attribute, value, onChange, label, size = 24, ...props }
 			) : (
 				<button
 					type="button"
+					data-editor-hint=""
 					className={ props.className }
 					aria-label={ text }
 					onClick={ () => {

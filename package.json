@@ -159,6 +159,7 @@
 		"test:react": "node tests/react/run.mjs",
 		"test:test262": "node tests/react/test262.mjs",
 		"test:react-build": "node --test tests/react/build.mjs",
+		"test:storybook": "node --test --test-concurrency=1 tests/storybook/*.test.mjs",
 		"test:wpt": "node tests/react/wpt.mjs",
 		"test:e2e": "wp-scripts test-playwright --config tests/e2e/playwright.config.js",
 		"test:e2e:gutenberg": "tools/slopfork/gutenberg-e2e/run.sh",

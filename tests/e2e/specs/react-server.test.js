@@ -417,8 +417,10 @@ test.describe( 'React on the server', () => {
 		expect( errors ).toEqual( [] );
 	} );
 
-	test( 'edits an image and a link in place', async ( { admin, editor, page, pageUtils } ) => {
+	test( 'edits an image and a link in place', async ( { admin, editor, page, pageUtils, requestUtils } ) => {
 		const errors = watchErrors( page );
+		// The editor remembers for each user if the advanced settings of a link are open, also from a run before.
+		await requestUtils.resetPreferences();
 		await admin.createNewPost( { title: 'Story' } );
 		await editor.insertBlock( { name: 'react-demo/story' } );
 		const story = editor.canvas.locator( '.wp-block-react-demo-story' );
@@ -444,6 +446,14 @@ test.describe( 'React on the server', () => {
 		await expect.poll( () => page.evaluate( () => window.wp.data.select( 'core/upload-media' ).isUploading() ) ).toBeFalsy();
 		await expect( story.getByRole( 'img', { name: 'A wall & a goat' } ) ).toBeVisible();
 
+		// A theme can stretch the link over the whole block. People still reach the text in it, and what is below.
+		await story.evaluate( ( element ) => {
+			const style = element.ownerDocument.createElement( 'style' );
+			style.textContent = '.wp-block-react-demo-story { position: relative; } .wp-block-react-demo-story a::after { content: ""; position: absolute; inset: 0; }';
+			element.ownerDocument.head.append( style );
+		} );
+		await story.getByRole( 'textbox', { name: 'Title' } ).click();
+
 		// The shortcut for links in text is for the link around it. A pasted link becomes text.
 		await story.getByRole( 'textbox', { name: 'Add text…' } ).click();
 		await page.keyboard.type( 'Read ' );
@@ -465,7 +475,7 @@ test.describe( 'React on the server', () => {
 		await page.goto( `/?p=${ id }` );
 		const article = page.locator( '.wp-block-react-demo-story' );
 		await expect( article.getByRole( 'img', { name: 'A wall & a goat' } ) ).toHaveAttribute( 'srcset', /300w/ );
-		await expect( article.locator( '> div' ) ).toHaveJSProperty( 'innerHTML', '<a href="https://example.org/goats" target="_blank" rel="noopener" class="wp-element-button"><span>Read on</span></a>' );
+		await expect( article.locator( '> div' ) ).toHaveJSProperty( 'innerHTML', '<a href="https://example.org/goats" target="_blank" rel="noopener" class="react-demo-story__link wp-element-button"><span>Read on</span></a>' );
 		expect( scripts.filter( ( url ) => /react|block-editor|components/.test( url ) ) ).toEqual( [] );
 
 		// Without the image and the text, there is nothing left of them.
@@ -480,6 +490,149 @@ test.describe( 'React on the server', () => {
 		await page.evaluate( () => window.wp.data.dispatch( 'core/editor' ).savePost() );
 		await page.goto( `/?p=${ id }` );
 		await expect( article ).toHaveJSProperty( 'innerHTML', '<div></div>' );
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'marks a live value in a sentence, but not one that is all of a text', async ( { admin, editor } ) => {
+		const title = '<data class="wp-bit" value="core/post-data" data-field="title">Title</data>';
+		await admin.createNewPost( { title: 'Goats' } );
+		await editor.insertBlock( { name: 'react-demo/story', attributes: { title, linkText: `Read ${ title }` } } );
+		const values = editor.canvas.locator( '.wp-block-react-demo-story data' );
+		await expect( values ).toHaveText( [ 'Goats', 'Goats' ] );
+		await expect( values.first() ).toHaveCSS( 'background-color', 'rgba(0, 0, 0, 0)' );
+		await expect( values.last() ).not.toHaveCSS( 'background-color', 'rgba(0, 0, 0, 0)' );
+
+		// It is marked while the pointer is on it, so that people see what it is.
+		await values.first().hover();
+		await expect( values.first() ).not.toHaveCSS( 'background-color', 'rgba(0, 0, 0, 0)' );
+	} );
+
+	test( 'shows the featured image and the excerpt of the post', async ( { admin, editor, page, requestUtils } ) => {
+		const errors = watchErrors( page );
+		const first = await requestUtils.uploadMedia( image );
+		await requestUtils.rest( { path: `/wp/v2/media/${ first.id }`, method: 'POST', data: { alt_text: 'A goat' } } );
+		await admin.createNewPost( { title: 'Goats', excerpt: 'They climb.' } );
+		await editor.insertBlock( { name: 'react-demo/story', attributes: { title: '<data class="wp-bit" value="core/post-data" data-field="excerpt">Excerpt</data>' } } );
+		const story = editor.canvas.locator( '.wp-block-react-demo-story' );
+		await expect( story.getByRole( 'textbox', { name: 'Title' } ) ).toHaveText( 'They climb.' );
+
+		// The post has no image yet. Then it follows the post, before that is saved.
+		await story.getByRole( 'button', { name: 'Use featured image' } ).click();
+		await expect( story.getByRole( 'button', { name: 'Upload' } ) ).toBeHidden();
+		await page.evaluate( ( id ) => window.wp.data.dispatch( 'core/editor' ).editPost( { featured_media: id } ), first.id );
+		await expect( story.getByRole( 'img', { name: 'A goat' } ) ).toHaveAttribute( 'src', /test-image/ );
+		await expect.poll( editor.getBlocks ).toMatchObject( [ { attributes: { photo: { url: '#wp-bit=core/post-data&field=image' } } } ] );
+
+		const id = await editor.publishPost();
+		await page.goto( `/?p=${ id }` );
+		const article = page.locator( '.wp-block-react-demo-story' );
+		await expect( article.getByRole( 'img', { name: 'A goat' } ) ).toHaveClass( new RegExp( `wp-image-${ first.id }` ) );
+		await expect( article.getByRole( 'heading' ) ).toHaveText( 'They climb.' );
+
+		// The same button gives the block an image of its own again.
+		await admin.editPost( id );
+		await editor.selectBlocks( story );
+		await editor.clickBlockToolbarButton( 'Replace' );
+		await page.getByRole( 'menuitem', { name: 'Use featured image' } ).click();
+		await expect( story.getByRole( 'button', { name: 'Upload' } ) ).toBeVisible();
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'keeps what a block does not know anymore', async ( { admin, context, editor, page, pageUtils, requestUtils } ) => {
+		await context.grantPermissions( [ 'clipboard-read', 'clipboard-write' ] );
+		const errors = watchErrors( page );
+		// An older version of the block had a `headline`, `notes`, a `size`, and other levels.
+		const unknown = { headline: 'Goats <strong>climb</strong>', notes: [ { text: 'Up the wall' } ], size: 'large', level: 'big' };
+		const { id } = await requestUtils.createPost( { title: 'Kept', content: `<!-- wp:react-demo/story ${ JSON.stringify( { title: 'Now', ...unknown } ) } /-->`, status: 'draft' } );
+		/** Saves the post, and returns the attributes of each story in it. */
+		const save = async () => {
+			await editor.saveDraft();
+			const { content } = await requestUtils.rest( { path: `/wp/v2/posts/${ id }`, params: { context: 'edit' } } );
+			return [ ...content.raw.matchAll( /<!-- wp:react-demo\/story (\{.*?\}) \/?-->/g ) ].map( ( [ , json ] ) => JSON.parse( json ) );
+		};
+		await admin.editPost( id );
+		const stories = editor.canvas.locator( '.wp-block-react-demo-story' );
+
+		await stories.getByRole( 'textbox', { name: 'Title' } ).fill( 'Later' );
+		expect( await save() ).toEqual( [ { title: 'Later', ...unknown } ] );
+
+		// Copies have it too, also in a group.
+		await editor.selectBlocks( stories );
+		await stories.focus();
+		await pageUtils.pressKeys( 'primary+c' );
+		// Pasting over a block replaces it.
+		const replaced = await stories.getAttribute( 'data-block' );
+		await pageUtils.pressKeys( 'primary+v' );
+		await expect( stories ).not.toHaveAttribute( 'data-block', replaced );
+		await editor.clickBlockOptionsMenuItem( 'Duplicate' );
+		await expect( stories ).toHaveCount( 2 );
+		await editor.clickBlockOptionsMenuItem( 'Group' );
+		await expect( editor.canvas.locator( '.wp-block-group .wp-block-react-demo-story' ) ).toHaveCount( 1 );
+		expect( await save() ).toEqual( Array( 2 ).fill( { title: 'Later', ...unknown } ) );
+
+		// The sidebar has the texts, and what is not a text stays without a word.
+		await editor.selectBlocks( stories.first() );
+		await editor.openDocumentSettingsSidebar();
+		const settings = page.getByRole( 'region', { name: 'Editor settings' } );
+		await expect( settings.getByText( '2 texts have no place anymore' ) ).toBeVisible();
+		await expect( settings.locator( 'blockquote' ) ).toHaveText( [ 'Goats climb', 'Up the wall' ] );
+		await settings.getByRole( 'button', { name: 'Copy texts' } ).click();
+		expect( await page.evaluate( () => navigator.clipboard.readText() ) ).toBe( 'Goats climb\n\nUp the wall' );
+		await settings.getByRole( 'button', { name: 'Delete', exact: true } ).click();
+		await expect( settings.locator( 'blockquote' ) ).toHaveCount( 0 );
+		expect( ( await save() )[ 0 ] ).toEqual( { title: 'Later', size: 'large', level: 'big' } );
+		await page.getByRole( 'button', { name: 'Undo', exact: true } ).click();
+		expect( ( await save() )[ 0 ] ).toEqual( { title: 'Later', ...unknown } );
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'lets agents change components like the editor does', async ( { admin, editor, page, requestUtils } ) => {
+		const errors = watchErrors( page );
+		const run = ( name, input, method = 'POST' ) =>
+			requestUtils.rest( { path: `/wp-abilities/v1/abilities/core/${ name }/run`, method, ...( method === 'GET' ? { params: input } : { data: { input } } ) } );
+		const { items } = await run( 'block-types-query', { 'input[where][names][0]': 'react-demo/story', 'input[where][names][1]': 'react-demo/agenda' }, 'GET' );
+		const { story, agenda } = Object.fromEntries( items.map( ( item ) => [ item.name.slice( 11 ), item ] ) );
+		expect( story ).toMatchObject( { can_create: true, accepts_inner_blocks: true, attributes: { title: { type: 'rich-text' }, level: { enum: [ 2, 3, 4 ] }, link: { properties: { url: { type: 'string' } } } } } );
+		expect( agenda ).toMatchObject( { accepts_inner_blocks: false, attributes: { items: { items: { properties: { title: { type: 'rich-text' }, size: { enum: [ 16, 24, 32 ] } } } } } } );
+
+		const featured = '#wp-bit=core/post-data&field=image';
+		expect( story.attributes.photo.properties.url.description ).toContain( featured );
+
+		const { id: media } = await requestUtils.uploadMedia( image );
+		const { id } = await requestUtils.createPost( { title: 'Agents', status: 'publish', featured_media: media, content: '<!-- wp:react-demo/story {"title":"Now","headline":"Goats climb"} /-->\n\n<!-- wp:react-demo/agenda {"items":[{"title":"One"}]} /-->' } );
+		const where = { type: 'post', id };
+		const { blocks } = await run( 'content-blocks-get', { 'input[where][type]': 'post', 'input[where][id]': id }, 'GET' );
+		expect( blocks.map( ( { text } ) => text ) ).toEqual( [ 'Now', 'One' ] );
+
+		const change = ( attributes, block = blocks[ 0 ] ) => ( { action: 'update', ref: block.ref, attributes } );
+		await expect( run( 'content-blocks-update', { where, edits: [ change( { level: 7 } ) ] } ) ).rejects.toMatchObject( { message: expect.stringContaining( '"level" of React story cannot be 7. It can be: 2, 3, 4.' ) } );
+		const bit = '<data class="wp-bit" value="core/post-data" data-field="title">Title</data>';
+		await run( 'content-blocks-update', {
+			where,
+			edits: [
+				change( { title: `About ${ bit }`, level: 2, link: { url: 'https://example.org/' }, linkText: 'Read <em>on</em>', photo: { url: featured } } ),
+				{ action: 'insert', to: blocks[ 0 ].ref, position: 'end', blocks: [ { name: 'core/paragraph', attributes: { content: 'Inside' } } ] },
+				change( { items: [ { title: 'One', size: 16 }, { title: 'Two' } ] }, blocks[ 1 ] ),
+				{ action: 'insert', position: 'end', blocks: [ { name: 'react-demo/card', attributes: { title: 'New' } } ] },
+			],
+		} );
+
+		await page.goto( `/?p=${ id }` );
+		const article = page.locator( '.wp-block-react-demo-story' );
+		await expect( article.getByRole( 'heading', { level: 2 } ) ).toHaveText( 'About Agents' );
+		await expect( article ).toContainText( 'Inside' );
+		await expect( article.locator( 'img' ) ).toHaveClass( new RegExp( `wp-image-${ media }` ) );
+		await expect( article.getByRole( 'link', { name: 'Read on' } ) ).toHaveAttribute( 'href', 'https://example.org/' );
+		await expect( page.locator( '.wp-block-react-demo-agenda > li' ) ).toHaveCount( 2 );
+		await expect( page.locator( '.wp-block-react-demo-card' ) ).toContainText( 'New' );
+
+		// The editor would save exactly the same.
+		await admin.editPost( id );
+		await expect( editor.canvas.locator( '.wp-block-react-demo-card' ) ).toBeVisible();
+		await expect( editor.canvas.locator( '.wp-block-react-demo-story img' ) ).toHaveAttribute( 'src', /test-image/ );
+		const { content } = await requestUtils.rest( { path: `/wp/v2/posts/${ id }`, params: { context: 'edit' } } );
+		expect( content.raw ).toContain( '"headline":"Goats climb"' );
+		expect( await page.evaluate( ( raw ) => window.wp.blocks.serialize( window.wp.blocks.parse( raw ) ), content.raw ) ).toBe( content.raw );
 		expect( errors ).toEqual( [] );
 	} );
 

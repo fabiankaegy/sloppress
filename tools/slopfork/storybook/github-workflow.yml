@@ -1,0 +1,54 @@
+# Tests all stories of a theme or plugin. Copy this file to `.github/workflows/stories.yml` of its repository.
+
+name: Stories
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  # Where the project is in WordPress: `themes/<name>` or `plugins/<name>`.
+  PROJECT: themes/my-theme
+  # The version of WordPress: a branch, or a commit.
+  WORDPRESS: trunk
+
+jobs:
+  stories:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: fabiankaegy/sloppress
+          ref: ${{ env.WORDPRESS }}
+          persist-credentials: false
+      - id: wordpress
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      # To build WordPress takes most of the time, so this only happens when it changes.
+      - id: build
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: |
+            node_modules
+            gutenberg
+            src
+          key: wordpress-${{ runner.os }}-${{ steps.wordpress.outputs.commit }}
+      - if: steps.build.outputs.cache-hit != 'true'
+        run: npm ci && npm run build:dev
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: src/wp-content/${{ env.PROJECT }}
+          persist-credentials: false
+      - run: npm exec --no -- playwright install --with-deps chromium
+        working-directory: gutenberg/storybook
+      - run: npm run storybook:test
+        working-directory: src/wp-content/${{ env.PROJECT }}
+        env:
+          XDG_CACHE_HOME: ${{ github.workspace }}/.cache
+          PHP: docker run --rm --init --network host --user 1001 --volume ${{ github.workspace }}:${{ github.workspace }} --env PHP_CLI_SERVER_WORKERS --env WP_STORYBOOK --entrypoint php wordpressdevelop/php:8.4-fpm

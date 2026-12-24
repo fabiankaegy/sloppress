@@ -65,6 +65,9 @@ test( 'types and roles come from the block.json and the primitives', async () =>
 	} );
 	// People can edit these in patterns that only allow to change the content.
 	const { attributes } = JSON.parse( read( 'types/goats/card/block.json' ) );
+	// PHP checks what agents write with these.
+	assert.equal( attributes.title.primitive, 'RichText' );
+	assert.deepEqual( attributes.items.items.properties.text, { type: 'string', primitive: 'RichText', isInLink: true } );
 	assert.deepEqual( Object.keys( attributes ).filter( ( name ) => attributes[ name ].role === 'content' ), [ 'title', 'photo', 'items' ] );
 	const [ , type ] = read( 'types.d.ts' ).match( /"goats\/card": (.*);\n/ );
 	assert.equal( type, '{ "title"?: string; "photo"?: ImageValue; "level": 2 | 3; "items"?: Array< { "size"?: "S" | "L"; "link"?: LinkValue; "text"?: string; } >; "posts"?: number[]; "tags"?: Array< string >; }' );
@@ -74,6 +77,7 @@ test( 'the icon of a block is one of WordPress or a file', async () => {
 	const icon = '<svg viewBox="0 0 24 24"><path d="M12 3l9 18H3z"/></svg>';
 	const { manifest, read } = await run( { 'card/block.json': { ...metadata, icon: 'file:./goat.svg' }, 'card/goat.svg': icon, 'card/view.jsx': view( '' ), 'quote/block.json': { ...metadata, name: 'goats/quote', icon: 'core/quote' }, 'quote/view.jsx': view( '' ) } );
 	const script = read( manifest.editor.script );
+	assert.deepEqual( [ manifest.editor.replaces, manifest.editor.leaves ], [ [], [ 'goats/card', 'goats/quote' ] ] );
 	assert.ok( script.includes( 'M12 3l9 18H3z' ) );
 	assert.ok( ! script.includes( 'undefined.quote' ) );
 	assert.ok( script.length < 60000, 'Only the icon that a block uses is in the script.' );
@@ -93,6 +97,46 @@ test( 'only client components need JavaScript', async () => {
 	assert.match( report( { sizes } ), /goats\/card {2}no JavaScript\n {2}goats\/tabs {2}React and 0\.\d KB of JavaScript/ );
 	assert.deepEqual( manifest.types, [ 'types/goats/card', 'types/goats/tabs' ] );
 	assert.equal( JSON.parse( result.read( 'types/goats/card/block.json' ) ).title, 'Card' );
+} );
+
+test( 'a build with a cache has the same result as one without', async () => {
+	const entry = path.join( directory, 'cached' );
+	const write = ( file, content ) => {
+		fs.mkdirSync( path.dirname( path.join( entry, file ) ), { recursive: true } );
+		fs.writeFileSync( path.join( entry, file ), content );
+	};
+	const button = ( text, label = 'Add' ) => `'use client';\nimport { useState } from 'react';\nimport { __ } from '@wordpress/i18n';\nimport { add } from './actions';\nimport './button.css';\nexport default () => <button onClick={ add } aria-label={ __( '${ label }' ) }>{ useState( '${ text }' )[ 0 ] }</button>;`;
+	write( 'card/block.json', JSON.stringify( metadata ) );
+	write( 'card/view.jsx', `import Button from './button';\nimport './view.css';\n${ view( '<RichText attribute="title" /><Button />' ) }` );
+	write( 'card/view.css', '.view { color: red; }' );
+	write( 'card/button.jsx', button( 'One' ) );
+	write( 'card/button.css', '.button { color: red; }' );
+	write( 'card/actions.js', "'use server';\nexport async function add() { return 1; }" );
+
+	const read = ( out ) => Object.fromEntries( fs.readdirSync( out, { recursive: true, withFileTypes: true } ).filter( ( file ) => file.isFile() ).map( ( { name, parentPath } ) => [ path.relative( out, path.join( parentPath, name ) ), fs.readFileSync( path.join( parentPath, name ), 'utf8' ) ] ) );
+	const cache = new Map();
+	const compare = async ( expected ) => {
+		const [ cached, fresh ] = [ 'with-cache', 'without-cache' ].map( ( name ) => path.join( directory, name ) );
+		const { files } = await build( { entry, out: cached, name: 'goats/blocks', cache } );
+		const result = await build( { entry, out: fresh, name: 'goats/blocks' } );
+		assert.deepEqual( read( cached ), read( fresh ) );
+		assert.deepEqual( files.sort(), result.files.sort() );
+		assert.ok( Object.values( read( cached ) ).some( ( content ) => content.includes( expected ) ), expected );
+	};
+	await compare( 'One' );
+	await compare( 'One' );
+	write( 'card/view.jsx', `import Button from './button';\nimport './view.css';\n${ view( '<p>Changed</p><Button />' ) }` );
+	await compare( 'Changed' );
+	write( 'card/view.css', '.view { color: tomato; }' );
+	await compare( 'tomato' );
+	write( 'card/button.jsx', button( 'Two', 'Add another' ) );
+	await compare( 'Add another' );
+	write( 'card/button.css', '.button { color: teal; }' );
+	await compare( 'teal' );
+	write( 'card/actions.js', "'use server';\nexport async function add() { return 'Done'; }" );
+	await compare( 'Done' );
+	write( 'card/view.jsx', view( '<p>No button</p>' ) );
+	await compare( 'No button' );
 } );
 
 test( 'one command creates a plugin with a block, and another block for it', () => {
