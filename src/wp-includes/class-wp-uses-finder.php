@@ -16,6 +16,7 @@
  *  - `pattern:<ID or slug>`
  *  - `menu:<ID>`, or `menu:fallback` for a navigation that shows the newest menu
  *  - `file:<ID>` for a file of the media library, or `file:<hash>` if there is only its address
+ *  - `attached:<ID>` for all files that were uploaded to a post, or `attached:self` for those of the post itself
  *  - `maybe:<ID>` for a number in a place that WordPress does not know, which can be the ID of anything
  *
  * @since 7.3.0
@@ -105,7 +106,7 @@ final class WP_Uses_Finder {
 	 * @return bool Whether the value can be an ID.
 	 */
 	public static function can_be_id( string $name ): bool {
-		return preg_match( '~(?:^|[_-])(?i:ids?|ref)$|[a-z]I[dD]s?$|(?i:image|media|photo|picture|logo|icon|video|audio|file|attachment|gallery|pattern|menu)~', $name )
+		return preg_match( '~(?:^|[_-])(?i:ids?|ref)$|[a-z]I[dD]s?$|(?i:image|img|media|photo|picture|thumb|avatar|logo|icon|banner|cover|poster|background|video|audio|file|document|pdf|download|attachment|gallery|pattern|menu)~', $name )
 			&& ! preg_match( '~width|height|size|ratio|count|position|opacity~i', $name );
 	}
 
@@ -220,6 +221,16 @@ final class WP_Uses_Finder {
 			if ( preg_match_all( '~\bwp-image-(\d+)~', $html, $matches ) ) {
 				foreach ( $matches[1] as $id ) {
 					$this->add( 'file', $id );
+				}
+			}
+		}
+
+		// Without a list, these show all files that were uploaded to the post.
+		if ( str_contains( $html, '[' ) && preg_match_all( '~\[(?:gallery|playlist)(?=[\s\]/])([^\]]*)\]~', $html, $matches ) ) {
+			foreach ( $matches[1] as $attributes ) {
+				$attributes = shortcode_parse_atts( $attributes );
+				if ( empty( $attributes['ids'] ) && empty( $attributes['include'] ) ) {
+					$this->add( 'attached', empty( $attributes['id'] ) ? 'self' : $attributes['id'] );
 				}
 			}
 		}

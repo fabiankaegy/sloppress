@@ -167,11 +167,33 @@ function _wp_get_use_keys( string $type, $id ): array {
 			if ( 'attachment' !== get_post_type( (int) $id ) ) {
 				return array();
 			}
-			$path = (string) get_post_meta( (int) $id, '_wp_attached_file', true );
-			return array_merge( array( 'file:' . (int) $id ), '' === $path ? array() : array( WP_Uses_Finder::get_file_key( $path ) ) );
+			return _wp_get_file_use_keys( (int) $id, (int) get_post( (int) $id )->post_parent, (string) get_post_meta( (int) $id, '_wp_attached_file', true ) );
 	}
 
 	return array();
+}
+
+/**
+ * Returns the keys under which the uses of a file are in the index.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int    $id     The ID of the file.
+ * @param int    $parent The ID of the post that it was uploaded to, or 0.
+ * @param string $path   Its path in the folder for uploads.
+ * @return string[] The keys.
+ */
+function _wp_get_file_use_keys( int $id, int $parent, string $path ): array {
+	$keys = array( "file:$id" );
+	if ( '' !== $path ) {
+		$keys[] = WP_Uses_Finder::get_file_key( $path );
+	}
+	if ( $parent ) {
+		$keys[] = "attached:$parent";
+	}
+
+	return $keys;
 }
 
 /**
@@ -485,31 +507,31 @@ function _wp_get_possible_uses( string $type, $id, array $keys, array $counted )
 		}
 
 		// Custom fields of plugins. The number can be alone, in a list, or in serialized data.
-		foreach ( array( 'post', 'term' ) as $object_type ) {
-			$column = "{$object_type}_id";
+		foreach ( _wp_get_object_types_with_uses( $type ) as $object_type ) {
 			$fields = $wpdb->get_results(
 				$wpdb->prepare(
-					'SELECT %i AS object_id, meta_key FROM %i WHERE meta_value LIKE %s AND meta_value RLIKE %s AND meta_key NOT IN ( %s, %s, %s, %s ) ORDER BY meta_id DESC LIMIT 200',
-					$column,
+					'SELECT %i AS object_id, meta_key FROM %i WHERE meta_value LIKE %s AND meta_value RLIKE %s AND meta_key NOT IN ( %s, %s, %s, %s ) ORDER BY %i DESC LIMIT 200',
+					"{$object_type}_id",
 					_get_meta_table( $object_type ),
 					"%$id%",
 					"(^|[^0-9]){$id}([^0-9]|$)",
 					'_edit_lock',
 					'_edit_last',
 					'_wp_attachment_metadata',
-					'_wp_attached_file'
+					'_wp_attached_file',
+					'user' === $object_type ? 'umeta_id' : 'meta_id'
 				)
 			);
 			foreach ( $fields as $field ) {
 				// The field plugin that most sites have keeps the kind of each field in a second one with this name.
 				$is_field = str_starts_with( (string) get_metadata( $object_type, (int) $field->object_id, "_$field->meta_key", true ), 'field_' );
-				if ( ! $is_field && ! WP_Uses_Finder::can_be_id( $field->meta_key ) ) {
+				if ( ! $is_field && ! _wp_can_field_have_uses( $object_type, $field->meta_key ) ) {
 					continue;
 				}
 				$place = 'post' === $object_type ? _wp_get_post_as_use( (int) $field->object_id ) : array(
-					'type'  => 'term',
+					'type'  => $object_type,
 					'id'    => (int) $field->object_id,
-					'title' => (string) get_term_field( 'name', (int) $field->object_id ),
+					'title' => 'term' === $object_type ? (string) get_term_field( 'name', (int) $field->object_id ) : (string) get_the_author_meta( 'display_name', (int) $field->object_id ),
 				);
 				/* translators: 1: Name of a custom field, 2: ID. */
 				$add( $place, sprintf( __( 'The custom field "%1$s" has the number %2$d.' ), $field->meta_key, $id ) );
@@ -532,6 +554,35 @@ function _wp_get_possible_uses( string $type, $id, array $keys, array $counted )
 	}
 
 	return array_slice( $signs, 0, $limit );
+}
+
+/**
+ * Returns whose custom fields can have the ID of something.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $type The type of the thing.
+ * @return string[] The types for {@see get_metadata()}.
+ */
+function _wp_get_object_types_with_uses( string $type ): array {
+	return 'attachment' === $type ? array( 'post', 'term', 'user' ) : array( 'post', 'term' );
+}
+
+/**
+ * Tells whether a custom field has a name that people give to the ID of something.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $object_type Whose field it is: `post`, `term`, or `user`.
+ * @param string $name        The name of the field.
+ * @return bool Whether the value can be an ID.
+ */
+function _wp_can_field_have_uses( string $object_type, string $name ): bool {
+	return WP_Uses_Finder::can_be_id( $name ) &&
+		// WordPress keeps many settings of a user there, but no files.
+		( 'user' !== $object_type || preg_match( '~avatar|image|photo|picture|logo|banner|cover|attachment|media(?!_library)~i', $name ) );
 }
 
 /**
@@ -610,8 +661,8 @@ function _wp_get_post_as_use( int $post_id ): array {
  * @return bool Whether the user can read it.
  */
 function _wp_current_user_can_read_use( array $place ): bool {
-	if ( 'term' === $place['type'] ) {
-		return current_user_can( 'edit_term', $place['id'] );
+	if ( 'term' === $place['type'] || 'user' === $place['type'] ) {
+		return current_user_can( "edit_{$place['type']}", $place['id'] );
 	}
 	$post_type = get_post_type_object( $place['type'] );
 	if ( ! $post_type ) {
