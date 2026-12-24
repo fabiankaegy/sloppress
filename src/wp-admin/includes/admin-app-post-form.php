@@ -13,14 +13,17 @@
 /**
  * Checks whether a post is edited in a form.
  *
- * Only posts without content to write are. What plugins add to the classic screen,
- * such as meta boxes, is below the fields.
+ * Posts without content to write are, and those whose content is not made of blocks. What
+ * plugins add to the classic screen, such as meta boxes, is below the fields. Posts and
+ * pages still have the classic screen when the block editor is off.
  *
  * @param WP_Post $post The post.
  * @return bool Whether the post is edited in a form.
  */
 function wp_use_post_form( $post ) {
-	$use_form = wp_post_type_uses_form( $post->post_type )
+	$type     = get_post_type_object( $post->post_type );
+	$is_plain = $type && ! $type->_builtin && $type->show_in_rest && post_type_supports( $post->post_type, 'editor' ) && ! use_block_editor_for_post( $post );
+	$use_form = ( wp_post_type_uses_form( $post->post_type ) || $is_plain )
 		&& '' !== rest_get_route_for_post_type_items( $post->post_type );
 
 	/**
@@ -332,7 +335,13 @@ function wp_admin_app_get_post_form( $post_type, $nonce, $id ) {
 	$type   = get_post_type_object( $post_type );
 	$saved  = wp_admin_app_get_saved_post( $post );
 	$fields = wp_admin_app_get_post_form_fields( $post );
-	$layout = wp_admin_app_get_quick_edit_layout( $post_type, $fields, false );
+	$config = wp_get_entity_view_config( 'postType', $post_type )['form'] ?? array();
+	$layout = $config['fields'] ?? array();
+	if ( ! wp_post_type_uses_form( $post_type ) ) {
+		// This configuration is for the block editor, which has the content and the meta elsewhere.
+		$layout = _wp_add_meta_card( _wp_add_content_card( $layout, $post_type ), $post_type );
+	}
+	$layout = wp_admin_app_get_quick_edit_layout( $post_type, $fields, false, $layout );
 
 	foreach ( $fields as &$field ) {
 		// The value can be one that nobody can choose, such as a user who was deleted. The API checks what changes.
@@ -353,7 +362,7 @@ function wp_admin_app_get_post_form( $post_type, $nonce, $id ) {
 		'saved'            => $saved,
 		'fields'           => wp_admin_app_prepare_form_fields( array_values( $fields ), $saved['item'] ),
 		'modules'          => wp_admin_app_get_form_modules( $post_type, array_keys( $fields ) ),
-		'form'             => array( 'fields' => $layout ) + ( wp_get_entity_view_config( 'postType', $post_type )['form'] ?? array() ),
+		'form'             => array( 'fields' => $layout ) + $config,
 		'labels'           => array(
 			'name'      => $labels->name,
 			'add'       => $labels->add_new_item,
@@ -387,6 +396,14 @@ function wp_admin_app_get_post_form_fields( $post ) {
 	$fields    = wp_admin_app_get_quick_edit_fields( $post_type, array( $post->ID ) );
 	$type      = get_post_type_object( $post_type );
 
+	if ( post_type_supports( $post_type, 'editor' ) ) {
+		// The classic editor, see `wp_admin_app_get_post_boxes()`.
+		$fields['content'] = array(
+			'id'    => 'content',
+			'label' => __( 'Content' ),
+			'type'  => 'text',
+		);
+	}
 	if ( post_type_supports( $post_type, 'thumbnail' ) && current_theme_supports( 'post-thumbnails', $post_type ) ) {
 		$fields['featured_media'] = array(
 			'id'    => 'featured_media',
@@ -413,7 +430,7 @@ function wp_admin_app_get_post_form_fields( $post ) {
 			);
 		}
 	}
-	return $fields;
+	return array_diff_key( $fields, array_flip( _wp_get_fields_of_plugin_boxes() ) );
 }
 
 /**
@@ -436,6 +453,7 @@ function wp_admin_app_get_saved_post( $post ) {
 		'item'         => $item,
 		'isNew'        => $is_new,
 		'link'         => is_post_publicly_viewable( $post ) ? get_permalink( $post ) : null,
+		'previewLink'  => is_post_type_viewable( $post->post_type ) ? get_preview_post_link( $post ) : null,
 		'editableMeta' => $response->get_links()['https://api.w.org/action-edit-meta'][0]['attributes']['keys'] ?? array(),
 	);
 }
@@ -461,15 +479,58 @@ function wp_admin_app_save_post_form( $post_type, $nonce, $id, $changes ) {
 	$get_last_revision = static fn() => array_key_first( wp_get_post_revisions( $id, array( 'posts_per_page' => 1 ) ) );
 	$last_revision     = $get_last_revision();
 
+	$is_new = 'auto-draft' === $post->post_status;
+
 	// The API checks what the user can do, and the values.
 	$request = new WP_REST_Request( 'POST', rest_get_route_for_post( $post ) );
 	$request->set_body_params( is_array( $changes ) ? $changes : array() );
 	$response = rest_do_request( $request );
+	if ( $is_new && ! $response->is_error() ) {
+		_wp_set_no_terms( $id );
+	}
 	return array(
 		// When the API refuses meta, it has already saved the rest.
 		'saved'          => wp_admin_app_get_saved_post( get_post( $id ) ),
 		'error'          => $response->is_error() ? $response->get_data() : null,
 		'hasNewRevision' => $get_last_revision() !== $last_revision,
+	);
+}
+
+/**
+ * Says for a new post that nobody has chosen terms, like the classic screen does.
+ *
+ * Plugins set their default on the hooks of this, such as a default category.
+ *
+ * @access private
+ *
+ * @param int $id The ID of the post.
+ */
+function _wp_set_no_terms( $id ) {
+	foreach ( get_object_taxonomies( get_post_type( $id ), 'objects' ) as $taxonomy ) {
+		if ( $taxonomy->show_ui && current_user_can( $taxonomy->cap->assign_terms ) && ! wp_get_object_terms( $id, $taxonomy->name, array( 'fields' => 'ids' ) ) ) {
+			wp_set_object_terms( $id, array(), $taxonomy->name );
+		}
+	}
+}
+
+/**
+ * Stores values of the form of a post in an autosave, for the preview.
+ *
+ * @param string $post_type The post type.
+ * @param string $nonce     The nonce of the screen.
+ * @param int    $id        The ID of the post.
+ * @param array  $changes   The new values, as the REST API accepts them.
+ * @return array The `link` to the preview, and why the API refused the values in `error`.
+ * @throws RuntimeException When the user can not edit the post.
+ */
+function wp_admin_app_preview_post_form( $post_type, $nonce, $id, $changes ) {
+	$post    = wp_admin_app_check_post_form_request( $post_type, $nonce, $id );
+	$request = new WP_REST_Request( 'POST', rest_get_route_for_post( $post ) . '/autosaves' );
+	$request->set_body_params( is_array( $changes ) ? $changes : array() );
+	$response = rest_do_request( $request );
+	return array(
+		'link'  => $response->is_error() ? null : $response->get_data()['preview_link'] ?? null,
+		'error' => $response->is_error() ? $response->get_data() : null,
 	);
 }
 

@@ -12,8 +12,29 @@
 	margin: 0 auto var(--wpds-dimension-gap-xl);
 }
 
+/* The title needs some space next to the status of the post. */
+.admin-post-form__breadcrumbs {
+	flex-shrink: 1;
+	min-inline-size: 10rem;
+}
+
+/* On a phone, the buttons need two rows. */
+.admin-app__panel-footer:has(> .admin-post-form__buttons) {
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-sm);
+}
+
+@media (width < 480px) {
+	body:has(.admin-post-form__buttons) .admin-app__snackbars {
+		bottom: 136px;
+	}
+}
+
 .admin-post-form__buttons {
 	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	margin-inline-start: auto;
 	gap: var(--wpds-dimension-gap-sm);
 }
 
@@ -93,15 +114,48 @@
 }
 
 #poststuff #submitdiv {
-	:is(#misc-publishing-actions, #major-publishing-actions, .misc-pub-section) {
+	:is(#misc-publishing-actions, #major-publishing-actions) {
 		padding: 0;
 		border: 0;
 		background: none;
 	}
 
+	/* The icons of plugins are in the space next to the text. */
+	.misc-pub-section {
+		margin-inline: -10px;
+		border: 0;
+	}
+
 	:is(#minor-publishing-actions, #misc-publishing-actions, #major-publishing-actions):empty {
 		display: none;
 	}
+}
+
+/* It is in the card with the title. A plugin can make a box out of the editor. */
+#poststuff [data-part="content"] {
+	.postbox {
+		border: 0;
+		background: none;
+	}
+
+	:is(.postbox-header, .inside) {
+		padding-inline: 0;
+	}
+
+	.wp-editor-container {
+		border-color: var(--wpds-color-stroke-interactive-neutral);
+	}
+}
+
+#poststuff #post-status-info {
+	display: flex;
+	justify-content: space-between;
+	min-height: var(--wpds-typography-line-height-sm);
+	padding-top: var(--wpds-dimension-padding-xs);
+	border: 0;
+	background: none;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-size: var(--wpds-typography-font-size-sm);
 }
 
 #poststuff .dataforms-record__main > .admin-post-form__boxes {

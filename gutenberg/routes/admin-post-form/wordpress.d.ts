@@ -16,6 +16,12 @@ declare module 'wordpress' {
 		id: number,
 		changes: object
 	): import( './types' ).SaveResult;
+	export function wp_admin_app_preview_post_form(
+		postType: string,
+		nonce: string,
+		id: number,
+		changes: object
+	): import( './types' ).PreviewResult;
 	export function wp_admin_app_lock_post(
 		postType: string,
 		nonce: string,

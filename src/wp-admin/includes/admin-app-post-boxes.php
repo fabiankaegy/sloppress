@@ -47,6 +47,7 @@ function _wp_get_replaced_post_boxes() {
 function wp_admin_app_add_post_boxes( $post ) {
 	require_once ABSPATH . 'wp-admin/includes/meta-boxes.php';
 	register_and_do_post_meta_boxes( $post );
+	$GLOBALS['_wp_plugin_post_boxes'] = _wp_find_plugin_post_boxes( $post->post_type );
 
 	$has_boxes = false;
 	foreach ( $GLOBALS['wp_meta_boxes'][ $post->post_type ] ?? array() as $context => $priorities ) {
@@ -75,18 +76,105 @@ function wp_admin_app_add_post_boxes( $post ) {
 		add_thickbox();
 		wp_enqueue_media( array( 'post' => $post ) );
 	}
+	if ( post_type_supports( $post->post_type, 'editor' ) ) {
+		// What the classic screen has for the content: the number of words, autosaves, and a backup in the browser.
+		wp_enqueue_script( 'post' );
+		add_thickbox();
+		wp_enqueue_media( array( 'post' => $post ) );
+		if ( ! wp_check_post_lock( $post->ID ) ) {
+			wp_enqueue_script( 'autosave' );
+		}
+		add_action( 'admin_footer', '_local_storage_notice' );
+		add_action( 'admin_notices', static fn() => _wp_print_autosave_notice( $post ) );
+	}
+}
+
+/**
+ * Returns the IDs of the meta boxes of core that a plugin removed, or replaced with its own.
+ *
+ * @access private
+ *
+ * @param string $post_type The post type.
+ * @return string[] The IDs.
+ */
+function _wp_find_plugin_post_boxes( $post_type ) {
+	$is_core = array();
+	foreach ( $GLOBALS['wp_meta_boxes'][ $post_type ] ?? array() as $priorities ) {
+		foreach ( $priorities as $boxes ) {
+			foreach ( $boxes as $id => $box ) {
+				// A removed box is false. It can be back in another place.
+				$is_core[ $id ] = ! empty( $is_core[ $id ] ) || $box && in_array( $box['callback'], _wp_get_replaced_post_boxes(), true );
+			}
+		}
+	}
+	return array_keys( array_filter( $is_core, static fn( $value ) => ! $value ) );
+}
+
+/**
+ * Returns the fields that the form of a post does not have, because a plugin removed their meta box or has its own.
+ *
+ * @access private
+ *
+ * @return string[] The IDs of the fields.
+ */
+function _wp_get_fields_of_plugin_boxes() {
+	$fields = array(
+		'authordiv'        => array( 'author' ),
+		'commentstatusdiv' => array( 'comment_status', 'ping_status' ),
+		'formatdiv'        => array( 'format' ),
+		'pageparentdiv'    => array( 'menu_order', 'parent', 'template' ),
+		'postexcerpt'      => array( 'excerpt' ),
+		'postimagediv'     => array( 'featured_media' ),
+	);
+	foreach ( get_taxonomies( array(), 'objects' ) as $taxonomy ) {
+		$id                                    = $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name;
+		$fields[ "{$taxonomy->name}div" ]      = array( $id );
+		$fields[ "tagsdiv-{$taxonomy->name}" ] = array( $id );
+	}
+	return array_merge( array(), ...array_values( array_intersect_key( $fields, array_flip( $GLOBALS['_wp_plugin_post_boxes'] ?? array() ) ) ) );
+}
+
+/**
+ * Prints the notice of the classic screen about an autosave that is newer than the post.
+ *
+ * @access private
+ *
+ * @param WP_Post $post The post.
+ */
+function _wp_print_autosave_notice( $post ) {
+	$autosave = 'auto-draft' === $post->post_status ? false : wp_get_post_autosave( $post->ID );
+	if ( ! $autosave || $autosave->post_modified_gmt <= $post->post_modified_gmt ) {
+		return;
+	}
+	foreach ( array_keys( _wp_post_revision_fields( $post ) ) as $field ) {
+		if ( normalize_whitespace( $autosave->$field ) !== normalize_whitespace( $post->$field ) ) {
+			wp_admin_notice(
+				sprintf(
+					/* translators: %s: URL to view the autosave. */
+					__( 'There is an autosave of this post that is more recent than the version below. <a href="%s">View the autosave</a>' ),
+					get_edit_post_link( $autosave->ID )
+				),
+				array(
+					'type' => 'warning',
+					'id'   => 'has-newer-autosave',
+				)
+			);
+			return;
+		}
+	}
 }
 
 /**
  * Returns the meta boxes of a post, and what plugins print on the hooks of its classic screen.
  *
  * @param WP_Post $post The post.
- * @return array|null The markup by its place: `hidden`, `top`, `main` and `side`, and the `url` that saves it. Null when
- *                    nobody would see anything.
+ * @return array|null The markup by its place: `hidden`, `top`, `content`, `main` and `side`. The `url` that saves it, and
+ *                    the `pluginFields` that are in a box instead of the form. Null when nobody would see anything.
  */
 function wp_admin_app_get_post_boxes( $post ) {
 	$is_page    = 'page' === $post->post_type;
-	$is_visible = false;
+	$has_editor = post_type_supports( $post->post_type, 'editor' );
+	$is_visible = $has_editor;
 	$run        = static function ( $action ) use ( $post, &$is_visible ) {
 		/** These actions are documented in wp-admin/edit-form-advanced.php */
 		$html = trim( (string) _wp_get_post_box_output( 'do_action', array( $action, $post ) ) );
@@ -104,12 +192,16 @@ function wp_admin_app_get_post_boxes( $post ) {
 
 	// In the order of the classic screen.
 	$top     = $run( 'edit_form_top' );
-	$fields  = $run( 'edit_form_before_permalink' ) . $run( 'edit_form_after_title' ) . $run( 'edit_form_after_editor' );
-	$side    = $run( $is_page ? 'submitpage_box' : 'submitpost_box' );
-	$side   .= _wp_get_publish_box_additions( $run( 'post_submitbox_minor_actions' ), $run( 'post_submitbox_misc_actions' ), $run( 'post_submitbox_start' ) );
-	$side   .= $print( 'side' );
-	$normal  = $print( 'normal' ) . $run( $is_page ? 'edit_page_form' : 'edit_form_advanced' );
-	$normal .= $print( 'advanced' ) . $run( 'dbx_post_sidebar' );
+	$content = $run( 'edit_form_before_permalink' ) . $run( 'edit_form_after_title' );
+	if ( $has_editor ) {
+		$content .= _wp_get_content_editor( $post );
+	}
+	$content .= $run( 'edit_form_after_editor' );
+	$side     = $run( $is_page ? 'submitpage_box' : 'submitpost_box' );
+	$side    .= _wp_get_publish_box_additions( $run( 'post_submitbox_minor_actions' ), $run( 'post_submitbox_misc_actions' ), $run( 'post_submitbox_start' ) );
+	$side    .= $print( 'side' );
+	$normal   = $print( 'normal' ) . $run( $is_page ? 'edit_page_form' : 'edit_form_advanced' );
+	$normal  .= $print( 'advanced' ) . $run( 'dbx_post_sidebar' );
 
 	if ( ! $is_visible ) {
 		return null;
@@ -118,11 +210,13 @@ function wp_admin_app_get_post_boxes( $post ) {
 	ob_start();
 	_wp_print_post_box_inputs( $post );
 	return array(
-		'hidden' => ob_get_clean(),
-		'top'    => _wp_balance_html( $top ),
-		'main'   => _wp_balance_html( $fields . $normal ),
-		'side'   => _wp_balance_html( $side ),
-		'url'    => add_query_arg(
+		'hidden'       => ob_get_clean(),
+		'top'          => _wp_balance_html( $top ),
+		'content'      => $has_editor ? _wp_balance_html( $content ) : '',
+		'main'         => _wp_balance_html( ( $has_editor ? '' : $content ) . $normal ),
+		'side'         => _wp_balance_html( $side ),
+		'pluginFields' => _wp_get_fields_of_plugin_boxes(),
+		'url'          => add_query_arg(
 			array(
 				'post'                  => $post->ID,
 				'action'                => 'edit',
@@ -155,6 +249,37 @@ function _wp_answer_post_boxes_request( $location ) {
 	return $location;
 }
 add_filter( 'redirect_post_location', '_wp_answer_post_boxes_request', PHP_INT_MAX );
+if ( isset( $_POST['wp-preview'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+	// The one for the preview has no filter of its own.
+	add_filter( 'wp_redirect', '_wp_answer_post_boxes_request', PHP_INT_MAX );
+}
+
+/**
+ * Returns the content editor of the classic screen.
+ *
+ * @access private
+ *
+ * @param WP_Post $post The post.
+ * @return string The markup.
+ */
+function _wp_get_content_editor( $post ) {
+	ob_start();
+	wp_editor(
+		$post->post_content,
+		'content',
+		array(
+			'drag_drop_upload' => true,
+			'editor_height'    => 400,
+			// The app asks before changes are lost.
+			'tinymce'          => array( 'add_unload_trigger' => false ),
+		)
+	);
+	return '<div id="postdivrich" class="postarea">' . ob_get_clean()
+		. '<div id="post-status-info"><span id="wp-word-count">'
+		/* translators: %s: Number of words. */
+		. sprintf( esc_html__( 'Word count: %s' ), '<span class="word-count">0</span>' )
+		. '</span><span class="autosave-message"></span></div></div>';
+}
 
 /**
  * Prints the content of a meta box. An error or an open element in it does not change what is around it.

@@ -17,6 +17,8 @@ export interface SavedPost {
 	isNew: boolean;
 	/** Where visitors see it. */
 	link: string | null;
+	/** Where the user sees it before it is published. Null when it has no page on the site. */
+	previewLink: string | null;
 	/** The meta that the user can edit. */
 	editableMeta: string[];
 }
@@ -61,10 +63,14 @@ export interface PostBoxes {
 	hidden: string;
 	/** Above the fields. */
 	top: string;
+	/** The classic editor, with what plugins print around it. Empty when the post type has no content. */
+	content: string;
 	/** Below the fields. */
 	main: string;
 	/** Below the settings. */
 	side: string;
+	/** The fields that are in the box of a plugin, and not in the form. */
+	pluginFields: string[];
 	/** Where the boxes are saved. */
 	url: string;
 }
@@ -95,6 +101,12 @@ export type SaveResult =
 			/** Whether the save made a revision, which the values of meta boxes belong to. */
 			hasNewRevision: boolean;
 	  };
+
+/** What `wp_admin_app_preview_post_form()` returns. */
+export interface PreviewResult {
+	link: string | null;
+	error: RestError | null;
+}
 
 export interface LockResult {
 	/** The time and the user. */

@@ -731,6 +731,26 @@ A post type without `editor` support has no content to write, only fields. Its p
 
 **Tests:** `tests/phpunit/tests/postForm.php`, `tests/phpunit/tests/admin/wpAdminAppPostForm.php` and `wpAdminAppPostBoxes.php` next to it, `tests/phpunit/tests/rest-api/rest-post-meta-fields.php`, `tests/e2e/specs/admin-app-post-form.test.js`, `tests/e2e/specs/admin-app-post-boxes.test.js` with the example plugin `tests/e2e/assets/post-boxes.php`, `gutenberg/routes/admin-post-form/test/`, and `dataviews/src/components/dataform-controls/test/date.jsdom.test.tsx`.
 
+### Edit posts with the classic editor in a form
+
+**Intent:** A post type that has content, but not the block editor, gets the same form: a product of WooCommerce, or a post type of a plugin that turns the block editor off. The content is in the real classic editor, so everything that plugins add to it works.
+
+- It is for post types with `show_in_rest`. Posts and pages still have the classic screen when the block editor is off, because the form does not have all of their boxes yet. When a user can choose the editor, `use_block_editor_for_post` decides for each post.
+- The editor is printed by `wp_editor()`, in the card with the title, between `edit_form_after_title` and `edit_form_after_editor`. Its scripts only load when there is content.
+- The content is saved with the fields, and not with the boxes after them. Otherwise, a post would be published without its content for a moment, and plugins send emails then.
+- Content that nobody changed is not sent. The editor cleans up what it shows, and the browser changes the line breaks, so that would change content that is made of blocks.
+- A field is not in the form when a plugin removed its box of the classic screen, or has its own.
+- "Preview" saves a draft, and makes an autosave of a post that visitors see, with the fields and the boxes. Every form has it. The script of the classic screen makes autosaves of the title, the content and the excerpt, and has a backup in the browser.
+- A new post tells plugins that it has no terms, like the classic screen does. A plugin can set a default category then.
+
+**PHP:** `wp_use_post_form()`, `wp_admin_app_preview_post_form()` and `_wp_set_no_terms()` in `src/wp-admin/includes/admin-app-post-form.php`, `_wp_get_content_editor()` and `_wp_get_fields_of_plugin_boxes()` in `admin-app-post-boxes.php` next to it, and `_wp_add_content_card()` in `src/wp-includes/post-form.php`.
+
+**JavaScript:** `content-control.tsx` and `getChangedContent()` in `use-post-boxes.tsx`, in `gutenberg/routes/admin-post-form/`.
+
+**When syncing:** If core adds something to `edit-form-advanced.php` around the content, look whether `wp_admin_app_add_post_boxes()` needs it. The button for the preview must not have the ID `post-preview`, because `post.js` would send the form and save the post.
+
+**Tests:** `tests/e2e/specs/admin-app-post-content.test.js`, `tests/phpunit/tests/admin/wpAdminAppPostContent.php`, and `gutenberg/routes/admin-post-form/test/`.
+
 ### Edit posts without content next to their list
 
 **Intent:** Someone who edits many posts that are only fields, such as books, does not leave the list. The list is on the left and the form of the selected post on the right. The table is still there for comparing and for changing several at once, and opens the same form in a drawer.
@@ -802,7 +822,7 @@ A post type without `editor` support has no content to write, only fields. Its p
 - A post with meta boxes has the comparison in the editor too. Upstream leads to `revision.php` for these. Plugins restore the values of their boxes on `wp_restore_post_revision`, which only runs in PHP. So the editor follows the link `https://api.w.org/action-restore` of the revision, and WordPress opens the post again with the current boxes. What a plugin does not keep in revisions stays as it is.
 - The comparison of two revisions shows the fields with their label, in the editor and on the screen for revisions. In the editor they are in a panel "Fields", which is open. Other meta stays in the closed panel "Meta" of upstream.
 
-The form of a post without content has no autosave and no preview yet. Its revisions have the fields.
+The form of a post without content has no autosave yet. Its revisions and its preview have the fields.
 
 **PHP:** `src/wp-includes/post-field-revisions.php` has nearly everything. Small changes are in `revision.php`, `class-wp-rest-autosaves-controller.php` and `class-wp-rest-revision-meta-fields.php`.
 
