@@ -520,6 +520,8 @@ The scripts of a screen run after it shows, in the order of its HTML, and then g
 
 Plugins extend the lists by name, as described under Extension points. A view that the URL of the classic list cannot express has its slug in the `view` argument. An action with the context `page-header` shows in the header of the screen, or in its menu when it is not primary. The fields and actions that a plugin renders with a script module load after the list. The hooks of the classic list also work, including to remove a column, a view or an action of core. A view that a plugin adds with a classic hook opens the classic list, because only the plugin knows what it shows.
 
+The layout "List" has a preview of the selected post next to it, which is a page of the site in a frame. A click on it opens the editor. The selected post is in the `post` argument of the URL. The layout has its own columns, and those of the table come back with the table. The table is what a list opens with, also when the configuration of the post type says `list`, because that is for the site editor.
+
 Every post type that a plugin registers with a screen (`show_ui`) and the usual endpoint in the REST API (`show_in_rest`) has the app. These lists stay classic:
 
 - A list that a plugin made its own: it replaced the class of the list table, or took out the title column, like WooCommerce does for products. The filters, the order and the quick edit of such a list only work with its own columns.
@@ -529,7 +531,7 @@ Every post type that a plugin registers with a screen (`show_ui`) and the usual 
 
 Large sites get less work for the database: the list of pages is flat above 5,000 pages, only the date can be sorted by above 100,000 posts, and a taxonomy with more than 250 terms has no filter and no control in quick edit.
 
-- `gutenberg/routes/admin-post-list/`: the screen. `app.tsx` and `cells.tsx` only run in PHP, `actions.tsx` has the server functions, and `post-list.tsx` is what runs in both.
+- `gutenberg/routes/admin-post-list/`: the screen. `app.tsx` and `cells.tsx` only run in PHP, `actions.tsx` has the server functions, `post-list.tsx` is what runs in both, and `preview-canvas.tsx` is all that is in the preview, so that it can be replaced.
 - `gutenberg/routes/admin-app/`: what all screens share: the frame, and how a screen opens. `useAdminScreen()` is all that a screen needs. `screen-scripts.ts` decides which scripts run.
 - `src/wp-admin/includes/admin-app.php`: decides between the app and the classic list, prints it, and has the data and the changes. `admin-app-quick-edit.php` next to it has the form. Two small branches in `src/wp-admin/edit.php` call it. The `use_admin_app_for_post_type` filter turns the app on or off for a post type.
 - `src/wp-admin/includes/class-wp-admin-app-posts-list-table.php`: runs the hooks of the list table to find what plugins add.
@@ -537,7 +539,7 @@ Large sites get less work for the database: the list of pages is flat above 5,00
 - `src/wp-includes/class-wp-entity-actions-registry.php`: one more context for actions, `page-header`.
 - `build:admin-app` in `Gruntfile.js`: compiles the app, from `gutenberg/routes/admin-screen/app.tsx`, to `wp-includes/js/dist/react-apps/`.
 
-**Tests:** `tests/phpunit/tests/admin/wpAdminApp.php`, `tests/phpunit/tests/rest-api/adminAppLists.php`, `tests/e2e/specs/admin-app.test.js` with the example plugin `tests/e2e/assets/admin-app-extension.php`, and the `test/` folders next to the JavaScript. After a change to how screens open, also try it with a few large plugins, because their scripts are the hard part. The tests of the classic list open it with `posts_list=classic`. An upstream test that opens `edit.php` for posts or pages needs that argument as well.
+**Tests:** `tests/phpunit/tests/admin/wpAdminApp.php`, `tests/phpunit/tests/rest-api/adminAppLists.php`, `tests/e2e/specs/admin-app-preview.test.js`, `tests/e2e/specs/admin-app.test.js` with the example plugin `tests/e2e/assets/admin-app-extension.php`, and the `test/` folders next to the JavaScript. After a change to how screens open, also try it with a few large plugins, because their scripts are the hard part. The tests of the classic list open it with `posts_list=classic`. An upstream test that opens `edit.php` for posts or pages needs that argument as well.
 
 ### Admin app: the other screens
 
@@ -581,14 +583,18 @@ All of them open and save without a page load. The app asks before unsaved chang
 
 **Intent:** The toolbar, the admin menu and the backdrop of a screen are one frame in one color, and the screen is a sheet on it. Titles are large, labels are quiet, and the views of a list are tabs. The toolbar has the same design on the site. The menu and the toolbar keep their size.
 
-**How it works:** Two stylesheets after those of core. The color of the frame is the first color of the color scheme of the user, so the schemes of core and of plugins all work. Paper and Stone are two more schemes, with a light frame.
+**How it works:** Two stylesheets after those of core. The color of the frame is the first color of the color scheme of the user, so the schemes of core and of plugins all work. The default one has the dark gray of the block editor instead of its almost black. Paper and Stone are two more schemes, with a light frame.
+
+Things next to each other, such as a list and a form, are panels on that frame. `AdminPanel` is one, and `README.md` in `gutenberg/routes/admin-screen/` explains them. Container queries decide how many fit, so the server does not have to know the size of the window. Without room, one shows at a time.
 
 - `src/wp-includes/admin-design.php`: the stylesheets, the colors and the two schemes.
 - `src/wp-includes/css/admin-bar-design.css`: the toolbar. Some rules are for the items of WooCommerce and Yoast SEO, which draw their own boxes.
 - `src/wp-admin/css/admin-design.css`: the menu, and what every screen of the app has. It changes the look of the Gutenberg packages from here, so that the packages stay the same as upstream.
 - `gutenberg/packages/boot/src/components/root/_layout.module.scss`: the backdrop.
+- `gutenberg/routes/admin-app/panel.tsx` and the styles next to it: the panels. The header is in `screen.tsx`.
+- `gutenberg/packages/admin-ui/src/navigation/types.ts`: a label can have a quieter part, for the number of items of a view.
 
-**Tests:** `tests/phpunit/tests/admin/wpAdminDesign.php`.
+**Tests:** `tests/phpunit/tests/admin/wpAdminDesign.php` and `tests/e2e/specs/admin-app-panels.test.js`.
 
 ### DataViews and DataForm only render what changed
 

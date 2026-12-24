@@ -9,9 +9,18 @@
  */
 
 /**
- * Registers the color schemes with a light frame.
+ * Registers the color schemes with a light frame, and gives the default one the dark gray
+ * of the block editor for its frame.
+ *
+ * @global stdClass[] $_wp_admin_css_colors The color schemes.
  */
 function wp_admin_design_register_color_schemes() {
+	global $_wp_admin_css_colors;
+
+	if ( isset( $_wp_admin_css_colors['modern'] ) ) {
+		$_wp_admin_css_colors['modern']->colors[0] = '#1e1e1e';
+	}
+
 	$suffix = ( is_rtl() ? '-rtl' : '' ) . ( SCRIPT_DEBUG ? '' : '.min' );
 	// The content of a screen has the same colors as with the Modern scheme.
 	$url   = admin_url( "css/colors/modern/colors$suffix.css" );

@@ -142,7 +142,7 @@ class WP_Admin_App_Screen {
 	 *     @type string     $file        The name of the file.
 	 *     @type string     $kind        How the app shows it. See wp_admin_app_open().
 	 *     @type array[]    $links       The links next to the title, with a `label` and a `url`.
-	 *     @type array[]    $tabs        The views of a list, or the parts of a screen, with a `label`, a `href` and `isCurrent`.
+	 *     @type array[]    $tabs        The views of a list, or the parts of a screen, with a `label`, a `href`, a `count` or null, and `isCurrent`.
 	 *     @type object     $args        The query arguments of the URL.
 	 *     @type array|null $description What the screen is for, with a `text` and a `link`.
 	 *     @type array|null $list        The list. See wp_admin_app_read_list().
@@ -261,7 +261,7 @@ class WP_Admin_App_Screen {
 	 * Reads the views of a list, or the tabs of a screen.
 	 *
 	 * @param Element $body The content of the screen.
-	 * @return array[] The `label` and `href` of each, and whether it `isCurrent`.
+	 * @return array[] The `label` and `href` of each, its `count` of items if it has one, and whether it `isCurrent`.
 	 */
 	private function read_tabs( $body ) {
 		// Not those in a widget of the dashboard, such as the ones for its comments.
@@ -271,10 +271,17 @@ class WP_Admin_App_Screen {
 		$elements  = $directory ? array( $directory ) : iterator_to_array( $body->querySelectorAll( $selector ) );
 		$tabs      = array();
 		foreach ( $elements as $element ) {
-			foreach ( $element->querySelectorAll( 'a[href]' ) as $link ) {
+			foreach ( iterator_to_array( $element->querySelectorAll( 'a[href]' ) ) as $link ) {
+				$count  = $link->querySelector( '.count' );
+				$number = wp_admin_app_read_number( $count );
+				// Without a number, it is a part of the label.
+				if ( null !== $number && ! $directory ) {
+					$count->remove();
+				}
 				$tabs[] = array(
 					'label'     => self::get_text( $link ),
 					'href'      => $link->getAttribute( 'href' ),
+					'count'     => $directory ? null : $number,
 					'isCurrent' => $link->matches( '.current, .active, .nav-tab-active, [aria-current]' ),
 				);
 			}

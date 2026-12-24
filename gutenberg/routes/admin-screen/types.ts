@@ -91,6 +91,9 @@ export interface List {
 	roles: { value: string; label: string }[] | null;
 	replyNonce: string | null;
 	hasSearch: boolean;
+	searchLabel?: string | null;
+	/** How many items there are, such as "12 people". */
+	countLabel?: string;
 	empty: string;
 	totalItems: number;
 	totalPages: number;
@@ -136,7 +139,12 @@ export interface Screen extends ScreenData {
 	file: string;
 	/** How the app shows it. See `wp_admin_app_open()`. */
 	kind: 'list' | 'form' | 'page';
-	tabs: { label: string; href: string; isCurrent: boolean }[];
+	tabs: {
+		label: string;
+		href: string;
+		count: number | null;
+		isCurrent: boolean;
+	}[];
 	/** The query arguments of the URL. */
 	args: Record< string, string >;
 	list: List | null;

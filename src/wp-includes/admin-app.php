@@ -375,6 +375,20 @@ function wp_admin_app_run_server_functions_late() {
 add_action( 'wp_loaded', 'wp_admin_app_run_server_functions_late' );
 
 /**
+ * Hides the toolbar in the previews of posts, which are pages of the site in a frame.
+ *
+ * WordPress only does that for users who can change the theme.
+ *
+ * @param bool $show Whether to show the toolbar.
+ * @return bool Whether to show the toolbar.
+ */
+function wp_admin_app_hide_preview_toolbar( $show ) {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads.
+	return $show && empty( $_GET['wp_site_preview'] );
+}
+add_filter( 'show_admin_bar', 'wp_admin_app_hide_preview_toolbar' );
+
+/**
  * Registers the React apps of the admin.
  */
 function wp_admin_app_register() {

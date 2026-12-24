@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
 	getActiveSlug,
+	getChangedView,
 	getEntrySearch,
 	getListUrl,
 	getViewLayers,
 	isSortedByRelevance,
 } from '../list-view';
+import {
+	getUserModifications,
+	resolveView,
+} from '../../../packages/views/src/resolve-view';
 import type { Screen, View, ViewListEntry } from '../types';
 
 const viewList: ViewListEntry[] = [
@@ -128,6 +133,67 @@ describe( 'getViewLayers', () => {
 			search: { post_status: 'draft' },
 		} );
 		expect( layers.activeViewOverrides ).toEqual( viewList[ 2 ].view );
+	} );
+
+	it( 'has a layout with a preview, for what the site shows', () => {
+		const getLayouts = ( changes: Partial< Screen > ) =>
+			Object.keys(
+				getViewLayers( { ...screen, ...changes } ).defaultLayouts
+			);
+		const trash = { title: 'Trash', slug: 'trash' };
+		expect( getLayouts( {} ) ).toEqual( [ 'table', 'grid' ] );
+		expect( getLayouts( { hasPreview: true } ) ).toEqual( [
+			'table',
+			'grid',
+			'list',
+		] );
+		expect(
+			getLayouts( {
+				hasPreview: true,
+				viewList: [ ...viewList, trash ],
+				search: { view: 'trash' },
+			} )
+		).toEqual( [ 'table', 'grid' ] );
+	} );
+
+	it( 'keeps the columns of the table while the list has its own', () => {
+		let current: Screen = { ...screen, hasPreview: true };
+		const getCurrentView = () => resolveView( getViewLayers( current ) );
+		// Like `DataViews` and the server do.
+		const change = ( changes: Partial< View > ) => {
+			const layers = getViewLayers( current );
+			const view = getCurrentView();
+			const newView = getChangedView(
+				{ ...view, ...changes } as View,
+				view
+			);
+			current = {
+				...current,
+				persistedView: getUserModifications( newView, layers ) ?? null,
+			};
+		};
+		const changeType = ( type: 'table' | 'list' ) =>
+			change( {
+				type,
+				...( getViewLayers( current ).defaultLayouts[
+					type
+				] as object ),
+			} as Partial< View > );
+
+		change( { fields: [ 'date' ] } );
+		changeType( 'list' );
+		expect( getCurrentView() ).toMatchObject( {
+			type: 'list',
+			fields: [ 'author', 'status' ],
+			showMedia: true,
+		} );
+
+		changeType( 'table' );
+		expect( getCurrentView() ).toMatchObject( {
+			type: 'table',
+			fields: [ 'date' ],
+			showMedia: false,
+		} );
 	} );
 } );
 

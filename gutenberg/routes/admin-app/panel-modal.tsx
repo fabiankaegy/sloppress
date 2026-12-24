@@ -83,7 +83,7 @@ export function PanelModal( {
 		>
 			<div
 				ref={ ref }
-				className="admin-app__panel"
+				className="admin-app__dialog"
 				onSubmit={ ( event ) => {
 					if ( ! event.defaultPrevented ) {
 						event.preventDefault();

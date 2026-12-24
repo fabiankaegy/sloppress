@@ -74,13 +74,13 @@ export function getListUrl( search: ListSearch ): string {
  * @return The layers, for `resolveView()` and `getUserModifications()`.
  */
 export function getViewLayers( screen: Screen ) {
-	const { table, grid } = ( screen.defaultLayouts ?? {} ) as Record<
+	const { table, grid, list } = ( screen.defaultLayouts ?? {} ) as Record<
 		string,
 		Partial< View > | undefined
 	>;
 	const defaultView = {
 		...screen.defaultView,
-		// Other layouts, such as the list with a preview, need a second pane.
+		// The list is for a look at each post. A screen starts with all of them.
 		type: screen.defaultView.type === 'grid' ? 'grid' : 'table',
 		fields: [
 			...new Set( [
@@ -97,6 +97,7 @@ export function getViewLayers( screen: Screen ) {
 		],
 	} as View;
 	const slug = getActiveSlug( screen.search, screen.viewList );
+	const persistedView = screen.persistedView ?? undefined;
 
 	return {
 		defaultView,
@@ -104,16 +105,43 @@ export function getViewLayers( screen: Screen ) {
 			// Most posts have no image, and an empty box is only in the way.
 			table: {
 				showMedia: false,
+				// Those from before the user looked at the list, which has less room.
+				fields: persistedView?.tableFields ?? defaultView.fields,
 				...table,
-				layout: { density: 'compact', ...table?.layout },
 			},
 			grid: grid ?? {},
+			// The site does not show posts in the trash, so there is no preview.
+			...( screen.hasPreview &&
+				slug !== 'trash' && {
+					list: {
+						showMedia: true,
+						fields: [ 'author', 'status' ],
+						...list,
+					},
+				} ),
 		} as SupportedLayouts,
 		activeViewOverrides: screen.viewList.find(
 			( entry ) => entry.slug === slug
 		)?.view,
-		persistedView: screen.persistedView ?? undefined,
+		persistedView,
 	};
+}
+
+/**
+ * Returns the view after the user changed it.
+ *
+ * @param changed The view from `DataViews`.
+ * @param view    The view before.
+ * @return The view.
+ */
+export function getChangedView( changed: View, view: View ): View {
+	return {
+		...changed,
+		sort: changed.sort ?? view.sort,
+		// The layout with the preview has its own, and the others get these back.
+		...( changed.type === 'list' &&
+			view.type !== 'list' && { tableFields: view.fields } ),
+	} as View;
 }
 
 /**
