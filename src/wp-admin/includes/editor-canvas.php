@@ -500,8 +500,15 @@ function _wp_render_editor_canvas_blocks( string $content, string $root_layout, 
 		return $is_wrapped ? '<div class="wp-block" data-align="' . $block['attrs']['align'] . '">' . $html . '</div>' : $html;
 	};
 
-	// Live values are elements in the editor.
-	$prepare_bit = static fn( string $html ) => "<data class=\"wp-bit\">$html</data>";
+	// Live values are elements in the editor. The attribute with the saved text has styles, and is there when they show another one.
+	// The class has another name until the end, because the blocks around would render the value again.
+	$prepare_bit = static function ( string $html, array $bit, WP_Block $block ) use ( $blocks ): string {
+		$has_value = ! $blocks->is_preview && null !== _wp_get_bit_html( $bit, $block );
+		$attribute = $has_value ? ' data-rich-text-inner-html="' . esc_attr( $bit['fallback'] ) . '"' : '';
+		// Dates have no element of their own there.
+		$html = preg_replace( '#^<time[^>]*>(.*)</time>$#s', '$1', $html );
+		return "<data class=\"wp-canvas-bit\"$attribute>$html</data>";
+	};
 
 	add_filter( 'render_block_data', $prepare_data, PHP_INT_MAX, 3 );
 	// These filters are the last ones, after those that add elements in themes without a `theme.json`.
@@ -510,7 +517,7 @@ function _wp_render_editor_canvas_blocks( string $content, string $root_layout, 
 		add_filter( "render_block_$name", $prepare_html, PHP_INT_MAX, 2 );
 	}
 	remove_filter( 'render_block_core/image', 'wp_restore_image_outer_container', 10 );
-	add_filter( 'render_bit', $prepare_bit, PHP_INT_MAX );
+	add_filter( 'render_bit', $prepare_bit, PHP_INT_MAX, 3 );
 	$registry  = WP_Block_Type_Registry::get_instance();
 	$callbacks = array();
 	foreach ( $blocks->get_renderers() as $name => $renderer ) {
@@ -528,7 +535,7 @@ function _wp_render_editor_canvas_blocks( string $content, string $root_layout, 
 		remove_filter( "render_block_$name", $prepare_html, PHP_INT_MAX );
 	}
 	remove_filter( 'render_block_data', $prepare_data, PHP_INT_MAX );
-	return $html;
+	return str_replace( '<data class="wp-canvas-bit"', '<data class="wp-bit"', $html );
 }
 
 /**
@@ -638,7 +645,7 @@ function wp_get_editor_canvas( WP_Post $post ): ?string {
 			? '<span data-rich-text-placeholder="' . esc_attr( apply_filters( 'enter_title_here', __( 'Add title' ), $post ) ) . "\">\u{FEFF}</span>"
 			: wp_kses_post( $post->post_title );
 		$title = "<div class=\"editor-visual-editor__post-title-wrapper edit-post-visual-editor__post-title-wrapper$padding_class\" style=\"margin-top:4rem\">" .
-			"<h1 class=\"wp-block wp-block-post-title block-editor-block-list__block editor-post-title editor-post-title__input rich-text\">$title</h1></div>";
+			"<h1 class=\"wp-block wp-block-post-title block-editor-block-list__block editor-post-title editor-post-title__input rich-text\" style=\"white-space:pre-wrap\">$title</h1></div>";
 	}
 
 	$canvas = '<!DOCTYPE html><html class="block-editor-iframe__html" data-wp-canvas' . ( $is_complete ? '' : '="start"' ) . ( is_rtl() ? ' dir="rtl"' : '' ) . '><head><meta charset="utf-8">' .
