@@ -77,7 +77,9 @@ class WP_Navigation_Fallback {
 		 */
 		$should_create_fallback = apply_filters( 'wp_navigation_should_create_fallback', true );
 
-		$fallback = self::get_most_recently_published_navigation();
+		// The menu that someone chose on the screen "Navigation", or the most recently published one.
+		$default_id = wp_get_default_navigation_id();
+		$fallback   = $default_id ? get_post( $default_id ) : null;
 
 		if ( $fallback || ! $should_create_fallback ) {
 			return $fallback;
