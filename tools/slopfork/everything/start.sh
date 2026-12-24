@@ -31,8 +31,9 @@ rm -rf "$content/plugins/react-demo/build"
 for app in blocks:blocks core:core journal:journal/app.jsx poll:poll/app.jsx; do
 	node "$root/tools/slopfork/react/build.js" "$demo/src/${app#*:}" --out "$content/plugins/react-demo/build/${app%%:*}" --name "react-demo/${app%%:*}"
 done
-cp "$root/tools/slopfork/everything/demo.php" "$root/tests/e2e/assets/review-workflow.php" \
-	"$root/tests/e2e/assets/query-featured-image.php" "$content/mu-plugins/"
+cp "$root/tools/slopfork/everything/demo.php" \
+	"$root"/tests/e2e/assets/{review-workflow,query-featured-image,suggest-fields,editor-header-tools,long-sentences,review-lock}.php \
+	"$content/mu-plugins/"
 
 curl -fsSL https://downloads.wordpress.org/plugin/sqlite-database-integration.zip -o "$site/sqlite.zip"
 unzip -q "$site/sqlite.zip" -d "$content/mu-plugins"
@@ -48,7 +49,7 @@ define( 'DB_PASSWORD', '' );
 define( 'DB_HOST', '' );
 define( 'DB_CHARSET', 'utf8mb4' );
 define( 'DB_COLLATE', '' );
-define( 'WP_HOME', 'http://127.0.0.1:$port' );
+define( 'WP_HOME', 'http://localhost:$port' );
 define( 'WP_SITEURL', WP_HOME );
 define( 'WP_DEBUG', true );
 define( 'WP_DEBUG_LOG', true );
@@ -65,8 +66,10 @@ php -r '
 	require $argv[1] . "/wp-load.php";
 	require ABSPATH . "wp-admin/includes/upgrade.php";
 	wp_install( "SlopPress", "admin", "admin@example.org", true, "", "password" );
+	$wp_rewrite->set_permalink_structure( "/%postname%/" );
+	$wp_rewrite->flush_rules();
 ' "$site"
 
-echo "SlopPress with everything: http://127.0.0.1:$port/wp-admin/ (admin, password)"
+echo "SlopPress with everything: http://localhost:$port/wp-admin/ (admin, password)"
 cd "$site"
 PHP_CLI_SERVER_WORKERS=6 php -d upload_max_filesize=64M -d post_max_size=64M -S "127.0.0.1:$port" 2>/dev/null

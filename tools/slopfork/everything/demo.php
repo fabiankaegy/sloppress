@@ -140,7 +140,7 @@ add_action(
 		if ( defined( 'EVERYTHING_DEMO' ) && ! is_user_logged_in() && ! isset( $_GET['loggedout'] ) && ! wp_doing_ajax() && 'cli' !== PHP_SAPI && ! headers_sent() ) {
 			wp_set_auth_cookie( 1, true );
 			wp_set_current_user( 1 );
-			if ( 'GET' === $_SERVER['REQUEST_METHOD'] && ! str_contains( $_SERVER['REQUEST_URI'], 'rest_route' ) ) {
+			if ( 'GET' === $_SERVER['REQUEST_METHOD'] && ! preg_match( '#rest_route|/wp-json/#', $_SERVER['REQUEST_URI'] ) ) {
 				wp_safe_redirect( $_SERVER['REQUEST_URI'] );
 				exit;
 			}
@@ -157,6 +157,7 @@ add_action(
 			return;
 		}
 		update_option( 'everything_demo', 1 );
+		update_option( 'blogdescription', 'Everything together' );
 		switch_theme( 'twentytwentyfive' );
 		update_option( 'active_plugins', array( 'react-demo/react-demo.php' ) );
 		wp_set_current_user( 1 );
@@ -212,6 +213,27 @@ add_action(
 		}
 		$insert( 'story', 'Goats climb again', array( 'post_status' => 'in-review' ) );
 		$insert( 'page', 'Patterns', array( 'post_content' => $cards . $team ) );
+		$bit  = static fn ( $source, $field, $text, $attributes = '' ) => '<data class="wp-bit" value="core/' . $source . '" data-field="' . $field . '"' . $attributes . '>' . $text . '</data>';
+		$card = static fn ( $title, $text ) => get_comment_delimited_block_content(
+			'core/block',
+			array(
+				'ref'     => 'everything/card',
+				'content' => array(
+					'Title' => array( 'content' => $title ),
+					'Text'  => array( 'content' => $text ),
+				),
+			),
+			''
+		);
+		$insert(
+			'page',
+			'Live values',
+			array(
+				'post_content' => '<!-- wp:paragraph --><p>Written by ' . $bit( 'post-data', 'author', 'admin' ) . ' ' . $bit( 'post-data', 'date', 'today', ' data-format="human-diff"' ) . ', for ' . $bit( 'site-data', 'title', 'this site' ) . '.</p><!-- /wp:paragraph -->'
+					. '<!-- wp:columns --><div class="wp-block-columns"><!-- wp:column --><div class="wp-block-column">' . $card( 'About ' . $bit( 'site-data', 'title', 'this site' ), $bit( 'site-data', 'tagline', 'Tagline' ) ) . '</div><!-- /wp:column --><!-- wp:column --><div class="wp-block-column">'
+					. $card( 'Since 2003', '© ' . $bit( 'site-data', 'year', '2026', ' data-start-year="2003"' ) . ' ' . $bit( 'site-data', 'title', 'this site' ) ) . '</div><!-- /wp:column --></div><!-- /wp:columns -->',
+			)
+		);
 		$insert(
 			'page',
 			'React blocks',
