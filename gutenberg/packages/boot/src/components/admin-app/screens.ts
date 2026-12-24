@@ -68,17 +68,14 @@ function getPageScreens(): string[] {
 
 /**
  * Checks whether moving from the current screen to another one needs a page load.
- * What the scripts of such a screen do can not be undone, so leaving it does too.
+ * Leaving a screen that needed one does not: its scripts ran like they always do.
  *
  * @param screen The other screen.
  * @return Whether it needs a page load.
  */
 export function needsPageLoad( screen: string ): boolean {
-	const pages = getPageScreens();
 	return (
-		screen !== currentScreen?.name &&
-		( pages.includes( screen ) ||
-			pages.includes( currentScreen?.name ?? '' ) )
+		screen !== currentScreen?.name && getPageScreens().includes( screen )
 	);
 }
 

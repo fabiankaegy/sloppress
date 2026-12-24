@@ -437,6 +437,53 @@ test.describe( 'Admin app', () => {
 		).toBeVisible();
 	} );
 
+	test( 'only loads the page of the screen that needs it', async ( {
+		admin,
+		page,
+		muPlugin,
+	} ) => {
+		// The app can not run a script like this again.
+		await addPlugin(
+			page,
+			muPlugin,
+			'e2e_admin_app_inline',
+			`
+			add_action( 'admin_footer', function () {
+				if ( 'edit-page' === get_current_screen()->id ) {
+					echo '<script>window.isInlineScriptDone = true;</script>';
+				}
+			} );`
+		);
+		const markPage = () =>
+			page.evaluate( () => ( window.isSameDocument = true ) );
+		const isSamePage = () =>
+			page.evaluate( () => window.isSameDocument === true );
+		const open = async ( name ) => {
+			await page
+				.getByRole( 'navigation', { name: 'Main menu' } )
+				.getByRole( 'link', { name, exact: true } )
+				.click();
+			await expect( heading( page, name ) ).toBeVisible();
+		};
+		await visitList( admin );
+		await expect( heading( page, 'Posts' ) ).toBeVisible();
+
+		await markPage();
+		await open( 'Pages' );
+		await expect.poll( isSamePage ).toBe( false );
+		await expect( heading( page, 'Pages' ) ).toBeVisible();
+		expect( await page.evaluate( () => window.isInlineScriptDone ) ).toBe(
+			true
+		);
+
+		await markPage();
+		await open( 'Posts' );
+		expect( await isSamePage() ).toBe( true );
+
+		await open( 'Pages' );
+		await expect.poll( isSamePage ).toBe( false );
+	} );
+
 	test( 'opens a screen with the scripts and notices of its plugins', async ( {
 		admin,
 		page,
