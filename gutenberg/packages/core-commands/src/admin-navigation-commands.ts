@@ -7,7 +7,7 @@ import { useSelect } from '@wordpress/data';
 import type { CommandConfig } from '@wordpress/commands';
 import type { BaseEntityRecords } from '@wordpress/core-data';
 import { getIndexCommands } from './index-commands';
-import type { IndexItem } from './types';
+import { useCommandIndex } from './command-index';
 
 function useViewSiteCommand() {
 	const homeUrl = useSelect( ( select ) => {
@@ -43,25 +43,25 @@ function useViewSiteCommand() {
 }
 
 /**
+ * Reads the index on its own, because the palette does not render its loaders again when the
+ * component that has added them gets something new.
+ */
+function useIndexCommands() {
+	const index = useCommandIndex();
+	const commands = useMemo(
+		() => index && getIndexCommands( index.commands, index.icons ),
+		[ index ]
+	);
+	return { commands, isLoading: ! index };
+}
+
+/**
  * Adds everything in the admin that has an address.
  *
  * They come from a loader and not from `useCommands()`, because there can be hundreds of them, and
  * nobody needs them before the palette opens.
- *
- * @param items The items.
- * @param icons The icons of the menus.
  */
-export function useAdminNavigationCommands(
-	items?: IndexItem[] | null,
-	icons?: Record< string, string >
-) {
-	const useIndexCommands = useMemo( () => {
-		let commands: CommandConfig[] | undefined;
-		return function useIndex() {
-			commands ??= getIndexCommands( items ?? [], icons );
-			return { commands, isLoading: false };
-		};
-	}, [ items, icons ] );
+export function useAdminNavigationCommands() {
 	useCommandLoader( {
 		name: 'core/admin-index',
 		category: 'view',

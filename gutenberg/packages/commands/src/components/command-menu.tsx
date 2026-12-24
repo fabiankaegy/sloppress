@@ -212,9 +212,14 @@ function InitialFocus( {
 	return null;
 }
 
-function Palette( { recentsKey, current }: CommandMenuProps ) {
+function Palette( {
+	recentsKey,
+	current,
+	isWaiting = false,
+	initialSearch = '',
+}: CommandMenuProps ) {
 	const { close } = useDispatch( commandsStore );
-	const [ search, setSearch ] = useState( '' );
+	const [ search, setSearch ] = useState( initialSearch );
 	const [ selected, setSelected ] = useState( '' );
 	const [ hasMoved, setHasMoved ] = useState( false );
 	const [ expanded, setExpanded ] = useState< string[] >( [] );
@@ -227,7 +232,12 @@ function Palette( { recentsKey, current }: CommandMenuProps ) {
 		usePaletteCommands();
 	const { memory, remember } = useMemory( recentsKey );
 	const query = search.trim();
-	const groups = useResults( commands, query, isLoading, memory );
+	const groups = useResults(
+		commands,
+		isWaiting ? '' : query,
+		isLoading,
+		memory
+	);
 
 	// The loaders come first, and the dialog in the same frame. Otherwise, the browser would have to
 	// calculate the layout of the page twice.
@@ -294,7 +304,7 @@ function Palette( { recentsKey, current }: CommandMenuProps ) {
 		( sum, name ) => sum + ( groups?.[ name ].length ?? 0 ),
 		0
 	);
-	const isEmpty = !! query && ! count && ! isLoading;
+	const isEmpty = !! query && ! count && ! isLoading && ! isWaiting;
 	const sections = (
 		groups
 			? [
@@ -324,7 +334,7 @@ function Palette( { recentsKey, current }: CommandMenuProps ) {
 						rows: getRows( name, items, Infinity ),
 					} )
 				)
-	).filter( ( { rows } ) => rows.length > 0 );
+	).filter( ( { rows } ) => rows.length > 0 && ! isWaiting );
 
 	// The first row is ready for Enter, but only if that cannot do anything by accident.
 	const first = sections[ 0 ]?.rows[ 0 ];
@@ -408,7 +418,9 @@ function Palette( { recentsKey, current }: CommandMenuProps ) {
 										'Search content, settings and actions'
 									) }
 								/>
-								{ query && isLoading && <WCSpinner /> }
+								{ ( isWaiting || ( query && isLoading ) ) && (
+									<WCSpinner />
+								) }
 								<WCButton
 									size="compact"
 									className="commands-command-menu__close"

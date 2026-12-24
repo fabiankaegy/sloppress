@@ -1,5 +1,10 @@
-import { useDispatch } from '@wordpress/data';
-import { createRoot, StrictMode, useEffect } from '@wordpress/element';
+import { useDispatch, useSelect } from '@wordpress/data';
+import {
+	createRoot,
+	StrictMode,
+	useEffect,
+	useState,
+} from '@wordpress/element';
 import { privateApis as routerPrivateApis } from '@wordpress/router';
 import type { RouterPrivateApis } from '@wordpress/router';
 import {
@@ -8,6 +13,7 @@ import {
 	store as commandsStore,
 } from '@wordpress/commands';
 import { useAdminNavigationCommands } from './admin-navigation-commands';
+import { prepareCommandIndex, useCommandIndex } from './command-index';
 import { useContentCommands } from './content-commands';
 import { useSiteEditorNavigationCommands } from './site-editor-navigation-commands';
 import { markSettingsFromAddress } from './mark-field';
@@ -22,7 +28,11 @@ const { rememberRecent } = unlock< any >( commandsPrivateApis );
 declare global {
 	interface Window {
 		/** What someone did before the palette was there. See `wp_print_early_command_palette_script()`. */
-		wpEarlyCommandPalette?: { isWanted: boolean; stop: () => void };
+		wpEarlyCommandPalette?: {
+			isWanted: boolean;
+			text: string;
+			stop: () => void;
+		};
 	}
 }
 
@@ -34,25 +44,42 @@ function getRecentsKey( settings: CommandPaletteSettings ) {
 		: undefined;
 }
 
-/** Opens the palette when someone wanted it before it was there. It has to be after the palette. */
-function EarlyOpener() {
+/**
+ * Opens the palette when someone wanted it before it was there. It has to be after the palette.
+ *
+ * @param props
+ * @param props.onText Gets what they typed since then.
+ */
+function EarlyOpener( { onText }: { onText: ( text: string ) => void } ) {
 	const { open } = useDispatch( commandsStore );
 	useEffect( () => {
 		const early = window.wpEarlyCommandPalette;
 		early?.stop();
 		if ( early?.isWanted ) {
 			early.isWanted = false;
+			onText( early.text );
 			void open();
 		}
-	}, [ open ] );
+	}, [ open, onText ] );
 	return null;
 }
 
 // Register core commands and render the Command Palette.
 function CommandPalette( { settings }: { settings: CommandPaletteSettings } ) {
-	const { commands, create, is_network_admin: isNetworkAdmin } = settings;
+	const { create, is_network_admin: isNetworkAdmin } = settings;
 	const recentsKey = getRecentsKey( settings );
-	useAdminNavigationCommands( commands, settings.icons );
+	const isOpen = useSelect(
+		( select ) => select( commandsStore ).isOpen(),
+		[]
+	);
+	const index = useCommandIndex( isOpen );
+	const [ earlyText, setEarlyText ] = useState( '' );
+	// Only the first time.
+	useEffect(
+		() => ( isOpen ? () => setEarlyText( '' ) : undefined ),
+		[ isOpen ]
+	);
+	useAdminNavigationCommands();
 	useContentCommands( { recentsKey, create, isDisabled: isNetworkAdmin } );
 	useSiteEditorNavigationCommands( isNetworkAdmin, true );
 	return (
@@ -60,8 +87,10 @@ function CommandPalette( { settings }: { settings: CommandPaletteSettings } ) {
 			<CommandMenu
 				recentsKey={ recentsKey }
 				current={ settings.current?.name }
+				isWaiting={ ! index }
+				initialSearch={ earlyText }
 			/>
-			<EarlyOpener />
+			<EarlyOpener onText={ setEarlyText } />
 		</RouterProvider>
 	);
 }
@@ -77,6 +106,9 @@ export function initializeCommandPalette( settings: CommandPaletteSettings ) {
 	const recentsKey = getRecentsKey( settings );
 	if ( settings.current && recentsKey ) {
 		rememberRecent( recentsKey, settings.current );
+	}
+	if ( settings.index ) {
+		prepareCommandIndex( settings.index );
 	}
 	if ( ! root ) {
 		markSettingsFromAddress();

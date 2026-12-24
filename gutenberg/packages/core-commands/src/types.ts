@@ -40,13 +40,21 @@ export interface ContentItem {
 }
 
 /**
+ * What the server sends for the palette. See `wp_send_command_index()` in PHP.
+ */
+export interface CommandIndex {
+	/** Everything in the admin that has an address. */
+	commands: IndexItem[];
+	/** The icons of the menus: the markup of an SVG, a class of Dashicons, or an address. */
+	icons: Record< string, string >;
+}
+
+/**
  * Command palette settings.
  */
 export interface CommandPaletteSettings {
-	/** Everything in the admin that has an address. */
-	commands?: IndexItem[] | null;
-	/** The icons of the menus: the markup of an SVG, a class of Dashicons, or an address. */
-	icons?: Record< string, string >;
+	/** Where the index is. The browser keeps it until the version is another one. */
+	index?: { url: string; version: string };
 	/** What the user can add with the text that finds nothing, such as "Add Page". */
 	create?: { label: string; url: string }[];
 	/** What the current screen edits. */

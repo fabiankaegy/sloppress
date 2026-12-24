@@ -8,6 +8,13 @@ export interface CommandMenuProps {
 	recentsKey?: string;
 	/** The name of what is open now, which the palette does not have to offer. */
 	current?: string;
+	/**
+	 * Whether most of the commands are still on their way. Until then, the palette takes text but
+	 * shows nothing, so that no row has to move.
+	 */
+	isWaiting?: boolean;
+	/** The text that it opens with. */
+	initialSearch?: string;
 }
 
 export interface CommandItemProps {
