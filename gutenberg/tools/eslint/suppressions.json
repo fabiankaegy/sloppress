@@ -1113,10 +1113,7 @@
 	},
 	"packages/commands/src/components/command-menu.tsx": {
 		"@wordpress/use-recommended-components": {
-			"count": 1
-		},
-		"react-hooks/refs": {
-			"count": 1
+			"count": 2
 		}
 	},
 	"packages/components/src/autocomplete/autocompleter-ui.tsx": {

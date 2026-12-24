@@ -3942,6 +3942,7 @@ function wp_enqueue_command_palette_assets() {
 					'label' => $menu_label,
 					'url'   => $menu_url,
 					'name'  => $menu_slug,
+					'menu'  => $menu_slug,
 				);
 			}
 
@@ -3962,20 +3963,28 @@ function wp_enqueue_command_palette_assets() {
 					}
 					if ( $submenu_url ) {
 						$menu_commands[] = array(
-							'label' => sprintf(
+							'label'  => sprintf(
 								/* translators: 1: Menu label, 2: Submenu label. */
 								__( '%1$s > %2$s' ),
 								$menu_label,
 								$submenu_label
 							),
-							'url'   => $submenu_url,
-							'name'  => $menu_slug . '-' . $submenu_item[2],
+							'url'    => $submenu_url,
+							'name'   => $menu_slug . '-' . $submenu_item[2],
+							'parent' => $menu_label,
+							'menu'   => $menu_slug,
+							// Some plugins have all of the label in an element, for example to give it a color.
+							'title'  => '' !== $submenu_label ? $submenu_label : trim( wp_strip_all_tags( $submenu_item[0] ) ),
 						);
 					}
 				}
 			}
 		}
-		$command_palette_settings['menu_commands'] = $menu_commands;
+		$command_palette_settings['commands'] = wp_get_command_index( $menu_commands );
+		$command_palette_settings['icons']    = wp_get_menu_icons();
+		$command_palette_settings['create']   = wp_get_create_commands();
+		$command_palette_settings['current']  = wp_get_current_command_item();
+		$command_palette_settings['user']     = get_current_user_id();
 	}
 
 	wp_enqueue_script( 'wp-commands' );

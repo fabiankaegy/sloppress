@@ -20,6 +20,7 @@ import {
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { brush, plugins as pluginIcon } from '@wordpress/icons';
 import {
+	ActionCommands,
 	AdminPanel,
 	AdminScreen,
 	getItemCount,
@@ -630,6 +631,13 @@ export function ListContent( {
 						<ServerHtml html={ screen.html } />
 					</div>
 				) }
+				<ActionCommands
+					actions={ actions }
+					items={ rows.filter( ( { id } ) =>
+						selection.includes( id )
+					) }
+					getTitle={ ( { title } ) => title }
+				/>
 				{ children }
 			</div>
 		</AdminScreen>

@@ -1,0 +1,655 @@
+<?php
+/**
+ * Command palette: the index of everything in the admin that has an address.
+ *
+ * The screens come from the admin menu. The sections and settings come from the layouts of
+ * the settings screens, and from what plugins register with the Settings API. So nothing is
+ * listed a second time. What a plugin draws itself can be added with wp_register_command().
+ *
+ * The posts, files and users of the site are not in here, because they can be many.
+ * WP_REST_Admin_Search_Controller searches them.
+ *
+ * @package WordPress
+ * @subpackage Administration
+ * @since 7.3.0
+ */
+
+/** The name of the option with the screens on which the settings of plugins show. */
+const WP_SETTINGS_SCREENS_OPTION = 'wp_settings_screens';
+
+/**
+ * Adds something to the command palette that opens an address.
+ *
+ * Call it on `admin_menu` or `admin_init`. The screens in the admin menu, and the fields from
+ * the Settings API, are in the palette already. For what runs JavaScript instead, there is
+ * `useCommand()` in `@wordpress/commands`.
+ *
+ *     wp_register_command( 'my-plugin/export', array(
+ *         'label' => __( 'Export orders' ),
+ *         'url'   => admin_url( 'admin.php?page=my-plugin&tab=export' ),
+ *     ) );
+ *
+ * @since 7.3.0
+ *
+ * @global array[] $wp_admin_commands The registered commands, keyed by name.
+ *
+ * @param string $name The name, with the prefix of the plugin. Registering it again replaces it.
+ * @param array  $args {
+ *     The command.
+ *
+ *     @type string   $label      What it opens.
+ *     @type string   $url        The address. `#setting=name` at the end marks the control with this
+ *                                name or ID on the screen.
+ *     @type string   $path       Optional. Where it is, such as "My Plugin › Tools".
+ *     @type string[] $keywords   Optional. Other words that people search for.
+ *     @type string   $capability Optional. Who gets it. Default 'manage_options'.
+ * }
+ */
+function wp_register_command( $name, $args ) {
+	global $wp_admin_commands;
+
+	if ( empty( $args['label'] ) || empty( $args['url'] ) ) {
+		_doing_it_wrong( __FUNCTION__, __( 'A command needs a label and a URL.' ), '7.3.0' );
+		return;
+	}
+	$wp_admin_commands[ $name ] = $args + array(
+		'path'       => '',
+		'keywords'   => array(),
+		'capability' => 'manage_options',
+	);
+}
+
+/**
+ * Returns what the command palette can open, for the current user.
+ *
+ * @since 7.3.0
+ *
+ * @param array[] $screens The screens of the admin menu. See wp_enqueue_command_palette_assets().
+ * @return array[] {
+ *     The items, in the order of the admin menu.
+ *
+ *     @type string $name     A name that stays the same.
+ *     @type string $label    What it is called.
+ *     @type string $url      The address.
+ *     @type string $type     Either `screen`, `section`, `setting` or `command`.
+ *     @type string $path     Optional. Where it is.
+ *     @type string $menu     Optional. The slug of its menu, for the icon. See wp_get_menu_icons().
+ *     @type string $keywords Optional. Other words that find it.
+ *     @type string $about    Optional. A sentence whose words find it, after everything else.
+ * }
+ */
+function wp_get_command_index( $screens ) {
+	// These menus have several screens that are equally important, so the first one keeps its own name.
+	$own_names = is_network_admin() ? array() : array( 'themes.php', 'options-general.php' );
+	$items     = array();
+	foreach ( $screens as $screen ) {
+		$is_child = isset( $screen['parent'] );
+		$label    = $is_child ? $screen['title'] : $screen['label'];
+		$other    = '';
+		if ( '' === $label ) {
+			continue;
+		}
+		$url = $screen['url'];
+		if ( $is_child ) {
+			// The first screen of a menu has the address of the menu itself. "Posts" says enough about "All Posts".
+			if ( isset( $items[ $url ] ) && ! in_array( $screen['menu'], $own_names, true ) ) {
+				$other = $label;
+				$label = $screen['parent'];
+			}
+			unset( $items[ $url ] );
+		}
+		$items[ $url ] = array_filter(
+			array(
+				'name'  => $screen['name'],
+				'label' => $label,
+				'url'   => $url,
+				'type'  => 'screen',
+				'path'  => $is_child && $screen['parent'] !== $label ? $screen['parent'] : '',
+				'menu'  => $screen['menu'],
+				'other' => $other,
+			)
+		);
+	}
+
+	$index = array();
+	foreach ( $items as $url => $item ) {
+		$file  = str_contains( $url, '?' ) ? '' : basename( $url );
+		$words = array_filter( array( $item['other'] ?? '', wp_get_screen_words( strtok( basename( $url ), '?' ) ) ) );
+		unset( $item['other'] );
+		$index[] = $item + ( $words ? array( 'keywords' => implode( ', ', $words ) ) : array() );
+		$slug    = $file ? $file : ( wp_parse_args( wp_parse_url( $url, PHP_URL_QUERY ) )['page'] ?? '' );
+		if ( $slug ) {
+			try {
+				array_push( $index, ...wp_get_layout_commands( $file, $item ), ...wp_get_registered_setting_commands( $slug, $item ) );
+			} catch ( Throwable $error ) {
+				// Most likely, the code of a plugin. The index is on every screen, and none of them may break.
+				error_log( "The command palette can not read the settings of $slug. $error" );
+			}
+		}
+	}
+
+	if ( wp_is_block_theme() && ! is_network_admin() && current_user_can( 'edit_theme_options' ) ) {
+		$index[] = array(
+			'name'  => 'core/edit-site/open-template-parts',
+			'label' => __( 'Template Parts' ),
+			'url'   => admin_url( 'site-editor.php?p=%2Fpattern&postType=wp_template_part&categoryId=all-parts' ),
+			'type'  => 'command',
+			'path'  => __( 'Editor' ),
+			'menu'  => 'themes.php',
+		);
+	}
+	foreach ( $GLOBALS['wp_admin_commands'] ?? array() as $name => $command ) {
+		if ( current_user_can( $command['capability'] ) ) {
+			$index[] = array_filter(
+				array(
+					'name'     => $name,
+					'label'    => $command['label'],
+					'url'      => $command['url'],
+					'type'     => 'command',
+					'path'     => $command['path'],
+					'keywords' => implode( ', ', (array) $command['keywords'] ),
+				)
+			);
+		}
+	}
+	return $index;
+}
+
+/**
+ * Returns what the user can add with a text that finds nothing.
+ *
+ * @since 7.3.0
+ *
+ * @return array[] The labels, such as "Add Page", and the addresses.
+ */
+function wp_get_create_commands() {
+	$commands = array();
+	foreach ( is_network_admin() ? array() : array( 'page', 'post' ) as $name ) {
+		$type = get_post_type_object( $name );
+		if ( $type && $type->show_ui && current_user_can( $type->cap->create_posts ) ) {
+			$commands[] = array(
+				'label' => $type->labels->add_new_item,
+				'url'   => admin_url( 'post-new.php?post_type=' . $name ),
+			);
+		}
+	}
+	return $commands;
+}
+
+/**
+ * Returns what the current screen edits, so that the command palette can offer it again.
+ *
+ * @since 7.3.0
+ *
+ * @global string $pagenow The file of the screen.
+ *
+ * @return array|null The item, or null for other screens. See WP_REST_Admin_Search_Controller::get_item_schema().
+ */
+function wp_get_current_command_item() {
+	global $pagenow;
+
+	// phpcs:disable WordPress.Security.NonceVerification -- It only reads which item is open.
+	switch ( $pagenow ) {
+		case 'post.php':
+			$post = get_post();
+			return $post && 'auto-draft' !== $post->post_status ? WP_REST_Admin_Search_Controller::prepare_post( $post ) : null;
+		case 'term.php':
+			$term = get_term( absint( $_REQUEST['tag_ID'] ?? 0 ) );
+			return $term instanceof WP_Term ? WP_REST_Admin_Search_Controller::prepare_term( $term ) : null;
+		case 'user-edit.php':
+			$user = get_userdata( absint( $_REQUEST['user_id'] ?? 0 ) );
+			return $user ? WP_REST_Admin_Search_Controller::prepare_user( $user ) : null;
+	}
+	// phpcs:enable
+	return null;
+}
+
+/**
+ * Returns the sections and settings of a screen of WordPress, from the layout of its form.
+ *
+ * @since 7.3.0
+ *
+ * @see wp_get_admin_app_form_layout()
+ *
+ * @param string $file   The name of the file, such as `options-general.php`.
+ * @param array  $screen The item of the screen. See wp_get_command_index().
+ * @return array[] The items.
+ */
+function wp_get_layout_commands( $file, $screen ) {
+	if ( 'profile.php' === $file ) {
+		$layout = wp_admin_app_get_user_form_layout( true );
+	} elseif ( 'settings.php' === $file || str_starts_with( $file, 'options-' ) ) {
+		$layout = wp_get_admin_app_form_layout( wp_admin_app_get_file_path( $file ) );
+	}
+	if ( empty( $layout['sections'] ) ) {
+		return array();
+	}
+
+	$items = array();
+	$words = wp_get_setting_words();
+	$path  = wp_get_command_path( $screen );
+	foreach ( $layout['sections'] as $section ) {
+		$fields = array();
+		foreach ( wp_flatten_layout_fields( $section['fields'] ) as $name ) {
+			$field = ( $words[ $name ] ?? array() ) + ( $layout['fields'][ $name ] ?? array() );
+			if ( empty( $field['label'] ) || ! ( $field['is_available'] ?? true ) ) {
+				continue;
+			}
+			$fields[] = array_filter(
+				array(
+					'name'     => "$file#$name",
+					'label'    => $field['label'],
+					'url'      => "$file#setting=$name",
+					'type'     => 'setting',
+					'path'     => $path,
+					'keywords' => $field['keywords'] ?? '',
+					'about'    => html_entity_decode( "{$section['title']}. " . ( $field['description'] ?? '' ), ENT_QUOTES, 'UTF-8' ),
+				)
+			);
+		}
+		// A section with the name of its only setting would be the same result twice.
+		if ( $fields && ! in_array( $section['title'], array_column( $fields, 'label' ), true ) ) {
+			$items[] = array(
+				'name'  => "$file#{$section['id']}",
+				'label' => $section['title'],
+				'url'   => "$file#setting=admin-app-section-{$section['id']}",
+				'type'  => 'section',
+				'path'  => $path,
+				'about' => html_entity_decode( $section['description'], ENT_QUOTES, 'UTF-8' ),
+			);
+		}
+		array_push( $items, ...$fields );
+	}
+	return $items;
+}
+
+/**
+ * Returns where the settings of a screen are, such as "Settings › General".
+ *
+ * @since 7.3.0
+ *
+ * @param array $screen The item of the screen. See wp_get_command_index().
+ * @return string The path.
+ */
+function wp_get_command_path( $screen ) {
+	return implode( ' › ', array_filter( array( $screen['path'] ?? '', $screen['label'] ) ) );
+}
+
+/**
+ * Returns the names of the fields in a section, without the pairs that show next to each other.
+ *
+ * @since 7.3.0
+ *
+ * @param array $fields The fields. See wp_get_admin_app_form_layout().
+ * @return string[] The names.
+ */
+function wp_flatten_layout_fields( $fields ) {
+	return array_merge( ...array_map( static fn ( $names ) => (array) $names, $fields ) );
+}
+
+/**
+ * Returns the sections and settings that plugins registered for a screen with the Settings API.
+ *
+ * @since 7.3.0
+ *
+ * @see add_settings_section()
+ *
+ * @global array[] $wp_settings_sections The sections, keyed by the name of the settings page.
+ * @global array[] $wp_settings_fields   The fields, keyed by the name of the page and the section.
+ *
+ * @param string $slug   The file of the screen, or its slug in the admin menu.
+ * @param array  $screen The item of the screen. See wp_get_command_index().
+ * @return array[] The items.
+ */
+function wp_get_registered_setting_commands( $slug, $screen ) {
+	global $wp_settings_sections, $wp_settings_fields;
+
+	// The settings page of `options-general.php` is `general`. A plugin can have another name than its screen.
+	$pages  = array( preg_replace( '/^options-(.+)\.php$/', '$1', $slug ) );
+	$pages  = array_merge( $pages, array_keys( get_option( WP_SETTINGS_SCREENS_OPTION, array() ), $slug, true ) );
+	$items  = array();
+	$titles = array();
+	foreach ( $pages as $page ) {
+		foreach ( $wp_settings_sections[ $page ] ?? array() as $section ) {
+			$titles[ $section['id'] ] = trim( wp_strip_all_tags( (string) $section['title'] ) );
+		}
+		foreach ( $wp_settings_fields[ $page ] ?? array() as $section => $fields ) {
+			foreach ( $fields as $field ) {
+				$label = trim( wp_strip_all_tags( (string) $field['title'] ) );
+				if ( '' === $label ) {
+					continue;
+				}
+				$target  = $field['args']['label_for'] ?? $field['id'];
+				$items[] = array(
+					'name'  => "$slug#$target",
+					'label' => html_entity_decode( $label, ENT_QUOTES, 'UTF-8' ),
+					'url'   => "{$screen['url']}#setting=" . rawurlencode( $target ),
+					'type'  => 'setting',
+					'path'  => wp_get_command_path( $screen ),
+					'about' => html_entity_decode( $titles[ $section ] ?? '', ENT_QUOTES, 'UTF-8' ),
+				);
+			}
+		}
+	}
+	return $items;
+}
+
+/**
+ * Remembers on which screen the settings of a plugin show.
+ *
+ * A field of the Settings API has a name for its page, which is not always the one of the screen. Only
+ * do_settings_sections() knows both, so the palette has these settings after the screen was open once.
+ *
+ * @since 7.3.0
+ *
+ * @global string $plugin_page The slug of the screen.
+ *
+ * @param string $page The name of the page in the Settings API.
+ */
+function wp_remember_settings_screen( $page ) {
+	global $plugin_page;
+
+	if ( ! $plugin_page || $page === $plugin_page || ! did_action( 'admin_head' ) ) {
+		return;
+	}
+	$screens = get_option( WP_SETTINGS_SCREENS_OPTION, array() );
+	if ( ( $screens[ $page ] ?? '' ) !== $plugin_page ) {
+		$screens[ $page ] = $plugin_page;
+		update_option( WP_SETTINGS_SCREENS_OPTION, $screens, false );
+	}
+}
+
+/**
+ * Returns the icons of the admin menu, so that the command palette has the same ones.
+ *
+ * @since 7.3.0
+ *
+ * @see _wp_menu_output()
+ *
+ * @global array $menu The admin menu.
+ *
+ * @return string[] The icons, keyed by the slug of the menu. An icon is the markup of an SVG, a class of
+ *                  Dashicons, or an address.
+ */
+function wp_get_menu_icons() {
+	global $menu;
+
+	$icons = array();
+	foreach ( $menu as $item ) {
+		$icon = $item[6] ?? '';
+		$name = WP_Icons_Registry::get_instance()->get_admin_icon_name_for_dashicon( $icon ) ?? $icon;
+		if ( wp_is_valid_icon_name( $name ) ) {
+			$icon = wp_get_icon( $name );
+		}
+		if ( ! empty( $icon ) && ! in_array( $icon, array( 'none', 'div' ), true ) ) {
+			$icons[ $item[2] ] = $icon;
+		}
+	}
+	return $icons;
+}
+
+/**
+ * Returns other words that people use for a screen of WordPress.
+ *
+ * @since 7.3.0
+ *
+ * @param string $file The file of the screen.
+ * @return string The words, with commas between them. An empty string for a screen that needs none.
+ */
+function wp_get_screen_words( $file ) {
+	$words = array(
+		'index.php'                => __( 'start, overview' ),
+		'update-core.php'          => __( 'upgrade, version' ),
+		'post-new.php'             => __( 'new, create, write' ),
+		'upload.php'               => __( 'images, photos, files, videos' ),
+		'media-new.php'            => __( 'upload, new, images, photos, files' ),
+		'edit-comments.php'        => __( 'spam, moderation, replies' ),
+		'themes.php'               => __( 'design, change theme' ),
+		'site-editor.php'          => __( 'site editor, design, header, footer, colors, fonts' ),
+		'widgets.php'              => __( 'sidebar, footer' ),
+		'nav-menus.php'            => __( 'navigation, links' ),
+		'customize.php'            => __( 'design, colors, fonts' ),
+		'plugins.php'              => __( 'extensions, turn off, deactivate' ),
+		'plugin-install.php'       => __( 'new, install, upload, extensions' ),
+		'theme-install.php'        => __( 'new, install, upload' ),
+		'users.php'                => __( 'people, accounts, roles, team' ),
+		'user-new.php'             => __( 'new, create, invite, people, account' ),
+		'profile.php'              => __( 'my account, my name, my email' ),
+		'import.php'               => __( 'move, migrate' ),
+		'export.php'               => __( 'backup, download, move, migrate' ),
+		'site-health.php'          => __( 'status, PHP version, server, debug, problems' ),
+		'erase-personal-data.php'  => __( 'GDPR, delete' ),
+		'export-personal-data.php' => __( 'GDPR, download' ),
+		'options-permalink.php'    => __( 'URL, slug' ),
+		'options-discussion.php'   => __( 'comments' ),
+		'options-reading.php'      => __( 'homepage' ),
+	);
+	return $words[ $file ] ?? '';
+}
+
+/**
+ * Returns the words for the settings of WordPress, where the layout of the screen is not enough.
+ *
+ * A setting needs a `label` here when its form has the only one, or when that one says too little
+ * without the rest of the screen. `keywords` are the words that people use for it. A setting with
+ * `is_available` set to false is not on the screen of this site.
+ *
+ * @since 7.3.0
+ *
+ * @return array[] The words, keyed by the name of the field.
+ */
+function wp_get_setting_words() {
+	$is_single = ! is_multisite();
+	/** This filter is documented in wp-admin/options.php */
+	$has_email = $is_single && apply_filters( 'enable_post_by_email_configuration', true );
+	/** This filter is documented in wp-admin/options.php */
+	$has_services = $is_single && '1' === get_option( 'blog_public' ) && apply_filters( 'enable_update_services_configuration', true );
+	$is_old       = get_site_option( 'initial_db_version' ) < 32453;
+	$has_folder   = $is_single && ( get_option( 'upload_url_path' ) || ! in_array( get_option( 'upload_path' ), array( 'wp-content/uploads', '' ), true ) );
+
+	return array(
+		// General.
+		'blogname'                      => array( 'keywords' => __( 'name of the site' ) ),
+		'blogdescription'               => array(
+			'label'    => __( 'Tagline' ),
+			'keywords' => __( 'site description, slogan, subtitle' ),
+		),
+		'site-logo-section'             => array( 'is_available' => current_theme_supports( 'custom-logo' ) || wp_is_block_theme() ),
+		'site-icon-section'             => array( 'keywords' => __( 'favicon, browser tab, app icon' ) ),
+		'siteurl'                       => array(
+			'keywords'     => __( 'URL, domain' ),
+			'is_available' => $is_single,
+		),
+		'home'                          => array(
+			'keywords'     => __( 'URL, domain' ),
+			'is_available' => $is_single,
+		),
+		'new_admin_email'               => array( 'keywords' => __( 'admin email, notifications' ) ),
+		'users_can_register'            => array(
+			'label'        => __( 'Anyone can register' ),
+			'keywords'     => __( 'registration, sign up, membership, new accounts' ),
+			'is_available' => $is_single,
+		),
+		'default_role'                  => array(
+			'keywords'     => __( 'default role' ),
+			'is_available' => $is_single,
+		),
+		'WPLANG'                        => array( 'keywords' => __( 'locale, translation' ) ),
+		'timezone_string'               => array(
+			'label'    => __( 'Timezone' ),
+			'keywords' => __( 'time zone, UTC, local time, clock' ),
+		),
+		'start_of_week'                 => array( 'keywords' => __( 'first day of the week, calendar' ) ),
+		'date_format'                   => array( 'label' => __( 'Date Format' ) ),
+		'time_format'                   => array(
+			'label'    => __( 'Time Format' ),
+			'keywords' => __( '24 hours, am, pm' ),
+		),
+
+		// Writing.
+		'default_link_category'         => array( 'is_available' => (bool) get_option( 'link_manager_enabled' ) ),
+		'use_smilies'                   => array( 'is_available' => $is_old ),
+		'use_balanceTags'               => array( 'is_available' => $is_old ),
+		'mailserver_url'                => array( 'is_available' => $has_email ),
+		'mailserver_port'               => array(
+			'label'        => __( 'Port of the mail server' ),
+			'is_available' => $has_email,
+		),
+		'mailserver_login'              => array(
+			'label'        => __( 'Login name for the mail server' ),
+			'is_available' => $has_email,
+		),
+		'mailserver-pass-wrap'          => array(
+			'label'        => __( 'Password for the mail server' ),
+			'is_available' => $has_email,
+		),
+		'default_email_category'        => array( 'is_available' => $has_email ),
+		'ping_sites'                    => array( 'is_available' => $has_services ),
+
+		// Reading.
+		'show_on_front'                 => array(
+			'label'    => __( 'Your homepage displays' ),
+			'keywords' => __( 'front page, home page, static page, latest posts' ),
+		),
+		'page_on_front'                 => array( 'keywords' => __( 'front page, home page' ) ),
+		'page_for_posts'                => array( 'keywords' => __( 'blog page' ) ),
+		'posts_per_page'                => array( 'keywords' => __( 'posts per page, number of posts' ) ),
+		'posts_per_rss'                 => array( 'keywords' => __( 'RSS' ) ),
+		'rss_use_excerpt'               => array(
+			'label'    => __( 'For each post in a feed, include' ),
+			'keywords' => __( 'RSS, full text, excerpt' ),
+		),
+		'blog_public'                   => array(
+			'label'    => __( 'Search engine visibility' ),
+			'keywords' => __( 'Google, SEO, noindex, robots, hide the site' ),
+		),
+
+		// Discussion.
+		'default_comment_status'        => array( 'keywords' => __( 'turn off comments, disable comments' ) ),
+		'comments_notify'               => array( 'label' => __( 'Email me when anyone posts a comment' ) ),
+		'moderation_notify'             => array( 'label' => __( 'Email me when a comment is held for moderation' ) ),
+		'wp_notes_notify'               => array( 'label' => __( 'Email me when anyone posts a note' ) ),
+		'default_comments_page'         => array( 'label' => __( 'Page of comments to show first' ) ),
+		'thread_comments'               => array( 'keywords' => __( 'threaded, nested comments' ) ),
+		'moderation_keys'               => array( 'keywords' => __( 'spam, blocked words, moderation' ) ),
+		'disallowed_keys'               => array( 'keywords' => __( 'spam, blocked words, blocklist' ) ),
+		'show_avatars'                  => array( 'keywords' => __( 'Gravatar, profile pictures' ) ),
+		'avatar_rating'                 => array( 'label' => __( 'Maximum rating of avatars' ) ),
+		'avatar_default'                => array( 'keywords' => __( 'Gravatar, profile picture' ) ),
+
+		// Media.
+		'thumbnail_size_w'              => array( 'keywords' => __( 'image size' ) ),
+		'medium_size_w'                 => array( 'keywords' => __( 'image size' ) ),
+		'large_size_w'                  => array( 'keywords' => __( 'image size' ) ),
+		'upload_path'                   => array(
+			'label'        => __( 'Store uploads in this folder' ),
+			'is_available' => $has_folder,
+		),
+		'upload_url_path'               => array(
+			'label'        => __( 'Full URL path to files' ),
+			'is_available' => $has_folder,
+		),
+		'uploads_use_yearmonth_folders' => array( 'is_available' => $is_single ),
+
+		// Permalinks.
+		'selection'                     => array(
+			'label'    => __( 'Permalink structure' ),
+			'keywords' => __( 'URL, slug, pretty links, address of posts' ),
+		),
+		'permalink_structure'           => array( 'label' => __( 'Custom permalink structure' ) ),
+		'category_base'                 => array(
+			'label'    => __( 'Category base' ),
+			'keywords' => __( 'URL, permalink' ),
+		),
+		'tag_base'                      => array(
+			'label'    => __( 'Tag base' ),
+			'keywords' => __( 'URL, permalink' ),
+		),
+
+		// Privacy.
+		'page_for_privacy_policy'       => array(
+			'label'    => __( 'Privacy policy page' ),
+			'keywords' => __( 'GDPR, personal data' ),
+		),
+
+		// Profile.
+		'user_login'                    => array( 'label' => __( 'Username' ) ),
+		'first_name'                    => array( 'label' => __( 'First Name' ) ),
+		'last_name'                     => array( 'label' => __( 'Last Name' ) ),
+		'nickname'                      => array( 'label' => __( 'Nickname' ) ),
+		'display_name'                  => array( 'keywords' => __( 'name of the author' ) ),
+		'email'                         => array( 'label' => __( 'Your email' ) ),
+		'url'                           => array( 'label' => __( 'Your website' ) ),
+		'user-profile-picture'          => array(
+			'label'    => __( 'Profile Picture' ),
+			'keywords' => __( 'avatar, Gravatar, photo' ),
+		),
+		'description'                   => array( 'keywords' => __( 'bio' ) ),
+		'locale'                        => array(
+			'label'        => __( 'Language of your admin' ),
+			'keywords'     => __( 'locale, translation' ),
+			'is_available' => (bool) get_available_languages(),
+		),
+		'user-admin-color-wrap'         => array(
+			'label'    => __( 'Administration Color Scheme' ),
+			'keywords' => __( 'dark mode, theme, colors' ),
+		),
+		'syntax_highlighting'           => array( 'label' => __( 'Syntax Highlighting' ) ),
+		'admin_bar_front'               => array( 'keywords' => __( 'admin bar' ) ),
+		'user-pass1-wrap'               => array(
+			'label'    => __( 'New Password' ),
+			'keywords' => __( 'change password' ),
+		),
+		'user-sessions-wrap'            => array(
+			'label'    => __( 'Sessions' ),
+			'keywords' => __( 'log out everywhere, devices' ),
+		),
+
+		// Network.
+		'registration'                  => array(
+			'label'    => __( 'Allow new registrations' ),
+			'keywords' => __( 'sign up, membership, new sites' ),
+		),
+		'upload_filetypes'              => array(
+			'label'    => __( 'Upload file types' ),
+			'keywords' => __( 'extensions' ),
+		),
+	);
+}
+
+/**
+ * Prints a script that remembers that someone wants the command palette before it is there.
+ *
+ * The palette needs scripts from the end of the page. Without this, its shortcut would do nothing
+ * for someone who already sees the page, and its buttons in the toolbar and in the menu would cause
+ * an error.
+ *
+ * @since 7.3.0
+ */
+function wp_print_early_command_palette_script() {
+	if ( ! wp_script_is( 'wp-core-commands', 'enqueued' ) ) {
+		return;
+	}
+	$script = <<<'JS'
+		( () => {
+			const isApple = /Mac|iP(hone|ad)/.test( navigator.platform );
+			const listener = ( event ) => {
+				const isIt = event.type === 'click'
+					? event.target.closest( '#wp-admin-bar-command-palette, #menu-search' )
+					: event.key?.toLowerCase() === 'k' && ( isApple ? event.metaKey : event.ctrlKey ) && ! event.shiftKey && ! event.altKey;
+				if ( isIt ) {
+					event.preventDefault();
+					event.stopPropagation();
+					early.isWanted = true;
+				}
+			};
+			const types = [ 'keydown', 'click' ];
+			const early = window.wpEarlyCommandPalette = {
+				isWanted: false,
+				stop: () => types.forEach( ( type ) => document.removeEventListener( type, listener, true ) ),
+			};
+			types.forEach( ( type ) => document.addEventListener( type, listener, true ) );
+		} )();
+	JS;
+	wp_print_inline_script_tag( $script, array( 'id' => 'wp-early-command-palette' ) );
+}

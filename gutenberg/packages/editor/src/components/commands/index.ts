@@ -547,11 +547,15 @@ const getManipulateDocumentCommands = () =>
 		const { revertTemplate } = unlock( useDispatch( editorStore ) );
 
 		if (
-			! hasResolved ||
 			! [ TEMPLATE_PART_POST_TYPE, TEMPLATE_POST_TYPE ].includes(
 				postType!
 			)
 		) {
+			// Otherwise, the palette would wait for this in the editor of a post.
+			return { isLoading: false, commands: [] };
+		}
+
+		if ( ! hasResolved ) {
 			return { isLoading: true, commands: [] };
 		}
 

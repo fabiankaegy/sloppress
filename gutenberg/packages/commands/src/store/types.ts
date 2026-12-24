@@ -41,9 +41,33 @@ export interface CommandConfig {
 	 */
 	icon?: JSX.Element;
 	/**
-	 * Command callback.
+	 * Command callback. Optional for a command with a `url`.
 	 */
-	callback: ( options: { close: () => void } ) => void;
+	callback?: ( options: { close: () => void } ) => void;
+	/**
+	 * The address that the command opens. People can open it in a new tab too.
+	 * With a `callback`, only a new tab uses it.
+	 */
+	url?: string;
+	/**
+	 * Where it is, such as "Settings › General". It shows next to the label.
+	 */
+	path?: string;
+	/**
+	 * What it is, such as "Page". It shows at the end of the row.
+	 */
+	kind?: string;
+	/**
+	 * Address of a small image to show in place of the icon.
+	 */
+	image?: string;
+	/**
+	 * A sentence about it. Its words find the command, after everything else.
+	 */
+	about?: string;
+
+	/** Whether it only shows when nothing else matches, such as to add what someone looked for. */
+	isFallback?: boolean;
 	/**
 	 * Whether to disable the command.
 	 */

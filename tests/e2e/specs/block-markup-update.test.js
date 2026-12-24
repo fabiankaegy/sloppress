@@ -81,5 +81,8 @@ test.describe( 'Block markup updates on the server', () => {
 		);
 		expect( actual.length ).toBeGreaterThan( files.length / 2 );
 		expect( actual ).toEqual( expected );
+
+		// A list of pages would render all of these blocks. Without `_fields`, this does it too.
+		await requestUtils.rest( { method: 'DELETE', path: `/wp/v2/pages/${ id }`, params: { force: true, _fields: 'deleted' } } );
 	} );
 } );

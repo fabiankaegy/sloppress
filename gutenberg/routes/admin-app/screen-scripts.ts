@@ -42,7 +42,8 @@ export const GLOBALS_SCRIPT =
 	/^\s*Object\.assign\(\s*window,\s*(\{.*"pagenow".*\})\s*\);/;
 
 /** The scripts that only matter to a page load, or that the app handles. */
-const HANDLED_ID = /^(utils-js-extra|wp-react-.*|wp-admin-app-.*)$/;
+const HANDLED_ID =
+	/^(utils-js-extra|wp-core-commands-js-after|wp-react-.*|wp-admin-app-.*)$/;
 
 /**
  * The same for those without an ID: the one that keeps early clicks for React, the one
@@ -300,7 +301,7 @@ export async function preloadScripts( { before, after }: ScreenScripts ) {
 }
 
 // A script that was parsed does not run, but its copy does.
-function copyScript( script: HTMLScriptElement ) {
+export function copyScript( script: HTMLScriptElement ) {
 	const copy = document.createElement( 'script' );
 	for ( const { name, value } of Array.from( script.attributes ) ) {
 		copy.setAttribute( name, value );
