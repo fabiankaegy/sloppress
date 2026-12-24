@@ -38,7 +38,7 @@ body.js:has(.admin-app) #wpfooter {
 }
 
 /*
- * What scripts of plugins add outside of the app, such as the bar of WooCommerce, is above it. The
+ * What scripts of plugins add outside of the app, such as a bar, is above it. The
  * height of that is `--wp-admin-app-top`. See `wp_admin_app_print_layout_script()`.
  */
 body.js:has(.admin-app) #wp-admin-app-place {
