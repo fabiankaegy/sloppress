@@ -460,6 +460,15 @@ test.describe(
 			} );
 			const classicPage = await context.newPage();
 			await classicPage.goto( '/wp-admin/update-core.php' );
+			// The same happens for a click before React is there.
+			const hide = section( classicPage, /^WordPress/ ).getByRole(
+				'button',
+				{ name: 'Hide this update' }
+			);
+			await hide.click();
+			await expect( classicPage ).toHaveURL( /action=upgrade-core/ );
+			await expect( section( classicPage, /^Plugins/ ) ).toBeVisible();
+			await expect( hide ).toHaveCount( 0 );
 			const form = classicPage.locator(
 				'form[name="upgrade-plugins"]'
 			);
