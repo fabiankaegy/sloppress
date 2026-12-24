@@ -15,6 +15,10 @@ import type {
 
 let uniqueId = 0;
 
+/** Lets the toolbar show the notices that the site keeps now. */
+const announceChange = () =>
+	document.dispatchEvent( new Event( 'wp-persistent-notices-changed' ) );
+
 /**
  * Returns an action object used in signalling that a notice is to be created.
  *
@@ -62,25 +66,39 @@ export function createNotice(
 		// The site keeps it, so it is a record and not a part of this store.
 		const { id, details, actions, isDismissible, capability, personal } =
 			options as PersistentNoticeOptions;
-		return ( { registry } ) =>
-			registry.dispatch( 'core' ).saveEntityRecord(
-				'root',
-				'notice',
-				{
-					id,
-					status,
-					content,
-					details,
-					actions: actions?.map( ( { label, url } ) => ( {
-						label,
-						url,
-					} ) ),
-					isDismissible,
-					capability,
-					personal,
-				},
-				{ throwOnError: true }
-			);
+		return async ( { registry, dispatch } ) => {
+			const links = actions?.map( ( { label, url } ) => ( {
+				label,
+				url,
+			} ) );
+			try {
+				await registry.dispatch( 'core' ).saveEntityRecord(
+					'root',
+					'notice',
+					{
+						id,
+						status,
+						content,
+						details,
+						actions: links,
+						isDismissible,
+						capability,
+						personal,
+					},
+					{ throwOnError: true }
+				);
+				announceChange();
+			} catch {
+				// Nobody should miss it because the server did not keep it.
+				dispatch(
+					createNotice( status, content, {
+						id,
+						details,
+						actions: links,
+					} )
+				);
+			}
+		};
 	}
 
 	const {
@@ -358,12 +376,15 @@ export function removeNotice(
 	context: string = DEFAULT_CONTEXT
 ): StoredNoticeThunk | Extract< ReducerAction, { type: 'REMOVE_NOTICE' } > {
 	if ( context === PERSISTENT_TYPE ) {
-		return ( { registry } ) =>
-			registry
+		return async ( { registry, dispatch } ) => {
+			dispatch( removeNotice( id ) );
+			await registry
 				.dispatch( 'core' )
 				.deleteEntityRecord( 'root', 'notice', id, undefined, {
 					throwOnError: true,
 				} );
+			announceChange();
+		};
 	}
 
 	return {

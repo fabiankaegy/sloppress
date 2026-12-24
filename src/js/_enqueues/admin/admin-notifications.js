@@ -7,7 +7,7 @@
  * @output wp-admin/js/admin-notifications.js
  */
 
-/* global ajaxurl */
+/* global ajaxurl, jQuery */
 
 ( function() {
 	const { __, _n, sprintf } = wp.i18n;
@@ -25,19 +25,51 @@
 	const getItems = ( selector = '' ) => Array.from( tray.querySelectorAll( `.wp-admin-notifications__item${ selector }` ) );
 
 	/**
+	 * Sends a request, which also arrives when a link in the tray leaves the page.
+	 *
+	 * @param {string}     action The action.
+	 * @param {string[][]} data   The names and values.
+	 * @return {Promise<Response>} The response.
+	 */
+	function request( action, data = [] ) {
+		const body = new FormData();
+		[ [ 'action', action ], [ '_ajax_nonce', tray.dataset.nonce ], ...data ].forEach( ( [ name, value ] ) => body.append( name, value ) );
+		return window.fetch( ajaxurl, { method: 'POST', body, keepalive: true } );
+	}
+
+	/**
 	 * Saves what the user did.
 	 *
 	 * @param {string[]} keys  The notifications.
 	 * @param {string}   state `seen` or `closed`.
 	 */
 	function send( keys, state ) {
-		const body = new FormData();
-		body.append( 'action', 'admin-notifications' );
-		body.append( '_ajax_nonce', tray.dataset.nonce );
-		body.append( 'state', state );
-		keys.forEach( ( key ) => body.append( 'keys[]', key ) );
-		// It also has to arrive when a link in the tray leaves the page. If it does not, they are new again.
-		window.fetch( ajaxurl, { method: 'POST', body, keepalive: true } ).catch( () => {} );
+		// If it does not arrive, they are new again.
+		request( 'admin-notifications', [ [ 'state', state ], ...keys.map( ( key ) => [ 'keys[]', key ] ) ] ).catch( () => {} );
+	}
+
+	/**
+	 * Gets the notices that WordPress keeps again, because a script created or removed one.
+	 */
+	async function refreshStored() {
+		const response = await request( 'admin-notifications-stored' );
+		const template = document.createElement( 'template' );
+		template.innerHTML = response.ok ? await response.text() : '';
+		if ( ! response.ok ) {
+			return;
+		}
+		const known = getItems( '.is-stored' ).map( ( item ) => item.dataset.key );
+		getItems( '.is-stored' ).forEach( ( item ) => item.remove() );
+		const [ problems, others ] = tray.querySelectorAll( '.wp-admin-notifications__content > ul' );
+		// The newest one is the first.
+		Array.from( template.content.children ).reverse().forEach( ( item ) => {
+			( item.matches( '.is-error' ) ? problems : others ).prepend( item );
+			if ( ! known.includes( item.dataset.key ) ) {
+				wp.a11y.speak( item.querySelector( 'strong' ).textContent );
+			}
+		} );
+		update();
+		jQuery( document ).trigger( 'wp-notice-added' );
 	}
 
 	/** Shows how many are new, and whether there is a problem. */
@@ -45,6 +77,9 @@
 		const items = getItems( '.is-new' );
 		const button = getButton();
 		tray.querySelector( '.wp-admin-notifications__empty' ).hidden = getItems().length > 0;
+		tray.querySelectorAll( 'h3' ).forEach( ( title ) => {
+			title.hidden = ! getItems( '.is-error' ).length || ! title.nextElementSibling.childElementCount;
+		} );
 		if ( ! button ) {
 			return;
 		}
@@ -147,6 +182,8 @@
 	}, true );
 
 	new MutationObserver( removeEmptyItems ).observe( tray, { childList: true, subtree: true } );
+	// From the store `core/notices`.
+	document.addEventListener( 'wp-persistent-notices-changed', refreshStored );
 	document.addEventListener( 'wp-admin-screen-shown', () => {
 		start();
 		speakProblem();

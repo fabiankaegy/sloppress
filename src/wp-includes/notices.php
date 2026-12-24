@@ -209,6 +209,10 @@ function _wp_notice_updated( $upgrader, $extra ) {
 	if ( 'core' === $type ) {
 		wp_remove_notice( 'core/update-failed/core/wordpress' );
 	}
+	// Not for translations, which are arrays and have no notice.
+	if ( 'plugin' !== $type && 'theme' !== $type ) {
+		return;
+	}
 	foreach ( (array) ( $extra[ "{$type}s" ] ?? $extra[ $type ] ?? array() ) as $file ) {
 		$name = 'plugin' === $type ? dirname( $file ) : $file;
 		wp_remove_notice( "core/update-failed/$type/" . ( '.' === $name ? basename( $file, '.php' ) : $name ) );

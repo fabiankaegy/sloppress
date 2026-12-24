@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	createNotice,
 	createSuccessNotice,
@@ -269,31 +269,70 @@ describe( 'actions', () => {
 	} );
 
 	describe( 'persistent notices', () => {
-		const saveEntityRecord = vi.fn();
-		const deleteEntityRecord = vi.fn();
-		const registry = {
-			dispatch: () => ( { saveEntityRecord, deleteEntityRecord } ),
+		const setup = ( saveEntityRecord = vi.fn() ) => {
+			const deleteEntityRecord = vi.fn();
+			const dispatch = vi.fn();
+			const onChange = vi.fn();
+			vi.stubGlobal( 'document', { dispatchEvent: onChange } );
+			const registry = {
+				dispatch: () => ( { saveEntityRecord, deleteEntityRecord } ),
+			};
+			return {
+				args: { registry, dispatch },
+				saveEntityRecord,
+				deleteEntityRecord,
+				dispatch,
+				onChange,
+			};
+		};
+		const options = {
+			type: 'persistent' as const,
+			id: 'my-plugin/key',
+			actions: [ { label: 'Add the key', url: '/key' } ],
 		};
 
-		it( 'are records of the site', () => {
-			createNotice( 'warning', 'The shop needs a key', {
-				type: 'persistent',
-				id: 'my-plugin/key',
-				actions: [ { label: 'Add the key', url: '/key' } ],
-			} )( { registry } );
+		afterEach( () => vi.unstubAllGlobals() );
+
+		it( 'are records of the site', async () => {
+			const { args, saveEntityRecord, dispatch, onChange } = setup();
+			await createNotice( 'warning', 'No key', options )( args );
 			expect( saveEntityRecord ).toHaveBeenCalledWith(
 				'root',
 				'notice',
 				expect.objectContaining( {
 					id: 'my-plugin/key',
 					status: 'warning',
-					content: 'The shop needs a key',
-					actions: [ { label: 'Add the key', url: '/key' } ],
+					content: 'No key',
+					actions: options.actions,
 				} ),
 				{ throwOnError: true }
 			);
+			expect( onChange ).toHaveBeenCalledTimes( 1 );
+			expect( dispatch ).not.toHaveBeenCalled();
+		} );
 
-			removeNotice( 'my-plugin/key', 'persistent' )( { registry } );
+		it( 'show on the page when the server does not keep them', async () => {
+			const { args, dispatch, onChange } = setup(
+				vi.fn().mockRejectedValue( new Error( 'offline' ) )
+			);
+			await createNotice( 'warning', 'No key', options )( args );
+			expect( onChange ).not.toHaveBeenCalled();
+			expect( dispatch ).toHaveBeenCalledWith(
+				expect.objectContaining( {
+					type: 'CREATE_NOTICE',
+					notice: expect.objectContaining( {
+						id: 'my-plugin/key',
+						type: 'default',
+						content: 'No key',
+						actions: options.actions,
+					} ),
+				} )
+			);
+		} );
+
+		it( 'go away when they are solved', async () => {
+			const { args, deleteEntityRecord, onChange } = setup();
+			await removeNotice( 'my-plugin/key', 'persistent' )( args );
 			expect( deleteEntityRecord ).toHaveBeenCalledWith(
 				'root',
 				'notice',
@@ -301,6 +340,7 @@ describe( 'actions', () => {
 				undefined,
 				{ throwOnError: true }
 			);
+			expect( onChange ).toHaveBeenCalledTimes( 1 );
 		} );
 	} );
 } );

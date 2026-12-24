@@ -223,6 +223,26 @@ class Tests_Notices_WpCreateNotice extends WP_UnitTestCase {
 		$this->assertSame( array(), wp_get_notices() );
 	}
 
+	public function test_an_update_of_translations_solves_nothing() {
+		$this->update_plugin( null );
+		$translation = array(
+			'language' => 'de_DE',
+			'type'     => 'plugin',
+			'slug'     => 'shop',
+			'version'  => '1.0',
+		);
+		_wp_notice_updated(
+			(object) array( 'result' => true ),
+			array(
+				'action'       => 'update',
+				'type'         => 'translation',
+				'bulk'         => true,
+				'translations' => array( $translation ),
+			)
+		);
+		$this->assertCount( 1, wp_get_notices() );
+	}
+
 	public function test_a_scheduled_post_that_was_not_published() {
 		$post = self::factory()->post->create(
 			array(

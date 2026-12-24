@@ -165,7 +165,7 @@ export type NoticeOptions = {
 
 /**
  * The options of a notice that stays for everyone who can do something about it, until it is
- * solved. It shows in the notifications of the toolbar when the next screen opens.
+ * solved. It shows in the notifications of the toolbar.
  */
 export type PersistentNoticeOptions = {
 	type: 'persistent';
@@ -207,7 +207,8 @@ export type PersistentNoticeOptions = {
 
 export type StoredNoticeThunk = ( args: {
 	registry: any;
-} ) => Promise< unknown >;
+	dispatch: any;
+} ) => Promise< void >;
 
 export type ReducerAction =
 	| {
