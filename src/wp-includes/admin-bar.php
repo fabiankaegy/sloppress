@@ -539,14 +539,16 @@ function wp_admin_bar_edit_site_menu( $wp_admin_bar ) {
 			'id'    => 'site-editor',
 			'icon'  => 'core-admin/brush',
 			'title' => __( 'Edit Site' ),
-			'href'  => add_query_arg(
-				array(
-					'postType' => 'wp_template',
-					'postId'   => $_wp_current_template_id,
-					'canvas'   => 'edit',
-				),
-				admin_url( 'site-editor.php' )
-			),
+			'href'  => $_wp_current_template_id
+				? add_query_arg(
+					array(
+						'post_type' => 'wp_template',
+						'template'  => $_wp_current_template_id,
+						'action'    => 'edit',
+					),
+					admin_url( 'post.php' )
+				)
+				: admin_url( 'site-editor.php?p=/template' ),
 		)
 	);
 }
