@@ -1,12 +1,17 @@
 'use client';
 
-import { Button as WCButton, Modal } from '@wordpress/components';
+import { Button as WCButton } from '@wordpress/components';
 import { RecordForm, useRecordForm } from '@wordpress/dataviews';
 import type { Field } from '@wordpress/dataviews';
 import { useContext, useEffect, useMemo, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
-import { mergeValues, useFormFields } from '@wordpress/routes-admin-app';
-import { Notice, Stack } from '@wordpress/ui';
+import {
+	AdminPanel,
+	ListDrawer,
+	mergeValues,
+	useFormFields,
+} from '@wordpress/routes-admin-app';
+import { Notice } from '@wordpress/ui';
 import { prepareMetaField } from '../../packages/editor/src/components/post-record-form/utils';
 import { getPostField } from '../admin-post-form/fields';
 import {
@@ -92,47 +97,57 @@ export function QuickEdit( props: QuickEditData ) {
 		return null;
 	}
 
+	const title = isBulk
+		? sprintf(
+				/* translators: %s: Number of items. */
+				__( 'Edit %s items' ),
+				String( ids.length )
+			)
+		: __( 'Quick edit' );
+	const close = () => {
+		onClose();
+		return true;
+	};
+
 	return (
-		<Modal
-			title={
-				isBulk
-					? sprintf(
-							/* translators: %s: Number of items. */
-							__( 'Edit %s items' ),
-							String( ids.length )
-						)
-					: __( 'Quick edit' )
-			}
-			size="medium"
-			onRequestClose={ onClose }
-			focusOnMount="firstContentElement"
-		>
-			<Stack direction="column" gap="xl">
+		<ListDrawer label={ title } onClose={ close }>
+			<AdminPanel
+				title={ title }
+				hasPadding
+				isOpen
+				canClose
+				onClose={ close }
+				footer={
+					<>
+						<WCButton
+							__next40pxDefaultSize
+							variant="tertiary"
+							onClick={ close }
+						>
+							{ __( 'Cancel' ) }
+						</WCButton>
+						<WCButton
+							__next40pxDefaultSize
+							variant="primary"
+							onClick={ submit }
+						>
+							{ __( 'Save' ) }
+						</WCButton>
+					</>
+				}
+			>
 				{ problem?.message && (
-					<Notice.Root intent="error">
+					<Notice.Root
+						intent="error"
+						className="admin-post-list__problem"
+					>
 						<Notice.Description>
 							{ problem.message }
 						</Notice.Description>
 					</Notice.Root>
 				) }
 				<RecordForm { ...formProps } onSubmit={ submit } />
-				<Stack direction="row" gap="sm" justify="flex-end">
-					<WCButton
-						__next40pxDefaultSize
-						variant="tertiary"
-						onClick={ onClose }
-					>
-						{ __( 'Cancel' ) }
-					</WCButton>
-					<WCButton
-						__next40pxDefaultSize
-						variant="primary"
-						onClick={ submit }
-					>
-						{ __( 'Save' ) }
-					</WCButton>
-				</Stack>
-			</Stack>
-		</Modal>
+			</AdminPanel>
+		</ListDrawer>
 	);
 }

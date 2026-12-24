@@ -267,4 +267,224 @@ class Tests_Admin_WpAdminAppPostForm extends WP_UnitTestCase {
 		$result = wp_admin_app_lock_post( 'app_book', $this->get_nonce(), $this->book_id, true );
 		$this->assertFalse( $result['lockedBy']['canTakeOver'] );
 	}
+
+	/**
+	 * @covers ::wp_admin_app_list_has_form
+	 * @covers ::wp_admin_app_get_post_list_screen
+	 * @covers ::wp_admin_app_get_list_layout
+	 */
+	public function test_list_of_a_post_type_without_content_has_the_form() {
+		set_current_screen( 'edit-app_book' );
+		register_post_meta(
+			'app_book',
+			'author',
+			array(
+				'single'       => true,
+				'type'         => 'string',
+				'label'        => 'Author',
+				'show_in_rest' => true,
+			)
+		);
+		self::reset_registries();
+
+		$screen = wp_admin_app_get_post_list_screen( 'app_book' );
+		$this->assertTrue( $screen['hasForm'] );
+		$this->assertSame( 'list', $screen['defaultView']['type'] );
+		$this->assertSame( array( 'meta.author' ), $screen['defaultLayouts']['list']['fields'], 'A number needs its label.' );
+		$this->assertSame( 'edit-app_book', get_current_screen()->id, 'Looking for meta boxes needs the other screen.' );
+
+		$screen = wp_admin_app_get_post_list_screen( 'post' );
+		$this->assertFalse( $screen['hasForm'] );
+		$this->assertSame( 'table', $screen['defaultView']['type'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_list_has_form
+	 */
+	public function test_list_has_no_form_when_a_plugin_adds_a_meta_box() {
+		add_action( 'add_meta_boxes', static fn() => add_meta_box( 'rating', 'Rating', '__return_empty_string' ) );
+		$this->assertFalse( wp_admin_app_list_has_form( 'app_book' ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_post_list_form
+	 */
+	public function test_list_only_opens_what_can_be_edited() {
+		$get_form = fn( $id ) => wp_admin_app_get_post_list_form( 'app_book', $this->get_nonce(), $id );
+
+		$this->assertSame( $this->book_id, $get_form( $this->book_id )['id'] );
+		$this->assertNull( $get_form( 0 ) );
+		$this->assertNull( $get_form( self::factory()->post->create() ), 'It is a post of another type.' );
+
+		wp_trash_post( $this->book_id );
+		$this->assertNull( $get_form( $this->book_id ) );
+
+		wp_untrash_post( $this->book_id );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+		$this->assertNull( $get_form( $this->book_id ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_create_post_form
+	 */
+	public function test_creates_a_post_for_an_empty_form() {
+		$form = wp_admin_app_create_post_form( 'app_book', $this->get_nonce() );
+		$this->assertTrue( $form['saved']['isNew'] );
+		$this->assertSame( 'auto-draft', get_post_status( $form['id'] ) );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->expectException( RuntimeException::class );
+		wp_admin_app_create_post_form( 'app_book', $this->get_nonce() );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_meta_texts
+	 */
+	public function test_meta_in_the_list_is_text() {
+		$image_id = self::factory()->attachment->create( array( 'post_title' => 'Cover' ) );
+		foreach (
+			array(
+				'format'    => 'hardcover',
+				'published' => '2026-03-01',
+				'signed'    => true,
+				'cover'     => $image_id,
+				'notes'     => '<b>Tea</b> &amp; coffee',
+			) as $key => $value
+		) {
+			register_post_meta(
+				'app_book',
+				$key,
+				array(
+					'single'       => true,
+					'type'         => is_bool( $value ) ? 'boolean' : ( is_int( $value ) ? 'integer' : 'string' ),
+					'label'        => $key,
+					'show_in_rest' => array( 'schema' => 'published' === $key ? array( 'format' => 'date' ) : array() ),
+				)
+			);
+			update_post_meta( $this->book_id, $key, $value );
+		}
+		add_action(
+			'wp_entity_fields_api_init',
+			static function () {
+				wp_update_entity_fields(
+					'app',
+					'postType',
+					'app_book',
+					array(
+						array(
+							'id'       => 'meta.format',
+							'elements' => array(
+								array(
+									'value' => 'hardcover',
+									'label' => 'Hardcover',
+								),
+							),
+						),
+						array(
+							'id'   => 'meta.cover',
+							'Edit' => 'image',
+						),
+						array(
+							'id'   => 'meta.published',
+							'type' => 'date',
+						),
+					)
+				);
+			}
+		);
+		self::reset_registries();
+
+		$shown = array( 'title', 'meta.format', 'meta.published', 'meta.signed', 'meta.cover', 'meta.notes' );
+		$texts = wp_admin_app_get_meta_texts( array( $this->book_id ), 'app_book', $shown );
+		$this->assertSame(
+			array(
+				'meta.format'    => 'Hardcover',
+				'meta.published' => 'Mar 1, 2026',
+				'meta.signed'    => 'Yes',
+				'meta.cover'     => 'Cover',
+				'meta.notes'     => 'Tea & coffee',
+			),
+			array_replace( array_flip( array_slice( $shown, 1 ) ), array_map( fn( $values ) => $values[ $this->book_id ], $texts ) )
+		);
+		$this->assertArrayNotHasKey( 'meta.pages', $texts, 'Only what the list shows.' );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_quick_edit
+	 * @covers ::wp_admin_app_get_quick_edit_layout
+	 * @covers ::wp_admin_app_save_quick_edit
+	 */
+	public function test_bulk_edit_has_what_books_can_have_in_common() {
+		foreach ( array( 'format', 'isbn' ) as $key ) {
+			register_post_meta(
+				'app_book',
+				$key,
+				array(
+					'single'       => true,
+					'type'         => 'string',
+					'label'        => $key,
+					'show_in_rest' => array( 'schema' => 'format' === $key ? array( 'enum' => array( 'hardcover', 'ebook' ) ) : array() ),
+				)
+			);
+		}
+		add_action(
+			'wp_entity_fields_api_init',
+			static function () {
+				wp_update_entity_fields(
+					'app',
+					'postType',
+					'app_book',
+					array(
+						array(
+							'id'      => 'meta.format',
+							'isValid' => array( 'required' => true ),
+						),
+					)
+				);
+			}
+		);
+		self::reset_registries();
+		list( $fiction, $travel ) = self::factory()->term->create_many( 2, array( 'taxonomy' => 'app_genre' ) );
+		$other_id                 = self::factory()->post->create( array( 'post_type' => 'app_book' ) );
+		$ids                      = array( $this->book_id, $other_id );
+		wp_set_object_terms( $other_id, $fiction, 'app_genre' );
+
+		$data   = wp_admin_app_get_quick_edit( 'app_book', $this->get_nonce(), $ids );
+		$fields = array_column( $data['fields'], null, 'id' );
+		$shown  = wp_json_encode( $data['form'] );
+		$this->assertStringContainsString( 'meta.format', $shown );
+		$this->assertStringContainsString( 'app_genre', $shown );
+		$this->assertStringNotContainsString( 'meta.isbn', $shown );
+		$this->assertStringNotContainsString( 'meta.pages', $shown );
+		$this->assertFalse( $fields['meta.format']['isValid']['required'], 'Nobody has to change it.' );
+		$this->assertSame( array( '', 'hardcover', 'ebook' ), array_column( $fields['meta.format']['elements'], 'value' ), 'The first one is "No Change".' );
+
+		$save = fn( $changes ) => wp_admin_app_save_quick_edit( 'app_book', $this->get_nonce(), $ids, $changes );
+		$save(
+			array(
+				'meta'      => array( 'format' => 'ebook' ),
+				'app_genre' => array( $travel ),
+			)
+		);
+		$this->assertSame( 'ebook', get_post_meta( $other_id, 'format', true ) );
+		$this->assertSame( '240', get_post_meta( $this->book_id, 'pages', true ) );
+		$this->assertSameSets( array( $fiction, $travel ), wp_get_object_terms( $other_id, 'app_genre', array( 'fields' => 'ids' ) ), 'No term is lost.' );
+		$this->assertSame( array( $travel ), wp_get_object_terms( $this->book_id, 'app_genre', array( 'fields' => 'ids' ) ) );
+
+		$result = $save( array( 'meta' => array( 'format' => '' ) ) );
+		$this->assertSame( 2, $result['done'] );
+		$this->assertSame( 'ebook', get_post_meta( $other_id, 'format', true ), 'An empty choice is "No Change".' );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_search_label
+	 */
+	public function test_search_names_the_post_type() {
+		register_post_type( 'app_book', array( 'label' => 'Books' ) );
+		$this->assertSame( 'Search Books', wp_admin_app_get_search_label( get_post_type_object( 'app_book' ) ) );
+		$this->assertSame( 'Search Pages', wp_admin_app_get_search_label( get_post_type_object( 'page' ) ) );
+
+		register_post_type( 'app_book', array( 'labels' => array( 'search_items' => 'Find a book' ) ) );
+		$this->assertSame( 'Find a book', wp_admin_app_get_search_label( get_post_type_object( 'app_book' ) ) );
+	}
 }

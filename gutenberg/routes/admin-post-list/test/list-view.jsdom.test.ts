@@ -11,7 +11,7 @@ import {
 	getUserModifications,
 	resolveView,
 } from '../../../packages/views/src/resolve-view';
-import type { Screen, View, ViewListEntry } from '../types';
+import type { Screen, View, ViewListEntry, ViewOverrides } from '../types';
 
 const viewList: ViewListEntry[] = [
 	{ title: 'All', slug: 'all' },
@@ -194,6 +194,29 @@ describe( 'getViewLayers', () => {
 			fields: [ 'date' ],
 			showMedia: false,
 		} );
+	} );
+
+	it( 'only has a list when there is a form to show next to it', () => {
+		const getLayers = ( hasForm: boolean, changes: Partial< Screen > ) =>
+			getViewLayers( {
+				...screen,
+				defaultLayouts: { list: { fields: [ 'meta.isbn' ] } },
+				...changes,
+				hasForm,
+			} );
+		const list = { defaultView: { ...defaultView, type: 'list' } as View };
+		expect( resolveView( getLayers( true, list ) ) ).toMatchObject( {
+			type: 'list',
+			fields: [ 'meta.isbn' ],
+		} );
+		expect( resolveView( getLayers( false, list ) ).type ).toBe( 'table' );
+
+		// Someone chose the list, and then a plugin added a meta box.
+		const chosen = { persistedView: { type: 'list' } as ViewOverrides };
+		expect( resolveView( getLayers( true, chosen ) ).type ).toBe( 'list' );
+		expect( resolveView( getLayers( false, chosen ) ).type ).toBe(
+			'table'
+		);
 	} );
 } );
 
