@@ -57,7 +57,7 @@ type Color = { slug: string; color: string };
  *
  * @return The color of each choice, or nothing if they are not about colors.
  */
-function useChoiceColors( { choices, isColor }: PatternOption ) {
+export function useChoiceColors( { choices, isColor }: PatternOption ) {
 	const palettes = useSettings(
 		'color.palette.custom',
 		'color.palette.theme',
@@ -114,7 +114,7 @@ interface OptionControlProps {
 const MAX_SEGMENTS = 3;
 const MAX_CHARACTERS = 30;
 
-function OptionControl( {
+export function OptionControl( {
 	option,
 	value,
 	description,
@@ -209,6 +209,47 @@ function OptionControl( {
 	);
 }
 
+/**
+ * Returns the options of an instance: the ones of the pattern, and the ones that its slots
+ * set for the patterns in them.
+ *
+ * @param patternBlocks Blocks of the pattern.
+ * @param slots         Blocks that the instance has in its slots.
+ *
+ * @return The options.
+ */
+export function useInstanceOptions(
+	patternBlocks: Block[],
+	slots?: BlockAttributes[ 'slots' ]
+) {
+	const sharingSlots = useMemo(
+		() => getSharingSlots( patternBlocks, parseSlots( slots ) ),
+		[ patternBlocks, slots ]
+	);
+	const refs = useMemo(
+		() => [ ...new Set( sharingSlots.flatMap( ( slot ) => slot.refs ) ) ],
+		[ sharingSlots ]
+	);
+	const records = useSelect(
+		( select ) => refs.map( ( ref ) => getPatternRecord( select, ref ) ),
+		[ refs ]
+	);
+	return useMemo(
+		() =>
+			addSharedOptions(
+				getPatternOptions( patternBlocks ),
+				sharingSlots,
+				new Map(
+					refs.map( ( ref, index ) => [
+						ref,
+						getRecordBlocks( records[ index ] ),
+					] )
+				)
+			),
+		[ patternBlocks, sharingSlots, refs, records ]
+	);
+}
+
 interface ControlsProps {
 	clientId: string;
 	/** Blocks of the pattern. */
@@ -240,32 +281,7 @@ function Controls( {
 		},
 		[ clientId ]
 	);
-	const sharingSlots = useMemo(
-		() => getSharingSlots( patternBlocks, parseSlots( slots ) ),
-		[ patternBlocks, slots ]
-	);
-	const refs = useMemo(
-		() => [ ...new Set( sharingSlots.flatMap( ( slot ) => slot.refs ) ) ],
-		[ sharingSlots ]
-	);
-	const records = useSelect(
-		( select ) => refs.map( ( ref ) => getPatternRecord( select, ref ) ),
-		[ refs ]
-	);
-	const options = useMemo(
-		() =>
-			addSharedOptions(
-				getPatternOptions( patternBlocks ),
-				sharingSlots,
-				new Map(
-					refs.map( ( ref, index ) => [
-						ref,
-						getRecordBlocks( records[ index ] ),
-					] )
-				)
-			),
-		[ patternBlocks, sharingSlots, refs, records ]
-	);
+	const options = useInstanceOptions( patternBlocks, slots );
 	const isShared = ( { name }: PatternOption ) =>
 		!! sharedOptions && name in sharedOptions;
 

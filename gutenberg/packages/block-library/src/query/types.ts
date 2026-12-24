@@ -119,7 +119,6 @@ export interface PatternSelectionModalProps {
 export interface PatternSelectionProps {
 	clientId: string;
 	attributes: QueryAttributes;
-	showTitlesAsTooltip?: boolean;
 	showSearch?: boolean;
 }
 

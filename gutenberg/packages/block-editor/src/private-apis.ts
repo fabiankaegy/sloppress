@@ -45,6 +45,8 @@ import {
 	userPatternCategoriesSelectKey,
 	globalStylesDataKey,
 	globalStylesLinksDataKey,
+	patternPreferencesKey,
+	patternOptionsKey,
 	sectionRootClientIdKey,
 	mediaEditKey,
 	getMediaSelectKey,
@@ -167,4 +169,6 @@ lock( privateApis, {
 	searchItems,
 	getSlotDefinition,
 	getSlotLimits,
+	patternPreferencesKey,
+	patternOptionsKey,
 } );

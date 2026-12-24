@@ -112,12 +112,6 @@ $block-inserter-tabs-height: 44px;
 	position: relative;
 	overflow: visible;
 
-	&.show-panel {
-		@include break-medium() {
-			width: $secondary-sidebar-width + $sidebar-width;
-		}
-	}
-
 	// Keeps the close button but hides the tab list when Blocks is the only tab.
 	&.has-single-tab {
 		.block-editor-tabbed-sidebar__tablist {
@@ -242,74 +236,11 @@ $block-inserter-tabs-height: 44px;
 	border-block-start: $border-width solid var(--wpds-color-stroke-surface-neutral);
 }
 
-.block-editor-inserter__block-patterns-tabs-container {
-	flex-grow: 1;
-	padding: 0 $grid-unit-20 $grid-unit-20;
-	display: flex;
-	flex-direction: column;
-	justify-content: space-between;
-}
-
-.block-editor-inserter__category-tablist {
-	margin-bottom: $grid-unit-10;
-}
-
-.block-editor-inserter__category-panel-container {
-	@include break-medium {
-		left: $secondary-sidebar-width;
-		width: $sidebar-width;
-		position: absolute;
-		top: -$border-width;
-		height: calc(100% + #{$border-width});
-		// Clip the sliding panel at the inserter's edge. Unlike `hidden`,
-		// `clip` doesn't let the browser scroll the panel into view mid-slide.
-		overflow: clip;
-	}
-}
-
-.block-editor-inserter__category-panel {
-	outline: 1px solid transparent; // Shown for Windows 10 High Contrast mode.
-	display: flex;
-	flex-direction: column;
-	padding: 0 $grid-unit-20;
-
-	@include break-medium {
-		// Keep the outline inside the container, which clips the panel.
-		outline-offset: -$border-width;
-		border-inline-start: $border-width solid var(--wpds-color-stroke-surface-neutral);
-		padding: 0;
-		height: 100%;
-		background: var(--wpds-color-background-surface-neutral-weak);
-		border-block-start: $border-width solid var(--wpds-color-stroke-surface-neutral);
-
-		.block-editor-block-patterns-list {
-			padding: 0 $grid-unit-30 $grid-unit-20;
-		}
-	}
-}
-
-.block-editor-inserter__patterns-category-panel-header {
-	padding: $grid-unit-10 0;
-	@include break-medium {
-		padding: $grid-unit-10 $grid-unit-30;
-	}
-}
-
-.block-editor-inserter__patterns-category-no-results {
-	margin-top: $grid-unit-30;
-}
-
 .block-editor-inserter__patterns-filter-help {
 	padding: $grid-unit-20;
 	border-block-start: $border-width solid var(--wpds-color-stroke-surface-neutral);
 	color: var(--wpds-color-foreground-content-neutral-weak);
 	min-width: 280px;
-}
-
-.block-editor-block-patterns-list {
-	overflow-y: auto;
-	flex-grow: 1;
-	height: 100%;
 }
 
 .block-editor-inserter__preview-content {
@@ -356,17 +287,6 @@ $block-inserter-tabs-height: 44px;
 	padding: $grid-unit-20;
 }
 
-.block-editor-inserter__quick-inserter-patterns {
-	.block-editor-block-patterns-list {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: $grid-unit-10;
-		.block-editor-block-patterns-list__list-item {
-			margin-bottom: 0;
-		}
-	}
-}
-
 .block-editor-inserter__quick-inserter-separator {
 	border-block-start: $border-width solid var(--wpds-color-stroke-surface-neutral);
 }
@@ -382,72 +302,6 @@ $block-inserter-tabs-height: 44px;
 .block-editor-inserter__quick-inserter-expand-toggle {
 	width: 100%;
 	justify-content: center;
-}
-
-.block-editor-block-patterns-explorer__sidebar {
-	padding-bottom: $grid-unit-30;
-
-	@include break-medium() {
-		position: absolute;
-		top: $header-height + $grid-unit-10;
-		left: 0;
-		bottom: 0;
-		width: $sidebar-width;
-		padding: $grid-unit-30;
-		overflow-x: visible;
-		overflow-y: auto;
-	}
-}
-
-.block-editor-block-patterns-explorer__panel {
-	@include break-medium() {
-		margin-inline-start: $sidebar-width;
-	}
-}
-
-.block-editor-block-patterns-explorer__no-results {
-	padding: $grid-unit-40;
-	text-align: center;
-}
-
-.block-editor-block-patterns-explorer__list {
-	padding: $grid-unit-30 0 $grid-unit-40;
-
-	.block-editor-patterns__sync-status-filter .components-input-control__container {
-		width: 380px;
-	}
-}
-
-.block-editor-block-patterns-explorer .block-editor-block-patterns-list {
-	display: grid;
-	gap: $grid-unit-40;
-	grid-template-columns: repeat(1, 1fr);
-	margin-bottom: $grid-unit-20;
-
-	@include break-xlarge() {
-		grid-template-columns: repeat(2, 1fr);
-	}
-
-	@include break-huge() {
-		grid-template-columns: repeat(3, 1fr);
-	}
-
-	.block-editor-block-patterns-list__list-item {
-		min-height: 240px;
-	}
-}
-
-.components-heading.block-editor-inserter__patterns-category-panel-title {
-	font-weight: var(--wpds-typography-font-weight-emphasis);
-}
-
-.block-editor-inserter__patterns-explore-button {
-	&.components-button {
-		padding: $grid-unit-20;
-		justify-content: center;
-		margin-top: $grid-unit-20;
-		width: 100%;
-	}
 }
 
 // Roughly the search field, a tab bar, two rows of cards and the pager.
@@ -624,15 +478,6 @@ $media-grid-loading-min-height: 500px;
 	margin-top: $grid-unit-20;
 }
 
-.block-editor-inserter__mobile-tab-navigation {
-	padding: $grid-unit-20;
-	height: 100%;
-
-	> * {
-		height: 100%;
-	}
-}
-
 
 .block-editor-inserter-media-tab-media-preview-inserter-external-image-modal {
 	@include break-small() {
@@ -648,50 +493,8 @@ $media-grid-loading-min-height: 500px;
 	margin: $grid-unit-20 $grid-unit-20 0;
 }
 
-.block-editor-patterns__sync-status-filter {
-	.components-input-control__container {
-		select.components-select-control__input {
-			height: 40px;
-		}
-	}
-}
-
-// Only relevant in zoom-out-mode
-.block-editor-inserter__pattern-panel-placeholder {
-	display: none;
-}
-
 .block-editor-inserter__menu.is-zoom-out {
 	display: flex;
-	&.show-panel::after {
-		// Makes space for the inserter flyout panel
-		@include break-medium {
-			content: "";
-			display: block;
-			width: 300px;
-			height: 100%;
-		}
-	}
-}
-
-.show-icon-labels {
-	@media (max-width: #{ ($break-large - 1) }) {
-		.block-editor-block-patterns-explorer .block-editor-patterns__grid-pagination {
-			flex-direction: column;
-			.block-editor-patterns__grid-pagination-previous,
-			.block-editor-patterns__grid-pagination-next {
-				flex-direction: column;
-			}
-		}
-	}
-
-	.block-editor-inserter__category-panel .block-editor-patterns__grid-pagination {
-		flex-direction: column;
-		.block-editor-patterns__grid-pagination-previous,
-		.block-editor-patterns__grid-pagination-next {
-			flex-direction: column;
-		}
-	}
 }
 
 .block-editor-tabbed-sidebar__tabpanel .block-editor-inserter__help-text {

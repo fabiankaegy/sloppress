@@ -1,0 +1,475 @@
+@use "@wordpress/base-styles/breakpoints" as *;
+@use "@wordpress/base-styles/mixins" as *;
+@use "@wordpress/base-styles/variables" as *;
+
+.block-editor-pattern-thumbnail {
+	width: 100%;
+	overflow: hidden;
+
+	> * {
+		@media not (prefers-reduced-motion) {
+			transition: opacity 0.15s ease-out;
+		}
+	}
+
+	&.is-loading > * {
+		opacity: 0;
+	}
+}
+
+.block-editor-pattern-grid {
+	position: relative;
+}
+
+// Two grids with the same cells: the list with the previews, and the captions on
+// top, because buttons cannot be inside of a `listbox`.
+.block-editor-pattern-grid__list,
+.block-editor-pattern-grid__captions {
+	display: grid;
+	grid-auto-flow: dense;
+	// See `masonry.ts`. Cards span as many rows as they need.
+	grid-auto-rows: 4px;
+	column-gap: var(--wpds-dimension-gap-lg);
+}
+
+.block-editor-pattern-grid__captions {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+.block-editor-pattern-grid__item,
+.block-editor-pattern-grid__caption {
+	margin-block-end: var(--wpds-dimension-gap-lg);
+}
+
+// The whole card: the preview, and room for the caption that lies on top.
+.block-editor-pattern-grid__option {
+	position: relative;
+	height: 100%;
+	overflow: hidden;
+	border-radius: var(--wpds-border-radius-md);
+	background: var(--wpds-color-background-surface-neutral-strong);
+	cursor: var(--wpds-cursor-control);
+	outline: none;
+	// Keeps the ring in view when the keyboard moves the list.
+	scroll-margin-block: var(--wpds-dimension-padding-lg);
+
+	// Lies on top, since a preview can have any color up to its edge.
+	&::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+		border: var(--wpds-border-width-xs) solid var(--wpds-color-stroke-surface-neutral);
+		border-radius: inherit;
+		pointer-events: none;
+	}
+
+	&:hover::after {
+		border-color: var(--wpds-color-stroke-surface-neutral-strong);
+	}
+
+	&.is-selected::after {
+		border: var(--wpds-border-width-sm) solid var(--wp-admin-theme-color);
+	}
+
+	&:is([data-focus-visible], :focus-visible) {
+		@include outset-ring__focus();
+	}
+}
+
+.block-editor-pattern-grid__media {
+	border-block-end: var(--wpds-border-width-xs) solid var(--wpds-color-stroke-surface-neutral);
+	background: var(--wpds-color-background-surface-neutral-weak);
+}
+
+.block-editor-pattern-grid__caption {
+	position: relative;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--wpds-dimension-gap-sm) var(--wpds-dimension-gap-xs);
+	min-height: 40px;
+	box-sizing: border-box;
+	padding: var(--wpds-dimension-padding-sm);
+	// The option below takes clicks and drags, except on the controls.
+	align-self: end;
+
+	button {
+		pointer-events: auto;
+	}
+
+	// The swatches can take a line of their own.
+	> .components-button:last-of-type {
+		margin-inline-start: auto;
+	}
+
+	.block-editor-pattern-library-modal & {
+		column-gap: var(--wpds-dimension-gap-sm);
+		min-height: 48px;
+		padding-inline-start: var(--wpds-dimension-padding-md);
+	}
+}
+
+.block-editor-pattern-grid__checkbox {
+	flex-shrink: 0;
+	width: 20px;
+	height: 20px;
+	box-sizing: border-box;
+	border: var(--wpds-border-width-xs) solid var(--wpds-color-stroke-interactive-neutral);
+	border-radius: var(--wpds-border-radius-sm);
+
+	&.is-checked {
+		display: grid;
+		place-items: center;
+		border: 0;
+		background: var(--wp-admin-theme-color);
+		color: var(--wpds-color-foreground-interactive-brand-strong);
+	}
+}
+
+.block-editor-pattern-grid__synced-icon {
+	flex-shrink: 0;
+	color: var(--wp-block-synced-color);
+}
+
+.block-editor-pattern-grid__title {
+	flex: 1;
+	// Below this, the swatches go on their own line.
+	min-width: 72px;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+}
+
+// Quiet: it only shows up on the card that is being looked at, or to mark a
+// favorite. Without hover, it is always there.
+.block-editor-pattern-favorite.block-editor-pattern-favorite {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+
+	&:hover {
+		color: var(--wpds-color-foreground-content-neutral);
+	}
+}
+
+// Small cards need the space for the title, and the button has some of its own.
+.block-editor-pattern-grid__caption .block-editor-pattern-favorite:last-of-type {
+	margin-inline: calc(-1 * var(--wpds-dimension-gap-sm));
+}
+
+@media (hover: hover) {
+	.block-editor-pattern-grid__caption:not(.is-hovered, :focus-within) .block-editor-pattern-favorite:not([data-favorite]) {
+		opacity: 0;
+	}
+}
+
+.block-editor-pattern-library__count {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-weight: var(--wpds-typography-font-weight-default);
+	font-variant-numeric: tabular-nums;
+}
+
+// In the inserter.
+.block-editor-pattern-library-tab {
+	padding: 0 $grid-unit-20 $grid-unit-20;
+}
+
+.block-editor-pattern-library-tab__filters {
+	margin-block: calc(-1 * var(--wpds-dimension-gap-xs)) var(--wpds-dimension-gap-lg);
+
+	// Keeps the line of the current one close to it.
+	[role="tab"] {
+		height: 32px;
+	}
+}
+
+.block-editor-pattern-library-tab__group + .block-editor-pattern-library-tab__group {
+	margin-block-start: var(--wpds-dimension-gap-xl);
+}
+
+.block-editor-pattern-library-tab__group-title.block-editor-pattern-library-tab__group-title {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+	margin: 0 0 var(--wpds-dimension-gap-md);
+}
+
+// The modal.
+.block-editor-pattern-library-modal {
+	.components-modal__content {
+		position: relative;
+		margin: 0;
+		padding: 0;
+		overflow: hidden;
+	}
+
+	h1,
+	h2,
+	p {
+		margin: 0;
+	}
+}
+
+.block-editor-pattern-library-modal__page {
+	position: absolute;
+	inset: 0;
+	// Controls of the list do not show through the preview on top.
+	isolation: isolate;
+	display: flex;
+	flex-direction: column;
+	background: var(--wpds-color-background-surface-neutral-strong);
+}
+
+.block-editor-pattern-library-modal__header {
+	flex-shrink: 0;
+	min-height: $header-height;
+	box-sizing: border-box;
+	padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-xl);
+	border-block-end:
+		var(--wpds-border-width-xs) solid
+		var(--wpds-color-stroke-surface-neutral);
+}
+
+.block-editor-pattern-library-modal__search {
+	flex: 0 1 360px;
+	min-width: 0;
+}
+
+.block-editor-pattern-library-modal__size {
+	// There is only room for one column.
+	display: none;
+	width: 120px;
+	flex-shrink: 0;
+	margin-inline-start: auto;
+
+	@include break-small {
+		display: block;
+	}
+
+	.components-base-control__field {
+		margin: 0;
+	}
+}
+
+.block-editor-pattern-library-modal__close:not(
+	.block-editor-pattern-library-modal__size + *
+) {
+	margin-inline-start: auto;
+}
+
+.block-editor-pattern-library-modal__body {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+
+	@include break-medium {
+		flex-direction: row;
+	}
+}
+
+.block-editor-pattern-library-modal__nav {
+	flex-shrink: 0;
+	overflow: auto;
+	box-sizing: border-box;
+	padding: var(--wpds-dimension-padding-xs) var(--wpds-dimension-padding-md);
+
+	@include break-medium {
+		width: 240px;
+		padding: var(--wpds-dimension-padding-md);
+	}
+
+	[role="tab"] {
+		flex: none;
+		border-radius: var(--wpds-border-radius-sm);
+
+		&[aria-selected="true"] {
+			background: var(--wpds-color-background-interactive-neutral-weak-active);
+			font-weight: var(--wpds-typography-font-weight-emphasis);
+
+			.block-editor-pattern-library__count {
+				color: inherit;
+			}
+		}
+	}
+
+	.block-editor-pattern-grid__synced-icon,
+	.block-editor-pattern-library-modal__nav-icon {
+		flex-shrink: 0;
+		// Rows with an icon are as tall as those without.
+		margin-block: -2px;
+		margin-inline-end: var(--wpds-dimension-gap-xs);
+	}
+
+	.block-editor-pattern-library__count {
+		margin-inline-start: auto;
+		padding-inline-start: var(--wpds-dimension-gap-xs);
+	}
+}
+
+.block-editor-pattern-library-modal__nav-heading {
+	padding:
+		var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-md)
+		var(--wpds-dimension-padding-xs);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+.block-editor-pattern-library-modal__content {
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+	overflow: auto;
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-xl);
+}
+
+.block-editor-pattern-library__empty {
+	padding: var(--wpds-dimension-padding-3xl);
+	text-align: center;
+}
+
+.block-editor-pattern-library__hint {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+.block-editor-pattern-library-modal__footer {
+	flex-shrink: 0;
+	padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-xl);
+	border-block-start:
+		var(--wpds-border-width-xs) solid
+		var(--wpds-color-stroke-surface-neutral);
+}
+
+.block-editor-pattern-library-modal__selection {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+// A closer look at one pattern.
+.block-editor-pattern-preview {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+
+	@include break-medium {
+		flex-direction: row;
+	}
+}
+
+.block-editor-pattern-preview__stage {
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+	overflow: auto;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding: var(--wpds-dimension-padding-lg);
+	background: var(--wpds-color-background-surface-neutral-weak);
+}
+
+.block-editor-pattern-preview__device {
+	flex-shrink: 0;
+	margin-block-end: var(--wpds-dimension-gap-lg);
+}
+
+.block-editor-pattern-preview__frame {
+	flex-shrink: 0;
+	width: 100%;
+	// In the middle, or at the top when there is no room.
+	margin-block: auto;
+	overflow: hidden;
+	border-radius: var(--wpds-border-radius-md);
+	background: var(--wpds-color-background-surface-neutral-strong);
+	box-shadow: var(--wpds-shadow-outer-xs);
+}
+
+.block-editor-pattern-preview__details {
+	flex-shrink: 0;
+	overflow: auto;
+	box-sizing: border-box;
+	padding: var(--wpds-dimension-padding-xl);
+	max-height: 45%;
+
+	@include break-medium {
+		width: $sidebar-width;
+		max-height: none;
+		border-inline-start:
+			var(--wpds-border-width-xs) solid
+			var(--wpds-color-stroke-surface-neutral);
+	}
+}
+
+.block-editor-pattern-preview__title {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.block-editor-pattern-details {
+	display: grid;
+	gap: var(--wpds-dimension-gap-sm);
+	margin: 0;
+
+	> div {
+		display: grid;
+		grid-template-columns: 88px 1fr;
+		gap: var(--wpds-dimension-gap-sm);
+	}
+
+	dt {
+		color: var(--wpds-color-foreground-content-neutral-weak);
+	}
+
+	dd {
+		margin: 0;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+}
+
+.block-editor-pattern-blocks {
+	display: grid;
+	gap: var(--wpds-dimension-gap-sm);
+
+	ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	li {
+		display: flex;
+		align-items: center;
+		gap: var(--wpds-dimension-gap-sm);
+		margin: 0;
+	}
+
+	.block-editor-pattern-library__count {
+		margin-inline-start: auto;
+	}
+}
+
+.block-editor-pattern-preview__actions {
+	display: flex;
+	flex-direction: column;
+	gap: var(--wpds-dimension-gap-sm);
+	// Stays in view, however long the list of blocks is.
+	position: sticky;
+	bottom: calc(-1 * var(--wpds-dimension-padding-xl));
+	margin-block-end: calc(-1 * var(--wpds-dimension-padding-xl));
+	padding-block: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-xl);
+	background: var(--wpds-color-background-surface-neutral-strong);
+
+	@include break-medium {
+		margin-block-start: auto;
+	}
+
+	.components-button {
+		justify-content: center;
+	}
+}
