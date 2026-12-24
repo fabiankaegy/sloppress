@@ -13,17 +13,15 @@
 /**
  * Checks whether a post is edited in a form.
  *
- * Only posts without content to write are, and only if nothing on the classic
- * screen would go missing: with a meta box or any other output added to that
- * screen, the post keeps it.
+ * Only posts without content to write are. What plugins add to the classic screen,
+ * such as meta boxes, is below the fields.
  *
  * @param WP_Post $post The post.
  * @return bool Whether the post is edited in a form.
  */
 function wp_use_post_form( $post ) {
 	$use_form = wp_post_type_uses_form( $post->post_type )
-		&& '' !== rest_get_route_for_post_type_items( $post->post_type )
-		&& ! wp_has_custom_post_screen_output( $post );
+		&& '' !== rest_get_route_for_post_type_items( $post->post_type );
 
 	/**
 	 * Filters whether a post without content is edited in a form.
@@ -65,7 +63,7 @@ function wp_has_custom_post_screen_output( $post ) {
 		}
 		return _wp_has_custom_meta_box( $post ) || _wp_has_custom_edit_form_output( $post );
 	} catch ( Throwable $error ) {
-		// The classic screen shows what is wrong.
+		// The form shows what still works.
 		return true;
 	} finally {
 		foreach ( $previous as $name => $value ) {
@@ -86,30 +84,12 @@ function wp_has_custom_post_screen_output( $post ) {
  * @return bool Whether it has one.
  */
 function _wp_has_custom_meta_box( $post ) {
-	// The boxes that the form replaces.
-	$core_callbacks = array(
-		'page_attributes_meta_box',
-		'post_author_meta_box',
-		'post_categories_meta_box',
-		'post_comment_meta_box',
-		'post_comment_status_meta_box',
-		'post_custom_meta_box',
-		'post_excerpt_meta_box',
-		'post_format_meta_box',
-		'post_revisions_meta_box',
-		'post_slug_meta_box',
-		'post_submit_meta_box',
-		'post_tags_meta_box',
-		'post_thumbnail_meta_box',
-		'post_trackback_meta_box',
-	);
-
 	register_and_do_post_meta_boxes( $post );
 	foreach ( $GLOBALS['wp_meta_boxes'][ $post->post_type ] ?? array() as $priorities ) {
 		foreach ( $priorities as $context_boxes ) {
 			foreach ( $context_boxes as $box ) {
 				// A removed box is false.
-				if ( $box && ! in_array( $box['callback'], $core_callbacks, true ) ) {
+				if ( $box && ! in_array( $box['callback'], _wp_get_replaced_post_boxes(), true ) ) {
 					return true;
 				}
 			}
@@ -234,8 +214,9 @@ function wp_admin_app_show_post_form( $replace, $post ) {
 		return $replace;
 	}
 
+	wp_admin_app_add_post_boxes( $post );
 	$url  = get_edit_post_link( $post, 'raw' );
-	$open = wp_admin_app_init( array( 'post' => $post->ID ), add_query_arg( 'admin_screen', 'classic', $url ) );
+	$open = wp_admin_app_init( array( 'post' => $post->ID ), add_query_arg( 'admin_screen', 'classic', $url ), true );
 	// It tells when someone else takes over the post.
 	wp_enqueue_script( 'heartbeat' );
 	require_once ABSPATH . 'wp-admin/admin-header.php';
@@ -253,11 +234,18 @@ add_filter( 'replace_editor', 'wp_admin_app_show_post_form', 20, 2 );
 /**
  * Checks whether the list of a post type can show the form of a post.
  *
+ * It can not when plugins add something to the classic screen: their scripts are for one post,
+ * so its form is only on a page.
+ *
  * @param string $post_type The post type.
  * @return bool Whether it can.
  */
 function wp_admin_app_list_has_form( $post_type ) {
-	return wp_post_type_uses_form( $post_type ) && wp_use_post_form( get_default_post_to_edit( $post_type ) );
+	if ( ! wp_post_type_uses_form( $post_type ) ) {
+		return false;
+	}
+	$post = get_default_post_to_edit( $post_type );
+	return wp_use_post_form( $post ) && ! wp_has_custom_post_screen_output( $post );
 }
 
 /**
@@ -270,7 +258,7 @@ function wp_admin_app_list_has_form( $post_type ) {
  */
 function wp_admin_app_get_post_list_form( $post_type, $nonce, $id ) {
 	$post = $id > 0 ? get_post( (int) $id ) : null;
-	if ( ! $post || $post->post_type !== $post_type || 'trash' === $post->post_status || ! current_user_can( 'edit_post', $post->ID ) || ! wp_use_post_form( $post ) ) {
+	if ( ! $post || $post->post_type !== $post_type || 'trash' === $post->post_status || ! current_user_can( 'edit_post', $post->ID ) || ! wp_use_post_form( $post ) || wp_has_custom_post_screen_output( $post ) ) {
 		return null;
 	}
 	return wp_admin_app_get_post_form( $post_type, $nonce, $post->ID );
@@ -300,9 +288,12 @@ function wp_admin_app_create_post_form( $post_type, $nonce ) {
  */
 function wp_admin_app_get_post_form_screen( $id ) {
 	$post_type = get_post_type( $id );
-	return wp_admin_app_get_screen() + array(
+	$boxes     = wp_admin_app_get_post_boxes( get_post( $id ) );
+	// The screen options have the boxes.
+	return ( $boxes ? array( 'hasScreenSettings' => true ) : array() ) + wp_admin_app_get_screen() + array(
 		'title'   => get_post_type_object( $post_type )->labels->edit_item,
 		'listUrl' => wp_admin_app_post_list_url( $post_type ),
+		'boxes'   => $boxes,
 		'form'    => wp_admin_app_get_post_form( $post_type, wp_create_nonce( "admin-app-posts-$post_type" ), $id ),
 	);
 }
@@ -407,7 +398,9 @@ function wp_admin_app_get_post_form_fields( $post ) {
 	foreach ( get_object_taxonomies( $post_type, 'objects' ) as $taxonomy ) {
 		$id = $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name;
 		unset( $fields[ $id ] );
-		if ( $taxonomy->show_ui && $taxonomy->show_in_rest && false !== $taxonomy->meta_box_cb && current_user_can( $taxonomy->cap->assign_terms ) ) {
+		// With a callback of its own, it has a meta box instead.
+		$has_field = in_array( $taxonomy->meta_box_cb, _wp_get_replaced_post_boxes(), true );
+		if ( $taxonomy->show_ui && $taxonomy->show_in_rest && $has_field && current_user_can( $taxonomy->cap->assign_terms ) ) {
 			$fields[ $id ] = array(
 				'id'    => $id,
 				'label' => $taxonomy->labels->name,

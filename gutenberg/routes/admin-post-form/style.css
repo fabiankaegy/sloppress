@@ -16,3 +16,99 @@
 	display: flex;
 	gap: var(--wpds-dimension-gap-sm);
 }
+
+/*
+ * What plugins add to the classic screen of a post, around the fields. Core has rules
+ * with this ID for the classic screen, so these need it too.
+ */
+#poststuff.admin-post-form__content {
+	min-width: 0;
+	padding: var(--wpds-dimension-padding-2xl);
+}
+
+/* They are not for the fields. */
+#poststuff .dataforms-record :is(h2, h3):not(.admin-post-form__boxes *) {
+	margin: revert-layer;
+	padding: revert-layer;
+	font-size: revert-layer;
+	line-height: revert-layer;
+}
+
+#poststuff .admin-post-form__boxes {
+	:is(.admin-app__server-html, .meta-box-sortables) {
+		display: flex;
+		flex-direction: column;
+		gap: var(--wpds-dimension-gap-md);
+		min-width: 0;
+	}
+
+	/* The gaps are enough. */
+	:is(.admin-app__server-html > p, .inside > p:first-child) {
+		margin-top: 0;
+	}
+
+	:is(.admin-app__server-html > p, .inside > p:last-child) {
+		margin-bottom: 0;
+	}
+
+	.postbox {
+		min-width: 0;
+		margin: 0;
+		border: var(--wpds-border-width-xs) solid var(--wpds-color-stroke-surface-neutral);
+		border-radius: var(--wpds-border-radius-lg);
+		background: var(--wpds-color-background-surface-neutral-strong);
+		box-shadow: none;
+		color: var(--wpds-color-foreground-content-neutral);
+	}
+
+	.postbox-header {
+		padding-inline: var(--wpds-dimension-padding-2xl) var(--wpds-dimension-padding-md);
+		border: 0;
+	}
+
+	.postbox-header h2 {
+		flex-grow: 1;
+		margin: 0;
+		padding: var(--wpds-dimension-padding-lg) 0;
+		font-size: var(--wpds-typography-font-size-lg);
+		font-weight: 600;
+		line-height: var(--wpds-typography-line-height-sm);
+	}
+
+	:is(.postbox, #submitdiv) .inside {
+		margin: 0;
+		padding: 0 var(--wpds-dimension-padding-2xl) var(--wpds-dimension-padding-2xl);
+	}
+
+	/* The user can move all boxes out of a column, and back. */
+	.meta-box-sortables {
+		min-height: 0;
+	}
+}
+
+.is-dragging-metaboxes #poststuff .meta-box-sortables {
+	min-height: 60px;
+	outline: 2px dashed var(--wpds-color-stroke-surface-neutral-strong);
+	outline-offset: 4px;
+}
+
+#poststuff #submitdiv {
+	:is(#misc-publishing-actions, #major-publishing-actions, .misc-pub-section) {
+		padding: 0;
+		border: 0;
+		background: none;
+	}
+
+	:is(#minor-publishing-actions, #misc-publishing-actions, #major-publishing-actions):empty {
+		display: none;
+	}
+}
+
+#poststuff .dataforms-record__main > .admin-post-form__boxes {
+	margin-top: var(--wpds-dimension-gap-md);
+}
+
+#poststuff [data-part="top"] {
+	max-width: 1080px;
+	margin: 0 auto var(--wpds-dimension-gap-xl);
+}

@@ -289,6 +289,39 @@ describe( 'RecordForm', () => {
 		expect( onSave ).toHaveBeenCalledTimes( 1 );
 	} );
 
+	it( 'sends everything that is in it together', async () => {
+		function FormWithInputs() {
+			const { formProps } = useRecordForm< Item >( {
+				data: {},
+				fields: [],
+				form: { fields: [] },
+				onChange: () => {},
+			} );
+			return (
+				<RecordForm
+					{ ...formProps }
+					label="Book"
+					attributes={ { id: 'post', method: 'post' } }
+					header={ <input name="top" defaultValue="1" /> }
+					aside={ <input name="side" defaultValue="3" /> }
+				>
+					<input name="main" defaultValue="2" />
+				</RecordForm>
+			);
+		}
+		render( <FormWithInputs /> );
+		const form: HTMLFormElement = screen.getByRole( 'form', {
+			name: 'Book',
+		} );
+		expect( form ).toHaveAttribute( 'id', 'post' );
+		// The order is also the one of the keyboard.
+		expect( [ ...new window.FormData( form ).keys() ] ).toEqual( [
+			'top',
+			'main',
+			'side',
+		] );
+	} );
+
 	it( 'keeps an `Edit` mounted while other fields change', async () => {
 		const onMount = vi.fn();
 		function Hosted() {

@@ -436,7 +436,7 @@ class Tests_PostForm extends WP_Entity_Fields_UnitTestCase {
 	/**
 	 * @covers ::wp_has_custom_post_screen_output
 	 */
-	public function test_meta_box_of_a_plugin_keeps_the_classic_screen() {
+	public function test_finds_the_meta_box_of_a_plugin() {
 		$post = self::factory()->post->create_and_get( array( 'post_type' => 'pf_book' ) );
 		set_current_screen( 'pf_book' );
 		$this->assertFalse( wp_has_custom_post_screen_output( $post ) );
@@ -454,7 +454,7 @@ class Tests_PostForm extends WP_Entity_Fields_UnitTestCase {
 	/**
 	 * @covers ::wp_has_custom_post_screen_output
 	 */
-	public function test_output_of_a_plugin_keeps_the_classic_screen() {
+	public function test_finds_the_output_of_a_plugin() {
 		$post = self::factory()->post->create_and_get( array( 'post_type' => 'pf_book' ) );
 		set_current_screen( 'edit-pf_book' );
 		$screen = get_current_screen();
@@ -549,7 +549,7 @@ class Tests_PostForm extends WP_Entity_Fields_UnitTestCase {
 	/**
 	 * @covers ::wp_has_custom_post_screen_output
 	 */
-	public function test_error_of_a_plugin_keeps_the_classic_screen() {
+	public function test_error_of_a_plugin_counts_as_output() {
 		$post = self::factory()->post->create_and_get( array( 'post_type' => 'pf_book' ) );
 		add_action(
 			'edit_form_top',
@@ -593,6 +593,9 @@ class Tests_PostForm extends WP_Entity_Fields_UnitTestCase {
 		);
 		$this->expectOutputString( '' );
 		$this->assertTrue( wp_use_post_form( $post ) );
+		$queues = array( wp_scripts()->queue, wp_styles()->queue );
+		wp_admin_app_add_post_boxes( $post );
+		list( wp_scripts()->queue, wp_styles()->queue ) = $queues;
 		$this->assertSame( array( false ), $answers );
 	}
 }
