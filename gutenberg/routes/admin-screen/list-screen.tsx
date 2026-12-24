@@ -130,13 +130,23 @@ function ItemSwitch( { item }: { item: Row } ) {
  * @param props
  * @param props.item   The row.
  * @param props.column The name of the column.
+ * @param props.label  Its label, when the cell needs it to make sense on a phone.
  */
-function Cell( { item, column }: { item: Row; column: string } ) {
+function Cell( {
+	item,
+	column,
+	label,
+}: {
+	item: Row;
+	column: string;
+	label?: string;
+} ) {
 	const { run } = useContext( Context );
 	return (
 		// eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- For the controls in it.
 		<div
 			className={ `admin-app__plugin-html admin-app__cell column-${ column }` }
+			data-label={ label }
 			suppressHydrationWarning
 			onClick={ ( event ) => {
 				const id = ( event.target as Element ).closest< HTMLElement >(
@@ -231,13 +241,15 @@ export function getFields( list: List ): Field< Row >[] {
 			render: ( { item } ) =>
 				item.detail ? (
 					<span className="admin-app__title">
-						<span>{ item.title }</span>
+						<span dir="auto">{ item.title }</span>
 						<span className="admin-app__title-detail">
 							{ item.detail }
 						</span>
 					</span>
 				) : (
-					<>{ item.title }</>
+					<span className="admin-app__title-text" dir="auto">
+						{ item.title }
+					</span>
 				),
 		},
 		{
@@ -252,19 +264,25 @@ export function getFields( list: List ): Field< Row >[] {
 					<Media item={ item } />
 				),
 		},
-		...list.columns.map( ( { id, label, orderby } ): Field< Row > => ( {
-			id,
-			label,
-			enableSorting: !! orderby,
-			filterBy: false,
-			getValue: ( { item } ) => item.cells[ id ],
-			render: ( { item } ) =>
-				id === 'status' && item.states?.length ? (
-					<States states={ item.states } />
-				) : (
-					<Cell item={ item } column={ id } />
-				),
-		} ) ),
+		...list.columns.map(
+			( { id, label, orderby, isNumber } ): Field< Row > => ( {
+				id,
+				label,
+				enableSorting: !! orderby,
+				filterBy: false,
+				getValue: ( { item } ) => item.cells[ id ],
+				render: ( { item } ) =>
+					id === 'status' && item.states?.length ? (
+						<States states={ item.states } />
+					) : (
+						<Cell
+							item={ item }
+							column={ id }
+							label={ isNumber ? label : undefined }
+						/>
+					),
+			} )
+		),
 		...list.filters.map( ( { name, label, elements } ): Field< Row > => ( {
 			id: name,
 			label,

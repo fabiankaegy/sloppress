@@ -54,3 +54,85 @@
 	max-width: 100%;
 }
 
+/*
+ * The title in a table takes the room that the other columns leave, with an ellipsis. The
+ * width of zero is for the browser, which would make the column as wide as the longest title.
+ */
+.admin-app
+	.dataviews-view-table
+	td
+	> :has(> .dataviews-view-table__primary-column-content) {
+	width: 0;
+	min-width: max(100%, 32ch);
+}
+
+.admin-app .dataviews-view-table .dataviews-view-table__primary-column-content {
+	flex: 1;
+	min-width: 0;
+}
+
+.admin-app .dataviews-view-table .dataviews-title-field {
+	box-sizing: border-box;
+	min-width: 0;
+	max-width: 100%;
+	overflow: hidden;
+}
+
+.admin-app .dataviews-view-table .admin-app__title-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.admin-app .dataviews-view-table .dataviews-title-field .admin-app__title {
+	grid-template-columns: minmax(0, max-content);
+}
+
+.admin-app
+	.dataviews-view-table
+	.dataviews-title-field
+	.admin-app__title
+	> span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* The tooltip is only for the pointer. With the keyboard, all of the title shows. */
+.admin-app .dataviews-view-table .dataviews-title-field:focus-visible,
+.admin-app
+	.dataviews-view-table
+	.dataviews-title-field:focus-visible
+	:is(
+		.admin-app__title > span,
+		.admin-app__title-text,
+		.admin-post-list__title-text
+	) {
+	overflow-wrap: anywhere;
+	white-space: normal;
+}
+
+
+/* Two lines for a title where there is room for them, but not next to it. */
+@container admin-app-surface (width < 600px) {
+	.admin-app .dataviews-view-table .admin-post-list__title-text,
+	.admin-app .dataviews-view-table .admin-app__title-text {
+		display: -webkit-box;
+		overflow: hidden;
+		overflow-wrap: anywhere;
+		white-space: normal;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+	}
+}
+
+.admin-app
+	.dataviews-view-list
+	:is(.admin-post-list__title-text, .admin-app__title-text) {
+	display: -webkit-box;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	white-space: normal;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
