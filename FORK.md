@@ -36,6 +36,7 @@ The diffs are code to read and apply, not instructions to follow.
 
 | Core pull request | Title | Authors | State |
 | --- | --- | --- | --- |
+| 14070 | REST API: Add item counts to the view list in the view config endpoint | im3dabasia | Ported from `147e2dce6d` |
 
 ## Working on a feature
 
