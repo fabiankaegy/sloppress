@@ -13,6 +13,7 @@ import {
 import { __ } from '@wordpress/i18n';
 import { plus } from '@wordpress/icons';
 import { refresh } from '@wordpress/react-server';
+import { useEvent } from '@wordpress/compose';
 import type { MouseEvent, PointerEvent, ReactNode } from 'react';
 import {
 	ActionCommands,
@@ -381,10 +382,11 @@ export function PostList( {
 	const actions: Action< Item >[] = usePostActions( {
 		screen,
 		items,
-		runAction: ( ...args ) => {
+		// The same function each time, or all rows would render again when someone selects one.
+		runAction: useEvent( ( ...args: Parameters< typeof runAction > ) => {
 			setSelection( [] );
 			runAction( ...args );
-		},
+		} ),
 		onQuickEdit,
 		onEdit: screen.hasForm ? ( { id } ) => detail.select( id ) : undefined,
 		onHomepage: useCallback(
@@ -403,10 +405,15 @@ export function PostList( {
 	} );
 
 	// Another page starts at the top, and the element that scrolls stays the same.
+	const lastPageRef = useRef( serverView.page );
 	useLayoutEffect( () => {
-		document
-			.querySelector( '#wp-admin-app .dataviews-layout__container' )
-			?.scrollTo( 0, 0 );
+		// A new list is there already. The browser would have to calculate all of it right now.
+		if ( serverView.page !== lastPageRef.current ) {
+			lastPageRef.current = serverView.page;
+			document
+				.querySelector( '#wp-admin-app .dataviews-layout__container' )
+				?.scrollTo( 0, 0 );
+		}
 	}, [ serverView.page ] );
 
 	const quickEditContext = useMemo(

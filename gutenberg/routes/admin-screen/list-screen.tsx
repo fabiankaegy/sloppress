@@ -379,6 +379,8 @@ export function useChangedList(
 	);
 }
 
+const isItemClickable = ( { href, isLinked }: Row ) =>
+	!! href && isLinked !== false;
 const DEFAULT_LAYOUTS: SupportedLayouts = { table: {} };
 
 /**
@@ -604,9 +606,7 @@ export function ListContent( {
 						searchLabel={ list.searchLabel ?? undefined }
 						selection={ selection }
 						onChangeSelection={ setSelection }
-						isItemClickable={ ( { href, isLinked } ) =>
-							!! href && isLinked !== false
-						}
+						isItemClickable={ isItemClickable }
 						renderItemLink={ ( { item, ...props } ) =>
 							order && props.className?.includes( '__media' ) ? (
 								// The handle can not be in a link. The title is one.
