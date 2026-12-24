@@ -3017,6 +3017,22 @@ function wp_set_object_terms( $object_id, $terms, $taxonomy, $append = false ) {
 		$terms = array( $terms );
 	}
 
+	/**
+	 * Filters whether to change the terms of an object, before it happens.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array|WP_Error|null $check     What to return instead of changing the terms. Default null, to change them.
+	 * @param int                 $object_id Object ID.
+	 * @param array               $terms     IDs, slugs or names of terms.
+	 * @param string              $taxonomy  Taxonomy.
+	 * @param string              $mode      What to do with the terms: `set`, `append`, or `remove`.
+	 */
+	$check = apply_filters( 'pre_set_object_terms', null, $object_id, $terms, $taxonomy, $append ? 'append' : 'set' );
+	if ( null !== $check ) {
+		return $check;
+	}
+
 	if ( ! $append ) {
 		$old_tt_ids = wp_get_object_terms(
 			$object_id,
@@ -3200,6 +3216,12 @@ function wp_remove_object_terms( $object_id, $terms, $taxonomy ) {
 
 	if ( ! is_array( $terms ) ) {
 		$terms = array( $terms );
+	}
+
+	/** This filter is documented in wp-includes/taxonomy.php */
+	$check = apply_filters( 'pre_set_object_terms', null, $object_id, $terms, $taxonomy, 'remove' );
+	if ( null !== $check ) {
+		return is_wp_error( $check ) ? $check : (bool) $check;
 	}
 
 	$tt_ids = array();

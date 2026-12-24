@@ -446,6 +446,10 @@ function create_initial_rest_routes() {
 	// Entity Fields.
 	$entity_fields_controller = new WP_REST_Entity_Fields_Controller();
 	$entity_fields_controller->register_routes();
+
+	// Site drafts.
+	$controller = new WP_REST_Site_Drafts_Controller();
+	$controller->register_routes();
 }
 
 /**

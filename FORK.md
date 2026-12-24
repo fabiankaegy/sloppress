@@ -557,6 +557,29 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Tests:** `tests/phpunit/tests/uses.php` and `abilities-api/wpRegisterCoreUsesAbility.php` next to it.
 
+### Site drafts
+
+**Intent:** Someone changes several live things, such as two pages and the header, looks at the real site with all of them, and publishes them in one step or at a given time. Nothing is overwritten silently, and one step undoes it. This is the data and the API. The screens of the admin come on top of the server-rendered admin.
+
+- **What it is:** A post of the type `wp_site_draft`, with one `wp_site_change` below it for each thing. A change only has what is different, each with the value `from` and the value `to`. So undoing is the same change in the other direction, and there is one way to publish.
+- **Reading:** `WP_Site_Draft_Lens` puts a subquery with the new values in the place of the tables of posts, custom fields, and terms, in each SELECT of a request that has a site draft open. So themes, queries, menus, REST, search, and SQL of plugins see the same. Requests without a site draft only look at one parameter and one header.
+- **The one rule:** A request that shows a site draft saves nothing, except to the site draft. `WP_Site_Draft_Sandbox` runs it in a transaction that is never committed, and only takes over the rows that belong to the site draft. So SQL of plugins, their own tables, options, and transients cannot change the live site or keep a text that is not published. It leaves out queries that would end the transaction, such as `COMMIT` and `CREATE TABLE`, and writes to tables that are not InnoDB. Such a request does not use the object cache drop-in.
+- **Which requests:** Pages of the site, and the REST routes for the types that people edit in the block editor. Everything else is always live, and the admin says so: other screens, orders, settings, uploads, cron, and REST routes of plugins. A product with its own screen and tables is not part of a site draft.
+- **One tab:** The address has `site-draft=<ID>`, and a cookie has the key. A script adds it to the links that someone follows, and brings it back when it got lost. Nobody else gets this script. The editor sends it as a header.
+- **Saving:** `wp_insert_post()`, custom fields, terms, and the trash collect changes instead of saving them. So the editor, its meta boxes, and every REST client work without knowing about it: `/wp/v2/pages/12?site-draft=<ID>-<key>`. The hooks for saved posts run when it is published. When a plugin changes content with its own SQL, this is not saved, the editor says so, and the action `wp_site_draft_not_saved` has the queries.
+- **A tab that is still open** after somebody published the site draft cannot save. It would change the live site.
+- **New things** are normal drafts that become live. A template that was only a file waits with the status `site-draft`, because core also reads templates that are drafts.
+- **Changes on the live site:** Each one is taken over into the open site drafts right away, block by block (`WP_Block_Merge`). So the preview is what publishing will do. When both changed the same block, nothing can be published until someone decides. A scheduled one then goes back to being a draft, with the action `wp_site_draft_not_published`.
+- **Publishing** is one transaction of the database. HTML is checked when it is added, with the rights of the person who adds it, and not again.
+- **The cookies** start with `wp-postpass_`, because page caches already leave out requests with them.
+- **Not supported:** settings, users, plugins, classic menus, widgets, and files. An upload is public right away.
+
+**When syncing:** `wp_insert_post()` calls `WP_Site_Draft_Preview::collect()` right before it writes, and `wp_after_insert_post()` does nothing for a post that went to a site draft. `wp_set_object_terms()` and `wp_remove_object_terms()` have the filter `pre_set_object_terms`. `wp_insert_post()` also calls `add_new()` after it inserts a post. `wp-settings.php` starts the preview between the database and the object cache.
+
+**Files:** `site-drafts.php`, `class-wp-site-draft.php`, `class-wp-site-draft-lens.php`, `class-wp-site-draft-preview.php`, `class-wp-site-draft-sandbox.php`, `class-wp-block-merge.php`, and `rest-api/endpoints/class-wp-rest-site-drafts-controller.php` in `src/wp-includes/`.
+
+**Tests:** `tests/phpunit/tests/site-drafts/`, and `tests/e2e/specs/site-drafts.test.js` with the example plugin `tests/e2e/assets/site-draft-index.php`.
+
 ### DataViews and DataForm only render what changed
 
 **Intent:** Selecting, hovering, searching and typing in a large list or form stay fast. Each change is also an open Gutenberg pull request, and is its own commit here. When upstream merges one, take upstream's version.

@@ -5276,6 +5276,10 @@ function wp_insert_post( $postarr, $wp_error = false, $fire_after_hooks = true )
 	$data  = wp_unslash( $data );
 	$where = array( 'ID' => $post_id );
 
+	if ( WP_Site_Draft_Preview::collect( $post_id, $data ) ) {
+		return $post_id;
+	}
+
 	if ( $update ) {
 		/**
 		 * Fires immediately before an existing post is updated in the database.
@@ -5334,6 +5338,7 @@ function wp_insert_post( $postarr, $wp_error = false, $fire_after_hooks = true )
 		}
 
 		$post_id = (int) $wpdb->insert_id;
+		WP_Site_Draft_Preview::add_new( $post_id );
 
 		// Use the newly generated $post_id.
 		$where = array( 'ID' => $post_id );
@@ -6295,6 +6300,11 @@ function wp_after_insert_post( $post, $update, $post_before ) {
 	}
 
 	$post_id = $post->ID;
+
+	if ( WP_Site_Draft_Preview::has_collected( $post_id ) ) {
+		// The live post did not change.
+		return;
+	}
 
 	/**
 	 * Fires once a post, its terms and meta data has been saved.
