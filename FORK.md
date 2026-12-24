@@ -84,16 +84,22 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 
 Add an entry with the intent, the files, and the tests that prove it works.
 
-### Create and validate block markup on the server
+### Create, validate, and update block markup on the server
 
 PHP can create the markup of a block from its name, attributes, and inner blocks. It must be exactly what the editor saves, for every core block, and stay so when upstream changes a `save` function. So the build compiles these functions to PHP. Do not port them by hand.
 
 PHP can also check markup, and must agree with the editor about which blocks are valid. For this, the build also compiles the older versions of the blocks (`deprecated`), and the filters that add attributes. Only the comparison itself is written by hand, because upstream almost never changes it.
 
-- **Build:** `tools/slopfork/block-save/` writes `src/wp-includes/blocks/save.php`, which is not tracked. `Gruntfile.js` runs it after the Gutenberg build.
-- **PHP:** `WP_Block_Markup` in `class-wp-block-markup.php` is the only public class. Behind it are `class-wp-block-markup-creator.php`, and `-validator.php` for the rules in `gutenberg/packages/blocks/src/api/parser/` and `validation/`. `class-wp-block-html-node.php` reads attributes from HTML, `class-wp-block-save-runtime.php` has what JavaScript does differently from PHP, and `class-wp-block-type-details.php` has what blocks accept. The abilities `core/block-markup-create` and `core/block-markup-validate` are in `abilities/class-wp-abilities-block-markup.php`. Upstream files only load these: `wp-settings.php`, `abilities.php`.
-- **Tests:** `blocks/wpBlockMarkup.php` and `blocks/wpBlockMarkupValidate.php` use Gutenberg's own fixtures, `abilities-api/wpRegisterCoreBlockMarkup*Ability.php` test the abilities, and `tests/e2e/specs/block-markup.test.js` and `block-markup-validate.test.js` compare with the real editor.
+PHP can also update outdated blocks, as if someone opened and saved the post in the editor. The `migrate` functions of the older versions are compiled too. Blocks that need no update keep their exact source. An update must never lose content or make a valid block invalid, so in these cases PHP does less than the editor:
 
-When a sync uses JavaScript that the compiler does not know, the build prints the block, file, and line, and leaves that block or version out. `test_every_core_block_is_supported` or `test_every_older_version_is_supported` then fails. Add the syntax to `compiler.js`, or the function to the runtime. The build stops when upstream adds a file with a save filter: review it, and add it to `FILTER_FILES` in `build.js`. When `block-markup-validate.test.js` fails after a sync, the comparison changed: port the change to the validator.
+- Attributes in the comment that no version knows are kept, because plugins add them.
+- A block stays as it is when its new markup would be invalid, or would contain HTML that is nested incorrectly.
+- Escaped HTML in an old list stays escaped. The editor turns some of it into real HTML, which is not safe on the server.
+
+- **Build:** `tools/slopfork/block-save/` writes `src/wp-includes/blocks/save.php`, which is not tracked. `Gruntfile.js` runs it after the Gutenberg build.
+- **PHP:** `WP_Block_Markup` in `class-wp-block-markup.php` is the only public class. Behind it are `class-wp-block-markup-creator.php`, `-validator.php` for the rules in `gutenberg/packages/blocks/src/api/parser/` and `validation/`, `-updater.php`, and `-tree.php`, which keeps the source of blocks that do not change. `class-wp-block-html-node.php` reads attributes from HTML, `class-wp-block-save-runtime.php` has what JavaScript does differently from PHP, and `class-wp-block-type-details.php` has what blocks accept. The abilities `core/block-markup-create` and `core/block-markup-validate` are in `abilities/class-wp-abilities-block-markup.php`. Upstream files only load these: `wp-settings.php`, `abilities.php`.
+- **Tests:** `blocks/wpBlockMarkup.php`, `blocks/wpBlockMarkupValidate.php`, and `blocks/wpBlockMarkupUpdate.php` use Gutenberg's own fixtures, `abilities-api/wpRegisterCoreBlockMarkup*Ability.php` test the abilities, and `tests/e2e/specs/block-markup.test.js` and `block-markup-validate.test.js` compare with the real editor.
+
+When a sync uses JavaScript that the compiler does not know, the build prints the block, file, and line, and leaves that block or version out. `test_every_core_block_is_supported` or `test_every_older_version_is_supported` then fails. Add the syntax to `compiler.js`, or the function to the runtime. The build stops when upstream adds a file with a save filter: review it, and add it to `FILTER_FILES` in `build.js`. When `block-markup-validate.test.js` fails after a sync, the comparison changed: port the change to the validator. When an update is wrong, look at the functions in the runtime that are written by hand, such as `migrate_to_list_v2()`, which uses the DOM in JavaScript.
 
 Attributes come from users, and PHP can call strings as functions. Compiled code must only call unknown functions through `self::call()`.
