@@ -34,12 +34,24 @@ export interface FormLayout {
 	fields?: Record< string, FieldLayout >;
 }
 
-/** A plugin of the list. See `wp_admin_app_get_plugin_items()` in core. */
-export interface PluginData {
+/** A plugin or theme of a list. See `wp_admin_app_get_plugin_items()` in core. */
+export interface ExtensionData {
 	version?: string;
 	author?: string;
 	authorUrl?: string;
 	icon?: string;
+}
+
+/** A site of the network. See `wp_admin_app_get_site_items()` in core. */
+export interface SiteData {
+	name: string;
+	registered: string;
+	updated: string;
+}
+
+/** A user of the network. See `wp_admin_app_get_network_user_items()` in core. */
+export interface NetworkUserData {
+	registered: string;
 }
 
 /** An installed theme. See `wp_admin_app_get_theme_items()` in core. */

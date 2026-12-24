@@ -1,18 +1,21 @@
 import type { Field } from '@wordpress/dataviews';
 import { __, _x, sprintf } from '@wordpress/i18n';
-import { plugins as pluginIcon } from '@wordpress/icons';
+import { brush, plugins as pluginIcon } from '@wordpress/icons';
 import { Icon, Switch } from '@wordpress/ui';
 import { followLink, useRun } from '../actions';
 import { DomContent, getText } from '../dom';
 import type { ListTable, Row } from '../list-table';
 import styles from '../style.module.css';
-import type { AdminScreen, PluginData } from '../types';
+import type { AdminScreen, ExtensionData } from '../types';
 import { runUpdates } from '../updates';
+
+/** The rows of plugins have their file, and the ones of themes only a slug. */
+const isPlugin = ( { element }: Row ) => element.dataset.plugin !== undefined;
 
 const run =
 	( action: 'update' | 'delete' ) => ( items: Row[], screen: AdminScreen ) =>
 		runUpdates(
-			`${ action }-plugin`,
+			`${ action }-${ isPlugin( items[ 0 ] ) ? 'plugin' : 'theme' }`,
 			items.map( ( { element: { dataset }, actions } ) => ( {
 				data: { plugin: dataset.plugin, slug: dataset.slug },
 				control: actions[ action ],
@@ -20,23 +23,25 @@ const run =
 			screen
 		);
 
-export const updatePlugins = run( 'update' );
-export const deletePlugins = run( 'delete' );
+export const updateExtensions = run( 'update' );
+export const deleteExtensions = run( 'delete' );
 
-const getData = ( { element }: Row, screen: AdminScreen ) =>
-	( screen.data.items?.[ element.dataset.plugin ?? '' ] ?? {} ) as PluginData;
+function getData( { element }: Row, screen: AdminScreen ) {
+	const id = element.dataset.plugin ?? element.dataset.slug ?? '';
+	return ( screen.data.items?.[ id ] ?? {} ) as ExtensionData;
+}
 
 /**
- * Reads the texts and the links of the plugins, which are all in one cell.
+ * Reads the texts and the links of plugins or themes, which are all in one cell.
  *
  * @param table The list table.
  */
-export function preparePlugins( table: ListTable ) {
+export function prepareExtensions( table: ListTable ) {
 	table.columns = table.columns.filter( ( { id } ) => id !== 'description' );
 	for ( const { cells, note, actions, element } of table.rows ) {
 		// The version, the author, and links. The first two are columns here.
 		const meta = cells.description?.querySelector(
-			'.plugin-version-author-uri'
+			'.plugin-version-author-uri, .theme-version-author-uri'
 		);
 		const author = meta?.textContent?.split( '|' )[ 1 ];
 		for ( const link of meta?.querySelectorAll( 'a' ) ?? [] ) {
@@ -63,13 +68,28 @@ export function preparePlugins( table: ListTable ) {
 	}
 }
 
-/** The switch that turns a plugin on or off, with the icon of the plugin. */
-function PluginState( { item, screen }: { item: Row; screen: AdminScreen } ) {
+function getSwitchLabel( item: Row ) {
+	const name = getText( item.cells.name?.querySelector( 'strong' ) );
+	return isPlugin( item )
+		? /* translators: %s: The name of a plugin. */
+			sprintf( _x( '%s is active', 'plugin' ), name )
+		: /* translators: %s: The name of a theme. */
+			sprintf( __( '%s is enabled' ), name );
+}
+
+/** The switch that turns a plugin or theme on or off, with its image. */
+function ExtensionState( {
+	item,
+	screen,
+}: {
+	item: Row;
+	screen: AdminScreen;
+} ) {
 	const { run: start, isBusy } = useRun();
 	const { icon } = getData( item, screen );
 	const isActive = item.element.classList.contains( 'active' );
 	const link = Object.entries( item.actions ).find( ( [ name ] ) =>
-		/^(network-)?(de)?activate$/.test( name )
+		/^((network-)?(de)?activate|enable|disable)$/.test( name )
 	)?.[ 1 ];
 	return (
 		<span className={ styles[ 'plugin-state' ] }>
@@ -77,33 +97,37 @@ function PluginState( { item, screen }: { item: Row; screen: AdminScreen } ) {
 				// It moves right away, and back when the request fails.
 				checked={ isActive !== isBusy }
 				disabled={ isBusy || ! ( link instanceof HTMLAnchorElement ) }
-				aria-label={ sprintf(
-					/* translators: %s: The name of a plugin. */
-					_x( '%s is active', 'plugin' ),
-					getText( item.cells.name?.querySelector( 'strong' ) )
-				) }
+				aria-label={ getSwitchLabel( item ) }
 				onCheckedChange={ () =>
 					start( () =>
 						followLink( link as HTMLAnchorElement, screen )
 					)
 				}
 			/>
-			<span className={ styles[ 'plugin-icon' ] }>
+			<span
+				className={
+					styles[
+						isPlugin( item ) ? 'plugin-icon' : 'theme-thumbnail'
+					]
+				}
+			>
 				{ icon ? (
 					<img src={ icon } alt="" loading="lazy" />
 				) : (
-					<Icon icon={ pluginIcon } />
+					<Icon icon={ isPlugin( item ) ? pluginIcon : brush } />
 				) }
 			</span>
 		</span>
 	);
 }
 
-/** The description, and what WordPress and plugins say about the plugin. */
-function PluginDescription( { item }: { item: Row } ) {
+/** The description, and what WordPress and plugins say about the plugin or theme. */
+function ExtensionDescription( { item }: { item: Row } ) {
 	const { cells, note } = item;
 	const cell = cells.description;
-	const description = cell?.querySelector( '.plugin-description' );
+	const description = cell?.querySelector(
+		'.plugin-description, .theme-description'
+	);
 	const hasMore =
 		cell && getText( cell ).length > getText( description ).length;
 	return (
@@ -131,7 +155,7 @@ function getAutoUpdate( { actions, cells }: Row ) {
 		: getText( cells[ 'auto-updates' ] );
 }
 
-export function getPluginFields(
+export function getExtensionFields(
 	table: ListTable,
 	screen: AdminScreen
 ): Field< Row >[] {
@@ -140,17 +164,19 @@ export function getPluginFields(
 		{
 			...plain,
 			id: 'state',
-			label: __( 'Active' ),
+			label: table.rows.some( isPlugin )
+				? __( 'Active' )
+				: __( 'Enabled' ),
 			enableHiding: false,
 			render: ( { item } ) => (
-				<PluginState item={ item } screen={ screen } />
+				<ExtensionState item={ item } screen={ screen } />
 			),
 		},
 		{
 			...plain,
 			id: 'description',
 			label: __( 'Description' ),
-			render: PluginDescription,
+			render: ExtensionDescription,
 		},
 		{
 			...plain,

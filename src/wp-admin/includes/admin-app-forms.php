@@ -39,7 +39,7 @@ function wp_get_admin_app_form_layout( $file ) {
 
 	switch ( $file ) {
 		case 'user-new.php':
-			$layout = wp_admin_app_get_new_user_form_layout();
+			$layout = is_network_admin() ? wp_admin_app_get_new_network_user_form_layout() : wp_admin_app_get_new_user_form_layout();
 			break;
 		case 'profile.php':
 		case 'user-edit.php':
@@ -70,6 +70,8 @@ function wp_get_admin_app_form_layout( $file ) {
  */
 function wp_admin_app_get_new_user_form_layout() {
 	return array(
+		// A site of a network also has a form for a user of another site, which comes first.
+		'form'        => '#createuser, #adduser:not( :has( ~ #createuser ) )',
 		'description' => __( 'Create an account for someone and choose what they can do on the site.' ),
 		'link'        => array(
 			'text' => __( 'Learn more about adding users' ),
@@ -101,6 +103,28 @@ function wp_admin_app_get_new_user_form_layout() {
 				'control'     => 'toggle',
 			),
 			'noconfirmation'         => array( 'control' => 'toggle' ),
+		),
+	);
+}
+
+/**
+ * Returns the layout of the form that adds a user to the network.
+ *
+ * @return array The layout.
+ */
+function wp_admin_app_get_new_network_user_form_layout() {
+	return array(
+		'description' => __( 'Create an account on the network. You can add it to a site after.' ),
+		'sections'    => array(
+			array(
+				'id'          => 'account',
+				'title'       => __( 'Account' ),
+				'description' => __( 'Who the account is for. The username and email are how they sign in.' ),
+				'fields'      => array( 'user[username]', 'user[email]', '.td-full' ),
+			),
+		),
+		'fields'      => array(
+			'user[username]' => array( 'description' => __( 'It cannot be changed later.' ) ),
 		),
 	);
 }
