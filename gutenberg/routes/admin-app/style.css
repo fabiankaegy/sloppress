@@ -173,6 +173,11 @@ body.js:has(.admin-app) #wpfooter {
 	background: var(--wpds-color-background-surface-neutral-strong);
 }
 
+/* A message would cover the buttons. */
+body:has(.admin-app__panel-footer) .admin-app__snackbars {
+	bottom: 88px;
+}
+
 /* What is on its own at the start, such as a button to delete. */
 .admin-app__panel-footer > :first-child:not(:only-child) {
 	margin-inline-end: auto;

@@ -45,6 +45,7 @@
 	],
 	"include": [
 		"../admin-app/*.d.ts",
+		"../admin-post-form/*.d.ts",
 		"**/*.ts",
 		"**/*.tsx"
 	],
