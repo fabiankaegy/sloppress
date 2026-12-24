@@ -1,7 +1,7 @@
 import { Button as WCButton } from '@wordpress/components';
 import { __, sprintf } from '@wordpress/i18n';
-import { closeSmall, copy, pencil, rotateRight } from '@wordpress/icons';
-import { showMessage } from '@wordpress/routes-admin-app';
+import { closeSmall, pencil, rotateRight } from '@wordpress/icons';
+import { CopyButton } from '@wordpress/routes-admin-app';
 import { Progress, Text } from '@wordpress/ui';
 import { copyText } from './copy-text';
 import { Thumbnail } from './thumbnail';
@@ -66,14 +66,10 @@ function UploadItem( {
 				) }
 			</span>
 			{ url && (
-				<WCButton
+				<CopyButton
 					size="compact"
-					icon={ copy }
 					label={ __( 'Copy URL' ) }
-					onClick={ async () => {
-						await copyText( url );
-						showMessage( __( 'File URL copied.' ) );
-					} }
+					onCopy={ () => copyText( url ) }
 				/>
 			) }
 			{ editLink && (

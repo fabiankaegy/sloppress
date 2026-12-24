@@ -1,11 +1,10 @@
 'use client';
 
-import { Button as WCButton } from '@wordpress/components';
 import { RawHTML } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import {
 	AdminScreen,
-	showMessage,
+	CopyButton,
 	useAdminScreen,
 } from '@wordpress/routes-admin-app';
 import { copy } from '../tools/copy';
@@ -24,24 +23,12 @@ function Code( { label, code }: { label: string; code: string } ) {
 		<figure className="admin-app__setup-code">
 			<figcaption>
 				{ label }
-				<WCButton
-					variant="tertiary"
+				<CopyButton
 					size="compact"
-					onClick={ async () => {
-						try {
-							await copy( code );
-							showMessage( __( 'Copied.' ) );
-						} catch {
-							showMessage(
-								__(
-									'The browser did not copy it. Select the text and copy it.'
-								)
-							);
-						}
-					} }
-				>
-					{ __( 'Copy' ) }
-				</WCButton>
+					label={ __( 'Copy' ) }
+					hasText
+					onCopy={ () => copy( code ) }
+				/>
 			</figcaption>
 			{ /* Keyboards can scroll it. */ }
 			{  }
