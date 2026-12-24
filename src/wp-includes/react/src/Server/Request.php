@@ -61,6 +61,12 @@ final class Request {
 	public int $instructions = 0;
 	public int $next_form_id = 0;
 
+	/** Whether this is for `renderToString()`, where React has no doctype, view transitions and boundaries around the document. */
+	public readonly bool $is_string;
+
+	/** Whether React never continues with the HTML, so that it needs no comments. */
+	private readonly bool $is_static;
+
 	private readonly Hooks $hooks;
 	private readonly float $chunk_size;
 
@@ -114,6 +120,7 @@ final class Request {
 	 *     progressiveChunkSize?: int|float,
 	 *     formState?: array,
 	 *     separateHead?: bool,
+	 *     string?: 'hydratable'|'static',
 	 *     onError?: \Closure(\Throwable, string): (?string),
 	 * } $options The options of `renderToPipeableStream()`. `onError` gets the exception and where
 	 *            in the tree it happened, and returns what the browser can know about it.
@@ -124,6 +131,8 @@ final class Request {
 		$this->chunk_size = (float) ( $options['progressiveChunkSize'] ?? 12800 );
 		$this->form_state = $options['formState'] ?? null;
 		$this->on_error   = $options['onError'] ?? null;
+		$this->is_string  = isset( $options['string'] );
+		$this->is_static  = 'static' === ( $options['string'] ?? null );
 		if ( $options['separateHead'] ?? false ) {
 			$this->separate_head = '';
 		}
@@ -187,31 +196,64 @@ final class Request {
 		}
 	}
 
+	/**
+	 * Renders without `start()` and `flow()`, for `renderToString()`.
+	 *
+	 * @return string|null Nothing if something outside of boundaries would have to wait.
+	 * @throws \Throwable If something throws outside of boundaries.
+	 */
+	public function html_without_waiting(): ?string {
+		$html = '';
+		$this->work();
+		if ( ! $this->error() ) {
+			$this->status = self::OPEN;
+			$reason       = new RenderError( 'The server used "renderToString" or "renderToStaticMarkup", which do not support Suspense.' );
+			$this->abort_tasks( $reason );
+			$this->finish_abort();
+			if ( $reason === $this->error() ) {
+				return null;
+			}
+		}
+		if ( $this->error() ) {
+			throw $this->error();
+		}
+		$this->flow(
+			static function ( string $part ) use ( &$html ): void {
+				$html .= $part;
+			}
+		);
+		return $html;
+	}
+
 	/** Leaves everything that is not ready to the browser. */
 	public function abort( ?\Throwable $reason = null ): void {
 		if ( $this->is_aborted || $this->status >= self::FAILED ) {
 			return;
 		}
+		$this->abort_tasks( $reason ?? new RenderError( 'The render was aborted by the server without a reason.' ) );
+		Loop::immediate( $this->finish_abort( ... ) );
+	}
+
+	private function abort_tasks( \Throwable $reason ): void {
 		$this->is_aborted = true;
-		$this->error      = $reason ?? new RenderError( 'The render was aborted by the server without a reason.' );
+		$this->error      = $reason;
 		foreach ( $this->tasks as $task ) {
 			$this->abort_task( $task );
 		}
-		Loop::immediate(
-			function (): void {
-				try {
-					foreach ( $this->tasks as $task ) {
-						$this->finish_aborted_task( $task );
-					}
-					$this->tasks = array();
-				} catch ( \Throwable $error ) {
-					$this->log( $error, null );
-					$this->fail( $error );
-					return;
-				}
-				$this->try_flush();
+	}
+
+	private function finish_abort(): void {
+		try {
+			foreach ( $this->tasks as $task ) {
+				$this->finish_aborted_task( $task );
 			}
-		);
+			$this->tasks = array();
+		} catch ( \Throwable $error ) {
+			$this->log( $error, null );
+			$this->fail( $error );
+			return;
+		}
+		$this->try_flush();
 	}
 
 	/** Makes an id that is the same in the browser. */
@@ -566,7 +608,7 @@ final class Request {
 	private function text( Segment $segment, string $text ): void {
 		if ( '' !== $text ) {
 			$segment->html            .= ( $segment->last_pushed_text ? '<!-- -->' : '' ) . Html::escape( $text );
-			$segment->last_pushed_text = true;
+			$segment->last_pushed_text = ! $this->is_static;
 		}
 	}
 
@@ -748,12 +790,12 @@ final class Request {
 					if ( 'hidden' !== ( $element->props['mode'] ?? null ) ) {
 						$segment                   = $task->segment;
 						$previous                  = $task->key_path;
-						$segment->html            .= '<!--&-->';
+						$segment->html            .= $this->is_static ? '' : '<!--&-->';
 						$segment->last_pushed_text = false;
 						$task->key_path            = $key_path;
 						$this->render( $task, $element->props['children'] ?? null );
 						$task->key_path            = $previous;
-						$segment->html            .= '<!--/&-->';
+						$segment->html            .= $this->is_static ? '' : '<!--/&-->';
 						$segment->last_pushed_text = false;
 					}
 					return;
@@ -921,7 +963,9 @@ final class Request {
 		$scope = $format->scope & ~( FormatContext::EXIT | FormatContext::ENTER | FormatContext::UPDATE );
 		$scope = $scope | ( 'none' === $update ? 0 : FormatContext::UPDATE ) | ( 'none' === $enter ? 0 : FormatContext::APPEARING );
 
-		$task->format   = new FormatContext( $format->mode, $format->selected, $scope, new ViewTransition( $update, $enter, $exit, $share, $name, $auto_name ) );
+		if ( ! $this->is_string ) {
+			$task->format = new FormatContext( $format->mode, $format->selected, $scope, new ViewTransition( $update, $enter, $exit, $share, $name, $auto_name ) );
+		}
 		$task->key_path = $key_path;
 		if ( $is_named ) {
 			$this->continue( $task, $props['children'] ?? null );
@@ -944,7 +988,7 @@ final class Request {
 		$hoistables = $task->hoistables;
 		$parent     = $task->segment;
 		$stack      = $task->stack;
-		$boundary   = new Boundary( $format->mode < FormatContext::HTML );
+		$boundary   = new Boundary( ! $this->is_string && $format->mode < FormatContext::HTML );
 
 		$placeholder              = new Segment( strlen( $parent->html ), $boundary, $format );
 		$parent->children[]       = $placeholder;
@@ -1176,7 +1220,7 @@ final class Request {
 		$segment->boundary        = null;
 		$boundary->parent_flushed = true;
 		if ( Boundary::CLIENT === $boundary->status ) {
-			$this->output .= '<!--$!--><template' . ( null === $boundary->digest ? '' : ' data-dgst="' . Html::escape( $boundary->digest ) . '"' ) . '></template>';
+			$this->output .= $this->is_static ? '' : '<!--$!--><template' . ( null === $boundary->digest ? '' : ' data-dgst="' . Html::escape( $boundary->digest ) . '"' ) . '></template>';
 			$this->flush_subtree( $segment, $hoistables );
 		} elseif ( Boundary::COMPLETED !== $boundary->status ) {
 			$boundary->root_segment_id = $this->next_segment_id++;
@@ -1194,10 +1238,10 @@ final class Request {
 		} else {
 			$this->flushed += $boundary->size;
 			$hoistables?->adopt( $boundary->content );
-			$this->output .= '<!--$-->';
+			$this->output .= $this->is_static ? '' : '<!--$-->';
 			$this->flush_segment( $boundary->completed_segments[0], $hoistables );
 		}
-		$this->output .= '<!--/$-->';
+		$this->output .= $this->is_static ? '' : '<!--/$-->';
 	}
 
 	private function flush_failed( Boundary $boundary ): void {

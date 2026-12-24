@@ -79,6 +79,21 @@ test.describe( 'React on the server', () => {
 		expect( errors ).toEqual( [] );
 	} );
 
+	test( 'shows the parts of a stream when they arrive', async ( { page } ) => {
+		const errors = watchErrors( page );
+		await page.goto( `/?journal=${ post.id }` );
+		await page.evaluate( () => {
+			window.texts = [];
+			new MutationObserver( () => window.texts.push( document.querySelector( '.summary p' )?.textContent ) ).observe( document.querySelector( '.summary' ), { childList: true, characterData: true, subtree: true } );
+		} );
+		await page.getByRole( 'button', { name: 'Summarize' } ).click();
+		await expect( page.getByRole( 'button', { name: 'Summarizing…' } ) ).toBeDisabled();
+		await expect( page.getByRole( 'button', { name: 'Summarize' } ) ).toBeEnabled();
+		await expect( page.locator( '.summary p' ) ).toHaveText( 'They heard us.' );
+		expect( [ ...new Set( await page.evaluate( () => window.texts ) ) ] ).toEqual( [ '', 'They ', 'They heard ', 'They heard us. ' ] );
+		expect( errors ).toEqual( [] );
+	} );
+
 	test( 'runs forms without JavaScript', async ( { browser, baseURL } ) => {
 		const context = await browser.newContext( { javaScriptEnabled: false, baseURL } );
 		const page = await context.newPage();

@@ -4,7 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\Flight;
 
-use WordPress\React\JS\{Arr, BigInt, DateObj, File, FormData, Func, MapObj, Nil, Obj, Promise, Rt, SetObj};
+use WordPress\React\JS\{Arr, BigInt, BlobProto, DateObj, File, FormData, Func, MapObj, Nil, Obj, Promise, Rt, SetObj, Sym};
+use WordPress\React\JS\Web\Streams;
 use WordPress\React\Modules;
 
 /**
@@ -23,6 +24,12 @@ final class Reply {
 	/** @var array<string, string|File> The fields of the form that belong to it. */
 	private array $parts = array();
 
+	/** @var array<string, list<string|File>> The items of streams and async iterables, which have the same name. */
+	private array $streams = array();
+
+	/** @var \WeakMap<Obj, \ArrayObject> What is not decoded yet of each array and object. Something can refer to a value that comes later. */
+	private \WeakMap $json;
+
 	/** @var array<int, mixed> The parts that are decoded, or that are being decoded. */
 	private array $values = array();
 
@@ -40,9 +47,15 @@ final class Reply {
 
 	private function __construct( private readonly FormData $body, private readonly string $prefix ) {
 		$this->sizes = new \WeakMap();
+		$this->json  = new \WeakMap();
 		foreach ( $body->entries as [ $name, $value ] ) {
 			if ( str_starts_with( $name, $prefix ) ) {
-				$this->parts[ substr( $name, strlen( $prefix ) ) ] ??= $value;
+				$name = substr( $name, strlen( $prefix ) );
+				if ( str_starts_with( $name, 'S' ) ) {
+					$this->streams[ substr( $name, 1 ) ][] = $value;
+				} else {
+					$this->parts[ $name ] ??= $value;
+				}
 			}
 		}
 	}
@@ -165,13 +178,31 @@ final class Reply {
 		$value = $this->part( self::id( array_shift( $path ) ) );
 		foreach ( $path as $name ) {
 			$is_plain = $value instanceof Arr || $value instanceof Obj && Obj::class === $value::class;
-			if ( ! $is_plain || ! array_key_exists( $name, $value instanceof Arr ? $value->list : $value->props ) ) {
-				self::invalid( 'A reference is not valid.' );
-			}
-			$value = $value instanceof Arr ? $value->list[ $name ] : $value->props[ $name ];
+			$value    = $is_plain ? $this->member( $value, $name ) : self::invalid( 'A reference is not valid.' );
 		}
 		if ( ( $value instanceof Arr || $value instanceof Obj && Obj::class === $value::class ) && ! isset( $this->sizes[ $value ] ) ) {
 			self::invalid( 'Values that contain themselves are not supported.' );
+		}
+		return $value;
+	}
+
+	/** Returns a value of an array or an object, and decodes it if that did not happen yet. */
+	private function member( Obj $object, string $name ): mixed {
+		$members = $object instanceof Arr ? $object->list : $object->props;
+		if ( array_key_exists( $name, $members ) ) {
+			return $members[ $name ];
+		}
+		$rest = $this->json[ $object ] ?? null;
+		if ( ! $rest?->offsetExists( $name ) ) {
+			self::invalid( 'A reference is not valid.' );
+		}
+		$json = $rest[ $name ];
+		unset( $rest[ $name ] ); // It cannot be a part of itself.
+		$value = $this->revive( $json, $name, $object );
+		if ( $object instanceof Arr ) {
+			$object->list[ $name ] = $value;
+		} else {
+			$object->props[ $name ] = $value;
 		}
 		return $value;
 	}
@@ -212,6 +243,56 @@ final class Reply {
 		return Bytes::decode( $tag, $this->contents[ $id ] ??= $file->content() );
 	}
 
+	/** Reads a stream or an async iterable. The browser waits for its end before it sends anything. */
+	private function iterable( string $tag, int $id ): Obj {
+		$items  = $this->streams[ $id ] ?? self::invalid( 'A stream is missing.' );
+		$values = array();
+		$size   = 0;
+		$last   = null;
+		unset( $this->streams[ $id ] );
+		foreach ( $items as $item ) {
+			if ( ! is_string( $item ) ) {
+				self::invalid( 'A stream is not valid.' );
+			}
+			$is_end = str_starts_with( $item, 'C' );
+			$json   = $is_end ? substr( $item, 1 ) : $item;
+			$list   = new Arr();
+			$value  = '' === $json ? null : $this->revive( json_decode( $json, false, self::MAX_DEPTH, JSON_THROW_ON_ERROR ), '0', $list );
+			$size  += $this->size( $value );
+			if ( $is_end ) {
+				$last = $value;
+				break;
+			}
+			$values[] = $value;
+		}
+		if ( 'r' === $tag ) {
+			$parts = array_map( static fn ( mixed $value ): string => BlobProto::bytesOf( $value ) ?? self::invalid( 'A stream has something else than bytes.' ), $values );
+			return $this->sized( Streams::ofBytes( implode( '', $parts ) ), $size );
+		}
+		$iterate = static function () use ( $values, $last ): Obj {
+			$index    = 0;
+			$iterator = new Obj();
+			$iterator->set(
+				'next',
+				new Func(
+					static function () use ( $values, $last, &$index ): Promise {
+						$count = count( $values );
+						$value = $index === $count ? $last : ( $values[ $index ] ?? null );
+						return Promise::of( Response::result( $value, $index++ >= $count ) );
+					}
+				)
+			);
+			$iterator->set( Sym::wellKnown( 'asyncIterator' )->key, new Func( static fn (): Obj => $iterator ) );
+			return $iterator;
+		};
+		$result  = match ( $tag ) {
+			'R' => Streams::ofValues( $iterate() ),
+			'X' => new Obj( array( Sym::wellKnown( 'asyncIterator' )->key => new Func( $iterate ) ) ),
+			'x' => $iterate(),
+		};
+		return $this->sized( $result, $size );
+	}
+
 	/** Remembers how large an object is. */
 	private function sized( Obj $object, int $size ): Obj {
 		if ( $size > self::MAX_SIZE ) {
@@ -237,24 +318,30 @@ final class Reply {
 		$size = 0;
 		if ( is_array( $value ) ) {
 			$array = new Arr();
+			$items = array();
 			$this->place( $array, $key, $parent );
-			foreach ( $value as $index => $item ) {
-				$item                  = $this->revive( $item, (string) $index, $array );
-				$size                 += $this->size( $item );
-				$array->list[ $index ] = $item;
+			$this->json[ $array ] = new \ArrayObject( $value );
+			foreach ( array_keys( $value ) as $index ) {
+				$item    = $this->member( $array, (string) $index );
+				$size   += $this->size( $item );
+				$items[] = $item;
 			}
+			$array->list = $items; // In the right order.
 			return $this->sized( $array, $size );
 		}
 		if ( $value instanceof \stdClass ) {
 			$object = new Obj();
+			$props  = array();
 			$this->place( $object, $key, $parent );
-			foreach ( (array) $value as $name => $item ) {
-				$item = $this->revive( $item, (string) $name, $object );
+			$this->json[ $object ] = new \ArrayObject( (array) $value );
+			foreach ( array_keys( (array) $value ) as $name ) {
+				$item = $this->member( $object, (string) $name );
 				if ( null !== $item ) {
-					$size                  += $this->size( $item );
-					$object->props[ $name ] = $item;
+					$size          += $this->size( $item );
+					$props[ $name ] = $item;
 				}
 			}
+			$object->props = $props;
 			return $this->sized( $object, $size );
 		}
 		return null === $value ? Nil::Null : ( is_float( $value ) ? Rt::norm( $value ) : $value );
@@ -304,6 +391,11 @@ final class Reply {
 			case 'B':
 				$file = $this->parts[ self::id( $rest ) ] ?? null;
 				return $file instanceof File ? $file : self::invalid( 'A file is missing.' );
+			case 'R':
+			case 'r':
+			case 'X':
+			case 'x':
+				return $this->iterable( $value[1], self::id( $rest ) );
 			case 'I':
 				return INF;
 			case '-':
@@ -321,7 +413,7 @@ final class Reply {
 			return $this->bytes( $value[1], self::id( $rest ) );
 		}
 		if ( ! ctype_xdigit( $value[1] ?? '' ) ) {
-			self::invalid( 'Streams are not supported as arguments of server functions. Send a file or a string.' );
+			self::invalid( 'A value has an unknown type.' );
 		}
 		$value = $this->outlined( substr( $value, 1 ) );
 		return 'then' === $key && $value instanceof Func ? Nil::Null : $value;

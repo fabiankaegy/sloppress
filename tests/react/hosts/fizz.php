@@ -1,7 +1,9 @@
 <?php
 /** Renders the exports of a module with PHP. */
 
+use WordPress\React\Api\ReactDomServer;
 use WordPress\React\JS\Loop;
+use WordPress\React\JS\Obj;
 use WordPress\React\Server\Request;
 
 require __DIR__ . '/host.php';
@@ -38,6 +40,16 @@ function render( Closure $make, bool $all ): array {
 	return array( $html, $errors );
 }
 
+/** Renders without waiting. */
+function render_now( Closure $make, string $method ): string {
+	[ $node, $options ] = $make();
+	try {
+		return ReactDomServer::$method( null, $node, new Obj( array( 'identifierPrefix' => $options['identifierPrefix'] ?? null ) ) );
+	} catch ( Throwable $error ) {
+		return 'ERROR ' . message( $error );
+	}
+}
+
 foreach ( cases( $argv[1] ) as $name => $make ) {
 	[ $all, $errors ]           = render( $make, true );
 	[ $stream, $stream_errors ] = render( $make, false );
@@ -46,6 +58,8 @@ foreach ( cases( $argv[1] ) as $name => $make ) {
 			'name'   => $name,
 			'all'    => $all,
 			'stream' => $stream,
+			'string' => render_now( $make, 'renderToString' ),
+			'static' => render_now( $make, 'renderToStaticMarkup' ),
 			'errors' => json_encode( array( $errors, $stream_errors ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ),
 		)
 	);

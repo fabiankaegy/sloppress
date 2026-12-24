@@ -100,9 +100,11 @@ final class Json {
 	public static function parse( mixed $self, mixed $text = null, mixed $reviver = null ): mixed {
 		$text = Rt::str( $text );
 		try {
-			$value = self::convert( json_decode( $text, false, 512, JSON_THROW_ON_ERROR ) );
+			$value = preg_match( '/-0(?![\d.])/', $text ) ? self::read( $text ) : self::convert( json_decode( $text, false, 512, JSON_THROW_ON_ERROR ) );
 		} catch ( \JsonException $error ) {
-			Rt::fail( 'SyntaxError', 'Unexpected token in JSON: ' . $error->getMessage() );
+			$value = in_array( $error->getCode(), array( JSON_ERROR_DEPTH, JSON_ERROR_INVALID_PROPERTY_NAME, JSON_ERROR_UTF16 ), true )
+				? self::read( $text )
+				: Rt::fail( 'SyntaxError', 'Unexpected token in JSON: ' . $error->getMessage() );
 		}
 		return $reviver instanceof Func ? self::revive( new Obj( array( '' => $value ) ), '', $reviver ) : $value;
 	}
@@ -115,6 +117,53 @@ final class Json {
 			return new Obj( array_map( self::convert( ... ), (array) $value ) );
 		}
 		return null === $value ? Nil::Null : ( is_float( $value ) ? Rt::norm( $value ) : $value );
+	}
+
+	/** Reads text with something that `json_decode()` does not have, such as `-0` or one half of a character. */
+	private static function read( string $text ): mixed {
+		preg_match_all( '/\G[ \t\n\r]*+(?:([{}\[\],:]|true|false|null)|("(?:[^"\\\\\x00-\x1F]|\\\\(?:["\\\\\/bfnrt]|u[\da-fA-F]{4}))*+")|(-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?))[ \t\n\r]*+/', $text, $tokens, PREG_SET_ORDER );
+		$fail  = static fn (): never => Rt::fail( 'SyntaxError', 'Unexpected token in JSON' );
+		$index = 0;
+		$next  = static function () use ( $tokens, &$index ): string {
+			return trim( $tokens[ $index++ ][0] ?? '', " \t\n\r" );
+		};
+		$string = static fn ( string $token ): string => preg_replace_callback(
+			'/(?:\\\\u[\da-fA-F]{4})+|\\\\(.)/',
+			static fn ( array $match ): string => isset( $match[1] )
+				? strtr( $match[1], 'bfnrt', "\x08\f\n\r\t" )
+				: Str::fromUtf16( pack( 'H*', str_replace( '\\u', '', $match[0] ) ) ),
+			substr( $token, 1, -1 )
+		);
+		$value  = static function ( string $token ) use ( &$value, $next, $string, $fail ): mixed {
+			if ( '[' === $token || '{' === $token ) {
+				$is_list = '[' === $token;
+				$items   = array();
+				$token   = $next();
+				while ( ( $is_list ? ']' : '}' ) !== $token ) {
+					if ( $items ) {
+						$token = ',' === $token ? $next() : $fail();
+					}
+					if ( $is_list ) {
+						$items[] = $value( $token );
+					} else {
+						$key           = '"' === ( $token[0] ?? '' ) && ':' === $next() ? Rt::key( $string( $token ) ) : $fail();
+						$items[ $key ] = $value( $next() );
+					}
+					$token = $next();
+				}
+				return $is_list ? new Arr( $items ) : new Obj( $items );
+			}
+			return match ( true ) {
+				'true' === $token => true,
+				'false' === $token => false,
+				'null' === $token => Nil::Null,
+				'"' === ( $token[0] ?? '' ) => $string( $token ),
+				is_numeric( $token ) => '-0' === $token ? -0.0 : Rt::norm( $token + 0 ),
+				default => $fail(),
+			};
+		};
+		$result = $value( $next() );
+		return count( $tokens ) === $index && strlen( implode( '', array_column( $tokens, 0 ) ) ) === strlen( $text ) ? $result : $fail();
 	}
 
 	private static function revive( Obj $holder, string $key, Func $reviver ): mixed {

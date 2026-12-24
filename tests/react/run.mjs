@@ -1,7 +1,7 @@
 /**
  * Compares the React server renderer in PHP with React itself.
  *
- *     npm run test:react [-- language modules fizz flight reply]
+ *     npm run test:react [-- language fetch modules fizz flight reply]
  *
  * The same code runs in Node.js with the packages of React, and as PHP that the compiler makes of it.
  * Delays in the cases are five times as long, so that a busy computer does not change their order.
@@ -13,10 +13,12 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { start } from './fetch/server.mjs';
 import { rolldown } from '../../gutenberg/packages/wp-build/node_modules/rolldown/dist/index.mjs';
 
 const require = createRequire( import.meta.url );
 const { build: buildApp, externalModules } = require( '../../tools/slopfork/react/build.js' );
+const { compileStreams, target } = require( '../../tools/slopfork/react/build-web.js' );
 const { Compiler, compileFiles } = require( '../../tools/slopfork/react/compiler.js' );
 const here = path.dirname( fileURLToPath( import.meta.url ) );
 const out = path.join( here, 'out' );
@@ -25,8 +27,13 @@ const php = [ ...( process.env.PHP ?? 'php' ).split( ' ' ), '-d', 'memory_limit=
 
 /** Differences that cannot or do not have to be the same. */
 const KNOWN = {
+	'fizz/rendersInside string': 'React cannot use renderToString() inside of itself.',
+	'fizz/rendersInside static': 'React cannot use renderToString() inside of itself.',
 	'flight/lateValue html': 'The case shows the internals of a lazy component.',
 	'flight/promiseCycle html': 'React overflows its stack.',
+	'flight/fails html': 'React drops values that nothing read before the error.',
+	'flight/refusesValue html': 'React drops values that nothing read before the error.',
+	'flight/locked errors': 'Node.js has another message.',
 	'flight/actions html': 'React retries the component, which changes the numbers of the fields.',
 };
 
@@ -81,12 +88,12 @@ function read( output ) {
 }
 
 /** Writes a module for Node.js and as PHP. */
-async function build( file ) {
+async function build( file, define = {} ) {
 	const bundle = await rolldown( {
 		input: path.join( here, file ),
 		plugins: [ externalModules( ( id ) => /^(react|react-dom)($|\/)|^@wordpress\/(date|react-server)$/.test( id ) ) ],
 		platform: 'neutral',
-		transform: { jsx: { runtime: 'automatic' }, define: { 'process.env.NODE_ENV': '"production"' } },
+		transform: { jsx: { runtime: 'automatic' }, define: { 'process.env.NODE_ENV': '"production"', ...define } },
 		logLevel: 'silent',
 	} );
 	const { output } = await bundle.generate( { format: 'esm' } );
@@ -129,6 +136,21 @@ const suites = {
 		);
 	},
 
+	/** The responses to requests. */
+	async fetch() {
+		const { port, stop } = await start();
+		const files = await build( 'fetch/cases.mjs', { PORT: String( port ) } );
+		const [ expected, actual ] = await Promise.all( [ run( [ process.execPath ], files.js ), phpHost( 'language.php', files.php ) ] );
+		stop();
+		const lines = actual.split( '\n' );
+		expected.split( '\n' ).forEach( ( line, index ) => compare( `fetch line ${ index + 1 }`, line, lines[ index ] ) );
+	},
+
+	/** Whether the compiled streams are from the current compiler and polyfill. */
+	async web() {
+		compare( 'web/streams', await compileStreams(), fs.readFileSync( target, 'utf8' ) );
+	},
+
 	/** What several files print that import each other. */
 	async modules() {
 		const bundle = await rolldown( { input: { first: path.join( here, 'modules/first.mjs' ), second: path.join( here, 'modules/second.mjs' ) }, preserveEntrySignatures: 'strict', platform: 'neutral', logLevel: 'silent' } );
@@ -149,7 +171,7 @@ const suites = {
 				const files = await build( file );
 				const [ expected, actual ] = ( await Promise.all( [ node( 'fizz.mjs', files.js ), phpHost( 'fizz.php', files.php ) ] ) ).map( read );
 				for ( const name in expected ) {
-					for ( const part of [ 'all', 'stream', 'errors' ] ) {
+					for ( const part of [ 'all', 'stream', 'string', 'static', 'errors' ] ) {
 						compare( `fizz/${ name } ${ part }`, expected[ name ][ part ], actual[ name ]?.[ part ] );
 					}
 				}
@@ -218,9 +240,11 @@ const suites = {
 		fs.writeFileSync( file, await node( 'reply.mjs' ) );
 		const cases = JSON.parse( fs.readFileSync( file, 'utf8' ) );
 		const results = JSON.parse( await phpHost( 'reply.php', file ) );
-		for ( const [ name, { expected } ] of Object.entries( cases ) ) {
+		for ( const [ name, { expected, isOnce } ] of Object.entries( cases ) ) {
 			compare( `reply/${ name }`, expected, results.decoded[ name ] );
-			compare( `reply/${ name } again`, expected, results.again[ name ] );
+			if ( ! isOnce ) {
+				compare( `reply/${ name } again`, expected, results.again[ name ] );
+			}
 		}
 		for ( const [ name, result ] of Object.entries( results.attacks ) ) {
 			compare( `reply/${ name }`, 'refused', result );

@@ -19,15 +19,21 @@ abstract class Builtin {
 	/** @var array<string, int> The number of arguments of each method, by name. */
 	public const METHODS = array();
 
-	/** @var array<string, int> */
+	/** @var array<string, int> If a method has the same name, the PHP method of the static one starts with `static`. */
 	public const STATIC_METHODS = array();
 
 	/** @var list<string> */
 	public const GETTERS = array();
+
+	/** @var list<string> Getters that also have a setter, which is the method `setName()`. */
+	public const SETTERS = array();
 
 	/** @var array<string, string> Names of well-known symbols, and the methods that they are another name of. */
 	public const SYMBOLS = array();
 
 	/** The `Symbol.toStringTag`. */
 	public const TAG = null;
+
+	/** Whether it is from the web platform, where members are enumerable. */
+	public const IS_WEB = false;
 }

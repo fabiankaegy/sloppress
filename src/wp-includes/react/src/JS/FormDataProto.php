@@ -5,7 +5,7 @@ declare( strict_types = 1 );
 namespace WordPress\React\JS;
 
 /** `FormData` */
-final class FormDataProto extends Builtin {
+final class FormDataProto extends Web\Type {
 	public const METHODS = array(
 		'append'  => 2,
 		'delete'  => 1,

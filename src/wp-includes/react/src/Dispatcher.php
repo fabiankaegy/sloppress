@@ -4,7 +4,7 @@ declare( strict_types = 1 );
 
 namespace WordPress\React;
 
-use WordPress\React\JS\{Arr, Obj};
+use WordPress\React\JS\{Arr, Func, Obj, Rt};
 
 /**
  * What the hooks do, which depends on what renders the component. All values are JavaScript values.
@@ -60,6 +60,10 @@ abstract class Dispatcher {
 
 	public function useHostTransitionStatus(): Obj {
 		self::unsupported( 'useFormStatus' );
+	}
+
+	public function useCacheRefresh(): Func {
+		return new Func( static fn (): never => Rt::fail( 'Error', 'Refreshing the cache is not supported in Server Components.' ) );
 	}
 
 	public function useEffectEvent(): mixed {

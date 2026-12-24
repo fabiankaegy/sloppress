@@ -5,54 +5,55 @@ declare( strict_types = 1 );
 namespace WordPress\React\JS;
 
 /** `TextDecoder` */
-final class TextDecoderProto extends Builtin {
+final class TextDecoderProto extends Web\Type {
 	public const METHODS = array( 'decode' => 0 );
 	public const GETTERS = array( 'encoding', 'fatal', 'ignoreBOM' );
 	public const TAG     = 'TextDecoder';
 
-	/** The names that are not the same in PHP. */
+	/** The names that encodings with several bytes have in PHP. */
 	private const ENCODINGS = array(
-		'utf-16le'     => 'UTF-16LE',
-		'utf-16be'     => 'UTF-16BE',
-		'windows-1252' => 'Windows-1252',
-		'gbk'          => 'CP936',
-		'gb18030'      => 'GB18030',
-		'big5'         => 'BIG-5',
-		'shift_jis'    => 'SJIS-win',
-		'euc-kr'       => 'UHC',
+		'utf-8'       => 'UTF-8',
+		'utf-16le'    => 'UTF-16LE',
+		'utf-16be'    => 'UTF-16BE',
+		'gbk'         => 'GB18030-2022',
+		'gb18030'     => 'GB18030-2022',
+		'big5'        => 'CP950',
+		'shift_jis'   => 'SJIS-win',
+		'euc-kr'      => 'UHC',
+		'euc-jp'      => 'eucJP-win',
+		'iso-2022-jp' => 'ISO-2022-JP',
 	);
 
-	private const ALIASES = array(
-		'utf8'              => 'utf-8',
-		'unicode-1-1-utf-8' => 'utf-8',
-		'utf-16'            => 'utf-16le',
-		'ucs-2'             => 'utf-16le',
-		'ascii'             => 'windows-1252',
-		'us-ascii'          => 'windows-1252',
-		'latin1'            => 'windows-1252',
-		'l1'                => 'windows-1252',
-		'iso-8859-1'        => 'windows-1252',
-		'iso8859-1'         => 'windows-1252',
-		'cp1252'            => 'windows-1252',
-		'iso-8859-9'        => 'windows-1254',
-		'latin2'            => 'iso-8859-2',
-		'cp1251'            => 'windows-1251',
-		'gb2312'            => 'gbk',
-		'sjis'              => 'shift_jis',
-		'windows-31j'       => 'shift_jis',
-		'ks_c_5601-1987'    => 'euc-kr',
+	/** The start of a character with several bytes, whose end is in the next part. */
+	private const INCOMPLETE = array(
+		'utf-8'     => '/(?:[\xC2-\xDF]|\xE0[\xA0-\xBF]?|[\xE1-\xEC\xEE\xEF][\x80-\xBF]?|\xED[\x80-\x9F]?|\xF0(?:[\x90-\xBF][\x80-\xBF]?)?|[\xF1-\xF3][\x80-\xBF]{0,2}|\xF4(?:[\x80-\x8F][\x80-\xBF]?)?)$/D',
+		'utf-16le'  => '/^(?:.[^\xD8-\xDB]|.[\xD8-\xDB](?=..))*+\K(?:.[\xD8-\xDB].?|.)$/sD',
+		'utf-16be'  => '/^(?:[^\xD8-\xDB].|[\xD8-\xDB].(?=..))*+\K(?:[\xD8-\xDB]..?|.)$/sD',
+		'gbk'       => '/^(?:[\x00-\x80\xFF]|(?:[\x81-\xFE][^\x30-\x39])++|[\x81-\xFE](?:[\x30-\x39](?:[\x81-\xFE][\x30-\x39]|(?=[^\x81-\xFE])|[\x81-\xFE](?=[^\x30-\x39]))))*+\K[\x81-\xFE](?:[\x30-\x39][\x81-\xFE]?)?$/sD',
+		'big5'      => '/^(?:[\x00-\x80\xFF]|[\x81-\xFE].)*+\K[\x81-\xFE]$/sD',
+		'shift_jis' => '/^(?:[\x00-\x80\xA0-\xDF\xFD-\xFF]|[\x81-\x9F\xE0-\xFC].)*+\K[\x81-\x9F\xE0-\xFC]$/sD',
+		'euc-kr'    => '/^(?:[\x00-\x80\xFF]|[\x81-\xFE].)*+\K[\x81-\xFE]$/sD',
+		'euc-jp'    => '/^(?:[\x00-\x8D\x90-\xA0\xFF]|\x8F[\xA1-\xFE].|[\x8E\xA1-\xFE].)*+\K(?:\x8F[\xA1-\xFE]?|[\x8E\xA1-\xFE])$/sD',
 	);
 
 	public static function make( Obj $target, mixed $label = null, mixed $options = null ): TextDecoderObj {
 		$name     = null === $label ? 'utf-8' : strtolower( trim( Rt::str( $label ), "\t\n\f\r " ) );
-		$name     = self::ALIASES[ $name ] ?? $name;
-		$encoding = self::ENCODINGS[ $name ] ?? $name;
-		$is_known = isset( self::ENCODINGS[ $name ] ) || preg_match( '/^(utf-8|iso-8859-([2-8]|1[03-6])|windows-125[14]|koi8-[ru]|euc-jp|iso-2022-jp)$/D', $name );
-		if ( ! $is_known ) {
-			Rt::fail( 'RangeError', 'The "' . Rt::str( $label ) . '" encoding is not supported' );
+		$encoding = 'utf-8' === $name ? 'UTF-8' : null;
+		if ( ! $encoding ) {
+			$data = require __DIR__ . '/Web/encodings.php';
+			$name = array_find_key( $data['labels'], static fn ( string $labels ): bool => in_array( $name, explode( ' ', $labels ), true ) );
+			if ( null === $name || 'replacement' === $name ) {
+				Rt::fail( 'RangeError', 'The "' . Rt::str( $label ) . '" encoding is not supported' );
+			}
+			$encoding = self::ENCODINGS[ $name ] ?? self::table( mb_str_split( $data['tables'][ 'iso-8859-8-i' === $name ? 'iso-8859-8' : $name ] ?? implode( '', array_map( mb_chr( ... ), range( 0xF780, 0xF7FF ) ) ) ) );
 		}
-		$option = static fn ( string $key ): bool => $options instanceof Obj && Rt::truthy( $options->get( $key ) );
-		return new TextDecoderObj( $name, $encoding, $option( 'fatal' ), $option( 'ignoreBOM' ), Rt::targetPrototype( $target, 'TextDecoder' ) );
+		$options = self::options( $options );
+		return new TextDecoderObj( $name, $encoding, self::flag( $options, 'fatal' ), self::flag( $options, 'ignoreBOM' ), Rt::targetPrototype( $target, 'TextDecoder' ) );
+	}
+
+	/** @param list<string> $characters */
+	private static function table( array $characters ): array {
+		return array_combine( array_map( chr( ... ), range( 0x80, 0xFF ) ), $characters );
 	}
 
 	public static function encoding( TextDecoderObj $self ): string {
@@ -69,12 +70,18 @@ final class TextDecoderProto extends Builtin {
 
 	/** Decodes a complete text, without the mark at its start. */
 	public static function decodeUtf8( string $bytes ): string {
-		return self::toText( str_starts_with( $bytes, "\u{FEFF}" ) ? substr( $bytes, 3 ) : $bytes, 'UTF-8' );
+		return self::scrub( str_starts_with( $bytes, "\u{FEFF}" ) ? substr( $bytes, 3 ) : $bytes );
 	}
 
-	private static function toText( string $bytes, string $encoding ): string {
-		if ( mb_check_encoding( $bytes, 'UTF-8' ) && 'utf-8' === strtolower( $encoding ) ) {
-			return $bytes;
+	/** Returns the bytes as text. Replaces what is wrong. */
+	public static function scrub( string $bytes ): string {
+		return mb_check_encoding( $bytes, 'UTF-8' ) ? $bytes : self::toText( $bytes, 'UTF-8' );
+	}
+
+	/** @param array<string, string>|string $encoding */
+	private static function toText( string $bytes, array|string $encoding ): string {
+		if ( is_array( $encoding ) ) {
+			return strtr( $bytes, $encoding );
 		}
 		$before = mb_substitute_character();
 		mb_substitute_character( 0xFFFD );
@@ -83,37 +90,38 @@ final class TextDecoderProto extends Builtin {
 		return $text;
 	}
 
+	private static function isValid( string $bytes, array|string $encoding ): bool {
+		return is_array( $encoding ) ? ! array_filter( count_chars( $bytes, 1 ), static fn ( int $byte ): bool => $byte > 127 && "\u{FFFD}" === $encoding[ chr( $byte ) ], ARRAY_FILTER_USE_KEY ) : mb_check_encoding( $bytes, $encoding );
+	}
+
 	/** Returns how many bytes at the end are the start of a character. */
-	private static function incomplete( string $bytes, string $encoding ): int {
-		if ( str_starts_with( $encoding, 'UTF-16' ) ) {
-			$odd  = strlen( $bytes ) % 2;
-			$last = substr( $bytes, strlen( $bytes ) - $odd - 2, 2 );
-			$high = 2 === strlen( $last ) ? ord( $last[ 'UTF-16LE' === $encoding ? 1 : 0 ] ) : 0;
-			return $odd + ( 0xD8 === ( $high & 0xFC ) ? 2 : 0 );
-		}
-		if ( 'utf-8' === $encoding ) {
-			return preg_match( '/(?:[\xC2-\xDF]|\xE0[\xA0-\xBF]?|[\xE1-\xEC\xEE\xEF][\x80-\xBF]?|\xED[\x80-\x9F]?|\xF0(?:[\x90-\xBF][\x80-\xBF]?)?|[\xF1-\xF3][\x80-\xBF]{0,2}|\xF4(?:[\x80-\x8F][\x80-\xBF]?)?)$/D', substr( $bytes, -3 ), $match ) ? strlen( $match[0] ) : 0;
-		}
-		return 0;
+	private static function incomplete( string $bytes, string $label ): int {
+		$pattern = self::INCOMPLETE[ 'gb18030' === $label ? 'gbk' : $label ] ?? null;
+		return $pattern && preg_match( $pattern, 'utf-8' === $label ? substr( $bytes, -3 ) : $bytes, $match ) ? strlen( $match[0] ) : 0;
 	}
 
 	public static function decode( TextDecoderObj $self, mixed $input = null, mixed $options = null ): string {
-		$bytes     = null === $input ? '' : BlobProto::bytesOf( $input ) ?? Rt::fail( 'TypeError', 'The input has to be an ArrayBuffer or a view of one' );
+		$is_gbk    = 'gbk' === $self->label || 'gb18030' === $self->label;
+		$is_stream = self::flag( self::options( $options ), 'stream' );
+		$bytes     = null === $input ? '' : ( $input instanceof File ? null : BlobProto::bytesOf( $input ) ) ?? Rt::fail( 'TypeError', 'The input has to be an ArrayBuffer or a view of one' );
 		$bytes     = $self->rest . $bytes;
-		$is_stream = $options instanceof Obj && Rt::truthy( $options->get( 'stream' ) );
-		$more      = $is_stream ? self::incomplete( $bytes, $self->encoding ) : 0;
+		$more      = $is_stream ? self::incomplete( $bytes, $self->label ) : 0;
 
 		$self->rest = $more ? substr( $bytes, -$more ) : '';
 		$bytes      = $more ? substr( $bytes, 0, -$more ) : $bytes;
-		if ( $self->fatal && ! mb_check_encoding( $bytes, $self->encoding ) ) {
+		if ( $is_gbk && str_contains( $bytes, "\x80" ) ) {
+			// Only browsers know this byte. It is an old euro sign, if it does not belong to another character.
+			$bytes = preg_replace_callback( '/[\x81-\xFE](?:[\x30-\x39][\x81-\xFE][\x30-\x39]|.)?|\x80/s', static fn ( array $character ): string => "\x80" === $character[0] ? "\xA2\xE3" : $character[0], $bytes );
+		}
+		if ( $self->fatal && ! self::isValid( $bytes, $self->encoding ) ) {
 			$self->rest   = '';
 			$self->is_new = true;
 			Rt::fail( 'TypeError', "The encoded data was not valid for encoding $self->label" );
 		}
-		$text = self::toText( $bytes, $self->encoding );
+		$text = 'utf-8' === $self->label ? self::scrub( $bytes ) : self::toText( $bytes, $self->encoding );
 		if ( $self->is_new && '' !== $text ) {
 			$self->is_new = false;
-			if ( ! $self->keeps_mark && str_starts_with( $text, "\u{FEFF}" ) && str_starts_with( $self->label, 'utf' ) ) {
+			if ( ! $self->keeps_mark && str_starts_with( $self->label, 'utf' ) && str_starts_with( $text, "\u{FEFF}" ) ) {
 				$text = substr( $text, 3 );
 			}
 		}

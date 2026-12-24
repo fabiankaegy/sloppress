@@ -5,6 +5,7 @@ import { Blocks } from '@wordpress/react-server';
 import { Filter } from './filter';
 import { LikeButton } from './like-button';
 import { ReplyForm } from './reply-form';
+import { Summary } from './summary';
 import { like } from './actions';
 import './style.css';
 
@@ -66,6 +67,7 @@ function Entry( { id } ) {
 			</a>
 			<time dateTime={ post.post_date_gmt }>{ get_the_date( '', post ) }</time>
 			<h1>{ title( post ) }</h1>
+			<Summary post={ id } />
 			<div className="content">
 				<Blocks post={ id } />
 			</div>

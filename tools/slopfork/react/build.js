@@ -30,7 +30,7 @@ const SOURCE = /\.[cm]?[jt]sx?$/;
 const SERVER = '@wordpress/react-server';
 
 /** Modules that PHP provides. `wordpress` has all PHP functions, and only works on the server. */
-const PHP_MODULES = /^(react|react-dom|react-dom\/client|react\/jsx-runtime|react\/jsx-dev-runtime|@wordpress\/(date|i18n|react-server))$/;
+const PHP_MODULES = /^(react|react-dom|react-dom\/(client|server)|react\/compiler-runtime|react\/jsx-runtime|react\/jsx-dev-runtime|@wordpress\/(date|i18n|react-server))$/;
 
 /** Modules that the browser gets from scripts of WordPress: the name of the global variable, and the handle of the script. */
 const BROWSER_MODULES = {

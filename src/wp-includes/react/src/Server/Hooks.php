@@ -208,6 +208,10 @@ final class Hooks extends Dispatcher {
 		return new Func( static fn (): mixed => throw new RenderError( $message ) );
 	}
 
+	public function useCacheRefresh(): Func {
+		return self::refuse( 'Cache cannot be refreshed during server rendering.' );
+	}
+
 	public function useTransition(): Arr {
 		$this->check();
 		return new Arr( array( false, self::refuse( 'startTransition cannot be called during server rendering.' ) ) );

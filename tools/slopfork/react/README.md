@@ -230,9 +230,47 @@ Functions with `'use server'` run in PHP when the browser calls them, or when a 
 - Calls from other sites are refused, so there is no need for a nonce.
 - `refresh()` from `@wordpress/react-server` renders the app again after the function. In the browser, it does so at any time.
 - `wp_safe_redirect()` works.
-- Arguments and results can have files, blobs, buffers and typed arrays, and so can the props of client components. An upload is a `File`: `await file.arrayBuffer()` has its bytes, and a function of PHP gets a buffer as a string. The limits of PHP for uploads also count for typed arrays from the browser.
+- Arguments and results can have files, blobs, buffers, typed arrays and streams, and so can the props of client components. An upload is a `File`: `await file.arrayBuffer()` has its bytes, and a function of PHP gets a buffer as a string. The limits of PHP for uploads also count for typed arrays from the browser.
 - The browser never sees the message of an error. It is in the error log.
 - A client component can also import a server function. It updates the app that the user just used, also from a portal such as a modal.
+
+A result can arrive in parts, for example a text that an AI service writes. Return a `ReadableStream` or an async generator, and the browser gets each part as soon as it is there:
+
+```jsx
+'use server';
+
+export async function summarize( post ) {
+	const response = await fetch( 'https://ai.example.org', { method: 'POST', body: get_post_field( 'post_content', post ) } );
+	return response.body.pipeThrough( new TextDecoderStream() );
+}
+```
+
+```jsx
+for await ( const part of await summarize( post ) ) {
+	setText( ( text ) => text + part );
+}
+```
+
+The other way around, the browser sends a stream when it is complete.
+
+## Requests and other web APIs
+
+Components and server functions have the same APIs as in the browser and in Node.js:
+
+- `fetch()`, `Request`, `Response`, `Headers`, `FormData`, `URL` and `URLSearchParams`
+- all streams, with `CompressionStream` and `TextDecoderStream`
+- `Blob`, `File`, `TextEncoder`, and `TextDecoder` for all encodings
+- `AbortController`, `EventTarget`, `MessageChannel` and `structuredClone()`
+- `crypto.randomUUID()`, `crypto.getRandomValues()`, `crypto.subtle.digest()`, `performance`, timers and `console`, which writes to the error log
+- `renderToString()` and `renderToStaticMarkup()` from `react-dom/server`
+
+`fetch()` belongs to the HTTP API of WordPress:
+
+- The filters `pre_http_request`, `http_request_args` and `http_response`, the action `http_api_debug`, `WP_HTTP_BLOCK_EXTERNAL` and the proxy settings work as in `wp_remote_get()`. When something uses `http_response` or `http_api_debug`, such as a plugin for debugging, a response is complete before the component gets it.
+- All requests of an app run at the same time. Without the extension `curl`, they run one after the other.
+- A relative URL such as `/wp-json/wp/v2/posts` belongs to the site. The request has no cookies, so it comes from nobody who is logged in. Use a function of PHP instead, which is also faster.
+- A request fails after 30 seconds without new data. Change that with `http_request_timeout`, or use `AbortSignal.timeout()`.
+- If the URL comes from a user, a server could reach something that is not public. Check it with `wp_http_validate_url()`, or return `true` from `http_request_reject_unsafe_urls`.
 
 What a server component passes to a client component is in the page, where everyone can read it. The same goes for the props of an app.
 
@@ -271,10 +309,12 @@ The data comes from the ICU library of PHP. Browsers have their own version of i
 
 ## Limits
 
-- PHP needs the extensions `dom`, `mbstring` and `zlib`, `curl` for `fetch()`, and `intl` for `Intl`. Without `intl`, such as in WordPress Playground, dates, numbers and prices are always in English, and everything else in `Intl` fails with an error. With `gmp`, calculating with a `BigInt` that has hundreds of digits is faster.
+- PHP needs the extensions `dom`, `mbstring` and `zlib`, `curl` for `fetch()` with several requests at the same time, and `intl` for `Intl`. Without `intl`, such as in WordPress Playground, dates, numbers and prices are always in English, and everything else in `Intl` fails with an error. With `gmp`, calculating with a `BigInt` that has hundreds of digits is faster.
 - The server components of a block are complete before the next block renders. Requests of different blocks run one after the other, and those in one block at the same time.
 - WordPress returns titles and excerpts as HTML, but React escapes text. Use `html_entity_decode()`.
-- Compiled code has no DOM and no streams. If a library for client components needs these while it renders, the component is not in the HTML, and only works in the browser.
+- Compiled code has no DOM. If a library for client components needs it while it renders, the component is not in the HTML, and only works in the browser.
+- `crypto.subtle` only has `digest()`, and there are no `WebSocket`, `Worker` or `WebAssembly`. A `CompressionStream` cannot use Brotli.
+- A block is complete before the page continues, so a stream in its props is too. Streams arrive in parts in documents of `wp_stream_react_app()` and in results of server functions.
 - Code cannot become code while it runs, so there is no `eval()` or `new Function()`. `with`, sloppy mode, `Atomics`, `SharedArrayBuffer`, `ShadowRealm` and `Temporal` are also missing.
 - PHP is slower than Node.js at this: 11,000 components take about 50 ms instead of 4 ms.
 - Without JavaScript, repeated fields of a form need `[]` at the end of their name, as always in PHP.
@@ -287,9 +327,10 @@ The data comes from the ICU library of PHP. Browsers have their own version of i
 | `compiler.js`, `scope.js` | Compile JavaScript to PHP, one class for each file. |
 | `actions.js` | Moves functions with `'use server'` out of components. |
 | `runtime.js`, `island.js` | Continue in the browser, between two comments in the page. `build-runtime.js` builds them as `wp-react-server`. |
+| `web/`, `build-web.js` | The streams, which are JavaScript that `build-web.js` compiles to `stream-classes.php`. Run it after a change there or in the compiler. |
 | `interactivity.js` | Runs the directives of the Interactivity API on elements that React renders. |
 | `extract-runtime.js` | Copies the small inline scripts of React to PHP. Run it after React changes. |
 
-`npm run test:react` runs the same components with React and with PHP, and compares the results. `npm run test:test262` runs the official tests of JavaScript, from a clone of [test262](https://github.com/tc39/test262), and lists what is missing.
+`npm run test:react` runs the same components with React and with PHP, and compares the results. `npm run test:test262` runs the official tests of JavaScript, from a clone of [test262](https://github.com/tc39/test262), and lists what is missing. `npm run test:wpt` does the same with the [tests of the web platform](https://github.com/web-platform-tests/wpt).
 
-Every built-in class, such as `Map`, is a PHP class in `src/wp-includes/react/src/JS/` that extends `Builtin` and lists its methods. `Realm` creates the constructors and prototypes when code uses them.
+Every built-in class, such as `Map` or `URL`, is a PHP class in `src/wp-includes/react/src/JS/` that extends `Builtin` and lists its methods. `Realm` creates the constructors and prototypes when code uses them.

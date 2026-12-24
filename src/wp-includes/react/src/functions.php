@@ -9,7 +9,8 @@ namespace WordPress\React;
 
 use WordPress\React\Api\React;
 use WordPress\React\Flight\ClientReference;
-use WordPress\React\JS\{Fetch, Interop, Promise, Sym};
+use WordPress\React\JS\{Interop, Promise, Sym};
+use WordPress\React\JS\Web\Fetch;
 
 /**
  * Creates an element.

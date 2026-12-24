@@ -1,4 +1,6 @@
 import * as React from 'react';
+import { c } from 'react/compiler-runtime';
+import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 import {
 	createContext,
 	use,
@@ -206,7 +208,7 @@ export const moreHooks = () =>
 export const useWrong = () => React.createElement( () => use( 5 ) );
 export const compiled = () =>
 	React.createElement( () => {
-		const $ = React.__COMPILER_RUNTIME.c( 2 );
+		const $ = c( 2 );
 		let t;
 		if ( $[ 0 ] === Symbol.for( 'react.memo_cache_sentinel' ) ) {
 			t = <b>c</b>;
@@ -215,4 +217,34 @@ export const compiled = () =>
 			t = $[ 0 ];
 		}
 		return t;
+	} );
+const Outer = React.createContext( 'default' );
+const Label = () => (
+	<b id={ React.useId() }>
+		{ React.useContext( Outer ) } { React.useState( 1 )[ 0 ] }
+	</b>
+);
+export const rendersInside = () => {
+	const Parent = () => {
+		const before = React.useId();
+		const html = [ renderToString( <Label />, { identifierPrefix: 'x' } ), renderToStaticMarkup( <Label /> ) ];
+		return (
+			<div id={ before } title={ html[ 0 ] } dangerouslySetInnerHTML={ React.useState( 0 )[ 0 ] ? undefined : { __html: html[ 1 ] } } />
+		);
+	};
+	return (
+		<Outer value="outer">
+			<Parent />
+			<Label />
+		</Outer>
+	);
+};
+export const refreshesCache = () =>
+	React.createElement( () => {
+		const refresh = React.unstable_useCacheRefresh();
+		try {
+			refresh();
+		} catch ( error ) {
+			return error.message;
+		}
 	} );

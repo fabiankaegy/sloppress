@@ -6,7 +6,8 @@ namespace WordPress\React\Flight;
 
 use WordPress\React\Api\{Interactivity, React};
 use WordPress\React\{Context, Element, ForwardRef, Lazy, Memo, Modules, Suspend};
-use WordPress\React\JS\{Arr, AsyncGen, BigInt, DateObj, Err, FormData, Func, Interop, Json, Loop, MapObj, Nil, Obj, Promise, Rt, SetObj, Sym};
+use WordPress\React\JS\{Arr, AsyncGen, BigInt, BlobProto, DateObj, Err, File, FormData, Func, Interop, Json, Loop, MapObj, Nil, Obj, Promise, Rt, SetObj, Sym, TypedArray};
+use WordPress\React\JS\Web\Streams;
 use WordPress\React\Server\{RenderError, Request as ClientRequest};
 
 /**
@@ -39,7 +40,7 @@ final class Request {
 	private readonly Hooks $hooks;
 	private readonly ?\Closure $on_error;
 
-	/** @var ?\ArrayObject<int, Func> What a `Response` in PHP gets as it is. */
+	/** @var ?\ArrayObject<int, Obj> What a `Response` in PHP gets as it is. */
 	private readonly ?\ArrayObject $local;
 
 	private int $status           = self::OPENING;
@@ -643,8 +644,7 @@ final class Request {
 			return $this->render( $task, $parent, $name, $value->read() );
 		}
 		if ( $this->local && ( $value instanceof ClientReference || $value instanceof ServerReference ) ) {
-			$this->local[] = $value;
-			return '"$l' . dechex( count( $this->local ) - 1 ) . '"';
+			return $this->local_reference( $value );
 		}
 		if ( $value instanceof ClientReference ) {
 			return $this->client_reference( $value, $parent instanceof Tuple && '1' === $name );
@@ -723,6 +723,9 @@ final class Request {
 			$this->rows .= "$id:$bytes[0]" . dechex( strlen( $bytes[1] ) ) . ",$bytes[1]";
 			return "\"\$$id\"";
 		}
+		if ( $value instanceof File ) {
+			return $this->local ? $this->local_reference( $value ) : $this->file( $value );
+		}
 		if ( $value instanceof DateObj ) {
 			return self::date( $value );
 		}
@@ -732,8 +735,14 @@ final class Request {
 			$list     = new Arr( Rt::list( $value ) );
 			return $iterator === $value ? '"$i' . $this->outline( $list ) . '"' : $this->fragment( $task, $list );
 		}
+		if ( Streams::isReadable( $value ) ) {
+			return $this->local ? $this->local_reference( $value ) : $this->stream( $task, $value );
+		}
 		$iterator = $value->get( Sym::wellKnown( 'asyncIterator' )->key );
 		if ( $iterator instanceof Func ) {
+			if ( $this->local ) {
+				return $this->local_reference( $value );
+			}
 			return null === $task->key_path
 				? $this->iterable( $task, $value, ( $iterator->call )( $value ) )
 				: self::tuple( $task, Sym::for( 'react.fragment' ), $task->key_path, new Obj( array( 'children' => $value ) ) );
@@ -745,6 +754,12 @@ final class Request {
 			Rt::fail( 'Error', 'Only plain objects, and a few built-ins, can be passed to Client Components from Server Components. Classes or null prototypes are not supported.' . self::describe( $parent, $name ) );
 		}
 		return $value;
+	}
+
+	/** Keeps an object for the `Response`, because it would lose something as a row. */
+	private function local_reference( Obj $value ): string {
+		$this->local[] = $value;
+		return '"$l' . dechex( count( $this->local ) - 1 ) . '"';
 	}
 
 	private function defer( Task $task ): string {
@@ -784,35 +799,60 @@ final class Request {
 
 	/** Sends the values of an async iterable, each one when it is there. */
 	private function iterable( Task $task, Obj $iterable, mixed $iterator ): string {
-		$rest                         = $this->task( null, $task->key_path, $task->implicit_slot, $task->format );
-		$id                           = dechex( $rest->id );
-		$this->rows                  .= $id . ( $iterable === $iterator ? ":x\n" : ":X\n" );
-		$stop                         = function ( \Throwable $error ) use ( $rest, $iterator ): void {
+		return $this->items(
+			$task,
+			$iterable === $iterator ? 'x' : 'X',
+			static fn (): mixed => Rt::invoke( $iterator, 'next' ),
+			static fn ( mixed $reason ): mixed => Rt::get( $iterator, 'throw' ) instanceof Func ? Rt::invoke( $iterator, 'throw', $reason ) : null
+		);
+	}
+
+	private function stream( Task $task, Obj $stream ): string {
+		$reader = Rt::invoke( $stream, 'getReader' );
+		return $this->items(
+			$task,
+			Streams::hasBytes( $stream ) ? 'r' : 'R',
+			static fn (): mixed => Rt::invoke( $reader, 'read' ),
+			static fn ( mixed $reason ): mixed => Rt::invoke( $reader, 'cancel', $reason )
+		);
+	}
+
+	/**
+	 * Sends one value after the other.
+	 *
+	 * @param string                   $tag    What the browser gets.
+	 * @param \Closure(): mixed        $read   Returns a promise for the next result of an iterator.
+	 * @param \Closure(mixed): mixed   $cancel Gets the reason why nothing needs the rest.
+	 */
+	private function items( Task $task, string $tag, \Closure $read, \Closure $cancel ): string {
+		$rest        = $this->task( null, $task->key_path, $task->implicit_slot, $task->format );
+		$id          = dechex( $rest->id );
+		$this->rows .= "$id:$tag\n";
+		$stop        = function ( \Throwable $error ) use ( $rest, $cancel ): void {
 			if ( Task::PENDING === $rest->status ) {
 				unset( $this->iterables[ $rest->id ] );
 				$this->fail( $rest, $error );
 				$this->enqueue_flush();
-				if ( Rt::get( $iterator, 'throw' ) instanceof Func ) {
-					Promise::of( Rt::invoke( $iterator, 'throw', Rt::caught( $error ) ) );
-				}
+				Promise::sync( static fn (): mixed => $cancel( Rt::caught( $error ) ) );
 			}
 		};
+
 		$this->iterables[ $rest->id ] = $stop;
 
-		$next = function () use ( &$next, $rest, $id, $iterator, $stop ): void {
-			Promise::of( Rt::invoke( $iterator, 'next' ) )->subscribe(
-				function ( mixed $result ) use ( &$next, $rest, $id, $stop ): void {
+		$next = function () use ( &$next, $rest, $id, $tag, $read, $stop ): void {
+			Promise::of( $read() )->subscribe(
+				function ( mixed $result ) use ( &$next, $rest, $id, $tag, $stop ): void {
 					if ( Task::PENDING !== $rest->status ) {
 						return;
 					}
 					try {
 						$value = Rt::get( $result, 'value' );
 						if ( Rt::truthy( Rt::get( $result, 'done' ) ) ) {
-							$this->rows  .= "$id:C" . ( null === $value ? '' : '"$' . $this->outline( $value ) . '"' ) . "\n";
+							$this->rows  .= "$id:C" . ( null === $value || 'R' === strtoupper( $tag ) ? '' : '"$' . $this->outline( $value ) . '"' ) . "\n";
 							$rest->status = Task::COMPLETED;
 							unset( $this->tasks[ $rest->id ], $this->iterables[ $rest->id ] );
 						} else {
-							$this->rows .= $this->item( $rest, $id, $value );
+							$this->rows .= $this->item( $rest, $id, $value, 'r' === $tag );
 							$next();
 						}
 					} catch ( \Throwable $error ) {
@@ -828,10 +868,14 @@ final class Request {
 		return "\"\$$id\"";
 	}
 
-	private function item( Task $task, string $id, mixed $value ): string {
+	private function item( Task $task, string $id, mixed $value, bool $is_bytes ): string {
 		if ( is_string( $value ) ) {
 			$value = mb_scrub( $value, 'UTF-8' );
 			return "$id:T" . dechex( strlen( $value ) ) . ",$value";
+		}
+		$bytes = $value instanceof Obj ? Bytes::encode( $value ) : null;
+		if ( $bytes ) {
+			return "$id:" . ( $is_bytes ? 'b' : $bytes[0] ) . dechex( strlen( $bytes[1] ) ) . ",$bytes[1]";
 		}
 		$size = $this->size;
 		try {
@@ -840,6 +884,14 @@ final class Request {
 		} finally {
 			$this->size = $size;
 		}
+	}
+
+	/** Sends a file as its type and its content. */
+	private function file( File $file ): string {
+		$content = $file->size() ? array( TypedArray::of( 'Uint8', $file->content() ) ) : array();
+		$rest    = $this->task( new Arr( array( BlobProto::type( $file ), ...$content ) ) );
+		$this->ping( $rest );
+		return '"$B' . dechex( $rest->id ) . '"';
 	}
 
 	private function client_reference( ClientReference $reference, bool $is_type ): string {

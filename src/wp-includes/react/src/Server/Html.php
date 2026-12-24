@@ -563,7 +563,7 @@ final class Html {
 					if ( $task->preamble ) {
 						$segment->html .= "<!--$type-->";
 					}
-					$preamble->$type = ( 'html' === $type ? '<!DOCTYPE html>' : '' ) . self::open( $type, $props, $content ) . $context->transition?->attributes() . '>' . self::inner_html( $content );
+					$preamble->$type = ( 'html' === $type && ! $request->is_string ? '<!DOCTYPE html>' : '' ) . self::open( $type, $props, $content ) . $context->transition?->attributes() . '>' . self::inner_html( $content );
 					return $content['children'] ?? null;
 				}
 				break;

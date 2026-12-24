@@ -5,7 +5,8 @@ declare( strict_types = 1 );
 namespace WordPress\React\Flight;
 
 use WordPress\React\{Element, Hints, Lazy, Modules};
-use WordPress\React\JS\{Arr, BigInt, DateObj, Err, FormData, Func, MapObj, Nil, Obj, Promise, Rt, SetObj, Sym};
+use WordPress\React\JS\{Arr, BigInt, BlobProto, DateObj, Err, File, FormData, Func, MapObj, Nil, Obj, Promise, Rt, SetObj, Sym};
+use WordPress\React\JS\Web\Streams;
 
 /**
  * Turns the rows of server components into elements, to render the HTML of the first page.
@@ -28,7 +29,7 @@ final class Response {
 	private string $buffer = '';
 	private ?Err $closed   = null;
 
-	/** @param ?\ArrayObject<int, Func> $local The references, if the rows are from a `Request` with the same object. */
+	/** @param ?\ArrayObject<int, Obj> $local The references, if the rows are from a `Request` with the same object. */
 	public function __construct( private readonly ?\ArrayObject $local = null ) {
 		$this->lazies = new \WeakMap();
 	}
@@ -50,7 +51,7 @@ final class Response {
 			}
 			$id  = (int) hexdec( substr( $text, $start, $colon - $start ) );
 			$tag = $text[ $colon + 1 ];
-			if ( 'T' === $tag || Bytes::is_tag( $tag ) ) {
+			if ( 'T' === $tag || 'b' === $tag || Bytes::is_tag( $tag ) ) {
 				$comma = strpos( $text, ',', $colon );
 				$size  = false === $comma ? INF : hexdec( substr( $text, $colon + 2, $comma - $colon - 2 ) );
 				if ( $comma + 1 + $size > $length ) {
@@ -65,7 +66,7 @@ final class Response {
 				break;
 			}
 			$start  = $end + 1;
-			$is_tag = ctype_upper( $tag ) || 'x' === $tag;
+			$is_tag = ctype_upper( $tag ) || 'x' === $tag || 'r' === $tag;
 			$from   = $colon + ( $is_tag ? 2 : 1 );
 			$this->row( $id, $is_tag ? $tag : '', substr( $text, $from, $end - $from ) );
 		}
@@ -113,6 +114,8 @@ final class Response {
 				$chunk->items ? $this->end_items( $chunk, $error ) : $this->reject( $chunk, $error );
 				return;
 
+			case 'R':
+			case 'r':
 			case 'X':
 			case 'x':
 				$chunk->items = array(
@@ -121,7 +124,15 @@ final class Response {
 					'closed'   => false,
 				);
 				$iterate      = new Func( fn (): Obj => $this->iterator( $chunk ) );
-				$this->fulfill( $chunk, 'x' === $tag ? $this->iterator( $chunk ) : new Obj( array( Sym::wellKnown( 'asyncIterator' )->key => $iterate ) ) );
+				$this->fulfill(
+					$chunk,
+					match ( $tag ) {
+						'x' => $this->iterator( $chunk ),
+						'X' => new Obj( array( Sym::wellKnown( 'asyncIterator' )->key => $iterate ) ),
+						'R' => Streams::ofValues( $this->iterator( $chunk ) ),
+						'r' => self::byte_stream( $this->iterator( $chunk ) ),
+					}
+				);
 				return;
 
 			case 'C':
@@ -131,8 +142,8 @@ final class Response {
 				return;
 		}
 		// A long text, or bytes.
-		if ( 'T' === $tag || Bytes::is_tag( $tag ) ) {
-			$value = 'T' === $tag ? $row : Bytes::decode( $tag, $row );
+		if ( 'T' === $tag || 'b' === $tag || Bytes::is_tag( $tag ) ) {
+			$value = 'T' === $tag ? $row : Bytes::decode( 'b' === $tag ? 'o' : $tag, $row );
 			if ( $chunk->items ) {
 				$this->fulfill( $this->next_item( $chunk ), self::result( $value, false ) );
 			} else {
@@ -433,6 +444,7 @@ final class Response {
 			'h' => $this->outlined( $rest, $parent, $key, self::server_reference( ... ) ),
 			'Q' => $this->outlined( $rest, $parent, $key, self::map( ... ) ),
 			'W' => $this->outlined( $rest, $parent, $key, static fn ( Arr $values ): SetObj => SetObj::of( $values->list ) ),
+			'B' => $this->outlined( $rest, $parent, $key, self::blob( ... ) ),
 			'K' => $this->outlined( $rest, $parent, $key, static fn ( Arr $entries ): FormData => new FormData( array_map( static fn ( Arr $entry ): array => $entry->list, $entries->list ) ) ),
 			'i' => $this->outlined( $rest, $parent, $key, static fn ( Arr $values ): mixed => Rt::iterator( $values ) ),
 			'Z' => self::error(),
@@ -454,6 +466,19 @@ final class Response {
 		return $map;
 	}
 
+	/** Creates a blob from its type and the parts of its content. */
+	private static function blob( Arr $parts ): File {
+		$content = array_map( BlobProto::bytesOf( ... ), array_slice( $parts->list, 1 ) );
+		return new File( null, $parts->list[0], null, implode( '', $content ) );
+	}
+
+	private static function byte_stream( Obj $iterator ): Obj {
+		$next = static fn (): Promise => Promise::of( Rt::invoke( $iterator, 'next' ) )->then(
+			static fn ( Obj $result ): ?string => $result->get( 'done' ) ? null : $result->get( 'value' )->bytes()
+		);
+		return Streams::from( $next, static fn () => null );
+	}
+
 	private static function server_reference( Obj $data ): ServerReference {
 		$bound = $data->get( 'bound' );
 		return ServerReference::remote( $data->get( 'id' ), $bound instanceof Promise ? $bound : null );
@@ -461,7 +486,8 @@ final class Response {
 
 	// Async iterables.
 
-	private static function result( mixed $value, bool $done ): Obj {
+	/** Creates what the iterators of JavaScript return. */
+	public static function result( mixed $value, bool $done ): Obj {
 		return new Obj(
 			array(
 				'done'  => $done,

@@ -331,8 +331,7 @@ final class Page {
 		App::stream(
 			$node,
 			static function ( string $html ): void {
-				echo $html;
-				flush();
+				self::send( $html );
 			},
 			array(
 				'wait'    => self::$has_no_scripts,
@@ -536,12 +535,21 @@ final class Page {
 		$request->start();
 		$request->flow(
 			static function ( string $rows ): void {
-				echo $rows;
-				flush();
+				self::send( $rows );
 			}
 		);
 		Loop::run( $request->is_closed( ... ) );
 		exit;
+	}
+
+	/** Sends a part of the response now. */
+	private static function send( string $part ): void {
+		echo $part;
+		// The setting `output_buffering` collects small parts. Other buffers are for the complete page, and stay.
+		if ( ( ob_get_status()['chunk_size'] ?? 0 ) > 1 ) {
+			ob_flush();
+		}
+		flush();
 	}
 
 	private static function call( ServerReference $action ): Promise {

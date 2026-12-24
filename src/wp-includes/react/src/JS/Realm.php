@@ -173,7 +173,10 @@ final class Realm {
 			$name,
 			$class::GETTERS,
 			$class::SYMBOLS,
-			$class::TAG
+			$class::TAG,
+			$class::IS_WEB && defined( "$class::CONSTANTS" ) ? $class::CONSTANTS : array(),
+			setters: $class::SETTERS,
+			is_web: $class::IS_WEB
 		);
 
 		self::$prototypes[ $name ] = $proto;
@@ -256,14 +259,15 @@ final class Realm {
 			$function->proto = self::intrinsic( $class_name::PARENT );
 		}
 		foreach ( $class_name::STATIC_METHODS as $method => $arguments ) {
-			$function->define( $method, new Func( $class_name::$method( ... ), $method, $arguments, is_arrow: true ), Obj::NOT_ENUMERABLE );
+			$call = method_exists( $class_name, "static$method" ) ? "static$method" : $method;
+			$function->define( $method, new Func( $class_name::$call( ... ), $method, $arguments, is_arrow: true ), $class_name::IS_WEB ? 0 : Obj::NOT_ENUMERABLE );
 		}
 		if ( defined( "$class_name::SPECIES" ) ) {
 			$function->define( Sym::wellKnown( 'species' )->key, new Accessor( new Func( static fn ( mixed $self ): mixed => $self, 'get [Symbol.species]', is_arrow: true ) ), Obj::NOT_ENUMERABLE );
 		}
 		if ( defined( "$class_name::CONSTANTS" ) ) {
 			foreach ( $class_name::CONSTANTS as $constant => $value ) {
-				$function->define( $constant, $value, Obj::NOT_ENUMERABLE | Obj::NOT_WRITABLE | Obj::NOT_CONFIGURABLE );
+				$function->define( $constant, $value, ( $class_name::IS_WEB ? 0 : Obj::NOT_ENUMERABLE ) | Obj::NOT_WRITABLE | Obj::NOT_CONFIGURABLE );
 			}
 		}
 		if ( method_exists( $class_name, 'setUpConstructor' ) ) {
@@ -285,7 +289,7 @@ final class Realm {
 		$next       = new Func( $is_wrapper ? static fn ( Obj $self ): mixed => Rt::call( $self->props["\0next"], $self->props["\0iterator"] ) : static fn ( mixed $self ): Obj => Gen::nextNative( $tag, $self ), 'next', is_arrow: true );
 
 		$next->is_native_next = ! $is_wrapper;
-		$proto->define( 'next', $next, Obj::NOT_ENUMERABLE );
+		$proto->define( 'next', $next, str_starts_with( $tag, 'Headers' ) || str_starts_with( $tag, 'URL' ) || str_starts_with( $tag, 'FormData' ) ? 0 : Obj::NOT_ENUMERABLE );
 		if ( $is_wrapper || $is_helper ) {
 			$return = $is_helper ? static fn ( mixed $self ): Obj => Gen::returnNative( $tag, $self ) : static function ( Obj $self ): Obj {
 				$return = Rt::getMethod( $self->props["\0iterator"], 'return' );

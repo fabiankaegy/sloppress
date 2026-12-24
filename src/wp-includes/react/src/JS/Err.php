@@ -13,7 +13,11 @@ class Err extends Obj {
 		return 'Error';
 	}
 
+	/** @param string $type The name of a class, or else the name of a `DOMException`. */
 	public static function create( string $type, string $message ): self {
+		if ( ! isset( ErrorProto::TYPES[ $type ] ) ) {
+			return new Web\DomException( $message, $type );
+		}
 		$error = new self( array( 'message' => $message ), Realm::prototype( $type ) );
 
 		$error->attributes['message'] = self::NOT_ENUMERABLE;

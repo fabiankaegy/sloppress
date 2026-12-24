@@ -23,6 +23,7 @@ final class React {
 		'lazy'                 => 1,
 		'memo'                 => 2,
 		'startTransition'      => 1,
+		'unstable_useCacheRefresh' => 0,
 		'use'                  => 1,
 		'useActionState'       => 3,
 		'useCallback'          => 2,
@@ -69,7 +70,7 @@ final class React {
 			'StrictMode'         => Sym::for( 'react.strict_mode' ),
 			'Suspense'           => Sym::for( 'react.suspense' ),
 			'ViewTransition'     => Sym::for( 'react.view_transition' ),
-			'__COMPILER_RUNTIME' => new Obj( array( 'c' => new Func( self::compilerCache( ... ), 'c', 1 ) ) ),
+			'__COMPILER_RUNTIME' => new Native( CompilerRuntime::class, CompilerRuntime::METHODS ),
 			'version'            => Runtime::VERSION,
 		);
 	}
@@ -94,11 +95,6 @@ final class React {
 		$prototype->define( 'constructor', $class, Obj::NOT_ENUMERABLE );
 		$class->props['prototype'] = $prototype;
 		return $class;
-	}
-
-	/** The values that components from the React Compiler remember. Nothing renders twice here. */
-	private static function compilerCache( mixed $self, mixed $size = null ): Arr {
-		return new Arr( array_fill( 0, Rt::int( $size ), Sym::for( 'react.memo_cache_sentinel' ) ) );
 	}
 
 	private static function hooks(): Dispatcher {
@@ -219,6 +215,10 @@ final class React {
 
 	public static function useActionState( mixed $self, mixed $action = null, mixed $initial = null, mixed $permalink = null ): Arr {
 		return self::hooks()->useActionState( $action, $initial, $permalink );
+	}
+
+	public static function unstable_useCacheRefresh(): Func {
+		return self::hooks()->useCacheRefresh();
 	}
 
 	public static function useCallback( mixed $self, mixed $callback = null, mixed $dependencies = null ): mixed {

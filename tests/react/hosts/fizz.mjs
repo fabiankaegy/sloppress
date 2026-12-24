@@ -2,7 +2,7 @@
 
 import fs from 'node:fs';
 import { PassThrough } from 'node:stream';
-import { renderToPipeableStream } from 'react-dom/server';
+import { renderToPipeableStream, renderToStaticMarkup, renderToString } from 'react-dom/server';
 
 const cases = await import( process.argv[ 2 ] );
 
@@ -44,11 +44,21 @@ function render( value, all ) {
 	} );
 }
 
+/** Renders without waiting. */
+function renderNow( value, method ) {
+	const { node, options = {} } = value?.node !== undefined ? value : { node: value };
+	try {
+		return method( node, { identifierPrefix: options.identifierPrefix } );
+	} catch ( error ) {
+		return `ERROR ${ error?.message ?? error }`;
+	}
+}
+
 for ( const [ name, make ] of Object.entries( cases ) ) {
 	if ( typeof make === 'function' ) {
 		const all = await render( make(), true );
 		const stream = await render( make(), false );
-		fs.writeSync( 1, JSON.stringify( { name, all: all.html, stream: stream.html, errors: JSON.stringify( [ all.errors, stream.errors ] ) } ) + '\n' );
+		fs.writeSync( 1, JSON.stringify( { name, all: all.html, stream: stream.html, string: renderNow( make(), renderToString ), static: renderNow( make(), renderToStaticMarkup ), errors: JSON.stringify( [ all.errors, stream.errors ] ) } ) + '\n' );
 	}
 }
 process.exit( 0 );

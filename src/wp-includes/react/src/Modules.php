@@ -44,12 +44,15 @@ final class Modules {
 			'react'                   => Api\React::class,
 			'react-dom'               => Api\ReactDom::class,
 			'react-dom/client'        => Api\ReactDomClient::class,
+			'react-dom/server'        => Api\ReactDomServer::class,
+			'react/compiler-runtime'  => Api\CompilerRuntime::class,
 			'react/jsx-runtime'       => Api\JsxRuntime::class,
 			'react/jsx-dev-runtime'   => Api\JsxRuntime::class,
 			'wordpress'               => Api\WordPress::class,
 			'@wordpress/date'         => Api\Date::class,
 			'@wordpress/react-server' => Api\ReactServer::class,
 			Api\Interactivity::MODULE => Api\Interactivity::class,
+			'wordpress:codec'         => JS\Web\Codec::class,
 		)[ $name ] ?? null;
 		if ( ! $class ) {
 			return null;

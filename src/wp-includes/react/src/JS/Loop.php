@@ -70,6 +70,14 @@ final class Loop {
 		return $promise;
 	}
 
+	/** Ends a request. Its promise never settles. */
+	public static function cancel( \CurlHandle $handle ): void {
+		if ( isset( self::$transfers[ spl_object_id( $handle ) ] ) ) {
+			unset( self::$transfers[ spl_object_id( $handle ) ] );
+			curl_multi_remove_handle( self::$curl, $handle );
+		}
+	}
+
 	/**
 	 * Runs until the condition is true or there is nothing left to do.
 	 *
