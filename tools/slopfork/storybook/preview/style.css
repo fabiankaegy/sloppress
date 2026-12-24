@@ -1,0 +1,83 @@
+.wordpress-story {
+	display: grid;
+	height: 100vh;
+}
+
+.wordpress-story.is-in-docs {
+	height: auto;
+}
+
+.wordpress-story.is-both {
+	grid-template-columns: 1fr 1fr;
+	gap: 1px;
+	background: #ddd;
+}
+
+.wordpress-story > section {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	background: #fff;
+}
+
+/* The one that is not in view still has its size, so that both can be compared. */
+.wordpress-story:is(.is-site, .is-editor) > section {
+	grid-area: 1 / 1;
+}
+
+.is-site > section[aria-label="Editor"],
+.is-editor > section[aria-label="Site"] {
+	visibility: hidden;
+}
+
+.wordpress-story h2 {
+	display: flex;
+	justify-content: space-between;
+	margin: 0;
+	padding: 10px 16px;
+	border-bottom: 1px solid #ddd;
+	font: 600 13px/20px system-ui, sans-serif;
+	color: #1e1e1e;
+}
+
+.wordpress-story h2 span {
+	font-weight: 400;
+	color: #757575;
+}
+
+.wordpress-frame {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+}
+
+.is-in-docs .wordpress-frame {
+	flex: none;
+}
+
+.wordpress-frame iframe {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	border: 0;
+}
+
+.wordpress-frame iframe:not([data-ready]) {
+	visibility: hidden;
+}
+
+.wordpress-errors {
+	position: absolute;
+	z-index: 1;
+	inset: auto 16px 16px;
+	max-height: 50%;
+	margin: 0;
+	padding: 16px;
+	overflow: auto;
+	border-left: 4px solid #cc1818;
+	font: 13px/1.5 ui-monospace, monospace;
+	white-space: pre-wrap;
+	color: #fff;
+	background: #1e1e1e;
+}

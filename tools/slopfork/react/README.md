@@ -23,6 +23,16 @@ npm start
 
 Change `blocks/card/view.tsx` and save. The open editor shows the new version right away, and what you wrote in it stays. Pages of the site load again by themselves. If there is a mistake, the browser and the terminal tell you which one.
 
+## See it in Storybook
+
+```bash
+npm run storybook
+```
+
+This shows all blocks of the plugin, on the site and in the editor, without a WordPress of your own. Nobody has to write stories: each option has one already. More is in the [README of Storybook](../storybook/README.md).
+
+## Try it on a site
+
 No site yet? This starts one with your plugin at http://127.0.0.1:9500:
 
 ```bash
