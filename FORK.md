@@ -127,6 +127,37 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 
 Add an entry with the intent, the files, and the tests that prove it works.
 
+### Admin app: the lists of posts
+
+**Intent:** The lists of posts, pages and the post types of plugins open and react without page loads, in the same place and at the same URLs as the classic screens. Everything a plugin adds to the classic list still shows up: columns, row actions, bulk actions, notices and menu items. When the app cannot show a request, or the user prefers it, the classic list does.
+
+**How it works:** `edit.php` renders the `admin-app` page of the Gutenberg build in place of the list table. The page is a `@wordpress/boot` app whose routes are admin URLs, such as `/edit.php`. It handles clicks on links in the admin that lead to another of its screens. To open one, it requests the ordinary HTML of that URL, so the hooks of plugins run as usual, and applies what is different: scripts, styles, notices, body classes, the admin menu and the toolbar. Changes that scripts made to the page stay. It loads the page instead when a script could not work without that: an inline script that the page never ran, or a module with an import that is not in the import map. Scripts that wait for the page to load start right away, and what a script listens to on the whole page goes when its screen does. A screen that was open before shows right away, and a new version from the server replaces it.
+
+Plugins extend the lists by name, as described under Extension points. A view that the URL of the classic list cannot express has its slug in the `view` argument. An action with the context `page-header` shows in the header of the screen, or in its menu when it is not primary. The hooks of the classic list also work, including to remove a column, a view or an action of core. A view that a plugin adds with a classic hook opens the classic list, because only the plugin knows what it shows.
+
+While the app starts, the browser shows a copy of how the screen looked the last time. A form has none, because it can show a password. The copies are in `localStorage`, for one user, session and version of the app, and the login page deletes them.
+
+Every post type that a plugin registers with a screen (`show_ui`) and the usual endpoint in the REST API (`show_in_rest`) has the app. These lists stay classic:
+
+- A list that a plugin made its own: it replaced the class of the list table, or took out the title column, like WooCommerce does for products. The filters, the order and the quick edit of such a list only work with its own columns.
+- The list of a user who cannot edit the posts of others, because the REST API leaves those out.
+- A link with a filter that the app does not have, such as a month, and a view that a plugin adds with a classic hook.
+- The other post types of core, which have screens of their own.
+
+Large sites get less work for the database: the list of pages is flat above 5,000 pages, only the date can be sorted by above 100,000 posts, and a taxonomy with more than 250 terms has no filter.
+
+- `src/wp-includes/admin-app.php`: the number of posts in each view, pages below their parent, and a fixed order for posts with the same date, in the REST API. The login page also deletes the copies here. The Gutenberg plugin has its own versions of the first two (`view_list` counts and `orderby_hierarchy`). When core gets them, delete these.
+- `src/wp-admin/includes/admin-app.php`: decides between the app and the classic list, and prepares the data that the app starts with. Two small branches in `src/wp-admin/edit.php` call it. The `use_admin_app_for_post_type` filter turns the app on or off for a post type.
+- `src/js/_enqueues/admin/admin-app-snapshot.js`: keeps and shows the copies of the screens.
+- `src/js/_enqueues/admin/admin-app-listeners.js`: keeps track of the listeners of scripts on the window, the document and the body.
+- `src/wp-admin/includes/class-wp-admin-app-posts-list-table.php`: runs the hooks of the list table to find what plugins add.
+- `src/wp-includes/class-wp-entity-actions-registry.php`: one more context for actions, `page-header`.
+- `gutenberg/routes/admin-post-list/`: the screen. It uses the view, the query and the quick edit panel of `gutenberg/routes/post-list/`.
+- `gutenberg/packages/boot/src/components/admin-app/`: requests screens and applies their documents to the page. `router.tsx` and `single-page.tsx` use it.
+- `gutenberg/packages/wp-build/templates/page-wp-admin.php.template`: a filter to render a page on a screen that is not its own.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminApp.php`, `tests/phpunit/tests/rest-api/adminAppLists.php`, `tests/e2e/specs/admin-app.test.js` with the example plugin `tests/e2e/assets/admin-app-extension.php`, the `test/` folders next to the JavaScript, and `router.browser.test.tsx` in boot. After a change to how screens open, also try it with a few large plugins, because their scripts are the hard part. The tests of the classic list open it with `posts_list=classic`. An upstream test that opens `edit.php` for posts or pages needs that argument as well.
+
 ### Create, validate, and update block markup on the server
 
 PHP can create the markup of a block from its name, attributes, and inner blocks. It must be exactly what the editor saves, for every core block, and stay so when upstream changes a `save` function. So the build compiles these functions to PHP. Do not port them by hand.
@@ -286,30 +317,6 @@ When upstream changes a file that is removed here, look whether the new files ne
 
 **Tests:** `tests/e2e/specs/pattern-library.test.js`, everything in `block-editor/src/components/pattern-library/test/`, and `editor/src/components/provider/test/pattern-preferences.jsdom.test.ts`.
 
-### Admin app: the list of posts and pages
-
-**Intent:** The lists of posts and pages open and react without page loads, in the same place and at the same URLs as the classic screens. Everything a plugin adds to the classic list still shows up: columns, row actions, bulk actions, notices and menu items. When the app cannot show a request, or the user prefers it, the classic list does.
-
-**How it works:** `edit.php` renders the `admin-app` page of the Gutenberg build in place of the list table. The page is a `@wordpress/boot` app whose routes are admin URLs, such as `/edit.php`. It handles clicks on links in the admin that lead to another of its screens. To open one, it requests the ordinary HTML of that URL, so the hooks of plugins run as usual, and applies what is different: scripts, styles, notices, body classes, the admin menu and the toolbar. Changes that scripts made to the page stay. It loads the page instead when a script could not work without that: an inline script that the page never ran, or a module with an import that is not in the import map. Scripts that wait for the page to load start right away, and what a script listens to on the whole page goes when its screen does. A screen that was open before shows right away, and a new version from the server replaces it.
-
-Plugins extend the lists by name, as described under Extension points. A view that the URL of the classic list cannot express has its slug in the `view` argument. An action with the context `page-header` shows in the header of the screen, or in its menu when it is not primary. The hooks of the classic list also work, including to remove a column, a view or an action of core. A view that a plugin adds with a classic hook opens the classic list, because only the plugin knows what it shows.
-
-While the app starts, the browser shows a copy of how the screen looked the last time. A form has none, because it can show a password. The copies are in `localStorage`, for one user, session and version of the app, and the login page deletes them.
-
-Large sites get less work for the database: the list of pages is flat above 5,000 pages, only the date can be sorted by above 100,000 posts, and a taxonomy with more than 250 terms has no filter.
-
-- `src/wp-includes/admin-app.php`: the number of posts in each view, pages below their parent, and a fixed order for posts with the same date, in the REST API. The login page also deletes the copies here. The Gutenberg plugin has its own versions of the first two (`view_list` counts and `orderby_hierarchy`). When core gets them, delete these.
-- `src/wp-admin/includes/admin-app.php`: decides between the app and the classic list, and prepares the data that the app starts with. Two small branches in `src/wp-admin/edit.php` call it. The `use_admin_app_for_post_type` filter turns the app on or off for a post type.
-- `src/js/_enqueues/admin/admin-app-snapshot.js`: keeps and shows the copies of the screens.
-- `src/js/_enqueues/admin/admin-app-listeners.js`: keeps track of the listeners of scripts on the window, the document and the body.
-- `src/wp-admin/includes/class-wp-admin-app-posts-list-table.php`: runs the hooks of the list table to find what plugins add.
-- `src/wp-includes/class-wp-entity-actions-registry.php`: one more context for actions, `page-header`.
-- `gutenberg/routes/admin-post-list/`: the screen. It uses the view and the query of `gutenberg/routes/post-list/`.
-- `gutenberg/packages/boot/src/components/admin-app/`: requests screens and applies their documents to the page. `router.tsx` and `single-page.tsx` use it.
-- `gutenberg/packages/wp-build/templates/page-wp-admin.php.template`: a filter to render a page on a screen that is not its own.
-
-**Tests:** `tests/phpunit/tests/admin/wpAdminApp.php`, `tests/phpunit/tests/rest-api/adminAppLists.php`, `tests/e2e/specs/admin-app.test.js` with the example plugin `tests/e2e/assets/admin-app-extension.php`, the `test/` folders next to the JavaScript, and `router.browser.test.tsx` in boot. After a change to how screens open, also try it with a few large plugins, because their scripts are the hard part. The tests of the classic list open it with `posts_list=classic`. An upstream test that opens `edit.php` for posts or pages needs that argument as well.
-
 ### Admin app: screens from their classic markup
 
 **Intent:** Every other screen of the admin opens in the app too, with the same design, and without a second version of its data, permissions and hooks. Everything that a plugin prints on a screen still shows and works. Each user can go back to the classic screen, for one screen at a time.
@@ -318,16 +325,22 @@ Large sites get less work for the database: the list of pages is flat above 5,00
 
 The layout of a form is data in PHP: its sections, and which field is where. A field that no layout mentions, such as one of a plugin, shows in a section after them. The `admin_app_form_layout` filter puts it somewhere else. The `admin_app_screens` filter takes a screen out of the app.
 
+The media library always prints its list table, also for a user who has the grid, because the list has the columns, filters and actions of plugins. The app shows it as a grid or as a table. The details of a file open next to it, and save by themselves. The screen of one file is the media editor of Gutenberg. What only the classic form has, such as a meta box, is in a tab of its own there. Cropping makes a new file, as in the block editor. A plugin that extends the JavaScript of the classic grid needs the classic screen.
+
 The hidden markup keeps its size, because scripts skip elements without one. A row that the app does not show stays in the original form, which still sends it.
 
 Scripts that work with the content of a screen run each time that it opens. A script file of a plugin only runs once, so a screen that needs it again is a page load.
 
-Installed plugins have a switch, which follows the original link with a click, so a plugin can still ask why it goes. The app reads the installed themes from the data that `themes.php` prepares for its own script. The dashboard keeps the meta boxes of WordPress, and only looks different. The Screen Options and the help show in a dialog, which borrows their elements. A form that uploads a file, sends a download, or shows the progress of an update stays a page load, because the browser has to show the answer while it arrives.
+Installed plugins have a switch, which follows the original link with a click, so a plugin can still ask why it goes. The app reads the installed themes from the data that `themes.php` prepares for its own script. The dashboard keeps the meta boxes of WordPress, and only looks different. The Screen Options and the help show in a dialog, which borrows their elements. A form that uploads a file, sends a download, or shows the progress of an update stays a page load, because the browser has to show the answer while it arrives. When a script of the screen set `window.onbeforeunload`, the app asks it before another screen opens.
+
+The network admin and the user admin are apps of their own, because their URLs and menus are. A link from one to another is a page load. The lists of the network ask in a dialog before they change or delete something. After that, the app gets the page that WordPress asks on, and sends its form. A form next to a list, or next to another form, opens in a dialog from the header.
 
 - `src/wp-admin/includes/admin-app-screens.php`: the list of screens, the choice of each user, and what the server prints for the app.
 - `src/wp-admin/includes/admin-app-forms.php`: the layouts of forms. `admin-app-settings-forms.php` has the ones of the settings screens.
 - `src/wp-admin/includes/admin-app-extensions.php` and `admin-app-tools.php`: what the markup of the plugins, themes and tools screens does not say.
-- `gutenberg/routes/admin-screen/`: reads the markup and draws it. `list-config.tsx` has what is special about each list, `screens/` has what is special about one screen, `content.scss` is the design of markup that the app shows as it is, and `dashboard.scss` the one of the dashboard.
+- `src/wp-admin/includes/admin-app-media.php`: the list of the media library, and what its markup does not say.
+- `gutenberg/routes/admin-media/`: the media library and the screen of one file. It uses the list of `admin-screen`, and the media editor through private APIs of the `editor`, `media-editor` and `media-utils` packages.
+- `gutenberg/routes/admin-screen/`: reads the markup and draws it. `list-config.tsx` has what is special about each list, `screens/` has what is special about one screen, `content.scss` and `core-pages.scss` are the design of markup that the app shows as it is, and `dashboard.scss` the one of the dashboard.
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminAppScreens.php`, `tests/e2e/specs/admin-app-screens.test.js`, and the `test/` folder of the route. The end-to-end tests of upstream use the classic screens, because `playwright.config.js` sends a header that `tests/e2e/assets/classic-screens.php` looks for. Tests of the app turn it off with `test.use( { extraHTTPHeaders: {} } )`.
 
@@ -335,7 +348,7 @@ Installed plugins have a switch, which follows the original link with a click, s
 
 **Intent:** The toolbar, the admin menu and the backdrop of a screen are one frame in one color, and the screen is a sheet on it. Titles are large, labels are quiet, and the views of a list are tabs. The toolbar has the same design on the site. The menu and the toolbar keep their size.
 
-**How it works:** Two stylesheets after those of core. The color of the frame is the first color of the color scheme of the user, so the schemes of core and of plugins all work. Paper and Stone are two more schemes, with a light frame.
+**How it works:** Two stylesheets after those of core. The color of the frame is the first color of the color scheme of the user, so the schemes of core and of plugins all work. Paper and Stone are two more schemes, with a light frame. A classic screen, or one of a plugin, is a sheet in the frame too. The page around it still scrolls, because scripts of plugins listen to that.
 
 - `src/wp-includes/admin-design.php`: the stylesheets, the colors and the two schemes.
 - `src/wp-includes/css/admin-bar-design.css`: the toolbar. Some rules are for the items of WooCommerce and Yoast SEO, which draw their own boxes.

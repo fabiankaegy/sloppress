@@ -1,5 +1,6 @@
 import * as interfaceApis from '@wordpress/interface';
-import { lock } from './lock-unlock';
+import { privateApis as mediaEditorPrivateApis } from '@wordpress/media-editor';
+import { lock, unlock } from './lock-unlock';
 import BackButton from './components/header/back-button';
 import Editor from './components/editor';
 import PluginPostExcerpt from './components/post-excerpt/plugin';
@@ -25,10 +26,19 @@ import useRegisterWelcomeGuide from './components/start-page-options/use-registe
 
 const { store: interfaceStore, ...remainingInterfaceApis } = interfaceApis;
 
+// Screens with the media editor take it from here, because a second copy of the package
+// would register its store again.
+const { MediaEditor, MediaEditorPanel, MEDIA_EDITOR_PLUGIN_SCOPE } = unlock(
+	mediaEditorPrivateApis
+);
+
 export const privateApis = {};
 lock( privateApis, {
 	BackButton,
 	Editor,
+	MediaEditor,
+	MediaEditorPanel,
+	MEDIA_EDITOR_PLUGIN_SCOPE,
 	PluginPostExcerpt,
 	PostCardPanel,
 	RichTextControl,

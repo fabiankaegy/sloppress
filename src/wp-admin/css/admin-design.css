@@ -112,6 +112,7 @@
 	}
 
 	#adminmenumain #adminmenu a.wp-has-current-submenu::after,
+	#adminmenumain #adminmenu li.wp-has-current-submenu::after,
 	#adminmenumain #adminmenu > li.current > a.current::after,
 	#adminmenumain #adminmenu li.wp-has-submenu.wp-not-current-submenu:focus-within::after {
 		display: none;
@@ -458,17 +459,25 @@
 	line-height: 36px;
 }
 
+/* On a phone, the buttons go below a long title. */
+@media screen and (max-width: 600px) {
+
+	.boot-layout-container .admin-ui-navigable-region > :first-child > :first-child {
+		flex-wrap: wrap;
+	}
+}
+
 /* The views of a list, or the parts of a screen. The line is on the edge of the header. */
 .boot-layout-container .admin-ui-navigable-region > :first-child nav {
 	margin-block-start: 0;
 }
 
-.boot-layout-container .admin-ui-navigable-region > :first-child nav ul {
+.boot-layout-container .admin-ui-navigable-region > :first-child nav:not(:has(h1)) ul {
 	gap: var(--wpds-dimension-gap-xl);
 	margin-block-end: calc(-1px - 2 * var(--wpds-border-width-focus));
 }
 
-.boot-layout-container .admin-ui-navigable-region > :first-child nav a {
+.boot-layout-container .admin-ui-navigable-region > :first-child nav:not(:has(h1)) a {
 	min-inline-size: 0;
 	border-block-end: 2px solid transparent;
 }
@@ -514,4 +523,58 @@
 /* Dates and numbers line up. */
 .boot-layout-container .dataviews-view-table :is(time, .dataviews-view-table__cell-align-end) {
 	font-variant-numeric: tabular-nums;
+}
+
+/* Some stylesheets of WordPress add space around the screen. */
+body:has(.boot-layout-container) #wpcontent#wpcontent {
+	padding: 0;
+}
+
+/*
+ * The classic screens, and those of plugins: a sheet in the frame, like a screen of the
+ * app. The page scrolls as it always did, because scripts of plugins listen to that, and
+ * nothing here positions or clips the content. A screen without the toolbar has no frame.
+ */
+@media screen and (min-width: 783px) {
+
+	html.wp-toolbar body:not(:has(.boot-layout-container), .is-fullscreen-mode) #wpwrap {
+		background: var(--wp-admin-chrome-bg);
+	}
+
+	html.wp-toolbar body:not(:has(.boot-layout-container), .is-fullscreen-mode) #wpcontent {
+		background: #f0f0f1;
+		border-radius: var(--wpds-border-radius-xl);
+		box-sizing: border-box;
+		display: flow-root;
+		height: auto;
+		margin-inline-end: var(--wpds-dimension-gap-sm);
+		min-height: calc(100vh - var(--wp-admin--admin-bar--height, 32px) - var(--wpds-dimension-gap-sm));
+	}
+}
+
+/* The suggestions of a field, such as a user of the network. Also above a dialog. */
+body:has(.boot-layout-container) > .ui-autocomplete {
+	background: var(--wpds-color-background-surface-neutral-strong);
+	border: 1px solid var(--wpds-color-stroke-surface-neutral);
+	border-radius: var(--wpds-border-radius-md);
+	box-shadow: var(--wpds-shadow-outer-md);
+	box-sizing: border-box;
+	font-size: var(--wpds-typography-font-size-md);
+	padding: var(--wpds-dimension-padding-xs);
+	z-index: 100001;
+}
+
+body:has(.boot-layout-container) > .ui-autocomplete li {
+	border-radius: var(--wpds-border-radius-sm);
+	padding: 0;
+	text-align: start;
+}
+
+body:has(.boot-layout-container) > .ui-autocomplete li > div {
+	border-radius: var(--wpds-border-radius-sm);
+	padding: var(--wpds-dimension-padding-sm);
+}
+
+body:has(.boot-layout-container) > .ui-autocomplete .ui-state-active {
+	background: var(--wpds-color-background-interactive-brand-weak-active);
 }

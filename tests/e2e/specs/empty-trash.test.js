@@ -58,6 +58,7 @@ test.describe( 'Empty Trash', () => {
 				'edit.php',
 				new URLSearchParams( {
 					post_type: postType,
+					posts_list: 'classic',
 					post_status: 'trash',
 				} ).toString()
 			);

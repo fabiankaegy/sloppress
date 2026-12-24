@@ -120,16 +120,16 @@ export function getViewParams(
 		fields: [
 			...new Set( [
 				...( config.default_view?.fields ?? [] ),
-				// The configuration of posts has these, unless a plugin removes them.
-				// Other post types share theirs with the site editor.
-				...( screen.postType === 'post'
-					? []
-					: [
+				// The configuration of other post types has these, unless a plugin
+				// removes them. Pages share theirs with the site editor.
+				...( screen.postType === 'page'
+					? [
 							...getColumnTaxonomies( taxonomies ).map(
 								( { rest_base: base } ) => base
 							),
 							'date',
-						] ),
+						]
+					: [] ),
 				...screen.columns
 					.filter( ( { isHidden } ) => ! isHidden )
 					.map( ( { id } ) => id ),
@@ -185,17 +185,21 @@ export function isSortedByRelevance( view: View, defaultView: View ): boolean {
  *
  * @param view        The view.
  * @param defaultView The default view of the post type.
- * @param postType    The post type.
+ * @param screen      The data of the screen.
  * @param taxonomies  The taxonomies of the post type.
  * @return The query arguments.
  */
 export function getListQuery(
 	view: View,
 	defaultView: View,
-	postType: string,
+	screen: ScreenData,
 	taxonomies: Taxonomy[] | null | undefined
 ) {
-	const query = viewToQuery( view, postType, taxonomies ?? [] );
+	const query = viewToQuery( view, screen.postType, taxonomies ?? [] );
+	if ( ! view.filters?.some( ( { field } ) => field === 'status' ) ) {
+		// `viewToQuery()` leaves out the statuses of plugins.
+		query.status = screen.statuses;
+	}
 	if ( isSortedByRelevance( view, defaultView ) ) {
 		query.orderby = 'relevance';
 	}
@@ -216,19 +220,19 @@ export function getListQuery(
  * Returns the REST query of the posts that a URL shows, outside of React.
  *
  * @param params     The configuration that `getViewParams()` returns.
- * @param postType   The post type.
+ * @param screen     The data of the screen.
  * @param taxonomies The taxonomies of the post type.
  * @return The query arguments.
  */
 export async function loadListQuery(
 	params: ReturnType< typeof getViewParams >,
-	postType: string,
+	screen: ScreenData,
 	taxonomies: Taxonomy[] | null | undefined
 ) {
 	return getListQuery(
 		await loadView( params ),
 		params.defaultView,
-		postType,
+		screen,
 		taxonomies
 	);
 }

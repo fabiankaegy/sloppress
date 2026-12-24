@@ -1,6 +1,6 @@
 <?php
 /**
- * Admin app: the list of posts and pages as a single app.
+ * Admin app: the lists of posts, pages and other post types as a single app.
  *
  * The app is the `admin-app` page of the Gutenberg build. Its screens keep the
  * URLs of the classic screens they replace, and render inside the classic admin,
@@ -17,52 +17,54 @@
  */
 
 /**
- * Determines whether the app lists the posts of a post type for the current user.
+ * Determines whether the app can list the posts of a post type for the current user.
+ *
+ * That is the case for posts, pages, and every post type of a plugin with a screen in
+ * the admin and the usual endpoint in the REST API. The other post types of core have
+ * screens of their own, such as the media library.
  *
  * @param string $post_type The post type.
- * @return bool Whether the app lists the posts.
+ * @return bool Whether the app can list the posts.
  */
-function wp_is_admin_app_post_type( $post_type ) {
+function wp_admin_app_supports_post_type( $post_type ) {
 	$post_type_object = get_post_type_object( $post_type );
 
 	/*
 	 * The app only gets the posts that the user can edit. The classic list also
 	 * shows the others, so it stays for users who cannot edit all posts.
 	 */
-	$is_supported = $post_type_object
+	return $post_type_object
 		&& $post_type_object->show_ui
+		&& ( ! $post_type_object->_builtin || in_array( $post_type, array( 'post', 'page' ), true ) )
 		&& $post_type_object->get_rest_controller() instanceof WP_REST_Posts_Controller
 		&& current_user_can( $post_type_object->cap->edit_posts )
 		&& current_user_can( $post_type_object->cap->edit_others_posts )
 		&& function_exists( 'wp_admin_app_wp_admin_render_page' );
+}
 
-	if ( ! $is_supported ) {
+/**
+ * Determines whether the app lists the posts of a post type for the current user.
+ *
+ * @param string $post_type The post type.
+ * @return bool Whether the app lists the posts.
+ */
+function wp_is_admin_app_post_type( $post_type ) {
+	if ( ! wp_admin_app_supports_post_type( $post_type ) ) {
 		return false;
 	}
 
-	$use = wp_is_default_admin_app_post_type( $post_type ) && 'classic' !== get_user_setting( 'posts_list' );
+	$use = 'classic' !== get_user_setting( 'posts_list' );
 
 	/**
 	 * Filters whether the admin app lists the posts of a post type.
 	 *
 	 * Return false to keep the classic list table.
 	 *
-	 * @param bool   $use       Whether to use the app. Default true for posts,
-	 *                          pages, and posts that are edited in a form,
-	 *                          unless the user chose the classic list.
+	 * @param bool   $use       Whether to use the app. Default true, unless the user
+	 *                          chose the classic list.
 	 * @param string $post_type The post type.
 	 */
 	return (bool) apply_filters( 'use_admin_app_for_post_type', $use, $post_type );
-}
-
-/**
- * Determines whether the app lists the posts of a post type when nobody chose otherwise.
- *
- * @param string $post_type The post type.
- * @return bool Whether the app is the default.
- */
-function wp_is_default_admin_app_post_type( $post_type ) {
-	return in_array( $post_type, array( 'post', 'page' ), true ) || wp_post_type_uses_form( $post_type );
 }
 
 /**
@@ -97,8 +99,19 @@ function wp_use_admin_app_post_list( $post_type, $wp_list_table ) {
 		set_user_setting( 'posts_list', $_GET['posts_list'] );
 	}
 
-	// A plugin can replace the class of the list table.
-	if ( ! wp_is_admin_app_post_type( $post_type ) || 'WP_Posts_List_Table' !== get_class( $wp_list_table ) ) {
+	if ( ! wp_is_admin_app_post_type( $post_type ) ) {
+		return false;
+	}
+
+	/*
+	 * The classic list stays when a plugin made it its own: it replaced the class of
+	 * the list table, or took out the title column. WooCommerce does the latter for
+	 * products, whose filters, order and quick edit only work with its own columns.
+	 */
+	$screen_id = get_current_screen()->id;
+	/** This filter is documented in wp-admin/includes/screen.php */
+	$columns = apply_filters( "manage_{$screen_id}_columns", array() );
+	if ( 'WP_Posts_List_Table' !== get_class( $wp_list_table ) || ! isset( $columns['title'] ) ) {
 		return false;
 	}
 
@@ -126,8 +139,8 @@ function wp_use_admin_app_post_list( $post_type, $wp_list_table ) {
  */
 function wp_admin_app_init( $route_name ) {
 	add_filter( 'admin-app-wp-admin_is_current_page', '__return_true' );
+	add_filter( 'admin-app-wp-admin_boot_dependencies', 'wp_admin_app_entity_modules' );
 	add_filter( 'script_module_data_@wordpress/boot', 'wp_admin_app_boot_data' );
-	add_filter( 'admin-app-wp-admin_boot_dependencies', 'wp_admin_app_entity_modules', 20 );
 	add_action( 'admin_head', 'wp_admin_app_print_snapshot_styles' );
 	wp_add_inline_script(
 		'jquery-core',
@@ -149,27 +162,26 @@ function wp_admin_app_init( $route_name ) {
 }
 
 /**
- * Lets every screen find the modules with the fields and actions of posts.
+ * Adds the modules with the fields and actions of posts to the import map of a screen.
  *
- * The list of posts imports them, also when it opens on the page of another screen.
- * The browser only knows the import map of the first one.
+ * The lists of posts import them, and any screen can lead to a list. The browser only
+ * takes the import map of the page that it loaded. WordPress adds the modules where the
+ * editor is, which only the lists have.
  *
  * @param array[] $dependencies The modules that the page depends on.
  * @return array[] The updated modules.
  */
 function wp_admin_app_entity_modules( $dependencies ) {
-	$kinds = array_merge(
-		array_values( wp_get_all_registered_entity_field_modules() ),
-		array_values( wp_get_all_registered_entity_action_modules() )
+	$kinds = array( wp_get_all_registered_entity_field_modules(), wp_get_all_registered_entity_action_modules() );
+	array_walk_recursive(
+		$kinds,
+		static function ( $id ) use ( &$dependencies ) {
+			$dependencies[] = array(
+				'import' => 'dynamic',
+				'id'     => $id,
+			);
+		}
 	);
-	// There is a list of modules for each entity of a kind.
-	$modules = array_merge( ...array_merge( ...array_map( 'array_values', $kinds ) ) );
-	foreach ( array_diff( array_unique( $modules ), array_column( $dependencies, 'id' ) ) as $id ) {
-		$dependencies[] = array(
-			'import' => 'dynamic',
-			'id'     => $id,
-		);
-	}
 	return $dependencies;
 }
 
@@ -345,7 +357,7 @@ function wp_admin_app_print_snapshot_styles() {
  */
 function wp_admin_app_print_snapshot( $screen ) {
 	$versions = array( get_bloginfo( 'version' ) );
-	foreach ( array( '@wordpress/boot', 'wp/routes/admin-post-list/content', 'wp/routes/admin-screen/content' ) as $id ) {
+	foreach ( array( '@wordpress/boot', 'wp/routes/admin-media/content', 'wp/routes/admin-post-list/content', 'wp/routes/admin-screen/content' ) as $id ) {
 		$versions[] = wp_script_modules()->get_registered( $id )['version'] ?? '';
 	}
 	$scope = array( $versions, get_current_user_id(), wp_get_session_token(), get_user_locale(), get_user_option( 'admin_color' ) );
@@ -367,7 +379,7 @@ function wp_admin_app_print_snapshot( $screen ) {
  * @param string $post_type The post type.
  */
 function wp_admin_app_post_list_link( $post_type ) {
-	if ( 'classic' !== get_user_setting( 'posts_list' ) || ! wp_is_default_admin_app_post_type( $post_type ) ) {
+	if ( 'classic' !== get_user_setting( 'posts_list' ) || ! wp_admin_app_supports_post_type( $post_type ) ) {
 		return;
 	}
 
@@ -447,6 +459,7 @@ function wp_admin_app_post_list_data( $post_type ) {
 		'newUrl'        => admin_url( 'post' === $post_type ? 'post-new.php' : "post-new.php?post_type=$post_type" ),
 		'classicUrl'    => wp_admin_app_post_list_url( $post_type, array( 'posts_list' => 'classic' ) ),
 		'hasFilters'    => (bool) has_action( 'restrict_manage_posts' ),
+		'statuses'      => implode( ',', wp_admin_app_get_all_statuses() ),
 		'isLarge'       => array_sum( (array) wp_count_posts( $post_type ) ) > 100000,
 		'filters'       => wp_admin_app_get_taxonomy_filters( $post_type ),
 		'usesForm'      => wp_is_new_post_form( $post_type ),
@@ -554,7 +567,7 @@ function wp_admin_app_post_list_posts_path( $post_type ) {
 	}
 
 	$view   = array_merge( $config['default_view'], $persisted );
-	$status = 'draft,future,pending,private,publish';
+	$status = implode( ',', wp_admin_app_get_all_statuses() );
 	$author = null;
 
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Only reads.

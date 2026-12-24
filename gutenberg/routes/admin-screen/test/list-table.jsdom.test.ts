@@ -100,6 +100,24 @@ describe( 'the list table of a screen', () => {
 		} );
 	} );
 
+	it( 'has an ID for each row, and only the actions of the row itself', () => {
+		const getRow = ( name: string, site: string ) => `<tr>
+			<th class="check-column"></th>
+			<td class="column-username column-primary"><strong>${ name }</strong><div class="row-actions"><span class="edit"><a href="user-edit.php?user=${ name }">Edit</a></span></div></td>
+			<td class="column-sites"><span>${ site } <small class="row-actions"><span class="edit"><a href="site-info.php">Edit</a></span><span class="view"><a href="/">View</a></span></small></span></td>
+		</tr>`;
+		const [ ada, bo ] =
+			parse( `<table class="wp-list-table">
+			<thead><tr><td id="cb"></td><th id="username" class="column-primary">Name</th><th id="sites">Sites</th></tr></thead>
+			<tbody>${ getRow( 'ada', 'One' ) }${ getRow( 'bo', 'Two' ) }</tbody>
+		</table>` )?.rows ?? [];
+
+		expect( ada.id ).not.toBe( bo.id );
+		expect( Object.keys( ada.actions ) ).toEqual( [ 'edit' ] );
+		expect( bo.href ).toBe( 'user-edit.php?user=bo' );
+		expect( getText( bo.cells.sites ) ).toBe( 'Two' );
+	} );
+
 	it( 'keeps the elements that scripts listen to', () => {
 		const content = document.createElement( 'div' );
 		content.innerHTML = TABLE;

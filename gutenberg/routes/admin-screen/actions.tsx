@@ -5,8 +5,10 @@ import { __ } from '@wordpress/i18n';
 import { store as noticesStore } from '@wordpress/notices';
 import { SelectControl, Stack, Text } from '@wordpress/ui';
 import { getText } from './dom';
+import { getRequest } from './form';
 import type { ListTable, Row } from './list-table';
 import { ModalActions } from './modal-actions';
+import styles from './style.module.css';
 import type { AdminScreen } from './types';
 
 /** How the app shows an action of a list table that it knows. */
@@ -18,6 +20,8 @@ export interface KnownAction {
 	confirm?: ( items: Row[] ) => string;
 	/** Whether plugins listen to the link, to ask something first. */
 	hasListeners?: boolean;
+	/** Selects the form of the page that the link leads to, which asks for the same. */
+	confirmForm?: string;
 	/** What the action does instead of the request of its link. */
 	run?: ( items: Row[], screen: AdminScreen ) => Promise< unknown >;
 }
@@ -58,23 +62,44 @@ export async function followLink(
 }
 
 /**
- * Sends the bulk action of a list table, as its form does.
+ * Sends a request, and the form of the page that asks whether to really do it. The
+ * user already said so.
+ *
+ * @param selector Selects the form.
+ * @param screen   The screen.
+ * @param url      The URL.
+ * @param init     The options of the request.
+ */
+async function submitConfirmed(
+	selector: string,
+	screen: AdminScreen,
+	url: string,
+	init?: RequestInit
+) {
+	const response = await window.fetch( url, init );
+	const form = new DOMParser()
+		.parseFromString( await response.text(), 'text/html' )
+		.querySelector< HTMLFormElement >( selector );
+	// Without the form, WordPress did it already, or shows why it can not.
+	return form
+		? screen.submit( ...getRequest( form ) )
+		: screen.submit( response.url );
+}
+
+/**
+ * Returns the request for a bulk action, as the form of a list table sends it.
  *
  * @param table  The list table.
- * @param screen The screen.
+ * @param form   The form.
  * @param items  The selected rows.
  * @param values The controls of the form that say what to do.
  */
-export async function submitBulk(
+function getBulkRequest(
 	table: ListTable,
-	screen: AdminScreen,
+	form: HTMLFormElement,
 	items: Row[],
 	values: Record< string, string >
-) {
-	const { form } = table;
-	if ( ! form ) {
-		return undefined;
-	}
+): [ string, RequestInit | undefined ] {
 	const ids = items.map( ( { id } ) => id );
 	for ( const { id, element } of table.rows ) {
 		const checkbox = element.querySelector< HTMLInputElement >(
@@ -94,10 +119,29 @@ export async function submitBulk(
 		window.location.href
 	);
 	if ( form.method === 'post' ) {
-		return screen.submit( url.href, { method: 'POST', body: data } );
+		return [ url.href, { method: 'POST', body: data } ];
 	}
 	url.search = new URLSearchParams( data as any ).toString();
-	return screen.submit( url.href );
+	return [ url.href, undefined ];
+}
+
+/**
+ * Sends the bulk action of a list table.
+ *
+ * @param table  The list table.
+ * @param screen The screen.
+ * @param items  The selected rows.
+ * @param values The controls of the form that say what to do.
+ */
+export async function submitBulk(
+	table: ListTable,
+	screen: AdminScreen,
+	items: Row[],
+	values: Record< string, string >
+) {
+	return table.form
+		? screen.submit( ...getBulkRequest( table, table.form, items, values ) )
+		: undefined;
 }
 
 /**
@@ -120,7 +164,7 @@ function takeConfirmations( notices: Element ): string[] {
 
 /**
  * Returns a function that runs something, and says whether it worked. The callback can
- * return the admin notices of the answer.
+ * return the admin notices of the answer, or a text that says what it did.
  *
  * @param onDone Called when it worked.
  * @return The function.
@@ -132,12 +176,14 @@ export function useRun( onDone?: () => void ) {
 	const run = async ( callback: () => Promise< unknown > ) => {
 		setIsBusy( true );
 		try {
-			const notices = await callback();
-			if ( notices instanceof Element ) {
-				takeConfirmations( notices ).forEach( ( text ) => {
-					void createSuccessNotice( text, { type: 'snackbar' } );
-				} );
-			}
+			const result = await callback();
+			const texts =
+				result instanceof Element
+					? takeConfirmations( result )
+					: [ result ].filter( ( text ) => typeof text === 'string' );
+			texts.forEach( ( text ) => {
+				void createSuccessNotice( text, { type: 'snackbar' } );
+			} );
 			onDone?.();
 		} catch ( error ) {
 			void createErrorNotice(
@@ -218,11 +264,19 @@ export function getActions(
 		const known = config.known[ name ];
 		const execute = ( items: Row[] ): Promise< unknown > => {
 			const control = items[ 0 ].actions[ name ];
+			const values = { action: bulkId ?? name };
 			if ( known?.run ) {
 				return known.run( items, screen );
 			}
 			if ( items.length === 1 && control ) {
 				if ( known && control instanceof HTMLAnchorElement ) {
+					if ( known.confirmForm ) {
+						return submitConfirmed(
+							known.confirmForm,
+							screen,
+							control.href
+						);
+					}
 					return known.hasListeners
 						? followLink( control, screen )
 						: screen.submit( control.href );
@@ -230,9 +284,13 @@ export function getActions(
 				control.click();
 				return Promise.resolve();
 			}
-			return submitBulk( table, screen, items, {
-				action: bulkId ?? name,
-			} );
+			return known?.confirmForm && table.form
+				? submitConfirmed(
+						known.confirmForm,
+						screen,
+						...getBulkRequest( table, table.form, items, values )
+					)
+				: submitBulk( table, screen, items, values );
 		};
 		const isEligible = ( row: Row ) =>
 			!! row.actions[ name ] ||
@@ -307,7 +365,11 @@ export function getRoleAction(
 				const [ role, setRole ] = useState< SelectItem | null >( null );
 				const { run, isBusy } = useRun( closeModal );
 				return (
-					<Stack direction="column" gap="xl">
+					<Stack
+						direction="column"
+						gap="xl"
+						className={ styles[ 'modal-form' ] }
+					>
 						<SelectControl
 							label={ __( 'New role' ) }
 							items={ options }

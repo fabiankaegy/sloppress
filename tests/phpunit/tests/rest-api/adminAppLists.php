@@ -172,6 +172,114 @@ class Tests_REST_API_AdminAppLists extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_get_all_statuses
+	 */
+	public function test_all_posts_include_the_statuses_of_plugins() {
+		$this->assertSame( array( 'draft', 'future', 'pending', 'private', 'publish' ), wp_admin_app_get_all_statuses() );
+
+		register_post_status( 'pitch', array( 'protected' => true ) );
+		register_post_status(
+			'archived',
+			array(
+				'protected'              => true,
+				'show_in_admin_all_list' => false,
+			)
+		);
+		self::factory()->post->create( array( 'post_status' => 'pitch' ) );
+		self::factory()->post->create( array( 'post_status' => 'archived' ) );
+
+		$statuses = wp_admin_app_get_all_statuses();
+		$count    = $this->get_views( 'post' )['all']['count'];
+		_unregister_post_status( 'pitch' );
+		_unregister_post_status( 'archived' );
+
+		$this->assertSame( array( 'draft', 'future', 'pending', 'pitch', 'private', 'publish' ), $statuses );
+		$this->assertSame( 1, $count );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_register_post_type
+	 * @covers ::wp_admin_app_post_view_config
+	 */
+	public function test_post_types_of_plugins_have_the_list_of_posts() {
+		register_taxonomy(
+			'app_genre',
+			'app_story',
+			array(
+				'show_admin_column' => true,
+				'show_in_rest'      => true,
+			)
+		);
+		// Plugins register a post type again to change it.
+		for ( $i = 0; $i < 2; $i++ ) {
+			register_post_type(
+				'app_story',
+				array(
+					'show_ui'      => true,
+					'show_in_rest' => true,
+					'taxonomies'   => array( 'app_genre' ),
+				)
+			);
+		}
+		$id = self::factory()->post->create(
+			array(
+				'post_type'   => 'app_story',
+				'post_status' => 'draft',
+			)
+		);
+
+		$config = wp_get_entity_view_config( 'postType', 'app_story' );
+		$views  = array_column( $config['view_list'], null, 'slug' );
+		$this->assertSame( array( 'app_genre', 'status', 'date' ), $config['default_view']['fields'], 'A post type without authors has no column for them.' );
+		$this->assertSame( 'date', $config['default_view']['sort']['field'] );
+		$this->assertFalse( $config['default_view']['showLevels'] );
+		$this->assertSame( 1, $views['drafts']['count'] );
+
+		wp_delete_post( $id, true );
+		unregister_post_type( 'app_story' );
+		unregister_taxonomy( 'app_genre' );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_register_post_type
+	 * @covers ::wp_admin_app_page_query
+	 */
+	public function test_hierarchical_post_types_are_listed_below_their_parent() {
+		register_post_type(
+			'app_project',
+			array(
+				'show_ui'      => true,
+				'show_in_rest' => true,
+				'hierarchical' => true,
+			)
+		);
+		$parent = self::factory()->post->create(
+			array(
+				'post_type'  => 'app_project',
+				'post_title' => 'Website',
+			)
+		);
+		self::factory()->post->create(
+			array(
+				'post_type'   => 'app_project',
+				'post_title'  => 'A child',
+				'post_parent' => $parent,
+			)
+		);
+		$GLOBALS['wp_rest_server'] = null;
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/app_project' );
+		$request->set_query_params( array( 'orderby_hierarchy' => true ) );
+		$data = rest_do_request( $request )->get_data();
+		$view = wp_get_entity_view_config( 'postType', 'app_project' )['default_view'];
+		unregister_post_type( 'app_project' );
+
+		$this->assertSame( array( 0, 1 ), wp_list_pluck( $data, 'level' ) );
+		$this->assertTrue( $view['showLevels'] );
+		$this->assertSame( 'title', $view['sort']['field'] );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_page_query
 	 */
 	public function test_pages_are_listed_below_their_parent() {

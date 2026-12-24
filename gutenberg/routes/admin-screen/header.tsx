@@ -34,10 +34,12 @@ export function AdminNotices( { notices }: { notices: HTMLElement } ) {
 	return <div ref={ ref } className={ styles.notices } />;
 }
 
-function OptionsMenu( { screen }: { screen: AdminScreen } ) {
-	const [ openPanel, setOpenPanel ] = useState< Panel >();
-	// WordPress prints a link for each panel that has something in it.
-	const panels = [
+/**
+ * Returns the panels of the screen that WordPress has in its top right corner. It
+ * prints a link for each one that has something in it.
+ */
+export function getPanels(): Panel[] {
+	return [
 		{
 			id: 'screen-options-wrap',
 			link: 'show-settings-link',
@@ -49,6 +51,17 @@ function OptionsMenu( { screen }: { screen: AdminScreen } ) {
 			label: __( 'Help' ),
 		},
 	].filter( ( { link } ) => document.getElementById( link ) );
+}
+
+function OptionsMenu( { screen }: { screen: AdminScreen } ) {
+	const [ openPanel, setOpenPanel ] = useState< Panel >();
+	const panels = getPanels();
+	// The network admin has these below the name of a site.
+	const links = Array.from(
+		screen.content.querySelectorAll< HTMLAnchorElement >(
+			'.edit-site-actions a'
+		)
+	);
 	return (
 		<>
 			<DropdownMenu
@@ -58,6 +71,18 @@ function OptionsMenu( { screen }: { screen: AdminScreen } ) {
 			>
 				{ ( { onClose } ) => (
 					<>
+						{ links.length > 0 && (
+							<MenuGroup>
+								{ links.map( ( link ) => (
+									<MenuItem
+										key={ link.href }
+										href={ link.href }
+									>
+										{ getText( link ) }
+									</MenuItem>
+								) ) }
+							</MenuGroup>
+						) }
 						{ panels.length > 0 && (
 							<MenuGroup>
 								{ panels.map( ( panel ) => (

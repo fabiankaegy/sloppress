@@ -13,7 +13,7 @@ export interface Column {
 }
 
 export interface Row {
-	/** The value of the checkbox, or else the ID of the element. */
+	/** The value of the checkbox, or else something that no other row has. */
 	id: string;
 	element: HTMLTableRowElement;
 	/** Whether the row has a checkbox. */
@@ -107,12 +107,22 @@ function parseColumns( table: HTMLTableElement ) {
 	return { columns, sort };
 }
 
-function parseRow( element: HTMLTableRowElement, columns: Column[] ): Row {
+function parseRow(
+	element: HTMLTableRowElement,
+	columns: Column[],
+	index: number
+): Row {
 	const checkbox = element.querySelector< HTMLInputElement >(
 		'.check-column input[type="checkbox"]'
 	);
+	const primary = columns.find( ( { isPrimary } ) => isPrimary )?.id;
+	const primaryCell = element.querySelector( '.column-primary' );
+	// Other columns can have their own, such as the sites of a user.
+	const holder = primaryCell?.querySelector( '.row-actions' )
+		? primaryCell
+		: element;
 	const actions: Row[ 'actions' ] = {};
-	element
+	holder
 		.querySelectorAll< HTMLElement >( '.row-actions > span' )
 		.forEach( ( action ) => {
 			const control = action.querySelector< HTMLElement >( 'a, button' );
@@ -127,8 +137,8 @@ function parseRow( element: HTMLTableRowElement, columns: Column[] ): Row {
 		.forEach( ( part ) => element.append( part ) );
 
 	const cells: Row[ 'cells' ] = {};
-	Array.from( element.cells ).forEach( ( cell, index ) => {
-		const column = columns[ index ];
+	Array.from( element.cells ).forEach( ( cell, position ) => {
+		const column = columns[ position ];
 		if ( column && column.id !== 'cb' ) {
 			cells[ column.id ] = takeChildren(
 				cell,
@@ -138,9 +148,8 @@ function parseRow( element: HTMLTableRowElement, columns: Column[] ): Row {
 			);
 		}
 	} );
-	const primary = columns.find( ( { isPrimary } ) => isPrimary )?.id;
 	return {
-		id: checkbox?.value || element.id,
+		id: checkbox?.value || element.id || `row-${ index }`,
 		element,
 		isSelectable: !! checkbox,
 		cells,
@@ -180,7 +189,7 @@ function parseRows( table: HTMLTableElement, columns: Column[] ): Row[] {
 			last.note = note;
 			continue;
 		}
-		rows.push( parseRow( element, columns ) );
+		rows.push( parseRow( element, columns, rows.length ) );
 	}
 	return rows;
 }

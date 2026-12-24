@@ -35,6 +35,8 @@ export interface ScreenData {
 	classicUrl: string;
 	/** Whether a plugin adds filters above the classic list. */
 	hasFilters: boolean;
+	/** The statuses of the posts in the view of all posts, separated by commas. */
+	statuses: string;
 	/** Whether there are so many posts that only the order by date is fast. */
 	isLarge: boolean;
 	/** The REST bases of the taxonomies that are small enough to filter by. */

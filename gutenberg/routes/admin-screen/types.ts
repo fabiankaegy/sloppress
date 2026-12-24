@@ -34,12 +34,24 @@ export interface FormLayout {
 	fields?: Record< string, FieldLayout >;
 }
 
-/** A plugin of the list. See `wp_admin_app_get_plugin_items()` in core. */
-export interface PluginData {
+/** A plugin or theme of a list. See `wp_admin_app_get_plugin_items()` in core. */
+export interface ExtensionData {
 	version?: string;
 	author?: string;
 	authorUrl?: string;
 	icon?: string;
+}
+
+/** A site of the network. See `wp_admin_app_get_site_items()` in core. */
+export interface SiteData {
+	name: string;
+	registered: string;
+	updated: string;
+}
+
+/** A user of the network. See `wp_admin_app_get_network_user_items()` in core. */
+export interface NetworkUserData {
+	registered: string;
 }
 
 /** An installed theme. See `wp_admin_app_get_theme_items()` in core. */
@@ -82,6 +94,8 @@ export interface ScreenData {
 	classicUrl: string;
 	/** An empty array for a form without a layout. */
 	form: FormLayout | [];
+	/** The largest file that the media library takes, in bytes. */
+	maxUploadSize?: number;
 	/** What the markup does not say about the items of a list, keyed by item. */
 	items?: Record< string, unknown >;
 }

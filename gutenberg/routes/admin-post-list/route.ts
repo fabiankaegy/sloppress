@@ -67,7 +67,7 @@ export const route = {
 			: null;
 		const query = await loadListQuery(
 			getViewParams( config ?? {}, adminScreen.data, taxonomies, search ),
-			postType,
+			adminScreen.data,
 			taxonomies
 		);
 

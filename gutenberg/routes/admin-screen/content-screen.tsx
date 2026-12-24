@@ -1,6 +1,6 @@
 import { Page } from '@wordpress/admin-ui';
 import { useRun } from './actions';
-import { DomContent, takeChildren } from './dom';
+import { DomContent, getText, takeChildren } from './dom';
 import { getRequest } from './form';
 import {
 	AdminNotices,
@@ -15,6 +15,7 @@ import type { AdminScreen } from './types';
 
 interface Content {
 	title: string;
+	subTitle?: string;
 	element: HTMLElement;
 	titleActions: TitleAction[];
 	navigation: ReturnType< typeof getNavigation >;
@@ -28,6 +29,10 @@ function getContent( screen: AdminScreen ): Content {
 		content = {
 			// The heading is in what moves.
 			title: getTitle( screen ),
+			subTitle:
+				getText(
+					screen.content.querySelector( '.about__header-text' )
+				) || undefined,
 			titleActions: getTitleActions( screen.content ),
 			navigation: getNavigation( screen ),
 			element: takeChildren( screen.content ),
@@ -38,18 +43,20 @@ function getContent( screen: AdminScreen ): Content {
 }
 
 /**
- * Checks whether the browser has to send a form, because the answer is a download, or
- * a page that shows the progress of an update.
+ * Checks whether the browser has to send a form, because of a file, or because the
+ * answer is a download, or a page that shows the progress of an update.
  *
  * @param form The form.
  */
 function needsPageLoad( form: HTMLFormElement ): boolean {
+	const { searchParams } = new URL(
+		form.getAttribute( 'action' ) || window.location.href,
+		window.location.href
+	);
+	const current = new URLSearchParams( window.location.search );
 	return (
-		form.enctype === 'multipart/form-data' ||
-		new URL(
-			form.getAttribute( 'action' ) || window.location.pathname,
-			window.location.href
-		).searchParams.has( 'action' ) ||
+		form.querySelector( 'input[type="file"]' ) !== null ||
+		searchParams.get( 'action' ) !== current.get( 'action' ) ||
 		new FormData( form ).has( 'download' )
 	);
 }
@@ -69,12 +76,14 @@ export function ContentScreen( {
 	children?: React.ReactNode;
 } ) {
 	const { run } = useRun();
-	const { title, element, titleActions, navigation } = getContent( screen );
+	const { title, subTitle, element, titleActions, navigation } =
+		getContent( screen );
 
 	return (
 		<Page
 			className={ styles[ 'long-page' ] }
 			title={ title }
+			subTitle={ subTitle }
 			navigation={ navigation }
 			actions={
 				<HeaderActions screen={ screen } actions={ titleActions } />

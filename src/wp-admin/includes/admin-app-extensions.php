@@ -16,10 +16,18 @@ function wp_admin_app_get_items( $file ) {
 	switch ( $file ) {
 		case 'plugins.php':
 			return wp_admin_app_get_plugin_items();
+		case 'site-themes.php':
+			return wp_admin_app_get_network_theme_items();
+		case 'sites.php':
+			return wp_admin_app_get_site_items();
 		case 'themes.php':
-			return wp_admin_app_get_theme_items();
+			return is_network_admin() ? wp_admin_app_get_network_theme_items() : wp_admin_app_get_theme_items();
 		case 'tools.php':
 			return wp_admin_app_get_tool_items();
+		case 'upload.php':
+			return wp_admin_app_get_media_items();
+		case 'users.php':
+			return is_network_admin() ? wp_admin_app_get_network_user_items() : array();
 	}
 	return array();
 }
@@ -152,4 +160,84 @@ function wp_admin_app_get_theme_items() {
 		);
 	}
 	return $items;
+}
+
+/**
+ * Returns the themes of the current list table, which only the network admin has.
+ *
+ * @global WP_MS_Themes_List_Table $wp_list_table The list table.
+ *
+ * @return array[] The themes, with the same data as wp_admin_app_get_plugin_items(), keyed by
+ *                 the name of their folder. The icon is the screenshot.
+ */
+function wp_admin_app_get_network_theme_items() {
+	global $wp_list_table;
+
+	$items = array();
+	foreach ( $wp_list_table->items ?? array() as $theme ) {
+		$items[ $theme->get_stylesheet() ] = array(
+			'version'   => (string) $theme->get( 'Version' ),
+			'author'    => wp_admin_app_get_plain_text( $theme->get( 'Author' ) ),
+			'authorUrl' => sanitize_url( (string) $theme->get( 'AuthorURI' ) ),
+			'icon'      => sanitize_url( (string) $theme->get_screenshot() ),
+		);
+	}
+	return $items;
+}
+
+/**
+ * Returns the sites of the current list table.
+ *
+ * @global WP_MS_Sites_List_Table $wp_list_table The list table.
+ *
+ * @return array[] {
+ *     The sites, keyed by their ID.
+ *
+ *     @type string $name       The title.
+ *     @type string $registered The date when the site was added, or an empty string.
+ *     @type string $updated    The date of the last change, or an empty string.
+ * }
+ */
+function wp_admin_app_get_site_items() {
+	global $wp_list_table;
+
+	$format = get_option( 'date_format' );
+	$items  = array();
+	foreach ( $wp_list_table->items ?? array() as $site ) {
+		$items[ $site->blog_id ] = array(
+			'name'       => wp_admin_app_get_plain_text( get_blog_option( $site->blog_id, 'blogname' ) ),
+			'registered' => wp_admin_app_get_site_date( $site->registered, $format ),
+			'updated'    => wp_admin_app_get_site_date( $site->last_updated, $format ),
+		);
+	}
+	return $items;
+}
+
+/**
+ * Returns the users of the current list table in the network admin.
+ *
+ * @global WP_MS_Users_List_Table $wp_list_table The list table.
+ *
+ * @return array[] The users, keyed by their username. Each has the date when the user `registered`.
+ */
+function wp_admin_app_get_network_user_items() {
+	global $wp_list_table;
+
+	$format = get_option( 'date_format' );
+	$items  = array();
+	foreach ( $wp_list_table->items ?? array() as $user ) {
+		$items[ $user->user_login ] = array( 'registered' => mysql2date( $format, $user->user_registered ) );
+	}
+	return $items;
+}
+
+/**
+ * Returns a date of a site.
+ *
+ * @param string $date   The date in the database.
+ * @param string $format The format.
+ * @return string The date, or an empty string when there is none.
+ */
+function wp_admin_app_get_site_date( $date, $format ) {
+	return '0000-00-00 00:00:00' === $date ? '' : mysql2date( $format, $date );
 }

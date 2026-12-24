@@ -24,6 +24,45 @@
 	line-height: inherit;
 }
 
+/* In a grid, the image is a link. The one of the item that is open has a ring. */
+.page a:global(.dataviews-view-grid__media) {
+	text-decoration: none;
+}
+
+.page a:global(.dataviews-view-grid__media)[aria-current] {
+	outline: 2px solid var(--wp-admin-theme-color);
+	outline-offset: 2px;
+}
+
+/* The views of a list that is one of the parts of something. */
+.views {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-xs) var(--wpds-dimension-gap-lg);
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl) 0;
+	background: var(--wpds-color-background-surface-neutral-strong);
+}
+
+.views a {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	text-decoration: none;
+}
+
+.views a:hover,
+.views a[aria-current] {
+	color: var(--wpds-color-foreground-content-neutral);
+}
+
+.views a[aria-current] {
+	font-weight: 500;
+}
+
+.badges {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-xs);
+}
+
 .page td p + p {
 	margin-block-start: var(--wpds-dimension-gap-sm);
 }
@@ -67,7 +106,8 @@
 	align-items: center;
 }
 
-.plugin-icon {
+.plugin-icon,
+.theme-thumbnail {
 	display: grid;
 	place-items: center;
 	flex-shrink: 0;
@@ -83,6 +123,18 @@
 	width: 100%;
 	height: 100%;
 	object-fit: contain;
+}
+
+.plugin-state .theme-thumbnail {
+	width: 56px;
+	height: 42px;
+}
+
+.plugin-state .theme-thumbnail img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	object-position: top;
 }
 
 .plugin-description,
@@ -149,7 +201,7 @@
 }
 
 /* They show above. */
-.plugin-details :global(:is(.plugin-description, .plugin-version-author-uri)) {
+.plugin-details :global(:is(.plugin-description, .plugin-version-author-uri, .theme-description, .theme-version-author-uri)) {
 	display: none;
 }
 
@@ -251,6 +303,7 @@
 
 /* The same as the labels of `DataForm`. See `admin-design.css`. */
 .label,
+.modal-form :is(label, [id$="-label"]),
 .markup legend {
 	display: block;
 	margin-block-end: var(--wpds-dimension-gap-sm);
@@ -313,7 +366,7 @@
 }
 
 /* The header of the app has these. */
-.markup :global(:is(.wrap > h1, .page-title-action, .wp-header-end)) {
+.markup :global(:is(.wrap > h1, .page-title-action, .wp-header-end, .edit-site-actions)) {
 	display: none;
 }
 
