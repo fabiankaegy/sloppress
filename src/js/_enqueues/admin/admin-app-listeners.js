@@ -5,6 +5,9 @@
  * The app opens the next screen on the same page, so it removes the listeners of
  * the last one, and starts the scripts that wait for the page to load.
  *
+ * A script that did nothing with the page while it ran only defines something, such as
+ * a jQuery plugin. That is still there on the next screen, so it does not run again.
+ *
  * WordPress prints this script right after jQuery. See wp_admin_app_enqueue().
  *
  * @output wp-admin/js/admin-app-listeners.js
@@ -19,6 +22,10 @@
 	let waiting = [];
 	let isJQuery = false;
 
+	const ownScript = document.currentScript;
+	// The scripts that did something with the page.
+	const activeScripts = new WeakSet();
+
 	// The script of a callback that runs later, where `document.currentScript` is empty.
 	let currentScript = null;
 
@@ -26,10 +33,39 @@
 		return currentScript || document.currentScript;
 	}
 
+	function markActive() {
+		const script = getScript();
+		if ( script ) {
+			activeScripts.add( script );
+		}
+	}
+
+	function markCallsOf( object, names ) {
+		names.forEach( function( name ) {
+			const original = object[ name ];
+			object[ name ] = function() {
+				markActive();
+				return original.apply( this, arguments );
+			};
+		} );
+	}
+	markCallsOf( document, [
+		'getElementById',
+		'getElementsByClassName',
+		'getElementsByName',
+		'getElementsByTagName',
+		'querySelector',
+		'querySelectorAll'
+	] );
+	// It does something later.
+	markCallsOf( window, [ 'setTimeout', 'setInterval', 'requestAnimationFrame' ] );
+	markCallsOf( window.MutationObserver.prototype, [ 'observe' ] );
+
 	[ window, document ].forEach( function( target ) {
 		const { addEventListener } = target;
 		target.addEventListener = function( type, listener, options ) {
 			const script = getScript();
+			markActive();
 			// jQuery has one listener for all of its callbacks.
 			if ( script && ! isJQuery ) {
 				records.push( {
@@ -48,6 +84,7 @@
 
 	$.event.add = function( element, types, handler, data, selector ) {
 		const script = getScript();
+		markActive();
 		if ( script && ( element === window || element === document || element === document.body ) ) {
 			records.push( {
 				script,
@@ -66,6 +103,7 @@
 
 	$.fn.ready = function( callback ) {
 		const script = getScript();
+		markActive();
 		return ready.call( this, function() {
 			const lastScript = currentScript;
 			currentScript = script;
@@ -78,6 +116,18 @@
 	};
 
 	window.wpAdminAppListeners = {
+		/**
+		 * Checks whether a script did nothing with the page while it ran.
+		 *
+		 * @param {HTMLScriptElement} script The element of the script. One that ran before this file, and a module,
+		 *                                   can have done something.
+		 */
+		isLibrary: function( script ) {
+			return 'module' !== script.type &&
+				! activeScripts.has( script ) &&
+				Boolean( ownScript.compareDocumentPosition( script ) & Node.DOCUMENT_POSITION_FOLLOWING );
+		},
+
 		/**
 		 * Removes the listeners of scripts.
 		 *

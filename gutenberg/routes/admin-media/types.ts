@@ -26,6 +26,8 @@ export interface FileData {
 	editUrl: string;
 	/** For changes, when the user can edit it. */
 	nonce: string;
+	/** For images that the user and the server can change. */
+	imageEditor: { nonce: string; canRestore: boolean } | null;
 }
 
 /** What the user can change about a file right in the library. */
@@ -92,8 +94,6 @@ export interface FileForm {
 	/** What WordPress and plugins say about the file. */
 	facts: Fact[];
 	delete: { label: string; url: string } | null;
-	/** For images that the server can change. */
-	imageEditor: { nonce: string; canRestore: boolean } | null;
 	/** Whether plugins add to the form. */
 	hasMore: boolean;
 }

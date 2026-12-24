@@ -1,6 +1,6 @@
 import { Button as WCButton } from '@wordpress/components';
 import { useRef } from '@wordpress/element';
-import { __, sprintf } from '@wordpress/i18n';
+import { __, isRTL, sprintf } from '@wordpress/i18n';
 import { external } from '@wordpress/icons';
 import {
 	// eslint-disable-next-line @wordpress/use-recommended-components -- The admin has no other drawer.
@@ -50,7 +50,7 @@ export function ThemeDetails( {
 		<Drawer.Root
 			open={ !! theme }
 			onOpenChange={ ( isOpen ) => ! isOpen && onClose() }
-			swipeDirection="right"
+			swipeDirection={ isRTL() ? 'left' : 'right' }
 		>
 			<Drawer.Popup size="large" ref={ ref } initialFocus={ ref }>
 				{ theme && (
