@@ -47,6 +47,7 @@ function wp_admin_app_get_general_settings_layout() {
 	$fields = array(
 		'blogname'           => array( 'label' => __( 'Site title' ) ),
 		'blogdescription'    => array( 'description' => __( 'In a few words, explain what this site is about.' ) ),
+		'site-logo-section'  => array( 'label' => __( 'Site logo' ) ),
 		'site-icon-section'  => array( 'label' => __( 'Site icon' ) ),
 		'siteurl'            => array(
 			'label'       => __( 'WordPress address' ),
@@ -89,7 +90,7 @@ function wp_admin_app_get_general_settings_layout() {
 				'id'          => 'site',
 				'title'       => __( 'Site' ),
 				'description' => __( 'How your site introduces itself: in browser tabs, in search results, and where your theme shows its name.' ),
-				'fields'      => array( 'blogname', 'blogdescription', 'site-icon-section' ),
+				'fields'      => array( 'blogname', 'blogdescription', 'site-logo-section', 'site-icon-section' ),
 			),
 			array(
 				'id'          => 'addresses',
@@ -514,7 +515,12 @@ function wp_admin_app_get_permalink_settings_layout() {
 		'fields'      => array(
 			'selection'                 => array(
 				'label'   => __( 'Structure' ),
-				'options' => array( 'custom' => __( 'Custom structure' ) ),
+				'options' => array(
+					'custom' => array(
+						'label'       => __( 'Custom structure' ),
+						'description' => __( 'Your own, from the tags below.' ),
+					),
+				),
 			),
 			'permalink_structure'       => array(
 				'label'        => __( 'Custom structure' ),
@@ -557,12 +563,11 @@ function wp_admin_app_get_privacy_settings_layout() {
 				'id'          => 'policy',
 				'title'       => __( 'Privacy policy page' ),
 				'description' => __( 'Some laws require one. WordPress links to it from the login screen, and themes can show it. Pick a page that you have, or start with a template.' ),
-				'fields'      => array( 'page_for_privacy_policy', '.wp-create-privacy-page' ),
+				'fields'      => array( 'page_for_privacy_policy', '.privacy-settings-body > p > strong', '.wp-create-privacy-page' ),
 			),
 		),
 		'fields'      => array(
 			'page_for_privacy_policy' => array( 'label' => __( 'Use this page' ) ),
-			'.wp-create-privacy-page' => array( 'label' => __( 'Create a new page from the template' ) ),
 		),
 	);
 }

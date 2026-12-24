@@ -12,11 +12,19 @@ const NAME_ARGS = [ 'taxonomy', 'post_type', 'page' ];
 const SAFE_ARGS = [
 	...NAME_ARGS,
 	'action',
+	'attachment-filter',
 	'author',
 	'c',
+	'cat_id',
 	'comment_status',
 	'comment_type',
 	'file',
+	'from',
+	'gutenberg',
+	'id',
+	'item',
+	'link_id',
+	'm',
 	'menu',
 	'order',
 	'orderby',
@@ -24,11 +32,16 @@ const SAFE_ARGS = [
 	'paged',
 	'plugin_status',
 	'post',
+	'post_mime_type',
 	'post_status',
+	'revision',
 	'role',
 	's',
+	'status',
 	'tab',
 	'tag_ID',
+	'to',
+	'theme_status',
 	'user_id',
 	'view',
 	'wp_http_referer',
@@ -40,6 +53,8 @@ const SAFE_ARGS = [
  * @param path The path.
  */
 export const canPreload = ( path: string ) =>
+	// It locks the post for other users.
+	! path.includes( '/post.php?' ) &&
 	Array.from(
 		new URL( path, window.location.href ).searchParams.keys()
 	).every( ( name ) => SAFE_ARGS.includes( name ) );
