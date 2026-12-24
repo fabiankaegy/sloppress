@@ -529,13 +529,17 @@ async function runScreenScripts(
 	// An error later, such as after a click, has another reason.
 	window.addEventListener( 'error', onScriptError );
 	try {
-		await runInOrder( screen, isActual );
+		await runInOrder( screen, isActual, previous );
 	} finally {
 		window.removeEventListener( 'error', onScriptError );
 	}
 }
 
-async function runInOrder( screen: ScriptScreen, isActual: () => boolean ) {
+async function runInOrder(
+	screen: ScriptScreen,
+	isActual: () => boolean,
+	previous?: Promise< void >
+) {
 	const { scripts } = screen;
 	// The router changes the URL right after it shows the screen.
 	await previous;
