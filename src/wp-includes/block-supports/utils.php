@@ -57,6 +57,7 @@ function wp_get_block_supports_classes_and_styles( $block_attributes, $supports 
 		'border'     => 'wp_get_border_classes_and_styles',
 		'shadow'     => 'wp_get_shadow_classes_and_styles',
 		'spacing'    => 'wp_get_spacing_classes_and_styles',
+		'transform'  => 'wp_get_transform_classes_and_styles',
 	);
 
 	if ( is_array( $supports ) ) {
