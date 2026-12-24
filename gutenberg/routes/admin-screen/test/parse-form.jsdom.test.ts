@@ -256,6 +256,42 @@ describe( 'the form of a screen', () => {
 		expect( canSubmit( form ) ).toBe( false );
 	} );
 
+	it( 'marks required fields once, and not a choice that can be empty', () => {
+		const form = getForm( `
+			<input type="hidden" name="id" value="2">
+			<p><span class="required-field-message">Required fields are marked *</span></p>
+			<table class="form-table">
+				${ row( '<label for="t">Title <span class="required">*</span></label>', '<input type="text" name="title" id="t" required>' ) }
+				${ row( 'Language', '<select name="language"><option value="" selected>English</option></select>', 'class="form-required"' ) }
+				${ row( 'User *', '<input type="text" class="wp-suggest-user" name="user" required>' ) }
+				<tr><td colspan="2" class="note">They get an email.</td></tr>
+			</table>` );
+		const { sections } = parseForm( form, {
+			sections: [
+				{
+					id: 'a',
+					title: 'A',
+					fields: [ 'title', 'language', 'user', '.note' ],
+				},
+			],
+		} );
+
+		expect( sections ).toHaveLength( 1 );
+		expect(
+			getRows( sections[ 0 ].rows ).map( ( { label, isRequired } ) => [
+				label,
+				isRequired,
+			] )
+		).toEqual( [
+			[ 'Title', true ],
+			[ 'Language', false ],
+			[ 'User (Required)', true ],
+			[ '', false ],
+		] );
+		// Also when a control has the name "id".
+		expect( new FormData( form ).has( 'user' ) ).toBe( true );
+	} );
+
 	it( 'keeps an option that is where a label usually is', () => {
 		const { sections } = parseForm(
 			getForm( `<table class="form-table">

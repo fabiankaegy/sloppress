@@ -459,6 +459,14 @@
 	line-height: 36px;
 }
 
+/* On a phone, the buttons go below a long title. */
+@media screen and (max-width: 600px) {
+
+	.boot-layout-container .admin-ui-navigable-region > :first-child > :first-child {
+		flex-wrap: wrap;
+	}
+}
+
 /* The views of a list, or the parts of a screen. The line is on the edge of the header. */
 .boot-layout-container .admin-ui-navigable-region > :first-child nav {
 	margin-block-start: 0;
@@ -542,4 +550,31 @@ body:has(.boot-layout-container) #wpcontent#wpcontent {
 		margin-inline-end: var(--wpds-dimension-gap-sm);
 		min-height: calc(100vh - var(--wp-admin--admin-bar--height, 32px) - var(--wpds-dimension-gap-sm));
 	}
+}
+
+/* The suggestions of a field, such as a user of the network. Also above a dialog. */
+body:has(.boot-layout-container) > .ui-autocomplete {
+	background: var(--wpds-color-background-surface-neutral-strong);
+	border: 1px solid var(--wpds-color-stroke-surface-neutral);
+	border-radius: var(--wpds-border-radius-md);
+	box-shadow: var(--wpds-shadow-outer-md);
+	box-sizing: border-box;
+	font-size: var(--wpds-typography-font-size-md);
+	padding: var(--wpds-dimension-padding-xs);
+	z-index: 100001;
+}
+
+body:has(.boot-layout-container) > .ui-autocomplete li {
+	border-radius: var(--wpds-border-radius-sm);
+	padding: 0;
+	text-align: start;
+}
+
+body:has(.boot-layout-container) > .ui-autocomplete li > div {
+	border-radius: var(--wpds-border-radius-sm);
+	padding: var(--wpds-dimension-padding-sm);
+}
+
+body:has(.boot-layout-container) > .ui-autocomplete .ui-state-active {
+	background: var(--wpds-color-background-interactive-brand-weak-active);
 }

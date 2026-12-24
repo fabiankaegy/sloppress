@@ -17,6 +17,9 @@
 /**
  * Returns the screens that the app shows from what the server renders.
  *
+ * The network admin and the user admin have files with the same names as the admin of a
+ * site, and some of their own.
+ *
  * @return array[] {
  *     The screens, keyed by the name of their file.
  *
@@ -69,12 +72,31 @@ function wp_get_admin_app_screens() {
 		'user-new.php'              => array(),
 		'users.php'                 => array(),
 	);
-	if ( is_multisite() ) {
-		$screens['my-sites.php'] = array();
-	}
-	// Otherwise, the screen is the block editor.
-	if ( ! wp_use_widgets_block_editor() ) {
-		$screens['widgets.php'] = array();
+	if ( is_network_admin() ) {
+		$screens = array_intersect_key(
+			$screens,
+			array_flip( array( 'about.php', 'contribute.php', 'credits.php', 'freedoms.php', 'index.php', 'plugin-editor.php', 'plugin-install.php', 'plugins.php', 'privacy.php', 'profile.php', 'theme-editor.php', 'theme-install.php', 'themes.php', 'update-core.php', 'user-edit.php', 'user-new.php', 'users.php' ) )
+		);
+		$screens = array_merge(
+			$screens,
+			array_fill_keys( array( 'settings.php', 'setup.php', 'site-info.php', 'site-new.php', 'site-settings.php', 'site-themes.php', 'site-users.php', 'sites.php', 'upgrade.php' ), array() )
+		);
+	} elseif ( is_user_admin() ) {
+		$screens = array_intersect_key(
+			$screens,
+			array_flip( array( 'about.php', 'contribute.php', 'credits.php', 'freedoms.php', 'index.php', 'privacy.php', 'profile.php', 'user-edit.php' ) )
+		);
+	} else {
+		if ( is_multisite() ) {
+			$screens['ms-delete-site.php'] = array();
+			$screens['my-sites.php']       = array();
+		} elseif ( defined( 'WP_ALLOW_MULTISITE' ) && WP_ALLOW_MULTISITE ) {
+			$screens['network.php'] = array();
+		}
+		// Otherwise, the screen is the block editor.
+		if ( ! wp_use_widgets_block_editor() ) {
+			$screens['widgets.php'] = array();
+		}
 	}
 
 	/**
@@ -86,11 +108,7 @@ function wp_get_admin_app_screens() {
 	 */
 	$screens = apply_filters( 'admin_app_screens', $screens );
 
-	// The network admin has files with the same names.
-	if ( is_network_admin() || is_user_admin() || ! function_exists( 'wp_admin_app_wp_admin_render_page' ) ) {
-		return array();
-	}
-	return $screens;
+	return function_exists( 'wp_admin_app_wp_admin_render_page' ) ? $screens : array();
 }
 
 /**
@@ -137,7 +155,7 @@ function wp_admin_app_show_screen() {
 	}
 
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Picks what to show.
-	if ( 'update-core.php' === $pagenow && isset( $_GET['action'] ) && 'upgrade-core' !== $_GET['action'] ) {
+	if ( in_array( $pagenow, array( 'update-core.php', 'upgrade.php' ), true ) && isset( $_GET['action'] ) && 'upgrade-core' !== $_GET['action'] && 'show' !== $_GET['action'] ) {
 		// The browser shows the progress of an update while the server sends it.
 		return;
 	}
