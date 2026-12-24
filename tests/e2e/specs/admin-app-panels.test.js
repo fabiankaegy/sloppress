@@ -71,6 +71,13 @@ test.describe( 'Panels of the admin app', () => {
 			expect( top ).toBe( 92 );
 			expect( bottom ).toBe( 892 );
 		}
+		// The toolbar takes its room in two different ways.
+		for ( const width of [ 700, 390 ] ) {
+			await page.setViewportSize( { width, height: 900 } );
+			await expect
+				.poll( async () => ( await getBoxes( page ) )[ 0 ] )
+				.toMatchObject( { top: 106, bottom: 900 } );
+		}
 	} );
 
 	test( 'stay in view next to a tall menu, with the whole toolbar', async ( {
