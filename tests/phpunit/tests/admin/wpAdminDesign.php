@@ -1,0 +1,96 @@
+<?php
+/**
+ * Tests the colors and the stylesheets of the admin design.
+ *
+ * @package WordPress
+ * @subpackage UnitTests
+ *
+ * @group admin
+ */
+class Tests_Admin_wpAdminDesign extends WP_UnitTestCase {
+
+	public function set_up() {
+		parent::set_up();
+		$this->reset_styles();
+	}
+
+	public function tear_down() {
+		$this->reset_styles();
+		set_current_screen( 'front' );
+		parent::tear_down();
+	}
+
+	private function reset_styles() {
+		$GLOBALS['wp_styles']            = null;
+		$GLOBALS['_wp_admin_css_colors'] = array();
+	}
+
+	/**
+	 * @dataProvider data_backgrounds
+	 *
+	 * @covers ::wp_admin_design_get_scheme_styles
+	 *
+	 * @param string $background The first color of a scheme.
+	 * @param string $expected   The background of the frame.
+	 * @param bool   $is_light   Whether the text has to be dark.
+	 */
+	public function test_text_is_readable_on_the_background( $background, $expected, $is_light ) {
+		$css = wp_admin_design_get_scheme_styles( (object) array( 'colors' => array( $background ) ) );
+
+		$this->assertStringContainsString( "--wp-admin-chrome-bg:$expected;", $css );
+		$this->assertSame( $is_light, str_contains( $css, '--wp-admin-chrome-fg:#1e1e1e;' ) );
+	}
+
+	public function data_backgrounds() {
+		return array(
+			'dark'        => array( '#183751', '#183751', false ),
+			'light'       => array( '#e5e5e5', '#e5e5e5', true ),
+			'not a color' => array( 'red;}', '#1e1e1e', false ),
+			'a short one' => array( '#fff', '#1e1e1e', false ),
+			'missing'     => array( null, '#1e1e1e', false ),
+		);
+	}
+
+	/**
+	 * @covers ::wp_admin_design_get_styles
+	 */
+	public function test_admin_has_colors_for_every_scheme() {
+		set_current_screen( 'dashboard' );
+		register_admin_color_schemes();
+		wp_admin_design_register_color_schemes();
+		wp_admin_css_color( 'my-scheme', 'Mine', false, array( '#123456' ) );
+
+		$css = wp_admin_design_get_styles();
+
+		$this->assertStringContainsString( 'body.admin-color-modern{--wp-admin-chrome-bg:#1e1e1e;', $css );
+		$this->assertStringContainsString( 'body.admin-color-stone{--wp-admin-chrome-bg:#d4d4d2;', $css );
+		$this->assertStringContainsString( 'body.admin-color-my-scheme{--wp-admin-chrome-bg:#123456;', $css );
+	}
+
+	/**
+	 * @covers ::wp_admin_design_enqueue_styles
+	 */
+	public function test_site_only_has_the_toolbar_of_the_user() {
+		$user_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		update_user_option( $user_id, 'admin_color', 'paper', true );
+		wp_set_current_user( $user_id );
+		add_filter( 'show_admin_bar', '__return_true' );
+
+		wp_admin_design_enqueue_styles();
+
+		$this->assertTrue( wp_style_is( 'admin-bar-design' ) );
+		$this->assertFalse( wp_style_is( 'admin-design' ) );
+		$this->assertStringStartsWith( 'body{--wp-admin-chrome-bg:#ebebeb;', implode( '', wp_styles()->get_data( 'admin-bar-design', 'after' ) ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_design_enqueue_styles
+	 */
+	public function test_visitors_get_no_stylesheet() {
+		add_filter( 'show_admin_bar', '__return_false' );
+
+		wp_admin_design_enqueue_styles();
+
+		$this->assertFalse( wp_style_is( 'admin-bar-design' ) );
+	}
+}
