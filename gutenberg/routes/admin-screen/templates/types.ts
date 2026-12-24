@@ -19,6 +19,11 @@ export interface Template {
 	isFromTheme: boolean;
 	/** The area of a template part. */
 	area: string;
+	slug: string;
+	/** What a template is for, by the name of the group. */
+	group: string;
+	/** Whether visitors see it on the homepage. */
+	isHomepage: boolean;
 	/** Whether it is different from the file of the theme or the plugin. */
 	isCustomized: boolean;
 	/** The URL of the page that shows it. */
@@ -87,6 +92,8 @@ export interface TemplatesData extends ScreenData {
 	fields: ListField[];
 	actions: ListAction[];
 	pluginActions: PluginAction[];
+	/** The groups that have templates, in their order. */
+	groups: { name: string; label: string }[];
 	areas: Area[];
 	choices: Choice[];
 	exportUrl: string | null;

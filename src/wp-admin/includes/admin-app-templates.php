@@ -132,11 +132,35 @@ function wp_admin_app_get_templates_screen() {
 		'fields'         => $fields,
 		'actions'        => $actions,
 		'pluginActions'  => wp_admin_app_get_plugin_actions( $type, $modules['actions'] ),
+		'groups'         => $is_part ? array() : wp_admin_app_get_template_groups( $templates ),
 		'areas'          => $is_part ? array_values( get_allowed_block_template_part_areas() ) : array(),
 		'choices'        => $is_part ? array() : wp_admin_app_get_template_choices( $templates ),
 		'exportUrl'      => wp_is_block_theme() && current_user_can( 'export' ) ? add_query_arg( '_wpnonce', wp_create_nonce( 'wp_rest' ), rest_url( 'wp-block-editor/v1/export' ) ) : null,
 		'items'          => wp_admin_app_get_template_items( $templates, $type, $has_plugins ),
 	);
+}
+
+/**
+ * Returns the groups that have templates, in the order of the list.
+ *
+ * @param WP_Block_Template[] $templates The templates.
+ * @return array[] The `name` and the `label` of each group.
+ */
+function wp_admin_app_get_template_groups( $templates ) {
+	$groups = array();
+	foreach ( $templates as $template ) {
+		$group                    = wp_get_block_template_group( $template );
+		$groups[ $group['name'] ] = $group;
+	}
+	// The registered ones have an order. What plugins and post types have on their own is before the last one.
+	$order = array_keys( wp_get_block_template_groups() );
+	$last  = count( $order ) - 1;
+	$place = static function ( $group ) use ( $order, $last ) {
+		$index = array_search( $group['name'], $order, true );
+		return false === $index ? $last - 0.5 : $index;
+	};
+	usort( $groups, static fn( $a, $b ) => array( $place( $a ), $a['label'] ) <=> array( $place( $b ), $b['label'] ) );
+	return $groups;
 }
 
 /**
@@ -171,6 +195,9 @@ function wp_admin_app_get_template_items( $templates, $type, $with_records ) {
 			'author'       => $author,
 			'isFromTheme'  => wp_get_theme( $template->theme )->get( 'Name' ) === $author,
 			'area'         => (string) $template->area,
+			'slug'         => (string) $template->slug,
+			'group'        => 'wp_template' === $type ? wp_get_block_template_group( $template )['name'] : '',
+			'isHomepage'   => 'wp_template' === $type && wp_is_homepage_block_template( $template, $templates ),
 			'isCustomized' => 'custom' === $template->source && ( $template->has_theme_file || ! empty( $template->plugin ) ),
 			'preview'      => wp_get_block_template_preview_url( $template ),
 			'revisions'    => $revisions,

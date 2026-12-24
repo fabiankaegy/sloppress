@@ -28,6 +28,10 @@ export function getLayers( screen: TemplatesData ) {
 	return {
 		defaultView: {
 			sort: { field: 'title', direction: 'asc' },
+			// A list of everything is long, and people look for what a template is for.
+			...( screen.groups.length > 1 && {
+				groupBy: { field: 'group', direction: 'asc', showLabel: false },
+			} ),
 			...screen.defaultView,
 			fields: screen.defaultView.type === 'grid' ? cardFields : fields,
 			layout: { ...screen.defaultView.layout, ...cardLayout },
