@@ -17,11 +17,11 @@
 		inset-inline-end: 0;
 		bottom: 0;
 		inset-inline-start: 0;
-		min-height: calc(100vh - #{variables.$admin-bar-height-big} - var(--wp-admin-section-height, 0px));
+		min-height: calc(100vh - #{variables.$admin-bar-height-big});
 	}
 
 	@include mixins.break-medium {
-		min-height: calc(100vh - #{variables.$admin-bar-height} - var(--wp-admin-section-height, 0px));
+		min-height: calc(100vh - #{variables.$admin-bar-height});
 
 		body:has(.layout.has-full-canvas) & {
 			min-height: 100vh;
@@ -125,7 +125,7 @@
 			position: sticky;
 			top: variables.$admin-bar-height;
 			// Subtract the bottom margin so the page doesn't overflow.
-			height: calc(100vh - #{variables.$admin-bar-height} - #{variables.$grid-unit-10} - var(--wp-admin-section-height, 0px));
+			height: calc(100vh - #{variables.$admin-bar-height} - #{variables.$grid-unit-10});
 		}
 	}
 }

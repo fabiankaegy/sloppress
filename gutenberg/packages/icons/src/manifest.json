@@ -866,14 +866,12 @@
 	{
 		"slug": "heart",
 		"label": "Heart",
-		"filePath": "library/heart.svg",
-		"collections": [ "core-admin" ]
+		"filePath": "library/heart.svg"
 	},
 	{
 		"slug": "heart-filled",
 		"label": "Heart Filled",
-		"filePath": "library/heart-filled.svg",
-		"collections": [ "core-admin" ]
+		"filePath": "library/heart-filled.svg"
 	},
 	{
 		"slug": "help",

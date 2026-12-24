@@ -1,510 +1,171 @@
 /**
- * The navigation of the admin: the row with the pages of the current section, the pages of
- * the other sections next to the menu, and the favorite pages of the user.
+ * The navigation of the admin: shows the pages of another section in the column, for the pointer on its
+ * icon and for the keyboard. The current section is there without this script.
  *
- * Everything comes from the menu that WordPress prints, and follows it when it changes, because
- * the admin app and some plugins mark another item without a page load. A click in the row is a
- * click on the link in the menu, so scripts that listen to that link keep working.
- *
- * It starts right after the menu, before the first paint. See wp_print_admin_section(). Until then,
- * it only writes. What it has to read from the layout comes in measure(), once, when the browser
- * has calculated the page and nobody has seen it yet. Reading earlier makes the browser do that
- * for a page that is not complete.
+ * It follows the menu when it changes, because the admin app and some plugins mark another item
+ * without a page load. It starts right after the menu, before the first paint. What it has to read from
+ * the layout comes in measure(), when the browser has calculated the page and nobody has seen it yet.
  *
  * @output wp-admin/js/admin-navigation.js
  */
 
-/* global ajaxurl, ResizeObserver */
+/* global ResizeObserver */
 
 window.wpAdminNavigation = ( function() {
 	const PHONE = window.matchMedia( '(max-width: 782px)' );
 	const SCROLL_KEY = 'wp-admin-menu-scroll';
-	const OWN_KEY = 'wp-admin-own-sections';
-	const HIDDEN_KEY = 'wp-admin-hidden-pages';
-	const OPEN_DELAY = 80;
-	const CLOSE_DELAY = 200;
-	/** How long the pointer can rest on its way to the open pages. */
-	const REST_DELAY = 500;
+	/** The width of the rail. */
+	const RAIL = 40;
+	const OPEN_DELAY = 90;
+	const CLOSE_DELAY = 120;
+	/** How long the column waits for the page that someone clicked. */
+	const CLICK_TIMEOUT = 4000;
 
-	// The header of a list has a button for these.
-	const ADD_PAGES = /\/(?:post|user|media|site)-new\.php|\/link-add\.php|\/(?:plugin|theme)-install\.php/;
-	// It has the whole space. The styles of the site are a screen, although they use the editor, too.
-	const EDITOR = '.block-editor-page:is(.post-php, .post-new-php)';
-	const COUNTS = '.awaiting-mod, .update-plugins, .menu-counter, .screen-reader-text';
-	// Their first page is the list, which is called "All Posts" in the menu.
-	const LISTS = /\/(?:edit|users|sites|link-manager)\.php/;
+	let menu, wrap, observer;
 
-	let menu, wrap, section, list, favoriteButton, observer;
-
-	/* ── The current section ── */
-
-	const getCurrentItem = () =>
-		menu.querySelector( ':scope > li:is(.wp-has-current-submenu, .current):not(.menu-favorite)' );
-
-	const getAllLinks = ( item ) =>
-		Array.from( item.querySelectorAll( ':scope > .wp-submenu > li:not(.wp-submenu-head) > a[href]' ) ).filter( ( link ) => link.textContent.trim() );
-
-	/** The addresses of the links that CSS hides, for example that of a plugin. Remembered for the next page. */
-	const hiddenUrls = new Set( JSON.parse( window.sessionStorage.getItem( HIDDEN_KEY ) || '[]' ) );
-
-	const getLinks = ( item ) => getAllLinks( item ).filter( ( link ) => ! hiddenUrls.has( link.href ) );
-
-	/** Finds the links that CSS hides, and returns whether something changed. */
-	function findHiddenLinks( item ) {
-		let hasChanged = false;
-		getAllLinks( item ).forEach( ( link ) => {
-			const isHidden = [ link, link.parentElement ].some( ( element ) => 'none' === getComputedStyle( element ).display );
-			if ( isHidden !== hiddenUrls.has( link.href ) ) {
-				hiddenUrls[ isHidden ? 'add' : 'delete' ]( link.href );
-				hasChanged = true;
-			}
-		} );
-		if ( hasChanged ) {
-			window.sessionStorage.setItem( HIDDEN_KEY, JSON.stringify( Array.from( hiddenUrls ) ) );
-		}
-		return hasChanged;
-	}
-
-	const isPressed = ( event ) => event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
-
-	/**
-	 * Returns the name of a page, with its count. Plugins also have badges and colors there, for
-	 * the menu. The row is quiet, so only the text of these is in it.
-	 */
-	function getName( link, item ) {
-		const topLink = item.querySelector( ':scope > a' );
-		const isList = link.href === topLink.href && LISTS.test( link.pathname );
-		const name = ( isList ? topLink.querySelector( '.wp-menu-name' ) : link ).cloneNode( true );
-		name.querySelectorAll( '.count-0, svg, img' ).forEach( ( element ) => element.remove() );
-		Array.from( name.children ).forEach( ( element ) => {
-			if ( isList ) {
-				element.remove();
-			} else if ( ! element.matches( COUNTS ) ) {
-				element.replaceWith( element.textContent );
-			}
-		} );
-		return name;
-	}
-
-	/** The pages in the row: an element, and the link in the menu that it is for. */
-	let pages = [];
-	let shown = '';
-	let shownPage;
-
-	function createPage( link, item ) {
-		const element = document.createElement( 'li' );
-		const copy = document.createElement( 'a' );
-		copy.href = link.getAttribute( 'href' );
-		if ( link.target ) {
-			copy.target = link.target;
-		}
-		const name = getName( link, item );
-		const counts = Array.from( name.children );
-		counts.forEach( ( count ) => count.remove() );
-		const text = document.createElement( 'span' );
-		text.className = 'wp-admin-section__name';
-		text.textContent = text.dataset.name = name.textContent.trim();
-		copy.append( text, ...counts.flatMap( ( count ) => [ ' ', count ] ) );
-		element.append( copy );
-		return { element, copy, link };
-	}
-
-	/**
-	 * Shows the current section.
-	 *
-	 * @param {boolean} canMove  Whether the content can move down or up, to make room for the row.
-	 * @param {boolean} isUnseen Whether nobody has seen the page yet. Then the row can also change.
-	 */
-	function showSection( canMove, isUnseen ) {
-		const item = getCurrentItem();
-		const all = item ? getLinks( item ) : [];
-		const links = all.filter( ( link ) => ! ADD_PAGES.test( link.pathname ) );
-		const isShown = links.length > 1 && ! ownSections.has( item.id ) && ! document.body.matches( EDITOR );
-
-		if ( isShown === section.hidden && ! canMove && ! isUnseen && document.getElementById( 'wp-admin-app' ) ) {
-			// The content of the next screen comes in a moment, and both change together then.
-			return;
-		}
-
-		if ( isShown ) {
-			const id = item.id + links.map( ( link ) => link.href + link.innerHTML ).join();
-			if ( id !== shown ) {
-				closeMore();
-				pages = links.map( ( link ) => createPage( link, item ) );
-				section.setAttribute( 'aria-label', item.querySelector( '.wp-menu-name' ).firstChild.textContent.trim() );
-				list.replaceChildren( ...pages.map( ( { element } ) => element ), moreItem );
-				shown = id;
-			}
-		}
-
-		const current = all.find( ( link ) => link.matches( '.current, .current > a' ) );
-		const currentPage = pages.find( ( { link } ) => link === current ) || pages[ 0 ];
-		pages.forEach( ( page ) => {
-			page.isCurrent = page === currentPage;
-			if ( page.isCurrent ) {
-				page.copy.setAttribute( 'aria-current', 'page' );
-			} else {
-				page.copy.removeAttribute( 'aria-current' );
-			}
-		} );
-
-		showFavorites( current );
-		if ( section.hidden === isShown ) {
-			section.hidden = ! isShown;
-			// For the styles, because `:has()` on the body makes every change of the page slow.
-			document.documentElement.classList.toggle( 'has-admin-section', isShown );
-			shownPage = null;
-			if ( canMove ) {
-				moveContent( isShown ? -1 : 1 );
-			}
-		}
-		if ( isShown ) {
-			// Without this, every open item of the menu would measure the row again.
-			if ( currentPage !== shownPage ) {
-				isFitted = false;
-				shownPage = currentPage;
-			}
-			showFavoriteButton( currentPage );
-		}
-	}
-
-	/**
-	 * The sections of plugins that have a navigation of their own above the screen. They are known
-	 * after the page loaded, and remembered for the next one.
-	 */
-	const ownSections = new Set( JSON.parse( window.sessionStorage.getItem( OWN_KEY ) || '[]' ) );
-
-	function findOwnSection() {
-		const item = getCurrentItem();
-		if ( ! item ) {
-			return;
-		}
-		const urls = getLinks( item ).map( ( link ) => link.href );
-		const isOwn = Array.from( document.querySelectorAll( '#wpcontent > :not(#wpadminbar, #wpbody)' ) ).some(
-			( element ) => Array.from( element.querySelectorAll( 'a[href]' ) ).filter( ( link ) => urls.includes( link.href ) ).length > 2
-		);
-		if ( isOwn !== ownSections.has( item.id ) ) {
-			ownSections[ isOwn ? 'add' : 'delete' ]( item.id );
-			window.sessionStorage.setItem( OWN_KEY, JSON.stringify( Array.from( ownSections ) ) );
-			update( true );
-		}
-	}
-
-	/** Lets the content slide to its place when the row appears or goes away. */
-	function moveContent( direction ) {
-		const content = document.querySelector( '.admin-app__surface' );
-		if ( content && ! window.matchMedia( '(prefers-reduced-motion: reduce)' ).matches ) {
-			const height = getComputedStyle( section ).getPropertyValue( '--wp-admin-section-size' );
-			// The page does not get higher for that time.
-			content.parentElement.style.overflow = 'clip';
-			content.animate(
-				{ transform: [ `translateY( calc( ${ direction } * ${ height } ) )`, 'none' ] },
-				{ duration: 150, easing: 'cubic-bezier( 0.2, 0, 0, 1 )' }
-			).onfinish = () => content.parentElement.style.removeProperty( 'overflow' );
-		}
-	}
-
-	/* ── What does not fit into the row ── */
-
-	const moreItem = document.createElement( 'li' );
-	const moreButton = document.createElement( 'button' );
-	const moreList = document.createElement( 'ul' );
-
-	function createMore() {
-		moreItem.className = 'wp-admin-section__more';
-		moreItem.hidden = true;
-		moreButton.type = 'button';
-		moreButton.textContent = section.dataset.more;
-		moreList.id = 'wp-admin-section-more';
-		moreList.popover = 'auto';
-		moreButton.setAttribute( 'popovertarget', moreList.id );
-		moreItem.append( moreButton, moreList );
-		moreList.addEventListener( 'beforetoggle', () => {
-			const { left, right, bottom } = moreButton.getBoundingClientRect();
-			const { style } = moreList;
-			style.top = `${ bottom + 4 }px`;
-			style.insetInlineEnd = `${ document.body.classList.contains( 'rtl' ) ? left : document.documentElement.clientWidth - right }px`;
-		} );
-	}
-
-	function closeMore() {
-		if ( moreList.matches( ':popover-open' ) ) {
-			moreList.hidePopover();
-		}
-	}
-
-	function fitSection() {
-		pages.forEach( ( { element } ) => {
-			element.hidden = false;
-		} );
-		moreItem.hidden = true;
-		if ( PHONE.matches ) {
-			// The row scrolls there.
-			const current = pages.find( ( { isCurrent } ) => isCurrent );
-			const { left, right } = list.getBoundingClientRect();
-			const place = current.element.getBoundingClientRect();
-			if ( place.left < left || place.right > right ) {
-				list.scrollLeft += ( place.left + place.right - left - right ) / 2;
-			}
-			return;
-		}
-
-		const gap = parseFloat( getComputedStyle( list ).columnGap ) || 0;
-		const widths = pages.map( ( { element } ) => element.getBoundingClientRect().width + gap );
-		const sum = ( numbers ) => numbers.reduce( ( total, number ) => total + number, 0 );
-		let room = list.getBoundingClientRect().width + gap;
-		if ( sum( widths ) <= room ) {
-			return;
-		}
-
-		moreItem.hidden = false;
-		room -= moreItem.getBoundingClientRect().width + gap;
-		// The current page is always in the row.
-		room -= sum( widths.filter( ( width, index ) => pages[ index ].isCurrent ) );
-		let isFull = false;
-		const rest = pages.filter( ( { isCurrent, element }, index ) => {
-			if ( isCurrent ) {
-				return false;
-			}
-			room -= widths[ index ];
-			isFull = isFull || room < 0;
-			element.hidden = isFull;
-			return isFull;
-		} );
-		moreList.replaceChildren(
-			...rest.map( ( { element, link } ) => {
-				const copy = element.cloneNode( true );
-				copy.hidden = false;
-				copy.firstChild.linkInMenu = link;
-				return copy;
-			} )
-		);
-	}
-
-	function onSectionClick( event ) {
-		const copy = event.target.closest( 'a' );
-		const link = copy && ( copy.linkInMenu || pages.find( ( page ) => page.copy === copy )?.link );
-		if ( link && ! isPressed( event ) && ! copy.target ) {
-			event.preventDefault();
-			closeMore();
-			link.click();
-		}
-	}
-
-	/* ── Favorites ── */
-
-	/** What the user changed since the page loaded, by the address of the page. */
-	const favorites = new Map();
-
-	const getFavorites = () => Array.from( menu.querySelectorAll( ':scope > .menu-favorite' ) );
-	const getUrl = ( link ) => link.getAttribute( 'href' );
-	const findFavorite = ( url ) => getFavorites().find( ( favorite ) => ! favorite.hidden && getUrl( favorite.firstElementChild ) === url );
-
-	function showFavoriteButton( { link } ) {
-		const item = link.closest( 'li.menu-top' );
-		const isFavorite = !! findFavorite( getUrl( link ) );
-		const label = isFavorite ? favoriteButton.dataset.remove : favoriteButton.dataset.add;
-		// The menu already has the first page of a section.
-		favoriteButton.hidden = link.href === item.querySelector( ':scope > a' ).href && ! isFavorite;
-		favoriteButton.classList.toggle( 'is-favorite', isFavorite );
-		favoriteButton.setAttribute( 'aria-label', label );
-		favoriteButton.title = label;
-		favoriteButton.link = link;
-	}
-
-	function createFavorite( url ) {
-		const link = Array.from( menu.querySelectorAll( '.wp-submenu a[href]' ) ).find( ( element ) => getUrl( element ) === url );
-		if ( ! link ) {
-			return;
-		}
-		const item = link.closest( 'li.menu-top' );
-		const favorite = document.createElement( 'li' );
-		favorite.className = 'menu-top menu-favorite wp-not-current-submenu';
-		const favoriteLink = document.createElement( 'a' );
-		favoriteLink.className = 'menu-top';
-		favoriteLink.href = url;
-		const name = document.createElement( 'div' );
-		name.className = 'wp-menu-name';
-		name.append( ...link.cloneNode( true ).childNodes );
-		favoriteLink.append( item.querySelector( '.wp-menu-image' ).cloneNode( true ), name );
-		favorite.append( favoriteLink );
-		( getFavorites().pop() || menu.querySelector( ':scope > #menu-dashboard' ) || menu.querySelector( ':scope > #menu-search' ) )?.after( favorite );
-	}
-
-	/** Shows the favorites, also after the app replaced the menu with an older one. */
-	function showFavorites( current ) {
-		favorites.forEach( ( isFavorite, url ) => {
-			const [ first, ...others ] = getFavorites().filter( ( favorite ) => getUrl( favorite.firstElementChild ) === url );
-			others.forEach( ( favorite ) => favorite.remove() );
-			if ( first && first.hidden === isFavorite ) {
-				first.hidden = ! isFavorite;
-			} else if ( ! first && isFavorite ) {
-				createFavorite( url );
-			}
-		} );
-		getFavorites().forEach( ( favorite ) => {
-			const link = favorite.firstElementChild;
-			const isCurrent = !! current && ! favorite.hidden && link.href === current.href;
-			[ favorite, link ].forEach( ( element ) => element.classList.toggle( 'current', isCurrent ) );
-			if ( isCurrent ) {
-				link.setAttribute( 'aria-current', 'page' );
-			} else {
-				link.removeAttribute( 'aria-current' );
-			}
-		} );
-	}
-
-	function toggleFavorite() {
-		const { link } = favoriteButton;
-		const url = getUrl( link );
-		const isFavorite = ! findFavorite( url );
-		const change = ( value ) => {
-			favorites.set( url, value );
-			update();
-		};
-		change( isFavorite );
-		window.fetch( ajaxurl, {
-			method: 'POST',
-			body: new URLSearchParams( { action: 'admin-menu-favorite', _ajax_nonce: section.dataset.nonce, url, favorite: isFavorite ? 1 : '' } )
-		} ).then( ( response ) => {
-			if ( ! response.ok ) {
-				throw new Error( response.statusText );
-			}
-		} ).catch( () => change( ! isFavorite ) );
-	}
-
-	/* ── The pages of the other sections, next to the menu ── */
-
-	const ITEMS = 'li.menu-top, #menu-search';
+	/** The item that the column shows in place of the current one. */
 	let openItem = null;
+	/** The one that opens in a moment. */
 	let nextItem = null;
+	/** The one that someone clicked, until its page is there. */
 	let clickedItem = null;
-	let timeout;
-	/** Where the pointer was last on the item that is open. */
-	let from = { x: 0, y: 0 };
+	let openTimeout, clickTimeout;
+	let last = { clientX: 0, clientY: 0 };
 
-	const isFolded = () => wrap.offsetWidth < 100;
-	const getPopover = ( item ) => item.querySelector( ':scope > .wp-submenu' ) || ( isFolded() ? item.querySelector( '.wp-menu-name' ) : null );
-	const getTopLink = ( item ) => item.querySelector( ':scope > :is(a, button)' );
+	const isRtl = () => document.body.classList.contains( 'rtl' );
+	const getCurrentItem = () => menu.querySelector( ':scope > li:is(.wp-has-current-submenu, .current)' );
+	const getItem = ( element ) => element.closest( '#adminmenu > li.menu-top' );
+	const getTopLink = ( item ) => item.querySelector( ':scope > a' );
+	const hasPages = ( item ) => item.classList.contains( 'has-pages' );
+	const getPageLinks = ( item ) => Array.from( item.querySelectorAll( ':scope > .wp-submenu > li:not(.wp-submenu-head) > a[href]' ) );
 
-	function setExpanded( item, isExpanded ) {
-		if ( item.classList.contains( 'wp-has-submenu' ) ) {
-			getTopLink( item ).setAttribute( 'aria-expanded', String( isExpanded ) );
-		}
+	/** The links that show. Plugins hide some with CSS. */
+	const getVisibleLinks = ( item ) =>
+		hasPages( item ) ? getPageLinks( item ).filter( ( link ) => [ link, link.parentElement ].every( ( element ) => 'none' !== getComputedStyle( element ).display ) ) : [];
+
+	/** Says which section the column shows. */
+	function describe() {
+		const item = openItem || getCurrentItem();
+		menu.querySelectorAll( ':scope > .has-pages > a' ).forEach( ( link ) => link.setAttribute( 'aria-expanded', String( link.parentElement === item ) ) );
 	}
 
-	function close() {
-		clearTimeout( timeout );
+	/* ── The column ── */
+
+	function cancel() {
+		clearTimeout( openTimeout );
 		nextItem = null;
-		if ( openItem ) {
-			openItem.classList.remove( 'opensub' );
-			setExpanded( openItem, false );
-			openItem = null;
-		}
 	}
 
-	function open( item ) {
-		if ( item === openItem && item.classList.contains( 'opensub' ) ) {
+	/**
+	 * Shows a section in the column.
+	 *
+	 * @param {Element|null} item     Its item, or null for the current section.
+	 * @param {boolean}      isCalm   Whether it shows at once.
+	 */
+	function show( item, isCalm ) {
+		cancel();
+		if ( item === getCurrentItem() ) {
+			item = null;
+		}
+		if ( item === openItem ) {
 			return;
 		}
-		close();
-		const popover = getPopover( item );
-		if ( ! popover ) {
-			return;
-		}
-		const { top } = getTopLink( item ).getBoundingClientRect();
-		const start = wrap.getBoundingClientRect().top;
+		openItem?.classList.remove( 'opensub' );
 		openItem = item;
-		item.classList.add( 'opensub' );
-		setExpanded( item, true );
-		// The first page is next to the item, if there is room below it.
-		popover.style.setProperty(
-			'--wp-admin-popover-top',
-			`${ Math.max( start + 4, Math.min( top - 4, window.innerHeight - popover.offsetHeight - 8 ) ) }px`
-		);
+		item?.classList.add( 'opensub' );
+		menu.classList.toggle( 'is-peeking', !! item );
+		menu.classList.toggle( 'can-fade', ! isCalm );
+		describe();
+		observer.takeRecords();
 	}
 
-	/** Checks whether the pointer is on its way to the pages of the open item. */
-	function isOnItsWay( { clientX: x, clientY: y } ) {
-		const { left, right, top, bottom } = getPopover( openItem ).getBoundingClientRect();
-		const edge = Math.abs( left - from.x ) < Math.abs( right - from.x ) ? left : right;
-		const part = ( x - from.x ) / ( edge - from.x );
-		return part > 0 && y >= from.y + ( top - from.y ) * part - 4 && y <= from.y + ( bottom - from.y ) * part + 4;
+	function showSoon( item, delay ) {
+		cancel();
+		nextItem = item;
+		openTimeout = setTimeout( () => show( item ), delay );
 	}
 
 	function onPointerMove( event ) {
-		if ( 'touch' === event.pointerType || PHONE.matches ) {
+		if ( 'touch' === event.pointerType || PHONE.matches || clickedItem ) {
 			return;
 		}
-		const item = event.target.closest( ITEMS );
-		if ( item !== clickedItem ) {
-			clickedItem = null;
-		}
-		if ( ! item ) {
-			// Between two groups.
-			if ( openItem && ! isOnItsWay( event ) ) {
-				close();
-			}
-			return;
-		}
-		if ( clickedItem ) {
-			return;
-		}
-		if ( item === openItem ) {
-			clearTimeout( timeout );
-			nextItem = null;
-			from = { x: event.clientX, y: event.clientY };
-			return;
-		}
-		if ( openItem && ! isOnItsWay( event ) ) {
-			open( item );
-			from = { x: event.clientX, y: event.clientY };
-		} else if ( openItem || item !== nextItem ) {
-			// Each movement in the direction of the open pages starts the time again, also a slow one.
-			clearTimeout( timeout );
-			nextItem = item;
-			timeout = setTimeout( () => {
-				open( item );
-				from = { x: event.clientX, y: event.clientY };
-			}, openItem ? REST_DELAY : OPEN_DELAY );
+		const { clientX, clientY } = event;
+		const isAtRail = ( isRtl() ? document.documentElement.clientWidth - clientX : clientX ) < RAIL;
+		const item = isAtRail && getItem( event.target );
+		// On its way to the column, the pointer can cross other icons.
+		const isOnItsWay = ( isRtl() ? last.clientX - clientX : clientX - last.clientX ) > Math.abs( clientY - last.clientY ) / 2;
+		last = { clientX, clientY };
+		if ( ! item || item === ( openItem || getCurrentItem() ) ) {
+			// Between two groups, it stays as it is.
+			cancel();
+		} else if ( item !== nextItem || isOnItsWay ) {
+			showSoon( item, OPEN_DELAY );
 		}
 	}
 
 	function onPointerLeave() {
-		clearTimeout( timeout );
-		nextItem = clickedItem = null;
-		timeout = setTimeout( close, CLOSE_DELAY );
+		cancel();
+		if ( openItem && ! clickedItem && ! wrap.contains( document.querySelector( ':focus-visible' ) ) ) {
+			showSoon( null, CLOSE_DELAY );
+		}
 	}
 
-	function moveFocus( elements, step ) {
-		const index = elements.indexOf( document.activeElement );
-		elements[ ( index + step + elements.length ) % elements.length ]?.focus();
+	function onClick( event ) {
+		const item = getItem( event.target );
+		const link = event.target.closest( 'a[href]' );
+		if ( ! item || ! link || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.target ) {
+			return;
+		}
+		if ( PHONE.matches ) {
+			// A section low in the drawer opens its pages below the edge of the screen.
+			window.requestAnimationFrame( () => item.scrollIntoView( { block: item.offsetHeight > window.innerHeight / 2 ? 'start' : 'nearest' } ) );
+			return;
+		}
+		// The section shows at once, and stays until its page is there.
+		show( item, true );
+		clickedItem = item;
+		clearTimeout( clickTimeout );
+		clickTimeout = setTimeout( () => {
+			clickedItem = null;
+			if ( ! wrap.matches( ':hover' ) ) {
+				show( null );
+			}
+		}, CLICK_TIMEOUT );
+	}
+
+	/* ── The keyboard ── */
+
+	function onFocusIn( event ) {
+		if ( ! PHONE.matches && event.target.matches( '#adminmenu > li > a:focus-visible' ) ) {
+			show( event.target.parentElement );
+		}
+	}
+
+	function onFocusOut( event ) {
+		if ( ! PHONE.matches && openItem && ! clickedItem && ! wrap.contains( event.relatedTarget ) && ! wrap.matches( ':hover' ) ) {
+			show( null );
+		}
 	}
 
 	function onKeyDown( event ) {
-		const item = event.target.closest( `${ ITEMS }, #collapse-menu` );
+		const item = getItem( event.target );
 		if ( ! item || PHONE.matches || event.metaKey || event.ctrlKey || event.altKey ) {
 			return;
 		}
 		const isInside = !! event.target.closest( '.wp-submenu' );
-		const isRtl = document.body.classList.contains( 'rtl' );
-		findHiddenLinks( item );
-		const links = item.classList.contains( 'wp-has-submenu' ) ? getLinks( item ) : [];
+		const isBack = ( isRtl() ? 'ArrowRight' : 'ArrowLeft' ) === event.key;
 		const step = { ArrowDown: 1, ArrowUp: -1 }[ event.key ];
-
 		if ( step ) {
-			moveFocus(
-				isInside ? links : Array.from( menu.querySelectorAll( ':scope > li:not([hidden]) > :is(a, button)' ) ),
-				step
-			);
-		} else if ( ! isInside && links.length && ( isRtl ? 'ArrowLeft' : 'ArrowRight' ) === event.key ) {
-			open( item );
-			( links.find( ( link ) => link.classList.contains( 'current' ) ) || links[ 0 ] ).focus();
-		} else if ( openItem && ( 'Escape' === event.key || ( isInside && ( isRtl ? 'ArrowRight' : 'ArrowLeft' ) === event.key ) ) ) {
-			if ( isInside ) {
-				getTopLink( item ).focus();
-			}
-			close();
+			const links = isInside ? getVisibleLinks( item ) : Array.from( menu.querySelectorAll( ':scope > li.menu-top > a' ) ).filter( ( link ) => link.offsetWidth );
+			links[ ( links.indexOf( document.activeElement ) + step + links.length ) % links.length ]?.focus();
+		} else if ( ! isInside && hasPages( item ) && ( isRtl() ? 'ArrowLeft' : 'ArrowRight' ) === event.key ) {
+			show( item );
+			const links = getVisibleLinks( item );
+			( links.find( ( link ) => link.classList.contains( 'current' ) ) || links[ 0 ] )?.focus();
+		} else if ( isInside && ( isBack || 'Escape' === event.key ) ) {
+			getTopLink( item ).focus();
+		} else if ( openItem && 'Escape' === event.key ) {
+			show( null );
 		} else {
 			return;
 		}
@@ -514,37 +175,23 @@ window.wpAdminNavigation = ( function() {
 
 	/* ── The menu ── */
 
-	function showCurrentItem() {
-		const link = getCurrentItem()?.querySelector( ':scope > a' );
-		if ( link && ! PHONE.matches ) {
-			const { top, bottom } = link.getBoundingClientRect();
-			const start = wrap.getBoundingClientRect().top;
-			// The button to collapse the menu stays in view.
-			const end = menu.querySelector( ':scope > #collapse-menu' ).getBoundingClientRect().top;
-			if ( top < start || bottom > end ) {
-				wrap.scrollTop += ( top + bottom - start - end ) / 2;
-			}
-		}
-	}
-
 	let lastItem;
-	let isFitted = false;
 	let isWaiting = false;
 
 	/** Reads from the layout, after the browser calculated it and before anyone sees it. */
 	function measure() {
 		isWaiting = false;
 		const item = getCurrentItem();
-		if ( item && findHiddenLinks( item ) ) {
-			showSection( false, true );
-		}
-		if ( ! section.hidden && ! isFitted ) {
-			fitSection();
-			isFitted = true;
-		}
-		if ( item !== lastItem ) {
+		if ( item !== lastItem && ! PHONE.matches ) {
 			lastItem = item;
-			showCurrentItem();
+			const link = item && getTopLink( item );
+			if ( link ) {
+				const { top, bottom } = link.getBoundingClientRect();
+				const place = wrap.getBoundingClientRect();
+				if ( top < place.top || bottom > place.bottom - RAIL ) {
+					wrap.scrollTop += ( top + bottom - place.top - place.bottom ) / 2;
+				}
+			}
 		}
 		observer.takeRecords();
 	}
@@ -562,19 +209,37 @@ window.wpAdminNavigation = ( function() {
 		}
 	}
 
-	/**
-	 * Shows what the menu says now.
-	 *
-	 * @param {boolean} canMove Whether the content can move, see showSection().
-	 */
-	function update( canMove ) {
-		showSection( canMove );
-		menu.querySelectorAll( ':scope > .wp-has-submenu:not(.opensub) > a:not([aria-expanded])' ).forEach( ( link ) => link.setAttribute( 'aria-expanded', 'false' ) );
+	/** Follows what the menu says now. */
+	function update() {
 		const item = getCurrentItem();
-		// WordPress only says which page is the current one, and that is not visible in the menu.
+		if ( clickedItem && item === clickedItem ) {
+			clearTimeout( clickTimeout );
+			clickedItem = null;
+		}
+		if ( openItem && openItem === item ) {
+			// It is the current one now, and shows the same.
+			openItem.classList.remove( 'opensub' );
+			openItem = null;
+			menu.classList.remove( 'is-peeking', 'can-fade' );
+		} else if ( openItem ) {
+			// The app removes the class.
+			openItem.classList.add( 'opensub' );
+		}
+		// The Tab key goes through the sections, and the pages of the current one. The arrow keys open the others.
+		menu.querySelectorAll( ':scope > .has-pages' ).forEach( ( section ) =>
+			getPageLinks( section ).forEach( ( link ) => {
+				if ( section === item ) {
+					link.removeAttribute( 'tabindex' );
+				} else {
+					link.tabIndex = -1;
+				}
+			} )
+		);
+		// WordPress only says which page is the current one, and not which section.
 		const link = item?.querySelector( ':scope > .wp-has-current-submenu' );
 		menu.querySelectorAll( ':scope > li > [aria-current="true"]' ).forEach( ( element ) => element !== link && element.removeAttribute( 'aria-current' ) );
 		link?.setAttribute( 'aria-current', 'true' );
+		describe();
 		measureBeforePaint();
 		// These are its own changes.
 		observer.takeRecords();
@@ -583,64 +248,41 @@ window.wpAdminNavigation = ( function() {
 	function start() {
 		menu = document.getElementById( 'adminmenu' );
 		wrap = document.getElementById( 'adminmenuwrap' );
-		section = document.getElementById( 'wp-admin-section' );
-		if ( ! menu || ! section || list ) {
+		if ( ! menu || observer ) {
 			return;
 		}
-		list = section.querySelector( 'ul' );
-		favoriteButton = section.querySelector( '.wp-admin-section__favorite' );
-		createMore();
 
-		// Only a menu that is higher than the window scrolls. The position is known before someone
+		// Only a rail that is higher than the window scrolls. The position is known before someone
 		// leaves, because reading it then keeps the next page waiting.
 		let scrolled = Number( window.sessionStorage.getItem( SCROLL_KEY ) );
+		const markScrolled = () => wrap.classList.toggle( 'is-scrolled', scrolled > 0 );
 		if ( scrolled ) {
 			wrap.scrollTop = scrolled;
+			markScrolled();
 		}
 		wrap.addEventListener( 'scroll', () => {
 			scrolled = wrap.scrollTop;
+			markScrolled();
 		}, { passive: true } );
 		window.addEventListener( 'pagehide', () => window.sessionStorage.setItem( SCROLL_KEY, scrolled ) );
 
-		observer = new MutationObserver( () => update() );
-		update( true );
+		observer = new MutationObserver( update );
+		update();
 		observer.observe( menu, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: [ 'class', 'href' ] } );
-		document.addEventListener( 'wp-admin-screen-shown', () => update( true ) );
-		new ResizeObserver( () => section.hidden || fitSection() ).observe( section );
 
+		// The screens of `@wordpress/boot` have a sheet of their own.
 		document.addEventListener( 'DOMContentLoaded', () => {
-			findOwnSection();
-			// The screens of `@wordpress/boot` have a sheet of their own.
 			if ( document.querySelector( '.boot-layout-container' ) ) {
 				document.body.classList.remove( 'has-admin-sheet' );
 			}
 		} );
 
-		section.addEventListener( 'click', onSectionClick );
-		favoriteButton.addEventListener( 'click', toggleFavorite );
-		menu.addEventListener( 'pointermove', onPointerMove );
-		menu.addEventListener( 'pointerleave', onPointerLeave );
+		wrap.addEventListener( 'pointermove', onPointerMove );
+		wrap.addEventListener( 'pointerleave', onPointerLeave );
+		menu.addEventListener( 'click', onClick );
+		menu.addEventListener( 'focusin', onFocusIn );
+		menu.addEventListener( 'focusout', onFocusOut );
 		menu.addEventListener( 'keydown', onKeyDown );
-		menu.addEventListener( 'click', ( event ) => {
-			clickedItem = event.target.closest( ITEMS );
-			close();
-			if ( PHONE.matches && clickedItem ) {
-				// A section low in the drawer opens its pages below the edge of the screen.
-				const item = clickedItem;
-				window.requestAnimationFrame( () => item.scrollIntoView( { block: item.offsetHeight > window.innerHeight / 2 ? 'start' : 'nearest' } ) );
-			}
-		} );
-		menu.addEventListener( 'focusout', ( event ) => {
-			if ( openItem?.contains( event.target ) && ! openItem.contains( event.relatedTarget ) && ! openItem.matches( ':hover' ) ) {
-				close();
-			}
-		} );
-		wrap.addEventListener( 'scroll', close, { passive: true } );
-
-		const search = menu.querySelector( '#menu-search' );
-		if ( search ) {
-			search.querySelector( 'button' ).addEventListener( 'click', () => window.wp.data.dispatch( 'core/commands' ).open() );
-		}
 	}
 
 	return { start };

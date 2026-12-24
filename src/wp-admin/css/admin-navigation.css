@@ -1,328 +1,121 @@
 /**
- * The navigation of the admin: the menu scrolls on its own and has groups, the pages of its
- * sections open next to it, and those of the current section are in a row above the screen.
+ * The navigation of the admin: a rail with an icon for each section, and next to it a column with the
+ * pages of the current one. Both always have the same width, so nothing moves from screen to screen.
  *
- * It comes after `admin-design.css`, and only when the classic menu is off. The rules for the
+ * The markup is the one of the classic menu, because plugins have styles and scripts for it. The names of
+ * the sections are always next to their icons. The column is on top of them, except for a section without
+ * pages. The script only changes which section the column shows, see `admin-navigation.js`.
+ *
+ * This comes after `admin-design.css`, and only when the classic menu is off. The rules for the
  * menu start with the class of the body and two IDs, so they win over the ones there.
  */
 
 .has-admin-navigation {
-	--wp-admin-section-size: 40px;
-	--wp-admin-menu-size: 160px;
-}
-
-.has-admin-navigation.folded {
-	--wp-admin-menu-size: 36px;
-}
-
-@media screen and (max-width: 960px) {
-	.has-admin-navigation.auto-fold {
-		--wp-admin-menu-size: 36px;
-	}
-}
-
-.has-admin-section .has-admin-navigation {
-	--wp-admin-section-height: var(--wp-admin-section-size);
-}
-
-/* ── Search and favorites ── */
-
-.has-admin-navigation #adminmenumain #adminmenu [hidden] {
-	display: none;
-}
-
-#menu-search button {
-	align-items: center;
-	background: transparent;
-	border: 0;
-	border-radius: var(--wpds-border-radius-md);
-	color: var(--wp-admin-chrome-fg-muted);
-	cursor: pointer;
-	display: flex;
-	font: inherit;
-	font-size: var(--wpds-typography-font-size-md);
-	gap: var(--wpds-dimension-gap-sm);
-	inline-size: calc(100% - var(--wpds-dimension-padding-sm) * 2);
-	margin-block: 1px;
-	margin-inline: var(--wpds-dimension-padding-sm);
-	min-block-size: var(--wp-admin-chrome-menu-row);
-	padding-block: 0;
-	padding-inline: var(--wpds-dimension-padding-xs) var(--wpds-dimension-padding-sm);
-	text-align: start;
-}
-
-#menu-search svg {
-	fill: currentcolor;
-	flex: none;
-}
-
-#menu-search .wp-menu-name {
-	flex: 1;
-}
-
-#adminmenumain #adminmenu .wp-submenu .menu-counter {
-	background: var(--wp-admin-chrome-badge);
-	color: var(--wp-admin-chrome-fg);
-	margin: 0;
-}
-
-#menu-search kbd {
-	background: none;
-	color: inherit;
-	font: inherit;
-	font-size: var(--wpds-typography-font-size-xs);
-	padding: 0;
-}
-
-#menu-search button:focus-visible {
-	outline: var(--wpds-border-width-focus) solid var(--wp-admin-chrome-accent);
-	outline-offset: calc(var(--wpds-border-width-focus) * -1);
-}
-
-/* The page that shows is a favorite, so its section is quiet. */
-.has-admin-navigation #adminmenumain #adminmenu:has(> .menu-favorite.current) > .wp-has-current-submenu > a.wp-has-current-submenu {
-	background: transparent;
-	box-shadow: none;
-	color: var(--wp-admin-chrome-fg);
-}
-
-@media (hover: hover) {
-	#menu-search button:hover {
-		background: var(--wp-admin-chrome-hover);
-		color: var(--wp-admin-chrome-fg);
-	}
-}
-
-/* ── The pages of the current section ── */
-
-#wp-admin-section:not([hidden]) {
-	align-items: center;
-	background: var(--wp-admin-chrome-bg);
-	block-size: var(--wp-admin-section-size);
-	box-sizing: border-box;
-	color: var(--wp-admin-chrome-fg-muted);
-	display: flex;
-	font-size: var(--wpds-typography-font-size-md);
-	gap: var(--wpds-dimension-gap-sm);
-	/* The names start where the title of the screen does. */
-	padding-inline: calc(var(--wpds-dimension-padding-2xl) - var(--wpds-dimension-padding-sm)) var(--wpds-dimension-padding-sm);
-}
-
-#wp-admin-section > ul {
-	display: flex;
-	flex: 1;
-	gap: var(--wpds-dimension-gap-xs);
-	list-style: none;
-	margin: 0;
-	min-inline-size: 0;
-	padding: 0;
-}
-
-#wp-admin-section li {
-	flex: none;
-	margin: 0;
-}
-
-#wp-admin-section li[hidden] {
-	display: none;
-}
-
-#wp-admin-section :where(li > a, li > button, .wp-admin-section__favorite) {
-	align-items: center;
-	background: transparent;
-	block-size: 28px;
-	border: 0;
-	border-radius: var(--wpds-border-radius-md);
-	color: inherit;
-	cursor: pointer;
-	display: flex;
-	font: inherit;
-	gap: var(--wpds-dimension-gap-xs);
-	outline: none;
-	padding: 0 var(--wpds-dimension-padding-sm);
-	text-decoration: none;
-	white-space: nowrap;
-}
-
-/* As wide as when it is the current one, so that a click does not move the others. */
-#wp-admin-section .wp-admin-section__name {
-	display: inline-grid;
-}
-
-#wp-admin-section .wp-admin-section__name::after {
-	block-size: 0;
-	content: attr(data-name) / "";
-	font-weight: var(--wpds-typography-font-weight-emphasis);
-	overflow: hidden;
-	visibility: hidden;
-}
-
-/* A finger needs more space. */
-@media (pointer: coarse) {
-	.has-admin-navigation {
-		--wp-admin-section-size: 44px;
-	}
-
-	#wp-admin-section :where(li > a, li > button, .wp-admin-section__favorite) {
-		block-size: 44px;
-	}
-}
-
-#wp-admin-section li > a[aria-current] {
-	color: var(--wp-admin-chrome-fg);
-	font-weight: var(--wpds-typography-font-weight-emphasis);
-}
-
-#wp-admin-section :is(a, button):focus-visible {
-	box-shadow: none;
-	color: var(--wp-admin-chrome-fg);
-	outline: var(--wpds-border-width-focus) solid var(--wp-admin-chrome-accent);
-	outline-offset: calc(var(--wpds-border-width-focus) * -1);
-}
-
-#wp-admin-section :is(.awaiting-mod, .update-plugins, .menu-counter) {
-	background: var(--wp-admin-chrome-badge);
-	border-radius: var(--wpds-border-radius-xl);
-	color: var(--wp-admin-chrome-fg);
-	font-size: var(--wpds-typography-font-size-xs);
-	font-variant-numeric: tabular-nums;
-	line-height: 18px;
-	min-inline-size: 18px;
-	padding-inline: var(--wpds-dimension-padding-xs);
-	box-sizing: border-box;
-	text-align: center;
-}
-
-#wp-admin-section .wp-admin-section__more > button::after {
-	block-size: 5px;
-	border: solid currentcolor;
-	border-width: 0 1.5px 1.5px 0;
-	content: "";
-	inline-size: 5px;
-	margin-block-start: -3px;
-	margin-inline-start: 2px;
-	transform: rotate(45deg);
-}
-
-#wp-admin-section .wp-admin-section__favorite {
-	flex: none;
-	padding: 0 var(--wpds-dimension-padding-xs);
-}
-
-#wp-admin-section .wp-admin-section__favorite[hidden] {
-	display: none;
-}
-
-#wp-admin-section .wp-admin-section__favorite svg {
-	fill: currentcolor;
-}
-
-#wp-admin-section .wp-admin-section__favorite:not(.is-favorite) svg:last-child,
-#wp-admin-section .wp-admin-section__favorite.is-favorite svg:first-child {
-	display: none;
-}
-
-#wp-admin-section .wp-admin-section__favorite.is-favorite {
-	color: var(--wp-admin-chrome-fg);
-}
-
-#wp-admin-section-more {
-	background: var(--wp-admin-chrome-bg);
-	border: 0;
-	border-radius: var(--wpds-border-radius-lg);
-	box-shadow: var(--wp-admin-chrome-popover-shadow);
-	box-sizing: border-box;
-	color: var(--wp-admin-chrome-fg);
-	inset: auto;
-	list-style: none;
-	margin: 0;
-	max-block-size: calc(100vh - 100px);
-	min-inline-size: 160px;
-	overflow-y: auto;
-	padding: var(--wpds-dimension-padding-xs);
-}
-
-#wp-admin-section #wp-admin-section-more a {
-	block-size: var(--wp-admin-chrome-menu-row);
-}
-
-@media (hover: hover) {
-	#wp-admin-section :is(a, button):hover {
-		background: var(--wp-admin-chrome-hover);
-		color: var(--wp-admin-chrome-fg);
-	}
+	--wp-admin-rail-size: 40px;
+	--wp-admin-frame-gap: 4px;
+	/* The rail, a column of 144 pixels, and the gap to the sheet. */
+	--wp-admin-menu-size: 188px;
+	--wp-admin-menu-panel: color-mix(in srgb, var(--wp-admin-chrome-fg) 6%, var(--wp-admin-chrome-bg));
+	--wp-admin-menu-mark: color-mix(in srgb, var(--wp-admin-chrome-fg) 9%, transparent);
 }
 
 @media screen and (min-width: 783px) {
 
-	/* The menu has the button. */
-	.has-admin-navigation #wpadminbar #wp-admin-bar-command-palette {
-		display: none;
-	}
+	/* ── The place of the content ── */
 
-	#wp-admin-section {
+	.has-admin-navigation:not(.is-fullscreen-mode) :is(#wpcontent, #wpfooter) {
 		margin-inline-start: var(--wp-admin-menu-size);
 	}
 
+	/* The editor of blocks, when it is not in the whole window. */
+	.has-admin-navigation:not(.is-fullscreen-mode) .interface-interface-skeleton {
+		inset-inline-start: var(--wp-admin-menu-size);
+	}
+
 	/*
-	 * ── The sheet of a classic screen ──
-	 *
-	 * Its background can come from the body, or from any element that a plugin has. So the frame is
-	 * on top of it, as the shadow of an element with the size of the sheet. It is a part of the menu,
-	 * so it goes away on screens where a plugin hides the menu.
+	 * A classic screen is a sheet, too. Its background can come from the body, or from any element that a
+	 * plugin has. So the frame is on top of it, as the shadow of an element with the size of the sheet. It
+	 * is a part of the menu, so it goes away on screens where a plugin hides the menu.
 	 */
 	.has-admin-navigation.has-admin-sheet #wpcontent {
-		margin-inline-end: var(--wpds-dimension-gap-sm);
+		margin-inline-end: var(--wp-admin-frame-gap);
 	}
 
 	.has-admin-navigation.has-admin-sheet #wpfooter {
-		inset-block-end: var(--wpds-dimension-gap-sm);
-		inset-inline-end: var(--wpds-dimension-gap-sm);
+		inset-block-end: var(--wp-admin-frame-gap);
+		inset-inline-end: var(--wp-admin-frame-gap);
 	}
 
 	.has-admin-navigation.has-admin-sheet #adminmenumain::after {
 		border-radius: var(--wpds-border-radius-xl);
 		/* Wider than the frame, because its outer corners are round, too. */
-		box-shadow: 0 0 0 calc(var(--wpds-dimension-gap-sm) * 3) var(--wp-admin-chrome-bg);
-		/* Some plugins have a bar where the row is, and the frame must not cover it. */
-		clip-path: inset(0 calc(var(--wpds-dimension-gap-sm) * -1) calc(var(--wpds-dimension-gap-sm) * -1));
+		box-shadow: 0 0 0 24px var(--wp-admin-chrome-bg);
+		/* The frame must not cover the toolbar or the menu. */
+		clip-path: inset(0 calc(var(--wp-admin-frame-gap) * -1) calc(var(--wp-admin-frame-gap) * -1));
 		content: "";
-		inset-block: var(--wp-admin-section-height, 0) var(--wpds-dimension-gap-sm);
-		inset-inline: var(--wp-admin-menu-size) var(--wpds-dimension-gap-sm);
+		inset-block: 0 var(--wp-admin-frame-gap);
+		inset-inline: var(--wp-admin-menu-size) var(--wp-admin-frame-gap);
 		pointer-events: none;
 		position: absolute;
 		/* Above the fixed bars of plugins, and below the menu. */
 		z-index: 9980;
 	}
 
-	/* ── The menu scrolls on its own ── */
+	/* ── The rail ── */
+
+	.has-admin-navigation #adminmenumain :is(#adminmenuback, #adminmenuwrap, #adminmenu) {
+		inline-size: var(--wp-admin-menu-size);
+	}
 
 	.has-admin-navigation #adminmenumain #adminmenuwrap {
 		bottom: 0 !important;
 		overflow: hidden auto;
 		overscroll-behavior: contain;
 		position: fixed !important;
-		scrollbar-color: var(--wp-admin-chrome-badge) transparent;
-		scrollbar-width: thin;
+		scrollbar-width: none;
 		top: 32px !important;
 	}
 
+	/* What is above or below the window fades out. */
+	.has-admin-navigation #adminmenumain #adminmenuwrap::before,
+	.has-admin-navigation #adminmenumain #adminmenuwrap::after {
+		background: linear-gradient(var(--wp-admin-chrome-bg), transparent);
+		block-size: 24px;
+		content: "";
+		display: block;
+		inline-size: 100%;
+		inset-block: 0;
+		pointer-events: none;
+		position: sticky;
+		z-index: 1;
+	}
+
+	.has-admin-navigation #adminmenumain #adminmenuwrap::before {
+		margin-block-end: -24px;
+		opacity: 0;
+	}
+
+	.has-admin-navigation #adminmenumain #adminmenuwrap.is-scrolled::before {
+		opacity: 1;
+	}
+
+	.has-admin-navigation #adminmenumain #adminmenuwrap::after {
+		rotate: 180deg;
+	}
+
 	.has-admin-navigation #adminmenumain #adminmenu {
-		margin-block-end: 0;
+		float: none;
+		margin-block: 0;
+		padding-block-start: var(--wpds-dimension-gap-xs);
 	}
 
 	.has-admin-navigation #adminmenumain #adminmenu li.wp-menu-separator {
 		block-size: 0;
-		margin-block: var(--wpds-dimension-gap-lg) 0;
+		margin-block: var(--wpds-dimension-gap-sm) 0;
 	}
 
-	/* It stays in view when the menu scrolls. */
-	.has-admin-navigation #adminmenumain #adminmenu > #collapse-menu {
-		background: var(--wp-admin-chrome-bg);
-		bottom: 0;
-		padding-block: var(--wpds-dimension-gap-xs) var(--wpds-dimension-gap-sm);
-		position: sticky;
-		z-index: 1;
+	.has-admin-navigation #adminmenumain #adminmenu #collapse-menu {
+		display: none;
 	}
 
 	/* The arrow at the current item. Some plugins draw it with other elements. */
@@ -330,161 +123,196 @@
 		display: none;
 	}
 
-	/* ── The pages of a section ── */
-
-	.has-admin-navigation #adminmenumain #adminmenu .menu-top > .wp-submenu {
-		background: var(--wp-admin-chrome-bg);
-		border: 0;
-		border-radius: var(--wpds-border-radius-lg);
-		box-shadow: var(--wp-admin-chrome-popover-shadow);
-		box-sizing: border-box;
-		inline-size: max-content;
-		inset-block: var(--wp-admin-popover-top, 0) auto;
-		inset-inline: calc(var(--wp-admin-menu-size) + var(--wpds-dimension-gap-xs)) auto;
-		margin: 0 !important;
-		max-block-size: calc(100vh - 48px);
-		max-inline-size: 280px;
-		min-inline-size: 160px;
-		overflow-y: auto;
-		padding: var(--wpds-dimension-padding-xs);
-		position: fixed;
-		/* Also for the keyboard and screen readers, that would have to go through all pages. */
-		visibility: hidden;
-	}
-
-	.has-admin-navigation #adminmenumain #adminmenu .menu-top.opensub > .wp-submenu {
-		visibility: visible;
-	}
-
-	.has-admin-navigation #adminmenumain #adminmenu .menu-top > .wp-submenu > li > a {
+	.has-admin-navigation #adminmenumain #adminmenu li.menu-top > a.menu-top {
 		align-items: center;
-		block-size: auto;
-		border-radius: var(--wpds-border-radius-md);
+		background: none;
+		block-size: 32px;
+		border-radius: 0;
+		box-shadow: none;
 		box-sizing: border-box;
 		color: var(--wp-admin-chrome-fg);
 		display: flex;
-		gap: var(--wpds-dimension-gap-xs);
+		gap: 0;
+		justify-content: flex-start;
 		margin: 0;
-		min-block-size: var(--wp-admin-chrome-menu-row);
-		padding-block: var(--wpds-dimension-padding-xs);
-		padding-inline: var(--wpds-dimension-padding-sm) var(--wpds-dimension-padding-md);
-		/* Otherwise, they are hidden for a moment, and cannot have the focus. */
-		transition: none;
+		min-block-size: 0;
+		outline: none;
+		padding: 0;
+		position: relative;
+	}
+
+	.has-admin-navigation #adminmenumain #adminmenu div.wp-menu-image {
+		block-size: 32px;
+		border-radius: var(--wpds-border-radius-md);
+		color: var(--wp-admin-chrome-fg-muted);
+		inline-size: 32px;
+		margin-inline: 4px;
+	}
+
+	/* Icons of every kind have the same size and tone. */
+	.has-admin-navigation #adminmenumain #adminmenu div.wp-menu-image :is(svg, img) {
+		block-size: 20px;
+		inline-size: 20px;
+		margin: auto;
+		object-fit: contain;
+	}
+
+	.has-admin-navigation #adminmenumain #adminmenu div.wp-menu-image.svg {
+		background-size: 20px auto;
+	}
+
+	.has-admin-navigation #adminmenumain #adminmenu div.wp-menu-image::before {
+		color: inherit;
+	}
+
+	.has-admin-navigation #adminmenumain #adminmenu div.wp-menu-name {
+		align-content: center;
+		block-size: 32px;
+		border-radius: var(--wpds-border-radius-md);
+		box-sizing: border-box;
+		display: block;
+		flex: none;
+		inline-size: calc(var(--wp-admin-menu-size) - var(--wp-admin-rail-size) - var(--wp-admin-frame-gap));
+		line-height: 16px;
+		overflow: hidden;
+		padding: 0 var(--wpds-dimension-padding-md);
+	}
+
+	/* The current section, and the one that the column shows. */
+	.has-admin-navigation #adminmenumain #adminmenu > :is(.wp-has-current-submenu, .current) div.wp-menu-image,
+	.has-admin-navigation #adminmenumain #adminmenu > :is(.wp-has-current-submenu, .current) div.wp-menu-name {
+		background-color: var(--wp-admin-menu-mark);
+	}
+
+	.has-admin-navigation #adminmenumain #adminmenu > :is(.wp-has-current-submenu, .current, .opensub) div.wp-menu-image,
+	.has-admin-navigation #adminmenumain #adminmenu li.menu-top > a.menu-top:is(:hover, :focus-visible) div.wp-menu-image {
+		color: var(--wp-admin-chrome-fg);
+	}
+
+	.has-admin-navigation #adminmenumain #adminmenu li.menu-top > a.menu-top:focus-visible div.wp-menu-image {
+		outline: var(--wpds-border-width-focus) solid var(--wp-admin-chrome-accent);
+		outline-offset: calc(var(--wpds-border-width-focus) * -1);
+	}
+
+	/* ── Counts: a dot at the icon, and the number next to the name ── */
+
+	.has-admin-navigation #adminmenumain #adminmenu div.wp-menu-name > :is(.awaiting-mod, .update-plugins, .menu-counter):not(.count-0) {
+		position: static;
+	}
+
+	.has-admin-navigation #adminmenumain #adminmenu div.wp-menu-name > :is(.awaiting-mod, .update-plugins, .menu-counter):not(.count-0)::after {
+		background: var(--wp-admin-chrome-accent);
+		block-size: 7px;
+		border-radius: 50%;
+		box-shadow: 0 0 0 2px var(--wp-admin-chrome-bg);
+		content: "";
+		inline-size: 7px;
+		inset-block-start: 4px;
+		inset-inline-start: 28px;
+		position: absolute;
+	}
+
+	/* ── The column ── */
+
+	.has-admin-navigation #adminmenumain #adminmenu .menu-top > .wp-submenu {
+		background: var(--wp-admin-menu-panel);
+		block-size: auto;
+		border: 0;
+		border-radius: var(--wpds-border-radius-xl);
+		box-shadow: none;
+		box-sizing: border-box;
+		display: none;
+		inline-size: calc(var(--wp-admin-menu-size) - var(--wp-admin-rail-size) - var(--wp-admin-frame-gap));
+		inset-block: 32px var(--wp-admin-frame-gap);
+		inset-inline: var(--wp-admin-rail-size) auto;
+		margin: 0 !important;
+		min-inline-size: 0;
+		overflow: hidden auto;
+		overscroll-behavior: contain;
+		padding: var(--wpds-dimension-padding-xs);
+		position: fixed;
+		scrollbar-width: none;
+		z-index: 2;
+	}
+
+	.has-admin-navigation #adminmenumain #adminmenu:not(.is-peeking) > .has-pages.wp-has-current-submenu > .wp-submenu,
+	.has-admin-navigation #adminmenumain #adminmenu > .has-pages.opensub > .wp-submenu {
+		display: block;
 	}
 
 	.has-admin-navigation #adminmenumain #adminmenu .menu-top > .wp-submenu::before {
 		display: none;
 	}
-}
 
-/* ── A folded menu ── */
-
-@media screen and (min-width: 783px) {
-
-	/* It shows the name of an item without pages. */
-	.has-admin-navigation.folded #adminmenumain #adminmenu .opensub:not(.wp-has-submenu) .wp-menu-name {
-		background: var(--wp-admin-chrome-bg);
-		border-radius: var(--wpds-border-radius-lg);
-		box-shadow: var(--wp-admin-chrome-popover-shadow);
+	.has-admin-navigation #adminmenumain #adminmenu .menu-top > .wp-submenu > .wp-submenu-head {
+		background: none;
 		color: var(--wp-admin-chrome-fg);
 		display: block;
-		inset-block: var(--wp-admin-popover-top, 0) auto;
-		inset-inline: calc(var(--wp-admin-menu-size) + var(--wpds-dimension-gap-xs)) auto;
-		padding: var(--wpds-dimension-padding-md);
-		position: fixed;
-		white-space: nowrap;
+		font-size: var(--wpds-typography-font-size-lg);
+		font-weight: 500;
+		line-height: 20px;
+		margin: 0;
+		padding: 7px var(--wpds-dimension-padding-sm) 6px;
 	}
 
-	.has-admin-navigation.folded #menu-search button {
-		inline-size: calc(100% - var(--wpds-dimension-padding-xs) * 2);
-		justify-content: center;
-		margin-inline: var(--wpds-dimension-padding-xs);
-		padding-inline: 0;
+	.has-admin-navigation #adminmenumain #adminmenu .menu-top > .wp-submenu > li {
+		margin: 0 0 1px;
 	}
 
-	.has-admin-navigation.folded #menu-search :is(kbd, .wp-menu-name) {
+	.has-admin-navigation #adminmenumain #adminmenu .menu-top > .wp-submenu > .is-add-page {
 		display: none;
 	}
-}
 
-@media screen and (min-width: 783px) and (max-width: 960px) {
-
-	/* The same, folded by WordPress because the window is small. */
-	.has-admin-navigation.auto-fold #adminmenumain #adminmenu .opensub:not(.wp-has-submenu) .wp-menu-name {
-		background: var(--wp-admin-chrome-bg);
-		border-radius: var(--wpds-border-radius-lg);
-		box-shadow: var(--wp-admin-chrome-popover-shadow);
-		color: var(--wp-admin-chrome-fg);
+	.has-admin-navigation #adminmenumain #adminmenu .menu-top > .wp-submenu > li > a {
+		block-size: auto;
+		border-radius: var(--wpds-border-radius-md);
+		box-shadow: none;
+		box-sizing: border-box;
+		color: var(--wp-admin-chrome-fg-muted);
 		display: block;
-		inset-block: var(--wp-admin-popover-top, 0) auto;
-		inset-inline: calc(var(--wp-admin-menu-size) + var(--wpds-dimension-gap-xs)) auto;
-		padding: var(--wpds-dimension-padding-md);
-		position: fixed;
-		white-space: nowrap;
+		font-size: var(--wpds-typography-font-size-md);
+		font-weight: inherit;
+		hyphens: auto;
+		line-height: 18px;
+		margin: 0;
+		min-block-size: 28px;
+		overflow-wrap: anywhere;
+		padding: 5px var(--wpds-dimension-padding-sm);
+		transition: none;
 	}
 
-	.has-admin-navigation.auto-fold #menu-search button {
-		inline-size: calc(100% - var(--wpds-dimension-padding-xs) * 2);
-		justify-content: center;
-		margin-inline: var(--wpds-dimension-padding-xs);
-		padding-inline: 0;
+	.has-admin-navigation #adminmenumain #adminmenu .menu-top > .wp-submenu > li > a:is(:hover, :focus-visible) {
+		background: none;
+		color: var(--wp-admin-chrome-fg);
 	}
 
-	.has-admin-navigation.auto-fold #menu-search :is(kbd, .wp-menu-name) {
-		display: none;
+	.has-admin-navigation #adminmenumain #adminmenu .menu-top > .wp-submenu > li.current > a {
+		background: var(--wp-admin-menu-mark);
+		color: var(--wp-admin-chrome-fg);
 	}
 }
 
-/* On a phone, the menu is a drawer with the pages below their section, and the row scrolls. */
+/* Another section comes in softly. The panel stays, so nothing flickers. */
+@media screen and (min-width: 783px) and (prefers-reduced-motion: no-preference) {
+	.has-admin-navigation #adminmenu.can-fade.is-peeking > .opensub > .wp-submenu > li,
+	.has-admin-navigation #adminmenu.can-fade:not(.is-peeking) > .wp-has-current-submenu > .wp-submenu > li,
+	.has-admin-navigation #adminmenu.can-fade .wp-menu-name {
+		animation: wp-admin-column 0.15s ease-out;
+	}
+}
+
+@keyframes wp-admin-column {
+	from {
+		opacity: 0;
+	}
+}
+
+/* On a phone, the menu is a drawer with the names, and the pages below their section. */
 @media screen and (max-width: 782px) {
-	.has-admin-navigation {
-		--wp-admin-section-size: 44px;
-	}
-
-	#menu-search {
-		display: none;
-	}
 
 	/* The first item has the focus when the drawer opens, and must not look like the current one. */
 	.has-admin-navigation #adminmenumain #adminmenu > .wp-not-current-submenu:not(.current) > a:focus {
 		background: var(--wp-admin-chrome-hover);
 		box-shadow: none;
-	}
-
-	#wp-admin-section:not([hidden]) {
-		padding-inline: calc(var(--wpds-dimension-padding-lg) - var(--wpds-dimension-padding-sm)) 0;
-	}
-
-	#wp-admin-section > ul {
-		overflow-x: auto;
-		overscroll-behavior-x: contain;
-		scrollbar-width: none;
-	}
-
-	#wp-admin-section li > a {
-		block-size: 44px;
-	}
-
-	#wp-admin-section .wp-admin-section__favorite {
-		display: none;
-	}
-}
-
-/* On a small phone, the toolbar is in the content, so it would be below the row. */
-@media screen and (max-width: 600px) {
-	html.wp-toolbar.has-admin-section {
-		padding-block-start: 46px;
-	}
-
-	.has-admin-section .has-admin-navigation #wpadminbar {
-		position: fixed;
-	}
-
-	.has-admin-section .has-admin-navigation #wpbody {
-		padding-block-start: 0;
-	}
-
-	.has-admin-section .has-admin-navigation #adminmenumain #adminmenu {
-		top: 0;
 	}
 }

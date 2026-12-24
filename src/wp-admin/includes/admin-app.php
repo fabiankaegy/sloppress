@@ -314,7 +314,7 @@ function wp_admin_app_print_page_data() {
 	$script = <<<'JS'
 	( ( page ) => {
 		page.looseElements = Array.from(
-			document.querySelectorAll( ':is(body, #wpwrap) > [id]:not(#wpwrap, #adminmenumain, #wp-admin-section, #wpcontent, #wpfooter, script, style, link)' ),
+			document.querySelectorAll( ':is(body, #wpwrap) > [id]:not(#wpwrap, #adminmenumain, #wpcontent, #wpfooter, script, style, link)' ),
 			( element ) => {
 				const parent = element.parentElement.cloneNode();
 				parent.append( element.cloneNode( true ) );

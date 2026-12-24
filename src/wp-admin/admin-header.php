@@ -207,7 +207,8 @@ do_action( "admin_head-{$hook_suffix}" ); // phpcs:ignore WordPress.NamingConven
  */
 do_action( 'admin_head' );
 
-if ( 'f' === get_user_setting( 'mfold' ) ) {
+// The new navigation always has the same width.
+if ( 'f' === get_user_setting( 'mfold' ) && ! wp_has_admin_navigation() ) {
 	$admin_body_class .= ' folded';
 }
 
@@ -315,7 +316,7 @@ if ( current_user_can( 'customize' ) ) {
 <div id="wpwrap">
 <?php
 require ABSPATH . 'wp-admin/menu-header.php';
-wp_print_admin_section();
+wp_start_admin_navigation();
 // The menu can show while WordPress makes the rest of the page.
 wp_script_modules()->show_page_until_first_module();
 ?>

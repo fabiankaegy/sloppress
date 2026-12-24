@@ -33,7 +33,7 @@ body.js:has(.admin-app) #wpfooter {
 }
 
 .admin-app {
-	min-height: calc(100vh - 46px - var(--wp-admin-section-height, 0px));
+	min-height: calc(100vh - 46px);
 	display: flex;
 	background: var(--wp-admin-chrome-bg);
 	color: var(--wpds-color-foreground-content-neutral);
@@ -43,10 +43,10 @@ body.js:has(.admin-app) #wpfooter {
 .admin-app__surface {
 	position: relative;
 	display: flex;
-	gap: var(--wpds-dimension-gap-sm);
+	gap: var(--wp-admin-frame-gap, 8px);
 	flex-grow: 1;
 	min-width: 0;
-	height: calc(100vh - 46px - var(--wp-admin-section-height, 0px));
+	height: calc(100vh - 46px);
 	container: admin-app-surface / inline-size;
 }
 
@@ -57,16 +57,16 @@ body.js:has(.admin-app) #wpfooter {
 
 @media (min-width: 782px) {
 	.admin-app {
-		min-height: calc(100vh - 32px - var(--wp-admin-section-height, 0px));
+		min-height: calc(100vh - 32px);
 	}
 
 	/* The list stays in the window when the admin menu is taller. */
 	.admin-app__surface {
 		position: sticky;
 		top: 32px;
-		height: calc(100vh - 32px - 8px - var(--wp-admin-section-height, 0px));
-		margin-block-end: 8px;
-		margin-inline-end: 8px;
+		height: calc(100vh - 32px - var(--wp-admin-frame-gap, 8px));
+		margin-block-end: var(--wp-admin-frame-gap, 8px);
+		margin-inline-end: var(--wp-admin-frame-gap, 8px);
 	}
 
 	.admin-app__page {
