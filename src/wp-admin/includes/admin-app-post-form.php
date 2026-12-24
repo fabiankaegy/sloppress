@@ -15,15 +15,16 @@
  * Checks whether a post is edited in a form.
  *
  * Posts without content to write are, and those whose content is not made of blocks. What
- * plugins add to the classic screen, such as meta boxes, is below the fields. Posts and
- * pages still have the classic screen when the block editor is off.
+ * plugins add to the classic screen, such as meta boxes, is below the fields. Of the post
+ * types of core, only posts and pages have the form.
  *
  * @param WP_Post $post The post.
  * @return bool Whether the post is edited in a form.
  */
 function wp_use_post_form( $post ) {
 	$type     = get_post_type_object( $post->post_type );
-	$is_plain = $type && ! $type->_builtin && post_type_supports( $post->post_type, 'editor' ) && ! use_block_editor_for_post( $post );
+	$has_form = $type && ( ! $type->_builtin || in_array( $post->post_type, array( 'post', 'page' ), true ) );
+	$is_plain = $has_form && post_type_supports( $post->post_type, 'editor' ) && ! use_block_editor_for_post( $post );
 	$use_form = wp_post_type_uses_form( $post->post_type ) || $is_plain;
 	if ( $use_form && $type->show_in_rest ) {
 		// The API can have a controller for the type that is not for posts.
@@ -92,14 +93,15 @@ function wp_has_custom_post_screen_output( $post ) {
  */
 function _wp_has_custom_meta_box( $post ) {
 	register_and_do_post_meta_boxes( $post );
-	if ( in_array( 'submitdiv', _wp_find_plugin_post_boxes( $post->post_type ), true ) ) {
+	$plugin_boxes = _wp_find_plugin_post_boxes( $post );
+	if ( in_array( 'submitdiv', $plugin_boxes, true ) ) {
 		return true;
 	}
 	foreach ( $GLOBALS['wp_meta_boxes'][ $post->post_type ] ?? array() as $priorities ) {
 		foreach ( $priorities as $context_boxes ) {
-			foreach ( $context_boxes as $box ) {
+			foreach ( $context_boxes as $id => $box ) {
 				// A removed box is false.
-				if ( $box && ! in_array( $box['callback'], _wp_get_replaced_post_boxes(), true ) ) {
+				if ( $box && ( ! in_array( $box['callback'], _wp_get_replaced_post_boxes(), true ) || in_array( $id, $plugin_boxes, true ) ) ) {
 					return true;
 				}
 			}
@@ -439,15 +441,30 @@ function wp_admin_app_get_post_form_fields( $post ) {
 				'id'    => $id,
 				'label' => $taxonomy->labels->name,
 				'Edit'  => array(
-					'control'  => 'relation',
-					'kind'     => 'taxonomy',
-					'name'     => $taxonomy->name,
-					'multiple' => true,
+					'control'   => 'relation',
+					'kind'      => 'taxonomy',
+					'name'      => $taxonomy->name,
+					'multiple'  => true,
+					// The same as in the REST API.
+					'canCreate' => current_user_can( $taxonomy->hierarchical ? $taxonomy->cap->edit_terms : $taxonomy->cap->assign_terms ),
 				),
 			);
 		}
 	}
 	$fields += _wp_admin_app_get_private_term_fields( $post_type );
+	$fields += array(
+		// Links to other screens, see `getPostField()`.
+		'revisions' => array(
+			'id'       => 'revisions',
+			'label'    => __( 'Revisions' ),
+			'readOnly' => true,
+		),
+		'comments'  => array(
+			'id'       => 'comments',
+			'label'    => __( 'Comments' ),
+			'readOnly' => true,
+		),
+	);
 	return array_diff_key( $fields, array_flip( _wp_get_fields_of_plugin_boxes() ) );
 }
 
@@ -467,6 +484,15 @@ function wp_admin_app_get_saved_post( $post ) {
 		$item['title']  = '';
 		$item['status'] = 'draft';
 	}
+	$revisions         = post_type_supports( $post->post_type, 'revisions' ) ? wp_get_latest_revision_id_and_total_count( $post->ID ) : null;
+	$item['revisions'] = is_array( $revisions ) && $revisions['count'] > 1 ? array(
+		'count' => $revisions['count'],
+		'url'   => get_edit_post_link( $revisions['latest_id'], 'raw' ),
+	) : null;
+	$item['comments']  = $post->comment_count > 0 ? array(
+		'count' => (int) $post->comment_count,
+		'url'   => admin_url( "edit-comments.php?p=$post->ID" ),
+	) : null;
 	return array(
 		'item'         => $item,
 		'isNew'        => $is_new,
@@ -483,8 +509,8 @@ function wp_admin_app_get_saved_post( $post ) {
  * @param string $nonce     The nonce of the screen.
  * @param int    $id        The ID of the post.
  * @param array  $changes   The new values, as the REST API accepts them.
- * @return array What the server has for the post in `saved`, why it refused values in `error`, and whether there is a new
- *               revision in `hasNewRevision`. Or who is editing the post in `lockedBy`.
+ * @return array What the server has for the post in `saved`, the `message` of a plugin, why it refused values in `error`,
+ *               and whether there is a new revision in `hasNewRevision`. Or who is editing the post in `lockedBy`.
  * @throws RuntimeException When the user can not edit the post.
  */
 function wp_admin_app_save_post_form( $post_type, $nonce, $id, $changes ) {
@@ -497,7 +523,8 @@ function wp_admin_app_save_post_form( $post_type, $nonce, $id, $changes ) {
 	$get_last_revision = static fn() => array_key_first( wp_get_post_revisions( $id, array( 'posts_per_page' => 1 ) ) );
 	$last_revision     = $get_last_revision();
 
-	$is_new = 'auto-draft' === $post->post_status;
+	$is_new     = 'auto-draft' === $post->post_status;
+	$was_public = in_array( $post->post_status, array( 'publish', 'private', 'future' ), true );
 
 	// The API checks what the user can do, and the values.
 	$changes = is_array( $changes ) ? $changes : array();
@@ -511,12 +538,60 @@ function wp_admin_app_save_post_form( $post_type, $nonce, $id, $changes ) {
 	if ( $is_new && ! $response->is_error() ) {
 		_wp_set_no_terms( $id );
 	}
+	$post = get_post( $id );
 	return array(
 		// When the API refuses meta, it has already saved the rest.
-		'saved'          => wp_admin_app_get_saved_post( get_post( $id ) ),
+		'saved'          => wp_admin_app_get_saved_post( $post ),
+		'message'        => $response->is_error() ? null : _wp_get_post_updated_message(
+			$post,
+			array(
+				'pending' => 8,
+				'future'  => 9,
+				'draft'   => 10,
+			)[ $post->post_status ] ?? ( $was_public ? 1 : 6 )
+		),
 		'error'          => $response->is_error() ? $response->get_data() : null,
 		'hasNewRevision' => $get_last_revision() !== $last_revision,
 	);
+}
+
+/**
+ * Returns what a plugin says after a post of its type was saved.
+ *
+ * @access private
+ *
+ * @param WP_Post $post   The post.
+ * @param int     $number The number that the message has on the classic screen.
+ * @return string|null The markup, or null when no plugin has a message.
+ */
+function _wp_get_post_updated_message( $post, $number ) {
+	$labels = static function ( $type ) {
+		$labels = get_post_type_object( $type )->labels;
+		return array(
+			1  => $labels->item_updated,
+			4  => $labels->item_updated,
+			6  => $labels->item_published,
+			7  => __( 'Draft saved.' ),
+			8  => __( 'Submitted for review.' ),
+			9  => $labels->item_scheduled,
+			10 => __( 'Draft saved.' ),
+		);
+	};
+	// The ones of core. The form has the same, with the labels of the type.
+	$messages = array(
+		'post'       => $labels( 'post' ),
+		'page'       => $labels( 'page' ),
+		'attachment' => $labels( 'attachment' ),
+	);
+
+	$previous        = $GLOBALS['post'] ?? null;
+	$GLOBALS['post'] = $post; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- The callbacks of plugins use it.
+	/** This filter is documented in wp-admin/edit-form-advanced.php */
+	$changed         = apply_filters( 'post_updated_messages', $messages );
+	$GLOBALS['post'] = $previous; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- See above.
+
+	$message = $changed[ $post->post_type ][ $number ] ?? null;
+	return $message && ( $messages[ $post->post_type ][ $number ] ?? null ) !== $message ? (string) $message : null;
 }
 
 /**

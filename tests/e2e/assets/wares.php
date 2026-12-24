@@ -6,7 +6,7 @@
  * stock that compares the last value, rows that get their ID on the server, a list that a script
  * makes longer, a required field, values in revisions, a number that a script counts, a default
  * term, and its own box for the excerpt. A test does the same on the classic screen and in the
- * form, and compares the rows in the database, which `/e2e/v1/ware-rows/<ID>` returns.
+ * form, and compares the rows in the database, which `/e2e/v1/post-rows/<ID>` returns.
  */
 
 add_action(
@@ -147,6 +147,9 @@ add_action(
 add_filter(
 	'wp_save_post_revision_post_has_changed',
 	static function ( $has_changed, $last_revision, $post ) {
+		if ( 'e2e_ware' !== $post->post_type ) {
+			return $has_changed;
+		}
 		if ( isset( $_GET['meta-box-loader'] ) ) {
 			// The block editor has made the revision before it sends the boxes.
 			update_metadata( 'post', $last_revision->ID, '_code', wp_slash( get_post_meta( $post->ID, '_code', true ) ) );
@@ -185,7 +188,7 @@ add_action(
 	static function () {
 		register_rest_route(
 			'e2e/v1',
-			'/ware-rows/(?P<id>\d+)',
+			'/post-rows/(?P<id>\d+)',
 			array(
 				'permission_callback' => static fn() => current_user_can( 'manage_options' ),
 				'callback'            => static function ( $request ) {
@@ -199,7 +202,8 @@ add_action(
 						);
 					};
 					$rows              = $get_rows( $request['id'] );
-					$rows['terms']     = wp_get_object_terms( $request['id'], 'e2e_shelf', array( 'fields' => 'names' ) );
+					$rows['terms']     = wp_list_pluck( wp_get_object_terms( $request['id'], get_post_taxonomies( $request['id'] ) ), 'name' );
+					$rows['is_sticky'] = is_sticky( $request['id'] );
 					$rows['revisions'] = array_map( $get_rows, $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE post_type = 'revision' AND post_parent = %d AND post_name NOT LIKE '%%autosave%%' ORDER BY ID", $request['id'] ) ) );
 					return $rows;
 				},

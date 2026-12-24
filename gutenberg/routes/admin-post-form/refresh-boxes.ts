@@ -190,6 +190,16 @@ export function followBoxes( form: HTMLFormElement ) {
 			);
 
 	/**
+	 * Checks whether an input is in the box for custom fields while it is hidden. Plugins store
+	 * new ones at any time, and nobody sees them there. WordPress ignores a row that is gone.
+	 *
+	 * @param control The input.
+	 */
+	const isUnseen = ( control: Control ) =>
+		!! control.closest( '#postcustom' ) &&
+		! form.querySelector( '#postcustom' )?.getClientRects().length;
+
+	/**
 	 * Checks whether the page has the same inputs as the server.
 	 *
 	 * @param controls The inputs of the page.
@@ -202,8 +212,9 @@ export function followBoxes( form: HTMLFormElement ) {
 		names: string[]
 	) =>
 		Array.from( new Map( [ ...controls, ...server ] ) ).every(
-			( [ key, [ { name } ] ] ) =>
-				! names.includes( name ) ||
+			( [ key, [ control ] ] ) =>
+				! names.includes( control.name ) ||
+				isUnseen( control ) ||
 				count( controls, key ) ===
 					count( server, key ) + ( differences?.get( key ) ?? 0 )
 		);

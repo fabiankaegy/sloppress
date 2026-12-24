@@ -384,6 +384,11 @@ class WP_Block {
 			$source_args  = ! empty( $block_binding['args'] ) && is_array( $block_binding['args'] ) ? $block_binding['args'] : array();
 			$source_value = $this->get_block_bindings_source_value( $block_binding_source, $source_args, $attribute_name );
 
+			// A list in a text reads like a sentence. Other lists and objects are not texts.
+			if ( is_array( $source_value ) && in_array( $this->block_type->attributes[ $attribute_name ]['type'] ?? '', array( 'string', 'rich-text' ), true ) ) {
+				$source_value = wp_is_numeric_array( $source_value ) && array_filter( $source_value, 'is_scalar' ) === $source_value ? wp_sprintf( '%l', $source_value ) : null;
+			}
+
 			// Pattern overrides are the content of a pattern, and not a field.
 			if ( 'core/pattern-overrides' !== $block_binding['source'] ) {
 				++self::$bound_fields['all'];

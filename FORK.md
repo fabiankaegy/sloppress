@@ -1380,6 +1380,26 @@ A field of a post can be shown and edited without a custom block. A core block i
 
 **Tests:** `tests/phpunit/tests/block-supports/emptyFieldsVisibility.php`, `tests/phpunit/tests/rest-api/rest-post-meta-fields.php`, `tests/e2e/specs/template-fields.test.js`, `block-editor/src/utils/test/bound-fields.jsdom.test.ts`, `block-editor/src/components/block-visibility/test/utils.ts`, and `editor/src/bindings/test/post-meta.jsdom.test.ts`.
 
+### Show images, groups and related posts from fields
+
+**Intent:** Every field that a form can edit also shows on the site, without a custom block. Before, a block could only show a text: a group was the word "Array" to visitors, and an image was its ID.
+
+- The source `core/post-meta` has a second argument, `property`. It selects a part: `city` of a group, `url`, `alt`, `caption` and `name` of an image or a file, `name` and `link` of a related post, term or user, and `label` of an option. Parts can be nested, as in `venue.photo.url`.
+- It works in blocks and in sentences (see "Bits"), because both use the `fields` of the source. The menu that connects a block lists the parts, such as "Venue: City".
+- Connecting the address of an Image block also connects its ID and its alternative text, unless they are connected to something else. The image can then be replaced in place, and the ID is what is stored. With the ID, it has all sizes for the browser.
+- Someone who edits a part changes only that part of a group. What belongs to another post, such as its name, is read-only.
+- A list of texts reads like a sentence. Lists of groups and galleries have no parts yet.
+- What cannot be shown is empty, and never "Array".
+- A related post or term only shows to people who may see it, so nobody learns about a draft.
+
+**PHP:** `src/wp-includes/post-meta-parts.php` declares the parts and gets their values. Small changes are in `block-bindings/post-meta.php`, in `WP_Block::process_block_bindings()`, which joins lists, and in the `index.php` of the Image block, which adds the class with the ID.
+
+**JavaScript:** `editor/src/bindings/meta-parts.ts` does the same as the PHP, with changes that are not saved. `post-meta.ts` next to it and `bits/select-value.ts` use it. `alongside` in `block-editor/src/components/block-bindings/` connects several attributes at once, and `canUserReplaceImage()` in the Image block looks at the ID.
+
+**When syncing:** If upstream gives this source an argument for objects or images, use theirs, and keep reading `property` for content that has it. A new control for a field needs its parts in `_wp_get_meta_parts()` and `_wp_get_meta_detail()`, and in `getDetail()` in `meta-parts.ts`.
+
+**Tests:** `tests/phpunit/tests/block-bindings/postMetaParts.php`, `editor/src/bindings/test/meta-parts.jsdom.test.ts` and `tests/e2e/specs/field-parts.test.js`. Upstream's `block-bindings/post-meta.spec.js` expects that the menu has no lists and objects, which is different here.
+
 ### Edit posts without content in a form
 
 A post type without `editor` support has no content to write, only fields. Its posts are edited in a form at the usual `post.php` and `post-new.php` addresses, and not in the classic screen. Registering the meta is enough to get the form.
@@ -1416,23 +1436,29 @@ A post type without `editor` support has no content to write, only fields. Its p
 
 ### Edit posts with the classic editor in a form
 
-**Intent:** A post type that has content, but not the block editor, gets the same form: a product of WooCommerce, or a post type of a plugin that turns the block editor off. The content is in the real classic editor, so everything that plugins add to it works.
+**Intent:** A post that has content, but not the block editor, gets the same form: a product of WooCommerce, or posts and pages on a site that turns the block editor off. The content is in the real classic editor, so everything that plugins add to it works.
 
-- It is also for post types that are not in the REST API, see below. Posts and pages still have the classic screen when the block editor is off, because the form does not have all of their boxes yet. When a user can choose the editor, `use_block_editor_for_post` decides for each post.
+- It is also for post types that are not in the REST API, see below, and for posts and pages when a plugin turns the block editor off. When a user can choose the editor, `use_block_editor_for_post` decides for each post.
+- The page that shows the latest posts has no content and a notice, as on the classic screen.
+- People can write the name of a new category or tag in the control for terms, with `canCreate` in its configuration. It is created right away, as in the classic box, and always at the top level.
 - The editor is printed by `wp_editor()`, in the card with the title, between `edit_form_after_title` and `edit_form_after_editor`. Its scripts only load when there is content.
 - The content is saved with the fields, and not with the boxes after them. Otherwise, a post would be published without its content for a moment, and plugins send emails then.
 - Content that nobody changed is not sent. The editor cleans up what it shows, and the browser changes the line breaks, so that would change content that is made of blocks.
 - A field is not in the form when a plugin removed its box of the classic screen, or has its own.
 - "Preview" saves a draft, and makes an autosave of a post that visitors see, with the fields and the boxes. Every form has it. The script of the classic screen makes autosaves of the title, the content and the excerpt, and has a backup in the browser.
 - A new post tells plugins that it has no terms, like the classic screen does. A plugin can set a default category then.
+- When a plugin adds something inside of a box of core, such as a setting below the featured image, the whole box is there and not its fields. So the plugin has everything that it expects around it.
+- Custom fields and trackbacks are boxes that someone has to turn on in the screen options, as for posts on the classic screen. A key that has a field is only in the form, because the old value in the box would win. While the box is hidden, a new key in it needs no new page.
+- What a plugin says with `post_updated_messages` is the message after a save, also without content. Its links are buttons.
+- The revisions and the comments have links to their screens. The comments of a post have no box, because their screen can do more.
 
-**PHP:** `wp_use_post_form()`, `wp_admin_app_preview_post_form()` and `_wp_set_no_terms()` in `src/wp-admin/includes/admin-app-post-form.php`, `_wp_get_content_editor()` and `_wp_get_fields_of_plugin_boxes()` in `admin-app-post-boxes.php` next to it, and `_wp_add_content_card()` in `src/wp-includes/post-form.php`.
+**PHP:** `wp_use_post_form()`, `wp_admin_app_preview_post_form()` and `_wp_set_no_terms()` in `src/wp-admin/includes/admin-app-post-form.php`, `_wp_get_content_editor()`, `_wp_is_post_box_extended()` and `_wp_get_fields_of_plugin_boxes()` in `admin-app-post-boxes.php` next to it, and `_wp_add_content_card()` in `src/wp-includes/post-form.php`. In `class-wp-rest-posts-controller.php`, a sticky post can get a password when the same request makes it not sticky, as on the classic screen.
 
-**JavaScript:** `content-control.tsx` and `getChangedContent()` in `use-post-boxes.tsx`, in `gutenberg/routes/admin-post-form/`.
+**JavaScript:** `content-control.tsx`, `count-link.tsx`, `plugin-message.ts` and `getChangedContent()` in `use-post-boxes.tsx`, in `gutenberg/routes/admin-post-form/`. `useNewTerm()` in `core-fields/src/controls/relation.tsx`.
 
-**When syncing:** If core adds something to `edit-form-advanced.php` around the content, look whether `wp_admin_app_add_post_boxes()` needs it. The button for the preview must not have the ID `post-preview`, because `post.js` would send the form and save the post.
+**When syncing:** If core adds something to `edit-form-advanced.php` around the content, look whether `wp_admin_app_add_post_boxes()` needs it. A new hook inside of a box of core belongs in `_wp_is_post_box_extended()`. The button for the preview must not have the ID `post-preview`, because `post.js` would send the form and save the post.
 
-**Tests:** `tests/e2e/specs/admin-app-post-content.test.js`, `tests/phpunit/tests/admin/wpAdminAppPostContent.php`, and `gutenberg/routes/admin-post-form/test/`.
+**Tests:** `tests/e2e/specs/admin-app-post-content.test.js`, `tests/e2e/specs/admin-app-post-classic.test.js` with the example plugin `tests/e2e/assets/tickets.php`, `tests/phpunit/tests/admin/wpAdminAppPostContent.php`, and `gutenberg/routes/admin-post-form/test/`.
 
 ### Edit posts that are not in the REST API in a form
 

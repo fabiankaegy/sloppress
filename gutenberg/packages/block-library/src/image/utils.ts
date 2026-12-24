@@ -1,3 +1,4 @@
+import { getBlockBindingsSource } from '@wordpress/blocks';
 import {
 	NEW_TAB_REL,
 	ALLOWED_MEDIA_TYPES,
@@ -130,4 +131,39 @@ export function mediaPosition(
 	{ x, y }: { x: number; y: number } = { x: 0.5, y: 0.5 }
 ): string {
 	return `${ Math.round( x * 100 ) }% ${ Math.round( y * 100 ) }%`;
+}
+
+type Binding = { source?: string; args?: Record< string, unknown > };
+
+/**
+ * Returns whether the user can replace an image whose address is connected.
+ *
+ * A source can know the address from the ID of the image, which is what it
+ * stores. Then the ID is what the user has to be able to change.
+ *
+ * @param select   The select function.
+ * @param context  The context of the block.
+ * @param bindings The bindings of the block, with one for the address.
+ */
+export function canUserReplaceImage(
+	select: unknown,
+	context: Record< string, unknown >,
+	bindings: Record< string, Binding | undefined > | undefined
+): boolean {
+	const { url, id } = bindings ?? {};
+	const canEdit = ( binding?: Binding ) =>
+		!! binding?.source &&
+		!! getBlockBindingsSource( binding.source )?.canUserEditValue?.( {
+			select,
+			context,
+			args: binding.args,
+		} as never );
+	return (
+		canEdit( url ) ||
+		( !! url &&
+			id?.source === url.source &&
+			!! id?.args?.key &&
+			id.args.key === url.args?.key &&
+			canEdit( id ) )
+	);
 }

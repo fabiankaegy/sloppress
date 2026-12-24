@@ -97,6 +97,8 @@ export type SaveResult =
 	| { lockedBy: PostEditor }
 	| {
 			saved: SavedPost;
+			/** The markup of what a plugin says instead of the usual message. */
+			message: string | null;
 			error: RestError | null;
 			/** Whether the save made a revision, which the values of meta boxes belong to. */
 			hasNewRevision: boolean;
@@ -108,6 +110,8 @@ export interface SavedBoxes {
 	boxes: PostBoxes | null;
 	/** The markup of the admin notices. Plugins often show them only once. */
 	notices: string;
+	/** The markup of the message when a plugin has chosen another one while it saved its boxes. */
+	message: string | null;
 }
 
 /** What `wp_admin_app_preview_post_form()` returns. */

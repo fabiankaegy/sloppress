@@ -35,7 +35,7 @@ export interface ActionParts< T > {
 export function ActionForm< T >( {
 	items,
 	closeModal,
-	parts: { getQuestion, input, submitLabel, isDestructive },
+	parts,
 	run,
 	children,
 	isWaiting,
@@ -45,6 +45,7 @@ export function ActionForm< T >( {
 	children?: ReactNode;
 	isWaiting?: boolean;
 } ) {
+	const { getQuestion, input, submitLabel, isDestructive } = parts;
 	const [ value, setValue ] = useState(
 		() => input?.getValue( items[ 0 ] ) ?? ''
 	);

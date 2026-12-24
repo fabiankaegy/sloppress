@@ -1415,7 +1415,7 @@ class WP_REST_Posts_Controller extends WP_REST_Controller {
 					);
 				}
 
-				if ( ! empty( $prepared_post->ID ) && is_sticky( $prepared_post->ID ) ) {
+				if ( ! empty( $prepared_post->ID ) && ( $request['sticky'] ?? is_sticky( $prepared_post->ID ) ) ) {
 					return new WP_Error(
 						'rest_invalid_field',
 						__( 'A sticky post can not be password protected.' ),

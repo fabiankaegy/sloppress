@@ -112,7 +112,71 @@ class Tests_Admin_WpAdminAppPostContent extends WP_UnitTestCase {
 		remove_filter( 'use_block_editor_for_post', '__return_true' );
 
 		add_filter( 'use_block_editor_for_post', '__return_false' );
-		$this->assertFalse( wp_use_post_form( self::factory()->post->create_and_get() ), 'Posts still have the classic screen.' );
+		$this->assertTrue( wp_use_post_form( self::factory()->post->create_and_get() ) );
+		$this->assertTrue( wp_use_post_form( self::factory()->post->create_and_get( array( 'post_type' => 'page' ) ) ) );
+		$this->assertFalse( wp_use_post_form( self::factory()->post->create_and_get( array( 'post_type' => 'wp_block' ) ) ), 'Other post types of core have screens of their own.' );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_add_post_boxes
+	 */
+	public function test_page_for_posts_has_no_content() {
+		add_filter( 'use_block_editor_for_post', '__return_false' );
+		$page = self::factory()->post->create_and_get(
+			array(
+				'post_type'    => 'page',
+				'post_title'   => 'News',
+				'post_content' => '',
+			)
+		);
+		update_option( 'page_for_posts', $page->ID );
+		$GLOBALS['post'] = $page;
+		set_current_screen( 'page' );
+		wp_admin_app_add_post_boxes( $page );
+		$screen = wp_admin_app_get_post_form_screen( $page->ID );
+		add_post_type_support( 'page', 'editor' );
+		$this->assertNotContains( 'content', array_column( $screen['form']['fields'], 'id' ) );
+		$this->assertStringContainsString( 'the page that shows your latest posts', wp_json_encode( $screen['boxes'] ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_save_post_form
+	 */
+	public function test_sticky_post_gets_a_password_instead() {
+		$id = self::factory()->post->create();
+		stick_post( $id );
+		$nonce = wp_create_nonce( 'admin-app-posts-post' );
+		$saved = wp_admin_app_save_post_form( 'post', $nonce, $id, array( 'password' => 'harbour' ) );
+		$this->assertSame( 'A sticky post can not be password protected.', $saved['error']['message'] );
+
+		$saved = wp_admin_app_save_post_form(
+			'post',
+			$nonce,
+			$id,
+			array(
+				'password' => 'harbour',
+				'sticky'   => false,
+			)
+		);
+		$this->assertNull( $saved['error'] );
+		$this->assertFalse( is_sticky( $id ) );
+		$this->assertSame( 'harbour', get_post( $id )->post_password );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_post_form_fields
+	 */
+	public function test_people_create_terms_if_they_can() {
+		$post = self::factory()->post->create_and_get();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$fields = wp_admin_app_get_post_form_fields( $post );
+		$this->assertTrue( $fields['categories']['Edit']['canCreate'] );
+		$this->assertTrue( $fields['tags']['Edit']['canCreate'] );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+		$fields = wp_admin_app_get_post_form_fields( $post );
+		$this->assertFalse( $fields['categories']['Edit']['canCreate'] );
+		$this->assertTrue( $fields['tags']['Edit']['canCreate'], 'Everyone who can assign tags can create them.' );
 	}
 
 	/**
@@ -165,6 +229,142 @@ class Tests_Admin_WpAdminAppPostContent extends WP_UnitTestCase {
 		$this->assertNotContains( 'comment_status', $fields );
 		$this->assertContains( 'app_topic', $fields );
 		$this->assertSameSets( array( 'comment_status', 'ping_status', 'excerpt' ), wp_admin_app_get_post_boxes( $this->review )['pluginFields'] );
+	}
+
+	/**
+	 * @covers ::_wp_is_post_box_extended
+	 *
+	 * @dataProvider data_hooks_in_boxes
+	 *
+	 * @param string   $hook    The hook.
+	 * @param string   $output  What the plugin prints.
+	 * @param string   $box     The ID of the box.
+	 * @param string[] $missing The fields that are in the box then.
+	 */
+	public function test_box_of_core_stays_when_a_plugin_adds_something_to_it( $hook, $output, $box, $missing ) {
+		add_post_type_support( 'app_review', array( 'page-attributes', 'thumbnail' ) );
+		add_theme_support( 'post-thumbnails' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		if ( 'admin_post_thumbnail_html' === $hook ) {
+			add_filter( $hook, static fn( $html ) => $html . $output );
+		} else {
+			add_action( $hook, static fn() => print( $output ) );
+		}
+		wp_admin_app_add_post_boxes( $this->review );
+		$boxes  = wp_admin_app_get_post_boxes( $this->review );
+		$markup = $boxes['main'] . $boxes['side'];
+		$fields = array_keys( wp_admin_app_get_post_form_fields( $this->review ) );
+		if ( $missing ) {
+			$this->assertStringContainsString( "id=\"$box\"", $markup );
+			$this->assertStringContainsString( $output, $markup );
+		} else {
+			$this->assertStringNotContainsString( "id=\"$box\"", $markup );
+		}
+		$this->assertSame( array(), array_intersect( $missing, $fields ) );
+		$this->assertSame( array(), array_diff( array_diff( array( 'featured_media', 'menu_order', 'comment_status' ), $missing ), $fields ) );
+	}
+
+	public static function data_hooks_in_boxes() {
+		return array(
+			'an attribute'            => array( 'page_attributes_misc_attributes', '<label>Color</label>', 'pageparentdiv', array( 'menu_order' ) ),
+			'nothing that shows'      => array( 'page_attributes_misc_attributes', '<input type="hidden" name="color">', 'pageparentdiv', array() ),
+			'a setting for comments'  => array( 'post_comment_status_meta_box-options', '<label>Only members</label>', 'commentstatusdiv', array( 'comment_status' ) ),
+			'a setting for the image' => array( 'admin_post_thumbnail_html', '<label>Hide it</label>', 'postimagediv', array( 'featured_media' ) ),
+		);
+	}
+
+	/**
+	 * @covers ::wp_admin_app_add_post_boxes
+	 * @covers ::_wp_print_post_box
+	 */
+	public function test_custom_fields_are_a_hidden_box_without_the_ones_that_have_a_field() {
+		add_post_meta( $this->review->ID, 'score', '5' );
+		add_post_meta( $this->review->ID, 'source', 'Newspaper' );
+		wp_admin_app_add_post_boxes( $this->review );
+		$box = Dom\HTMLDocument::createFromString( wp_admin_app_get_post_boxes( $this->review )['main'], LIBXML_NOERROR )->getElementById( 'postcustom' );
+		$this->assertStringContainsString( 'hide-if-js', $box->getAttribute( 'class' ) );
+		$values = array_map( static fn( $input ) => $input->getAttribute( 'value' ), iterator_to_array( $box->querySelectorAll( 'input[name^="meta["]' ) ) );
+		$this->assertContains( 'source', $values );
+		$this->assertNotContains( 'score', $values );
+		$this->assertFalse( is_protected_meta( 'score', 'post' ) );
+
+		// Someone who has them on the classic screen has them here.
+		update_user_option( get_current_user_id(), 'metaboxhidden_app_review', array( 'slugdiv' ), true );
+		$box = Dom\HTMLDocument::createFromString( wp_admin_app_get_post_boxes( $this->review )['main'], LIBXML_NOERROR )->getElementById( 'postcustom' );
+		$this->assertStringNotContainsString( 'hide-if-js', $box->getAttribute( 'class' ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_saved_post
+	 */
+	public function test_form_leads_to_revisions_and_comments() {
+		$item = wp_admin_app_get_saved_post( $this->review )['item'];
+		$this->assertNull( $item['revisions'] );
+		$this->assertNull( $item['comments'] );
+
+		wp_update_post(
+			array(
+				'ID'           => $this->review->ID,
+				'post_content' => 'Loud',
+			)
+		);
+		wp_update_post(
+			array(
+				'ID'           => $this->review->ID,
+				'post_content' => 'Very loud',
+			)
+		);
+		self::factory()->comment->create( array( 'comment_post_ID' => $this->review->ID ) );
+		$item = wp_admin_app_get_saved_post( get_post( $this->review->ID ) )['item'];
+		$this->assertSame( 2, $item['revisions']['count'] );
+		$this->assertStringContainsString( 'revision.php?revision=', $item['revisions']['url'] );
+		$this->assertSame( 1, $item['comments']['count'] );
+		$this->assertStringEndsWith( "edit-comments.php?p={$this->review->ID}", $item['comments']['url'] );
+	}
+
+	/**
+	 * @covers ::_wp_get_post_updated_message
+	 */
+	public function test_save_returns_the_message_of_a_plugin() {
+		$save = fn( $changes ) => wp_admin_app_save_post_form( 'app_review', $this->get_nonce(), $this->review->ID, $changes )['message'];
+		$this->assertNull( $save( array( 'title' => 'Before' ) ) );
+
+		add_filter(
+			'post_updated_messages',
+			static function ( $messages ) {
+				$messages['app_review'] = array(
+					1  => 'Review updated: ' . get_the_title( $GLOBALS['post'] ),
+					6  => 'Review published.',
+					9  => '',
+					10 => 'Review kept.',
+				);
+				return $messages;
+			}
+		);
+		$this->assertSame( 'Review updated: After', $save( array( 'title' => 'After' ) ) );
+		$this->assertSame( 'Review kept.', $save( array( 'status' => 'draft' ) ) );
+		$this->assertSame( 'Review published.', $save( array( 'status' => 'publish' ) ) );
+		$this->assertNull( $save( array( 'date' => '2099-01-01T00:00:00' ) ), 'An empty message is none.' );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_saved_post_boxes
+	 */
+	public function test_plugin_can_choose_another_message_while_it_saves_its_boxes() {
+		add_filter(
+			'post_updated_messages',
+			static fn( $messages ) => array(
+				'app_review' => array(
+					4  => 'Saved.',
+					20 => 'No score.',
+				),
+			) + $messages
+		);
+		$GLOBALS['hook_suffix'] = 'post.php';
+
+		$get = fn( $number ) => wp_admin_app_get_saved_post_boxes( 'app_review', $this->get_nonce(), $this->review->ID, admin_url( "post.php?action=edit&message=$number" ) )['message'];
+		$this->assertNull( $get( 4 ) );
+		$this->assertSame( 'No score.', $get( 20 ) );
 	}
 
 	/**
