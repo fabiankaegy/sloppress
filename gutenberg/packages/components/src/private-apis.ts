@@ -3,6 +3,16 @@ import deprecated from '@wordpress/deprecated';
 import { positionToPlacement as __experimentalPopoverLegacyPositionToPlacement } from './popover/utils';
 import { Menu } from './menu';
 import { ComponentsContext } from './context/context-system-provider';
+import {
+	createMenuEntriesStore,
+	MenuEntriesProvider,
+	MenuEntry,
+	readMenuItems,
+	SearchableMenu,
+	useMenuEntries,
+	useMenuEntriesList,
+	useMenuEntryInfo,
+} from './menu-entries';
 import { Tabs } from './tabs';
 import { lock } from './lock-unlock';
 import Badge from './badge';
@@ -32,6 +42,14 @@ lock( privateApis, {
 		return Menu;
 	},
 	Badge,
+	createMenuEntriesStore,
+	MenuEntriesProvider,
+	MenuEntry,
+	readMenuItems,
+	SearchableMenu,
+	useMenuEntries,
+	useMenuEntriesList,
+	useMenuEntryInfo,
 	useDrag,
 	ValidatedInputControl,
 	ValidatedContentEditableControl,

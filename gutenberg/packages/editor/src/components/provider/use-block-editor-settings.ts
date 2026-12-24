@@ -108,6 +108,7 @@ const BLOCK_EDITOR_SETTINGS = [
 	'enableCustomUnits',
 	'enableOpenverseMediaCategory',
 	'fontSizes',
+	'simpleBlockToolbar',
 	'gradients',
 	'generateAnchors',
 	'onNavigateToEntityRecord',

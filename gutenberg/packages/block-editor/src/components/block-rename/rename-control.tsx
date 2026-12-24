@@ -27,6 +27,7 @@ export default function BlockRenameControl( {
 				} }
 				aria-expanded={ renamingBlock }
 				aria-haspopup="dialog"
+				data-menu-section="more"
 				// `MenuItem` renders no shortcut for `null`.
 				shortcut={ shortcut as string | undefined }
 			>

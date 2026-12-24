@@ -532,7 +532,7 @@ function ButtonEdit( props: BlockEditProps< ButtonAttributes > ) {
 				/>
 			</div>
 			{ hasBlockControls && (
-				<BlockControls group="block">
+				<BlockControls group="block" isPrimary>
 					{ isLinkTag && ! lockUrlControls && (
 						<ToolbarButton
 							// @ts-expect-error `ToolbarButton` props omit `name`.

@@ -273,6 +273,14 @@ function PreferencesModalContents( {
 							/>
 							<PreferenceToggleControl
 								scope="core"
+								featureName="simpleBlockToolbar"
+								label={ __( 'Simpler block toolbar' ) }
+								help={ __(
+									'Show the name of the block and its main actions. Everything else is in the Options menu, which has a search.'
+								) }
+							/>
+							<PreferenceToggleControl
+								scope="core"
 								featureName="distractionFree"
 								onToggle={ () => {
 									setPreference(

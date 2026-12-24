@@ -8,6 +8,10 @@ import { forwardRef, useMemo } from '@wordpress/element';
 import { __, isRTL, sprintf } from '@wordpress/i18n';
 import { displayShortcut, shortcutAriaLabel } from '@wordpress/keycodes';
 import {
+	arrowDown,
+	arrowLeft,
+	arrowRight,
+	arrowUp,
 	chevronLeft,
 	chevronRight,
 	chevronUp,
@@ -24,8 +28,15 @@ import type {
 
 const getArrowIcon = (
 	direction: BlockMoverDirection,
-	orientation: BlockMoverOrientation
+	orientation: BlockMoverOrientation,
+	hasArrow?: boolean
 ) => {
+	if ( hasArrow ) {
+		if ( orientation === 'horizontal' ) {
+			return ( direction === 'up' ) === isRTL() ? arrowRight : arrowLeft;
+		}
+		return direction === 'up' ? arrowUp : arrowDown;
+	}
 	if ( direction === 'up' ) {
 		if ( orientation === 'horizontal' ) {
 			return isRTL() ? chevronRight : chevronLeft;
@@ -63,7 +74,13 @@ const BlockMoverButton = forwardRef<
 	BlockMoverButtonProps & { direction: BlockMoverDirection }
 >(
 	(
-		{ clientIds, direction, orientation: moverOrientation, ...props },
+		{
+			clientIds,
+			direction,
+			orientation: moverOrientation,
+			hasArrow,
+			...props
+		},
 		ref
 	) => {
 		const instanceId = useInstanceId( BlockMoverButton );
@@ -144,7 +161,7 @@ const BlockMoverButton = forwardRef<
 						'block-editor-block-mover-button',
 						`is-${ direction }-button`
 					) }
-					icon={ getArrowIcon( direction, orientation ) }
+					icon={ getArrowIcon( direction, orientation, hasArrow ) }
 					// Both directions have a label.
 					label={ getMovementDirectionLabel(
 						direction,

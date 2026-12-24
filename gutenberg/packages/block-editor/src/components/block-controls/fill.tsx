@@ -1,15 +1,20 @@
 import {
+	privateApis,
 	__experimentalStyleProvider as StyleProvider,
 	ToolbarGroup,
 } from '@wordpress/components';
 import useBlockControlsFill from './hook';
+import { unlock } from '../../lock-unlock';
 import type { ForwardedContext } from '../inspector-controls/types';
 import type { BlockControlsFillProps } from './types';
+
+const { MenuEntry } = unlock( privateApis );
 
 export default function BlockControlsFill( {
 	group = 'default',
 	controls,
 	children,
+	isPrimary = false,
 	__experimentalShareWithChildBlocks = false,
 }: BlockControlsFillProps ) {
 	const Fill = useBlockControlsFill(
@@ -20,11 +25,16 @@ export default function BlockControlsFill( {
 		return null;
 	}
 
-	const innerMarkup = (
+	const content = (
 		<>
 			{ group === 'default' && <ToolbarGroup controls={ controls } /> }
 			{ children }
 		</>
+	);
+	const innerMarkup = isPrimary ? (
+		<MenuEntry isPrimary>{ content }</MenuEntry>
+	) : (
+		content
 	);
 
 	return (

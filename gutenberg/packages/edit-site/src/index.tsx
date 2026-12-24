@@ -61,6 +61,8 @@ export function initializeEditor(
 		keepCaretInsideBlock: false,
 		openPanels: [ 'post-status' ],
 		showBlockBreadcrumbs: true,
+		// A site can turn it on for everyone who has not chosen.
+		simpleBlockToolbar: !! settings.simpleBlockToolbar,
 		showListViewByDefault: false,
 		enableChoosePatternModal: true,
 		showCollaborationCursor: false,

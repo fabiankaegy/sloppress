@@ -24,6 +24,7 @@ import { withIgnoreIMEEvents } from '@wordpress/keycodes';
 import * as ariaHelper from './aria-helper';
 import Button from '../button';
 import StyleProvider from '../style-provider';
+import { MenuEntriesProvider } from '../menu-entries/context';
 import type { ModalProps } from './types';
 import { Spacer } from '../spacer';
 import { useModalExitAnimation } from './use-modal-exit-animation';
@@ -364,7 +365,9 @@ function UnforwardedModal(
 							ref={ childrenContainerRef }
 							className="components-modal__children-container"
 						>
-							{ children }
+							<MenuEntriesProvider store={ undefined }>
+								{ children }
+							</MenuEntriesProvider>
 						</div>
 					</div>
 				</div>

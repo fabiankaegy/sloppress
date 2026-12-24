@@ -3,6 +3,7 @@ import type { ForwardedRef } from 'react';
 import { forwardRef, useContext } from '@wordpress/element';
 import warning from '@wordpress/warning';
 import ToolbarContext from '../toolbar-context';
+import { useMenuEntryInfo } from '../../menu-entries';
 import type { ToolbarItemProps } from './types';
 
 function UnforwardedToolbarItem(
@@ -10,6 +11,7 @@ function UnforwardedToolbarItem(
 	ref: ForwardedRef< any >
 ) {
 	const accessibleToolbarStore = useContext( ToolbarContext );
+	const { isCollapsed } = useMenuEntryInfo();
 	const isRenderProp = typeof children === 'function';
 
 	if ( ! isRenderProp && ! Component ) {
@@ -41,6 +43,10 @@ function UnforwardedToolbarItem(
 			accessibleWhenDisabled
 			{ ...allProps }
 			store={ accessibleToolbarStore }
+			// The arrow keys skip what nobody can see.
+			shouldRegisterItem={
+				! isCollapsed || 'data-is-primary' in allProps
+			}
 			render={ render }
 		/>
 	);
