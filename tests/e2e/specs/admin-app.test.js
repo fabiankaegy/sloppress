@@ -10,6 +10,7 @@ import { join } from 'node:path';
  */
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
+import { markPage } from '../utils/admin-app';
 
 /**
  * Opens the list of the admin app. The user may have chosen the classic list before.
@@ -50,7 +51,7 @@ test.describe( 'Admin app', () => {
 		).toBeVisible();
 
 		// A page load would remove this.
-		await page.evaluate( () => ( window.isSameDocument = true ) );
+		await markPage( page );
 		const menu = page.getByRole( 'navigation', { name: 'Main menu' } );
 		await menu.getByRole( 'link', { name: 'Pages', exact: true } ).click();
 
@@ -106,7 +107,7 @@ test.describe( 'Admin app', () => {
 		);
 		await visitList( admin );
 		await expect( heading( page, 'Posts' ) ).toBeVisible();
-		await page.evaluate( () => ( window.isSameDocument = true ) );
+		await markPage( page );
 
 		await page.locator( '#menu-posts-app_story > a' ).click();
 		await expect( heading( page, 'Stories' ) ).toBeVisible();
@@ -152,13 +153,12 @@ test.describe( 'Admin app', () => {
 			page.locator( '#wp-admin-app' )
 		).toContainText( '1 post permanently deleted.' );
 
-		// This plugin draws its own list, without the title column.
+		// This plugin draws its own table, without the title column. The app shows that.
 		await page.locator( '#menu-posts-app_ware > a' ).click();
+		await expect( heading( page, 'Wares' ) ).toBeVisible();
 		await expect(
-			page
-				.locator( '.wp-list-table thead' )
-				.getByText( 'Name of the ware' )
-		).toBeVisible();
+			page.locator( '#wp-admin-app .wp-list-table thead' )
+		).toContainText( 'Name of the ware' );
 	} );
 
 	test( 'renames a post, and moves it to the Trash', async ( {
@@ -301,7 +301,7 @@ test.describe( 'Admin app', () => {
 		// The plugin only extends the pages. They open without a page load.
 		await visitList( admin );
 		await expect( heading( page, 'Posts' ) ).toBeVisible();
-		await page.evaluate( () => ( window.isSameDocument = true ) );
+		await markPage( page );
 		await page
 			.getByRole( 'navigation', { name: 'Main menu' } )
 			.getByRole( 'link', { name: 'Pages', exact: true } )
@@ -411,9 +411,11 @@ test.describe( 'Admin app', () => {
 			page.getByRole( 'link', { name: /^Published/ } )
 		).toHaveCount( 0 );
 
-		// Only the plugin knows what its view shows, so it opens the classic list.
+		// Only the plugin knows what its view shows, so the app shows the classic table.
 		await page.getByRole( 'link', { name: 'Long reads 2' } ).click();
-		await expect( page.locator( '#the-list' ) ).toBeVisible();
+		await expect(
+			page.locator( '#wp-admin-app #the-list > tr' ).first()
+		).toBeAttached();
 		await expect( page ).toHaveURL( /length=long/ );
 		await admin.visitAdminPage( 'edit.php' );
 		await expect(
@@ -455,7 +457,7 @@ test.describe( 'Admin app', () => {
 		);
 		await visitList( admin );
 		await expect( heading( page, 'Posts' ) ).toBeVisible();
-		await page.evaluate( () => ( window.isSameDocument = true ) );
+		await markPage( page );
 
 		const menu = page.getByRole( 'navigation', { name: 'Main menu' } );
 		await menu.getByRole( 'link', { name: 'Pages', exact: true } ).click();
@@ -494,7 +496,7 @@ test.describe( 'Admin app', () => {
 		);
 		await visitList( admin );
 		await expect( heading( page, 'Posts' ) ).toBeVisible();
-		await page.evaluate( () => ( window.isSameDocument = true ) );
+		await markPage( page );
 
 		const menu = page.getByRole( 'navigation', { name: 'Main menu' } );
 		await menu.getByRole( 'link', { name: 'Pages', exact: true } ).click();
@@ -651,6 +653,10 @@ test.describe( 'Admin app', () => {
 			title.raw
 		);
 		await context.close();
+
+		// That is not a choice of the user, so the app still shows in other browsers.
+		await page.goto( '/wp-admin/edit.php' );
+		await expect( heading( page, 'Posts' ) ).toBeVisible();
 	} );
 
 	test( 'pages, sorts and searches without a page load', async ( {
@@ -667,7 +673,7 @@ test.describe( 'Admin app', () => {
 		}
 		await visitList( admin, { post_status: 'draft' } );
 		await expect( heading( page, 'Posts' ) ).toBeVisible();
-		await page.evaluate( () => ( window.isSameDocument = true ) );
+		await markPage( page );
 
 		await page.getByRole( 'searchbox', { name: 'Search' } ).fill( name );
 		const links = page

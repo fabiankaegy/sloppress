@@ -2,17 +2,25 @@
 @use "@wordpress/base-styles/variables" as *;
 @use "@wordpress/base-styles/colors" as *;
 
-$palette-max-height: 376px;
-$palette-header-height: 48px;
+$palette-row-height: 40px;
+$palette-list-height: 440px;
 
 // Here we extend the modal styles to be tighter, and to the center. Because the palette uses the modal as a container.
-.commands-command-menu {
-	margin: auto;
-	position: relative;
-	top: calc(5% + #{$header-height});
+.commands-command-menu.components-modal__frame {
+	// It has to be there with the next frame after the keys, so it does not move in.
+	animation: none;
+
+	// On a phone, the keyboard is over the lower half, so the palette starts at the top.
+	align-self: stretch;
+	max-height: none;
+	border-radius: 0;
 
 	@include break-small() {
-		top: calc(10% + #{$header-height});
+		align-self: auto;
+		position: relative;
+		margin: 0 auto;
+		top: min(12vh, #{$header-height * 2});
+		border-radius: var(--wpds-border-radius-lg);
 	}
 
 	.components-modal__content {
@@ -22,52 +30,72 @@ $palette-header-height: 48px;
 	}
 }
 
-.commands-command-menu__overlay {
-	display: block;
-	align-items: start;
+.commands-command-menu__overlay.components-modal__screen-overlay {
+	animation: none;
+
+	@include break-small() {
+		align-items: start;
+	}
 }
 
 .commands-command-menu__header {
 	display: flex;
+	flex: none;
 	align-items: center;
 	gap: $grid-unit-10;
 	padding: 0 $grid-unit-20;
+	border-bottom: $border-width solid $gray-300;
 
-	.components-button {
-		height: $grid-unit-70;
-		width: $grid-unit-70;
-		border: $border-width solid $gray-600;
-		border-right: 0;
-		justify-content: center;
-		border-radius: var(--wpds-border-radius-sm) 0 0 var(--wpds-border-radius-sm);
-
-		& + [cmdk-input] {
-			border-top-left-radius: 0;
-			border-bottom-left-radius: 0;
-		}
+	.components-spinner {
+		flex: none;
+		margin: 0;
 	}
 }
 
 .commands-command-menu__header-search-icon {
+	flex: none;
+
 	&:dir(ltr) {
 		transform: scaleX(-1);
 	}
 }
 
+.components-button.commands-command-menu__close {
+	flex: none;
+	margin-inline-end: -$grid-unit-10;
+
+	// The Esc key is there, and a click outside.
+	@include break-small() {
+		display: none;
+	}
+}
+
 .commands-command-menu__container {
-	// the style here is a hack to force safari to repaint to avoid a style glitch
-	will-change: transform;
+	height: 100%;
+
+	[cmdk-root] {
+		display: flex;
+		flex-direction: column;
+		height: 100%;
+	}
 
 	[cmdk-input] {
 		border: none;
 		width: 100%;
-		padding: $grid-unit-15 $grid-unit-05;
+		min-width: 0;
+		padding: $grid-unit-20 $grid-unit-05;
 		outline: none;
 		color: $gray-900;
+		background: transparent;
 		margin: 0;
-		font-size: 15px;
+		// Safari on a phone zooms into smaller text.
+		font-size: 16px;
 		line-height: 24px;
 		border-radius: 0;
+
+		@include break-small() {
+			font-size: 15px;
+		}
 
 		&::placeholder {
 			color: $gray-700;
@@ -81,120 +109,190 @@ $palette-header-height: 48px;
 
 	[cmdk-item] {
 		cursor: var(--wpds-cursor-control);
-		display: flex;
-		align-items: center;
-		padding: $grid-unit-05 0;
-		color: $gray-900;
-		font-size: var(--wpds-typography-font-size-md);
+		scroll-margin: $grid-unit-10;
 
 		&[aria-disabled="true"] {
 			color: $gray-600;
 			cursor: not-allowed;
 		}
 
-		svg {
-			fill: $gray-900;
-		}
-
-		> div {
-			border-radius: var(--wpds-border-radius-sm);
-			min-height: $grid-unit-40;
-			padding: $grid-unit-05;
-			padding-left: $grid-unit-50; // Account for commands without icons.
-			padding-right: $grid-unit-20; // Accounts for the command category.
-		}
-
-		&[aria-selected="true"] > div,
-		&:active > div {
+		&[aria-selected="true"] > .commands-command-menu__item,
+		&:active > .commands-command-menu__item {
 			background: var(--wp-admin-theme-color);
 			color: $white;
+			// Forced colors remove the background, and give the outline a color.
+			outline: 2px solid transparent;
+			outline-offset: -2px;
 
 			svg {
 				fill: $white;
 			}
-		}
 
-		> .has-icon {
-			padding-left: $grid-unit;
+			.commands-command-menu__item-path,
+			.commands-command-menu__item-kind {
+				color: rgba($white, 0.8);
+			}
 		}
 	}
 
-	[cmdk-group]:has([cmdk-group-items]:empty) {
-		display: none;
-	}
-
-	[cmdk-root] > [cmdk-list] {
-		max-height: min($palette-max-height - $palette-header-height, calc(70vh - $palette-header-height));
+	[cmdk-list] {
+		flex: 1;
+		// The height does not depend on the results, so the palette never changes its size.
+		min-height: 0;
 		overflow: auto;
-		scroll-padding-top: $grid-unit-10;
-		scroll-padding-bottom: $grid-unit-10;
+		overscroll-behavior: contain;
+		scroll-padding: $grid-unit-10;
 
-		// Show border when there are commands or "nothing found" message.
-		&:has([cmdk-group-items]:not(:empty)),
-		&:has([cmdk-empty]) {
-			border-top: $border-width solid $gray-300;
-		}
-
-		& [cmdk-list-sizer] > [cmdk-group] > [cmdk-group-items]:not(:empty) {
-			padding: 0 $grid-unit-10 $grid-unit-05;
-		}
-
-		[cmdk-group-heading] {
-			margin-top: $grid-unit-10;
-			padding: $grid-unit-10 $grid-unit-20;
-			line-height: $grid-unit-20;
-			font-size: var(--wpds-typography-font-size-xs);
-			font-weight: var(--wpds-typography-font-weight-emphasis);
-			text-transform: uppercase;
-			color: $gray-900;
+		@include break-small() {
+			flex: none;
+			height: min(#{$palette-list-height}, 60vh);
 		}
 	}
 
-	[cmdk-empty] {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		white-space: pre-wrap;
-		color: $gray-900;
-		padding: $grid-unit-10 0 $grid-unit-40;
+	[cmdk-group-items] {
+		padding: 0 $grid-unit-10 $grid-unit-05;
 	}
 
-	[cmdk-loading] {
-		padding: $grid-unit-20;
-	}
-
-	[cmdk-list-sizer] {
-		position: relative;
+	[cmdk-group-heading] {
+		padding: $grid-unit-15 $grid-unit-20 $grid-unit-05;
+		line-height: $grid-unit-20;
+		font-size: var(--wpds-typography-font-size-sm);
+		color: $gray-700;
 	}
 }
 
-.commands-command-menu__item-label {
-	// Ensure commands do not run off the edge (great for post titles).
-	display: inline-block;
+.commands-command-menu__item {
+	display: flex;
+	align-items: center;
+	gap: $grid-unit-10;
+	box-sizing: border-box;
+	min-height: $palette-row-height;
+	padding: $grid-unit-05 $grid-unit-10;
+	border-radius: var(--wpds-border-radius-sm);
+	color: $gray-900;
+	font-size: var(--wpds-typography-font-size-md);
+	text-decoration: none;
+	// Links in the admin fade, but the selection has to keep up with the arrow keys.
+	transition: none;
+
+	&:hover,
+	&:focus {
+		color: $gray-900;
+	}
+
+	// Commands without an icon start where the others have their label.
+	&:not(.has-icon) {
+		padding-inline-start: #{$grid-unit-10 * 2 + 24px};
+	}
+
+	svg {
+		fill: $gray-900;
+	}
+
+	svg,
+	.dashicon {
+		flex: none;
+	}
+
+	mark {
+		color: inherit;
+		background: unset;
+		font-weight: var(--wpds-typography-font-weight-emphasis);
+	}
+}
+
+.commands-command-menu__item-image {
+	flex: none;
+	width: 24px;
+	height: 24px;
+	object-fit: cover;
+	border-radius: var(--wpds-border-radius-xs);
+}
+
+.commands-command-menu__item-label,
+.commands-command-menu__item-path {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	flex: 1;
+}
+
+.commands-command-menu__item-label {
+	flex: 0 1 auto;
 	min-width: 0;
 }
 
-.commands-command-menu__item-category {
-	flex: 0 0 auto;
-	margin-left: auto;
-	padding-left: $grid-unit-30;
+.commands-command-menu__item-path {
+	// The label is what people read, so this gives way first.
+	flex: 0 100 auto;
+	min-width: 0;
 	color: $gray-700;
-	font-size: var(--wpds-typography-font-size-md);
-	line-height: $default-line-height;
-	text-align: right;
+}
 
-	[aria-selected="true"] &,
-	[cmdk-item]:active & {
-		color: rgba($white, 0.8);
+.commands-command-menu__item-kind {
+	flex: none;
+	margin-inline-start: auto;
+	padding-inline-start: $grid-unit-10;
+	color: $gray-700;
+}
+
+.commands-command-menu__empty {
+	padding: $grid-unit-30 $grid-unit-20;
+	color: $gray-900;
+}
+
+.commands-command-menu__footer {
+	display: none;
+	flex: none;
+	gap: $grid-unit-20;
+	padding: $grid-unit-10 $grid-unit-20;
+	border-top: $border-width solid $gray-300;
+	color: $gray-700;
+	font-size: var(--wpds-typography-font-size-sm);
+
+	@include break-small() {
+		display: flex;
+	}
+
+	kbd {
+		padding: 0;
+		background: none;
+		font: inherit;
+		color: $gray-900;
 	}
 }
 
-.commands-command-menu__item mark {
-	color: inherit;
-	background: unset;
-	font-weight: var(--wpds-typography-font-weight-emphasis);
+// The icon of a menu. See `menu-icon.tsx` in `@wordpress/core-commands`.
+.commands-menu-icon {
+	flex: none;
+	width: 24px;
+	height: 24px;
+	object-fit: contain;
+
+	&.is-mask {
+		// Forced colors would remove the background.
+		forced-color-adjust: none;
+		background: currentColor;
+		mask: center no-repeat;
+	}
+}
+
+.commands-command-menu__item .dashicons {
+	flex: none;
+	width: 24px;
+	line-height: 24px;
+	height: 24px;
+}
+
+// A setting that the palette opened. See `mark-field.ts` in `@wordpress/core-commands`.
+.commands-marked-setting {
+	animation: commands-marked-setting 2.5s ease-out;
+	border-radius: var(--wpds-border-radius-sm);
+}
+
+@keyframes commands-marked-setting {
+	0%,
+	40% {
+		background: color-mix(in srgb, var(--wp-admin-theme-color) 12%, transparent);
+		box-shadow: 0 0 0 $grid-unit-10 color-mix(in srgb, var(--wp-admin-theme-color) 12%, transparent);
+	}
 }

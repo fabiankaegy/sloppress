@@ -1,14 +1,8 @@
 'use client';
 
-import {
-	Button as WCButton,
-	DropdownMenu,
-	MenuGroup,
-	MenuItem,
-} from '@wordpress/components';
+import { Button as WCButton } from '@wordpress/components';
 import { useEffect, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import { check, settings } from '@wordpress/icons';
 import {
 	AdminScreen,
 	postAjax,
@@ -18,11 +12,13 @@ import {
 import { EmptyState } from '@wordpress/ui';
 import type { ComponentType } from 'react';
 import { ServerHtml } from '../server-html';
-import { Board, type Layout } from './board';
+import { Board } from './board';
 import { announceResize } from './board-element';
 import { showPendingCount, useComments, type CommentState } from './comments';
 import { CONTEXTS } from './layout';
+import { ShowMenu } from './show-menu';
 import type { Dashboard, DashboardData, WidgetProps } from './types';
+import type { Layout } from './use-board';
 import { Welcome } from './welcome';
 import { Activity } from './widgets/activity';
 import { EventsNews } from './widgets/events-news';
@@ -73,46 +69,6 @@ const changeState = (
 	layout: DashboardLayout,
 	change: Partial< DashboardLayout >
 ) => ( { ...layout, ...change } );
-
-/**
- * The menu with all widgets.
- *
- * @param props
- * @param props.items    The names of the widgets, and whether they show.
- * @param props.onToggle Shows or hides one.
- */
-function ShowMenu( {
-	items,
-	onToggle,
-}: {
-	items: { id: string; title: string; isShown: boolean }[];
-	onToggle: ( id: string ) => void;
-} ) {
-	return (
-		<DropdownMenu
-			icon={ settings }
-			label={ __( 'Show on the dashboard' ) }
-			toggleProps={ { size: 'compact' } }
-			popoverProps={ { placement: 'bottom-end' } }
-		>
-			{ () => (
-				<MenuGroup label={ __( 'Show on the dashboard' ) }>
-					{ items.map( ( { id, title, isShown } ) => (
-						<MenuItem
-							key={ id }
-							role="menuitemcheckbox"
-							isSelected={ isShown }
-							icon={ isShown ? check : null }
-							onClick={ () => onToggle( id ) }
-						>
-							{ title }
-						</MenuItem>
-					) ) }
-				</MenuGroup>
-			) }
-		</DropdownMenu>
-	);
-}
 
 /**
  * The dashboard of a site, of the network or of a user.
@@ -303,6 +259,7 @@ export function DashboardScreen( { screen }: { screen: DashboardData } ) {
 			admin={ admin }
 			menu={
 				<ShowMenu
+					label={ __( 'Show on the dashboard' ) }
 					onToggle={ toggleWidget }
 					items={ [
 						...( welcome
@@ -347,8 +304,6 @@ export function DashboardScreen( { screen }: { screen: DashboardData } ) {
 					</EmptyState.Root>
 				) }
 				<Board
-					// React can not add or remove one, because it does not know where they are.
-					key={ ids.toSorted().join() }
 					widgets={ widgets }
 					layout={ layout }
 					onChange={ changeLayout }

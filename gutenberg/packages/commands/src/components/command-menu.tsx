@@ -1,340 +1,503 @@
-import { Command, useCommandState } from 'cmdk';
-import type { JSX } from 'react';
-import clsx from 'clsx';
+import { Command } from 'cmdk';
+import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react';
 import { useSelect, useDispatch } from '@wordpress/data';
 import {
-	useState,
 	useEffect,
+	useLayoutEffect,
+	useMemo,
 	useRef,
-	isValidElement,
+	useState,
 } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import {
-	Icon as WCIcon,
+	Button as WCButton,
 	Modal,
-	TextHighlight,
-	__experimentalHStack as HStack,
+	// The ones of `@wordpress/ui` would add that package to every page of the admin.
+	Spinner as WCSpinner,
+	VisuallyHidden as WCVisuallyHidden,
 } from '@wordpress/components';
-import type { IconType } from '@wordpress/components';
 import {
 	store as keyboardShortcutsStore,
 	useShortcut,
 } from '@wordpress/keyboard-shortcuts';
-import { withIgnoreIMEEvents } from '@wordpress/keycodes';
-import { Icon, search as inputIcon, arrowRight } from '@wordpress/icons';
+import {
+	displayShortcut,
+	isAppleOS,
+	withIgnoreIMEEvents,
+} from '@wordpress/keycodes';
+import {
+	Icon,
+	chevronDown,
+	close as closeIcon,
+	search as inputIcon,
+} from '@wordpress/icons';
 import { store as commandsStore } from '../store';
 import { unlock } from '../lock-unlock';
 import {
-	recordUsage,
-	useLoaderCollector,
-	useLoaderLoadingState,
-	useRecentCommands,
-} from './use-recent-commands';
-import type { CommandCategory } from '../store/types';
-import type {
-	CommandInputProps,
-	CommandItemProps,
-	CommandListProps,
-	CommandMenuLoaderProps,
-	RecentLoaderRunnerProps,
-} from './types';
+	arrange,
+	GROUPS,
+	isDestructive,
+	isOpener,
+	type Group,
+	type Shown,
+} from '../utils/arrange';
+import { openUrl } from '../utils/open-url';
+import { findCommands } from '../utils/rank';
+import type { CommandConfig } from '../store/types';
+import { CommandItem } from './command-item';
+import type { CommandItemProps, CommandMenuProps } from './types';
+import { useMemory } from './use-memory';
+import {
+	CommandLoaderRunner,
+	usePaletteCommands,
+} from './use-palette-commands';
 
-// Namespaces item ids to avoid collisions with other elements on the page.
-const ITEM_ID_PREFIX = 'command-palette-item-';
 const inputLabel = __( 'Search commands and settings' );
 
-/**
- * Fallback icons per command category, used when a command provides no icon of
- * its own. Navigating somewhere reads the same way across the palette, so `view`
- * commands are expected to rely on this rather than pass an icon.
- */
-const CATEGORY_FALLBACK_ICONS: Partial<
-	Record< CommandCategory, JSX.Element >
-> = {
-	view: arrowRight,
-};
+/** How many recent items there are, and how many screens for people who have none. */
+const MAX_RECENT = 5;
+const MAX_SUGGESTIONS = 8;
+
+/** How many results of a group show at first, so that the next group is in view. */
+const LIMITS: Record< Group, number > = { results: 6, content: 8, more: 6 };
+
+interface Section {
+	name: string;
+	heading: string;
+	commands: CommandConfig[];
+}
+
+interface Row extends Omit< CommandItemProps, 'search' > {
+	key: string;
+}
 
 /**
- * Translatable labels for command categories.
- */
-const CATEGORY_LABELS: Record< CommandCategory, string > = {
-	command: __( 'Command' ),
-	view: __( 'View' ),
-	edit: __( 'Edit' ),
-	action: __( 'Action' ),
-	workflow: __( 'Workflow' ),
-};
-
-/**
- * Whether `WCIcon` can render the value. Plugins in plain JS may still pass
- * dashicon names or components, so this accepts more than the `icon` type.
+ * Returns what shows for a text, and keeps what is there in its place while more arrives.
  *
- * @param icon Value to check.
- *
- * @return Whether the value is a renderable icon.
+ * @param commands  All commands.
+ * @param search    The text.
+ * @param isLoading Whether there can be more.
+ * @param memory    What the person did before.
  */
-function isValidIcon( icon: unknown ): icon is IconType {
-	return (
-		( typeof icon === 'string' && icon !== '' ) ||
-		typeof icon === 'function' ||
-		isValidElement( icon )
+function useResults(
+	commands: CommandConfig[],
+	search: string,
+	isLoading: boolean,
+	memory: ReturnType< typeof useMemory >[ 'memory' ]
+) {
+	const shown = useRef< Shown >( undefined );
+	const groups = useMemo(
+		() =>
+			search
+				? arrange(
+						findCommands( commands, search, memory ),
+						isLoading,
+						shown.current?.search === search
+							? shown.current.groups
+							: undefined
+					)
+				: undefined,
+		[ commands, search, isLoading, memory ]
 	);
-}
-
-function CommandItem( {
-	command,
-	search,
-	category,
-	valuePrefix,
-}: CommandItemProps ) {
-	const { close } = useDispatch( commandsStore );
-	const commandCategory = category ?? command.category;
-	const categoryLabel = commandCategory
-		? CATEGORY_LABELS[ commandCategory ]
-		: undefined;
-	const fallbackIcon = commandCategory
-		? CATEGORY_FALLBACK_ICONS[ commandCategory ]
-		: undefined;
-	const icon = isValidIcon( command.icon ) ? command.icon : fallbackIcon;
-	const label = command.searchLabel ?? command.label;
-	const value = valuePrefix ? `${ valuePrefix }${ command.name }` : label;
-	return (
-		<Command.Item
-			key={ command.name }
-			id={ `${ ITEM_ID_PREFIX }${ value.toLowerCase() }` }
-			value={ value }
-			keywords={
-				valuePrefix
-					? [ ...( command.keywords ?? [] ), label ]
-					: command.keywords
-			}
-			onSelect={ () => {
-				recordUsage( command.name );
-				command.callback( { close } );
-			} }
-		>
-			<HStack
-				alignment="left"
-				className={ clsx( 'commands-command-menu__item', {
-					'has-icon': !! icon,
-				} ) }
-			>
-				{ icon && <WCIcon icon={ icon } size={ 24 } /> }
-				<span className="commands-command-menu__item-label">
-					<TextHighlight
-						text={ command.label }
-						highlight={ search }
-					/>
-				</span>
-				{ categoryLabel && (
-					<span className="commands-command-menu__item-category">
-						{ categoryLabel }
-					</span>
-				) }
-			</HStack>
-		</Command.Item>
-	);
-}
-
-function CommandMenuLoader( {
-	name,
-	search,
-	hook,
-	category,
-	valuePrefix,
-}: CommandMenuLoaderProps ) {
-	const { isLoading: loading, commands = [] } = hook( { search } ) ?? {};
-	useLoaderLoadingState( name, loading );
-
-	if ( ! commands.length ) {
-		return null;
-	}
-
-	return (
-		<>
-			{ commands.map( ( command ) => (
-				<CommandItem
-					key={ command.name }
-					command={ command }
-					search={ search }
-					category={ command.category ?? category }
-					valuePrefix={ valuePrefix }
-				/>
-			) ) }
-		</>
-	);
-}
-
-function CommandMenuLoaderWrapper( {
-	hook,
-	...props
-}: CommandMenuLoaderProps ) {
-	// The "hook" prop is actually a custom React hook
-	// so to avoid breaking the rules of hooks
-	// the CommandMenuLoaderWrapper component need to be
-	// remounted on each hook prop change.
-	const currentLoaderRef = useRef( hook );
-	const [ key, setKey ] = useState( 0 );
 	useEffect( () => {
-		if ( currentLoaderRef.current !== hook ) {
-			currentLoaderRef.current = hook;
-			setKey( ( prevKey ) => prevKey + 1 );
-		}
-	}, [ hook ] );
+		// Loaders that have their commands already add them before the browser paints.
+		const frame = window.requestAnimationFrame( () => {
+			shown.current = groups && { search, groups };
+		} );
+		return () => window.cancelAnimationFrame( frame );
+	}, [ search, groups ] );
+	return groups;
+}
 
+/**
+ * Returns what shows before someone types.
+ *
+ * @param commands   All commands.
+ * @param contextual The commands for what is open.
+ * @param recent     The names of what was used, the last one first.
+ * @param current    The name of what is open.
+ */
+function getStart(
+	commands: CommandConfig[],
+	contextual: CommandConfig[],
+	recent: string[],
+	current?: string
+): Section[] {
+	const byName = new Map(
+		commands.map( ( command ) => [ command.name, command ] )
+	);
+	const isHere = ( { name, url }: CommandConfig ) =>
+		name === current ||
+		( !! url &&
+			new URL( url, window.location.href ).href ===
+				window.location.href );
+	const recentCommands = recent
+		.map( ( name ) => byName.get( name ) )
+		.filter(
+			( command ): command is CommandConfig =>
+				!! command &&
+				! contextual.includes( command ) &&
+				! isHere( command )
+		)
+		.slice( 0, MAX_RECENT );
+	const screens = commands
+		.filter(
+			( { category, url, kind } ) => category === 'view' && url && ! kind
+		)
+		// The first screen of each menu.
+		.filter(
+			( { path }, index, all ) =>
+				! path ||
+				path !== ( all[ index - 1 ]?.path ?? all[ index - 1 ]?.label )
+		)
+		.filter(
+			( command ) =>
+				! isHere( command ) &&
+				! contextual.includes( command ) &&
+				! recentCommands.includes( command )
+		);
+	return [
+		{
+			name: 'recent',
+			heading: __( 'Recent' ),
+			commands: recentCommands,
+		},
+		{
+			name: 'suggestions',
+			heading: __( 'Suggestions' ),
+			commands: [ ...contextual, ...screens ].slice(
+				0,
+				Math.max( contextual.length, MAX_SUGGESTIONS )
+			),
+		},
+	];
+}
+
+/**
+ * The keys that work, for people who have a keyboard.
+ */
+function Hints() {
+	const hints = [
+		[ '↵', __( 'Open' ) ],
+		[
+			isAppleOS() ? '⌘↵' : displayShortcut.primary( '↵' ),
+			__( 'Open in a new tab' ),
+		],
+		[ 'Esc', __( 'Close' ) ],
+	];
 	return (
-		<CommandMenuLoader
-			key={ key }
-			hook={ currentLoaderRef.current }
-			{ ...props }
-		/>
+		<div className="commands-command-menu__footer" aria-hidden>
+			{ hints.map( ( [ key, label ] ) => (
+				<span key={ key }>
+					<kbd>{ key }</kbd> { label }
+				</span>
+			) ) }
+		</div>
 	);
 }
 
-function CommandList( {
-	search,
-	commands,
-	loaders,
-	valuePrefix,
-}: CommandListProps ) {
-	return (
-		<>
-			{ commands.map( ( command ) => (
-				<CommandItem
-					key={ command.name }
-					command={ command }
-					search={ search }
-					valuePrefix={ valuePrefix }
-				/>
-			) ) }
-			{ loaders.map( ( loader ) => (
-				<CommandMenuLoaderWrapper
-					key={ loader.name }
-					name={ loader.name }
-					search={ search }
-					hook={ loader.hook }
-					category={ loader.category }
-					valuePrefix={ valuePrefix }
-				/>
-			) ) }
-		</>
-	);
-}
-
-function RecentLoaderRunner( {
-	hook,
-	name,
-	filterNames,
-	onResolved,
-}: RecentLoaderRunnerProps ) {
-	useLoaderCollector( hook, name, filterNames, onResolved );
+/**
+ * Moves the focus to the search field. It has to come after the dialog, which first remembers what
+ * had the focus.
+ *
+ * @param props
+ * @param props.input The search field.
+ */
+function InitialFocus( {
+	input,
+}: {
+	input: RefObject< HTMLInputElement | null >;
+} ) {
+	useLayoutEffect( () => input.current?.focus(), [ input ] );
 	return null;
 }
 
-function RecentGroup() {
-	const { commands, loaders, recentSet, onResolved } = useRecentCommands();
+function Palette( {
+	recentsKey,
+	current,
+	isWaiting = false,
+	initialSearch = '',
+}: CommandMenuProps ) {
+	const { close } = useDispatch( commandsStore );
+	const [ search, setSearch ] = useState( initialSearch );
+	const [ selected, setSelected ] = useState( '' );
+	const [ hasMoved, setHasMoved ] = useState( false );
+	const [ expanded, setExpanded ] = useState< string[] >( [] );
+	const input = useRef< HTMLInputElement >( null );
+	const isLoading = useSelect(
+		( select ) => unlock( select( commandsStore ) ).isLoading(),
+		[]
+	);
+	const { commands, contextual, loaders, onResolved, getLatest } =
+		usePaletteCommands();
+	const { memory, remember } = useMemory( recentsKey );
+	const query = search.trim();
+	const groups = useResults(
+		commands,
+		isWaiting ? '' : query,
+		isLoading,
+		memory
+	);
 
-	if ( ! commands.length && ! loaders.length ) {
-		return null;
-	}
+	// The loaders come first, and the dialog in the same frame. Otherwise, the browser would have to
+	// calculate the layout of the page twice.
+	const [ isReady, setIsReady ] = useState( false );
+	useLayoutEffect( () => setIsReady( true ), [] );
+
+	const run = ( command: CommandConfig, isNewTab = false ) => {
+		const { callback, url } = getLatest( command );
+		if ( ! command.isFallback ) {
+			remember( command, query );
+		}
+		if ( isNewTab && url ) {
+			openUrl( url, true );
+		} else if ( callback ) {
+			callback( { close } );
+		} else {
+			close();
+			openUrl( url! );
+		}
+	};
+
+	const getRows = ( name: string, items: CommandConfig[], limit: number ) => {
+		const isCut = items.length > limit + 1 && ! expanded.includes( name );
+		const rows: Row[] = ( isCut ? items.slice( 0, limit ) : items ).map(
+			( command, index ) => ( {
+				command,
+				value: `${ name }:${ command.name }`,
+				key: index === limit ? 'limit' : command.name,
+				onSelect: () => run( command ),
+			} )
+		);
+		if ( isCut ) {
+			rows.push( {
+				command: {
+					name: 'show-all',
+					label: sprintf(
+						/* translators: %d: Number of results. */
+						__( 'Show all %d results' ),
+						items.length
+					),
+					icon: chevronDown,
+				},
+				value: `${ name }:show-all`,
+				// The next result takes its place, so that the selection stays here.
+				key: 'limit',
+				onSelect: () => {
+					setExpanded( [ ...expanded, name ] );
+					setSelected( `${ name }:${ items[ limit ].name }` );
+				},
+			} );
+		}
+		return rows;
+	};
+
+	const headings: Record< Group, string > = {
+		results: __( 'Results' ),
+		content: __( 'Content' ),
+		more:
+			groups?.results.length || groups?.content.length
+				? __( 'More results' )
+				: __( 'Results' ),
+	};
+	const count = GROUPS.reduce(
+		( sum, name ) => sum + ( groups?.[ name ].length ?? 0 ),
+		0
+	);
+	const isEmpty = !! query && ! count && ! isLoading && ! isWaiting;
+	const sections = (
+		groups
+			? [
+					...GROUPS.map( ( name ) => ( {
+						name,
+						heading: headings[ name ],
+						rows: getRows( name, groups[ name ], LIMITS[ name ] ),
+					} ) ),
+					{
+						name: 'fallback',
+						heading: __( 'Add it' ),
+						rows: getRows(
+							'fallback',
+							isEmpty
+								? commands.filter(
+										( { isFallback } ) => isFallback
+									)
+								: [],
+							Infinity
+						),
+					},
+				]
+			: getStart( commands, contextual, memory.recent, current ).map(
+					( { name, heading, commands: items } ) => ( {
+						name,
+						heading,
+						rows: getRows( name, items, Infinity ),
+					} )
+				)
+	).filter( ( { rows } ) => rows.length > 0 && ! isWaiting );
+
+	// The first row is ready for Enter, but only if that cannot do anything by accident.
+	const first = sections[ 0 ]?.rows[ 0 ];
+	const isFirstSafe =
+		! first ||
+		( query
+			? ! isDestructive( first.command )
+			: isOpener( first.command ) );
+	const value =
+		selected === first?.value && ! isFirstSafe && ! hasMoved
+			? ''
+			: selected;
+
+	const onKeyDown = ( event: ReactKeyboardEvent ) => {
+		if ( event.nativeEvent.isComposing ) {
+			return;
+		}
+		if ( [ 'ArrowDown', 'ArrowUp', 'Home', 'End' ].includes( event.key ) ) {
+			setHasMoved( true );
+		}
+		if ( event.key === 'Escape' ) {
+			event.preventDefault();
+			close();
+		} else if (
+			event.key === 'Enter' &&
+			( event.metaKey || event.ctrlKey )
+		) {
+			event.preventDefault();
+			const row = sections
+				.flatMap( ( { rows } ) => rows )
+				.find( ( item ) => item.value === value );
+			if ( row?.command.url ) {
+				run( row.command, true );
+			}
+		}
+	};
 
 	return (
-		<Command.Group heading={ __( 'Recent' ) }>
+		<>
 			{ loaders.map( ( loader ) => (
-				<RecentLoaderRunner
+				<CommandLoaderRunner
 					key={ loader.name }
-					name={ loader.name }
-					hook={ loader.hook }
-					filterNames={ recentSet }
+					loader={ loader }
+					search={ query }
 					onResolved={ onResolved }
 				/>
 			) ) }
-			{ commands.map( ( command ) => (
-				<CommandItem
-					key={ command.name }
-					command={ command }
-					search=""
-					valuePrefix="recent-"
-				/>
-			) ) }
-		</Command.Group>
-	);
-}
-
-function SuggestionsGroup() {
-	const { commands, loaders } = useSelect( ( select ) => {
-		const { getCommands, getCommandLoaders } = select( commandsStore );
-		return {
-			commands: getCommands( true ),
-			loaders: getCommandLoaders( true ),
-		};
-	}, [] );
-
-	return (
-		<Command.Group heading={ __( 'Suggestions' ) }>
-			<CommandList search="" commands={ commands } loaders={ loaders } />
-		</Command.Group>
-	);
-}
-
-function ResultsGroup( { search }: { search: string } ) {
-	const { commands, contextualCommands, loaders, contextualLoaders } =
-		useSelect( ( select ) => {
-			const { getCommands, getCommandLoaders } = select( commandsStore );
-			return {
-				commands: getCommands( false ),
-				contextualCommands: getCommands( true ),
-				loaders: getCommandLoaders( false ),
-				contextualLoaders: getCommandLoaders( true ),
-			};
-		}, [] );
-
-	return (
-		<Command.Group heading={ __( 'Results' ) }>
-			<CommandList
-				search={ search }
-				commands={ commands }
-				loaders={ loaders }
-			/>
-			<CommandList
-				search={ search }
-				commands={ contextualCommands }
-				loaders={ contextualLoaders }
-			/>
-		</Command.Group>
-	);
-}
-
-function CommandInput( { search, setSearch }: CommandInputProps ) {
-	const commandMenuInput = useRef< HTMLInputElement >( null );
-	const _value = useCommandState( ( state ) => state.value );
-	const selectedItemId = _value ? `${ ITEM_ID_PREFIX }${ _value }` : null;
-	useEffect( () => {
-		// Focus the command palette input when mounting the modal.
-		commandMenuInput.current!.focus();
-	}, [] );
-	return (
-		<Command.Input
-			ref={ commandMenuInput }
-			value={ search }
-			onValueChange={ setSearch }
-			placeholder={ inputLabel }
-			aria-activedescendant={ selectedItemId ?? undefined }
-		/>
+			{ isReady && (
+				<Modal
+					className="commands-command-menu"
+					overlayClassName="commands-command-menu__overlay"
+					onRequestClose={ close }
+					focusOnMount={ false }
+					__experimentalHideHeader
+					size="medium"
+					contentLabel={ __( 'Command palette' ) }
+				>
+					<div className="commands-command-menu__container">
+						<Command
+							label={ inputLabel }
+							loop
+							shouldFilter={ false }
+							value={ value }
+							onValueChange={ setSelected }
+							onKeyDown={ onKeyDown }
+						>
+							<div className="commands-command-menu__header">
+								<Icon
+									className="commands-command-menu__header-search-icon"
+									icon={ inputIcon }
+								/>
+								<Command.Input
+									ref={ input }
+									value={ search }
+									onValueChange={ ( text ) => {
+										setSearch( text );
+										setExpanded( [] );
+										setHasMoved( false );
+									} }
+									placeholder={ __(
+										'Search content, settings and actions'
+									) }
+								/>
+								{ ( isWaiting || ( query && isLoading ) ) && (
+									<WCSpinner />
+								) }
+								<WCButton
+									size="compact"
+									className="commands-command-menu__close"
+									icon={ closeIcon }
+									label={ __( 'Close' ) }
+									onClick={ close }
+								/>
+							</div>
+							<Command.List
+								label={ __( 'Command suggestions' ) }
+								onPointerMove={ () => setHasMoved( true ) }
+							>
+								{ isEmpty && (
+									<div
+										className="commands-command-menu__empty"
+										role="presentation"
+									>
+										{ __( 'No results found.' ) }
+									</div>
+								) }
+								{ sections.map( ( { name, heading, rows } ) => (
+									<Command.Group
+										key={ name }
+										value={ name }
+										heading={ heading }
+									>
+										{ rows.map( ( { key, ...row } ) => (
+											<CommandItem
+												key={ key }
+												search={
+													row.command.name ===
+													'show-all'
+														? ''
+														: query
+												}
+												{ ...row }
+											/>
+										) ) }
+									</Command.Group>
+								) ) }
+							</Command.List>
+							<Hints />
+						</Command>
+						<WCVisuallyHidden role="status">
+							{ query &&
+								! isLoading &&
+								( count
+									? sprintf(
+											/* translators: %d: Number of results. */
+											_n(
+												'%d result',
+												'%d results',
+												count
+											),
+											count
+										)
+									: __( 'No results found.' ) ) }
+						</WCVisuallyHidden>
+					</div>
+				</Modal>
+			) }
+			{ isReady && <InitialFocus input={ input } /> }
+		</>
 	);
 }
 
 /**
+ * The command palette. It opens with its keyboard shortcut, or with the `open()` action.
+ *
  * @ignore
+ *
+ * @param props See `CommandMenuProps`.
  */
-export function CommandMenu() {
+export function CommandMenu( props: CommandMenuProps ) {
 	const { registerShortcut } = useDispatch( keyboardShortcutsStore );
-	const [ search, setSearch ] = useState( '' );
-	const { isOpen: paletteIsOpen, loadersLoading } = useSelect(
-		( select ) => ( {
-			isOpen: select( commandsStore ).isOpen(),
-			loadersLoading: unlock( select( commandsStore ) ).isLoading(),
-		} ),
+	const isOpen = useSelect(
+		( select ) => select( commandsStore ).isOpen(),
 		[]
 	);
 	const { open, close } = useDispatch( commandsStore );
@@ -360,7 +523,7 @@ export function CommandMenu() {
 			}
 
 			event.preventDefault();
-			if ( paletteIsOpen ) {
+			if ( isOpen ) {
 				close();
 			} else {
 				open();
@@ -368,52 +531,5 @@ export function CommandMenu() {
 		} )
 	);
 
-	// The menu stays mounted while closed, so clear the search whenever it
-	// closes, whichever way it was closed (running a command, the shortcut,
-	// Escape or clicking outside).
-	useEffect( () => {
-		if ( ! paletteIsOpen ) {
-			setSearch( '' );
-		}
-	}, [ paletteIsOpen ] );
-
-	if ( ! paletteIsOpen ) {
-		return null;
-	}
-
-	return (
-		<Modal
-			className="commands-command-menu"
-			overlayClassName="commands-command-menu__overlay"
-			onRequestClose={ close }
-			__experimentalHideHeader
-			size="medium"
-			contentLabel={ __( 'Command palette' ) }
-		>
-			<div className="commands-command-menu__container">
-				<Command label={ inputLabel } loop>
-					<div className="commands-command-menu__header">
-						<Icon
-							className="commands-command-menu__header-search-icon"
-							icon={ inputIcon }
-						/>
-						<CommandInput
-							search={ search }
-							setSearch={ setSearch }
-						/>
-					</div>
-					<Command.List label={ __( 'Command suggestions' ) }>
-						{ search && ! loadersLoading && (
-							<Command.Empty>
-								{ __( 'No results found.' ) }
-							</Command.Empty>
-						) }
-						{ ! search && <RecentGroup /> }
-						{ ! search && <SuggestionsGroup /> }
-						{ search && <ResultsGroup search={ search } /> }
-					</Command.List>
-				</Command>
-			</div>
-		</Modal>
-	);
+	return isOpen ? <Palette { ...props } /> : null;
 }

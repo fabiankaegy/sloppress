@@ -79,7 +79,19 @@ require_once ABSPATH . 'wp-admin/includes/admin-app-pages.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-lists.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-extensions.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-forms.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-media.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-settings-forms.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-core-pages.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-directories.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-tools.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-meta-boxes.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-links.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-revisions.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-sites.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-updates.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-file-editors.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-network.php';
+require_once ABSPATH . 'wp-admin/includes/command-palette.php';
 
 /** WordPress Theme Administration API */
 require_once ABSPATH . 'wp-admin/includes/theme.php';

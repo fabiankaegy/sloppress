@@ -237,6 +237,9 @@ $use_admin_app = wp_use_admin_app_post_list( $post_type, $wp_list_table );
 if ( $use_admin_app ) {
 	$open_admin_app = wp_admin_app_post_list_init( $post_type );
 } else {
+	if ( wp_is_admin_app_post_type( $post_type ) ) {
+		wp_admin_app_show_posts_table();
+	}
 	$wp_list_table->prepare_items();
 	wp_enqueue_script( 'inline-edit-post' );
 }

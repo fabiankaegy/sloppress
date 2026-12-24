@@ -1,46 +1,27 @@
-import type {
-	Command,
-	CommandCategory,
-	CommandConfig,
-	CommandLoader,
-	CommandLoaderHook,
-} from '../store/types';
+import type { CommandConfig } from '../store/types';
 
-export type OnResolved = (
-	loaderName: string,
-	commands: CommandConfig[]
-) => void;
+export interface CommandMenuProps {
+	/**
+	 * The key in the storage of the browser for what was open last. It has to belong to the
+	 * user, such as a name with their ID. Without it, only commands show under "Recent".
+	 */
+	recentsKey?: string;
+	/** The name of what is open now, which the palette does not have to offer. */
+	current?: string;
+	/**
+	 * Whether most of the commands are still on their way. Until then, the palette takes text but
+	 * shows nothing, so that no row has to move.
+	 */
+	isWaiting?: boolean;
+	/** The text that it opens with. */
+	initialSearch?: string;
+}
 
 export interface CommandItemProps {
 	command: CommandConfig;
+	/** The text to highlight. */
 	search: string;
-	category?: CommandCategory;
-	valuePrefix?: string;
-}
-
-export interface CommandMenuLoaderProps {
-	name: string;
-	search: string;
-	hook: CommandLoaderHook;
-	category?: CommandCategory;
-	valuePrefix?: string;
-}
-
-export interface CommandListProps {
-	search: string;
-	commands: Command[];
-	loaders: CommandLoader[];
-	valuePrefix?: string;
-}
-
-export interface RecentLoaderRunnerProps {
-	hook: CommandLoaderHook;
-	name: string;
-	filterNames: Set< string >;
-	onResolved: OnResolved;
-}
-
-export interface CommandInputProps {
-	search: string;
-	setSearch: ( search: string ) => void;
+	/** Makes the item unique, because a command can be in two groups. */
+	value: string;
+	onSelect: () => void;
 }

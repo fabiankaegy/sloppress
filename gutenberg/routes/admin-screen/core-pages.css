@@ -1,6 +1,6 @@
 /*
- * The screens about WordPress, and the ones of menus, revisions, sites and
- * applications. WordPress prints their markup, and these rules give it the design of
+ * The screens about WordPress, and the ones of menus.
+ * WordPress prints their markup, and these rules give it the design of
  * the app.
  */
 
@@ -112,82 +112,6 @@
 		.return-to-dashboard {
 			margin: 0;
 			font-size: var(--wpds-typography-font-size-md);
-		}
-	}
-
-	/*
-	 * Authorize Application. Its script replaces the form with the new password.
-	 */
-	.auth-app-card {
-		max-width: 560px;
-		margin: 0;
-		padding: 0;
-		border: 0;
-		background: none;
-		box-shadow: none;
-
-		.title {
-			margin-block-start: 0;
-		}
-
-		p {
-			margin: 0 0 var(--wpds-dimension-gap-lg);
-			font-size: var(--wpds-typography-font-size-md);
-			line-height: var(--wpds-typography-line-height-sm);
-		}
-
-		.auth-app-warning {
-			margin: 0 0 var(--wpds-dimension-gap-lg);
-			padding: var(--wpds-dimension-padding-lg);
-			border: 1px solid var(--wpds-color-stroke-surface-warning);
-			border-radius: var(--wpds-border-radius-lg);
-			background: var(--wpds-color-background-surface-warning-weak);
-			color: var(--wpds-color-foreground-content-neutral);
-
-			p {
-				margin: 0;
-			}
-
-			p + p {
-				margin-block-start: var(--wpds-dimension-gap-xs);
-			}
-		}
-
-		.auth-app-host {
-			font-size: var(--wpds-typography-font-size-lg);
-			font-weight: 500;
-			overflow-wrap: anywhere;
-		}
-
-		.form-field {
-			margin: 0 0 var(--wpds-dimension-gap-lg);
-
-			label {
-				display: block;
-				margin: 0 0 var(--wpds-dimension-gap-sm);
-				font-weight: 500;
-			}
-
-			input {
-				width: 100%;
-				margin: 0;
-			}
-		}
-
-		.auth-app-checkbox {
-			display: flex;
-			gap: var(--wpds-dimension-gap-xs);
-			align-items: baseline;
-		}
-
-		.button {
-			margin: 0 0 var(--wpds-dimension-gap-sm);
-			margin-inline-end: var(--wpds-dimension-gap-sm);
-		}
-
-		.js-auth-app-response,
-		.notice {
-			margin-inline: 0;
 		}
 	}
 
@@ -438,62 +362,6 @@
 	.widget-access-link {
 		float: inline-end;
 		margin: 0;
-	}
-
-	/*
-	 * My Sites: a card for each site.
-	 */
-	.my-sites {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
-		gap: var(--wpds-dimension-gap-lg);
-		margin: var(--wpds-dimension-gap-2xl) 0;
-
-		&,
-		&.striped > li {
-			border: 0;
-			background: none;
-		}
-
-		&.striped > li::after {
-			content: none;
-		}
-
-		&.striped > li {
-			width: auto;
-			min-height: 0;
-			margin: 0;
-			padding: var(--wpds-dimension-padding-lg);
-			border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
-			border-radius: var(--wpds-border-radius-lg);
-			background: var(--wpds-color-background-surface-neutral-strong);
-		}
-
-		h2 {
-			margin: 0 0 var(--wpds-dimension-gap-xs);
-			font-size: var(--wpds-typography-font-size-lg);
-		}
-
-		p {
-			margin: 0;
-		}
-	}
-
-	/*
-	 * Compare revisions. Its script measures the slider.
-	 */
-	.revisions {
-		:is(.revisions-meta, .revisions-diff) {
-			overflow: hidden;
-			border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
-			border-radius: var(--wpds-border-radius-lg);
-			background: var(--wpds-color-background-surface-neutral-strong);
-			box-shadow: none;
-		}
-
-		.diff-title {
-			font-size: var(--wpds-typography-font-size-md);
-		}
 	}
 
 	/*

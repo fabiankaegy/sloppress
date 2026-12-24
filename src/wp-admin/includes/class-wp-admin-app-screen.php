@@ -24,6 +24,14 @@ class WP_Admin_App_Screen {
 	/** The scripts of the classic lists. The app has its own code for what they do. */
 	const LIST_SCRIPTS = array( 'admin-comments', 'admin-tags', 'inline-edit-tax' );
 
+	/** The scripts of other classic screens that the app replaces, by file. */
+	const SCREEN_SCRIPTS = array(
+		'themes.php'    => array( 'theme' ),
+		'upload.php'    => array( 'media' ),
+		'media-new.php' => array( 'plupload-handlers', 'media-new-upload' ),
+		'post.php'      => array( 'image-edit' ),
+	);
+
 	/** The scripts of the classic dashboard. The app has its own widgets, and moves them itself. */
 	const DASHBOARD_SCRIPTS = array( 'dashboard', 'site-health' );
 
@@ -36,6 +44,13 @@ class WP_Admin_App_Screen {
 	 * @var string
 	 */
 	private $file;
+
+	/**
+	 * The path of the file, because the network admin has files with the same names.
+	 *
+	 * @var string
+	 */
+	private $path;
 
 	/**
 	 * What the hooks for notices printed. Null when they did not run.
@@ -66,6 +81,14 @@ class WP_Admin_App_Screen {
 	private $removed_scripts = array();
 
 	/**
+	 * The addresses of scripts that do nothing in the app, by their handle. Scripts of plugins can
+	 * depend on them, so they are still there.
+	 *
+	 * @var string[]
+	 */
+	private $emptied_scripts = array();
+
+	/**
 	 * The hook for the notices of the current admin.
 	 *
 	 * @var string
@@ -79,6 +102,7 @@ class WP_Admin_App_Screen {
 	 */
 	public function __construct( $file ) {
 		$this->file = $file;
+		$this->path = wp_admin_app_get_file_path( $file );
 		if ( is_network_admin() ) {
 			$this->notices_hook = 'network_admin_notices';
 		} elseif ( is_user_admin() ) {
@@ -122,12 +146,18 @@ class WP_Admin_App_Screen {
 		$this->removed_scripts = array_filter(
 			array(
 				...self::LIST_SCRIPTS,
-				...( 'themes.php' === $this->file ? array( 'theme' ) : array() ),
+				...( self::SCREEN_SCRIPTS[ $this->path ] ?? array() ),
 				...( $this->dashboard ? self::DASHBOARD_SCRIPTS : array() ),
+				...wp_admin_app_get_tool_scripts( $this->path ),
 			),
 			'wp_script_is'
 		);
 		wp_dequeue_script( $this->removed_scripts );
+		if ( 'authorize-application.php' === $this->file ) {
+			$script                            = wp_scripts()->registered['auth-app'];
+			$this->emptied_scripts['auth-app'] = $script->src;
+			$script->src                       = false;
+		}
 	}
 
 	/**
@@ -160,6 +190,9 @@ class WP_Admin_App_Screen {
 		} catch ( Throwable $error ) {
 			error_log( "The admin app can not show {$this->file}. $error" );
 			array_map( 'wp_enqueue_script', $this->removed_scripts );
+			foreach ( $this->emptied_scripts as $handle => $src ) {
+				wp_scripts()->registered[ $handle ]->src = $src;
+			}
 			if ( $has_vars ) {
 				add_action( 'admin_footer', $js_vars );
 			}
@@ -171,8 +204,12 @@ class WP_Admin_App_Screen {
 			return;
 		}
 
+		$forms = '';
+		if ( isset( $this->data['tool']['formId'] ) ) {
+			list( $this->notices, $forms ) = wp_admin_app_take_forms( $this->notices );
+		}
 		// `common.js` moves the notices of plugins after this element.
-		echo '<div class="wrap"><hr class="wp-header-end">', $this->notices, '</div>', $rest; // phpcs:ignore WordPress.Security.EscapeOutput -- What the file printed, and React escapes.
+		echo '<div class="wrap"><hr class="wp-header-end">', $this->notices, '</div>', $rest, $forms; // phpcs:ignore WordPress.Security.EscapeOutput -- What the file printed, and React escapes.
 		$this->dashboard?->print_late_widgets();
 	}
 
@@ -190,7 +227,12 @@ class WP_Admin_App_Screen {
 	 *     @type array|null $description What the screen is for, with a `text` and a `link`.
 	 *     @type array|null $list        The list. See wp_admin_app_read_list().
 	 *     @type array|null $themes      The installed themes. See wp_admin_app_get_themes().
+	 *     @type array|null $media       What a screen for files has. See wp_admin_app_read_media().
 	 *     @type array|null $dashboard   The dashboard. See WP_Admin_App_Dashboard::get_data().
+	 *     @type array|null $request     The request of an application. See wp_admin_app_read_authorization().
+	 *     @type array|null $options     All options. See wp_admin_app_read_all_settings().
+	 *     @type array|null $directory   The plugins or themes that the user can install. See wp_admin_app_read_plugin_directory().
+	 *     @type array|null $tool        A screen with its own component, such as those of the Tools menu. See wp_admin_app_read_tool().
 	 *     @type string[]   $parts       The markup of plugins in a screen that the app draws, by name.
 	 *     @type string     $html        The content of a screen without a list, or what is next to the list.
 	 *     @type string     $htmlTitle   The title of what is next to the list.
@@ -211,7 +253,7 @@ class WP_Admin_App_Screen {
 		global $title;
 
 		$body = HTMLDocument::createFromString( "<!DOCTYPE html><meta charset=\"utf-8\"><body>$content", LIBXML_NOERROR )->body;
-		foreach ( array( ...self::get_children( $body ), ...$body->querySelectorAll( 'body > .wrap > *' ) ) as $element ) {
+		foreach ( array( ...self::get_children( $body ), ...$body->querySelectorAll( 'body > :is(.wrap, .health-check-header) > *, body > form > .wrap > *' ) ) as $element ) {
 			if ( $element->matches( self::NOTICES ) && ! $element->matches( '.inline' ) ) {
 				$this->notices .= self::take( $element );
 			}
@@ -245,24 +287,55 @@ class WP_Admin_App_Screen {
 			$element->remove();
 		}
 
-		$tabs = $this->read_tabs( $body );
-		// The header of the screens about privacy only has the title and the tabs.
-		$heading?->closest( '.privacy-settings-header' )?->remove();
-		$layout     = wp_get_admin_app_form_layout( $this->file );
-		$list       = wp_admin_app_read_list( $this->file, $body );
+		// Those of a site in the network admin.
+		$site_links = array();
+		foreach ( $body->querySelectorAll( '.wrap > .edit-site-actions a[href]' ) as $link ) {
+			$site_links[] = array(
+				'label' => self::get_text( $link ),
+				'url'   => $link->getAttribute( 'href' ),
+			);
+		}
+		$body->querySelector( '.wrap > .edit-site-actions' )?->remove();
+
+		$config = wp_admin_app_get_list_config( $this->path );
+		$media  = wp_admin_app_read_media( $this->file, $body );
+		$tabs   = $this->read_tabs( $body, isset( $config['views'] ) );
+		// The header of these screens only has the title and the tabs.
+		$heading?->closest( '.privacy-settings-header, .health-check-header' )?->remove();
+		$tool       = wp_admin_app_read_tool( $this->path, $body );
+		$layout     = wp_get_admin_app_form_layout( $this->path );
+		$list       = $media && 'library' !== $media['kind'] ? null : wp_admin_app_read_list( $this->path, $body );
 		$side       = '';
 		$side_title = '';
 		$dashboard  = null;
 		$parts      = array();
-		if ( $list && $list['html'] ) {
+		$intro      = $layout['description'] ?? $config['description'] ?? wp_admin_app_read_introduction( $body );
+		$request    = 'authorize-application.php' === $this->file ? wp_admin_app_read_authorization( $body ) : null;
+		$options    = in_array( $this->path, array( 'options.php', 'network/site-settings.php' ), true ) ? wp_admin_app_read_all_settings( $body ) : null;
+		$directory  = 'plugin-install.php' === $this->file ? wp_admin_app_read_plugin_directory( $body ) : null;
+		if ( $directory ) {
+			$parts = array_filter( array( 'intro' => $directory['intro'] ) );
+			$side  = $body->innerHTML;
+			$links = array_values( array_filter( $links, static fn( $link ) => ! str_contains( (string) $link['url'], 'tab=upload' ) ) );
+			unset( $directory['intro'] );
+		} elseif ( $request ) {
+			$parts = $request['parts'];
+			unset( $request['parts'] );
+		} elseif ( $options ) {
+			$parts = $options['parts'];
+			unset( $options['parts'] );
+		} elseif ( $list && $list['html'] ) {
 			$side = $list['html'];
 			unset( $list['html'] );
 			$list['isKept'] = true;
+		} elseif ( $tool ) {
+			$parts = $tool['parts'];
+			unset( $tool['parts'] );
 		} elseif ( $this->dashboard ) {
 			$welcome_panel = $body->querySelector( '#welcome-panel' );
 			$dashboard     = $this->dashboard->get_data( $welcome_panel );
 			$parts         = $this->dashboard->get_parts( $welcome_panel );
-		} elseif ( 'themes.php' === $this->file ) {
+		} elseif ( 'themes.php' === $this->path ) {
 			foreach ( iterator_to_array( $body->querySelectorAll( self::THEME_PARTS ) ) as $element ) {
 				$element->remove();
 			}
@@ -276,6 +349,10 @@ class WP_Admin_App_Screen {
 				$form->remove();
 			}
 			$side = implode( '', array_map( array( __CLASS__, 'take' ), $form_parts ) );
+			if ( isset( $config['side'] ) ) {
+				$side_title = $config['sideTitle'];
+				$side       = '<div class="admin-app__section-fields">' . implode( '', array_map( array( __CLASS__, 'take' ), iterator_to_array( $body->querySelectorAll( $config['side'] ) ) ) ) . '</div>';
+			}
 		} else {
 			foreach ( iterator_to_array( $body->querySelectorAll( 'form' ) ) as $form ) {
 				wp_admin_app_arrange_form( $form, $layout );
@@ -286,42 +363,51 @@ class WP_Admin_App_Screen {
 			$side = $body->innerHTML;
 		}
 
-		$themes     = 'themes.php' === $this->file ? wp_admin_app_get_themes() : null;
+		$themes     = 'themes.php' === $this->path ? wp_admin_app_get_themes() : null;
+		$action     = $list || $themes ? array_shift( $links ) : null;
+		$links      = array( ...$links, ...$site_links );
 		$url        = remove_query_arg( wp_removable_query_args() );
 		$this->data = array(
 			'file'              => $this->file,
-			'kind'              => $themes || ( $dashboard && ! $parts ) || ( $list && empty( $list['isKept'] ) ) ? 'list' : ( $layout ? 'form' : 'page' ),
+			'kind'              => $tool['kind'] ?? ( $themes || $options || $directory || ( ( $dashboard || $request || $tool ) && ! $parts ) || ( $list && empty( $list['isKept'] ) ) ? 'list' : ( $layout || $media ? 'form' : 'page' ) ),
 			'title'             => '' !== $name ? $name : html_entity_decode( wp_strip_all_tags( (string) $title ), ENT_QUOTES, 'UTF-8' ),
-			'classicUrl'        => add_query_arg( 'admin_screen', 'classic', $url ),
+			'classicUrl'        => add_query_arg( 'edit.php' === $this->file ? 'posts_list' : 'admin_screen', 'classic', $url ),
 			'classicLabel'      => __( 'Switch to the classic screen' ),
-			'primaryAction'     => $list || $themes ? array_shift( $links ) : null,
+			// The library has a button that uploads files right there.
+			'primaryAction'     => $media ? null : $action,
 			'links'             => $links,
 			'tabs'              => $tabs,
 			'args'              => wp_admin_app_get_args(),
-			'description'       => empty( $layout['description'] ) ? null : array(
-				'text' => $layout['description'],
+			'description'       => $tool['description'] ?? ( ! $intro ? null : array(
+				'text' => $intro,
 				'link' => $layout['link'] ?? null,
-			),
+			) ),
 			'list'              => $list,
 			'themes'            => $themes,
+			'media'             => $media,
 			'dashboard'         => $dashboard,
+			'request'           => $request,
+			'options'           => $options,
+			'directory'         => $directory,
+			'tool'              => $tool,
 			'parts'             => $parts ? (object) $parts : null,
 			'html'              => $side,
 			'htmlTitle'         => $side_title,
 			// The app has controls for the columns and the number of rows.
-			'hasScreenSettings' => ( ! $list && ! $themes && ! $dashboard ) || has_filter( 'screen_settings' ),
+			'hasScreenSettings' => ( ! $list && ! $themes && ! $dashboard && ! $tool && ( ! $media || ! empty( $media['hasMore'] ) ) ) || has_filter( 'screen_settings' ),
 		) + wp_admin_app_get_screen();
 	}
 
 	/**
 	 * Reads the views of a list, or the tabs of a screen.
 	 *
-	 * @param Element $body The content of the screen.
+	 * @param Element $body      The content of the screen.
+	 * @param bool    $is_filter Whether the views of the list are a filter, next to the tabs.
 	 * @return array[] The `label` and `href` of each, its `count` of items if it has one, and whether it `isCurrent`.
 	 */
-	private function read_tabs( $body ) {
+	private function read_tabs( $body, $is_filter ) {
 		// Not those in a widget of the dashboard, such as the ones for its comments.
-		$selector = ':is(.subsubsub, nav:is(.nav-tab-wrapper, [class*="-tabs-wrapper"])):not(.postbox *)';
+		$selector = ':is(' . ( $is_filter ? '' : '.subsubsub, ' ) . 'nav:is(.nav-tab-wrapper, [class*="-tabs-wrapper"])):not(.postbox *)';
 		// The script of the plugin directory looks for its tabs, so these stay, and are hidden.
 		$directory = $body->querySelector( '.wp-filter .filter-links:has(a[href*="tab="])' );
 		$elements  = $directory ? array( $directory ) : iterator_to_array( $body->querySelectorAll( $selector ) );

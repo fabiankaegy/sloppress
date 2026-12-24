@@ -34,6 +34,17 @@ declare global {
 			/** Calls the listeners that wait for the page to load. */
 			start: () => void;
 		};
+		/** From `wp_print_command_palette_loader()` in core. The palette comes after the page. */
+		wpCommandPalette?: {
+			/** Resolves when the palette is there. */
+			ready: Promise< void >;
+			/** Its scripts that run now. */
+			loading?: Promise< void >;
+			/** The scripts of the screen that run now. Those of the palette wait for them. */
+			screenScripts?: Promise< void >;
+			/** Runs its scripts that the page does not have, if it has started. */
+			update: () => void;
+		};
 	}
 }
 
@@ -42,7 +53,8 @@ export const GLOBALS_SCRIPT =
 	/^\s*Object\.assign\(\s*window,\s*(\{.*"pagenow".*\})\s*\);/;
 
 /** The scripts that only matter to a page load, or that the app handles. */
-const HANDLED_ID = /^(utils-js-extra|wp-react-.*|wp-admin-app-.*)$/;
+const HANDLED_ID =
+	/^(utils-js-extra|wp-core-commands-js-after|wp-react-.*|wp-admin-app-.*)$/;
 
 /**
  * The same for those without an ID: the one that keeps early clicks for React, the one
@@ -204,6 +216,15 @@ export function rememberScripts( screen: ScriptScreen ) {
 }
 
 /**
+ * Returns how many screens are missing to know which scripts all of them have, and the files
+ * that are known already.
+ */
+export function getMissingScreens() {
+	const files = getKnownFiles().map( ( [ file ] ) => file );
+	return { count: Math.max( 0, MIN_FILES - files.length ), files };
+}
+
+/**
  * Checks whether a script works with the markup of its screen, so that it has to run
  * each time the screen opens. A script that all screens have does not.
  *
@@ -355,13 +376,24 @@ export function rememberPageScripts( { before, after }: ScreenScripts ) {
  * @param screen   The screen, which the page shows by now.
  * @param isActual Tells whether the page still shows it.
  */
-export async function runScripts(
+export function runScripts( screen: ScriptScreen, isActual: () => boolean ) {
+	const palette = window.wpCommandPalette;
+	const running = runScreenScripts( screen, isActual, palette?.loading );
+	if ( palette ) {
+		// Both can have the same script, and it must only run once.
+		palette.screenScripts = running;
+	}
+	return running;
+}
+
+async function runScreenScripts(
 	screen: ScriptScreen,
-	isActual: () => boolean
+	isActual: () => boolean,
+	previous?: Promise< void >
 ) {
 	const { scripts } = screen;
 	// The router changes the URL right after it shows the screen.
-	await undefined;
+	await previous;
 	// For `common.js`, which all screens have.
 	( window as any ).jQuery?.( document ).trigger( 'wp-admin-app-screen' );
 

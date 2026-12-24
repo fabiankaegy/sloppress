@@ -1,4 +1,5 @@
 import { default as useCommandContext } from './hooks/use-command-context';
+import { getRecents, rememberRecent } from './utils/recents';
 import { lock } from './lock-unlock';
 
 /**
@@ -7,4 +8,6 @@ import { lock } from './lock-unlock';
 export const privateApis = {};
 lock( privateApis, {
 	useCommandContext,
+	getRecents,
+	rememberRecent,
 } );
