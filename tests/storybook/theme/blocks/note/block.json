@@ -5,7 +5,7 @@
 	"title": "Note",
 	"description": "A title, and any blocks.",
 	"attributes": {
-		"title": { "type": "string" },
+		"title": { "type": "string", "source": "html", "selector": "h2" },
 		"image": { "type": "object" },
 		"size": { "type": "string", "enum": [ "small", "large" ], "default": "small", "label": "Size" },
 		"isMoved": { "type": "boolean", "default": false, "label": "Moved in the editor" },
@@ -13,5 +13,7 @@
 	},
 	"supports": { "align": [ "wide" ], "color": { "background": true } },
 	"styles": [ { "name": "default", "label": "Default", "isDefault": true }, { "name": "quiet", "label": "Quiet" } ],
-	"component": "file:./view.jsx"
+	"editorScript": "file:./index.js",
+	"style": "file:./style.css",
+	"viewScript": "file:./view.js"
 }

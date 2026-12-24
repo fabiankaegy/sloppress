@@ -480,7 +480,7 @@ One command makes a block that works, and changes show up in the open editor. `t
 Whoever builds a theme or plugin has Storybook without setting it up, in any project and not only in this repository. `wp-storybook` shows all blocks, patterns, template parts and block styles, on the site and in the editor. `tools/slopfork/storybook/README.md` explains how to use it, and starts with a project that exists already.
 
 - **For projects first:** `tools/slopfork/storybook/` is a package that works alone, with a release of WordPress. So nothing in it may need the rest of the repository. In here, it uses the dependencies of `gutenberg/storybook`, so that there is only one version. It is not published: `private` in its `package.json` prevents that.
-- **Every kind of block:** Blocks with `render.php` or `save` count as much as those with React components. PHP cannot know what `save` returns, so a hidden editor writes that HTML.
+- **Every kind of block:** PHP renders blocks with `render.php` in a normal WordPress. PHP cannot know what `save` returns, so a hidden editor writes that HTML.
 - **Stories without writing them:** They come from attributes, options, slots, styles and the `example` of a block. A `*.stories.tsx` next to a component is for more.
 - **Real projects decide:** Public themes and plugins found most of its mistakes. When something does not work with one of them, fix the general cause, and add it to `tests/storybook/project/`. No code or name of a single one belongs here.
 - **It has to be the real thing:** PHP renders the site, and the editor is that of posts. Do not add a second way to render for Storybook, because then it no longer finds what is different.
@@ -492,7 +492,8 @@ Whoever builds a theme or plugin has Storybook without setting it up, in any pro
 - **Testing all stories:** `test.js` reads what Storybook, its check for accessibility, and the comparison say about each story. It does not use Storybook's addon for Vitest, because that only finds stories in files, and most of these are in none. Run it twice after a change, also with `WP_STORYBOOK_PHP=wasm`, because a slow PHP shows what does not wait for something: a result that is different each time is worse than none.
 - **Save as story:** `save.js` writes a story as a person would, with only what is not the default. It must never replace a story or change other code in the file.
 - **Dark mode:** Chromium does not pass a color scheme on to frames, so `preview/color-scheme.js` changes the conditions in the CSS. When all browsers do, `color-scheme` on the frame is enough.
-- **The demo has to pass:** CI runs `storybook:test` in `tests/react/demo`. When a story fails there, fix the demo or the cause, and do not skip it.
+- **It always says why nothing loads:** Storybook itself only shows that it is loading. `preview/loading.js` shows the error, and `cli.js` starts the server again when the files of this tool change, because an old server and new files do not work together.
+- **The demo has to pass:** CI tests all stories of `tools/slopfork/components-demo`. When a story fails there, fix the demo or the cause, and do not skip it.
 - **Review by link:** `static.js` opens each story once, and keeps what PHP answered. The copy needs no PHP, and works in any folder of a web server.
 - **Tests:** `npm run test:storybook`, in `tests/storybook/`. `project/` there is a project as most are.
 

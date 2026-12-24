@@ -36,10 +36,9 @@ function saveStory( project, { file, name, args } ) {
 	if ( ! exportName ) {
 		throw new Error( 'The name needs a letter or a number.' );
 	}
-	const component = project.getComponentFile( source );
 	const directory = path.dirname( source );
 	const isPattern = source.endsWith( '.php' );
-	const target = isWritten ? file : project.findStoriesFile( source ) ?? path.join( directory, `${ isPattern ? path.basename( source, '.php' ) : path.basename( directory ) }.stories.${ component.endsWith( '.tsx' ) ? 'tsx' : 'jsx' }` );
+	const target = isWritten ? file : project.findStoriesFile( source ) ?? path.join( directory, `${ isPattern ? path.basename( source, '.php' ) : path.basename( directory ) }.stories.jsx` );
 	const code = fs.existsSync( target ) ? fs.readFileSync( target, 'utf8' ) : null;
 	const written = code === null ? null : loadCsf( code, { fileName: target, makeTitle: () => meta.title } ).parse();
 	const names = [ ...stories.map( ( story ) => toExport( story.name ) ), ...Object.keys( written?._stories ?? {} ) ];
@@ -49,8 +48,7 @@ function saveStory( project, { file, name, args } ) {
 	const changed = Object.fromEntries( Object.entries( args ).filter( ( [ key, value ] ) => JSON.stringify( value ) !== JSON.stringify( meta.args[ key ] ) ) );
 	const title = name.trim() === exportName.replace( /([a-z0-9])([A-Z])/g, '$1 $2' ) ? '' : `\n\tname: ${ toCode( name.trim() ) },`;
 	const story = `export const ${ exportName } = {${ title }\n\targs: ${ toCode( changed ) },\n};\n`;
-	const imported = path.relative( directory, component ).split( path.sep ).join( '/' ).replace( /\.[jt]sx?$/, '' );
-	fs.writeFileSync( target, code === null ? `import component from './${ imported }';\n\nexport default { component };\n\n${ story }` : `${ code.trimEnd() }\n\n${ story }` );
+	fs.writeFileSync( target, code === null ? `import component from './${ path.basename( source ) }';\n\nexport default { component };\n\n${ story }` : `${ code.trimEnd() }\n\n${ story }` );
 	return { file: path.relative( project.root, target ), exportName };
 }
 

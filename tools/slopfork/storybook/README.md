@@ -35,11 +35,13 @@ Then add the commands to your `package.json`, so that everybody in the team has 
 
 **Is something missing?** `npx wp-storybook list` prints what it finds, and why something does not work.
 
+**No story loads?** The page says why. After an update of the package, Storybook starts again on its own.
+
 ## What has stories already
 
 | In your project | Stories |
 | --- | --- |
-| Blocks with `render.php`, with `edit` and `save`, or with a React component | The default, one for each `enum` value, `boolean`, block style and variation in `block.json`, too much content, and no content. Attributes are controls. |
+| Blocks with `render.php`, or with `edit` and `save` | The default, one for each `enum` value, `boolean`, block style and variation in `block.json`, too much content, and no content. Attributes are controls. |
 | Patterns in `patterns/` | One |
 | Synced patterns with options and slots | One for each option, for the fewest and the most items, with controls |
 | Blocks with a `parent` or `ancestor` | The same as other blocks, shown inside of that one, and listed below it |
@@ -108,7 +110,7 @@ Another version or ZIP file that you name in `wordpress` is only checked if its 
 
 The first menu in the toolbar switches between the site, the editor, and both.
 
-- **Site:** PHP renders a real page with the styles, fonts and layout of the theme. Then React starts in the browser.
+- **Site:** PHP renders a real page with the styles, fonts and layout of the theme, and their scripts run.
 - **Editor:** This is the post editor. What you write there is also in the controls and on the site.
 
 The panel "Site and editor" says what looks different: the place and size of texts and images, where lines end, and how texts look. It names each cause once, and not what follows from it. Hints for missing content, such as "Upload", are no difference, and neither are the examples that the editor shows in every template, such as page numbers. If a component has its own, add the attribute `data-editor-hint` to that element.
@@ -124,16 +126,16 @@ The other menus change the style variation of the theme, the direction of the te
 
 ## Your own stories
 
-Write them in a file next to the component, in the usual format of Storybook. That is `blocks/card/card.stories.tsx` for a block, and `patterns/hero.stories.tsx` for a pattern, which imports `./hero.php`. For a block without a React component, import its `block.json` as the `component`.
+Write them in a file next to the component, in the usual format of Storybook. That is `blocks/card/card.stories.tsx` for a block, and `patterns/hero.stories.tsx` for a pattern, which imports `./hero.php`. For a block, import its `block.json` as the `component`.
 
 ```tsx
 import { expect } from 'storybook/test';
 import { Block, type Meta, type Story } from '@sloppress/storybook';
-import Card from './view';
+import card from './block.json';
 
-export default { component: Card, args: { title: 'Goats' } } satisfies Meta< typeof Card >;
+export default { component: card, args: { title: 'Goats' } } satisfies Meta;
 
-export const Nested: Story< typeof Card > = {
+export const Nested: Story = {
 	render: () => (
 		<Block name="goats/card" title="Outside">
 			<Block name="core/paragraph" content="Text" />
@@ -147,7 +149,7 @@ export const Nested: Story< typeof Card > = {
 
 - **The default export is also for the stories that are there already.** So better examples in its `args` are in all of them.
 - **`args`** are the attributes of the block. What you leave out has the example.
-- **`render`** can only have blocks, because WordPress renders them. `<Block>` is any block, with its attributes as props. In JavaScript, `<Card title="Outside">` works, too.
+- **`render`** can only have blocks, because WordPress renders them. `<Block>` is any block, with its attributes as props.
 - **`play`** and the panel "Accessibility" look at the page of the site.
 
 If a difference between the site and the editor is right, say why. It does not count then:
@@ -192,9 +194,7 @@ New plugins have an `AGENTS.md` that says so. While Storybook runs, `/manifests/
 
 ## In the repository of WordPress
 
-`npm run create:react-block` adds the commands to a new plugin, and there is nothing to install. Anywhere else in the repository, the command is `node tools/slopfork/storybook/cli.js`. It uses the WordPress in `src/`.
-
-Blocks with React components that PHP renders also work in other projects, with the package `@sloppress/react`. Only the WordPress of this repository can render them, so `wordpress` has to name a ZIP file of it.
+There is nothing to install here. The command is `node tools/slopfork/storybook/cli.js`, in the folder of a theme or plugin. It uses the WordPress in `src/`.
 
 ## How it works
 

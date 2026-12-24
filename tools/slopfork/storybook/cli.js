@@ -27,12 +27,60 @@ if ( fs.existsSync( path.join( __dirname, '../../../gutenberg/storybook/package.
 	fs.symlinkSync( path.relative( __dirname, modules ), link );
 }
 
+/** Storybook itself. It must never be left behind. */
+let running;
+process.on( 'exit', () => running?.kill() );
+[ 'SIGINT', 'SIGTERM' ].forEach( ( signal ) => process.on( signal, () => process.exit( 0 ) ) );
+
 function start( args, { command: action = 'dev', ...options } ) {
 	const { bin } = require( 'storybook/package.json' );
 	const file = path.join( path.dirname( require.resolve( 'storybook/package.json' ) ), typeof bin === 'string' ? bin : bin.storybook );
-	const child = spawn( process.execPath, [ file, action, '-c', path.join( __dirname, 'config' ), '--disable-telemetry', ...args ], { cwd: __dirname, env: { ...process.env, WP_STORYBOOK_PROJECT: process.env.WP_STORYBOOK_PROJECT ?? process.cwd() }, ...options } );
-	[ 'SIGINT', 'SIGTERM' ].forEach( ( signal ) => process.on( signal, () => child.kill( signal ) ) );
-	return child;
+	running = spawn( process.execPath, [ file, action, '-c', path.join( __dirname, 'config' ), '--disable-telemetry', ...args ], { cwd: __dirname, env: { ...process.env, WP_STORYBOOK_PROJECT: process.env.WP_STORYBOOK_PROJECT ?? process.cwd() }, ...options } );
+	return running;
+}
+
+/** Lists the files of this tool. `node_modules` is a link to a very large folder, so this must not look into it. */
+const listFiles = ( directory ) =>
+	fs
+		.readdirSync( directory, { withFileTypes: true } )
+		.filter( ( { name } ) => name !== 'node_modules' )
+		.flatMap( ( entry ) => ( entry.isDirectory() ? listFiles( path.join( directory, entry.name ) ) : /\.(jsx?|mjs|css|json|php)$/.test( entry.name ) ? [ path.join( directory, entry.name ) ] : [] ) );
+
+/** What these files look like. It is something else after an update of the package, or when someone works on it. */
+function getOwnVersion() {
+	try {
+		return listFiles( __dirname ).map( ( file ) => `${ file }${ fs.statSync( file ).mtimeMs }` ).join();
+	} catch {
+		// npm is replacing them right now.
+		return null;
+	}
+}
+
+/**
+ * Runs Storybook until someone stops it. The browser loads the files of this tool again when they change, but the
+ * server keeps the old ones. Together, these do not work, and no story would load. So it starts again then.
+ */
+function serve( args ) {
+	const run = () => start( args, { stdio: 'inherit' } ).on( 'exit', ( code ) => ( isRestarting ? restart() : process.exit( code ?? 0 ) ) );
+	const restart = () => {
+		isRestarting = false;
+		run();
+	};
+	let isRestarting = false;
+	let version = getOwnVersion();
+	let last = version;
+	run();
+	setInterval( () => {
+		const current = getOwnVersion();
+		// Only when all files are there, and nothing has changed since the last time.
+		if ( current && current === last && current !== version && ! isRestarting ) {
+			console.log( 'The files of Storybook have changed, so it starts again.' );
+			version = current;
+			isRestarting = true;
+			running.kill();
+		}
+		last = current;
+	}, 1000 );
 }
 
 /** Starts Storybook on a free port, does something with it, and stops it. */
@@ -41,7 +89,6 @@ async function withStorybook( use ) {
 	const child = start( [ '-p', port, '--ci' ], { stdio: [ 'ignore', 'pipe', 'pipe' ] } );
 	let output = '';
 	[ child.stdout, child.stderr ].forEach( ( stream ) => stream.on( 'data', ( part ) => ( output += part ) ) );
-	process.on( 'exit', () => child.kill() );
 	const url = `http://localhost:${ port }`;
 	while ( ! ( await fetch( `${ url }/index.json` ).then( ( { ok } ) => ok, () => false ) ) ) {
 		if ( child.exitCode !== null ) {
@@ -107,5 +154,5 @@ if ( command === 'test' ) {
 	const args = command === 'dev' ? rest : process.argv.slice( 2 );
 	const hasPort = args.some( ( arg ) => /^(-p|--port)/.test( arg ) );
 	process.env.WP_STORYBOOK_START = '1';
-	start( [ ...( hasPort ? [] : [ '-p', '6006' ] ), ...args ], { stdio: 'inherit' } ).on( 'exit', ( code ) => process.exit( code ?? 0 ) );
+	serve( [ ...( hasPort ? [] : [ '-p', '6006' ] ), ...args ] );
 }

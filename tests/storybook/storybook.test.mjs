@@ -3,11 +3,11 @@
  *
  *     npm run test:storybook
  *
- * Needs the build of WordPress in `src/`, and PHP 8.4, or its command in `PHP`.
+ * Needs the build of WordPress in `src/`, and PHP, or its command in `PHP`.
  */
 
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -96,16 +96,54 @@ test( 'other websites cannot use the server, which is an administrator', async (
 } );
 
 test( 'a change to a file shows up on both sides', async () => {
-	const file = `${ theme }/blocks/note/view.jsx`;
+	const file = `${ theme }/blocks/note/index.js`;
 	const code = readFileSync( file, 'utf8' );
 	const { page, site, editor } = await open( 'note--default' );
 	try {
-		writeFileSync( file, code.replace( '{ children }', '{ children }<p>Just added</p>' ) );
+		writeFileSync( file, code.replace( "=> isNew && h( 'button', { type: 'button' }, 'Clicked 0 times' )", "=> h( 'p', {}, 'Just added' )" ) );
 		await Promise.all( [ site, editor ].map( ( frame ) => frame.getByText( 'Just added' ).waitFor() ) );
-		writeFileSync( file, code.replace( '{ children }', '{ children' ) );
-		await page.getByRole( 'alert' ).filter( { hasText: 'view.jsx' } ).waitFor();
+		writeFileSync( file, code.replace( 'const getEnd', 'const const' ) );
+		await page.getByRole( 'alert' ).filter( { hasText: 'The editor has no block storybook-test/note. Does its script run?' } ).waitFor();
 	} finally {
 		writeFileSync( file, code );
 	}
+	await page.close();
+} );
+
+test( 'a preview that cannot start says why, and not only that it is loading', async () => {
+	const page = await storybook.openStorybook( 'components-note--default', ( next ) => next.route( '**/config/preview.jsx*', ( route ) => route.fulfill( { contentType: 'text/javascript', body: 'throw new Error( "The catalog is empty" );' } ) ) );
+	const alert = page.getByRole( 'alert' ).filter( { hasText: 'Storybook cannot start: The catalog is empty' } );
+	await alert.waitFor();
+	// Storybook covers the frame of a story while it loads, so this looks at what is really on top.
+	const isOnTop = await alert.evaluate( ( element ) => {
+		const { left, top } = element.getBoundingClientRect();
+		return element.contains( document.elementFromPoint( left + 40, top + 40 ) );
+	} );
+	assert.ok( isOnTop );
+	await page.unroute( '**/config/preview.jsx*' );
+	await page.reload();
+	await page.frameLocator( '#storybook-preview-iframe' ).frameLocator( 'iframe[title="Site"][data-ready]' ).locator( 'h2' ).waitFor();
+	assert.equal( await alert.count(), 0 );
+	await page.close();
+} );
+
+test( 'stories load again after an update of Storybook, without doing anything', async () => {
+	const page = await storybook.openStorybook( 'components-note--default' );
+	const site = page.frameLocator( '#storybook-preview-iframe' ).frameLocator( 'iframe[title="Site"][data-ready]' );
+	await site.locator( 'h2' ).waitFor();
+	const now = new Date();
+	utimesSync( new URL( '../../tools/slopfork/storybook/stories.js', import.meta.url ), now, now );
+	const isUp = () => fetch( `${ storybook.url }/index.json` ).then( ( { ok } ) => ok, () => false );
+	const waitUntil = async ( expected ) => {
+		for ( let attempt = 0; ( await isUp() ) !== expected; attempt++ ) {
+			assert.ok( attempt < 600, `The server is not ${ expected ? 'back' : 'gone' }.` );
+			await new Promise( ( resolve ) => setTimeout( resolve, 50 ) );
+		}
+	};
+	await page.evaluate( () => ( document.querySelector( '#storybook-preview-iframe' ).contentWindow.isOld = true ) );
+	await waitUntil( false );
+	await waitUntil( true );
+	await page.waitForFunction( () => ! document.querySelector( '#storybook-preview-iframe' ).contentWindow.isOld );
+	await site.locator( 'h2' ).waitFor();
 	await page.close();
 } );

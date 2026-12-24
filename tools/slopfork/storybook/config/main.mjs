@@ -87,6 +87,7 @@ export default {
 	experimental_indexers: ( existing = [] ) => [ indexer, writtenIndexer, ...existing ],
 	addons: [ packageDir( '@storybook/addon-docs' ), packageDir( '@storybook/addon-a11y' ) ],
 	managerHead: ( head, { configType } ) => `${ head }<script>window.wordpressProject = ${ JSON.stringify( { title: project.title, isStatic: configType === 'PRODUCTION' } ) };</script>`,
+	previewHead: ( head ) => `${ head }<script>${ readFileSync( new URL( '../preview/loading.js', import.meta.url ), 'utf8' ) }</script>`,
 	typescript: { reactDocgen: false },
 	features: { backgrounds: false, componentsManifest: true, sidebarOnboardingChecklist: false },
 	// For agents. Storybook only knows components that a file with stories imports.
