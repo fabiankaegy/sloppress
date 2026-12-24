@@ -26,6 +26,7 @@ const { gzipSync } = require( 'zlib' );
 const { hoistActions } = require( './actions' );
 const { checkBlock, createTypes, findBlocks } = require( './blocks' );
 const { Compiler, compileFiles } = require( './compiler' );
+const { serverVersions } = require( './server-versions' );
 
 const rootDir = path.resolve( __dirname, '../../..' );
 const buildModules = path.join( rootDir, 'gutenberg/packages/wp-build/node_modules' );
@@ -467,7 +468,7 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 		const input = Object.fromEntries( [ ...clients ].map( ( [ file, { prefix } ] ) => [ prefix + path.basename( file ).replace( SOURCE, '' ), file ] ) );
 		const bundleClients = ( side, plugins, output ) => bundle( side, { input, preserveEntrySignatures: 'strict', plugins: [ ...plugins, wordpressPackages, boundaries( side ) ] }, { chunkFileNames: 'chunk-[hash].js', ...output } );
 		[ client, browser ] = await Promise.all( [
-			bundleClients( 'client', [ externalModules( isPhpModule ) ], { entryFileNames: '[name].js' } ),
+			bundleClients( 'client', [ externalModules( isPhpModule ), serverVersions ], { entryFileNames: '[name].js' } ),
 			bundleClients( 'browser', [ onlyOnServer, iconModules, externalModules( scriptOf ), globalVariables( utils ) ], { minify, entryFileNames: '[name]-[hash].js' } ),
 		] );
 	}
