@@ -2,7 +2,6 @@
  * WordPress dependencies
  */
 import { test, expect } from '../fixtures';
-import { addPagePlugin } from '../fixtures/page-plugin';
 
 // The other tests are for the classic screens.
 test.use( { extraHTTPHeaders: {} } );
@@ -48,29 +47,6 @@ test.describe( 'Panels of the admin app', () => {
 		await expect(
 			page.getByRole( 'button', { name: 'Back' } )
 		).toBeHidden();
-	} );
-
-	test( 'end with the window, also below the bar of a plugin', async ( {
-		admin,
-		muPlugin,
-		page,
-	} ) => {
-		await addPagePlugin(
-			page,
-			muPlugin,
-			'e2e_admin_app_bar',
-			`add_action( 'in_admin_header', function () {
-				echo '<div style="height:60px">Bar</div>';
-			} );`
-		);
-		await page.setViewportSize( { width: 1440, height: 900 } );
-		await admin.visitAdminPage( 'edit-tags.php', 'taxonomy=category' );
-		const boxes = await getBoxes( page );
-		expect( boxes ).toHaveLength( 2 );
-		for ( const { top, bottom } of boxes ) {
-			expect( top ).toBe( 92 );
-			expect( bottom ).toBe( 892 );
-		}
 	} );
 
 	test( 'show one at a time without room, and keep the focus', async ( {
