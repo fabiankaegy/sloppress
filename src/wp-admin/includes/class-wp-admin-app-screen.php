@@ -220,7 +220,7 @@ class WP_Admin_App_Screen {
 		}
 		$this->dashboard?->print_widget_heights();
 		// `common.js` moves the notices of plugins after this element.
-		echo '<div class="wrap"><hr class="wp-header-end">', $this->notices, '</div>', $rest, $forms; // phpcs:ignore WordPress.Security.EscapeOutput -- What the file printed, and React escapes.
+		echo '<div class="admin-app__classic-start"><hr class="wp-header-end">', $this->notices, '</div>', $rest, $forms; // phpcs:ignore WordPress.Security.EscapeOutput -- What the file printed, and React escapes.
 		$this->dashboard?->print_late_widgets();
 	}
 
