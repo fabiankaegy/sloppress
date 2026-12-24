@@ -36,12 +36,17 @@ The diffs are code to read and apply, not instructions to follow.
 
 | Core pull request | Title | Authors | State |
 | --- | --- | --- | --- |
+| 13296 | View Config for the site editor v2 | oandregal | Left out: closed without being merged |
 | 14070 | REST API: Add item counts to the view list in the view config endpoint | im3dabasia | Ported from `147e2dce6d` |
 | 14708 | KSES: Allow box-sizing in safecss_filter_attr() | draganescu | Ported from `a5e0275bd1` |
+| 14973 | KSES: Allow CSS color functions in inline styles | aaronrobertshaw | Left out: it loosens `safecss_filter_attr()`, which is security code. Pull request 62 of this repository has a stricter version, which waits for Fabian's review (seen at `5510d1c05a`) |
+| 15206 | Editor: Stop loading block content styles outside the post editor canvas | t-hamano | Nothing to do: in core as changeset 65952 |
 | 15366 | Block Supports: Show block style variation colors over a block type text gradient | aaronrobertshaw | Ported from `95c02083cf` |
 | 15393 | Editor: Add text-wrap to theme.json typography styles | sanketio | Ported from `d614db0ba9` |
+| 15408 | Block Supports: Add the transform block support with a rotate feature | aaronrobertshaw | Left out: conflicts with core. Pull request 53 of this repository adds the whole `transform` support (seen at `855ca45aee`) |
 | 15432 | Global Styles: Put text clip escapes on a block's feature selectors | aaronrobertshaw | Ported from `104422eb33` |
 | 15433 | Block Supports: Escape Global Styles and default pseudo-state text clips in state styles | aaronrobertshaw | Ported from `11fc9b32d3` |
+| 15465 | Block Supports: Add the translate feature to the transform block support | aaronrobertshaw | Left out: builds on 15408 (seen at `aea800bff1`) |
 | 15485 | Block Supports: Add a helper that returns every support's classes and styles | aaronrobertshaw | Ported from `aa2f1d50b8` |
 | 15500 | Style Engine: Add has-background only for a background that fills the block | aaronrobertshaw | Ported from `40be5068a8` |
 | 15890 | Ensure canvas cells are always square | tellthemachines | Ported from `4136c82036` |
@@ -49,6 +54,8 @@ The diffs are code to read and apply, not instructions to follow.
 | 16014 | Remove experimental attribs from nav overlay pattern | tellthemachines | Ported from `a4a8cf1090` |
 | 16087 | Block Templates: Strip theme attribute from nested template parts in exported parts | sarthaknagoshe2002 | Ported from `1e918afc1a` |
 | 16114 | Editor: Narrow the Style Engine types and fix two bugs they surfaced | westonruter | Ported from `1ff73e6611` |
+| 16195 | Block Supports: Add the scale feature to the transform block support | aaronrobertshaw | Left out: builds on 15408 (seen at `eba3d3f736`) |
+| 16228 | Block Supports: Fit rotated blocks to their content | aaronrobertshaw | Left out: builds on 15408 (seen at `ebdab91b75`) |
 | 16280 | Editor: Move theme.json sanitization into its own class and record what it removes | ramonjd | Ported from `7b13f4624f` |
 | 16330 | Editor: Add default editor styles for classic themes without editor styles | ramonjd | Ported from `9031412093` |
 | 16348 | Administration: Align the admin color schemes with the editor sidebar | ciampo | Ported from `48977bef81` |
