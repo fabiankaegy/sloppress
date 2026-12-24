@@ -707,7 +707,7 @@ The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays th
 
 - **Code editor:** It is `wp.codeEditor`, with the settings of WordPress and plugins. A text area is there until its scripts run, and for people who turned off the colors of the syntax. The code has its own state, because a file can be large. `wp-theme-plugin-editor`, the script of the classic screens, does not load.
 - **Saving** uses the ajax action `edit-theme-plugin-file`. An error of PHP moves the cursor to its line, and the change stays in the editor. The button waits until something is different from what the server has. The keys to save work too.
-- **Files** are a tree with the keys that people know from others. Folders are closed at first, apart from those with the current file.
+- **Files** are a tree with the keys that people know from others. Folders are closed at first, apart from those with the current file. The files of a plugin are sorted, because WordPress has them in the order of the disk.
 - `#template` and `#newcontent` still have their IDs, because plugins look for them.
 
 **When syncing:** When `theme-plugin-editor.js` changes, look at `file-panel.tsx` and `save-file.ts`.
