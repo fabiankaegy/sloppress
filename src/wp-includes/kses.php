@@ -4055,6 +4055,69 @@ function _wp_is_safe_transform_css( $css, $css_test_string ) {
 }
 
 /**
+ * Replaces the color functions in a CSS declaration with a color keyword.
+ *
+ * safecss_filter_attr() rejects every declaration with a parenthesis that is left
+ * after it removed the functions that it knows. This removes the color functions
+ * that the editor and the color palette of a theme can create, but only when all of
+ * the arguments match the grammar below. Anything else stays in the string, and so
+ * keeps its parenthesis: other functions, a missing parenthesis, comments, escapes,
+ * strings, and numbers that are longer than a color needs.
+ *
+ * The keyword, instead of nothing, makes sure that the text before and after the
+ * function cannot form a new function name.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $css_test_string The CSS declaration to test.
+ * @return string|null The declaration without its color functions, or null on a PCRE error.
+ */
+function _wp_replace_css_color_functions( $css_test_string ) {
+	$pattern = <<<'REGEX'
+~
+	(?(DEFINE)
+		(?<number>     -?+ (?: [0-9]{1,3}+ (?: \.[0-9]{1,20}+ )?+ | \.[0-9]{1,20}+ ) (?![0-9.]) )
+		(?<component>  (?&number) %?+ | none )
+		(?<hue>        (?&number) (?: deg | grad | rad | turn )?+ | none )
+		(?<comma>      \s*+ , \s*+ )
+		(?<alpha>      \s*+ / \s*+ (?&component) )
+
+		# With commas: rgba(0, 0, 0, 0.2). With spaces: rgb(0 0 0 / 20%).
+		(?<rgb>        rgba?+ \( \s*+ (?&component) (?:
+			(?: (?&comma) (?&component) ){2,3}+
+			| (?: \s++ (?&component) ){2}+ (?&alpha)?+
+		) \s*+ \) )
+		(?<hsl>        hsla?+ \( \s*+ (?&hue) (?:
+			(?: (?&comma) (?&component) ){2,3}+
+			| (?: \s++ (?&component) ){2}+ (?&alpha)?+
+		) \s*+ \) )
+
+		# These only exist with spaces.
+		(?<hwb>        hwb \( \s*+ (?&hue) (?: \s++ (?&component) ){2}+ (?&alpha)?+ \s*+ \) )
+		(?<lab>        (?:ok)?+lab \( \s*+ (?&component) (?: \s++ (?&component) ){2}+ (?&alpha)?+ \s*+ \) )
+		(?<lch>        (?:ok)?+lch \( \s*+ (?: (?&component) \s++ ){2}+ (?&hue) (?&alpha)?+ \s*+ \) )
+		(?<function>   (?&rgb) | (?&hsl) | (?&hwb) | (?&lab) | (?&lch) )
+
+		# color-mix(in srgb, currentColor 20%, transparent)
+		(?<hex>        \# (?: [0-9a-fA-F]{8} | [0-9a-fA-F]{6} | [0-9a-fA-F]{3,4} ) (?![\w-]) )
+		(?<keyword>    [a-zA-Z]{3,20}+ (?![\w(-]) )
+		(?<variable>   var\( \s*+ --[a-zA-Z0-9_-]{1,200}+ \s*+ \) )
+		(?<mix_color>  (?: (?&function) | (?&hex) | (?&variable) | (?&keyword) ) (?: \s++ (?&number) % )?+ )
+		(?<mix_space>  srgb(?:-linear)?+ | display-p3 | (?:ok)?+lab | xyz(?:-d50|-d65)?+
+			| (?: hsl | hwb | (?:ok)?+lch ) (?: \s++ (?: shorter | longer | increasing | decreasing ) \s++ hue )?+
+		)
+		(?<mix>        color-mix\( \s*+ in \s++ (?&mix_space) (?: (?&comma) (?&mix_color) ){2}+ \s*+ \) )
+	)
+
+	(?<![\w-]) (?: (?&function) | (?&mix) )
+~x
+REGEX;
+
+	return preg_replace( $pattern, 'transparent', $css_test_string );
+}
+
+/**
  * Filters an inline style attribute and removes disallowed rules.
  *
  * @since 2.8.1
@@ -4086,7 +4149,8 @@ function _wp_is_safe_transform_css( $css, $css_test_string ) {
  * @since 7.2.0 Added support for CSS anchor positioning properties and `text-shadow`.
  *              Added support for `background-clip`.
  *              Added support for `box-sizing`.
- * @since 7.3.0 Added support for `text-wrap`, `rotate`, `scale`, and `translate`.
+ * @since 7.3.0 Added support for `text-wrap`, `rotate`, `scale`, `translate`,
+ *              and color functions.
  *
  * @param string $css        A string of CSS rules, decoded from an HTML `style` attribute.
  * @param string $deprecated Not used.
@@ -4480,6 +4544,13 @@ function safecss_filter_attr( $css, $deprecated = '' ) {
 		}
 
 		if ( $found ) {
+			$css_test_string = _wp_replace_css_color_functions( $css_test_string );
+
+			// Bail if the color functions could not be checked.
+			if ( null === $css_test_string ) {
+				continue;
+			}
+
 			/*
 			 * Allow CSS functions like var(), calc(), etc. by removing them from the test string.
 			 * Nested functions and parentheses are also removed, so long as the parentheses are balanced.
