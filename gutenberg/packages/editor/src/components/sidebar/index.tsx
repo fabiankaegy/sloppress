@@ -37,7 +37,7 @@ function Sidebar( {
 } ) {
 	useAutoSwitchEditorSidebars();
 
-	const { tabName, keyboardShortcut, isRevisionsMode } = useSelect(
+	const { tabName, keyboardShortcut, isRevisionsMode, isLocked } = useSelect(
 		( select ) => {
 			const shortcut = select(
 				keyboardShortcutsStore
@@ -62,6 +62,7 @@ function Sidebar( {
 				isRevisionsMode: unlock(
 					select( editorStore )
 				).isRevisionsMode(),
+				isLocked: select( editorStore ).isPostContentLocked(),
 			};
 		},
 		[]
@@ -82,9 +83,9 @@ function Sidebar( {
 				<DataFormPostSummary onActionPerformed={ onActionPerformed } />
 				<PluginDocumentSettingPanel.Slot />
 				<TemplateContentPanel />
-				<TemplateActionsPanel />
+				{ ! isLocked && <TemplateActionsPanel /> }
 				<TemplatePartContentPanel />
-				<PostTransformPanel />
+				{ ! isLocked && <PostTransformPanel /> }
 				<PostTaxonomiesPanel />
 				<PatternOverridesPanel />
 				{ extraPanels }

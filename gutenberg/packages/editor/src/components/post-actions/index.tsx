@@ -9,12 +9,23 @@ import {
 	// eslint-disable-next-line @wordpress/use-recommended-components -- Intentional early adoption of the new Menu, pending WordPress/gutenberg#76135.
 	Menu,
 } from '@wordpress/ui';
+import { store as editorStore } from '../../store';
 import { unlock } from '../../lock-unlock';
 import { usePostActions } from './actions';
 import type { OnActionPerformed } from './types';
 
 type ActionItem = ReturnType< typeof usePostActions >[ number ];
 type ModalActionItem = Extract< ActionItem, { RenderModal: unknown } >;
+
+// The actions of core that change the post, which a locked post does not have.
+const EDIT_ACTIONS = [
+	'rename-post',
+	'order-pages',
+	'reset-post',
+	'move-to-trash',
+	'permanently-delete',
+	'delete-post',
+];
 
 export default function PostActions< Item = any >( {
 	postType,
@@ -28,7 +39,7 @@ export default function PostActions< Item = any >( {
 	const [ activeModalAction, setActiveModalAction ] =
 		useState< ModalActionItem | null >( null );
 
-	const { item, permissions } = useSelect(
+	const { item, permissions, isLocked } = useSelect(
 		( select ) => {
 			const { getEditedEntityRecord, getEntityRecordPermissions } =
 				unlock( select( coreStore ) );
@@ -39,6 +50,7 @@ export default function PostActions< Item = any >( {
 					postType!,
 					postId!
 				),
+				isLocked: select( editorStore ).isPostContentLocked(),
 			};
 		},
 		[ postId, postType ]
@@ -57,10 +69,12 @@ export default function PostActions< Item = any >( {
 	const actions = useMemo( () => {
 		return allActions.filter( ( action ) => {
 			return (
-				! action.isEligible || action.isEligible( itemWithPermissions )
+				! ( isLocked && EDIT_ACTIONS.includes( action.id ) ) &&
+				( ! action.isEligible ||
+					action.isEligible( itemWithPermissions ) )
 			);
 		} );
-	}, [ allActions, itemWithPermissions ] );
+	}, [ allActions, itemWithPermissions, isLocked ] );
 
 	return (
 		<>

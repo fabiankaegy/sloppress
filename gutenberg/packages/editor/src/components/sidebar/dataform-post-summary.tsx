@@ -197,26 +197,35 @@ export default function DataFormPostSummary( {
 }: {
 	onActionPerformed?: ( actionId: string, items: unknown[] ) => void;
 } ) {
-	const { postType, postId, isPostStatusRemoved, availableTemplates } =
-		useSelect( ( select ) => {
-			const {
-				getCurrentPostType,
-				getCurrentPostId,
-				isEditorPanelRemoved,
-				getEditorSettings,
-			} = select( editorStore );
-			const _availableTemplates = select(
-				coreDataStore
-			).getCurrentTheme()?.is_block_theme
-				? null
-				: ( getEditorSettings().availableTemplates ?? null );
-			return {
-				postType: getCurrentPostType(),
-				postId: getCurrentPostId(),
-				isPostStatusRemoved: isEditorPanelRemoved( 'post-status' ),
-				availableTemplates: _availableTemplates,
-			};
-		}, [] );
+	const {
+		postType,
+		postId,
+		isPostStatusRemoved,
+		availableTemplates,
+		isLocked,
+		hasFeaturedImage,
+	} = useSelect( ( select ) => {
+		const {
+			getCurrentPostType,
+			getCurrentPostId,
+			isEditorPanelRemoved,
+			getEditorSettings,
+			getEditedPostAttribute,
+			isPostContentLocked,
+		} = select( editorStore );
+		const _availableTemplates = select( coreDataStore ).getCurrentTheme()
+			?.is_block_theme
+			? null
+			: ( getEditorSettings().availableTemplates ?? null );
+		return {
+			postType: getCurrentPostType(),
+			postId: getCurrentPostId(),
+			isPostStatusRemoved: isEditorPanelRemoved( 'post-status' ),
+			availableTemplates: _availableTemplates,
+			isLocked: isPostContentLocked(),
+			hasFeaturedImage: !! getEditedPostAttribute( 'featured_media' ),
+		};
+	}, [] );
 	const { form: formConfig } = useViewConfig( {
 		kind: 'postType',
 		name: postType!,
@@ -363,6 +372,16 @@ export default function DataFormPostSummary( {
 				.concat(
 					revisionsField as Field< Record< string, any > >,
 					readingSettingsField as Field< Record< string, any > >
+				)
+				// An empty image has no view, so only its label would remain.
+				.filter(
+					( { id } ) =>
+						! isLocked ||
+						id !== 'featured_media' ||
+						hasFeaturedImage
+				)
+				.map( ( field ) =>
+					isLocked ? { ...field, readOnly: true } : field
 				),
 		[
 			_fields,
@@ -370,6 +389,8 @@ export default function DataFormPostSummary( {
 			availableTemplates,
 			fieldNamespaces,
 			postType,
+			isLocked,
+			hasFeaturedImage,
 		]
 	);
 
@@ -440,7 +461,11 @@ export default function DataFormPostSummary( {
 								)
 							}
 						</PluginPostStatusInfo.Slot>
-						<PostTrash onActionPerformed={ onActionPerformed } />
+						{ ! isLocked && (
+							<PostTrash
+								onActionPerformed={ onActionPerformed }
+							/>
+						) }
 					</>
 				) }
 			</Stack>

@@ -1055,7 +1055,7 @@ _Returns_
 
 ### isPostContentLocked
 
-Returns whether the title and the blocks are locked, see `lockPostContent()`.
+Returns whether the content of the post is locked, see `lockPostContent()`.
 
 _Parameters_
 
@@ -1330,17 +1330,21 @@ _Returns_
 
 ### lockPostContent
 
-Action that locks the title and the blocks, for example while somebody reviews the post. People can still select blocks and read the post.
+Action that locks the content of the post, for example during a review: the title, the blocks, and the settings of the post. People can still read it and select blocks, and the controls of plugins keep working.
 
-It only changes the interface. It does not lock saving, or other fields like the status. Several locks can be active at once.
+It only changes the interface, and does not lock saving or publishing. See `lockPostSaving()` for that. Several locks can be active at once.
 
 _Usage_
 
-    wp.data.dispatch( 'core/editor' ).lockPostContent( 'my-plugin/review' );
+    wp.data.dispatch( 'core/editor' ).lockPostContent(
+    	'my-plugin/review',
+    	__( 'Alex is reviewing this post. To edit it, ask Alex to end the review.' )
+    );
 
 _Parameters_
 
 - _lockName_ `string`: The lock name.
+- _message_ `string`: One sentence that tells people why they can't edit, and who can unlock the post. The editor shows it above the canvas.
 
 _Returns_
 
@@ -1755,7 +1759,7 @@ _Returns_
 
 ### unlockPostContent
 
-Action that unlocks the title and the blocks.
+Action that unlocks the content of the post.
 
 _Usage_
 

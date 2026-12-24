@@ -197,6 +197,10 @@ export default function useClipboardHandler() {
 			event: WritingFlowClipboardEvent,
 			selectedBlockClientIds: string[]
 		): PasteResult {
+			if ( getSettings().isPreviewMode ) {
+				return { type: 'none' };
+			}
+
 			const [ clientId ] = selectedBlockClientIds;
 			const isMultiSelection = hasMultiSelection();
 			const isEntireBlockSelected =

@@ -1178,7 +1178,7 @@ export function isPostAutosavingLocked( state: EditorState ): boolean {
 }
 
 /**
- * Returns whether the title and the blocks are locked, see `lockPostContent()`.
+ * Returns whether the content of the post is locked, see `lockPostContent()`.
  *
  * @param state Global application state.
  *

@@ -1707,7 +1707,18 @@ describe( 'Editor actions', () => {
 			expect( hasEditorUndo() ).toBe( false );
 			expect( getTitle() ).toBe( 'New' );
 
+			const { getPostContentLockMessage } = unlock(
+				registry.select( editorStore )
+			);
+			expect( getPostContentLockMessage() ).toMatch( 'locked' );
+			lockPostContent( 'c', 'Alex is reviewing this post.' );
+			expect( getPostContentLockMessage() ).toBe(
+				'Alex is reviewing this post.'
+			);
+			unlockPostContent( 'c' );
+
 			unlockPostContent( 'b' );
+			expect( getPostContentLockMessage() ).toBeUndefined();
 			registry.dispatch( editorStore ).undo();
 			expect( isPostContentLocked() ).toBe( false );
 			expect( getTitle() ).toBe( 'Old' );

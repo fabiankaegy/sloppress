@@ -27,7 +27,10 @@ wp.plugins.registerPlugin( 'review-lock', {
 				icon: createElement( wp.primitives.SVG, { viewBox: '0 0 24 24' }, createElement( wp.primitives.Path, { d: 'M17 10h-1.2V7a3.8 3.8 0 0 0-7.6 0v3H7a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-7a1 1 0 0 0-1-1ZM9.7 7a2.3 2.3 0 0 1 4.6 0v3H9.7Z' } ) ),
 				label: 'Review',
 				isPressed: isLocked,
-				onChange: ( isOn ) => ( isOn ? lockPostContent : unlockPostContent )( 'review-lock' ),
+				onChange: ( isOn ) =>
+					isOn
+						? lockPostContent( 'review-lock', 'The content is in review, so you cannot edit it until you turn off Review.' )
+						: unlockPostContent( 'review-lock' ),
 			} ),
 			isLocked && createElement( PluginDocumentBadge, { intent: 'informational' }, 'In review' ),
 			isLocked && createElement( PluginPublishAction, { onClick: () => setMarked( [ ...marked, selected ] ) }, 'Mark block' ),

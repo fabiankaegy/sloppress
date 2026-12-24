@@ -1,5 +1,6 @@
 import { store as blockEditorStore } from '@wordpress/block-editor';
 import { createSelector, createRegistrySelector } from '@wordpress/data';
+import { __ } from '@wordpress/i18n';
 import {
 	layout,
 	symbol,
@@ -727,3 +728,22 @@ export const isCollaborationEnabledForCurrentPost = createRegistrySelector(
 		);
 	}
 );
+
+/**
+ * Returns why the content of the post is locked, see `lockPostContent()`.
+ *
+ * @param state Global application state.
+ * @return The message of the first lock, or nothing without a lock.
+ */
+export function getPostContentLockMessage(
+	state: EditorState
+): string | undefined {
+	const messages = Object.values( state.postContentLock );
+	if ( ! messages.length ) {
+		return undefined;
+	}
+	return (
+		messages.find( Boolean ) ??
+		__( 'This content is locked. You can read it, but not change it.' )
+	);
+}

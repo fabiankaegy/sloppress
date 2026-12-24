@@ -114,7 +114,6 @@ const getEditorCommandLoader = () =>
 				getEditedPostAttribute,
 				isCurrentPostPublished,
 			} = select( editorStore );
-			const { getSettings } = select( blockEditorStore );
 			const { getPostType } = select( coreStore );
 			const postType = getPostType( getCurrentPostType()! );
 
@@ -124,7 +123,7 @@ const getEditorCommandLoader = () =>
 				showBlockBreadcrumbs: get( 'core', 'showBlockBreadcrumbs' ),
 				isDistractionFree: get( 'core', 'distractionFree' ),
 				isFocusMode: get( 'core', 'focusMode' ),
-				isPreviewMode: getSettings().isPreviewMode,
+				isPreviewMode: getEditorSettings().isPreviewMode,
 				isViewable: postType?.viewable ?? false,
 				isPublished: isCurrentPostPublished(),
 				viewLink: getEditedPostAttribute( 'link' ) as string,
@@ -462,16 +461,18 @@ const getPatternEditingContextualCommands = (): CommandLoaderHook =>
 
 const getEditedEntityContextualCommands = () =>
 	function useEditedEntityContextualCommands() {
-		const { postType } = useSelect( ( select ) => {
-			const { getCurrentPostType } = select( editorStore );
+		const { postType, isLocked } = useSelect( ( select ) => {
+			const { getCurrentPostType, isPostContentLocked } =
+				select( editorStore );
 			return {
 				postType: getCurrentPostType(),
+				isLocked: isPostContentLocked(),
 			};
 		}, [] );
 		const { openModal } = useDispatch( interfaceStore );
 		const commands: CommandConfig[] = [];
 
-		if ( postType === PATTERN_POST_TYPE ) {
+		if ( postType === PATTERN_POST_TYPE && ! isLocked ) {
 			commands.push( {
 				name: 'core/rename-pattern',
 				label: __( 'Rename pattern' ),
@@ -482,6 +483,9 @@ const getEditedEntityContextualCommands = () =>
 					close();
 				},
 			} );
+		}
+
+		if ( postType === PATTERN_POST_TYPE ) {
 			commands.push( {
 				name: 'core/duplicate-pattern',
 				label: __( 'Duplicate pattern' ),
