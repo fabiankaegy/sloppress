@@ -43,6 +43,7 @@ The diffs are code to read and apply, not instructions to follow.
 | 15890 | Ensure canvas cells are always square | tellthemachines | Ported from `4136c82036` |
 | 15961 | Ensure grid column/row start values can be reset per viewport | tellthemachines | Ported from `a91d4bbcdb` |
 | 16014 | Remove experimental attribs from nav overlay pattern | tellthemachines | Ported from `a4a8cf1090` |
+| 16087 | Block Templates: Strip theme attribute from nested template parts in exported parts | sarthaknagoshe2002 | Ported from `1e918afc1a` |
 | 16330 | Editor: Add default editor styles for classic themes without editor styles | ramonjd | Ported from `9031412093` |
 | 16348 | Administration: Align the admin color schemes with the editor sidebar | ciampo | Ported from `48977bef81` |
 | 16604 | Editor: Include Font Library fonts in the theme export | mikachan | Ported from `4ab948ec29` |
