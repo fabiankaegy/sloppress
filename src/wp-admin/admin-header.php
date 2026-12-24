@@ -315,6 +315,7 @@ if ( current_user_can( 'customize' ) ) {
 <div id="wpwrap">
 <?php
 require ABSPATH . 'wp-admin/menu-header.php';
+wp_print_admin_section();
 // The menu can show while WordPress makes the rest of the page.
 wp_script_modules()->show_page_until_first_module();
 ?>
