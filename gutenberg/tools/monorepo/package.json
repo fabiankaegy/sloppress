@@ -39,6 +39,7 @@
 	},
 	"scripts": {
 		"list-experimental-apis": "node scripts/list-experimental-apis.mts",
+		"wpds:admin-color-schemes": "node wpds/generate-admin-color-schemes.mts && prettier --write ../../packages/theme/src/color-ramps/lib/admin-color-schemes.ts",
 		"wpds:admin-scheme-tokens": "node wpds/generate-admin-scheme-tokens.mjs"
 	}
 }

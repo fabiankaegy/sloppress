@@ -4,7 +4,7 @@ import { Modal, Button as WCButton } from '@wordpress/components';
 import type { Action } from '@wordpress/dataviews';
 import { useEffect, useMemo, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
-import { download, plus, trash } from '@wordpress/icons';
+import { download, trash } from '@wordpress/icons';
 import {
 	invalidateScreens,
 	RequestError,
@@ -18,7 +18,8 @@ import {
 	Text,
 } from '@wordpress/ui';
 import { ActionDialog } from '../action-dialog';
-import { ListFrame } from '../list-screen';
+import { runListAction, useListActions } from '../list-actions';
+import { getFields, ListContent, useChangedList } from '../list-screen';
 import type { Row } from '../types';
 import { runTask, type Outcome, type Task } from './request-data';
 import type { PrivacyRequests, ToolProps } from './types';
@@ -129,7 +130,10 @@ function AddRequest( {
 	onClose,
 }: {
 	tool: PrivacyRequests;
-	onSubmit: ( person: string, needsConfirmation: boolean ) => Promise< void >;
+	onSubmit: (
+		person: string,
+		needsConfirmation: boolean
+	) => Promise< boolean >;
 	onClose: () => void;
 } ) {
 	const [ person, setPerson ] = useState( '' );
@@ -183,6 +187,7 @@ export function RequestsScreen( {
 	const { submit } = admin;
 	const list = screen.list!;
 	const [ isAdding, setIsAdding ] = useState( false );
+	const changedList = useChangedList( screen, list, submit );
 	const { running, results, run, removeResult } = useTasks(
 		() => void submit( ( send ) => send( window.location.href ) )
 	);
@@ -228,11 +233,11 @@ export function RequestsScreen( {
 			'request-completed': [
 				__( 'Remove request' ),
 				() =>
-					void post( [
-						...list.form!.fields,
-						[ 'action', 'delete' ],
-						[ list.form!.name, item.id ],
-					] ),
+					void runListAction(
+						changedList,
+						list.actions.find( ( { id } ) => id === 'delete' )!,
+						[ item ]
+					),
 			],
 		};
 		const step = steps[ item.request!.status ];
@@ -255,7 +260,18 @@ export function RequestsScreen( {
 		);
 	};
 
-	const actions = useMemo( (): Action< Row >[] => {
+	const fields = useMemo( () => getFields( list ), [ list ] ).map(
+		( field ) =>
+			field.id === 'next_steps'
+				? {
+						...field,
+						render: ( { item }: { item: Row } ) =>
+							renderNextSteps( item ),
+					}
+				: field
+	);
+
+	const ownActions = useMemo( (): Action< Row >[] => {
 		if ( ! tool.isErase ) {
 			return [
 				{
@@ -298,15 +314,28 @@ export function RequestsScreen( {
 		];
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- `run` only uses functions that stay the same.
 	}, [ tool.isErase, running ] );
+	const listActions = useListActions( changedList );
+	const actions = useMemo(
+		() => [ ...ownActions, ...listActions ],
+		[ ownActions, listActions ]
+	);
 
 	return (
 		<>
-			<ListFrame
+			<ListContent
 				admin={ admin }
-				screen={ screen }
-				list={ list }
-				renderers={ { next_steps: renderNextSteps } }
+				changedList={ changedList }
 				actions={ actions }
+				fields={ fields }
+				headerActions={ [
+					{
+						id: 'add',
+						label: __( 'Add request' ),
+						isPrimary: true,
+						variant: 'primary',
+						onClick: () => setIsAdding( true ),
+					},
+				] }
 				empty={
 					// Not when a search or a view has none.
 					list.args.s || list.args[ 'filter-status' ] ? undefined : (
@@ -326,39 +355,30 @@ export function RequestsScreen( {
 						</EmptyState.Root>
 					)
 				}
-				menu={
-					<WCButton
-						variant="primary"
-						size="compact"
-						icon={ plus }
-						onClick={ () => setIsAdding( true ) }
-					>
-						{ __( 'Add request' ) }
-					</WCButton>
+				before={
+					<Notice.List className="admin-app__request-results">
+						{ results.map(
+							( { id, person, intent, message, details } ) => (
+								<Notice.Root key={ id } intent={ intent }>
+									<Notice.Title>{ person }</Notice.Title>
+									<Notice.Description>
+										{ message }
+										{ details.map( ( detail, index ) => (
+											<span key={ index }>
+												<br />
+												{ detail }
+											</span>
+										) ) }
+									</Notice.Description>
+									<Notice.CloseIconButton
+										onClick={ () => removeResult( id ) }
+									/>
+								</Notice.Root>
+							)
+						) }
+					</Notice.List>
 				}
-			>
-				<Notice.List className="admin-app__request-results">
-					{ results.map(
-						( { id, person, intent, message, details } ) => (
-							<Notice.Root key={ id } intent={ intent }>
-								<Notice.Title>{ person }</Notice.Title>
-								<Notice.Description>
-									{ message }
-									{ details.map( ( detail, index ) => (
-										<span key={ index }>
-											<br />
-											{ detail }
-										</span>
-									) ) }
-								</Notice.Description>
-								<Notice.CloseIconButton
-									onClick={ () => removeResult( id ) }
-								/>
-							</Notice.Root>
-						)
-					) }
-				</Notice.List>
-			</ListFrame>
+			/>
 			{ isAdding && (
 				<AddRequest
 					tool={ tool }

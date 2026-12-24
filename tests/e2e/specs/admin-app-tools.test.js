@@ -65,7 +65,7 @@ const markPage = async ( page ) => {
 		);
 };
 
-const addRequest = async ( page, email, needsConfirmation = false ) => {
+const sendRequest = async ( page, email, needsConfirmation = false ) => {
 	await page.getByRole( 'button', { name: 'Add request' } ).click();
 	const dialog = page.getByRole( 'dialog' );
 	await dialog.getByLabel( 'Username or email address' ).fill( email );
@@ -75,8 +75,11 @@ const addRequest = async ( page, email, needsConfirmation = false ) => {
 			.click();
 	}
 	await dialog.getByRole( 'button', { name: 'Send request' } ).click();
-	await expect( dialog ).toBeHidden();
+	return dialog;
 };
+
+const addRequest = async ( ...args ) =>
+	expect( await sendRequest( ...args ) ).toBeHidden();
 
 test.use( { extraHTTPHeaders: {} } );
 
@@ -562,8 +565,13 @@ test.describe( 'Tools in the admin app', () => {
 					?.replace( /_wpnonce=\w+/, '_wpnonce=old' ),
 			} )
 		);
-		await addRequest( page, email );
+		const dialog = await sendRequest( page, 'someone@example.org' );
 		await expect( snackbar( page, 'expired' ) ).toBeVisible();
+		// What someone typed is still there.
+		await expect(
+			dialog.getByLabel( 'Username or email address' )
+		).toHaveValue( 'someone@example.org' );
+		await dialog.getByRole( 'button', { name: 'Cancel' } ).click();
 		await expect( row( page, email ) ).toBeVisible();
 	} );
 

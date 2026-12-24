@@ -3,16 +3,14 @@
 import { Button as WCButton, Modal } from '@wordpress/components';
 import { RecordForm, useRecordForm } from '@wordpress/dataviews';
 import type { Field } from '@wordpress/dataviews';
-import {
-	useContext,
-	useMemo,
-	useState,
-	useTransition,
-} from '@wordpress/element';
-import { __, _n, sprintf } from '@wordpress/i18n';
-import { invalidateScreens } from '@wordpress/routes-admin-app';
+import { useContext, useEffect, useMemo, useState } from '@wordpress/element';
+import { __, sprintf } from '@wordpress/i18n';
 import { Notice, Stack } from '@wordpress/ui';
-import { QuickEditContext } from './quick-edit-context';
+import {
+	QuickEditContext,
+	type Changes,
+	type QuickEditProblem,
+} from './quick-edit-context';
 import type { QuickEditData } from './types';
 
 type Values = Record< string, any >;
@@ -67,18 +65,16 @@ function getField( field: Field< Values > ): Field< Values > {
  * @param props What `wp_admin_app_get_quick_edit()` returned.
  */
 export function QuickEdit( props: QuickEditData ) {
-	const { postType, nonce, ids, form } = props;
+	const { ids, form } = props;
 	const fields = useMemo(
 		() => props.fields.map( getField ),
 		[ props.fields ]
 	);
 	const isBulk = ids.length > 1;
-	const { onClose, onSaved, saveQuickEdit } = useContext( QuickEditContext );
-	const [ changes, setChanges ] = useState< Record< string, unknown > >( {} );
-	const [ problem, setProblem ] = useState< string >();
-	const [ fieldErrors, setFieldErrors ] =
-		useState< Record< string, string > >();
-	const [ isSaving, startSaving ] = useTransition();
+	const { onClose, onHide, save } = useContext( QuickEditContext );
+	const [ changes, setChanges ] = useState< Changes >( {} );
+	const [ problem, setProblem ] = useState< QuickEditProblem >();
+	const [ isSaving, setIsSaving ] = useState( false );
 	const data = useMemo(
 		() => ( { ...props.item, ...changes } ),
 		[ props.item, changes ]
@@ -90,10 +86,10 @@ export function QuickEdit( props: QuickEditData ) {
 		form,
 		onChange: ( edits ) =>
 			setChanges( ( old ) => ( { ...old, ...edits } ) ),
-		errors: fieldErrors,
+		errors: problem?.fieldErrors,
 	} );
 
-	const save = () => {
+	const submit = async () => {
 		if ( ! isDirty ) {
 			onClose();
 			return;
@@ -101,46 +97,37 @@ export function QuickEdit( props: QuickEditData ) {
 		if ( isSaving || ! validate() ) {
 			return;
 		}
-		startSaving( async () => {
-			setProblem( undefined );
-			try {
-				const result = await saveQuickEdit!(
-					postType,
-					nonce,
-					ids,
-					changes
-				);
-				invalidateScreens();
-				setFieldErrors( result.fieldErrors );
-				if (
-					result.errors.length ||
-					Object.keys( result.fieldErrors ).length
-				) {
-					setProblem( result.errors.join( ' ' ) );
-					return;
-				}
-				onSaved(
-					sprintf(
-						/* translators: %s: Number of posts. */
-						_n(
-							'%s item updated.',
-							'%s items updated.',
-							result.done
-						),
-						String( result.done )
-					)
-				);
-			} catch ( error ) {
-				// eslint-disable-next-line no-console
-				console.error( error );
-				setProblem(
-					__(
-						'The changes could not be saved. Copy them, reload the page and try again.'
-					)
-				);
-			}
-		} );
+		const status = props.fields
+			.find( ( { id } ) => id === 'status' )
+			?.elements?.find( ( { value } ) => value === changes.status );
+		setIsSaving( true );
+		const newProblem = await save( ids, changes, status?.label );
+		if ( newProblem ) {
+			setProblem( newProblem );
+			setIsSaving( false );
+		} else {
+			onClose();
+		}
 	};
+
+	// Someone can leave while the server still has to say whether it takes the changes.
+	useEffect( () => {
+		if ( ! isDirty ) {
+			return;
+		}
+		const onBeforeUnload = ( event: Event ) => event.preventDefault();
+		window.addEventListener( 'beforeunload', onBeforeUnload );
+		return () =>
+			window.removeEventListener( 'beforeunload', onBeforeUnload );
+	}, [ isDirty ] );
+
+	// After React has removed the dialog.
+	useEffect( () => ( isSaving ? undefined : onHide ), [ isSaving, onHide ] );
+
+	if ( isSaving ) {
+		// The list shows the changes. The form comes back with them when something is wrong.
+		return null;
+	}
 
 	return (
 		<Modal
@@ -158,12 +145,14 @@ export function QuickEdit( props: QuickEditData ) {
 			focusOnMount="firstContentElement"
 		>
 			<Stack direction="column" gap="xl">
-				{ problem && (
+				{ problem?.message && (
 					<Notice.Root intent="error">
-						<Notice.Description>{ problem }</Notice.Description>
+						<Notice.Description>
+							{ problem.message }
+						</Notice.Description>
 					</Notice.Root>
 				) }
-				<RecordForm { ...formProps } onSubmit={ save } />
+				<RecordForm { ...formProps } onSubmit={ submit } />
 				<Stack direction="row" gap="sm" justify="flex-end">
 					<WCButton
 						__next40pxDefaultSize
@@ -175,10 +164,7 @@ export function QuickEdit( props: QuickEditData ) {
 					<WCButton
 						__next40pxDefaultSize
 						variant="primary"
-						onClick={ save }
-						isBusy={ isSaving }
-						disabled={ isSaving }
-						accessibleWhenDisabled
+						onClick={ submit }
 					>
 						{ __( 'Save' ) }
 					</WCButton>

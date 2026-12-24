@@ -16,6 +16,7 @@ import {
 	useMemo,
 	useRef,
 	useState,
+	useSyncExternalStore,
 	forwardRef,
 } from '@wordpress/element';
 import { inertValue } from '@wordpress/react-inert-value';
@@ -36,12 +37,14 @@ import type {
 import type { SetSelection } from '../../../types/private';
 import type { ItemSelectionHandler } from '../utils/use-selection-props';
 import { ItemClickWrapper } from '../utils/item-click-wrapper';
-import { useGridColumns } from './preview-size-picker';
+import { DEFAULT_PREVIEW_SIZE, useGridColumns } from './preview-size-picker';
 import { GridItems } from '../utils/grid-items';
 import {
 	useObservedItem,
 	usePlaceholdersNeeded,
 } from '../utils/use-infinite-scroll';
+
+const noChanges = () => () => {};
 
 function chunk< T >( array: T[], size: number ): T[][] {
 	const chunks: T[][] = [];
@@ -481,19 +484,22 @@ export default function CompositeGrid< Item >( {
 		useContext( DataViewsContext );
 	const selectedIds = useMemo( () => new Set( selection ), [ selection ] );
 	const { showTitle = true, showMedia = true, showDescription = true } = view;
-	const gridColumns = useGridColumns();
+	const [ grid, setGrid ] = useState< HTMLDivElement | null >( null );
+	const gridColumns = useGridColumns( grid );
 	const rowIdPrefix = useInstanceId(
 		CompositeGrid,
 		'dataviews-view-grid-row'
 	);
 	// The number of columns is only known once the grid is attached and
-	// measured, so the items are only rendered from then on.
-	const [ isAttached, setIsAttached ] = useState( false );
-	const attachedRef = useCallback( ( element: HTMLDivElement | null ) => {
-		if ( element ) {
-			setIsAttached( true );
-		}
-	}, [] );
+	// measured, so the items are only rendered from then on. HTML from a
+	// server has them from the start, in as many columns as fit.
+	const isAttached = !! grid;
+	const isFromServer = useSyncExternalStore(
+		noChanges,
+		() => false,
+		() => true
+	);
+	const visibleItems = isAttached || isFromServer ? data : [];
 	// Consumer-configured shape for item previews, validated against the
 	// presets (like `density`) so arbitrary values are ignored, and surfaced
 	// to CSS as a custom property the media field's stylesheet reads. Always
@@ -515,7 +521,7 @@ export default function CompositeGrid< Item >( {
 	const isMasonry = view.layout?.aspectRatio === 'auto' && ! isInfiniteScroll;
 	const gridRef = useMergeRefs( [
 		resizeObserverRef,
-		attachedRef,
+		setGrid,
 		useMasonry( isMasonry && isAttached, gridColumns, data ),
 	] );
 	const hasBulkActions = useSomeItemHasAPossibleBulkAction( actions, data );
@@ -657,7 +663,12 @@ export default function CompositeGrid< Item >( {
 						role="grid"
 						style={ {
 							...gridStyle,
-							gridTemplateColumns: `repeat( ${ gridColumns }, minmax(0, 1fr) )`,
+							gridTemplateColumns: isAttached
+								? `repeat( ${ gridColumns }, minmax(0, 1fr) )`
+								: `repeat( auto-fill, minmax( min( 100%, ${
+										view.layout?.previewSize ??
+										DEFAULT_PREVIEW_SIZE
+									}px ), 1fr ) )`,
 						} }
 						className={ clsx( 'dataviews-view-grid', className, {
 							[ `has-${ view.layout?.density }-density` ]:
@@ -666,11 +677,11 @@ export default function CompositeGrid< Item >( {
 									view.layout.density
 								),
 							'has-media-fit-contain': isMediaContain,
-							'is-masonry': isMasonry,
+							'is-masonry': isMasonry && isAttached,
 						} ) }
 						focusWrap
 						aria-busy={ isLoading }
-						aria-rowcount={ totalRows }
+						aria-rowcount={ isAttached ? totalRows : -1 }
 						ref={ gridRef }
 						inert={ inertValue( inert ) }
 					>
@@ -705,7 +716,7 @@ export default function CompositeGrid< Item >( {
 								/>
 							) ) }
 						</div>
-						{ ( isAttached ? data : [] ).map( ( item, index ) => {
+						{ visibleItems.map( ( item, index ) => {
 							const itemId = getItemId( item );
 							return (
 								<GridCell

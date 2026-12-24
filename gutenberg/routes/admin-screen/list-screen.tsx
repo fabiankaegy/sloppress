@@ -4,7 +4,9 @@ import {
 	DataViews,
 	type Action,
 	type Field,
+	type SupportedLayouts,
 	type View,
+	type ViewGrid,
 	type ViewTable,
 } from '@wordpress/dataviews';
 import {
@@ -22,11 +24,18 @@ import {
 	AdminScreen,
 	getItemCount,
 	useAdminScreen,
+	useOptimisticList,
 	type AdminScreenState,
+	type HeaderAction,
 } from '@wordpress/routes-admin-app';
 import { Icon, Switch } from '@wordpress/ui';
 import type { ReactNode } from 'react';
-import { runListAction, useListActions } from './list-actions';
+import {
+	runListAction,
+	useListActions,
+	type ChangedList,
+} from './list-actions';
+import { getTabName } from './list-changes';
 import { getView, getViewUrl } from './list-view';
 import { ServerHtml } from './server-html';
 import { getNavigation } from './tabs';
@@ -44,11 +53,7 @@ interface ListContext {
 	isNavigating: boolean;
 	/** Runs a row action. */
 	run: ( id: string, item: Row ) => void;
-	renderers?: Renderers;
 }
-
-/** Draws the cells of a column that needs more than the markup of the classic table. */
-type Renderers = Record< string, ( item: Row ) => ReactNode >;
 
 const Context = createContext< ListContext >( null! );
 
@@ -102,10 +107,7 @@ function ItemSwitch( { item }: { item: Row } ) {
  * @param props.column The name of the column.
  */
 function Cell( { item, column }: { item: Row; column: string } ) {
-	const { run, renderers } = useContext( Context );
-	if ( renderers?.[ column ] ) {
-		return renderers[ column ]( item );
-	}
+	const { run } = useContext( Context );
 	return (
 		// eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- For the controls in it.
 		<div
@@ -125,7 +127,12 @@ function Cell( { item, column }: { item: Row; column: string } ) {
 	);
 }
 
-function getFields( list: List ): Field< Row >[] {
+/**
+ * Returns the fields of a list: the title, the image, the columns and the filters.
+ *
+ * @param list The list.
+ */
+export function getFields( list: List ): Field< Row >[] {
 	return [
 		{
 			id: list.titleField,
@@ -212,61 +219,112 @@ function saveColumns( list: List, visible: string[] ) {
  */
 export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 	const admin = useAdminScreen( screen );
-	return <ListFrame admin={ admin } screen={ screen } list={ list } />;
+	const changedList = useChangedList( screen, list, admin.submit );
+	const actions = useListActions( changedList );
+	const fields = useMemo( () => getFields( list ), [ list ] );
+	return (
+		<ListContent
+			admin={ admin }
+			changedList={ changedList }
+			actions={ actions }
+			fields={ fields }
+		/>
+	);
 }
 
-const NO_ACTIONS: Action< Row >[] = [];
+/**
+ * Returns a list with the changes that the server has not made yet, and what its actions need.
+ *
+ * @param screen The data of the screen.
+ * @param list   The list.
+ * @param submit Sends requests.
+ */
+export function useChangedList(
+	screen: Screen,
+	list: List,
+	submit: AdminScreenState[ 'submit' ]
+): ChangedList {
+	const [ state, showChange ] = useOptimisticList(
+		useMemo(
+			() => ( {
+				rows: list.rows,
+				total: list.totalItems,
+				counts: Object.fromEntries(
+					screen.tabs.map( ( { href, count } ) => [
+						getTabName( href ),
+						count,
+					] )
+				),
+			} ),
+			[ list, screen.tabs ]
+		),
+		getItemId
+	);
+	return useMemo(
+		() => ( { ...state, screen, list, submit, showChange } ),
+		[ state, screen, list, submit, showChange ]
+	);
+}
+
+const DEFAULT_LAYOUTS: SupportedLayouts = { table: {} };
 
 /**
- * The same for a screen that adds something to its list.
+ * The content of a list. A screen with more than the list uses it by itself.
  *
  * @param props
- * @param props.admin     What `useAdminScreen()` returned.
- * @param props.screen    The data of the screen.
- * @param props.list      The list.
- * @param props.renderers Draw cells, by column.
- * @param props.actions   More actions, before the ones of the list.
- * @param props.menu      What to add to the header.
- * @param props.empty     What to show when there are no items.
- * @param props.children  What is above the list.
+ * @param props.admin         What `useAdminScreen()` returned.
+ * @param props.changedList   What `useChangedList()` returned.
+ * @param props.actions       The actions for the rows.
+ * @param props.fields        The fields. See `getFields()`.
+ * @param props.layouts       The layouts that the user can choose.
+ * @param props.prepareView   Changes the view that the server rendered.
+ * @param props.headerActions More actions for the header.
+ * @param props.onOpen        Opens a row right here, instead of its screen.
+ * @param props.empty         What to show when there are no items.
+ * @param props.before        What is above the list.
+ * @param props.panels        The panels next to the list.
+ * @param props.children      What belongs to the list, such as a dialog.
  */
-export function ListFrame( {
+export function ListContent( {
 	admin,
-	screen,
-	list,
-	renderers,
-	actions: moreActions = NO_ACTIONS,
-	menu,
-	empty = list.empty,
+	changedList,
+	actions,
+	fields,
+	layouts = DEFAULT_LAYOUTS,
+	prepareView = ( view ) => view,
+	headerActions = [],
+	onOpen,
+	empty = changedList.list.empty,
+	before,
+	panels,
 	children,
 }: {
 	admin: AdminScreenState;
-	screen: Screen;
-	list: List;
-	renderers?: Renderers;
-	actions?: Action< Row >[];
-	menu?: ReactNode;
+	changedList: ChangedList;
+	actions: Action< Row >[];
+	fields: Field< Row >[];
+	layouts?: SupportedLayouts;
+	prepareView?: ( view: ViewTable ) => ViewTable | ViewGrid;
+	headerActions?: HeaderAction[];
+	onOpen?: ( item: Row ) => void;
 	empty?: ReactNode;
+	before?: ReactNode;
+	panels?: ReactNode;
 	children?: ReactNode;
 } ) {
 	const { navigate, submit, isNavigating } = admin;
+	const { screen, list, rows, total, counts, isChanged } = changedList;
 	const [ selection, setSelection ] = useState< string[] >( [] );
-	const listActions = useListActions( list, submit );
-	const actions = useMemo(
-		() => [ ...moreActions, ...listActions ],
-		[ moreActions, listActions ]
-	);
-	const fields = useMemo( () => getFields( list ), [ list ] );
 	const side = useRef< HTMLDivElement >( null );
 	useForms( side, screen, admin );
 	const [ isFormOpen, setIsFormOpen ] = useState( false );
 
 	// The controls show a change at once, and the rows follow.
-	const [ view, setView ] = useState( () => getView( list ) );
-	const [ lastList, setLastList ] = useState( list );
-	if ( list !== lastList ) {
-		setLastList( list );
-		setView( getView( list ) );
+	const [ view, setView ] = useState( () => prepareView( getView( list ) ) );
+	const [ lastScreen, setLastScreen ] = useState( screen );
+	if ( screen !== lastScreen ) {
+		setLastScreen( screen );
+		setView( prepareView( getView( list ) ) );
 		setSelection( [] );
 		// It has added something.
 		setIsFormOpen( false );
@@ -276,10 +334,28 @@ export function ListFrame( {
 		const newView = {
 			...changed,
 			sort: changed.sort ?? view.sort,
-		} as ViewTable;
+		} as ViewTable | ViewGrid;
+		if (
+			newView.filters?.length !== view.filters?.length &&
+			newView.filters?.some( ( { value } ) => ! value )
+		) {
+			// A new filter has no value yet, so the list is still the same.
+			newView.page = view.page;
+		}
 		setView( newView );
-		if ( newView.fields?.join() !== view.fields?.join() ) {
+		if (
+			newView.type === 'table' &&
+			view.type === 'table' &&
+			newView.fields?.join() !== view.fields?.join()
+		) {
 			saveColumns( list, newView.fields ?? [] );
+		}
+		if ( newView.type !== view.type ) {
+			// WordPress remembers it, so the screens from before are outdated.
+			void submit( ( send ) =>
+				send( getViewUrl( screen.file, list, view, newView ) )
+			);
+			return;
 		}
 		if ( newView.perPage !== view.perPage ) {
 			void submit( ( send ) =>
@@ -306,11 +382,10 @@ export function ListFrame( {
 	const context = {
 		list,
 		isNavigating,
-		renderers,
 		run: ( id: string, item: Row ) => {
 			const action = list.actions.find( ( other ) => other.id === id );
 			if ( action ) {
-				void runListAction( submit, list, action, [ item ] );
+				void runListAction( changedList, action, [ item ] );
 			}
 		},
 	};
@@ -326,17 +401,23 @@ export function ListFrame( {
 	return (
 		<AdminScreen
 			admin={ admin }
-			navigation={ getNavigation( screen ) }
-			menu={ menu }
+			navigation={ getNavigation( screen, counts ) }
 			count={
-				list.totalItems
-					? ( list.countLabel ??
-						getItemCount( list.rows.length, list.totalItems ) )
+				total
+					? // Words such as "12 people" are from the server.
+						( ( isChanged
+							? list.countLabel?.replace(
+									/\d(?:[\d.,\s]*\d)?/,
+									total.toLocaleString()
+								)
+							: list.countLabel ) ??
+						getItemCount( rows.length, total ) )
 					: undefined
 			}
 			actions={
 				screen.htmlTitle
 					? [
+							...headerActions,
 							{
 								id: 'open-form',
 								label: screen.htmlTitle,
@@ -344,11 +425,12 @@ export function ListFrame( {
 								onClick: () => setIsFormOpen( true ),
 							},
 						]
-					: []
+					: headerActions
 			}
 			panels={
-				! list.isKept &&
-				screen.html && (
+				list.isKept || ! screen.html ? (
+					panels
+				) : (
 					<AdminPanel
 						title={ screen.htmlTitle || screen.title }
 						hasHeader={ !! screen.htmlTitle }
@@ -364,18 +446,25 @@ export function ListFrame( {
 				)
 			}
 		>
-			{ children }
+			{ before }
 			<div className="admin-app__list">
 				<Context.Provider value={ context }>
 					<DataViews
-						data={ list.rows }
+						data={ rows }
 						fields={ fields }
 						view={ view }
 						onChangeView={ onChangeView }
 						actions={ actions }
-						isLoading={ isNavigating }
-						paginationInfo={ list }
-						defaultLayouts={ { table: {} } }
+						isLoading={
+							isNavigating &&
+							// The next rows are on their way.
+							( ! isChanged || ( ! rows.length && total > 0 ) )
+						}
+						paginationInfo={ {
+							totalItems: total,
+							totalPages: list.totalPages,
+						} }
+						defaultLayouts={ layouts }
 						getItemId={ getItemId }
 						getItemLevel={ getItemLevel }
 						search={ list.hasSearch }
@@ -386,7 +475,31 @@ export function ListFrame( {
 							!! href && isLinked !== false
 						}
 						renderItemLink={ ( { item, ...props } ) => (
-							<a { ...props } href={ item.href ?? undefined }>
+							<a
+								{ ...props }
+								// Otherwise, only the title has a name.
+								aria-label={
+									view.type === 'grid' &&
+									view.showTitle === false
+										? item.title
+										: undefined
+								}
+								href={ item.href ?? undefined }
+								onClick={ ( event ) => {
+									props.onClick?.( event );
+									if (
+										onOpen &&
+										! (
+											event.metaKey ||
+											event.ctrlKey ||
+											event.shiftKey
+										)
+									) {
+										event.preventDefault();
+										onOpen( item );
+									}
+								} }
+							>
 								{ props.children }
 							</a>
 						) }
@@ -408,6 +521,7 @@ export function ListFrame( {
 						<ServerHtml html={ screen.html } />
 					</div>
 				) }
+				{ children }
 			</div>
 		</AdminScreen>
 	);

@@ -2,12 +2,12 @@ import {
 	startTransition,
 	useCallback,
 	useMemo,
-	useRef,
 	useState,
 } from '@wordpress/element';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- `@wordpress/element` does not have it yet.
 import { useOptimistic } from 'react';
 import type { Message } from './messages';
+import { inOrder } from './requests';
 import type { AdminScreenState } from './use-admin-screen';
 
 /** What a request can return after it saved a change. */
@@ -56,7 +56,6 @@ export function useOptimisticState< State extends object, Change >(
 	}
 	const [ state, show ] = useOptimistic( saved.state, reduce );
 
-	const lastRequestRef = useRef< Promise< unknown > >( Promise.resolve() );
 	const apply = useCallback(
 		(
 			change: Change,
@@ -65,10 +64,8 @@ export function useOptimisticState< State extends object, Change >(
 		) =>
 			runChange( async () => {
 				show( change );
-				const request = lastRequestRef.current.then( save );
-				lastRequestRef.current = request.catch( () => {} );
 				const { message, change: savedChange = change } =
-					( await request ) ?? {};
+					( await inOrder( save ) ) ?? {};
 				// It takes the place of what only lasted as long as the request.
 				const newState = reduce( getSaved(), savedChange );
 				savedStates.set( serverState, newState );

@@ -12,7 +12,7 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 import { moreVertical, plus } from '@wordpress/icons';
 import { ThemeProvider } from '@wordpress/theme';
 import { Link } from '@wordpress/ui';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import { ADMIN_THEME_COLORS } from '../../packages/admin-ui/src/admin-theme-colors';
 import type { PanelWidth } from './panel';
 import { PanelModal, type Panel } from './panel-modal';
@@ -54,6 +54,12 @@ export interface HeaderAction {
 	isPrimary?: boolean;
 	/** Whether it is the main button, for a panel. It only shows when that panel has no room. */
 	opensPanel?: boolean;
+	/** Whether it is the main button of the screen, which has a plus. */
+	variant?: 'primary';
+	/** Another icon. */
+	icon?: ReactElement;
+	/** For a button that turns something on and off. It only shows its icon. */
+	isPressed?: boolean;
 	disabled?: boolean;
 	onClick: () => void;
 }
@@ -314,28 +320,49 @@ export function AdminScreen( {
 											( { isPrimary, opensPanel } ) =>
 												isPrimary || opensPanel
 										)
-										.map( ( action ) => (
-											<WCButton
-												key={ action.id }
-												{ ...( action.opensPanel
-													? {
-															className:
-																'admin-app__only-narrow',
-															variant: 'primary',
-															icon: plus,
-														}
-													: {
-															variant:
-																'secondary',
-														} ) }
-												size="compact"
-												disabled={ action.disabled }
-												accessibleWhenDisabled
-												onClick={ action.onClick }
-											>
-												{ action.label }
-											</WCButton>
-										) ) }
+										.map( ( action ) => {
+											const { isPressed, opensPanel } =
+												action;
+											const isToggle =
+												isPressed !== undefined;
+											const isMain =
+												opensPanel ||
+												action.variant === 'primary';
+											return (
+												<WCButton
+													key={ action.id }
+													className={
+														opensPanel
+															? 'admin-app__only-narrow'
+															: undefined
+													}
+													variant={
+														isMain
+															? 'primary'
+															: 'secondary'
+													}
+													icon={
+														action.icon ??
+														( isMain
+															? plus
+															: undefined )
+													}
+													{ ...( isToggle && {
+														variant: undefined,
+														label: action.label,
+														isPressed,
+													} ) }
+													size="compact"
+													disabled={ action.disabled }
+													accessibleWhenDisabled
+													onClick={ action.onClick }
+												>
+													{ isToggle
+														? undefined
+														: action.label }
+												</WCButton>
+											);
+										} ) }
 									{ data.links?.map( ( { label, url } ) => (
 										<WCButton
 											key={ label }

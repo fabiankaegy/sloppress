@@ -77,6 +77,7 @@ require_once ABSPATH . 'wp-admin/includes/admin-app-pages.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-lists.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-extensions.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-forms.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-media.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-settings-forms.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-tools.php';
 

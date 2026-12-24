@@ -24,6 +24,14 @@ class WP_Admin_App_Screen {
 	/** The scripts of the classic lists. The app has its own code for what they do. */
 	const LIST_SCRIPTS = array( 'admin-comments', 'admin-tags', 'inline-edit-tax' );
 
+	/** The scripts of other classic screens that the app replaces, by file. */
+	const SCREEN_SCRIPTS = array(
+		'themes.php'    => array( 'theme' ),
+		'upload.php'    => array( 'media' ),
+		'media-new.php' => array( 'plupload-handlers', 'media-new-upload' ),
+		'post.php'      => array( 'image-edit' ),
+	);
+
 	/** The scripts of the classic dashboard. The app has its own widgets, and moves them itself. */
 	const DASHBOARD_SCRIPTS = array( 'dashboard', 'site-health' );
 
@@ -114,7 +122,7 @@ class WP_Admin_App_Screen {
 		$this->removed_scripts = array_filter(
 			array(
 				...self::LIST_SCRIPTS,
-				...( 'themes.php' === $this->file ? array( 'theme' ) : array() ),
+				...( self::SCREEN_SCRIPTS[ $this->file ] ?? array() ),
 				...( $this->dashboard ? self::DASHBOARD_SCRIPTS : array() ),
 				...wp_admin_app_get_tool_scripts( $this->file ),
 			),
@@ -183,6 +191,7 @@ class WP_Admin_App_Screen {
 	 *     @type array|null $description What the screen is for, with a `text` and a `link`.
 	 *     @type array|null $list        The list. See wp_admin_app_read_list().
 	 *     @type array|null $themes      The installed themes. See wp_admin_app_get_themes().
+	 *     @type array|null $media       What a screen for files has. See wp_admin_app_read_media().
 	 *     @type array|null $dashboard   The dashboard. See WP_Admin_App_Dashboard::get_data().
 	 *     @type array|null $tool        A screen of the Tools menu. See wp_admin_app_read_tool().
 	 *     @type string[]   $parts       The markup of plugins in a screen that the app draws, by name.
@@ -239,12 +248,13 @@ class WP_Admin_App_Screen {
 			$element->remove();
 		}
 
-		$tabs = $this->read_tabs( $body );
+		$media = wp_admin_app_read_media( $this->file, $body );
+		$tabs  = $this->read_tabs( $body );
 		// The header of these screens only has the title and the tabs.
 		$heading?->closest( '.privacy-settings-header, .health-check-header' )?->remove();
-		$layout     = wp_get_admin_app_form_layout( $this->file );
-		$list       = wp_admin_app_read_list( $this->file, $body );
 		$tool       = wp_admin_app_read_tool( $this->file, $body );
+		$layout     = wp_get_admin_app_form_layout( $this->file );
+		$list       = $media && 'library' !== $media['kind'] ? null : wp_admin_app_read_list( $this->file, $body );
 		$side       = '';
 		$side_title = '';
 		$dashboard  = null;
@@ -282,14 +292,16 @@ class WP_Admin_App_Screen {
 		}
 
 		$themes     = 'themes.php' === $this->file ? wp_admin_app_get_themes() : null;
+		$action     = $list || $themes ? array_shift( $links ) : null;
 		$url        = remove_query_arg( wp_removable_query_args() );
 		$this->data = array(
 			'file'              => $this->file,
-			'kind'              => $themes || ( ( $dashboard || $tool ) && ! $parts ) || ( $list && empty( $list['isKept'] ) ) ? 'list' : ( $layout ? 'form' : 'page' ),
+			'kind'              => $themes || ( ( $dashboard || $tool ) && ! $parts ) || ( $list && empty( $list['isKept'] ) ) ? 'list' : ( $layout || $media ? 'form' : 'page' ),
 			'title'             => '' !== $name ? $name : html_entity_decode( wp_strip_all_tags( (string) $title ), ENT_QUOTES, 'UTF-8' ),
 			'classicUrl'        => add_query_arg( 'admin_screen', 'classic', $url ),
 			'classicLabel'      => __( 'Switch to the classic screen' ),
-			'primaryAction'     => $list || $themes ? array_shift( $links ) : null,
+			// The library has a button that uploads files right there.
+			'primaryAction'     => $media ? null : $action,
 			'links'             => $links,
 			'tabs'              => $tabs,
 			'args'              => wp_admin_app_get_args(),
@@ -299,13 +311,14 @@ class WP_Admin_App_Screen {
 			) ),
 			'list'              => $list,
 			'themes'            => $themes,
+			'media'             => $media,
 			'dashboard'         => $dashboard,
 			'tool'              => $tool,
 			'parts'             => $parts ? (object) $parts : null,
 			'html'              => $side,
 			'htmlTitle'         => $side_title,
 			// The app has controls for the columns and the number of rows.
-			'hasScreenSettings' => ( ! $list && ! $themes && ! $dashboard && ! $tool ) || has_filter( 'screen_settings' ),
+			'hasScreenSettings' => ( ! $list && ! $themes && ! $dashboard && ! $tool && ( ! $media || ! empty( $media['hasMore'] ) ) ) || has_filter( 'screen_settings' ),
 		) + wp_admin_app_get_screen();
 	}
 

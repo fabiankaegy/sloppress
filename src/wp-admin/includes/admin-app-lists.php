@@ -38,6 +38,7 @@ use Dom\Element;
  *                                app can run them.
  *     @type string   $rows       Optional. The selector of the rows in the body of the table.
  *     @type string   $itemType   Optional. Whether the rows are a 'plugin' or a 'theme', which have updates.
+ *     @type string   $searchLabel Optional. What the search says. Default the text of its button.
  *     @type array    $itemLabels Optional. What the rows are, from _n_noop(), with `%s` for how many.
  * }
  */
@@ -109,6 +110,15 @@ function wp_admin_app_get_list_config( $file ) {
 				'prepare'    => 'wp_admin_app_prepare_plugin_row',
 				/* translators: %s: Number of plugins. */
 				'itemLabels' => _n_noop( '%s plugin', '%s plugins' ),
+			);
+		case 'upload.php':
+			return array(
+				'run'         => array( 'detach', 'trash', 'untrash', 'delete' ),
+				'hidden'      => array(),
+				'order'       => array( 'author', 'parent', 'size', 'date' ),
+				'columns'     => array( 'size' => array( 'label' => __( 'File size' ) ) ),
+				'prepare'     => 'wp_admin_app_prepare_media_row',
+				'searchLabel' => __( 'Search media' ),
 			);
 	}
 	return array(
@@ -343,7 +353,7 @@ function wp_admin_app_read_list( $file, $body ) {
 		'roles'        => null,
 		'replyNonce'   => 'edit-comments.php' === $file ? wp_create_nonce( 'replyto-comment' ) : null,
 		'hasSearch'    => (bool) $body->querySelector( 'input[name="s"]' ),
-		'searchLabel'  => $body->querySelector( '.search-box input[type="submit"]' )?->getAttribute( 'value' ),
+		'searchLabel'  => $config['searchLabel'] ?? $body->querySelector( '.search-box input[type="submit"]' )?->getAttribute( 'value' ),
 		'empty'        => WP_Admin_App_Screen::get_text( $table->querySelector( '.no-items' ) ),
 		'totalItems'   => wp_admin_app_read_number( $body->querySelector( '.tablenav-pages .displaying-num' ) ) ?? count( $rows ),
 		'totalPages'   => wp_admin_app_read_number( $body->querySelector( '.tablenav-pages .total-pages' ) ) ?? 1,
@@ -501,7 +511,8 @@ function wp_admin_app_read_list_row( $element, $columns, $primary, $config ) {
  */
 function wp_admin_app_read_list_filters( $body ) {
 	$filters = array();
-	foreach ( $body->querySelectorAll( '.tablenav.top select[name]' ) as $select ) {
+	// Not with `:is()`, for which PHP only finds the first one.
+	foreach ( $body->querySelectorAll( '.tablenav.top select[name], .wp-filter .filter-items select[name]' ) as $select ) {
 		$name = $select->getAttribute( 'name' );
 		if ( in_array( $name, array( 'action', 'new_role' ), true ) || str_ends_with( $name, '[]' ) || 'post' === strtolower( $select->closest( 'form' )?->getAttribute( 'method' ) ?? '' ) ) {
 			continue;

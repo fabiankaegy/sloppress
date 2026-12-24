@@ -11,6 +11,13 @@ export class RequestError extends Error {}
 export const canOutlivePage = ( body: string ) =>
 	new Blob( [ body ] ).size < 60000;
 
+const createOfflineError = () =>
+	new RequestError(
+		__(
+			'The server could not be reached. Check your connection and try again.'
+		)
+	);
+
 /** What the server still has to do, so that the next screen does not show the time before that. */
 const pending = new Set< Promise< unknown > >();
 
@@ -28,11 +35,22 @@ export async function fetchAdmin( url: string, init?: RequestInit ) {
 			...init,
 		} );
 	} catch {
-		throw new RequestError(
-			__(
-				'The server could not be reached. Check your connection and try again.'
-			)
-		);
+		throw createOfflineError();
+	}
+}
+
+/**
+ * Runs a server function, and says why when the server could not be reached.
+ *
+ * @param run Calls the function.
+ * @return What the function returned.
+ */
+export async function callServer< Result >( run: () => Promise< Result > ) {
+	try {
+		return await run();
+	} catch ( error ) {
+		// This is how `fetch()` fails without an answer.
+		throw error instanceof TypeError ? createOfflineError() : error;
 	}
 }
 
@@ -42,18 +60,21 @@ export async function fetchAdmin( url: string, init?: RequestInit ) {
  *
  * It goes on when the user leaves the page.
  *
- * @param data The fields, with the name of the `action`.
+ * @param data The fields, with the name of the `action`. Several fields can have the same name in a `URLSearchParams`.
  * @return What the server answered.
  */
 export async function postAjax(
-	data: Record< string, string | number >
+	data: Record< string, string | number > | URLSearchParams
 ): Promise< string > {
-	const body = new URLSearchParams(
-		Object.entries( data ).map( ( [ name, value ] ) => [
-			name,
-			String( value ),
-		] )
-	);
+	const body =
+		data instanceof URLSearchParams
+			? data
+			: new URLSearchParams(
+					Object.entries( data ).map( ( [ name, value ] ) => [
+						name,
+						String( value ),
+					] )
+				);
 	const response = await fetchAdmin(
 		( window as { ajaxurl?: string } ).ajaxurl ?? 'admin-ajax.php',
 		{
@@ -91,6 +112,52 @@ export async function postAjax(
 }
 
 /**
+ * Returns the text of an error. Actions of WordPress have it in different places.
+ *
+ * @param data What the action returned.
+ */
+function getErrorText( data: any ): string | undefined {
+	const message = data?.message ?? data?.error ?? data?.[ 0 ]?.message;
+	if ( message && typeof message === 'object' ) {
+		return getErrorText( message );
+	}
+	return typeof data === 'string' && data ? data : message;
+}
+
+/**
+ * Reads the answer of an action that uses `wp_send_json_success()`.
+ *
+ * @param  text The answer.
+ * @return What the action returned.
+ * @throws {RequestError} When the action did not work.
+ */
+export function readJson< T >( text: string ): T {
+	let answer;
+	try {
+		answer = JSON.parse( text );
+	} catch {
+		// Such as an error of PHP.
+	}
+	if ( ! answer?.success ) {
+		throw new RequestError(
+			getErrorText( answer?.data ) ??
+				__( 'The server could not do that. Try again later.' )
+		);
+	}
+	return answer.data;
+}
+
+/**
+ * Like `postAjax()`, for an action that uses `wp_send_json_success()`.
+ *
+ * @param data The fields, with the name of the `action`.
+ * @return What the action returned.
+ */
+export const postAjaxJson = async < T >(
+	data: Parameters< typeof postAjax >[ 0 ]
+): Promise< T > => readJson( await postAjax( data ) );
+
+/**
  * Remembers a change until the server has made it.
  *
  * @param change The change.
@@ -106,3 +173,21 @@ export const hasPendingChanges = () => pending.size > 0;
 
 /** Waits until the server has done everything. */
 export const waitForChanges = () => Promise.allSettled( [ ...pending ] );
+
+let lastChange: Promise< unknown > = Promise.resolve();
+
+/**
+ * Makes a change once those before it are done, so that the server gets them in the order that
+ * the user made them, and the last answer has all of them.
+ *
+ * @param save Sends the request.
+ * @return What `save()` returned.
+ */
+export function inOrder< Result >(
+	save: () => Promise< Result >
+): Promise< Result > {
+	const change = lastChange.then( save );
+	lastChange = change.catch( () => {} );
+	trackChange( change );
+	return change;
+}

@@ -1,4 +1,5 @@
 import type { ScreenData } from '@wordpress/routes-admin-app';
+import type { FileData, Media } from '../admin-media/types';
 import type { Dashboard } from './dashboard/types';
 import type { Tool } from './tools/types';
 
@@ -49,6 +50,8 @@ export interface Row {
 	switch?: { isOn: boolean; action: string | null };
 	slug?: string;
 	request?: PrivacyRequest;
+	/** For the media library. */
+	file?: FileData;
 }
 
 export interface Filter {
@@ -161,6 +164,8 @@ export interface Screen extends ScreenData {
 	args: Record< string, string >;
 	list: List | null;
 	themes: ThemeData[] | null;
+	/** For the screens of files. */
+	media: Media | null;
 	dashboard: Dashboard | null;
 	tool: Tool | null;
 	/** The content, or what is next to the list. */
