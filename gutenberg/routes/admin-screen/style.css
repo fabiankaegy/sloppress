@@ -1235,7 +1235,7 @@
 }
 
 /* The name of the menu, in the size of a title. */
-.admin-app__menu-switcher.components-button.has-icon.has-text {
+.admin-app__title-menu.components-button.has-icon.has-text {
 	gap: 2px;
 	max-width: 100%;
 	height: 1lh;
@@ -1244,7 +1244,7 @@
 	font: inherit;
 }
 
-.admin-app__menu-switcher > span {
+.admin-app__title-menu > span {
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
