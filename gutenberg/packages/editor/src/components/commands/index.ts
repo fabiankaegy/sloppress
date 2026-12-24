@@ -34,38 +34,30 @@ import { modalName as patternRenameModalName } from '../pattern-rename-modal';
 import { modalName as patternDuplicateModalName } from '../pattern-duplicate-modal';
 import isTemplateRevertable from '../../store/utils/is-template-revertable';
 import type { TemplateOrTemplatePart } from '../../store/utils/types';
-import type { EditingMode } from '../../store/types';
+import useEditingViews from '../editing-mode-switcher/use-editing-views';
 
 /**
- * Returns the command that switches the page between the Write and Design modes.
- * The command is registered both globally for search and contextually for block
- * selection, so keeping it in one place ensures the label and callback stay aligned.
- *
- * @param options                   Command options.
- * @param options.editingMode       The current mode.
- * @param options.switchEditingMode Switches the mode.
- * @return The command configuration.
+ * Returns the commands that switch how the page is edited, with one for each
+ * mode and registered view other than the current one. They are registered both
+ * globally for search and contextually for block selection.
  */
-function getSwitchEditingModeCommand( {
-	editingMode,
-	switchEditingMode,
-}: {
-	editingMode: EditingMode;
-	switchEditingMode: ( mode: EditingMode ) => void;
-} ): CommandConfig {
-	return {
-		name: 'core/toggle-pattern-editing',
-		label:
-			editingMode === 'design'
-				? __( 'Switch to Write mode' )
-				: __( 'Switch to Design mode' ),
-		icon: symbol,
-		category: 'command',
-		callback: ( { close } ) => {
-			switchEditingMode( editingMode === 'design' ? 'write' : 'design' );
-			close();
-		},
-	};
+function useEditingViewCommands(): CommandConfig[] {
+	const { views, current, isCodeEditor } = useEditingViews();
+	const { switchEditingView } = unlock( useDispatch( editorStore ) );
+	return views
+		.filter( ( { name } ) => ! isCodeEditor && name !== current.name )
+		.map( ( { name, label, icon } ) => ( {
+			name: `core/switch-editing-view/${ name }`,
+			/* translators: %s: A mode, for example "Write". */
+			label: sprintf( __( 'Switch to %s' ), label ),
+			keywords: [ __( 'mode' ) ],
+			icon,
+			category: 'command',
+			callback: ( { close } ) => {
+				switchEditingView( name );
+				close();
+			},
+		} ) );
 }
 
 function isPatternOrTemplatePartBlock(
@@ -95,8 +87,6 @@ const getEditorCommandLoader = () =>
 			isCodeEditingEnabled,
 			isRichEditingEnabled,
 			isPublishSidebarEnabled,
-			editingMode,
-			canSwitchEditingMode,
 		} = useSelect( ( select ) => {
 			const { get } = select( preferencesStore );
 			const {
@@ -127,10 +117,6 @@ const getEditorCommandLoader = () =>
 				isRichEditingEnabled: getEditorSettings().richEditingEnabled,
 				isPublishSidebarEnabled:
 					select( editorStore ).isPublishSidebarEnabled(),
-				editingMode: unlock( select( editorStore ) ).getEditingMode(),
-				canSwitchEditingMode: unlock(
-					select( editorStore )
-				).canSwitchEditingMode(),
 			};
 		}, [] );
 		const viewTarget = usePostViewTarget( currentPostId, viewLink );
@@ -144,8 +130,8 @@ const getEditorCommandLoader = () =>
 			toggleDistractionFree,
 			toggleSpotlightMode,
 			toggleTopToolbar,
-			switchEditingMode,
 		} = unlock( useDispatch( editorStore ) );
+		const editingViewCommands = useEditingViewCommands();
 		const { openModal, enableComplementaryArea, disableComplementaryArea } =
 			useDispatch( interfaceStore );
 		const { getCurrentPostId } = useSelect( editorStore );
@@ -234,14 +220,7 @@ const getEditorCommandLoader = () =>
 			},
 		} );
 
-		if ( canSwitchEditingMode ) {
-			commands.push(
-				getSwitchEditingModeCommand( {
-					editingMode,
-					switchEditingMode,
-				} )
-			);
-		}
+		commands.push( ...editingViewCommands );
 
 		if ( allowSwitchEditorMode ) {
 			commands.push( {
@@ -380,7 +359,6 @@ const getPatternEditingContextualCommands = (): CommandLoaderHook =>
 	function usePatternEditingContextualCommands( { search } ) {
 		const {
 			editingMode,
-			canSwitchEditingMode,
 			hasPatternOrTemplatePartSelection,
 			isPreviewMode,
 		} = useSelect( ( select ) => {
@@ -404,9 +382,6 @@ const getPatternEditingContextualCommands = (): CommandLoaderHook =>
 
 			return {
 				editingMode: unlock( select( editorStore ) ).getEditingMode(),
-				canSwitchEditingMode: unlock(
-					select( editorStore )
-				).canSwitchEditingMode(),
 				hasPatternOrTemplatePartSelection: clientIdsToCheck.some(
 					( clientId ) =>
 						isPatternOrTemplatePartBlock(
@@ -417,14 +392,12 @@ const getPatternEditingContextualCommands = (): CommandLoaderHook =>
 				isPreviewMode: getSettings().isPreviewMode,
 			};
 		}, [] );
-		// eslint-disable-next-line @wordpress/no-unused-vars-before-return
-		const { switchEditingMode } = unlock( useDispatch( editorStore ) );
+		const commands = useEditingViewCommands();
 
 		// Keep the command available in Design mode, even when the current
 		// selection is no longer inside a pattern or template part.
 		if (
 			search ||
-			! canSwitchEditingMode ||
 			( ! hasPatternOrTemplatePartSelection &&
 				editingMode === 'write' ) ||
 			isPreviewMode
@@ -434,12 +407,7 @@ const getPatternEditingContextualCommands = (): CommandLoaderHook =>
 
 		return {
 			isLoading: false,
-			commands: [
-				getSwitchEditingModeCommand( {
-					editingMode,
-					switchEditingMode,
-				} ),
-			],
+			commands,
 		};
 	};
 

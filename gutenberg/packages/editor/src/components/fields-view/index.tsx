@@ -5,6 +5,7 @@ import { useEvent } from '@wordpress/compose';
 import { useEffect, useRef } from '@wordpress/element';
 import { addFilter, removeFilter } from '@wordpress/hooks';
 import { __ } from '@wordpress/i18n';
+import { formInput } from '@wordpress/icons';
 import { inertValue } from '@wordpress/react-inert-value';
 import type { ReactNode } from 'react';
 import { store as editorStore } from '../../store';
@@ -94,6 +95,19 @@ function FieldsAndCanvas( {
 		}
 	} );
 	useEffect( focusNewPost, [ isReady, focusNewPost ] );
+
+	const { registerEditingView, unregisterEditingView } = unlock(
+		useDispatch( editorStore )
+	);
+	useEffect( () => {
+		registerEditingView( {
+			name: 'fields',
+			label: __( 'Fields' ),
+			description: __( 'Fill in a form.' ),
+			icon: formInput,
+		} );
+		return () => unregisterEditingView( 'fields' );
+	}, [ registerEditingView, unregisterEditingView ] );
 
 	return (
 		<div

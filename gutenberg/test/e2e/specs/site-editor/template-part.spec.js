@@ -460,9 +460,7 @@ test.describe( 'Template Part', () => {
 		await page
 			.getByRole( 'combobox', { name: 'Search commands and settings' } )
 			.fill( 'design mode' );
-		await page
-			.getByRole( 'option', { name: 'Switch to Design mode' } )
-			.click();
+		await page.getByRole( 'option', { name: 'Switch to Design' } ).click();
 		await editor.insertBlock( {
 			name: 'core/template-part',
 			attributes: { slug: 'import-target', theme: 'emptytheme' },

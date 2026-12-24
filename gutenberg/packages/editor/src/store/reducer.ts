@@ -5,6 +5,7 @@ import type {
 	BlockInserterPanelState,
 	BrowserBackup,
 	DeletingState,
+	EditingView,
 	EditorAction,
 	EditorSettings,
 	PostLockState,
@@ -678,6 +679,32 @@ export function openWelcomeGuides(
 	return state;
 }
 
+/**
+ * Reducer returning the views that people can edit the page in, next to the
+ * Write and Design modes of the canvas.
+ *
+ * @param state  Current state.
+ * @param action Dispatched action.
+ * @return Updated state.
+ */
+export function editingViews(
+	state: EditingView[] = [],
+	action: EditorAction
+): EditingView[] {
+	switch ( action.type ) {
+		case 'REGISTER_EDITING_VIEW': {
+			const view = action.view as EditingView;
+			return [
+				...state.filter( ( { name } ) => name !== view.name ),
+				view,
+			];
+		}
+		case 'UNREGISTER_EDITING_VIEW':
+			return state.filter( ( { name } ) => name !== action.name );
+	}
+	return state;
+}
+
 export default combineReducers( {
 	postId,
 	postType,
@@ -708,5 +735,6 @@ export default combineReducers( {
 	showRevisionDiff,
 	selectedNote,
 	openWelcomeGuides,
+	editingViews,
 	dataviews: dataviewsReducer,
 } );

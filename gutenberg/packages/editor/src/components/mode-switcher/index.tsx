@@ -49,9 +49,9 @@ function ModeSwitcher() {
 		);
 	const { switchEditorMode } = useDispatch( editorStore );
 
-	// The fields are next to the page, and have their own mode in the toolbar.
-	let selectedMode = mode === 'fields' ? 'visual' : mode;
-	if ( ! isRichEditingEnabled && mode === 'visual' ) {
+	// Registered views are part of the visual editor.
+	let selectedMode = mode === 'text' ? 'text' : 'visual';
+	if ( ! isRichEditingEnabled && selectedMode === 'visual' ) {
 		selectedMode = 'text';
 	}
 	if ( ! isCodeEditingEnabled && mode === 'text' ) {
@@ -74,9 +74,7 @@ function ModeSwitcher() {
 				),
 			};
 		}
-		// The shortcut leads to the visual editor, and from there to the code.
-		const shortcutMode = mode === 'visual' ? 'text' : 'visual';
-		if ( choice.value === shortcutMode && ! choice.disabled ) {
+		if ( choice.value !== selectedMode && ! choice.disabled ) {
 			return { ...choice, shortcut: shortcut ?? undefined };
 		}
 		return choice;

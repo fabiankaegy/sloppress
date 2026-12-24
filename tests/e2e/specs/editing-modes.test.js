@@ -128,6 +128,106 @@ test.describe( 'Write and Design modes', () => {
 		await expect( names ).toHaveText( [ 'Ada', 'Grace' ] );
 	} );
 
+	test( 'puts the cursor in any text with one click', async ( {
+		editor,
+		page,
+		requestUtils,
+	} ) => {
+		const { id } = await requestUtils.createBlock( {
+			title: 'Banner',
+			status: 'publish',
+			content: `<!-- wp:group -->
+<div class="wp-block-group"><!-- wp:heading {"metadata":{"name":"Title","bindings":{"__default":{"source":"core/pattern-overrides"}}}} -->
+<h2 class="wp-block-heading">Banner title</h2>
+<!-- /wp:heading -->
+
+<!-- wp:paragraph -->
+<p>The same everywhere</p>
+<!-- /wp:paragraph --></div>
+<!-- /wp:group -->`,
+		} );
+		await editor.setContent( `${ CONTENT }
+
+<!-- wp:block {"ref":${ id }} /-->` );
+
+		// By position, like a person, because Playwright waits for blocks that
+		// cannot be edited to change.
+		const clickText = async ( element ) => {
+			await element.scrollIntoViewIfNeeded();
+			const { x, y, width, height } = await element.boundingBox();
+			await page.mouse.click( x + width / 2, y + height / 2 );
+		};
+
+		// Counts how often someone has to click a text until they can type in it.
+		const countClicks = async ( text ) => {
+			await page.evaluate( () =>
+				window.wp.data
+					.dispatch( 'core/block-editor' )
+					.clearSelectedBlock()
+			);
+			const element = editor.canvas.getByText( text, { exact: true } );
+			for ( let clicks = 1; clicks <= 4; clicks++ ) {
+				await clickText( element );
+				const isEditing = await element.evaluate(
+					( node ) =>
+						node.isContentEditable &&
+						node.contains(
+							node.ownerDocument.getSelection().anchorNode
+						)
+				);
+				if ( isEditing ) {
+					return clicks;
+				}
+			}
+			return Infinity;
+		};
+
+		const clicks = {};
+		for ( const text of [ 'Hero text', 'Ada', 'Banner title' ] ) {
+			clicks[ text ] = await countClicks( text );
+		}
+		expect( clicks ).toEqual( {
+			'Hero text': 1,
+			Ada: 1,
+			'Banner title': 1,
+		} );
+
+		// What is the same everywhere selects the pattern.
+		await clickText( editor.canvas.getByText( 'The same everywhere' ) );
+		await expect
+			.poll( () =>
+				page.evaluate(
+					() =>
+						window.wp.data
+							.select( 'core/block-editor' )
+							.getSelectedBlock()?.name
+				)
+			)
+			.toBe( 'core/block' );
+	} );
+
+	test( 'switches with the keyboard and with a command', async ( {
+		editor,
+		page,
+		pageUtils,
+	} ) => {
+		const tools = page.getByRole( 'toolbar', { name: 'Document tools' } );
+		await editor.canvas.getByText( 'Hero text' ).click();
+		await pageUtils.pressKeys( 'access+e' );
+		await expect(
+			tools.getByRole( 'button', { name: 'Mode: Design' } )
+		).toBeVisible();
+
+		await pageUtils.pressKeys( 'primary+k' );
+		await page
+			.getByRole( 'combobox', { name: 'Search commands and settings' } )
+			.fill( 'Write' );
+		await page.getByRole( 'option', { name: 'Switch to Write' } ).click();
+		await expect(
+			tools.getByRole( 'button', { name: 'Mode: Write' } )
+		).toBeVisible();
+	} );
+
 	test( 'opens the whole page in Design mode, and remembers it', async ( {
 		admin,
 		editor,

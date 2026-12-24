@@ -82,41 +82,41 @@ const getMethod = ( options: {
 } ) => options.headers?.[ 'X-HTTP-Method-Override' ] || options.method || 'GET';
 
 describe( 'Post actions', () => {
-	describe( 'switchEditingMode', () => {
+	describe( 'switchEditingView', () => {
 		function setup( settings: Record< string, unknown > = {} ) {
 			const registry = createRegistryWithStores();
 			registry.dispatch( editorStore ).updateEditorSettings( settings );
 			const { getEditingMode, canSwitchEditingMode } = unlock(
 				registry.select( editorStore )
 			);
-			const { switchEditingMode } = unlock(
+			const { switchEditingView } = unlock(
 				registry.dispatch( editorStore )
 			);
-			return { getEditingMode, canSwitchEditingMode, switchEditingMode };
+			return { getEditingMode, canSwitchEditingMode, switchEditingView };
 		}
 
 		it( 'starts in Write mode, and remembers the choice', () => {
-			const { getEditingMode, switchEditingMode } = setup();
+			const { getEditingMode, switchEditingView } = setup();
 			expect( getEditingMode() ).toBe( 'write' );
-			switchEditingMode( 'design' );
+			switchEditingView( 'design' );
 			expect( getEditingMode() ).toBe( 'design' );
-			switchEditingMode( 'write' );
+			switchEditingView( 'write' );
 			expect( getEditingMode() ).toBe( 'write' );
 		} );
 
 		it( 'starts in the mode of the site', () => {
-			const { getEditingMode, switchEditingMode } = setup( {
+			const { getEditingMode, switchEditingView } = setup( {
 				defaultEditingMode: 'design',
 			} );
 			expect( getEditingMode() ).toBe( 'design' );
-			switchEditingMode( 'write' );
+			switchEditingView( 'write' );
 			expect( getEditingMode() ).toBe( 'write' );
 		} );
 
 		it( 'stays in the mode of the site when it cannot be switched', () => {
-			const { getEditingMode, canSwitchEditingMode, switchEditingMode } =
+			const { getEditingMode, canSwitchEditingMode, switchEditingView } =
 				setup( { canSwitchEditingMode: false } );
-			switchEditingMode( 'design' );
+			switchEditingView( 'design' );
 			expect( canSwitchEditingMode() ).toBe( false );
 			expect( getEditingMode() ).toBe( 'write' );
 		} );
@@ -127,6 +127,50 @@ describe( 'Post actions', () => {
 			} );
 			expect( canSwitchEditingMode() ).toBe( false );
 			expect( getEditingMode() ).toBe( 'design' );
+		} );
+
+		it( 'switches to a registered view, and back to a mode', () => {
+			const registry = createRegistryWithStores();
+			const { registerEditingView, switchEditingView } = unlock(
+				registry.dispatch( editorStore )
+			);
+			const { getEditingMode } = unlock( registry.select( editorStore ) );
+			const { getEditorMode } = registry.select( editorStore );
+			registerEditingView( {
+				name: 'fields',
+				label: 'Fields',
+				description: 'Fill in the fields.',
+				icon: null,
+			} );
+
+			switchEditingView( 'fields' );
+			expect( getEditorMode() ).toBe( 'fields' );
+			expect( getEditingMode() ).toBe( 'write' );
+
+			switchEditingView( 'design' );
+			expect( getEditorMode() ).toBe( 'visual' );
+			expect( getEditingMode() ).toBe( 'design' );
+		} );
+
+		it( 'goes back from a view when the mode cannot be switched', () => {
+			const registry = createRegistryWithStores();
+			const { registerEditingView, switchEditingView } = unlock(
+				registry.dispatch( editorStore )
+			);
+			const { getEditorMode } = registry.select( editorStore );
+			registry
+				.dispatch( editorStore )
+				.updateEditorSettings( { canSwitchEditingMode: false } );
+			registerEditingView( {
+				name: 'fields',
+				label: 'Fields',
+				description: 'Fill in the fields.',
+				icon: null,
+			} );
+
+			switchEditingView( 'fields' );
+			switchEditingView( 'write' );
+			expect( getEditorMode() ).toBe( 'visual' );
 		} );
 	} );
 

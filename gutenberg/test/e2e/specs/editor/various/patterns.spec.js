@@ -647,13 +647,13 @@ test.describe( 'Unsynced pattern', () => {
 		).toBeVisible();
 		await expect(
 			commandSuggestions.getByRole( 'option', {
-				name: 'Switch to Design mode',
+				name: 'Switch to Design',
 			} )
 		).toBeVisible();
 
 		await commandSuggestions
 			.getByRole( 'option', {
-				name: 'Switch to Design mode',
+				name: 'Switch to Design',
 			} )
 			.click();
 		await expect( commandSuggestions ).toBeHidden();
@@ -675,7 +675,7 @@ test.describe( 'Unsynced pattern', () => {
 		).toBeVisible();
 		await expect(
 			commandSuggestions.getByRole( 'option', {
-				name: 'Switch to Write mode',
+				name: 'Switch to Write',
 			} )
 		).toBeVisible();
 	} );
@@ -722,9 +722,7 @@ test.describe( 'Unsynced pattern', () => {
 		await page
 			.getByRole( 'combobox', { name: 'Search commands and settings' } )
 			.fill( 'design mode' );
-		await page
-			.getByRole( 'option', { name: 'Switch to Design mode' } )
-			.click();
+		await page.getByRole( 'option', { name: 'Switch to Design' } ).click();
 
 		await expect(
 			editorSettings.getByRole( 'button', { name: 'Exit pattern' } )

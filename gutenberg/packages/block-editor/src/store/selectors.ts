@@ -3736,15 +3736,18 @@ export function __unstableHasActiveBlockOverlayActive(
 	// selected (and doesn't contain a selected child). The same behavior is
 	// also enabled in all modes for blocks that have controlled children
 	// (reusable block, template part, navigation), unless explicitly disabled
-	// with `supports.__experimentalDisableBlockOverlay`.
+	// with `supports.__experimentalDisableBlockOverlay`. When people only edit
+	// content, it is not: the first click puts the cursor in the text.
 	const blockSupportDisable = hasBlockSupport(
 		getBlockName( state, clientId )!,
 		'__experimentalDisableBlockOverlay',
 		false
 	);
-	const shouldEnableIfUnselected = blockSupportDisable
-		? false
-		: areInnerBlocksControlled( state, clientId );
+	const shouldEnableIfUnselected =
+		blockSupportDisable ||
+		! getSettings( state ).disableContentOnlyForUnsyncedPatterns
+			? false
+			: areInnerBlocksControlled( state, clientId );
 
 	return (
 		shouldEnableIfUnselected &&
