@@ -18,7 +18,7 @@ add_action(
 		// These components also replace the details block of WordPress.
 		wp_register_react_app( __DIR__ . '/build/blocks' );
 		wp_register_script( 'react-demo-editor', plugins_url( 'editor.js', __FILE__ ), array( 'wp-blocks', 'wp-block-editor', 'wp-element' ), '1', true );
-		foreach ( array( 'tabs', 'tab', 'next-tab', 'likes', 'posts' ) as $name ) {
+		foreach ( array( 'tabs', 'tab', 'next-tab', 'likes', 'archive' ) as $name ) {
 			register_block_type( __DIR__ . "/src/blocks/$name" );
 		}
 
@@ -48,7 +48,7 @@ add_action(
 
 // Plugins can change the HTML of a block, no matter whether PHP or React renders it.
 add_filter(
-	'render_block_react-demo/posts',
+	'render_block_react-demo/archive',
 	static fn ( $html ) => preg_replace_callback(
 		'~(<time datetime="([^"]+)">[^<]*)(</time>)~i',
 		static fn ( $time ) => strtotime( $time[2] . ' UTC' ) > time() - WEEK_IN_SECONDS ? "$time[1] <mark>" . esc_html__( 'New' ) . "</mark>$time[3]" : $time[0],

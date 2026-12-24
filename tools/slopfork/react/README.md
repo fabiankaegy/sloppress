@@ -180,7 +180,7 @@ export function Next( { href, children } ) {
 }
 ```
 
-The server renders the whole block again for the new address, for example with `get_query_var()`, and React applies what is different. `tests/react/demo/src/blocks/posts/` is a list with a search and pages.
+The server renders the whole block again for the new address, for example with `get_query_var()`, and React applies what is different. `tests/react/demo/src/blocks/archive/` is a list with a search and pages.
 
 | Name | Purpose |
 | --- | --- |

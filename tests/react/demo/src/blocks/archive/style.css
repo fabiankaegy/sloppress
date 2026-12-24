@@ -1,4 +1,4 @@
-.wp-block-react-demo-posts input {
+.wp-block-react-demo-archive input {
 	box-sizing: border-box;
 	width: 100%;
 	padding: 0.6rem 0.8rem;
@@ -9,19 +9,19 @@
 	font: inherit;
 }
 
-.wp-block-react-demo-posts ul {
+.wp-block-react-demo-archive ul {
 	margin: 1.25rem 0;
 	padding: 0;
 	list-style: none;
 	transition: opacity 150ms ease-out;
 }
 
-.wp-block-react-demo-posts[aria-busy="true"] ul {
+.wp-block-react-demo-archive[aria-busy="true"] ul {
 	opacity: 0.5;
 	transition-delay: 150ms;
 }
 
-.wp-block-react-demo-posts li {
+.wp-block-react-demo-archive li {
 	display: grid;
 	grid-template-columns: 1fr auto;
 	gap: 0.15rem 1rem;
@@ -29,15 +29,15 @@
 	border-bottom: 1px solid color-mix(in srgb, currentcolor 15%, transparent);
 }
 
-.wp-block-react-demo-posts time,
-.wp-block-react-demo-posts li p {
+.wp-block-react-demo-archive time,
+.wp-block-react-demo-archive li p {
 	grid-column: 1 / -1;
 	margin: 0;
 	color: color-mix(in srgb, currentcolor 70%, transparent);
 	font-size: 0.875em;
 }
 
-.wp-block-react-demo-posts li button {
+.wp-block-react-demo-archive li button {
 	padding: 0 0.25rem;
 	border: 0;
 	background: none;
@@ -47,13 +47,13 @@
 	cursor: pointer;
 }
 
-.wp-block-react-demo-posts nav {
+.wp-block-react-demo-archive nav {
 	display: flex;
 	gap: 1.5rem;
 	min-height: 1.75em;
 }
 
-.wp-block-react-demo-posts mark {
+.wp-block-react-demo-archive mark {
 	margin-inline-start: 0.25rem;
 	padding: 0.1rem 0.4rem;
 	border-radius: 4px;
@@ -63,7 +63,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.wp-block-react-demo-posts ul {
+	.wp-block-react-demo-archive ul {
 		transition: none;
 	}
 }

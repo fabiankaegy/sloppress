@@ -252,8 +252,8 @@ test.describe( 'React on the server', () => {
 
 		test( 'lets components navigate', async ( { page, requestUtils } ) => {
 			const errors = watchErrors( page );
-			const isSame = await open( { page, requestUtils }, '<!-- wp:react-demo/posts /-->' );
-			const posts = page.locator( '.wp-block-react-demo-posts' );
+			const isSame = await open( { page, requestUtils }, '<!-- wp:react-demo/archive /-->' );
+			const posts = page.locator( '.wp-block-react-demo-archive' );
 			const links = posts.locator( 'li a' );
 			const search = posts.getByRole( 'searchbox' );
 			await expect( links ).toHaveCount( 3 );
@@ -290,13 +290,13 @@ test.describe( 'React on the server', () => {
 		await context.grantPermissions( [ 'clipboard-read', 'clipboard-write' ] );
 		await requestUtils.createPost( { title: 'Badge', excerpt: 'Badge text', status: 'publish' } );
 		const code = '<!-- wp:code --><pre class="wp-block-code"><code>npm "install"</code></pre><!-- /wp:code -->';
-		const { link } = await requestUtils.createPage( { title: 'Filters', content: `<!-- wp:react-demo/posts {"perPage":1} /-->${ code }`, status: 'publish' } );
+		const { link } = await requestUtils.createPage( { title: 'Filters', content: `<!-- wp:react-demo/archive {"perPage":1} /-->${ code }`, status: 'publish' } );
 		const errors = watchErrors( page );
 		await page.goto( link );
 		await page.waitForLoadState( 'networkidle' );
 
 		// A filter in PHP adds this to a list that React renders. It stays when React renders the list again.
-		const posts = page.locator( '.wp-block-react-demo-posts' );
+		const posts = page.locator( '.wp-block-react-demo-archive' );
 		await expect( posts.locator( 'li time mark' ) ).toHaveText( 'New' );
 		await posts.getByRole( 'button', { name: 'More' } ).click();
 		await expect( posts.getByText( 'Badge text' ) ).toBeVisible();
