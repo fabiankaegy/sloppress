@@ -19,3 +19,4 @@ export * from './use-optimistic-list';
 export * from './use-optimistic-state';
 export { showMessage, type Message } from './messages';
 export { isSameWindow } from './admin-menu';
+export { mergeValues, useFormFields, type FieldModule } from './form-controls';

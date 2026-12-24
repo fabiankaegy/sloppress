@@ -666,10 +666,14 @@ Each entry has the intent, the files, and the tests that prove it works.
 - The default export of a script module for fields can be a function. It gets each field, so a plugin can add controls by name in the same way.
 - An image, a file and a relation are stored as IDs, and a link as an address or an object. `richText` has bold, italic and links only. Longer content belongs in blocks.
 
-**PHP:** `class-wp-entity-fields-registry.php` adds the module to a field that names one of its controls.
+**In the admin app:** PHP renders the form with its values, such as the name of a page whose ID is stored. `wp_admin_app_prepare_form_fields()` looks those up. What needs the media library or the editor, which are large, loads when someone uses such a control, and continues where they are. Until then, `pending.tsx` looks the same. `useFormFields()` does all of that for a screen, and also loads the script modules that plugins have for their fields.
 
-**JavaScript:** `dataviews/src/record-form/`, `group.tsx` and `repeater.tsx` in `dataviews/src/components/dataform-controls/`, `dataviews/src/field-types/utils/`, `dataviews/src/hooks/use-form-validity.ts`, `core-fields/src/controls/` and `lazy-editor/src/hooks/use-field-controls.ts`. `richText` is the control of the notes in the editor, with a toolbar.
+**PHP:** `class-wp-entity-fields-registry.php` adds the module to a field that names one of its controls. `src/wp-admin/includes/admin-app-form.php` is for the admin app.
+
+**JavaScript:** `dataviews/src/record-form/`, `group.tsx` and `repeater.tsx` in `dataviews/src/components/dataform-controls/`, `dataviews/src/field-types/utils/`, `dataviews/src/hooks/use-form-validity.ts`, `core-fields/src/controls/` and `lazy-editor/src/hooks/use-field-controls.ts`, and `gutenberg/routes/admin-app/form-controls.tsx`. `richText` is the control of the notes in the editor, with a toolbar.
+
+`useFocusOnMount()` in `compose` skips controls that are not visible, because a row of a `repeater` can be closed. `useInstanceId()` keeps its numbers when React starts again while it hydrates, for example after a click. Otherwise the labels of a form would no longer belong to its controls.
 
 **When syncing:** If DataForm gets a control for a list or an object, or a rule for the visibility of a field that is data, use it and delete the one here.
 
-**Tests:** `dataviews/src/record-form/test/`, `core-fields/src/controls/test/`, `editor/src/dataviews/fields-loader/test/` and `tests/phpunit/tests/entity-fields/Entity_Fields_WpEntityFieldsRegistry_Test.php`.
+**Tests:** `dataviews/src/record-form/test/`, `core-fields/src/controls/test/`, `editor/src/dataviews/fields-loader/test/`, `tests/phpunit/tests/entity-fields/Entity_Fields_WpEntityFieldsRegistry_Test.php`, `tests/phpunit/tests/admin/wpAdminAppForm.php`, `tests/e2e/specs/admin-app-fields.test.js`, and `npm run test:react -- forms`, which compares every control in PHP with React.

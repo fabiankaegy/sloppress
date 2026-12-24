@@ -21,25 +21,37 @@ export default function renderNestedFields< Item >(
 			normalizedField.getValue( { item } )
 		);
 
-		return items.map( ( nestedItem, index ) => (
-			<dl key={ index } className="dataviews-controls__nested-values">
-				{ nestedFields
-					.filter(
-						( nestedField ) =>
-							nestedField.isVisible?.( nestedItem ) !== false
-					)
-					.map( ( nestedField ) => (
-						<div key={ nestedField.id }>
-							<dt>{ nestedField.label }</dt>
-							<dd>
-								<nestedField.render
-									item={ nestedItem }
-									field={ nestedField }
-								/>
-							</dd>
-						</div>
-					) ) }
-			</dl>
-		) );
+		// Where there is only room for a line, the styles show the first field of
+		// each item, which is also its title in the control.
+		return (
+			<div
+				className={ `dataviews-controls__nested-list is-${ control }` }
+			>
+				{ items.map( ( nestedItem, index ) => (
+					<dl
+						key={ index }
+						className="dataviews-controls__nested-values"
+					>
+						{ nestedFields
+							.filter(
+								( nestedField ) =>
+									nestedField.isVisible?.( nestedItem ) !==
+									false
+							)
+							.map( ( nestedField ) => (
+								<div key={ nestedField.id }>
+									<dt>{ nestedField.label }</dt>
+									<dd>
+										<nestedField.render
+											item={ nestedItem }
+											field={ nestedField }
+										/>
+									</dd>
+								</div>
+							) ) }
+					</dl>
+				) ) }
+			</div>
+		);
 	};
 }
