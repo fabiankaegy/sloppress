@@ -200,7 +200,7 @@ test.describe( 'The canvas of the editor from the server', () => {
 			status: 'draft',
 		} );
 		await page.goto( `/wp-admin/post.php?post=${ id }&action=canvas` );
-		await page.goto( '/wp-admin/edit.php' );
+		await page.goto( '/wp-admin/edit.php?posts_list=classic' );
 
 		await expect( page.locator( `#post-${ id }` ) ).toBeVisible();
 		await expect( page.locator( `#post-${ id }` ) ).not.toHaveClass(
