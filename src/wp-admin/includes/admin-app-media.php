@@ -35,21 +35,7 @@ function wp_admin_app_prepare_media_library() {
 
 	add_filter( 'get_user_option_media_library_mode', 'wp_admin_app_use_media_list' );
 	add_filter( 'get_user_option_upload_per_page', 'wp_admin_app_get_media_per_page' );
-	add_filter( 'wp_list_table_class_name', 'wp_admin_app_use_media_list_table', PHP_INT_MAX );
-}
-
-/**
- * Returns the class of the list table for the media library, unless a plugin has chosen another one.
- *
- * @param string $class_name The class.
- * @return string The class.
- */
-function wp_admin_app_use_media_list_table( $class_name ) {
-	if ( 'WP_Media_List_Table' !== $class_name ) {
-		return $class_name;
-	}
-	require_once ABSPATH . 'wp-admin/includes/class-wp-admin-app-media-list-table.php';
-	return 'WP_Admin_App_Media_List_Table';
+	add_filter( 'wp_list_table_class_name', 'wp_admin_app_use_list_table', PHP_INT_MAX );
 }
 
 /**
@@ -147,6 +133,24 @@ function wp_admin_app_get_file( $post, $edit_url = null ) {
 }
 
 /**
+ * Adds a file to its row.
+ *
+ * @param array $row  The row.
+ * @param array $file The file. See wp_admin_app_get_file().
+ * @return array The row.
+ */
+function wp_admin_app_add_file_to_row( $row, $file ) {
+	$row['id']     = $file['id'];
+	$row['file']   = $file;
+	$row['title']  = '' !== $file['title'] ? $file['title'] : __( '(no title)' );
+	$row['detail'] = $file['filename'];
+	// Everyone can see the details, also of what they can not edit.
+	$row['href']        ??= "upload.php?item={$file['id']}";
+	$row['cells']['size'] = esc_html( $file['size'] );
+	return $row;
+}
+
+/**
  * Prepares the row of a file. The links to attach and to detach it are next to the post.
  *
  * @param array   $row     The row.
@@ -158,13 +162,7 @@ function wp_admin_app_prepare_media_row( $row, $element ) {
 	// The title links to the screen when the user can edit the file. Plugins make that check slow, and the table did it.
 	$file = wp_admin_app_get_file( $post, (string) $row['href'] );
 
-	$row['id']     = $file['id'];
-	$row['file']   = $file;
-	$row['title']  = '' !== $file['title'] ? $file['title'] : __( '(no title)' );
-	$row['detail'] = $file['filename'];
-	// Everyone can see the details, also of what they can not edit.
-	$row['href']        ??= "upload.php?item={$file['id']}";
-	$row['cells']['size'] = esc_html( $file['size'] );
+	$row    = wp_admin_app_add_file_to_row( $row, $file );
 
 	$parent = $element->querySelector( '.column-parent' );
 	$links  = array(
