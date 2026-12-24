@@ -1181,7 +1181,8 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		);
 		$log  = ini_set( 'error_log', '/dev/null' );
 		$open = wp_admin_app_post_list_init( 'post' );
-		$this->expectOutputString( '' );
+		// Nothing of the app, and the page is one of a classic screen again.
+		$this->expectOutputString( get_echo( 'wp_admin_app_print_classic_script' ) );
 		$this->assertSame( '', $open() );
 		ini_set( 'error_log', $log );
 	}
