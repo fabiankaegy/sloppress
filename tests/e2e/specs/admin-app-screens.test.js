@@ -455,12 +455,46 @@ test.describe( 'Screens in the admin app', () => {
 			'plugin=hello.php&file=hello.php'
 		);
 		const app = getApp( page );
-		await page.getByRole( 'button', { name: 'I understand' } ).click();
+		// WordPress only warns a user once.
+		await page.addLocatorHandler(
+			page.getByRole( 'button', { name: 'I understand' } ),
+			( button ) => button.click()
+		);
 		await expect( app.locator( '.CodeMirror' ) ).toBeVisible();
 		await app.getByRole( 'button', { name: 'Update File' } ).click();
 		await expect( app.locator( '.editor-notices' ) ).toContainText(
 			'File edited successfully.'
 		);
+	} );
+
+	test( 'opens the tools, and downloads an export', async ( {
+		page,
+		admin,
+	} ) => {
+		await admin.visitAdminPage( 'tools.php' );
+		const app = getApp( page );
+		await expect( app ).toContainText( 'Categories and Tags Converter' );
+		const expectSamePage = await markPage( page );
+
+		await app
+			.getByRole( 'link', { name: 'Open Export', exact: true } )
+			.click();
+		await expect( heading( page, 'Export' ) ).toBeVisible();
+		await expect( app.locator( '#post-filters' ) ).toBeHidden();
+		await app.getByLabel( 'Posts', { exact: true } ).check();
+		await expect( app.locator( '#post-filters' ) ).toBeVisible();
+		const download = page.waitForEvent( 'download' );
+		await app.getByRole( 'button', { name: 'Download Export File' } ).click();
+		expect( ( await download ).suggestedFilename() ).toMatch( /\.xml$/ );
+
+		await page
+			.getByRole( 'navigation', { name: 'Main menu' } )
+			.getByRole( 'link', { name: /^Site Health/ } )
+			.click();
+		const passed = app.getByRole( 'button', { name: 'Passed tests' } );
+		await passed.click();
+		await expect( app.locator( '#health-check-issues-good' ) ).toBeVisible();
+		await expectSamePage();
 	} );
 
 	test( 'remembers the choice of the classic screen', async ( {

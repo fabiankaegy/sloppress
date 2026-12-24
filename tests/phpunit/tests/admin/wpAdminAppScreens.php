@@ -275,6 +275,30 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_get_tool_items
+	 */
+	public function test_tools_are_the_ones_of_the_user() {
+		$GLOBALS['submenu']['tools.php'] = array(
+			array( 'Available Tools', 'edit_posts', 'tools.php' ),
+			array( 'Import', 'import', 'import.php' ),
+			array( 'Site Health <span class="menu-counter">2</span>', 'edit_posts', 'site-health.php' ),
+			array( 'Redirects', 'edit_posts', 'my-redirects' ),
+		);
+		$GLOBALS['_parent_pages']        = array( 'my-redirects' => 'tools.php' );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$items = wp_admin_app_get_items( 'tools.php' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$editor_items = wp_admin_app_get_items( 'tools.php' );
+		unset( $GLOBALS['submenu'], $GLOBALS['_parent_pages'] );
+
+		$this->assertSame( array( 'import.php', 'site-health.php', 'my-redirects' ), array_keys( $items ) );
+		$this->assertSame( 'Site Health', $items['site-health.php']['title'] );
+		$this->assertSame( admin_url( 'tools.php?page=my-redirects' ), $items['my-redirects']['url'] );
+		$this->assertArrayNotHasKey( 'import.php', $editor_items );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_get_items
 	 */
 	public function test_other_screens_have_no_items() {
