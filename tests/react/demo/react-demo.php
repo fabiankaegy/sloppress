@@ -32,6 +32,16 @@ add_action(
 			);
 		}
 
+		register_post_meta(
+			'post',
+			'react_demo_likes',
+			array(
+				'type'         => 'integer',
+				'single'       => true,
+				'show_in_rest' => true,
+			)
+		);
+
 		// A block can also render an app itself.
 		register_block_type(
 			'react-demo/poll',

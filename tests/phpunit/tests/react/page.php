@@ -305,6 +305,21 @@ class Tests_React_Page extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Components in the browser use the language of the page, because PHP does not know the one of the browser.
+	 *
+	 * @covers WordPress\React\Page::init
+	 */
+	public function test_numbers_and_dates_have_the_language_of_the_page() {
+		add_filter( 'gettext', static fn ( $translation, $text ) => 'html_lang_attribute' === $text ? 'de-AT' : $translation, 10, 2 );
+		$this->assertStringContainsString( 'lang="de-AT"', get_language_attributes() );
+		WordPress\React\Page::init();
+		$this->assertSame( 'de-AT', WordPress\React\JS\Intl::locale() );
+		remove_all_filters( 'gettext' );
+		WordPress\React\Page::init();
+		$this->assertSame( 'en-US', WordPress\React\JS\Intl::locale() );
+	}
+
+	/**
 	 * Language packs have the texts of scripts in files that only the browser used.
 	 *
 	 * @covers WordPress\React\Api\I18n

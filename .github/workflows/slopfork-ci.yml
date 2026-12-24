@@ -100,6 +100,9 @@ jobs:
             gutenberg/package-lock.json
       - run: npm ci
       - run: npm run build:dev
+      # Only `npm run build` has this check, and CI does not run that.
+      - if: matrix.script == 'test:php'
+        run: npm run grunt -- verify:old-files --dev
       # Lets the containers write to the checkout, which the runner's user owns.
       - run: |
           echo "PHP_FPM_UID=$(id -u)" >> "$GITHUB_ENV"
@@ -128,13 +131,15 @@ jobs:
           PHP: docker run --rm --network host --volume ${{ github.workspace }}:${{ github.workspace }} --env TZ=UTC --entrypoint php wordpressdevelop/php:8.4-fpm
       # It needs the build, which this job has. The version of Playwright is the one
       # of Gutenberg, which can need another browser, and looks for it in the cache folder.
+      # Some tests copy a project to `/tmp`, so PHP needs that, too.
       - if: matrix.script == 'test:e2e'
         run: |
           ( cd gutenberg/storybook && npm exec --no -- playwright install chromium )
           npm run test:storybook
+          npm run storybook:test --prefix tests/react/demo
         env:
           XDG_CACHE_HOME: ${{ github.workspace }}/.cache
-          PHP: docker run --rm --init --network host --user 1001 --volume ${{ github.workspace }}:${{ github.workspace }} --env PHP_CLI_SERVER_WORKERS --env WP_STORYBOOK --entrypoint php wordpressdevelop/php:8.4-fpm
+          PHP: docker run --rm --init --network host --user 1001 --volume ${{ github.workspace }}:${{ github.workspace }} --volume /tmp:/tmp --env PHP_CLI_SERVER_WORKERS --env WP_STORYBOOK --entrypoint php wordpressdevelop/php:8.4-fpm
       # Reads the packages that `build:dev` made.
       - if: matrix.script == 'test:php'
         run: npm run lint:published-deps

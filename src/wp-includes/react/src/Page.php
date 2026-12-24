@@ -72,7 +72,8 @@ final class Page {
 	/** Sets the time zone and the language, which can change during a request, for example with `switch_to_locale()`. */
 	public static function init(): void {
 		DateObj::setTimezone( wp_timezone() );
-		Intl::setLocale( determine_locale() );
+		// The build makes components in the browser use the same one, see `page-language.js`.
+		Intl::setLocale( get_bloginfo( 'language' ) );
 	}
 
 	/**
@@ -486,7 +487,7 @@ final class Page {
 				array(
 					'type' => 'application/json',
 					'id'   => 'wp-react-data',
-				)
+				) + ( extension_loaded( 'intl' ) ? array() : array( 'data-language' => 'en-US' ) ) // PHP only knows English then.
 			);
 			self::$islands = array();
 			self::$notes   = array();

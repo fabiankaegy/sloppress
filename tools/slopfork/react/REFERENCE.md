@@ -457,16 +457,20 @@ echo WordPress\React\App::render( suspense( 'Loading…', h( $weather, array( 'c
 
 ## Languages
 
-`Intl`, `toLocaleString()` and similar functions work on the server, for all languages that PHP knows. If the code does not say which language and time zone it wants, it gets those of the site. A browser takes those of the visitor instead, so a client component has to get them from a server component. Otherwise React finds a different text when it hydrates:
+`Intl`, `toLocaleString()` and similar functions work on the server, for all languages that PHP knows. If the code does not say which language it wants, it gets the one of the page, in PHP and in the browser. For that, the build adds the language to these calls in files for the browser, because JavaScript would take the one of the visitor. Otherwise a German page could say "20 von 5,015", and React would render it again, because the HTML of the server is different.
+
+The time zone on the server is the one of the site, but a browser takes the one of the visitor. So a client component has to get it from a server component:
 
 ```jsx
 export default function Event( { date } ) {
-	const { locale, timeZone } = new Intl.DateTimeFormat().resolvedOptions();
-	return <Countdown date={ date } locale={ locale } timeZone={ timeZone } />;
+	const { timeZone } = new Intl.DateTimeFormat().resolvedOptions();
+	return <Countdown date={ date } timeZone={ timeZone } />;
 }
 ```
 
 `dateI18n()` and the other functions of `@wordpress/date` use the language and time zone of the site in both places, so a client component can call them directly.
+
+Texts of `@wordpress/i18n` come from the translations of PHP. If those do not have a text, it comes from the files for scripts, also those of `wp_set_script_translations()`.
 
 The data comes from the ICU library of PHP. Browsers have their own version of it, so some texts can still be different, mostly in rare languages or when the ICU of the server is old. Put `suppressHydrationWarning` on the element if that happens.
 

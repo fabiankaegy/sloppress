@@ -21,7 +21,7 @@ const { build: buildApp, externalModules } = require( '../../tools/slopfork/reac
 const { compileStreams, target } = require( '../../tools/slopfork/react/build-web.js' );
 const { Compiler, compileFiles } = require( '../../tools/slopfork/react/compiler.js' );
 const { createPureFinder } = require( '../../tools/slopfork/react/lazy.js' );
-const { serverVersions } = require( '../../tools/slopfork/react/server-versions/index.js' );
+const { serverVersionFiles, serverVersions, usedServerVersions } = require( '../../tools/slopfork/react/server-versions/index.js' );
 const here = path.dirname( fileURLToPath( import.meta.url ) );
 const out = path.join( here, 'out' );
 const only = new RegExp( process.env.ONLY ?? '' );
@@ -187,6 +187,7 @@ const suites = {
 
 	/** Whether the modules that have a version for PHP render the same as the originals do in Node.js. */
 	async versions() {
+		usedServerVersions.clear();
 		const bundle = async ( file, plugins ) => {
 			const build = await rolldown( {
 				input: path.join( here, file ),
@@ -220,6 +221,10 @@ const suites = {
 				}
 			} )
 		);
+		if ( ! process.env.ONLY ) {
+			const unused = serverVersionFiles.filter( ( file ) => ! usedServerVersions.has( file ) );
+			compare( 'versions/all-used', '', unused.join( '\n' ) );
+		}
 	},
 
 	/** Code that PHP only runs when something needs it. */
