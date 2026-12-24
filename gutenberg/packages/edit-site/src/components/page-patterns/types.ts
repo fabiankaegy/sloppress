@@ -59,6 +59,8 @@ export interface SearchItemsConfig {
 		item: PatternItem,
 		categoryId: string | undefined
 	) => boolean | number | undefined;
+	/** Returns the labels to search in. */
+	getCategories?: ( item: PatternItem ) => string[] | undefined;
 }
 
 export interface UsePatternsOptions {

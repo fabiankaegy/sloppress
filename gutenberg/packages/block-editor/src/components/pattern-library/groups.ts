@@ -15,6 +15,7 @@ import type { OptionValues, PatternGroup } from './types';
 export const COMPONENTS_GROUP = 'components';
 export const PAGES_GROUP = starterPatternsCategory.name;
 export const FAVORITES_GROUP = 'core/favorites';
+export const RECENT_GROUP = 'core/recent';
 
 const isUserPattern = ( pattern: BlockPattern ) =>
 	pattern.type === INSERTER_PATTERN_TYPES.user;

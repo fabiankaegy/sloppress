@@ -4,7 +4,7 @@ import type { ParsedBlockPattern } from '../../store/types';
 import type { PatternCategory } from '../inserter/types';
 
 export type PatternKind =
-	'favorite' | 'component' | 'page' | 'section' | 'part';
+	'recent' | 'favorite' | 'component' | 'page' | 'section' | 'part';
 
 /**
  * Patterns that are listed together, under one name.
@@ -76,6 +76,8 @@ export interface PatternGridProps {
 	/** Not set where favorites cannot be stored. */
 	onToggleFavorite?: ( name: string ) => void;
 	isDraggable?: boolean;
+	/** Called after a pattern was dragged to a place where it can be. */
+	onDropped?: ( pattern: ParsedBlockPattern ) => void;
 }
 
 export interface PatternPreviewProps {

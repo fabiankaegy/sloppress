@@ -1,7 +1,7 @@
 import { Button as WCButton } from '@wordpress/components';
 import { useRegistry, useSelect } from '@wordpress/data';
 import type { SelectFunction, DataRegistry } from '@wordpress/data';
-import { useCallback, useEffect, useRef } from '@wordpress/element';
+import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { Text } from '@wordpress/ui';
 import { store as blockEditorStore } from '../../store';
@@ -19,11 +19,15 @@ export interface PatternPreferences {
 	/** Names of patterns. Some may not exist at the moment. */
 	getFavorites: ( select: SelectFunction ) => string[] | undefined;
 	toggleFavorite: ( registry: DataRegistry, name: string ) => void;
+	/** Names of the patterns that were used last. */
+	getRecent: ( select: SelectFunction ) => string[] | undefined;
+	addRecent: ( registry: DataRegistry, names: string[] ) => void;
 }
 
 /**
- * Returns the names of the favorite patterns, and a function that adds or
- * removes one. There is no function where favorites cannot be stored.
+ * Returns the names of the favorite patterns, and of those that were used last.
+ *
+ * Without a place to store favorites, there is no function to change them.
  */
 export function usePatternPreferences() {
 	const registry = useRegistry();
@@ -38,13 +42,23 @@ export function usePatternPreferences() {
 		( select ) => storage?.getFavorites( select ) ?? NO_PATTERNS,
 		[ storage ]
 	);
+	// Stays the same while the list is open. Cards would move under the mouse.
+	const [ recent ] = useState(
+		() => storage?.getRecent( registry.select ) ?? NO_PATTERNS
+	);
 	const onToggleFavorite = useCallback(
 		( name: string ) => storage?.toggleFavorite( registry, name ),
+		[ storage, registry ]
+	);
+	const addRecent = useCallback(
+		( names: string[] ) => storage?.addRecent( registry, names ),
 		[ storage, registry ]
 	);
 	return {
 		favorites,
 		onToggleFavorite: storage ? onToggleFavorite : undefined,
+		recent,
+		addRecent,
 	};
 }
 
