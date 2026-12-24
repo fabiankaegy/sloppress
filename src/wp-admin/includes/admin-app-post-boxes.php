@@ -43,11 +43,16 @@ function _wp_get_replaced_post_boxes() {
  * options have them, and scripts can load.
  *
  * @param WP_Post $post The post.
+ * @return bool Whether the form can have them. When a plugin removed the box with the publish button, it has its own
+ *              way to save, which only works on the classic screen.
  */
 function wp_admin_app_add_post_boxes( $post ) {
 	require_once ABSPATH . 'wp-admin/includes/meta-boxes.php';
 	register_and_do_post_meta_boxes( $post );
 	$GLOBALS['_wp_plugin_post_boxes'] = _wp_find_plugin_post_boxes( $post->post_type );
+	if ( in_array( 'submitdiv', $GLOBALS['_wp_plugin_post_boxes'], true ) ) {
+		return false;
+	}
 
 	$has_boxes = false;
 	foreach ( $GLOBALS['wp_meta_boxes'][ $post->post_type ] ?? array() as $context => $priorities ) {
@@ -87,6 +92,7 @@ function wp_admin_app_add_post_boxes( $post ) {
 		add_action( 'admin_footer', '_local_storage_notice' );
 		add_action( 'admin_notices', static fn() => _wp_print_autosave_notice( $post ) );
 	}
+	return true;
 }
 
 /**

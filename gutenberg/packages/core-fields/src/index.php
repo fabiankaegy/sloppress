@@ -17,8 +17,8 @@
  */
 
 /**
- * Registers the default fields of each post type exposed in the REST API,
- * from what it supports, or whatever it supports:
+ * Registers the default fields of each post type that is in the REST API or has
+ * a screen, from what it supports, or whatever it supports:
  *
  * - `author`, for the post types supporting `author`.
  * - `comment_status`, for the post types supporting `comments`.
@@ -57,7 +57,15 @@
 function wp_register_core_post_type_supports_fields() {
 	$definitions = wp_get_entity_field_collection_fields( __DIR__ . '/post_type_supports' );
 
-	foreach ( get_post_types( array( 'show_in_rest' => true ), 'objects' ) as $post_type => $post_type_object ) {
+	$post_types = get_post_types(
+		array(
+			'show_in_rest' => true,
+			'show_ui'      => true,
+		),
+		'objects',
+		'or'
+	);
+	foreach ( $post_types as $post_type => $post_type_object ) {
 		// WordPress stores the arguments of a support as a list of argument
 		// arrays, and a support without arguments as `true`.
 		$editor = get_all_post_type_supports( $post_type )['editor'] ?? null;

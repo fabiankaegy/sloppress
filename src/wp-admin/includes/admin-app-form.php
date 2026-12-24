@@ -18,9 +18,7 @@
  * @throws RuntimeException When the API does not return the post.
  */
 function wp_admin_app_get_rest_post( $id ) {
-	$request            = new WP_REST_Request( 'GET', rest_get_route_for_post( $id ) );
-	$request['context'] = 'edit';
-	$response           = rest_do_request( $request );
+	$response = wp_admin_app_request_post( get_post( $id ), 'GET', array( 'context' => 'edit' ) );
 	if ( $response->is_error() ) {
 		throw new RuntimeException( $response->as_error()->get_error_message() );
 	}

@@ -340,7 +340,7 @@ a:not(.button):is(:hover, :focus-visible) {
 }
 
 /* A message would cover the buttons. */
-body:has(.admin-app__panel-footer) .admin-app__snackbars {
+:is(.admin-app__page, .admin-app__panel):has(.admin-app__panel-footer, .admin-app__drawer-place) ~ .admin-app__snackbars {
 	bottom: 88px;
 }
 

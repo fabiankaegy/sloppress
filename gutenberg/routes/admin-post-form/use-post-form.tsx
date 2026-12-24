@@ -1,6 +1,7 @@
 import { Button as WCButton } from '@wordpress/components';
 import { useEvent } from '@wordpress/compose';
 import { RecordForm, useRecordForm } from '@wordpress/dataviews';
+import type { Field } from '@wordpress/dataviews';
 import { useEffect, useMemo, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import {
@@ -22,6 +23,11 @@ import {
 	previewPost,
 	savePost as savePostOnly,
 } from './actions';
+import {
+	addClassicValues,
+	CLASSIC_VALUES_FIELD,
+	ClassicValues,
+} from './classic-values';
 import { ContentContext } from './content-control';
 import { getPostField } from './fields';
 import type { PostBoxes, PostFormData, SavedPost, Values } from './types';
@@ -35,6 +41,14 @@ const BUTTON_IDS = { draft: 'save-post', main: 'publish' };
 
 /** A form shows one message at a time, so that a problem goes away with the next save. */
 const MESSAGE_TOPIC = 'post-form';
+
+/** It shows after the title when there are boxes. */
+const CLASSIC_FIELD: Field< Values > = {
+	id: CLASSIC_VALUES_FIELD,
+	type: 'text',
+	label: '',
+	Edit: ClassicValues,
+};
 
 const getSaveError = () => __( 'Not saved. Check the marked fields.' );
 
@@ -139,7 +153,14 @@ export function usePostForm(
 		onTrash,
 	}: PostFormOptions
 ) {
-	const { postType, nonce, id, form, labels, statuses, canPublish } = data;
+	const { postType, nonce, id, labels, statuses, canPublish } = data;
+	const form = useMemo(
+		() =>
+			boxes && data.form.fields
+				? { ...data.form, fields: addClassicValues( data.form.fields ) }
+				: data.form,
+		[ boxes, data.form ]
+	);
 	const [ saved, setSaved ] = useState( data.saved );
 	const [ lastLatest, setLastLatest ] = useState( latest );
 	if ( latest !== lastLatest ) {
@@ -176,8 +197,9 @@ export function usePostForm(
 
 	const formFields = useFormFields( data.fields, data.modules );
 	const fields = useMemo(
-		() =>
-			prepareFields( formFields.map( getPostField ), {
+		() => [
+			CLASSIC_FIELD,
+			...prepareFields( formFields.map( getPostField ), {
 				editableMeta: saved.editableMeta,
 				titlePlaceholder: data.titlePlaceholder,
 				isExcerptInPanel: form.fields?.some(
@@ -189,6 +211,7 @@ export function usePostForm(
 				hasTemplates: true,
 				isReadOnly,
 			} ),
+		],
 		[
 			formFields,
 			saved.editableMeta,

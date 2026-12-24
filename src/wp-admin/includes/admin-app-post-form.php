@@ -4,7 +4,8 @@
  *
  * It is a screen of the app at `post.php` and `post-new.php`, instead of an editor. The
  * components are in `gutenberg/routes/admin-post-form/`. The values come from the REST
- * API and go back to it, like in quick edit.
+ * API and go back to it, like in quick edit. For a post type that is not in the API, only
+ * the form has the same, see `admin-app-private-posts.php`.
  *
  * @package WordPress
  * @subpackage Administration
@@ -22,9 +23,12 @@
  */
 function wp_use_post_form( $post ) {
 	$type     = get_post_type_object( $post->post_type );
-	$is_plain = $type && ! $type->_builtin && $type->show_in_rest && post_type_supports( $post->post_type, 'editor' ) && ! use_block_editor_for_post( $post );
-	$use_form = ( wp_post_type_uses_form( $post->post_type ) || $is_plain )
-		&& '' !== rest_get_route_for_post_type_items( $post->post_type );
+	$is_plain = $type && ! $type->_builtin && post_type_supports( $post->post_type, 'editor' ) && ! use_block_editor_for_post( $post );
+	$use_form = wp_post_type_uses_form( $post->post_type ) || $is_plain;
+	if ( $use_form && $type->show_in_rest ) {
+		// The API can have a controller for the type that is not for posts.
+		$use_form = '' !== rest_get_route_for_post_type_items( $post->post_type );
+	}
 
 	/**
 	 * Filters whether a post without content is edited in a form.
@@ -88,6 +92,9 @@ function wp_has_custom_post_screen_output( $post ) {
  */
 function _wp_has_custom_meta_box( $post ) {
 	register_and_do_post_meta_boxes( $post );
+	if ( in_array( 'submitdiv', _wp_find_plugin_post_boxes( $post->post_type ), true ) ) {
+		return true;
+	}
 	foreach ( $GLOBALS['wp_meta_boxes'][ $post->post_type ] ?? array() as $priorities ) {
 		foreach ( $priorities as $context_boxes ) {
 			foreach ( $context_boxes as $box ) {
@@ -217,7 +224,16 @@ function wp_admin_app_show_post_form( $replace, $post ) {
 		return $replace;
 	}
 
-	wp_admin_app_add_post_boxes( $post );
+	// phpcs:disable WordPress.WP.GlobalVariablesOverride.Prohibited -- The hooks run again when the classic screen follows.
+	$hooks                = $GLOBALS['wp_filter'];
+	$boxes                = $GLOBALS['wp_meta_boxes'] ?? null;
+	$GLOBALS['wp_filter'] = array_map( static fn( $hook ) => clone $hook, $hooks );
+	if ( ! wp_admin_app_add_post_boxes( $post ) ) {
+		$GLOBALS['wp_filter']     = $hooks;
+		$GLOBALS['wp_meta_boxes'] = $boxes;
+		return $replace;
+	}
+	// phpcs:enable
 	$url  = get_edit_post_link( $post, 'raw' );
 	$open = wp_admin_app_init( array( 'post' => $post->ID ), add_query_arg( 'admin_screen', 'classic', $url ), true );
 	// It tells when someone else takes over the post.
@@ -230,7 +246,7 @@ function wp_admin_app_show_post_form( $replace, $post ) {
 		return $replace;
 	}
 	// `common.js` moves the notices of plugins after this element, as on the classic screen.
-	echo '<div class="wrap"><hr class="wp-header-end"></div>', $end; // phpcs:ignore WordPress.Security.EscapeOutput -- React escapes it.
+	echo '<div class="admin-app__classic-start"><hr class="wp-header-end"></div>', $end; // phpcs:ignore WordPress.Security.EscapeOutput -- React escapes it.
 	return true;
 }
 add_filter( 'replace_editor', 'wp_admin_app_show_post_form', 20, 2 );
@@ -431,6 +447,7 @@ function wp_admin_app_get_post_form_fields( $post ) {
 			);
 		}
 	}
+	$fields += _wp_admin_app_get_private_term_fields( $post_type );
 	return array_diff_key( $fields, array_flip( _wp_get_fields_of_plugin_boxes() ) );
 }
 
@@ -443,7 +460,7 @@ function wp_admin_app_get_post_form_fields( $post ) {
  */
 function wp_admin_app_get_saved_post( $post ) {
 	$response = wp_admin_app_get_rest_post( $post->ID );
-	$item     = wp_admin_app_get_raw_values( $response->get_data() );
+	$item     = wp_admin_app_get_raw_values( $response->get_data() ) + _wp_admin_app_get_private_terms( $post );
 	$is_new   = 'auto-draft' === $post->post_status;
 	if ( $is_new ) {
 		// WordPress names a new post "Auto Draft" until someone saves it.
@@ -483,9 +500,14 @@ function wp_admin_app_save_post_form( $post_type, $nonce, $id, $changes ) {
 	$is_new = 'auto-draft' === $post->post_status;
 
 	// The API checks what the user can do, and the values.
-	$request = new WP_REST_Request( 'POST', rest_get_route_for_post( $post ) );
-	$request->set_body_params( is_array( $changes ) ? $changes : array() );
-	$response = rest_do_request( $request );
+	$changes = is_array( $changes ) ? $changes : array();
+	if ( ! current_user_can( get_post_type_object( $post_type )->cap->publish_posts ) ) {
+		// Only the classic screen checks this. The form does not have the field then.
+		unset( $changes['password'] );
+	}
+	$stop     = _wp_admin_app_add_private_terms( $post, $changes );
+	$response = wp_admin_app_request_post( $post, 'POST', $changes );
+	$stop();
 	if ( $is_new && ! $response->is_error() ) {
 		_wp_set_no_terms( $id );
 	}
@@ -525,10 +547,8 @@ function _wp_set_no_terms( $id ) {
  * @throws RuntimeException When the user can not edit the post.
  */
 function wp_admin_app_preview_post_form( $post_type, $nonce, $id, $changes ) {
-	$post    = wp_admin_app_check_post_form_request( $post_type, $nonce, $id );
-	$request = new WP_REST_Request( 'POST', rest_get_route_for_post( $post ) . '/autosaves' );
-	$request->set_body_params( is_array( $changes ) ? $changes : array() );
-	$response = rest_do_request( $request );
+	$post     = wp_admin_app_check_post_form_request( $post_type, $nonce, $id );
+	$response = wp_admin_app_request_post( $post, 'POST', is_array( $changes ) ? $changes : array(), '/autosaves' );
 	return array(
 		'link'  => $response->is_error() ? null : $response->get_data()['preview_link'] ?? null,
 		'error' => $response->is_error() ? $response->get_data() : null,
