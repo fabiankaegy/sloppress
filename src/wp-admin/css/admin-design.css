@@ -596,11 +596,15 @@
 }
 
 /*
- * The app has no edge around it. That is known before the app is on the page, so that nothing moves then.
- * When the app fails, the classic screen shows, which has its edge.
+ * The app has no edge around it, and has the help and the screen options in its menu. That is known before
+ * the app is on the page, so that nothing moves then. The page loses the class when the classic screen shows.
  */
-.wp-admin-app-page #wpwrap #wpcontent:not(:has(#wpbody-content > .wrap:not(#wp-admin-app-place))) {
+.wp-admin-app-page #wpwrap #wpcontent {
 	padding-inline: 0;
+}
+
+.wp-admin-app-page #screen-meta-links {
+	display: none;
 }
 
 .wp-admin-app-page #wp-admin-app-place {

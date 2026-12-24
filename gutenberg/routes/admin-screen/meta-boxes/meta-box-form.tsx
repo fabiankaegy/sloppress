@@ -207,6 +207,7 @@ export function MetaBoxForm( {
 					/>
 				)
 			}
+			hasDetails
 			panels={
 				<AdminPanel
 					title={ __( 'Details' ) }

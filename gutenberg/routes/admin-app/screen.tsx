@@ -211,6 +211,7 @@ export function getItemCount( shown: number, total: number ) {
  * @param props.count      How many items a list has, as text next to the title.
  * @param props.width      How wide the content is, next to panels.
  * @param props.panels     One or two `AdminPanel`s next to the content.
+ * @param props.hasDetails Whether one of them has the width `details`, and shows from the start when there is room.
  * @param props.form       The attributes of a form around the content and the panels. The notices can not have a form then.
  * @param props.children   The content.
  */
@@ -229,6 +230,7 @@ export function AdminScreen( {
 	count,
 	width = 'fill',
 	panels,
+	hasDetails = false,
 	form,
 	children,
 }: {
@@ -242,6 +244,7 @@ export function AdminScreen( {
 	count?: string;
 	width?: PanelWidth;
 	panels?: ReactNode;
+	hasDetails?: boolean;
 	form?: ComponentProps< 'form' >;
 	children: ReactNode;
 } ) {
@@ -280,9 +283,13 @@ export function AdminScreen( {
 				<div className="admin-app">
 					<Surface
 						{ ...form }
-						className={ `admin-app__surface ${
-							form?.className ?? ''
-						}`.trim() }
+						className={ [
+							'admin-app__surface',
+							hasDetails && 'has-details',
+							form?.className,
+						]
+							.filter( Boolean )
+							.join( ' ' ) }
 					>
 						{ ( isNavigating || isChanging ) && (
 							<div className="admin-app__progress" />

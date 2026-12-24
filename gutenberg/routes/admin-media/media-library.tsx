@@ -351,6 +351,7 @@ export function MediaLibrary( {
 				headerActions={ headerActions }
 				onOpen={ ( { id } ) => open( id ) }
 				before={ fileInput }
+				hasDetails={ hasDetails }
 				panels={
 					<DetailsPanel
 						file={ file }
