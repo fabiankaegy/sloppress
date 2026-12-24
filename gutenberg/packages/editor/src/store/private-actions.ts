@@ -17,6 +17,7 @@ import {
 } from '../utils/device-type';
 import { unlock } from '../lock-unlock';
 import { BROWSER_BACKUP_NOTICE_ID, STORE_NAME } from './constants';
+import type { PostWithEditableMeta } from '../bindings/types';
 import type {
 	EditingView,
 	EditorThunkArgs,
@@ -1027,7 +1028,17 @@ export const restoreRevision =
 			edits.excerpt = ( revision.excerpt as { raw?: string } ).raw;
 		}
 		if ( revision.meta !== undefined ) {
-			edits.meta = revision.meta;
+			// The server refuses the save when a field that the user cannot edit is different.
+			const editableMeta = (
+				select.getCurrentPostAttribute(
+					'_links'
+				) as PostWithEditableMeta[ '_links' ]
+			 )?.[ 'wp:action-edit-meta' ]?.[ 0 ]?.keys;
+			edits.meta = Object.fromEntries(
+				Object.entries( revision.meta ).filter(
+					( [ key ] ) => editableMeta?.includes( key ) ?? true
+				)
+			);
 		}
 
 		// A save that is already in progress would make the save below a
