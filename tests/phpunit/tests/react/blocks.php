@@ -432,6 +432,7 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 		$bit = '<data class="wp-bit" value="core/post-data" data-field="title">Title</data>';
 		$this->assertStringContainsString( '"link":{"url":"#wp-bit=core/post-data\u0026field=link"}', $this->edit_first( $content, array( 'link' => array( 'url' => '#wp-bit=core/post-data&field=link' ) ) ) );
 		$this->assertStringContainsString( 'data-field', $this->edit_first( $content, array( 'text' => "About $bit" ) ) );
+		$this->assertStringContainsString( '"photo":{"url":"#wp-bit=core/post-data\u0026field=image"}', $this->edit_first( $content, array( 'photo' => array( 'url' => '#wp-bit=core/post-data&field=image' ) ) ) );
 	}
 
 	/**
@@ -470,6 +471,7 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 			'A link runs a script.'                    => array( 'link' => array( 'url' => 'javascript:b()' ) ),
 			'The site has no such value of "core/nope"' => array( 'text' => '<data class="wp-bit" value="core/nope" data-field="title">Title</data>' ),
 			'The site has no such address of "core/nope"' => array( 'link' => array( 'url' => '#wp-bit=core/nope' ) ),
+			'The site has no such address of "core/post-data"' => array( 'photo' => array( 'url' => '#wp-bit=core/post-data&field=picture' ) ),
 		) as $message => $attributes ) {
 			$result = $this->edit_first( '<!-- wp:test/text /-->', $attributes );
 			$this->assertWPError( $result, $message );
@@ -511,6 +513,7 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 		);
 		$this->assertSame( array( 'strong', 'b' ), $details['attributes']['more']['allowed_tags'] );
 		$this->assertSame( array( 'id', 'url', 'alt', 'width', 'height', 'focalPoint' ), array_keys( $details['attributes']['photo']['properties'] ) );
+		$this->assertStringContainsString( '`#wp-bit=core/post-data&field=image`', $details['attributes']['photo']['properties']['url']['description'] );
 		$this->assertSame( array( 16, 24 ), $details['attributes']['items']['items']['properties']['size']['enum'] );
 	}
 

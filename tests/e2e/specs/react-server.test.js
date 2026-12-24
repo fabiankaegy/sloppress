@@ -417,8 +417,10 @@ test.describe( 'React on the server', () => {
 		expect( errors ).toEqual( [] );
 	} );
 
-	test( 'edits an image and a link in place', async ( { admin, editor, page, pageUtils } ) => {
+	test( 'edits an image and a link in place', async ( { admin, editor, page, pageUtils, requestUtils } ) => {
 		const errors = watchErrors( page );
+		// The editor remembers for each user if the advanced settings of a link are open, also from a run before.
+		await requestUtils.resetPreferences();
 		await admin.createNewPost( { title: 'Story' } );
 		await editor.insertBlock( { name: 'react-demo/story' } );
 		const story = editor.canvas.locator( '.wp-block-react-demo-story' );
@@ -473,7 +475,7 @@ test.describe( 'React on the server', () => {
 		await page.goto( `/?p=${ id }` );
 		const article = page.locator( '.wp-block-react-demo-story' );
 		await expect( article.getByRole( 'img', { name: 'A wall & a goat' } ) ).toHaveAttribute( 'srcset', /300w/ );
-		await expect( article.locator( '> div' ) ).toHaveJSProperty( 'innerHTML', '<a href="https://example.org/goats" target="_blank" rel="noopener" class="wp-element-button"><span>Read on</span></a>' );
+		await expect( article.locator( '> div' ) ).toHaveJSProperty( 'innerHTML', '<a href="https://example.org/goats" target="_blank" rel="noopener" class="react-demo-story__link wp-element-button"><span>Read on</span></a>' );
 		expect( scripts.filter( ( url ) => /react|block-editor|components/.test( url ) ) ).toEqual( [] );
 
 		// Without the image and the text, there is nothing left of them.
@@ -593,7 +595,11 @@ test.describe( 'React on the server', () => {
 		expect( story ).toMatchObject( { can_create: true, accepts_inner_blocks: true, attributes: { title: { type: 'rich-text' }, level: { enum: [ 2, 3, 4 ] }, link: { properties: { url: { type: 'string' } } } } } );
 		expect( agenda ).toMatchObject( { accepts_inner_blocks: false, attributes: { items: { items: { properties: { title: { type: 'rich-text' }, size: { enum: [ 16, 24, 32 ] } } } } } } );
 
-		const { id } = await requestUtils.createPost( { title: 'Agents', status: 'publish', content: '<!-- wp:react-demo/story {"title":"Now","headline":"Goats climb"} /-->\n\n<!-- wp:react-demo/agenda {"items":[{"title":"One"}]} /-->' } );
+		const featured = '#wp-bit=core/post-data&field=image';
+		expect( story.attributes.photo.properties.url.description ).toContain( featured );
+
+		const { id: media } = await requestUtils.uploadMedia( image );
+		const { id } = await requestUtils.createPost( { title: 'Agents', status: 'publish', featured_media: media, content: '<!-- wp:react-demo/story {"title":"Now","headline":"Goats climb"} /-->\n\n<!-- wp:react-demo/agenda {"items":[{"title":"One"}]} /-->' } );
 		const where = { type: 'post', id };
 		const { blocks } = await run( 'content-blocks-get', { 'input[where][type]': 'post', 'input[where][id]': id }, 'GET' );
 		expect( blocks.map( ( { text } ) => text ) ).toEqual( [ 'Now', 'One' ] );
@@ -604,7 +610,7 @@ test.describe( 'React on the server', () => {
 		await run( 'content-blocks-update', {
 			where,
 			edits: [
-				change( { title: `About ${ bit }`, level: 2, link: { url: 'https://example.org/' }, linkText: 'Read <em>on</em>' } ),
+				change( { title: `About ${ bit }`, level: 2, link: { url: 'https://example.org/' }, linkText: 'Read <em>on</em>', photo: { url: featured } } ),
 				{ action: 'insert', to: blocks[ 0 ].ref, position: 'end', blocks: [ { name: 'core/paragraph', attributes: { content: 'Inside' } } ] },
 				change( { items: [ { title: 'One', size: 16 }, { title: 'Two' } ] }, blocks[ 1 ] ),
 				{ action: 'insert', position: 'end', blocks: [ { name: 'react-demo/card', attributes: { title: 'New' } } ] },
@@ -615,6 +621,7 @@ test.describe( 'React on the server', () => {
 		const article = page.locator( '.wp-block-react-demo-story' );
 		await expect( article.getByRole( 'heading', { level: 2 } ) ).toHaveText( 'About Agents' );
 		await expect( article ).toContainText( 'Inside' );
+		await expect( article.locator( 'img' ) ).toHaveClass( new RegExp( `wp-image-${ media }` ) );
 		await expect( article.getByRole( 'link', { name: 'Read on' } ) ).toHaveAttribute( 'href', 'https://example.org/' );
 		await expect( page.locator( '.wp-block-react-demo-agenda > li' ) ).toHaveCount( 2 );
 		await expect( page.locator( '.wp-block-react-demo-card' ) ).toContainText( 'New' );
@@ -622,6 +629,7 @@ test.describe( 'React on the server', () => {
 		// The editor would save exactly the same.
 		await admin.editPost( id );
 		await expect( editor.canvas.locator( '.wp-block-react-demo-card' ) ).toBeVisible();
+		await expect( editor.canvas.locator( '.wp-block-react-demo-story img' ) ).toHaveAttribute( 'src', /test-image/ );
 		const { content } = await requestUtils.rest( { path: `/wp/v2/posts/${ id }`, params: { context: 'edit' } } );
 		expect( content.raw ).toContain( '"headline":"Goats climb"' );
 		expect( await page.evaluate( ( raw ) => window.wp.blocks.serialize( window.wp.blocks.parse( raw ) ), content.raw ) ).toBe( content.raw );
