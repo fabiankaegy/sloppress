@@ -517,9 +517,10 @@ The React component of a block is also what people edit in the editor, with rich
 - **Server components** have no React context, so `Flight/` keeps the attributes of the block around them.
 - **PHP in the editor:** `usesPhp()` in `build.js` finds components that need PHP functions, and `php.jsx` stands for them in the editor. `src/wp-includes/react/src/Editor.php` renders them at `/wp-react/v1/render`, which only exists if an app has such components. Elements in their props stay in the browser.
 - **Nothing changes the site:** Server functions do nothing in the editor.
+- **Live values:** `Blocks::bits()` fills in the bits in the texts and links of components, with the functions of `bits.php`. The filter for other blocks does not see them, because a component gets its texts as attributes. While those functions do not exist, it does nothing.
 - **Blocks of others:** `replaceEdit` only replaces `edit`, and never `save`, so that posts stay valid.
 - **Controls:** They are the ones of the block editor, where people expect them. An attribute with a `control` gets it in the toolbar, such as the heading level. Attributes with a `label` use the generated controls of Gutenberg in the sidebar. Custom ones are in the file that `editorControls` names. `generate-fields-from-attributes.ts` has a fix for them: a number with an `enum` stays a number. Drop it when upstream fixes this.
-- **Tests:** `tests/e2e/specs/react-server.test.js`, `tests/phpunit/tests/react/blocks.php`, and `generate-fields-from-attributes.ts` in `gutenberg/packages/block-editor/src/hooks/test/`.
+- **Tests:** `tests/e2e/specs/react-server.test.js`, `blocks.php` and `bits.php` in `tests/phpunit/tests/react/`, and `generate-fields-from-attributes.ts` in `gutenberg/packages/block-editor/src/hooks/test/`.
 
 ### Client navigation with React components
 
@@ -544,14 +545,15 @@ Plugins can change every block, no matter whether PHP or React renders it. That 
 
 The other primitives, so that a component can have what blocks usually have, with the controls that people know from the blocks of WordPress.
 
-- **Primitives:** `Image`, `Video`, `Audio`, `Link`, `Icon`, `DateTime`, `Repeat` and `Query`. `REFERENCE.md` in `tools/slopfork/react/` has all of them.
+- **Primitives:** `Image`, `Video`, `Audio`, `Link`, `Icon`, `DateTime`, `Repeat`, `Query` and `Pagination`. `REFERENCE.md` in `tools/slopfork/react/` has all of them.
 - **Images** on the site only have the class `wp-image-…`. `wp_filter_content_tags()` adds the rest, as for the blocks of WordPress. So `Page::island()` turns off the option `preloadImages`, because React would load a file that the browser might not need.
 - **Icons:** `Icon` uses the icon library of the icon block. `gutenberg/packages/block-library/src/index.tsx` exports it for that. PHP finds the icons in the attributes and gives them to components in the browser, which cannot ask for them.
 - **Lists:** `Repeat` in `item.jsx` keeps a list in one attribute. The toolbar changes the item with the cursor.
 - **Posts:** `Query` renders the inner blocks again for each post, as the query loop does. `getPosts()` and `Query` only find published posts, because everyone who can edit posts can ask for any query.
+- **Pages of posts:** `Pagination` has links with the page in the URL, as in the query loop. Its name there comes from the block and the query, so that nothing has to be saved for it. With `clientNavigation`, the Interactivity API changes the page, with the script of the query loop. `Blocks::add_region()` prepares the block for it. A small change in `query/view.ts` of the block library lets the script find it.
 - **Controls:** An attribute names one as its `control`. Those in the sidebar need a small change in `generate-fields-from-attributes.ts`: an attribute can have its own `Edit`.
 - **`innerProps`** has what supports with `__experimentalSkipSerialization` add, for blocks that have it on an element inside, such as a button.
-- **Tests:** `tests/e2e/specs/react-server.test.js` and `tests/phpunit/tests/react/blocks.php`.
+- **Tests:** `tests/e2e/specs/react-server.test.js`, and `blocks.php` and `pagination.php` in `tests/phpunit/tests/react/`.
 
 ### Create and watch blocks
 
@@ -565,8 +567,9 @@ One command makes a block that works, and changes show up in the open editor. `t
 
 ### Blocks of WordPress as components
 
-`tests/react/demo/src/core/` has eleven blocks of WordPress as single components, to find out what primitives need. They are only a demo, and do not replace the originals.
+`tests/react/demo/src/core/` has twelve blocks of WordPress as single components, to find out what primitives need. They are only a demo, and do not replace the originals.
 
+- **Editing:** They have to feel like the originals, so what is missing goes into the primitives: `keyboard.js` for Enter and Backspace, `createMerge()` in `editor.jsx` to join two blocks, and `image-tools.jsx` for resizing and the media editor. That one is a private API, so `@wordpress/block-primitives` is in the list in `gutenberg/packages/private-apis/src/implementation.ts`.
 - **No JavaScript that a page does not need:** `tests/e2e/specs/react-server.test.js` proves that a page with static blocks loads no React at all.
 
 ### Plugins can keep their own data about an image up to date

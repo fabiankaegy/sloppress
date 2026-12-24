@@ -5,8 +5,8 @@
  */
 
 import { createElement, Fragment, use, useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { InnerBlocks, RichText as EditableText, store as blockEditorStore, useBlockProps, useInnerBlocksProps } from '@wordpress/block-editor';
-import { getBlockType, registerBlockType } from '@wordpress/blocks';
+import { InnerBlocks, RichText as EditableText, store as blockEditorStore, useBlockEditContext, useBlockProps, useInnerBlocksProps } from '@wordpress/block-editor';
+import { getBlockSupport, getBlockType, hasBlockSupport, registerBlockType } from '@wordpress/blocks';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { addFilter } from '@wordpress/hooks';
 import { RichTextData } from '@wordpress/rich-text';
@@ -15,13 +15,15 @@ import { AttributeControls, withFields } from './controls';
 import { join, skips, useSkippedProps } from './inner-props';
 import { iconProps } from './icon-props';
 import { useItem } from './item';
-import { IsInLink } from './link';
+import { useKeyboard } from './keyboard';
+import { TextsInLink } from './link';
 
 export { DateTime } from './date-time';
 export { Icon } from './icon';
 export { Repeat } from './item';
 export { Link } from './link';
 export { Audio, Image, Video } from './media';
+export { NextPage, PageNumbers, Pagination, PreviousPage } from './pagination';
 export { Query } from './query';
 
 /**
@@ -42,21 +44,42 @@ const NONE = [];
 /** On the site, rich text is HTML. */
 const toHtml = ( attributes ) => Object.fromEntries( Object.entries( attributes ).map( ( [ name, value ] ) => [ name, value instanceof RichTextData ? value.toHTMLString() : value ] ) );
 
-export function RichText( { attribute, value, onChange, onKeyDown, onKeyUp, ...props } ) {
-	const [ text, setText ] = useValue( { attribute, value, onChange } );
-	const isInLink = use( IsInLink );
+export function RichText( { attribute, value, onChange, onClick, onKeyDown, onKeyUp, ...props } ) {
+	const [ text, setValue ] = useValue( { attribute, value, onChange } );
+	const textsInLink = use( TextsInLink );
 	const item = useItem();
+	const element = useRef( null );
+	const { onMerge } = use( Block );
+	const { name } = useBlockEditContext();
+	// A block without a text is then the same as a new one, for example when Backspace leaves it.
+	const isOptional = attribute && ! item && getBlockType( name ).attributes[ attribute ]?.default === undefined;
+	const setText = ( next ) => setValue( isOptional && ! next?.length ? undefined : next );
+	const { goOn, leaveGroup, removeEmpty } = useKeyboard( element );
+	useLayoutEffect( () => {
+		const entry = { isEmpty: ! text?.length, setText };
+		textsInLink?.add( entry );
+		return () => textsInLink?.delete( entry );
+	} );
 	// Pasted text can still have links.
-	const handleChange = isInLink ? ( next ) => setText( String( next ).replace( /<\/?a\b[^>]*>/g, '' ) ) : setText;
+	const handleChange = textsInLink ? ( next ) => setText( String( next ).replace( /<\/?a\b[^>]*>/g, '' ) ) : setText;
 	const handleKeyDown = ( event ) => {
 		const { key, shiftKey, nativeEvent } = event;
-		const isHandled = item && ! nativeEvent.isComposing && ( ( key === 'Enter' && ! shiftKey && props.disableLineBreaks && ( item.addNext(), true ) ) || ( key === 'Backspace' && item.removeEmpty( attribute ) ) );
+		const isEnter = key === 'Enter' && ! shiftKey;
+		const isHandled = ! nativeEvent.isComposing && ( item ? ( isEnter && props.disableLineBreaks && ( item.addNext(), true ) ) || ( key === 'Backspace' && item.removeEmpty( attribute ) ) : isEnter && onMerge && leaveGroup() );
 		if ( isHandled ) {
 			event.preventDefault();
 			event.stopPropagation();
 		} else {
 			onKeyDown?.( event );
 		}
+	};
+	const handleClick = ( event ) => {
+		// A click that puts the cursor into the title opens what belongs to it, but does not close it again.
+		if ( event.target.closest( '[aria-expanded="true"], details[open] > summary' ) ) {
+			event.preventDefault();
+			event.stopPropagation();
+		}
+		onClick?.( event );
 	};
 	const handleKeyUp = ( event ) => {
 		if ( event.key === ' ' ) {
@@ -65,7 +88,23 @@ export function RichText( { attribute, value, onChange, onKeyDown, onKeyUp, ...p
 		}
 		onKeyUp?.( event );
 	};
-	return <EditableText identifier={ attribute && `${ item?.path ?? '' }${ attribute }` } withoutInteractiveFormatting={ isInLink } { ...props } value={ text ?? '' } onChange={ handleChange } onKeyDown={ handleKeyDown } onKeyUp={ handleKeyUp } />;
+	return (
+		<EditableText
+			ref={ element }
+			identifier={ attribute && `${ item?.path ?? '' }${ attribute }` }
+			withoutInteractiveFormatting={ !! textsInLink }
+			// In a list, Enter adds an item, or a line. Blocks with the support `splitting` leave it to the block editor.
+			__unstableOnSplitAtEnd={ item || onMerge ? undefined : goOn }
+			onMerge={ item ? undefined : onMerge }
+			onRemove={ removeEmpty }
+			{ ...props }
+			value={ text ?? '' }
+			onChange={ handleChange }
+			onClick={ handleClick }
+			onKeyDown={ handleKeyDown }
+			onKeyUp={ handleKeyUp }
+		/>
+	);
 }
 
 /** Returns the prop `innerBlocks`. In the editor, each item also has `setAttributes()`. */
@@ -91,19 +130,23 @@ function Probe( { onMount } ) {
 }
 
 function createEdit( Component, Controls ) {
-	return function Edit( { name, attributes, setAttributes, context, clientId, isSelected } ) {
+	return function Edit( { name, attributes, setAttributes, context, clientId, isSelected, mergeBlocks } ) {
+		const onMerge = hasBlockSupport( name, 'splitting' ) ? mergeBlocks : undefined;
 		const [ hasPlace, setHasPlace ] = useState( false );
 		const onMount = useCallback( () => setHasPlace( true ), [] );
 		const innerBlocks = useInnerBlocks( clientId );
-		const block = useMemo( () => ( { attributes, setAttributes, postId: context.postId, isSelected } ), [ attributes, setAttributes, context.postId, isSelected ] );
+		const block = useMemo( () => ( { attributes, setAttributes, postId: context.postId, isSelected, onMerge } ), [ attributes, setAttributes, context.postId, isSelected, onMerge ] );
 		const props = { attributes: useMemo( () => toHtml( attributes ), [ attributes ] ), setAttributes, context, innerBlocks };
 		const root = useRef( null );
 		const outerProps = useBlockProps( { ref: root } );
 		const skippedProps = useSkippedProps( name, attributes );
 		const isInner = skips( name, 'layout' );
+		const layout = attributes.layout ?? getBlockSupport( name, [ 'layout', 'default' ] );
 		const { children: result, ...innerProps } = useInnerBlocksProps( isInner ? {} : outerProps, {
 			// People cannot add blocks where they would not see them.
 			allowedBlocks: hasPlace ? undefined : NONE,
+			// Blocks in a row move to the left and to the right.
+			orientation: layout?.type === 'flex' && layout.orientation !== 'vertical' ? 'horizontal' : undefined,
 			__unstableRenderItems( blocks, appender ) {
 				// Like on the site, there is one item for each block. The button to add one is a part of the last.
 				const children = ( blocks.length ? blocks : [ null ] ).map( ( item, index ) => (
@@ -136,6 +179,12 @@ function createEdit( Component, Controls ) {
 	};
 }
 
+/** Backspace at the start of a block with the support `splitting` adds its text to that of the block before. */
+const createMerge = ( name ) => ( first, second ) => {
+	const [ key ] = Object.entries( getBlockType( name ).attributes ).find( ( [ , { role, type } ] ) => role === 'content' && /^(string|rich-text)$/.test( type ) );
+	return { [ key ]: `${ first[ key ] ?? '' }${ second[ key ] ?? '' }` };
+};
+
 /** Creates the icon of a block from a file. */
 export const toIcon = ( svg ) => () => <span { ...iconProps( svg, 24, {} ) } />;
 
@@ -147,7 +196,7 @@ export const toIcon = ( svg ) => () => <span { ...iconProps( svg, 24, {} ) } />;
  */
 export function register( blocks, others ) {
 	others.forEach( ( name ) => withComponent.add( name ) );
-	for ( const [ name, Component, { replaceEdit, ...settings }, Controls ] of blocks ) {
+	for ( const [ name, Component, { replaceEdit, splitting, ...settings }, Controls ] of blocks ) {
 		withComponent.add( name );
 		const isUpdate = edits.has( name );
 		edits.set( name, createEdit( Component, Controls ) );
@@ -165,7 +214,7 @@ export function register( blocks, others ) {
 		} );
 		if ( ! replaceEdit && ! getBlockType( name ) ) {
 			// PHP renders the block from its attributes, so that the HTML in posts never gets out of date.
-			registerBlockType( name, { ...settings, edit, save: () => <InnerBlocks.Content /> } );
+			registerBlockType( name, { ...settings, edit, save: () => <InnerBlocks.Content />, ...( splitting && { merge: createMerge( name ) } ) } );
 		}
 	}
 }

@@ -9,10 +9,12 @@
 		"text": { "type": "string" },
 		"link": { "type": "object" }
 	},
+	"parent": [ "react-core/buttons" ],
 	"supports": {
 		"anchor": true,
-		"color": { "gradients": true, "__experimentalSkipSerialization": true },
-		"typography": { "fontSize": true, "lineHeight": true, "__experimentalSkipSerialization": true },
+		"splitting": true,
+		"color": { "gradients": true, "__experimentalSkipSerialization": true, "__experimentalDefaultControls": { "background": true, "text": true } },
+		"typography": { "fontSize": true, "lineHeight": true, "textAlign": true, "__experimentalSkipSerialization": true, "__experimentalDefaultControls": { "fontSize": true } },
 		"shadow": { "__experimentalSkipSerialization": true },
 		"spacing": { "padding": [ "horizontal", "vertical" ], "__experimentalSkipSerialization": true },
 		"__experimentalBorder": { "color": true, "radius": true, "style": true, "width": true, "__experimentalSkipSerialization": true }

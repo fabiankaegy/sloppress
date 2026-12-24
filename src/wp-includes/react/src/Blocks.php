@@ -22,6 +22,9 @@ final class Blocks {
 	/** Stands for the HTML around the inner blocks, when `wp_render_layout_support_flag()` looks for it. */
 	private const LAYOUT = '<div><div class="' . self::LAYOUT_CLASS . '">';
 
+	/** How the router regions for pages of a query start. */
+	public const REGION = 'react-';
+
 	/** @var array<string, array{0: string, 1: string}> The app and the export by the name of the block. */
 	private static array $components = array();
 
@@ -423,6 +426,11 @@ final class Blocks {
 		return new Obj( $props );
 	}
 
+	/** Returns the name of the block that a component got its attributes from. */
+	public static function name( Obj $attributes ): string {
+		return self::$blocks[ $attributes ]->name ?? '';
+	}
+
 	/**
 	 * Renders the inner blocks of a component again, for example for each post of a query.
 	 *
@@ -461,6 +469,50 @@ final class Blocks {
 			}
 		}
 		return array_filter( $icons );
+	}
+
+	/**
+	 * Lets the router of the Interactivity API replace the block, if `Pagination` wants that.
+	 *
+	 * Its element only names the region, which has to be around the posts, too. A block that runs in the
+	 * browser belongs to React, and one with others that cannot start again needs a new page. The links
+	 * have no effect other than those of a link then.
+	 */
+	private static function add_region( string $html, array $parsed_block ): string {
+		if ( ! str_contains( $html, 'data-wp-router-region="' . self::REGION ) || str_starts_with( $html, '<!--' ) ) {
+			return $html;
+		}
+		$tags = new \WP_HTML_Tag_Processor( $html );
+		$tags->next_tag();
+		$tags->set_bookmark( 'root' );
+		$region = null;
+		while ( $tags->next_tag( 'NAV' ) ) {
+			$name = (string) $tags->get_attribute( 'data-wp-router-region' );
+			if ( str_starts_with( $name, self::REGION ) ) {
+				$region ??= $name;
+				$tags->remove_attribute( 'data-wp-router-region' );
+			}
+		}
+		if ( $region && self::can_navigate( $parsed_block['innerBlocks'] ) && $tags->seek( 'root' ) ) {
+			wp_enqueue_script_module( '@wordpress/block-library/query/view' );
+			$tags->set_attribute( 'data-wp-interactive', 'core/query' );
+			$tags->set_attribute( 'data-wp-router-region', $region );
+			$tags->set_attribute( 'data-wp-context', '{}' );
+			$tags->set_attribute( 'data-wp-key', $region );
+		}
+		return $tags->get_updated_html();
+	}
+
+	/** Whether all blocks still work when the browser replaces them. The query loop has the same rule. */
+	private static function can_navigate( array $parsed_blocks ): bool {
+		return array_all(
+			$parsed_blocks,
+			static function ( array $block ): bool {
+				$type    = \WP_Block_Type_Registry::get_instance()->get_registered( $block['blockName'] );
+				$support = $type->supports['interactivity'] ?? null;
+				return ( isset( self::$components[ $block['blockName'] ] ) || true === $support || true === ( $support['clientNavigation'] ?? null ) ) && self::can_navigate( $block['innerBlocks'] );
+			}
+		);
 	}
 
 	/**
@@ -515,7 +567,7 @@ final class Blocks {
 		if ( Slots::needs_react( $html ) ) {
 			$nodes = $has_node ? Slots::original( $node ) : Slots::read( Page::protect( $html ) );
 		}
-		return Page::island( $nodes ?? Slots::remove( $html ), self::$prefix, $source );
+		return self::add_region( Page::island( $nodes ?? Slots::remove( $html ), self::$prefix, $source ), $block->parsed_block );
 	}
 
 	/** Renders a block again that `finish()` rendered. */
@@ -581,6 +633,22 @@ final class Blocks {
 				$attributes[ $name ] = new \stdClass();
 			}
 		}
-		return $attributes;
+		return function_exists( '_wp_render_block_bits' ) ? self::bits( $attributes, $block ) : $attributes;
+	}
+
+	/**
+	 * Puts the current values into texts and links, see `bits.php`. The text of a component is not in the HTML that its filter gets.
+	 *
+	 * @param mixed $value An attribute, or a part of one.
+	 */
+	private static function bits( mixed $value, \WP_Block $block ): mixed {
+		if ( is_array( $value ) || $value instanceof \stdClass ) {
+			$values = array_map( static fn ( mixed $item ): mixed => self::bits( $item, $block ), (array) $value );
+			return is_array( $value ) ? $values : (object) $values;
+		}
+		if ( ! is_string( $value ) || ! str_contains( $value, 'wp-bit' ) ) {
+			return $value;
+		}
+		return str_contains( $value, '<' ) ? _wp_render_block_bits( $value, $block->parsed_block, $block ) : ( function_exists( '_wp_render_url_bit' ) ? _wp_render_url_bit( $value, $block ) : $value );
 	}
 }

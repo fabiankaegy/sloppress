@@ -36,6 +36,7 @@ describe( 'errors say what is wrong, where, and what to do', () => {
 	const cases = {
 		'an attribute that does not exist': [ () => card( '<RichText attribute="titel" />' ), /card\/view\.jsx:3: The block goats\/card has no attribute "titel"\. Did you mean "title"\? There is: title, photo, level\./ ],
 		'an attribute with another type': [ () => card( '<Image attribute="title" />' ), /view\.jsx:3: <Image> needs an attribute with `"type": "object"`, but "title" of goats\/card is a "string"\./ ],
+		'an image with handles, but without a width': [ () => card( '<Image attribute="photo" resizable />' ), /view\.jsx:3: `resizable` changes the width of the block, so goats\/card needs `"supports": \{ "dimensions": \{ "width": true \} \}`\./ ],
 		'an unknown control': [ () => card( '', { attributes: { accent: { type: 'string', control: 'colour' } } } ), /card\/block\.json: The attribute "accent" has the unknown `control` "colour"\. Did you mean "color"\?/ ],
 		'a control for another type': [ () => card( '', { attributes: { size: { type: 'string', control: 'range' } } } ), /The attribute "size" has the `control` "range", so its `type` has to be "integer" or "number"\./ ],
 		'a file that does not exist': [ () => card( '', { component: 'file:./veiw.jsx' } ), /card\/block\.json: There is no file for `"component": "file:\.\/veiw\.jsx"`\./ ],

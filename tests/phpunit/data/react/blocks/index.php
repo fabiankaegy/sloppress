@@ -10,6 +10,7 @@ return array(
 		'test/card'    => 'card',
 		'test/head'    => 'head',
 		'test/query'   => 'query',
+		'test/pages'   => 'pages',
 		'test/broken'  => 'broken',
 	),
 	'refresh' => true,

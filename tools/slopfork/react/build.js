@@ -451,7 +451,7 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 		manifest.types.push( `types/${ metadata.name }` );
 		// What people edit in place is content, which they can also change where the design is locked.
 		for ( const [ attribute, { primitive } ] of Object.entries( uses ) ) {
-			if ( primitive !== 'Query' ) {
+			if ( primitive !== 'Query' && primitive !== 'Pagination' ) {
 				metadata.attributes[ attribute ].role ??= 'content';
 			}
 		}

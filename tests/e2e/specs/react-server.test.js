@@ -474,8 +474,8 @@ test.describe( 'React on the server', () => {
 		await editor.selectBlocks( compare );
 		await editor.showBlockToolbar();
 		const toolbar = page.getByRole( 'toolbar', { name: 'Block tools' } );
-		await expect( toolbar.getByRole( 'button', { name: 'Before' } ) ).toBeVisible();
-		await expect( toolbar.getByRole( 'button', { name: 'After' } ) ).toBeVisible();
+		await expect( toolbar.getByRole( 'button', { name: 'Before', exact: true } ) ).toBeVisible();
+		await expect( toolbar.getByRole( 'button', { name: 'After', exact: true } ) ).toBeVisible();
 
 		await editor.insertBlock( { name: 'react-demo/clip' } );
 		const clip = editor.canvas.locator( '.wp-block-react-demo-clip' );
@@ -676,6 +676,124 @@ test.describe( 'React on the server', () => {
 		expect( errors ).toEqual( [] );
 	} );
 
+	test( 'resizes and edits an image', async ( { admin, editor, page, requestUtils } ) => {
+		const errors = watchErrors( page );
+		const { id: file, source_url: url } = await requestUtils.uploadMedia( image );
+		await admin.createNewPost( { title: 'Image' } );
+		await editor.insertBlock( { name: 'react-core/image', attributes: { image: { id: file, url, alt: 'A wall' } } } );
+		const img = editor.canvas.getByRole( 'img', { name: 'A wall' } );
+		const { width } = await img.boundingBox();
+		const handle = await editor.canvas.locator( '.components-resizable-box__handle-right' ).boundingBox();
+		const x = handle.x + handle.width / 2;
+		const y = handle.y + handle.height / 2;
+		await page.mouse.move( x, y );
+		await page.mouse.down();
+		await page.mouse.move( x - width / 2, y, { steps: 5 } );
+		await page.mouse.up();
+		const getWidth = async () => ( await editor.getBlocks() )[ 0 ].attributes.style?.dimensions?.width;
+		await expect.poll( getWidth ).toMatch( /^\d+px$/ );
+		const resized = await getWidth();
+		expect( Math.abs( parseInt( resized, 10 ) - width / 2 ) ).toBeLessThan( 5 );
+
+		// There is always a field for it, also without a mouse.
+		await editor.openDocumentSettingsSidebar();
+		await page.getByRole( 'tab', { name: 'Styles' } ).click();
+		await expect( page.getByRole( 'spinbutton', { name: 'Width' } ) ).toHaveValue( String( parseInt( resized, 10 ) ) );
+
+		// The media editor saves another image, which keeps the alternative text of the block.
+		await editor.clickBlockToolbarButton( 'Edit image' );
+		const dialog = page.getByRole( 'dialog', { name: 'Edit media' } );
+		await dialog.getByRole( 'button', { name: 'Rotate 90° clockwise' } ).click();
+		await dialog.getByRole( 'button', { name: 'Save' } ).click();
+		await expect( dialog ).toBeHidden();
+		const getImage = async () => ( await editor.getBlocks() )[ 0 ].attributes.image;
+		await expect.poll( async () => ( await getImage() ).id ).not.toBe( file );
+		const { width: newWidth, height: newHeight, alt } = await getImage();
+		expect( newHeight ).toBeGreaterThan( newWidth );
+		expect( alt ).toBe( 'A wall' );
+
+		const id = await editor.publishPost();
+		await page.goto( `/?p=${ id }` );
+		await expect( page.getByRole( 'img', { name: 'A wall' } ) ).toHaveCSS( 'width', resized );
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'has the keys of other blocks at the end of a text and in an empty one', async ( { admin, editor, page } ) => {
+		const errors = watchErrors( page );
+		await admin.createNewPost( { title: 'Keyboard' } );
+		// After the last text, there is a new block.
+		await editor.insertBlock( { name: 'react-core/quote', innerBlocks: [ { name: 'core/paragraph', attributes: { content: 'Text' } } ] } );
+		await editor.canvas.getByRole( 'textbox', { name: 'Add citation' } ).click();
+		await page.keyboard.type( 'Goat' );
+		await page.keyboard.press( 'Shift+Enter' );
+		await page.keyboard.type( 'Alps' );
+		await page.keyboard.press( 'Enter' );
+		await page.keyboard.type( 'After' );
+		await expect.poll( editor.getBlocks ).toMatchObject( [ { attributes: { citation: 'Goat<br>Alps' }, innerBlocks: [ {} ] }, { name: 'core/paragraph', attributes: { content: 'After' } } ] );
+
+		// Inner blocks come next, if there are any.
+		await editor.setContent( '' );
+		await editor.insertBlock( { name: 'react-core/details', innerBlocks: [ { name: 'core/paragraph', attributes: { content: 'Text' } } ] } );
+		const summary = editor.canvas.getByRole( 'textbox', { name: 'Write summary' } );
+		await summary.click();
+		await page.keyboard.type( 'More' );
+		// Another click only moves the cursor.
+		await summary.click();
+		await expect( editor.canvas.getByText( 'Text', { exact: true } ) ).toBeVisible();
+		await page.keyboard.press( 'End' );
+		await page.keyboard.press( 'Enter' );
+		await page.keyboard.type( 'New ' );
+		await expect.poll( editor.getBlocks ).toMatchObject( [ { attributes: { summary: 'More' }, innerBlocks: [ { attributes: { content: 'New Text' } } ] } ] );
+
+		// An empty block goes away.
+		await editor.setContent( '' );
+		await editor.insertBlock( { name: 'react-core/buttons' } );
+		await editor.canvas.getByRole( 'textbox', { name: 'Add text…' } ).click();
+		await page.keyboard.type( 'A' );
+		await page.keyboard.press( 'Backspace' );
+		expect( await editor.getBlocks() ).toHaveLength( 1 );
+		await page.keyboard.press( 'Backspace' );
+		await expect.poll( editor.getBlocks ).toEqual( [] );
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'has the keys of the buttons block in a group of buttons', async ( { admin, editor, page } ) => {
+		const errors = watchErrors( page );
+		await admin.createNewPost( { title: 'Buttons' } );
+		await editor.insertBlock( { name: 'react-core/buttons', innerBlocks: [ { name: 'react-core/button', attributes: { text: 'Sign up', backgroundColor: 'black', link: { url: 'https://example.org' } } } ] } );
+		const button = ( text, attributes ) => ( { name: 'react-core/button', attributes: { text, backgroundColor: 'black', ...attributes } } );
+		const group = ( ...innerBlocks ) => ( { name: 'react-core/buttons', innerBlocks } );
+		await editor.canvas.getByRole( 'textbox', { name: 'Add text…' } ).click();
+		await page.keyboard.press( 'End' );
+
+		// Another button looks the same, but does not have the same link.
+		await page.keyboard.press( 'Enter' );
+		await page.keyboard.type( 'All dates' );
+		await expect.poll( editor.getBlocks ).toMatchObject( [ group( button( 'Sign up' ), button( 'All dates' ) ) ] );
+		expect( ( await editor.getBlocks() )[ 0 ].innerBlocks[ 1 ].attributes.link ).toBeUndefined();
+		// Enter in the middle makes two, and Backspace puts them together again.
+		await page.keyboard.press( 'ArrowLeft' );
+		await page.keyboard.press( 'Enter' );
+		await expect.poll( editor.getBlocks ).toMatchObject( [ group( button( 'Sign up' ), button( 'All date' ), button( 's' ) ) ] );
+		await page.keyboard.press( 'Backspace' );
+		await expect.poll( editor.getBlocks ).toMatchObject( [ group( button( 'Sign up' ), button( 'All dates' ) ) ] );
+		// The arrows go from one to the next.
+		await page.keyboard.press( 'End' );
+		await page.keyboard.press( 'Enter' );
+		await page.keyboard.press( 'ArrowLeft' );
+		await page.keyboard.type( '!' );
+		await page.keyboard.press( 'ArrowRight' );
+		// Enter in an empty one goes on after the group.
+		await page.keyboard.press( 'Enter' );
+		await page.keyboard.type( 'After' );
+		await expect.poll( editor.getBlocks ).toMatchObject( [ group( button( 'Sign up' ), button( 'All dates!' ) ), { name: 'core/paragraph', attributes: { content: 'After' } } ] );
+
+		const id = await editor.publishPost();
+		await page.goto( `/?p=${ id }` );
+		await expect( page.locator( '.wp-block-react-core-buttons > .wp-block-button' ) ).toHaveText( [ 'Sign up', 'All dates!' ] );
+		expect( errors ).toEqual( [] );
+	} );
+
 	test( 'uploads several images into a gallery', async ( { admin, editor, page } ) => {
 		const errors = watchErrors( page );
 		await admin.createNewPost( { title: 'Gallery' } );
@@ -698,8 +816,9 @@ test.describe( 'React on the server', () => {
 		expect( errors ).toEqual( [] );
 	} );
 
-	test( 'edits a menu with submenus', async ( { admin, editor, page } ) => {
+	test( 'edits a menu with submenus', async ( { admin, editor, page, pageUtils, requestUtils } ) => {
 		const errors = watchErrors( page );
+		await requestUtils.createPage( { title: 'Archive & more', status: 'publish' } );
 		await admin.createNewPost( { title: 'Menu' } );
 		await editor.insertBlock( { name: 'react-core/navigation', attributes: { overlay: true } } );
 		const menu = editor.canvas.locator( '.wp-block-navigation' );
@@ -713,8 +832,11 @@ test.describe( 'React on the server', () => {
 		await page.keyboard.type( 'Clients' );
 		await page.keyboard.press( 'Enter' );
 		await expect( menu.getByRole( 'listitem' ) ).toHaveCount( 4 );
-		await page.keyboard.type( 'Archive' );
-		await expect.poll( editor.getBlocks ).toMatchObject( [ { attributes: { items: [ { text: 'Home' }, { text: 'Work', items: [ { text: 'Clients' }, { text: 'Archive' } ] } ] } } ] );
+		// Without a text, the link gets the title of the page.
+		await pageUtils.pressKeys( 'primary+k' );
+		await page.getByRole( 'combobox', { name: 'Search or type URL' } ).fill( 'Archive' );
+		await page.getByRole( 'option', { name: /Archive & more/ } ).click();
+		await expect.poll( editor.getBlocks ).toMatchObject( [ { attributes: { items: [ { text: 'Home' }, { text: 'Work', items: [ { text: 'Clients' }, { text: 'Archive &amp; more', link: { url: expect.stringContaining( 'archive' ) } } ] } ] } } ] );
 
 		const id = await editor.publishPost();
 		await page.setViewportSize( { width: 400, height: 800 } );
@@ -725,6 +847,7 @@ test.describe( 'React on the server', () => {
 		await expect( nav.getByText( 'Work' ) ).toBeVisible();
 		await page.keyboard.press( 'Escape' );
 		await expect( nav.getByText( 'Work' ) ).toBeHidden();
+		await expect( nav.getByRole( 'button' ).first() ).toBeFocused();
 		expect( errors ).toEqual( [] );
 	} );
 
@@ -735,7 +858,7 @@ test.describe( 'React on the server', () => {
 		}
 		await admin.createNewPost( { title: 'Query' } );
 		await editor.insertBlock( { name: 'react-core/query', attributes: { query: { postType: 'page', perPage: 2, orderBy: 'date' } }, innerBlocks: [ { name: 'core/post-title', attributes: { level: 3 } } ] } );
-		const items = editor.canvas.locator( '.wp-block-react-core-query > li' );
+		const items = editor.canvas.locator( '.wp-block-react-core-query li' );
 		await expect( items ).toHaveCount( 2 );
 		// The preview of another post becomes what people edit.
 		const title = await items.nth( 1 ).textContent();
@@ -745,6 +868,59 @@ test.describe( 'React on the server', () => {
 		const id = await editor.publishPost();
 		await page.goto( `/?p=${ id }` );
 		await expect( page.locator( '.wp-block-react-core-query h3' ) ).toHaveCount( 2 );
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'has links to the other pages of a query', async ( { admin, browser, editor, page, requestUtils } ) => {
+		const errors = watchErrors( page );
+		for ( const title of [ 'Heron 1', 'Heron 2', 'Heron 3' ] ) {
+			await requestUtils.createPage( { title, status: 'publish' } );
+		}
+		await admin.createNewPost( { title: 'Herons' } );
+		const attributes = { query: { postType: 'page', perPage: 1, search: 'Heron', orderBy: 'title', order: 'asc' } };
+		await editor.insertBlock( { name: 'react-core/query', attributes, innerBlocks: [ { name: 'core/post-title', attributes: { level: 3, isLink: true } } ] } );
+		const next = editor.canvas.getByRole( 'textbox', { name: 'Next page link' } );
+		await next.click();
+		await page.keyboard.type( 'x' );
+		// There is always a link, so Backspace in an empty one does not remove the block.
+		await page.keyboard.press( 'Backspace' );
+		await page.keyboard.press( 'Backspace' );
+		await page.keyboard.type( 'More & more' );
+		await expect.poll( editor.getBlocks ).toMatchObject( [ { name: 'react-core/query', attributes: { next: 'More &amp; more' } } ] );
+		const id = await editor.publishPost();
+
+		// Without JavaScript, these are links like all others.
+		const context = await browser.newContext( { javaScriptEnabled: false } );
+		const plain = await context.newPage();
+		await plain.goto( `/?p=${ id }` );
+		const title = ( where ) => where.locator( '.wp-block-react-core-query h3' );
+		const pages = ( where ) => where.getByRole( 'navigation', { name: 'Pagination' } );
+		await expect( title( plain ) ).toHaveText( 'Heron 1' );
+		await expect( pages( plain ).getByRole( 'link' ) ).toHaveText( [ '2', '3', 'More & more' ] );
+		await pages( plain ).getByRole( 'link', { name: 'More & more' } ).click();
+		await expect( title( plain ) ).toHaveText( 'Heron 2' );
+		await pages( plain ).getByRole( 'link', { name: 'Previous Page' } ).click();
+		await expect( title( plain ) ).toHaveText( 'Heron 1' );
+		await context.close();
+
+		// The Interactivity API only replaces the block, if people want that.
+		await requestUtils.rest( { path: `/wp/v2/posts/${ id }`, method: 'PUT', data: { content: `<!-- wp:react-core/query ${ JSON.stringify( { ...attributes, clientNavigation: true } ) } --><!-- wp:post-title {"isLink":true,"level":3} /--><!-- /wp:react-core/query -->` } } );
+		await page.goto( `/?p=${ id }` );
+		await page.waitForLoadState( 'networkidle' );
+		await page.evaluate( () => ( window.isSamePage = true ) );
+		await pages( page ).getByRole( 'link', { name: '3' } ).click();
+		await expect( title( page ) ).toHaveText( 'Heron 3' );
+		await expect( title( page ).getByRole( 'link' ) ).toBeFocused();
+		await expect( pages( page ).getByText( '3' ) ).toHaveAttribute( 'aria-current', 'page' );
+		await page.goBack();
+		await expect( title( page ) ).toHaveText( 'Heron 1' );
+		expect( await page.evaluate( () => window.isSamePage ) ).toBe( true );
+
+		// The URL is that of the page.
+		await page.goForward();
+		await expect( title( page ) ).toHaveText( 'Heron 3' );
+		await page.reload();
+		await expect( title( page ) ).toHaveText( 'Heron 3' );
 		expect( errors ).toEqual( [] );
 	} );
 
@@ -772,7 +948,7 @@ test.describe( 'React on the server', () => {
 			block( 'react-demo/clip', { video: { url: '/wall.mp4' }, audio: { url: '/wall.mp3' } } ),
 			block( 'react-demo/agenda', { items } ),
 			block( 'react-demo/posts', { title: 'Posts', query: { perPage: 1 } } ),
-			block( 'react-core/button', { text: 'Button', link } ),
+			block( 'react-core/buttons', {}, block( 'react-core/button', { text: 'Button', link } ) ),
 			block( 'react-core/image', { image: { url: '/wall.jpg' }, caption: 'Wall' } ),
 			block( 'react-core/cover', { image: { url: '/wall.jpg' } }, paragraph ),
 			block( 'react-core/quote', { citation: 'Someone' }, paragraph ),

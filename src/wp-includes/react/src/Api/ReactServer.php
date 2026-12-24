@@ -16,6 +16,7 @@ final class ReactServer {
 		'client'        => 2,
 		'formatDate'    => 2,
 		'forPosts'      => 2,
+		'getPages'      => 2,
 		'getPosts'      => 1,
 		'icon'          => 1,
 		'reference'     => 1,
@@ -23,6 +24,8 @@ final class ReactServer {
 		'server'        => 3,
 		'useNavigation' => 0,
 	);
+
+	private const PER_PAGE = 5;
 
 	public static function constants(): array {
 		return array();
@@ -60,7 +63,7 @@ final class ReactServer {
 
 	/** Returns the posts for an attribute with the control `query`, which is like that of the query loop. */
 	public static function getPosts( mixed $self, mixed $query = null ): Arr {
-		return Interop::toJs( self::query( $query )->posts );
+		return Interop::toJs( self::query( Interop::toPhp( $query ) )->posts );
 	}
 
 	/**
@@ -70,8 +73,9 @@ final class ReactServer {
 	 */
 	public static function forPosts( mixed $self, mixed $query = null, mixed $render = null ): Arr {
 		$attributes = self::attributes();
+		$query      = (array) Interop::toPhp( $query );
 		$items      = array();
-		$loop       = self::query( $query );
+		$loop       = self::query( $query, self::page( self::page_key( $query ) ) );
 		while ( $loop->have_posts() ) {
 			$loop->the_post();
 			$post    = get_post();
@@ -97,18 +101,97 @@ final class ReactServer {
 		return new Arr( $items );
 	}
 
+	/**
+	 * Returns the pages of a query, for `Pagination`: how many there are, and the links to them.
+	 *
+	 * The page is in the URL, so that links work without JavaScript.
+	 *
+	 * @param mixed $client_navigation Whether the links get the directives of the query loop, for `Blocks::add_region()`.
+	 */
+	public static function getPages( mixed $self, mixed $query = null, mixed $client_navigation = false ): Obj {
+		$query   = (array) Interop::toPhp( $query );
+		$key     = self::page_key( $query );
+		$current = self::page( $key );
+		$found   = self::query(
+			$query,
+			1,
+			array(
+				'fields'         => 'ids',
+				'no_found_rows'  => false,
+				'offset'         => 0,
+				'posts_per_page' => 1,
+			)
+		)->found_posts;
+		$total   = (int) ceil( max( 0, $found - absint( $query['offset'] ?? 0 ) ) / max( 1, absint( $query['perPage'] ?? self::PER_PAGE ) ) );
+		// Links only have the query of the URL. The first page does not need a number in it.
+		$base       = add_query_arg( $key, false, '?' . ( explode( '?', wp_unslash( $_SERVER['REQUEST_URI'] ?? '' ), 2 )[1] ?? '' ) ) ?: '?';
+		$navigate   = true === $client_navigation ? array( 'data-wp-on--click' => 'core/query::actions.navigate' ) : array();
+		$prefetch   = $navigate ? array(
+			'data-wp-on--mouseenter' => 'core/query::actions.prefetch',
+			'data-wp-watch'          => 'core/query::callbacks.prefetch',
+		) : array();
+		$link       = static fn ( int $page, string $name ): array => array( 'href' => 1 === $page ? $base : add_query_arg( $key, $page, $base ) ) + $navigate + $prefetch + ( $navigate ? array( 'data-wp-key' => $name ) : array() );
+		$numbers    = static function ( int|float $mid_size ) use ( $base, $key, $current, $total, $navigate ): string {
+			$html = (string) paginate_links(
+				array(
+					'base'      => "$base%_%",
+					'format'    => ( '?' === $base ? '' : '&' ) . "$key=%#%",
+					'current'   => $current,
+					'total'     => $total,
+					'mid_size'  => (int) $mid_size,
+					'prev_next' => false,
+				)
+			);
+			if ( ! $navigate ) {
+				return $html;
+			}
+			$tags = new \WP_HTML_Tag_Processor( $html );
+			for ( $index = 0; $tags->next_tag( array( 'class_name' => 'page-numbers' ) ); $index++ ) {
+				$tags->set_attribute( 'data-wp-key', "index-$index" );
+				if ( 'A' === $tags->get_tag() ) {
+					$tags->set_attribute( 'data-wp-on--click', $navigate['data-wp-on--click'] );
+				}
+			}
+			return $tags->get_updated_html();
+		};
+		return Interop::toJs(
+			(object) array(
+				'total'    => $total,
+				'label'    => __( 'Pagination' ),
+				'region'   => $navigate ? Blocks::REGION . $key : null,
+				'previous' => array(
+					'link' => $current > 1 ? $link( min( $current - 1, $total ), 'previous' ) : null,
+					'text' => __( 'Previous Page' ),
+				),
+				'next'     => array(
+					'link' => $current < $total ? $link( $current + 1, 'next' ) : null,
+					'text' => __( 'Next Page' ),
+				),
+				'numbers'  => $numbers,
+			)
+		);
+	}
+
+	/** Returns the name of the page in the URL. It is the same for a query and its pagination, and each time. */
+	private static function page_key( array $query ): string {
+		return 'query-' . substr( md5( Blocks::name( self::attributes() ) . wp_json_encode( $query ) ), 0, 4 ) . '-page';
+	}
+
+	private static function page( string $key ): int {
+		return max( 1, (int) ( $_GET[ $key ] ?? 1 ) );
+	}
+
 	/** Everyone who can edit posts can ask for any query in the editor, so it only finds what they may see. */
-	private static function query( mixed $query ): \WP_Query {
-		$query = (array) Interop::toPhp( $query ) + array(
-			'perPage' => 5,
+	private static function query( mixed $query, int $page = 1, array $vars = array() ): \WP_Query {
+		$query = (array) $query + array(
+			'perPage' => self::PER_PAGE,
 			'sticky'  => 'ignore',
 		);
-		$vars  = build_query_vars_from_query_block( (object) array( 'context' => array( 'query' => $query ) ), 1 );
 		return new \WP_Query(
-			array(
+			$vars + array(
 				'no_found_rows' => true,
 				'post_status'   => 'publish',
-			) + $vars
+			) + build_query_vars_from_query_block( (object) array( 'context' => array( 'query' => $query ) ), $page )
 		);
 	}
 

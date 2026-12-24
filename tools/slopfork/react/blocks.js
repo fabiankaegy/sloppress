@@ -27,6 +27,9 @@ const PRIMITIVES = {
 	Icon: [ [ 'string' ], 'string' ],
 	Image: [ [ 'object' ], 'ImageValue' ],
 	Link: [ [ 'object' ], 'LinkValue' ],
+	NextPage: [ [ 'string' ], 'string' ],
+	Pagination: [ [ 'object' ], 'QueryValue' ],
+	PreviousPage: [ [ 'string' ], 'string' ],
 	Query: [ [ 'object' ], 'QueryValue' ],
 	Repeat: [ [ 'array' ] ],
 	RichText: [ [ 'string', 'rich-text' ], 'string' ],
@@ -104,7 +107,7 @@ function readBlock( file ) {
 		source: file,
 		controls: editorControls && resolve( 'editorControls', editorControls ),
 		icon: icon?.startsWith( 'file:' ) ? resolve( 'icon', icon ) : icon,
-		settings: { template, replaceEdit },
+		settings: { template, replaceEdit, splitting: supports?.splitting },
 	};
 	return [
 		component && { ...block, type: 'component', file: resolve( 'component', component ), isInEditor },
@@ -180,6 +183,10 @@ function checkBlock( utils, block, primitives, directive ) {
 				}
 				if ( definition && ! types.includes( definition.type ) ) {
 					fail( node, `<${ primitive }> needs an attribute with \`"type": "${ types[ 0 ] }"\`, but "${ attribute }" of ${ block.name } is ${ definition.type ? `a "${ definition.type }"` : 'without a type' }.` );
+				}
+				const resizable = node.openingElement.attributes.find( ( { name } ) => name?.name === 'resizable' );
+				if ( resizable && block.metadata.title && ! block.metadata.supports?.dimensions?.width ) {
+					fail( resizable, `\`resizable\` changes the width of the block, so ${ block.name } needs \`"supports": { "dimensions": { "width": true } }\`.` );
 				}
 				scope.uses[ attribute ] = use;
 				use.definition = definition;

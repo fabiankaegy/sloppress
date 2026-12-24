@@ -66,13 +66,14 @@ To replace what a block of someone else looks like on the site, a `block.json` w
 | Primitive | In the editor | On the site | Its value |
 | --- | --- | --- | --- |
 | `RichText` | Text with the toolbar for formats | The element in `tagName` | HTML |
-| `Image` | Upload, media library or URL, "Replace" in the toolbar, alternative text in the sidebar | `<img>`, with `srcset` and lazy loading from WordPress | `{ id, url, alt, width, height }` |
+| `Image` | Upload, media library or URL, "Replace" and "Edit image" in the toolbar, alternative text in the sidebar | `<img>`, with `srcset` and lazy loading from WordPress | `{ id, url, alt, width, height }` |
 | `Video`, `Audio` | The same, without a text | `<video>`, `<audio>` | `{ id, url }` |
 | `Link` | The link control in the toolbar and with ⌘K, around editable content | `<a>` | `{ url, opensInNewTab }` |
 | `Icon` | The icon library | `<span>` with the SVG | The name, such as `core/bell` |
 | `DateTime` | The date picker in the toolbar | `<time>` in the language of the site | A date |
 | `Repeat` | A list that people edit in place, see below | Its items | An array |
 | `Query` | The inner blocks for each post, see below | The same | `{ postType, perPage, … }` |
+| `Pagination` | An example with editable texts, see below | Links to the other pages of a `Query` | The same as for the `Query` |
 
 ```jsx
 <Image attribute="photo" className="my-card__photo" />
@@ -82,12 +83,17 @@ To replace what a block of someone else looks like on the site, a `block.json` w
 ```
 
 - **Attributes:** `RichText`, `Icon` and `DateTime` are a `string`, `Repeat` is an `array`, and the others are an `object`, such as `"photo": { "type": "object" }`. The build tells if one has another type. Other props are for the element, such as `controls` of a video.
-- **Nothing to show:** Without a file or a text, there is no element on the site. The same goes for a `Link` that only has a `RichText`, if that is empty.
+- **Nothing to show:** Without a file or a text, there is no element on the site. The same goes for a `Link` that only has a `RichText`, if that is empty. To leave out even more, check for `setAttributes`, which only the editor has: `if ( ! attributes.text && ! setAttributes ) { return null; }`.
 - **More than one:** Give each a `label`, such as `label="Before"`, so that people know which one a control is for.
 - **Images:** `size` is the size to use, by default `large`. With `alt`, the component decides about the alternative text, and there is no control for it. As in all blocks, images have a `width` and a `height`, so they need `height: auto` in your CSS. If a client component only adds an image later in the browser, it has no `srcset`. `focalPoint` lets people choose the part that is always visible, and `placeholder={ false }` hides the placeholder if there is no image.
-- **Links:** Without a URL, an `optional` link is only its content.
+- **Images that people can resize:** `<Image attribute="photo" resizable { ...innerProps } />` has handles. They change the same width as the field in the sidebar, so the block needs `"supports": { "dimensions": { "width": true, "__experimentalSkipSerialization": true } }`, which puts the width into `innerProps`. It does not work for images in lists.
+- **Links:** Without a URL, an `optional` link is only its content. If the only text in a link is empty, it gets the title of the page that people choose.
+- **Keyboard:** Enter at the end of a text goes to the next text or inner block, and after the last one it adds a block. Shift+Enter adds a line, unless the text has `disableLineBreaks`. Backspace in an empty block removes it. Lists have [their own keys](#lists).
+- **Blocks with one text, such as buttons:** With `"supports": { "splitting": true }`, Enter adds another block of the same kind or divides the text, and Backspace joins two of them. In a group that only has such blocks (`allowedBlocks`), Enter in an empty one goes on after the group. It needs only one attribute with text.
+- **Titles that open something:** A click on a text in a `<summary>`, or in a button with `aria-expanded`, opens what belongs to it, but does not close it, so that people can place the cursor.
 - **Icons:** `size` is 24 by default. An icon with an `aria-label` is an image for screen readers, and all others are hidden from them.
 - **Dates:** `format` is one of PHP, by default that of the site.
+- **Live values:** Texts and links can have a bit, such as the title of the post, as in every other block. The attributes that a component gets have its current value, which is as safe as that of a paragraph. A component with PHP functions shows the saved value in the editor.
 - **Which value:** `attribute` is the name of an attribute of the block. For anything else, use `value` and `onChange`, for example for the attributes of inner blocks: `<RichText value={ item.attributes.title } onChange={ ( title ) => item.setAttributes( { title } ) } />`. A client component inside of a server component does not know its block, so it always needs a `value`.
 - **`setAttributes`:** The component and the items in `innerBlocks` have it, but only in the editor. Only call it in functions that run in the editor, such as `onChange`.
 - **Inner blocks:** People can add blocks where the component puts its `children`. Without `children`, the block cannot have any. `allowedBlocks` and `template` go in the `block.json`.
@@ -122,6 +128,21 @@ To replace what a block of someone else looks like on the site, a `block.json` w
 ```
 
 `Query` renders the inner blocks for each post. In the editor, people edit those of one post, and the others are previews. It only works in server components, and has published posts only. `getPosts( query )` from `@wordpress/react-server` returns the posts for a component that uses PHP.
+
+```jsx
+<Pagination attribute="query">
+	<PreviousPage attribute="newer"><span aria-hidden="true">← </span></PreviousPage>
+	<PageNumbers midSize={ 2 } />
+	<NextPage attribute="older"><span aria-hidden="true"> →</span></NextPage>
+</Pagination>
+```
+
+`Pagination` is the navigation for the `Query` with the same attribute. If there is only one page, there is none.
+
+- `PreviousPage` and `NextPage` have the text in their `attribute`, or "Previous Page" and "Next Page" without one. Their children are next to the text, for an arrow. `midSize` is how many numbers there are on each side of the current one.
+- The page is in the URL, so links work without JavaScript.
+- With `clientNavigation`, the browser only replaces the block, as in the query loop: it keeps the rest of the page, and moves the focus to the first link in `.wp-block-post-template`. The block needs one element around the posts and the navigation. Links load a new page if a block in it does not support this, or runs React in the browser.
+- For the look of the theme, use the classes of WordPress, as in the block "Query Loop (React)" of the demo.
 
 #### Controls
 
