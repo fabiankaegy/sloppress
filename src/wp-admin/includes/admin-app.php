@@ -185,8 +185,14 @@ function wp_admin_app_enqueue() {
 	wp_enqueue_style( 'wp-components' );
 	// The app renders after the head, and the first paint needs its styles.
 	wp_enqueue_style( 'react-wordpress-admin-app' );
+	// Images and files in a form look like the control of the media library, which loads later.
+	wp_enqueue_style( 'wp-media-utils' );
 	// The router. Otherwise, it only loads when someone opens the first link.
 	wp_enqueue_script_module( '@wordpress/interactivity-router' );
+	// The controls of a form load when someone uses them, but the import map of the page can not change.
+	wp_register_script( 'wp-admin-app-controls', false );
+	wp_script_add_data( 'wp-admin-app-controls', 'module_dependencies', array( WP_Entity_Fields_Registry::CONTROLS_MODULE ) );
+	wp_enqueue_script( 'wp-admin-app-controls' );
 	// Scripts of the admin expect that everything they listen to is gone on the next screen.
 	wp_add_inline_script( 'jquery-core', (string) file_get_contents( ABSPATH . 'wp-admin/js/admin-app-listeners' . wp_scripts_get_suffix() . '.js' ) );
 }
