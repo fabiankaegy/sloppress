@@ -101,6 +101,45 @@ body.js #wpfooter {
 	margin: var(--wpds-dimension-gap-lg) 0 0;
 }
 
+/* The screen from before, over the app, while it goes away. See `motion.ts`. */
+.admin-app-copy {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	pointer-events: none;
+}
+
+.admin-app-copy .admin-app {
+	background: none !important;
+}
+
+/*
+ * The same between two pages, for a screen that needs a page load. WordPress moves the
+ * items of the menu, and would show the text of both screens at once.
+ */
+@media (prefers-reduced-motion: no-preference) {
+	.admin-app__surface {
+		view-transition-name: admin-app-surface;
+	}
+
+	::view-transition-group(admin-app-surface) {
+		overflow: clip;
+		border-radius: var(--wpds-border-radius-xl);
+		background: var(--wpds-color-background-surface-neutral-strong);
+	}
+
+	::view-transition-old(admin-app-surface) {
+		animation-duration: var(--wpds-motion-duration-sm);
+		mix-blend-mode: normal;
+	}
+
+	::view-transition-new(admin-app-surface) {
+		animation-duration: var(--wpds-motion-duration-md);
+		animation-delay: var(--wpds-motion-duration-sm);
+		mix-blend-mode: normal;
+	}
+}
+
 /* Shows that a screen is loading, while the last one is still there. */
 
 .admin-app__progress {

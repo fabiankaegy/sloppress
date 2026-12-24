@@ -79,6 +79,16 @@ What `hideNote()` did lasts as long as the change. When the answer is there, the
 
 `navigate()` and links ask before unsaved changes are lost, when a listener for `beforeunload` calls `event.preventDefault()`. That also works for page loads. Code that replaces a form in another way calls `canLeave()` first. `replaceAddress( url )` changes the URL without a request, such as for the item that is selected.
 
+## 5. Movement
+
+A new screen gets the movement between screens without any code. When a panel opens or closes, change the state in `movePanels()`, from `../admin-app`:
+
+```tsx
+<Button onClick={ () => movePanels( () => setIsOpen( ! isOpen ) ) } />
+```
+
+Tabs, filters, sorting, search and pages of a list do not move. When something else has to, use the design tokens for motion, and keep it usable from the first frame.
+
 ## How plugins extend it
 
 Follow "Extension points" in `FORK.md`. For fields, columns, actions and views, use `wp_register_entity_fields()`, `wp_register_entity_actions()` and the `get_entity_view_config_…` filters in the function that returns the data, like the list of posts does. For anything else, that function applies a filter with the data of the screen. The hooks of the admin, such as `admin_notices`, `admin_enqueue_scripts` and `load-{$hook}`, work on these screens too.

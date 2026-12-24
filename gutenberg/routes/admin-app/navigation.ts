@@ -9,14 +9,17 @@ import { useNavigation } from '@wordpress/react-server';
 import {
 	canPreload,
 	getLinkedPath,
+	getMenuPlace,
 	getScreen,
 	isSameWindow,
 	setCurrentMenuItem,
 } from './admin-menu';
-import type { ScreenData } from './screen';
+import { ignoreMovedItems } from './menu-hover';
+import { rememberScreen, showMovement, type Movement } from './motion';
 import { settleServerHtml, showServerHtml } from './morph';
 import { getPageData } from './page';
 import { fetchAdmin, hasPendingChanges, waitForChanges } from './requests';
+import type { ScreenData } from './screen';
 import {
 	enableScriptStyles,
 	parseScreen,
@@ -145,6 +148,41 @@ function visit( path: string, screen: ScreenDocument, time: number ) {
 const isSameScreen = ( path: string ) =>
 	getScreen( path, getPageData()! ) ===
 	getScreen( currentPath, getPageData()! );
+
+/**
+ * Keeps the current screen for the movement to another one.
+ *
+ * @param path The path of the other one.
+ */
+function rememberScreenBefore( path: string ) {
+	if ( ! isSameScreen( path ) ) {
+		rememberScreen();
+	}
+}
+
+/**
+ * Finds out how the user moves between two screens. For example, the form of a term is a
+ * part of the list of terms.
+ *
+ * @param screens The path and the document of both, in their order.
+ */
+function getMovement( ...screens: [ string, ScreenDocument ][] ): Movement {
+	const page = getPageData()!;
+	const [ from, to ] = screens.map(
+		( [ path, { parts } ] ) =>
+			parts.adminmenu &&
+			getMenuPlace( parts.adminmenu, getScreen( path, page ), page )
+	);
+	if (
+		! from ||
+		! to ||
+		from.item !== to.item ||
+		from.isPart === to.isPart
+	) {
+		return 'fade';
+	}
+	return to.isPart ? 'in' : 'out';
+}
 
 function start() {
 	const screen = readScreen();
@@ -385,6 +423,7 @@ async function open( href: string, options: object, navigate: Navigate ) {
 		! findBlockingScript( known, currentScreen! )
 	) {
 		if ( canLeave() ) {
+			rememberScreenBefore( path );
 			navigate( path + hash, options );
 		}
 		return;
@@ -400,6 +439,7 @@ async function open( href: string, options: object, navigate: Navigate ) {
 		// The page load shows what is wrong when the request failed.
 		window.location.assign( path + hash );
 	} else if ( canLeave() ) {
+		rememberScreenBefore( path );
 		navigate( path + hash, {
 			replace: isCurrent,
 			...options,
@@ -485,6 +525,7 @@ async function send(
 	}
 	await preloadScripts( screen.scripts );
 	const answer = visit( path, screen, Date.now() + 1 );
+	rememberScreenBefore( path );
 	if ( isSame && screen.kind !== 'page' ) {
 		update = answer;
 	}
@@ -572,6 +613,7 @@ function listenToLinks( openPath: ( path: string ) => void ) {
 	if ( ! page || ! menu ) {
 		return undefined;
 	}
+	const stopIgnoringMovedItems = ignoreMovedItems( menu );
 
 	const getTarget = ( event: Event ) => {
 		const link = ( event.target as Element ).closest?.< HTMLAnchorElement >(
@@ -626,14 +668,22 @@ function listenToLinks( openPath: ( path: string ) => void ) {
 	intents.forEach( ( type ) =>
 		document.addEventListener( type, onIntent, { passive: true } )
 	);
-	// On the window, so the listeners of the menu and of the screen run first.
-	window.addEventListener( 'click', onClick );
+	// On the window, so the listeners of the menu and of the screen run first. A click that
+	// a component keeps from the rest of the page, such as on the title of a row, only gets
+	// as far as the element that React listens on.
+	const targets = [ window, document.getElementById( 'wp-admin-app' )! ];
+	targets.forEach( ( target ) =>
+		target.addEventListener( 'click', onClick as EventListener )
+	);
 	return () => {
+		stopIgnoringMovedItems();
 		clearTimeout( timeout );
 		intents.forEach( ( type ) =>
 			document.removeEventListener( type, onIntent )
 		);
-		window.removeEventListener( 'click', onClick );
+		targets.forEach( ( target ) =>
+			target.removeEventListener( 'click', onClick as EventListener )
+		);
 	};
 }
 
@@ -653,7 +703,7 @@ function showCurrentScreen( path: string, parts: Record< string, string > ) {
 	const isUpdate =
 		screen === update || ( screen.kind === 'list' && isSameScreen( path ) );
 	const isCompletion = screen === completion;
-	const isNewPath = path !== currentPath;
+	const previousPath = currentPath;
 	currentScreen = screen;
 	currentPath = path;
 	showServerHtml( parts, isUpdate || isCompletion );
@@ -665,8 +715,11 @@ function showCurrentScreen( path: string, parts: Record< string, string > ) {
 		releaseScripts( previous );
 	}
 	showScreen( screen, previous );
-	if ( isNewPath ) {
+	if ( path !== previousPath ) {
 		document.querySelector( '.admin-app__page' )?.scrollTo( 0, 0 );
+		showMovement(
+			getMovement( [ previousPath, previous ], [ path, screen ] )
+		);
 	}
 	if ( findBlockingScript( screen, previous ) ) {
 		// It was open before, and the user went back to it.
@@ -752,8 +805,24 @@ export function useAdminNavigation(
 
 	useEffect( () => {
 		const onPopState = () => void ++lastNavigation;
+		// The router may show the other screen before other listeners of `popstate` run.
+		const onEntryChange = ( {
+			navigationType,
+		}: NavigationCurrentEntryChangeEvent ) => {
+			if ( navigationType === 'traverse' ) {
+				rememberScreenBefore( getPath( window.location.href ) );
+			}
+		};
+		const { navigation } = window;
 		window.addEventListener( 'popstate', onPopState );
-		return () => window.removeEventListener( 'popstate', onPopState );
+		navigation?.addEventListener( 'currententrychange', onEntryChange );
+		return () => {
+			window.removeEventListener( 'popstate', onPopState );
+			navigation?.removeEventListener(
+				'currententrychange',
+				onEntryChange
+			);
+		};
 	}, [] );
 
 	useEffect( () => listenToLinks( openUrl ), [ openUrl ] );

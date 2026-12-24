@@ -126,6 +126,42 @@ export function getScreen( path: string, settings: Settings ): string {
 }
 
 /**
+ * Returns the links of the admin menu that lead to a screen.
+ *
+ * @param menu     The admin menu.
+ * @param screen   The screen.
+ * @param settings The screens of the app.
+ */
+const getMenuLinks = ( menu: Element, screen: string, settings: Settings ) =>
+	Array.from(
+		menu.querySelectorAll< HTMLAnchorElement >( 'a[href]' )
+	).filter(
+		( link ) =>
+			link.pathname.startsWith( `${ settings.basePath }/` ) &&
+			link.pathname.slice( settings.basePath.length ) + link.search ===
+				screen
+	);
+
+/**
+ * Returns where a screen is in the admin menu. One without a link of its own is a part of
+ * the item that the server marks, such as the form of a term.
+ *
+ * @param menu     The admin menu that the server sent with the screen.
+ * @param screen   The screen.
+ * @param settings The screens of the app.
+ */
+export const getMenuPlace = (
+	menu: Element,
+	screen: string,
+	settings: Settings
+) => ( {
+	item: menu.querySelector(
+		'.menu-top:is(.current, .wp-has-current-submenu)'
+	)?.id,
+	isPart: ! getMenuLinks( menu, screen, settings ).length,
+} );
+
+/**
  * Marks the current screen in the admin menu, like `_wp_menu_output()` does when
  * WordPress renders the menu. The menu items stay in place, because scripts have
  * listeners on them.
@@ -139,14 +175,7 @@ export function setCurrentMenuItem(
 	screen: string,
 	settings: Settings
 ) {
-	const links = Array.from(
-		menu.querySelectorAll< HTMLAnchorElement >( 'a[href]' )
-	).filter(
-		( link ) =>
-			link.pathname.startsWith( `${ settings.basePath }/` ) &&
-			link.pathname.slice( settings.basePath.length ) + link.search ===
-				screen
-	);
+	const links = getMenuLinks( menu, screen, settings );
 	const topItem = links[ 0 ]?.closest( 'li.menu-top' );
 	if ( ! topItem ) {
 		return;

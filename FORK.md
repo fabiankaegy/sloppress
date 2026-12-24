@@ -261,6 +261,21 @@ All of them open and save without a page load. The app asks before unsaved chang
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminDesign.php`.
 
+### Admin app: how screens move
+
+**Intent:** Someone who changes the screen sees where they went, and never waits for it. The frame, the menu and the toolbar hold still. The content of the next screen fades in, or it comes in with a small step when it is part of the last one, such as the form of a term, and leaves the other way. Two texts are never readable at the same time.
+
+**How it works:** The new screen is in its place right away, and takes clicks and typing. A copy of the old one, which nobody can use, fades out over it. That is why the next click counts during a movement, and why a movement that is interrupted goes on from what is visible. The View Transitions API holds clicks back until a movement is over, so only screens that need a page load use it. The durations and the curve are design tokens, at the top of `motion.ts`. With reduced motion, nothing moves.
+
+- `gutenberg/routes/admin-app/motion.ts`: the movements. `movePanels()` is for a screen whose panels open and close: it gets the function that changes the state.
+- `gutenberg/routes/admin-app/navigation.ts`: keeps the copy before a screen opens. `getMovement()` uses the admin menu to find out if one screen is part of another.
+- `gutenberg/routes/admin-app/menu-hover.ts`: a new screen moves the items of the menu, so another item can be below the pointer, which would open its submenu. It only opens after the pointer moved.
+- `gutenberg/routes/admin-app/style.css`: the same movement between two pages.
+
+**When syncing:** WordPress names the items of the menu for page loads in `src/wp-admin/css/view-transitions.css`. When it also names the content of the page, use its name for `.admin-app__surface`.
+
+**Tests:** `gutenberg/routes/admin-app/test/motion.browser.test.ts` and `tests/e2e/specs/admin-app-motion.test.js`.
+
 ### DataViews and DataForm only render what changed
 
 **Intent:** Selecting, hovering, searching and typing in a large list or form stay fast. Each change is also an open Gutenberg pull request, and is its own commit here. When upstream merges one, take upstream's version.
