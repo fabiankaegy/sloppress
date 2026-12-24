@@ -70,6 +70,9 @@ final class Request {
 	private readonly bool $is_static;
 
 	private readonly Hooks $hooks;
+
+	/** @var \WeakMap<Element, string> The HTML of elements inside of an `<svg>`. See `shape()`. */
+	private \WeakMap $shapes;
 	private readonly float $chunk_size;
 
 	private int $status             = self::OPENING;
@@ -132,6 +135,7 @@ final class Request {
 	 */
 	public function __construct( mixed $node, array $options = array() ) {
 		$this->hooks      = new Hooks( $this );
+		$this->shapes     = new \WeakMap();
 		$this->prefix     = $options['identifierPrefix'] ?? '';
 		$this->chunk_size = (float) ( $options['progressiveChunkSize'] ?? 12800 );
 		$this->form_state = $options['formState'] ?? null;
@@ -655,14 +659,30 @@ final class Request {
 		$stack             = $task->stack;
 		$task->node        = $node;
 		$task->child_index = $index;
-		$task->stack       = self::stack( $node, $stack );
+		if ( $node instanceof Element ) {
+			// The same as `retry()`, with fewer calls, because these are almost all nodes.
+			$type        = $node->type;
+			$task->stack = array( $type, $stack );
+			if ( FormatContext::SVG === $task->format->mode ) {
+				$this->shape( $task, $node );
+			} elseif ( is_string( $type ) ) {
+				$this->tag( $task, array( $task->key_path, $type, $node->key ?? ( -1 === $index ? 0 : $index ) ), $type, $node->props );
+			} else {
+				$this->element( $task, array( $task->key_path, $type, $node->key ?? ( -1 === $index ? 0 : $index ) ), $type, $node );
+			}
+			$task->stack = $stack;
+			return;
+		}
 		$this->retry( $task );
-		$task->stack = $stack;
 	}
 
 	private function retry( Task $task ): void {
 		$node = $task->node;
 		if ( $node instanceof Element ) {
+			if ( FormatContext::SVG === $task->format->mode ) {
+				$this->shape( $task, $node );
+				return;
+			}
 			$index = $task->child_index;
 			$this->element( $task, array( $task->key_path, $node->type, $node->key ?? ( -1 === $index ? 0 : $index ) ), $node->type, $node );
 			return;
@@ -719,6 +739,33 @@ final class Request {
 		throw new RenderError( 'Objects are not valid as a React child (found: ' . get_debug_type( $node ) . ').' );
 	}
 
+	/**
+	 * Renders something inside of an `<svg>`, or repeats the HTML of the same element.
+	 *
+	 * Icons are constants, and a list shows the same ones in every row. React does not render an element that
+	 * did not change either, unless a component in it uses hooks.
+	 */
+	private function shape( Task $task, Element $element ): void {
+		$segment = $task->segment;
+		$format  = $task->format;
+		$can     = ! $format->scope && ! $format->transition && ! $segment->last_pushed_text;
+		if ( $can && isset( $this->shapes[ $element ] ) ) {
+			$segment->html .= $this->shapes[ $element ];
+			return;
+		}
+		$length   = strlen( $segment->html );
+		$children = count( $segment->children );
+		$uses     = $this->hooks->uses;
+		$index    = $task->child_index;
+		if ( 'foreignObject' === $element->type ) {
+			++$this->hooks->uses; // The HTML in it can need styles.
+		}
+		$this->element( $task, array( $task->key_path, $element->type, $element->key ?? ( -1 === $index ? 0 : $index ) ), $element->type, $element );
+		if ( $can && $uses === $this->hooks->uses && count( $segment->children ) === $children && ! $segment->last_pushed_text ) {
+			$this->shapes[ $element ] = substr( $segment->html, $length );
+		}
+	}
+
 	/** @param list<mixed> $children */
 	private function children( Task $task, array $children, int $index ): void {
 		$key_path = $task->key_path;
@@ -766,6 +813,7 @@ final class Request {
 		}
 		if ( $type instanceof Func ) {
 			if ( ClassComponent::is( $type ) ) {
+				++$this->hooks->uses;
 				$children = ClassComponent::render( $type, $element );
 				$this->check_abort();
 				$this->within( $task, $key_path, $children );
@@ -828,6 +876,7 @@ final class Request {
 			return;
 		}
 		if ( $type instanceof Consumer ) {
+			++$this->hooks->uses;
 			$this->within( $task, $key_path, Rt::call( $element->props['children'] ?? null, null, $type->context->value ) );
 			return;
 		}

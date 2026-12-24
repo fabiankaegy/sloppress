@@ -43,6 +43,7 @@ final class Modules {
 			'@wordpress/date'         => Api\Date::class,
 			'@wordpress/react-server' => Api\ReactServer::class,
 			Api\Interactivity::MODULE => Api\Interactivity::class,
+			'wordpress:clsx'          => Api\Clsx::class,
 			'wordpress:codec'         => JS\Web\Codec::class,
 		)[ $name ] ?? null;
 		if ( ! $class ) {
