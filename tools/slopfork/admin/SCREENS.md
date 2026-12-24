@@ -33,7 +33,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `custom-header.php` | done | The screen is `themes.php?page=custom-header`, for a theme that supports it. The step that crops an image keeps its markup |
 | `customize.php` | own app | The Customizer |
 | `edit-comments.php` | done |  |
-| `edit-form-advanced.php` | open | The classic form of a post. The app has its own form for posts without the block editor, so this one is only for a plugin that asks for it, or that removed the box to publish |
+| `edit-form-advanced.php` | open | The classic form of a post. The app has its own form for posts without the block editor, so this one is only for a plugin that asks for it, and when the app does not work |
 | `edit-form-blocks.php` | own app | The block editor. `post.php` and `post-new.php` load it |
 | `edit-form-comment.php` | no screen | Part of `comment.php` |
 | `edit-form-template.php` | own app | The block editor for templates. `post.php` loads it |

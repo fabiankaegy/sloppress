@@ -27,9 +27,11 @@ export function withPluginMessage(
 			};
 		}
 	);
+	// A link can be a sentence of its own, whose period is not part of it.
+	const text = getText( body ).replace( /([.!?])[ .]+$/, '$1' );
 	return {
 		...message,
-		content: getText( body ) || all,
+		content: text || all,
 		actions: actions.filter( ( { url } ) => /^(https?:|\/)/.test( url ) ),
 	};
 }

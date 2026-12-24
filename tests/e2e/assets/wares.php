@@ -5,8 +5,8 @@
  * An example of a plugin whose meta boxes depend on how the classic screen of a post saves: a
  * stock that compares the last value, rows that get their ID on the server, a list that a script
  * makes longer, a required field, values in revisions, a number that a script counts, a default
- * term, and its own box for the excerpt. A test does the same on the classic screen and in the
- * form, and compares the rows in the database, which `/e2e/v1/post-rows/<ID>` returns.
+ * term, texts for a new ware, and its own box for the excerpt. A test does the same on the
+ * classic screen and in the form, and compares the rows in the database, see `post-rows.php`.
  */
 
 add_action(
@@ -27,7 +27,11 @@ add_action(
 );
 add_filter( 'use_block_editor_for_post_type', static fn( $use_block_editor, $type ) => $use_block_editor && 'e2e_ware' !== $type, 10, 2 );
 
-// phpcs:disable WordPress.Security, WordPress.DB -- An example of how plugins do it, and only for a test.
+add_filter( 'default_title', static fn( $text, $post ) => 'e2e_ware' === $post->post_type ? 'Cup & saucer' : $text, 10, 2 );
+add_filter( 'default_content', static fn( $text, $post ) => 'e2e_ware' === $post->post_type ? 'What is it <em>made</em> of?' : $text, 10, 2 );
+add_filter( 'default_excerpt', static fn( $text, $post ) => 'e2e_ware' === $post->post_type ? 'In short' : $text, 10, 2 );
+
+// phpcs:disable WordPress.Security -- An example of how plugins do it, and only for a test.
 
 add_action(
 	'add_meta_boxes_e2e_ware',
@@ -48,7 +52,8 @@ add_action(
 				<p><label>Stock <input name="ware_stock" value="<?php echo $stock; ?>"></label></p>
 				<p>In the shop: <span id="ware-in-shop"><?php echo $stock; ?></span></p>
 				<p><label><input type="checkbox" name="comment_status" value="open" <?php checked( $post->comment_status, 'open' ); ?>> Reviews</label></p>
-				<p><label>Summary <textarea name="excerpt"><?php echo esc_textarea( $post->post_excerpt ); ?></textarea></label></p>
+				<?php // The classic screen has escaped it. ?>
+				<p><label>Summary <textarea name="excerpt"><?php echo esc_textarea( htmlspecialchars_decode( $post->post_excerpt, ENT_QUOTES ) ); ?></textarea></label></p>
 				<div id="ware-colors">
 					<?php foreach ( (array) get_post_meta( $post->ID, '_colors', true ) as $color ) : ?>
 						<?php if ( $color ) : ?>
@@ -181,33 +186,4 @@ add_action(
 	},
 	10,
 	5
-);
-
-add_action(
-	'rest_api_init',
-	static function () {
-		register_rest_route(
-			'e2e/v1',
-			'/post-rows/(?P<id>\d+)',
-			array(
-				'permission_callback' => static fn() => current_user_can( 'manage_options' ),
-				'callback'            => static function ( $request ) {
-					global $wpdb;
-					$get_rows = static function ( $id ) use ( $wpdb ) {
-						return array(
-							// WordPress does not count line breaks as a change either.
-							'post' => str_replace( "\r\n", "\n", $wpdb->get_row( $wpdb->prepare( "SELECT post_title, post_content, post_excerpt, post_status, comment_status, ping_status, post_password, post_parent = 0 AS is_top, menu_order, post_type FROM $wpdb->posts WHERE ID = %d", $id ), ARRAY_A ) ),
-							// These have the time, or the user.
-							'meta' => $wpdb->get_results( $wpdb->prepare( "SELECT meta_key, meta_value FROM $wpdb->postmeta WHERE post_id = %d AND meta_key NOT IN ( '_edit_lock', '_edit_last' ) ORDER BY meta_key, meta_value", $id ) ),
-						);
-					};
-					$rows              = $get_rows( $request['id'] );
-					$rows['terms']     = wp_list_pluck( wp_get_object_terms( $request['id'], get_post_taxonomies( $request['id'] ) ), 'name' );
-					$rows['is_sticky'] = is_sticky( $request['id'] );
-					$rows['revisions'] = array_map( $get_rows, $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE post_type = 'revision' AND post_parent = %d AND post_name NOT LIKE '%%autosave%%' ORDER BY ID", $request['id'] ) ) );
-					return $rows;
-				},
-			)
-		);
-	}
 );

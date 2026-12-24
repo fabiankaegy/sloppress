@@ -207,6 +207,60 @@ class Tests_Admin_WpAdminAppPostContent extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_add_post_boxes
+	 * @covers ::wp_admin_app_get_post_form_screen
+	 * @covers ::wp_admin_app_get_saved_post_boxes
+	 */
+	public function test_boxes_get_the_post_like_on_the_classic_screen() {
+		wp_update_post(
+			array(
+				'ID'           => $this->review->ID,
+				'post_content' => 'Fish &amp; chips',
+				'post_excerpt' => 'Salt &amp; <b>vinegar</b>',
+			)
+		);
+		update_user_meta( get_current_user_id(), 'rich_editing', 'false' );
+		unset( $GLOBALS['wp_rich_edit'] );
+		add_meta_box( 'app-short', 'Short', static fn( $post ) => print( "<p>$post->post_excerpt</p>" ), 'app_review' );
+
+		wp_admin_app_add_post_boxes( get_post( $this->review->ID ) );
+		$screen = wp_admin_app_get_post_form_screen( $this->review->ID );
+		unset( $GLOBALS['wp_rich_edit'] );
+
+		$this->assertStringContainsString( '<p>Salt &amp;amp; &lt;b&gt;vinegar&lt;/b&gt;</p>', $screen['boxes']['main'], 'A box can print it as it is.' );
+		$this->assertMatchesRegularExpression( '~<textarea[^>]*id="content"[^>]*>Fish &amp;amp; chips</textarea>~', $screen['boxes']['content'], 'People see the code without the visual editor.' );
+		$this->assertSame( 'Salt &amp; <b>vinegar</b>', $screen['form']['saved']['item']['excerpt'], 'The fields have what is stored.' );
+		$this->assertSame( array(), $screen['form']['defaults'] );
+
+		$GLOBALS['wp_meta_boxes'] = array();
+		add_action( 'add_meta_boxes', static fn() => add_meta_box( 'app-short', 'Short', static fn( $post ) => print( "<p>$post->post_excerpt</p>" ), 'app_review' ) );
+		$GLOBALS['hook_suffix'] = 'post.php';
+		$saved                  = wp_admin_app_get_saved_post_boxes( 'app_review', $this->get_nonce(), $this->review->ID, '' );
+		$this->assertStringContainsString( '<p>Salt &amp;amp; ', $saved['boxes']['main'], 'It is the same after a save.' );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_post_form
+	 */
+	public function test_new_post_has_what_plugins_want() {
+		add_filter( 'default_title', static fn() => 'My review' );
+		add_filter( 'default_content', static fn() => 'What did you <em>like</em>?' );
+		$post = get_default_post_to_edit( 'app_review', true );
+		wp_admin_app_add_post_boxes( $post );
+		$screen = wp_admin_app_get_post_form_screen( $post->ID );
+
+		$this->assertSame(
+			array(
+				'title'   => 'My review',
+				'content' => 'What did you <em>like</em>?',
+			),
+			$screen['form']['defaults']
+		);
+		$this->assertStringContainsString( 'What did you', $screen['boxes']['content'] );
+		$this->assertSame( '', $screen['form']['saved']['item']['title'], 'Nothing is stored before someone saves the post.' );
+	}
+
+	/**
 	 * @covers ::_wp_find_plugin_post_boxes
 	 * @covers ::_wp_get_fields_of_plugin_boxes
 	 */
