@@ -8,7 +8,7 @@ import {
 	ToolbarButton,
 	ToolbarGroup,
 } from '@wordpress/components';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import {
 	useInnerBlocksProps,
 	RecursionProvider,
@@ -181,12 +181,12 @@ function ReusableBlockEdit( {
 			}
 			// Otherwise use the `view` record, which every user who can read
 			// the pattern can load, even if they can't edit it.
-			const args: [ string, string, number, { context: string } ] = [
-				'postType',
-				'wp_block',
-				ref!,
-				{ context: 'view' },
-			];
+			const args: [
+				string,
+				string,
+				number | string,
+				{ context: string },
+			] = [ 'postType', 'wp_block', ref!, { context: 'view' } ];
 			const viewRecord = select( coreStore ).getEntityRecord(
 				...args
 			) as PatternRecord | undefined;
@@ -301,7 +301,15 @@ function ReusableBlockEdit( {
 	if ( isMissing ) {
 		children = (
 			<Warning>
-				{ __( 'Block has been deleted or is unavailable.' ) }
+				{ typeof ref === 'string'
+					? sprintf(
+							/* translators: %s: Pattern slug. */
+							__(
+								'The pattern “%s” is missing. Its theme or plugin may have removed it. The content you entered here is kept, and shows again when the pattern is back.'
+							),
+							ref
+						)
+					: __( 'Block has been deleted or is unavailable.' ) }
 			</Warning>
 		);
 	}

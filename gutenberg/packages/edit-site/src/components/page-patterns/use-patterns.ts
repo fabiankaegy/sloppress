@@ -157,12 +157,14 @@ const selectPatterns = createSelector(
 
 		if ( syncStatus ) {
 			// User patterns can have their sync statuses checked directly
-			// Non-user patterns are all unsynced for the time being.
+			// Other patterns are only synced when they are registered that way.
 			patterns = patterns.filter( ( pattern ) => {
 				return pattern.type === PATTERN_TYPES.user
 					? ( pattern.wp_pattern_sync_status ||
 							PATTERN_SYNC_TYPES.full ) === syncStatus
-					: syncStatus === PATTERN_SYNC_TYPES.unsynced;
+					: ( pattern.synced
+							? PATTERN_SYNC_TYPES.full
+							: PATTERN_SYNC_TYPES.unsynced ) === syncStatus;
 			} );
 		}
 
