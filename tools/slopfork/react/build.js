@@ -27,6 +27,7 @@ const { hoistActions } = require( './actions' );
 const { checkBlock, createTypes, findBlocks } = require( './blocks' );
 const { Compiler, compileFiles } = require( './compiler' );
 const { createPureFinder } = require( './lazy' );
+const { loadLater } = require( './load-later' );
 const { serverVersions } = require( './server-versions' );
 
 const rootDir = path.resolve( __dirname, '../../..' );
@@ -469,7 +470,7 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 		clients.clear();
 		sorted.forEach( ( [ file, module ], index ) => clients.set( file, { ...module, prefix: `c${ index }_` } ) );
 		const input = Object.fromEntries( [ ...clients ].map( ( [ file, { prefix } ] ) => [ prefix + path.basename( file ).replace( SOURCE, '' ), file ] ) );
-		const bundleClients = ( side, plugins, output ) => bundle( side, { input, preserveEntrySignatures: 'strict', plugins: [ ...plugins, wordpressPackages, boundaries( side ) ] }, { chunkFileNames: 'chunk-[hash].js', ...output } );
+		const bundleClients = ( side, plugins, output ) => bundle( side, { input, preserveEntrySignatures: 'strict', plugins: [ loadLater, ...plugins, wordpressPackages, boundaries( side ) ] }, { chunkFileNames: 'chunk-[hash].js', ...output } );
 		[ client, browser ] = await Promise.all( [
 			bundleClients( 'client', [ externalModules( isPhpModule ), serverVersions, pureFinder.plugin ], { entryFileNames: '[name].js' } ),
 			bundleClients( 'browser', [ onlyOnServer, iconModules, externalModules( scriptOf ), globalVariables( utils ) ], { minify, entryFileNames: '[name]-[hash].js' } ),

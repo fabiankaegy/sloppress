@@ -70,6 +70,30 @@ test( 'types and roles come from the block.json and the primitives', async () =>
 	assert.equal( type, '{ "title"?: string; "photo"?: ImageValue; "level": 2 | 3; "items"?: Array< { "size"?: "S" | "L"; "link"?: LinkValue; "text"?: string; } >; "posts"?: number[]; "tags"?: Array< string >; }' );
 } );
 
+test( 'the calendar of a form does not load with the page', async () => {
+	const { manifest, out, read } = await run( {
+		'card/block.json': metadata,
+		'card/view.jsx': "'use client';\nimport { DataForm } from '@wordpress/dataviews';\nconst fields = [ { id: 'date', type: 'date' } ];\nexport default ( { attributes } ) => <DataForm data={ attributes } fields={ fields } form={ { fields: [ 'date' ] } } onChange={ () => {} } />;\n",
+	} );
+	// This is in the names of the classes of the library.
+	const hasCalendar = ( file ) => read( `assets/${ file }` ).includes( 'rdp' );
+	// What the browser gets for the block, without what the code asks for later.
+	const loaded = new Set();
+	const visit = ( file ) => {
+		if ( ! loaded.has( file ) ) {
+			loaded.add( file );
+			for ( const [ , next ] of read( `assets/${ file }` ).matchAll( /(?:from|import)"\.\/([^"]+)"/g ) ) {
+				visit( next );
+			}
+		}
+	};
+	const files = fs.readdirSync( path.join( out, 'assets' ) ).filter( ( file ) => file.endsWith( '.js' ) );
+	files.filter( ( file ) => file.startsWith( 'c0_' ) ).forEach( visit );
+	assert.ok( loaded.size, JSON.stringify( manifest ) );
+	assert.ok( files.some( hasCalendar ) );
+	assert.deepEqual( [ ...loaded ].filter( hasCalendar ), [] );
+} );
+
 test( 'the icon of a block is one of WordPress or a file', async () => {
 	const icon = '<svg viewBox="0 0 24 24"><path d="M12 3l9 18H3z"/></svg>';
 	const { manifest, read } = await run( { 'card/block.json': { ...metadata, icon: 'file:./goat.svg' }, 'card/goat.svg': icon, 'card/view.jsx': view( '' ), 'quote/block.json': { ...metadata, name: 'goats/quote', icon: 'core/quote' }, 'quote/view.jsx': view( '' ) } );
