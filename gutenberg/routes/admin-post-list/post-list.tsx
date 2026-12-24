@@ -1,9 +1,10 @@
 'use client';
 
-import { Button as WCButton } from '@wordpress/components';
+import { Button as WCButton, Modal } from '@wordpress/components';
 import { DataViews } from '@wordpress/dataviews';
 import type { Action, Field } from '@wordpress/dataviews';
 import {
+	Suspense,
 	useCallback,
 	useLayoutEffect,
 	useMemo,
@@ -11,15 +12,18 @@ import {
 	useState,
 } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
+import { plus } from '@wordpress/icons';
 import { refresh } from '@wordpress/react-server';
-import type { ReactNode } from 'react';
+import type { MouseEvent, PointerEvent, ReactNode } from 'react';
 import {
 	AdminPanel,
 	AdminScreen,
 	focusRow,
 	getItemCount,
+	ListDrawer,
 	replaceAddress,
 	useAdminScreen,
+	useListAndDetail,
 	useOptimisticList,
 } from '@wordpress/routes-admin-app';
 import { getUserModifications } from '../../packages/views/src/resolve-view';
@@ -35,18 +39,21 @@ import {
 import { EmptyTrash } from './empty-trash';
 import { PreviewCanvas } from './preview-canvas';
 import { usePostActions } from './post-actions';
+import { getEdit } from './post-changes';
+import { PostPaneContext, type PostPaneOptions } from './post-pane-context';
 import { QuickEditContext } from './quick-edit-context';
 import { usePostChanges } from './use-post-changes';
 import { useRegisteredParts } from './registered-parts';
 import type {
 	Item,
-	ListSearch,
 	Pagination,
+	PostDetail,
 	Screen,
 	ServerFunctions,
 	View,
 	ViewOverrides,
 } from './types';
+import { usePostDetail } from './use-post-detail';
 /* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
 import '../../packages/dataviews/build-style/style.css';
 import '../admin-app/style.css';
@@ -59,6 +66,19 @@ const canEdit = ( item: Item ) => item.actions.includes( 'edit' );
 const getEditUrl = ( item: Item ) => `post.php?post=${ item.id }&action=edit`;
 
 /**
+ * Runs a function for a click on a link, unless it is one that opens another tab.
+ *
+ * @param event The click.
+ * @param run   The function.
+ */
+function openInPlace( event: MouseEvent, run: () => void ) {
+	if ( ! event.metaKey && ! event.ctrlKey && ! event.shiftKey ) {
+		event.preventDefault();
+		run();
+	}
+}
+
+/**
  * The posts list. The server renders it with the posts and their cells, and this
  * continues in the browser.
  *
@@ -67,6 +87,7 @@ const getEditUrl = ( item: Item ) => `post.php?post=${ item.id }&action=edit`;
  * @param props.view            The view that the posts are for.
  * @param props.items           The posts, as the server has them.
  * @param props.pagination      The number of posts and pages.
+ * @param props.detail          The form of the post that is open.
  * @param props.serverFunctions The functions from `actions.ts`. They come from the server, so that React knows which
  *                              app to update, also for calls from a dialog, which is outside of the app.
  */
@@ -75,12 +96,14 @@ export function PostList( {
 	view: serverView,
 	items: serverItems,
 	pagination,
+	detail: serverDetail,
 	serverFunctions,
 }: {
 	screen: Screen;
 	view: View;
 	items: Item[];
 	pagination: Pagination;
+	detail: PostDetail | null;
 	serverFunctions: ServerFunctions;
 } ) {
 	const { postType, nonce, search, viewList, labels } = screen;
@@ -103,6 +126,7 @@ export function PostList( {
 			),
 			getItemId
 		);
+	const [ trashed, setTrashed ] = useState< Item | null >( null );
 	const [ isEmptyingTrash, setIsEmptyingTrash ] = useState( false );
 	const [ quickEdit, setQuickEdit ] = useState< ReactNode >( null );
 
@@ -120,9 +144,20 @@ export function PostList( {
 		setSelection( [] );
 	}
 
+	// Posts without content have their form next to the list instead.
+	const detail = usePostDetail( {
+		screen,
+		items: serverItems,
+		serverDetail,
+		view: `${ activeSlug } ${ serverView.type }`,
+		serverFunctions,
+		admin,
+	} );
+	const hasPane = view.type === 'list' && screen.hasForm;
+
 	// The list has a preview of one post next to it, and there is always one.
 	const [ isPreviewOpen, setIsPreviewOpen ] = useState( false );
-	const hasPreview = view.type === 'list';
+	const hasPreview = view.type === 'list' && ! screen.hasForm;
 	const previewed = hasPreview
 		? ( items.findLast( ( item ) =>
 				selection.includes( getItemId( item ) )
@@ -132,6 +167,12 @@ export function PostList( {
 		: undefined;
 
 	const onChangeSelection = ( ids: string[] ) => {
+		if ( hasPane ) {
+			if ( ids[ 0 ] ) {
+				detail.select( Number( ids[ 0 ] ) );
+			}
+			return;
+		}
 		setSelection( ids );
 		if ( hasPreview && ids.length ) {
 			setIsPreviewOpen( true );
@@ -149,6 +190,13 @@ export function PostList( {
 		}
 	};
 
+	let shownSelection = selection;
+	if ( hasPane ) {
+		shownSelection = [ String( detail.selected ?? '' ) ];
+	} else if ( previewed ) {
+		shownSelection = [ getItemId( previewed ) ];
+	}
+
 	const save = ( changes: ViewOverrides | null ) =>
 		change(
 			() => saveView( postType, nonce, changes ),
@@ -157,15 +205,20 @@ export function PostList( {
 
 	const onChangeView = ( changed: View ) => {
 		const newView = getChangedView( changed, view );
+		if ( newView.type !== view.type ) {
+			if ( ! detail.canClose() ) {
+				return;
+			}
+			detail.clear();
+		}
 		setView( newView );
 
-		const url = getListUrl( {
-			...search,
+		const url = detail.stay( {
 			s: newView.search || undefined,
 			paged:
 				( newView.page ?? 1 ) > 1 ? String( newView.page ) : undefined,
 			post: undefined,
-		} as ListSearch );
+		} );
 		const isNewUrl =
 			( newView.page ?? 1 ) !== view.page ||
 			( newView.search ?? '' ) !== view.search;
@@ -231,12 +284,13 @@ export function PostList( {
 		]
 	);
 
+	const shownStatus = getStatus( { view: layers.activeViewOverrides } );
 	const { runAction, saveQuickEdit } = usePostChanges( {
 		admin,
 		screen,
 		items,
 		showChange,
-		shownStatus: getStatus( { view: layers.activeViewOverrides } ),
+		shownStatus,
 		serverFunctions,
 	} );
 	const quickEditRowRef = useRef( 0 );
@@ -267,6 +321,7 @@ export function PostList( {
 			runAction( ...args );
 		},
 		onQuickEdit,
+		onEdit: screen.hasForm ? ( { id } ) => detail.select( id ) : undefined,
 	} );
 
 	// Another page starts at the top, and the element that scrolls stays the same.
@@ -285,6 +340,67 @@ export function PostList( {
 		[ saveQuickEdit ]
 	);
 
+	const split = useListAndDetail( {
+		isDetailOpen: detail.isOpen,
+		isLoading: detail.isLoading,
+		getUrl: ( index ) => detail.getUrl( items[ index ].id ),
+		onIntent: ( index ) =>
+			detail.prepare(
+				hasPane && items[ index ] && canEdit( items[ index ] )
+					? items[ index ].id
+					: undefined
+			),
+		onMove: ( index ) => detail.moveTo( items[ index ].id ),
+		onEnter: ( index ) => detail.select( items[ index ].id ),
+	} );
+
+	const paneOptions: PostPaneOptions = {
+		change,
+		showMessage,
+		savePost: serverFunctions.savePost,
+		onEdit: detail.onEdit,
+		onUnsaved: detail.form.onUnsaved,
+		onSaving: ( { id, statuses }, changes, request ) => {
+			showChange(
+				getEdit(
+					screen,
+					items.filter( ( item ) => item.id === id ),
+					{
+						...changes,
+						statusLabel: statuses[ changes.status ],
+					},
+					shownStatus
+				)
+			);
+			detail.form.onRequest(
+				request.then(
+					( result ) => ! ( 'lockedBy' in result ) && ! result.error,
+					() => false
+				)
+			);
+		},
+		onSaved: ( { item }, isFirstSave ) => {
+			if ( isFirstSave ) {
+				detail.onCreated( item.id );
+			}
+		},
+		// The action only needs these, and the post can be on another page of the list.
+		onDelete: ( id, title ) => setTrashed( { id, title } as Item ),
+		isOpen: ! hasPane || detail.isOpen,
+		canClose: ! hasPane,
+		onClose: hasPane ? detail.back : detail.close,
+		panelProps: hasPane ? split.detail : undefined,
+	};
+	const form = detail.shown && (
+		<PostPaneContext.Provider
+			key={ detail.shown.key }
+			value={ paneOptions }
+		>
+			{ detail.shown.form }
+		</PostPaneContext.Provider>
+	);
+	const trashAction = actions.find( ( { id } ) => id === 'move-to-trash' );
+
 	const trashCount = ( activeSlug === 'trash' && counts.trash ) || 0;
 
 	const links = viewList.map( ( entry ) => ( {
@@ -296,39 +412,89 @@ export function PostList( {
 		),
 	} ) );
 
+	// What is next to the list: a preview of the post, or its form.
+	const preview = hasPreview && (
+		<AdminPanel
+			title={ __( 'Preview' ) }
+			hasHeader={ false }
+			isOpen={ isPreviewOpen }
+			onClose={ () => setIsPreviewOpen( false ) }
+			actions={
+				previewed &&
+				canEdit( previewed ) && (
+					<WCButton
+						variant="primary"
+						size="compact"
+						href={ getEditUrl( previewed ) }
+					>
+						{ __( 'Edit' ) }
+					</WCButton>
+				)
+			}
+		>
+			{ previewed && (
+				<PreviewCanvas postType={ postType } postId={ previewed.id } />
+			) }
+		</AdminPanel>
+	);
+	const pane =
+		hasPane &&
+		( form ? (
+			// Its code can load later than that of the list, which would start again without this.
+			<Suspense fallback={ null }>{ form }</Suspense>
+		) : (
+			<AdminPanel
+				title={ labels.edit }
+				hasHeader={ false }
+				hasPadding
+				isOpen={ detail.isOpen }
+				onClose={ detail.back }
+				panelProps={ split.detail }
+			>
+				<p className="admin-post-list__no-form">
+					{ items.length
+						? __( 'Select an item to edit it.' )
+						: labels.notFound }
+				</p>
+			</AdminPanel>
+		) );
+
+	const { primaryAction } = screen;
+
 	return (
 		<AdminScreen
-			admin={ admin }
-			width={ hasPreview ? 'list' : 'fill' }
-			panels={
-				hasPreview && (
-					<AdminPanel
-						title={ __( 'Preview' ) }
-						hasHeader={ false }
-						isOpen={ isPreviewOpen }
-						onClose={ () => setIsPreviewOpen( false ) }
-						actions={
-							previewed &&
-							canEdit( previewed ) && (
+			admin={ {
+				...admin,
+				isChanging: admin.isChanging || detail.isLoading,
+				screen: screen.hasForm
+					? { ...screen, primaryAction: null }
+					: screen,
+			} }
+			header={
+				screen.hasForm && primaryAction
+					? {
+							actions: (
 								<WCButton
 									variant="primary"
 									size="compact"
-									href={ getEditUrl( previewed ) }
+									icon={ plus }
+									href={ primaryAction.url }
+									onClick={ ( event: MouseEvent ) =>
+										openInPlace( event, () => {
+											if ( detail.create() && hasPane ) {
+												split.focusDetail();
+											}
+										} )
+									}
 								>
-									{ __( 'Edit' ) }
+									{ primaryAction.label }
 								</WCButton>
-							)
+							),
 						}
-					>
-						{ previewed && (
-							<PreviewCanvas
-								postType={ postType }
-								postId={ previewed.id }
-							/>
-						) }
-					</AdminPanel>
-				)
+					: undefined
 			}
+			width={ view.type === 'list' ? 'list' : 'fill' }
+			panels={ preview || pane }
 			navigation={
 				// The filters say what a narrow list shows, and there is no room for both.
 				hasPreview && activeSlug === 'all'
@@ -365,38 +531,89 @@ export function PostList( {
 				...plugins.headerActions,
 			] }
 		>
-			<DataViews
-				data={ items }
-				fields={ fields }
-				view={
-					// No column is the one that the list is sorted by then.
-					isSortedByRelevance( view, layers.defaultView )
-						? { ...view, sort: undefined }
-						: view
-				}
-				onChangeView={ onChangeView }
-				actions={ [ ...actions, ...plugins.actions ] }
-				isLoading={
-					( admin.isNavigating || admin.isChanging ) &&
-					// The next posts are on their way.
-					( ! isChanged || ( ! items.length && total > 0 ) )
-				}
-				paginationInfo={ { ...pagination, totalItems: total } }
-				defaultLayouts={ layers.defaultLayouts }
-				getItemId={ getItemId }
-				getItemLevel={ getItemLevel }
-				selection={ previewed ? [ getItemId( previewed ) ] : selection }
-				onChangeSelection={ onChangeSelection }
-				searchLabel={ labels.search }
-				onReset={ screen.persistedView ? () => save( null ) : false }
-				isItemClickable={ canEdit }
-				renderItemLink={ ( { item, ...props } ) => (
-					<a { ...props } href={ getEditUrl( item ) }>
-						{ props.children }
-					</a>
-				) }
-				empty={ labels.notFound }
-			/>
+			{ /* The list has the roles and the focus. This only listens to it. */ }
+			<div
+				{ ...( hasPane ? split.list : {} ) }
+				className="admin-post-list__items"
+			>
+				<DataViews
+					data={ items }
+					fields={ fields }
+					view={
+						// No column is the one that the list is sorted by then.
+						isSortedByRelevance( view, layers.defaultView )
+							? { ...view, sort: undefined }
+							: view
+					}
+					onChangeView={ onChangeView }
+					actions={ [
+						// The form is there already.
+						...( hasPane
+							? actions.filter(
+									( { id } ) => id !== 'quick-edit'
+								)
+							: actions ),
+						...plugins.actions,
+					] }
+					isLoading={
+						( admin.isNavigating || admin.isChanging ) &&
+						// The next posts are on their way.
+						( ! isChanged || ( ! items.length && total > 0 ) )
+					}
+					paginationInfo={ { ...pagination, totalItems: total } }
+					defaultLayouts={ layers.defaultLayouts }
+					getItemId={ getItemId }
+					getItemLevel={ getItemLevel }
+					selection={ shownSelection }
+					onChangeSelection={ onChangeSelection }
+					onReset={
+						screen.persistedView ? () => save( null ) : false
+					}
+					isItemClickable={ canEdit }
+					renderItemLink={ ( { item, ...props } ) => (
+						<a
+							{ ...props }
+							{ ...( screen.hasForm && {
+								onPointerOver: ( event: PointerEvent ) => {
+									// The app would load the page of the form.
+									event.stopPropagation();
+									detail.prepare( item.id );
+								},
+								onPointerLeave: () => detail.prepare(),
+								onClick: ( event: MouseEvent ) =>
+									openInPlace( event, () =>
+										detail.select( item.id )
+									),
+							} ) }
+							href={ getEditUrl( item ) }
+						>
+							{ props.children }
+						</a>
+					) }
+					searchLabel={ labels.search }
+					empty={ labels.notFound }
+				/>
+			</div>
+			{ ! hasPane && detail.isOpen && ! detail.isLoading && form && (
+				<Suspense fallback={ null }>
+					<ListDrawer label={ labels.edit } onClose={ detail.close }>
+						{ form }
+					</ListDrawer>
+				</Suspense>
+			) }
+			{ trashed && trashAction && 'RenderModal' in trashAction && (
+				<Modal
+					title={ __( 'Move to trash' ) }
+					__experimentalHideHeader
+					size="small"
+					onRequestClose={ () => setTrashed( null ) }
+				>
+					<trashAction.RenderModal
+						items={ [ trashed ] }
+						closeModal={ () => setTrashed( null ) }
+					/>
+				</Modal>
+			) }
 			<QuickEditContext.Provider value={ quickEditContext }>
 				{ quickEdit }
 			</QuickEditContext.Provider>

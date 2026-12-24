@@ -37,7 +37,22 @@ function wp_admin_app_get_quick_edit( $post_type, $nonce, $ids ) {
 		// user who was deleted. The API checks the values that change.
 		$field['isValid'] = array( 'elements' => false ) + ( $field['isValid'] ?? array() );
 		if ( $is_bulk ) {
-			$field['placeholder'] = html_entity_decode( __( '&mdash; No Change &mdash;' ), ENT_QUOTES, 'UTF-8' );
+			$field['placeholder']         = html_entity_decode( __( '&mdash; No Change &mdash;' ), ENT_QUOTES, 'UTF-8' );
+			$field['isValid']['required'] = false;
+			if ( 'array' === ( $field['type'] ?? '' ) ) {
+				$field['description'] = __( 'Adds to what each item has.' );
+			} elseif ( str_starts_with( $field['id'], 'meta.' ) && ! empty( $field['elements'] ) ) {
+				// An empty value is no change, so it can not be a choice.
+				$field['elements'] = array_merge(
+					array(
+						array(
+							'value' => '',
+							'label' => $field['placeholder'],
+						),
+					),
+					array_values( array_filter( $field['elements'], static fn( $element ) => '' !== $element['value'] ) )
+				);
+			}
 		}
 	}
 	unset( $field );
@@ -166,7 +181,7 @@ function wp_admin_app_get_quick_edit_fields( $post_type, $ids ) {
 	foreach ( get_object_taxonomies( $post_type, 'objects' ) as $taxonomy ) {
 		// The control lists all terms, which is too much for a taxonomy with many.
 		if ( $taxonomy->show_in_quick_edit && $taxonomy->show_in_rest && current_user_can( $taxonomy->cap->assign_terms ) && (int) wp_count_terms( array( 'taxonomy' => $taxonomy->name ) ) <= 250 ) {
-			$id            = $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name;
+			$id            = wp_admin_app_get_taxonomy_field_id( $taxonomy );
 			$fields[ $id ] = array(
 				'id'       => $id,
 				'label'    => $taxonomy->labels->name,
@@ -176,6 +191,16 @@ function wp_admin_app_get_quick_edit_fields( $post_type, $ids ) {
 		}
 	}
 	return $fields;
+}
+
+/**
+ * Returns the name that the REST API has for the terms of a post.
+ *
+ * @param WP_Taxonomy $taxonomy The taxonomy.
+ * @return string The name.
+ */
+function wp_admin_app_get_taxonomy_field_id( $taxonomy ) {
+	return $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name;
 }
 
 /**
@@ -189,7 +214,13 @@ function wp_admin_app_get_quick_edit_fields( $post_type, $ids ) {
  */
 function wp_admin_app_get_quick_edit_layout( $post_type, $fields, $is_bulk ) {
 	if ( $is_bulk ) {
-		$fields = array_intersect_key( $fields, array_flip( array( 'status', 'author', 'comment_status', 'ping_status', 'format', 'template', 'parent' ) ) );
+		$taxonomies = array_map( 'wp_admin_app_get_taxonomy_field_id', get_object_taxonomies( $post_type, 'objects' ) );
+		$shared     = array_merge( array( 'status', 'author', 'comment_status', 'ping_status', 'format', 'template', 'parent' ), $taxonomies );
+		$fields     = array_filter(
+			$fields,
+			// What several posts can have in common is a choice. A title or an ISBN is not.
+			static fn( $field ) => in_array( $field['id'], $shared, true ) || str_starts_with( $field['id'], 'meta.' ) && ! empty( $field['elements'] ) && 'array' !== ( $field['type'] ?? '' )
+		);
 	}
 
 	$shown  = array();
@@ -210,7 +241,8 @@ function wp_admin_app_get_quick_edit_layout( $post_type, $fields, $is_bulk ) {
 					$child                      = $field['children'][0];
 					$field['layout']['summary'] = is_array( $child ) ? $child['id'] : $child;
 				}
-			} elseif ( ! isset( $fields[ $id ] ) ) {
+			} elseif ( ! isset( $fields[ $id ] ) || $is_bulk && str_starts_with( $id, 'meta.' ) ) {
+				// In a bulk edit, each of them gets a row at the end.
 				continue;
 			} elseif ( is_array( $field ) ) {
 				unset( $field['layout']['summary'] );
@@ -284,7 +316,21 @@ function wp_admin_app_save_quick_edit( $post_type, $nonce, $ids, $changes ) {
 		return $result;
 	}
 	$changes = is_array( $changes ) ? $changes : array();
-	foreach ( wp_parse_id_list( $ids ) as $id ) {
+	$ids     = wp_parse_id_list( $ids );
+	$terms   = array();
+	if ( count( $ids ) > 1 ) {
+		if ( is_array( $changes['meta'] ?? null ) ) {
+			// Someone chose "No Change" again.
+			$changes['meta'] = array_filter( $changes['meta'], static fn( $value ) => null !== $value && '' !== $value );
+		}
+		foreach ( get_object_taxonomies( $post_type, 'objects' ) as $taxonomy ) {
+			$field = wp_admin_app_get_taxonomy_field_id( $taxonomy );
+			if ( is_array( $changes[ $field ] ?? null ) ) {
+				$terms[ $field ] = $taxonomy->name;
+			}
+		}
+	}
+	foreach ( $ids as $id ) {
 		$user = wp_check_post_lock( $id );
 		if ( $user ) {
 			/* translators: 1: Title of a post. 2: Name of a user. */
@@ -299,6 +345,10 @@ function wp_admin_app_save_quick_edit( $post_type, $nonce, $ids, $changes ) {
 		// The API checks what the user can do, and the values.
 		$request = new WP_REST_Request( 'POST', rest_get_route_for_post( $id ) );
 		$request->set_body_params( $changes );
+		foreach ( $terms as $field => $taxonomy ) {
+			// Like on the classic list, nobody loses a term in a bulk edit.
+			$request->set_param( $field, array_values( array_unique( array_merge( wp_get_object_terms( $id, $taxonomy, array( 'fields' => 'ids' ) ), $changes[ $field ] ) ) ) );
+		}
 		$response = rest_do_request( $request );
 		if ( ! $response->is_error() ) {
 			++$result['done'];

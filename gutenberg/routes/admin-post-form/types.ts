@@ -78,7 +78,7 @@ export type SaveResult =
 export interface LockResult {
 	/** The time and the user. */
 	lock?: string;
-	/** The values, after taking over from someone who may have changed them. */
+	/** What is saved. Someone else may have changed it since the form has loaded. */
 	saved?: SavedPost | null;
 	lockedBy?: PostEditor;
 }
