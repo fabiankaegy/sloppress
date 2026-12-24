@@ -444,14 +444,34 @@ class Tests_Uses extends WP_UnitTestCase {
 		add_post_meta( $neither, 'price', self::$image );
 		$term = self::factory()->category->create();
 		add_term_meta( $term, 'thumbnail_id', self::$image );
+		$with_banner = $this->create( '' );
+		add_post_meta( $with_banner, 'shop_banner', self::$image );
 		$user = self::factory()->user->create( array( 'display_name' => 'Ana' ) );
 		update_user_meta( $user, 'profile_photo', self::$image );
 
 		$uses = wp_get_uses( 'attachment', self::$image );
 		$this->assertSame( 'maybe', $uses['state'] );
 		$this->assertSame( 0, $uses['total'] );
-		$this->assertSame( array( $trash, $plugin_block, $with_list, $with_field, $term, $user ), wp_list_pluck( $uses['maybe'], 'id' ) );
+		$this->assertSame( array( $trash, $plugin_block, $with_banner, $with_list, $with_field, $term, $user ), wp_list_pluck( $uses['maybe'], 'id' ) );
 		$this->assertSame( 'Ana', end( $uses['maybe'] )['title'] );
+	}
+
+	/**
+	 * Old posts have a gallery of everything that was uploaded to them.
+	 */
+	public function test_a_gallery_without_a_list_uses_the_files_of_its_post() {
+		$post  = $this->create( 'Before [gallery columns="2"]' );
+		$other = $this->create( 'Without a gallery' );
+		$file  = self::factory()->attachment->create_object( '2025/01/in-gallery.jpg', $post );
+		$this->assertSame( array( $post ), wp_list_pluck( wp_get_uses( 'attachment', $file )['items'], 'id' ) );
+
+		wp_update_post(
+			array(
+				'ID'          => $file,
+				'post_parent' => $other,
+			)
+		);
+		$this->assertSame( 'none', wp_get_uses( 'attachment', $file )['state'] );
 	}
 
 	/**
@@ -578,24 +598,6 @@ class Tests_Uses extends WP_UnitTestCase {
 		$this->assertSame( array( 'Hero', array( $post ) ), $get_ids( "wp_block:$pattern" ) );
 		$this->assertSame( array( '999999', array() ), $get_ids( 'wp_block:999999' ) );
 		$this->assertSame( array( '', array() ), $get_ids( 'nonsense' ) );
-	}
-
-	/**
-	 * Old posts have a gallery of everything that was uploaded to them.
-	 */
-	public function test_a_gallery_without_a_list_uses_the_files_of_its_post() {
-		$post  = $this->create( 'Before [gallery columns="2"]' );
-		$other = $this->create( 'Without a gallery' );
-		$file  = self::factory()->attachment->create_object( '2025/01/in-gallery.jpg', $post );
-		$this->assertSame( array( $post ), wp_list_pluck( wp_get_uses( 'attachment', $file )['items'], 'id' ) );
-
-		wp_update_post(
-			array(
-				'ID'          => $file,
-				'post_parent' => $other,
-			)
-		);
-		$this->assertSame( 'none', wp_get_uses( 'attachment', $file )['state'] );
 	}
 
 	/**

@@ -564,6 +564,35 @@ function _wp_get_possible_uses( string $type, $id, array $keys, array $counted )
 }
 
 /**
+ * Returns whose custom fields can have the ID of something.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $type The type of the thing.
+ * @return string[] The types for {@see get_metadata()}.
+ */
+function _wp_get_object_types_with_uses( string $type ): array {
+	return 'attachment' === $type ? array( 'post', 'term', 'user' ) : array( 'post', 'term' );
+}
+
+/**
+ * Tells whether a custom field has a name that people give to the ID of something.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $object_type Whose field it is: `post`, `term`, or `user`.
+ * @param string $name        The name of the field.
+ * @return bool Whether the value can be an ID.
+ */
+function _wp_can_field_have_uses( string $object_type, string $name ): bool {
+	return WP_Uses_Finder::can_be_id( $name ) &&
+		// WordPress keeps many settings of a user there, but no files.
+		( 'user' !== $object_type || preg_match( '~avatar|image|photo|picture|logo|banner|cover|attachment|media(?!_library)~i', $name ) );
+}
+
+/**
  * Finds the PHP files of the active theme that mention something.
  *
  * @since 7.3.0
@@ -810,35 +839,6 @@ function _wp_get_use_url( array $place ): ?string {
  */
 function _wp_get_fields_without_uses(): array {
 	return array( '_edit_lock', '_edit_last', '_wp_attachment_metadata', '_wp_attached_file', '_thumbnail_id' );
-}
-
-/**
- * Returns whose custom fields can have the ID of something.
- *
- * @since 7.3.0
- * @access private
- *
- * @param string $type The type of the thing.
- * @return string[] The types for {@see get_metadata()}.
- */
-function _wp_get_object_types_with_uses( string $type ): array {
-	return 'attachment' === $type ? array( 'post', 'term', 'user' ) : array( 'post', 'term' );
-}
-
-/**
- * Tells whether a custom field has a name that people give to the ID of something.
- *
- * @since 7.3.0
- * @access private
- *
- * @param string $object_type Whose field it is: `post`, `term`, or `user`.
- * @param string $name        The name of the field.
- * @return bool Whether the value can be an ID.
- */
-function _wp_can_field_have_uses( string $object_type, string $name ): bool {
-	return WP_Uses_Finder::can_be_id( $name ) &&
-		// WordPress keeps many settings of a user there, but no files.
-		( 'user' !== $object_type || preg_match( '~avatar|image|photo|picture|logo|banner|cover|attachment|media(?!_library)~i', $name ) );
 }
 
 /**

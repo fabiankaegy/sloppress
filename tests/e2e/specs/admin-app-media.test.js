@@ -159,13 +159,7 @@ test.describe(
 				'e2e_admin_app_media_page',
 				`add_filter( 'upload_per_page', fn() => 1 );`
 			);
-			const older = await addImage( attachments, requestUtils );
-			// Uploads in the same second have no fixed order.
-			await requestUtils.rest( {
-				method: 'POST',
-				path: `/wp/v2/media/${ older.id }`,
-				data: { date: '2026-01-15T12:00:00' },
-			} );
+			await addImage( attachments, requestUtils );
 			const { title } = await addImage( attachments, requestUtils );
 			await admin.visitAdminPage( 'upload.php', 'mode=grid&paged=2' );
 			const app = getApp( page );

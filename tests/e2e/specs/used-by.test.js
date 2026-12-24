@@ -155,7 +155,7 @@ test.describe( 'Used by', () => {
 		const list = await visitList( admin, page, 'wp_block' );
 		await openDeleteDialog( page, getCard( list, 'Hero' ) );
 		const dialog = page.getByRole( 'dialog', {
-			name: `Delete "Hero ${ id }"?`,
+			name: `Delete “Hero ${ id }”?`,
 		} );
 		const button = dialog.getByRole( 'button', { name: 'Delete' } );
 		await expect( dialog ).toContainText( 'Looking for uses…' );
@@ -255,7 +255,7 @@ test.describe( 'Used by', () => {
 			.getByRole( 'button', { name: 'Delete permanently' } )
 			.click();
 		const dialog = page.getByRole( 'dialog', {
-			name: `Delete "${ used.title }"?`,
+			name: `Delete “${ used.title }”?`,
 		} );
 		await expect( dialog ).toContainText( 'It disappears from 1 page.' );
 		await expect( dialog ).toContainText( 'About' );

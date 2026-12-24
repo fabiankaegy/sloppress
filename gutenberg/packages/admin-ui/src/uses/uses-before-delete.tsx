@@ -46,6 +46,24 @@ export function useUsesOfItems(
 	return uses;
 }
 
+/**
+ * Returns the title of the question whether to delete some items.
+ *
+ * @param items The items.
+ */
+export function getDeleteTitle(
+	items: Pick< UsesBeforeDeleteProps[ 'items' ][ number ], 'title' >[]
+) {
+	return items.length === 1
+		? // translators: %s: The name of a pattern, a file, or another item.
+			sprintf( __( 'Delete “%s”?' ), items[ 0 ].title )
+		: sprintf(
+				// translators: %d: Number of items.
+				_n( 'Delete %d item?', 'Delete %d items?', items.length ),
+				items.length
+			);
+}
+
 function getSentence( type: string, uses: Uses ) {
 	if ( uses.state !== 'used' ) {
 		return uses.message;

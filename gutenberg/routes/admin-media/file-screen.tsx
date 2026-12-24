@@ -1,6 +1,6 @@
 'use client';
 
-import { UsesOfItem } from '@wordpress/admin-ui';
+import { getDeleteTitle, UsesOfItem } from '@wordpress/admin-ui';
 import { Button as WCButton, Modal } from '@wordpress/components';
 import {
 	RecordForm,
@@ -31,7 +31,7 @@ import type { Screen } from '../admin-screen/types';
 import { useForms } from '../admin-screen/use-forms';
 import { changeImage } from './change-image';
 import { ConfirmDialog } from './confirm-dialog';
-import { DeleteFiles, getDeleteTitle } from './delete-files';
+import { DeleteFiles } from './delete-files';
 import { FileLinks } from './details-panel';
 import { Facts } from './facts';
 import { FileUrl } from './file-url';

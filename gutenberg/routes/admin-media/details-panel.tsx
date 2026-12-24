@@ -1,4 +1,4 @@
-import { UsesOfItem } from '@wordpress/admin-ui';
+import { getDeleteTitle, UsesOfItem } from '@wordpress/admin-ui';
 import { Button as WCButton, Modal } from '@wordpress/components';
 import {
 	DataForm,
@@ -18,7 +18,6 @@ import { closeSmall, external } from '@wordpress/icons';
 import { AdminPanel, type AdminScreenState } from '@wordpress/routes-admin-app';
 import { Text } from '@wordpress/ui';
 import type { Row } from '../admin-screen/types';
-import { getDeleteTitle } from './delete-files';
 import { Facts } from './facts';
 import { FileUrl } from './file-url';
 import { PluginFields } from './plugin-fields';

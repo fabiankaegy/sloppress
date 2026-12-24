@@ -1,3 +1,4 @@
+import { getDeleteTitle } from '@wordpress/admin-ui';
 import type { Action } from '@wordpress/dataviews';
 import { useMemo } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
@@ -12,7 +13,7 @@ import {
 import type { Row } from '../admin-screen/types';
 import { AttachDialog } from './attach-dialog';
 import { copyText } from './copy-text';
-import { DeleteFiles, getDeleteTitle } from './delete-files';
+import { DeleteFiles } from './delete-files';
 
 /**
  * Returns the actions of the media library: those of every list, with what is special

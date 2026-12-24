@@ -1,27 +1,7 @@
 import { UsesBeforeDelete, useUsesOfItems } from '@wordpress/admin-ui';
-import { __, _n, sprintf } from '@wordpress/i18n';
+import { __ } from '@wordpress/i18n';
 import { Text } from '@wordpress/ui';
 import { ActionDialog } from '../admin-screen/action-dialog';
-
-type File = { id: string; title: string };
-
-/**
- * Returns the title of the question before files are deleted.
- *
- * @param files The files.
- */
-export const getDeleteTitle = ( files: File[] ) =>
-	files.length === 1
-		? sprintf(
-				/* translators: %s: The title of a file. */
-				__( 'Delete "%s"?' ),
-				files[ 0 ].title
-			)
-		: sprintf(
-				/* translators: %d: Number of files. */
-				_n( 'Delete %d file?', 'Delete %d files?', files.length ),
-				files.length
-			);
 
 /**
  * Asks before files are deleted, and says from where they disappear.
@@ -38,7 +18,7 @@ export function DeleteFiles( {
 	closeModal,
 	onConfirm,
 }: {
-	files: File[];
+	files: { id: string; title: string }[];
 	label?: string;
 	closeModal?: () => void;
 	onConfirm: () => void;

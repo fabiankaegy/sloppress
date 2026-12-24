@@ -6,6 +6,7 @@ export {
 	getAdminThemeColors,
 } from './admin-theme-colors';
 export {
+	getDeleteTitle,
 	getUses,
 	UsedBy,
 	UsesBeforeDelete,
