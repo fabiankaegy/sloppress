@@ -27,8 +27,9 @@ import {
 } from '@wordpress/routes-admin-app';
 import { Icon, Spinner } from '@wordpress/ui';
 import type { refreshStyles as refresh } from './actions';
+import { ChoiceList, type ChoicesList } from './choice-list';
 import { SitePreview, StyleBookPreview } from './site-preview';
-import type { PreviewKind, StylesData } from './types';
+import type { ChoiceKind, PreviewKind, StylesData } from './types';
 import { useControls, type StylesScreenState } from './use-controls';
 
 const getSections = () => ( {
@@ -105,13 +106,19 @@ function Sections( {
  *
  * @param props
  * @param props.screen        What the server knows about the styles.
+ * @param props.colors        The colors of the theme to pick from.
+ * @param props.fonts         The fonts of the theme to pick from.
  * @param props.refreshStyles Gets the screen again.
  */
 export function StylesScreen( {
 	screen,
+	colors,
+	fonts,
 	refreshStyles,
 }: {
 	screen: StylesData;
+	colors: ChoicesList;
+	fonts: ChoicesList;
 	refreshStyles: typeof refresh;
 } ) {
 	const admin = useAdminScreen( screen );
@@ -152,6 +159,18 @@ export function StylesScreen( {
 
 	const controls = useControls();
 	const [ state, setState ] = useState< StylesScreenState | null >( null );
+	// What someone picked before the controls were there.
+	const [ picked, setPicked ] = useState<
+		Partial< Record< ChoiceKind, number > >
+	>( {} );
+	useEffect( () => {
+		const kind = ( Object.keys( picked ) as ChoiceKind[] )[ 0 ];
+		if ( state && kind ) {
+			const { [ kind ]: index, ...rest } = picked;
+			state.choose( kind, index! );
+			setPicked( rest );
+		}
+	}, [ picked, state ] );
 	const [ frame, setFrame ] = useState< HTMLIFrameElement | null >( null );
 	const [ styleBook, setStyleBook ] = useState< HTMLElement | null >( null );
 	const [ isPreviewOpen, setIsPreviewOpen ] = useState( false );
@@ -331,14 +350,42 @@ export function StylesScreen( {
 				}` }
 			>
 				{ section === '/' ? (
-					<Sections
-						screen={ screen }
-						closed={ last }
-						onOpen={ ( path ) => {
-							needsFocusRef.current = true;
-							openSection( path );
-						} }
-					/>
+					<>
+						<div className="admin-app__styles-choices">
+							{ (
+								[
+									[ 'colors', __( 'Colors' ), colors ],
+									[ 'fonts', __( 'Fonts' ), fonts ],
+								] as const
+							 ).map( ( [ kind, label, list ] ) => (
+								<ChoiceList
+									key={ kind }
+									kind={ kind }
+									label={ label }
+									choices={ list.choices }
+									current={
+										picked[ kind ] ??
+										state?.current[ kind ] ??
+										list.current
+									}
+									onChoose={ ( index ) =>
+										setPicked( {
+											...picked,
+											[ kind ]: index,
+										} )
+									}
+								/>
+							) ) }
+						</div>
+						<Sections
+							screen={ screen }
+							closed={ last }
+							onOpen={ ( path ) => {
+								needsFocusRef.current = true;
+								openSection( path );
+							} }
+						/>
+					</>
 				) : (
 					! state && (
 						<div className="admin-app__styles-loading">
