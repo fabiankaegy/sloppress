@@ -44,6 +44,22 @@ const getPlugin = ( id ) => `<?php
 			'synced'  => true,
 			'content' => '<!-- wp:group --><div class="wp-block-group"><!-- wp:group --><div class="wp-block-group"><!-- wp:paragraph --><p>Default text</p><!-- /wp:paragraph --></div><!-- /wp:group --></div><!-- /wp:group -->',
 		) );
+	} );
+	add_filter( 'wp_theme_json_data_theme', function ( $theme_json ) {
+		return $theme_json->update_with( array(
+			'version'  => 3,
+			'settings' => array(
+				'patternOptions' => array(
+					'surface-${ id }' => array(
+						'label'   => 'Surface ${ id }',
+						'choices' => array(
+							array( 'value' => 'paper', 'label' => 'Paper' ),
+							array( 'value' => 'ink', 'label' => 'Ink', 'attributes' => array( 'className' => 'is-ink' ) ),
+						),
+					),
+				),
+			),
+		) );
 	} );`;
 
 test.describe( 'Options and slots of synced patterns', () => {
@@ -362,6 +378,80 @@ test.describe( 'Options and slots of synced patterns', () => {
 		await expect( page.locator( '.wp-block-group.is-dark' ) ).toContainText(
 			'Default text and mine'
 		);
+	} );
+
+	test( 'takes the choices of an option from the theme', async ( {
+		admin,
+		editor,
+		page,
+		postFactory,
+	} ) => {
+		const { id: postId, link } = await postFactory.create( {
+			title: 'Presets',
+			status: 'publish',
+			content: `<!-- wp:block {"ref":"e2e/plain-${ id }"} /-->`,
+		} );
+		await admin.editPost( postId );
+		const instance = editor.canvas.getByRole( 'document', {
+			name: 'Block: Pattern',
+		} );
+		await editor.selectBlocks( instance );
+		await editor.clickBlockToolbarButton( 'Edit original' );
+		await editor.openDocumentSettingsSidebar();
+		const settings = page.getByRole( 'region', { name: 'Editor settings' } );
+		await editor.selectBlocks(
+			editor.canvas.getByRole( 'document', { name: 'Block: Group' } ).first()
+		);
+		await settings
+			.getByRole( 'button', { name: 'Pattern instances options' } )
+			.click();
+		await page.getByRole( 'menuitemcheckbox', { name: 'Options' } ).click();
+		const dialog = page.getByRole( 'dialog', { name: 'Add option' } );
+		await dialog
+			.getByRole( 'radio', { name: `“Surface ${ id }” from the theme` } )
+			.click();
+		await dialog.getByRole( 'button', { name: 'Add', exact: true } ).click();
+
+		// The pattern only has the name.
+		const name = `surface-${ id }`;
+		const saved = `"options":{"${ name }":{"preset":"${ name }"}}`;
+		await expect
+			.poll( () => editor.getEditedPostContent() )
+			.toContain( saved );
+		const ink = editor.canvas.locator( '.is-ink' );
+		await editor.clickBlockToolbarButton( `Surface ${ id }: Paper (design a choice)` );
+		await page.getByRole( 'menuitemradio', { name: 'Ink' } ).click();
+		await expect( ink ).toHaveCount( 1 );
+		expect( await editor.getEditedPostContent() ).toContain( saved );
+
+		await settings.getByRole( 'button', { name: /^Surface/ } ).click();
+		await page.getByRole( 'radio', { name: 'Ink' } ).click();
+		await expect
+			.poll( () => editor.getEditedPostContent() )
+			.toContain( `{"preset":"${ name }","default":"ink"}` );
+		await page.getByRole( 'radio', { name: 'Paper' } ).click();
+		await expect
+			.poll( () => editor.getEditedPostContent() )
+			.toContain( saved );
+		await page.keyboard.press( 'Escape' );
+
+		const topBar = page.getByRole( 'region', { name: 'Editor top bar' } );
+		await topBar.getByRole( 'button', { name: 'Save', exact: true } ).click();
+		const notice = page
+			.getByRole( 'button', { name: 'Dismiss this notice' } )
+			.first();
+		await expect( notice ).toBeVisible();
+
+		// The instance has the choices of the theme.
+		await admin.editPost( postId );
+		await editor.selectBlocks( instance );
+		await expect( ink ).toHaveCount( 0 );
+		await settings.getByRole( 'radio', { name: 'Ink' } ).click();
+		await expect( ink ).toHaveCount( 1 );
+		await topBar.getByRole( 'button', { name: 'Save', exact: true } ).click();
+		await expect( notice ).toBeVisible();
+		await page.goto( link );
+		await expect( page.locator( '.is-ink' ) ).toHaveCount( 1 );
 	} );
 
 	test( 'limits the number of items in a slot', async ( {

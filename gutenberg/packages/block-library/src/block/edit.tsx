@@ -41,7 +41,8 @@ import type {
 } from './types';
 
 const { useLayoutClasses } = unlock( blockEditorPrivateApis );
-const { isOverridableBlock } = unlock( patternsPrivateApis );
+const { expandPatternPresets, getOptionPresets, isOverridableBlock } =
+	unlock( patternsPrivateApis );
 
 const fullAlignments = [ 'full', 'wide', 'left', 'right' ];
 
@@ -218,7 +219,7 @@ function ReusableBlockEdit( {
 		typeof record?.content === 'object'
 			? record.content?.raw
 			: record?.content;
-	const patternBlocks = useMemo( () => {
+	const recordBlocks: Block[] = useMemo( () => {
 		if ( record?.blocks ) {
 			return record.blocks;
 		}
@@ -228,6 +229,15 @@ function ReusableBlockEdit( {
 			? parse( patternContent )
 			: EMPTY_ARRAY;
 	}, [ record?.blocks, patternContent ] );
+	const optionPresets = useSelect(
+		( select ) =>
+			getOptionPresets( select( blockEditorStore ).getSettings() ),
+		[]
+	);
+	const patternBlocks: Block[] = useMemo(
+		() => expandPatternPresets( recordBlocks, optionPresets ),
+		[ recordBlocks, optionPresets ]
+	);
 	const isMissing = ! isResolving && ! record;
 	const [ instance ] = useState( createPatternInstance );
 	const { sharedOptions, patterns } = useSelect(
