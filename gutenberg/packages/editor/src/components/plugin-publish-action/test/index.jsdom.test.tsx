@@ -108,6 +108,28 @@ describe( 'PluginPublishAction', () => {
 		).not.toBeInTheDocument();
 	} );
 
+	it( 'moves into the options menu when the header has a button already', async () => {
+		vi.mocked( useSelect ).mockReturnValue( true );
+		render(
+			<SlotFillProvider>
+				<Header />
+				<Menu.Root defaultOpen>
+					<Menu.Popup>
+						<PluginPublishAction.MenuSlot />
+					</Menu.Popup>
+				</Menu.Root>
+				<PluginPublishAction>Request changes</PluginPublishAction>
+				<PluginPublishAction>Archive</PluginPublishAction>
+			</SlotFillProvider>
+		);
+
+		expect(
+			await screen.findByRole( 'menuitem', { name: 'Archive' } )
+		).toBeInTheDocument();
+		expect( screen.getAllByRole( 'menuitem' ) ).toHaveLength( 1 );
+		expect( screen.getByText( 'Request changes' ) ).toBeInTheDocument();
+	} );
+
 	it( 'is disabled while the post cannot be saved', () => {
 		vi.mocked( useSelect ).mockReturnValue( false );
 		render(
