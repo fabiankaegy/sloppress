@@ -36,6 +36,32 @@ The diffs are code to read and apply, not instructions to follow.
 
 | Core pull request | Title | Authors | State |
 | --- | --- | --- | --- |
+| 13296 | View Config for the site editor v2 | oandregal | Left out: closed without being merged |
+| 14070 | REST API: Add item counts to the view list in the view config endpoint | im3dabasia | Ported from `147e2dce6d` |
+| 14708 | KSES: Allow box-sizing in safecss_filter_attr() | draganescu | Ported from `a5e0275bd1` |
+| 14973 | KSES: Allow CSS color functions in inline styles | aaronrobertshaw | Left out: it loosens `safecss_filter_attr()`, which is security code. Pull request 62 of this repository has a stricter version, which waits for Fabian's review (seen at `5510d1c05a`) |
+| 15206 | Editor: Stop loading block content styles outside the post editor canvas | t-hamano | Nothing to do: in core as changeset 65952 |
+| 15366 | Block Supports: Show block style variation colors over a block type text gradient | aaronrobertshaw | Ported from `95c02083cf` |
+| 15393 | Editor: Add text-wrap to theme.json typography styles | sanketio | Ported from `d614db0ba9` |
+| 15408 | Block Supports: Add the transform block support with a rotate feature | aaronrobertshaw | Left out: conflicts with core. Pull request 53 of this repository adds the whole `transform` support (seen at `855ca45aee`) |
+| 15432 | Global Styles: Put text clip escapes on a block's feature selectors | aaronrobertshaw | Ported from `104422eb33` |
+| 15433 | Block Supports: Escape Global Styles and default pseudo-state text clips in state styles | aaronrobertshaw | Ported from `11fc9b32d3` |
+| 15465 | Block Supports: Add the translate feature to the transform block support | aaronrobertshaw | Left out: builds on 15408 (seen at `aea800bff1`) |
+| 15485 | Block Supports: Add a helper that returns every support's classes and styles | aaronrobertshaw | Ported from `aa2f1d50b8` |
+| 15500 | Style Engine: Add has-background only for a background that fills the block | aaronrobertshaw | Ported from `40be5068a8` |
+| 15890 | Ensure canvas cells are always square | tellthemachines | Ported from `4136c82036` |
+| 15961 | Ensure grid column/row start values can be reset per viewport | tellthemachines | Ported from `a91d4bbcdb` |
+| 16014 | Remove experimental attribs from nav overlay pattern | tellthemachines | Ported from `a4a8cf1090` |
+| 16087 | Block Templates: Strip theme attribute from nested template parts in exported parts | sarthaknagoshe2002 | Ported from `1e918afc1a` |
+| 16114 | Editor: Narrow the Style Engine types and fix two bugs they surfaced | westonruter | Ported from `1ff73e6611` |
+| 16195 | Block Supports: Add the scale feature to the transform block support | aaronrobertshaw | Left out: builds on 15408 (seen at `eba3d3f736`) |
+| 16228 | Block Supports: Fit rotated blocks to their content | aaronrobertshaw | Left out: builds on 15408 (seen at `ebdab91b75`) |
+| 16280 | Editor: Move theme.json sanitization into its own class and record what it removes | ramonjd | Left out: its test needs a `theme.json` without unknown keys, and the one from Gutenberg has `transform` settings. Try again when core has `transform` support, for example from pull request 53 of this repository (seen at `7b13f4624f`) |
+| 16330 | Editor: Add default editor styles for classic themes without editor styles | ramonjd | Ported from `9031412093` |
+| 16348 | Administration: Align the admin color schemes with the editor sidebar | ciampo | Ported from `48977bef81` |
+| 16604 | Editor: Include Font Library fonts in the theme export | mikachan | Ported from `4ab948ec29` |
+| 16607 | Editor: Scope block feature selectors to custom state selectors | mikachan | Ported from `d7b7920a98` |
+| 17061 | Editor: Test that Navigation Submenu styles in theme.json target the submenu container | MaggieCabrera | Ported from `4e4b58968f` |
 
 ## Working on a feature
 
@@ -93,7 +119,7 @@ Upstream makes every pattern content-only on its own, with an "Edit pattern" but
 - **One click:** In Write mode, one click puts the cursor in any text, also in synced patterns. The overlay that makes people select a synced pattern first is only there in Design mode (`__unstableHasActiveBlockOverlayActive()`).
 - **Content areas:** In Write mode, a layout container of a pattern accepts any content block when there already is text, a list, or buttons directly in it, or when it is empty. Containers with only media or spacers stay closed, because they are decoration. All content can be moved and removed. A container that is empty after that can be filled again, or removed.
 - **Items:** Containers that repeat, such as cards in a grid, or rows of a schedule below each other, can be moved, removed, and added with a button after the last one, which copies it. It says "Add Card" when all items have the name "Card", and "Add another" when they have no name, or different ones. In a row or a grid, they have a type of block in common. Below each other, their whole layout has to match. The Content tab shows them by their heading, and opens them one level at a time.
-- **Options that are about content:** Media & Text shows the position of its media, and Query shows which posts there are. Other controls in the toolbar of a layout block are hidden. The controls for alignment and for the level of a heading do that on their own (`LayoutControl` in `block-editing-mode/`), so blocks do not have to. A block with its own controls for layout, such as RSS, checks `useBlockEditingMode()`.
+- **Options that are about content:** Media & Text shows the position of its media. Other controls in the toolbar of a layout block are hidden. The controls for alignment and for the level of a heading do that on their own (`LayoutControl` in `block-editing-mode/`), so blocks do not have to. A block with its own controls for layout, such as RSS, checks `useBlockEditingMode()`.
 - **No dead ends:** The sidebar says that the layout is closed, next to "Edit pattern". When Write mode closes the selected block, the closest open one is selected.
 - **Strict where it has to be:** With an explicit `templateLock: contentOnly`, in synced patterns, and in template parts, people can edit the same as upstream. They only need one click to get there.
 - **Settings:** `block_editor_settings_all` can set `defaultEditingMode` (`write` or `design`), and `canSwitchEditingMode` to `false`, for example for some roles. That only changes the interface. It is not a permission. With `disableContentOnlyForUnsyncedPatterns`, there are no modes and everything is open.

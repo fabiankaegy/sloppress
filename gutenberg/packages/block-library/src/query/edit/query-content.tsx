@@ -49,6 +49,11 @@ export default function QueryContent( {
 	const instanceId = useInstanceId( QueryContent );
 	const blockProps = useBlockProps();
 	const innerBlocksProps = useInnerBlocksProps( blockProps );
+	const isSectionBlock = useSelect(
+		( select ) =>
+			unlock( select( blockEditorStore ) ).isSectionBlock( clientId ),
+		[ clientId ]
+	);
 	const { postsPerPage } = useSelect( ( select ) => {
 		const { getSettings } = select( blockEditorStore );
 		const { getEntityRecord, getEntityRecordEdits, canUser } =
@@ -76,12 +81,6 @@ export default function QueryContent( {
 				DEFAULTS_POSTS_PER_PAGE,
 		};
 	}, [] );
-
-	const isSectionBlock = useSelect(
-		( select ) =>
-			unlock( select( blockEditorStore ) ).isSectionBlock( clientId ),
-		[ clientId ]
-	);
 
 	// Whether the "exclude current" filter applies: we're in a singular template
 	// and the post type matches the query.
@@ -189,7 +188,6 @@ export default function QueryContent( {
 					hasInnerBlocks
 				/>
 			) }
-			{ /* Which posts there are is the content of a pattern. */ }
 			<InspectorControls group={ isSectionBlock ? 'content' : 'default' }>
 				<QueryInspectorControls
 					name={ name }
