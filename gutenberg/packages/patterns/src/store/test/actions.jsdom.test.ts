@@ -81,4 +81,35 @@ describe( 'convertSyncedPatternToStatic', () => {
 			anchor: metaBinding,
 		} );
 	} );
+
+	it( 'keeps the options that a slot sets for the patterns in it', () => {
+		const card = {
+			clientId: 'card',
+			name: 'core/block',
+			attributes: { ref: 'theme/card', options: { size: 'large' } },
+			innerBlocks: [],
+		};
+		const [ area ] = detach( [
+			{
+				clientId: 'area',
+				name: 'core/group',
+				attributes: {
+					metadata: {
+						name: 'Area',
+						slot: {
+							type: 'free',
+							sharedOptions: { tone: 'dark' },
+						},
+					},
+				},
+				innerBlocks: [ card ],
+			},
+		] );
+
+		expect( area.attributes.metadata ).toEqual( { name: 'Area' } );
+		expect( area.innerBlocks[ 0 ].attributes.options ).toEqual( {
+			size: 'large',
+			tone: 'dark',
+		} );
+	} );
 } );

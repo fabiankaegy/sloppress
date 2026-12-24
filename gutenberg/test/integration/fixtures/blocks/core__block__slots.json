@@ -1,0 +1,15 @@
+[
+	{
+		"name": "core/block",
+		"isValid": true,
+		"attributes": {
+			"ref": "theme/cards",
+			"content": {},
+			"options": {
+				"columns": "2"
+			},
+			"slots": "<!-- wp:slot {\"name\":\"Cards\"} -->\n<!-- wp:block {\"ref\":\"theme/card\",\"content\":{\"Title\":{\"content\":\"One\"}}} /-->\n\n<!-- wp:paragraph -->\n<p>Two</p>\n<!-- /wp:paragraph -->\n<!-- /wp:slot -->"
+		},
+		"innerBlocks": []
+	}
+]

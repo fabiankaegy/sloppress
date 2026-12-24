@@ -6,7 +6,7 @@ Reuse this design across your site.
 - **Name:** `core/block`
 - **Category:** [reusable](https://developer.wordpress.org/block-editor/reference-guides/core-blocks/core-blocks-reusable/)
 - **API Version:** [3](https://developer.wordpress.org/block-editor/reference-guides/block-api/block-api-versions/)
-- **Block Type:** [Dynamic](https://developer.wordpress.org/block-editor/getting-started/fundamentals/static-dynamic-rendering/) (server-rendered)
+- **Block Type:** [Hybrid](https://developer.wordpress.org/block-editor/getting-started/fundamentals/static-dynamic-rendering/) (static save + server enhancements)
 - **Keywords:** `reusable`
 
 ## Attributes
@@ -15,8 +15,10 @@ _Defined via the [`attributes`](https://developer.wordpress.org/block-editor/ref
 
 | Attribute | [Type](https://developer.wordpress.org/block-editor/reference-guides/block-api/block-attributes/#type-validation) | [Default](https://developer.wordpress.org/block-editor/reference-guides/block-api/block-attributes/#default-value) | Description |
 |-----------|------|---------|-------------|
-| `ref` | `number`, `string` | — | — |
+| `ref` | `number \| string` | — | — |
 | `content` | `object` | `{}` | — |
+| `options` | `object` | — | — |
+| `slots` | `string` | — | [Source](https://developer.wordpress.org/block-editor/reference-guides/block-api/block-attributes/#value-source): `raw` |
 
 ## Supports
 
@@ -41,9 +43,7 @@ _Defined via the [`usesContext` and `providesContext`](https://developer.wordpre
 
 ## Block Markup
 
-This is a [**dynamic block**](https://developer.wordpress.org/block-editor/getting-started/fundamentals/static-dynamic-rendering/). It is rendered on the server and does not save HTML in post content.
-
-In post content, it is stored as a block comment:
+This is a [**hybrid block**](https://developer.wordpress.org/block-editor/getting-started/fundamentals/static-dynamic-rendering/). It saves static markup that the server may enhance during rendering.
 
 ```html
 <!-- wp:core/block {"ref":123} /-->
