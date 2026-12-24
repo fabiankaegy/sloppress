@@ -4,7 +4,9 @@
 import { test, expect } from '../fixtures';
 import { signIn } from '../fixtures/user';
 
-const EDITOR = '.admin-app-editor.is-open .admin-app-editor__frame';
+/** Without the editor that this one replaces. */
+const EDITOR =
+	'.admin-app-editor.is-open:not([inert]) .admin-app-editor__frame';
 
 /** The post as the server shows it, before the editor is there. */
 const CANVAS = '.admin-app-editor.is-canvas .admin-app-editor__canvas';
@@ -356,6 +358,65 @@ test.describe( 'The editor in the admin app', () => {
 			);
 			await expect( getRow( page, post.title.raw ) ).toBeFocused();
 			load();
+			expect( await isSameDocument( page ) ).toBe( true );
+		} );
+
+		test( 'shows another post between the toolbars of the editor', async ( {
+			page,
+			requestUtils,
+		} ) => {
+			const other = await requestUtils.createPost( {
+				title: 'Lake',
+				content:
+					'<!-- wp:paragraph --><p>It is still.</p><!-- /wp:paragraph -->',
+				status: 'publish',
+			} );
+			await getRow( page, post.title.raw ).click();
+			await expect( getTitle( page ) ).toBeVisible();
+			const first = page.frameLocator(
+				'.admin-app-editor[inert] .admin-app-editor__frame'
+			);
+
+			let load;
+			const wait = new Promise( ( resolve ) => ( load = resolve ) );
+			await page.route( /wp_admin_app_editor/, async ( route ) => {
+				await wait;
+				await route.continue();
+			} );
+			await getEditor( page )
+				.getByRole( 'button', { name: post.title.raw } )
+				.click();
+			await getEditor( page )
+				.getByRole( 'link', { name: 'Lake' } )
+				.click();
+
+			await expect(
+				page.frameLocator( CANVAS ).getByText( 'It is still.' )
+			).toBeVisible();
+			await expect( page ).toHaveURL(
+				new RegExp( `post=${ other.id }&action=edit$` )
+			);
+			// Only what belongs to every post is left of the one before.
+			await expect(
+				first.getByRole( 'button', {
+					name: 'Undo',
+					includeHidden: true,
+				} )
+			).toBeVisible();
+			await expect(
+				first.locator( '.editor-document-bar' )
+			).toBeHidden();
+			load();
+
+			await expect( getTitle( page ) ).toHaveText( 'Lake' );
+			await expect( page.locator( '.admin-app-editor' ) ).toHaveCount(
+				1
+			);
+			expect( await isSameDocument( page ) ).toBe( true );
+			await page.goBack();
+			await expect( getTitle( page ) ).toHaveText( post.title.raw );
+			await page.goBack();
+			await expect( getRow( page, post.title.raw ) ).toBeFocused();
 			expect( await isSameDocument( page ) ).toBe( true );
 		} );
 

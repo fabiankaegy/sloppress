@@ -48,6 +48,8 @@ interface Editor {
 	isOpened: boolean;
 	/** Whether something was saved since it opened. */
 	isSaved: boolean;
+	/** The editor that it replaces. It still shows its toolbars, until these are there too. */
+	previous?: Editor;
 }
 
 /** What the page of the editor sends. */
@@ -184,7 +186,37 @@ const post = ( editor: Editor, type: string, data?: object ) =>
  */
 function open( editor: Editor, canvas?: object ) {
 	editor.isOpened = true;
-	post( editor, 'open', { canvas } );
+	post( editor, 'open', { canvas, isInstant: !! editor.previous } );
+}
+
+/**
+ * Removes the editor from before, and the ones that it was still replacing itself.
+ *
+ * @param editor The editor of the next post.
+ */
+function removePrevious( editor: Editor ) {
+	for ( let { previous } = editor; previous; { previous } = previous ) {
+		previous.element.remove();
+	}
+	editor.previous = undefined;
+}
+
+/**
+ * Cuts the canvas out of the editor from before, so that the next post shows between its
+ * toolbars.
+ *
+ * @param editor The editor of the next post.
+ */
+function cutCanvas( editor: Editor ) {
+	const { canvas, previous } = editor;
+	if ( canvas && previous ) {
+		const [ top, right, bottom, left ] = canvas.place.map(
+			( side ) => `${ side }px`
+		);
+		const x = `calc(100% - ${ right })`;
+		const y = `calc(100% - ${ bottom })`;
+		previous.element.style.clipPath = `polygon( evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${ left } ${ top }, ${ left } ${ y }, ${ x } ${ y }, ${ x } ${ top }, ${ left } ${ top } )`;
+	}
 }
 
 /**
@@ -311,6 +343,7 @@ function load( path: string ): Editor {
 	listen( frame, 'place', ( { place } ) => {
 		rememberCanvasPlace( place! );
 		canvas?.setPlace( place! );
+		cutCanvas( editor );
 	} );
 	listen( frame, 'shown', () => {
 		element.classList.remove( 'is-canvas' );
@@ -318,13 +351,14 @@ function load( path: string ): Editor {
 			frame.focus();
 		}
 		canvas?.frame.remove();
+		removePrevious( editor );
 	} );
 	listen( frame, 'saved', () => {
 		editor.isSaved = true;
 		listeners?.onSave();
 	} );
 	document.body.append( element );
-	if ( canvas && ! current && ! isEditorSeparate() ) {
+	if ( canvas && ! isEditorSeparate() ) {
 		// After the movement, so that it does not stop. See `showEditor()`.
 		void canvas.ready.then( ( is ) => ! is && editor.start() );
 	} else {
@@ -352,7 +386,7 @@ export function prepareEditor( path: string ): Promise< boolean > {
 		prepared = load( path );
 	}
 	const { canvas, ready } = prepared;
-	return canvas && ! current
+	return canvas
 		? Promise.race( [ canvas.ready.then( ( is ) => is || ready ), ready ] )
 		: ready;
 }
@@ -395,7 +429,7 @@ export function showEditor() {
 		path: editor.path,
 		title: document.title,
 	};
-	document.title = editor.title;
+	document.title = editor.title || document.title;
 	document.getElementById( 'wpwrap' )!.inert = true;
 	document
 		.getElementById( 'wp-admin-app' )
@@ -404,7 +438,10 @@ export function showEditor() {
 	if ( previous ) {
 		// It is there already, just with another post.
 		editor.element.classList.add( 'is-instant' );
-		previous.element.remove();
+		editor.previous = previous;
+		previous.element.inert = true;
+		post( previous, 'replace' );
+		cutCanvas( editor );
 	}
 	// The movement starts from here, and not from where it was before.
 	editor.element.style.transition = 'none';
@@ -417,6 +454,7 @@ export function showEditor() {
 	if ( isReady || ! canvas ) {
 		canvas?.frame.remove();
 		open( editor );
+		removePrevious( editor );
 		return;
 	}
 	element.classList.add( 'is-canvas' );
@@ -506,6 +544,7 @@ export function closeEditor(): boolean {
 		return false;
 	}
 	current = undefined;
+	removePrevious( editor );
 	post( editor, 'close' );
 	placeInScreen( editor.element, before?.path ?? editor.path );
 	const { element } = editor;

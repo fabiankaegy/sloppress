@@ -764,10 +764,6 @@ test.describe( 'undo', () => {
 			.getByRole( 'textbox', { name: 'Add title' } )
 			.fill( 'Hello World' );
 		await editor.publishPost();
-		await page
-			.getByRole( 'region', { name: 'Editor publish' } )
-			.getByRole( 'button', { name: 'Close panel' } )
-			.click();
 
 		await editor.canvas
 			.getByRole( 'document', { name: 'Add default block' } )

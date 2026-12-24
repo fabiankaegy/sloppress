@@ -26,20 +26,26 @@ test.describe( 'Post view link (@firefox, @webkit)', () => {
 	} ) => {
 		await admin.editPost( postId );
 
-		const viewLink = page
-			.getByRole( 'region', { name: 'Editor top bar' } )
-			.getByRole( 'link', { name: 'View post' } );
+		const view = async () => {
+			await page
+				.getByRole( 'region', { name: 'Editor top bar' } )
+				.getByRole( 'button', { name: 'Document menu' } )
+				.click();
+			await page
+				.getByRole( 'menuitem', { name: 'View', exact: true } )
+				.click();
+		};
 
 		const [ viewTab ] = await Promise.all( [
 			page.context().waitForEvent( 'page' ),
-			viewLink.click(),
+			view(),
 		] );
 		await viewTab.waitForLoadState();
 
 		// Waiting for this navigation fails if another tab opened instead.
 		await Promise.all( [
 			viewTab.waitForEvent( 'domcontentloaded' ),
-			viewLink.click(),
+			view(),
 		] );
 		expect( page.context().pages() ).toHaveLength( 2 );
 		await expect( viewTab ).toHaveURL( postLink );

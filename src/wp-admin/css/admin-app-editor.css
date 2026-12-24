@@ -7,6 +7,11 @@
 	background: var(--wpds-color-background-surface-neutral-strong);
 }
 
+/* The app shows another post in its place. The toolbars stay, but not what is about this post. */
+.is-admin-app-editor-replaced :is(.editor-header__center, .interface-interface-skeleton__sidebar, .interface-interface-skeleton__footer) > * {
+	visibility: hidden;
+}
+
 @media (prefers-reduced-motion: no-preference) {
 
 	/* Its parts come from the sides, over the text, which stays where it is. */
@@ -16,6 +21,11 @@
 
 	.is-admin-app-editor-closed :is(.interface-interface-skeleton__header, .interface-interface-skeleton__sidebar, .interface-interface-skeleton__footer) {
 		transition-duration: var(--wpds-motion-duration-md);
+	}
+
+	/* The toolbars of the editor from before are in the same place. */
+	.is-admin-app-editor-instant.is-admin-app-editor :is(.interface-interface-skeleton__header, .interface-interface-skeleton__sidebar, .interface-interface-skeleton__footer) {
+		transition: none;
 	}
 
 	.is-admin-app-editor-closed .interface-interface-skeleton__header {

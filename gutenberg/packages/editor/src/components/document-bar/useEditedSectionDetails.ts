@@ -2,6 +2,7 @@ import { useSelect } from '@wordpress/data';
 import { decodeEntities } from '@wordpress/html-entities';
 import { store as blockEditorStore } from '@wordpress/block-editor';
 import { store as coreStore } from '@wordpress/core-data';
+import { store as editorStore } from '../../store';
 import { unlock } from '../../lock-unlock';
 
 /**
@@ -75,9 +76,13 @@ export default function useEditedSectionDetails() {
 					'postType',
 					'wp_template_part',
 					templatePartId
-				) as { title?: string } | undefined;
+				) as { title?: string; area?: string } | undefined;
 				if ( entity?.title ) {
 					return {
+						icon: unlock( select( editorStore ) ).getPostIcon(
+							'wp_template_part',
+							{ area: entity.area }
+						),
 						patternName: attributes.slug,
 						patternTitle: decodeEntities( entity.title ),
 						type: 'template-part',

@@ -1,5 +1,9 @@
 import { useSelect, useDispatch } from '@wordpress/data';
-import { Button as WCButton, createSlotFill } from '@wordpress/components';
+import {
+	Button as WCButton,
+	createSlotFill,
+	__experimentalUseSlotFills as useSlotFills,
+} from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
 import { useCallback } from '@wordpress/element';
 import { privateApis as coreDataPrivateApis } from '@wordpress/core-data';
@@ -29,6 +33,9 @@ export default function SavePublishPanels( {
 	const { closePublishSidebar, togglePublishSidebar } =
 		useDispatch( editorStore );
 	const isPublishButtonReplaced = useIsPublishButtonReplaced();
+	// A message says that the post is published. The panel only stays for plugins.
+	const hasPostPublishExtension = !! useSlotFills( 'PluginPostPublishPanel' )
+		?.length;
 	const {
 		publishSidebarOpened,
 		isPublishable,
@@ -65,6 +72,7 @@ export default function SavePublishPanels( {
 			<PostPublishPanel
 				onClose={ closePublishSidebar }
 				forceIsDirty={ forceIsDirtyPublishPanel }
+				closeAfterPublishing={ ! hasPostPublishExtension }
 				PrePublishExtension={ PluginPrePublishPanel.Slot }
 				PostPublishExtension={ PluginPostPublishPanel.Slot }
 			/>

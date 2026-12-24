@@ -301,6 +301,21 @@ Tests: `tests/phpunit/tests/bits/`, `tests/phpunit/tests/rest-api/rest-bits-cont
 
 **Tests:** `tests/e2e/specs/editor-header-plugins.test.js` with the example plugins `editor-header-tools.php` and `revision-summary.php` in `tests/e2e/assets/`, and the unit tests next to the components.
 
+### The header of the editor says what people edit
+
+**Intent:** The middle of the header has the icon, the name and the kind of what is open. The name opens another page, and the arrow next to it has the actions. Before, it opened the command palette, which the toolbar does too. In a template, a header or a pattern it is a path, "About › Header", so that nobody changes something shared by mistake: shared things have a purple icon. After an idea by James Koster.
+
+- **Another page:** The list has what was edited last, the templates with the one of this page first, and a search for all. Posts and pages are links to their editor, so they also open in a new tab. A template opens in place, with a path back.
+- **One place to view the page:** That is the toolbar of WordPress, so the header has no button for it. The menu has it too, because the toolbar is not always there.
+- **After publishing:** The panel closes, and a message has "View Post" and "Copy address". The panel stays when a plugin uses `PluginPostPublishPanel`. A snackbar can have two actions for that.
+- **The path:** The post editor has the setting `previousEntityRecords`, which has the documents that lead to the current one. The site editor does not know their names, so it only has "Back".
+
+**When syncing:** `document-bar/index.tsx` is mostly new. `PostViewLink` still exists, but nothing uses it. Upstream tests that close the panel after publishing do not have to do that here.
+
+**Files:** in `gutenberg/packages/`: `editor/src/components/` (`document-bar`, `header`, `post-actions`, `post-publish-panel`, `save-publish-panels`), `editor/src/store/actions.ts` and `utils/notice-builder.ts` next to it, `edit-post/src/hooks/use-navigate-to-entity-record.ts`, and `components/src/snackbar/`.
+
+**Tests:** `tests/e2e/specs/editor-document-header.test.js`, and the unit tests next to the changed files. Changed for this in `gutenberg/test/e2e/specs/editor/`: `post-view-link`, `publish-panel`, `post-editor-template-mode`, `post-content-focus-mode`, `preview`, `undo`, `change-detection` and `table-of-contents`.
+
 ### Plugins can mark blocks and text in the canvas, and lock it for a review
 
 **Intent:** A plugin puts a pin next to a block or highlights a sentence, for example for comments and writing advice, and stops changes while someone reviews. Before, plugins waited for the canvas iframe, added their own elements to it, and measured every block again after each change. They locked the content with CSS.
@@ -665,6 +680,7 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 - **Addresses:** The address bar has the real address of the editor. When it loads, there is the editor without a list. Links and scripts in the editor never open an admin in the frame: the app opens their address in the window.
 - **Loading ahead:** The editor loads when the pointer rests on a link or the link has the focus, and shows when its post is there. Until then the list stays, with a line for the progress. Only one waits at a time, because it takes about 220 MB. Browsers that do not isolate it load it when the button goes down, because otherwise the list would stop for up to half a second. Touch screens and users who save data load it on the click. New posts do too, because WordPress puts them into the database.
 - **The post before the editor:** Right after a click, a document from the server shows the post in the place of the canvas, with the same pixels. The editor loads below it, and replaces it when its blocks, styles and fonts are there. It goes on where the user is: at the same scroll position, with the caret where they clicked, and with the text that they wrote meanwhile. The app learns from each editor where the canvas is, so the very first one in a browser shows when it is ready. So does a post that the server cannot show like the editor. The document covers the frame of the editor, and the frame is not transparent, because browsers hardly draw what nobody sees. In Firefox and Safari, the editor starts to load after the movement.
+- **Another post:** When someone opens it from the editor, it shows in the same way, between the toolbars of the editor from before. These stay until the new ones are there, without what is about the old post. The app cuts the canvas out of the old editor for that.
 - **Locks:** With `wp_admin_app_editor` in its address, the page does not lock the post, and does not delete an old autosave. The first heartbeat after it opened locks the post, or shows who else has it.
 - **Movement:** The frame has its last size from the start, and only `clip-path`, `transform` and `opacity` change.
 - **Previews:** An element with the address of the editor in `data-admin-app-editor`, such as the preview next to a list, is where the editor of that post grows from. Only the preview fades then, and the editor covers what is next to it.

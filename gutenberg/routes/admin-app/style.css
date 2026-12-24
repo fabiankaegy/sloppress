@@ -451,7 +451,9 @@ a:not(.button):is(:hover, :focus-visible) {
 	position: absolute;
 	z-index: 1;
 	/* The color of the toolbars, which come later. */
-	box-shadow: 0 0 0 100vmax var(--wpds-color-background-surface-neutral-strong);
+	box-shadow:
+		0 0 0 100vmax
+		var(--wpds-color-background-surface-neutral-strong);
 }
 
 .admin-app-editor.is-canvas {
@@ -501,6 +503,13 @@ a:not(.button):is(:hover, :focus-visible) {
 	.admin-app-editor.is-instant,
 	.admin-app-editor.is-instant iframe {
 		transition: none;
+	}
+
+	/* Between the toolbars of the editor from before. The old post is gone right away. */
+	.admin-app-editor.is-instant.is-open .admin-app-editor__canvas {
+		transition:
+			opacity var(--wpds-motion-duration-md)
+			var(--wpds-motion-easing-expressive);
 	}
 
 	.admin-app__page > * {

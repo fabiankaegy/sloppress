@@ -55,6 +55,8 @@
 	}
 
 	function open( url ) {
+		// When it opens another post, the app shows that one in the same place.
+		sendPlace();
 		send( 'navigate', { url, hasChanges: leave() } );
 	}
 
@@ -213,6 +215,7 @@
 		}
 		switch ( data.wpAdminAppEditor ) {
 			case 'open':
+				root.classList.toggle( 'is-admin-app-editor-instant', !! data.isInstant );
 				if ( data.canvas ) {
 					replaceCanvas( data.canvas );
 				} else {
@@ -223,8 +226,13 @@
 				sendPlace();
 				send( 'left', { hasChanges: leave() } );
 				break;
+			case 'replace':
+				isOpen = false;
+				root.classList.add( 'is-admin-app-editor-replaced' );
+				break;
 			case 'close':
 				isOpen = false;
+				root.classList.remove( 'is-admin-app-editor-instant' );
 				root.classList.add( 'is-admin-app-editor-closed' );
 		}
 	} );

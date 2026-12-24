@@ -67,7 +67,7 @@ test.describe( 'Post Editor Template mode', () => {
 		// Save changes.
 		await page
 			.getByRole( 'region', { name: 'Editor top bar' } )
-			.getByRole( 'button', { name: 'Back', exact: true } )
+			.getByRole( 'button', { name: /^Back to/ } )
 			.click();
 		await page
 			.getByRole( 'region', { name: 'Editor top bar' } )
@@ -276,7 +276,7 @@ class PostEditorTemplateMode {
 	async saveTemplateWithoutPublishing() {
 		await this.page
 			.getByRole( 'region', { name: 'Editor top bar' } )
-			.getByRole( 'button', { name: 'Back', exact: true } )
+			.getByRole( 'button', { name: /^Back to/ } )
 			.click();
 		await this.page
 			.getByRole( 'region', { name: 'Editor top bar' } )

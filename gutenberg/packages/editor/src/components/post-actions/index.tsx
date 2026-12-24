@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { useRegistry, useSelect } from '@wordpress/data';
 import { useState, useMemo } from '@wordpress/element';
 import { __, sprintf, _x } from '@wordpress/i18n';
@@ -11,6 +12,7 @@ import {
 } from '@wordpress/ui';
 import { store as editorStore } from '../../store';
 import { unlock } from '../../lock-unlock';
+import usePostViewTarget from '../../utils/use-post-view-target';
 import { usePostActions } from './actions';
 import type { OnActionPerformed } from './types';
 
@@ -31,10 +33,20 @@ export default function PostActions< Item = any >( {
 	postType,
 	postId,
 	onActionPerformed,
+	trigger = (
+		<WCButton
+			size="small"
+			icon={ moreVertical }
+			label={ __( 'Actions' ) }
+			accessibleWhenDisabled
+			className="editor-all-actions-button"
+		/>
+	),
 }: {
 	postType?: string;
 	postId?: string | number;
 	onActionPerformed?: OnActionPerformed< Item >;
+	trigger?: ReactElement< Record< string, unknown > >;
 } ) {
 	const [ activeModalAction, setActiveModalAction ] =
 		useState< ModalActionItem | null >( null );
@@ -66,30 +78,38 @@ export default function PostActions< Item = any >( {
 		onActionPerformed,
 	} );
 
+	const viewTarget = usePostViewTarget( postId, item?.link );
 	const actions = useMemo( () => {
-		return allActions.filter( ( action ) => {
-			return (
-				! ( isLocked && EDIT_ACTIONS.includes( action.id ) ) &&
-				( ! action.isEligible ||
-					action.isEligible( itemWithPermissions ) )
+		return allActions
+			.filter( ( action ) => {
+				return (
+					! ( isLocked && EDIT_ACTIONS.includes( action.id ) ) &&
+					( ! action.isEligible ||
+						action.isEligible( itemWithPermissions ) )
+				);
+			} )
+			.map( ( action ) =>
+				action.id === 'view-post'
+					? {
+							...action,
+							// In the same tab as every other link to the post.
+							callback: () => {
+								window.open(
+									itemWithPermissions.link,
+									viewTarget
+								);
+							},
+						}
+					: action
 			);
-		} );
-	}, [ allActions, itemWithPermissions, isLocked ] );
+	}, [ allActions, itemWithPermissions, isLocked, viewTarget ] );
 
 	return (
 		<>
 			<Menu.Root>
 				<Menu.Trigger
 					disabled={ ! actions.length }
-					render={
-						<WCButton
-							size="small"
-							icon={ moreVertical }
-							label={ __( 'Actions' ) }
-							accessibleWhenDisabled
-							className="editor-all-actions-button"
-						/>
-					}
+					render={ trigger }
 				/>
 				<Menu.Popup
 					positioner={ <Menu.Positioner side="bottom" align="end" /> }

@@ -16,6 +16,7 @@ export interface EditorCanvas {
 	frame: HTMLIFrameElement;
 	/** Whether there is something to see. False when it could look different in the editor. */
 	ready: Promise< boolean >;
+	place: CanvasPlace;
 	setPlace: ( place: CanvasPlace ) => void;
 	/** Returns what the user did in it, so that the editor can go on with that. */
 	getState: () => {
@@ -104,7 +105,10 @@ export function createCanvas( path: string ): EditorCanvas | undefined {
 
 	const canvas: EditorCanvas = {
 		frame,
-		setPlace: ( [ top, right, bottom, left ] ) => {
+		place,
+		setPlace: ( newPlace ) => {
+			const [ top, right, bottom, left ] = newPlace;
+			canvas.place = newPlace;
 			frame.style.top = `${ top }px`;
 			frame.style.left = `${ left }px`;
 			frame.style.width = `calc(100% - ${ left + right }px)`;

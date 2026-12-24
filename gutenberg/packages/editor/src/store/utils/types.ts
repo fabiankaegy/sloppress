@@ -16,7 +16,8 @@ export interface PostTypeObject {
 export interface NoticeAction {
 	label: string;
 	url?: string;
-	openInNewTab: boolean;
+	openInNewTab?: boolean;
+	onClick?: () => void;
 }
 
 export interface PostData {
@@ -30,6 +31,8 @@ export interface SaveSuccessData {
 	post: PostData;
 	postType: PostTypeObject & { labels: PostTypeLabels };
 	options?: { isAutosave?: boolean };
+	/** Copies the address of the post. Not every browser and site allows it. */
+	onCopy?: () => void;
 }
 
 export interface SaveError {
