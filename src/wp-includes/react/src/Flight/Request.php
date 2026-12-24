@@ -39,6 +39,9 @@ final class Request {
 	private readonly Hooks $hooks;
 	private readonly ?\Closure $on_error;
 
+	/** Whether images on the page load early. WordPress decides that itself for its content. */
+	private readonly bool $preload_images;
+
 	private int $status           = self::OPENING;
 	private bool $is_working      = false;
 	private bool $flush_scheduled = false;
@@ -86,6 +89,7 @@ final class Request {
 		$this->written  = new \WeakMap();
 		$this->hooks    = new Hooks( $options['identifierPrefix'] ?? '' );
 		$this->on_error = $options['onError'] ?? null;
+		$this->preload_images = $options['preloadImages'] ?? true;
 		$this->hints    = new HintRows(
 			function ( string $row ): void {
 				$this->hint_rows .= $row;
@@ -167,7 +171,7 @@ final class Request {
 	// Tasks.
 
 	private function task( mixed $model, ?string $key_path = null, bool $implicit_slot = false, int $format = 0 ): Task {
-		$task = new Task( $this->next_id++, $model, $key_path, $implicit_slot, $format );
+		$task = new Task( $this->next_id++, $model, $key_path, $implicit_slot, $format, $this->hooks->attributes );
 		if ( $model instanceof Obj && null === $key_path && ! $implicit_slot ) {
 			$this->written[ $model ] = '$' . dechex( $task->id );
 		}
@@ -234,6 +238,9 @@ final class Request {
 		$task->status = Task::RENDERING;
 		$size         = $this->size;
 		$id           = dechex( $task->id );
+		$attributes   = $this->hooks->attributes;
+
+		$this->hooks->attributes = $task->attributes;
 		try {
 			$this->root = $task->model instanceof Obj ? $task->model : null;
 			$result     = $this->render( $task, null, '', $task->model );
@@ -254,14 +261,16 @@ final class Request {
 				$task->status = Task::ABORTED;
 				$this->finish_aborted( $task );
 			} elseif ( $promise ) {
-				$task->status    = Task::PENDING;
-				$task->thenables = $error instanceof Suspend ? $this->hooks->take_thenables() : null;
+				$task->status     = Task::PENDING;
+				$task->attributes = $this->hooks->attributes;
+				$task->thenables  = $error instanceof Suspend ? $this->hooks->take_thenables() : null;
 				$this->wait( $task, $promise );
 			} else {
 				$this->fail( $task, $error );
 			}
 		} finally {
-			$this->size = $size;
+			$this->size              = $size;
+			$this->hooks->attributes = $attributes;
 		}
 	}
 
@@ -435,6 +444,9 @@ final class Request {
 				return;
 
 			case 'img':
+				if ( ! $this->preload_images ) {
+					return;
+				}
 				$src    = $props['src'] ?? '';
 				$srcset = $props['srcSet'] ?? '';
 				$is_set = static fn ( mixed $value ): bool => is_string( $value ) && '' !== $value && 0 !== strncasecmp( $value, 'data:', 5 );
@@ -513,6 +525,7 @@ final class Request {
 		}
 		$key_path      = $task->key_path;
 		$implicit_slot = $task->implicit_slot;
+		$attributes    = $this->hooks->attributes;
 		try {
 			if ( $value instanceof Obj && ! $value instanceof Element && ! $value instanceof ClientReference ) {
 				$to_json = $value->get( 'toJSON' );
@@ -538,9 +551,11 @@ final class Request {
 			}
 			$task->key_path      = $key_path;
 			$task->implicit_slot = $implicit_slot;
-			return "\"$prefix$id\"";
+			$result              = "\"$prefix$id\"";
 		}
-		return is_string( $result ) ? $result : $this->members( $task, $result );
+		$json                    = is_string( $result ) ? $result : $this->members( $task, $result );
+		$this->hooks->attributes = $attributes;
+		return $json;
 	}
 
 	/** Writes the items or properties of an object. */

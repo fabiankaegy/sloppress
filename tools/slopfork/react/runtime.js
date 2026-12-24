@@ -4,9 +4,9 @@
  * It hydrates the client components, and calls server functions for them.
  */
 
-import './runtime-modules';
+import { provideModule } from './runtime-modules';
 import { createFromFetch, createFromReadableStream, createServerReference, encodeReply } from 'react-server-dom-webpack/client.browser';
-import { createElement, startTransition, use, useEffect, useState } from 'react';
+import { createContext, createElement, startTransition, use, useEffect, useState } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { Island } from './island';
 
@@ -125,10 +125,39 @@ if ( document.readyState === 'loading' ) {
 	start();
 }
 
+/** What PHP rendered stays, so this is only for dates that a component adds later. */
+export const formatDate = ( value, format ) => {
+	const date = new Date( value );
+	if ( Number.isNaN( date.getTime() ) ) {
+		return '';
+	}
+	return format === 'c' ? date.toISOString() : date.toLocaleDateString( document.documentElement.lang || undefined, { dateStyle: 'long' } );
+};
+
+/** Whether this is the editor, where nothing may change the site. */
+let isEditor = false;
+
+/** The elements that PHP has slots for, by the ids of the slots. `primitives/php.jsx` provides them. */
+export const Slots = createContext( null );
+
+provideModule( 'wp-react/slot', { Slot: ( { id } ) => use( Slots )?.get( id ) ?? null } );
+
+/**
+ * Reads what PHP rendered for the editor.
+ *
+ * @param {string} rows
+ * @return {Promise<ReactNode>} The tree. It has to be in a `<Suspense>`.
+ */
+export async function readRows( rows ) {
+	isEditor = true;
+	const { tree } = await createFromReadableStream( new Response( rows ).body, { callServer: async () => {} } );
+	return tree;
+}
+
 /** Connects the forms and buttons of client components to a server function. */
 export const reference = ( id ) =>
 	// The function is the same for all apps on the page, so the one with the focus is the best guess.
-	createServerReference( id, ( ...call ) => ( appOf( document.activeElement ) ?? connect() ).callServer( ...call ) );
+	createServerReference( id, ( ...call ) => ( isEditor ? Promise.resolve() : ( appOf( document.activeElement ) ?? connect() ).callServer( ...call ) ) );
 
 /**
  * Renders the server components of an app again, for example after something changed.

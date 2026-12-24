@@ -1,0 +1,23 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "react-core/image",
+	"title": "Image (React)",
+	"category": "media",
+	"icon": "core/image",
+	"attributes": {
+		"image": { "type": "object" },
+		"link": { "type": "object" },
+		"caption": { "type": "string" },
+		"enlarge": { "type": "boolean", "default": false, "label": "Enlarge on click" }
+	},
+	"supports": {
+		"align": true,
+		"anchor": true,
+		"dimensions": { "aspectRatio": true, "width": true, "__experimentalSkipSerialization": true },
+		"shadow": { "__experimentalSkipSerialization": true },
+		"__experimentalBorder": { "color": true, "radius": true, "width": true, "__experimentalSkipSerialization": true }
+	},
+	"component": "file:./view.jsx",
+	"style": "wp-block-image"
+}

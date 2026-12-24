@@ -1,0 +1,13 @@
+.wp-block-react-core-query .wp-block-post-template {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(max(10rem, (100% - (var(--columns) - 1) * 1.25rem) / var(--columns)), 1fr));
+	gap: 1.25rem;
+}
+
+.wp-block-react-core-query .wp-block-query-pagination {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5em;
+	margin-block-start: 1.25rem;
+}

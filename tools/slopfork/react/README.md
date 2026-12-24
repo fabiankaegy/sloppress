@@ -1,149 +1,124 @@
-# React on the server
+# Blocks with one React component
 
-Renders React 19 components in PHP 8.4, without Node.js on the server. Server components run in PHP and can use every PHP function. Client components get HTML from PHP, and React continues with it in the browser.
+One React component is the block on the site and what people edit in the editor. PHP renders it, without Node.js on the server, and the site only loads JavaScript for the parts that need it.
 
-`tests/react/demo/` is a plugin that uses everything here.
+## Make a block
 
-## Build an app
-
-The default export of the entry is a server component:
-
-```jsx
-import { get_posts } from 'wordpress';
-import { LikeButton } from './like-button'; // Has 'use client'.
-import { like } from './actions'; // Has 'use server'.
-
-export default function Posts( { count } ) {
-	return get_posts( { numberposts: count } ).map( ( post ) => (
-		<article key={ post.ID }>
-			<h2>{ post.post_title }</h2>
-			<LikeButton action={ like.bind( null, post.ID ) } />
-		</article>
-	) );
-}
-```
+You need Node.js, and a site that runs this fork with PHP 8.4 or newer. Run this in the folder of the fork, after `npm ci && npm run build:dev`:
 
 ```bash
-npm run build:react-app -- src/app.jsx --out build/posts --name my-plugin/posts
+npm run create:react-block -- goats/card
 ```
 
-Import CSS files in any component to add them to the stylesheet of the app. Its handle is `react-my-plugin-posts`.
+This creates the plugin `goats` in `src/wp-content/plugins/`, with the block `card`. For another folder, add `--dir ~/goats`. Activate the plugin, and add the block "Card" to a post.
 
-## Render blocks
+Then let the build watch your files:
 
-A React component can render any block: your own, those of WordPress, and those of other plugins. Name it in a `block.json`:
-
-```json
-{
-	"name": "my-plugin/tabs",
-	"title": "Tabs",
-	"component": "file:./view.jsx"
-}
+```bash
+cd src/wp-content/plugins/goats
+npm start
 ```
 
-```jsx
-'use client';
+Change `blocks/card/view.tsx` and save. The open editor shows the new version right away, and what you wrote in it stays. Pages of the site load again by themselves. If there is a mistake, the browser and the terminal tell you which one.
 
-export default function Tabs( { attributes, blockProps, children, innerBlocks, context } ) {
-	const [ active, setActive ] = useState( 0 );
+No site yet? This starts one with your plugin at http://127.0.0.1:9500:
+
+```bash
+cp -Rc src "$TMPDIR/sloppress"
+npx @wp-playground/cli@latest server --port=9500 --php=8.4 --login --mount-before-install="$TMPDIR/sloppress:/wordpress" --mount="$PWD/src/wp-content/plugins/goats:/wordpress/wp-content/plugins/goats"
+```
+
+It says that it cannot unzip files that exist already, which is fine.
+
+## What is in it
+
+| File | Purpose |
+| --- | --- |
+| `blocks/card/block.json` | The name, the attributes and what the block supports |
+| `blocks/card/view.tsx` | The component |
+| `blocks/card/style.css` | Styles for the site and the editor |
+| `goats.php` | One line that registers everything in `build/` |
+
+```tsx
+export default function Card( { attributes, blockProps, children }: BlockProps< 'goats/card' > ) {
 	return (
-		<div { ...blockProps }>
-			{ innerBlocks.map( ( { attributes }, index ) => (
-				<button key={ index } onClick={ () => setActive( index ) }>{ attributes.title }</button>
-			) ) }
-			{ children[ active ] }
-		</div>
+		<section { ...blockProps }>
+			<RichText attribute="title" tagName={ `h${ attributes.level }` } placeholder={ __( 'Title', 'goats' ) } />
+			{ children }
+		</section>
 	);
 }
 ```
 
-Build the directory with all blocks at once, and register it:
+- `blockProps` has the classes and styles of the block. They go on the outermost element.
+- `RichText` is text that people edit in place. On the site, it is only the heading.
+- `children` are the blocks that people add inside. Leave it out if there should be none.
+- `attributes` has the types from the `block.json`.
+
+## Add an image
+
+Add an attribute to the `block.json`:
+
+```json
+"photo": { "type": "object" }
+```
+
+Then use it in the component:
+
+```tsx
+<Image attribute="photo" />
+```
+
+That is all: people can upload an image or choose one, replace it, and describe it. There is also `Link`, `Icon`, `DateTime`, `Video`, `Audio`, `Repeat` for lists, and `Query` for posts, with `Pagination` for its pages.
+
+## Add a setting
+
+What people cannot edit in place gets a control. With a `label`, that is one in the sidebar. `control` chooses another one of WordPress, here the color panel:
+
+```json
+"isNew": { "type": "boolean", "label": "Show that it is new" },
+"accent": { "type": "string", "label": "Accent", "control": "color" }
+```
+
+```tsx
+{ attributes.isNew && <strong style={ { color: attributes.accent } }>New</strong> }
+```
+
+The open editor asks you to load the page again after a change to the `block.json`.
+
+## Make it interactive
+
+The site loads no JavaScript for the block so far, and the build says so. If a part needs some, such as a button with state, put it into its own file that starts with `'use client'`:
+
+```tsx
+'use client';
+
+import { useState } from 'react';
+
+export function Like() {
+	const [ count, setCount ] = useState( 0 );
+	return <button onClick={ () => setCount( count + 1 ) }>♥ { count }</button>;
+}
+```
+
+`import { Like } from './like'` in `view.tsx`, and use `<Like />`. Now the site loads React and this file, but not the rest of the block.
+
+## Use PHP
+
+Components without `'use client'` run in PHP, so they can call every function of WordPress. For a block that people edit, do that in another file:
+
+```tsx
+import { get_bloginfo } from 'wordpress';
+
+export const SiteName = () => <strong>{ get_bloginfo( 'name' ) }</strong>;
+```
+
+## Another block
 
 ```bash
-npm run build:react-app -- src/blocks --out build/blocks --name my-plugin/blocks
+npm run create:react-block -- goats/quote
 ```
 
-```php
-add_action( 'init', function () {
-	wp_register_react_app( __DIR__ . '/build/blocks' );
-	register_block_type( __DIR__ . '/src/blocks/tabs' );
-} );
-```
+Before you publish the plugin, run `npm run build` in its folder and include `build/`.
 
-To replace what a block of someone else looks like on the site, a `block.json` with its `name` and `component` is enough. Posts and the editor stay as they are, and without PHP 8.4 the block renders as before.
-
-| Prop | Content |
-| --- | --- |
-| `attributes` | All attributes, also those that are only in the HTML of the post. Rich text is HTML, for `dangerouslySetInnerHTML`. |
-| `blockProps` | The attributes for the outermost element, such as `className` and `style`. They include what the supports of the block and `render_block` filters add. |
-| `children` | One item for each inner block, no matter whether React or PHP renders it. |
-| `innerBlocks` | The `name` of each item in `children`, and its `attributes` if it has a component. |
-| `context` | The block context that `usesContext` asks for. |
-
-- The component is a server component, unless its file has `'use client'`. Both get HTML from PHP. The browser only loads JavaScript for client components that are on the page.
-- Nested blocks are one React tree, even if there are blocks from PHP in between. So they can share a React context if they are in the same app.
-- The page has no additional elements around blocks, so the styles of themes work.
-- Props of client components are in the page, where everyone can read them. This includes all attributes of the block.
-- `viewScript` and `viewScriptModule` of the block do not load, because the component replaces them.
-- When a component removes a block from the page and adds it again, scripts from PHP blocks in it do not run again. Use `hidden` instead.
-
-`<Blocks post={ id } />` from `@wordpress/react-server` renders the content of a post in a server component, also as a part of the tree.
-
-## Use it anywhere else
-
-```php
-add_action( 'init', fn () => wp_register_react_app( __DIR__ . '/build/posts' ) );
-
-// In a shortcode, a widget or a template. Without client components, the browser loads no JavaScript.
-echo wp_render_react_app( 'my-plugin/posts', array( 'count' => 5 ) );
-
-// As the whole document, if the app renders `<html>`. What is in a `<Suspense>` follows when it is ready.
-wp_stream_react_app( 'my-plugin/page' );
-```
-
-WordPress adds classes to `<body>` in the browser, so give it `suppressHydrationWarning`.
-
-## Server functions
-
-Functions with `'use server'` run in PHP when the browser calls them, or when a form with them is sent, even without JavaScript.
-
-- **Everyone can call them, with any arguments.** This includes arguments from `bind()` and variables of the component around them. Check them, and check what the user is allowed to do.
-- Calls from other sites are refused, so there is no need for a nonce.
-- `refresh()` from `@wordpress/react-server` renders the app again after the function. In the browser, it does so at any time.
-- `wp_safe_redirect()` works.
-- The browser never sees the message of an error. It is in the error log.
-
-What a server component passes to a client component is in the page, where everyone can read it. The same goes for the props of an app.
-
-## Write components in PHP
-
-```php
-use function WordPress\React\{await, client, fetch, h, suspense};
-
-$weather = function ( array $props ) {
-	$response = await( fetch( "https://example.org/{$props['city']}" ) ); // Other components continue meanwhile.
-	return h( 'p', array( 'className' => 'weather' ), $response['status'] );
-};
-echo WordPress\React\App::render( suspense( 'Loading…', h( $weather, array( 'city' => 'Berlin' ) ) ) )['html'];
-```
-
-## Limits
-
-- PHP needs the extensions `dom`, `intl`, `mbstring` and `zlib`, and `curl` for `fetch()`.
-- WordPress returns titles and excerpts as HTML, but React escapes text. Use `html_entity_decode()`.
-- Compiled code has no DOM, streams, typed arrays, `eval()` or `with`. Its regular expressions run with PCRE. Libraries for client components work as long as they do not need these while they render.
-- PHP is slower than Node.js at this: 11,000 components take about 50 ms instead of 4 ms.
-- Without JavaScript, repeated fields of a form need `[]` at the end of their name, as always in PHP.
-- CSS modules are not supported.
-
-## How it works
-
-| File | Purpose |
-| --- | --- |
-| `build.js` | Bundles an app three times, for server components, for the HTML of client components, and for the browser. |
-| `compiler.js`, `scope.js` | Compile JavaScript to PHP. |
-| `actions.js` | Moves functions with `'use server'` out of components. |
-| `runtime.js`, `island.js` | Continue in the browser, between two comments in the page. `build-runtime.js` builds them as `wp-react-server`. |
-| `extract-runtime.js` | Copies the small inline scripts of React to PHP. Run it after React changes. |
-
-`npm run test:react` runs the same components with React and with PHP, and compares the results.
+Everything else is in [REFERENCE.md](REFERENCE.md).

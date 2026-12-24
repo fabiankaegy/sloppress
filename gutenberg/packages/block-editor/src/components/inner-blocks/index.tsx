@@ -84,6 +84,7 @@ function UncontrolledInnerBlocks( props: InnerBlocksProps ) {
 		templateInsertUpdatesSelection,
 		__experimentalCaptureToolbars: captureToolbars,
 		__experimentalAppenderTagName,
+		__unstableRenderItems,
 		renderAppender,
 		orientation,
 		placeholder,
@@ -159,6 +160,7 @@ function UncontrolledInnerBlocks( props: InnerBlocksProps ) {
 			rootClientId={ clientId }
 			renderAppender={ renderAppender }
 			__experimentalAppenderTagName={ __experimentalAppenderTagName }
+			__unstableRenderItems={ __unstableRenderItems }
 			layout={ memoedLayout }
 			placeholder={ placeholder }
 		/>
