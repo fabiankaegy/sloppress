@@ -13,11 +13,16 @@ import {
 import {
 	canShowAgain,
 	clickRowAction,
+	inOrder,
+	revertChange,
 	type AdminScreenState,
+	type ListChange,
+	type ListState,
 } from '@wordpress/routes-admin-app';
 import { SelectControl, Text, TextareaControl } from '@wordpress/ui';
 import { ActionDialog } from './action-dialog';
-import type { List, ListAction, Row } from './types';
+import { getListChange, getRoleChange } from './list-changes';
+import type { List, ListAction, Row, Screen } from './types';
 import { canRunUpdates, runUpdates } from './updates';
 
 const ICONS: Record< string, Action< Row >[ 'icon' ] > = {
@@ -32,6 +37,45 @@ const ICONS: Record< string, Action< Row >[ 'icon' ] > = {
 };
 
 const PRIMARY = [ 'approve', 'edit' ];
+
+/** A list with the changes that the server has not made yet, and what its actions need. */
+export interface ChangedList extends ListState< Row > {
+	screen: Screen;
+	/** The list, as the server has it. */
+	list: List;
+	/** Sends requests. */
+	submit: AdminScreenState[ 'submit' ];
+	/** Shows a change before the server has made it. */
+	showChange: ( change: ListChange< Row > ) => void;
+}
+
+/**
+ * Sends a request, and shows until the answer is there what it changes.
+ *
+ * @param changedList            What `useChangedList()` returned.
+ * @param changedList.rows
+ * @param changedList.submit
+ * @param changedList.showChange
+ * @param change                 The change.
+ * @param items                  The rows that it is for.
+ * @param request                The request.
+ */
+const submitChange = (
+	{ rows, submit, showChange }: ChangedList,
+	change: ListChange< Row >,
+	items: Row[],
+	request: [ string, RequestInit? ]
+) => {
+	const [ url, init ] = request;
+	return submit( ( send ) => {
+		showChange( change );
+		return inOrder( () =>
+			send( url, init, () =>
+				showChange( revertChange( change, rows, items ) )
+			)
+		);
+	} );
+};
 
 /**
  * Clicks the control of the classic table, which is still in the page. Scripts of
@@ -54,17 +98,16 @@ function clickControl( item: Row, id: string ) {
  * It sends what the classic list sends. WordPress answers with the list for the
  * ones that only change something, so those need no page load.
  *
- * @param submit     Sends requests.
- * @param list       The list.
- * @param listAction The action.
- * @param items      The rows.
+ * @param changedList What `useChangedList()` returned.
+ * @param listAction  The action.
+ * @param items       The rows.
  */
 export async function runListAction(
-	submit: AdminScreenState[ 'submit' ],
-	list: List,
+	changedList: ChangedList,
 	listAction: ListAction,
 	items: Row[]
 ) {
+	const { screen, list, submit } = changedList;
 	const { id, bulkId, isRun, isClick } = listAction;
 	const action = items[ 0 ].actions[ id ];
 	const isOne = items.length === 1 && !! action;
@@ -93,7 +136,10 @@ export async function runListAction(
 			? [ new URL( action.href, window.location.href ).href ]
 			: getBulkRequest( list, items, { action: bulkId ?? id } );
 	if ( isRun && ( ! list.isKept || canShowAgain() ) ) {
-		await submit( ( send ) => send( ...request ) );
+		const change = getListChange( screen, list, id, items );
+		await ( change
+			? submitChange( changedList, change, items, request )
+			: submit( ( send ) => send( ...request ) ) );
 	} else {
 		openRequest( ...request );
 	}
@@ -167,7 +213,7 @@ function RoleDialog( {
 	onConfirm,
 }: RenderModalProps< Row > & {
 	list: List;
-	onConfirm: ( role: string ) => Promise< void >;
+	onConfirm: ( role: string ) => void;
 } ) {
 	const [ role, setRole ] = useState( '' );
 	return (
@@ -192,7 +238,7 @@ function ReplyDialog( {
 	closeModal,
 	onConfirm,
 }: RenderModalProps< Row > & {
-	onConfirm: ( text: string ) => Promise< void >;
+	onConfirm: ( text: string ) => Promise< boolean >;
 } ) {
 	const [ text, setText ] = useState( '' );
 	return (
@@ -251,19 +297,16 @@ async function sendReply( list: List, reply: Row[ 'reply' ], text: string ) {
 /**
  * Returns the actions of a list: the row actions, and the bulk actions.
  *
- * @param list   The list.
- * @param submit Sends requests.
+ * @param changedList What `useChangedList()` returned.
  * @return The actions for `DataViews`.
  */
-export function useListActions(
-	list: List,
-	submit: AdminScreenState[ 'submit' ]
-): Action< Row >[] {
+export function useListActions( changedList: ChangedList ): Action< Row >[] {
 	return useMemo( () => {
+		const { screen, list, submit } = changedList;
 		const getAction = ( action: ListAction ): Action< Row > => {
 			const { id, label, bulkId, isRun } = action;
 			const run = ( items: Row[] ) =>
-				runListAction( submit, list, action, items );
+				runListAction( changedList, action, items );
 			const base = {
 				id,
 				label,
@@ -290,7 +333,12 @@ export function useListActions(
 						label={ label }
 						isDestructive
 						closeModal={ closeModal }
-						onConfirm={ () => run( items ) }
+						onConfirm={ () => {
+							const isDone = run( items );
+							return getListChange( screen, list, id, items )
+								? undefined
+								: isDone;
+						} }
 					>
 						<Text>
 							{ items.length === 1
@@ -356,13 +404,19 @@ export function useListActions(
 						{ ...props }
 						list={ list }
 						onConfirm={ ( role ) =>
-							submit( ( send ) =>
-								send(
-									...getBulkRequest( list, props.items, {
-										new_role: role,
-										changeit: '1',
-									} )
-								)
+							void submitChange(
+								changedList,
+								getRoleChange(
+									list.roles!.find(
+										( { value } ) => value === role
+									)!.label,
+									props.items
+								),
+								props.items,
+								getBulkRequest( list, props.items, {
+									new_role: role,
+									changeit: '1',
+								} )
 							)
 						}
 					/>
@@ -370,5 +424,5 @@ export function useListActions(
 			} );
 		}
 		return actions;
-	}, [ list, submit ] );
+	}, [ changedList ] );
 }

@@ -56,7 +56,7 @@ export function AttachDialog( {
 }: {
 	nonce: string;
 	closeModal?: () => void;
-	onConfirm: ( postId: string ) => Promise< void >;
+	onConfirm: ( postId: string ) => Promise< boolean >;
 } ) {
 	const [ input, setInput ] = useState( '' );
 	const [ search, setSearch ] = useState( '' );

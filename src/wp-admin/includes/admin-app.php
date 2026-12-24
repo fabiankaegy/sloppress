@@ -932,18 +932,37 @@ function wp_admin_app_get_available_post_actions( $post, $revisions = 0 ) {
 }
 
 /**
- * Checks a call of a server function of the posts list.
+ * Returns why someone can not call the server functions of the posts list.
  *
  * Anyone can call a server function with any arguments, so each one checks this.
+ *
+ * @param string $post_type The post type.
+ * @param string $nonce     The nonce of the screen.
+ * @return string|null The message, or null when nothing is wrong.
+ */
+function wp_admin_app_get_post_list_problem( $post_type, $nonce ) {
+	$type = is_string( $post_type ) ? get_post_type_object( $post_type ) : null;
+	if ( ! $type || ! current_user_can( $type->cap->edit_posts ) ) {
+		return __( 'Sorry, you are not allowed to do that.' );
+	}
+	if ( ! is_string( $nonce ) || ! wp_verify_nonce( $nonce, "admin-app-posts-$post_type" ) ) {
+		// The answer has the current version of the list.
+		return __( 'This page was out of date. Try again.' );
+	}
+	return null;
+}
+
+/**
+ * Checks a call of a server function of the posts list that can not say what is wrong.
  *
  * @param string $post_type The post type.
  * @param string $nonce     The nonce of the screen.
  * @throws RuntimeException When the user can not do this.
  */
 function wp_admin_app_check_post_list_request( $post_type, $nonce ) {
-	$type = is_string( $post_type ) ? get_post_type_object( $post_type ) : null;
-	if ( ! $type || ! is_string( $nonce ) || ! wp_verify_nonce( $nonce, "admin-app-posts-$post_type" ) || ! current_user_can( $type->cap->edit_posts ) ) {
-		throw new RuntimeException( 'The user is not allowed to use this list, or its nonce has expired.' );
+	$problem = wp_admin_app_get_post_list_problem( $post_type, $nonce );
+	if ( $problem ) {
+		throw new RuntimeException( $problem );
 	}
 }
 
@@ -958,7 +977,13 @@ function wp_admin_app_check_post_list_request( $post_type, $nonce ) {
  * @return array The number of posts that were `done`, and the messages in `errors`.
  */
 function wp_admin_app_run_post_action( $post_type, $nonce, $action, $ids, $value = null ) {
-	wp_admin_app_check_post_list_request( $post_type, $nonce );
+	$problem = wp_admin_app_get_post_list_problem( $post_type, $nonce );
+	if ( $problem ) {
+		return array(
+			'done'   => 0,
+			'errors' => array( $problem ),
+		);
+	}
 
 	$done   = 0;
 	$errors = array();

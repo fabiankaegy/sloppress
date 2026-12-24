@@ -24,12 +24,18 @@ import {
 	AdminScreen,
 	getItemCount,
 	useAdminScreen,
+	useOptimisticList,
 	type AdminScreenState,
 	type HeaderAction,
 } from '@wordpress/routes-admin-app';
 import { Icon, Switch } from '@wordpress/ui';
 import type { ReactNode } from 'react';
-import { runListAction, useListActions } from './list-actions';
+import {
+	runListAction,
+	useListActions,
+	type ChangedList,
+} from './list-actions';
+import { getTabName } from './list-changes';
 import { getView, getViewUrl } from './list-view';
 import { ServerHtml } from './server-html';
 import { getNavigation } from './tabs';
@@ -213,16 +219,50 @@ function saveColumns( list: List, visible: string[] ) {
  */
 export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 	const admin = useAdminScreen( screen );
-	const actions = useListActions( list, admin.submit );
+	const changedList = useChangedList( screen, list, admin.submit );
+	const actions = useListActions( changedList );
 	const fields = useMemo( () => getFields( list ), [ list ] );
 	return (
 		<ListContent
 			admin={ admin }
-			screen={ screen }
-			list={ list }
+			changedList={ changedList }
 			actions={ actions }
 			fields={ fields }
 		/>
+	);
+}
+
+/**
+ * Returns a list with the changes that the server has not made yet, and what its actions need.
+ *
+ * @param screen The data of the screen.
+ * @param list   The list.
+ * @param submit Sends requests.
+ */
+export function useChangedList(
+	screen: Screen,
+	list: List,
+	submit: AdminScreenState[ 'submit' ]
+): ChangedList {
+	const [ state, showChange ] = useOptimisticList(
+		useMemo(
+			() => ( {
+				rows: list.rows,
+				total: list.totalItems,
+				counts: Object.fromEntries(
+					screen.tabs.map( ( { href, count } ) => [
+						getTabName( href ),
+						count,
+					] )
+				),
+			} ),
+			[ list, screen.tabs ]
+		),
+		getItemId
+	);
+	return useMemo(
+		() => ( { ...state, screen, list, submit, showChange } ),
+		[ state, screen, list, submit, showChange ]
 	);
 }
 
@@ -233,8 +273,7 @@ const DEFAULT_LAYOUTS: SupportedLayouts = { table: {} };
  *
  * @param props
  * @param props.admin         What `useAdminScreen()` returned.
- * @param props.screen        The data of the screen.
- * @param props.list          The list.
+ * @param props.changedList   What `useChangedList()` returned.
  * @param props.actions       The actions for the rows.
  * @param props.fields        The fields. See `getFields()`.
  * @param props.layouts       The layouts that the user can choose.
@@ -247,8 +286,7 @@ const DEFAULT_LAYOUTS: SupportedLayouts = { table: {} };
  */
 export function ListContent( {
 	admin,
-	screen,
-	list,
+	changedList,
 	actions,
 	fields,
 	layouts = DEFAULT_LAYOUTS,
@@ -260,8 +298,7 @@ export function ListContent( {
 	children,
 }: {
 	admin: AdminScreenState;
-	screen: Screen;
-	list: List;
+	changedList: ChangedList;
 	actions: Action< Row >[];
 	fields: Field< Row >[];
 	layouts?: SupportedLayouts;
@@ -273,6 +310,7 @@ export function ListContent( {
 	children?: ReactNode;
 } ) {
 	const { navigate, submit, isNavigating } = admin;
+	const { screen, list, rows, total, counts, isChanged } = changedList;
 	const [ selection, setSelection ] = useState< string[] >( [] );
 	const side = useRef< HTMLDivElement >( null );
 	useForms( side, screen, admin );
@@ -344,7 +382,7 @@ export function ListContent( {
 		run: ( id: string, item: Row ) => {
 			const action = list.actions.find( ( other ) => other.id === id );
 			if ( action ) {
-				void runListAction( submit, list, action, [ item ] );
+				void runListAction( changedList, action, [ item ] );
 			}
 		},
 	};
@@ -360,11 +398,17 @@ export function ListContent( {
 	return (
 		<AdminScreen
 			admin={ admin }
-			navigation={ getNavigation( screen ) }
+			navigation={ getNavigation( screen, counts ) }
 			count={
-				list.totalItems
-					? ( list.countLabel ??
-						getItemCount( list.rows.length, list.totalItems ) )
+				total
+					? // Words such as "12 people" are from the server.
+						( ( isChanged
+							? list.countLabel?.replace(
+									/\d(?:[\d.,\s]*\d)?/,
+									total.toLocaleString()
+								)
+							: list.countLabel ) ??
+						getItemCount( rows.length, total ) )
 					: undefined
 			}
 			actions={
@@ -403,13 +447,20 @@ export function ListContent( {
 			<div className="admin-app__list">
 				<Context.Provider value={ context }>
 					<DataViews
-						data={ list.rows }
+						data={ rows }
 						fields={ fields }
 						view={ view }
 						onChangeView={ onChangeView }
 						actions={ actions }
-						isLoading={ isNavigating }
-						paginationInfo={ list }
+						isLoading={
+							isNavigating &&
+							// The next rows are on their way.
+							( ! isChanged || ( ! rows.length && total > 0 ) )
+						}
+						paginationInfo={ {
+							totalItems: total,
+							totalPages: list.totalPages,
+						} }
 						defaultLayouts={ layouts }
 						getItemId={ getItemId }
 						getItemLevel={ getItemLevel }

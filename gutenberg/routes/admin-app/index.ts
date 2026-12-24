@@ -1,6 +1,7 @@
 export {
 	canLeave,
 	canShowAgain,
+	getUndoUrl,
 	invalidateScreens,
 	isActionLink,
 	isAppUrl,
@@ -14,6 +15,7 @@ export * from './use-admin-screen';
 export { rememberServerHtml } from './morph';
 export * from './requests';
 export * from './row-action';
+export * from './use-optimistic-list';
 export * from './use-optimistic-state';
 export { showMessage, type Message } from './messages';
 export { isSameWindow } from './admin-menu';

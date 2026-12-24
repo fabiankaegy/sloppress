@@ -2,7 +2,7 @@
 
 import { DropZone } from '@wordpress/components';
 import type { Field, SupportedLayouts, ViewTable } from '@wordpress/dataviews';
-import { useCallback, useMemo, useState } from '@wordpress/element';
+import { useMemo, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { drawerRight, upload as uploadIcon } from '@wordpress/icons';
 import {
@@ -12,7 +12,11 @@ import {
 	type HeaderAction,
 } from '@wordpress/routes-admin-app';
 import { getBulkRequest } from '../admin-screen/list-actions';
-import { getFields, ListContent } from '../admin-screen/list-screen';
+import {
+	getFields,
+	ListContent,
+	useChangedList,
+} from '../admin-screen/list-screen';
 import { getView } from '../admin-screen/list-view';
 import type { List, Row, Screen } from '../admin-screen/types';
 import { ConfirmDialog } from './confirm-dialog';
@@ -109,40 +113,19 @@ export function MediaLibrary( {
 		screen,
 		reduceFile
 	);
-	const changedList = state.list!;
-
-	// The files that the server is still removing, until it answers with another list.
-	const [ hidden, setHidden ] = useState< {
-		screen: Screen;
-		ids: string[];
-	} >();
-	const hide = useCallback(
-		( items: Row[] ) => {
-			setHidden( { screen, ids: items.map( ( { id } ) => id ) } );
-			setItem();
-			return () => setHidden( undefined );
-		},
-		[ screen ]
-	);
-
-	const hiddenIds = useMemo(
-		() => ( hidden?.screen === screen ? hidden.ids : [] ),
-		[ hidden, screen ]
-	);
-
 	const list = useMemo( (): List => {
-		const { item: _item, ...args } = changedList.args;
-		return {
-			...changedList,
-			// Another page or view does not have the open file.
-			args,
-			rows: changedList.rows.filter(
-				( { id } ) => ! hiddenIds.includes( id )
-			),
-		};
-	}, [ changedList, hiddenIds ] );
-
-	const actions = useMediaActions( list, admin, media.findNonce, hide );
+		const { item: _item, ...args } = state.list!.args;
+		// Another page or view does not have the open file.
+		return { ...state.list!, args };
+	}, [ state.list ] );
+	const changedList = useChangedList( screen, list, submit );
+	const { rows } = changedList;
+	const actions = useMediaActions(
+		changedList,
+		admin,
+		media.findNonce,
+		setItem
+	);
 	const fields = useMemo(
 		() =>
 			getFields( list ).map( ( field ): Field< Row > => {
@@ -182,14 +165,15 @@ export function MediaLibrary( {
 		setLastScreen( screen );
 		setOpenId( media.item?.id );
 	}
-	const openItem = list.rows.find( ( { id } ) => id === openId );
+	const openItem = rows.find( ( { id } ) => id === openId );
 	const { item } = state.media as Library;
 	let file = openItem?.file ?? null;
 	if (
 		! file &&
 		item &&
 		item.id === openId &&
-		! hiddenIds.includes( openId )
+		// Otherwise, the server is still removing it.
+		! list.rows.some( ( { id } ) => id === openId )
 	) {
 		// It is on another page of the list.
 		file = item;
@@ -271,8 +255,7 @@ export function MediaLibrary( {
 		<OpenFile.Provider value={ hasDetails ? file?.id : undefined }>
 			<ListContent
 				admin={ admin }
-				screen={ screen }
-				list={ list }
+				changedList={ changedList }
 				actions={ actions }
 				fields={ fields }
 				layouts={ layouts }

@@ -9,8 +9,9 @@ import {
 	getBulkRequest,
 	runListAction,
 	useListActions,
+	type ChangedList,
 } from '../admin-screen/list-actions';
-import type { List, Row } from '../admin-screen/types';
+import type { Row } from '../admin-screen/types';
 import { AttachDialog } from './attach-dialog';
 import { copyText } from './copy-text';
 
@@ -34,20 +35,21 @@ export const getDeleteText = ( count: number ) =>
  * Returns the actions of the media library: those of every list, with what is special
  * about files.
  *
- * @param list      The list.
- * @param admin     What `useAdminScreen()` returned.
- * @param findNonce The nonce for the search for a post.
- * @param hide      Hides files while the server removes them. It returns a function that shows them again.
+ * @param changedList What `useChangedList()` returned.
+ * @param admin       What `useAdminScreen()` returned.
+ * @param findNonce   The nonce for the search for a post.
+ * @param onRemove    Called before files leave the list.
  * @return The actions for `DataViews`.
  */
 export function useMediaActions(
-	list: List,
+	changedList: ChangedList,
 	admin: AdminScreenState,
 	findNonce: string,
-	hide: ( items: Row[] ) => () => void
+	onRemove: () => void
 ): Action< Row >[] {
 	const { submit, showMessage } = admin;
-	const listActions = useListActions( list, submit );
+	const { list } = changedList;
+	const listActions = useListActions( changedList );
 	return useMemo( () => {
 		/**
 		 * Runs an action that takes the files out of the list.
@@ -55,23 +57,14 @@ export function useMediaActions(
 		 * @param id    The name of the action.
 		 * @param items The files.
 		 */
-		const remove = ( id: string, items: Row[] ) =>
+		const remove = ( id: string, items: Row[] ) => {
+			onRemove();
 			void runListAction(
-				( run ) => {
-					const show = hide( items );
-					return submit( async ( send ) => {
-						try {
-							await run( send );
-						} catch ( error ) {
-							show();
-							throw error;
-						}
-					} );
-				},
-				list,
+				changedList,
 				list.actions.find( ( action ) => action.id === id )!,
 				items
 			);
+		};
 
 		const special: Record< string, Partial< Action< Row > > > = {
 			copy: {
@@ -94,7 +87,7 @@ export function useMediaActions(
 						label={ __( 'Delete' ) }
 						isDestructive
 						closeModal={ closeModal }
-						onConfirm={ async () => remove( 'delete', items ) }
+						onConfirm={ () => remove( 'delete', items ) }
 					>
 						<Text>{ getDeleteText( items.length ) }</Text>
 					</ActionDialog>
@@ -138,5 +131,13 @@ export function useMediaActions(
 			actions.splice( index < 0 ? actions.length : index, 0, attach );
 		}
 		return actions;
-	}, [ list, listActions, submit, showMessage, findNonce, hide ] );
+	}, [
+		changedList,
+		list,
+		listActions,
+		submit,
+		showMessage,
+		findNonce,
+		onRemove,
+	] );
 }

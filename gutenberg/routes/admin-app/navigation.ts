@@ -2,6 +2,7 @@ import {
 	useCallback,
 	useEffect,
 	useLayoutEffect,
+	useMemo,
 	useTransition,
 } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
@@ -16,7 +17,13 @@ import {
 import type { ScreenData } from './screen';
 import { settleServerHtml, showServerHtml } from './morph';
 import { getPageData } from './page';
-import { fetchAdmin, hasPendingChanges, waitForChanges } from './requests';
+import type { Message } from './messages';
+import {
+	fetchAdmin,
+	hasPendingChanges,
+	inOrder,
+	waitForChanges,
+} from './requests';
 import {
 	enableScriptStyles,
 	parseScreen,
@@ -86,6 +93,14 @@ let changeTime = 0;
 
 /** The last navigation. Those before it stop when they notice. */
 let lastNavigation = 0;
+
+/** Tells `send()` that the page shows the answer, or that someone opened something else. */
+let onShown: ( () => void ) | undefined;
+
+function startNavigation() {
+	onShown?.();
+	return ++lastNavigation;
+}
 
 const getPath = ( url: string ) => {
 	const { pathname, search } = new URL( url, window.location.href );
@@ -375,7 +390,8 @@ async function loadScreen(
  * @param navigate Shows a page.
  */
 async function open( href: string, options: object, navigate: Navigate ) {
-	const navigation = ++lastNavigation;
+	startNavigation();
+	const navigation = lastNavigation;
 	const path = getPath( href );
 	const { hash } = new URL( href, window.location.href );
 	const isCurrent = path === getPath( window.location.href );
@@ -413,25 +429,119 @@ async function open( href: string, options: object, navigate: Navigate ) {
 	}
 }
 
-/** Sends a request, and shows the screen that the server answers with. */
-export type Send = ( url: string, init?: RequestInit ) => Promise< void >;
+/**
+ * Sends a request, and shows the screen that the server answers with. When someone takes the change
+ * back, `showUndo()` can show that before the server has done it.
+ */
+export type Send = (
+	url: string,
+	init?: RequestInit,
+	showUndo?: () => void
+) => Promise< void >;
+
+/**
+ * Returns the URL that takes back a change. WordPress answers with the page that the request
+ * is from, and someone can be on another one by then.
+ *
+ * @param url  The URL.
+ * @param path The path of the screen with the change.
+ */
+export function getUndoUrl( url: string, path = currentPath ) {
+	const undoUrl = new URL( url, window.location.href );
+	undoUrl.searchParams.set( '_wp_http_referer', path );
+	return undoUrl.href;
+}
+
+/**
+ * Takes the notices that only confirm a change out of a screen, to show them as messages.
+ *
+ * @param screen The screen.
+ * @param path   Its path.
+ * @param undo   Follows a link that takes the change back.
+ * @return The messages.
+ */
+function takeMessages(
+	screen: ScreenDocument,
+	path: string,
+	undo: ( url: string ) => void
+): Message[] {
+	return screen.notices
+		.flatMap( ( node ) =>
+			node instanceof Element
+				? Array.from(
+						node.querySelectorAll( '.notice-success, .updated' )
+					)
+				: []
+		)
+		.flatMap( ( notice ) => {
+			const [ link, ...others ] = notice.querySelectorAll( 'a' );
+			const canUndo = link && isActionLink( link );
+			if (
+				others.length ||
+				notice.querySelector( 'input' ) ||
+				// Such as a link to the post. Those of plugins can ask for anything.
+				( link && ! canUndo && notice.id !== 'message' )
+			) {
+				return [];
+			}
+			const label = link?.textContent?.trim() ?? '';
+			const text = notice.textContent?.trim() ?? '';
+			const content = label ? text.replace( label, '' ).trim() : text;
+			if ( label && ! /[.!?。]$/.test( content ) ) {
+				// The link is a part of the sentence.
+				return [];
+			}
+			notice.remove();
+			return content
+				? {
+						content,
+						actions: link && [
+							canUndo
+								? {
+										label,
+										onClick: () =>
+											undo(
+												getUndoUrl( link.href, path )
+											),
+									}
+								: { label, url: link.href },
+						],
+					}
+				: [];
+		} );
+}
 
 /**
  * Sends a request that changes something, such as the one of a form or of a link with
  * a nonce. The server answers with the screen, and with a notice.
  *
- * @param url       The URL.
- * @param init      The request.
- * @param navigate  Shows a page.
- * @param onMessage Gets the text of a notice that only confirms the change.
+ * It is done when the page shows the answer, so that what the user sees until then can stay
+ * until then.
+ *
+ * @param url               The URL.
+ * @param init              The request.
+ * @param options
+ * @param options.navigate  Shows a page.
+ * @param options.onMessage Gets the notices that only confirm the change.
+ * @param options.undo      Takes the change back, with the link in such a notice.
+ * @param options.isUndo    Whether it takes back a change. The user can be on another screen by then, and stays there.
  */
 async function send(
 	url: string,
 	init: RequestInit | undefined,
-	navigate: Navigate,
-	onMessage?: ( message: string ) => void
+	{
+		navigate,
+		onMessage,
+		undo,
+		isUndo,
+	}: {
+		navigate: Navigate;
+		onMessage?: ( message: Message ) => void;
+		undo: ( url: string ) => void;
+		isUndo?: boolean;
+	}
 ) {
-	const navigation = ++lastNavigation;
+	const navigation = startNavigation();
 	const response = await fetchAdmin( url, {
 		...init,
 		headers: { 'X-WP-React-Rows': '1' },
@@ -446,9 +556,6 @@ async function send(
 				__( 'Something went wrong. Reload the page and try again.' )
 		);
 	}
-	if ( navigation !== lastNavigation ) {
-		return;
-	}
 	// Without the arguments for the notice.
 	const canonical = source
 		.getElementById( 'wp-admin-canonical' )
@@ -457,6 +564,18 @@ async function send(
 		? getPath( canonical || response.url )
 		: currentPath;
 	const isSame = isSameScreen( path );
+	const isActual = navigation === lastNavigation;
+	// The notices of this screen go away with it.
+	if ( screen && onMessage && ( isSame || isUndo || ! isActual ) ) {
+		takeMessages( screen, path, undo ).forEach( onMessage );
+	}
+	if ( ! isActual ) {
+		return;
+	}
+	if ( isUndo && ! isSame ) {
+		refreshScreen();
+		return;
+	}
 	if (
 		! screen ||
 		( ! isSame &&
@@ -470,28 +589,12 @@ async function send(
 	}
 
 	updateSettingsTime( source );
-	for ( const notice of screen.notices.flatMap( ( node ) =>
-		node instanceof Element
-			? Array.from( node.querySelectorAll( '.notice-success, .updated' ) )
-			: []
-	) ) {
-		const text = notice.textContent?.trim();
-		// The messages of this screen go away with it.
-		if (
-			onMessage &&
-			isSame &&
-			text &&
-			! notice.querySelector( 'a, input' )
-		) {
-			onMessage( text );
-			notice.remove();
-		}
-	}
 	await preloadScripts( screen.scripts );
 	const answer = visit( path, screen, Date.now() + 1 );
 	if ( isSame && screen.kind !== 'page' ) {
 		update = answer;
 	}
+	const shown = new Promise< void >( ( resolve ) => ( onShown = resolve ) );
 	navigate( path, {
 		html,
 		force: true,
@@ -499,6 +602,7 @@ async function send(
 		loadingAnimation: false,
 		screenReaderAnnouncement: false,
 	} );
+	await shown;
 }
 
 /**
@@ -658,6 +762,7 @@ function showCurrentScreen( path: string, parts: Record< string, string > ) {
 		screen === update || ( screen.kind === 'list' && isSameScreen( path ) );
 	const isCompletion = screen === completion;
 	const isNewPath = path !== currentPath;
+	onShown?.();
 	currentScreen = screen;
 	currentPath = path;
 	showServerHtml( parts, isUpdate || isCompletion );
@@ -711,7 +816,7 @@ function showCurrentScreen( path: string, parts: Record< string, string > ) {
  */
 export function useAdminNavigation(
 	data: ScreenData,
-	{ onMessage }: { onMessage?: ( message: string ) => void } = {}
+	{ onMessage }: { onMessage?: ( message: string | Message ) => void } = {}
 ) {
 	const { url, isPending, navigate } = useNavigation();
 	const [ isLoading, startLoading ] = useTransition();
@@ -722,22 +827,51 @@ export function useAdminNavigation(
 		[ navigate ]
 	);
 
-	const submit = useCallback(
-		( run: ( sendRequest: Send ) => Promise< void > ) =>
-			new Promise< void >( ( resolve ) =>
+	const [ submit, undo ] = useMemo( () => {
+		/**
+		 * Says whether it worked.
+		 * @param run
+		 * @param isUndo
+		 */
+		const sendWith = (
+			run: ( sendRequest: Send ) => Promise< void >,
+			isUndo?: boolean
+		) =>
+			new Promise< boolean >( ( resolve ) =>
 				startLoading( async () => {
 					try {
-						await run( ( href, init ) =>
-							send( href, init, navigate, onMessage )
+						await run( ( href, init, showUndo ) =>
+							send( href, init, {
+								navigate,
+								onMessage,
+								undo: ( undoUrl ) =>
+									takeBack( undoUrl, showUndo ),
+								isUndo,
+							} )
 						);
+						resolve( true );
 					} catch ( error ) {
 						onMessage?.( ( error as Error ).message );
+						resolve( false );
 					}
-					resolve();
 				} )
-			),
-		[ navigate, onMessage ]
-	);
+			);
+		const takeBack = ( href: string, showUndo?: () => void ) => {
+			const path = new URL( href ).searchParams.get( '_wp_http_referer' );
+			return void sendWith( ( sendRequest ) => {
+				// Another page has other items.
+				if ( path === currentPath ) {
+					showUndo?.();
+				}
+				return inOrder( () => sendRequest( href ) );
+			}, true );
+		};
+		return [
+			( run: ( sendRequest: Send ) => Promise< void > ) =>
+				sendWith( run ),
+			takeBack,
+		];
+	}, [ navigate, onMessage ] );
 
 	// Before the browser paints the new screen.
 	useLayoutEffect( () => {
@@ -755,12 +889,17 @@ export function useAdminNavigation(
 	}, [ url, navigate ] );
 
 	useEffect( () => {
-		const onPopState = () => void ++lastNavigation;
+		const onPopState = () => void startNavigation();
 		window.addEventListener( 'popstate', onPopState );
 		return () => window.removeEventListener( 'popstate', onPopState );
 	}, [] );
 
 	useEffect( () => listenToLinks( openUrl ), [ openUrl ] );
 
-	return { navigate: openUrl, submit, isNavigating: isLoading || isPending };
+	return {
+		navigate: openUrl,
+		submit,
+		undo,
+		isNavigating: isLoading || isPending,
+	};
 }
