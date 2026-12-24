@@ -318,8 +318,8 @@ body.js:has(.admin-app) #wpfooter {
 
 	/* The buttons of core have one tall line here. These can have several. */
 	.admin-app :is(.notice, .updated, .error):is(div) .button {
-		padding-block: 9px;
-		line-height: 20px;
+		padding-block: calc(var(--wpds-dimension-padding-sm) + 1px);
+		line-height: var(--wpds-typography-line-height-sm);
 	}
 }
 
