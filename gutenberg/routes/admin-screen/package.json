@@ -3,13 +3,16 @@
 	"version": "1.0.0",
 	"private": true,
 	"dependencies": {
+		"@wordpress/admin-ui": "file:../../packages/admin-ui",
 		"@wordpress/components": "file:../../packages/components",
 		"@wordpress/dataviews": "file:../../packages/dataviews",
 		"@wordpress/element": "file:../../packages/element",
 		"@wordpress/i18n": "file:../../packages/i18n",
 		"@wordpress/icons": "file:../../packages/icons",
 		"@wordpress/routes-admin-app": "file:../admin-app",
-		"@wordpress/ui": "file:../../packages/ui"
+		"@wordpress/theme": "file:../../packages/theme",
+		"@wordpress/ui": "file:../../packages/ui",
+		"@wordpress/views": "file:../../packages/views"
 	},
 	"devDependencies": {
 		"@testing-library/dom": "^10.4.2",
