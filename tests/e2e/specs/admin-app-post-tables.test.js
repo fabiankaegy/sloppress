@@ -84,7 +84,9 @@ test.describe( 'Lists of posts with a table of a plugin in the admin app', () =>
 		await expect( row( page, 'Sencha' ) ).toContainText( 'Draft' );
 		await expect( row( page, 'Oolong' ) ).toContainText( '€' );
 
-		await getApp( page ).getByRole( 'link', { name: /^Draft/ } ).click();
+		await getApp( page )
+			.getByRole( 'link', { name: /^Draft/ } )
+			.click();
 		await expect( row( page, 'Oolong' ) ).toHaveCount( 0 );
 		await expect( row( page, 'Sencha' ) ).toBeVisible();
 		await getApp( page ).getByRole( 'link', { name: /^All/ } ).click();
@@ -111,7 +113,9 @@ test.describe( 'Lists of posts with a table of a plugin in the admin app', () =>
 			/\d/
 		);
 		await quickEdit( page ).getByLabel( 'Price' ).fill( price );
-		await quickEdit( page ).getByRole( 'button', { name: 'Update' } ).click();
+		await quickEdit( page )
+			.getByRole( 'button', { name: 'Update' } )
+			.click();
 		await expect( row( page, 'Oolong' ) ).toContainText( `${ price } €` );
 		await expect( quickEdit( page ) ).toBeHidden();
 		await expect( snackbar( page, 'Changes saved.' ) ).toBeVisible();
@@ -133,8 +137,12 @@ test.describe( 'Lists of posts with a table of a plugin in the admin app', () =>
 			.click();
 		await expect( quickEdit( page ) ).toContainText( 'Oolong' );
 		await expect( quickEdit( page ) ).toContainText( 'Assam' );
-		await quickEdit( page ).getByLabel( 'Status' ).selectOption( 'pending' );
-		await quickEdit( page ).getByRole( 'button', { name: 'Update' } ).click();
+		await quickEdit( page )
+			.getByLabel( 'Status' )
+			.selectOption( 'pending' );
+		await quickEdit( page )
+			.getByRole( 'button', { name: 'Update' } )
+			.click();
 		await expect( row( page, 'Oolong' ) ).toContainText( 'Pending' );
 		await expect( row( page, 'Assam' ) ).toContainText( 'Pending' );
 		await expect( quickEdit( page ) ).toBeHidden();
@@ -167,7 +175,9 @@ test.describe( 'Lists of posts with a table of a plugin in the admin app', () =>
 		await expect( row( page, 'Assam' ) ).toBeVisible();
 
 		await runRowAction( page, 'Assam', 'Trash' );
-		await getApp( page ).getByRole( 'link', { name: /^Trash/ } ).click();
+		await getApp( page )
+			.getByRole( 'link', { name: /^Trash/ } )
+			.click();
 		await expect( row( page, 'Assam' ) ).toBeVisible();
 		await getApp( page )
 			.getByRole( 'button', { name: 'Empty Trash' } )
@@ -198,5 +208,55 @@ test.describe( 'Lists of posts with a table of a plugin in the admin app', () =>
 		await expect(
 			row( loggedOutPage, title ).getByRole( 'checkbox' )
 		).toHaveCount( 0 );
+	} );
+
+	test( 'lists patterns, and moves them between sites as files', async ( {}, testInfo ) => {
+		const title = `Quote ${ Date.now() }`;
+		await page.goto( '/wp-admin/edit.php?post_type=wp_block' );
+		await expect(
+			getApp( page ).getByRole( 'heading', { name: 'Patterns' } )
+		).toBeVisible();
+		const importFile = async ( name, content ) => {
+			const chooser = page.waitForEvent( 'filechooser' );
+			await getApp( page )
+				.getByRole( 'button', { name: 'Options', exact: true } )
+				.click();
+			await page
+				.getByRole( 'menuitem', { name: 'Import from JSON' } )
+				.click();
+			await (
+				await chooser
+			).setFiles( {
+				name,
+				mimeType: 'application/json',
+				buffer: Buffer.from( JSON.stringify( content ) ),
+			} );
+		};
+		await importFile( 'other.json', { title } );
+		await expect(
+			page.getByText( 'This file is not a pattern.' ).first()
+		).toBeVisible();
+		await importFile( 'pattern.json', {
+			__file: 'wp_block',
+			title,
+			content: '<!-- wp:paragraph --><p>Hello</p><!-- /wp:paragraph -->',
+			syncStatus: 'unsynced',
+		} );
+		await expect( row( page, title ) ).toBeVisible();
+		await expect(
+			snackbar( page, `"${ title }" imported.` )
+		).toBeVisible();
+
+		const download = page.waitForEvent( 'download' );
+		await runRowAction( page, title, 'Export as JSON' );
+		const path = testInfo.outputPath( 'export.json' );
+		await ( await download ).saveAs( path );
+		expect( JSON.parse( await readFile( path, 'utf8' ) ) ).toMatchObject( {
+			title,
+			syncStatus: 'unsynced',
+		} );
+
+		await runRowAction( page, title, 'Trash' );
+		await expect( row( page, title ) ).toHaveCount( 0 );
 	} );
 } );

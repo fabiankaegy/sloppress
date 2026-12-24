@@ -38,7 +38,8 @@ function wp_admin_app_can_show_error() {
 	return isset( $GLOBALS['menu'], $GLOBALS['pagenow'] )
 		&& ! headers_sent()
 		&& ! did_action( 'admin_head' )
-		&& ! defined( 'IFRAME_REQUEST' )
+		// Files like customize.php say that they are a frame, also when someone opens them as a page.
+		&& ( ! defined( 'IFRAME_REQUEST' ) || 'document' === ( $_SERVER['HTTP_SEC_FETCH_DEST'] ?? '' ) )
 		&& ! isset( $_SERVER['HTTP_X_WP_REACT_ROWS'] )
 		&& ! in_array( $GLOBALS['pagenow'], array( 'admin-ajax.php', 'admin-post.php', 'async-upload.php' ), true )
 		&& current_user_can( 'read' )
@@ -57,8 +58,9 @@ function wp_admin_app_can_show_error() {
  */
 function wp_admin_app_die( $message, $title = '', $args = array() ) {
 	list( $text, , $parsed ) = _wp_die_process_input( $message, $title, $args );
-	// Plugins also use the function for answers that are no errors.
-	if ( ! is_string( $text ) || ! $parsed['exit'] || $parsed['response'] < 400 ) {
+	// Plugins also use the function for answers that are no errors. Press This says that a plugin is missing.
+	$is_error = $parsed['response'] >= 400 || 'press-this.php' === $GLOBALS['pagenow'];
+	if ( ! is_string( $text ) || ! $parsed['exit'] || ! $is_error ) {
 		_default_wp_die_handler( $message, $title, $args );
 		return;
 	}
@@ -67,6 +69,9 @@ function wp_admin_app_die( $message, $title = '', $args = array() ) {
 	if ( ! did_action( 'admin_init' ) ) {
 		// WordPress found out that the user can not see the page before the menu and the toolbar were finished.
 		$GLOBALS['menu'] = add_menu_classes( $GLOBALS['menu'] );
+	}
+	if ( ! isset( $GLOBALS['wp_admin_bar'] ) ) {
+		$GLOBALS['wp_admin_app_error'] = true;
 		_wp_admin_bar_init();
 	}
 	// The screen of the file does not show.

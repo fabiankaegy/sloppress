@@ -130,6 +130,8 @@ export interface List {
 	emptyHtml?: string | null;
 	/** The label of the button that deletes everything in the Trash or in the spam. */
 	emptyAll?: string | null;
+	/** Whether the user can create a pattern from a file here. */
+	canImport?: boolean;
 	totalItems: number;
 	totalPages: number;
 	/** The number of rows per page, when the user can change it. */

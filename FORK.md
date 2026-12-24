@@ -538,6 +538,7 @@ The layout "List" has a preview of the selected post next to it, which is a page
 Every post type that a plugin registers with a screen (`show_ui`) is in the app. Most lists are the one above, which has the records of the posts. The others are made from the table that WordPress prints, like the lists of the other screens, with the columns, the filters and the views of plugins:
 
 - A post type that is not in the REST API, such as the field groups of ACF. Nothing about it gets public.
+- Patterns and navigation menus, whose records are made for the site editor. The list of patterns has "Import from JSON", because the script for it looks for the button of the classic screen.
 - A table that a plugin made its own: it replaced the class, or took out the title column, like WooCommerce does for products.
 - A user who cannot edit the posts of others, because the REST API leaves those out.
 - A link with a filter that the list above does not have, such as a month, and a view that a plugin adds with a classic hook.
@@ -745,7 +746,7 @@ The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays th
 
 **Intent:** "You are not allowed to access this page" and other errors have the menu, the toolbar and the design of every other screen, and say how to go on. Before, they were a gray page where only the back button of the browser helped.
 
-**How it works:** `wp_die_handler` gets the function `wp_admin_app_die()` for errors of the admin. It takes the screen that has already started away, and prints a page with the status of the error. A short first sentence or a heading is the title, and a link that is alone in its paragraph is a button. Where that does not work, the page of WordPress shows: before there is a menu, in frames, for ajax, when a plugin has a handler of its own, for answers with a status below 400, and for requests of the app, which show the message themselves.
+**How it works:** `wp_die_handler` gets the function `wp_admin_app_die()` for errors of the admin. It takes the screen that has already started away, and prints a page with the status of the error. A short first sentence or a heading is the title, and a link that is alone in its paragraph is a button. Where that does not work, the page of WordPress shows: before there is a menu, in frames, for ajax, when a plugin has a handler of its own, for answers with a status below 400, and for requests of the app, which show the message themselves. Some files, such as `customize.php`, say that they are a frame, also when someone opens them as a page. The browser knows which one it is, and sends `Sec-Fetch-Dest`.
 
 **When syncing:** `comment_footer_die()` calls `wp_die()` when the page has not started, because it printed a sentence without any design.
 

@@ -35,7 +35,9 @@ function wp_is_admin_app_off() {
  */
 function wp_admin_app_has_post_records( $post_type ) {
 	$post_type_object = get_post_type_object( $post_type );
+	// The records of patterns and navigation menus are made for the site editor.
 	return $post_type_object
+		&& ( ! $post_type_object->_builtin || in_array( $post_type, array( 'post', 'page' ), true ) )
 		&& $post_type_object->get_rest_controller() instanceof WP_REST_Posts_Controller
 		&& current_user_can( $post_type_object->cap->edit_others_posts );
 }
@@ -43,8 +45,7 @@ function wp_admin_app_has_post_records( $post_type ) {
 /**
  * Determines whether the app can list the posts of a post type for the current user.
  *
- * That is the case for posts, pages, and every post type of a plugin with a screen in the
- * admin. The other post types of core have screens of their own, such as the media library.
+ * That is the case for every post type with a screen in the admin. Files have the media library.
  *
  * @param string $post_type The post type.
  * @return bool Whether the app can list the posts.
@@ -53,7 +54,7 @@ function wp_admin_app_supports_post_type( $post_type ) {
 	$post_type_object = get_post_type_object( $post_type );
 	return $post_type_object
 		&& $post_type_object->show_ui
-		&& ( ! $post_type_object->_builtin || in_array( $post_type, array( 'post', 'page' ), true ) )
+		&& 'attachment' !== $post_type
 		&& current_user_can( $post_type_object->cap->edit_posts )
 		&& wp_supports_react_server();
 }
