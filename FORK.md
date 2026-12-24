@@ -547,3 +547,28 @@ One command makes a block that works, and changes show up in the open editor. `t
 **Files:** in `gutenberg/packages/`: `editor/src/components/plugin-canvas-mark/`, `editor/src/components/` (`document-tools`, `editor-interface`, `post-text-editor`, `post-title/post-title-raw.tsx`, `provider/use-block-editor-settings.ts`), `editor/src/store/`, and `block-editor/src/store/utils.ts`.
 
 **Tests:** `tests/e2e/specs/canvas-marks.test.js` with the example plugins `long-sentences.php` and `review-lock.php` in `tests/e2e/assets/`, and the unit tests next to the changed files.
+
+### Bits
+
+A live value inside a sentence: "Written by Ana on March 3". Upstream now calls this idea Shortblocks, in [gutenberg 73929](https://github.com/WordPress/gutenberg/issues/73929).
+
+- **A bit is a block bindings source used inside text.** There is no second registry. A source declares its `fields` in PHP, and with that works in a sentence and for a whole block.
+- **It is saved as a `data` element with readable text in it.** kses allows it for every role, and the sentence stays whole without the source. Upstream discusses a comment without a fallback, `<!--[wp:post-data field="date"]-->`. The name and attributes map one to one, so moving to that is a search for `data.wp-bit`.
+- **The address of a link is a bit in the fragment of the URL:** `https://example.com/tickets#wp-bit=core/post-meta&key=ticket_url`. The part before it is the fallback. This works in every link without a new attribute, so blocks and kses do not need to know about it. Only fields of the type `url` can be an address.
+- **Other attributes use block bindings,** such as the alternative text of an image. The editor lists the `fields` of a source for them too, unless the source has JavaScript of its own.
+- **A value can keep changing in the browser.** A source returns HTML with directives of the Interactivity API, and enqueues its module while it renders. There is no other API for this. Relative dates work this way: the browser only replaces the text of the server when the date moved on, because its words can differ from the translations of WordPress.
+- **It renders once, with the block that holds it.** No marker may be left after that, because an ancestor could resolve it with another post.
+- **The sentence is the preview.** The editor shows the current value where the bit is, with changes that are not saved. Without a post, as in a template, it shows the name of the field. The value itself is not written into the content, because it would make every visit an edit.
+- **No JavaScript is needed for a new source.** Core's sources read their values from the editor's data. For all others, the editor asks the server.
+- **Everything saved is untrusted.** Settings that a field does not declare are dropped, values are checked against their type, and core sanitizes what a source returns.
+
+Files: `src/wp-includes/bits.php`, `src/wp-includes/class-wp-bits-processor.php`, `src/wp-includes/block-bindings/`, `WP_Block::get_block_bindings_source_value()`, `WP_Block_Bindings_Source::get_fields()`, and plain text for attributes in `WP_Block::process_block_bindings()`.
+
+In the editor: `gutenberg/packages/editor/src/components/bits/`, `hooks/bits.ts` and `bindings/fields.ts`, with the route `/wp-block-editor/v1/bit` for values from the server. It needs these changes in the packages below:
+
+- `rich-text`: a format that is not editable can show other content than it saves (`getObjectContentKey`). The saved content stays on the element, in `data-rich-text-inner-html`. The caret works after such a format at the end of a line, Backspace removes it, and its text is part of `toPlainText()`.
+- `block-editor`: the format option `selectObjectContentKey` selects that content, and the completer option `formatName` hides a completer where its format is not allowed. The setting `dynamicLinksKey` adds suggestions and a preview to `LinkControl`.
+- `blocks`: `fields` of a block bindings source.
+- `block-library`: `src/bits/`, the module for relative dates on the site.
+
+Tests: `tests/phpunit/tests/bits/`, `tests/phpunit/tests/rest-api/rest-bits-controller.php`, `tests/e2e/specs/bits.test.js`, `gutenberg/packages/editor/src/components/bits/test/`, `bindings/test/fields`, `gutenberg/packages/block-library/src/bits/test/`, and in `gutenberg/packages/rich-text/` `delete`, `to-dom` and `to-plain-text`.

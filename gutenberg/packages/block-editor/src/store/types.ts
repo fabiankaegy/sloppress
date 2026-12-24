@@ -14,6 +14,7 @@ import type {
 	ViewportBreakpoints,
 } from '../components/block-visibility/use-block-visibility';
 import type {
+	DynamicLinks,
 	FetchLinkSuggestions,
 	FetchRichUrlData,
 } from '../components/link-control/types';
@@ -25,6 +26,7 @@ import type * as privateActions from './private-actions';
 import type {
 	currentUserIdSelectKey,
 	deviceTypeKey,
+	dynamicLinksKey,
 	isIsolatedEditorKey,
 	reusableBlocksSelectKey,
 	sectionRootClientIdKey,
@@ -459,6 +461,7 @@ export type Settings = Record< string | symbol, unknown > & {
 	) => number | undefined;
 	/** The device the editor previews, such as `Desktop`. */
 	[ deviceTypeKey ]?: string;
+	[ dynamicLinksKey ]?: DynamicLinks;
 	[ isIsolatedEditorKey ]?: boolean;
 	[ reusableBlocksSelectKey ]?: (
 		select: typeof globalSelect

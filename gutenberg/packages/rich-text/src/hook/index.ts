@@ -24,8 +24,9 @@ import type {
 	RichTextRecord,
 } from './types';
 
-// A symbol, so the function stays private if the hook becomes public.
+// Symbols, so these stay private if the hook becomes public.
 export const getDomPositionKey = Symbol( 'getDomPosition' );
+export const getObjectContentKey: unique symbol = Symbol( 'getObjectContent' );
 
 /**
  * Whether a selection may be set into the element: it (or an editing host
@@ -58,6 +59,7 @@ function useRichTextBase( {
 	__unstableAfterParse,
 	__unstableBeforeSerialize,
 	__unstableAddInvisibleFormats,
+	[ getObjectContentKey ]: getObjectContent,
 }: RichTextBaseProps ) {
 	const isSelected =
 		selectionStart !== undefined && selectionEnd !== undefined;
@@ -90,6 +92,7 @@ function useRichTextBase( {
 			prepareEditableTree: __unstableAddInvisibleFormats,
 			__unstableDomOnly: domOnly,
 			placeholder,
+			getObjectContent,
 		} );
 	}
 
@@ -359,5 +362,5 @@ export function useDeprecatedRichText<
 	deprecated( '`__unstableUseRichText` hook', {
 		since: '7.0',
 	} );
-	return useRichTextBase( props as RichTextBaseProps );
+	return useRichTextBase( props as unknown as RichTextBaseProps );
 }

@@ -381,17 +381,8 @@ class WP_Block {
 				continue;
 			}
 
-			// Adds the necessary context defined by the source.
-			if ( ! empty( $block_binding_source->uses_context ) ) {
-				foreach ( $block_binding_source->uses_context as $context_name ) {
-					if ( array_key_exists( $context_name, $this->available_context ) ) {
-						$this->context[ $context_name ] = $this->available_context[ $context_name ];
-					}
-				}
-			}
-
 			$source_args  = ! empty( $block_binding['args'] ) && is_array( $block_binding['args'] ) ? $block_binding['args'] : array();
-			$source_value = $block_binding_source->get_value( $source_args, $this, $attribute_name );
+			$source_value = $this->get_block_bindings_source_value( $block_binding_source, $source_args, $attribute_name );
 
 			// Pattern overrides are the content of a pattern, and not a field.
 			if ( 'core/pattern-overrides' !== $block_binding['source'] ) {
@@ -403,6 +394,14 @@ class WP_Block {
 
 			// If the value is not null, process the HTML based on the block and the attribute.
 			if ( ! is_null( $source_value ) ) {
+				// The fields of a source are HTML, but an attribute in HTML is plain text.
+				if (
+					is_string( $source_value ) &&
+					null !== $block_binding_source->get_fields() &&
+					'attribute' === ( $this->block_type->attributes[ $attribute_name ]['source'] ?? '' )
+				) {
+					$source_value = html_entity_decode( wp_strip_all_tags( $source_value ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+				}
 				$computed_attributes[ $attribute_name ] = $source_value;
 			}
 		}
@@ -420,6 +419,29 @@ class WP_Block {
 	 */
 	private static function is_empty_field( $value ) {
 		return null === $value || false === $value || array() === $value || ( is_string( $value ) && '' === trim( $value ) );
+	}
+
+	/**
+	 * Gets a value from a block bindings source, with the context that the source needs.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Block_Bindings_Source $source         The source.
+	 * @param array                    $source_args    Arguments for the source.
+	 * @param string                   $attribute_name Optional. The attribute that gets the value. Empty
+	 *                                                 for a value inside a sentence.
+	 * @return mixed The value.
+	 */
+	public function get_block_bindings_source_value( WP_Block_Bindings_Source $source, array $source_args, string $attribute_name = '' ) {
+		if ( ! empty( $source->uses_context ) ) {
+			foreach ( $source->uses_context as $context_name ) {
+				if ( array_key_exists( $context_name, $this->available_context ) ) {
+					$this->context[ $context_name ] = $this->available_context[ $context_name ];
+				}
+			}
+		}
+
+		return $source->get_value( $source_args, $this, $attribute_name );
 	}
 
 	/**
