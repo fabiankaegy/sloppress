@@ -1062,7 +1062,7 @@ function wp_admin_app_get_post_states( $post ) {
 function wp_admin_app_get_post_date( $post ) {
 	$is_modified = 'pending' === $post->post_status && $post->post_modified > $post->post_date;
 	return array(
-		'time' => mysql2date( __( 'M j, Y g:i a' ), $is_modified ? $post->post_modified : $post->post_date ),
+		'time' => mysql2date( trim( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ) ), $is_modified ? $post->post_modified : $post->post_date ),
 		'text' => match ( $post->post_status ) {
 			/* translators: %s: Date. */
 			'draft', 'private', 'pending' => __( 'Modified: %s' ),
