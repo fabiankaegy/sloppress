@@ -7,6 +7,7 @@ import {
 	BlockControls,
 	BlockContextProvider,
 	__experimentalUseBlockPreview as useBlockPreview,
+	useBlockEditingMode,
 	useBlockProps,
 	useInnerBlocksProps,
 	store as blockEditorStore,
@@ -298,6 +299,7 @@ export default function PostTemplateEdit( {
 		[ posts ]
 	);
 
+	const canChangeLayout = useBlockEditingMode() === 'default';
 	const blockProps = useBlockProps( {
 		className: clsx( __unstableLayoutClassNames, {
 			[ `columns-${ columnCount }` ]:
@@ -353,9 +355,11 @@ export default function PostTemplateEdit( {
 	// block preview is used, instead of having to re-render the preview from scratch.
 	return (
 		<>
-			<BlockControls>
-				<ToolbarGroup controls={ displayLayoutControls } />
-			</BlockControls>
+			{ canChangeLayout && (
+				<BlockControls>
+					<ToolbarGroup controls={ displayLayoutControls } />
+				</BlockControls>
+			) }
 
 			<ul { ...blockProps }>
 				{ blockContexts &&
