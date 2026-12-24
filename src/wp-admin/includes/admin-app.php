@@ -53,7 +53,10 @@ function wp_is_admin_app_post_type( $post_type ) {
 	/**
 	 * Filters whether the admin app lists the posts of a post type.
 	 *
-	 * Return false to keep the classic list table.
+	 * Return false to keep the classic list table. The screens for the terms of the post type
+	 * use the app too, unless all of the post types of the taxonomy keep theirs.
+	 *
+	 * A list whose rows a plugin sorts by dragging stays classic without this filter.
 	 *
 	 * @param bool   $use       Whether to use the app. Default true, unless the user
 	 *                          chose the classic list.
@@ -132,6 +135,50 @@ function wp_use_admin_app_post_list( $post_type, $wp_list_table ) {
 }
 
 /**
+ * Determines whether a script of a plugin sorts the rows of the list table by dragging.
+ *
+ * Such a list stays classic, because the script needs the rows of the table. What the script
+ * does decides, and not that there is one, because many plugins have scripts on every list.
+ * It is one that makes the table sortable, with jQuery UI or SortableJS.
+ *
+ * Plugins enqueue their scripts in `admin_enqueue_scripts`, so this only knows them after it.
+ *
+ * @return bool Whether a script sorts the rows.
+ */
+function wp_admin_app_has_sortable_rows() {
+	$scripts        = clone wp_scripts();
+	$scripts->done  = array();
+	$scripts->to_do = array();
+	$scripts->all_deps( $scripts->queue );
+
+	$folders = array(
+		plugins_url()   => WP_PLUGIN_DIR,
+		content_url()   => WP_CONTENT_DIR,
+		WPMU_PLUGIN_URL => WPMU_PLUGIN_DIR,
+	);
+	foreach ( $scripts->to_do as $handle ) {
+		$url = set_url_scheme( explode( '?', (string) $scripts->registered[ $handle ]->src )[0] );
+		foreach ( $folders as $folder_url => $folder ) {
+			$folder_url = set_url_scheme( $folder_url );
+			$file       = $folder . substr( $url, strlen( $folder_url ) );
+			if ( ! str_starts_with( $url, "$folder_url/" ) || ! is_readable( $file ) ) {
+				continue;
+			}
+			$code = file_get_contents( $file );
+			if (
+				preg_match( '/\.sortable\(|\bSortable\b/', $code )
+				// A selector for the table or its body, and not for something in a row.
+				&& preg_match( '/(#the-list|\.wp-list-table|\.widefat)(\s+(tbody|#the-list))?["\'`]/', $code )
+			) {
+				return true;
+			}
+			break;
+		}
+	}
+	return false;
+}
+
+/**
  * Enqueues what every screen of the app needs.
  */
 function wp_admin_app_enqueue() {
@@ -179,7 +226,7 @@ function wp_admin_app_init( $props, $classic_url = '' ) {
 	$open = static function () use ( $props, $classic_url, &$end ) {
 		if ( null === $end ) {
 			try {
-				$end = wp_admin_app_open( $props, $classic_url );
+				$end = isset( $props['postType'] ) && wp_admin_app_has_sortable_rows() ? '' : wp_admin_app_open( $props, $classic_url );
 			} catch ( Throwable $error ) {
 				// Most likely, the code of a plugin.
 				error_log( 'The admin app can not show ' . wp_json_encode( $props ) . ". $error" );

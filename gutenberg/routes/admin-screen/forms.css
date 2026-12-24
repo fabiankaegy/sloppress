@@ -151,21 +151,30 @@
 	}
 }
 
-/* The icon of the site, and how it looks in a tab. Both also show before there is one. */
+/* The icon of the site, and how it looks in a tab. Both also show before there is one. The logo
+   has its own shape, so it shows alone, on the background of the theme. */
 
-.admin-app__section-fields .form-table > tbody > .site-icon-section > td {
+.admin-app__section-fields .form-table > tbody > :is(.site-icon-section, .site-logo-section) > td {
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--wpds-dimension-gap-md);
 	align-items: center;
 }
 
-.admin-app__section-fields .site-icon-section .description {
+.admin-app__section-fields :is(.site-icon-section, .site-logo-section) .description {
 	flex-basis: 100%;
 }
 
-.admin-app .admin-app__section-fields .site-icon-section .description {
+.admin-app .admin-app__section-fields :is(.site-icon-section, .site-logo-section) .description {
 	margin-block-start: 0;
+}
+
+.admin-app__section-fields .site-logo-preview {
+	box-sizing: border-box;
+	max-width: min(100%, 320px);
+	padding: var(--wpds-dimension-padding-md);
+	border: 1px solid var(--wpds-color-stroke-surface-neutral);
+	border-radius: var(--wpds-border-radius-xl);
 }
 
 .admin-app__section-fields .site-icon-preview.settings,
