@@ -291,6 +291,21 @@ test.describe( 'Screens in the admin app', () => {
 		await expectSamePage();
 	} );
 
+	test( 'opens from the list of posts, and goes back', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( 'edit.php' );
+		await expect( heading( page, 'Posts' ) ).toBeVisible();
+		const expectSamePage = await markPage( page );
+
+		await page.locator( '#menu-comments > a' ).click();
+		await expect( heading( page, 'Comments' ) ).toBeVisible();
+		await page.goBack();
+		await expect( heading( page, 'Posts' ) ).toBeVisible();
+		await expectSamePage();
+	} );
+
 	test( 'remembers the choice of the classic screen', async ( {
 		admin,
 		page,
