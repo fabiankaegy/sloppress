@@ -133,6 +133,22 @@ add_action(
 	}
 );
 
+// The site is only for this computer, so nobody has to log in.
+add_action(
+	'init',
+	static function () {
+		if ( defined( 'EVERYTHING_DEMO' ) && ! is_user_logged_in() && ! isset( $_GET['loggedout'] ) && ! wp_doing_ajax() && 'cli' !== PHP_SAPI && ! headers_sent() ) {
+			wp_set_auth_cookie( 1, true );
+			wp_set_current_user( 1 );
+			if ( 'GET' === $_SERVER['REQUEST_METHOD'] && ! str_contains( $_SERVER['REQUEST_URI'], 'rest_route' ) ) {
+				wp_safe_redirect( $_SERVER['REQUEST_URI'] );
+				exit;
+			}
+		}
+	},
+	0
+);
+
 // Creates the content once.
 add_action(
 	'wp_loaded',
