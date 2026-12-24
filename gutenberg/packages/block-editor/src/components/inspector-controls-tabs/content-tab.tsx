@@ -17,7 +17,8 @@ import { unlock } from '../../lock-unlock';
 import type { ContentTabProps } from './types';
 
 /**
- * Names a repeated item, such as a card, by its heading or first text.
+ * Names a repeated item, such as a card, by its heading or first text. The name
+ * of its block often is the same for all of them.
  *
  * @param select   Registry selector accessor.
  * @param clientId Client ID of the item.
@@ -26,12 +27,6 @@ import type { ContentTabProps } from './types';
 function getItemLabel( select: DataRegistry[ 'select' ], clientId: string ) {
 	const { getBlockAttributes, getBlockName, getClientIdsOfDescendants } =
 		select( blockEditorStore );
-	const customName: string | undefined =
-		getBlockAttributes( clientId )?.metadata?.name;
-	if ( customName ) {
-		return customName;
-	}
-
 	const { getBlockType } = select( blocksStore );
 	let firstText = '';
 	for ( const id of getClientIdsOfDescendants( clientId ) ) {
