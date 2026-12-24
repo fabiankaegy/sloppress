@@ -4011,6 +4011,50 @@ function kses_init() {
 }
 
 /**
+ * Checks the value of the individual transform properties in a CSS declaration.
+ *
+ * The rules mirror the style engine: `rotate` takes one angle, `scale` one
+ * non-negative number or percentage, and `translate` one or two lengths or
+ * percentages. Only `translate` may also have functions such as `var()`, which
+ * safecss_filter_attr() removes from the test string before this check.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $css             The CSS declaration.
+ * @param string $css_test_string The same declaration, without its safe functions.
+ * @return bool Whether the value is safe. True for every other property.
+ */
+function _wp_is_safe_transform_css( $css, $css_test_string ) {
+	$parts    = explode( ':', $css, 2 );
+	$property = strtolower( trim( $parts[0] ) );
+	$value    = trim( $parts[1] ?? '' );
+
+	switch ( $property ) {
+		case 'rotate':
+			return 1 === preg_match( WP_Style_Engine::VALID_ANGLE_PATTERN, $value );
+
+		case 'scale':
+			return 1 === preg_match( WP_Style_Engine::VALID_SCALE_PATTERN, $value );
+
+		case '--wp--style--translate-x':
+		case '--wp--style--translate-y':
+			return 1 === preg_match( WP_Style_Engine::VALID_LENGTH_PERCENTAGE_PATTERN, $value );
+
+		case 'translate':
+			$value = trim( explode( ':', $css_test_string, 2 )[1] ?? '' );
+			if ( '' === $value ) {
+				return true;
+			}
+
+			$axes = preg_split( '/\s+/', $value );
+			return count( $axes ) <= 2 && count( $axes ) === count( preg_grep( WP_Style_Engine::VALID_LENGTH_PERCENTAGE_PATTERN, $axes ) );
+	}
+
+	return true;
+}
+
+/**
  * Filters an inline style attribute and removes disallowed rules.
  *
  * @since 2.8.1
@@ -4042,7 +4086,7 @@ function kses_init() {
  * @since 7.2.0 Added support for CSS anchor positioning properties and `text-shadow`.
  *              Added support for `background-clip`.
  *              Added support for `box-sizing`.
- * @since 7.3.0 Added support for `text-wrap`.
+ * @since 7.3.0 Added support for `text-wrap`, `rotate`, `scale`, and `translate`.
  *
  * @param string $css        A string of CSS rules, decoded from an HTML `style` attribute.
  * @param string $deprecated Not used.
@@ -4069,6 +4113,7 @@ function safecss_filter_attr( $css, $deprecated = '' ) {
 	 * @since 2.8.1
 	 * @since 7.1.0 Added support for SVG presentation attributes.
 	 * @since 7.2.0 Added support for `background-clip` and its vendor prefixed companions.
+	 * @since 7.3.0 Added support for `rotate`, `scale`, and `translate`.
 	 *
 	 * @param string[] $attr Array of allowed CSS attributes.
 	 */
@@ -4294,6 +4339,9 @@ function safecss_filter_attr( $css, $deprecated = '' ) {
 
 			'transform',
 			'transform-origin',
+			'rotate',
+			'scale',
+			'translate',
 
 			'pointer-events',
 			'visibility',
@@ -4463,6 +4511,9 @@ function safecss_filter_attr( $css, $deprecated = '' ) {
 			 * which were removed from the test string above.
 			 */
 			$allow_css = 0 === preg_match( '%[\\\(&=}]|/\*%', $css_test_string );
+
+			// The transform properties only take the values that the style engine creates.
+			$allow_css = $allow_css && _wp_is_safe_transform_css( $css_item, $css_test_string );
 
 			/**
 			 * Filters the check for unsafe CSS in `safecss_filter_attr`.
