@@ -110,7 +110,7 @@ function work( files ) {
 		const code = [ 'assert.js', 'sta.js', ...( isAsync ? [ 'doneprintHandle.js' ] : [] ), ...includes ].map( include ).join( '\n' );
 		try {
 			const compiled = path.join( directory, `${ index }.php` );
-			fs.writeFileSync( compiled, new Compiler( `${ code.replace( /^"use strict";/gm, '' ) }\n;${ source }`, { name: 'test' } ).compile() );
+			fs.writeFileSync( compiled, new Compiler( `${ code.replace( /^"use strict";/gm, '' ) }\n;${ source.replace( /^((?:assert[\w.]*|verifyProperty)\((?:typeof )?)this\b/gm, '$1globalThis' ) }`, { name: 'test' } ).compile() );
 			tests.push( { file, compiled, isAsync } );
 		} catch ( error ) {
 			results.push( { file, status: 'fail', message: `Compiler: ${ error.message.split( '\n' )[ 0 ] }` } );

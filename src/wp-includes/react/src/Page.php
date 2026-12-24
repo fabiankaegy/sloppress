@@ -43,7 +43,7 @@ final class Page {
 	/** Whether this is the response to a server function, which has no scripts. */
 	private static bool $is_response = false;
 
-	/** @var array<string, array{rows: string, token?: string}> What the browser needs to start apps, by their prefix. */
+	/** @var array<string, array{rows: string|array{0: string}, token?: string}> What the browser needs to start apps, by their prefix. */
 	private static array $islands = array();
 
 	/** @var array<string, bool> Tags for `<head>`, and whether they still have to be printed. */
@@ -274,7 +274,7 @@ final class Page {
 		if ( ! $has_client ) {
 			return $html;
 		}
-		self::$islands[ $prefix ] = array( 'rows' => $app['rows'] ) + self::token( $names, $source, $prefix );
+		self::$islands[ $prefix ] = array( 'rows' => App::portable( $app['rows'] ) ) + self::token( $names, $source, $prefix );
 		return "<!--wp-react:$prefix-->$html<!--/&--><!--/wp-react:$prefix-->";
 	}
 

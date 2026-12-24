@@ -133,12 +133,12 @@ final class NumberProto extends Builtin {
 		if ( 0.0 === $value ) {
 			return array( str_repeat( '0', $count ), 0 );
 		}
-		if ( $count > 40 && function_exists( 'gmp_init' ) ) {
+		if ( $count > 40 ) {
 			// PHP writes at most 53 digits. A number is a whole number times a power of two.
 			$bits     = unpack( 'J', pack( 'E', $value ) )[1];
 			$power    = max( 1, $bits >> 52 & 0x7FF ) - 1075;
-			$mantissa = gmp_init( ( $bits & 0xFFFFFFFFFFFFF ) | ( $bits >> 52 & 0x7FF ? 0x10000000000000 : 0 ) );
-			$text     = gmp_strval( gmp_mul( $mantissa, $power < 0 ? gmp_pow( 5, -$power ) : gmp_pow( 2, $power ) ) );
+			$mantissa = ( $bits & 0xFFFFFFFFFFFFF ) | ( $bits >> 52 & 0x7FF ? 0x10000000000000 : 0 );
+			$text     = BigInt::calculate( '*', (string) $mantissa, BigInt::calculate( '**', $power < 0 ? '5' : '2', (string) abs( $power ) ) );
 			$exponent = strlen( $text ) - 1 + min( 0, $power );
 		} else {
 			$exact    = sprintf( '%.53e', $value );

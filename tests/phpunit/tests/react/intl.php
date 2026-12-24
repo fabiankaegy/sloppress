@@ -5,6 +5,7 @@ use WordPress\React\JS\Intl;
 use WordPress\React\JS\Intl\DateTimeFormatProto;
 use WordPress\React\JS\Intl\Data;
 use WordPress\React\JS\Intl\English;
+use WordPress\React\JS\Intl\Tag;
 use WordPress\React\JS\Obj;
 use WordPress\React\Page;
 
@@ -26,7 +27,7 @@ class Tests_React_Intl extends WP_UnitTestCase {
 		Page::init();
 	}
 
-	private function format( array $options, string $locale = 'en-US' ): string {
+	private function format( array $options, ?string $locale = 'en-US' ): string {
 		return DateTimeFormatProto::toText( new DateObj( 1709629629045 ), $locale, new Obj( $options ), 'any', 'date' );
 	}
 
@@ -38,7 +39,40 @@ class Tests_React_Intl extends WP_UnitTestCase {
 		add_filter( 'locale', static fn () => 'de_DE_formal' );
 		Page::init();
 		$this->assertSame( 'de-DE', Intl::locale() );
-		$this->assertSame( '5. März 2024 um 18:07', DateTimeFormatProto::toText( new DateObj( 1709629629045 ), null, new Obj( array( 'dateStyle' => 'long', 'timeStyle' => 'short' ) ), 'any', 'date' ) );
+		$this->assertSame( '5. März 2024', $this->format( array( 'dateStyle' => 'long' ), null ) );
+		$this->assertSame( '18:07', $this->format( array( 'timeStyle' => 'short' ), null ) );
+	}
+
+	/**
+	 * Before PHP 8.5, `Intl` finds the script and region itself, in what ICU has for all languages.
+	 *
+	 * @dataProvider data_likely
+	 *
+	 * @covers WordPress\React\JS\Intl\Tag::maximize
+	 */
+	public function test_knows_the_script_and_region_of_a_language( string $tag, string $expected ) {
+		$tag = Tag::from( $tag );
+		$tag->maximize();
+		$this->assertSame( $expected, (string) $tag );
+	}
+
+	public static function data_likely(): array {
+		return array(
+			array( 'de', 'de-Latn-DE' ),
+			array( 'nb', 'nb-Latn-NO' ),
+			array( 'sr', 'sr-Cyrl-RS' ),
+			array( 'zh-TW', 'zh-Hant-TW' ),
+		);
+	}
+
+	/**
+	 * What is between a weekday and a time depends on the version of ICU. This is the text of browsers.
+	 *
+	 * @covers WordPress\React\JS\Intl\English
+	 */
+	public function test_english_weekday_and_time_without_the_extension() {
+		$this->assertSame( 'EEE h a', English::pattern( array( 'weekday' => 'short', 'hour' => 'numeric' ), null ) );
+		$this->assertSame( 'EEEE h a', English::pattern( array( 'weekday' => 'long', 'hour' => 'numeric' ), null ) );
 	}
 
 	/**
@@ -84,10 +118,6 @@ class Tests_React_Intl extends WP_UnitTestCase {
 		$cases[] = array( 'hour' => '2-digit', 'minute' => '2-digit' );
 		$cases[] = array( 'hour' => '2-digit', 'minute' => '2-digit', 'second' => '2-digit', 'hourCycle' => 'h23' );
 		foreach ( array( 'short', 'long' ) as $width ) {
-			$cases[] = array(
-				'weekday' => $width,
-				'hour'    => 'numeric',
-			);
 			$cases[] = array(
 				'weekday' => $width,
 				'month'   => $width,

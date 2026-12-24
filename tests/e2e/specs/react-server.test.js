@@ -844,6 +844,36 @@ test.describe( 'React on the server', () => {
 		fs.rmSync( goats, { recursive: true, force: true } );
 	} );
 
+	test( 'sends files to server functions, and gets bytes back', async ( { page, requestUtils } ) => {
+		const errors = watchErrors( page );
+		const { link } = await requestUtils.createPage( { title: 'Recording', content: '<!-- wp:react-demo/waveform /-->', status: 'publish' } );
+		// The page has the bytes as Base64, and React starts with the same ones.
+		const html = await ( await page.goto( link ) ).text();
+		expect( html.match( /<rect/g ) ).toHaveLength( 72 );
+		expect( html ).toContain( '"rows":["' );
+
+		// The first half of the recording is loud, and the second one is silent.
+		const samples = Int16Array.from( { length: 16000 }, ( _, index ) => ( index < 8000 ? -32768 : 0 ) );
+		const head = Buffer.alloc( 44 );
+		head.write( 'RIFF....WAVEfmt ' );
+		[ 16, 0x10001, 8000, 16000, 0x100002 ].forEach( ( value, index ) => head.writeUInt32LE( value, 16 + 4 * index ) );
+		head.write( 'data', 36 );
+		head.writeUInt32LE( samples.byteLength, 40 );
+		const block = page.locator( '.wp-block-react-demo-waveform' );
+		const heights = () => block.locator( 'rect' ).evaluateAll( ( bars ) => [ bars[ 0 ], bars[ 35 ], bars[ 36 ], bars[ 71 ] ].map( ( bar ) => bar.getAttribute( 'height' ) ) );
+		const send = ( name, buffer ) => block.getByLabel( 'Choose a WAV file' ).setInputFiles( { name, mimeType: 'audio/wav', buffer } );
+		await send( 'loud.wav', Buffer.concat( [ head, Buffer.from( samples.buffer ) ] ) );
+		await expect( block.getByText( 'loud.wav, 2.0 seconds' ) ).toBeVisible();
+		expect( await heights() ).toEqual( [ '62', '62', '2', '2' ] );
+
+		await send( 'text.wav', Buffer.from( 'This is text.' ) );
+		await expect( block.getByRole( 'alert' ) ).toHaveText( 'Choose a WAV file with 16 bits per sample.' );
+		// The browser sent the bytes of the first one back, and got them again.
+		await expect( block.getByText( 'loud.wav, 2.0 seconds' ) ).toBeVisible();
+		expect( await heights() ).toEqual( [ '62', '62', '2', '2' ] );
+		expect( errors ).toEqual( [] );
+	} );
+
 	test( 'works inside of blocks with the Interactivity API', async ( { page, requestUtils } ) => {
 		const item = ( title, content ) => `<!-- wp:accordion-item --><div class="wp-block-accordion-item"><!-- wp:accordion-heading --><h3 class="wp-block-accordion-heading"><button type="button" class="wp-block-accordion-heading__toggle"><span class="wp-block-accordion-heading__toggle-title">${ title }</span><span class="wp-block-accordion-heading__toggle-icon" aria-hidden="true">+</span></button></h3><!-- /wp:accordion-heading --><!-- wp:accordion-panel --><div role="region" class="wp-block-accordion-panel">${ content }</div><!-- /wp:accordion-panel --></div><!-- /wp:accordion-item -->`;
 		const accordion = ( ...items ) => `<!-- wp:accordion --><div role="group" class="wp-block-accordion">${ items.join( '' ) }</div><!-- /wp:accordion -->`;

@@ -45,7 +45,7 @@ final class Interop {
 		);
 	}
 
-	/** Both `null` and `undefined` become `null`, and plain objects and arrays become arrays. */
+	/** Both `null` and `undefined` become `null`, and plain objects and arrays become arrays. Bytes become a string. */
 	public static function toPhp( mixed $value ): mixed {
 		if ( null === $value || is_scalar( $value ) ) {
 			return $value;
@@ -62,6 +62,12 @@ final class Interop {
 			}
 			if ( $value instanceof DateObj ) {
 				return $value->toPhp();
+			}
+			if ( $value instanceof TypedArray && 'Uint8' !== $value->type ) {
+				return array_map( self::toPhp( ... ), $value->items() );
+			}
+			if ( $value instanceof TypedArray || $value instanceof Buffer ) {
+				return BlobProto::bytesOf( $value );
 			}
 			if ( $value instanceof Func ) {
 				return static fn ( mixed ...$arguments ): mixed => self::toPhp( ( $value->call )( null, ...array_map( self::toJs( ... ), $arguments ) ) );

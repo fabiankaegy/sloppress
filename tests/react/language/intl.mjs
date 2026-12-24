@@ -1,6 +1,6 @@
 // Only what stays the same between versions of ICU, because PHP and Node.js have different ones.
 // Node.js has thin spaces in ranges of dates. Browsers and PHP have normal ones.
-const log = ( ...values ) => console.log( ...values.map( ( value ) => ( typeof value === 'object' && value ? JSON.stringify( value ) : String( value ) ).replaceAll( '\u2009', ' ' ) ) );
+const log = ( ...values ) => console.log( ...values.map( ( value ) => ( typeof value === 'object' && value ? JSON.stringify( value ) : String( value ) ).replace( /[\u2009\u202f]/g, ' ' ) ) );
 const attempt = ( callback ) => {
 	try {
 		return callback();

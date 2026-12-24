@@ -96,6 +96,11 @@ final class ReplyEncoder {
 			}
 			return '"$K' . dechex( $id ) . '"';
 		}
+		$bytes = Bytes::encode( $value );
+		if ( $bytes ) {
+			$this->parts[] = array( ++$this->last_id, new File( null, '', 'blob', $bytes[1] ) );
+			return "\"\$$bytes[0]" . dechex( $this->last_id ) . '"';
+		}
 		if ( $value instanceof File ) {
 			$this->parts[] = array( ++$this->last_id, $value );
 			return '"$B' . dechex( $this->last_id ) . '"';

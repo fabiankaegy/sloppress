@@ -1,7 +1,7 @@
 <?php
 /** Runs tests of test262, each one in its own process. */
 
-use WordPress\React\JS\{Func, JsThrow, Loop, Obj, Realm, Rt};
+use WordPress\React\JS\{Buffer, Func, JsThrow, Loop, Obj, Realm, Rt};
 use WordPress\React\Modules;
 
 require __DIR__ . '/host.php';
@@ -18,6 +18,19 @@ function describe( Throwable $error ): string {
 	$name = $value->get( 'name' ) ?? $value->get( 'constructor' )?->get( 'name' );
 	return Rt::str( $name ) . ': ' . Rt::str( $value->get( 'message' ) );
 }
+
+Realm::define(
+	'$262',
+	new Obj(
+		array(
+			'detachArrayBuffer' => new Func(
+				static function ( mixed $self, Buffer $buffer ): void {
+					$buffer->detach();
+				}
+			),
+		)
+	)
+);
 
 // What every test needs, so that starting one is cheap.
 array_map( Realm::global( ... ), array( 'Object', 'Array', 'String', 'Error' ) );

@@ -32,7 +32,7 @@ foreach ( file( $argv[2], FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES ) as $li
 		)
 	);
 	// Rows do not arrive at once.
-	foreach ( str_split( $case['rows'], 700 ) as $part ) {
+	foreach ( str_split( mb_convert_encoding( $case['rows'], 'ISO-8859-1', 'UTF-8' ), 700 ) as $part ) {
 		$response->write( $part );
 	}
 	$response->close();

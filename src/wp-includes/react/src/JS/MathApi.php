@@ -23,6 +23,7 @@ final class MathApi {
 		'exp'    => 1,
 		'expm1'  => 1,
 		'floor'  => 1,
+		'f16round' => 1,
 		'fround' => 1,
 		'hypot'  => 2,
 		'imul'   => 2,
@@ -39,6 +40,7 @@ final class MathApi {
 		'sin'    => 1,
 		'sinh'   => 1,
 		'sqrt'   => 1,
+		'sumPrecise' => 1,
 		'tan'    => 1,
 		'tanh'   => 1,
 		'trunc'  => 1,
@@ -71,6 +73,9 @@ final class MathApi {
 		if ( is_int( $value ) ) {
 			return $value;
 		}
+		if ( $value >= -0.5 && $value < 0 ) {
+			return -0.0;
+		}
 		$floor = floor( $value );
 		return Rt::norm( $value - $floor >= 0.5 ? $floor + 1 : $floor );
 	}
@@ -82,18 +87,19 @@ final class MathApi {
 
 	public static function sign( mixed $self, mixed $value = null ): int|float {
 		$value = Rt::num( $value );
-		return is_nan( (float) $value ) ? NAN : $value <=> 0;
+		return 0.0 === $value || is_nan( (float) $value ) ? $value : $value <=> 0;
 	}
 
 	/** @return list<int|float>|null `null` if one is not a number. */
 	private static function numbers( array $values ): ?array {
+		$is_valid = true;
 		foreach ( $values as $index => $value ) {
-			$values[ $index ] = is_int( $value ) ? $value : Rt::num( $value );
-			if ( is_float( $values[ $index ] ) && is_nan( $values[ $index ] ) ) {
-				return null;
+			if ( ! is_int( $value ) ) {
+				$values[ $index ] = Rt::num( $value );
+				$is_valid         = $is_valid && ! is_nan( (float) $values[ $index ] );
 			}
 		}
-		return $values;
+		return $is_valid ? $values : null;
 	}
 
 	public static function max( mixed $self, mixed ...$values ): int|float {
@@ -101,7 +107,11 @@ final class MathApi {
 			return -INF;
 		}
 		$values = self::numbers( $values );
-		return $values ? max( $values ) : NAN;
+		if ( ! $values ) {
+			return NAN;
+		}
+		$max = max( $values );
+		return 0.0 === $max && in_array( 0, $values, true ) ? 0 : $max;
 	}
 
 	public static function min( mixed $self, mixed ...$values ): int|float {
@@ -109,11 +119,20 @@ final class MathApi {
 			return INF;
 		}
 		$values = self::numbers( $values );
-		return $values ? min( $values ) : NAN;
+		if ( ! $values ) {
+			return NAN;
+		}
+		$min = min( $values );
+		// The only 0 that is not an integer is -0.
+		return 0 === $min && in_array( 0.0, $values, true ) ? -0.0 : $min;
 	}
 
 	public static function hypot( mixed $self, mixed ...$values ): int|float {
-		return Rt::norm( sqrt( array_sum( array_map( static fn ( mixed $value ): int|float => Rt::num( $value ) ** 2, $values ) ) ) );
+		$values = array_map( Rt::num( ... ), $values );
+		if ( in_array( INF, $values, true ) || in_array( -INF, $values, true ) ) {
+			return INF;
+		}
+		return Rt::norm( sqrt( array_sum( array_map( static fn ( int|float $value ): int|float => $value ** 2, $values ) ) ) );
 	}
 
 	public static function pow( mixed $self, mixed $base = null, mixed $exponent = null ): int|float {
@@ -124,13 +143,65 @@ final class MathApi {
 		return random_int( 0, 0x1FFFFFFFFFFFFF ) / 0x20000000000000;
 	}
 
+	/** Adds numbers without errors from rounding, by adding them as whole numbers of the smallest unit of a float. */
+	public static function sumPrecise( mixed $self, mixed $values = null ): int|float {
+		$sums    = array();
+		$special = 0.0;
+		$zero    = -0.0;
+		$items   = Rt::iterate( $values );
+		foreach ( $items as $value ) {
+			if ( ! is_int( $value ) && ! is_float( $value ) ) {
+				Rt::abort( $items, new JsThrow( Err::create( 'TypeError', Rt::describe( $value ) . ' is not a number' ) ) );
+			}
+			$value = (float) $value;
+			if ( ! is_finite( $value ) ) {
+				$special += $value;
+				continue;
+			}
+			$bits     = unpack( 'P', pack( 'e', $value ) )[1];
+			$exponent = $bits >> 52 & 0x7FF;
+			$fraction = ( $bits & 0xFFFFFFFFFFFFF ) + ( $exponent ? 0x10000000000000 : 0 );
+			$power    = max( 0, $exponent - 1 );
+			$total    = ( $sums[ $power ] ?? 0 ) + ( $bits < 0 ? -$fraction : $fraction );
+			// Leaves space for the next one.
+			for ( ; abs( $total ) >= 0x4000000000000000; ++$power ) {
+				$sums[ $power ] = $total & 1;
+				$total          = ( $total >> 1 ) + ( $sums[ $power + 1 ] ?? 0 );
+			}
+			$sums[ $power ] = $total;
+			// Only the sum of nothing but -0 is -0.
+			$zero += $value ? 0.0 : $value;
+		}
+		if ( 0.0 !== $special ) {
+			return $special;
+		}
+		$sum = '0';
+		foreach ( $sums as $power => $total ) {
+			$sum = BigInt::calculate( '+', $sum, BigInt::calculate( '<<', (string) $total, (string) $power ) );
+		}
+		if ( '0' === $sum ) {
+			return Rt::norm( $zero );
+		}
+		// PHP rounds text correctly. A bit at the end stands for all that are cut off, because the number can be larger than any float.
+		$size = ltrim( $sum, '-' );
+		$more = max( 0, 3 * strlen( $size ) - 70 );
+		if ( $more ) {
+			$whole = BigInt::calculate( '>>', $size, (string) $more );
+			$size  = BigInt::calculate( '<<', $whole, (string) $more ) === $size ? $whole : BigInt::calculate( '|', $whole, '1' );
+		}
+		return Rt::norm( ( '-' === $sum[0] ? -1 : 1 ) * (float) $size * 2.0 ** ( $more - 1074 ) );
+	}
+
 	public static function sqrt( mixed $self, mixed $value = null ): int|float {
 		return Rt::norm( sqrt( Rt::num( $value ) ) );
 	}
 
 	public static function cbrt( mixed $self, mixed $value = null ): int|float {
 		$value = Rt::num( $value );
-		$root  = round( abs( $value ) ** ( 1 / 3 ) );
+		if ( 0.0 === $value ) {
+			return $value;
+		}
+		$root = round( abs( $value ) ** ( 1 / 3 ) );
 		$root  = $root ** 3 == abs( $value ) ? $root : abs( $value ) ** ( 1 / 3 );
 		return Rt::norm( $value < 0 ? -$root : $root );
 	}
@@ -143,6 +214,10 @@ final class MathApi {
 		$value = Rt::num( $value );
 		$log   = log( $value, 2 );
 		return is_finite( $log ) && 2 ** round( $log ) == $value ? Rt::norm( round( $log ) ) : $log;
+	}
+
+	public static function f16round( mixed $self, mixed $value = null ): int|float {
+		return Binary::half( Rt::num( $value ) );
 	}
 
 	public static function fround( mixed $self, mixed $value = null ): int|float {

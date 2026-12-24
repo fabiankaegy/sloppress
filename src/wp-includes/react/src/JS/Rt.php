@@ -407,10 +407,10 @@ final class Rt {
 		if ( is_object( $a ) || is_object( $b ) ) {
 			return BigInt::operate( '**', $a, $b );
 		}
-		if ( ( 1 === $a || -1 === $a ) && is_infinite( (float) $b ) ) {
+		if ( ( 1 === $a || -1 === $a ) && ! is_finite( (float) $b ) ) {
 			return NAN;
 		}
-		return 0 == $a && $b < 0 ? INF : $a ** $b;
+		return 0 == $a && $b < 0 ? fpow( $a, $b ) : $a ** $b;
 	}
 
 	public static function neg( mixed $value ): int|float|BigInt {
@@ -744,8 +744,11 @@ final class Rt {
 	// Iteration.
 
 	/** Whether iterating over an array gives its items, which is almost always the case. */
-	private static function isOrdinary( Arr $value ): bool {
+	private static function isOrdinary( Arr|TypedArray $value ): bool {
 		$key = Realm::$iterator ??= Sym::wellKnown( 'iterator' )->key;
+		if ( $value instanceof TypedArray ) {
+			return $value->get( $key ) === Realm::prototype( 'TypedArray' )->get( 'values' );
+		}
 		return $value->get( $key ) === ( Realm::$array_values ??= Realm::$array->get( 'values' ) );
 	}
 
@@ -838,7 +841,7 @@ final class Rt {
 
 	/** @return list<mixed> */
 	public static function list( mixed $value ): array {
-		if ( $value instanceof Arr && self::isOrdinary( $value ) ) {
+		if ( ( $value instanceof Arr || $value instanceof TypedArray ) && self::isOrdinary( $value ) ) {
 			return $value->items();
 		}
 		$list = self::iterate( $value );
@@ -1072,6 +1075,6 @@ final class Rt {
 
 	/** Like `iterate()`, for loops that do not change the array. */
 	public static function each( mixed $value ): iterable {
-		return $value instanceof Arr && self::isOrdinary( $value ) ? $value->items() : self::iterate( $value );
+		return ( $value instanceof Arr || $value instanceof TypedArray ) && self::isOrdinary( $value ) ? $value->items() : self::iterate( $value );
 	}
 }

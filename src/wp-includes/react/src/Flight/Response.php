@@ -48,15 +48,16 @@ final class Response {
 			if ( false === $colon || $colon + 1 >= $length ) {
 				break;
 			}
-			$id = (int) hexdec( substr( $text, $start, $colon - $start ) );
-			if ( 'T' === $text[ $colon + 1 ] ) {
+			$id  = (int) hexdec( substr( $text, $start, $colon - $start ) );
+			$tag = $text[ $colon + 1 ];
+			if ( 'T' === $tag || Bytes::is_tag( $tag ) ) {
 				$comma = strpos( $text, ',', $colon );
 				$size  = false === $comma ? INF : hexdec( substr( $text, $colon + 2, $comma - $colon - 2 ) );
 				if ( $comma + 1 + $size > $length ) {
 					break;
 				}
 				$start = $comma + 1 + $size;
-				$this->row( $id, 'T', substr( $text, $comma + 1, $size ) );
+				$this->row( $id, $tag, substr( $text, $comma + 1, $size ) );
 				continue;
 			}
 			$end = strpos( $text, "\n", $colon );
@@ -64,9 +65,9 @@ final class Response {
 				break;
 			}
 			$start  = $end + 1;
-			$is_tag = ctype_alpha( $text[ $colon + 1 ] ) && ! ctype_lower( $text[ $colon + 1 ] ) || 'x' === $text[ $colon + 1 ];
+			$is_tag = ctype_upper( $tag ) || 'x' === $tag;
 			$from   = $colon + ( $is_tag ? 2 : 1 );
-			$this->row( $id, $is_tag ? $text[ $colon + 1 ] : '', substr( $text, $from, $end - $from ) );
+			$this->row( $id, $is_tag ? $tag : '', substr( $text, $from, $end - $from ) );
 		}
 		$this->buffer = substr( $text, $start );
 	}
@@ -92,14 +93,6 @@ final class Response {
 		switch ( $tag ) {
 			case '':
 				$chunk->items ? $this->read( $this->next_item( $chunk ), '{"done":false,"value":' . $row . '}' ) : $this->read( $chunk, $row );
-				return;
-
-			case 'T':
-				if ( $chunk->items ) {
-					$this->fulfill( $this->next_item( $chunk ), self::result( $row, false ) );
-				} else {
-					$this->fulfill( $chunk, $row );
-				}
 				return;
 
 			case 'I':
@@ -135,6 +128,16 @@ final class Response {
 				if ( $chunk->items ) {
 					$this->end_items( $chunk, null, $row );
 				}
+				return;
+		}
+		// A long text, or bytes.
+		if ( 'T' === $tag || Bytes::is_tag( $tag ) ) {
+			$value = 'T' === $tag ? $row : Bytes::decode( $tag, $row );
+			if ( $chunk->items ) {
+				$this->fulfill( $this->next_item( $chunk ), self::result( $value, false ) );
+			} else {
+				$this->fulfill( $chunk, $value );
+			}
 		}
 	}
 

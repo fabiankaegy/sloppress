@@ -46,7 +46,13 @@ final class Web {
 	}
 
 	/** @var array<string, class-string<Builtin>> */
-	private const CLASSES = array( 'FormData' => FormDataProto::class );
+	private const CLASSES = array(
+		'Blob'        => BlobProto::class,
+		'File'        => FileProto::class,
+		'FormData'    => FormDataProto::class,
+		'TextDecoder' => TextDecoderProto::class,
+		'TextEncoder' => TextEncoderProto::class,
+	);
 
 	private const NAMES = array( 'URL', 'URLSearchParams', 'atob', 'btoa', 'clearInterval', 'clearTimeout', 'console', 'crypto', 'decodeURI', 'decodeURIComponent', 'encodeURI', 'encodeURIComponent', 'fetch', 'isFinite', 'isNaN', 'parseFloat', 'parseInt', 'performance', 'queueMicrotask', 'setInterval', 'setTimeout', 'structuredClone' );
 
@@ -100,6 +106,16 @@ final class Web {
 							return vsprintf( '%s%s-%s-%s-%s-%s%s%s', str_split( bin2hex( $bytes ), 4 ) );
 						}
 					),
+					'getRandomValues' => new Func(
+						static function ( mixed $self, TypedArray $array ): TypedArray {
+							$size = $array->size();
+							if ( $size > 65536 ) {
+								Rt::fail( 'QuotaExceededError', 'This is more than the 65536 bytes that getRandomValues() returns' );
+							}
+							$array->write( 0, $size ? random_bytes( $size ) : '' );
+							return $array;
+						}
+					),
 				)
 			),
 			'fetch' => $function( Fetch::fetch( ... ) ),
@@ -144,6 +160,16 @@ final class Web {
 		}
 		if ( $value instanceof DateObj ) {
 			return new DateObj( $value->time );
+		}
+		if ( $value instanceof File ) {
+			return $value;
+		}
+		if ( $value instanceof Buffer ) {
+			return $seen[ $value ] = $value->is_detached ? Rt::fail( 'DataCloneError', 'An ArrayBuffer is detached and could not be cloned.' ) : new Buffer( $value->bytes, $value->max );
+		}
+		if ( $value instanceof TypedArray || $value instanceof DataViewObj ) {
+			// Those that share a buffer still do.
+			return $seen[ $value ] = $value->on( self::clone( $value->buffer, $seen ) );
 		}
 		$copy           = $value instanceof Err ? new Err( array(), $value->proto ) : new Obj();
 		$seen[ $value ] = $copy;

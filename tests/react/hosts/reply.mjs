@@ -34,6 +34,8 @@ const cases = {
 	promise: [ Promise.resolve( { later: [ 1 ] } ), object ],
 	refs: [ act, bound, { act } ],
 	sharedPromise: [ promise, promise ],
+	binary: [ Uint8Array.of( 1, 255 ), new Uint8Array( [ 1, 2, 3 ] ).subarray( 1 ), new ArrayBuffer( 2 ), new DataView( Uint8Array.of( 7 ).buffer ), Float64Array.of( 0.1, NaN ), BigInt64Array.of( -5n ), { a: [ Uint8ClampedArray.of( 9 ), Int8Array.of( -1 ), Int16Array.of( -2 ), Uint16Array.of( 3 ), Int32Array.of( -4 ), Uint32Array.of( 5 ), Float32Array.of( 0.5 ), BigUint64Array.of( 6n ) ] }, new Uint8Array() ],
+	blob: [ new Blob( [ 'x' ], { type: 'a/b' } ) ],
 	empty: [],
 	deep: [ [ [ [ [ [ 1 ] ] ] ] ] ],
 };
@@ -58,6 +60,12 @@ async function show( value ) {
 			return `Promise ${ await show( await value ) }`;
 		case value instanceof Date:
 			return `Date ${ value.getTime() }`;
+		case value instanceof ArrayBuffer:
+			return `ArrayBuffer ${ await show( new Uint8Array( value ) ) }`;
+		case value instanceof DataView:
+			return `DataView ${ await show( new Uint8Array( value.buffer, value.byteOffset, value.byteLength ) ) }`;
+		case value instanceof Blob && ! ( value instanceof File ):
+			return `File blob ${ value.type } ${ await value.text() }`; // Forms give it a name.
 		case value instanceof File:
 			return `File ${ value.name } ${ value.type } ${ await value.text() }`;
 		case Array.isArray( value ):
@@ -74,7 +82,7 @@ for ( const [ name, args ] of Object.entries( cases ) ) {
 	const body = await encodeReply( args );
 	const fields = [];
 	for ( const [ key, value ] of typeof body === 'string' ? [ [ '0', body ] ] : body ) {
-		fields.push( [ key, typeof value === 'string' ? value : { content: await value.text(), type: value.type, name: value.name } ] );
+		fields.push( [ key, typeof value === 'string' ? value : { content: Buffer.from( await value.arrayBuffer() ).toString( 'base64' ), type: value.type, name: value.name } ] );
 	}
 	result[ name ] = { fields, expected: await show( args ) };
 }

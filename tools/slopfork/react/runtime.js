@@ -111,6 +111,8 @@ function hydrate( container, payload, { prefix = '', url } = {} ) {
 /** Reads rows that are in the page, or that it still gets. */
 const read = ( start ) => new ReadableStream( { start } );
 const encoder = new TextEncoder();
+/** Rows with typed arrays are an array with Base64, because a page can only have text. */
+const toBytes = ( rows ) => ( typeof rows === 'string' ? encoder.encode( rows ) : Uint8Array.from( atob( rows[ 0 ] ), ( char ) => char.charCodeAt( 0 ) ) );
 
 const pages = new WeakMap();
 
@@ -125,7 +127,7 @@ export async function readPage( page ) {
 		const { islands = {}, url } = JSON.parse( page.getElementById( 'wp-react-data' )?.textContent ?? '{}' );
 		const create = ( { rows, token } ) => {
 			const stream = read( ( controller ) => {
-				controller.enqueue( encoder.encode( rows ) );
+				controller.enqueue( toBytes( rows ) );
 				controller.close();
 			} );
 			return createPayload( stream, token );
@@ -163,7 +165,7 @@ const containerAt = ( comment ) => [ ...apps.keys() ].find( ( container ) => con
 
 if ( window.__wpReactRows ) {
 	const rows = read( ( controller ) => {
-		const push = ( row ) => ( row === 0 ? controller.close() : controller.enqueue( encoder.encode( row ) ) );
+		const push = ( row ) => ( row === 0 ? controller.close() : controller.enqueue( toBytes( row ) ) );
 		window.__wpReactRows.forEach( push );
 		window.__wpReactRows = { push };
 	} );

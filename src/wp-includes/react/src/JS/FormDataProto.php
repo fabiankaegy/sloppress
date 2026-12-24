@@ -28,12 +28,15 @@ final class FormDataProto extends Builtin {
 		return new FormData( array(), Rt::targetPrototype( $target, 'FormData' ) );
 	}
 
-	private static function value( mixed $value ): mixed {
-		return $value instanceof File ? $value : Rt::str( $value );
+	private static function value( mixed $value, mixed $name ): mixed {
+		if ( ! $value instanceof File ) {
+			return Rt::str( $value );
+		}
+		return null === $name && null !== $value->name ? $value : $value->named( null === $name ? 'blob' : Rt::str( $name ) );
 	}
 
-	public static function append( FormData $self, mixed $name = null, mixed $value = null ): void {
-		$self->entries[] = array( Rt::str( $name ), self::value( $value ) );
+	public static function append( FormData $self, mixed $name = null, mixed $value = null, mixed $file_name = null ): void {
+		$self->entries[] = array( Rt::str( $name ), self::value( $value, $file_name ) );
 	}
 
 	public static function delete( FormData $self, mixed $name = null ): void {
@@ -55,19 +58,20 @@ final class FormDataProto extends Builtin {
 	}
 
 	/** Replaces the first entry with this name, and removes the others. */
-	public static function set( FormData $self, mixed $name = null, mixed $value = null ): void {
+	public static function set( FormData $self, mixed $name = null, mixed $value = null, mixed $file_name = null ): void {
 		$name    = Rt::str( $name );
+		$value   = self::value( $value, $file_name );
 		$entries = array();
 		$is_set  = false;
 		foreach ( $self->entries as $entry ) {
 			if ( $entry[0] !== $name ) {
 				$entries[] = $entry;
 			} elseif ( ! $is_set ) {
-				$entries[] = array( $name, self::value( $value ) );
+				$entries[] = array( $name, $value );
 				$is_set    = true;
 			}
 		}
-		$self->entries = $is_set ? $entries : array( ...$entries, array( $name, self::value( $value ) ) );
+		$self->entries = $is_set ? $entries : array( ...$entries, array( $name, $value ) );
 	}
 
 	public static function forEach( FormData $self, mixed $callback = null, mixed $context = null ): void {

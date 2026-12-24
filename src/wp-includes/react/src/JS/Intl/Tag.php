@@ -278,7 +278,7 @@ final class Tag {
 				$key     = $default['language'] . ( isset( $default['script'], $default['region'] ) ? "_{$default['script']}" : '' );
 				if ( isset( $default['region'] ) ) {
 					$defaults[ $key ] = $default['region'];
-				} else {
+				} elseif ( isset( $default['script'] ) ) {
 					$defaults[ $default['language'] . '_' ] = $default['script'];
 				}
 			}
