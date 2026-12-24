@@ -34,6 +34,7 @@ import { orderBy } from '../utils/sorting';
 import { STORE_NAME } from './constants';
 import {
 	canChangeSlotCount,
+	getBlockRefusedBySlot,
 	getPatternRef,
 	getPatternSlot,
 	isBlockAllowedInSlot,
@@ -2080,12 +2081,15 @@ export function canInsertBlocks(
 	const added = clientIds.filter(
 		( id ) => getBlockRootClientId( state, id ) !== rootClientId
 	).length;
-	return clientIds.every( ( id ) =>
-		canInsertBlockType(
-			state,
-			getBlockName( state, id ),
-			rootClientId,
-			added
+	return (
+		! getBlockRefusedBySlot( state, rootClientId, clientIds ) &&
+		clientIds.every( ( id ) =>
+			canInsertBlockType(
+				state,
+				getBlockName( state, id ),
+				rootClientId,
+				added
+			)
 		)
 	);
 }
@@ -2380,20 +2384,27 @@ function getInsertUsage( state: State, id: string ) {
  * @param state        Global State
  * @param blockType    BlockType
  * @param rootClientId Optional root client ID of block list.
+ * @param added        How many blocks the block list would get.
  *
  * @return Whether the given block type is allowed to be shown in the inserter.
  */
 const canIncludeBlockTypeInInserter = (
 	state: State,
 	blockType: BlockType | InserterItem,
-	rootClientId?: string | null
+	rootClientId?: string | null,
+	added?: number
 ) => {
 	// An inserter item has no `supports`, so it passes with the default.
 	if ( ! hasBlockSupport( blockType as BlockType, 'inserter', true ) ) {
 		return false;
 	}
 
-	return canInsertBlockTypeUnmemoized( state, blockType.name, rootClientId );
+	return canInsertBlockTypeUnmemoized(
+		state,
+		blockType.name,
+		rootClientId,
+		added
+	);
 };
 
 /**
@@ -2925,7 +2936,9 @@ export const getBlockTransformItems = createRegistrySelector( ( select ) =>
 					canIncludeBlockTypeInInserter(
 						state,
 						blockType,
-						rootClientId
+						rootClientId,
+						// The new block takes the place of the old one.
+						0
 					)
 				)
 				.map( buildBlockTypeTransformItem );

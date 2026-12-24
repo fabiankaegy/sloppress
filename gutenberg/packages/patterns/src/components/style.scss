@@ -61,8 +61,15 @@
 	min-width: 0;
 }
 
+.patterns-option__state {
+	color: $gray-700;
+	white-space: nowrap;
+}
+
 .patterns-option__remove {
 	align-self: flex-start;
+	// Lines up the text with the fields above it.
+	margin-inline-start: -$grid-unit-15;
 }
 
 .patterns-pattern-slot-item__limits {

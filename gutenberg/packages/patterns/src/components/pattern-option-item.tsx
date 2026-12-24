@@ -2,14 +2,28 @@ import { __experimentalInspectorPopoverHeader as InspectorPopoverHeader } from '
 import {
 	Button as WCButton,
 	Dropdown,
+	DropdownMenu,
+	MenuGroup,
+	MenuItem,
 	__experimentalItem as WCItem,
 } from '@wordpress/components';
 import { useViewportMatch } from '@wordpress/compose';
 import { useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
-import { closeSmall, seen, unseen } from '@wordpress/icons';
-import { InputControl, Stack, SwitchControl, Text } from '@wordpress/ui';
-import { getUniqueSlug, isVisibilityOption } from '../api/pattern-options';
+import { check, moreVertical } from '@wordpress/icons';
+import {
+	Fieldset,
+	InputControl,
+	InputLayout,
+	Stack,
+	SwitchControl,
+	Text,
+} from '@wordpress/ui';
+import {
+	getUniqueSlug,
+	isVisibilityOption,
+	setDefaultChoice,
+} from '../api/pattern-options';
 import type { PatternChoice } from '../api/pattern-options';
 import type {
 	PatternOptionChangeSettings,
@@ -36,6 +50,12 @@ function Choices( { option: { choices }, onChange }: ContentProps ) {
 			settings
 		);
 
+	// The first choice is the default.
+	const makeDefault = ( value: string ) =>
+		onChange( ( current ) => setDefaultChoice( current, value ), {
+			show: value,
+		} );
+
 	const addChoice = () => {
 		const label = newLabel.trim();
 		if ( ! label ) {
@@ -57,106 +77,151 @@ function Choices( { option: { choices }, onChange }: ContentProps ) {
 	};
 
 	return (
-		<>
-			{ choices.map( ( { value, label, hidden }, index ) => (
-				<Stack key={ value } gap="xs" align="end">
-					<InputControl
-						className="patterns-option__choice"
-						label={
-							index
-								? sprintf(
-										/* translators: %d: Number of a choice in a list. */
-										__( 'Choice %d' ),
-										index + 1
+		<Fieldset.Root>
+			<Fieldset.Legend>{ __( 'Choices' ) }</Fieldset.Legend>
+			<Stack direction="column" gap="sm">
+				{ choices.map( ( { value, label, hidden }, index ) => {
+					const shownLabel = label ?? value;
+					const state = [
+						! index && __( 'Default' ),
+						hidden && __( 'Hidden' ),
+					].filter( Boolean );
+					return (
+						<Stack key={ value } gap="xs" align="center">
+							<InputControl
+								className="patterns-option__choice"
+								label={ sprintf(
+									/* translators: %d: Number of a choice in a list. */
+									__( 'Choice %d' ),
+									index + 1
+								) }
+								hideLabelFromVision
+								value={ label ?? '' }
+								placeholder={ value }
+								suffix={
+									state.length > 0 && (
+										<InputLayout.Slot>
+											<Text className="patterns-option__state">
+												{ state.join( ', ' ) }
+											</Text>
+										</InputLayout.Slot>
 									)
-								: __( 'Default choice' )
-						}
-						value={ label ?? '' }
-						placeholder={ value }
-						onValueChange={ ( next ) =>
-							changeChoice(
-								value,
-								{ label: next || undefined },
-								{ isTyping: true }
-							)
-						}
-					/>
-					<WCButton
-						__next40pxDefaultSize
-						icon={ hidden ? unseen : seen }
-						label={
-							hidden
-								? sprintf(
-										/* translators: %s: Label of a choice, for example "Grey". */
-										__( 'Show this block in “%s”' ),
-										label ?? value
+								}
+								onValueChange={ ( next ) =>
+									changeChoice(
+										value,
+										{ label: next || undefined },
+										{ isTyping: true }
 									)
-								: sprintf(
-										/* translators: %s: Label of a choice, for example "Grey". */
-										__( 'Hide this block in “%s”' ),
-										label ?? value
-									)
-						}
-						onClick={ () =>
-							changeChoice(
-								value,
-								{ hidden: ! hidden || undefined },
-								{ isOnlyThisBlock: true }
-							)
-						}
-					/>
-					{ /* An option needs a default, and something else to choose. */ }
-					{ choices.length > 2 && (
+								}
+							/>
+							<DropdownMenu
+								icon={ moreVertical }
+								label={ sprintf(
+									/* translators: %s: Label of a choice, for example "Grey". */
+									__( 'Options for “%s”' ),
+									shownLabel
+								) }
+								toggleProps={ { size: 'compact' } }
+								popoverProps={ { placement: 'bottom-end' } }
+							>
+								{ ( { onClose } ) => (
+									<>
+										<MenuGroup>
+											<MenuItem
+												disabled={ ! index }
+												onClick={ () => {
+													makeDefault( value );
+													onClose();
+												} }
+											>
+												{ __( 'Make default' ) }
+											</MenuItem>
+											<MenuItem
+												role="menuitemcheckbox"
+												isSelected={ !! hidden }
+												icon={ hidden ? check : null }
+												onClick={ () => {
+													changeChoice(
+														value,
+														{
+															hidden:
+																! hidden ||
+																undefined,
+														},
+														{
+															isOnlyThisBlock: true,
+														}
+													);
+													onClose();
+												} }
+											>
+												{ __( 'Hide this block' ) }
+											</MenuItem>
+										</MenuGroup>
+										<MenuGroup>
+											<MenuItem
+												// An option needs a default, and something else to choose.
+												disabled={
+													choices.length < 3 ||
+													! index
+												}
+												onClick={ () => {
+													onChange(
+														( current ) => ( {
+															...current,
+															choices:
+																current.choices.filter(
+																	(
+																		choice
+																	) =>
+																		choice.value !==
+																		value
+																),
+														} ),
+														{ removed: value }
+													);
+													onClose();
+												} }
+											>
+												{ __( 'Remove' ) }
+											</MenuItem>
+										</MenuGroup>
+									</>
+								) }
+							</DropdownMenu>
+						</Stack>
+					);
+				} ) }
+				<form
+					onSubmit={ ( event ) => {
+						event.preventDefault();
+						addChoice();
+					} }
+				>
+					<Stack gap="xs" align="center">
+						<InputControl
+							className="patterns-option__choice"
+							label={ __( 'New choice' ) }
+							hideLabelFromVision
+							placeholder={ __( 'New choice' ) }
+							value={ newLabel }
+							onValueChange={ setNewLabel }
+						/>
 						<WCButton
 							__next40pxDefaultSize
-							icon={ closeSmall }
-							label={ sprintf(
-								/* translators: %s: Label of a choice, for example "Grey". */
-								__( 'Remove “%s”' ),
-								label ?? value
-							) }
-							disabled={ ! index }
+							type="submit"
+							variant="secondary"
+							aria-label={ __( 'Add choice' ) }
 							accessibleWhenDisabled
-							onClick={ () =>
-								onChange(
-									( current ) => ( {
-										...current,
-										choices: current.choices.filter(
-											( choice ) => choice.value !== value
-										),
-									} ),
-									{ removed: value }
-								)
-							}
-						/>
-					) }
-				</Stack>
-			) ) }
-			<form
-				onSubmit={ ( event ) => {
-					event.preventDefault();
-					addChoice();
-				} }
-			>
-				<Stack gap="xs" align="end">
-					<InputControl
-						className="patterns-option__choice"
-						label={ __( 'New choice' ) }
-						value={ newLabel }
-						onValueChange={ setNewLabel }
-					/>
-					<WCButton
-						__next40pxDefaultSize
-						type="submit"
-						variant="secondary"
-						accessibleWhenDisabled
-						disabled={ ! newLabel.trim() }
-					>
-						{ __( 'Add choice' ) }
-					</WCButton>
-				</Stack>
-			</form>
-		</>
+							disabled={ ! newLabel.trim() }
+						>
+							{ __( 'Add' ) }
+						</WCButton>
+					</Stack>
+				</form>
+			</Stack>
+		</Fieldset.Root>
 	);
 }
 

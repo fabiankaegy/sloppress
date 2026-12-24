@@ -1,4 +1,6 @@
+import { getBlockType } from '@wordpress/blocks';
 import type { Block } from '@wordpress/blocks';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import type { BlockAttributes, State } from './types';
 
 const SLOT_TYPES = [ 'free', 'repeat' ];
@@ -150,19 +152,27 @@ export function getPatternRef( patternName: string ) {
 }
 
 /**
- * Returns whether a slot accepts a type of block.
+ * Returns whether a slot accepts a block.
  *
  * @param slot      What the slot accepts.
  * @param blockName Name of the block type.
+ * @param ref       The pattern, if the block is an instance of one. Without it, one pattern
+ *                  that the slot accepts is enough.
  *
- * @return Whether the block type is allowed.
+ * @return Whether the block is allowed.
  */
-export function isBlockAllowedInSlot( slot: PatternSlot, blockName: string ) {
+export function isBlockAllowedInSlot(
+	slot: PatternSlot,
+	blockName: string,
+	ref?: unknown
+) {
 	if ( ! slot.allowedBlocks && ! slot.allowedPatterns ) {
 		return true;
 	}
 	return blockName === 'core/block'
-		? !! slot.allowedPatterns?.length
+		? !! slot.allowedPatterns?.some(
+				( name ) => ref === undefined || getPatternRef( name ) === ref
+			)
 		: !! slot.allowedBlocks?.includes( blockName );
 }
 
@@ -194,4 +204,103 @@ export function canChangeSlotCount(
 	const count =
 		( state.blocks.order.get( rootClientId! )?.length ?? 0 ) + change;
 	return change > 0 ? count <= max : count >= min;
+}
+
+/**
+ * Returns the first of some blocks that a container does not accept because it is a slot.
+ *
+ * @param state        Editor state.
+ * @param rootClientId Client ID of the container.
+ * @param blocks       The blocks, or client IDs of blocks in the editor.
+ *
+ * @return Name of the block type, or `undefined` if the slot accepts all of them.
+ */
+export function getBlockRefusedBySlot(
+	state: State,
+	rootClientId: string | null | undefined,
+	blocks: Array< string | Pick< Block, 'name' | 'attributes' > >
+) {
+	const slot = rootClientId && getPatternSlot( state, rootClientId );
+	if ( ! slot ) {
+		return undefined;
+	}
+	for ( const block of blocks ) {
+		const { name, attributes } =
+			typeof block === 'string'
+				? {
+						name: state.blocks.byClientId.get( block )?.name,
+						attributes: state.blocks.attributes.get( block ) as
+							BlockAttributes | undefined,
+					}
+				: block;
+		if ( name && ! isBlockAllowedInSlot( slot, name, attributes?.ref ) ) {
+			return name;
+		}
+	}
+	return undefined;
+}
+
+/**
+ * Returns why a change to a slot is not possible, for the people who try it.
+ *
+ * @param state        Editor state.
+ * @param rootClientId Client ID of the container.
+ * @param change       How many blocks it gets. A negative number removes blocks.
+ * @param blocks       The new blocks, or client IDs of blocks in the editor.
+ *
+ * @return The message, or `undefined` if the slot is not the reason.
+ */
+export function getSlotMessage(
+	state: State,
+	rootClientId: string | null | undefined,
+	change: number,
+	blocks: Array< string | Pick< Block, 'name' | 'attributes' > > = []
+) {
+	const refused = getBlockRefusedBySlot( state, rootClientId, blocks );
+	if ( ! refused && canChangeSlotCount( state, rootClientId, change ) ) {
+		return undefined;
+	}
+	const { name, slot } = getSlotDefinition(
+		(
+			state.blocks.attributes.get( rootClientId! ) as
+				BlockAttributes | undefined
+		 )?.metadata
+	)!;
+	if ( refused === 'core/block' ) {
+		return sprintf(
+			/* translators: %s: Name of an area in a pattern, for example "Members". */
+			__( '“%s” does not accept this pattern.' ),
+			name
+		);
+	}
+	if ( refused ) {
+		return sprintf(
+			/* translators: 1: Name of an area in a pattern, for example "Members". 2: Name of a block, for example "Image". */
+			__( '“%1$s” does not accept the block “%2$s”.' ),
+			name,
+			getBlockType( refused )?.title ?? refused
+		);
+	}
+	const { min, max } = getSlotLimits( slot );
+	return change > 0
+		? sprintf(
+				/* translators: 1: Name of an area in a pattern. 2: Number of items. */
+				_n(
+					'“%1$s” can have %2$d item at most.',
+					'“%1$s” can have %2$d items at most.',
+					max
+				),
+				name,
+				max
+			)
+		: sprintf(
+				/* translators: 1: Name of an area in a pattern. 2: Number of items. */
+				_n(
+					'“%1$s” needs at least %2$d item.',
+					'“%1$s” needs at least %2$d items.',
+					min
+				),
+				name,
+				min
+			);
 }

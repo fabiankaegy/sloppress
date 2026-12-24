@@ -32,6 +32,7 @@ import {
 	privateRemoveBlocks,
 	editContentOnlySection,
 } from './private-actions';
+import { isBlockedBySlot } from './is-blocked-by-slot';
 import { getSiblingBlockAttributes } from '../utils/sibling-block-attributes';
 import { unlock } from '../lock-unlock';
 import { extendSelectionKey } from './private-keys';
@@ -449,6 +450,16 @@ export const replaceBlocks =
 		clientIds = castArray( clientIds );
 		blocks = castArray( blocks );
 		const rootClientId = select.getBlockRootClientId( clientIds[ 0 ] );
+		if (
+			isBlockedBySlot(
+				{ select, registry },
+				rootClientId,
+				blocks.length - clientIds.length,
+				blocks
+			)
+		) {
+			return;
+		}
 		// Replace is valid if the new blocks can be inserted in the root block.
 		for ( let index = 0; index < blocks.length; index++ ) {
 			const block = blocks[ index ];
@@ -542,7 +553,7 @@ export const moveBlocksToPosition =
 		toRootClientId: string | null = '',
 		index?: number
 	) =>
-	( { select, dispatch }: BlockEditorThunkArgs ) => {
+	( { select, dispatch, registry }: BlockEditorThunkArgs ) => {
 		const canMoveBlocks = select.canMoveBlocks( clientIds );
 
 		// If one of the blocks is locked or the parent is locked, we cannot move any block.
@@ -557,6 +568,11 @@ export const moveBlocksToPosition =
 			// If we're moving to another block, it means we're deleting blocks from
 			// the original block, so we need to check if removing is possible.
 			if ( ! canRemoveBlocks ) {
+				isBlockedBySlot(
+					{ select, registry },
+					fromRootClientId,
+					-clientIds.length
+				);
 				return;
 			}
 
@@ -567,6 +583,12 @@ export const moveBlocksToPosition =
 
 			// If moving to other parent block, the move is possible if we can insert a block of the same type inside the new parent block.
 			if ( ! canInsertBlocks ) {
+				isBlockedBySlot(
+					{ select, registry },
+					toRootClientId,
+					clientIds.length,
+					clientIds
+				);
 				return;
 			}
 		}
@@ -762,6 +784,17 @@ export const insertBlocks =
 		}
 
 		blocks = castArray( blocks );
+		// All of them, or none. Leaving some out would lose content.
+		if (
+			isBlockedBySlot(
+				{ select, registry },
+				rootClientId,
+				blocks.length,
+				blocks
+			)
+		) {
+			return;
+		}
 		const allowedBlocks: Block[] = [];
 		for ( const block of blocks ) {
 			const isValid = select.canInsertBlockType(
@@ -772,15 +805,7 @@ export const insertBlocks =
 				allowedBlocks.push( block );
 			}
 		}
-		if (
-			allowedBlocks.length &&
-			// A slot has to have room for all of them. Leaving some out would lose content.
-			select.canInsertBlockType(
-				allowedBlocks[ 0 ].name,
-				rootClientId,
-				allowedBlocks.length
-			)
-		) {
+		if ( allowedBlocks.length ) {
 			const blocksWithTemplates =
 				applyBlockTypeTemplates( allowedBlocks );
 			registry.batch( () => {
@@ -1291,7 +1316,8 @@ export const __unstableSplitSelection =
 					( tailType as BlockTypeWithEditableRoot | undefined )?.[
 						editableRootKey
 					] && findRichTextAttributeKey( tailType! );
-				if ( tailKey ) {
+				// A slot can have no room for another block.
+				if ( tailKey && select.getBlockName( tail.clientId ) ) {
 					dispatch.selectionChange(
 						tail.clientId,
 						tailKey as string,
@@ -1385,7 +1411,7 @@ export const __unstableSplitSelection =
 				output.length - 1,
 				0
 			);
-			if ( selection ) {
+			if ( selection && select.getBlockName( selection.clientId! ) ) {
 				dispatch.selectionChange(
 					selection.clientId!,
 					selection.attributeKey,
@@ -2028,7 +2054,7 @@ export function setBlockMovingClientId() {
  */
 export const duplicateBlocks =
 	( clientIds: string[], updateSelection: boolean = true ) =>
-	( { select, dispatch }: BlockEditorThunkArgs ) => {
+	( { select, dispatch, registry }: BlockEditorThunkArgs ) => {
 		if ( ! clientIds || ! clientIds.length ) {
 			return;
 		}
@@ -2051,7 +2077,13 @@ export const duplicateBlocks =
 		}
 
 		const rootClientId = select.getBlockRootClientId( clientIds[ 0 ] );
-		if ( ! select.canChangeSlotCount( rootClientId, clientIds.length ) ) {
+		if (
+			isBlockedBySlot(
+				{ select, registry },
+				rootClientId,
+				clientIds.length
+			)
+		) {
 			return;
 		}
 		const clientIdsArray = castArray( clientIds );

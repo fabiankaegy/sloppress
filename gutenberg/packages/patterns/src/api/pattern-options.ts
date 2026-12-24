@@ -348,6 +348,28 @@ export function getUniqueSlug(
 }
 
 /**
+ * Makes a choice the default, which is the first one. The others keep their order.
+ *
+ * @param option Definition of the option.
+ * @param value  The choice.
+ *
+ * @return The new definition.
+ */
+export function setDefaultChoice(
+	option: PatternOptionDefinition,
+	value: string
+): PatternOptionDefinition {
+	const isDefault = ( choice: { value: string } ) => choice.value === value;
+	return {
+		...option,
+		choices: [
+			...option.choices.filter( isDefault ),
+			...option.choices.filter( ( choice ) => ! isDefault( choice ) ),
+		],
+	};
+}
+
+/**
  * Whether an option only shows or hides a block. Instances get a switch for it.
  * @param root0
  * @param root0.choices

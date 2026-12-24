@@ -42,8 +42,9 @@ interface OptionControlProps {
 	onChange: ( value: string ) => void;
 }
 
-// More choices than this do not fit next to each other in the sidebar.
+// Segments are equally wide, and the sidebar has room for about this many characters.
 const MAX_SEGMENTS = 3;
+const MAX_CHARACTERS = 30;
 
 function OptionControl( { option, value, onChange }: OptionControlProps ) {
 	const { label, choices, isColor } = option;
@@ -80,7 +81,15 @@ function OptionControl( { option, value, onChange }: OptionControlProps ) {
 	if ( colors.length && colors.every( ( { color } ) => color ) ) {
 		return (
 			<Fieldset.Root>
-				<Fieldset.Legend>{ label }</Fieldset.Legend>
+				<Fieldset.Legend>
+					{ sprintf(
+						/* translators: 1: Label of an option, for example "Background". 2: Name of the selected color. */
+						__( '%1$s: %2$s' ),
+						label,
+						choices.find( ( choice ) => choice.value === value )
+							?.label ?? value
+					) }
+				</Fieldset.Legend>
 				<ColorPalette
 					aria-label={ label }
 					colors={ colors as Array< { name: string } & Color > }
@@ -95,7 +104,13 @@ function OptionControl( { option, value, onChange }: OptionControlProps ) {
 		);
 	}
 
-	if ( choices.length <= MAX_SEGMENTS ) {
+	const longest = Math.max(
+		...choices.map( ( choice ) => choice.label.length )
+	);
+	if (
+		choices.length <= MAX_SEGMENTS &&
+		choices.length * longest <= MAX_CHARACTERS
+	) {
 		return (
 			<ToggleGroupControl
 				isBlock

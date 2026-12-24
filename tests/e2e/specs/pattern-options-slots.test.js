@@ -65,6 +65,7 @@ test.describe( 'Options and slots of synced patterns', () => {
 		admin,
 		editor,
 		page,
+		pageUtils,
 		postFactory,
 	} ) => {
 		const { id: postId, link } = await postFactory.create( {
@@ -94,6 +95,26 @@ test.describe( 'Options and slots of synced patterns', () => {
 		await expect(
 			editor.canvas.getByRole( 'button', { name: `Add Card ${ id }` } )
 		).toBeHidden();
+		await expect( editor.canvas.getByText( 'Maximum of 2 items' ) ).toBeVisible();
+
+		// The slot only accepts cards, so a paragraph does not replace this one.
+		await editor.selectBlocks(
+			editor.canvas
+				.getByRole( 'document', { name: 'Block: Pattern' } )
+				.last()
+		);
+		pageUtils.setClipboardData( {
+			html: '<!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph -->',
+		} );
+		await pageUtils.pressKeys( 'primary+v' );
+		await expect(
+			page
+				.getByRole( 'button', { name: 'Dismiss this notice' } )
+				.filter( {
+					hasText: '“Cards” does not accept the block “Paragraph”.',
+				} )
+		).toBeVisible();
+		await expect( titles ).toHaveCount( 2 );
 
 		await titles.nth( 1 ).click();
 		await page.keyboard.press( 'ControlOrMeta+a' );
@@ -249,8 +270,11 @@ test.describe( 'Options and slots of synced patterns', () => {
 		await expect(
 			page
 				.getByRole( 'toolbar', { name: 'Block tools' } )
-				.getByRole( 'button', { name: 'Tone' } )
+				.getByRole( 'button', { name: 'Design a choice' } )
 		).toHaveText( 'Tone: Dark' );
+		await expect(
+			settings.getByText( 'You are designing “Dark”' )
+		).toBeVisible();
 		await settings.getByRole( 'button', { name: 'Advanced' } ).click();
 		await settings
 			.getByRole( 'textbox', { name: 'Additional CSS class' } )
@@ -323,6 +347,7 @@ test.describe( 'Options and slots of synced patterns', () => {
 		admin,
 		editor,
 		page,
+		pageUtils,
 		postFactory,
 	} ) => {
 		const { id: postId } = await postFactory.create( {
@@ -352,11 +377,12 @@ test.describe( 'Options and slots of synced patterns', () => {
 		const maximum = settings.getByRole( 'spinbutton', { name: 'Maximum' } );
 		await maximum.fill( '3' );
 		await minimum.fill( '4' );
-		await expect(
-			settings.getByText( 'This is more than the maximum.' )
-		).toBeVisible();
 		await maximum.focus();
-		await expect( minimum ).toHaveValue( '' );
+		await expect(
+			settings.getByText( 'More than the maximum.' )
+		).toBeVisible();
+		await expect( minimum ).toHaveValue( '4' );
+		expect( await editor.getEditedPostContent() ).not.toContain( '"min"' );
 		await minimum.fill( '2' );
 		await maximum.focus();
 		await expect
@@ -387,22 +413,62 @@ test.describe( 'Options and slots of synced patterns', () => {
 		await expect( items ).toHaveCount( 3 );
 		await expect( add ).toBeHidden();
 
-		const removeLast = async () => {
+		// Pasting over all items replaces them, although there is no room for more.
+		const replaced = await items.last().getAttribute( 'data-block' );
+		await items.last().click();
+		// The text first, then all items.
+		await pageUtils.pressKeys( 'primary+a', { times: 2 } );
+		await pageUtils.pressKeys( 'primary+c' );
+		await pageUtils.pressKeys( 'primary+v' );
+		await expect(
+			editor.canvas.locator( `[data-block="${ replaced }"]` )
+		).toHaveCount( 0 );
+		await expect( items ).toHaveCount( 3 );
+
+		// Enter would add another item. The text stays, and so does the caret.
+		const notices = page.getByRole( 'button', {
+			name: 'Dismiss this notice',
+		} );
+		await items.last().click();
+		await page.keyboard.press( 'End' );
+		await page.keyboard.press( 'Enter' );
+		await expect(
+			notices.filter( { hasText: '“Content” can have 3 items at most.' } )
+		).toBeVisible();
+		await page.keyboard.type( '!' );
+		await expect( items ).toHaveText( [
+			'Default text',
+			'Default text',
+			'Default text!',
+		] );
+
+		const openMenuOfLast = async () => {
 			await editor.selectBlocks( items.last() );
 			await editor.clickBlockToolbarButton( 'Options' );
 		};
-		await removeLast();
-		await expect(
-			page.getByRole( 'menuitem', { name: 'Duplicate' } )
-		).toBeHidden();
-		await page.getByRole( 'menuitem', { name: 'Delete' } ).click();
+		const duplicate = page.getByRole( 'menuitem', { name: 'Duplicate' } );
+		const remove = page.getByRole( 'menuitem', { name: 'Delete' } );
+		await openMenuOfLast();
+		await expect( duplicate ).toBeDisabled();
+		await expect( duplicate ).toContainText(
+			'“Content” can have 3 items at most.'
+		);
+		await remove.click();
 		await expect( items ).toHaveCount( 2 );
-		await removeLast();
+		await openMenuOfLast();
+		await expect( duplicate ).toBeEnabled();
+		await expect( remove ).toBeDisabled();
+		await expect( remove ).toContainText(
+			'“Content” needs at least 2 items.'
+		);
+		await page.keyboard.press( 'Escape' );
+
+		// Shortcuts do not go through the menu, so a notice says why nothing happens.
+		await editor.selectBlocks( items.last() );
+		await pageUtils.pressKeys( 'access+z' );
 		await expect(
-			page.getByRole( 'menuitem', { name: 'Duplicate' } )
+			notices.filter( { hasText: '“Content” needs at least 2 items.' } )
 		).toBeVisible();
-		await expect(
-			page.getByRole( 'menuitem', { name: 'Delete' } )
-		).toBeHidden();
+		await expect( items ).toHaveCount( 2 );
 	} );
 } );
