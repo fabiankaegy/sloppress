@@ -111,11 +111,25 @@ const getPath = ( url: string ) => {
 	return pathname + search;
 };
 
+/** Checks whether a script has filled cells of the list. */
+const hasFilledCells = () =>
+	getPageData()!.pluginHtml.some(
+		( [ element, html ] ) => element.innerHTML !== html
+	);
+
+/** From here on, the app changes the cells itself. Only what is different before that is from a script. */
+function settleCells() {
+	if ( ! hasFilledCells() ) {
+		getPageData()!.pluginHtml = [];
+	}
+}
+
 /**
  * Lets all screens load again before they show, because something changed. Call
  * it after a server function.
  */
 export function invalidateScreens() {
+	settleCells();
 	changeTime = Date.now();
 	requests.clear();
 	// The server function has already sent a new version of this one.
@@ -198,11 +212,7 @@ function needsPageLoad( path: string ): boolean {
 		return true;
 	}
 	// Such a script only does that when the page loads, so other rows need that too.
-	if (
-		page.pluginHtml.some(
-			( [ element, html ] ) => element.innerHTML !== html
-		)
-	) {
+	if ( hasFilledCells() ) {
 		rememberPageScreen( currentPath, 'it fills the cells of a column' );
 		return true;
 	}
@@ -880,6 +890,7 @@ function showCurrentScreen( path: string, parts: Record< string, string > ) {
 		screen === update || ( screen.kind === 'list' && isSameScreen( path ) );
 	const isCompletion = screen === completion;
 	const isNewPath = path !== currentPath;
+	settleCells();
 	onShown?.();
 	currentScreen = screen;
 	currentPath = path;
@@ -957,6 +968,7 @@ export function useAdminNavigation(
 		) =>
 			new Promise< boolean >( ( resolve ) => {
 				const opened = openedScreens;
+				settleCells();
 				startLoading( async () => {
 					try {
 						await run( ( href, init, showUndo ) =>
