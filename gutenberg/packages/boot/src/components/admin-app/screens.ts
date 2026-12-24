@@ -186,6 +186,8 @@ function getAssets( screen: Screen ) {
 		return Promise.resolve( true );
 	}
 	placeContent( screen );
+	// Some scripts read these when they start, such as `pagenow`.
+	Object.assign( window, screen.globals );
 	rememberScripts( screen, getFile( screen.name ) );
 	return addAssets( screen.document, screen.content, isReusable( screen ) );
 }

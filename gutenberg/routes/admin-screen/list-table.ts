@@ -253,9 +253,8 @@ export function parseListTable( content: HTMLElement ): ListTable | undefined {
 	const totalItems = parseNumber(
 		content.querySelector( '.tablenav-pages .displaying-num' )
 	);
-	const perPage = document.querySelector< HTMLInputElement >(
-		'#screen-meta .screen-per-page'
-	);
+	const perPage =
+		document.querySelector< HTMLInputElement >( '.screen-per-page' );
 	return {
 		element,
 		columns: columns.filter( ( { id } ) => id !== 'cb' ),

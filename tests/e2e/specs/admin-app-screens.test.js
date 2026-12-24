@@ -497,6 +497,50 @@ test.describe( 'Screens in the admin app', () => {
 		await expectSamePage();
 	} );
 
+	test( 'keeps the widgets of the dashboard as the user puts them', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( 'edit.php' );
+		await expect( heading( page, 'Posts' ) ).toBeVisible();
+		const expectSamePage = await markPage( page );
+		await page.locator( '#menu-dashboard > a' ).click();
+		await expect( heading( page, 'Dashboard' ) ).toBeVisible();
+
+		const app = getApp( page );
+		const glance = app.locator( '#dashboard_right_now' );
+		const toggle = async () => {
+			const response = page.waitForResponse( /admin-ajax\.php/ );
+			await glance.hover();
+			await glance
+				.getByRole( 'button', { name: 'Show or hide panel' } )
+				.click();
+			await response;
+		};
+		await expect( glance.locator( '.inside' ) ).toBeVisible();
+		await toggle();
+		await expect( glance.locator( '.inside' ) ).toBeHidden();
+
+		await app
+			.getByRole( 'button', { name: 'Options', exact: true } )
+			.click();
+		await page.getByRole( 'menuitem', { name: 'Screen options' } ).click();
+		const option = page.getByRole( 'dialog' ).getByLabel( 'Activity' );
+		await option.uncheck();
+		await expect( app.locator( '#dashboard_activity' ) ).toBeHidden();
+		await option.check();
+		await expect( app.locator( '#dashboard_activity' ) ).toBeVisible();
+		await page.keyboard.press( 'Escape' );
+		await expectSamePage();
+
+		// The URL without a file is the dashboard as well.
+		await page.goto( '/wp-admin/' );
+		await expect( heading( page, 'Dashboard' ) ).toBeVisible();
+		await expect( glance.locator( '.inside' ) ).toBeHidden();
+		await toggle();
+		await expect( glance.locator( '.inside' ) ).toBeVisible();
+	} );
+
 	test( 'remembers the choice of the classic screen', async ( {
 		admin,
 		page,
