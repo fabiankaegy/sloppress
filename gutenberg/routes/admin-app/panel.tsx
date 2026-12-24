@@ -34,6 +34,7 @@ const isHidden = ( element: Element | null ) =>
  * @param props.width      How wide it is.
  * @param props.hasPadding Whether there is room around the content.
  * @param props.isOpen     Whether to show it when there is no room for all panels.
+ * @param props.isEmpty    Whether there is only a hint, such as how to select something. Without room for two panels, it does not show.
  * @param props.canClose   Whether it only shows while it is open, also when there is room.
  * @param props.onClose    Called when the user goes back, or closes it.
  * @param props.panelProps Properties for the element of the panel, such as events.
@@ -48,6 +49,7 @@ export function AdminPanel( {
 	width = 'fill',
 	hasPadding = false,
 	isOpen,
+	isEmpty = false,
 	canClose = false,
 	onClose,
 	panelProps,
@@ -61,6 +63,7 @@ export function AdminPanel( {
 	width?: PanelWidth;
 	hasPadding?: boolean;
 	isOpen: boolean;
+	isEmpty?: boolean;
 	canClose?: boolean;
 	onClose: () => void;
 	panelProps?: Omit< ComponentProps< 'div' >, 'className' >;
@@ -71,24 +74,32 @@ export function AdminPanel( {
 	const openerRef = useRef< Element >( null );
 
 	// The focus only moves when what had it is not there anymore.
-	const wasOpenRef = useRef( isOpen );
+	const lastRef = useRef( { isOpen, isEmpty } );
 	useLayoutEffect( () => {
-		if ( wasOpenRef.current === isOpen ) {
+		const last = lastRef.current;
+		if ( last.isOpen === isOpen && last.isEmpty === isEmpty ) {
 			return;
 		}
-		wasOpenRef.current = isOpen;
+		lastRef.current = { isOpen, isEmpty };
 		const { activeElement } = document;
-		if ( isOpen ) {
+		if (
+			isOpen &&
+			activeElement !== document.body &&
+			! ref.current?.contains( activeElement )
+		) {
 			openerRef.current = activeElement;
 		}
 		// One that closes with an animation is still there for a moment.
 		const isLeaving =
 			! isOpen && canClose && ref.current?.contains( activeElement );
 		if ( isLeaving || isHidden( activeElement ) ) {
-			const next = isOpen ? ref.current : openerRef.current;
+			const next =
+				isOpen && ! isHidden( ref.current )
+					? ref.current
+					: openerRef.current;
 			( next as HTMLElement | null )?.focus();
 		}
-	}, [ isOpen, canClose ] );
+	}, [ isOpen, isEmpty, canClose ] );
 
 	return (
 		// eslint-disable-next-line jsx-a11y/no-static-element-interactions -- For the Escape key of what is in it.
@@ -108,6 +119,7 @@ export function AdminPanel( {
 			className={ [
 				`admin-app__panel is-${ width }`,
 				isOpen && 'is-open',
+				isEmpty && 'is-empty',
 				canClose && 'can-close',
 				! hasHeader && 'has-no-header',
 			]

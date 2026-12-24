@@ -5,17 +5,21 @@ import { refresh } from '@wordpress/react-server';
 /* eslint-disable camelcase, @eslint-community/eslint-comments/disable-enable-pair */
 import {
 	wp_admin_app_create_post_form,
+	wp_admin_app_find_pages,
 	wp_admin_app_get_field_elements,
+	wp_admin_app_get_homepage_settings,
 	wp_admin_app_get_post_list_form,
 	wp_admin_app_get_quick_edit,
 	wp_admin_app_run_post_action,
+	wp_admin_app_save_homepage_settings,
 	wp_admin_app_save_post_form,
 	wp_admin_app_save_post_list_view,
 	wp_admin_app_save_quick_edit,
 } from 'wordpress';
+import { HomepageSettings } from './homepage-settings';
 import { PostPane } from './post-pane';
 import { QuickEdit } from './quick-edit';
-import type { PostDetail, ViewOverrides } from './types';
+import type { ChosenPage, PostDetail, ViewOverrides } from './types';
 
 /*
  * Each PHP function checks the nonce and what the user can do.
@@ -109,6 +113,30 @@ export async function savePost(
 	changes: Record< string, unknown >
 ) {
 	const result = wp_admin_app_save_post_form( postType, nonce, id, changes );
+	refresh();
+	return result;
+}
+
+export async function openHomepageSettings( nonce: string ) {
+	return (
+		<HomepageSettings { ...wp_admin_app_get_homepage_settings( nonce ) } />
+	);
+}
+
+export async function findPages( nonce: string, search: string ) {
+	return wp_admin_app_find_pages( nonce, search );
+}
+
+export async function saveHomepageSettings(
+	nonce: string,
+	homepage: ChosenPage | null,
+	posts: ChosenPage | null
+) {
+	const result = wp_admin_app_save_homepage_settings(
+		nonce,
+		homepage,
+		posts
+	);
 	refresh();
 	return result;
 }

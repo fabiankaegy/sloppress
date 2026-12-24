@@ -347,8 +347,14 @@ function wp_admin_app_post_list_url( $post_type, $args = array() ) {
  * @return array The data.
  */
 function wp_admin_app_get_screen() {
+	// JavaScript keeps it in the cookie for the settings of the user, see `divider.tsx`.
+	$setting = 'list_width_' . get_current_screen()?->id;
 	return array(
 		'colorScheme'       => get_user_option( 'admin_color' ),
+		'listWidth'         => array(
+			'name'  => $setting,
+			'value' => max( 0, min( 800, (int) get_user_setting( $setting, 0 ) ) ),
+		),
 		'hasScreenSettings' => has_filter( 'screen_settings' ),
 		'hasHelp'           => (bool) get_current_screen()?->get_help_tabs(),
 	);
@@ -588,6 +594,13 @@ function wp_admin_app_get_post_actions( $post_type, $table ) {
 			);
 		}
 	}
+	if ( 'page' === $post_type ) {
+		$actions[] = array(
+			'id'           => 'homepage-settings',
+			'label'        => __( 'Homepage settings…' ),
+			'supportsBulk' => false,
+		);
+	}
 	foreach ( $actions as &$action ) {
 		$action['supportsBulk'] = $action['supportsBulk'] && ! in_array( $action['id'], $removed, true );
 	}
@@ -724,34 +737,52 @@ function wp_admin_app_get_posts( $post_type, $view, $is_relevance ) {
 	$set_per_page = static function () use ( $per_page ) {
 		return $per_page;
 	};
-	$set_query    = static function ( $vars ) use ( $post_type, $view, $is_relevance, $is_tree ) {
+	$set_query    = static function ( $vars ) use ( $post_type, $view, $is_relevance, $is_tree, $per_page ) {
 		$vars = wp_admin_app_get_view_query( $post_type, $view, $is_relevance ) + $vars;
-		if ( $is_tree ) {
-			$vars['fields']                 = 'id=>parent';
-			$vars['posts_per_page']         = -1;
-			$vars['posts_per_archive_page'] = -1;
+		if ( $is_tree || 'id=>parent' === ( $vars['fields'] ?? '' ) ) {
+			// WordPress asks for a tree whenever the URL has no order, also when the view has none.
+			$vars['fields']                 = $is_tree ? 'id=>parent' : '';
+			$vars['posts_per_page']         = $is_tree ? -1 : $per_page;
+			$vars['posts_per_archive_page'] = $vars['posts_per_page'];
 		}
 		return $vars;
 	};
 	add_filter( "edit_{$post_type}_per_page", $set_per_page, PHP_INT_MIN );
 	add_filter( 'request', $set_query, PHP_INT_MIN );
+	$has_site_pages = wp_admin_app_has_site_pages( $post_type, $view );
+	if ( $has_site_pages ) {
+		add_filter( 'posts_orderby', 'wp_admin_app_order_site_pages', PHP_INT_MAX, 2 );
+	}
 	// The screen has its headers. The answer to a server function has another content type.
 	add_filter( 'wp_headers', '__return_empty_array', PHP_INT_MAX );
 	$table->prepare_items();
 	remove_filter( 'wp_headers', '__return_empty_array', PHP_INT_MAX );
 	remove_filter( "edit_{$post_type}_per_page", $set_per_page, PHP_INT_MIN );
 	remove_filter( 'request', $set_query, PHP_INT_MIN );
+	remove_filter( 'posts_orderby', 'wp_admin_app_order_site_pages', PHP_INT_MAX );
 
 	$levels = array();
 	if ( $is_tree ) {
+		if ( $has_site_pages ) {
+			// They come first, also when they are below another page.
+			$site_pages = wp_admin_app_get_site_pages();
+			foreach ( $wp_query->posts as $post ) {
+				$post->post_parent = in_array( (int) $post->ID, $site_pages, true ) ? 0 : $post->post_parent;
+			}
+		}
 		$levels = array_slice( wp_admin_app_get_post_levels( $wp_query->posts ), ( $table->get_pagenum() - 1 ) * $table->get_pagination_arg( 'per_page' ), $table->get_pagination_arg( 'per_page' ), true );
 		_prime_post_caches( array_keys( $levels ) );
 		$wp_query->posts      = array_map( 'get_post', array_keys( $levels ) );
 		$wp_query->post_count = count( $wp_query->posts );
 	}
 
+	$rows = wp_admin_app_get_post_rows( $wp_query->posts, $table, $view, $levels );
+	if ( $has_site_pages && 1 === $table->get_pagenum() && ! wp_admin_app_get_site_pages()['homepage'] ) {
+		array_unshift( $rows, wp_admin_app_get_latest_posts_row() );
+	}
+
 	return array(
-		'items'      => wp_admin_app_get_post_rows( $wp_query->posts, $table, $view, $levels ),
+		'items'      => $rows,
 		'totalItems' => (int) $table->get_pagination_arg( 'total_items' ),
 		'totalPages' => (int) $table->get_pagination_arg( 'total_pages' ),
 	);
@@ -885,7 +916,7 @@ function wp_admin_app_get_post_rows( $posts, $table, $view, $levels ) {
 			'cells'       => $plugin_rows[ $post->ID ]['cells'] ?? array(),
 			'rowActions'  => $plugin_rows[ $post->ID ]['actions'] ?? array(),
 			'record'      => $records[ $post->ID ] ?? null,
-		);
+		) + wp_admin_app_get_site_page_props( $post );
 
 		foreach ( $shown as $field ) {
 			$row['values'][ $field ] = match ( $field ) {
@@ -983,13 +1014,19 @@ function wp_admin_app_get_meta_texts( $ids, $post_type, $shown ) {
 
 /**
  * Returns the states of a post that its status does not tell, such as "Sticky" or
- * "Front Page", and those of plugins.
+ * "Homepage", and those of plugins.
  *
  * @param WP_Post $post The post.
  * @return string[] The states.
  */
 function wp_admin_app_get_post_states( $post ) {
 	$states = array_diff_key( get_post_states( $post ), array_flip( array( 'private', 'draft', 'pending', 'scheduled', $post->post_status ) ) );
+	if ( isset( $states['page_on_front'] ) ) {
+		$states['page_on_front'] = __( 'Homepage' );
+	}
+	if ( isset( $states['page_for_posts'] ) ) {
+		$states['page_for_posts'] = __( 'Posts page' );
+	}
 	return array_values( array_filter( array_map( 'wp_strip_all_tags', $states ) ) );
 }
 
@@ -1047,11 +1084,13 @@ function wp_admin_app_get_available_post_actions( $post, $revisions = 0 ) {
 	if ( $can_delete ) {
 		$actions[] = EMPTY_TRASH_DAYS ? 'move-to-trash' : 'permanently-delete';
 	}
-	if ( 'page' === $post->post_type && 'publish' === $post->post_status && current_user_can( 'manage_options' )
-		&& ! in_array( $post->ID, array( (int) get_option( 'page_on_front' ), (int) get_option( 'page_for_posts' ) ), true )
-	) {
-		$actions[] = 'set-as-homepage';
-		$actions[] = 'set-as-posts-page';
+	if ( 'page' === $post->post_type && current_user_can( 'manage_options' ) ) {
+		if ( in_array( $post->ID, wp_admin_app_get_site_pages(), true ) ) {
+			$actions[] = 'homepage-settings';
+		} elseif ( 'publish' === $post->post_status ) {
+			$actions[] = 'set-as-homepage';
+			$actions[] = 'set-as-posts-page';
+		}
 	}
 	return $actions;
 }

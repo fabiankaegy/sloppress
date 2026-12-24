@@ -12,7 +12,7 @@ const DELAY = 150;
  *
  * @param props
  * @param props.postType The post type.
- * @param props.postId   The ID of the post.
+ * @param props.postId   The ID of the post, or 0 for a homepage that is not a post.
  * @param props.editUrl  The address of the editor. Without it, a click does nothing.
  * @param props.onOpen   Opens the editor.
  */
@@ -50,9 +50,12 @@ export function PreviewCanvas( {
 		const timer = setTimeout(
 			() => {
 				const query = new URLSearchParams( {
-					[ postType === 'page' ? 'page_id' : 'p' ]: String( postId ),
-					post_type: postType,
-					preview: 'true',
+					...( postId && {
+						[ postType === 'page' ? 'page_id' : 'p' ]:
+							String( postId ),
+						post_type: postType,
+						preview: 'true',
+					} ),
 					wp_site_preview: '1',
 				} );
 				// The address of the frame would be a step in the history.

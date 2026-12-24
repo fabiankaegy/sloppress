@@ -11,7 +11,7 @@ import {
 } from '@wordpress/routes-admin-app';
 import { getActionChange, getEdit } from './post-changes';
 import type { Changes, QuickEditProblem } from './quick-edit-context';
-import type { Item, Screen, ServerFunctions } from './types';
+import type { ChosenPage, Item, Screen, ServerFunctions } from './types';
 
 /**
  * Returns the functions that change posts. The list shows each change until the server has made
@@ -106,6 +106,48 @@ export function usePostChanges( {
 					};
 				} );
 			},
+
+			/**
+			 * Saves what visitors see first.
+			 *
+			 * @param homepage The homepage, or null for the latest posts.
+			 * @param posts    The page with the latest posts, or null for none.
+			 * @return What is wrong, or undefined when it is saved.
+			 */
+			saveHomepage: (
+				homepage: ChosenPage | null,
+				posts: ChosenPage | null
+			) =>
+				new Promise< string | undefined >( ( resolve ) =>
+					change( async () => {
+						try {
+							const { errors } = await inOrder( () =>
+								callServer( () =>
+									serverFunctions.saveHomepageSettings(
+										nonce,
+										homepage,
+										posts
+									)
+								)
+							);
+							resolve( errors.join( ' ' ) || undefined );
+							return errors.length
+								? undefined
+								: __( 'Homepage updated.' );
+						} catch ( error ) {
+							// eslint-disable-next-line no-console
+							console.error( error );
+							resolve(
+								error instanceof RequestError
+									? error.message
+									: __(
+											'The homepage could not be changed. Reload the page and try again.'
+										)
+							);
+							return undefined;
+						}
+					} )
+				),
 
 			/**
 			 * Saves what someone changed in quick edit.

@@ -22,7 +22,7 @@ test.describe( 'Selecting in the lists of the admin app', () => {
 		admin,
 		page,
 	} ) => {
-		await admin.visitAdminPage( 'edit.php' );
+		await admin.visitAdminPage( 'edit.php', 'posts_list=app' );
 		const url = page.url();
 		const list = page.locator( '#wp-admin-app' );
 		const row = ( title ) =>

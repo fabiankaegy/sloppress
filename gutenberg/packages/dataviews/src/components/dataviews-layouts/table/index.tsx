@@ -44,6 +44,7 @@ import { useScrollState } from './use-scroll-state';
 import useBulkActionsFocus from '../utils/use-bulk-actions-focus';
 import getDataByGroup from '../utils/get-data-by-group';
 import getTableColumns from '../utils/get-table-columns';
+import useItemMenu from '../utils/use-item-menu';
 import useLeaveSelection from '../utils/use-leave-selection';
 import useSelectionProps from '../utils/use-selection-props';
 import type { ItemSelectionHandler } from '../utils/use-selection-props';
@@ -92,6 +93,7 @@ interface TableRowProps< Item > {
 	onChangeSelection: SetSelection;
 	onMouseDown: ItemSelectionHandler;
 	onClickCapture: ItemSelectionHandler;
+	onContextMenu: ItemSelectionHandler;
 	isItemClickable: ( item: Item ) => boolean;
 	onClickItem?: ( item: Item ) => void;
 	renderItemLink?: (
@@ -155,6 +157,7 @@ function UnmemoizedTableRow< Item >( {
 	onChangeSelection,
 	onMouseDown,
 	onClickCapture,
+	onContextMenu,
 	posinset,
 	setsize,
 }: TableRowProps< Item > ) {
@@ -175,6 +178,7 @@ function UnmemoizedTableRow< Item >( {
 			aria-posinset={ posinset }
 			role={ isInfiniteScroll ? 'article' : undefined }
 			onClickCapture={ ( event ) => onClickCapture( id, event ) }
+			onContextMenu={ ( event ) => onContextMenu( id, event ) }
 			onMouseDown={ ( event ) => {
 				// Firefox has a unique feature where ctrl/cmd + click selects a
 				// table cell. This interferes with the bulk selection behavior,
@@ -313,6 +317,12 @@ function ViewTable< Item >( {
 		onChangeSelection,
 		selectionMode: 'multi',
 		shouldSelectOnClick: false,
+	} );
+	const [ onItemContextMenu, itemMenu ] = useItemMenu( {
+		data,
+		getItemId,
+		actions,
+		selection,
 	} );
 	const selectedIds = useMemo( () => new Set( selection ), [ selection ] );
 	const viewFields = view.fields;
@@ -524,6 +534,7 @@ function ViewTable< Item >( {
 					/>
 				</div>
 			) }
+			{ itemMenu }
 			{ /* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape leaves the selection from everywhere in the table. */ }
 			<table
 				className={ clsx( 'dataviews-view-table', className, {
@@ -776,6 +787,7 @@ function ViewTable< Item >( {
 											onClickCapture={
 												onItemClickCapture
 											}
+											onContextMenu={ onItemContextMenu }
 											onClickItem={ onClickItem }
 											renderItemLink={ renderItemLink }
 											isItemClickable={ isItemClickable }
@@ -825,6 +837,7 @@ function ViewTable< Item >( {
 										onChangeSelection={ onChangeSelection }
 										onMouseDown={ onItemMouseDown }
 										onClickCapture={ onItemClickCapture }
+										onContextMenu={ onItemContextMenu }
 										onClickItem={ onClickItem }
 										renderItemLink={ renderItemLink }
 										isItemClickable={ isItemClickable }

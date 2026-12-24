@@ -1,4 +1,5 @@
 import ActivityItem from './activity-item';
+import type { ItemSelectionHandler } from '../utils/use-selection-props';
 import type { ViewActivityProps } from '../../../types';
 
 function isDefined< T >( item: T | undefined ): item is T {
@@ -6,7 +7,9 @@ function isDefined< T >( item: T | undefined ): item is T {
 }
 
 export default function ActivityItems< Item >(
-	props: ViewActivityProps< Item >
+	props: ViewActivityProps< Item > & {
+		onItemContextMenu: ItemSelectionHandler;
+	}
 ) {
 	const { data, fields, getItemId, view } = props;
 

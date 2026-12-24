@@ -38,6 +38,7 @@ import {
 	isSortedByRelevance,
 } from './list-view';
 import { EmptyTrash } from './empty-trash';
+import { HomepageContext } from './homepage-context';
 import { PreviewCanvas } from './preview-canvas';
 import { usePostActions } from './post-actions';
 import { getEdit } from './post-changes';
@@ -64,7 +65,8 @@ import './style.css';
 const getItemId = ( item: Item ) => String( item.id );
 const getItemLevel = ( item: Item ) => item.level;
 const canEdit = ( item: Item ) => item.actions.includes( 'edit' );
-const getEditUrl = ( item: Item ) => `post.php?post=${ item.id }&action=edit`;
+const getEditUrl = ( item: Item ) =>
+	item.editUrl ?? `post.php?post=${ item.id }&action=edit`;
 
 /**
  * Runs a function for a click on a link, unless it is one that opens another tab.
@@ -130,6 +132,8 @@ export function PostList( {
 	const [ trashed, setTrashed ] = useState< Item | null >( null );
 	const [ isEmptyingTrash, setIsEmptyingTrash ] = useState( false );
 	const [ quickEdit, setQuickEdit ] = useState< ReactNode >( null );
+	const [ homepageSettings, setHomepageSettings ] =
+		useState< ReactNode >( null );
 
 	// The controls show a change at once, and the posts follow.
 	const [ view, setView ] = useState( serverView );
@@ -290,7 +294,7 @@ export function PostList( {
 	);
 
 	const shownStatus = getStatus( { view: layers.activeViewOverrides } );
-	const { runAction, saveQuickEdit } = usePostChanges( {
+	const { runAction, saveQuickEdit, saveHomepage } = usePostChanges( {
 		admin,
 		screen,
 		items,
@@ -327,6 +331,19 @@ export function PostList( {
 		},
 		onQuickEdit,
 		onEdit: screen.hasForm ? ( { id } ) => detail.select( id ) : undefined,
+		onHomepage: useCallback(
+			() =>
+				change(
+					async () =>
+						setHomepageSettings(
+							await serverFunctions.openHomepageSettings( nonce )
+						),
+					__(
+						'The form could not be opened. Reload the page and try again.'
+					)
+				),
+			[ change, nonce, serverFunctions ]
+		),
 	} );
 
 	// Another page starts at the top, and the element that scrolls stays the same.
@@ -405,6 +422,15 @@ export function PostList( {
 		</PostPaneContext.Provider>
 	);
 	const trashAction = actions.find( ( { id } ) => id === 'move-to-trash' );
+	const homepageContext = useMemo(
+		() => ( {
+			onClose: () => setHomepageSettings( null ),
+			findPages: ( text: string ) =>
+				serverFunctions.findPages( nonce, text ),
+			save: saveHomepage,
+		} ),
+		[ nonce, serverFunctions, saveHomepage ]
+	);
 
 	const trashCount = ( activeSlug === 'trash' && counts.trash ) || 0;
 
@@ -530,7 +556,15 @@ export function PostList( {
 							ariaLabel: labels.views,
 						}
 			}
-			count={ total ? getItemCount( items.length, total ) : undefined }
+			count={
+				total
+					? getItemCount(
+							// A homepage with the latest posts is not a page.
+							items.filter( ( { id } ) => id ).length,
+							total
+						)
+					: undefined
+			}
 			actions={ [
 				...( trashCount
 					? [
@@ -631,6 +665,9 @@ export function PostList( {
 			<QuickEditContext.Provider value={ quickEditContext }>
 				{ quickEdit }
 			</QuickEditContext.Provider>
+			<HomepageContext.Provider value={ homepageContext }>
+				{ homepageSettings }
+			</HomepageContext.Provider>
 			{ plugins.modal }
 			{ isEmptyingTrash && (
 				<EmptyTrash

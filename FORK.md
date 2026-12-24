@@ -681,7 +681,7 @@ The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays th
 
 **How it works:** Two stylesheets after those of core. The color of the frame is the first color of the color scheme of the user, so the schemes of core and of plugins all work. The default one has the dark gray of the block editor instead of its almost black. Paper and Stone are two more schemes, with a light frame.
 
-Things next to each other, such as a list and a form, are panels on that frame. `AdminPanel` is one, and `README.md` in `gutenberg/routes/admin-screen/` explains them. Container queries decide how many fit, so the server does not have to know the size of the window. Without room, one shows at a time.
+Things next to each other, such as a list and a form, are panels on that frame. `AdminPanel` is one, and `README.md` in `gutenberg/routes/admin-screen/` explains them. Container queries decide how many fit, so the server does not have to know the size of the window. Without room, one shows at a time. A panel that only has a hint (`isEmpty`) needs room for two.
 
 - `src/wp-includes/admin-design.php`: the stylesheets, the colors and the two schemes.
 - `src/wp-includes/css/admin-bar-design.css`: the toolbar. Some rules are for the items of WooCommerce and Yoast SEO, which draw their own boxes.
@@ -690,7 +690,7 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 - `gutenberg/routes/admin-app/panel.tsx` and the styles next to it: the panels. The header is in `screen.tsx`.
 - `gutenberg/packages/admin-ui/src/navigation/types.ts`: a label can have a quieter part, for the number of items of a view.
 
-**Tests:** `tests/phpunit/tests/admin/wpAdminDesign.php` and `tests/e2e/specs/admin-app-panels.test.js`.
+**Tests:** `tests/phpunit/tests/admin/wpAdminDesign.php`, `tests/e2e/specs/admin-app-panels.test.js` and `gutenberg/routes/admin-app/test/panel.browser.test.tsx`.
 
 ### Selecting is a state of a list
 
@@ -746,6 +746,43 @@ A layout where a click already selects, such as "List" and the pickers, stays as
 **When syncing:** The movement uses the class names of `interface-skeleton`. When `edit-form-blocks.php` gets something else that changes the post when it opens, leave it out in a frame.
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminAppEditor.php` and `tests/e2e/specs/admin-app-editor.test.js`. Also try it in Firefox and Safari, where the editor is not isolated.
+
+### Right-click on an item opens its actions
+
+**Intent:** People who come from a desktop app right-click on a row, and got the menu of the browser, which has nothing about the row.
+
+**How it works:** `DataViews` opens the actions of the item at the pointer, in every layout with actions. On an item that is one of several selected ones, they are for all of them, and the menu says how many. The menu of the browser stays on links, in fields, on selected text, and with Shift, because people need "Open in new tab" and "Copy" there. Browsers on a Mac select a word before they send the event, so the hook reads the selection when the button goes down.
+
+**When syncing:** When upstream has a context menu for items, take it.
+
+**Files:** `use-item-menu.tsx` in `gutenberg/packages/dataviews/src/components/dataviews-layouts/utils/`, and the handler for an item in each layout next to it.
+
+**Tests:** `gutenberg/packages/dataviews/src/dataviews/test/item-menu.browser.test.tsx`.
+
+### A list and its preview share the room as the user likes
+
+**Intent:** Some people need long titles, and others a large preview.
+
+**How it works:** The gap between the two panels is a separator that can be dragged. The arrow keys, Home and End work too, and a double-click goes back to the default. While it moves, only the line does, because the page in the preview can take long to change its size. The width is in the settings of the user that WordPress keeps in a cookie (`setUserSetting()`), with a name for each screen, so the server has it for the first HTML and nothing jumps. The preview always has 40 % of the room.
+
+**Files:** `gutenberg/routes/admin-app/divider.tsx`, `screen.tsx` and `style.css` next to it, and `listWidth` in `wp_admin_app_get_screen()`.
+
+**Tests:** "remembers the width of the list" in `tests/e2e/specs/admin-app-preview.test.js`, and `test_the_width_of_a_list_is_a_setting_of_the_user` in `tests/phpunit/tests/admin/wpAdminApp.php`.
+
+### The homepage is always in the list of pages
+
+**Intent:** Almost everyone looks for the homepage first, and expects it in Pages. A homepage that shows the latest posts is not a page, so it was nowhere.
+
+**How it works:** The homepage and the posts page are the first rows of the list, in every order. They have a mark, "Homepage" and "Posts page". When the homepage shows the latest posts, it has a row too, which is not a post and has the ID 0. Searches and filters do not have these rows on top, because they are for something else.
+
+- **Order:** It is in the SQL of the list (`wp_admin_app_order_site_pages()`), so the pages and the numbers of the list stay right.
+- **It opens what visitors see:** The posts page, and a homepage with the latest posts, open in the Site Editor in block themes, because their own content is not on the site.
+- **"Homepage settings…"** is in the menu of both rows: the latest posts or a page. The fields can create a page, by its title.
+- **Trash:** The question says what visitors see then. WordPress forgets that a page was the homepage when it goes to the trash. Here it is the homepage again after "Undo", unless someone chose another one.
+
+**Files:** `src/wp-admin/includes/admin-app-homepage.php`, the end of `src/wp-includes/admin-app.php` for the trash, and `homepage-settings.tsx` in `gutenberg/routes/admin-post-list/`.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminAppHomepage.php` and `tests/e2e/specs/admin-app-homepage.test.js`.
 
 ### DataViews and DataForm only render what changed
 

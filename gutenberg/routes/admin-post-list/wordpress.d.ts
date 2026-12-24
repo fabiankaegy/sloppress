@@ -3,6 +3,8 @@
 declare module 'wordpress' {
 	type ActionResult = import( './types' ).ActionResult;
 	type Element = import( './types' ).Element;
+	type HomepageSettingsData = import( './types' ).HomepageSettingsData;
+	type PageOption = import( './types' ).PageOption;
 	type PostList = import( './types' ).PostList;
 	type QuickEditData = import( './types' ).QuickEditData;
 	type QuickEditResult = import( './types' ).QuickEditResult;
@@ -49,6 +51,18 @@ declare module 'wordpress' {
 		postType: string,
 		nonce: string
 	): import( '../admin-post-form/types' ).PostFormData;
+	export function wp_admin_app_get_homepage_settings(
+		nonce: string
+	): HomepageSettingsData;
+	export function wp_admin_app_find_pages(
+		nonce: string,
+		search: string
+	): PageOption[];
+	export function wp_admin_app_save_homepage_settings(
+		nonce: string,
+		homepage: object | null,
+		posts: object | null
+	): { errors: string[] };
 	export function wp_admin_app_get_field_elements(
 		postType: string,
 		nonce: string,
