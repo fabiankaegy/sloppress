@@ -58,19 +58,22 @@ export function useScrollState( {
 			setIsMeasured( true );
 		};
 
-		update();
 		scrollContainer.addEventListener( 'scroll', update );
 
 		// Showing, hiding or loading columns changes how far the container
 		// scrolls without firing `scroll`, and so does resizing it.
 		let resizeObserver: ResizeObserver | undefined;
 		if ( typeof ResizeObserver !== 'undefined' ) {
+			// Starts with a call, after the layout and before the paint. A call
+			// from here would make the browser calculate the layout for it.
 			resizeObserver = new ResizeObserver( update );
 			resizeObserver.observe( scrollContainer );
 			const table = scrollContainer.querySelector( 'table' );
 			if ( table ) {
 				resizeObserver.observe( table );
 			}
+		} else {
+			update();
 		}
 
 		return () => {
