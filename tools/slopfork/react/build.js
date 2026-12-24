@@ -643,6 +643,7 @@ async function build( { entry, out, name, minify = true, watch = null, cache = n
 		return [ ...chunks ].reduce( ( size, { code } ) => size + gzipSync( code ).length, 0 );
 	};
 	return {
+		blocks: blocks ?? [],
 		files: [ ...files ].filter( ( file ) => ! file.includes( 'node_modules' ) && ! file.startsWith( primitivesDir ) ),
 		manifest,
 		sizes: Object.fromEntries( blocks ? blocks.map( ( { name: block, file } ) => [ block, getSize( file ) ] ) : [ [ name, getSize( entry ) ] ] ),

@@ -117,6 +117,12 @@ jobs:
         run: npm run test:react && npm run test:react-build
         env:
           PHP: docker run --rm --network host --volume ${{ github.workspace }}:${{ github.workspace }} --env TZ=UTC --entrypoint php wordpressdevelop/php:8.4-fpm
+      # It needs a browser and the build, which this job has.
+      - if: matrix.script == 'test:e2e'
+        run: npm run test:storybook
+        env:
+          XDG_CACHE_HOME: ${{ github.workspace }}/.cache
+          PHP: docker run --rm --init --network host --user 1001 --volume ${{ github.workspace }}:${{ github.workspace }} --env PHP_CLI_SERVER_WORKERS --env WP_STORYBOOK --entrypoint php wordpressdevelop/php:8.4-fpm
       # Reads the packages that `build:dev` made.
       - if: matrix.script == 'test:php'
         run: npm run lint:published-deps

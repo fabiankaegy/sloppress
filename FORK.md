@@ -465,6 +465,18 @@ One command makes a block that works, and changes show up in the open editor. `t
 - **Errors:** A block with an error does not take the page with it. Developers see the reason in its place.
 - **Tests:** `npm run test:react-build`, and `tests/e2e/specs/react-server.test.js`.
 
+### Storybook for themes and plugins
+
+Whoever builds a theme or plugin with components has Storybook without setting it up. `npm run storybook` shows all components and synced patterns, on the site and in the editor. `tools/slopfork/storybook/README.md` explains how to use it.
+
+- **Stories without writing them:** They come from attributes, options, slots and styles. A `*.stories.tsx` next to a component is for more.
+- **It has to be the real thing:** PHP renders the site, and the editor is that of posts. Do not add a second way to render for Storybook, because then it no longer finds what is different.
+- **The number of differences has to be right,** or nobody looks at it. The editor's hints for missing content do not count, and one cause is one difference, no matter what follows from it. A story can say that a difference is intended, and why.
+- **No WordPress to install:** `php/index.php` runs the files of core with a small database of its own.
+- **Two Storybooks:** The one in `gutenberg/storybook` has the packages for the interface, and needs no PHP. This one uses its dependencies, so that there is only one version.
+- **When syncing:** `editor.js` uses the private `Editor` of `@wordpress/editor` and gives it the same data as `wp-admin/edit-form-blocks.php`. If blocks look different in all stories, look there first. A new major version of Storybook can change what `config/` and `vite.js` use.
+- **Tests:** `npm run test:storybook`, in `tests/storybook/`.
+
 ### Blocks of WordPress as components
 
 `tests/react/demo/src/core/` has twelve blocks of WordPress as single components, to find out what primitives need. They are only a demo, and do not replace the originals.
