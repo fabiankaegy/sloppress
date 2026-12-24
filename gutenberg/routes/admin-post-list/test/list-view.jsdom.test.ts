@@ -165,7 +165,8 @@ describe( 'getViewLayers', () => {
 			const view = getCurrentView();
 			const newView = getChangedView(
 				{ ...view, ...changes } as View,
-				view
+				view,
+				layers.defaultView
 			);
 			current = {
 				...current,
@@ -199,8 +200,7 @@ describe( 'getViewLayers', () => {
 		change( { fields: getViewLayers( current ).defaultView.fields } );
 		changeType( 'list' );
 		changeType( 'table' );
-		expect( current.persistedView ).not.toHaveProperty( 'fields' );
-		expect( current.persistedView ).not.toHaveProperty( 'tableFields' );
+		expect( current.persistedView ).toBeNull();
 	} );
 } );
 

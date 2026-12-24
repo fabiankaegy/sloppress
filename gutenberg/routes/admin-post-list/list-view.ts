@@ -130,22 +130,28 @@ export function getViewLayers( screen: Screen ) {
 /**
  * Returns the view after the user changed it.
  *
- * @param changed The view from `DataViews`.
- * @param view    The view before.
+ * @param changed     The view from `DataViews`.
+ * @param view        The view before.
+ * @param defaultView The view without changes.
  * @return The view.
  */
-export function getChangedView( changed: View, view: View ): View {
-	const { tableFields, ...rest } = changed as View & {
-		tableFields?: string[];
-	};
+export function getChangedView(
+	changed: View,
+	view: View,
+	defaultView: View
+): View {
 	return {
-		...rest,
+		...changed,
 		sort: changed.sort ?? view.sort,
-		// The layout with the preview has its own, and the others get these back. After that they
-		// are not saved anymore, because the list would not show a new column of a plugin then.
-		...( changed.type === 'list' && {
-			tableFields: view.type === 'list' ? tableFields : view.fields,
-		} ),
+		// The layout with the preview has its own, and the others get these back. Those that
+		// nobody changed are not saved, because a new column of a plugin would not show then.
+		...( changed.type === 'list' &&
+			view.type !== 'list' && {
+				tableFields:
+					String( view.fields ) === String( defaultView.fields )
+						? undefined
+						: view.fields,
+			} ),
 	} as View;
 }
 

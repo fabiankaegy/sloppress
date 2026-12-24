@@ -158,7 +158,7 @@ export function PostList( {
 		);
 
 	const onChangeView = ( changed: View ) => {
-		const newView = getChangedView( changed, view );
+		const newView = getChangedView( changed, view, layers.defaultView );
 		setView( newView );
 
 		const url = getListUrl( {
