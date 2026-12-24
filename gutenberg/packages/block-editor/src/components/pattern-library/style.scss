@@ -212,6 +212,28 @@
 	font-variant-numeric: tabular-nums;
 }
 
+.block-editor-pattern-library__filters {
+	position: relative;
+	flex-shrink: 0;
+}
+
+// As in the toolbar of DataViews.
+.block-editor-pattern-library__filters-count {
+	position: absolute;
+	inset-block-start: -4px;
+	inset-inline-end: -4px;
+	box-sizing: border-box;
+	min-width: 16px;
+	padding: 0 var(--wpds-dimension-padding-xs);
+	border-radius: var(--wpds-border-radius-lg);
+	background: var(--wpds-color-background-interactive-brand-strong);
+	color: var(--wpds-color-foreground-interactive-brand-strong);
+	font-size: 11px;
+	line-height: 16px;
+	text-align: center;
+	pointer-events: none;
+}
+
 // In the inserter.
 .block-editor-pattern-library-tab {
 	padding: 0 $grid-unit-20 $grid-unit-20;

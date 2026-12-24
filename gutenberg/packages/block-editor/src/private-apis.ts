@@ -95,10 +95,12 @@ import {
 import {
 	getPreviewBlocks,
 	FavoriteButton,
+	NoPatternsFound,
 	PatternLibraryModal,
 	PatternOptions,
 	PatternPreview,
 	PatternThumbnail,
+	patternFilterRules,
 	searchPatterns,
 } from './components/pattern-library';
 
@@ -192,10 +194,12 @@ lock( privateApis, {
 	patternPreferencesKey,
 	patternOptionsKey,
 	FavoriteButton,
+	NoPatternsFound,
 	PatternLibraryModal,
 	PatternOptions,
 	PatternPreview,
 	PatternThumbnail,
 	searchPatterns,
 	getPreviewBlocks,
+	patternFilterRules,
 } );

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from '@wordpress/element';
 import { __, _n, _x, sprintf } from '@wordpress/i18n';
 import { Tabs, Text } from '@wordpress/ui';
 import { NoFavorites } from './favorites';
+import { filterPatterns, getShownFilters, NO_FILTERS } from './filter-rules';
 import { NoResults } from './no-results';
 import { PatternGridPlaceholder } from './placeholder';
 import {
@@ -19,6 +20,7 @@ import { MIN_COLUMN_WIDTH, PatternGrid } from './grid';
 import { usePatternLibrary } from './use-pattern-library';
 import type { InsertPattern, PatternCategory } from '../inserter/types';
 import type { ParsedBlockPattern } from '../../store/types';
+import type { PatternFiltersState } from './filters';
 import type { PatternGroup, PatternKind } from './types';
 
 // Two rows, so that the rest is not far.
@@ -128,6 +130,7 @@ export function useAnnounceResults( searchValue: string, count: number ) {
  * @param props.onInsert         Inserts blocks.
  * @param props.onPreview        Shows where blocks would go, or hides it again.
  * @param props.searchValue      Lists what matches, in place of the groups.
+ * @param props.filtersState     The filters that are set next to the search.
  * @param props.initialCategory  The category to show at first.
  * @param props.onSelectCategory Called when other patterns are shown.
  */
@@ -136,6 +139,7 @@ export default function PatternLibraryTab( {
 	onInsert,
 	onPreview,
 	searchValue,
+	filtersState: [ patternFilters, setPatternFilters ],
 	initialCategory,
 	onSelectCategory,
 }: {
@@ -143,13 +147,14 @@ export default function PatternLibraryTab( {
 	onInsert: InsertPattern;
 	onPreview: ( blocks: Block[] | null ) => void;
 	searchValue: string;
+	filtersState: PatternFiltersState;
 	initialCategory?: PatternCategory | null;
 	onSelectCategory?: () => void;
 } ) {
 	const {
 		isLoading,
-		patterns,
-		groups,
+		patterns: allPatterns,
+		groups: allGroups,
 		favorites,
 		recent,
 		addRecent,
@@ -158,6 +163,25 @@ export default function PatternLibraryTab( {
 		gridProps: libraryProps,
 	} = usePatternLibrary( onInsert, rootClientId );
 	const [ filter, setFilter ] = useState( initialCategory?.name ?? 'all' );
+
+	const shownFilters = useMemo(
+		() => getShownFilters( patternFilters ),
+		[ patternFilters ]
+	);
+	const patterns = useMemo(
+		() => filterPatterns( allPatterns, shownFilters ),
+		[ allPatterns, shownFilters ]
+	);
+	const groups = useMemo(
+		() =>
+			allGroups
+				.map( ( group ) => ( {
+					...group,
+					patterns: filterPatterns( group.patterns, shownFilters ),
+				} ) )
+				.filter( ( group ) => group.patterns.length ),
+		[ allGroups, shownFilters ]
+	);
 
 	const canStoreFavorites = !! libraryProps.onToggleFavorite;
 	const filters = useMemo(
@@ -186,9 +210,13 @@ export default function PatternLibraryTab( {
 			initialCategory,
 		]
 	);
+	const found = useMemo(
+		() => ( searchValue ? search( allPatterns, searchValue ) : [] ),
+		[ allPatterns, search, searchValue ]
+	);
 	const results = useMemo(
-		() => ( searchValue ? search( patterns, searchValue ) : [] ),
-		[ patterns, search, searchValue ]
+		() => filterPatterns( found, shownFilters ),
+		[ found, shownFilters ]
 	);
 	useAnnounceResults( searchValue, results.length );
 
@@ -208,6 +236,8 @@ export default function PatternLibraryTab( {
 	};
 	useEffect( () => () => onPreview( null ), [ onPreview ] );
 
+	const clearFilters = () => setPatternFilters( NO_FILTERS );
+
 	if ( isLoading ) {
 		return (
 			<div className="block-editor-pattern-library-tab is-loading">
@@ -216,8 +246,25 @@ export default function PatternLibraryTab( {
 		);
 	}
 	if ( searchValue ? ! results.length : ! patterns.length ) {
-		return <NoResults />;
+		return (
+			<NoResults
+				hiddenCount={ searchValue ? found.length : allPatterns.length }
+				onClearFilters={ clearFilters }
+			/>
+		);
 	}
+
+	const hiddenFavorites = allPatterns.filter( ( { name } ) =>
+		favorites.includes( name )
+	).length;
+	const noFavorites = hiddenFavorites ? (
+		<NoResults
+			hiddenCount={ hiddenFavorites }
+			onClearFilters={ clearFilters }
+		/>
+	) : (
+		<NoFavorites />
+	);
 
 	const gridProps = {
 		...libraryProps,
@@ -266,7 +313,7 @@ export default function PatternLibraryTab( {
 			</Tabs.List>
 			{ filters.map( ( { name, groups: shownGroups } ) => (
 				<Tabs.Panel key={ name } value={ name } tabIndex={ -1 }>
-					{ ! shownGroups.length && <NoFavorites /> }
+					{ ! shownGroups.length && noFavorites }
 					{ shownGroups.map( ( group ) => (
 						<section
 							key={ group.name }

@@ -29,14 +29,14 @@ import {
 import { inertValue } from '@wordpress/react-inert-value';
 import { Stack, Tabs, Text } from '@wordpress/ui';
 import useInsertionPoint from '../inserter/hooks/use-insertion-point';
-import { PatternsFilter } from '../inserter/block-patterns-tab/patterns-filter';
 import {
 	allPatternsCategory,
 	INSERTER_PATTERN_TYPES,
-	isPatternFiltered,
 	sitePatternsCategory,
 } from '../inserter/block-patterns-tab/utils';
 import { NoFavorites } from './favorites';
+import { filterPatterns, getShownFilters, NO_FILTERS } from './filter-rules';
+import { PatternFiltersMenu, usePatternFilters } from './filters';
 import { PatternGrid } from './grid';
 import {
 	COMPONENTS_GROUP,
@@ -53,6 +53,7 @@ import { usePatternLibrary } from './use-pattern-library';
 import { useReplacement } from './use-replacement';
 import type { ParsedBlockPattern } from '../../store/types';
 import type { InsertPattern } from '../inserter/types';
+import type { PatternFiltersState } from './filters';
 import type { PatternKind } from './types';
 
 const PREVIEW_SIZES = { min: 200, max: 560, initial: 320 };
@@ -123,6 +124,7 @@ function Header( {
  * @param props.starters         Names of the patterns that can start an empty
  *                               post, when it is opened for that.
  * @param props.footer           What to show below the patterns.
+ * @param props.filtersState     The filters, when they are shared.
  * @param props.onClose          Closes the modal.
  */
 export default function PatternLibraryModal( {
@@ -130,12 +132,14 @@ export default function PatternLibraryModal( {
 	replacedClientId,
 	starters,
 	footer,
+	filtersState,
 	onClose,
 }: {
 	rootClientId?: string | null;
 	replacedClientId?: string;
 	starters?: string[];
 	footer?: ReactNode;
+	filtersState?: PatternFiltersState;
 	onClose: () => void;
 } ) {
 	const [ destinationRootClientId, onInsertBlocks ] = useInsertionPoint( {
@@ -189,9 +193,8 @@ export default function PatternLibraryModal( {
 	const [ searchValue, setSearchValue ] = useState( '' );
 	const [ size, setSize ] = useState( PREVIEW_SIZES.initial );
 	const [ selected, setSelected ] = useState< string[] >( [] );
-	const [ source, setSource ] = useState( 'all' );
-	const [ syncStatus, setSyncStatus ] = useState( 'all' );
-	const [ author, setAuthor ] = useState( 'all' );
+	const ownFiltersState = usePatternFilters();
+	const [ filters, setFilters ] = filtersState ?? ownFiltersState;
 	const [ previewed, setPreviewed ] = useState< ParsedBlockPattern | null >(
 		null
 	);
@@ -247,52 +250,29 @@ export default function PatternLibraryModal( {
 	}, [ allPatterns, groups, favorites, recent, canStoreFavorites ] );
 	const item = items.find( ( { name } ) => name === current ) ?? items[ 0 ];
 
-	// The author only matters while user patterns are listed, so the filter does
-	// not linger unseen where it is not shown.
-	const currentAuthor =
-		item.name === sitePatternsCategory.name ||
-		source === INSERTER_PATTERN_TYPES.user
-			? author
-			: 'all';
-	const patterns = useMemo( () => {
-		const filtered = item.patterns.filter(
-			( pattern ) =>
-				pattern.name !== replacement?.patternName &&
-				! isPatternFiltered(
-					pattern,
-					source,
-					// All components are synced.
-					item.name === COMPONENTS_GROUP ? 'all' : syncStatus,
-					currentAuthor
-				)
+	const { patterns, hiddenCount } = useMemo( () => {
+		const others = item.patterns.filter(
+			( { name } ) => name !== replacement?.patternName
 		);
-		const found = searchValue ? search( filtered, searchValue ) : filtered;
-		if ( ! replacement ) {
-			return found;
-		}
-		// Designs that keep everything come first.
-		return [
-			...found.filter( ( pattern ) => ! replacement.getNote( pattern ) ),
-			...found.filter( replacement.getNote ),
-		];
-	}, [
-		item,
-		replacement,
-		search,
-		source,
-		syncStatus,
-		currentAuthor,
-		searchValue,
-	] );
+		const found = searchValue ? search( others, searchValue ) : others;
+		const shown = filterPatterns(
+			found,
+			getShownFilters( filters, item.name )
+		);
+		return {
+			hiddenCount: found.length - shown.length,
+			patterns: replacement
+				? // Designs that keep everything come first.
+					[
+						...shown.filter(
+							( pattern ) => ! replacement.getNote( pattern )
+						),
+						...shown.filter( replacement.getNote ),
+					]
+				: shown,
+		};
+	}, [ item, replacement, search, filters, searchValue ] );
 	useAnnounceResults( searchValue, patterns.length );
-	const isFiltered = [ source, syncStatus, currentAuthor ].some(
-		( filter ) => filter !== 'all'
-	);
-	const clearFilters = () => {
-		setSource( 'all' );
-		setSyncStatus( 'all' );
-		setAuthor( 'all' );
-	};
 
 	const show = ( name: string ) => {
 		setCurrent( name );
@@ -385,15 +365,11 @@ export default function PatternLibraryModal( {
 							show( allPatternsCategory.name );
 						} }
 					/>
-					<PatternsFilter
+					<PatternFiltersMenu
 						category={ item }
 						scrollContainerRef={ scrollRef }
-						patternSourceFilter={ source }
-						patternSyncFilter={ syncStatus }
-						patternAuthorFilter={ currentAuthor }
-						setPatternSourceFilter={ setSource }
-						setPatternSyncFilter={ setSyncStatus }
-						setPatternAuthorFilter={ setAuthor }
+						filters={ filters }
+						onChange={ setFilters }
 					/>
 					<RangeControl
 						className="block-editor-pattern-library-modal__size"
@@ -455,7 +431,15 @@ export default function PatternLibraryModal( {
 												{ label }
 												{ ! isLoading && (
 													<span className="block-editor-pattern-library__count">
-														{ rest.patterns.length }
+														{
+															filterPatterns(
+																rest.patterns,
+																getShownFilters(
+																	filters,
+																	name
+																)
+															).length
+														}
 													</span>
 												) }
 											</Tabs.Tab>
@@ -496,10 +480,9 @@ export default function PatternLibraryModal( {
 								) : (
 									item.patterns.length > 0 && (
 										<NoResults
-											onClearFilters={
-												isFiltered
-													? clearFilters
-													: undefined
+											hiddenCount={ hiddenCount }
+											onClearFilters={ () =>
+												setFilters( NO_FILTERS )
 											}
 										/>
 									)

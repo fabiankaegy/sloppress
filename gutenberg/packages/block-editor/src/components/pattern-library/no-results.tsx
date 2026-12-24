@@ -1,17 +1,20 @@
 import { Button as WCButton } from '@wordpress/components';
-import { __ } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import { Stack, Text } from '@wordpress/ui';
 
 /**
  * Stands in for the list when no pattern matches, and says what can help.
  *
  * @param props
- * @param props.onClearFilters Set when filters may hide what someone looks for.
+ * @param props.hiddenCount    How many patterns would match without the filters.
+ * @param props.onClearFilters Shows them.
  */
 export function NoResults( {
+	hiddenCount,
 	onClearFilters,
 }: {
-	onClearFilters?: () => void;
+	hiddenCount: number;
+	onClearFilters: () => void;
 } ) {
 	return (
 		<Stack
@@ -21,7 +24,25 @@ export function NoResults( {
 			className="block-editor-pattern-library__empty"
 		>
 			<Text render={ <p /> }>{ __( 'No results found.' ) }</Text>
-			{ onClearFilters ? (
+			<Text
+				render={ <p /> }
+				className="block-editor-pattern-library__hint"
+			>
+				{ hiddenCount > 0
+					? sprintf(
+							/* translators: %d: number of patterns. */
+							_n(
+								'The filters hide %d pattern.',
+								'The filters hide %d patterns.',
+								hiddenCount
+							),
+							hiddenCount
+						)
+					: __(
+							'Try a category, the name of a block, or a word from the pattern.'
+						) }
+			</Text>
+			{ hiddenCount > 0 && (
 				<WCButton
 					variant="secondary"
 					__next40pxDefaultSize
@@ -29,15 +50,6 @@ export function NoResults( {
 				>
 					{ __( 'Clear filters' ) }
 				</WCButton>
-			) : (
-				<Text
-					render={ <p /> }
-					className="block-editor-pattern-library__hint"
-				>
-					{ __(
-						'Try a category, the name of a block, or a word from the pattern.'
-					) }
-				</Text>
 			) }
 		</Stack>
 	);

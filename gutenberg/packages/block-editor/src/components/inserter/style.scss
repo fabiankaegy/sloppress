@@ -145,6 +145,16 @@ $block-inserter-tabs-height: 44px;
 	&.is-scrolled {
 		border-bottom-color: var(--wpds-color-stroke-surface-neutral);
 	}
+	&.has-filters {
+		display: flex;
+		align-items: center;
+		gap: $grid-unit-10;
+
+		> :first-child {
+			flex: 1;
+			min-width: 0;
+		}
+	}
 }
 
 .block-editor-inserter__no-tab-container {

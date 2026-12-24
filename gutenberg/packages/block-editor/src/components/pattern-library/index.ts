@@ -5,4 +5,6 @@ export { PatternOptions } from './options';
 export { PatternPreview } from './preview';
 export { PatternThumbnail } from './thumbnail';
 export { getPreviewBlocks } from './groups';
+export * as patternFilterRules from './filter-rules';
+export { NoResults as NoPatternsFound } from './no-results';
 export { searchPatterns } from './search';

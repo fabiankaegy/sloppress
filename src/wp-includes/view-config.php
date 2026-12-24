@@ -384,7 +384,15 @@ function _wp_get_entity_view_config_posttype_wp_block( $data ) {
 		'mediaField'       => 'preview',
 		'descriptionField' => 'pattern-options',
 		'fields'           => array(),
-		'filters'          => array(),
+		// The patterns of the site come first. Those from WordPress and the
+		// pattern directory are one filter away.
+		'filters'          => array(
+			array(
+				'field'    => 'source',
+				'operator' => 'isAny',
+				'value'    => array( 'user', 'theme' ),
+			),
+		),
 		'layout'           => $default_layouts['grid']['layout'],
 	);
 
