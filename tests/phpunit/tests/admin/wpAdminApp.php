@@ -571,6 +571,35 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_get_post_list_screen
+	 */
+	public function test_list_shows_what_uses_something() {
+		$pattern = self::factory()->post->create(
+			array(
+				'post_type'  => 'wp_block',
+				'post_title' => 'Hero',
+			)
+		);
+		$page    = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_content' => "<!-- wp:block {\"ref\":$pattern} /-->",
+			)
+		);
+		self::factory()->post->create( array( 'post_type' => 'page' ) );
+
+		$_GET['uses']       = "wp_block:$pattern";
+		$GLOBALS['pagenow'] = 'edit.php';
+		$posts              = $this->get_posts( 'page' );
+		$screen             = wp_admin_app_get_post_list_screen( 'page' );
+		$GLOBALS['pagenow'] = 'index.php';
+
+		$this->assertSame( array( $page ), wp_list_pluck( $posts['items'], 'id' ) );
+		$this->assertSame( "wp_block:$pattern", $screen['search']->uses );
+		$this->assertSame( 'Only what uses “Hero”.', $screen['description']['text'] );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_get_posts
 	 * @covers ::wp_admin_app_get_view_query
 	 */
