@@ -125,7 +125,8 @@ function createPatternStories( pattern ) {
 		stories.push( { name: 'Too much', tags: [ 'worst-case' ], args: long } );
 	}
 	if ( Object.keys( empty ).length ) {
-		stories.push( { name: 'Empty', tags: [ 'worst-case' ], args: empty } );
+		// Blocks of WordPress keep an empty heading, and that is not a mistake of the pattern.
+		stories.push( { name: 'Empty', tags: [ 'worst-case' ], args: empty, parameters: { a11y: { options: { rules: { 'empty-heading': { enabled: false } } } } } } );
 	}
 	return { meta: { title: `Components/${ pattern.title }`, args, argTypes, parameters: { controls: { disableSaveFromUI: true }, wordpress: { pattern: pattern.name }, docs: { description: { component: pattern.description } } } }, stories };
 }

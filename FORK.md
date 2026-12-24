@@ -470,6 +470,7 @@ Whoever builds a theme or plugin with components has Storybook without setting i
 - **No WordPress to install:** `php/index.php` runs the files of core with a small database of its own.
 - **Two Storybooks:** The one in `gutenberg/storybook` has the packages for the interface, and needs no PHP. This one uses its dependencies, so that there is only one version.
 - **When syncing:** `editor.js` uses the private `Editor` of `@wordpress/editor` and gives it the same data as `wp-admin/edit-form-blocks.php`. If blocks look different in all stories, look there first. A new major version of Storybook can change what `config/` and `vite.js` use.
+- **Testing all stories:** `test.js` reads what Storybook, its check for accessibility, and the comparison say about each story. It does not use Storybook's addon for Vitest, because that only finds stories in files, and most of these are in none. Run it twice after a change: a result that is different each time is worse than none.
 - **Tests:** `npm run test:storybook`, in `tests/storybook/`.
 
 ### Blocks of WordPress as components

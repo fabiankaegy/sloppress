@@ -56,7 +56,7 @@ export default {
 	parameters: {
 		layout: 'fullscreen',
 		// These are about whole pages.
-		a11y: { config: { rules: [ 'landmark-one-main', 'page-has-heading-one', 'region' ].map( ( id ) => ( { id, enabled: false } ) ) } },
+		a11y: { test: 'error', options: { rules: Object.fromEntries( [ 'landmark-one-main', 'page-has-heading-one', 'region' ].map( ( id ) => [ id, { enabled: false } ] ) ) } },
 		controls: { sort: 'none', expanded: true },
 		options: { storySort: { method: 'alphabetical', includeNames: false } },
 	},
