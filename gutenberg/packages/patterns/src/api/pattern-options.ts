@@ -24,7 +24,7 @@ const { getSlotDefinition } = unlock( blockEditorPrivateApis ) as {
 	getSlotDefinition: ( metadata: unknown ) => unknown;
 };
 
-type Attributes = Record< string, unknown >;
+export type Attributes = Record< string, unknown >;
 
 export interface PatternChoice {
 	value: string;
@@ -63,10 +63,10 @@ const MEDIA_TEXT_ATTRIBUTES = [
 	'verticalAlignment',
 ];
 
-const isObject = ( value: unknown ): value is Attributes =>
+export const isObject = ( value: unknown ): value is Attributes =>
 	!! value && Object.getPrototypeOf( value ) === Object.prototype;
 
-const isEmpty = ( value: Attributes ) => ! Object.keys( value ).length;
+export const isEmpty = ( value: Attributes ) => ! Object.keys( value ).length;
 
 /**
  * Applies the changes of a choice. Objects are merged, so that a choice which changes the
@@ -345,6 +345,28 @@ export function getUniqueSlug(
 		unique = `${ slug }-${ index }`;
 	}
 	return unique;
+}
+
+/**
+ * Makes a choice the default, which is the first one. The others keep their order.
+ *
+ * @param option Definition of the option.
+ * @param value  The choice.
+ *
+ * @return The new definition.
+ */
+export function setDefaultChoice(
+	option: PatternOptionDefinition,
+	value: string
+): PatternOptionDefinition {
+	const isDefault = ( choice: { value: string } ) => choice.value === value;
+	return {
+		...option,
+		choices: [
+			...option.choices.filter( isDefault ),
+			...option.choices.filter( ( choice ) => ! isDefault( choice ) ),
+		],
+	};
 }
 
 /**

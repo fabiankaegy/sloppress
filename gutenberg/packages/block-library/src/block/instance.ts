@@ -17,13 +17,24 @@ const { applyChanges } = unlock( patternsPrivateApis ) as {
 	) => Record< string, unknown >;
 };
 
-interface Slot {
+export interface Slot {
 	type: 'free' | 'repeat';
 	allowedBlocks?: string[];
 	allowedPatterns?: string[];
+	/** Names of pattern categories. All synced patterns in them are allowed. */
+	allowedPatternCategories?: string[];
 	min?: number;
 	max?: number;
+	optional?: boolean;
+	/**
+	 * Options that all synced patterns in the slot have in common. In an instance, it is
+	 * their values by name, for the ones in the slot to read.
+	 */
+	sharedOptions?: string[] | SharedOptions;
 }
+
+/** Values of options, by name. Without a value, it is the default of the pattern. */
+export type SharedOptions = Record< string, string | undefined >;
 
 const { getSlotDefinition, getSlotLimits } = unlock(
 	blockEditorPrivateApis
@@ -60,6 +71,13 @@ export interface PatternOption {
 	} >;
 	/** Whether the choices change nothing but colors. */
 	isColor: boolean;
+	/** The value to use when there is none, if it is not the first choice. */
+	defaultValue?: string;
+}
+
+interface Pattern {
+	name: string;
+	categories?: unknown[];
 }
 
 /** Blocks by the name of their slot. */
@@ -79,47 +97,115 @@ function getBlockOptions( block: Block ) {
 const getSlotName = ( block: Block ) =>
 	getSlotDefinition( block.attributes.metadata )?.name;
 
+const getSlot = ( block: Block ) =>
+	getSlotDefinition( block.attributes.metadata )?.slot;
+
 /**
- * Adds to a slot for repeated items what an item is, if the pattern has no list for it:
- * the first block that the pattern has in there. The instance can have other blocks in the
- * slot, or none, so the editor cannot find out later.
+ * Returns the options that a slot sets for the synced patterns in it.
  *
- * @param block The container, as it is in the pattern.
+ * @param slot The slot, as the pattern defines it.
+ *
+ * @return Their names.
+ */
+export const getSharedNames = ( slot: Slot ) =>
+	Array.isArray( slot.sharedOptions )
+		? slot.sharedOptions.filter( ( name ) => typeof name === 'string' )
+		: [];
+
+export const findPattern = ( blocks: Block[] ) =>
+	blocks.find( ( { name } ) => name === 'core/block' );
+
+/**
+ * Completes the definition of a slot with what only the pattern knows, for the editor. The
+ * instance can have other blocks in the slot, or none. None of it is saved.
+ *
+ * - The patterns in the categories that it accepts.
+ * - For repeated items without a list, what an item is: the first block that the pattern has
+ *   in there.
+ * - The values of the options that all patterns in the slot share. By default, they are like
+ *   the first pattern in there.
+ *
+ * @param block    The container, as it is in the pattern.
+ * @param values   Values of options, by name.
+ * @param patterns All patterns, if a slot accepts categories.
  *
  * @return The attributes of the container.
  */
-function getSlotAttributes( block: Block ) {
-	const { attributes } = block;
-	const [ item ] = block.innerBlocks;
-	const { slot } = getSlotDefinition( attributes.metadata )!;
-	if (
-		slot.type !== 'repeat' ||
-		slot.allowedBlocks ||
-		slot.allowedPatterns ||
-		! item
+function getSlotAttributes(
+	block: Block,
+	values: SharedOptions,
+	patterns: Pattern[] = []
+) {
+	const { attributes, innerBlocks } = block;
+	const [ item ] = innerBlocks;
+	const slot = getSlot( block )!;
+	const sharedNames = getSharedNames( slot );
+	const additions: Partial< Slot > & { item?: Block } = {};
+
+	const categories = slot.allowedPatternCategories;
+	if ( Array.isArray( categories ) ) {
+		additions.allowedPatterns = [
+			...( slot.allowedPatterns ?? [] ),
+			...patterns
+				.filter( ( pattern ) =>
+					pattern.categories?.some( ( category ) =>
+						categories.includes( category as string )
+					)
+				)
+				.map( ( { name } ) => name ),
+		];
+	} else if (
+		slot.type === 'repeat' &&
+		! slot.allowedBlocks &&
+		! slot.allowedPatterns &&
+		item
 	) {
-		return attributes;
+		const { ref } = item.attributes;
+		if ( item.name === 'core/block' ) {
+			additions.allowedPatterns = [
+				typeof ref === 'number'
+					? `core/block/${ ref }`
+					: ( ref as string ),
+			];
+		} else {
+			additions.allowedBlocks = [ item.name ];
+			additions.item = item;
+		}
 	}
-	const { ref } = item.attributes;
-	return {
-		...attributes,
-		metadata: {
-			...( attributes.metadata as object ),
-			slot: {
-				...slot,
-				...( item.name === 'core/block'
-					? {
-							allowedPatterns: [
-								typeof ref === 'number'
-									? `core/block/${ ref }`
-									: ref,
-							],
-						}
-					: { allowedBlocks: [ item.name ], item } ),
-			},
-		},
-	};
+	if ( sharedNames.length ) {
+		const defaults = findPattern( innerBlocks )?.attributes.options as
+			SharedOptions | undefined;
+		additions.sharedOptions = Object.fromEntries(
+			sharedNames.map( ( name ) => [
+				name,
+				values[ name ] ?? defaults?.[ name ],
+			] )
+		);
+	}
+
+	return Object.keys( additions ).length
+		? {
+				...attributes,
+				metadata: {
+					...( attributes.metadata as object ),
+					slot: { ...slot, ...additions },
+				},
+			}
+		: attributes;
 }
+
+/**
+ * Returns whether a slot of a pattern accepts pattern categories.
+ *
+ * @param blocks Blocks of the pattern.
+ */
+export const hasPatternCategories = ( blocks: Block[] ): boolean =>
+	blocks.some( ( block ) => {
+		const slot = getSlot( block );
+		return slot
+			? Array.isArray( slot.allowedPatternCategories )
+			: hasPatternCategories( block.innerBlocks );
+	} );
 
 /**
  * Collects the options that the blocks of a pattern define.
@@ -183,9 +269,9 @@ export function getPatternOptions( blocks: Block[] ): PatternOption[] {
  */
 export function getOptionValue(
 	option: PatternOption,
-	options?: Record< string, string >
+	options?: SharedOptions
 ) {
-	const value = options?.[ option.name ];
+	const value = options?.[ option.name ] ?? option.defaultValue;
 	return option.choices.some( ( choice ) => choice.value === value )
 		? value!
 		: option.choices[ 0 ].value;
@@ -195,16 +281,18 @@ export function getOptionValue(
  * Applies the options and the slots of an instance to the blocks of its pattern. Blocks
  * that do not change stay the same objects.
  *
- * @param blocks  Blocks of the pattern.
- * @param options Values of the chosen options, by name.
- * @param slots   Blocks of the instance. Slots that are not in here keep their default.
+ * @param blocks   Blocks of the pattern.
+ * @param options  Values of the chosen options, by name.
+ * @param slots    Blocks of the instance. Slots that are not in here keep their default.
+ * @param patterns All patterns, if a slot accepts categories.
  *
  * @return Blocks to show.
  */
 export function applyPatternInstance(
 	blocks: Block[],
-	options: Record< string, string > | undefined,
-	slots: Slots
+	options: SharedOptions | undefined,
+	slots: Slots,
+	patterns?: Pattern[]
 ): Block[] {
 	const chosen = Object.fromEntries(
 		getPatternOptions( blocks ).map( ( option ) => [
@@ -240,7 +328,7 @@ export function applyPatternInstance(
 			( { attributes } ) => attributes ?? []
 		);
 		const ownAttributes = slotName
-			? getSlotAttributes( block )
+			? getSlotAttributes( block, { ...options, ...chosen }, patterns )
 			: block.attributes;
 		if (
 			innerBlocks === block.innerBlocks &&
@@ -294,6 +382,9 @@ export function getSlotsOutsideLimits(
 		}
 		const { name, slot } = definition;
 		const { min, max } = getSlotLimits( slot );
+		if ( ! innerBlocks.length && slot.optional ) {
+			return [];
+		}
 		if ( innerBlocks.length < min ) {
 			return { name, min };
 		}
@@ -387,7 +478,8 @@ function reuseBlocks( blocks: Block[], previous: Block[] = [] ): Block[] {
  */
 export function createPatternInstance() {
 	let patternBlocks: Block[] | undefined;
-	let options: Record< string, string > | undefined;
+	let patterns: Pattern[] | undefined;
+	let options: SharedOptions | undefined;
 	let savedSlots: string | undefined;
 	let slots: Slots = {};
 	let blocks: Block[] = [];
@@ -401,16 +493,19 @@ export function createPatternInstance() {
 		 * @param nextPatternBlocks Blocks of the pattern.
 		 * @param nextOptions       Values of the chosen options, by name.
 		 * @param nextSavedSlots    Serialized slots.
+		 * @param nextPatterns      All patterns, if a slot accepts categories.
 		 */
 		getBlocks(
 			nextPatternBlocks: Block[],
-			nextOptions?: Record< string, string >,
-			nextSavedSlots?: string
+			nextOptions?: SharedOptions,
+			nextSavedSlots?: string,
+			nextPatterns?: Pattern[]
 		) {
 			if (
 				nextPatternBlocks !== patternBlocks ||
 				nextOptions !== options ||
-				nextSavedSlots !== savedSlots
+				nextSavedSlots !== savedSlots ||
+				nextPatterns !== patterns
 			) {
 				const editedSlots = getSlots( editedBlocks );
 				const previousSlots = slots;
@@ -434,10 +529,13 @@ export function createPatternInstance() {
 				patternBlocks = nextPatternBlocks;
 				options = nextOptions;
 				savedSlots = nextSavedSlots;
-				blocks = applyPatternInstance( patternBlocks, options, {
-					...Object.fromEntries( untouchedSlots ),
-					...slots,
-				} );
+				patterns = nextPatterns;
+				blocks = applyPatternInstance(
+					patternBlocks,
+					options,
+					{ ...Object.fromEntries( untouchedSlots ), ...slots },
+					patterns
+				);
 				editedBlocks = blocks;
 			}
 			return blocks;

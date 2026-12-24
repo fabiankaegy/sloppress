@@ -58,7 +58,11 @@ const { isContentBlock, editableRootKey } = unlock( blocksPrivateApis );
 const { getViewportBreakpoints } = unlock( globalStylesEnginePrivateApis );
 
 export { getBlockSettings } from './get-block-settings';
-export { canChangeSlotCount, getPatternSlot } from './pattern-slots';
+export {
+	canChangeSlotCount,
+	getPatternSlot,
+	getSlotMessage,
+} from './pattern-slots';
 export {
 	getContentItems,
 	hasContentItems,

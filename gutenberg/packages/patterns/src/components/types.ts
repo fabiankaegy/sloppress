@@ -224,3 +224,17 @@ export interface AddPatternOptionModalProps {
 	onJoin: ( name: string ) => void;
 	onClose: () => void;
 }
+
+/** A slot, as the author of a pattern defines it in the `metadata` of a container. */
+export interface Slot {
+	type: 'free' | 'repeat';
+	name?: string;
+	allowedBlocks?: string[];
+	allowedPatterns?: string[];
+	allowedPatternCategories?: string[];
+	min?: number;
+	max?: number;
+	optional?: boolean;
+	/** Names of options that all patterns in the slot have in common. */
+	sharedOptions?: string[];
+}

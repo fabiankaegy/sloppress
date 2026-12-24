@@ -7,6 +7,7 @@ import {
 } from '@wordpress/blocks';
 import type { Block } from '@wordpress/blocks';
 import { createRegistry } from '@wordpress/data';
+import { store as noticesStore } from '@wordpress/notices';
 import { storeConfig } from '..';
 import { STORE_NAME } from '../constants';
 import * as privateActions from '../private-actions';
@@ -55,7 +56,10 @@ describe( 'pattern slots', () => {
 				apiVersion: 3,
 				title: name,
 				category: 'text',
-				attributes: { metadata: { type: 'object' } },
+				attributes: {
+					metadata: { type: 'object' },
+					ref: { type: [ 'number', 'string' ] },
+				},
 				save: () => null,
 			} as any );
 		}
@@ -67,6 +71,7 @@ describe( 'pattern slots', () => {
 
 	beforeEach( () => {
 		registry = createRegistry();
+		registry.register( noticesStore );
 		const store = registry.registerStore( STORE_NAME, storeConfig as any );
 		unlock( store ).registerPrivateSelectors( privateSelectors );
 		unlock( store ).registerPrivateActions( privateActions );
@@ -222,6 +227,22 @@ describe( 'pattern slots', () => {
 			expect( ids() ).toHaveLength( 0 );
 		} );
 
+		it( 'can be empty if it is optional, but not between that and the minimum', () => {
+			const { ids, removeBlocks } = loadItems( 2, {
+				min: 2,
+				optional: true,
+			} );
+			removeBlocks( ids()[ 0 ] );
+			expect( ids() ).toHaveLength( 2 );
+			expect(
+				registry.select( noticesStore ).getNotices()
+			).toMatchObject( [
+				{ content: '“Slot” needs at least 2 items, or none.' },
+			] );
+			removeBlocks( ids() );
+			expect( ids() ).toHaveLength( 0 );
+		} );
+
 		it( 'adds all blocks or none', () => {
 			const { ids, insert, duplicateBlocks, area } = loadItems( 2, {
 				max: 3,
@@ -269,6 +290,111 @@ describe( 'pattern slots', () => {
 			replaceBlocks( ids(), items( 1 ) );
 			replaceBlocks( [ second ], [ createBlock( 'core/paragraph' ) ] );
 			expect( ids() ).toEqual( [ replacement.clientId, second ] );
+		} );
+
+		it( 'says why nothing happens at a limit', () => {
+			const messages = () =>
+				registry
+					.select( noticesStore )
+					.getNotices()
+					.map( ( { content }: { content: string } ) => content );
+			const { ids, area, outside, ...actions } = loadItems( 2, {
+				min: 2,
+				max: 2,
+			} );
+			const most = '“Slot” can have 2 items at most.';
+			const least = '“Slot” needs at least 2 items.';
+			const [ first ] = ids();
+
+			actions.moveBlocksToPosition( [ first ], area, area, 1 );
+			expect( messages() ).toEqual( [] );
+
+			for ( const [ change, message ] of [
+				[ () => actions.insert( items( 1 ) ), most ],
+				[ () => actions.removeBlocks( first ), least ],
+				[ () => actions.duplicateBlocks( [ first ] ), most ],
+				[ () => actions.replaceBlocks( ids(), items( 1 ) ), least ],
+				[ () => actions.replaceBlocks( first, items( 2 ) ), most ],
+				[
+					() =>
+						actions.moveBlocksToPosition( [ first ], area, '', 0 ),
+					least,
+				],
+				[
+					() =>
+						actions.moveBlocksToPosition(
+							[ outside ],
+							'',
+							area,
+							0
+						),
+					most,
+				],
+			] as Array< [ () => void, string ] > ) {
+				change();
+				// One at a time, so that they do not pile up.
+				expect( messages() ).toEqual( [ message ] );
+			}
+			expect( ids() ).toHaveLength( 2 );
+		} );
+
+		it( 'says which block a slot does not accept, and adds none', () => {
+			const { ids, insert, area, outside, ...actions } = loadItems( 1, {
+				allowedBlocks: [ 'core/quote' ],
+				allowedPatterns: [ 'theme/card', 'core/block/7' ],
+			} );
+			const paragraph = createBlock( 'core/paragraph' );
+			const pattern = ( ref: string | number ) =>
+				createBlock( 'core/block', { ref } );
+			const message = () =>
+				registry.select( noticesStore ).getNotices()[ 0 ]?.content;
+
+			insert( [ ...items( 1 ), paragraph ] );
+			expect( message() ).toBe(
+				'“Slot” does not accept the block “paragraph”.'
+			);
+			insert( [ pattern( 'theme/hero' ) ] );
+			expect( message() ).toBe( '“Slot” does not accept this pattern.' );
+			actions.replaceBlocks( ids(), [ paragraph ] );
+			expect( message() ).toBe(
+				'“Slot” does not accept the block “paragraph”.'
+			);
+			expect( ids() ).toHaveLength( 1 );
+
+			insert( [ pattern( 'theme/card' ), pattern( 7 ) ] );
+			expect( ids() ).toHaveLength( 3 );
+			expect( select().canInsertBlocks( [ outside ], area ) ).toBe(
+				true
+			);
+		} );
+
+		it( 'can transform an item when the slot is full', () => {
+			const { ids, area } = loadItems( 1, { max: 1 } );
+			registerBlockType( 'core/list', {
+				apiVersion: 3,
+				title: 'list',
+				category: 'text',
+				attributes: {},
+				transforms: {
+					from: [
+						{
+							type: 'block',
+							blocks: [ 'core/quote' ],
+							transform: () => createBlock( 'core/list' ),
+						},
+					],
+				},
+				save: () => null,
+			} as any );
+			expect(
+				select()
+					.getBlockTransformItems(
+						select().getBlocksByClientId( ids() ),
+						area
+					)
+					.map( ( { name }: { name: string } ) => name )
+			).toContain( 'core/list' );
+			unregisterBlockType( 'core/list' );
 		} );
 
 		it( 'lets an instance get back into limits that changed', () => {

@@ -15,7 +15,9 @@ import {
 	getOptionValue,
 	getPatternOptions,
 	getSlotsOutsideLimits,
+	hasPatternCategories,
 } from '../instance';
+import { addSharedOptions, getSharingSlots } from '../shared-options';
 
 const PATTERN = `<!-- wp:box {"color":"white","backgroundColor":"base","metadata":{"options":{"tone":{"label":"Tone","choices":[{"value":"light","label":"Light"},{"value":"dark","label":"Dark","attributes":{"backgroundColor":"contrast","color":null}}]}}}} -->
 <!-- wp:label {"text":"Label","metadata":{"options":{"label":{"choices":[{"value":"show"},{"value":"hide","hidden":true}]}}}} /-->
@@ -90,6 +92,7 @@ describe( 'pattern instances', () => {
 			title: 'Pattern',
 			attributes: {
 				ref: { type: 'string' },
+				options: { type: 'object' },
 				slots: { type: 'string', source: 'raw' },
 			},
 			save: ( { attributes }: any ) =>
@@ -292,5 +295,118 @@ describe( 'pattern instances', () => {
 		expect( check( 1 ) ).toEqual( [ { name: 'Items', min: 2 } ] );
 		expect( check( 2 ) ).toEqual( [] );
 		expect( check( 4 ) ).toEqual( [ { name: 'Items', max: 3 } ] );
+	} );
+
+	it( 'accepts that an optional slot is empty', () => {
+		const [ box ] = parse(
+			'<!-- wp:box {"metadata":{"name":"Items","slot":{"type":"repeat","min":2,"optional":true}}} --><!-- wp:label /--><!-- /wp:box -->'
+		);
+		const check = ( items: Block[] ) =>
+			getSlotsOutsideLimits(
+				applyPatternInstance( [ box ], undefined, { Items: items } )
+			);
+		expect( check( [] ) ).toEqual( [] );
+		expect( check( box.innerBlocks ) ).toEqual( [
+			{ name: 'Items', min: 2 },
+		] );
+	} );
+
+	it( 'replaces pattern categories with the patterns in them', () => {
+		const blocks = parse(
+			'<!-- wp:box {"metadata":{"name":"Items","slot":{"type":"repeat","allowedPatterns":["theme/quote"],"allowedPatternCategories":["cards"]}}} --><!-- wp:label /--><!-- /wp:box -->'
+		);
+		expect( hasPatternCategories( pattern ) ).toBe( false );
+		expect( hasPatternCategories( blocks ) ).toBe( true );
+
+		const [ { attributes } ] = applyPatternInstance(
+			blocks,
+			undefined,
+			{},
+			[
+				{ name: 'theme/card', categories: [ 'cards', 'featured' ] },
+				{ name: 'theme/hero', categories: [ 'featured' ] },
+				{ name: 'theme/plain' },
+				{ name: 'core/block/4', categories: [ 'cards' ] },
+			]
+		);
+		expect( attributes.metadata ).toMatchObject( {
+			slot: {
+				allowedPatterns: [
+					'theme/quote',
+					'theme/card',
+					'core/block/4',
+				],
+			},
+		} );
+		expect( attributes.metadata ).not.toHaveProperty(
+			'slot.allowedBlocks'
+		);
+	} );
+
+	describe( 'shared options', () => {
+		const CARD = `<!-- wp:box {"metadata":{"options":{"tone":{"label":"Tone","choices":[{"value":"light"},{"value":"dark"}]},"size":{"choices":[{"value":"small"}]}}}} /-->`;
+		const NUMBER = `<!-- wp:box {"metadata":{"options":{"tone":{"label":"Color","choices":[{"value":"dark"},{"value":"pink"}]}}}} /-->`;
+		let cards: Block[];
+
+		beforeAll( () => {
+			cards = parse(
+				`<!-- wp:box {"metadata":{"name":"Cards","slot":{"type":"repeat","sharedOptions":["tone"]}}} --><!-- wp:block {"ref":"theme/card","options":{"tone":"dark"}} /--><!-- /wp:box -->`
+			);
+		} );
+
+		const getShared = ( options?: Record< string, string > ) =>
+			(
+				applyPatternInstance( cards, options, { Cards: [] } )[ 0 ]
+					.attributes.metadata as any
+			 ).slot.sharedOptions;
+
+		it( 'are like the first pattern in the slot by default', () => {
+			expect( getShared() ).toEqual( { tone: 'dark' } );
+			expect( getShared( { tone: 'light', size: 'x' } ) ).toEqual( {
+				tone: 'light',
+			} );
+		} );
+
+		it( 'have the choices of all patterns in the slot', () => {
+			const slots = getSharingSlots( cards, {
+				Cards: parse( '<!-- wp:block {"ref":"theme/number"} /-->' ),
+			} );
+			expect( slots ).toEqual( [
+				{
+					names: [ 'tone' ],
+					refs: [ 'theme/number', 'theme/card' ],
+					defaults: { tone: 'dark' },
+				},
+			] );
+
+			const [ tone, ...others ] = addSharedOptions(
+				[],
+				slots,
+				new Map( [
+					[ 'theme/card', parse( CARD ) ],
+					[ 'theme/number', parse( NUMBER ) ],
+				] )
+			);
+			expect( others ).toEqual( [] );
+			expect( tone.label ).toBe( 'Color' );
+			expect( tone.choices.map( ( { value } ) => value ) ).toEqual( [
+				'dark',
+				'pink',
+				'light',
+			] );
+			expect( getOptionValue( tone ) ).toBe( 'dark' );
+			expect( getOptionValue( tone, { tone: 'light' } ) ).toBe( 'light' );
+		} );
+
+		it( 'leave an option of the pattern itself alone', () => {
+			const [ own ] = getPatternOptions( parse( CARD ) );
+			expect(
+				addSharedOptions(
+					[ own ],
+					getSharingSlots( cards, {} ),
+					new Map( [ [ 'theme/card', parse( NUMBER ) ] ] )
+				)
+			).toEqual( [ own ] );
+		} );
 	} );
 } );

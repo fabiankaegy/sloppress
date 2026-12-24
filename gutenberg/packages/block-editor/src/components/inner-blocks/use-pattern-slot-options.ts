@@ -1,6 +1,6 @@
 import { useSelect } from '@wordpress/data';
 import { useMemo } from '@wordpress/element';
-import ButtonBlockAppender from './button-block-appender';
+import PatternSlotAppender from './pattern-slot-appender';
 import { store as blockEditorStore } from '../../store';
 import { getPatternRef } from '../../store/pattern-slots';
 import { unlock } from '../../lock-unlock';
@@ -32,14 +32,16 @@ export default function usePatternSlotOptions( clientId?: string ) {
 			if ( ! _slot ) {
 				return {};
 			}
-			const instanceId = getParentSectionBlock( clientId );
+			// Once it is full, there is nothing to do, so only people who are in it have to know.
+			const activeId = canChangeSlotCount( clientId, 1 )
+				? getParentSectionBlock( clientId )
+				: clientId;
 			return {
 				slot: _slot,
 				showAppender:
-					canChangeSlotCount( clientId, 1 ) &&
-					( ! getBlockCount( clientId ) ||
-						isBlockSelected( instanceId ) ||
-						hasSelectedInnerBlock( instanceId, true ) ),
+					! getBlockCount( clientId ) ||
+					isBlockSelected( activeId ) ||
+					hasSelectedInnerBlock( activeId, true ),
 			};
 		},
 		[ clientId ]
@@ -52,7 +54,7 @@ export default function usePatternSlotOptions( clientId?: string ) {
 
 		const options: Partial< InnerBlocksProps > = {
 			isPatternSlot: true,
-			renderAppender: showAppender ? ButtonBlockAppender : undefined,
+			renderAppender: showAppender ? PatternSlotAppender : undefined,
 		};
 		// There is nothing to choose from, so the button adds the item right away.
 		if ( slot.item ) {

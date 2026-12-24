@@ -34,6 +34,7 @@ import { orderBy } from '../utils/sorting';
 import { STORE_NAME } from './constants';
 import {
 	canChangeSlotCount,
+	getBlockRefusedBySlot,
 	getPatternRef,
 	getPatternSlot,
 	isBlockAllowedInSlot,
@@ -2090,12 +2091,15 @@ export function canInsertBlocks(
 	const added = clientIds.filter(
 		( id ) => getBlockRootClientId( state, id ) !== rootClientId
 	).length;
-	return clientIds.every( ( id ) =>
-		canInsertBlockType(
-			state,
-			getBlockName( state, id ),
-			rootClientId,
-			added
+	return (
+		! getBlockRefusedBySlot( state, rootClientId, clientIds ) &&
+		clientIds.every( ( id ) =>
+			canInsertBlockType(
+				state,
+				getBlockName( state, id ),
+				rootClientId,
+				added
+			)
 		)
 	);
 }
@@ -2123,10 +2127,11 @@ function isInnerContentRoot( state: State, rootClientId?: string | null ) {
  *
  * @param {Object} state    Editor state.
  * @param {string} clientId The block client Id.
+ * @param {number} removed  How many blocks of the same parent get removed with it.
  *
  * @return {boolean} Whether the given block is allowed to be removed.
  */
-export function canRemoveBlock( state: State, clientId: string ) {
+export function canRemoveBlock( state: State, clientId: string, removed = 1 ) {
 	// Disable removal in preview mode.
 	if ( state.settings.isPreviewMode ) {
 		return false;
@@ -2145,7 +2150,7 @@ export function canRemoveBlock( state: State, clientId: string ) {
 		return true;
 	}
 	const rootClientId = getBlockRootClientId( state, clientId );
-	if ( ! canChangeSlotCount( state, rootClientId, -1 ) ) {
+	if ( ! canChangeSlotCount( state, rootClientId, -removed ) ) {
 		return false;
 	}
 	if ( attributes.lock?.remove !== undefined ) {
@@ -2236,10 +2241,11 @@ export function canRemoveBlocks( state: State, clientIds: string[] ) {
 		const rootClientId = getBlockRootClientId( state, clientId );
 		counts.set( rootClientId, ( counts.get( rootClientId ) ?? 0 ) + 1 );
 	}
-	return (
-		clientIds.every( ( clientId ) => canRemoveBlock( state, clientId ) ) &&
-		[ ...counts ].every( ( [ rootClientId, count ] ) =>
-			canChangeSlotCount( state, rootClientId, -count )
+	return clientIds.every( ( clientId ) =>
+		canRemoveBlock(
+			state,
+			clientId,
+			counts.get( getBlockRootClientId( state, clientId ) )
 		)
 	);
 }
@@ -2396,20 +2402,27 @@ function getInsertUsage( state: State, id: string ) {
  * @param state        Global State
  * @param blockType    BlockType
  * @param rootClientId Optional root client ID of block list.
+ * @param added        How many blocks the block list would get.
  *
  * @return Whether the given block type is allowed to be shown in the inserter.
  */
 const canIncludeBlockTypeInInserter = (
 	state: State,
 	blockType: BlockType | InserterItem,
-	rootClientId?: string | null
+	rootClientId?: string | null,
+	added?: number
 ) => {
 	// An inserter item has no `supports`, so it passes with the default.
 	if ( ! hasBlockSupport( blockType as BlockType, 'inserter', true ) ) {
 		return false;
 	}
 
-	return canInsertBlockTypeUnmemoized( state, blockType.name, rootClientId );
+	return canInsertBlockTypeUnmemoized(
+		state,
+		blockType.name,
+		rootClientId,
+		added
+	);
 };
 
 /**
@@ -2954,7 +2967,9 @@ export const getBlockTransformItems = createRegistrySelector( ( select ) =>
 					canIncludeBlockTypeInInserter(
 						state,
 						blockType,
-						rootClientId
+						rootClientId,
+						// The new block takes the place of the old one.
+						0
 					)
 				)
 				.map( buildBlockTypeTransformItem );

@@ -21,6 +21,7 @@ import type {
 } from './types';
 import { unlock } from '../lock-unlock';
 import { filterOutChildClientIds } from './utils';
+import { isBlockedBySlot } from './is-blocked-by-slot';
 
 const { isContentBlock } = unlock( blocksPrivateApis );
 
@@ -187,6 +188,11 @@ export const privateRemoveBlocks =
 		const canRemoveBlocks = select.canRemoveBlocks( clientIds );
 
 		if ( ! canRemoveBlocks ) {
+			isBlockedBySlot(
+				{ select, registry },
+				select.getBlockRootClientId( clientIds[ 0 ] ),
+				-clientIds.length
+			);
 			return;
 		}
 

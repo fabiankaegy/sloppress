@@ -262,6 +262,68 @@ class Tests_Blocks_PatternInstances extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '#<div class="wp-block-group[^"]*"><p[^>]*>Mine</p></div>#', render_block( $blocks[0] ) );
 	}
 
+	/**
+	 * @dataProvider data_optional_slots
+	 *
+	 * @param string $initial  What the pattern has in the slot.
+	 * @param array  $slots    Slots of the instance.
+	 * @param string $expected Expected output.
+	 */
+	public function test_optional_slot_shows_only_with_blocks( $initial, $slots, $expected ) {
+		$pattern = parse_blocks( '<!-- wp:group {"metadata":{"name":"Area","slot":{"type":"free","optional":true}}} --><div class="wp-block-group">' . $initial . '</div><!-- /wp:group --><!-- wp:html -->After<!-- /wp:html -->' );
+		$output  = implode( '', array_map( 'render_block', wp_apply_pattern_instance( $pattern, array(), $slots ) ) );
+
+		$this->assertStringEndsWith( 'After', $output );
+		$this->assertSame( $expected, wp_strip_all_tags( substr( $output, 0, -5 ) ) );
+		$this->assertSame( '' !== $expected, str_contains( $output, 'wp-block-group' ) );
+	}
+
+	public function data_optional_slots() {
+		$paragraph = '<!-- wp:paragraph --><p>%s</p><!-- /wp:paragraph -->';
+
+		return array(
+			'nothing by default'    => array( '', array(), '' ),
+			'filled'                => array( '', array( 'Area' => parse_blocks( sprintf( $paragraph, 'Mine' ) ) ), 'Mine' ),
+			'something by default'  => array( sprintf( $paragraph, 'Default' ), array(), 'Default' ),
+			'emptied by the editor' => array( sprintf( $paragraph, 'Default' ), array( 'Area' => array() ), '' ),
+		);
+	}
+
+	/**
+	 * @dataProvider data_shared_options
+	 *
+	 * @param string $first   Choice of the first card in the pattern, as JSON.
+	 * @param array  $options What the instance chose.
+	 * @param bool   $is_dark Whether the cards should be dark.
+	 */
+	public function test_slot_sets_options_of_the_patterns_in_it( $first, $options, $is_dark ) {
+		$pattern = parse_blocks( '<!-- wp:group {"metadata":{"name":"Area","slot":{"type":"free","sharedOptions":["tone",{}]}}} --><div class="wp-block-group"><!-- wp:block {"ref":"' . self::CARD . '","options":' . $first . '} /--></div><!-- /wp:group -->' );
+		$slot    = '<!-- wp:block {"ref":"' . self::CARD . '","options":{"tone":"%s","label":"hide"}} /--><!-- wp:group --><div class="wp-block-group"><!-- wp:block {"ref":"' . self::CARD . '"} /--></div><!-- /wp:group -->';
+		$blocks  = wp_apply_pattern_instance( $pattern, $options, array( 'Area' => parse_blocks( sprintf( $slot, $is_dark ? 'light' : 'dark' ) ) ) );
+		$output  = render_block( $blocks[0] );
+
+		$this->assertSame( 2, substr_count( $output, $is_dark ? 'has-black-background-color' : 'has-white-background-color' ) );
+		$this->assertStringNotContainsString( $is_dark ? 'has-white-background-color' : 'has-black-background-color', $output );
+		$this->assertSame( 1, substr_count( $output, '>Label<' ), 'Other options should stay with the card.' );
+	}
+
+	public function data_shared_options() {
+		return array(
+			'the first choice'             => array( '{}', array(), false ),
+			'what the pattern has'         => array( '{"tone":"dark"}', array(), true ),
+			'what the instance chose'      => array( '{}', array( 'tone' => 'dark' ), true ),
+			'a choice that does not exist' => array( '{"tone":"dark"}', array( 'tone' => 'pink' ), false ),
+		);
+	}
+
+	public function test_shared_option_can_change_the_pattern_too() {
+		$pattern = parse_blocks( '<!-- wp:group {"metadata":{"name":"Area","slot":{"type":"free","sharedOptions":["tone"]},"options":{"tone":{"choices":[{"value":"light"},{"value":"dark","attributes":{"className":"is-dark"}}]}}}} --><div class="wp-block-group"><!-- wp:block {"ref":"' . self::CARD . '"} /--></div><!-- /wp:group -->' );
+		$output  = render_block( wp_apply_pattern_instance( $pattern, array( 'tone' => 'dark' ), array() )[0] );
+
+		$this->assertStringContainsString( 'is-dark', $output );
+		$this->assertStringContainsString( 'has-black-background-color', $output );
+	}
+
 	public function test_slot_shows_more_items_than_the_pattern_allows() {
 		$output = $this->render_cards( '<!-- wp:slot {"name":"Cards"} -->' . str_repeat( $this->get_card_markup( 'One' ), 4 ) . '<!-- /wp:slot -->' );
 

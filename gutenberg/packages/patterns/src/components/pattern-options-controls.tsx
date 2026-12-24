@@ -5,8 +5,10 @@ import {
 	useBlockDisplayInformation,
 } from '@wordpress/block-editor';
 import {
-	Button as WCButton,
+	MenuGroup,
+	MenuItemsChoice,
 	ToolbarDropdownMenu,
+	__experimentalItem as WCItem,
 	__experimentalItemGroup as ItemGroup,
 	__experimentalToolsPanel as ToolsPanel,
 	__experimentalToolsPanelItem as ToolsPanelItem,
@@ -15,8 +17,8 @@ import { useViewportMatch } from '@wordpress/compose';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { useEffect, useMemo, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
-import { check, plus } from '@wordpress/icons';
-import { Stack } from '@wordpress/ui';
+import { plus } from '@wordpress/icons';
+import { Icon, Notice, Stack } from '@wordpress/ui';
 import {
 	getBlockOptions,
 	getCanDiffer,
@@ -235,11 +237,38 @@ export default function PatternOptionsControls( {
 		( [ , option ] ) => ! isVisibilityOption( option )
 	);
 
+	// The choices that show instead of the default.
+	const designed = designOptions.flatMap(
+		( [ name, { label, choices } ] ) => {
+			const shown = getShown( name );
+			return shown === getDefault( name )
+				? []
+				: {
+						name,
+						label: label ?? name,
+						choice:
+							choices.find( ( { value } ) => value === shown )
+								?.label ?? shown,
+					};
+		}
+	);
+
 	const design = ( name: string, value: string ) => {
 		setSelected( { ...selected, [ name ]: value } );
 		updateOption( name, ( current ) => showChoice( current, name, value ), {
 			isPersistent: false,
 		} );
+	};
+
+	const showDefaults = () => {
+		setSelected( {} );
+		for ( const { name } of designed ) {
+			updateOption(
+				name,
+				( current ) => showChoice( current, name, getDefault( name ) ),
+				{ isPersistent: false }
+			);
+		}
 	};
 
 	const replaceAttributes = ( next: Attributes ) => {
@@ -273,11 +302,12 @@ export default function PatternOptionsControls( {
 				const shown = next
 					? showChoice( current, name, getDefault( name ) )
 					: current;
-				return setBlockOption(
+				const changed = setBlockOption(
 					shown,
 					name,
 					change( getBlockOptions( shown )[ name ] )
 				);
+				return next ? showChoice( changed, name, next ) : changed;
 			},
 			{ clientId: isOnlyThisBlock ? clientId : undefined, isTyping }
 		);
@@ -304,36 +334,61 @@ export default function PatternOptionsControls( {
 			current
 		);
 
+	const getToolbarText = () => {
+		// A single option is always there. More of them would not fit in the toolbar.
+		const [ name, { label, choices } ] = designOptions[ 0 ];
+		if ( ! designed.length && designOptions.length > 1 ) {
+			return __( 'Default design' );
+		}
+		if ( designed.length > 1 ) {
+			return designed.map( ( { choice } ) => choice ).join( ', ' );
+		}
+		return sprintf(
+			/* translators: 1: Label of an option, for example "Background". 2: Label of the choice that shows, for example "Grey". */
+			__( '%1$s: %2$s' ),
+			designed[ 0 ]?.label ?? label ?? name,
+			designed[ 0 ]?.choice ?? choices[ 0 ].label ?? choices[ 0 ].value
+		);
+	};
+
 	return (
 		<>
 			{ /* It changes the whole block, and stays in view while the styles are open. */ }
 			{ designOptions.length > 0 && (
 				<BlockControls group="block">
-					{ designOptions.map( ( [ name, { label, choices } ] ) => {
-						const shown = getShown( name );
-						return (
-							<ToolbarDropdownMenu
-								key={ name }
-								icon={ null }
-								label={ label ?? name }
-								text={ sprintf(
-									/* translators: 1: Label of an option, for example "Background". 2: Label of the choice that shows, for example "Grey". */
-									__( '%1$s: %2$s' ),
-									label ?? name,
-									choices.find(
-										( { value } ) => value === shown
-									)?.label ?? shown
-								) }
-								controls={ choices.map( ( choice ) => ( {
-									title: choice.label ?? choice.value,
-									icon: choice.value === shown ? check : null,
-									role: 'menuitemradio',
-									isActive: choice.value === shown,
-									onClick: () => design( name, choice.value ),
-								} ) ) }
-							/>
-						);
-					} ) }
+					<ToolbarDropdownMenu
+						icon={ null }
+						label={ __( 'Design a choice' ) }
+						text={ getToolbarText() }
+						popoverProps={ { placement: 'bottom-start' } }
+					>
+						{ ( { onClose } ) =>
+							designOptions.map(
+								( [ name, { label, choices } ] ) => (
+									<MenuGroup
+										key={ name }
+										label={ label ?? name }
+									>
+										<MenuItemsChoice
+											value={ getShown( name ) }
+											choices={ choices.map(
+												( choice ) => ( {
+													value: choice.value,
+													label:
+														choice.label ??
+														choice.value,
+												} )
+											) }
+											onSelect={ ( value ) => {
+												design( name, value );
+												onClose();
+											} }
+										/>
+									</MenuGroup>
+								)
+							)
+						}
+					</ToolbarDropdownMenu>
 				</BlockControls>
 			) }
 			<InspectorControls>
@@ -384,47 +439,68 @@ export default function PatternOptionsControls( {
 						}
 					>
 						<Stack direction="column" gap="sm">
-							{ Object.keys( options ).length > 0 && (
-								<ItemGroup isBordered isSeparated>
-									{ Object.entries( options ).map(
-										( [ name, option ] ) => (
-											<PatternOptionItem
-												key={ name }
-												name={ name }
-												option={ option }
-												isShared={
-													blocksByOption[ name ]
-														?.length > 1
-												}
-												onChange={ (
+							<ItemGroup isBordered isSeparated>
+								{ Object.entries( options ).map(
+									( [ name, option ] ) => (
+										<PatternOptionItem
+											key={ name }
+											name={ name }
+											option={ option }
+											isShared={
+												blocksByOption[ name ]?.length >
+												1
+											}
+											onChange={ ( change, settings ) =>
+												changeOption(
+													name,
 													change,
 													settings
-												) =>
-													changeOption(
-														name,
-														change,
-														settings
-													)
-												}
-												onRemove={ () => {
-													removeOption( name );
-													addButtonRef.current?.focus();
-												} }
-											/>
-										)
-									) }
-								</ItemGroup>
+												)
+											}
+											onRemove={ () => {
+												removeOption( name );
+												addButtonRef.current?.focus();
+											} }
+										/>
+									)
+								) }
+								<WCItem
+									ref={ addButtonRef }
+									aria-haspopup="dialog"
+									onClick={ () => setIsAdding( true ) }
+								>
+									<Stack gap="sm" align="center">
+										<Icon icon={ plus } />
+										{ __( 'Add option' ) }
+									</Stack>
+								</WCItem>
+							</ItemGroup>
+							{ designed.length > 0 && (
+								<Notice.Root intent="info">
+									<Notice.Title>
+										{ sprintf(
+											/* translators: %s: Labels of choices, for example "Grey". */
+											__( 'You are designing “%s”' ),
+											designed
+												.map( ( { choice } ) => choice )
+												.join( ', ' )
+										) }
+									</Notice.Title>
+									<Notice.Description>
+										{ __(
+											'The default keeps its look when you change styles now.'
+										) }
+									</Notice.Description>
+									<Notice.Actions>
+										<Notice.ActionButton
+											variant="outline"
+											onClick={ showDefaults }
+										>
+											{ __( 'Back to default' ) }
+										</Notice.ActionButton>
+									</Notice.Actions>
+								</Notice.Root>
 							) }
-							<WCButton
-								__next40pxDefaultSize
-								ref={ addButtonRef }
-								variant="tertiary"
-								icon={ plus }
-								aria-haspopup="dialog"
-								onClick={ () => setIsAdding( true ) }
-							>
-								{ __( 'Add option' ) }
-							</WCButton>
 						</Stack>
 					</ToolsPanelItem>
 					<PatternSlotItem

@@ -1,6 +1,6 @@
 import { __ } from '@wordpress/i18n';
 import { Icon, symbol } from '@wordpress/icons';
-import { Tooltip } from '@wordpress/ui';
+import { Badge, Tooltip } from '@wordpress/ui';
 import { BaseTitleView } from './view';
 import styles from './style.module.css';
 import type { ItemWithTitle } from './get-item-title';
@@ -9,6 +9,7 @@ type PatternWithTitle = ItemWithTitle & {
 	type?: string;
 	synced?: boolean;
 	wp_pattern_sync_status?: string;
+	hasUpdate?: boolean;
 };
 
 const isSynced = ( item: PatternWithTitle ) =>
@@ -17,8 +18,8 @@ const isSynced = ( item: PatternWithTitle ) =>
 		: !! item.synced;
 
 /**
- * The title of a pattern, with an icon for the synced ones, shared by the
- * pattern and template part collections.
+ * The title of a pattern, with an icon for the synced ones and a badge for the
+ * ones that have an update, shared by the pattern and template part collections.
  */
 export default function PatternTitleView( {
 	item,
@@ -48,6 +49,12 @@ export default function PatternTitleView( {
 					</Tooltip.Root>
 				)
 			}
-		/>
+		>
+			{ item.hasUpdate && (
+				<Badge intent="informational">
+					{ __( 'Update available' ) }
+				</Badge>
+			) }
+		</BaseTitleView>
 	);
 }

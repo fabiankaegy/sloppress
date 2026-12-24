@@ -11,6 +11,7 @@ import {
 	getUniqueSlug,
 	keepOtherChoices,
 	setBlockOption,
+	setDefaultChoice,
 	showChoice,
 } from '../pattern-options';
 
@@ -149,6 +150,28 @@ it( 'lets the default change without the other choices holding on to old values'
 		spacing: { padding: { top: '50px', left: '10px' } },
 		border: { radius: '4px' },
 	} );
+} );
+
+it( 'makes another choice the default without changing how any of them looks', () => {
+	const next = showChoice(
+		setBlockOption(
+			block,
+			'color',
+			setDefaultChoice( getBlockOptions( block ).color, 'violet' )
+		),
+		'color',
+		'violet'
+	);
+	const { choices } = getBlockOptions( next ).color;
+
+	expect( choices.map( ( { value } ) => value ) ).toEqual( [
+		'violet',
+		'grey',
+		'plain',
+	] );
+	expect( choices[ 0 ].attributes ).toBe( undefined );
+	expect( next.backgroundColor ).toBe( 'violet' );
+	expect( getLooks( next ) ).toEqual( getLooks( block ) );
 } );
 
 describe( 'getShownChoice', () => {

@@ -2,31 +2,30 @@ import {
 	privateApis as blockEditorPrivateApis,
 	store as blockEditorStore,
 } from '@wordpress/block-editor';
-import { store as blocksStore } from '@wordpress/blocks';
-import { __experimentalToolsPanelItem as ToolsPanelItem } from '@wordpress/components';
-import { useDispatch, useSelect } from '@wordpress/data';
-import { useMemo, useState } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import type { Block } from '@wordpress/blocks';
 import {
-	InputControl,
-	RadioGroupControl,
-	SearchableChipSelectControl,
+	__experimentalToggleGroupControl as ToggleGroupControl,
+	__experimentalToggleGroupControlOption as ToggleGroupControlOption,
+	__experimentalToolsPanelItem as ToolsPanelItem,
+} from '@wordpress/components';
+import { useDispatch, useSelect } from '@wordpress/data';
+import { useState } from '@wordpress/element';
+import { __, _n, sprintf } from '@wordpress/i18n';
+import {
+	Notice,
 	Stack,
 	SwitchControl,
+	// eslint-disable-next-line @wordpress/use-recommended-components
+	ValidatedInputControl,
 } from '@wordpress/ui';
 import { getPatternBlocks } from '../api/pattern-options';
 import { unlock } from '../lock-unlock';
 import type { BlockMetadata } from '../types';
-import type { PatternOptionsProps } from './types';
-
-interface Slot {
-	type: 'free' | 'repeat';
-	name?: string;
-	allowedBlocks?: string[];
-	allowedPatterns?: string[];
-	min?: number;
-	max?: number;
-}
+import {
+	AllowedContentControl,
+	SharedOptionsControl,
+} from './pattern-slot-content';
+import type { PatternOptionsProps, Slot } from './types';
 
 const { getSlotDefinition, getSlotLimits } = unlock(
 	blockEditorPrivateApis
@@ -37,159 +36,144 @@ const { getSlotDefinition, getSlotLimits } = unlock(
 	getSlotLimits: ( slot: Slot ) => { min: number; max: number };
 };
 
-interface Pattern {
-	name: string;
-	title: string;
-	/** The ID of a pattern that was created in the editor. */
-	id?: number;
-	/** Whether a pattern from code is synced. */
-	synced?: boolean;
-	syncStatus?: string;
-}
-
-const PATTERN = 'pattern:';
-const BLOCK = 'block:';
+const parseLimit = ( text: string ) => {
+	const number = parseInt( text, 10 );
+	return Number.isNaN( number ) ? undefined : Math.max( 0, number );
+};
 
 /**
- * A field for a number. It applies when it loses focus, so that a number with several
- * digits is one change.
+ * The fields for the fewest and the most items. They apply when one of them loses focus,
+ * and only together, because one can make the other one wrong.
  *
- * @param props             Component props.
- * @param props.label       Label of the field.
- * @param props.placeholder What an empty field means.
- * @param props.value       The number, if there is one.
- * @param props.getError    Returns what is wrong with a number, if anything.
- * @param props.onChange    Called with the new number, or `undefined` for an empty field.
+ * @param props          Component props.
+ * @param props.slot     The slot.
+ * @param props.onChange Called with the new limits.
  */
-function LimitControl( {
-	label,
-	placeholder,
-	value,
-	getError,
+function LimitControls( {
+	slot,
 	onChange,
 }: {
-	label: string;
-	placeholder: string;
-	value?: number;
-	getError: ( value: number ) => string | undefined;
-	onChange: ( value?: number ) => void;
+	slot: Slot;
+	onChange: ( limits: Pick< Slot, 'min' | 'max' > ) => void;
 } ) {
-	const [ text, setText ] = useState< string >();
-	const number = text ? Math.max( 0, parseInt( text, 10 ) ) : undefined;
-	const error = number !== undefined ? getError( number ) : undefined;
+	const [ edited, setEdited ] = useState< {
+		min?: string;
+		max?: string;
+		last?: 'min' | 'max';
+	} >( {} );
+	const min = edited.min ?? String( slot.min ?? '' );
+	const max = edited.max ?? String( slot.max ?? '' );
+	const next = { min: parseLimit( min ), max: parseLimit( max ) };
+	const isValid =
+		next.max === undefined || next.max >= Math.max( next.min ?? 1, 1 );
+
+	const getProps = ( key: 'min' | 'max', message: string ) => ( {
+		type: 'number' as const,
+		min: 0,
+		step: 1,
+		value: key === 'min' ? min : max,
+		// The other field was fine before.
+		customValidity:
+			! isValid && edited.last === key
+				? { type: 'invalid' as const, message }
+				: undefined,
+		onValueChange: ( text: string ) =>
+			setEdited( { ...edited, [ key ]: text, last: key } ),
+		onBlur: () => {
+			if ( ! isValid ) {
+				return;
+			}
+			setEdited( {} );
+			if ( next.min !== slot.min || next.max !== slot.max ) {
+				onChange( next );
+			}
+		},
+	} );
 
 	return (
-		<InputControl
-			type="number"
-			min={ 0 }
-			step={ 1 }
-			label={ label }
-			placeholder={ placeholder }
-			description={ error }
-			value={ text ?? String( value ?? '' ) }
-			onValueChange={ setText }
-			onBlur={ () => {
-				setText( undefined );
-				if ( text !== undefined && ! error && number !== value ) {
-					onChange( number );
-				}
-			} }
-		/>
+		<div className="patterns-pattern-slot-item__limits">
+			<ValidatedInputControl
+				label={ __( 'Minimum' ) }
+				placeholder="1"
+				{ ...getProps( 'min', __( 'More than the maximum.' ) ) }
+			/>
+			<ValidatedInputControl
+				label={ __( 'Maximum' ) }
+				placeholder={ __( 'No limit' ) }
+				{ ...getProps( 'max', __( 'Less than the minimum.' ) ) }
+			/>
+		</div>
 	);
 }
 
 function SlotSettings( {
 	name,
 	slot,
+	blocks,
 	takenNames,
 	onChange,
 }: {
 	name: string;
 	slot: Slot;
+	/** What the pattern has in the slot. */
+	blocks: Block[];
 	takenNames: string[];
 	onChange: ( name: string, slot: Slot ) => void;
 } ) {
 	const [ editedName, setEditedName ] = useState( name );
-	const { blockTypes, patterns } = useSelect(
-		( select ) => ( {
-			blockTypes: select( blocksStore ).getBlockTypes(),
-			patterns: unlock(
-				select( blockEditorStore )
-			).getAllPatterns() as Pattern[],
-		} ),
-		[]
-	);
-	const items = useMemo(
-		() => [
-			...patterns
-				.filter( ( { synced, id, syncStatus } ) =>
-					id ? syncStatus !== 'unsynced' : synced
-				)
-				.map( ( pattern ) => ( {
-					value: PATTERN + pattern.name,
-					label: pattern.title,
-					description: __( 'Synced pattern' ),
-				} ) ),
-			...blockTypes
-				.filter(
-					( { name: blockName, supports, parent, ancestor } ) =>
-						blockName !== 'core/block' &&
-						! parent &&
-						! ancestor &&
-						( supports as { inserter?: boolean } | undefined )
-							?.inserter !== false
-				)
-				.map( ( blockType ) => ( {
-					value: BLOCK + blockType.name,
-					label: blockType.title,
-				} ) ),
-		],
-		[ blockTypes, patterns ]
-	);
-	const value = [
-		...( slot.allowedPatterns ?? [] ).map( ( item ) => PATTERN + item ),
-		...( slot.allowedBlocks ?? [] ).map( ( item ) => BLOCK + item ),
-	].map(
-		( item ) =>
-			items.find( ( { value: known } ) => known === item ) ?? {
-				value: item,
-				// It can come from code, or from a plugin that is not active.
-				label: item.slice( item.indexOf( ':' ) + 1 ),
-			}
-	);
 
-	const isTaken = takenNames.includes( editedName.trim() );
+	const nextName = editedName.trim();
+	const isTaken = takenNames.includes( nextName );
 	const isRepeat = slot.type === 'repeat';
-	const limits = getSlotLimits( slot );
+	const count = blocks.length;
+	const { min, max } = getSlotLimits( slot );
+	const isTooFew = count < min && ! ( slot.optional && ! count );
 	const change = ( changes: Partial< Slot > ) =>
 		onChange( name, { ...slot, ...changes } );
 
 	return (
 		<>
-			<InputControl
+			<ValidatedInputControl
 				label={ __( 'Name' ) }
 				description={
-					isTaken
-						? __( 'Another slot in this pattern has this name.' )
-						: __(
-								'Blocks in existing instances belong to this name. After a change, they no longer show.'
+					nextName && nextName !== name && ! isTaken
+						? __(
+								'What instances already have in here belongs to the old name, and no longer shows.'
 							)
+						: undefined
+				}
+				customValidity={
+					isTaken
+						? {
+								type: 'invalid',
+								message: __(
+									'Another slot in this pattern has this name.'
+								),
+							}
+						: undefined
 				}
 				value={ editedName }
 				onValueChange={ setEditedName }
 				onBlur={ () => {
-					const nextName = editedName.trim();
-					if ( ! nextName || isTaken ) {
+					if ( ! nextName ) {
 						setEditedName( name );
-					} else if ( nextName !== name ) {
+					} else if ( ! isTaken && nextName !== name ) {
 						onChange( nextName, slot );
 					}
 				} }
 			/>
-			<RadioGroupControl
+			<ToggleGroupControl
+				isBlock
 				label={ __( 'Content' ) }
+				help={
+					isRepeat
+						? __(
+								'Items of the same kind, like the cards of a grid. A button adds another one.'
+							)
+						: undefined
+				}
 				value={ slot.type }
-				onValueChange={ ( type ) =>
+				onChange={ ( type ) =>
 					change( {
 						type: type as Slot[ 'type' ],
 						// Only items are counted.
@@ -197,73 +181,57 @@ function SlotSettings( {
 						max: undefined,
 					} )
 				}
-				items={ [
-					{
-						value: 'free',
-						label: __( 'Any blocks' ),
-					},
-					{
-						value: 'repeat',
-						label: __( 'Repeated items' ),
-						description: __(
-							'For example, the cards of a grid. A button adds another one.'
-						),
-					},
-				] }
-			/>
-			{ isRepeat && (
-				<div className="patterns-pattern-slot-item__limits">
-					<LimitControl
-						label={ __( 'Minimum' ) }
-						placeholder="1"
-						value={ slot.min }
-						getError={ ( min ) =>
-							min > limits.max
-								? __( 'This is more than the maximum.' )
-								: undefined
-						}
-						onChange={ ( min ) => change( { min } ) }
-					/>
-					<LimitControl
-						label={ __( 'Maximum' ) }
-						placeholder={ __( 'No limit' ) }
-						value={ slot.max }
-						getError={ ( max ) =>
-							max < Math.max( limits.min, 1 )
-								? __( 'This is less than the minimum.' )
-								: undefined
-						}
-						onChange={ ( max ) => change( { max } ) }
-					/>
-				</div>
+			>
+				<ToggleGroupControlOption
+					value="free"
+					label={ __( 'Any blocks' ) }
+				/>
+				<ToggleGroupControlOption
+					value="repeat"
+					label={ __( 'Repeated items' ) }
+				/>
+			</ToggleGroupControl>
+			{ isRepeat && <LimitControls slot={ slot } onChange={ change } /> }
+			{ isRepeat && ( isTooFew || count > max ) && (
+				<Notice.Root intent="warning">
+					<Notice.Description>
+						{ isTooFew
+							? sprintf(
+									/* translators: %d: Number of items. */
+									_n(
+										'The pattern has %d item in here, so new instances start with too few.',
+										'The pattern has %d items in here, so new instances start with too few.',
+										count
+									),
+									count
+								)
+							: sprintf(
+									/* translators: %d: Number of items. */
+									_n(
+										'The pattern has %d item in here, so new instances start with too many.',
+										'The pattern has %d items in here, so new instances start with too many.',
+										count
+									),
+									count
+								) }
+					</Notice.Description>
+				</Notice.Root>
 			) }
-			<SearchableChipSelectControl
-				label={ __( 'Allowed blocks and patterns' ) }
-				description={
-					isRepeat
-						? __(
-								'Leave this empty to repeat the first block in here.'
-							)
-						: __( 'Leave this empty to allow everything.' )
+			<SwitchControl
+				label={ __( 'Optional' ) }
+				description={ __(
+					'Instances can leave this empty. The site then leaves out the whole block.'
+				) }
+				checked={ !! slot.optional }
+				onCheckedChange={ ( isOptional ) =>
+					change( { optional: isOptional || undefined } )
 				}
-				items={ items }
-				value={ value }
-				onValueChange={ ( next ) => {
-					const getNames = ( prefix: string ) => {
-						const names = next
-							.filter( ( item ) =>
-								item.value.startsWith( prefix )
-							)
-							.map( ( item ) =>
-								item.value.slice( prefix.length )
-							);
-						return names.length ? names : undefined;
-					};
-					change( {
-						allowedPatterns: getNames( PATTERN ),
-						allowedBlocks: getNames( BLOCK ),
-					} );
-				} }
+			/>
+			<AllowedContentControl slot={ slot } onChange={ change } />
+			<SharedOptionsControl
+				slot={ slot }
+				blocks={ blocks }
+				onChange={ change }
 			/>
 		</>
 	);
@@ -285,7 +253,7 @@ export default function PatternSlotItem( {
 }: PatternOptionsProps ) {
 	const { updateBlockAttributes, __unstableMarkLastChangeAsPersistent } =
 		useDispatch( blockEditorStore );
-	const { blocks, isContainer } = useSelect(
+	const { blocks, slotBlocks, isContainer } = useSelect(
 		( select ) => {
 			const {
 				getBlocks,
@@ -294,6 +262,7 @@ export default function PatternSlotItem( {
 			} = select( blockEditorStore );
 			return {
 				blocks: getBlocks(),
+				slotBlocks: getBlocks( clientId ),
 				isContainer:
 					blockName !== 'core/block' &&
 					!! getBlockListSettings( clientId ) &&
@@ -361,7 +330,7 @@ export default function PatternSlotItem( {
 				<SwitchControl
 					label={ __( 'Slot' ) }
 					description={ __(
-						'Each instance can have its own blocks in here. The ones that are here now are the default.'
+						'Instances can change the blocks in here. The ones you see are the default.'
 					) }
 					checked={ !! definition }
 					onCheckedChange={ toggle }
@@ -372,6 +341,7 @@ export default function PatternSlotItem( {
 						key={ definition.name }
 						name={ definition.name }
 						slot={ definition.slot }
+						blocks={ slotBlocks }
 						takenNames={ takenNames }
 						onChange={ ( name, slot ) => {
 							// The slot can have its own name, apart from the block.
