@@ -104,6 +104,7 @@ export function PatternThumbnail( {
 	const [ isReady, setIsReady ] = useState( false );
 	const [ width, setWidth ] = useState( 0 );
 	const [ ratio, setFrameRatio ] = useState( () => getRatio( pattern ) );
+	const measuredRatioRef = useRef( ratio );
 	const [ initialOptions ] = useState( options );
 
 	useEffect( () => {
@@ -112,7 +113,8 @@ export function PatternThumbnail( {
 		let delay = 0;
 		const observer = new window.IntersectionObserver(
 			( entries ) => {
-				const { isIntersecting } = entries[ entries.length - 1 ];
+				const { isIntersecting, boundingClientRect, rootBounds } =
+					entries[ entries.length - 1 ];
 				clearTimeout( timeout );
 				if ( isIntersecting && ! delay ) {
 					// The list just opened.
@@ -122,6 +124,14 @@ export function PatternThumbnail( {
 				} else {
 					setIsNear( false );
 					setIsReady( false );
+					// Far below what is on the screen, nobody sees a card grow.
+					// Above it, all cards that follow would move.
+					if (
+						rootBounds &&
+						boundingClientRect.top >= rootBounds.bottom
+					) {
+						setFrameRatio( measuredRatioRef.current );
+					}
 				}
 				delay = DELAY;
 			},
@@ -146,6 +156,7 @@ export function PatternThumbnail( {
 		( value: number ) => {
 			const newRatio = clampRatio( value );
 			setIsReady( true );
+			measuredRatioRef.current = newRatio;
 			if ( ! options && ! isReplacement ) {
 				setRatio( pattern.name, newRatio );
 			}

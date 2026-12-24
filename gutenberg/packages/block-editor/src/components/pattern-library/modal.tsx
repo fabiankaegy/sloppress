@@ -26,7 +26,7 @@ import {
 	symbol,
 } from '@wordpress/icons';
 import { inertValue } from '@wordpress/react-inert-value';
-import { Spinner, Stack, Tabs, Text } from '@wordpress/ui';
+import { Stack, Tabs, Text } from '@wordpress/ui';
 import useInsertionPoint from '../inserter/hooks/use-insertion-point';
 import { PatternsFilter } from '../inserter/block-patterns-tab/patterns-filter';
 import {
@@ -46,6 +46,7 @@ import {
 } from './groups';
 import { heart } from './icons';
 import { NoResults } from './no-results';
+import { PatternGridPlaceholder } from './placeholder';
 import { PatternPreview } from './preview';
 import { useAnnounceResults } from './tab';
 import { usePatternLibrary } from './use-pattern-library';
@@ -452,9 +453,11 @@ export default function PatternLibraryModal( {
 													/>
 												) }
 												{ label }
-												<span className="block-editor-pattern-library__count">
-													{ rest.patterns.length }
-												</span>
+												{ ! isLoading && (
+													<span className="block-editor-pattern-library__count">
+														{ rest.patterns.length }
+													</span>
+												) }
 											</Tabs.Tab>
 										</Fragment>
 									);
@@ -467,9 +470,7 @@ export default function PatternLibraryModal( {
 						className="block-editor-pattern-library-modal__content"
 					>
 						{ isLoading && (
-							<div className="block-editor-inserter__patterns-loading">
-								<Spinner />
-							</div>
+							<PatternGridPlaceholder minColumnWidth={ size } />
 						) }
 						{ items.map( ( { name, label } ) => (
 							<Tabs.Panel

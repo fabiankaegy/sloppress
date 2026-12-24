@@ -3,9 +3,10 @@ import { speak } from '@wordpress/a11y';
 import { useDebounce } from '@wordpress/compose';
 import { useCallback, useEffect, useMemo, useState } from '@wordpress/element';
 import { __, _n, _x, sprintf } from '@wordpress/i18n';
-import { Spinner, Tabs, Text } from '@wordpress/ui';
+import { Tabs, Text } from '@wordpress/ui';
 import { NoFavorites } from './favorites';
 import { NoResults } from './no-results';
+import { PatternGridPlaceholder } from './placeholder';
 import {
 	COMPONENTS_GROUP,
 	FAVORITES_GROUP,
@@ -209,8 +210,8 @@ export default function PatternLibraryTab( {
 
 	if ( isLoading ) {
 		return (
-			<div className="block-editor-inserter__patterns-loading">
-				<Spinner />
+			<div className="block-editor-pattern-library-tab is-loading">
+				<PatternGridPlaceholder minColumnWidth={ MIN_COLUMN_WIDTH } />
 			</div>
 		);
 	}

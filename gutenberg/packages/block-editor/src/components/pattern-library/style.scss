@@ -21,6 +21,38 @@
 	position: relative;
 }
 
+// Has the look of the cards. It waits a moment, because patterns are often there
+// right away.
+.block-editor-pattern-grid-placeholder {
+	height: 100%;
+	overflow: hidden;
+	animation: block-editor-pattern-grid-placeholder__appear 0.2s 0.15s ease-out both;
+
+	> div {
+		column-gap: var(--wpds-dimension-gap-lg);
+	}
+}
+
+@keyframes block-editor-pattern-grid-placeholder__appear {
+	from {
+		opacity: 0;
+	}
+}
+
+.block-editor-pattern-grid-placeholder__card {
+	break-inside: avoid;
+	margin-block-end: var(--wpds-dimension-gap-lg);
+	// The caption.
+	padding-block-end: 40px;
+	border: var(--wpds-border-width-xs) solid var(--wpds-color-stroke-surface-neutral);
+	border-radius: var(--wpds-border-radius-md);
+
+	> div {
+		border-block-end: var(--wpds-border-width-xs) solid var(--wpds-color-stroke-surface-neutral);
+		background: var(--wpds-color-background-surface-neutral-weak);
+	}
+}
+
 // Two grids with the same cells: the list with the previews, and the captions on
 // top, because buttons cannot be inside of a `listbox`.
 .block-editor-pattern-grid__list,
@@ -183,6 +215,11 @@
 // In the inserter.
 .block-editor-pattern-library-tab {
 	padding: 0 $grid-unit-20 $grid-unit-20;
+
+	// Where the first group starts, below the filters and its title.
+	&.is-loading {
+		padding-block-start: 72px;
+	}
 }
 
 .block-editor-pattern-library-tab__filters {
@@ -303,7 +340,6 @@
 		}
 	}
 
-	.block-editor-pattern-grid__synced-icon,
 	.block-editor-pattern-library-modal__nav-icon {
 		flex-shrink: 0;
 		// Rows with an icon are as tall as those without.

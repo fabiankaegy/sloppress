@@ -15,7 +15,7 @@ const NO_PATTERNS: string[] = [];
  * Where the choices of the current user are stored. The editors pass it as the
  * `patternPreferencesKey` setting, since this package has no preferences.
  */
-export interface PatternPreferences {
+interface PatternPreferences {
 	/** Names of patterns. Some may not exist at the moment. */
 	getFavorites: ( select: SelectFunction ) => string[] | undefined;
 	toggleFavorite: ( registry: DataRegistry, name: string ) => void;
