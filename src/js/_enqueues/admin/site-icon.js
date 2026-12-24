@@ -68,6 +68,12 @@
 		return imgSelectOptions;
 	}
 
+	$chooseButton.on( 'pointerenter focus', function () {
+		if ( wp.chooseImage ) {
+			wp.chooseImage.preload();
+		}
+	} );
+
 	/**
 	 * Initializes the media frame for selecting or cropping an image.
 	 *
@@ -75,6 +81,26 @@
 	 */
 	$chooseButton.on( 'click', function () {
 		var $el = $( this );
+
+		if ( wp.chooseImage ) {
+			wp.chooseImage( {
+				button: this,
+				title: $el.data( 'choose-text' ),
+				buttonLabel: $el.data( 'update' ),
+				value: parseInt( $hiddenDataField.val(), 10 ) || undefined,
+				crop: {
+					width: $el.data( 'size' ),
+					height: $el.data( 'size' ),
+					context: 'site-icon',
+				},
+			} ).then( function ( image ) {
+				if ( image ) {
+					$hiddenDataField.val( image.id );
+					switchToUpdate( image );
+				}
+			} );
+			return;
+		}
 
 		// Create the media frame.
 		frame = wp.media( {

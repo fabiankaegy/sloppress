@@ -37,12 +37,13 @@ function wp_use_media_picker(): bool {
  * @since 7.3.0
  * @access private
  *
- * @global bool|array $_wp_media_frames_args The arguments for wp_enqueue_media(), for the editors.
+ * @global bool|array $_wp_media_frames_args       The arguments for wp_enqueue_media(), for the editors.
+ * @global bool|null  $_wp_is_image_chooser_needed Whether a form on the page has to choose an image.
  */
 function _wp_prepare_media_dialogs() {
-	global $_wp_media_frames_args;
+	global $_wp_media_frames_args, $_wp_is_image_chooser_needed;
 
-	$use = ( wp_script_is( 'wp-media-utils' ) || wp_script_is( 'wp-media-utils', 'done' ) ) && wp_use_media_picker();
+	$use = ( $_wp_is_image_chooser_needed || wp_script_is( 'wp-media-utils' ) || wp_script_is( 'wp-media-utils', 'done' ) ) && wp_use_media_picker();
 	if ( $use ) {
 		// Not with the script, because a plugin can load that in the head.
 		$code = 'window.__experimentalDataViewsMediaModal = true;';
@@ -55,14 +56,17 @@ function _wp_prepare_media_dialogs() {
 	if ( null === $_wp_media_frames_args ) {
 		return;
 	}
-	if ( ! $use || '' !== _wp_get_media_frames_usage() ) {
+	$is_used = ! $use || '' !== _wp_get_media_frames_usage();
+	if ( $is_used ) {
 		wp_enqueue_media( $_wp_media_frames_args );
-	} else {
+	}
+	if ( ! $is_used || ( $use && $_wp_is_image_chooser_needed ) ) {
 		wp_enqueue_script( 'media-frames' );
 		$settings = array(
 			'post'         => (int) ( $_wp_media_frames_args['post'] ?? 0 ),
 			// Blocks read it, as in the settings of wp.media().
 			'defaultProps' => array( 'link' => get_option( 'image_default_link_type' ) ),
+			'error'        => __( 'The media library could not be loaded. Please try again.' ),
 		);
 		wp_add_inline_script( 'media-frames', 'window._wpMediaFrames = ' . wp_json_encode( $settings, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ) . ';', 'before' );
 	}
@@ -81,6 +85,21 @@ add_action( 'admin_footer', '_wp_prepare_media_dialogs', 1 );
  */
 function wp_enqueue_media_when_used( array $args = array() ) {
 	$GLOBALS['_wp_media_frames_args'] = $args;
+}
+
+/**
+ * Prepares `wp.chooseImage()`, with which a form opens the media library to choose an image.
+ *
+ * The files of the dialog only load when someone opens it. `wp.chooseImage()` does not exist
+ * when a plugin changes the dialog from before. Then `wp.media()` is there, so a form needs both.
+ *
+ * @since 7.3.0
+ *
+ * @global bool|null $_wp_is_image_chooser_needed
+ */
+function wp_enqueue_image_chooser() {
+	$GLOBALS['_wp_is_image_chooser_needed'] = true;
+	wp_enqueue_media_when_used();
 }
 
 /**
@@ -205,8 +224,10 @@ function _wp_get_plugin_script_path( string $src ): ?string {
 }
 
 /**
- * Sends the files and templates of `wp.media()`, for a page that needs them later, such as for
- * the Classic block. See `media-frames.js`.
+ * Sends the files of a dialog, for a page that needs them later. See `media-frames.js`.
+ *
+ * With `dialog=library`, these are the ones of the new dialog, for `wp.chooseImage()`. Without
+ * it, they are the ones of `wp.media()` with its templates, such as for the Classic block.
  *
  * @since 7.3.0
  * @access private
@@ -217,10 +238,19 @@ function _wp_send_media_frames() {
 	if ( ! current_user_can( 'upload_files' ) || ( $post_id && ! current_user_can( 'edit_post', $post_id ) ) ) {
 		wp_die( -1, 403 );
 	}
-	wp_enqueue_media( array( 'post' => $post_id ? $post_id : null ) );
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads.
+	$is_library = 'library' === ( $_GET['dialog'] ?? '' );
+	if ( $is_library ) {
+		wp_enqueue_script( 'wp-media-utils' );
+		wp_enqueue_style( 'wp-media-utils' );
+	} else {
+		wp_enqueue_media( array( 'post' => $post_id ? $post_id : null ) );
+	}
 	wp_styles()->do_items();
 	wp_scripts()->do_items();
-	wp_print_media_templates();
+	if ( ! $is_library ) {
+		wp_print_media_templates();
+	}
 	exit;
 }
 add_action( 'wp_ajax_media-frames', '_wp_send_media_frames' );

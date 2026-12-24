@@ -23,9 +23,10 @@ class Media_Picker_Test extends WP_UnitTestCase {
 		if ( is_file( self::$script ) ) {
 			unlink( self::$script );
 		}
-		$GLOBALS['wp_scripts']            = null;
-		$GLOBALS['wp_meta_boxes']         = array();
-		$GLOBALS['_wp_media_frames_args'] = null;
+		$GLOBALS['wp_scripts']                  = null;
+		$GLOBALS['wp_meta_boxes']               = array();
+		$GLOBALS['_wp_media_frames_args']       = null;
+		$GLOBALS['_wp_is_image_chooser_needed'] = null;
 		parent::tear_down();
 	}
 
@@ -115,6 +116,36 @@ class Media_Picker_Test extends WP_UnitTestCase {
 		wp_scripts()->done[] = 'wp-media-utils';
 
 		$this->assertStringContainsString( 'MediaModal = true', get_echo( '_wp_prepare_media_dialogs' ) );
+	}
+
+	/**
+	 * @dataProvider data_dialogs_of_forms
+	 *
+	 * @covers ::wp_enqueue_image_chooser
+	 * @covers ::_wp_prepare_media_dialogs
+	 *
+	 * @param string $code       The script of a plugin.
+	 * @param bool   $has_new    Whether the form can load the new dialog.
+	 * @param bool   $has_before Whether the page has the one from before.
+	 */
+	public function test_a_form_loads_the_new_dialog_later( string $code, bool $has_new, bool $has_before ) {
+		unset( $GLOBALS['wp_actions']['wp_enqueue_media'] );
+		file_put_contents( self::$script, $code );
+		wp_enqueue_script( 'media-picker-test', plugins_url( 'media-picker-test.js' ), array(), md5( $code ) );
+		wp_enqueue_image_chooser();
+		get_echo( '_wp_prepare_media_dialogs' );
+
+		$this->assertSame( $has_new, wp_script_is( 'media-frames', 'enqueued' ) );
+		$this->assertSame( $has_before, wp_script_is( 'media-editor', 'enqueued' ) );
+		$this->assertFalse( wp_script_is( 'wp-media-utils', 'enqueued' ) );
+	}
+
+	public function data_dialogs_of_forms() {
+		return array(
+			'nothing uses wp.media()'          => array( 'jQuery( ".media" ).hide();', true, false ),
+			'a plugin opens the dialog'        => array( 'wp.media( {} ).open();', true, true ),
+			'a plugin changes it for everyone' => array( 'wp.media.view.AttachmentsBrowser=b.extend({})', false, true ),
+		);
 	}
 
 	/**

@@ -18,7 +18,7 @@ function wp_site_logo_setting_row() {
 	if ( ! current_user_can( 'upload_files' ) || ( ! wp_is_block_theme() && ! current_theme_supports( 'custom-logo' ) ) ) {
 		return;
 	}
-	wp_enqueue_media();
+	wp_enqueue_image_chooser();
 	wp_enqueue_script( 'site-logo' );
 
 	// A classic theme can have a logo without the option of the block.
