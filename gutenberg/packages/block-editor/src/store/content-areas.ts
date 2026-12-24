@@ -184,6 +184,7 @@ function getFirstContent( state: State, clientId: string ): string | undefined {
 			return content;
 		}
 	}
+	return undefined;
 }
 
 /**
