@@ -588,6 +588,35 @@ _Returns_
 
 - The rendered component.
 
+### PluginDocumentBadge
+
+Renders a badge next to the title of the post, for example to show that its translation is outdated. Use a post status for the steps before publishing.
+
+The settings sidebar shows every badge. The bar at the top of the editor shows those that fit.
+
+_Usage_
+
+```jsx
+import { __ } from '@wordpress/i18n';
+import { PluginDocumentBadge } from '@wordpress/editor';
+
+const OutdatedTranslation = () => (
+	<PluginDocumentBadge intent="medium">
+		{ __( 'Translation outdated' ) }
+	</PluginDocumentBadge>
+);
+```
+
+_Parameters_
+
+- _props_ `Object`: Component properties.
+- _props.children_ `string`: The text of the badge.
+- _props.intent_ `[string]`: The meaning of the badge, which decides its color: `high`, `medium`, `low`, `stable`, `informational`, `draft` or `none`.
+
+_Returns_
+
+- The rendered component.
+
 ### PluginDocumentSettingPanel
 
 Renders items below the Status & Availability panel in the Document Sidebar.
@@ -648,6 +677,46 @@ _Parameters_
 _Returns_
 
 - The component to be rendered.
+
+### PluginHeaderToggle
+
+Renders a button in the header that turns something in the editor on or off, for example an overlay on the canvas.
+
+The options menu lists it too. On small screens, and when plugins add more than three toggles, that is the only place that shows it.
+
+_Usage_
+
+```jsx
+import { __ } from '@wordpress/i18n';
+import { useState } from '@wordpress/element';
+import { PluginHeaderToggle } from '@wordpress/editor';
+import { seen } from '@wordpress/icons';
+
+const ReadabilityToggle = () => {
+	const [ isVisible, setIsVisible ] = useState( false );
+	return (
+		<PluginHeaderToggle
+			icon={ seen }
+			label={ __( 'Readability hints' ) }
+			isPressed={ isVisible }
+			onChange={ setIsVisible }
+		/>
+	);
+};
+```
+
+_Parameters_
+
+- _props_ `Object`: Component properties.
+- _props.disabled_ `[boolean]`: Whether the toggle is disabled.
+- _props.icon_ `Object`: The icon of the button.
+- _props.isPressed_ `boolean`: Whether the toggle is on.
+- _props.label_ `string`: What the toggle shows or does. Keep it the same in both states.
+- _props.onChange_ `Function`: The function to call with the new state.
+
+_Returns_
+
+- The rendered component.
 
 ### PluginMoreMenuItem
 
@@ -899,6 +968,38 @@ _Parameters_
 - _props.onClick_ `[Function]`: The function to call when the user clicks the button.
 - _props.replacesPublishButton_ `[boolean]`: Whether to hide the publish button while this button is rendered.
 - _props.variant_ `[string]`: The variant of the button.
+
+_Returns_
+
+- The rendered component.
+
+### PluginRevisionInfo
+
+Renders content below the title in the settings sidebar while somebody looks at the revisions of a post, for example a summary of the changes.
+
+_Usage_
+
+```jsx
+import { useSelect } from '@wordpress/data';
+import { PluginRevisionInfo, store as editorStore } from '@wordpress/editor';
+
+const RevisionSummary = () => {
+	const revisionId = useSelect(
+		( select ) => select( editorStore ).getCurrentRevisionId(),
+		[]
+	);
+	return (
+		<PluginRevisionInfo>
+			<ChangeSummary revisionId={ revisionId } />
+		</PluginRevisionInfo>
+	);
+};
+```
+
+_Parameters_
+
+- _props_ `Object`: Component properties.
+- _props.children_ `React.ReactNode`: The content.
 
 _Returns_
 

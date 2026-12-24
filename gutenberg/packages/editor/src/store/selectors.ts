@@ -242,6 +242,17 @@ export function getCurrentPostLastRevisionId(
 }
 
 /**
+ * Returns the ID of the revision that the editor shows.
+ *
+ * @param state Global application state.
+ *
+ * @return The revision ID, or null while the editor shows the post itself.
+ */
+export function getCurrentRevisionId( state: EditorState ): number | null {
+	return state.revisionId;
+}
+
+/**
  * Returns the post values which have been changed in the editor, including the
  * transient `blocks` and `selection` edits, which are not fields of the saved
  * post and so remain after a save. To check for unsaved changes, use

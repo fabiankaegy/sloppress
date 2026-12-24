@@ -262,6 +262,18 @@ _Returns_
 
 - `string | null`: Post type.
 
+### getCurrentRevisionId
+
+Returns the ID of the revision that the editor shows.
+
+_Parameters_
+
+- _state_ `EditorState`: Global application state.
+
+_Returns_
+
+- `number | null`: The revision ID, or null while the editor shows the post itself.
+
 ### getCurrentTemplateId
 
 Returns the template ID currently being rendered/edited
@@ -1213,6 +1225,10 @@ _Returns_
 
 - `Object`: Action object.
 
+### closeRevisions
+
+Closes the revisions and returns to the post.
+
 ### createUndoLevel
 
 > **Deprecated** Since WordPress 6.0
@@ -1384,6 +1400,16 @@ Returns an action object used in signalling that the user opened the publish sid
 _Returns_
 
 - `Object`: Action object
+
+### openRevisions
+
+Opens the revisions of the post. Does nothing when the post has none.
+
+On sites that turned off revisions in the editor, this leaves the editor for the classic revisions screen.
+
+_Parameters_
+
+- _revisionId_ `number`: ID of the revision to show. Defaults to the latest one.
 
 ### receiveBlocks
 

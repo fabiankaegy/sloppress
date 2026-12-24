@@ -17,6 +17,7 @@
 	background-color: var(--wpds-color-background-surface-neutral-weak);
 	border-radius: $grid-unit-05;
 	width: min(100%, 450px);
+	container: editor-document-bar / inline-size;
 	@media not (prefers-reduced-motion) {
 		transition: background-color 0.1s ease-out;
 	}
@@ -78,6 +79,34 @@
 
 	@media screen and (max-width: #{ ($break-small) }) {
 		display: none;
+	}
+}
+
+.editor-document-bar__badges {
+	display: none;
+
+	// The sidebar shows every badge. Here they need space next to the title,
+	// and those that don't fit wrap out of view.
+	@container editor-document-bar (min-width: 400px) {
+		display: flex;
+		flex-wrap: wrap;
+		gap: $grid-unit-05;
+		height: $grid-unit-30;
+		line-height: $grid-unit-20;
+		max-width: 50%;
+		overflow: hidden;
+		padding-inline-start: $grid-unit-10;
+
+		.editor-document-bar__title:has(&) {
+			max-width: calc(100% - #{$grid-unit-40});
+		}
+
+		> * {
+			max-width: 100%;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
 	}
 }
 

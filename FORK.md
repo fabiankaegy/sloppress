@@ -95,3 +95,15 @@ Add an entry with the intent, the files, and the tests that prove it works.
 **Files:** `src/wp-includes/editor-post-statuses.php`, `src/wp-includes/post.php`, and in `gutenberg/packages/`: `editor/src/components/plugin-publish-action/`, `editor/src/components/` (`header`, `more-menu`, `post-saved-state`, `save-publish-panels`), `editor/src/store/`, and `core-fields/src/post_type_supports/` (`date`, `status`).
 
 **Tests:** `tests/phpunit/tests/post/Post_WpGetPostTypeStatuses_Test.php`, `tests/e2e/specs/review-workflow.test.js` with the example plugin `tests/e2e/assets/review-workflow.php`, and the unit tests next to the changed components.
+
+### Plugins have a place in the editor header, and can open revisions
+
+**Intent:** A plugin shows the state of a post next to its title, adds a switch to the header, and opens or describes a revision. Before, plugins added their own elements to the header, clicked the revisions button with a script, and read the ID of the shown revision from a link.
+
+**How it works:** `PluginDocumentBadge` appears in the document bar and, always, next to the title in the settings sidebar, like the page type badge of core. `PluginHeaderToggle` is a button next to the plugin sidebars. The options menu lists every toggle, the header only the first three, and none on small screens. The actions `openRevisions()` and `closeRevisions()` and the selector `getCurrentRevisionId()` are public, and `PluginRevisionInfo` adds content to the sidebar of the revisions.
+
+**When syncing:** `getCurrentRevisionId()` moved from `private-selectors.ts` to `selectors.ts`. If upstream makes actions for revisions public, use theirs.
+
+**Files:** in `gutenberg/packages/editor/src/`: `components/plugin-document-badge/`, `components/plugin-header-toggle/`, `components/plugin-revision-info/`, `components/` (`document-bar`, `header`, `more-menu`, `post-card-panel`, `sidebar/post-revision-summary.tsx`), and `store/`.
+
+**Tests:** `tests/e2e/specs/editor-header-plugins.test.js` with the example plugins `editor-header-tools.php` and `revision-summary.php` in `tests/e2e/assets/`, and the unit tests next to the components.

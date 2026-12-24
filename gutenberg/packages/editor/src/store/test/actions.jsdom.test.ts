@@ -1263,6 +1263,43 @@ describe( 'Post actions', () => {
 		} );
 	} );
 
+	describe( 'openRevisions()', () => {
+		function setUpRevisions( links: Record< string, unknown > ) {
+			const registry = createRegistryWithStores();
+			registry.dispatch( editorStore ).setEditedPost( 'post', postId );
+			registry
+				.dispatch( coreStore )
+				.receiveEntityRecords( 'postType', 'post', {
+					id: postId,
+					type: 'post',
+					_links: links,
+				} );
+			return registry;
+		}
+
+		it( 'opens the latest revision, and returns to the post', async () => {
+			const registry = setUpRevisions( {
+				'predecessor-version': [ { id: 12 } ],
+			} );
+			const { getCurrentRevisionId } = registry.select( editorStore );
+			expect( getCurrentRevisionId() ).toBeNull();
+
+			await registry.dispatch( editorStore ).openRevisions();
+			expect( getCurrentRevisionId() ).toBe( 12 );
+
+			await registry.dispatch( editorStore ).closeRevisions();
+			expect( getCurrentRevisionId() ).toBeNull();
+		} );
+
+		it( 'does nothing without revisions', async () => {
+			const registry = setUpRevisions( {} );
+			await registry.dispatch( editorStore ).openRevisions();
+			expect(
+				registry.select( editorStore ).getCurrentRevisionId()
+			).toBeNull();
+		} );
+	} );
+
 	describe( 'restoreRevision()', () => {
 		const revisionId = 12;
 

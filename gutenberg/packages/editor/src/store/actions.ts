@@ -1227,6 +1227,45 @@ export const toggleDistractionFree =
 	};
 
 /**
+ * Opens the revisions of the post. Does nothing when the post has none.
+ *
+ * On sites that turned off revisions in the editor, this leaves the editor for
+ * the classic revisions screen.
+ *
+ * @param revisionId ID of the revision to show. Defaults to the latest one.
+ */
+export const openRevisions =
+	( revisionId?: number ) =>
+	( { dispatch, select }: EditorThunkArgs ) => {
+		const lastRevisionId = select.getCurrentPostLastRevisionId();
+		const id = revisionId ?? lastRevisionId;
+		if ( ! id ) {
+			return;
+		}
+		if ( select.getEditorSettings().disableVisualRevisions ) {
+			window.location.assign(
+				addQueryArgs( 'revision.php', { revision: id } )
+			);
+			return;
+		}
+		// The latest revision is on the first page, so there is no need to
+		// look for its page.
+		if ( id === lastRevisionId && select.getRevisionPage() === 1 ) {
+			dispatch.setCurrentRevisionId( id );
+			return;
+		}
+		return dispatch.openRevision( id );
+	};
+
+/**
+ * Closes the revisions and returns to the post.
+ */
+export const closeRevisions =
+	() =>
+	( { dispatch }: EditorThunkArgs ) =>
+		dispatch.setCurrentRevisionId( null );
+
+/**
  * Action that toggles the Spotlight Mode view option.
  */
 export const toggleSpotlightMode =

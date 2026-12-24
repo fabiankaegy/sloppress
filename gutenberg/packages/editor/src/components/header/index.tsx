@@ -11,6 +11,7 @@ import DocumentBar from '../document-bar';
 import DocumentTools from '../document-tools';
 import HeaderSkeleton from './header-skeleton';
 import MoreMenu from '../more-menu';
+import PluginHeaderToggle from '../plugin-header-toggle';
 import PluginPublishAction, {
 	useIsPublishButtonReplaced,
 } from '../plugin-publish-action';
@@ -154,7 +155,10 @@ function Header( {
 					) }
 
 					{ ( isWideViewport || ! showIconLabels ) && (
-						<PinnedItems.Slot scope="core" />
+						<>
+							<PluginHeaderToggle.Slot />
+							<PinnedItems.Slot scope="core" />
+						</>
 					) }
 
 					{ ! customSaveButton && <PluginPublishAction.Slot /> }
