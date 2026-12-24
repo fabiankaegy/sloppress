@@ -1,0 +1,9 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "react-demo/next-tab",
+	"title": "Next React tab",
+	"category": "design",
+	"ancestor": [ "react-demo/tab" ],
+	"component": "file:./view.jsx"
+}

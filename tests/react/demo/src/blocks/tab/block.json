@@ -1,0 +1,11 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "react-demo/tab",
+	"title": "React tab",
+	"category": "design",
+	"parent": [ "react-demo/tabs" ],
+	"attributes": { "title": { "type": "string", "default": "Tab" } },
+	"supports": { "layout": true, "spacing": { "blockGap": true, "padding": true } },
+	"component": "file:./view.jsx"
+}

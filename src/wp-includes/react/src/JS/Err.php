@@ -1,0 +1,29 @@
+<?php
+
+declare( strict_types = 1 );
+
+namespace WordPress\React\JS;
+
+/** An `Error`. */
+class Err extends Obj {
+	/** The PHP exception that it stands for. */
+	public ?\Throwable $native = null;
+
+	public function className(): string {
+		return 'Error';
+	}
+
+	public static function create( string $type, string $message ): self {
+		$error = new self( array( 'message' => $message ), Realm::errorPrototype( $type ) );
+
+		$error->attributes['message'] = self::NOT_ENUMERABLE;
+		return $error;
+	}
+
+	public function get( int|string $key, mixed $receiver = null ): mixed {
+		if ( 'stack' === $key && ! array_key_exists( 'stack', $this->props ) ) {
+			return Rt::str( $this->get( 'name' ) ) . ': ' . Rt::str( $this->get( 'message' ) );
+		}
+		return parent::get( $key, $receiver );
+	}
+}

@@ -2,6 +2,7 @@ import type {
 	ComponentType,
 	CSSProperties,
 	ElementType,
+	ReactElement,
 	ReactNode,
 	Ref,
 	RefCallback,
@@ -137,6 +138,15 @@ export type BlockListProps = Record< string, unknown > & {
 	className?: string;
 };
 
+/**
+ * Renders the blocks of a list one by one, for example in different places.
+ * It gets what comes after the blocks separately.
+ */
+export type RenderBlockListItems = (
+	blocks: ReactElement[],
+	appender: ReactNode
+) => ReactNode;
+
 export interface BlockListItemsProps {
 	/** Rendered when the list has no blocks. */
 	placeholder?: ReactNode;
@@ -144,6 +154,7 @@ export interface BlockListItemsProps {
 	/** A custom appender, or `false` for none. */
 	renderAppender?: ComponentType | false;
 	__experimentalAppenderTagName?: ElementType;
+	__unstableRenderItems?: RenderBlockListItems;
 	layout?: Layout;
 }
 

@@ -1,0 +1,10 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "react-demo/likes",
+	"title": "React likes",
+	"category": "widgets",
+	"usesContext": [ "postId" ],
+	"supports": { "autoRegister": true },
+	"component": "file:./view.jsx"
+}

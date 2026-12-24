@@ -1,3 +1,4 @@
+import type { ReactElement, ReactNode } from 'react';
 import clsx from 'clsx';
 import type { DataRegistry } from '@wordpress/data';
 import {
@@ -33,7 +34,12 @@ import { deviceTypeKey } from '../../store/private-keys';
 import { CanvasWindowContext } from '../iframe/canvas-window-context';
 import { useCurrentViewport } from '../block-visibility/use-block-visibility';
 import type { BlockVisibilityViewport } from '../block-visibility/constants';
-import type { BlockListItemsProps, BlockListProps } from './types';
+import type { Layout } from '../../layouts/types';
+import type {
+	BlockListItemsProps,
+	BlockListProps,
+	RenderBlockListItems,
+} from './types';
 
 // The viewport block visibility rules apply to, matched once per canvas.
 export const CurrentViewport =
@@ -212,11 +218,29 @@ export default function BlockList( settings: BlockListProps ) {
 const EMPTY_ARRAY: string[] = [];
 const EMPTY_SET = new Set< string >();
 
+function ItemsLayout( {
+	layout,
+	render,
+	children,
+}: {
+	layout: Layout;
+	render?: RenderBlockListItems;
+	children: [ ReactElement[], ReactNode, ReactNode ];
+} ) {
+	const [ blocks, placeholder, appender ] = children;
+	return (
+		<LayoutProvider value={ layout }>
+			{ render ? render( blocks, placeholder || appender ) : children }
+		</LayoutProvider>
+	);
+}
+
 function Items( {
 	placeholder,
 	rootClientId,
 	renderAppender: CustomAppender,
 	__experimentalAppenderTagName,
+	__unstableRenderItems,
 	layout = defaultLayout,
 }: BlockListItemsProps ) {
 	// Avoid passing CustomAppender to useSelect because it could be a new
@@ -404,7 +428,7 @@ function Items( {
 	const items = showGhost ? [ ...order, ghostBlock.clientId ] : order;
 
 	return (
-		<LayoutProvider value={ layout }>
+		<ItemsLayout layout={ layout } render={ __unstableRenderItems }>
 			{ items.map( ( clientId: string ) => (
 				<AsyncModeProvider
 					key={ clientId }
@@ -460,7 +484,7 @@ function Items( {
 					className={ hasActiveAppender ? 'is-active' : undefined }
 				/>
 			) }
-		</LayoutProvider>
+		</ItemsLayout>
 	);
 }
 
