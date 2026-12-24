@@ -2,6 +2,7 @@
  * Internal dependencies
  */
 import { test, expect } from '../fixtures';
+import { addPagePlugin } from '../fixtures/page-plugin';
 import { signIn } from '../fixtures/user';
 
 /** Without the editor that this one replaces. */
@@ -402,6 +403,123 @@ test.describe( 'The editor in the admin app', () => {
 			await expect( paragraphs.last() ).toHaveText( 'Closed since' );
 			await expect( page ).toHaveURL( /post-new\.php/ );
 			expect( await isSameDocument( page ) ).toBe( true );
+		} );
+
+		test( 'waits for the end of a character that takes several keys', async ( {
+			context,
+			page,
+		} ) => {
+			let load;
+			const wait = new Promise( ( resolve ) => ( load = resolve ) );
+			await page.route( /wp_admin_app_editor/, async ( route ) => {
+				await wait;
+				await route.continue();
+			} );
+			await page
+				.locator( '#wp-admin-app' )
+				.getByRole( 'link', { name: 'Add Post' } )
+				.click();
+			const title = page
+				.frameLocator( CANVAS )
+				.getByRole( 'textbox', { name: 'Add title' } );
+			await expect( title ).toBeFocused();
+			const input = await context.newCDPSession( page );
+			await input.send( 'Input.imeSetComposition', {
+				text: 'にほん',
+				selectionStart: 3,
+				selectionEnd: 3,
+			} );
+			const isReady = page.evaluate(
+				() =>
+					new Promise( ( resolve ) =>
+						window.addEventListener( 'message', ( { data } ) => {
+							if ( data?.wpAdminAppEditor === 'ready' ) {
+								setTimeout( resolve, 300 );
+							}
+						} )
+					)
+			);
+			load();
+			await isReady;
+			await expect( title ).toHaveText( 'にほん' );
+			await input.send( 'Input.insertText', { text: '日本' } );
+
+			await expect( page.locator( CANVAS ) ).toHaveCount( 0 );
+			await page.keyboard.type( ' 1901' );
+			await expect( getTitle( page ) ).toHaveText( '日本 1901' );
+		} );
+
+		test( 'keeps a new post when the editor does not load', async ( {
+			page,
+		} ) => {
+			let isBroken = true;
+			await page.route( /wp_admin_app_editor/, ( route ) =>
+				isBroken
+					? route.fulfill( { status: 500, body: '' } )
+					: route.continue()
+			);
+			await page
+				.locator( '#wp-admin-app' )
+				.getByRole( 'link', { name: 'Add Post' } )
+				.click();
+			await expect(
+				page
+					.frameLocator( CANVAS )
+					.getByRole( 'textbox', { name: 'Add title' } )
+			).toBeFocused();
+			await page.keyboard.type( 'Bridge' );
+			await expect( page.getByRole( 'status' ) ).toContainText(
+				'Your text is still here.'
+			);
+			isBroken = false;
+			await page.getByRole( 'button', { name: 'Try again' } ).click();
+			await page.keyboard.type( ' two' );
+
+			await expect( page.locator( CANVAS ) ).toHaveCount( 0 );
+			await expect( getTitle( page ) ).toHaveText( 'Bridge two' );
+			expect( await isSameDocument( page ) ).toBe( true );
+		} );
+
+		test( 'only offers patterns to someone who has not started yet', async ( {
+			admin,
+			muPlugin,
+			page,
+		} ) => {
+			await addPagePlugin(
+				page,
+				muPlugin,
+				'app_editor_patterns',
+				`add_action( 'init', function () {
+					register_block_pattern( 'test/about', array( 'title' => 'About us', 'blockTypes' => array( 'core/post-content' ), 'postTypes' => array( 'page' ), 'content' => '<!-- wp:paragraph --><p>About us</p><!-- /wp:paragraph -->' ) );
+				} );`
+			);
+			await admin.visitAdminPage( 'edit.php', 'post_type=page' );
+			const addPage = page
+				.locator( '#wp-admin-app' )
+				.getByRole( 'link', { name: 'Add Page' } );
+			const dialog = getEditor( page ).getByRole( 'dialog', {
+				name: 'Choose a pattern',
+			} );
+
+			await addPage.click();
+			await expect( page.locator( CANVAS ) ).toHaveCount( 1 );
+			await expect( dialog ).toBeVisible();
+			await expect( dialog ).toBeFocused();
+			await page.goBack();
+			await expect( page.locator( '.admin-app-editor' ) ).toHaveCount(
+				0
+			);
+
+			await addPage.click();
+			await expect( page.locator( CANVAS ) ).toHaveCount( 1 );
+			await page.keyboard.type( 'About the river and the town', {
+				delay: 50,
+			} );
+			await expect( page.locator( CANVAS ) ).toHaveCount( 0 );
+			await expect( getTitle( page ) ).toHaveText(
+				'About the river and the town'
+			);
+			await expect( dialog ).toBeHidden();
 		} );
 
 		test( 'starts a new post in the title', async ( { page } ) => {

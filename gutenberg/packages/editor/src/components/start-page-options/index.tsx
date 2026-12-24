@@ -184,13 +184,36 @@ export default function StartPageOptions() {
 		isModalActive,
 	] );
 
+	// In the admin app, people can write before the editor is there. They have started
+	// already, and the modal would be on top of what they write.
+	const isStarted = useSelect(
+		( select ) => {
+			const {
+				getEditedPostAttribute,
+				isEditedPostEmpty: isCurrentPostEmpty,
+			} = select( editorStore );
+			return (
+				isOpen &&
+				enabled &&
+				( !! getEditedPostAttribute( 'title' ) ||
+					! isCurrentPostEmpty() )
+			);
+		},
+		[ isOpen, enabled ]
+	);
+	useEffect( () => {
+		if ( isStarted ) {
+			setIsOpen( false );
+		}
+	}, [ isStarted ] );
+
 	// Checked at render rather than in the effect above. The welcome guide
 	// registers itself from its own effect, which can run after this one, so a
 	// check in the effect could miss the guide and open on top of it. Checking
 	// here doesn't depend on that order: the modal stays queued while a guide is
 	// registered and appears once it is dismissed.
 	// A template can open in place of an empty post, so `enabled` matters here too.
-	if ( ! isOpen || ! enabled || isWelcomeGuideActive ) {
+	if ( ! isOpen || ! enabled || isStarted || isWelcomeGuideActive ) {
 		return null;
 	}
 
