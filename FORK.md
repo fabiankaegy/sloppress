@@ -198,6 +198,14 @@ When upstream changes a file that is removed here, look whether the new files ne
 
 **Tests:** `tests/e2e/specs/pattern-library.test.js`, everything in `block-editor/src/components/pattern-library/test/`, and `editor/src/components/provider/test/pattern-preferences.jsdom.test.ts`.
 
+### Icons
+
+`gutenberg/packages/icons` has the icons that upstream does not have: `heart` and `heart-filled` for favorites, and `cursor` for the Design mode.
+
+- **Use an icon of upstream first.** A new one goes into this package, as an SVG in `src/library/` and an entry in `src/manifest.json`, not into the feature that needs it.
+- **Draw it like its neighbors:** a line of 1.5 on a 24 by 24 canvas, one object, about 14 to 16 wide. Compare it with them at 24 pixels.
+- When upstream gets an icon with the same name, take upstream's.
+
 ### Write and Design modes
 
 Upstream makes every pattern content-only on its own, with an "Edit pattern" button for each. That is too strict to write in, and hard to get out of. Here the whole page has a mode. **Write** is the default and protects the design, but not at the cost of the content. **Design** opens everything.

@@ -94,7 +94,6 @@ import {
 } from './store/pattern-slots';
 import {
 	getPreviewBlocks,
-	heart,
 	FavoriteButton,
 	PatternLibraryModal,
 	PatternOptions,
@@ -199,5 +198,4 @@ lock( privateApis, {
 	PatternThumbnail,
 	searchPatterns,
 	getPreviewBlocks,
-	heart,
 } );
