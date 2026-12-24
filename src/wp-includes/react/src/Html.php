@@ -211,14 +211,19 @@ final class Html {
 	/**
 	 * Reads the attributes of a block that are only in its HTML, like `getBlockAttributes()` in JavaScript.
 	 *
-	 * @param string               $html   The HTML that the block saved, without its inner blocks.
+	 * @param string               $html   What `Blocks::saved_html()` returned.
 	 * @param array<string, array> $schema The attributes of the block type.
 	 * @param \Closure(string): string $filter Changes HTML in the attributes.
 	 * @return array<string, mixed> The attributes that have a `source` and that are in the HTML.
 	 */
 	public static function attributes( string $html, array $schema, \Closure $filter ): array {
 		$schema = array_filter( $schema, static fn ( mixed $attribute ): bool => isset( $attribute['source'] ) );
-		return $schema ? self::read( self::parse( trim( $html ) ), $schema, $filter ) : array();
+		if ( ! $schema ) {
+			return array();
+		}
+		$html = trim( $html );
+		$raw  = array_filter( $schema, static fn ( array $attribute ): bool => 'raw' === $attribute['source'] );
+		return array_fill_keys( array_keys( $raw ), $html ) + self::read( self::parse( $html ), array_diff_key( $schema, $raw ), $filter );
 	}
 
 	private static function read( \Dom\Element $root, array $schema, \Closure $filter ): array {
@@ -249,7 +254,7 @@ final class Html {
 			'attribute' => $element->getAttribute( $attribute['attribute'] ),
 			'text' => $element->textContent,
 			'tag' => $element->localName,
-			'html', 'rich-text', 'raw', 'children' => isset( $attribute['multiline'] ) ? self::lines( $element, $attribute['multiline'] ) : self::inner( $element ),
+			'html', 'rich-text', 'children' => isset( $attribute['multiline'] ) ? self::lines( $element, $attribute['multiline'] ) : self::inner( $element ),
 			default => null,
 		};
 	}
