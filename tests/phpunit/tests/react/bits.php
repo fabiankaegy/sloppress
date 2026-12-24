@@ -9,8 +9,6 @@
  *
  * @group react
  * @group blocks
- *
- * @requires PHP 8.4
  * @requires function _wp_render_block_bits
  *
  * @covers WordPress\React\Blocks::bits

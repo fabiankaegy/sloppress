@@ -336,12 +336,12 @@ Tests: `tests/phpunit/tests/bits/`, `tests/phpunit/tests/rest-api/rest-bits-cont
 
 ### React on the server
 
-PHP 8.4 renders React 19 components to HTML that React hydrates, and runs React Server Components and server functions. There is no Node.js on the server: a build step compiles the JavaScript of components to PHP. How to use it is in `tools/slopfork/react/README.md`.
+PHP renders React 19 components to HTML that React hydrates, and runs React Server Components and server functions. There is no Node.js on the server: a build step compiles the JavaScript of components to PHP. How to use it is in `tools/slopfork/react/README.md`.
 
 - **Output:** The HTML and the rows of server components are the same as those of React, byte for byte, because React in the browser reads both. When React changes in a sync, `npm run test:react` shows what is different. Change the PHP, not the expectations.
 - **Renderer:** `src/wp-includes/react/` knows nothing about WordPress, apart from `Page.php`, `Blocks.php`, and `WordPress.php`, `I18n.php`, `Date.php` and `Http.php` in `Api/`. `Server/` makes HTML ("Fizz" in React), `Flight/` has server components, and `JS/` is the runtime for compiled code.
 - **WordPress Playground:** Its PHP cannot use fibers. `Promise::async()` works without them there, but async components finish one after the other, so nothing streams. Compare speed and streaming only in native PHP.
-- **WordPress:** `src/wp-includes/react.php` has the public functions. It loads in `src/wp-settings.php`. On older versions of PHP it does nothing.
+- **WordPress:** `src/wp-includes/react.php` has the public functions. It loads in `src/wp-settings.php`. Without the extensions `dom`, `mbstring` and `zlib` it does nothing.
 - **Styles:** Packages such as `@wordpress/ui` add their styles when their JavaScript runs. `Page.php` puts them in the page as styles of WordPress. `data-wp-hash`, which `class-wp-styles.php` prints, tells `@wordpress/style-runtime` that they are there. The router needs that too, because it turns off all styles that the next page does not have.
 - **Build:** `tools/slopfork/react/`. `npm run build:dev` also builds the script `wp-react-server`, with the task `build:react-server` in `Gruntfile.js`. Update `react-server-dom-webpack` together with React.
 - **Parts:** Each client module is a file in PHP and in the browser, so that a page does not start code that it does not use. `index.php` of a build says what each one needs. Starting the code can take longer than rendering, so measure both, with OPcache.
