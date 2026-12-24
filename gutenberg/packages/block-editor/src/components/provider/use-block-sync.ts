@@ -358,9 +358,10 @@ export default function useBlockSync( {
 		blocks.every( ( block, index ) => {
 			const clone = clones[ index ];
 			return (
-				idMappingRef.current.internalToExternal.get(
+				// Blocks that were added in the editor keep their ID outside of it.
+				( idMappingRef.current.internalToExternal.get(
 					clone.clientId
-				) === block.clientId &&
+				) ?? clone.clientId ) === block.clientId &&
 				areBlockFieldsEqual( block, clone ) &&
 				! hasRemovedAttribute( block, clone ) &&
 				( areInnerBlocksControlled( clone.clientId ) ||
