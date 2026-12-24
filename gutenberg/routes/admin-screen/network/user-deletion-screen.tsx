@@ -180,7 +180,8 @@ export function UserDeletionScreen( {
 				</div>
 				<div className="admin-app__form-footer">
 					<WCButton
-						variant="tertiary"
+						variant="secondary"
+						className="admin-app__cancel"
 						size="compact"
 						href="users.php"
 					>

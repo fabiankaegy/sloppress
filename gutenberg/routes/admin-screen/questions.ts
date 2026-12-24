@@ -12,6 +12,22 @@ export interface Question {
 	isDestructive?: boolean;
 }
 
+/** What the items of a list are, with `%s` for how many: "%s category" and "%s categories". */
+export type ItemWords = [ one: string, several: string ];
+
+/**
+ * Returns the number of items with the word for them, such as "3 categories".
+ *
+ * @param count The number of items.
+ * @param words What they are. Otherwise, they are items.
+ */
+export const getItems = ( count: number, words?: ItemWords | null ) =>
+	(
+		words?.[ count === 1 ? 0 : 1 ] ??
+		/* translators: %s: Number of items. */
+		_n( '%s item', '%s items', count )
+	).replace( '%s', count.toLocaleString() );
+
 /** What a question says about an action that is final. */
 export const CANNOT_BE_UNDONE = () => __( 'You can’t undo this.' );
 
@@ -28,40 +44,50 @@ export const getQuestion = ( label: string ) =>
  * Returns the question before items are deleted, for the title of its dialog.
  *
  * @param names The names of the items.
+ * @param words What they are.
  */
-export const getDeleteQuestion = ( names: string[] ) =>
+export const getDeleteQuestion = (
+	names: string[],
+	words?: ItemWords | null
+) =>
 	names.length === 1
 		? /* translators: %s: Name of an item. */
 			sprintf( __( 'Delete “%s”?' ), names[ 0 ] || __( '(no title)' ) )
-		: getQuestion( getDeleteLabel( names.length, '' ) );
+		: getQuestion( getDeleteLabel( names.length, '', words ) );
 
 /**
  * Returns the text of the button that deletes items.
  *
  * @param count The number of items.
  * @param label The name of the action, which is enough for one item.
+ * @param words What they are.
  */
-export const getDeleteLabel = ( count: number, label: string ) =>
+export const getDeleteLabel = (
+	count: number,
+	label: string,
+	words?: ItemWords | null
+) =>
 	count === 1
 		? label
 		: sprintf(
-				/* translators: %s: Number of items. */
-				_n( 'Delete %s item', 'Delete %s items', count ),
-				count.toLocaleString()
+				/* translators: %s: Number of items and what they are, such as "3 categories". */
+				__( 'Delete %s' ),
+				getItems( count, words )
 			);
 
 /**
  * Returns what happens to everything in the trash or in the spam.
  *
  * @param count The number of items.
+ * @param words What they are.
  */
-export const getEmptyText = ( count: number ) =>
+export const getEmptyText = ( count: number, words?: ItemWords | null ) =>
 	sprintf(
-		/* translators: %s: Number of items. */
+		/* translators: %s: Number of items and what they are, such as "3 comments". */
 		_n(
-			'%s item will be deleted. You can’t undo this.',
-			'%s items will be deleted. You can’t undo this.',
+			'%s will be deleted. You can’t undo this.',
+			'%s will be deleted. You can’t undo this.',
 			count
 		),
-		count.toLocaleString()
+		getItems( count, words )
 	);

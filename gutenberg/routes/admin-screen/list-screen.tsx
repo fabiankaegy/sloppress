@@ -405,7 +405,7 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 					title={ getQuestion( emptyAll ) }
 					label={ emptyAll }
 					isDestructive
-					text={ getEmptyText( list.totalItems ) }
+					text={ getEmptyText( list.totalItems, list.itemWords ) }
 					onClose={ () => setIsEmptying( false ) }
 					onConfirm={ () =>
 						void admin.submit( ( send ) =>

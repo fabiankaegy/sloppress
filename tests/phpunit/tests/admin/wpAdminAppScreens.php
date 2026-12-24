@@ -459,6 +459,7 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 		$list = wp_admin_app_read_list( 'edit-tags.php', $this->parse( $html ) );
 		$rows = $list['rows'];
 		$this->assertSame( array( 'posts' => array( 'post', 'posts' ) ), $list['units'] );
+		$this->assertSame( array( '%s category', '%s categories' ), $list['itemWords'] );
 		$this->assertSame(
 			array(
 				'Drinks' => 0,

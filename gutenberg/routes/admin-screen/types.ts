@@ -4,6 +4,7 @@ import type { Upload } from '../admin-media/use-uploads';
 import type { Authorization, Options } from './core-pages/types';
 import type { Dashboard } from './dashboard/types';
 import type { PluginDirectory, ThemeDirectory } from './directory/types';
+import type { ItemWords } from './questions';
 import type { Tool } from './tools/types';
 
 export interface Column {
@@ -112,6 +113,8 @@ export interface List {
 	isSortable?: boolean;
 	/** What the rows are, when there are updates for them. */
 	itemType: 'plugin' | 'theme' | null;
+	/** What the rows are, when the list knows it. */
+	itemWords?: ItemWords | null;
 	columns: Column[];
 	/** The layout of columns, such as a width. */
 	styles: Record< string, { width?: string; minWidth?: string } >;

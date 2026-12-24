@@ -11,6 +11,8 @@ import {
 	CANNOT_BE_UNDONE,
 	getDeleteLabel,
 	getDeleteQuestion,
+	getItems,
+	type ItemWords,
 	type Question,
 } from '../admin-screen/questions';
 import type { Item, ListAction, Screen } from './types';
@@ -18,9 +20,12 @@ import type { Item, ListAction, Screen } from './types';
 interface ActionParts {
 	icon?: ReactNode;
 	/** What to confirm before the action runs. */
-	getQuestion?: ( items: Item[] ) => Question;
+	getQuestion?: ( items: Item[], words: ItemWords ) => Question;
 	/** The same, for an action that only asks about some posts. */
-	getRareQuestion?: ( items: Item[] ) => Question | undefined;
+	getRareQuestion?: (
+		items: Item[],
+		words: ItemWords
+	) => Question | undefined;
 	/** The input for the new value. */
 	input?: {
 		label: string;
@@ -59,7 +64,10 @@ function getSitePageText( items: Item[] ) {
  *
  * @param items The posts.
  */
-function getTrashQuestion( items: Item[] ): Question | undefined {
+function getTrashQuestion(
+	items: Item[],
+	words: ItemWords
+): Question | undefined {
 	const text = getSitePageText( items );
 	return text
 		? {
@@ -71,13 +79,9 @@ function getTrashQuestion( items: Item[] ): Question | undefined {
 								getTitle( items )
 							)
 						: sprintf(
-								/* translators: %s: Number of items. */
-								_n(
-									'Move %s item to the trash?',
-									'Move %s items to the trash?',
-									items.length
-								),
-								items.length.toLocaleString()
+								/* translators: %s: Number of posts and what they are, such as "3 pages". */
+								__( 'Move %s to the trash?' ),
+								getItems( items.length, words )
 							),
 				label: __( 'Move to trash' ),
 				text,
@@ -129,9 +133,16 @@ const getActionParts = (): Record< string, ActionParts > => ( {
 	},
 	'permanently-delete': {
 		icon: trash,
-		getQuestion: ( items ) => ( {
-			title: getDeleteQuestion( items.map( ( { title } ) => title ) ),
-			label: getDeleteLabel( items.length, __( 'Delete permanently' ) ),
+		getQuestion: ( items, words ) => ( {
+			title: getDeleteQuestion(
+				items.map( ( { title } ) => title ),
+				words
+			),
+			label: getDeleteLabel(
+				items.length,
+				__( 'Delete permanently' ),
+				words
+			),
 			text: [
 				getAllPagesText( items ),
 				getSitePageText( items ),
@@ -270,6 +281,7 @@ export function usePostActions( {
 } ): Action< Item >[] {
 	return useMemo( () => {
 		const allParts = getActionParts();
+		const words = screen.itemWords;
 		const isEligible = ( id: string ) => ( item: Item ) =>
 			item.actions.includes( id );
 
@@ -337,7 +349,7 @@ export function usePostActions( {
 					label,
 					icon: parts.icon,
 					callback: ( items ) => {
-						const question = getRareQuestion?.( items );
+						const question = getRareQuestion?.( items, words );
 						if ( question ) {
 							onAsk( question, () => run( items ) );
 						} else {
@@ -351,7 +363,7 @@ export function usePostActions( {
 				label,
 				icon: parts.icon,
 				modalHeader: getQuestion
-					? ( items ) => getQuestion( items ).title
+					? ( items ) => getQuestion( items, words ).title
 					: label,
 				modalSize: 'small',
 				modalFocusOnMount: 'firstContentElement',
@@ -360,7 +372,7 @@ export function usePostActions( {
 						<ValueForm { ...props } input={ input } run={ run } />
 					) : (
 						<QuestionForm
-							{ ...getQuestion!( props.items ) }
+							{ ...getQuestion!( props.items, words ) }
 							closeModal={ props.closeModal }
 							onConfirm={ () => run( props.items ) }
 						/>

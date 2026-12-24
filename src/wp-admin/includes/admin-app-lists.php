@@ -50,6 +50,7 @@ use Dom\Element;
  *     @type string   $itemType   Optional. Whether the rows are a 'plugin' or a 'theme', which have updates.
  *     @type string   $searchLabel Optional. What the search says. Default the text of its button.
  *     @type array    $itemLabels Optional. What the rows are, from _n_noop(), with `%s` for how many.
+ *     @type string[] $words      Optional. The same for names that only the site knows. See wp_admin_app_get_item_words().
  * }
  */
 function wp_admin_app_get_list_config( $file ) {
@@ -88,6 +89,7 @@ function wp_admin_app_get_list_config( $file ) {
 				'hidden'  => array( 'inline' ),
 				'styles'  => array( 'description' => array( 'width' => '40%' ) ),
 				'units'   => array( 'posts' => wp_admin_app_get_post_type_words( get_current_screen()->post_type, get_current_screen()->taxonomy ) ),
+				'words'   => wp_admin_app_get_item_words( get_taxonomy( get_current_screen()->taxonomy )->labels ),
 				'prepare' => 'wp_admin_app_prepare_term_row',
 			);
 		case 'edit.php':
@@ -226,9 +228,19 @@ function wp_admin_app_get_post_type_words( $post_type, $taxonomy ) {
 	if ( ! $labels || count( get_taxonomy( $taxonomy )->object_type ?? array() ) > 1 ) {
 		return array( __( 'item' ), __( 'items' ) );
 	}
+	return str_replace( '%s ', '', wp_admin_app_get_item_words( $labels ) );
+}
+
+/**
+ * Returns what the items of a post type or a taxonomy are, such as "%s category" and "%s categories".
+ *
+ * @param object $labels The labels of the post type or the taxonomy.
+ * @return string[] The words for one, and for several.
+ */
+function wp_admin_app_get_item_words( $labels ) {
 	return array_map(
 		// Only English has these in lowercase in a sentence.
-		static fn( $word ) => substr( wp_admin_app_get_label( "0 $word", $word ), 2 ),
+		static fn( $word ) => '%s ' . substr( wp_admin_app_get_label( "0 $word", $word ), 2 ),
 		array( $labels->singular_name, $labels->name )
 	);
 }
@@ -502,6 +514,7 @@ function wp_admin_app_read_list( $file, $body, $has_sortable_rows = false, $list
 		'tableHtml'    => $table_html,
 		'isSortable'   => $has_sortable_rows,
 		'itemType'     => $config['itemType'] ?? null,
+		'itemWords'    => $config['words'] ?? null,
 		'columns'      => array_values( $columns ),
 		'styles'       => (object) ( $config['styles'] ?? array() ),
 		'units'        => $config['units'] ?? null,
@@ -530,6 +543,7 @@ function wp_admin_app_read_list( $file, $body, $has_sortable_rows = false, $list
 	);
 
 	if ( isset( $config['itemLabels'] ) ) {
+		$list['itemWords']  = array( translate_nooped_plural( $config['itemLabels'], 1 ), translate_nooped_plural( $config['itemLabels'], 2 ) );
 		$list['countLabel'] = sprintf( translate_nooped_plural( $config['itemLabels'], $list['totalItems'] ), number_format_i18n( $list['totalItems'] ) );
 	}
 	$roles = $body->querySelector( 'select[name="new_role"]' );

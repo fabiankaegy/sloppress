@@ -586,6 +586,21 @@ a:not(.button):is(:hover, :focus-visible) {
 	}
 }
 
+/* It has no color, because the one of the scheme can be as red as the button that deletes. */
+.admin-app__cancel.components-button.is-secondary {
+	&,
+	&:hover:not(:active),
+	&:focus:not(:active) {
+		border-color: var(--wpds-color-stroke-interactive-neutral);
+		color: var(--wpds-color-foreground-interactive-neutral);
+		outline-color: currentcolor;
+	}
+
+	&:hover:not(:active) {
+		background-color: var(--wpds-color-background-interactive-neutral-weak-active);
+	}
+}
+
 /* There is room for two panels. */
 @container admin-app-surface (width >= 820px) {
 	.admin-app .admin-app__only-narrow,

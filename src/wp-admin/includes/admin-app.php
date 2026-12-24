@@ -756,6 +756,7 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 		'classicLabel'   => __( 'Switch to the classic list' ),
 		'classicInfo'    => has_action( 'restrict_manage_posts' ) ? __( 'Has the filters that your plugins add.' ) : null,
 		'postType'       => $post_type,
+		'itemWords'      => wp_admin_app_get_item_words( $type->labels ),
 		'hasPreview'     => is_post_type_viewable( $type ),
 		'nonce'          => wp_create_nonce( "admin-app-posts-$post_type" ),
 		'userId'         => get_current_user_id(),

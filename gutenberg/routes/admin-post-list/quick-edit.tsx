@@ -121,7 +121,8 @@ export function QuickEdit( props: QuickEditData ) {
 					<>
 						<WCButton
 							__next40pxDefaultSize
-							variant="tertiary"
+							variant="secondary"
+							className="admin-app__cancel"
 							onClick={ close }
 						>
 							{ __( 'Cancel' ) }
