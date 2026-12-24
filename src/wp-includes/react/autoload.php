@@ -1,6 +1,6 @@
 <?php
 /**
- * Loads the classes of the React server renderer. They need PHP 8.4, but nothing from WordPress.
+ * Loads the classes of the React server renderer. They need nothing from WordPress.
  *
  * @package WordPress
  */
