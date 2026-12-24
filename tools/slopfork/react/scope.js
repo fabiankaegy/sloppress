@@ -26,7 +26,14 @@ class Binding {
 	}
 
 	get byReference() {
-		return ( this.mode ??= this.reassigned || this.captors.some( ( { node } ) => node.start < this.ready || ( node.type === 'FunctionDeclaration' && this.ready >= 0 ) ) );
+		return ( this.mode ??=
+			this.reassigned ||
+			this.captors.some(
+				( { node } ) =>
+					node.start < this.ready ||
+					// Hoisted functions get their values in the order of the source, so this one can need itself or a later one.
+					( node.type === 'FunctionDeclaration' && ( this.ready >= 0 || ( this.kind === 'function' && node.start <= this.node.start ) ) )
+			) );
 	}
 }
 

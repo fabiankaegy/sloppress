@@ -444,7 +444,7 @@ final class Response {
 	private static function map( Arr $entries ): MapObj {
 		$map = new MapObj();
 		foreach ( $entries->list as $entry ) {
-			$map->entries[ MapObj::hash( $entry->list[0] ) ] = $entry->list;
+			$map->put( ...$entry->list );
 		}
 		return $map;
 	}

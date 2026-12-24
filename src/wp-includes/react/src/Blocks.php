@@ -169,7 +169,7 @@ final class Blocks {
 		$inner    = array();
 		foreach ( $block->inner_blocks as $index => $inner_block ) {
 			$nodes = self::inside( static fn (): string => self::render_inner( $inner_block, $block ) );
-			if ( $nodes->list ) {
+			if ( $nodes->items() ) {
 				$children[] = new Element( Sym::for( 'react.fragment' ), array( 'children' => $nodes ), (string) $index );
 				// Other blocks do not expect that their attributes are public.
 				$has_component = isset( self::$components[ $inner_block->name ] );

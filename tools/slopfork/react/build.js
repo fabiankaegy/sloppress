@@ -101,6 +101,18 @@ function translations( utils, file, code, moduleType, found ) {
 	} ).visit( program );
 }
 
+/** Leaves the imports of modules that PHP has. Packages with `require()` get them through a module that imports them. */
+const phpModules = ( isPhpModule ) => ( {
+	name: 'php-modules',
+	resolveId( source, importer, { kind } ) {
+		if ( ! isPhpModule( source ) ) {
+			return null;
+		}
+		return kind === 'require-call' ? `\0require:${ source }` : { id: source, external: true };
+	},
+	load: ( id ) => ( id.startsWith( '\0require:' ) ? { code: `import * as module from ${ js( id.slice( 9 ) ) };\nexport { module as 'module.exports' };`, moduleType: 'js' } : null ),
+} );
+
 async function build( { entry, out, name, minify = true } ) {
 	const [ { rolldown }, utils ] = await Promise.all( [ import( path.join( rolldownDir, 'index.mjs' ) ), import( path.join( rolldownDir, 'utils-index.mjs' ) ) ] );
 	entry = path.resolve( entry );
@@ -239,8 +251,7 @@ async function build( { entry, out, name, minify = true } ) {
 		const imports = [ ...actions.keys() ].map( ( file ) => `import ${ js( file ) };\n` ).join( '' );
 		[ server ] = await bundle( 'server', {
 			input: '\0entry',
-			external: ( id ) => id === 'wordpress' || isPhpModule( id ),
-			plugins: [ wordpressPackages, virtual( imports + entryCode ), boundaries( 'server' ) ],
+			plugins: [ phpModules( ( id ) => id === 'wordpress' || isPhpModule( id ) ), wordpressPackages, virtual( imports + entryCode ), boundaries( 'server' ) ],
 		} );
 		if ( ! clients.size ) {
 			break;
@@ -251,7 +262,7 @@ async function build( { entry, out, name, minify = true } ) {
 		sorted.forEach( ( [ file, module ], index ) => clients.set( file, { ...module, prefix: `c${ index }_` } ) );
 		const exports = [ ...clients ].map( ( [ file, { prefix, names } ] ) => `export { ${ names.map( ( exported ) => `${ exported } as ${ prefix }${ exported }` ).join( ', ' ) } } from ${ js( file ) };\n` );
 		[ [ client ], browser ] = await Promise.all( [
-			bundle( 'client', { input: '\0entry', external: isPhpModule, plugins: [ wordpressPackages, virtual( exports.join( '' ) ), boundaries( 'client' ) ] } ),
+			bundle( 'client', { input: '\0entry', plugins: [ phpModules( isPhpModule ), wordpressPackages, virtual( exports.join( '' ) ), boundaries( 'client' ) ] } ),
 			bundle(
 				'browser',
 				{ input: Object.fromEntries( [ ...clients ].map( ( [ file, { prefix } ] ) => [ prefix + path.basename( file ).replace( SOURCE, '' ), file ] ) ), preserveEntrySignatures: 'strict', plugins: [ browserModules, wordpressPackages, boundaries( 'browser' ) ] },
@@ -284,7 +295,7 @@ async function build( { entry, out, name, minify = true } ) {
 	return { clients: clients.size, actions: actions.size };
 }
 
-module.exports = { build };
+module.exports = { build, phpModules };
 
 if ( require.main === module ) {
 	const { positionals, values } = require( 'util' ).parseArgs( {

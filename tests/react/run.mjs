@@ -15,7 +15,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rolldown } from '../../gutenberg/packages/wp-build/node_modules/rolldown/dist/index.mjs';
 
-const { Compiler } = createRequire( import.meta.url )( '../../tools/slopfork/react/compiler.js' );
+const require = createRequire( import.meta.url );
+const { phpModules } = require( '../../tools/slopfork/react/build.js' );
+const { Compiler } = require( '../../tools/slopfork/react/compiler.js' );
 const here = path.dirname( fileURLToPath( import.meta.url ) );
 const out = path.join( here, 'out' );
 const only = new RegExp( process.env.ONLY ?? '' );
@@ -82,7 +84,7 @@ function read( output ) {
 async function build( file ) {
 	const bundle = await rolldown( {
 		input: path.join( here, file ),
-		external: [ /^react($|\/)/, /^react-dom($|\/)/, '@wordpress/react-server' ],
+		plugins: [ phpModules( ( id ) => /^(react|react-dom)($|\/)|^@wordpress\/react-server$/.test( id ) ) ],
 		platform: 'neutral',
 		transform: { jsx: { runtime: 'automatic' }, define: { 'process.env.NODE_ENV': '"production"' } },
 		logLevel: 'silent',

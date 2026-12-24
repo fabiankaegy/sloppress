@@ -12,9 +12,20 @@ final class AsyncGen extends Obj {
 	private array $queue  = array();
 	private bool $running = false;
 
-	public function __construct( private readonly Gen $generator ) {
+	public function __construct( private readonly Gen $generator, Obj $proto ) {
 		$this->props = array();
-		$this->proto = Realm::$async_generator ??= Realm::asyncGenerator();
+		$this->proto = $proto;
+	}
+
+	private static ?Obj $iterator_prototype = null;
+
+	/** The prototype of all async iterators. */
+	public static function iteratorPrototype(): Obj {
+		if ( ! self::$iterator_prototype ) {
+			self::$iterator_prototype = new Obj();
+			self::$iterator_prototype->define( Sym::wellKnown( 'asyncIterator' )->key, new Func( static fn ( mixed $self ): mixed => $self, '[Symbol.asyncIterator]', is_arrow: true ), Obj::NOT_ENUMERABLE );
+		}
+		return self::$iterator_prototype;
 	}
 
 	private function step( string $method, mixed $value ): Promise {

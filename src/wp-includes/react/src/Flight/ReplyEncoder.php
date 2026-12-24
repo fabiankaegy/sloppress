@@ -78,7 +78,7 @@ final class ReplyEncoder {
 		}
 		if ( $value instanceof Arr ) {
 			$items = array();
-			foreach ( $value->list as $index => $item ) {
+			foreach ( $value->items() as $index => $item ) {
 				$items[] = $this->json( $item, $value, (string) $index );
 			}
 			return '[' . implode( ',', $items ) . ']';

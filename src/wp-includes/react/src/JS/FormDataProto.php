@@ -4,8 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
-/** `FormData.prototype` */
-final class FormDataProto {
+/** `FormData` */
+final class FormDataProto extends Builtin {
 	public const METHODS = array(
 		'append'  => 2,
 		'delete'  => 1,
@@ -18,6 +18,15 @@ final class FormDataProto {
 		'set'     => 2,
 		'values'  => 0,
 	);
+	public const SYMBOLS = array( 'iterator' => 'entries' );
+	public const TAG     = 'FormData';
+
+	public static function make( Obj $target, mixed $form = null ): FormData {
+		if ( null !== $form ) {
+			Rt::fail( 'TypeError', 'There are no forms on the server. Use `append()` to add values.' );
+		}
+		return new FormData( array(), Rt::targetPrototype( $target, 'FormData' ) );
+	}
 
 	private static function value( mixed $value ): mixed {
 		return $value instanceof File ? $value : Rt::str( $value );
@@ -68,14 +77,14 @@ final class FormDataProto {
 	}
 
 	public static function entries( FormData $self ): Gen {
-		return Gen::from( ( static fn () => yield from array_map( static fn ( array $entry ): Arr => new Arr( $entry ), $self->entries ) )() );
+		return Gen::native( 'FormData Iterator', static fn () => yield from array_map( static fn ( array $entry ): Arr => new Arr( $entry ), $self->entries ) );
 	}
 
 	public static function keys( FormData $self ): Gen {
-		return Gen::from( ( static fn () => yield from array_column( $self->entries, 0 ) )() );
+		return Gen::native( 'FormData Iterator', static fn () => yield from array_column( $self->entries, 0 ) );
 	}
 
 	public static function values( FormData $self ): Gen {
-		return Gen::from( ( static fn () => yield from array_column( $self->entries, 1 ) )() );
+		return Gen::native( 'FormData Iterator', static fn () => yield from array_column( $self->entries, 1 ) );
 	}
 }

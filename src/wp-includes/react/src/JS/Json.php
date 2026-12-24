@@ -39,7 +39,7 @@ final class Json {
 		} elseif ( is_string( $space ) ) {
 			$indent = Str::slice( $space, 0, 10 );
 		}
-		$allow = $replacer instanceof Arr ? array_map( Rt::str( ... ), $replacer->list ) : null;
+		$allow = $replacer instanceof Arr ? array_map( Rt::str( ... ), $replacer->items() ) : null;
 		return self::write( new Obj( array( '' => $value ) ), '', $value, $replacer instanceof Func ? $replacer : null, $allow, $indent, '', array() );
 	}
 
@@ -78,7 +78,7 @@ final class Json {
 		$inner     = $margin . $indent;
 		$parts     = array();
 		if ( $value instanceof Arr ) {
-			foreach ( $value->list as $index => $item ) {
+			foreach ( $value->items() as $index => $item ) {
 				$parts[] = self::write( $value, (string) $index, $item, $replacer, $allow, $indent, $inner, $parents ) ?? 'null';
 			}
 			[ $open, $close ] = array( '[', ']' );

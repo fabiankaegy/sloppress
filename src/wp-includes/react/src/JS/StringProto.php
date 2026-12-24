@@ -4,9 +4,28 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
-/** `String.prototype` */
-final class StringProto {
-	public const METHODS = array(
+/** `String` */
+final class StringProto extends Builtin {
+	public const LENGTH         = 1;
+	public const STATIC_METHODS = array(
+		'fromCharCode'  => 1,
+		'fromCodePoint' => 1,
+		'raw'           => 1,
+	);
+	public const METHODS        = array(
+		'anchor'            => 1,
+		'big'               => 0,
+		'blink'             => 0,
+		'bold'              => 0,
+		'fixed'             => 0,
+		'fontcolor'         => 1,
+		'fontsize'          => 1,
+		'italics'           => 0,
+		'link'              => 1,
+		'small'             => 0,
+		'strike'            => 0,
+		'sub'               => 0,
+		'sup'               => 0,
 		'at'                => 1,
 		'charAt'            => 1,
 		'charCodeAt'        => 1,
@@ -44,6 +63,60 @@ final class StringProto {
 		'valueOf'           => 0,
 	);
 
+	public static function setUp( Obj $proto ): void {
+		$proto->define( 'length', 0, Obj::NOT_ENUMERABLE | Obj::NOT_WRITABLE | Obj::NOT_CONFIGURABLE );
+		$iterator = static function ( mixed $self ): Gen {
+			$self = self::self( $self );
+			return Gen::native( 'String Iterator', static fn (): \Generator => yield from Str::characters( $self ) );
+		};
+		$proto->define( Sym::wellKnown( 'iterator' )->key, new Func( $iterator, '[Symbol.iterator]', is_arrow: true ), Obj::NOT_ENUMERABLE );
+		// Old names for the same functions.
+		$proto->define( 'trimLeft', $proto->get( 'trimStart' ), Obj::NOT_ENUMERABLE );
+		$proto->define( 'trimRight', $proto->get( 'trimEnd' ), Obj::NOT_ENUMERABLE );
+	}
+
+	// `String`
+
+	public static function make( Obj $target, mixed ...$value ): Boxed {
+		$text = $value ? Rt::str( $value[0] ) : '';
+		return new Boxed( $text, Rt::targetPrototype( $target, 'String' ) );
+	}
+
+	public static function convert( mixed $self, mixed ...$value ): string {
+		return $value ? ( $value[0] instanceof Sym ? (string) $value[0] : Rt::str( $value[0] ) ) : '';
+	}
+
+	public static function fromCharCode( mixed $self, mixed ...$units ): string {
+		return Str::fromUtf16( pack( 'n*', ...array_map( static fn ( mixed $unit ): int => Rt::i32( $unit ) & 0xFFFF, $units ) ) );
+	}
+
+	public static function fromCodePoint( mixed $self, mixed ...$points ): string {
+		$result = '';
+		foreach ( $points as $point ) {
+			$number = Rt::num( $point );
+			if ( ! NumberProto::isInteger( null, $number ) || $number < 0 || $number > 0x10FFFF ) {
+				Rt::fail( 'RangeError', 'Invalid code point ' . Rt::display( $point ) );
+			}
+			$result = Str::join( $result, $number > 0xFFFF ? mb_chr( (int) $number, 'UTF-8' ) : Str::fromUnit( (int) $number ) );
+		}
+		return $result;
+	}
+
+	public static function raw( mixed $self, mixed $template = null, mixed ...$values ): string {
+		$parts  = Rt::object( Rt::object( $template )->get( 'raw' ) );
+		$length = Rt::length( $parts->get( 'length' ) );
+		$result = '';
+		for ( $index = 0; $index < $length; $index++ ) {
+			$result .= Rt::str( $parts->get( $index ) );
+			if ( $index + 1 < $length && array_key_exists( $index, $values ) ) {
+				$result .= Rt::str( $values[ $index ] );
+			}
+		}
+		return $result;
+	}
+
+	// `String.prototype`
+
 	private static function self( mixed $self ): string {
 		if ( is_string( $self ) ) {
 			return $self;
@@ -54,9 +127,62 @@ final class StringProto {
 		return Rt::str( $self );
 	}
 
-	private static function position( mixed $value, int $length, int $default ): int {
-		$index = Rt::int( $value, $default );
-		return $index < 0 ? max( 0, $length + $index ) : min( $index, $length );
+	/** Creates the elements of early HTML, which JavaScript still has methods for. */
+	private static function html( mixed $self, string $tag, string $attribute = '', mixed $value = null ): string {
+		$text = self::self( $self );
+		return "<$tag" . ( '' === $attribute ? '' : " $attribute=\"" . str_replace( '"', '&quot;', Rt::str( $value ) ) . '"' ) . ">$text</$tag>";
+	}
+
+	public static function anchor( mixed $self, mixed $name = null ): string {
+		return self::html( $self, 'a', 'name', $name );
+	}
+
+	public static function big( mixed $self ): string {
+		return self::html( $self, 'big' );
+	}
+
+	public static function blink( mixed $self ): string {
+		return self::html( $self, 'blink' );
+	}
+
+	public static function bold( mixed $self ): string {
+		return self::html( $self, 'b' );
+	}
+
+	public static function fixed( mixed $self ): string {
+		return self::html( $self, 'tt' );
+	}
+
+	public static function fontcolor( mixed $self, mixed $color = null ): string {
+		return self::html( $self, 'font', 'color', $color );
+	}
+
+	public static function fontsize( mixed $self, mixed $size = null ): string {
+		return self::html( $self, 'font', 'size', $size );
+	}
+
+	public static function italics( mixed $self ): string {
+		return self::html( $self, 'i' );
+	}
+
+	public static function link( mixed $self, mixed $url = null ): string {
+		return self::html( $self, 'a', 'href', $url );
+	}
+
+	public static function small( mixed $self ): string {
+		return self::html( $self, 'small' );
+	}
+
+	public static function strike( mixed $self ): string {
+		return self::html( $self, 'strike' );
+	}
+
+	public static function sub( mixed $self ): string {
+		return self::html( $self, 'sub' );
+	}
+
+	public static function sup( mixed $self ): string {
+		return self::html( $self, 'sup' );
 	}
 
 	public static function at( mixed $self, mixed $index = null ): ?string {
@@ -90,37 +216,43 @@ final class StringProto {
 		return implode( '', array( self::self( $self ), ...array_map( Rt::str( ... ), $values ) ) );
 	}
 
+	/** Converts the text to look for, which cannot be a regular expression. */
 	private static function plain( mixed $search ): string {
-		if ( $search instanceof RegExp ) {
-			Rt::fail( 'TypeError', 'First argument must not be a regular expression' );
+		if ( is_string( $search ) ) {
+			return $search;
 		}
-		return Rt::str( $search );
+		return RegExpProto::isRegExp( $search ) ? Rt::fail( 'TypeError', 'First argument must not be a regular expression' ) : Rt::str( $search );
 	}
 
 	public static function endsWith( mixed $self, mixed $search = null, mixed $end = null ): bool {
-		$self = self::self( $self );
-		return str_ends_with( null === $end ? $self : Str::slice( $self, 0, max( 0, Rt::int( $end ) ) ), self::plain( $search ) );
+		$self   = self::self( $self );
+		$search = self::plain( $search );
+		return str_ends_with( null === $end ? $self : Str::slice( $self, 0, max( 0, Rt::int( $end ) ) ), $search );
 	}
 
 	public static function startsWith( mixed $self, mixed $search = null, mixed $start = null ): bool {
-		$self = self::self( $self );
-		return str_starts_with( null === $start ? $self : Str::slice( $self, Rt::int( $start ), PHP_INT_MAX >> 2 ), self::plain( $search ) );
+		$self   = self::self( $self );
+		$search = self::plain( $search );
+		return str_starts_with( null === $start ? $self : Str::slice( $self, max( 0, Rt::int( $start ) ), PHP_INT_MAX >> 2 ), $search );
 	}
 
 	public static function includes( mixed $self, mixed $search = null, mixed $start = null ): bool {
-		return null === $start ? str_contains( self::self( $self ), self::plain( $search ) ) : -1 !== self::indexOf( $self, self::plain( $search ), $start );
+		$self   = self::self( $self );
+		$search = self::plain( $search );
+		return null === $start ? str_contains( $self, $search ) : -1 !== self::indexOf( $self, $search, $start );
 	}
 
 	public static function indexOf( mixed $self, mixed $search = null, mixed $start = null ): int {
-		$self  = self::self( $self );
-		$found = strpos( $self, Rt::str( $search ), $start ? Str::toOffset( $self, max( 0, Rt::int( $start ) ) ) : 0 );
+		$self   = self::self( $self );
+		$search = Rt::str( $search );
+		$found  = strpos( $self, $search, null === $start || 0 === $start ? 0 : Str::toOffset( $self, max( 0, Rt::int( $start ) ) ) );
 		return false === $found ? -1 : Str::toIndex( $self, $found );
 	}
 
 	public static function lastIndexOf( mixed $self, mixed $search = null, mixed $start = null ): int {
 		$self   = self::self( $self );
 		$search = Rt::str( $search );
-		$number = null === $start ? NAN : Rt::num( $start );
+		$number = Rt::num( $start );
 		if ( ! is_nan( (float) $number ) ) {
 			$self = substr( $self, 0, Str::toOffset( $self, max( 0, Rt::int( $number ) ) ) + strlen( $search ) );
 		}
@@ -140,51 +272,88 @@ final class StringProto {
 		return Intl::compare( self::self( $self ), Rt::str( $other ), $locales, $options );
 	}
 
-	public static function match( mixed $self, mixed $pattern = null ): mixed {
-		$self   = self::self( $self );
-		$regexp = $pattern instanceof RegExp ? $pattern : new RegExp( null === $pattern ? '' : Rt::str( $pattern ) );
-		if ( ! $regexp->global ) {
-			return $regexp->exec( $self );
+	/** Calls the method that a pattern has for this, if it is an object. */
+	private static function delegate( mixed $pattern, string $symbol, mixed ...$arguments ): ?array {
+		if ( ! $pattern instanceof Obj ) {
+			return null;
 		}
-		$matches = array_map( static fn ( array $found ): string => $found[0][0], $regexp->all( $self ) );
-		return $matches ? new Arr( $matches ) : Nil::Null;
+		$method = Rt::getMethod( $pattern, Sym::wellKnown( $symbol )->key );
+		return $method ? array( Rt::call( $method, $pattern, ...$arguments ) ) : null;
 	}
 
-	public static function matchAll( mixed $self, mixed $pattern = null ): Gen {
-		$self   = self::self( $self );
-		$regexp = $pattern instanceof RegExp ? $pattern : new RegExp( Rt::str( $pattern ), 'g' );
-		if ( ! $regexp->global ) {
-			Rt::fail( 'TypeError', 'String.prototype.matchAll called with a non-global RegExp argument' );
+	private static function present( mixed $self ): void {
+		if ( null === $self || Nil::Null === $self ) {
+			Rt::fail( 'TypeError', 'String.prototype method called on null or undefined' );
 		}
-		return Gen::from(
-			( static function () use ( $regexp, $self ) {
-				foreach ( $regexp->all( $self ) as $found ) {
-					yield $regexp->result( $found, $self );
-				}
-			} )()
-		);
+	}
+
+	private static function checkGlobal( mixed $pattern, string $method ): void {
+		if ( $pattern instanceof Obj && RegExpProto::isRegExp( $pattern ) ) {
+			$flags = $pattern->get( 'flags' );
+			self::present( $flags );
+			if ( ! str_contains( Rt::str( $flags ), 'g' ) ) {
+				Rt::fail( 'TypeError', "String.prototype.$method called with a non-global RegExp argument" );
+			}
+		}
+	}
+
+	public static function match( mixed $self, mixed $pattern = null ): mixed {
+		self::present( $self );
+		$result = self::delegate( $pattern, 'match', $self );
+		if ( $result ) {
+			return $result[0];
+		}
+		$self = Rt::str( $self );
+		return Rt::invoke( new RegExp( null === $pattern ? '' : Rt::str( $pattern ) ), Sym::wellKnown( 'match' ), $self );
+	}
+
+	public static function matchAll( mixed $self, mixed $pattern = null ): mixed {
+		self::present( $self );
+		self::checkGlobal( $pattern, 'matchAll' );
+		$result = self::delegate( $pattern, 'matchAll', $self );
+		if ( $result ) {
+			return $result[0];
+		}
+		$self = Rt::str( $self );
+		return Rt::invoke( new RegExp( null === $pattern ? '' : Rt::str( $pattern ), 'g' ), Sym::wellKnown( 'matchAll' ), $self );
+	}
+
+	public static function search( mixed $self, mixed $pattern = null ): mixed {
+		self::present( $self );
+		$result = self::delegate( $pattern, 'search', $self );
+		if ( $result ) {
+			return $result[0];
+		}
+		$self = Rt::str( $self );
+		return Rt::invoke( new RegExp( null === $pattern ? '' : Rt::str( $pattern ) ), Sym::wellKnown( 'search' ), $self );
 	}
 
 	public static function normalize( mixed $self, mixed $form = null ): string {
 		$self = self::self( $self );
+		$form = null === $form ? 'NFC' : Rt::str( $form );
+		if ( ! in_array( $form, array( 'NFC', 'NFD', 'NFKC', 'NFKD' ), true ) ) {
+			Rt::fail( 'RangeError', 'The normalization form should be one of NFC, NFD, NFKC, NFKD.' );
+		}
 		if ( Str::isAscii( $self ) || ! class_exists( \Normalizer::class ) ) {
 			return $self;
 		}
-		$form = match ( null === $form ? 'NFC' : Rt::str( $form ) ) {
-			'NFC' => \Normalizer::FORM_C,
-			'NFD' => \Normalizer::FORM_D,
+		$forms = array(
+			'NFC'  => \Normalizer::FORM_C,
+			'NFD'  => \Normalizer::FORM_D,
 			'NFKC' => \Normalizer::FORM_KC,
 			'NFKD' => \Normalizer::FORM_KD,
-			default => Rt::fail( 'RangeError', 'The normalization form should be one of NFC, NFD, NFKC, NFKD.' ),
-		};
-		return \Normalizer::normalize( $self, $form );
+		);
+		return \Normalizer::normalize( $self, $forms[ $form ] );
 	}
 
 	private static function padding( string $self, mixed $length, mixed $fill ): string {
-		$missing = Rt::int( $length ) - Str::length( $self );
+		$missing = Rt::length( $length ) - Str::length( $self );
 		$fill    = null === $fill ? ' ' : Rt::str( $fill );
 		if ( $missing <= 0 || '' === $fill ) {
 			return '';
+		}
+		if ( $missing > 0x1FFFFFFF ) {
+			Rt::fail( 'RangeError', 'Invalid string length' );
 		}
 		return Str::slice( str_repeat( $fill, (int) ceil( $missing / Str::length( $fill ) ) ), 0, $missing );
 	}
@@ -200,146 +369,139 @@ final class StringProto {
 	}
 
 	public static function repeat( mixed $self, mixed $count = null ): string {
+		$self   = self::self( $self );
 		$number = Rt::num( $count );
-		if ( $number < 0 || INF === $number ) {
-			Rt::fail( 'RangeError', 'Invalid count value: ' . Rt::str( $count ) );
+		if ( $number <= -1 || INF === $number || strlen( $self ) * $number > 0x3FFFFFFF ) {
+			Rt::fail( 'RangeError', 'Invalid count value: ' . Rt::display( $count ) );
 		}
-		return str_repeat( self::self( $self ), Rt::int( $number ) );
+		return str_repeat( $self, Rt::int( $number ) );
 	}
 
-	/** Fills in `$1` and so on. */
-	public static function expand( string $template, string $subject, array $found ): string {
-		if ( ! str_contains( $template, '$' ) ) {
-			return $template;
+	/**
+	 * Fills in `$1` and so on.
+	 *
+	 * @param int           $offset   Where the match starts, in bytes.
+	 * @param int           $end      Where it ends.
+	 * @param list<?string> $captures The match and its groups.
+	 */
+	public static function expand( string $text, string $subject, int $offset, int $end, array $captures, ?Obj $groups = null ): string {
+		if ( ! str_contains( $text, '$' ) ) {
+			return $text;
 		}
-		[ $match, $offset ] = $found[0];
-		$groups             = count( array_filter( array_keys( $found ), is_int( ... ) ) ) - 1;
+		$count = count( $captures ) - 1;
 		return preg_replace_callback(
 			'/\$(?:([$&`\'])|(\d\d?)|<([^>]*)>)/',
-			static function ( array $token ) use ( $subject, $found, $match, $offset, $groups ): string {
+			static function ( array $token ) use ( $subject, $captures, $groups, $offset, $end, $count ): string {
 				if ( isset( $token[3] ) ) {
-					return array_any( $found, static fn ( $_, $key ): bool => is_string( $key ) ) ? ( $found[ $token[3] ][0] ?? '' ) : $token[0];
+					if ( ! $groups ) {
+						return $token[0];
+					}
+					$value = $groups->get( $token[3] );
+					return null === $value ? '' : Rt::str( $value );
 				}
 				if ( isset( $token[2] ) ) {
 					$number = (int) $token[2];
 					$rest   = '';
-					if ( $number > $groups && strlen( $token[2] ) > 1 ) {
+					if ( ( $number > $count || 0 === $number ) && strlen( $token[2] ) > 1 ) {
 						$number = (int) $token[2][0];
 						$rest   = $token[2][1];
 					}
-					return $number > 0 && $number <= $groups ? ( $found[ $number ][0] ?? '' ) . $rest : $token[0];
+					return $number > 0 && $number <= $count ? $captures[ $number ] . $rest : $token[0];
 				}
 				return match ( $token[1] ) {
 					'$' => '$',
-					'&' => $match,
+					'&' => $captures[0],
 					'`' => substr( $subject, 0, $offset ),
-					"'" => substr( $subject, $offset + strlen( $match ) ),
+					"'" => substr( $subject, $end ),
 				};
 			},
-			$template
+			$text
 		);
 	}
 
-	private static function substitute( string $self, array $matches, mixed $replacement ): string {
-		$call   = $replacement instanceof Func || $replacement instanceof \Closure ? ArrayProto::callback( $replacement ) : null;
-		$text   = $call ? '' : Rt::str( $replacement );
-		$result = '';
-		$last   = 0;
-		foreach ( $matches as $found ) {
-			[ $match, $offset ] = $found[0];
-			if ( $call ) {
-				$arguments = array();
-				$named     = array();
-				foreach ( $found as $key => $group ) {
-					if ( is_int( $key ) ) {
-						$arguments[] = $group[0];
-					} else {
-						$named[ $key ] = $group[0];
-					}
-				}
-				$arguments[] = Str::toIndex( $self, $offset );
-				$arguments[] = $self;
-				if ( $named ) {
-					$arguments[] = new Obj( $named );
-				}
-				$value = Rt::str( $call( null, ...$arguments ) );
-			} else {
-				$value = self::expand( $text, $self, $found );
-			}
-			$result .= substr( $self, $last, $offset - $last ) . $value;
-			$last    = $offset + strlen( $match );
-		}
-		return $result . substr( $self, $last );
+	public static function replace( mixed $self, mixed $pattern = null, mixed $replacement = null ): mixed {
+		self::present( $self );
+		$result = self::delegate( $pattern, 'replace', $self, $replacement );
+		return $result ? $result[0] : self::substitute( Rt::str( $self ), Rt::str( $pattern ), $replacement, false );
 	}
 
-	public static function replace( mixed $self, mixed $pattern = null, mixed $replacement = null ): string {
-		$self = self::self( $self );
-		if ( $pattern instanceof RegExp ) {
-			return self::substitute( $self, $pattern->global ? $pattern->all( $self ) : array_filter( array( $pattern->find( $self ) ) ), $replacement );
-		}
-		$search = Rt::str( $pattern );
-		$found  = strpos( $self, $search );
-		return false === $found ? $self : self::substitute( $self, array( array( array( $search, $found ) ) ), $replacement );
+	public static function replaceAll( mixed $self, mixed $pattern = null, mixed $replacement = null ): mixed {
+		self::present( $self );
+		self::checkGlobal( $pattern, 'replaceAll' );
+		$result = self::delegate( $pattern, 'replace', $self, $replacement );
+		return $result ? $result[0] : self::substitute( Rt::str( $self ), Rt::str( $pattern ), $replacement, true );
 	}
 
-	public static function replaceAll( mixed $self, mixed $pattern = null, mixed $replacement = null ): string {
-		$self = self::self( $self );
-		if ( $pattern instanceof RegExp ) {
-			if ( ! $pattern->global ) {
-				Rt::fail( 'TypeError', 'replaceAll must be called with a global RegExp' );
+	private static function substitute( string $self, string $search, mixed $replacement, bool $all ): string {
+		$call = Rt::callable( $replacement );
+		if ( ! $call ) {
+			$replacement = Rt::str( $replacement );
+			if ( $all && '' !== $search && ! str_contains( $replacement, '$' ) ) {
+				return str_replace( $search, $replacement, $self );
 			}
-			return self::substitute( $self, $pattern->all( $self ), $replacement );
 		}
-		$search  = Rt::str( $pattern );
-		$matches = array();
-		$offset  = 0;
+		$size   = strlen( $search );
+		$found  = array();
+		$offset = 0;
 		while ( $offset <= strlen( $self ) ) {
-			$found = strpos( $self, $search, $offset );
-			if ( false === $found ) {
+			$offset = strpos( $self, $search, $offset );
+			if ( false === $offset ) {
 				break;
 			}
-			$matches[] = array( array( $search, $found ) );
-			$offset    = $found + max( 1, strlen( $search ) );
+			$found[] = $offset;
+			if ( ! $all ) {
+				break;
+			}
+			$offset += max( 1, $size );
+			while ( ! $size && isset( $self[ $offset ] ) && ( ord( $self[ $offset ] ) & 0xC0 ) === 0x80 ) {
+				++$offset;
+			}
 		}
-		return self::substitute( $self, $matches, $replacement );
-	}
-
-	public static function search( mixed $self, mixed $pattern = null ): int {
-		$self   = self::self( $self );
-		$regexp = $pattern instanceof RegExp ? $pattern : new RegExp( null === $pattern ? '' : Rt::str( $pattern ) );
-		$found  = $regexp->find( $self );
-		return $found ? Str::toIndex( $self, $found[0][1] ) : -1;
+		$result = '';
+		$last   = 0;
+		foreach ( $found as $offset ) {
+			$value   = $call ? Rt::str( Rt::call( $replacement, null, $search, Str::toIndex( $self, $offset ), $self ) ) : self::expand( $replacement, $self, $offset, $offset + $size, array( $search ) );
+			$result .= substr( $self, $last, $offset - $last ) . $value;
+			$last    = $offset + $size;
+		}
+		return $result . substr( $self, $last );
 	}
 
 	public static function slice( mixed $self, mixed $start = null, mixed $end = null ): string {
 		$self   = self::self( $self );
 		$length = Str::length( $self );
-		return Str::slice( $self, self::position( $start, $length, 0 ), self::position( $end, $length, $length ) );
+		return Str::slice( $self, Rt::position( $start, $length ), Rt::position( $end, $length, $length ) );
 	}
 
-	public static function split( mixed $self, mixed $separator = null, mixed $limit = null ): Arr {
-		$self = self::self( $self );
-		if ( null === $separator ) {
-			$parts = array( $self );
-		} elseif ( $separator instanceof RegExp ) {
-			$parts = $separator->split( $self );
-		} else {
-			$separator = Rt::str( $separator );
-			if ( '' !== $separator ) {
-				$parts = explode( $separator, $self );
-			} elseif ( Str::isAscii( $self ) ) {
-				$parts = '' === $self ? array() : str_split( $self );
-			} else {
-				$parts = array_map( Str::fromUtf16( ... ), str_split( Str::toUtf16( $self ), 2 ) );
-			}
+	public static function split( mixed $self, mixed $separator = null, mixed $limit = null ): mixed {
+		self::present( $self );
+		$result = self::delegate( $separator, 'split', $self, $limit );
+		if ( $result ) {
+			return $result[0];
 		}
-		return new Arr( null === $limit ? $parts : array_slice( $parts, 0, Rt::int( $limit ) ) );
+		$self   = Rt::str( $self );
+		$limit  = null === $limit ? 4294967295 : Rt::i32( $limit ) & 0xFFFFFFFF;
+		$is_all = null === $separator;
+		$text   = Rt::str( $separator );
+		if ( 0 === $limit ) {
+			return new Arr();
+		}
+		if ( $is_all ) {
+			$parts = array( $self );
+		} elseif ( '' !== $text ) {
+			$parts = explode( $text, $self );
+		} elseif ( Str::isAscii( $self ) ) {
+			$parts = '' === $self ? array() : str_split( $self );
+		} else {
+			$parts = array_map( Str::fromUtf16( ... ), str_split( Str::toUtf16( $self ), 2 ) );
+		}
+		return new Arr( count( $parts ) > $limit ? array_slice( $parts, 0, $limit ) : $parts );
 	}
 
 	public static function substr( mixed $self, mixed $start = null, mixed $length = null ): string {
 		$self  = self::self( $self );
 		$total = Str::length( $self );
-		$start = self::position( $start, $total, 0 );
+		$start = Rt::position( $start, $total );
 		return Str::slice( $self, $start, min( $total, $start + min( $total, Rt::int( $length, $total ) ) ) );
 	}
 
@@ -353,12 +515,12 @@ final class StringProto {
 
 	public static function toLowerCase( mixed $self ): string {
 		$self = self::self( $self );
-		return Str::isAscii( $self ) ? strtolower( $self ) : mb_strtolower( $self, 'UTF-8' );
+		return Str::isAscii( $self ) ? strtolower( $self ) : Str::map( $self, static fn ( string $text ): string => mb_strtolower( $text, 'UTF-8' ) );
 	}
 
 	public static function toUpperCase( mixed $self ): string {
 		$self = self::self( $self );
-		return Str::isAscii( $self ) ? strtoupper( $self ) : mb_strtoupper( $self, 'UTF-8' );
+		return Str::isAscii( $self ) ? strtoupper( $self ) : Str::map( $self, static fn ( string $text ): string => mb_strtoupper( $text, 'UTF-8' ) );
 	}
 
 	public static function toLocaleLowerCase( mixed $self ): string {
@@ -370,7 +532,8 @@ final class StringProto {
 	}
 
 	public static function toString( mixed $self ): string {
-		return $self instanceof Boxed ? Rt::str( $self->value ) : self::self( $self );
+		$value = $self instanceof Boxed ? $self->value : ( Realm::$string === $self ? '' : $self );
+		return is_string( $value ) ? $value : Rt::fail( 'TypeError', 'String.prototype.toString requires that this is a String' );
 	}
 
 	public static function valueOf( mixed $self ): string {

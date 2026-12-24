@@ -14,7 +14,7 @@ class Err extends Obj {
 	}
 
 	public static function create( string $type, string $message ): self {
-		$error = new self( array( 'message' => $message ), Realm::errorPrototype( $type ) );
+		$error = new self( array( 'message' => $message ), Realm::prototype( $type ) );
 
 		$error->attributes['message'] = self::NOT_ENUMERABLE;
 		return $error;

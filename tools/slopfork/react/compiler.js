@@ -23,12 +23,12 @@ class Unsupported extends Error {}
 /** Functions of global objects that are called directly. */
 const NATIVE_CLASSES = { Math: 'MathApi', Object: 'ObjectApi', JSON: 'Json' };
 const NATIVE_FUNCTIONS = {
-	'Array.isArray': 'Primitives::isArray',
-	'Array.from': 'Primitives::from',
-	'Number.isInteger': 'Primitives::isInteger',
-	'Number.isNaN': 'Primitives::isNaN',
-	'Number.isFinite': 'Primitives::isFinite',
-	'String.fromCharCode': 'Primitives::fromCharCode',
+	'Array.isArray': 'ArrayProto::isArray',
+	'Array.from': 'ArrayProto::from',
+	'Number.isInteger': 'NumberProto::isInteger',
+	'Number.isNaN': 'NumberProto::isNaN',
+	'Number.isFinite': 'NumberProto::isFinite',
+	'String.fromCharCode': 'StringProto::fromCharCode',
 };
 
 /** Classes that have the exports of a module as static methods. */
@@ -156,7 +156,7 @@ class Compiler {
 namespace WordPress\\React\\Compiled;
 
 use WordPress\\React\\{Element, Modules};
-use WordPress\\React\\JS\\{Accessor, Arr, AsyncGen, BigInt, Func, Gen, Json, MathApi, Nil, Obj, ObjectApi, Primitives, Promise, Realm, RegExp, Rt, Sym};
+use WordPress\\React\\JS\\{Accessor, Arr, ArrayProto, AsyncGen, BigInt, Func, Gen, Json, MathApi, Nil, NumberProto, Obj, ObjectApi, Promise, Realm, RegExp, Rt, StringProto, Sym};
 
 final class ${ className } {
 ${ indent( `${ statics }
@@ -440,14 +440,13 @@ return ${ className }::init();
 		const { params, setup, body } = this.implementation( node );
 		const { func } = node;
 		if ( node.generator ) {
-			const type = node.async ? 'asyncGenerator' : 'generator';
 			if ( ! setup ) {
-				return `Rt::${ type }( static function ( ${ params } )${ this.uses( func ) } {\n${ indent( body ) }} )`;
+				return `static function ( ${ params } )${ this.uses( func ) } {\n${ indent( body ) }}`;
 			}
 			// The call evaluates the parameters, and the body runs later.
 			const bindings = [ ...func.captures, ...[ ...func.scope.bindings.values() ].filter( ( { kind, name } ) => kind === 'param' || ( name === 'arguments' && func.usesArguments ) ) ];
 			const names = new Set( [ '$_this', ...bindings.map( ( binding ) => `&$${ this.variableName( binding ) }` ) ] );
-			const inner = `Rt::${ type }( static function () use ( ${ [ ...names ].join( ', ' ) } ) {\n${ indent( body ) }} )`;
+			const inner = `static function () use ( ${ [ ...names ].join( ', ' ) } ) {\n${ indent( body ) }}`;
 			return `static function ( ${ params } )${ this.uses( func ) } {\n${ indent( `${ setup }return ( ${ inner } )();\n` ) }}`;
 		}
 		const closure = `static function ( ${ params } )${ this.uses( func ) } {\n${ indent( setup + body ) }}`;
@@ -455,9 +454,13 @@ return ${ className }::init();
 	}
 
 	functionValue( node, name = node.id?.name ?? '' ) {
-		const arrow = node.func.kind === 'arrow' || node.func.kind === 'method' || node.async || node.generator;
+		const arrow = node.func.kind === 'arrow' || node.func.kind === 'method';
 		const create = ( closure ) => {
 			const options = [ quote( name ), this.arity( node ) ];
+			const special = node.generator ? ( node.async ? 'asyncGenerator' : 'generator' ) : node.async ? 'asyncFunction' : null;
+			if ( special ) {
+				return `Rt::${ special }( ${ closure }, ${ options.join( ', ' ) } )`;
+			}
 			return `new Func( ${ closure }, ${ options.join( ', ' ) }${ arrow ? ', is_arrow: true' : '' } )`;
 		};
 		if ( node.method ) {
@@ -936,7 +939,14 @@ return ${ className }::init();
 	}
 
 	args( list ) {
-		return list.map( ( item ) => ( item.type === 'SpreadElement' ? `...Rt::list( ${ this.expression( item.argument ) } )` : this.expression( item ) ) );
+		const first = list.findIndex( ( { type } ) => type === 'SpreadElement' );
+		return list.map( ( item, index ) => {
+			if ( item.type === 'SpreadElement' ) {
+				return `...Rt::list( ${ this.expression( item.argument ) } )`;
+			}
+			// In PHP, only other spreads can come after a spread.
+			return first !== -1 && index > first ? `...array( ${ this.expression( item ) } )` : this.expression( item );
+		} );
 	}
 
 	/** Returns the code for a property name. */
@@ -1284,6 +1294,10 @@ return ${ className }::init();
 				return node.meta.name === 'new' ? ( node.binding ? this.variable( node.binding ) : 'null' ) : "Realm::global( 'import.meta' )";
 
 			case 'ArrayExpression':
+				if ( node.elements.includes( null ) && ! node.elements.some( ( item ) => item?.type === 'SpreadElement' ) ) {
+					const items = node.elements.flatMap( ( item, index ) => ( item ? `${ index } => ${ this.expression( item ) }` : [] ) );
+					return `Arr::sparse( array( ${ items.join( ', ' ) } ), ${ node.elements.length } )`;
+				}
 				return node.elements.length ? `new Arr( array( ${ node.elements.map( ( item ) => ( item ? this.args( [ item ] )[ 0 ] : 'null' ) ).join( ', ' ) } ) )` : 'new Arr()';
 
 			case 'ObjectExpression': {

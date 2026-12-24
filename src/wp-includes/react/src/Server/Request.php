@@ -637,7 +637,7 @@ final class Request {
 			return;
 		}
 		if ( $node instanceof Arr ) {
-			$this->children( $task, $node->list, $task->child_index );
+			$this->children( $task, $node->items(), $task->child_index );
 			return;
 		}
 		if ( is_array( $node ) ) {

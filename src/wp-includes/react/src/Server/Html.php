@@ -350,7 +350,7 @@ final class Html {
 
 	/** Returns the only child of a tag that can contain nothing but text. */
 	private static function only_child( mixed $children ): ?string {
-		$list  = $children instanceof Arr ? $children->list : ( is_array( $children ) ? array_values( $children ) : array( $children ) );
+		$list  = $children instanceof Arr ? $children->items() : ( is_array( $children ) ? array_values( $children ) : array( $children ) );
 		$child = count( $list ) < 2 ? $list[0] ?? null : null;
 		return self::is_nullish( $child ) || self::is_opaque( $child ) ? null : Rt::str( $child );
 	}
@@ -378,7 +378,7 @@ final class Html {
 	private static function flatten( mixed $children ): string {
 		$text = '';
 		if ( $children instanceof Arr || is_array( $children ) ) {
-			foreach ( $children instanceof Arr ? $children->list : $children as $child ) {
+			foreach ( $children instanceof Arr ? $children->items() : $children as $child ) {
 				$text .= self::flatten( $child );
 			}
 			return $text;
@@ -609,7 +609,7 @@ final class Html {
 		if ( null !== $selected ) {
 			$value = $props['value'] ?? null;
 			$value = self::is_nullish( $value ) ? self::flatten( $content['children'] ?? null ) : Rt::str( $value );
-			foreach ( $selected instanceof Arr ? $selected->list : ( is_array( $selected ) ? $selected : array( $selected ) ) as $item ) {
+			foreach ( $selected instanceof Arr ? $selected->items() : ( is_array( $selected ) ? $selected : array( $selected ) ) as $item ) {
 				if ( Rt::str( $item ) === $value ) {
 					$segment->html .= ' selected=""';
 					break;
@@ -642,7 +642,7 @@ final class Html {
 			if ( null !== $value ) {
 				throw new RenderError( 'If you supply `defaultValue` on a <textarea>, do not pass children.' );
 			}
-			if ( $children instanceof Arr && count( $children->list ) > 1 ) {
+			if ( $children instanceof Arr && $children->length() > 1 ) {
 				throw new RenderError( '<textarea> can only have at most one child.' );
 			}
 			$value = Rt::str( $children );

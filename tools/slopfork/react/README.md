@@ -167,7 +167,8 @@ echo WordPress\React\App::render( suspense( 'Loading…', h( $weather, array( 'c
 
 - PHP needs the extensions `dom`, `intl`, `mbstring` and `zlib`, and `curl` for `fetch()`.
 - WordPress returns titles and excerpts as HTML, but React escapes text. Use `html_entity_decode()`.
-- Compiled code has no DOM, streams, typed arrays, `eval()` or `with`. Its regular expressions run with PCRE. Libraries for client components work as long as they do not need these while they render.
+- Compiled code has no DOM, streams, typed arrays or buffers. Libraries for client components work as long as they do not need these while they render.
+- Code cannot become code while it runs, so there is no `eval()` or `new Function()`. `with`, sloppy mode, `Atomics`, `SharedArrayBuffer`, `ShadowRealm` and `Temporal` are also missing.
 - PHP is slower than Node.js at this: 11,000 components take about 50 ms instead of 4 ms.
 - Without JavaScript, repeated fields of a form need `[]` at the end of their name, as always in PHP.
 - CSS modules are not supported.
@@ -183,4 +184,6 @@ echo WordPress\React\App::render( suspense( 'Loading…', h( $weather, array( 'c
 | `interactivity.js` | Runs the directives of the Interactivity API on elements that React renders. |
 | `extract-runtime.js` | Copies the small inline scripts of React to PHP. Run it after React changes. |
 
-`npm run test:react` runs the same components with React and with PHP, and compares the results.
+`npm run test:react` runs the same components with React and with PHP, and compares the results. `npm run test:test262` runs the official tests of JavaScript, from a clone of [test262](https://github.com/tc39/test262), and lists what is missing.
+
+Every built-in class, such as `Map`, is a PHP class in `src/wp-includes/react/src/JS/` that extends `Builtin` and lists its methods. `Realm` creates the constructors and prototypes when code uses them.

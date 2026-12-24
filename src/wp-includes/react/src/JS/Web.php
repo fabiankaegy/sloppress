@@ -45,11 +45,33 @@ final class Web {
 		return mb_check_encoding( $value, 'UTF-8' ) ? $value : Rt::fail( 'URIError', 'URI malformed' );
 	}
 
+	/** @var array<string, class-string<Builtin>> */
+	private const CLASSES = array( 'FormData' => FormDataProto::class );
+
+	private const NAMES = array( 'URL', 'URLSearchParams', 'atob', 'btoa', 'clearInterval', 'clearTimeout', 'console', 'crypto', 'decodeURI', 'decodeURIComponent', 'encodeURI', 'encodeURIComponent', 'fetch', 'isFinite', 'isNaN', 'parseFloat', 'parseInt', 'performance', 'queueMicrotask', 'setInterval', 'setTimeout', 'structuredClone' );
+
+	/** @return class-string<Builtin>|null */
+	public static function classOf( string $name ): ?string {
+		return self::CLASSES[ $name ] ?? null;
+	}
+
+	public static function has( string $name ): bool {
+		return isset( self::CLASSES[ $name ] ) || in_array( $name, self::NAMES, true );
+	}
+
+	/** @return list<string> */
+	public static function names(): array {
+		return array( ...array_keys( self::CLASSES ), ...self::NAMES );
+	}
+
 	public static function create( string $name ): mixed {
-		$function = static fn ( \Closure $call, int $length = 1 ): Func => new Func( static fn ( mixed $self, mixed ...$arguments ): mixed => $call( ...$arguments ), $name, $length );
+		$function = static fn ( \Closure $call, int $length = 1 ): Func => new Func( static fn ( mixed $self, mixed ...$arguments ): mixed => $call( ...$arguments ), $name, $length, is_arrow: true );
 
 		return match ( $name ) {
-			'parseInt', 'parseFloat' => Realm::global( 'Number' )->get( $name ),
+			'parseInt' => new Func( NumberProto::parseInt( ... ), $name, 2, is_arrow: true ),
+			'parseFloat' => new Func( NumberProto::parseFloat( ... ), $name, 1, is_arrow: true ),
+			'URL' => self::URL(),
+			'URLSearchParams' => self::URLSearchParams(),
 			'isNaN' => $function( static fn ( mixed $value = null ): bool => is_nan( (float) Rt::num( $value ) ) ),
 			'isFinite' => $function( static fn ( mixed $value = null ): bool => is_finite( (float) Rt::num( $value ) ) ),
 			'encodeURIComponent' => $function( static fn ( mixed $value = null ): string => self::encodeComponent( Rt::str( $value ) ) ),
@@ -101,15 +123,22 @@ final class Web {
 		if ( $value instanceof Arr ) {
 			$copy           = new Arr();
 			$seen[ $value ] = $copy;
-			$copy->list     = array_map( static fn ( mixed $item ): mixed => self::clone( $item, $seen ), $value->list );
+			$copy->list     = array_map( static fn ( mixed $item ): mixed => self::clone( $item, $seen ), $value->items() );
 			return $copy;
 		}
-		if ( $value instanceof MapObj || $value instanceof SetObj ) {
-			$copy           = new ( $value::class )();
+		if ( $value instanceof MapObj ) {
+			$copy           = new MapObj();
 			$seen[ $value ] = $copy;
-			foreach ( $value->entries as $entry ) {
-				$entry                                        = array_map( static fn ( mixed $item ): mixed => self::clone( $item, $seen ), $entry );
-				$copy->entries[ MapObj::hash( $entry[0] ) ] = $entry;
+			foreach ( $value->entries as [ $key, $item ] ) {
+				$copy->put( self::clone( $key, $seen ), self::clone( $item, $seen ) );
+			}
+			return $copy;
+		}
+		if ( $value instanceof SetObj ) {
+			$copy           = new SetObj();
+			$seen[ $value ] = $copy;
+			foreach ( $value->entries() as $item ) {
+				$copy->put( self::clone( $item, $seen ) );
 			}
 			return $copy;
 		}
@@ -169,7 +198,7 @@ final class Web {
 	private static function pairs( mixed $source ): array {
 		$pairs = array();
 		if ( is_string( $source ) ) {
-			foreach ( array_filter( explode( '&', ltrim( $source, '?' ) ), strlen( ... ) ) as $part ) {
+			foreach ( array_filter( explode( '&', ltrim( $source, '?' ) ), static fn ( string $part ): bool => '' !== $part ) as $part ) {
 				[ $key, $value ] = explode( '=', $part, 2 ) + array( '', '' );
 				$pairs[]         = array( urldecode( $key ), urldecode( $value ) );
 			}
@@ -187,7 +216,7 @@ final class Web {
 
 	public static function URLSearchParams(): Func {
 		$find    = static fn ( Obj $self, mixed $name ): array => array_values( array_filter( $self->props["\0pairs"], static fn ( array $pair ): bool => Rt::str( $name ) === $pair[0] ) );
-		$entries = static fn ( Obj $self ): Gen => Gen::from( ( static fn () => yield from array_map( static fn ( array $pair ): Arr => new Arr( $pair ), $self->props["\0pairs"] ) )() );
+		$entries = static fn ( Obj $self ): Gen => Gen::native( 'URLSearchParams Iterator', static fn () => yield from array_map( static fn ( array $pair ): Arr => new Arr( $pair ), $self->props["\0pairs"] ) );
 		$change  = static function ( Obj $self, array $pairs ): void {
 			$self->props["\0pairs"] = array_values( $pairs );
 			if ( isset( $self->props["\0url"] ) ) {
@@ -215,8 +244,8 @@ final class Web {
 				$change( $self, $pairs );
 			},
 			'entries'  => $entries,
-			'keys'     => static fn ( Obj $self ): Gen => Gen::from( ( static fn () => yield from array_column( $self->props["\0pairs"], 0 ) )() ),
-			'values'   => static fn ( Obj $self ): Gen => Gen::from( ( static fn () => yield from array_column( $self->props["\0pairs"], 1 ) )() ),
+			'keys'     => static fn ( Obj $self ): Gen => Gen::native( 'URLSearchParams Iterator', static fn () => yield from array_column( $self->props["\0pairs"], 0 ) ),
+			'values'   => static fn ( Obj $self ): Gen => Gen::native( 'URLSearchParams Iterator', static fn () => yield from array_column( $self->props["\0pairs"], 1 ) ),
 			'forEach'  => static function ( Obj $self, mixed $callback = null ): void {
 				foreach ( $self->props["\0pairs"] as [ $name, $value ] ) {
 					Rt::call( $callback, null, $value, $name, $self );
@@ -405,7 +434,7 @@ final class Web {
 				new Func(
 					static function ( Obj $self ): Obj {
 						if ( ! isset( $self->props["\0params"] ) ) {
-							$params                  = Rt::construct( Realm::global( 'URLSearchParams' ), array( $self->props["\0parts"]['query'] ) );
+							$params                  = Rt::construct( Realm::intrinsic( 'URLSearchParams' ), array( $self->props["\0parts"]['query'] ) );
 							$params->props["\0url"]  = $self;
 							$self->props["\0params"] = $params;
 						}

@@ -278,7 +278,7 @@ final class Reply {
 						self::invalid( 'A map is not valid.' );
 					}
 					$size += $this->size( $entry );
-					$map->entries[ MapObj::hash( $entry->list[0] ) ] = $entry->list;
+					$map->put( ...$entry->list );
 				}
 				return $this->sized( $map, $size );
 			case 'W':

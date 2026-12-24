@@ -547,7 +547,7 @@ final class Request {
 	private function members( Task $task, Obj $object ): string {
 		$json = '';
 		if ( $object instanceof Arr ) {
-			foreach ( $object->list as $index => $item ) {
+			foreach ( $object->items() as $index => $item ) {
 				$json .= ( $index ? ',' : '' ) . $this->json( $task, $object, (string) $index, $item );
 			}
 			return "[$json]";
