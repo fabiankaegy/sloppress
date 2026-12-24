@@ -1,3 +1,21 @@
+/* The list, and the form next to it. */
+
+.admin-post-list__items {
+	flex: 1;
+	min-height: 0;
+}
+
+.admin-post-list__no-form {
+	margin: 0;
+	padding: var(--wpds-dimension-padding-3xl) var(--wpds-dimension-padding-2xl);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	text-align: center;
+}
+
+.admin-post-list__problem {
+	margin-bottom: var(--wpds-dimension-gap-xl);
+}
+
 /* Cells. Most columns of plugins only have a word or two, so they need room. */
 
 .admin-app td > .dataviews-view-table__cell-content-wrapper {

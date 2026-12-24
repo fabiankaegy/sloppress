@@ -1,6 +1,6 @@
 import type { ListChange } from '@wordpress/routes-admin-app';
 import { getStatus } from './list-view';
-import { Status, Title } from './post-cells';
+import { getTitleStates, Status, Title } from './post-cells';
 import type { Item, Screen, ViewListEntry } from './types';
 
 /**
@@ -82,7 +82,7 @@ export function getActionChange(
  * @param changes.title
  * @param changes.status
  * @param changes.statusLabel The name of the status.
- * @param shownStatus         The statuses in the open view, when it does not have all.
+ * @param shownStatus         The status of the posts in the open view, when it does not have all.
  */
 export function getEdit(
 	{ viewList }: Pick< Screen, 'viewList' >,
@@ -92,7 +92,7 @@ export function getEdit(
 		status,
 		statusLabel = '',
 	}: { title?: string; status?: string; statusLabel?: string },
-	shownStatus?: string[]
+	shownStatus?: string | string[]
 ): ListChange< Item > {
 	const ids = new Set( items.map( ( { id } ) => id ) );
 	return {
@@ -104,19 +104,29 @@ export function getEdit(
 			) {
 				return item;
 			}
-			if ( status && shownStatus && ! shownStatus.includes( status ) ) {
+			if (
+				status &&
+				shownStatus &&
+				! [ shownStatus ].flat().includes( status )
+			) {
 				return null;
 			}
 			const changed = {
 				...item,
 				title: title ?? item.title,
 				status: status ?? item.status,
+				...( status && item.statusLabel && { statusLabel } ),
 			};
 			return {
 				...changed,
 				cells: {
 					...item.cells,
-					title: <Title { ...changed } />,
+					title: (
+						<Title
+							title={ changed.title }
+							states={ getTitleStates( changed ) }
+						/>
+					),
 					...( status && {
 						status: (
 							<Status

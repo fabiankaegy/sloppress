@@ -17,7 +17,7 @@ add_action(
 				'label'        => 'Concerts',
 				'show_ui'      => true,
 				'show_in_rest' => true,
-				'supports'     => array( 'title', 'custom-fields' ),
+				'supports'     => array( 'title', 'editor', 'custom-fields' ),
 			)
 		);
 		$ids  = array(

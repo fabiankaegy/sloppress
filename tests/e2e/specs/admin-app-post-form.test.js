@@ -206,9 +206,8 @@ test.describe( 'Form of a post type without an editor', () => {
 		await save.click();
 		await expect( saved ).toBeDisabled();
 		await link.click();
-		await expect( page.getByRole( 'row' ).first() ).toBeVisible();
 		await expect(
-			page.getByRole( 'link', { name: 'High Tide' } ).first()
+			page.getByRole( 'row' ).filter( { hasText: 'High Tide' } ).first()
 		).toBeVisible();
 		expect( dialogs ).toHaveLength( 1 );
 	} );

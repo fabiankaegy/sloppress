@@ -534,7 +534,7 @@ The scripts of a screen run after it shows, in the order of its HTML, and then g
 
 Plugins extend the lists by name, as described under Extension points. A view that the URL of the classic list cannot express has its slug in the `view` argument. An action with the context `page-header` shows in the header of the screen, or in its menu when it is not primary. The fields and actions that a plugin renders with a script module load after the list. The hooks of the classic list also work, including to remove a column, a view or an action of core. A view that a plugin adds with a classic hook opens the classic list, because only the plugin knows what it shows.
 
-The layout "List" has a preview of the selected post next to it, which is a page of the site in a frame. A click on it opens the editor. The selected post is in the `post` argument of the URL. The layout has its own columns, and those of the table come back with the table. The table is what a list opens with, also when the configuration of the post type says `list`, because that is for the site editor.
+The layout "List" has a preview of the selected post next to it, which is a page of the site in a frame. A click on it opens the editor. The selected post is in the `post` argument of the URL. The layout has its own columns, and those of the table come back with the table. The table is what a list opens with, also when the configuration of the post type says `list`, because that is for the site editor. Posts without content have their form there, see below.
 
 Every post type that a plugin registers with a screen (`show_ui`) and the usual endpoint in the REST API (`show_in_rest`) has the app. These lists stay classic:
 
@@ -724,3 +724,26 @@ A post type without `editor` support has no content to write, only fields. Its p
 **When syncing:** If core adds a meta box or a callback to the classic screen, add it to the lists in `_wp_has_custom_meta_box()` and `_wp_get_plugin_output()`. Otherwise every post type falls back to the classic screen.
 
 **Tests:** `tests/phpunit/tests/postForm.php`, `tests/phpunit/tests/admin/wpAdminAppPostForm.php`, `tests/phpunit/tests/rest-api/rest-post-meta-fields.php`, `tests/e2e/specs/admin-app-post-form.test.js`, and `dataviews/src/components/dataform-controls/test/date.jsdom.test.tsx`.
+
+### Edit posts without content next to their list
+
+**Intent:** Someone who edits many posts that are only fields, such as books, does not leave the list. The list is on the left and the form of the selected post on the right. The table is still there for comparing and for changing several at once, and opens the same form in a drawer.
+
+- It is the default for every post type whose posts are edited in a form. A plugin changes that with `default_view` in its view configuration, and the fields in the list with `default_layouts`. Without that, the list has up to two fields: a number says little without its label, so only text and dates.
+- When a meta box keeps the classic screen of a post type, its list stays a table.
+- The open post is `edit` in the address of the list. It opens without a new step in the history, because someone who goes back wants to leave the list and not see every post again.
+- Moving to another post only loads its form. It loads when the pointer or the arrow keys rest on it. The form before it stays until then.
+- Unsaved changes stay when the list shows other posts, because of a search for example. Opening another post asks first. When a save is not finished, the next form waits for it, because the server can refuse it.
+- A save shows in the list at once, and goes away when the server refuses it.
+- The post is only locked from when someone starts to work in the form, because the list shows many of them only to look at. The form then gets the current values.
+- The tabs stay, unlike in the list with a preview, because this is the first layout and people need a way to the trash.
+- Several posts change at once in the table. Bulk edit has the fields that they can have in common: choices, such as a format, and terms. Terms are added, as on the classic list, so that nobody loses one.
+
+**How it works:** The server renders the form with the list. `openPost`, `createPost` and `savePost` in `admin-post-list/actions.tsx` are the server functions, and the functions in PHP check the nonce and what the user can do. `useListAndDetail()` has the keyboard and the focus, and knows nothing about posts, so other lists can use it. `usePostDetail()` decides which post is open. The panels are those of the admin design.
+
+- **PHP:** `wp_admin_app_get_post_list_form()` and `wp_admin_app_create_post_form()` in `src/wp-admin/includes/admin-app-post-form.php`. `wp_admin_app_get_list_layout()` and `wp_admin_app_get_meta_texts()` in `admin-app.php`.
+- **JavaScript:** `use-list-and-detail.ts` and `list-drawer.tsx` in `gutenberg/routes/admin-app/`. `use-post-detail.tsx`, `post-pane.tsx` and `post-pane-context.ts` in `gutenberg/routes/admin-post-list/`. The code of the form loads on its own, so other lists do not have it.
+
+**When syncing:** `useListAndDetail()` finds the rows by the roles and class names of the list layout of `DataViews`. The drawer is outside of the layer that `@wordpress/ui` uses for overlays, because that layer is above the media library and the dialogs of `@wordpress/components`. Popovers have a slot in it, because Base UI hides everything outside of a drawer from screen readers.
+
+**Tests:** `tests/e2e/specs/admin-app-list-and-form.test.js`, `tests/phpunit/tests/admin/wpAdminAppPostForm.php` and `gutenberg/routes/admin-post-list/test/list-view.jsdom.test.ts`.
