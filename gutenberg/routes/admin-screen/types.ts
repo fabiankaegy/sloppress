@@ -1,4 +1,5 @@
 import type { ScreenData } from '@wordpress/routes-admin-app';
+import type { Authorization, Options } from './core-pages/types';
 import type { Dashboard } from './dashboard/types';
 
 export interface Column {
@@ -151,6 +152,8 @@ export interface Screen extends ScreenData {
 	list: List | null;
 	themes: ThemeData[] | null;
 	dashboard: Dashboard | null;
+	request: Authorization | null;
+	options: Options | null;
 	/** The content, or what is next to the list. */
 	html: string;
 	htmlTitle: string;

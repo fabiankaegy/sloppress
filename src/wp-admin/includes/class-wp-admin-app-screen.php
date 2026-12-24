@@ -66,6 +66,14 @@ class WP_Admin_App_Screen {
 	private $removed_scripts = array();
 
 	/**
+	 * The addresses of scripts that do nothing in the app, by their handle. Scripts of plugins can
+	 * depend on them, so they are still there.
+	 *
+	 * @var string[]
+	 */
+	private $emptied_scripts = array();
+
+	/**
 	 * The hook for the notices of the current admin.
 	 *
 	 * @var string
@@ -120,6 +128,11 @@ class WP_Admin_App_Screen {
 			'wp_script_is'
 		);
 		wp_dequeue_script( $this->removed_scripts );
+		if ( 'authorize-application.php' === $this->file ) {
+			$script                            = wp_scripts()->registered['auth-app'];
+			$this->emptied_scripts['auth-app'] = $script->src;
+			$script->src                       = false;
+		}
 	}
 
 	/**
@@ -152,6 +165,9 @@ class WP_Admin_App_Screen {
 		} catch ( Throwable $error ) {
 			error_log( "The admin app can not show {$this->file}. $error" );
 			array_map( 'wp_enqueue_script', $this->removed_scripts );
+			foreach ( $this->emptied_scripts as $handle => $src ) {
+				wp_scripts()->registered[ $handle ]->src = $src;
+			}
 			if ( $has_vars ) {
 				add_action( 'admin_footer', $js_vars );
 			}
@@ -183,6 +199,8 @@ class WP_Admin_App_Screen {
 	 *     @type array|null $list        The list. See wp_admin_app_read_list().
 	 *     @type array|null $themes      The installed themes. See wp_admin_app_get_themes().
 	 *     @type array|null $dashboard   The dashboard. See WP_Admin_App_Dashboard::get_data().
+	 *     @type array|null $request     The request of an application. See wp_admin_app_read_authorization().
+	 *     @type array|null $options     All options. See wp_admin_app_read_all_settings().
 	 *     @type string[]   $parts       The markup of plugins in a screen that the app draws, by name.
 	 *     @type string     $html        The content of a screen without a list, or what is next to the list.
 	 *     @type string     $htmlTitle   The title of what is next to the list.
@@ -246,7 +264,15 @@ class WP_Admin_App_Screen {
 		$side_title = '';
 		$dashboard  = null;
 		$parts      = array();
-		if ( $list && $list['html'] ) {
+		$intro      = $layout['description'] ?? wp_admin_app_read_introduction( $body );
+		$request    = 'authorize-application.php' === $this->file ? wp_admin_app_read_authorization( $body ) : null;
+		$options    = 'options.php' === $this->file ? wp_admin_app_read_all_settings( $body ) : null;
+		if ( $request ) {
+			$parts = $request['parts'];
+			unset( $request['parts'] );
+		} elseif ( $options ) {
+			$side = '';
+		} elseif ( $list && $list['html'] ) {
 			$side = $list['html'];
 			unset( $list['html'] );
 			$list['isKept'] = true;
@@ -282,7 +308,7 @@ class WP_Admin_App_Screen {
 		$url        = remove_query_arg( wp_removable_query_args() );
 		$this->data = array(
 			'file'              => $this->file,
-			'kind'              => $themes || ( $dashboard && ! $parts ) || ( $list && empty( $list['isKept'] ) ) ? 'list' : ( $layout ? 'form' : 'page' ),
+			'kind'              => $themes || $options || ( ( $dashboard || $request ) && ! $parts ) || ( $list && empty( $list['isKept'] ) ) ? 'list' : ( $layout ? 'form' : 'page' ),
 			'title'             => '' !== $name ? $name : html_entity_decode( wp_strip_all_tags( (string) $title ), ENT_QUOTES, 'UTF-8' ),
 			'classicUrl'        => add_query_arg( 'admin_screen', 'classic', $url ),
 			'classicLabel'      => __( 'Switch to the classic screen' ),
@@ -290,13 +316,15 @@ class WP_Admin_App_Screen {
 			'links'             => $links,
 			'tabs'              => $tabs,
 			'args'              => wp_admin_app_get_args(),
-			'description'       => empty( $layout['description'] ) ? null : array(
-				'text' => $layout['description'],
+			'description'       => ! $intro ? null : array(
+				'text' => $intro,
 				'link' => $layout['link'] ?? null,
 			),
 			'list'              => $list,
 			'themes'            => $themes,
 			'dashboard'         => $dashboard,
+			'request'           => $request,
+			'options'           => $options,
 			'parts'             => $parts ? (object) $parts : null,
 			'html'              => $side,
 			'htmlTitle'         => $side_title,

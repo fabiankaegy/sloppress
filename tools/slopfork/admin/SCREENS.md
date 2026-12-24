@@ -16,7 +16,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | File | State | Notes |
 | --- | --- | --- |
 | `_index.php` | no screen | Part of `index.php` |
-| `about.php` | open |  |
+| `about.php` | markup | The header is React. The text belongs to the release, so it stays as WordPress prints it |
 | `admin-ajax.php` | no screen | Answers requests |
 | `admin-footer.php` | no screen | Part of the screens |
 | `admin-functions.php` | no screen | Part of the screens |
@@ -24,10 +24,10 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `admin-post.php` | no screen | Answers requests |
 | `admin.php` | open | Loads WordPress. As `admin.php?page=`, it has the screens of plugins |
 | `async-upload.php` | no screen | Answers requests |
-| `authorize-application.php` | open |  |
+| `authorize-application.php` | done | Without JavaScript, the answer to the form is the classic screen |
 | `comment.php` | done |  |
-| `contribute.php` | open |  |
-| `credits.php` | open |  |
+| `contribute.php` | markup | The header is React. The text belongs to the release, so it stays as WordPress prints it |
+| `credits.php` | markup | The header is React. The text belongs to the release, so it stays as WordPress prints it |
 | `custom-background.php` | no screen | Only loads its class. The screen is `themes.php?page=` |
 | `custom-header.php` | no screen | Only loads its class. The screen is `themes.php?page=` |
 | `customize.php` | own app | The Customizer |
@@ -43,7 +43,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `export-personal-data.php` | open |  |
 | `export.php` | open |  |
 | `font-library.php` | own app |  |
-| `freedoms.php` | open |  |
+| `freedoms.php` | markup | The header is React. The text belongs to the release, so it stays as WordPress prints it |
 | `import.php` | open |  |
 | `index.php` | done | The dashboard. Widgets of plugins keep their markup |
 | `install-helper.php` | setup |  |
@@ -80,7 +80,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `options-privacy.php` | done |  |
 | `options-reading.php` | done |  |
 | `options-writing.php` | done |  |
-| `options.php` | markup |  |
+| `options.php` | done |  |
 | `plugin-editor.php` | markup |  |
 | `plugin-install.php` | markup |  |
 | `plugins.php` | done |  |
@@ -88,7 +88,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `post.php` | no screen | Loads the block editor or the classic form |
 | `press-this.php` | no screen | Only loads the plugin with the same name |
 | `privacy-policy-guide.php` | open |  |
-| `privacy.php` | open |  |
+| `privacy.php` | markup | The header is React. The text belongs to the release, so it stays as WordPress prints it |
 | `profile.php` | done |  |
 | `revision.php` | open |  |
 | `setup-config.php` | setup |  |

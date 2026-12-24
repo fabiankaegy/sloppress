@@ -6,6 +6,8 @@ import {
 } from 'wordpress';
 import AdminPostList from '../admin-post-list/app';
 import { ContentScreen } from './content-screen';
+import { AuthorizeScreen } from './core-pages/authorize-screen';
+import { OptionsScreen } from './core-pages/options-screen';
 import { DashboardScreen } from './dashboard/dashboard-screen';
 import { ListScreen } from './list-screen';
 import { pages } from './pages';
@@ -46,6 +48,24 @@ export default function AdminApp( {
 			<DashboardScreen
 				key={ screen.dashboard.page }
 				screen={ { ...screen, dashboard: screen.dashboard } }
+			/>
+		);
+	}
+	if ( screen.request ) {
+		return (
+			<AuthorizeScreen
+				key={ file }
+				screen={ screen }
+				request={ screen.request }
+			/>
+		);
+	}
+	if ( screen.options ) {
+		return (
+			<OptionsScreen
+				key={ file }
+				screen={ screen }
+				options={ screen.options }
 			/>
 		);
 	}
