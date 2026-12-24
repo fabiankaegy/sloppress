@@ -95,6 +95,29 @@ test( 'only client components need JavaScript', async () => {
 	assert.equal( JSON.parse( result.read( 'types/goats/card/block.json' ) ).title, 'Card' );
 } );
 
+test( 'an app has the styles of components in its file, and blocks do not', async () => {
+	// What `@wordpress/build` makes of a CSS module.
+	const style = ( id, css ) => `function registerStyle( hash, css ) {\n( globalThis.added ??= [] ).push( hash, css );\n}\nregisterStyle("${ id }", "${ css }");\n`;
+	const files = {
+		'button.jsx': "'use client';\nimport './text.jsx';\nimport './button.module.css.mjs';\nexport default () => <button className=\"a\">Send</button>;",
+		'text.jsx': "import './z.module.css.mjs';\n",
+		'z.module.css.mjs': style( 'first12345', '.z{margin-left:3px}' ),
+		'button.module.css.mjs': style( 'abc1234567', '@charset \\"UTF-8\\";.a{margin-left:1px;content:\\"\\"}' ),
+		'style.css': '.app{margin-left:2px}',
+	};
+	const entry = fs.mkdtempSync( path.join( directory, 'root-' ) );
+	Object.entries( { ...files, 'app.jsx': "import './style.css';\nimport Button from './button';\nexport default () => <Button />;" } ).forEach( ( [ file, content ] ) => fs.writeFileSync( path.join( entry, file ), content ) );
+	const { manifest } = await build( { entry: path.join( entry, 'app.jsx' ), out: `${ entry }-build`, name: 'goats/app' } );
+	const read = ( file ) => fs.readFileSync( path.join( `${ entry }-build`, file ), 'utf8' );
+	assert.deepEqual( manifest.hashes, [ 'first12345', 'abc1234567' ] );
+	// A component comes after those that it uses, and the app comes last, so that it can change them. They care for right-to-left languages themselves.
+	assert.equal( read( manifest.style ), '.z{margin-left:3px}.a{content:"";margin-left:1px}.app{margin-left:2px}' );
+	assert.equal( read( manifest.style.replace( '.css', '-rtl.css' ) ), '.z{margin-left:3px}.a{content:"";margin-left:1px}.app{margin-right:2px}' );
+
+	const blocks = await run( { ...files, 'card/block.json': metadata, 'card/view.jsx': view( '<Button />', "import Button from '../button';\n" ) } );
+	assert.deepEqual( blocks.manifest.hashes, [] );
+} );
+
 test( 'one command creates a plugin with a block, and another block for it', () => {
 	const plugin = path.join( directory, 'my-goats' );
 	const create = ( name ) => execFileSync( process.execPath, [ path.join( rootDir, 'tools/slopfork/react/create.js' ), name, '--dir', plugin ], { encoding: 'utf8', stdio: 'pipe' } );
