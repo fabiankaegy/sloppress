@@ -34,7 +34,6 @@ export interface PageData {
 declare global {
 	interface Window {
 		wpAdminAppPage?: PageData;
-		userSettings?: { time?: string };
 	}
 }
 

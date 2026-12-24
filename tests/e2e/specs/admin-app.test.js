@@ -393,11 +393,15 @@ test.describe( 'Admin app', () => {
 		await row.hover();
 		await row.getByRole( 'button', { name: 'Actions' } ).click();
 		await expect(
-			page.getByRole( 'menuitem', { name: 'View' } )
+			page.getByRole( 'menuitem', { name: 'View', exact: true } )
 		).toBeVisible();
 		await expect(
 			page.getByRole( 'menuitem', { name: 'Move to trash' } )
 		).toHaveCount( 0 );
+		// Before the menu has the focus, it does not get the key.
+		await expect(
+			page.getByRole( 'menu', { name: 'Actions' } )
+		).toBeFocused();
 		await page.keyboard.press( 'Escape' );
 		await expect(
 			row.getByRole( 'button', { name: 'Quick edit' } )

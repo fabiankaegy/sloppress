@@ -1074,11 +1074,12 @@ $( function() {
 			$( event.target ).closest( 'li.menu-top' ).removeClass( 'opensub' );
 
 			/**
-			 * Adjusts the size for the submenu.
+			 * Adjusts the size for the submenu. The admin app changes which menu is the current one, so this is not on
+			 * the items that were closed at first.
 			 *
 			 * @return {void}
 			 */
-		}).find( 'li.wp-has-submenu.wp-not-current-submenu' ).on( 'focusin.adminmenu', function() {
+		}).on( 'focusin.adminmenu', 'li.wp-has-submenu.wp-not-current-submenu', function() {
 			adjustSubmenu( $( this ) );
 		});
 	}
