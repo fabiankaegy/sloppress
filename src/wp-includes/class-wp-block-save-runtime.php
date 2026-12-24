@@ -233,6 +233,11 @@ abstract class WP_Block_Save_Runtime {
 			return '';
 		}
 
+		// The blocks inside of a pattern instance fill its slots, which are an attribute. See `parseRawBlock()`.
+		if ( '' !== $inner_html && 'core/block' === $version['name'] ) {
+			$attributes['slots'] = $inner_html;
+		}
+
 		self::$block = array(
 			'type'       => $version,
 			'attributes' => $attributes,

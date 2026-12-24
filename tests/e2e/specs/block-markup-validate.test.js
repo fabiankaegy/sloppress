@@ -51,7 +51,11 @@ test.describe( 'Block markup validation on the server', () => {
 				const getInvalid = ( blocks, parent ) =>
 					blocks.flatMap( ( block, index ) => [
 						...( block.isValid ? [] : [ `${ parent }[${ index }]` ] ),
-						...getInvalid( block.innerBlocks, `${ parent }[${ index }].innerBlocks` ),
+						// The editor parses the slots of a pattern instance later, and PHP right away.
+						...getInvalid(
+							block.attributes.slots ? window.wp.blocks.parse( block.attributes.slots ) : block.innerBlocks,
+							`${ parent }[${ index }].innerBlocks`
+						),
 					] );
 				return getInvalid( window.wp.blocks.parse( markup ), 'blocks' );
 			}, content );

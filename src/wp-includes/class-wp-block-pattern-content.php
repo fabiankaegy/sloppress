@@ -79,6 +79,9 @@ final class WP_Block_Pattern_Content {
 			if ( ! $pattern ) {
 				return null;
 			}
+			if ( ! empty( $pattern['synced'] ) ) {
+				return get_comment_delimited_block_content( 'core/block', array( 'ref' => $name ), '' );
+			}
 			$content    = $pattern['content'];
 			$title      = $pattern['title'];
 			$categories = isset( $pattern['categories'] ) ? self::get_categories( $pattern ) : null;

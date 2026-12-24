@@ -113,6 +113,16 @@ final class WP_Block_Markup_Creator {
 			return '';
 		}
 
+		// The slots of a pattern instance are the only attribute that has blocks. They must not end the block.
+		if ( 'core/block' === $name && '' !== trim( $attributes['slots'] ?? '' ) ) {
+			$slots = parse_blocks( $attributes['slots'] );
+			if ( '' !== $inner_html || array_filter( $slots, static fn( $slot ) => null === $slot['blockName'] && '' !== trim( $slot['innerHTML'] ) ) ) {
+				$this->errors->add( 'invalid_attribute', "{$path}.attributes.slots: " . __( 'This can only have blocks. Use `innerBlocks` instead.' ) );
+				return '';
+			}
+			$inner_html = trim( serialize_blocks( $slots ) );
+		}
+
 		try {
 			$html = WP_Block_Save_Functions::save( WP_Block_Save_Functions::get_version( $block_type ), $attributes, $inner_html );
 		} catch ( Throwable $error ) {

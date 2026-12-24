@@ -446,7 +446,7 @@ final class WP_Abilities_Block_Catalog {
 				'title'       => $pattern['title'],
 				'description' => $pattern['description'] ?? '',
 				'categories'  => $categories,
-				'synced'      => false,
+				'synced'      => ! empty( $pattern['synced'] ),
 			);
 
 			$patterns[] = array(

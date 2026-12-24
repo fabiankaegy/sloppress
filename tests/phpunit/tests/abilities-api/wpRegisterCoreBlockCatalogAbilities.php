@@ -262,6 +262,22 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 		$this->assertSame( "{$content}\n\n{$content}", $pattern['content'] );
 	}
 
+	public function test_returns_a_reference_for_a_synced_pattern() {
+		register_block_pattern(
+			'test/synced',
+			array(
+				'title'   => 'Synced',
+				'content' => '<!-- wp:separator /-->',
+				'synced'  => true,
+			)
+		);
+		$pattern = $this->query( 'patterns', array( 'names' => array( 'test/synced' ) ) )['test/synced'];
+		unregister_block_pattern( 'test/synced' );
+
+		$this->assertTrue( $pattern['synced'] );
+		$this->assertSame( '<!-- wp:block {"ref":"test/synced"} /-->', $pattern['content'] );
+	}
+
 	public function test_lists_patterns_from_users() {
 		$args     = array(
 			'post_type'    => 'wp_block',
