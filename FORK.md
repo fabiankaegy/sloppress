@@ -101,11 +101,19 @@ PHP 8.4 renders React 19 components to HTML that React hydrates, and runs React 
 
 Any block can be rendered by a React component: `"component": "file:./view.jsx"` in its `block.json`. This includes blocks of WordPress and of other plugins. The component gets HTML from PHP, and React continues with it in the browser. `tools/slopfork/react/README.md` has the details.
 
-- **One tree:** Nested blocks share context and state, even with blocks from PHP in between. For that, a block inside of a component first returns an empty element, a "slot". PHP converts the complete HTML to React nodes and puts the elements into it.
+- **One tree:** Nested blocks share context and state, even with blocks from PHP in between. For that, a block with a component returns HTML with "slots" for what only React knows. PHP converts the complete HTML to React nodes and puts the original elements into the slots.
 - **The same HTML:** Blocks from PHP stay the same in a component, and filters such as `render_block` still work. There are no elements around blocks that themes do not expect. Instead, comments mark where React starts and ends.
-- **PHP:** `Blocks.php` renders blocks, and `Html.php` converts HTML and reads the attributes that are only in it, in `src/wp-includes/react/src/`. When `WP_Block::render()` changes how it renders inner blocks, update `Blocks::render_inner()`.
+- **PHP:** `Blocks.php` renders blocks, `Slots.php` writes nodes as HTML and reads them, and `Html.php` converts HTML and reads the attributes that are only in it, in `src/wp-includes/react/src/`. When `WP_Block::render()` changes how it renders inner blocks, update `Blocks::render_inner()`.
 - **Interactivity API:** `react-islands.ts` in `gutenberg/packages/interactivity/src/` keeps it away from what React renders. `vdom.ts` and `hydration.ts` call it.
 - **Tests:** `tests/phpunit/tests/react/blocks.php` renders all fixtures of Gutenberg's blocks in a component. `tests/e2e/specs/react-server.test.js` tests it in the browser.
+
+### Filters for blocks with React components
+
+Plugins can change every block, no matter whether PHP or React renders it. That is a core principle of WordPress, so a component must not end it.
+
+- **Filters in PHP:** `render_block` and its variants get the complete HTML of a component, and React gets what they return. `App::evaluate()` runs the server components of a block before its filters. `Slots.php` writes the result as HTML, and what HTML cannot have, such as client components, functions and keys, stays in the slots. HTML that no filter changed does not go through this.
+- **Filters in React:** `"filter": "file:./view.jsx"` in a `block.json` puts a component around any block, after all filters in PHP.
+- **Tests:** "filters" in `tests/phpunit/tests/react/blocks.php`, and "lets plugins change blocks" in `tests/e2e/specs/react-server.test.js`.
 
 ### Client navigation with React components
 

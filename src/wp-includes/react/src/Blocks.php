@@ -4,62 +4,79 @@ declare( strict_types = 1 );
 
 namespace WordPress\React;
 
-use WordPress\React\Flight\ClientReference;
-use WordPress\React\JS\{Arr, Interop, Obj, Sym};
+use WordPress\React\Flight\{ClientReference, LocalReference};
+use WordPress\React\JS\{Arr, Interop, Obj, Promise, Sym};
 
 /**
- * Renders blocks with React components.
+ * Renders blocks with React components, and puts components around blocks.
  *
- * WordPress puts pages together from strings, but nested components have to be in one tree to share
- * context and state. So a block with a component returns an empty element as long as there is a
- * component around it: a slot. When the HTML of the blocks around it is complete, it is converted to
- * React nodes, and slots become the elements that they stand for. Filters see slots like any other
- * block, and what they add to the attributes goes to the component as `blockProps`.
+ * WordPress puts pages together from strings, and lets plugins change each of them. But nested components
+ * have to be in one tree to share context and state. So a block with a component returns its HTML with
+ * slots for what only React knows. When the outermost block with a component is complete, its HTML
+ * becomes one tree again. See `Slots`.
  */
 final class Blocks {
 	/** @var array<string, array{0: string, 1: string}> The app and the export by the name of the block. */
 	private static array $components = array();
 
+	/** @var array<string, list<array{0: string, 1: string}>> The components around a block, from the inside to the outside. */
+	private static array $filters = array();
+
 	/** How many components are around what WordPress renders now. */
 	private static int $depth = 0;
 
-	/** @var array<string, \Closure(Obj): Element> Creates the elements of slots, from their attributes. */
-	private static array $slots = array();
+	/** Starts all ids in the current tree. */
+	private static string $prefix = '';
 
-	private static int $slot_count = 0;
+	/** How many components for blocks the current tree had. */
+	private static int $count = 0;
 
-	/** Keeps content from referring to a slot, which could be of a block that a filter removed. */
-	private static string $secret = '';
-
-	/** @var array<string, true> The apps of the slots. */
+	/** @var array<string, true> The apps in the current tree. */
 	private static array $apps = array();
 
-	/** @var list<array{0: int, 1: array<string, true>}> The depths and the apps around excerpts. */
+	/** @var list<array{0: int, 1: string, 2: int, 3: array<string, true>}> The states of the trees around this one. */
 	private static array $outer = array();
 
 	/** Whether to render what was in the content of a post again. */
 	private static bool $was_in_content = false;
 
-	/** @var \WeakMap<\WP_Block, array> What blocks were before they became a slot. */
-	private static \WeakMap $parsed;
+	/** @var \WeakMap<\WP_Block, array{parsed?: array, node?: mixed, html?: string}> The blocks that are not finished, and what their components rendered. */
+	private static \WeakMap $open;
+
+	/** What `cache()` in server components remembers for the whole page. */
+	private static \WeakMap $cache;
 
 	/**
-	 * Lets components render blocks, no matter whether these are registered already.
+	 * Lets components render blocks, and adds others around blocks. It does not matter whether the blocks are registered already.
 	 *
 	 * @param string                $app        The app that exports the components.
 	 * @param array<string, string> $components The names of the exports by the name of the block.
+	 * @param list<array{0: string, 1: string}> $filters The name of the block and of the export, for components around blocks.
 	 */
-	public static function register( string $app, array $components ): void {
-		self::$parsed ??= new \WeakMap();
+	public static function register( string $app, array $components, array $filters ): void {
+		self::$open  ??= new \WeakMap();
+		self::$cache ??= new \WeakMap();
 		add_filter( 'register_block_type_args', array( self::class, 'args' ), PHP_INT_MAX, 2 );
 		add_filter( 'get_the_excerpt', array( self::class, 'start_excerpt' ), PHP_INT_MIN );
 		add_filter( 'get_the_excerpt', array( self::class, 'end_excerpt' ), PHP_INT_MAX );
+		if ( $filters ) {
+			add_filter( 'pre_render_block', array( self::class, 'before_inner' ), PHP_INT_MIN, 3 );
+		}
+		foreach ( $filters as [ $name, $export ] ) {
+			self::$filters[ $name ][] = array( $app, $export );
+		}
 		foreach ( $components as $name => $export ) {
 			self::$components[ $name ] = array( $app, $export );
+		}
+		foreach ( array_unique( array( ...array_keys( $components ), ...array_column( $filters, 0 ) ) ) as $name ) {
 			add_filter( "render_block_$name", array( self::class, 'finish' ), PHP_INT_MAX, 3 );
 			$type = \WP_Block_Type_Registry::get_instance()->get_registered( $name );
 			if ( $type ) {
-				foreach ( self::args( array( 'supports' => $type->supports ), $name ) as $key => $value ) {
+				$args = array(
+					'supports'        => $type->supports,
+					'render_callback' => $type->render_callback,
+				);
+				foreach ( self::args( $args, $name ) as $key => $value ) {
 					$type->$key = $value;
 				}
 			}
@@ -76,50 +93,126 @@ final class Blocks {
 				'view_script_handles'    => array(),
 				'view_script_module_ids' => array(),
 			) + $args;
+		} elseif ( isset( self::$filters[ $name ], $args['render_callback'] ) ) {
+			// Some blocks render others themselves, which are in the component around this one then.
+			$callback                = $args['render_callback'];
+			$args['render_callback'] = static function ( array $attributes, string $content, \WP_Block $block ) use ( $callback ): string {
+				self::enter( $block );
+				return (string) $callback( $attributes, $content, $block );
+			};
 		}
 		return $args;
 	}
 
-	/** Excerpts are text, which slots do not have. */
-	public static function start_excerpt( mixed $excerpt ): mixed {
-		self::$outer[] = array( self::$depth, self::$apps );
+	/** Tells inner blocks about the component that comes around their parent when it is complete. */
+	public static function before_inner( mixed $html, array $parsed_block, ?\WP_Block $parent_block = null ): mixed {
+		if ( $parent_block && isset( self::$filters[ $parent_block->name ] ) ) {
+			self::enter( $parent_block );
+		}
+		return $html;
+	}
+
+	// The current tree.
+
+	/** Goes into the component of a block. */
+	private static function enter( \WP_Block $block ): void {
+		if ( ! isset( self::$open[ $block ] ) ) {
+			self::$open[ $block ] = array();
+			if ( ! self::$depth ) {
+				self::start_tree( Page::prefix( $block->name ) );
+			}
+			++self::$depth;
+		}
+	}
+
+	private static function leave( \WP_Block $block ): void {
+		unset( self::$open[ $block ] );
+		if ( ! --self::$depth ) {
+			self::end_tree();
+		}
+	}
+
+	/** Starts a tree that has nothing to do with the current one. */
+	public static function start_tree( string $prefix ): void {
+		self::$outer[] = array( self::$depth, self::$prefix, self::$count, self::$apps );
 		self::$depth   = 0;
+		self::$prefix  = $prefix;
+		self::$count   = 0;
 		self::$apps    = array();
+	}
+
+	public static function end_tree(): void {
+		[ self::$depth, self::$prefix, self::$count, self::$apps ] = array_pop( self::$outer ) ?? array( 0, '', 0, array() );
+	}
+
+	/** Excerpts are text, which slots are not. */
+	public static function start_excerpt( mixed $excerpt ): mixed {
+		self::start_tree( '' );
 		return $excerpt;
 	}
 
 	public static function end_excerpt( mixed $excerpt ): mixed {
-		[ self::$depth, self::$apps ] = array_pop( self::$outer ) ?? array( 0, array() );
+		self::end_tree();
 		return $excerpt;
 	}
 
-	/** Whether there is a component around what WordPress renders now, so that it needs a slot. */
+	/** Whether there is a component around what WordPress renders now. */
 	public static function is_inside(): bool {
 		return self::$depth > 0;
 	}
 
 	/**
-	 * Returns HTML that stands for an element.
+	 * Returns the apps in the current tree since the last call.
 	 *
-	 * @param string                 $app        The app that the element needs.
-	 * @param \Closure(Obj): Element $create     Gets the attributes that the slot has in the end.
-	 * @param string                 $attributes The attributes that it starts with, as HTML.
+	 * @return list<string>
 	 */
-	public static function slot( string $app, \Closure $create, string $attributes = '' ): string {
-		self::$secret       = self::$secret ?: bin2hex( random_bytes( 8 ) );
-		$id                 = self::$secret . ++self::$slot_count;
-		self::$apps[ $app ] = true;
-		self::$slots[ $id ] = $create;
-		return sprintf( '<%1$s data-wp-react="%2$s" %3$s></%1$s>', Html::SLOT, $id, $attributes );
+	public static function take_apps(): array {
+		$apps       = array_keys( self::$apps );
+		self::$apps = array();
+		return $apps;
 	}
 
-	/** Converts HTML with slots to React nodes. */
-	private static function nodes( string $html ): Arr {
-		$nodes = Html::nodes( $html, static fn ( string $id, Obj $attributes ): ?Element => isset( self::$slots[ $id ] ) ? self::$slots[ $id ]( $attributes ) : null );
-		if ( ! self::$depth && ! self::$outer ) {
-			self::$slots = array();
+	/**
+	 * Runs a component of an app, until there are only HTML and client components.
+	 *
+	 * @return array{0: mixed, 1: string} What it rendered, as nodes and as HTML with slots.
+	 */
+	private static function evaluate( string $app, Element $element ): array {
+		self::$apps[ $app ] = true;
+		$node               = $element;
+		if ( ! $element->type instanceof ClientReference ) {
+			$hints  = array();
+			$prefix = self::$prefix . ++self::$count . '-';
+			// What the component does with other blocks is its own business, unless it uses `<Blocks>`.
+			self::start_tree( $prefix );
+			try {
+				$node = App::evaluate(
+					$element,
+					array(
+						'identifierPrefix' => $prefix,
+						'cache'            => self::$cache,
+					),
+					$hints
+				);
+			} finally {
+				$apps = self::$apps;
+				self::end_tree();
+				self::$apps += $apps;
+			}
+			if ( $hints ) {
+				$repeat = static function () use ( $hints ): void {
+					array_map( static fn ( \Closure $hint ) => $hint( Promise::$context->hints ), $hints );
+				};
+				$node   = new Arr( array( $node, new Element( new LocalReference( $repeat ) ) ) );
+			}
 		}
-		return $nodes;
+		return array( $node, Slots::write( $node ) );
+	}
+
+	/** Renders an app in the tree of the component around it. */
+	public static function app( string $name, Element $element ): string {
+		[ $node, $html ] = self::evaluate( $name, $element );
+		return Slots::wrap( $node, $html );
 	}
 
 	/**
@@ -127,29 +220,13 @@ final class Blocks {
 	 *
 	 * @param \Closure(): string $render
 	 */
-	private static function inside( \Closure $render ): Arr {
+	private static function inside( \Closure $render ): string {
 		++self::$depth;
 		try {
-			$html = self::text( $render() );
+			return $render();
 		} finally {
 			--self::$depth;
 		}
-		return self::nodes( $html );
-	}
-
-	/**
-	 * What `<Blocks>` renders.
-	 *
-	 * @param string|null $content The default is the content of the post.
-	 * @param int         $post    The post that the content is about. The default is the current one.
-	 */
-	public static function content( ?string $content, int $post = 0 ): Arr {
-		$previous = $GLOBALS['post'] ?? null;
-		$post     = get_post( $post ?: null );
-		self::set_post( $post );
-		$nodes = self::inside( static fn (): string => (string) apply_filters( 'the_content', $content ?? $post->post_content ?? '' ) );
-		self::set_post( $previous );
-		return $nodes;
 	}
 
 	/** Applies the filters for text that WordPress otherwise applies to the whole page. */
@@ -163,14 +240,62 @@ final class Blocks {
 		return $html;
 	}
 
-	/** Returns the slot for a block. */
+	/**
+	 * What `<Blocks>` renders.
+	 *
+	 * @param string|null $content The default is the content of the post.
+	 * @param int         $post    The post that the content is about. The default is the current one.
+	 */
+	public static function content( ?string $content, int $post = 0 ): Element {
+		$previous = $GLOBALS['post'] ?? null;
+		$post     = get_post( $post ?: null );
+		self::set_post( $post );
+		$html = self::text( self::inside( static fn (): string => (string) apply_filters( 'the_content', $content ?? $post->post_content ?? '' ) ) );
+		self::set_post( $previous );
+		return Slots::html( $html );
+	}
+
+	private static function set_post( ?\WP_Post $post ): void {
+		if ( $post && $post !== ( $GLOBALS['post'] ?? null ) ) {
+			$GLOBALS['post'] = $post;
+			setup_postdata( $post );
+		}
+	}
+
+	// Blocks.
+
+	/** Returns the HTML of the component for a block. */
 	private static function render( array $attributes, string $content, \WP_Block $block ): string {
+		self::enter( $block );
+		try {
+			[ $node, $html ] = self::evaluate_block( $block, $attributes );
+		} catch ( \Throwable $error ) {
+			self::leave( $block );
+			throw $error;
+		}
+		self::$open[ $block ] = array(
+			'parsed' => $block->parsed_block,
+			'node'   => $node,
+			'html'   => $html,
+		);
+		// The HTML that the block saved is gone, so filters must not look for it.
+		$block->parsed_block['innerHTML']    = '';
+		$block->parsed_block['innerContent'] = array_fill( 0, count( $block->inner_blocks ), null );
+		return $html;
+	}
+
+	/** @return array{0: mixed, 1: string} */
+	private static function evaluate_block( \WP_Block $block, array $attributes ): array {
 		$children = array();
 		$inner    = array();
 		foreach ( $block->inner_blocks as $index => $inner_block ) {
-			$nodes = self::inside( static fn (): string => self::render_inner( $inner_block, $block ) );
-			if ( $nodes->items() ) {
-				$children[] = new Element( Sym::for( 'react.fragment' ), array( 'children' => $nodes ), (string) $index );
+			$html = trim( self::inside( static fn (): string => self::render_inner( $inner_block, $block ) ) );
+			// Components decide about their text themselves.
+			if ( ! isset( self::$components[ $inner_block->name ] ) && ! isset( self::$filters[ $inner_block->name ] ) ) {
+				$html = self::text( $html );
+			}
+			if ( '' !== $html ) {
+				$children[] = new Element( Sym::for( 'react.fragment' ), array( 'children' => Slots::html( $html ) ), (string) $index );
 				// Other blocks do not expect that their attributes are public.
 				$has_component = isset( self::$components[ $inner_block->name ] );
 				$inner[]       = array( 'name' => $inner_block->name ) + ( $has_component ? array( 'attributes' => (object) self::attributes( $inner_block, $inner_block->attributes ) ) : array() );
@@ -182,80 +307,74 @@ final class Blocks {
 			\WP_Block_Supports::$block_to_render['attrs']['anchor'] = $attributes['anchor'];
 		}
 
-		// The HTML that the block saved is gone, so filters must not look for it.
-		self::$parsed[ $block ]              = $block->parsed_block;
-		$block->parsed_block['innerHTML']    = '';
-		$block->parsed_block['innerContent'] = array_fill( 0, count( $block->inner_blocks ), null );
-
 		[ $app, $export ] = self::$components[ $block->name ];
-		$component        = Page::component( $app, $export );
 		$props            = array(
+			'blockProps'  => new Obj( Html::attribute_props( '<div ' . get_block_wrapper_attributes() . '>' ) ),
 			'attributes'  => Interop::toJs( (object) $attributes ),
 			'context'     => Interop::toJs( (object) $block->context ),
 			'innerBlocks' => Interop::toJs( $inner ),
 			'children'    => new Arr( $children ),
 		);
-		$post             = $GLOBALS['post'] ?? null;
-		return self::slot( $app, static fn ( Obj $block_props ): Element => self::element( $component, array( 'blockProps' => $block_props ) + $props, $post ), get_block_wrapper_attributes() );
-	}
-
-	/** Creates the element for a block. When its component runs, the loop with the post can be over. */
-	private static function element( mixed $component, array $props, ?\WP_Post $post ): Element {
-		$element = new Element( $component, $props );
-		if ( $component instanceof ClientReference || ! $post ) {
-			return $element;
-		}
-		return new Element(
-			static function () use ( $element, $post ): Element {
-				self::set_post( $post );
-				return $element;
-			}
-		);
-	}
-
-	private static function set_post( ?\WP_Post $post ): void {
-		if ( $post && $post !== ( $GLOBALS['post'] ?? null ) ) {
-			$GLOBALS['post'] = $post;
-			setup_postdata( $post );
-		}
-	}
-
-	/** Renders the components when the outermost block with one is complete. */
-	public static function finish( string $html, array $parsed_block, \WP_Block $block ): string {
-		if ( ! isset( self::$parsed[ $block ] ) ) {
-			return $html;
-		}
-		$block->parsed_block = self::$parsed[ $block ];
-		unset( self::$parsed[ $block ] );
-		if ( self::$depth || ! str_contains( $html, '<' . Html::SLOT ) ) {
-			return $html;
-		}
-		$post = $GLOBALS['post'] ?? null;
-		$html = Page::island(
-			self::nodes( $html ),
-			// Inner blocks get everything that the blocks around them provide.
-			$block->name,
-			array( 'blocks', $block->parsed_block, \Closure::bind( static fn (): array => $block->available_context, null, \WP_Block::class )(), self::$was_in_content || doing_filter( 'the_content' ) )
-		);
-		self::set_post( $post );
-		return $html;
+		return self::evaluate( $app, new Element( Page::component( $app, $export ), $props ) );
 	}
 
 	/**
-	 * Returns the apps of the slots since the last call.
+	 * Adds the components around a block when all filters in PHP are done.
 	 *
-	 * @return list<string>
+	 * If this is the outermost block with a component, its HTML also becomes a tree that the browser can continue with.
 	 */
-	public static function take_apps(): array {
-		$apps       = array_keys( self::$apps );
-		self::$apps = array();
-		return $apps;
+	public static function finish( string $html, array $parsed_block, \WP_Block $block ): string {
+		$filters = '' === trim( $html ) ? array() : self::$filters[ $block->name ] ?? array();
+		if ( ! $filters && ! isset( self::$open[ $block ] ) ) {
+			return $html;
+		}
+		self::enter( $block );
+		try {
+			return self::complete( $html, $filters, $block );
+		} finally {
+			self::leave( $block );
+			if ( ! self::$outer ) {
+				Slots::reset();
+			}
+		}
+	}
+
+	/** @param list<array{0: string, 1: string}> $filters */
+	private static function complete( string $html, array $filters, \WP_Block $block ): string {
+		$rendered = self::$open[ $block ];
+		$has_node = $rendered && $html === $rendered['html'];
+		$node     = $rendered['node'] ?? null;
+		if ( $rendered ) {
+			$block->parsed_block = $rendered['parsed'];
+		}
+		foreach ( $filters as [ $app, $export ] ) {
+			$component       = Page::component( $app, $export );
+			$is_public       = $component instanceof ClientReference && ! $rendered;
+			$props           = array(
+				'name'       => $block->name,
+				'attributes' => Interop::toJs( (object) ( $is_public ? array() : self::attributes( $block, $block->attributes ) ) ),
+				'context'    => Interop::toJs( (object) ( $is_public ? array() : $block->context ) ),
+				'children'   => Slots::html( $has_node ? Slots::wrap( $node, $html ) : ( $rendered ? Page::protect( $html ) : self::text( $html ) ) ),
+			);
+			[ $node, $html ] = self::evaluate( $app, new Element( $component, $props ) );
+			$has_node        = true;
+		}
+		if ( 1 < self::$depth ) {
+			return $has_node ? Slots::wrap( $node, $html ) : Page::protect( $html );
+		}
+		// Inner blocks get everything that the blocks around them provide.
+		$context = \Closure::bind( static fn (): array => $block->available_context, null, \WP_Block::class )();
+		$source  = array( 'blocks', $block->parsed_block, $context, self::$was_in_content || doing_filter( 'the_content' ) );
+		if ( Slots::needs_react( $html ) ) {
+			$nodes = $has_node ? Slots::original( $node ) : Slots::read( Page::protect( $html ) );
+		}
+		return Page::island( $nodes ?? Slots::remove( $html ), self::$prefix, $source );
 	}
 
 	/** Renders a block again that `finish()` rendered. */
 	public static function tree( array $parsed_block, array $context, bool $is_content ): Arr {
 		self::$was_in_content = $is_content;
-		return self::inside( static fn (): string => new \WP_Block( $parsed_block, $context )->render() );
+		return Slots::read( self::inside( static fn (): string => new \WP_Block( $parsed_block, $context )->render() ) );
 	}
 
 	/** Does what `WP_Block::render()` does for inner blocks. */

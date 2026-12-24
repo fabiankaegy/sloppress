@@ -39,6 +39,9 @@ final class Request {
 	private readonly Hooks $hooks;
 	private readonly ?\Closure $on_error;
 
+	/** @var ?\ArrayObject<int, Func> What a `Response` in PHP gets as it is. */
+	private readonly ?\ArrayObject $local;
+
 	private int $status           = self::OPENING;
 	private bool $is_working      = false;
 	private bool $flush_scheduled = false;
@@ -78,14 +81,16 @@ final class Request {
 	private int $import_strings_size = 0;
 
 	/**
-	 * @param array{identifierPrefix?: string, onError?: \Closure(\Throwable): (?string)} $options
-	 *        `onError` returns what the browser can know about an error.
+	 * @param array{identifierPrefix?: string, cache?: \WeakMap, local?: \ArrayObject, onError?: \Closure(\Throwable): (?string)} $options
+	 *        `onError` returns what the browser can know about an error. With `local`, the rows are for a `Response` that has the same
+	 *        object. References are in it, and stay what they are.
 	 */
 	public function __construct( mixed $node, array $options = array() ) {
-		$this->cache    = new \WeakMap();
+		$this->cache    = $options['cache'] ?? new \WeakMap();
 		$this->written  = new \WeakMap();
 		$this->hooks    = new Hooks( $options['identifierPrefix'] ?? '' );
 		$this->on_error = $options['onError'] ?? null;
+		$this->local    = $options['local'] ?? null;
 		$this->hints    = new HintRows(
 			function ( string $row ): void {
 				$this->hint_rows .= $row;
@@ -99,10 +104,13 @@ final class Request {
 
 	public function start(): void {
 		Loop::enqueue( $this->work( ... ) );
+		// This can run long after everything is done, and must not keep it in memory until then.
+		$request = \WeakReference::create( $this );
 		Loop::immediate(
-			function (): void {
-				if ( self::OPENING === $this->status ) {
-					$this->status = self::OPEN;
+			static function () use ( $request ): void {
+				$request = $request->get();
+				if ( self::OPENING === $request?->status ) {
+					$request->status = self::OPEN;
 				}
 			}
 		);
@@ -389,6 +397,9 @@ final class Request {
 			Rt::fail( 'Error', 'Refs cannot be used in Server Components, nor passed to Client Components.' );
 		}
 		$key = $element->key;
+		if ( $type instanceof LocalReference && ! $this->local ) {
+			return $this->component( $task, $key, $type->component, $element );
+		}
 		if ( $type instanceof \Closure || $type instanceof Func && ! $type instanceof ClientReference ) {
 			return $this->component( $task, $key, $type, $element );
 		}
@@ -410,7 +421,7 @@ final class Request {
 		if ( $type instanceof Memo ) {
 			return $this->element( $task, $type->type, $element );
 		}
-		if ( is_string( $type ) ) {
+		if ( is_string( $type ) && ! $this->local ) {
 			$this->tag( $task, $type, $props );
 		}
 		return self::tuple( $task, $type, null === $key ? $task->key_path : ( null === $task->key_path ? $key : "$task->key_path,$key" ), $element->object() );
@@ -625,6 +636,10 @@ final class Request {
 			}
 			$task->thenables = null;
 			return $this->render( $task, $parent, $name, $value->read() );
+		}
+		if ( $this->local && ( $value instanceof ClientReference || $value instanceof ServerReference ) ) {
+			$this->local[] = $value;
+			return '"$l' . dechex( count( $this->local ) - 1 ) . '"';
 		}
 		if ( $value instanceof ClientReference ) {
 			return $this->client_reference( $value, $parent instanceof Tuple && '1' === $name );

@@ -9,8 +9,12 @@ use WordPress\React\JS\{Arr, Obj};
 
 /** Reads HTML that did not come from React: what blocks render in PHP, and what they saved in a post. */
 final class Html {
-	/** The tag that stands for an element in HTML. See `Blocks`. */
+	/** The tag for a client component in HTML that filters can change. See `Slots`. */
 	public const SLOT = 'wp-react-block';
+
+	/** What a slot contains when nothing changed, and when only its attributes did. */
+	public const ORIGINAL         = '<!--=-->';
+	public const ORIGINAL_CONTENT = '<!--=content-->';
 
 	/** The names of props that differ from those of attributes. React only needs the first two, and warns about the others. */
 	private const NAMES = array(
@@ -99,9 +103,8 @@ final class Html {
 	 *
 	 * Only elements at the top, and those around slots and interactive elements, become elements. The rest stays HTML.
 	 *
-	 * @param string                        $html
-	 * @param \Closure(string, Obj): ?Element $slot Returns the element for a slot, from the value of its `data-wp-react`
-	 *                                            and its other attributes as props.
+	 * @param string   $html
+	 * @param \Closure $slot `Slots::merge()`
 	 */
 	public static function nodes( string $html, \Closure $slot ): Arr {
 		return self::children( self::parse( trim( $html ) ), $slot );
@@ -115,11 +118,14 @@ final class Html {
 				$nodes[] = $node->data;
 			} elseif ( $node instanceof \Dom\Element ) {
 				$key     = $node->getAttribute( 'data-wp-key' );
-				$is_new  = null !== $key && ! isset( $keys[ $key ] );
 				$element = self::element( $node, $slot, $is_interactive );
 				if ( $element ) {
-					$keys[ (string) $key ] = true;
-					$nodes[]               = new Element( $element->type, $element->props, $is_new ? ".$key" : (string) $index );
+					$key = $element->key ?? ( null === $key ? null : ".$key" );
+					if ( null === $key || isset( $keys[ $key ] ) ) {
+						$key = ":$index";
+					}
+					$keys[ $key ] = true;
+					$nodes[]      = new Element( $element->type, $element->props, $key );
 				}
 			}
 		}
@@ -128,21 +134,24 @@ final class Html {
 
 	/** @param bool $is_interactive Whether the Interactivity API is responsible for an element around this one. */
 	private static function element( \Dom\Element $element, \Closure $slot, bool $is_interactive ): ?Element {
-		if ( self::SLOT === $element->localName ) {
-			$id = (string) $element->getAttribute( 'data-wp-react' );
-			$element->removeAttribute( 'data-wp-react' );
-			$component = $slot( $id, new Obj( self::props( $element ) ) );
+		$id = $element->getAttribute( 'data-wp-react' );
+		if ( self::SLOT === $element->localName || null !== $id && 'template' === $element->localName ) {
+			$html      = $element->innerHTML;
+			$component = match ( $html ) {
+				self::ORIGINAL => $slot( $id ),
+				self::ORIGINAL_CONTENT => $slot( $id, self::props( $element ) ),
+				default => $slot( (string) $id, self::props( $element ), array( 'children' => self::children( self::parse( $html ), $slot ) ) ),
+			};
 			return $component && $is_interactive ? Interactivity::wrap_component( $component ) : $component;
 		}
-		$has_slots = null !== $element->querySelector( self::SLOT );
+		$has_slots = null !== $element->querySelector( '[data-wp-react]' );
 		$is_open   = $has_slots;
-		$is_safe   = $has_slots || self::is_safe( $element );
+		$is_safe   = $has_slots || null !== $id || self::is_safe( $element );
 		$html      = $is_interactive ? '' : self::$document->saveHtml( $element );
 		if ( str_contains( $html, ' data-wp-' ) ) {
 			// Safe elements around interactive ones are not interactive themselves.
 			if ( ! $is_safe || self::has_directives( $element ) ) {
-				// The ids of slots are different each time.
-				return Interactivity::wrap( self::element( $element, $slot, true ), hash( 'crc32b', preg_replace( '/ data-wp-react="\w*"/', '', $html ) ) );
+				return Interactivity::wrap( self::element( $element, $slot, true ), self::version( $element ) );
 			}
 			foreach ( $element->querySelectorAll( '*' ) as $inner ) {
 				if ( self::has_directives( $inner ) ) {
@@ -165,7 +174,19 @@ final class Html {
 				)
 			);
 		}
-		$props = self::props( $element );
+		$props   = self::props( $element );
+		$content = array();
+		if ( 'textarea' === $element->localName ) {
+			$content['defaultValue'] = $element->textContent;
+		} elseif ( $is_open ) {
+			$content['children'] = self::children( $element, $slot, $is_interactive );
+		} elseif ( $element->firstChild ) {
+			$content['dangerouslySetInnerHTML'] = new Obj( array( '__html' => self::inner( $element ) ) );
+		}
+		$original = null === $id ? null : $slot( $id, $props, $content );
+		if ( $original ) {
+			return $original;
+		}
 		// Other plugins can change this HTML before React starts.
 		$props['suppressHydrationWarning'] = true;
 		foreach ( 'input' === $element->localName ? array( 'value', 'checked' ) : array() as $name ) {
@@ -174,14 +195,33 @@ final class Html {
 				unset( $props[ $name ] );
 			}
 		}
-		if ( 'textarea' === $element->localName ) {
-			$props['defaultValue'] = $element->textContent;
-		} elseif ( $is_open ) {
-			$props['children'] = self::children( $element, $slot, $is_interactive );
-		} elseif ( $element->firstChild ) {
-			$props['dangerouslySetInnerHTML'] = new Obj( array( '__html' => self::inner( $element ) ) );
+		return new Element( $element->localName, $content + $props );
+	}
+
+	/** Returns something that is different when the HTML of an element is, apart from what is in slots. */
+	private static function version( \Dom\Element $element ): string {
+		$copy = $element->cloneNode( true );
+		foreach ( $copy->querySelectorAll( '[data-wp-react]' ) as $slot ) {
+			$slot->setAttribute( 'data-wp-react', '' );
+			if ( 'template' === $slot->localName ) {
+				$slot->innerHTML = '';
+			}
 		}
-		return new Element( $element->localName, $props );
+		return hash( 'crc32b', self::$document->saveHtml( $copy ) );
+	}
+
+	/**
+	 * Returns the attributes of a tag as props.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public static function attribute_props( string $tag ): array {
+		return self::props( self::parse( $tag )->firstElementChild );
+	}
+
+	/** Returns a slot. */
+	public static function slot( string $id, string $content ): string {
+		return "<template data-wp-react=\"$id\">$content</template>";
 	}
 
 	/** Tells whether the Interactivity API has something to do for an element. Keys alone do nothing. */
@@ -216,6 +256,9 @@ final class Html {
 		foreach ( $element->attributes as $attribute ) {
 			$name  = $attribute->name;
 			$value = $attribute->value;
+			if ( 'data-wp-react' === $name ) {
+				continue;
+			}
 			if ( 'style' === $name ) {
 				$props['style'] = self::style( $value );
 			} elseif ( $is_custom ) {

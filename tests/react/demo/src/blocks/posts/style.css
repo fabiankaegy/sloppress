@@ -53,6 +53,15 @@
 	min-height: 1.75em;
 }
 
+.wp-block-react-demo-posts mark {
+	margin-inline-start: 0.25rem;
+	padding: 0.1rem 0.4rem;
+	border-radius: 4px;
+	background: color-mix(in srgb, currentcolor 10%, transparent);
+	color: inherit;
+	font-size: 0.75em;
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.wp-block-react-demo-posts ul {
 		transition: none;

@@ -7,7 +7,7 @@
  *     node tools/slopfork/react/build.js src/blocks --out build/blocks --name my-plugin/blocks
  *
  * The default export of the entry is a server component, or a client component. In a directory, each
- * `block.json` with a `component` is an entry, and its component renders that block. It creates:
+ * `block.json` with a `component` or a `filter` is an entry. The component renders that block, or goes around it. It creates:
  *
  * - `server.php`: the server components, and the server functions that the browser can call.
  * - `client.php`: the client components, to render their HTML.
@@ -67,19 +67,21 @@ function exportNames( utils, file ) {
 		} );
 }
 
-/** Finds the components of the blocks in a directory. */
+/** Finds the components of the blocks in a directory, and those around blocks. */
 function findBlocks( directory ) {
-	const blocks = fs
+	const components = fs
 		.readdirSync( directory, { recursive: true } )
 		.filter( ( file ) => path.basename( file ) === 'block.json' && ! file.includes( 'node_modules' ) )
 		.sort()
 		.map( ( file ) => ( { file: path.join( directory, file ), ...JSON.parse( fs.readFileSync( path.join( directory, file ), 'utf8' ) ) } ) )
-		.filter( ( { component } ) => component )
-		.map( ( { file, name, component } ) => ( { name, file: path.resolve( path.dirname( file ), component.replace( /^file:/, '' ) ) } ) );
-	if ( ! blocks.length ) {
-		throw new Error( `There is no block.json with a \`component\` in ${ directory }.` );
+		.flatMap( ( { file, name, ...block } ) =>
+			[ 'component', 'filter' ].filter( ( type ) => block[ type ] ).map( ( type ) => ( { name, type, file: path.resolve( path.dirname( file ), block[ type ].replace( /^file:/, '' ) ) } ) )
+		)
+		.map( ( component, index ) => ( { ...component, exported: `b${ index }` } ) );
+	if ( ! components.length ) {
+		throw new Error( `There is no block.json with a \`component\` or a \`filter\` in ${ directory }.` );
 	}
-	return blocks;
+	return components;
 }
 
 /** Finds the texts that code translates, as the arguments of `_nx()`, by text domain. */
@@ -118,7 +120,7 @@ async function build( { entry, out, name, minify = true } ) {
 	entry = path.resolve( entry );
 	const blocks = fs.statSync( entry ).isDirectory() ? findBlocks( entry ) : null;
 	const base = blocks ? entry : path.dirname( entry );
-	const entryCode = blocks ? blocks.map( ( { file }, index ) => `export { default as b${ index } } from ${ js( file ) };\n` ).join( '' ) : `export { default } from ${ js( entry ) };`;
+	const entryCode = blocks ? blocks.map( ( { file, exported } ) => `export { default as ${ exported } } from ${ js( file ) };\n` ).join( '' ) : `export { default } from ${ js( entry ) };`;
 	let refreshes = false;
 	const clients = new Map(); // By file: the id, the prefix of its exports in `client.php` and their names.
 	const actions = new Map(); // By file: the id and the names of the exports.
@@ -274,7 +276,8 @@ async function build( { entry, out, name, minify = true } ) {
 	const compile = ( code, part ) => new Compiler( code, { name: `${ name }/${ part }` } ).compile();
 	const write = ( file, content ) => fs.writeFileSync( path.join( out, file ), content );
 	write( 'server.php', compile( hoistActions( server.code, name ), 'server' ) );
-	const manifest = { name, blocks: Object.fromEntries( ( blocks ?? [] ).map( ( block, index ) => [ block.name, `b${ index }` ] ) ), refresh: refreshes, clients: {}, actions: [ name, ...[ ...actions.values() ].map( ( { id } ) => id ) ], scripts: [ ...scripts ].sort(), style: null, texts: Object.fromEntries( Object.entries( texts ).sort().map( ( [ domain, items ] ) => [ domain, Object.keys( items ).sort().map( ( key ) => items[ key ] ) ] ) ) };
+	const exportsOf = ( type ) => ( blocks ?? [] ).filter( ( block ) => block.type === type ).map( ( block ) => [ block.name, block.exported ] );
+	const manifest = { name, blocks: Object.fromEntries( exportsOf( 'component' ) ), filters: exportsOf( 'filter' ), refresh: refreshes, clients: {}, actions: [ name, ...[ ...actions.values() ].map( ( { id } ) => id ) ], scripts: [ ...scripts ].sort(), style: null, texts: Object.fromEntries( Object.entries( texts ).sort().map( ( [ domain, items ] ) => [ domain, Object.keys( items ).sort().map( ( key ) => items[ key ] ) ] ) ) };
 	if ( clients.size ) {
 		write( 'client.php', compile( client.code, 'client' ) );
 		for ( const file of browser ) {

@@ -75,7 +75,7 @@ To replace what a block of someone else looks like on the site, a `block.json` w
 | Prop | Content |
 | --- | --- |
 | `attributes` | All attributes, also those that are only in the HTML of the post. Rich text is HTML, for `dangerouslySetInnerHTML`. |
-| `blockProps` | The attributes for the outermost element, such as `className` and `style`. They include what the supports of the block and `render_block` filters add. |
+| `blockProps` | The attributes for the outermost element, such as `className` and `style`. They include what the supports of the block add. |
 | `children` | One item for each inner block, no matter whether React or PHP renders it. |
 | `innerBlocks` | The `name` of each item in `children`, and its `attributes` if it has a component. |
 | `context` | The block context that `usesContext` asks for. |
@@ -88,6 +88,75 @@ To replace what a block of someone else looks like on the site, a `block.json` w
 - When a component removes a block from the page and adds it again, PHP blocks in it that use the Interactivity API start again. Other scripts do not. Use `hidden` to keep a block as it is.
 
 `<Blocks post={ id } />` from `@wordpress/react-server` renders the content of a post in a server component, also as a part of the tree.
+
+## Change blocks of others
+
+All filters for blocks work, no matter whether PHP or React renders the block. React continues with the changed HTML in the browser, and state and event handlers still work.
+
+| To change | Use |
+| --- | --- |
+| Attributes, before the block renders | `render_block_data` |
+| Context | `render_block_context` |
+| HTML | `render_block` and `render_block_{name}` |
+| What is around a block, with a component | `filter` in a `block.json` |
+| The whole block | `component` in a `block.json` |
+
+### Filters in PHP
+
+A filter gets the complete HTML of server components:
+
+```php
+add_filter( 'render_block_my-plugin/posts', function ( $html ) {
+	$tags = new WP_HTML_Tag_Processor( $html );
+	while ( $tags->next_tag( 'H2' ) ) {
+		$tags->add_class( 'has-large-font-size' );
+	}
+	return $tags->get_updated_html() . '<p>More next week.</p>';
+} );
+```
+
+Client components run again in the browser, so a filter cannot change what they render themselves. It sees them as elements with the attributes and children that they get, and can change both:
+
+```html
+<wp-react-block data-wp-react="…" class="tabs" id="faq"><p>Text</p></wp-react-block>
+```
+
+The attributes are `className`, `id`, `style`, `role`, `data-*` and `aria-*`, from the props or from `blockProps`. A component has to pass them on to an element, or changes have no effect. Client components without attributes are between two comments, so that `next_tag()` finds the first element in them.
+
+Filters for the whole content, such as `the_content`, are too late: they get the HTML of client components, and React does not know what they change.
+
+### Filters in React
+
+A component can go around any block. Name the block, and the component as its `filter`:
+
+```json
+{
+	"name": "core/code",
+	"filter": "file:./copy-code.jsx"
+}
+```
+
+```jsx
+import { CopyButton } from './copy-button'; // Has 'use client'.
+
+export default function CopyCode( { attributes, children, context, name } ) {
+	return (
+		<div className="copy-code">
+			{ children }
+			<CopyButton />
+		</div>
+	);
+}
+```
+
+Build and register it like components for blocks. There is no need to call `register_block_type()`.
+
+- It is a server component, unless its file has `'use client'`. The block is in `children`.
+- It comes after all filters in PHP. If several plugins add one to the same block, the first one is on the inside.
+- It is in the same tree as the components in the block and around it.
+- It does not render if the block shows nothing.
+- A client component only gets the `attributes` and `context` of blocks that have a component, because others do not expect that these are public. Use a server component, and pass on what the browser needs.
+- It changes the site, but not the editor.
 
 ## Go to another page
 
@@ -166,6 +235,7 @@ echo WordPress\React\App::render( suspense( 'Loading…', h( $weather, array( 'c
 ## Limits
 
 - PHP needs the extensions `dom`, `intl`, `mbstring` and `zlib`, and `curl` for `fetch()`.
+- The server components of a block are complete before the next block renders. Requests of different blocks run one after the other, and those in one block at the same time.
 - WordPress returns titles and excerpts as HTML, but React escapes text. Use `html_entity_decode()`.
 - Compiled code has no DOM, streams, typed arrays or buffers. Libraries for client components work as long as they do not need these while they render.
 - Code cannot become code while it runs, so there is no `eval()` or `new Function()`. `with`, sloppy mode, `Atomics`, `SharedArrayBuffer`, `ShadowRealm` and `Temporal` are also missing.

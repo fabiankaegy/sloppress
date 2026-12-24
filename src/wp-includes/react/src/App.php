@@ -6,7 +6,7 @@ namespace WordPress\React;
 
 use WordPress\React\Api\React;
 use WordPress\React\Flight\{Request as FlightRequest, Response};
-use WordPress\React\JS\{Arr, Json, Loop, Nil, Obj, Rt};
+use WordPress\React\JS\{Arr, Json, Loop, Nil, Obj, Promise, Rt};
 use WordPress\React\Server\{RenderError, Request};
 
 /**
@@ -43,23 +43,14 @@ final class App {
 			new Obj( $model ),
 			array(
 				'identifierPrefix' => $prefix,
-				'onError'          => $on_error,
+				'onError'          => static fn ( \Throwable $error ): ?string => self::digest( $error ) ?? self::log( $error, '', $on_error ) ?? '',
 			)
 		);
 		$this->html   = new Request(
 			// The key keeps the states of forms apart when an app is on a page twice.
 			new Element( static fn (): mixed => React::use( null, $response->root() )->get( 'tree' ), array(), $prefix ),
 			array(
-				'onError' => static function ( \Throwable $error, string $stack ) use ( $on_error ): ?string {
-					$value  = Rt::caught( $error );
-					$digest = $value instanceof Obj ? $value->get( 'digest' ) : null;
-					// Errors with a digest are from server components, and known already.
-					if ( is_string( $digest ) || $on_error ) {
-						return is_string( $digest ) ? $digest : $on_error( $error, $stack );
-					}
-					error_log( "$error\n$stack" );
-					return null;
-				},
+				'onError' => static fn ( \Throwable $error, string $stack ): ?string => self::digest( $error ) ?? self::log( $error, $stack, $on_error ),
 			) + $options
 		);
 
@@ -75,6 +66,56 @@ final class App {
 				}
 			}
 		);
+	}
+
+	/** Returns the digest of an error that a server component had. Those are known already. */
+	private static function digest( \Throwable $error ): ?string {
+		$value  = Rt::caught( $error );
+		$digest = $value instanceof Obj ? $value->get( 'digest' ) : null;
+		return is_string( $digest ) ? $digest : null;
+	}
+
+	private static function log( \Throwable $error, string $stack, ?\Closure $on_error ): ?string {
+		if ( $on_error ) {
+			return $on_error( $error, $stack );
+		}
+		error_log( rtrim( "$error\n$stack" ) );
+		return null;
+	}
+
+	/**
+	 * Runs the server components in a tree, and returns what is left: HTML elements, client components, and what they need.
+	 *
+	 * @param mixed                $node
+	 * @param array                $options `identifierPrefix`, and `cache`, which several trees can share.
+	 * @param list<\Closure(Hints): void> $hints Gets what components want the browser to load early.
+	 * @throws \Throwable If something throws outside of a `<Suspense>`.
+	 */
+	public static function evaluate( mixed $node, array $options, array &$hints ): mixed {
+		$local    = new \ArrayObject();
+		$response = new Response( $local );
+		$first    = null;
+		$request  = new FlightRequest(
+			$node,
+			array(
+				'local'   => $local,
+				'onError' => static function ( \Throwable $error ) use ( &$first ): string {
+					$first ??= $error;
+					return self::digest( $error ) ?? self::log( $error, '', null ) ?? '';
+				},
+			) + $options
+		);
+
+		$response->hints = new HintList( $hints );
+		$request->start();
+		$request->flow( $response->write( ... ) );
+		if ( ! Loop::run( $request->is_closed( ... ) ) ) {
+			$request->abort( new RenderError( 'A component waits for a promise that can never settle.' ) );
+			Loop::run( $request->is_closed( ... ) );
+		}
+		$response->close();
+		$promise = $response->root();
+		return Promise::FULFILLED === $promise->state ? $promise->value : throw $first ?? Rt::throwable( $promise->value );
 	}
 
 	private function run( \Closure $until, float $deadline ): void {
