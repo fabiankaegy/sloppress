@@ -168,6 +168,10 @@
 	}
 }
 
+.side-panels {
+	display: contents;
+}
+
 .stage {
 	z-index: 2; // Highest surface priority on mobile
 

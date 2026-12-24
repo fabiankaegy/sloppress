@@ -79,6 +79,13 @@ export default function RootSinglePage() {
 							{ adminScreen && <ScreenProgress /> }
 							<ThemeProvider color={ CONTENT_COLOR }>
 								<Outlet />
+								{ /* Routes put more sheets here, such as the details of a file. */ }
+								<div
+									className={ clsx(
+										'boot-side-panels',
+										styles[ 'side-panels' ]
+									) }
+								/>
 								{ /* Render Canvas in Root to prevent remounting on route changes */ }
 								{ ( canvas || canvas === null ) && (
 									<div className={ styles.canvas }>

@@ -94,6 +94,8 @@ export interface ScreenData {
 	classicUrl: string;
 	/** An empty array for a form without a layout. */
 	form: FormLayout | [];
+	/** The largest file that the media library takes, in bytes. */
+	maxUploadSize?: number;
 	/** What the markup does not say about the items of a list, keyed by item. */
 	items?: Record< string, unknown >;
 }
