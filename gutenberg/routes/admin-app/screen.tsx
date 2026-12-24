@@ -7,16 +7,38 @@ import {
 	SnackbarList,
 } from '@wordpress/components';
 import { Page } from '@wordpress/admin-ui';
-import { useState } from '@wordpress/element';
+import { useEffect, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { moreVertical, plus } from '@wordpress/icons';
 import { ThemeProvider } from '@wordpress/theme';
 import { Link } from '@wordpress/ui';
 import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import { ADMIN_THEME_COLORS } from '../../packages/admin-ui/src/admin-theme-colors';
+import { watchContent } from './content-limits';
 import type { PanelWidth } from './panel';
 import { PanelModal, type Panel } from './panel-modal';
 import type { AdminScreenState } from './use-admin-screen';
+/* eslint-disable-next-line @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
+import './content-limits.css';
+
+/**
+ * Whether there is no room for the label of a button next to the title on a phone. This
+ * depends on the text and not on its size, so that the server knows it too.
+ *
+ * @param label The label.
+ */
+const isLong = ( label: string ) => label.length > 12;
+
+/**
+ * The class of a button in the header.
+ *
+ * @param label The label.
+ * @param names Other classes.
+ */
+const getActionClass = ( label: string, ...names: ( string | false )[] ) =>
+	[ 'admin-app__action', isLong( label ) && 'has-long-label', ...names ]
+		.filter( Boolean )
+		.join( ' ' );
 
 /** What PHP knows about every screen. See `wp_admin_app_get_screen()`. */
 export interface ScreenData {
@@ -136,6 +158,7 @@ function ScreenMenu( {
 
 	if (
 		! actions.length &&
+		! data.links?.length &&
 		! data.classicUrl &&
 		! data.hasHelp &&
 		! data.hasScreenSettings
@@ -156,6 +179,21 @@ function ScreenMenu( {
 							disabled={ disabled }
 							onClick={ () => {
 								onClick();
+								onClose();
+							} }
+						>
+							{ label }
+						</MenuItem>
+					) ) }
+					{ data.links?.map( ( { label, url } ) => (
+						<MenuItem
+							key={ label }
+							className="admin-app__only-in-narrow-menu"
+							href={ url ?? undefined }
+							onClick={ () => {
+								if ( ! url ) {
+									clickTitleAction( label );
+								}
 								onClose();
 							} }
 						>
@@ -246,6 +284,7 @@ export function AdminScreen( {
 	children: ReactNode;
 } ) {
 	const [ panel, setPanel ] = useState< Panel | null >( null );
+	useEffect( () => watchContent( document.getElementById( 'wpwrap' )! ), [] );
 	const Surface = ( form ? 'form' : 'div' ) as 'form';
 	const { primary } = ( ADMIN_THEME_COLORS.get( data.colorScheme ) ??
 		ADMIN_THEME_COLORS.get( 'modern' ) )!;
@@ -340,11 +379,11 @@ export function AdminScreen( {
 											return (
 												<WCButton
 													key={ action.id }
-													className={
-														opensPanel
-															? 'admin-app__only-narrow'
-															: undefined
-													}
+													className={ getActionClass(
+														action.label,
+														!! opensPanel &&
+															'admin-app__only-narrow'
+													) }
 													variant={
 														isMain
 															? 'primary'
@@ -366,15 +405,21 @@ export function AdminScreen( {
 													accessibleWhenDisabled
 													onClick={ action.onClick }
 												>
-													{ isToggle
-														? undefined
-														: action.label }
+													{ isToggle ? undefined : (
+														<span className="admin-app__action-label">
+															{ action.label }
+														</span>
+													) }
 												</WCButton>
 											);
 										} ) }
 									{ data.links?.map( ( { label, url } ) => (
 										<WCButton
 											key={ label }
+											className={ getActionClass(
+												label,
+												'is-link'
+											) }
 											variant="secondary"
 											size="compact"
 											href={ url ?? undefined }
@@ -387,17 +432,24 @@ export function AdminScreen( {
 															)
 											}
 										>
-											{ label }
+											<span className="admin-app__action-label">
+												{ label }
+											</span>
 										</WCButton>
 									) ) }
 									{ data.primaryAction && (
 										<WCButton
+											className={ getActionClass(
+												data.primaryAction.label
+											) }
 											variant="primary"
 											icon={ plus }
 											size="compact"
 											href={ data.primaryAction.url }
 										>
-											{ data.primaryAction.label }
+											<span className="admin-app__action-label">
+												{ data.primaryAction.label }
+											</span>
 										</WCButton>
 									) }
 									{ menu }

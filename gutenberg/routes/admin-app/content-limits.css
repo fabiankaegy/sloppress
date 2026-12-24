@@ -1,0 +1,42 @@
+/* What happens with content that is longer, higher or more than expected, on every screen. */
+
+/*
+ * The header. A long label gives way, so that the title and the menu stay.
+ */
+
+.admin-app__action-label {
+	max-width: min(32ch, 40cqi);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Without room, a long label is only for screen readers, and in the tooltip. */
+@container admin-app-surface (width < 600px) {
+	.admin-app__action.has-long-label.has-icon {
+		min-width: 0;
+		width: 32px;
+		padding: 0;
+		justify-content: center;
+	}
+
+	.admin-app__action.has-long-label.has-icon .admin-app__action-label {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		clip-path: inset(50%);
+	}
+
+	/* The menu has them. */
+	.admin-app .admin-app__action.is-link {
+		display: none;
+	}
+}
+
+/* The menu is outside of the app. Below this width, the app is as wide as the window. */
+@media (min-width: 600px) {
+	.admin-app__only-in-narrow-menu.components-menu-item__button {
+		display: none;
+	}
+}
+
