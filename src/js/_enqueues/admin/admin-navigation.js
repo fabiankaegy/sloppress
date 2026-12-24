@@ -6,7 +6,10 @@
  * the admin app and some plugins mark another item without a page load. A click in the row is a
  * click on the link in the menu, so scripts that listen to that link keep working.
  *
- * It starts right after the menu, before the first paint. See wp_print_admin_section().
+ * It starts right after the menu, before the first paint. See wp_print_admin_section(). Until then,
+ * it only writes. What it has to read from the layout comes in measure(), once, when the browser
+ * has calculated the page and nobody has seen it yet. Reading earlier makes the browser do that
+ * for a page that is not complete.
  *
  * @output wp-admin/js/admin-navigation.js
  */
@@ -17,6 +20,7 @@ window.wpAdminNavigation = ( function() {
 	const PHONE = window.matchMedia( '(max-width: 782px)' );
 	const SCROLL_KEY = 'wp-admin-menu-scroll';
 	const OWN_KEY = 'wp-admin-own-sections';
+	const HIDDEN_KEY = 'wp-admin-hidden-pages';
 	const OPEN_DELAY = 80;
 	const CLOSE_DELAY = 200;
 	/** How long the pointer can rest on its way to the open pages. */
@@ -37,10 +41,29 @@ window.wpAdminNavigation = ( function() {
 	const getCurrentItem = () =>
 		menu.querySelector( ':scope > li:is(.wp-has-current-submenu, .current):not(.menu-favorite)' );
 
-	const getLinks = ( item ) =>
-		Array.from( item.querySelectorAll( ':scope > .wp-submenu > li:not(.wp-submenu-head) > a[href]' ) ).filter(
-			( link ) => link.textContent.trim() && 'none' !== getComputedStyle( link.parentElement ).display && 'none' !== getComputedStyle( link ).display
-		);
+	const getAllLinks = ( item ) =>
+		Array.from( item.querySelectorAll( ':scope > .wp-submenu > li:not(.wp-submenu-head) > a[href]' ) ).filter( ( link ) => link.textContent.trim() );
+
+	/** The addresses of the links that CSS hides, for example that of a plugin. Remembered for the next page. */
+	const hiddenUrls = new Set( JSON.parse( window.sessionStorage.getItem( HIDDEN_KEY ) || '[]' ) );
+
+	const getLinks = ( item ) => getAllLinks( item ).filter( ( link ) => ! hiddenUrls.has( link.href ) );
+
+	/** Finds the links that CSS hides, and returns whether something changed. */
+	function findHiddenLinks( item ) {
+		let hasChanged = false;
+		getAllLinks( item ).forEach( ( link ) => {
+			const isHidden = [ link, link.parentElement ].some( ( element ) => 'none' === getComputedStyle( element ).display );
+			if ( isHidden !== hiddenUrls.has( link.href ) ) {
+				hiddenUrls[ isHidden ? 'add' : 'delete' ]( link.href );
+				hasChanged = true;
+			}
+		} );
+		if ( hasChanged ) {
+			window.sessionStorage.setItem( HIDDEN_KEY, JSON.stringify( Array.from( hiddenUrls ) ) );
+		}
+		return hasChanged;
+	}
 
 	const isPressed = ( event ) => event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
 
@@ -89,15 +112,16 @@ window.wpAdminNavigation = ( function() {
 	/**
 	 * Shows the current section.
 	 *
-	 * @param {boolean} canMove Whether the content can move down or up, to make room for the row.
+	 * @param {boolean} canMove  Whether the content can move down or up, to make room for the row.
+	 * @param {boolean} isUnseen Whether nobody has seen the page yet. Then the row can also change.
 	 */
-	function showSection( canMove ) {
+	function showSection( canMove, isUnseen ) {
 		const item = getCurrentItem();
 		const all = item ? getLinks( item ) : [];
 		const links = all.filter( ( link ) => ! ADD_PAGES.test( link.pathname ) );
 		const isShown = links.length > 1 && ! ownSections.has( item.id ) && ! document.body.matches( EDITOR );
 
-		if ( isShown === section.hidden && ! canMove && document.getElementById( 'wp-admin-app' ) ) {
+		if ( isShown === section.hidden && ! canMove && ! isUnseen && document.getElementById( 'wp-admin-app' ) ) {
 			// The content of the next screen comes in a moment, and both change together then.
 			return;
 		}
@@ -137,7 +161,7 @@ window.wpAdminNavigation = ( function() {
 		if ( isShown ) {
 			// Without this, every open item of the menu would measure the row again.
 			if ( currentPage !== shownPage ) {
-				fitSection();
+				isFitted = false;
 				shownPage = currentPage;
 			}
 			showFavoriteButton( currentPage );
@@ -188,6 +212,7 @@ window.wpAdminNavigation = ( function() {
 
 	function createMore() {
 		moreItem.className = 'wp-admin-section__more';
+		moreItem.hidden = true;
 		moreButton.type = 'button';
 		moreButton.textContent = section.dataset.more;
 		moreList.id = 'wp-admin-section-more';
@@ -463,6 +488,7 @@ window.wpAdminNavigation = ( function() {
 		}
 		const isInside = !! event.target.closest( '.wp-submenu' );
 		const isRtl = document.body.classList.contains( 'rtl' );
+		findHiddenLinks( item );
 		const links = item.classList.contains( 'wp-has-submenu' ) ? getLinks( item ) : [];
 		const step = { ArrowDown: 1, ArrowUp: -1 }[ event.key ];
 
@@ -502,6 +528,39 @@ window.wpAdminNavigation = ( function() {
 	}
 
 	let lastItem;
+	let isFitted = false;
+	let isWaiting = false;
+
+	/** Reads from the layout, after the browser calculated it and before anyone sees it. */
+	function measure() {
+		isWaiting = false;
+		const item = getCurrentItem();
+		if ( item && findHiddenLinks( item ) ) {
+			showSection( false, true );
+		}
+		if ( ! section.hidden && ! isFitted ) {
+			fitSection();
+			isFitted = true;
+		}
+		if ( item !== lastItem ) {
+			lastItem = item;
+			showCurrentItem();
+		}
+		observer.takeRecords();
+	}
+
+	function measureBeforePaint() {
+		if ( ! isWaiting ) {
+			isWaiting = true;
+			// An observer always starts with a call, right between the layout and the paint. Nothing is
+			// above this element, so all other observers can still answer to what changes here.
+			const frame = new ResizeObserver( () => {
+				frame.disconnect();
+				measure();
+			} );
+			frame.observe( document.documentElement );
+		}
+	}
 
 	/**
 	 * Shows what the menu says now.
@@ -516,10 +575,7 @@ window.wpAdminNavigation = ( function() {
 		const link = item?.querySelector( ':scope > .wp-has-current-submenu' );
 		menu.querySelectorAll( ':scope > li > [aria-current="true"]' ).forEach( ( element ) => element !== link && element.removeAttribute( 'aria-current' ) );
 		link?.setAttribute( 'aria-current', 'true' );
-		if ( item !== lastItem ) {
-			lastItem = item;
-			showCurrentItem();
-		}
+		measureBeforePaint();
 		// These are its own changes.
 		observer.takeRecords();
 	}
@@ -535,8 +591,16 @@ window.wpAdminNavigation = ( function() {
 		favoriteButton = section.querySelector( '.wp-admin-section__favorite' );
 		createMore();
 
-		wrap.scrollTop = Number( window.sessionStorage.getItem( SCROLL_KEY ) );
-		window.addEventListener( 'pagehide', () => window.sessionStorage.setItem( SCROLL_KEY, wrap.scrollTop ) );
+		// Only a menu that is higher than the window scrolls. The position is known before someone
+		// leaves, because reading it then keeps the next page waiting.
+		let scrolled = Number( window.sessionStorage.getItem( SCROLL_KEY ) );
+		if ( scrolled ) {
+			wrap.scrollTop = scrolled;
+		}
+		wrap.addEventListener( 'scroll', () => {
+			scrolled = wrap.scrollTop;
+		}, { passive: true } );
+		window.addEventListener( 'pagehide', () => window.sessionStorage.setItem( SCROLL_KEY, scrolled ) );
 
 		observer = new MutationObserver( () => update() );
 		update( true );
