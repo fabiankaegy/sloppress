@@ -37,8 +37,6 @@ class Tests_Admin_WpAdminAppDashboard extends WP_UnitTestCase {
 		unset(
 			$GLOBALS['wp_meta_boxes'],
 			$GLOBALS['wp_dashboard_control_callbacks'],
-			$GLOBALS['wp_registered_widgets'],
-			$GLOBALS['wp_registered_widget_controls'],
 			$_GET['edit'],
 			$_SERVER['HTTP_X_WP_REACT_ROWS']
 		);
