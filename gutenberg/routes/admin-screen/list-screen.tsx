@@ -7,20 +7,23 @@ import {
 	type View,
 } from '@wordpress/dataviews';
 import { useEffect, useMemo, useState } from '@wordpress/element';
+import { __ } from '@wordpress/i18n';
 import { store as preferencesStore } from '@wordpress/preferences';
 import { useNavigate } from '@wordpress/route';
 import { getActions, useRun } from './actions';
 import { DomContent, getText } from './dom';
 import { EmptyButton } from './empty-button';
-import { FormModal } from './form-modal';
+import { FormModal, getForms } from './form-modal';
 import {
 	AdminNotices,
+	getNavigation,
 	getTitle as getScreenTitle,
 	getTitleActions,
 	HeaderActions,
 } from './header';
 import { getListConfig, type ListConfig } from './list-config';
 import type { ListTable, Row } from './list-table';
+import { getFormId } from './parse-form';
 import styles from './style.module.css';
 import type { AdminScreen } from './types';
 import { getArgsFromView, getViewFromArgs, parseUrl } from './url';
@@ -196,6 +199,7 @@ export function ListScreen( {
 	useEffect( () => setSelection( [] ), [ screen ] );
 
 	const { run, isBusy } = useRun();
+	const forms = useMemo( () => getForms( screen ), [ screen ] );
 	const fields = useMemo(
 		() => getFields( table, config, extraFields ),
 		[ table, config, extraFields ]
@@ -269,38 +273,63 @@ export function ListScreen( {
 		}
 	};
 
-	const links = table.views.map( ( { slug, label, href } ) => ( {
-		slug,
-		label,
-		href,
-	} ) );
+	const views =
+		table.views.length > 1
+			? {
+					items: table.views.map( ( { label, href } ) => ( {
+						label,
+						href,
+					} ) ),
+					currentHref: table.views.find(
+						( { isCurrent } ) => isCurrent
+					)?.href,
+				}
+			: undefined;
+	// The list can be one of the parts of something, such as the users of a site.
+	const navigation = getNavigation( screen );
 
 	return (
 		<Page
 			className={ styles.page }
 			title={ getScreenTitle( screen ) }
-			navigation={
-				links.length > 1
-					? {
-							items: links,
-							currentHref: table.views.find(
-								( { isCurrent } ) => isCurrent
-							)?.href,
-						}
-					: undefined
-			}
+			navigation={ navigation ?? views }
 			actions={
 				<HeaderActions
 					screen={ screen }
 					actions={ getTitleActions( screen.content ) }
-					hasPrimary
+					hasPrimary={ ! forms.length }
 				>
 					<EmptyButton screen={ screen } table={ table } />
-					<FormModal screen={ screen } />
+					{ forms.map( ( form, index ) => (
+						<FormModal
+							key={ getFormId( form ) }
+							form={ form }
+							screen={ screen }
+							isPrimary={ index === 0 }
+						/>
+					) ) }
 				</HeaderActions>
 			}
 		>
 			<AdminNotices notices={ screen.notices } />
+			{ navigation && views && (
+				<nav
+					className={ styles.views }
+					aria-label={ __( 'Filter the list' ) }
+				>
+					{ views.items.map( ( { label, href } ) => (
+						<a
+							key={ href }
+							href={ href }
+							aria-current={
+								href === views.currentHref ? 'page' : undefined
+							}
+						>
+							{ label }
+						</a>
+					) ) }
+				</nav>
+			) }
 			<DataViews
 				data={ table.rows }
 				fields={ fields }

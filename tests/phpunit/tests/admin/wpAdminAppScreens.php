@@ -31,23 +31,47 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 
 	/**
 	 * @covers ::wp_get_admin_app_screens
+	 *
+	 * @dataProvider data_admins
+	 *
+	 * @param string   $screen_id The ID of a screen of the admin.
+	 * @param string   $folder    The folder with the files of the admin.
+	 * @param string[] $files     Some of its files.
 	 */
-	public function test_only_screens_that_exist_are_in_the_app() {
+	public function test_only_screens_that_exist_are_in_the_app( $screen_id, $folder, $files ) {
+		set_current_screen( $screen_id );
 		$screens = wp_get_admin_app_screens();
 
-		$this->assertArrayHasKey( 'users.php', $screens );
-		foreach ( array_keys( $screens ) as $file ) {
-			$this->assertFileExists( ABSPATH . "wp-admin/$file" );
+		foreach ( $files as $file ) {
+			$this->assertArrayHasKey( $file, $screens );
 		}
+		foreach ( array_keys( $screens ) as $file ) {
+			$this->assertFileExists( ABSPATH . "wp-admin/$folder$file" );
+		}
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_admins() {
+		return array(
+			'a site'      => array( 'dashboard', '', array( 'users.php', 'options-general.php' ) ),
+			'the network' => array( 'dashboard-network', 'network/', array( 'users.php', 'sites.php', 'settings.php' ) ),
+			'a user'      => array( 'dashboard-user', 'user/', array( 'index.php', 'profile.php' ) ),
+		);
 	}
 
 	/**
 	 * @covers ::wp_get_admin_app_screens
 	 */
-	public function test_the_network_admin_is_not_in_the_app() {
-		set_current_screen( 'users-network' );
+	public function test_the_screens_about_networks_need_one() {
+		$screens = wp_get_admin_app_screens();
 
-		$this->assertSame( array(), wp_get_admin_app_screens() );
+		$this->assertSame( is_multisite(), isset( $screens['my-sites.php'] ) );
+		// It only exists when the site can become a network.
+		$this->assertArrayNotHasKey( 'network.php', $screens );
 	}
 
 	/**
@@ -309,6 +333,70 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 		$this->assertSame( 'Site Health', $items['site-health.php']['title'] );
 		$this->assertSame( admin_url( 'tools.php?page=my-redirects' ), $items['my-redirects']['url'] );
 		$this->assertArrayNotHasKey( 'import.php', $editor_items );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_network_theme_items
+	 */
+	public function test_themes_of_the_network_have_their_screenshot() {
+		set_current_screen( 'themes-network' );
+		$theme                    = wp_get_theme( 'twentyten' );
+		$GLOBALS['wp_list_table'] = (object) array( 'items' => array( $theme ) );
+		$items                    = wp_admin_app_get_items( 'themes.php' );
+		unset( $GLOBALS['wp_list_table'] );
+
+		$this->assertSame( $theme->get( 'Version' ), $items['twentyten']['version'] );
+		$this->assertSame( $theme->get_screenshot(), $items['twentyten']['icon'] );
+	}
+
+	/**
+	 * @group ms-required
+	 *
+	 * @covers ::wp_admin_app_get_site_items
+	 * @covers ::wp_admin_app_get_site_date
+	 */
+	public function test_sites_have_their_title_and_dates() {
+		$site_id = self::factory()->blog->create(
+			array(
+				'title'   => 'Letters &amp; Co',
+				'options' => array( 'date_format' => 'j. n.' ),
+			)
+		);
+		update_option( 'date_format', 'Y' );
+		$site                     = get_site( $site_id );
+		$site->last_updated       = '0000-00-00 00:00:00';
+		$GLOBALS['wp_list_table'] = (object) array( 'items' => array( $site ) );
+		$items                    = wp_admin_app_get_items( 'sites.php' );
+		unset( $GLOBALS['wp_list_table'] );
+
+		$this->assertSame(
+			array(
+				'name'       => 'Letters & Co',
+				// The format of the current site.
+				'registered' => mysql2date( 'Y', $site->registered ),
+				'updated'    => '',
+			),
+			$items[ $site_id ]
+		);
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_network_user_items
+	 */
+	public function test_users_of_the_network_have_their_date() {
+		$user = self::factory()->user->create_and_get(
+			array(
+				'user_login'      => 'ada',
+				'user_registered' => '2024-02-03 04:05:06',
+			)
+		);
+		update_option( 'date_format', 'j. n. Y' );
+		set_current_screen( 'users-network' );
+		$GLOBALS['wp_list_table'] = (object) array( 'items' => array( $user ) );
+		$items                    = wp_admin_app_get_items( 'users.php' );
+		unset( $GLOBALS['wp_list_table'] );
+
+		$this->assertSame( array( 'ada' => array( 'registered' => '3. 2. 2024' ) ), $items );
 	}
 
 	/**
