@@ -1,7 +1,5 @@
 <?php
 
-require_once __DIR__ . '/base.php';
-
 /**
  * Tests for the get_pixel_color() method of the image editors.
  *
@@ -11,7 +9,15 @@ require_once __DIR__ . '/base.php';
  * @covers WP_Image_Editor_GD::get_pixel_color
  * @covers WP_Image_Editor_Imagick::get_pixel_color
  */
-class Image_WpImageEditor_GetPixelColor_Test extends WP_Image_UnitTestCase {
+class Image_WpImageEditor_GetPixelColor_Test extends WP_UnitTestCase {
+
+	public static function set_up_before_class() {
+		parent::set_up_before_class();
+
+		require_once ABSPATH . WPINC . '/class-wp-image-editor.php';
+		require_once ABSPATH . WPINC . '/class-wp-image-editor-gd.php';
+		require_once ABSPATH . WPINC . '/class-wp-image-editor-imagick.php';
+	}
 
 	/**
 	 * Returns an editor with an image.
