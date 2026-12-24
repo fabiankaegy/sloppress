@@ -138,6 +138,8 @@ function PluginCanvasMark( {
 						}
 					} }
 					placement="bottom-end"
+					role="dialog"
+					aria-label={ props.label }
 				>
 					{ children }
 				</WCPopover>

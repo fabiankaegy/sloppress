@@ -96,8 +96,8 @@ test.describe( 'Marks in the canvas', () => {
 		await pageUtils.pressKeys( 'access+m' );
 		await expect( pins ).toBeFocused();
 		await page.keyboard.press( 'Enter' );
-		const popover = page.getByText( /This sentence has \d+ words/ );
-		await expect( popover ).toBeVisible();
+		const popover = page.getByRole( 'dialog', { name: 'Long sentence' } );
+		await expect( popover ).toContainText( /This sentence has \d+ words/ );
 		await page.keyboard.press( 'Escape' );
 		await expect( popover ).toBeHidden();
 		await expect( pins ).toBeFocused();
