@@ -33,6 +33,7 @@ import { QuickEditModal } from '../post-list/quick-edit-modal';
 import type { ViewListEntry } from '../post-list/view-utils';
 // The styles of the quick edit modal.
 import '../post-list/style.scss';
+import { EmptyTrash } from './empty-trash';
 import {
 	getActiveSlug,
 	getColumnTaxonomies,
@@ -209,6 +210,8 @@ function PostList( {
 
 	const activeSlug = getActiveSlug( search, viewList );
 	useEffect( () => setSelection( [] ), [ activeSlug ] );
+	const trashCount =
+		viewList.find( ( { slug } ) => slug === 'trash' )?.count ?? 0;
 	const showsAllStatuses = ! viewList.some(
 		( entry ) => entry.slug === activeSlug && getStatus( entry )
 	);
@@ -380,6 +383,9 @@ function PostList( {
 			components={ { link: ViewLink } }
 			actions={
 				<>
+					{ activeSlug === 'trash' && trashCount > 0 && (
+						<EmptyTrash screen={ screen } count={ trashCount } />
+					) }
 					{ headerButtons.map(
 						( { id, label, disabled, onClick } ) => (
 							<WCButton
