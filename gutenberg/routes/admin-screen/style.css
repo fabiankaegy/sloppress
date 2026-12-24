@@ -444,7 +444,7 @@
 	width: fit-content;
 	margin: 0;
 	padding-block: var(--wpds-dimension-padding-xs);
-	line-height: 1.5;
+	line-height: var(--wpds-typography-line-height-sm);
 }
 
 .admin-app .admin-app__section-fields label:has(input) + br {

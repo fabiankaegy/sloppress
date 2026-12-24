@@ -712,7 +712,6 @@
 	p {
 		margin: var(--wpds-dimension-gap-xs) 0 var(--wpds-dimension-gap-sm);
 		color: var(--wpds-color-foreground-content-neutral-weak);
-		line-height: 1.5;
 		text-wrap: pretty;
 	}
 }

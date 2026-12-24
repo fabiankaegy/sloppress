@@ -52,6 +52,12 @@ p.description,
 	color: var(--wpds-color-foreground-content-neutral-weak);
 }
 
+/* The lines of text, in whole pixels. */
+p,
+.widefat td {
+	line-height: var(--wpds-typography-line-height-sm);
+}
+
 /* The title of a page, as in the header of a screen. */
 .wrap h1 {
 	font-size: var(--wpds-typography-font-size-xl);
