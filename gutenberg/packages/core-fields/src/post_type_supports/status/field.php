@@ -6,8 +6,8 @@
  * icon of each status, and `Edit` leaves out the statuses that can't be
  * picked.
  *
- * Custom statuses are not supported, see
- * https://github.com/WordPress/gutenberg/issues/55886.
+ * WordPress adds the registered statuses of the post type to the elements, see
+ * _wp_add_post_type_statuses_to_status_field().
  *
  * @package WordPress
  */

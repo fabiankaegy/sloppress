@@ -56,7 +56,11 @@ export function getNotificationArgumentsForSaveSuccess(
 		shouldShowLink = false;
 	} else if ( ! isPublished && ! willPublish ) {
 		// If saving a non-published post, don't show notice.
-		noticeMessage = __( 'Draft saved.' );
+		noticeMessage = [ 'auto-draft', 'draft', 'pending' ].includes(
+			post.status!
+		)
+			? __( 'Draft saved.' )
+			: postType.labels.item_updated;
 		isDraft = true;
 	} else if ( isPublished && ! willPublish ) {
 		// If undoing publish status, show specific notice.

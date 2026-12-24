@@ -11,6 +11,9 @@ import DocumentBar from '../document-bar';
 import DocumentTools from '../document-tools';
 import HeaderSkeleton from './header-skeleton';
 import MoreMenu from '../more-menu';
+import PluginPublishAction, {
+	useIsPublishButtonReplaced,
+} from '../plugin-publish-action';
 import PostPreviewButton from '../post-preview-button';
 import PostPublishButtonOrToggle from '../post-publish-button/post-publish-button-or-toggle';
 import PostSavedState from '../post-saved-state';
@@ -32,6 +35,7 @@ function Header( {
 } ) {
 	const isWideViewport = useViewportMatch( 'large' );
 	const isLargeViewport = useViewportMatch( 'medium' );
+	const isPublishButtonReplaced = useIsPublishButtonReplaced();
 	const isTooNarrowForDocumentBar = useMediaQuery( '(max-width: 403px)' );
 	const {
 		postId,
@@ -153,7 +157,8 @@ function Header( {
 						<PinnedItems.Slot scope="core" />
 					) }
 
-					{ ! customSaveButton && (
+					{ ! customSaveButton && <PluginPublishAction.Slot /> }
+					{ ! customSaveButton && ! isPublishButtonReplaced && (
 						<PostPublishButtonOrToggle
 							forceIsDirty={ forceIsDirty }
 							setEntitiesSavedStatesCallback={
