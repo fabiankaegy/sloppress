@@ -29,7 +29,7 @@ add_action( 'init', function () {
 } );
 `;
 
-// A plugin that keeps one value of its meta box in revisions, like Advanced Custom Fields does, and one not.
+// A plugin that keeps one value of its meta box in revisions, and one not.
 const BOX_PLUGIN = `
 add_action( 'add_meta_boxes_post', function () {
 	add_meta_box( 'e2e-crew', 'Crew', function ( $post ) {

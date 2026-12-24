@@ -282,6 +282,45 @@ function _wp_get_content_editor( $post ) {
 }
 
 /**
+ * Returns the meta boxes of a post after they were saved, with the notices of plugins.
+ *
+ * It does what the screen of the post does before it prints its boxes, and prints nothing else.
+ *
+ * @param string $post_type The post type.
+ * @param string $nonce     The nonce of the screen.
+ * @param int    $id        The ID of the post.
+ * @param string $url       The URL that WordPress leads to after the save.
+ * @return array What the server has for the post in `saved`, its `boxes`, and the `notices`.
+ * @throws RuntimeException When the user can not edit the post.
+ */
+function wp_admin_app_get_saved_post_boxes( $post_type, $nonce, $id, $url ) {
+	$post            = wp_admin_app_check_post_form_request( $post_type, $nonce, $id );
+	$GLOBALS['post'] = $post; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- The screen has it.
+
+	// Plugins find in there what they want to say.
+	wp_parse_str( (string) wp_parse_url( (string) $url, PHP_URL_QUERY ), $args );
+	$_GET     = wp_slash( $args );
+	$_REQUEST = array_merge( $_REQUEST, $_GET );
+
+	ob_start();
+	wp_admin_app_add_post_boxes( $post );
+	/** This action is documented in wp-admin/admin-header.php */
+	do_action( 'admin_enqueue_scripts', $GLOBALS['hook_suffix'] );
+	ob_clean();
+	/** This action is documented in wp-admin/admin-header.php */
+	do_action( 'admin_notices' );
+	/** This action is documented in wp-admin/admin-header.php */
+	do_action( 'all_admin_notices' );
+	$notices = ob_get_clean();
+
+	return array(
+		'saved'   => wp_admin_app_get_saved_post( $post ),
+		'boxes'   => wp_admin_app_get_post_boxes( $post ),
+		'notices' => _wp_balance_html( $notices ),
+	);
+}
+
+/**
  * Prints the content of a meta box. An error or an open element in it does not change what is around it.
  *
  * @access private
@@ -331,7 +370,7 @@ function _wp_get_post_box_output( $callback, $args ) {
 function _wp_get_publish_box_additions( $minor_actions, $misc_actions, $start ) {
 	$html = "<div id=\"minor-publishing-actions\">$minor_actions</div><div id=\"misc-publishing-actions\">$misc_actions</div><div id=\"major-publishing-actions\">$start</div>";
 	if ( ! _wp_is_visible_output( $minor_actions . $misc_actions . $start, false ) ) {
-		// Scripts can still look for it, such as the one of Advanced Custom Fields for the buttons of the form.
+		// Scripts of plugins can still look for it.
 		return "<div id=\"submitdiv\" hidden><div class=\"submitbox\" id=\"submitpost\">$html</div></div>";
 	}
 	return '<div id="submitdiv" class="postbox"><div class="postbox-header"><h2>' . esc_html__( 'Publish' ) . "</h2></div><div class=\"inside\"><div class=\"submitbox\" id=\"submitpost\">$html</div></div></div>";

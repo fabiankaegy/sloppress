@@ -150,7 +150,7 @@ class Tests_Admin_WpAdminAppPostContent extends WP_UnitTestCase {
 		add_action(
 			'add_meta_boxes_app_review',
 			static function () {
-				// Like WooCommerce, which has its own editor for the excerpt.
+				// A plugin can have its own editor for the excerpt.
 				remove_meta_box( 'postexcerpt', 'app_review', 'normal' );
 				add_meta_box( 'postexcerpt', 'Short description', static fn() => print( '<textarea name="excerpt"></textarea>' ), null, 'normal' );
 				remove_meta_box( 'commentstatusdiv', 'app_review', 'normal' );
@@ -173,7 +173,7 @@ class Tests_Admin_WpAdminAppPostContent extends WP_UnitTestCase {
 	 */
 	public function test_plugins_can_set_default_terms_of_a_new_post() {
 		$term_id = self::factory()->term->create( array( 'taxonomy' => 'app_topic' ) );
-		// Like the default category of WooCommerce.
+		// A default category.
 		add_action(
 			'set_object_terms',
 			static function ( $id, $terms, $tt_ids, $taxonomy, $append ) use ( $term_id ) {

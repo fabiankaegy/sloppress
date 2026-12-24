@@ -22,6 +22,7 @@ export * from './screen';
 export * from './use-admin-screen';
 export { movePanels } from './motion';
 export { useListAndDetail } from './use-list-and-detail';
+export { getPageData } from './page';
 export { ServerHtml } from './server-html';
 export { ActionCommands, useScreenCommands } from './use-commands';
 export { CopyButton } from './copy-button';

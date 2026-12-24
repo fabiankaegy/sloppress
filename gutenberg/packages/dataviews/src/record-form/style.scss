@@ -1,5 +1,7 @@
 .dataforms-record {
 	container-type: inline-size;
+	// Help texts can have an address, and labels a word, that is longer than a phone is wide.
+	overflow-wrap: break-word;
 
 	// Keeps the label and the message of a field visible that gets the focus.
 	:is(input, textarea, select, button, [tabindex]) {

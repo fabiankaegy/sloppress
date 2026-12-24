@@ -111,12 +111,16 @@ test( 'The form of a post has the classic editor when there are no blocks', asyn
 	} );
 
 	await test.step( 'an autosave is offered after the browser was closed', async () => {
+		// An autosave counts when it is at least a second newer than the post. The script for
+		// autosaves also compares with what the editor has a second after it started.
+		await page.waitForTimeout( 1100 );
 		await form.code.fill( 'A book that is not finished.' );
-		await page.evaluate( () => {
-			window.wp.autosave.server.triggerSave();
-		} );
 		await expect
 			.poll( async () => {
+				// WordPress ignores it while it asks the server for something else.
+				await page.evaluate( () =>
+					window.wp.autosave.server.triggerSave()
+				);
 				const autosaves = await requestUtils.rest( {
 					path: `${ path }/${ id }/autosaves`,
 					params: { context: 'edit' },

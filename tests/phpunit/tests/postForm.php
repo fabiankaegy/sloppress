@@ -459,7 +459,7 @@ class Tests_PostForm extends WP_Entity_Fields_UnitTestCase {
 		set_current_screen( 'edit-pf_book' );
 		$screen = get_current_screen();
 
-		// Like WooCommerce, which only prints something for products.
+		// It only prints something for another post type.
 		$print = static function () {
 			if ( 'pf_book' === get_current_screen()->id && 'Special' === $GLOBALS['post']->post_title ) {
 				echo '<p>Visibility</p>';
@@ -481,7 +481,7 @@ class Tests_PostForm extends WP_Entity_Fields_UnitTestCase {
 	public function test_meta_box_that_is_added_when_the_classic_screen_loads() {
 		$post = self::factory()->post->create_and_get( array( 'post_type' => 'pf_book' ) );
 		set_current_screen( 'edit-pf_book' );
-		// Like Advanced Custom Fields, and as in the handbook for plugins.
+		// As in the handbook for plugins.
 		$add_box = static function ( $post_type ) {
 			if ( 'pf_book' === $post_type ) {
 				add_meta_box( 'loan', 'Loan', '__return_empty_string' );
@@ -535,7 +535,7 @@ class Tests_PostForm extends WP_Entity_Fields_UnitTestCase {
 		return array(
 			'nothing'           => array( "\n\t", false ),
 			'a hidden input'    => array( '<input type="hidden" name="original_post_title" value="A title" />', false ),
-			'hidden inputs'     => array( '<div class="acf-hidden"> <input type="hidden" name="a"><input type="HIDDEN" name="b"> </div><div class="meta-box-sortables"></div><style>p { color: red }</style>', false ),
+			'hidden inputs'     => array( '<div class="is-hidden"> <input type="hidden" name="a"><input type="HIDDEN" name="b"> </div><div class="meta-box-sortables"></div><style>p { color: red }</style>', false ),
 			'a comment'         => array( '<!-- Box -->', false ),
 			'text'              => array( '<div>Visibility</div>', true ),
 			'an input'          => array( '<input type="hidden" name="a"><input name="b">', true ),
@@ -583,7 +583,7 @@ class Tests_PostForm extends WP_Entity_Fields_UnitTestCase {
 		$post = self::factory()->post->create_and_get( array( 'post_type' => 'pf_book' ) );
 		set_current_screen( 'pf_book' );
 
-		// Like Yoast SEO, which asks while it adds its meta boxes. That must not start over.
+		// A plugin can ask while it adds its meta boxes. That must not start over.
 		$answers = array();
 		add_action(
 			'add_meta_boxes',

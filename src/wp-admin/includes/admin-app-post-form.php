@@ -176,7 +176,7 @@ function _wp_get_plugin_output( $action, $args ) {
  *
  * @param string $html       The HTML.
  * @param bool   $with_empty Whether an empty element counts, because a script can fill it. In
- *                           the publish box, Yoast SEO has one for every post type.
+ *                           the publish box, many plugins have one for every post type.
  * @return bool Whether it does.
  */
 function _wp_is_visible_output( $html, $with_empty = true ) {
@@ -210,7 +210,7 @@ function _wp_is_visible_output( $html, $with_empty = true ) {
  */
 function wp_admin_app_show_post_form( $replace, $post ) {
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Picks what to show.
-	$is_classic = 'classic' === ( $_GET['admin_screen'] ?? '' );
+	$is_classic = 'classic' === ( $_GET['admin_screen'] ?? '' ) || wp_is_admin_app_off();
 	// WP_Screen applies the filter too, only to ask: before there is a current screen, or for a plugin in one of its hooks.
 	$is_question = ! get_current_screen() || count( $GLOBALS['wp_current_filter'] ) > 1;
 	if ( $replace || $is_classic || $is_question || ! wp_supports_react_server() || ! wp_use_post_form( $post ) ) {
@@ -229,7 +229,8 @@ function wp_admin_app_show_post_form( $replace, $post ) {
 		// The classic form follows, in the page that is already open.
 		return $replace;
 	}
-	echo $end; // phpcs:ignore WordPress.Security.EscapeOutput -- React escapes it.
+	// `common.js` moves the notices of plugins after this element, as on the classic screen.
+	echo '<div class="wrap"><hr class="wp-header-end"></div>', $end; // phpcs:ignore WordPress.Security.EscapeOutput -- React escapes it.
 	return true;
 }
 add_filter( 'replace_editor', 'wp_admin_app_show_post_form', 20, 2 );
@@ -499,7 +500,7 @@ function wp_admin_app_save_post_form( $post_type, $nonce, $id, $changes ) {
 /**
  * Says for a new post that nobody has chosen terms, like the classic screen does.
  *
- * Plugins set their default on the hooks of this, such as the default category of WooCommerce.
+ * Plugins set their default on the hooks of this, such as a default category.
  *
  * @access private
  *

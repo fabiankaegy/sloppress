@@ -33,10 +33,15 @@ body.has-admin-app #wpbody-content {
 	padding-bottom: 0;
 }
 
-/* The menu of the screen has these. */
+/* The menu of the screen has these. Scripts of plugins change the footer in its `style` attribute. */
 body.has-admin-app #screen-meta-links,
 body.has-admin-app #wpfooter {
-	display: none;
+	display: none !important;
+}
+
+/* As an `inline-block`, which some plugins make of it, it is a few pixels too tall for the window. */
+body.has-admin-app #wpwrap #wpbody {
+	display: block;
 }
 
 /*
@@ -444,6 +449,11 @@ body:has(.admin-app__panel-footer) .admin-app__snackbars {
 	margin: var(--wpds-dimension-gap-lg) 0 0;
 }
 
+#wp-admin-app-notices .wrap {
+	margin: 0;
+	padding: 0;
+}
+
 .admin-app__end:not(:empty) {
 	padding: 0 var(--wpds-dimension-padding-2xl) var(--wpds-dimension-padding-xl);
 }
@@ -514,7 +524,7 @@ body:has(.admin-app__panel-footer) .admin-app__snackbars {
 	margin-block-start: var(--wpds-dimension-gap-sm);
 }
 
-.admin-app :is(.notice, .updated, .error).is-dismissible {
+.admin-app :is(.notice, .updated, .error).is-dismissible:is(div) {
 	padding-inline-end: calc(2 * var(--wpds-dimension-padding-2xl));
 }
 

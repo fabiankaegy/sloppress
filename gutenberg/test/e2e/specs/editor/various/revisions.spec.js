@@ -527,11 +527,7 @@ test.describe( 'Post revisions with classic meta boxes', () => {
 		await requestUtils.deactivatePlugin( 'gutenberg-test-plugin-meta-box' );
 	} );
 
-	test( 'falls back to the classic revisions screen', async ( {
-		admin,
-		editor,
-		page,
-	} ) => {
+	test( 'open in the editor', async ( { admin, editor, page } ) => {
 		await admin.createNewPost();
 
 		await editor.canvas
@@ -556,32 +552,30 @@ test.describe( 'Post revisions with classic meta boxes', () => {
 		} );
 		await settingsSidebar.getByRole( 'tab', { name: 'Post' } ).click();
 
-		// With classic meta boxes the Revisions control is rendered as a
-		// link to the classic admin screen, not a button that opens the
-		// in-editor visual revisions mode.
-		const revisionsLink = settingsSidebar.getByRole( 'link', {
-			name: 'Open revisions screen: 2 revisions',
-		} );
-		await expect( revisionsLink ).toBeVisible();
-		await expect( revisionsLink ).toHaveAttribute(
-			'href',
-			/revision\.php\?revision=\d+/
-		);
-
-		// The inline DataViews revisions panel is hidden (its PanelBody
-		// toggle would be the only element with accessible name exactly
-		// "Revisions"; substring matches like the slug field aria-label
-		// are excluded with exact: true).
+		// Upstream links to the classic screen here. WordPress restores the
+		// boxes of plugins too, so the comparison is in the editor.
 		await expect(
-			settingsSidebar.getByRole( 'button', {
-				name: 'Revisions',
-				exact: true,
+			settingsSidebar.getByRole( 'link', {
+				name: 'Open revisions screen: 2 revisions',
 			} )
 		).toHaveCount( 0 );
+		await settingsSidebar
+			.getByRole( 'button', {
+				name: 'Open revisions screen: 2 revisions',
+			} )
+			.click();
+		await expect(
+			page.getByRole( 'button', { name: 'Restore' } )
+		).toBeVisible();
+		await expect(
+			page.getByRole( 'slider', { name: 'Revision' } )
+		).toBeVisible();
+		expect( new URL( page.url() ).pathname ).toContain( '/post.php' );
 	} );
 
-	test( 'redirects revision deep links to the classic screen', async ( {
+	test( 'open in the editor from a deep link', async ( {
 		admin,
+		editor,
 		page,
 		requestUtils,
 	} ) => {
@@ -595,14 +589,16 @@ test.describe( 'Post revisions with classic meta boxes', () => {
 				status: 'draft',
 			},
 		} );
-		await requestUtils.rest( {
-			method: 'POST',
-			path: `/wp/v2/posts/${ post.id }`,
-			data: {
-				content:
-					'<!-- wp:paragraph --><p>Updated content</p><!-- /wp:paragraph -->',
-			},
-		} );
+		// Creating the post makes no revision.
+		for ( const text of [ 'First update', 'Second update' ] ) {
+			await requestUtils.rest( {
+				method: 'POST',
+				path: `/wp/v2/posts/${ post.id }`,
+				data: {
+					content: `<!-- wp:paragraph --><p>${ text }</p><!-- /wp:paragraph -->`,
+				},
+			} );
+		}
 		const revisions = await requestUtils.rest( {
 			path: `/wp/v2/posts/${ post.id }/revisions`,
 		} );
@@ -613,8 +609,14 @@ test.describe( 'Post revisions with classic meta boxes', () => {
 			`post=${ post.id }&action=edit&revision=${ oldestRevisionId }`
 		);
 
+		await expect(
+			page.getByRole( 'button', { name: 'Restore' } )
+		).toBeVisible();
+		await expect(
+			editor.canvas.getByRole( 'document', { name: 'Block: Paragraph' } )
+		).toContainText( 'First' );
 		await expect( page ).toHaveURL(
-			new RegExp( `revision\\.php\\?revision=${ oldestRevisionId }` )
+			new RegExp( `post\\.php\\?.*revision=${ oldestRevisionId }` )
 		);
 	} );
 

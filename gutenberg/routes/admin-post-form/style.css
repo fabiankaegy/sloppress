@@ -12,8 +12,29 @@
 	margin: 0 auto var(--wpds-dimension-gap-xl);
 }
 
+/* The title needs some space next to the status of the post. */
+.admin-post-form__breadcrumbs {
+	flex-shrink: 1;
+	min-inline-size: 10rem;
+}
+
+/* On a phone, the buttons need two rows. */
+.admin-app__panel-footer:has(> .admin-post-form__buttons) {
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-sm);
+}
+
+@media (width < 480px) {
+	body:has(.admin-post-form__buttons) .admin-app__snackbars {
+		bottom: 136px;
+	}
+}
+
 .admin-post-form__buttons {
 	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	margin-inline-start: auto;
 	gap: var(--wpds-dimension-gap-sm);
 }
 
@@ -110,7 +131,7 @@
 	}
 }
 
-/* It is in the card with the title. WooCommerce makes a box out of the editor. */
+/* It is in the card with the title. A plugin can make a box out of the editor. */
 #poststuff [data-part="content"] {
 	.postbox {
 		border: 0;
@@ -144,4 +165,16 @@
 #poststuff [data-part="top"] {
 	max-width: 1080px;
 	margin: 0 auto var(--wpds-dimension-gap-xl);
+}
+
+/* A plugin can print only hidden inputs there. */
+#poststuff .admin-app__server-html[data-part="top"]:not(:has(> :not(input[type="hidden"], script, style, div:empty))) {
+	margin: 0;
+}
+
+/* They have the width of the form. */
+.admin-app__notices:has(~ .admin-post-form__content) :is(.notice, .updated, .error) {
+	box-sizing: border-box;
+	max-width: 1080px;
+	margin-inline: auto;
 }

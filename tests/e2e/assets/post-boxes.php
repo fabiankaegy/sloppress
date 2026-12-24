@@ -53,7 +53,7 @@ $print_loan_box = static function ( $post ) {
 	</div>
 	<button type="button" class="button" id="add-lender">Add lender</button>
 	<script>
-		// Like Advanced Custom Fields: it stops the form, asks the server, and clicks the button again.
+		// It stops the form, asks the server, and clicks the button again.
 		let isChecked = false;
 		jQuery( document ).on( 'submit', 'form#post', ( event ) => {
 			if ( isChecked || ! jQuery( '#room' ).val() ) {
@@ -100,7 +100,7 @@ $print_room_box = static function ( $post ) {
 		<p id="room-problem" style="display: none">There are only 99 rooms.</p>
 		<p><label for="plan">Floor plan</label> <input type="file" id="plan" name="plan"></p>
 		<p id="plan-name">%s</p>',
-		esc_attr( get_post_meta( $post->ID, '_room', true ) ),
+		esc_attr( get_post_meta( $post->ID, '_room', true ) ?: '' ), // phpcs:ignore Universal.Operators.DisallowShortTernary
 		esc_html( get_post_meta( $post->ID, '_plan', true ) )
 	);
 };

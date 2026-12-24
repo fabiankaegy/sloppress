@@ -4,7 +4,7 @@ import { store as blockEditorStore } from '@wordpress/block-editor';
 import { store as coreStore } from '@wordpress/core-data';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { useEvent } from '@wordpress/compose';
-import { useEffect, useRef } from '@wordpress/element';
+import { useEffect, useRef, useState } from '@wordpress/element';
 import { addFilter, removeFilter } from '@wordpress/hooks';
 import { __ } from '@wordpress/i18n';
 import { formInput } from '@wordpress/icons';
@@ -85,6 +85,11 @@ function FieldsAndCanvas( {
 	children: ReactNode;
 } ) {
 	const isActive = mode === 'fields';
+	// Many people never open the fields. The checks before a save do not need the form.
+	const [ hasForm, setHasForm ] = useState( isActive );
+	if ( isActive && ! hasForm ) {
+		setHasForm( true );
+	}
 	useTemplateInCanvas( isActive, setting.postType );
 	useEditingView();
 	const { postId, titlePlaceholder, isReadOnly } = useSelect( ( select ) => {
@@ -173,7 +178,7 @@ function FieldsAndCanvas( {
 				className="editor-fields-view__fields"
 				inert={ inertValue( ! isActive ) }
 			>
-				{ isReady && (
+				{ isReady && hasForm && (
 					<RecordForm { ...formProps } label={ __( 'Fields' ) } />
 				) }
 			</div>

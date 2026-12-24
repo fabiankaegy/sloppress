@@ -40,6 +40,8 @@ class Tests_Admin_WpAdminAppPostBoxes extends WP_UnitTestCase {
 				'supports'     => array( 'title', 'author', 'excerpt', 'comments', 'thumbnail', 'custom-fields', 'page-attributes' ),
 			)
 		);
+		// The routes of the post type.
+		$GLOBALS['wp_rest_server'] = null;
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
 		$this->book = self::factory()->post->create_and_get( array( 'post_type' => 'box_book' ) );
 		set_current_screen( 'box_book' );
@@ -51,10 +53,13 @@ class Tests_Admin_WpAdminAppPostBoxes extends WP_UnitTestCase {
 	public function tear_down() {
 		unregister_post_type( 'box_book' );
 		unset( $GLOBALS['wp_meta_boxes'], $GLOBALS['current_screen'] );
+		$GLOBALS['wp_rest_server']                            = null;
 		list( $GLOBALS['wp_scripts'], $GLOBALS['wp_styles'] ) = $this->assets;
 
+		$_GET     = array();
 		$_POST    = array();
 		$_REQUEST = array();
+		unset( $GLOBALS['hook_suffix'] );
 		parent::tear_down();
 	}
 
@@ -98,7 +103,7 @@ class Tests_Admin_WpAdminAppPostBoxes extends WP_UnitTestCase {
 	public function test_nothing_visible_means_no_boxes() {
 		$this->assertNull( $this->get_boxes(), 'The boxes of core are fields.' );
 
-		// Yoast SEO and WooCommerce print something like this for every post type.
+		// Many plugins print something like this for every post type.
 		add_action( 'post_submitbox_misc_actions', static fn() => print( '<div id="app"></div>' ) );
 		add_action( 'edit_form_after_title', static fn() => print( '<div><input type="hidden" name="a" value="1"></div>' ) );
 		$this->assertNull( $this->get_boxes() );
@@ -161,6 +166,53 @@ class Tests_Admin_WpAdminAppPostBoxes extends WP_UnitTestCase {
 		$boxes = $this->get_boxes();
 		$this->assertStringContainsString( 'Lender', $boxes['main'] );
 		$this->assertStringContainsString( '<div id="submitdiv" hidden="">', $boxes['side'], 'It is not a box, because the browser would store that it is hidden.' );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_saved_post_boxes
+	 */
+	public function test_boxes_after_a_save_are_the_ones_of_a_new_page() {
+		$_GET      = array( 'post' => (string) $this->book->ID );
+		$is_loaded = false;
+		add_action(
+			'admin_enqueue_scripts',
+			static function () use ( &$is_loaded ) {
+				$is_loaded = true;
+				echo 'Printed too early';
+			}
+		);
+		add_action(
+			'admin_notices',
+			static function () {
+				// What the plugin added to the URL after the save.
+				if ( isset( $_GET['stock_problem'] ) ) {
+					echo '<div class="notice"><p>' . esc_html( wp_unslash( $_GET['stock_problem'] ) );
+				}
+			}
+		);
+		add_action(
+			'add_meta_boxes_box_book',
+			static function ( $post ) use ( &$is_loaded ) {
+				add_meta_box(
+					'stock',
+					'Stock',
+					static function () use ( $post, &$is_loaded ) {
+						echo $is_loaded && $post->ID === $GLOBALS['post']->ID ? 'Seven' : 'Too early';
+					}
+				);
+			}
+		);
+		$nonce                  = wp_create_nonce( 'admin-app-posts-box_book' );
+		$GLOBALS['hook_suffix'] = 'post.php';
+		$url                    = admin_url( 'post.php?post=' . $this->book->ID . '&action=edit&stock_problem=It%27s+gone' );
+		$result                 = wp_admin_app_get_saved_post_boxes( 'box_book', $nonce, $this->book->ID, $url );
+		$this->assertStringContainsString( 'Seven', $result['boxes']['main'] );
+		$this->assertSame( '<div class="notice"><p>It\'s gone</p></div>', $result['notices'] );
+		$this->assertSame( $this->book->post_title, $result['saved']['item']['title'] );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+		$this->expectException( RuntimeException::class );
+		wp_admin_app_get_saved_post_boxes( 'box_book', $nonce, $this->book->ID, $url );
 	}
 
 	/**

@@ -33,9 +33,10 @@ export function PostFormScreen( { screen }: { screen: PostFormScreenData } ) {
 		...admin,
 		boxes,
 		onSaved( _, isFirstSave ) {
+			// A reload would create another post. The script of the classic screen also changes the address of a new
+			// post with each click on "Publish".
+			replaceAddress( data.editUrl );
 			if ( isFirstSave ) {
-				// A reload would create another post.
-				replaceAddress( data.editUrl );
 				document.title = document.title.replace(
 					data.labels.add,
 					data.labels.edit
@@ -52,7 +53,10 @@ export function PostFormScreen( { screen }: { screen: PostFormScreenData } ) {
 			admin={ admin }
 			header={ {
 				breadcrumbs: (
-					<Breadcrumb.Root aria-label={ __( 'Breadcrumbs' ) }>
+					<Breadcrumb.Root
+						className="admin-post-form__breadcrumbs"
+						aria-label={ __( 'Breadcrumbs' ) }
+					>
 						<Breadcrumb.LinkItem href={ listUrl }>
 							{ data.labels.name }
 						</Breadcrumb.LinkItem>
