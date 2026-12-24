@@ -3,6 +3,7 @@ import { useSelect } from '@wordpress/data';
 import { copy } from '@wordpress/icons';
 import { Stack } from '@wordpress/ui';
 import BlockIcon from '../block-icon';
+import { SettingsSearchSlot } from '../one-column-inspector';
 import { store as blockEditorStore } from '../../store';
 
 export default function MultiSelectionInspector() {
@@ -52,6 +53,7 @@ export default function MultiSelectionInspector() {
 					</div>
 				) }
 			</Stack>
+			<SettingsSearchSlot />
 		</Stack>
 	);
 }

@@ -6,6 +6,7 @@ import {
 	useBlockEditContext,
 	mayDisplayControlsKey,
 	mayDisplayParentControlsKey,
+	mayDisplaySharedStylesKey,
 	mayDisplayPatternEditingControlsKey,
 	blockEditingModeKey,
 	blockBindingsKey,
@@ -30,6 +31,7 @@ export { useBlockEditContext };
 export default function BlockEdit( {
 	mayDisplayControls,
 	mayDisplayParentControls,
+	mayDisplaySharedStyles,
 	mayDisplayPatternEditingControls,
 	blockEditingMode,
 	isPreviewMode,
@@ -76,6 +78,7 @@ export default function BlockEdit( {
 					// usage outside of the package (this context is exposed).
 					[ mayDisplayControlsKey ]: mayDisplayControls,
 					[ mayDisplayParentControlsKey ]: mayDisplayParentControls,
+					[ mayDisplaySharedStylesKey ]: mayDisplaySharedStyles,
 					[ mayDisplayPatternEditingControlsKey ]:
 						mayDisplayPatternEditingControls &&
 						blockEditingMode !== 'disabled',
@@ -95,6 +98,7 @@ export default function BlockEdit( {
 					__unstableLayoutClassNames,
 					mayDisplayControls,
 					mayDisplayParentControls,
+					mayDisplaySharedStyles,
 					mayDisplayPatternEditingControls,
 					blockEditingMode,
 					bindings,

@@ -258,6 +258,26 @@ Upstream makes every pattern content-only on its own, with an "Edit pattern" but
 
 **Tests:** `tests/e2e/specs/simple-block-toolbar.test.js` with the example plugin `tests/e2e/assets/toolbar-controls.php`, `tests/e2e/specs/simple-block-toolbar-controls.test.js`, which compares both toolbars for every core block, and the unit tests in `menu-entries` and `simple-block-toolbar`.
 
+### All settings of a block in one column
+
+**Intent:** Upstream puts the settings of a block into up to four tabs, with icons, and hides many of them in the menus of panels. People have to guess where something is. Here everything is below each other, always in the same order: what the block says, how it behaves, how it looks, and the rest. After ideas by designers of WordPress, such as James Koster and Joen Asmussen. It is a prototype: the preference "Block settings in one column" turns it on for a person, and `oneColumnInspector` in `block_editor_settings_all` for a site. It is off by default, and the inspector of upstream is the same as before.
+
+- **Every panel is a section** that opens and closes. The ones that people use for a block are open, which are those that show a control by default. A closed one is a line with its values and colors. What someone opens or closes is remembered for each type of block, in the preference `inspectorSections`.
+- **"11 more settings" instead of a menu.** It shows the optional controls of a `ToolsPanel`. A section without any default shows all it has.
+- **Where a value comes from:** A dot next to a control means that the value is set on this block. It lists the values of the block, of Styles, and of the theme, and a reset goes back to the next one. A ring, which only shows up with the pointer or the focus, does the same for values that come from somewhere else. The dots are in the space next to the controls, so nothing moves.
+- **Several blocks:** Blocks of different types show the styles that all of them have. "Mixed" stands for a control when their values are different, because it could only show one of them. Its menu has these values, to use one for all.
+- **The search** is the one of the block toolbar. It finds all settings, also in closed sections.
+- **Less than before:** The description of the block is gone, and so are the buttons for the level and the variation, because the toolbar has them.
+- In Write mode, the styles of a pattern are closed.
+
+**How it works:** Blocks and plugins do not have to know about it. `ExtendPanelContext`, which adds the controls of plugins to panels, gets every `ToolsPanel` and `PanelBody` in the inspector, and turns them into sections. `PanelSectionContext` in `components/src/tools-panel/` replaces their header, and is around each control. A closed section does not render its controls, so one column is not slower than tabs. While someone searches, closed `PanelBody` elements render, and the search reads the names of their controls from the page. `style-values.ts` connects the labels of controls to their place in the styles. A control that is not in it works, but has no origin and no "Mixed".
+
+**When syncing:** When upstream adds a control to a panel in `global-styles/`, add it to `style-values.ts`. When it adds a group to `inspector-controls/groups.ts`, add its slot to `one-column-inspector/index.tsx`: `one-column-inspector-controls.test.js` fails without it. If upstream removes the tabs, compare both, and keep what theirs does not have.
+
+**Files:** in `gutenberg/packages/`: `block-editor/src/components/one-column-inspector/`, one branch in `block-inspector/index.tsx`, `slot.tsx`, `block-support-slot-container.tsx`, `block-support-tools-panel.tsx`, `extensible-panel.tsx` and `fill.tsx` in `inspector-controls/`, `mayDisplaySharedStylesKey` in `block-edit/context.ts`, `components/src/tools-panel/` and `components/src/panel/body.tsx`. The styles of the site and the theme are in the setting `globalStylesOriginsKey`, from `editor/src/components/provider/use-block-editor-settings.ts`.
+
+**Tests:** `tests/e2e/specs/one-column-inspector.test.js`, `tests/e2e/specs/one-column-inspector-controls.test.js`, which compares it with the tabs for every core block, and the unit tests in `one-column-inspector`.
+
 ### Bits
 
 A live value inside a sentence: "Written by Ana on March 3". Upstream now calls this idea Shortblocks, in [gutenberg 73929](https://github.com/WordPress/gutenberg/issues/73929).

@@ -23,11 +23,13 @@ import {
 } from './validated-form-controls';
 import ContentEditableControl from './content-editable-control';
 import { ExtendPanelContext } from './panel/context';
+import { PanelSectionContext } from './tools-panel/section-context';
 
 export const privateApis = {};
 lock( privateApis, {
 	ContentEditableControl,
 	ExtendPanelContext,
+	PanelSectionContext,
 	__experimentalPopoverLegacyPositionToPlacement,
 	ComponentsContext,
 	Tabs,

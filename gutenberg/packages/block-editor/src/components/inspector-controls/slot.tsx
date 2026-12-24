@@ -1,5 +1,5 @@
 import { __experimentalUseSlotFills as useSlotFills } from '@wordpress/components';
-import { forwardRef } from '@wordpress/element';
+import { forwardRef, useContext, useMemo } from '@wordpress/element';
 import warning from '@wordpress/warning';
 import type {
 	ForwardedRef,
@@ -8,8 +8,9 @@ import type {
 } from 'react';
 import BlockSupportToolsPanel from './block-support-tools-panel';
 import BlockSupportSlotContainer from './block-support-slot-container';
+import { InspectorColumnContext } from '../one-column-inspector/context';
 import groups from './groups';
-import type { InspectorControlsSlotProps } from './types';
+import type { ForwardedContext, InspectorControlsSlotProps } from './types';
 
 function InspectorControlsSlot(
 	{
@@ -20,6 +21,26 @@ function InspectorControlsSlot(
 	}: InspectorControlsSlotProps,
 	ref: ForwardedRef< unknown >
 ) {
+	const column = useContext( InspectorColumnContext );
+	// The controls of blocks are in another part of the React tree.
+	const columnFillProps = useMemo(
+		() =>
+			column
+				? {
+						...fillProps,
+						forwardedContext: [
+							...( ( fillProps?.forwardedContext as
+								ForwardedContext | undefined ) ?? [] ),
+							[
+								InspectorColumnContext.Provider,
+								{ value: column },
+							],
+						] as ForwardedContext,
+					}
+				: fillProps,
+		[ column, fillProps ]
+	);
+
 	const slotFill = groups[ group ];
 	const fills = useSlotFills( slotFill?.name );
 
@@ -39,7 +60,7 @@ function InspectorControlsSlot(
 			<BlockSupportToolsPanel group={ group } label={ label }>
 				<BlockSupportSlotContainer
 					{ ...props }
-					fillProps={ fillProps }
+					fillProps={ columnFillProps }
 					Slot={ Slot }
 				/>
 			</BlockSupportToolsPanel>
@@ -50,7 +71,7 @@ function InspectorControlsSlot(
 		<Slot
 			{ ...props }
 			ref={ ref }
-			fillProps={ fillProps }
+			fillProps={ columnFillProps }
 			bubblesVirtually
 		/>
 	);

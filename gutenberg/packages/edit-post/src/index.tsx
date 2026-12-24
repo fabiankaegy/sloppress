@@ -70,6 +70,7 @@ export function initializeEditor(
 		showIconLabels: false,
 		// A site can turn it on for everyone who has not chosen.
 		simpleBlockToolbar: !! settings.simpleBlockToolbar,
+		oneColumnInspector: !! settings.oneColumnInspector,
 		showListViewByDefault: false,
 		enableChoosePatternModal: true,
 		isPublishSidebarEnabled: true,

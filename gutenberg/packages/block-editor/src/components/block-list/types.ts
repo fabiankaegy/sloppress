@@ -56,6 +56,7 @@ export interface PrivateBlockContextValue {
 	isEditingContentOnlySection?: boolean;
 	mayDisplayControls?: boolean;
 	mayDisplayParentControls?: boolean;
+	mayDisplaySharedStyles?: boolean;
 	/**
 	 * The client ID of the first block of a type that can only be used once,
 	 * or `false` for a valid block.

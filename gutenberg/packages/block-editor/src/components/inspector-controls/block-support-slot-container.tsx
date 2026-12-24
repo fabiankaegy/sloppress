@@ -1,5 +1,6 @@
 import { __experimentalToolsPanelContext as ToolsPanelContext } from '@wordpress/components';
 import { useContext, useMemo } from '@wordpress/element';
+import { PanelSectionContext } from '../one-column-inspector/menu';
 import type { BlockSupportSlotContainerProps } from './types';
 
 export default function BlockSupportSlotContainer( {
@@ -9,15 +10,17 @@ export default function BlockSupportSlotContainer( {
 }: BlockSupportSlotContainerProps ) {
 	// Add the toolspanel context provider and value to existing fill props
 	const toolsPanelContext = useContext( ToolsPanelContext );
+	const section = useContext( PanelSectionContext );
 	const computedFillProps = useMemo(
 		() => ( {
 			...( fillProps ?? {} ),
 			forwardedContext: [
 				...( fillProps?.forwardedContext ?? [] ),
 				[ ToolsPanelContext.Provider, { value: toolsPanelContext } ],
+				[ PanelSectionContext.Provider, { value: section } ],
 			],
 		} ),
-		[ toolsPanelContext, fillProps ]
+		[ toolsPanelContext, section, fillProps ]
 	);
 
 	return (

@@ -1288,6 +1288,7 @@ function BlockStyleControls( {
 
 export default {
 	edit: BlockStyleControls,
+	hasSharedStyles: true,
 	hasSupport: hasStyleSupport,
 	addSaveProps,
 	attributeKeys: [ 'style' ],

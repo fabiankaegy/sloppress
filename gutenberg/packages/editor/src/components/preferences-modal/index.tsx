@@ -281,6 +281,14 @@ function PreferencesModalContents( {
 							/>
 							<PreferenceToggleControl
 								scope="core"
+								featureName="oneColumnInspector"
+								label={ __( 'Block settings in one column' ) }
+								help={ __(
+									'Show all settings of a block below each other instead of in tabs, with a search, and where each style comes from.'
+								) }
+							/>
+							<PreferenceToggleControl
+								scope="core"
 								featureName="distractionFree"
 								onToggle={ () => {
 									setPreference(

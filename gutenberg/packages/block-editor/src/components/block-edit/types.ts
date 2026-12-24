@@ -7,6 +7,7 @@ import type { BlockAttributes, InitialPosition } from '../../store/types';
 import type {
 	mayDisplayControlsKey,
 	mayDisplayParentControlsKey,
+	mayDisplaySharedStylesKey,
 	mayDisplayPatternEditingControlsKey,
 	blockEditingModeKey,
 	blockBindingsKey,
@@ -23,6 +24,7 @@ export interface BlockEditContextValue {
 	__unstableLayoutClassNames?: string;
 	[ mayDisplayControlsKey ]?: boolean;
 	[ mayDisplayParentControlsKey ]?: boolean;
+	[ mayDisplaySharedStylesKey ]?: boolean;
 	[ mayDisplayPatternEditingControlsKey ]?: boolean;
 	[ blockEditingModeKey ]?: BlockEditingMode;
 	[ blockBindingsKey ]?: Record< string, unknown > | null;
@@ -62,6 +64,7 @@ export interface BlockEditPublicProps extends Partial<
 export interface BlockEditProps extends BlockEditPublicProps {
 	mayDisplayControls?: boolean;
 	mayDisplayParentControls?: boolean;
+	mayDisplaySharedStyles?: boolean;
 	mayDisplayPatternEditingControls?: boolean;
 	blockEditingMode?: BlockEditingMode;
 	isPreviewMode?: boolean;
