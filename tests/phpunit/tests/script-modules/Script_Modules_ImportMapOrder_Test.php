@@ -184,6 +184,24 @@ class Script_Modules_ImportMapOrder_Test extends WP_UnitTestCase {
 		$this->assertSame( array( 'importmap', array( 'dependency' ) ), $this->get_modules( $html )[0] );
 	}
 
+	public function test_the_import_map_of_a_plugin_is_in_the_first_one() {
+		$html = $this->get_page(
+			static function () {
+				wp_script_modules()->hold_page_for_import_map();
+				echo '<script type="importmap">{"imports":{"vue":"/vue.js","dependency":"/theirs.js"},"scopes":{"/a/":{"b":"/b.js"}}}</script>';
+				wp_enqueue_script_module( 'late', '/late.js', array( 'dependency', 'other' ) );
+				wp_script_modules()->print_import_map();
+			}
+		);
+
+		$processor = new WP_HTML_Tag_Processor( $html );
+		$processor->next_tag( 'SCRIPT' );
+		$import_map = json_decode( $processor->get_modifiable_text(), true );
+		$this->assertSame( array( 'dependency', 'other', 'vue' ), array_keys( $import_map['imports'] ) );
+		$this->assertSame( '/theirs.js', $import_map['imports']['dependency'] );
+		$this->assertSame( array( '/a/' => array( 'b' => '/b.js' ) ), $import_map['scopes'] );
+	}
+
 	public function test_a_page_that_is_thrown_away_has_a_normal_import_map() {
 		$html = $this->get_page(
 			static function () {
