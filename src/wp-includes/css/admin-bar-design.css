@@ -232,11 +232,6 @@ body {
 		font-size: var(--wpds-typography-font-size-md);
 		line-height: 24px;
 
-		/* An iPad is wide enough for this rule and still zooms on focus under 16px. */
-		@media (pointer: coarse) {
-			font-size: 16px;
-		}
-
 		/* A theme's input sizing (a 44px min-height, say) reaches this field too. */
 		min-block-size: 0;
 		padding-inline: var(--wpds-dimension-padding-2xl) var(--wpds-dimension-padding-sm);
@@ -613,6 +608,14 @@ body {
 		box-shadow: none;
 		outline: var(--wpds-border-width-focus) solid var(--wp-admin-chrome-accent);
 		outline-offset: calc(var(--wpds-border-width-focus) * -1);
+	}
+}
+
+/* An iPad is wide enough for the rules above and still zooms on focus under 16px. */
+@media screen and (min-width: 783px) and (pointer: coarse) {
+
+	#wpadminbar > #wp-toolbar > #wp-admin-bar-top-secondary > #wp-admin-bar-search #adminbarsearch input.adminbar-input {
+		font-size: 16px;
 	}
 }
 
