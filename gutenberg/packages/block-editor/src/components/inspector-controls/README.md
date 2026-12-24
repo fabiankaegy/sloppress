@@ -189,7 +189,7 @@ import { __ } from '@wordpress/i18n';
 
 registerInspectorControl( 'my-plugin/sponsored', {
 	blockTypes: [ 'core/button' ],
-	panel: 'settings',
+	panel: 'advanced',
 	label: __( 'Sponsored' ),
 	attributes: { isSponsored: { type: 'boolean', default: false } },
 	edit: ( { attributes, setAttributes } ) => (
