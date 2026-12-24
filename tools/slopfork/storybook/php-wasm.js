@@ -40,6 +40,12 @@ async function start( config ) {
 				body: body && new Uint8Array( Buffer.from( body ) ),
 				env: { WP_STORYBOOK: JSON.stringify( config ) },
 				$_SERVER: { REQUEST_URI: url, HTTP_HOST: headers.host ?? 'localhost', REMOTE_ADDR: '127.0.0.1' },
+			} ).catch( ( error ) => {
+				// PHP has stopped with an error, and its answer says which one.
+				if ( ! error.response ) {
+					throw error;
+				}
+				return error.response;
 			} );
 			if ( errors ) {
 				process.stderr.write( errors );
