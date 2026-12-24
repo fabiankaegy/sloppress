@@ -108,6 +108,8 @@ final class WP_Block_Markup {
 		// Written by the build.
 		require_once ABSPATH . WPINC . '/blocks/save.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-type-details.php';
+		require_once ABSPATH . WPINC . '/class-wp-block-design-tokens.php';
+		require_once ABSPATH . WPINC . '/class-wp-block-pattern-content.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-creator.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-tree.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-validator.php';

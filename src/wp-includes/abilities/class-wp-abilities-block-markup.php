@@ -44,7 +44,7 @@ final class WP_Abilities_Block_Markup {
 			'core/block-markup-create',
 			array(
 				'label'               => __( 'Create Block Markup' ),
-				'description'         => __( 'Turns a list of blocks into valid block markup, which can be used as the content of a post. Use this instead of writing block markup by hand. Attributes hold the text of a block too, such as `content` for core/paragraph, core/heading, and core/list-item, `text` for core/button, and `url` and `alt` for core/image. Containers such as core/group, core/columns, core/buttons, core/list, and core/quote take `innerBlocks`. Returns an error that names each problem when a block or attribute does not exist. Does not save anything.' ),
+				'description'         => __( 'Turns a list of blocks into valid block markup, which can be used as the content of a post. Use this instead of writing block markup by hand. Attributes hold the text of a block too, such as `content` for core/paragraph, core/heading, and core/list-item, `text` for core/button, and `url` and `alt` for core/image. Containers such as core/group, core/columns, core/buttons, core/list, and core/quote take `innerBlocks`. `core/block-types-query` lists the blocks and their attributes, and `core/design-tokens-get` the colors and sizes to use. Returns an error that names each problem when a block or attribute does not exist. Does not save anything.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',

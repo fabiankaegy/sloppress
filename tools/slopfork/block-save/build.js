@@ -183,6 +183,20 @@ blockFiles.forEach( ( block ) => {
 	} );
 } );
 
+/**
+ * Finds the paths in the `style` attribute, and the block support that each one needs.
+ *
+ * @return {Array<[string, string[], boolean]>} Path, path of the support, and whether it is on unless a block turns it off.
+ */
+function getStyleProperties() {
+	const source = fs.readFileSync( path.join( packagesDir, 'blocks/src/api/constants.ts' ), 'utf8' );
+	const constants = {};
+	new Function( 'exports', ts.transpile( source, { module: ts.ModuleKind.CommonJS } ) )( constants );
+	return Object.entries( constants.__EXPERIMENTAL_STYLE_PROPERTY )
+		.filter( ( [ name ] ) => ! name.startsWith( '--' ) )
+		.map( ( [ , { value, support, requiresOptOut } ] ) => [ value.join( '.' ), support, !! requiresOptOut ] );
+}
+
 const list = ( names ) => names.map( ( name ) => ( name ? `'${ name }'` : 'null' ) ).join( ', ' );
 const tabs = ( code ) => code.replace( /^(?=.)/gm, '\t' );
 const members = [
@@ -194,6 +208,11 @@ const members = [
 		Object.entries( deprecated )
 			.filter( ( [ , versions ] ) => versions.length )
 			.map( ( [ name, versions ] ) => `\t'${ name }' => array( ${ list( versions ) } ),\n` )
+			.join( '' ) +
+		');',
+	'const STYLE_PROPERTIES = array(\n' +
+		getStyleProperties()
+			.map( ( [ style, support, optOut ] ) => `\t'${ style }' => array( array( ${ list( support ) } ), ${ optOut } ),\n` )
 			.join( '' ) +
 		');',
 	`protected static function add_filters() {\n${ tabs( filters ) }}`,
