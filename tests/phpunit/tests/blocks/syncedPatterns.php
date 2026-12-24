@@ -308,4 +308,141 @@ class Tests_Blocks_SyncedPatterns extends WP_UnitTestCase {
 
 		$this->assertSame( 'Changed', wp_get_synced_pattern( self::HERO )->post_content );
 	}
+
+	private function change_file( $content ) {
+		$pattern            = WP_Block_Patterns_Registry::get_instance()->get_registered( self::HERO );
+		$pattern['content'] = $content;
+		unset( $pattern['filePath'] );
+		unregister_block_pattern( self::HERO );
+		register_block_pattern( self::HERO, $pattern );
+	}
+
+	private function get_update() {
+		return $this->request( 'GET', self::HERO, array( 'context' => 'edit' ) )->get_data()['update'];
+	}
+
+	public function test_change_of_the_file_is_an_update_of_the_copy() {
+		wp_set_current_user( self::$editor_id );
+
+		$this->change_file( 'Version one' );
+		$this->assertNull( $this->get_update(), 'Without changes on the site, the file is the source.' );
+
+		$this->request( 'PUT', self::HERO, array( 'content' => 'Changed here' ) );
+		$this->assertNull( $this->get_update(), 'The file is the same as before.' );
+
+		$this->change_file( 'Version two' );
+		$update = $this->get_update();
+		$this->assertSame( 'Version one', $update['previous'] );
+		$this->assertSame( 'Version two', $update['content'] );
+		$this->assertSame( 'Changed here', wp_get_synced_pattern( self::HERO )->post_content, 'An update should not change anything on its own.' );
+		$this->assertArrayNotHasKey( 'update', $this->request( 'GET' )->get_data() );
+
+		add_filter( 'should_load_remote_block_patterns', '__return_false' );
+		$patterns = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/block-patterns/patterns' ) )->get_data();
+		$this->assertSame( array( self::HERO ), array_values( wp_list_pluck( wp_list_filter( $patterns, array( 'has_update' => true ) ), 'name' ) ) );
+
+		// Other changes do not decide about the update.
+		$this->request( 'PUT', self::HERO, array( 'title' => 'New title' ) );
+		$this->assertSame( $update, $this->get_update() );
+
+		$response = $this->request( 'PUT', self::HERO, array( 'update_version' => $update['version'] ) );
+		$this->assertNull( $response->get_data()['update'] );
+		$this->assertNull( $this->get_update() );
+		$this->assertSame( 'Changed here', wp_get_synced_pattern( self::HERO )->post_content );
+	}
+
+	public function test_update_that_changed_again_is_not_taken() {
+		wp_set_current_user( self::$editor_id );
+		$this->request( 'PUT', self::HERO, array( 'content' => 'Changed here' ) );
+		$this->change_file( 'Version two' );
+		$version = $this->get_update()['version'];
+		$this->change_file( 'Version three' );
+
+		$response = $this->request(
+			'PUT',
+			self::HERO,
+			array(
+				'content'        => 'With version two',
+				'update_version' => $version,
+			)
+		);
+
+		$this->assertSame( 409, $response->get_status() );
+		$this->assertSame( 'Changed here', wp_get_synced_pattern( self::HERO )->post_content );
+		$this->assertNotNull( $this->get_update() );
+	}
+
+	public function test_file_in_another_language_is_not_an_update() {
+		wp_set_current_user( self::$editor_id );
+		$this->change_file( 'Hello' );
+		$this->request( 'PUT', self::HERO, array( 'content' => 'Changed here' ) );
+
+		$get_german = static function () {
+			return 'de_DE';
+		};
+		add_filter( 'determine_locale', $get_german );
+		$this->change_file( 'Hallo' );
+		$this->assertNull( $this->get_update() );
+	}
+
+	public function test_restoring_a_revision_offers_the_update_again() {
+		wp_set_current_user( self::$editor_id );
+		$this->change_file( 'Version one' );
+		$this->request( 'PUT', self::HERO, array( 'content' => 'Changed here' ) );
+		$this->change_file( 'Version two' );
+		$this->request(
+			'PUT',
+			self::HERO,
+			array(
+				'content'        => 'Changed here with version two',
+				'update_version' => $this->get_update()['version'],
+			)
+		);
+		$this->assertNull( $this->get_update() );
+
+		$copy      = wp_get_synced_pattern_copy( self::HERO );
+		$revisions = wp_get_post_revisions( $copy->ID, array( 'order' => 'ASC' ) );
+		$before    = array_values( wp_list_filter( $revisions, array( 'post_content' => 'Changed here' ) ) )[0];
+		wp_restore_post_revision( $before );
+
+		$this->assertSame( 'Version one', $this->get_update()['previous'] );
+	}
+
+	public function test_reset_can_be_undone() {
+		wp_set_current_user( self::$editor_id );
+		$this->change_file( 'Version one' );
+		$this->request( 'PUT', self::HERO, array( 'content' => 'Changed here' ) );
+		$copy_id = wp_get_synced_pattern_copy( self::HERO )->ID;
+		$this->request( 'PUT', self::HERO, array( 'source' => 'theme' ) );
+		$this->assertSame( 0, wp_get_synced_pattern( self::HERO )->ID );
+
+		$data = $this->request( 'PUT', self::HERO, array( 'source' => 'custom' ) )->get_data();
+		$this->assertSame( 'custom', $data['source'] );
+		$this->assertSame( $copy_id, $data['wp_id'] );
+		$this->assertSame( 'Changed here', wp_get_synced_pattern( self::HERO )->post_content );
+
+		$this->change_file( 'Version two' );
+		$this->assertNotNull( $this->get_update(), 'The copy should still know what its changes are based on.' );
+	}
+
+	public function test_reset_without_a_trash_cannot_be_undone() {
+		wp_set_current_user( self::$editor_id );
+
+		$this->assertSame( 404, $this->request( 'PUT', self::HERO, array( 'source' => 'custom' ) )->get_status() );
+		$this->assertSame( 0, $this->count_wp_blocks() );
+	}
+
+	public function test_restoring_old_changes_keeps_the_new_ones() {
+		wp_set_current_user( self::$editor_id );
+		$this->request( 'PUT', self::HERO, array( 'content' => 'Old changes' ) );
+		$old_id = wp_get_synced_pattern_copy( self::HERO )->ID;
+		$this->request( 'PUT', self::HERO, array( 'source' => 'theme' ) );
+		$this->request( 'PUT', self::HERO, array( 'content' => 'New changes' ) );
+
+		wp_untrash_post( $old_id );
+
+		$this->assertSame( 'New changes', wp_get_synced_pattern( self::HERO )->post_content );
+		$list = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/blocks' ) )->get_data();
+		$this->assertSame( array( $old_id ), wp_list_pluck( $list, 'id' ), 'The old changes should be listed as a pattern.' );
+	}
 }

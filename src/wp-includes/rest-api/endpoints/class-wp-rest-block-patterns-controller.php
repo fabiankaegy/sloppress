@@ -113,7 +113,19 @@ class WP_REST_Block_Patterns_Controller extends WP_REST_Controller {
 
 		$response = array();
 		$patterns = WP_Block_Patterns_Registry::get_instance()->get_all_registered();
+
+		$has_update = array();
+		foreach ( _wp_get_synced_pattern_copies() as $copy ) {
+			$slug = get_post_meta( $copy->ID, '_wp_pattern_slug', true );
+			if ( ! get_post_meta( $copy->ID, '_wp_pattern_is_stand_in', true ) && wp_get_synced_pattern_update( $copy ) ) {
+				$has_update[ $slug ] = true;
+			}
+		}
+
 		foreach ( $patterns as $pattern ) {
+			if ( isset( $has_update[ $pattern['name'] ] ) ) {
+				$pattern['has_update'] = true;
+			}
 			$migrated_pattern = $this->migrate_pattern_categories( $pattern );
 			$prepared_pattern = $this->prepare_item_for_response( $migrated_pattern, $request );
 			$response[]       = $this->prepare_response_for_collection( $prepared_pattern );
@@ -189,6 +201,7 @@ class WP_REST_Block_Patterns_Controller extends WP_REST_Controller {
 			'templateTypes' => 'template_types',
 			'source'        => 'source',
 			'synced'        => 'synced',
+			'has_update'    => 'has_update',
 		);
 		$data   = array();
 		foreach ( $keys as $item_key => $rest_key ) {
@@ -303,6 +316,12 @@ class WP_REST_Block_Patterns_Controller extends WP_REST_Controller {
 				),
 				'synced'         => array(
 					'description' => __( 'Whether the content is an instance that follows the registered pattern.' ),
+					'type'        => 'boolean',
+					'readonly'    => true,
+					'context'     => array( 'view', 'edit', 'embed' ),
+				),
+				'has_update'     => array(
+					'description' => __( 'Whether a synced pattern that was changed on this site has a new version.' ),
 					'type'        => 'boolean',
 					'readonly'    => true,
 					'context'     => array( 'view', 'edit', 'embed' ),

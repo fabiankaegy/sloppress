@@ -11,6 +11,7 @@
  *
  * It works like templates do: the response comes from the file until the first
  * change is saved, and updating with `source` set to `theme` goes back to the file.
+ * The changes are then in the trash, and setting `source` to `custom` restores them.
  *
  * @see WP_REST_Blocks_Controller
  * @see WP_REST_Templates_Controller
@@ -71,7 +72,19 @@ class WP_REST_Synced_Patterns_Controller extends WP_REST_Blocks_Controller {
 					'methods'             => WP_REST_Server::EDITABLE,
 					'callback'            => array( $this, 'update_item' ),
 					'permission_callback' => array( $this, 'update_item_permissions_check' ),
-					'args'                => $this->get_endpoint_args_for_item_schema( WP_REST_Server::EDITABLE ),
+					'args'                => array_merge(
+						$this->get_endpoint_args_for_item_schema( WP_REST_Server::EDITABLE ),
+						array(
+							'source'         => array(
+								'description' => __( 'Set to `theme` to go back to the file, or to `custom` to restore the changes that this removed.' ),
+								'type'        => 'string',
+							),
+							'update_version' => array(
+								'description' => __( 'The version of `update`, once someone decided what to take from it.' ),
+								'type'        => 'string',
+							),
+						)
+					),
 				),
 				'schema' => array( $this, 'get_public_item_schema' ),
 			)
@@ -158,11 +171,29 @@ class WP_REST_Synced_Patterns_Controller extends WP_REST_Blocks_Controller {
 		}
 
 		if ( 'theme' === $request['source'] && WP_Block_Patterns_Registry::get_instance()->is_registered( $slug ) ) {
-			if ( $post->ID && ! wp_delete_post( $post->ID, true ) ) {
+			if ( $post->ID && ! wp_trash_post( $post->ID ) ) {
 				return new WP_Error( 'rest_cannot_delete', __( 'The pattern cannot be reset.' ), array( 'status' => 500 ) );
 			}
 			$request->set_param( 'context', 'edit' );
 			return $this->prepare_item_for_response( wp_get_synced_pattern( $slug ), $request );
+		}
+
+		if ( 'custom' === $request['source'] && ! $post->ID ) {
+			$trashed = wp_get_synced_pattern_copy( $slug, 'trash' );
+			if ( $trashed && wp_untrash_post( $trashed->ID ) ) {
+				$post = $this->get_pattern( $slug );
+			} elseif ( ! isset( $request['content'] ) ) {
+				return new WP_Error( 'rest_no_changes', __( 'The changes to this pattern are no longer in the trash.' ), array( 'status' => 404 ) );
+			}
+		}
+
+		if ( isset( $request['update_version'] ) ) {
+			$update = wp_get_synced_pattern_update( $post->ID ? $post : null );
+			if ( ! $update ) {
+				unset( $request['update_version'] );
+			} elseif ( $update['version'] !== $request['update_version'] ) {
+				return new WP_Error( 'rest_pattern_update_changed', __( 'The original of this pattern changed again. Reload the editor to review the latest version.' ), array( 'status' => 409 ) );
+			}
 		}
 
 		$is_new  = ! $post->ID;
@@ -181,6 +212,25 @@ class WP_REST_Synced_Patterns_Controller extends WP_REST_Blocks_Controller {
 		}
 
 		return $response;
+	}
+
+	/**
+	 * Prepares the changes to a copy.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return stdClass|WP_Error Post object, or WP_Error object on failure.
+	 */
+	protected function prepare_item_for_database( $request ) {
+		$prepared = parent::prepare_item_for_database( $request );
+
+		if ( ! is_wp_error( $prepared ) && isset( $request['update_version'] ) ) {
+			// Saved together with the content, so that the revision has both.
+			$prepared->meta_input = array(
+				'_wp_pattern_base' => wp_get_synced_pattern_file( get_post_meta( $prepared->ID, '_wp_pattern_slug', true ) ),
+			);
+		}
+
+		return $prepared;
 	}
 
 	/**
@@ -240,6 +290,9 @@ class WP_REST_Synced_Patterns_Controller extends WP_REST_Blocks_Controller {
 			'source'         => $item->ID ? 'custom' : 'theme',
 			'has_theme_file' => WP_Block_Patterns_Registry::get_instance()->is_registered( $slug ),
 		);
+		if ( 'edit' === $request['context'] ) {
+			$fields['update'] = $item->ID ? wp_get_synced_pattern_update( $item ) : null;
+		}
 		foreach ( $fields as $field => $value ) {
 			if ( rest_is_field_included( $field, $this->get_fields_for_response( $request ) ) ) {
 				$data[ $field ] = $value;
@@ -293,6 +346,27 @@ class WP_REST_Synced_Patterns_Controller extends WP_REST_Blocks_Controller {
 			'type'        => 'boolean',
 			'context'     => array( 'view', 'edit', 'embed' ),
 			'readonly'    => true,
+		);
+
+		$schema['properties']['update'] = array(
+			'description' => __( 'How the file changed since the site made its own changes, or null.' ),
+			'type'        => array( 'object', 'null' ),
+			'context'     => array( 'edit' ),
+			'readonly'    => true,
+			'properties'  => array(
+				'version'  => array(
+					'description' => __( 'Identifies the update.' ),
+					'type'        => 'string',
+				),
+				'previous' => array(
+					'description' => __( 'What the file had before.' ),
+					'type'        => 'string',
+				),
+				'content'  => array(
+					'description' => __( 'What the file has now.' ),
+					'type'        => 'string',
+				),
+			),
 		);
 
 		$this->schema = $schema;
