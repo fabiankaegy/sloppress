@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
 	createNotice,
 	createSuccessNotice,
@@ -265,6 +265,42 @@ describe( 'actions', () => {
 				noticeType: 'snackbar',
 				context: DEFAULT_CONTEXT,
 			} );
+		} );
+	} );
+
+	describe( 'persistent notices', () => {
+		const saveEntityRecord = vi.fn();
+		const deleteEntityRecord = vi.fn();
+		const registry = {
+			dispatch: () => ( { saveEntityRecord, deleteEntityRecord } ),
+		};
+
+		it( 'are records of the site', () => {
+			createNotice( 'warning', 'The shop needs a key', {
+				type: 'persistent',
+				id: 'my-plugin/key',
+				actions: [ { label: 'Add the key', url: '/key' } ],
+			} )( { registry } );
+			expect( saveEntityRecord ).toHaveBeenCalledWith(
+				'root',
+				'notice',
+				expect.objectContaining( {
+					id: 'my-plugin/key',
+					status: 'warning',
+					content: 'The shop needs a key',
+					actions: [ { label: 'Add the key', url: '/key' } ],
+				} ),
+				{ throwOnError: true }
+			);
+
+			removeNotice( 'my-plugin/key', 'persistent' )( { registry } );
+			expect( deleteEntityRecord ).toHaveBeenCalledWith(
+				'root',
+				'notice',
+				'my-plugin/key',
+				undefined,
+				{ throwOnError: true }
+			);
 		} );
 	} );
 } );

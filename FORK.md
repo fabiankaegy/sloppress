@@ -830,11 +830,16 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 - **Only what this screen prints** is in the tray. Notices from other screens would have old nonces.
 - The filter `admin_notice_place` moves a notice. The filter `admin_notifications` turns the tray off. Without the app, there is none.
 
+**Notices that stay:** `wp_create_notice()` creates one for everyone with a capability, or for one user, until `wp_remove_notice()`. The same ID updates it. In JavaScript, it is `createNotice()` with the type `persistent`, which saves the entity `root/notice`. There are no levels, channels or senders: the status is the importance, and an error stays until it is solved.
+
+- **Storage:** Each notice is an option of its own (`wp_notice_…`), so two requests can not overwrite each other, or user meta when it is for one user. The options do not autoload, because visitors do not need them. The admin reads all of them with one query over the index, and keeps them in the object cache. There are 100 at most.
+- **WordPress uses it** for automatic updates that failed, and for scheduled posts that were not published. The second one reads the list of scheduled tasks, which is loaded anyway, and waits ten minutes, because without visitors a task often runs right after the first request.
+
 **When syncing:** `common.js` moves all notices below the title, except the ones in the tray. The app replaces what is in the tray in `showScreen()`, together with the notices, and sends `wp-admin-screen-shown` after that.
 
-**Files:** `src/wp-admin/includes/admin-notifications.php` and `class-wp-admin-notifications.php`, `src/js/_enqueues/admin/admin-notifications.js` and `src/wp-admin/css/admin-notifications.css`. Small changes are in `common.js`, and in `screen-document.ts`, `screen-scripts.ts` and `style.css` in `gutenberg/routes/admin-app/`.
+**Files:** `src/wp-includes/notices.php`, `src/wp-admin/includes/admin-notifications.php` and `class-wp-admin-notifications.php`, `class-wp-rest-notices-controller.php`, `src/js/_enqueues/admin/admin-notifications.js` and `src/wp-admin/css/admin-notifications.css`. Small changes are in `common.js`, in `screen-document.ts`, `screen-scripts.ts` and `style.css` in `gutenberg/routes/admin-app/`, in the store of `gutenberg/packages/notices/`, and in `entities.ts` of `core-data`.
 
-**Tests:** `tests/phpunit/tests/admin/wpAdminNotifications.php`, `tests/e2e/specs/admin-notifications.test.js` with the example plugin `tests/e2e/assets/admin-notifications.php`, which also runs in Firefox and WebKit, and `gutenberg/routes/admin-app/test/screen-document.browser.test.ts`.
+**Tests:** `tests/phpunit/tests/admin/wpAdminNotifications.php`, `tests/phpunit/tests/notices/wpCreateNotice.php`, `tests/e2e/specs/admin-notifications.test.js` with the example plugin `tests/e2e/assets/admin-notifications.php`, which also runs in Firefox and WebKit, and `gutenberg/routes/admin-app/test/screen-document.browser.test.ts`.
 
 ### DataViews and DataForm only render what changed
 

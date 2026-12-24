@@ -161,6 +161,31 @@ test.describe( 'Notifications', () => {
 		await expect( getTray( page ) ).not.toContainText( 'The license is not valid.' );
 	} );
 
+	test( 'can come from JavaScript, and stay until they are solved', async ( { page } ) => {
+		await page.goto( '/wp-admin/post-new.php' );
+		await page.waitForFunction( () => window.wp?.data?.select( 'core/notices' ) && window.wp.data.select( 'core' ) );
+		await page.evaluate( () =>
+			window.wp.data.dispatch( 'core/notices' ).createNotice( 'error', 'The shop needs a key', {
+				type: 'persistent',
+				id: 'my-plugin/key',
+				actions: [ { label: 'Add the key', url: '/wp-admin/options-general.php' } ],
+			} )
+		);
+		await page.goto( '/wp-admin/tools.php' );
+		await expect( getProblem( page ) ).toContainText( 'The shop needs a key' );
+		await getButton( page ).click();
+		const item = getTray( page ).getByRole( 'listitem' ).filter( { hasText: 'The shop needs a key' } );
+		await expect( item.getByRole( 'link', { name: 'Add the key' } ) ).toBeVisible();
+		await expect( item.getByRole( 'button' ) ).toHaveCount( 0 );
+
+		await page.goto( '/wp-admin/post-new.php' );
+		await page.waitForFunction( () => window.wp?.data?.select( 'core/notices' ) && window.wp.data.select( 'core' ) );
+		await page.evaluate( () => window.wp.data.dispatch( 'core/notices' ).removeNotice( 'my-plugin/key', 'persistent' ) );
+		await page.goto( '/wp-admin/tools.php' );
+		await getButton( page ).click();
+		await expect( item ).toHaveCount( 0 );
+	} );
+
 	test( 'fit on a phone, and in a language from right to left', async ( { page, muPlugin } ) => {
 		await page.setViewportSize( { width: 320, height: 700 } );
 		await page.goto( '/wp-admin/tools.php' );

@@ -193,6 +193,9 @@ final class WP_Admin_Notifications {
 	 * @return string The name, without what many plugins add to it.
 	 */
 	private static function get_name( $source ) {
+		if ( 'plugins/core' === $source ) {
+			return 'WordPress';
+		}
 		list( $type, $slug ) = explode( '/', $source, 2 );
 		$name                = '';
 		if ( 'themes' === $type ) {
@@ -372,9 +375,40 @@ final class WP_Admin_Notifications {
 	}
 
 	/**
+	 * Adds the notices that stay until they are solved. See wp_create_notice().
+	 */
+	private function add_stored_notices() {
+		$items = array();
+		foreach ( wp_get_notices() as $id => $notice ) {
+			// With the date, so that the same problem is new again when it comes back after it was solved.
+			$key = substr( md5( "$id {$notice['date']}" ), 0, 16 );
+			if ( is_int( $this->states[ $key ] ?? '' ) ) {
+				continue;
+			}
+			$html = '<p><strong>' . esc_html( $notice['content'] ) . '</strong></p>';
+			if ( $notice['details'] ) {
+				$html .= '<p>' . esc_html( $notice['details'] ) . '</p>';
+			}
+			foreach ( $notice['actions'] as $action ) {
+				$html .= sprintf( '<a class="button" href="%s">%s</a>', esc_url( $action['url'] ), esc_html( $action['label'] ) );
+			}
+			$items[ $key ] = array(
+				'key'    => $key,
+				'source' => 'plugins/' . strtok( $id, '/' ),
+				'text'   => $notice['content'],
+				'status' => $notice['status'],
+				// `common.js` adds the button that closes it.
+				'html'   => sprintf( '<div class="notice%s">%s</div>', $notice['isDismissible'] ? ' is-dismissible' : '', $html ),
+			);
+		}
+		$this->items = $items + $this->items;
+	}
+
+	/**
 	 * Prints one line on the page for a problem that the user has not seen, so that an error is never only in the tray.
 	 */
 	public function print_problem() {
+		$this->add_stored_notices();
 		$problems = array_values( array_filter( $this->items, fn( $item ) => 'error' === $item['status'] && $this->is_unseen( $item ) ) );
 		if ( ! $problems ) {
 			return;
