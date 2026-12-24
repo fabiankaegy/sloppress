@@ -54,6 +54,8 @@ describe( 'the form of a screen', () => {
 			[ 'role', 'Role', 'select', false ],
 			[ 'admin_bar_front', 'Toolbar', 'checkbox', false ],
 			[ 'digest', 'Digest', 'radio', false ],
+			// The form does not show it, unless a script does.
+			[ 'secret', 'Hidden', 'text', false ],
 		] );
 		expect( getRows( sections[ 0 ].rows )[ 0 ].description ).toBe(
 			'It cannot be changed.'
@@ -116,7 +118,7 @@ describe( 'the form of a screen', () => {
 		] );
 		// What the layout does not mention still shows.
 		expect( getRows( sections[ 2 ].rows ).map( ( { id } ) => id ) ).toEqual(
-			[ 'digest' ]
+			[ 'digest', 'secret' ]
 		);
 	} );
 
@@ -139,6 +141,59 @@ describe( 'the form of a screen', () => {
 			rest.markup?.querySelector( '[name="sms"]' )?.closest( 'label' )
 				?.hidden
 		).toBe( false );
+	} );
+
+	it( 'finds elements that a layout wants, and says what options do', () => {
+		const form = getForm(
+			`<table class="form-table">${ row(
+				'Structure',
+				'<label><input type="radio" name="selection" value="" aria-describedby="plain"> Plain</label> <code id="plain">/?p=1</code><label><input type="radio" name="selection" value="custom"> Custom</label><div class="tags"><button type="button">%year%</button></div>'
+			) }</table>`
+		);
+		const { sections } = parseForm( form, {
+			sections: [
+				{
+					id: 'a',
+					title: 'A',
+					fields: [ 'selection', '.tags', '.missing' ],
+				},
+			],
+		} );
+
+		const [ selection, tags ] = getRows( sections[ 0 ].rows );
+		expect( selection.control ).toMatchObject( {
+			options: [
+				{ value: '', label: 'Plain', description: '/?p=1' },
+				{ value: 'custom', label: 'Custom' },
+			],
+		} );
+		expect( tags.markup ).toHaveTextContent( '%year%' );
+		// Everything in the row shows in the section of the layout.
+		expect( sections ).toHaveLength( 1 );
+	} );
+
+	it( 'has controls and texts that are not in a table', () => {
+		const form = getForm( `
+			<table class="form-table">${ row( 'City', '<input type="text" name="city">' ) }</table>
+			<h2>Services</h2>
+			<textarea name="services"></textarea>
+			<h2>Sharing</h2>
+			<p>Your site is private.</p>` );
+		const { sections } = parseForm( form, {
+			sections: [
+				{ id: 'a', title: 'A', fields: [ 'city' ] },
+				{ id: 'b', title: 'B', fields: [ 'services' ] },
+			],
+		} );
+
+		expect( sections.map( ( { title } ) => title ) ).toEqual( [
+			'A',
+			'B',
+			'Sharing',
+		] );
+		expect( sections[ 1 ].rows ).toMatchObject( [
+			{ id: 'services', control: { type: 'textarea' } },
+		] );
 	} );
 
 	it( 'keeps an editor in one piece', () => {
@@ -199,5 +254,51 @@ describe( 'the form of a screen', () => {
 		expect( canSubmit( form ) ).toBe( true );
 		form.addEventListener( 'submit', ( event ) => event.preventDefault() );
 		expect( canSubmit( form ) ).toBe( false );
+	} );
+
+	it( 'keeps an option that is where a label usually is', () => {
+		const { sections } = parseForm(
+			getForm( `<table class="form-table">
+				${ row( '<label><input type="radio" name="base" value="shop"> Shop</label>', '<code>/shop/</code>' ) }
+			</table>` )
+		);
+		const [ { markup, label } ] = getRows( sections[ 0 ].rows );
+
+		expect( label ).toBe( '' );
+		expect( markup ).toHaveTextContent( 'Shop /shop/' );
+		expect( markup?.querySelector( '[name="base"]' ) ).not.toBeNull();
+	} );
+
+	it( 'keeps the classes around a row, and the controls of its other forms', () => {
+		const form = getForm( `
+			<table class="form-table my-table">
+				${ row( 'Password', '<span class="wp-pwd"><input type="password" name="pass"><button type="button">Show</button></span>', 'class="my-row hidden"' ) }
+			</table>` );
+		form.insertAdjacentHTML(
+			'afterend',
+			'<form class="my-form"><input type="hidden" name="action" value="create"><button>Create</button></form>'
+		);
+		document.body.id = 'wpbody-content';
+		const { sections } = parseForm( form, {
+			sections: [
+				{ id: 'a', title: 'A', fields: [ 'pass', '.my-form' ] },
+			],
+			fields: { '.my-form': { label: 'New' } },
+		} );
+		document.body.id = '';
+
+		expect( sections ).toHaveLength( 1 );
+		const [ password, create ] = getRows( sections[ 0 ].rows );
+		expect( password.markup?.className ).toBe( 'form-table my-table' );
+		expect( password.markup?.firstElementChild?.className ).toBe(
+			'my-row'
+		);
+		expect( password.markup?.querySelector( '[hidden]' ) ).toBeNull();
+		// The row is hidden, but its form still sends it.
+		expect( new FormData( form ).has( 'pass' ) ).toBe( true );
+
+		expect( create.label ).toBe( 'New' );
+		const button = create.markup?.querySelector( 'button' );
+		expect( button?.form?.className ).toBe( 'my-form' );
 	} );
 } );
