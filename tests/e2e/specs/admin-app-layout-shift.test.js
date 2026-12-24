@@ -136,6 +136,48 @@ test.describe( 'The admin app holds still', () => {
 		}
 	} );
 
+	for ( const mode of [ 'grid', 'list' ] ) {
+		test( `while files upload, as a ${ mode }`, async ( {
+			admin,
+			page,
+			requestUtils,
+		} ) => {
+			const image = 'tests/e2e/assets/test-image.jpg';
+			await requestUtils.uploadMedia( image );
+			await admin.visitAdminPage( 'upload.php', `mode=${ mode }` );
+			await page.route( /async-upload\.php/, async ( route ) => {
+				await new Promise( ( resolve ) => setTimeout( resolve, 900 ) );
+				await route.continue();
+			} );
+			const items = page.locator(
+				mode === 'grid' ? '.dataviews-view-grid__card' : '.dataviews-view-table tbody tr'
+			);
+			const last = items.last();
+			const count = await items.count();
+
+			await page
+				.locator( 'input[type="file"]' )
+				.setInputFiles( [ image, image, 'tests/e2e/assets/late-content.php' ] );
+			await expect( items ).toHaveCount( count + 3 );
+			// They are on the screen now, and this is where all files stay.
+			await page.evaluate( () => ( window.layoutShifts = [] ) );
+			const place = await last.boundingBox();
+			const failed = items.first();
+			await expect( failed.getByRole( 'alert' ) ).toContainText( 'not allowed' );
+
+			await expect(
+				page.getByTestId( 'snackbar' ).filter( { hasText: '2 files uploaded.' } )
+			).toBeVisible( { timeout: 15000 } );
+			await expect( failed.getByRole( 'alert' ) ).toBeVisible();
+			expect( await last.boundingBox() ).toEqual( place );
+			await expectNoShifts( page, 'uploads' );
+
+			await failed.hover();
+			await failed.getByRole( 'button', { name: 'Remove' } ).click();
+			await expect( items ).toHaveCount( count + 2 );
+		} );
+	}
+
 	test( 'when plugins add content later', async ( {
 		admin,
 		page,

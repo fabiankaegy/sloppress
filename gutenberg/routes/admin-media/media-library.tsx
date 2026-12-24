@@ -2,10 +2,11 @@
 
 import { DropZone } from '@wordpress/components';
 import type { Field, SupportedLayouts, ViewTable } from '@wordpress/dataviews';
-import { useEffect, useMemo, useState } from '@wordpress/element';
+import { useCallback, useEffect, useMemo, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { drawerRight, upload as uploadIcon } from '@wordpress/icons';
 import {
+	focusRow,
 	invalidateScreens,
 	replaceAddress,
 	useAdminScreen,
@@ -26,11 +27,15 @@ import { useMediaActions } from './media-actions';
 import { ImageEditorDialog } from './image-editor-dialog';
 import { LibraryThumbnail, OpenFile } from './thumbnail';
 import type { Library } from './types';
-import { UploadList } from './upload-list';
+import { UploadCard } from './upload-card';
+import { addUploads } from './upload-rows';
+import { getUploadActions, UploadTitle } from './upload-title';
 import { useFileChanges, type FileChange } from './use-file-changes';
-import { useUploads } from './use-uploads';
-/* eslint-disable-next-line @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
+import { useUploads, type Upload } from './use-uploads';
+/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
+import '../../packages/media-fields/build-style/style.css';
 import './style.css';
+/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 /** The files are the content, so there is nothing else in the grid. */
 const GRID = {
@@ -127,11 +132,64 @@ export function MediaLibrary( {
 	}, [ state.list, media.perPages ] );
 	const changedList = useChangedList( screen, list, submit );
 	const { rows } = changedList;
-	const actions = useMediaActions(
+	const { uploads, upload, retry, dismiss, forgetListed } = useUploads(
+		media.upload,
+		( attachments ) => {
+			if ( attachments.length === 1 ) {
+				setItem( String( attachments[ 0 ].id ) );
+			}
+			return submit( async ( send ) => {
+				await send( window.location.href );
+				showMessage(
+					sprintf(
+						/* translators: %d: Number of files. */
+						_n(
+							'%d file uploaded.',
+							'%d files uploaded.',
+							attachments.length
+						),
+						attachments.length
+					)
+				);
+			} );
+		}
+	);
+	const dismissAndFocus = useCallback(
+		( item: Upload ) => {
+			dismiss( item );
+			window.requestAnimationFrame( () => focusRow( 0 ) );
+		},
+		[ dismiss ]
+	);
+	const listKey = JSON.stringify( list.args );
+	const [ lastListKey, setLastListKey ] = useState( listKey );
+	if ( listKey !== lastListKey ) {
+		// Another page or order has its own places for them.
+		setLastListKey( listKey );
+		forgetListed();
+	}
+	const shownList = useMemo(
+		() => ( {
+			...changedList,
+			rows: addUploads( changedList.rows, uploads ),
+		} ),
+		[ changedList, uploads ]
+	);
+
+	const isGrid = media.mode === 'grid';
+	const mediaActions = useMediaActions(
 		changedList,
 		admin,
 		media.findNonce,
 		setItem
+	);
+	// A card has them on it, because it has no room for more than its menu.
+	const actions = useMemo(
+		() =>
+			isGrid
+				? mediaActions
+				: [ ...getUploadActions( retry, dismissAndFocus ), ...mediaActions ],
+		[ isGrid, mediaActions, retry, dismissAndFocus ]
 	);
 	const fields = useMemo(
 		() =>
@@ -140,8 +198,30 @@ export function MediaLibrary( {
 					return {
 						...field,
 						render: ( { item } ) => (
-							<LibraryThumbnail file={ item.file! } />
+							<>
+								<LibraryThumbnail file={ item.file! } />
+								{ item.upload &&
+									isGrid &&
+									! item.upload.attachment && (
+										<UploadCard
+											upload={ item.upload }
+											onRetry={ retry }
+											onDismiss={ dismissAndFocus }
+										/>
+									) }
+							</>
 						),
+					};
+				}
+				if ( field.id === list.titleField ) {
+					return {
+						...field,
+						render: ( props ) =>
+							props.item.upload ? (
+								<UploadTitle upload={ props.item.upload } />
+							) : (
+								<field.render { ...props } />
+							),
 					};
 				}
 				if ( field.id === 'post_mime_type' ) {
@@ -152,7 +232,7 @@ export function MediaLibrary( {
 				}
 				return field;
 			} ),
-		[ list ]
+		[ list, isGrid, retry, dismissAndFocus ]
 	);
 	const layouts = useMemo( (): SupportedLayouts => {
 		const { fields: columns, layout } = getView( screen.list! );
@@ -162,7 +242,7 @@ export function MediaLibrary( {
 		};
 	}, [ screen ] );
 	const prepareView = ( view: ViewTable ) =>
-		media.mode === 'grid'
+		isGrid
 			? { ...view, ...GRID, type: 'grid' as const }
 			: { ...view, mediaField: 'image' };
 
@@ -224,28 +304,6 @@ export function MediaLibrary( {
 		setIsEditing( false );
 	};
 
-	const { uploads, upload, retry, dismiss } = useUploads(
-		media.upload,
-		( attachments ) => {
-			if ( attachments.length === 1 ) {
-				setItem( String( attachments[ 0 ].id ) );
-			}
-			void submit( async ( send ) => {
-				await send( window.location.href );
-				showMessage(
-					sprintf(
-						/* translators: %d: Number of files. */
-						_n(
-							'%d file uploaded.',
-							'%d files uploaded.',
-							attachments.length
-						),
-						attachments.length
-					)
-				);
-			} );
-		}
-	);
 	const { openFiles, fileInput } = useFileInput( upload );
 
 	const [ isEmptying, setIsEmptying ] = useState( false );
@@ -281,26 +339,14 @@ export function MediaLibrary( {
 		<OpenFile.Provider value={ hasDetails ? file?.id : undefined }>
 			<ListContent
 				admin={ admin }
-				changedList={ changedList }
+				changedList={ shownList }
 				actions={ actions }
 				fields={ fields }
 				layouts={ layouts }
 				prepareView={ prepareView }
 				headerActions={ headerActions }
 				onOpen={ ( { id } ) => open( id ) }
-				before={
-					<>
-						{ fileInput }
-						<UploadList
-							// The others are in the list.
-							uploads={ uploads.filter(
-								( { attachment } ) => ! attachment
-							) }
-							onRetry={ retry }
-							onDismiss={ dismiss }
-						/>
-					</>
-				}
+				before={ fileInput }
 				panels={
 					<DetailsPanel
 						file={ file }

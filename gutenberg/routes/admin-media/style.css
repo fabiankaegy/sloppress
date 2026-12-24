@@ -305,10 +305,71 @@
 }
 
 /* Above the library. */
-.admin-app__page > .admin-app__uploads {
-	max-height: 240px;
-	padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-2xl);
+/* The state is over the picture, which keeps its size, so nothing moves when the upload is done. */
+.admin-app__upload-card {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	display: flex;
+	flex-direction: column;
+}
+
+.admin-app__upload-card.is-problem {
+	background: var(--wpds-color-background-surface-neutral-strong);
+}
+
+.admin-app__upload-state {
+	position: relative;
+	flex: 1;
+	min-height: 44px;
+	font-size: var(--wpds-typography-font-size-sm);
+}
+
+/* A long reason scrolls. */
+.admin-app__upload-problem {
+	max-height: 50%;
+	padding-inline: var(--wpds-dimension-padding-sm);
 	overflow-y: auto;
+	color: var(--wpds-color-foreground-content-neutral);
+	font-size: var(--wpds-typography-font-size-xs);
+	line-height: 1.35;
+	overflow-wrap: anywhere;
+	text-align: center;
+}
+
+.admin-app__upload-buttons {
+	display: flex;
+	flex: none;
+	justify-content: center;
+}
+
+.admin-app__upload-card:not(.is-problem) .admin-app__upload-buttons {
+	position: absolute;
+	inset-block-start: var(--wpds-dimension-padding-xs);
+	inset-inline-end: var(--wpds-dimension-padding-xs);
+	border-radius: var(--wpds-border-radius-sm);
+	background: var(--wpds-color-background-surface-neutral-strong);
+}
+
+/* A file that is on its way has buttons of its own on its card. */
+.dataviews-view-grid__card:has(.admin-app__upload-card) :is(.dataviews-view-grid__media-actions, .dataviews-selection-checkbox) {
+	display: none;
+}
+
+/* As high as the name of the file, which is there later. */
+.admin-app__upload-detail:has([role="progressbar"]) {
+	display: flex;
+	align-items: center;
+	min-height: 1lh;
+	max-width: 240px;
+
+	> * {
+		flex: 1;
+	}
+}
+
+.admin-app__upload-detail[role="alert"] {
+	color: var(--wpds-color-foreground-content-error);
 }
 
 .admin-app__upload-image {
