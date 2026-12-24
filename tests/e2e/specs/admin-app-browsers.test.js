@@ -89,6 +89,12 @@ for ( const name of [ 'chromium', 'firefox', 'webkit' ] ) {
 			expect( end ).toBeLessThanOrEqual( cell.right + 1 );
 
 			await page.setViewportSize( { width: 390, height: 800 } );
+			// The other columns do not take its room.
+			await expect
+				.poll( () =>
+					title.evaluate( ( { offsetWidth } ) => offsetWidth )
+				)
+				.toBeGreaterThan( 200 );
 			await page.goto(
 				new URL( 'wp-admin/edit-comments.php', baseURL ).href
 			);
