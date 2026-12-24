@@ -321,9 +321,14 @@ final class Page {
 			! $has_html, is_admin() && isset( $_SERVER[ self::ROWS_HEADER ] ) => self::rows( $node, $prefix ),
 			default => App::render( $node, $options + self::options( $prefix ) ),
 		};
-		$html       = self::protect( $app['html'] );
 		$is_page    = ! self::$is_response && ! is_feed() && ! doing_filter( 'get_the_excerpt' ) && ! wp_is_serving_rest_request();
 		$has_client = $is_page && isset( $app['rows'] );
+		$html_ids   = array();
+		// On the site, filters can still change the HTML.
+		if ( is_admin() && $has_client && '' !== $app['html'] && is_string( App::portable( $app['rows'] ) ) ) {
+			list( $app['html'], $app['rows'], $html_ids ) = self::share_html( $app['html'], $app['rows'], $prefix );
+		}
+		$html       = self::protect( $app['html'] );
 		$names      = array_unique( array( ...(array) $name, ...Blocks::take_apps() ) );
 		foreach ( $names as $name ) {
 			self::enqueue( $name, $app['clients'] ?? array(), $has_client );
@@ -334,9 +339,47 @@ final class Page {
 		if ( ! $has_client ) {
 			return $html;
 		}
-		self::$islands[ $prefix ] = array( 'rows' => App::portable( $app['rows'] ) ) + self::token( $names, $source, $prefix );
+		self::$islands[ $prefix ] = array( 'rows' => App::portable( $app['rows'] ) ) + ( $html_ids ? array( 'html' => $html_ids ) : array() ) + self::token( $names, $source, $prefix );
 		$script = did_action( is_admin() ? 'admin_head' : 'wp_head' ) ? self::take_events_script() : '';
+		if ( $html_ids ) {
+			// Other scripts can change the elements before the app starts.
+			$script .= trim( wp_get_inline_script_tag( "for(const e of document.querySelectorAll('[data-wp-react-html]'))(window.wpReactHtml??={})[e.dataset.wpReactHtml]??=e.innerHTML" ) );
+		}
 		return "<!--wp-react:$prefix-->$html<!--/&-->$script<!--/wp-react:$prefix-->";
+	}
+
+	/**
+	 * Takes long HTML out of the rows that is in the page already, as the content of an element. The browser
+	 * reads it from there, so that the page does not have it twice.
+	 *
+	 * @return array{0: string, 1: string, 2: list<string>} The HTML, the rows, and the ids of the rows without their text.
+	 */
+	private static function share_html( string $html, string $rows, string $prefix ): array {
+		$ids = array();
+		for ( $at = 0; preg_match( '/\G([0-9a-f]*):(?:T([0-9a-f]+),)?/', $rows, $matches, 0, $at ); ) {
+			$start = $at;
+			$from  = $at + strlen( $matches[0] );
+			if ( ! isset( $matches[2] ) ) {
+				$end = strpos( $rows, "\n", $from );
+				$at  = false === $end ? strlen( $rows ) : $end + 1;
+				continue;
+			}
+			// A row with a text has its length instead of an end.
+			$length = hexdec( $matches[2] );
+			$at     = $from + $length;
+			$text   = substr( $rows, $from, $length );
+			$place  = $length < 2000 || ! str_contains( $text, '<' ) ? false : strpos( $html, ">$text</" );
+			// Something else that is the same could come from another component.
+			if ( false === $place || false !== strpos( $html, $text, $place + $length ) ) {
+				continue;
+			}
+			$id    = $matches[1];
+			$ids[] = $id;
+			$html  = substr_replace( $html, " data-wp-react-html=\"$prefix$id\"", $place, 0 );
+			$rows  = substr_replace( $rows, '', $start, $at - $start );
+			$at    = $start;
+		}
+		return array( $html, $rows, $ids );
 	}
 
 	/** Whether the browser already has the page, and called a server function. */
