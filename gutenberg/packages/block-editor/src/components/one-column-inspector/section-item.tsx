@@ -4,7 +4,7 @@ import {
 	Popover as WCPopover,
 } from '@wordpress/components';
 import { useContext, useMemo, useState } from '@wordpress/element';
-import { __, sprintf } from '@wordpress/i18n';
+import { __, isRTL, sprintf } from '@wordpress/i18n';
 import type { ReactNode } from 'react';
 import { InspectorColumnContext } from './context';
 import { ExtendPanelContext, PanelSectionContext } from './menu';
@@ -98,6 +98,7 @@ function OriginMark( {
 }: MarkProps ) {
 	const [ anchor, setAnchor ] = useState< HTMLButtonElement | null >( null );
 	const [ isOpen, setIsOpen ] = useState( false );
+	const [ hasHint, setHasHint ] = useState( false );
 	const close = () => {
 		setIsOpen( false );
 		anchor?.focus();
@@ -118,17 +119,34 @@ function OriginMark( {
 				} ) }
 				aria-expanded={ isOpen }
 				aria-label={ text }
-				title={ text }
+				onMouseEnter={ () => setHasHint( true ) }
+				onMouseLeave={ () => setHasHint( false ) }
+				onFocus={ ( { currentTarget } ) =>
+					setHasHint( currentTarget.matches( ':focus-visible' ) )
+				}
+				onBlur={ () => setHasHint( false ) }
 				// The search names all settings, so that only changes are one
 				// more stop on the way.
 				tabIndex={ isSetHere ? 0 : -1 }
 				onClick={ () => setIsOpen( ! isOpen ) }
 			/>
+			{ hasHint && ! isOpen && (
+				<WCPopover
+					anchor={ anchor }
+					placement={ isRTL() ? 'right' : 'left' }
+					offset={ 4 }
+					animate={ false }
+					focusOnMount={ false }
+					className="block-editor-inspector-origin-hint"
+				>
+					{ text }
+				</WCPopover>
+			) }
 			{ isOpen && (
 				<WCPopover
 					anchor={ anchor }
-					placement="left-start"
-					offset={ 24 }
+					placement={ isRTL() ? 'right-start' : 'left-start' }
+					offset={ 4 }
 					onClose={ close }
 				>
 					<Origins

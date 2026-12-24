@@ -29,6 +29,10 @@ export interface InspectorColumn {
 	isStyleState?: boolean;
 	/** Whether the panels are for what the block says. */
 	isContent?: boolean;
+	/** The panel for styles that is open, even without a value. */
+	firstStyle: string;
+	/** Shows the panels that are folded away. */
+	openFold: () => void;
 	registerSection: ( section: Section ) => () => void;
 }
 

@@ -24,11 +24,13 @@ import {
 	getPreviewedEditorPath,
 	isEditorSeparate,
 	isIntent,
+	keepEarlyKeys,
 	leaveEditor,
 	prepareEditor,
 	setEditorListeners,
 	showEditor,
 	stayInEditor,
+	takeEarlyKeys,
 } from './editor';
 import { ignoreMovedItems } from './menu-hover';
 import {
@@ -135,6 +137,7 @@ let openedScreens = 0;
 let onShown: ( () => void ) | undefined;
 
 function startNavigation() {
+	takeEarlyKeys();
 	onShown?.();
 	return ++lastNavigation;
 }
@@ -630,6 +633,17 @@ export function loadPage( url: string ) {
 }
 
 /**
+ * Loads a page, also when the app could open its address. Otherwise, the address of a post
+ * opens the editor.
+ *
+ * @param url The URL.
+ */
+export function loadPage( url: string ) {
+	isLoadingPage = true;
+	window.location.assign( url );
+}
+
+/**
  * Opens the block editor over the current screen, which stays as it is.
  *
  * @param path              The path of the editor.
@@ -642,6 +656,9 @@ async function openEditor(
 	{ replace, isCurrent }: { replace?: boolean; isCurrent?: boolean } = {}
 ) {
 	const navigation = startNavigation();
+	if ( path.includes( '/post-new.php' ) ) {
+		keepEarlyKeys();
+	}
 	const isAvailable = await prepareEditor( path );
 	if ( navigation !== lastNavigation ) {
 		return;
@@ -649,10 +666,19 @@ async function openEditor(
 	if ( ! isAvailable ) {
 		forgetPreparedEditor();
 		isLoadingPage = true;
-		if ( isCurrent ) {
+		const [ title, ...lines ] = takeEarlyKeys().split( '\n' );
+		if ( isCurrent && ! title ) {
 			window.location.reload();
 		} else {
-			window.location.assign( path );
+			// WordPress starts a new post with these.
+			const url = new URL( path, window.location.href );
+			if ( title ) {
+				url.searchParams.set( 'post_title', title );
+			}
+			if ( lines.length ) {
+				url.searchParams.set( 'content', lines.join( '\n' ) );
+			}
+			window.location.assign( url );
 		}
 		return;
 	}
@@ -1031,9 +1057,14 @@ function prepareLinkedEditor( path: string, event: Event ) {
 			connection?: { saveData?: boolean };
 		};
 	};
-	// Only browsers that isolate the page of the editor load it without stopping this one.
+	const { pathname, searchParams } = new URL( path, window.location.href );
 	if (
-		path.includes( '/post.php' ) &&
+		pathname.endsWith( '/post.php' ) &&
+		// Another one could do something on the server.
+		Array.from( searchParams.keys() ).every( ( name ) =>
+			[ 'post', 'action' ].includes( name )
+		) &&
+		// Only browsers that isolate the page of the editor load it without stopping this one.
 		( isEditorSeparate() || event.type === 'pointerdown' ) &&
 		( event as PointerEvent ).pointerType !== 'touch' &&
 		! navigator.connection?.saveData
@@ -1074,10 +1105,15 @@ function listenToLinks() {
 			? ( getTarget( event ) ??
 				getPreviewedEditorPath( event.target as Element ) )
 			: undefined;
-		if ( path && path !== currentPath && canPreload( path ) ) {
+		if ( ! path || path === currentPath ) {
+			return;
+		}
+		// This one does not lock the post, unlike other requests of its address.
+		const isEditor = !! getEditorPath( path );
+		if ( isEditor || canPreload( path ) ) {
 			timeout = setTimeout(
 				() => {
-					if ( getEditorPath( path ) ) {
+					if ( isEditor ) {
 						prepareLinkedEditor( path, event );
 						return;
 					}
@@ -1142,6 +1178,8 @@ function listenToLinks() {
 		const path = getEditorPath( url );
 		if (
 			path &&
+			// Such as a form that loads itself again after it was saved.
+			path !== getPath( window.location.href ) &&
 			event.cancelable &&
 			! sameDocument &&
 			! isLoadingPage &&

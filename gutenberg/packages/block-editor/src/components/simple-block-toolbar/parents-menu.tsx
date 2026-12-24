@@ -1,13 +1,7 @@
 import { store as blocksStore } from '@wordpress/blocks';
 import { ToolbarButton } from '@wordpress/components';
 import { useDispatch, useSelect } from '@wordpress/data';
-import {
-	useCallback,
-	useEffect,
-	useMemo,
-	useRef,
-	useState,
-} from '@wordpress/element';
+import { useCallback, useEffect, useMemo, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { chevronDownSmall } from '@wordpress/icons';
 import { DOWN } from '@wordpress/keycodes';
@@ -62,26 +56,28 @@ function Menu( {
 		[ parentIds ]
 	);
 
-	const highlightedRef = useRef< string >( undefined );
-	const highlight = useCallback(
-		( id: string, isHighlighted: boolean ) => {
-			if ( isHighlighted ) {
-				highlightedRef.current = id;
-			} else if ( highlightedRef.current === id ) {
-				highlightedRef.current = undefined;
-			}
-			toggleBlockHighlight( id, isHighlighted );
-		},
-		[ toggleBlockHighlight ]
+	// The button of the parent turns the outline off a moment after the pointer
+	// has left it, so the outline has to follow the item, and not only once.
+	const [ pointedId, setPointedId ] = useState< string >();
+	const isOutlined = useSelect(
+		( select ) =>
+			!! pointedId &&
+			select( blockEditorStore ).isBlockHighlighted( pointedId ),
+		[ pointedId ]
 	);
-	useEffect(
-		() => () => {
-			if ( highlightedRef.current ) {
-				toggleBlockHighlight( highlightedRef.current, false );
-			}
-		},
-		[ toggleBlockHighlight ]
-	);
+	useEffect( () => {
+		if ( pointedId && ! isOutlined ) {
+			toggleBlockHighlight( pointedId, true );
+		}
+	}, [ pointedId, isOutlined, toggleBlockHighlight ] );
+	useEffect( () => {
+		if ( ! pointedId ) {
+			return;
+		}
+		return () => {
+			toggleBlockHighlight( pointedId, false );
+		};
+	}, [ pointedId, toggleBlockHighlight ] );
 
 	const groups = useMemo(
 		() => [
@@ -92,13 +88,18 @@ function Menu( {
 					label,
 					depth,
 					icon: <BlockIcon icon={ icon } />,
-					onHighlight: ( isHighlighted: boolean ) =>
-						highlight( id, isHighlighted ),
+					onHighlight: ( isPointedAt: boolean ) =>
+						setPointedId( ( current ) => {
+							if ( isPointedAt ) {
+								return id;
+							}
+							return current === id ? undefined : current;
+						} ),
 					onSelect: () => selectBlock( id ),
 				} ) ),
 			},
 		],
-		[ parents, selectBlock, highlight ]
+		[ parents, selectBlock ]
 	);
 
 	return (

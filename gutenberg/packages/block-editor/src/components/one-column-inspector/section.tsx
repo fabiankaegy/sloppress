@@ -30,16 +30,6 @@ import {
 } from './style-values';
 import Summary from './summary';
 
-// Panels that are one line until someone opens them, even when the block shows
-// some of their controls by default.
-const CLOSED_BY_DEFAULT = [
-	'background',
-	'border',
-	'elements',
-	'filters',
-	'transform',
-];
-
 // Sections of the block types that were selected before, which are open. So they
 // do not have to render once to find out.
 const hasDefaultControls = new Set< string >();
@@ -95,9 +85,8 @@ const getLabels = ( { default: byDefault, optional }: MenuItems ) => ( {
 } );
 
 function SectionHeader( header: HeaderProps ) {
-	const { id, isOpen, isAvailable, onToggle, onHeaderChange } = useContext(
-		PanelSectionContext
-	) as SectionContextValue;
+	const { id, hasStyles, isOpen, isAvailable, onToggle, onHeaderChange } =
+		useContext( PanelSectionContext ) as SectionContextValue;
 	const menuItems = {
 		default: filterLabels( header.menuItems.default, isAvailable ),
 		optional: filterLabels( header.menuItems.optional, isAvailable ),
@@ -116,6 +105,7 @@ function SectionHeader( header: HeaderProps ) {
 					{ ! isOpen && (
 						<Summary
 							sectionId={ id }
+							hasStyles={ hasStyles }
 							labels={ getLabels( menuItems ).changed }
 						/>
 					) }
@@ -171,13 +161,26 @@ function OpenToolsPanelSection( {
 		[ header, isAvailable ]
 	);
 	const labels = menuItems && getLabels( menuItems );
+	// The content of a pattern comes first, so only its design starts closed.
+	const isDesignOfSection = column.isSection && ! column.isContent;
+	// What has a value is open. It stays like that while the block is selected,
+	// so that a reset closes nothing.
+	const [ startsOpen, setStartsOpen ] = useState< boolean >();
+	if ( startsOpen === undefined && labels?.all.length ) {
+		setStartsOpen(
+			! isDesignOfSection &&
+				( hasStyles
+					? id === column.firstStyle || labels.changed.length > 0
+					: labels.hasDefault )
+		);
+	}
 	const { ref, isOpen, setIsOpen } = useSection(
 		column,
 		id,
-		( labels ? labels.hasDefault : hasDefaultControls.has( key ) ) &&
-			! column.isSection &&
-			! column.isSection &&
-			! CLOSED_BY_DEFAULT.includes( id )
+		startsOpen ??
+			( hasStyles
+				? id === column.firstStyle
+				: hasDefaultControls.has( key ) && ! isDesignOfSection )
 	);
 	// A section that would be empty shows everything it has.
 	const isShowingAll =
@@ -201,7 +204,7 @@ function OpenToolsPanelSection( {
 		}
 	}, [ hasDefault, key ] );
 
-	const { registerSection, clientId, isStyleState } = column;
+	const { registerSection, clientId, isStyleState, openFold } = column;
 	useEffect( () => {
 		if ( ! header || ! menuItems ) {
 			return;
@@ -233,6 +236,7 @@ function OpenToolsPanelSection( {
 									)
 								: undefined,
 						onSelect: () => {
+							openFold();
 							setIsOpen( true );
 							if ( ! changed.includes( label ) ) {
 								setShowsAll( true );
@@ -259,6 +263,7 @@ function OpenToolsPanelSection( {
 		registry,
 		clientId,
 		isStyleState,
+		openFold,
 		setIsOpen,
 		ref,
 	] );
@@ -325,15 +330,13 @@ function OpenToolsPanelSection( {
 							size="compact"
 							variant="tertiary"
 							className="block-editor-inspector-section__reset"
-							label={ sprintf(
+							onClick={ () => header!.resetAll() }
+						>
+							{ sprintf(
 								/* translators: %s: Name of a group of settings, such as Typography. */
 								__( 'Reset %s' ),
 								header!.label
 							) }
-							showTooltip={ false }
-							onClick={ () => header!.resetAll() }
-						>
-							{ __( 'Reset' ) }
 						</WCButton>
 					) }
 				</div>
@@ -364,6 +367,8 @@ export function ToolsPanelSection( {
 	const isInSection = !! useContext( PanelSectionContext );
 	return column && ! isInSection ? (
 		<OpenToolsPanelSection
+			// Every block decides again what is open.
+			key={ column.clientId }
 			id={ id }
 			hasStyles={ hasStyles }
 			column={ column }
@@ -395,7 +400,7 @@ function OpenPanelBodySection( {
 		scrollAfterOpen,
 	} = panel.props;
 	const { ref, isOpen, setIsOpen } = useSection( column, id, initialOpen );
-	const { registerSection, isSearching } = column;
+	const { registerSection, isSearching, openFold } = column;
 	const { title } = panel.props;
 	const label = typeof title === 'string' ? title : id;
 
@@ -410,6 +415,7 @@ function OpenPanelBodySection( {
 						id: `${ id }/${ index }/${ control.label }`,
 						label: control.label,
 						onSelect: () => {
+							openFold();
 							setIsOpen( true );
 							// Opening the panel creates its controls again.
 							focusSetting(
@@ -423,7 +429,7 @@ function OpenPanelBodySection( {
 						},
 					} ) ),
 			} ),
-		[ id, label, ref, registerSection, setIsOpen ]
+		[ id, label, openFold, ref, registerSection, setIsOpen ]
 	);
 
 	// A plugin that decides itself whether its panel is open keeps doing that.

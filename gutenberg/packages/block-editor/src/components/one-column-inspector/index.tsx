@@ -7,16 +7,13 @@ import {
 	useRef,
 	useState,
 } from '@wordpress/element';
-import { __, _x } from '@wordpress/i18n';
 import { store as preferencesStore } from '@wordpress/preferences';
 import type { ReactNode } from 'react';
 import BlockStyles from '../block-styles';
 import InspectorControls from '../inspector-controls';
 import { extendBlockPanel } from '../inspector-controls/extensible-panel';
 import { ListViewContentPopover } from '../inspector-controls/list-view-content-popover';
-import AdvancedControls from '../inspector-controls-tabs/advanced-controls-panel';
 import ContentTab from '../inspector-controls-tabs/content-tab';
-import PositionControls from '../inspector-controls-tabs/position-controls-panel';
 import { SectionStyleControls } from '../inspector-controls-tabs/styles-tab';
 import { TAB_LIST_VIEW } from '../inspector-controls-tabs/utils';
 import { store as blockEditorStore } from '../../store';
@@ -25,6 +22,7 @@ import { InspectorColumnContext } from './context';
 import type { InspectorColumn, Section } from './context';
 import { ExtendPanelContext } from './menu';
 import SettingsSearch from './settings-search';
+import StyleGroups, { getStyleOrder } from './style-groups';
 
 export { PanelBodySection, ToolsPanelSection } from './section';
 
@@ -34,7 +32,7 @@ const { Fill: SearchFill, Slot: SettingsSearchSlot } = createSlotFill(
 );
 export { SettingsSearchSlot };
 
-const EMPTY = {};
+const EMPTY: Record< string, boolean > = {};
 
 /**
  * Returns whether the settings of blocks are in one column, and not in tabs.
@@ -165,6 +163,17 @@ export default function OneColumnInspector( {
 	);
 
 	const isStyleState = !! children;
+	const firstStyle = useMemo(
+		() => getStyleOrder( blockName )[ 0 ],
+		[ blockName ]
+	);
+	// The search opens the fold for this block, and only the button for all.
+	const [ openedFold, setOpenedFold ] = useState< string >();
+	const openFold = useCallback(
+		() => setOpenedFold( clientId ),
+		[ clientId ]
+	);
+	const isFoldOpen = openedFold === clientId || !! openSections.more;
 	const column = useMemo< InspectorColumn >(
 		() => ( {
 			clientId,
@@ -176,6 +185,8 @@ export default function OneColumnInspector( {
 			setIsOpen,
 			isSearching,
 			registerSection,
+			firstStyle,
+			openFold,
 		} ),
 		[
 			clientId,
@@ -187,6 +198,8 @@ export default function OneColumnInspector( {
 			setIsOpen,
 			isSearching,
 			registerSection,
+			firstStyle,
+			openFold,
 		]
 	);
 	const contentColumn = useMemo(
@@ -233,55 +246,16 @@ export default function OneColumnInspector( {
 									contentClientIds={ contentClientIds ?? [] }
 								/>
 							) }
-							{ showsStyles && (
-								<>
-									<InspectorControls.Slot
-										group="typography"
-										label={ __( 'Typography' ) }
-									/>
-									<InspectorControls.Slot
-										group="color"
-										label={ __( 'Color' ) }
-										className="color-block-support-panel__inner-wrapper"
-									/>
-									<InspectorControls.Slot
-										group="background"
-										label={ __( 'Background' ) }
-										className="background-block-support-panel__inner-wrapper"
-									/>
-									<InspectorControls.Slot group="filter" />
-									<InspectorControls.Slot
-										group="layout"
-										label={ __( 'Layout' ) }
-									/>
-									<InspectorControls.Slot
-										group="dimensions"
-										label={ __( 'Dimensions' ) }
-									/>
-									<InspectorControls.Slot
-										group="border"
-										label={ __( 'Borders' ) }
-									/>
-									<InspectorControls.Slot
-										group="transform"
-										label={ _x(
-											'Transform',
-											'Visual transform styles such as rotate, move and scale'
-										) }
-									/>
-									<InspectorControls.Slot
-										group="elements"
-										label={ __( 'Elements' ) }
-										className="elements-block-support-panel__inner-wrapper"
-									/>
-									{ ! isMultiple && <PositionControls /> }
-									<InspectorControls.Slot group="styles" />
-								</>
-							) }
-							{ ! isMultiple && (
-								<InspectorControls.Slot group="bindings" />
-							) }
-							{ ! isMultiple && <AdvancedControls /> }
+							<StyleGroups
+								// Its order and what it folds away are for one block.
+								key={ clientId }
+								hasStyles={ showsStyles }
+								isFoldOpen={ isFoldOpen }
+								onToggleFold={ () => {
+									setOpenedFold( undefined );
+									setIsOpen( 'more', ! isFoldOpen );
+								} }
+							/>
 						</>
 					) }
 				</div>

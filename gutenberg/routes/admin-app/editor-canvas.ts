@@ -19,8 +19,8 @@ export interface EditorCanvas {
 	ready: Promise< boolean >;
 	place: CanvasPlace;
 	setPlace: ( place: CanvasPlace ) => void;
-	/** Gives the focus to it, and to the title of a new post. */
-	focus: () => void;
+	/** Gives the focus to it, and to the title of a new post, with what someone wrote already. */
+	focus: ( text?: string ) => void;
 	/** Waits until the browser has written a key that the user pressed, also in Japanese. */
 	finishKey: () => Promise< void >;
 	/** Whether someone has written something in it. */
@@ -28,11 +28,7 @@ export interface EditorCanvas {
 	/** Whether someone can write in it. */
 	hasCaret: () => boolean;
 	/** Returns what the user did since `getState()`. */
-	getRest: () => {
-		input: Input[];
-		/** Where they clicked, when that is in another field of a new post. */
-		isInTitle?: boolean;
-	};
+	getRest: () => Input[];
 	/** Returns what the user did in it, so that the editor can go on with that. */
 	getState: () => {
 		scroll: number;
@@ -52,7 +48,11 @@ interface Draft {
 }
 
 /** What someone entered while the editor took over: a key, or text at once. */
-type Input = { key: string } | { text: string; html?: string };
+type Input =
+	| { key: string }
+	| { text: string; html?: string }
+	/** They went to the other field of a new post. */
+	| { isInTitle: boolean };
 
 const PLACE_KEY = 'wpAdminAppCanvas';
 
@@ -190,7 +190,21 @@ function createDraft( source: Document ) {
 		}
 	} );
 	return {
-		focus: () => fields[ 0 ].focus(),
+		focus: ( written: string ) => {
+			field.focus();
+			if ( written ) {
+				const [ line, ...lines ] = written.split( '\n' );
+				source.execCommand( 'insertText', false, line );
+				if ( lines.length && text ) {
+					text.focus();
+					source.execCommand(
+						'insertText',
+						false,
+						lines.join( '\n' )
+					);
+				}
+			}
+		},
 		finishKey: async () => {
 			// Some keys write nothing.
 			const end = Date.now() + 50;
@@ -239,7 +253,7 @@ export function createCanvas( path: string ): EditorCanvas | undefined {
 	let text = '';
 	let draft: ReturnType< typeof createDraft >;
 	let isTakenOver = false;
-	let wasInTitle: boolean | undefined;
+	let isInTitle: boolean | undefined;
 	const input: Input[] = [];
 	const listen = ( source: Document ) => {
 		source.addEventListener(
@@ -273,6 +287,16 @@ export function createCanvas( path: string ): EditorCanvas | undefined {
 		} );
 		draft = isNew ? createDraft( source ) : undefined;
 		if ( draft ) {
+			// A click into the other field belongs between the keys before and after it.
+			source.addEventListener( 'focusin', ( { target } ) => {
+				const isNowInTitle = ( target as Element ).matches(
+					'.editor-post-title'
+				);
+				if ( isTakenOver && isNowInTitle !== isInTitle ) {
+					isInTitle = isNowInTitle;
+					input.push( { isInTitle } );
+				}
+			} );
 			return;
 		}
 		source.addEventListener( 'click', ( { pageX, pageY } ) => {
@@ -299,9 +323,9 @@ export function createCanvas( path: string ): EditorCanvas | undefined {
 			frame.style.width = `calc(100% - ${ left + right }px)`;
 			frame.style.height = `calc(100% - ${ top + bottom }px)`;
 		},
-		focus: () => {
+		focus: ( written = '' ) => {
 			frame.focus();
-			draft?.focus();
+			draft?.focus( written );
 		},
 		finishKey: async () => draft?.finishKey(),
 		hasText: () => {
@@ -309,16 +333,10 @@ export function createCanvas( path: string ): EditorCanvas | undefined {
 			return !! ( text || title || firstLine );
 		},
 		hasCaret: () => !! ( draft || point ),
-		getRest: () => {
-			const isInTitle = draft?.get().isInTitle;
-			return {
-				input,
-				isInTitle: isInTitle === wasInTitle ? undefined : isInTitle,
-			};
-		},
+		getRest: () => input,
 		getState: () => {
 			isTakenOver = true;
-			wasInTitle = draft?.get().isInTitle;
+			isInTitle = draft?.get().isInTitle;
 			return {
 				scroll: frame.contentWindow?.scrollY ?? 0,
 				point,

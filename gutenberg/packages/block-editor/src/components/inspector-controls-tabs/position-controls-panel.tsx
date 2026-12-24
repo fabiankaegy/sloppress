@@ -139,6 +139,7 @@ const PositionControlsPanel = () => {
 
 	return (
 		<ToolsPanel
+			name="position"
 			className="block-editor-block-inspector__position"
 			label={ __( 'Position' ) }
 			resetAll={ resetPosition }

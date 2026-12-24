@@ -1,5 +1,5 @@
 import { __ } from '@wordpress/i18n';
-import { isSameWindow } from './admin-menu';
+import { getScreen, isSameWindow } from './admin-menu';
 import {
 	createCanvas,
 	rememberCanvasPlace,
@@ -150,7 +150,9 @@ export function getEditorPath( url: string ): string | undefined {
 		origin !== window.location.origin ||
 		Array.from( searchParams.keys() ).some( ( name ) =>
 			/nonce/i.test( name )
-		)
+		) ||
+		// The app has a screen of its own for it, such as the one of a file.
+		getScreen( pathname + search, page ) in page.screens
 	) {
 		return undefined;
 	}
@@ -321,7 +323,7 @@ function load( path: string ): Editor {
 				}
 				// It cannot take over text before it is ready.
 				setTimeout(
-					() => ! canvas?.hasText() && resolve( true ),
+					() => ! canvas?.hasText() && ! early && resolve( true ),
 					CONTENT_TIME
 				);
 			} );
@@ -381,17 +383,28 @@ function load( path: string ): Editor {
 		await canvas?.finishKey();
 		element.classList.remove( 'is-canvas' );
 		showStatus( element );
-		if (
-			frame.ownerDocument.activeElement === canvas?.frame &&
-			! canvas?.hasCaret()
-		) {
-			// With a caret, the editor does this itself.
+		if ( canvas?.frame.contentDocument?.hasFocus() ) {
+			// Someone clicked into it again, and it goes away now. The editor has the focus
+			// otherwise, and would lose it here.
 			frame.focus();
 		}
 		// It writes this first, and takes keys itself after that.
-		post( editor, 'rest', canvas?.getRest() );
+		post( editor, 'rest', {
+			input: [
+				...( canvas?.getRest() ?? [] ),
+				{ text: takeEarlyKeys() },
+			],
+		} );
 		canvas?.frame.remove();
 		removePrevious( editor );
+	} );
+	frame.addEventListener( 'keydown', ( event ) => {
+		// It was on its way here when the focus moved to the frame, which has its own process.
+		const { key, ctrlKey, metaKey } = event;
+		if ( ! ctrlKey && ! metaKey ) {
+			event.preventDefault();
+			post( editor, 'rest', { input: [ { key } ] } );
+		}
 	} );
 	listen( frame, 'saved', () => {
 		editor.isSaved = true;
@@ -439,6 +452,55 @@ export function prepareEditor( path: string ): Promise< boolean > {
 export const isIntent = ( event: Event ) =>
 	! ( event.type === 'pointerover' ? isPointerStill : isReturningFocus );
 
+/** What someone wrote after they asked for a new post, and before there is a place for it. */
+let early: string | undefined;
+
+const onEarlyKey = ( event: KeyboardEvent ) => {
+	const { key, ctrlKey, metaKey, altKey, target } = event;
+	const isField = ( target as Element ).closest?.(
+		'input, textarea, select, [contenteditable="true"]'
+	);
+	if ( early === undefined || isField || ctrlKey || metaKey || altKey ) {
+		return;
+	}
+	if ( key === 'Backspace' ) {
+		early = early.slice( 0, -1 );
+	} else if ( key === 'Enter' || key.length === 1 ) {
+		early += key === 'Enter' ? '\n' : key;
+	} else {
+		return;
+	}
+	event.preventDefault();
+	event.stopImmediatePropagation();
+	writeEarlyKeys();
+};
+
+/** Writes them into the canvas of a new post, once it shows. */
+function writeEarlyKeys() {
+	if ( early && current?.element.classList.contains( 'is-canvas' ) ) {
+		current.canvas?.focus( early );
+		early = '';
+	}
+}
+
+/** Keeps what someone writes from here on, until an editor has a place for it. */
+export function keepEarlyKeys() {
+	early = '';
+	window.addEventListener( 'keydown', onEarlyKey, true );
+}
+
+/**
+ * Stops that.
+ *
+ * @return What they wrote.
+ */
+export function takeEarlyKeys(): string {
+	window.removeEventListener( 'keydown', onEarlyKey, true );
+	const written = early;
+	early = undefined;
+	return written ?? '';
+}
+
 /** Returns the path of the editor that is open. */
 export const getOpenEditor = () => current?.path;
 
@@ -453,6 +515,26 @@ const afterMovement = ( element: HTMLElement ) =>
 			.getAnimations( { subtree: true } )
 			.map( ( { finished } ) => finished )
 	);
+
+/**
+ * Returns what a canvas would tell about a text, for an editor without one.
+ *
+ * @param written The text.
+ */
+function toDraft( written: string ) {
+	const [ title, ...lines ] = written.split( '\n' );
+	const isInTitle = ! lines.length;
+	return {
+		scroll: 0,
+		text: '',
+		draft: {
+			title,
+			text: lines.join( '\n' ),
+			isInTitle,
+			caret: title.length,
+		},
+	};
+}
 
 /**
  * Shows the editor that `prepareEditor()` has loaded.
@@ -491,14 +573,22 @@ export function showEditor() {
 	editor.element.classList.add( 'is-open' );
 	const { canvas, element, frame, isReady, start } = editor;
 	if ( isReady || ! canvas ) {
-		frame.focus();
 		canvas?.frame.remove();
-		open( editor );
+		if ( early === undefined ) {
+			frame.focus();
+			open( editor );
+		} else {
+			// It takes the focus when it has written this, and gets the rest after that.
+			const written = early;
+			early = '';
+			open( editor, toDraft( written ) );
+		}
 		removePrevious( editor );
 		return;
 	}
 	element.classList.add( 'is-canvas' );
 	canvas.focus();
+	writeEarlyKeys();
 	void afterMovement( element ).then( start );
 	void takeOver( editor, canvas );
 }
