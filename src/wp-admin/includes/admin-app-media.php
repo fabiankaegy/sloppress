@@ -39,6 +39,21 @@ function wp_admin_app_prepare_media_library() {
 
 	add_filter( 'get_user_option_media_library_mode', 'wp_admin_app_use_media_list' );
 	add_filter( 'get_user_option_upload_per_page', 'wp_admin_app_get_media_per_page' );
+	add_filter( 'wp_list_table_class_name', 'wp_admin_app_use_media_list_table', PHP_INT_MAX );
+}
+
+/**
+ * Returns the class of the list table for the media library, unless a plugin has chosen another one.
+ *
+ * @param string $class_name The class.
+ * @return string The class.
+ */
+function wp_admin_app_use_media_list_table( $class_name ) {
+	if ( 'WP_Media_List_Table' !== $class_name ) {
+		return $class_name;
+	}
+	require_once ABSPATH . 'wp-admin/includes/class-wp-admin-app-media-list-table.php';
+	return 'WP_Admin_App_Media_List_Table';
 }
 
 /**
@@ -96,17 +111,21 @@ add_filter( 'get_edit_post_link', 'wp_admin_app_filter_attachment_link', 1, 3 );
 /**
  * Returns what the app shows of a file.
  *
- * @param WP_Post $post The attachment.
+ * @param WP_Post     $post     The attachment.
+ * @param string|null $edit_url Optional. The address of the screen that edits it, if known. Empty when the user can not.
  * @return array The file. See `FileData` in gutenberg/routes/admin-media/types.ts.
  */
-function wp_admin_app_get_file( $post ) {
+function wp_admin_app_get_file( $post, $edit_url = null ) {
 	$filename = wp_basename( (string) get_attached_file( $post->ID ) );
 	$metadata = wp_get_attachment_metadata( $post->ID );
 	$url      = (string) wp_get_attachment_url( $post->ID );
 	// The cover of an album, or of a video.
 	$image_id = get_post_thumbnail_id( $post );
 	$image_id = $image_id ? $image_id : $post->ID;
-	$can_edit = 'trash' !== $post->post_status && current_user_can( 'edit_post', $post->ID );
+	if ( null === $edit_url ) {
+		$edit_url = 'trash' !== $post->post_status && current_user_can( 'edit_post', $post->ID ) ? (string) get_edit_post_link( $post->ID, 'raw' ) : '';
+	}
+	$can_edit = '' !== $edit_url;
 	$preview  = wp_get_attachment_image_src( $image_id, 'large' );
 	// A video without a cover.
 	$size = $preview ? array( $preview[1], $preview[2] ) : array( $metadata['width'] ?? 0, $metadata['height'] ?? 0 );
@@ -132,7 +151,7 @@ function wp_admin_app_get_file( $post ) {
 		'dimensions'  => isset( $metadata['width'], $metadata['height'] ) ? sprintf( __( '%1$s × %2$s px' ), $metadata['width'], $metadata['height'] ) : '',
 		'date'        => (string) get_the_date( '', $post ),
 		'author'      => (string) get_the_author_meta( 'display_name', (int) $post->post_author ),
-		'editUrl'     => $can_edit ? (string) get_edit_post_link( $post->ID, 'raw' ) : '',
+		'editUrl'     => $edit_url,
 		'nonce'       => $can_edit ? wp_create_nonce( "update-post_{$post->ID}" ) : '',
 		'imageEditor' => $can_edit ? wp_admin_app_get_image_editor( $post, $filename ) : null,
 	);
@@ -174,7 +193,8 @@ function wp_admin_app_get_image_editor( $post, $filename ) {
  */
 function wp_admin_app_prepare_media_row( $row, $element ) {
 	$post = get_post( (int) $row['id'] ? (int) $row['id'] : (int) preg_replace( '/\D/', '', $element->id ) );
-	$file = wp_admin_app_get_file( $post );
+	// The title links to the screen when the user can edit the file. Plugins make that check slow, and the table did it.
+	$file = wp_admin_app_get_file( $post, (string) $row['href'] );
 
 	$row['id']     = $file['id'];
 	$row['file']   = $file;

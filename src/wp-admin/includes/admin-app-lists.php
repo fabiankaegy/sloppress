@@ -449,6 +449,10 @@ function wp_admin_app_read_list( $file, $body, $has_sortable_rows = false ) {
 	}
 	$order   = array_intersect( $config['order'] ?? array(), array_keys( $columns ) );
 	$columns = array_replace( array_flip( $order ), $columns );
+	// The app shows these. The others, such as the one of the title, are in what `$config['prepare']` made of them.
+	foreach ( $rows as $index => $row ) {
+		$rows[ $index ]['cells'] = (object) array_intersect_key( (array) $row['cells'], $columns + array( 'role' => true ) );
+	}
 
 	$form  = $table->closest( 'form' );
 	$total = wp_admin_app_read_number( $body->querySelector( '.tablenav-pages .displaying-num' ) );
@@ -582,10 +586,14 @@ function wp_admin_app_read_list_row( $element, $columns, $primary, $config ) {
 		$control = $action->querySelector( 'a, button' );
 		$name    = $control ? wp_admin_app_get_action_name( $action, $control ) : '';
 		if ( $name && ! in_array( $name, $config['hidden'], true ) ) {
+			$href = $control->getAttribute( 'href' );
+			// The app only clicks a copy of the control when it has no other way. See `runListAction()`.
+			$is_copied = ! $href || ( empty( $config['keep'] ) && ! in_array( $name, array( ...$config['run'], ...( $config['open'] ?? array() ) ), true ) );
+
 			$actions[ $name ] = array(
 				'label' => WP_Admin_App_Screen::get_text( $control ),
-				'href'  => $control->getAttribute( 'href' ),
-				'html'  => $element->ownerDocument->saveHtml( $control ),
+				'href'  => $href,
+				'html'  => $is_copied ? $element->ownerDocument->saveHtml( $control ) : '',
 			);
 		}
 	}
