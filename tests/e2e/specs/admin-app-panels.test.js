@@ -71,14 +71,13 @@ test.describe( 'Panels of the admin app', () => {
 			expect( top ).toBe( 92 );
 			expect( bottom ).toBe( 892 );
 		}
-	} );
-
-	test( 'end with the window on a phone', async ( { admin, page } ) => {
-		await page.setViewportSize( { width: 390, height: 800 } );
-		await admin.visitAdminPage( 'edit-tags.php', 'taxonomy=category' );
-		const [ { top, bottom } ] = await getBoxes( page );
-		expect( top ).toBe( 46 );
-		expect( bottom ).toBe( 800 );
+		// The toolbar takes its room in two different ways.
+		for ( const width of [ 700, 390 ] ) {
+			await page.setViewportSize( { width, height: 900 } );
+			await expect
+				.poll( async () => ( await getBoxes( page ) )[ 0 ] )
+				.toMatchObject( { top: 106, bottom: 900 } );
+		}
 	} );
 
 	test( 'stay in view next to a tall menu, with the whole toolbar', async ( {
