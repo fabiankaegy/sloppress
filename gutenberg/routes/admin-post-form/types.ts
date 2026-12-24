@@ -102,6 +102,14 @@ export type SaveResult =
 			hasNewRevision: boolean;
 	  };
 
+/** What `wp_admin_app_get_saved_post_boxes()` returns. */
+export interface SavedBoxes {
+	saved: SavedPost;
+	boxes: PostBoxes | null;
+	/** The markup of the admin notices. Plugins often show them only once. */
+	notices: string;
+}
+
 /** What `wp_admin_app_preview_post_form()` returns. */
 export interface PreviewResult {
 	link: string | null;

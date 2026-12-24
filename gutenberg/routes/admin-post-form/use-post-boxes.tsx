@@ -1,4 +1,10 @@
-import { useEffect, useLayoutEffect, useRef } from '@wordpress/element';
+import {
+	flushSync,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from '@wordpress/element';
 import { useEvent } from '@wordpress/compose';
 import { __ } from '@wordpress/i18n';
 import {
@@ -11,7 +17,8 @@ import {
 } from '@wordpress/routes-admin-app';
 import type { RefObject } from 'react';
 import { BOXES_CLASS } from './content-control';
-import type { PostBoxes, Values } from './types';
+import { followBoxes, normalize } from './refresh-boxes';
+import type { PostBoxes, SavedBoxes, SavedPost, Values } from './types';
 
 /** The form of the classic screen. Scripts look for it. */
 const CLASSIC_FORM = {
@@ -85,7 +92,7 @@ interface TinyMce {
 interface TinyMceEditor {
 	isDirty: () => boolean;
 	getContent: ( options: { format: 'raw' } ) => string;
-	/** What it had when it opened. */
+	/** What it had when it opened, or when it was saved. */
 	startContent: string;
 	/** Whether the "Code" tab is open instead. */
 	isHidden: () => boolean;
@@ -97,6 +104,10 @@ interface PluginWindow {
 	tinyMCE?: TinyMce;
 	jQuery?: ( target: Element | Window ) => {
 		off: ( events: string ) => void;
+	};
+	/** The script of the classic screen for autosaves. */
+	wp?: {
+		autosave?: Record< 'local' | 'server', { resume?: () => void } >;
 	};
 }
 
@@ -137,9 +148,35 @@ function getChangedContent( form: HTMLFormElement | null ) {
 		: textarea?.value;
 }
 
+/**
+ * Shows the notices of plugins after a save. Those that are not there anymore go away.
+ *
+ * @param html The markup of the notices.
+ */
+function showNotices( html: string ) {
+	const element = document.getElementById( 'wp-admin-app-notices' );
+	const { body } = new DOMParser().parseFromString( html, 'text/html' );
+	const selector = '.notice, .error, .updated';
+	const notices = Array.from( body.querySelectorAll( selector ) );
+	const texts = notices.map( ( notice ) => notice.textContent );
+	element?.querySelectorAll( selector ).forEach( ( notice ) => {
+		const index = texts.indexOf( notice.textContent );
+		if ( index === -1 ) {
+			notice.remove();
+		} else {
+			// It stays, with its button to close it.
+			notices.splice( index, 1 );
+			texts.splice( index, 1 );
+		}
+	} );
+	element?.append( ...notices );
+}
+
 /** What the page shows after it has loaded again. */
 interface AfterReload {
+	/** The message, which is gone with the page. */
 	message: Message;
+	notices?: string;
 	scrollTop: number;
 }
 
@@ -213,15 +250,15 @@ async function sendBoxes(
  * Shows the meta boxes of plugins around the fields of a post, and saves them.
  *
  * Their markup belongs to the plugins. React only adds it. A save is the same for them as on
- * the classic screen: they can stop the `submit` event of the form, and the page loads again
- * after it, because only the server knows what the boxes have then.
+ * the classic screen: they can stop the `submit` event of the form. After it, the boxes show
+ * what the server has. When that needs a new page, it loads, see `refresh-boxes.ts`.
  *
  * @param boxes              The boxes.
  * @param options
  * @param options.formRef    The form that they are in.
  * @param options.item       The post.
  * @param options.isReadOnly Whether someone else is editing the post.
- * @param options.isSaving   Whether the post is being saved.
+ * @param options.getSaved   Asks the server for the boxes after a save.
  * @param options.onSubmit   Called with the button when someone saves, and no plugin has stopped it.
  * @return The boxes for `RecordForm`, and the functions to save them. Null when there are none.
  */
@@ -231,18 +268,24 @@ export function usePostBoxes(
 		formRef,
 		item,
 		isReadOnly,
-		isSaving,
+		getSaved,
 		onSubmit,
 	}: {
 		formRef: RefObject< HTMLFormElement | null >;
 		item: Values;
 		isReadOnly: boolean;
-		isSaving: boolean;
+		getSaved: ( url: string ) => Promise< SavedBoxes >;
 		onSubmit: ( button?: HTMLElement | null ) => void;
 	}
 ) {
 	const isChangedRef = useRef( false );
 	const isLeavingRef = useRef( false );
+	const isSavedRef = useRef( false );
+	// Whether a plugin has stopped a save, to check something first. Many do that once for each page.
+	const isCheckedRef = useRef( false );
+	const boxesRef = useRef< ReturnType< typeof followBoxes > >( undefined );
+	// What someone types while the page loads again would be lost.
+	const [ isClosed, setIsClosed ] = useState( false );
 	const submit = useEvent( onSubmit );
 
 	const hasBoxes = !! boxes;
@@ -262,17 +305,24 @@ export function usePostBoxes(
 		};
 		// The window gets the event last, after all plugins.
 		const onSubmitEvent = ( event: SubmitEvent ) => {
-			if ( event.target === form && ! event.defaultPrevented ) {
-				event.preventDefault();
-				submit( event.submitter );
+			if ( event.target !== form ) {
+				return;
 			}
+			if ( event.defaultPrevented ) {
+				isCheckedRef.current = true;
+				return;
+			}
+			event.preventDefault();
+			submit( event.submitter );
 		};
+		boxesRef.current = followBoxes( form );
 		form.addEventListener( 'input', onChange );
 		form.addEventListener( 'change', onChange );
 		window.addEventListener( 'submit', onSubmitEvent );
 		// A script that calls it has asked the plugins already.
 		form.submit = () => submit();
 		return () => {
+			boxesRef.current?.stop();
 			form.removeEventListener( 'input', onChange );
 			form.removeEventListener( 'change', onChange );
 			window.removeEventListener( 'submit', onSubmitEvent );
@@ -285,8 +335,12 @@ export function usePostBoxes(
 			return;
 		}
 		window.sessionStorage.removeItem( AFTER_RELOAD_KEY );
-		const { message, scrollTop }: AfterReload = JSON.parse( saved );
+		const { message, notices, scrollTop }: AfterReload =
+			JSON.parse( saved );
 		showMessage( message );
+		if ( notices ) {
+			showNotices( notices );
+		}
 		getScroller( formRef.current )?.scrollTo( 0, scrollTop );
 	}, [ formRef, hasBoxes ] );
 
@@ -330,8 +384,7 @@ export function usePostBoxes(
 	return {
 		/** The props of `RecordForm` that add the boxes. */
 		formProps: {
-			// What someone types after the save has started would be lost.
-			attributes: { ...CLASSIC_FORM, inert: isSaving },
+			attributes: { ...CLASSIC_FORM, inert: isClosed },
 			header: (
 				<>
 					{ getPart( 'hidden' ) }
@@ -351,8 +404,32 @@ export function usePostBoxes(
 			!! getTinyMce()?.editors?.some( ( editor ) => editor.isDirty() ),
 		/** Whether the page loads again, so that nothing can get lost. */
 		isLeaving: () => isLeavingRef.current,
-		/** Returns the content that someone changed. */
-		getContent: () => getChangedContent( formRef.current ),
+		/** Whether the server has what was sent last. */
+		isSaved: () => isSavedRef.current,
+		/**
+		 * Returns the texts of the post that are not in a field, when someone changed them. They are
+		 * saved with the fields, so that a new post has them when it is published, and its revision.
+		 */
+		getTexts(): Values {
+			const content = getChangedContent( formRef.current );
+			const texts: Values = content === undefined ? {} : { content };
+			if (
+				boxes.pluginFields.includes( 'excerpt' ) &&
+				item.excerpt !== undefined
+			) {
+				getTinyMce()?.triggerSave();
+				const excerpt = new window.FormData( formRef.current! ).get(
+					'excerpt'
+				);
+				if (
+					typeof excerpt === 'string' &&
+					normalize( excerpt ) !== normalize( item.excerpt )
+				) {
+					texts.excerpt = excerpt;
+				}
+			}
+			return texts;
+		},
 		/**
 		 * Returns the URL of the preview, after plugins could add what is in their boxes.
 		 *
@@ -383,22 +460,58 @@ export function usePostBoxes(
 					body.delete( id );
 				}
 			}
+			const editor = getTinyMce()?.get?.( 'content' );
+			const content = editor?.getContent( { format: 'raw' } );
+			const sent = boxesRef.current!.send();
+			const form = formRef.current!;
+			const { activeElement } = form.ownerDocument;
+			const focused = form.contains( activeElement )
+				? ( activeElement as HTMLElement )
+				: null;
+			const needsPage = isCheckedRef.current;
+			const mayNeedPage = needsPage || sent.mayNeedPage;
+			setIsClosed( mayNeedPage );
+			const openForm = () => {
+				if ( mayNeedPage ) {
+					// Nothing can have the focus while the form is closed.
+					flushSync( () => setIsClosed( false ) );
+					focused?.focus( { preventScroll: true } );
+				}
+			};
 			isChangedRef.current = false;
+			isSavedRef.current = false;
 			const keep = () => {
 				isChangedRef.current = true;
+				openForm();
+			};
+			const leave = (
+				url: string,
+				afterReload: Omit< AfterReload, 'scrollTop' >
+			) => {
+				window.sessionStorage.setItem(
+					AFTER_RELOAD_KEY,
+					JSON.stringify( {
+						...afterReload,
+						scrollTop:
+							getScroller( formRef.current )?.scrollTop ?? 0,
+					} )
+				);
+				isLeavingRef.current = true;
+				window.location.assign( url );
 			};
 			return {
 				keep,
 				/**
-				 * @param message        What to say when the page has loaded again.
+				 * @param message        What to say when it is saved.
 				 * @param hasNewRevision Whether saving the fields made a revision.
-				 * @param onDone         Called before the page loads again.
+				 * @param onDone         Called when it is saved.
+				 * @return What the server has for the post, or undefined when the page loads again.
 				 */
 				async save(
 					message: Message,
 					hasNewRevision: boolean,
 					onDone?: () => void
-				) {
+				): Promise< SavedPost | undefined > {
 					let url;
 					try {
 						url = await inOrder( () =>
@@ -411,22 +524,42 @@ export function usePostBoxes(
 						keep();
 						throw error;
 					}
-					const afterReload: AfterReload = {
-						message,
-						scrollTop:
-							getScroller( formRef.current )?.scrollTop ?? 0,
-					};
-					window.sessionStorage.setItem(
-						AFTER_RELOAD_KEY,
-						JSON.stringify( afterReload )
-					);
+					isSavedRef.current = true;
 					onDone?.();
-					isLeavingRef.current = true;
+					const { jQuery, wp } = pluginWindow();
 					// The script of the classic screen compares the content with the one from before the save.
-					pluginWindow()
-						.jQuery?.( window )
-						.off( 'beforeunload.edit-post' );
-					window.location.assign( url );
+					jQuery?.( window ).off( 'beforeunload.edit-post' );
+					if ( needsPage ) {
+						leave( url, { message } );
+						return undefined;
+					}
+					showMessage( message );
+
+					let answer: SavedBoxes | undefined;
+					try {
+						answer = await getSaved( url );
+					} catch {
+						// The new page says what is wrong.
+					}
+					const isShown =
+						!! answer?.boxes && sent.refresh( answer.boxes );
+					if ( ! isShown && ! isChangedRef.current ) {
+						leave( url, {
+							message,
+							notices: answer?.notices,
+						} );
+						return undefined;
+					}
+					// Without the page, the boxes are as they were. The next save asks again.
+					showNotices( answer?.notices ?? '' );
+					if ( editor && content !== undefined ) {
+						editor.startContent = content;
+					}
+					// They stop when the form is sent.
+					wp?.autosave?.local.resume?.();
+					wp?.autosave?.server.resume?.();
+					openForm();
+					return answer?.saved;
 				},
 			};
 		},
