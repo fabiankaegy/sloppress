@@ -1510,6 +1510,36 @@ describe( 'Post actions', () => {
 			).toBe( 'autosaved content' );
 		} );
 
+		it( 'leaves the post alone when the server has to restore it', async () => {
+			const post = {
+				id: postId,
+				type: 'post',
+				title: 'Saved title',
+				content: 'saved content',
+				excerpt: '',
+				status: 'publish',
+			};
+			const { registry, savedData } = setUpRestore( post );
+			registry
+				.dispatch( editorStore )
+				.updateEditorSettings( { restoreRevisionsOnServer: true } );
+
+			// The revision has no link to restore it, as for a user who cannot edit the post.
+			await unlock( registry.dispatch( editorStore ) ).restoreRevision(
+				revisionId
+			);
+
+			expect( savedData ).toHaveLength( 0 );
+			expect(
+				registry.select( editorStore ).getEditedPostContent()
+			).toBe( 'saved content' );
+			expect( registry.select( noticesStore ).getNotices() ).toEqual( [
+				expect.objectContaining( {
+					content: 'The revision could not be restored.',
+				} ),
+			] );
+		} );
+
 		it( 'leaves out the fields that the user cannot edit', async () => {
 			const post = {
 				id: postId,
