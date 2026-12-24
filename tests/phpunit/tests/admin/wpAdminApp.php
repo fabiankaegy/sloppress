@@ -283,6 +283,65 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The result for each script file is cached across requests and invalidated when the
+	 * file or its registered version changes.
+	 *
+	 * @covers ::wp_admin_app_get_row_sorting
+	 */
+	public function test_caches_row_sorting_and_invalidates_on_plugin_update() {
+		$file = WP_CONTENT_DIR . '/uploads/admin-app-list-cache-test.js';
+		wp_mkdir_p( dirname( $file ) );
+		file_put_contents( $file, "$('#the-list').sortable({ update: save });" );
+		touch( $file, time() - 60 );
+		clearstatcache( true, $file );
+
+		$original_scripts = $GLOBALS['wp_scripts'] ?? null;
+		try {
+			$GLOBALS['wp_scripts'] = new WP_Scripts();
+			wp_register_script( 'admin-app-cache-test', content_url( 'uploads/admin-app-list-cache-test.js' ), array(), '1.0' );
+			wp_enqueue_script( 'admin-app-cache-test' );
+
+			$this->assertSame( 'jquery', wp_admin_app_get_row_sorting() );
+			// Calling a second time in the same request reuses the per-request result.
+			$this->assertSame( 'jquery', wp_admin_app_get_row_sorting() );
+
+			$cached = get_option( 'wp_admin_app_row_sorting_scripts' );
+			$this->assertIsArray( $cached );
+			$this->assertArrayHasKey( $file, $cached );
+			$this->assertSame( 'jquery', $cached[ $file ]['sorting'] );
+
+			// Simulate a new request with a pre-seeded cache entry: unchanged file uses cache without reading disk.
+			$cached[ $file ]['sorting'] = 'other';
+			update_option( 'wp_admin_app_row_sorting_scripts', $cached, true );
+			$GLOBALS['wp_scripts'] = new WP_Scripts();
+			wp_register_script( 'admin-app-cache-test', content_url( 'uploads/admin-app-list-cache-test.js' ), array(), '1.0' );
+			wp_enqueue_script( 'admin-app-cache-test' );
+			$this->assertSame( 'other', wp_admin_app_get_row_sorting() );
+
+			// Changing the script version invalidates the cached entry and re-reads the file.
+			$GLOBALS['wp_scripts'] = new WP_Scripts();
+			wp_register_script( 'admin-app-cache-test', content_url( 'uploads/admin-app-list-cache-test.js' ), array(), '1.1' );
+			wp_enqueue_script( 'admin-app-cache-test' );
+			$this->assertSame( 'jquery', wp_admin_app_get_row_sorting() );
+
+			// Updating the file content and mtime invalidates the cached entry.
+			file_put_contents( $file, "Sortable.create( document.querySelector( '#the-list' ) );" );
+			touch( $file, time() );
+			clearstatcache( true, $file );
+			$GLOBALS['wp_scripts'] = new WP_Scripts();
+			wp_register_script( 'admin-app-cache-test', content_url( 'uploads/admin-app-list-cache-test.js' ), array(), '1.1' );
+			wp_enqueue_script( 'admin-app-cache-test' );
+			$this->assertSame( 'other', wp_admin_app_get_row_sorting() );
+		} finally {
+			$GLOBALS['wp_scripts'] = $original_scripts;
+			if ( file_exists( $file ) ) {
+				unlink( $file );
+			}
+			delete_option( 'wp_admin_app_row_sorting_scripts' );
+		}
+	}
+
+	/**
 	 * Data provider.
 	 *
 	 * @return array[]

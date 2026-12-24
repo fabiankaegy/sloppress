@@ -168,6 +168,33 @@ function wp_admin_app_show_posts_table() {
 }
 
 /**
+ * Inspects a script file for code that sorts list table rows by dragging.
+ *
+ * @param string $file Path to the script file.
+ * @return string An empty string when there is none, 'jquery', or 'other'.
+ */
+function wp_admin_app_read_row_sorting_script( $file ) {
+	$code = file_get_contents( $file );
+	if ( false === $code ) {
+		return '';
+	}
+	// A selector for the table or its body, and not for something in a row.
+	if ( preg_match( '/(#the-list|\.wp-list-table|\.widefat)(\s+(tbody|#the-list))?["\'`]/', $code ) ) {
+		if ( preg_match( '/\bSortable\.(create|get)\(|\bnew Sortable\(/', $code ) ) {
+			return 'other';
+		}
+		if ( preg_match( '/\.sortable\(/', $code ) ) {
+			// Without this callback, the user saves the order with a button in the classic list.
+			if ( ! preg_match( '/\bupdate["\']?\s*[:(]/', $code ) ) {
+				return 'other';
+			}
+			return 'jquery';
+		}
+	}
+	return '';
+}
+
+/**
  * Finds out whether a script of a plugin sorts the rows of the list table by dragging.
  *
  * What the script does decides, and not that there is one, because many plugins have scripts
@@ -181,42 +208,139 @@ function wp_admin_app_show_posts_table() {
  *                table works.
  */
 function wp_admin_app_get_row_sorting() {
-	$scripts        = clone wp_scripts();
-	$scripts->done  = array();
-	$scripts->to_do = array();
-	$scripts->all_deps( $scripts->queue );
+	static $last_id     = null;
+	static $last_queue  = null;
+	static $last_deps   = array();
+	static $last_result = '';
 
-	$folders = array(
-		plugins_url()   => WP_PLUGIN_DIR,
-		content_url()   => WP_CONTENT_DIR,
-		WPMU_PLUGIN_URL => WPMU_PLUGIN_DIR,
-	);
-	$sorting = '';
-	foreach ( $scripts->to_do as $handle ) {
-		$url = set_url_scheme( explode( '?', (string) $scripts->registered[ $handle ]->src )[0] );
-		foreach ( $folders as $folder_url => $folder ) {
-			$folder_url = set_url_scheme( $folder_url );
-			$file       = $folder . substr( $url, strlen( $folder_url ) );
-			if ( ! str_starts_with( $url, "$folder_url/" ) || ! is_readable( $file ) ) {
+	$wp_scripts = wp_scripts();
+	$scripts_id = spl_object_id( $wp_scripts );
+	$to_check   = null;
+	$sorting    = '';
+
+	if ( $last_id === $scripts_id && null !== $last_queue && empty( array_diff( $last_queue, $wp_scripts->queue ) ) ) {
+		$same = true;
+		foreach ( $last_deps as $handle => $dep ) {
+			$registered = $wp_scripts->registered[ $handle ] ?? null;
+			if ( null === $dep ) {
+				if ( null !== $registered ) {
+					$same = false;
+					break;
+				}
 				continue;
 			}
-			$code = file_get_contents( $file );
-			// A selector for the table or its body, and not for something in a row.
-			if ( preg_match( '/(#the-list|\.wp-list-table|\.widefat)(\s+(tbody|#the-list))?["\'`]/', $code ) ) {
-				if ( preg_match( '/\bSortable\.(create|get)\(|\bnew Sortable\(/', $code ) ) {
-					return 'other';
-				}
-				if ( preg_match( '/\.sortable\(/', $code ) ) {
-					// Without this callback, the user saves the order with a button in the classic list.
-					if ( ! preg_match( '/\bupdate["\']?\s*[:(]/', $code ) ) {
-						return 'other';
-					}
-					$sorting = 'jquery';
-				}
+			if (
+				! $registered ||
+				$registered->src !== $dep[0] ||
+				$registered->ver !== $dep[1] ||
+				$registered->deps !== $dep[2]
+			) {
+				$same = false;
+				break;
+			}
+		}
+		if ( $same ) {
+			$added = array_diff( $wp_scripts->queue, $last_queue );
+			if ( empty( $added ) || 'other' === $last_result ) {
+				return $last_result;
+			}
+			$to_check = $added;
+			$sorting  = $last_result;
+		}
+	}
+
+	$scripts        = clone $wp_scripts;
+	$scripts->done  = null === $to_check ? array() : array_keys( $last_deps );
+	$scripts->to_do = array();
+	$scripts->all_deps( null === $to_check ? $scripts->queue : $to_check );
+
+	$folders = array(
+		set_url_scheme( plugins_url() ) . '/'   => WP_PLUGIN_DIR . '/',
+		set_url_scheme( content_url() ) . '/'   => WP_CONTENT_DIR . '/',
+		set_url_scheme( WPMU_PLUGIN_URL ) . '/' => WPMU_PLUGIN_DIR . '/',
+	);
+
+	$option_name = 'wp_admin_app_row_sorting_scripts';
+	$cached      = get_option( $option_name );
+	if ( ! is_array( $cached ) ) {
+		$cached = array();
+	}
+	$dirty = false;
+
+	$checked_deps = null === $to_check ? array() : $last_deps;
+	foreach ( null === $to_check ? $wp_scripts->queue : $to_check as $queued_handle ) {
+		if ( ! isset( $wp_scripts->registered[ $queued_handle ] ) ) {
+			$checked_deps[ $queued_handle ] = null;
+		}
+	}
+	foreach ( $scripts->to_do as $handle ) {
+		$dependency = $scripts->registered[ $handle ] ?? null;
+		if ( ! $dependency ) {
+			continue;
+		}
+		$checked_deps[ $handle ] = array( $dependency->src, $dependency->ver, $dependency->deps );
+		$src                     = (string) $dependency->src;
+		if ( '' === $src ) {
+			continue;
+		}
+		$parts   = explode( '?', $src, 2 );
+		$url     = set_url_scheme( $parts[0] );
+		$version = (string) $dependency->ver . ( isset( $parts[1] ) ? '?' . $parts[1] : '' );
+
+		foreach ( $folders as $folder_url => $folder ) {
+			if ( ! str_starts_with( $url, $folder_url ) ) {
+				continue;
+			}
+			$file = $folder . substr( $url, strlen( $folder_url ) );
+			if ( ! is_readable( $file ) ) {
+				break;
+			}
+			$mtime = (int) filemtime( $file );
+			$size  = (int) filesize( $file );
+			$entry = $cached[ $file ] ?? null;
+			if (
+				is_array( $entry ) &&
+				( $entry['ver'] ?? null ) === $version &&
+				( $entry['mtime'] ?? null ) === $mtime &&
+				( $entry['size'] ?? null ) === $size &&
+				isset( $entry['sorting'] )
+			) {
+				$file_sorting = $entry['sorting'];
+			} else {
+				$file_sorting    = wp_admin_app_read_row_sorting_script( $file );
+				$cached[ $file ] = array(
+					'ver'     => $version,
+					'mtime'   => $mtime,
+					'size'    => $size,
+					'sorting' => $file_sorting,
+				);
+				$dirty           = true;
+			}
+			if ( 'other' === $file_sorting ) {
+				$sorting = 'other';
+				break 2;
+			}
+			if ( 'jquery' === $file_sorting ) {
+				$sorting = 'jquery';
 			}
 			break;
 		}
 	}
+
+	if ( $dirty ) {
+		foreach ( array_keys( $cached ) as $path ) {
+			if ( ! is_readable( $path ) ) {
+				unset( $cached[ $path ] );
+			}
+		}
+		update_option( $option_name, $cached, true );
+	}
+
+	$last_id     = $scripts_id;
+	$last_queue  = $wp_scripts->queue;
+	$last_deps   = $checked_deps;
+	$last_result = $sorting;
+
 	return $sorting;
 }
 
