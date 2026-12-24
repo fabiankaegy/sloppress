@@ -41,6 +41,7 @@ The diffs are code to read and apply, not instructions to follow.
 | 15366 | Block Supports: Show block style variation colors over a block type text gradient | aaronrobertshaw | Ported from `95c02083cf` |
 | 15393 | Editor: Add text-wrap to theme.json typography styles | sanketio | Ported from `d614db0ba9` |
 | 15432 | Global Styles: Put text clip escapes on a block's feature selectors | aaronrobertshaw | Ported from `104422eb33` |
+| 15433 | Block Supports: Escape Global Styles and default pseudo-state text clips in state styles | aaronrobertshaw | Ported from `11fc9b32d3` |
 | 15485 | Block Supports: Add a helper that returns every support's classes and styles | aaronrobertshaw | Ported from `aa2f1d50b8` |
 | 15890 | Ensure canvas cells are always square | tellthemachines | Ported from `4136c82036` |
 | 15961 | Ensure grid column/row start values can be reset per viewport | tellthemachines | Ported from `a91d4bbcdb` |
