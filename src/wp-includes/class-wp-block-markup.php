@@ -43,6 +43,24 @@ final class WP_Block_Markup {
 	}
 
 	/**
+	 * Creates the content of a new post from a list of blocks.
+	 *
+	 * Finds the problems of `create()` and `validate()`. Only patterns may bring their own problems.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array[] $blocks    List of blocks, in the format of `create()`. A copy of the pattern replaces
+	 *                           each core/pattern block, or a reference if the pattern is synced.
+	 * @param string  $post_type Optional. Post type of the content, which can limit the blocks. Default empty string.
+	 * @return string|WP_Error Block markup, or an error with a message for each problem.
+	 */
+	public static function create_content( array $blocks, string $post_type = '' ) {
+		self::load();
+
+		return ( new WP_Block_Markup_Editor( '', $post_type ) )->create( $blocks );
+	}
+
+	/**
 	 * Reads the blocks in block markup.
 	 *
 	 * Without `$refs`, this is an outline with a short text for each block. With them, it is all
@@ -112,7 +130,7 @@ final class WP_Block_Markup {
 	 *     @type string $ref        Reference of the block to update, move, or remove.
 	 *     @type array  $attributes Only for `update`. The attributes to change. Null resets an attribute.
 	 *     @type array  $blocks     Only for `insert`. List of blocks, in the format of `create()`. A copy of the
-	 *                              pattern replaces each core/pattern block.
+	 *                              pattern replaces each core/pattern block, or a reference if it is synced.
 	 *     @type string $to         Optional. Only for `insert` and `move`. Reference of the block that `position`
 	 *                              is about. Default is the whole content.
 	 *     @type string $position   Optional. Only for `insert` and `move`: `before` or `after` that block, or at the
