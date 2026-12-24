@@ -576,6 +576,8 @@ All of them open and save without a page load. The app asks before unsaved chang
 - `src/wp-admin/admin-footer.php`: the `admin_content_end` hook, where the app prints.
 - `gutenberg/routes/admin-screen/`: the app. `app.tsx` also has the list of posts. `watch-changes.ts` finds out whether a form has changes. `forms.css` has the look of the controls, and `content.css` and `core-pages.css` have the design for the markup of WordPress.
 
+**The logo of the site** is in the general settings, next to the icon, because people should not have to open the Site Editor for it. It is `site_logo`, the setting of the Site Logo block, which upstream keeps in sync with the `custom_logo` of the theme. Only themes with a place for a logo have the field, and saving the form without the field changes nothing. That is why `site_logo` is not in the list in `options.php`. When upstream adds a field for it, take theirs. The files are `src/wp-admin/includes/site-logo.php` and `src/js/_enqueues/admin/site-logo.js`, and the tests are `wpSiteLogoSetting.php` in `tests/phpunit/tests/admin/` and `tests/e2e/specs/admin-app-site-logo.test.js`.
+
 **Tests:** `tests/phpunit/tests/admin/wpAdminAppScreens.php`, `tests/e2e/specs/admin-app-screens.test.js`, `tests/e2e/specs/admin-app-extensions.test.js` and `gutenberg/routes/admin-screen/test/`. The end-to-end tests of upstream are for the classic screens. They get them with a header that `tests/e2e/playwright.config.js` sends and `tests/e2e/assets/classic-screens.php` reads, so no upstream test has to change. The utilities of the tests, which read some classic pages, are recognized by their user agent.
 
 ### Changes show right away
