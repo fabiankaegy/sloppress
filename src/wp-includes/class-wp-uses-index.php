@@ -193,12 +193,22 @@ final class WP_Uses_Index {
 	/**
 	 * Counts for some seconds, and plans the next part.
 	 *
+	 * It stops when the database has an error, for example while someone installs
+	 * WordPress again. The next visit to the admin plans it again.
+	 *
 	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
 	 */
 	public static function count_in_background(): void {
+		global $wpdb;
+
 		$end = microtime( true ) + 10;
 		do {
 			$is_done = self::count_next();
+			if ( ! $is_done && $wpdb->last_error ) {
+				return;
+			}
 		} while ( ! $is_done && microtime( true ) < $end );
 
 		self::schedule();
