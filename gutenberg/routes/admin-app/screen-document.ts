@@ -33,6 +33,7 @@ export interface ScreenDocument {
 
 const APP_ID = 'wp-admin-app';
 const NOTICES_ID = 'wp-admin-app-notices';
+const END_ID = 'wp-admin-app-end';
 
 /** The parts of the page that all screens have, with small differences. */
 const SHARED_PARTS = [ 'adminmenu', 'wpadminbar' ];
@@ -238,6 +239,7 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 	previous.notices = Array.from( noticesElement?.childNodes ?? [] );
 	rememberNotices();
 	noticesElement?.replaceChildren( ...screen.notices );
+	document.getElementById( END_ID )?.replaceChildren();
 	const { jQuery } = window as any;
 	// `common.js` adds the buttons that dismiss them then.
 	jQuery?.( document ).trigger( 'wp-updates-notice-added' );
@@ -246,4 +248,10 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 /** Remembers where the notices of the page are. Call it when the app starts. */
 export function rememberNotices() {
 	noticesElement = document.getElementById( NOTICES_ID );
+	if ( noticesElement ) {
+		getPageData()!.endObserver.observe( noticesElement, {
+			childList: true,
+			subtree: true,
+		} );
+	}
 }
