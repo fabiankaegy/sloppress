@@ -98,6 +98,8 @@ export function Image(
 			size?: string;
 			/** Lets people choose the part that is always visible. */
 			focalPoint?: boolean;
+			/** Lets people drag the image to another width. The block needs the support `dimensions.width`. */
+			resizable?: boolean;
 			/** Whether there is a placeholder without an image, by default `true`. */
 			placeholder?: boolean;
 		}

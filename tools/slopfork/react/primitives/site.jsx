@@ -44,7 +44,7 @@ export function RichText( {
  * WordPress finds images in the HTML by their class, and adds `srcset`, `loading` and more, as it
  * does for its own blocks. React does not know about that.
  */
-export function Image( { attribute, value, onChange, label, size, placeholder, className, style, alt, focalPoint, ...props } ) {
+export function Image( { attribute, value, onChange, label, size, placeholder, className, style, alt, focalPoint, resizable, ...props } ) {
 	const image = useValue( { attribute, value } );
 	if ( ! image?.url ) {
 		return null;

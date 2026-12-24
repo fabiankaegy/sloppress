@@ -5,9 +5,9 @@ import { BlockControls, store as blockEditorStore, useBlockEditContext, useBlock
 import { getBlockType } from '@wordpress/blocks';
 import { ToolbarButton, ToolbarDropdownMenu, ToolbarGroup } from '@wordpress/components';
 import { useDispatch, useSelect } from '@wordpress/data';
-import { __, sprintf } from '@wordpress/i18n';
+import { __, isRTL, sprintf } from '@wordpress/i18n';
 import { plus } from '@wordpress/icons';
-import { Block, updateFile, useValue } from './block';
+import { Block, isEmpty, updateFile, useValue } from './block';
 import { ItemSettings } from './controls';
 
 /** The item around a primitive: its `path`, whether it is the current one and has the cursor itself, and functions for its keys. */
@@ -22,8 +22,6 @@ export function ItemControls( props ) {
 }
 
 const FIRST = [ [], [ {} ] ];
-
-const isEmpty = ( item ) => ! Object.values( item ?? {} ).some( ( value ) => value !== undefined && value !== '' && value !== false );
 
 /** Puts files in the first item without one, and in new ones after that. Files that upload arrive one by one, and more than once. */
 function addValues( items, position, key, values ) {
@@ -113,7 +111,8 @@ export function Repeat( { attribute, value, onChange, label, orientation = 'vert
 			</Item>
 		);
 	} );
-	const isRow = orientation === 'horizontal';
+	const names = orientation === 'horizontal' ? [ __( 'Move left' ), __( 'Move right' ) ] : [ __( 'Move up' ), __( 'Move down' ) ];
+	const [ before, after ] = orientation === 'horizontal' && isRTL() ? names.reverse() : names;
 	return (
 		<>
 			{ canEdit && (
@@ -127,8 +126,8 @@ export function Repeat( { attribute, value, onChange, label, orientation = 'vert
 								label={ sprintf( /* translators: %s: What the options are for, such as "Item". */ __( '%s options' ), name ) }
 								controls={ [
 									[
-										{ title: isRow ? __( 'Move left' ) : __( 'Move up' ), onClick: () => move( current, current - 1 ), isDisabled: current === 0 },
-										{ title: isRow ? __( 'Move right' ) : __( 'Move down' ), onClick: () => move( current, current + 1 ), isDisabled: current === items.length - 1 },
+										{ title: before, onClick: () => move( current, current - 1 ), isDisabled: current === 0 },
+										{ title: after, onClick: () => move( current, current + 1 ), isDisabled: current === items.length - 1 },
 									],
 									[
 										{ title: __( 'Add before' ), onClick: () => insert( current ) },

@@ -5,7 +5,7 @@ import { Lightbox } from './lightbox';
 
 /** The site only loads JavaScript if people can enlarge the image. */
 export default function Image( { attributes, blockProps, innerProps } ) {
-	const image = <Media attribute="image" { ...innerProps } />;
+	const image = <Media attribute="image" resizable { ...innerProps } />;
 	return (
 		<figure { ...blockProps } className={ clsx( 'wp-block-image', blockProps.className ) }>
 			{ attributes.enlarge ? (

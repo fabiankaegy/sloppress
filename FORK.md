@@ -147,4 +147,5 @@ One command makes a block that works, and changes show up in the open editor. `t
 
 `tests/react/demo/src/core/` has eleven blocks of WordPress as single components, to find out what primitives need. They are only a demo, and do not replace the originals.
 
+- **Editing:** They have to feel like the originals, so what is missing goes into the primitives: `keyboard.js` for Enter and Backspace, and `image-tools.jsx` for resizing and the media editor. That one is a private API, so `@wordpress/block-primitives` is in the list in `gutenberg/packages/private-apis/src/implementation.ts`.
 - **No JavaScript that a page does not need:** `tests/e2e/specs/react-server.test.js` proves that a page with static blocks loads no React at all.

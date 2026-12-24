@@ -11,6 +11,7 @@ import { store as noticesStore } from '@wordpress/notices';
 import { prependHTTPS } from '@wordpress/url';
 import { Block, updateFile, useValue } from './block';
 import { imageStyle } from './image-style';
+import { EditImage, ResizeHandles, WidthField } from './image-tools';
 import { ItemControls, useItem } from './item';
 
 /** Returns what the block saves. Uploads and the media library describe the sizes of an image differently. */
@@ -90,6 +91,7 @@ function Media( { type, icon, title, addLabel, attribute, value, onChange, label
 			<ItemControls group={ isContentOnly ? 'inline' : 'other' }>
 				<MediaReplaceFlow { ...select } mediaId={ media?.id } mediaURL={ media?.url } name={ label ?? ( media?.url ? __( 'Replace' ) : addLabel ) } onReset={ () => setMedia( undefined ) } />
 			</ItemControls>
+			{ type === 'image' && ! upload && <EditImage label={ label } media={ media } onUpdate={ ( file ) => setMedia( toValue( type, size, file ) ) } onUndo={ setMedia } /> }
 			{ url && (
 				render( { ...props, src: url, onClick: item?.select, 'aria-busy': upload ? true : undefined, style: upload ? { ...props.style, opacity: 0.3 } : props.style }, media, setMedia )
 			) }
@@ -100,19 +102,33 @@ function Media( { type, icon, title, addLabel, attribute, value, onChange, label
 	);
 }
 
-export const Image = ( { alt, focalPoint: hasFocalPoint = false, ...props } ) => (
+function ImageElement( { element, media, onChange, label, alt, hasFocalPoint, isResizable } ) {
+	const [ image, setImage ] = useState( null );
+	const [ width, setWidth ] = useState();
+	const isInItem = Boolean( useItem() );
+	const style = imageStyle( media, element.style, hasFocalPoint );
+	return (
+		<>
+			<img width={ media?.width } height={ media?.height } { ...element } ref={ setImage } style={ width ? { ...style, width } : style } alt={ alt ?? media?.alt ?? '' } />
+			{ isResizable && ! isInItem && (
+				<>
+					<ResizeHandles image={ image } onResize={ setWidth } />
+					<WidthField />
+				</>
+			) }
+			{ media && ( alt === undefined || hasFocalPoint ) && <ImageSettings label={ label } media={ media } onChange={ onChange } hasAlt={ alt === undefined } hasFocalPoint={ hasFocalPoint } /> }
+		</>
+	);
+}
+
+export const Image = ( { alt, focalPoint = false, resizable = false, ...props } ) => (
 	<Media
 		{ ...props }
 		type="image"
 		icon={ image }
 		title={ __( 'Image' ) }
 		addLabel={ __( 'Add image' ) }
-		render={ ( element, media, setMedia ) => (
-			<>
-				<img width={ media?.width } height={ media?.height } { ...element } style={ imageStyle( media, element.style, hasFocalPoint ) } alt={ alt ?? media?.alt ?? '' } />
-				{ media && ( alt === undefined || hasFocalPoint ) && <ImageSettings label={ props.label } media={ media } onChange={ setMedia } hasAlt={ alt === undefined } hasFocalPoint={ hasFocalPoint } /> }
-			</>
-		) }
+		render={ ( element, media, setMedia ) => <ImageElement element={ element } media={ media } onChange={ setMedia } label={ props.label } alt={ alt } hasFocalPoint={ focalPoint } isResizable={ resizable } /> }
 	/>
 );
 

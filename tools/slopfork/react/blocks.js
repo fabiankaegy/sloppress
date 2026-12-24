@@ -179,6 +179,10 @@ function checkBlock( utils, block, primitives, directive ) {
 				if ( definition && ! types.includes( definition.type ) ) {
 					fail( node, `<${ primitive }> needs an attribute with \`"type": "${ types[ 0 ] }"\`, but "${ attribute }" of ${ block.name } is ${ definition.type ? `a "${ definition.type }"` : 'without a type' }.` );
 				}
+				const resizable = node.openingElement.attributes.find( ( { name } ) => name?.name === 'resizable' );
+				if ( resizable && block.metadata.title && ! block.metadata.supports?.dimensions?.width ) {
+					fail( resizable, `\`resizable\` changes the width of the block, so ${ block.name } needs \`"supports": { "dimensions": { "width": true } }\`.` );
+				}
 				scope.uses[ attribute ] = use;
 				use.definition = definition;
 			}

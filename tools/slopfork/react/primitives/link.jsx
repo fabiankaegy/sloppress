@@ -3,6 +3,7 @@
 import { createContext, use, useMemo, useState } from 'react';
 import { LinkControl } from '@wordpress/block-editor';
 import { Popover, ToolbarButton } from '@wordpress/components';
+import { escapeHTML } from '@wordpress/escape-html';
 import { __ } from '@wordpress/i18n';
 import { link as icon } from '@wordpress/icons';
 import { displayShortcut, isKeyboardEvent } from '@wordpress/keycodes';
@@ -10,8 +11,8 @@ import { prependHTTPS } from '@wordpress/url';
 import { Block, useValue } from './block';
 import { ItemControls, useItem } from './item';
 
-/** Text in a link cannot have links. */
-export const IsInLink = createContext( false );
+/** The texts in a link: whether each is empty, and a function to change it. They cannot have links. */
+export const TextsInLink = createContext( null );
 
 export function Link( { attribute, value, onChange, label, optional, children, ...props } ) {
 	const [ link, setLink ] = useValue( { attribute, value, onChange } );
@@ -25,6 +26,15 @@ export function Link( { attribute, value, onChange, label, optional, children, .
 	if ( isOpen && ! isSelected ) {
 		setIsOpen( false );
 	}
+	const [ texts ] = useState( () => new Set() );
+	const handleChange = ( { url: next, title, opensInNewTab: isNewTab } ) => {
+		setLink( { url: prependHTTPS( next ), ...( isNewTab && { opensInNewTab: true } ) } );
+		// Without a text, use the title of what people choose.
+		const [ text, ...others ] = texts;
+		if ( title && text?.isEmpty && ! others.length ) {
+			text.setText( escapeHTML( title ) );
+		}
+	};
 	const handleKeyDown = ( event ) => {
 		if ( isKeyboardEvent.primary( event, 'k' ) ) {
 			event.preventDefault();
@@ -49,13 +59,13 @@ export function Link( { attribute, value, onChange, label, optional, children, .
 				} }
 				onKeyDown={ handleKeyDown }
 			>
-				<IsInLink value>{ children }</IsInLink>
+				<TextsInLink value={ texts }>{ children }</TextsInLink>
 			</a>
 			{ isOpen && isSelected && (
 				<Popover anchor={ anchor } placement="bottom" focusOnMount="firstElement" onClose={ () => setIsOpen( false ) } __unstableSlotName="__unstable-block-tools-after" shift>
 					<LinkControl
 						value={ current }
-						onChange={ ( next ) => setLink( { url: prependHTTPS( next.url ), ...( next.opensInNewTab && { opensInNewTab: true } ) } ) }
+						onChange={ handleChange }
 						onRemove={ () => {
 							setLink( undefined );
 							setIsOpen( false );

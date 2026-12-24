@@ -66,7 +66,7 @@ To replace what a block of someone else looks like on the site, a `block.json` w
 | Primitive | In the editor | On the site | Its value |
 | --- | --- | --- | --- |
 | `RichText` | Text with the toolbar for formats | The element in `tagName` | HTML |
-| `Image` | Upload, media library or URL, "Replace" in the toolbar, alternative text in the sidebar | `<img>`, with `srcset` and lazy loading from WordPress | `{ id, url, alt, width, height }` |
+| `Image` | Upload, media library or URL, "Replace" and "Edit image" in the toolbar, alternative text in the sidebar | `<img>`, with `srcset` and lazy loading from WordPress | `{ id, url, alt, width, height }` |
 | `Video`, `Audio` | The same, without a text | `<video>`, `<audio>` | `{ id, url }` |
 | `Link` | The link control in the toolbar and with ⌘K, around editable content | `<a>` | `{ url, opensInNewTab }` |
 | `Icon` | The icon library | `<span>` with the SVG | The name, such as `core/bell` |
@@ -85,7 +85,10 @@ To replace what a block of someone else looks like on the site, a `block.json` w
 - **Nothing to show:** Without a file or a text, there is no element on the site. The same goes for a `Link` that only has a `RichText`, if that is empty.
 - **More than one:** Give each a `label`, such as `label="Before"`, so that people know which one a control is for.
 - **Images:** `size` is the size to use, by default `large`. With `alt`, the component decides about the alternative text, and there is no control for it. As in all blocks, images have a `width` and a `height`, so they need `height: auto` in your CSS. If a client component only adds an image later in the browser, it has no `srcset`. `focalPoint` lets people choose the part that is always visible, and `placeholder={ false }` hides the placeholder if there is no image.
-- **Links:** Without a URL, an `optional` link is only its content.
+- **Images that people can resize:** `<Image attribute="photo" resizable { ...innerProps } />` has handles. They change the same width as the field in the sidebar, so the block needs `"supports": { "dimensions": { "width": true, "__experimentalSkipSerialization": true } }`, which puts the width into `innerProps`. It does not work for images in lists.
+- **Links:** Without a URL, an `optional` link is only its content. If the only text in a link is empty, it gets the title of the page that people choose.
+- **Keyboard:** Enter at the end of a text goes to the next text or inner block, and after the last one it adds a block. Shift+Enter adds a line, unless the text has `disableLineBreaks`. Backspace in an empty block removes it. Lists have [their own keys](#lists).
+- **Titles that open something:** A click on a text in a `<summary>`, or in a button with `aria-expanded`, opens what belongs to it, but does not close it, so that people can place the cursor.
 - **Icons:** `size` is 24 by default. An icon with an `aria-label` is an image for screen readers, and all others are hidden from them.
 - **Dates:** `format` is one of PHP, by default that of the site.
 - **Which value:** `attribute` is the name of an attribute of the block. For anything else, use `value` and `onChange`, for example for the attributes of inner blocks: `<RichText value={ item.attributes.title } onChange={ ( title ) => item.setAttributes( { title } ) } />`. A client component inside of a server component does not know its block, so it always needs a `value`.

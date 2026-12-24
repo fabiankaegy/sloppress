@@ -15,7 +15,8 @@ import { AttributeControls, withFields } from './controls';
 import { join, skips, useSkippedProps } from './inner-props';
 import { iconProps } from './icon-props';
 import { useItem } from './item';
-import { IsInLink } from './link';
+import { useKeyboard } from './keyboard';
+import { TextsInLink } from './link';
 
 export { DateTime } from './date-time';
 export { Icon } from './icon';
@@ -42,12 +43,19 @@ const NONE = [];
 /** On the site, rich text is HTML. */
 const toHtml = ( attributes ) => Object.fromEntries( Object.entries( attributes ).map( ( [ name, value ] ) => [ name, value instanceof RichTextData ? value.toHTMLString() : value ] ) );
 
-export function RichText( { attribute, value, onChange, onKeyDown, onKeyUp, ...props } ) {
+export function RichText( { attribute, value, onChange, onClick, onKeyDown, onKeyUp, ...props } ) {
 	const [ text, setText ] = useValue( { attribute, value, onChange } );
-	const isInLink = use( IsInLink );
+	const textsInLink = use( TextsInLink );
 	const item = useItem();
+	const element = useRef( null );
+	const { goOn, removeEmpty } = useKeyboard( element );
+	useLayoutEffect( () => {
+		const entry = { isEmpty: ! text?.length, setText };
+		textsInLink?.add( entry );
+		return () => textsInLink?.delete( entry );
+	} );
 	// Pasted text can still have links.
-	const handleChange = isInLink ? ( next ) => setText( String( next ).replace( /<\/?a\b[^>]*>/g, '' ) ) : setText;
+	const handleChange = textsInLink ? ( next ) => setText( String( next ).replace( /<\/?a\b[^>]*>/g, '' ) ) : setText;
 	const handleKeyDown = ( event ) => {
 		const { key, shiftKey, nativeEvent } = event;
 		const isHandled = item && ! nativeEvent.isComposing && ( ( key === 'Enter' && ! shiftKey && props.disableLineBreaks && ( item.addNext(), true ) ) || ( key === 'Backspace' && item.removeEmpty( attribute ) ) );
@@ -58,6 +66,14 @@ export function RichText( { attribute, value, onChange, onKeyDown, onKeyUp, ...p
 			onKeyDown?.( event );
 		}
 	};
+	const handleClick = ( event ) => {
+		// A click that puts the cursor into the title opens what belongs to it, but does not close it again.
+		if ( event.target.closest( '[aria-expanded="true"], details[open] > summary' ) ) {
+			event.preventDefault();
+			event.stopPropagation();
+		}
+		onClick?.( event );
+	};
 	const handleKeyUp = ( event ) => {
 		if ( event.key === ' ' ) {
 			// It would click the `<button>` or `<summary>` around the text.
@@ -65,7 +81,22 @@ export function RichText( { attribute, value, onChange, onKeyDown, onKeyUp, ...p
 		}
 		onKeyUp?.( event );
 	};
-	return <EditableText identifier={ attribute && `${ item?.path ?? '' }${ attribute }` } withoutInteractiveFormatting={ isInLink } { ...props } value={ text ?? '' } onChange={ handleChange } onKeyDown={ handleKeyDown } onKeyUp={ handleKeyUp } />;
+	return (
+		<EditableText
+			ref={ element }
+			identifier={ attribute && `${ item?.path ?? '' }${ attribute }` }
+			withoutInteractiveFormatting={ !! textsInLink }
+			// In a list, Enter adds an item, or a line.
+			__unstableOnSplitAtEnd={ item ? undefined : goOn }
+			onRemove={ removeEmpty }
+			{ ...props }
+			value={ text ?? '' }
+			onChange={ handleChange }
+			onClick={ handleClick }
+			onKeyDown={ handleKeyDown }
+			onKeyUp={ handleKeyUp }
+		/>
+	);
 }
 
 /** Returns the prop `innerBlocks`. In the editor, each item also has `setAttributes()`. */
