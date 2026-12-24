@@ -136,7 +136,7 @@
 		const interval = setInterval( function() {
 			const source = getCanvas()?.contentDocument ?? document;
 			const content = source.querySelector( '.is-root-container' );
-			if ( ! getCurrentPostId() || ! content?.childElementCount || ! hasStyles( source ) || ! hasImages( source ) ) {
+			if ( ! getCurrentPostId() || ! content?.childElementCount || ! hasStyles( source ) || ! hasPosts( content ) || ! hasImages( source ) ) {
 				return;
 			}
 			clearInterval( interval );
@@ -174,6 +174,19 @@
 	function hasImages( source ) {
 		return Array.from( source.images ).every(
 			( image ) => image.complete || image.getBoundingClientRect().top > source.defaultView.innerHeight
+		);
+	}
+
+	/**
+	 * Checks whether the queries have their posts, because these move everything below them.
+	 *
+	 * @param {Element} content The content.
+	 * @return {boolean} Whether they do. Other blocks can load for as long as they need.
+	 */
+	function hasPosts( content ) {
+		return ! content.querySelector( '.wp-block-query' ) || (
+			! content.querySelector( '.wp-block-post-template > .components-spinner' ) &&
+			! window.wp.data.select( 'core' ).hasResolvingSelectors()
 		);
 	}
 
