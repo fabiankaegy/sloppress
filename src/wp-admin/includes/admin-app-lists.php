@@ -77,6 +77,20 @@ function wp_admin_app_get_list_config( $file ) {
 				'styles'  => array( 'description' => array( 'width' => '40%' ) ),
 				'prepare' => 'wp_admin_app_prepare_term_row',
 			);
+		case 'export-personal-data.php':
+		case 'erase-personal-data.php':
+			return array(
+				'run'        => array( 'resend', 'complete', 'delete' ),
+				'hidden'     => array(),
+				'prepare'    => 'wp_admin_app_prepare_request_row',
+				'styles'     => array(
+					'status'            => array( 'minWidth' => '130px' ),
+					'created_timestamp' => array( 'minWidth' => '130px' ),
+					'next_steps'        => array( 'minWidth' => '200px' ),
+				),
+				/* translators: %s: Number of requests. */
+				'itemLabels' => _n_noop( '%s request', '%s requests' ),
+			);
 		case 'plugins.php':
 			$switches = array( 'activate', 'deactivate', 'network-activate', 'network-deactivate' );
 			return array(

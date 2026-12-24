@@ -7,7 +7,7 @@
  */
 class Tests_Admin_WpAdminAppInventory extends WP_UnitTestCase {
 
-	const STATES = array( 'done', 'markup', 'open', 'own app', 'no screen', 'setup' );
+	const STATES = array( 'done', 'done, release text', 'markup', 'open', 'own app', 'no screen', 'setup' );
 
 	const FOLDER = ABSPATH . '../tools/slopfork/admin/';
 
@@ -55,7 +55,7 @@ class Tests_Admin_WpAdminAppInventory extends WP_UnitTestCase {
 	public function test_the_states_are_what_the_code_does( $folder, $screen ) {
 		$files = array();
 		foreach ( self::$states as $file => $state ) {
-			if ( in_array( $state, array( 'done', 'markup' ), true ) && ( '' === $folder ? ! str_contains( $file, '/' ) : str_starts_with( $file, $folder ) ) ) {
+			if ( in_array( $state, array( 'done', 'done, release text', 'markup' ), true ) && ( '' === $folder ? ! str_contains( $file, '/' ) : str_starts_with( $file, $folder ) ) ) {
 				$files[] = basename( $file );
 			}
 		}

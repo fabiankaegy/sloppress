@@ -121,6 +121,7 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 | Test for missing functions | Core blocks are built from the Gutenberg source, which can call a function that core does not have. That is a fatal error when the block renders. | `Blocks_CoreBlockFunctionsExist_Test.php` |
 | React 19 | Core ships Gutenberg's React 19 build instead of React 18. That build keeps APIs that React 19 removed, such as `findDOMNode`, working for plugins. Drop this when upstream core does the same. | `tools/gutenberg/copy.js`, `Gruntfile.js`, `package.json`, `src/wp-includes/script-loader.php` |
 | No core updates | WordPress.org would offer the official release as an update, which would replace the fork. | `src/wp-includes/slopfork.php`, `src/wp-settings.php` |
+| The import map comes before all modules | Firefox ignores an import map after the first module, and only reads one. Core prints it in the footer of the admin, but React and plugins have modules before. So the page is held back from its first module on, until the footer knows what belongs in the map. The menu still shows early. The import map of a plugin is added to it. | `hold_page_for_import_map()` in `src/wp-includes/class-wp-script-modules.php`, `src/wp-admin/admin-header.php`; `Script_Modules_ImportMapOrder_Test.php`, `tests/e2e/specs/admin-app-browsers.test.js`, which also runs in Firefox and WebKit |
 | Theme fonts only where they show | Core prints the font faces of the theme on every admin screen, which took about a third of the time of the dashboard. Only the block editor shows these fonts, so they are printed when its stylesheet is on the page, also on screens of plugins. | `_wp_limit_admin_font_faces()` in `src/wp-includes/fonts.php`, `src/wp-admin/includes/admin-filters.php`; `tests/phpunit/tests/fonts/font-face/wpLimitAdminFontFaces.php`, `tests/e2e/specs/admin-font-faces.test.js` |
 | Rotate, move, and scale blocks | Gutenberg's editor has these controls, but their PHP only runs in the plugin, and the core pull requests for it (see Ports) are not merged. Without it, the controls are hidden, `theme.json` ignores the values, and saving as an author removes them. Copied from `gutenberg/lib/`, so take over later changes from there, and take upstream's version when it arrives. | `block-supports/transform.php`, `transform` in `class-wp-theme-json.php` and `class-wp-style-engine.php`, `_wp_is_safe_transform_css()` in `kses.php`, all in `src/wp-includes/`; tests named `transform` in `tests/phpunit/tests/` |
 | Color functions in safe CSS | The editor writes `rgba()` for inline text colors and shadows, and theme palettes contain `color-mix()`. Core removes both for users without `unfiltered_html`, and from every style that PHP creates. This allows only complete functions that match a fixed grammar. Gutenberg's copy in `lib/compat/wordpress-7.3/kses.php` allows more. When upstream has its own version, take it, and check that the values in the test for dropped declarations are still dropped. | `_wp_replace_css_color_functions()` in `src/wp-includes/kses.php`; `tests/phpunit/tests/kses/safecssFilterAttrColorFunctions.php` |
@@ -625,6 +626,24 @@ The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays th
 - `gutenberg/routes/admin-screen/dashboard/`: the cards. `board-element.ts` moves them, and `widgets/` has the ones of core.
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminAppDashboard.php`, `tests/e2e/specs/admin-app-dashboard.test.js` with the example widgets `tests/e2e/assets/dashboard-widgets.php`, and `gutenberg/routes/admin-screen/dashboard/test/`.
+
+### Tools
+
+**Intent:** The screens of the Tools menu, and the guide for the privacy policy, look and react like the rest of the app. Everything that plugins add to them stays, without a change to the plugin: tools, importers, export options, tests and tabs of Site Health, exporters and erasers of personal data.
+
+**How it works:** The classic file runs as always. `wp_admin_app_read_tool()` turns what it printed, or what the same functions return, into data for a component. What a plugin printed next to that keeps its markup, in a section of its own. When that fails, the classic screen shows.
+
+- **Actions:** They use the ajax actions, the REST routes and the forms of WordPress, with their nonces. A personal data request runs each exporter or eraser, page by page, like the script of WordPress, which does not load.
+- **Site Health:** The first HTML has the results of the tests that run on the server, and for the others the status of the last time. The browser runs those one after another. A test that did not run says why, and is not stored.
+- **Downloads** and running an importer are ordinary requests.
+- **Lists with more than the classic table:** The requests use `ListContent` in `list-screen.tsx`, like the library of files.
+
+**When syncing:** The descriptions of the tools are in `admin-app-tools.php`, because the classic screen has none. A new tool of WordPress shows without a description until it gets one there. When `privacy-tools.js` or `site-health.js` changes, look at `request-data.ts` and `health-tests.ts`.
+
+- `src/wp-admin/includes/admin-app-tools.php`: the data.
+- `gutenberg/routes/admin-screen/tools/`: the screens, and `test/` in it.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminAppTools.php`, `tests/e2e/specs/admin-app-tools.test.js` with the example plugin `tests/e2e/assets/admin-app-tools.php`, and `gutenberg/routes/admin-screen/tools/test/`.
 
 ### New screens are screens of the admin app
 

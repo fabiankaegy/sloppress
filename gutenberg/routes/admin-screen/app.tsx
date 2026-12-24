@@ -16,6 +16,7 @@ import { PluginsScreen } from './directory/plugins-screen';
 import { ListScreen } from './list-screen';
 import { pages } from './pages';
 import { ThemesScreen } from './themes-screen';
+import { ToolScreen } from './tools/tool-screen';
 
 /**
  * The admin app. All screens are in one app, so that one can replace another.
@@ -88,6 +89,15 @@ export default function AdminApp( {
 				key={ file }
 				screen={ screen }
 				themes={ screen.themes }
+			/>
+		);
+	}
+	if ( screen.tool ) {
+		return (
+			<ToolScreen
+				key={ `${ file } ${ screen.tool.type }` }
+				screen={ screen }
+				tool={ screen.tool }
 			/>
 		);
 	}

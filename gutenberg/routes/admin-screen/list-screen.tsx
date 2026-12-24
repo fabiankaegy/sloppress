@@ -25,6 +25,7 @@ import {
 	getItemCount,
 	useAdminScreen,
 	useOptimisticList,
+	openLink,
 	type AdminScreenState,
 	type HeaderAction,
 } from '@wordpress/routes-admin-app';
@@ -280,6 +281,7 @@ const DEFAULT_LAYOUTS: SupportedLayouts = { table: {} };
  * @param props.prepareView   Changes the view that the server rendered.
  * @param props.headerActions More actions for the header.
  * @param props.onOpen        Opens a row right here, instead of its screen.
+ * @param props.empty         What to show when there are no items.
  * @param props.before        What is above the list.
  * @param props.panels        The panels next to the list.
  * @param props.children      What belongs to the list, such as a dialog.
@@ -293,6 +295,7 @@ export function ListContent( {
 	prepareView = ( view ) => view,
 	headerActions = [],
 	onOpen,
+	empty = changedList.list.empty,
 	before,
 	panels,
 	children,
@@ -305,6 +308,7 @@ export function ListContent( {
 	prepareView?: ( view: ViewTable ) => ViewTable | ViewGrid;
 	headerActions?: HeaderAction[];
 	onOpen?: ( item: Row ) => void;
+	empty?: ReactNode;
 	before?: ReactNode;
 	panels?: ReactNode;
 	children?: ReactNode;
@@ -494,13 +498,15 @@ export function ListContent( {
 									) {
 										event.preventDefault();
 										onOpen( item );
+									} else {
+										openLink( event.nativeEvent );
 									}
 								} }
 							>
 								{ props.children }
 							</a>
 						) }
-						empty={ list.empty }
+						empty={ empty }
 						config={ {
 							perPageSizes: list.perPage
 								? Array.from(
