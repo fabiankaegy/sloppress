@@ -397,7 +397,6 @@ function MediaTextEdit( {
 
 	const mediaTextGeneralSettings = (
 		<ToolsPanel
-			name="settings"
 			label={ __( 'Settings' ) }
 			resetAll={ () => {
 				setAttributes( {

@@ -3,7 +3,7 @@ import glob from 'fast-glob';
 import { describe, expect, it } from 'vitest';
 
 describe( 'inspector panels of the block library', () => {
-	it( 'have a name, so that plugins can add controls to them', () => {
+	it( 'have a name or are the Settings panel, so that plugins can add controls to them', () => {
 		const panels = glob
 			.sync( 'packages/block-library/src/**/*.tsx' )
 			.flatMap( ( file ) =>
@@ -20,7 +20,11 @@ describe( 'inspector panels of the block library', () => {
 		expect( panels.length ).toBeGreaterThan( 50 );
 		expect(
 			panels
-				.filter( ( { props } ) => ! /\sname=/.test( props ) )
+				.filter(
+					( { props } ) =>
+						! /\sname=/.test( props ) &&
+						! props.includes( "label={ __( 'Settings' ) }" )
+				)
 				.map( ( { file } ) => file )
 		).toEqual( [] );
 	} );

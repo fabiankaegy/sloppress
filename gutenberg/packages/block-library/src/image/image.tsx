@@ -1288,7 +1288,6 @@ export default function Image( {
 					group={ viewport ? 'style-state' : 'default' }
 				>
 					<ToolsPanel
-						name={ viewport ? undefined : 'settings' }
 						key={ selectedStyleStateKey }
 						label={ __( 'Settings' ) }
 						resetAll={

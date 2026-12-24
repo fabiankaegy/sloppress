@@ -43,7 +43,6 @@ export default function ArchivesEdit( {
 		<>
 			<InspectorControls>
 				<ToolsPanel
-					name="settings"
 					label={ __( 'Settings' ) }
 					resetAll={ () => {
 						setAttributes( {

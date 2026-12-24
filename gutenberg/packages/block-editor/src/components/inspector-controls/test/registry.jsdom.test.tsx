@@ -24,6 +24,10 @@ import {
 	BlockEditContextProvider,
 	mayDisplayControlsKey,
 } from '../../block-edit/context';
+import {
+	BlockStyleStateProvider,
+	DEFAULT_BLOCK_STYLE_STATE,
+} from '../../../hooks/block-style-state';
 import { store as blockEditorStore } from '../../../store';
 
 globalThis.wpVitest.mockMatchMedia();
@@ -88,47 +92,56 @@ afterEach( () => {
 
 function renderPanel( {
 	name = 'filters',
+	label = 'Filters',
 	hasOwnControl = true,
-}: { name?: string; hasOwnControl?: boolean } = {} ) {
+	styleState = DEFAULT_BLOCK_STYLE_STATE,
+}: {
+	name?: string | null;
+	label?: string;
+	hasOwnControl?: boolean;
+	styleState?: typeof DEFAULT_BLOCK_STYLE_STATE;
+} = {} ) {
 	const { clientId } = blocks[ 0 ];
 	return render(
 		<RegistryProvider value={ registry }>
 			<SlotFillProvider>
-				<InspectorControls.Slot />
-				<BlockEditContextProvider
-					value={ {
-						name: NAME,
-						clientId,
-						[ mayDisplayControlsKey ]: true,
-					} }
-				>
-					<InspectorControls>
-						<ToolsPanel
-							name={ name }
-							label="Filters"
-							resetAll={ () =>
-								registry
-									.dispatch( blockEditorStore )
-									.updateBlockAttributes( clientId, {
-										query: {
-											...getQuery(),
-											author: undefined,
-										},
-									} )
-							}
-						>
-							{ hasOwnControl && (
-								<ToolsPanelItem
-									label="Author"
-									hasValue={ () => true }
-									isShownByDefault
-								>
-									<button>Author</button>
-								</ToolsPanelItem>
-							) }
-						</ToolsPanel>
-					</InspectorControls>
-				</BlockEditContextProvider>
+				<BlockStyleStateProvider value={ styleState }>
+					<InspectorControls.Slot />
+					<BlockEditContextProvider
+						value={ {
+							name: NAME,
+							clientId,
+							[ mayDisplayControlsKey ]: true,
+						} }
+					>
+						<InspectorControls>
+							<ToolsPanel
+								name={ name ?? undefined }
+								label={ label }
+								resetAll={ () =>
+									registry
+										.dispatch( blockEditorStore )
+										.updateBlockAttributes( clientId, {
+											query: {
+												...getQuery(),
+												author: undefined,
+											},
+										} )
+								}
+							>
+								{ hasOwnControl && (
+									<ToolsPanelItem
+										label="Author"
+										hasValue={ () => true }
+										isShownByDefault
+									>
+										<button>Author</button>
+									</ToolsPanelItem>
+								) }
+							</ToolsPanel>
+						</InspectorControls>
+					</BlockEditContextProvider>
+				</BlockStyleStateProvider>
 			</SlotFillProvider>
 		</RegistryProvider>
 	);
@@ -172,6 +185,27 @@ describe( 'registerInspectorControl', () => {
 	] )( 'does not add a control for %s', ( _, override ) => {
 		registerInspectorControl( CONTROL, { ...settings, ...override } );
 		renderPanel();
+
+		expect( getControls() ).toEqual( [ 'Author' ] );
+	} );
+
+	it.each( [
+		[ 'the Settings panel, which needs no name', 'Settings', 'Size: none' ],
+		[ 'no other panel without a name', 'Other', undefined ],
+	] )( 'extends %s', ( _, label, added ) => {
+		registerInspectorControl( CONTROL, { ...settings, panel: 'settings' } );
+		renderPanel( { name: null, label } );
+
+		expect( getControls() ).toEqual(
+			[ 'Author', added ].filter( Boolean )
+		);
+	} );
+
+	it( 'does not add controls while editing a style state', () => {
+		registerInspectorControl( CONTROL, settings );
+		renderPanel( {
+			styleState: { ...DEFAULT_BLOCK_STYLE_STATE, viewport: '@mobile' },
+		} );
 
 		expect( getControls() ).toEqual( [ 'Author' ] );
 	} );

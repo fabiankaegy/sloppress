@@ -134,7 +134,7 @@ export type ToolsPanelElement = ReactElement<
  */
 export interface ExtensibleToolsPanelProps {
 	name: string;
-	blockName: string;
+	blockName: string | null;
 	clientId: string;
 	panel: ToolsPanelElement;
 }

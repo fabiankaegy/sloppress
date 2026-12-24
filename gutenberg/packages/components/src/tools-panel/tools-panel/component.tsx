@@ -1,7 +1,7 @@
 import type { ForwardedRef } from 'react';
 import { forwardRef, useContext } from '@wordpress/element';
 import ToolsPanelHeader from '../tools-panel-header';
-import { NamedToolsPanelContext, ToolsPanelContext } from '../context';
+import { ExtendToolsPanelContext, ToolsPanelContext } from '../context';
 import { useToolsPanel } from './hook';
 import { Grid } from '../../grid';
 import type { WordPressComponentProps } from '../../context';
@@ -49,14 +49,16 @@ const UnconnectedToolsPanel = (
 
 const PlainToolsPanel = forwardRef( UnconnectedToolsPanel );
 
-const MaybeNamedToolsPanel = (
+const ExtendedToolsPanel = (
 	{ name, ...props }: WordPressComponentProps< ToolsPanelProps, 'div' >,
 	forwardedRef: ForwardedRef< any >
 ) => {
-	const extendPanel = useContext( NamedToolsPanelContext );
-	const panel = <PlainToolsPanel { ...props } ref={ forwardedRef } />;
+	const extendPanel = useContext( ExtendToolsPanelContext );
 
-	return name ? extendPanel( name, panel ) : panel;
+	return extendPanel(
+		<PlainToolsPanel { ...props } ref={ forwardedRef } />,
+		name
+	);
 };
 
 /**
@@ -110,6 +112,6 @@ const MaybeNamedToolsPanel = (
  * }
  * ```
  */
-export const ToolsPanel = contextConnect( MaybeNamedToolsPanel, 'ToolsPanel' );
+export const ToolsPanel = contextConnect( ExtendedToolsPanel, 'ToolsPanel' );
 
 export default ToolsPanel;

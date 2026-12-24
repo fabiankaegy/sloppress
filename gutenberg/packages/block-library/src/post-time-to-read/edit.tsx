@@ -132,7 +132,6 @@ function PostTimeToReadEdit( {
 			{ displayMode === 'time' && (
 				<InspectorControls>
 					<ToolsPanel
-						name="settings"
 						label={ __( 'Settings' ) }
 						resetAll={ () => {
 							setAttributes( {

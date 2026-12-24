@@ -15,7 +15,7 @@ export const controlsByPanel = observableMap<
 	RegisteredInspectorControl[]
 >();
 
-export const getPanelKey = ( blockType: string, panel: string ) =>
+export const getPanelKey = ( blockType: string | null, panel: string ) =>
 	`${ blockType }/${ panel }`;
 
 /**

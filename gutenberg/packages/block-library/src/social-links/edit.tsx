@@ -217,7 +217,6 @@ export function SocialLinksEdit(
 				group={ isViewportStyleState ? 'style-state' : 'default' }
 			>
 				<ToolsPanel
-					name={ isViewportStyleState ? undefined : 'settings' }
 					label={ __( 'Settings' ) }
 					resetAll={ () => {
 						if ( isViewportStyleState ) {

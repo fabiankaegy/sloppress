@@ -68,7 +68,6 @@ export default function QueryPaginationEdit( {
 			{ hasNextPreviousBlocks && (
 				<InspectorControls>
 					<ToolsPanel
-						name="settings"
 						label={ __( 'Settings' ) }
 						dropdownMenuProps={ dropdownMenuProps }
 						resetAll={ () =>

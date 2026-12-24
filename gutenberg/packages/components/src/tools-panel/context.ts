@@ -22,13 +22,13 @@ export const ToolsPanelContext = createContext< ToolsPanelContextType >( {
 ToolsPanelContext.displayName = 'ToolsPanelContext';
 
 /**
- * Extends each `ToolsPanel` that has a `name`. The block editor uses it to add
- * the controls that plugins registered for the panel.
+ * Extends each `ToolsPanel`. The block editor uses it to add the controls that
+ * plugins registered for the panel.
  */
-export const NamedToolsPanelContext = createContext<
-	( name: string, panel: ReactElement< ToolsPanelProps > ) => ReactNode
->( ( _, panel ) => panel );
-NamedToolsPanelContext.displayName = 'NamedToolsPanelContext';
+export const ExtendToolsPanelContext = createContext<
+	( panel: ReactElement< ToolsPanelProps >, name?: string ) => ReactNode
+>( ( panel ) => panel );
+ExtendToolsPanelContext.displayName = 'ExtendToolsPanelContext';
 
 export const useToolsPanelContext = () =>
 	useContext< ToolsPanelContextType >( ToolsPanelContext );

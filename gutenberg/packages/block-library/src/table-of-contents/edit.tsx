@@ -196,7 +196,6 @@ export default function TableOfContentsEdit( {
 	const inspectorControls = (
 		<InspectorControls>
 			<ToolsPanel
-				name="settings"
 				label={ __( 'Settings' ) }
 				resetAll={ () => {
 					setAttributes( {

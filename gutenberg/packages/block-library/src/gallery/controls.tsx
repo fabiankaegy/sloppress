@@ -481,7 +481,6 @@ export default function GalleryControls( {
 
 	return (
 		<ToolsPanel
-			name={ isViewportStyleState ? undefined : 'settings' }
 			label={ __( 'Settings' ) }
 			resetAll={ resetAll }
 			dropdownMenuProps={ dropdownMenuProps }

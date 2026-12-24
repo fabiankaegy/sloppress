@@ -1,3 +1,3 @@
 export { default as ToolsPanel } from './tools-panel';
 export { default as ToolsPanelItem } from './tools-panel-item';
-export { NamedToolsPanelContext, ToolsPanelContext } from './context';
+export { ExtendToolsPanelContext, ToolsPanelContext } from './context';

@@ -37,7 +37,7 @@ export type ToolsPanelProps = {
 	label: string;
 	/**
 	 * A stable name for the panel, which is not translated. Plugins can add
-	 * controls to a panel with a name in a block's `InspectorControls`, using
+	 * controls to a panel in a block's `InspectorControls` by its name, using
 	 * `registerInspectorControl` from `@wordpress/block-editor`.
 	 */
 	name?: string;

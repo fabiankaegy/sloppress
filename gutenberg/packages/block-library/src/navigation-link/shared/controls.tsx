@@ -142,7 +142,6 @@ export function Controls( {
 
 	return (
 		<ToolsPanel
-			name="settings"
 			label={ __( 'Settings' ) }
 			resetAll={ () => {
 				setAttributes( {
