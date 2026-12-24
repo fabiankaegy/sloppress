@@ -21,7 +21,7 @@ function withWordPress( Original, context ) {
 	const { args, component, globals, id, originalStoryFn, parameters, playFunction, viewMode } = context;
 	const [ , updateArgs ] = useArgs();
 	const node = originalStoryFn( args, context );
-	const { block, error, inside = [], template } = parameters.wordpress ?? component?.meta?.parameters.wordpress ?? {};
+	const { block, error, inside = [], pattern, template } = parameters.wordpress ?? component?.meta?.parameters.wordpress ?? {};
 	if ( ! error && ! parameters.wordpress && ! isForWordPress( node ) ) {
 		return (
 			<div dir={ globals.direction || undefined } style={ { padding: 32 } }>
@@ -43,7 +43,7 @@ function withWordPress( Original, context ) {
 			updateArgs( changed );
 		}
 	};
-	return <Story key={ id } storyId={ id } blocks={ blocks } globals={ globals } viewMode={ viewMode } template={ template } error={ error } intended={ playFunction ? 'The test of this story changes the site.' : parameters.siteAndEditor?.intended } onEdit={ onEdit } />;
+	return <Story key={ id } storyId={ id } canSave={ ! error && Boolean( block || pattern ) } blocks={ blocks } globals={ globals } viewMode={ viewMode } template={ template } error={ error } intended={ playFunction ? 'The test of this story changes the site.' : parameters.siteAndEditor?.intended } onEdit={ onEdit } />;
 }
 
 /** Waits until the story is on the site. Tests look for elements there, and not in the preview around it. */
@@ -76,7 +76,8 @@ export default {
 	mount,
 	decorators: [ withWordPress ],
 	argsEnhancers: [ ( { component, initialArgs } ) => ( { ...component?.meta?.args, ...initialArgs } ) ],
-	argTypesEnhancers: [ ( { argTypes, component } ) => ( { ...component?.meta?.argTypes, ...argTypes } ) ],
+	// Storybook guesses some from the arguments, and knows less about them.
+	argTypesEnhancers: [ ( { argTypes, component } ) => Object.fromEntries( [ ...new Set( [ ...Object.keys( component?.meta?.argTypes ?? {} ), ...Object.keys( argTypes ) ] ) ].map( ( name ) => [ name, { ...component?.meta?.argTypes[ name ], ...argTypes[ name ], ...( component?.meta?.argTypes[ name ]?.control && ! argTypes[ name ]?.control && { control: component.meta.argTypes[ name ].control } ) } ] ) ) ],
 	parameters: {
 		layout: 'fullscreen',
 		// These are about whole pages.
@@ -85,12 +86,13 @@ export default {
 		options: { storySort: { method: 'alphabetical', includeNames: false } },
 	},
 	initialGlobals: { view: 'site', variation: '', direction: '', scheme: '', locale: '' },
+	// Only the first two show their choice, because the toolbar has little space.
 	globalTypes: {
 		// Only a Storybook with PHP has the editor.
 		...( ! catalog.isStatic && { view: { description: 'Where to show the component', toolbar: { icon: 'browser', dynamicTitle: true, items: toItems( { site: 'Site', editor: 'Editor', both: 'Site and editor' } ) } } } ),
 		...( ( ! catalog.isStatic || catalog.hasVariations ) && { variation: { description: 'Styles of the theme', toolbar: { icon: 'paintbrush', dynamicTitle: true, items: [ { value: '', title: catalog.themeTitle ?? 'Theme' }, ...toItems( catalog.variations ) ] } } } ),
-		...( ! catalog.isStatic && { direction: { description: 'Direction of the text', toolbar: { icon: 'transfer', dynamicTitle: true, items: [ { value: '', title: 'Left to right' }, { value: 'rtl', title: 'Right to left' } ] } } } ),
-		...( ! catalog.isStatic && { scheme: { description: 'Light or dark mode of the system', toolbar: { icon: 'mirror', dynamicTitle: true, items: [ { value: '', title: 'Your system' }, { value: 'light', title: 'Light mode' }, { value: 'dark', title: 'Dark mode' } ] } } } ),
-		...( ! catalog.isStatic && Object.keys( catalog.languages ).length && { locale: { description: 'Language of the site', toolbar: { icon: 'globe', dynamicTitle: true, items: [ { value: '', title: 'English' }, ...toItems( catalog.languages ) ] } } } ),
+		...( ! catalog.isStatic && { direction: { description: 'Direction of the text', toolbar: { icon: 'transfer', dynamicTitle: false, items: [ { value: '', title: 'Left to right' }, { value: 'rtl', title: 'Right to left' } ] } } } ),
+		...( ! catalog.isStatic && { scheme: { description: 'Light or dark mode of the system', toolbar: { icon: 'mirror', dynamicTitle: false, items: [ { value: '', title: 'Your system' }, { value: 'light', title: 'Light mode' }, { value: 'dark', title: 'Dark mode' } ] } } } ),
+		...( ! catalog.isStatic && Object.keys( catalog.languages ).length && { locale: { description: 'Language of the site', toolbar: { icon: 'globe', dynamicTitle: false, items: [ { value: '', title: 'English' }, ...toItems( catalog.languages ) ] } } } ),
 	},
 };

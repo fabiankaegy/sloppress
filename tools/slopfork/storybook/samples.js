@@ -65,7 +65,7 @@ function sample( name, definition = {}, use, site, isLong, index ) {
 		case 'ImageAlt':
 			return site.images[ 0 ]?.alt;
 		case 'Url':
-			return definition.default || '#';
+			return definition.default ?? '#';
 		case 'Link':
 			return { url: '#' };
 		case 'Icon':

@@ -6,7 +6,7 @@ import axe from 'virtual:axe';
 import catalog from 'virtual:wordpress-catalog';
 import { compare } from './compare.mjs';
 
-export const CHANNEL = { differences: 'wordpress/differences', markup: 'wordpress/markup' };
+export const CHANNEL = { canSave: 'wordpress/can-save', differences: 'wordpress/differences', markup: 'wordpress/markup' };
 
 /** The name of a story in a Storybook that `static.js` has built. */
 const getKey = async ( text ) => [ ...new Uint8Array( await crypto.subtle.digest( 'SHA-256', new TextEncoder().encode( text ) ) ) ].map( ( byte ) => byte.toString( 16 ).padStart( 2, '0' ) ).join( '' ).slice( 0, 16 );
@@ -269,7 +269,7 @@ const Message = ( { children } ) => (
 	</pre>
 );
 
-export function Story( { blocks, globals, viewMode, storyId, template, intended, error: ownError, onEdit } ) {
+export function Story( { blocks, canSave, globals, viewMode, storyId, template, intended, error: ownError, onEdit } ) {
 	const [ { version, error }, setChange ] = useState( window.wordpressChange ?? { version: 0, error: catalog.error } );
 	const [ isIdle, setIsIdle ] = useState( false );
 	const isInDocs = viewMode === 'docs';
@@ -280,6 +280,7 @@ export function Story( { blocks, globals, viewMode, storyId, template, intended,
 	const [ differences, ready ] = useComparison( storyId, intended );
 	const count = differences?.filter( ( { reason } ) => ! reason ).length;
 
+	useEffect( () => addons.getChannel().emit( CHANNEL.canSave, { storyId, canSave } ), [ storyId, canSave ] );
 	useLayoutEffect( () => {
 		const listener = ( { detail } ) => setChange( detail );
 		window.addEventListener( 'wordpress:change', listener );

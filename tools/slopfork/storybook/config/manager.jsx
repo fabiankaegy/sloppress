@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { useState } from 'react';
 import { ActionList, Badge, Button, EmptyTabContent, Form, PopoverProvider } from 'storybook/internal/components';
-import { addons, types, useChannel, useParameter, useStorybookApi, useStorybookState } from 'storybook/manager-api';
+import { addons, types, useChannel, useStorybookApi, useStorybookState } from 'storybook/manager-api';
 import { create, styled } from 'storybook/theming';
 
 const { isStatic, title } = window.wordpressProject;
@@ -13,6 +13,7 @@ const PANEL = 'wordpress/panel';
 
 let latest = {};
 let markup = '';
+let saveable = {};
 
 const Table = styled.table( ( { theme } ) => ( {
 	width: '100%',
@@ -132,8 +133,10 @@ function NewStoryForm( { onHide } ) {
 }
 
 function NewStory() {
-	const { block, pattern } = useParameter( 'wordpress', {} );
-	if ( ! block && ! pattern ) {
+	const [ , update ] = useState();
+	const { storyId } = useStorybookApi().getUrlState();
+	useChannel( { 'wordpress/can-save': ( next ) => update( ( saveable = next ) ) } );
+	if ( saveable.storyId !== storyId || ! saveable.canSave ) {
 		return null;
 	}
 	return (

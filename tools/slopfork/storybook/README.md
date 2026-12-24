@@ -113,7 +113,14 @@ The first menu in the toolbar switches between the site, the editor, and both.
 
 The panel "Site and editor" says what looks different: the place and size of texts and images, where lines end, and how texts look. It names each cause once, and not what follows from it. Hints for missing content, such as "Upload", are no difference, and neither are the examples that the editor shows in every template, such as page numbers. If a component has its own, add the attribute `data-editor-hint` to that element.
 
-The other menus change the style variation of the theme and the direction of the text. "Copy as block markup" copies a story with everything that you changed.
+The other menus change the style variation of the theme, the direction of the text, dark or light mode, and the language.
+
+- **Dark mode** is `prefers-color-scheme` in the CSS and JavaScript of your project. "Your system" is what your computer has.
+- **Languages** are those that your project has translations for, as `.mo` or `.l10n.php` files in `languages/`. The texts of WordPress itself stay in English, unless your WordPress has them in `wp-content/languages`.
+
+"Copy as block markup" copies a story with everything that you changed.
+
+**"Save as story"** keeps it as a story of its own. Change something in the editor or in the controls, and give it a name. The story goes into a file next to the component, or into the one that is there, with only what you changed.
 
 ## Your own stories
 
@@ -201,6 +208,7 @@ Blocks with React components that PHP renders also work in other projects, with 
 | `editor.js` | The post editor without its bars |
 | `vite.js`, `config/` | What this adds to Storybook |
 | `test.js`, `list.js`, `static.js` | The other commands |
+| `save.js` | Writes a new story into a file |
 | `preview/` | The site and the editor in a story, and `compare.mjs` |
 
 - **WordPress** consists of the files of core with a database of its own, which `php/fixtures.php` fills with six posts, three images and a page. This is in `~/.cache/wordpress-storybook`, and it is safe to delete it. Nothing is written to core or to the project.

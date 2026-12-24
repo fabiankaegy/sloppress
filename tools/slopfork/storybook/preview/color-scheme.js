@@ -19,12 +19,14 @@ window.setColorScheme = ( scheme ) => {
 			visit( rule.styleSheet ?? rule );
 		}
 	};
+	const known = new WeakSet();
 	const connect = ( view ) => {
-		if ( view.hasColorScheme ) {
+		// The frame of the editor gets another document after its first one.
+		const { document } = view;
+		if ( known.has( document ) ) {
 			return;
 		}
-		view.hasColorScheme = true;
-		const { document } = view;
+		known.add( document );
 		const matchMedia = view.matchMedia.bind( view );
 		view.matchMedia = ( query ) => matchMedia( change( query ) );
 		const update = () => {
@@ -35,7 +37,7 @@ window.setColorScheme = ( scheme ) => {
 				root.style.colorScheme = scheme;
 			}
 			document.querySelectorAll( 'iframe[name="editor-canvas"]' ).forEach( ( frame ) => {
-				if ( frame.contentDocument?.head && ! frame.contentWindow.hasColorScheme ) {
+				if ( frame.contentDocument?.head ) {
 					connect( frame.contentWindow );
 				}
 			} );
