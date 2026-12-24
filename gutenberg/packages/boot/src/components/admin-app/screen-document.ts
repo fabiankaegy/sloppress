@@ -6,8 +6,12 @@ export interface ScreenDocument {
 	data: unknown;
 	/** The admin notices, and what else is above the screen's heading. */
 	notices: HTMLElement;
+	/** The markup of the screen, for a screen that the server renders. */
+	content?: HTMLElement;
 	/** The IDs of the stylesheets. */
 	styles: Set< string >;
+	/** The IDs of the scripts, or their code for the ones without an ID. */
+	scripts: Set< string >;
 	bodyClasses: string[];
 	/** Such as `pagenow` and `typenow`. */
 	globals: Record< string, unknown >;
@@ -27,10 +31,23 @@ declare global {
 			elements?: ServerElements;
 		};
 		userSettings?: { time?: string };
+		/** From `admin-app-listeners.js` in core. */
+		wpAdminAppListeners?: {
+			/** Removes the listeners that scripts have on the whole page. */
+			release: (
+				isDone: ( script: HTMLScriptElement ) => boolean
+			) => void;
+			/** Calls the listeners that wait for the page to load. */
+			start: () => void;
+		};
 	}
 }
 
 const SCREEN_ID = 'wp-admin-app-screen';
+
+/** What is next to the content of a screen, and not a part of it. */
+const NO_CONTENT =
+	'#screen-meta, #screen-meta-links, .boot-layout-container, .clear, .wp-admin-app-content';
 const STYLES = 'link[rel="stylesheet"][id], style[id]';
 
 /** The parents that plugins print elements into, from hooks such as `admin_footer`. */
@@ -90,8 +107,11 @@ function takeNotices( source: Document ): HTMLElement {
 	let element = wrap?.previousElementSibling;
 	while ( element ) {
 		const previous = element.previousElementSibling;
-		if ( ! element.matches( '#screen-meta, #screen-meta-links' ) ) {
-			marker?.after( element );
+		if ( ! element.matches( NO_CONTENT ) ) {
+			notices.insertBefore(
+				element,
+				marker ? marker.nextSibling : notices.firstChild
+			);
 		}
 		element = previous;
 	}
@@ -99,6 +119,46 @@ function takeNotices( source: Document ): HTMLElement {
 		( notice ) => notices.append( notice )
 	);
 	return notices;
+}
+
+/**
+ * Takes the markup of a screen out of its document. Scripts find it on the page,
+ * where it stays hidden, except for what the app shows of it.
+ *
+ * @param source The document.
+ * @return An element with the markup.
+ */
+function takeContent( source: Document ): HTMLElement {
+	const content = document.createElement( 'div' );
+	content.className = 'wp-admin-app-content';
+	const body = source.getElementById( 'wpbody-content' );
+	content.append(
+		...Array.from( body?.children ?? [] ).filter(
+			( element ) => ! element.matches( NO_CONTENT )
+		)
+	);
+	if ( source === document ) {
+		body?.prepend( content );
+	}
+	return content;
+}
+
+/**
+ * Puts the markup of a screen on the page, in place of the one before.
+ *
+ * @param screen The screen.
+ */
+export function placeContent( screen: ScreenDocument ) {
+	const { content } = screen;
+	const parent = document.getElementById( 'wpbody-content' );
+	parent
+		?.querySelectorAll( ':scope > .wp-admin-app-content' )
+		.forEach( ( element ) => element !== content && element.remove() );
+	if ( content && ! content.isConnected ) {
+		// Until the app shows the new screen, it still has elements of the old one with
+		// the same IDs. Scripts find the first element with an ID.
+		parent?.prepend( content );
+	}
 }
 
 function getGlobals( source: Document ): Record< string, unknown > {
@@ -137,11 +197,17 @@ export function readScreen(
 
 	const isPage = source === document;
 	const page = isPage ? window.wpAdminAppPage : undefined;
+	const data = JSON.parse( json );
+	const notices = takeNotices( source );
 	return {
-		data: JSON.parse( json ),
-		notices: takeNotices( source ),
+		data,
+		notices,
+		content: data.file ? takeContent( source ) : undefined,
 		styles: new Set(
 			Array.from( source.querySelectorAll( STYLES ), ( { id } ) => id )
+		),
+		scripts: new Set(
+			Array.from( source.querySelectorAll( 'script' ), getScriptKey )
 		),
 		bodyClasses: ( page?.bodyClass ?? source.body.className )
 			.split( /\s+/ )
@@ -204,6 +270,73 @@ function getShape( script: HTMLScriptElement ) {
 		.trim();
 }
 
+/**
+ * The scripts of WordPress that work with the content of one screen, or of a few.
+ * All others are libraries, or handle the events of elements that come later.
+ */
+const CONTENT_SCRIPTS =
+	/^(accordion|admin-comments|admin-widgets|application-passwords|auth-app|comment|dashboard|image-edit|link|media-gallery|nav-menu|plugin-install|plupload-handlers|privacy-tools|site-health|site-icon|tags-box|theme|user-profile|user-suggest|xfn)-js(-extra|-before|-after)?$/;
+
+/** The files of the admin that opened so far, such as `/export.php`. */
+const openedFiles = new Set< string >();
+
+/** The opened files whose documents have each script. */
+const scriptFiles = new Map< string, Set< string > >();
+
+function getScriptKey( script: HTMLScriptElement ) {
+	return script.id || getShape( script );
+}
+
+function isCoreFile( script: HTMLScriptElement ) {
+	return /\/wp-(admin|includes)\//.test( script.src );
+}
+
+/**
+ * Remembers which screens have a script.
+ *
+ * @param screen The document of a screen.
+ * @param file   The file of the admin, such as `/export.php`.
+ */
+export function rememberScripts( screen: ScreenDocument, file: string ) {
+	openedFiles.add( file );
+	for ( const key of screen.scripts ) {
+		const files = scriptFiles.get( key ) ?? new Set();
+		scriptFiles.set( key, files.add( file ) );
+	}
+}
+
+/**
+ * Checks whether a script works with the content of a screen, so it has to run
+ * each time that the screen opens. A script that all screens have does not.
+ *
+ * @param script The script.
+ * @return Whether the script belongs to the content.
+ */
+function isContentScript( script: HTMLScriptElement ) {
+	if ( isCoreFile( script ) || CONTENT_SCRIPTS.test( script.id ) ) {
+		return CONTENT_SCRIPTS.test( script.id );
+	}
+	const files = scriptFiles.get( getScriptKey( script ) );
+	return ! files || files.size < openedFiles.size;
+}
+
+/** The scripts that ran for the screen that opened last. */
+let contentScripts = new Set< HTMLScriptElement >();
+
+/**
+ * Removes what the scripts of a screen listen to. They run again the next time.
+ *
+ * @param screen The document of a screen that is not on the page any more.
+ */
+export function releaseListeners( screen: ScreenDocument ) {
+	window.wpAdminAppListeners?.release(
+		( script ) =>
+			! contentScripts.has( script ) &&
+			screen.scripts.has( getScriptKey( script ) ) &&
+			isContentScript( script )
+	);
+}
+
 function getInlineScripts( source: Document ): HTMLScriptElement[] {
 	return Array.from(
 		source.querySelectorAll< HTMLScriptElement >(
@@ -237,6 +370,9 @@ function canImportModules( source: Document ) {
 	return getImports( source ).every( ( name ) => imports.has( name ) );
 }
 
+/** Core prints it without an ID. It only makes a later page load faster. */
+const PREFETCH_SCRIPT = /^\/\/# sourceURL=wp_prefetch_admin_assets$/m;
+
 let knownShapes: Set< string > | undefined;
 
 /** Remembers the inline scripts of the page. Call it when the app starts. */
@@ -255,11 +391,18 @@ export function rememberInlineScripts() {
  * @return A description of the script, or undefined when the page can run all.
  */
 export function findUnknownScript( source: Document ): string | undefined {
-	const inline = getInlineScripts( source ).find(
-		( script ) =>
-			! GLOBALS_SCRIPT.test( script.textContent ?? '' ) &&
-			! knownShapes?.has( getShape( script ) )
-	);
+	// With its content, all scripts of the screen find what they need.
+	const hasContent = JSON.parse(
+		source.getElementById( SCREEN_ID )?.textContent ?? '{}'
+	).file;
+	const inline = hasContent
+		? undefined
+		: getInlineScripts( source ).find(
+				( script ) =>
+					! GLOBALS_SCRIPT.test( script.textContent ?? '' ) &&
+					! PREFETCH_SCRIPT.test( script.textContent ?? '' ) &&
+					! knownShapes?.has( getShape( script ) )
+			);
 	if ( inline ) {
 		return inline.textContent?.trim().replace( /\s+/g, ' ' ).slice( 0, 80 );
 	}
@@ -303,37 +446,17 @@ function insert(
 }
 
 /**
- * Watches for scripts of plugins that wait until the page has loaded. That is
- * long over, so they would never start.
+ * Checks whether a script has the data of `wp_localize_script()` for this screen.
  *
- * @return A function that ends the watch, and returns whether there was one.
+ * @param script  The script.
+ * @param current The same script on the page.
+ * @return Whether the data is different.
  */
-function watchLoadListeners() {
-	let hasListener = false;
-	for ( const target of [ document, window ] ) {
-		const { addEventListener } = target;
-		target.addEventListener = function (
-			this: EventTarget,
-			...args: Parameters< typeof addEventListener >
-		) {
-			const script = document.currentScript as HTMLScriptElement | null;
-			if (
-				script &&
-				! /\/wp-(admin|includes)\//.test( script.src ) &&
-				( args[ 0 ] === 'DOMContentLoaded' ||
-					( args[ 0 ] === 'load' && target === window ) )
-			) {
-				hasListener = true;
-			}
-			return addEventListener.apply( this, args );
-		} as typeof addEventListener;
-	}
-	return () => {
-		// The methods of the prototypes are back then.
-		delete ( document as Partial< Document > ).addEventListener;
-		delete ( window as Partial< Window > ).addEventListener;
-		return hasListener;
-	};
+function isChangedData( script: HTMLScriptElement, current: Element ) {
+	return (
+		script.id.endsWith( '-js-extra' ) &&
+		current.textContent !== script.textContent
+	);
 }
 
 /** The last stylesheet of the server. The styles of scripts come after it. */
@@ -346,10 +469,14 @@ const styleIds = new Set< string >();
  * Adds the styles and scripts of a screen that the page does not have, in their
  * order, and waits for them. The current screen stays as it is.
  *
- * @param source The document of the screen.
+ * @param source  The document of the screen.
+ * @param content The markup of the screen, when its scripts work with it.
  * @return Whether the scripts work on this page.
  */
-export async function addAssets( source: Document ): Promise< boolean > {
+export async function addAssets(
+	source: Document,
+	content?: HTMLElement
+): Promise< boolean > {
 	lastStyle ??= Array.from( document.head.querySelectorAll( STYLES ) ).pop();
 	await Promise.all(
 		Array.from( source.querySelectorAll( STYLES ), ( style ) => {
@@ -374,29 +501,50 @@ export async function addAssets( source: Document ): Promise< boolean > {
 		}
 	}
 
-	const hasLoadListener = watchLoadListeners();
 	// Without a type that the browser knows, they are data, such as the templates
 	// of the media library.
-	for ( const script of source.querySelectorAll< HTMLScriptElement >(
-		'script[id]:not([type="module"], [type="importmap"], [type="speculationrules"])'
-	) ) {
-		if ( HANDLED_SCRIPTS.test( script.id ) ) {
+	const isOther = ( script: HTMLScriptElement ) =>
+		HANDLED_SCRIPTS.test( script.id ) ||
+		GLOBALS_SCRIPT.test( script.textContent ?? '' ) ||
+		script.matches(
+			'[type="module"], [type="importmap"], [type="speculationrules"]'
+		);
+	const run = ( script: HTMLScriptElement, parent: HTMLElement ) => {
+		const copy = copyElement( script ) as HTMLScriptElement;
+		contentScripts.add( copy );
+		return insert(
+			copy,
+			parent,
+			parent.contains( script ) ? script : null
+		);
+	};
+	contentScripts = new Set();
+	for ( const script of source.querySelectorAll( 'script' ) ) {
+		if ( isOther( script ) ) {
 			continue;
 		}
-		const current = document.getElementById( script.id );
-		if ( ! current ) {
-			await insert( copyElement( script ), document.body );
-		} else if (
-			// The data of `wp_localize_script()`, as this screen has it.
-			script.id.endsWith( '-js-extra' ) &&
-			current.textContent !== script.textContent
-		) {
-			current.replaceWith( copyElement( script ) );
+		const isAgain =
+			!! content && isCode( script ) && isContentScript( script );
+		const current = script.id && document.getElementById( script.id );
+		if ( current && isAgain && script.src && ! isCoreFile( script ) ) {
+			// It may not expect to run twice on a page.
+			return false;
+		}
+		if ( current && ( isAgain || isChangedData( script, current ) ) ) {
+			current.remove();
+			await run( script, document.body );
+		} else if ( ! current && ( script.id || isAgain ) ) {
+			await run( script, document.body );
 		}
 	}
-	if ( hasLoadListener() ) {
-		return false;
+	// These run in their place, because some look for what is around them.
+	for ( const script of content?.querySelectorAll( 'script' ) ?? [] ) {
+		if ( isCode( script ) && ! isOther( script ) && script.parentElement ) {
+			await run( script, script.parentElement );
+			script.remove();
+		}
 	}
+	window.wpAdminAppListeners?.start();
 
 	if ( canImportModules( source ) ) {
 		getNewModules( source ).forEach( ( script ) =>
@@ -404,6 +552,30 @@ export async function addAssets( source: Document ): Promise< boolean > {
 		);
 	}
 	return true;
+}
+
+/**
+ * Updates the panels with the screen options and the help.
+ *
+ * @param source The document of the screen, if it is not the page.
+ */
+function updateScreenMeta( source: Document | undefined ) {
+	const { screenMeta, columns } = window as any;
+	for ( const id of [ 'screen-meta', 'screen-meta-links' ] ) {
+		const element = document.getElementById( id );
+		const newElement = source?.getElementById( id );
+		if ( element && newElement ) {
+			element.replaceChildren(
+				...Array.from( newElement.childNodes, ( node ) =>
+					document.importNode( node, true )
+				)
+			);
+		}
+	}
+	if ( source ) {
+		screenMeta?.init();
+		columns?.init();
+	}
 }
 
 /**
@@ -435,6 +607,9 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 			document.getElementById( id )?.remove();
 		}
 	}
+
+	placeContent( screen );
+	updateScreenMeta( screen.document );
 
 	const elements = window.wpAdminAppPage?.elements;
 	for ( const id of [ 'adminmenu', 'wpadminbar' ] ) {

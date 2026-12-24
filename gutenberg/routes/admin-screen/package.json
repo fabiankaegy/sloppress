@@ -1,0 +1,31 @@
+{
+	"name": "@wordpress/admin-screen-route",
+	"version": "1.0.0",
+	"private": true,
+	"route": {
+		"path": "/users.php",
+		"page": "admin-app"
+	},
+	"dependencies": {
+		"@wordpress/admin-ui": "file:../../packages/admin-ui",
+		"@wordpress/components": "file:../../packages/components",
+		"@wordpress/compose": "file:../../packages/compose",
+		"@wordpress/data": "file:../../packages/data",
+		"@wordpress/dataviews": "file:../../packages/dataviews",
+		"@wordpress/element": "file:../../packages/element",
+		"@wordpress/i18n": "file:../../packages/i18n",
+		"@wordpress/icons": "file:../../packages/icons",
+		"@wordpress/notices": "file:../../packages/notices",
+		"@wordpress/preferences": "file:../../packages/preferences",
+		"@wordpress/route": "file:../../packages/route",
+		"@wordpress/routes-lock-unlock": "file:../lock-unlock",
+		"@wordpress/ui": "file:../../packages/ui"
+	},
+	"devDependencies": {
+		"@types/react": "^19.3.0",
+		"vitest": "^5.1.1"
+	},
+	"peerDependencies": {
+		"react": "^18 || ^19"
+	}
+}

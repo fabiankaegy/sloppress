@@ -6,11 +6,17 @@ import {
 	parseScreen,
 	readScreen,
 	rememberInlineScripts,
+	rememberScripts,
 	showScreen,
 } from '../screen-document';
 
 // The parts of an admin screen that the app uses.
-function getHtml( { head = '', footer = '', type = 'page' } = {} ) {
+function getHtml( {
+	head = '',
+	footer = '',
+	type = 'page',
+	data = { postType: type } as object,
+} = {} ) {
 	return `<!DOCTYPE html>
 <html><head>
 	<link rel="expect" href="#wp-admin-app-snapshot" blocking="render">
@@ -25,7 +31,7 @@ function getHtml( { head = '', footer = '', type = 'page' } = {} ) {
 	<div class="wrap"><h1>Pages</h1><hr class="wp-header-end"><div class="notice">Below</div></div>
 </div></div></div>
 ${ footer }
-<script type="application/json" id="wp-admin-app-screen">{"postType":"${ type }"}</script>
+<script type="application/json" id="wp-admin-app-screen">${ JSON.stringify( data ) }</script>
 </body></html>`;
 }
 
@@ -63,6 +69,16 @@ describe( 'the document of an admin screen', () => {
 			'wp-admin',
 			'post-type-page',
 		] );
+	} );
+
+	it( 'has the notices in their order when nothing marks their place', () => {
+		const html = getHtml()
+			.replace( '<hr class="wp-header-end">', '' )
+			.replace( '<div class="wrap">', '<div class="error">Next</div>$&' );
+
+		expect( readScreen( parseScreen( html ) )?.notices ).toHaveTextContent(
+			/Above\s*Next\s*Below/
+		);
 	} );
 
 	it( 'is undefined for a screen that is not in the app', () => {
@@ -130,12 +146,39 @@ wp.apiFetch.use( wp.apiFetch.createPreloadingMiddleware( {"/b":{"body":1}} ) );
 		expect( ( window as any ).testCalls ).toEqual( [ 'new' ] );
 	} );
 
-	it( 'reports a script that waits for the page to load', async () => {
-		const { addEventListener } = document;
-		const footer = `<script id="${ id }-js-after">document.addEventListener( "DOMContentLoaded", () => {} );</script>`;
+	it( 'runs the scripts of the content of a screen each time', async () => {
+		( window as any ).testCalls = [];
+		const footer = `
+			<script id="${ id }-js-after">testCalls.push( "own" );</script>
+			<script id="theme-js-after">testCalls.push( "core" );</script>`;
+		const open = () => {
+			const source = parse( { footer, data: { file: 'themes.php' } } );
+			const screen = readScreen( source )!;
+			rememberScripts( screen, '/themes.php' );
+			return addAssets( source, screen.content );
+		};
+		rememberScripts( readScreen( parse() )!, '/edit.php' );
 
-		expect( await addAssets( parse( { footer } ) ) ).toBe( false );
-		expect( document.addEventListener ).toBe( addEventListener );
+		expect( await open() ).toBe( true );
+		expect( await open() ).toBe( true );
+		expect( ( window as any ).testCalls ).toEqual( [
+			'own',
+			'core',
+			'own',
+			'core',
+		] );
+		document.getElementById( 'theme-js-after' )?.remove();
+	} );
+
+	it( 'reports the file of a plugin that would run twice', async () => {
+		const footer = `<script id="${ id }-js" src="data:text/javascript,"></script>`;
+		const open = () => {
+			const source = parse( { footer, data: { file: 'themes.php' } } );
+			return addAssets( source, readScreen( source )!.content );
+		};
+
+		expect( await open() ).toBe( true );
+		expect( await open() ).toBe( false );
 	} );
 
 	it( 'shows the screen with its own styles, classes and elements', async () => {

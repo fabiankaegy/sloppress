@@ -2332,6 +2332,11 @@
 			"count": 1
 		}
 	},
+	"routes/admin-screen/stage.tsx": {
+		"@wordpress/no-non-module-stylesheet-imports": {
+			"count": 1
+		}
+	},
 	"routes/connectors-home/ai-plugin-callout.tsx": {
 		"@wordpress/use-recommended-components": {
 			"count": 1

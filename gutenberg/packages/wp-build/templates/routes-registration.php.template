@@ -50,11 +50,25 @@ function {{PREFIX}}_register_page_routes( $page_routes, $register_function_name 
 		$content_handle = null;
 		$route_handle = null;
 
+		/**
+		 * Filters whether the page loads the classic scripts that a route needs.
+		 *
+		 * Return false for a route that the page does not open first, and that loads
+		 * its scripts itself.
+		 *
+		 * @param bool  $load_scripts Whether to load the scripts. Default true.
+		 * @param array $route        The route, with its `name`, `path` and `page`.
+		 */
+		$load_scripts = apply_filters( '{{PREFIX}}_load_route_scripts', true, $route );
+
 		// Register content module if exists
 		if ( $route['has_content'] ) {
 			$content_asset_path = __DIR__ . "/routes/{$route['name']}/content.min.asset.php";
 			if ( file_exists( $content_asset_path ) ) {
 				$content_asset = require $content_asset_path;
+				if ( ! $load_scripts ) {
+					$content_asset['dependencies'] = array();
+				}
 				$content_handle = '{{HANDLE_PREFIX}}/routes/' . $route['name'] . '/content';
 				$extension = '.min.js';
 				if ( defined( 'SCRIPT_DEBUG' ) && SCRIPT_DEBUG && $build_constants['has_debug_assets'] ) {
@@ -81,6 +95,9 @@ function {{PREFIX}}_register_page_routes( $page_routes, $register_function_name 
 			$route_asset_path = __DIR__ . "/routes/{$route['name']}/route.min.asset.php";
 			if ( file_exists( $route_asset_path ) ) {
 				$route_asset = require $route_asset_path;
+				if ( ! $load_scripts ) {
+					$route_asset['dependencies'] = array();
+				}
 				$route_handle = '{{HANDLE_PREFIX}}/routes/' . $route['name'] . '/route';
 				$extension = '.min.js';
 				if ( defined( 'SCRIPT_DEBUG' ) && SCRIPT_DEBUG && $build_constants['has_debug_assets'] ) {

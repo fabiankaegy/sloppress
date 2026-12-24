@@ -119,6 +119,35 @@ function wp_use_admin_app_post_list( $post_type, $wp_list_table ) {
 }
 
 /**
+ * Loads the app on the current screen.
+ *
+ * @param string $route_name The name of the route that shows the screen, which is
+ *                           its folder in gutenberg/routes.
+ */
+function wp_admin_app_init( $route_name ) {
+	add_filter( 'admin-app-wp-admin_is_current_page', '__return_true' );
+	add_filter( 'script_module_data_@wordpress/boot', 'wp_admin_app_boot_data' );
+	add_action( 'admin_head', 'wp_admin_app_print_snapshot_styles' );
+	wp_add_inline_script(
+		'jquery-core',
+		file_get_contents( ABSPATH . 'wp-admin/js/admin-app-listeners' . wp_scripts_get_suffix() . '.js' )
+	);
+	add_action( 'in_admin_header', 'wp_admin_app_print_body_class', PHP_INT_MIN );
+	add_action( 'admin_print_footer_scripts', 'wp_admin_app_print_page_elements', PHP_INT_MIN );
+
+	// The other routes load their scripts when they open. The list of posts needs
+	// the whole editor, for example.
+	add_filter(
+		'wp_load_route_scripts',
+		static function ( $load_scripts, $route ) use ( $route_name ) {
+			return 'admin-app' === $route['page'] ? $route['name'] === $route_name : $load_scripts;
+		},
+		10,
+		2
+	);
+}
+
+/**
  * Prepares the posts list screen for the app.
  *
  * Requests with `admin_app=rows` ask what plugins add to the posts in the `ids`
@@ -135,9 +164,10 @@ function wp_admin_app_post_list_init( $post_type ) {
 	}
 	// phpcs:enable
 
-	add_filter( 'admin-app-wp-admin_is_current_page', '__return_true' );
+	wp_admin_app_init( 'admin-post-list' );
+	// The panel for the quick edit is the one of the editor.
+	wp_enqueue_style( 'wp-editor' );
 	add_filter( 'admin-app-wp-admin_boot_dependencies', 'wp_admin_app_post_list_modules' );
-	add_filter( 'script_module_data_@wordpress/boot', 'wp_admin_app_boot_data' );
 
 	// The form that opens over the list has images and rich text.
 	if ( wp_post_type_uses_form( $post_type ) ) {
@@ -157,10 +187,6 @@ function wp_admin_app_post_list_init( $post_type ) {
 		10,
 		2
 	);
-
-	add_action( 'admin_head', 'wp_admin_app_print_snapshot_styles' );
-	add_action( 'in_admin_header', 'wp_admin_app_print_body_class', PHP_INT_MIN );
-	add_action( 'admin_print_footer_scripts', 'wp_admin_app_print_page_elements', PHP_INT_MIN );
 
 	add_filter(
 		'wp_admin_app_wp_admin_preload_paths',
@@ -245,7 +271,7 @@ function wp_admin_app_print_body_class() {
 function wp_admin_app_print_page_elements() {
 	wp_print_inline_script_tag(
 		<<<'JS'
-		wpAdminAppPage.looseIds = Array.from( document.querySelectorAll( 'body > [id], #wpwrap > [id]' ), ( { id } ) => id )
+		wpAdminAppPage.looseIds = Array.from( document.querySelectorAll( ':is(body, #wpwrap) > [id]:not(script, style, link)' ), ( { id } ) => id )
 			.filter( ( id ) => ! [ 'wpwrap', 'adminmenumain', 'wpcontent', 'wpfooter' ].includes( id ) );
 		wpAdminAppPage.elements = new WeakMap(
 			Array.from( document.querySelectorAll( '#adminmenu *, #wpadminbar *' ), ( element ) => [ element, element.cloneNode() ] )
@@ -293,7 +319,7 @@ function wp_admin_app_print_snapshot_styles() {
  */
 function wp_admin_app_print_snapshot( $screen ) {
 	$versions = array( get_bloginfo( 'version' ) );
-	foreach ( array( '@wordpress/boot', 'wp/routes/admin-post-list/content' ) as $id ) {
+	foreach ( array( '@wordpress/boot', 'wp/routes/admin-post-list/content', 'wp/routes/admin-screen/content' ) as $id ) {
 		$versions[] = wp_script_modules()->get_registered( $id )['version'] ?? '';
 	}
 	$scope = array( $versions, get_current_user_id(), wp_get_session_token(), get_user_locale(), get_user_option( 'admin_color' ) );
@@ -355,8 +381,10 @@ function wp_admin_app_boot_data( $data ) {
 	}
 
 	$data['adminApp'] = array(
-		'basePath' => untrailingslashit( wp_parse_url( admin_url(), PHP_URL_PATH ) ),
-		'screens'  => $screens,
+		'basePath'      => untrailingslashit( wp_parse_url( self_admin_url(), PHP_URL_PATH ) ),
+		'screens'       => is_blog_admin() ? $screens : array(),
+		'files'         => (object) wp_admin_app_get_files(),
+		'removableArgs' => wp_removable_query_args(),
 	);
 	return $data;
 }
