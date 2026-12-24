@@ -515,6 +515,8 @@ function wp_admin_app_print_page_data() {
 			element.querySelectorAll( '*' ).forEach( ( child, index ) => page.elements.set( child, copies[ index ] ) );
 			return copy;
 		};
+		// Scripts can have moved what is in these parts, and put it back for the copy.
+		document.dispatchEvent( new Event( 'wp-admin-screen-change' ) );
 		page.pluginHtml = Array.from( document.querySelectorAll( '.admin-app__plugin-html' ), ( element ) => [ element, element.innerHTML ] );
 		for ( const id of [ 'adminmenu', 'wpadminbar', 'screen-meta', 'screen-meta-links' ] ) {
 			const element = document.getElementById( id );
@@ -522,6 +524,7 @@ function wp_admin_app_print_page_data() {
 				page.parts[ id ] = copyElements( element );
 			}
 		}
+		document.dispatchEvent( new Event( 'wp-admin-screen-shown' ) );
 		// The place for scripts of plugins is above the content. What they put at its end belongs below that.
 		page.endObserver = new MutationObserver( ( records ) => {
 			for ( const { target, addedNodes } of records ) {
