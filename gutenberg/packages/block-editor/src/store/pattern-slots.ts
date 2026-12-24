@@ -1,4 +1,6 @@
+import { getBlockType } from '@wordpress/blocks';
 import type { Block } from '@wordpress/blocks';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import type { BlockAttributes, State } from './types';
 
 const SLOT_TYPES = [ 'free', 'repeat' ];
@@ -240,4 +242,81 @@ export function getBlockRefusedBySlot(
 		}
 	}
 	return undefined;
+}
+
+/**
+ * Returns why a change to a slot is not possible, for the people who try it.
+ *
+ * @param state        Editor state.
+ * @param rootClientId Client ID of the container.
+ * @param change       How many blocks it gets. A negative number removes blocks.
+ * @param blocks       The new blocks, or client IDs of blocks in the editor.
+ *
+ * @return The message, or `undefined` if the slot is not the reason.
+ */
+export function getSlotMessage(
+	state: State,
+	rootClientId: string | null | undefined,
+	change: number,
+	blocks: Array< string | Pick< Block, 'name' | 'attributes' > > = []
+) {
+	const refused = getBlockRefusedBySlot( state, rootClientId, blocks );
+	if ( ! refused && canChangeSlotCount( state, rootClientId, change ) ) {
+		return undefined;
+	}
+	const { name, slot } = getSlotDefinition(
+		(
+			state.blocks.attributes.get( rootClientId! ) as
+				BlockAttributes | undefined
+		 )?.metadata
+	)!;
+	if ( refused === 'core/block' ) {
+		return sprintf(
+			/* translators: %s: Name of an area in a pattern, for example "Members". */
+			__( '“%s” does not accept this pattern.' ),
+			name
+		);
+	}
+	if ( refused ) {
+		return sprintf(
+			/* translators: 1: Name of an area in a pattern, for example "Members". 2: Name of a block, for example "Image". */
+			__( '“%1$s” does not accept the block “%2$s”.' ),
+			name,
+			getBlockType( refused )?.title ?? refused
+		);
+	}
+	const { min, max } = getSlotLimits( slot );
+	if ( change < 0 && slot.optional ) {
+		return sprintf(
+			/* translators: 1: Name of an area in a pattern. 2: Number of items. */
+			_n(
+				'“%1$s” needs at least %2$d item, or none.',
+				'“%1$s” needs at least %2$d items, or none.',
+				min
+			),
+			name,
+			min
+		);
+	}
+	return change > 0
+		? sprintf(
+				/* translators: 1: Name of an area in a pattern. 2: Number of items. */
+				_n(
+					'“%1$s” can have %2$d item at most.',
+					'“%1$s” can have %2$d items at most.',
+					max
+				),
+				name,
+				max
+			)
+		: sprintf(
+				/* translators: 1: Name of an area in a pattern. 2: Number of items. */
+				_n(
+					'“%1$s” needs at least %2$d item.',
+					'“%1$s” needs at least %2$d items.',
+					min
+				),
+				name,
+				min
+			);
 }

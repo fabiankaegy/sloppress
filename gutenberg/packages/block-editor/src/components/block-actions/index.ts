@@ -50,7 +50,11 @@ export default function BlockActions( {
 					return (
 						!! block &&
 						hasBlockSupport( block.name, 'multiple', true ) &&
-						canInsertBlockType( block.name, rootClientId )
+						canInsertBlockType(
+							block.name,
+							rootClientId,
+							clientIds.length
+						)
 					);
 				} ),
 			};

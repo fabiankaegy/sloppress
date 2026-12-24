@@ -1,4 +1,4 @@
-import { useSelect, useDispatch } from '@wordpress/data';
+import { useSelect, useDispatch, useRegistry } from '@wordpress/data';
 import { useRefEffect } from '@wordpress/compose';
 import { ENTER, BACKSPACE, DELETE } from '@wordpress/keycodes';
 import {
@@ -10,6 +10,8 @@ import {
 } from '@wordpress/blocks';
 import type { BlockEnterTransform } from '@wordpress/blocks';
 import { store as blockEditorStore } from '../../store';
+import { isBlockedBySlot } from '../../store/is-blocked-by-slot';
+import { unlock } from '../../lock-unlock';
 import { setContentEditableWrapper } from './utils';
 import { getBlockClientId, getSelectionEditableElement } from '../../utils/dom';
 import type { InitialPosition } from '../../store/types';
@@ -19,6 +21,7 @@ import type { WritingFlowKeyEvent } from './types';
  * Handles input for selections across blocks.
  */
 export default function useInput() {
+	const registry = useRegistry();
 	const {
 		__unstableIsFullySelected,
 		getSelectedBlockClientIds,
@@ -172,6 +175,24 @@ export default function useInput() {
 					const rootClientId = getBlockRootClientId( clientId );
 					const activeElement = ( event.target as Element )
 						.ownerDocument.activeElement as HTMLElement;
+
+					// Without room for another item, the caret stays where it is.
+					if (
+						activeElement.isContentEditable &&
+						isBlockedBySlot(
+							{
+								select: unlock(
+									registry.select( blockEditorStore )
+								),
+								registry,
+							},
+							rootClientId,
+							1
+						)
+					) {
+						event.preventDefault();
+						return;
+					}
 
 					// Ensure template is not locked.
 					if (
