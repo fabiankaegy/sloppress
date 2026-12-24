@@ -6,7 +6,7 @@ namespace WordPress\React\Api;
 
 use WordPress\React\JS\Rt;
 
-use function explode, is_array, is_int, is_string, sprintf;
+use function explode, is_array, is_int, is_string, sprintf, strval;
 
 /**
  * The exports of `@wordpress/i18n`, with the translations of PHP.
