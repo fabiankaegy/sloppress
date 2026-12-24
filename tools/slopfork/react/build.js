@@ -33,7 +33,8 @@ const rootDir = path.resolve( __dirname, '../../..' );
 const buildModules = path.join( rootDir, 'gutenberg/packages/wp-build/node_modules' );
 const rolldownDir = path.join( buildModules, 'rolldown/dist' );
 
-const DIRECTIVE = /^\s*(?:(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/|(['"])use strict\1;?)\s*)*(['"])use (client|server)\2/;
+// There is only one way to read each comment. With more, a file that starts with many takes forever.
+const DIRECTIVE = /^\s*(?:(?:\/\/[^\n]*(?:\n|$)|\/\*(?:[^*]|\*(?!\/))*\*\/|(['"])use strict\1;?)\s*)*(['"])use (client|server)\2/;
 const SOURCE = /\.[cm]?[jt]sx?$/;
 const SERVER = '@wordpress/react-server';
 const PRIMITIVES = '@wordpress/block-primitives';
