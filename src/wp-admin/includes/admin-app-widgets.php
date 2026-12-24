@@ -64,8 +64,9 @@ function wp_admin_app_read_widgets( $body ) {
 			},
 			'widgets'     => array(),
 		);
-		foreach ( iterator_to_array( $list->children ) as $element ) {
-			if ( ! $element->classList->contains( 'widget' ) ) {
+		foreach ( iterator_to_array( $list->childNodes ) as $element ) {
+			// PHP 8.4 neither has `children` nor `:scope`.
+			if ( ! $element instanceof Element || ! $element->classList->contains( 'widget' ) ) {
 				continue;
 			}
 			$id                    = (string) $element->querySelector( '.widget-id' )?->getAttribute( 'value' );
