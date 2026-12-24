@@ -127,6 +127,26 @@ class Tests_Admin_WpCommandPalette extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The index is on every screen of the admin.
+	 *
+	 * @covers ::wp_get_command_index
+	 */
+	public function test_a_plugin_that_fails_only_takes_its_settings_away() {
+		add_filter(
+			'admin_app_form_layout',
+			static function () {
+				throw new Error( 'A plugin fails.' );
+			}
+		);
+		$log   = ini_set( 'error_log', '/dev/null' );
+		$index = $this->get_index( 'options-general.php', 'General' );
+		ini_set( 'error_log', $log );
+
+		$this->assertArrayHasKey( 'options-general.php-options-general.php', $index );
+		$this->assertArrayNotHasKey( 'options-general.php#timezone_string', $index );
+	}
+
+	/**
 	 * @covers ::wp_get_command_index
 	 */
 	public function test_leaves_out_a_screen_without_a_label() {

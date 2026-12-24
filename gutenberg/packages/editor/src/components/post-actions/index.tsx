@@ -129,6 +129,26 @@ export default function PostActions< Item = any >( {
 		onActionPerformed,
 	} );
 
+	return { actions, item: itemWithPermissions };
+}
+
+export default function PostActions< Item = any >( {
+	postType,
+	postId,
+	onActionPerformed,
+}: {
+	postType?: string;
+	postId?: string | number;
+	onActionPerformed?: OnActionPerformed< Item >;
+} ) {
+	const [ activeModalAction, setActiveModalAction ] =
+		useState< ModalActionItem | null >( null );
+	const { actions, item: itemWithPermissions } = useEligibleActions( {
+		postType,
+		postId,
+		onActionPerformed,
+	} );
+
 	return (
 		<>
 			<Menu.Root>

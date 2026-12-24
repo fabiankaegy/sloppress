@@ -111,15 +111,22 @@ function wp_get_command_index( $screens ) {
 		);
 	}
 
-	$index = array();
+	$index            = array();
+	$screen_words     = wp_get_screen_words();
+	$settings_screens = get_option( WP_SETTINGS_SCREENS_OPTION, array() );
 	foreach ( $items as $url => $item ) {
-		$file    = str_contains( $url, '?' ) ? '' : basename( $url );
-		$words   = array_filter( array( $item['other'] ?? '', wp_get_screen_words( strtok( basename( $url ), '?' ) ) ) );
+		$file  = str_contains( $url, '?' ) ? '' : basename( $url );
+		$words = array_filter( array( $item['other'] ?? '', $screen_words[ strtok( basename( $url ), '?' ) ] ?? '' ) );
 		unset( $item['other'] );
 		$index[] = $item + ( $words ? array( 'keywords' => implode( ', ', $words ) ) : array() );
 		$slug    = $file ? $file : ( wp_parse_args( wp_parse_url( $url, PHP_URL_QUERY ) )['page'] ?? '' );
 		if ( $slug ) {
-			array_push( $index, ...wp_get_layout_commands( $file, $item ), ...wp_get_registered_setting_commands( $slug, $item ) );
+			try {
+				array_push( $index, ...wp_get_layout_commands( $file, $item ), ...wp_get_registered_setting_commands( $slug, $item, $settings_screens ) );
+			} catch ( Throwable $error ) {
+				// Most likely, the code of a plugin. The index is on every screen, and none of them may break.
+				error_log( "The command palette can not read the settings of $slug. $error" );
+			}
 		}
 	}
 
@@ -292,16 +299,17 @@ function wp_flatten_layout_fields( $fields ) {
  * @global array[] $wp_settings_sections The sections, keyed by the name of the settings page.
  * @global array[] $wp_settings_fields   The fields, keyed by the name of the page and the section.
  *
- * @param string $slug   The file of the screen, or its slug in the admin menu.
- * @param array  $screen The item of the screen. See wp_get_command_index().
+ * @param string   $slug             The file of the screen, or its slug in the admin menu.
+ * @param array    $screen           The item of the screen. See wp_get_command_index().
+ * @param string[] $settings_screens The slugs of screens, by the pages of the Settings API on them. See wp_remember_settings_screen().
  * @return array[] The items.
  */
-function wp_get_registered_setting_commands( $slug, $screen ) {
+function wp_get_registered_setting_commands( $slug, $screen, $settings_screens ) {
 	global $wp_settings_sections, $wp_settings_fields;
 
 	// The settings page of `options-general.php` is `general`. A plugin can have another name than its screen.
 	$pages  = array( preg_replace( '/^options-(.+)\.php$/', '$1', $slug ) );
-	$pages  = array_merge( $pages, array_keys( get_option( WP_SETTINGS_SCREENS_OPTION, array() ), $slug, true ) );
+	$pages  = array_merge( $pages, array_keys( $settings_screens, $slug, true ) );
 	$items  = array();
 	$titles = array();
 	foreach ( $pages as $page ) {
@@ -384,15 +392,14 @@ function wp_get_menu_icons() {
 }
 
 /**
- * Returns other words that people use for a screen of WordPress.
+ * Returns other words that people use for the screens of WordPress.
  *
  * @since 7.3.0
  *
- * @param string $file The file of the screen.
- * @return string The words, with commas between them. An empty string for a screen that needs none.
+ * @return string[] The words, with commas between them, by the file of the screen.
  */
-function wp_get_screen_words( $file ) {
-	$words = array(
+function wp_get_screen_words() {
+	return array(
 		'index.php'                => __( 'start, overview' ),
 		'update-core.php'          => __( 'upgrade, version' ),
 		'post-new.php'             => __( 'new, create, write' ),
@@ -419,7 +426,6 @@ function wp_get_screen_words( $file ) {
 		'options-discussion.php'   => __( 'comments' ),
 		'options-reading.php'      => __( 'homepage' ),
 	);
-	return $words[ $file ] ?? '';
 }
 
 /**
@@ -616,7 +622,8 @@ function wp_get_setting_words() {
  * Prints a script that remembers that someone wants the command palette before it is there.
  *
  * The palette needs scripts from the end of the page. Without this, its shortcut would do nothing
- * for someone who already sees the page, and its button in the toolbar would cause an error.
+ * for someone who already sees the page, and its buttons in the toolbar and in the menu would cause
+ * an error.
  *
  * @since 7.3.0
  */
@@ -629,7 +636,7 @@ function wp_print_early_command_palette_script() {
 			const isApple = /Mac|iP(hone|ad)/.test( navigator.platform );
 			const listener = ( event ) => {
 				const isIt = event.type === 'click'
-					? event.target.closest( '#wp-admin-bar-command-palette' )
+					? event.target.closest( '#wp-admin-bar-command-palette, #menu-search' )
 					: event.key?.toLowerCase() === 'k' && ( isApple ? event.metaKey : event.ctrlKey ) && ! event.shiftKey && ! event.altKey;
 				if ( isIt ) {
 					event.preventDefault();
