@@ -11,7 +11,9 @@ for ( const name of [ 'chromium', 'firefox', 'webkit' ] ) {
 	test( `The admin app opens screens without a page load in ${ name }`, async ( {
 		playwright,
 		baseURL,
+		postFactory,
 	} ) => {
+		await postFactory.create( { title: 'Icons', status: 'publish' } );
 		const browser = await playwright[ name ].launch();
 		try {
 			const page = await browser.newPage();
