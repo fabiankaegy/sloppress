@@ -315,7 +315,9 @@
 }
 
 .admin-app__upload-card.is-problem {
+	border-radius: inherit;
 	background: var(--wpds-color-background-surface-neutral-strong);
+	box-shadow: inset 0 0 0 1px var(--wpds-color-stroke-surface-neutral-weak);
 }
 
 .admin-app__upload-state {
