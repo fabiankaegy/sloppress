@@ -34,6 +34,9 @@
 			"path": "../../packages/date/tsconfig.build.json"
 		},
 		{
+			"path": "../../packages/editor/tsconfig.build.json"
+		},
+		{
 			"path": "../../packages/element/tsconfig.build.json"
 		},
 		{

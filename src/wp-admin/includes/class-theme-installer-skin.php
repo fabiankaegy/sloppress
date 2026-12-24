@@ -133,10 +133,9 @@ class Theme_Installer_Skin extends WP_Upgrader_Skin {
 			if ( $theme_info->is_block_theme() ) {
 				$customize_url = add_query_arg(
 					array(
-						'wp_theme_preview' => urlencode( $stylesheet ),
-						'return'           => urlencode( admin_url( 'web' === $this->type ? 'theme-install.php' : 'themes.php' ) ),
+						'return' => urlencode( admin_url( 'web' === $this->type ? 'theme-install.php' : 'themes.php' ) ),
 					),
-					admin_url( 'site-editor.php' )
+					admin_url( wp_admin_app_get_styles_url( $stylesheet ) )
 				);
 			} else {
 				$customize_url = add_query_arg(

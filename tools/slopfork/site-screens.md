@@ -69,7 +69,7 @@ The links in core change to the new addresses, so that nobody goes through a red
 | Identity | Settings → General. The logo is new there. |
 | Styles | Styles |
 | Style Book, also for classic themes | A view of the preview in Styles |
-| Revisions of the styles | A view of the preview in Styles |
+| Revisions of the styles | A section of Styles, which shows a revision in the preview |
 | Pages, and a page in the editor | Pages. Editing a page with its template around it is "Design" in the editor of posts. |
 | Navigation, and one menu | Navigation. Without any menu, or with one, today's screen shows the menu directly. The list replaces that. |
 | Patterns, by category | Patterns. The categories are a filter. |
@@ -85,14 +85,15 @@ The links in core change to the new addresses, so that nobody goes through a red
 | --- | --- |
 | The panel Styles next to the canvas | Stays in the editor for templates, and for posts that show their template |
 | Going from a template to a template part and back | The editor of posts can do it already |
-| Export of the theme | The menu of Templates and of Styles |
-| Reset of the styles, additional CSS | The menu of Styles |
+| Export of the theme | The menu of Templates |
+| Reset of the styles | The menu of Styles |
+| Additional CSS | A section of Styles |
 | Welcome guides for the styles and the templates | The guide for the styles stays in the editor. The one for the Site Editor itself is gone. |
 | Settings: `siteUrl`, `postsPerPage`, `defaultTemplateTypes`, `defaultTemplatePartAreas`, `supportsTemplatePartsMode` | The editor of posts gets them for templates |
 | Undo and redo across templates | Stays within the editor |
 | Asking before someone leaves with unsaved changes | The editor and Styles |
 
-A preview of a theme that is not active opens Styles with `wp_theme_preview`, with "Activate" in the header. The lists and the editor keep the argument in their links while someone looks at that theme.
+A preview of a theme that is not active opens Styles with `wp_theme_preview`, with "Activate" in the header. Only this screen shows that theme. Leaving it ends the preview, so nobody edits the templates of the wrong theme by accident.
 
 ## What plugins use
 
