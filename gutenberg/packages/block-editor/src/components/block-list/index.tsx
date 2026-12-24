@@ -27,6 +27,7 @@ import {
 	BlockEditContextProvider,
 	DEFAULT_BLOCK_EDIT_CONTEXT,
 } from '../block-edit/context';
+import { InsertionPreview } from './insertion-preview';
 import { ZoomOutSeparator } from './zoom-out-separator';
 import { unlock } from '../../lock-unlock';
 import { deviceTypeKey } from '../../store/private-keys';
@@ -234,6 +235,7 @@ function Items( {
 		ghostBlockAttributes,
 		bodyPlaceholder,
 		shouldRenderAppender,
+		insertionPreviewIndex,
 	} = useSelect(
 		( select ) => {
 			const {
@@ -250,6 +252,7 @@ function Items( {
 				getBlockListSettings,
 				isZoomOut: _isZoomOut,
 				canInsertBlockType,
+				getInsertionPreviewIndex,
 			} = unlock( select( blockEditorStore ) );
 
 			const _order = getBlockOrder( rootClientId );
@@ -337,6 +340,7 @@ function Items( {
 				selectionAncestor: _selectionAncestor,
 				visibleBlocks: __unstableGetVisibleBlocks(),
 				isZoomOut: _isZoomOut(),
+				insertionPreviewIndex: getInsertionPreviewIndex( rootClientId ),
 				// The ghost is the block list's empty state: it renders
 				// whether or not the block is selected.
 				ghostBlockName: appenderAllowed ? _ghostBlockName : undefined,
@@ -376,7 +380,7 @@ function Items( {
 
 	return (
 		<LayoutProvider value={ layout }>
-			{ items.map( ( clientId: string ) => (
+			{ items.map( ( clientId: string, index: number ) => (
 				<AsyncModeProvider
 					key={ clientId }
 					value={
@@ -392,6 +396,7 @@ function Items( {
 						clientId !== selectionAncestor
 					}
 				>
+					{ index === insertionPreviewIndex && <InsertionPreview /> }
 					{ isZoomOut && (
 						<ZoomOutSeparator
 							clientId={ clientId }
@@ -422,6 +427,7 @@ function Items( {
 					) }
 				</AsyncModeProvider>
 			) ) }
+			{ items.length === insertionPreviewIndex && <InsertionPreview /> }
 			{ order.length < 1 && placeholder }
 			{ shouldRenderAppender && ! showGhost && (
 				<BlockListAppender

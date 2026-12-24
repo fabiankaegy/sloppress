@@ -22,11 +22,16 @@ export type OnClickPattern<
 	P extends BlockPatternsListPattern = BlockPatternsListPattern,
 > = ( pattern: P, blocks: Block[] ) => void;
 
+export type OnHoverPattern<
+	P extends BlockPatternsListPattern = BlockPatternsListPattern,
+> = ( pattern: P | null ) => void;
+
 export interface BlockPatternsListProps<
 	P extends BlockPatternsListPattern = BlockPatternsListPattern,
 > {
 	blockPatterns: Array< P >;
 	onClickPattern: OnClickPattern< P >;
+	onHover?: OnHoverPattern< P >;
 	isDraggable?: boolean;
 	label?: string;
 	minColumnWidth?: number;

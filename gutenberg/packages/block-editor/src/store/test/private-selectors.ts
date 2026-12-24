@@ -23,6 +23,7 @@ import {
 	getEnabledBlockParents,
 	getExpandedBlock,
 	isDragging,
+	getInsertionPreviewIndex,
 	getBlockStyles,
 	isEditLockedBlock,
 	isMoveLockedBlock,
@@ -1396,6 +1397,28 @@ describe( 'private selectors', () => {
 			} );
 
 			expect( isDragging( state ) ).toBe( false );
+		} );
+	} );
+
+	describe( 'getInsertionPreviewIndex', () => {
+		const state = {
+			insertionPreview: [],
+			insertionCue: { rootClientId: 'group', index: 2 },
+			isDragging: false,
+		} as unknown as State;
+
+		it( 'should return the index in the list of the insertion point', () => {
+			expect( getInsertionPreviewIndex( state, 'group' ) ).toBe( 2 );
+			expect( getInsertionPreviewIndex( state ) ).toBeUndefined();
+		} );
+
+		it( 'should not move the page while dragging', () => {
+			expect(
+				getInsertionPreviewIndex(
+					{ ...state, isDragging: true },
+					'group'
+				)
+			).toBeUndefined();
 		} );
 	} );
 

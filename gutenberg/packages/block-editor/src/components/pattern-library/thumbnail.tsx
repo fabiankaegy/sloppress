@@ -88,14 +88,16 @@ function getScrollRoot( element: HTMLElement ) {
  * screen or close to it.
  *
  * @param props
- * @param props.pattern The pattern, to remember its size.
- * @param props.blocks  The blocks to show.
- * @param props.options The options that the blocks have.
+ * @param props.pattern       The pattern, to remember its size.
+ * @param props.blocks        The blocks to show.
+ * @param props.options       The options that the blocks have.
+ * @param props.isReplacement Whether the blocks have other content than the pattern.
  */
 export function PatternThumbnail( {
 	pattern,
 	blocks,
 	options,
+	isReplacement,
 }: PatternThumbnailProps ) {
 	const ref = useRef< HTMLDivElement >( null );
 	const [ isNear, setIsNear ] = useState( false );
@@ -144,7 +146,7 @@ export function PatternThumbnail( {
 		( value: number ) => {
 			const newRatio = clampRatio( value );
 			setIsReady( true );
-			if ( ! options ) {
+			if ( ! options && ! isReplacement ) {
 				setRatio( pattern.name, newRatio );
 			}
 			const element = ref.current!;
@@ -159,7 +161,7 @@ export function PatternThumbnail( {
 				setFrameRatio( newRatio );
 			}
 		},
-		[ pattern.name, options, initialOptions ]
+		[ pattern.name, options, initialOptions, isReplacement ]
 	);
 
 	return (
