@@ -630,6 +630,23 @@ After a change, all screens that were open before are old. A list shows at once 
 
 **Tests:** The `test/` folders next to the JavaScript, `tests/e2e/specs/admin-app-changes.test.js`, and "goes back when a change does not work" in `tests/e2e/specs/admin-app-dashboard.test.js`.
 
+### The admin app holds still
+
+**Intent:** Nothing moves unless the user asked for it, also on a slow connection and with plugins that add content later. A movement can turn around halfway, and never blocks a click.
+
+**How it works:** The size of what comes later is known before it is there.
+
+- **First HTML:** It has the layout that React continues with. PHP leaves out fields that do not apply (`wp_admin_app_hide_form_rows()`), and styles, not components, decide what a phone shows.
+- **The end of the classic screen:** Scripts of plugins add boxes to the end of `.wrap`, which only has the notices here. `endObserver` moves them to `#wp-admin-app-end`, below the content.
+- **Widgets that load later:** The browser remembers the height of each widget on the dashboard (`widget-heights.ts`), so only the first visit moves.
+- **Before the answer:** Another layout of the posts keeps the cells that it knows (`use-known-cells.ts`), and has room for the pictures that will come.
+- **Dialogs** use CSS transitions between two states, and no keyframes, which always start from the beginning. The page behind one can be used as soon as it starts to close.
+- **Messages** wait while someone reads them, or is in another tab.
+
+**When syncing:** `modal/style.scss` and `use-modal-exit-animation.ts` in the components package replace the keyframes of upstream. If upstream does that too, take theirs.
+
+**Tests:** `tests/e2e/specs/admin-app-layout-shift.test.js` with the example plugin `tests/e2e/assets/late-content.php` loads the main screens with late scripts, at two widths, and fails when something moves. Also `use-known-cells.jsdom.test.ts`, `widget-heights.test.ts` and the tests of the snackbar.
+
 ### Dashboard
 
 **Intent:** The widgets of core are made for the app and react at once. The widgets of plugins work as before, with the same functions, hooks and options.
