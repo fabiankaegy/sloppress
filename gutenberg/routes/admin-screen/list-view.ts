@@ -71,7 +71,14 @@ export function getViewUrl(
 	set( 'paged', ( newView.page ?? 1 ) > 1 ? newView.page : undefined );
 	if ( newView.type !== oldView.type ) {
 		// WordPress remembers it.
-		set( 'mode', newView.type === 'grid' ? 'grid' : 'list' );
+		const mode = newView.type === 'grid' ? 'grid' : 'list';
+		set( 'mode', mode );
+		if ( list.perPages && list.perPage ) {
+			// The page with the item that was the first one.
+			const first = ( ( oldView.page ?? 1 ) - 1 ) * list.perPage;
+			const page = Math.floor( first / list.perPages[ mode ] ) + 1;
+			set( 'paged', page > 1 ? page : undefined );
+		}
 	}
 	const { sort } = newView;
 	if (

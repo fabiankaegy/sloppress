@@ -94,6 +94,28 @@ function clickControl( item: Row, id: string ) {
 }
 
 /**
+ * Runs a bulk action with the controls of the classic table, which is still in the page.
+ *
+ * @param items  The rows.
+ * @param bulkId The name of the bulk action.
+ */
+function clickBulkAction( items: Row[], bulkId: string ) {
+	const ids = new Set( items.map( ( { id } ) => id ) );
+	document
+		.querySelectorAll< HTMLInputElement >(
+			'[data-admin-app-row] .check-column input[type="checkbox"]'
+		)
+		.forEach( ( input ) => ( input.checked = ids.has( input.value ) ) );
+	const select = document.querySelector< HTMLSelectElement >(
+		'#bulk-action-selector-top'
+	);
+	if ( select ) {
+		select.value = bulkId;
+		document.getElementById( 'doaction' )?.click();
+	}
+}
+
+/**
  * Runs an action of a list.
  *
  * It sends what the classic list sends. WordPress answers with the list for the
@@ -126,6 +148,10 @@ export async function runListAction(
 	}
 	if ( isOne && isClick ) {
 		clickControl( items[ 0 ], id );
+		return;
+	}
+	if ( isClick && bulkId && ! itemType ) {
+		clickBulkAction( items, bulkId );
 		return;
 	}
 	// Without markup, only the request for several rows does it.
@@ -376,6 +402,7 @@ export function useListActions( changedList: ChangedList ): Action< Row >[] {
 					!! item.actions[ id ] ||
 					// The bulk action of a plugin has no link in the rows.
 					( !! bulkId &&
+						! action.isInRow &&
 						! list.itemType &&
 						item.isSelectable &&
 						! list.rows.some( ( { actions } ) => actions[ id ] ) ),

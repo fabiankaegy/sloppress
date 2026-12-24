@@ -89,6 +89,17 @@ function wp_admin_app_get_list_config( $file ) {
 				'styles'  => array( 'description' => array( 'width' => '40%' ) ),
 				'prepare' => 'wp_admin_app_prepare_term_row',
 			);
+		case 'edit.php':
+			return array(
+				'run'     => array( 'trash', 'untrash', 'delete' ),
+				'hidden'  => array(),
+				// Plugins add fields to the quick edit form, and scripts that fill them.
+				'keep'    => true,
+				'rows'    => 'tr:not(.no-items, .inline-edit-row, .hidden)',
+				// Both open the form for quick edit, with one post or several.
+				'aliases' => array( 'edit' => 'inline' ),
+				'prepare' => 'wp_admin_app_prepare_post_row',
+			);
 		case 'export-personal-data.php':
 		case 'erase-personal-data.php':
 			return array(
@@ -179,6 +190,32 @@ function wp_admin_app_prepare_term_row( $row, $element ) {
 		$row['title'] = preg_replace( '/^(&#8212;|—|\s)+/u', '', $row['title'] );
 	}
 	return $row;
+}
+
+/**
+ * Prepares the row of a post: what is special about it, such as "Draft", is below the title.
+ *
+ * @param array   $row     The row.
+ * @param Element $element The table row.
+ * @return array The row.
+ */
+function wp_admin_app_prepare_post_row( $row, $element ) {
+	$states = array();
+	foreach ( $element->querySelectorAll( '.post-state' ) as $state ) {
+		$states[] = trim( WP_Admin_App_Screen::get_text( $state ), " \t,—" );
+	}
+	$row['detail'] = implode( ' · ', $states );
+	$title         = $element->querySelector( '.row-title' );
+	$row['title']  = $title ? WP_Admin_App_Screen::get_text( $title ) : $row['title'];
+	$row['status'] = preg_match( '/\bstatus-(\S+)/', $element->className, $matches ) ? $matches[1] : null;
+	foreach ( $row['cells'] as $column => $html ) {
+		if ( ! $row['image'] && str_contains( $html, '<img' ) && '' === trim( strip_tags( $html ) ) ) {
+			$row['image']            = $element->querySelector( ".column-$column img" )?->getAttribute( 'src' );
+			$row['cells'][ $column ] = '';
+			$row['imageColumn']      = $column;
+		}
+	}
+	return wp_admin_app_prepare_term_row( $row, $element );
 }
 
 /**
@@ -286,12 +323,14 @@ function wp_admin_app_get_action_name( $action, $control ) {
  *     @type array[]    $actions      The `id` and `label` of the row and bulk actions, the `bulkId` of those for several rows, and
  *                                    whether the app runs them (`isRun`), opens a screen (`isOpen`) or clicks the control of the
  *                                    classic table (`isClick`). Some have a text for the dialog that asks first (`confirm`),
- *                                    or a `form` of their own.
+ *                                    or a `form` of their own. Those with `isInRow` are only for the rows that have them.
  *     @type string     $html         The classic screen, when it stays in the page.
  *     @type array|null $form         The form with the bulk actions: its `url`, its `method`, the `fields` to send,
  *                                    and the `name` of the checkboxes.
  *     @type array|null $roles        The roles that users can get.
  *     @type string     $empty        The message for a list without rows.
+ *     @type string|null $emptyAll   The label of the button that deletes everything in the Trash or in the spam.
+ *     @type string|null $emptyHtml   Its markup, when a plugin shows more than a sentence.
  *     @type int|null   $perPage      The number of rows per page, when the user can change it.
  *     ...
  * }
@@ -334,6 +373,9 @@ function wp_admin_app_read_list( $file, $body ) {
 		$rows[] = wp_admin_app_read_list_row( $element, array_keys( $columns ), $primary, $config );
 	}
 
+	// The image of a row is next to its title.
+	$columns = array_diff_key( $columns, array_flip( array_filter( array_column( $rows, 'imageColumn' ) ) ) );
+
 	$actions = array();
 	foreach ( $rows as $row ) {
 		foreach ( $row['actions'] as $id => $action ) {
@@ -357,6 +399,7 @@ function wp_admin_app_read_list( $file, $body ) {
 			'bulkId'  => $action['bulkId'] ?? null,
 			'isRun'   => in_array( $id, $config['run'], true ),
 			'isOpen'  => in_array( $id, $config['open'] ?? array(), true ),
+			'isInRow' => in_array( $id, $config['aliases'] ?? array(), true ),
 			'isClick' => $html && ( in_array( $id, $config['click'] ?? array(), true ) || ! in_array( $id, $config['run'], true ) ),
 			'confirm' => $config['confirm'][ $id ] ?? null,
 			'form'    => $config['forms'][ $id ] ?? null,
@@ -398,6 +441,10 @@ function wp_admin_app_read_list( $file, $body ) {
 		'hasSearch'    => (bool) $body->querySelector( 'input[name="s"]' ),
 		'searchLabel'  => $config['searchLabel'] ?? $body->querySelector( '.search-box input[type="submit"]' )?->getAttribute( 'value' ),
 		'empty'        => WP_Admin_App_Screen::get_text( $table->querySelector( '.no-items' ) ),
+		// Plugins explain there how to start.
+		'emptyHtml'    => $table->querySelector( '.no-items :is(p, img, h2, h3)' ) ? trim( $table->querySelector( '.no-items > td' )->innerHTML ) : null,
+		// "Empty Trash" or "Empty Spam".
+		'emptyAll'     => $body->querySelector( '[name="delete_all"]' )?->getAttribute( 'value' ),
 		'totalItems'   => wp_admin_app_read_number( $body->querySelector( '.tablenav-pages .displaying-num' ) ) ?? count( $rows ),
 		'totalPages'   => wp_admin_app_read_number( $body->querySelector( '.tablenav-pages .total-pages' ) ) ?? 1,
 		'perPage'      => null,

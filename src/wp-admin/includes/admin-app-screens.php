@@ -106,7 +106,7 @@ function wp_get_admin_app_screen_setting( $file ) {
  * @return bool Whether the app shows the screen.
  */
 function wp_is_admin_app_screen( $file ) {
-	return isset( wp_get_admin_app_screens()[ $file ] ) && 'classic' !== get_user_setting( wp_get_admin_app_screen_setting( $file ) );
+	return isset( wp_get_admin_app_screens()[ $file ] ) && ! wp_is_admin_app_off() && 'classic' !== get_user_setting( wp_get_admin_app_screen_setting( $file ) );
 }
 
 /**
@@ -167,7 +167,9 @@ function wp_admin_app_show_screen() {
 	// phpcs:enable
 
 	if ( ! wp_is_admin_app_screen( $pagenow ) ) {
-		add_action( 'all_admin_notices', 'wp_admin_app_print_screen_link', PHP_INT_MAX );
+		if ( ! wp_is_admin_app_off() ) {
+			add_action( 'all_admin_notices', 'wp_admin_app_print_screen_link', PHP_INT_MAX );
+		}
 		return;
 	}
 

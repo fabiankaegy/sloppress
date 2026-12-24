@@ -262,6 +262,43 @@ test.describe( 'Screens in the admin app', () => {
 		await expectSamePage();
 	} );
 
+	test( 'empties the spam', async ( { admin, page, requestUtils } ) => {
+		const content = `Cheap pills ${ randomUUID() }`;
+		const post = await requestUtils.createPost( {
+			title: 'App with spam',
+			status: 'publish',
+		} );
+		await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/comments',
+			data: {
+				post: post.id,
+				content,
+				status: 'spam',
+				// WordPress keeps what arrived since the list opened.
+				date_gmt: '2026-01-01T10:00:00',
+			},
+		} );
+		await admin.visitAdminPage(
+			'edit-comments.php',
+			'comment_status=spam'
+		);
+		const expectSamePage = await markPage( page );
+		await expect( row( page, content ) ).toBeVisible();
+		await getApp( page )
+			.getByRole( 'button', { name: 'Empty Spam' } )
+			.click();
+		await page
+			.getByRole( 'dialog', { name: 'Empty Spam' } )
+			.getByRole( 'button', { name: 'Empty Spam' } )
+			.click();
+		await expect( snackbars( page ) ).toContainText(
+			'permanently deleted.'
+		);
+		await expect( row( page, content ) ).toHaveCount( 0 );
+		await expectSamePage();
+	} );
+
 	test( 'shows and saves the fields that a plugin adds to a user', async ( {
 		page,
 		admin,

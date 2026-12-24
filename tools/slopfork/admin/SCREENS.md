@@ -38,8 +38,8 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `edit-form-comment.php` | no screen | Part of `comment.php` |
 | `edit-link-form.php` | no screen | Part of `link.php` and `link-add.php` |
 | `edit-tag-form.php` | no screen | Part of `term.php` |
-| `edit-tags.php` | done |  |
-| `edit.php` | done | The lists of posts. A few lists stay classic, see FORK.md |
+| `edit-tags.php` | done | The terms of every taxonomy. A list that a plugin sorts by dragging stays classic, such as the product categories of WooCommerce |
+| `edit.php` | done | The lists of posts, of every post type with a screen. One that a plugin sorts by dragging stays classic |
 | `erase-personal-data.php` | done |  |
 | `export-personal-data.php` | done |  |
 | `export.php` | done |  |

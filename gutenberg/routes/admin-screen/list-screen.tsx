@@ -17,7 +17,7 @@ import {
 	useRef,
 	useState,
 } from '@wordpress/element';
-import { __, sprintf } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import { brush, plugins as pluginIcon } from '@wordpress/icons';
 import {
 	AdminPanel,
@@ -32,12 +32,15 @@ import {
 import { Badge, Icon, Switch } from '@wordpress/ui';
 import type { ComponentProps, ReactNode } from 'react';
 import {
+	getBulkRequest,
 	runListAction,
 	useListActions,
 	type ChangedList,
 } from './list-actions';
+import { ConfirmDialog } from './confirm-dialog';
 import { getTabName } from './list-changes';
 import { getView, getViewUrl } from './list-view';
+import { QuickEditPanel } from './quick-edit-panel';
 import { ServerHtml } from './server-html';
 import { getNavigation } from './tabs';
 import type { List, Row, Screen } from './types';
@@ -45,6 +48,7 @@ import { useForms } from './use-forms';
 /* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
 import './style.css';
 import './network/style.css';
+import './quick-edit.css';
 /* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 const getItemId = ( { id }: Row ) => id;
@@ -162,6 +166,24 @@ function States( { states }: { states: NonNullable< Row[ 'states' ] > } ) {
 }
 
 /**
+ * What shows without rows.
+ *
+ * @param props
+ * @param props.list The list.
+ */
+function Empty( { list: { empty, emptyHtml } }: { list: List } ) {
+	return emptyHtml ? (
+		<div
+			className="admin-app__plugin-html"
+			suppressHydrationWarning
+			dangerouslySetInnerHTML={ { __html: emptyHtml } }
+		/>
+	) : (
+		empty
+	);
+}
+
+/**
  * Returns the fields of a list: the title, the image, the columns and the filters.
  *
  * @param list The list.
@@ -261,13 +283,52 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 	const changedList = useChangedList( screen, list, admin.submit );
 	const actions = useListActions( changedList );
 	const fields = useMemo( () => getFields( list ), [ list ] );
+	const [ isEmptying, setIsEmptying ] = useState( false );
+	const { emptyAll } = list;
 	return (
 		<ListContent
 			admin={ admin }
 			changedList={ changedList }
 			actions={ actions }
 			fields={ fields }
-		/>
+			headerActions={
+				emptyAll && list.form
+					? [
+							{
+								id: 'empty-all',
+								label: emptyAll,
+								isPrimary: true,
+								onClick: () => setIsEmptying( true ),
+							},
+						]
+					: undefined
+			}
+		>
+			{ isEmptying && emptyAll && (
+				<ConfirmDialog
+					title={ emptyAll }
+					text={ sprintf(
+						/* translators: %s: Number of items. */
+						_n(
+							'%s item will be permanently deleted. This cannot be undone.',
+							'%s items will be permanently deleted. This cannot be undone.',
+							list.totalItems
+						),
+						list.totalItems.toLocaleString()
+					) }
+					onClose={ () => setIsEmptying( false ) }
+					onConfirm={ () =>
+						void admin.submit( ( send ) =>
+							send(
+								...getBulkRequest( list, [], {
+									delete_all: '1',
+								} )
+							)
+						)
+					}
+				/>
+			) }
+		</ListContent>
 	);
 }
 
@@ -333,7 +394,7 @@ export function ListContent( {
 	prepareView = ( view ) => view,
 	headerActions = [],
 	onOpen,
-	empty = changedList.list.empty,
+	empty = <Empty list={ changedList.list } />,
 	before,
 	panels,
 	children,
@@ -355,6 +416,7 @@ export function ListContent( {
 	const { screen, list, rows, total, counts, isChanged } = changedList;
 	const [ selection, setSelection ] = useState< string[] >( [] );
 	const side = useRef< HTMLDivElement >( null );
+	const hasQuickEdit = screen.file === 'edit.php';
 	useForms( side, screen, admin );
 	const [ isFormOpen, setIsFormOpen ] = useState( false );
 
@@ -437,6 +499,29 @@ export function ListContent( {
 			?.scrollTo( 0, 0 );
 	}, [ page ] );
 
+	// What is next to the list.
+	let sidePanel = panels;
+	if ( hasQuickEdit ) {
+		sidePanel = (
+			<QuickEditPanel ref={ side } screen={ screen } admin={ admin } />
+		);
+	} else if ( ! list.isKept && screen.html ) {
+		sidePanel = (
+			<AdminPanel
+				title={ screen.htmlTitle || screen.title }
+				hasHeader={ !! screen.htmlTitle }
+				width="details"
+				hasPadding
+				isOpen={ isFormOpen }
+				onClose={ () => setIsFormOpen( false ) }
+			>
+				<div ref={ side } className="admin-app__side">
+					<ServerHtml html={ screen.html } />
+				</div>
+			</AdminPanel>
+		);
+	}
+
 	return (
 		<AdminScreen
 			admin={ admin }
@@ -466,24 +551,7 @@ export function ListContent( {
 						]
 					: headerActions
 			}
-			panels={
-				list.isKept || ! screen.html ? (
-					panels
-				) : (
-					<AdminPanel
-						title={ screen.htmlTitle || screen.title }
-						hasHeader={ !! screen.htmlTitle }
-						width="details"
-						hasPadding
-						isOpen={ isFormOpen }
-						onClose={ () => setIsFormOpen( false ) }
-					>
-						<div ref={ side } className="admin-app__side">
-							<ServerHtml html={ screen.html } />
-						</div>
-					</AdminPanel>
-				)
-			}
+			panels={ sidePanel }
 		>
 			{ before }
 			<div className="admin-app__list">
@@ -557,7 +625,7 @@ export function ListContent( {
 						} }
 					/>
 				</Context.Provider>
-				{ list.isKept && screen.html && (
+				{ list.isKept && screen.html && ! hasQuickEdit && (
 					<div ref={ side } hidden>
 						<ServerHtml html={ screen.html } />
 					</div>

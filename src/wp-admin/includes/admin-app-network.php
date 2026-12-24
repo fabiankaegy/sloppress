@@ -615,7 +615,9 @@ function wp_admin_app_read_user_deletion( $body ) {
 	$button = $form->querySelector( '#submit, #confirm-users-deletion' );
 	$plugin = wp_admin_app_read_user_deletion_fields( $form, $button );
 	$users  = array();
-	foreach ( $form->querySelectorAll( 'li:not(li li), tr' ) as $element ) {
+	// The first one is in the network admin. The sites of a user are a list in it.
+	$list = $form->querySelector( 'table.form-table > tbody' ) ?? $form->querySelector( 'ul' );
+	foreach ( $list ? WP_Admin_App_Screen::get_children( $list ) : array() as $element ) {
 		$input = $element->querySelector( 'input[name="users[]"], input[name="user[]"]' );
 		preg_match( '/#(\d+)/', $element->textContent, $matches );
 		$user     = get_userdata( (int) ( $input?->getAttribute( 'value' ) ?? $matches[1] ?? 0 ) );
@@ -811,3 +813,20 @@ function wp_admin_app_read_network_setup( $body ) {
 		'steps' => $steps,
 	) + $texts;
 }
+
+/**
+ * Takes what a change of users was out of the address of the list, with the notice about it.
+ *
+ * @global string $pagenow The filename of the current screen.
+ *
+ * @param string[] $args The query arguments that only count once.
+ * @return string[] The arguments.
+ */
+function wp_admin_app_remove_user_change( $args ) {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads.
+	if ( is_network_admin() && 'users.php' === $GLOBALS['pagenow'] && isset( $_GET['updated'] ) ) {
+		$args[] = 'action';
+	}
+	return $args;
+}
+add_filter( 'removable_query_args', 'wp_admin_app_remove_user_change' );

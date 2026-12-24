@@ -363,13 +363,18 @@ async function loadScreen(
 		return undefined;
 	}
 	updateSettingsTime( version.source );
-	if (
-		! ( screen.kind === 'list' && isSameScreen( path ) ) &&
-		findBlockingScript(
-			{ ...screen, file: getFile( path ) },
-			currentScreen!
-		)
-	) {
+	const script =
+		screen.kind === 'list' && isSameScreen( path )
+			? undefined
+			: findBlockingScript(
+					{ ...screen, file: getFile( path ) },
+					currentScreen!
+				);
+	if ( script ) {
+		// eslint-disable-next-line no-console
+		console.info(
+			`The admin app loads the page of ${ path }, because of a script that can not run again: ${ script }`
+		);
 		return undefined;
 	}
 	await preloadScripts( screen.scripts );
