@@ -1,0 +1,108 @@
+/** Tests what people get from the build when they work on a block: errors, types, sizes, and a new plugin. */
+
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, describe, test } from 'node:test';
+
+const rootDir = path.resolve( import.meta.dirname, '../..' );
+const { build, report } = createRequire( import.meta.url )( '../../tools/slopfork/react/build.js' );
+
+let directory;
+before( () => ( directory = fs.realpathSync( fs.mkdtempSync( path.join( os.tmpdir(), 'react-build-' ) ) ) ) );
+after( () => fs.rmSync( directory, { recursive: true } ) );
+
+const metadata = { apiVersion: 3, name: 'goats/card', title: 'Card', attributes: { title: { type: 'string' }, photo: { type: 'object' }, level: { type: 'integer', enum: [ 2, 3 ], default: 2 } }, component: 'file:./view.jsx' };
+const view = ( content, before = '', element = 'section' ) => `${ before }import { Image, Link, Repeat, RichText } from '@wordpress/block-primitives';\nexport default ( { attributes, blockProps } ) => <${ element } { ...blockProps }>\n${ content }\n</${ element }>;\n`;
+
+/** Builds an app with these files, which are blocks if they have a `block.json`. */
+async function run( files, options ) {
+	const entry = fs.mkdtempSync( path.join( directory, 'app-' ) );
+	for ( const [ file, content ] of Object.entries( files ) ) {
+		fs.mkdirSync( path.dirname( path.join( entry, file ) ), { recursive: true } );
+		fs.writeFileSync( path.join( entry, file ), typeof content === 'string' ? content : JSON.stringify( content ) );
+	}
+	const out = `${ entry }-build`;
+	const result = await build( { entry, out, name: 'goats/blocks', ...options } );
+	return { ...result, out, read: ( file ) => fs.readFileSync( path.join( out, file ), 'utf8' ) };
+}
+
+const card = ( content, changes, ...rest ) => run( { 'card/block.json': { ...metadata, ...changes }, 'card/view.jsx': view( content, ...rest ) } );
+
+describe( 'errors say what is wrong, where, and what to do', () => {
+	const cases = {
+		'an attribute that does not exist': [ () => card( '<RichText attribute="titel" />' ), /card\/view\.jsx:3: The block goats\/card has no attribute "titel"\. Did you mean "title"\? There is: title, photo, level\./ ],
+		'an attribute with another type': [ () => card( '<Image attribute="title" />' ), /view\.jsx:3: <Image> needs an attribute with `"type": "object"`, but "title" of goats\/card is a "string"\./ ],
+		'an unknown control': [ () => card( '', { attributes: { accent: { type: 'string', control: 'colour' } } } ), /card\/block\.json: The attribute "accent" has the unknown `control` "colour"\. Did you mean "color"\?/ ],
+		'a control for another type': [ () => card( '', { attributes: { size: { type: 'string', control: 'range' } } } ), /The attribute "size" has the `control` "range", so its `type` has to be "integer" or "number"\./ ],
+		'a file that does not exist': [ () => card( '', { component: 'file:./veiw.jsx' } ), /card\/block\.json: There is no file for `"component": "file:\.\/veiw\.jsx"`\./ ],
+		'an unknown icon': [ () => card( '', { icon: 'core/galery' } ), /There is no icon "core\/galery"\. Did you mean "core\/gallery"\?/ ],
+		'a name without a namespace': [ () => card( '', { name: 'Card' } ), /The `name` has to be like "my-plugin\/card".* it is "Card"\./ ],
+		'JSON with a mistake': [ () => run( { 'card/block.json': '{ "name": "goats/card", }' } ), /card\/block\.json is not valid JSON: / ],
+		'a directory without blocks': [ () => run( { 'card.jsx': '' } ), /There is no block\.json with a `component` in / ],
+		'an event handler in a server component': [ () => card( '<button onClick={ () => {} }>Open</button>' ), /view\.jsx:3: `onClick` only works in the browser\. Add `'use client';` as the first line of the file\./ ],
+		'state in a server component': [ () => card( '{ useState( 1 )[ 0 ] }', {}, "import { useState } from 'react';\n" ), /card\/view\.jsx uses `useState`, which only works in the browser\. Add `'use client';`/ ],
+	};
+	for ( const [ name, [ callback, expected ] ] of Object.entries( cases ) ) {
+		test( name, () => assert.rejects( callback, { message: expected } ) );
+	}
+} );
+
+test( 'code that only looks like a mistake is none', async () => {
+	await card( '<Repeat attribute="items">{ () => <Item /> }</Repeat>', { attributes: { items: { type: 'array' } } }, "const Item = () => <Link attribute=\"link\" />;\n" );
+	await card( '<button onClick={ () => {} }>{ useState( 1 )[ 0 ] }</button>', {}, "'use client';\nimport { useState } from 'react';\n" );
+	// This is only a different component for a block of someone else.
+	await card( '<RichText attribute="summary" />', { name: 'core/details', title: undefined, attributes: undefined } );
+} );
+
+test( 'types and roles come from the block.json and the primitives', async () => {
+	const { read } = await card( '<RichText attribute="title" /><Image attribute="photo" /><Repeat attribute="items">{ () => <Link attribute="link"><RichText attribute="text" /></Link> }</Repeat>', {
+		attributes: { ...metadata.attributes, items: { type: 'array', items: { type: 'object', properties: { size: { type: 'string', enum: [ 'S', 'L' ] } } } }, posts: { type: 'array', control: 'post' }, tags: { type: 'array', items: { type: 'string' } } },
+	} );
+	// People can edit these in patterns that only allow to change the content.
+	const { attributes } = JSON.parse( read( 'types/goats/card/block.json' ) );
+	assert.deepEqual( Object.keys( attributes ).filter( ( name ) => attributes[ name ].role === 'content' ), [ 'title', 'photo', 'items' ] );
+	const [ , type ] = read( 'types.d.ts' ).match( /"goats\/card": (.*);\n/ );
+	assert.equal( type, '{ "title"?: string; "photo"?: ImageValue; "level": 2 | 3; "items"?: Array< { "size"?: "S" | "L"; "link"?: LinkValue; "text"?: string; } >; "posts"?: number[]; "tags"?: Array< string >; }' );
+} );
+
+test( 'the icon of a block is one of WordPress or a file', async () => {
+	const icon = '<svg viewBox="0 0 24 24"><path d="M12 3l9 18H3z"/></svg>';
+	const { manifest, read } = await run( { 'card/block.json': { ...metadata, icon: 'file:./goat.svg' }, 'card/goat.svg': icon, 'card/view.jsx': view( '' ), 'quote/block.json': { ...metadata, name: 'goats/quote', icon: 'core/quote' }, 'quote/view.jsx': view( '' ) } );
+	const script = read( manifest.editor.script );
+	assert.ok( script.includes( 'M12 3l9 18H3z' ) );
+	assert.ok( ! script.includes( 'undefined.quote' ) );
+	assert.ok( script.length < 60000, 'Only the icon that a block uses is in the script.' );
+} );
+
+test( 'only client components need JavaScript', async () => {
+	const { manifest, sizes, ...result } = await run( {
+		'card/block.json': metadata,
+		'card/view.jsx': view( '<RichText attribute="title" />' ),
+		'tabs/block.json': { ...metadata, name: 'goats/tabs' },
+		'tabs/view.jsx': `import Button from './button';\n${ view( '<Button />' ) }`,
+		'tabs/button.jsx': "'use client';\nimport { useState } from 'react';\nexport default () => <button>{ useState( 1 )[ 0 ] }</button>;",
+	} );
+	assert.equal( sizes[ 'goats/card' ], 0 );
+	assert.ok( sizes[ 'goats/tabs' ] > 100 && sizes[ 'goats/tabs' ] < 1000, `${ sizes[ 'goats/tabs' ] } bytes` );
+	assert.deepEqual( Object.keys( manifest.clients ), [ 'goats/blocks/tabs/button' ] );
+	assert.match( report( { sizes } ), /goats\/card {2}no JavaScript\n {2}goats\/tabs {2}React and 0\.\d KB of JavaScript/ );
+	assert.deepEqual( manifest.types, [ 'types/goats/card', 'types/goats/tabs' ] );
+	assert.equal( JSON.parse( result.read( 'types/goats/card/block.json' ) ).title, 'Card' );
+} );
+
+test( 'one command creates a plugin with a block, and another block for it', () => {
+	const plugin = path.join( directory, 'my-goats' );
+	const create = ( name ) => execFileSync( process.execPath, [ path.join( rootDir, 'tools/slopfork/react/create.js' ), name, '--dir', plugin ], { encoding: 'utf8', stdio: 'pipe' } );
+	assert.match( create( 'my-goats/card' ), /my-goats\/card {2}no JavaScript[\s\S]*Activate the plugin "My goats"[\s\S]*npm start/ );
+	assert.doesNotMatch( create( 'my-goats/big-card' ), /Activate/ );
+	assert.throws( () => create( 'my-goats/card' ), /There is already something at .*card\./ );
+	assert.throws( () => create( 'Card' ), /Names have lowercase letters/ );
+	// The example has no mistakes in its types.
+	execFileSync( process.execPath, [ path.join( rootDir, 'node_modules/typescript/bin/tsc' ), '--project', plugin ], { encoding: 'utf8' } );
+	execFileSync( 'npm', [ 'run', 'build' ], { cwd: plugin } );
+	assert.match( fs.readFileSync( path.join( plugin, 'build/index.php' ), 'utf8' ), /'types\/my-goats\/big-card', 'types\/my-goats\/card'/ );
+} );

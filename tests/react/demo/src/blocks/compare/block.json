@@ -4,6 +4,7 @@
 	"name": "react-demo/compare",
 	"title": "React compare",
 	"category": "media",
+	"icon": "core/columns",
 	"attributes": {
 		"before": { "type": "object" },
 		"after": { "type": "object" },

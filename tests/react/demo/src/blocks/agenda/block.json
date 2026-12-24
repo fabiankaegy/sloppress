@@ -4,6 +4,7 @@
 	"name": "react-demo/agenda",
 	"title": "React agenda",
 	"category": "design",
+	"icon": "core/scheduled",
 	"attributes": {
 		"items": {
 			"type": "array",

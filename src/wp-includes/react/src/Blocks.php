@@ -6,7 +6,7 @@ namespace WordPress\React;
 
 use WordPress\React\Api\React;
 use WordPress\React\Flight\{ClientReference, Hooks};
-use WordPress\React\JS\{Arr, Interop, Obj, Sym};
+use WordPress\React\JS\{Arr, Func, Interop, Obj, Sym};
 
 /**
  * Renders blocks with React components.
@@ -328,14 +328,17 @@ final class Blocks {
 		if ( $component instanceof ClientReference ) {
 			return $element;
 		}
+		// Unlike a component from PHP, a function from JavaScript needs no `Fiber`, which WordPress Playground does not have.
 		return new Element(
-			static function () use ( $element, $props, $post ): Element {
-				self::set_post( $post );
-				if ( React::$dispatcher instanceof Hooks ) {
-					React::$dispatcher->attributes = $props['attributes'];
+			new Func(
+				static function () use ( $element, $props, $post ): Element {
+					self::set_post( $post );
+					if ( React::$dispatcher instanceof Hooks ) {
+						React::$dispatcher->attributes = $props['attributes'];
+					}
+					return $element;
 				}
-				return $element;
-			}
+			)
 		);
 	}
 
@@ -365,8 +368,7 @@ final class Blocks {
 			);
 		} catch ( \Throwable $error ) {
 			// The rest of the page still works.
-			error_log( (string) $error );
-			$html = WP_DEBUG && WP_DEBUG_DISPLAY ? sprintf( '<p>%s</p>', esc_html( "{$block->name}: {$error->getMessage()}" ) ) : '';
+			$html = Page::error_html( $error, $block->name );
 		}
 		self::set_post( $post );
 		return $html;

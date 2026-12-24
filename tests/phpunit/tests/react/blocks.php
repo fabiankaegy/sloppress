@@ -467,6 +467,7 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 		$html = do_blocks( '<!-- wp:paragraph --><p>Before</p><!-- /wp:paragraph --><!-- wp:test/broken /--><!-- wp:paragraph --><p>After</p><!-- /wp:paragraph -->' );
 		ini_set( 'error_log', $log );
 		$this->assertMatchesRegularExpression( '~Before.*After~s', $html );
+		$this->assertSame( WP_DEBUG && WP_DEBUG_DISPLAY, str_contains( $html, 'test/broken: Secret' ) );
 	}
 
 	public function test_filters_see_the_block() {

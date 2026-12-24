@@ -4,6 +4,7 @@
 	"name": "react-demo/posts",
 	"title": "React posts",
 	"category": "widgets",
+	"icon": "core/post-list",
 	"attributes": {
 		"title": { "type": "string" },
 		"note": { "type": "string" },

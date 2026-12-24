@@ -1,7 +1,7 @@
 /**
  * External dependencies
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -512,6 +512,56 @@ test.describe( 'React on the server', () => {
 		await page.getByRole( 'checkbox', { name: 'Open by default' } ).click();
 		expect( await editor.getEditedPostContent() ).toBe( `<!-- wp:details {"showContent":true} -->\n${ saved( 'How <em>steep</em>? Is it', ' open' ) }` );
 		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'shows changes to a new block without loading the page again', async ( { admin, editor, page, requestUtils } ) => {
+		const goats = path.join( path.dirname( plugin ), 'e2e-goats' );
+		const change = ( file, from, to ) => fs.writeFileSync( path.join( goats, 'blocks/card', file ), fs.readFileSync( path.join( goats, 'blocks/card', file ), 'utf8' ).replace( from, to ) );
+		// The plugin is newer than the list of plugins that `requestUtils` has.
+		const setStatus = ( status ) => requestUtils.rest( { path: '/wp/v2/plugins/e2e-goats/e2e-goats', method: 'PUT', data: { status } } );
+		fs.rmSync( goats, { recursive: true, force: true } );
+		execFileSync( process.execPath, [ 'tools/slopfork/react/create.js', 'e2e-goats/card', '--dir', goats ], { cwd: rootDir } );
+		const watcher = spawn( 'npm', [ 'start' ], { cwd: goats } );
+		try {
+			await new Promise( ( resolve ) => watcher.stdout.on( 'data', ( data ) => String( data ).includes( 'Built' ) && resolve() ) );
+			await setStatus( 'active' );
+			await admin.createNewPost();
+			await editor.insertBlock( { name: 'e2e-goats/card' } );
+			const card = editor.canvas.locator( '.wp-block-e2e-goats-card' );
+			await card.getByRole( 'textbox', { name: 'Title' } ).click();
+			await page.keyboard.type( 'Gerda' );
+
+			change( 'view.tsx', '{ children }', '<em>A goat</em>{ children }' );
+			await expect( card.locator( 'em' ) ).toHaveText( 'A goat' );
+			change( 'style.css', '1px solid', '7px solid' );
+			await expect( card ).toHaveCSS( 'border-top-width', '7px' );
+			change( 'view.tsx', 'attribute="title"', 'attribute="titel"' );
+			await expect( page.getByText( 'view.tsx:8: The block e2e-goats/card has no attribute "titel". Did you mean "title"?' ) ).toBeVisible();
+			change( 'view.tsx', 'attribute="titel"', 'attribute="title"' );
+			await expect( page.getByText( 'has no attribute' ) ).toBeHidden();
+			// The definition of the block comes with the page, but not at the expense of the text.
+			change( 'block.json', '"Card"', '"Goat"' );
+			await expect( page.getByText( 'To see this change, save the post' ) ).toBeVisible();
+			await expect( card.getByRole( 'textbox', { name: 'Title' } ) ).toHaveText( 'Gerda' );
+
+			const id = await editor.publishPost();
+			await page.goto( `/?p=${ id }` );
+			await expect( page.locator( '.wp-block-e2e-goats-card h2' ) ).toHaveText( 'Gerda' );
+			change( 'view.tsx', 'A goat', 'The oldest goat' );
+			await expect( page.getByText( 'The oldest goat' ) ).toBeVisible();
+			// Only people who can activate plugins get anything of this.
+			const visitor = await page.context().browser().newContext( { storageState: { cookies: [], origins: [] } } );
+			const response = await visitor.request.get( page.url() );
+			expect( await response.text() ).toContain( 'The oldest goat' );
+			expect( await response.text() ).not.toContain( 'reload.js' );
+			await visitor.close();
+		} finally {
+			watcher.kill( 'SIGINT' );
+			await new Promise( ( resolve ) => watcher.once( 'close', resolve ) );
+			await setStatus( 'inactive' );
+		}
+		expect( fs.readFileSync( path.join( goats, 'build/index.php' ), 'utf8' ) ).not.toContain( 'reload.js' );
+		fs.rmSync( goats, { recursive: true, force: true } );
 	} );
 
 	test( 'works inside of blocks with the Interactivity API', async ( { page, requestUtils } ) => {
