@@ -2017,6 +2017,31 @@ export function insertionCue(
 }
 
 /**
+ * Reducer returning the blocks to show at the insertion point.
+ *
+ * @param state  Current state.
+ * @param action Dispatched action.
+ *
+ * @return Updated state.
+ */
+export function insertionPreview(
+	state: State[ 'insertionPreview' ] = null,
+	action: Action
+) {
+	switch ( action.type ) {
+		case 'SET_INSERTION_PREVIEW':
+			return action.blocks;
+
+		case 'INSERT_BLOCKS':
+		case 'REPLACE_BLOCKS':
+		case 'STOP_DRAGGING':
+			return null;
+	}
+
+	return state;
+}
+
+/**
  * Reducer returning whether the post blocks match the defined template or not.
  *
  * @param state  Current state.
@@ -2785,6 +2810,7 @@ const combinedReducers = combineReducers( {
 	blockListSettings,
 	insertionPoint,
 	insertionCue,
+	insertionPreview,
 	template,
 	settings,
 	preferences,

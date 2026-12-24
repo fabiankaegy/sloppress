@@ -40,10 +40,12 @@ export const Default: StoryObj< typeof meta > = {
 		isDraggable: false,
 		label: 'Block patterns story',
 		onClickPattern: fn(),
+		onHover: fn(),
 	},
 	argTypes: {
 		blockPatterns: { description: 'The patterns to render.' },
 		onClickPattern: { type: 'function' },
+		onHover: { type: 'function' },
 		minColumnWidth: { description: 'The narrowest that a column gets.' },
 		isDraggable: {
 			description: 'Whether the pattern list item should be draggable.',
