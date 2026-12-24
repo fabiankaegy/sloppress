@@ -25,6 +25,8 @@ export interface ScreenDocument {
 	palette: HTMLScriptElement | null;
 	/** The admin notices, and the heading of the classic screen. */
 	notices: Node[];
+	/** What is in the tray of the toolbar. See `admin-notifications.php`. */
+	notifications: Node[];
 	bodyClasses: string[];
 	/** Such as `pagenow` and `typenow`. */
 	globals: Record< string, unknown >;
@@ -39,6 +41,7 @@ export interface ScreenDocument {
 const APP_ID = 'wp-admin-app';
 const NOTICES_ID = 'wp-admin-app-notices';
 const END_ID = 'wp-admin-app-end';
+const NOTIFICATIONS_ID = 'wp-admin-notifications';
 
 /** The parts of the page that all screens have, with small differences. */
 const SHARED_PARTS = [ 'adminmenu', 'wpadminbar' ];
@@ -145,6 +148,9 @@ export function readScreen(
 		palette: source.querySelector( `script#${ PALETTE_ID }` ),
 		notices: Array.from(
 			source.getElementById( NOTICES_ID )?.childNodes ?? []
+		),
+		notifications: Array.from(
+			source.getElementById( NOTIFICATIONS_ID )?.childNodes ?? []
 		),
 		bodyClasses: ( page?.bodyClass ?? source.body.className )
 			.split( /\s+/ )
@@ -301,8 +307,6 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 			.getElementById( PALETTE_ID )
 			?.replaceWith( copyScript( screen.palette ) );
 	}
-	// The row above the screen changes together with it. See `admin-navigation.js`.
-	document.dispatchEvent( new Event( 'wp-admin-screen-shown' ) );
 	placeMeta( screen );
 	placeSurroundings( screen, previous );
 	( window as any ).wp?.svgPainter?.paint?.();
@@ -312,6 +316,12 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 	rememberNotices();
 	noticesElement?.replaceChildren( ...screen.notices );
 	document.getElementById( END_ID )?.replaceChildren();
+	const tray = document.getElementById( NOTIFICATIONS_ID );
+	previous.notifications = Array.from( tray?.childNodes ?? [] );
+	tray?.replaceChildren( ...screen.notifications );
+	// The row above the screen and the number of notifications change together with it.
+	// See `admin-navigation.js` and `admin-notifications.js`.
+	document.dispatchEvent( new Event( 'wp-admin-screen-shown' ) );
 	const { jQuery } = window as any;
 	// `common.js` adds the buttons that dismiss them then.
 	jQuery?.( document ).trigger( 'wp-updates-notice-added' );
