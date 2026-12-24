@@ -617,63 +617,61 @@
 :is(.boot-layout-container, .admin-app) .dataviews-view-table.has-actions tr > .dataviews-view-table__actions-column.dataviews-view-table__actions-column {
 	min-width: var(--wpds-dimension-size-md);
 	padding-inline-start: var(--wpds-dimension-padding-xs);
+}
 
-	/* Where the columns that scroll fade out, and the line next to them. */
-	&::before {
-		width: var(--wpds-dimension-padding-2xl);
-	}
+/* Where the columns that scroll fade out, and the line next to them. */
+:is(.boot-layout-container, .admin-app) .dataviews-view-table.has-actions tr > .dataviews-view-table__actions-column.dataviews-view-table__actions-column::before {
+	width: var(--wpds-dimension-padding-2xl);
+}
 
-	&::after {
-		inset-inline-start: 0;
-	}
+:is(.boot-layout-container, .admin-app) .dataviews-view-table.has-actions tr > .dataviews-view-table__actions-column.dataviews-view-table__actions-column::after {
+	inset-inline-start: 0;
+}
 
-	/* The buttons need no label for people who see them. */
-	> .dataviews-view-table-header {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-	}
+/* The buttons need no label for people who see them. */
+:is(.boot-layout-container, .admin-app) .dataviews-view-table.has-actions tr > .dataviews-view-table__actions-column.dataviews-view-table__actions-column > .dataviews-view-table-header {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
 
-	> .dataviews-item-actions {
-		position: absolute;
-		z-index: 1;
-		inset-inline-end: var(--wpds-dimension-padding-2xl);
-	}
+:is(.boot-layout-container, .admin-app) .dataviews-view-table.has-actions tr > .dataviews-view-table__actions-column.dataviews-view-table__actions-column > .dataviews-item-actions {
+	position: absolute;
+	z-index: 1;
+	inset-inline-end: var(--wpds-dimension-padding-2xl);
 }
 
 :is(.boot-layout-container, .admin-app) .dataviews-view-table tr:is(:hover, :focus-within) .dataviews-item-actions {
 	background: var(--dataviews-view-table-row-background);
+}
 
-	&::before {
-		content: "";
-		position: absolute;
-		inset-block: 0;
-		inset-inline-end: 100%;
-		width: var(--wpds-dimension-padding-2xl);
-		background: linear-gradient(to var(--dataviews-view-table-fade-to-end), transparent, var(--dataviews-view-table-row-background));
-		pointer-events: none;
-	}
+:is(.boot-layout-container, .admin-app) .dataviews-view-table tr:is(:hover, :focus-within) .dataviews-item-actions::before {
+	content: "";
+	position: absolute;
+	inset-block: 0;
+	inset-inline-end: 100%;
+	width: var(--wpds-dimension-padding-2xl);
+	background: linear-gradient(to var(--dataviews-view-table-fade-to-end), transparent, var(--dataviews-view-table-row-background));
+	pointer-events: none;
 }
 
 /* What has the focus in the last column stays in view. */
 :is(.boot-layout-container, .admin-app) .dataviews-view-table tr:not(:hover) > td:focus-within + td > .dataviews-item-actions {
 	background: none;
+}
 
-	&::before,
-	> .components-button.components-button:not(.dataviews-all-actions-button) {
-		opacity: 0;
-	}
+:is(.boot-layout-container, .admin-app) .dataviews-view-table tr:not(:hover) > td:focus-within + td > .dataviews-item-actions::before,
+:is(.boot-layout-container, .admin-app) .dataviews-view-table tr:not(:hover) > td:focus-within + td > .dataviews-item-actions > .components-button.components-button:not(.dataviews-all-actions-button) {
+	opacity: 0;
 }
 
 /* The menu has all of them. */
 @media (hover: none) {
-	:is(.boot-layout-container, .admin-app) .dataviews-view-table .dataviews-item-actions {
-		&::before,
-		> .components-button.components-button:not(.dataviews-all-actions-button) {
-			display: none;
-		}
+	:is(.boot-layout-container, .admin-app) .dataviews-view-table .dataviews-item-actions::before,
+	:is(.boot-layout-container, .admin-app) .dataviews-view-table .dataviews-item-actions > .components-button.components-button:not(.dataviews-all-actions-button) {
+		display: none;
 	}
 }
 
