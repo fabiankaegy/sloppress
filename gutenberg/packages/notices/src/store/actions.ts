@@ -1,8 +1,23 @@
 import deprecated from '@wordpress/deprecated';
-import { DEFAULT_CONTEXT, DEFAULT_STATUS, NOTICE_SLOT } from './constants';
-import type { NoticeOptions, ReducerAction } from './types';
+import {
+	DEFAULT_CONTEXT,
+	DEFAULT_STATUS,
+	NOTICE_SLOT,
+	PERSISTENT_TYPE,
+} from './constants';
+import type {
+	Notice,
+	NoticeOptions,
+	PersistentNoticeOptions,
+	ReducerAction,
+	StoredNoticeThunk,
+} from './types';
 
 let uniqueId = 0;
+
+/** Lets the toolbar show the notices that the site keeps now. */
+const announceChange = () =>
+	document.dispatchEvent( new Event( 'wp-persistent-notices-changed' ) );
 
 /**
  * Returns an action object used in signalling that a notice is to be created.
@@ -33,10 +48,59 @@ let uniqueId = 0;
  * @return Action object.
  */
 export function createNotice(
-	status = DEFAULT_STATUS,
+	status: Notice[ 'status' ] | undefined,
 	content: string,
-	options: NoticeOptions = {}
-): Extract< ReducerAction, { type: 'CREATE_NOTICE' } > {
+	options: PersistentNoticeOptions
+): StoredNoticeThunk;
+export function createNotice(
+	status: Notice[ 'status' ] | undefined,
+	content: string,
+	options?: NoticeOptions
+): Extract< ReducerAction, { type: 'CREATE_NOTICE' } >;
+export function createNotice(
+	status: Notice[ 'status' ] = DEFAULT_STATUS,
+	content: string,
+	options: NoticeOptions | PersistentNoticeOptions = {}
+): StoredNoticeThunk | Extract< ReducerAction, { type: 'CREATE_NOTICE' } > {
+	if ( options.type === PERSISTENT_TYPE ) {
+		// The site keeps it, so it is a record and not a part of this store.
+		const { id, details, actions, isDismissible, capability, personal } =
+			options as PersistentNoticeOptions;
+		return async ( { registry, dispatch } ) => {
+			const links = actions?.map( ( { label, url } ) => ( {
+				label,
+				url,
+			} ) );
+			try {
+				await registry.dispatch( 'core' ).saveEntityRecord(
+					'root',
+					'notice',
+					{
+						id,
+						status,
+						content,
+						details,
+						actions: links,
+						isDismissible,
+						capability,
+						personal,
+					},
+					{ throwOnError: true }
+				);
+				announceChange();
+			} catch {
+				// Nobody should miss it because the server did not keep it.
+				dispatch(
+					createNotice( status, content, {
+						id,
+						details,
+						actions: links,
+					} )
+				);
+			}
+		};
+	}
+
 	const {
 		speak = true,
 		isDismissible = true,
@@ -49,7 +113,7 @@ export function createNotice(
 		icon = null,
 		explicitDismiss = false,
 		onDismiss,
-	} = options;
+	} = options as NoticeOptions;
 
 	// The supported value shape of content is currently limited to plain text
 	// strings. To avoid setting expectation that e.g. a React Element could be
@@ -301,8 +365,28 @@ export function createWarningNotice(
  */
 export function removeNotice(
 	id: string,
+	context: typeof PERSISTENT_TYPE
+): StoredNoticeThunk;
+export function removeNotice(
+	id: string,
+	context?: string
+): Extract< ReducerAction, { type: 'REMOVE_NOTICE' } >;
+export function removeNotice(
+	id: string,
 	context: string = DEFAULT_CONTEXT
-): Extract< ReducerAction, { type: 'REMOVE_NOTICE' } > {
+): StoredNoticeThunk | Extract< ReducerAction, { type: 'REMOVE_NOTICE' } > {
+	if ( context === PERSISTENT_TYPE ) {
+		return async ( { registry, dispatch } ) => {
+			dispatch( removeNotice( id ) );
+			await registry
+				.dispatch( 'core' )
+				.deleteEntityRecord( 'root', 'notice', id, undefined, {
+					throwOnError: true,
+				} );
+			announceChange();
+		};
+	}
+
 	return {
 		type: 'REMOVE_NOTICE',
 		id,
