@@ -172,6 +172,14 @@ function start() {
 	rememberPageScripts( screen.scripts );
 	rememberNotices();
 	settleServerHtml();
+	if ( getMissingScreens().count ) {
+		// In a new browser. Otherwise, the first click would have to wait for it.
+		const {
+			requestIdleCallback = ( callback: () => void ) =>
+				setTimeout( callback, 500 ),
+		} = window;
+		requestIdleCallback( () => void learnScripts() );
+	}
 }
 
 function getPageScreens(): string[] {
@@ -347,7 +355,8 @@ export function isActionLink( link: HTMLAnchorElement ): boolean {
 
 /**
  * Requests screens that nobody has opened, to know which scripts of plugins all screens have.
- * Otherwise, the first screens in a new browser would load the page.
+ * Otherwise, the first screens in a new browser would load the page. It only requests a screen
+ * once when it runs a second time.
  */
 async function learnScripts() {
 	const page = getPageData()!;

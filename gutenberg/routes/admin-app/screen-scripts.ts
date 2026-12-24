@@ -253,6 +253,13 @@ export function findBlockingScript(
 	screen: ScriptScreen,
 	current: ScriptScreen
 ): string | undefined {
+	const leaving = new Set(
+		current.isDrawn
+			? []
+			: [ ...current.scripts.before, ...current.scripts.after ].map(
+					getKey
+				)
+	);
 	return [ ...screen.scripts.before, ...screen.scripts.after ].find(
 		( script ) => {
 			if ( ! script.src || isCoreFile( script ) ) {
@@ -261,10 +268,15 @@ export function findBlockingScript(
 			if ( spentFiles.has( getKey( script ) ) ) {
 				return true;
 			}
-			return isOnPage( script )
-				? ! ( screen.isDrawn && current.isDrawn ) &&
-						isContentScript( script )
-				: isModule( script ) && ! screen.scripts.canImport;
+			if ( ! isOnPage( script ) ) {
+				return isModule( script ) && ! screen.scripts.canImport;
+			}
+			// A screen that the app draws has no markup for it, so it does not have to
+			// run again. It only can't stay when it goes away with the current screen.
+			return (
+				! ( screen.isDrawn && ! leaving.has( getKey( script ) ) ) &&
+				isContentScript( script )
+			);
 		}
 	)?.src;
 }
