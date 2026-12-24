@@ -1,5 +1,5 @@
 import type { Action } from '@wordpress/dataviews';
-import { __, _n, sprintf } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import {
 	backup,
 	download,
@@ -13,7 +13,9 @@ import {
 	type ActionParts,
 } from '../../admin-post-list/post-actions';
 import type { ListAction } from '../../admin-post-list/types';
+import { getDeleteDialog } from '../used-by';
 import { CategoryForm } from './pattern-form';
+import { getUsedItem } from './groups';
 import type { Pattern, PatternCategory } from './types';
 
 const getTitle = ( [ { title } ]: Pattern[] ) => title || __( '(no title)' );
@@ -48,44 +50,6 @@ const getActionParts = (): Record< string, ActionParts< Pattern > > => ( {
 		icon: trash,
 		submitLabel: __( 'Delete' ),
 		isDestructive: true,
-		getQuestion: ( items ) => {
-			const isUsed = items.some( ( { isSynced } ) => isSynced );
-			if ( items.length > 1 ) {
-				const { length } = items;
-				return isUsed
-					? sprintf(
-							// translators: %d: number of patterns to delete.
-							_n(
-								'Delete %d pattern? Synced ones disappear everywhere they are used.',
-								'Delete %d patterns? Synced ones disappear everywhere they are used.',
-								length
-							),
-							length
-						)
-					: sprintf(
-							// translators: %d: number of patterns to delete.
-							_n(
-								'Delete %d pattern?',
-								'Delete %d patterns?',
-								length
-							),
-							length
-						);
-			}
-			return isUsed
-				? sprintf(
-						// translators: %s: The title of a pattern.
-						__(
-							'Delete “%s”? It disappears everywhere it is used.'
-						),
-						getTitle( items )
-					)
-				: sprintf(
-						// translators: %s: The title of a pattern.
-						__( 'Delete “%s”?' ),
-						getTitle( items )
-					);
-		},
 		getMessage: ( items ) =>
 			items.length > 1
 				? __( 'Items deleted.' )
@@ -176,6 +140,18 @@ export function getPatternActions( {
 			const parts = allParts[ id ];
 			if ( ! parts ) {
 				return [];
+			}
+			if ( id === 'delete-post' ) {
+				return [
+					{
+						...base,
+						icon: parts.icon,
+						modalFocusOnMount: 'firstContentElement',
+						...getDeleteDialog( getUsedItem, parts, ( items ) =>
+							run( id, items, parts.getMessage( items ) )
+						),
+					},
+				];
 			}
 			return [
 				{
