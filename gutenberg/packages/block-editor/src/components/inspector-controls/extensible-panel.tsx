@@ -132,12 +132,21 @@ function PanelWithControls( {
 
 	// A `PanelBody` has no menu that could show or reset a control.
 	if ( ! isToolsPanel( panel ) ) {
+		const renderControls = (
+			controlsToRender: RegisteredInspectorControl[]
+		) =>
+			controlsToRender.length > 0 && (
+				<div className="block-editor-inspector-controls__registered">
+					{ controlsToRender.map( renderEdit ) }
+				</div>
+			);
+
 		return cloneElement(
 			panel,
 			{},
-			before.map( renderEdit ),
+			renderControls( before ),
 			panel.props.children as ReactNode,
-			after.map( renderEdit )
+			renderControls( after )
 		);
 	}
 
