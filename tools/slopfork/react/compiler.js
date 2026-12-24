@@ -16,6 +16,7 @@
 
 const { createHash } = require( 'crypto' );
 const acorn = require( 'acorn' );
+const { findLazy, isMutator } = require( './lazy' );
 const { analyze, isFunction, patternNames } = require( './scope' );
 
 class Unsupported extends Error {}
@@ -64,7 +65,7 @@ const INTERNAL_NAMES = {
 	'%proto': '_proto',
 	'%fields': '_fields',
 };
-const RESERVED_METHODS = new Set( [ 'class', 'init', '__construct', '__destruct', '__call', '__callstatic', '__get', '__set', '__isset', '__unset', '__sleep', '__wakeup', '__serialize', '__unserialize', '__tostring', '__invoke', '__set_state', '__clone', '__debuginfo' ] );
+const RESERVED_METHODS = new Set( [ 'class', 'exports', 'init', '__construct', '__destruct', '__call', '__callstatic', '__get', '__set', '__isset', '__unset', '__sleep', '__wakeup', '__serialize', '__unserialize', '__tostring', '__invoke', '__set_state', '__clone', '__debuginfo' ] );
 
 /** Writes a string for PHP, as UTF-8. Half of a surrogate pair becomes three bytes. */
 function quote( string ) {
@@ -134,10 +135,12 @@ class Compiler {
 	 * @param {string} options.name
 	 * @param {Object} options.links The compiled files that it imports, by the source of the import: the name of the `file`, and
 	 *                               its `exports`, which is `exported` of its compiler. Without them, the names are read when they are used.
+	 * @param {string[]} options.pure The variables from files that only declare something, and have no side effects.
 	 */
-	constructor( source, { name = 'module', links = {} } = {} ) {
+	constructor( source, { name = 'module', links = {}, pure = [] } = {} ) {
 		this.source = source;
 		this.links = links;
+		this.pure = new Set( pure );
 		this.className = `Module_${ createHash( 'sha256' ).update( name ).update( source ).digest( 'hex' ).slice( 0, 16 ) }`;
 		/** How other files get the exports. */
 		this.exported = {};
@@ -159,8 +162,11 @@ class Compiler {
 	}
 
 	compile() {
-		const program = acorn.parse( this.source, { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true } );
+		const annotated = new Set();
+		const onComment = ( isBlock, text, start, end ) => /^\s*[@#]__PURE__\s*$/.test( text ) && annotated.add( end + this.source.slice( end ).search( /[^\s(]/ ) );
+		const program = acorn.parse( this.source, { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true, onComment } );
 		const module = analyze( program );
+		findLazy( program, { annotated, pure: this.pure, linked: ( binding ) => this.linked( binding ) } );
 		this.func = module;
 		this.breakables = [];
 		this.privates = [];
@@ -176,7 +182,7 @@ class Compiler {
 		const body = program.body.map( ( node ) => this.statement( node ) ).join( '' );
 		const exports = this.exports( program );
 		const { className } = this;
-		const imports = [ ...new Set( program.body.map( ( node ) => this.links[ node.source?.value ] ).filter( Boolean ) ) ].map( ( link ) => `${ this.load( link ) };
+		const imports = [ ...new Set( program.body.map( ( node ) => this.links[ node.source?.value ] ).filter( Boolean ) ) ].map( ( link ) => `${ this.load( link, 'run' ) };
 ` ).join( '' );
 		const statics = [ ...this.statics ].map( ( [ name, value ] ) => `public static $${ name } = ${ value };\n` ).join( '' );
 
@@ -190,19 +196,24 @@ use WordPress\\React\\JS\\{Accessor, Arr, ArrayProto, AsyncGen, BigInt, Func, Ge
 
 ${ imports && imports + '\n' }final class ${ className } {
 ${ indent( `${ statics }
-public static function init(): Obj {
-${ indent( `${ hoisted }${ body }return new Obj( array( ${ exports } ) );` ) }
+public static function init(): void {
+${ indent( `${ hoisted }${ body }` ) }}
+
+public static function exports(): Obj {
+	return new Obj( array( ${ exports } ) );
 }
 ${ this.methods.join( '' ) }` ) }
 }
 
-return ${ className }::init();
+${ className }::init();
+
+return ${ className }::exports( ... );
 `.replace( /[ \t]+$/gm, '' );
 	}
 
 	/** Returns the code that runs a linked file, if it did not run before. */
-	load( { file } ) {
-		return `Modules::load( __DIR__ . ${ quote( `/${ file }` ) } )`;
+	load( { file }, method = 'load' ) {
+		return `Modules::${ method }( __DIR__ . ${ quote( `/${ file }` ) } )`;
 	}
 
 	/** Returns the code for an export of another module. */
@@ -219,7 +230,7 @@ return ${ className }::init();
 
 	/** Lets other files use an export without looking it up. */
 	export( name, binding ) {
-		const outside = ( code ) => code?.replace( /^self::/, `${ this.className }::` );
+		const outside = ( code ) => code?.replace( /\bself::/g, `${ this.className }::` );
 		const value = this.read( binding );
 		this.exported[ name ] = this.linked( binding ) ?? {
 			value: outside( value ),
@@ -227,6 +238,7 @@ return ${ className }::init();
 			type: binding.reassigned || binding.kind === 'class' ? 'unknown' : this.bindingType( binding ),
 			returns: this.returnType( binding ),
 			isLive: binding.reassigned,
+			isMutator: isMutator( binding, ( other ) => this.linked( other ) ),
 		};
 		return `${ quote( name ) } => ${ this.exported[ name ].isLive ? `new Accessor( new Func( static fn () => ${ value }, is_arrow: true ) )` : value }`;
 	}
@@ -302,7 +314,31 @@ return ${ className }::init();
 		if ( binding.kind === 'import' ) {
 			return this.import( binding.source, binding.imported );
 		}
+		if ( binding.isModule && binding.lazy ) {
+			const node = binding.init ?? binding.node;
+			const method = this.directMethod( binding );
+			// A function is quick to create, so it needs no method for that.
+			return method
+				? `( ${ this.variable( binding ) } ??= ${ this.createFunction( `self::${ method }( ... )`, node, binding.name ) } )`
+				: `( ${ this.variable( binding ) } ?? self::${ this.lazyMethod( binding ) }() )`;
+		}
 		return this.variable( binding );
+	}
+
+	/** Returns the method that creates a value when something reads it. */
+	lazyMethod( binding ) {
+		return ( binding.lazyMethod ??= this.unique( `${ this.variableName( binding ) }_value`, this.usedMethods, 'method' ) );
+	}
+
+	/** Assigns a variable of the module, or lets its value wait. */
+	assign( binding, value ) {
+		if ( ! binding.isModule || ! binding.lazy ) {
+			return `${ this.variable( binding ) } = ${ value };\n`;
+		}
+		if ( ! this.directMethod( binding ) ) {
+			this.methods.push( `\npublic static function ${ this.lazyMethod( binding ) }() {\n\treturn ${ this.variable( binding ) } = ${ indent( value ).trimStart() };\n}\n` );
+		}
+		return '';
 	}
 
 	/** Returns the method of a function that can be called directly. */
@@ -542,15 +578,14 @@ return ${ className }::init();
 		return node.async ? `Rt::${ func.hasAwait ? 'async' : 'sync' }( ${ closure } )` : closure;
 	}
 
+	createFunction( closure, node, name ) {
+		return `new Func( ${ closure }, ${ quote( name ) }, ${ this.arity( node ) }${ node.func.kind === 'arrow' || node.func.kind === 'method' ? ', true' : '' } )`;
+	}
+
 	functionValue( node, name = node.id?.name ?? '' ) {
-		const arrow = node.func.kind === 'arrow' || node.func.kind === 'method';
 		const create = ( closure ) => {
-			const options = [ quote( name ), this.arity( node ) ];
 			const special = node.generator ? ( node.async ? 'asyncGenerator' : 'generator' ) : node.async ? 'asyncFunction' : null;
-			if ( special ) {
-				return `Rt::${ special }( ${ closure }, ${ options.join( ', ' ) } )`;
-			}
-			return `new Func( ${ closure }, ${ options.join( ', ' ) }${ arrow ? ', true' : '' } )`;
+			return special ? `Rt::${ special }( ${ closure }, ${ quote( name ) }, ${ this.arity( node ) } )` : this.createFunction( closure, node, name );
 		};
 		if ( node.method ) {
 			// It is also a static method.
@@ -572,7 +607,7 @@ return ${ className }::init();
 			return '';
 		}
 		this.directMethod( node.id.binding );
-		return `${ this.variable( node.id.binding ) } = ${ this.functionValue( node ) };\n`;
+		return this.assign( node.id.binding, this.functionValue( node ) );
 	}
 
 	// Classes.
@@ -806,7 +841,7 @@ return ${ className }::init();
 			case 'ExportAllDeclaration':
 				return '';
 			case 'ClassDeclaration':
-				return `${ node.id ? this.variable( node.id.binding ) : 'self::$export_default' } = ${ this.classValue( node ) };\n`;
+				return node.id ? this.assign( node.id.binding, this.classValue( node ) ) : `self::$export_default = ${ this.classValue( node ) };\n`;
 			case 'ExportNamedDeclaration':
 				return node.declaration ? this.statement( node.declaration ) : '';
 			case 'ExportDefaultDeclaration': {
@@ -910,7 +945,7 @@ return ${ className }::init();
 		}
 		if ( id.type === 'Identifier' ) {
 			this.directMethod( id.binding );
-			return `${ this.variable( id.binding ) } = ${ this.named( init, id.name ) };\n`;
+			return this.assign( id.binding, this.named( init, id.name ) );
 		}
 		return this.bindStatement( id, this.expression( init ) );
 	}
@@ -1164,14 +1199,22 @@ return ${ className }::init();
 		return this.callValue( this.expression( callee ), 'null', args );
 	}
 
+	/** Returns the variable that code reads, which has a value after that, or null for other code. */
+	variableIn( code ) {
+		const [ , variable, lazy ] = code.match( /^(?:((?:\w+::)?\$\w+)|\( (\w+::\$\w+) \?\? \w+::\w+\(\) \))$/ ) ?? [];
+		return variable ?? lazy ?? null;
+	}
+
 	/** Calls a function. Without `Rt::call()` for the usual case, because PHP would create an array of the arguments. */
 	callValue( value, self, args ) {
-		return /^(\$|self::\$)\w+$/.test( value ) ? `( ${ value } instanceof Func ? ${ value }->call : Rt::callee( ${ value } ) )( ${ [ self, ...args ].join( ', ' ) } )` : `Rt::call( ${ [ value, self, ...args ].join( ', ' ) } )`;
+		const variable = this.variableIn( value );
+		return variable ? `( ${ value } instanceof Func ? ${ variable }->call : Rt::callee( ${ variable } ) )( ${ [ self, ...args ].join( ', ' ) } )` : `Rt::call( ${ [ value, self, ...args ].join( ', ' ) } )`;
 	}
 
 	/** Calls a method, in the same way. */
 	invoke( object, key, args ) {
-		return /^(\$|self::\$)\w+$/.test( object ) ? `Rt::methodOf( ${ object }, ${ key } )( ${ [ object, ...args ].join( ', ' ) } )` : `Rt::invoke( ${ [ object, key, ...args ].join( ', ' ) } )`;
+		const variable = this.variableIn( object );
+		return variable ? `Rt::methodOf( ${ object }, ${ key } )( ${ [ variable, ...args ].join( ', ' ) } )` : `Rt::invoke( ${ [ object, key, ...args ].join( ', ' ) } )`;
 	}
 
 	/** Returns the position of the function that a hook does not call on the server, or -1. */
@@ -1664,12 +1707,12 @@ return ${ className }::init();
 function compileFiles( files, name ) {
 	const links = Object.fromEntries( files.map( ( { fileName } ) => [ `./${ fileName }`, { file: fileName.replace( /js$/, 'php' ) } ] ) );
 	const results = new Map();
-	const compile = ( { fileName, code, imports } ) => {
+	const compile = ( { fileName, code, imports, pure } ) => {
 		const link = links[ `./${ fileName }` ];
 		if ( ! results.has( link ) ) {
 			results.set( link, null );
 			files.filter( ( other ) => imports.includes( other.fileName ) ).forEach( compile );
-			const compiler = new Compiler( code, { name: `${ name }/${ fileName }`, links } );
+			const compiler = new Compiler( code, { name: `${ name }/${ fileName }`, links, pure } );
 			results.set( link, { file: link.file, code: compiler.compile() } );
 			link.exports = compiler.exported;
 		}

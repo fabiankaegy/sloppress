@@ -40,6 +40,7 @@ declare( strict_types = 1 );
  *     type?: string,
  *     title?: string,
  *     content?: string,
+ *     blocks?: non-empty-list<array<string, mixed>>,
  *     excerpt?: string,
  *     status?: string,
  *     slug?: string,
@@ -223,12 +224,12 @@ final class WP_Abilities_Content {
 				'label'               => __( 'Create Content' ),
 				'description'         => sprintf(
 					/* translators: %s: Comma-separated list of content types. */
-					__( 'Creates a new content item of one of these types: %s. Requires an authenticated user who can create items of that type. The item is saved as a draft unless another status is given. Publishing it, scheduling it, or making it private requires the capability to publish items of that type. Each call creates a separate item. Returns the item ID and the default or requested `fields`. If the current user cannot read the saved item, only its ID is returned.' ),
+					__( 'Creates a new content item of one of these types: %s. Requires an authenticated user who can create items of that type. The item is saved as a draft unless another status is given. Publishing it, scheduling it, or making it private requires the capability to publish items of that type. Each call creates a separate item. Returns the item ID and the default or requested `fields`. If the current user cannot read the saved item, only its ID is returned. Send the content as `blocks` instead of writing block markup by hand: get their attributes from `core/block-types-query`, and colors and sizes from `core/design-tokens-get`. If there is a problem with a block, nothing is created.' ),
 					$type_list
 				),
 				'category'            => self::CATEGORY,
 				'input_schema'        => $this->get_content_create_input_schema( $post_types, $statuses ),
-				'output_schema'       => $this->get_content_output_schema(),
+				'output_schema'       => $this->get_content_create_output_schema(),
 				'execute_callback'    => function ( $input ) {
 					return $this->execute_content_create( $input );
 				},
@@ -1080,12 +1081,22 @@ final class WP_Abilities_Content {
 			return $this->get_not_found_error();
 		}
 
+		if ( isset( $data['blocks'], $data['content'] ) ) {
+			return WP_Abilities_Utils::get_invalid_param_error( 'content_invalid_attribute', 'data[blocks]', __( 'Send either `blocks` or `content`, not both.' ) );
+		}
+
 		$postarr = $this->prepare_post_data( $data, $post_type_object->name, null );
 		if ( is_wp_error( $postarr ) ) {
 			return $postarr;
 		}
 
-		return $this->persist_post( $postarr, $this->normalize_fields( $input ) );
+		$result = $this->persist_post( $postarr, $this->normalize_fields( $input ) );
+		if ( ! is_wp_error( $result ) && isset( $data['blocks'] ) && current_user_can( 'edit_post', $result['id'] ) ) {
+			// Filters can change the content when it is saved.
+			$post             = get_post( $result['id'] );
+			$result['blocks'] = WP_Block_Markup::read( $post->post_content, null, $post->post_type );
+		}
+		return $result;
 	}
 
 	/**
@@ -1243,6 +1254,10 @@ final class WP_Abilities_Content {
 				$data['status'] ?? ( $post ? $post->post_status : 'draft' ),
 				$data['parent'] ?? ( $post ? $post->post_parent : 0 )
 			),
+			'blocks'  => static function ( array $blocks ) use ( $post_type ) {
+				$content = WP_Abilities_Block_Markup::create_content( $blocks, $post_type );
+				return is_wp_error( $content ) ? $content : array( 'post_content' => $content );
+			},
 		);
 
 		$postarr = array();
@@ -1309,6 +1324,7 @@ final class WP_Abilities_Content {
 			'content' => 'editor',
 			'excerpt' => 'excerpt',
 			'author'  => 'author',
+			'blocks'  => 'editor',
 		);
 		foreach ( $features as $attribute => $feature ) {
 			if ( array_key_exists( $attribute, $data ) && ! post_type_supports( $post_type, $feature ) ) {
@@ -2235,7 +2251,12 @@ final class WP_Abilities_Content {
 								'description' => __( 'The type of the item to create.' ),
 							),
 						),
-						$this->get_content_write_properties( $statuses )
+						$this->get_content_write_properties( $statuses ),
+						array(
+							'blocks' => WP_Abilities_Block_Markup::get_blocks_schema() + array(
+								'description' => __( 'The content, instead of `content`. To use a pattern, add the block `core/pattern` with the name of the pattern as `slug`.' ),
+							),
+						)
 					),
 					'description'          => __( 'The item to create. The status defaults to draft.' ),
 				),
@@ -2335,6 +2356,19 @@ final class WP_Abilities_Content {
 			'required'             => array( 'id' ),
 			'properties'           => $this->get_post_properties(),
 		);
+	}
+
+	/**
+	 * Builds the output schema for the `core/content-create` ability.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, mixed> The output JSON Schema.
+	 */
+	private function get_content_create_output_schema(): array {
+		$schema                = $this->get_content_output_schema();
+		$schema['properties'] += WP_Abilities_Content_Blocks::get_output_schema( __( 'The new blocks, if the item was created from `blocks`. Use their `ref` in `core/content-blocks-update`, without reading the item again.' ) )['properties'];
+		return $schema;
 	}
 
 	/**

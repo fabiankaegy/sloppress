@@ -6,7 +6,7 @@ To try everything once, from the first command to a filter of another plugin, fo
 
 ## Make a block
 
-You need Node.js, and a site that runs this fork with PHP 8.4 or newer. Run this in the folder of the fork, after `npm ci && npm run build:dev`:
+You need Node.js, and a site that runs this fork. Run this in the folder of the fork, after `npm ci && npm run build:dev`:
 
 ```bash
 npm run create:react-block -- goats/card

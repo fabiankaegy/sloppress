@@ -18,7 +18,7 @@ export function EmptyTrash( {
 }: {
 	count: number;
 	onClose: () => void;
-	onConfirm: () => Promise< void >;
+	onConfirm: () => Promise< unknown >;
 } ) {
 	const [ isBusy, setIsBusy ] = useState( false );
 	return (

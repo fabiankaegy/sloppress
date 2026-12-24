@@ -295,7 +295,7 @@
 	box-sizing: border-box;
 	flex: 1;
 	width: 100%;
-	max-width: 1080px;
+	max-width: calc(1080px + 2 * var(--wpds-dimension-padding-2xl));
 	padding: 0 var(--wpds-dimension-padding-2xl);
 }
 

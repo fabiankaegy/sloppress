@@ -18,8 +18,6 @@ use WordPress\React\JS\Uint8ArrayProto;
  * @subpackage React
  *
  * @group react
- *
- * @requires PHP 8.4
  */
 class Tests_React_Binary extends WP_UnitTestCase {
 

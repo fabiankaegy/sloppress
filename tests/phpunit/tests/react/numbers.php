@@ -12,8 +12,6 @@ use WordPress\React\JS\MathApi;
  * @subpackage React
  *
  * @group react
- *
- * @requires PHP 8.4
  */
 class Tests_React_Numbers extends WP_UnitTestCase {
 
