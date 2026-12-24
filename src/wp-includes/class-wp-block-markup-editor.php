@@ -21,7 +21,7 @@
 final class WP_Block_Markup_Editor {
 
 	/**
-	 * How long the texts in the outline are.
+	 * How long the texts in the outline and in search results are.
 	 *
 	 * @since 7.3.0
 	 */
@@ -196,6 +196,72 @@ final class WP_Block_Markup_Editor {
 	}
 
 	/**
+	 * Finds blocks by their text.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see WP_Block_Markup::search()
+	 *
+	 * @param string $search Words.
+	 * @return array[] Blocks.
+	 */
+	public function search( string $search ): array {
+		return self::search_in( $this->tree['innerBlocks'], $search, 'blocks' );
+	}
+
+	/**
+	 * Finds blocks in a list of blocks, and in their inner blocks.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array[] $blocks Blocks.
+	 * @param string  $search Words.
+	 * @param string  $path   Where the list is.
+	 * @return array[] Blocks.
+	 */
+	private static function search_in( array $blocks, string $search, string $path ): array {
+		$found = array();
+		foreach ( $blocks as $index => $block ) {
+			$block_path = "{$path}[{$index}]" . ( null === $block['name'] ? '' : " ({$block['name']})" );
+			$text       = self::get_text( $block );
+			$position   = self::find_words( $text, $search );
+			if ( null !== $position ) {
+				// Some words before the first match show what it is about.
+				$start  = max( 0, $position - (int) ( self::TEXT_LENGTH / 4 ) );
+				$before = mb_substr( $text, $start, $position - $start );
+				if ( $start ) {
+					$before = '…' . preg_replace( '/^\S*\s+/u', '', $before );
+				}
+				$found[] = array(
+					'ref'  => $block['ref'],
+					'path' => $block_path,
+					'text' => self::shorten( $before . mb_substr( $text, $position ) ),
+				);
+			}
+			array_push( $found, ...self::search_in( $block['innerBlocks'], $search, "{$block_path}.innerBlocks" ) );
+		}
+		return $found;
+	}
+
+	/**
+	 * Checks if a text has all words.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $text   Text.
+	 * @param string $search Words.
+	 * @return int|null Position of the first one, or null if one is missing.
+	 */
+	public static function find_words( string $text, string $search ): ?int {
+		// People do not know which quotes a text has.
+		list( $text, $search ) = str_replace( array( '’', '‘', '“', '”' ), array( "'", "'", '"', '"' ), array( $text, $search ) );
+
+		$words     = preg_split( '/\s+/u', $search, -1, PREG_SPLIT_NO_EMPTY );
+		$positions = array_map( static fn( $word ) => mb_stripos( $text, $word ), $words );
+		return ! $positions || in_array( false, $positions, true ) ? null : min( $positions );
+	}
+
+	/**
 	 * Describes the blocks inside of a block.
 	 *
 	 * @since 7.3.0
@@ -245,7 +311,8 @@ final class WP_Block_Markup_Editor {
 			// The attributes of older markup can have other names.
 			$description['attributes'] = 'outdated_markup' === ( $result['problem']['code'] ?? null ) ? array() : $result['attributes'];
 		} else {
-			$description['text'] = self::get_text( $block, $has_details ? PHP_INT_MAX : self::TEXT_LENGTH );
+			$text                = self::get_text( $block );
+			$description['text'] = $has_details ? $text : self::shorten( $text );
 		}
 		$description['problems']    = $problems[ $path ] ?? array();
 		$description['innerBlocks'] = $this->describe_blocks( $block, $path, $problems, $has_details );
@@ -257,11 +324,10 @@ final class WP_Block_Markup_Editor {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param array $block  Block.
-	 * @param int   $length Maximum number of characters.
+	 * @param array $block Block.
 	 * @return string Text, without the ones of the inner blocks.
 	 */
-	private static function get_text( array $block, int $length ): string {
+	private static function get_text( array $block ): string {
 		if ( 'core/block' === $block['name'] ) {
 			$pattern = WP_Block_Pattern_Content::get_user_pattern( $block['attributes']['ref'] ?? 0 );
 			return $pattern ? $pattern->post_title : '';
@@ -275,7 +341,19 @@ final class WP_Block_Markup_Editor {
 			$processor = new WP_HTML_Tag_Processor( $block['originalContent'] );
 			$text      = $processor->next_tag( 'IMG' ) ? (string) $processor->get_attribute( 'alt' ) : '';
 		}
-		return mb_strlen( $text ) > $length ? mb_substr( $text, 0, $length ) . '…' : $text;
+		return $text;
+	}
+
+	/**
+	 * Returns the start of a text.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $text Text.
+	 * @return string Text.
+	 */
+	private static function shorten( string $text ): string {
+		return mb_strlen( $text ) > self::TEXT_LENGTH ? rtrim( mb_substr( $text, 0, self::TEXT_LENGTH ) ) . '…' : $text;
 	}
 
 	/**
