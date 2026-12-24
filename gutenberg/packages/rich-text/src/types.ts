@@ -197,7 +197,14 @@ export type ToTreeOptions< T > = {
 	onEndIndex?: ( tree: T, pointer: T ) => void;
 	isEditableTree?: boolean;
 	placeholder?: string;
+	getObjectContent?: GetObjectContent;
 };
+
+/**
+ * Returns the HTML to show in an editable tree for an object that is not
+ * editable, or `undefined` to show its own.
+ */
+export type GetObjectContent = ( object: RichTextFormat ) => string | undefined;
 
 /**
  * The selection of a tree built by `toDom`, as paths of child indices from the

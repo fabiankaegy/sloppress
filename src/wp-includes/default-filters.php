@@ -808,6 +808,7 @@ add_filter( 'render_block', 'wp_render_typography_support', 10, 2 );
 
 // Inline note markers.
 add_filter( 'render_block', 'wp_strip_inline_note_markers' );
+add_filter( 'render_block', '_wp_render_block_bits', 1, 3 );
 
 // User preferences.
 add_action( 'init', 'wp_register_persisted_preferences_meta' );

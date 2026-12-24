@@ -4,7 +4,7 @@ import {
 	isValidAttributeName,
 } from '@wordpress/escape-html';
 import { toTree } from './to-tree';
-import type { HTMLTreeNode, RichTextValue } from './types';
+import type { GetObjectContent, HTMLTreeNode, RichTextValue } from './types';
 
 /**
  * Create an HTML string from a Rich Text value.
@@ -42,18 +42,21 @@ export function toHTMLString( {
  * Creates the HTML of the editable tree of a value: the markup `toDom` builds
  * as nodes, with the editor-only attributes and the placeholder.
  *
- * @param $1             Named arguments.
- * @param $1.value       The value, with editor-only formats prepared.
- * @param $1.placeholder Placeholder text.
+ * @param $1                  Named arguments.
+ * @param $1.value            The value, with editor-only formats prepared.
+ * @param $1.placeholder      Placeholder text.
+ * @param $1.getObjectContent Function to get the content to show for objects.
  *
  * @return The HTML.
  */
 export function toEditableHTMLString( {
 	value,
 	placeholder,
+	getObjectContent,
 }: {
 	value: RichTextValue;
 	placeholder?: string;
+	getObjectContent?: GetObjectContent;
 } ): string {
 	const tree = toTree< HTMLTreeNode >( {
 		value,
@@ -67,6 +70,7 @@ export function toEditableHTMLString( {
 		appendText,
 		isEditableTree: true,
 		placeholder,
+		getObjectContent,
 	} );
 
 	return createChildrenHTML( tree.children );
@@ -141,9 +145,12 @@ function createElementHTML( {
 
 		// The editable tree marks some attributes with `true`, which
 		// `setAttribute` turns into a string.
-		attributeString += ` ${ key }="${ escapeAttribute(
-			String( attributes[ key ] )
-		) }"`;
+		let value = String( attributes[ key ] );
+		if ( key === 'data-rich-text-inner-html' ) {
+			// This is HTML, so `&lt;` has to be read back as `&lt;`.
+			value = value.replaceAll( '&', '&amp;' );
+		}
+		attributeString += ` ${ key }="${ escapeAttribute( value ) }"`;
 	}
 
 	if ( object ) {

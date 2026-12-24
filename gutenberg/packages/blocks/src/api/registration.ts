@@ -772,7 +772,7 @@ export const registerBlockBindingsSource = (
 	 * Check if the source has been already registered on the client.
 	 * If any property expected to be "client-only" is defined, return a warning.
 	 */
-	const serverProps = [ 'label', 'usesContext' ];
+	const serverProps = [ 'label', 'usesContext', 'fields' ];
 	for ( const prop in existingSource ) {
 		if ( ! serverProps.includes( prop ) && existingSource[ prop ] ) {
 			warning(

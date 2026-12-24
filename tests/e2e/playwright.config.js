@@ -20,6 +20,7 @@ const SERIAL_SPECS = [
 	'maintenance-mode.test.js',
 	'gutenberg-plugin.test.js',
 	'theme-activation.test.js',
+	'bits-site-details.test.js',
 ];
 
 const config = defineConfig( {
