@@ -81,17 +81,30 @@ export function AdminPanel( {
 		if ( isOpen ) {
 			openerRef.current = activeElement;
 		}
-		if ( isHidden( activeElement ) ) {
+		// One that closes with an animation is still there for a moment.
+		const isLeaving =
+			! isOpen && canClose && ref.current?.contains( activeElement );
+		if ( isLeaving || isHidden( activeElement ) ) {
 			const next = isOpen ? ref.current : openerRef.current;
 			( next as HTMLElement | null )?.focus();
 		}
-	}, [ isOpen ] );
+	}, [ isOpen, canClose ] );
 
 	return (
+		// eslint-disable-next-line jsx-a11y/no-static-element-interactions -- For the Escape key of what is in it.
 		<div
 			{ ...panelProps }
 			ref={ mergedRef }
 			tabIndex={ -1 }
+			onKeyDown={ ( event ) => {
+				if (
+					canClose &&
+					event.key === 'Escape' &&
+					! event.defaultPrevented
+				) {
+					onClose();
+				}
+			} }
 			className={ [
 				`admin-app__panel is-${ width }`,
 				isOpen && 'is-open',

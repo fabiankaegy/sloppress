@@ -13,6 +13,8 @@ export interface PageData {
 	bodyClass: string;
 	/** Copies of the elements that plugins print outside the content. */
 	looseElements: Element[];
+	/** Copies of what plugins print next to the app, by the ID of its parent. */
+	surroundings: Record< string, Element[] >;
 	/** The styles that the server printed. */
 	styles: Set< Element >;
 	/** Copies of the parts of the page around the app, by ID. */

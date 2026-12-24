@@ -2,6 +2,7 @@
  * WordPress dependencies
  */
 import { test, expect } from '../fixtures';
+import { addPagePlugin } from '../fixtures/page-plugin';
 
 // The other tests are for the classic screens.
 test.use( { extraHTTPHeaders: {} } );
@@ -47,6 +48,117 @@ test.describe( 'Panels of the admin app', () => {
 		await expect(
 			page.getByRole( 'button', { name: 'Back' } )
 		).toBeHidden();
+	} );
+
+	test( 'end with the window, also below the bar of a plugin', async ( {
+		admin,
+		muPlugin,
+		page,
+	} ) => {
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_admin_app_bar',
+			`add_action( 'in_admin_header', function () {
+				echo '<div style="height:60px">Bar</div>';
+			} );`
+		);
+		await page.setViewportSize( { width: 1440, height: 900 } );
+		await admin.visitAdminPage( 'edit-tags.php', 'taxonomy=category' );
+		const boxes = await getBoxes( page );
+		expect( boxes ).toHaveLength( 2 );
+		for ( const { top, bottom } of boxes ) {
+			expect( top ).toBe( 92 );
+			expect( bottom ).toBe( 892 );
+		}
+		// The toolbar takes its room in two different ways.
+		for ( const width of [ 700, 390 ] ) {
+			await page.setViewportSize( { width, height: 900 } );
+			await expect
+				.poll( async () => ( await getBoxes( page ) )[ 0 ] )
+				.toMatchObject( { top: 106, bottom: 900 } );
+		}
+	} );
+
+	test( 'stay in view next to a tall menu, with the whole toolbar', async ( {
+		admin,
+		page,
+	} ) => {
+		await page.setViewportSize( { width: 1440, height: 400 } );
+		await admin.visitAdminPage( 'edit-tags.php', 'taxonomy=category' );
+		const before = await getBoxes( page );
+		await page.evaluate( () =>
+			window.scrollTo( 0, document.documentElement.scrollHeight )
+		);
+		expect( await page.evaluate( () => window.scrollY ) ).toBeGreaterThan(
+			50
+		);
+		expect( ( await getBoxes( page ) )[ 0 ].top ).toBe( before[ 0 ].top );
+		await page
+			.locator( '#wp-admin-bar-wp-logo > .ab-item' )
+			.click( { trial: true } );
+	} );
+
+	// Plugins do this. The first `.wrap` of a classic screen is a child of `#wpbody-content`.
+	test( 'have a place above them for what scripts of plugins add', async ( {
+		admin,
+		muPlugin,
+		page,
+	} ) => {
+		const errors = [];
+		page.on( 'pageerror', ( { message } ) => errors.push( message ) );
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_admin_app_place',
+			`add_action( 'admin_print_footer_scripts', function () {
+				if ( 'edit-category' !== get_current_screen()->id ) {
+					return;
+				}
+				wp_print_inline_script_tag( "( () => {
+					const wrap = document.querySelector( '.wrap' );
+					const content = document.getElementById( 'wpbody-content' );
+					const add = ( text, next ) => {
+						const element = document.createElement( 'p' );
+						element.style = 'height:20px;margin:0';
+						element.textContent = text;
+						content.insertBefore( element, next );
+					};
+					add( 'Before', wrap );
+					add( 'After', wrap.nextSibling );
+				} )();" );
+			}, 99 );`
+		);
+		await page.setViewportSize( { width: 1440, height: 900 } );
+		await admin.visitAdminPage( 'edit-tags.php', 'taxonomy=category' );
+		const added = page.locator( '#wpbody-content > p' );
+		await expect( added ).toHaveText( [ 'Before', 'After' ] );
+		await expect
+			.poll( async () => ( await getBoxes( page ) )[ 0 ].top )
+			.toBe( 72 );
+
+		// The next screen does not have it, and the first one gets it again.
+		await page.waitForFunction( () =>
+			Object.keys( document.querySelector( '#wp-admin-app h1' ) ).some(
+				( key ) => key.startsWith( '__reactFiber' )
+			)
+		);
+		await page.evaluate( () => ( window.isSameDocument = true ) );
+		const menu = page.locator( '#adminmenu' );
+		await menu.getByRole( 'link', { name: 'Tags', exact: true } ).click();
+		await expect(
+			page.getByRole( 'heading', { level: 1, name: 'Tags' } )
+		).toBeVisible();
+		await expect( added ).toHaveCount( 0 );
+		expect( ( await getBoxes( page ) )[ 0 ].top ).toBe( 32 );
+		await menu
+			.getByRole( 'link', { name: 'Categories', exact: true } )
+			.click();
+		await expect( added ).toHaveText( [ 'Before', 'After' ] );
+		expect( await page.evaluate( () => window.isSameDocument ) ).toBe(
+			true
+		);
+		expect( errors ).toEqual( [] );
 	} );
 
 	test( 'show one at a time without room, and keep the focus', async ( {

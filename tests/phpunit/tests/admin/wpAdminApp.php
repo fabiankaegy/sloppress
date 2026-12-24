@@ -85,8 +85,9 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	/**
 	 * @covers ::wp_admin_app_supports_post_type
 	 * @covers ::wp_is_admin_app_post_type
+	 * @covers ::wp_admin_app_has_post_records
 	 */
-	public function test_app_lists_the_post_types_with_a_screen_and_an_endpoint() {
+	public function test_app_lists_the_post_types_with_a_screen() {
 		register_post_type(
 			'app_book',
 			array(
@@ -100,7 +101,9 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		$this->assertTrue( wp_is_admin_app_post_type( 'post' ) );
 		$this->assertTrue( wp_is_admin_app_post_type( 'page' ) );
 		$this->assertTrue( wp_is_admin_app_post_type( 'app_book' ) );
-		$this->assertFalse( wp_is_admin_app_post_type( 'app_no_rest' ) );
+		$this->assertTrue( wp_admin_app_has_post_records( 'app_book' ) );
+		$this->assertTrue( wp_is_admin_app_post_type( 'app_no_rest' ) );
+		$this->assertFalse( wp_admin_app_has_post_records( 'app_no_rest' ), 'The app shows the classic table.' );
 		$this->assertFalse( wp_is_admin_app_post_type( 'app_no_ui' ) );
 		$this->assertFalse( wp_is_admin_app_post_type( 'attachment' ), 'The media library is a screen of its own.' );
 		$this->assertFalse( wp_is_admin_app_post_type( 'wp_block' ), 'The patterns are a screen of their own.' );
@@ -112,15 +115,16 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The REST API leaves out posts the user cannot edit, and the classic list does not.
+	 * The REST API leaves out posts the user cannot edit, and the classic table does not.
 	 *
 	 * @covers ::wp_is_admin_app_post_type
+	 * @covers ::wp_use_admin_app_post_list
 	 */
-	public function test_users_who_cannot_edit_all_posts_keep_the_classic_list() {
+	public function test_users_who_cannot_edit_all_posts_get_the_classic_table_in_the_app() {
 		wp_set_current_user( self::$author_id );
-		add_filter( 'use_admin_app_for_post_type', '__return_true' );
 
-		$this->assertFalse( wp_is_admin_app_post_type( 'post' ) );
+		$this->assertTrue( wp_is_admin_app_post_type( 'post' ) );
+		$this->assertFalse( $this->app_shows( array() ) );
 	}
 
 	/**
@@ -132,6 +136,21 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 
 		$this->set_list_choice( 'app' );
 		$this->assertTrue( wp_is_admin_app_post_type( 'post' ) );
+	}
+
+	/**
+	 * @covers ::wp_is_admin_app_off
+	 * @covers ::wp_is_admin_app_post_type
+	 * @covers ::wp_is_admin_app_screen
+	 */
+	public function test_a_browser_without_javascript_gets_classic_screens_for_one_request() {
+		$_GET['admin_app'] = 'off';
+		$this->assertFalse( wp_is_admin_app_post_type( 'post' ) );
+		$this->assertFalse( wp_is_admin_app_screen( 'users.php' ) );
+
+		unset( $_GET['admin_app'] );
+		$this->assertTrue( wp_is_admin_app_post_type( 'post' ) );
+		$this->assertTrue( wp_is_admin_app_screen( 'users.php' ) );
 	}
 
 	/**
@@ -240,12 +259,12 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @covers ::wp_admin_app_has_sortable_rows
+	 * @covers ::wp_admin_app_get_row_sorting
 	 *
 	 * @dataProvider data_scripts_of_lists
 	 *
 	 * @param string $code     The script of a plugin.
-	 * @param bool   $expected Whether it sorts the rows.
+	 * @param string $expected How it sorts the rows.
 	 */
 	public function test_finds_scripts_that_sort_the_rows( $code, $expected ) {
 		$file = WP_CONTENT_DIR . '/uploads/admin-app-list-script.js';
@@ -254,13 +273,13 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		wp_register_script( 'admin-app-list-script', content_url( 'uploads/admin-app-list-script.js?key=1' ), array( 'jquery' ) );
 		wp_register_script( 'admin-app-list', false, array( 'admin-app-list-script' ) );
 		wp_enqueue_script( 'admin-app-list' );
-		$has_sortable_rows = wp_admin_app_has_sortable_rows();
+		$sorting = wp_admin_app_get_row_sorting();
 		unlink( $file );
 		wp_deregister_script( 'admin-app-list-script' );
 		wp_deregister_script( 'admin-app-list' );
 
-		$this->assertSame( $expected, $has_sortable_rows );
-		$this->assertFalse( wp_admin_app_has_sortable_rows() );
+		$this->assertSame( $expected, $sorting );
+		$this->assertSame( '', wp_admin_app_get_row_sorting() );
 	}
 
 	/**
@@ -270,12 +289,13 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	 */
 	public static function data_scripts_of_lists() {
 		return array(
-			'the rows of the list'            => array( "$('table.posts #the-list, table.pages #the-list').sortable({ items: 'tr' });", true ),
-			'a table in a variable'           => array( 'const t=jQuery(".wp-list-table tbody");t.sortable({axis:"y"})', true ),
-			'SortableJS'                      => array( "var list = document.querySelector( '#the-list' ); Sortable.create( list );", true ),
-			'a table in the settings'         => array( "$( '.settings-table tbody' ).sortable( {} ); $( '#the-list input[type=\"checkbox\"]' ).on( 'change', update );", false ),
-			'a script that only adds actions' => array( "$( '#the-list' ).on( 'click', '.approve', approve );", false ),
-			'columns that sort with a link'   => array( "$( '.wp-list-table th.sortable a' ).addClass( 'is-link' );", false ),
+			'the rows of the list'            => array( "$('table.posts #the-list, table.pages #the-list').sortable({ items: 'tr', update: function() { save(); } });", 'jquery' ),
+			'a table in a variable'           => array( 'const t=jQuery(".wp-list-table tbody");t.sortable({axis:"y",update(e,o){save(o)}})', 'jquery' ),
+			'a button that saves the order'   => array( "$('#the-list').sortable({ stop: function() { fill(); } });", 'other' ),
+			'SortableJS'                      => array( "// Like jQuery's .sortable( { update: … } ).\nvar list = document.querySelector( '#the-list' ); Sortable.create( list );", 'other' ),
+			'a table in the settings'         => array( "$( '.settings-table tbody' ).sortable( { update: save } ); $( '#the-list input[type=\"checkbox\"]' ).on( 'change', update );", '' ),
+			'a script that only adds actions' => array( "$( '#the-list' ).on( 'click', '.approve', approve );", '' ),
+			'columns that sort with a link'   => array( "$( '.wp-list-table th.sortable a' ).addClass( 'is-link' );", '' ),
 		);
 	}
 
@@ -293,7 +313,6 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 				'show_in_rest' => true,
 			)
 		);
-		register_post_type( 'app_no_rest', array( 'show_ui' => true ) );
 		$get_link = static function ( $post_type ) {
 			return get_echo( 'wp_admin_app_post_list_link', array( $post_type ) );
 		};
@@ -302,7 +321,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		$this->set_list_choice( 'classic' );
 		$this->assertStringContainsString( 'post_type=app_book', $get_link( 'app_book' ) );
 		$this->assertStringContainsString( 'posts_list=app', $get_link( 'app_book' ) );
-		$this->assertSame( '', $get_link( 'app_no_rest' ) );
+		$this->assertSame( '', $get_link( 'wp_block' ) );
 	}
 
 	/**
@@ -982,6 +1001,12 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	 * @covers ::wp_admin_app_get_post_list_screen
 	 */
 	public function test_the_most_common_filters_always_show() {
+		// WordPress keeps the columns of a screen, also those from before an earlier test. So the list has a screen of its own.
+		$list_screen     = clone get_current_screen();
+		$list_screen->id = 'edit-post-filters';
+
+		$GLOBALS['wp_admin_app_posts_list_table'] = new WP_Admin_App_Posts_List_Table( array( 'screen' => $list_screen ) );
+
 		$screen  = wp_admin_app_get_post_list_screen( 'post' );
 		$filters = array_column( $screen['fields'], 'filterBy', 'id' );
 

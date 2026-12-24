@@ -1,4 +1,4 @@
-import type { ViewTable } from '@wordpress/dataviews';
+import type { ViewGrid, ViewTable } from '@wordpress/dataviews';
 import type { List } from './types';
 
 /**
@@ -13,9 +13,10 @@ export function getView( list: List ): ViewTable {
 		type: 'table',
 		titleField: list.titleField,
 		// Avatars can be off, and a plugin can add its own images.
-		mediaField: rows.some( ( row ) => row.image || row.switch )
-			? 'image'
-			: undefined,
+		mediaField:
+			list.isSortable || rows.some( ( row ) => row.image || row.switch )
+				? 'image'
+				: undefined,
 		showLevels: rows.some( ( { level } ) => level > 0 ),
 		fields: columns
 			.filter( ( { isHidden } ) => ! isHidden )
@@ -60,8 +61,8 @@ export function getView( list: List ): ViewTable {
 export function getViewUrl(
 	file: string,
 	list: List,
-	oldView: ViewTable,
-	newView: ViewTable
+	oldView: ViewTable | ViewGrid,
+	newView: ViewTable | ViewGrid
 ): string {
 	const args = new URLSearchParams( list.args );
 	const set = ( name: string, value?: string | number | null ) =>
@@ -69,6 +70,17 @@ export function getViewUrl(
 
 	set( 's', newView.search );
 	set( 'paged', ( newView.page ?? 1 ) > 1 ? newView.page : undefined );
+	if ( newView.type !== oldView.type ) {
+		// WordPress remembers it.
+		const mode = newView.type === 'grid' ? 'grid' : 'list';
+		set( 'mode', mode );
+		if ( list.perPages && list.perPage ) {
+			// The page with the item that was the first one.
+			const first = ( ( oldView.page ?? 1 ) - 1 ) * list.perPage;
+			const page = Math.floor( first / list.perPages[ mode ] ) + 1;
+			set( 'paged', page > 1 ? page : undefined );
+		}
+	}
 	const { sort } = newView;
 	if (
 		sort &&
