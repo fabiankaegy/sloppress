@@ -12,10 +12,17 @@ import { removeProject, startStorybook } from './start.mjs';
 const cli = fileURLToPath( new URL( '../../tools/slopfork/storybook/cli.js', import.meta.url ) );
 let project, storybook;
 
+const write = ( file, content ) => {
+	mkdirSync( path.dirname( path.join( project, file ) ), { recursive: true } );
+	writeFileSync( path.join( project, file ), content );
+};
+
 before( async () => {
 	// The tests change it, and it is not a part of this repository then.
 	project = realpathSync( mkdtempSync( path.join( tmpdir(), 'storybook-project-' ) ) );
 	cpSync( fileURLToPath( new URL( './project', import.meta.url ) ), project, { recursive: true } );
+	// The name of a translation is not allowed for the PHP files of this repository.
+	write( 'theme/languages/de_DE.l10n.php', "<?php\nreturn array( 'messages' => array( 'Visit us' => 'Besuchen Sie uns' ) );\n" );
 	storybook = await startStorybook( project );
 } );
 
@@ -23,11 +30,6 @@ after( async () => {
 	await storybook?.stop();
 	removeProject( project );
 } );
-
-const write = ( file, content ) => {
-	mkdirSync( path.dirname( path.join( project, file ) ), { recursive: true } );
-	writeFileSync( path.join( project, file ), content );
-};
 
 /** Waits until Storybook has a story with this title and name. */
 async function waitForStory( title, name = 'Default' ) {
