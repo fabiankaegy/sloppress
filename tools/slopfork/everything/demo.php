@@ -90,7 +90,7 @@ add_action(
 				'post_types' => array( 'project' ),
 				'content'    => '<!-- wp:template-part {"slug":"header"} /--><!-- wp:group {"tagName":"main","layout":{"type":"constrained"}} --><main class="wp-block-group"><!-- wp:post-title {"level":1} /-->'
 					. '<!-- wp:group {"metadata":{"name":"Byline","blockVisibility":{"whenEmpty":false}},"layout":{"type":"flex"}} --><div class="wp-block-group"><!-- wp:paragraph --><p>Client:</p><!-- /wp:paragraph -->' . $bound( 'Client', 'project_client' ) . $bound( 'Year', 'project_year' ) . '</div><!-- /wp:group -->'
-					. '<!-- wp:post-content {"layout":{"type":"constrained"}} /--></main><!-- /wp:group --><!-- wp:template-part {"slug":"footer"} /-->',
+					. '<!-- wp:post-content {"align":"full","layout":{"type":"constrained"}} /--></main><!-- /wp:group --><!-- wp:template-part {"slug":"footer"} /-->',
 			)
 		);
 
@@ -110,7 +110,7 @@ add_action(
 				'title'      => 'Cards section',
 				'categories' => array( 'featured' ),
 				'synced'     => true,
-				'content'    => '<!-- wp:group {"align":"wide","layout":{"type":"default"}} --><div class="wp-block-group alignwide"><!-- wp:heading {"metadata":{"name":"Heading",' . $override . '}} --><h2 class="wp-block-heading">What we do</h2><!-- /wp:heading --><!-- wp:group {"metadata":{"name":"Cards","slot":{"type":"repeat","min":1,"max":4,"allowedPatterns":["everything/card"]}},"layout":{"type":"grid","columnCount":3}} --><div class="wp-block-group"><!-- wp:block {"ref":"everything/card","content":{"Title":{"content":"Listen"}}} /--><!-- wp:block {"ref":"everything/card","content":{"Title":{"content":"Design"}}} /--></div><!-- /wp:group --></div><!-- /wp:group -->',
+				'content'    => '<!-- wp:group {"align":"wide","layout":{"type":"default"}} --><div class="wp-block-group alignwide"><!-- wp:heading {"metadata":{"name":"Heading",' . $override . '}} --><h2 class="wp-block-heading">What we do</h2><!-- /wp:heading --><!-- wp:group {"metadata":{"name":"Cards","slot":{"type":"repeat","min":1,"max":4,"allowedPatterns":["everything/card"]}},"layout":{"type":"grid","minimumColumnWidth":"14rem"}} --><div class="wp-block-group"><!-- wp:block {"ref":"everything/card","content":{"Title":{"content":"Listen"}}} /--><!-- wp:block {"ref":"everything/card","content":{"Title":{"content":"Design"}}} /--></div><!-- /wp:group --></div><!-- /wp:group -->',
 			)
 		);
 		$person = static fn ( $name ) => '<!-- wp:group {"layout":{"type":"constrained"}} --><div class="wp-block-group"><!-- wp:heading {"level":3} --><h3 class="wp-block-heading">' . $name . '</h3><!-- /wp:heading --><!-- wp:paragraph --><p>About ' . $name . '</p><!-- /wp:paragraph --></div><!-- /wp:group -->';
@@ -119,7 +119,7 @@ add_action(
 			array(
 				'title'      => 'Team',
 				'categories' => array( 'featured' ),
-				'content'    => '<!-- wp:group {"align":"wide","layout":{"type":"default"}} --><div class="wp-block-group alignwide"><!-- wp:heading --><h2 class="wp-block-heading">Our team</h2><!-- /wp:heading --><!-- wp:group {"layout":{"type":"grid","columnCount":3}} --><div class="wp-block-group">' . $person( 'Ada' ) . $person( 'Grace' ) . $person( 'Mary' ) . '</div><!-- /wp:group --></div><!-- /wp:group -->',
+				'content'    => '<!-- wp:group {"align":"wide","layout":{"type":"default"}} --><div class="wp-block-group alignwide"><!-- wp:heading --><h2 class="wp-block-heading">Our team</h2><!-- /wp:heading --><!-- wp:group {"layout":{"type":"grid","minimumColumnWidth":"8rem"}} --><div class="wp-block-group">' . $person( 'Ada' ) . $person( 'Grace' ) . $person( 'Mary' ) . '</div><!-- /wp:group --></div><!-- /wp:group -->',
 			)
 		);
 	}

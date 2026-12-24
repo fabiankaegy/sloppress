@@ -151,7 +151,7 @@ if ( '${ slug }' === ( $_COOKIE['${ COOKIE }'] ?? '' ) && file_exists( $file ) )
 			topBar.getByRole( 'button', { name: 'Saved' } )
 		).toBeVisible();
 
-		await admin.visitAdminPage( 'edit.php', 'post_status=needs-review' );
+		await admin.visitAdminPage( 'edit.php', 'post_status=needs-review&posts_list=classic' );
 		await expect(
 			page
 				.locator( `#post-${ id }` )
