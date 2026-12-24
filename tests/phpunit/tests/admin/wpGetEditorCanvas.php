@@ -29,7 +29,7 @@ class Tests_Admin_WpGetEditorCanvas extends WP_UnitTestCase {
 	}
 
 	public function tear_down() {
-		unset( $GLOBALS['post_ID'] );
+		unset( $GLOBALS['post_ID'], $GLOBALS['post'] );
 		remove_theme_support( 'align-wide' );
 		$GLOBALS['wp_styles']  = null;
 		$GLOBALS['wp_scripts'] = null;
@@ -38,7 +38,8 @@ class Tests_Admin_WpGetEditorCanvas extends WP_UnitTestCase {
 
 	private function get_canvas( string $content = '<!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph -->', array $post = array() ): ?string {
 		$GLOBALS['post_ID'] = self::factory()->post->create( array( 'post_content' => $content ) + $post );
-		return wp_get_editor_canvas( get_post( $GLOBALS['post_ID'] ) );
+		$GLOBALS['post']    = get_post( $GLOBALS['post_ID'] );
+		return wp_get_editor_canvas( $GLOBALS['post'] );
 	}
 
 	public function test_returns_the_title_and_the_blocks_without_scripts() {
@@ -51,7 +52,7 @@ class Tests_Admin_WpGetEditorCanvas extends WP_UnitTestCase {
 		$this->assertTrue( $processor->get_attribute( 'inert' ) );
 		$this->assertStringContainsString( '>A &amp; <em>B</em></h1>', $canvas );
 		$this->assertStringContainsString(
-			'<h2 data-block="" data-type="core/heading" class="block-editor-block-list__block wp-block wp-block-heading">Hello</h2>',
+			'<h2 data-block="" data-type="core/heading" style="white-space:pre-wrap;" class="block-editor-block-list__block wp-block wp-block-heading">Hello</h2>',
 			$canvas
 		);
 		$this->assertStringNotContainsString( '<script', $canvas );
@@ -84,8 +85,15 @@ class Tests_Admin_WpGetEditorCanvas extends WP_UnitTestCase {
 	/**
 	 * @dataProvider data_content_that_could_look_different
 	 */
-	public function test_makes_no_canvas_when_content_could_look_different( string $content ) {
-		$this->assertNull( $this->get_canvas( $content ) );
+	public function test_ends_in_front_of_content_that_could_look_different( string $content ) {
+		$paragraph = '<!-- wp:paragraph --><p>%s</p><!-- /wp:paragraph -->';
+		$canvas    = $this->get_canvas( sprintf( $paragraph, 'In front' ) . $content . sprintf( $paragraph, 'After it' ), array( 'post_title' => 'The title' ) );
+		$processor = new WP_HTML_Tag_Processor( $canvas );
+		$processor->next_tag( 'html' );
+
+		$this->assertSame( 'start', $processor->get_attribute( 'data-wp-canvas' ) );
+		$this->assertMatchesRegularExpression( '#>The title</h1></div><div class="is-root-container[^>]*><p [^>]*>In front</p><div class="wp-block" data-wp-canvas-rest></div></div>#', $canvas );
+		$this->assertStringNotContainsString( 'After it', $canvas );
 	}
 
 	public static function data_content_that_could_look_different(): array {
@@ -99,7 +107,13 @@ class Tests_Admin_WpGetEditorCanvas extends WP_UnitTestCase {
 			'an empty group'                 => array( '<!-- wp:group --><div class="wp-block-group"></div><!-- /wp:group -->' ),
 			'a button without text'          => array( '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button"></a></div><!-- /wp:button --></div><!-- /wp:buttons -->' ),
 			'a value from somewhere else'    => array( '<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"core/post-meta","args":{"key":"x"}}}}} --><p>Text</p><!-- /wp:paragraph -->' ),
-			'a live value in a text'         => array( '<!-- wp:paragraph --><p>Written on <data class="wp-bit" value="core/post-data" data-field="date">a day</data></p><!-- /wp:paragraph -->' ),
+			'a live value of a plugin'       => array( '<!-- wp:paragraph --><p>It is <data class="wp-bit" value="acme/weather">warm</data></p><!-- /wp:paragraph -->' ),
+			'an address of a plugin'         => array( '<!-- wp:paragraph --><p><a href="https://example.org/#wp-bit=acme/shop">Shop</a></p><!-- /wp:paragraph -->' ),
+			'a title without a query'        => array( '<!-- wp:post-title /-->' ),
+			'a query without a design'       => array( '<!-- wp:query --><div class="wp-block-query"></div><!-- /wp:query -->' ),
+			'a query that a plugin changes'  => array( '<!-- wp:query {"namespace":"acme/events"} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template --></div><!-- /wp:query -->' ),
+			'a date of a plugin'             => array( '<!-- wp:query --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-date {"metadata":{"bindings":{"datetime":{"source":"acme/event"}}}} /--><!-- /wp:post-template --></div><!-- /wp:query -->' ),
+			'an unknown block in a query'    => array( '<!-- wp:query --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:acme/price /--><!-- /wp:post-template --></div><!-- /wp:query -->' ),
 			'a hidden block'                 => array( '<!-- wp:paragraph {"metadata":{"blockVisibility":false}} --><p>Text</p><!-- /wp:paragraph -->' ),
 			'a text that fills its line'     => array( '<!-- wp:heading {"fitText":true} --><h2 class="wp-block-heading has-fit-text">Large</h2><!-- /wp:heading -->' ),
 			'a new line in old markup'       => array( "<!-- wp:heading --><h2>\n\tOld\n</h2><!-- /wp:heading -->" ),
@@ -178,6 +192,104 @@ class Tests_Admin_WpGetEditorCanvas extends WP_UnitTestCase {
 			)
 		);
 		$this->assertNull( wp_get_editor_canvas( $post ) );
+	}
+
+	public function test_does_not_render_the_blocks_of_plugins() {
+		$renders = new MockAction();
+		register_block_type( 'acme/cart', array( 'render_callback' => array( $renders, 'filter' ) ) );
+		$canvas = $this->get_canvas( '<!-- wp:acme/cart {"align":"wide"} /-->', array( 'post_title' => 'Cart' ) );
+		unregister_block_type( 'acme/cart' );
+
+		$this->assertSame( 0, $renders->get_call_count() );
+		$this->assertStringContainsString( '<div class="wp-block alignwide" data-wp-canvas-rest></div>', $canvas );
+	}
+
+	public function test_makes_no_canvas_when_there_is_nothing_to_show() {
+		remove_post_type_support( 'post', 'title' );
+		$canvas = $this->get_canvas( '<!-- wp:acme/unknown /-->' );
+		add_post_type_support( 'post', 'title' );
+
+		$this->assertNull( $canvas );
+	}
+
+	public function test_shows_the_posts_of_a_query_like_the_editor() {
+		$posts = array();
+		foreach ( array( 'Old', 'Sticky', 'New' ) as $index => $title ) {
+			$posts[ $title ] = self::factory()->post->create(
+				array(
+					'post_title'   => $title,
+					'post_excerpt' => "About $title",
+					'post_date'    => "2020-01-1$index 10:00:00",
+				)
+			);
+		}
+		update_option( 'sticky_posts', array( $posts['Sticky'] ) );
+
+		$canvas = $this->get_canvas(
+			'<!-- wp:query {"query":{"perPage":3,"postType":"post","order":"asc","orderBy":"date","sticky":""}} --><div class="wp-block-query">' .
+			'<!-- wp:post-template {"layout":{"type":"grid","columnCount":3}} --><!-- wp:post-title {"level":3,"isLink":true} /--><!-- wp:post-excerpt {"excerptLength":1} /--><!-- wp:post-terms {"term":"post_tag"} /--><!-- /wp:post-template -->' .
+			'<!-- wp:query-no-results --><!-- wp:paragraph --><p>Nothing here</p><!-- /wp:paragraph --><!-- /wp:query-no-results -->' .
+			'<!-- wp:query-pagination --><!-- wp:query-pagination-previous /--><!-- wp:query-pagination-numbers {"midSize":0} /--><!-- /wp:query-pagination --></div><!-- /wp:query -->',
+			array( 'post_date' => '2021-01-01 10:00:00' )
+		);
+
+		$this->assertStringContainsString( ' data-wp-canvas><head>', $canvas );
+		preg_match_all( '#<h3 [^>]*data-type="core/post-title"[^>]*><a href="[^"]+">(\w+)</a></h3>#', $canvas, $matches );
+		$this->assertSame( array( 'Sticky', 'Old', 'New' ), $matches[1] );
+		$this->assertStringContainsString( '<ul data-block="" data-type="core/post-template"', $canvas );
+		$this->assertStringContainsString( ' columns-3 ', $canvas );
+		$this->assertSame( 3, substr_count( $canvas, 'About…</p>' ) );
+		// The editor shows an example of everything, and the placeholders only in the first post.
+		$this->assertSame( 3, substr_count( $canvas, '>No tags</div>' ) );
+		$this->assertStringContainsString( '>Nothing here</p>', $canvas );
+		$this->assertStringContainsString( 'data-rich-text-placeholder="Previous Page"', $canvas );
+		$this->assertStringContainsString( '<span class="page-numbers current">1</span><span class="page-numbers dots">...</span><a class="page-numbers">3</a>', $canvas );
+		$this->assertSame( 1, substr_count( $canvas, 'data-rich-text-placeholder="Add &quot;read more&quot; link text"' ) );
+	}
+
+	public function test_shows_the_message_for_a_query_without_posts() {
+		$canvas = $this->get_canvas( '<!-- wp:query {"query":{"postType":"page"}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template --></div><!-- /wp:query -->' );
+
+		$this->assertMatchesRegularExpression( '#<p data-block="" data-type="core/post-template"[^>]*> No results found\.</p>#', $canvas );
+	}
+
+	public function test_ends_in_front_of_a_query_that_the_user_cannot_ask_for() {
+		$query = '<!-- wp:query {"query":{"postType":"page"}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template --></div><!-- /wp:query -->';
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+
+		$this->assertStringContainsString( ' data-wp-canvas="start"', $this->get_canvas( $query ) );
+	}
+
+	public function test_shows_live_values_of_core() {
+		$canvas = $this->get_canvas( '<!-- wp:paragraph --><p>Written on <data class="wp-bit" value="core/post-data" data-field="date">a day</data></p><!-- /wp:paragraph -->', array( 'post_date' => '2020-02-03 10:00:00' ) );
+
+		$this->assertMatchesRegularExpression( '#Written on <data class="wp-bit">(<time[^>]*>)?February 3, 2020(</time>)?</data></p>#', $canvas );
+	}
+
+	public function test_shows_a_shortcode_without_running_it() {
+		$runs = new MockAction();
+		add_shortcode( 'cart', array( $runs, 'filter' ) );
+		$canvas = $this->get_canvas( '<!-- wp:shortcode -->[cart]<!-- /wp:shortcode -->' );
+		remove_shortcode( 'cart' );
+
+		$this->assertSame( 0, $runs->get_call_count() );
+		$this->assertStringContainsString( '>[cart]</textarea>', $canvas );
+	}
+
+	public function test_shows_social_links_as_buttons() {
+		$canvas = $this->get_canvas( '<!-- wp:social-links --><ul class="wp-block-social-links"><!-- wp:social-link {"url":"https://example.org","service":"mastodon"} /--><!-- wp:social-link {"service":"bluesky"} /--></ul><!-- /wp:social-links -->' );
+
+		$this->assertMatchesRegularExpression( '#<li class="wp-social-link [^"]*wp-social-link-mastodon[^"]*"[^>]*><button [^>]*data-type="core/social-link"#', $canvas );
+		$this->assertMatchesRegularExpression( '#wp-social-link-bluesky[^"]* wp-social-link__is-incomplete#', $canvas );
+	}
+
+	public function test_blocks_look_like_on_the_site_after_it() {
+		$callback = WP_Block_Type_Registry::get_instance()->get_registered( 'core/post-title' )->render_callback;
+		$screen   = get_current_screen();
+		$this->get_canvas( '<!-- wp:query --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template --></div><!-- /wp:query -->' );
+
+		$this->assertSame( $callback, WP_Block_Type_Registry::get_instance()->get_registered( 'core/post-title' )->render_callback );
+		$this->assertSame( $screen, get_current_screen() );
 	}
 
 	public function test_plugins_can_add_their_blocks() {

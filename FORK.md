@@ -511,13 +511,19 @@ An agent that changes one heading should not have to read and send the whole pag
 
 ### The canvas of the editor, from the server
 
-**Intent:** People see their post right away, while the editor still starts. `post.php?post=<ID>&action=canvas` is the title and the content of a post as they look in the editor. Nothing may move when the editor takes over, so there is no canvas for a post that could look different.
+**Intent:** People see their post right away, while the editor still starts. `post.php?post=<ID>&action=canvas` is the title and the content of a post as they look in the editor. Nothing may move when the editor takes over, so the canvas ends where a post could look different.
 
-**How it works:** It is a picture. It has no scripts, nothing in it can be used, and asking for it does not lock or change the post. With the attribute `data-wp-canvas` on its `html` element, it looks like the editor. Without it, the document is empty: the post has blocks that the server cannot show, markup that the editor would repair, or its template around it. The filter `editor_canvas_block_types` adds blocks of plugins, for which `edit` and the HTML on the site look the same. Blocks render as on the site, and get the few classes and elements that they only have in the editor.
+**How it works:** It is a picture. It has no scripts, nothing in it can be used, and asking for it does not lock or change the post. The attribute `data-wp-canvas` on its `html` element says that it looks like the editor. Its value is `start` when it ends in front of a block that the server does not know, with a quiet area in its place: everything above that block is right, and nothing below it is there. Without the attribute, the document is empty, for example because the template is around the post.
 
-**When syncing:** This repeats what the canvas does in JavaScript: `visual-editor/index.tsx` and `getTemplateId()` for the layout, `iframe/index.tsx` and `get-compatibility-styles.ts` for the styles, `use-available-alignments` for the alignments, and the `edit` functions of the blocks. When the end-to-end test fails after a sync, it names the block that moved. Change the PHP, or take the block out of the list until someone does.
+- **Blocks of plugins never render,** because that could start a session, count a view, or ask another site. The same goes for shortcodes and for live values that are not from core. The filter `editor_canvas_block_types` adds a block for which `edit` and the HTML on the site look the same, and that changes nothing.
+- **Most blocks render as on the site,** and get the few classes and elements that they only have in the editor.
+- **`WP_Editor_Canvas_Blocks` renders the others,** such as the posts of a query, social links, and shortcodes. For a query, it asks the REST API for the same posts as the editor, without a request. As in the editor, all posts but the first one are previews, which have no placeholders.
 
-**Files:** `src/wp-admin/includes/editor-canvas.php`, which `src/wp-admin/includes/admin.php` loads.
+Whoever shows the canvas has to wait until the editor has the posts of a query, and not only its blocks.
+
+**When syncing:** This repeats what the canvas does in JavaScript: `visual-editor/index.tsx` and `getTemplateId()` for the layout, `iframe/index.tsx` and `get-compatibility-styles.ts` for the styles, `use-available-alignments` for the alignments, `collapseWhiteSpace()` for spaces, and the `edit` functions of the blocks. When the end-to-end test fails after a sync, it names the block that moved. Change the PHP, or take the block out of the list until someone does.
+
+**Files:** `editor-canvas.php`, which `admin.php` loads, and `class-wp-editor-canvas-blocks.php`, all in `src/wp-admin/includes/`.
 
 **Tests:** `tests/phpunit/tests/admin/wpGetEditorCanvas.php`, and `tests/e2e/specs/editor-canvas.test.js`, which compares the position of every block and text with the real editor. Each of its themes needs a rule that no other one does.
 
