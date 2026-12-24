@@ -212,6 +212,7 @@ window.wpAdminNavigation = ( function() {
 
 	function createMore() {
 		moreItem.className = 'wp-admin-section__more';
+		moreItem.hidden = true;
 		moreButton.type = 'button';
 		moreButton.textContent = section.dataset.more;
 		moreList.id = 'wp-admin-section-more';
