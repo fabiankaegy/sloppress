@@ -127,7 +127,7 @@ class Tests_Admin_WpCommandPalette extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The index is on every screen of the admin.
+	 * The index has the settings of all plugins, so the other results have to work without one of them.
 	 *
 	 * @covers ::wp_get_command_index
 	 */
@@ -299,5 +299,200 @@ class Tests_Admin_WpCommandPalette extends WP_UnitTestCase {
 
 		$GLOBALS['pagenow'] = 'index.php';
 		$this->assertNull( wp_get_current_command_item() );
+	}
+
+	/**
+	 * Makes the admin menu of a screen.
+	 *
+	 * @param string $posts  The label of the posts.
+	 * @param string $screen The address of the screen.
+	 */
+	private function set_menu( $posts = 'Posts', $screen = '/wp-admin/index.php' ) {
+		$GLOBALS['menu']    = array(
+			array( $posts, 'edit_posts', 'edit.php', '', '', '', 'dashicons-admin-post' ),
+			array( 'Appearance', 'switch_themes', 'themes.php', '', '', '', 'dashicons-admin-appearance' ),
+		);
+		$GLOBALS['submenu'] = array(
+			'themes.php' => array(
+				array( 'Themes', 'switch_themes', 'themes.php' ),
+				array( 'Customize', 'customize', 'customize.php?return=' . urlencode( $screen ) ),
+			),
+		);
+	}
+
+	/**
+	 * The browser keeps the index until the version changes, so it has to be the same on all screens.
+	 *
+	 * @covers ::wp_get_command_index_version
+	 * @covers ::wp_get_menu_screens
+	 */
+	public function test_the_index_is_the_same_on_all_screens() {
+		$this->set_menu( 'Posts <span class="count-2">2</span>' );
+		$version = wp_get_command_index_version();
+		$index   = wp_get_menu_screens();
+		$this->assertContains( 'customize.php', array_column( $index, 'url' ) );
+
+		$this->set_menu( 'Posts <span class="count-3">3</span>', '/wp-admin/users.php' );
+		$this->assertSame( $version, wp_get_command_index_version() );
+		$this->assertSame( $index, wp_get_menu_screens() );
+	}
+
+	/**
+	 * @covers ::wp_get_command_index_version
+	 *
+	 * @dataProvider data_changes
+	 *
+	 * @param callable $change Changes something that the index depends on.
+	 */
+	public function test_the_version_changes_with_the_index( $change ) {
+		$this->set_menu();
+		$version = wp_get_command_index_version();
+		$change( $this, self::$author );
+		$this->assertNotSame( $version, wp_get_command_index_version() );
+	}
+
+	public function data_changes() {
+		return array(
+			'a label in the menu'      => array(
+				static function () {
+					$GLOBALS['menu'][0][0] = 'Articles';
+				},
+			),
+			'a label in an element'    => array(
+				static function () {
+					$GLOBALS['menu'][0][0] = '<b>Posts</b>';
+				},
+			),
+			'a new screen'             => array(
+				static function () {
+					$GLOBALS['submenu']['themes.php'][] = array( 'Fonts', 'edit_theme_options', 'fonts' );
+				},
+			),
+			'an icon'                  => array(
+				static function () {
+					$GLOBALS['menu'][0][6] = 'dashicons-star-filled';
+				},
+			),
+			'another user'             => array( fn( $test, $author ) => wp_set_current_user( $author ) ),
+			'a right of the user'      => array( fn() => wp_get_current_user()->add_cap( 'my_plugin_edit' ) ),
+			'the active plugins'       => array( fn() => update_option( 'active_plugins', array( 'my-plugin/my-plugin.php' ) ) ),
+			'a command of a plugin'    => array(
+				fn() => wp_register_command(
+					'my-plugin/export',
+					array(
+						'label' => 'Export',
+						'url'   => 'tools.php',
+					)
+				),
+			),
+			'the settings of a screen' => array( fn() => update_option( WP_SETTINGS_SCREENS_OPTION, array( 'my-page' => 'my-plugin' ) ) ),
+		);
+	}
+
+	/**
+	 * @covers ::wp_get_menu_screens
+	 */
+	public function test_only_has_the_screens_of_the_user() {
+		$this->set_menu();
+		wp_set_current_user( self::$author );
+		$this->assertSame( array( 'edit.php' ), array_column( wp_get_menu_screens(), 'url' ) );
+	}
+
+	/**
+	 * @covers ::wp_enqueue_command_palette_assets
+	 */
+	public function test_the_index_is_not_in_the_page() {
+		$this->set_menu();
+		wp_enqueue_command_palette_assets();
+		$script = implode( '', wp_scripts()->get_data( 'wp-core-commands', 'after' ) );
+		$this->assertStringContainsString( wp_get_command_index_version(), $script );
+		$this->assertStringContainsString( 'admin.php?action=wp-command-index', $script );
+		$this->assertStringNotContainsString( 'themes.php', $script );
+	}
+
+	/**
+	 * Returns what the end of a screen has: the scripts of the page, and those of the palette.
+	 *
+	 * @param callable|null $enqueue Adds the scripts of a plugin.
+	 * @return string[] The HTML of both.
+	 */
+	private function get_footer( $enqueue = null ) {
+		$wp_scripts            = $GLOBALS['wp_scripts'] ?? null;
+		$GLOBALS['wp_scripts'] = null;
+		remove_all_actions( 'admin_print_footer_scripts' );
+		add_action( 'admin_print_footer_scripts', 'wp_print_command_palette_scripts', 9 );
+		add_action( 'admin_print_footer_scripts', '_wp_footer_scripts' );
+		wp_enqueue_command_palette_assets();
+		if ( $enqueue ) {
+			$enqueue();
+		}
+		$html                  = get_echo( 'do_action', array( 'admin_print_footer_scripts' ) );
+		$GLOBALS['wp_scripts'] = $wp_scripts;
+		return explode( '<template class="wp-command-palette-scripts">', $html ) + array( '', '' );
+	}
+
+	/**
+	 * @covers ::wp_print_command_palette_scripts
+	 */
+	public function test_its_scripts_do_not_run_with_the_page() {
+		$this->set_menu();
+		list( $page, $palette ) = $this->get_footer(
+			static function () {
+				wp_enqueue_script( 'wp-data' );
+				wp_add_inline_script( 'wp-commands', 'inlineOfAPlugin();' );
+			}
+		);
+
+		$this->assertStringContainsString( 'id="wp-data-js"', $page );
+		$this->assertStringNotContainsString( 'id="wp-core-data-js"', $page );
+		$this->assertStringNotContainsString( 'id="wp-data-js"', $palette, 'The page has it already.' );
+		$this->assertStringContainsString( 'id="wp-core-data-js"', $palette );
+		$this->assertStringContainsString( 'inlineOfAPlugin();', $palette );
+		$this->assertStringContainsString( 'wp.coreCommands.initializeCommandPalette(', $palette );
+	}
+
+	/**
+	 * @covers ::wp_print_command_palette_scripts
+	 */
+	public function test_a_script_gets_what_it_depends_on() {
+		$this->set_menu();
+		list( $page, $palette ) = $this->get_footer(
+			static function () {
+				wp_enqueue_script( 'my-plugin', '/my-plugin.js', array( 'wp-commands' ), '1', true );
+			}
+		);
+		$this->assertMatchesRegularExpression( '/id="wp-commands-js".*id="my-plugin-js"/s', $page );
+		$this->assertStringContainsString( 'id="wp-core-commands-js"', $palette );
+
+		list( $page, $palette ) = $this->get_footer(
+			static function () {
+				wp_enqueue_script( 'my-plugin', '/my-plugin.js', array( 'wp-core-commands' ), '1', true );
+			}
+		);
+		$this->assertMatchesRegularExpression( '/initializeCommandPalette\(.*id="my-plugin-js"/s', $page );
+		$this->assertSame( '', $palette );
+	}
+
+	/**
+	 * @covers ::wp_print_command_palette_scripts
+	 */
+	public function test_a_script_that_is_printed_last_gets_what_it_depends_on() {
+		$this->set_menu();
+		list( , $palette ) = $this->get_footer(
+			static function () {
+				wp_register_script( 'my-plugin', '/my-plugin.js', array( 'wp-core-data' ), '1', true );
+				add_action( 'admin_print_footer_scripts', static fn() => wp_print_scripts( 'my-plugin' ), 99 );
+			}
+		);
+		$this->assertMatchesRegularExpression( '/<\/template>.*id="wp-core-data-js".*id="my-plugin-js"/s', $palette );
+	}
+
+	/**
+	 * @covers ::wp_print_command_palette_scripts
+	 */
+	public function test_a_plugin_can_remove_the_palette() {
+		$this->set_menu();
+		list( $page, $palette ) = $this->get_footer( static fn() => wp_dequeue_script( 'wp-core-commands' ) );
+		$this->assertStringNotContainsString( 'wp-core-commands-js', $page . $palette );
 	}
 }

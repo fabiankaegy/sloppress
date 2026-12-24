@@ -389,9 +389,11 @@ body {
 
 	/*
 	 * In a menu where any row has an icon, a row without one starts its
-	 * label on the same line.
+	 * label on the same line. This is not for icons that are a background:
+	 * with `style` in `:has()`, browsers calculate styles again after every
+	 * change of a `style` on the page.
 	 */
-	#wpadminbar > #wp-toolbar .ab-sub-wrapper:has(> ul > li > .ab-item > :is(.ab-icon, .blavatar, img, [style*="background-image"])) > ul > li > .ab-item:not(:has(> :is(.ab-icon, .blavatar, img, [style*="background-image"]))) {
+	#wpadminbar > #wp-toolbar .ab-sub-wrapper:has(> ul > li > .ab-item > :is(.ab-icon, .blavatar, img)) > ul > li > .ab-item:not(:has(> :is(.ab-icon, .blavatar, img))) {
 		padding-inline-start: var(--wp-admin-chrome-label-start);
 	}
 

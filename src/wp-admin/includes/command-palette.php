@@ -60,11 +60,217 @@ function wp_register_command( $name, $args ) {
 }
 
 /**
+ * Returns the screens in the admin menu that the current user can open.
+ *
+ * @since 7.3.0
+ *
+ * @global array $menu    The admin menu.
+ * @global array $submenu The screens in each menu.
+ *
+ * @return array[] The screens, in the order of the menu. See wp_get_command_index().
+ */
+function wp_get_menu_screens() {
+	global $menu, $submenu;
+
+	/**
+	 * Extracts root-level text nodes from HTML string.
+	 *
+	 * @ignore
+	 * @param string $label HTML string to extract text from.
+	 * @return string Extracted text content, trimmed.
+	 */
+	$extract_root_text = static function ( string $label ): string {
+		if ( '' === $label ) {
+			return '';
+		}
+
+		$processor  = new WP_HTML_Tag_Processor( $label );
+		$text_parts = array();
+		$depth      = 0;
+
+		while ( $processor->next_token() ) {
+			$token_type = $processor->get_token_type();
+
+			if ( '#text' === $token_type ) {
+				if ( 0 === $depth ) {
+					$text_parts[] = $processor->get_modifiable_text();
+				}
+				continue;
+			}
+
+			if ( '#tag' !== $token_type ) {
+				continue;
+			}
+
+			if ( $processor->is_tag_closer() ) {
+				if ( $depth > 0 ) {
+					--$depth;
+				}
+				continue;
+			}
+
+			$token_name = $processor->get_tag();
+			if ( $token_name && ! WP_HTML_Processor::is_void( $token_name ) ) {
+				++$depth;
+			}
+		}
+
+		return trim( implode( '', $text_parts ) );
+	};
+
+	// Many screens need the same capability, and plugins filter each check.
+	$allowed    = array();
+	$is_allowed = static function ( $capability ) use ( &$allowed ) {
+		return $allowed[ $capability ] ??= current_user_can( $capability );
+	};
+
+	$menu_commands = array();
+	if ( $menu ) {
+		foreach ( $menu as $menu_item ) {
+			if ( empty( $menu_item[0] ) || ! is_string( $menu_item[0] ) || ! empty( $menu_item[1] ) && ! $is_allowed( $menu_item[1] ) ) {
+				continue;
+			}
+
+			$menu_label = $extract_root_text( $menu_item[0] );
+			$menu_url   = '';
+			$menu_slug  = $menu_item[2];
+
+			if ( preg_match( '/\.php($|\?)/', $menu_slug ) || wp_http_validate_url( $menu_slug ) ) {
+				$menu_url = $menu_slug;
+			} else {
+				$menu_url = WP_HTML_Decoder::decode_attribute( menu_page_url( $menu_slug, false ) );
+			}
+
+			if ( $menu_url ) {
+				$menu_commands[] = array(
+					'label' => $menu_label,
+					'url'   => $menu_url,
+					'name'  => $menu_slug,
+					'menu'  => $menu_slug,
+				);
+			}
+
+			if ( array_key_exists( $menu_slug, $submenu ) ) {
+				foreach ( $submenu[ $menu_slug ] as $submenu_item ) {
+					if ( empty( $submenu_item[0] ) || ! empty( $submenu_item[1] ) && ! $is_allowed( $submenu_item[1] ) ) {
+						continue;
+					}
+
+					$submenu_label = $extract_root_text( $submenu_item[0] );
+					$submenu_url   = '';
+					$submenu_slug  = wp_remove_customizer_return( $submenu_item[2] );
+
+					if ( preg_match( '/\.php($|\?)/', $submenu_slug ) || wp_http_validate_url( $submenu_slug ) ) {
+						$submenu_url = $submenu_slug;
+					} else {
+						$submenu_url = WP_HTML_Decoder::decode_attribute( menu_page_url( $submenu_slug, false ) );
+					}
+					if ( $submenu_url ) {
+						$menu_commands[] = array(
+							'label'  => sprintf(
+								/* translators: 1: Menu label, 2: Submenu label. */
+								__( '%1$s > %2$s' ),
+								$menu_label,
+								$submenu_label
+							),
+							'url'    => $submenu_url,
+							'name'   => $menu_slug . '-' . $submenu_slug,
+							'parent' => $menu_label,
+							'menu'   => $menu_slug,
+							// Some plugins have all of the label in an element, for example to give it a color.
+							'title'  => '' !== $submenu_label ? $submenu_label : trim( wp_strip_all_tags( $submenu_item[0] ) ),
+						);
+					}
+				}
+			}
+		}
+	}
+	return $menu_commands;
+}
+
+/**
+ * Removes the current screen from the address of the Customizer in the admin menu.
+ *
+ * The index is the same on all screens. Without this, the Customizer leads back to where someone came from.
+ *
+ * @since 7.3.0
+ *
+ * @param string $url The address, or the slug of any other screen.
+ * @return string The address.
+ */
+function wp_remove_customizer_return( $url ) {
+	return str_starts_with( $url, 'customize.php' ) ? remove_query_arg( 'return', $url ) : $url;
+}
+
+/**
+ * Sends the index of the command palette, with the icons of the menus.
+ *
+ * It is a request of its own, so that the screens do not have to wait for it. The browser keeps it
+ * until its version is another one. Only a screen of the admin has the menu, so this is not in the
+ * REST API.
+ *
+ * @since 7.3.0
+ */
+function wp_send_command_index() {
+	wp_send_json(
+		array(
+			'commands' => wp_get_command_index( wp_get_menu_screens() ),
+			'icons'    => (object) wp_get_menu_icons(),
+		),
+		200,
+		JSON_UNESCAPED_SLASHES
+	);
+}
+
+/**
+ * Returns a short text that is another one when the index of the command palette is.
+ *
+ * It is on every screen, so it only looks at what the index is made from, which is much faster.
+ *
+ * @since 7.3.0
+ *
+ * @global array   $menu              The admin menu.
+ * @global array   $submenu           The screens in each menu.
+ * @global array[] $wp_admin_commands The registered commands.
+ *
+ * @return string The version.
+ */
+function wp_get_command_index_version() {
+	global $menu, $submenu, $wp_admin_commands;
+
+	$get_parts = static function ( $item ) {
+		$label = (string) ( $item[0] ?? '' );
+		// The number of new comments or updates is in an element after the text, and not in the index.
+		$text = trim( strstr( "$label<", '<', true ) );
+		return array( '' === $text ? $label : $text, wp_remove_customizer_return( $item[2] ?? '' ), $item[6] ?? '' );
+	};
+	$user      = wp_get_current_user();
+	return md5(
+		wp_json_encode(
+			array(
+				array_map( $get_parts, $menu ),
+				array_map( static fn ( $items ) => array_map( $get_parts, $items ), $submenu ),
+				self_admin_url(),
+				$user->ID,
+				$user->allcaps,
+				get_user_locale(),
+				wp_get_wp_version(),
+				get_option( 'active_plugins' ),
+				is_multisite() ? get_site_option( 'active_sitewide_plugins' ) : null,
+				get_stylesheet(),
+				get_option( WP_SETTINGS_SCREENS_OPTION ),
+				$wp_admin_commands,
+			)
+		)
+	);
+}
+
+/**
  * Returns what the command palette can open, for the current user.
  *
  * @since 7.3.0
  *
- * @param array[] $screens The screens of the admin menu. See wp_enqueue_command_palette_assets().
+ * @param array[] $screens The screens of the admin menu. See wp_get_menu_screens().
  * @return array[] {
  *     The items, in the order of the admin menu.
  *
@@ -124,7 +330,7 @@ function wp_get_command_index( $screens ) {
 			try {
 				array_push( $index, ...wp_get_layout_commands( $file, $item ), ...wp_get_registered_setting_commands( $slug, $item, $settings_screens ) );
 			} catch ( Throwable $error ) {
-				// Most likely, the code of a plugin. The index is on every screen, and none of them may break.
+				// Most likely, the code of a plugin. The other results have to work without its settings.
 				error_log( "The command palette can not read the settings of $slug. $error" );
 			}
 		}
@@ -619,38 +825,146 @@ function wp_get_setting_words() {
 }
 
 /**
- * Prints a script that remembers that someone wants the command palette before it is there.
+ * Prints a script that starts the command palette, and remembers what someone does before that.
  *
- * The palette needs scripts from the end of the page. Without this, its shortcut would do nothing
- * for someone who already sees the page, and its buttons in the toolbar and in the menu would cause
- * an error.
+ * The scripts of the palette are in a template at the end of the page, see
+ * wp_print_command_palette_scripts(). They run when the browser has nothing else to do, or when
+ * someone gets close to what opens the palette, or uses the keys.
  *
  * @since 7.3.0
  */
-function wp_print_early_command_palette_script() {
+function wp_print_command_palette_loader() {
 	if ( ! wp_script_is( 'wp-core-commands', 'enqueued' ) ) {
 		return;
 	}
 	$script = <<<'JS'
 		( () => {
+			const openers = '#wp-admin-bar-command-palette, #menu-search';
 			const isApple = /Mac|iP(hone|ad)/.test( navigator.platform );
 			const listener = ( event ) => {
 				const isIt = event.type === 'click'
-					? event.target.closest( '#wp-admin-bar-command-palette, #menu-search' )
+					? event.target.closest( openers )
 					: event.key?.toLowerCase() === 'k' && ( isApple ? event.metaKey : event.ctrlKey ) && ! event.shiftKey && ! event.altKey;
 				if ( isIt ) {
 					event.preventDefault();
 					event.stopPropagation();
-					early.isWanted = true;
+					palette.isWanted = true;
+					start();
+				} else if ( palette.isWanted && event.type === 'keydown' && ! event.isComposing && ! event.metaKey && ! event.ctrlKey ) {
+					if ( event.key === 'Escape' ) {
+						palette.isWanted = false;
+						palette.text = '';
+					} else if ( event.key === 'Backspace' ) {
+						palette.text = palette.text.slice( 0, -1 );
+					} else if ( event.key.length === 1 ) {
+						palette.text += event.key;
+					} else {
+						return;
+					}
+					event.preventDefault();
+					event.stopPropagation();
 				}
 			};
+			const onApproach = ( event ) => event.target.closest?.( openers ) && start();
+
+			// Runs the scripts of the template that the page does not have, in their order.
+			const run = async () => {
+				let files = [];
+				for ( const script of document.querySelector( 'template.wp-command-palette-scripts' )?.content.querySelectorAll( 'script' ) ?? [] ) {
+					if ( document.getElementById( script.id ) ) {
+						continue;
+					}
+					const copy = document.createElement( 'script' );
+					for ( const { name, value } of script.attributes ) {
+						copy.setAttribute( name, value );
+					}
+					copy.text = script.text;
+					copy.async = false;
+					if ( script.hasAttribute( 'src' ) ) {
+						files.push( new Promise( ( resolve ) => {
+							copy.onload = copy.onerror = resolve;
+						} ) );
+					} else {
+						await Promise.all( files );
+						files = [];
+					}
+					document.body.append( copy );
+				}
+				await Promise.all( files );
+				if ( ! window.wp?.coreCommands ) {
+					// It did not load, so the keys belong to the page again.
+					palette.stop();
+				}
+			};
+			// Waits for the scripts of the screen that run already. Those that start later wait for this.
+			const load = () => ( palette.loading = Promise.all( [ palette.loading, palette.screenScripts ] ).then( run ) );
+
+			let isStarted = false;
+			const start = () => {
+				if ( isStarted ) {
+					return;
+				}
+				isStarted = true;
+				approaches.forEach( ( type ) => document.removeEventListener( type, onApproach ) );
+				if ( document.readyState === 'loading' ) {
+					document.addEventListener( 'DOMContentLoaded', () => load().then( setReady ) );
+				} else {
+					load().then( setReady );
+				}
+			};
+
+			let setReady;
 			const types = [ 'keydown', 'click' ];
-			const early = window.wpEarlyCommandPalette = {
+			const approaches = [ 'pointerover', 'focusin' ];
+			const palette = window.wpCommandPalette = {
 				isWanted: false,
+				text: '',
+				ready: new Promise( ( resolve ) => {
+					setReady = resolve;
+				} ),
+				update: () => isStarted && load(),
 				stop: () => types.forEach( ( type ) => document.removeEventListener( type, listener, true ) ),
 			};
 			types.forEach( ( type ) => document.addEventListener( type, listener, true ) );
+			approaches.forEach( ( type ) => document.addEventListener( type, onApproach ) );
+			// Safari has no idle callbacks.
+			window.addEventListener( 'load', () => window.requestIdleCallback ? requestIdleCallback( start ) : setTimeout( start, 500 ) );
 		} )();
 	JS;
-	wp_print_inline_script_tag( $script, array( 'id' => 'wp-early-command-palette' ) );
+	wp_print_inline_script_tag( $script, array( 'id' => 'wp-command-palette-loader' ) );
+}
+
+/**
+ * Keeps the scripts that only the command palette needs from running with the page.
+ *
+ * They are about half of what a screen loads on a site without plugins, because the palette needs the
+ * data of the site, and that needs the block editor. What another script on the page depends on is
+ * printed as always.
+ *
+ * It has to run right before the scripts of the footer.
+ *
+ * @since 7.3.0
+ */
+function wp_print_command_palette_scripts() {
+	if ( ! in_array( 'wp-core-commands', wp_scripts()->queue, true ) ) {
+		return;
+	}
+	wp_dequeue_script( 'wp-core-commands' );
+	add_action(
+		'admin_print_footer_scripts',
+		static function () {
+			$scripts = wp_scripts();
+			$done    = $scripts->done;
+			if ( in_array( 'wp-core-commands', $done, true ) ) {
+				return;
+			}
+			// Browsers do not run what is in a template.
+			echo '<template class="wp-command-palette-scripts">';
+			$scripts->do_items( 'wp-core-commands' );
+			echo "</template>\n";
+			// A script that is printed after this still gets what it needs.
+			$scripts->done = $done;
+		},
+		11
+	);
 }

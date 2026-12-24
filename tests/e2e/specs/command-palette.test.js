@@ -80,8 +80,55 @@ test.describe( 'Command palette', () => {
 			.getByRole( 'menuitem', { name: /command palette/i } )
 			.waitFor();
 		await page.keyboard.press( 'ControlOrMeta+k' );
+		await page.keyboard.type( 'time zonx' );
+		await page.keyboard.press( 'Backspace' );
 		load();
 		await expect( getInput( page ) ).toBeFocused();
+		await page.keyboard.type( 'e' );
+		await expect( getInput( page ) ).toHaveValue( 'time zone' );
+		await expect( getOption( page, /^Timezone/ ) ).toBeVisible();
+
+		// Only the first time.
+		await page.keyboard.press( 'Escape' );
+		await page.keyboard.press( 'ControlOrMeta+k' );
+		await expect( getInput( page ) ).toHaveValue( '' );
+	} );
+
+	test( 'loads its index once, and waits for it without losing a letter', async ( {
+		admin,
+		page,
+	} ) => {
+		let answer;
+		const isAsked = new Promise( ( resolve ) => {
+			answer = resolve;
+		} );
+		const requests = [];
+		await page.route( /action=wp-command-index/, async ( route ) => {
+			requests.push( route.request().url() );
+			await isAsked;
+			await route.continue();
+		} );
+		await admin.visitAdminPage( 'index.php' );
+		await page.keyboard.press( 'ControlOrMeta+k' );
+		await page.keyboard.type( 'posts' );
+		await expect( getInput( page ) ).toHaveValue( 'posts' );
+		const palette = page.locator( '.commands-command-menu' );
+		const size = await palette.boundingBox();
+		await expect( page.getByRole( 'option' ) ).toHaveCount( 0 );
+		answer();
+		await expect( getOption( page, /^Posts/ ).first() ).toHaveAttribute(
+			'aria-selected',
+			'true'
+		);
+		expect( await palette.boundingBox() ).toEqual( size );
+
+		// The other screens have it from this session, with or without a page load.
+		await page.keyboard.press( 'Enter' );
+		await expect( page ).toHaveURL( /edit\.php$/ );
+		await admin.visitAdminPage( 'users.php' );
+		await open( page, 'time zone' );
+		await expect( getOption( page, /^Timezone/ ) ).toBeVisible();
+		expect( requests ).toHaveLength( 1 );
 	} );
 
 	test( 'leads to the setting that shows another one', async ( {
@@ -269,6 +316,12 @@ test.describe( 'Command palette', () => {
 		muPlugin,
 		page,
 	} ) => {
+		// The browser has an index without the plugin.
+		await admin.visitAdminPage( 'index.php' );
+		await open( page, 'csv' );
+		await expect( getOption( page, /^Add Page/ ) ).toBeVisible();
+		await expect( getOption( page, /^Export orders/ ) ).toHaveCount( 0 );
+
 		await addPagePlugin(
 			page,
 			muPlugin,
@@ -301,6 +354,103 @@ test.describe( 'Command palette', () => {
 		await getInput( page ).fill( 'days to return' );
 		await getOption( page, /^Days to return/ ).click();
 		await expect( page.locator( '#acme_days' ) ).toBeFocused();
+	} );
+
+	test( 'comes after the page, but gives the scripts of plugins what they need', async ( {
+		admin,
+		muPlugin,
+		page,
+	} ) => {
+		const errors = [];
+		page.on( 'pageerror', ( error ) => errors.push( error.message ) );
+		// Each file only runs once, no matter which screen needs it first.
+		const files = [];
+		page.on( 'request', ( request ) => {
+			if (
+				request.resourceType() === 'script' &&
+				request.url().includes( '/js/dist/' )
+			) {
+				files.push( request.url() );
+			}
+		} );
+		const register = ( name ) =>
+			`wp.data.dispatch( 'core/commands' ).registerCommand( { name: 'acme/${ name }', label: 'Acme ${ name }', callback() {} } );`;
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'palette_scripts',
+			`add_action( 'admin_enqueue_scripts', function ( $screen ) {
+				// Without a dependency, it comes with the palette.
+				wp_add_inline_script( 'wp-commands', "${ register( 'inline' ) }" );
+				if ( 'users.php' === $screen ) {
+					wp_register_script( 'acme', false, array( 'wp-commands', 'wp-core-data' ), null, true );
+					wp_enqueue_script( 'acme' );
+					wp_add_inline_script( 'acme', "window.acme = !! wp.commands.store && !! wp.coreData.store; ${ register( 'script' ) }" );
+				}
+			} );`
+		);
+
+		// The screen has it when it opens, and the palette comes later.
+		await page.addInitScript( () => {
+			window.addEventListener( 'DOMContentLoaded', () => {
+				window.early = {
+					commands: !! window.wp?.commands,
+					palette: !! window.wp?.coreCommands,
+				};
+			} );
+		} );
+		await admin.visitAdminPage( 'users.php' );
+		expect(
+			await page.evaluate( () => [ window.early, window.acme ] )
+		).toEqual( [ { commands: true, palette: false }, true ] );
+		await open( page, 'acme' );
+		await expect( getOption( page, 'Acme script' ) ).toBeVisible();
+		await expect( getOption( page, 'Acme inline' ) ).toBeVisible();
+
+		await admin.visitAdminPage( 'tools.php' );
+		expect( await page.evaluate( () => window.early ) ).toEqual( {
+			commands: false,
+			palette: false,
+		} );
+		await page.evaluate( () => window.wpCommandPalette.ready );
+		await open( page, 'acme' );
+		await expect( getOption( page, 'Acme inline' ) ).toBeVisible();
+		await expect( getOption( page, 'Acme script' ) ).toHaveCount( 0 );
+		await page.keyboard.press( 'Escape' );
+
+		// The next screen opens on the same page, and its script needs what the palette has loaded,
+		// or what it has not loaded yet.
+		for ( const isLoaded of [ true, false ] ) {
+			if ( ! isLoaded ) {
+				await page.addInitScript( () => {
+					window.requestIdleCallback = () => {};
+				} );
+				await admin.visitAdminPage( 'tools.php' );
+			}
+			const isSamePage = await watchPageLoad( page );
+			files.length = 0;
+			await page
+				.locator( '#adminmenu' )
+				.getByRole( 'link', { name: 'Users', exact: true } )
+				.click();
+			await page.waitForFunction( () => window.acme );
+			await open( page, 'acme' );
+			await expect( getOption( page, 'Acme script' ) ).toBeVisible();
+			await expect( getOption( page, 'Acme inline' ) ).toBeVisible();
+			expect( await isSamePage() ).toBe( true );
+			expect(
+				await page.evaluate( () => {
+					const ids = Array.from(
+						document.querySelectorAll( 'script[id]' ),
+						( { id } ) => id
+					);
+					return ids.filter( ( id, i ) => ids.indexOf( id ) !== i );
+				} )
+			).toEqual( [] );
+			await page.keyboard.press( 'Escape' );
+		}
+		expect( new Set( files ).size ).toBe( files.length );
+		expect( errors ).toEqual( [] );
 	} );
 
 	test( 'works on a phone', async ( { admin, page } ) => {

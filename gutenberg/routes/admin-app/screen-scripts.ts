@@ -38,6 +38,17 @@ declare global {
 			/** Calls the listeners that wait for the page to load. */
 			start: () => void;
 		};
+		/** From `wp_print_command_palette_loader()` in core. The palette comes after the page. */
+		wpCommandPalette?: {
+			/** Resolves when the palette is there. */
+			ready: Promise< void >;
+			/** Its scripts that run now. */
+			loading?: Promise< void >;
+			/** The scripts of the screen that run now. Those of the palette wait for them. */
+			screenScripts?: Promise< void >;
+			/** Runs its scripts that the page does not have, if it has started. */
+			update: () => void;
+		};
 	}
 }
 
@@ -401,7 +412,7 @@ export async function preloadScripts( { before, after }: ScreenScripts ) {
 }
 
 // A script that was parsed does not run, but its copy does.
-export function copyScript( script: HTMLScriptElement ) {
+function copyScript( script: HTMLScriptElement ) {
 	const copy = document.createElement( 'script' );
 	for ( const { name, value } of Array.from( script.attributes ) ) {
 		copy.setAttribute( name, value );
@@ -470,9 +481,20 @@ export function rememberPageScripts( { before, after }: ScreenScripts ) {
  * @param screen   The screen, which the page shows by now.
  * @param isActual Tells whether the page still shows it.
  */
-export async function runScripts(
+export function runScripts( screen: ScriptScreen, isActual: () => boolean ) {
+	const palette = window.wpCommandPalette;
+	const running = runScreenScripts( screen, isActual, palette?.loading );
+	if ( palette ) {
+		// Both can have the same script, and it must only run once.
+		palette.screenScripts = running;
+	}
+	return running;
+}
+
+async function runScreenScripts(
 	screen: ScriptScreen,
-	isActual: () => boolean
+	isActual: () => boolean,
+	previous?: Promise< void >
 ) {
 	// An error later, such as after a click, has another reason.
 	window.addEventListener( 'error', onScriptError );
@@ -486,7 +508,7 @@ export async function runScripts(
 async function runInOrder( screen: ScriptScreen, isActual: () => boolean ) {
 	const { scripts } = screen;
 	// The router changes the URL right after it shows the screen.
-	await undefined;
+	await previous;
 	// For `common.js`, which all screens have.
 	( window as any ).jQuery?.( document ).trigger( 'wp-admin-app-screen' );
 
