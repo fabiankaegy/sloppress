@@ -62,6 +62,7 @@ export default function RecordForm< Item >( {
 
 	const submit = useEvent( () => onSubmit?.() );
 	const hasSubmit = !! onSubmit;
+	const isSentByScripts = !! attributes?.action;
 	useEffect( () => {
 		if ( ! hasSubmit ) {
 			return;
@@ -94,6 +95,9 @@ export default function RecordForm< Item >( {
 			aria-label={ label }
 			className="dataforms-record"
 			onSubmit={ ( event ) => {
+				if ( isSentByScripts ) {
+					return;
+				}
 				event.preventDefault();
 				// A dialog in a control is inside of the form for React.
 				if ( event.target === event.currentTarget ) {
@@ -125,7 +129,9 @@ export default function RecordForm< Item >( {
 				) }
 			</div>
 			{ /* Without a submit button, the Enter key does nothing. */ }
-			{ hasSubmit && <button type="submit" hidden /> }
+			{ hasSubmit && ! isSentByScripts && (
+				<button type="submit" hidden />
+			) }
 		</form>
 	);
 }

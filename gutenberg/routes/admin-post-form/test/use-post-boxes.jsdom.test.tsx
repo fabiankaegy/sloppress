@@ -1,7 +1,9 @@
 import { act, render, screen } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useRef } from '@wordpress/element';
 import { usePostBoxes } from '../use-post-boxes';
+
+const showMessage = vi.hoisted( () => vi.fn() );
 
 // The whole app needs the code of React for server components, which only its build has.
 vi.mock(
@@ -12,6 +14,7 @@ vi.mock(
 			ServerHtml: ( { html }: { html: string } ) => (
 				<div dangerouslySetInnerHTML={ { __html: html } } />
 			),
+			showMessage,
 		} ) as any
 );
 
@@ -20,105 +23,270 @@ type Boxes = NonNullable< ReturnType< typeof usePostBoxes > >;
 const BOXES = {
 	hidden: '<input type="hidden" name="post_ID" value="7">',
 	top: '',
+	content: '',
+	pluginFields: [] as string[],
 	main: '<input name="lender" aria-label="Lender" value="City Museum">',
 	side: '<input type="checkbox" name="is_on_display" aria-label="On display">',
 	url: 'http://localhost/wp-admin/post.php?post=7&meta-box-loader=1',
 };
 
-/** Renders the boxes in a form with a field, and returns what the hook returns. */
-function setUpBoxes( isReadOnly = false ) {
+const ITEM = {
+	title: 'The Blue Room',
+	slug: 'blue-room',
+	author: 3,
+	comment_status: 'open',
+	sticky: false,
+};
+
+/**
+ * Renders the boxes in a form with a field, and returns what the hook returns.
+ *
+ * @param options
+ * @param options.isReadOnly Whether someone else is editing the post.
+ * @param boxes              What is different from the boxes of a post without content.
+ */
+function setUpBoxes(
+	options: { isReadOnly?: boolean } = {},
+	boxes: Partial< typeof BOXES > = {}
+) {
 	const result: { current: Boxes | null } = { current: null };
+	const onSubmit = vi.fn();
+	const onInvalid = vi.fn();
 	function Form() {
-		const ref = useRef< HTMLFormElement >( null );
-		result.current = usePostBoxes( BOXES, ref, isReadOnly );
+		const formRef = useRef< HTMLFormElement >( null );
+		result.current = usePostBoxes(
+			{ ...BOXES, ...boxes },
+			{
+				formRef,
+				item: ITEM,
+				isReadOnly: false,
+				isSaving: false,
+				onSubmit,
+				onInvalid,
+				...options,
+			}
+		);
 		const { attributes, header, children, aside } =
 			result.current!.formProps;
 		return (
-			<form { ...attributes } ref={ ref }>
+			<form { ...attributes } ref={ formRef }>
 				<input aria-label="Title" />
 				{ header }
 				{ children }
 				{ aside }
+				<button type="submit" id="publish">
+					Publish
+				</button>
 			</form>
 		);
 	}
-	render( <Form /> );
-	return result as { current: Boxes };
+	const view = render( <Form /> );
+	return { result: result as { current: Boxes }, onSubmit, onInvalid, view };
 }
 
-/** Answers the next requests, and returns what they sent. */
-function mockServer( ...responses: Partial< Response >[] ) {
+/**
+ * Answers the next request, and returns what it sent.
+ *
+ * @param text The answer.
+ */
+function mockServer( text: string ) {
 	const bodies: FormData[] = [];
 	vi.stubGlobal(
 		'fetch',
 		vi.fn( async ( _url: string, { body }: { body: FormData } ) => {
 			bodies.push( body );
-			return responses.shift();
+			return { text: async () => text };
 		} )
 	);
 	return bodies;
 }
 
-/** The answer of `post.php`, which leads to the screen of the post. */
-const SAVED = { type: 'opaqueredirect', ok: false } as const;
+beforeEach( () => {
+	// `jsdom` cannot open another page.
+	vi.spyOn( console, 'error' ).mockImplementation( () => {} );
+} );
 
 afterEach( () => {
 	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
+	window.sessionStorage.clear();
+	showMessage.mockClear();
 } );
 
 it( 'saves what was in the boxes when it was read', async () => {
-	const bodies = mockServer( SAVED );
-	const boxes = setUpBoxes();
+	const bodies = mockServer(
+		'Notice: of a plugin {"savedUrl":"http:\\/\\/localhost\\/#saved"}'
+	);
+	const { result, view } = setUpBoxes();
 	const lender = screen.getByLabelText< HTMLInputElement >( 'Lender' );
 	lender.value = 'City Museum Oslo';
-	const { save } = boxes.current.read( {
-		author: 3,
-		comment_status: 'open',
-		sticky: false,
-	} );
+	const { save } = result.current.read( {} );
 	lender.value = 'Changed later';
-	await act( save );
+	await act( () => save( { content: 'Post updated.' }, true ) );
 
 	// A checkbox that is off is not sent, like in every form.
 	expect( Object.fromEntries( bodies[ 0 ] ) ).toEqual( {
 		post_ID: '7',
+		post_title: 'The Blue Room',
+		post_name: 'blue-room',
 		lender: 'City Museum Oslo',
 		post_author: '3',
 		comment_status: 'open',
 	} );
+	expect( result.current.isLeaving() ).toBe( true );
+
+	// The page shows the message after it has loaded again.
+	expect( showMessage ).not.toHaveBeenCalled();
+	view.unmount();
+	setUpBoxes();
+	expect( showMessage ).toHaveBeenCalledWith( { content: 'Post updated.' } );
+} );
+
+it( 'leaves the fields that a plugin has in its box to the plugin', async () => {
+	const bodies = mockServer( '{"savedUrl":"#"}' );
+	const { result } = setUpBoxes( {}, { pluginFields: [ 'comment_status' ] } );
+	const { save } = result.current.read( {} );
+	await act( () => save( { content: '' }, true ) );
+	expect( bodies[ 0 ].has( 'comment_status' ) ).toBe( false );
+	expect( bodies[ 0 ].get( 'post_author' ) ).toBe( '3' );
+} );
+
+it( 'only sends the content when it is different', async () => {
+	const bodies = mockServer( '{"savedUrl":"#"}' );
+	const { result } = setUpBoxes(
+		{},
+		{ content: 'The editor', main: '<textarea name="content"></textarea>' }
+	);
+	for ( const changes of [ {}, { content: 'New' } ] ) {
+		const { save } = result.current.read( changes );
+		await act( () => save( { content: '' }, true ) );
+	}
+	expect( bodies.map( ( body ) => body.get( 'content' ) ) ).toEqual( [
+		null,
+		'New',
+	] );
+} );
+
+it( 'only has content when someone changed it', () => {
+	const { result } = setUpBoxes(
+		{},
+		{
+			content: 'The editor',
+			main: '<textarea id="content" aria-label="Content">Text</textarea>',
+		}
+	);
+	const editor = {
+		startContent:
+			'<p><span class="mce_SELRES_start" data-mce-type="bookmark"></span>Text</p>',
+		getContent: () => '<p>Text</p>',
+		isHidden: () => false,
+		save: () => {
+			textarea.value = 'Cleaned up';
+		},
+	};
+	const textarea = screen.getByLabelText< HTMLTextAreaElement >( 'Content' );
+	expect( result.current.getContent() ).toBe( undefined );
+
+	vi.stubGlobal( 'tinyMCE', { get: () => editor } );
+	// Another script has saved the editor.
+	editor.save();
+	expect( result.current.getContent() ).toBe( undefined );
+
+	editor.getContent = () => '<p>Changed</p>';
+	expect( result.current.getContent() ).toBe( 'Cleaned up' );
+
+	editor.isHidden = () => true;
+	textarea.value = 'Code';
+	expect( result.current.getContent() ).toBe( 'Code' );
+} );
+
+it( 'does not send a status that a script adds', () => {
+	const { result } = setUpBoxes();
+	const bodies = mockServer( '{"savedUrl":"#"}' );
+	const publish = document.createElement( 'input' );
+	publish.name = 'publish';
+	publish.value = '1';
+	screen.getByLabelText< HTMLInputElement >( 'Lender' ).after( publish );
+	const { save } = result.current.read( {} );
+	return act( () => save( { content: '' }, true ) ).then( () =>
+		expect( bodies[ 0 ].has( 'publish' ) ).toBe( false )
+	);
+} );
+
+it( 'is a save of the classic screen when the fields made no revision', async () => {
+	mockServer( '{"savedUrl":"#"}' );
+	const { result } = setUpBoxes();
+	const { save } = result.current.read( {} );
+	await act( () => save( { content: '' }, true ) );
+	await act( () => save( { content: '' }, false ) );
+	expect(
+		vi.mocked( window.fetch ).mock.calls.map( ( [ url ] ) => url )
+	).toEqual( [
+		'http://localhost/wp-admin/post.php?post=7&meta-box-loader=1',
+		'http://localhost/wp-admin/post.php?post=7',
+	] );
 } );
 
 it( 'says why the boxes were refused, and keeps them unsaved', async () => {
-	mockServer( {
-		type: 'basic',
-		ok: false,
-		status: 500,
-		text: async () =>
-			'<body><div class="wp-die-message">Nobody lends this.</div></body>',
-	} );
-	const boxes = setUpBoxes();
-	const { save } = boxes.current.read( {} );
-	await expect( save() ).rejects.toThrow(
+	mockServer(
+		'<body><div class="wp-die-message">Nobody lends this.</div></body>'
+	);
+	const { result } = setUpBoxes();
+	const { save } = result.current.read( {} );
+	await expect( save( { content: '' }, true ) ).rejects.toThrow(
 		'The fields are saved, but not the boxes below them. Nobody lends this.'
 	);
-	expect( boxes.current.hasChanges() ).toBe( true );
+	expect( result.current.hasChanges() ).toBe( true );
+	expect( result.current.isLeaving() ).toBe( false );
+} );
+
+it( 'lets a plugin stop a save, and go on with it later', () => {
+	const { onSubmit } = setUpBoxes();
+	const button = screen.getByRole( 'button', { name: 'Publish' } );
+	const form = document.forms.namedItem( 'post' )!;
+	// Like jQuery, for all forms of the page.
+	const stop = vi.fn( ( event: Event ) => event.preventDefault() );
+	document.addEventListener( 'submit', stop, { once: true } );
+
+	act( () => button.click() );
+	expect( stop ).toHaveBeenCalledTimes( 1 );
+	expect( onSubmit ).not.toHaveBeenCalled();
+
+	act( () => button.click() );
+	expect( onSubmit ).toHaveBeenLastCalledWith( button );
+
+	// This is how jQuery sends a form after its own event.
+	act( () => form.submit() );
+	expect( onSubmit ).toHaveBeenCalledTimes( 2 );
+} );
+
+it( 'says that Advanced Custom Fields found a problem', () => {
+	const callbacks: Record< string, () => void > = {};
+	vi.stubGlobal( 'acf', {
+		addAction: ( name: string, callback: () => void ) => {
+			callbacks[ name ] = callback;
+		},
+	} );
+	const { onInvalid } = setUpBoxes();
+	callbacks.validation_failure();
+	expect( onInvalid ).toHaveBeenCalledTimes( 1 );
 } );
 
 it( 'knows whether someone changed a box', () => {
-	const boxes = setUpBoxes();
+	const { result } = setUpBoxes();
 	const lender = screen.getByLabelText< HTMLInputElement >( 'Lender' );
-	// A script did, or it was a field. Only events of the browser are trusted, so this can not test the others.
+	// A script did. Only events of the browser are trusted, so this can not test the others.
 	lender.dispatchEvent( new window.Event( 'input', { bubbles: true } ) );
-	expect( boxes.current.hasChanges() ).toBe( false );
+	expect( result.current.hasChanges() ).toBe( false );
 
-	boxes.current.read( {} ).keep();
-	expect( boxes.current.hasChanges() ).toBe( true );
-	boxes.current.read( {} );
-	expect( boxes.current.hasChanges() ).toBe( false );
+	result.current.read( {} ).keep();
+	expect( result.current.hasChanges() ).toBe( true );
+	result.current.read( {} );
+	expect( result.current.hasChanges() ).toBe( false );
 } );
 
 it( 'closes the boxes while someone else edits the post', () => {
-	setUpBoxes( true );
+	setUpBoxes( { isReadOnly: true } );
 	const isClosed = ( label: string ) =>
 		screen.getByLabelText( label ).matches( '[inert] *' );
 	expect( isClosed( 'Lender' ) ).toBe( true );

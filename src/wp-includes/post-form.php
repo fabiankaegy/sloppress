@@ -262,27 +262,28 @@ function _wp_add_post_form_content( $config, $kind, $name ) {
 		return $config;
 	}
 
-	$children = array_values(
-		array_filter(
-			array( 'title', 'excerpt' ),
-			static function ( $feature ) use ( $name ) {
-				return post_type_supports( $name, $feature );
-			}
-		)
-	);
+	$config['form']['fields'] = _wp_add_content_card( $config['form']['fields'], $name );
+	return $config;
+}
 
-	$config['form']['fields'] = array_values(
-		array_filter(
-			$config['form']['fields'],
-			static function ( $field ) {
-				return 'excerpt' !== ( $field['id'] ?? $field );
-			}
-		)
+/**
+ * Adds a card with the title, the content and the excerpt to a form, before everything else.
+ *
+ * @param array  $form_fields The entries of the form.
+ * @param string $post_type   The post type.
+ * @return array The entries of the form.
+ */
+function _wp_add_content_card( $form_fields, $post_type ) {
+	$features    = array(
+		'title'   => 'title',
+		'editor'  => 'content',
+		'excerpt' => 'excerpt',
 	);
-
+	$children    = array_values( array_filter( $features, static fn( $feature ) => post_type_supports( $post_type, $feature ), ARRAY_FILTER_USE_KEY ) );
+	$form_fields = array_values( array_filter( $form_fields, static fn( $field ) => ! in_array( $field['id'] ?? $field, $features, true ) ) );
 	if ( $children ) {
 		array_unshift(
-			$config['form']['fields'],
+			$form_fields,
 			array(
 				'id'       => 'content',
 				'layout'   => array(
@@ -293,8 +294,7 @@ function _wp_add_post_form_content( $config, $kind, $name ) {
 			)
 		);
 	}
-
-	return $config;
+	return $form_fields;
 }
 
 /**

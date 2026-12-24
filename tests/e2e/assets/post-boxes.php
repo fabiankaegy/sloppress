@@ -53,6 +53,22 @@ $print_loan_box = static function ( $post ) {
 	</div>
 	<button type="button" class="button" id="add-lender">Add lender</button>
 	<script>
+		// Like Advanced Custom Fields: it stops the form, asks the server, and clicks the button again.
+		let isChecked = false;
+		jQuery( document ).on( 'submit', 'form#post', ( event ) => {
+			if ( isChecked || ! jQuery( '#room' ).val() ) {
+				return;
+			}
+			event.preventDefault();
+			const button = event.originalEvent.submitter;
+			setTimeout( () => {
+				isChecked = jQuery( '#room' ).val() < 100;
+				jQuery( '#room-problem' ).toggle( ! isChecked );
+				if ( isChecked ) {
+					jQuery( button ).trigger( 'click' );
+				}
+			}, 50 );
+		} );
 		document.getElementById( 'add-lender' ).addEventListener( 'click', () => {
 			const row = document.createElement( 'p' );
 			row.innerHTML = '<input type="text" class="widefat" name="lenders[]" aria-label="Lender">';
@@ -81,6 +97,7 @@ $print_label_box = static function ( $post ) {
 $print_room_box = static function ( $post ) {
 	printf(
 		'<p><label for="room">Number</label> <input type="number" id="room" name="room" class="small-text" value="%s"></p>
+		<p id="room-problem" style="display: none">There are only 99 rooms.</p>
 		<p><label for="plan">Floor plan</label> <input type="file" id="plan" name="plan"></p>
 		<p id="plan-name">%s</p>',
 		esc_attr( get_post_meta( $post->ID, '_room', true ) ),

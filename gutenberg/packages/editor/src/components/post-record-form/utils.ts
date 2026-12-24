@@ -96,6 +96,10 @@ export function prepareFields(
 					decodeEntities( item.title ?? '' ),
 			};
 		}
+		if ( field.id === 'content' ) {
+			// Its control also shows the content when nobody can change it.
+			return availableField;
+		}
 		if ( field.id === 'excerpt' ) {
 			return {
 				...field,

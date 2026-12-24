@@ -57,11 +57,11 @@ function wp_admin_app_get_quick_edit( $post_type, $nonce, $ids ) {
 	}
 	unset( $field );
 	return array(
-		'ids'      => $ids,
-		'item'     => $item,
-		'fields'   => wp_admin_app_prepare_form_fields( array_values( $fields ), $item ),
-		'modules'  => wp_admin_app_get_form_modules( $post_type, array_keys( $fields ) ),
-		'form'     => array(
+		'ids'     => $ids,
+		'item'    => $item,
+		'fields'  => wp_admin_app_prepare_form_fields( array_values( $fields ), $item ),
+		'modules' => wp_admin_app_get_form_modules( $post_type, array_keys( $fields ) ),
+		'form'    => array(
 			'layout' => array(
 				'type'                   => 'panel',
 				'showPlaceholderIfEmpty' => $is_bulk,
@@ -207,12 +207,13 @@ function wp_admin_app_get_taxonomy_field_id( $taxonomy ) {
  * Returns the layout of quick edit: the one of the post type, without the fields
  * that quick edit does not have, and with those of the classic quick edit.
  *
- * @param string  $post_type The post type.
- * @param array[] $fields    The fields, by ID.
- * @param bool    $is_bulk   Whether the edit is for several posts.
+ * @param string     $post_type   The post type.
+ * @param array[]    $fields      The fields, by ID.
+ * @param bool       $is_bulk     Whether the edit is for several posts.
+ * @param array|null $form_fields Optional. The entries of the form. Default null, for those of the post type.
  * @return array The fields of the form.
  */
-function wp_admin_app_get_quick_edit_layout( $post_type, $fields, $is_bulk ) {
+function wp_admin_app_get_quick_edit_layout( $post_type, $fields, $is_bulk, $form_fields = null ) {
 	if ( $is_bulk ) {
 		$taxonomies = array_map( 'wp_admin_app_get_taxonomy_field_id', get_object_taxonomies( $post_type, 'objects' ) );
 		$shared     = array_merge( array( 'status', 'author', 'comment_status', 'ping_status', 'format', 'template', 'parent' ), $taxonomies );
@@ -253,7 +254,7 @@ function wp_admin_app_get_quick_edit_layout( $post_type, $fields, $is_bulk ) {
 		return $result;
 	};
 
-	$layout = $filter( wp_get_entity_view_config( 'postType', $post_type )['form']['fields'] ?? array() );
+	$layout = $filter( $form_fields ?? wp_get_entity_view_config( 'postType', $post_type )['form']['fields'] ?? array() );
 	$rest   = array_diff_key( $fields, $shown );
 	if ( isset( $rest['title'] ) ) {
 		array_unshift( $layout, wp_admin_app_get_title_layout() );

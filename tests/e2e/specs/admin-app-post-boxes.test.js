@@ -80,6 +80,8 @@ test.describe( 'Meta boxes in the form of a post', () => {
 		await form.room.fill( '12' );
 		await form.room.press( 'Enter' );
 		await expect( form.message ).toHaveText( [ /Draft saved/ ] );
+		// The page has loaded again, with what only the server knows.
+		await expect( page.locator( '#plan-name' ) ).toHaveText( 'plan.txt' );
 		await form.publish.click();
 		await expect( form.message ).toHaveText( [ /published/ ] );
 
@@ -125,6 +127,30 @@ test.describe( 'Meta boxes in the form of a post', () => {
 		await expect( form.title ).toHaveValue( 'On loan' );
 		await expect( form.lender ).toHaveValue( 'Harbour Museum' );
 		expect( dialogs ).toHaveLength( 1 );
+	} );
+
+	test( 'are checked by the script of a plugin before every save', async ( {
+		page,
+	} ) => {
+		await page.goto( NEW_EXHIBIT );
+		const form = getForm( page );
+		const problem = page.getByText( 'There are only 99 rooms.' );
+		await form.title.fill( 'Checked' );
+		await form.room.fill( '100' );
+		await form.publish.click();
+		await expect( problem ).toBeVisible();
+		await expect( page ).toHaveURL( /post-new\.php/ );
+
+		await form.room.fill( '7' );
+		await form.publish.click();
+		await expect( form.message ).toHaveText( [ /published/ ] );
+		await expect( form.room ).toHaveValue( '7' );
+
+		await form.room.fill( '101' );
+		await form.save.click();
+		await expect( problem ).toBeVisible();
+		await page.reload();
+		await expect( form.room ).toHaveValue( '7' );
 	} );
 
 	test( 'can be moved and hidden, also when they are tall', async ( {

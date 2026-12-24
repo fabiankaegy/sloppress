@@ -158,7 +158,9 @@ class Tests_Admin_WpAdminAppPostBoxes extends WP_UnitTestCase {
 	public function test_user_can_get_a_hidden_box_back() {
 		$this->add_box( 'loan', 'Lender' );
 		update_user_meta( get_current_user_id(), 'metaboxhidden_box_book', array( 'loan' ) );
-		$this->assertStringContainsString( 'Lender', $this->get_boxes()['main'] );
+		$boxes = $this->get_boxes();
+		$this->assertStringContainsString( 'Lender', $boxes['main'] );
+		$this->assertStringContainsString( '<div id="submitdiv" hidden="">', $boxes['side'], 'It is not a box, because the browser would store that it is hidden.' );
 	}
 
 	/**

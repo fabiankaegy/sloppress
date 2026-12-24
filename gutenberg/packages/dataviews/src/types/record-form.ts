@@ -50,10 +50,12 @@ export type RecordFormProps< Item > = DataFormProps< Item > & {
 	children?: ReactNode;
 
 	/**
-	 * Attributes of the form element, for scripts that look for it.
+	 * Attributes of the form element, for scripts that look for it. With an
+	 * `action`, the form does not handle its `submit` event, so that scripts can
+	 * stop it. `onSubmit` is only for the save shortcut then.
 	 */
 	attributes?: Pick<
 		FormHTMLAttributes< HTMLFormElement >,
-		'id' | 'name' | 'method' | 'action' | 'encType'
+		'id' | 'name' | 'method' | 'action' | 'encType' | 'inert'
 	>;
 };
