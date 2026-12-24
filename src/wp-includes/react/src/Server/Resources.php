@@ -7,6 +7,8 @@ namespace WordPress\React\Server;
 use WordPress\React\Hints;
 use WordPress\React\JS\{Json, Nil, Rt};
 
+use function count, implode, in_array, is_array, is_string, preg_match, strtr;
+
 /** What goes into the `<head>`, wherever components render it: styles, scripts, metadata and preloads. */
 final class Resources implements Hints {
 	/** Marks something that is in the HTML already, so that it is not added again. */

@@ -6,6 +6,8 @@ namespace WordPress\React\JS;
 
 use WordPress\React\JS\Intl\NumberFormatProto;
 
+use function is_float, is_int, sprintf;
+
 /** `BigInt` */
 final class BigIntProto extends Builtin {
 	public const LENGTH         = 1;

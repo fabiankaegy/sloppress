@@ -6,6 +6,8 @@ namespace WordPress\React\JS;
 
 use WordPress\React\JS\Intl\{CollatorProto, Service};
 
+use function array_key_exists, array_slice, count, explode, implode, in_array, is_int, is_nan, is_string, max, min, ord, preg_replace, str_contains, str_ends_with, str_replace, str_starts_with, strlen, strpos, substr;
+
 /** `String` */
 final class StringProto extends Builtin {
 	public const LENGTH         = 1;
@@ -198,6 +200,9 @@ final class StringProto extends Builtin {
 	}
 
 	public static function charCodeAt( mixed $self, mixed $index = null ): int|float {
+		if ( is_string( $self ) && is_int( $index ) && $index >= 0 && mb_check_encoding( $self, 'ASCII' ) ) {
+			return isset( $self[ $index ] ) ? ord( $self[ $index ] ) : NAN;
+		}
 		return Str::unitAt( self::self( $self ), Rt::int( $index ) ) ?? NAN;
 	}
 

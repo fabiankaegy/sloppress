@@ -6,6 +6,8 @@ namespace WordPress\React;
 
 use WordPress\React\JS\{Obj, Nil, Realm, Rt, Sym};
 
+use function array_key_exists, in_array;
+
 /**
  * A React element.
  *

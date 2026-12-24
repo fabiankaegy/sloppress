@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function max, min;
+
 /**
  * Runs promise callbacks, timers and transfers.
  *

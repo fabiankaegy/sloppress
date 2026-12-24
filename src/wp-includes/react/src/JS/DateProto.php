@@ -6,6 +6,8 @@ namespace WordPress\React\JS;
 
 use WordPress\React\JS\Intl\DateTimeFormatProto;
 
+use function array_slice, count, in_array, is_float, is_string, preg_match, substr;
+
 /** `Date` and `Date.prototype` */
 final class DateProto extends Builtin {
 	public const LENGTH         = 7;

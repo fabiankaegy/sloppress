@@ -4,10 +4,18 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function in_array, is_int;
+
 /** An object with methods that are static methods of a PHP class. Creates them when they are used. */
 final class Native extends Exotic {
-	/** @var array<string, string> The names of methods by the key of a symbol. */
-	private array $symbols = array();
+	/**
+	 * What it does not have in `$props` yet, by key: the number of arguments of a method, the name of the
+	 * method that a symbol stands for, or the class of the constructor. Without the key in here, it is
+	 * like every other object.
+	 *
+	 * @var array<string, int|string>
+	 */
+	public private(set) array $pending;
 
 	/**
 	 * @param class-string          $class_name  Its methods get `this` and then the arguments.
@@ -20,12 +28,16 @@ final class Native extends Exotic {
 	 * @param list<string>          $setters     The getters that also have a setter.
 	 * @param bool                  $is_web      Whether code can list the members.
 	 */
-	public function __construct( private readonly string $class_name, private array $methods, array $props = array(), ?Obj $proto = null, private ?string $constructor = null, array $getters = array(), array $symbols = array(), ?string $tag = null, array $constants = array(), private readonly bool $is_module = false, array $setters = array(), private readonly bool $is_web = false ) {
+	public function __construct( private readonly string $class_name, array $methods, array $props = array(), ?Obj $proto = null, ?string $constructor = null, array $getters = array(), array $symbols = array(), ?string $tag = null, array $constants = array(), private readonly bool $is_module = false, array $setters = array(), private readonly bool $is_web = false ) {
 		$this->props      = $props;
 		$this->attributes = $is_module ? array() : array_fill_keys( array_keys( $props ), self::NOT_ENUMERABLE );
 		$this->proto      = $proto;
+		$this->pending    = $methods;
 		foreach ( $symbols as $symbol => $method ) {
-			$this->symbols[ Sym::wellKnown( $symbol )->key ] = $method;
+			$this->pending[ Sym::wellKnown( $symbol )->key ] = $method;
+		}
+		if ( $constructor ) {
+			$this->pending['constructor'] = $constructor;
 		}
 		// These exist from the start, because a write has to find them.
 		foreach ( $getters as $name ) {
@@ -45,18 +57,16 @@ final class Native extends Exotic {
 	}
 
 	private function materialize( int|string $key ): void {
-		if ( isset( $this->methods[ $key ] ) ) {
-			$value = new Func( ( $this->class_name )::$key( ... ), $key, $this->methods[ $key ], is_arrow: true );
-			unset( $this->methods[ $key ] );
-		} elseif ( isset( $this->symbols[ $key ] ) ) {
-			$value = $this->get( $this->symbols[ $key ] );
-			unset( $this->symbols[ $key ] );
-		} elseif ( 'constructor' === $key && $this->constructor ) {
-			$value             = Realm::intrinsic( $this->constructor );
-			$this->constructor = null;
-		} else {
+		$pending = $this->pending[ $key ] ?? null;
+		if ( null === $pending ) {
 			return;
 		}
+		$value = match ( true ) {
+			is_int( $pending ) => new Func( ( $this->class_name )::$key( ... ), $key, $pending, is_arrow: true ),
+			'constructor' === $key => Realm::intrinsic( $pending ),
+			default => $this->get( $pending ),
+		};
+		unset( $this->pending[ $key ] );
 		$this->props[ $key ] = $value;
 		if ( ! $this->is_module && ( ! $this->is_web || 'constructor' === $key || "\0" === $key[0] ) ) {
 			$this->attributes[ $key ] = self::NOT_ENUMERABLE;
@@ -64,11 +74,7 @@ final class Native extends Exotic {
 	}
 
 	public function get( int|string $key, mixed $receiver = null ): mixed {
-		$value = $this->props[ $key ] ?? null;
-		if ( $value instanceof Func ) {
-			return $value;
-		}
-		if ( null === $value ) {
+		if ( isset( $this->pending[ $key ] ) ) {
 			$this->materialize( $key );
 		}
 		return parent::get( $key, $receiver );
@@ -100,7 +106,7 @@ final class Native extends Exotic {
 	}
 
 	private function materializeAll(): void {
-		foreach ( array( ...array_keys( $this->methods ), ...array_keys( $this->symbols ), 'constructor' ) as $key ) {
+		foreach ( array_keys( $this->pending ) as $key ) {
 			$this->materialize( $key );
 		}
 	}

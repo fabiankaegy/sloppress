@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Web;
 
 use WordPress\React\JS\{Nil, Obj, Rt};
 
+use function in_array;
+
 /** `MessagePort` */
 final class MessagePortProto extends Type {
 	public const PARENT  = 'EventTarget';

@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function chr, count, implode, min, ord, preg_match, preg_replace, strlen, substr, trim;
+
 /**
  * Strings, which are UTF-16 in JavaScript and UTF-8 here.
  *

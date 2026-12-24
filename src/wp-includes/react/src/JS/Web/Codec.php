@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Web;
 
 use WordPress\React\JS\{BlobProto, File, Obj, Rt, TypedArray};
 
+use function strlen;
+
 /** Compresses or decompresses bytes, for the streams that do that. Its static methods are the module `wordpress:codec`. */
 final class Codec extends Obj {
 	public const METHODS = array(

@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function max, preg_match, str_replace, substr;
+
 /** `Blob` */
 final class BlobProto extends Web\Type {
 	public const METHODS = array(

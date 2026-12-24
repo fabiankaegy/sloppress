@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Web;
 
 use WordPress\React\JS\{Arr, Native, Nil, Obj, Rt, Web};
 
+use function in_array, is_string;
+
 /** `performance` */
 final class Performance {
 	public const METHODS = array(

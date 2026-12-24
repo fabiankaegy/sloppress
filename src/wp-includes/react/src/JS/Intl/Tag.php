@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Intl;
 
 use WordPress\React\JS\Rt;
 
+use function count, explode, implode, in_array, is_array, preg_match, str_contains, strlen, strtr, substr;
+
 /** A language tag, such as `de-AT-u-ca-buddhist`. */
 final class Tag {
 	private const LANGUAGE = '[a-z]{2,3}|[a-z]{5,8}';

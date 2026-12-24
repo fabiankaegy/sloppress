@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Web;
 
 use WordPress\React\JS\{Obj, Realm, Rt};
 
+use function count, implode, preg_match, trim;
+
 /** A `Headers`. */
 final class Headers extends Obj {
 	/** Whether code can change them. */

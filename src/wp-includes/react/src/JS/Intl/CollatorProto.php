@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Intl;
 
 use WordPress\React\JS\{Func, Obj, Realm, Rt};
 
+use function in_array, str_starts_with;
+
 /** `Intl.Collator` */
 final class CollatorProto extends Service {
 	public const TAG         = 'Intl.Collator';

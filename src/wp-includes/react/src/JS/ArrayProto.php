@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function array_key_exists, array_slice, count, implode, is_float, is_int, is_string, max, min;
+
 /**
  * `Array`
  *

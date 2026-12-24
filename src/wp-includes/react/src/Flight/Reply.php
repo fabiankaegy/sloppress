@@ -8,6 +8,8 @@ use WordPress\React\JS\{Arr, BigInt, BlobProto, DateObj, File, FormData, Func, M
 use WordPress\React\JS\Web\Streams;
 use WordPress\React\Modules;
 
+use function array_key_exists, count, explode, implode, is_array, is_float, is_int, is_object, is_string, preg_match, str_starts_with, strlen, substr;
+
 /**
  * Reads what the browser sends to call a server function.
  *

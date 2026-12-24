@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Web;
 
 use WordPress\React\JS\{Nil, Obj, Rt};
 
+use function is_array, substr;
+
 /** `URL` */
 final class UrlProto extends Type {
 	public const LENGTH         = 1;

@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Intl;
 
 use WordPress\React\JS\{Arr, Obj, Rt};
 
+use function array_slice, count, explode, in_array, is_int, is_string, max, preg_match, sprintf, substr;
+
 /** `Intl.DurationFormat` */
 final class DurationFormatProto extends Service {
 	public const TAG     = 'Intl.DurationFormat';

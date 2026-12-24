@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function strlen;
+
 /** `TextEncoder` */
 final class TextEncoderProto extends Web\Type {
 	public const METHODS = array(

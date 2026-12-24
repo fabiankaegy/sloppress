@@ -12,6 +12,8 @@ use WordPress\React\Flight\ClientReference;
 use WordPress\React\JS\{Interop, Promise, Sym};
 use WordPress\React\JS\Web\Fetch;
 
+use function count;
+
 /**
  * Creates an element.
  *

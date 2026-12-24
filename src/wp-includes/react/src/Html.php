@@ -7,6 +7,8 @@ namespace WordPress\React;
 use WordPress\React\Api\Interactivity;
 use WordPress\React\JS\{Arr, Obj};
 
+use function in_array, preg_match, preg_replace, str_contains, str_starts_with, trim;
+
 /** Reads HTML that did not come from React: what blocks render in PHP, and what they saved in a post. */
 final class Html {
 	/** The tag for a client component in HTML that filters can change. See `Slots`. */

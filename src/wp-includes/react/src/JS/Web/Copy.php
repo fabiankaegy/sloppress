@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Web;
 
 use WordPress\React\JS\{Arr, BigInt, Boxed, Buffer, DataViewObj, DateObj, Err, ErrorProto, File, Func, MapObj, Nil, Obj, Realm, RegExp, Rt, SetObj, Sym, TypedArray};
 
+use function is_object;
+
 /** Copies values, for `structuredClone()` and `postMessage()`. */
 final class Copy {
 	/** @var \SplObjectStorage<Obj, Obj> The copies of objects. */

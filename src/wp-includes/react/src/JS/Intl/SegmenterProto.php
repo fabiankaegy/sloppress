@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Intl;
 
 use WordPress\React\JS\{Func, Gen, Native, Obj, Rt, Str, Sym};
 
+use function preg_replace, strlen, substr;
+
 /** `Intl.Segmenter` */
 final class SegmenterProto extends Service {
 	public const TAG     = 'Intl.Segmenter';

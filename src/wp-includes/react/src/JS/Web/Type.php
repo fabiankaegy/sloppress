@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Web;
 
 use WordPress\React\JS\{Builtin, Nil, Obj, Rt, StringProto};
 
+use function count, implode, in_array;
+
 /** What the classes of the web platform have in common, https://webidl.spec.whatwg.org. */
 abstract class Type extends Builtin {
 	public const IS_WEB = true;

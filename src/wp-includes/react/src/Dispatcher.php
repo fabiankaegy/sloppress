@@ -20,6 +20,8 @@ abstract class Dispatcher {
 
 	abstract public function useId(): string;
 
+	abstract public function useCallback( mixed $callback, mixed $dependencies ): mixed;
+
 	abstract public function useMemo( mixed $create, mixed $dependencies = null ): mixed;
 
 	public function useContext( Context $context ): mixed {

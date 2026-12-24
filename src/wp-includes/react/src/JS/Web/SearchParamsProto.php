@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Web;
 
 use WordPress\React\JS\{Arr, Gen, Nil, Obj, Rt, Str, Sym};
 
+use function array_slice, count, str_starts_with, substr;
+
 /** `URLSearchParams` */
 final class SearchParamsProto extends Type {
 	public const TAG     = 'URLSearchParams';

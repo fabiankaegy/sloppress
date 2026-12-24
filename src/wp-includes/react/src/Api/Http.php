@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\Api;
 
+use function in_array, is_array, is_string, sprintf;
+
 /**
  * Connects `fetch()` to WordPress, so that the filters of its HTTP API also work for components.
  *

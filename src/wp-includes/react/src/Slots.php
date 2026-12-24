@@ -8,6 +8,8 @@ use WordPress\React\Flight\{ClientReference, LocalReference};
 use WordPress\React\JS\{Arr, Func, Nil, Obj, Promise, Rt, Sym};
 use WordPress\React\Server\{FormatContext, Html as Tags, Request, Segment, Task, TreeContext};
 
+use function in_array, is_bool, is_scalar, is_string, preg_match, preg_replace, sprintf, str_contains, str_ends_with, str_replace, strlen, strpos, substr;
+
 /**
  * Writes React nodes as HTML that filters can change, and reads the result.
  *

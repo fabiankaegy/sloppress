@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS\Web;
 
+use function explode, preg_match, preg_replace, trim;
+
 /** A type such as `text/html; charset=utf-8`, https://mimesniff.spec.whatwg.org. */
 final class Mime {
 	private const TOKEN = '[!#$%&\'*+\-.^_`|~\da-zA-Z]+';

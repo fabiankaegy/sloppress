@@ -43,6 +43,9 @@ const NATIVE_MODULES = {
 	},
 };
 
+/** Hooks that never call their function on the server, and the position of the function. */
+const EFFECTS = { __proto__: null, useEffect: 0, useImperativeHandle: 1, useInsertionEffect: 0, useLayoutEffect: 0 };
+
 const STRING_METHODS = new Set( 'charAt concat join padEnd padStart repeat replace replaceAll slice substr substring toFixed toLowerCase toString toUpperCase trim trimEnd trimStart'.split( ' ' ) );
 STRING_METHODS.delete( 'concat' );
 STRING_METHODS.delete( 'slice' );
@@ -108,6 +111,21 @@ const number = ( value ) => {
 	return /[.e]/.test( text ) ? text : text + '.0';
 };
 
+const propertyKey = ( { key } ) => quote( String( key.name ?? key.value ) );
+
+/** Returns whether it makes no difference when code runs that has this default value. */
+const isConstant = ( node ) =>
+	( node.type === 'Literal' && ! node.regex ) ||
+	( node.type === 'UnaryExpression' && isConstant( node.argument ) ) ||
+	( node.type === 'Identifier' && ( node.binding ? node.binding.isModule && ! node.binding.reassigned && node.binding.kind !== 'import' : node.name === 'undefined' ) ) ||
+	( node.type === 'ArrayExpression' && ! node.elements.length ) ||
+	( node.type === 'ObjectExpression' && ! node.properties.length ) ||
+	( isFunction( node ) && ! node.id );
+
+/** Returns whether a part of an object pattern only assigns a property to a variable. */
+const isPlain = ( { type, computed, value } ) =>
+	type === 'Property' && ! computed && ( value.type === 'AssignmentPattern' ? value.left.type === 'Identifier' && !! value.left.binding && isConstant( value.right ) : value.type === 'Identifier' && !! value.binding );
+
 const indent = ( code ) => code.replace( /^(?=.)/gm, '\t' );
 
 class Compiler {
@@ -134,6 +152,7 @@ class Compiler {
 		this.privateId = 0;
 		this.templates = 0;
 		this.typing = new Set();
+		this.assumptions = 0; // How many variables have a type that only one of their values is known to have.
 	}
 
 	fail( node, message ) {
@@ -208,6 +227,7 @@ return ${ className }::init();
 			value: outside( value ),
 			method: outside( this.method( binding ) ),
 			type: binding.reassigned || binding.kind === 'class' ? 'unknown' : this.bindingType( binding ),
+			returns: this.returnType( binding ),
 			isLive: binding.reassigned,
 		};
 		return `${ quote( name ) } => ${ this.exported[ name ].isLive ? `new Accessor( new Func( static fn () => ${ value }, is_arrow: true ) )` : value }`;
@@ -368,7 +388,7 @@ return ${ className }::init();
 				if ( callee.type === 'Identifier' && ! callee.binding ) {
 					return { String: 'string', Number: 'number', Boolean: 'boolean', parseInt: 'number', parseFloat: 'number', encodeURIComponent: 'string' }[ callee.name ] ?? 'unknown';
 				}
-				return 'unknown';
+				return callee.type === 'Identifier' ? this.returnType( callee.binding ) : 'unknown';
 			}
 			case 'Identifier': {
 				const { binding } = node;
@@ -394,7 +414,7 @@ return ${ className }::init();
 		}
 		if ( ! [ 'const', 'let', 'var', 'function' ].includes( binding.kind ) || this.typing.has( binding ) || ! binding.writes.length ) {
 			// Something that depends on itself keeps the type that the other values have.
-			return this.typing.has( binding ) ? binding.assumed : 'unknown';
+			return ( this.typing.has( binding ) && binding.assumed ) || 'unknown';
 		}
 		// Hoisted code can see `undefined` before the first assignment.
 		if ( binding.writes.some( ( value ) => ! value ) || ( binding.kind !== 'const' && binding.captors.length ) || binding.kind === 'var' ) {
@@ -402,12 +422,32 @@ return ${ className }::init();
 		}
 		this.typing.add( binding );
 		binding.assumed = this.typing.size > 40 ? 'unknown' : this.type( binding.writes[ 0 ] );
+		this.assumptions += binding.writes.length > 1 ? 1 : 0;
 		const type = binding.writes.map( ( value ) => this.type( value ) ).reduce( ( a, b ) => this.merge( a, b ) );
+		this.assumptions -= binding.writes.length > 1 ? 1 : 0;
 		this.typing.delete( binding );
 		if ( this.typing.size === 0 ) {
 			binding.type = type;
 		}
 		return type;
+	}
+
+	/** Returns the type of what a function returns. */
+	returnType( binding ) {
+		if ( ! this.directMethod( binding ) ) {
+			return this.linked( binding )?.returns ?? 'unknown';
+		}
+		if ( binding.returns || this.assumptions ) {
+			return binding.returns ?? 'unknown'; // An assumption can turn out to be wrong.
+		}
+		const node = binding.kind === 'function' ? binding.node : binding.init;
+		const { body } = node;
+		if ( body.type === 'BlockStatement' && ! [ 'ReturnStatement', 'ThrowStatement' ].includes( body.body.at( -1 )?.type ) ) {
+			return ( binding.returns = 'unknown' );
+		}
+		binding.returns = 'unknown'; // For a function that calls itself.
+		const values = body.type === 'BlockStatement' ? node.func.returns : [ body ];
+		return ( binding.returns = values.length ? values.map( ( value ) => ( value ? this.type( value ) : 'undefined' ) ).reduce( this.merge ) : 'unknown' );
 	}
 
 	// Functions.
@@ -515,7 +555,7 @@ return ${ className }::init();
 			if ( special ) {
 				return `Rt::${ special }( ${ closure }, ${ options.join( ', ' ) } )`;
 			}
-			return `new Func( ${ closure }, ${ options.join( ', ' ) }${ arrow ? ', is_arrow: true' : '' } )`;
+			return `new Func( ${ closure }, ${ options.join( ', ' ) }${ arrow ? ', true' : '' } )`;
 		};
 		if ( node.method ) {
 			// It is also a static method.
@@ -673,13 +713,18 @@ return ${ className }::init();
 				const source = this.temp();
 				const keys = [];
 				const hasRest = pattern.properties.at( -1 )?.type === 'RestElement';
+				const named = hasRest ? pattern.properties.slice( 0, -1 ) : pattern.properties;
+				if ( named.length > 1 && named.every( isPlain ) ) {
+					const rest = () => this.bind( pattern.properties.at( -1 ).argument, `Rt::rest( ${ source }, array( ${ named.map( propertyKey ).join( ', ' ) } ) )` );
+					return hasRest ? [ `${ source } = Rt::pattern( ${ value } )`, ...this.pick( named, source ), ...rest() ] : this.pick( named, value );
+				}
 				return [
 					`${ source } = Rt::pattern( ${ value } )`,
 					...pattern.properties.flatMap( ( property ) => {
 						if ( property.type === 'RestElement' ) {
 							return this.bind( property.argument, `Rt::rest( ${ source }, array( ${ keys.join( ', ' ) } ) )` );
 						}
-						let key = property.computed ? this.expression( property.key ) : quote( String( property.key.name ?? property.key.value ) );
+						let key = property.computed ? this.expression( property.key ) : propertyKey( property );
 						const before = [];
 						if ( property.computed && hasRest ) {
 							const variable = this.temp();
@@ -708,6 +753,15 @@ return ${ className }::init();
 			}
 		}
 		this.fail( pattern, `Cannot assign to ${ pattern.type }` );
+	}
+
+	/** Reads several properties at once, for a pattern where the order of the parts makes no difference. */
+	pick( properties, value ) {
+		const targets = properties.map( ( property ) => property.value.left ?? property.value );
+		return [
+			`[ ${ targets.map( ( { binding } ) => this.variable( binding ) ).join( ', ' ) } ] = Rt::pick( ${ value }, array( ${ properties.map( propertyKey ).join( ', ' ) } ) )`,
+			...properties.flatMap( ( property, index ) => ( property.value.right ? `${ this.variable( targets[ index ].binding ) } ??= ${ this.named( property.value.right, targets[ index ].name ) }` : [] ) ),
+		];
 	}
 
 	bindStatement( pattern, value ) {
@@ -984,7 +1038,17 @@ return ${ className }::init();
 
 	equals( left, leftType, right, rightType ) {
 		const exact = [ 'string', 'boolean', 'undefined', 'null', 'function', 'object' ];
-		return exact.includes( leftType ) || exact.includes( rightType ) ? `( ${ left } ) === ( ${ right } )` : `Rt::same( ${ left }, ${ right } )`;
+		if ( exact.includes( leftType ) || exact.includes( rightType ) ) {
+			return `( ${ left } ) === ( ${ right } )`;
+		}
+		return /^\d+$/.test( right ) && /^\$\w+$/.test( left ) ? `( ${ right } === ${ left } || ${ right }.0 === ${ left } )` : `Rt::same( ${ left }, ${ right } )`;
+	}
+
+	/** Compiles `typeof value === 'function'` and others that do not need the name of the type. */
+	typeTest( left, right ) {
+		const isKnown = left.type === 'UnaryExpression' && left.operator === 'typeof' && right.type === 'Literal' && ( left.argument.type !== 'Identifier' || left.argument.binding );
+		const test = isKnown && { __proto__: null, boolean: '\\is_bool', function: 'Rt::callable', string: '\\is_string', undefined: 'null ===' }[ right.value ];
+		return test ? ( test.endsWith( '=' ) ? `( ${ test } ( ${ this.expression( left.argument ) } ) )` : `${ test }( ${ this.expression( left.argument ) } )` ) : null;
 	}
 
 	string( node ) {
@@ -1044,7 +1108,9 @@ return ${ className }::init();
 		if ( jsx && this.jsxModules.includes( jsx.source ) && /^jsx/.test( jsx.imported ) ) {
 			return this.element( node );
 		}
-		const args = this.args( node.arguments );
+		const effect = this.effect( callee );
+		const list = node.arguments.map( ( item, index ) => ( index === effect && isFunction( item ) ? { type: 'Literal', value: null } : item ) );
+		const args = this.args( list );
 		const native = this.nativeFunction( callee );
 		if ( native ) {
 			return `${ native }( ${ [ 'null', ...args ].join( ', ' ) } )`;
@@ -1076,7 +1142,7 @@ return ${ className }::init();
 				const self = this.temp();
 				return `Rt::call( Rt::getPrivate( ${ self } = ${ object }, ${ this.key( callee ) } ), ${ [ self, ...args ].join( ', ' ) } )`;
 			}
-			return `Rt::invoke( ${ [ object, this.key( callee ), ...args ].join( ', ' ) } )`;
+			return this.invoke( object, this.key( callee ), args );
 		}
 
 		if ( callee.type === 'Identifier' ) {
@@ -1102,7 +1168,42 @@ return ${ className }::init();
 			const self = this.temp();
 			return `Rt::call( ${ [ `[ ${ self } = null, ${ this.chain( callee.expression, ( code ) => code, self ) } ][1]`, self, ...args ].join( ', ' ) } )`;
 		}
-		return `Rt::call( ${ [ this.expression( callee ), 'null', ...args ].join( ', ' ) } )`;
+		return this.callValue( this.expression( callee ), 'null', args );
+	}
+
+	/** Calls a function. Without `Rt::call()` for the usual case, because PHP would create an array of the arguments. */
+	callValue( value, self, args ) {
+		return /^(\$|self::\$)\w+$/.test( value ) ? `( ${ value } instanceof Func ? ${ value }->call : Rt::callee( ${ value } ) )( ${ [ self, ...args ].join( ', ' ) } )` : `Rt::call( ${ [ value, self, ...args ].join( ', ' ) } )`;
+	}
+
+	/** Calls a method, in the same way. */
+	invoke( object, key, args ) {
+		return /^(\$|self::\$)\w+$/.test( object ) ? `Rt::methodOf( ${ object }, ${ key } )( ${ [ object, ...args ].join( ', ' ) } )` : `Rt::invoke( ${ [ object, key, ...args ].join( ', ' ) } )`;
+	}
+
+	/** Returns the position of the function that a hook does not call on the server, or -1. */
+	effect( callee, depth = 0 ) {
+		const native = this.nativeFunction( callee );
+		if ( native ) {
+			return EFFECTS[ native.split( '::' )[ 1 ] ] ?? -1;
+		}
+		switch ( callee.type ) {
+			case 'MemberExpression': {
+				// Libraries copy the exports of React to use hooks that older versions do not have.
+				const { init } = callee.object.binding ?? {};
+				const original = init?.type === 'ObjectExpression' && init.properties.length === 1 ? init.properties[ 0 ].argument : null;
+				return original ? this.effect( { ...callee, object: original }, depth ) : -1;
+			}
+			case 'ConditionalExpression':
+				return this.effect( callee.consequent, depth ) === 0 && this.effect( callee.alternate, depth ) === 0 ? 0 : -1;
+			case 'LogicalExpression':
+				return callee.operator === '??' ? this.effect( callee.left, depth ) : -1;
+			case 'ArrowFunctionExpression':
+				return callee.body.type === 'BlockStatement' && ! callee.body.body.length && callee.params.every( ( { type } ) => type === 'Identifier' ) ? 0 : -1;
+			case 'Identifier':
+				return callee.binding?.init && depth < 5 ? this.effect( callee.binding.init, depth + 1 ) : -1;
+		}
+		return -1;
 	}
 
 	/** Compiles `jsx( type, props, key )`. */
@@ -1301,10 +1402,10 @@ return ${ className }::init();
 			return this.chain( callee.object, ( object ) =>
 				guard( callee.optional, object, ( value ) => {
 					if ( ! node.optional && callee.property.type !== 'PrivateIdentifier' ) {
-						return wrap( `Rt::invoke( ${ [ value, this.key( callee ), ...this.args( node.arguments ) ].join( ', ' ) } )` );
+						return wrap( this.invoke( value, this.key( callee ), this.args( node.arguments ) ) );
 					}
 					const self = this.temp();
-					return guard( node.optional, this.member( callee, `${ self } = ${ value }` ), ( method ) => wrap( `Rt::call( ${ [ method, self, ...this.args( node.arguments ) ].join( ', ' ) } )` ) );
+					return guard( node.optional, this.member( callee, `${ self } = ${ value }` ), ( method ) => wrap( this.callValue( method, self, this.args( node.arguments ) ) ) );
 				} )
 			);
 		}
@@ -1313,7 +1414,7 @@ return ${ className }::init();
 			const method = this.chain( callee.expression, ( code ) => code, self );
 			return guard( node.optional, method, ( value ) => wrap( `Rt::call( ${ [ value, self, ...this.args( node.arguments ) ].join( ', ' ) } )` ) );
 		}
-		return this.chain( callee, ( code ) => guard( node.optional, code, ( value ) => wrap( `Rt::call( ${ [ value, 'null', ...this.args( node.arguments ) ].join( ', ' ) } )` ) ) );
+		return this.chain( callee, ( code ) => guard( node.optional, code, ( value ) => wrap( this.callValue( value, 'null', this.args( node.arguments ) ) ) ) );
 	}
 
 	/** Compiles reading a property of a value. */
@@ -1440,6 +1541,10 @@ return ${ className }::init();
 				}
 				if ( operator === 'instanceof' ) {
 					return `Rt::instanceof( ${ this.expression( left ) }, ${ this.expression( right ) } )`;
+				}
+				const typeTest = /^[!=]==?$/.test( operator ) && this.typeTest( left, right );
+				if ( typeTest ) {
+					return operator[ 0 ] === '!' ? `! ${ typeTest }` : typeTest;
 				}
 				const [ a, b ] = [ this.expression( left ), this.expression( right ) ];
 				const [ aType, bType ] = [ this.type( left ), this.type( right ) ];

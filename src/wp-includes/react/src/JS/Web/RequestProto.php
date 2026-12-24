@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Web;
 
 use WordPress\React\JS\{Arr, Nil, Obj, Rt};
 
+use function in_array, preg_match;
+
 /** `Request` */
 final class RequestProto extends HasBody {
 	public const LENGTH  = 1;

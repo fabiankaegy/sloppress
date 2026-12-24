@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Intl;
 
 use WordPress\React\JS\{Arr, DateObj, Func, Obj, Rt};
 
+use function array_slice, count, explode, implode, in_array, is_array, is_int, max, min, preg_match, preg_replace, str_replace, strlen, strtr, substr, trim;
+
 /** `Intl.DateTimeFormat` */
 final class DateTimeFormatProto extends Service {
 	public const TAG         = 'Intl.DateTimeFormat';

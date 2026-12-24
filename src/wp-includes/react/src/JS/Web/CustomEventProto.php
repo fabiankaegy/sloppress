@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Web;
 
 use WordPress\React\JS\{Nil, Obj};
 
+use function array_slice;
+
 /** `CustomEvent` */
 final class CustomEventProto extends Type {
 	public const LENGTH  = 1;

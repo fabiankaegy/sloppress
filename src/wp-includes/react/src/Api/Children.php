@@ -8,6 +8,8 @@ use WordPress\React\{Element, Lazy};
 use WordPress\React\JS\{Arr, Err, Func, JsThrow, Nil, Obj, Promise, Rt, Sym};
 use WordPress\React\Server\{Hooks, RenderError};
 
+use function implode, is_array, is_bool, preg_replace, strtr;
+
 /** `React.Children` */
 final class Children {
 	public const METHODS = array(

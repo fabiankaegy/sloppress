@@ -8,6 +8,8 @@ use WordPress\React\Api\React;
 use WordPress\React\{Bailout, Consumer, Context, Element, ForwardRef, Lazy, Memo, Suspend};
 use WordPress\React\JS\{Arr, BigInt, Func, Interop, JsThrow, Loop, MapObj, Nil, Obj, Promise, Rt, SetObj, Sym};
 
+use function count, implode, in_array, is_array, is_bool, is_float, is_int, is_object, is_string, strlen, substr;
+
 /**
  * Renders elements to HTML, in pieces that can be sent as soon as they are ready.
  *

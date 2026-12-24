@@ -9,6 +9,8 @@ use WordPress\React\Flight\{Request as FlightRequest, Response};
 use WordPress\React\JS\{Arr, Json, Loop, Nil, Obj, Promise, Rt};
 use WordPress\React\Server\{RenderError, Request};
 
+use function is_array, is_string, str_ends_with, strlen, strpos, strtr, strval, substr;
+
 /**
  * Renders server components to HTML, together with the data that lets the browser continue.
  *

@@ -7,6 +7,8 @@ namespace WordPress\React;
 use WordPress\React\Flight\ServerReference;
 use WordPress\React\JS\{Err, Interop, JsThrow, Loop, Native, Obj, Promise, Rt};
 
+use function is_array, strstr;
+
 /** The modules that compiled code can import, and the compiled modules themselves. */
 final class Modules {
 	/** @var array<string, Obj|\Closure> */

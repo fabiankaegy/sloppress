@@ -6,6 +6,8 @@ namespace WordPress\React\Api;
 
 use WordPress\React\JS\{DateObj, Interop, Obj, Rt};
 
+use function count, explode, is_float, is_int, is_string, min, preg_match, sprintf, str_contains;
+
 /**
  * The exports of `@wordpress/date`, with the time zone and the language of the site.
  *

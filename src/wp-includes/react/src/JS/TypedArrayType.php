@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function max, strlen, substr;
+
 /** The constructors of typed arrays, such as `Float64Array`. */
 class TypedArrayType extends Builtin {
 	public const LENGTH = 3;

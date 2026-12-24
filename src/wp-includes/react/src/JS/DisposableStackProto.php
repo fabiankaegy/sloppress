@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function array_key_exists;
+
 /** `DisposableStack`, which cleans up what `using` cannot. */
 class DisposableStackProto extends Builtin {
 	public const METHODS = array(

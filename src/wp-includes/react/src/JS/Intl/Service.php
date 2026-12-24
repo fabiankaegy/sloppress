@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Intl;
 
 use WordPress\React\JS\{Arr, Builtin, DateObj, Func, Intl, Obj, Realm, Rt, Sym};
 
+use function array_key_exists, count, explode, implode, in_array, is_scalar, is_string, preg_match;
+
 /** What the constructors of `Intl` have in common. */
 abstract class Service extends Builtin {
 	public const LENGTH         = 0;

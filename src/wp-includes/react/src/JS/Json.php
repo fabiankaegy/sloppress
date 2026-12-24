@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function count, implode, in_array, is_array, is_bool, is_float, is_int, is_numeric, is_string, max, min, preg_match, sprintf, str_replace, strlen, strtr, substr, trim;
+
 /** `JSON` */
 final class Json {
 	public const METHODS = array(

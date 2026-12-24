@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function is_bool, is_float, is_int, is_string;
+
 /** A primitive value as an object, such as `new String( 'a' )`. */
 final class Boxed extends Obj {
 	public function __construct( public readonly mixed $value, ?Obj $proto = null ) {

@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function array_key_exists, in_array, is_string, max;
+
 /** `Object` and `Object.prototype` */
 final class ObjectApi extends Builtin {
 	public const LENGTH         = 1;

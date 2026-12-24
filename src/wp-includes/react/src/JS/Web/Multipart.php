@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Web;
 
 use WordPress\React\JS\{File, FormData, Rt, TextDecoderProto, TextEncoderProto};
 
+use function max, min, preg_match, preg_replace, str_starts_with, strlen, strpos, strtr, substr;
+
 /** `FormData` as bytes. */
 final class Multipart {
 	public static function encode( FormData $form, string $boundary ): string {

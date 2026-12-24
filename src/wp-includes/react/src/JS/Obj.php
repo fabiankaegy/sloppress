@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function array_key_exists, is_int, is_string, max, str_starts_with, strval;
+
 /** An ordinary object. */
 class Obj {
 	public const EXTENSIBLE     = 0;
@@ -16,17 +18,20 @@ class Obj {
 	public const NOT_CONFIGURABLE = 4;
 
 	/** @var array<int|string, mixed> */
-	public array $props;
-	public ?Obj $proto;
+	public array $props = array();
+	public ?Obj $proto  = null;
 	public int $integrity = self::EXTENSIBLE;
 
 	/** @var array<int|string, int> The attributes of properties that are not plain ones. */
 	public array $attributes = array();
 
 	/**
+	 * Without types that PHP would check, for the same reason as in `Func`.
+	 *
 	 * @param array<int|string, mixed> $props
+	 * @param Obj|null                 $proto
 	 */
-	public function __construct( array $props = array(), ?Obj $proto = null ) {
+	public function __construct( $props = array(), $proto = null ) {
 		$this->props = $props;
 		$this->proto = $proto ?? ( Realm::$object ??= Realm::object() );
 	}
@@ -55,7 +60,7 @@ class Obj {
 				return null;
 			}
 			$object = $object->proto;
-			if ( $object instanceof Exotic ) {
+			if ( $object instanceof Exotic && ( ! $object instanceof Native || isset( $object->pending[ $key ] ) ) ) {
 				return $object->get( $key, $receiver ?? $this );
 			}
 		} while ( $object );

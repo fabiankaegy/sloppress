@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Web;
 
 use WordPress\React\JS\{TextDecoderProto, TextEncoderProto};
 
+use function array_key_exists, array_slice, count, explode, implode, in_array, is_array, is_string, ord, preg_match, sprintf, str_contains, str_ends_with, str_replace, str_starts_with, strlen, substr, trim;
+
 /** The parts of a URL, and the parser of https://url.spec.whatwg.org. Its states have the names from there. */
 final class Address {
 	private const PORTS = array(

@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Intl;
 
 use WordPress\React\JS\{Obj, Rt};
 
+use function array_slice, implode, is_string, preg_match, strtr;
+
 /** `Intl.DisplayNames` */
 final class DisplayNamesProto extends Service {
 	public const LENGTH  = 2;

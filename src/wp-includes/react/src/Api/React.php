@@ -8,6 +8,8 @@ use WordPress\React\{Context, Dispatcher, Element, ForwardRef, Lazy, Memo};
 use WordPress\React\JS\{Arr, Err, Func, Interop, JsThrow, MapObj, Native, Nil, Obj, Promise, Rt, Sym};
 use WordPress\React\Server\{ClassComponent, RenderError, Runtime};
 
+use function count;
+
 /** The exports of the module `react`. The first argument of each function is `this`. */
 final class React {
 	public const METHODS = array(
@@ -82,7 +84,7 @@ final class React {
 			$self->set( 'refs', new Obj() );
 			$self->set( 'updater', $updater ?? ClassComponent::updater() );
 		};
-		$class = new Func(
+		$class = Func::constructor(
 			$init,
 			isset( $prototype->props['isPureReactComponent'] ) ? 'PureComponent' : 'Component',
 			3,
@@ -222,7 +224,7 @@ final class React {
 	}
 
 	public static function useCallback( mixed $self, mixed $callback = null, mixed $dependencies = null ): mixed {
-		return self::hooks()->useMemo( new Func( static fn (): mixed => $callback ), $dependencies );
+		return self::hooks()->useCallback( $callback, $dependencies );
 	}
 
 	public static function useContext( mixed $self, mixed $context = null ): mixed {

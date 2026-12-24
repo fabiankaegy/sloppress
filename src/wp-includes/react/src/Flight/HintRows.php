@@ -7,6 +7,8 @@ namespace WordPress\React\Flight;
 use WordPress\React\Hints;
 use WordPress\React\JS\Json;
 
+use function count, is_string;
+
 /** Sends hints to the browser as rows, each one only once. */
 final class HintRows implements Hints {
 	/** @var array<string, true> */

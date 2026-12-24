@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function count, in_array, is_nan, is_string;
+
 /** `Iterator`, with the methods that all iterators have. */
 final class IteratorProto extends Builtin {
 	public const METHODS        = array(

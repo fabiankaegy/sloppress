@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Web;
 
 use WordPress\React\JS\{Obj, Realm, TextDecoderProto, TextEncoderProto};
 
+use function explode, implode, str_replace;
+
 /** A `URLSearchParams`. */
 final class SearchParams extends Obj {
 	/** @param list<array{0: string, 1: string}> $pairs */

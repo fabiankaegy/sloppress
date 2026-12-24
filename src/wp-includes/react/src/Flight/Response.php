@@ -8,6 +8,8 @@ use WordPress\React\{Element, Hints, Lazy, Modules};
 use WordPress\React\JS\{Arr, BigInt, BlobProto, DateObj, Err, File, FormData, Func, MapObj, Nil, Obj, Promise, Rt, SetObj, Sym};
 use WordPress\React\JS\Web\Streams;
 
+use function array_slice, count, explode, implode, is_array, is_float, is_int, is_string, str_starts_with, strlen, strpos, substr;
+
 /**
  * Turns the rows of server components into elements, to render the HTML of the first page.
  *

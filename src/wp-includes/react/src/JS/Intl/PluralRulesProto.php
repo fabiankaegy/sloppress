@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Intl;
 
 use WordPress\React\JS\{Arr, Obj, Rt};
 
+use function in_array, is_nan;
+
 /** `Intl.PluralRules` */
 final class PluralRulesProto extends Service {
 	use Digits;

@@ -6,6 +6,8 @@ namespace WordPress\React\Api;
 
 use WordPress\React\JS\{Obj, Rt};
 
+use function explode, is_array, sprintf;
+
 /** The exports of `@wordpress/i18n`, with the translations that PHP already has. */
 final class I18n {
 	public static function exports(): array {

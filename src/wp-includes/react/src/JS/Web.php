@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function array_slice, implode, in_array, is_nan, is_string, preg_match, preg_replace, sprintf, str_replace, strlen, strtr;
+
 /** The global functions, and the parts of the web platform that also make sense on a server. */
 final class Web {
 	private const URI_RESERVED = array(

@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function is_bool;
+
 /** `Boolean` */
 final class BooleanProto extends Builtin {
 	public const LENGTH  = 1;

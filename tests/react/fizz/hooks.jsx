@@ -248,3 +248,21 @@ export const refreshesCache = () =>
 			return error.message;
 		}
 	} );
+const CopiedReact = { ...React };
+const useLibraryEffect = typeof document === 'undefined' ? useEffect : useLayoutEffect;
+export const effectsOfLibraries = () =>
+	React.createElement( () => {
+		const fail = () => {
+			throw 1;
+		};
+		const useNewestEffect = CopiedReact.useInsertionEffect ?? ( ( callback ) => callback() );
+		const calls = [];
+		useNewestEffect( () => fail() );
+		CopiedReact.useLayoutEffect( () => fail(), [ calls.push( 'dependency' ) ] );
+		useLibraryEffect( () => fail() );
+		React.useEffect( fail );
+		// This one has no code, but still calls its argument.
+		const useNow = ( callback, result = callback() ) => {};
+		useNow( () => calls.push( 'now' ) );
+		return calls;
+	} );

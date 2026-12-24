@@ -10,6 +10,8 @@ use WordPress\React\JS\{Arr, AsyncGen, BigInt, BlobProto, DateObj, Err, File, Fo
 use WordPress\React\JS\Web\Streams;
 use WordPress\React\Server\{RenderError, Request as ClientRequest};
 
+use function array_slice, count, implode, is_array, is_bool, is_float, is_int, is_nan, is_object, is_string, preg_match, str_contains, str_starts_with, strlen;
+
 /**
  * Renders server components to rows of text, which a browser or `Response` turns into elements.
  *

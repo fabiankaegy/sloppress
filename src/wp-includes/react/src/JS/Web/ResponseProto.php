@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Web;
 
 use WordPress\React\JS\{Json, Nil, Obj, Rt, TextEncoderProto};
 
+use function in_array, preg_match;
+
 /** `Response` */
 final class ResponseProto extends HasBody {
 	public const TAG            = 'Response';

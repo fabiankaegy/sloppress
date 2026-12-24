@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function array_key_exists, in_array, is_int, is_string, max, ord, str_contains, strlen, strval, substr;
+
 /** A typed array, such as a `Uint8Array`. Its items are in the buffer, and other properties in `$props`. */
 final class TypedArray extends Exotic {
 	use View;

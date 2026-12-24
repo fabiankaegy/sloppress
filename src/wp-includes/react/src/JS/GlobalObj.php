@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function array_key_exists, is_string, str_starts_with;
+
 /** `globalThis` */
 final class GlobalObj extends Exotic {
 	public function __construct() {

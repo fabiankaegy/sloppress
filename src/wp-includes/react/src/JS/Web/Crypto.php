@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Web;
 
 use WordPress\React\JS\{BlobProto, Buffer, DataViewObj, Native, Obj, Promise, Rt, TypedArray};
 
+use function chr, ord, str_starts_with;
+
 /** `crypto`, with random numbers and hashes. For everything else there are the functions of PHP, from the module `wordpress`. */
 final class Crypto {
 	public const METHODS = array(

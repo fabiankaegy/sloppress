@@ -7,6 +7,8 @@ namespace WordPress\React\Server;
 use WordPress\React\{Context, Element};
 use WordPress\React\JS\{Arr, Func, Native, Nil, Obj, Rt};
 
+use function array_key_exists;
+
 /** Renders components that are classes. Only what happens before the first render is relevant here. */
 final class ClassComponent {
 	private static ?Obj $updater = null;

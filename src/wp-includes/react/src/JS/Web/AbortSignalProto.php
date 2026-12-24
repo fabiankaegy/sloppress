@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Web;
 
 use WordPress\React\JS\{Err, Loop, Nil, Obj, Rt};
 
+use function in_array;
+
 /** `AbortSignal` */
 final class AbortSignalProto extends Type {
 	public const PARENT         = 'EventTarget';

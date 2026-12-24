@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function strlen, substr;
+
 /** `DataView` */
 final class DataViewProto extends Builtin {
 	public const LENGTH  = 1;

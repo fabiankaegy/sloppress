@@ -7,6 +7,8 @@ namespace WordPress\React\Server;
 use WordPress\React\JS\{Arr, Func, Nil, Obj, Promise, Rt, Sym};
 use WordPress\React\Suspend;
 
+use function array_key_exists, array_slice, count, in_array, is_array, is_bool, is_float, is_int, is_nan, is_object, is_string, preg_match, preg_replace, str_contains, str_replace, str_starts_with, strlen, substr;
+
 /** Writes tags like React DOM does, so that the browser can take over the HTML. */
 final class Html {
 	// How attributes treat their values.

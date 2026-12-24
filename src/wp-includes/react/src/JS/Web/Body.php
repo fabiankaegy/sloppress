@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Web;
 
 use WordPress\React\JS\{BlobProto, File, FormData, Obj, Promise, Rt, TextEncoderProto};
 
+use function is_string;
+
 /** The content of a request or a response. It only becomes a stream when code asks for one. */
 final class Body {
 	private ?Obj $stream  = null;

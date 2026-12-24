@@ -8,6 +8,8 @@ use WordPress\React\Hints;
 use WordPress\React\JS\{Err, JsThrow, Nil, Obj, Promise, Rt, Sym};
 use WordPress\React\Server\{Request, Runtime};
 
+use function is_string;
+
 /** The exports of the module `react-dom`. */
 final class ReactDom {
 	public const METHODS = array(

@@ -7,9 +7,17 @@ namespace WordPress\React\Server;
 use WordPress\React\{Bailout, Context, Dispatcher, Suspend};
 use WordPress\React\JS\{Arr, Err, Func, Nil, Obj, Promise, Rt, Sym};
 
+use function array_key_exists, count;
+
 /** The hooks while a component renders to HTML. */
 final class Hooks extends Dispatcher {
 	private const MAX_RENDERS = 25;
+
+	/** How many bytes of memory a render can use before it collects garbage, without PHP's garbage collector. */
+	private const MAX_GARBAGE = 32 * 1024 * 1024;
+
+	/** When to collect garbage. See `pause_garbage_collector()`. */
+	private static int $collect_at = PHP_INT_MAX;
 
 	private ?Task $task      = null;
 	private ?array $key_path = null;
@@ -41,6 +49,17 @@ final class Hooks extends Dispatcher {
 
 	public function __construct( private readonly Request $request ) {}
 
+	/**
+	 * Turns off PHP's garbage collector for the rest of the request.
+	 *
+	 * It takes a fifth of the time that a large app needs, because it looks at everything that is still in use,
+	 * again and again. Most of the garbage can stay until the end of the request.
+	 */
+	public static function pause_garbage_collector(): void {
+		gc_disable();
+		self::$collect_at = memory_get_usage() + self::MAX_GARBAGE;
+	}
+
 	/** Calls a component, again if it sets its state while it renders. */
 	public function render( Task $task, array $key_path, Func|\Closure $component, mixed $props, mixed $second = null ): mixed {
 		$this->task      = $task;
@@ -48,6 +67,10 @@ final class Hooks extends Dispatcher {
 		$this->thenables = $task->thenables;
 		$task->thenables = null;
 		++$this->render;
+		if ( memory_get_usage() > self::$collect_at ) {
+			gc_collect_cycles();
+			self::$collect_at = memory_get_usage() + self::MAX_GARBAGE;
+		}
 		do {
 			$this->cell            = 0;
 			$this->ids             = 0;
@@ -172,19 +195,31 @@ final class Hooks extends Dispatcher {
 		return $this->cells[ $cell ] = new Arr( array( $state, $dispatch ) );
 	}
 
+	public function useCallback( mixed $callback, mixed $dependencies ): mixed {
+		$cell = $this->next() ? $this->cells[ $this->cell - 1 ] : null;
+		if ( $cell && self::is_unchanged( $cell[1], $dependencies ) ) {
+			return $cell[0];
+		}
+		$this->cells[ $this->cell - 1 ] = array( $callback, $dependencies );
+		return $callback;
+	}
+
+	private static function is_unchanged( mixed $before, mixed $dependencies ): bool {
+		if ( ! $before instanceof Arr || ! $dependencies instanceof Arr ) {
+			return false;
+		}
+		foreach ( $dependencies->list as $index => $value ) {
+			if ( array_key_exists( $index, $before->list ) && ! Rt::is( $value, $before->list[ $index ] ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	public function useMemo( mixed $create, mixed $dependencies = null ): mixed {
 		$cell = $this->next() ? $this->cells[ $this->cell - 1 ] : null;
-		if ( $cell && $dependencies instanceof Arr && $cell[1] instanceof Arr ) {
-			$same = true;
-			foreach ( $dependencies->list as $index => $value ) {
-				if ( array_key_exists( $index, $cell[1]->list ) && ! Rt::is( $value, $cell[1]->list[ $index ] ) ) {
-					$same = false;
-					break;
-				}
-			}
-			if ( $same ) {
-				return $cell[0];
-			}
+		if ( $cell && self::is_unchanged( $cell[1], $dependencies ) ) {
+			return $cell[0];
 		}
 		$index                 = $this->cell - 1;
 		$this->cells[ $index ] = null;

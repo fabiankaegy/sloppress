@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS\Intl;
 
+use function implode, in_array, preg_replace, str_replace, str_starts_with, strlen;
+
 /**
  * Dates and prices in English, for servers without the intl extension, such as WordPress Playground.
  *

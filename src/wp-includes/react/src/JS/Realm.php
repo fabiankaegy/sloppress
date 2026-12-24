@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function array_key_exists, str_starts_with, substr;
+
 /** The objects that the language has, created when something uses them. */
 final class Realm {
 	// The prototypes that the runtime needs all the time.
@@ -242,7 +244,7 @@ final class Realm {
 			$is_error => ErrorProto::TYPES[ $name ],
 			default => $class_name::LENGTH,
 		};
-		$function = new Func( $convert, str_starts_with( $name, 'Intl.' ) ? substr( $name, 5 ) : $name, $length, $make );
+		$function = Func::constructor( $convert, str_starts_with( $name, 'Intl.' ) ? substr( $name, 5 ) : $name, $length, $make );
 		if ( $is_error ) {
 			$function->call = static fn ( mixed $self, mixed ...$arguments ): Err => $make( $function, ...$arguments );
 		}
@@ -328,7 +330,7 @@ final class Realm {
 		$fixed       = Obj::NOT_ENUMERABLE | Obj::NOT_WRITABLE;
 		$proto       = new Obj( array(), self::$function ??= self::function() );
 		$fail        = FunctionProto::make( ... );
-		$constructor = new Func( FunctionProto::convert( ... ), $kind, 1, $fail );
+		$constructor = Func::constructor( FunctionProto::convert( ... ), $kind, 1, $fail );
 
 		self::$prototypes[ $kind ] = $proto;
 		$constructor->proto        = self::intrinsic( 'Function' );

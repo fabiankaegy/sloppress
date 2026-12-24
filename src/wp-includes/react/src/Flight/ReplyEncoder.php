@@ -8,6 +8,8 @@ use WordPress\React\Element;
 use WordPress\React\JS\{Arr, BigInt, DateObj, File, FormData, Func, Interop, Json, MapObj, Nil, Obj, Promise, Rt, SetObj, Sym};
 use WordPress\React\Suspend;
 
+use function implode, is_array, is_object, is_string, str_contains, str_starts_with, trim;
+
 /** Writes arguments of server functions into the fields of a form. `Reply` reads them. */
 final class ReplyEncoder {
 	/** @var list<array{0: int|string, 1: mixed}> */

@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function max, strlen, substr;
+
 /** An `ArrayBuffer`. */
 final class Buffer extends Obj {
 	/** More than this is a mistake on a server. */

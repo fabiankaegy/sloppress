@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function array_slice, count, is_string, max, min, ord, sprintf, str_contains, strlen, substr;
+
 /** `RegExp.prototype`. Objects and classes can replace every step of these methods, but almost none does. */
 final class RegExpProto extends Builtin {
 	public const LENGTH = 2;

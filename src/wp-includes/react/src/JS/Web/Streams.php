@@ -7,6 +7,8 @@ namespace WordPress\React\JS\Web;
 use WordPress\React\JS\{Func, Obj, Promise, Rt, TypedArray};
 use WordPress\React\Modules;
 
+use function substr;
+
 /** The streams of the web platform. The classes are JavaScript, which starts when code needs a stream. */
 final class Streams {
 	public const NAMES = array(

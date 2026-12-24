@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function is_array, is_int, is_scalar;
+
 /** Converts values between PHP and JavaScript. */
 final class Interop {
 	/** @var ?\WeakMap<\Closure, Func> Keeps the identity of functions. */

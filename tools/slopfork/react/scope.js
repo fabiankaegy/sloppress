@@ -96,6 +96,7 @@ class Func {
 		this.hasAwait = false;
 		this.hasYield = false;
 		this.usesArguments = false;
+		this.returns = []; // The values of its `return` statements.
 	}
 }
 
@@ -394,6 +395,10 @@ function analyze( program ) {
 			}
 			case 'AwaitExpression':
 				scope.func.hasAwait = true;
+				visit( node.argument, scope );
+				return;
+			case 'ReturnStatement':
+				scope.func.returns.push( node.argument );
 				visit( node.argument, scope );
 				return;
 			case 'YieldExpression':

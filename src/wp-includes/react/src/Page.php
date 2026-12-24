@@ -6,6 +6,9 @@ namespace WordPress\React;
 
 use WordPress\React\Flight\{Reply, Request as FlightRequest, ServerReference};
 use WordPress\React\JS\{DateObj, File, FormData, Interop, Intl, Loop, Obj, Promise, Realm, Rt};
+use WordPress\React\Server\Hooks;
+
+use function array_slice, count, implode, in_array, is_array, is_string, ord, preg_replace, sprintf, str_replace, str_starts_with, strlen, strtr, substr, trim;
 
 /**
  * Connects apps to WordPress: their files, scripts and URLs, and the requests that the browser sends.
@@ -201,6 +204,9 @@ final class Page {
 		if ( Blocks::is_inside() ) {
 			return Blocks::app( $name, $element );
 		}
+		if ( is_admin() ) {
+			self::expect_large_app();
+		}
 		$prefix = self::prefix( $name );
 		Blocks::start_tree( $prefix );
 		try {
@@ -305,11 +311,19 @@ final class Page {
 		}
 	}
 
+	/** Prepares for an app that is most of the page. Processes that do more than one page keep PHP's settings. */
+	private static function expect_large_app(): void {
+		if ( 'cli' !== PHP_SAPI ) {
+			Hooks::pause_garbage_collector();
+		}
+	}
+
 	/** Sends an app that renders the whole document. */
 	public static function stream( string $name, array $props ): void {
 		if ( self::$response ) {
 			self::respond();
 		}
+		self::expect_large_app();
 		$prefix = self::prefix( $name );
 		Blocks::start_tree( $prefix );
 		$node   = self::element( $name, $props );

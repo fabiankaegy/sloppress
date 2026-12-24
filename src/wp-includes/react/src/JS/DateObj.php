@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function explode, intval, preg_match, preg_replace, str_replace, substr, trim;
+
 /** A `Date`. Local time is the time zone of the site. */
 final class DateObj extends Obj {
 	private static ?\DateTimeZone $timezone = null;

@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function strlen;
+
 /** The part of an `ArrayBuffer` that a typed array or a `DataView` shows. */
 trait View {
 	public readonly Buffer $buffer;

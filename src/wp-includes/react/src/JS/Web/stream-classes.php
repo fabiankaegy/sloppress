@@ -624,22 +624,20 @@ final class Module_4ca4d8fcdbf11637 {
 		self::$codecStream = new Func( self::codecStream( ... ), 'codecStream', 2 );
 		self::$create = new Func( self::create( ... ), 'create', 2 );
 		self::$drain = Rt::asyncFunction( Rt::async( static function ( $_this = null, $stream = null, $push = null ) {
-			$reader = Rt::call( self::$call, null, self::$getReader, $stream, new Arr() );
+			$reader = ( self::$call instanceof Func ? self::$call->call : Rt::callee( self::$call ) )( null, self::$getReader, $stream, new Arr() );
 			for ( ; ;  ) {
-				$_87 = Rt::pattern( Promise::await( Rt::call( self::$call, null, self::$next, $reader, new Arr() ) ) );
-				$done = Rt::get( $_87, 'done' );
-				$value = Rt::get( $_87, 'value' );
+				[ $done, $value ] = Rt::pick( Promise::await( ( self::$call instanceof Func ? self::$call->call : Rt::callee( self::$call ) )( null, self::$next, $reader, new Arr() ) ), array( 'done', 'value' ) );
 				if ( Rt::truthy( $done ) ) {
 					return null;
 				}
 				if ( ! ( Rt::instanceof( $value, Realm::read( 'Uint8Array' ) ) ) ) {
 					throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'The chunks of a body have to be a Uint8Array' ) );
 				}
-				Rt::call( $push, null, $value );
+				( $push instanceof Func ? $push->call : Rt::callee( $push ) )( null, $value );
 			}
 		} ), 'drain', 2 );
 		self::$t = self::$e;
-		self::$r = new Func( self::r_2( ... ), 'r', 0, is_arrow: true );
+		self::$r = new Func( self::r_2( ... ), 'r', 0, true );
 		self::$a = Realm::read( 'Promise' );
 		self::$o = Rt::invoke( Rt::get( Realm::read( 'Promise' ), 'resolve' ), 'bind', self::$a );
 		self::$s = Rt::get( Rt::get( Realm::read( 'Promise' ), 'prototype' ), 'then' );
@@ -652,10 +650,10 @@ final class Module_4ca4d8fcdbf11637 {
 				$e_315 = self::d( null, null );
 				( self::$v = new Func( static function ( $_ = null, $t_226 = null ) use ( $e_315 ) {
 					return self::p( null, $e_315, $t_226 );
-				}, 'v', 1, is_arrow: true ) );
+				}, 'v', 1, true ) );
 			}
-			return Rt::call( self::$v, null, $e_314 );
-		}, 'v', 1, is_arrow: true );
+			return ( self::$v instanceof Func ? self::$v->call : Rt::callee( self::$v ) )( null, $e_314 );
+		}, 'v', 1, true );
 		self::$te = new Obj( array( '_elements' => new Arr(), '_next' => null ) );
 		self::$x = ( static function () {
 			$_parent_ = null;
@@ -663,7 +661,7 @@ final class Module_4ca4d8fcdbf11637 {
 			$_proto_ = $_class_->props['prototype'];
 			Rt::accessor( $_proto_, 'length', new Func( static function ( $_this = null ) {
 				return Rt::get( $_this, '_size' );
-			}, 'length', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'length', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::method( $_proto_,'push', new Func( static function ( $_this = null, $e_316 = null ) {
 				if ( ( ( ( Rt::get( $_this, '_back' ) ) === ( self::$te ) ) ) ) {
 					$t_227 = new Obj( array( '_elements' => new Arr( array( $e_316 ) ), '_next' => null ) );
@@ -683,8 +681,8 @@ final class Module_4ca4d8fcdbf11637 {
 					Rt::set( $_this, '_back', $n_121 );
 					Rt::set( $t_228, '_next', $n_121 );
 				}
-				Rt::set( $_89 = $_this, '_size', Rt::increase( Rt::get( $_89, '_size' ), 1 ) );
-			}, 'push', 1, is_arrow: true ) );
+				Rt::set( $_87 = $_this, '_size', Rt::increase( Rt::get( $_87, '_size' ), 1 ) );
+			}, 'push', 1, true ) );
 			Rt::method( $_proto_,'shift', new Func( static function ( $_this = null ) {
 				$e_317 = Rt::get( $_this, '_front' );
 				$t_229 = $e_317;
@@ -692,22 +690,22 @@ final class Module_4ca4d8fcdbf11637 {
 				$r_64 = Rt::add( $n_122, 1 );
 				$i_36 = Rt::get( $e_317, '_elements' );
 				$a_28 = Rt::get( $i_36, $n_122 );
-				return [ ( ( $_90 = ( Rt::same( $r_64, 16384 ) ) ) ? [ ( $t_229 = Rt::get( $e_317, '_next' ) ), ( $r_64 = 0 ) ][1] : $_90 ), Rt::set( $_92 = $_this, '_size', Rt::increase( Rt::get( $_92, '_size' ), -1 ) ), Rt::set( $_this, '_cursor', $r_64 ), ( ( $_93 = ! ( Rt::same( $e_317, $t_229 ) ) ) ? Rt::set( $_this, '_front', $t_229 ) : $_93 ), Rt::set( $i_36, $n_122, null ), $a_28 ][5];
-			}, 'shift', 0, is_arrow: true ) );
+				return [ ( ( $_88 = ( ( 16384 === $r_64 || 16384.0 === $r_64 ) ) ) ? [ ( $t_229 = Rt::get( $e_317, '_next' ) ), ( $r_64 = 0 ) ][1] : $_88 ), Rt::set( $_90 = $_this, '_size', Rt::increase( Rt::get( $_90, '_size' ), -1 ) ), Rt::set( $_this, '_cursor', $r_64 ), ( ( $_91 = ! ( Rt::same( $e_317, $t_229 ) ) ) ? Rt::set( $_this, '_front', $t_229 ) : $_91 ), Rt::set( $i_36, $n_122, null ), $a_28 ][5];
+			}, 'shift', 0, true ) );
 			Rt::method( $_proto_,'forEach', new Func( static function ( $_this = null, $e_318 = null ) {
 				$t_230 = Rt::get( $_this, '_cursor' );
 				$n_123 = Rt::get( $_this, '_front' );
 				$r_65 = Rt::get( $n_123, '_elements' );
 				for ( ; ( ( ( ! ( Rt::same( $t_230, Rt::get( $r_65, 'length' ) ) ) ) || ( ! ( ( Rt::get( $n_123, '_next' ) ) === ( null ) ) ) ) && ! ( ( ( Rt::same( $t_230, Rt::get( $r_65, 'length' ) ) ) ) && ( [ ( $n_123 = Rt::get( $n_123, '_next' ) ), ( $r_65 = Rt::get( $n_123, '_elements' ) ), ( $t_230 = 0 ), ( Rt::same( Rt::get( $r_65, 'length' ), 0 ) ) ][3] ) ) );  ) {
-					Rt::call( $e_318, null, Rt::get( $r_65, $t_230 ) );
+					( $e_318 instanceof Func ? $e_318->call : Rt::callee( $e_318 ) )( null, Rt::get( $r_65, $t_230 ) );
 					( $t_230 = Rt::increase( $t_230, 1 ) );
 				}
-			}, 'forEach', 1, is_arrow: true ) );
+			}, 'forEach', 1, true ) );
 			Rt::method( $_proto_,'peek', new Func( static function ( $_this = null ) {
 				$e_319 = Rt::get( $_this, '_front' );
 				$t_231 = Rt::get( $_this, '_cursor' );
 				return Rt::get( Rt::get( $e_319, '_elements' ), $t_231 );
-			}, 'peek', 0, is_arrow: true ) );
+			}, 'peek', 0, true ) );
 			$_fields_ = null;
 			$_class_->construct = static function ( $_target_ ) use ( $_fields_, $_parent_ ) {
 				$_this = new Obj( array(), Rt::targetPrototype( $_target_ ) );
@@ -730,10 +728,10 @@ final class Module_4ca4d8fcdbf11637 {
 		self::$ae = Rt::call( Realm::read( 'Symbol' ), null, '[[PullSteps]]' );
 		self::$oe = Rt::call( Realm::read( 'Symbol' ), null, '[[CanPullSyncSteps]]' );
 		self::$se = Rt::call( Realm::read( 'Symbol' ), null, '[[ReleaseSteps]]' );
-		self::$ve = ( ( Rt::truthy( $_95 = Rt::get( Realm::read( 'Number' ), 'isFinite' ) ) ) ? $_95 : new Func( static function ( $_this = null, $e_320 = null ) {
-			return ( ( $_96 = ( Rt::loose( Rt::typeof( $e_320 ), 'number' ) ) ) ? Rt::call( Realm::read( 'isFinite' ), null, $e_320 ) : $_96 );
+		self::$ve = ( ( Rt::truthy( $_93 = Rt::get( Realm::read( 'Number' ), 'isFinite' ) ) ) ? $_93 : new Func( static function ( $_this = null, $e_320 = null ) {
+			return ( ( $_94 = ( Rt::loose( Rt::typeof( $e_320 ), 'number' ) ) ) ? Rt::call( Realm::read( 'isFinite' ), null, $e_320 ) : $_94 );
 		}, '', 1 ) );
-		self::$ye = ( ( Rt::truthy( $_97 = Rt::get( Realm::read( 'Math' ), 'trunc' ) ) ) ? $_97 : new Func( static function ( $_this = null, $e_321 = null ) {
+		self::$ye = ( ( Rt::truthy( $_95 = Rt::get( Realm::read( 'Math' ), 'trunc' ) ) ) ? $_95 : new Func( static function ( $_this = null, $e_321 = null ) {
 			return ( ( Rt::lt( $e_321, 0 ) ) ? MathApi::ceil( null, $e_321 ) : MathApi::floor( null, $e_321 ) );
 		}, '', 1 ) );
 		self::$ReadableStreamDefaultReader = ( static function () {
@@ -741,14 +739,14 @@ final class Module_4ca4d8fcdbf11637 {
 			$_class__2 = Rt::defineClass( 'ReadableStreamDefaultReader', 1, $_parent__2, false );
 			$_proto__2 = $_class__2->props['prototype'];
 			Rt::accessor( $_proto__2, 'closed', new Func( static function ( $_this = null ) {
-				return ( Rt::truthy( self::D_2( null, $_this ) ) ? self::me( null, $_this ) : self::f( null, self::Re( null, 'closed' ) ) );
-			}, 'closed', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+				return ( ( self::D_2( null, $_this ) ) ? self::me( null, $_this ) : self::f( null, self::Re( null, 'closed' ) ) );
+			}, 'closed', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::method( $_proto__2,'cancel', new Func( static function ( $_this = null, $e_322 = null ) {
 				$e_322 ??= null;
-				return ( Rt::truthy( self::D_2( null, $_this ) ) ? ( ( ( ( Rt::get( $_this, '_ownerReadableStream' ) ) === ( null ) ) ) ? self::f( null, self::fe( null, 'cancel' ) ) : self::le( null, $_this, $e_322 ) ) : self::f( null, self::Re( null, 'cancel' ) ) );
-			}, 'cancel', 0, is_arrow: true ) );
+				return ( ( self::D_2( null, $_this ) ) ? ( ( ( ( Rt::get( $_this, '_ownerReadableStream' ) ) === ( null ) ) ) ? self::f( null, self::fe( null, 'cancel' ) ) : self::le( null, $_this, $e_322 ) ) : self::f( null, self::Re( null, 'cancel' ) ) );
+			}, 'cancel', 0, true ) );
 			Rt::method( $_proto__2,'read', new Func( static function ( $_this = null ) {
-				if ( ! Rt::truthy( self::D_2( null, $_this ) ) ) {
+				if ( ! ( self::D_2( null, $_this ) ) ) {
 					return self::f( null, self::Re( null, 'read' ) );
 				}
 				if ( ( ( ( Rt::get( $_this, '_ownerReadableStream' ) ) === ( null ) ) ) ) {
@@ -756,22 +754,22 @@ final class Module_4ca4d8fcdbf11637 {
 				}
 				$e_323 = ( Rt::truthy( self::Fe_2( null, $_this ) ) ? Rt::construct( self::$Pe ) : Rt::construct( self::$Ne ) );
 				return [ self::O( null, $_this, $e_323 ), Rt::get( $e_323, '_promise' ) ][1];
-			}, 'read', 0, is_arrow: true ) );
+			}, 'read', 0, true ) );
 			Rt::method( $_proto__2,'releaseLock', new Func( static function ( $_this = null ) {
-				if ( ! Rt::truthy( self::D_2( null, $_this ) ) ) {
+				if ( ! ( self::D_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::Re( null, 'releaseLock' ) );
 				}
 				if ( ( ! ( ( Rt::get( $_this, '_ownerReadableStream' ) ) === ( null ) ) ) ) {
 					self::Ie( null, $_this );
 				}
-			}, 'releaseLock', 0, is_arrow: true ) );
+			}, 'releaseLock', 0, true ) );
 			$_fields__2 = null;
 			$_class__2->construct = static function ( $_target__2, $e_324 = null ) use ( $_fields__2, $_parent__2 ) {
 				$_this = new Obj( array(), Rt::targetPrototype( $_target__2 ) );
 				if ( $_fields__2 ) {
 					$_fields__2( $_this );
 				}
-				if ( Rt::truthy( [ self::T( null, $e_324, 1, 'ReadableStreamDefaultReader' ), self::Oe( null, $e_324, 'First parameter' ), self::X( null, $e_324 ) ][2] ) ) {
+				if ( ( [ self::T( null, $e_324, 1, 'ReadableStreamDefaultReader' ), self::Oe( null, $e_324, 'First parameter' ), self::X( null, $e_324 ) ][2] ) ) {
 					throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'This stream has already been locked for exclusive reading by another reader' ) );
 				}
 				self::ce( null, $_this, $e_324 );
@@ -797,14 +795,14 @@ final class Module_4ca4d8fcdbf11637 {
 			$_class__3 = Rt::defineClass( 'Ne', 0, $_parent__3, false );
 			$_proto__3 = $_class__3->props['prototype'];
 			Rt::method( $_proto__3,'_chunkSteps', new Func( static function ( $_this = null, $e_325 = null ) {
-				Rt::invoke( $_this, '_resolvePromise', new Obj( array( 'value' => $e_325, 'done' => ! Rt::truthy( 1 ) ) ) );
-			}, '_chunkSteps', 1, is_arrow: true ) );
+				Rt::methodOf( $_this, '_resolvePromise' )( $_this, new Obj( array( 'value' => $e_325, 'done' => ! Rt::truthy( 1 ) ) ) );
+			}, '_chunkSteps', 1, true ) );
 			Rt::method( $_proto__3,'_closeSteps', new Func( static function ( $_this = null ) {
-				Rt::invoke( $_this, '_resolvePromise', new Obj( array( 'value' => null, 'done' => ! Rt::truthy( 0 ) ) ) );
-			}, '_closeSteps', 0, is_arrow: true ) );
+				Rt::methodOf( $_this, '_resolvePromise' )( $_this, new Obj( array( 'value' => null, 'done' => ! Rt::truthy( 0 ) ) ) );
+			}, '_closeSteps', 0, true ) );
 			Rt::method( $_proto__3,'_errorSteps', new Func( static function ( $_this = null, $e_326 = null ) {
-				Rt::invoke( $_this, '_rejectPromise', $e_326 );
-			}, '_errorSteps', 1, is_arrow: true ) );
+				Rt::methodOf( $_this, '_rejectPromise' )( $_this, $e_326 );
+			}, '_errorSteps', 1, true ) );
 			$_fields__3 = null;
 			$_class__3->construct = static function ( $_target__3 ) use ( $_fields__3, $_parent__3 ) {
 				$_this = new Obj( array(), Rt::targetPrototype( $_target__3 ) );
@@ -814,7 +812,7 @@ final class Module_4ca4d8fcdbf11637 {
 				Rt::set( $_this, '_promise', self::u( null, new Func( static function ( $_ = null, $e_327 = null, $t_232 = null ) use ( $_this ) {
 					Rt::set( $_this, '_resolvePromise', $e_327 );
 					Rt::set( $_this, '_rejectPromise', $t_232 );
-				}, '', 2, is_arrow: true ) ) );
+				}, '', 2, true ) ) );
 				return $_this;
 			};
 			return $_class__3;
@@ -824,14 +822,14 @@ final class Module_4ca4d8fcdbf11637 {
 			$_class__4 = Rt::defineClass( 'Pe', 0, $_parent__4, false );
 			$_proto__4 = $_class__4->props['prototype'];
 			Rt::method( $_proto__4,'_chunkSteps', new Func( static function ( $_this = null, $e_328 = null ) {
-				Rt::set( $_this, '_promise', Rt::call( self::$l, null, new Obj( array( 'value' => $e_328, 'done' => ! Rt::truthy( 1 ) ) ) ) );
-			}, '_chunkSteps', 1, is_arrow: true ) );
+				Rt::set( $_this, '_promise', ( self::$l instanceof Func ? self::$l->call : Rt::callee( self::$l ) )( null, new Obj( array( 'value' => $e_328, 'done' => ! Rt::truthy( 1 ) ) ) ) );
+			}, '_chunkSteps', 1, true ) );
 			Rt::method( $_proto__4,'_closeSteps', new Func( static function ( $_this = null ) {
-				Rt::set( $_this, '_promise', Rt::call( self::$l, null, new Obj( array( 'value' => null, 'done' => ! Rt::truthy( 0 ) ) ) ) );
-			}, '_closeSteps', 0, is_arrow: true ) );
+				Rt::set( $_this, '_promise', ( self::$l instanceof Func ? self::$l->call : Rt::callee( self::$l ) )( null, new Obj( array( 'value' => null, 'done' => ! Rt::truthy( 0 ) ) ) ) );
+			}, '_closeSteps', 0, true ) );
 			Rt::method( $_proto__4,'_errorSteps', new Func( static function ( $_this = null, $e_329 = null ) {
 				Rt::set( $_this, '_promise', self::f( null, $e_329 ) );
-			}, '_errorSteps', 1, is_arrow: true ) );
+			}, '_errorSteps', 1, true ) );
 			$_fields__4 = null;
 			$_class__4->construct = static function ( $_target__4 ) use ( $_fields__4, $_parent__4 ) {
 				$_this = new Obj( array(), Rt::targetPrototype( $_target__4 ) );
@@ -844,45 +842,45 @@ final class Module_4ca4d8fcdbf11637 {
 			return $_class__4;
 		} )();
 		self::$k = new Func( static function ( $_ = null, $e_330 = null ) {
-			return [ ( self::$k = ( ( ( Rt::loose( Rt::typeof( Rt::get( $e_330, 'transfer' ) ), 'function' ) ) ) ? new Func( static function ( $_ = null, $e_331 = null ) {
-				return Rt::invoke( $e_331, 'transfer' );
-			}, '', 1, is_arrow: true ) : ( ( ( Rt::loose( Rt::typeof( Realm::has( 'structuredClone' ) ? Realm::global( 'structuredClone' ) : null ), 'function' ) ) ) ? new Func( static function ( $_ = null, $e_332 = null ) {
+			return [ ( self::$k = ( ( Rt::callable( Rt::get( $e_330, 'transfer' ) ) ) ? new Func( static function ( $_ = null, $e_331 = null ) {
+				return Rt::methodOf( $e_331, 'transfer' )( $e_331 );
+			}, '', 1, true ) : ( ( ( Rt::loose( Rt::typeof( Realm::has( 'structuredClone' ) ? Realm::global( 'structuredClone' ) : null ), 'function' ) ) ) ? new Func( static function ( $_ = null, $e_332 = null ) {
 				return Rt::call( Realm::read( 'structuredClone' ), null, $e_332, new Obj( array( 'transfer' => new Arr( array( $e_332 ) ) ) ) );
-			}, '', 1, is_arrow: true ) : new Func( static function ( $_ = null, $e_333 = null ) {
+			}, '', 1, true ) : new Func( static function ( $_ = null, $e_333 = null ) {
 				return $e_333;
-			}, '', 1, is_arrow: true ) ) ) ), Rt::call( self::$k, null, $e_330 ) ][1];
-		}, 'k', 1, is_arrow: true );
+			}, '', 1, true ) ) ) ), ( self::$k instanceof Func ? self::$k->call : Rt::callee( self::$k ) )( null, $e_330 ) ][1];
+		}, 'k', 1, true );
 		self::$A = new Func( static function ( $_ = null, $e_334 = null ) {
-			return [ ( self::$A = ( ( ( Rt::loose( Rt::typeof( Rt::get( $e_334, 'detached' ) ), 'boolean' ) ) ) ? new Func( static function ( $_ = null, $e_335 = null ) {
+			return [ ( self::$A = ( ( \is_bool( Rt::get( $e_334, 'detached' ) ) ) ? new Func( static function ( $_ = null, $e_335 = null ) {
 				return Rt::get( $e_335, 'detached' );
-			}, '', 1, is_arrow: true ) : new Func( static function ( $_ = null, $e_336 = null ) {
+			}, '', 1, true ) : new Func( static function ( $_ = null, $e_336 = null ) {
 				return ( Rt::same( Rt::get( $e_336, 'byteLength' ), 0 ) );
-			}, '', 1, is_arrow: true ) ) ), Rt::call( self::$A, null, $e_334 ) ][1];
-		}, 'A', 1, is_arrow: true );
-		self::$Je = new Func( self::Je_2( ... ), 'Je', 1, is_arrow: true );
-		self::$Ye = new Func( self::Ye( ... ), 'Ye', 1, is_arrow: true );
-		self::$Ze = ( Rt::nn( ( Rt::nn( Rt::get( Realm::read( 'Symbol' ), 'asyncIterator' ) ) ?? ( null === ( $_98 = Rt::nn( Rt::get( ( self::$He = Realm::read( 'Symbol' ) ), 'for' ) ) ) ? null : Rt::invoke( $_98, 'call', self::$He, 'Symbol.asyncIterator' ) ) ) ) ?? '@@asyncIterator' );
+			}, '', 1, true ) ) ), ( self::$A instanceof Func ? self::$A->call : Rt::callee( self::$A ) )( null, $e_334 ) ][1];
+		}, 'A', 1, true );
+		self::$Je = new Func( self::Je_2( ... ), 'Je', 1, true );
+		self::$Ye = new Func( self::Ye( ... ), 'Ye', 1, true );
+		self::$Ze = ( Rt::nn( ( Rt::nn( Rt::get( Realm::read( 'Symbol' ), 'asyncIterator' ) ) ?? ( null === ( $_96 = Rt::nn( Rt::get( ( self::$He = Realm::read( 'Symbol' ) ), 'for' ) ) ) ? null : Rt::methodOf( $_96, 'call' )( $_96, self::$He, 'Symbol.asyncIterator' ) ) ) ) ?? '@@asyncIterator' );
 		self::$et = ( static function () {
 			$_parent__5 = null;
 			$_class__5 = Rt::defineClass( 'et', 2, $_parent__5, false );
 			$_proto__5 = $_class__5->props['prototype'];
 			Rt::method( $_proto__5,'next', new Func( static function ( $_this = null ) {
-				return [ Rt::set( $_this, '_ongoingPromise', ( ( ( ( Rt::get( $_this, '_ongoingPromise' ) ) === ( null ) ) ) ? Rt::invoke( $_this, '_nextSteps' ) : self::g( null, Rt::get( $_this, '_ongoingPromise' ), Rt::get( $_this, '_nextStepsCallback' ), Rt::get( $_this, '_nextStepsCallback' ) ) ) ), Rt::get( $_this, '_ongoingPromise' ) ][1];
-			}, 'next', 0, is_arrow: true ) );
+				return [ Rt::set( $_this, '_ongoingPromise', ( ( ( ( Rt::get( $_this, '_ongoingPromise' ) ) === ( null ) ) ) ? Rt::methodOf( $_this, '_nextSteps' )( $_this ) : self::g( null, Rt::get( $_this, '_ongoingPromise' ), Rt::get( $_this, '_nextStepsCallback' ), Rt::get( $_this, '_nextStepsCallback' ) ) ) ), Rt::get( $_this, '_ongoingPromise' ) ][1];
+			}, 'next', 0, true ) );
 			Rt::method( $_proto__5,'return', new Func( static function ( $_this = null, $e_339 = null ) {
 				if ( ( ( ( Rt::get( $_this, '_ongoingPromise' ) ) === ( null ) ) ) ) {
-					Rt::set( $_this, '_ongoingPromise', Rt::invoke( $_this, '_returnSteps', $e_339 ) );
+					Rt::set( $_this, '_ongoingPromise', Rt::methodOf( $_this, '_returnSteps' )( $_this, $e_339 ) );
 				} else {
 					$t_233 = new Func( static function ( $_ = null ) use ( $_this, $e_339 ) {
-						return Rt::invoke( $_this, '_returnSteps', $e_339 );
-					}, 't', 0, is_arrow: true );
+						return Rt::methodOf( $_this, '_returnSteps' )( $_this, $e_339 );
+					}, 't', 0, true );
 					Rt::set( $_this, '_ongoingPromise', self::g( null, Rt::get( $_this, '_ongoingPromise' ), $t_233, $t_233 ) );
 				}
 				return Rt::get( $_this, '_ongoingPromise' );
-			}, 'return', 1, is_arrow: true ) );
+			}, 'return', 1, true ) );
 			Rt::method( $_proto__5,'_nextSteps', new Func( static function ( $_this = null ) {
 				if ( Rt::truthy( Rt::get( $_this, '_isFinished' ) ) ) {
-					return Rt::call( self::$l, null, new Obj( array( 'value' => null, 'done' => ! Rt::truthy( 0 ) ) ) );
+					return ( self::$l instanceof Func ? self::$l->call : Rt::callee( self::$l ) )( null, new Obj( array( 'value' => null, 'done' => ! Rt::truthy( 0 ) ) ) );
 				}
 				$e_340 = Rt::get( $_this, '_reader' );
 				if ( ( ( ! ( ( Rt::get( $_this, '_resolveRead' ) ) === ( null ) ) ) || Rt::truthy( Rt::get( $_this, '_deliveryPending' ) ) ) ) {
@@ -891,10 +889,10 @@ final class Module_4ca4d8fcdbf11637 {
 				}
 				$t_235 = self::u( null, Rt::get( $_this, '_readExecutor' ) );
 				return [ self::O( null, $e_340, $_this ), $t_235 ][1];
-			}, '_nextSteps', 0, is_arrow: true ) );
+			}, '_nextSteps', 0, true ) );
 			Rt::method( $_proto__5,'_returnSteps', new Func( static function ( $_this = null, $e_341 = null ) {
 				if ( Rt::truthy( Rt::get( $_this, '_isFinished' ) ) ) {
-					return Rt::call( self::$l, null, new Obj( array( 'value' => $e_341, 'done' => ! Rt::truthy( 0 ) ) ) );
+					return ( self::$l instanceof Func ? self::$l->call : Rt::callee( self::$l ) )( null, new Obj( array( 'value' => $e_341, 'done' => ! Rt::truthy( 0 ) ) ) );
 				}
 				Rt::set( $_this, '_isFinished', ! Rt::truthy( 0 ) );
 				$t_236 = Rt::get( $_this, '_reader' );
@@ -902,42 +900,42 @@ final class Module_4ca4d8fcdbf11637 {
 					$n_124 = self::le( null, $t_236, $e_341 );
 					return [ self::S( null, $t_236 ), self::g( null, $n_124, new Func( static function ( $_ = null ) use ( $e_341 ) {
 						return new Obj( array( 'value' => $e_341, 'done' => ! Rt::truthy( 0 ) ) );
-					}, '', 0, is_arrow: true ) ) ][1];
+					}, '', 0, true ) ) ][1];
 				}
 				return [ self::S( null, $t_236 ), self::d( null, new Obj( array( 'value' => $e_341, 'done' => ! Rt::truthy( 0 ) ) ) ) ][1];
-			}, '_returnSteps', 1, is_arrow: true ) );
+			}, '_returnSteps', 1, true ) );
 			Rt::method( $_proto__5,'_chunk', new Func( static function ( $_this = null ) {
 				Rt::set( $_this, '_ongoingPromise', null );
-			}, '_chunk', 0, is_arrow: true ) );
+			}, '_chunk', 0, true ) );
 			Rt::method( $_proto__5,'_finish', new Func( static function ( $_this = null ) {
 				Rt::set( $_this, '_ongoingPromise', null );
 				Rt::set( $_this, '_isFinished', ! Rt::truthy( 0 ) );
 				self::S( null, Rt::get( $_this, '_reader' ) );
-			}, '_finish', 0, is_arrow: true ) );
+			}, '_finish', 0, true ) );
 			Rt::method( $_proto__5,'_chunkSteps', new Func( static function ( $_this = null, $e_342 = null ) {
-				$t_237 = Rt::invoke( $_this, '_takeResolveRead' );
-				Rt::invoke( $_this, '_chunk' );
+				$t_237 = Rt::methodOf( $_this, '_takeResolveRead' )( $_this );
+				Rt::methodOf( $_this, '_chunk' )( $_this );
 				Rt::set( $_this, '_deliveryPending', ! Rt::truthy( 0 ) );
 				Rt::set( $_this, '_deliveryChunk', $e_342 );
 				Rt::set( $_this, '_deliveryResolve', $t_237 );
-				Rt::call( self::$v, null, Rt::get( $_this, '_deliverChunk' ) );
-			}, '_chunkSteps', 1, is_arrow: true ) );
+				( self::$v instanceof Func ? self::$v->call : Rt::callee( self::$v ) )( null, Rt::get( $_this, '_deliverChunk' ) );
+			}, '_chunkSteps', 1, true ) );
 			Rt::method( $_proto__5,'_closeSteps', new Func( static function ( $_this = null ) {
-				$e_343 = Rt::invoke( $_this, '_takeResolveRead' );
-				Rt::invoke( $_this, '_finish' );
-				Rt::call( $e_343, null, new Obj( array( 'value' => null, 'done' => ! Rt::truthy( 0 ) ) ) );
-			}, '_closeSteps', 0, is_arrow: true ) );
+				$e_343 = Rt::methodOf( $_this, '_takeResolveRead' )( $_this );
+				Rt::methodOf( $_this, '_finish' )( $_this );
+				( $e_343 instanceof Func ? $e_343->call : Rt::callee( $e_343 ) )( null, new Obj( array( 'value' => null, 'done' => ! Rt::truthy( 0 ) ) ) );
+			}, '_closeSteps', 0, true ) );
 			Rt::method( $_proto__5,'_errorSteps', new Func( static function ( $_this = null, $e_344 = null ) {
 				$t_238 = Rt::get( $_this, '_rejectRead' );
 				Rt::set( $_this, '_resolveRead', null );
 				Rt::set( $_this, '_rejectRead', null );
-				Rt::invoke( $_this, '_finish' );
-				Rt::call( $t_238, null, $e_344 );
-			}, '_errorSteps', 1, is_arrow: true ) );
+				Rt::methodOf( $_this, '_finish' )( $_this );
+				( $t_238 instanceof Func ? $t_238->call : Rt::callee( $t_238 ) )( null, $e_344 );
+			}, '_errorSteps', 1, true ) );
 			Rt::method( $_proto__5,'_takeResolveRead', new Func( static function ( $_this = null ) {
 				$e_345 = Rt::get( $_this, '_resolveRead' );
 				return [ Rt::set( $_this, '_resolveRead', null ), Rt::set( $_this, '_rejectRead', null ), $e_345 ][2];
-			}, '_takeResolveRead', 0, is_arrow: true ) );
+			}, '_takeResolveRead', 0, true ) );
 			$_fields__5 = null;
 			$_class__5->construct = static function ( $_target__5, $e_346 = null, $t_239 = null ) use ( $_fields__5, $_parent__5 ) {
 				$_this = new Obj( array(), Rt::targetPrototype( $_target__5 ) );
@@ -954,20 +952,20 @@ final class Module_4ca4d8fcdbf11637 {
 				Rt::set( $_this, '_reader', $e_346 );
 				Rt::set( $_this, '_preventCancel', $t_239 );
 				Rt::set( $_this, '_nextStepsCallback', new Func( static function ( $_ = null ) use ( $_this ) {
-					return Rt::invoke( $_this, '_nextSteps' );
-				}, '', 0, is_arrow: true ) );
+					return Rt::methodOf( $_this, '_nextSteps' )( $_this );
+				}, '', 0, true ) );
 				Rt::set( $_this, '_readExecutor', new Func( static function ( $_ = null, $e_347 = null, $t_240 = null ) use ( $_this ) {
 					Rt::set( $_this, '_resolveRead', $e_347 );
 					Rt::set( $_this, '_rejectRead', $t_240 );
-				}, '', 2, is_arrow: true ) );
+				}, '', 2, true ) );
 				Rt::set( $_this, '_deliverChunk', new Func( static function ( $_ = null ) use ( $_this ) {
 					$e_348 = Rt::get( $_this, '_deliveryResolve' );
 					$t_241 = Rt::get( $_this, '_deliveryChunk' );
 					Rt::set( $_this, '_deliveryPending', ! Rt::truthy( 1 ) );
 					Rt::set( $_this, '_deliveryChunk', null );
 					Rt::set( $_this, '_deliveryResolve', null );
-					Rt::call( $e_348, null, new Obj( array( 'value' => $t_241, 'done' => ! Rt::truthy( 1 ) ) ) );
-				}, '', 0, is_arrow: true ) );
+					( $e_348 instanceof Func ? $e_348->call : Rt::callee( $e_348 ) )( null, new Obj( array( 'value' => $t_241, 'done' => ! Rt::truthy( 1 ) ) ) );
+				}, '', 0, true ) );
 				return $_this;
 			};
 			return $_class__5;
@@ -978,18 +976,18 @@ final class Module_4ca4d8fcdbf11637 {
 			$_proto__6 = $_class__6->props['prototype'];
 			Rt::method( $_proto__6,'_chunkSteps', new Func( static function ( $_this = null, $e_349 = null ) {
 				Rt::invoke( Rt::get( $_this, '_iterator' ), '_chunk' );
-				Rt::call( self::$v, null, new Func( static function ( $_ = null ) use ( $_this, $e_349 ) {
-					return Rt::invoke( $_this, '_resolvePromise', new Obj( array( 'value' => $e_349, 'done' => ! Rt::truthy( 1 ) ) ) );
-				}, '', 0, is_arrow: true ) );
-			}, '_chunkSteps', 1, is_arrow: true ) );
+				( self::$v instanceof Func ? self::$v->call : Rt::callee( self::$v ) )( null, new Func( static function ( $_ = null ) use ( $_this, $e_349 ) {
+					return Rt::methodOf( $_this, '_resolvePromise' )( $_this, new Obj( array( 'value' => $e_349, 'done' => ! Rt::truthy( 1 ) ) ) );
+				}, '', 0, true ) );
+			}, '_chunkSteps', 1, true ) );
 			Rt::method( $_proto__6,'_closeSteps', new Func( static function ( $_this = null ) {
 				Rt::invoke( Rt::get( $_this, '_iterator' ), '_finish' );
-				Rt::invoke( $_this, '_resolvePromise', new Obj( array( 'value' => null, 'done' => ! Rt::truthy( 0 ) ) ) );
-			}, '_closeSteps', 0, is_arrow: true ) );
+				Rt::methodOf( $_this, '_resolvePromise' )( $_this, new Obj( array( 'value' => null, 'done' => ! Rt::truthy( 0 ) ) ) );
+			}, '_closeSteps', 0, true ) );
 			Rt::method( $_proto__6,'_errorSteps', new Func( static function ( $_this = null, $e_350 = null ) {
 				Rt::invoke( Rt::get( $_this, '_iterator' ), '_finish' );
-				Rt::invoke( $_this, '_rejectPromise', $e_350 );
-			}, '_errorSteps', 1, is_arrow: true ) );
+				Rt::methodOf( $_this, '_rejectPromise' )( $_this, $e_350 );
+			}, '_errorSteps', 1, true ) );
 			$_fields__6 = null;
 			$_class__6->construct = static function ( $_target__6, $e_351 = null ) use ( $_fields__6, $_parent__6 ) {
 				$_this = new Obj( array(), Rt::targetPrototype( $_target__6 ) );
@@ -1000,7 +998,7 @@ final class Module_4ca4d8fcdbf11637 {
 				Rt::set( $_this, '_promise', self::u( null, new Func( static function ( $_ = null, $e_352 = null, $t_242 = null ) use ( $_this ) {
 					Rt::set( $_this, '_resolvePromise', $e_352 );
 					Rt::set( $_this, '_rejectPromise', $t_242 );
-				}, '', 2, is_arrow: true ) ) );
+				}, '', 2, true ) ) );
 				return $_this;
 			};
 			return $_class__6;
@@ -1017,7 +1015,7 @@ final class Module_4ca4d8fcdbf11637 {
 			}, '', 0 ),
 		) );
 		ObjectApi::defineProperty( null, self::$nt, self::$Ze, new Obj( array( 'enumerable' => ! Rt::truthy( 1 ) ) ) );
-		self::$ot = ( ( Rt::truthy( $_99 = Rt::get( Realm::read( 'Number' ), 'isNaN' ) ) ) ? $_99 : new Func( static function ( $_this = null, $e_354 = null ) {
+		self::$ot = ( ( Rt::truthy( $_97 = Rt::get( Realm::read( 'Number' ), 'isNaN' ) ) ) ? $_97 : new Func( static function ( $_this = null, $e_354 = null ) {
 			return ! ( Rt::same( $e_354, $e_354 ) );
 		}, '', 1 ) );
 		self::$ReadableStreamBYOBRequest = ( static function () {
@@ -1025,25 +1023,25 @@ final class Module_4ca4d8fcdbf11637 {
 			$_class__7 = Rt::defineClass( 'ReadableStreamBYOBRequest', 0, $_parent__7, false );
 			$_proto__7 = $_class__7->props['prototype'];
 			Rt::accessor( $_proto__7, 'view', new Func( static function ( $_this = null ) {
-				if ( ! Rt::truthy( self::ht( null, $_this ) ) ) {
+				if ( ! ( self::ht( null, $_this ) ) ) {
 					throw Rt::throwable( self::Gt_2( null, 'view' ) );
 				}
 				return Rt::get( $_this, '_view' );
-			}, 'view', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'view', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::method( $_proto__7,'respond', new Func( static function ( $_this = null, $e_355 = null ) {
-				if ( ! Rt::truthy( self::ht( null, $_this ) ) ) {
+				if ( ! ( self::ht( null, $_this ) ) ) {
 					throw Rt::throwable( self::Gt_2( null, 'respond' ) );
 				}
 				if ( ( [ self::T( null, $e_355, 1, 'respond' ), ( $e_355 = self::De_2( null, $e_355, 'First parameter' ) ), ( ( Rt::get( $_this, '_associatedReadableByteStreamController' ) ) === ( null ) ) ][2] ) ) {
 					throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'This BYOB request has been invalidated' ) );
 				}
-				if ( Rt::truthy( Rt::call( self::$A, null, Rt::get( Rt::get( $_this, '_view' ), 'buffer' ) ) ) ) {
+				if ( Rt::truthy( ( self::$A instanceof Func ? self::$A->call : Rt::callee( self::$A ) )( null, Rt::get( Rt::get( $_this, '_view' ), 'buffer' ) ) ) ) {
 					throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'The BYOB request\'s buffer has been detached and so cannot be used as a response' ) );
 				}
 				self::Bt_2( null, Rt::get( $_this, '_associatedReadableByteStreamController' ), $e_355 );
-			}, 'respond', 1, is_arrow: true ) );
+			}, 'respond', 1, true ) );
 			Rt::method( $_proto__7,'respondWithNewView', new Func( static function ( $_this = null, $e_356 = null ) {
-				if ( ! Rt::truthy( self::ht( null, $_this ) ) ) {
+				if ( ! ( self::ht( null, $_this ) ) ) {
 					throw Rt::throwable( self::Gt_2( null, 'respondWithNewView' ) );
 				}
 				if ( ( [ self::T( null, $e_356, 1, 'respondWithNewView' ), ! Rt::truthy( Rt::invoke( Realm::read( 'ArrayBuffer' ), 'isView', $e_356 ) ) ][1] ) ) {
@@ -1052,11 +1050,11 @@ final class Module_4ca4d8fcdbf11637 {
 				if ( ( ( ( Rt::get( $_this, '_associatedReadableByteStreamController' ) ) === ( null ) ) ) ) {
 					throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'This BYOB request has been invalidated' ) );
 				}
-				if ( Rt::truthy( Rt::call( self::$A, null, Rt::get( $e_356, 'buffer' ) ) ) ) {
+				if ( Rt::truthy( ( self::$A instanceof Func ? self::$A->call : Rt::callee( self::$A ) )( null, Rt::get( $e_356, 'buffer' ) ) ) ) {
 					throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'The given view\'s buffer has been detached and so cannot be used as a response' ) );
 				}
 				self::Vt_2( null, Rt::get( $_this, '_associatedReadableByteStreamController' ), $e_356 );
-			}, 'respondWithNewView', 1, is_arrow: true ) );
+			}, 'respondWithNewView', 1, true ) );
 			$_fields__7 = null;
 			$_class__7->construct = static function ( $_target__7 ) use ( $_fields__7, $_parent__7 ) {
 				$_this = new Obj( array(), Rt::targetPrototype( $_target__7 ) );
@@ -1083,19 +1081,19 @@ final class Module_4ca4d8fcdbf11637 {
 			$_class__8 = Rt::defineClass( 'ReadableByteStreamController', 0, $_parent__8, false );
 			$_proto__8 = $_class__8->props['prototype'];
 			Rt::accessor( $_proto__8, 'byobRequest', new Func( static function ( $_this = null ) {
-				if ( ! Rt::truthy( self::M_2( null, $_this ) ) ) {
+				if ( ! ( self::M_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::L( null, 'byobRequest' ) );
 				}
 				return self::Rt_2( null, $_this );
-			}, 'byobRequest', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'byobRequest', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::accessor( $_proto__8, 'desiredSize', new Func( static function ( $_this = null ) {
-				if ( ! Rt::truthy( self::M_2( null, $_this ) ) ) {
+				if ( ! ( self::M_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::L( null, 'desiredSize' ) );
 				}
 				return self::zt_2( null, $_this );
-			}, 'desiredSize', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'desiredSize', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::method( $_proto__8,'close', new Func( static function ( $_this = null ) {
-				if ( ! Rt::truthy( self::M_2( null, $_this ) ) ) {
+				if ( ! ( self::M_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::L( null, 'close' ) );
 				}
 				if ( Rt::truthy( Rt::get( $_this, '_closeRequested' ) ) ) {
@@ -1106,9 +1104,9 @@ final class Module_4ca4d8fcdbf11637 {
 					throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, ( 'The stream (in ' . Rt::str( $e_357 ) . ' state) is not in the readable state and cannot be closed' ) ) );
 				}
 				self::F_2( null, $_this );
-			}, 'close', 0, is_arrow: true ) );
+			}, 'close', 0, true ) );
 			Rt::method( $_proto__8,'enqueue', new Func( static function ( $_this = null, $e_358 = null ) {
-				if ( ! Rt::truthy( self::M_2( null, $_this ) ) ) {
+				if ( ! ( self::M_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::L( null, 'enqueue' ) );
 				}
 				if ( ( [ self::T( null, $e_358, 1, 'enqueue' ), ! Rt::truthy( Rt::invoke( Realm::read( 'ArrayBuffer' ), 'isView', $e_358 ) ) ][1] ) ) {
@@ -1128,20 +1126,20 @@ final class Module_4ca4d8fcdbf11637 {
 					throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, ( 'The stream (in ' . Rt::str( $t_243 ) . ' state) is not in the readable state and cannot be enqueued to' ) ) );
 				}
 				self::It_2( null, $_this, $e_358 );
-			}, 'enqueue', 1, is_arrow: true ) );
+			}, 'enqueue', 1, true ) );
 			Rt::method( $_proto__8,'error', new Func( static function ( $_this = null, $e_359 = null ) {
 				$e_359 ??= null;
-				if ( ! Rt::truthy( self::M_2( null, $_this ) ) ) {
+				if ( ! ( self::M_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::L( null, 'error' ) );
 				}
 				self::I_2( null, $_this, $e_359 );
-			}, 'error', 0, is_arrow: true ) );
+			}, 'error', 0, true ) );
 			Rt::method( $_proto__8,Rt::key( self::$ie ), new Func( static function ( $_this = null, $e_360 = null ) {
 				self::gt( null, $_this );
 				self::j( null, $_this );
-				$t_244 = Rt::invoke( $_this, '_cancelAlgorithm', $e_360 );
+				$t_244 = Rt::methodOf( $_this, '_cancelAlgorithm' )( $_this, $e_360 );
 				return [ self::Ft_2( null, $_this ), $t_244 ][1];
-			}, '', 1, is_arrow: true ) );
+			}, '', 1, true ) );
 			Rt::method( $_proto__8,Rt::key( self::$ae ), new Func( static function ( $_this = null, $e_361 = null ) {
 				$t_245 = Rt::get( $_this, '_controlledReadableByteStream' );
 				if ( ( Rt::gt( Rt::get( $_this, '_queueTotalSize' ), 0 ) ) ) {
@@ -1153,9 +1151,9 @@ final class Module_4ca4d8fcdbf11637 {
 					$t_246 = null;
 					try {
 						( $t_246 = Rt::construct( Realm::read( 'ArrayBuffer' ), array( $n_125 ) ) );
-					} catch ( \Throwable $_100 ) {
-						$t_247 = Rt::caught( $_100 );
-						Rt::invoke( $e_361, '_errorSteps', $t_247 );
+					} catch ( \Throwable $_98 ) {
+						$t_247 = Rt::caught( $_98 );
+						Rt::methodOf( $e_361, '_errorSteps' )( $e_361, $t_247 );
 						return null;
 					}
 					$r_66 = new Obj( array(
@@ -1173,10 +1171,10 @@ final class Module_4ca4d8fcdbf11637 {
 				}
 				self::ke( null, $t_245, $e_361 );
 				self::N_2( null, $_this );
-			}, '', 1, is_arrow: true ) );
+			}, '', 1, true ) );
 			Rt::method( $_proto__8,Rt::key( self::$oe ), new Func( static function ( $_this = null ) {
 				return Rt::gt( Rt::get( $_this, '_queueTotalSize' ), 0 );
-			}, '', 0, is_arrow: true ) );
+			}, '', 0, true ) );
 			Rt::method( $_proto__8,Rt::key( self::$se ), new Func( static function ( $_this = null ) {
 				if ( ( Rt::gt( Rt::get( Rt::get( $_this, '_pendingPullIntos' ), 'length' ), 0 ) ) ) {
 					$e_362 = Rt::invoke( Rt::get( $_this, '_pendingPullIntos' ), 'peek' );
@@ -1184,7 +1182,7 @@ final class Module_4ca4d8fcdbf11637 {
 					Rt::set( $_this, '_pendingPullIntos', Rt::construct( self::$x ) );
 					Rt::invoke( Rt::get( $_this, '_pendingPullIntos' ), 'push', $e_362 );
 				}
-			}, '', 0, is_arrow: true ) );
+			}, '', 0, true ) );
 			$_fields__8 = null;
 			$_class__8->construct = static function ( $_target__8 ) use ( $_fields__8, $_parent__8 ) {
 				$_this = new Obj( array(), Rt::targetPrototype( $_target__8 ) );
@@ -1214,15 +1212,15 @@ final class Module_4ca4d8fcdbf11637 {
 			$_class__9 = Rt::defineClass( 'ReadableStreamBYOBReader', 1, $_parent__9, false );
 			$_proto__9 = $_class__9->props['prototype'];
 			Rt::accessor( $_proto__9, 'closed', new Func( static function ( $_this = null ) {
-				return ( Rt::truthy( self::R( null, $_this ) ) ? self::me( null, $_this ) : self::f( null, self::sn( null, 'closed' ) ) );
-			}, 'closed', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+				return ( ( self::R( null, $_this ) ) ? self::me( null, $_this ) : self::f( null, self::sn( null, 'closed' ) ) );
+			}, 'closed', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::method( $_proto__9,'cancel', new Func( static function ( $_this = null, $e_363 = null ) {
 				$e_363 ??= null;
-				return ( Rt::truthy( self::R( null, $_this ) ) ? ( ( ( ( Rt::get( $_this, '_ownerReadableStream' ) ) === ( null ) ) ) ? self::f( null, self::fe( null, 'cancel' ) ) : self::le( null, $_this, $e_363 ) ) : self::f( null, self::sn( null, 'cancel' ) ) );
-			}, 'cancel', 0, is_arrow: true ) );
+				return ( ( self::R( null, $_this ) ) ? ( ( ( ( Rt::get( $_this, '_ownerReadableStream' ) ) === ( null ) ) ) ? self::f( null, self::fe( null, 'cancel' ) ) : self::le( null, $_this, $e_363 ) ) : self::f( null, self::sn( null, 'cancel' ) ) );
+			}, 'cancel', 0, true ) );
 			Rt::method( $_proto__9,'read', new Func( static function ( $_this = null, $e_364 = null, $t_248 = null ) {
 				$t_248 ??= new Obj();
-				if ( ! Rt::truthy( self::R( null, $_this ) ) ) {
+				if ( ! ( self::R( null, $_this ) ) ) {
 					return self::f( null, self::sn( null, 'read' ) );
 				}
 				if ( ! Rt::truthy( Rt::invoke( Realm::read( 'ArrayBuffer' ), 'isView', $e_364 ) ) ) {
@@ -1234,21 +1232,21 @@ final class Module_4ca4d8fcdbf11637 {
 				if ( ( ( Rt::same( Rt::get( Rt::get( $e_364, 'buffer' ), 'byteLength' ), 0 ) ) ) ) {
 					return self::f( null, Rt::call( Realm::read( 'TypeError' ), null, 'view\'s buffer must have non-zero byteLength' ) );
 				}
-				if ( Rt::truthy( Rt::call( self::$A, null, Rt::get( $e_364, 'buffer' ) ) ) ) {
+				if ( Rt::truthy( ( self::$A instanceof Func ? self::$A->call : Rt::callee( self::$A ) )( null, Rt::get( $e_364, 'buffer' ) ) ) ) {
 					return self::f( null, Rt::call( Realm::read( 'TypeError' ), null, 'view\'s buffer has been detached' ) );
 				}
 				$n_126 = null;
 				try {
 					( $n_126 = self::Jt_2( null, $t_248, 'options' ) );
-				} catch ( \Throwable $_101 ) {
-					$e_365 = Rt::caught( $_101 );
+				} catch ( \Throwable $_99 ) {
+					$e_365 = Rt::caught( $_99 );
 					return self::f( null, $e_365 );
 				}
 				$r_67 = Rt::get( $n_126, 'min' );
-				if ( ( ( Rt::same( $r_67, 0 ) ) ) ) {
+				if ( ( ( ( 0 === $r_67 || 0.0 === $r_67 ) ) ) ) {
 					return self::f( null, Rt::call( Realm::read( 'TypeError' ), null, 'options.min must be greater than 0' ) );
 				}
-				if ( ! Rt::truthy( self::pt( null, $e_364 ) ) ) {
+				if ( ! ( self::pt( null, $e_364 ) ) ) {
 					if ( ( Rt::gt( $r_67, Rt::get( $e_364, 'length' ) ) ) ) {
 						return self::f( null, Rt::call( Realm::read( 'RangeError' ), null, 'options.min must be less than or equal to view\'s length' ) );
 					}
@@ -1258,27 +1256,27 @@ final class Module_4ca4d8fcdbf11637 {
 				if ( ( ( ( Rt::get( $_this, '_ownerReadableStream' ) ) === ( null ) ) ) ) {
 					return self::f( null, self::fe( null, 'read from' ) );
 				}
-				$i_37 = ( Rt::truthy( self::rn( null, $_this, $e_364, $r_67 ) ) ? Rt::construct( self::$tn ) : Rt::construct( self::$en ) );
+				$i_37 = ( ( self::rn( null, $_this, $e_364, $r_67 ) ) ? Rt::construct( self::$tn ) : Rt::construct( self::$en ) );
 				return [ self::nn( null, $_this, $e_364, $r_67, $i_37 ), Rt::get( $i_37, '_promise' ) ][1];
-			}, 'read', 1, is_arrow: true ) );
+			}, 'read', 1, true ) );
 			Rt::method( $_proto__9,'releaseLock', new Func( static function ( $_this = null ) {
-				if ( ! Rt::truthy( self::R( null, $_this ) ) ) {
+				if ( ! ( self::R( null, $_this ) ) ) {
 					throw Rt::throwable( self::sn( null, 'releaseLock' ) );
 				}
 				if ( ( ! ( ( Rt::get( $_this, '_ownerReadableStream' ) ) === ( null ) ) ) ) {
 					self::an( null, $_this );
 				}
-			}, 'releaseLock', 0, is_arrow: true ) );
+			}, 'releaseLock', 0, true ) );
 			$_fields__9 = null;
 			$_class__9->construct = static function ( $_target__9, $e_366 = null ) use ( $_fields__9, $_parent__9 ) {
 				$_this = new Obj( array(), Rt::targetPrototype( $_target__9 ) );
 				if ( $_fields__9 ) {
 					$_fields__9( $_this );
 				}
-				if ( Rt::truthy( [ self::T( null, $e_366, 1, 'ReadableStreamBYOBReader' ), self::Oe( null, $e_366, 'First parameter' ), self::X( null, $e_366 ) ][2] ) ) {
+				if ( ( [ self::T( null, $e_366, 1, 'ReadableStreamBYOBReader' ), self::Oe( null, $e_366, 'First parameter' ), self::X( null, $e_366 ) ][2] ) ) {
 					throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'This stream has already been locked for exclusive reading by another reader' ) );
 				}
-				if ( ! Rt::truthy( self::M_2( null, Rt::get( $e_366, '_readableStreamController' ) ) ) ) {
+				if ( ! ( self::M_2( null, Rt::get( $e_366, '_readableStreamController' ) ) ) ) {
 					throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'Cannot construct a ReadableStreamBYOBReader for a stream not constructed with a byte source' ) );
 				}
 				self::ce( null, $_this, $e_366 );
@@ -1304,14 +1302,14 @@ final class Module_4ca4d8fcdbf11637 {
 			$_class__10 = Rt::defineClass( 'en', 0, $_parent__10, false );
 			$_proto__10 = $_class__10->props['prototype'];
 			Rt::method( $_proto__10,'_chunkSteps', new Func( static function ( $_this = null, $e_367 = null ) {
-				Rt::invoke( $_this, '_resolvePromise', new Obj( array( 'value' => $e_367, 'done' => ! Rt::truthy( 1 ) ) ) );
-			}, '_chunkSteps', 1, is_arrow: true ) );
+				Rt::methodOf( $_this, '_resolvePromise' )( $_this, new Obj( array( 'value' => $e_367, 'done' => ! Rt::truthy( 1 ) ) ) );
+			}, '_chunkSteps', 1, true ) );
 			Rt::method( $_proto__10,'_closeSteps', new Func( static function ( $_this = null, $e_368 = null ) {
-				Rt::invoke( $_this, '_resolvePromise', new Obj( array( 'value' => $e_368, 'done' => ! Rt::truthy( 0 ) ) ) );
-			}, '_closeSteps', 1, is_arrow: true ) );
+				Rt::methodOf( $_this, '_resolvePromise' )( $_this, new Obj( array( 'value' => $e_368, 'done' => ! Rt::truthy( 0 ) ) ) );
+			}, '_closeSteps', 1, true ) );
 			Rt::method( $_proto__10,'_errorSteps', new Func( static function ( $_this = null, $e_369 = null ) {
-				Rt::invoke( $_this, '_rejectPromise', $e_369 );
-			}, '_errorSteps', 1, is_arrow: true ) );
+				Rt::methodOf( $_this, '_rejectPromise' )( $_this, $e_369 );
+			}, '_errorSteps', 1, true ) );
 			$_fields__10 = null;
 			$_class__10->construct = static function ( $_target__10 ) use ( $_fields__10, $_parent__10 ) {
 				$_this = new Obj( array(), Rt::targetPrototype( $_target__10 ) );
@@ -1321,7 +1319,7 @@ final class Module_4ca4d8fcdbf11637 {
 				Rt::set( $_this, '_promise', self::u( null, new Func( static function ( $_ = null, $e_370 = null, $t_249 = null ) use ( $_this ) {
 					Rt::set( $_this, '_resolvePromise', $e_370 );
 					Rt::set( $_this, '_rejectPromise', $t_249 );
-				}, '', 2, is_arrow: true ) ) );
+				}, '', 2, true ) ) );
 				return $_this;
 			};
 			return $_class__10;
@@ -1331,14 +1329,14 @@ final class Module_4ca4d8fcdbf11637 {
 			$_class__11 = Rt::defineClass( 'tn', 0, $_parent__11, false );
 			$_proto__11 = $_class__11->props['prototype'];
 			Rt::method( $_proto__11,'_chunkSteps', new Func( static function ( $_this = null, $e_371 = null ) {
-				Rt::set( $_this, '_promise', Rt::call( self::$l, null, new Obj( array( 'value' => $e_371, 'done' => ! Rt::truthy( 1 ) ) ) ) );
-			}, '_chunkSteps', 1, is_arrow: true ) );
+				Rt::set( $_this, '_promise', ( self::$l instanceof Func ? self::$l->call : Rt::callee( self::$l ) )( null, new Obj( array( 'value' => $e_371, 'done' => ! Rt::truthy( 1 ) ) ) ) );
+			}, '_chunkSteps', 1, true ) );
 			Rt::method( $_proto__11,'_closeSteps', new Func( static function ( $_this = null, $e_372 = null ) {
-				Rt::set( $_this, '_promise', Rt::call( self::$l, null, new Obj( array( 'value' => $e_372, 'done' => ! Rt::truthy( 0 ) ) ) ) );
-			}, '_closeSteps', 1, is_arrow: true ) );
+				Rt::set( $_this, '_promise', ( self::$l instanceof Func ? self::$l->call : Rt::callee( self::$l ) )( null, new Obj( array( 'value' => $e_372, 'done' => ! Rt::truthy( 0 ) ) ) ) );
+			}, '_closeSteps', 1, true ) );
 			Rt::method( $_proto__11,'_errorSteps', new Func( static function ( $_this = null, $e_373 = null ) {
 				Rt::set( $_this, '_promise', self::f( null, $e_373 ) );
-			}, '_errorSteps', 1, is_arrow: true ) );
+			}, '_errorSteps', 1, true ) );
 			$_fields__11 = null;
 			$_class__11->construct = static function ( $_target__11 ) use ( $_fields__11, $_parent__11 ) {
 				$_this = new Obj( array(), Rt::targetPrototype( $_target__11 ) );
@@ -1350,30 +1348,30 @@ final class Module_4ca4d8fcdbf11637 {
 			};
 			return $_class__11;
 		} )();
-		self::$cn = new Func( self::cn_2( ... ), 'cn', 0, is_arrow: true );
+		self::$cn = new Func( self::cn_2( ... ), 'cn', 0, true );
 		self::$WritableStream = ( static function () {
 			$_parent__12 = null;
 			$_class__12 = Rt::defineClass( 'WritableStream', 0, $_parent__12, false );
 			$_proto__12 = $_class__12->props['prototype'];
 			Rt::accessor( $_proto__12, 'locked', new Func( static function ( $_this = null ) {
-				if ( ! Rt::truthy( self::B_2( null, $_this ) ) ) {
+				if ( ! ( self::B_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::sr_2( null, 'locked' ) );
 				}
 				return self::V( null, $_this );
-			}, 'locked', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'locked', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::method( $_proto__12,'abort', new Func( static function ( $_this = null, $e_374 = null ) {
 				$e_374 ??= null;
-				return ( Rt::truthy( self::B_2( null, $_this ) ) ? ( Rt::truthy( self::V( null, $_this ) ) ? self::f( null, Rt::call( Realm::read( 'TypeError' ), null, 'Cannot abort a stream that already has a writer' ) ) : self::Cn( null, $_this, $e_374 ) ) : self::f( null, self::sr_2( null, 'abort' ) ) );
-			}, 'abort', 0, is_arrow: true ) );
+				return ( ( self::B_2( null, $_this ) ) ? ( ( self::V( null, $_this ) ) ? self::f( null, Rt::call( Realm::read( 'TypeError' ), null, 'Cannot abort a stream that already has a writer' ) ) : self::Cn( null, $_this, $e_374 ) ) : self::f( null, self::sr_2( null, 'abort' ) ) );
+			}, 'abort', 0, true ) );
 			Rt::method( $_proto__12,'close', new Func( static function ( $_this = null ) {
-				return ( Rt::truthy( self::B_2( null, $_this ) ) ? ( Rt::truthy( self::V( null, $_this ) ) ? self::f( null, Rt::call( Realm::read( 'TypeError' ), null, 'Cannot close a stream that already has a writer' ) ) : ( Rt::truthy( self::H_2( null, $_this ) ) ? self::f( null, Rt::call( Realm::read( 'TypeError' ), null, 'Cannot close an already-closing stream' ) ) : self::wn( null, $_this ) ) ) : self::f( null, self::sr_2( null, 'close' ) ) );
-			}, 'close', 0, is_arrow: true ) );
+				return ( ( self::B_2( null, $_this ) ) ? ( ( self::V( null, $_this ) ) ? self::f( null, Rt::call( Realm::read( 'TypeError' ), null, 'Cannot close a stream that already has a writer' ) ) : ( ( self::H_2( null, $_this ) ) ? self::f( null, Rt::call( Realm::read( 'TypeError' ), null, 'Cannot close an already-closing stream' ) ) : self::wn( null, $_this ) ) ) : self::f( null, self::sr_2( null, 'close' ) ) );
+			}, 'close', 0, true ) );
 			Rt::method( $_proto__12,'getWriter', new Func( static function ( $_this = null ) {
-				if ( ! Rt::truthy( self::B_2( null, $_this ) ) ) {
+				if ( ! ( self::B_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::sr_2( null, 'getWriter' ) );
 				}
 				return self::bn( null, $_this );
-			}, 'getWriter', 0, is_arrow: true ) );
+			}, 'getWriter', 0, true ) );
 			$_fields__12 = null;
 			$_class__12->construct = static function ( $_target__12, $e_375 = null, $t_250 = null ) use ( $_fields__12, $_parent__12 ) {
 				$_this = new Obj( array(), Rt::targetPrototype( $_target__12 ) );
@@ -1416,50 +1414,50 @@ final class Module_4ca4d8fcdbf11637 {
 			$_class__13 = Rt::defineClass( 'WritableStreamDefaultWriter', 1, $_parent__13, false );
 			$_proto__13 = $_class__13->props['prototype'];
 			Rt::accessor( $_proto__13, 'closed', new Func( static function ( $_this = null ) {
-				return ( Rt::truthy( self::U_2( null, $_this ) ) ? self::mr( null, $_this ) : self::f( null, self::W_2( null, 'closed' ) ) );
-			}, 'closed', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+				return ( ( self::U_2( null, $_this ) ) ? self::mr( null, $_this ) : self::f( null, self::W_2( null, 'closed' ) ) );
+			}, 'closed', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::accessor( $_proto__13, 'desiredSize', new Func( static function ( $_this = null ) {
-				if ( ! Rt::truthy( self::U_2( null, $_this ) ) ) {
+				if ( ! ( self::U_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::W_2( null, 'desiredSize' ) );
 				}
 				if ( ( ( ( Rt::get( $_this, '_ownerWritableStream' ) ) === ( null ) ) ) ) {
 					throw Rt::throwable( self::lr( null, 'desiredSize' ) );
 				}
 				return self::Hn_2( null, $_this );
-			}, 'desiredSize', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'desiredSize', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::accessor( $_proto__13, 'ready', new Func( static function ( $_this = null ) {
-				return ( Rt::truthy( self::U_2( null, $_this ) ) ? self::yr( null, $_this ) : self::f( null, self::W_2( null, 'ready' ) ) );
-			}, 'ready', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+				return ( ( self::U_2( null, $_this ) ) ? self::yr( null, $_this ) : self::f( null, self::W_2( null, 'ready' ) ) );
+			}, 'ready', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::method( $_proto__13,'abort', new Func( static function ( $_this = null, $e_376 = null ) {
 				$e_376 ??= null;
-				return ( Rt::truthy( self::U_2( null, $_this ) ) ? ( ( ( ( Rt::get( $_this, '_ownerWritableStream' ) ) === ( null ) ) ) ? self::f( null, self::lr( null, 'abort' ) ) : self::Rn_2( null, $_this, $e_376 ) ) : self::f( null, self::W_2( null, 'abort' ) ) );
-			}, 'abort', 0, is_arrow: true ) );
+				return ( ( self::U_2( null, $_this ) ) ? ( ( ( ( Rt::get( $_this, '_ownerWritableStream' ) ) === ( null ) ) ) ? self::f( null, self::lr( null, 'abort' ) ) : self::Rn_2( null, $_this, $e_376 ) ) : self::f( null, self::W_2( null, 'abort' ) ) );
+			}, 'abort', 0, true ) );
 			Rt::method( $_proto__13,'close', new Func( static function ( $_this = null ) {
-				if ( ! Rt::truthy( self::U_2( null, $_this ) ) ) {
+				if ( ! ( self::U_2( null, $_this ) ) ) {
 					return self::f( null, self::W_2( null, 'close' ) );
 				}
 				$e_377 = Rt::get( $_this, '_ownerWritableStream' );
-				return ( ( ( ( $e_377 ) === ( null ) ) ) ? self::f( null, self::lr( null, 'close' ) ) : ( Rt::truthy( self::H_2( null, $e_377 ) ) ? self::f( null, Rt::call( Realm::read( 'TypeError' ), null, 'Cannot close an already-closing stream' ) ) : self::zn_2( null, $_this ) ) );
-			}, 'close', 0, is_arrow: true ) );
+				return ( ( ( ( $e_377 ) === ( null ) ) ) ? self::f( null, self::lr( null, 'close' ) ) : ( ( self::H_2( null, $e_377 ) ) ? self::f( null, Rt::call( Realm::read( 'TypeError' ), null, 'Cannot close an already-closing stream' ) ) : self::zn_2( null, $_this ) ) );
+			}, 'close', 0, true ) );
 			Rt::method( $_proto__13,'releaseLock', new Func( static function ( $_this = null ) {
-				if ( ! Rt::truthy( self::U_2( null, $_this ) ) ) {
+				if ( ! ( self::U_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::W_2( null, 'releaseLock' ) );
 				}
 				if ( ( ! ( ( Rt::get( $_this, '_ownerWritableStream' ) ) === ( null ) ) ) ) {
 					self::Un_2( null, $_this );
 				}
-			}, 'releaseLock', 0, is_arrow: true ) );
+			}, 'releaseLock', 0, true ) );
 			Rt::method( $_proto__13,'write', new Func( static function ( $_this = null, $e_378 = null ) {
 				$e_378 ??= null;
-				return ( Rt::truthy( self::U_2( null, $_this ) ) ? ( ( ( ( Rt::get( $_this, '_ownerWritableStream' ) ) === ( null ) ) ) ? self::f( null, self::lr( null, 'write to' ) ) : self::Wn_2( null, $_this, $e_378 ) ) : self::f( null, self::W_2( null, 'write' ) ) );
-			}, 'write', 0, is_arrow: true ) );
+				return ( ( self::U_2( null, $_this ) ) ? ( ( ( ( Rt::get( $_this, '_ownerWritableStream' ) ) === ( null ) ) ) ? self::f( null, self::lr( null, 'write to' ) ) : self::Wn_2( null, $_this, $e_378 ) ) : self::f( null, self::W_2( null, 'write' ) ) );
+			}, 'write', 0, true ) );
 			$_fields__13 = null;
 			$_class__13->construct = static function ( $_target__13, $e_379 = null ) use ( $_fields__13, $_parent__13 ) {
 				$_this = new Obj( array(), Rt::targetPrototype( $_target__13 ) );
 				if ( $_fields__13 ) {
 					$_fields__13( $_this );
 				}
-				if ( Rt::truthy( [ self::T( null, $e_379, 1, 'WritableStreamDefaultWriter' ), self::_n( null, $e_379, 'First parameter' ), self::V( null, $e_379 ) ][2] ) ) {
+				if ( ( [ self::T( null, $e_379, 1, 'WritableStreamDefaultWriter' ), self::_n( null, $e_379, 'First parameter' ), self::V( null, $e_379 ) ][2] ) ) {
 					throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'This stream has already been locked for exclusive writing by another writer' ) );
 				}
 				Rt::set( $_this, '_ownerWritableStream', $e_379 );
@@ -1501,36 +1499,36 @@ final class Module_4ca4d8fcdbf11637 {
 			$_class__14 = Rt::defineClass( 'WritableStreamDefaultController', 0, $_parent__14, false );
 			$_proto__14 = $_class__14->props['prototype'];
 			Rt::accessor( $_proto__14, 'abortReason', new Func( static function ( $_this = null ) {
-				if ( ! Rt::truthy( self::qn_2( null, $_this ) ) ) {
+				if ( ! ( self::qn_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::cr( null, 'abortReason' ) );
 				}
 				return Rt::get( $_this, '_abortReason' );
-			}, 'abortReason', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'abortReason', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::accessor( $_proto__14, 'signal', new Func( static function ( $_this = null ) {
-				if ( ! Rt::truthy( self::qn_2( null, $_this ) ) ) {
+				if ( ! ( self::qn_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::cr( null, 'signal' ) );
 				}
 				if ( ( ( ( Rt::get( $_this, '_abortController' ) ) === ( null ) ) ) ) {
 					throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'WritableStreamDefaultController.prototype.signal is not supported' ) );
 				}
 				return Rt::get( Rt::get( $_this, '_abortController' ), 'signal' );
-			}, 'signal', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'signal', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::method( $_proto__14,'error', new Func( static function ( $_this = null, $e_380 = null ) {
 				$e_380 ??= null;
-				if ( ! Rt::truthy( self::qn_2( null, $_this ) ) ) {
+				if ( ! ( self::qn_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::cr( null, 'error' ) );
 				}
 				if ( ( ( ( Rt::get( Rt::get( $_this, '_controlledWritableStream' ), '_state' ) ) === ( 'writable' ) ) ) ) {
 					self::or( null, $_this, $e_380 );
 				}
-			}, 'error', 0, is_arrow: true ) );
+			}, 'error', 0, true ) );
 			Rt::method( $_proto__14,Rt::key( self::$ne ), new Func( static function ( $_this = null, $e_381 = null ) {
-				$t_251 = Rt::invoke( $_this, '_abortAlgorithm', $e_381 );
+				$t_251 = Rt::methodOf( $_this, '_abortAlgorithm' )( $_this, $e_381 );
 				return [ self::Xn_2( null, $_this ), $t_251 ][1];
-			}, '', 1, is_arrow: true ) );
+			}, '', 1, true ) );
 			Rt::method( $_proto__14,Rt::key( self::$re ), new Func( static function ( $_this = null ) {
 				self::j( null, $_this );
-			}, '', 0, is_arrow: true ) );
+			}, '', 0, true ) );
 			$_fields__14 = null;
 			$_class__14->construct = static function ( $_target__14 ) use ( $_fields__14, $_parent__14 ) {
 				$_this = new Obj( array(), Rt::targetPrototype( $_target__14 ) );
@@ -1551,10 +1549,10 @@ final class Module_4ca4d8fcdbf11637 {
 			ObjectApi::defineProperty( null, Rt::get( self::$WritableStreamDefaultController, 'prototype' ), Rt::get( Realm::read( 'Symbol' ), 'toStringTag' ), new Obj( array( 'value' => 'WritableStreamDefaultController', 'configurable' => ! Rt::truthy( 0 ) ) ) );
 		}
 		self::$wr = self::Cr_2( null );
-		self::$Or = ( ( Rt::truthy( $_102 = self::Er_2( null ) ) ) ? $_102 : self::Dr_2( null ) );
+		self::$Or = ( ( Rt::truthy( $_100 = self::Er_2( null ) ) ) ? $_100 : self::Dr_2( null ) );
 		self::$Ar = self::d( null, null );
 		self::$jr = self::d( null, ! Rt::truthy( 0 ) );
-		self::$Mr = new Func( self::Mr_2( ... ), 'Mr', 0, is_arrow: true );
+		self::$Mr = new Func( self::Mr_2( ... ), 'Mr', 0, true );
 		self::$Nr = ( static function () {
 			$_parent__15 = null;
 			$_class__15 = Rt::defineClass( 'Nr', 10, $_parent__15, false );
@@ -1565,44 +1563,44 @@ final class Module_4ca4d8fcdbf11637 {
 				$n_128 = Rt::get( $_this, '_signal' );
 				if ( ( ! ( ( $n_128 ) === ( null ) ) ) ) {
 					$e_383 = Rt::set( $_this, '_abortAlgorithm', new Func( static function ( $_ = null ) use ( $_this ) {
-						return Rt::invoke( $_this, '_abort' );
-					}, '', 0, is_arrow: true ) );
+						return Rt::methodOf( $_this, '_abort' )( $_this );
+					}, '', 0, true ) );
 					if ( Rt::truthy( Rt::get( $n_128, 'aborted' ) ) ) {
 						( $e_383->call )( null );
 						return null;
 					}
-					Rt::invoke( $n_128, 'addEventListener', 'abort', $e_383 );
+					Rt::methodOf( $n_128, 'addEventListener' )( $n_128, 'abort', $e_383 );
 				}
-				if ( Rt::truthy( [ ( ( $_103 = ( ( Rt::get( $e_382, '_state' ) ) === ( 'errored' ) ) ) ? Rt::invoke( $_this, '_sourceErrored', Rt::get( $e_382, '_storedError' ) ) : $_103 ), ( ( $_104 = ( ( Rt::get( $t_252, '_state' ) ) === ( 'errored' ) ) ) ? Rt::invoke( $_this, '_destErrored', Rt::get( $t_252, '_storedError' ) ) : $_104 ), ( ( $_105 = ( ( Rt::get( $e_382, '_state' ) ) === ( 'closed' ) ) ) ? Rt::invoke( $_this, '_sourceClosed' ) : $_105 ), ( ( Rt::truthy( $_106 = self::H_2( null, $t_252 ) ) ) ? $_106 : ( ( Rt::get( $t_252, '_state' ) ) === ( 'closed' ) ) ) ][3] ) ) {
+				if ( ( [ ( ( $_101 = ( ( Rt::get( $e_382, '_state' ) ) === ( 'errored' ) ) ) ? Rt::methodOf( $_this, '_sourceErrored' )( $_this, Rt::get( $e_382, '_storedError' ) ) : $_101 ), ( ( $_102 = ( ( Rt::get( $t_252, '_state' ) ) === ( 'errored' ) ) ) ? Rt::methodOf( $_this, '_destErrored' )( $_this, Rt::get( $t_252, '_storedError' ) ) : $_102 ), ( ( $_103 = ( ( Rt::get( $e_382, '_state' ) ) === ( 'closed' ) ) ) ? Rt::methodOf( $_this, '_sourceClosed' )( $_this ) : $_103 ), ( self::H_2( null, $t_252 ) || ( ( Rt::get( $t_252, '_state' ) ) === ( 'closed' ) ) ) ][3] ) ) {
 					$e_384 = Rt::call( Realm::read( 'TypeError' ), null, 'the destination writable stream closed before all data could be piped to it' );
 					if ( Rt::truthy( Rt::get( $_this, '_preventCancel' ) ) ) {
-						Rt::invoke( $_this, '_shutdown', ! Rt::truthy( 0 ), $e_384 );
+						Rt::methodOf( $_this, '_shutdown' )( $_this, ! Rt::truthy( 0 ), $e_384 );
 					} else {
-						Rt::invoke( $_this, '_shutdownWithAction', Rt::get( $_this, '_cancelSource' ), ! Rt::truthy( 0 ), $e_384 );
+						Rt::methodOf( $_this, '_shutdownWithAction' )( $_this, Rt::get( $_this, '_cancelSource' ), ! Rt::truthy( 0 ), $e_384 );
 					}
 				}
 				if ( ! ( Rt::truthy( Rt::get( $_this, '_shuttingDown' ) ) ) ) {
-					Rt::invoke( $_this, '_watchForStateChanges' );
-					self::__2( null, Rt::invoke( $_this, '_pipeLoop' ) );
+					Rt::methodOf( $_this, '_watchForStateChanges' )( $_this );
+					self::__2( null, Rt::methodOf( $_this, '_pipeLoop' )( $_this ) );
 				}
-			}, '_start', 0, is_arrow: true ) );
+			}, '_start', 0, true ) );
 			Rt::method( $_proto__15,'_abort', new Func( static function ( $_this = null ) {
 				$e_385 = Rt::get( $_this, '_signal' );
 				$t_253 = ( ( ( ( Rt::get( $e_385, 'reason' ) ) === ( null ) ) ) ? Rt::construct( self::$Or, array( 'Aborted', 'AbortError' ) ) : Rt::get( $e_385, 'reason' ) );
-				Rt::invoke( $_this, '_shutdownWithAction', Rt::get( $_this, '_abortDestAndCancelSource' ), ! Rt::truthy( 0 ), $t_253 );
-			}, '_abort', 0, is_arrow: true ) );
+				Rt::methodOf( $_this, '_shutdownWithAction' )( $_this, Rt::get( $_this, '_abortDestAndCancelSource' ), ! Rt::truthy( 0 ), $t_253 );
+			}, '_abort', 0, true ) );
 			Rt::method( $_proto__15,'_pipeLoop', new Func( static function ( $_this = null ) {
 				return self::u( null, new Func( static function ( $_ = null, $e_386 = null, $t_254 = null ) use ( $_this ) {
 					Rt::set( $_this, '_resolveLoop', $e_386 );
 					Rt::set( $_this, '_rejectLoop', $t_254 );
-					Rt::invoke( $_this, '_next', ! Rt::truthy( 1 ) );
-				}, '', 2, is_arrow: true ) );
-			}, '_pipeLoop', 0, is_arrow: true ) );
+					Rt::methodOf( $_this, '_next' )( $_this, ! Rt::truthy( 1 ) );
+				}, '', 2, true ) );
+			}, '_pipeLoop', 0, true ) );
 			Rt::method( $_proto__15,'_pipeStep', new Func( static function ( $_this = null ) {
 				$e_387 = Rt::get( $_this, '_source' );
 				$t_255 = Rt::get( $_this, '_dest' );
 				$n_129 = Rt::get( $_this, '_reader' );
-				for ( ; ( ( ( ( ( ! Rt::truthy( Rt::get( $_this, '_shuttingDown' ) ) && ! Rt::truthy( Rt::get( $t_255, '_backpressure' ) ) ) && ( ( ( Rt::get( $t_255, '_state' ) ) === ( 'writable' ) ) ) ) && ! Rt::truthy( self::H_2( null, $t_255 ) ) ) && ( ( ( Rt::get( $e_387, '_state' ) ) === ( 'readable' ) ) ) ) && Rt::truthy( self::Fe_2( null, $n_129 ) ) );  ) {
+				for ( ; ( ( ( ( ( ! Rt::truthy( Rt::get( $_this, '_shuttingDown' ) ) && ! Rt::truthy( Rt::get( $t_255, '_backpressure' ) ) ) && ( ( ( Rt::get( $t_255, '_state' ) ) === ( 'writable' ) ) ) ) && ! ( self::H_2( null, $t_255 ) ) ) && ( ( ( Rt::get( $e_387, '_state' ) ) === ( 'readable' ) ) ) ) && Rt::truthy( self::Fe_2( null, $n_129 ) ) );  ) {
 					self::O( null, $n_129, $_this );
 				}
 				if ( Rt::truthy( Rt::get( $_this, '_shuttingDown' ) ) ) {
@@ -1613,111 +1611,111 @@ final class Module_4ca4d8fcdbf11637 {
 				}
 				$r_69 = self::u( null, Rt::get( $_this, '_stepExecutor' ) );
 				return [ self::O( null, $n_129, $_this ), $r_69 ][1];
-			}, '_pipeStep', 0, is_arrow: true ) );
+			}, '_pipeStep', 0, true ) );
 			Rt::method( $_proto__15,'_chunkSteps', new Func( static function ( $_this = null, $e_388 = null ) {
-				Rt::invoke( $_this, '_write', $e_388 );
+				Rt::methodOf( $_this, '_write' )( $_this, $e_388 );
 				$t_256 = Rt::get( $_this, '_resolveStep' );
 				if ( ( ! ( ( $t_256 ) === ( null ) ) ) ) {
 					Rt::set( $_this, '_resolveStep', null );
 					Rt::set( $_this, '_rejectStep', null );
-					Rt::call( $t_256, null, ! Rt::truthy( 1 ) );
+					( $t_256 instanceof Func ? $t_256->call : Rt::callee( $t_256 ) )( null, ! Rt::truthy( 1 ) );
 				}
-			}, '_chunkSteps', 1, is_arrow: true ) );
+			}, '_chunkSteps', 1, true ) );
 			Rt::method( $_proto__15,'_closeSteps', new Func( static function ( $_this = null ) {
 				$e_389 = Rt::get( $_this, '_resolveStep' );
 				Rt::set( $_this, '_resolveStep', null );
 				Rt::set( $_this, '_rejectStep', null );
-				Rt::call( $e_389, null, ! Rt::truthy( 0 ) );
-			}, '_closeSteps', 0, is_arrow: true ) );
+				( $e_389 instanceof Func ? $e_389->call : Rt::callee( $e_389 ) )( null, ! Rt::truthy( 0 ) );
+			}, '_closeSteps', 0, true ) );
 			Rt::method( $_proto__15,'_errorSteps', new Func( static function ( $_this = null, $e_390 = null ) {
 				$t_257 = Rt::get( $_this, '_rejectStep' );
 				Rt::set( $_this, '_resolveStep', null );
 				Rt::set( $_this, '_rejectStep', null );
-				Rt::call( $t_257, null, $e_390 );
-			}, '_errorSteps', 1, is_arrow: true ) );
+				( $t_257 instanceof Func ? $t_257->call : Rt::callee( $t_257 ) )( null, $e_390 );
+			}, '_errorSteps', 1, true ) );
 			Rt::method( $_proto__15,'_watchForStateChanges', new Func( static function ( $_this = null ) {
 				$e_391 = Rt::get( $_this, '_source' );
 				$t_258 = Rt::get( $_this, '_dest' );
 				self::h( null, self::u( null, new Func( static function ( $_ = null, $e_392 = null ) use ( $_this ) {
 					Rt::set( $_this, '_resolveStateChange', $e_392 );
-				}, '', 1, is_arrow: true ) ), new Func( static function ( $_ = null ) use ( $_this ) {
-					return [ Rt::invoke( $_this, '_runStateChangeSteps' ), Nil::Null ][1];
-				}, '', 0, is_arrow: true ) );
+				}, '', 1, true ) ), new Func( static function ( $_ = null ) use ( $_this ) {
+					return [ Rt::methodOf( $_this, '_runStateChangeSteps' )( $_this ), Nil::Null ][1];
+				}, '', 0, true ) );
 				if ( ( ( ( Rt::get( $e_391, '_state' ) ) === ( 'readable' ) ) ) ) {
 					self::ue( null, Rt::get( $_this, '_reader' ), new Func( static function ( $_ = null ) use ( $e_391, $_this ) {
 						if ( ( ( ( Rt::get( $e_391, '_state' ) ) === ( 'errored' ) ) ) ) {
-							Rt::invoke( $_this, '_onStateChange', 1, Rt::get( $e_391, '_storedError' ) );
+							Rt::methodOf( $_this, '_onStateChange' )( $_this, 1, Rt::get( $e_391, '_storedError' ) );
 						} else {
-							Rt::invoke( $_this, '_onStateChange', 2, null );
+							Rt::methodOf( $_this, '_onStateChange' )( $_this, 2, null );
 						}
-					}, '', 0, is_arrow: true ) );
+					}, '', 0, true ) );
 				}
 				if ( ( ( ( ( Rt::get( $t_258, '_state' ) ) === ( 'writable' ) ) ) || ( ( ( Rt::get( $t_258, '_state' ) ) === ( 'erroring' ) ) ) ) ) {
 					self::dr( null, Rt::get( $_this, '_writer' ), new Func( static function ( $_ = null ) use ( $_this, $t_258 ) {
-						Rt::invoke( $_this, '_onStateChange', 3, Rt::get( $t_258, '_storedError' ) );
-					}, '', 0, is_arrow: true ) );
+						Rt::methodOf( $_this, '_onStateChange' )( $_this, 3, Rt::get( $t_258, '_storedError' ) );
+					}, '', 0, true ) );
 				}
-			}, '_watchForStateChanges', 0, is_arrow: true ) );
+			}, '_watchForStateChanges', 0, true ) );
 			Rt::method( $_proto__15,'_onStateChange', new Func( static function ( $_this = null, $e_393 = null, $t_259 = null ) {
 				if ( ( ( Rt::same( Rt::get( $_this, '_stateChange' ), 0 ) ) ) ) {
 					Rt::set( $_this, '_stateChange', $e_393 );
 					Rt::set( $_this, '_stateChangeError', $t_259 );
-					Rt::invoke( $_this, '_resolveStateChange' );
+					Rt::methodOf( $_this, '_resolveStateChange' )( $_this );
 				}
-			}, '_onStateChange', 2, is_arrow: true ) );
+			}, '_onStateChange', 2, true ) );
 			Rt::method( $_proto__15,'_runStateChangeSteps', new Func( static function ( $_this = null ) {
-				$_107 = Rt::get( $_this, '_stateChange' );
+				$_104 = Rt::get( $_this, '_stateChange' );
 				switch ( true ) {
-					case Rt::same( $_107, 1 ):
-						Rt::invoke( $_this, '_sourceErrored', Rt::get( $_this, '_stateChangeError' ) );
+					case ( 1 === $_104 || 1.0 === $_104 ):
+						Rt::methodOf( $_this, '_sourceErrored' )( $_this, Rt::get( $_this, '_stateChangeError' ) );
 						break;
-					case Rt::same( $_107, 2 ):
-						Rt::invoke( $_this, '_sourceClosed' );
+					case ( 2 === $_104 || 2.0 === $_104 ):
+						Rt::methodOf( $_this, '_sourceClosed' )( $_this );
 						break;
-					case Rt::same( $_107, 3 ):
-						Rt::invoke( $_this, '_destErrored', Rt::get( $_this, '_stateChangeError' ) );
+					case ( 3 === $_104 || 3.0 === $_104 ):
+						Rt::methodOf( $_this, '_destErrored' )( $_this, Rt::get( $_this, '_stateChangeError' ) );
 						break;
 					default:
 						( self::$t->call )( null );
 				}
-			}, '_runStateChangeSteps', 0, is_arrow: true ) );
+			}, '_runStateChangeSteps', 0, true ) );
 			Rt::method( $_proto__15,'_sourceErrored', new Func( static function ( $_this = null, $e_394 = null ) {
 				if ( Rt::truthy( Rt::get( $_this, '_preventAbort' ) ) ) {
-					Rt::invoke( $_this, '_shutdown', ! Rt::truthy( 0 ), $e_394 );
+					Rt::methodOf( $_this, '_shutdown' )( $_this, ! Rt::truthy( 0 ), $e_394 );
 				} else {
-					Rt::invoke( $_this, '_shutdownWithAction', Rt::get( $_this, '_abortDest' ), ! Rt::truthy( 0 ), $e_394 );
+					Rt::methodOf( $_this, '_shutdownWithAction' )( $_this, Rt::get( $_this, '_abortDest' ), ! Rt::truthy( 0 ), $e_394 );
 				}
-			}, '_sourceErrored', 1, is_arrow: true ) );
+			}, '_sourceErrored', 1, true ) );
 			Rt::method( $_proto__15,'_destErrored', new Func( static function ( $_this = null, $e_395 = null ) {
 				if ( Rt::truthy( Rt::get( $_this, '_preventCancel' ) ) ) {
-					Rt::invoke( $_this, '_shutdown', ! Rt::truthy( 0 ), $e_395 );
+					Rt::methodOf( $_this, '_shutdown' )( $_this, ! Rt::truthy( 0 ), $e_395 );
 				} else {
-					Rt::invoke( $_this, '_shutdownWithAction', Rt::get( $_this, '_cancelSource' ), ! Rt::truthy( 0 ), $e_395 );
+					Rt::methodOf( $_this, '_shutdownWithAction' )( $_this, Rt::get( $_this, '_cancelSource' ), ! Rt::truthy( 0 ), $e_395 );
 				}
-			}, '_destErrored', 1, is_arrow: true ) );
+			}, '_destErrored', 1, true ) );
 			Rt::method( $_proto__15,'_sourceClosed', new Func( static function ( $_this = null ) {
 				if ( Rt::truthy( Rt::get( $_this, '_preventClose' ) ) ) {
-					Rt::invoke( $_this, '_shutdown', ! Rt::truthy( 1 ), null );
+					Rt::methodOf( $_this, '_shutdown' )( $_this, ! Rt::truthy( 1 ), null );
 				} else {
-					Rt::invoke( $_this, '_shutdownWithAction', Rt::get( $_this, '_closeDest' ), ! Rt::truthy( 1 ), null );
+					Rt::methodOf( $_this, '_shutdownWithAction' )( $_this, Rt::get( $_this, '_closeDest' ), ! Rt::truthy( 1 ), null );
 				}
-			}, '_sourceClosed', 0, is_arrow: true ) );
+			}, '_sourceClosed', 0, true ) );
 			Rt::method( $_proto__15,'_abortDest', new Func( static function ( $_this = null ) {
 				return self::Cn( null, Rt::get( $_this, '_dest' ), Rt::get( $_this, '_shutdownError' ) );
-			}, '_abortDest', 0, is_arrow: true ) );
+			}, '_abortDest', 0, true ) );
 			Rt::method( $_proto__15,'_cancelSource', new Func( static function ( $_this = null ) {
 				return self::Z( null, Rt::get( $_this, '_source' ), Rt::get( $_this, '_shutdownError' ) );
-			}, '_cancelSource', 0, is_arrow: true ) );
+			}, '_cancelSource', 0, true ) );
 			Rt::method( $_proto__15,'_closeDest', new Func( static function ( $_this = null ) {
 				return self::Bn_2( null, Rt::get( $_this, '_writer' ) );
-			}, '_closeDest', 0, is_arrow: true ) );
+			}, '_closeDest', 0, true ) );
 			Rt::method( $_proto__15,'_abortDestAndCancelSource', new Func( static function ( $_this = null ) {
 				$e_396 = Rt::get( $_this, '_source' );
 				$t_260 = Rt::get( $_this, '_dest' );
 				$n_130 = Rt::get( $_this, '_shutdownError' );
 				$r_70 = new Arr();
-				return [ ( ( Rt::truthy( $_108 = Rt::get( $_this, '_preventAbort' ) ) ) ? $_108 : Rt::invoke( $r_70, 'push', ( ( ( ( Rt::get( $t_260, '_state' ) ) === ( 'writable' ) ) ) ? self::Cn( null, $t_260, $n_130 ) : self::d( null, null ) ) ) ), ( ( Rt::truthy( $_109 = Rt::get( $_this, '_preventCancel' ) ) ) ? $_109 : Rt::invoke( $r_70, 'push', ( ( ( ( Rt::get( $e_396, '_state' ) ) === ( 'readable' ) ) ) ? self::Z( null, $e_396, $n_130 ) : self::d( null, null ) ) ) ), Rt::invoke( Realm::read( 'Promise' ), 'all', $r_70 ) ][2];
-			}, '_abortDestAndCancelSource', 0, is_arrow: true ) );
+				return [ ( ( Rt::truthy( $_105 = Rt::get( $_this, '_preventAbort' ) ) ) ? $_105 : Rt::methodOf( $r_70, 'push' )( $r_70, ( ( ( ( Rt::get( $t_260, '_state' ) ) === ( 'writable' ) ) ) ? self::Cn( null, $t_260, $n_130 ) : self::d( null, null ) ) ) ), ( ( Rt::truthy( $_106 = Rt::get( $_this, '_preventCancel' ) ) ) ? $_106 : Rt::methodOf( $r_70, 'push' )( $r_70, ( ( ( ( Rt::get( $e_396, '_state' ) ) === ( 'readable' ) ) ) ? self::Z( null, $e_396, $n_130 ) : self::d( null, null ) ) ) ), Rt::invoke( Realm::read( 'Promise' ), 'all', $r_70 ) ][2];
+			}, '_abortDestAndCancelSource', 0, true ) );
 			Rt::method( $_proto__15,'_shutdownWithAction', new Func( static function ( $_this = null, $e_397 = null, $t_261 = null, $n_131 = null ) {
 				if ( Rt::truthy( Rt::get( $_this, '_shuttingDown' ) ) ) {
 					return null;
@@ -1727,78 +1725,78 @@ final class Module_4ca4d8fcdbf11637 {
 				Rt::set( $_this, '_shutdownIsError', $t_261 );
 				Rt::set( $_this, '_shutdownError', $n_131 );
 				$r_71 = Rt::get( $_this, '_dest' );
-				if ( ( ( ( ( Rt::get( $r_71, '_state' ) ) === ( 'writable' ) ) ) && ! Rt::truthy( self::H_2( null, $r_71 ) ) ) ) {
-					self::h( null, Rt::invoke( $_this, '_waitForWritesToFinish' ), new Func( static function ( $_ = null ) use ( $_this ) {
-						return Rt::invoke( $_this, '_performShutdownAction' );
-					}, '', 0, is_arrow: true ) );
+				if ( ( ( ( ( Rt::get( $r_71, '_state' ) ) === ( 'writable' ) ) ) && ! ( self::H_2( null, $r_71 ) ) ) ) {
+					self::h( null, Rt::methodOf( $_this, '_waitForWritesToFinish' )( $_this ), new Func( static function ( $_ = null ) use ( $_this ) {
+						return Rt::methodOf( $_this, '_performShutdownAction' )( $_this );
+					}, '', 0, true ) );
 				} else {
-					Rt::invoke( $_this, '_performShutdownAction' );
+					Rt::methodOf( $_this, '_performShutdownAction' )( $_this );
 				}
-			}, '_shutdownWithAction', 3, is_arrow: true ) );
+			}, '_shutdownWithAction', 3, true ) );
 			Rt::method( $_proto__15,'_performShutdownAction', new Func( static function ( $_this = null ) {
 				return [ self::m( null, Rt::invoke( Rt::get( $_this, '_shutdownAction' ), 'call', $_this ), new Func( static function ( $_ = null ) use ( $_this ) {
-					return Rt::invoke( $_this, '_finalize', Rt::get( $_this, '_shutdownIsError' ), Rt::get( $_this, '_shutdownError' ) );
-				}, '', 0, is_arrow: true ), new Func( static function ( $_ = null, $e_398 = null ) use ( $_this ) {
-					return Rt::invoke( $_this, '_finalize', ! Rt::truthy( 0 ), $e_398 );
-				}, '', 1, is_arrow: true ) ), Nil::Null ][1];
-			}, '_performShutdownAction', 0, is_arrow: true ) );
+					return Rt::methodOf( $_this, '_finalize' )( $_this, Rt::get( $_this, '_shutdownIsError' ), Rt::get( $_this, '_shutdownError' ) );
+				}, '', 0, true ), new Func( static function ( $_ = null, $e_398 = null ) use ( $_this ) {
+					return Rt::methodOf( $_this, '_finalize' )( $_this, ! Rt::truthy( 0 ), $e_398 );
+				}, '', 1, true ) ), Nil::Null ][1];
+			}, '_performShutdownAction', 0, true ) );
 			Rt::method( $_proto__15,'_shutdown', new Func( static function ( $_this = null, $e_399 = null, $t_262 = null ) {
 				if ( Rt::truthy( Rt::get( $_this, '_shuttingDown' ) ) ) {
 					return null;
 				}
 				Rt::set( $_this, '_shuttingDown', ! Rt::truthy( 0 ) );
 				$n_132 = Rt::get( $_this, '_dest' );
-				if ( ( ( ( ( Rt::get( $n_132, '_state' ) ) === ( 'writable' ) ) ) && ! Rt::truthy( self::H_2( null, $n_132 ) ) ) ) {
-					self::h( null, Rt::invoke( $_this, '_waitForWritesToFinish' ), new Func( static function ( $_ = null ) use ( $_this, $e_399, $t_262 ) {
-						return Rt::invoke( $_this, '_finalize', $e_399, $t_262 );
-					}, '', 0, is_arrow: true ) );
+				if ( ( ( ( ( Rt::get( $n_132, '_state' ) ) === ( 'writable' ) ) ) && ! ( self::H_2( null, $n_132 ) ) ) ) {
+					self::h( null, Rt::methodOf( $_this, '_waitForWritesToFinish' )( $_this ), new Func( static function ( $_ = null ) use ( $_this, $e_399, $t_262 ) {
+						return Rt::methodOf( $_this, '_finalize' )( $_this, $e_399, $t_262 );
+					}, '', 0, true ) );
 				} else {
-					Rt::invoke( $_this, '_finalize', $e_399, $t_262 );
+					Rt::methodOf( $_this, '_finalize' )( $_this, $e_399, $t_262 );
 				}
-			}, '_shutdown', 2, is_arrow: true ) );
+			}, '_shutdown', 2, true ) );
 			Rt::method( $_proto__15,'_finalize', new Func( static function ( $_this = null, $e_400 = null, $t_263 = null ) {
-				return [ self::Un_2( null, Rt::get( $_this, '_writer' ) ), self::S( null, Rt::get( $_this, '_reader' ) ), ( ( $_110 = ! ( ( Rt::get( $_this, '_signal' ) ) === ( null ) ) ) ? Rt::invoke( Rt::get( $_this, '_signal' ), 'removeEventListener', 'abort', Rt::get( $_this, '_abortAlgorithm' ) ) : $_110 ), ( Rt::truthy( $e_400 ) ? Rt::invoke( $_this, '_reject', $t_263 ) : Rt::invoke( $_this, '_resolve', null ) ), Nil::Null ][4];
-			}, '_finalize', 2, is_arrow: true ) );
+				return [ self::Un_2( null, Rt::get( $_this, '_writer' ) ), self::S( null, Rt::get( $_this, '_reader' ) ), ( ( $_107 = ! ( ( Rt::get( $_this, '_signal' ) ) === ( null ) ) ) ? Rt::invoke( Rt::get( $_this, '_signal' ), 'removeEventListener', 'abort', Rt::get( $_this, '_abortAlgorithm' ) ) : $_107 ), ( Rt::truthy( $e_400 ) ? Rt::methodOf( $_this, '_reject' )( $_this, $t_263 ) : Rt::methodOf( $_this, '_resolve' )( $_this, null ) ), Nil::Null ][4];
+			}, '_finalize', 2, true ) );
 			Rt::method( $_proto__15,'_write', new Func( static function ( $_this = null, $t_264 = null ) {
 				if ( ( ! ( ( Rt::get( $_this, '_currentWrite' ) ) === ( null ) ) ) ) {
 					Rt::set( $_this, '_currentWrite', self::p( null, self::Wn_2( null, Rt::get( $_this, '_writer' ), $t_264 ), null, self::$e ) );
 					return null;
 				}
-				$n_133 = Rt::set( $_112 = $_this, '_lastWrite', Rt::increase( Rt::get( $_112, '_lastWrite' ), 1 ) );
+				$n_133 = Rt::set( $_109 = $_this, '_lastWrite', Rt::increase( Rt::get( $_109, '_lastWrite' ), 1 ) );
 				Rt::set( $_this, '_lastWriteSettled', ! Rt::truthy( 1 ) );
 				self::Gn_2( null, Rt::get( $_this, '_writer' ), $t_264, Rt::construct( self::$Pr, array( $_this, $n_133 ) ) );
-			}, '_write', 1, is_arrow: true ) );
+			}, '_write', 1, true ) );
 			Rt::method( $_proto__15,'_writeSettled', new Func( static function ( $_this = null, $e_401 = null ) {
 				if ( ( ( Rt::same( $e_401, Rt::get( $_this, '_lastWrite' ) ) ) ) ) {
 					Rt::set( $_this, '_lastWriteSettled', ! Rt::truthy( 0 ) );
 					if ( ( ( ( Rt::get( $_this, '_currentWrite' ) ) === ( null ) ) ) ) {
-						Rt::set( $_114 = $_this, '_pendingSettleTicks', Rt::increase( Rt::get( $_114, '_pendingSettleTicks' ), 1 ) );
+						Rt::set( $_111 = $_this, '_pendingSettleTicks', Rt::increase( Rt::get( $_111, '_pendingSettleTicks' ), 1 ) );
 						self::p( null, self::$Ar, Rt::get( $_this, '_settleTick' ) );
 					} else {
-						Rt::invoke( $_this, '_runResolveCurrentWrite' );
+						Rt::methodOf( $_this, '_runResolveCurrentWrite' )( $_this );
 					}
 				}
-			}, '_writeSettled', 1, is_arrow: true ) );
+			}, '_writeSettled', 1, true ) );
 			Rt::method( $_proto__15,'_runResolveCurrentWrite', new Func( static function ( $_this = null ) {
 				$e_402 = Rt::get( $_this, '_resolveCurrentWrite' );
 				if ( ( ! ( ( $e_402 ) === ( null ) ) ) ) {
 					Rt::set( $_this, '_resolveCurrentWrite', null );
-					Rt::call( $e_402, null );
+					( $e_402 instanceof Func ? $e_402->call : Rt::callee( $e_402 ) )( null );
 				}
-			}, '_runResolveCurrentWrite', 0, is_arrow: true ) );
+			}, '_runResolveCurrentWrite', 0, true ) );
 			Rt::method( $_proto__15,'_waitForWritesToFinish', new Func( static function ( $_this = null ) {
 				if ( ( ( ( Rt::get( $_this, '_currentWrite' ) ) === ( null ) ) ) ) {
 					Rt::set( $_this, '_currentWrite', ( Rt::truthy( Rt::get( $_this, '_lastWriteSettled' ) ) ? ( ( Rt::gt( Rt::get( $_this, '_pendingSettleTicks' ), 0 ) ) ? self::u( null, new Func( static function ( $_ = null, $e_403 = null ) use ( $_this ) {
 						Rt::set( $_this, '_resolveCurrentWrite', $e_403 );
-					}, '', 1, is_arrow: true ) ) : self::$Ar ) : self::p( null, self::u( null, new Func( static function ( $_ = null, $e_404 = null ) use ( $_this ) {
+					}, '', 1, true ) ) : self::$Ar ) : self::p( null, self::u( null, new Func( static function ( $_ = null, $e_404 = null ) use ( $_this ) {
 						Rt::set( $_this, '_resolveCurrentWrite', $e_404 );
-					}, '', 1, is_arrow: true ) ), null, self::$e ) ) );
+					}, '', 1, true ) ), null, self::$e ) ) );
 				}
 				$t_265 = Rt::get( $_this, '_currentWrite' );
 				return self::p( null, $t_265, new Func( static function ( $_ = null ) use ( $t_265, $_this ) {
-					return ( ( ( Rt::same( $t_265, Rt::get( $_this, '_currentWrite' ) ) ) ) ? null : Rt::invoke( $_this, '_waitForWritesToFinish' ) );
-				}, '', 0, is_arrow: true ) );
-			}, '_waitForWritesToFinish', 0, is_arrow: true ) );
+					return ( ( ( Rt::same( $t_265, Rt::get( $_this, '_currentWrite' ) ) ) ) ? null : Rt::methodOf( $_this, '_waitForWritesToFinish' )( $_this ) );
+				}, '', 0, true ) );
+			}, '_waitForWritesToFinish', 0, true ) );
 			$_fields__15 = null;
 			$_class__15->construct = static function ( $_target__15, $e_405 = null, $t_266 = null, $n_134 = null, $r_72 = null, $i_39 = null, $a_30 = null, $o_23 = null, $s_22 = null, $c_14 = null, $l_10 = null ) use ( $_fields__15, $_parent__15 ) {
 				$_this = new Obj( array(), Rt::targetPrototype( $_target__15 ) );
@@ -1832,18 +1830,18 @@ final class Module_4ca4d8fcdbf11637 {
 				Rt::set( $_this, '_reject', $l_10 );
 				Rt::set( $_this, '_next', new Func( static function ( $_ = null, $e_406 = null ) use ( $_this ) {
 					if ( Rt::truthy( $e_406 ) ) {
-						Rt::invoke( $_this, '_resolveLoop' );
+						Rt::methodOf( $_this, '_resolveLoop' )( $_this );
 					} else {
-						self::p( null, Rt::invoke( $_this, '_pipeStep' ), Rt::get( $_this, '_next' ), Rt::get( $_this, '_rejectLoop' ) );
+						self::p( null, Rt::methodOf( $_this, '_pipeStep' )( $_this ), Rt::get( $_this, '_next' ), Rt::get( $_this, '_rejectLoop' ) );
 					}
-				}, '', 1, is_arrow: true ) );
+				}, '', 1, true ) );
 				Rt::set( $_this, '_stepExecutor', new Func( static function ( $_ = null, $e_407 = null, $t_267 = null ) use ( $_this ) {
 					Rt::set( $_this, '_resolveStep', $e_407 );
 					Rt::set( $_this, '_rejectStep', $t_267 );
-				}, '', 2, is_arrow: true ) );
+				}, '', 2, true ) );
 				Rt::set( $_this, '_settleTick', new Func( static function ( $_ = null ) use ( $_this ) {
-					return [ [ Rt::set( $_116 = $_this, '_pendingSettleTicks', Rt::increase( $_115 = Rt::numeric( Rt::get( $_116, '_pendingSettleTicks' ) ), -1 ) ), $_115 ][1], ( ( Rt::truthy( $_117 = ( ( $_118 = ( Rt::same( Rt::get( $_this, '_pendingSettleTicks' ), 0 ) ) ) ? Rt::get( $_this, '_lastWriteSettled' ) : $_118 ) ) ) ? Rt::invoke( $_this, '_runResolveCurrentWrite' ) : $_117 ), Nil::Null ][2];
-				}, '', 0, is_arrow: true ) );
+					return [ [ Rt::set( $_113 = $_this, '_pendingSettleTicks', Rt::increase( $_112 = Rt::numeric( Rt::get( $_113, '_pendingSettleTicks' ) ), -1 ) ), $_112 ][1], ( ( Rt::truthy( $_114 = ( ( $_115 = ( Rt::same( Rt::get( $_this, '_pendingSettleTicks' ), 0 ) ) ) ? Rt::get( $_this, '_lastWriteSettled' ) : $_115 ) ) ) ? Rt::methodOf( $_this, '_runResolveCurrentWrite' )( $_this ) : $_114 ), Nil::Null ][2];
+				}, '', 0, true ) );
 				return $_this;
 			};
 			return $_class__15;
@@ -1854,10 +1852,10 @@ final class Module_4ca4d8fcdbf11637 {
 			$_proto__16 = $_class__16->props['prototype'];
 			Rt::method( $_proto__16,'_resolve', new Func( static function ( $_this = null ) {
 				Rt::invoke( Rt::get( $_this, '_engine' ), '_writeSettled', Rt::get( $_this, '_writeNumber' ) );
-			}, '_resolve', 0, is_arrow: true ) );
+			}, '_resolve', 0, true ) );
 			Rt::method( $_proto__16,'_reject', new Func( static function ( $_this = null, $e_408 = null ) {
 				Rt::invoke( Rt::get( $_this, '_engine' ), '_writeSettled', Rt::get( $_this, '_writeNumber' ) );
-			}, '_reject', 1, is_arrow: true ) );
+			}, '_reject', 1, true ) );
 			$_fields__16 = null;
 			$_class__16->construct = static function ( $_target__16, $e_409 = null, $t_268 = null ) use ( $_fields__16, $_parent__16 ) {
 				$_this = new Obj( array(), Rt::targetPrototype( $_target__16 ) );
@@ -1875,42 +1873,42 @@ final class Module_4ca4d8fcdbf11637 {
 			$_class__17 = Rt::defineClass( 'ReadableStreamDefaultController', 0, $_parent__17, false );
 			$_proto__17 = $_class__17->props['prototype'];
 			Rt::accessor( $_proto__17, 'desiredSize', new Func( static function ( $_this = null ) {
-				if ( ! Rt::truthy( self::Fr_2( null, $_this ) ) ) {
+				if ( ! ( self::Fr_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::Wr( null, 'desiredSize' ) );
 				}
 				return self::Br_2( null, $_this );
-			}, 'desiredSize', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'desiredSize', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::method( $_proto__17,'close', new Func( static function ( $_this = null ) {
-				if ( ! Rt::truthy( self::Fr_2( null, $_this ) ) ) {
+				if ( ! ( self::Fr_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::Wr( null, 'close' ) );
 				}
-				if ( ! Rt::truthy( self::J_2( null, $_this ) ) ) {
+				if ( ! ( self::J_2( null, $_this ) ) ) {
 					throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'The stream is not in a state that permits close' ) );
 				}
 				self::G_2( null, $_this );
-			}, 'close', 0, is_arrow: true ) );
+			}, 'close', 0, true ) );
 			Rt::method( $_proto__17,'enqueue', new Func( static function ( $_this = null, $e_410 = null ) {
 				$e_410 ??= null;
-				if ( ! Rt::truthy( self::Fr_2( null, $_this ) ) ) {
+				if ( ! ( self::Fr_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::Wr( null, 'enqueue' ) );
 				}
-				if ( ! Rt::truthy( self::J_2( null, $_this ) ) ) {
+				if ( ! ( self::J_2( null, $_this ) ) ) {
 					throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'The stream is not in a state that permits enqueue' ) );
 				}
 				return self::K( null, $_this, $e_410 );
-			}, 'enqueue', 0, is_arrow: true ) );
+			}, 'enqueue', 0, true ) );
 			Rt::method( $_proto__17,'error', new Func( static function ( $_this = null, $e_411 = null ) {
 				$e_411 ??= null;
-				if ( ! Rt::truthy( self::Fr_2( null, $_this ) ) ) {
+				if ( ! ( self::Fr_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::Wr( null, 'error' ) );
 				}
 				self::q( null, $_this, $e_411 );
-			}, 'error', 0, is_arrow: true ) );
+			}, 'error', 0, true ) );
 			Rt::method( $_proto__17,Rt::key( self::$ie ), new Func( static function ( $_this = null, $e_412 = null ) {
 				self::j( null, $_this );
-				$t_269 = Rt::invoke( $_this, '_cancelAlgorithm', $e_412 );
+				$t_269 = Rt::methodOf( $_this, '_cancelAlgorithm' )( $_this, $e_412 );
 				return [ self::zr( null, $_this ), $t_269 ][1];
-			}, '', 1, is_arrow: true ) );
+			}, '', 1, true ) );
 			Rt::method( $_proto__17,Rt::key( self::$ae ), new Func( static function ( $_this = null, $e_413 = null ) {
 				$t_270 = Rt::get( $_this, '_controlledReadableStream' );
 				if ( ( Rt::gt( Rt::get( Rt::get( $_this, '_queue' ), 'length' ), 0 ) ) ) {
@@ -1921,17 +1919,17 @@ final class Module_4ca4d8fcdbf11637 {
 					} else {
 						self::Lr_2( null, $_this );
 					}
-					Rt::invoke( $e_413, '_chunkSteps', $n_135 );
+					Rt::methodOf( $e_413, '_chunkSteps' )( $e_413, $n_135 );
 				} else {
 					self::ke( null, $t_270, $e_413 );
 					self::Lr_2( null, $_this );
 				}
-			}, '', 1, is_arrow: true ) );
+			}, '', 1, true ) );
 			Rt::method( $_proto__17,Rt::key( self::$oe ), new Func( static function ( $_this = null ) {
 				return Rt::gt( Rt::get( Rt::get( $_this, '_queue' ), 'length' ), 0 );
-			}, '', 0, is_arrow: true ) );
+			}, '', 0, true ) );
 			Rt::method( $_proto__17,Rt::key( self::$se ), new Func( static function ( $_this = null ) {
-			}, '', 0, is_arrow: true ) );
+			}, '', 0, true ) );
 			$_fields__17 = null;
 			$_class__17->construct = static function ( $_target__17 ) use ( $_fields__17, $_parent__17 ) {
 				$_this = new Obj( array(), Rt::targetPrototype( $_target__17 ) );
@@ -1955,84 +1953,84 @@ final class Module_4ca4d8fcdbf11637 {
 		if ( ( ( Rt::loose( Rt::typeof( Rt::get( Realm::read( 'Symbol' ), 'toStringTag' ) ), 'symbol' ) ) ) ) {
 			ObjectApi::defineProperty( null, Rt::get( self::$ReadableStreamDefaultController, 'prototype' ), Rt::get( Realm::read( 'Symbol' ), 'toStringTag' ), new Obj( array( 'value' => 'ReadableStreamDefaultController', 'configurable' => ! Rt::truthy( 0 ) ) ) );
 		}
-		self::$Ir = new Func( self::Ir_2( ... ), 'Ir', 0, is_arrow: true );
+		self::$Ir = new Func( self::Ir_2( ... ), 'Ir', 0, true );
 		self::$ReadableStream = ( static function () {
 			$_parent__18 = null;
 			$_class__18 = Rt::defineClass( 'ReadableStream', 0, $_parent__18, false );
 			$_proto__18 = $_class__18->props['prototype'];
 			Rt::accessor( $_proto__18, 'locked', new Func( static function ( $_this = null ) {
-				if ( ! Rt::truthy( self::Y_2( null, $_this ) ) ) {
+				if ( ! ( self::Y_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::Q_2( null, 'locked' ) );
 				}
 				return self::X( null, $_this );
-			}, 'locked', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'locked', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::method( $_proto__18,'cancel', new Func( static function ( $_this = null, $e_414 = null ) {
 				$e_414 ??= null;
-				return ( Rt::truthy( self::Y_2( null, $_this ) ) ? ( Rt::truthy( self::X( null, $_this ) ) ? self::f( null, Rt::call( Realm::read( 'TypeError' ), null, 'Cannot cancel a stream that already has a reader' ) ) : self::Z( null, $_this, $e_414 ) ) : self::f( null, self::Q_2( null, 'cancel' ) ) );
-			}, 'cancel', 0, is_arrow: true ) );
+				return ( ( self::Y_2( null, $_this ) ) ? ( ( self::X( null, $_this ) ) ? self::f( null, Rt::call( Realm::read( 'TypeError' ), null, 'Cannot cancel a stream that already has a reader' ) ) : self::Z( null, $_this, $e_414 ) ) : self::f( null, self::Q_2( null, 'cancel' ) ) );
+			}, 'cancel', 0, true ) );
 			Rt::method( $_proto__18,'getReader', new Func( static function ( $_this = null, $e_415 = null ) {
 				$e_415 ??= null;
-				if ( ! Rt::truthy( self::Y_2( null, $_this ) ) ) {
+				if ( ! ( self::Y_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::Q_2( null, 'getReader' ) );
 				}
 				return ( ( ( ( Rt::get( self::Kt_2( null, $e_415, 'First parameter' ), 'mode' ) ) === ( null ) ) ) ? self::E_2( null, $_this ) : self::Yt_2( null, $_this ) );
-			}, 'getReader', 0, is_arrow: true ) );
+			}, 'getReader', 0, true ) );
 			Rt::method( $_proto__18,'pipeThrough', new Func( static function ( $_this = null, $e_416 = null, $t_271 = null ) {
 				$t_271 ??= new Obj();
-				if ( ! Rt::truthy( self::Y_2( null, $_this ) ) ) {
+				if ( ! ( self::Y_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::Q_2( null, 'pipeThrough' ) );
 				}
 				self::T( null, $e_416, 1, 'pipeThrough' );
 				$n_136 = self::oi( null, $e_416, 'First parameter' );
 				$r_73 = self::ii( null, $t_271, 'Second parameter' );
-				if ( Rt::truthy( self::X( null, $_this ) ) ) {
+				if ( ( self::X( null, $_this ) ) ) {
 					throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'ReadableStream.prototype.pipeThrough cannot be used on a locked ReadableStream' ) );
 				}
-				if ( Rt::truthy( self::V( null, Rt::get( $n_136, 'writable' ) ) ) ) {
+				if ( ( self::V( null, Rt::get( $n_136, 'writable' ) ) ) ) {
 					throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'ReadableStream.prototype.pipeThrough cannot be used on a locked WritableStream' ) );
 				}
 				return [ self::__2( null, self::kr( null, $_this, Rt::get( $n_136, 'writable' ), Rt::get( $r_73, 'preventClose' ), Rt::get( $r_73, 'preventAbort' ), Rt::get( $r_73, 'preventCancel' ), Rt::get( $r_73, 'signal' ) ) ), Rt::get( $n_136, 'readable' ) ][1];
-			}, 'pipeThrough', 1, is_arrow: true ) );
+			}, 'pipeThrough', 1, true ) );
 			Rt::method( $_proto__18,'pipeTo', new Func( static function ( $_this = null, $e_417 = null, $t_272 = null ) {
 				$t_272 ??= new Obj();
-				if ( ! Rt::truthy( self::Y_2( null, $_this ) ) ) {
+				if ( ! ( self::Y_2( null, $_this ) ) ) {
 					return self::f( null, self::Q_2( null, 'pipeTo' ) );
 				}
 				if ( ( ( ( $e_417 ) === ( null ) ) ) ) {
 					return self::f( null, 'Parameter 1 is required in \'pipeTo\'.' );
 				}
-				if ( ! Rt::truthy( self::B_2( null, $e_417 ) ) ) {
+				if ( ! ( self::B_2( null, $e_417 ) ) ) {
 					return self::f( null, Rt::call( Realm::read( 'TypeError' ), null, 'ReadableStream.prototype.pipeTo\'s first argument must be a WritableStream' ) );
 				}
 				$n_137 = null;
 				try {
 					( $n_137 = self::ii( null, $t_272, 'Second parameter' ) );
-				} catch ( \Throwable $_119 ) {
-					$e_418 = Rt::caught( $_119 );
+				} catch ( \Throwable $_116 ) {
+					$e_418 = Rt::caught( $_116 );
 					return self::f( null, $e_418 );
 				}
-				return ( Rt::truthy( self::X( null, $_this ) ) ? self::f( null, Rt::call( Realm::read( 'TypeError' ), null, 'ReadableStream.prototype.pipeTo cannot be used on a locked ReadableStream' ) ) : ( Rt::truthy( self::V( null, $e_417 ) ) ? self::f( null, Rt::call( Realm::read( 'TypeError' ), null, 'ReadableStream.prototype.pipeTo cannot be used on a locked WritableStream' ) ) : self::kr( null, $_this, $e_417, Rt::get( $n_137, 'preventClose' ), Rt::get( $n_137, 'preventAbort' ), Rt::get( $n_137, 'preventCancel' ), Rt::get( $n_137, 'signal' ) ) ) );
-			}, 'pipeTo', 1, is_arrow: true ) );
+				return ( ( self::X( null, $_this ) ) ? self::f( null, Rt::call( Realm::read( 'TypeError' ), null, 'ReadableStream.prototype.pipeTo cannot be used on a locked ReadableStream' ) ) : ( ( self::V( null, $e_417 ) ) ? self::f( null, Rt::call( Realm::read( 'TypeError' ), null, 'ReadableStream.prototype.pipeTo cannot be used on a locked WritableStream' ) ) : self::kr( null, $_this, $e_417, Rt::get( $n_137, 'preventClose' ), Rt::get( $n_137, 'preventAbort' ), Rt::get( $n_137, 'preventCancel' ), Rt::get( $n_137, 'signal' ) ) ) );
+			}, 'pipeTo', 1, true ) );
 			Rt::method( $_proto__18,'tee', new Func( static function ( $_this = null ) {
-				if ( ! Rt::truthy( self::Y_2( null, $_this ) ) ) {
+				if ( ! ( self::Y_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::Q_2( null, 'tee' ) );
 				}
 				return self::Ue_2( null, self::Gr_2( null, $_this, ! Rt::truthy( 1 ) ) );
-			}, 'tee', 0, is_arrow: true ) );
+			}, 'tee', 0, true ) );
 			Rt::method( $_proto__18,'values', new Func( static function ( $_this = null, $e_419 = null ) {
 				$e_419 ??= null;
-				if ( ! Rt::truthy( self::Y_2( null, $_this ) ) ) {
+				if ( ! ( self::Y_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::Q_2( null, 'values' ) );
 				}
 				$t_273 = self::ri( null, $e_419, 'First parameter' );
 				return self::rt( null, $_this, Rt::get( $t_273, 'preventCancel' ) );
-			}, 'values', 0, is_arrow: true ) );
+			}, 'values', 0, true ) );
 			Rt::method( $_proto__18,Rt::key( self::$Ze ), new Func( static function ( $_this = null, $e_420 = null ) {
-				return Rt::invoke( $_this, 'values', $e_420 );
-			}, '', 1, is_arrow: true ) );
+				return Rt::methodOf( $_this, 'values' )( $_this, $e_420 );
+			}, '', 1, true ) );
 			Rt::method( $_class__18,'from', new Func( static function ( $_this = null, $e_421 = null ) {
 				return [ self::Se( null, $e_421, 'First parameter' ), self::Yr_2( null, $e_421 ) ][1];
-			}, 'from', 1, is_arrow: true ) );
+			}, 'from', 1, true ) );
 			$_fields__18 = null;
 			$_class__18->construct = static function ( $_target__18, $e_422 = null, $t_274 = null ) use ( $_fields__18, $_parent__18 ) {
 				$_this = new Obj( array(), Rt::targetPrototype( $_target__18 ) );
@@ -2088,24 +2086,24 @@ final class Module_4ca4d8fcdbf11637 {
 			'writable' => ! Rt::truthy( 0 ),
 			'configurable' => ! Rt::truthy( 0 ),
 		) ) );
-		self::$pi = new Func( self::pi_2( ... ), 'pi', 1, is_arrow: true );
+		self::$pi = new Func( self::pi_2( ... ), 'pi', 1, true );
 		self::i( null, self::$pi, 'size' );
 		self::$ByteLengthQueuingStrategy = ( static function () {
 			$_parent__19 = null;
 			$_class__19 = Rt::defineClass( 'ByteLengthQueuingStrategy', 1, $_parent__19, false );
 			$_proto__19 = $_class__19->props['prototype'];
 			Rt::accessor( $_proto__19, 'highWaterMark', new Func( static function ( $_this = null ) {
-				if ( ! Rt::truthy( self::hi( null, $_this ) ) ) {
+				if ( ! ( self::hi( null, $_this ) ) ) {
 					throw Rt::throwable( self::mi( null, 'highWaterMark' ) );
 				}
 				return Rt::get( $_this, '_byteLengthQueuingStrategyHighWaterMark' );
-			}, 'highWaterMark', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'highWaterMark', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::accessor( $_proto__19, 'size', new Func( static function ( $_this = null ) {
-				if ( ! Rt::truthy( self::hi( null, $_this ) ) ) {
+				if ( ! ( self::hi( null, $_this ) ) ) {
 					throw Rt::throwable( self::mi( null, 'size' ) );
 				}
 				return self::$pi;
-			}, 'size', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'size', 0, true ), null, Obj::NOT_ENUMERABLE );
 			$_fields__19 = null;
 			$_class__19->construct = static function ( $_target__19, $e_426 = null ) use ( $_fields__19, $_parent__19 ) {
 				$_this = new Obj( array(), Rt::targetPrototype( $_target__19 ) );
@@ -2126,24 +2124,24 @@ final class Module_4ca4d8fcdbf11637 {
 		if ( ( ( Rt::loose( Rt::typeof( Rt::get( Realm::read( 'Symbol' ), 'toStringTag' ) ), 'symbol' ) ) ) ) {
 			ObjectApi::defineProperty( null, Rt::get( self::$ByteLengthQueuingStrategy, 'prototype' ), Rt::get( Realm::read( 'Symbol' ), 'toStringTag' ), new Obj( array( 'value' => 'ByteLengthQueuingStrategy', 'configurable' => ! Rt::truthy( 0 ) ) ) );
 		}
-		self::$gi = new Func( self::gi_2( ... ), 'gi', 0, is_arrow: true );
+		self::$gi = new Func( self::gi_2( ... ), 'gi', 0, true );
 		self::i( null, self::$gi, 'size' );
 		self::$CountQueuingStrategy = ( static function () {
 			$_parent__20 = null;
 			$_class__20 = Rt::defineClass( 'CountQueuingStrategy', 1, $_parent__20, false );
 			$_proto__20 = $_class__20->props['prototype'];
 			Rt::accessor( $_proto__20, 'highWaterMark', new Func( static function ( $_this = null ) {
-				if ( ! Rt::truthy( self::vi( null, $_this ) ) ) {
+				if ( ! ( self::vi( null, $_this ) ) ) {
 					throw Rt::throwable( self::_i( null, 'highWaterMark' ) );
 				}
 				return Rt::get( $_this, '_countQueuingStrategyHighWaterMark' );
-			}, 'highWaterMark', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'highWaterMark', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::accessor( $_proto__20, 'size', new Func( static function ( $_this = null ) {
-				if ( ! Rt::truthy( self::vi( null, $_this ) ) ) {
+				if ( ! ( self::vi( null, $_this ) ) ) {
 					throw Rt::throwable( self::_i( null, 'size' ) );
 				}
 				return self::$gi;
-			}, 'size', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'size', 0, true ), null, Obj::NOT_ENUMERABLE );
 			$_fields__20 = null;
 			$_class__20->construct = static function ( $_target__20, $e_427 = null ) use ( $_fields__20, $_parent__20 ) {
 				$_this = new Obj( array(), Rt::targetPrototype( $_target__20 ) );
@@ -2169,17 +2167,17 @@ final class Module_4ca4d8fcdbf11637 {
 			$_class__21 = Rt::defineClass( 'TransformStream', 0, $_parent__21, false );
 			$_proto__21 = $_class__21->props['prototype'];
 			Rt::accessor( $_proto__21, 'readable', new Func( static function ( $_this = null ) {
-				if ( ! Rt::truthy( self::Ti_2( null, $_this ) ) ) {
+				if ( ! ( self::Ti_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::Gi( null, 'readable' ) );
 				}
 				return Rt::get( $_this, '_readable' );
-			}, 'readable', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'readable', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::accessor( $_proto__21, 'writable', new Func( static function ( $_this = null ) {
-				if ( ! Rt::truthy( self::Ti_2( null, $_this ) ) ) {
+				if ( ! ( self::Ti_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::Gi( null, 'writable' ) );
 				}
 				return Rt::get( $_this, '_writable' );
-			}, 'writable', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'writable', 0, true ), null, Obj::NOT_ENUMERABLE );
 			$_fields__21 = null;
 			$_class__21->construct = static function ( $_target__21, $e_428 = null, $t_276 = null, $n_139 = null ) use ( $_fields__21, $_parent__21 ) {
 				$_this = new Obj( array(), Rt::targetPrototype( $_target__21 ) );
@@ -2208,13 +2206,13 @@ final class Module_4ca4d8fcdbf11637 {
 				$d_5 = null;
 				$f_4 = self::u( null, new Func( static function ( $_ = null, $e_429 = null ) use ( &$d_5 ) {
 					( $d_5 = $e_429 );
-				}, '', 1, is_arrow: true ) );
+				}, '', 1, true ) );
 				self::wi( null, $_this, $f_4, $c_15, $l_11, $o_24, $s_23 );
 				self::Mi_2( null, $_this, $a_31 );
 				if ( ( ( ( Rt::get( $a_31, 'start' ) ) === ( null ) ) ) ) {
-					Rt::call( $d_5, null, null );
+					( $d_5 instanceof Func ? $d_5->call : Rt::callee( $d_5 ) )( null, null );
 				} else {
-					Rt::call( $d_5, null, Rt::invoke( $a_31, 'start', Rt::get( $_this, '_transformStreamController' ) ) );
+					( $d_5 instanceof Func ? $d_5->call : Rt::callee( $d_5 ) )( null, Rt::methodOf( $a_31, 'start' )( $a_31, Rt::get( $_this, '_transformStreamController' ) ) );
 				}
 				return $_this;
 			};
@@ -2232,31 +2230,31 @@ final class Module_4ca4d8fcdbf11637 {
 			$_class__22 = Rt::defineClass( 'TransformStreamDefaultController', 0, $_parent__22, false );
 			$_proto__22 = $_class__22->props['prototype'];
 			Rt::accessor( $_proto__22, 'desiredSize', new Func( static function ( $_this = null ) {
-				if ( ! Rt::truthy( self::Ai_2( null, $_this ) ) ) {
+				if ( ! ( self::Ai_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::Ui_2( null, 'desiredSize' ) );
 				}
 				return self::Br_2( null, Rt::get( Rt::get( Rt::get( $_this, '_controlledTransformStream' ), '_readable' ), '_readableStreamController' ) );
-			}, 'desiredSize', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'desiredSize', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::method( $_proto__22,'enqueue', new Func( static function ( $_this = null, $e_430 = null ) {
 				$e_430 ??= null;
-				if ( ! Rt::truthy( self::Ai_2( null, $_this ) ) ) {
+				if ( ! ( self::Ai_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::Ui_2( null, 'enqueue' ) );
 				}
 				self::Pi( null, $_this, $e_430 );
-			}, 'enqueue', 0, is_arrow: true ) );
+			}, 'enqueue', 0, true ) );
 			Rt::method( $_proto__22,'error', new Func( static function ( $_this = null, $e_431 = null ) {
 				$e_431 ??= null;
-				if ( ! Rt::truthy( self::Ai_2( null, $_this ) ) ) {
+				if ( ! ( self::Ai_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::Ui_2( null, 'error' ) );
 				}
 				self::Fi_2( null, $_this, $e_431 );
-			}, 'error', 0, is_arrow: true ) );
+			}, 'error', 0, true ) );
 			Rt::method( $_proto__22,'terminate', new Func( static function ( $_this = null ) {
-				if ( ! Rt::truthy( self::Ai_2( null, $_this ) ) ) {
+				if ( ! ( self::Ai_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::Ui_2( null, 'terminate' ) );
 				}
 				self::Li_2( null, $_this );
-			}, 'terminate', 0, is_arrow: true ) );
+			}, 'terminate', 0, true ) );
 			$_fields__22 = null;
 			$_class__22->construct = static function ( $_target__22 ) use ( $_fields__22, $_parent__22 ) {
 				$_this = new Obj( array(), Rt::targetPrototype( $_target__22 ) );
@@ -2280,12 +2278,9 @@ final class Module_4ca4d8fcdbf11637 {
 		if ( ( ( Rt::loose( Rt::typeof( Rt::get( Realm::read( 'Symbol' ), 'toStringTag' ) ), 'symbol' ) ) ) ) {
 			ObjectApi::defineProperty( null, Rt::get( self::$TransformStreamDefaultController, 'prototype' ), Rt::get( Realm::read( 'Symbol' ), 'toStringTag' ), new Obj( array( 'value' => 'TransformStreamDefaultController', 'configurable' => ! Rt::truthy( 0 ) ) ) );
 		}
-		$_120 = Rt::pattern( Rt::get( self::$ReadableStream, 'prototype' ) );
-		self::$cancel = Rt::get( $_120, 'cancel' );
-		self::$getReader = Rt::get( $_120, 'getReader' );
-		self::$split = Rt::get( $_120, 'tee' );
-		$_121 = Rt::pattern( ObjectApi::getPrototypeOf( null, Rt::invoke( self::$getReader, 'call', Rt::construct( self::$ReadableStream ) ) ) );
-		self::$next = Rt::get( $_121, 'read' );
+		[ self::$cancel, self::$getReader, self::$split ] = Rt::pick( Rt::get( self::$ReadableStream, 'prototype' ), array( 'cancel', 'getReader', 'tee' ) );
+		$_118 = Rt::pattern( ObjectApi::getPrototypeOf( null, Rt::methodOf( self::$getReader, 'call' )( self::$getReader, Rt::construct( self::$ReadableStream ) ) ) );
+		self::$next = Rt::get( $_118, 'read' );
 		self::$call = Rt::get( Realm::read( 'Reflect' ), 'apply' );
 		self::$TextDecoderStream = ( static function () {
 			$_parent__23 = null;
@@ -2293,19 +2288,19 @@ final class Module_4ca4d8fcdbf11637 {
 			$_proto__23 = $_class__23->props['prototype'];
 			Rt::accessor( $_proto__23, 'encoding', new Func( static function ( $_this = null ) {
 				return Rt::get( Rt::getPrivate( $_this, "\x00#decoder:23" ), 'encoding' );
-			}, 'encoding', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'encoding', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::accessor( $_proto__23, 'fatal', new Func( static function ( $_this = null ) {
 				return Rt::get( Rt::getPrivate( $_this, "\x00#decoder:23" ), 'fatal' );
-			}, 'fatal', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'fatal', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::accessor( $_proto__23, 'ignoreBOM', new Func( static function ( $_this = null ) {
 				return Rt::get( Rt::getPrivate( $_this, "\x00#decoder:23" ), 'ignoreBOM' );
-			}, 'ignoreBOM', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'ignoreBOM', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::accessor( $_proto__23, 'readable', new Func( static function ( $_this = null ) {
 				return Rt::get( Rt::getPrivate( $_this, "\x00#transform:23" ), 'readable' );
-			}, 'readable', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'readable', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::accessor( $_proto__23, 'writable', new Func( static function ( $_this = null ) {
 				return Rt::get( Rt::getPrivate( $_this, "\x00#transform:23" ), 'writable' );
-			}, 'writable', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'writable', 0, true ), null, Obj::NOT_ENUMERABLE );
 			$_fields__23 = static function ( $_this ) {
 				$_this->props[ "\x00#decoder:23" ] = null;
 				$_this->props[ "\x00#transform:23" ] = null;
@@ -2319,39 +2314,39 @@ final class Module_4ca4d8fcdbf11637 {
 				$options ??= new Obj();
 				$decoder = Rt::construct( Realm::read( 'TextDecoder' ), array( $label, $options ) );
 				$enqueue_2 = new Func( static function ( $_ = null, $text = null, $controller_5 = null ) {
-					return ( ( Rt::truthy( $text ) ) ? Rt::invoke( $controller_5, 'enqueue', $text ) : $text );
-				}, 'enqueue', 2, is_arrow: true );
+					return ( ( Rt::truthy( $text ) ) ? Rt::methodOf( $controller_5, 'enqueue' )( $controller_5, $text ) : $text );
+				}, 'enqueue', 2, true );
 				Rt::setPrivate( $_this, "\x00#decoder:23", $decoder );
 				Rt::setPrivate( $_this, "\x00#transform:23", Rt::construct( self::$TransformStream, array( new Obj( array(
 					'transform' => new Func( static function ( $_this = null, $chunk_2 = null, $controller_6 = null ) use ( $enqueue_2, $decoder ) {
 						if ( ( ! ( Rt::instanceof( $chunk_2, Realm::read( 'ArrayBuffer' ) ) ) && ! Rt::truthy( Rt::invoke( Realm::read( 'ArrayBuffer' ), 'isView', $chunk_2 ) ) ) ) {
 							throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'The chunk has to be an ArrayBuffer or a view of one' ) );
 						}
-						Rt::call( $enqueue_2, null, Rt::invoke( $decoder, 'decode', $chunk_2, new Obj( array( 'stream' => ! Rt::truthy( 0 ) ) ) ), $controller_6 );
+						( $enqueue_2 instanceof Func ? $enqueue_2->call : Rt::callee( $enqueue_2 ) )( null, Rt::methodOf( $decoder, 'decode' )( $decoder, $chunk_2, new Obj( array( 'stream' => ! Rt::truthy( 0 ) ) ) ), $controller_6 );
 					}, 'transform', 2 ),
 					'flush' => new Func( static function ( $_ = null, $controller_7 = null ) use ( $enqueue_2, $decoder ) {
-						return Rt::call( $enqueue_2, null, Rt::invoke( $decoder, 'decode' ), $controller_7 );
-					}, 'flush', 1, is_arrow: true ),
+						return ( $enqueue_2 instanceof Func ? $enqueue_2->call : Rt::callee( $enqueue_2 ) )( null, Rt::methodOf( $decoder, 'decode' )( $decoder ), $controller_7 );
+					}, 'flush', 1, true ),
 				) ) ) ) );
 				return $_this;
 			};
 			return $_class__23;
 		} )();
 		self::describe( null, self::$TextDecoderStream, 'encoding', 'fatal', 'ignoreBOM', 'readable', 'writable' );
-		self::$isFirstHalf = new Func( self::isFirstHalf( ... ), 'isFirstHalf', 1, is_arrow: true );
+		self::$isFirstHalf = new Func( self::isFirstHalf( ... ), 'isFirstHalf', 1, true );
 		self::$TextEncoderStream = ( static function () {
 			$_parent__24 = null;
 			$_class__24 = Rt::defineClass( 'TextEncoderStream', 0, $_parent__24, false );
 			$_proto__24 = $_class__24->props['prototype'];
 			Rt::accessor( $_proto__24, 'encoding', new Func( static function ( $_this = null ) {
 				return 'utf-8';
-			}, 'encoding', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'encoding', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::accessor( $_proto__24, 'readable', new Func( static function ( $_this = null ) {
 				return Rt::get( Rt::getPrivate( $_this, "\x00#transform:24" ), 'readable' );
-			}, 'readable', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'readable', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::accessor( $_proto__24, 'writable', new Func( static function ( $_this = null ) {
 				return Rt::get( Rt::getPrivate( $_this, "\x00#transform:24" ), 'writable' );
-			}, 'writable', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'writable', 0, true ), null, Obj::NOT_ENUMERABLE );
 			$_fields__24 = static function ( $_this ) {
 				$_this->props[ "\x00#transform:24" ] = null;
 			};
@@ -2365,15 +2360,15 @@ final class Module_4ca4d8fcdbf11637 {
 				Rt::setPrivate( $_this, "\x00#transform:24", Rt::construct( self::$TransformStream, array( new Obj( array(
 					'transform' => new Func( static function ( $_this = null, $chunk_3 = null, $controller_8 = null ) use ( &$half, $encoder ) {
 						$text_2 = Rt::add( $half, Rt::display( $chunk_3 ) );
-						( $half = ( Rt::truthy( self::isFirstHalf( null, Rt::invoke( $text_2, 'charCodeAt', Rt::sub( Rt::get( $text_2, 'length' ), 1 ) ) ) ) ? Rt::invoke( $text_2, 'at', -1 ) : '' ) );
-						$bytes_3 = Rt::invoke( $encoder, 'encode', ( Rt::truthy( $half ) ? Rt::invoke( $text_2, 'slice', 0, -1 ) : $text_2 ) );
+						( $half = ( ( self::isFirstHalf( null, Rt::methodOf( $text_2, 'charCodeAt' )( $text_2, Rt::sub( Rt::get( $text_2, 'length' ), 1 ) ) ) ) ? Rt::methodOf( $text_2, 'at' )( $text_2, -1 ) : '' ) );
+						$bytes_3 = Rt::methodOf( $encoder, 'encode' )( $encoder, ( Rt::truthy( $half ) ? Rt::methodOf( $text_2, 'slice' )( $text_2, 0, -1 ) : $text_2 ) );
 						if ( Rt::truthy( Rt::get( $bytes_3, 'length' ) ) ) {
-							Rt::invoke( $controller_8, 'enqueue', $bytes_3 );
+							Rt::methodOf( $controller_8, 'enqueue' )( $controller_8, $bytes_3 );
 						}
 					}, 'transform', 2 ),
 					'flush' => new Func( static function ( $_ = null, $controller_9 = null ) use ( &$half, $encoder ) {
-						return ( ( Rt::truthy( $half ) ) ? Rt::invoke( $controller_9, 'enqueue', Rt::invoke( $encoder, 'encode', $half ) ) : $half );
-					}, 'flush', 1, is_arrow: true ),
+						return ( ( Rt::truthy( $half ) ) ? Rt::methodOf( $controller_9, 'enqueue' )( $controller_9, Rt::methodOf( $encoder, 'encode' )( $encoder, $half ) ) : $half );
+					}, 'flush', 1, true ),
 				) ) ) ) );
 				return $_this;
 			};
@@ -2386,10 +2381,10 @@ final class Module_4ca4d8fcdbf11637 {
 			$_proto__25 = $_class__25->props['prototype'];
 			Rt::accessor( $_proto__25, 'readable', new Func( static function ( $_this = null ) {
 				return Rt::get( Rt::getPrivate( $_this, "\x00#transform:25" ), 'readable' );
-			}, 'readable', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'readable', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::accessor( $_proto__25, 'writable', new Func( static function ( $_this = null ) {
 				return Rt::get( Rt::getPrivate( $_this, "\x00#transform:25" ), 'writable' );
-			}, 'writable', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'writable', 0, true ), null, Obj::NOT_ENUMERABLE );
 			$_fields__25 = static function ( $_this ) {
 				$_this->props[ "\x00#transform:25" ] = null;
 			};
@@ -2410,10 +2405,10 @@ final class Module_4ca4d8fcdbf11637 {
 			$_proto__26 = $_class__26->props['prototype'];
 			Rt::accessor( $_proto__26, 'readable', new Func( static function ( $_this = null ) {
 				return Rt::get( Rt::getPrivate( $_this, "\x00#transform:26" ), 'readable' );
-			}, 'readable', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'readable', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::accessor( $_proto__26, 'writable', new Func( static function ( $_this = null ) {
 				return Rt::get( Rt::getPrivate( $_this, "\x00#transform:26" ), 'writable' );
-			}, 'writable', 0, is_arrow: true ), null, Obj::NOT_ENUMERABLE );
+			}, 'writable', 0, true ), null, Obj::NOT_ENUMERABLE );
 			$_fields__26 = static function ( $_this ) {
 				$_this->props[ "\x00#transform:26" ] = null;
 			};
@@ -2428,9 +2423,9 @@ final class Module_4ca4d8fcdbf11637 {
 			return $_class__26;
 		} )();
 		self::describe( null, self::$DecompressionStream, 'readable', 'writable' );
-		self::$tee = new Func( self::tee( ... ), 'tee', 1, is_arrow: true );
-		self::$stop = new Func( self::stop( ... ), 'stop', 1, is_arrow: true );
-		self::$take = new Func( self::take( ... ), 'take', 1, is_arrow: true );
+		self::$tee = new Func( self::tee( ... ), 'tee', 1, true );
+		self::$stop = new Func( self::stop( ... ), 'stop', 1, true );
+		self::$take = new Func( self::take( ... ), 'take', 1, true );
 		return new Obj( array( 'ByteLengthQueuingStrategy' => self::$ByteLengthQueuingStrategy, 'CompressionStream' => self::$CompressionStream, 'CountQueuingStrategy' => self::$CountQueuingStrategy, 'DecompressionStream' => self::$DecompressionStream, 'ReadableByteStreamController' => self::$ReadableByteStreamController, 'ReadableStream' => self::$ReadableStream, 'ReadableStreamBYOBReader' => self::$ReadableStreamBYOBReader, 'ReadableStreamBYOBRequest' => self::$ReadableStreamBYOBRequest, 'ReadableStreamDefaultController' => self::$ReadableStreamDefaultController, 'ReadableStreamDefaultReader' => self::$ReadableStreamDefaultReader, 'TextDecoderStream' => self::$TextDecoderStream, 'TextEncoderStream' => self::$TextEncoderStream, 'TransformStream' => self::$TransformStream, 'TransformStreamDefaultController' => self::$TransformStreamDefaultController, 'WritableStream' => self::$WritableStream, 'WritableStreamDefaultController' => self::$WritableStreamDefaultController, 'WritableStreamDefaultWriter' => self::$WritableStreamDefaultWriter, 'create' => self::$create, 'drain' => self::$drain, 'stop' => self::$stop, 'take' => self::$take, 'tee' => self::$tee ) );
 	}
 
@@ -2438,7 +2433,7 @@ final class Module_4ca4d8fcdbf11637 {
 	}
 
 	public static function n( $_this = null, $e_2 = null ) {
-		return ( ( ( Rt::loose( Rt::typeof( $e_2 ), 'object' ) ) && ! ! Rt::truthy( $e_2 ) ) || ( Rt::loose( Rt::typeof( $e_2 ), 'function' ) ) );
+		return ( ( ( Rt::loose( Rt::typeof( $e_2 ), 'object' ) ) && ! ! Rt::truthy( $e_2 ) ) || Rt::callable( $e_2 ) );
 	}
 
 	public static function i( $_this = null, $e_3 = null, $t_2 = null ) {
@@ -2454,17 +2449,17 @@ final class Module_4ca4d8fcdbf11637 {
 	}
 
 	public static function d( $_this = null, $e_5 = null ) {
-		return ( Rt::truthy( self::n( null, $e_5 ) ) ? self::u( null, new Func( static function ( $_ = null, $t_3 = null ) use ( $e_5 ) {
-			return Rt::call( $t_3, null, $e_5 );
-		}, '', 1, is_arrow: true ) ) : Rt::call( self::$o, null, $e_5 ) );
+		return ( ( self::n( null, $e_5 ) ) ? self::u( null, new Func( static function ( $_ = null, $t_3 = null ) use ( $e_5 ) {
+			return ( $t_3 instanceof Func ? $t_3->call : Rt::callee( $t_3 ) )( null, $e_5 );
+		}, '', 1, true ) ) : ( self::$o instanceof Func ? self::$o->call : Rt::callee( self::$o ) )( null, $e_5 ) );
 	}
 
 	public static function f( $_this = null, $e_6 = null ) {
-		return Rt::call( self::$c, null, $e_6 );
+		return ( self::$c instanceof Func ? self::$c->call : Rt::callee( self::$c ) )( null, $e_6 );
 	}
 
 	public static function p( $_this = null, $e_7 = null, $t_4 = null, $n_2 = null ) {
-		return Rt::invoke( self::$s, 'call', $e_7, $t_4, $n_2 );
+		return Rt::methodOf( self::$s, 'call' )( self::$s, $e_7, $t_4, $n_2 );
 	}
 
 	public static function m( $_this = null, $e_8 = null, $t_5 = null, $n_3 = null ) {
@@ -2488,7 +2483,7 @@ final class Module_4ca4d8fcdbf11637 {
 	}
 
 	public static function y( $_this = null, $e_13 = null, $t_9 = null, $n_5 = null ) {
-		if ( ( ! ( Rt::loose( Rt::typeof( $e_13 ), 'function' ) ) ) ) {
+		if ( ( ! Rt::callable( $e_13 ) ) ) {
 			throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'Argument is not a function' ) );
 		}
 		return Rt::invoke( Rt::get( Rt::get( Realm::read( 'Function' ), 'prototype' ), 'apply' ), 'call', $e_13, $t_9, $n_5 );
@@ -2537,7 +2532,7 @@ final class Module_4ca4d8fcdbf11637 {
 		$t_15 = Rt::get( $e_20, '_stateChangeListener' );
 		if ( ( ! ( ( $t_15 ) === ( null ) ) ) ) {
 			Rt::set( $e_20, '_stateChangeListener', null );
-			Rt::call( $t_15, null );
+			( $t_15 instanceof Func ? $t_15->call : Rt::callee( $t_15 ) )( null );
 		}
 	}
 
@@ -2562,10 +2557,10 @@ final class Module_4ca4d8fcdbf11637 {
 						Rt::set( $e_22, '_closedPromise', self::u( null, new Func( static function ( $_ = null, $t_17 = null, $n_7 = null ) use ( $e_22 ) {
 							Rt::set( $e_22, '_closedPromise_resolve', $t_17 );
 							Rt::set( $e_22, '_closedPromise_reject', $n_7 );
-						}, '', 2, is_arrow: true ) ) );
+						}, '', 2, true ) ) );
 						break;
 					case ( $_3 ) === ( 'closed' ):
-						Rt::set( $e_22, '_closedPromise', Rt::call( self::$l, null, null ) );
+						Rt::set( $e_22, '_closedPromise', ( self::$l instanceof Func ? self::$l->call : Rt::callee( self::$l ) )( null, null ) );
 						break;
 					case ( $_3 ) === ( 'errored' ):
 						Rt::set( $e_22, '_closedPromise', self::f( null, Rt::get( $t_16, '_storedError' ) ) );
@@ -2579,7 +2574,7 @@ final class Module_4ca4d8fcdbf11637 {
 	public static function he( $_this = null, $e_23 = null, $t_18 = null ) {
 		if ( ( ! ( ( Rt::get( $e_23, '_closedPromise_reject' ) ) === ( null ) ) ) ) {
 			self::__2( null, Rt::get( $e_23, '_closedPromise' ) );
-			Rt::invoke( $e_23, '_closedPromise_reject', $t_18 );
+			Rt::methodOf( $e_23, '_closedPromise_reject' )( $e_23, $t_18 );
 			Rt::set( $e_23, '_closedPromise_resolve', null );
 			Rt::set( $e_23, '_closedPromise_reject', null );
 		}
@@ -2593,34 +2588,34 @@ final class Module_4ca4d8fcdbf11637 {
 
 	public static function _e( $_this = null, $e_25 = null ) {
 		if ( ( ! ( ( Rt::get( $e_25, '_closedPromise_resolve' ) ) === ( null ) ) ) ) {
-			Rt::invoke( $e_25, '_closedPromise_resolve', null );
+			Rt::methodOf( $e_25, '_closedPromise_resolve' )( $e_25, null );
 			Rt::set( $e_25, '_closedPromise_resolve', null );
 			Rt::set( $e_25, '_closedPromise_reject', null );
 		}
 	}
 
 	public static function be( $_this = null, $e_26 = null ) {
-		return ( ( Rt::loose( Rt::typeof( $e_26 ), 'object' ) ) || ( Rt::loose( Rt::typeof( $e_26 ), 'function' ) ) );
+		return ( ( Rt::loose( Rt::typeof( $e_26 ), 'object' ) ) || Rt::callable( $e_26 ) );
 	}
 
 	public static function C( $_this = null, $e_27 = null, $t_19 = null ) {
-		if ( ( ( ! ( ( $e_27 ) === ( null ) ) ) && ! Rt::truthy( self::be( null, $e_27 ) ) ) ) {
+		if ( ( ( ! ( ( $e_27 ) === ( null ) ) ) && ! ( self::be( null, $e_27 ) ) ) ) {
 			throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, ( Rt::str( $t_19 ) . ' is not an object.' ) ) );
 		}
 	}
 
 	public static function w( $_this = null, $e_28 = null, $t_20 = null ) {
-		if ( ( ! ( Rt::loose( Rt::typeof( $e_28 ), 'function' ) ) ) ) {
+		if ( ( ! Rt::callable( $e_28 ) ) ) {
 			throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, ( Rt::str( $t_20 ) . ' is not a function.' ) ) );
 		}
 	}
 
 	public static function xe( $_this = null, $e_29 = null ) {
-		return ( ( ( Rt::loose( Rt::typeof( $e_29 ), 'object' ) ) && ! ! Rt::truthy( $e_29 ) ) || ( Rt::loose( Rt::typeof( $e_29 ), 'function' ) ) );
+		return ( ( ( Rt::loose( Rt::typeof( $e_29 ), 'object' ) ) && ! ! Rt::truthy( $e_29 ) ) || Rt::callable( $e_29 ) );
 	}
 
 	public static function Se( $_this = null, $e_30 = null, $t_21 = null ) {
-		if ( ! Rt::truthy( self::xe( null, $e_30 ) ) ) {
+		if ( ! ( self::xe( null, $e_30 ) ) ) {
 			throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, ( Rt::str( $t_21 ) . ' is not an object.' ) ) );
 		}
 	}
@@ -2642,27 +2637,27 @@ final class Module_4ca4d8fcdbf11637 {
 	}
 
 	public static function Te( $_this = null, $e_34 = null ) {
-		return ( ( ( Rt::same( $e_34, 0 ) ) ) ? 0 : $e_34 );
+		return ( ( ( ( 0 === $e_34 || 0.0 === $e_34 ) ) ) ? 0 : $e_34 );
 	}
 
 	public static function Ee_2( $_this = null, $e_35 = null ) {
-		return self::Te( null, Rt::call( self::$ye, null, $e_35 ) );
+		return self::Te( null, ( self::$ye instanceof Func ? self::$ye->call : Rt::callee( self::$ye ) )( null, $e_35 ) );
 	}
 
 	public static function De_2( $_this = null, $e_36 = null, $t_24 = null ) {
 		$n_10 = 9007199254740991;
 		$r_2 = Rt::call( Realm::read( 'Number' ), null, $e_36 );
-		if ( ( [ ( $r_2 = self::Te( null, $r_2 ) ), ! Rt::truthy( Rt::call( self::$ve, null, $r_2 ) ) ][1] ) ) {
+		if ( ( [ ( $r_2 = self::Te( null, $r_2 ) ), ! Rt::truthy( ( self::$ve instanceof Func ? self::$ve->call : Rt::callee( self::$ve ) )( null, $r_2 ) ) ][1] ) ) {
 			throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, ( Rt::str( $t_24 ) . ' is not a finite number' ) ) );
 		}
 		if ( ( [ ( $r_2 = self::Ee_2( null, $r_2 ) ), ( Rt::lt( $r_2, 0 ) || Rt::gt( $r_2, $n_10 ) ) ][1] ) ) {
 			throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, ( Rt::str( $t_24 ) . ' is outside the accepted range of 0 to ' . Rt::str( $n_10 ) . ', inclusive' ) ) );
 		}
-		return ( ( ! Rt::truthy( Rt::call( self::$ve, null, $r_2 ) ) || ( ( Rt::same( $r_2, 0 ) ) ) ) ? 0 : $r_2 );
+		return ( ( ! Rt::truthy( ( self::$ve instanceof Func ? self::$ve->call : Rt::callee( self::$ve ) )( null, $r_2 ) ) || ( ( ( 0 === $r_2 || 0.0 === $r_2 ) ) ) ) ? 0 : $r_2 );
 	}
 
 	public static function Oe( $_this = null, $e_37 = null, $t_25 = null ) {
-		if ( ! Rt::truthy( self::Y_2( null, $e_37 ) ) ) {
+		if ( ! ( self::Y_2( null, $e_37 ) ) ) {
 			throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, ( Rt::str( $t_25 ) . ' is not a ReadableStream.' ) ) );
 		}
 	}
@@ -2678,9 +2673,9 @@ final class Module_4ca4d8fcdbf11637 {
 	public static function Ae( $_this = null, $e_40 = null, $t_27 = null, $n_11 = null ) {
 		$r_3 = Rt::invoke( Rt::get( Rt::get( $e_40, '_reader' ), '_readRequests' ), 'shift' );
 		if ( Rt::truthy( $n_11 ) ) {
-			Rt::invoke( $r_3, '_closeSteps' );
+			Rt::methodOf( $r_3, '_closeSteps' )( $r_3 );
 		} else {
-			Rt::invoke( $r_3, '_chunkSteps', $t_27 );
+			Rt::methodOf( $r_3, '_chunkSteps' )( $r_3, $t_27 );
 		}
 	}
 
@@ -2690,21 +2685,21 @@ final class Module_4ca4d8fcdbf11637 {
 
 	public static function Me_2( $_this = null, $e_42 = null ) {
 		$t_28 = Rt::get( $e_42, '_reader' );
-		return ! ( ( ( ( $t_28 ) === ( null ) ) ) || ! Rt::truthy( self::D_2( null, $t_28 ) ) );
+		return ! ( ( ( ( $t_28 ) === ( null ) ) ) || ! ( self::D_2( null, $t_28 ) ) );
 	}
 
 	public static function D_2( $_this = null, $e_43 = null ) {
-		return ( ( ! Rt::truthy( self::n( null, $e_43 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_43, '_readRequests' ) ) ) ? ! Rt::truthy( 1 ) : Rt::instanceof( $e_43, self::$ReadableStreamDefaultReader ) );
+		return ( ( ! ( self::n( null, $e_43 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_43, '_readRequests' ) ) ) ? ! Rt::truthy( 1 ) : Rt::instanceof( $e_43, self::$ReadableStreamDefaultReader ) );
 	}
 
 	public static function O( $_this = null, $e_44 = null, $t_29 = null ) {
 		$n_12 = Rt::get( $e_44, '_ownerReadableStream' );
 		Rt::set( $n_12, '_disturbed', ! Rt::truthy( 0 ) );
 		if ( ( ( ( Rt::get( $n_12, '_state' ) ) === ( 'closed' ) ) ) ) {
-			Rt::invoke( $t_29, '_closeSteps' );
+			Rt::methodOf( $t_29, '_closeSteps' )( $t_29 );
 		} else {
 			if ( ( ( ( Rt::get( $n_12, '_state' ) ) === ( 'errored' ) ) ) ) {
-				Rt::invoke( $t_29, '_errorSteps', Rt::get( $n_12, '_storedError' ) );
+				Rt::methodOf( $t_29, '_errorSteps' )( $t_29, Rt::get( $n_12, '_storedError' ) );
 			} else {
 				Rt::invoke( Rt::get( $n_12, '_readableStreamController' ), self::$ae, $t_29 );
 			}
@@ -2724,9 +2719,9 @@ final class Module_4ca4d8fcdbf11637 {
 	public static function Le_2( $_this = null, $e_47 = null, $t_31 = null ) {
 		$n_13 = Rt::get( $e_47, '_readRequests' );
 		Rt::set( $e_47, '_readRequests', Rt::construct( self::$x ) );
-		Rt::invoke( $n_13, 'forEach', new Func( static function ( $_ = null, $e_48 = null ) use ( $t_31 ) {
-			Rt::invoke( $e_48, '_errorSteps', $t_31 );
-		}, '', 1, is_arrow: true ) );
+		Rt::methodOf( $n_13, 'forEach' )( $n_13, new Func( static function ( $_ = null, $e_48 = null ) use ( $t_31 ) {
+			Rt::methodOf( $e_48, '_errorSteps' )( $e_48, $t_31 );
+		}, '', 1, true ) );
 	}
 
 	public static function Re( $_this = null, $e_49 = null ) {
@@ -2734,7 +2729,7 @@ final class Module_4ca4d8fcdbf11637 {
 	}
 
 	public static function Ue_2( $_this = null, $e_50 = null ) {
-		return Rt::invoke( $e_50, 'slice' );
+		return Rt::methodOf( $e_50, 'slice' )( $e_50 );
 	}
 
 	public static function We_2( $_this = null, $e_51 = null, $t_32 = null, $n_14 = null, $r_4 = null, $i_2 = null ) {
@@ -2743,7 +2738,7 @@ final class Module_4ca4d8fcdbf11637 {
 
 	public static function Ge_2( $_this = null, $e_52 = null, $t_33 = null, $n_15 = null ) {
 		if ( Rt::truthy( Rt::get( $e_52, 'slice' ) ) ) {
-			return Rt::invoke( $e_52, 'slice', $t_33, $n_15 );
+			return Rt::methodOf( $e_52, 'slice' )( $e_52, $t_33, $n_15 );
 		}
 		$r_5 = Rt::sub( $n_15, $t_33 );
 		$i_3 = Rt::construct( Realm::read( 'ArrayBuffer' ), array( $r_5 ) );
@@ -2753,7 +2748,7 @@ final class Module_4ca4d8fcdbf11637 {
 	public static function Ke_2( $_this = null, $e_53 = null, $t_34 = null ) {
 		$n_16 = Rt::get( $e_53, $t_34 );
 		if ( ( ! ( null === Rt::nn( $n_16 ) ) ) ) {
-			if ( ( ! ( Rt::loose( Rt::typeof( $n_16 ), 'function' ) ) ) ) {
+			if ( ( ! Rt::callable( $n_16 ) ) ) {
 				throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, ( ( Rt::display( $t_34 ) ) . ' is not a function' ) ) );
 			}
 			return $n_16;
@@ -2784,7 +2779,7 @@ final class Module_4ca4d8fcdbf11637 {
 					$e_56 = Rt::caught( $_6 );
 					return self::f( null, $e_56 );
 				}
-				return ( Rt::truthy( self::n( null, $r_6 ) ) ? self::Xe_2( null, $r_6 ) : self::f( null, Rt::call( Realm::read( 'TypeError' ), null, 'The iterator.return() method must return an object' ) ) );
+				return ( ( self::n( null, $r_6 ) ) ? self::Xe_2( null, $r_6 ) : self::f( null, Rt::call( Realm::read( 'TypeError' ), null, 'The iterator.return() method must return an object' ) ) );
 			}, 'return', 1 ),
 		) );
 		return new Obj( array( 'iterator' => $t_35, 'nextMethod' => Rt::get( $t_35, 'next' ), 'done' => ! Rt::truthy( 1 ) ) );
@@ -2794,7 +2789,7 @@ final class Module_4ca4d8fcdbf11637 {
 		try {
 			$t_38 = Rt::get( $e_57, 'done' );
 			$n_18 = Rt::get( $e_57, 'value' );
-			return self::p( null, Rt::call( self::$l, null, $n_18 ), ( Rt::truthy( $t_38 ) ? self::$Je : self::$Ye ) );
+			return self::p( null, ( self::$l instanceof Func ? self::$l->call : Rt::callee( self::$l ) )( null, $n_18 ), ( Rt::truthy( $t_38 ) ? self::$Je : self::$Ye ) );
 		} catch ( \Throwable $_7 ) {
 			$e_58 = Rt::caught( $_7 );
 			return self::f( null, $e_58 );
@@ -2816,7 +2811,7 @@ final class Module_4ca4d8fcdbf11637 {
 			throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'The object is not iterable' ) );
 		}
 		$i_4 = self::y( null, $r_7, $e_59, new Arr() );
-		if ( ! Rt::truthy( self::n( null, $i_4 ) ) ) {
+		if ( ! ( self::n( null, $i_4 ) ) ) {
 			throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'The iterator method must return an object' ) );
 		}
 		return new Obj( array( 'iterator' => $i_4, 'nextMethod' => Rt::get( $i_4, 'next' ), 'done' => ! Rt::truthy( 1 ) ) );
@@ -2824,7 +2819,7 @@ final class Module_4ca4d8fcdbf11637 {
 
 	public static function S_e( $_this = null, $e_60 = null ) {
 		$t_40 = self::y( null, Rt::get( $e_60, 'nextMethod' ), Rt::get( $e_60, 'iterator' ), new Arr() );
-		if ( ! Rt::truthy( self::n( null, $t_40 ) ) ) {
+		if ( ! ( self::n( null, $t_40 ) ) ) {
 			throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'The iterator.next() method must return an object' ) );
 		}
 		return $t_40;
@@ -2837,7 +2832,7 @@ final class Module_4ca4d8fcdbf11637 {
 	}
 
 	public static function it( $_this = null, $e_62 = null ) {
-		if ( ( ! Rt::truthy( self::n( null, $e_62 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_62, '_asyncIteratorImpl' ) ) ) ) {
+		if ( ( ! ( self::n( null, $e_62 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_62, '_asyncIteratorImpl' ) ) ) ) {
 			return ! Rt::truthy( 1 );
 		}
 		try {
@@ -2853,7 +2848,7 @@ final class Module_4ca4d8fcdbf11637 {
 	}
 
 	public static function st( $_this = null, $e_64 = null ) {
-		return ! ( ( ( ! ( Rt::loose( Rt::typeof( $e_64 ), 'number' ) ) ) || Rt::truthy( Rt::call( self::$ot, null, $e_64 ) ) ) || ( Rt::lt( $e_64, 0 ) ) );
+		return ! ( ( ( ! ( Rt::loose( Rt::typeof( $e_64 ), 'number' ) ) ) || Rt::truthy( ( self::$ot instanceof Func ? self::$ot->call : Rt::callee( self::$ot ) )( null, $e_64 ) ) ) || ( Rt::lt( $e_64, 0 ) ) );
 	}
 
 	public static function ct( $_this = null, $e_65 = null ) {
@@ -2867,7 +2862,7 @@ final class Module_4ca4d8fcdbf11637 {
 	}
 
 	public static function ut( $_this = null, $e_67 = null, $t_44 = null, $size = null ) {
-		if ( ( ! Rt::truthy( self::st( null, $size ) ) || ( ( Rt::same( $size, Rt::div( 1, 0 ) ) ) ) ) ) {
+		if ( ( ! ( self::st( null, $size ) ) || ( ( Rt::same( $size, Rt::div( 1, 0 ) ) ) ) ) ) {
 			throw Rt::throwable( Rt::call( Realm::read( 'RangeError' ), null, 'Size must be a finite, non-NaN, non-negative number.' ) );
 		}
 		Rt::invoke( Rt::get( $e_67, '_queue' ), 'push', new Obj( array( 'value' => $t_44, 'size' => $size ) ) );
@@ -2892,19 +2887,19 @@ final class Module_4ca4d8fcdbf11637 {
 	}
 
 	public static function mt( $_this = null, $e_72 = null ) {
-		return ( Rt::truthy( self::ft( null, $e_72 ) ) ? 1 : Rt::get( $e_72, 'BYTES_PER_ELEMENT' ) );
+		return ( ( self::ft( null, $e_72 ) ) ? 1 : Rt::get( $e_72, 'BYTES_PER_ELEMENT' ) );
 	}
 
 	public static function M_2( $_this = null, $e_73 = null ) {
-		return ( ( ! Rt::truthy( self::n( null, $e_73 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_73, '_controlledReadableByteStream' ) ) ) ? ! Rt::truthy( 1 ) : Rt::instanceof( $e_73, self::$ReadableByteStreamController ) );
+		return ( ( ! ( self::n( null, $e_73 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_73, '_controlledReadableByteStream' ) ) ) ? ! Rt::truthy( 1 ) : Rt::instanceof( $e_73, self::$ReadableByteStreamController ) );
 	}
 
 	public static function ht( $_this = null, $e_74 = null ) {
-		return ( ( ! Rt::truthy( self::n( null, $e_74 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_74, '_associatedReadableByteStreamController' ) ) ) ? ! Rt::truthy( 1 ) : Rt::instanceof( $e_74, self::$ReadableStreamBYOBRequest ) );
+		return ( ( ! ( self::n( null, $e_74 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_74, '_associatedReadableByteStreamController' ) ) ) ? ! Rt::truthy( 1 ) : Rt::instanceof( $e_74, self::$ReadableStreamBYOBRequest ) );
 	}
 
 	public static function N_2( $_this = null, $e_75 = null ) {
-		if ( ! Rt::truthy( self::Pt_2( null, $e_75 ) ) ) {
+		if ( ! ( self::Pt_2( null, $e_75 ) ) ) {
 			return null;
 		}
 		if ( Rt::truthy( Rt::get( $e_75, '_pulling' ) ) ) {
@@ -2917,14 +2912,14 @@ final class Module_4ca4d8fcdbf11637 {
 		if ( ( ( ( $t_45 ) === ( null ) ) ) ) {
 			( $t_45 = new Func( static function ( $_ = null ) use ( $e_75 ) {
 				return [ Rt::set( $e_75, '_pulling', ! Rt::truthy( 1 ) ), ( ( Rt::truthy( $_12 = Rt::get( $e_75, '_pullAgain' ) ) ) ? [ Rt::set( $e_75, '_pullAgain', ! Rt::truthy( 1 ) ), self::N_2( null, $e_75 ) ][1] : $_12 ), Nil::Null ][2];
-			}, 't', 0, is_arrow: true ) );
+			}, 't', 0, true ) );
 			( $n_20 = new Func( static function ( $_ = null, $t_46 = null ) use ( $e_75 ) {
 				return [ self::I_2( null, $e_75, $t_46 ), Nil::Null ][1];
-			}, 'n', 1, is_arrow: true ) );
+			}, 'n', 1, true ) );
 			Rt::set( $e_75, '_pullFulfillCallback', $t_45 );
 			Rt::set( $e_75, '_pullRejectCallback', $n_20 );
 		}
-		self::m( null, Rt::invoke( $e_75, '_pullAlgorithm' ), $t_45, $n_20 );
+		self::m( null, Rt::methodOf( $e_75, '_pullAlgorithm' )( $e_75 ), $t_45, $n_20 );
 	}
 
 	public static function gt( $_this = null, $e_76 = null ) {
@@ -2993,12 +2988,12 @@ final class Module_4ca4d8fcdbf11637 {
 		}
 		$s_2 = Rt::get( $e_83, '_queue' );
 		for ( ; ( Rt::gt( $i_6, 0 ) );  ) {
-			$n_27 = Rt::invoke( $s_2, 'peek' );
+			$n_27 = Rt::methodOf( $s_2, 'peek' )( $s_2 );
 			$r_13 = MathApi::min( null, $i_6, Rt::get( $n_27, 'byteLength' ) );
 			$a_3 = Rt::add( Rt::get( $t_54, 'byteOffset' ), Rt::get( $t_54, 'bytesFilled' ) );
 			self::We_2( null, Rt::get( $t_54, 'buffer' ), $a_3, Rt::get( $n_27, 'buffer' ), Rt::get( $n_27, 'byteOffset' ), $r_13 );
 			if ( ( ( Rt::same( Rt::get( $n_27, 'byteLength' ), $r_13 ) ) ) ) {
-				Rt::invoke( $s_2, 'shift' );
+				Rt::methodOf( $s_2, 'shift' )( $s_2 );
 			} else {
 				Rt::set( $_15 = $n_27, 'byteOffset', Rt::add( Rt::get( $_15, 'byteOffset' ), $r_13 ) );
 				Rt::set( $_16 = $n_27, 'byteLength', Rt::sub( Rt::get( $_16, 'byteLength' ), $r_13 ) );
@@ -3035,9 +3030,9 @@ final class Module_4ca4d8fcdbf11637 {
 		$t_56 = new Arr();
 		for ( ; ( ( Rt::gt( Rt::get( Rt::get( $e_87, '_pendingPullIntos' ), 'length' ), 0 ) ) && ( ! ( Rt::same( Rt::get( $e_87, '_queueTotalSize' ), 0 ) ) ) );  ) {
 			$n_28 = Rt::invoke( Rt::get( $e_87, '_pendingPullIntos' ), 'peek' );
-			if ( Rt::truthy( self::Ct_2( null, $e_87, $n_28 ) ) ) {
+			if ( ( self::Ct_2( null, $e_87, $n_28 ) ) ) {
 				self::P_2( null, $e_87 );
-				Rt::invoke( $t_56, 'push', $n_28 );
+				Rt::methodOf( $t_56, 'push' )( $t_56, $n_28 );
 			}
 		}
 		return $t_56;
@@ -3057,16 +3052,14 @@ final class Module_4ca4d8fcdbf11637 {
 		$i_7 = Rt::get( $e_89, '_controlledReadableByteStream' );
 		$a_4 = Rt::get( $t_58, 'constructor' );
 		$o_3 = self::mt( null, $a_4 );
-		$_19 = Rt::pattern( $t_58 );
-		$s_3 = Rt::get( $_19, 'byteOffset' );
-		$c_2 = Rt::get( $_19, 'byteLength' );
+		[ $s_3, $c_2 ] = Rt::pick( $t_58, array( 'byteOffset', 'byteLength' ) );
 		$l_2 = Rt::mul( $n_29, $o_3 );
 		$u_2 = null;
 		try {
-			( $u_2 = Rt::call( self::$k, null, Rt::get( $t_58, 'buffer' ) ) );
+			( $u_2 = ( self::$k instanceof Func ? self::$k->call : Rt::callee( self::$k ) )( null, Rt::get( $t_58, 'buffer' ) ) );
 		} catch ( \Throwable $_20 ) {
 			$e_90 = Rt::caught( $_20 );
-			Rt::invoke( $r_14, '_errorSteps', $e_90 );
+			Rt::methodOf( $r_14, '_errorSteps' )( $r_14, $e_90 );
 			return null;
 		}
 		$d_2 = new Obj( array(
@@ -3085,19 +3078,19 @@ final class Module_4ca4d8fcdbf11637 {
 			self::Xt_2( null, $i_7, $r_14 );
 		} elseif ( ( ( ( Rt::get( $i_7, '_state' ) ) === ( 'closed' ) ) ) ) {
 			$e_91 = Rt::construct( $a_4, array( Rt::get( $d_2, 'buffer' ), Rt::get( $d_2, 'byteOffset' ), 0 ) );
-			Rt::invoke( $r_14, '_closeSteps', $e_91 );
+			Rt::methodOf( $r_14, '_closeSteps' )( $r_14, $e_91 );
 		} else {
 			if ( ( Rt::gt( Rt::get( $e_89, '_queueTotalSize' ), 0 ) ) ) {
-				if ( Rt::truthy( self::Ct_2( null, $e_89, $d_2 ) ) ) {
+				if ( ( self::Ct_2( null, $e_89, $d_2 ) ) ) {
 					$t_59 = self::yt( null, $d_2 );
 					self::Tt( null, $e_89 );
-					Rt::invoke( $r_14, '_chunkSteps', $t_59 );
+					Rt::methodOf( $r_14, '_chunkSteps' )( $r_14, $t_59 );
 					return null;
 				}
 				if ( Rt::truthy( Rt::get( $e_89, '_closeRequested' ) ) ) {
 					$t_60 = Rt::call( Realm::read( 'TypeError' ), null, 'Insufficient bytes to fill elements in the given buffer' );
 					self::I_2( null, $e_89, $t_60 );
-					Rt::invoke( $r_14, '_errorSteps', $t_60 );
+					Rt::methodOf( $r_14, '_errorSteps' )( $r_14, $t_60 );
 					return null;
 				}
 			}
@@ -3121,10 +3114,10 @@ final class Module_4ca4d8fcdbf11637 {
 			self::P_2( null, $e_93 );
 		}
 		$n_31 = Rt::get( $e_93, '_controlledReadableByteStream' );
-		if ( Rt::truthy( self::S_t( null, $n_31 ) ) ) {
+		if ( ( self::S_t( null, $n_31 ) ) ) {
 			$t_63 = new Arr();
 			for ( ; ( Rt::lt( Rt::get( $t_63, 'length' ), self::Qt( null, $n_31 ) ) );  ) {
-				Rt::invoke( $t_63, 'push', self::P_2( null, $e_93 ) );
+				Rt::methodOf( $t_63, 'push' )( $t_63, self::P_2( null, $e_93 ) );
 			}
 			self::vt( null, $n_31, $t_63 );
 		}
@@ -3169,7 +3162,7 @@ final class Module_4ca4d8fcdbf11637 {
 
 	public static function Pt_2( $_this = null, $e_97 = null ) {
 		$t_68 = Rt::get( $e_97, '_controlledReadableByteStream' );
-		return ( ( ( ( ! ( ( Rt::get( $t_68, '_state' ) ) === ( 'readable' ) ) ) || Rt::truthy( Rt::get( $e_97, '_closeRequested' ) ) ) || ! Rt::truthy( Rt::get( $e_97, '_started' ) ) ) ? ! Rt::truthy( 1 ) : ! ! ( ( ( Rt::truthy( self::Me_2( null, $t_68 ) ) && ( Rt::gt( self::je( null, $t_68 ), 0 ) ) ) || ( Rt::truthy( self::S_t( null, $t_68 ) ) && ( Rt::gt( self::Qt( null, $t_68 ), 0 ) ) ) ) || ( Rt::gt( self::zt_2( null, $e_97 ), 0 ) ) ) );
+		return ( ( ( ( ! ( ( Rt::get( $t_68, '_state' ) ) === ( 'readable' ) ) ) || Rt::truthy( Rt::get( $e_97, '_closeRequested' ) ) ) || ! Rt::truthy( Rt::get( $e_97, '_started' ) ) ) ? ! Rt::truthy( 1 ) : ! ! ( ( ( ( self::Me_2( null, $t_68 ) ) && ( Rt::gt( self::je( null, $t_68 ), 0 ) ) ) || ( ( self::S_t( null, $t_68 ) ) && ( Rt::gt( self::Qt( null, $t_68 ), 0 ) ) ) ) || ( Rt::gt( self::zt_2( null, $e_97 ), 0 ) ) ) );
 	}
 
 	public static function Ft_2( $_this = null, $e_98 = null ) {
@@ -3201,26 +3194,23 @@ final class Module_4ca4d8fcdbf11637 {
 		if ( ( Rt::truthy( Rt::get( $e_100, '_closeRequested' ) ) || ( ! ( ( Rt::get( $n_34, '_state' ) ) === ( 'readable' ) ) ) ) ) {
 			return null;
 		}
-		$_23 = Rt::pattern( $t_72 );
-		$r_17 = Rt::get( $_23, 'buffer' );
-		$i_9 = Rt::get( $_23, 'byteOffset' );
-		$a_6 = Rt::get( $_23, 'byteLength' );
-		if ( Rt::truthy( Rt::call( self::$A, null, $r_17 ) ) ) {
+		[ $r_17, $i_9, $a_6 ] = Rt::pick( $t_72, array( 'buffer', 'byteOffset', 'byteLength' ) );
+		if ( Rt::truthy( ( self::$A instanceof Func ? self::$A->call : Rt::callee( self::$A ) )( null, $r_17 ) ) ) {
 			throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'chunk\'s buffer is detached and so cannot be enqueued' ) );
 		}
-		$o_5 = Rt::call( self::$k, null, $r_17 );
+		$o_5 = ( self::$k instanceof Func ? self::$k->call : Rt::callee( self::$k ) )( null, $r_17 );
 		if ( ( Rt::gt( Rt::get( Rt::get( $e_100, '_pendingPullIntos' ), 'length' ), 0 ) ) ) {
 			$t_73 = Rt::invoke( Rt::get( $e_100, '_pendingPullIntos' ), 'peek' );
-			if ( Rt::truthy( Rt::call( self::$A, null, Rt::get( $t_73, 'buffer' ) ) ) ) {
+			if ( Rt::truthy( ( self::$A instanceof Func ? self::$A->call : Rt::callee( self::$A ) )( null, Rt::get( $t_73, 'buffer' ) ) ) ) {
 				throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'The BYOB request\'s buffer has been detached and so cannot be filled with an enqueued chunk' ) );
 			}
 			self::Et( null, $e_100 );
-			Rt::set( $t_73, 'buffer', Rt::call( self::$k, null, Rt::get( $t_73, 'buffer' ) ) );
+			Rt::set( $t_73, 'buffer', ( self::$k instanceof Func ? self::$k->call : Rt::callee( self::$k ) )( null, Rt::get( $t_73, 'buffer' ) ) );
 			if ( ( ( ( Rt::get( $t_73, 'readerType' ) ) === ( 'none' ) ) ) ) {
 				self::St_2( null, $e_100, $t_73 );
 			}
 		}
-		if ( Rt::truthy( self::Me_2( null, $n_34 ) ) ) {
+		if ( ( self::Me_2( null, $n_34 ) ) ) {
 			self::Ot( null, $e_100 );
 			if ( ( ( Rt::same( self::je( null, $n_34 ), 0 ) ) ) ) {
 				self::bt( null, $e_100, $o_5, $i_9, $a_6 );
@@ -3231,7 +3221,7 @@ final class Module_4ca4d8fcdbf11637 {
 				self::Ae( null, $n_34, Rt::construct( Realm::read( 'Uint8Array' ), array( $o_5, $i_9, $a_6 ) ), ! Rt::truthy( 1 ) );
 			}
 		} else {
-			if ( Rt::truthy( self::S_t( null, $n_34 ) ) ) {
+			if ( ( self::S_t( null, $n_34 ) ) ) {
 				self::bt( null, $e_100, $o_5, $i_9, $a_6 );
 				self::vt( null, $n_34, self::Dt_2( null, $e_100 ) );
 			} else {
@@ -3256,7 +3246,7 @@ final class Module_4ca4d8fcdbf11637 {
 		Rt::set( $_24 = $e_102, '_queueTotalSize', Rt::sub( Rt::get( $_24, '_queueTotalSize' ), Rt::get( $n_36, 'byteLength' ) ) );
 		self::Tt( null, $e_102 );
 		$r_18 = Rt::construct( Realm::read( 'Uint8Array' ), array( Rt::get( $n_36, 'buffer' ), Rt::get( $n_36, 'byteOffset' ), Rt::get( $n_36, 'byteLength' ) ) );
-		Rt::invoke( $t_75, '_chunkSteps', $r_18 );
+		Rt::methodOf( $t_75, '_chunkSteps' )( $t_75, $r_18 );
 	}
 
 	public static function Rt_2( $_this = null, $e_103 = null ) {
@@ -3278,18 +3268,18 @@ final class Module_4ca4d8fcdbf11637 {
 	public static function Bt_2( $_this = null, $e_105 = null, $t_78 = null ) {
 		$n_38 = Rt::invoke( Rt::get( $e_105, '_pendingPullIntos' ), 'peek' );
 		if ( ( ( ( Rt::get( Rt::get( $e_105, '_controlledReadableByteStream' ), '_state' ) ) === ( 'closed' ) ) ) ) {
-			if ( ( ! ( Rt::same( $t_78, 0 ) ) ) ) {
+			if ( ( ! ( ( 0 === $t_78 || 0.0 === $t_78 ) ) ) ) {
 				throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'bytesWritten must be 0 when calling respond() on a closed stream' ) );
 			}
 		} else {
-			if ( ( ( Rt::same( $t_78, 0 ) ) ) ) {
+			if ( ( ( ( 0 === $t_78 || 0.0 === $t_78 ) ) ) ) {
 				throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'bytesWritten must be greater than 0 when calling respond() on a readable stream' ) );
 			}
 			if ( ( Rt::gt( Rt::add( Rt::get( $n_38, 'bytesFilled' ), $t_78 ), Rt::get( $n_38, 'byteLength' ) ) ) ) {
 				throw Rt::throwable( Rt::call( Realm::read( 'RangeError' ), null, 'bytesWritten out of range' ) );
 			}
 		}
-		Rt::set( $n_38, 'buffer', Rt::call( self::$k, null, Rt::get( $n_38, 'buffer' ) ) );
+		Rt::set( $n_38, 'buffer', ( self::$k instanceof Func ? self::$k->call : Rt::callee( self::$k ) )( null, Rt::get( $n_38, 'buffer' ) ) );
 		self::Nt( null, $e_105, $t_78 );
 	}
 
@@ -3312,7 +3302,7 @@ final class Module_4ca4d8fcdbf11637 {
 			throw Rt::throwable( Rt::call( Realm::read( 'RangeError' ), null, 'The region specified by view is larger than byobRequest' ) );
 		}
 		$r_20 = Rt::get( $t_79, 'byteLength' );
-		Rt::set( $n_39, 'buffer', Rt::call( self::$k, null, Rt::get( $t_79, 'buffer' ) ) );
+		Rt::set( $n_39, 'buffer', ( self::$k instanceof Func ? self::$k->call : Rt::callee( self::$k ) )( null, Rt::get( $t_79, 'buffer' ) ) );
 		self::Nt( null, $e_106, $r_20 );
 	}
 
@@ -3333,16 +3323,16 @@ final class Module_4ca4d8fcdbf11637 {
 		Rt::set( $t_80, '_autoAllocateChunkSize', $s_5 );
 		Rt::set( $t_80, '_pendingPullIntos', Rt::construct( self::$x ) );
 		Rt::set( $e_107, '_readableStreamController', $t_80 );
-		$c_3 = Rt::call( $r_21, null );
+		$c_3 = ( $r_21 instanceof Func ? $r_21->call : Rt::callee( $r_21 ) )( null );
 		$l_3 = new Func( static function ( $_ = null ) use ( $t_80 ) {
 			return [ Rt::set( $t_80, '_started', ! Rt::truthy( 0 ) ), self::N_2( null, $t_80 ), Nil::Null ][2];
-		}, 'l', 0, is_arrow: true );
-		if ( Rt::truthy( self::n( null, $c_3 ) ) ) {
+		}, 'l', 0, true );
+		if ( ( self::n( null, $c_3 ) ) ) {
 			self::m( null, self::d( null, $c_3 ), $l_3, new Func( static function ( $_ = null, $e_108 = null ) use ( $t_80 ) {
 				return [ self::I_2( null, $t_80, $e_108 ), Nil::Null ][1];
-			}, '', 1, is_arrow: true ) );
+			}, '', 1, true ) );
 		} else {
-			Rt::call( self::$v, null, $l_3 );
+			( self::$v instanceof Func ? self::$v->call : Rt::callee( self::$v ) )( null, $l_3 );
 		}
 	}
 
@@ -3353,21 +3343,21 @@ final class Module_4ca4d8fcdbf11637 {
 		$o_7 = null;
 		( $i_11 = ( ( ( ( Rt::get( $t_81, 'start' ) ) === ( null ) ) ) ? new Func( static function ( $_ = null ) {
 			return null;
-		}, '', 0, is_arrow: true ) : new Func( static function ( $_ = null ) use ( $t_81, $r_22 ) {
-			return Rt::invoke( $t_81, 'start', $r_22 );
-		}, '', 0, is_arrow: true ) ) );
+		}, '', 0, true ) : new Func( static function ( $_ = null ) use ( $t_81, $r_22 ) {
+			return Rt::methodOf( $t_81, 'start' )( $t_81, $r_22 );
+		}, '', 0, true ) ) );
 		( $a_8 = ( ( ( ( Rt::get( $t_81, 'pull' ) ) === ( null ) ) ) ? new Func( static function ( $_ = null ) {
 			return self::d( null, null );
-		}, '', 0, is_arrow: true ) : new Func( static function ( $_ = null ) use ( $t_81, $r_22 ) {
-			return Rt::invoke( $t_81, 'pull', $r_22 );
-		}, '', 0, is_arrow: true ) ) );
+		}, '', 0, true ) : new Func( static function ( $_ = null ) use ( $t_81, $r_22 ) {
+			return Rt::methodOf( $t_81, 'pull' )( $t_81, $r_22 );
+		}, '', 0, true ) ) );
 		( $o_7 = ( ( ( ( Rt::get( $t_81, 'cancel' ) ) === ( null ) ) ) ? new Func( static function ( $_ = null ) {
 			return self::d( null, null );
-		}, '', 0, is_arrow: true ) : new Func( static function ( $_ = null, $e_110 = null ) use ( $t_81 ) {
-			return Rt::invoke( $t_81, 'cancel', $e_110 );
-		}, '', 1, is_arrow: true ) ) );
+		}, '', 0, true ) : new Func( static function ( $_ = null, $e_110 = null ) use ( $t_81 ) {
+			return Rt::methodOf( $t_81, 'cancel' )( $t_81, $e_110 );
+		}, '', 1, true ) ) );
 		$s_6 = Rt::get( $t_81, 'autoAllocateChunkSize' );
-		if ( ( ( Rt::same( $s_6, 0 ) ) ) ) {
+		if ( ( ( ( 0 === $s_6 || 0.0 === $s_6 ) ) ) ) {
 			throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'autoAllocateChunkSize must be greater than 0' ) );
 		}
 		self::Ht_2( null, $e_109, $r_22, $i_11, $a_8, $o_7, $n_40, $s_6 );
@@ -3418,9 +3408,9 @@ final class Module_4ca4d8fcdbf11637 {
 	public static function Zt( $_this = null, $e_119 = null, $t_87 = null, $n_43 = null ) {
 		$r_23 = Rt::invoke( Rt::get( Rt::get( $e_119, '_reader' ), '_readIntoRequests' ), 'shift' );
 		if ( Rt::truthy( $n_43 ) ) {
-			Rt::invoke( $r_23, '_closeSteps', $t_87 );
+			Rt::methodOf( $r_23, '_closeSteps' )( $r_23, $t_87 );
 		} else {
-			Rt::invoke( $r_23, '_chunkSteps', $t_87 );
+			Rt::methodOf( $r_23, '_chunkSteps' )( $r_23, $t_87 );
 		}
 	}
 
@@ -3430,18 +3420,18 @@ final class Module_4ca4d8fcdbf11637 {
 
 	public static function S_t( $_this = null, $e_121 = null ) {
 		$t_88 = Rt::get( $e_121, '_reader' );
-		return ! ( ( ( ( $t_88 ) === ( null ) ) ) || ! Rt::truthy( self::R( null, $t_88 ) ) );
+		return ! ( ( ( ( $t_88 ) === ( null ) ) ) || ! ( self::R( null, $t_88 ) ) );
 	}
 
 	public static function R( $_this = null, $e_122 = null ) {
-		return ( ( ! Rt::truthy( self::n( null, $e_122 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_122, '_readIntoRequests' ) ) ) ? ! Rt::truthy( 1 ) : Rt::instanceof( $e_122, self::$ReadableStreamBYOBReader ) );
+		return ( ( ! ( self::n( null, $e_122 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_122, '_readIntoRequests' ) ) ) ? ! Rt::truthy( 1 ) : Rt::instanceof( $e_122, self::$ReadableStreamBYOBReader ) );
 	}
 
 	public static function nn( $_this = null, $e_123 = null, $t_89 = null, $n_44 = null, $r_24 = null ) {
 		$i_12 = Rt::get( $e_123, '_ownerReadableStream' );
 		Rt::set( $i_12, '_disturbed', ! Rt::truthy( 0 ) );
 		if ( ( ( ( Rt::get( $i_12, '_state' ) ) === ( 'errored' ) ) ) ) {
-			Rt::invoke( $r_24, '_errorSteps', Rt::get( $i_12, '_storedError' ) );
+			Rt::methodOf( $r_24, '_errorSteps' )( $r_24, Rt::get( $i_12, '_storedError' ) );
 		} else {
 			self::kt( null, Rt::get( $i_12, '_readableStreamController' ), $t_89, $n_44, $r_24 );
 		}
@@ -3449,7 +3439,7 @@ final class Module_4ca4d8fcdbf11637 {
 
 	public static function rn( $_this = null, $e_124 = null, $t_90 = null, $n_45 = null ) {
 		$r_25 = Rt::get( $e_124, '_ownerReadableStream' );
-		return ( ( $_27 = ( ( Rt::get( $r_25, '_state' ) ) === ( 'errored' ) ) ) ? $_27 : self::At_2( null, Rt::get( $r_25, '_readableStreamController' ), $t_90, $n_45 ) );
+		return ( ( ( Rt::get( $r_25, '_state' ) ) === ( 'errored' ) ) || self::At_2( null, Rt::get( $r_25, '_readableStreamController' ), $t_90, $n_45 ) );
 	}
 
 	public static function an( $_this = null, $e_125 = null ) {
@@ -3460,9 +3450,9 @@ final class Module_4ca4d8fcdbf11637 {
 	public static function on( $_this = null, $e_126 = null, $t_91 = null ) {
 		$n_46 = Rt::get( $e_126, '_readIntoRequests' );
 		Rt::set( $e_126, '_readIntoRequests', Rt::construct( self::$x ) );
-		Rt::invoke( $n_46, 'forEach', new Func( static function ( $_ = null, $e_127 = null ) use ( $t_91 ) {
-			Rt::invoke( $e_127, '_errorSteps', $t_91 );
-		}, '', 1, is_arrow: true ) );
+		Rt::methodOf( $n_46, 'forEach' )( $n_46, new Func( static function ( $_ = null, $e_127 = null ) use ( $t_91 ) {
+			Rt::methodOf( $e_127, '_errorSteps' )( $e_127, $t_91 );
+		}, '', 1, true ) );
 	}
 
 	public static function sn( $_this = null, $e_128 = null ) {
@@ -3470,27 +3460,27 @@ final class Module_4ca4d8fcdbf11637 {
 	}
 
 	public static function z_2( $_this = null, $e_129 = null, $t_92 = null ) {
-		$_28 = Rt::pattern( $e_129 );
-		$n_47 = Rt::get( $_28, 'highWaterMark' );
+		$_27 = Rt::pattern( $e_129 );
+		$n_47 = Rt::get( $_27, 'highWaterMark' );
 		if ( ( ( ( $n_47 ) === ( null ) ) ) ) {
 			return $t_92;
 		}
-		if ( ( Rt::truthy( Rt::call( self::$ot, null, $n_47 ) ) || ( Rt::lt( $n_47, 0 ) ) ) ) {
+		if ( ( Rt::truthy( ( self::$ot instanceof Func ? self::$ot->call : Rt::callee( self::$ot ) )( null, $n_47 ) ) || ( Rt::lt( $n_47, 0 ) ) ) ) {
 			throw Rt::throwable( Rt::call( Realm::read( 'RangeError' ), null, 'Invalid highWaterMark' ) );
 		}
 		return $n_47;
 	}
 
 	public static function ln( $_this = null, $e_130 = null ) {
-		$_29 = Rt::pattern( $e_130 );
-		$size_3 = Rt::get( $_29, 'size' );
+		$_28 = Rt::pattern( $e_130 );
+		$size_3 = Rt::get( $_28, 'size' );
 		return ( ( Rt::truthy( $size_3 ) ) ? $size_3 : self::$cn );
 	}
 
 	public static function un( $_this = null, $e_131 = null, $t_93 = null ) {
 		self::C( null, $e_131, $t_93 );
-		$n_48 = ( null === ( $_30 = Rt::nn( $e_131 ) ) ? null : Rt::get( $_30, 'highWaterMark' ) );
-		$size_4 = ( null === ( $_31 = Rt::nn( $e_131 ) ) ? null : Rt::get( $_31, 'size' ) );
+		$n_48 = ( null === ( $_29 = Rt::nn( $e_131 ) ) ? null : Rt::get( $_29, 'highWaterMark' ) );
+		$size_4 = ( null === ( $_30 = Rt::nn( $e_131 ) ) ? null : Rt::get( $_30, 'size' ) );
 		return new Obj( array(
 			'highWaterMark' => ( ( ( ( $n_48 ) === ( null ) ) ) ? null : self::we( null, $n_48 ) ),
 			'size' => ( ( ( ( $size_4 ) === ( null ) ) ) ? null : self::dn( null, $size_4, ( Rt::str( $t_93 ) . ' has member \'size\' that' ) ) ),
@@ -3499,17 +3489,17 @@ final class Module_4ca4d8fcdbf11637 {
 
 	public static function dn( $_this = null, $e_132 = null, $t_94 = null ) {
 		return [ self::w( null, $e_132, $t_94 ), new Func( static function ( $_ = null, $t_95 = null ) use ( $e_132 ) {
-			return self::we( null, Rt::call( $e_132, null, $t_95 ) );
-		}, '', 1, is_arrow: true ) ][1];
+			return self::we( null, ( $e_132 instanceof Func ? $e_132->call : Rt::callee( $e_132 ) )( null, $t_95 ) );
+		}, '', 1, true ) ][1];
 	}
 
 	public static function fn( $_this = null, $e_133 = null, $t_96 = null ) {
 		self::C( null, $e_133, $t_96 );
-		$n_49 = ( null === ( $_32 = Rt::nn( $e_133 ) ) ? null : Rt::get( $_32, 'abort' ) );
-		$r_26 = ( null === ( $_33 = Rt::nn( $e_133 ) ) ? null : Rt::get( $_33, 'close' ) );
-		$i_13 = ( null === ( $_34 = Rt::nn( $e_133 ) ) ? null : Rt::get( $_34, 'start' ) );
-		$a_9 = ( null === ( $_35 = Rt::nn( $e_133 ) ) ? null : Rt::get( $_35, 'type' ) );
-		$o_8 = ( null === ( $_36 = Rt::nn( $e_133 ) ) ? null : Rt::get( $_36, 'write' ) );
+		$n_49 = ( null === ( $_31 = Rt::nn( $e_133 ) ) ? null : Rt::get( $_31, 'abort' ) );
+		$r_26 = ( null === ( $_32 = Rt::nn( $e_133 ) ) ? null : Rt::get( $_32, 'close' ) );
+		$i_13 = ( null === ( $_33 = Rt::nn( $e_133 ) ) ? null : Rt::get( $_33, 'start' ) );
+		$a_9 = ( null === ( $_34 = Rt::nn( $e_133 ) ) ? null : Rt::get( $_34, 'type' ) );
+		$o_8 = ( null === ( $_35 = Rt::nn( $e_133 ) ) ? null : Rt::get( $_35, 'write' ) );
 		return new Obj( array(
 			'abort' => ( ( ( ( $n_49 ) === ( null ) ) ) ? null : self::pn( null, $n_49, $e_133, ( Rt::str( $t_96 ) . ' has member \'abort\' that' ) ) ),
 			'close' => ( ( ( ( $r_26 ) === ( null ) ) ) ? null : self::mn( null, $r_26, $e_133, ( Rt::str( $t_96 ) . ' has member \'close\' that' ) ) ),
@@ -3522,29 +3512,29 @@ final class Module_4ca4d8fcdbf11637 {
 	public static function pn( $_this = null, $e_134 = null, $t_97 = null, $n_50 = null ) {
 		return [ self::w( null, $e_134, $n_50 ), new Func( static function ( $_ = null, $n_51 = null ) use ( $e_134, $t_97 ) {
 			return self::b( null, $e_134, $t_97, new Arr( array( $n_51 ) ) );
-		}, '', 1, is_arrow: true ) ][1];
+		}, '', 1, true ) ][1];
 	}
 
 	public static function mn( $_this = null, $e_135 = null, $t_98 = null, $n_52 = null ) {
 		return [ self::w( null, $e_135, $n_52 ), new Func( static function ( $_ = null ) use ( $e_135, $t_98 ) {
 			return self::b( null, $e_135, $t_98, new Arr() );
-		}, '', 0, is_arrow: true ) ][1];
+		}, '', 0, true ) ][1];
 	}
 
 	public static function hn( $_this = null, $e_136 = null, $t_99 = null, $n_53 = null ) {
 		return [ self::w( null, $e_136, $n_53 ), new Func( static function ( $_ = null, $n_54 = null ) use ( $e_136, $t_99 ) {
 			return self::y( null, $e_136, $t_99, new Arr( array( $n_54 ) ) );
-		}, '', 1, is_arrow: true ) ][1];
+		}, '', 1, true ) ][1];
 	}
 
 	public static function gn( $_this = null, $e_137 = null, $t_100 = null, $n_55 = null ) {
 		return [ self::w( null, $e_137, $n_55 ), new Func( static function ( $_ = null, $n_56 = null, $r_27 = null ) use ( $e_137, $t_100 ) {
 			return self::b( null, $e_137, $t_100, new Arr( array( $n_56, $r_27 ) ) );
-		}, '', 2, is_arrow: true ) ][1];
+		}, '', 2, true ) ][1];
 	}
 
 	public static function _n( $_this = null, $e_138 = null, $t_101 = null ) {
-		if ( ! Rt::truthy( self::B_2( null, $e_138 ) ) ) {
+		if ( ! ( self::B_2( null, $e_138 ) ) ) {
 			throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, ( Rt::str( $t_101 ) . ' is not a WritableStream.' ) ) );
 		}
 	}
@@ -3554,9 +3544,9 @@ final class Module_4ca4d8fcdbf11637 {
 			return ! Rt::truthy( 1 );
 		}
 		try {
-			return ( Rt::loose( Rt::typeof( Rt::get( $e_139, 'aborted' ) ), 'boolean' ) );
-		} catch ( \Throwable $_37 ) {
-			Rt::caught( $_37 );
+			return \is_bool( Rt::get( $e_139, 'aborted' ) );
+		} catch ( \Throwable $_36 ) {
+			Rt::caught( $_36 );
 			return ! Rt::truthy( 1 );
 		}
 	}
@@ -3592,7 +3582,7 @@ final class Module_4ca4d8fcdbf11637 {
 	}
 
 	public static function B_2( $_this = null, $e_143 = null ) {
-		return ( ( ! Rt::truthy( self::n( null, $e_143 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_143, '_writableStreamController' ) ) ) ? ! Rt::truthy( 1 ) : Rt::instanceof( $e_143, self::$WritableStream ) );
+		return ( ( ! ( self::n( null, $e_143 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_143, '_writableStreamController' ) ) ) ? ! Rt::truthy( 1 ) : Rt::instanceof( $e_143, self::$WritableStream ) );
 	}
 
 	public static function V( $_this = null, $e_144 = null ) {
@@ -3606,7 +3596,7 @@ final class Module_4ca4d8fcdbf11637 {
 		}
 		Rt::set( Rt::get( $e_145, '_writableStreamController' ), '_abortReason', $t_103 );
 		if ( ! ( ( ( null === Rt::nn( ( $n_58 = Rt::get( Rt::get( $e_145, '_writableStreamController' ), '_abortController' ) ) ) ) ) ) ) {
-			Rt::invoke( $n_58, 'abort', $t_103 );
+			Rt::methodOf( $n_58, 'abort' )( $n_58, $t_103 );
 		}
 		$r_29 = Rt::get( $e_145, '_state' );
 		if ( ( ( ( ( $r_29 ) === ( 'closed' ) ) ) || ( ( ( $r_29 ) === ( 'errored' ) ) ) ) ) {
@@ -3628,7 +3618,7 @@ final class Module_4ca4d8fcdbf11637 {
 				'_reason' => $t_103,
 				'_wasAlreadyErroring' => $i_15,
 			) ) );
-		}, '', 2, is_arrow: true ) );
+		}, '', 2, true ) );
 		return [ Rt::set( Rt::get( $e_145, '_pendingAbortRequest' ), '_promise', $a_11 ), ( ( Rt::truthy( $i_15 ) ) ? $i_15 : self::Dn_2( null, $e_145, $t_103 ) ), $a_11 ][2];
 	}
 
@@ -3639,9 +3629,9 @@ final class Module_4ca4d8fcdbf11637 {
 		}
 		$n_60 = self::u( null, new Func( static function ( $_ = null, $t_105 = null, $n_61 = null ) use ( $e_146 ) {
 			Rt::set( $e_146, '_closeRequest', new Obj( array( '_resolve' => $t_105, '_reject' => $n_61 ) ) );
-		}, '', 2, is_arrow: true ) );
+		}, '', 2, true ) );
 		$r_31 = Rt::get( $e_146, '_writer' );
-		return [ ( ( Rt::truthy( $_38 = ( ( Rt::truthy( $_39 = ( ( $_40 = ! ( ( $r_31 ) === ( null ) ) ) ? Rt::get( $e_146, '_backpressure' ) : $_40 ) ) ) ? ( ( $t_104 ) === ( 'writable' ) ) : $_39 ) ) ) ? self::Sr( null, $r_31 ) : $_38 ), self::Zn( null, Rt::get( $e_146, '_writableStreamController' ) ), $n_60 ][2];
+		return [ ( ( Rt::truthy( $_37 = ( ( Rt::truthy( $_38 = ( ( $_39 = ! ( ( $r_31 ) === ( null ) ) ) ? Rt::get( $e_146, '_backpressure' ) : $_39 ) ) ) ? ( ( $t_104 ) === ( 'writable' ) ) : $_38 ) ) ) ? self::Sr( null, $r_31 ) : $_37 ), self::Zn( null, Rt::get( $e_146, '_writableStreamController' ) ), $n_60 ][2];
 	}
 
 	public static function Tn( $_this = null, $e_147 = null, $t_106 = null ) {
@@ -3664,7 +3654,7 @@ final class Module_4ca4d8fcdbf11637 {
 		if ( ( ! ( ( $r_32 ) === ( null ) ) ) ) {
 			self::Vn_2( null, $r_32, $t_108 );
 		}
-		if ( ( ! Rt::truthy( self::Nn_2( null, $e_149 ) ) && Rt::truthy( Rt::get( $n_62, '_started' ) ) ) ) {
+		if ( ( ! ( self::Nn_2( null, $e_149 ) ) && Rt::truthy( Rt::get( $n_62, '_started' ) ) ) ) {
 			self::On_2( null, $e_149 );
 		}
 	}
@@ -3674,22 +3664,22 @@ final class Module_4ca4d8fcdbf11637 {
 		Rt::invoke( Rt::get( $e_150, '_writableStreamController' ), self::$re );
 		$t_109 = Rt::get( $e_150, '_storedError' );
 		if ( ( [ Rt::invoke( Rt::get( $e_150, '_writeRequests' ), 'forEach', new Func( static function ( $_ = null, $e_151 = null ) use ( $t_109 ) {
-			Rt::invoke( $e_151, '_reject', $t_109 );
-		}, '', 1, is_arrow: true ) ), Rt::set( $e_150, '_writeRequests', Rt::construct( self::$x ) ), ( ( Rt::get( $e_150, '_pendingAbortRequest' ) ) === ( null ) ) ][2] ) ) {
+			Rt::methodOf( $e_151, '_reject' )( $e_151, $t_109 );
+		}, '', 1, true ) ), Rt::set( $e_150, '_writeRequests', Rt::construct( self::$x ) ), ( ( Rt::get( $e_150, '_pendingAbortRequest' ) ) === ( null ) ) ][2] ) ) {
 			self::In( null, $e_150 );
 			return null;
 		}
 		$n_63 = Rt::get( $e_150, '_pendingAbortRequest' );
 		Rt::set( $e_150, '_pendingAbortRequest', null );
 		if ( Rt::truthy( Rt::get( $n_63, '_wasAlreadyErroring' ) ) ) {
-			Rt::invoke( $n_63, '_reject', $t_109 );
+			Rt::methodOf( $n_63, '_reject' )( $n_63, $t_109 );
 			self::In( null, $e_150 );
 		} else {
 			self::m( null, Rt::invoke( Rt::get( $e_150, '_writableStreamController' ), self::$ne, Rt::get( $n_63, '_reason' ) ), new Func( static function ( $_ = null ) use ( $n_63, $e_150 ) {
-				return [ Rt::invoke( $n_63, '_resolve' ), self::In( null, $e_150 ), Nil::Null ][2];
-			}, '', 0, is_arrow: true ), new Func( static function ( $_ = null, $t_110 = null ) use ( $n_63, $e_150 ) {
-				return [ Rt::invoke( $n_63, '_reject', $t_110 ), self::In( null, $e_150 ), Nil::Null ][2];
-			}, '', 1, is_arrow: true ) );
+				return [ Rt::methodOf( $n_63, '_resolve' )( $n_63 ), self::In( null, $e_150 ), Nil::Null ][2];
+			}, '', 0, true ), new Func( static function ( $_ = null, $t_110 = null ) use ( $n_63, $e_150 ) {
+				return [ Rt::methodOf( $n_63, '_reject' )( $n_63, $t_110 ), self::In( null, $e_150 ), Nil::Null ][2];
+			}, '', 1, true ) );
 		}
 	}
 
@@ -3773,7 +3763,7 @@ final class Module_4ca4d8fcdbf11637 {
 	}
 
 	public static function U_2( $_this = null, $e_162 = null ) {
-		return ( ( ! Rt::truthy( self::n( null, $e_162 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_162, '_ownerWritableStream' ) ) ) ? ! Rt::truthy( 1 ) : Rt::instanceof( $e_162, self::$WritableStreamDefaultWriter ) );
+		return ( ( ! ( self::n( null, $e_162 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_162, '_ownerWritableStream' ) ) ) ? ! Rt::truthy( 1 ) : Rt::instanceof( $e_162, self::$WritableStreamDefaultWriter ) );
 	}
 
 	public static function Rn_2( $_this = null, $e_163 = null, $t_116 = null ) {
@@ -3787,7 +3777,7 @@ final class Module_4ca4d8fcdbf11637 {
 	public static function Bn_2( $_this = null, $e_165 = null ) {
 		$t_117 = Rt::get( $e_165, '_ownerWritableStream' );
 		$n_65 = Rt::get( $t_117, '_state' );
-		return ( ( Rt::truthy( self::H_2( null, $t_117 ) ) || ( ( ( $n_65 ) === ( 'closed' ) ) ) ) ? self::d( null, null ) : ( ( ( ( $n_65 ) === ( 'errored' ) ) ) ? self::f( null, Rt::get( $t_117, '_storedError' ) ) : self::zn_2( null, $e_165 ) ) );
+		return ( ( ( self::H_2( null, $t_117 ) ) || ( ( ( $n_65 ) === ( 'closed' ) ) ) ) ? self::d( null, null ) : ( ( ( ( $n_65 ) === ( 'errored' ) ) ) ? self::f( null, Rt::get( $t_117, '_storedError' ) ) : self::zn_2( null, $e_165 ) ) );
 	}
 
 	public static function Vn_2( $_this = null, $e_166 = null, $t_118 = null ) {
@@ -3826,7 +3816,7 @@ final class Module_4ca4d8fcdbf11637 {
 		$n_67 = null;
 		$r_33 = self::u( null, new Func( static function ( $_ = null, $e_170 = null, $t_122 = null ) use ( &$n_67 ) {
 			( $n_67 = new Obj( array( '_resolve' => $e_170, '_reject' => $t_122 ) ) );
-		}, '', 2, is_arrow: true ) );
+		}, '', 2, true ) );
 		return [ self::Gn_2( null, $e_169, $t_121, $n_67 ), $r_33 ][1];
 	}
 
@@ -3835,18 +3825,18 @@ final class Module_4ca4d8fcdbf11637 {
 		$i_16 = Rt::get( $r_34, '_writableStreamController' );
 		$a_12 = self::Qn( null, $i_16, $t_123 );
 		if ( ( ! ( Rt::same( $r_34, Rt::get( $e_171, '_ownerWritableStream' ) ) ) ) ) {
-			Rt::invoke( $n_68, '_reject', self::lr( null, 'write to' ) );
+			Rt::methodOf( $n_68, '_reject' )( $n_68, self::lr( null, 'write to' ) );
 			return null;
 		}
 		$o_10 = Rt::get( $r_34, '_state' );
 		if ( ( ( ( $o_10 ) === ( 'errored' ) ) ) ) {
-			Rt::invoke( $n_68, '_reject', Rt::get( $r_34, '_storedError' ) );
+			Rt::methodOf( $n_68, '_reject' )( $n_68, Rt::get( $r_34, '_storedError' ) );
 		} else {
-			if ( ( Rt::truthy( self::H_2( null, $r_34 ) ) || ( ( ( $o_10 ) === ( 'closed' ) ) ) ) ) {
-				Rt::invoke( $n_68, '_reject', Rt::call( Realm::read( 'TypeError' ), null, 'The stream is closing or closed and cannot be written to' ) );
+			if ( ( ( self::H_2( null, $r_34 ) ) || ( ( ( $o_10 ) === ( 'closed' ) ) ) ) ) {
+				Rt::methodOf( $n_68, '_reject' )( $n_68, Rt::call( Realm::read( 'TypeError' ), null, 'The stream is closing or closed and cannot be written to' ) );
 			} else {
 				if ( ( ( ( $o_10 ) === ( 'erroring' ) ) ) ) {
-					Rt::invoke( $n_68, '_reject', Rt::get( $r_34, '_storedError' ) );
+					Rt::methodOf( $n_68, '_reject' )( $n_68, Rt::get( $r_34, '_storedError' ) );
 				} else {
 					self::Tn( null, $r_34, $n_68 );
 					self::er( null, $i_16, $t_123, $a_12 );
@@ -3856,7 +3846,7 @@ final class Module_4ca4d8fcdbf11637 {
 	}
 
 	public static function qn_2( $_this = null, $e_172 = null ) {
-		return ( ( ! Rt::truthy( self::n( null, $e_172 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_172, '_controlledWritableStream' ) ) ) ? ! Rt::truthy( 1 ) : Rt::instanceof( $e_172, self::$WritableStreamDefaultController ) );
+		return ( ( ! ( self::n( null, $e_172 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_172, '_controlledWritableStream' ) ) ) ? ! Rt::truthy( 1 ) : Rt::instanceof( $e_172, self::$WritableStreamDefaultController ) );
 	}
 
 	public static function Jn( $_this = null, $e_173 = null, $t_124 = null, $r_35 = null, $i_17 = null, $a_13 = null, $o_11 = null, $s_7 = null, $c_4 = null ) {
@@ -3876,16 +3866,16 @@ final class Module_4ca4d8fcdbf11637 {
 		Rt::set( $t_124, '_writeFulfillCallback', null );
 		Rt::set( $t_124, '_writeRejectCallback', null );
 		self::Ln_2( null, $e_173, self::ar( null, $t_124 ) );
-		$l_4 = Rt::call( $r_35, null );
+		$l_4 = ( $r_35 instanceof Func ? $r_35->call : Rt::callee( $r_35 ) )( null );
 		$u_3 = new Func( static function ( $_ = null ) use ( $t_124 ) {
 			return [ Rt::set( $t_124, '_started', ! Rt::truthy( 0 ) ), self::tr( null, $t_124 ), Nil::Null ][2];
-		}, 'u', 0, is_arrow: true );
-		if ( Rt::truthy( self::n( null, $l_4 ) ) ) {
+		}, 'u', 0, true );
+		if ( ( self::n( null, $l_4 ) ) ) {
 			self::m( null, self::d( null, $l_4 ), $u_3, new Func( static function ( $_ = null, $n_69 = null ) use ( $t_124, $e_173 ) {
 				return [ Rt::set( $t_124, '_started', ! Rt::truthy( 0 ) ), self::En( null, $e_173, $n_69 ), Nil::Null ][2];
-			}, '', 1, is_arrow: true ) );
+			}, '', 1, true ) );
 		} else {
-			Rt::call( self::$v, null, $u_3 );
+			( self::$v instanceof Func ? self::$v->call : Rt::callee( self::$v ) )( null, $u_3 );
 		}
 	}
 
@@ -3897,24 +3887,24 @@ final class Module_4ca4d8fcdbf11637 {
 		$c_5 = null;
 		( $a_14 = ( ( ( ( Rt::get( $t_125, 'start' ) ) === ( null ) ) ) ? new Func( static function ( $_ = null ) {
 			return null;
-		}, '', 0, is_arrow: true ) : new Func( static function ( $_ = null ) use ( $t_125, $i_18 ) {
-			return Rt::invoke( $t_125, 'start', $i_18 );
-		}, '', 0, is_arrow: true ) ) );
+		}, '', 0, true ) : new Func( static function ( $_ = null ) use ( $t_125, $i_18 ) {
+			return Rt::methodOf( $t_125, 'start' )( $t_125, $i_18 );
+		}, '', 0, true ) ) );
 		( $o_12 = ( ( ( ( Rt::get( $t_125, 'write' ) ) === ( null ) ) ) ? new Func( static function ( $_ = null ) {
 			return self::d( null, null );
-		}, '', 0, is_arrow: true ) : new Func( static function ( $_ = null, $e_175 = null ) use ( $t_125, $i_18 ) {
-			return Rt::invoke( $t_125, 'write', $e_175, $i_18 );
-		}, '', 1, is_arrow: true ) ) );
+		}, '', 0, true ) : new Func( static function ( $_ = null, $e_175 = null ) use ( $t_125, $i_18 ) {
+			return Rt::methodOf( $t_125, 'write' )( $t_125, $e_175, $i_18 );
+		}, '', 1, true ) ) );
 		( $s_8 = ( ( ( ( Rt::get( $t_125, 'close' ) ) === ( null ) ) ) ? new Func( static function ( $_ = null ) {
 			return self::d( null, null );
-		}, '', 0, is_arrow: true ) : new Func( static function ( $_ = null ) use ( $t_125 ) {
-			return Rt::invoke( $t_125, 'close' );
-		}, '', 0, is_arrow: true ) ) );
+		}, '', 0, true ) : new Func( static function ( $_ = null ) use ( $t_125 ) {
+			return Rt::methodOf( $t_125, 'close' )( $t_125 );
+		}, '', 0, true ) ) );
 		( $c_5 = ( ( ( ( Rt::get( $t_125, 'abort' ) ) === ( null ) ) ) ? new Func( static function ( $_ = null ) {
 			return self::d( null, null );
-		}, '', 0, is_arrow: true ) : new Func( static function ( $_ = null, $e_176 = null ) use ( $t_125 ) {
-			return Rt::invoke( $t_125, 'abort', $e_176 );
-		}, '', 1, is_arrow: true ) ) );
+		}, '', 0, true ) : new Func( static function ( $_ = null, $e_176 = null ) use ( $t_125 ) {
+			return Rt::methodOf( $t_125, 'abort' )( $t_125, $e_176 );
+		}, '', 1, true ) ) );
 		self::Jn( null, $e_174, $i_18, $a_14, $o_12, $s_8, $c_5, $n_70, $r_36 );
 	}
 
@@ -3937,9 +3927,9 @@ final class Module_4ca4d8fcdbf11637 {
 			return 1;
 		}
 		try {
-			return Rt::invoke( $e_179, '_strategySizeAlgorithm', $t_126 );
-		} catch ( \Throwable $_41 ) {
-			$t_127 = Rt::caught( $_41 );
+			return Rt::methodOf( $e_179, '_strategySizeAlgorithm' )( $e_179, $t_126 );
+		} catch ( \Throwable $_40 ) {
+			$t_127 = Rt::caught( $_40 );
 			return [ self::nr( null, $e_179, $t_127 ), 1 ][1];
 		}
 	}
@@ -3951,13 +3941,13 @@ final class Module_4ca4d8fcdbf11637 {
 	public static function er( $_this = null, $e_181 = null, $t_128 = null, $n_71 = null ) {
 		try {
 			self::ut( null, $e_181, $t_128, $n_71 );
-		} catch ( \Throwable $_42 ) {
-			$t_129 = Rt::caught( $_42 );
+		} catch ( \Throwable $_41 ) {
+			$t_129 = Rt::caught( $_41 );
 			self::nr( null, $e_181, $t_129 );
 			return null;
 		}
 		$r_37 = Rt::get( $e_181, '_controlledWritableStream' );
-		if ( ( ! Rt::truthy( self::H_2( null, $r_37 ) ) && ( ( ( Rt::get( $r_37, '_state' ) ) === ( 'writable' ) ) ) ) ) {
+		if ( ( ! ( self::H_2( null, $r_37 ) ) && ( ( ( Rt::get( $r_37, '_state' ) ) === ( 'writable' ) ) ) ) ) {
 			self::Ln_2( null, $r_37, self::ar( null, $e_181 ) );
 		}
 		self::tr( null, $e_181 );
@@ -3993,13 +3983,13 @@ final class Module_4ca4d8fcdbf11637 {
 		$t_132 = Rt::get( $e_184, '_controlledWritableStream' );
 		self::Pn_2( null, $t_132 );
 		self::lt( null, $e_184 );
-		$n_73 = Rt::invoke( $e_184, '_closeAlgorithm' );
+		$n_73 = Rt::methodOf( $e_184, '_closeAlgorithm' )( $e_184 );
 		self::Xn_2( null, $e_184 );
 		self::m( null, $n_73, new Func( static function ( $_ = null ) use ( $t_132 ) {
 			return [ self::jn_2( null, $t_132 ), Nil::Null ][1];
-		}, '', 0, is_arrow: true ), new Func( static function ( $_ = null, $e_185 = null ) use ( $t_132 ) {
+		}, '', 0, true ), new Func( static function ( $_ = null, $e_185 = null ) use ( $t_132 ) {
 			return [ self::Mn_2( null, $t_132, $e_185 ), Nil::Null ][1];
-		}, '', 1, is_arrow: true ) );
+		}, '', 1, true ) );
 	}
 
 	public static function ir( $_this = null, $e_186 = null, $t_133 = null ) {
@@ -4011,19 +4001,19 @@ final class Module_4ca4d8fcdbf11637 {
 			( $r_38 = new Func( static function ( $_ = null ) use ( $n_74, $e_186 ) {
 				self::kn( null, $n_74 );
 				$t_134 = Rt::get( $n_74, '_state' );
-				if ( ( [ self::lt( null, $e_186 ), ( ! Rt::truthy( self::H_2( null, $n_74 ) ) && ( ( $t_134 ) === ( 'writable' ) ) ) ][1] ) ) {
+				if ( ( [ self::lt( null, $e_186 ), ( ! ( self::H_2( null, $n_74 ) ) && ( ( $t_134 ) === ( 'writable' ) ) ) ][1] ) ) {
 					$t_135 = self::ar( null, $e_186 );
 					self::Ln_2( null, $n_74, $t_135 );
 				}
 				return [ self::tr( null, $e_186 ), Nil::Null ][1];
-			}, 'r', 0, is_arrow: true ) );
+			}, 'r', 0, true ) );
 			( $i_19 = new Func( static function ( $_ = null, $t_136 = null ) use ( $n_74, $e_186 ) {
-				return [ ( ( $_43 = ( ( Rt::get( $n_74, '_state' ) ) === ( 'writable' ) ) ) ? self::Xn_2( null, $e_186 ) : $_43 ), self::An_2( null, $n_74, $t_136 ), Nil::Null ][2];
-			}, 'i', 1, is_arrow: true ) );
+				return [ ( ( $_42 = ( ( Rt::get( $n_74, '_state' ) ) === ( 'writable' ) ) ) ? self::Xn_2( null, $e_186 ) : $_42 ), self::An_2( null, $n_74, $t_136 ), Nil::Null ][2];
+			}, 'i', 1, true ) );
 			Rt::set( $e_186, '_writeFulfillCallback', $r_38 );
 			Rt::set( $e_186, '_writeRejectCallback', $i_19 );
 		}
-		self::m( null, Rt::invoke( $e_186, '_writeAlgorithm', $t_133 ), $r_38, $i_19 );
+		self::m( null, Rt::methodOf( $e_186, '_writeAlgorithm' )( $e_186, $t_133 ), $r_38, $i_19 );
 	}
 
 	public static function ar( $_this = null, $e_187 = null ) {
@@ -4064,12 +4054,12 @@ final class Module_4ca4d8fcdbf11637 {
 		$t_139 = Rt::get( $e_194, '_stateChangeListener' );
 		if ( ( ! ( ( $t_139 ) === ( null ) ) ) ) {
 			Rt::set( $e_194, '_stateChangeListener', null );
-			Rt::call( $t_139, null );
+			( $t_139 instanceof Func ? $t_139->call : Rt::callee( $t_139 ) )( null );
 		}
 	}
 
 	public static function pr( $_this = null, $e_195 = null ) {
-		return [ ( ( $_44 = ( ( Rt::get( $e_195, '_releasedError' ) ) === ( null ) ) ) ? Rt::set( $e_195, '_releasedError', self::ur( null ) ) : $_44 ), Rt::get( $e_195, '_releasedError' ) ][1];
+		return [ ( ( $_43 = ( ( Rt::get( $e_195, '_releasedError' ) ) === ( null ) ) ) ? Rt::set( $e_195, '_releasedError', self::ur( null ) ) : $_43 ), Rt::get( $e_195, '_releasedError' ) ][1];
 	}
 
 	public static function mr( $_this = null, $e_196 = null ) {
@@ -4079,18 +4069,18 @@ final class Module_4ca4d8fcdbf11637 {
 				Rt::set( $e_196, '_closedPromise', self::f( null, self::pr( null, $e_196 ) ) );
 				self::__2( null, Rt::get( $e_196, '_closedPromise' ) );
 			} else {
-				$_45 = Rt::get( $t_140, '_state' );
+				$_44 = Rt::get( $t_140, '_state' );
 				switch ( true ) {
-					case ( $_45 ) === ( 'writable' ):
-					case ( $_45 ) === ( 'erroring' ):
-					case ( $_45 ) === ( 'errored' ):
+					case ( $_44 ) === ( 'writable' ):
+					case ( $_44 ) === ( 'erroring' ):
+					case ( $_44 ) === ( 'errored' ):
 						Rt::set( $e_196, '_closedPromise', self::u( null, new Func( static function ( $_ = null, $t_141 = null, $n_76 = null ) use ( $e_196 ) {
 							Rt::set( $e_196, '_closedPromise_resolve', $t_141 );
 							Rt::set( $e_196, '_closedPromise_reject', $n_76 );
-						}, '', 2, is_arrow: true ) ) );
+						}, '', 2, true ) ) );
 						break;
-					case ( $_45 ) === ( 'closed' ):
-						Rt::set( $e_196, '_closedPromise', Rt::call( self::$l, null, null ) );
+					case ( $_44 ) === ( 'closed' ):
+						Rt::set( $e_196, '_closedPromise', ( self::$l instanceof Func ? self::$l->call : Rt::callee( self::$l ) )( null, null ) );
 				}
 			}
 		}
@@ -4110,7 +4100,7 @@ final class Module_4ca4d8fcdbf11637 {
 		} else {
 			if ( ( ! ( ( Rt::get( $e_198, '_closedPromise_reject' ) ) === ( null ) ) ) ) {
 				self::__2( null, Rt::get( $e_198, '_closedPromise' ) );
-				Rt::invoke( $e_198, '_closedPromise_reject', $t_143 );
+				Rt::methodOf( $e_198, '_closedPromise_reject' )( $e_198, $t_143 );
 				Rt::set( $e_198, '_closedPromise_resolve', null );
 				Rt::set( $e_198, '_closedPromise_reject', null );
 			}
@@ -4125,7 +4115,7 @@ final class Module_4ca4d8fcdbf11637 {
 
 	public static function vr( $_this = null, $e_200 = null ) {
 		if ( ( ! ( ( Rt::get( $e_200, '_closedPromise_resolve' ) ) === ( null ) ) ) ) {
-			Rt::invoke( $e_200, '_closedPromise_resolve', null );
+			Rt::methodOf( $e_200, '_closedPromise_resolve' )( $e_200, null );
 			Rt::set( $e_200, '_closedPromise_resolve', null );
 			Rt::set( $e_200, '_closedPromise_reject', null );
 		}
@@ -4138,19 +4128,19 @@ final class Module_4ca4d8fcdbf11637 {
 				Rt::set( $e_201, '_readyPromise', self::f( null, self::pr( null, $e_201 ) ) );
 				self::__2( null, Rt::get( $e_201, '_readyPromise' ) );
 			} else {
-				$_46 = Rt::get( $t_144, '_state' );
+				$_45 = Rt::get( $t_144, '_state' );
 				switch ( true ) {
-					case ( $_46 ) === ( 'writable' ):
-						Rt::set( $e_201, '_readyPromise', ( ( ! Rt::truthy( self::H_2( null, $t_144 ) ) && Rt::truthy( Rt::get( $t_144, '_backpressure' ) ) ) ? self::u( null, new Func( static function ( $_ = null, $t_145 = null, $n_77 = null ) use ( $e_201 ) {
+					case ( $_45 ) === ( 'writable' ):
+						Rt::set( $e_201, '_readyPromise', ( ( ! ( self::H_2( null, $t_144 ) ) && Rt::truthy( Rt::get( $t_144, '_backpressure' ) ) ) ? self::u( null, new Func( static function ( $_ = null, $t_145 = null, $n_77 = null ) use ( $e_201 ) {
 							Rt::set( $e_201, '_readyPromise_resolve', $t_145 );
 							Rt::set( $e_201, '_readyPromise_reject', $n_77 );
-						}, '', 2, is_arrow: true ) ) : Rt::call( self::$l, null, null ) ) );
+						}, '', 2, true ) ) : ( self::$l instanceof Func ? self::$l->call : Rt::callee( self::$l ) )( null, null ) ) );
 						break;
-					case ( $_46 ) === ( 'closed' ):
-						Rt::set( $e_201, '_readyPromise', Rt::call( self::$l, null, null ) );
+					case ( $_45 ) === ( 'closed' ):
+						Rt::set( $e_201, '_readyPromise', ( self::$l instanceof Func ? self::$l->call : Rt::callee( self::$l ) )( null, null ) );
 						break;
-					case ( $_46 ) === ( 'erroring' ):
-					case ( $_46 ) === ( 'errored' ):
+					case ( $_45 ) === ( 'erroring' ):
+					case ( $_45 ) === ( 'errored' ):
 						Rt::set( $e_201, '_readyPromise', self::f( null, Rt::get( $t_144, '_storedError' ) ) );
 						self::__2( null, Rt::get( $e_201, '_readyPromise' ) );
 				}
@@ -4162,7 +4152,7 @@ final class Module_4ca4d8fcdbf11637 {
 	public static function br( $_this = null, $e_202 = null, $t_146 = null ) {
 		if ( ( ! ( ( Rt::get( $e_202, '_readyPromise_reject' ) ) === ( null ) ) ) ) {
 			self::__2( null, Rt::get( $e_202, '_readyPromise' ) );
-			Rt::invoke( $e_202, '_readyPromise_reject', $t_146 );
+			Rt::methodOf( $e_202, '_readyPromise_reject' )( $e_202, $t_146 );
 			Rt::set( $e_202, '_readyPromise_resolve', null );
 			Rt::set( $e_202, '_readyPromise_reject', null );
 		}
@@ -4176,7 +4166,7 @@ final class Module_4ca4d8fcdbf11637 {
 
 	public static function Sr( $_this = null, $e_204 = null ) {
 		if ( ( ! ( ( Rt::get( $e_204, '_readyPromise_resolve' ) ) === ( null ) ) ) ) {
-			Rt::invoke( $e_204, '_readyPromise_resolve', null );
+			Rt::methodOf( $e_204, '_readyPromise_resolve' )( $e_204, null );
 			Rt::set( $e_204, '_readyPromise_resolve', null );
 			Rt::set( $e_204, '_readyPromise_reject', null );
 		}
@@ -4195,19 +4185,19 @@ final class Module_4ca4d8fcdbf11637 {
 	}
 
 	public static function Tr_2( $_this = null, $e_205 = null ) {
-		if ( ( ( ( ! ( Rt::loose( Rt::typeof( $e_205 ), 'function' ) ) ) && ( ! ( Rt::loose( Rt::typeof( $e_205 ), 'object' ) ) ) ) || ( ! ( ( Rt::get( $e_205, 'name' ) ) === ( 'DOMException' ) ) ) ) ) {
+		if ( ( ( ( ! Rt::callable( $e_205 ) ) && ( ! ( Rt::loose( Rt::typeof( $e_205 ), 'object' ) ) ) ) || ( ! ( ( Rt::get( $e_205, 'name' ) ) === ( 'DOMException' ) ) ) ) ) {
 			return ! Rt::truthy( 1 );
 		}
 		try {
 			return [ Rt::construct( $e_205 ), ! Rt::truthy( 0 ) ][1];
-		} catch ( \Throwable $_47 ) {
-			Rt::caught( $_47 );
+		} catch ( \Throwable $_46 ) {
+			Rt::caught( $_46 );
 			return ! Rt::truthy( 1 );
 		}
 	}
 
 	public static function Er_2( $_this = null ) {
-		$e_206 = ( null === ( $_48 = Rt::nn( self::$wr ) ) ? null : Rt::get( $_48, 'DOMException' ) );
+		$e_206 = ( null === ( $_47 = Rt::nn( self::$wr ) ) ? null : Rt::get( $_47, 'DOMException' ) );
 		return ( Rt::truthy( self::Tr_2( null, $e_206 ) ) ? $e_206 : null );
 	}
 
@@ -4227,15 +4217,15 @@ final class Module_4ca4d8fcdbf11637 {
 		$s_9 = self::bn( null, $t_148 );
 		return [ Rt::set( $e_209, '_disturbed', ! Rt::truthy( 0 ) ), self::u( null, new Func( static function ( $_ = null, $c_6 = null, $l_5 = null ) use ( $e_209, $t_148, $o_13, $s_9, $n_78, $r_39, $i_20, $a_15 ) {
 			Rt::invoke( Rt::construct( self::$Nr, array( $e_209, $t_148, $o_13, $s_9, $n_78, $r_39, $i_20, $a_15, $c_6, $l_5 ) ), '_start' );
-		}, '', 2, is_arrow: true ) ) ][1];
+		}, '', 2, true ) ) ][1];
 	}
 
 	public static function Fr_2( $_this = null, $e_210 = null ) {
-		return ( ( ! Rt::truthy( self::n( null, $e_210 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_210, '_controlledReadableStream' ) ) ) ? ! Rt::truthy( 1 ) : Rt::instanceof( $e_210, self::$ReadableStreamDefaultController ) );
+		return ( ( ! ( self::n( null, $e_210 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_210, '_controlledReadableStream' ) ) ) ? ! Rt::truthy( 1 ) : Rt::instanceof( $e_210, self::$ReadableStreamDefaultController ) );
 	}
 
 	public static function Lr_2( $_this = null, $e_211 = null ) {
-		if ( ( ! Rt::truthy( self::Rr_2( null, $e_211 ) ) || ( ( ( Rt::get( $e_211, '_pullAlgorithm' ) ) === ( self::$Ir ) ) ) ) ) {
+		if ( ( ! ( self::Rr_2( null, $e_211 ) ) || ( ( ( Rt::get( $e_211, '_pullAlgorithm' ) ) === ( self::$Ir ) ) ) ) ) {
 			return null;
 		}
 		if ( Rt::truthy( Rt::get( $e_211, '_pulling' ) ) ) {
@@ -4247,20 +4237,20 @@ final class Module_4ca4d8fcdbf11637 {
 		$n_79 = Rt::get( $e_211, '_pullRejectCallback' );
 		if ( ( ( ( $t_149 ) === ( null ) ) ) ) {
 			( $t_149 = new Func( static function ( $_ = null ) use ( $e_211 ) {
-				return [ Rt::set( $e_211, '_pulling', ! Rt::truthy( 1 ) ), ( ( Rt::truthy( $_49 = Rt::get( $e_211, '_pullAgain' ) ) ) ? [ Rt::set( $e_211, '_pullAgain', ! Rt::truthy( 1 ) ), self::Lr_2( null, $e_211 ) ][1] : $_49 ), Nil::Null ][2];
-			}, 't', 0, is_arrow: true ) );
+				return [ Rt::set( $e_211, '_pulling', ! Rt::truthy( 1 ) ), ( ( Rt::truthy( $_48 = Rt::get( $e_211, '_pullAgain' ) ) ) ? [ Rt::set( $e_211, '_pullAgain', ! Rt::truthy( 1 ) ), self::Lr_2( null, $e_211 ) ][1] : $_48 ), Nil::Null ][2];
+			}, 't', 0, true ) );
 			( $n_79 = new Func( static function ( $_ = null, $t_150 = null ) use ( $e_211 ) {
 				return [ self::q( null, $e_211, $t_150 ), Nil::Null ][1];
-			}, 'n', 1, is_arrow: true ) );
+			}, 'n', 1, true ) );
 			Rt::set( $e_211, '_pullFulfillCallback', $t_149 );
 			Rt::set( $e_211, '_pullRejectCallback', $n_79 );
 		}
-		self::m( null, Rt::invoke( $e_211, '_pullAlgorithm' ), $t_149, $n_79 );
+		self::m( null, Rt::methodOf( $e_211, '_pullAlgorithm' )( $e_211 ), $t_149, $n_79 );
 	}
 
 	public static function Rr_2( $_this = null, $e_212 = null ) {
 		$t_151 = Rt::get( $e_212, '_controlledReadableStream' );
-		return ( ( ! Rt::truthy( self::J_2( null, $e_212 ) ) || ! Rt::truthy( Rt::get( $e_212, '_started' ) ) ) ? ! Rt::truthy( 1 ) : ! ! ( ( Rt::truthy( self::X( null, $t_151 ) ) && ( Rt::gt( self::je( null, $t_151 ), 0 ) ) ) || ( Rt::gt( self::Br_2( null, $e_212 ), 0 ) ) ) );
+		return ( ( ! ( self::J_2( null, $e_212 ) ) || ! Rt::truthy( Rt::get( $e_212, '_started' ) ) ) ? ! Rt::truthy( 1 ) : ! ! ( ( ( self::X( null, $t_151 ) ) && ( Rt::gt( self::je( null, $t_151 ), 0 ) ) ) || ( Rt::gt( self::Br_2( null, $e_212 ), 0 ) ) ) );
 	}
 
 	public static function zr( $_this = null, $e_213 = null ) {
@@ -4272,7 +4262,7 @@ final class Module_4ca4d8fcdbf11637 {
 	}
 
 	public static function G_2( $_this = null, $e_214 = null ) {
-		if ( ! Rt::truthy( self::J_2( null, $e_214 ) ) ) {
+		if ( ! ( self::J_2( null, $e_214 ) ) ) {
 			return null;
 		}
 		$t_152 = Rt::get( $e_214, '_controlledReadableStream' );
@@ -4284,24 +4274,24 @@ final class Module_4ca4d8fcdbf11637 {
 	}
 
 	public static function K( $_this = null, $e_215 = null, $t_153 = null ) {
-		if ( ! Rt::truthy( self::J_2( null, $e_215 ) ) ) {
+		if ( ! ( self::J_2( null, $e_215 ) ) ) {
 			return null;
 		}
 		$n_80 = Rt::get( $e_215, '_controlledReadableStream' );
-		if ( ( Rt::truthy( self::X( null, $n_80 ) ) && ( Rt::gt( self::je( null, $n_80 ), 0 ) ) ) ) {
+		if ( ( ( self::X( null, $n_80 ) ) && ( Rt::gt( self::je( null, $n_80 ), 0 ) ) ) ) {
 			self::Ae( null, $n_80, $t_153, ! Rt::truthy( 1 ) );
 		} else {
 			$n_81 = null;
 			try {
-				( $n_81 = Rt::invoke( $e_215, '_strategySizeAlgorithm', $t_153 ) );
-			} catch ( \Throwable $_50 ) {
-				$t_154 = Rt::caught( $_50 );
+				( $n_81 = Rt::methodOf( $e_215, '_strategySizeAlgorithm' )( $e_215, $t_153 ) );
+			} catch ( \Throwable $_49 ) {
+				$t_154 = Rt::caught( $_49 );
 				throw Rt::throwable( [ self::q( null, $e_215, $t_154 ), $t_154 ][1] );
 			}
 			try {
 				self::ut( null, $e_215, $t_153, $n_81 );
-			} catch ( \Throwable $_51 ) {
-				$t_155 = Rt::caught( $_51 );
+			} catch ( \Throwable $_50 ) {
+				$t_155 = Rt::caught( $_50 );
 				throw Rt::throwable( [ self::q( null, $e_215, $t_155 ), $t_155 ][1] );
 			}
 		}
@@ -4323,7 +4313,7 @@ final class Module_4ca4d8fcdbf11637 {
 	}
 
 	public static function Vr_2( $_this = null, $e_218 = null ) {
-		return ! Rt::truthy( self::Rr_2( null, $e_218 ) );
+		return ! ( self::Rr_2( null, $e_218 ) );
 	}
 
 	public static function J_2( $_this = null, $e_219 = null ) {
@@ -4347,19 +4337,19 @@ final class Module_4ca4d8fcdbf11637 {
 		Rt::set( $t_159, '_pullAlgorithm', $i_21 );
 		Rt::set( $t_159, '_cancelAlgorithm', $a_16 );
 		Rt::set( $e_220, '_readableStreamController', $t_159 );
-		$c_7 = Rt::call( $r_40, null );
+		$c_7 = ( $r_40 instanceof Func ? $r_40->call : Rt::callee( $r_40 ) )( null );
 		$l_6 = new Func( static function ( $_ = null ) use ( $t_159 ) {
 			return [ Rt::set( $t_159, '_started', ! Rt::truthy( 0 ) ), self::Lr_2( null, $t_159 ), Nil::Null ][2];
-		}, 'l', 0, is_arrow: true );
+		}, 'l', 0, true );
 		if ( ( ( ( ( $c_7 ) === ( null ) ) ) && ( ( ( $i_21 ) === ( self::$Ir ) ) ) ) ) {
 			Rt::set( $t_159, '_started', ! Rt::truthy( 0 ) );
 		} else {
-			if ( Rt::truthy( self::n( null, $c_7 ) ) ) {
+			if ( ( self::n( null, $c_7 ) ) ) {
 				self::m( null, self::d( null, $c_7 ), $l_6, new Func( static function ( $_ = null, $e_221 = null ) use ( $t_159 ) {
 					return [ self::q( null, $t_159, $e_221 ), Nil::Null ][1];
-				}, '', 1, is_arrow: true ) );
+				}, '', 1, true ) );
 			} else {
-				Rt::call( self::$v, null, $l_6 );
+				( self::$v instanceof Func ? self::$v->call : Rt::callee( self::$v ) )( null, $l_6 );
 			}
 		}
 	}
@@ -4371,17 +4361,17 @@ final class Module_4ca4d8fcdbf11637 {
 		$s_11 = null;
 		( $a_17 = ( ( ( ( Rt::get( $t_160, 'start' ) ) === ( null ) ) ) ? new Func( static function ( $_ = null ) {
 			return null;
-		}, '', 0, is_arrow: true ) : new Func( static function ( $_ = null ) use ( $t_160, $i_22 ) {
-			return Rt::invoke( $t_160, 'start', $i_22 );
-		}, '', 0, is_arrow: true ) ) );
+		}, '', 0, true ) : new Func( static function ( $_ = null ) use ( $t_160, $i_22 ) {
+			return Rt::methodOf( $t_160, 'start' )( $t_160, $i_22 );
+		}, '', 0, true ) ) );
 		( $o_15 = ( ( ( ( Rt::get( $t_160, 'pull' ) ) === ( null ) ) ) ? self::$Ir : new Func( static function ( $_ = null ) use ( $t_160, $i_22 ) {
-			return Rt::invoke( $t_160, 'pull', $i_22 );
-		}, '', 0, is_arrow: true ) ) );
+			return Rt::methodOf( $t_160, 'pull' )( $t_160, $i_22 );
+		}, '', 0, true ) ) );
 		( $s_11 = ( ( ( ( Rt::get( $t_160, 'cancel' ) ) === ( null ) ) ) ? new Func( static function ( $_ = null ) {
 			return self::d( null, null );
-		}, '', 0, is_arrow: true ) : new Func( static function ( $_ = null, $e_223 = null ) use ( $t_160 ) {
-			return Rt::invoke( $t_160, 'cancel', $e_223 );
-		}, '', 1, is_arrow: true ) ) );
+		}, '', 0, true ) : new Func( static function ( $_ = null, $e_223 = null ) use ( $t_160 ) {
+			return Rt::methodOf( $t_160, 'cancel' )( $t_160, $e_223 );
+		}, '', 1, true ) ) );
 		self::Hr_2( null, $e_222, $i_22, $a_17, $o_15, $s_11, $n_83, $r_41 );
 	}
 
@@ -4390,7 +4380,7 @@ final class Module_4ca4d8fcdbf11637 {
 	}
 
 	public static function Gr_2( $_this = null, $e_225 = null, $t_161 = null ) {
-		return ( Rt::truthy( self::M_2( null, Rt::get( $e_225, '_readableStreamController' ) ) ) ? self::qr( null, $e_225 ) : self::Kr_2( null, $e_225, $t_161 ) );
+		return ( ( self::M_2( null, Rt::get( $e_225, '_readableStreamController' ) ) ) ? self::qr( null, $e_225 ) : self::Kr_2( null, $e_225, $t_161 ) );
 	}
 
 	public static function Kr_2( $_this = null, $e_226 = null, $t_162 = null ) {
@@ -4400,14 +4390,14 @@ final class Module_4ca4d8fcdbf11637 {
 		$b_2 = new Func( static function ( $_this = null, $t_163 = null ) use ( &$a_18, &$s_12, &$o_16, $e_226, &$c_8, &$p_2, &$m_2 ) {
 			if ( Rt::truthy( [ ( $a_18 = ! Rt::truthy( 0 ) ), ( $s_12 = $t_163 ), $o_16 ][2] ) ) {
 				$t_164 = self::Z( null, $e_226, self::Ue_2( null, new Arr( array( $s_12, $c_8 ) ) ) );
-				Rt::call( $p_2, null, $t_164 );
+				( $p_2 instanceof Func ? $p_2->call : Rt::callee( $p_2 ) )( null, $t_164 );
 			}
 			return $m_2;
 		}, 'b', 1 );
 		$te_2 = new Func( static function ( $_this = null, $t_165 = null ) use ( &$o_16, &$c_8, &$a_18, $e_226, &$s_12, &$p_2, &$m_2 ) {
 			if ( Rt::truthy( [ ( $o_16 = ! Rt::truthy( 0 ) ), ( $c_8 = $t_165 ), $a_18 ][2] ) ) {
 				$t_166 = self::Z( null, $e_226, self::Ue_2( null, new Arr( array( $s_12, $c_8 ) ) ) );
-				Rt::call( $p_2, null, $t_166 );
+				( $p_2 instanceof Func ? $p_2->call : Rt::callee( $p_2 ) )( null, $t_166 );
 			}
 			return $m_2;
 		}, 'te', 1 );
@@ -4425,7 +4415,7 @@ final class Module_4ca4d8fcdbf11637 {
 		$p_2 = null;
 		$m_2 = self::u( null, new Func( static function ( $_ = null, $e_227 = null ) use ( &$p_2 ) {
 			( $p_2 = $e_227 );
-		}, '', 1, is_arrow: true ) );
+		}, '', 1, true ) );
 		$h_2 = null;
 		$g_2 = new Func( static function ( $_ = null ) use ( &$i_23, &$h_2, &$a_18, &$l_7, &$o_16, &$f_2, &$r_42, $y_2 ) {
 			( $i_23 = ! Rt::truthy( 1 ) );
@@ -4440,14 +4430,14 @@ final class Module_4ca4d8fcdbf11637 {
 			}
 			( $r_42 = ! Rt::truthy( 1 ) );
 			if ( Rt::truthy( $i_23 ) ) {
-				Rt::call( $y_2, null );
+				( $y_2 instanceof Func ? $y_2->call : Rt::callee( $y_2 ) )( null );
 			}
-		}, 'g', 0, is_arrow: true );
+		}, 'g', 0, true );
 		$__3 = new Obj( array(
 			'_chunkSteps' => new Func( static function ( $_ = null, $e_229 = null ) use ( &$h_2, $g_2 ) {
 				( $h_2 = $e_229 );
-				Rt::call( self::$v, null, $g_2 );
-			}, '_chunkSteps', 1, is_arrow: true ),
+				( self::$v instanceof Func ? self::$v->call : Rt::callee( self::$v ) )( null, $g_2 );
+			}, '_chunkSteps', 1, true ),
 			'_closeSteps' => new Func( static function ( $_ = null ) use ( &$r_42, &$a_18, &$l_7, &$o_16, &$f_2, &$p_2 ) {
 				( $r_42 = ! Rt::truthy( 1 ) );
 				if ( ! ( Rt::truthy( $a_18 ) ) ) {
@@ -4457,33 +4447,33 @@ final class Module_4ca4d8fcdbf11637 {
 					self::G_2( null, Rt::get( $f_2, '_readableStreamController' ) );
 				}
 				if ( ! ( ( Rt::truthy( $a_18 ) && Rt::truthy( $o_16 ) ) ) ) {
-					Rt::call( $p_2, null, null );
+					( $p_2 instanceof Func ? $p_2->call : Rt::callee( $p_2 ) )( null, null );
 				}
-			}, '_closeSteps', 0, is_arrow: true ),
+			}, '_closeSteps', 0, true ),
 			'_errorSteps' => new Func( static function ( $_ = null ) use ( &$r_42 ) {
 				( $r_42 = ! Rt::truthy( 1 ) );
-			}, '_errorSteps', 0, is_arrow: true ),
+			}, '_errorSteps', 0, true ),
 		) );
 		return [ ( $l_7 = self::si( null, $x_2, $y_2, $b_2 ) ), ( $f_2 = self::si( null, $x_2, $y_2, $te_2 ) ), self::ee( null, self::me( null, $n_84 ), new Func( static function ( $_ = null, $e_230 = null ) use ( &$l_7, &$f_2, &$a_18, &$o_16, &$p_2 ) {
-			return [ self::q( null, Rt::get( $l_7, '_readableStreamController' ), $e_230 ), self::q( null, Rt::get( $f_2, '_readableStreamController' ), $e_230 ), ( ( Rt::truthy( $_52 = ( ( Rt::truthy( $a_18 ) ) ? $o_16 : $a_18 ) ) ) ? $_52 : Rt::call( $p_2, null, null ) ), Nil::Null ][3];
-		}, '', 1, is_arrow: true ) ), new Arr( array( $l_7, $f_2 ) ) ][3];
+			return [ self::q( null, Rt::get( $l_7, '_readableStreamController' ), $e_230 ), self::q( null, Rt::get( $f_2, '_readableStreamController' ), $e_230 ), ( ( Rt::truthy( $_51 = ( ( Rt::truthy( $a_18 ) ) ? $o_16 : $a_18 ) ) ) ? $_51 : ( $p_2 instanceof Func ? $p_2->call : Rt::callee( $p_2 ) )( null, null ) ), Nil::Null ][3];
+		}, '', 1, true ) ), new Arr( array( $l_7, $f_2 ) ) ][3];
 	}
 
 	public static function qr( $_this = null, $e_231 = null ) {
 		$h_3 = new Func( static function ( $_this = null, $e_232 = null ) use ( &$t_168, &$l_8, &$f_3, &$a_19, &$o_17, &$p_3 ) {
 			self::ee( null, self::me( null, $e_232 ), new Func( static function ( $_ = null, $n_85 = null ) use ( $e_232, &$t_168, &$l_8, &$f_3, &$a_19, &$o_17, &$p_3 ) {
-				return [ ( ( $_53 = ( Rt::same( $e_232, $t_168 ) ) ) ? [ self::I_2( null, Rt::get( $l_8, '_readableStreamController' ), $n_85 ), self::I_2( null, Rt::get( $f_3, '_readableStreamController' ), $n_85 ), ( ( Rt::truthy( $_54 = ( ( Rt::truthy( $a_19 ) ) ? $o_17 : $a_19 ) ) ) ? $_54 : Rt::call( $p_3, null, null ) ) ][2] : $_53 ), Nil::Null ][1];
-			}, '', 1, is_arrow: true ) );
+				return [ ( ( $_52 = ( Rt::same( $e_232, $t_168 ) ) ) ? [ self::I_2( null, Rt::get( $l_8, '_readableStreamController' ), $n_85 ), self::I_2( null, Rt::get( $f_3, '_readableStreamController' ), $n_85 ), ( ( Rt::truthy( $_53 = ( ( Rt::truthy( $a_19 ) ) ? $o_17 : $a_19 ) ) ) ? $_53 : ( $p_3 instanceof Func ? $p_3->call : Rt::callee( $p_3 ) )( null, null ) ) ][2] : $_52 ), Nil::Null ][1];
+			}, '', 1, true ) );
 		}, 'h', 1 );
 		$g_3 = new Func( static function ( $_this = null ) use ( &$t_168, $e_231, $h_3, &$r_43, &$i_24, &$a_19, &$o_17, &$l_8, &$f_3, &$p_3, &$n_86, &$y_3, &$b_3 ) {
-			if ( Rt::truthy( self::R( null, $t_168 ) ) ) {
+			if ( ( self::R( null, $t_168 ) ) ) {
 				self::S( null, $t_168 );
 				( $t_168 = self::E_2( null, $e_231 ) );
-				Rt::call( $h_3, null, $t_168 );
+				( $h_3 instanceof Func ? $h_3->call : Rt::callee( $h_3 ) )( null, $t_168 );
 			}
 			self::O( null, $t_168, new Obj( array(
 				'_chunkSteps' => new Func( static function ( $_ = null, $t_169 = null ) use ( &$r_43, &$i_24, &$a_19, &$o_17, &$l_8, &$f_3, &$p_3, $e_231, &$n_86, &$y_3, &$b_3 ) {
-					Rt::call( self::$v, null, new Func( static function ( $_ = null ) use ( &$r_43, &$i_24, $t_169, &$a_19, &$o_17, &$l_8, &$f_3, &$p_3, $e_231, &$n_86, &$y_3, &$b_3 ) {
+					( self::$v instanceof Func ? self::$v->call : Rt::callee( self::$v ) )( null, new Func( static function ( $_ = null ) use ( &$r_43, &$i_24, $t_169, &$a_19, &$o_17, &$l_8, &$f_3, &$p_3, $e_231, &$n_86, &$y_3, &$b_3 ) {
 						( $r_43 = ! Rt::truthy( 1 ) );
 						( $i_24 = ! Rt::truthy( 1 ) );
 						$s_13 = $t_169;
@@ -4491,11 +4481,11 @@ final class Module_4ca4d8fcdbf11637 {
 						if ( ( ! Rt::truthy( $a_19 ) && ! Rt::truthy( $o_17 ) ) ) {
 							try {
 								( $c_9 = self::ct( null, $t_169 ) );
-							} catch ( \Throwable $_55 ) {
-								$t_170 = Rt::caught( $_55 );
+							} catch ( \Throwable $_54 ) {
+								$t_170 = Rt::caught( $_54 );
 								self::I_2( null, Rt::get( $l_8, '_readableStreamController' ), $t_170 );
 								self::I_2( null, Rt::get( $f_3, '_readableStreamController' ), $t_170 );
-								Rt::call( $p_3, null, self::Z( null, $e_231, $t_170 ) );
+								( $p_3 instanceof Func ? $p_3->call : Rt::callee( $p_3 ) )( null, self::Z( null, $e_231, $t_170 ) );
 								return null;
 							}
 						}
@@ -4507,14 +4497,14 @@ final class Module_4ca4d8fcdbf11637 {
 						}
 						( $n_86 = ! Rt::truthy( 1 ) );
 						if ( Rt::truthy( $r_43 ) ) {
-							Rt::call( $y_3, null );
+							( $y_3 instanceof Func ? $y_3->call : Rt::callee( $y_3 ) )( null );
 						} else {
 							if ( Rt::truthy( $i_24 ) ) {
-								Rt::call( $b_3, null );
+								( $b_3 instanceof Func ? $b_3->call : Rt::callee( $b_3 ) )( null );
 							}
 						}
-					}, '', 0, is_arrow: true ) );
-				}, '_chunkSteps', 1, is_arrow: true ),
+					}, '', 0, true ) );
+				}, '_chunkSteps', 1, true ),
 				'_closeSteps' => new Func( static function ( $_ = null ) use ( &$n_86, &$a_19, &$l_8, &$o_17, &$f_3, &$p_3 ) {
 					( $n_86 = ! Rt::truthy( 1 ) );
 					if ( ! ( Rt::truthy( $a_19 ) ) ) {
@@ -4530,25 +4520,25 @@ final class Module_4ca4d8fcdbf11637 {
 						self::Bt_2( null, Rt::get( $f_3, '_readableStreamController' ), 0 );
 					}
 					if ( ! ( ( Rt::truthy( $a_19 ) && Rt::truthy( $o_17 ) ) ) ) {
-						Rt::call( $p_3, null, null );
+						( $p_3 instanceof Func ? $p_3->call : Rt::callee( $p_3 ) )( null, null );
 					}
-				}, '_closeSteps', 0, is_arrow: true ),
+				}, '_closeSteps', 0, true ),
 				'_errorSteps' => new Func( static function ( $_ = null ) use ( &$n_86 ) {
 					( $n_86 = ! Rt::truthy( 1 ) );
-				}, '_errorSteps', 0, is_arrow: true ),
+				}, '_errorSteps', 0, true ),
 			) ) );
 		}, 'g', 0 );
 		$__4 = new Func( static function ( $_this = null, $s_14 = null, $c_10 = null ) use ( &$t_168, $e_231, $h_3, &$f_3, &$l_8, &$r_43, &$i_24, &$o_17, &$a_19, &$p_3, &$n_86, &$y_3, &$b_3 ) {
-			if ( Rt::truthy( self::D_2( null, $t_168 ) ) ) {
+			if ( ( self::D_2( null, $t_168 ) ) ) {
 				self::S( null, $t_168 );
 				( $t_168 = self::Yt_2( null, $e_231 ) );
-				Rt::call( $h_3, null, $t_168 );
+				( $h_3 instanceof Func ? $h_3->call : Rt::callee( $h_3 ) )( null, $t_168 );
 			}
 			$u_4 = ( Rt::truthy( $c_10 ) ? $f_3 : $l_8 );
 			$d_3 = ( Rt::truthy( $c_10 ) ? $l_8 : $f_3 );
 			self::nn( null, $t_168, $s_14, 1, new Obj( array(
 				'_chunkSteps' => new Func( static function ( $_ = null, $t_171 = null ) use ( &$r_43, &$i_24, $c_10, &$o_17, &$a_19, $u_4, $d_3, &$p_3, $e_231, &$n_86, &$y_3, &$b_3 ) {
-					Rt::call( self::$v, null, new Func( static function ( $_ = null ) use ( &$r_43, &$i_24, $c_10, &$o_17, &$a_19, $u_4, $t_171, $d_3, &$p_3, $e_231, &$n_86, &$y_3, &$b_3 ) {
+					( self::$v instanceof Func ? self::$v->call : Rt::callee( self::$v ) )( null, new Func( static function ( $_ = null ) use ( &$r_43, &$i_24, $c_10, &$o_17, &$a_19, $u_4, $t_171, $d_3, &$p_3, $e_231, &$n_86, &$y_3, &$b_3 ) {
 						( $r_43 = ! Rt::truthy( 1 ) );
 						( $i_24 = ! Rt::truthy( 1 ) );
 						$s_15 = ( Rt::truthy( $c_10 ) ? $o_17 : $a_19 );
@@ -4560,11 +4550,11 @@ final class Module_4ca4d8fcdbf11637 {
 							$n_87 = null;
 							try {
 								( $n_87 = self::ct( null, $t_171 ) );
-							} catch ( \Throwable $_56 ) {
-								$t_172 = Rt::caught( $_56 );
+							} catch ( \Throwable $_55 ) {
+								$t_172 = Rt::caught( $_55 );
 								self::I_2( null, Rt::get( $u_4, '_readableStreamController' ), $t_172 );
 								self::I_2( null, Rt::get( $d_3, '_readableStreamController' ), $t_172 );
-								Rt::call( $p_3, null, self::Z( null, $e_231, $t_172 ) );
+								( $p_3 instanceof Func ? $p_3->call : Rt::callee( $p_3 ) )( null, self::Z( null, $e_231, $t_172 ) );
 								return null;
 							}
 							if ( ! ( Rt::truthy( $s_15 ) ) ) {
@@ -4574,14 +4564,14 @@ final class Module_4ca4d8fcdbf11637 {
 						}
 						( $n_86 = ! Rt::truthy( 1 ) );
 						if ( Rt::truthy( $r_43 ) ) {
-							Rt::call( $y_3, null );
+							( $y_3 instanceof Func ? $y_3->call : Rt::callee( $y_3 ) )( null );
 						} else {
 							if ( Rt::truthy( $i_24 ) ) {
-								Rt::call( $b_3, null );
+								( $b_3 instanceof Func ? $b_3->call : Rt::callee( $b_3 ) )( null );
 							}
 						}
-					}, '', 0, is_arrow: true ) );
-				}, '_chunkSteps', 1, is_arrow: true ),
+					}, '', 0, true ) );
+				}, '_chunkSteps', 1, true ),
 				'_closeSteps' => new Func( static function ( $_ = null, $e_233 = null ) use ( &$n_86, $c_10, &$o_17, &$a_19, $u_4, $d_3, &$p_3 ) {
 					( $n_86 = ! Rt::truthy( 1 ) );
 					$t_173 = ( Rt::truthy( $c_10 ) ? $o_17 : $a_19 );
@@ -4601,12 +4591,12 @@ final class Module_4ca4d8fcdbf11637 {
 						}
 					}
 					if ( ! ( ( Rt::truthy( $t_173 ) && Rt::truthy( $r_44 ) ) ) ) {
-						Rt::call( $p_3, null, null );
+						( $p_3 instanceof Func ? $p_3->call : Rt::callee( $p_3 ) )( null, null );
 					}
-				}, '_closeSteps', 1, is_arrow: true ),
+				}, '_closeSteps', 1, true ),
 				'_errorSteps' => new Func( static function ( $_ = null ) use ( &$n_86 ) {
 					( $n_86 = ! Rt::truthy( 1 ) );
-				}, '_errorSteps', 0, is_arrow: true ),
+				}, '_errorSteps', 0, true ),
 			) ) );
 		}, '_', 2 );
 		$y_3 = new Func( static function ( $_this = null ) use ( &$n_86, &$r_43, &$l_8, $g_3, $__4 ) {
@@ -4615,7 +4605,7 @@ final class Module_4ca4d8fcdbf11637 {
 			}
 			( $n_86 = ! Rt::truthy( 0 ) );
 			$e_234 = self::Rt_2( null, Rt::get( $l_8, '_readableStreamController' ) );
-			return [ ( ( ( ( $e_234 ) === ( Nil::Null ) ) ) ? Rt::call( $g_3, null ) : Rt::call( $__4, null, Rt::get( $e_234, '_view' ), ! Rt::truthy( 1 ) ) ), self::d( null, null ) ][1];
+			return [ ( ( ( ( $e_234 ) === ( Nil::Null ) ) ) ? ( $g_3 instanceof Func ? $g_3->call : Rt::callee( $g_3 ) )( null ) : ( $__4 instanceof Func ? $__4->call : Rt::callee( $__4 ) )( null, Rt::get( $e_234, '_view' ), ! Rt::truthy( 1 ) ) ), self::d( null, null ) ][1];
 		}, 'y', 0 );
 		$b_3 = new Func( static function ( $_this = null ) use ( &$n_86, &$i_24, &$f_3, $g_3, $__4 ) {
 			if ( Rt::truthy( $n_86 ) ) {
@@ -4623,19 +4613,19 @@ final class Module_4ca4d8fcdbf11637 {
 			}
 			( $n_86 = ! Rt::truthy( 0 ) );
 			$e_235 = self::Rt_2( null, Rt::get( $f_3, '_readableStreamController' ) );
-			return [ ( ( ( ( $e_235 ) === ( Nil::Null ) ) ) ? Rt::call( $g_3, null ) : Rt::call( $__4, null, Rt::get( $e_235, '_view' ), ! Rt::truthy( 0 ) ) ), self::d( null, null ) ][1];
+			return [ ( ( ( ( $e_235 ) === ( Nil::Null ) ) ) ? ( $g_3 instanceof Func ? $g_3->call : Rt::callee( $g_3 ) )( null ) : ( $__4 instanceof Func ? $__4->call : Rt::callee( $__4 ) )( null, Rt::get( $e_235, '_view' ), ! Rt::truthy( 0 ) ) ), self::d( null, null ) ][1];
 		}, 'b', 0 );
 		$te_3 = new Func( static function ( $_this = null, $t_174 = null ) use ( &$a_19, &$s_16, &$o_17, $e_231, &$c_11, &$p_3, &$m_3 ) {
 			if ( Rt::truthy( [ ( $a_19 = ! Rt::truthy( 0 ) ), ( $s_16 = $t_174 ), $o_17 ][2] ) ) {
 				$t_175 = self::Z( null, $e_231, self::Ue_2( null, new Arr( array( $s_16, $c_11 ) ) ) );
-				Rt::call( $p_3, null, $t_175 );
+				( $p_3 instanceof Func ? $p_3->call : Rt::callee( $p_3 ) )( null, $t_175 );
 			}
 			return $m_3;
 		}, 'te', 1 );
 		$x_3 = new Func( static function ( $_this = null, $t_176 = null ) use ( &$o_17, &$c_11, &$a_19, $e_231, &$s_16, &$p_3, &$m_3 ) {
 			if ( Rt::truthy( [ ( $o_17 = ! Rt::truthy( 0 ) ), ( $c_11 = $t_176 ), $a_19 ][2] ) ) {
 				$t_177 = self::Z( null, $e_231, self::Ue_2( null, new Arr( array( $s_16, $c_11 ) ) ) );
-				Rt::call( $p_3, null, $t_177 );
+				( $p_3 instanceof Func ? $p_3->call : Rt::callee( $p_3 ) )( null, $t_177 );
 			}
 			return $m_3;
 		}, 'x', 1 );
@@ -4654,16 +4644,16 @@ final class Module_4ca4d8fcdbf11637 {
 		$p_3 = null;
 		$m_3 = self::u( null, new Func( static function ( $_ = null, $e_236 = null ) use ( &$p_3 ) {
 			( $p_3 = $e_236 );
-		}, '', 1, is_arrow: true ) );
-		return [ ( $l_8 = self::ci( null, $ne_2, $y_3, $te_3 ) ), ( $f_3 = self::ci( null, $ne_2, $b_3, $x_3 ) ), Rt::call( $h_3, null, $t_168 ), new Arr( array( $l_8, $f_3 ) ) ][3];
+		}, '', 1, true ) );
+		return [ ( $l_8 = self::ci( null, $ne_2, $y_3, $te_3 ) ), ( $f_3 = self::ci( null, $ne_2, $b_3, $x_3 ) ), ( $h_3 instanceof Func ? $h_3->call : Rt::callee( $h_3 ) )( null, $t_168 ), new Arr( array( $l_8, $f_3 ) ) ][3];
 	}
 
 	public static function Jr( $_this = null, $e_237 = null ) {
-		return ( ( Rt::truthy( $_57 = self::n( null, $e_237 ) ) ) ? ! ( ( Rt::get( $e_237, 'getReader' ) ) === ( null ) ) : $_57 );
+		return ( self::n( null, $e_237 ) && ! ( ( Rt::get( $e_237, 'getReader' ) ) === ( null ) ) );
 	}
 
 	public static function Yr_2( $_this = null, $e_238 = null ) {
-		return ( Rt::truthy( self::Jr( null, $e_238 ) ) ? self::Zr_2( null, Rt::invoke( $e_238, 'getReader' ) ) : self::Xr_2( null, $e_238 ) );
+		return ( ( self::Jr( null, $e_238 ) ) ? self::Zr_2( null, Rt::methodOf( $e_238, 'getReader' )( $e_238 ) ) : self::Xr_2( null, $e_238 ) );
 	}
 
 	public static function Xr_2( $_this = null, $t_178 = null ) {
@@ -4671,8 +4661,8 @@ final class Module_4ca4d8fcdbf11637 {
 			$e_239 = null;
 			try {
 				( $e_239 = self::S_e( null, $i_25 ) );
-			} catch ( \Throwable $_58 ) {
-				$e_240 = Rt::caught( $_58 );
+			} catch ( \Throwable $_56 ) {
+				$e_240 = Rt::caught( $_56 );
 				return self::f( null, $e_240 );
 			}
 			return self::g( null, self::d( null, $e_239 ), $o_18 );
@@ -4682,21 +4672,21 @@ final class Module_4ca4d8fcdbf11637 {
 			$r_45 = null;
 			try {
 				( $r_45 = self::Ke_2( null, $t_179, 'return' ) );
-			} catch ( \Throwable $_59 ) {
-				$e_242 = Rt::caught( $_59 );
+			} catch ( \Throwable $_57 ) {
+				$e_242 = Rt::caught( $_57 );
 				return self::f( null, $e_242 );
 			}
 			return ( ( ( ( $r_45 ) === ( null ) ) ) ? self::d( null, null ) : self::g( null, self::b( null, $r_45, $t_179, new Arr( array( $e_241 ) ) ), new Func( static function ( $_ = null, $e_243 = null ) {
-				if ( ! Rt::truthy( self::n( null, $e_243 ) ) ) {
+				if ( ! ( self::n( null, $e_243 ) ) ) {
 					throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'The promise returned by the iterator.return() method must fulfill with an object' ) );
 				}
-			}, '', 1, is_arrow: true ) ) );
+			}, '', 1, true ) ) );
 		}, 'c', 1 );
 		$r_46 = null;
 		$i_25 = self::Qe_2( null, $t_178, 'async' );
 		$a_20 = self::$e;
 		$o_18 = new Func( static function ( $_ = null, $e_244 = null ) use ( &$r_46 ) {
-			if ( ! Rt::truthy( self::n( null, $e_244 ) ) ) {
+			if ( ! ( self::n( null, $e_244 ) ) ) {
 				throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'The promise returned by the iterator.next() method must fulfill with an object' ) );
 			}
 			if ( Rt::truthy( Rt::get( $e_244, 'done' ) ) ) {
@@ -4705,7 +4695,7 @@ final class Module_4ca4d8fcdbf11637 {
 				$t_180 = Rt::get( $e_244, 'value' );
 				self::K( null, Rt::get( $r_46, '_readableStreamController' ), $t_180 );
 			}
-		}, 'o', 1, is_arrow: true );
+		}, 'o', 1, true );
 		return [ ( $r_46 = self::si( null, $a_20, $s_17, $c_12, 0 ) ), $r_46 ][1];
 	}
 
@@ -4713,25 +4703,25 @@ final class Module_4ca4d8fcdbf11637 {
 		$o_19 = new Func( static function ( $_this = null ) use ( $t_181, &$a_21 ) {
 			$e_245 = null;
 			try {
-				( $e_245 = Rt::invoke( $t_181, 'read' ) );
-			} catch ( \Throwable $_60 ) {
-				$e_246 = Rt::caught( $_60 );
+				( $e_245 = Rt::methodOf( $t_181, 'read' )( $t_181 ) );
+			} catch ( \Throwable $_58 ) {
+				$e_246 = Rt::caught( $_58 );
 				return self::f( null, $e_246 );
 			}
 			return self::g( null, $e_245, $a_21 );
 		}, 'o', 0 );
 		$s_18 = new Func( static function ( $_this = null, $e_247 = null ) use ( $t_181 ) {
 			try {
-				return self::d( null, Rt::invoke( $t_181, 'cancel', $e_247 ) );
-			} catch ( \Throwable $_61 ) {
-				$e_248 = Rt::caught( $_61 );
+				return self::d( null, Rt::methodOf( $t_181, 'cancel' )( $t_181, $e_247 ) );
+			} catch ( \Throwable $_59 ) {
+				$e_248 = Rt::caught( $_59 );
 				return self::f( null, $e_248 );
 			}
 		}, 's', 1 );
 		$r_47 = null;
 		$i_26 = self::$e;
 		$a_21 = new Func( static function ( $_ = null, $e_249 = null ) use ( &$r_47 ) {
-			if ( ! Rt::truthy( self::n( null, $e_249 ) ) ) {
+			if ( ! ( self::n( null, $e_249 ) ) ) {
 				throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'The promise returned by the reader.read() method must fulfill with an object' ) );
 			}
 			if ( Rt::truthy( Rt::get( $e_249, 'done' ) ) ) {
@@ -4740,18 +4730,18 @@ final class Module_4ca4d8fcdbf11637 {
 				$t_182 = Rt::get( $e_249, 'value' );
 				self::K( null, Rt::get( $r_47, '_readableStreamController' ), $t_182 );
 			}
-		}, 'a', 1, is_arrow: true );
+		}, 'a', 1, true );
 		return [ ( $r_47 = self::si( null, $i_26, $o_19, $s_18, 0 ) ), $r_47 ][1];
 	}
 
 	public static function Qr_2( $_this = null, $e_250 = null, $t_183 = null ) {
 		self::C( null, $e_250, $t_183 );
 		$n_88 = $e_250;
-		$r_48 = ( null === ( $_62 = Rt::nn( $n_88 ) ) ? null : Rt::get( $_62, 'autoAllocateChunkSize' ) );
-		$i_27 = ( null === ( $_63 = Rt::nn( $n_88 ) ) ? null : Rt::get( $_63, 'cancel' ) );
-		$a_22 = ( null === ( $_64 = Rt::nn( $n_88 ) ) ? null : Rt::get( $_64, 'pull' ) );
-		$o_20 = ( null === ( $_65 = Rt::nn( $n_88 ) ) ? null : Rt::get( $_65, 'start' ) );
-		$s_19 = ( null === ( $_66 = Rt::nn( $n_88 ) ) ? null : Rt::get( $_66, 'type' ) );
+		$r_48 = ( null === ( $_60 = Rt::nn( $n_88 ) ) ? null : Rt::get( $_60, 'autoAllocateChunkSize' ) );
+		$i_27 = ( null === ( $_61 = Rt::nn( $n_88 ) ) ? null : Rt::get( $_61, 'cancel' ) );
+		$a_22 = ( null === ( $_62 = Rt::nn( $n_88 ) ) ? null : Rt::get( $_62, 'pull' ) );
+		$o_20 = ( null === ( $_63 = Rt::nn( $n_88 ) ) ? null : Rt::get( $_63, 'start' ) );
+		$s_19 = ( null === ( $_64 = Rt::nn( $n_88 ) ) ? null : Rt::get( $_64, 'type' ) );
 		return new Obj( array(
 			'autoAllocateChunkSize' => ( ( ( ( $r_48 ) === ( null ) ) ) ? null : self::De_2( null, $r_48, ( Rt::str( $t_183 ) . ' has member \'autoAllocateChunkSize\' that' ) ) ),
 			'cancel' => ( ( ( ( $i_27 ) === ( null ) ) ) ? null : self::S_r( null, $i_27, $n_88, ( Rt::str( $t_183 ) . ' has member \'cancel\' that' ) ) ),
@@ -4764,19 +4754,19 @@ final class Module_4ca4d8fcdbf11637 {
 	public static function S_r( $_this = null, $e_251 = null, $t_184 = null, $n_89 = null ) {
 		return [ self::w( null, $e_251, $n_89 ), new Func( static function ( $_ = null, $n_90 = null ) use ( $e_251, $t_184 ) {
 			return self::b( null, $e_251, $t_184, new Arr( array( $n_90 ) ) );
-		}, '', 1, is_arrow: true ) ][1];
+		}, '', 1, true ) ][1];
 	}
 
 	public static function ei( $_this = null, $e_252 = null, $t_185 = null, $n_91 = null ) {
 		return [ self::w( null, $e_252, $n_91 ), new Func( static function ( $_ = null, $n_92 = null ) use ( $e_252, $t_185 ) {
 			return self::b( null, $e_252, $t_185, new Arr( array( $n_92 ) ) );
-		}, '', 1, is_arrow: true ) ][1];
+		}, '', 1, true ) ][1];
 	}
 
 	public static function ti( $_this = null, $e_253 = null, $t_186 = null, $n_93 = null ) {
 		return [ self::w( null, $e_253, $n_93 ), new Func( static function ( $_ = null, $n_94 = null ) use ( $e_253, $t_186 ) {
 			return self::y( null, $e_253, $t_186, new Arr( array( $n_94 ) ) );
-		}, '', 1, is_arrow: true ) ][1];
+		}, '', 1, true ) ][1];
 	}
 
 	public static function ni( $_this = null, $e_254 = null, $t_187 = null ) {
@@ -4794,11 +4784,11 @@ final class Module_4ca4d8fcdbf11637 {
 
 	public static function ii( $_this = null, $e_256 = null, $t_189 = null ) {
 		self::C( null, $e_256, $t_189 );
-		$n_95 = ( null === ( $_67 = Rt::nn( $e_256 ) ) ? null : Rt::get( $_67, 'preventAbort' ) );
-		$r_49 = ( null === ( $_68 = Rt::nn( $e_256 ) ) ? null : Rt::get( $_68, 'preventCancel' ) );
-		$i_28 = ( null === ( $_69 = Rt::nn( $e_256 ) ) ? null : Rt::get( $_69, 'preventClose' ) );
-		$a_23 = ( null === ( $_70 = Rt::nn( $e_256 ) ) ? null : Rt::get( $_70, 'signal' ) );
-		return [ ( ( $_71 = ! ( ( $a_23 ) === ( null ) ) ) ? self::ai( null, $a_23, ( Rt::str( $t_189 ) . ' has member \'signal\' that' ) ) : $_71 ), new Obj( array(
+		$n_95 = ( null === ( $_65 = Rt::nn( $e_256 ) ) ? null : Rt::get( $_65, 'preventAbort' ) );
+		$r_49 = ( null === ( $_66 = Rt::nn( $e_256 ) ) ? null : Rt::get( $_66, 'preventCancel' ) );
+		$i_28 = ( null === ( $_67 = Rt::nn( $e_256 ) ) ? null : Rt::get( $_67, 'preventClose' ) );
+		$a_23 = ( null === ( $_68 = Rt::nn( $e_256 ) ) ? null : Rt::get( $_68, 'signal' ) );
+		return [ ( ( $_69 = ! ( ( $a_23 ) === ( null ) ) ) ? self::ai( null, $a_23, ( Rt::str( $t_189 ) . ' has member \'signal\' that' ) ) : $_69 ), new Obj( array(
 			'preventAbort' => ! ! Rt::truthy( $n_95 ),
 			'preventCancel' => ! ! Rt::truthy( $r_49 ),
 			'preventClose' => ! ! Rt::truthy( $i_28 ),
@@ -4814,10 +4804,10 @@ final class Module_4ca4d8fcdbf11637 {
 
 	public static function oi( $_this = null, $e_258 = null, $t_191 = null ) {
 		self::C( null, $e_258, $t_191 );
-		$n_96 = ( null === ( $_72 = Rt::nn( $e_258 ) ) ? null : Rt::get( $_72, 'readable' ) );
+		$n_96 = ( null === ( $_70 = Rt::nn( $e_258 ) ) ? null : Rt::get( $_70, 'readable' ) );
 		self::Ce_2( null, $n_96, 'readable', 'ReadableWritablePair' );
 		self::Oe( null, $n_96, ( Rt::str( $t_191 ) . ' has member \'readable\' that' ) );
-		$r_50 = ( null === ( $_73 = Rt::nn( $e_258 ) ) ? null : Rt::get( $_73, 'writable' ) );
+		$r_50 = ( null === ( $_71 = Rt::nn( $e_258 ) ) ? null : Rt::get( $_71, 'writable' ) );
 		return [ self::Ce_2( null, $r_50, 'writable', 'ReadableWritablePair' ), self::_n( null, $r_50, ( Rt::str( $t_191 ) . ' has member \'writable\' that' ) ), new Obj( array( 'readable' => $n_96, 'writable' => $r_50 ) ) ][2];
 	}
 
@@ -4841,7 +4831,7 @@ final class Module_4ca4d8fcdbf11637 {
 	}
 
 	public static function Y_2( $_this = null, $e_262 = null ) {
-		return ( ( ! Rt::truthy( self::n( null, $e_262 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_262, '_readableStreamController' ) ) ) ? ! Rt::truthy( 1 ) : Rt::instanceof( $e_262, self::$ReadableStream ) );
+		return ( ( ! ( self::n( null, $e_262 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_262, '_readableStreamController' ) ) ) ? ! Rt::truthy( 1 ) : Rt::instanceof( $e_262, self::$ReadableStream ) );
 	}
 
 	public static function X( $_this = null, $e_263 = null ) {
@@ -4857,12 +4847,12 @@ final class Module_4ca4d8fcdbf11637 {
 		}
 		self::ui( null, $t_194 );
 		$r_53 = Rt::get( $t_194, '_reader' );
-		if ( ( ( ! ( ( $r_53 ) === ( null ) ) ) && Rt::truthy( self::R( null, $r_53 ) ) ) ) {
+		if ( ( ( ! ( ( $r_53 ) === ( null ) ) ) && ( self::R( null, $r_53 ) ) ) ) {
 			$e_264 = Rt::get( $r_53, '_readIntoRequests' );
 			Rt::set( $r_53, '_readIntoRequests', Rt::construct( self::$x ) );
-			Rt::invoke( $e_264, 'forEach', new Func( static function ( $_ = null, $e_265 = null ) {
-				Rt::invoke( $e_265, '_closeSteps', null );
-			}, '', 1, is_arrow: true ) );
+			Rt::methodOf( $e_264, 'forEach' )( $e_264, new Func( static function ( $_ = null, $e_265 = null ) {
+				Rt::methodOf( $e_265, '_closeSteps' )( $e_265, null );
+			}, '', 1, true ) );
 		}
 		return self::g( null, Rt::invoke( Rt::get( $t_194, '_readableStreamController' ), self::$ie, $n_99 ), self::$e );
 	}
@@ -4870,12 +4860,12 @@ final class Module_4ca4d8fcdbf11637 {
 	public static function ui( $_this = null, $e_266 = null ) {
 		Rt::set( $e_266, '_state', 'closed' );
 		$t_195 = Rt::get( $e_266, '_reader' );
-		if ( ( ( ! ( ( $t_195 ) === ( null ) ) ) && Rt::truthy( [ self::_e( null, $t_195 ), self::de( null, $t_195 ), self::D_2( null, $t_195 ) ][2] ) ) ) {
+		if ( ( ( ! ( ( $t_195 ) === ( null ) ) ) && ( [ self::_e( null, $t_195 ), self::de( null, $t_195 ), self::D_2( null, $t_195 ) ][2] ) ) ) {
 			$e_267 = Rt::get( $t_195, '_readRequests' );
 			Rt::set( $t_195, '_readRequests', Rt::construct( self::$x ) );
-			Rt::invoke( $e_267, 'forEach', new Func( static function ( $_ = null, $e_268 = null ) {
-				Rt::invoke( $e_268, '_closeSteps' );
-			}, '', 1, is_arrow: true ) );
+			Rt::methodOf( $e_267, 'forEach' )( $e_267, new Func( static function ( $_ = null, $e_268 = null ) {
+				Rt::methodOf( $e_268, '_closeSteps' )( $e_268 );
+			}, '', 1, true ) );
 		}
 	}
 
@@ -4886,7 +4876,7 @@ final class Module_4ca4d8fcdbf11637 {
 		if ( ( ! ( ( $n_100 ) === ( null ) ) ) ) {
 			self::he( null, $n_100, $t_196 );
 			self::de( null, $n_100 );
-			if ( Rt::truthy( self::D_2( null, $n_100 ) ) ) {
+			if ( ( self::D_2( null, $n_100 ) ) ) {
 				self::Le_2( null, $n_100, $t_196 );
 			} else {
 				self::on( null, $n_100, $t_196 );
@@ -4900,7 +4890,7 @@ final class Module_4ca4d8fcdbf11637 {
 
 	public static function fi( $_this = null, $e_271 = null, $t_197 = null ) {
 		self::C( null, $e_271, $t_197 );
-		$n_101 = ( null === ( $_74 = Rt::nn( $e_271 ) ) ? null : Rt::get( $_74, 'highWaterMark' ) );
+		$n_101 = ( null === ( $_72 = Rt::nn( $e_271 ) ) ? null : Rt::get( $_72, 'highWaterMark' ) );
 		return [ self::Ce_2( null, $n_101, 'highWaterMark', 'QueuingStrategyInit' ), new Obj( array( 'highWaterMark' => self::we( null, $n_101 ) ) ) ][1];
 	}
 
@@ -4909,7 +4899,7 @@ final class Module_4ca4d8fcdbf11637 {
 	}
 
 	public static function hi( $_this = null, $e_273 = null ) {
-		return ( ( ! Rt::truthy( self::n( null, $e_273 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_273, '_byteLengthQueuingStrategyHighWaterMark' ) ) ) ? ! Rt::truthy( 1 ) : Rt::instanceof( $e_273, self::$ByteLengthQueuingStrategy ) );
+		return ( ( ! ( self::n( null, $e_273 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_273, '_byteLengthQueuingStrategyHighWaterMark' ) ) ) ? ! Rt::truthy( 1 ) : Rt::instanceof( $e_273, self::$ByteLengthQueuingStrategy ) );
 	}
 
 	public static function _i( $_this = null, $e_274 = null ) {
@@ -4917,17 +4907,17 @@ final class Module_4ca4d8fcdbf11637 {
 	}
 
 	public static function vi( $_this = null, $e_275 = null ) {
-		return ( ( ! Rt::truthy( self::n( null, $e_275 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_275, '_countQueuingStrategyHighWaterMark' ) ) ) ? ! Rt::truthy( 1 ) : Rt::instanceof( $e_275, self::$CountQueuingStrategy ) );
+		return ( ( ! ( self::n( null, $e_275 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_275, '_countQueuingStrategyHighWaterMark' ) ) ) ? ! Rt::truthy( 1 ) : Rt::instanceof( $e_275, self::$CountQueuingStrategy ) );
 	}
 
 	public static function yi( $_this = null, $e_276 = null, $t_198 = null ) {
 		self::C( null, $e_276, $t_198 );
-		$n_102 = ( null === ( $_75 = Rt::nn( $e_276 ) ) ? null : Rt::get( $_75, 'cancel' ) );
-		$r_54 = ( null === ( $_76 = Rt::nn( $e_276 ) ) ? null : Rt::get( $_76, 'flush' ) );
-		$i_30 = ( null === ( $_77 = Rt::nn( $e_276 ) ) ? null : Rt::get( $_77, 'readableType' ) );
-		$a_25 = ( null === ( $_78 = Rt::nn( $e_276 ) ) ? null : Rt::get( $_78, 'start' ) );
-		$o_21 = ( null === ( $_79 = Rt::nn( $e_276 ) ) ? null : Rt::get( $_79, 'transform' ) );
-		$s_20 = ( null === ( $_80 = Rt::nn( $e_276 ) ) ? null : Rt::get( $_80, 'writableType' ) );
+		$n_102 = ( null === ( $_73 = Rt::nn( $e_276 ) ) ? null : Rt::get( $_73, 'cancel' ) );
+		$r_54 = ( null === ( $_74 = Rt::nn( $e_276 ) ) ? null : Rt::get( $_74, 'flush' ) );
+		$i_30 = ( null === ( $_75 = Rt::nn( $e_276 ) ) ? null : Rt::get( $_75, 'readableType' ) );
+		$a_25 = ( null === ( $_76 = Rt::nn( $e_276 ) ) ? null : Rt::get( $_76, 'start' ) );
+		$o_21 = ( null === ( $_77 = Rt::nn( $e_276 ) ) ? null : Rt::get( $_77, 'transform' ) );
+		$s_20 = ( null === ( $_78 = Rt::nn( $e_276 ) ) ? null : Rt::get( $_78, 'writableType' ) );
 		return new Obj( array(
 			'cancel' => ( ( ( ( $n_102 ) === ( null ) ) ) ? null : self::Ci_2( null, $n_102, $e_276, ( Rt::str( $t_198 ) . ' has member \'cancel\' that' ) ) ),
 			'flush' => ( ( ( ( $r_54 ) === ( null ) ) ) ? null : self::bi( null, $r_54, $e_276, ( Rt::str( $t_198 ) . ' has member \'flush\' that' ) ) ),
@@ -4941,25 +4931,25 @@ final class Module_4ca4d8fcdbf11637 {
 	public static function bi( $_this = null, $e_277 = null, $t_199 = null, $n_103 = null ) {
 		return [ self::w( null, $e_277, $n_103 ), new Func( static function ( $_ = null, $n_104 = null ) use ( $e_277, $t_199 ) {
 			return self::b( null, $e_277, $t_199, new Arr( array( $n_104 ) ) );
-		}, '', 1, is_arrow: true ) ][1];
+		}, '', 1, true ) ][1];
 	}
 
 	public static function xi( $_this = null, $e_278 = null, $t_200 = null, $n_105 = null ) {
 		return [ self::w( null, $e_278, $n_105 ), new Func( static function ( $_ = null, $n_106 = null ) use ( $e_278, $t_200 ) {
 			return self::y( null, $e_278, $t_200, new Arr( array( $n_106 ) ) );
-		}, '', 1, is_arrow: true ) ][1];
+		}, '', 1, true ) ][1];
 	}
 
 	public static function Si_2( $_this = null, $e_279 = null, $t_201 = null, $n_107 = null ) {
 		return [ self::w( null, $e_279, $n_107 ), new Func( static function ( $_ = null, $n_108 = null, $r_55 = null ) use ( $e_279, $t_201 ) {
 			return self::b( null, $e_279, $t_201, new Arr( array( $n_108, $r_55 ) ) );
-		}, '', 2, is_arrow: true ) ][1];
+		}, '', 2, true ) ][1];
 	}
 
 	public static function Ci_2( $_this = null, $e_280 = null, $t_202 = null, $n_109 = null ) {
 		return [ self::w( null, $e_280, $n_109 ), new Func( static function ( $_ = null, $n_110 = null ) use ( $e_280, $t_202 ) {
 			return self::b( null, $e_280, $t_202, new Arr( array( $n_110 ) ) );
-		}, '', 1, is_arrow: true ) ][1];
+		}, '', 1, true ) ][1];
 	}
 
 	public static function wi( $_this = null, $e_281 = null, $t_203 = null, $n_111 = null, $r_56 = null, $i_31 = null, $a_26 = null ) {
@@ -4991,7 +4981,7 @@ final class Module_4ca4d8fcdbf11637 {
 	}
 
 	public static function Ti_2( $_this = null, $e_282 = null ) {
-		return ( ( ! Rt::truthy( self::n( null, $e_282 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_282, '_transformStreamController' ) ) ) ? ! Rt::truthy( 1 ) : Rt::instanceof( $e_282, self::$TransformStream ) );
+		return ( ( ! ( self::n( null, $e_282 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_282, '_transformStreamController' ) ) ) ? ! Rt::truthy( 1 ) : Rt::instanceof( $e_282, self::$TransformStream ) );
 	}
 
 	public static function Ei_2( $_this = null, $e_283 = null, $t_207 = null ) {
@@ -5013,16 +5003,16 @@ final class Module_4ca4d8fcdbf11637 {
 
 	public static function ki( $_this = null, $e_286 = null, $t_209 = null ) {
 		if ( ( ! ( ( Rt::get( $e_286, '_backpressureChangePromise' ) ) === ( null ) ) ) ) {
-			Rt::invoke( $e_286, '_backpressureChangePromise_resolve' );
+			Rt::methodOf( $e_286, '_backpressureChangePromise_resolve' )( $e_286 );
 		}
 		Rt::set( $e_286, '_backpressureChangePromise', self::u( null, new Func( static function ( $_ = null, $t_210 = null ) use ( $e_286 ) {
 			Rt::set( $e_286, '_backpressureChangePromise_resolve', $t_210 );
-		}, '', 1, is_arrow: true ) ) );
+		}, '', 1, true ) ) );
 		Rt::set( $e_286, '_backpressure', $t_209 );
 	}
 
 	public static function Ai_2( $_this = null, $e_287 = null ) {
-		return ( ( ! Rt::truthy( self::n( null, $e_287 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_287, '_controlledTransformStream' ) ) ) ? ! Rt::truthy( 1 ) : Rt::instanceof( $e_287, self::$TransformStreamDefaultController ) );
+		return ( ( ! ( self::n( null, $e_287 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_287, '_controlledTransformStream' ) ) ) ? ! Rt::truthy( 1 ) : Rt::instanceof( $e_287, self::$TransformStreamDefaultController ) );
 	}
 
 	public static function ji( $_this = null, $e_288 = null, $t_211 = null, $n_112 = null, $r_57 = null, $i_32 = null ) {
@@ -5045,23 +5035,23 @@ final class Module_4ca4d8fcdbf11637 {
 		( $r_58 = ( ( ( ( Rt::get( $t_212, 'transform' ) ) === ( null ) ) ) ? new Func( static function ( $_ = null, $e_290 = null ) use ( $n_113 ) {
 			try {
 				return [ self::Pi( null, $n_113, $e_290 ), self::d( null, null ) ][1];
-			} catch ( \Throwable $_81 ) {
-				$e_291 = Rt::caught( $_81 );
+			} catch ( \Throwable $_79 ) {
+				$e_291 = Rt::caught( $_79 );
 				return self::f( null, $e_291 );
 			}
-		}, '', 1, is_arrow: true ) : new Func( static function ( $_ = null, $e_292 = null ) use ( $t_212, $n_113 ) {
-			return Rt::invoke( $t_212, 'transform', $e_292, $n_113 );
-		}, '', 1, is_arrow: true ) ) );
+		}, '', 1, true ) : new Func( static function ( $_ = null, $e_292 = null ) use ( $t_212, $n_113 ) {
+			return Rt::methodOf( $t_212, 'transform' )( $t_212, $e_292, $n_113 );
+		}, '', 1, true ) ) );
 		( $i_33 = ( ( ( ( Rt::get( $t_212, 'flush' ) ) === ( null ) ) ) ? new Func( static function ( $_ = null ) {
 			return self::d( null, null );
-		}, '', 0, is_arrow: true ) : new Func( static function ( $_ = null ) use ( $t_212, $n_113 ) {
-			return Rt::invoke( $t_212, 'flush', $n_113 );
-		}, '', 0, is_arrow: true ) ) );
+		}, '', 0, true ) : new Func( static function ( $_ = null ) use ( $t_212, $n_113 ) {
+			return Rt::methodOf( $t_212, 'flush' )( $t_212, $n_113 );
+		}, '', 0, true ) ) );
 		( $a_27 = ( ( ( ( Rt::get( $t_212, 'cancel' ) ) === ( null ) ) ) ? new Func( static function ( $_ = null ) {
 			return self::d( null, null );
-		}, '', 0, is_arrow: true ) : new Func( static function ( $_ = null, $e_293 = null ) use ( $t_212 ) {
-			return Rt::invoke( $t_212, 'cancel', $e_293 );
-		}, '', 1, is_arrow: true ) ) );
+		}, '', 0, true ) : new Func( static function ( $_ = null, $e_293 = null ) use ( $t_212 ) {
+			return Rt::methodOf( $t_212, 'cancel' )( $t_212, $e_293 );
+		}, '', 1, true ) ) );
 		self::ji( null, $e_289, $n_113, $r_58, $i_33, $a_27 );
 	}
 
@@ -5075,16 +5065,16 @@ final class Module_4ca4d8fcdbf11637 {
 	public static function Pi( $_this = null, $e_295 = null, $t_213 = null ) {
 		$n_114 = Rt::get( $e_295, '_controlledTransformStream' );
 		$r_59 = Rt::get( Rt::get( $n_114, '_readable' ), '_readableStreamController' );
-		if ( ! Rt::truthy( self::J_2( null, $r_59 ) ) ) {
+		if ( ! ( self::J_2( null, $r_59 ) ) ) {
 			throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'Readable side is not in a state that permits enqueue' ) );
 		}
 		try {
 			self::K( null, $r_59, $t_213 );
-		} catch ( \Throwable $_82 ) {
-			$e_296 = Rt::caught( $_82 );
+		} catch ( \Throwable $_80 ) {
+			$e_296 = Rt::caught( $_80 );
 			throw Rt::throwable( [ self::Di_2( null, $n_114, $e_296 ), Rt::get( Rt::get( $n_114, '_readable' ), '_storedError' ) ][1] );
 		}
-		if ( ( ! ( Rt::same( self::Vr_2( null, $r_59 ), Rt::get( $n_114, '_backpressure' ) ) ) ) ) {
+		if ( ( ! ( ( self::Vr_2( null, $r_59 ) ) === ( Rt::get( $n_114, '_backpressure' ) ) ) ) ) {
 			self::ki( null, $n_114, ! Rt::truthy( 0 ) );
 		}
 	}
@@ -5095,9 +5085,9 @@ final class Module_4ca4d8fcdbf11637 {
 
 	public static function Ii_2( $_this = null, $e_298 = null, $t_215 = null ) {
 		$n_115 = Rt::get( $e_298, '_transformRejectCallback' );
-		return [ ( ( $_83 = ( ( $n_115 ) === ( null ) ) ) ? [ ( $n_115 = new Func( static function ( $_ = null, $t_216 = null ) use ( $e_298 ) {
+		return [ ( ( $_81 = ( ( $n_115 ) === ( null ) ) ) ? [ ( $n_115 = new Func( static function ( $_ = null, $t_216 = null ) use ( $e_298 ) {
 			throw Rt::throwable( [ self::Ei_2( null, Rt::get( $e_298, '_controlledTransformStream' ), $t_216 ), $t_216 ][1] );
-		}, 'n', 1, is_arrow: true ) ), Rt::set( $e_298, '_transformRejectCallback', $n_115 ) ][1] : $_83 ), self::g( null, Rt::invoke( $e_298, '_transformAlgorithm', $t_215 ), null, $n_115 ) ][1];
+		}, 'n', 1, true ) ), Rt::set( $e_298, '_transformRejectCallback', $n_115 ) ][1] : $_81 ), self::g( null, Rt::methodOf( $e_298, '_transformAlgorithm' )( $e_298, $t_215 ), null, $n_115 ) ][1];
 	}
 
 	public static function Li_2( $_this = null, $e_299 = null ) {
@@ -5114,7 +5104,7 @@ final class Module_4ca4d8fcdbf11637 {
 				throw Rt::throwable( Rt::get( $r_60, '_storedError' ) );
 			}
 			return self::Ii_2( null, $n_116, $t_218 );
-		}, '', 0, is_arrow: true ) ) : self::Ii_2( null, $n_116, $t_218 ) );
+		}, '', 0, true ) ) : self::Ii_2( null, $n_116, $t_218 ) );
 	}
 
 	public static function zi( $_this = null, $e_301 = null, $t_219 = null ) {
@@ -5126,13 +5116,13 @@ final class Module_4ca4d8fcdbf11637 {
 		Rt::set( $n_117, '_finishPromise', self::u( null, new Func( static function ( $_ = null, $e_302 = null, $t_220 = null ) use ( $n_117 ) {
 			Rt::set( $n_117, '_finishPromise_resolve', $e_302 );
 			Rt::set( $n_117, '_finishPromise_reject', $t_220 );
-		}, '', 2, is_arrow: true ) ) );
-		$i_34 = Rt::invoke( $n_117, '_cancelAlgorithm', $t_219 );
+		}, '', 2, true ) ) );
+		$i_34 = Rt::methodOf( $n_117, '_cancelAlgorithm' )( $n_117, $t_219 );
 		return [ self::Ni_2( null, $n_117 ), self::m( null, $i_34, new Func( static function ( $_ = null ) use ( $r_61, $n_117, $t_219 ) {
 			return [ ( ( ( ( Rt::get( $r_61, '_state' ) ) === ( 'errored' ) ) ) ? self::S_( null, $n_117, Rt::get( $r_61, '_storedError' ) ) : [ self::q( null, Rt::get( $r_61, '_readableStreamController' ), $t_219 ), self::Wi_2( null, $n_117 ) ][1] ), Nil::Null ][1];
-		}, '', 0, is_arrow: true ), new Func( static function ( $_ = null, $e_303 = null ) use ( $r_61, $n_117 ) {
+		}, '', 0, true ), new Func( static function ( $_ = null, $e_303 = null ) use ( $r_61, $n_117 ) {
 			return [ self::q( null, Rt::get( $r_61, '_readableStreamController' ), $e_303 ), self::S_( null, $n_117, $e_303 ), Nil::Null ][2];
-		}, '', 1, is_arrow: true ) ), Rt::get( $n_117, '_finishPromise' ) ][2];
+		}, '', 1, true ) ), Rt::get( $n_117, '_finishPromise' ) ][2];
 	}
 
 	public static function Bi_2( $_this = null, $e_304 = null ) {
@@ -5144,13 +5134,13 @@ final class Module_4ca4d8fcdbf11637 {
 		Rt::set( $t_221, '_finishPromise', self::u( null, new Func( static function ( $_ = null, $e_305 = null, $n_119 = null ) use ( $t_221 ) {
 			Rt::set( $t_221, '_finishPromise_resolve', $e_305 );
 			Rt::set( $t_221, '_finishPromise_reject', $n_119 );
-		}, '', 2, is_arrow: true ) ) );
-		$r_62 = Rt::invoke( $t_221, '_flushAlgorithm' );
+		}, '', 2, true ) ) );
+		$r_62 = Rt::methodOf( $t_221, '_flushAlgorithm' )( $t_221 );
 		return [ self::Ni_2( null, $t_221 ), self::m( null, $r_62, new Func( static function ( $_ = null ) use ( $n_118, $t_221 ) {
 			return [ ( ( ( ( Rt::get( $n_118, '_state' ) ) === ( 'errored' ) ) ) ? self::S_( null, $t_221, Rt::get( $n_118, '_storedError' ) ) : [ self::G_2( null, Rt::get( $n_118, '_readableStreamController' ) ), self::Wi_2( null, $t_221 ) ][1] ), Nil::Null ][1];
-		}, '', 0, is_arrow: true ), new Func( static function ( $_ = null, $e_306 = null ) use ( $n_118, $t_221 ) {
+		}, '', 0, true ), new Func( static function ( $_ = null, $e_306 = null ) use ( $n_118, $t_221 ) {
 			return [ self::q( null, Rt::get( $n_118, '_readableStreamController' ), $e_306 ), self::S_( null, $t_221, $e_306 ), Nil::Null ][2];
-		}, '', 1, is_arrow: true ) ), Rt::get( $t_221, '_finishPromise' ) ][2];
+		}, '', 1, true ) ), Rt::get( $t_221, '_finishPromise' ) ][2];
 	}
 
 	public static function Vi_2( $_this = null, $e_307 = null ) {
@@ -5166,13 +5156,13 @@ final class Module_4ca4d8fcdbf11637 {
 		Rt::set( $n_120, '_finishPromise', self::u( null, new Func( static function ( $_ = null, $e_309 = null, $t_223 = null ) use ( $n_120 ) {
 			Rt::set( $n_120, '_finishPromise_resolve', $e_309 );
 			Rt::set( $n_120, '_finishPromise_reject', $t_223 );
-		}, '', 2, is_arrow: true ) ) );
-		$i_35 = Rt::invoke( $n_120, '_cancelAlgorithm', $t_222 );
+		}, '', 2, true ) ) );
+		$i_35 = Rt::methodOf( $n_120, '_cancelAlgorithm' )( $n_120, $t_222 );
 		return [ self::Ni_2( null, $n_120 ), self::m( null, $i_35, new Func( static function ( $_ = null ) use ( $r_63, $n_120, $t_222, $e_308 ) {
 			return [ ( ( ( ( Rt::get( $r_63, '_state' ) ) === ( 'errored' ) ) ) ? self::S_( null, $n_120, Rt::get( $r_63, '_storedError' ) ) : [ self::nr( null, Rt::get( $r_63, '_writableStreamController' ), $t_222 ), self::Oi_2( null, $e_308 ), self::Wi_2( null, $n_120 ) ][2] ), Nil::Null ][1];
-		}, '', 0, is_arrow: true ), new Func( static function ( $_ = null, $t_224 = null ) use ( $r_63, $e_308, $n_120 ) {
+		}, '', 0, true ), new Func( static function ( $_ = null, $t_224 = null ) use ( $r_63, $e_308, $n_120 ) {
 			return [ self::nr( null, Rt::get( $r_63, '_writableStreamController' ), $t_224 ), self::Oi_2( null, $e_308 ), self::S_( null, $n_120, $t_224 ), Nil::Null ][3];
-		}, '', 1, is_arrow: true ) ), Rt::get( $n_120, '_finishPromise' ) ][2];
+		}, '', 1, true ) ), Rt::get( $n_120, '_finishPromise' ) ][2];
 	}
 
 	public static function Ui_2( $_this = null, $e_310 = null ) {
@@ -5181,7 +5171,7 @@ final class Module_4ca4d8fcdbf11637 {
 
 	public static function Wi_2( $_this = null, $e_311 = null ) {
 		if ( ( ! ( ( Rt::get( $e_311, '_finishPromise_resolve' ) ) === ( null ) ) ) ) {
-			Rt::invoke( $e_311, '_finishPromise_resolve' );
+			Rt::methodOf( $e_311, '_finishPromise_resolve' )( $e_311 );
 			Rt::set( $e_311, '_finishPromise_resolve', null );
 			Rt::set( $e_311, '_finishPromise_reject', null );
 		}
@@ -5190,7 +5180,7 @@ final class Module_4ca4d8fcdbf11637 {
 	public static function S_( $_this = null, $e_312 = null, $t_225 = null ) {
 		if ( ( ! ( ( Rt::get( $e_312, '_finishPromise_reject' ) ) === ( null ) ) ) ) {
 			self::__2( null, Rt::get( $e_312, '_finishPromise' ) );
-			Rt::invoke( $e_312, '_finishPromise_reject', $t_225 );
+			Rt::methodOf( $e_312, '_finishPromise_reject' )( $e_312, $t_225 );
 			Rt::set( $e_312, '_finishPromise_resolve', null );
 			Rt::set( $e_312, '_finishPromise_reject', null );
 		}
@@ -5202,8 +5192,8 @@ final class Module_4ca4d8fcdbf11637 {
 
 	public static function describe( $_this = null, $constructor = null, ...$members ) {
 		$members = new Arr( $members );
-		$_84 = Rt::pattern( $constructor );
-		$prototype = Rt::get( $_84, 'prototype' );
+		$_82 = Rt::pattern( $constructor );
+		$prototype = Rt::get( $_82, 'prototype' );
 		foreach ( Rt::each( $members ) as $member ) {
 			ObjectApi::defineProperty( null, $prototype, $member, new Obj( array( 'enumerable' => ! Rt::truthy( 0 ) ) ) );
 		}
@@ -5213,15 +5203,15 @@ final class Module_4ca4d8fcdbf11637 {
 	public static function codecStream( $_this = null, $format = null, $isDecompressing = null ) {
 		$codec = Rt::call( Modules::get( 'wordpress:codec' )->get( 'open' ), null, Rt::display( $format ), $isDecompressing );
 		$enqueue = new Func( static function ( $_ = null, $bytes = null, $controller = null ) {
-			return ( ( Rt::truthy( $_85 = Rt::get( $bytes, 'length' ) ) ) ? Rt::invoke( $controller, 'enqueue', $bytes ) : $_85 );
-		}, 'enqueue', 2, is_arrow: true );
+			return ( ( Rt::truthy( $_83 = Rt::get( $bytes, 'length' ) ) ) ? Rt::methodOf( $controller, 'enqueue' )( $controller, $bytes ) : $_83 );
+		}, 'enqueue', 2, true );
 		return Rt::construct( self::$TransformStream, array( new Obj( array(
 			'transform' => new Func( static function ( $_ = null, $chunk = null, $controller_2 = null ) use ( $enqueue, $codec ) {
-				return Rt::call( $enqueue, null, Rt::call( Modules::get( 'wordpress:codec' )->get( 'add' ), null, $codec, $chunk ), $controller_2 );
-			}, 'transform', 2, is_arrow: true ),
+				return ( $enqueue instanceof Func ? $enqueue->call : Rt::callee( $enqueue ) )( null, Rt::call( Modules::get( 'wordpress:codec' )->get( 'add' ), null, $codec, $chunk ), $controller_2 );
+			}, 'transform', 2, true ),
 			'flush' => new Func( static function ( $_ = null, $controller_3 = null ) use ( $enqueue, $codec ) {
-				return Rt::call( $enqueue, null, Rt::call( Modules::get( 'wordpress:codec' )->get( 'end' ), null, $codec ), $controller_3 );
-			}, 'flush', 1, is_arrow: true ),
+				return ( $enqueue instanceof Func ? $enqueue->call : Rt::callee( $enqueue ) )( null, Rt::call( Modules::get( 'wordpress:codec' )->get( 'end' ), null, $codec ), $controller_3 );
+			}, 'flush', 1, true ),
 		) ) ) );
 	}
 
@@ -5229,15 +5219,15 @@ final class Module_4ca4d8fcdbf11637 {
 		return Rt::construct( self::$ReadableStream, array( new Obj( array(
 			'type' => 'bytes',
 			'pull' => new Func( static function ( $_ = null, $controller_4 = null ) use ( $pull ) {
-				return Rt::invoke( Rt::call( $pull, null ), 'then', new Func( static function ( $_ = null, $bytes_2 = null ) use ( $controller_4 ) {
+				return Rt::invoke( ( $pull instanceof Func ? $pull->call : Rt::callee( $pull ) )( null ), 'then', new Func( static function ( $_ = null, $bytes_2 = null ) use ( $controller_4 ) {
 					if ( Rt::truthy( $bytes_2 ) ) {
-						Rt::invoke( $controller_4, 'enqueue', $bytes_2 );
+						Rt::methodOf( $controller_4, 'enqueue' )( $controller_4, $bytes_2 );
 					} else {
-						Rt::invoke( $controller_4, 'close' );
-						( null === ( $_86 = Rt::nn( Rt::get( $controller_4, 'byobRequest' ) ) ) ? null : Rt::invoke( $_86, 'respond', 0 ) );
+						Rt::methodOf( $controller_4, 'close' )( $controller_4 );
+						( null === ( $_84 = Rt::nn( Rt::get( $controller_4, 'byobRequest' ) ) ) ? null : Rt::methodOf( $_84, 'respond' )( $_84, 0 ) );
 					}
-				}, '', 1, is_arrow: true ) );
-			}, 'pull', 1, is_arrow: true ),
+				}, '', 1, true ) );
+			}, 'pull', 1, true ),
 			'cancel' => $stop_2,
 		) ) ) );
 	}
@@ -5279,15 +5269,15 @@ final class Module_4ca4d8fcdbf11637 {
 	}
 
 	public static function tee( $_ = null, $stream_2 = null ) {
-		return Rt::call( self::$call, null, self::$split, $stream_2, new Arr() );
+		return ( self::$call instanceof Func ? self::$call->call : Rt::callee( self::$call ) )( null, self::$split, $stream_2, new Arr() );
 	}
 
 	public static function stop( $_ = null, $stream_3 = null ) {
-		return Rt::call( self::$call, null, self::$cancel, $stream_3, new Arr() );
+		return ( self::$call instanceof Func ? self::$call->call : Rt::callee( self::$call ) )( null, self::$cancel, $stream_3, new Arr() );
 	}
 
 	public static function take( $_ = null, $stream_4 = null ) {
-		return Rt::invoke( $stream_4, 'pipeThrough', Rt::construct( self::$TransformStream ) );
+		return Rt::methodOf( $stream_4, 'pipeThrough' )( $stream_4, Rt::construct( self::$TransformStream ) );
 	}
 
 }

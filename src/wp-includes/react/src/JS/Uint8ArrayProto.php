@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function in_array, is_string, min, str_contains, strlen, strtr, substr;
+
 /** `Uint8Array`, which also has methods for Base64 and hexadecimal text. */
 final class Uint8ArrayProto extends TypedArrayType {
 	public const METHODS        = array(

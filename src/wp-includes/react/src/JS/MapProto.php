@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function count, is_float;
+
 /** `Map` */
 final class MapProto extends Builtin {
 	public const METHODS        = array(

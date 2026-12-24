@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function chr, count, explode, implode, in_array, is_array, is_string, max, min, ord, preg_match, sprintf, str_contains, str_replace, str_starts_with, strlen;
+
 /**
  * Translates the pattern of a regular expression to PCRE, which has other rules for many things.
  *

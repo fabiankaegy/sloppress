@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function array_slice, count, in_array, is_array, is_int, is_nan, max, min;
+
 /** What all typed arrays inherit from. Code cannot create it or use its name. */
 final class TypedArrayProto extends Builtin {
 	public const METHODS        = array(

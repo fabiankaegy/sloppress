@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function array_key_exists;
+
 /** An `Error`. */
 class Err extends Obj {
 	/** The PHP exception that it stands for. */

@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function is_object;
+
 /** `WeakSet` */
 final class WeakSetProto extends Builtin {
 	public const METHODS = array(

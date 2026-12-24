@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function chr, explode, implode, in_array, is_array, preg_match, str_contains, str_starts_with, strlen, strtr, substr, trim;
+
 /** `TextDecoder` */
 final class TextDecoderProto extends Web\Type {
 	public const METHODS = array( 'decode' => 0 );

@@ -54,6 +54,10 @@ final class Hooks extends Dispatcher {
 		return "_{$this->prefix}S_" . TreeContext::base32( $this->next_id++ ) . '_';
 	}
 
+	public function useCallback( mixed $callback, mixed $dependencies ): mixed {
+		return $callback;
+	}
+
 	public function useMemo( mixed $create, mixed $dependencies = null ): mixed {
 		return Rt::call( $create );
 	}

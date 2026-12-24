@@ -8,6 +8,8 @@ use WordPress\React\Api\Interactivity;
 use WordPress\React\Flight\{ClientReference, LocalReference};
 use WordPress\React\JS\{Arr, Interop, Obj, Promise, Sym};
 
+use function count, sprintf, trim;
+
 /**
  * Renders blocks with React components, and puts components around blocks.
  *

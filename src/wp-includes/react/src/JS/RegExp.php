@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function count, preg_match, preg_replace, str_contains, str_ends_with, str_replace, strlen, substr;
+
 /** A regular expression. PCRE runs it, with the code from `Pattern`. */
 final class RegExp extends Obj {
 	/** @var array<string, array{0: string, 1: array<string, list<int>>, 2: int}> */

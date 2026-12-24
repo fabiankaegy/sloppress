@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Intl;
 
 use WordPress\React\JS\{Arr, Obj, Rt};
 
+use function array_slice, in_array, str_ends_with, substr;
+
 /** `Intl.RelativeTimeFormat` */
 final class RelativeTimeFormatProto extends Service {
 	public const TAG     = 'Intl.RelativeTimeFormat';

@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Intl;
 
 use WordPress\React\JS\{Arr, BigInt, Func, Obj, Rt, Str};
 
+use function array_slice, count, explode, implode, in_array, is_int, is_nan, is_numeric, is_string, max, preg_match, preg_replace, str_ends_with, str_replace, strlen, substr, trim;
+
 /** `Intl.NumberFormat` */
 final class NumberFormatProto extends Service {
 	use Digits;

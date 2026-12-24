@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function strlen;
+
 /** A `File` or a `Blob`, such as an upload. */
 final class File extends Obj {
 	/** In milliseconds. */

@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function array_key_exists, count, is_array, is_bool, is_float, is_int, is_nan, is_object, is_string, max, min, preg_match, str_starts_with, strlen, strval, substr;
+
 /**
  * The operators of JavaScript, for everything where PHP differs.
  *
@@ -57,8 +59,8 @@ final class Rt {
 	// Types and conversions.
 
 	public static function truthy( mixed $value ): bool {
-		if ( is_bool( $value ) ) {
-			return $value;
+		if ( null === $value || is_bool( $value ) ) {
+			return (bool) $value;
 		}
 		if ( is_string( $value ) ) {
 			return '' !== $value;
@@ -617,9 +619,25 @@ final class Rt {
 			$key = self::key( $key );
 		}
 		if ( $object instanceof Obj ) {
+			// Most reads are of plain objects, and of properties that they have or that nothing has.
+			if ( Obj::class === $object::class ) {
+				$value = $object->props[ $key ] ?? null;
+				if ( null === $value ) {
+					$proto = $object->proto;
+					if ( $proto === Realm::$object && ! isset( $proto->props[ $key ] ) && ! isset( $proto->pending[ $key ] ) ) {
+						return null;
+					}
+				} elseif ( ! $value instanceof Accessor ) {
+					return $value;
+				}
+			}
 			return $object->get( $key );
 		}
 		if ( is_string( $object ) ) {
+			$method = Realm::$string->props[ $key ] ?? null;
+			if ( $method instanceof Func ) {
+				return $method;
+			}
 			if ( 'length' === $key ) {
 				return Str::length( $object );
 			}
@@ -634,6 +652,32 @@ final class Rt {
 			return self::getPhp( $object, (string) $key );
 		}
 		return self::prototypeOf( $object )?->get( $key, $object );
+	}
+
+	/**
+	 * Reads several properties, for `const { a, b } = value`.
+	 *
+	 * @param list<string> $keys
+	 * @return list<mixed>
+	 */
+	public static function pick( mixed $value, array $keys ): array {
+		$values = array();
+		if ( $value instanceof Obj && Obj::class === $value::class && $value->proto && $value->proto === Realm::$object ) {
+			$props   = $value->props;
+			$proto   = $value->proto;
+			$pending = $proto->pending;
+			foreach ( $keys as $key ) {
+				$item     = $props[ $key ] ?? null;
+				$is_known = null === $item ? ! isset( $proto->props[ $key ] ) && ! isset( $pending[ $key ] ) : ! $item instanceof Accessor;
+				$values[] = $is_known ? $item : $value->get( $key );
+			}
+			return $values;
+		}
+		self::pattern( $value );
+		foreach ( $keys as $key ) {
+			$values[] = self::get( $value, $key );
+		}
+		return $values;
 	}
 
 	/** Reads a property or method of an object from PHP code. */
@@ -663,6 +707,14 @@ final class Rt {
 			$key = self::key( $key );
 		}
 		if ( $object instanceof Obj ) {
+			if ( Obj::class === $object::class && ! $object->integrity && ! isset( $object->attributes[ $key ] ) ) {
+				$current = $object->props[ $key ] ?? null;
+				$proto   = $object->proto;
+				if ( null === $current ? $proto && $proto === Realm::$object && ! isset( $proto->props[ $key ] ) && ! isset( $proto->pending[ $key ] ) : ! $current instanceof Accessor ) {
+					$object->props[ $key ] = $value;
+					return $value;
+				}
+			}
 			$object->set( $key, $value );
 			return $value;
 		}
@@ -717,6 +769,24 @@ final class Rt {
 			return $function->call( $self, $arguments );
 		}
 		self::fail( 'TypeError', self::describe( $function ) . ' is not a function' );
+	}
+
+	/** Returns what to call for a value that is not a `Func`, which fails when it is not a function. */
+	public static function callee( mixed $function ): \Closure {
+		return static fn ( mixed $self, mixed ...$arguments ): mixed => self::call( $function, $self, ...$arguments );
+	}
+
+	/** Returns the closure of a method, which gets the object and then the arguments. */
+	public static function methodOf( mixed $object, mixed $key ): \Closure {
+		$function = self::get( $object, $key );
+		if ( $function instanceof Func ) {
+			return $function->call;
+		}
+		if ( null === $function || Nil::Null === $function ) {
+			$name = self::keyName( self::key( $key ) );
+			return static fn (): never => self::fail( 'TypeError', "$name is not a function" );
+		}
+		return self::callee( $function );
 	}
 
 	/** Calls a method. */
@@ -1010,8 +1080,10 @@ final class Rt {
 	// Classes.
 
 	public static function defineClass( string $name, int $length, mixed $parent, bool $is_derived ): Func {
-		$class     = new Func( static fn (): never => self::fail( 'TypeError', "Class constructor $name cannot be invoked without 'new'" ), $name, $length, null, true );
-		$prototype = $class->prototype();
+		$class = new Func( static fn (): never => self::fail( 'TypeError', "Class constructor $name cannot be invoked without 'new'" ), $name, $length );
+
+		$class->is_class = true;
+		$prototype       = $class->prototype();
 
 		$class->attributes['prototype'] |= Obj::NOT_WRITABLE;
 		if ( $is_derived ) {

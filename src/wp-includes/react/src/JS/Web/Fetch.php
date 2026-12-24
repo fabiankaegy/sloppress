@@ -7,6 +7,8 @@ namespace WordPress\React\JS\Web;
 use WordPress\React\Api\Http;
 use WordPress\React\JS\{Err, Loop, Obj, Promise, Rt};
 
+use function explode, in_array, is_string, preg_match, str_starts_with, strlen, strtr, substr, trim;
+
 /** `fetch()`. Requests run at the same time as other requests, while other components render. */
 final class Fetch {
 	public const REDIRECTS = array( 301, 302, 303, 307, 308 );

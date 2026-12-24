@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function count, is_string, str_starts_with;
+
 /** A `Proxy`. */
 final class Proxy extends Exotic {
 	public function __construct( public private(set) ?Obj $target, private ?Obj $handler ) {

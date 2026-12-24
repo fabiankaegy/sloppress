@@ -6,6 +6,8 @@ namespace WordPress\React\Flight;
 
 use WordPress\React\JS\{Binary, BlobProto, Buffer, DataViewObj, Obj, TypedArray};
 
+use function strlen;
+
 /** Buffers and typed arrays in the rows of server components, and in the arguments of server functions. */
 final class Bytes {
 	/** The letters that React has for the types. */

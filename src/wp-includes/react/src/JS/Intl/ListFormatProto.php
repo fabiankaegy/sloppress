@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Intl;
 
 use WordPress\React\JS\{Arr, Obj, Rt};
 
+use function count, in_array, is_string, preg_match, str_contains, str_replace;
+
 /** `Intl.ListFormat` */
 final class ListFormatProto extends Service {
 	public const TAG     = 'Intl.ListFormat';
