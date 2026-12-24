@@ -64,8 +64,9 @@ const measure = () => {
 			}
 		} else if (
 			node.data.replace( /[\s\uFEFF]+/g, '' ) &&
+			// Plugins can add marks to the editor, but they are not part of the post.
 			! node.parentElement.closest(
-				'style, script, pre, .components-drop-zone'
+				'style, script, pre, .components-drop-zone, [data-marks]'
 			)
 		) {
 			const range = document.createRange();
