@@ -82,4 +82,17 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 
 ## Features
 
-None yet. Add an entry with the intent, the files, and the tests that prove it works.
+Each entry has the intent, the files, and the tests that prove it works.
+
+### Bits
+
+A live value inside a sentence: "Written by Ana on March 3". Upstream now calls this idea Shortblocks, in [gutenberg 73929](https://github.com/WordPress/gutenberg/issues/73929).
+
+- **A bit is a block bindings source used inside text.** There is no second registry. A source declares its `fields` in PHP, and with that works in a sentence and for a whole block.
+- **It is saved as a `data` element with readable text in it.** kses allows it for every role, and the sentence stays whole without the source. Upstream discusses a comment without a fallback, `<!--[wp:post-data field="date"]-->`. The name and attributes map one to one, so moving to that is a search for `data.wp-bit`.
+- **It renders once, with the block that holds it.** No marker may be left after that, because an ancestor could resolve it with another post.
+- **Everything saved is untrusted.** Settings that a field does not declare are dropped, values are checked against their type, and core sanitizes what a source returns.
+
+Files: `src/wp-includes/bits.php`, `src/wp-includes/class-wp-bits-processor.php`, `src/wp-includes/block-bindings/`, `WP_Block::get_block_bindings_source_value()`, `WP_Block_Bindings_Source::get_fields()`.
+
+Tests: `tests/phpunit/tests/bits/`.

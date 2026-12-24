@@ -51,6 +51,36 @@ function _block_bindings_post_meta_get_value( array $source_args, $block_instanc
 }
 
 /**
+ * Gets the fields of the Post Meta source: the registered meta that is public.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @return array[] The fields.
+ */
+function _block_bindings_post_meta_get_fields(): array {
+	$fields = array();
+
+	foreach ( array_merge( array( '' ), array_values( get_post_types() ) ) as $post_type ) {
+		foreach ( get_registered_meta_keys( 'post', $post_type ) as $key => $meta ) {
+			if ( empty( $meta['show_in_rest'] ) || 'object' === $meta['type'] || 'footnotes' === $key || is_protected_meta( $key, 'post' ) ) {
+				continue;
+			}
+
+			$format   = $meta['show_in_rest']['schema']['format'] ?? '';
+			$fields[] = array(
+				'label'      => '' === $meta['label'] ? $key : $meta['label'],
+				'args'       => array( 'key' => $key ),
+				'type'       => in_array( $format, array( 'date', 'date-time' ), true ) ? 'date' : 'string',
+				'post_types' => '' === $post_type ? null : array( $post_type ),
+			);
+		}
+	}
+
+	return $fields;
+}
+
+/**
  * Registers Post Meta source in the block bindings registry.
  *
  * @since 6.5.0
@@ -63,6 +93,7 @@ function _register_block_bindings_post_meta_source() {
 			'label'              => _x( 'Post Meta', 'block bindings source' ),
 			'get_value_callback' => '_block_bindings_post_meta_get_value',
 			'uses_context'       => array( 'postId', 'postType' ),
+			'fields'             => '_block_bindings_post_meta_get_fields',
 		)
 	);
 }
