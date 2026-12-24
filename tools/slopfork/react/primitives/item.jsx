@@ -7,7 +7,7 @@ import { ToolbarButton, ToolbarDropdownMenu, ToolbarGroup } from '@wordpress/com
 import { useDispatch, useSelect } from '@wordpress/data';
 import { __, sprintf } from '@wordpress/i18n';
 import { plus } from '@wordpress/icons';
-import { Block, useValue } from './block';
+import { Block, updateFile, useValue } from './block';
 import { ItemSettings } from './controls';
 
 /** The item around a primitive: its `path`, whether it is the current one and has the cursor itself, and functions for its keys. */
@@ -32,7 +32,7 @@ function addValues( items, position, key, values ) {
 		const next = list.findIndex( ( item, index ) => index >= position && ! item[ key ] );
 		if ( isKnown >= 0 || next >= 0 ) {
 			const at = isKnown >= 0 ? isKnown : next;
-			return list.with( at, { ...list[ at ], [ key ]: value } );
+			return list.with( at, { ...list[ at ], [ key ]: updateFile( list[ at ][ key ], value ) } );
 		}
 		return [ ...list, { [ key ]: value } ];
 	}, items );

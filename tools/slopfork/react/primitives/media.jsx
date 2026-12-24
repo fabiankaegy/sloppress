@@ -1,6 +1,6 @@
 /** `Image`, `Video` and `Audio` in the editor. They have the controls of the blocks of WordPress for these. */
 
-import { use, useState } from 'react';
+import { use, useLayoutEffect, useRef, useState } from 'react';
 import { isBlobURL } from '@wordpress/blob';
 import { BlockIcon, InspectorControls, MediaPlaceholder, MediaReplaceFlow, useBlockEditingMode } from '@wordpress/block-editor';
 import { FocalPointPicker, TextareaControl, __experimentalToolsPanel as ToolsPanel, __experimentalToolsPanelItem as ToolsPanelItem } from '@wordpress/components';
@@ -9,7 +9,7 @@ import { __ } from '@wordpress/i18n';
 import { audio, image, video } from '@wordpress/icons';
 import { store as noticesStore } from '@wordpress/notices';
 import { prependHTTPS } from '@wordpress/url';
-import { Block, useValue } from './block';
+import { Block, updateFile, useValue } from './block';
 import { imageStyle } from './image-style';
 import { ItemControls, useItem } from './item';
 
@@ -53,6 +53,11 @@ function ImageSettings( { label, media, onChange, hasAlt, hasFocalPoint } ) {
 function Media( { type, icon, title, addLabel, attribute, value, onChange, label, size = 'large', placeholder = true, render, ...props } ) {
 	const [ media, setMedia ] = useValue( { attribute, value, onChange } );
 	const [ upload, setUpload ] = useState();
+	// An upload ends later than the render that started it.
+	const latest = useRef( media );
+	useLayoutEffect( () => {
+		latest.current = media;
+	}, [ media ] );
 	const { createErrorNotice } = useDispatch( noticesStore );
 	const isContentOnly = useBlockEditingMode() === 'contentOnly';
 	const item = useItem();
@@ -71,7 +76,7 @@ function Media( { type, icon, title, addLabel, attribute, value, onChange, label
 			if ( isMultiple ) {
 				item.fill( attribute, values );
 			} else if ( values.length ) {
-				setMedia( values[ 0 ] );
+				setMedia( updateFile( latest.current, values[ 0 ] ) );
 			}
 		},
 		onSelectURL: ( next ) => next !== media?.url && setMedia( { url: prependHTTPS( next ) } ),

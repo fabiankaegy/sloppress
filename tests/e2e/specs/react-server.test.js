@@ -31,7 +31,8 @@ test.describe( 'React on the server', () => {
 			execFileSync( process.execPath, [ 'tools/slopfork/react/build.js', `${ demo }/src/${ entry }`, '--out', `${ demo }/build/${ app }`, '--name', `react-demo/${ app }` ], { cwd: rootDir } );
 		}
 		fs.cpSync( demo, plugin, { recursive: true } );
-		await requestUtils.activatePlugin( 'react-demo' );
+		// The list of plugins that `requestUtils` has can be older.
+		await requestUtils.rest( { path: '/wp/v2/plugins/react-demo/react-demo', method: 'PUT', data: { status: 'active' } } );
 		post = await requestUtils.createPost( { title: 'Goats & walls', content: '<!-- wp:paragraph --><p>They heard us.</p><!-- /wp:paragraph -->', status: 'publish' } );
 		// The texts have what `wptexturize()` and others would replace.
 		const poll = { question: 'Early -- or (tm) late?', answers: [ 'Before 9x9...', "It's [gallery] :)" ] };
@@ -39,7 +40,7 @@ test.describe( 'React on the server', () => {
 	} );
 
 	test.afterAll( async ( { requestUtils } ) => {
-		await requestUtils.deactivatePlugin( 'react-demo' );
+		await requestUtils.rest( { path: '/wp/v2/plugins/react-demo/react-demo', method: 'PUT', data: { status: 'inactive' } } );
 		await requestUtils.deleteAllPosts();
 		await requestUtils.deleteAllPages();
 		await requestUtils.deleteAllMedia();
@@ -396,6 +397,13 @@ test.describe( 'React on the server', () => {
 		const story = editor.canvas.locator( '.wp-block-react-demo-story' );
 
 		// The placeholder of WordPress uploads the image, and the sidebar has its alternative text.
+		// The upload ends after people wrote that, and reports the image again.
+		let endUpload;
+		const isWritten = new Promise( ( resolve ) => ( endUpload = resolve ) );
+		await page.route( /\/finalize/, async ( route ) => {
+			await isWritten;
+			await route.continue();
+		} );
 		const chooser = page.waitForEvent( 'filechooser' );
 		await story.getByRole( 'button', { name: 'Upload' } ).click();
 		await ( await chooser ).setFiles( image );
@@ -403,6 +411,10 @@ test.describe( 'React on the server', () => {
 		await editor.selectBlocks( story );
 		await editor.openDocumentSettingsSidebar();
 		await page.getByRole( 'textbox', { name: 'Alternative text' } ).fill( 'A wall & a goat' );
+		const upload = page.waitForResponse( /\/finalize/ );
+		endUpload();
+		await ( await upload ).finished();
+		await expect.poll( () => page.evaluate( () => window.wp.data.select( 'core/upload-media' ).isUploading() ) ).toBeFalsy();
 		await expect( story.getByRole( 'img', { name: 'A wall & a goat' } ) ).toBeVisible();
 
 		// The shortcut for links in text is for the link around it. A pasted link becomes text.
