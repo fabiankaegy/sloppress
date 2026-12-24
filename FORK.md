@@ -864,9 +864,11 @@ A post type without `editor` support has no content to write, only fields. Its p
 
 ### Edit posts with the classic editor in a form
 
-**Intent:** A post type that has content, but not the block editor, gets the same form: a product of WooCommerce, or a post type of a plugin that turns the block editor off. The content is in the real classic editor, so everything that plugins add to it works.
+**Intent:** A post that has content, but not the block editor, gets the same form: a product of WooCommerce, or posts and pages on a site that turns the block editor off. The content is in the real classic editor, so everything that plugins add to it works.
 
-- It is also for post types that are not in the REST API, see below. Posts and pages still have the classic screen when the block editor is off, because the form does not have all of their boxes yet. When a user can choose the editor, `use_block_editor_for_post` decides for each post.
+- It is also for post types that are not in the REST API, see below, and for posts and pages when a plugin turns the block editor off. When a user can choose the editor, `use_block_editor_for_post` decides for each post.
+- The page that shows the latest posts has no content and a notice, as on the classic screen.
+- People can write the name of a new category or tag in the control for terms, with `canCreate` in its configuration. It is created right away, as in the classic box, and always at the top level.
 - The editor is printed by `wp_editor()`, in the card with the title, between `edit_form_after_title` and `edit_form_after_editor`. Its scripts only load when there is content.
 - The content is saved with the fields, and not with the boxes after them. Otherwise, a post would be published without its content for a moment, and plugins send emails then.
 - Content that nobody changed is not sent. The editor cleans up what it shows, and the browser changes the line breaks, so that would change content that is made of blocks.
@@ -878,9 +880,9 @@ A post type without `editor` support has no content to write, only fields. Its p
 - What a plugin says with `post_updated_messages` is the message after a save, also without content. Its links are buttons.
 - The revisions and the comments have links to their screens. The comments of a post have no box, because their screen can do more.
 
-**PHP:** `wp_use_post_form()`, `wp_admin_app_preview_post_form()` and `_wp_set_no_terms()` in `src/wp-admin/includes/admin-app-post-form.php`, `_wp_get_content_editor()`, `_wp_is_post_box_extended()` and `_wp_get_fields_of_plugin_boxes()` in `admin-app-post-boxes.php` next to it, and `_wp_add_content_card()` in `src/wp-includes/post-form.php`.
+**PHP:** `wp_use_post_form()`, `wp_admin_app_preview_post_form()` and `_wp_set_no_terms()` in `src/wp-admin/includes/admin-app-post-form.php`, `_wp_get_content_editor()`, `_wp_is_post_box_extended()` and `_wp_get_fields_of_plugin_boxes()` in `admin-app-post-boxes.php` next to it, and `_wp_add_content_card()` in `src/wp-includes/post-form.php`. In `class-wp-rest-posts-controller.php`, a sticky post can get a password when the same request makes it not sticky, as on the classic screen.
 
-**JavaScript:** `content-control.tsx`, `count-link.tsx`, `plugin-message.ts` and `getChangedContent()` in `use-post-boxes.tsx`, in `gutenberg/routes/admin-post-form/`.
+**JavaScript:** `content-control.tsx`, `count-link.tsx`, `plugin-message.ts` and `getChangedContent()` in `use-post-boxes.tsx`, in `gutenberg/routes/admin-post-form/`. `useNewTerm()` in `core-fields/src/controls/relation.tsx`.
 
 **When syncing:** If core adds something to `edit-form-advanced.php` around the content, look whether `wp_admin_app_add_post_boxes()` needs it. A new hook inside of a box of core belongs in `_wp_is_post_box_extended()`. The button for the preview must not have the ID `post-preview`, because `post.js` would send the form and save the post.
 

@@ -44,6 +44,7 @@ function Form( {
 				baseURL: '/wp/v2/pages',
 				baseURLParams: { context: 'edit' },
 			},
+			{ kind: 'taxonomy', name: 'post_tag', baseURL: '/wp/v2/tags' },
 		] );
 		return newRegistry;
 	} );
@@ -176,6 +177,55 @@ describe( 'relation', () => {
 			await screen.findByRole( 'option', { name: 'Schedule' } )
 		);
 		expect( onChange ).toHaveBeenLastCalledWith( { related: [ 1, 2 ] } );
+	} );
+
+	it.each( [
+		[ 'a new term', 201, { id: 7, name: 'Boats' } ],
+		[
+			'a term that is not in the results',
+			400,
+			{ code: 'term_exists', message: 'Exists', data: { term_id: 7 } },
+		],
+	] )( 'adds %s by its name', async ( _name, status, answer ) => {
+		const user = userEvent.setup();
+		const onChange = vi.fn();
+		const onRequest = vi.fn();
+		vi.mocked( window.fetch ).mockImplementation( async ( _url, init ) => {
+			if ( init?.method !== 'POST' ) {
+				return new Response( '[]' );
+			}
+			onRequest( JSON.parse( String( init.body ) ) );
+			return new Response( JSON.stringify( answer ), { status } );
+		} );
+		render(
+			<Form
+				field={ {
+					id: 'tags',
+					label: 'Tags',
+					Edit: {
+						control: 'relation',
+						kind: 'taxonomy',
+						name: 'post_tag',
+						multiple: true,
+						canCreate: true,
+					},
+				} }
+				initial={ { tags: [] } }
+				onChange={ onChange }
+			/>
+		);
+		await user.type(
+			screen.getByRole( 'combobox', { name: 'Tags' } ),
+			'Boats '
+		);
+		await screen.findByRole( 'option', { name: 'Create “Boats”' } );
+		await user.keyboard( '{Enter}' );
+		await waitFor( () =>
+			expect( onChange ).toHaveBeenLastCalledWith( { tags: [ 7 ] } )
+		);
+		expect( onRequest ).toHaveBeenCalledExactlyOnceWith( {
+			name: 'Boats',
+		} );
 	} );
 } );
 

@@ -50,6 +50,8 @@ export type ControlConfig = KnownConfig &
 				name: string;
 				/** Whether the value is a list. */
 				multiple?: boolean;
+				/** Whether people can write the name of a new term. Only for lists of terms. */
+				canCreate?: boolean;
 		  }
 		| {
 				/**

@@ -33,7 +33,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `custom-header.php` | no screen | Only loads its class. The screen is `themes.php?page=` |
 | `customize.php` | own app | The Customizer |
 | `edit-comments.php` | done |  |
-| `edit-form-advanced.php` | open | The classic form of a post. `post.php` and `post-new.php` load it |
+| `edit-form-advanced.php` | open | The classic form of a post. The app has its own form for posts without the block editor, so this one is only for a plugin that asks for it, or that removed the box to publish |
 | `edit-form-blocks.php` | own app | The block editor. `post.php` and `post-new.php` load it |
 | `edit-form-comment.php` | no screen | Part of `comment.php` |
 | `edit-link-form.php` | no screen | Part of `link.php` and `link-add.php` |
@@ -85,8 +85,8 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `plugin-editor.php` | done |  |
 | `plugin-install.php` | done | A tab that a plugin prints on its own keeps its markup |
 | `plugins.php` | done |  |
-| `post-new.php` | no screen | Loads the block editor or the classic form |
-| `post.php` | done | The page of a file. For other posts, it loads the block editor or the classic form |
+| `post-new.php` | no screen | Loads the block editor or the form of a post |
+| `post.php` | done | The page of a file. For other posts, it loads the block editor or the form of a post |
 | `press-this.php` | no screen | Only loads the plugin with the same name |
 | `privacy-policy-guide.php` | done |  |
 | `privacy.php` | done, release text |  |

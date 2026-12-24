@@ -15,15 +15,16 @@
  * Checks whether a post is edited in a form.
  *
  * Posts without content to write are, and those whose content is not made of blocks. What
- * plugins add to the classic screen, such as meta boxes, is below the fields. Posts and
- * pages still have the classic screen when the block editor is off.
+ * plugins add to the classic screen, such as meta boxes, is below the fields. Of the post
+ * types of core, only posts and pages have the form.
  *
  * @param WP_Post $post The post.
  * @return bool Whether the post is edited in a form.
  */
 function wp_use_post_form( $post ) {
 	$type     = get_post_type_object( $post->post_type );
-	$is_plain = $type && ! $type->_builtin && post_type_supports( $post->post_type, 'editor' ) && ! use_block_editor_for_post( $post );
+	$has_form = $type && ( ! $type->_builtin || in_array( $post->post_type, array( 'post', 'page' ), true ) );
+	$is_plain = $has_form && post_type_supports( $post->post_type, 'editor' ) && ! use_block_editor_for_post( $post );
 	$use_form = wp_post_type_uses_form( $post->post_type ) || $is_plain;
 	if ( $use_form && $type->show_in_rest ) {
 		// The API can have a controller for the type that is not for posts.
@@ -440,10 +441,12 @@ function wp_admin_app_get_post_form_fields( $post ) {
 				'id'    => $id,
 				'label' => $taxonomy->labels->name,
 				'Edit'  => array(
-					'control'  => 'relation',
-					'kind'     => 'taxonomy',
-					'name'     => $taxonomy->name,
-					'multiple' => true,
+					'control'   => 'relation',
+					'kind'      => 'taxonomy',
+					'name'      => $taxonomy->name,
+					'multiple'  => true,
+					// The same as in the REST API.
+					'canCreate' => current_user_can( $taxonomy->hierarchical ? $taxonomy->cap->edit_terms : $taxonomy->cap->assign_terms ),
 				),
 			);
 		}

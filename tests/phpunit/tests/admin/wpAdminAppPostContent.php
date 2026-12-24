@@ -112,7 +112,71 @@ class Tests_Admin_WpAdminAppPostContent extends WP_UnitTestCase {
 		remove_filter( 'use_block_editor_for_post', '__return_true' );
 
 		add_filter( 'use_block_editor_for_post', '__return_false' );
-		$this->assertFalse( wp_use_post_form( self::factory()->post->create_and_get() ), 'Posts still have the classic screen.' );
+		$this->assertTrue( wp_use_post_form( self::factory()->post->create_and_get() ) );
+		$this->assertTrue( wp_use_post_form( self::factory()->post->create_and_get( array( 'post_type' => 'page' ) ) ) );
+		$this->assertFalse( wp_use_post_form( self::factory()->post->create_and_get( array( 'post_type' => 'wp_block' ) ) ), 'Other post types of core have screens of their own.' );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_add_post_boxes
+	 */
+	public function test_page_for_posts_has_no_content() {
+		add_filter( 'use_block_editor_for_post', '__return_false' );
+		$page = self::factory()->post->create_and_get(
+			array(
+				'post_type'    => 'page',
+				'post_title'   => 'News',
+				'post_content' => '',
+			)
+		);
+		update_option( 'page_for_posts', $page->ID );
+		$GLOBALS['post'] = $page;
+		set_current_screen( 'page' );
+		wp_admin_app_add_post_boxes( $page );
+		$screen = wp_admin_app_get_post_form_screen( $page->ID );
+		add_post_type_support( 'page', 'editor' );
+		$this->assertNotContains( 'content', array_column( $screen['form']['fields'], 'id' ) );
+		$this->assertStringContainsString( 'the page that shows your latest posts', wp_json_encode( $screen['boxes'] ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_save_post_form
+	 */
+	public function test_sticky_post_gets_a_password_instead() {
+		$id = self::factory()->post->create();
+		stick_post( $id );
+		$nonce = wp_create_nonce( 'admin-app-posts-post' );
+		$saved = wp_admin_app_save_post_form( 'post', $nonce, $id, array( 'password' => 'harbour' ) );
+		$this->assertSame( 'A sticky post can not be password protected.', $saved['error']['message'] );
+
+		$saved = wp_admin_app_save_post_form(
+			'post',
+			$nonce,
+			$id,
+			array(
+				'password' => 'harbour',
+				'sticky'   => false,
+			)
+		);
+		$this->assertNull( $saved['error'] );
+		$this->assertFalse( is_sticky( $id ) );
+		$this->assertSame( 'harbour', get_post( $id )->post_password );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_post_form_fields
+	 */
+	public function test_people_create_terms_if_they_can() {
+		$post = self::factory()->post->create_and_get();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$fields = wp_admin_app_get_post_form_fields( $post );
+		$this->assertTrue( $fields['categories']['Edit']['canCreate'] );
+		$this->assertTrue( $fields['tags']['Edit']['canCreate'] );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+		$fields = wp_admin_app_get_post_form_fields( $post );
+		$this->assertFalse( $fields['categories']['Edit']['canCreate'] );
+		$this->assertTrue( $fields['tags']['Edit']['canCreate'], 'Everyone who can assign tags can create them.' );
 	}
 
 	/**

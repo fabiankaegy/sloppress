@@ -48,6 +48,11 @@ function _wp_get_replaced_post_boxes() {
  */
 function wp_admin_app_add_post_boxes( $post ) {
 	require_once ABSPATH . 'wp-admin/includes/meta-boxes.php';
+	if ( (int) get_option( 'page_for_posts' ) === $post->ID && '' === $post->post_content ) {
+		// Like on the classic screen, because nobody would see the content.
+		add_action( 'edit_form_after_title', '_wp_posts_page_notice' );
+		remove_post_type_support( $post->post_type, 'editor' );
+	}
 	register_and_do_post_meta_boxes( $post );
 	$plugin_boxes                     = _wp_find_plugin_post_boxes( $post );
 	$GLOBALS['_wp_plugin_post_boxes'] = $plugin_boxes;

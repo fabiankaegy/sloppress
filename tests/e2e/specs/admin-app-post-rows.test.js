@@ -149,7 +149,7 @@ test( 'The form of a post leaves the same rows in the database as the classic sc
 					.toBe( isReloaded ? 1 : 0 );
 			}
 			results[ name ] = await requestUtils.rest( {
-				path: `/e2e/v1/ware-rows/${ id }`,
+				path: `/e2e/v1/post-rows/${ id }`,
 			} );
 		}
 		return results;
@@ -167,3 +167,256 @@ test( 'The form of a post leaves the same rows in the database as the classic sc
 	// What only the server knows shows without a new page.
 	await expect( page.locator( '#ware-in-shop' ) ).toHaveText( '8' );
 } );
+
+/** Opens the control of a setting, and closes it after the change. */
+const inSetting = async ( page, name, change ) => {
+	await page.getByRole( 'button', { name: `Edit ${ name }` } ).click();
+	await change();
+	await page.keyboard.press( 'Escape' );
+};
+
+const addTerm = async ( page, field, name, option = name ) => {
+	const input = page.getByRole( 'combobox', { name: field } );
+	await input.fill( name );
+	await page.getByRole( 'option', { name: option } ).click();
+	// A new one is there when the server has created it.
+	await expect(
+		page
+			.locator( '.dataforms-layouts-panel__field-trigger' )
+			.filter( { hasText: field } )
+	).toContainText( name );
+};
+
+/** Changes a control in a box that the classic screen hides at first. */
+const setHidden = ( page, selector, values ) =>
+	page
+		.locator( selector )
+		.evaluate(
+			( input, changes ) => Object.assign( input, changes ),
+			values
+		);
+
+const savePost = async ( page, isClassic, button = '#publish' ) => {
+	if ( isClassic ) {
+		// This screen ignores the button when an autosave starts.
+		await expect( async () => {
+			await page.locator( button ).click();
+			await expect( page.locator( '#message' ) ).toBeVisible( {
+				timeout: 3000,
+			} );
+		} ).toPass();
+		return;
+	}
+	await Promise.all( [
+		page.waitForResponse( /admin-app=1/ ),
+		page.locator( button ).click(),
+	] );
+	await expect( page.locator( button ) ).not.toHaveClass( /is-busy/ );
+};
+
+const POST_STEPS = [
+	{
+		name: 'a new post',
+		classic: ( page ) => page.locator( '#title' ).fill( 'The old pier' ),
+		form: ( page ) =>
+			page
+				.getByRole( 'textbox', { name: 'Title', exact: true } )
+				.fill( 'The old pier' ),
+	},
+	{
+		name: 'terms, some of them new',
+		async classic( page, number ) {
+			await page
+				.locator( '#categorychecklist' )
+				.getByLabel( 'Harbour' )
+				.check();
+			await page.locator( '#category-add-toggle' ).click();
+			await page.locator( '#newcategory' ).fill( `Boats ${ number }` );
+			await page.locator( '#category-add-submit' ).click();
+			await expect(
+				page
+					.locator( '#categorychecklist' )
+					.getByLabel( `Boats ${ number }` )
+			).toBeChecked();
+			await page
+				.locator( '#new-tag-post_tag' )
+				.fill( `pier, sea ${ number }` );
+			await page.locator( '#post_tag .tagadd' ).click();
+		},
+		async form( page, number ) {
+			await inSetting( page, 'Categories', async () => {
+				await addTerm( page, 'Categories', 'Harbour' );
+				await addTerm(
+					page,
+					'Categories',
+					`Boats ${ number }`,
+					/^Create/
+				);
+			} );
+			await inSetting( page, 'Tags', async () => {
+				await addTerm( page, 'Tags', 'pier' );
+				await addTerm( page, 'Tags', `sea ${ number }`, /^Create/ );
+			} );
+		},
+	},
+	{
+		name: 'sticky, a format, an excerpt, and no comments',
+		async classic( page ) {
+			await page.locator( '.edit-visibility' ).click();
+			await page.locator( '#sticky' ).check();
+			await page.locator( '.save-post-visibility' ).click();
+			await page.locator( '#post-format-aside' ).check();
+			await setHidden( page, '#excerpt', { value: 'It is open.' } );
+			await setHidden( page, '#comment_status', { checked: false } );
+		},
+		async form( page ) {
+			await inSetting( page, 'Status', () =>
+				page.getByRole( 'checkbox', { name: 'Sticky' } ).check()
+			);
+			await inSetting( page, 'Format', () =>
+				page.getByRole( 'option', { name: 'Aside' } ).click()
+			);
+			await page
+				.getByRole( 'textbox', { name: 'Excerpt' } )
+				.fill( 'It is open.' );
+			await inSetting( page, 'Discussion', () =>
+				page.getByRole( 'radio', { name: 'Closed' } ).check()
+			);
+		},
+	},
+	{
+		name: 'a password',
+		async classic( page ) {
+			await page.locator( '.edit-visibility' ).click();
+			await page.locator( '#visibility-radio-password' ).check();
+			await page.locator( '#post_password' ).fill( 'harbour' );
+			await page.locator( '.save-post-visibility' ).click();
+		},
+		form: ( page ) =>
+			inSetting( page, 'Status', async () => {
+				await page
+					.getByRole( 'checkbox', { name: 'Sticky' } )
+					.uncheck();
+				await page
+					.getByRole( 'textbox', { name: 'Password' } )
+					.fill( 'harbour' );
+			} ),
+	},
+];
+
+const PAGE_STEPS = [
+	{
+		name: 'a new page',
+		async classic( page ) {
+			await page.locator( '#title' ).fill( 'Our boats' );
+			await page.locator( '#parent_id' ).selectOption( 'About us' );
+			await page.locator( '#menu_order' ).fill( '3' );
+			await page.locator( '#page_template' ).selectOption( { index: 1 } );
+		},
+		async form( page ) {
+			await page
+				.getByRole( 'textbox', { name: 'Title', exact: true } )
+				.fill( 'Our boats' );
+			await inSetting( page, 'Parent', async () => {
+				await page
+					.getByRole( 'combobox', { name: 'Parent' } )
+					.fill( 'About' );
+				await page.getByRole( 'option', { name: 'About us' } ).click();
+			} );
+			await inSetting( page, 'Order', () =>
+				page.getByLabel( 'Order', { exact: true } ).fill( '3' )
+			);
+			await inSetting( page, 'Template', () =>
+				page
+					.getByRole( 'combobox', { name: 'Template' } )
+					.selectOption( { index: 1 } )
+			);
+		},
+	},
+	{
+		name: 'without a parent',
+		classic: ( page ) =>
+			page.locator( '#parent_id' ).selectOption( { index: 0 } ),
+		form: ( page ) =>
+			inSetting( page, 'Parent', () =>
+				page.getByRole( 'option', { name: '(no parent)' } ).click()
+			),
+	},
+];
+
+for ( const [ type, steps ] of [
+	[ 'post', POST_STEPS ],
+	[ 'page', PAGE_STEPS ],
+] ) {
+	test( `Without the block editor, the form of a ${ type } leaves the same rows as the classic screen`, async ( {
+		muPlugin,
+		page,
+		requestUtils,
+	} ) => {
+		test.slow();
+		await muPlugin.write(
+			'wares.php',
+			await readFile( join( __dirname, '../assets/wares.php' ), 'utf8' )
+		);
+		await muPlugin.write(
+			'no-blocks.php',
+			// The file stays, and other tests need the block editor.
+			`<?php
+			if ( isset( $_SERVER['HTTP_X_E2E_NO_BLOCKS'] ) ) {
+				add_filter( 'use_block_editor_for_post', '__return_false' );
+				add_filter( 'theme_page_templates', static fn( $templates ) => $templates + array( 'wide.php' => 'Wide' ) );
+			}`
+		);
+		await requestUtils.deleteAllPages();
+		for ( const [ path, data ] of [
+			[ '/wp/v2/categories', { name: 'Harbour' } ],
+			[ '/wp/v2/tags', { name: 'pier' } ],
+			[ '/wp/v2/pages', { title: 'About us', status: 'publish' } ],
+		] ) {
+			await requestUtils
+				.rest( { method: 'POST', path, data } )
+				.catch( ( error ) => {
+					if ( error.code !== 'term_exists' ) {
+						throw error;
+					}
+				} );
+		}
+
+		const run = async ( isClassic ) => {
+			await page.setExtraHTTPHeaders( {
+				'X-E2E-No-Blocks': '1',
+				...( isClassic && { 'X-E2E-Classic-Screens': '1' } ),
+			} );
+			await page.goto( `/wp-admin/post-new.php?post_type=${ type }` );
+			const id = await page.locator( '#post_ID' ).inputValue();
+			const results = {};
+			// Terms can only be new once.
+			const number = Date.now();
+			for ( const step of steps ) {
+				await step[ isClassic ? 'classic' : 'form' ]( page, number );
+				await savePost( page, isClassic );
+				const rows = await requestUtils.rest( {
+					path: `/e2e/v1/post-rows/${ id }`,
+				} );
+				results[ step.name ] = JSON.parse(
+					JSON.stringify( rows ).replaceAll( ` ${ number }`, '' )
+				);
+			}
+			return results;
+		};
+
+		const classic = await run( true );
+		const form = await run( false );
+		for ( const { name } of steps ) {
+			expect( form[ name ], name ).toEqual( classic[ name ] );
+		}
+		if ( type === 'post' ) {
+			expect( classic[ 'a password' ].post.post_password ).toBe(
+				'harbour'
+			);
+			expect( form[ 'terms, some of them new' ].terms ).toEqual(
+				expect.arrayContaining( [ 'Harbour', 'Boats', 'pier', 'sea' ] )
+			);
+		}
+	} );
+}
