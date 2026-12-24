@@ -92,6 +92,7 @@ import {
 	PatternOptions,
 	PatternPreview,
 	PatternThumbnail,
+	searchPatterns,
 } from './components/pattern-library';
 
 const { getDuotoneFilter } = unlock( globalStylesEnginePrivateApis );
@@ -183,6 +184,7 @@ lock( privateApis, {
 	PatternOptions,
 	PatternPreview,
 	PatternThumbnail,
+	searchPatterns,
 	getPreviewBlocks,
 	heart,
 } );

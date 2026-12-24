@@ -17,6 +17,7 @@ import { __, _n, isRTL, sprintf } from '@wordpress/i18n';
 import {
 	arrowLeft,
 	arrowRight,
+	backup,
 	close,
 	grid,
 	home,
@@ -26,7 +27,6 @@ import {
 } from '@wordpress/icons';
 import { inertValue } from '@wordpress/react-inert-value';
 import { Spinner, Stack, Tabs, Text } from '@wordpress/ui';
-import { searchItems } from '../../utils/search-ranking';
 import useInsertionPoint from '../inserter/hooks/use-insertion-point';
 import { PatternsFilter } from '../inserter/block-patterns-tab/patterns-filter';
 import {
@@ -41,9 +41,11 @@ import {
 	COMPONENTS_GROUP,
 	FAVORITES_GROUP,
 	PAGES_GROUP,
+	RECENT_GROUP,
 	sortGroups,
 } from './groups';
 import { heart } from './icons';
+import { NoResults } from './no-results';
 import { PatternPreview } from './preview';
 import { useAnnounceResults } from './tab';
 import { usePatternLibrary } from './use-pattern-library';
@@ -64,6 +66,7 @@ const ICONS: Record< string, typeof grid > = {
 	[ allPatternsCategory.name ]: grid,
 	[ sitePatternsCategory.name ]: home,
 	[ FAVORITES_GROUP ]: heart,
+	[ RECENT_GROUP ]: backup,
 	[ COMPONENTS_GROUP ]: symbol,
 	[ PAGES_GROUP ]: page,
 };
@@ -133,6 +136,8 @@ export default function PatternLibraryModal( {
 		categories,
 		groups,
 		favorites,
+		recent,
+		search,
 		insert,
 		gridProps,
 	} = usePatternLibrary( onInsert, destinationRootClientId );
@@ -158,6 +163,9 @@ export default function PatternLibraryModal( {
 		const sitePatterns = allPatterns.filter(
 			( { type } ) => type === INSERTER_PATTERN_TYPES.user
 		);
+		const recentPatterns = recent
+			.map( ( name ) => allPatterns.find( ( p ) => p.name === name ) )
+			.filter( ( pattern ) => !! pattern );
 		return [
 			{
 				...allPatternsCategory,
@@ -184,9 +192,19 @@ export default function PatternLibraryModal( {
 						},
 					]
 				: [] ),
+			...( recentPatterns.length
+				? [
+						{
+							name: RECENT_GROUP,
+							label: __( 'Recently used' ),
+							kind: 'recent' as const,
+							patterns: recentPatterns,
+						},
+					]
+				: [] ),
 			...groups,
 		];
-	}, [ allPatterns, groups, favorites, canStoreFavorites ] );
+	}, [ allPatterns, groups, favorites, recent, canStoreFavorites ] );
 	const item = items.find( ( { name } ) => name === current ) ?? items[ 0 ];
 
 	// The author only matters while user patterns are listed, so the filter does
@@ -207,9 +225,17 @@ export default function PatternLibraryModal( {
 					currentAuthor
 				)
 		);
-		return searchValue ? searchItems( filtered, searchValue ) : filtered;
-	}, [ item, source, syncStatus, currentAuthor, searchValue ] );
+		return searchValue ? search( filtered, searchValue ) : filtered;
+	}, [ item, search, source, syncStatus, currentAuthor, searchValue ] );
 	useAnnounceResults( searchValue, patterns.length );
+	const isFiltered = [ source, syncStatus, currentAuthor ].some(
+		( filter ) => filter !== 'all'
+	);
+	const clearFilters = () => {
+		setSource( 'all' );
+		setSyncStatus( 'all' );
+		setAuthor( 'all' );
+	};
 
 	const show = ( name: string ) => {
 		setCurrent( name );
@@ -386,12 +412,13 @@ export default function PatternLibraryModal( {
 									/>
 								) : (
 									item.patterns.length > 0 && (
-										<Text
-											render={ <p /> }
-											className="block-editor-pattern-library__empty"
-										>
-											{ __( 'No results found.' ) }
-										</Text>
+										<NoResults
+											onClearFilters={
+												isFiltered
+													? clearFilters
+													: undefined
+											}
+										/>
 									)
 								) }
 							</Tabs.Panel>
