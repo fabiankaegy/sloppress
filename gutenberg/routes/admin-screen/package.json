@@ -10,10 +10,12 @@
 		"@wordpress/compose": "file:../../packages/compose",
 		"@wordpress/dataviews": "file:../../packages/dataviews",
 		"@wordpress/date": "file:../../packages/date",
+		"@wordpress/editor": "file:../../packages/editor",
 		"@wordpress/element": "file:../../packages/element",
 		"@wordpress/i18n": "file:../../packages/i18n",
 		"@wordpress/icons": "file:../../packages/icons",
 		"@wordpress/routes-admin-app": "file:../admin-app",
+		"@wordpress/routes-lock-unlock": "file:../lock-unlock",
 		"@wordpress/theme": "file:../../packages/theme",
 		"@wordpress/ui": "file:../../packages/ui",
 		"@wordpress/views": "file:../../packages/views"
