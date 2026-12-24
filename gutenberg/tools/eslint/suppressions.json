@@ -2262,11 +2262,6 @@
 			"count": 4
 		}
 	},
-	"packages/patterns/src/components/pattern-overrides-controls.tsx": {
-		"@wordpress/use-recommended-components": {
-			"count": 1
-		}
-	},
 	"packages/patterns/src/components/rename-pattern-category-modal.tsx": {
 		"@wordpress/use-recommended-components": {
 			"count": 1

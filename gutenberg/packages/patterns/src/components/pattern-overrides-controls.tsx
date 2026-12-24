@@ -1,64 +1,79 @@
-import { useState, useId } from '@wordpress/element';
-import {
-	InspectorControls,
-	useBlockBindingsUtils,
-} from '@wordpress/block-editor';
-import { BaseControl, Button as WCButton } from '@wordpress/components';
+import { useState } from '@wordpress/element';
+import { store as blockEditorStore } from '@wordpress/block-editor';
+import { getBlockBindingsSource } from '@wordpress/blocks';
+import { __experimentalToolsPanelItem as ToolsPanelItem } from '@wordpress/components';
+import { useSelect } from '@wordpress/data';
 import { __ } from '@wordpress/i18n';
+import { SwitchControl } from '@wordpress/ui';
 import { PATTERN_OVERRIDES_BINDING_SOURCE } from '../constants';
 import {
 	AllowOverridesModal,
 	DisallowOverridesModal,
 } from './allow-overrides-modal';
+import type { BlockMetadata } from '../types';
 import type { PatternOverridesControlsProps } from './types';
 
+/**
+ * Enables or disables overrides in the metadata of a block.
+ */
+export function setOverrides(
+	{ bindings, ...metadata }: BlockMetadata,
+	isEnabled: boolean
+): BlockMetadata {
+	const { __default: previous, ...others } = bindings ?? {};
+	const next = isEnabled
+		? { ...others, __default: { source: PATTERN_OVERRIDES_BINDING_SOURCE } }
+		: others;
+	return Object.keys( next ).length
+		? { ...metadata, bindings: next }
+		: metadata;
+}
+
+/**
+ * Whether instances can change the content of a block.
+ */
+export const hasOverrides = ( metadata?: BlockMetadata ) =>
+	!! metadata?.name &&
+	metadata.bindings?.__default?.source === PATTERN_OVERRIDES_BINDING_SOURCE;
+
 function PatternOverridesControls( {
+	clientId,
 	attributes,
-	setAttributes,
 	name: blockName,
+	onChange,
 }: PatternOverridesControlsProps ) {
-	const controlId = useId();
 	const [ showAllowOverridesModal, setShowAllowOverridesModal ] =
 		useState( false );
 	const [ showDisallowOverridesModal, setShowDisallowOverridesModal ] =
 		useState( false );
 
-	const hasName = !! attributes.metadata?.name;
-	const defaultBindings = attributes.metadata?.bindings?.__default;
-	const hasOverrides =
-		hasName && defaultBindings?.source === PATTERN_OVERRIDES_BINDING_SOURCE;
+	const isSupported = useSelect(
+		( select ) =>
+			!! getBlockBindingsSource( PATTERN_OVERRIDES_BINDING_SOURCE ) &&
+			!! (
+				select( blockEditorStore ).getSettings()
+					.__experimentalBlockBindingsSupportedAttributes as
+					Record< string, unknown > | undefined
+			 )?.[ blockName ],
+		[ blockName ]
+	);
+
+	const metadata = attributes.metadata ?? {};
+	const defaultSource = metadata.bindings?.__default?.source;
 	const isConnectedToOtherSources =
-		defaultBindings?.source &&
-		defaultBindings.source !== PATTERN_OVERRIDES_BINDING_SOURCE;
-	const { updateBlockBindings } = useBlockBindingsUtils();
-
-	function updateBindings( isChecked: boolean, customName?: string ) {
-		if ( customName ) {
-			setAttributes( {
-				metadata: {
-					...attributes.metadata,
-					name: customName,
-				},
-			} );
-		}
-
-		updateBlockBindings( {
-			__default: isChecked
-				? { source: PATTERN_OVERRIDES_BINDING_SOURCE }
-				: undefined,
-		} );
-	}
+		defaultSource && defaultSource !== PATTERN_OVERRIDES_BINDING_SOURCE;
 
 	// Avoid overwriting other (e.g. meta) bindings.
-	if ( isConnectedToOtherSources ) {
+	if ( ! isSupported || isConnectedToOtherSources ) {
 		return null;
 	}
 
+	const isEnabled = hasOverrides( metadata );
 	const hasUnsupportedImageAttributes =
 		blockName === 'core/image' && !! attributes.href?.length;
 
 	const helpText =
-		! hasOverrides && hasUnsupportedImageAttributes
+		! isEnabled && hasUnsupportedImageAttributes
 			? __(
 					`Overrides currently don't support image links. Remove the link first before enabling overrides.`
 				)
@@ -68,49 +83,43 @@ function PatternOverridesControls( {
 
 	return (
 		<>
-			<InspectorControls group="advanced">
-				<BaseControl
-					id={ controlId }
+			<ToolsPanelItem
+				label={ __( 'Overrides' ) }
+				panelId={ clientId }
+				isShownByDefault
+				hasValue={ () => isEnabled }
+				onDeselect={ () => onChange( setOverrides( metadata, false ) ) }
+			>
+				<SwitchControl
 					label={ __( 'Overrides' ) }
-					help={ helpText }
-				>
-					<WCButton
-						__next40pxDefaultSize
-						className="pattern-overrides-control__allow-overrides-button"
-						variant="secondary"
-						aria-haspopup="dialog"
-						onClick={ () => {
-							if ( hasOverrides ) {
-								setShowDisallowOverridesModal( true );
-							} else {
-								setShowAllowOverridesModal( true );
-							}
-						} }
-						disabled={
-							! hasOverrides && hasUnsupportedImageAttributes
+					description={ helpText }
+					checked={ isEnabled }
+					disabled={ ! isEnabled && hasUnsupportedImageAttributes }
+					onCheckedChange={ ( isChecked ) => {
+						if ( isChecked ) {
+							setShowAllowOverridesModal( true );
+						} else {
+							setShowDisallowOverridesModal( true );
 						}
-						accessibleWhenDisabled
-					>
-						{ hasOverrides
-							? __( 'Disable overrides' )
-							: __( 'Enable overrides' ) }
-					</WCButton>
-				</BaseControl>
-			</InspectorControls>
+					} }
+				/>
+			</ToolsPanelItem>
 
 			{ showAllowOverridesModal && (
 				<AllowOverridesModal
-					initialName={ attributes.metadata?.name }
+					initialName={ metadata.name }
 					onClose={ () => setShowAllowOverridesModal( false ) }
 					onSave={ ( newName ) => {
-						updateBindings( true, newName );
+						onChange(
+							setOverrides( { ...metadata, name: newName }, true )
+						);
 					} }
 				/>
 			) }
 			{ showDisallowOverridesModal && (
 				<DisallowOverridesModal
 					onClose={ () => setShowDisallowOverridesModal( false ) }
-					onSave={ () => updateBindings( false ) }
+					onSave={ () => onChange( setOverrides( metadata, false ) ) }
 				/>
 			) }
 		</>

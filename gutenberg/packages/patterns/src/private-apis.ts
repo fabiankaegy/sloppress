@@ -18,7 +18,7 @@ import { getPatternRecord, getRecordBlocks } from './api/pattern-record';
 import RenamePatternModal from './components/rename-pattern-modal';
 import PatternsMenuItems from './components';
 import RenamePatternCategoryModal from './components/rename-pattern-category-modal';
-import PatternOverridesControls from './components/pattern-overrides-controls';
+import PatternOptionsControls from './components/pattern-options-controls';
 import ResetOverridesControl from './components/reset-overrides-control';
 import { useAddPatternCategory } from './private-hooks';
 import {
@@ -42,7 +42,7 @@ lock( privateApis, {
 	RenamePatternModal,
 	PatternsMenuItems,
 	RenamePatternCategoryModal,
-	PatternOverridesControls,
+	PatternOptionsControls,
 	applyChanges,
 	getPatternRecord,
 	getRecordBlocks,
