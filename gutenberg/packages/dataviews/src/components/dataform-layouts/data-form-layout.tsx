@@ -60,6 +60,12 @@ export function DataFormLayout< Item >( {
 		);
 	}
 
+	function isFormFieldVisible( field: NormalizedFormField ): boolean {
+		return field.children?.length
+			? field.children.some( isFormFieldVisible )
+			: getFieldDefinition( field )?.isVisible?.( data ) !== false;
+	}
+
 	const Wrapper =
 		as ??
 		getFormFieldLayout( form.layout.type )?.wrapper ??
@@ -76,15 +82,7 @@ export function DataFormLayout< Item >( {
 					return null;
 				}
 
-				const fieldDefinition = ! formField.children
-					? getFieldDefinition( formField )
-					: undefined;
-
-				if (
-					fieldDefinition &&
-					fieldDefinition.isVisible &&
-					! fieldDefinition.isVisible( data )
-				) {
+				if ( ! isFormFieldVisible( formField ) ) {
 					return null;
 				}
 
