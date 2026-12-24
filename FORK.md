@@ -468,3 +468,14 @@ Lists are short, and only have what people can insert. Anything else needs its n
 
 - **PHP:** `abilities/class-wp-abilities-block-catalog.php`, `class-wp-block-type-details.php`, `class-wp-block-pattern-content.php`, and `class-wp-block-design-tokens.php`. The upstream file `abilities.php` only loads it.
 - **Tests:** `abilities-api/wpRegisterCoreBlockCatalogAbilities.php`, and `tests/e2e/specs/block-catalog.test.js`, which compares with the real editor. When upstream adds a type of preset, `test_tokens_work_in_the_style_attribute` fails until the type is in its list: check if `style` accepts it as `var:preset|type|slug`.
+
+### DataViews and DataForm only render what changed
+
+**Intent:** Selecting, hovering, searching and typing in a large list or form stay fast. Each change is also an open Gutenberg pull request, and is its own commit here. When upstream merges one, take upstream's version.
+
+| Gutenberg pull request | Change | Tests |
+| --- | --- | --- |
+| gutenberg 88576 | Items keep their identity between renders. | `rendering.browser.test.tsx` in `gutenberg/packages/dataviews/src/dataviews/test/` |
+| gutenberg 88577 | Only the items that an interaction changes render. | The same, and `interaction-benchmark.browser.test.tsx` |
+| gutenberg 88579 | The items of the grid stay mounted when the number of columns changes. | The same |
+| gutenberg 88578 | Only the fields that an edit can affect render. | `rendering.jsdom.test.tsx` in `gutenberg/packages/dataviews/src/dataform/test/` |
