@@ -3,6 +3,7 @@ import { RevisionsScreen } from '../revisions/revisions-screen';
 import { DeleteSiteScreen } from '../sites/delete-site-screen';
 import { MySitesScreen } from '../sites/my-sites-screen';
 import { FileEditorScreen } from '../maintenance/file-editor-screen';
+import { InstallationScreen } from '../maintenance/installation-screen';
 import { UpdatesScreen } from '../maintenance/updates-screen';
 import { SetupScreen } from '../network/setup-screen';
 import { UpgradeScreen } from '../network/upgrade-screen';
@@ -59,6 +60,8 @@ export function ToolScreen( { screen, tool }: { screen: Screen; tool: Tool } ) {
 			return <DeleteSiteScreen screen={ screen } tool={ tool } />;
 		case 'updates':
 			return <UpdatesScreen screen={ screen } tool={ tool } />;
+		case 'installation':
+			return <InstallationScreen screen={ screen } tool={ tool } />;
 		case 'file-editor':
 			return <FileEditorScreen screen={ screen } tool={ tool } />;
 		case 'network-setup':

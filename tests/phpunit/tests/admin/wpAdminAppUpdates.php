@@ -227,4 +227,99 @@ class Tests_Admin_WpAdminAppUpdates extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'request-filesystem-credentials-dialog', $tool['parts']['credentials'] );
 	}
+
+	/**
+	 * Reads what `update.php` printed.
+	 *
+	 * @param string $content The content after the title.
+	 * @param mixed  $result  What the installation returned.
+	 * @return array|null The data for the component.
+	 */
+	private function read_installation( $content, $result ) {
+		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+		$GLOBALS['upgrader']               = new Theme_Upgrader( new Theme_Installer_Skin() );
+		$GLOBALS['upgrader']->skin->result = $result;
+		$tool                              = wp_admin_app_read_tool(
+			'update.php',
+			Dom\HTMLDocument::createFromString( "<!DOCTYPE html><meta charset=\"utf-8\"><body><div class=\"wrap\">$content</div>", LIBXML_NOERROR )->body
+		);
+		unset( $GLOBALS['upgrader'] );
+		return $tool;
+	}
+
+	/**
+	 * @covers ::wp_admin_app_read_installation
+	 * @covers ::wp_admin_app_read_installation_actions
+	 */
+	public function test_says_that_an_installation_worked() {
+		$tool = $this->read_installation(
+			'<p>Unpacking the package&#8230;</p>
+			<p>Theme installed successfully.</p>
+			<script>wp.updates.decrementCount( "theme" );</script>
+			<p>
+				<a href="customize.php?theme=acme" class="load-customize"><span aria-hidden="true">Live Preview</span><span class="screen-reader-text">Live Preview “Acme”</span></a> |
+				<a href="themes.php?action=activate&amp;_wpnonce=1" class="activatelink"><span aria-hidden="true">Activate</span><span class="screen-reader-text">Activate “Acme”</span></a>
+			</p>',
+			array( 'destination_name' => 'acme' )
+		);
+		$this->assertSame( 'done', $tool['status'] );
+		$this->assertSame( 'Theme installed successfully.', $tool['title'] );
+		$this->assertSame( array( 'Unpacking the package…' ), $tool['steps'] );
+		$this->assertSame(
+			array(
+				'label'       => 'Activate',
+				'name'        => 'Activate “Acme”',
+				'url'         => 'themes.php?action=activate&_wpnonce=1',
+				'isPrimary'   => true,
+				'isChange'    => true,
+				'isReplacing' => false,
+			),
+			$tool['actions'][0]
+		);
+		$this->assertSame( 'Live Preview', $tool['actions'][1]['label'] );
+		$this->assertFalse( $tool['actions'][1]['isChange'] );
+		// The script still runs, but there is nothing to see.
+		$this->assertSame( array( 'rest' ), array_keys( $tool['parts'] ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_read_installation
+	 */
+	public function test_says_why_an_installation_failed() {
+		$tool = $this->read_installation(
+			'<p>The package could not be installed.</p><p>Theme installation failed.</p><p><a href="themes.php">Go to Themes page</a></p>',
+			new WP_Error( 'no' )
+		);
+		$this->assertSame( 'failed', $tool['status'] );
+		$this->assertSame( 'Theme installation failed.', $tool['title'] );
+		$this->assertSame( array( 'The package could not be installed.' ), $tool['steps'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_read_installation
+	 */
+	public function test_asks_before_an_upload_replaces_a_theme() {
+		$tool = $this->read_installation(
+			'<p>Unpacking the package&#8230;</p>
+			<h2 class="update-from-upload-heading">This theme is already installed.</h2>
+			<table class="update-from-upload-comparison"><tbody><tr><td>Version</td><td>1.0</td><td>2.0</td></tr></tbody></table>
+			<p class="update-from-upload-notice">Be sure to <a href="https://example.com">back up</a> first.</p>
+			<p class="update-from-upload-expired hidden">The uploaded file has expired.</p>
+			<p class="update-from-upload-actions"><a class="button button-primary update-from-upload-overwrite" href="update.php?overwrite=update-theme&amp;_wpnonce=1">Replace</a> <a class="button" href="update.php?_wpnonce=2">Cancel</a></p>',
+			new WP_Error( 'folder_exists' )
+		);
+		$this->assertSame( 'question', $tool['status'] );
+		$this->assertSame( 'This theme is already installed.', $tool['title'] );
+		$this->assertSame( 'The uploaded file has expired.', $tool['expired'] );
+		$this->assertSame( array( true, false ), array_column( $tool['actions'], 'isReplacing' ) );
+		$this->assertStringContainsString( '<table', $tool['parts']['content'] );
+		$this->assertStringContainsString( 'back up', $tool['parts']['content'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_read_installation
+	 */
+	public function test_leaves_the_form_for_credentials_as_it_is() {
+		$this->assertNull( $this->read_installation( '<form><input name="hostname"></form>', false ) );
+	}
 }

@@ -13,8 +13,10 @@
 class Tests_Admin_WpAdminAppDirectories extends WP_UnitTestCase {
 
 	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) {
+		global $themes_allowedtags, $theme_field_defaults;
 		require_once ABSPATH . 'wp-admin/includes/admin.php';
 		require_once ABSPATH . 'wp-admin/includes/class-wp-admin-app-screen.php';
+		require_once ABSPATH . 'wp-admin/includes/theme-install.php';
 	}
 
 	public function set_up() {
@@ -28,6 +30,7 @@ class Tests_Admin_WpAdminAppDirectories extends WP_UnitTestCase {
 	}
 
 	public function tear_down() {
+		$_GET = array();
 		unset( $GLOBALS['wp_list_table'], $GLOBALS['tabs'], $GLOBALS['tab'], $GLOBALS['paged'] );
 		parent::tear_down();
 	}
@@ -206,5 +209,212 @@ class Tests_Admin_WpAdminAppDirectories extends WP_UnitTestCase {
 		$this->assertSame( 1, wp_verify_nonce( $upload['nonce'], 'plugin-upload' ) );
 		$this->assertSame( 'pluginzip', $upload['field'] );
 		$this->assertSame( 'Plugin zip file', $upload['label'] );
+	}
+
+	/**
+	 * Reads the screen of the theme directory, as `theme-install.php` prints it.
+	 *
+	 * @param array $args The arguments in the URL.
+	 * @return array|null The directory.
+	 */
+	private function read_theme_directory( $args = array() ) {
+		$_GET = $args;
+		$html = '<div class="wrap">
+			<button type="button" class="upload-view-toggle">Upload Theme</button>
+			<div class="upload-theme">' . get_echo( 'install_themes_upload' ) . '</div>
+			<div class="wp-filter">
+				<ul class="filter-links">
+					<li><a href="#" data-sort="popular">Popular</a></li>
+					<li><a href="#" data-sort="favorites">Favorites</a></li>
+				</ul>
+				<input type="hidden" id="wporg-username-nonce" value="abc" />
+				<input type="search" id="wporg-username-input" value="ada" />
+				<fieldset class="filter-group">
+					<legend>Layout</legend>
+					<input type="checkbox" id="filter-id-one-column" value="one-column" />
+					<label for="filter-id-one-column">One Column</label>
+					<input type="checkbox" id="filter-id-wide-blocks" value="wide-blocks" />
+					<label for="filter-id-wide-blocks">Wide Blocks</label>
+				</fieldset>
+			</div>
+			<div class="theme-browser content-filterable"></div>
+			<p>From a plugin</p>
+		</div>';
+		return wp_admin_app_read_theme_directory(
+			Dom\HTMLDocument::createFromString( "<!DOCTYPE html><meta charset=\"utf-8\"><body>$html", LIBXML_NOERROR )->body
+		);
+	}
+
+	/**
+	 * Answers in place of the theme directory.
+	 *
+	 * @param array $requests Gets the arguments of each request.
+	 */
+	private function add_themes( &$requests = array() ) {
+		add_filter(
+			'themes_api',
+			static function ( $result, $action, $args ) use ( &$requests ) {
+				$requests[] = array( $action, $args );
+				if ( 'broken' === ( $args->search ?? '' ) ) {
+					return new WP_Error( 'closed', 'The directory&#8217;s closed.' );
+				}
+				$theme = array(
+					'name'            => 'Green &amp; tea',
+					'slug'            => 'green-tea',
+					'version'         => '1.0',
+					'author'          => array( 'display_name' => 'Ada' ),
+					'screenshot_url'  => '//example.com/tea.png',
+					'preview_url'     => 'https://example.com/tea',
+					'homepage'        => 'https://example.com/',
+					'description'     => 'Makes <b>tea</b>.',
+					'rating'          => 90,
+					'num_ratings'     => 12,
+					'active_installs' => 300,
+					'last_updated'    => gmdate( 'Y-m-d g:ia', time() - 2 * DAY_IN_SECONDS ) . ' GMT',
+					'requires'        => false,
+					'requires_php'    => '7.4',
+					'tags'            => array( 'one-column' => 'One Column' ),
+				);
+				if ( 'theme_information' === $action ) {
+					return (object) ( array(
+						'slug' => $args->slug,
+						'name' => 'Another',
+					) + $theme );
+				}
+				return (object) array(
+					'info'   => array(
+						'page'    => 1,
+						'pages'   => 3,
+						'results' => 60,
+					),
+					'themes' => array(
+						(object) $theme,
+						(object) ( array(
+							'name'         => 'New tea',
+							'slug'         => 'new-tea',
+							'requires_php' => '99.0',
+						) + $theme ),
+						(object) ( array(
+							'name' => 'Here',
+							'slug' => 'block-theme',
+						) + $theme ),
+					),
+				);
+			},
+			10,
+			3
+		);
+	}
+
+	/**
+	 * @covers ::wp_admin_app_read_theme_directory
+	 * @covers ::wp_admin_app_get_directory_theme
+	 * @covers ::wp_admin_app_get_directory_theme_action
+	 */
+	public function test_themes_have_what_the_user_can_do() {
+		$this->add_themes();
+		$directory = $this->read_theme_directory();
+
+		$this->assertSame( 60, $directory['totalItems'] );
+		$this->assertSame( 'popular', $directory['tab'] );
+		$this->assertSame( array( true, false ), array_column( $directory['tabs'], 'isCurrent' ) );
+		$this->assertSame( 'themezip', $directory['upload']['field'] );
+		$this->assertSame( '<p>From a plugin</p>', $directory['intro'] );
+		$this->assertNull( $directory['favorites'] );
+
+		list( $green, $new, $here ) = $directory['items'];
+		$this->assertSame( 'Green & tea', $green['name'] );
+		$this->assertSame( 'Ada', $green['author'] );
+		$this->assertSame( 'Makes tea.', $green['description'] );
+		$this->assertSame( '//example.com/tea.png', $green['screenshot'] );
+		$this->assertSame( '300+', $green['installs'] );
+		$this->assertSame( '2 days ago', $green['updated'] );
+		$this->assertSame( '', $green['requires'] );
+		$this->assertNull( $green['problem'] );
+		$this->assertFalse( $green['isInstalled'] );
+		$this->assertSame( 'install', $green['action']['type'] );
+		$this->assertStringContainsString( 'update.php?action=install-theme&theme=green-tea&_wpnonce=', $green['action']['url'] );
+
+		// It needs a newer PHP, so nobody can install it.
+		$this->assertNull( $new['action'] );
+		$this->assertStringContainsString( 'PHP', $new['problem'] );
+
+		$this->assertTrue( $here['isInstalled'] );
+		$this->assertSame( 'activate', $here['action']['type'] );
+		$this->assertStringContainsString( '&_wpnonce=', $here['action']['url'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_read_theme_directory
+	 */
+	public function test_the_theme_directory_searches_and_filters() {
+		$requests = array();
+		$this->add_themes( $requests );
+		$directory = $this->read_theme_directory(
+			array(
+				'search'   => 'author:ada',
+				'features' => 'wide-blocks,unknown',
+				'paged'    => '2',
+			)
+		);
+		$this->assertSame( 'ada', $directory['search'] );
+		$this->assertSame( 'author', $directory['searchType'] );
+		$this->assertSame( 'search', $directory['tab'] );
+		$this->assertSame( array( 'wide-blocks' ), $directory['features'] );
+		$this->assertStringContainsString( 'features=wide-blocks', $directory['tabs'][0]['href'] );
+		$this->assertSame(
+			array(
+				array(
+					'label'    => 'Layout',
+					'features' => array(
+						array(
+							'id'    => 'one-column',
+							'label' => 'One Column',
+						),
+						array(
+							'id'    => 'wide-blocks',
+							'label' => 'Wide Blocks',
+						),
+					),
+				),
+			),
+			$directory['groups']
+		);
+
+		$args = $requests[0][1];
+		$this->assertSame( 'ada', $args->author );
+		$this->assertSame( array( 'wide-blocks' ), $args->tag );
+		$this->assertSame( 2, $args->page );
+		$this->assertObjectNotHasProperty( 'browse', $args );
+
+		$directory = $this->read_theme_directory( array( 'search' => 'broken' ) );
+		$this->assertSame( array(), $directory['items'] );
+		$this->assertSame( 'The directory’s closed.', $directory['problem'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_read_theme_directory
+	 */
+	public function test_the_address_can_open_a_theme_that_is_not_in_the_list() {
+		$this->add_themes();
+		$this->assertNull( $this->read_theme_directory( array( 'theme' => 'green-tea' ) )['theme'] );
+		$this->assertSame( 'other-tea', $this->read_theme_directory( array( 'theme' => 'other-tea' ) )['theme']['slug'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_read_theme_directory
+	 */
+	public function test_favorite_themes_need_a_username() {
+		$requests = array();
+		$this->add_themes( $requests );
+		$directory = $this->read_theme_directory( array( 'browse' => 'favorites' ) );
+		$this->assertSame(
+			array(
+				'user'  => 'ada',
+				'nonce' => 'abc',
+			),
+			$directory['favorites']
+		);
+		$this->assertSame( 'ada', $requests[0][1]->user );
 	}
 }

@@ -26,10 +26,11 @@ class WP_Admin_App_Screen {
 
 	/** The scripts of other classic screens that the app replaces, by file. */
 	const SCREEN_SCRIPTS = array(
-		'themes.php'    => array( 'theme' ),
-		'upload.php'    => array( 'media' ),
-		'media-new.php' => array( 'plupload-handlers', 'media-new-upload' ),
-		'post.php'      => array( 'image-edit' ),
+		'themes.php'        => array( 'theme' ),
+		'theme-install.php' => array( 'theme' ),
+		'upload.php'        => array( 'media' ),
+		'media-new.php'     => array( 'plupload-handlers', 'media-new-upload' ),
+		'post.php'          => array( 'image-edit' ),
 	);
 
 	/** The scripts of the classic dashboard. The app has its own widgets, and moves them itself. */
@@ -321,12 +322,17 @@ class WP_Admin_App_Screen {
 		$intro      = $layout['description'] ?? $config['description'] ?? wp_admin_app_read_introduction( $body );
 		$request    = 'authorize-application.php' === $this->file ? wp_admin_app_read_authorization( $body ) : null;
 		$options    = in_array( $this->path, array( 'options.php', 'network/site-settings.php' ), true ) ? wp_admin_app_read_all_settings( $body ) : null;
-		$directory  = 'plugin-install.php' === $this->file ? wp_admin_app_read_plugin_directory( $body ) : null;
+		$directory  = match ( $this->file ) {
+			'plugin-install.php' => wp_admin_app_read_plugin_directory( $body ),
+			'theme-install.php' => wp_admin_app_read_theme_directory( $body ),
+			default => null,
+		};
 		if ( $directory ) {
 			$parts = array_filter( array( 'intro' => $directory['intro'] ) );
 			$side  = $body->innerHTML;
-			$links = array_values( array_filter( $links, static fn( $link ) => ! str_contains( (string) $link['url'], 'tab=upload' ) ) );
-			unset( $directory['intro'] );
+			$links = array_values( array_filter( $links, static fn( $link ) => $link['url'] && ! str_contains( $link['url'], 'tab=upload' ) ) );
+			$tabs  = $directory['tabs'] ?? $tabs;
+			unset( $directory['intro'], $directory['tabs'] );
 		} elseif ( $request ) {
 			$parts = $request['parts'];
 			unset( $request['parts'] );

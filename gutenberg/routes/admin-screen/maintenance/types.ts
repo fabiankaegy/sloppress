@@ -77,3 +77,27 @@ export interface Updates extends Record< UpdateType, UpdateList | null > {
 	checkUrl: string;
 	core: CoreUpdates | null;
 }
+
+/** What `wp_admin_app_read_installation()` returns. */
+export interface Installation {
+	type: 'installation';
+	/** `question` when the user has to decide. */
+	status: 'done' | 'failed' | 'question';
+	/** The result, or what the question is about. */
+	title: string;
+	/** What WordPress did before. HTML. */
+	steps: string[];
+	actions: {
+		label: string;
+		/** The label for screen readers. */
+		name: string;
+		url: string;
+		isPrimary: boolean;
+		/** Whether the link changes something. */
+		isChange: boolean;
+		/** Whether the link replaces what is installed. */
+		isReplacing: boolean;
+	}[];
+	/** What to say when the uploaded file is gone. */
+	expired: string | null;
+}

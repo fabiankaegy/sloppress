@@ -98,11 +98,11 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `site-health.php` | done |  |
 | `term.php` | done |  |
 | `theme-editor.php` | done |  |
-| `theme-install.php` | markup |  |
+| `theme-install.php` | done | What a plugin prints on a tab of its own keeps its markup |
 | `themes.php` | done | Also has the background and the header, as `themes.php?page=` |
 | `tools.php` | done |  |
 | `update-core.php` | done | An update of WordPress itself needs a page load. The fork has none |
-| `update.php` | markup | The answer when something is installed |
+| `update.php` | done | The answer when something is installed. The form for the credentials, and what a plugin installs on its own, keep their markup |
 | `upgrade-functions.php` | no screen | Part of the screens |
 | `upgrade.php` | setup |  |
 | `upload.php` | done |  |
@@ -134,10 +134,10 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `network/site-users.php` | done |  |
 | `network/sites.php` | done |  |
 | `network/theme-editor.php` | done |  |
-| `network/theme-install.php` | markup |  |
+| `network/theme-install.php` | done |  |
 | `network/themes.php` | done |  |
 | `network/update-core.php` | done |  |
-| `network/update.php` | markup |  |
+| `network/update.php` | done |  |
 | `network/upgrade.php` | done | Updates the databases of a few sites after another |
 | `network/user-edit.php` | done |  |
 | `network/user-new.php` | done |  |

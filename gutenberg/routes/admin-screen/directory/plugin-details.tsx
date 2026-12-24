@@ -9,7 +9,7 @@ import {
 	Stack,
 	Tabs,
 } from '@wordpress/ui';
-import { PluginButton, type Run } from './plugin-button';
+import { ItemButton, type Run } from './item-button';
 import { PluginIcon, PluginNotes } from './plugin-card';
 import {
 	fetchPluginInformation,
@@ -183,7 +183,7 @@ function Details( {
 				</Stack>
 			</Drawer.Content>
 			<Drawer.Footer>
-				<PluginButton
+				<ItemButton
 					action={
 						plugin ? plugin.action : ( information?.action ?? null )
 					}

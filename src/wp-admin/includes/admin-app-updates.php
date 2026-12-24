@@ -456,3 +456,115 @@ function wp_admin_app_read_update_notes( $row, $item ) {
 		'autoUpdate' => $auto_update,
 	);
 }
+
+/**
+ * Reads what `update.php` says after it installed or updated a plugin or a theme, or before it
+ * replaces one with an uploaded file.
+ *
+ * @global WP_Upgrader $upgrader What installed it.
+ *
+ * @param Element $body The content of the screen.
+ * @return array|null {
+ *     The data for the component, or null when the screen shows something else, such as the form for the credentials.
+ *
+ *     @type string      $status   'done', 'failed', or 'question' when the user has to decide.
+ *     @type string      $title    The result, or what the question is about.
+ *     @type string[]    $steps    What WordPress did before. HTML.
+ *     @type array[]     $actions  What to do next, with a `label`, a `name`, a `url`, `isPrimary`, `isChange` when the link
+ *                                 changes something, and `isReplacing` when it replaces what is installed.
+ *     @type string|null $expired  What to say when the uploaded file is gone.
+ * }
+ */
+function wp_admin_app_read_installation( $body ) {
+	global $upgrader;
+
+	$wrap = $body->querySelector( '.wrap' );
+	if ( ! $wrap || ! isset( $upgrader ) || ! $upgrader instanceof WP_Upgrader || $wrap->querySelector( 'form' ) ) {
+		return null;
+	}
+
+	$get_text = array( 'WP_Admin_App_Screen', 'get_text' );
+	$heading  = $wrap->querySelector( '.update-from-upload-heading' );
+	$expired  = $wrap->querySelector( '.update-from-upload-expired' );
+	$expired?->remove();
+
+	$steps   = array();
+	$actions = array();
+	$content = '';
+	$rest    = '';
+	$is_step = true;
+	foreach ( iterator_to_array( $wrap->childNodes ) as $node ) {
+		if ( $node === $heading ) {
+			$is_step = false;
+			continue;
+		}
+		$links = $node instanceof Element && $node->matches( 'p' ) ? wp_admin_app_read_installation_actions( $node ) : array();
+		if ( $links ) {
+			$actions = array( ...$actions, ...$links );
+		} elseif ( $is_step && $node instanceof Element && $node->matches( 'p' ) ) {
+			$steps[] = trim( $node->innerHTML );
+		} elseif ( wp_admin_app_is_visible( $node ) ) {
+			$content .= $body->ownerDocument->saveHtml( $node );
+		} else {
+			$rest .= $body->ownerDocument->saveHtml( $node );
+		}
+	}
+
+	// The one that people are here for comes first.
+	usort( $actions, static fn( $a, $b ) => $b['isPrimary'] <=> $a['isPrimary'] );
+
+	$result    = $upgrader->skin->result;
+	$is_failed = ! $result || is_wp_error( $result );
+	$title     = $heading ? $get_text( $heading ) : wp_admin_app_get_plain_text( array_pop( $steps ) );
+	return array(
+		'type'    => 'installation',
+		'kind'    => 'form',
+		'status'  => match ( true ) {
+			(bool) $heading => 'question',
+			$is_failed => 'failed',
+			default => 'done',
+		},
+		'title'   => $title,
+		'steps'   => $steps,
+		'actions' => $actions,
+		'expired' => $expired ? $get_text( $expired ) : null,
+		'parts'   => array_filter(
+			array(
+				'content' => $content,
+				'rest'    => trim( $rest ),
+			)
+		),
+	);
+}
+
+/**
+ * Reads the links that say what to do next.
+ *
+ * @param Element $element The element with the links.
+ * @return array[] The links. See wp_admin_app_read_installation(). It is empty when there is something else in the element.
+ */
+function wp_admin_app_read_installation_actions( $element ) {
+	$actions = array();
+	foreach ( $element->childNodes as $node ) {
+		if ( ! $node instanceof Element ) {
+			if ( '' !== trim( $node->nodeValue ?? '', " \t\n\r|" ) ) {
+				return array();
+			}
+			continue;
+		}
+		if ( ! $node->matches( 'a[href]:not([onclick])' ) ) {
+			return array();
+		}
+		$url       = $node->getAttribute( 'href' );
+		$label     = WP_Admin_App_Screen::get_text( $node->querySelector( '[aria-hidden]' ) ?? $node );
+		$actions[] = array(
+			'label'       => $label,
+			'name'        => WP_Admin_App_Screen::get_text( $node->querySelector( '.screen-reader-text' ) ?? $node ),
+			'url'         => $url,
+			'isPrimary'   => $node->matches( '.button-primary, .activatelink' ),
+			'isChange'    => str_contains( $url, '_wpnonce=' ),
+			'isReplacing' => $node->matches( '.update-from-upload-overwrite' ),
+		);
+	}
+	return $actions;
+}

@@ -1,6 +1,6 @@
 import { fetchAdmin, RequestError } from '@wordpress/routes-admin-app';
 import { __, _x } from '@wordpress/i18n';
-import type { PluginAction } from './types';
+import type { ItemAction } from './types';
 
 /** What `install_plugin_information()` prints about a plugin. */
 export interface PluginInformation {
@@ -13,7 +13,7 @@ export interface PluginInformation {
 	sections: { id: string; title: string; html: string }[];
 	/** What to know before installing it. */
 	notes: string[];
-	action: PluginAction | null;
+	action: ItemAction | null;
 }
 
 const INFORMATION = 'plugin-install.php?tab=plugin-information&plugin=';
@@ -37,7 +37,7 @@ function getHtml( element: Element ) {
  *
  * @param button The button.
  */
-function parseAction( button: Element | null ): PluginAction | null {
+function parseAction( button: Element | null ): ItemAction | null {
 	if ( ! button ) {
 		return null;
 	}
