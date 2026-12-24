@@ -16,7 +16,7 @@ test.describe( 'Hybrid theme', () => {
 			page.getByRole( 'heading', { level: 1, text: 'Patterns' } )
 		).toBeVisible();
 		await expect(
-			page.getByRole( 'heading', { level: 2, text: 'All patterns' } )
+			page.getByRole( 'heading', { level: 2, name: 'All patterns' } )
 		).toBeVisible();
 	} );
 
@@ -37,7 +37,10 @@ test.describe( 'Hybrid theme', () => {
 			page.getByRole( 'heading', { level: 1, text: 'Patterns' } )
 		).toBeVisible();
 		await expect(
-			page.getByRole( 'heading', { level: 2, text: 'All patterns' } )
+			page.getByRole( 'heading', {
+				level: 2,
+				name: 'All Template Parts',
+			} )
 		).toBeVisible();
 	} );
 
