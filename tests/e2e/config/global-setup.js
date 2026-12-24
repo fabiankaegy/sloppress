@@ -13,7 +13,7 @@ import { RequestUtils } from '@wordpress/e2e-test-utils-playwright';
 /**
  * Internal dependencies
  */
-import { removeMuPlugins } from '../fixtures/site';
+import { addClassicScreensPlugin, removeMuPlugins } from '../fixtures/site';
 
 /**
  *
@@ -29,6 +29,7 @@ async function globalSetup( config ) {
 	const documentRoot = join( process.cwd(), process.env.LOCAL_DIR ?? 'src' );
 	rmSync( join( documentRoot, '.maintenance' ), { force: true } );
 	removeMuPlugins();
+	addClassicScreensPlugin();
 
 	const requestContext = await request.newContext( {
 		baseURL,

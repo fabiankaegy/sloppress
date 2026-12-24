@@ -50,6 +50,17 @@ function {{PREFIX}}_register_page_routes( $page_routes, $register_function_name 
 		$content_handle = null;
 		$route_handle = null;
 
+		/**
+		 * Filters whether the page loads the classic scripts that a route needs.
+		 *
+		 * Return false for a route that the page does not open first, and that loads
+		 * its scripts itself.
+		 *
+		 * @param bool  $load_scripts Whether to load the scripts. Default true.
+		 * @param array $route        The route, with its `name`, `path` and `page`.
+		 */
+		$load_scripts = apply_filters( '{{PREFIX}}_load_route_scripts', true, $route );
+
 		// Register content module if exists
 		if ( $route['has_content'] ) {
 			$content_asset_path = __DIR__ . "/routes/{$route['name']}/content.min.asset.php";
@@ -70,7 +81,7 @@ function {{PREFIX}}_register_page_routes( $page_routes, $register_function_name 
 					$content_asset['version'] ?? false
 				);
 				// A script module can't depend on classic scripts, so the page loads them instead.
-				foreach ( $content_asset['dependencies'] ?? array() as $dependency ) {
+				foreach ( $load_scripts ? $content_asset['dependencies'] ?? array() : array() as $dependency ) {
 					wp_enqueue_script( $dependency );
 				}
 			}
@@ -95,7 +106,7 @@ function {{PREFIX}}_register_page_routes( $page_routes, $register_function_name 
 					$route_asset['module_dependencies'] ?? array(),
 					$route_asset['version'] ?? false
 				);
-				foreach ( $route_asset['dependencies'] ?? array() as $dependency ) {
+				foreach ( $load_scripts ? $route_asset['dependencies'] ?? array() : array() as $dependency ) {
 					wp_enqueue_script( $dependency );
 				}
 			}
