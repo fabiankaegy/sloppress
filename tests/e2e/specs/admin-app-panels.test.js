@@ -131,6 +131,7 @@ test.describe( 'Panels of the admin app', () => {
 					};
 					add( 'Before', wrap );
 					add( 'After', wrap.nextSibling );
+					jQuery( '.wrap' ).append( '<aside>A box</aside>' );
 				} )();" );
 			}, 99 );`
 		);
@@ -138,6 +139,12 @@ test.describe( 'Panels of the admin app', () => {
 		await admin.visitAdminPage( 'edit-tags.php', 'taxonomy=category' );
 		const added = page.locator( '#wpbody-content > p' );
 		await expect( added ).toHaveText( [ 'Before', 'After' ] );
+		// What comes at the end of a classic screen is below the content, and there once.
+		const box = page.getByText( 'A box', { exact: true } );
+		await expect( box ).toHaveCount( 1 );
+		await expect( page.locator( '#wp-admin-app-end' ) ).toHaveText(
+			'A box'
+		);
 		await expect
 			.poll( async () => ( await getBoxes( page ) )[ 0 ].top )
 			.toBe( 72 );
@@ -149,6 +156,7 @@ test.describe( 'Panels of the admin app', () => {
 			page.getByRole( 'heading', { level: 1, name: 'Tags' } )
 		).toBeVisible();
 		await expect( added ).toHaveCount( 0 );
+		await expect( box ).toHaveCount( 0 );
 		expect( ( await getBoxes( page ) )[ 0 ].top ).toBe( 32 );
 		await menu
 			.getByRole( 'link', { name: 'Categories', exact: true } )
