@@ -31,23 +31,24 @@ const gutenberg = path.join( __dirname, '../../../../gutenberg' ) + path.sep;
 /** A plugin for Rolldown. */
 exports.serverVersions = {
 	name: 'server-versions',
-	async resolveId( source, importer, options ) {
-		if ( ! names.has( path.basename( source ) ) ) {
-			return null;
-		}
-		const resolved = await this.resolve( source, importer, { ...options, skipSelf: true } );
-		if ( ! resolved?.id.startsWith( gutenberg ) || importer === resolved.id + QUERY ) {
-			return resolved;
-		}
-		const id = resolved.id.split( path.sep ).join( '/' );
-		return files.some( ( file ) => id.endsWith( file ) ) ? { ...resolved, id: resolved.id + QUERY } : resolved;
+	resolveId: {
+		// Rolldown only calls the plugin for these.
+		filter: { id: new RegExp( `(^|/)(${ [ ...names ].map( ( name ) => name.replace( '.', '\\.' ) ).join( '|' ) })$` ) },
+		async handler( source, importer, options ) {
+			const resolved = await this.resolve( source, importer, { ...options, skipSelf: true } );
+			if ( ! resolved?.id.startsWith( gutenberg ) || importer === resolved.id + QUERY ) {
+				return resolved;
+			}
+			const id = resolved.id.split( path.sep ).join( '/' );
+			return files.some( ( file ) => id.endsWith( file ) ) ? { ...resolved, id: resolved.id + QUERY } : resolved;
+		},
 	},
-	load( id ) {
-		if ( ! id.endsWith( QUERY ) ) {
-			return null;
-		}
-		const original = id.slice( 0, -QUERY.length ).split( path.sep ).join( '/' );
-		const version = VERSIONS[ files.find( ( file ) => original.endsWith( file ) ) ];
-		return { code: fs.readFileSync( path.join( __dirname, version ), 'utf8' ), moduleType: 'jsx' };
+	load: {
+		filter: { id: /\?server-version$/ },
+		handler( id ) {
+			const original = id.slice( 0, -QUERY.length ).split( path.sep ).join( '/' );
+			const version = VERSIONS[ files.find( ( file ) => original.endsWith( file ) ) ];
+			return { code: fs.readFileSync( path.join( __dirname, version ), 'utf8' ), moduleType: 'jsx' };
+		},
 	},
 };

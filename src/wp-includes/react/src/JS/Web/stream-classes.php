@@ -349,293 +349,8 @@ final class Module_4c1c8ac96c7a0b6a {
 	public static $tee = null;
 	public static $take = null;
 
-	public static function init(): Obj {
-		self::$e = new Func( self::e( ... ), 'e', 0 );
-		self::$n = new Func( self::n( ... ), 'n', 1 );
-		self::$i = new Func( self::i( ... ), 'i', 2 );
-		self::$u = new Func( self::u( ... ), 'u', 1 );
-		self::$d = new Func( self::d( ... ), 'd', 1 );
-		self::$f = new Func( self::f( ... ), 'f', 1 );
-		self::$p = new Func( self::p( ... ), 'p', 3 );
-		self::$m = new Func( self::m( ... ), 'm', 3 );
-		self::$h = new Func( self::h( ... ), 'h', 2 );
-		self::$ee = new Func( self::ee( ... ), 'ee', 2 );
-		self::$g = new Func( self::g( ... ), 'g', 3 );
-		self::$__2 = new Func( self::__2( ... ), '_', 1 );
-		self::$y = new Func( self::y( ... ), 'y', 3 );
-		self::$b = new Func( self::b( ... ), 'b', 3 );
-		self::$ce = new Func( self::ce( ... ), 'ce', 2 );
-		self::$le = new Func( self::le( ... ), 'le', 2 );
-		self::$S = new Func( self::S( ... ), 'S', 1 );
-		self::$ue = new Func( self::ue( ... ), 'ue', 2 );
-		self::$de = new Func( self::de( ... ), 'de', 1 );
-		self::$fe = new Func( self::fe( ... ), 'fe', 1 );
-		self::$pe = new Func( self::pe( ... ), 'pe', 0 );
-		self::$me = new Func( self::me( ... ), 'me', 1 );
-		self::$he = new Func( self::he( ... ), 'he', 2 );
-		self::$ge = new Func( self::ge( ... ), 'ge', 1 );
-		self::$_e = new Func( self::_e( ... ), '_e', 1 );
-		self::$be = new Func( self::be( ... ), 'be', 1 );
-		self::$C = new Func( self::C( ... ), 'C', 2 );
-		self::$w = new Func( self::w( ... ), 'w', 2 );
-		self::$xe = new Func( self::xe( ... ), 'xe', 1 );
-		self::$Se = new Func( self::Se( ... ), 'Se', 2 );
-		self::$T = new Func( self::T( ... ), 'T', 3 );
-		self::$Ce = new Func( self::Ce_2( ... ), 'Ce', 3 );
-		self::$we = new Func( self::we( ... ), 'we', 1 );
-		self::$Te = new Func( self::Te( ... ), 'Te', 1 );
-		self::$Ee = new Func( self::Ee_2( ... ), 'Ee', 1 );
-		self::$De = new Func( self::De_2( ... ), 'De', 2 );
-		self::$Oe = new Func( self::Oe( ... ), 'Oe', 2 );
-		self::$E = new Func( self::E_2( ... ), 'E', 1 );
-		self::$ke = new Func( self::ke( ... ), 'ke', 2 );
-		self::$Ae = new Func( self::Ae( ... ), 'Ae', 3 );
-		self::$je = new Func( self::je( ... ), 'je', 1 );
-		self::$Me = new Func( self::Me_2( ... ), 'Me', 1 );
-		self::$D = new Func( self::D_2( ... ), 'D', 1 );
-		self::$O = new Func( self::O( ... ), 'O', 2 );
-		self::$Fe = new Func( self::Fe_2( ... ), 'Fe', 1 );
-		self::$Ie = new Func( self::Ie( ... ), 'Ie', 1 );
-		self::$Le = new Func( self::Le_2( ... ), 'Le', 2 );
-		self::$Re = new Func( self::Re( ... ), 'Re', 1 );
-		self::$Ue = new Func( self::Ue_2( ... ), 'Ue', 1 );
-		self::$We = new Func( self::We_2( ... ), 'We', 5 );
-		self::$Ge = new Func( self::Ge_2( ... ), 'Ge', 3 );
-		self::$Ke = new Func( self::Ke_2( ... ), 'Ke', 2 );
-		self::$qe = new Func( self::qe( ... ), 'qe', 1 );
-		self::$Xe = new Func( self::Xe_2( ... ), 'Xe', 1 );
-		self::$Qe = new Func( self::Qe_2( ... ), 'Qe', 1 );
-		self::$S_e = new Func( self::S_e( ... ), '$e', 1 );
-		self::$rt = new Func( self::rt( ... ), 'rt', 2 );
-		self::$it = new Func( self::it( ... ), 'it', 1 );
-		self::$at = new Func( self::at( ... ), 'at', 1 );
-		self::$st = new Func( self::st( ... ), 'st', 1 );
-		self::$ct = new Func( self::ct( ... ), 'ct', 1 );
-		self::$lt = new Func( self::lt( ... ), 'lt', 1 );
-		self::$ut = new Func( self::ut( ... ), 'ut', 3 );
-		self::$dt = new Func( self::dt( ... ), 'dt', 1 );
-		self::$j = new Func( self::j( ... ), 'j', 1 );
-		self::$ft = new Func( self::ft( ... ), 'ft', 1 );
-		self::$pt = new Func( self::pt( ... ), 'pt', 1 );
-		self::$mt = new Func( self::mt( ... ), 'mt', 1 );
-		self::$M = new Func( self::M_2( ... ), 'M', 1 );
-		self::$ht = new Func( self::ht( ... ), 'ht', 1 );
-		self::$N = new Func( self::N_2( ... ), 'N', 1 );
-		self::$gt = new Func( self::gt( ... ), 'gt', 1 );
-		self::$_t = new Func( self::_t( ... ), '_t', 2 );
-		self::$vt = new Func( self::vt( ... ), 'vt', 2 );
-		self::$yt = new Func( self::yt( ... ), 'yt', 1 );
-		self::$bt = new Func( self::bt( ... ), 'bt', 4 );
-		self::$xt = new Func( self::xt( ... ), 'xt', 4 );
-		self::$St = new Func( self::St_2( ... ), 'St', 2 );
-		self::$Ct = new Func( self::Ct_2( ... ), 'Ct', 2 );
-		self::$wt = new Func( self::wt( ... ), 'wt', 3 );
-		self::$Tt = new Func( self::Tt( ... ), 'Tt', 1 );
-		self::$Et = new Func( self::Et( ... ), 'Et', 1 );
-		self::$Dt = new Func( self::Dt_2( ... ), 'Dt', 1 );
-		self::$Ot = new Func( self::Ot( ... ), 'Ot', 1 );
-		self::$kt = new Func( self::kt( ... ), 'kt', 4 );
-		self::$At = new Func( self::At_2( ... ), 'At', 3 );
-		self::$jt = new Func( self::jt( ... ), 'jt', 2 );
-		self::$Mt = new Func( self::Mt_2( ... ), 'Mt', 3 );
-		self::$Nt = new Func( self::Nt( ... ), 'Nt', 2 );
-		self::$P = new Func( self::P_2( ... ), 'P', 1 );
-		self::$Pt = new Func( self::Pt_2( ... ), 'Pt', 1 );
-		self::$Ft = new Func( self::Ft_2( ... ), 'Ft', 1 );
-		self::$F = new Func( self::F_2( ... ), 'F', 1 );
-		self::$It = new Func( self::It_2( ... ), 'It', 2 );
-		self::$I = new Func( self::I_2( ... ), 'I', 2 );
-		self::$Lt = new Func( self::Lt_2( ... ), 'Lt', 2 );
-		self::$Rt = new Func( self::Rt_2( ... ), 'Rt', 1 );
-		self::$zt = new Func( self::zt_2( ... ), 'zt', 1 );
-		self::$Bt = new Func( self::Bt_2( ... ), 'Bt', 2 );
-		self::$Vt = new Func( self::Vt_2( ... ), 'Vt', 2 );
-		self::$Ht = new Func( self::Ht_2( ... ), 'Ht', 7 );
-		self::$Ut = new Func( self::Ut_2( ... ), 'Ut', 3 );
-		self::$Wt = new Func( self::Wt_2( ... ), 'Wt', 3 );
-		self::$Gt = new Func( self::Gt_2( ... ), 'Gt', 1 );
-		self::$L = new Func( self::L( ... ), 'L', 1 );
-		self::$Kt = new Func( self::Kt_2( ... ), 'Kt', 2 );
-		self::$qt = new Func( self::qt_2( ... ), 'qt', 2 );
-		self::$Jt = new Func( self::Jt_2( ... ), 'Jt', 2 );
-		self::$Yt = new Func( self::Yt_2( ... ), 'Yt', 1 );
-		self::$Xt = new Func( self::Xt_2( ... ), 'Xt', 2 );
-		self::$Zt = new Func( self::Zt( ... ), 'Zt', 3 );
-		self::$Qt = new Func( self::Qt( ... ), 'Qt', 1 );
-		self::$S_t = new Func( self::S_t( ... ), '$t', 1 );
-		self::$R = new Func( self::R( ... ), 'R', 1 );
-		self::$nn = new Func( self::nn( ... ), 'nn', 4 );
-		self::$rn = new Func( self::rn( ... ), 'rn', 3 );
-		self::$an = new Func( self::an( ... ), 'an', 1 );
-		self::$on = new Func( self::on( ... ), 'on', 2 );
-		self::$sn = new Func( self::sn( ... ), 'sn', 1 );
-		self::$z = new Func( self::z_2( ... ), 'z', 2 );
-		self::$ln = new Func( self::ln( ... ), 'ln', 1 );
-		self::$un = new Func( self::un( ... ), 'un', 2 );
-		self::$dn = new Func( self::dn( ... ), 'dn', 2 );
-		self::$fn = new Func( self::fn( ... ), 'fn', 2 );
-		self::$pn = new Func( self::pn( ... ), 'pn', 3 );
-		self::$mn = new Func( self::mn( ... ), 'mn', 3 );
-		self::$hn = new Func( self::hn( ... ), 'hn', 3 );
-		self::$gn = new Func( self::gn( ... ), 'gn', 3 );
-		self::$_n = new Func( self::_n( ... ), '_n', 2 );
-		self::$vn = new Func( self::vn( ... ), 'vn', 1 );
-		self::$yn = new Func( self::yn( ... ), 'yn', 0 );
-		self::$bn = new Func( self::bn( ... ), 'bn', 1 );
-		self::$xn = new Func( self::xn( ... ), 'xn', 4 );
-		self::$Sn = new Func( self::Sn_2( ... ), 'Sn', 1 );
-		self::$B = new Func( self::B_2( ... ), 'B', 1 );
-		self::$V = new Func( self::V( ... ), 'V', 1 );
-		self::$Cn = new Func( self::Cn( ... ), 'Cn', 2 );
-		self::$wn = new Func( self::wn( ... ), 'wn', 1 );
-		self::$Tn = new Func( self::Tn( ... ), 'Tn', 2 );
-		self::$En = new Func( self::En( ... ), 'En', 2 );
-		self::$Dn = new Func( self::Dn_2( ... ), 'Dn', 2 );
-		self::$On = new Func( self::On_2( ... ), 'On', 1 );
-		self::$kn = new Func( self::kn( ... ), 'kn', 1 );
-		self::$An = new Func( self::An_2( ... ), 'An', 2 );
-		self::$jn = new Func( self::jn_2( ... ), 'jn', 1 );
-		self::$Mn = new Func( self::Mn_2( ... ), 'Mn', 2 );
-		self::$H = new Func( self::H_2( ... ), 'H', 1 );
-		self::$Nn = new Func( self::Nn_2( ... ), 'Nn', 1 );
-		self::$Pn = new Func( self::Pn_2( ... ), 'Pn', 1 );
-		self::$Fn = new Func( self::Fn_2( ... ), 'Fn', 1 );
-		self::$In = new Func( self::In( ... ), 'In', 1 );
-		self::$Ln = new Func( self::Ln_2( ... ), 'Ln', 2 );
-		self::$U = new Func( self::U_2( ... ), 'U', 1 );
-		self::$Rn = new Func( self::Rn_2( ... ), 'Rn', 2 );
-		self::$zn = new Func( self::zn_2( ... ), 'zn', 1 );
-		self::$Bn = new Func( self::Bn_2( ... ), 'Bn', 1 );
-		self::$Vn = new Func( self::Vn_2( ... ), 'Vn', 2 );
-		self::$Hn = new Func( self::Hn_2( ... ), 'Hn', 1 );
-		self::$Un = new Func( self::Un_2( ... ), 'Un', 1 );
-		self::$Wn = new Func( self::Wn_2( ... ), 'Wn', 2 );
-		self::$Gn = new Func( self::Gn_2( ... ), 'Gn', 3 );
-		self::$qn = new Func( self::qn_2( ... ), 'qn', 1 );
-		self::$Jn = new Func( self::Jn( ... ), 'Jn', 8 );
-		self::$Yn = new Func( self::Yn_2( ... ), 'Yn', 4 );
-		self::$Xn = new Func( self::Xn_2( ... ), 'Xn', 1 );
-		self::$Zn = new Func( self::Zn( ... ), 'Zn', 1 );
-		self::$Qn = new Func( self::Qn( ... ), 'Qn', 2 );
-		self::$S_n = new Func( self::S_n( ... ), '$n', 1 );
-		self::$er = new Func( self::er( ... ), 'er', 3 );
-		self::$tr = new Func( self::tr( ... ), 'tr', 1 );
-		self::$nr = new Func( self::nr( ... ), 'nr', 2 );
-		self::$rr = new Func( self::rr( ... ), 'rr', 1 );
-		self::$ir = new Func( self::ir( ... ), 'ir', 2 );
-		self::$ar = new Func( self::ar( ... ), 'ar', 1 );
-		self::$or = new Func( self::or( ... ), 'or', 2 );
-		self::$sr = new Func( self::sr_2( ... ), 'sr', 1 );
-		self::$cr = new Func( self::cr( ... ), 'cr', 1 );
-		self::$W = new Func( self::W_2( ... ), 'W', 1 );
-		self::$lr = new Func( self::lr( ... ), 'lr', 1 );
-		self::$ur = new Func( self::ur( ... ), 'ur', 0 );
-		self::$dr = new Func( self::dr( ... ), 'dr', 2 );
-		self::$fr = new Func( self::fr( ... ), 'fr', 1 );
-		self::$pr = new Func( self::pr( ... ), 'pr', 1 );
-		self::$mr = new Func( self::mr( ... ), 'mr', 1 );
-		self::$hr = new Func( self::hr( ... ), 'hr', 2 );
-		self::$gr = new Func( self::gr( ... ), 'gr', 2 );
-		self::$_r = new Func( self::_r( ... ), '_r', 1 );
-		self::$vr = new Func( self::vr( ... ), 'vr', 1 );
-		self::$yr = new Func( self::yr( ... ), 'yr', 1 );
-		self::$br = new Func( self::br( ... ), 'br', 2 );
-		self::$xr = new Func( self::xr( ... ), 'xr', 1 );
-		self::$Sr = new Func( self::Sr( ... ), 'Sr', 1 );
-		self::$Cr = new Func( self::Cr_2( ... ), 'Cr', 0 );
-		self::$Tr = new Func( self::Tr_2( ... ), 'Tr', 1 );
-		self::$Er = new Func( self::Er_2( ... ), 'Er', 0 );
-		self::$Dr = new Func( self::Dr_2( ... ), 'Dr', 0 );
-		self::$kr = new Func( self::kr( ... ), 'kr', 6 );
-		self::$Fr = new Func( self::Fr_2( ... ), 'Fr', 1 );
-		self::$Lr = new Func( self::Lr_2( ... ), 'Lr', 1 );
-		self::$Rr = new Func( self::Rr_2( ... ), 'Rr', 1 );
-		self::$zr = new Func( self::zr( ... ), 'zr', 1 );
-		self::$G = new Func( self::G_2( ... ), 'G', 1 );
-		self::$K = new Func( self::K( ... ), 'K', 2 );
-		self::$q = new Func( self::q( ... ), 'q', 2 );
-		self::$Br = new Func( self::Br_2( ... ), 'Br', 1 );
-		self::$Vr = new Func( self::Vr_2( ... ), 'Vr', 1 );
-		self::$J = new Func( self::J_2( ... ), 'J', 1 );
-		self::$Hr = new Func( self::Hr_2( ... ), 'Hr', 7 );
-		self::$Ur = new Func( self::Ur_2( ... ), 'Ur', 4 );
-		self::$Wr = new Func( self::Wr( ... ), 'Wr', 1 );
-		self::$Gr = new Func( self::Gr_2( ... ), 'Gr', 2 );
-		self::$Kr = new Func( self::Kr_2( ... ), 'Kr', 2 );
-		self::$qr = new Func( self::qr( ... ), 'qr', 1 );
-		self::$Jr = new Func( self::Jr( ... ), 'Jr', 1 );
-		self::$Yr = new Func( self::Yr_2( ... ), 'Yr', 1 );
-		self::$Xr = new Func( self::Xr_2( ... ), 'Xr', 1 );
-		self::$Zr = new Func( self::Zr_2( ... ), 'Zr', 1 );
-		self::$Qr = new Func( self::Qr_2( ... ), 'Qr', 2 );
-		self::$S_r = new Func( self::S_r( ... ), '$r', 3 );
-		self::$ei = new Func( self::ei( ... ), 'ei', 3 );
-		self::$ti = new Func( self::ti( ... ), 'ti', 3 );
-		self::$ni = new Func( self::ni( ... ), 'ni', 2 );
-		self::$ri = new Func( self::ri( ... ), 'ri', 2 );
-		self::$ii = new Func( self::ii( ... ), 'ii', 2 );
-		self::$ai = new Func( self::ai( ... ), 'ai', 2 );
-		self::$oi = new Func( self::oi( ... ), 'oi', 2 );
-		self::$si = new Func( self::si( ... ), 'si', 3 );
-		self::$ci = new Func( self::ci( ... ), 'ci', 3 );
-		self::$li = new Func( self::li( ... ), 'li', 1 );
-		self::$Y = new Func( self::Y_2( ... ), 'Y', 1 );
-		self::$X = new Func( self::X( ... ), 'X', 1 );
-		self::$Z = new Func( self::Z( ... ), 'Z', 2 );
-		self::$ui = new Func( self::ui( ... ), 'ui', 1 );
-		self::$di = new Func( self::di( ... ), 'di', 2 );
-		self::$Q = new Func( self::Q_2( ... ), 'Q', 1 );
-		self::$fi = new Func( self::fi( ... ), 'fi', 2 );
-		self::$mi = new Func( self::mi( ... ), 'mi', 1 );
-		self::$hi = new Func( self::hi( ... ), 'hi', 1 );
-		self::$_i = new Func( self::_i( ... ), '_i', 1 );
-		self::$vi = new Func( self::vi( ... ), 'vi', 1 );
-		self::$yi = new Func( self::yi( ... ), 'yi', 2 );
-		self::$bi = new Func( self::bi( ... ), 'bi', 3 );
-		self::$xi = new Func( self::xi( ... ), 'xi', 3 );
-		self::$Si = new Func( self::Si_2( ... ), 'Si', 3 );
-		self::$Ci = new Func( self::Ci_2( ... ), 'Ci', 3 );
-		self::$wi = new Func( self::wi( ... ), 'wi', 6 );
-		self::$Ti = new Func( self::Ti_2( ... ), 'Ti', 1 );
-		self::$Ei = new Func( self::Ei_2( ... ), 'Ei', 2 );
-		self::$Di = new Func( self::Di_2( ... ), 'Di', 2 );
-		self::$Oi = new Func( self::Oi_2( ... ), 'Oi', 1 );
-		self::$ki = new Func( self::ki( ... ), 'ki', 2 );
-		self::$Ai = new Func( self::Ai_2( ... ), 'Ai', 1 );
-		self::$ji = new Func( self::ji( ... ), 'ji', 5 );
-		self::$Mi = new Func( self::Mi_2( ... ), 'Mi', 2 );
-		self::$Ni = new Func( self::Ni_2( ... ), 'Ni', 1 );
-		self::$Pi = new Func( self::Pi( ... ), 'Pi', 2 );
-		self::$Fi = new Func( self::Fi_2( ... ), 'Fi', 2 );
-		self::$Ii = new Func( self::Ii_2( ... ), 'Ii', 2 );
-		self::$Li = new Func( self::Li_2( ... ), 'Li', 1 );
-		self::$Ri = new Func( self::Ri_2( ... ), 'Ri', 2 );
-		self::$zi = new Func( self::zi( ... ), 'zi', 2 );
-		self::$Bi = new Func( self::Bi_2( ... ), 'Bi', 1 );
-		self::$Vi = new Func( self::Vi_2( ... ), 'Vi', 1 );
-		self::$Hi = new Func( self::Hi_2( ... ), 'Hi', 2 );
-		self::$Ui = new Func( self::Ui_2( ... ), 'Ui', 1 );
-		self::$Wi = new Func( self::Wi_2( ... ), 'Wi', 1 );
-		self::$S_ = new Func( self::S_( ... ), '$', 2 );
-		self::$Gi = new Func( self::Gi( ... ), 'Gi', 1 );
-		self::$describe = new Func( self::describe( ... ), 'describe', 1 );
-		self::$codecStream = new Func( self::codecStream( ... ), 'codecStream', 2 );
-		self::$create = new Func( self::create( ... ), 'create', 2 );
-		self::$drain = Rt::asyncFunction( Rt::async( static function ( $_this = null, $stream = null, $push = null ) {
-			$reader = ( self::$call instanceof Func ? self::$call->call : Rt::callee( self::$call ) )( null, self::$getReader, $stream, new Arr() );
-			for ( ; ;  ) {
-				[ $done, $value ] = Rt::pick( Promise::await( ( self::$call instanceof Func ? self::$call->call : Rt::callee( self::$call ) )( null, self::$next, $reader, new Arr() ) ), array( 'done', 'value' ) );
-				if ( Rt::truthy( $done ) ) {
-					return null;
-				}
-				if ( ! ( Rt::instanceof( $value, Realm::read( 'Uint8Array' ) ) ) ) {
-					throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'The chunks of a body have to be a Uint8Array' ) );
-				}
-				( $push instanceof Func ? $push->call : Rt::callee( $push ) )( null, $value );
-			}
-		} ), 'drain', 2 );
-		self::$t = self::$e;
-		self::$r = new Func( self::r_2( ... ), 'r', 0, true );
+	public static function init(): void {
+		self::$t = ( self::$e ??= new Func( self::e( ... ), 'e', 0 ) );
 		self::$a = Realm::read( 'Promise' );
 		self::$o = Rt::invoke( Rt::get( Realm::read( 'Promise' ), 'resolve' ), 'bind', self::$a );
 		self::$s = Rt::get( Rt::get( Realm::read( 'Promise' ), 'prototype' ), 'then' );
@@ -652,7 +367,6 @@ final class Module_4c1c8ac96c7a0b6a {
 			}
 			return ( self::$v instanceof Func ? self::$v->call : Rt::callee( self::$v ) )( null, $e_314 );
 		}, 'v', 1, true );
-		self::$te = new Obj( array( '_elements' => new Arr(), '_next' => null ) );
 		self::$x = ( static function () {
 			$_parent_ = null;
 			$_class_ = Rt::defineClass( 'x', 0, $_parent_, false );
@@ -661,7 +375,7 @@ final class Module_4c1c8ac96c7a0b6a {
 				return Rt::get( $_this, '_size' );
 			}, 'length', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::method( $_proto_,'push', new Func( static function ( $_this = null, $e_316 = null ) {
-				if ( ( ( ( Rt::get( $_this, '_back' ) ) === ( self::$te ) ) ) ) {
+				if ( ( ( ( Rt::get( $_this, '_back' ) ) === ( ( self::$te ?? self::te_value() ) ) ) ) ) {
 					$t_227 = new Obj( array( '_elements' => new Arr( array( $e_316 ) ), '_next' => null ) );
 					Rt::set( $_this, '_front', $t_227 );
 					Rt::set( $_this, '_back', $t_227 );
@@ -712,8 +426,8 @@ final class Module_4c1c8ac96c7a0b6a {
 				}
 				Rt::set( $_this, '_cursor', 0 );
 				Rt::set( $_this, '_size', 0 );
-				Rt::set( $_this, '_front', self::$te );
-				Rt::set( $_this, '_back', self::$te );
+				Rt::set( $_this, '_front', ( self::$te ?? self::te_value() ) );
+				Rt::set( $_this, '_back', ( self::$te ?? self::te_value() ) );
 				Rt::set( $_this, '_cursor', 0 );
 				Rt::set( $_this, '_size', 0 );
 				return $_this;
@@ -855,8 +569,6 @@ final class Module_4c1c8ac96c7a0b6a {
 				return ( Rt::same( Rt::get( $e_336, 'byteLength' ), 0 ) );
 			}, '', 1, true ) ) ), ( self::$A instanceof Func ? self::$A->call : Rt::callee( self::$A ) )( null, $e_334 ) ][1];
 		}, 'A', 1, true );
-		self::$Je = new Func( self::Je_2( ... ), 'Je', 1, true );
-		self::$Ye = new Func( self::Ye( ... ), 'Ye', 1, true );
 		self::$Ze = ( Rt::nn( ( Rt::nn( Rt::get( Realm::read( 'Symbol' ), 'asyncIterator' ) ) ?? ( null === ( $_96 = Rt::nn( Rt::get( ( self::$He = Realm::read( 'Symbol' ) ), 'for' ) ) ) ? null : Rt::methodOf( $_96, 'call' )( $_96, self::$He, 'Symbol.asyncIterator' ) ) ) ) ?? '@@asyncIterator' );
 		self::$et = ( static function () {
 			$_parent__5 = null;
@@ -1210,15 +922,15 @@ final class Module_4c1c8ac96c7a0b6a {
 			$_class__9 = Rt::defineClass( 'ReadableStreamBYOBReader', 1, $_parent__9, false );
 			$_proto__9 = $_class__9->props['prototype'];
 			Rt::accessor( $_proto__9, 'closed', new Func( static function ( $_this = null ) {
-				return ( ( self::R( null, $_this ) ) ? self::me( null, $_this ) : self::f( null, self::sn( null, 'closed' ) ) );
+				return ( ( self::R_2( null, $_this ) ) ? self::me( null, $_this ) : self::f( null, self::sn( null, 'closed' ) ) );
 			}, 'closed', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::method( $_proto__9,'cancel', new Func( static function ( $_this = null, $e_363 = null ) {
 				$e_363 ??= null;
-				return ( ( self::R( null, $_this ) ) ? ( ( ( ( Rt::get( $_this, '_ownerReadableStream' ) ) === ( null ) ) ) ? self::f( null, self::fe( null, 'cancel' ) ) : self::le( null, $_this, $e_363 ) ) : self::f( null, self::sn( null, 'cancel' ) ) );
+				return ( ( self::R_2( null, $_this ) ) ? ( ( ( ( Rt::get( $_this, '_ownerReadableStream' ) ) === ( null ) ) ) ? self::f( null, self::fe( null, 'cancel' ) ) : self::le( null, $_this, $e_363 ) ) : self::f( null, self::sn( null, 'cancel' ) ) );
 			}, 'cancel', 0, true ) );
 			Rt::method( $_proto__9,'read', new Func( static function ( $_this = null, $e_364 = null, $t_248 = null ) {
 				$t_248 ??= new Obj();
-				if ( ! ( self::R( null, $_this ) ) ) {
+				if ( ! ( self::R_2( null, $_this ) ) ) {
 					return self::f( null, self::sn( null, 'read' ) );
 				}
 				if ( ! Rt::truthy( Rt::invoke( Realm::read( 'ArrayBuffer' ), 'isView', $e_364 ) ) ) {
@@ -1258,7 +970,7 @@ final class Module_4c1c8ac96c7a0b6a {
 				return [ self::nn( null, $_this, $e_364, $r_67, $i_37 ), Rt::get( $i_37, '_promise' ) ][1];
 			}, 'read', 1, true ) );
 			Rt::method( $_proto__9,'releaseLock', new Func( static function ( $_this = null ) {
-				if ( ! ( self::R( null, $_this ) ) ) {
+				if ( ! ( self::R_2( null, $_this ) ) ) {
 					throw Rt::throwable( self::sn( null, 'releaseLock' ) );
 				}
 				if ( ( ! ( ( Rt::get( $_this, '_ownerReadableStream' ) ) === ( null ) ) ) ) {
@@ -1346,7 +1058,6 @@ final class Module_4c1c8ac96c7a0b6a {
 			};
 			return $_class__11;
 		} )();
-		self::$cn = new Func( self::cn_2( ... ), 'cn', 0, true );
 		self::$WritableStream = ( static function () {
 			$_parent__12 = null;
 			$_class__12 = Rt::defineClass( 'WritableStream', 0, $_parent__12, false );
@@ -1359,7 +1070,7 @@ final class Module_4c1c8ac96c7a0b6a {
 			}, 'locked', 0, true ), null, Obj::NOT_ENUMERABLE );
 			Rt::method( $_proto__12,'abort', new Func( static function ( $_this = null, $e_374 = null ) {
 				$e_374 ??= null;
-				return ( ( self::B_2( null, $_this ) ) ? ( ( self::V( null, $_this ) ) ? self::f( null, Rt::call( Realm::read( 'TypeError' ), null, 'Cannot abort a stream that already has a writer' ) ) : self::Cn( null, $_this, $e_374 ) ) : self::f( null, self::sr_2( null, 'abort' ) ) );
+				return ( ( self::B_2( null, $_this ) ) ? ( ( self::V( null, $_this ) ) ? self::f( null, Rt::call( Realm::read( 'TypeError' ), null, 'Cannot abort a stream that already has a writer' ) ) : self::Cn_2( null, $_this, $e_374 ) ) : self::f( null, self::sr_2( null, 'abort' ) ) );
 			}, 'abort', 0, true ) );
 			Rt::method( $_proto__12,'close', new Func( static function ( $_this = null ) {
 				return ( ( self::B_2( null, $_this ) ) ? ( ( self::V( null, $_this ) ) ? self::f( null, Rt::call( Realm::read( 'TypeError' ), null, 'Cannot close a stream that already has a writer' ) ) : ( ( self::H_2( null, $_this ) ) ? self::f( null, Rt::call( Realm::read( 'TypeError' ), null, 'Cannot close an already-closing stream' ) ) : self::wn( null, $_this ) ) ) : self::f( null, self::sr_2( null, 'close' ) ) );
@@ -1491,7 +1202,6 @@ final class Module_4c1c8ac96c7a0b6a {
 		if ( ( ( Rt::loose( Rt::typeof( Rt::get( Realm::read( 'Symbol' ), 'toStringTag' ) ), 'symbol' ) ) ) ) {
 			ObjectApi::defineProperty( null, Rt::get( self::$WritableStreamDefaultWriter, 'prototype' ), Rt::get( Realm::read( 'Symbol' ), 'toStringTag' ), new Obj( array( 'value' => 'WritableStreamDefaultWriter', 'configurable' => ! Rt::truthy( 0 ) ) ) );
 		}
-		self::$Kn = new Obj();
 		self::$WritableStreamDefaultController = ( static function () {
 			$_parent__14 = null;
 			$_class__14 = Rt::defineClass( 'WritableStreamDefaultController', 0, $_parent__14, false );
@@ -1550,7 +1260,6 @@ final class Module_4c1c8ac96c7a0b6a {
 		self::$Or = ( ( Rt::truthy( $_100 = self::Er_2( null ) ) ) ? $_100 : self::Dr_2( null ) );
 		self::$Ar = self::d( null, null );
 		self::$jr = self::d( null, ! Rt::truthy( 0 ) );
-		self::$Mr = new Func( self::Mr_2( ... ), 'Mr', 0, true );
 		self::$Nr = ( static function () {
 			$_parent__15 = null;
 			$_class__15 = Rt::defineClass( 'Nr', 10, $_parent__15, false );
@@ -1605,7 +1314,7 @@ final class Module_4c1c8ac96c7a0b6a {
 					return self::$jr;
 				}
 				if ( Rt::truthy( Rt::get( $t_255, '_backpressure' ) ) ) {
-					return self::p( null, self::yr( null, Rt::get( $_this, '_writer' ) ), self::$Mr );
+					return self::p( null, self::yr( null, Rt::get( $_this, '_writer' ) ), ( self::$Mr ??= new Func( self::Mr_2( ... ), 'Mr', 0, true ) ) );
 				}
 				$r_69 = self::u( null, Rt::get( $_this, '_stepExecutor' ) );
 				return [ self::O( null, $n_129, $_this ), $r_69 ][1];
@@ -1699,7 +1408,7 @@ final class Module_4c1c8ac96c7a0b6a {
 				}
 			}, '_sourceClosed', 0, true ) );
 			Rt::method( $_proto__15,'_abortDest', new Func( static function ( $_this = null ) {
-				return self::Cn( null, Rt::get( $_this, '_dest' ), Rt::get( $_this, '_shutdownError' ) );
+				return self::Cn_2( null, Rt::get( $_this, '_dest' ), Rt::get( $_this, '_shutdownError' ) );
 			}, '_abortDest', 0, true ) );
 			Rt::method( $_proto__15,'_cancelSource', new Func( static function ( $_this = null ) {
 				return self::Z( null, Rt::get( $_this, '_source' ), Rt::get( $_this, '_shutdownError' ) );
@@ -1712,7 +1421,7 @@ final class Module_4c1c8ac96c7a0b6a {
 				$t_260 = Rt::get( $_this, '_dest' );
 				$n_130 = Rt::get( $_this, '_shutdownError' );
 				$r_70 = new Arr();
-				return [ ( ( Rt::truthy( $_105 = Rt::get( $_this, '_preventAbort' ) ) ) ? $_105 : Rt::methodOf( $r_70, 'push' )( $r_70, ( ( ( ( Rt::get( $t_260, '_state' ) ) === ( 'writable' ) ) ) ? self::Cn( null, $t_260, $n_130 ) : self::d( null, null ) ) ) ), ( ( Rt::truthy( $_106 = Rt::get( $_this, '_preventCancel' ) ) ) ? $_106 : Rt::methodOf( $r_70, 'push' )( $r_70, ( ( ( ( Rt::get( $e_396, '_state' ) ) === ( 'readable' ) ) ) ? self::Z( null, $e_396, $n_130 ) : self::d( null, null ) ) ) ), Rt::invoke( Realm::read( 'Promise' ), 'all', $r_70 ) ][2];
+				return [ ( ( Rt::truthy( $_105 = Rt::get( $_this, '_preventAbort' ) ) ) ? $_105 : Rt::methodOf( $r_70, 'push' )( $r_70, ( ( ( ( Rt::get( $t_260, '_state' ) ) === ( 'writable' ) ) ) ? self::Cn_2( null, $t_260, $n_130 ) : self::d( null, null ) ) ) ), ( ( Rt::truthy( $_106 = Rt::get( $_this, '_preventCancel' ) ) ) ? $_106 : Rt::methodOf( $r_70, 'push' )( $r_70, ( ( ( ( Rt::get( $e_396, '_state' ) ) === ( 'readable' ) ) ) ? self::Z( null, $e_396, $n_130 ) : self::d( null, null ) ) ) ), Rt::invoke( Realm::read( 'Promise' ), 'all', $r_70 ) ][2];
 			}, '_abortDestAndCancelSource', 0, true ) );
 			Rt::method( $_proto__15,'_shutdownWithAction', new Func( static function ( $_this = null, $e_397 = null, $t_261 = null, $n_131 = null ) {
 				if ( Rt::truthy( Rt::get( $_this, '_shuttingDown' ) ) ) {
@@ -1757,7 +1466,7 @@ final class Module_4c1c8ac96c7a0b6a {
 			}, '_finalize', 2, true ) );
 			Rt::method( $_proto__15,'_write', new Func( static function ( $_this = null, $t_264 = null ) {
 				if ( ( ! ( ( Rt::get( $_this, '_currentWrite' ) ) === ( null ) ) ) ) {
-					Rt::set( $_this, '_currentWrite', self::p( null, self::Wn_2( null, Rt::get( $_this, '_writer' ), $t_264 ), null, self::$e ) );
+					Rt::set( $_this, '_currentWrite', self::p( null, self::Wn_2( null, Rt::get( $_this, '_writer' ), $t_264 ), null, ( self::$e ??= new Func( self::e( ... ), 'e', 0 ) ) ) );
 					return null;
 				}
 				$n_133 = Rt::set( $_109 = $_this, '_lastWrite', Rt::increase( Rt::get( $_109, '_lastWrite' ), 1 ) );
@@ -1788,7 +1497,7 @@ final class Module_4c1c8ac96c7a0b6a {
 						Rt::set( $_this, '_resolveCurrentWrite', $e_403 );
 					}, '', 1, true ) ) : self::$Ar ) : self::p( null, self::u( null, new Func( static function ( $_ = null, $e_404 = null ) use ( $_this ) {
 						Rt::set( $_this, '_resolveCurrentWrite', $e_404 );
-					}, '', 1, true ) ), null, self::$e ) ) );
+					}, '', 1, true ) ), null, ( self::$e ??= new Func( self::e( ... ), 'e', 0 ) ) ) ) );
 				}
 				$t_265 = Rt::get( $_this, '_currentWrite' );
 				return self::p( null, $t_265, new Func( static function ( $_ = null ) use ( $t_265, $_this ) {
@@ -1951,7 +1660,6 @@ final class Module_4c1c8ac96c7a0b6a {
 		if ( ( ( Rt::loose( Rt::typeof( Rt::get( Realm::read( 'Symbol' ), 'toStringTag' ) ), 'symbol' ) ) ) ) {
 			ObjectApi::defineProperty( null, Rt::get( self::$ReadableStreamDefaultController, 'prototype' ), Rt::get( Realm::read( 'Symbol' ), 'toStringTag' ), new Obj( array( 'value' => 'ReadableStreamDefaultController', 'configurable' => ! Rt::truthy( 0 ) ) ) );
 		}
-		self::$Ir = new Func( self::Ir_2( ... ), 'Ir', 0, true );
 		self::$ReadableStream = ( static function () {
 			$_parent__18 = null;
 			$_class__18 = Rt::defineClass( 'ReadableStream', 0, $_parent__18, false );
@@ -2084,8 +1792,7 @@ final class Module_4c1c8ac96c7a0b6a {
 			'writable' => ! Rt::truthy( 0 ),
 			'configurable' => ! Rt::truthy( 0 ),
 		) ) );
-		self::$pi = new Func( self::pi_2( ... ), 'pi', 1, true );
-		self::i( null, self::$pi, 'size' );
+		self::i( null, ( self::$pi ??= new Func( self::pi_2( ... ), 'pi', 1, true ) ), 'size' );
 		self::$ByteLengthQueuingStrategy = ( static function () {
 			$_parent__19 = null;
 			$_class__19 = Rt::defineClass( 'ByteLengthQueuingStrategy', 1, $_parent__19, false );
@@ -2100,7 +1807,7 @@ final class Module_4c1c8ac96c7a0b6a {
 				if ( ! ( self::hi( null, $_this ) ) ) {
 					throw Rt::throwable( self::mi( null, 'size' ) );
 				}
-				return self::$pi;
+				return ( self::$pi ??= new Func( self::pi_2( ... ), 'pi', 1, true ) );
 			}, 'size', 0, true ), null, Obj::NOT_ENUMERABLE );
 			$_fields__19 = null;
 			$_class__19->construct = static function ( $_target__19, $e_426 = null ) use ( $_fields__19, $_parent__19 ) {
@@ -2122,8 +1829,7 @@ final class Module_4c1c8ac96c7a0b6a {
 		if ( ( ( Rt::loose( Rt::typeof( Rt::get( Realm::read( 'Symbol' ), 'toStringTag' ) ), 'symbol' ) ) ) ) {
 			ObjectApi::defineProperty( null, Rt::get( self::$ByteLengthQueuingStrategy, 'prototype' ), Rt::get( Realm::read( 'Symbol' ), 'toStringTag' ), new Obj( array( 'value' => 'ByteLengthQueuingStrategy', 'configurable' => ! Rt::truthy( 0 ) ) ) );
 		}
-		self::$gi = new Func( self::gi_2( ... ), 'gi', 0, true );
-		self::i( null, self::$gi, 'size' );
+		self::i( null, ( self::$gi ??= new Func( self::gi_2( ... ), 'gi', 0, true ) ), 'size' );
 		self::$CountQueuingStrategy = ( static function () {
 			$_parent__20 = null;
 			$_class__20 = Rt::defineClass( 'CountQueuingStrategy', 1, $_parent__20, false );
@@ -2138,7 +1844,7 @@ final class Module_4c1c8ac96c7a0b6a {
 				if ( ! ( self::vi( null, $_this ) ) ) {
 					throw Rt::throwable( self::_i( null, 'size' ) );
 				}
-				return self::$gi;
+				return ( self::$gi ??= new Func( self::gi_2( ... ), 'gi', 0, true ) );
 			}, 'size', 0, true ), null, Obj::NOT_ENUMERABLE );
 			$_fields__20 = null;
 			$_class__20->construct = static function ( $_target__20, $e_427 = null ) use ( $_fields__20, $_parent__20 ) {
@@ -2331,7 +2037,6 @@ final class Module_4c1c8ac96c7a0b6a {
 			return $_class__23;
 		} )();
 		self::describe( null, self::$TextDecoderStream, 'encoding', 'fatal', 'ignoreBOM', 'readable', 'writable' );
-		self::$isFirstHalf = new Func( self::isFirstHalf( ... ), 'isFirstHalf', 1, true );
 		self::$TextEncoderStream = ( static function () {
 			$_parent__24 = null;
 			$_class__24 = Rt::defineClass( 'TextEncoderStream', 0, $_parent__24, false );
@@ -2421,9 +2126,10 @@ final class Module_4c1c8ac96c7a0b6a {
 			return $_class__26;
 		} )();
 		self::describe( null, self::$DecompressionStream, 'readable', 'writable' );
-		self::$tee = new Func( self::tee( ... ), 'tee', 1, true );
-		self::$take = new Func( self::take( ... ), 'take', 1, true );
-		return new Obj( array( 'ByteLengthQueuingStrategy' => self::$ByteLengthQueuingStrategy, 'CompressionStream' => self::$CompressionStream, 'CountQueuingStrategy' => self::$CountQueuingStrategy, 'DecompressionStream' => self::$DecompressionStream, 'ReadableByteStreamController' => self::$ReadableByteStreamController, 'ReadableStream' => self::$ReadableStream, 'ReadableStreamBYOBReader' => self::$ReadableStreamBYOBReader, 'ReadableStreamBYOBRequest' => self::$ReadableStreamBYOBRequest, 'ReadableStreamDefaultController' => self::$ReadableStreamDefaultController, 'ReadableStreamDefaultReader' => self::$ReadableStreamDefaultReader, 'TextDecoderStream' => self::$TextDecoderStream, 'TextEncoderStream' => self::$TextEncoderStream, 'TransformStream' => self::$TransformStream, 'TransformStreamDefaultController' => self::$TransformStreamDefaultController, 'WritableStream' => self::$WritableStream, 'WritableStreamDefaultController' => self::$WritableStreamDefaultController, 'WritableStreamDefaultWriter' => self::$WritableStreamDefaultWriter, 'create' => self::$create, 'drain' => self::$drain, 'take' => self::$take, 'tee' => self::$tee ) );
+	}
+
+	public static function exports(): Obj {
+		return new Obj( array( 'ByteLengthQueuingStrategy' => self::$ByteLengthQueuingStrategy, 'CompressionStream' => self::$CompressionStream, 'CountQueuingStrategy' => self::$CountQueuingStrategy, 'DecompressionStream' => self::$DecompressionStream, 'ReadableByteStreamController' => self::$ReadableByteStreamController, 'ReadableStream' => self::$ReadableStream, 'ReadableStreamBYOBReader' => self::$ReadableStreamBYOBReader, 'ReadableStreamBYOBRequest' => self::$ReadableStreamBYOBRequest, 'ReadableStreamDefaultController' => self::$ReadableStreamDefaultController, 'ReadableStreamDefaultReader' => self::$ReadableStreamDefaultReader, 'TextDecoderStream' => self::$TextDecoderStream, 'TextEncoderStream' => self::$TextEncoderStream, 'TransformStream' => self::$TransformStream, 'TransformStreamDefaultController' => self::$TransformStreamDefaultController, 'WritableStream' => self::$WritableStream, 'WritableStreamDefaultController' => self::$WritableStreamDefaultController, 'WritableStreamDefaultWriter' => self::$WritableStreamDefaultWriter, 'create' => ( self::$create ??= new Func( self::create( ... ), 'create', 2 ) ), 'drain' => ( self::$drain ?? self::drain_value() ), 'take' => ( self::$take ??= new Func( self::take( ... ), 'take', 1, true ) ), 'tee' => ( self::$tee ??= new Func( self::tee( ... ), 'tee', 1, true ) ) ) );
 	}
 
 	public static function e( $_this = null ) {
@@ -2464,7 +2170,7 @@ final class Module_4c1c8ac96c7a0b6a {
 	}
 
 	public static function h( $_this = null, $e_9 = null, $t_6 = null ) {
-		self::m( null, $e_9, $t_6, self::$r );
+		self::m( null, $e_9, $t_6, ( self::$r ??= new Func( self::r( ... ), 'r', 0, true ) ) );
 	}
 
 	public static function ee( $_this = null, $e_10 = null, $t_7 = null ) {
@@ -2476,7 +2182,7 @@ final class Module_4c1c8ac96c7a0b6a {
 	}
 
 	public static function __2( $_this = null, $e_12 = null ) {
-		self::p( null, $e_12, null, self::$r );
+		self::p( null, $e_12, null, ( self::$r ??= new Func( self::r( ... ), 'r', 0, true ) ) );
 	}
 
 	public static function y( $_this = null, $e_13 = null, $t_9 = null, $n_5 = null ) {
@@ -2753,25 +2459,25 @@ final class Module_4c1c8ac96c7a0b6a {
 	}
 
 	public static function qe( $_this = null, $e_54 = null ) {
-		$t_35 = new Obj( array(
+		$t_37 = new Obj( array(
 			'next' => new Func( static function ( $_this = null ) use ( $e_54 ) {
-				$t_36 = null;
+				$t_35 = null;
 				try {
-					( $t_36 = self::S_e( null, $e_54 ) );
+					( $t_35 = self::S_e( null, $e_54 ) );
 				} catch ( \Throwable $_5 ) {
 					$e_55 = Rt::caught( $_5 );
 					return self::f( null, $e_55 );
 				}
-				return self::Xe_2( null, $t_36 );
+				return self::Xe_2( null, $t_35 );
 			}, 'next', 0 ),
-			'return' => new Func( static function ( $_this = null, $t_37 = null ) use ( $e_54 ) {
+			'return' => new Func( static function ( $_this = null, $t_36 = null ) use ( $e_54 ) {
 				$r_6 = null;
 				try {
 					$n_17 = self::Ke_2( null, Rt::get( $e_54, 'iterator' ), 'return' );
 					if ( ( ( ( $n_17 ) === ( null ) ) ) ) {
-						return self::d( null, new Obj( array( 'done' => ! Rt::truthy( 0 ), 'value' => $t_37 ) ) );
+						return self::d( null, new Obj( array( 'done' => ! Rt::truthy( 0 ), 'value' => $t_36 ) ) );
 					}
-					( $r_6 = self::y( null, $n_17, Rt::get( $e_54, 'iterator' ), new Arr( array( $t_37 ) ) ) );
+					( $r_6 = self::y( null, $n_17, Rt::get( $e_54, 'iterator' ), new Arr( array( $t_36 ) ) ) );
 				} catch ( \Throwable $_6 ) {
 					$e_56 = Rt::caught( $_6 );
 					return self::f( null, $e_56 );
@@ -2779,14 +2485,14 @@ final class Module_4c1c8ac96c7a0b6a {
 				return ( ( self::n( null, $r_6 ) ) ? self::Xe_2( null, $r_6 ) : self::f( null, Rt::call( Realm::read( 'TypeError' ), null, 'The iterator.return() method must return an object' ) ) );
 			}, 'return', 1 ),
 		) );
-		return new Obj( array( 'iterator' => $t_35, 'nextMethod' => Rt::get( $t_35, 'next' ), 'done' => ! Rt::truthy( 1 ) ) );
+		return new Obj( array( 'iterator' => $t_37, 'nextMethod' => Rt::get( $t_37, 'next' ), 'done' => ! Rt::truthy( 1 ) ) );
 	}
 
 	public static function Xe_2( $_this = null, $e_57 = null ) {
 		try {
 			$t_38 = Rt::get( $e_57, 'done' );
 			$n_18 = Rt::get( $e_57, 'value' );
-			return self::p( null, ( self::$l instanceof Func ? self::$l->call : Rt::callee( self::$l ) )( null, $n_18 ), ( Rt::truthy( $t_38 ) ? self::$Je : self::$Ye ) );
+			return self::p( null, ( self::$l instanceof Func ? self::$l->call : Rt::callee( self::$l ) )( null, $n_18 ), ( Rt::truthy( $t_38 ) ? ( self::$Je ??= new Func( self::Je_2( ... ), 'Je', 1, true ) ) : ( self::$Ye ??= new Func( self::Ye( ... ), 'Ye', 1, true ) ) ) );
 		} catch ( \Throwable $_7 ) {
 			$e_58 = Rt::caught( $_7 );
 			return self::f( null, $e_58 );
@@ -3417,10 +3123,10 @@ final class Module_4c1c8ac96c7a0b6a {
 
 	public static function S_t( $_this = null, $e_121 = null ) {
 		$t_88 = Rt::get( $e_121, '_reader' );
-		return ! ( ( ( ( $t_88 ) === ( null ) ) ) || ! ( self::R( null, $t_88 ) ) );
+		return ! ( ( ( ( $t_88 ) === ( null ) ) ) || ! ( self::R_2( null, $t_88 ) ) );
 	}
 
-	public static function R( $_this = null, $e_122 = null ) {
+	public static function R_2( $_this = null, $e_122 = null ) {
 		return ( ( ! ( self::n( null, $e_122 ) ) || ! Rt::truthy( Rt::invoke( Rt::get( Rt::get( Realm::read( 'Object' ), 'prototype' ), 'hasOwnProperty' ), 'call', $e_122, '_readIntoRequests' ) ) ) ? ! Rt::truthy( 1 ) : Rt::instanceof( $e_122, self::$ReadableStreamBYOBReader ) );
 	}
 
@@ -3471,7 +3177,7 @@ final class Module_4c1c8ac96c7a0b6a {
 	public static function ln( $_this = null, $e_130 = null ) {
 		$_28 = Rt::pattern( $e_130 );
 		$size_3 = Rt::get( $_28, 'size' );
-		return ( ( Rt::truthy( $size_3 ) ) ? $size_3 : self::$cn );
+		return ( ( Rt::truthy( $size_3 ) ) ? $size_3 : ( self::$cn ??= new Func( self::cn( ... ), 'cn', 0, true ) ) );
 	}
 
 	public static function un( $_this = null, $e_131 = null, $t_93 = null ) {
@@ -3560,7 +3266,7 @@ final class Module_4c1c8ac96c7a0b6a {
 
 	public static function xn( $_this = null, $e_141 = null, $t_102 = null, $n_57 = null, $r_28 = null, $i_14 = null, $a_10 = null ) {
 		$i_14 ??= 1;
-		$a_10 ??= self::$cn;
+		$a_10 ??= ( self::$cn ??= new Func( self::cn( ... ), 'cn', 0, true ) );
 		$o_9 = ObjectApi::create( null, Rt::get( self::$WritableStream, 'prototype' ) );
 		return [ self::Sn_2( null, $o_9 ), self::Jn( null, $o_9, ObjectApi::create( null, Rt::get( self::$WritableStreamDefaultController, 'prototype' ) ), $e_141, $t_102, $n_57, $r_28, $i_14, $a_10 ), $o_9 ][2];
 	}
@@ -3586,7 +3292,7 @@ final class Module_4c1c8ac96c7a0b6a {
 		return ! ( ( Rt::get( $e_144, '_writer' ) ) === ( null ) );
 	}
 
-	public static function Cn( $_this = null, $e_145 = null, $t_103 = null ) {
+	public static function Cn_2( $_this = null, $e_145 = null, $t_103 = null ) {
 		$n_58 = null;
 		if ( ( ( ( ( Rt::get( $e_145, '_state' ) ) === ( 'closed' ) ) ) || ( ( ( Rt::get( $e_145, '_state' ) ) === ( 'errored' ) ) ) ) ) {
 			return self::d( null, null );
@@ -3624,11 +3330,11 @@ final class Module_4c1c8ac96c7a0b6a {
 		if ( ( ( ( ( $t_104 ) === ( 'closed' ) ) ) || ( ( ( $t_104 ) === ( 'errored' ) ) ) ) ) {
 			return self::f( null, Rt::call( Realm::read( 'TypeError' ), null, ( 'The stream (in ' . Rt::str( $t_104 ) . ' state) is not in the writable state and cannot be closed' ) ) );
 		}
-		$n_60 = self::u( null, new Func( static function ( $_ = null, $t_105 = null, $n_61 = null ) use ( $e_146 ) {
-			Rt::set( $e_146, '_closeRequest', new Obj( array( '_resolve' => $t_105, '_reject' => $n_61 ) ) );
+		$n_61 = self::u( null, new Func( static function ( $_ = null, $t_105 = null, $n_60 = null ) use ( $e_146 ) {
+			Rt::set( $e_146, '_closeRequest', new Obj( array( '_resolve' => $t_105, '_reject' => $n_60 ) ) );
 		}, '', 2, true ) );
 		$r_31 = Rt::get( $e_146, '_writer' );
-		return [ ( ( Rt::truthy( $_37 = ( ( Rt::truthy( $_38 = ( ( $_39 = ! ( ( $r_31 ) === ( null ) ) ) ? Rt::get( $e_146, '_backpressure' ) : $_39 ) ) ) ? ( ( $t_104 ) === ( 'writable' ) ) : $_38 ) ) ) ? self::Sr( null, $r_31 ) : $_37 ), self::Zn( null, Rt::get( $e_146, '_writableStreamController' ) ), $n_60 ][2];
+		return [ ( ( Rt::truthy( $_37 = ( ( Rt::truthy( $_38 = ( ( $_39 = ! ( ( $r_31 ) === ( null ) ) ) ? Rt::get( $e_146, '_backpressure' ) : $_39 ) ) ) ? ( ( $t_104 ) === ( 'writable' ) ) : $_38 ) ) ) ? self::Sr( null, $r_31 ) : $_37 ), self::Zn( null, Rt::get( $e_146, '_writableStreamController' ) ), $n_61 ][2];
 	}
 
 	public static function Tn( $_this = null, $e_147 = null, $t_106 = null ) {
@@ -3764,7 +3470,7 @@ final class Module_4c1c8ac96c7a0b6a {
 	}
 
 	public static function Rn_2( $_this = null, $e_163 = null, $t_116 = null ) {
-		return self::Cn( null, Rt::get( $e_163, '_ownerWritableStream' ), $t_116 );
+		return self::Cn_2( null, Rt::get( $e_163, '_ownerWritableStream' ), $t_116 );
 	}
 
 	public static function zn_2( $_this = null, $e_164 = null ) {
@@ -3915,7 +3621,7 @@ final class Module_4c1c8ac96c7a0b6a {
 	}
 
 	public static function Zn( $_this = null, $e_178 = null ) {
-		self::ut( null, $e_178, self::$Kn, 0 );
+		self::ut( null, $e_178, ( self::$Kn ?? self::Kn_value() ), 0 );
 		self::tr( null, $e_178 );
 	}
 
@@ -3963,7 +3669,7 @@ final class Module_4c1c8ac96c7a0b6a {
 			return null;
 		}
 		$n_72 = self::dt( null, $e_182 );
-		if ( ( ( ( $n_72 ) === ( self::$Kn ) ) ) ) {
+		if ( ( ( ( $n_72 ) === ( ( self::$Kn ?? self::Kn_value() ) ) ) ) ) {
 			self::rr( null, $e_182 );
 		} else {
 			self::ir( null, $e_182, $n_72 );
@@ -4199,14 +3905,14 @@ final class Module_4c1c8ac96c7a0b6a {
 	}
 
 	public static function Dr_2( $_this = null ) {
-		$e_207 = new Func( static function ( $_this = null, $e_208 = null, $t_147 = null ) {
-			Rt::set( $_this, 'message', ( ( Rt::truthy( $e_208 ) ) ? $e_208 : '' ) );
+		$e_208 = new Func( static function ( $_this = null, $e_207 = null, $t_147 = null ) {
+			Rt::set( $_this, 'message', ( ( Rt::truthy( $e_207 ) ) ? $e_207 : '' ) );
 			Rt::set( $_this, 'name', ( ( Rt::truthy( $t_147 ) ) ? $t_147 : 'Error' ) );
 			if ( Rt::truthy( Rt::get( Realm::read( 'Error' ), 'captureStackTrace' ) ) ) {
 				Rt::invoke( Realm::read( 'Error' ), 'captureStackTrace', $_this, Rt::get( $_this, 'constructor' ) );
 			}
 		}, 'e', 2 );
-		return [ self::i( null, $e_207, 'DOMException' ), Rt::set( $e_207, 'prototype', ObjectApi::create( null, Rt::get( Realm::read( 'Error' ), 'prototype' ) ) ), ObjectApi::defineProperty( null, Rt::get( $e_207, 'prototype' ), 'constructor', new Obj( array( 'value' => $e_207, 'writable' => ! Rt::truthy( 0 ), 'configurable' => ! Rt::truthy( 0 ) ) ) ), $e_207 ][3];
+		return [ self::i( null, $e_208, 'DOMException' ), Rt::set( $e_208, 'prototype', ObjectApi::create( null, Rt::get( Realm::read( 'Error' ), 'prototype' ) ) ), ObjectApi::defineProperty( null, Rt::get( $e_208, 'prototype' ), 'constructor', new Obj( array( 'value' => $e_208, 'writable' => ! Rt::truthy( 0 ), 'configurable' => ! Rt::truthy( 0 ) ) ) ), $e_208 ][3];
 	}
 
 	public static function kr( $_this = null, $e_209 = null, $t_148 = null, $n_78 = null, $r_39 = null, $i_20 = null, $a_15 = null ) {
@@ -4222,7 +3928,7 @@ final class Module_4c1c8ac96c7a0b6a {
 	}
 
 	public static function Lr_2( $_this = null, $e_211 = null ) {
-		if ( ( ! ( self::Rr_2( null, $e_211 ) ) || ( ( ( Rt::get( $e_211, '_pullAlgorithm' ) ) === ( self::$Ir ) ) ) ) ) {
+		if ( ( ! ( self::Rr_2( null, $e_211 ) ) || ( ( ( Rt::get( $e_211, '_pullAlgorithm' ) ) === ( ( self::$Ir ??= new Func( self::Ir_2( ... ), 'Ir', 0, true ) ) ) ) ) ) ) {
 			return null;
 		}
 		if ( Rt::truthy( Rt::get( $e_211, '_pulling' ) ) ) {
@@ -4338,7 +4044,7 @@ final class Module_4c1c8ac96c7a0b6a {
 		$l_6 = new Func( static function ( $_ = null ) use ( $t_159 ) {
 			return [ Rt::set( $t_159, '_started', ! Rt::truthy( 0 ) ), self::Lr_2( null, $t_159 ), Nil::Null ][2];
 		}, 'l', 0, true );
-		if ( ( ( ( ( $c_7 ) === ( null ) ) ) && ( ( ( $i_21 ) === ( self::$Ir ) ) ) ) ) {
+		if ( ( ( ( ( $c_7 ) === ( null ) ) ) && ( ( ( $i_21 ) === ( ( self::$Ir ??= new Func( self::Ir_2( ... ), 'Ir', 0, true ) ) ) ) ) ) ) {
 			Rt::set( $t_159, '_started', ! Rt::truthy( 0 ) );
 		} else {
 			if ( ( self::n( null, $c_7 ) ) ) {
@@ -4361,7 +4067,7 @@ final class Module_4c1c8ac96c7a0b6a {
 		}, '', 0, true ) : new Func( static function ( $_ = null ) use ( $t_160, $i_22 ) {
 			return Rt::methodOf( $t_160, 'start' )( $t_160, $i_22 );
 		}, '', 0, true ) ) );
-		( $o_15 = ( ( ( ( Rt::get( $t_160, 'pull' ) ) === ( null ) ) ) ? self::$Ir : new Func( static function ( $_ = null ) use ( $t_160, $i_22 ) {
+		( $o_15 = ( ( ( ( Rt::get( $t_160, 'pull' ) ) === ( null ) ) ) ? ( self::$Ir ??= new Func( self::Ir_2( ... ), 'Ir', 0, true ) ) : new Func( static function ( $_ = null ) use ( $t_160, $i_22 ) {
 			return Rt::methodOf( $t_160, 'pull' )( $t_160, $i_22 );
 		}, '', 0, true ) ) );
 		( $s_11 = ( ( ( ( Rt::get( $t_160, 'cancel' ) ) === ( null ) ) ) ? new Func( static function ( $_ = null ) {
@@ -4463,7 +4169,7 @@ final class Module_4c1c8ac96c7a0b6a {
 			}, '', 1, true ) );
 		}, 'h', 1 );
 		$g_3 = new Func( static function ( $_this = null ) use ( &$t_168, $e_231, $h_3, &$r_43, &$i_24, &$a_19, &$o_17, &$l_8, &$f_3, &$p_3, &$n_86, &$y_3, &$b_3 ) {
-			if ( ( self::R( null, $t_168 ) ) ) {
+			if ( ( self::R_2( null, $t_168 ) ) ) {
 				self::S( null, $t_168 );
 				( $t_168 = self::E_2( null, $e_231 ) );
 				( $h_3 instanceof Func ? $h_3->call : Rt::callee( $h_3 ) )( null, $t_168 );
@@ -4681,7 +4387,7 @@ final class Module_4c1c8ac96c7a0b6a {
 		}, 'c', 1 );
 		$r_46 = null;
 		$i_25 = self::Qe_2( null, $t_178, 'async' );
-		$a_20 = self::$e;
+		$a_20 = ( self::$e ??= new Func( self::e( ... ), 'e', 0 ) );
 		$o_18 = new Func( static function ( $_ = null, $e_244 = null ) use ( &$r_46 ) {
 			if ( ! ( self::n( null, $e_244 ) ) ) {
 				throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'The promise returned by the iterator.next() method must fulfill with an object' ) );
@@ -4716,7 +4422,7 @@ final class Module_4c1c8ac96c7a0b6a {
 			}
 		}, 's', 1 );
 		$r_47 = null;
-		$i_26 = self::$e;
+		$i_26 = ( self::$e ??= new Func( self::e( ... ), 'e', 0 ) );
 		$a_21 = new Func( static function ( $_ = null, $e_249 = null ) use ( &$r_47 ) {
 			if ( ! ( self::n( null, $e_249 ) ) ) {
 				throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'The promise returned by the reader.read() method must fulfill with an object' ) );
@@ -4810,7 +4516,7 @@ final class Module_4c1c8ac96c7a0b6a {
 
 	public static function si( $_this = null, $e_259 = null, $t_192 = null, $n_97 = null, $r_51 = null, $i_29 = null ) {
 		$r_51 ??= 1;
-		$i_29 ??= self::$cn;
+		$i_29 ??= ( self::$cn ??= new Func( self::cn( ... ), 'cn', 0, true ) );
 		$a_24 = ObjectApi::create( null, Rt::get( self::$ReadableStream, 'prototype' ) );
 		return [ self::li( null, $a_24 ), self::Hr_2( null, $a_24, ObjectApi::create( null, Rt::get( self::$ReadableStreamDefaultController, 'prototype' ) ), $e_259, $t_192, $n_97, $r_51, $i_29 ), $a_24 ][2];
 	}
@@ -4844,14 +4550,14 @@ final class Module_4c1c8ac96c7a0b6a {
 		}
 		self::ui( null, $t_194 );
 		$r_53 = Rt::get( $t_194, '_reader' );
-		if ( ( ( ! ( ( $r_53 ) === ( null ) ) ) && ( self::R( null, $r_53 ) ) ) ) {
+		if ( ( ( ! ( ( $r_53 ) === ( null ) ) ) && ( self::R_2( null, $r_53 ) ) ) ) {
 			$e_264 = Rt::get( $r_53, '_readIntoRequests' );
 			Rt::set( $r_53, '_readIntoRequests', Rt::construct( self::$x ) );
 			Rt::methodOf( $e_264, 'forEach' )( $e_264, new Func( static function ( $_ = null, $e_265 = null ) {
 				Rt::methodOf( $e_265, '_closeSteps' )( $e_265, null );
 			}, '', 1, true ) );
 		}
-		return self::g( null, Rt::invoke( Rt::get( $t_194, '_readableStreamController' ), self::$ie, $n_99 ), self::$e );
+		return self::g( null, Rt::invoke( Rt::get( $t_194, '_readableStreamController' ), self::$ie, $n_99 ), ( self::$e ??= new Func( self::e( ... ), 'e', 0 ) ) );
 	}
 
 	public static function ui( $_this = null, $e_266 = null ) {
@@ -5230,8 +4936,28 @@ final class Module_4c1c8ac96c7a0b6a {
 		) ) ) );
 	}
 
-	public static function r_2( $_ = null ) {
+	public static function drain_value() {
+		return self::$drain = Rt::asyncFunction( Rt::async( static function ( $_this = null, $stream = null, $push = null ) {
+			$reader = ( self::$call instanceof Func ? self::$call->call : Rt::callee( self::$call ) )( null, self::$getReader, $stream, new Arr() );
+			for ( ; ;  ) {
+				[ $done, $value ] = Rt::pick( Promise::await( ( self::$call instanceof Func ? self::$call->call : Rt::callee( self::$call ) )( null, self::$next, $reader, new Arr() ) ), array( 'done', 'value' ) );
+				if ( Rt::truthy( $done ) ) {
+					return null;
+				}
+				if ( ! ( Rt::instanceof( $value, Realm::read( 'Uint8Array' ) ) ) ) {
+					throw Rt::throwable( Rt::call( Realm::read( 'TypeError' ), null, 'The chunks of a body have to be a Uint8Array' ) );
+				}
+				( $push instanceof Func ? $push->call : Rt::callee( $push ) )( null, $value );
+			}
+		} ), 'drain', 2 );
+	}
+
+	public static function r( $_ = null ) {
 		return Nil::Null;
+	}
+
+	public static function te_value() {
+		return self::$te = new Obj( array( '_elements' => new Arr(), '_next' => null ) );
 	}
 
 	public static function Je_2( $_ = null, $e_337 = null ) {
@@ -5242,8 +4968,12 @@ final class Module_4c1c8ac96c7a0b6a {
 		return new Obj( array( 'done' => ! Rt::truthy( 1 ), 'value' => $e_338 ) );
 	}
 
-	public static function cn_2( $_ = null ) {
+	public static function cn( $_ = null ) {
 		return 1;
+	}
+
+	public static function Kn_value() {
+		return self::$Kn = new Obj();
 	}
 
 	public static function Mr_2( $_ = null ) {
@@ -5276,4 +5006,6 @@ final class Module_4c1c8ac96c7a0b6a {
 
 }
 
-return Module_4c1c8ac96c7a0b6a::init();
+Module_4c1c8ac96c7a0b6a::init();
+
+return Module_4c1c8ac96c7a0b6a::exports( ... );

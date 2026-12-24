@@ -1,7 +1,7 @@
 /**
  * Compares the React server renderer in PHP with React itself.
  *
- *     npm run test:react [-- language fetch web modules fizz versions flight build reply]
+ *     npm run test:react [-- language fetch web modules fizz versions lazy flight build reply]
  *
  * The same code runs in Node.js with the packages of React, and as PHP that the compiler makes of it.
  * Delays in the cases are five times as long, so that a busy computer does not change their order.
@@ -20,6 +20,7 @@ const require = createRequire( import.meta.url );
 const { build: buildApp, externalModules } = require( '../../tools/slopfork/react/build.js' );
 const { compileStreams, target } = require( '../../tools/slopfork/react/build-web.js' );
 const { Compiler, compileFiles } = require( '../../tools/slopfork/react/compiler.js' );
+const { createPureFinder } = require( '../../tools/slopfork/react/lazy.js' );
 const { serverVersions } = require( '../../tools/slopfork/react/server-versions/index.js' );
 const here = path.dirname( fileURLToPath( import.meta.url ) );
 const out = path.join( here, 'out' );
@@ -219,6 +220,17 @@ const suites = {
 				}
 			} )
 		);
+	},
+
+	/** Code that PHP only runs when something needs it. */
+	async lazy() {
+		const pure = createPureFinder();
+		const bundle = await rolldown( { input: path.join( here, 'lazy/cases.mjs' ), plugins: [ pure.plugin ], platform: 'neutral', logLevel: 'silent' } );
+		const { output } = await bundle.generate( { format: 'esm' } );
+		const target = path.join( out, 'lazy' );
+		fs.writeFileSync( `${ target }.mjs`, output[ 0 ].code );
+		fs.writeFileSync( `${ target }.php`, new Compiler( output[ 0 ].code, { name: 'lazy', pure: pure.find( output[ 0 ] ) } ).compile() );
+		compareLines( 'lazy', ...( await Promise.all( [ run( [ process.execPath ], `${ target }.mjs` ), phpHost( 'language.php', `${ target }.php` ) ] ) ) );
 	},
 
 	/** The rows of server components, and the HTML that the clients of React and PHP make of them. */
