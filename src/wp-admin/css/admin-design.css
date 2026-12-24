@@ -598,7 +598,7 @@
  * The app has no edge around it. That is known before the app is on the page, so that nothing moves then.
  * When the app fails, the classic screen shows, which has its edge.
  */
-.wp-admin-app-page #wpwrap #wpcontent:not(:has(#wpbody-content > .wrap:not(#wp-admin-app-place))) {
+.wp-admin-app-page #wpwrap #wpcontent:not(:has(#wpbody-content > .wrap:not(#wp-admin-app-place, #wp-admin-notifications))) {
 	padding-inline: 0;
 }
 
