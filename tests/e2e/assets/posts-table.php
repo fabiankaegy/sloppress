@@ -103,8 +103,13 @@ add_action(
 	'admin_init',
 	static function () {
 		foreach ( array( 'Oolong' => 'publish', 'Sencha' => 'draft', 'Assam' => 'publish' ) as $name => $status ) { // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
-			if ( post_exists( $name, '', '', 'acme_tea' ) ) {
+			$id = post_exists( $name, '', '', 'acme_tea' );
+			// Each test starts at the dashboard. One that failed can leave a post in the Trash.
+			if ( $id && ! ( 'trash' === get_post_status( $id ) && 'index.php' === $GLOBALS['pagenow'] ) ) {
 				continue;
+			}
+			if ( $id ) {
+				wp_delete_post( $id, true );
 			}
 			wp_insert_post(
 				array(

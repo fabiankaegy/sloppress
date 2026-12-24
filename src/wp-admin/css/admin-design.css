@@ -457,7 +457,8 @@
 		background: var(--wp-admin-chrome-bg);
 	}
 
-	#adminmenumain #adminmenu :is(a.menu-top, div.wp-menu-image, div.wp-menu-image::before, .wp-submenu a) {
+	#adminmenumain #adminmenu :is(a.menu-top, div.wp-menu-image, .wp-submenu a),
+	#adminmenumain #adminmenu div.wp-menu-image::before {
 		color: var(--wp-admin-chrome-fg);
 	}
 
