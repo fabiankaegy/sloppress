@@ -19,6 +19,7 @@ import {
 	focusRow,
 	getItemCount,
 	movePanels,
+	openLink,
 	replaceAddress,
 	useAdminScreen,
 	useOptimisticList,
@@ -398,7 +399,13 @@ export function PostList( {
 				onReset={ screen.persistedView ? () => save( null ) : false }
 				isItemClickable={ canEdit }
 				renderItemLink={ ( { item, ...props } ) => (
-					<a { ...props } href={ getEditUrl( item ) }>
+					<a
+						{ ...props }
+						href={ getEditUrl( item ) }
+						onClick={ ( { nativeEvent } ) =>
+							openLink( nativeEvent )
+						}
+					>
 						{ props.children }
 					</a>
 				) }
