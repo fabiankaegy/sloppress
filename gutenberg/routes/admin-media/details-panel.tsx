@@ -94,14 +94,16 @@ export function FileLinks( {
 					{ __( 'Edit' ) }
 				</WCButton>
 			) }
-			<WCButton
-				variant="tertiary"
-				size="compact"
-				icon={ external }
-				label={ __( 'View' ) }
-				href={ link }
-				target="_blank"
-			/>
+			{ link && (
+				<WCButton
+					variant="tertiary"
+					size="compact"
+					icon={ external }
+					label={ __( 'View' ) }
+					href={ link }
+					target="_blank"
+				/>
+			) }
 		</div>
 	);
 }
@@ -226,6 +228,7 @@ export function DetailsPanel( {
 				[ 'trash', 'delete' ].includes( action.id ) &&
 				( action.isEligible?.( item ) ?? true )
 		);
+	const hasFullDetails = !! file && file.nonce !== undefined;
 	return (
 		<AdminPanel
 			title={ file ? file.title || file.filename : __( 'Details' ) }
@@ -261,46 +264,53 @@ export function DetailsPanel( {
 								isEditable
 								onEditImage={ onEditImage }
 							/>
-							<DataForm
-								data={ file }
-								fields={ fields }
-								form={ form }
-								onChange={ onChange }
-							/>
-							{ hasFields && file.nonce && (
-								<PluginFields
-									key={ id }
-									id={ file.id }
-									change={ onChangeFields }
-								/>
+							{ hasFullDetails && (
+								<>
+									<DataForm
+										data={ file }
+										fields={ fields }
+										form={ form }
+										onChange={ onChange }
+									/>
+									{ hasFields && file.nonce && (
+										<PluginFields
+											key={ id }
+											id={ file.id }
+											change={ onChangeFields }
+										/>
+									) }
+									<Facts
+										facts={ [
+											{
+												label: __( 'File name' ),
+												value: file.filename,
+											},
+											{
+												label: __( 'File size' ),
+												value: file.size,
+											},
+											{
+												label: __( 'Dimensions' ),
+												value: file.dimensions,
+											},
+											{
+												label: __( 'Uploaded on' ),
+												value: file.date,
+											},
+											{
+												label: __( 'Uploaded by' ),
+												value: file.author,
+											},
+										] }
+									/>
+									<div className="admin-app__file-uses">
+										<UsesOfItem
+											type="attachment"
+											id={ file.id }
+										/>
+									</div>
+								</>
 							) }
-							<Facts
-								facts={ [
-									{
-										label: __( 'File name' ),
-										value: file.filename,
-									},
-									{
-										label: __( 'File size' ),
-										value: file.size,
-									},
-									{
-										label: __( 'Dimensions' ),
-										value: file.dimensions,
-									},
-									{
-										label: __( 'Uploaded on' ),
-										value: file.date,
-									},
-									{
-										label: __( 'Uploaded by' ),
-										value: file.author,
-									},
-								] }
-							/>
-							<div className="admin-app__file-uses">
-								<UsesOfItem type="attachment" id={ file.id } />
-							</div>
 						</div>
 					</>
 				) : (

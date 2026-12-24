@@ -14,7 +14,9 @@ require_once ABSPATH . 'wp-admin/includes/trait-wp-admin-app-list-rows.php';
  * @see wp_admin_app_read_list()
  */
 class WP_Admin_App_Media_List_Table extends WP_Media_List_Table {
-	use WP_Admin_App_List_Rows;
+	use WP_Admin_App_List_Rows {
+		single_row_columns as protected list_row_columns;
+	}
 
 	const FILE        = 'upload.php';
 	const OWN_COLUMNS = array( 'title' );
@@ -25,6 +27,31 @@ class WP_Admin_App_Media_List_Table extends WP_Media_List_Table {
 	 * @var string
 	 */
 	private $edit_link = '';
+
+	/**
+	 * Cached bulk action nonce for detach links in the grid.
+	 *
+	 * @var string|null
+	 */
+	private $bulk_nonce = null;
+
+	/**
+	 * Skips table column rendering in the grid, where no table cells are shown.
+	 *
+	 * Row actions still run so hooks of plugins stay active.
+	 *
+	 * @param WP_Post $item The attachment.
+	 */
+	protected function single_row_columns( $item ) {
+		if ( ! $this->prints_rows && 'grid' === wp_admin_app_get_media_mode() ) {
+			list( , , , $primary ) = $this->get_column_info();
+			$this->row_actions     = array();
+			$this->handle_row_actions( $item, $primary, $primary );
+			$this->app_rows[] = $this->get_app_row( $item, array(), wp_admin_app_read_actions( $this->row_actions, wp_admin_app_get_list_config( self::FILE ) ) );
+			return;
+		}
+		$this->list_row_columns( $item );
+	}
 
 	/**
 	 * Returns no image, because each one takes longer than the rest of its row.
@@ -77,8 +104,8 @@ class WP_Admin_App_Media_List_Table extends WP_Media_List_Table {
 	 */
 	protected function get_app_row( $post, $cells, $actions ) {
 		// Plugins make the check slow, and the action has done it.
-		$url = preg_match( '~href="([^"]*)"~', $this->edit_link, $matches ) ? html_entity_decode( $matches[1], ENT_QUOTES | ENT_HTML5 ) : '';
-		$row = array(
+		$url     = preg_match( '~href="([^"]*)"~', $this->edit_link, $matches ) ? html_entity_decode( $matches[1], ENT_QUOTES | ENT_HTML5 ) : '';
+		$row     = array(
 			'id'           => '',
 			'isSelectable' => '' !== $url || current_user_can( 'edit_post', $post->ID ),
 			'title'        => '',
@@ -89,21 +116,50 @@ class WP_Admin_App_Media_List_Table extends WP_Media_List_Table {
 			'cells'        => $cells,
 			'actions'      => $actions,
 		);
-		// The links to attach and to detach it are actions in the app.
-		if ( preg_match( '~<br />\s*<a ([^>]+)>([^<]*)</a>~', $cells['parent'] ?? '', $matches ) ) {
-			list( $html, $attributes, $label ) = $matches;
+		$is_grid = 'grid' === wp_admin_app_get_media_mode();
+		if ( $is_grid ) {
+			if ( $row['isSelectable'] ) {
+				if ( $post->post_parent > 0 && get_post( $post->post_parent ) ) {
+					$this->bulk_nonce       ??= wp_create_nonce( 'bulk-' . $this->_args['plural'] );
+					$row['actions']['detach'] = array(
+						'label' => __( 'Detach' ),
+						'href'  => add_query_arg(
+							array(
+								'parent_post_id' => $post->post_parent,
+								'media[]'        => $post->ID,
+								'_wpnonce'       => $this->bulk_nonce,
+							),
+							'upload.php'
+						),
+						'html'  => '',
+					);
+				} else {
+					$row['actions']['attach'] = array(
+						'label' => __( 'Attach' ),
+						'href'  => null,
+						'html'  => '',
+					);
+				}
+			}
+			$file = wp_admin_app_get_file_summary( $post, $url );
+		} else {
+			// The links to attach and to detach it are actions in the app.
+			if ( preg_match( '~<br />\s*<a ([^>]+)>([^<]*)</a>~', $cells['parent'] ?? '', $matches ) ) {
+				list( $html, $attributes, $label ) = $matches;
 
-			$is_attached  = str_contains( $attributes, 'detach-from-parent' );
-			$has_url      = $is_attached && preg_match( '~href="([^"]*)"~', $attributes, $url_matches );
-			$row['cells'] = array( 'parent' => trim( str_replace( $html, '', $cells['parent'] ) ) ) + $cells;
+				$is_attached  = str_contains( $attributes, 'detach-from-parent' );
+				$has_url      = $is_attached && preg_match( '~href="([^"]*)"~', $attributes, $url_matches );
+				$row['cells'] = array( 'parent' => trim( str_replace( $html, '', $cells['parent'] ) ) ) + $cells;
 
-			$row['actions'][ $is_attached ? 'detach' : 'attach' ] = array(
-				'label' => html_entity_decode( $label, ENT_QUOTES | ENT_HTML5 ),
-				'href'  => $has_url ? html_entity_decode( $url_matches[1], ENT_QUOTES | ENT_HTML5 ) : null,
-				'html'  => '',
-			);
+				$row['actions'][ $is_attached ? 'detach' : 'attach' ] = array(
+					'label' => html_entity_decode( $label, ENT_QUOTES | ENT_HTML5 ),
+					'href'  => $has_url ? html_entity_decode( $url_matches[1], ENT_QUOTES | ENT_HTML5 ) : null,
+					'html'  => '',
+				);
+			}
+			$file = wp_admin_app_get_file( $post, $url );
 		}
-		$row          = wp_admin_app_add_file_to_row( $row, wp_admin_app_get_file( $post, $url ) );
+		$row          = wp_admin_app_add_file_to_row( $row, $file );
 		$row['cells'] = (object) $row['cells'];
 		return $row;
 	}

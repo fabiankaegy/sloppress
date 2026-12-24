@@ -9,7 +9,8 @@ import type { FileData } from './types';
  * @param props.file The file.
  */
 export function Preview( { file }: { file: FileData } ) {
-	const { type, url, preview, previewSize } = file;
+	const { type, url, image, preview, previewSize } = file;
+	const picture = preview || image;
 	// The styles need the shape to know the size before the file loads.
 	const style = previewSize
 		? ( {
@@ -22,15 +23,15 @@ export function Preview( { file }: { file: FileData } ) {
 		content = (
 			<video
 				src={ url }
-				poster={ preview || undefined }
+				poster={ picture || undefined }
 				style={ style }
 				controls
 			/>
 		);
 	} else if ( type === 'audio' ) {
 		content = <audio src={ url } controls />;
-	} else if ( preview || type === 'image' ) {
-		content = <img src={ preview || url } style={ style } alt="" />;
+	} else if ( picture || type === 'image' ) {
+		content = <img src={ picture || url } style={ style } alt="" />;
 	}
 	return (
 		<div className={ `admin-app__preview is-${ type }` }>{ content }</div>

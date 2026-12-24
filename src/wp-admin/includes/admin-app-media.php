@@ -95,6 +95,55 @@ function wp_admin_app_filter_attachment_link( $link, $post_id, $context ) {
 add_filter( 'get_edit_post_link', 'wp_admin_app_filter_attachment_link', 1, 3 );
 
 /**
+ * Returns the fields of a file that the media grid shows before someone opens it.
+ *
+ * @param WP_Post     $post     The attachment.
+ * @param string|null $edit_url Optional. The address of the screen that edits it, if known. Empty when the user can not.
+ * @return array The summary of the file.
+ */
+function wp_admin_app_get_file_summary( $post, $edit_url = null ) {
+	$filename = wp_basename( (string) get_attached_file( $post->ID ) );
+	$metadata = wp_get_attachment_metadata( $post->ID );
+	// The cover of an album, or of a video.
+	$image_id = get_post_thumbnail_id( $post );
+	$image_id = $image_id ? $image_id : $post->ID;
+	if ( null === $edit_url ) {
+		$edit_url = 'trash' !== $post->post_status && current_user_can( 'edit_post', $post->ID ) ? (string) get_edit_post_link( $post->ID, 'raw' ) : '';
+	}
+	$size = array( $metadata['width'] ?? 0, $metadata['height'] ?? 0 );
+
+	return array(
+		'id'          => (string) $post->ID,
+		'title'       => $post->post_title,
+		'type'        => (string) strtok( (string) $post->post_mime_type, '/' ),
+		'format'      => strtolower( pathinfo( $filename, PATHINFO_EXTENSION ) ),
+		'filename'    => $filename,
+		'image'       => (string) wp_get_attachment_image_url( $image_id, 'medium' ),
+		// So that the preview panel has room for the picture before its details load.
+		'previewSize' => $size[0] && $size[1] ? array_map( 'intval', $size ) : null,
+		'url'         => (string) wp_get_attachment_url( $post->ID ),
+		'editUrl'     => $edit_url,
+	);
+}
+
+/**
+ * Returns the full details of one file for the details panel of the media library.
+ */
+function wp_ajax_admin_app_get_file() {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only request checked with `read_post`, like `wp_ajax_get_attachment()`.
+	$id = absint( $_REQUEST['id'] ?? 0 );
+	if ( ! $id ) {
+		wp_send_json_error();
+	}
+	$post = get_post( $id );
+	if ( ! $post || 'attachment' !== $post->post_type || ! current_user_can( 'read_post', $post->ID ) ) {
+		wp_send_json_error( null, 403 );
+	}
+	wp_send_json_success( wp_admin_app_get_file( $post ) );
+}
+add_action( 'wp_ajax_admin-app-get-file', 'wp_ajax_admin_app_get_file' );
+
+/**
  * Returns what the app shows of a file.
  *
  * @param WP_Post     $post     The attachment.
@@ -183,8 +232,10 @@ function wp_admin_app_add_file_to_row( $row, $file ) {
 	$row['title']  = '' !== $file['title'] ? $file['title'] : __( '(no title)' );
 	$row['detail'] = $file['filename'];
 	// Everyone can see the details, also of what they can not edit.
-	$row['href']        ??= "upload.php?item={$file['id']}";
-	$row['cells']['size'] = esc_html( $file['size'] );
+	$row['href'] ??= "upload.php?item={$file['id']}";
+	if ( isset( $file['size'] ) ) {
+		$row['cells']['size'] = esc_html( $file['size'] );
+	}
 	return $row;
 }
 
@@ -200,7 +251,7 @@ function wp_admin_app_prepare_media_row( $row, $element ) {
 	// The title links to the screen when the user can edit the file. Plugins make that check slow, and the table did it.
 	$file = wp_admin_app_get_file( $post, (string) $row['href'] );
 
-	$row    = wp_admin_app_add_file_to_row( $row, $file );
+	$row = wp_admin_app_add_file_to_row( $row, $file );
 
 	$parent = $element->querySelector( '.column-parent' );
 	$links  = array(

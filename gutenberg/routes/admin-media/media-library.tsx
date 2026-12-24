@@ -20,6 +20,7 @@ import { drawerRight, upload as uploadIcon } from '@wordpress/icons';
 import {
 	focusRow,
 	invalidateScreens,
+	postAjaxJson,
 	replaceAddress,
 	useAdminScreen,
 	type HeaderAction,
@@ -39,7 +40,7 @@ import { useFileInput } from './file-input';
 import { useMediaActions } from './media-actions';
 import { ImageEditorDialog } from './image-editor-dialog';
 import { LibraryThumbnail, OpenFile } from './thumbnail';
-import type { Library } from './types';
+import type { FileData, Library } from './types';
 import { UploadCard } from './upload-card';
 import { addUploads } from './upload-rows';
 import { UploadTitle } from './upload-title';
@@ -268,16 +269,32 @@ export function MediaLibrary( {
 			: { ...view, mediaField: 'image' };
 
 	const [ openId, setOpenId ] = useState( media.item?.id );
+	const [ loadedFiles, setLoadedFiles ] = useState<
+		Record< string, FileData >
+	>( {} );
 	const [ lastScreen, setLastScreen ] = useState( screen );
 	if ( screen !== lastScreen ) {
 		setLastScreen( screen );
 		setOpenId( media.item?.id );
+		setLoadedFiles( {} );
 	}
 	const openItem = rows.find( ( { id } ) => id === openId );
 	const { item } = state.media as Library;
-	let file = openItem?.file ?? null;
-	if (
-		! file &&
+	const rowFile = openItem?.file ?? null;
+	const hasRowDetails = rowFile !== null && rowFile.nonce !== undefined;
+	const loadedFile = openId ? loadedFiles[ openId ] : undefined;
+	let file: FileData | null = null;
+	if ( rowFile ) {
+		if ( hasRowDetails ) {
+			file = rowFile;
+		} else if ( loadedFile ) {
+			file = { ...loadedFile, ...rowFile };
+		} else if ( item && item.id === openId ) {
+			file = { ...item, ...rowFile };
+		} else {
+			file = rowFile;
+		}
+	} else if (
 		item &&
 		item.id === openId &&
 		// Otherwise, the server is still removing it.
@@ -291,6 +308,36 @@ export function MediaLibrary( {
 	const [ keepsDetails, setKeepsDetails ] = useState( media.hasDetails );
 	const [ isClosed, setIsClosed ] = useState( false );
 	const hasDetails = ! isClosed && ( keepsDetails || !! file );
+	const needsDetails =
+		hasDetails &&
+		!! openId &&
+		!! openItem &&
+		! openItem.upload &&
+		!! file &&
+		file.nonce === undefined;
+
+	useEffect( () => {
+		if ( ! needsDetails || ! openId ) {
+			return undefined;
+		}
+		let isCurrent = true;
+		void postAjaxJson< FileData >( {
+			action: 'admin-app-get-file',
+			id: openId,
+		} )
+			.then( ( data ) => {
+				if ( isCurrent ) {
+					setLoadedFiles( ( prev ) => ( {
+						...prev,
+						[ openId ]: data,
+					} ) );
+				}
+			} )
+			.catch( () => {} );
+		return () => {
+			isCurrent = false;
+		};
+	}, [ needsDetails, openId ] );
 	const showDetails = ( isShown: boolean, id?: string ) => {
 		saveNow();
 		setItem( isShown ? id : undefined );
@@ -322,6 +369,13 @@ export function MediaLibrary( {
 		setItem( file?.id, isOpen );
 	};
 	const showImage = async ( message: string ) => {
+		if ( file?.id ) {
+			const id = file.id;
+			setLoadedFiles( ( prev ) => {
+				const { [ id ]: _removed, ...rest } = prev;
+				return rest;
+			} );
+		}
 		setItem( file?.id );
 		await submit( async ( send ) => {
 			await send( window.location.href );

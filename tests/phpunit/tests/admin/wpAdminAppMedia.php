@@ -279,6 +279,111 @@ class Tests_Admin_WpAdminAppMedia extends WP_UnitTestCase {
 	}
 
 	/**
+	 * In the grid, table cells and detail-only file properties are omitted until a file is opened.
+	 *
+	 * @covers WP_Admin_App_Media_List_Table::single_row_columns
+	 * @covers WP_Admin_App_Media_List_Table::get_app_row
+	 * @covers ::wp_admin_app_get_file_summary
+	 */
+	public function test_grid_skips_cells_and_file_details_until_opened() {
+		$parent_id   = self::factory()->post->create( array( 'post_title' => 'A walk' ) );
+		$attached_id = self::factory()->attachment->create_object(
+			'2026/12/song.mp3',
+			$parent_id,
+			array(
+				'post_mime_type' => 'audio/mpeg',
+				'post_title'     => 'Song',
+			)
+		);
+		add_filter(
+			'media_row_actions',
+			static function ( $actions ) {
+				return $actions + array( 'credit' => '<a href="?credit=1">Credit</a>' );
+			}
+		);
+
+		$_GET['mode'] = 'grid';
+		wp_admin_app_prepare_media_library();
+		$GLOBALS['mode']    = 'list';
+		$table              = _get_list_table( 'WP_Media_List_Table', array( 'screen' => 'upload' ) );
+		$table->prints_rows = false;
+		$table->prepare_items();
+		$body = $this->parse( '<form id="posts-filter" method="get">' . get_echo( array( $table, 'views' ) ) . get_echo( array( $table, 'display' ) ) . '</form>' );
+		wp_admin_app_read_media( 'upload.php', $body );
+		$list = wp_admin_app_read_list( 'upload.php', $body, false, $table );
+
+		$rows = array_column( $list['rows'], null, 'id' );
+		$row  = $rows[ $this->image_id ];
+		$this->assertSame( array(), (array) $row['cells'], 'The grid renders no table cells.' );
+		$this->assertArrayHasKey( 'attach', $row['actions'] );
+		$this->assertSame( '?credit=1', $row['actions']['credit']['href'] );
+		$this->assertSame( array( 640, 480 ), $row['file']['previewSize'] );
+		$this->assertArrayNotHasKey( 'nonce', $row['file'] );
+		$this->assertArrayNotHasKey( 'imageEditor', $row['file'] );
+		$this->assertArrayNotHasKey( 'size', $row['file'] );
+
+		$attached = $rows[ $attached_id ];
+		$this->assertSame( array(), (array) $attached['cells'] );
+		$this->assertArrayHasKey( 'detach', $attached['actions'] );
+
+		// In table mode, cells and full file details stay present.
+		$_GET['mode'] = 'list';
+		wp_admin_app_prepare_media_library();
+		$table              = _get_list_table( 'WP_Media_List_Table', array( 'screen' => 'upload' ) );
+		$table->prints_rows = false;
+		$table->prepare_items();
+		$body = $this->parse( '<form id="posts-filter" method="get">' . get_echo( array( $table, 'views' ) ) . get_echo( array( $table, 'display' ) ) . '</form>' );
+		wp_admin_app_read_media( 'upload.php', $body );
+		$list = wp_admin_app_read_list( 'upload.php', $body, false, $table );
+
+		$list_rows = array_column( $list['rows'], null, 'id' );
+		$this->assertStringContainsString( 'A walk', $list_rows[ $attached_id ]['cells']->parent );
+		$this->assertArrayHasKey( 'nonce', $list_rows[ $this->image_id ]['file'] );
+	}
+
+	/**
+	 * @covers ::wp_ajax_admin_app_get_file
+	 */
+	public function test_get_file_endpoint_returns_full_details_and_checks_permissions() {
+		$private_post = self::factory()->post->create( array( 'post_status' => 'private' ) );
+		$private_file = self::factory()->attachment->create_object(
+			'2026/12/secret.jpg',
+			$private_post,
+			array(
+				'post_mime_type' => 'image/jpeg',
+				'post_title'     => 'Secret',
+			)
+		);
+
+		$call = static function ( $id ) {
+			$_REQUEST['id'] = (string) $id;
+			$die_handler    = static function () {
+				throw new Exception( 'wp_die' );
+			};
+			add_filter( 'wp_doing_ajax', '__return_true' );
+			add_filter( 'wp_die_ajax_handler', static fn() => $die_handler );
+			ob_start();
+			try {
+				wp_ajax_admin_app_get_file();
+			} catch ( Exception $e ) {
+				unset( $e );
+			}
+			$json = json_decode( ob_get_clean(), true );
+			remove_all_filters( 'wp_doing_ajax' );
+			remove_all_filters( 'wp_die_ajax_handler' );
+			return $json;
+		};
+
+		$ok = $call( $this->image_id );
+		$this->assertTrue( $ok['success'] );
+		$this->assertSame( wp_admin_app_get_file( get_post( $this->image_id ) ), $ok['data'] );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$denied = $call( $private_file );
+		$this->assertFalse( $denied['success'] );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_use_list_table
 	 */
 	public function test_a_plugin_can_choose_the_table() {
