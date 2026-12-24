@@ -361,9 +361,22 @@ echo WordPress\React\App::render( suspense( 'Loading…', h( $weather, array( 'c
 
 A block with an error is not on the page, but the rest of the page is. The reason is in the error log. It is also in the place of the block if `WP_DEBUG_DISPLAY` is on, or while `--watch` runs, for people who can activate plugins.
 
+## Languages
+
+`Intl`, `toLocaleString()` and similar functions work on the server, for all languages that PHP knows. If the code does not say which language and time zone it wants, it gets those of the site. A browser takes those of the visitor instead, so a client component has to get them from a server component. Otherwise React finds a different text when it hydrates:
+
+```jsx
+export default function Event( { date } ) {
+	const { locale, timeZone } = new Intl.DateTimeFormat().resolvedOptions();
+	return <Countdown date={ date } locale={ locale } timeZone={ timeZone } />;
+}
+```
+
+The data comes from the ICU library of PHP. Browsers have their own version of it, so a rare language can still have a different text. Put `suppressHydrationWarning` on the element if that happens.
+
 ## Limits
 
-- PHP needs the extensions `dom`, `intl`, `mbstring` and `zlib`, and `curl` for `fetch()`.
+- PHP needs the extensions `dom`, `mbstring` and `zlib`, `curl` for `fetch()`, and `intl` for `Intl`. Without `intl`, such as in WordPress Playground, dates, numbers and prices are always in English, and everything else in `Intl` fails with an error.
 - The server components of a block are complete before the next block renders. Requests of different blocks run one after the other, and those in one block at the same time.
 - WordPress returns titles and excerpts as HTML, but React escapes text. Use `html_entity_decode()`.
 - Compiled code has no DOM, streams, typed arrays or buffers. Libraries for client components work as long as they do not need these while they render.

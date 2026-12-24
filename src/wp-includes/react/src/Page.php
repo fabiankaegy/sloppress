@@ -54,10 +54,11 @@ final class Page {
 		static $is_ready = false;
 		if ( ! $is_ready ) {
 			$is_ready = true;
-			DateObj::setTimezone( wp_timezone() );
-			Intl::setLocale( str_replace( '_', '-', determine_locale() ) );
 			Modules::register( '@wordpress/i18n', Api\I18n::exports( ... ) );
 		}
+		// These can change during a request, for example with `switch_to_locale()`.
+		DateObj::setTimezone( wp_timezone() );
+		Intl::setLocale( determine_locale() );
 	}
 
 	/**
