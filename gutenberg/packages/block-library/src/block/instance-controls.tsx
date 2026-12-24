@@ -253,6 +253,7 @@ export default function PatternInstanceControls( {
 			) }
 			{ options.length > 0 && (
 				<ToolsPanel
+					name="options"
 					label={ __( 'Options' ) }
 					panelId={ clientId }
 					resetAll={ () => {
