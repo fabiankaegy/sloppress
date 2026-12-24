@@ -78,6 +78,7 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 | Upstream workflows are removed | They target upstream's infrastructure. The fork has its own. | `tools/slopfork/untracked-paths.txt` |
 | Gutenberg builds with the `wp` prefix | Core calls the generated admin pages as `wp_*`, and `gutenberg_*` functions clash with the Gutenberg plugin. Upstream sets this name when it builds for core. | `wpPlugin.name` in `gutenberg/package.json` |
 | No `prepare` script in Gutenberg | It installs git hooks, and fails because `gutenberg/` is not a repository. | `gutenberg/package.json` |
+| Block supports helper | The Avatar, Site Logo, and Post Navigation Link blocks call it, and Gutenberg lists no core pull request for it. Without it, they are a fatal error. Rotation is left out, because core has no `transform` support yet. Take upstream's version when it arrives. | `wp_get_block_supports_classes_and_styles()` in `src/wp-includes/block-supports/utils.php`, `Blocks_CoreBlockFunctionsExist_Test.php` |
 | No core updates | WordPress.org would offer the official release as an update, which would replace the fork. | `src/wp-includes/slopfork.php`, `src/wp-settings.php` |
 
 ## Features
