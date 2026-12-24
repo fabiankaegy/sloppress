@@ -40,10 +40,9 @@ function wp_admin_app_can_show_error() {
 		&& ! did_action( 'admin_head' )
 		// Files like customize.php say that they are a frame, also when someone opens them as a page.
 		&& ( ! defined( 'IFRAME_REQUEST' ) || 'document' === ( $_SERVER['HTTP_SEC_FETCH_DEST'] ?? '' ) )
-		&& ! isset( $_SERVER['HTTP_X_WP_REACT_ROWS'] )
+		&& ! isset( $_SERVER['HTTP_X_WP_ADMIN_APP'] )
 		&& ! in_array( $GLOBALS['pagenow'], array( 'admin-ajax.php', 'admin-post.php', 'async-upload.php' ), true )
 		&& current_user_can( 'read' )
-		&& wp_supports_react_server()
 		&& ! wp_is_admin_app_off();
 }
 
@@ -92,7 +91,7 @@ function wp_admin_app_die( $message, $title = '', $args = array() ) {
 	$end = wp_admin_app_init( array( 'error' => $error ) );
 	require_once ABSPATH . 'wp-admin/admin-header.php';
 	$rest = $end();
-	// phpcs:ignore WordPress.Security.EscapeOutput -- React escapes it, and the message is HTML like in the function of WordPress.
+	// phpcs:ignore WordPress.Security.EscapeOutput -- It is escaped, and the message is HTML like in the function of WordPress.
 	echo $rest ? $rest : "<div class=\"wrap\"><div class=\"wp-die-message\">$text</div></div>";
 	require_once ABSPATH . 'wp-admin/admin-footer.php';
 	die();

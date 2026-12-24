@@ -1,5 +1,3 @@
-'use client';
-
 import { speak } from '@wordpress/a11y';
 import apiFetch from '@wordpress/api-fetch';
 import { SearchControl } from '@wordpress/components';
@@ -18,11 +16,6 @@ import { Disclosure } from './disclosure';
 import { getCopyText, searchGroups, type Sizes } from './info';
 import { PluginSections } from './section';
 import type { InfoGroup, SiteInfo, ToolProps } from './types';
-/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import '../style.css';
-import '../content.css';
-import './style.css';
-/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 /**
  * Asks for the sizes of the folders, which can take a while.

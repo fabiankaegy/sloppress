@@ -109,7 +109,7 @@ class WP_Admin_App_Dashboard {
 			unset( $_GET['edit'] );
 		}
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
-		$this->can_wait = 'complete' !== ( $_SERVER['HTTP_X_WP_REACT_ROWS'] ?? '' );
+		$this->can_wait = 'complete' !== ( $_SERVER['HTTP_X_WP_ADMIN_APP'] ?? '' );
 	}
 
 	/**
@@ -359,7 +359,7 @@ class WP_Admin_App_Dashboard {
 	 */
 	public function print_late_widgets() {
 		$widgets = $this->get_late_widgets();
-		if ( $widgets && isset( $_SERVER['HTTP_X_WP_REACT_ROWS'] ) ) {
+		if ( $widgets && isset( $_SERVER['HTTP_X_WP_ADMIN_APP'] ) ) {
 			echo '<div hidden id="wp-admin-app-partial"></div>';
 		} else {
 			foreach ( $widgets as $id ) {

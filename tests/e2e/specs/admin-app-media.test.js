@@ -9,7 +9,7 @@ import { readFile } from 'node:fs/promises';
  */
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
-import { markPage, waitForReact } from '../utils/admin-app';
+import { markPage, waitForApp } from '../utils/admin-app';
 
 const IMAGE = 'tests/e2e/assets/test-image.jpg';
 const SOUND = 'tests/e2e/assets/test-audio.wav';
@@ -181,7 +181,7 @@ test.describe(
 			const details = getDetails( page );
 			const file = getFile( page, title );
 			// Before React is there, the file is an ordinary link.
-			await waitForReact( page );
+			await waitForApp( page );
 			await file.focus();
 			await page.keyboard.press( 'Enter' );
 			await expect(

@@ -1,5 +1,3 @@
-'use client';
-
 import { Button as WCButton, Icon as WCIcon } from '@wordpress/components';
 import { useEffect, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
@@ -10,12 +8,6 @@ import { ServerHtml } from '../server-html';
 import { Disclosure } from '../tools/disclosure';
 import type { ToolProps } from '../tools/types';
 import type { Installation } from './types';
-/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import '../style.css';
-import '../content.css';
-import '../tools/style.css';
-import './installation.css';
-/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 const ICONS = { done: published, failed: error, question: caution };
 

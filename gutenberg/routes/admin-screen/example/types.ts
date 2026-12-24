@@ -7,5 +7,4 @@ export interface Note {
 
 export interface ExampleData extends ScreenData {
 	notes: Note[];
-	nonce: string;
 }

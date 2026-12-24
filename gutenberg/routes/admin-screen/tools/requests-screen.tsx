@@ -1,5 +1,3 @@
-'use client';
-
 import { Modal, Button as WCButton } from '@wordpress/components';
 import type { Action } from '@wordpress/dataviews';
 import { useEffect, useMemo, useState } from '@wordpress/element';
@@ -24,7 +22,6 @@ import type { Row } from '../types';
 import { runTask, type Outcome, type Task } from './request-data';
 import type { PrivacyRequests, ToolProps } from './types';
 /* eslint-disable-next-line @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import './style.css';
 
 const PROGRESS: Record< Task, ( percent: number ) => string > = {
 	download: ( percent ) =>

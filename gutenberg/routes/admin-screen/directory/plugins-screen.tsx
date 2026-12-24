@@ -1,5 +1,3 @@
-'use client';
-
 import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import {
@@ -16,11 +14,6 @@ import { PluginDetails } from './plugin-details';
 import { getLinkedPlugin, usePluginActions } from './plugin-links';
 import type { PluginDirectory } from './types';
 import { UploadDialog } from './upload-dialog';
-/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import '../style.css';
-import '../content.css';
-import './style.css';
-/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 /**
  * Returns the URL of a part of the directory. It has the same arguments as on the classic

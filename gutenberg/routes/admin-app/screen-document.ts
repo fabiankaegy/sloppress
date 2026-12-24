@@ -1,10 +1,13 @@
 import { morphChildren } from './morph';
 import { getPageData } from './page';
+import type { AppData } from './router';
+import { readData } from './screen-data';
 import {
 	getScripts,
 	GLOBALS_SCRIPT,
 	type ScreenScripts,
 } from './screen-scripts';
+import { showStyles } from './screen-styles';
 
 /**
  * How the app shows a screen: a list that it draws, a form whose rows PHP put into
@@ -14,12 +17,18 @@ export type ScreenKind = 'list' | 'form' | 'page';
 
 /** What the document of an admin screen has around the app. */
 export interface ScreenDocument {
+	/** What PHP knows about it, for its component. */
+	data: AppData;
+	/** The title of the page. */
+	title: string;
 	kind: ScreenKind;
 	/** Whether nothing on the screen is markup of the classic one. */
 	isDrawn: boolean;
 	/** Whether slow parts are not in the document, so that it needs another request. */
 	isPartial: boolean;
 	scripts: ScreenScripts;
+	/** Its styles, as they are in the page. */
+	styles: ( HTMLStyleElement | HTMLLinkElement )[];
 	/** The admin notices, and the heading of the classic screen. */
 	notices: Node[];
 	bodyClasses: string[];
@@ -121,19 +130,24 @@ function getSurroundings( source: Document ): Record< string, Element[] > {
 /**
  * Reads the document of an admin screen.
  *
- * @param source The document. The page itself by default.
+ * @param source The document.
+ * @param data   The data of the screen. By default, the one in the document.
  * @return What the document has, or undefined when the app does not show it.
  */
 export function readScreen(
-	source: Document = document
+	source: Document,
+	data: AppData | undefined = readData( source )
 ): ScreenDocument | undefined {
 	const page = source === document ? getPageData() : undefined;
 	const app = source.getElementById( APP_ID );
-	if ( ! app || ( source === document && ! page ) ) {
+	if ( ! app || ! data ) {
 		return undefined;
 	}
 
 	return {
+		data,
+		title: source.title,
+		styles: [],
 		kind: app.dataset.kind as ScreenKind,
 		isDrawn: ! app.hasAttribute( 'data-has-html' ),
 		isPartial: !! source.getElementById( 'wp-admin-app-partial' ),
@@ -169,27 +183,6 @@ export function updateSettingsTime( source: Document ) {
 	if ( time && window.userSettings ) {
 		window.userSettings.time = time;
 	}
-}
-
-/**
- * Turns the styles back on that scripts added, and those of the components. The
- * router turns off all that are not in the document of the page that it shows, and
- * it marks those it adds.
- */
-export function enableScriptStyles() {
-	const styles = getPageData()?.styles;
-	document
-		.querySelectorAll< HTMLStyleElement | HTMLLinkElement >(
-			'style:not([media="preload"]), link[rel="stylesheet"]:not([media="preload"])'
-		)
-		.forEach( ( style ) => {
-			if (
-				style.sheet &&
-				( style.dataset.wpHash || ! styles?.has( style ) )
-			) {
-				style.sheet.disabled = false;
-			}
-		} );
 }
 
 /**
@@ -264,6 +257,8 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 		}
 	}
 
+	document.title = screen.title;
+	showStyles( screen.styles );
 	document.body.classList.remove( ...previous.bodyClasses );
 	document.body.classList.add( ...screen.bodyClasses );
 	Object.assign( window, screen.globals );

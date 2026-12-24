@@ -1,5 +1,3 @@
-'use client';
-
 import { speak } from '@wordpress/a11y';
 import { Button as WCButton, Modal } from '@wordpress/components';
 import { useEffect, useMemo, useRef, useState } from '@wordpress/element';
@@ -32,13 +30,6 @@ import {
 	setOpen,
 	showSavedForm,
 } from './widget-element';
-/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import '../style.css';
-import '../content.css';
-import '../forms.css';
-import '../tools/style.css';
-import './style.css';
-/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 const INACTIVE = 'wp_inactive_widgets';
 

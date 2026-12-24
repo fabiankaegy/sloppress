@@ -1,5 +1,3 @@
-'use client';
-
 import { Button as WCButton, DropZone } from '@wordpress/components';
 import { useMemo, useRef } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
@@ -18,7 +16,6 @@ import type { UploadForm } from './types';
 import { UploadList } from './upload-list';
 import { useUploads } from './use-uploads';
 /* eslint-disable-next-line @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import './style.css';
 
 /**
  * The screen that uploads files.

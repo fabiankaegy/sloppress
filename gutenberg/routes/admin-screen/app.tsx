@@ -1,15 +1,12 @@
-// The functions of PHP have the names that they have there.
-/* eslint-disable camelcase, @eslint-community/eslint-comments/disable-enable-pair */
-import {
-	self_admin_url,
-	wp_admin_app_get_page_data,
-	wp_admin_app_get_screen,
-	wp_admin_app_get_screen_data,
-} from 'wordpress';
+import { useLocation } from '@wordpress/routes-admin-app';
 import { FileScreen } from '../admin-media/file-screen';
 import { MediaLibrary } from '../admin-media/media-library';
 import { UploadScreen } from '../admin-media/upload-screen';
 import AdminPostList from '../admin-post-list/app';
+import type {
+	PostListData,
+	Screen as PostListScreen,
+} from '../admin-post-list/types';
 import { ContentScreen } from './content-screen';
 import { AuthorizeScreen } from './core-pages/authorize-screen';
 import { OptionsScreen } from './core-pages/options-screen';
@@ -21,49 +18,37 @@ import { ListScreen } from './list-screen';
 import { pages } from './pages';
 import { ThemesScreen } from './themes-screen';
 import { ToolScreen } from './tools/tool-screen';
+import type { Screen } from './types';
 
 /**
  * The admin app. All screens are in one app, so that one can replace another.
  *
- * It renders in PHP. The posts list has its own data. The other screens are made
- * from what their classic file prints.
- *
- * @param props
- * @param props.postType The post type, for the posts list.
- * @param props.page     The slug of a screen that only exists in the app.
- * @param props.screen   The name of the file, such as `users.php`.
- * @param props.error    An error, in place of a screen.
+ * The posts list has its own data. The other screens are made from what their classic
+ * file prints.
  */
-export default function AdminApp( {
-	postType,
-	page,
-	screen: file,
-	error,
-}: {
-	postType?: string;
-	page?: string;
-	screen?: string;
-	error?: AdminError;
-} ) {
+export function AdminApp() {
+	const { screen: data, page, posts, error } = useLocation().data;
 	if ( error ) {
 		return (
-			<ErrorScreen
-				screen={ { ...wp_admin_app_get_screen(), title: error.title } }
-				error={ error }
-				homeUrl={ self_admin_url() }
+			<ErrorScreen screen={ data } error={ error as AdminError } />
+		);
+	}
+	if ( posts ) {
+		const list = data as PostListScreen;
+		return (
+			<AdminPostList
+				key={ list.postType }
+				screen={ list }
+				posts={ posts as PostListData }
 			/>
 		);
 	}
-	if ( postType ) {
-		return <AdminPostList postType={ postType } />;
-	}
 	if ( page ) {
 		const Page = pages[ page ];
-		return (
-			<Page key={ page } screen={ wp_admin_app_get_page_data( page ) } />
-		);
+		return <Page key={ page } screen={ data } />;
 	}
-	const screen = wp_admin_app_get_screen_data();
+	const screen = data as Screen;
+	const { file } = screen;
 	if ( screen.dashboard ) {
 		return (
 			<DashboardScreen

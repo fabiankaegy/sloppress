@@ -9,7 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
 import { signIn } from '../fixtures/user';
-import { waitForReact } from '../utils/admin-app';
+import { waitForApp } from '../utils/admin-app';
 
 const getApp = ( page ) => page.locator( '#wp-admin-app' );
 
@@ -28,7 +28,7 @@ const compare = ( page ) =>
 
 const open = async ( page, id ) => {
 	await page.goto( `/wp-admin/revision.php?revision=${ id }` );
-	await waitForReact( page );
+	await waitForApp( page );
 };
 
 test.use( { extraHTTPHeaders: {} } );

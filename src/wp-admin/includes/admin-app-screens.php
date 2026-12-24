@@ -98,8 +98,7 @@ function wp_get_admin_app_screens() {
 	 *
 	 * @param array[] $screens The screens, keyed by the name of their file. See wp_get_admin_app_screens().
 	 */
-	$screens = apply_filters( 'admin_app_screens', $screens );
-	return wp_supports_react_server() ? $screens : array();
+	return apply_filters( 'admin_app_screens', $screens );
 }
 
 /**
@@ -212,15 +211,4 @@ function wp_admin_app_print_screen_link() {
 		esc_url( add_query_arg( 'admin_screen', 'app' ) ),
 		esc_html__( 'Switch to the new screen' )
 	);
-}
-
-/**
- * Returns what the app shows on the current screen, for the components.
- *
- * @global WP_Admin_App_Screen $wp_admin_app_screen The screen.
- *
- * @return array The data. See WP_Admin_App_Screen::get_data().
- */
-function wp_admin_app_get_screen_data() {
-	return $GLOBALS['wp_admin_app_screen']->get_data();
 }

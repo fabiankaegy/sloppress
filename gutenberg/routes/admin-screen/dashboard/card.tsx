@@ -106,7 +106,6 @@ export function Card( {
 			id={ id }
 			className={ className }
 			aria-labelledby={ `${ id }-title` }
-			suppressHydrationWarning
 		>
 			{ /* The menu has the same for the keyboard. */ }
 			<header

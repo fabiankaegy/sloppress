@@ -9,7 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
 import { PLUGINS, UPGRADER } from '../utils/locks';
-import { markPage, waitForReact } from '../utils/admin-app';
+import { markPage, waitForApp } from '../utils/admin-app';
 
 const PLUGIN = 'e2e-files/e2e-files';
 const EDITOR = `plugin=${ PLUGIN }.php`;
@@ -487,7 +487,7 @@ test.describe(
 			const code = app.locator( '.CodeMirror' );
 			await expect( getFile( page, 'e2e-files.php' ) ).toBeVisible();
 			await expect( code ).toBeHidden();
-			await waitForReact( page );
+			await waitForApp( page );
 			await getFile( page, 'e2e-files.php' ).click();
 			await expect( code ).toBeVisible();
 			await expect( getTree( page ) ).toBeHidden();

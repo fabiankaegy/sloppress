@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
  */
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
-import { markPage, waitForReact } from '../utils/admin-app';
+import { markPage, waitForApp } from '../utils/admin-app';
 
 const getApp = ( page ) => page.locator( '#wp-admin-app' );
 
@@ -44,8 +44,8 @@ const trashPost = async ( page, title ) => {
 		.click();
 };
 
-const isServerFunction = ( request ) =>
-	'x-wp-react-function' in request.headers();
+const isFunction = ( request ) =>
+	'x-wp-admin-app-function' in request.headers();
 
 const isCommentAction = ( request ) =>
 	/\/comment\.php\?|doaction=undo/.test( request.url() );
@@ -156,7 +156,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		await expect( snackbar( page, 'moved to the trash' ) ).toBeVisible();
 		const trashed = await getTrash();
 
-		const release = await holdRequests( page, isServerFunction );
+		const release = await holdRequests( page, isFunction );
 		await trashPost( page, first.title );
 		await expect( row( page, first.title ) ).toHaveCount( 0 );
 		await expect( tab( page, `Trash ${ trashed + 1 }` ) ).toBeVisible();
@@ -269,7 +269,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		).toHaveValue( title );
 		await page.context().setOffline( false );
 
-		const release = await holdRequests( page, isServerFunction );
+		const release = await holdRequests( page, isFunction );
 		await dialog.getByRole( 'button', { name: 'Save' } ).click();
 		await expect( dialog ).toBeHidden();
 		await expect(
@@ -294,7 +294,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 			'publish',
 		] );
 		await markPage( page );
-		const release = await holdRequests( page, isServerFunction );
+		const release = await holdRequests( page, isFunction );
 		await trashPost( page, post.title );
 		await expect( row( page, post.title ) ).toHaveCount( 0 );
 		await page
@@ -400,7 +400,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 
 		// A page of the site, which is another document. The server gets both changes before that.
 		text = await openComment( comment );
-		await waitForReact( page );
+		await waitForApp( page );
 		release = await holdRequests( page, isCommentAction );
 		await runAction( page, text, 'Approve' );
 		await runAction( page, text, 'Trash' );

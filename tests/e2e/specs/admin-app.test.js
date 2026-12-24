@@ -587,7 +587,7 @@ test.describe( 'Admin app', () => {
 		await expect( scores.filter( { hasText: 'Loading' } ) ).toHaveCount( 0 );
 	} );
 
-	test( 'shows the list before its scripts are there', async ( {
+	test( 'opens the classic list when the app can not start', async ( {
 		admin,
 		browser,
 		page,
@@ -600,53 +600,15 @@ test.describe( 'Admin app', () => {
 		await visitList( admin );
 		const { baseURL } = test.info().project.use;
 
-		// Shows the list with this post, and returns a function that lets the scripts arrive.
-		const openWithoutScripts = async () => {
-			let send;
-			const isSent = new Promise( ( resolve ) => {
-				send = resolve;
-			} );
-			await page.route( /\/react-apps\/.*\.js/, async ( route ) => {
-				await isSent;
-				await route.continue();
-			} );
-			await page.goto( '/wp-admin/edit.php?posts_list=app', {
-				waitUntil: 'commit',
-			} );
-			await expect( heading( page, 'Posts' ) ).toBeVisible();
-			return send;
-		};
-		const row = page.getByRole( 'row' ).filter( { hasText: title.raw } );
-		let sendScripts = await openWithoutScripts();
-		await expect( page.locator( 'h1' ) ).toHaveCount( 1 );
-		await expect(
-			page.getByRole( 'link', { name: title.raw } )
-		).toBeVisible();
-
-		// What someone does before they are there still counts.
-		await page
-			.getByRole( 'searchbox', { name: 'Search' } )
-			.fill( title.raw );
-		sendScripts();
-		await expect( page ).toHaveURL( /[?&]s=App\+server/ );
-		await expect(
-			page.getByRole( 'table' ).getByRole( 'link', { name: /App/ } )
-		).toHaveText( [ title.raw ] );
-
+		// Without the script of the app, the classic list works.
+		await page.route( '**/js/dist/admin-app*.js*', ( route ) =>
+			route.abort()
+		);
+		await page.goto( '/wp-admin/edit.php' );
+		await expect( page.locator( '#the-list' ) ).toContainText( title.raw );
 		await page.unrouteAll();
-		sendScripts = await openWithoutScripts();
-		await row.getByRole( 'checkbox' ).click();
-		await row.hover();
-		await row.getByRole( 'button', { name: 'Actions' } ).click();
-		sendScripts();
-		await expect(
-			page.getByRole( 'menuitem', { name: 'Trash' } )
-		).toBeVisible();
-		await page.keyboard.press( 'Escape' );
-		await expect( row.getByRole( 'checkbox' ) ).toBeChecked();
-		await expect( page.getByText( '1 Item selected' ) ).toBeVisible();
 
-		// Without JavaScript at all, the classic list works.
+		// It also does without JavaScript.
 		const context = await browser.newContext( {
 			baseURL,
 			javaScriptEnabled: false,

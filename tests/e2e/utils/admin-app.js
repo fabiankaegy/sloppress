@@ -4,38 +4,14 @@
 import { expect } from '@wordpress/e2e-test-utils-playwright';
 
 /**
- * Waits until React is there. Before that, links and forms of the admin app are ordinary ones, and
- * load the page. The parts of a screen can start after its title.
+ * Waits until the app can open other screens. The screen shows before that, because the app also needs to know
+ * what plugins print around it, and that is only there at the end of the page.
  *
  * @param {import('@playwright/test').Page} page The page.
  */
-export const waitForReact = async ( page ) => {
-	await page.waitForFunction( () => {
-		const hasReact = ( element ) =>
-			Object.keys( element ).some( ( key ) =>
-				key.startsWith( '__reactFiber' )
-			);
-		const title = document.querySelector( '#wp-admin-app h1' );
-		if ( ! title || ! hasReact( title ) ) {
-			return false;
-		}
-		// React has a comment before each part that starts on its own.
-		const comments = document.createTreeWalker(
-			document.getElementById( 'wp-admin-app' ),
-			window.NodeFilter.SHOW_COMMENT
-		);
-		while ( comments.nextNode() ) {
-			const { data, nextSibling } = comments.currentNode;
-			if (
-				data.startsWith( '$' ) &&
-				nextSibling?.nodeType === 1 &&
-				! hasReact( nextSibling )
-			) {
-				return false;
-			}
-		}
-		return true;
-	} );
+export const waitForApp = async ( page ) => {
+	await expect( page.locator( '#wp-admin-app h1' ) ).toBeVisible();
+	await page.waitForFunction( () => window.wpAdminAppPage.screens );
 };
 
 /**
@@ -45,7 +21,7 @@ export const waitForReact = async ( page ) => {
  * @return {Promise<Function>} Checks that it is still the same page.
  */
 export const markPage = async ( page ) => {
-	await waitForReact( page );
+	await waitForApp( page );
 	await page.evaluate( () => ( window.isSameDocument = true ) );
 	return async () =>
 		expect( await page.evaluate( () => window.isSameDocument ) ).toBe(

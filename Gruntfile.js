@@ -1884,22 +1884,6 @@ module.exports = function(grunt) {
 		} );
 	} );
 
-	grunt.registerTask( 'build:admin-app', 'Builds the screens of the admin app for PHP and the browser.', function() {
-		const done = this.async();
-		grunt.util.spawn( {
-			cmd: 'node',
-			args: [
-				'tools/slopfork/react/build.js',
-				'gutenberg/routes/admin-screen/app.tsx',
-				'--name', 'wordpress/admin-app',
-				'--out', SOURCE_DIR + 'wp-includes/js/dist/react-apps/admin-app'
-			],
-			opts: { stdio: 'inherit' }
-		}, function( error ) {
-			done( ! error );
-		} );
-	} );
-
 	grunt.registerTask( '_watch', 'Runs the tasks of the watch targets whose files change.', require( './tools/watch/task.js' )( grunt ) );
 
 	grunt.registerTask( 'watch', 'Watches files for changes and runs the related tasks. Use watch:phpunit or --phpunit to also run PHPUnit tests.', function() {
@@ -2530,7 +2514,6 @@ module.exports = function(grunt) {
 		'gutenberg:copy',
 		'gutenberg:block-save',
 		'build:react-server',
-		'build:admin-app',
 		'copy:gutenberg-modules',
 		'copy:gutenberg-styles',
 		'copy:gutenberg-theme-json',

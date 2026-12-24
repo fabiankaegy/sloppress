@@ -1,5 +1,3 @@
-'use client';
-
 import { Button as WCButton } from '@wordpress/components';
 import { createInterpolateElement, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
@@ -12,12 +10,6 @@ import { useForms } from '../use-forms';
 import { PluginSections } from './section';
 import { getHue, getInitials } from './tile';
 import type { Importer, Importers, ToolProps } from './types';
-/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import '../style.css';
-import '../content.css';
-import '../directory/style.css';
-import './style.css';
-/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 const STATES: Record< Importer[ 'state' ], string > = {
 	install: __( 'Not installed' ),

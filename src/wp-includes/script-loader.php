@@ -1751,6 +1751,7 @@ function wp_default_styles( $styles ) {
 	did_action( 'init' ) && $styles->add_inline_style( 'wp-view-transitions-admin', wp_get_view_transitions_admin_css() );
 
 	$package_styles = array(
+		'admin-app'            => array( 'wp-components' ),
 		'block-editor'         => array( 'wp-components', 'wp-preferences' ),
 		'block-library'        => array(),
 		'block-directory'      => array(),
@@ -1869,6 +1870,7 @@ function wp_default_styles( $styles ) {
 		'wp-jquery-ui-dialog',
 		'wp-block-template-skip-link',
 		// Package styles.
+		'wp-admin-app',
 		'wp-reset-editor-styles',
 		'wp-editor-classic-layout-styles',
 		'wp-block-library-theme',

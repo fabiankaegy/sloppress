@@ -1,5 +1,3 @@
-'use client';
-
 import { speak } from '@wordpress/a11y';
 import { useEffect, useMemo, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
@@ -24,10 +22,6 @@ import {
 	type HealthCounts,
 } from './health-tests';
 import type { Health, HealthResult, HealthStatus, ToolProps } from './types';
-/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import '../style.css';
-import './style.css';
-/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 /** The colors that WordPress and plugins use for the category of a test. */
 const BADGES: Record< string, ComponentProps< typeof Badge >[ 'intent' ] > = {

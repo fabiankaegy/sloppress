@@ -1,5 +1,3 @@
-'use client';
-
 import { Button as WCButton, Modal } from '@wordpress/components';
 import { RecordForm, useRecordForm } from '@wordpress/dataviews';
 import type { Field } from '@wordpress/dataviews';
@@ -59,8 +57,7 @@ function getField( field: Field< Values > ): Field< Values > {
 }
 
 /**
- * Quick edit for one post, or bulk edit for several. The browser only loads this
- * when someone opens it.
+ * Quick edit for one post, or bulk edit for several.
  *
  * @param props What `wp_admin_app_get_quick_edit()` returned.
  */

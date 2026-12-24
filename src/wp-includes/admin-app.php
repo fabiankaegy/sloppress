@@ -352,29 +352,6 @@ add_filter( 'rest_post_query', 'wp_admin_app_date_order', 20, 2 );
 add_filter( 'rest_page_query', 'wp_admin_app_date_order', 20, 2 );
 
 /**
- * Runs the server functions of the admin on their screen.
- *
- * React runs them once WordPress has loaded. In the admin, that is too early: the
- * request could be from someone who can not open the screen, and plugins add their
- * columns and actions later. This is after both.
- *
- * @global string $hook_suffix The name of the screen's hook, which is its file or the page of a plugin.
- */
-function wp_admin_app_run_server_functions_late() {
-	if ( is_admin() && ! wp_doing_ajax() && wp_supports_react_server() ) {
-		$handle = array( 'WordPress\React\Page', 'handle' );
-		remove_action( 'wp_loaded', $handle, PHP_INT_MAX );
-		add_action(
-			'current_screen',
-			static function () use ( $handle ) {
-				add_action( "load-{$GLOBALS['hook_suffix']}", $handle, PHP_INT_MAX );
-			}
-		);
-	}
-}
-add_action( 'wp_loaded', 'wp_admin_app_run_server_functions_late' );
-
-/**
  * Hides the toolbar in the previews of posts, which are pages of the site in a frame.
  *
  * WordPress only does that for users who can change the theme.
@@ -402,13 +379,3 @@ function wp_admin_app_stop_preview_transitions() {
 }
 // The last rule counts, so this comes after the styles of the theme.
 add_action( 'wp_head', 'wp_admin_app_stop_preview_transitions', PHP_INT_MAX );
-
-/**
- * Registers the React apps of the admin.
- */
-function wp_admin_app_register() {
-	if ( is_admin() && ! wp_doing_ajax() ) {
-		wp_register_react_app( ABSPATH . WPINC . '/js/dist/react-apps/admin-app' );
-	}
-}
-add_action( 'init', 'wp_admin_app_register' );

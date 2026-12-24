@@ -19,6 +19,5 @@ export const SaveButton = memo( ( { name }: { name: keyof typeof IDS } ) => (
 		className="button button-primary"
 		defaultValue={ __( 'Save' ) }
 		data-admin-app-save=""
-		suppressHydrationWarning
 	/>
 ) );

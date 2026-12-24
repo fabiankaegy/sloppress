@@ -97,7 +97,7 @@ test.describe( 'A new screen of the admin app', () => {
 		await expect( list.getByText( 'Call back' ) ).toBeHidden();
 	} );
 
-	test( 'is in the first HTML', async ( { admin, page, browser } ) => {
+	test( 'says that it needs JavaScript', async ( { admin, page, browser } ) => {
 		await admin.visitAdminPage( 'users.php' );
 		const context = await browser.newContext( {
 			storageState: await page.context().storageState(),
@@ -108,9 +108,8 @@ test.describe( 'A new screen of the admin app', () => {
 			new URL( 'tools.php?page=admin-app-example', page.url() ).href
 		);
 		await expect(
-			plain.getByRole( 'heading', { name: 'Notes', level: 1 } )
+			plain.getByText( 'This screen needs JavaScript.' )
 		).toBeVisible();
-		await expect( plain.getByText( 'Locked' ) ).toBeVisible();
 		await context.close();
 	} );
 } );

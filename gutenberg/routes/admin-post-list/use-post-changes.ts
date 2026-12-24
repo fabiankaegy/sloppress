@@ -1,7 +1,6 @@
 import { useMemo } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import {
-	callServer,
 	getUndoUrl,
 	inOrder,
 	RequestError,
@@ -9,21 +8,21 @@ import {
 	type AdminScreenState,
 	type ListChange,
 } from '@wordpress/routes-admin-app';
+import { runPostAction, saveQuickEdit } from './functions';
 import { getActionChange, getEdit } from './post-changes';
 import type { Changes, QuickEditProblem } from './quick-edit-context';
-import type { Item, Screen, ServerFunctions } from './types';
+import type { Item, Screen } from './types';
 
 /**
  * Returns the functions that change posts. The list shows each change until the server has made
  * it, and is as it was before when the server says no.
  *
  * @param options
- * @param options.admin           What `useAdminScreen()` returned.
- * @param options.screen          The data of the screen.
- * @param options.items           The posts on the page.
- * @param options.showChange      Shows a change of the list.
- * @param options.shownStatus     The status of the posts in the open view, when it does not have all.
- * @param options.serverFunctions The functions from `actions.ts`.
+ * @param options.admin       What `useAdminScreen()` returned.
+ * @param options.screen      The data of the screen.
+ * @param options.items       The posts on the page.
+ * @param options.showChange  Shows a change of the list.
+ * @param options.shownStatus The status of the posts in the open view, when it does not have all.
  */
 export function usePostChanges( {
 	admin: { change, undo },
@@ -31,17 +30,15 @@ export function usePostChanges( {
 	items,
 	showChange,
 	shownStatus,
-	serverFunctions,
 }: {
 	admin: AdminScreenState;
 	screen: Screen;
 	items: Item[];
 	showChange: ( change: ListChange< Item > ) => void;
 	shownStatus?: string | string[];
-	serverFunctions: ServerFunctions;
 } ) {
 	return useMemo( () => {
-		const { postType, nonce } = screen;
+		const { postType } = screen;
 
 		return {
 			/**
@@ -68,15 +65,7 @@ export function usePostChanges( {
 					);
 					showChange( listChange );
 					const { errors } = await inOrder( () =>
-						callServer( () =>
-							serverFunctions.runAction(
-								postType,
-								nonce,
-								action,
-								ids,
-								value
-							)
-						)
+						runPostAction( postType, action, ids, value )
 					);
 					if ( errors.length ) {
 						throw new RequestError( errors.join( ' ' ) );
@@ -127,15 +116,7 @@ export function usePostChanges( {
 						);
 						try {
 							const { done, errors, fieldErrors } = await inOrder(
-								() =>
-									callServer( () =>
-										serverFunctions.saveQuickEdit(
-											postType,
-											nonce,
-											ids,
-											changes
-										)
-									)
+								() => saveQuickEdit( postType, ids, changes )
 							);
 							const isSaved =
 								! errors.length &&
@@ -175,13 +156,5 @@ export function usePostChanges( {
 					} )
 				),
 		};
-	}, [
-		change,
-		undo,
-		screen,
-		items,
-		showChange,
-		shownStatus,
-		serverFunctions,
-	] );
+	}, [ change, undo, screen, items, showChange, shownStatus ] );
 }

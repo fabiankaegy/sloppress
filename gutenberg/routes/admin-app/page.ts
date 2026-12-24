@@ -15,8 +15,6 @@ export interface PageData {
 	looseElements: Element[];
 	/** Copies of what plugins print next to the app, by the ID of its parent. */
 	surroundings: Record< string, Element[] >;
-	/** The styles that the server printed. */
-	styles: Set< Element >;
 	/** Copies of the parts of the page around the app, by ID. */
 	parts: Record< string, Element >;
 	/** The elements in these parts, with their copies. */
@@ -35,3 +33,17 @@ declare global {
 }
 
 export const getPageData = () => window.wpAdminAppPage;
+
+/** Whether the whole page is here, with what plugins print after the app. */
+export const isPageReady = () => !! getPageData()?.parts;
+
+/**
+ * Listens to `wp_admin_app_print_page_data()`, which runs before the scripts of plugins.
+ *
+ * @param listener Runs when the whole page is here.
+ */
+export function onPageReady( listener: () => void ) {
+	document.addEventListener( 'wp-admin-app-page', listener );
+	return () =>
+		document.removeEventListener( 'wp-admin-app-page', listener );
+}

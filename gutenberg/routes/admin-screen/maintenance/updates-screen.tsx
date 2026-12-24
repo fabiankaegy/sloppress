@@ -1,5 +1,3 @@
-'use client';
-
 import { Icon as WCIcon } from '@wordpress/components';
 import { useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
@@ -14,13 +12,6 @@ import { CoreUpdatesSection } from './core-updates';
 import { useUpdates } from './run-updates';
 import type { Update, UpdateType, Updates } from './types';
 import { UpdateSection } from './update-section';
-/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import '../style.css';
-import '../content.css';
-import '../directory/style.css';
-import '../tools/style.css';
-import './updates.css';
-/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 const TYPES: UpdateType[] = [ 'plugins', 'themes', 'translations' ];
 

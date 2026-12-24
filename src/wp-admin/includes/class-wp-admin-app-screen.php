@@ -213,7 +213,7 @@ class WP_Admin_App_Screen {
 
 		try {
 			$this->read( $content );
-			$rest = wp_admin_app_open( array( 'screen' => $this->file ), $this->data['classicUrl'], $this->data['kind'], '' !== $this->data['html'] || ! empty( $this->data['parts'] ) );
+			$rest = wp_admin_app_open( array( 'screen' => $this->file ), $this->data['classicUrl'], $this->data['kind'] );
 		} catch ( Throwable $error ) {
 			error_log( "The admin app can not show {$this->file}. $error" );
 			array_map( 'wp_enqueue_script', $this->removed_scripts );
@@ -236,7 +236,7 @@ class WP_Admin_App_Screen {
 			list( $this->notices, $forms ) = wp_admin_app_take_forms( $this->notices );
 		}
 		// `common.js` moves the notices of plugins after this element.
-		echo '<div class="admin-app__classic-start"><hr class="wp-header-end">', $this->notices, '</div>', $rest, $forms; // phpcs:ignore WordPress.Security.EscapeOutput -- What the file printed, and React escapes.
+		echo '<div class="admin-app__classic-start"><hr class="wp-header-end">', $this->notices, '</div>', $rest, $forms; // phpcs:ignore WordPress.Security.EscapeOutput -- What the file printed, and the rest is escaped.
 		$this->dashboard?->print_late_widgets();
 	}
 

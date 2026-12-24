@@ -1,5 +1,3 @@
-'use client';
-
 import {
 	DataViews,
 	type Action,
@@ -49,13 +47,6 @@ import { useRowOrder, type RowOrder } from './sorting/use-row-order';
 import { getNavigation } from './tabs';
 import type { List, Row, Screen } from './types';
 import { useForms } from './use-forms';
-/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import './style.css';
-import './directory/style.css';
-import './network/style.css';
-import './quick-edit.css';
-import './sorting/style.css';
-/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 const getItemId = ( { id }: Row ) => id;
 const getItemLevel = ( { level }: Row ) => level;
@@ -140,7 +131,6 @@ function Cell( { item, column }: { item: Row; column: string } ) {
 		// eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- For the controls in it.
 		<div
 			className={ `admin-app__plugin-html admin-app__cell column-${ column }` }
-			suppressHydrationWarning
 			onClick={ ( event ) => {
 				const id = ( event.target as Element ).closest< HTMLElement >(
 					'[data-admin-app-control]'
@@ -183,7 +173,6 @@ function Empty( { list: { empty, emptyHtml } }: { list: List } ) {
 	return emptyHtml ? (
 		<div
 			className="admin-app__plugin-html"
-			suppressHydrationWarning
 			dangerouslySetInnerHTML={ { __html: emptyHtml } }
 		/>
 	) : (

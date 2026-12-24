@@ -108,7 +108,7 @@ export function useAdminScreen( screen: ScreenData ) {
 			 */
 			undo,
 			/**
-			 * Runs server functions that change something. What `useOptimistic()` shows stays until
+			 * Runs what changes something on the server, such as `callFunction()`. What `useOptimistic()` shows stays until
 			 * the server has answered, and goes away when it fails. The function can return a message.
 			 */
 			change,

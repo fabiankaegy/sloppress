@@ -32,6 +32,7 @@ export interface ViewListEntry {
 	slug: string;
 	count?: number | null;
 	view?: ViewOverrides;
+	url: string;
 }
 
 export interface Element {
@@ -79,20 +80,19 @@ export type PostRecord = Record< string, any >;
 /** What `wp_admin_app_get_post_list_screen()` returns. */
 export interface Screen extends ScreenData {
 	postType: string;
-	/** Proves to the server functions that the screen sent the request. */
-	nonce: string;
-	userId: number;
 	labels: Record< 'views' | 'notFound' | 'search', string >;
-	/** Whether the site has a page for each post. */
-	hasPreview: boolean;
 	search: ListSearch;
-	defaultView: View;
-	defaultLayouts?: SupportedLayouts;
 	viewList: ViewListEntry[];
-	persistedView: ViewOverrides | null;
+	/** The slug of the open view. */
+	activeView: string;
+	/** What the view is made of. See `wp_admin_app_get_view_layers()`. */
+	layers: {
+		defaultView: View;
+		defaultLayouts: SupportedLayouts;
+		activeViewOverrides: ViewOverrides | null;
+		persistedView: ViewOverrides | null;
+	};
 	fields: ListField[];
-	/** The fields that the classic list shows and the default view may not have. */
-	columns: string[];
 	/** The columns of plugins, and the comments column. */
 	pluginColumns: string[];
 	/** The views of plugins, which open the classic list. */
@@ -135,11 +135,16 @@ export interface Pagination {
 	totalPages: number;
 }
 
-export interface PostList extends Pagination {
+/** What `wp_admin_app_get_post_list()` returns. */
+export interface PostListData extends Pagination {
+	/** The view that the posts are for. */
+	view: View;
+	/** Whether the best matches of the search come first. */
+	isByRelevance: boolean;
 	items: Post[];
 }
 
-/** A post in the browser, with the cells that the server rendered. */
+/** A post in the list, with its cells. */
 export type Item = Pick<
 	Post,
 	| 'id'
@@ -174,5 +179,3 @@ export interface QuickEditResult extends ActionResult {
 	/** The messages for values that are not valid, by field. */
 	fieldErrors: Record< string, string >;
 }
-
-export type ServerFunctions = typeof import( './actions' );

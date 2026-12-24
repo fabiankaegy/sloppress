@@ -1,5 +1,3 @@
-'use client';
-
 import { Button as WCButton } from '@wordpress/components';
 import { useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
@@ -11,11 +9,6 @@ import { Section } from '../tools/section';
 import type { ToolProps } from '../tools/types';
 import { useForms } from '../use-forms';
 import type { DeleteSite } from './types';
-/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import '../style.css';
-import '../tools/style.css';
-import './style.css';
-/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 /**
  * Asks WordPress to delete the current site. The site stays until someone clicks the link in the

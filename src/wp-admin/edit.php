@@ -501,7 +501,7 @@ unset( $messages );
 $_SERVER['REQUEST_URI'] = remove_query_arg( array( 'locked', 'skipped', 'updated', 'deleted', 'trashed', 'untrashed' ), $_SERVER['REQUEST_URI'] );
 
 if ( $admin_app_end ) {
-	echo '</div>', $admin_app_end; // phpcs:ignore WordPress.Security.EscapeOutput -- React escapes it.
+	echo '</div>', $admin_app_end; // phpcs:ignore WordPress.Security.EscapeOutput -- It is escaped.
 	require_once ABSPATH . 'wp-admin/admin-footer.php';
 	return;
 }

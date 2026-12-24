@@ -50,17 +50,17 @@ function wp_register_admin_app_page( $slug, $args ) {
 		static function () use ( &$end ) {
 			$rest = $end ? $end() : '';
 			if ( $rest ) {
-				echo $rest; // phpcs:ignore WordPress.Security.EscapeOutput -- React escapes it.
+				echo $rest; // phpcs:ignore WordPress.Security.EscapeOutput -- It is escaped.
 			} else {
 				wp_admin_notice(
-					wp_supports_react_server() ? __( 'This screen can not be shown. The error log of the server says why.' ) : __( 'This screen needs PHP 8.4 or newer.' ),
+					__( 'This screen can not be shown. The error log of the server says why.' ),
 					array( 'type' => 'error' )
 				);
 			}
 		},
 		$args['position']
 	);
-	if ( $hook && wp_supports_react_server() ) {
+	if ( $hook ) {
 		add_action(
 			"load-$hook",
 			static function () use ( $slug, &$end ) {
@@ -91,7 +91,6 @@ function wp_get_admin_app_pages() {
  */
 function wp_admin_app_get_page_data( $slug ) {
 	$page = wp_get_admin_app_pages()[ $slug ] ?? null;
-	// A server function can render the screen again, without the checks of the screen.
 	if ( ! $page || ! current_user_can( $page['capability'] ) ) {
 		throw new RuntimeException( 'The user is not allowed to see this screen.' );
 	}

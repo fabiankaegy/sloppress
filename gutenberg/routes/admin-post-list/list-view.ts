@@ -1,56 +1,8 @@
-import type { SupportedLayouts } from '@wordpress/dataviews';
-import type { ListSearch, Screen, View, ViewListEntry } from './types';
+import type { ListSearch, View, ViewListEntry } from './types';
 
 export function getStatus( entry: Pick< ViewListEntry, 'view' > ) {
 	return entry.view?.filters?.find( ( { field } ) => field === 'status' )
 		?.value;
-}
-
-/**
- * Returns the view that a URL opens.
- *
- * @param search   The query arguments of the URL.
- * @param viewList The views of the post type.
- * @return The slug of the view.
- */
-export function getActiveSlug(
-	search: ListSearch,
-	viewList: ViewListEntry[] = []
-): string {
-	if ( viewList.some( ( { slug } ) => slug === search.view ) ) {
-		return search.view as string;
-	}
-	const entry = search.post_status
-		? viewList.find( ( item ) => getStatus( item ) === search.post_status )
-		: viewList.find( ( item ) => search.author && item.slug === 'mine' );
-	return entry?.slug ?? 'all';
-}
-
-/**
- * Returns the query arguments of the URL that opens a view.
- *
- * @param entry    The view.
- * @param viewList The views of the post type.
- * @param postType The post type.
- * @param userId   The ID of the current user.
- * @return The query arguments.
- */
-export function getEntrySearch(
-	entry: ViewListEntry,
-	viewList: ViewListEntry[],
-	postType: string,
-	userId: number
-): ListSearch {
-	const classic: ListSearch = {
-		post_status: getStatus( entry ),
-		author: entry.slug === 'mine' ? String( userId ) : undefined,
-	};
-	return {
-		post_type: postType === 'post' ? undefined : postType,
-		...( getActiveSlug( classic, viewList ) === entry.slug
-			? classic
-			: { view: entry.slug } ),
-	};
 }
 
 /**
@@ -64,67 +16,6 @@ export function getListUrl( search: ListSearch ): string {
 		Object.entries( search ).filter( ( [ , value ] ) => value )
 	).toString();
 	return query ? `edit.php?${ query }` : 'edit.php';
-}
-
-/**
- * Returns the layers that the view of the list resolves from: the columns of the
- * classic list in the layouts of the app, the open tab, and the user's changes.
- *
- * @param screen The data of the screen.
- * @return The layers, for `resolveView()` and `getUserModifications()`.
- */
-export function getViewLayers( screen: Screen ) {
-	const { table, grid, list } = ( screen.defaultLayouts ?? {} ) as Record<
-		string,
-		Partial< View > | undefined
-	>;
-	const defaultView = {
-		...screen.defaultView,
-		// The list is for a look at each post. A screen starts with all of them.
-		type: screen.defaultView.type === 'grid' ? 'grid' : 'table',
-		fields: [
-			...new Set( [
-				...( screen.defaultView.fields ?? [] ),
-				// The configuration of posts has these, unless a plugin removes them.
-				// Other post types share theirs with the site editor.
-				...( screen.postType === 'post'
-					? []
-					: [ ...screen.columns, 'date' ] ),
-				...screen.columns.filter( ( id ) =>
-					screen.pluginColumns.includes( id )
-				),
-			] ),
-		],
-	} as View;
-	const slug = getActiveSlug( screen.search, screen.viewList );
-	const persistedView = screen.persistedView ?? undefined;
-
-	return {
-		defaultView,
-		defaultLayouts: {
-			// Most posts have no image, and an empty box is only in the way.
-			table: {
-				showMedia: false,
-				// Those from before the user looked at the list, which has less room.
-				fields: persistedView?.tableFields ?? defaultView.fields,
-				...table,
-			},
-			grid: grid ?? {},
-			// The site does not show posts in the trash, so there is no preview.
-			...( screen.hasPreview &&
-				slug !== 'trash' && {
-					list: {
-						showMedia: true,
-						fields: [ 'author', 'status' ],
-						...list,
-					},
-				} ),
-		} as SupportedLayouts,
-		activeViewOverrides: screen.viewList.find(
-			( entry ) => entry.slug === slug
-		)?.view,
-		persistedView,
-	};
 }
 
 /**
@@ -142,21 +33,4 @@ export function getChangedView( changed: View, view: View ): View {
 		...( changed.type === 'list' &&
 			view.type !== 'list' && { tableFields: view.fields } ),
 	} as View;
-}
-
-/**
- * Checks whether the best matches of a search come first, like in the classic
- * list. That is the case until the user picks an order.
- *
- * @param view        The view.
- * @param defaultView The default view of the post type.
- * @return Whether the list is in the order of relevance.
- */
-export function isSortedByRelevance( view: View, defaultView: View ): boolean {
-	return (
-		!! view.search &&
-		! view.showLevels &&
-		view.sort?.field === defaultView.sort?.field &&
-		view.sort?.direction === defaultView.sort?.direction
-	);
 }

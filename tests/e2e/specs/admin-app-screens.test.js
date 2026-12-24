@@ -416,12 +416,6 @@ test.describe( 'Screens in the admin app', () => {
 		// The menu is at the end of the window here, where its submenu would move up if it was closed.
 		await page.setViewportSize( { width: 1280, height: 600 } );
 		await admin.visitAdminPage( 'users.php' );
-		// Before React is there, the links load the page.
-		await page.waitForFunction( () =>
-			Object.keys( document.querySelector( '#wp-admin-app h1' ) ).some(
-				( key ) => key.startsWith( '__reactFiber' )
-			)
-		);
 		const expectSamePage = await markPage( page );
 		const menu = page.locator( '#menu-settings' );
 		await menu.locator( '> a' ).click();

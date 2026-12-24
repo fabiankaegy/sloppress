@@ -1,5 +1,3 @@
-'use client';
-
 import { Button as WCButton } from '@wordpress/components';
 import { useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
@@ -12,12 +10,6 @@ import { RadioGroupControl, SelectControl } from '@wordpress/ui';
 import { PluginSections, Section } from '../tools/section';
 import type { ToolProps } from '../tools/types';
 import type { UserContent, UserDeletion } from './types';
-/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import '../style.css';
-import '../content.css';
-import '../tools/style.css';
-import './style.css';
-/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 /** What happens to the content of a user on a site. */
 interface Choice {

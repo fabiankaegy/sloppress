@@ -119,29 +119,14 @@ test.describe( 'The list of posts with a preview', () => {
 			} );`
 		);
 		await openPreviews( { admin, page, muPlugin }, 'app_tale_early' );
-		const frame = page.locator( 'iframe[title="Preview"]' );
 		const preview = page.frameLocator( 'iframe[title="Preview"]' );
 		await expect(
 			preview.getByText( 'The text of C tale.' )
 		).toBeVisible();
 
-		// The page is there, but React is not.
-		let startApp;
-		const appStarts = new Promise( ( resolve ) => ( startApp = resolve ) );
-		await page.route( /\/react-apps\/.*\.js/, async ( route ) => {
-			await appStarts;
-			await route.continue();
-		} );
-		await page.reload( { waitUntil: 'commit' } );
-		const { x, y } = await frame.boundingBox();
-		await page.mouse.click( x + 100, y + 100 );
-		await expect( page ).toHaveURL( /edit\.php/ );
-		startApp();
-		await expect( page ).toHaveURL( /post\.php\?post=\d+&action=edit/ );
-
 		// The post is there, but one of its images is not.
 		await page.route( '**/never-there.png', () => {} );
-		await page.goBack( { waitUntil: 'commit' } );
+		await page.reload( { waitUntil: 'commit' } );
 		await expect(
 			preview.getByText( 'The text of C tale.' )
 		).toBeVisible();

@@ -13,13 +13,11 @@
  * Returns what quick edit shows: the values of a post, its fields, and their layout.
  *
  * @param string $post_type The post type.
- * @param string $nonce     The nonce of the screen.
  * @param int[]  $ids       The IDs of the posts. With more than one, it is a bulk edit.
  * @return array The `ids`, `title`, `item`, `fields` and `form`.
  * @throws RuntimeException When the user can not edit the posts.
  */
-function wp_admin_app_get_quick_edit( $post_type, $nonce, $ids ) {
-	wp_admin_app_check_post_list_request( $post_type, $nonce );
+function wp_admin_app_get_quick_edit( $post_type, $ids ) {
 
 	$ids = wp_parse_id_list( $ids );
 	foreach ( $ids as $id ) {
@@ -253,22 +251,17 @@ function wp_admin_app_get_quick_edit_layout( $post_type, $fields, $is_bulk ) {
  * Saves the changes of quick edit or bulk edit.
  *
  * @param string $post_type The post type.
- * @param string $nonce     The nonce of the screen.
  * @param int[]  $ids       The IDs of the posts.
  * @param array  $changes   The new values, as the REST API accepts them.
  * @return array The number of posts that were `done`, the messages in `errors`, and
  *               those for a field in `fieldErrors`.
  */
-function wp_admin_app_save_quick_edit( $post_type, $nonce, $ids, $changes ) {
-	$problem = wp_admin_app_get_post_list_problem( $post_type, $nonce );
+function wp_admin_app_save_quick_edit( $post_type, $ids, $changes ) {
 	$result  = array(
 		'done'        => 0,
-		'errors'      => $problem ? array( $problem ) : array(),
+		'errors'      => array(),
 		'fieldErrors' => array(),
 	);
-	if ( $problem ) {
-		return $result;
-	}
 	$changes = is_array( $changes ) ? $changes : array();
 	foreach ( wp_parse_id_list( $ids ) as $id ) {
 		$user = wp_check_post_lock( $id );

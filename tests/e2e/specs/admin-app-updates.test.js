@@ -10,7 +10,7 @@ import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
 import { PLUGINS, UPGRADER } from '../utils/locks';
 import { deleteTheme } from '../utils/themes';
-import { markPage, waitForReact } from '../utils/admin-app';
+import { markPage, waitForApp } from '../utils/admin-app';
 
 const PLUGIN = 'e2e-test-plugin/e2e-test-plugin';
 
@@ -339,33 +339,12 @@ test.describe(
 			await expect( getApp( page ) ).toHaveCount( 0 );
 		} );
 
-		test( 'hides an update of WordPress before React is there', async ( {
-			page,
-		} ) => {
-			// The code of the app never arrives, so the browser sends the form.
-			await page.route( '**/react-apps/**/*.js*', () => {} );
-			await page.goto( '/wp-admin/update-core.php', {
-				waitUntil: 'commit',
-			} );
-			const core = section( page, /^WordPress/ );
-			await core
-				.getByRole( 'button', { name: 'Hide this update' } )
-				.click( { noWaitAfter: true } );
-			await expect( page ).toHaveURL( /action=upgrade-core/ );
-			await expect(
-				core.getByRole( 'button', { name: 'Show hidden updates' } )
-			).toBeVisible();
-			await expect(
-				core.getByRole( 'button', { name: 'Hide this update' } )
-			).toHaveCount( 0 );
-		} );
-
 		test( 'says when the connection or the login is gone', async ( {
 			admin,
 			page,
 		} ) => {
 			await admin.visitAdminPage( 'update-core.php' );
-			await waitForReact( page );
+			await waitForApp( page );
 			const app = getApp( page );
 			const plugins = section( page, /^Plugins/ );
 			const checkbox = plugins.getByRole( 'checkbox', { name: 'Select E2E Test Plugin' } );
@@ -410,7 +389,7 @@ test.describe(
 				`add_filter( 'filesystem_method', fn() => 'ftpext' );`
 			);
 			await admin.visitAdminPage( 'update-core.php' );
-			await waitForReact( page );
+			await waitForApp( page );
 			const plugins = section( page, /^Plugins/ );
 			await plugins.getByRole( 'checkbox', { name: 'Select E2E Test Plugin' } ).check();
 			const update = plugins.getByRole( 'button', {

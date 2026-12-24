@@ -357,9 +357,6 @@ export function usePostActions( {
  * @param html The markup.
  */
 function getText( html: string ) {
-	if ( typeof document === 'undefined' ) {
-		return html.replace( /<[^>]*>/g, '' ).trim();
-	}
 	const template = document.createElement( 'template' );
 	template.innerHTML = html;
 	return template.content.textContent?.trim() ?? '';

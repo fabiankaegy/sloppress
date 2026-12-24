@@ -16,6 +16,7 @@ import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import { ADMIN_THEME_COLORS } from '../../packages/admin-ui/src/admin-theme-colors';
 import type { PanelWidth } from './panel';
 import { PanelModal, type Panel } from './panel-modal';
+import { placePrinted } from './screen-data';
 import type { AdminScreenState } from './use-admin-screen';
 
 /** What PHP knows about every screen. See `wp_admin_app_get_screen()`. */
@@ -72,6 +73,17 @@ export interface HeaderLink {
 	/** The number of items. A view without any only shows while it is the current one. */
 	count?: number | null;
 }
+
+/**
+ * Moves the notices that PHP printed into their place.
+ *
+ * @param element The place.
+ */
+const placeNotices = ( element: HTMLElement | null ) => {
+	if ( element ) {
+		placePrinted( 'notices', element );
+	}
+};
 
 /** The buttons of the classic screen for its help and its options, and what they open. */
 const PANELS = {
@@ -276,7 +288,6 @@ export function AdminScreen( {
 
 	return (
 		<SlotFillProvider>
-			{ /* This is for the content. The frame has no theme, because its shades take PHP a second to calculate. */ }
 			<ThemeProvider isRoot color={ { primary } }>
 				<div className="admin-app">
 					<Surface
@@ -416,13 +427,12 @@ export function AdminScreen( {
 								</>
 							}
 						>
-							{ /* PHP prints the notices in here, and scripts of plugins change them. */ }
+							{ /* The notices of PHP move in here, and scripts of plugins change them. */ }
 							<div
-								// eslint-disable-next-line no-restricted-syntax -- A page has one, and PHP looks for it.
+								ref={ placeNotices }
+								// eslint-disable-next-line no-restricted-syntax -- A page has one.
 								id="wp-admin-app-notices"
 								className="admin-app__notices"
-								suppressHydrationWarning
-								dangerouslySetInnerHTML={ { __html: '' } }
 							/>
 							{ children }
 							{ /* What scripts of plugins put at the end of the classic screen. */ }
@@ -430,8 +440,6 @@ export function AdminScreen( {
 								// eslint-disable-next-line no-restricted-syntax -- A page has one, and PHP looks for it.
 								id="wp-admin-app-end"
 								className="admin-app__end"
-								suppressHydrationWarning
-								dangerouslySetInnerHTML={ { __html: '' } }
 							/>
 						</Page>
 						{ panels }

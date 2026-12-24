@@ -1,4 +1,3 @@
-'use client';
 /* eslint-disable no-restricted-syntax, @eslint-community/eslint-comments/disable-enable-pair -- Scripts of plugins know these IDs from the classic screen, and a page has one form. */
 
 import { speak } from '@wordpress/a11y';
@@ -12,11 +11,6 @@ import type { Screen } from '../types';
 import { approveApplication, rejectApplication } from './authorization';
 import { Section } from './section';
 import type { Authorization } from './types';
-/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import '../style.css';
-import '../forms.css';
-import './style.css';
-/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 type State =
 	| { status: 'open' | 'busy' | 'rejected' }

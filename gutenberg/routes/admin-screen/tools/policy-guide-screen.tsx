@@ -1,5 +1,3 @@
-'use client';
-
 import { speak } from '@wordpress/a11y';
 import { Button as WCButton } from '@wordpress/components';
 import { useEffect, useId, useRef, useState } from '@wordpress/element';
@@ -10,10 +8,6 @@ import { getNavigation } from '../tabs';
 import { copy } from './copy';
 import { Section } from './section';
 import type { Policy, PolicyGuide, ToolProps } from './types';
-/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import '../style.css';
-import './style.css';
-/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 /**
  * Copies a text without the notes that say what to write.

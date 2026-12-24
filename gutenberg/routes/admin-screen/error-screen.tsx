@@ -1,5 +1,3 @@
-'use client';
-
 import { Button as WCButton } from '@wordpress/components';
 import { useEffect, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
@@ -9,34 +7,29 @@ import {
 	type ScreenData,
 } from '@wordpress/routes-admin-app';
 import { Stack } from '@wordpress/ui';
-/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import './style.css';
-import './content.css';
-/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 /** What `wp_admin_app_read_error()` returns. */
 export interface AdminError {
 	title: string;
 	html: string;
 	actions: { label: string; url: string }[];
+	/** The URL of the dashboard. */
+	homeUrl: string;
 }
 
 /**
  * The page for an error, such as when the user is not allowed to see a screen.
  *
  * @param props
- * @param props.screen  The data of every screen.
- * @param props.error   The error.
- * @param props.homeUrl The URL of the dashboard.
+ * @param props.screen The data of every screen.
+ * @param props.error  The error.
  */
 export function ErrorScreen( {
 	screen,
-	error: { html, actions },
-	homeUrl,
+	error: { html, actions, homeUrl },
 }: {
 	screen: ScreenData;
 	error: AdminError;
-	homeUrl: string;
 } ) {
 	const admin = useAdminScreen( screen );
 	// Only the browser knows whether there is a page before this one.

@@ -1,5 +1,3 @@
-'use client';
-
 import { Button as WCButton } from '@wordpress/components';
 import {
 	DataViews,
@@ -25,10 +23,6 @@ import { ThemeDrawer } from './directory/theme-details';
 import { ServerHtml } from './server-html';
 import type { Screen, ThemeData } from './types';
 import { runUpdates } from './updates';
-/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import './style.css';
-import './directory/style.css';
-/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 // Who made a theme and its version are in the details, and in the table.
 const LAYOUTS = {

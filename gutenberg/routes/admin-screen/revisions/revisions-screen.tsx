@@ -1,5 +1,3 @@
-'use client';
-
 import { Button as WCButton } from '@wordpress/components';
 import { useCallback, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
@@ -17,10 +15,6 @@ import { RevisionSlider } from './revision-slider';
 import { setCompare, type Selection } from './selection';
 import type { Author, Revision, Revisions } from './types';
 import { useDiffs } from './use-diffs';
-/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import '../style.css';
-import './style.css';
-/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 /**
  * Who made a revision, and when.
@@ -65,7 +59,6 @@ function RevisionInfo( {
 		<div className="admin-app__revision-info">
 			{ avatar && (
 				<span
-					suppressHydrationWarning
 					dangerouslySetInnerHTML={ { __html: avatar } }
 				/>
 			) }
@@ -269,7 +262,6 @@ export function RevisionsScreen( { screen, tool }: ToolProps< Revisions > ) {
 									<section key={ field.id }>
 										<h2>{ field.name }</h2>
 										<div
-											suppressHydrationWarning
 											dangerouslySetInnerHTML={ {
 												__html: field.diff,
 											} }
