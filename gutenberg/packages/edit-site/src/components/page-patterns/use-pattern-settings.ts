@@ -2,6 +2,7 @@ import { store as coreStore } from '@wordpress/core-data';
 import { useSelect } from '@wordpress/data';
 import { useMemo } from '@wordpress/element';
 import { privateApis as blockEditorPrivateApis } from '@wordpress/block-editor';
+import { privateApis as blockLibraryPrivateApis } from '@wordpress/block-library';
 import { privateApis as editorPrivateApis } from '@wordpress/editor';
 import { generateGlobalStyles } from '@wordpress/global-styles-engine';
 import { unlock } from '../../lock-unlock';
@@ -9,7 +10,10 @@ import { store as editSiteStore } from '../../store';
 import { filterOutDuplicatesByName } from './utils';
 
 const { useGlobalStyles } = unlock( editorPrivateApis );
-const { globalStylesDataKey } = unlock( blockEditorPrivateApis );
+const { globalStylesDataKey, patternOptionsKey } = unlock(
+	blockEditorPrivateApis
+);
+const { PatternOptionsControl } = unlock( blockLibraryPrivateApis );
 
 export default function usePatternSettings() {
 	/*
@@ -67,6 +71,7 @@ export default function usePatternSettings() {
 			styles: [ ...nonGlobalStyles, ...globalStyles ],
 			__experimentalFeatures: globalSettings,
 			[ globalStylesDataKey ]: mergedConfig.styles ?? {},
+			[ patternOptionsKey ]: PatternOptionsControl,
 			__experimentalBlockPatterns: blockPatterns,
 			isPreviewMode: true,
 		};

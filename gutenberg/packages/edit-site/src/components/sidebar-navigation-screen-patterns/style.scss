@@ -26,7 +26,9 @@
 	}
 }
 
-.edit-site-sidebar-navigation-screen-patterns__divider {
-	border-top: 1px solid var(--wpds-color-stroke-surface-neutral);
-	margin: $grid-unit-20 0;
+.edit-site-sidebar-navigation-screen-patterns__heading.edit-site-sidebar-navigation-screen-patterns__heading {
+	margin: 0;
+	// In line with the items, which have a border.
+	padding: $grid-unit-30 calc(#{$grid-unit-15} + #{$border-width}) $grid-unit-10;
+	color: var(--wpds-color-foreground-content-neutral-weak);
 }

@@ -245,7 +245,7 @@ function _register_core_block_patterns_and_categories() {
 		'navigation',
 		array(
 			'label'       => _x( 'Navigation', 'Block pattern category' ),
-			'description' => __( 'A variety of designs displaying site navigation.' ),
+			'description' => __( 'Designs for the site navigation. The inserter only offers overlays while you edit an overlay.' ),
 		)
 	);
 }
@@ -472,6 +472,7 @@ function _register_theme_block_patterns() {
 			}
 
 			$pattern_data['filePath'] = $file_path;
+			$pattern_data['source']   = 'theme';
 
 			// Translate the pattern metadata.
 			// phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralText,WordPress.WP.I18n.NonSingularStringLiteralDomain,WordPress.WP.I18n.LowLevelTranslationFunction

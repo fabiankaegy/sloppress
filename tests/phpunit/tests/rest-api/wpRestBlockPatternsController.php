@@ -440,6 +440,7 @@ class Tests_REST_WpRestBlockPatternsController extends WP_Test_REST_Controller_T
 				'source',
 				'synced',
 				'has_update',
+				'synced_content',
 			),
 			array_keys( $properties )
 		);

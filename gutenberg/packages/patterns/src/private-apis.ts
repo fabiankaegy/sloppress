@@ -25,6 +25,7 @@ import PatternsMenuItems from './components';
 import RenamePatternCategoryModal from './components/rename-pattern-category-modal';
 import PatternOptionsControls from './components/pattern-options-controls';
 import ResetOverridesControl from './components/reset-overrides-control';
+import CategorySelector from './components/category-selector';
 import { useAddPatternCategory } from './private-hooks';
 import {
 	PATTERN_TYPES,
@@ -57,6 +58,7 @@ lock( privateApis, {
 	getRecordBlocks,
 	ResetOverridesControl,
 	useAddPatternCategory,
+	CategorySelector,
 	PATTERN_TYPES,
 	PATTERN_DEFAULT_CATEGORY,
 	PATTERN_USER_CATEGORY,

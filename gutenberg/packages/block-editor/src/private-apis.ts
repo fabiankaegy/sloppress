@@ -45,6 +45,8 @@ import {
 	userPatternCategoriesSelectKey,
 	globalStylesDataKey,
 	globalStylesLinksDataKey,
+	patternPreferencesKey,
+	patternOptionsKey,
 	sectionRootClientIdKey,
 	mediaEditKey,
 	getMediaSelectKey,
@@ -87,6 +89,16 @@ import {
 	getSlotLimits,
 	isBlockAllowedInSlot,
 } from './store/pattern-slots';
+import {
+	getPreviewBlocks,
+	heart,
+	FavoriteButton,
+	PatternLibraryModal,
+	PatternOptions,
+	PatternPreview,
+	PatternThumbnail,
+	searchPatterns,
+} from './components/pattern-library';
 
 const { getDuotoneFilter } = unlock( globalStylesEnginePrivateApis );
 
@@ -172,4 +184,14 @@ lock( privateApis, {
 	getSlotDefinition,
 	getSlotLimits,
 	isBlockAllowedInSlot,
+	patternPreferencesKey,
+	patternOptionsKey,
+	FavoriteButton,
+	PatternLibraryModal,
+	PatternOptions,
+	PatternPreview,
+	PatternThumbnail,
+	searchPatterns,
+	getPreviewBlocks,
+	heart,
 } );

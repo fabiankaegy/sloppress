@@ -268,6 +268,7 @@ export interface UserPattern {
 	wp_pattern_category?: number[];
 	wp_pattern_sync_status?: string;
 	author?: number;
+	modified?: string;
 }
 
 export interface UserPatternCategory {
@@ -595,6 +596,7 @@ export interface State {
 	blockListSettings: Map< string, BlockListSettings >;
 	insertionPoint: InsertionPoint | null;
 	insertionCue: InsertionCue | null;
+	insertionPreview: Block[] | null;
 	template: { isValid: boolean };
 	settings: Settings;
 	preferences: {
@@ -796,6 +798,7 @@ export type Action =
 	| { type: 'SET_STYLE_OVERRIDE'; id: unknown; style: StyleOverride }
 	| { type: 'SET_STYLE_STATE_VIEWPORT'; viewport?: string }
 	| { type: 'SET_TEMPLATE_VALIDITY'; isValid: boolean }
+	| { type: 'SET_INSERTION_PREVIEW'; blocks: Block[] | null }
 	| { type: 'SET_ZOOM_LEVEL'; zoom: number | 'auto-scaled' }
 	| { type: 'SHOW_BLOCK_INTERFACE' }
 	| ( { type: 'SHOW_INSERTION_POINT' } & InsertionCue )

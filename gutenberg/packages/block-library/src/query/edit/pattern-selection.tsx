@@ -61,7 +61,6 @@ export function useBlockPatterns(
 export default function PatternSelection( {
 	clientId,
 	attributes,
-	showTitlesAsTooltip = false,
 	showSearch = true,
 }: PatternSelectionProps ) {
 	const [ searchValue, setSearchValue ] = useState( '' );
@@ -110,7 +109,7 @@ export default function PatternSelection( {
 				<BlockPatternsList
 					blockPatterns={ filteredBlockPatterns }
 					onClickPattern={ onBlockPatternSelect }
-					showTitlesAsTooltip={ showTitlesAsTooltip }
+					minColumnWidth={ showSearch ? 320 : undefined }
 				/>
 			</BlockContextProvider>
 		</div>
