@@ -1171,7 +1171,7 @@ JS;
 		$high_priority_index = count( $priorities ) - 1;
 
 		$highest_priority_index = (int) array_search( $fetchpriority, $priorities, true );
-		if ( $highest_priority_index !== $high_priority_index ) {
+		if ( $highest_priority_index !== $high_priority_index && ( 'low' === $fetchpriority || $this->has_high_fetchpriority() ) ) {
 			foreach ( $this->get_dependents( $handle ) as $dependent_handle ) {
 				$dependent_priority = $this->get_highest_fetchpriority_with_dependents( $dependent_handle, $checked, $stored_results );
 				if ( is_string( $dependent_priority ) ) {
@@ -1204,6 +1204,25 @@ JS;
 		}
 
 		return (bool) ( $this->get_data( $handle, 'before' ) || $this->get_data( $handle, 'after' ) );
+	}
+
+	/**
+	 * Checks whether any script that is enqueued, or a dependency of one, has a high fetchpriority.
+	 *
+	 * Without one, no dependent can raise the priority of a script, so there is no need to find them.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return bool Whether there is a script with a high fetchpriority.
+	 */
+	private function has_high_fetchpriority(): bool {
+		$this->recurse_deps( $this->queue, '' );
+		foreach ( $this->all_queued_deps as $handle => $is_queued ) {
+			if ( 'high' === ( $this->registered[ $handle ]->extra['fetchpriority'] ?? '' ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

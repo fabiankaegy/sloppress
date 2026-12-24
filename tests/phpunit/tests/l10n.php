@@ -498,4 +498,34 @@ class Tests_L10n extends WP_UnitTestCase {
 
 		$this->assertSame( $expect, $comment_excerpt );
 	}
+
+	/**
+	 * @covers ::translate
+	 * @covers ::translate_with_gettext_context
+	 */
+	public function test_filters_run_and_count_with_and_without_listeners() {
+		foreach ( array( 'gettext', 'gettext_with_context' ) as $name ) {
+			$translate = static fn() => 'gettext' === $name ? translate( 'Goat', 'goats' ) : translate_with_gettext_context( 'Goat', 'Animal', 'goats' );
+			$counts    = array( did_filter( $name ), did_filter( "{$name}_goats" ) );
+			$listener  = static fn( $translation, $text, ...$rest ) => "$translation $text " . implode( ' ', $rest );
+			$arguments = 'gettext' === $name ? 'goats' : 'Animal goats';
+
+			$this->assertSame( 'Goat', $translate() );
+			foreach ( array( $name, "{$name}_goats" ) as $hook ) {
+				add_filter( $hook, $listener, 10, 4 );
+				$this->assertSame( "Goat Goat $arguments", $translate(), "A listener for $hook runs." );
+				remove_filter( $hook, $listener );
+			}
+
+			$hooks = array();
+			$all   = static function ( $hook ) use ( &$hooks ) {
+				$hooks[] = $hook;
+			};
+			add_action( 'all', $all );
+			$translate();
+			remove_action( 'all', $all );
+			$this->assertSame( array( $name, "{$name}_goats" ), $hooks );
+			$this->assertSame( array( $counts[0] + 4, $counts[1] + 4 ), array( did_filter( $name ), did_filter( "{$name}_goats" ) ) );
+		}
+	}
 }

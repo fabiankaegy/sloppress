@@ -222,8 +222,20 @@ function determine_locale() {
  * @return string Translated text.
  */
 function translate( $text, $domain = 'default' ) {
+	global $wp_filter, $wp_filters;
+
 	$translations = get_translations_for_domain( $domain );
 	$translation  = $translations->translate( $text );
+
+	/*
+	 * A page translates thousands of texts, and usually nothing listens to the filters below. Then it is
+	 * enough to count them for did_filter().
+	 */
+	if ( ! isset( $wp_filter['gettext'] ) && ! isset( $wp_filter[ "gettext_{$domain}" ] ) && ! isset( $wp_filter['all'] ) ) {
+		$wp_filters['gettext']            = ( $wp_filters['gettext'] ?? 0 ) + 1;
+		$wp_filters[ "gettext_{$domain}" ] = ( $wp_filters[ "gettext_{$domain}" ] ?? 0 ) + 1;
+		return $translation;
+	}
 
 	/**
 	 * Filters text with its translation.
@@ -289,8 +301,20 @@ function before_last_bar( $text ) {
  * @return string Translated text on success, original text on failure.
  */
 function translate_with_gettext_context( $text, $context, $domain = 'default' ) {
+	global $wp_filter, $wp_filters;
+
 	$translations = get_translations_for_domain( $domain );
 	$translation  = $translations->translate( $text, $context );
+
+	/*
+	 * A page translates thousands of texts, and usually nothing listens to the filters below. Then it is
+	 * enough to count them for did_filter().
+	 */
+	if ( ! isset( $wp_filter['gettext_with_context'] ) && ! isset( $wp_filter[ "gettext_with_context_{$domain}" ] ) && ! isset( $wp_filter['all'] ) ) {
+		$wp_filters['gettext_with_context']            = ( $wp_filters['gettext_with_context'] ?? 0 ) + 1;
+		$wp_filters[ "gettext_with_context_{$domain}" ] = ( $wp_filters[ "gettext_with_context_{$domain}" ] ?? 0 ) + 1;
+		return $translation;
+	}
 
 	/**
 	 * Filters text with its translation based on context information.
