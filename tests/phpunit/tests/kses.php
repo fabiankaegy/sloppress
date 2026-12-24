@@ -1546,15 +1546,15 @@ EOF;
 				'css'      => 'height: expression( body.scrollTop + 50 + "px" )',
 				'expected' => '',
 			),
-			// RGB color values are not allowed.
+			// RGB color values are allowed.
 			array(
 				'css'      => 'color: rgb( 100, 100, 100 )',
-				'expected' => '',
+				'expected' => 'color: rgb( 100, 100, 100 )',
 			),
-			// RGBA color values are not allowed.
+			// RGBA color values are allowed.
 			array(
 				'css'      => 'color: rgb( 100, 100, 100, .4 )',
-				'expected' => '',
+				'expected' => 'color: rgb( 100, 100, 100, .4 )',
 			),
 			// Allow min().
 			array(
