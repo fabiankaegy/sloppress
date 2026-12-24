@@ -631,7 +631,7 @@ async function send(
 		return;
 	}
 	if ( isUndo && ! isSame ) {
-		refreshScreen();
+		void refreshScreen();
 		return;
 	}
 	if (
@@ -684,7 +684,7 @@ async function refreshOldScreen( navigate: Navigate ) {
 		navigation === lastNavigation && currentScreen === screen;
 	const html = await loadScreen( path, isActual );
 	if ( html && isActual() ) {
-		navigate( path, {
+		await navigate( path, {
 			html,
 			force: true,
 			replace: true,
@@ -695,10 +695,10 @@ async function refreshOldScreen( navigate: Navigate ) {
 }
 
 /** Shows a new version of the current screen, because something changed that can be on it. */
-export function refreshScreen() {
+export async function refreshScreen() {
 	if ( currentScreen && showPage ) {
 		currentScreen.time = 0;
-		void refreshOldScreen( showPage );
+		await refreshOldScreen( showPage );
 	}
 }
 

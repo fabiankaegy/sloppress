@@ -16,14 +16,18 @@ export function downloadFiles( files: ExportedFile[] ) {
 }
 
 /**
- * Asks for the files of patterns.
+ * Asks for files.
  *
  * @param onPick Called with the files.
+ * @param accept The types to offer.
  */
-export function pickFiles( onPick: ( files: File[] ) => void ) {
+export function pickFiles(
+	onPick: ( files: File[] ) => void,
+	accept = 'application/json'
+) {
 	const input = document.createElement( 'input' );
 	input.type = 'file';
-	input.accept = 'application/json';
+	input.accept = accept;
 	input.multiple = true;
 	input.onchange = () => onPick( Array.from( input.files ?? [] ) );
 	input.click();

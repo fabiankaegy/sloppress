@@ -303,7 +303,7 @@ function wp_admin_app_print_page_data() {
 	}
 	foreach ( $is_site ? wp_get_admin_app_pages() : array() as $slug => $page ) {
 		if ( current_user_can( $page['capability'] ) ) {
-			$screens[ "/{$page['parent']}?page=$slug" ] = array();
+			$screens[ isset( $page['file'] ) ? "/{$page['file']}" : "/{$page['parent']}?page=$slug" ] = array();
 		}
 	}
 	$data = array(
