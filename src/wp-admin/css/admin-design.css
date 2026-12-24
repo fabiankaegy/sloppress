@@ -112,6 +112,7 @@
 	}
 
 	#adminmenumain #adminmenu a.wp-has-current-submenu::after,
+	#adminmenumain #adminmenu li.wp-has-current-submenu::after,
 	#adminmenumain #adminmenu > li.current > a.current::after,
 	#adminmenumain #adminmenu li.wp-has-submenu.wp-not-current-submenu:focus-within::after {
 		display: none;
@@ -514,4 +515,31 @@
 /* Dates and numbers line up. */
 .boot-layout-container .dataviews-view-table :is(time, .dataviews-view-table__cell-align-end) {
 	font-variant-numeric: tabular-nums;
+}
+
+/* Some stylesheets of WordPress add space around the screen. */
+body:has(.boot-layout-container) #wpcontent#wpcontent {
+	padding: 0;
+}
+
+/*
+ * The classic screens, and those of plugins: a sheet in the frame, like a screen of the
+ * app. The page scrolls as it always did, because scripts of plugins listen to that, and
+ * nothing here positions or clips the content. A screen without the toolbar has no frame.
+ */
+@media screen and (min-width: 783px) {
+
+	html.wp-toolbar body:not(:has(.boot-layout-container), .is-fullscreen-mode) #wpwrap {
+		background: var(--wp-admin-chrome-bg);
+	}
+
+	html.wp-toolbar body:not(:has(.boot-layout-container), .is-fullscreen-mode) #wpcontent {
+		background: #f0f0f1;
+		border-radius: var(--wpds-border-radius-xl);
+		box-sizing: border-box;
+		display: flow-root;
+		height: auto;
+		margin-inline-end: var(--wpds-dimension-gap-sm);
+		min-height: calc(100vh - var(--wp-admin--admin-bar--height, 32px) - var(--wpds-dimension-gap-sm));
+	}
 }

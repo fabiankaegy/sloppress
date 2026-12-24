@@ -164,12 +164,12 @@ The hidden markup keeps its size, because scripts skip elements without one. A r
 
 Scripts that work with the content of a screen run each time that it opens. A script file of a plugin only runs once, so a screen that needs it again is a page load.
 
-Installed plugins have a switch, which follows the original link with a click, so a plugin can still ask why it goes. The app reads the installed themes from the data that `themes.php` prepares for its own script. The dashboard keeps the meta boxes of WordPress, and only looks different. The Screen Options and the help show in a dialog, which borrows their elements. A form that uploads a file, sends a download, or shows the progress of an update stays a page load, because the browser has to show the answer while it arrives.
+Installed plugins have a switch, which follows the original link with a click, so a plugin can still ask why it goes. The app reads the installed themes from the data that `themes.php` prepares for its own script. The dashboard keeps the meta boxes of WordPress, and only looks different. The Screen Options and the help show in a dialog, which borrows their elements. A form that uploads a file, sends a download, or shows the progress of an update stays a page load, because the browser has to show the answer while it arrives. When a script of the screen set `window.onbeforeunload`, the app asks it before another screen opens.
 
 - `src/wp-admin/includes/admin-app-screens.php`: the list of screens, the choice of each user, and what the server prints for the app.
 - `src/wp-admin/includes/admin-app-forms.php`: the layouts of forms. `admin-app-settings-forms.php` has the ones of the settings screens.
 - `src/wp-admin/includes/admin-app-extensions.php` and `admin-app-tools.php`: what the markup of the plugins, themes and tools screens does not say.
-- `gutenberg/routes/admin-screen/`: reads the markup and draws it. `list-config.tsx` has what is special about each list, `screens/` has what is special about one screen, `content.scss` is the design of markup that the app shows as it is, and `dashboard.scss` the one of the dashboard.
+- `gutenberg/routes/admin-screen/`: reads the markup and draws it. `list-config.tsx` has what is special about each list, `screens/` has what is special about one screen, `content.scss` and `core-pages.scss` are the design of markup that the app shows as it is, and `dashboard.scss` the one of the dashboard.
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminAppScreens.php`, `tests/e2e/specs/admin-app-screens.test.js`, and the `test/` folder of the route. The end-to-end tests of upstream use the classic screens, because `playwright.config.js` sends a header that `tests/e2e/assets/classic-screens.php` looks for. Tests of the app turn it off with `test.use( { extraHTTPHeaders: {} } )`.
 
@@ -177,7 +177,7 @@ Installed plugins have a switch, which follows the original link with a click, s
 
 **Intent:** The toolbar, the admin menu and the backdrop of a screen are one frame in one color, and the screen is a sheet on it. Titles are large, labels are quiet, and the views of a list are tabs. The toolbar has the same design on the site. The menu and the toolbar keep their size.
 
-**How it works:** Two stylesheets after those of core. The color of the frame is the first color of the color scheme of the user, so the schemes of core and of plugins all work. Paper and Stone are two more schemes, with a light frame.
+**How it works:** Two stylesheets after those of core. The color of the frame is the first color of the color scheme of the user, so the schemes of core and of plugins all work. Paper and Stone are two more schemes, with a light frame. A classic screen, or one of a plugin, is a sheet in the frame too. The page around it still scrolls, because scripts of plugins listen to that.
 
 - `src/wp-includes/admin-design.php`: the stylesheets, the colors and the two schemes.
 - `src/wp-includes/css/admin-bar-design.css`: the toolbar. Some rules are for the items of WooCommerce and Yoast SEO, which draw their own boxes.
