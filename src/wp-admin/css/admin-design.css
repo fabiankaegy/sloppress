@@ -598,7 +598,11 @@
 	min-width: var(--wpds-dimension-size-md);
 	padding-inline-start: var(--wpds-dimension-padding-xs);
 
-	/* The line next to the columns that scroll. */
+	/* Where the columns that scroll fade out, and the line next to them. */
+	&::before {
+		width: var(--wpds-dimension-padding-2xl);
+	}
+
 	&::after {
 		inset-inline-start: 0;
 	}
