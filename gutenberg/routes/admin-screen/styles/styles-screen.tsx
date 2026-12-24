@@ -28,7 +28,7 @@ import {
 import { Icon, Spinner } from '@wordpress/ui';
 import type { refreshStyles as refresh } from './actions';
 import { SitePreview, StyleBookPreview } from './site-preview';
-import type { StylesData } from './types';
+import type { PreviewKind, StylesData } from './types';
 import { useControls, type StylesScreenState } from './use-controls';
 
 const getSections = () => ( {
@@ -42,6 +42,9 @@ const getSections = () => ( {
 	'/revisions': { label: __( 'Revisions' ), icon: backup },
 	'/css': { label: __( 'Additional CSS' ), icon: code },
 } );
+
+/** The sections that change every block, which one page of the site hardly shows. */
+const STYLE_BOOK_SECTIONS = [ '/typography', '/colors', '/blocks' ];
 
 type SectionPath = keyof ReturnType< typeof getSections >;
 
@@ -115,35 +118,36 @@ export function StylesScreen( {
 	const { isBlockTheme, previewUrl, theme } = screen;
 
 	const [ section, setSection ] = useState( screen.section );
-	const [ isStyleBook, setIsStyleBook ] = useState( screen.isStyleBook );
+	// What someone chose stays while the screen is open.
+	const [ preview, setPreview ] = useState( screen.preview );
 	const [ opened, setOpened ] = useState( screen );
 	if (
 		opened.section !== screen.section ||
-		opened.isStyleBook !== screen.isStyleBook
+		opened.preview !== screen.preview
 	) {
 		// A link led to another section.
 		setOpened( screen );
 		setSection( screen.section );
-		setIsStyleBook( screen.isStyleBook );
+		setPreview( screen.preview );
 	}
 
 	const show = useCallback(
-		( path: string, styleBook: boolean ) => {
+		( path: string, kind: PreviewKind | null ) => {
 			setSection( path );
-			setIsStyleBook( styleBook );
+			setPreview( kind );
 			replaceAddress(
 				screen.url +
 					( path === '/'
 						? ''
 						: `&section=${ encodeURIComponent( path ) }` ) +
-					( styleBook && isBlockTheme ? '&preview=stylebook' : '' )
+					( kind && isBlockTheme ? `&preview=${ kind }` : '' )
 			);
 		},
 		[ screen.url, isBlockTheme ]
 	);
 	const openSection = useCallback(
-		( path: string ) => show( path, isStyleBook ),
-		[ show, isStyleBook ]
+		( path: string ) => show( path, preview ),
+		[ show, preview ]
 	);
 
 	const controls = useControls();
@@ -158,6 +162,11 @@ export function StylesScreen( {
 	if ( current && current !== last ) {
 		setLast( current );
 	}
+	const isStyleBook =
+		! previewUrl ||
+		( preview
+			? preview === 'stylebook'
+			: !! current && STYLE_BOOK_SECTIONS.includes( current ) );
 	const controlsRef = useRef< HTMLDivElement >( null );
 	const needsFocusRef = useRef( false );
 	const isOpen = current !== null && !! state;
@@ -302,8 +311,9 @@ export function StylesScreen( {
 			width="list"
 			panels={
 				<SitePreview
-					title={ theme?.title }
+					theme={ theme?.title }
 					url={ previewUrl }
+					pages={ screen.pages }
 					isStyleBook={ isStyleBook }
 					onChange={ ( value ) => show( section, value ) }
 					isReady={ !! state }

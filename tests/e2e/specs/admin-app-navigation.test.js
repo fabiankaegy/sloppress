@@ -396,10 +396,10 @@ test.describe( 'Navigation in the admin app', () => {
 				'News'
 			);
 
-			await page.locator( '.admin-app__menu-switcher' ).click();
+			await page.locator( '.admin-app__title-menu' ).click();
 			await page.getByRole( 'menuitem', { name: 'Main menu' } ).click();
 			await expect( getItem( page, 'News' ) ).toBeVisible();
-			await page.locator( '.admin-app__menu-switcher' ).click();
+			await page.locator( '.admin-app__title-menu' ).click();
 			await page.getByRole( 'menuitem', { name: 'Shop' } ).click();
 			await runMenuAction( page, 'Delete menu' );
 			await page
@@ -570,7 +570,7 @@ test.describe( 'Navigation in the admin app', () => {
 			).toContainText( 'About' );
 			await save( page );
 
-			await page.locator( '.admin-app__menu-switcher' ).click();
+			await page.locator( '.admin-app__title-menu' ).click();
 			await page.getByRole( 'menuitem', { name: 'Other' } ).click();
 			await expect( getItem( page, 'Imprint' ) ).toBeVisible();
 			await runMenuAction( page, 'Menu settings' );

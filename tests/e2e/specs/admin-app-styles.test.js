@@ -132,17 +132,107 @@ test.describe( 'Styles in the admin app', () => {
 				'themes.php',
 				'page=styles&section=/blocks'
 			);
-			await page.getByRole( 'radio', { name: 'Style Book' } ).click();
-			await page
-				.frameLocator( 'iframe[name="style-book-canvas"]' )
+			// It is the preview of the sections that change many blocks.
+			const styleBook = page.frameLocator(
+				'iframe[name="style-book-canvas"]'
+			);
+			await styleBook
 				.getByRole( 'button', { name: /Open Image styles/ } )
 				.click();
 			await expect(
 				page.getByRole( 'heading', { name: 'Image', exact: true } )
 			).toBeVisible();
 			await expect( page ).toHaveURL(
-				/section=%2Fblocks%2Fcore%252Fimage&preview=stylebook/
+				/section=%2Fblocks%2Fcore%252Fimage$/
 			);
+			await page.getByRole( 'button', { name: 'Back' } ).click();
+			await page.getByRole( 'button', { name: 'Back' } ).click();
+			await expect( getFrame( page ).locator( 'body' ) ).toBeVisible();
+
+			// What someone chose stays.
+			await page.getByRole( 'radio', { name: 'Style Book' } ).click();
+			await expect( page ).toHaveURL( /page=styles&preview=stylebook$/ );
+			await page.getByRole( 'radio', { name: 'Site' } ).click();
+			await page.getByRole( 'button', { name: 'Typography' } ).click();
+			await expect( getFrame( page ).locator( 'body' ) ).toBeVisible();
+			await expect( page ).toHaveURL( /&preview=site$/ );
+		} );
+
+		test( 'shows a block in all of its states and styles', async ( {
+			admin,
+			page,
+		} ) => {
+			await admin.visitAdminPage(
+				'themes.php',
+				'page=styles&section=/blocks/core%252Fbutton'
+			);
+			const getExample = ( id ) =>
+				page
+					.frameLocator( 'iframe[name="style-book-canvas"]' )
+					.locator( `[id="example-core/button${ id }"]` );
+			const getColor = ( id ) =>
+				getExample( id )
+					.locator( '.wp-element-button' )
+					.evaluate(
+						( element ) =>
+							window.getComputedStyle( element ).backgroundColor
+					);
+			await expect( getExample( ':focus-visible' ) ).toBeVisible();
+			expect( await getColor( ':focus-visible' ) ).toBe(
+				await getColor( '' )
+			);
+			expect( await getColor( ':hover' ) ).not.toBe(
+				await getColor( '' )
+			);
+			await expect
+				.poll( () => getColor( '/outline' ) )
+				.toBe( 'rgba(0, 0, 0, 0)' );
+
+			await getExample( '/outline' ).click();
+			await expect(
+				page.getByRole( 'heading', { name: 'Outline', exact: true } )
+			).toBeVisible();
+			await expect( getExample( ':hover' ) ).toBeVisible();
+			await expect( getExample( '/outline' ) ).toHaveCount( 0 );
+		} );
+
+		test( 'shows the styles on different pages of the site', async ( {
+			admin,
+			page,
+			requestUtils,
+		} ) => {
+			const post = await requestUtils.createPost( {
+				title: 'Tide tables',
+				status: 'publish',
+			} );
+			await admin.visitAdminPage( 'themes.php', 'page=styles' );
+			const getTitle = ( name ) =>
+				page.getByRole( 'button', {
+					name: `Page in the preview: ${ name }`,
+				} );
+			await getTitle( 'Homepage' ).click();
+			await page
+				.getByRole( 'menuitemradio', { name: 'Tide tables' } )
+				.click();
+			await expect( getTitle( 'Tide tables' ) ).toBeVisible();
+			await expect(
+				page.getByRole( 'link', { name: 'Edit post' } )
+			).toHaveAttribute( 'href', new RegExp( `post=${ post.id }&` ) );
+
+			// A link in the page works too, and the menu can go back.
+			await getFrame( page )
+				.locator( '.wp-block-site-title a' )
+				.first()
+				.click();
+			await expect( getTitle( 'Homepage' ) ).toBeVisible();
+			await expect(
+				page.getByRole( 'link', { name: 'Edit template' } )
+			).toBeVisible();
+			await getTitle( 'Homepage' ).click();
+			await page
+				.getByRole( 'menuitemradio', { name: 'Tide tables' } )
+				.click();
+			await expect( getTitle( 'Tide tables' ) ).toBeVisible();
 		} );
 
 		test( 'has the sections and the site before any script runs', async ( {
@@ -174,9 +264,7 @@ test.describe( 'Styles in the admin app', () => {
 		await admin.visitAdminPage( 'themes.php', `theme=${ BLOCK_THEME }` );
 		await page.getByRole( 'link', { name: 'Live Preview' } ).last().click();
 
-		await expect(
-			page.getByRole( 'heading', { name: /^Previewing / } )
-		).toBeVisible();
+		await expect( page.getByText( /^Previewing / ) ).toBeVisible();
 		await expect(
 			getFrame( page ).locator( '.wp-site-blocks' )
 		).toBeVisible();
