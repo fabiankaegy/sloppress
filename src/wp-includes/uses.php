@@ -1,0 +1,770 @@
+<?php
+/**
+ * Functions that tell where something shared is used, such as a pattern or an image.
+ *
+ * @package WordPress
+ * @since 7.3.0
+ */
+
+/**
+ * Tells where a template, template part, pattern, menu, or file of the media library is used.
+ *
+ * Call this before you change or delete one of them. It looks at the content of all posts, at the files of the
+ * active theme, at block widgets, and at the settings of the site.
+ *
+ * The result never says that something is not used, because plugins can use it in ways that nobody can see from
+ * outside. When there are no uses, it looks for signs of others, in custom fields, shortcodes, blocks of
+ * plugins, the PHP files of the active theme, inactive themes, and the trash. That takes longer.
+ *
+ * The numbers have everything, but the names only what the current user can read.
+ *
+ * @since 7.3.0
+ *
+ * @param string     $type The post type: `wp_template`, `wp_template_part`, `wp_block`, `wp_navigation`, or
+ *                         `attachment`. Or `nav_menu` for a classic menu.
+ * @param int|string $id   The ID. For templates and template parts, it is `theme//slug`. For a pattern from a
+ *                         file, it is the slug.
+ * @param array      $args {
+ *     Optional. An array of arguments.
+ *
+ *     @type int  $page              Which page of the names to return. Default 1.
+ *     @type int  $per_page          How many names to return. Default 20.
+ *     @type bool $check_permissions Whether to leave out names that the current user can't read. Default true.
+ * }
+ * @return array|WP_Error {
+ *     Where it is used, or an error if the type or the ID is wrong.
+ *
+ *     @type string      $state    `used`, `maybe` if there are only signs of a use, `none` if there are none, or
+ *                                 `counting` if there are none so far, but not all content is counted.
+ *     @type string      $message  The same in a sentence.
+ *     @type int         $total    How many places use it.
+ *     @type int[]       $counts   The number of places for each type. The types are post types, `widget`,
+ *                                 `setting`, and `menu_location`.
+ *     @type string|null $rule     For a template that WordPress chooses on its own, what it is for.
+ *     @type array[]     $items    The places, each with `type`, `id`, and `title`.
+ *     @type array[]     $maybe    Signs of uses, each with `type`, `id`, `title`, and `reason`. The title is
+ *                                 null if the current user can't read it.
+ *     @type bool        $complete Whether all content is counted.
+ * }
+ */
+function wp_get_uses( string $type, $id, array $args = array() ) {
+	$args = wp_parse_args(
+		$args,
+		array(
+			'page'              => 1,
+			'per_page'          => 20,
+			'check_permissions' => true,
+		)
+	);
+	$keys = _wp_get_use_keys( $type, $id );
+	if ( ! $keys ) {
+		return new WP_Error( 'uses_not_found', __( 'There is no such template, template part, pattern, menu, or file.' ), array( 'status' => 404 ) );
+	}
+
+	$counted = _wp_count_uses( $type, $id, $keys );
+	$places  = $counted['places'];
+	$total   = array_sum( $counted['counts'] );
+	$maybe   = $total || null !== $counted['rule'] ? array() : _wp_get_possible_uses( $type, $id, $keys, $counted );
+
+	// Places that are not only posts come first.
+	$offset = max( 0, ( $args['page'] - 1 ) * $args['per_page'] );
+	$items  = array_slice( $places, $offset, $args['per_page'] );
+	$posts  = WP_Uses_Index::find(
+		$keys,
+		array_keys( array_diff_key( $counted['counts'], array_flip( _wp_get_theme_use_types() ) ) ),
+		false,
+		$args['per_page'] - count( $items ),
+		max( 0, $offset - count( $places ) )
+	);
+	_prime_post_caches( $posts, false, false );
+	array_push( $items, ...array_map( '_wp_get_post_as_use', $posts ) );
+
+	if ( $args['check_permissions'] ) {
+		$items = array_filter( $items, '_wp_current_user_can_read_use' );
+		foreach ( $maybe as &$sign ) {
+			if ( ! _wp_current_user_can_read_use( $sign ) ) {
+				$sign['id']    = null;
+				$sign['title'] = null;
+			}
+		}
+		unset( $sign );
+	}
+
+	$complete = WP_Uses_Index::is_complete();
+	if ( $total || null !== $counted['rule'] ) {
+		$state = 'used';
+	} elseif ( $maybe ) {
+		$state = 'maybe';
+	} else {
+		$state = $complete ? 'none' : 'counting';
+	}
+
+	return array(
+		'state'    => $state,
+		'message'  => _wp_get_uses_message( $state, $counted, $complete ),
+		'total'    => $total,
+		'counts'   => $counted['counts'],
+		'rule'     => $counted['rule'],
+		'items'    => array_values( $items ),
+		'maybe'    => $maybe,
+		'complete' => $complete,
+	);
+}
+
+/**
+ * Returns the keys under which the uses of something are in the index.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string     $type The type of the thing.
+ * @param int|string $id   Its ID.
+ * @return string[] The keys. Empty if the thing does not exist.
+ */
+function _wp_get_use_keys( string $type, $id ): array {
+	switch ( $type ) {
+		case 'wp_template':
+		case 'wp_template_part':
+			list( $theme, $slug ) = explode( '//', (string) $id, 2 ) + array( '', '' );
+			if ( '' === $slug || ! get_block_template( (string) $id, $type ) ) {
+				return array();
+			}
+			if ( 'wp_template' === $type ) {
+				return array( "template:$slug" );
+			}
+			// A template part without a theme is the one of the active theme.
+			return get_stylesheet() === $theme ? array( "part:$id", "part:$slug" ) : array( "part:$id" );
+
+		case 'wp_block':
+			$is_slug = ! is_numeric( $id );
+			$copy    = $is_slug ? wp_get_synced_pattern_copy( (string) $id ) : get_post( (int) $id );
+			if ( $copy ? 'wp_block' !== $copy->post_type : ( ! $is_slug || ! WP_Block_Patterns_Registry::get_instance()->is_registered( $id ) ) ) {
+				return array();
+			}
+			$slug = $is_slug ? (string) $id : (string) get_post_meta( $copy->ID, '_wp_pattern_slug', true );
+			return array_merge( $copy ? array( "pattern:$copy->ID" ) : array(), '' === $slug ? array() : array( "pattern:$slug" ) );
+
+		case 'wp_navigation':
+			$menu = get_post( (int) $id );
+			if ( ! $menu || 'wp_navigation' !== $menu->post_type ) {
+				return array();
+			}
+			// A navigation without a menu shows the newest one. See WP_Navigation_Fallback.
+			$newest = get_posts(
+				array(
+					'post_type'   => 'wp_navigation',
+					'post_status' => 'publish',
+					'numberposts' => 1,
+					'fields'      => 'ids',
+				)
+			);
+			return array_merge( array( "menu:$menu->ID" ), array( $menu->ID ) === $newest ? array( 'menu:fallback' ) : array() );
+
+		case 'nav_menu':
+			return wp_get_nav_menu_object( (int) $id ) ? array( 'classic-menu:' . (int) $id ) : array();
+
+		case 'attachment':
+			if ( 'attachment' !== get_post_type( (int) $id ) ) {
+				return array();
+			}
+			$path = (string) get_post_meta( (int) $id, '_wp_attached_file', true );
+			return array_merge( array( 'file:' . (int) $id ), '' === $path ? array() : array( WP_Uses_Finder::get_file_key( $path ) ) );
+	}
+
+	return array();
+}
+
+/**
+ * Counts where something is used.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string     $type The type of the thing.
+ * @param int|string $id   Its ID.
+ * @param string[]   $keys Its keys in the index.
+ * @return array {
+ *     @type int[]       $counts The number of places for each type.
+ *     @type string|null $rule   What the template is for, if WordPress chooses it on its own.
+ *     @type array[]     $places All places that are not only posts, such as the files of the theme.
+ *     @type array[]     $others Places that nobody sees now, such as the templates of other themes, each with a
+ *                               `reason`.
+ *     @type int         $trash  How many posts in the trash use it.
+ * }
+ */
+function _wp_count_uses( string $type, $id, array $keys ): array {
+	$counts = array();
+	$trash  = 0;
+	$themes = array();
+	foreach ( WP_Uses_Index::count( $keys ) as $row ) {
+		if ( 'trash' === $row->post_status ) {
+			$trash += (int) $row->total;
+		} elseif ( in_array( $row->post_type, _wp_get_theme_use_types(), true ) ) {
+			$themes[] = $row->post_type;
+		} else {
+			$counts[ $row->post_type ] = ( $counts[ $row->post_type ] ?? 0 ) + (int) $row->total;
+		}
+	}
+
+	// Templates, template parts, and styles only count if they belong to the active theme.
+	$places = array();
+	$others = array();
+	foreach ( WP_Uses_Index::find( $keys, array_unique( $themes ), false, 1000 ) as $post_id ) {
+		$terms = get_the_terms( $post_id, 'wp_theme' );
+		$place = _wp_get_post_as_use( $post_id );
+		if ( is_array( $terms ) && get_stylesheet() === $terms[0]->name ) {
+			$places[] = $place;
+		} else {
+			$others[] = $place + array( 'reason' => __( 'It belongs to a theme that is not active.' ) );
+		}
+	}
+
+	foreach ( array_merge( _wp_get_uses_in_theme(), _wp_get_uses_in_settings() ) as $place ) {
+		if ( array_intersect( $keys, $place['keys'] ) ) {
+			unset( $place['keys'] );
+			if ( isset( $place['reason'] ) ) {
+				$others[] = $place;
+			} else {
+				$places[] = $place;
+			}
+		}
+	}
+	foreach ( $places as $place ) {
+		$counts[ $place['type'] ] = ( $counts[ $place['type'] ] ?? 0 ) + 1;
+	}
+
+	return array(
+		'counts' => $counts,
+		'rule'   => 'wp_template' === $type ? _wp_get_template_rule( (string) $id ) : null,
+		'places' => $places,
+		'others' => $others,
+		'trash'  => $trash,
+	);
+}
+
+/**
+ * Returns the types of posts that belong to a theme.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @return string[] The post types.
+ */
+function _wp_get_theme_use_types(): array {
+	return array( 'wp_template', 'wp_template_part', 'wp_global_styles' );
+}
+
+/**
+ * Finds what the active theme and plugins use in templates, template parts, and synced patterns that only exist
+ * as files.
+ *
+ * They are not in the index, so that it never has to notice when a file changes. Reading them is fast enough.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @return array[] The places, each with `type`, `id`, `title`, and the `keys` of what it uses.
+ */
+function _wp_get_uses_in_theme(): array {
+	static $cache = array();
+
+	// Someone who edits a template replaces its file.
+	$cache_key = implode( ' ', array( get_current_blog_id(), get_stylesheet(), wp_cache_get_last_changed( 'posts' ) ) );
+	if ( isset( $cache[ $cache_key ] ) ) {
+		return $cache[ $cache_key ];
+	}
+
+	$places = array();
+	foreach ( array( 'wp_template', 'wp_template_part' ) as $type ) {
+		foreach ( get_block_templates( array(), $type ) as $template ) {
+			if ( ! $template->wp_id ) {
+				$places[] = array(
+					'type'  => $type,
+					'id'    => $template->id,
+					'title' => $template->title,
+					'keys'  => _wp_find_uses_with_patterns( $template->content ),
+				);
+			}
+		}
+	}
+
+	// A pattern that someone edited is a post, except for a copy that only stands in for a missing file.
+	$edited = array();
+	foreach ( _wp_get_synced_pattern_copies() as $copy ) {
+		if ( 'publish' === $copy->post_status && ! get_post_meta( $copy->ID, '_wp_pattern_is_stand_in', true ) ) {
+			$edited[] = get_post_meta( $copy->ID, '_wp_pattern_slug', true );
+		}
+	}
+	foreach ( WP_Block_Patterns_Registry::get_instance()->get_all_registered() as $pattern ) {
+		if ( ! empty( $pattern['synced'] ) && ! in_array( $pattern['name'], $edited, true ) ) {
+			$places[] = array(
+				'type'  => 'wp_block',
+				'id'    => $pattern['name'],
+				'title' => $pattern['title'],
+				'keys'  => _wp_find_uses_with_patterns( $pattern['content'] ),
+			);
+		}
+	}
+
+	$cache = array( $cache_key => $places );
+	return $places;
+}
+
+/**
+ * Finds what content from a file uses, also through the patterns that it includes.
+ *
+ * Themes often have nothing but a pattern in a template part, so that the text in it can be translated.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string   $content The content.
+ * @param string[] $seen    Optional. Slugs of patterns that are already included. Default empty array.
+ * @return string[] The keys of what it uses.
+ */
+function _wp_find_uses_with_patterns( string $content, array $seen = array() ): array {
+	$keys = WP_Uses_Finder::in_post( '', $content );
+	foreach ( $keys as $key ) {
+		$slug    = str_starts_with( $key, 'pattern:' ) ? substr( $key, strlen( 'pattern:' ) ) : '';
+		$pattern = in_array( $slug, $seen, true ) ? null : WP_Block_Patterns_Registry::get_instance()->get_registered( $slug );
+		if ( $pattern && empty( $pattern['synced'] ) ) {
+			$seen[] = $slug;
+			$keys   = array_merge( $keys, _wp_find_uses_with_patterns( $pattern['content'], $seen ) );
+		}
+	}
+
+	return $keys;
+}
+
+/**
+ * Finds what the settings of the site use: its logo and icon, widgets, and the places for classic menus.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @return array[] The places, each with `type`, `id`, `title`, and the `keys` of what it uses.
+ */
+function _wp_get_uses_in_settings(): array {
+	$places = array();
+	$add    = static function ( string $type, string $id, string $title, array $keys ) use ( &$places ): void {
+		$places[] = compact( 'type', 'id', 'title', 'keys' );
+	};
+
+	$add( 'setting', 'site_logo', __( 'Site Logo' ), array( 'file:' . (int) ( get_theme_mod( 'custom_logo' ) ? get_theme_mod( 'custom_logo' ) : get_option( 'site_logo' ) ) ) );
+	$add( 'setting', 'site_icon', __( 'Site Icon' ), array( 'file:' . (int) get_option( 'site_icon' ) ) );
+	$add( 'setting', 'header_image', __( 'Header Image' ), WP_Uses_Finder::in_post( '', (string) get_theme_mod( 'header_image' ) ) );
+	$add( 'setting', 'background_image', __( 'Background Image' ), WP_Uses_Finder::in_post( '', (string) get_theme_mod( 'background_image' ) ) );
+
+	$locations = get_registered_nav_menus();
+	foreach ( get_nav_menu_locations() as $location => $menu_id ) {
+		if ( isset( $locations[ $location ] ) ) {
+			$add( 'menu_location', $location, $locations[ $location ], array( 'classic-menu:' . (int) $menu_id ) );
+		}
+	}
+
+	foreach ( wp_get_sidebars_widgets() as $sidebar => $widgets ) {
+		foreach ( is_array( $widgets ) ? $widgets : array() as $widget ) {
+			list( 'id_base' => $base, 'number' => $number ) = wp_parse_widget_id( $widget ) + array( 'number' => 0 );
+
+			$values = get_option( "widget_$base" )[ $number ] ?? array();
+			if ( 'block' === $base || 'text' === $base || 'custom_html' === $base ) {
+				$keys = WP_Uses_Finder::in_post( '', (string) ( $values['content'] ?? $values['text'] ?? '' ) );
+			} elseif ( 'nav_menu' === $base ) {
+				$keys = array( 'classic-menu:' . (int) ( $values['nav_menu'] ?? 0 ) );
+			} else {
+				$keys = array();
+				foreach ( array_merge( array( $values['attachment_id'] ?? 0 ), wp_parse_id_list( $values['ids'] ?? array() ) ) as $file ) {
+					$keys[] = 'file:' . (int) $file;
+				}
+			}
+			if ( 'wp_inactive_widgets' !== $sidebar && is_registered_sidebar( $sidebar ) ) {
+				$add( 'widget', $widget, $GLOBALS['wp_registered_sidebars'][ $sidebar ]['name'], $keys );
+			} else {
+				// Someone can move it back, and another theme can have its area.
+				$places[] = array(
+					'type'   => 'widget',
+					'id'     => $widget,
+					'title'  => __( 'Inactive widgets' ),
+					'keys'   => $keys,
+					'reason' => __( 'It is in a widget that is not active.' ),
+				);
+			}
+		}
+	}
+
+	return $places;
+}
+
+/**
+ * Tells what WordPress uses a template for, when nobody has to choose it.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $id The ID of the template.
+ * @return string|null What it is for, or null if people have to choose it.
+ */
+function _wp_get_template_rule( string $id ): ?string {
+	$template = get_block_template( $id );
+	if ( ! $template ) {
+		return null;
+	}
+
+	switch ( $template->slug ) {
+		case 'index':
+			return __( 'Everything without a template of its own' );
+		case 'front-page':
+			return __( 'The homepage' );
+		case 'home':
+			return __( 'The list of posts' );
+		case 'single':
+			return __( 'All posts' );
+		case 'page':
+			return __( 'All pages' );
+		case 'singular':
+			return __( 'All posts and pages' );
+	}
+
+	list( $kind, $rest ) = explode( '-', $template->slug, 2 ) + array( '', '' );
+	$known               = get_default_block_template_types()[ $template->slug ] ?? null;
+	if ( $known ) {
+		return $known['title'];
+	}
+	if ( ! in_array( $kind, array( 'single', 'page', 'archive', 'author', 'category', 'tag', 'taxonomy' ), true ) || '' === $rest ) {
+		return null;
+	}
+	// Themes also name templates like this that people choose, such as `page-no-title`.
+	if ( isset( wp_get_theme_data_custom_templates()[ $template->slug ] ) ) {
+		return null;
+	}
+
+	$post_type = 'single' === $kind || 'archive' === $kind ? get_post_type_object( $rest ) : null;
+	if ( $post_type && 'single' === $kind ) {
+		/* translators: %s: The name of a post type, such as "Products". */
+		return sprintf( _x( 'All of these: %s', 'post type' ), $post_type->labels->name );
+	}
+
+	/* translators: %s: The end of the address that a template is for, such as "about". */
+	return sprintf( __( 'What has "%s" in its address' ), $rest );
+}
+
+/**
+ * Looks for signs that something is used in a way that WordPress does not know.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @param string     $type    The type of the thing.
+ * @param int|string $id      Its ID.
+ * @param string[]   $keys    Its keys in the index.
+ * @param array      $counted The result of _wp_count_uses().
+ * @return array[] The places, each with `type`, `id`, `title`, and `reason`.
+ */
+function _wp_get_possible_uses( string $type, $id, array $keys, array $counted ): array {
+	global $wpdb;
+
+	$limit = 20;
+	$signs = array();
+	$add   = static function ( array $place, string $reason ) use ( &$signs ): void {
+		$signs[] = $place + array( 'reason' => $reason );
+	};
+
+	array_push( $signs, ...$counted['others'] );
+	if ( $counted['trash'] ) {
+		foreach ( WP_Uses_Index::find( $keys, get_post_types(), true, $limit ) as $post_id ) {
+			$add( _wp_get_post_as_use( $post_id ), __( 'It is in the trash.' ) );
+		}
+	}
+
+	if ( is_numeric( $id ) && 'nav_menu' !== $type ) {
+		foreach ( WP_Uses_Index::find( array( "maybe:$id" ), get_post_types(), false, $limit ) as $post_id ) {
+			/* translators: %d: ID. */
+			$add( _wp_get_post_as_use( $post_id ), sprintf( __( 'A shortcode or a block of a plugin has the number %d.' ), $id ) );
+		}
+
+		// Custom fields of plugins. The number can be alone, in a list, or in serialized data.
+		foreach ( array( 'post', 'term' ) as $object_type ) {
+			$column = "{$object_type}_id";
+			$fields = $wpdb->get_results(
+				$wpdb->prepare(
+					'SELECT %i AS object_id, meta_key FROM %i WHERE meta_value LIKE %s AND meta_value RLIKE %s AND meta_key NOT IN ( %s, %s, %s, %s ) ORDER BY meta_id DESC LIMIT 200',
+					$column,
+					_get_meta_table( $object_type ),
+					"%$id%",
+					"(^|[^0-9]){$id}([^0-9]|$)",
+					'_edit_lock',
+					'_edit_last',
+					'_wp_attachment_metadata',
+					'_wp_attached_file'
+				)
+			);
+			foreach ( $fields as $field ) {
+				// The field plugin that most sites have keeps the kind of each field in a second one with this name.
+				$is_field = str_starts_with( (string) get_metadata( $object_type, (int) $field->object_id, "_$field->meta_key", true ), 'field_' );
+				if ( ! $is_field && ! WP_Uses_Finder::can_be_id( $field->meta_key ) ) {
+					continue;
+				}
+				$place = 'post' === $object_type ? _wp_get_post_as_use( (int) $field->object_id ) : array(
+					'type'  => 'term',
+					'id'    => (int) $field->object_id,
+					'title' => (string) get_term_field( 'name', (int) $field->object_id ),
+				);
+				/* translators: 1: Name of a custom field, 2: ID. */
+				$add( $place, sprintf( __( 'The custom field "%1$s" has the number %2$d.' ), $field->meta_key, $id ) );
+				if ( count( $signs ) >= $limit ) {
+					break 2;
+				}
+			}
+		}
+	}
+
+	foreach ( _wp_find_in_theme_php( $type, $id, $keys ) as $file ) {
+		$add(
+			array(
+				'type'  => 'file',
+				'id'    => $file,
+				'title' => $file,
+			),
+			__( 'The PHP code of the theme mentions it.' )
+		);
+	}
+
+	return array_slice( $signs, 0, $limit );
+}
+
+/**
+ * Finds the PHP files of the active theme that mention something.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string     $type The type of the thing.
+ * @param int|string $id   Its ID.
+ * @param string[]   $keys Its keys in the index.
+ * @return string[] The paths of the files, in the folder for themes.
+ */
+function _wp_find_in_theme_php( string $type, $id, array $keys ): array {
+	$names = array();
+	foreach ( $keys as $key ) {
+		$name = preg_replace( '~^[a-z-]+:(?:.*//)?~', '', $key );
+		if ( ! is_numeric( $name ) ) {
+			$names[] = '["\']' . preg_quote( $name, '~' ) . '["\']';
+		}
+	}
+	if ( 'attachment' === $type ) {
+		$names = array( preg_quote( wp_basename( (string) get_post_meta( (int) $id, '_wp_attached_file', true ) ), '~' ) );
+	}
+	if ( is_numeric( $id ) ) {
+		// In a call or in block markup, but not as any other number.
+		$names[] = '\(\s*["\']?' . (int) $id . '["\']?\s*[,)]';
+		$names[] = '"(?:id|ref|mediaId)":' . (int) $id . '\b';
+	}
+
+	$found = array();
+	foreach ( array_unique( array( get_stylesheet_directory(), get_template_directory() ) ) as $folder ) {
+		$theme = wp_get_theme( basename( $folder ) );
+		foreach ( $theme->get_files( 'php', -1 ) as $path => $file ) {
+			// Patterns are blocks, and their own file always has their name.
+			if ( ! str_starts_with( $path, 'patterns/' ) && preg_match( '~' . implode( '|', array_filter( $names ) ) . '~', (string) file_get_contents( $file ) ) ) {
+				$found[] = basename( $folder ) . '/' . $path;
+			}
+		}
+	}
+
+	return $found;
+}
+
+/**
+ * Describes a post as a place that uses something.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int $post_id The ID of the post.
+ * @return array The `type`, `id`, and `title`. Templates and template parts have the ID that they have elsewhere.
+ */
+function _wp_get_post_as_use( int $post_id ): array {
+	$post = get_post( $post_id );
+	$id   = $post_id;
+	if ( $post && in_array( $post->post_type, array( 'wp_template', 'wp_template_part' ), true ) ) {
+		$terms = get_the_terms( $post, 'wp_theme' );
+		$id    = is_array( $terms ) ? "{$terms[0]->name}//$post->post_name" : $post_id;
+	}
+
+	return array(
+		'type'  => $post->post_type ?? '',
+		'id'    => $id,
+		'title' => html_entity_decode( get_the_title( $post ?? 0 ), ENT_QUOTES, 'UTF-8' ),
+	);
+}
+
+/**
+ * Tells whether the current user can read the name of a place.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param array $place The place, with `type` and `id`.
+ * @return bool Whether the user can read it.
+ */
+function _wp_current_user_can_read_use( array $place ): bool {
+	if ( 'term' === $place['type'] ) {
+		return current_user_can( 'edit_term', $place['id'] );
+	}
+	$post_type = get_post_type_object( $place['type'] );
+	if ( ! $post_type ) {
+		// Settings, widgets, and files of the theme.
+		return current_user_can( 'edit_theme_options' );
+	}
+
+	return is_int( $place['id'] ) ? current_user_can( 'read_post', $place['id'] ) : current_user_can( $post_type->cap->read );
+}
+
+/**
+ * Tells whether the current user can ask where something is used.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string     $type The type of the thing.
+ * @param int|string $id   Its ID.
+ * @return bool Whether the user can ask.
+ */
+function _wp_current_user_can_get_uses( string $type, $id ): bool {
+	if ( 'wp_block' === $type || 'attachment' === $type ) {
+		// That something does not exist is no secret, and a better answer than that the user can't see it.
+		return current_user_can( 'edit_posts' ) && ( ! is_numeric( $id ) || ! get_post( (int) $id ) || current_user_can( 'read_post', (int) $id ) );
+	}
+
+	return current_user_can( 'edit_theme_options' );
+}
+
+/**
+ * Describes where something is used in a sentence.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $state    The state, see wp_get_uses().
+ * @param array  $counted  The result of _wp_count_uses().
+ * @param bool   $complete Whether all content is counted.
+ * @return string The sentence.
+ */
+function _wp_get_uses_message( string $state, array $counted, bool $complete ): string {
+	switch ( $state ) {
+		case 'maybe':
+			return __( 'No uses found, but there are signs of some.' );
+		case 'none':
+			return __( 'No uses found. The code and the options of plugins were not checked.' );
+		case 'counting':
+			return __( 'No uses found so far. Not all content is counted yet.' );
+	}
+
+	$parts = null === $counted['rule'] ? array() : array( $counted['rule'] );
+	foreach ( $counted['counts'] as $type => $count ) {
+		$parts[] = _wp_get_use_count_label( $type, $count );
+	}
+	/* translators: %s: List of places, such as "3 pages, 1 template". */
+	$message = sprintf( __( 'Used by: %s.' ), implode( wp_get_list_item_separator(), $parts ) );
+
+	return $complete ? $message : $message . ' ' . __( 'Not all content is counted yet.' );
+}
+
+/**
+ * Returns a number of places with their name, such as "3 pages".
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $type  The type of the places.
+ * @param int    $count How many there are.
+ * @return string The text.
+ */
+function _wp_get_use_count_label( string $type, int $count ): string {
+	$labels = array(
+		/* translators: %s: Number. */
+		'widget'        => _n_noop( '%s widget', '%s widgets' ),
+		/* translators: %s: Number. */
+		'setting'       => _n_noop( '%s setting', '%s settings' ),
+		/* translators: %s: Number. */
+		'menu_location' => _n_noop( '%s menu location', '%s menu locations' ),
+	);
+	if ( isset( $labels[ $type ] ) ) {
+		return sprintf( translate_nooped_plural( $labels[ $type ], $count ), number_format_i18n( $count ) );
+	}
+
+	$post_type = get_post_type_object( $type );
+	$name      = $post_type ? ( 1 === $count ? $post_type->labels->singular_name : $post_type->labels->name ) : $type;
+
+	/* translators: 1: Number, 2: Name of a post type, such as "Pages". */
+	return sprintf( _x( '%1$s %2$s', 'number of posts' ), number_format_i18n( $count ), $name );
+}
+
+/**
+ * Adds the field `used_by` to things that can be shared in the REST API.
+ *
+ * It only has the numbers. The ability `core/uses-get` has the names, and looks for signs of other uses.
+ *
+ * @since 7.3.0
+ * @access private
+ */
+function _wp_register_uses_rest_field(): void {
+	register_rest_field(
+		array( 'wp_template', 'wp_template_part', 'wp_block', 'wp_navigation', 'attachment' ),
+		'used_by',
+		array(
+			'get_callback' => static function ( array $item, string $field, WP_REST_Request $request, string $type ): ?array {
+				$id = $item['id'] ?? 0;
+				// Every item needs a query, so only who asks for the field gets it.
+				if ( ! isset( $request['_fields'] ) || ! rest_is_field_included( $field, wp_parse_list( $request['_fields'] ) ) || ! _wp_current_user_can_get_uses( $type, $id ) ) {
+					return null;
+				}
+				$keys = _wp_get_use_keys( $type, $id );
+				if ( ! $keys ) {
+					return null;
+				}
+				$counted = _wp_count_uses( $type, $id, $keys );
+				return array(
+					'total'    => array_sum( $counted['counts'] ),
+					'counts'   => (object) $counted['counts'],
+					'rule'     => $counted['rule'],
+					'complete' => WP_Uses_Index::is_complete(),
+				);
+			},
+			'schema'       => array(
+				'description' => __( 'Where it is used. Only there if `_fields` asks for it.' ),
+				'type'        => array( 'object', 'null' ),
+				'context'     => array( 'edit' ),
+				'readonly'    => true,
+				'properties'  => array(
+					'total'    => array(
+						'description' => __( 'How many places use it.' ),
+						'type'        => 'integer',
+					),
+					'counts'   => array(
+						'description'          => __( 'The number of places for each type.' ),
+						'type'                 => 'object',
+						'additionalProperties' => array( 'type' => 'integer' ),
+					),
+					'rule'     => array(
+						'description' => __( 'What a template is for that WordPress chooses on its own.' ),
+						'type'        => array( 'string', 'null' ),
+					),
+					'complete' => array(
+						'description' => __( 'Whether all content is counted.' ),
+						'type'        => 'boolean',
+					),
+				),
+			),
+		)
+	);
+}
+
+WP_Uses_Index::add_hooks();
+add_action( 'rest_api_init', '_wp_register_uses_rest_field' );
+if ( defined( 'WP_CLI' ) && WP_CLI ) {
+	require_once ABSPATH . WPINC . '/class-wp-cli-uses-command.php';
+	WP_CLI::add_command( 'uses', 'WP_CLI_Uses_Command' );
+}
