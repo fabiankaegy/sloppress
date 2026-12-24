@@ -91,7 +91,6 @@ export default function FileBlockInspector( {
 				) }
 
 				<ToolsPanel
-					name="settings"
 					label={ __( 'Settings' ) }
 					resetAll={ () => {
 						changeLinkDestinationOption( href );

@@ -36,7 +36,6 @@ export default function NavigationOverlayCloseEdit( {
 		<>
 			<InspectorControls>
 				<ToolsPanel
-					name="settings"
 					label={ __( 'Settings' ) }
 					resetAll={ () => setAttributes( { displayMode: 'icon' } ) }
 					dropdownMenuProps={ dropdownMenuProps }

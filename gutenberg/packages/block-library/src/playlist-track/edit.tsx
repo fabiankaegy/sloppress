@@ -288,7 +288,6 @@ const PlaylistTrackEdit = ( {
 			{ mediaInspectorPanel }
 			<InspectorControls group="content">
 				<ToolsPanel
-					name="settings"
 					label={ __( 'Settings' ) }
 					resetAll={ onResetTrackDetails }
 					dropdownMenuProps={ dropdownMenuProps }

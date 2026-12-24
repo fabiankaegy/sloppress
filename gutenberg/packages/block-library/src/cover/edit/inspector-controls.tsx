@@ -229,7 +229,6 @@ export default function CoverInspectorControls( {
 			{ ( !! url || useFeaturedImage ) && (
 				<InspectorControls>
 					<ToolsPanel
-						name="settings"
 						label={ __( 'Settings' ) }
 						resetAll={ () => {
 							setAttributes( {

@@ -229,13 +229,13 @@ A control only appears where the block shows the panel. To add a panel, use `Ins
 
 ### Letting plugins extend a panel of your block
 
-Give the `ToolsPanel` a `name`:
+The panel with the label `__( 'Settings' )` is `settings`, without further code. Give any other `ToolsPanel` a `name`, and the Settings panel too if its label has the text domain of your plugin:
 
 ```jsx
 <InspectorControls>
 	<ToolsPanel
-		name="settings"
-		label={ __( 'Settings' ) }
+		name="schedule"
+		label={ __( 'Schedule', 'my-plugin' ) }
 		resetAll={ resetAll }
 	>
 		{ /* Controls of the block. */ }

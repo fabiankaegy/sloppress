@@ -243,7 +243,6 @@ export default function QueryInspectorControls(
 		<>
 			{ showSettingsPanel && (
 				<ToolsPanel
-					name="settings"
 					label={ __( 'Settings' ) }
 					resetAll={ () => {
 						setQuery( {

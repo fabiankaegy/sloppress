@@ -2,9 +2,14 @@ import { __experimentalToolsPanelItem as ToolsPanelItem } from '@wordpress/compo
 import { useObservableValue } from '@wordpress/compose';
 import { useDispatch, useRegistry, useSelect } from '@wordpress/data';
 import { Children, cloneElement } from '@wordpress/element';
+import { __ } from '@wordpress/i18n';
 import BlockCrashBoundary from '../block-list/block-crash-boundary';
 import { useBlockEditContext } from '../block-edit/context';
 import { store as blockEditorStore } from '../../store';
+import {
+	isDefaultBlockStyleState,
+	useBlockStyleState,
+} from '../../hooks/block-style-state';
 import {
 	applyAttributeChanges,
 	getAttributeChanges,
@@ -17,6 +22,11 @@ import type {
 } from './types';
 
 type Attributes = Record< string, unknown >;
+
+interface BlockToolsPanelProps {
+	name?: string;
+	panel: ToolsPanelElement;
+}
 
 function PanelWithControls( {
 	controls,
@@ -148,8 +158,10 @@ export default function ExtensibleToolsPanel( {
 		controlsByPanel,
 		getPanelKey( blockName, name )
 	);
+	// Registered controls edit the block, not one of its style states.
+	const isDefaultState = isDefaultBlockStyleState( useBlockStyleState() );
 
-	if ( controls?.length ) {
+	if ( controls?.length && isDefaultState ) {
 		return (
 			<PanelWithControls
 				controls={ controls }
@@ -162,28 +174,31 @@ export default function ExtensibleToolsPanel( {
 	return Children.toArray( panel.props.children ).length ? panel : null;
 }
 
-function BlockToolsPanel( {
-	name,
-	panel,
-}: Pick< ExtensibleToolsPanelProps, 'name' | 'panel' > ) {
+function BlockToolsPanel( { name, panel }: BlockToolsPanelProps ) {
 	const { clientId, name: blockName } = useBlockEditContext();
-	return (
+	// Most blocks have one panel with this label, so it needs no name.
+	const panelName =
+		name ?? ( panel.props.label === __( 'Settings' ) && 'settings' );
+
+	return panelName ? (
 		<ExtensibleToolsPanel
-			name={ name }
+			name={ panelName }
 			blockName={ blockName }
 			clientId={ clientId! }
 			panel={ panel }
 		/>
+	) : (
+		panel
 	);
 }
 
 /**
- * Extends the `ToolsPanel`s with a `name` in a block's `InspectorControls`.
+ * Extends the `ToolsPanel`s in a block's `InspectorControls`.
  *
- * @param name  Name of the panel.
  * @param panel The `ToolsPanel` element.
+ * @param name  Name of the panel, if it has one.
  */
 export const extendBlockToolsPanel = (
-	name: string,
-	panel: ToolsPanelElement
+	panel: ToolsPanelElement,
+	name?: string
 ) => <BlockToolsPanel name={ name } panel={ panel } />;

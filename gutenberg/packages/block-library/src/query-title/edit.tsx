@@ -89,7 +89,6 @@ export default function QueryTitleEdit(
 			<>
 				<InspectorControls>
 					<ToolsPanel
-						name="settings"
 						label={ __( 'Settings' ) }
 						resetAll={ () =>
 							setAttributes( {
@@ -128,7 +127,6 @@ export default function QueryTitleEdit(
 			<>
 				<InspectorControls>
 					<ToolsPanel
-						name="settings"
 						label={ __( 'Settings' ) }
 						resetAll={ () =>
 							setAttributes( {
@@ -187,7 +185,6 @@ export default function QueryTitleEdit(
 			<>
 				<InspectorControls>
 					<ToolsPanel
-						name="settings"
 						label={ __( 'Settings' ) }
 						resetAll={ () =>
 							setAttributes( {

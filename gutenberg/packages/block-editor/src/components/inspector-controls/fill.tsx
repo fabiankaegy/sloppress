@@ -25,7 +25,7 @@ import type {
 	ToolsPanelInspectorControlProps,
 } from './types';
 
-const { NamedToolsPanelContext } = unlock( componentsPrivateApis );
+const { ExtendToolsPanelContext } = unlock( componentsPrivateApis );
 
 const PATTERN_EDITING_GROUPS = [ 'content', 'list' ];
 
@@ -88,11 +88,11 @@ export default function InspectorControlsFill( {
 							fillProps={ fillProps }
 							resetAllFilter={ resetAllFilter }
 						>
-							<NamedToolsPanelContext.Provider
+							<ExtendToolsPanelContext.Provider
 								value={ extendBlockToolsPanel }
 							>
 								{ children }
-							</NamedToolsPanelContext.Provider>
+							</ExtendToolsPanelContext.Provider>
 						</ToolsPanelInspectorControl>
 					) }
 				</Fill>
