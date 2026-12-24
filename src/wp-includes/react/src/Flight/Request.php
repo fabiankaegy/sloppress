@@ -6,7 +6,7 @@ namespace WordPress\React\Flight;
 
 use WordPress\React\Api\{Interactivity, React};
 use WordPress\React\{Context, Element, ForwardRef, Lazy, Memo, Modules, Suspend};
-use WordPress\React\JS\{Arr, BigInt, BlobProto, DateObj, Err, File, FormData, Func, Interop, Json, Loop, MapObj, Nil, Obj, Promise, Rt, SetObj, Sym, TypedArray};
+use WordPress\React\JS\{Arr, BigInt, BlobProto, DateObj, Err, File, FormData, Func, Interop, Json, Loop, MapObj, Nil, Obj, Promise, Realm, Rt, SetObj, Sym, TypedArray};
 use WordPress\React\JS\Web\Streams;
 use WordPress\React\Server\{RenderError, Request as ClientRequest};
 
@@ -80,6 +80,12 @@ final class Request {
 
 	/** @var \WeakMap<Obj, string> Where each object is, for other references to it. */
 	private \WeakMap $written;
+
+	/** @var array<string, string> The names of properties as JSON. */
+	private static array $names = array();
+
+	/** @var array<int|string, true>|null The properties that make an object more than data. */
+	private static ?array $special = null;
 
 	/** @var array<string, int> The rows of modules, symbols and server functions. */
 	private array $shared = array();
@@ -546,6 +552,15 @@ final class Request {
 	}
 
 	/** Writes a value into the current row, or into another one that the result refers to. */
+	/** Whether it is like an array of PHP. Most objects are, and need none of the checks for what else they could be. */
+	private static function is_data( Obj $value ): bool {
+		if ( Obj::class !== $value::class || $value->proto !== Realm::$object ) {
+			return false;
+		}
+		self::$special ??= array_fill_keys( array( 'then', 'toJSON', '_readableStreamController', Sym::wellKnown( 'iterator' )->key, Sym::wellKnown( 'asyncIterator' )->key ), true );
+		return ! array_intersect_key( $value->props, self::$special );
+	}
+
 	private function json( Task $task, Obj $parent, string $name, mixed $value ): string {
 		$this->size += strlen( $name );
 		if ( is_string( $value ) ) {
@@ -560,7 +575,7 @@ final class Request {
 		$implicit_slot = $task->implicit_slot;
 		$attributes    = $this->hooks->attributes;
 		try {
-			if ( $value instanceof Obj && ! $value instanceof Element && ! $value instanceof ClientReference ) {
+			if ( $value instanceof Obj && ! $value instanceof Element && ! $value instanceof ClientReference && ! self::is_data( $value ) ) {
 				$to_json = $value->get( 'toJSON' );
 				if ( $to_json instanceof Func ) {
 					$value = ( $to_json->call )( $value, $name );
@@ -601,7 +616,17 @@ final class Request {
 			return "[$json]";
 		}
 		foreach ( $object->keys() as $key ) {
-			$json .= ( '' === $json ? '' : ',' ) . Json::quote( $key ) . ':' . $this->json( $task, $object, $key, $object->get( $key ) );
+			$value = $object->get( $key );
+			$json .= ( '' === $json ? '' : ',' ) . ( self::$names[ $key ] ??= Json::quote( $key ) ) . ':';
+			if ( is_string( $value ) ) {
+				$this->size += strlen( $key );
+				$json       .= $this->text( $value );
+			} elseif ( ! is_object( $value ) && ! is_array( $value ) ) {
+				$this->size += strlen( $key );
+				$json       .= self::scalar( $value );
+			} else {
+				$json .= $this->json( $task, $object, $key, $value );
+			}
 		}
 		return "{{$json}}";
 	}
@@ -615,7 +640,7 @@ final class Request {
 			$this->rows .= "$id:T" . dechex( strlen( $text ) ) . ",$text";
 			return "\"\$$id\"";
 		}
-		return Json::quote( self::escape( $text ) );
+		return Json::quote( '' !== $text && '$' === $text[0] ? "\$$text" : $text );
 	}
 
 	private static function escape( string $text ): string {
@@ -711,7 +736,8 @@ final class Request {
 		}
 
 		$reference = $this->written[ $value ] ?? null;
-		if ( $value->get( 'then' ) instanceof Func ) {
+		$is_data   = self::is_data( $value );
+		if ( ! $is_data && $value->get( 'then' ) instanceof Func ) {
 			$in_slot = null !== $task->key_path || $task->implicit_slot;
 			if ( null !== $reference && ! $in_slot ) {
 				if ( $this->root !== $value ) {
@@ -732,6 +758,9 @@ final class Request {
 			$this->root = null;
 		} elseif ( $parent && isset( $this->written[ $parent ] ) && ! str_contains( $name, ':' ) ) {
 			$this->written[ $value ] = $this->written[ $parent ] . ':' . ( $parent instanceof Tuple ? Tuple::NAMES[ $name ] : $name );
+		}
+		if ( $is_data ) {
+			return $value;
 		}
 		if ( $value instanceof Arr ) {
 			return $this->fragment( $task, $value );

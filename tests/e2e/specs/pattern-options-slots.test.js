@@ -167,8 +167,11 @@ test.describe( 'Options and slots of synced patterns', () => {
 			.getByRole( 'region', { name: 'Editor top bar' } )
 			.getByRole( 'button', { name: 'Save', exact: true } )
 			.click();
+		// The notice from above can still be there.
 		await expect(
-			page.getByRole( 'button', { name: 'Dismiss this notice' } ).first()
+			page
+				.getByRole( 'button', { name: 'Dismiss this notice' } )
+				.filter( { hasText: 'Post updated.' } )
 		).toBeVisible();
 
 		await admin.editPost( postId );

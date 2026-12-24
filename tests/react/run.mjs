@@ -191,13 +191,13 @@ const suites = {
 			const build = await rolldown( {
 				input: path.join( here, file ),
 				plugins: [
-					externalModules( ( id ) => /^(react|react-dom)($|\/)/.test( id ) ),
+					externalModules( ( id ) => /^(react|react-dom)($|\/)|^wordpress:/.test( id ) ),
 					...plugins,
 					{
 						name: 'packages',
 						resolveId( id, importer ) {
-							const name = importer?.startsWith( here ) && id.match( /^@(wordpress|base-ui)\// )?.[ 1 ];
-							return name ? this.resolve( id, path.join( here, '../../gutenberg/packages', name === 'wordpress' ? 'dataviews' : 'ui', 'package.json' ), { skipSelf: true } ) : null;
+							const name = importer?.startsWith( here ) && id.match( /^@?(wordpress|base-ui|clsx)(\/|$)/ )?.[ 1 ];
+							return name ? this.resolve( id, path.join( here, '../../gutenberg/packages', name === 'base-ui' ? 'ui' : 'dataviews', 'package.json' ), { skipSelf: true } ) : null;
 						},
 					},
 				],

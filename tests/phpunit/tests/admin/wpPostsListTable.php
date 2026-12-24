@@ -720,4 +720,20 @@ class Tests_Admin_wpPostsListTable extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'Select (no title) Hello world example excerpt.', $output );
 	}
+
+	/**
+	 * @covers WP_Posts_List_Table::inline_edit
+	 */
+	public function test_quick_and_bulk_edit_find_the_templates_once() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$GLOBALS['post'] = self::$top[1];
+		$calls           = new MockAction();
+		add_filter( 'theme_page_templates', array( $calls, 'filter' ) );
+		add_filter( 'theme_page_templates', static fn() => array( 'wide.php' => 'Wide' ) );
+
+		$form = get_echo( array( $this->table, 'inline_edit' ) );
+
+		$this->assertSame( 1, $calls->get_call_count() );
+		$this->assertSame( 2, substr_count( $form, "<option value='wide.php' >Wide</option>" ) );
+	}
 }
