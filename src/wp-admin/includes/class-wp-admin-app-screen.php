@@ -341,7 +341,7 @@ class WP_Admin_App_Screen {
 			'file'              => $this->file,
 			'kind'              => $themes || $options || $directory || ( ( $dashboard || $request || $tool ) && ! $parts ) || ( $list && empty( $list['isKept'] ) ) ? 'list' : ( $layout || $media ? 'form' : 'page' ),
 			'title'             => '' !== $name ? $name : html_entity_decode( wp_strip_all_tags( (string) $title ), ENT_QUOTES, 'UTF-8' ),
-			'classicUrl'        => add_query_arg( 'admin_screen', 'classic', $url ),
+			'classicUrl'        => add_query_arg( 'edit.php' === $this->file ? 'posts_list' : 'admin_screen', 'classic', $url ),
 			'classicLabel'      => __( 'Switch to the classic screen' ),
 			// The library has a button that uploads files right there.
 			'primaryAction'     => $media ? null : $action,

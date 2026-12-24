@@ -152,13 +152,12 @@ test.describe( 'Admin app', () => {
 			page.locator( '#wp-admin-app' )
 		).toContainText( '1 post permanently deleted.' );
 
-		// This plugin draws its own list, without the title column.
+		// This plugin draws its own table, without the title column. The app shows that.
 		await page.locator( '#menu-posts-app_ware > a' ).click();
+		await expect( heading( page, 'Wares' ) ).toBeVisible();
 		await expect(
-			page
-				.locator( '.wp-list-table thead' )
-				.getByText( 'Name of the ware' )
-		).toBeVisible();
+			page.locator( '#wp-admin-app .wp-list-table thead' )
+		).toContainText( 'Name of the ware' );
 	} );
 
 	test( 'renames a post, and moves it to the Trash', async ( {
@@ -411,9 +410,11 @@ test.describe( 'Admin app', () => {
 			page.getByRole( 'link', { name: /^Published/ } )
 		).toHaveCount( 0 );
 
-		// Only the plugin knows what its view shows, so it opens the classic list.
+		// Only the plugin knows what its view shows, so the app shows the classic table.
 		await page.getByRole( 'link', { name: 'Long reads 2' } ).click();
-		await expect( page.locator( '#the-list' ) ).toBeVisible();
+		await expect(
+			page.locator( '#wp-admin-app #the-list > tr' ).first()
+		).toBeAttached();
 		await expect( page ).toHaveURL( /length=long/ );
 		await admin.visitAdminPage( 'edit.php' );
 		await expect(

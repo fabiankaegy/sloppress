@@ -25,6 +25,7 @@ const escapeHtml = ( text: string ) =>
 
 /** The argument with the view, and the others that the links of WordPress have. */
 const VIEW_ARGS: Record< string, string[] > = {
+	'edit.php': [ 'post_status', 'post_type', 'all_posts' ],
 	'edit-comments.php': [ 'comment_status', 'comment_type', 'p', 'user_id' ],
 	'upload.php': [ 'attachment-filter' ],
 	'export-personal-data.php': [ 'filter-status' ],
@@ -76,6 +77,27 @@ function getMediaChange(
 		},
 	};
 }
+
+/**
+ * Returns what an action does to posts, which all of them take out of the list.
+ *
+ * @param action The name of the action.
+ * @param ids    The IDs of the posts.
+ */
+const getPostChange = (
+	action: string,
+	ids: Set< string >
+): ListChange< Row > => ( {
+	update: ( row ) => ( ids.has( row.id ) ? null : row ),
+	getCounts: ( { status } ): Record< string, number > =>
+		status === 'trash'
+			? { trash: -1, all: action === 'untrash' ? 1 : 0 }
+			: {
+					all: -1,
+					trash: action === 'trash' ? 1 : 0,
+					...( status && { [ status ]: -1 } ),
+				},
+} );
 
 /**
  * Returns what an action does to the comments.
@@ -157,6 +179,12 @@ export function getListChange(
 		return action in STATUS_AFTER || /^un(spam|trash)$/.test( action )
 			? getCommentChange( list, action, ids )
 			: undefined;
+	}
+	if (
+		file === 'edit.php' &&
+		[ 'trash', 'untrash', 'delete' ].includes( action )
+	) {
+		return getPostChange( action, ids );
 	}
 	if (
 		file === 'upload.php' &&

@@ -46,6 +46,8 @@ export interface Row {
 	cells: Record< string, string >;
 	/** The row actions, by name. */
 	actions: Record< string, RowAction >;
+	/** The status of a post, such as `publish`. */
+	status?: string | null;
 	/** For the reply to a comment. */
 	reply?: { postId: number; commentId: number; isPending: boolean };
 	/** Whether a plugin or a theme is on, and the row action that changes it. */
@@ -112,6 +114,10 @@ export interface List {
 	/** How many items there are, such as "12 people". */
 	countLabel?: string;
 	empty: string;
+	/** Its markup, when a plugin shows more than a sentence. */
+	emptyHtml?: string | null;
+	/** The label of the button that deletes everything in the Trash or in the spam. */
+	emptyAll?: string | null;
 	totalItems: number;
 	totalPages: number;
 	/** The number of rows per page, when the user can change it. */

@@ -19,7 +19,7 @@ import {
 } from '../admin-screen/list-screen';
 import { getView } from '../admin-screen/list-view';
 import type { List, Row, Screen } from '../admin-screen/types';
-import { ConfirmDialog } from './confirm-dialog';
+import { ConfirmDialog } from '../admin-screen/confirm-dialog';
 import { DetailsPanel } from './details-panel';
 import { useFileInput } from './file-input';
 import { useMediaActions } from './media-actions';
