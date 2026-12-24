@@ -1,0 +1,40 @@
+.button {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	text-decoration: underline;
+	cursor: var(--wpds-cursor-control, pointer);
+
+	&:focus-visible {
+		outline: var(--wpds-border-width-focus) solid
+			var(--wpds-color-stroke-focus);
+		outline-offset: -1px;
+	}
+}
+
+.list {
+	margin: 0;
+	padding-inline-start: var(--wpds-dimension-padding-lg);
+	list-style: disc;
+}
+
+.items {
+	display: flex;
+	flex-direction: column;
+	gap: var(--wpds-dimension-gap-md);
+	margin: 0;
+	max-height: 240px;
+	overflow: auto;
+
+	& > li {
+		margin: 0;
+	}
+}
+
+.reason {
+	display: block;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
