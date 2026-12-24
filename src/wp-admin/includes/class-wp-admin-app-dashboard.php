@@ -352,6 +352,30 @@ class WP_Admin_App_Dashboard {
 	}
 
 	/**
+	 * Keeps room for what the widgets load later, with the heights that this browser remembers.
+	 *
+	 * It is before the widgets, so that they never show without that. `widget-heights.ts` has the rest.
+	 */
+	public function print_widget_heights() {
+		if ( isset( $_SERVER['HTTP_X_WP_REACT_ROWS'] ) ) {
+			return;
+		}
+		wp_print_inline_script_tag(
+			<<<'JS'
+			try {
+				const { width, heights } = JSON.parse( localStorage.getItem( 'wpAdminAppWidgetHeights' ) );
+				if ( width === innerWidth ) {
+					const style = document.createElement( 'style' );
+					style.id = 'admin-app-widget-heights';
+					style.textContent = Object.entries( heights ).map( ( [ id, height ] ) => `#${ CSS.escape( id ) } .inside{min-height:${ height }px}` ).join( '' );
+					document.head.append( style );
+				}
+			} catch {}
+			JS
+		);
+	}
+
+	/**
 	 * Prints the slow widgets, after the browser got the rest of the content, and moves them to their place.
 	 *
 	 * The scripts of the page are after this, so they find the widgets. When the app opens the dashboard without
