@@ -71,6 +71,26 @@
 	object-fit: cover;
 }
 
+/*
+ * The first rows of the comments can show before the last ones are there. These widths have
+ * room for what usually comes, such as the button to approve, so that no column moves then.
+ */
+@container (min-width: 601px) {
+	.admin-app__list .dataviews-view-table tr:has(.column-comment) > td {
+		&:has(.admin-app__title) {
+			min-width: 200px;
+		}
+
+		&:has(.column-date) {
+			min-width: 148px;
+		}
+
+		&.dataviews-view-table__actions-column {
+			min-width: 176px;
+		}
+	}
+}
+
 /* On a phone, a comment is below its author. */
 @container (max-width: 600px) {
 	.admin-app__list .dataviews-view-table:has(.column-comment),

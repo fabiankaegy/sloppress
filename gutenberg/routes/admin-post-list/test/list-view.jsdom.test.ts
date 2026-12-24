@@ -165,7 +165,8 @@ describe( 'getViewLayers', () => {
 			const view = getCurrentView();
 			const newView = getChangedView(
 				{ ...view, ...changes } as View,
-				view
+				view,
+				layers.defaultView
 			);
 			current = {
 				...current,
@@ -194,6 +195,12 @@ describe( 'getViewLayers', () => {
 			fields: [ 'date' ],
 			showMedia: false,
 		} );
+
+		// Columns that nobody changed are not saved, so that new ones of plugins show.
+		change( { fields: getViewLayers( current ).defaultView.fields } );
+		changeType( 'list' );
+		changeType( 'table' );
+		expect( current.persistedView ).toBeNull();
 	} );
 
 	it( 'only has a list when there is a form to show next to it', () => {

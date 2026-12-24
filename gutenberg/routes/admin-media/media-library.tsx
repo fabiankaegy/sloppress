@@ -29,7 +29,7 @@ import { LibraryThumbnail, OpenFile } from './thumbnail';
 import type { Library } from './types';
 import { UploadCard } from './upload-card';
 import { addUploads } from './upload-rows';
-import { getUploadActions, UploadTitle } from './upload-title';
+import { UploadTitle } from './upload-title';
 import { useFileChanges, type FileChange } from './use-file-changes';
 import { useUploads, type Upload } from './use-uploads';
 /* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
@@ -177,22 +177,11 @@ export function MediaLibrary( {
 	);
 
 	const isGrid = media.mode === 'grid';
-	const mediaActions = useMediaActions(
+	const actions = useMediaActions(
 		changedList,
 		admin,
 		media.findNonce,
 		setItem
-	);
-	// A card has them on it, because it has no room for more than its menu.
-	const actions = useMemo(
-		() =>
-			isGrid
-				? mediaActions
-				: [
-						...getUploadActions( retry, dismissAndFocus ),
-						...mediaActions,
-					],
-		[ isGrid, mediaActions, retry, dismissAndFocus ]
 	);
 	const fields = useMemo(
 		() =>
@@ -222,7 +211,11 @@ export function MediaLibrary( {
 						...field,
 						render: ( props ) =>
 							props.item.upload ? (
-								<UploadTitle upload={ props.item.upload } />
+								<UploadTitle
+									upload={ props.item.upload }
+									onRetry={ retry }
+									onDismiss={ dismissAndFocus }
+								/>
 							) : (
 								<Title { ...props } />
 							),
@@ -350,6 +343,7 @@ export function MediaLibrary( {
 				headerActions={ headerActions }
 				onOpen={ ( { id } ) => open( id ) }
 				before={ fileInput }
+				hasDetails={ hasDetails }
 				panels={
 					<DetailsPanel
 						file={ file }

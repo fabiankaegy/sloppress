@@ -100,13 +100,6 @@
 	background-color: var(--dataviews-view-table-row-background);
 }
 
-/* Here, the details only show when a file is open. */
-@container admin-app-surface (width < 820px) {
-	.admin-app__panel:has(~ .admin-app__panel [data-details]) > :first-child [aria-pressed] {
-		display: none;
-	}
-}
-
 /* The details of a file. */
 
 /* A panel that is open from the start does not move. */
@@ -357,9 +350,17 @@
 	}
 }
 
-/* What to do about an upload shows without the pointer on its row. */
-.dataviews-view-table__row:has(.admin-app__upload-detail) .dataviews-item-actions .components-button.components-button {
-	opacity: 1;
+/* What fits into the column of the files, next to the picture. */
+.admin-app__upload-title {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: center;
+	width: min(324px, 60cqi);
+
+	> .admin-app__title {
+		flex: 1;
+		min-width: 0;
+	}
 }
 
 .admin-app__upload-card:not(.is-problem) .admin-app__upload-buttons {
@@ -382,13 +383,24 @@
 	min-height: 1lh;
 	max-width: 240px;
 
-	> * {
+	> [role="progressbar"] {
 		flex: 1;
 	}
 }
 
+/* A long reason takes another line, and does not make the column wider. */
 .admin-app__upload-detail[role="alert"] {
+	width: 0;
+	min-width: 100%;
 	color: var(--wpds-color-foreground-content-error);
+	white-space: normal;
+}
+
+/* The usual reason has room in the column of the files from the start, so nothing moves for it. */
+@container (min-width: 601px) {
+	.admin-app__list .dataviews-view-table td:has(.admin-app__library-image) {
+		min-width: 368px;
+	}
 }
 
 .admin-app__upload-image {

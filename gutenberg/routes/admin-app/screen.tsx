@@ -95,7 +95,7 @@ export interface HeaderAction {
 	hasPlus?: boolean;
 	/** Another icon. */
 	icon?: ReactElement;
-	/** For a button that turns something on and off. It only shows its icon. */
+	/** For a button that turns a panel on and off. It only shows its icon, and only with room for the panel. */
 	isPressed?: boolean;
 	disabled?: boolean;
 	onClick: () => void;
@@ -108,6 +108,21 @@ export interface HeaderLink {
 	/** The number of items. A view without any only shows while it is the current one. */
 	count?: number | null;
 }
+
+/**
+ * Returns the class that says when a button shows: one that opens a panel without room for it,
+ * and one that turns a panel on and off with room. The styles know that from the first HTML on.
+ *
+ * @param action
+ * @param action.opensPanel Whether it opens a panel.
+ * @param action.isPressed  Whether it is on, for one that turns something on and off.
+ */
+const getVisibilityClass = ( { opensPanel, isPressed }: HeaderAction ) => {
+	if ( opensPanel ) {
+		return 'admin-app__only-narrow';
+	}
+	return isPressed !== undefined && 'admin-app__only-wide';
+};
 
 /** The buttons of the classic screen for its help and its options, and what they open. */
 const PANELS = {
@@ -266,6 +281,7 @@ export function getItemCount( shown: number, total: number ) {
  * @param props.count      How many items a list has, as text next to the title.
  * @param props.width      How wide the content is, next to panels.
  * @param props.panels     One or two `AdminPanel`s next to the content.
+ * @param props.hasDetails Whether one of them has the width `details`, and shows from the start when there is room.
  * @param props.form       The attributes of a form around the content and the panels. The notices can not have a form then.
  * @param props.children   The content.
  */
@@ -286,6 +302,7 @@ export function AdminScreen( {
 	count,
 	width = 'fill',
 	panels,
+	hasDetails = false,
 	form,
 	children,
 }: {
@@ -304,6 +321,7 @@ export function AdminScreen( {
 	count?: string;
 	width?: PanelWidth;
 	panels?: ReactNode;
+	hasDetails?: boolean;
 	form?: ComponentProps< 'form' >;
 	children: ReactNode;
 } ) {
@@ -378,9 +396,13 @@ export function AdminScreen( {
 				<div className="admin-app">
 					<Surface
 						{ ...form }
-						className={ `admin-app__surface ${
-							form?.className ?? ''
-						}`.trim() }
+						className={ [
+							'admin-app__surface',
+							hasDetails && 'has-details',
+							form?.className,
+						]
+							.filter( Boolean )
+							.join( ' ' ) }
 						style={
 							listWidth
 								? ( {
@@ -462,8 +484,7 @@ export function AdminScreen( {
 													key={ action.id }
 													className={ getActionClass(
 														action.label,
-														!! opensPanel &&
-															'admin-app__only-narrow'
+														getVisibilityClass( action )
 													) }
 													variant={
 														action.variant ??

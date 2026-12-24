@@ -43,9 +43,6 @@ body.has-admin-app #wpfooter {
  * What scripts of plugins add outside of the app, such as a bar, is above it. The
  * height of that is `--wp-admin-app-top`. See `wp_admin_app_print_layout_script()`.
  */
-body.has-admin-app #wp-admin-app-place {
-	margin: 0;
-}
 
 /* The height of the bars alone. The row with the pages of a section is above them, on the frame. */
 body.has-admin-app {
@@ -363,6 +360,14 @@ body:has(.admin-app__panel-footer) .admin-app__snackbars {
 	.admin-app__panel.is-list {
 		max-width: 60%;
 	}
+
+	/*
+	 * The browser can show the content before the HTML of the panel is there. Until then, this
+	 * is its room. In Chromium, nothing is a `:last-child` before all of its parent is there.
+	 */
+	.admin-app__surface.has-details > .admin-app__panel.is-main:not(:has(~ .admin-app__panel)) {
+		margin-inline-end: calc(356px + var(--wpds-dimension-gap-sm));
+	}
 }
 
 /* Not for three. The first one is behind the button to go back. */
@@ -385,6 +390,7 @@ body:has(.admin-app__panel-footer) .admin-app__snackbars {
 
 /* Only for the last one that is open. */
 @container admin-app-surface (width < 820px) {
+	.admin-app .admin-app__only-wide,
 	.admin-app__panel:is(:not(.is-open), .is-empty),
 	.admin-app__panel:has(~ .admin-app__panel.is-open:not(.is-empty)),
 	.admin-app__panel-close {

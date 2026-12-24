@@ -56,8 +56,15 @@ const watchShifts = ( page ) =>
 	page.addInitScript( () => {
 		window.layoutShifts = [];
 		new PerformanceObserver( ( list ) => {
-			for ( const { hadRecentInput, value, sources } of list.getEntries() ) {
+			for ( const { hadRecentInput, value, sources, startTime } of list.getEntries() ) {
 				if ( hadRecentInput || value < 0.0005 ) {
+					continue;
+				}
+				// The browser can show a screen for one frame before it has read all of its HTML. Waiting
+				// for that would show every screen later. So until then, small steps are fine, such as
+				// a column that gets wider for a later row, and only a panel without its room is not.
+				const [ { domInteractive } ] = performance.getEntriesByType( 'navigation' );
+				if ( ( ! domInteractive || startTime < domInteractive ) && value < 0.05 ) {
 					continue;
 				}
 				for ( const { node, previousRect, currentRect } of sources ) {

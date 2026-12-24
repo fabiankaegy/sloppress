@@ -121,7 +121,6 @@ class WP_Admin_App_Screen {
 			$this->dashboard = new WP_Admin_App_Dashboard();
 		}
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue' ), PHP_INT_MAX );
-		add_action( 'admin_head', 'wp_admin_app_print_paint_link' );
 		add_action( 'in_admin_header', 'wp_admin_app_print_start_script', PHP_INT_MIN );
 		add_action( $this->notices_hook, 'ob_start', PHP_INT_MIN, 0 );
 		add_action( 'all_admin_notices', array( $this, 'capture_notices' ), PHP_INT_MAX );
@@ -149,7 +148,6 @@ class WP_Admin_App_Screen {
 		if ( 'other' === $sorting ) {
 			// Without this, the classic screen shows. See capture_notices().
 			remove_action( $this->notices_hook, 'ob_start', PHP_INT_MIN );
-			remove_action( 'admin_head', 'wp_admin_app_print_paint_link' );
 			remove_action( 'in_admin_header', 'wp_admin_app_print_start_script', PHP_INT_MIN );
 			remove_filter( 'wp_comment_reply', array( __CLASS__, 'skip_comment_reply' ) );
 			return;
@@ -214,6 +212,7 @@ class WP_Admin_App_Screen {
 			if ( $has_vars ) {
 				add_action( 'admin_footer', $js_vars );
 			}
+			wp_admin_app_print_classic_script();
 			echo $this->notices, $this->dashboard ? $this->dashboard->restore( $content ) : $content; // phpcs:ignore WordPress.Security.EscapeOutput -- What the file printed.
 			if ( 'edit-comments.php' === $this->file ) {
 				remove_filter( 'wp_comment_reply', array( __CLASS__, 'skip_comment_reply' ) );
