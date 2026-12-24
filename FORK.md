@@ -78,7 +78,7 @@ cp -Rc src "$TMPDIR/sloppress"
 npx @wp-playground/cli@latest server --port=9500 --php=8.4 --mount-before-install="$TMPDIR/sloppress:/wordpress" --login
 ```
 
-CI runs PHPUnit and the end-to-end tests on every pull request. Gutenberg's tests run locally with `npm run test:unit` and `npm run typecheck` in `gutenberg/`.
+CI runs PHPUnit, the end-to-end tests, and the linters on every pull request. `tools/slopfork/lint.sh` runs the linters locally. Gutenberg's tests run locally with `npm run test:unit` and `npm run typecheck` in `gutenberg/`.
 
 ## Upstream
 
@@ -103,6 +103,7 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 | Gutenberg is built from source | Upstream downloads a build, which replaces `gutenberg/`. Here that is the source, so nothing may download into it. | `tools/slopfork/build-gutenberg.js`, `Gruntfile.js`, `package.json`, `tools/gutenberg/download.js` |
 | Generated files are not tracked | Every build and every upstream Gutenberg update changes them. | `tools/slopfork/untracked-paths.txt`, `.gitignore` |
 | Upstream workflows are removed | They target upstream's infrastructure. The fork has its own. | `tools/slopfork/untracked-paths.txt` |
+| Linters only check what the fork changed | Upstream checks its own files, and all of them take too long. The rules are the ones of upstream. Adding a suppression needs a reason in a comment next to it. When a sync brings errors into files of the fork, fix the code. | `tools/slopfork/lint.sh`, `.github/workflows/slopfork-ci.yml` |
 | Gutenberg builds with the `wp` prefix | Core calls the generated admin pages as `wp_*`, and `gutenberg_*` functions clash with the Gutenberg plugin. Upstream sets this name when it builds for core. | `wpPlugin.name` in `gutenberg/package.json` |
 | No `prepare` script in Gutenberg | It installs git hooks, and fails because `gutenberg/` is not a repository. | `gutenberg/package.json` |
 | Test for missing functions | Core blocks are built from the Gutenberg source, which can call a function that core does not have. That is a fatal error when the block renders. | `Blocks_CoreBlockFunctionsExist_Test.php` |

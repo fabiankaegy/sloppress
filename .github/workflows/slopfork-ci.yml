@@ -13,6 +13,32 @@ env:
   LOCAL_PHP_XDEBUG: false
 
 jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # Finds the last snapshots of upstream in the history. Files that are not
+      # checked out are not downloaded.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: gutenberg/.nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            gutenberg/package-lock.json
+      - run: npm ci
+      - run: npm ci
+        working-directory: gutenberg
+      - run: composer install --no-interaction --no-progress
+        working-directory: gutenberg
+      - run: tools/slopfork/lint.sh
+
   gutenberg:
     name: Gutenberg ${{ matrix.name }}
     runs-on: ubuntu-24.04
@@ -86,3 +112,7 @@ jobs:
         run: npm run test:react && npm run test:react-build
         env:
           PHP: docker run --rm --network host --volume ${{ github.workspace }}:${{ github.workspace }} --env TZ=UTC --entrypoint php wordpressdevelop/php:8.4-fpm
+      # Reads the packages that `build:dev` made.
+      - if: matrix.script == 'test:php'
+        run: npm run lint:published-deps
+        working-directory: gutenberg
