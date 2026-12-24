@@ -69,7 +69,11 @@ describe( 'the scripts of a screen', () => {
 			`<div id="test-content" class="admin-app__server-html"><p>Before<script>testCalls.push( document.currentScript.parentElement.textContent.slice( 0, 6 ) );</script></p></div>`
 		);
 		const start = vi.fn( () => calls.push( 'start' ) );
-		window.wpAdminAppListeners = { start, release: vi.fn() };
+		window.wpAdminAppListeners = {
+			start,
+			release: vi.fn(),
+			isLibrary: () => false,
+		};
 
 		await run(
 			getScreen(
@@ -100,7 +104,11 @@ describe( 'the scripts of a screen', () => {
 		const code = '<script id="test-inline">testCalls.push( "x" );</script>';
 		const screen = getScreen( '/test.php', APP + code );
 		const release = vi.fn();
-		window.wpAdminAppListeners = { start: vi.fn(), release };
+		window.wpAdminAppListeners = {
+			start: vi.fn(),
+			release,
+			isLibrary: () => false,
+		};
 
 		await run( screen );
 		scripts.releaseScripts( screen );
