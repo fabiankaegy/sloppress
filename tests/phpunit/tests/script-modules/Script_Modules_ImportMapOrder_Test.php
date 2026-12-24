@@ -78,6 +78,8 @@ class Script_Modules_ImportMapOrder_Test extends WP_UnitTestCase {
 			}
 		);
 
+		// PHPUnit printed something already.
+		set_error_handler( static fn ( $level, $message ) => str_contains( $message, 'headers already sent' ), E_WARNING );
 		$html = $this->get_page(
 			static function () {
 				global $title, $hook_suffix, $current_screen, $wp_locale, $pagenow, $update_title, $total_update_count, $parent_file, $typenow, $menu, $submenu, $_wp_submenu_nopriv, $_wp_real_parent_file, $_wp_menu_nopriv, $_registered_pages, $_parent_pages, $wp_version;
@@ -93,6 +95,7 @@ class Script_Modules_ImportMapOrder_Test extends WP_UnitTestCase {
 				require ABSPATH . 'wp-admin/admin-footer.php';
 			}
 		);
+		restore_error_handler();
 
 		$modules = $this->get_modules( $html );
 		$this->assertSame( array( 'importmap', array( 'dependency' ) ), $modules[0] );
@@ -129,7 +132,7 @@ class Script_Modules_ImportMapOrder_Test extends WP_UnitTestCase {
 		$html = $this->get_page(
 			static function () {
 				wp_script_modules()->hold_page_for_import_map();
-				ob_start( 'strtoupper' );
+				ob_start( static fn ( $part ) => strtoupper( $part ) );
 				echo 'a<link rel="modulepreload" href="/app.js">';
 				wp_enqueue_script_module( 'late', '/late.js', array( 'dependency' ) );
 				wp_script_modules()->print_import_map();
