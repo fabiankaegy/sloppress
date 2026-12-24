@@ -316,6 +316,8 @@ class WP_Admin_App_Dashboard {
 
 		return array(
 			'page'       => $this->page,
+			// The dashboard of a user is in a folder of its own, but leads to the site.
+			'adminUrl'   => admin_url( '', 'relative' ),
 			'columns'    => array_values( $columns ),
 			'closed'     => $closed,
 			'hidden'     => array_values( array_intersect( $hidden, array_keys( $widgets ) ) ),

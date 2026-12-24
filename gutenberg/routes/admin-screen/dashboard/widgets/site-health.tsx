@@ -49,7 +49,8 @@ function getText( { recommended, critical }: Counts ) {
 	);
 }
 
-export function SiteHealth( { data }: WidgetProps< Counts > ) {
+export function SiteHealth( { data, dashboard }: WidgetProps< Counts > ) {
+	const url = `${ dashboard.adminUrl }site-health.php`;
 	const issues = data.recommended + data.critical;
 	if ( ! issues && ! data.good ) {
 		return (
@@ -63,7 +64,7 @@ export function SiteHealth( { data }: WidgetProps< Counts > ) {
 						''
 					).replace( ' href=""', '' ),
 					// eslint-disable-next-line jsx-a11y/anchor-has-content -- The text has it.
-					{ a: <a href="site-health.php" /> }
+					{ a: <a href={ url } /> }
 				) }
 			</p>
 		);
@@ -94,7 +95,7 @@ export function SiteHealth( { data }: WidgetProps< Counts > ) {
 				<p>{ getText( data ) }</p>
 				{ issues > 0 && (
 					<p>
-						<a href="site-health.php">
+						<a href={ url }>
 							{ sprintf(
 								/* translators: %d: Number of issues. */
 								_n(

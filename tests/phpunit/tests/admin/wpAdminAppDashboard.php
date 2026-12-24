@@ -339,4 +339,21 @@ class Tests_Admin_WpAdminAppDashboard extends WP_UnitTestCase {
 		$this->assertNull( $dashboard->get_data( $panel() )['welcome']['panel'] );
 		$this->assertSame( '<p>Hi</p>', $dashboard->get_parts( $panel() )['welcome-panel'] );
 	}
+
+	/**
+	 * @group ms-required
+	 *
+	 * @covers ::get_data
+	 */
+	public function test_the_network_has_a_dashboard() {
+		set_current_screen( 'dashboard-network' );
+		list( 'data' => $data ) = $this->print_dashboard();
+
+		$this->assertSame( 'dashboard-network', $data['page'] );
+		$this->assertSame( admin_url( '', 'relative' ), $data['adminUrl'] );
+		$network = ( (array) $data['widgets'] )['network_dashboard_right_now'];
+		$this->assertTrue( $network['hasComponent'] );
+		$this->assertStringContainsString( number_format_i18n( get_user_count() ), wp_json_encode( $network['data'] ) );
+		$this->assertArrayNotHasKey( 'dashboard_activity', (array) $data['widgets'] );
+	}
 }

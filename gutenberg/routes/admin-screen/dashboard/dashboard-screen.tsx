@@ -329,6 +329,7 @@ export function DashboardScreen( { screen }: { screen: DashboardData } ) {
 						<Welcome
 							panel={ welcome.panel }
 							html={ parts[ 'welcome-panel' ] }
+							adminUrl={ dashboard.adminUrl }
 							onDismiss={ () => toggleWidget( 'welcome' ) }
 						/>
 					</div>

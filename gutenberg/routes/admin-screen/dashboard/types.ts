@@ -30,6 +30,8 @@ export interface WelcomeData {
 export interface Dashboard {
 	/** The ID of the screen, such as `dashboard-network`. */
 	page: string;
+	/** The URL of the admin of the site, with a slash at the end. */
+	adminUrl: string;
 	columns: Columns;
 	closed: string[];
 	hidden: string[];

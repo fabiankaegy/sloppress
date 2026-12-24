@@ -66,19 +66,31 @@ class WP_Admin_App_Screen {
 	private $removed_scripts = array();
 
 	/**
+	 * The hook for the notices of the current admin.
+	 *
+	 * @var string
+	 */
+	private $notices_hook = 'admin_notices';
+
+	/**
 	 * Constructor.
 	 *
 	 * @param string $file The name of the file, such as `users.php`.
 	 */
 	public function __construct( $file ) {
 		$this->file = $file;
+		if ( is_network_admin() ) {
+			$this->notices_hook = 'network_admin_notices';
+		} elseif ( is_user_admin() ) {
+			$this->notices_hook = 'user_admin_notices';
+		}
 		if ( 'index.php' === $file ) {
 			require_once ABSPATH . 'wp-admin/includes/class-wp-admin-app-dashboard.php';
 			$this->dashboard = new WP_Admin_App_Dashboard();
 		}
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue' ), PHP_INT_MAX );
 		add_action( 'in_admin_header', 'wp_admin_app_print_start_script', PHP_INT_MIN );
-		add_action( 'admin_notices', 'ob_start', PHP_INT_MIN, 0 );
+		add_action( $this->notices_hook, 'ob_start', PHP_INT_MIN, 0 );
 		add_action( 'all_admin_notices', array( $this, 'capture_notices' ), PHP_INT_MAX );
 		add_action( 'admin_content_end', array( $this, 'print_screen' ) );
 		add_filter( 'wp_comment_reply', array( __CLASS__, 'skip_comment_reply' ) );
@@ -115,7 +127,7 @@ class WP_Admin_App_Screen {
 	 */
 	public function capture_notices() {
 		// A plugin can remove all functions from the hook, and then the classic screen shows.
-		if ( did_action( 'admin_notices' ) && has_action( 'admin_notices', 'ob_start' ) ) {
+		if ( did_action( $this->notices_hook ) && has_action( $this->notices_hook, 'ob_start' ) ) {
 			$this->notices = ob_get_clean();
 			$this->dashboard?->start();
 			ob_start();

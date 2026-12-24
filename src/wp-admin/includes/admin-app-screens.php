@@ -62,8 +62,11 @@ function wp_get_admin_app_screens() {
 	 */
 	$screens = apply_filters( 'admin_app_screens', $screens );
 
-	// The network admin has files with the same names.
-	return is_network_admin() || is_user_admin() || ! wp_supports_react_server() ? array() : $screens;
+	if ( is_network_admin() || is_user_admin() ) {
+		// They have files with the same names.
+		$screens = array_intersect_key( $screens, array( 'index.php' => true ) );
+	}
+	return wp_supports_react_server() ? $screens : array();
 }
 
 /**

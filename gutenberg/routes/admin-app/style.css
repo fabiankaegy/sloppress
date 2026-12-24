@@ -10,22 +10,25 @@
 	}
 }
 
-/* The ID in the body is for the screens about WordPress, which have a rule of their own. */
-body.js #wpwrap #wpcontent {
+/*
+ * Without the app, the classic screen shows. The ID in the body is for the screens about
+ * WordPress, which have a rule of their own.
+ */
+body.js:has(.admin-app) #wpwrap #wpcontent {
 	padding-inline: 0;
 }
 
-body.js #screen-meta {
+body.js:has(.admin-app) #screen-meta {
 	margin: 0;
 }
 
-body.js #wpbody-content {
+body.js:has(.admin-app) #wpbody-content {
 	padding-bottom: 0;
 }
 
 /* The menu of the screen has these. */
-body.js #screen-meta-links,
-body.js #wpfooter {
+body.js:has(.admin-app) #screen-meta-links,
+body.js:has(.admin-app) #wpfooter {
 	display: none;
 }
 
@@ -90,6 +93,11 @@ body.js #wpfooter {
 
 .admin-app__notices .wrap {
 	margin: 0;
+}
+
+/* Some plugins have a banner that covers the padding of the classic screen. */
+:is(#wp-admin-app-notices, #wp-admin-app-notices > .wrap) > :not(.wrap, .notice, .updated, .error, :empty) {
+	margin: var(--wpds-dimension-gap-lg) 0 0;
 }
 
 /* The links next to the title of the classic screen. */

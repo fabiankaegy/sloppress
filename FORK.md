@@ -218,7 +218,7 @@ Large sites get less work for the database: the list of pages is flat above 5,00
 
 - **A list table** becomes `DataViews`. Columns, views, filters, row actions and bulk actions come from the table. The arguments in the URL are the same, and an action sends the same request as on the classic list. The app only runs the actions of core without a page load. For others, it follows the link or clicks the control of the plugin.
 - **A form** keeps its controls. PHP moves their table rows into sections, so what the form sends is the same, and scripts still find their elements. A layout says which row is in which section. Rows that no layout mentions have a section of their own. After saving, only the markup that is different changes.
-- **Anything else** keeps the markup of WordPress, with the design of the app. After a request, the new markup replaces the old one, and the scripts of the screen run again. The dashboard, the plugin and theme directories, the file editors and the updates work this way.
+- **Anything else** keeps the markup of WordPress, with the design of the app. After a request, the new markup replaces the old one, and the scripts of the screen run again. The plugin and theme directories, the file editors and the updates work this way until they are made from the parts of the app.
 
 **Plugins and themes:** Many plugins have scripts for their row in the list of plugins, for example to ask why someone deactivates them. So the classic list stays in the page, hidden, and the app clicks its controls. When no script stops the click, the app sends the request. `admin-app-extensions.php` reads what only these lists have, such as versions, links, updates and notes. The installed themes come from the same data as in the classic screen. Updating and deleting uses the requests of `wp.updates`, one item after another, and its dialog when the server needs credentials.
 
@@ -232,9 +232,41 @@ All of them open and save without a page load. The app asks before unsaved chang
 
 - `src/wp-admin/includes/admin-app-screens.php`: the screens. `class-wp-admin-app-screen.php` reads them, `admin-app-lists.php` reads list tables, `admin-app-extensions.php` has what is special about plugins and themes, `admin-app-forms.php` moves the rows of forms, and `admin-app-settings-forms.php` has the layouts of the settings.
 - `src/wp-admin/admin-footer.php`: the `admin_content_end` hook, where the app prints.
-- `gutenberg/routes/admin-screen/`: the app. `app.tsx` also has the list of posts. `content.css`, `core-pages.css` and `dashboard.css` have the design for the markup of WordPress.
+- `gutenberg/routes/admin-screen/`: the app. `app.tsx` also has the list of posts. `content.css` and `core-pages.css` have the design for the markup of WordPress.
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminAppScreens.php`, `tests/e2e/specs/admin-app-screens.test.js`, `tests/e2e/specs/admin-app-extensions.test.js` and `gutenberg/routes/admin-screen/test/`. The end-to-end tests of upstream are for the classic screens. They get them with a header that `tests/e2e/playwright.config.js` sends and `tests/e2e/assets/classic-screens.php` reads, so no upstream test has to change. The utilities of the tests, which read some classic pages, are recognized by their user agent.
+
+### Changes show right away
+
+**Intent:** The admin does not wait for the server when it knows what will happen. When the server says no, the change goes back, and a message says why.
+
+**How it works:** Three parts in `gutenberg/routes/admin-app/`, which every screen uses:
+
+- `useOptimisticState()` shows a change while its request runs. The changes reach the server in the order they were made, and one that fails takes back only itself. The ones that the server saved belong to the data that it sent, so they are still there after going back to a screen.
+- `requests.ts` sends requests to `admin-ajax.php` and the files of the screens, and says what went wrong: refused, offline, or a session that ended. It also knows which changes still wait for an answer.
+- `showMessage()` in `messages.ts` shows a message, which can have actions such as "Undo". It stays when another screen opens, because an answer can come after that.
+
+After a change, all screens that were open before are old. A list shows at once and gets the new version. A screen with scripts of plugins waits for it, because these scripts must only run once.
+
+**Tests:** `gutenberg/routes/admin-app/test/` and "goes back when a change does not work" in `tests/e2e/specs/admin-app-dashboard.test.js`.
+
+### Dashboard
+
+**Intent:** The widgets of core are made for the app and react at once. The widgets of plugins work as before, with the same functions, hooks and options.
+
+**How it works:** `wp_dashboard()` runs as always. `WP_Admin_App_Dashboard` keeps what each widget prints. A widget of core has a component instead, which gets data, unless a plugin replaced its callback. The dashboards of the network and of a user work in the same way.
+
+- **Plugin widgets:** React never touches what is in them. Moving a card does not take its element out of the page (where the browser can do that), so text, handlers and iframes stay. An error in one widget does not break the others.
+- **Order:** The columns of the classic dashboard, `normal`, `side`, `column3` and `column4`, are the columns here, so the user options are the same ones. How many show depends on the space.
+- **Slow widgets:** A widget of a plugin that took more than 200 ms the last time comes after the rest of the page. News and events do too, when WordPress does not have them already.
+- **Hooks in the markup of core:** `dashboard_glance_items`, `rightnow_end`, `activity_box_end` and `comment_row_actions` still add to the new widgets.
+
+The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays the same. It is a new system for widgets, with a grid and a registry of its own, and has no place for the widgets of plugins that exist. If upstream makes it the dashboard, its widget types can be cards here.
+
+- `src/wp-admin/includes/class-wp-admin-app-dashboard.php`: the data.
+- `gutenberg/routes/admin-screen/dashboard/`: the cards. `board-element.ts` moves them, and `widgets/` has the ones of core.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminAppDashboard.php`, `tests/e2e/specs/admin-app-dashboard.test.js` with the example widgets `tests/e2e/assets/dashboard-widgets.php`, and `gutenberg/routes/admin-screen/dashboard/test/`.
 
 ### New screens are screens of the admin app
 

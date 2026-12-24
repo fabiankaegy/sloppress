@@ -69,9 +69,9 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 	/**
 	 * @covers ::wp_get_admin_app_screens
 	 */
-	public function test_the_network_admin_is_not_in_the_app() {
+	public function test_the_network_admin_only_has_the_dashboard_in_the_app() {
 		set_current_screen( 'users-network' );
-		$this->assertSame( array(), wp_get_admin_app_screens() );
+		$this->assertSame( array( 'index.php' ), array_keys( wp_get_admin_app_screens() ) );
 	}
 
 	/**
@@ -117,6 +117,10 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The actions for a user are others in a network.
+	 *
+	 * @group ms-excluded
+	 *
 	 * @covers ::wp_admin_app_read_list
 	 * @covers ::wp_admin_app_read_list_column
 	 * @covers ::wp_admin_app_read_list_row

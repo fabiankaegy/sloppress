@@ -12,7 +12,10 @@ interface Step {
 	href: string | null;
 }
 
-const getSteps = ( { isBlockTheme, customizeUrl }: WelcomeData ): Step[] => [
+const getSteps = (
+	{ isBlockTheme, customizeUrl }: WelcomeData,
+	adminUrl: string
+): Step[] => [
 	{
 		icon: pencil,
 		title: __( 'Author rich content with blocks and patterns' ),
@@ -20,7 +23,7 @@ const getSteps = ( { isBlockTheme, customizeUrl }: WelcomeData ): Step[] => [
 			'Block patterns are pre-configured block layouts. Use them to get inspired or create new pages in a flash.'
 		),
 		label: __( 'Add a new page' ),
-		href: 'post-new.php?post_type=page',
+		href: `${ adminUrl }post-new.php?post_type=page`,
 	},
 	...( isBlockTheme
 		? [
@@ -31,7 +34,7 @@ const getSteps = ( { isBlockTheme, customizeUrl }: WelcomeData ): Step[] => [
 						'Design everything on your site — from the header down to the footer, all using blocks and patterns.'
 					),
 					label: __( 'Open site editor' ),
-					href: 'site-editor.php',
+					href: `${ adminUrl }site-editor.php`,
 				},
 				{
 					icon: brush,
@@ -42,7 +45,7 @@ const getSteps = ( { isBlockTheme, customizeUrl }: WelcomeData ): Step[] => [
 						'Tweak your site, or give it a whole new look! Get creative — how about a new color palette or font?'
 					),
 					label: __( 'Edit styles' ),
-					href: 'site-editor.php?p=%2Fstyles',
+					href: `${ adminUrl }site-editor.php?p=%2Fstyles`,
 				},
 			]
 		: [
@@ -75,15 +78,18 @@ const getSteps = ( { isBlockTheme, customizeUrl }: WelcomeData ): Step[] => [
  * @param props
  * @param props.panel     What it leads to. Null when a plugin has its own panel.
  * @param props.html      The markup of that.
+ * @param props.adminUrl  The URL of the admin of the site.
  * @param props.onDismiss Hides it.
  */
 export function Welcome( {
 	panel,
 	html,
+	adminUrl,
 	onDismiss,
 }: {
 	panel: WelcomeData | null;
 	html?: string;
+	adminUrl: string;
 	onDismiss: () => void;
 } ) {
 	return (
@@ -117,7 +123,7 @@ export function Welcome( {
 						</a>
 					</div>
 					<ul>
-						{ getSteps( panel ).map(
+						{ getSteps( panel, adminUrl ).map(
 							( { icon, title, text, label, href } ) => (
 								<li key={ title }>
 									<Icon icon={ icon } />
