@@ -709,4 +709,15 @@ describe( 'normalizeFields: default getValue', () => {
 			expect( resultDesc ).toBe( 15 );
 		} );
 	} );
+
+	it( 'creates the filters once for each type', () => {
+		const [ name, city, size ] = normalizeFields( [
+			{ id: 'name', type: 'text' },
+			{ id: 'city', type: 'text' },
+			{ id: 'size', type: 'integer' },
+		] );
+		expect( name.filter.is ).toBeDefined();
+		expect( city.filter ).toBe( name.filter );
+		expect( size.filter ).not.toBe( name.filter );
+	} );
 } );
