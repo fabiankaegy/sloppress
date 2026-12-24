@@ -187,7 +187,7 @@ New plugins have an `AGENTS.md` that says so. While Storybook runs, `/manifests/
 
 `npm run create:react-block` adds the commands to a new plugin, and there is nothing to install. Anywhere else in the repository, the command is `node tools/slopfork/storybook/cli.js`. It uses the WordPress in `src/`.
 
-Blocks with React components that PHP renders only work here for now, because the build for them is a part of this repository.
+Blocks with React components that PHP renders also work in other projects, with the package `@sloppress/react`. Only the WordPress of this repository can render them, so `wordpress` has to name a ZIP file of it.
 
 ## How it works
 

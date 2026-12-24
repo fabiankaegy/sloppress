@@ -10,6 +10,7 @@
 const fs = require( 'fs' );
 const path = require( 'path' );
 const { build, report } = require( './build' );
+const { isInRepository } = require( './modules' );
 
 const rootDir = path.resolve( __dirname, '../../..' );
 
@@ -65,7 +66,8 @@ export default function ${ name }( { attributes, blockProps, children }: BlockPr
 
 function getPlugin( plugin, directory ) {
 	const tools = path.relative( directory, __dirname ).split( path.sep ).join( '/' );
-	const command = `node ${ tools }/build.js blocks --out build --name ${ plugin }/blocks`;
+	const command = isInRepository ? `node ${ tools }/build.js blocks --out build --name ${ plugin }/blocks` : `wp-react build --name ${ plugin }/blocks`;
+	const storybook = isInRepository ? `node ${ path.posix.join( tools, '../storybook/cli.js' ) }` : 'wp-storybook';
 	return {
 		[ `${ plugin }.php` ]: `<?php
 /**
@@ -75,8 +77,8 @@ function getPlugin( plugin, directory ) {
 
 add_action( 'init', fn () => wp_register_react_app( __DIR__ . '/build' ) );
 `,
-		'package.json': toJson( { name: plugin, private: true, scripts: { start: `${ command } --watch`, build: command, storybook: `node ${ path.posix.join( tools, '../storybook/cli.js' ) }`, 'storybook:test': `node ${ path.posix.join( tools, '../storybook/cli.js' ) } test`, 'storybook:list': `node ${ path.posix.join( tools, '../storybook/cli.js' ) } list` } } ),
-		'tsconfig.json': toJson( { extends: `${ tools }/tsconfig.json`, files: [ `${ tools }/types/wordpress.d.ts`, 'build/types.d.ts' ], include: [ 'blocks' ] } ),
+		'package.json': toJson( { name: plugin, private: true, scripts: { start: `${ command } --watch`, build: command, storybook, 'storybook:test': `${ storybook } test`, 'storybook:list': `${ storybook } list` } } ),
+		'tsconfig.json': toJson( { extends: `${ isInRepository ? tools : '@sloppress/react' }/tsconfig.json`, files: [ `${ tools }/types/wordpress.d.ts`, 'build/types.d.ts' ], include: [ 'blocks' ] } ),
 		'.gitignore': 'build\nnode_modules\n',
 		'AGENTS.md': `# ${ toTitle( plugin ) }
 
@@ -89,13 +91,16 @@ Use a component that exists before you write another one:
 	};
 }
 
+/** In another project, the plugin is in the current folder, unless this is the plugin. */
+const findPlugin = ( plugin ) => ( fs.existsSync( `${ plugin }.php` ) ? process.cwd() : path.resolve( plugin ) );
+
 async function create( name, dir ) {
 	const [ , plugin, slug ] = name?.match( /^([a-z][a-z0-9-]*)\/([a-z][a-z0-9-]*)$/ ) ?? [];
 	if ( ! plugin ) {
-		throw new Error( 'Usage: npm run create:react-block -- <plugin>/<block> [--dir <directory of the plugin>]\nNames have lowercase letters, numbers and dashes, such as my-plugin/card.' );
+		throw new Error( `Usage: ${ isInRepository ? 'npm run create:react-block --' : 'wp-react create' } <plugin>/<block> [--dir <directory of the plugin>]\nNames have lowercase letters, numbers and dashes, such as my-plugin/card.` );
 	}
 	// npm changes the current directory to that of the package.
-	const directory = toRealPath( dir ? path.resolve( process.env.INIT_CWD ?? '', dir ) : path.join( rootDir, 'src/wp-content/plugins', plugin ) );
+	const directory = toRealPath( dir ? path.resolve( process.env.INIT_CWD ?? '', dir ) : isInRepository ? path.join( rootDir, 'src/wp-content/plugins', plugin ) : findPlugin( plugin ) );
 	const block = path.join( directory, 'blocks', slug );
 	const relative = ( file ) => {
 		const result = path.relative( fs.realpathSync( process.env.INIT_CWD ?? '.' ), file );
@@ -119,8 +124,12 @@ async function create( name, dir ) {
 	console.log( `${ isNew ? `Activate the plugin "${ toTitle( plugin ) }", and add the block "${ toTitle( slug ) }" to a post. ` : '' }To see changes right away:\n\n  cd ${ relative( directory ) || '.' }\n  npm start` );
 }
 
-const { positionals, values } = require( 'util' ).parseArgs( { allowPositionals: true, options: { dir: { type: 'string' } } } );
-create( positionals[ 0 ], values.dir ).catch( ( error ) => {
-	console.error( error.message );
-	process.exit( 1 );
-} );
+module.exports = { create };
+
+if ( require.main === module ) {
+	const { positionals, values } = require( 'util' ).parseArgs( { allowPositionals: true, options: { dir: { type: 'string' } } } );
+	create( positionals[ 0 ], values.dir ).catch( ( error ) => {
+		console.error( error.message );
+		process.exit( 1 );
+	} );
+}

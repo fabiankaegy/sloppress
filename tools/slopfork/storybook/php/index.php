@@ -70,6 +70,7 @@ if ( ! is_file( $config['installed'] ) ) {
 	ob_start();
 	foreach ( $config['plugins'] as $plugin ) {
 		try {
+			wp_register_plugin_realpath( WP_PLUGIN_DIR . "/$plugin" );
 			include_once WP_PLUGIN_DIR . "/$plugin";
 			do_action( "activate_$plugin", false );
 		} catch ( Throwable $error ) {

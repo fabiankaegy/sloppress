@@ -1,5 +1,6 @@
 /** The project that Storybook shows: its builds, its PHP, and what is in it. All parts of Storybook share one. */
 
+const { createRequire } = require( 'module' );
 const fs = require( 'fs' );
 const path = require( 'path' );
 const { parseArgs } = require( 'util' );
@@ -13,6 +14,12 @@ const IS_IGNORED = /[\\/](node_modules|vendor|\.git)[\\/]/;
 const IS_BUILT = /[\\/](build|dist)[\\/]/;
 const EMPTY_CATALOG = { blocks: {}, colors: [], icons: [], images: [], parts: [], patterns: [], styles: [], templates: [], variations: {} };
 
+/** Loads a file of the build for React components. It is next to this folder, or a package that the project has installed. */
+function requireReact( directory, file ) {
+	const own = path.join( __dirname, '../react' );
+	return require( fs.existsSync( path.join( own, 'build.js' ) ) ? path.join( own, file ) : createRequire( path.join( directory, 'package.json' ) ).resolve( `@sloppress/react/${ file }.js` ) );
+}
+
 /**
  * Finds the apps with React components that render in PHP, in the script that builds them, so that nobody has to say
  * it twice. Other builds of a project are its own: this only uses their result.
@@ -20,8 +27,12 @@ const EMPTY_CATALOG = { blocks: {}, colors: [], icons: [], images: [], parts: []
 function findApps( directory ) {
 	return ( readJson( path.join( directory, 'package.json' ) ).scripts?.build ?? '' )
 		.split( /&&|;/ )
-		.filter( ( command ) => /react\/build\.js|build:react-app/.test( command ) )
+		.filter( ( command ) => /react\/build\.js|build:react-app|wp-react build/.test( command ) )
 		.map( ( command ) => {
+			if ( /wp-react/.test( command ) ) {
+				const { entry, out, name } = requireReact( directory, 'cli' ).toBuildOptions( command.trim().split( /\s+/ ).slice( 2 ), directory );
+				return { options: { entry, out, name, minify: false, cache: new Map() } };
+			}
 			const { positionals, values } = parseArgs( { args: command.trim().split( /\s+/ ).slice( 2 ).filter( ( part ) => part !== '--' ), allowPositionals: true, strict: false, options: { out: { type: 'string' }, name: { type: 'string' } } } );
 			return { options: { entry: path.join( directory, positionals[ 0 ] ), out: path.join( directory, values.out ), name: values.name, minify: false, cache: new Map() } };
 		} );
@@ -54,7 +65,7 @@ async function createProject( directory ) {
 		if ( ! apps.length ) {
 			return;
 		}
-		const { build } = require( '../react/build' );
+		const { build } = requireReact( project.root, 'build' );
 		try {
 			await Promise.all(
 				apps
@@ -91,6 +102,10 @@ async function createProject( directory ) {
 
 	await buildApps();
 	const php = await startPhp( project, BASE );
+	if ( apps.length && ! fs.existsSync( path.join( php.config.core, 'wp-includes/react.php' ) ) ) {
+		php.stop();
+		throw new Error( 'PHP renders the React components of this project, and only the WordPress of SlopPress can do that. Add it as "wordpress" to "storybook" in the package.json: a folder, a ZIP file, or its URL.' );
+	}
 	const render = async ( view, story, headers = {} ) => php.request( { method: 'POST', url: `${ BASE }/@story/${ view }`, headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify( story ) } );
 
 	const loadCatalog = async () => {

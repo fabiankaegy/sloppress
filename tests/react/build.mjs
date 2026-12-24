@@ -147,3 +147,16 @@ test( 'one command creates a plugin with a block, and another block for it', () 
 	execFileSync( 'npm', [ 'run', 'build' ], { cwd: plugin } );
 	assert.match( fs.readFileSync( path.join( plugin, 'build/index.php' ), 'utf8' ), /'types\/my-goats\/big-card', 'types\/my-goats\/card'/ );
 } );
+
+test( 'the package has the versions of this repository, because PHP and the browser have to make the same HTML', () => {
+	const { dependencies } = JSON.parse( fs.readFileSync( `${ rootDir }/tools/slopfork/react/package.json`, 'utf8' ) );
+	// The folders in there have the name and version of each installed package.
+	const store = `${ rootDir }/gutenberg/node_modules/.store`;
+	const installed = fs.readdirSync( store ).flatMap( ( name ) => ( name.startsWith( '@' ) ? fs.readdirSync( `${ store }/${ name }` ).map( ( item ) => `${ name }/${ item }` ) : [ name ] ) );
+	for ( const [ name, version ] of Object.entries( dependencies ) ) {
+		const isInstalled = name.startsWith( '@wordpress/' )
+			? JSON.parse( fs.readFileSync( `${ rootDir }/gutenberg/packages/${ name.slice( 11 ) }/package.json`, 'utf8' ) ).version === version
+			: installed.some( ( item ) => item.startsWith( `${ name }@${ version }-` ) || item === `${ name }@${ version }` ) || ( fs.existsSync( `${ rootDir }/node_modules/${ name }` ) && JSON.parse( fs.readFileSync( `${ rootDir }/node_modules/${ name }/package.json`, 'utf8' ) ).version === version );
+		assert.ok( isInstalled, `${ name } is not ${ version } here. Change tools/slopfork/react/package.json.` );
+	}
+} );

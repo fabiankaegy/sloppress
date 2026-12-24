@@ -13,6 +13,9 @@ const LONG_TEXT = `${ TEXTS.join( ' ' ) } https://example.com/workspaces/acme/pr
 const isText = ( name ) => /text|description|content|caption|note|summary|quote|answer|body/i.test( name ) && ! /link|button|label/i.test( name );
 const isShort = ( name ) => /link|button|label|action|cta|newer|older/i.test( name );
 
+const words = [ 'title', 'subtitle', 'heading', 'headline', 'text', 'description', 'content', 'caption', 'label', 'quote', 'message', 'summary', 'biography' ];
+const TEXT = new RegExp( `(^|[_-])(${ words.join( '|' ) })$|[a-z0-9](${ words.map( ( word ) => word[ 0 ].toUpperCase() + word.slice( 1 ) ).join( '|' ) })$` );
+
 /**
  * What an attribute is for, by its definition and its name. Only our own build knows it for sure, and most blocks
  * have no other sign.
@@ -36,7 +39,8 @@ function guess( name, { role, source, type, selector = '' } = {} ) {
 	if ( /date/i.test( name ) ) {
 		return 'DateTime';
 	}
-	return type === 'rich-text' || role === 'content' || source === 'html' || source === 'text' ? 'RichText' : undefined;
+	// The last word says what it is: `successText` is a text, and `textColor` is not.
+	return type === 'rich-text' || role === 'content' || source === 'html' || source === 'text' || TEXT.test( name ) ? 'RichText' : undefined;
 }
 
 /** Whether an attribute is content, and not a setting. */
@@ -50,7 +54,8 @@ function sample( name, definition = {}, use, site, isLong, index ) {
 			if ( isLong ) {
 				return isText( name ) ? LONG_TEXT : LONG_TITLE;
 			}
-			return definition.default ?? pick( isShort( name ) ? SHORT : isText( name ) ? TEXTS : TITLES );
+			// Many blocks have an empty text as their default.
+			return definition.default || pick( isShort( name ) ? SHORT : isText( name ) ? TEXTS : TITLES );
 		case 'Image':
 			return pick( site.images );
 		case 'ImageId':
@@ -60,7 +65,7 @@ function sample( name, definition = {}, use, site, isLong, index ) {
 		case 'ImageAlt':
 			return site.images[ 0 ]?.alt;
 		case 'Url':
-			return definition.default ?? '#';
+			return definition.default || '#';
 		case 'Link':
 			return { url: '#' };
 		case 'Icon':

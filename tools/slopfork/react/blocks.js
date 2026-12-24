@@ -5,6 +5,7 @@
 
 const fs = require( 'fs' );
 const path = require( 'path' );
+const { findPackage } = require( './modules' );
 
 /** What an attribute can have as its `control`, and the types that it can have then. They are in `primitives/controls.jsx`. */
 const CONTROLS = {
@@ -36,7 +37,7 @@ const PRIMITIVES = {
 	Video: [ [ 'object' ], 'MediaValue' ],
 };
 
-const iconsDir = path.resolve( __dirname, '../../../gutenberg/packages/icons/src/library' );
+const iconsDir = path.join( findPackage( '@wordpress/icons' ), 'src/library' );
 
 const relative = ( file ) => path.relative( process.cwd(), file );
 
