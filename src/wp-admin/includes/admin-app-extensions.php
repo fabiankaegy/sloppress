@@ -18,6 +18,8 @@ function wp_admin_app_get_items( $file ) {
 			return wp_admin_app_get_plugin_items();
 		case 'themes.php':
 			return wp_admin_app_get_theme_items();
+		case 'tools.php':
+			return wp_admin_app_get_tool_items();
 	}
 	return array();
 }

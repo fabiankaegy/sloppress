@@ -208,6 +208,11 @@
 	min-width: 0;
 }
 
+.tools {
+	flex: none;
+	container-type: inline-size;
+}
+
 @container (max-width: 720px) {
 
 	.section {

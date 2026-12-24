@@ -553,6 +553,39 @@ test.describe( 'Screens in the admin app', () => {
 		);
 	} );
 
+	test( 'opens the tools, and downloads an export', async ( {
+		page,
+		admin,
+		postFactory,
+	} ) => {
+		// WordPress prints a warning in the export of a site without any posts.
+		await postFactory.create( { title: 'App export', status: 'publish' } );
+		await admin.visitAdminPage( 'tools.php' );
+		const app = getApp( page );
+		await expect( app ).toContainText( 'Categories and Tags Converter' );
+		const expectSamePage = await markPage( page );
+
+		await app
+			.getByRole( 'link', { name: 'Open Export', exact: true } )
+			.click();
+		await expect( heading( page, 'Export' ) ).toBeVisible();
+		await expect( app.locator( '#post-filters' ) ).toBeHidden();
+		await app.getByLabel( 'Posts', { exact: true } ).check();
+		await expect( app.locator( '#post-filters' ) ).toBeVisible();
+		const download = page.waitForEvent( 'download' );
+		await app.getByRole( 'button', { name: 'Download Export File' } ).click();
+		expect( ( await download ).suggestedFilename() ).toMatch( /\.xml$/ );
+
+		await page
+			.getByRole( 'navigation', { name: 'Main menu' } )
+			.getByRole( 'link', { name: /^Site Health/ } )
+			.click();
+		const passed = app.getByRole( 'button', { name: 'Passed tests' } );
+		await passed.click();
+		await expect( app.locator( '#health-check-issues-good' ) ).toBeVisible();
+		await expectSamePage();
+	} );
+
 	test( 'remembers the choice of the classic screen', async ( {
 		admin,
 		page,
