@@ -47,3 +47,16 @@ unlock( registeredStore ).registerPrivateSelectors( privateSelectors );
 // @see https://github.com/WordPress/gutenberg/pull/51145#discussion_r1239999590
 unlock( store ).registerPrivateActions( privateActions );
 unlock( store ).registerPrivateSelectors( privateSelectors );
+
+/**
+ * Adds a private selector that needs the components of this package. They import the
+ * store, so it can't import them.
+ *
+ * @param added The selectors.
+ */
+export function addPrivateSelectors(
+	added: Record< string, ( ...args: never[] ) => unknown >
+) {
+	unlock( registeredStore ).registerPrivateSelectors( added );
+	unlock( store ).registerPrivateSelectors( added );
+}

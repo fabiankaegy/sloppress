@@ -1,9 +1,9 @@
 import apiFetch from '@wordpress/api-fetch';
 import { store as noticesStore } from '@wordpress/notices';
-import { store as blockEditorStore } from '@wordpress/block-editor';
 import { decodeEntities } from '@wordpress/html-entities';
 import { __ } from '@wordpress/i18n';
 import type { ConnectionStatus } from '@wordpress/sync';
+import { blockEditorStore } from './block-editor-store';
 import { STORE_NAME } from './name';
 import { getEntitySyncManager } from './entity-sync';
 import { createSyncUndoLevelRecord } from './utils/sync-undo-levels';
@@ -400,7 +400,7 @@ export const saveDirtyEntities =
 		}
 		registry
 			.dispatch( blockEditorStore )
-			.__unstableMarkLastChangeAsPersistent();
+			?.__unstableMarkLastChangeAsPersistent();
 
 		return Promise.all( pendingSavedRecords )
 			.then( async ( values ) => {

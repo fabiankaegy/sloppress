@@ -1,6 +1,8 @@
+import { select } from '@wordpress/data';
 import { RichTextData, create, toHTMLString } from '@wordpress/rich-text';
 import warning from '@wordpress/warning';
 import type { Block } from '@wordpress/blocks';
+import { blockEditorStore } from '../block-editor-store';
 import getFootnotesOrder from './get-footnotes-order';
 import type { Footnote } from './types';
 
@@ -29,6 +31,11 @@ export function updateFootnotesFromMeta(
 
 	// If meta.footnotes is empty, it means the meta is not registered.
 	if ( meta.footnotes === undefined ) {
+		return output;
+	}
+
+	// Without the block editor, nobody can tell which footnotes the text has.
+	if ( ! select( blockEditorStore ) ) {
 		return output;
 	}
 
