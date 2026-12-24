@@ -55,7 +55,12 @@ interface Choice {
 }
 
 interface Metadata {
-	options?: Record< string, { label?: string; choices?: Choice[] } >;
+	name?: string;
+	options?: Record<
+		string,
+		{ label?: string; default?: string; choices?: Choice[] }
+	>;
+	bindings?: Record< string, { source?: string } >;
 }
 
 export interface PatternOption {
@@ -68,8 +73,10 @@ export interface PatternOption {
 		hides: boolean;
 		/** Slug of the background color that the choice sets, or keeps. */
 		color?: string;
+		/** Name of the block style that the choice sets, or keeps, and its block type. */
+		style?: { blockName: string; name: string };
 	} >;
-	/** Whether the choices change nothing but colors. */
+	/** Whether the choices only change colors and block styles, to different ones. */
 	isColor: boolean;
 	/** The value to use when there is none, if it is not the first choice. */
 	defaultValue?: string;
@@ -83,7 +90,30 @@ interface Pattern {
 /** Blocks by the name of their slot. */
 export type Slots = Record< string, Block[] >;
 
+/** Attributes that an instance overrides, by the name of the block. */
+export type Overrides = Record< string, Record< string, unknown > >;
+
+/** What an instance has of its own. */
+interface PatternInstance {
+	/** Values of the chosen options, by name. */
+	options?: SharedOptions;
+	/** Blocks of the instance. Slots that are not in here keep their default. */
+	slots?: Slots;
+	/** What `getSlotOverrides()` returns. */
+	slotOverrides?: string;
+	/** All patterns, if a slot accepts categories. */
+	patterns?: Pattern[];
+}
+
+const OVERRIDES_SOURCE = 'core/pattern-overrides';
 const COLOR_ATTRIBUTES = [ 'backgroundColor', 'textColor' ];
+
+const BLOCK_STYLE = /(?:^|\s)is-style-(\S+)/;
+
+const withoutBlockStyle = ( className: unknown ) =>
+	String( className ?? '' )
+		.replace( BLOCK_STYLE, '' )
+		.trim();
 
 const getMetadata = ( block: Block ) =>
 	( block.attributes.metadata ?? {} ) as Metadata;
@@ -91,7 +121,9 @@ const getMetadata = ( block: Block ) =>
 function getBlockOptions( block: Block ) {
 	return Object.entries( getMetadata( block ).options ?? {} ).filter(
 		( [ , option ] ) => option?.choices?.length
-	) as Array< [ string, { label?: string; choices: Choice[] } ] >;
+	) as Array<
+		[ string, { label?: string; default?: string; choices: Choice[] } ]
+	>;
 }
 
 const getSlotName = ( block: Block ) =>
@@ -114,6 +146,102 @@ export const getSharedNames = ( slot: Slot ) =>
 
 export const findPattern = ( blocks: Block[] ) =>
 	blocks.find( ( { name } ) => name === 'core/block' );
+
+const hasOverrides = ( { name, bindings }: Metadata ) =>
+	!! name &&
+	Object.values( bindings ?? {} ).some(
+		( binding ) => binding?.source === OVERRIDES_SOURCE
+	);
+
+/**
+ * Finds the blocks that have overrides.
+ *
+ * @param blocks Blocks of the pattern.
+ *
+ * @return The blocks, with the name that the overrides go by.
+ */
+export const getOverridableBlocks = (
+	blocks: Block[]
+): Array< { name: string; block: Block } > =>
+	blocks.flatMap( ( block ) => {
+		const metadata = getMetadata( block );
+		return [
+			...( hasOverrides( metadata )
+				? [ { name: metadata.name!, block } ]
+				: [] ),
+			...getOverridableBlocks( block.innerBlocks ),
+		];
+	} );
+
+/**
+ * Returns the overrides of blocks that are in a slot. An instance has them if the pattern
+ * made these blocks the default of a slot later.
+ *
+ * @param blocks  Blocks of the pattern.
+ * @param content Overrides of the instance.
+ *
+ * @return The overrides, as a string that only changes when they do, or `undefined`.
+ */
+export function getSlotOverrides( blocks: Block[], content?: Overrides ) {
+	const overridable = getOverridableBlocks(
+		Object.values( getSlots( blocks ) ).flat()
+	);
+	const overrides = Object.entries( content ?? {} ).filter( ( [ key ] ) =>
+		overridable.some( ( { name } ) => name === key )
+	);
+	return overrides.length
+		? JSON.stringify( Object.fromEntries( overrides ) )
+		: undefined;
+}
+
+/**
+ * Turns blocks with overrides into blocks that belong to the instance. Overrides go by the
+ * name of the block, so all items in a slot would have the same content.
+ *
+ * @param blocks    Blocks in a slot.
+ * @param overrides Overrides that the instance has for them, if the pattern provides them.
+ *
+ * @return The blocks. The ones without overrides stay the same objects.
+ */
+function applyOverrides( blocks: Block[], overrides: Overrides = {} ): Block[] {
+	const result = blocks.map( ( block ) => {
+		const innerBlocks = applyOverrides( block.innerBlocks, overrides );
+		const { bindings, ...metadata } = getMetadata( block );
+		if ( ! hasOverrides( { ...metadata, bindings } ) ) {
+			return innerBlocks === block.innerBlocks
+				? block
+				: { ...block, innerBlocks };
+		}
+		const otherBindings = Object.entries( bindings! ).filter(
+			( [ , binding ] ) => binding?.source !== OVERRIDES_SOURCE
+		);
+		return {
+			...block,
+			innerBlocks,
+			attributes: {
+				...block.attributes,
+				// An empty string stands for no value.
+				...Object.fromEntries(
+					Object.entries( overrides[ metadata.name! ] ?? {} ).map(
+						( [ key, value ] ) => [
+							key,
+							value === '' ? undefined : value,
+						]
+					)
+				),
+				metadata: otherBindings.length
+					? {
+							...metadata,
+							bindings: Object.fromEntries( otherBindings ),
+						}
+					: metadata,
+			},
+		};
+	} );
+	return result.every( ( block, index ) => block === blocks[ index ] )
+		? blocks
+		: result;
+}
 
 /**
  * Completes the definition of a slot with what only the pattern knows, for the editor. The
@@ -169,7 +297,7 @@ function getSlotAttributes(
 			];
 		} else {
 			additions.allowedBlocks = [ item.name ];
-			additions.item = item;
+			additions.item = applyOverrides( [ item ] )[ 0 ];
 		}
 	}
 	if ( sharedNames.length ) {
@@ -212,13 +340,14 @@ export const hasPatternCategories = ( blocks: Block[] ): boolean =>
  *
  * @param blocks Blocks of the pattern.
  *
- * @return The options. The first choice of each is the default.
+ * @return The options.
  */
 export function getPatternOptions( blocks: Block[] ): PatternOption[] {
 	const options = new Map< string, PatternOption >();
 
 	const collect = ( block: Block ) => {
-		for ( const [ name, { label, choices } ] of getBlockOptions( block ) ) {
+		for ( const [ name, definition ] of getBlockOptions( block ) ) {
+			const { label, choices } = definition;
 			const option = options.get( name ) ?? {
 				name,
 				label: label ?? name,
@@ -226,6 +355,7 @@ export function getPatternOptions( blocks: Block[] ): PatternOption[] {
 				isColor: true,
 			};
 			options.set( name, option );
+			option.defaultValue ??= definition.default;
 
 			for ( const { value, ...choice } of choices ) {
 				let known = option.choices.find( ( c ) => c.value === value );
@@ -240,10 +370,25 @@ export function getPatternOptions( blocks: Block[] ): PatternOption[] {
 				known.hides ||= !! choice.hidden;
 				known.color ??= ( choice.attributes?.backgroundColor ??
 					block.attributes.backgroundColor ) as string | undefined;
+				const { className } = {
+					...block.attributes,
+					...choice.attributes,
+				};
+				const [ , style ] =
+					String( className ).match( BLOCK_STYLE ) ?? [];
+				known.style ??= style
+					? { blockName: block.name, name: style }
+					: undefined;
 				option.isColor &&=
 					! choice.hidden &&
-					Object.keys( choice.attributes ?? {} ).every( ( key ) =>
-						COLOR_ATTRIBUTES.includes( key )
+					Object.entries( choice.attributes ?? {} ).every(
+						( [ key, change ] ) =>
+							COLOR_ATTRIBUTES.includes( key ) ||
+							( key === 'className' &&
+								withoutBlockStyle( change ) ===
+									withoutBlockStyle(
+										block.attributes.className
+									) )
 					);
 			}
 		}
@@ -255,7 +400,14 @@ export function getPatternOptions( blocks: Block[] ): PatternOption[] {
 	};
 	blocks.forEach( collect );
 
-	return [ ...options.values() ];
+	return [ ...options.values() ].map( ( option ) => ( {
+		...option,
+		// Swatches only help if they differ. The color of a block wins over its style.
+		isColor:
+			option.isColor &&
+			new Set( option.choices.map( ( c ) => c.color ?? c.style?.name ) )
+				.size > 1,
+	} ) );
 }
 
 /**
@@ -271,29 +423,31 @@ export function getOptionValue(
 	option: PatternOption,
 	options?: SharedOptions
 ) {
-	const value = options?.[ option.name ] ?? option.defaultValue;
-	return option.choices.some( ( choice ) => choice.value === value )
-		? value!
-		: option.choices[ 0 ].value;
+	return (
+		[ options?.[ option.name ], option.defaultValue ].find( ( value ) =>
+			option.choices.some( ( choice ) => choice.value === value )
+		) ?? option.choices[ 0 ].value
+	);
 }
 
 /**
  * Applies the options and the slots of an instance to the blocks of its pattern. Blocks
  * that do not change stay the same objects.
  *
- * @param blocks   Blocks of the pattern.
- * @param options  Values of the chosen options, by name.
- * @param slots    Blocks of the instance. Slots that are not in here keep their default.
- * @param patterns All patterns, if a slot accepts categories.
+ * @param blocks                 Blocks of the pattern.
+ * @param instance               What the instance has of its own.
  *
+ * @param instance.options
+ * @param instance.slots
+ * @param instance.slotOverrides
+ * @param instance.patterns
  * @return Blocks to show.
  */
 export function applyPatternInstance(
 	blocks: Block[],
-	options: SharedOptions | undefined,
-	slots: Slots,
-	patterns?: Pattern[]
+	{ options, slots = {}, slotOverrides, patterns }: PatternInstance
 ): Block[] {
+	const overrides: Overrides = JSON.parse( slotOverrides ?? '{}' );
 	const chosen = Object.fromEntries(
 		getPatternOptions( blocks ).map( ( option ) => [
 			option.name,
@@ -322,7 +476,8 @@ export function applyPatternInstance(
 
 		const slotName = getSlotName( block );
 		const innerBlocks = slotName
-			? ( slots[ slotName ] ?? block.innerBlocks )
+			? ( slots[ slotName ] ??
+				applyOverrides( block.innerBlocks, overrides ) )
 			: applyToList( block.innerBlocks );
 		const changes = choices.flatMap< Record< string, unknown > >(
 			( { attributes } ) => attributes ?? []
@@ -436,7 +591,7 @@ export function parseSlots( content?: string ): Slots {
 			.filter( ( { name } ) => name === 'core/slot' )
 			.map( ( { attributes, innerBlocks } ) => [
 				attributes.name,
-				innerBlocks,
+				applyOverrides( innerBlocks ),
 			] )
 	);
 }
@@ -478,8 +633,7 @@ function reuseBlocks( blocks: Block[], previous: Block[] = [] ): Block[] {
  */
 export function createPatternInstance() {
 	let patternBlocks: Block[] | undefined;
-	let patterns: Pattern[] | undefined;
-	let options: SharedOptions | undefined;
+	let own: Omit< PatternInstance, 'slots' > = {};
 	let savedSlots: string | undefined;
 	let slots: Slots = {};
 	let blocks: Block[] = [];
@@ -491,21 +645,20 @@ export function createPatternInstance() {
 		 * Returns the blocks to show. They are the same as before if nothing changed.
 		 *
 		 * @param nextPatternBlocks Blocks of the pattern.
-		 * @param nextOptions       Values of the chosen options, by name.
 		 * @param nextSavedSlots    Serialized slots.
-		 * @param nextPatterns      All patterns, if a slot accepts categories.
+		 * @param nextOwn           What else the instance has of its own.
 		 */
 		getBlocks(
 			nextPatternBlocks: Block[],
-			nextOptions?: SharedOptions,
 			nextSavedSlots?: string,
-			nextPatterns?: Pattern[]
+			nextOwn: typeof own = {}
 		) {
 			if (
 				nextPatternBlocks !== patternBlocks ||
-				nextOptions !== options ||
 				nextSavedSlots !== savedSlots ||
-				nextPatterns !== patterns
+				nextOwn.options !== own.options ||
+				nextOwn.slotOverrides !== own.slotOverrides ||
+				nextOwn.patterns !== own.patterns
 			) {
 				const editedSlots = getSlots( editedBlocks );
 				const previousSlots = slots;
@@ -521,21 +674,22 @@ export function createPatternInstance() {
 				// A block can add blocks to an empty slot when it loads. Dropping them would
 				// make an undo replace all blocks.
 				const untouchedSlots =
-					nextPatternBlocks === patternBlocks
+					nextPatternBlocks === patternBlocks &&
+					nextOwn.slotOverrides === own.slotOverrides
 						? Object.entries( editedSlots ).filter(
 								( [ name ] ) => ! previousSlots[ name ]
 							)
 						: [];
 				patternBlocks = nextPatternBlocks;
-				options = nextOptions;
 				savedSlots = nextSavedSlots;
-				patterns = nextPatterns;
-				blocks = applyPatternInstance(
-					patternBlocks,
-					options,
-					{ ...Object.fromEntries( untouchedSlots ), ...slots },
-					patterns
-				);
+				own = nextOwn;
+				blocks = applyPatternInstance( patternBlocks, {
+					...own,
+					slots: {
+						...Object.fromEntries( untouchedSlots ),
+						...slots,
+					},
+				} );
 				editedBlocks = blocks;
 			}
 			return blocks;
@@ -562,8 +716,18 @@ export function createPatternInstance() {
 			if ( nextSlots === slots ) {
 				return undefined;
 			}
-			slots = nextSlots;
+			slots = { ...nextSlots };
 			blocks = nextBlocks;
+			for ( const name in slots ) {
+				slots[ name ] = applyOverrides( slots[ name ] );
+				if ( slots[ name ] !== nextSlots[ name ] ) {
+					// Someone pasted a block with overrides. The editor takes over the new one.
+					blocks = applyPatternInstance( patternBlocks!, {
+						...own,
+						slots,
+					} );
+				}
+			}
 			savedSlots = serializeSlots( slots );
 			return savedSlots;
 		},

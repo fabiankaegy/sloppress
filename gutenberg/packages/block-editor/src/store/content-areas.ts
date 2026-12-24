@@ -30,6 +30,18 @@ const getChildren = ( state: State, clientId: string ) =>
 	state.blocks.order.get( clientId ) ?? [];
 
 /**
+ * Whether Write mode treats a block as an unsynced pattern. Everything that
+ * depends on patterns asks this, so a new kind of pattern only belongs here.
+ *
+ * @param state    Block editor state.
+ * @param clientId Client ID of the block.
+ * @return Whether the block is the root of an unsynced pattern.
+ */
+export function isPatternRoot( state: State, clientId: string ) {
+	return !! state.blocks.attributes.get( clientId )?.metadata?.patternName;
+}
+
+/**
  * Whether a block is an unsynced pattern, or inside of one, and nothing around
  * it is locked or synced.
  *
@@ -49,7 +61,7 @@ export function isWithinOpenPattern( state: State, clientId: string ) {
 		) {
 			return false;
 		}
-		if ( state.blocks.attributes.get( current )?.metadata?.patternName ) {
+		if ( isPatternRoot( state, current ) ) {
 			isWithinPattern = true;
 		}
 		current = state.blocks.parents.get( current );
@@ -416,7 +428,7 @@ export function getContentAreaScope( state: State, clientId?: string ) {
 	let scope = clientId;
 	let current: string | undefined = clientId;
 	while ( current ) {
-		if ( state.blocks.attributes.get( current )?.metadata?.patternName ) {
+		if ( isPatternRoot( state, current ) ) {
 			scope = current;
 		}
 		current = state.blocks.parents.get( current );

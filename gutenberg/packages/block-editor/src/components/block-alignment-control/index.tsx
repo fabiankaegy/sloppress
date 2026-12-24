@@ -1,12 +1,21 @@
+import LayoutControl from '../block-editing-mode/layout-control';
 import BlockAlignmentUI from './ui';
 import type { BlockAlignmentControlProps } from './types';
 
 const BlockAlignmentControl = ( props: BlockAlignmentControlProps ) => {
-	return <BlockAlignmentUI { ...props } isToolbar={ false } />;
+	return (
+		<LayoutControl>
+			<BlockAlignmentUI { ...props } isToolbar={ false } />
+		</LayoutControl>
+	);
 };
 
 const BlockAlignmentToolbar = ( props: BlockAlignmentControlProps ) => {
-	return <BlockAlignmentUI { ...props } isToolbar />;
+	return (
+		<LayoutControl>
+			<BlockAlignmentUI { ...props } isToolbar />
+		</LayoutControl>
+	);
 };
 
 /**

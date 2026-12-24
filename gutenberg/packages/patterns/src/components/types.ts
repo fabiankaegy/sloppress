@@ -222,6 +222,9 @@ export interface AddPatternOptionModalProps {
 		choices: Array< { label: string } & Partial< PatternChoice > >
 	) => void;
 	onJoin: ( name: string ) => void;
+	/** The presets of the theme. */
+	presets: Array< { name: string; label: string } >;
+	onUsePreset: ( name: string ) => void;
 	onClose: () => void;
 }
 
@@ -235,6 +238,7 @@ export interface Slot {
 	min?: number;
 	max?: number;
 	optional?: boolean;
+	design?: boolean;
 	/** Names of options that all patterns in the slot have in common. */
 	sharedOptions?: string[];
 }

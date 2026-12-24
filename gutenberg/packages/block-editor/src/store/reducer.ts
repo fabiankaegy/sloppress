@@ -14,9 +14,14 @@ import { sectionRootClientIdKey, isIsolatedEditorKey } from './private-keys';
 import {
 	getParentsWithinSlot,
 	getPatternSlot,
+	isContentOfSlot,
 	isPartOfPattern,
 } from './pattern-slots';
-import { getContentAreaScope, isOpenLayoutBlock } from './content-areas';
+import {
+	getContentAreaScope,
+	isOpenLayoutBlock,
+	isPatternRoot,
+} from './content-areas';
 import { unlock } from '../lock-unlock';
 import type {
 	Action,
@@ -3010,9 +3015,7 @@ function getDerivedBlockEditingModesForTree( state: State, treeClientId = '' ) {
 		isIsolatedEditor || disableContentOnlyForUnsyncedPatterns
 			? []
 			: Array.from( state.blocks.attributes.keys() ).filter(
-					( clientId ) =>
-						state.blocks.attributes.get( clientId )?.metadata
-							?.patternName
+					( clientId ) => isPatternRoot( state, clientId )
 				);
 	const disableContentOnlyForTemplateParts =
 		state.settings?.disableContentOnlyForTemplateParts;
@@ -3175,7 +3178,19 @@ function getDerivedBlockEditingModesForTree( state: State, treeClientId = '' ) {
 				} else {
 					derivedBlockEditingModes.set( clientId, 'disabled' );
 				}
+				return;
 			}
+		}
+
+		// Blocks in a slot can be added and removed, but the pattern sets their design.
+		if (
+			syncedPatternClientIds.length &&
+			! isIsolatedEditor &&
+			! disableContentOnlyForUnsyncedPatterns &&
+			! contentOnlyParents.includes( clientId ) &&
+			isContentOfSlot( state, clientId )
+		) {
+			derivedBlockEditingModes.set( clientId, 'contentOnly' );
 		}
 	} );
 

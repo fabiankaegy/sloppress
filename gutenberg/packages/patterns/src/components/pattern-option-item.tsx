@@ -15,11 +15,13 @@ import {
 	Fieldset,
 	InputControl,
 	InputLayout,
+	RadioGroupControl,
 	Stack,
 	SwitchControl,
 	Text,
 } from '@wordpress/ui';
 import {
+	getDefaultChoice,
 	getUniqueSlug,
 	isVisibilityOption,
 	setDefaultChoice,
@@ -32,7 +34,9 @@ import type {
 
 type ContentProps = Pick< PatternOptionItemProps, 'option' | 'onChange' >;
 
-function Choices( { option: { choices }, onChange }: ContentProps ) {
+function Choices( { option, onChange }: ContentProps ) {
+	const { choices } = option;
+	const { value: defaultValue } = getDefaultChoice( option );
 	const [ newLabel, setNewLabel ] = useState( '' );
 
 	const changeChoice = (
@@ -50,7 +54,6 @@ function Choices( { option: { choices }, onChange }: ContentProps ) {
 			settings
 		);
 
-	// The first choice is the default.
 	const makeDefault = ( value: string ) =>
 		onChange( ( current ) => setDefaultChoice( current, value ), {
 			show: value,
@@ -83,7 +86,7 @@ function Choices( { option: { choices }, onChange }: ContentProps ) {
 				{ choices.map( ( { value, label, hidden }, index ) => {
 					const shownLabel = label ?? value;
 					const state = [
-						! index && __( 'Default' ),
+						value === defaultValue && __( 'Default' ),
 						hidden && __( 'Hidden' ),
 					].filter( Boolean );
 					return (
@@ -129,7 +132,9 @@ function Choices( { option: { choices }, onChange }: ContentProps ) {
 									<>
 										<MenuGroup>
 											<MenuItem
-												disabled={ ! index }
+												disabled={
+													value === defaultValue
+												}
 												onClick={ () => {
 													makeDefault( value );
 													onClose();
@@ -164,7 +169,7 @@ function Choices( { option: { choices }, onChange }: ContentProps ) {
 												// An option needs a default, and something else to choose.
 												disabled={
 													choices.length < 3 ||
-													! index
+													value === defaultValue
 												}
 												onClick={ () => {
 													onChange(
@@ -226,6 +231,43 @@ function Choices( { option: { choices }, onChange }: ContentProps ) {
 }
 
 /**
+ * The choices of a preset. The theme defines them, so only the default is up to the pattern.
+ */
+function PresetChoices( { option, onChange }: ContentProps ) {
+	const { value: defaultValue } = getDefaultChoice( option );
+	return (
+		<>
+			<RadioGroupControl
+				label={ __( 'Default choice' ) }
+				description={ __(
+					'The choices come from the theme, so other patterns can have the same ones.'
+				) }
+				value={ defaultValue }
+				onValueChange={ ( value ) =>
+					onChange(
+						( current ) => setDefaultChoice( current, value ),
+						{ show: value }
+					)
+				}
+				items={ option.choices.map( ( { value, label } ) => ( {
+					value,
+					label: label ?? value,
+				} ) ) }
+			/>
+			<WCButton
+				__next40pxDefaultSize
+				variant="secondary"
+				onClick={ () =>
+					onChange( ( { preset, ...current } ) => current )
+				}
+			>
+				{ __( 'Change choices for this pattern' ) }
+			</WCButton>
+		</>
+	);
+}
+
+/**
  * An option of a block, as a row that opens its settings.
  *
  * @param props          Component props.
@@ -245,12 +287,23 @@ export default function PatternOptionItem( {
 	const isMobile = useViewportMatch( 'medium', '<' );
 	const { label, choices } = option;
 	const isVisibility = isVisibilityOption( option );
+	const ChoicesControl = option.preset ? PresetChoices : Choices;
+	const isHidden = !! getDefaultChoice( option ).hidden;
 
 	let summary = choices
 		.map( ( choice ) => choice.label ?? choice.value )
 		.join( ', ' );
 	if ( isVisibility ) {
-		summary = choices[ 0 ].hidden ? __( 'Hidden' ) : __( 'Shown' );
+		summary = isHidden ? __( 'Hidden' ) : __( 'Shown' );
+	}
+
+	let help: string | undefined;
+	if ( isVisibility ) {
+		help = __( 'Each instance gets a switch to show or hide this block.' );
+	} else if ( ! option.preset ) {
+		help = __(
+			'Pick a choice in the block toolbar, then style the block for it.'
+		);
 	}
 
 	return (
@@ -279,15 +332,7 @@ export default function PatternOptionItem( {
 				>
 					<InspectorPopoverHeader
 						title={ label ?? name }
-						help={
-							isVisibility
-								? __(
-										'Each instance gets a switch to show or hide this block.'
-									)
-								: __(
-										'Pick a choice in the block toolbar, then style the block for it.'
-									)
-						}
+						help={ help }
 						onClose={ onClose }
 					/>
 					<InputControl
@@ -307,16 +352,24 @@ export default function PatternOptionItem( {
 					{ isVisibility ? (
 						<SwitchControl
 							label={ __( 'Hidden by default' ) }
-							checked={ !! choices[ 0 ].hidden }
-							onCheckedChange={ () =>
-								onChange( ( current ) => ( {
-									...current,
-									choices: [ ...current.choices ].reverse(),
-								} ) )
+							checked={ isHidden }
+							onCheckedChange={ ( isChecked ) =>
+								onChange( ( current ) =>
+									setDefaultChoice(
+										current,
+										current.choices.find(
+											( { hidden } ) =>
+												!! hidden === isChecked
+										)!.value
+									)
+								)
 							}
 						/>
 					) : (
-						<Choices option={ option } onChange={ onChange } />
+						<ChoicesControl
+							option={ option }
+							onChange={ onChange }
+						/>
 					) }
 					<WCButton
 						__next40pxDefaultSize

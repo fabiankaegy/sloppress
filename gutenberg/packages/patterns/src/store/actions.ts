@@ -120,6 +120,13 @@ function getBindingsToKeep( bindings: unknown ) {
 	return Object.keys( kept ).length > 0 ? kept : undefined;
 }
 
+const hasOverrides = ( bindings: unknown ) =>
+	Object.values(
+		( bindings ?? {} ) as Record< string, Binding | null >
+	).some(
+		( binding ) => binding?.source === PATTERN_OVERRIDES_BINDING_SOURCE
+	);
+
 /**
  * Returns a generator converting a synced pattern block into a static block.
  *
@@ -153,6 +160,8 @@ export const convertSyncedPatternToStatic =
 					// Options and slots mean nothing outside of a pattern.
 					delete metadata.options;
 					delete metadata.slot;
+					// A block in a slot can have the same name, but not the overrides.
+					const isOverridden = hasOverrides( metadata.bindings );
 					const bindings = getBindingsToKeep( metadata.bindings );
 					if ( bindings ) {
 						metadata.bindings =
@@ -162,7 +171,10 @@ export const convertSyncedPatternToStatic =
 					}
 					// Use overridden values of the pattern block if they exist.
 					// A block without a name reads the `undefined` key.
-					if ( existingOverrides?.[ metadata.name as string ] ) {
+					if (
+						isOverridden &&
+						existingOverrides?.[ metadata.name as string ]
+					) {
 						// Iterate over each overridden attribute.
 						for ( const [ attributeName, value ] of Object.entries(
 							// Checked above, under the same possibly `undefined` key.

@@ -1,6 +1,5 @@
 import { Button as WCButton } from '@wordpress/components';
 import { useDispatch, useSelect } from '@wordpress/data';
-import { __ } from '@wordpress/i18n';
 import { plus } from '@wordpress/icons';
 import { useBlockEditContext } from '../block-edit/context';
 import useAddItem from '../../hooks/use-add-item';
@@ -19,18 +18,19 @@ export default function ItemAppender() {
 				.at( -1 ),
 		[ clientId ]
 	);
-	const addItem = useAddItem( lastItemId );
+	const add = useAddItem( lastItemId );
 	const { selectBlock } = useDispatch( blockEditorStore );
 
 	return (
-		addItem && (
+		add && (
 			<WCButton
 				size="compact"
-				className="block-editor-item-appender"
+				// The same button as in the slots of synced patterns.
+				className="block-editor-pattern-slot-appender"
 				icon={ plus }
-				onClick={ async () => selectBlock( await addItem() ) }
+				onClick={ async () => selectBlock( await add.addItem() ) }
 			>
-				{ __( 'Add another' ) }
+				{ add.label }
 			</WCButton>
 		)
 	);

@@ -105,7 +105,7 @@ export function addSharedOptions(
 						choices.findIndex( ( c ) => c.value === value )
 				),
 				isColor: same.every( ( { isColor } ) => isColor ),
-				defaultValue: defaults?.[ name ],
+				defaultValue: defaults?.[ name ] ?? same[ 0 ].defaultValue,
 			} );
 		}
 	}

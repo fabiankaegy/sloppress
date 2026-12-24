@@ -216,6 +216,34 @@ class Tests_Blocks_SyncedPatterns extends WP_UnitTestCase {
 		$this->assertSame( 0, $this->count_wp_blocks() );
 	}
 
+	public function test_editor_preloads_patterns_inside_of_patterns() {
+		register_block_pattern(
+			'synced-patterns-theme/outer',
+			array(
+				'title'   => 'Outer',
+				'synced'  => true,
+				'content' => '<!-- wp:group --><div class="wp-block-group"><!-- wp:block {"ref":"' . self::HERO . '"} /--><!-- wp:block {"ref":"synced-patterns-theme/outer"} /--></div><!-- /wp:group -->',
+			)
+		);
+		$block = self::factory()->post->create( array( 'post_type' => 'wp_block' ) );
+		$page  = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$post  = self::factory()->post->create_and_get(
+			array( 'post_content' => '<!-- wp:block {"ref":"synced-patterns-theme/outer"} /--><!-- wp:block {"ref":' . $block . '} /--><!-- wp:block {"ref":' . $page . '} /--><!-- wp:block {"ref":"missing/pattern"} /--><!-- wp:block {"ref":["invalid"]} /-->' )
+		);
+
+		$paths = apply_filters( 'block_editor_rest_api_preload_paths', array(), new WP_Block_Editor_Context( array( 'post' => $post ) ) );
+
+		$this->assertSameSets(
+			array(
+				'/wp/v2/blocks/synced-patterns-theme/outer?context=view',
+				'/wp/v2/blocks/' . self::HERO . '?context=view',
+				'/wp/v2/blocks/synced-patterns-theme/badge?context=view',
+				"/wp/v2/blocks/$block?context=view",
+			),
+			preg_grep( '#^/wp/v2/blocks/#', $paths )
+		);
+	}
+
 	public function test_visitors_cannot_read_a_pattern() {
 		wp_set_current_user( 0 );
 

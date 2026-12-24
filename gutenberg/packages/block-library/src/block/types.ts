@@ -11,6 +11,7 @@ export interface BlockAttributes extends Record< string, unknown > {
 }
 
 export interface PatternRecord {
+	title?: string | { raw?: string };
 	blocks?: Block[];
 	content?: string | ( () => string ) | { raw?: string };
 }

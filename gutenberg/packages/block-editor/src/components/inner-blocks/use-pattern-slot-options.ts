@@ -1,8 +1,9 @@
+import { getDefaultBlockName } from '@wordpress/blocks';
 import { useSelect } from '@wordpress/data';
 import { useMemo } from '@wordpress/element';
 import PatternSlotAppender from './pattern-slot-appender';
 import { store as blockEditorStore } from '../../store';
-import { getPatternRef } from '../../store/pattern-slots';
+import { getPatternRef, isBlockAllowedInSlot } from '../../store/pattern-slots';
 import { unlock } from '../../lock-unlock';
 import type { PatternSlot } from '../../store/pattern-slots';
 import type { InnerBlocksProps } from './types';
@@ -16,14 +17,16 @@ import type { InnerBlocksProps } from './types';
  * @return Inner blocks options, or `undefined` if the container is not a slot.
  */
 export default function usePatternSlotOptions( clientId?: string ) {
-	const { slot, showAppender } = useSelect(
+	const { slot, showAppender, siblingName, siblingRef } = useSelect(
 		( select ) => {
 			const {
 				getPatternSlot,
 				getParentSectionBlock,
-				isBlockSelected,
-				hasSelectedInnerBlock,
-				getBlockCount,
+				getSelectedBlockClientIds,
+				getBlockParents,
+				getBlockOrder,
+				getBlockName,
+				getBlockAttributes,
 				canChangeSlotCount,
 			} = unlock( select( blockEditorStore ) );
 			const _slot: PatternSlot | undefined = clientId
@@ -32,16 +35,33 @@ export default function usePatternSlotOptions( clientId?: string ) {
 			if ( ! _slot ) {
 				return {};
 			}
-			// Once it is full, there is nothing to do, so only people who are in it have to know.
-			const activeId = canChangeSlotCount( clientId, 1 )
-				? getParentSectionBlock( clientId )
-				: clientId;
+			const [ selectedId ] = getSelectedBlockClientIds();
+			const selection: string[] = selectedId
+				? [ selectedId, ...getBlockParents( selectedId, true ) ]
+				: [];
+			// Slots can be nested. Only the closest one offers something, so that the buttons
+			// do not pile up.
+			const activeSlotId = selection.find( ( id ) =>
+				getPatternSlot( id )
+			);
+			const order: string[] = getBlockOrder( clientId );
+			const siblingId =
+				order.find( ( id ) => selection.includes( id ) ) ??
+				order.at( -1 );
 			return {
 				slot: _slot,
+				siblingName: siblingId && getBlockName( siblingId ),
+				siblingRef: siblingId && getBlockAttributes( siblingId )?.ref,
 				showAppender:
-					! getBlockCount( clientId ) ||
-					isBlockSelected( activeId ) ||
-					hasSelectedInnerBlock( activeId, true ),
+					! order.length ||
+					activeSlotId === clientId ||
+					// Once it is full, there is nothing to do, so only people who are in it
+					// have to know.
+					( ! activeSlotId &&
+						canChangeSlotCount( clientId, 1 ) &&
+						selection.includes(
+							getParentSectionBlock( clientId )
+						) ),
 			};
 		},
 		[ clientId ]
@@ -69,7 +89,16 @@ export default function usePatternSlotOptions( clientId?: string ) {
 				attributes: { ref: getPatternRef( slot.allowedPatterns[ 0 ] ) },
 			};
 			options.directInsert = true;
+		} else if (
+			siblingName &&
+			! isBlockAllowedInSlot( slot, getDefaultBlockName()! )
+		) {
+			// Enter, and "Add after", add the same as the selected item.
+			options.defaultBlock = {
+				name: siblingName,
+				attributes: siblingRef ? { ref: siblingRef } : {},
+			};
 		}
 		return options;
-	}, [ slot, showAppender ] );
+	}, [ slot, showAppender, siblingName, siblingRef ] );
 }

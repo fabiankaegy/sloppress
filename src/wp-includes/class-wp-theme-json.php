@@ -500,6 +500,7 @@ class WP_Theme_JSON {
 			'enabled'      => true,
 			'allowEditing' => true,
 		),
+		'patternOptions'                => null,
 		'position'                      => array(
 			'fixed'  => null,
 			'sticky' => null,
@@ -5052,6 +5053,12 @@ class WP_Theme_JSON {
 		 */
 		$nodes        = static::get_setting_nodes( $incoming_data );
 		$slugs_global = static::get_default_slugs( $this->theme_json, array( 'settings' ) );
+
+		// Replace the presets for options of synced patterns as a whole, because their choices belong together.
+		foreach ( (array) ( $incoming_data['settings']['patternOptions'] ?? array() ) as $name => $preset ) {
+			$this->theme_json['settings']['patternOptions'][ $name ] = $preset;
+		}
+
 		foreach ( $nodes as $node ) {
 			// Replace the spacing.units.
 			$path   = $node['path'];

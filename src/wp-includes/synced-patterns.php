@@ -382,3 +382,41 @@ function _wp_register_synced_pattern_routes() {
 	$controller->register_routes();
 }
 add_action( 'rest_api_init', '_wp_register_synced_pattern_routes' );
+
+/**
+ * Preloads the synced patterns of the post that the editor opens.
+ *
+ * The editor only knows about a pattern inside another one when it has the outer one, so
+ * without this, it waits for a request for each level.
+ *
+ * @access private
+ *
+ * @param array                   $paths   REST API paths to preload.
+ * @param WP_Block_Editor_Context $context The editor.
+ * @return array REST API paths to preload.
+ */
+function _wp_preload_synced_patterns( $paths, $context ) {
+	$blocks = empty( $context->post ) ? array() : parse_blocks( $context->post->post_content );
+	$refs   = array();
+
+	while ( $blocks ) {
+		$block = array_pop( $blocks );
+		array_push( $blocks, ...$block['innerBlocks'] );
+
+		$ref = 'core/block' === $block['blockName'] ? $block['attrs']['ref'] ?? null : null;
+		if ( ! $ref || ! ( is_string( $ref ) || is_int( $ref ) ) || isset( $refs[ $ref ] ) ) {
+			continue;
+		}
+
+		$refs[ $ref ] = true;
+		$pattern      = is_numeric( $ref ) ? get_post( (int) $ref ) : wp_get_synced_pattern( $ref );
+		if ( $pattern && 'wp_block' === $pattern->post_type ) {
+			// The same request as in the `edit.tsx` of `core/block`.
+			$paths[] = "/wp/v2/blocks/$ref?context=view";
+			array_push( $blocks, ...resolve_pattern_blocks( parse_blocks( $pattern->post_content ) ) );
+		}
+	}
+
+	return $paths;
+}
+add_filter( 'block_editor_rest_api_preload_paths', '_wp_preload_synced_patterns', 10, 2 );

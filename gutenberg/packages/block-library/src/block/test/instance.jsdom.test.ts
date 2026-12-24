@@ -13,7 +13,9 @@ import {
 	applyPatternInstance,
 	createPatternInstance,
 	getOptionValue,
+	getOverridableBlocks,
 	getPatternOptions,
+	getSlotOverrides,
 	getSlotsOutsideLimits,
 	hasPatternCategories,
 } from '../instance';
@@ -138,6 +140,48 @@ describe( 'pattern instances', () => {
 		] );
 	} );
 
+	it( 'treats a block style like a color', () => {
+		const getTone = ( className: string ) =>
+			getPatternOptions(
+				parse(
+					`<!-- wp:box {"className":"wide is-style-section-1","metadata":{"options":{"tone":{"choices":[{"value":"light"},{"value":"dark","attributes":{"className":"${ className }"}}]}}}} /-->`
+				)
+			)[ 0 ];
+		const tone = getTone( 'wide is-style-section-5' );
+		expect( tone.isColor ).toBe( true );
+		expect( tone.choices.map( ( { style } ) => style ) ).toEqual( [
+			{ blockName: 'core/box', name: 'section-1' },
+			{ blockName: 'core/box', name: 'section-5' },
+		] );
+		expect( getTone( 'is-style-section-5' ).isColor ).toBe( false );
+	} );
+
+	it.each( [
+		[ 'have no attributes', '', {} ],
+		[
+			'keep the color of the block',
+			'"backgroundColor":"base",',
+			{ className: 'is-style-large' },
+		],
+		[
+			'only change the text',
+			'"backgroundColor":"base",',
+			{ textColor: 'contrast' },
+		],
+	] )(
+		'does not treat choices like colors when they %s',
+		( _, color, attributes ) => {
+			const [ size ] = getPatternOptions(
+				parse(
+					`<!-- wp:box {${ color }"metadata":{"options":{"size":{"choices":[{"value":"small"},{"value":"large","attributes":${ JSON.stringify(
+						attributes
+					) }}]}}}} /-->`
+				)
+			);
+			expect( size.isColor ).toBe( false );
+		}
+	);
+
 	it( 'falls back to the first choice for a value that is gone', () => {
 		const [ tone ] = getPatternOptions( pattern );
 		expect( getOptionValue( tone, { tone: 'pink' } ) ).toBe( 'light' );
@@ -145,21 +189,30 @@ describe( 'pattern instances', () => {
 	} );
 
 	it( 'keeps the blocks when the instance changes nothing', () => {
-		expect( applyPatternInstance( pattern, { tone: 'light' }, {} ) ).toBe(
-			pattern
-		);
+		expect(
+			applyPatternInstance( pattern, { options: { tone: 'light' } } )
+		).toBe( pattern );
 	} );
 
 	it( 'applies the chosen options', () => {
-		const [ box ] = applyPatternInstance(
-			pattern,
-			{ tone: 'dark', label: 'hide' },
-			{}
-		);
+		const [ box ] = applyPatternInstance( pattern, {
+			options: { tone: 'dark', label: 'hide' },
+		} );
 		expect( box.clientId ).toBe( pattern[ 0 ].clientId );
 		expect( box.attributes.backgroundColor ).toBe( 'contrast' );
 		expect( box.attributes ).not.toHaveProperty( 'color' );
 		expect( texts( [ box ] ) ).toEqual( [ 'Default' ] );
+	} );
+
+	it( 'uses another default than the first choice', () => {
+		const [ option ] = getPatternOptions(
+			parse(
+				'<!-- wp:label {"metadata":{"options":{"size":{"default":"m","choices":[{"value":"s"},{"value":"m"}]}}}} /-->'
+			)
+		);
+		expect( getOptionValue( option ) ).toBe( 'm' );
+		expect( getOptionValue( option, { size: 'gone' } ) ).toBe( 'm' );
+		expect( getOptionValue( option, { size: 's' } ) ).toBe( 's' );
 	} );
 
 	it( 'saves only the slot that changed, and reads it back', () => {
@@ -173,7 +226,7 @@ describe( 'pattern instances', () => {
 		expect( saved ).not.toContain( 'More' );
 
 		expect(
-			texts( createPatternInstance().getBlocks( pattern, {}, saved ) )
+			texts( createPatternInstance().getBlocks( pattern, saved ) )
 		).toEqual( [ 'Label', 'Mine' ] );
 	} );
 
@@ -184,19 +237,17 @@ describe( 'pattern instances', () => {
 			setText( 'Mine' )
 		);
 		const saved = instance.change( changed, true );
-		expect( instance.getBlocks( pattern, undefined, saved ) ).toBe(
-			changed
-		);
+		expect( instance.getBlocks( pattern, saved ) ).toBe( changed );
 	} );
 
 	it( 'keeps the client IDs in an undo', () => {
 		const instance = createPatternInstance();
 		const one = edit( instance.getBlocks( pattern ), setText( 'One' ) );
 		const savedOne = instance.change( one, true );
-		instance.getBlocks( pattern, undefined, savedOne );
+		instance.getBlocks( pattern, savedOne );
 		instance.change( edit( one, setText( 'Two' ) ), true );
 
-		const undone = instance.getBlocks( pattern, undefined, savedOne );
+		const undone = instance.getBlocks( pattern, savedOne );
 		expect( texts( undone ) ).toEqual( [ 'Label', 'One' ] );
 		expect( undone[ 0 ].innerBlocks[ 1 ].innerBlocks[ 0 ].clientId ).toBe(
 			one[ 0 ].innerBlocks[ 1 ].innerBlocks[ 0 ].clientId
@@ -225,7 +276,6 @@ describe( 'pattern instances', () => {
 		const instance = createPatternInstance();
 		const blocks = instance.getBlocks(
 			pattern,
-			undefined,
 			'<!-- wp:slot {"name":"Gone"} -->\n<!-- wp:label {"text":"Kept"} /-->\n<!-- /wp:slot -->'
 		);
 		expect(
@@ -267,7 +317,7 @@ describe( 'pattern instances', () => {
 			);
 		const getSlot = ( blocks: Block[] ) =>
 			(
-				applyPatternInstance( blocks, undefined, { Items: [] } )[ 0 ]
+				applyPatternInstance( blocks, { slots: { Items: [] } } )[ 0 ]
 					.attributes.metadata as { slot: object }
 			 ).slot;
 
@@ -288,8 +338,8 @@ describe( 'pattern instances', () => {
 		)[ 0 ];
 		const check = ( count: number ) =>
 			getSlotsOutsideLimits(
-				applyPatternInstance( [ box ], undefined, {
-					Items: labels.slice( 0, count ),
+				applyPatternInstance( [ box ], {
+					slots: { Items: labels.slice( 0, count ) },
 				} )
 			);
 		expect( check( 1 ) ).toEqual( [ { name: 'Items', min: 2 } ] );
@@ -303,7 +353,7 @@ describe( 'pattern instances', () => {
 		);
 		const check = ( items: Block[] ) =>
 			getSlotsOutsideLimits(
-				applyPatternInstance( [ box ], undefined, { Items: items } )
+				applyPatternInstance( [ box ], { slots: { Items: items } } )
 			);
 		expect( check( [] ) ).toEqual( [] );
 		expect( check( box.innerBlocks ) ).toEqual( [
@@ -318,17 +368,14 @@ describe( 'pattern instances', () => {
 		expect( hasPatternCategories( pattern ) ).toBe( false );
 		expect( hasPatternCategories( blocks ) ).toBe( true );
 
-		const [ { attributes } ] = applyPatternInstance(
-			blocks,
-			undefined,
-			{},
-			[
+		const [ { attributes } ] = applyPatternInstance( blocks, {
+			patterns: [
 				{ name: 'theme/card', categories: [ 'cards', 'featured' ] },
 				{ name: 'theme/hero', categories: [ 'featured' ] },
 				{ name: 'theme/plain' },
 				{ name: 'core/block/4', categories: [ 'cards' ] },
-			]
-		);
+			],
+		} );
 		expect( attributes.metadata ).toMatchObject( {
 			slot: {
 				allowedPatterns: [
@@ -341,6 +388,52 @@ describe( 'pattern instances', () => {
 		expect( attributes.metadata ).not.toHaveProperty(
 			'slot.allowedBlocks'
 		);
+	} );
+
+	it( 'gives items in a slot their own content instead of overrides', () => {
+		const OVERRIDES =
+			'"bindings":{"__default":{"source":"core/pattern-overrides"}}';
+		const blocks = parse(
+			`<!-- wp:label {"metadata":{"name":"Title",${ OVERRIDES }}} /--><!-- wp:box {"metadata":{"name":"Items","slot":{"type":"repeat"}}} --><!-- wp:label {"text":"Default","metadata":{"name":"Text",${ OVERRIDES }}} /--><!-- /wp:box -->`
+		);
+		expect(
+			getSlotOverrides( blocks, { Title: { text: 'A' } } )
+		).toBeUndefined();
+
+		const slotOverrides = getSlotOverrides( blocks, {
+			Title: { text: 'A' },
+			Text: { text: 'Mine' },
+		} );
+		const instance = createPatternInstance();
+		const own = instance.getBlocks( blocks, undefined, { slotOverrides } );
+		expect( own[ 0 ] ).toBe( blocks[ 0 ] );
+		expect( own[ 1 ].innerBlocks[ 0 ].attributes ).toEqual( {
+			text: 'Mine',
+			metadata: { name: 'Text' },
+		} );
+		// A button adds the default, not what the instance has.
+		expect( ( own[ 1 ].attributes.metadata as any ).slot.item ).toEqual(
+			expect.objectContaining( {
+				attributes: { text: 'Default', metadata: { name: 'Text' } },
+			} )
+		);
+
+		// Someone pastes a block with overrides.
+		const [ pasted ] = getOverridableBlocks( blocks );
+		const saved = instance.change(
+			edit( own, () => [ pasted.block ] ),
+			true
+		);
+		expect( saved ).not.toContain( 'pattern-overrides' );
+		expect(
+			instance.getBlocks( blocks, saved, { slotOverrides } )[ 1 ]
+				.innerBlocks[ 0 ].attributes.metadata
+		).toEqual( { name: 'Title' } );
+
+		// The reset of an instance.
+		expect( texts( [ instance.getBlocks( blocks )[ 1 ] ] ) ).toEqual( [
+			'Default',
+		] );
 	} );
 
 	describe( 'shared options', () => {
@@ -356,8 +449,10 @@ describe( 'pattern instances', () => {
 
 		const getShared = ( options?: Record< string, string > ) =>
 			(
-				applyPatternInstance( cards, options, { Cards: [] } )[ 0 ]
-					.attributes.metadata as any
+				applyPatternInstance( cards, {
+					options,
+					slots: { Cards: [] },
+				} )[ 0 ].attributes.metadata as any
 			 ).slot.sharedOptions;
 
 		it( 'are like the first pattern in the slot by default', () => {

@@ -1,5 +1,6 @@
 import {
 	InspectorControls,
+	privateApis as blockEditorPrivateApis,
 	store as blockEditorStore,
 	useSettings,
 } from '@wordpress/block-editor';
@@ -14,6 +15,7 @@ import {
 } from '@wordpress/components';
 import { useDispatch, useRegistry, useSelect } from '@wordpress/data';
 import { useMemo } from '@wordpress/element';
+import { privateApis as globalStylesEnginePrivateApis } from '@wordpress/global-styles-engine';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { privateApis as patternsPrivateApis } from '@wordpress/patterns';
 import {
@@ -26,7 +28,6 @@ import {
 import {
 	getOptionValue,
 	getPatternOptions,
-	getSlots,
 	getSlotsOutsideLimits,
 	parseSlots,
 } from './instance';
@@ -36,14 +37,78 @@ import {
 	getParentSlot,
 	getSharingSlots,
 } from './shared-options';
+import { getLostContent } from './lost-content';
+import LostContentNotice from './lost-content-notice';
 import { unlock } from '../lock-unlock';
 import { useToolsPanelDropdownMenuProps } from '../utils/hooks';
 import type { PatternOption } from './instance';
 import type { BlockAttributes, ReusableBlockEditProps } from './types';
 
-const { getPatternRecord, getRecordBlocks } = unlock( patternsPrivateApis );
+const {
+	expandPatternPresets,
+	getOptionPresets,
+	getPatternRecord,
+	getRecordBlocks,
+} = unlock( patternsPrivateApis );
+const { globalStylesDataKey } = unlock( blockEditorPrivateApis );
+const { getVariationStyle } = unlock( globalStylesEnginePrivateApis );
 
 type Color = { slug: string; color: string };
+
+/**
+ * Returns the colors that stand for the choices of an option.
+ *
+ * @param option         The option.
+ * @param option.choices Its choices.
+ * @param option.isColor Whether they only change colors and block styles.
+ *
+ * @return The color of each choice, or nothing if they are not about colors.
+ */
+function useChoiceColors( { choices, isColor }: PatternOption ) {
+	const palettes = useSettings(
+		'color.palette.custom',
+		'color.palette.theme',
+		'color.palette.default'
+	) as Array< Color[] | undefined >;
+	const styles = useSelect(
+		( select ) =>
+			(
+				select( blockEditorStore ).getSettings() as Record<
+					symbol,
+					unknown
+				>
+			 )[ globalStylesDataKey ],
+		[]
+	);
+	if ( ! isColor ) {
+		return;
+	}
+
+	const getPresetColor = ( preset?: string ) =>
+		palettes
+			.flatMap( ( palette ) => palette ?? [] )
+			.find( ( { slug } ) => slug === preset )?.color;
+	const colors = choices.map( ( { color, style } ) => {
+		// A background color of the block itself wins over the one of its style.
+		if ( color || ! style ) {
+			return getPresetColor( color );
+		}
+		const background = getVariationStyle(
+			{ styles },
+			style.blockName,
+			style.name
+		)?.color?.background;
+		if ( typeof background !== 'string' ) {
+			return undefined;
+		}
+		const [ , preset ] =
+			background.match( /^var.*\bcolor(?:--|\|)([\w-]+)/ ) ?? [];
+		return preset ? getPresetColor( preset ) : background;
+	} );
+	return colors.every( ( color ) => color )
+		? ( colors as string[] )
+		: undefined;
+}
 
 interface OptionControlProps {
 	option: PatternOption;
@@ -62,12 +127,8 @@ export function OptionControl( {
 	description,
 	onChange,
 }: OptionControlProps ) {
-	const { label, choices, isColor } = option;
-	const palettes = useSettings(
-		'color.palette.custom',
-		'color.palette.theme',
-		'color.palette.default'
-	) as Array< Color[] | undefined >;
+	const { label, choices } = option;
+	const colors = useChoiceColors( option );
 
 	// The option shows or hides something, and nothing else.
 	const shown = choices.find( ( { hides } ) => ! hides );
@@ -85,16 +146,7 @@ export function OptionControl( {
 		);
 	}
 
-	const colors = isColor
-		? choices.map( ( choice ) => ( {
-				name: choice.label,
-				slug: choice.value,
-				color: palettes
-					.flatMap( ( palette ) => palette ?? [] )
-					.find( ( { slug } ) => slug === choice.color )?.color,
-			} ) )
-		: [];
-	if ( colors.length && colors.every( ( { color } ) => color ) ) {
+	if ( colors ) {
 		return (
 			<Fieldset.Root>
 				<Fieldset.Legend>
@@ -111,7 +163,11 @@ export function OptionControl( {
 				) }
 				<ColorPalette
 					aria-label={ label }
-					colors={ colors as Array< { name: string } & Color > }
+					colors={ choices.map( ( choice, index ) => ( {
+						name: choice.label,
+						slug: choice.value,
+						color: colors[ index ],
+					} ) ) }
 					selectedSlug={ value }
 					onChange={ ( color, index, slug ) =>
 						onChange( slug ?? choices[ 0 ].value )
@@ -174,36 +230,30 @@ function Controls( {
 	clientId,
 	patternBlocks,
 	blocks,
-	attributes: { options: values, slots },
+	attributes: { content, options: values, slots },
 	setAttributes,
 }: ControlsProps ) {
 	const registry = useRegistry();
 	const { selectBlock, updateBlockAttributes } =
 		useDispatch( blockEditorStore );
 	const dropdownMenuProps = useToolsPanelDropdownMenuProps();
-	const { parentSlotName, sharedOptions } = useSelect(
+	const { parentSlotName, sharedOptions, optionPresets } = useSelect(
 		( select ) => {
 			const parentSlot = getParentSlot( select, clientId );
 			return {
+				optionPresets: getOptionPresets(
+					select( blockEditorStore ).getSettings()
+				),
 				parentSlotName: parentSlot?.name,
 				sharedOptions: parentSlot?.sharedOptions,
 			};
 		},
 		[ clientId ]
 	);
-	const { sharingSlots, lostSlots } = useMemo( () => {
-		const instanceSlots = parseSlots( slots );
-		const patternSlots = getSlots( patternBlocks );
-		return {
-			sharingSlots: getSharingSlots( patternBlocks, instanceSlots ),
-			lostSlots: Object.entries( instanceSlots )
-				.filter(
-					( [ name, slotBlocks ] ) =>
-						slotBlocks.length && ! patternSlots[ name ]
-				)
-				.map( ( [ name ] ) => name ),
-		};
-	}, [ patternBlocks, slots ] );
+	const sharingSlots = useMemo(
+		() => getSharingSlots( patternBlocks, parseSlots( slots ) ),
+		[ patternBlocks, slots ]
+	);
 	const refs = useMemo(
 		() => [ ...new Set( sharingSlots.flatMap( ( slot ) => slot.refs ) ) ],
 		[ sharingSlots ]
@@ -220,26 +270,24 @@ function Controls( {
 				new Map(
 					refs.map( ( ref, index ) => [
 						ref,
-						getRecordBlocks( records[ index ] ),
+						expandPatternPresets(
+							getRecordBlocks( records[ index ] ),
+							optionPresets
+						),
 					] )
 				)
 			),
-		[ patternBlocks, sharingSlots, refs, records ]
+		[ patternBlocks, sharingSlots, refs, records, optionPresets ]
+	);
+	const lostContent = useMemo(
+		() => getLostContent( patternBlocks, blocks, { content, slots } ),
+		[ patternBlocks, blocks, content, slots ]
 	);
 	const isShared = ( { name }: PatternOption ) =>
 		!! sharedOptions && name in sharedOptions;
 
-	const notices = [
-		...lostSlots.map( ( name ) =>
-			sprintf(
-				/* translators: %s: Name of an area in a pattern. */
-				__(
-					'The pattern no longer has the area “%s”. The blocks you added there are kept, but they do not show.'
-				),
-				name
-			)
-		),
-		...getSlotsOutsideLimits( blocks ).map( ( { name, min, max } ) =>
+	const notices = getSlotsOutsideLimits( blocks ).map(
+		( { name, min, max } ) =>
 			min !== undefined
 				? sprintf(
 						/* translators: 1: Name of an area in a pattern. 2: Number of items. */
@@ -261,10 +309,10 @@ function Controls( {
 						name,
 						max!
 					)
-		),
-	];
+	);
+	const hasNotices = lostContent.length > 0 || notices.length > 0;
 
-	if ( ! options.length && ! notices.length ) {
+	if ( ! options.length && ! hasNotices ) {
 		return null;
 	}
 
@@ -296,9 +344,18 @@ function Controls( {
 
 	return (
 		<InspectorControls group="content">
-			{ notices.length > 0 && (
+			{ hasNotices && (
 				<PanelBody>
 					<Stack direction="column" gap="lg">
+						{ lostContent.map( ( item ) => (
+							<LostContentNotice
+								key={ `${ item.type }/${ item.name }` }
+								clientId={ clientId }
+								lostContent={ item }
+								attributes={ { content, slots } }
+								setAttributes={ setAttributes }
+							/>
+						) ) }
 						{ notices.map( ( notice ) => (
 							<Notice.Root key={ notice } intent="warning">
 								<Notice.Description>

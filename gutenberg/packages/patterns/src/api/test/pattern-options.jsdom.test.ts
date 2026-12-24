@@ -5,6 +5,7 @@ import {
 	applyChanges,
 	getBlockOptions,
 	getCanDiffer,
+	getDefaultChoice,
 	getChanges,
 	getPatternBlocks,
 	getShownChoice,
@@ -162,14 +163,18 @@ it( 'makes another choice the default without changing how any of them looks', (
 		'color',
 		'violet'
 	);
-	const { choices } = getBlockOptions( next ).color;
+	const option = getBlockOptions( next ).color;
 
-	expect( choices.map( ( { value } ) => value ) ).toEqual( [
-		'violet',
+	expect( option.choices.map( ( { value } ) => value ) ).toEqual( [
 		'grey',
+		'violet',
 		'plain',
 	] );
-	expect( choices[ 0 ].attributes ).toBe( undefined );
+	expect( option.default ).toBe( 'violet' );
+	expect( getDefaultChoice( option ).attributes ).toBe( undefined );
+	expect( setDefaultChoice( option, 'grey' ) ).not.toHaveProperty(
+		'default'
+	);
 	expect( next.backgroundColor ).toBe( 'violet' );
 	expect( getLooks( next ) ).toEqual( getLooks( block ) );
 } );
@@ -180,6 +185,12 @@ describe( 'getShownChoice', () => {
 
 	it( 'uses the preferred choice only if the blocks look like it', () => {
 		expect( getShownChoice( [ empty ], 'color' ) ).toBe( 'a' );
+		expect(
+			getShownChoice(
+				[ setBlockOption( {}, 'color', { ...option, default: 'b' } ) ],
+				'color'
+			)
+		).toBe( 'b' );
 		expect( getShownChoice( [ empty ], 'color', 'b' ) ).toBe( 'b' );
 		expect( getShownChoice( [ block ], 'color', 'violet' ) ).toBe( 'grey' );
 	} );

@@ -23,10 +23,16 @@ import {
 import { privateApis as patternsPrivateApis } from '@wordpress/patterns';
 import { getBlockBindingsSource, parse } from '@wordpress/blocks';
 import type { Block } from '@wordpress/blocks';
+import { decodeEntities } from '@wordpress/html-entities';
 import { unlock } from '../lock-unlock';
 import EditOriginalInspectorButton from '../utils/edit-original-inspector-button';
 import PatternInstanceControls from './instance-controls';
-import { createPatternInstance, hasPatternCategories } from './instance';
+import {
+	createPatternInstance,
+	getSlotOverrides,
+	hasPatternCategories,
+} from './instance';
+import type { Overrides } from './instance';
 import { getParentSlot } from './shared-options';
 import type {
 	PatternRecord,
@@ -35,7 +41,8 @@ import type {
 } from './types';
 
 const { useLayoutClasses } = unlock( blockEditorPrivateApis );
-const { isOverridableBlock } = unlock( patternsPrivateApis );
+const { expandPatternPresets, getOptionPresets, isOverridableBlock } =
+	unlock( patternsPrivateApis );
 
 const fullAlignments = [ 'full', 'wide', 'left', 'right' ];
 
@@ -212,7 +219,7 @@ function ReusableBlockEdit( {
 		typeof record?.content === 'object'
 			? record.content?.raw
 			: record?.content;
-	const patternBlocks = useMemo( () => {
+	const recordBlocks: Block[] = useMemo( () => {
 		if ( record?.blocks ) {
 			return record.blocks;
 		}
@@ -222,6 +229,15 @@ function ReusableBlockEdit( {
 			? parse( patternContent )
 			: EMPTY_ARRAY;
 	}, [ record?.blocks, patternContent ] );
+	const optionPresets = useSelect(
+		( select ) =>
+			getOptionPresets( select( blockEditorStore ).getSettings() ),
+		[]
+	);
+	const patternBlocks: Block[] = useMemo(
+		() => expandPatternPresets( recordBlocks, optionPresets ),
+		[ recordBlocks, optionPresets ]
+	);
 	const isMissing = ! isResolving && ! record;
 	const [ instance ] = useState( createPatternInstance );
 	const { sharedOptions, patterns } = useSelect(
@@ -237,12 +253,15 @@ function ReusableBlockEdit( {
 		() => ( sharedOptions ? { ...options, ...sharedOptions } : options ),
 		[ options, sharedOptions ]
 	);
-	const blocks = instance.getBlocks(
-		patternBlocks,
-		instanceOptions,
-		slots,
-		patterns
+	const slotOverrides = useMemo(
+		() => getSlotOverrides( patternBlocks, content as Overrides ),
+		[ patternBlocks, content ]
 	);
+	const blocks = instance.getBlocks( patternBlocks, slots, {
+		options: instanceOptions,
+		slotOverrides,
+		patterns,
+	} );
 
 	const {
 		__unstableMarkLastChangeAsPersistent,
@@ -300,7 +319,17 @@ function ReusableBlockEdit( {
 	const { alignment, layout } = useInferredLayout( blocks, parentLayout );
 	const layoutClasses = useLayoutClasses( { layout }, name );
 
+	const title =
+		typeof record?.title === 'object' ? record.title.raw : record?.title;
 	const blockProps = useBlockProps( {
+		// A page often has several patterns, and all are the same block.
+		'aria-label': title
+			? sprintf(
+					/* translators: Accessibility text. %s: Title of a pattern. */
+					__( 'Block: Pattern “%s”' ),
+					decodeEntities( title )
+				)
+			: undefined,
 		className: clsx(
 			'block-library-block__reusable-block-container',
 			layout && layoutClasses,

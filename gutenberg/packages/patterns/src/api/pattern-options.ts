@@ -37,7 +37,10 @@ export interface PatternChoice {
 
 export interface PatternOptionDefinition {
 	label?: string;
-	/** The first one is the default. */
+	/** The value of the default, if it is not the first choice. */
+	default?: string;
+	/** Name of the preset in `theme.json` that has the label and the choices. */
+	preset?: string;
 	choices: PatternChoice[];
 }
 
@@ -187,6 +190,17 @@ export function getPatternBlocks( blocks: Block[] ): Block[] {
 }
 
 /**
+ * Returns the choice that an instance has until someone picks another one.
+ *
+ * @param option Definition of the option.
+ *
+ * @return The choice.
+ */
+export const getDefaultChoice = ( option: PatternOptionDefinition ) =>
+	option.choices.find( ( { value } ) => value === option.default ) ??
+	option.choices[ 0 ];
+
+/**
  * Returns the choice that the blocks look like right now.
  *
  * @param blocks    Attributes of the blocks that have the option.
@@ -210,9 +224,14 @@ export function getShownChoice(
 						?.attributes
 			)
 		);
-	return preferred !== undefined && candidates.includes( preferred )
-		? preferred
-		: ( candidates[ 0 ] ?? options[ 0 ].choices[ 0 ].value );
+	const { value: defaultValue } = getDefaultChoice( options[ 0 ] );
+	return (
+		[ preferred, defaultValue ].find(
+			( value ) => value !== undefined && candidates.includes( value )
+		) ??
+		candidates[ 0 ] ??
+		defaultValue
+	);
 }
 
 /**
@@ -348,7 +367,7 @@ export function getUniqueSlug(
 }
 
 /**
- * Makes a choice the default, which is the first one. The others keep their order.
+ * Makes a choice the default. All of them keep their order.
  *
  * @param option Definition of the option.
  * @param value  The choice.
@@ -359,20 +378,17 @@ export function setDefaultChoice(
 	option: PatternOptionDefinition,
 	value: string
 ): PatternOptionDefinition {
-	const isDefault = ( choice: { value: string } ) => choice.value === value;
-	return {
-		...option,
-		choices: [
-			...option.choices.filter( isDefault ),
-			...option.choices.filter( ( choice ) => ! isDefault( choice ) ),
-		],
-	};
+	const { default: previous, choices, ...others } = option;
+	return choices[ 0 ].value === value
+		? { ...others, choices }
+		: { ...others, default: value, choices };
 }
 
 /**
  * Whether an option only shows or hides a block. Instances get a switch for it.
- * @param root0
- * @param root0.choices
+ *
+ * @param option         Definition of the option.
+ * @param option.choices The choices.
  */
 export function isVisibilityOption( {
 	choices,

@@ -29,7 +29,7 @@ import {
 	getFallbackInsertionRoots,
 } from './utils';
 import { STORE_NAME } from './constants';
-import { getParentsWithinSlot } from './pattern-slots';
+import { getParentsWithinSlot, isContentOfSlot } from './pattern-slots';
 import { unlock } from '../lock-unlock';
 import {
 	selectBlockPatternsKey,
@@ -43,6 +43,7 @@ import {
 	acceptsLayoutBlock,
 	isContentArea,
 	isDecorativeMedia,
+	isPatternRoot,
 } from './content-areas';
 import { BLOCK_VISIBILITY_VIEWPORTS } from '../components/block-visibility/constants';
 import type { BlockVisibility } from '../components/block-visibility/use-block-visibility';
@@ -873,7 +874,6 @@ function isSectionBlockCandidate( state: State, clientId: string ) {
 		return true;
 	}
 
-	const attributes = getBlockAttributes( state, clientId );
 	const isTemplatePart = blockName === 'core/template-part';
 
 	// When in an isolated editing context (e.g., editing a template part or pattern directly),
@@ -888,7 +888,7 @@ function isSectionBlockCandidate( state: State, clientId: string ) {
 
 	if (
 		( ( ! disableContentOnlyForUnsyncedPatterns &&
-			attributes?.metadata?.patternName ) ||
+			isPatternRoot( state, clientId ) ) ||
 			( isTemplatePart && ! disableContentOnlyForTemplateParts ) ) &&
 		! isIsolatedEditor
 	) {
@@ -1014,8 +1014,8 @@ export function isWithinEditedContentOnlySection(
 }
 
 /**
- * Whether there is a pattern or a template part that people can edit, which is
- * what the Write and Design modes are for.
+ * Whether there is a pattern, a template part, or a block in a slot that people can
+ * edit, which is what the Write and Design modes are for.
  *
  * @param state Global application state.
  * @return Whether the modes make a difference.
@@ -1027,7 +1027,8 @@ export function hasEditableSections( state: State ) {
 	for ( const [ clientId, attributes ] of state.blocks.attributes ) {
 		if (
 			( attributes?.metadata?.patternName ||
-				getBlockName( state, clientId ) === 'core/template-part' ) &&
+				getBlockName( state, clientId ) === 'core/template-part' ||
+				isContentOfSlot( state, clientId ) ) &&
 			getBlockEditingMode( state, clientId ) !== 'disabled'
 		) {
 			return true;

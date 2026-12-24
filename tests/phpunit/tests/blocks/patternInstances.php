@@ -31,6 +31,8 @@ class Tests_Blocks_PatternInstances extends WP_UnitTestCase {
 		unregister_block_pattern( self::CARDS );
 
 		parent::tear_down();
+		// A test can change it with a filter, which is gone now.
+		wp_clean_theme_json_cache();
 	}
 
 	private function render_card( $options ) {
@@ -70,6 +72,92 @@ class Tests_Blocks_PatternInstances extends WP_UnitTestCase {
 		return wp_apply_pattern_instance( $blocks, array( 'test' => 'b' ), array() )[0];
 	}
 
+	/**
+	 * Applies a choice of the preset "backgrounds" to a block, and returns the block.
+	 */
+	private function apply_preset( $attributes, $option, $values ) {
+		$attributes['metadata'] = array( 'options' => array( 'color' => $option ) );
+		$markup                 = get_comment_delimited_block_content( 'core/group', $attributes, '<div class="wp-block-group ' . esc_attr( $attributes['className'] ?? '' ) . '"></div>' );
+
+		return wp_apply_pattern_instance( parse_blocks( $markup ), $values, array() )[0];
+	}
+
+	private function add_presets() {
+		add_filter(
+			'wp_theme_json_data_theme',
+			static function ( $theme_json ) {
+				$choice = static function ( $value, $class_name ) {
+					return array(
+						'value'      => $value,
+						'label'      => ucfirst( $value ),
+						'attributes' => array( 'className' => $class_name ),
+					);
+				};
+				foreach ( array( array( 'one', 'two', 'three' ), array( 'grey', 'violet' ) ) as $values ) {
+					$theme_json->update_with(
+						array(
+							'version'  => 3,
+							'settings' => array(
+								'patternOptions' => array(
+									'backgrounds' => array(
+										'label'   => 'Background',
+										'choices' => array(
+											array( 'value' => 'none' ),
+											...array_map(
+												static function ( $value ) use ( $choice ) {
+													return $choice( $value, 'is-style-' . $value . ' is-' . $value );
+												},
+												$values
+											),
+										),
+									),
+								),
+							),
+						)
+					);
+				}
+				return $theme_json;
+			}
+		);
+		wp_clean_theme_json_cache();
+	}
+
+	public function test_gets_the_choices_of_a_preset_from_the_theme() {
+		$this->add_presets();
+		$option = array( 'preset' => 'backgrounds' );
+
+		$options = wp_get_pattern_options( parse_blocks( '<!-- wp:group {"metadata":{"options":{"color":{"preset":"backgrounds","default":"violet"}}}} /-->' ) );
+		$this->assertSame(
+			array(
+				'color' => array(
+					'label'   => 'Background',
+					'default' => 'violet',
+					'choices' => array(
+						'none'   => 'none',
+						'grey'   => 'Grey',
+						'violet' => 'Violet',
+					),
+				),
+			),
+			$options,
+			'A preset replaces the one that it overrides as a whole.'
+		);
+
+		$attributes = array( 'className' => 'is-grey card is-style-grey' );
+		$violet     = $this->apply_preset( $attributes, $option, array( 'color' => 'violet' ) );
+		$this->assertSame( 'card is-style-violet is-violet', $violet['attrs']['className'] );
+		$this->assertStringContainsString( 'class="wp-block-group card is-style-violet is-violet"', $violet['innerContent'][0] );
+
+		// The first choice sets nothing, so it takes away what the others set.
+		$none = $this->apply_preset( $attributes, $option, array() );
+		$this->assertSame( 'card', $none['attrs']['className'] );
+	}
+
+	public function test_keeps_the_look_of_the_block_without_the_preset() {
+		$block = $this->apply_preset( array( 'className' => 'is-style-grey' ), array( 'preset' => 'missing' ), array( 'color' => 'violet' ) );
+		$this->assertSame( 'is-style-grey', $block['attrs']['className'] );
+	}
+
 	public function test_collects_options_with_their_labels() {
 		$options = wp_get_pattern_options( parse_blocks( wp_get_synced_pattern( self::CARD )->post_content ) );
 
@@ -77,6 +165,7 @@ class Tests_Blocks_PatternInstances extends WP_UnitTestCase {
 			array(
 				'tone'  => array(
 					'label'   => 'Tone',
+					'default' => null,
 					'choices' => array(
 						'light' => 'Light',
 						'dark'  => 'Dark',
@@ -84,6 +173,7 @@ class Tests_Blocks_PatternInstances extends WP_UnitTestCase {
 				),
 				'label' => array(
 					'label'   => 'Label',
+					'default' => null,
 					'choices' => array(
 						'show' => 'show',
 						'hide' => 'hide',
@@ -124,6 +214,17 @@ class Tests_Blocks_PatternInstances extends WP_UnitTestCase {
 			'unknown option' => array( array( 'size' => 'large' ) ),
 			'wrong type'     => array( array( 'tone' => array( 'dark' ) ) ),
 		);
+	}
+
+	public function test_default_can_be_another_choice_than_the_first() {
+		$paragraph = '<!-- wp:paragraph {"metadata":{"options":{"tone":{"default":"dark","choices":[{"value":"light","attributes":{"className":"light"}},{"value":"dark"},{"value":"pink","attributes":{"className":"pink"}}]}}}} --><p>Text</p><!-- /wp:paragraph -->';
+		$apply     = static function ( $options ) use ( $paragraph ) {
+			return wp_apply_pattern_instance( parse_blocks( $paragraph ), $options, array() )[0]['attrs']['className'] ?? 'dark';
+		};
+
+		$this->assertSame( 'dark', $apply( array() ) );
+		$this->assertSame( 'dark', $apply( array( 'tone' => 'unknown' ) ) );
+		$this->assertSame( 'light', $apply( array( 'tone' => 'light' ) ) );
 	}
 
 	public function test_option_hides_a_block() {
@@ -246,6 +347,27 @@ class Tests_Blocks_PatternInstances extends WP_UnitTestCase {
 		$this->assertGreaterThan( $cards, strpos( $output, '>One<' ), 'Blocks should render inside of the container.' );
 		$this->assertGreaterThan( strpos( $output, '>One<' ), strpos( $output, '>Two<' ) );
 		$this->assertStringContainsString( 'Default cards title', $output );
+	}
+
+	public function test_overrides_do_not_apply_to_the_blocks_of_the_instance() {
+		$item = '<!-- wp:paragraph {"metadata":{"name":"Text","bindings":{"__default":{"source":"core/pattern-overrides"}}}} --><p>%s</p><!-- /wp:paragraph -->';
+		register_block_pattern(
+			'synced-patterns-theme/list',
+			array(
+				'title'   => 'List',
+				'synced'  => true,
+				'content' => '<!-- wp:group {"metadata":{"name":"Items","slot":{"type":"repeat"}}} --><div class="wp-block-group">' . sprintf( $item, 'Default' ) . '</div><!-- /wp:group -->',
+			)
+		);
+		$instance = '<!-- wp:block {"ref":"synced-patterns-theme/list","content":{"Text":{"content":"Mine"}}} -->%s<!-- /wp:block -->';
+		$default  = do_blocks( sprintf( $instance, '' ) );
+		$changed  = do_blocks( sprintf( $instance, '<!-- wp:slot {"name":"Items"} -->' . sprintf( $item, 'One' ) . sprintf( $item, 'Two' ) . '<!-- /wp:slot -->' ) );
+		unregister_block_pattern( 'synced-patterns-theme/list' );
+
+		$this->assertStringContainsString( 'Mine', $default, 'What the instance had before the pattern got the slot should stay.' );
+		$this->assertStringContainsString( 'One', $changed );
+		$this->assertStringContainsString( 'Two', $changed );
+		$this->assertStringNotContainsString( 'Mine', $changed );
 	}
 
 	public function test_empty_slot_stays_empty() {

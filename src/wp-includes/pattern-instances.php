@@ -6,8 +6,11 @@
  *
  * - An option is a list of choices. Each block that takes part in it says what a
  *   choice changes: attributes, or whether the block is there at all. The first
- *   choice is the default. Instances only store the value of the choice, so the
- *   pattern stays in control of what the choice means.
+ *   choice is the default, unless `default` has the value of another one. Instances
+ *   only store the value of the choice, so the pattern stays in control of what the
+ *   choice means.
+ *   With the name of a `preset`, the label and the choices come from the theme, so that
+ *   several patterns can have the same ones.
  * - A slot is a container that instances fill with their own blocks. What the
  *   pattern has in the container is the default. Slots go by their own name, or the
  *   block's. The type `free` is for any blocks. The type `repeat` is for items of the
@@ -32,16 +35,18 @@
  *
  * @param array[] $blocks  Parsed blocks.
  * @param array   $options Optional. Options that were found before. Default empty array.
- * @return array Options by name, each with a `label` and with `choices`, which are
- *               labels by value.
+ * @return array Options by name, each with a `label`, a `default`, and with `choices`,
+ *               which are labels by value.
  */
 function wp_get_pattern_options( $blocks, $options = array() ) {
 	foreach ( $blocks as $block ) {
 		foreach ( _wp_get_block_pattern_options( $block ) as $name => $option ) {
-			$options[ $name ] ??= array(
+			$options[ $name ]            ??= array(
 				'label'   => $option['label'] ?? $name,
+				'default' => null,
 				'choices' => array(),
 			);
+			$options[ $name ]['default'] ??= $option['default'] ?? null;
 			foreach ( $option['choices'] as $choice ) {
 				$options[ $name ]['choices'][ $choice['value'] ] ??= $choice['label'] ?? $choice['value'];
 			}
@@ -68,10 +73,13 @@ function wp_apply_pattern_instance( $blocks, $values, $slots ) {
 	$options = wp_get_pattern_options( $blocks );
 	$chosen  = array();
 	foreach ( $options as $name => $option ) {
-		$value           = $values[ $name ] ?? null;
-		$chosen[ $name ] = is_string( $value ) && isset( $option['choices'][ $value ] )
-			? $value
-			: (string) array_key_first( $option['choices'] );
+		$chosen[ $name ] = (string) array_key_first( $option['choices'] );
+		foreach ( array( $values[ $name ] ?? null, $option['default'] ) as $value ) {
+			if ( is_string( $value ) && isset( $option['choices'][ $value ] ) ) {
+				$chosen[ $name ] = $value;
+				break;
+			}
+		}
 	}
 
 	return array_values( _wp_apply_pattern_instance( $blocks, $chosen, $slots, $values ) );
@@ -412,6 +420,9 @@ function _wp_parse_style_attribute( $style ) {
 function _wp_get_block_pattern_options( $block ) {
 	$options = array();
 	foreach ( (array) ( $block['attrs']['metadata']['options'] ?? array() ) as $name => $option ) {
+		if ( is_string( $option['preset'] ?? null ) ) {
+			$option = _wp_apply_pattern_option_preset( $option, $block['attrs'] );
+		}
 		$choices = array_filter(
 			(array) ( $option['choices'] ?? array() ),
 			static function ( $choice ) {
@@ -424,6 +435,67 @@ function _wp_get_block_pattern_options( $block ) {
 	}
 
 	return $options;
+}
+
+/**
+ * Gives an option the choices of its preset, from `settings.patternOptions` in theme.json.
+ *
+ * Different blocks use a preset, so its choices cannot depend on what a block looks like,
+ * like the ones of the block do. What only some of the choices set is removed for the
+ * others. All classes stay that are neither a block style nor from one of the choices.
+ *
+ * @access private
+ *
+ * @param array $option     Option that has a `preset`. Its own label and default win.
+ * @param array $attributes Attributes of the block.
+ * @return array The option. Without choices, if the theme does not have the preset.
+ */
+function _wp_apply_pattern_option_preset( $option, $attributes ) {
+	$presets = wp_get_global_settings()['patternOptions'] ?? array();
+	$preset  = $presets[ $option['preset'] ] ?? array();
+	$choices = array_filter( (array) ( $preset['choices'] ?? array() ), 'is_array' );
+	$split   = static function ( $attributes ) {
+		return preg_split( '/\s+/', (string) ( $attributes['className'] ?? '' ), -1, PREG_SPLIT_NO_EMPTY );
+	};
+	$all     = array();
+	$classes = array_diff( $split( $attributes ), preg_grep( '/^is-style-/', $split( $attributes ) ) );
+	foreach ( $choices as $choice ) {
+		$all     = array_replace_recursive( $all, (array) ( $choice['attributes'] ?? array() ) );
+		$classes = array_diff( $classes, $split( $choice['attributes'] ?? array() ) );
+	}
+
+	foreach ( $choices as &$choice ) {
+		$changes = _wp_unset_other_pattern_changes( (array) ( $choice['attributes'] ?? array() ), $all );
+		if ( $classes && array_key_exists( 'className', $changes ) ) {
+			$changes['className'] = implode( ' ', array_merge( $classes, $split( $changes ) ) );
+		}
+		$choice['attributes'] = $changes;
+	}
+	unset( $choice );
+
+	return array_merge( $preset, $option, array( 'choices' => $choices ) );
+}
+
+/**
+ * Adds a null for everything that other choices change.
+ *
+ * @access private
+ *
+ * @param array $changes Changes of a choice.
+ * @param array $all     Changes of all choices.
+ * @return array The changes, with the additional ones.
+ */
+function _wp_unset_other_pattern_changes( $changes, $all ) {
+	foreach ( $all as $key => $value ) {
+		$change = $changes[ $key ] ?? null;
+		if ( is_array( $value ) && ! array_is_list( $value ) && ( null === $change || is_array( $change ) ) ) {
+			$changes[ $key ] = _wp_unset_other_pattern_changes( (array) $change, $value );
+		} else {
+			$changes[ $key ] = $change;
+		}
+	}
+
+	return $changes;
 }
 
 /**
@@ -461,9 +533,37 @@ function _wp_get_pattern_instance_slots( $block ) {
 	$slots = array();
 	foreach ( $block['innerBlocks'] ?? array() as $inner_block ) {
 		if ( 'core/slot' === $inner_block['blockName'] && ! empty( $inner_block['attrs']['name'] ) ) {
-			$slots[ $inner_block['attrs']['name'] ] = $inner_block['innerBlocks'];
+			$slots[ $inner_block['attrs']['name'] ] = _wp_remove_pattern_overrides( $inner_block['innerBlocks'] );
 		}
 	}
 
 	return $slots;
+}
+
+/**
+ * Disconnects blocks in a slot from the overrides of the pattern around it.
+ *
+ * Overrides go by the name of the block. A block that someone copied from another pattern
+ * can have the same name as one of this pattern, and would show its content.
+ *
+ * @access private
+ *
+ * @param array[] $blocks Parsed blocks.
+ * @return array[] Parsed blocks.
+ */
+function _wp_remove_pattern_overrides( $blocks ) {
+	foreach ( $blocks as &$block ) {
+		$bindings = $block['attrs']['metadata']['bindings'] ?? null;
+		if ( is_array( $bindings ) ) {
+			$block['attrs']['metadata']['bindings'] = array_filter(
+				$bindings,
+				static function ( $binding ) {
+					return 'core/pattern-overrides' !== ( $binding['source'] ?? null );
+				}
+			);
+		}
+		$block['innerBlocks'] = _wp_remove_pattern_overrides( $block['innerBlocks'] );
+	}
+
+	return $blocks;
 }

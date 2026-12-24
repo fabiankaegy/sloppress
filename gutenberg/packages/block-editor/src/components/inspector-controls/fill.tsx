@@ -11,6 +11,7 @@ import {
 	mayDisplayPatternEditingControlsKey,
 	isInListViewBlockSupportTreeKey,
 } from '../block-edit/context';
+import { useBlockEditingMode } from '../block-editing-mode';
 import groups from './groups';
 import {
 	scopeResetAllFilterToState,
@@ -28,6 +29,21 @@ import type {
 const { ExtendPanelContext } = unlock( componentsPrivateApis );
 
 const PATTERN_EDITING_GROUPS = [ 'content', 'list' ];
+// Everything in the Styles tab.
+const DESIGN_GROUPS = [
+	'background',
+	'border',
+	'color',
+	'dimensions',
+	'effects',
+	'elements',
+	'filter',
+	'layout',
+	'position',
+	'styles',
+	'transform',
+	'typography',
+];
 
 export default function InspectorControlsFill( {
 	children,
@@ -38,6 +54,7 @@ export default function InspectorControlsFill( {
 	const isSelectedBlock = context[ mayDisplayControlsKey ];
 	const isPatternEditing = context[ mayDisplayPatternEditingControlsKey ];
 	const isInListViewTree = context[ isInListViewBlockSupportTreeKey ];
+	const isContentOnly = useBlockEditingMode() === 'contentOnly';
 
 	const Fill = groups[ group ]?.Fill;
 	if ( ! Fill ) {
@@ -63,6 +80,9 @@ export default function InspectorControlsFill( {
 		}
 	} else if ( ! isSelectedBlock ) {
 		// Outside pattern editing, use the standard rules for displaying controls.
+		return null;
+	} else if ( isContentOnly && DESIGN_GROUPS.includes( group ) ) {
+		// Blocks do not have to check that themselves.
 		return null;
 	}
 

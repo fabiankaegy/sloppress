@@ -29,10 +29,36 @@ const getPlugin = ( id ) => `<?php
 			'synced'  => true,
 			'content' => '<!-- wp:group {"metadata":{"name":"Cards","slot":{"type":"repeat","max":2}},"className":"cards"} --><div class="wp-block-group cards"><!-- wp:block {"ref":"e2e/card-${ id }","content":{"Title":{"content":"Example"}}} /--></div><!-- /wp:group -->',
 		) );
+		register_block_pattern( 'e2e/notes-${ id }', array(
+			'title'   => 'Notes ${ id }',
+			'synced'  => true,
+			'content' => '<!-- wp:group {"metadata":{"name":"Notes","slot":{"type":"free"}}} --><div class="wp-block-group"><!-- wp:paragraph --><p>A note</p><!-- /wp:paragraph --></div><!-- /wp:group -->',
+		) );
+		register_block_pattern( 'e2e/board-${ id }', array(
+			'title'   => 'Board ${ id }',
+			'synced'  => true,
+			'content' => '<!-- wp:group {"metadata":{"name":"Board","slot":{"type":"repeat"}}} --><div class="wp-block-group"><!-- wp:block {"ref":"e2e/notes-${ id }"} /--></div><!-- /wp:group -->',
+		) );
 		register_block_pattern( 'e2e/plain-${ id }', array(
 			'title'   => 'Plain ${ id }',
 			'synced'  => true,
 			'content' => '<!-- wp:group --><div class="wp-block-group"><!-- wp:group --><div class="wp-block-group"><!-- wp:paragraph --><p>Default text</p><!-- /wp:paragraph --></div><!-- /wp:group --></div><!-- /wp:group -->',
+		) );
+	} );
+	add_filter( 'wp_theme_json_data_theme', function ( $theme_json ) {
+		return $theme_json->update_with( array(
+			'version'  => 3,
+			'settings' => array(
+				'patternOptions' => array(
+					'surface-${ id }' => array(
+						'label'   => 'Surface',
+						'choices' => array(
+							array( 'value' => 'paper', 'label' => 'Paper' ),
+							array( 'value' => 'ink', 'label' => 'Ink', 'attributes' => array( 'className' => 'is-ink' ) ),
+						),
+					),
+				),
+			),
 		) );
 	} );`;
 
@@ -90,12 +116,12 @@ test.describe( 'Options and slots of synced patterns', () => {
 			editor.canvas.getByRole( 'document', { name: 'Block: Pattern' } ).first()
 		);
 		await editor.canvas
-			.getByRole( 'button', { name: `Add Card ${ id }` } )
+			.getByRole( 'button', { name: `Add card ${ id }` } )
 			.click();
 		await expect( titles ).toHaveText( [ 'Example', 'Card title' ] );
 		// Two are the maximum.
 		await expect(
-			editor.canvas.getByRole( 'button', { name: `Add Card ${ id }` } )
+			editor.canvas.getByRole( 'button', { name: `Add card ${ id }` } )
 		).toBeHidden();
 		await expect( editor.canvas.getByText( 'Maximum of 2 items' ) ).toBeVisible();
 
@@ -159,6 +185,83 @@ test.describe( 'Options and slots of synced patterns', () => {
 		await expect( cards.nth( 0 ) ).not.toHaveClass( /is-dark/ );
 		await expect( cards.nth( 1 ) ).not.toContainText( 'New' );
 		await expect( cards.nth( 1 ) ).toHaveClass( /is-dark/ );
+	} );
+
+	test( 'lists the items of a slot, and edits them with one click', async ( {
+		admin,
+		editor,
+		page,
+		postFactory,
+	} ) => {
+		const { id: postId } = await postFactory.create( {
+			title: 'Cards',
+			content: `<!-- wp:block {"ref":"e2e/cards-${ id }"} /-->`,
+		} );
+		await admin.editPost( postId );
+
+		// Write is the default mode.
+		const title = editor.canvas.getByText( 'Example', { exact: true } );
+		const { x, y, height } = await title.boundingBox();
+		await page.mouse.click( x + 5, y + height / 2 );
+		await page.keyboard.press( 'Home' );
+		await page.keyboard.type( 'One ' );
+		await expect( title.or( editor.canvas.getByText( 'One Example' ) ) ).toHaveText(
+			'One Example'
+		);
+
+		await editor.openDocumentSettingsSidebar();
+		const settings = page.getByRole( 'region', { name: 'Editor settings' } );
+		await settings.getByRole( 'button', { name: 'Back from One Example' } ).click();
+		await settings.getByRole( 'button', { name: `Add card ${ id }` } ).click();
+
+		// The new card is open, and the focus stays in the sidebar.
+		const back = settings.getByRole( 'button', { name: 'Back from Card title' } );
+		await expect( back ).toBeFocused();
+		await back.click();
+		await expect( settings.getByRole( 'button', { name: 'Card title' } ) ).toBeFocused();
+		await expect( settings.getByText( 'Maximum of 2 items' ) ).toBeVisible();
+		await settings.getByRole( 'button', { name: 'One Example' } ).click();
+		await expect(
+			settings.getByRole( 'button', { name: 'Back from One Example' } )
+		).toBeFocused();
+	} );
+
+	test( 'has the design controls of blocks in a slot in Design mode only', async ( {
+		admin,
+		editor,
+		page,
+		postFactory,
+	} ) => {
+		const { id: postId } = await postFactory.create( {
+			title: 'Notes',
+			content: `<!-- wp:block {"ref":"e2e/notes-${ id }"} /-->`,
+		} );
+		await admin.editPost( postId );
+		await editor.openDocumentSettingsSidebar();
+		const settings = page.getByRole( 'region', { name: 'Editor settings' } );
+		const typography = settings.getByRole( 'heading', { name: 'Typography' } );
+		const note = editor.canvas.getByText( 'A note' );
+
+		await note.click();
+		await editor.showBlockToolbar();
+		await expect(
+			page.getByRole( 'button', { name: 'Bold', exact: true } )
+		).toBeVisible();
+		await expect( typography ).toBeHidden();
+		await page.keyboard.press( 'End' );
+		await page.keyboard.press( 'Enter' );
+		await page.keyboard.type( 'Another one' );
+		await expect
+			.poll( () => editor.getEditedPostContent() )
+			.toContain( '<p>Another one</p>' );
+
+		await page
+			.getByRole( 'region', { name: 'Editor top bar' } )
+			.getByRole( 'button', { name: 'Write' } )
+			.click();
+		await page.getByRole( 'menuitemradio', { name: /Design/ } ).click();
+		await editor.selectBlocks( note );
+		await expect( typography ).toBeVisible();
 	} );
 
 	test( 'opens the content of a block to instances', async ( {
@@ -303,6 +406,15 @@ test.describe( 'Options and slots of synced patterns', () => {
 			.getByRole( 'button', { name: 'Undo' } )
 			.click();
 		await expect( slot ).toBeChecked();
+
+		// The sidebar of the pattern lists both blocks.
+		await settings.getByRole( 'tab', { name: 'Pattern' } ).click();
+		const list = settings
+			.locator( '.components-panel__body' )
+			.filter( { hasText: 'Pattern instances' } );
+		await expect(
+			list.locator( '.block-editor-block-quick-navigation__item' )
+		).toHaveText( [ 'Group', 'Content' ] );
 		await page
 			.getByRole( 'region', { name: 'Editor top bar' } )
 			.getByRole( 'button', { name: 'Save', exact: true } )
@@ -343,6 +455,80 @@ test.describe( 'Options and slots of synced patterns', () => {
 		await expect( page.locator( '.wp-block-group.is-dark' ) ).toContainText(
 			'Default text and mine'
 		);
+	} );
+
+	test( 'takes the choices of an option from the theme', async ( {
+		admin,
+		editor,
+		page,
+		postFactory,
+	} ) => {
+		const { id: postId, link } = await postFactory.create( {
+			title: 'Presets',
+			status: 'publish',
+			content: `<!-- wp:block {"ref":"e2e/plain-${ id }"} /-->`,
+		} );
+		await admin.editPost( postId );
+		const instance = editor.canvas.getByRole( 'document', {
+			name: 'Block: Pattern',
+		} );
+		await editor.selectBlocks( instance );
+		await editor.clickBlockToolbarButton( 'Edit original' );
+		await editor.openDocumentSettingsSidebar();
+		const settings = page.getByRole( 'region', { name: 'Editor settings' } );
+		await editor.selectBlocks(
+			editor.canvas.getByRole( 'document', { name: 'Block: Group' } ).first()
+		);
+		await settings
+			.getByRole( 'button', { name: 'Pattern instances options' } )
+			.click();
+		await page.getByRole( 'menuitemcheckbox', { name: 'Options' } ).click();
+		const dialog = page.getByRole( 'dialog', { name: 'Add option' } );
+		await dialog
+			.getByRole( 'radio', { name: '“Surface” from the theme' } )
+			.click();
+		await dialog.getByRole( 'button', { name: 'Add', exact: true } ).click();
+
+		// The pattern only has the name.
+		const name = `surface-${ id }`;
+		const saved = `"options":{"${ name }":{"preset":"${ name }"}}`;
+		await expect
+			.poll( () => editor.getEditedPostContent() )
+			.toContain( saved );
+		const ink = editor.canvas.locator( '.is-ink' );
+		await editor.clickBlockToolbarButton( 'Surface: Paper (design a choice)' );
+		await page.getByRole( 'menuitemradio', { name: 'Ink' } ).click();
+		await expect( ink ).toHaveCount( 1 );
+		expect( await editor.getEditedPostContent() ).toContain( saved );
+
+		await settings.getByRole( 'button', { name: /^Surface/ } ).click();
+		await page.getByRole( 'radio', { name: 'Ink' } ).click();
+		await expect
+			.poll( () => editor.getEditedPostContent() )
+			.toContain( `{"preset":"${ name }","default":"ink"}` );
+		await page.getByRole( 'radio', { name: 'Paper' } ).click();
+		await expect
+			.poll( () => editor.getEditedPostContent() )
+			.toContain( saved );
+		await page.keyboard.press( 'Escape' );
+
+		const topBar = page.getByRole( 'region', { name: 'Editor top bar' } );
+		await topBar.getByRole( 'button', { name: 'Save', exact: true } ).click();
+		const notice = page
+			.getByRole( 'button', { name: 'Dismiss this notice' } )
+			.first();
+		await expect( notice ).toBeVisible();
+
+		// The instance has the choices of the theme.
+		await admin.editPost( postId );
+		await editor.selectBlocks( instance );
+		await expect( ink ).toHaveCount( 0 );
+		await settings.getByRole( 'radio', { name: 'Ink' } ).click();
+		await expect( ink ).toHaveCount( 1 );
+		await topBar.getByRole( 'button', { name: 'Save', exact: true } ).click();
+		await expect( notice ).toBeVisible();
+		await page.goto( link );
+		await expect( page.locator( '.is-ink' ) ).toHaveCount( 1 );
 	} );
 
 	test( 'limits the number of items in a slot', async ( {
@@ -405,7 +591,7 @@ test.describe( 'Options and slots of synced patterns', () => {
 		await expect( notice ).toBeVisible();
 		const items = editor.canvas.getByText( 'Default text' );
 		const add = editor.canvas.getByRole( 'button', {
-			name: 'Add Paragraph',
+			name: 'Add paragraph',
 		} );
 		await add.click();
 		await expect( items ).toHaveCount( 2 );
@@ -525,7 +711,7 @@ test.describe( 'Options and slots of synced patterns', () => {
 		const dark = editor.canvas.locator( '.card.is-dark' );
 		await expect( dark ).toHaveCount( 1 );
 		await editor.canvas
-			.getByRole( 'button', { name: `Add Card ${ id }` } )
+			.getByRole( 'button', { name: `Add card ${ id }` } )
 			.click();
 		await expect( dark ).toHaveCount( 2 );
 
@@ -570,5 +756,88 @@ test.describe( 'Options and slots of synced patterns', () => {
 		await save();
 		await page.goto( link );
 		await expect( page.locator( '.entry-content' ) ).toBeEmpty();
+	} );
+
+	test( 'only offers to add to the closest slot', async ( {
+		admin,
+		editor,
+		postFactory,
+	} ) => {
+		const { id: postId } = await postFactory.create( {
+			title: 'Board',
+			content: `<!-- wp:block {"ref":"e2e/board-${ id }"} /-->`,
+		} );
+		await admin.editPost( postId );
+		const buttons = editor.canvas.locator(
+			'.block-editor-pattern-slot-appender'
+		);
+		const note = editor.canvas.getByText( 'A note' );
+		const instances = editor.canvas.locator( '[data-type="core/block"]' );
+
+		// The note is in "Notes", which is in "Board".
+		await editor.selectBlocks( note );
+		await expect( buttons ).toHaveText( [ 'Add to Notes' ] );
+		await editor.selectBlocks( instances.last() );
+		await expect( buttons ).toHaveText( [ `Add notes ${ id }` ] );
+		await editor.selectBlocks( instances.first() );
+		await expect( buttons ).toHaveText( [ `Add notes ${ id }` ] );
+
+		await buttons.click();
+		await expect( note ).toHaveCount( 2 );
+		await editor.selectBlocks( note.first() );
+		await expect( buttons ).toHaveText( [ 'Add to Notes' ] );
+	} );
+
+	test( 'keeps content when the pattern changes around it', async ( {
+		admin,
+		editor,
+		page,
+	} ) => {
+		const card = ( title ) =>
+			`<!-- wp:block {"ref":"e2e/card-${ id }","content":{"Title":{"content":"${ title }"}}} /-->`;
+		await admin.createNewPost( { title: 'Renamed' } );
+		await editor.setContent(
+			`<!-- wp:block {"ref":"e2e/cards-${ id }","content":{"Headline":{"content":"Hello"}}} -->
+<!-- wp:slot {"name":"Items"} -->
+${ card( 'One' ) }
+
+${ card( 'Two' ) }
+<!-- /wp:slot -->
+<!-- /wp:block -->`
+		);
+		const titles = editor.canvas.getByRole( 'document', {
+			name: 'Block: Heading',
+		} );
+		await expect( titles ).toHaveText( [ 'Example' ] );
+
+		await editor.openDocumentSettingsSidebar();
+		const settings = page.getByRole( 'region', { name: 'Editor settings' } );
+		await editor.selectBlocks(
+			editor.canvas
+				.getByRole( 'document', { name: 'Block: Pattern' } )
+				.first()
+		);
+		// Nothing in the pattern has overrides, so there is no place for this one.
+		await expect( settings.getByText( '“Hello”' ) ).toBeVisible();
+		await settings.getByRole( 'button', { name: 'Move to “Cards”' } ).click();
+		await expect( titles ).toHaveText( [ 'One', 'Two' ] );
+		// The notice is gone, and the focus is on the next one.
+		const remove = settings.getByRole( 'button', {
+			name: 'Delete',
+			exact: true,
+		} );
+		await expect( remove ).toBeFocused();
+		await remove.click();
+		await expect( remove ).toBeHidden();
+
+		expect( await editor.getEditedPostContent() ).toBe(
+			`<!-- wp:block {"ref":"e2e/cards-${ id }"} -->
+<!-- wp:slot {"name":"Cards"} -->
+${ card( 'One' ) }
+
+${ card( 'Two' ) }
+<!-- /wp:slot -->
+<!-- /wp:block -->`
+		);
 	} );
 } );

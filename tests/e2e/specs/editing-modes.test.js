@@ -3,7 +3,7 @@
  */
 import { test, expect } from '../fixtures';
 
-const card = ( name ) => `<!-- wp:group {"layout":{"type":"constrained"}} -->
+const card = ( name ) => `<!-- wp:group {"metadata":{"name":"Person"},"layout":{"type":"constrained"}} -->
 <div class="wp-block-group"><!-- wp:heading {"level":3} -->
 <h3 class="wp-block-heading">${ name }</h3>
 <!-- /wp:heading -->
@@ -107,11 +107,11 @@ test.describe( 'Write and Design modes', () => {
 		).toBeFocused();
 
 		await editor.canvas
-			.getByRole( 'button', { name: 'Add another' } )
+			.getByRole( 'button', { name: 'Add person' } )
 			.click();
 		await expect( names ).toHaveText( [ 'Ada', 'Grace', 'Grace' ] );
 
-		await sidebar.getByRole( 'button', { name: 'Add another' } ).click();
+		await sidebar.getByRole( 'button', { name: 'Add person' } ).click();
 		await expect( names ).toHaveCount( 4 );
 		await expect(
 			sidebar.getByRole( 'button', { name: 'Back from Grace' } )
