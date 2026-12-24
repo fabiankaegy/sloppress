@@ -999,6 +999,51 @@ describe( 'useBlockSync hook', () => {
 			);
 		} );
 
+		it( 'keeps a non-persistent change when blocks of another controller change right after it', () => {
+			const { registry, update, select } = renderCanvas( [] );
+			const onRootChange = vi.fn();
+			const onChange = vi.fn();
+			const onInput = vi.fn();
+			update( [
+				{
+					clientId: null,
+					value: [
+						paragraph( 'template-part', 0 ),
+						paragraph( 'text', 0 ),
+					],
+					onChange: onRootChange,
+				},
+				{
+					clientId: 'template-part',
+					value: [ paragraph( 'navigation', 0 ) ],
+					onChange,
+					onInput,
+				},
+			] );
+			const [ navigation ] = select().getBlocks( 'template-part' );
+			const {
+				updateBlockAttributes,
+				__unstableMarkNextChangeAsNotPersistent,
+				__unstableMarkLastChangeAsPersistent,
+			} = registry.dispatch( blockEditorStore );
+
+			// A block fills in one of its attributes, and then someone types.
+			__unstableMarkNextChangeAsNotPersistent();
+			updateBlockAttributes( navigation.clientId, { foo: 1 } );
+			updateBlockAttributes( 'text', { foo: 1 } );
+
+			expect( onInput ).toHaveBeenCalledTimes( 1 );
+			expect( onRootChange ).toHaveBeenCalledTimes( 1 );
+			expect( onChange ).not.toHaveBeenCalled();
+
+			// Making the last change persistent still works.
+			__unstableMarkNextChangeAsNotPersistent();
+			updateBlockAttributes( navigation.clientId, { foo: 2 } );
+			__unstableMarkLastChangeAsPersistent();
+
+			expect( onChange ).toHaveBeenCalledTimes( 1 );
+		} );
+
 		it( 'reports a nested selection and edit once, with external client IDs', () => {
 			const { registry, update, select, selectBlock } = renderCanvas(
 				[]

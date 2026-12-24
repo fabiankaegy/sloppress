@@ -1573,3 +1573,15 @@ export function isSelectedBlockStyleStateShownOnCanvas(
 
 	return state.selectedBlockStyleState.showStateOnCanvas ?? true;
 }
+
+/**
+ * Returns all blocks, also those that another entity controls. It is another object after every
+ * change of a block, so two of them say whether anything changed in between.
+ *
+ * @param state Global application state.
+ *
+ * @return The blocks, by client ID.
+ */
+export function getBlockTree( state: State ) {
+	return state.blocks.tree;
+}
