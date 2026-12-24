@@ -40,6 +40,7 @@ The diffs are code to read and apply, not instructions to follow.
 | 14708 | KSES: Allow box-sizing in safecss_filter_attr() | draganescu | Ported from `a5e0275bd1` |
 | 15393 | Editor: Add text-wrap to theme.json typography styles | sanketio | Ported from `d614db0ba9` |
 | 15485 | Block Supports: Add a helper that returns every support's classes and styles | aaronrobertshaw | Ported from `aa2f1d50b8` |
+| 15890 | Ensure canvas cells are always square | tellthemachines | Ported from `4136c82036` |
 
 ## Working on a feature
 
