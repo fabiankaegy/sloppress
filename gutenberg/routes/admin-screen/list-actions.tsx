@@ -388,6 +388,11 @@ const getDeleteQuestion = ( items: Row[] ) =>
 export function useListActions( changedList: ChangedList ): Action< Row >[] {
 	return useMemo( () => {
 		const { screen, list, submit } = changedList;
+		// Where the title already leads to the same screen, "Edit" is only in the menu.
+		const isEditInTitle = list.rows.some(
+			( { href, isLinked, actions: { edit } } ) =>
+				!! href && isLinked !== false && href === edit?.href
+		);
 		const getAction = ( action: ListAction ): Action< Row > => {
 			const { id, label, bulkId, isRun, confirm } = action;
 			const run = ( items: Row[] ) =>
@@ -396,7 +401,9 @@ export function useListActions( changedList: ChangedList ): Action< Row >[] {
 				id,
 				label,
 				icon: ICONS[ id ],
-				isPrimary: PRIMARY.includes( id ),
+				isPrimary:
+					PRIMARY.includes( id ) &&
+					! ( id === 'edit' && isEditInTitle ),
 				supportsBulk: !! bulkId,
 				isEligible: ( item: Row ) =>
 					!! item.actions[ id ] ||

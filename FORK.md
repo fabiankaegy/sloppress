@@ -761,14 +761,15 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 - Up to three filters are always in view, and the others are in the menu of "Add filter". A list with fewer than ten items has none. All views of a list count for that, so filters do not come and go between them.
 - Screen readers hear how many items a search finds.
 - In a narrow table, a text gets up to 240 pixels, and the table scrolls. Otherwise, it had one word in each line.
+- The column of the actions is only as wide as its menu, and has no visible title. The other buttons lie on top of the row while the pointer or the focus is in it, so they cover no column before that, and nothing moves. They make room for what has the focus in the last column. On a touch screen, there is only the menu, so every item has one. "Edit" is only in the menu when the title already leads there.
 
 `Empty` is the message on its own. The other screens use it, also when something did not load. A plugin that shows markup in its empty table keeps it.
 
 A view of a plugin with the number 0 does not show, like the views of core.
 
-**Files:** `list.tsx` and `empty.tsx` in `gutenberg/routes/admin-app/`. `index.ts` does not export the list, so that forms do not load its styles. `wp_admin_app_read_empty_list()` in `src/wp-admin/includes/admin-app-lists.php`, and `get_extra_views()` in `class-wp-admin-app-posts-list-table.php`.
+**Files:** `list.tsx` and `empty.tsx` in `gutenberg/routes/admin-app/`. The styles for the actions are in `src/wp-admin/css/admin-design.css`, so the site editor has them too. `index.ts` does not export the list, so that forms do not load its styles. `wp_admin_app_read_empty_list()` in `src/wp-admin/includes/admin-app-lists.php`, and `get_extra_views()` in `class-wp-admin-app-posts-list-table.php`.
 
-**Tests:** `gutenberg/routes/admin-app/test/list.browser.test.tsx`, `tests/phpunit/tests/admin/wpAdminAppScreens.php` and `tests/e2e/specs/admin-app-empty.test.js`.
+**Tests:** `gutenberg/routes/admin-app/test/list.browser.test.tsx` and `table.browser.test.tsx` next to it, `tests/phpunit/tests/admin/wpAdminAppScreens.php` and `tests/e2e/specs/admin-app-empty.test.js`.
 
 ### One word for each action, in sentence case
 

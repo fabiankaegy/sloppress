@@ -590,6 +590,69 @@
 	display: none;
 }
 
+/*
+ * The column of the actions is as wide as its menu. The other buttons are on top of the row
+ * while the pointer or the focus is in it, so they cover no column before that and nothing moves.
+ */
+:is(.boot-layout-container, .admin-app) .dataviews-view-table.has-actions tr > .dataviews-view-table__actions-column.dataviews-view-table__actions-column {
+	min-width: var(--wpds-dimension-size-md);
+	padding-inline-start: var(--wpds-dimension-padding-xs);
+
+	/* The line next to the columns that scroll. */
+	&::after {
+		inset-inline-start: 0;
+	}
+
+	/* The buttons need no label for people who see them. */
+	> .dataviews-view-table-header {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+
+	> .dataviews-item-actions {
+		position: absolute;
+		z-index: 1;
+		inset-inline-end: var(--wpds-dimension-padding-2xl);
+	}
+}
+
+:is(.boot-layout-container, .admin-app) .dataviews-view-table tr:is(:hover, :focus-within) .dataviews-item-actions {
+	background: var(--dataviews-view-table-row-background);
+
+	&::before {
+		content: "";
+		position: absolute;
+		inset-block: 0;
+		inset-inline-end: 100%;
+		width: var(--wpds-dimension-padding-2xl);
+		background: linear-gradient(to var(--dataviews-view-table-fade-to-end), transparent, var(--dataviews-view-table-row-background));
+		pointer-events: none;
+	}
+}
+
+/* What has the focus in the last column stays in view. */
+:is(.boot-layout-container, .admin-app) .dataviews-view-table tr:not(:hover) > td:focus-within + td > .dataviews-item-actions {
+	background: none;
+
+	&::before,
+	> .components-button.components-button:not(.dataviews-all-actions-button) {
+		opacity: 0;
+	}
+}
+
+/* The menu has all of them. */
+@media (hover: none) {
+	:is(.boot-layout-container, .admin-app) .dataviews-view-table .dataviews-item-actions {
+		&::before,
+		> .components-button.components-button:not(.dataviews-all-actions-button) {
+			display: none;
+		}
+	}
+}
+
 /* Dates and numbers line up. */
 :is(.boot-layout-container, .admin-app) .dataviews-view-table :is(time, .dataviews-view-table__cell-align-end) {
 	font-variant-numeric: tabular-nums;
