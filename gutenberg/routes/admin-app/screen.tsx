@@ -484,7 +484,9 @@ export function AdminScreen( {
 													key={ action.id }
 													className={ getActionClass(
 														action.label,
-														getVisibilityClass( action )
+														getVisibilityClass(
+															action
+														)
 													) }
 													variant={
 														action.variant ??

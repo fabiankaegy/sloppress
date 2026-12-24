@@ -240,11 +240,7 @@ export function PostList( {
 		);
 
 	const onChangeView = ( changed: View ) => {
-		const newView = getChangedView(
-			changed,
-			view,
-			layers.defaultView
-		);
+		const newView = getChangedView( changed, view, layers.defaultView );
 		if ( newView.type === view.type ) {
 			setView( newView );
 		} else {

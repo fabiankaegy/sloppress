@@ -98,7 +98,6 @@ test.describe( 'Patterns in the admin app', () => {
 
 	test( 'opens what can be edited, and shows the rest', async ( {
 		admin,
-		editor,
 		page,
 	} ) => {
 		await admin.visitAdminPage( 'themes.php', 'page=patterns' );
@@ -112,13 +111,19 @@ test.describe( 'Patterns in the admin app', () => {
 		await expect( page ).toHaveURL(
 			/post\.php\?post_type=wp_block&template=e2e%2Fhero&action=edit/
 		);
-		const paragraph = editor.canvas.getByText( 'Lanterns at low tide' );
+		// The editor opens over the list, in a frame.
+		const editor = page.frameLocator(
+			'.admin-app-editor.is-open:not([inert]) .admin-app-editor__frame'
+		);
+		const paragraph = editor
+			.frameLocator( 'iframe[name="editor-canvas"]' )
+			.getByText( 'Lanterns at low tide' );
 		await paragraph.click();
 		await page.keyboard.press( 'End' );
 		await page.keyboard.type( ' again' );
-		await page.getByRole( 'button', { name: 'Save', exact: true } ).click();
+		await editor.getByRole( 'button', { name: 'Save', exact: true } ).click();
 		await expect(
-			page.locator( '.components-snackbar' ).first()
+			editor.locator( '.components-snackbar' ).first()
 		).toBeVisible();
 
 		await admin.visitAdminPage( 'themes.php', 'page=patterns' );

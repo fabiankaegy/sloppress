@@ -113,7 +113,6 @@ test.describe( 'Templates in the admin app', () => {
 
 	test( 'adds a template for one item, and deletes it', async ( {
 		admin,
-		editor,
 		page,
 	} ) => {
 		await admin.visitAdminPage( 'themes.php', 'page=templates' );
@@ -128,9 +127,15 @@ test.describe( 'Templates in the admin app', () => {
 		expect( new URL( page.url() ).searchParams.get( 'template' ) ).toBe(
 			`${ BLOCK_THEME }//category-uncategorized`
 		);
-		await page.getByRole( 'button', { name: 'Skip' } ).click();
-		await expect( editor.canvas.locator( 'body' ) ).toBeVisible();
-		await page
+		// The editor opens over the list, in a frame.
+		const editor = page.frameLocator(
+			'.admin-app-editor.is-open:not([inert]) .admin-app-editor__frame'
+		);
+		await editor.getByRole( 'button', { name: 'Skip' } ).click();
+		await expect(
+			editor.frameLocator( 'iframe[name="editor-canvas"]' ).locator( 'body' )
+		).toBeVisible();
+		await editor
 			.getByRole( 'region', { name: 'Editor top bar' } )
 			.getByRole( 'link', { name: 'View Templates' } )
 			.click();
