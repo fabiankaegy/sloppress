@@ -161,11 +161,27 @@ class Tests_Admin_WpAdminNotifications extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '/__empty">There are no notifications/', $screen['tray'] );
 	}
 
+	public function test_a_closed_notice_is_new_again_after_30_days() {
+		$keys = $this->get_keys( $this->show( self::ERROR . self::NOTICE )['tray'] );
+		update_user_option(
+			get_current_user_id(),
+			WP_Admin_Notifications::OPTION,
+			array(
+				$keys[0] => time() - 31 * DAY_IN_SECONDS,
+				$keys[1] => time() - 29 * DAY_IN_SECONDS,
+			)
+		);
+		$screen = $this->show( self::ERROR . self::NOTICE );
+		$this->assertStringContainsString( 'The key is wrong', $screen['page'] );
+		$this->assertSame( array( $keys[0] ), $this->get_keys( $screen['tray'] ) );
+		$this->assertSame( 'new', get_user_option( WP_Admin_Notifications::OPTION )[ $keys[0] ] );
+	}
+
 	public function test_seeing_a_closed_notice_does_not_open_it() {
 		$keys = $this->get_keys( $this->show( self::ERROR )['tray'] );
 		WP_Admin_Notifications::update_states( $keys, 'closed' );
 		WP_Admin_Notifications::update_states( $keys, 'seen' );
-		$this->assertSame( array( $keys[0] => 'closed' ), get_user_option( WP_Admin_Notifications::OPTION ) );
+		$this->assertIsInt( get_user_option( WP_Admin_Notifications::OPTION )[ $keys[0] ] );
 	}
 
 	public function test_only_notices_from_the_tray_are_remembered() {

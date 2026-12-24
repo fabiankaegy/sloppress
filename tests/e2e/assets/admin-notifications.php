@@ -60,3 +60,34 @@ add_action(
 		<?php
 	}
 );
+
+// A screen with a heading that `common.js` does not find.
+add_action(
+	'admin_menu',
+	static function () {
+		add_management_page(
+			'Test shop',
+			'Test shop',
+			'manage_options',
+			'test-shop',
+			static function () {
+				echo '<div class="test-shop"><h2>Test shop</h2><p>Prices</p><div class="updated"><p>The prices are saved.</p></div></div>';
+			}
+		);
+	}
+);
+
+// An item of the toolbar that needs space.
+add_action(
+	'admin_bar_menu',
+	static function ( $bar ) {
+		$bar->add_node(
+			array(
+				'id'    => 'test-shop',
+				'title' => 'A long name for a shop',
+				'href'  => '#',
+			)
+		);
+	},
+	99
+);

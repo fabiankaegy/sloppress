@@ -914,6 +914,48 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 	/**
 	 * @covers WP_Admin_App_Screen
 	 */
+	public function test_a_notice_says_where_the_screen_shows_its_result() {
+		$html   = $this->print_screen(
+			'<div class="wrap"><h1>Settings</h1><div class="notice notice-success"><p>Settings saved.</p></div>
+			<div class="notice notice-success"><p>Settings saved. Now clear the cache.</p></div>
+			<div class="notice notice-success"><p>Plugin activated.</p></div></div>'
+		);
+		$places = array();
+		foreach ( $this->parse( $html )->querySelectorAll( '#wp-admin-app-notices .notice-success' ) as $notice ) {
+			$places[ trim( $notice->textContent ) ] = $notice->getAttribute( 'data-result-in' );
+		}
+		$this->assertSame(
+			array(
+				'Settings saved.'                      => 'button',
+				'Settings saved. Now clear the cache.' => null,
+				// Only the list of plugins has a switch for it.
+				'Plugin activated.'                    => null,
+			),
+			$places
+		);
+	}
+
+	/**
+	 * @covers WP_Admin_App_Screen
+	 */
+	public function test_a_plugin_has_its_result_in_its_row_only_when_the_row_stays() {
+		$content = '<div class="wrap"><h1>Plugins</h1><div class="updated"><p>Plugin activated.</p></div></div>';
+		set_current_screen( 'plugins' );
+		$places = array(
+			'all'      => 'row',
+			'inactive' => null,
+		);
+		foreach ( $places as $view => $place ) {
+			$GLOBALS['status'] = $view;
+			$notice            = $this->parse( $this->print_screen( $content ) )->querySelector( '#wp-admin-app-notices .updated' );
+			$this->assertSame( $place, $notice->getAttribute( 'data-result-in' ), $view );
+		}
+		unset( $GLOBALS['status'] );
+	}
+
+	/**
+	 * @covers WP_Admin_App_Screen
+	 */
 	public function test_the_classic_screen_shows_when_the_app_fails() {
 		add_filter(
 			'admin_app_form_layout',

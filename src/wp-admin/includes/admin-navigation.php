@@ -159,11 +159,13 @@ function wp_get_favorite_admin_menu_items( $menu, $submenu ) {
 function wp_print_admin_navigation( $menu, $submenu ) {
 	if ( wp_script_is( 'wp-core-commands', 'enqueued' ) ) {
 		printf(
-			'<li id="menu-search" class="hide-if-no-js"><button type="button" aria-haspopup="dialog">%s<span class="wp-menu-name">%s</span><kbd data-apple="%s">%s</kbd></button></li>',
+			'<li id="menu-search" class="hide-if-no-js"><button type="button" aria-haspopup="dialog">%s<span class="wp-menu-name">%s</span><kbd>%s</kbd></button></li>',
 			wp_get_icon( 'core-admin/search' ),
 			esc_html__( 'Search' ),
-			esc_attr_x( '⌘K', 'keyboard shortcut to open the command palette' ),
-			esc_html_x( 'Ctrl+K', 'keyboard shortcut to open the command palette' )
+			// As in the toolbar.
+			preg_match( '/Macintosh|Mac OS X|Mac_PowerPC/i', $_SERVER['HTTP_USER_AGENT'] ?? '' )
+				? esc_html_x( '⌘K', 'keyboard shortcut to open the command palette' )
+				: esc_html_x( 'Ctrl+K', 'keyboard shortcut to open the command palette' )
 		);
 	}
 

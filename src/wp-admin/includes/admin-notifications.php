@@ -42,10 +42,11 @@ function wp_admin_notifications_init() {
 	add_action( 'all_admin_notices', array( $notifications, 'print_problem' ), PHP_INT_MAX - 1 );
 	// After the app.
 	add_action( 'admin_content_end', array( $notifications, 'print_tray' ), 20 );
-	add_action( 'admin_bar_menu', 'wp_admin_bar_notifications_item', 9990 );
+	// After the account, because the last item at the end of the toolbar is the first one from the left.
+	add_action( 'admin_bar_menu', 'wp_admin_bar_notifications_item', 9993 );
 
 	$suffix = wp_scripts_get_suffix();
-	wp_enqueue_script( 'admin-notifications', "/wp-admin/js/admin-notifications$suffix.js", array( 'wp-a11y', 'wp-i18n' ), false, true );
+	wp_enqueue_script( 'admin-notifications', "/wp-admin/js/admin-notifications$suffix.js", array( 'jquery', 'wp-a11y', 'wp-i18n' ), false, true );
 	wp_set_script_translations( 'admin-notifications' );
 	wp_enqueue_style( 'admin-notifications', "/wp-admin/css/admin-notifications$suffix.css", array( 'admin-design' ) );
 }
@@ -94,3 +95,13 @@ function wp_ajax_admin_notifications() {
 	wp_send_json_success();
 }
 add_action( 'wp_ajax_admin-notifications', 'wp_ajax_admin_notifications' );
+
+/**
+ * Prints the notices that stay until they are solved, after one was created or removed on an open page.
+ */
+function wp_ajax_admin_notifications_stored() {
+	check_ajax_referer( 'admin-notifications' );
+	( new WP_Admin_Notifications() )->print_stored_items();
+	wp_die();
+}
+add_action( 'wp_ajax_admin-notifications-stored', 'wp_ajax_admin_notifications_stored' );

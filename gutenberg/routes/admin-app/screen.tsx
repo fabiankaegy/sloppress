@@ -11,7 +11,7 @@ import { useEffect, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { moreVertical, plus } from '@wordpress/icons';
 import { ThemeProvider } from '@wordpress/theme';
-import { Link } from '@wordpress/ui';
+import { Link, VisuallyHidden } from '@wordpress/ui';
 import type {
 	ComponentProps,
 	CSSProperties,
@@ -594,9 +594,17 @@ export function AdminScreen( {
 						{ panels }
 						<SnackbarList
 							className="admin-app__snackbars"
-							notices={ messages }
+							notices={ messages.filter(
+								( { isVisible } ) => ! isVisible
+							) }
 							onRemove={ removeMessage }
 						/>
+						<VisuallyHidden role="status">
+							{ messages
+								.filter( ( { isVisible } ) => isVisible )
+								.map( ( { content } ) => content )
+								.join( ' ' ) }
+						</VisuallyHidden>
 						{ panel && (
 							<PanelModal
 								panel={ panel }

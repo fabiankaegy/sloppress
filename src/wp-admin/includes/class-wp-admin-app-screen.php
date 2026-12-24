@@ -261,6 +261,36 @@ class WP_Admin_App_Screen {
 	}
 
 	/**
+	 * Returns where the app shows the result that a message of WordPress is about. Such a message is only read out.
+	 *
+	 * A message that says more is not one of these, such as one with a link, or with what a plugin did, too.
+	 *
+	 * @global string $status The view of the list of plugins.
+	 *
+	 * @return string[] `button` for the button that says "Saved", or `row` for the row of a list, by the message.
+	 */
+	private static function get_places_of_results() {
+		global $status;
+
+		$places = array(
+			__( 'Settings saved.' )              => 'button',
+			__( 'Permalink structure updated.' ) => 'button',
+			__( 'Profile updated.' )             => 'button',
+			__( 'User updated.' )                => 'button',
+		);
+		// In another view, the row can be gone.
+		if ( 'plugins' === ( get_current_screen()->base ?? '' ) && 'all' === $status ) {
+			$places[ __( 'Plugin activated.' ) ]   = 'row';
+			$places[ __( 'Plugin deactivated.' ) ] = 'row';
+			if ( ! in_array( 'auto-updates', get_hidden_columns( get_current_screen() ), true ) ) {
+				$places[ __( 'Plugin will be auto-updated.' ) ]           = 'row';
+				$places[ __( 'Plugin will no longer be auto-updated.' ) ] = 'row';
+			}
+		}
+		return $places;
+	}
+
+	/**
 	 * Reads what the file printed.
 	 *
 	 * @global string $title The title of the current screen.
@@ -274,6 +304,10 @@ class WP_Admin_App_Screen {
 		wp_admin_app_change_labels( $body );
 		foreach ( array( ...self::get_children( $body ), ...$body->querySelectorAll( 'body > :is(.wrap, .health-check-header) > *, body > form > .wrap > *' ) ) as $element ) {
 			if ( $element->matches( self::NOTICES ) && ! $element->matches( '.inline' ) ) {
+				$place = self::get_places_of_results()[ self::get_text( $element ) ] ?? '';
+				if ( $place ) {
+					$element->setAttribute( 'data-result-in', $place );
+				}
 				$this->notices .= self::take( $element );
 			}
 		}

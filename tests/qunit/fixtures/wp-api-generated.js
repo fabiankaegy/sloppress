@@ -13515,6 +13515,129 @@ mockedApiResponse.Schema = {
                 }
             ]
         },
+        "/wp/v2/notices": {
+            "namespace": "wp/v2",
+            "methods": [
+                "GET"
+            ],
+            "endpoints": [
+                {
+                    "methods": [
+                        "GET"
+                    ],
+                    "args": []
+                }
+            ],
+            "_links": {
+                "self": [
+                    {
+                        "href": "http://example.org/index.php?rest_route=/wp/v2/notices"
+                    }
+                ]
+            }
+        },
+        "/wp/v2/notices/(?P<id>[\\w.-]+/[\\w./-]+)": {
+            "namespace": "wp/v2",
+            "methods": [
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE"
+            ],
+            "endpoints": [
+                {
+                    "methods": [
+                        "POST",
+                        "PUT",
+                        "PATCH"
+                    ],
+                    "args": {
+                        "id": {
+                            "description": "A name with a prefix, such as \"my-plugin/key\".",
+                            "type": "string",
+                            "required": false
+                        },
+                        "status": {
+                            "default": "info",
+                            "description": "How important it is.",
+                            "type": "string",
+                            "enum": [
+                                "error",
+                                "warning",
+                                "info",
+                                "success"
+                            ],
+                            "required": false
+                        },
+                        "content": {
+                            "description": "What happened, as plain text.",
+                            "type": "string",
+                            "required": true
+                        },
+                        "details": {
+                            "description": "What it means, as plain text.",
+                            "type": "string",
+                            "required": false
+                        },
+                        "actions": {
+                            "description": "What the user can do.",
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "label": {
+                                        "type": "string",
+                                        "required": true
+                                    },
+                                    "url": {
+                                        "type": "string",
+                                        "required": true
+                                    }
+                                }
+                            },
+                            "required": false
+                        },
+                        "isDismissible": {
+                            "description": "Whether the user can close it.",
+                            "type": "boolean",
+                            "required": false
+                        },
+                        "capability": {
+                            "description": "The capability that someone needs to see it.",
+                            "type": [
+                                "string",
+                                "array"
+                            ],
+                            "items": {
+                                "type": [
+                                    "string",
+                                    "integer"
+                                ]
+                            },
+                            "required": false
+                        },
+                        "personal": {
+                            "default": false,
+                            "description": "Whether only the current user sees it.",
+                            "type": "boolean",
+                            "required": false
+                        }
+                    }
+                },
+                {
+                    "methods": [
+                        "DELETE"
+                    ],
+                    "args": {
+                        "personal": {
+                            "type": "boolean",
+                            "default": false,
+                            "required": false
+                        }
+                    }
+                }
+            ]
+        },
         "/wp/v2/icon-collections": {
             "namespace": "wp/v2",
             "methods": [

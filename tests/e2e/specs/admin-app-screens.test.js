@@ -23,6 +23,10 @@ const getApp = ( page ) => page.locator( '#wp-admin-app' );
 const heading = ( page, name ) =>
 	getApp( page ).getByRole( 'heading', { level: 1, name, exact: true } );
 
+/** What a screen reader reads out when the screen shows the result already. */
+const status = ( page, text ) =>
+	page.locator( '.admin-app [role="status"]' ).filter( { hasText: text } );
+
 /** @param {Object} page The page. */
 const snackbars = ( page ) => page.getByTestId( 'snackbar' ).last();
 
@@ -368,7 +372,7 @@ test.describe( 'Screens in the admin app', () => {
 		await getApp( page )
 			.getByRole( 'button', { name: 'Save', exact: true } )
 			.click();
-		await expect( snackbars( page ) ).toContainText( 'Profile updated.' );
+		await expect( status( page, 'Profile updated.' ) ).toHaveCount( 1 );
 		await expect( desk ).toHaveValue( `${ value }, Politics` );
 		await expectSamePage();
 	} );
@@ -684,9 +688,7 @@ test.describe( 'Screens in the admin app', () => {
 			await expect( app ).toContainText( 'You have unsaved changes.' );
 			await save.focus();
 			await page.keyboard.press( 'Enter' );
-			await expect( snackbars( page ) ).toContainText(
-				'Settings saved.'
-			);
+			await expect( status( page, 'Settings saved.' ) ).toHaveCount( 1 );
 			await expect( save ).toHaveAccessibleName( 'Saved' );
 			await expect( save ).toBeDisabled();
 			await expect( save ).toBeFocused();

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	createNotice,
 	createSuccessNotice,
@@ -265,6 +265,82 @@ describe( 'actions', () => {
 				noticeType: 'snackbar',
 				context: DEFAULT_CONTEXT,
 			} );
+		} );
+	} );
+
+	describe( 'persistent notices', () => {
+		const setup = ( saveEntityRecord = vi.fn() ) => {
+			const deleteEntityRecord = vi.fn();
+			const dispatch = vi.fn();
+			const onChange = vi.fn();
+			vi.stubGlobal( 'document', { dispatchEvent: onChange } );
+			const registry = {
+				dispatch: () => ( { saveEntityRecord, deleteEntityRecord } ),
+			};
+			return {
+				args: { registry, dispatch },
+				saveEntityRecord,
+				deleteEntityRecord,
+				dispatch,
+				onChange,
+			};
+		};
+		const options = {
+			type: 'persistent' as const,
+			id: 'my-plugin/key',
+			actions: [ { label: 'Add the key', url: '/key' } ],
+		};
+
+		afterEach( () => vi.unstubAllGlobals() );
+
+		it( 'are records of the site', async () => {
+			const { args, saveEntityRecord, dispatch, onChange } = setup();
+			await createNotice( 'warning', 'No key', options )( args );
+			expect( saveEntityRecord ).toHaveBeenCalledWith(
+				'root',
+				'notice',
+				expect.objectContaining( {
+					id: 'my-plugin/key',
+					status: 'warning',
+					content: 'No key',
+					actions: options.actions,
+				} ),
+				{ throwOnError: true }
+			);
+			expect( onChange ).toHaveBeenCalledTimes( 1 );
+			expect( dispatch ).not.toHaveBeenCalled();
+		} );
+
+		it( 'show on the page when the server does not keep them', async () => {
+			const { args, dispatch, onChange } = setup(
+				vi.fn().mockRejectedValue( new Error( 'offline' ) )
+			);
+			await createNotice( 'warning', 'No key', options )( args );
+			expect( onChange ).not.toHaveBeenCalled();
+			expect( dispatch ).toHaveBeenCalledWith(
+				expect.objectContaining( {
+					type: 'CREATE_NOTICE',
+					notice: expect.objectContaining( {
+						id: 'my-plugin/key',
+						type: 'default',
+						content: 'No key',
+						actions: options.actions,
+					} ),
+				} )
+			);
+		} );
+
+		it( 'go away when they are solved', async () => {
+			const { args, deleteEntityRecord, onChange } = setup();
+			await removeNotice( 'my-plugin/key', 'persistent' )( args );
+			expect( deleteEntityRecord ).toHaveBeenCalledWith(
+				'root',
+				'notice',
+				'my-plugin/key',
+				undefined,
+				{ throwOnError: true }
+			);
+			expect( onChange ).toHaveBeenCalledTimes( 1 );
 		} );
 	} );
 } );

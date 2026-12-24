@@ -355,4 +355,25 @@ test.describe( 'The navigation of the admin', () => {
 		await expect( page.getByRole( 'heading', { name: 'Tags', level: 1 } ) ).toBeVisible();
 		await expect( section.getByRole( 'link', { name: 'Posts' } ) ).toBeVisible();
 	} );
+
+	test( 'has the keys of the computer for the search, also after another screen opened', async ( {
+		admin,
+		browser,
+		page,
+	} ) => {
+		await admin.visitAdminPage( 'users.php' );
+		const context = await browser.newContext( {
+			storageState: await page.context().storageState(),
+			userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36',
+		} );
+		const mac = await context.newPage();
+		await mac.goto( page.url() );
+		const keys = getMenu( mac ).locator( '#menu-search kbd' );
+		await expect( keys ).toHaveText( '⌘K' );
+		await markPage( mac );
+		await getItem( mac, 'Settings' ).click();
+		await expect( mac.getByRole( 'heading', { name: 'General Settings', level: 1 } ) ).toBeVisible();
+		await expect( keys ).toHaveText( '⌘K' );
+		await context.close();
+	} );
 } );

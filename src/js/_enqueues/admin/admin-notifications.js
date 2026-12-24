@@ -7,18 +7,35 @@
  * @output wp-admin/js/admin-notifications.js
  */
 
-/* global ajaxurl */
+/* global ajaxurl, jQuery */
 
 ( function() {
 	const { __, _n, sprintf } = wp.i18n;
+	const SEEN_KEY = 'wp-admin-seen-notifications';
 	const SPOKEN_KEY = 'wp-admin-spoken-notification';
 	const tray = document.getElementById( 'wp-admin-notifications' );
 
-	/** A screen that was open before still has them as new. */
-	const seenKeys = new Set();
+	/**
+	 * What the user has seen in this tab. The next page can be on its way before the server knows, and
+	 * a screen that was open before still has them as new.
+	 */
+	const seenKeys = new Set( JSON.parse( window.sessionStorage.getItem( SEEN_KEY ) ) );
 
 	const getButton = () => document.getElementById( 'wp-admin-notifications-button' );
 	const getItems = ( selector = '' ) => Array.from( tray.querySelectorAll( `.wp-admin-notifications__item${ selector }` ) );
+
+	/**
+	 * Sends a request, which also arrives when a link in the tray leaves the page.
+	 *
+	 * @param {string}     action The action.
+	 * @param {string[][]} data   The names and values.
+	 * @return {Promise<Response>} The response.
+	 */
+	function request( action, data = [] ) {
+		const body = new FormData();
+		[ [ 'action', action ], [ '_ajax_nonce', tray.dataset.nonce ], ...data ].forEach( ( [ name, value ] ) => body.append( name, value ) );
+		return window.fetch( ajaxurl, { method: 'POST', body, keepalive: true } );
+	}
 
 	/**
 	 * Saves what the user did.
@@ -27,13 +44,32 @@
 	 * @param {string}   state `seen` or `closed`.
 	 */
 	function send( keys, state ) {
-		const body = new FormData();
-		body.append( 'action', 'admin-notifications' );
-		body.append( '_ajax_nonce', tray.dataset.nonce );
-		body.append( 'state', state );
-		keys.forEach( ( key ) => body.append( 'keys[]', key ) );
-		// It also has to arrive when a link in the tray leaves the page. If it does not, they are new again.
-		window.fetch( ajaxurl, { method: 'POST', body, keepalive: true } ).catch( () => {} );
+		// If it does not arrive, they are new again.
+		request( 'admin-notifications', [ [ 'state', state ], ...keys.map( ( key ) => [ 'keys[]', key ] ) ] ).catch( () => {} );
+	}
+
+	/**
+	 * Gets the notices that WordPress keeps again, because a script created or removed one.
+	 */
+	async function refreshStored() {
+		const response = await request( 'admin-notifications-stored' );
+		const template = document.createElement( 'template' );
+		template.innerHTML = response.ok ? await response.text() : '';
+		if ( ! response.ok ) {
+			return;
+		}
+		const known = getItems( '.is-stored' ).map( ( item ) => item.dataset.key );
+		getItems( '.is-stored' ).forEach( ( item ) => item.remove() );
+		const [ problems, others ] = tray.querySelectorAll( '.wp-admin-notifications__content > ul' );
+		// The newest one is the first.
+		Array.from( template.content.children ).reverse().forEach( ( item ) => {
+			( item.matches( '.is-error' ) ? problems : others ).prepend( item );
+			if ( ! known.includes( item.dataset.key ) ) {
+				wp.a11y.speak( item.querySelector( 'strong' ).textContent );
+			}
+		} );
+		update();
+		jQuery( document ).trigger( 'wp-notice-added' );
 	}
 
 	/** Shows how many are new, and whether there is a problem. */
@@ -41,6 +77,9 @@
 		const items = getItems( '.is-new' );
 		const button = getButton();
 		tray.querySelector( '.wp-admin-notifications__empty' ).hidden = getItems().length > 0;
+		tray.querySelectorAll( 'h3' ).forEach( ( title ) => {
+			title.hidden = ! getItems( '.is-error' ).length || ! title.nextElementSibling.childElementCount;
+		} );
 		if ( ! button ) {
 			return;
 		}
@@ -48,13 +87,11 @@
 		count.hidden = ! items.length;
 		count.textContent = items.length.toLocaleString();
 		count.classList.toggle( 'has-problem', items.some( ( item ) => item.matches( '.is-error' ) ) );
-		button.setAttribute(
-			'aria-label',
-			items.length
-				/* translators: %d: Number of new notifications. */
-				? sprintf( _n( 'Notifications, %d new', 'Notifications, %d new', items.length ), items.length )
-				: __( 'Notifications' )
-		);
+		button.setAttribute( 'aria-label', __( 'Notifications' ) );
+		if ( items.length ) {
+			/* translators: %d: Number of new notifications. */
+			button.setAttribute( 'aria-label', sprintf( _n( 'Notifications, %d new', 'Notifications, %d new', items.length ), items.length ) );
+		}
 	}
 
 	/** Reads out the problem on the page once, because it is there before a screen reader listens. */
@@ -92,6 +129,14 @@
 		update();
 	}
 
+	/** Marks the buttons that close a notice, for the styles. `common.js` adds some, and plugins have their own. */
+	function markCloseButtons() {
+		tray.querySelectorAll( '.notice-dismiss, [class*="dismiss"]:empty' ).forEach( ( button ) => {
+			button.classList.add( 'wp-admin-notifications__dismiss' );
+			button.closest( '.wp-admin-notifications__item' )?.classList.add( 'can-close' );
+		} );
+	}
+
 	/** Removes the items whose notice a plugin has removed. */
 	function removeEmptyItems() {
 		getItems().forEach( ( item ) => {
@@ -107,18 +152,29 @@
 		} );
 	}
 
-	tray.addEventListener( 'toggle', ( event ) => {
+	// Not `toggle`: it comes later, and only once when the tray closes right after it opened.
+	tray.addEventListener( 'beforetoggle', ( event ) => {
 		const isOpen = 'open' === event.newState;
 		getButton()?.setAttribute( 'aria-expanded', isOpen );
+		getButton()?.closest( 'li' ).classList.toggle( 'is-open', isOpen );
 		if ( ! isOpen ) {
 			// They stay marked while the user reads.
 			markAsOld();
 			return;
 		}
 		const keys = getItems( '.is-new' ).map( ( item ) => item.dataset.key );
-		document.querySelectorAll( '.wp-admin-notifications-problem' ).forEach( ( element ) => element.remove() );
+		const problem = document.querySelector( '.wp-admin-notifications-problem' );
+		if ( problem ) {
+			// The browser can not give the focus back to its button.
+			const hadFocus = problem.contains( document.activeElement );
+			problem.remove();
+			if ( hadFocus ) {
+				getButton()?.focus();
+			}
+		}
 		if ( keys.length ) {
 			keys.forEach( ( key ) => seenKeys.add( key ) );
+			window.sessionStorage.setItem( SEEN_KEY, JSON.stringify( Array.from( seenKeys ) ) );
 			send( keys, 'seen' );
 			const button = getButton();
 			button.querySelector( '.wp-admin-notifications__count' ).hidden = true;
@@ -128,18 +184,24 @@
 
 	// Some plugins show a notice again that was closed, because they never save it.
 	tray.addEventListener( 'click', ( event ) => {
-		const item = event.target.closest( '.notice-dismiss, [class*="dismiss"]:empty' )?.closest( '.wp-admin-notifications__item' );
+		const item = event.target.closest( '.wp-admin-notifications__dismiss' )?.closest( '.wp-admin-notifications__item' );
 		if ( item ) {
 			send( [ item.dataset.key ], 'closed' );
 		}
 	}, true );
 
-	new MutationObserver( removeEmptyItems ).observe( tray, { childList: true, subtree: true } );
+	new MutationObserver( () => {
+		removeEmptyItems();
+		markCloseButtons();
+	} ).observe( tray, { childList: true, subtree: true } );
+	// From the store `core/notices`.
+	document.addEventListener( 'wp-persistent-notices-changed', refreshStored );
 	document.addEventListener( 'wp-admin-screen-shown', () => {
 		start();
 		speakProblem();
 	} );
 	start();
+	markCloseButtons();
 	// A screen reader first has to know the element that it is read out from.
 	window.addEventListener( 'load', () => setTimeout( speakProblem, 500 ) );
 }() );

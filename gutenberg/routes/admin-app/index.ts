@@ -24,6 +24,7 @@ export { movePanels } from './motion';
 export { useListAndDetail } from './use-list-and-detail';
 export { ServerHtml } from './server-html';
 export { ActionCommands, useScreenCommands } from './use-commands';
+export { CopyButton } from './copy-button';
 export * from './requests';
 export * from './row-action';
 export * from './use-optimistic-list';

@@ -575,10 +575,6 @@ window.wpAdminNavigation = ( function() {
 
 		const search = menu.querySelector( '#menu-search' );
 		if ( search ) {
-			const key = search.querySelector( 'kbd' );
-			if ( /Mac|iP/.test( navigator.platform ) ) {
-				key.textContent = key.dataset.apple;
-			}
 			search.querySelector( 'button' ).addEventListener( 'click', () => window.wp.data.dispatch( 'core/commands' ).open() );
 		}
 	}

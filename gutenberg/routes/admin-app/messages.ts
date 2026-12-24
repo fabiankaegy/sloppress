@@ -10,6 +10,8 @@ export interface Message {
 	explicitDismiss?: boolean;
 	/** What a screen reader says, when that is not all of it. */
 	spokenMessage?: string;
+	/** Whether the screen shows the same thing in its place, such as a button that says "Saved". It is only read out then. */
+	isVisible?: boolean;
 }
 
 type ShownMessage = Message & { id: string };

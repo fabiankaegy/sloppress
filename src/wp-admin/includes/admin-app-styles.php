@@ -14,6 +14,9 @@
  * Adds the screen to the admin menu.
  */
 function wp_admin_app_add_styles_page() {
+	if ( ! wp_get_admin_app_screens() ) {
+		return;
+	}
 	$is_block_theme = wp_is_block_theme();
 	if ( ! $is_block_theme && ! current_theme_supports( 'editor-styles' ) && ! wp_theme_has_theme_json() ) {
 		return;

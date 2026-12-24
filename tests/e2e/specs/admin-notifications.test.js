@@ -72,6 +72,14 @@ test.describe( 'Notifications', () => {
 		await expect( getButton( page ) ).toHaveAccessibleName( 'Notifications' );
 	} );
 
+	test( 'leave the messages of a screen without a usual heading on the page', async ( { page } ) => {
+		await page.goto( '/wp-admin/tools.php?page=test-shop' );
+		const message = page.getByText( 'The prices are saved.' );
+		await expect( message ).toBeVisible();
+		// Not after the heading of the tray, where `common.js` would move it.
+		await expect( page.locator( '.test-shop' ) ).toContainText( 'The prices are saved.' );
+	} );
+
 	test( 'open and close with the keyboard', async ( { page } ) => {
 		await page.goto( '/wp-admin/tools.php' );
 		await getButton( page ).focus();
@@ -120,12 +128,26 @@ test.describe( 'Notifications', () => {
 		const saved = page.waitForResponse( ( response ) =>
 			!! response.request().postData()?.includes( 'admin-notifications' )
 		);
-		await getProblem( page ).getByRole( 'button', { name: 'View' } ).click();
-		await expect( getTray( page ) ).toBeVisible();
+		await getProblem( page ).getByRole( 'button', { name: 'View' } ).press( 'Enter' );
+		await expect( getTray( page ) ).toBeFocused();
 		await expect( getProblem( page ) ).toHaveCount( 0 );
 		await saved;
+		await page.keyboard.press( 'Escape' );
+		await expect( getButton( page ) ).toBeFocused();
 
 		await page.goto( '/wp-admin/edit.php' );
+		await expect( getButton( page ) ).toHaveAccessibleName( 'Notifications' );
+		await expect( getProblem( page ) ).toHaveCount( 0 );
+	} );
+
+	test( 'are not new on the next page, when the server does not know yet', async ( { page } ) => {
+		await page.route( '**/admin-ajax.php', ( route ) =>
+			route.request().postData()?.includes( 'admin-notifications' ) ? route.abort() : route.continue()
+		);
+		await page.goto( '/wp-admin/tools.php' );
+		await getButton( page ).click();
+		await expect( getTray( page ) ).toBeVisible();
+		await page.goto( '/wp-admin/options-general.php' );
 		await expect( getButton( page ) ).toHaveAccessibleName( 'Notifications' );
 		await expect( getProblem( page ) ).toHaveCount( 0 );
 	} );
@@ -147,9 +169,55 @@ test.describe( 'Notifications', () => {
 		await expect( getTray( page ) ).not.toContainText( 'The license is not valid.' );
 	} );
 
+	test( 'can come from JavaScript, and stay until they are solved', async ( { page } ) => {
+		const run = ( name, ...args ) =>
+			page.evaluate( ( [ action, params ] ) => window.wp.data.dispatch( 'core/notices' )[ action ]( ...params ), [ name, args ] );
+		const create = () =>
+			run( 'createNotice', 'error', 'The shop needs a key', {
+				type: 'persistent',
+				id: 'my-plugin/key',
+				actions: [ { label: 'Add the key', url: '/wp-admin/options-general.php' } ],
+			} );
+		const item = getTray( page ).getByRole( 'listitem' ).filter( { hasText: 'The shop needs a key' } );
+
+		await page.goto( '/wp-admin/tools.php' );
+		await page.waitForFunction( () => window.wp?.data?.select( 'core/notices' ) && window.wp.data.select( 'core' ) );
+		await getButton( page ).click();
+		await page.keyboard.press( 'Escape' );
+		await expect( getButton( page ) ).toHaveAccessibleName( 'Notifications' );
+
+		// At once, on the screen where it was made.
+		await create();
+		await expect( getButton( page ) ).toHaveAccessibleName( 'Notifications, 1 new' );
+		await getButton( page ).click();
+		await expect( item.getByRole( 'link', { name: 'Add the key' } ) ).toBeVisible();
+		await expect( item.getByRole( 'button' ) ).toHaveCount( 0 );
+		await page.keyboard.press( 'Escape' );
+
+		await page.goto( '/wp-admin/edit.php' );
+		await getButton( page ).click();
+		await expect( item ).toBeVisible();
+
+		await page.goto( '/wp-admin/tools.php' );
+		await page.waitForFunction( () => window.wp?.data?.select( 'core/notices' ) && window.wp.data.select( 'core' ) );
+		await run( 'removeNotice', 'my-plugin/key', 'persistent' );
+		await getButton( page ).click();
+		await expect( item ).toHaveCount( 0 );
+	} );
+
 	test( 'fit on a phone, and in a language from right to left', async ( { page, muPlugin } ) => {
 		await page.setViewportSize( { width: 320, height: 700 } );
 		await page.goto( '/wp-admin/tools.php' );
+		// In one line with the rest of the toolbar, also when a plugin adds to it.
+		await expect( page.locator( '#wp-admin-bar-test-shop' ) ).toBeHidden();
+		let left = 0;
+		for ( const item of [ getButton( page ), page.locator( '#wp-admin-bar-my-account' ) ] ) {
+			const { x, y, width } = await item.boundingBox();
+			expect( y ).toBe( 0 );
+			expect( x ).toBeGreaterThan( left );
+			left = x;
+			expect( x + width ).toBeLessThanOrEqual( 320 );
+		}
 		await getButton( page ).click();
 		await expect( getTray( page ) ).toBeVisible();
 		const content = getTray( page ).locator( '.wp-admin-notifications__content' );

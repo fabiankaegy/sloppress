@@ -203,4 +203,42 @@ class Tests_Admin_WpAdminAppSiteEditor extends WP_UnitTestCase {
 		wp_admin_app_remove_site_editor_page();
 		$this->assertSame( array( 'themes.php' ), array_column( $GLOBALS['submenu']['themes.php'], 2 ) );
 	}
+
+	/**
+	 * @covers ::wp_get_site_editor_screen_origin
+	 */
+	public function test_the_screens_lead_back_without_the_app() {
+		$get = static function ( $query ) {
+			wp_parse_str( $query, $args );
+			return wp_get_site_editor_screen_origin( $args );
+		};
+		foreach ( array( 'page=styles', 'page=templates', 'page=templates&type=wp_template_part', 'page=patterns', 'page=navigation' ) as $query ) {
+			$old = $get( $query );
+			// Both ways are the same, so nobody ends up somewhere else.
+			$this->assertSame( "themes.php?$query", $this->replace( (string) wp_parse_url( $old, PHP_URL_QUERY ) ) );
+		}
+		$this->assertSame( 'site-editor.php?wp_theme_preview=acme%2Fone', $get( 'page=styles&wp_theme_preview=acme%2Fone' ) );
+		$this->assertNull( $get( 'page=of-a-plugin' ) );
+
+		switch_theme( 'default' );
+		$this->assertSame( 'nav-menus.php', $get( 'page=navigation' ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_add_styles_page
+	 * @covers ::wp_admin_app_add_templates_page
+	 * @covers ::wp_admin_app_add_patterns_page
+	 * @covers ::wp_admin_app_add_navigation_page
+	 */
+	public function test_the_menu_does_not_have_them_without_the_app() {
+		add_filter( 'admin_app_screens', '__return_empty_array' );
+		$GLOBALS['submenu'] = array( 'themes.php' => array( array( 'Menus', 'edit_theme_options', 'nav-menus.php' ) ) );
+
+		wp_admin_app_add_styles_page();
+		wp_admin_app_add_templates_page();
+		wp_admin_app_add_patterns_page();
+		wp_admin_app_add_navigation_page();
+
+		$this->assertSame( array( 'nav-menus.php' ), array_column( $GLOBALS['submenu']['themes.php'], 2 ) );
+	}
 }

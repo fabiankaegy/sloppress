@@ -63,7 +63,7 @@ test.describe( 'A new screen of the admin app', () => {
 
 		const list = page.locator( '#wp-admin-app .dataviews-wrapper' );
 		await page.getByLabel( 'New note' ).fill( 'Call back' );
-		await page.getByRole( 'button', { name: 'Add' } ).click();
+		await page.getByRole( 'button', { name: 'Add', exact: true } ).click();
 		await expect( list.getByText( 'Call back' ) ).toBeVisible();
 		await expect( page.getByLabel( 'New note' ) ).toHaveValue( '' );
 

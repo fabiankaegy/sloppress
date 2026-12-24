@@ -38,7 +38,7 @@
 	color: var(--wp-admin-chrome-fg-muted);
 }
 
-#wpadminbar #wp-admin-bar-notifications:has([aria-expanded="true"]) > .ab-item {
+#wpadminbar #wp-admin-bar-notifications.is-open > .ab-item {
 	background: var(--wp-admin-chrome-hover);
 }
 
@@ -197,8 +197,11 @@
 	line-height: 16px;
 }
 
-/* The button of the plugin that closes its notice is next to the name. */
-.wp-admin-notifications__item:has(.notice-dismiss, [class*="dismiss"]:empty) .wp-admin-notifications__source {
+/*
+ * The button of the plugin that closes its notice is next to the name. The script sets these classes,
+ * because `:has()` with a part of a class makes every other change on the page slow.
+ */
+.wp-admin-notifications__item.can-close .wp-admin-notifications__source {
 	padding-inline-end: 32px;
 }
 
@@ -218,7 +221,7 @@
 	overflow-wrap: anywhere;
 }
 
-.wp-admin-notifications__notice :not(.notice-dismiss, [class*="dismiss"]:empty) {
+.wp-admin-notifications__notice :not(.wp-admin-notifications__dismiss) {
 	position: static !important;
 }
 
@@ -277,7 +280,7 @@
 	margin: var(--wpds-dimension-gap-xs) 0 !important;
 }
 
-.wp-admin-notifications__notice :is(a:is([class*="button"], [class*="btn"]), button, input:is([type="submit"], [type="button"])):not(.button-link, .notice-dismiss, [class*="dismiss"]:empty) {
+.wp-admin-notifications__notice :is(a:is([class*="button"], [class*="btn"]), button, input:is([type="submit"], [type="button"])):not(.button-link, .wp-admin-notifications__dismiss) {
 	display: inline-flex !important;
 	align-items: center;
 	box-sizing: border-box !important;
@@ -304,7 +307,7 @@
 	outline-offset: 1px;
 }
 
-.wp-admin-notifications__notice :is(.notice-dismiss, [class*="dismiss"]:empty) {
+.wp-admin-notifications__notice .wp-admin-notifications__dismiss {
 	position: absolute !important;
 	inset: auto !important;
 	inset-block-start: 4px !important;
@@ -322,7 +325,7 @@
 	font-size: 0 !important;
 }
 
-.wp-admin-notifications__notice :is(.notice-dismiss, [class*="dismiss"]:empty)::before {
+.wp-admin-notifications__notice .wp-admin-notifications__dismiss::before {
 	content: "\f335" / "" !important;
 	width: 24px !important;
 	background: none !important;
@@ -369,8 +372,29 @@
 
 	#wp-admin-notifications-button {
 		justify-content: center;
+		position: relative;
+		width: 100%;
 		min-width: 46px;
 		height: 46px;
+		padding: 0;
+	}
+
+	#wpadminbar #wp-admin-notifications-button .ab-icon {
+		width: 32px;
+		height: 32px;
+	}
+
+	/* The items of a full toolbar are in the other order, see `admin-bar-design.css`. The account stays last. */
+	#wpadminbar.is-tight #wp-admin-bar-my-account {
+		order: 1;
+	}
+
+	/* On the corner of the bell, because an item can be as narrow as its icon. */
+	#wpadminbar .wp-admin-notifications__count {
+		position: absolute;
+		inset-block-start: 4px;
+		inset-inline-start: 50%;
+		background: color-mix(in sRGB, var(--wp-admin-chrome-fg) 30%, var(--wp-admin-chrome-bg));
 	}
 
 	#wp-admin-notifications {
@@ -382,7 +406,7 @@
 		box-shadow: none;
 	}
 
-	.wp-admin-notifications__notice :is(.notice-dismiss, [class*="dismiss"]:empty)::before {
+	.wp-admin-notifications__notice .wp-admin-notifications__dismiss::before {
 		font-size: 20px !important;
 	}
 

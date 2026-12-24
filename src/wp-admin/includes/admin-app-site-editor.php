@@ -40,6 +40,45 @@ function wp_admin_app_redirect_site_editor() {
 add_action( 'admin_init', 'wp_admin_app_redirect_site_editor' );
 
 /**
+ * Leads the other way when a site turned the app off: from the address of a screen to the Site Editor or the
+ * classic menus, because links and bookmarks can still have the new address.
+ */
+function wp_admin_app_redirect_to_site_editor() {
+	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Only picks what to show.
+	if ( 'themes.php' !== $GLOBALS['pagenow'] || empty( $_GET['page'] ) || wp_get_admin_app_screens() ) {
+		return;
+	}
+	$url = wp_get_site_editor_screen_origin( wp_unslash( $_GET ) );
+	// phpcs:enable
+	if ( $url ) {
+		wp_safe_redirect( admin_url( $url ) );
+		exit;
+	}
+}
+// Before WordPress says that the page does not exist.
+add_action( 'admin_menu', 'wp_admin_app_redirect_to_site_editor', 0 );
+
+/**
+ * Returns the address that one of the screens had before.
+ *
+ * @param array $query The arguments of the new address.
+ * @return string|null The old one, relative to the admin, or null for another screen.
+ */
+function wp_get_site_editor_screen_origin( $query ) {
+	$is_block_theme = wp_is_block_theme();
+	if ( 'styles' === $query['page'] && ! empty( $query['wp_theme_preview'] ) ) {
+		return add_query_arg( 'wp_theme_preview', rawurlencode( $query['wp_theme_preview'] ), 'site-editor.php' );
+	}
+	return match ( $query['page'] ) {
+		'styles'     => $is_block_theme ? 'site-editor.php?p=/styles' : 'site-editor.php?p=/stylebook',
+		'templates'  => 'wp_template_part' === ( $query['type'] ?? '' ) || ! $is_block_theme ? 'site-editor.php?p=/pattern&postType=wp_template_part' : 'site-editor.php?p=/template',
+		'patterns'   => 'site-editor.php?p=/pattern',
+		'navigation' => $is_block_theme ? 'site-editor.php?p=/navigation' : 'nav-menus.php',
+		default      => null,
+	};
+}
+
+/**
  * Puts the screens that the Site Editor had after "Themes" and "Add Theme", in this order.
  */
 function wp_admin_app_order_appearance_menu() {

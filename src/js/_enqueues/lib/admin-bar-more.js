@@ -8,7 +8,7 @@
  * @output wp-includes/js/admin-bar-more.js
  */
 
-/* global ResizeObserver */
+/* global MutationObserver, ResizeObserver */
 
 /**
  * Starts the menu.
@@ -21,7 +21,10 @@
 window.wpAdminBarMore = function( settings ) {
 	const PREFIX = 'wp-admin-bar-';
 	const NAME = 'wp-admin-bar-more-name';
+	const PICTURE = 'wp-admin-bar-more-picture';
+	const FIELD = 'input:not([type="hidden"]), select, textarea';
 	const PHONE = window.matchMedia( '(max-width: 782px)' );
+	const GAP = 4;
 	const adminBar = document.getElementById( 'wpadminbar' );
 	const toolbar = document.getElementById( 'wp-toolbar' );
 	const main = document.getElementById( PREFIX + 'root-default' );
@@ -58,6 +61,8 @@ window.wpAdminBarMore = function( settings ) {
 	const places = new Map();
 	/** How wide an item is in the toolbar. */
 	const widths = new Map();
+	/** The items that got a label for screen readers here. */
+	const labelled = new Set();
 	let plugins = [];
 
 	const isPlugin = ( item ) =>
@@ -89,7 +94,7 @@ window.wpAdminBarMore = function( settings ) {
 			// Such as "3 notifications", which is only for screen readers.
 			texts.find( ( text ) => hasLetters( text ) && ! /^\d/.test( text ) ) ||
 			[ link, ...link.querySelectorAll( '[title], [aria-label], [alt]' ) ]
-				.flatMap( ( element ) => [ element.getAttribute( 'aria-label' ), element.title, element.getAttribute( 'alt' ) ] )
+				.flatMap( ( element ) => [ labelled.has( element ) ? '' : element.getAttribute( 'aria-label' ), element.title, element.getAttribute( 'alt' ) ] )
 				.find( ( text ) => text && hasLetters( text ) ) ||
 			texts.find( hasLetters ) ||
 			link.parentElement.id.replace( PREFIX, '' ).replace( /[-_]+/g, ' ' );
@@ -97,23 +102,83 @@ window.wpAdminBarMore = function( settings ) {
 		return [ name, count || '' ];
 	}
 
-	/** Shows the name of an item in the menu. */
-	function showName( item ) {
-		const link = item.querySelector( ':scope > .ab-item' );
-		if ( ! link ) {
-			return;
+	/**
+	 * Returns a copy of the picture of an item. Plugins make it in different ways.
+	 *
+	 * @param {Element} link The item.
+	 * @return {Element|undefined} The copy, or nothing when it has none.
+	 */
+	function getPicture( link ) {
+		const picture = document.createElement( 'span' );
+		picture.className = PICTURE;
+		picture.setAttribute( 'aria-hidden', 'true' );
+		for ( const element of [ link, ...link.querySelectorAll( '*' ) ] ) {
+			if ( element.closest( '.' + NAME ) ) {
+				continue;
+			}
+			if ( element.matches( 'svg, img' ) ) {
+				const copy = element.cloneNode( true );
+				copy.removeAttribute( 'id' );
+				picture.append( copy );
+				return picture;
+			}
+			const { backgroundImage, maskImage } = window.getComputedStyle( element );
+			if ( maskImage && 'none' !== maskImage ) {
+				picture.style.maskImage = maskImage;
+				return picture;
+			}
+			if ( 'none' !== backgroundImage ) {
+				picture.style.backgroundImage = backgroundImage;
+				return picture;
+			}
+			// A letter of an icon font.
+			const { content, fontFamily } = window.getComputedStyle( element, '::before' );
+			const letter = /^"(\P{L})"$/u.exec( content )?.[ 1 ];
+			if ( letter?.trim() ) {
+				picture.style.fontFamily = fontFamily;
+				picture.append( letter );
+				return picture;
+			}
 		}
-		const [ name, count ] = getName( link );
-		let element = link.querySelector( ':scope > .' + NAME );
-		if ( ! element ) {
-			element = document.createElement( 'span' );
+	}
+
+	/** Shows the names of the items in the menu. Those that share a name have their picture too, to tell them apart. */
+	function showNames() {
+		const links = new Map( plugins.map( ( item ) => [ item, item.querySelector( ':scope > .ab-item' ) ] ).filter( ( [ , link ] ) => link ) );
+		const names = new Map( Array.from( links, ( [ item, link ] ) => [ item, getName( link ) ] ) );
+		const all = Array.from( names.values(), ( [ name ] ) => name.toLowerCase() );
+		for ( const item of places.keys() ) {
+			const link = links.get( item );
+			// One with a field, such as a search, keeps it.
+			if ( ! link || link.querySelector( FIELD ) ) {
+				continue;
+			}
+			item.dataset.hasName = '';
+			const [ name, count ] = names.get( item );
+			const element = document.createElement( 'span' );
 			element.className = NAME;
-			link.append( element );
-		}
-		if ( element.textContent !== name + count ) {
-			const badge = document.createElement( 'span' );
-			badge.textContent = count;
-			element.replaceChildren( name, ...( count ? [ badge ] : [] ) );
+			const picture = all.filter( ( other ) => other === name.toLowerCase() ).length > 1 && getPicture( link );
+			if ( picture ) {
+				element.append( picture );
+			}
+			element.append( name );
+			if ( count ) {
+				const badge = document.createElement( 'span' );
+				badge.className = NAME + '-count';
+				badge.textContent = count;
+				element.append( badge );
+			}
+			// The text of the item is still in it, so its name would be there twice.
+			if ( labelled.has( link ) || ! link.hasAttribute( 'aria-label' ) ) {
+				labelled.add( link );
+				link.setAttribute( 'aria-label', ( name + ' ' + count ).trim() );
+			}
+			const before = link.querySelector( ':scope > .' + NAME );
+			if ( ! before ) {
+				link.append( element );
+			} else if ( ! before.isEqualNode( element ) ) {
+				before.replaceWith( element );
+			}
 		}
 	}
 
@@ -123,13 +188,17 @@ window.wpAdminBarMore = function( settings ) {
 			item.replaceWith( place );
 			places.set( item, place );
 			item.classList.remove( 'hover' );
-			showName( item );
 		}
 	}
 
 	function restore( item ) {
 		if ( places.has( item ) ) {
-			item.querySelector( ':scope > .ab-item > .' + NAME )?.remove();
+			const link = item.querySelector( ':scope > .ab-item' );
+			link?.querySelector( ':scope > .' + NAME )?.remove();
+			delete item.dataset.hasName;
+			if ( labelled.delete( link ) ) {
+				link.removeAttribute( 'aria-label' );
+			}
 			places.get( item ).replaceWith( item );
 			places.delete( item );
 		}
@@ -173,6 +242,7 @@ window.wpAdminBarMore = function( settings ) {
 		if ( moved.some( ( item, index ) => list.children[ index ] !== item ) || list.children.length !== moved.length ) {
 			list.replaceChildren( ...moved );
 		}
+		showNames();
 		more.hidden = ! moved.length;
 
 		if ( ! count && ( PHONE.matches ? room < more.getBoundingClientRect().width : room < 0 ) ) {
@@ -181,6 +251,34 @@ window.wpAdminBarMore = function( settings ) {
 		// It opens to the side that has space, for itself and for the menus of its items.
 		const { left, right } = more.getBoundingClientRect();
 		more.classList.toggle( 'is-reversed', isRtl ? left < 480 : window.innerWidth - right < 480 );
+	}
+
+	/**
+	 * Puts the menus of the items next to them, inside of the window. They are fixed, because the lists can scroll.
+	 * On a phone, they are below their item.
+	 */
+	function placeMenus() {
+		const opensLeft = more.classList.contains( 'is-reversed' ) !== isRtl;
+		const edge = adminBar.getBoundingClientRect().bottom + GAP;
+		list.querySelectorAll( '.menupop' ).forEach( ( item ) => {
+			const menu = item.querySelector( ':scope > .ab-sub-wrapper' );
+			if ( ! menu || PHONE.matches ) {
+				menu?.removeAttribute( 'style' );
+				return;
+			}
+			const { width, height } = menu.getBoundingClientRect();
+			if ( ! width ) {
+				return;
+			}
+			const parent = item.closest( '.ab-sub-wrapper' ).getBoundingClientRect();
+			const sides = [ parent.left - GAP - width, parent.right + GAP ];
+			const fits = ( left ) => left >= GAP && left + width <= window.innerWidth - GAP;
+			const [ first, second ] = opensLeft ? sides : sides.reverse();
+			const left = ! fits( first ) && fits( second ) ? second : first;
+			menu.style.left = Math.max( GAP, Math.min( left, window.innerWidth - GAP - width ) ) + 'px';
+			menu.style.right = 'auto';
+			menu.style.top = Math.max( edge, Math.min( item.getBoundingClientRect().top - GAP, window.innerHeight - GAP - height ) ) + 'px';
+		} );
 	}
 
 	const observer = new ResizeObserver( fit );
@@ -213,7 +311,13 @@ window.wpAdminBarMore = function( settings ) {
 
 	button.addEventListener( 'click', ( event ) => event.preventDefault() );
 	// A script can have changed a count.
-	[ 'pointerenter', 'focusin' ].forEach( ( type ) => more.addEventListener( type, () => places.forEach( ( place, item ) => showName( item ) ) ) );
+	[ 'pointerenter', 'focusin' ].forEach( ( type ) => more.addEventListener( type, showNames ) );
+
+	// A menu opens with a class, or as soon as the pointer is on its item.
+	new MutationObserver( placeMenus ).observe( list, { attributeFilter: [ 'class' ], subtree: true } );
+	list.addEventListener( 'pointerover', placeMenus );
+	list.addEventListener( 'scroll', placeMenus, { capture: true, passive: true } );
+	window.addEventListener( 'resize', placeMenus );
 
 	// On a touch screen, the first tap on an item with a menu opens that menu.
 	list.addEventListener( 'click', ( event ) => {
@@ -239,7 +343,7 @@ window.wpAdminBarMore = function( settings ) {
 	more.addEventListener( 'keydown', ( event ) => {
 		const link = event.target.closest( '.ab-item' );
 		const item = link?.closest( 'li' );
-		if ( ! item || event.metaKey || event.ctrlKey || event.altKey ) {
+		if ( ! item || event.metaKey || event.ctrlKey || event.altKey || event.target.matches( FIELD ) ) {
 			return;
 		}
 		const getLinks = ( parent ) => Array.from( parent.querySelectorAll( ':scope > li > .ab-item' ) ).filter( ( element ) => element.offsetParent );

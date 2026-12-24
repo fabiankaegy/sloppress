@@ -13,7 +13,7 @@ test.use( { extraHTTPHeaders: {} } );
 
 const getMore = ( page ) => page.locator( '#wp-admin-bar-more' );
 const getItems = ( page ) => page.locator( '#wp-admin-bar-more-default > li' );
-const NUMBER_OF_ITEMS = 11;
+const NUMBER_OF_ITEMS = 15;
 
 /** The items that are in the toolbar, with their top edge. */
 const getLine = ( page ) =>
@@ -57,15 +57,60 @@ test.describe( 'The toolbar with many items of plugins', () => {
 		await getMore( page ).hover();
 		await expect( getItems( page ).last() ).toBeVisible();
 		await expect( getItems( page ).last().locator( '> .ab-item' ) ).toHaveText( /Cache3$/ );
+		await expect( getItems( page ).last().locator( '> .ab-item' ) ).toHaveAccessibleName( 'Cache 3' );
 		expect( shown.filter( ( id ) => id.startsWith( 'e2e' ) ).length + ( await getItems( page ).count() ) ).toBe( NUMBER_OF_ITEMS );
+
+		// Only those with the same name have their picture.
+		const pictures = getItems( page ).locator( '.wp-admin-bar-more-picture' );
+		await expect( pictures ).toHaveCount( 2 );
+		await expect( pictures.first() ).toHaveText( /\S/ );
+		await expect( pictures.last() ).toHaveCSS( 'background-image', /w-logo-blue/ );
+		await expect( page.getByRole( 'menuitem', { name: 'Reports', exact: true } ) ).toHaveCount( 2 );
 
 		await getItems( page ).last().hover();
 		await expect( page.getByRole( 'menuitem', { name: 'Clear the cache' } ) ).toBeInViewport( { ratio: 1 } );
 
 		await page.mouse.move( 600, 600 );
-		await page.setViewportSize( { width: 2400, height: 800 } );
+		await page.setViewportSize( { width: 4000, height: 800 } );
 		await expect( getMore( page ) ).toBeHidden();
 		await expect( page.locator( '#wp-admin-bar-root-default > #wp-admin-bar-e2e-icon' ) ).toBeVisible();
+	} );
+
+	test( 'keeps long names, long lists and fields inside of the window', async ( {
+		admin,
+		browser,
+		page,
+	} ) => {
+		await page.setViewportSize( { width: 900, height: 600 } );
+		await admin.visitAdminPage( 'users.php' );
+		await getMore( page ).hover();
+		const item = page.locator( '#wp-admin-bar-e2e-long' );
+		await item.hover();
+		const menu = item.locator( '> .ab-sub-wrapper' );
+		await expect( menu ).toBeInViewport( { ratio: 1 } );
+		expect( ( await menu.boundingBox() ).width ).toBeLessThanOrEqual( 320 );
+		expect( ( await item.boundingBox() ).width ).toBeLessThanOrEqual( 320 );
+		const last = page.getByRole( 'menuitem', { name: 'Entry 40' } );
+		await last.scrollIntoViewIfNeeded();
+		await last.click();
+		await expect( page ).toHaveURL( /entry=40/ );
+
+		await getMore( page ).hover();
+		await page.locator( '#wp-admin-bar-e2e-field' ).getByRole( 'searchbox' ).fill( 'cache' );
+
+		const context = await browser.newContext( {
+			hasTouch: true,
+			isMobile: true,
+			storageState: await page.context().storageState(),
+			viewport: { width: 320, height: 600 },
+		} );
+		const phone = await context.newPage();
+		await phone.goto( page.url() );
+		await getMore( phone ).locator( '> a' ).tap();
+		const { width } = await getMore( phone ).locator( '> .ab-sub-wrapper' ).boundingBox();
+		expect( width ).toBe( 320 );
+		await expectOneLine( phone );
+		await context.close();
 	} );
 
 	test( 'is in its place at the first paint', async ( { admin, page } ) => {

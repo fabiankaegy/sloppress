@@ -21,6 +21,7 @@ import type { Icon } from './icon';
 import type { IconCollection } from './icon-collection';
 import type { MenuLocation } from './menu-location';
 import type { NavMenu } from './nav-menu';
+import type { Notice } from './notice';
 import type { NavMenuItem } from './nav-menu-item';
 import type { Page } from './page';
 import type { Plugin } from './plugin';
@@ -62,6 +63,7 @@ export type {
 	IconCollection,
 	MenuLocation,
 	NavMenu,
+	Notice,
 	NavMenuItem,
 	Navigation,
 	OmitNevers,
@@ -133,6 +135,7 @@ export interface PerPackageEntityRecords< C extends Context > {
 		| IconCollection< C >
 		| MenuLocation< C >
 		| NavMenu< C >
+		| Notice< C >
 		| NavMenuItem< C >
 		| Page< C >
 		| Plugin< C >
@@ -173,6 +176,7 @@ export interface RootEntityRecordTypes< C extends Context > {
 	globalStyles: GlobalStyles< C >;
 	icon: Icon< C >;
 	iconCollection: IconCollection< C >;
+	notice: Notice< C >;
 }
 
 /**

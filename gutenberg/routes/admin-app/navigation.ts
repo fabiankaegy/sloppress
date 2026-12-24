@@ -805,16 +805,30 @@ export function getUndoUrl( url: string, path = currentPath ) {
 /**
  * Takes the notices that only confirm a change out of a screen, to show them as messages.
  *
- * @param screen The screen.
- * @param path   Its path.
- * @param undo   Follows a link that takes the change back.
+ * @param screen  The screen.
+ * @param path    Its path.
+ * @param undo    Follows a link that takes the change back.
+ * @param isShown Whether the page shows this screen, with the result.
  * @return The messages.
  */
 function takeMessages(
 	screen: ScreenDocument,
 	path: string,
-	undo: ( url: string ) => void
+	undo: ( url: string ) => void,
+	isShown: boolean
 ): Message[] {
+	const hasError = screen.notices.some(
+		( node ) =>
+			node instanceof Element &&
+			node.querySelector( '.notice-error, .error' )
+	);
+	const places = [
+		'row',
+		// Forms with several buttons or an error do not say "Saved".
+		! hasError &&
+			document.querySelector( '[data-admin-app-save]' ) &&
+			'button',
+	];
 	return screen.notices
 		.flatMap( ( node ) =>
 			node instanceof Element
@@ -845,6 +859,11 @@ function takeMessages(
 			return content
 				? {
 						content,
+						isVisible:
+							isShown &&
+							places.includes(
+								notice.getAttribute( 'data-result-in' ) ?? ''
+							),
 						actions: link && [
 							canUndo
 								? {
@@ -928,7 +947,9 @@ async function send(
 	const isActual = navigation === lastNavigation;
 	// The notices of this screen go away with it.
 	if ( screen && onMessage && ( isSame || isUndo || ! isActual ) ) {
-		takeMessages( screen, path, undo ).forEach( onMessage );
+		takeMessages( screen, path, undo, isSame && isActual ).forEach(
+			onMessage
+		);
 	}
 	if ( ! isActual ) {
 		return;
