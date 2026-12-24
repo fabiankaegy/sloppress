@@ -629,6 +629,17 @@ The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays th
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminAppPages.php`, `tests/phpunit/tests/admin/wpAdminAppInventory.php` and `tests/e2e/specs/admin-app-example.test.js`.
 
+### Screens instead of the Site Editor
+
+**Intent:** There is no separate Site Editor. Its parts are ordinary screens in the menu, and there is one block editor, that of posts. `tools/slopfork/site-screens.md` has the plan: every address, feature and hook of the Site Editor, and where it goes. What is done:
+
+- **The editor for templates and template parts.** Most templates are files, so `post.php?post_type=wp_template&template=theme//slug&action=edit` has their ID and not the number of a post. This address does not change when someone saves or resets the template. The number leads to it. A template has no autosaves, locks or meta boxes, as in the Site Editor.
+- **Plugins:** The name of the editor context is still `core/edit-site`, and the hook `load-site-editor.php` still runs. `site-editor-compat.tsx` has a small version of the store `core/edit-site` and of the components in `wp.editSite`, with notices. The script `wp-edit-site` leads to it.
+
+`src/wp-admin/edit-form-template.php` opens a template, with a few branches for `$edited_block_template` in `edit-form-blocks.php`. In `gutenberg/packages/edit-post/src/`, `utils/post-urls.ts` has the addresses.
+
+**Tests:** `tests/phpunit/tests/admin/editFormTemplate.php`, `tests/e2e/specs/template-editor.test.js` and `edit-post/src/components/browser-url/test/`.
+
 ### Admin design
 
 **Intent:** The toolbar, the admin menu and the backdrop of a screen are one frame in one color, and the screen is a sheet on it. Titles are large, labels are quiet, and the views of a list are tabs. The toolbar has the same design on the site. The menu and the toolbar keep their size.

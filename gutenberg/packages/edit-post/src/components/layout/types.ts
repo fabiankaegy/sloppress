@@ -15,7 +15,7 @@ export interface EditPostSettings {
 }
 
 export interface LayoutProps {
-	postId: number;
+	postId: number | string;
 	postType: string;
 	settings: EditPostSettings;
 	initialEdits?: Record< string, unknown >;
