@@ -1,6 +1,7 @@
 import type { Field, Form, SupportedLayouts, View } from '@wordpress/dataviews';
 import type { ScreenData } from '@wordpress/routes-admin-app';
 import type { ReactNode } from 'react';
+import type { ItemWords } from '../admin-screen/questions';
 
 export type { View };
 
@@ -84,6 +85,8 @@ export interface Screen extends ScreenData {
 		'views' | 'notFound' | 'notFoundInTrash' | 'search',
 		string
 	>;
+	/** What the posts are. */
+	itemWords: ItemWords;
 	/** Whether the site has a page for each post. */
 	hasPreview: boolean;
 	search: ListSearch;

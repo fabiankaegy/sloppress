@@ -201,7 +201,8 @@ export function HomepageSettings( props: HomepageSettingsData ) {
 					<Stack direction="row" gap="sm" justify="flex-end">
 						<WCButton
 							__next40pxDefaultSize
-							variant="tertiary"
+							variant="secondary"
+							className="admin-app__cancel"
 							onClick={ onClose }
 						>
 							{ __( 'Cancel' ) }

@@ -523,7 +523,7 @@ export function PostList( {
 					title={ getQuestion( __( 'Empty trash' ) ) }
 					label={ __( 'Empty trash' ) }
 					isDestructive
-					text={ getEmptyText( trashCount ) }
+					text={ getEmptyText( trashCount, screen.itemWords ) }
 					onClose={ () => setIsEmptyingTrash( false ) }
 					// WordPress deletes the posts, and comes back with a notice.
 					onConfirm={ () =>
