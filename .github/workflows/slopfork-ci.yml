@@ -86,3 +86,32 @@ jobs:
         run: npm run test:react && npm run test:react-build
         env:
           PHP: docker run --rm --network host --volume ${{ github.workspace }}:${{ github.workspace }} --env TZ=UTC --entrypoint php wordpressdevelop/php:8.4-fpm
+
+  # Upstream's tests of the editor take long, so pull requests don't wait for them.
+  gutenberg-e2e:
+    name: Gutenberg e2e ${{ matrix.shard }}/6
+    if: github.event_name == 'push' && ! startsWith( github.ref, 'refs/heads/port/' )
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: gutenberg/.nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            gutenberg/package-lock.json
+      - run: npm ci
+      - run: npm run build:dev
+      - run: npm exec --no -- playwright install --with-deps chromium
+        working-directory: gutenberg/test/e2e
+      - run: npm run test:e2e:gutenberg -- --project=chromium --fully-parallel --shard=${{ matrix.shard }}/6
+        env:
+          PHP: docker run --rm --init --network host --user 1001 --volume ${{ github.workspace }}:${{ github.workspace }} --env PHP_CLI_SERVER_WORKERS --entrypoint php wordpressdevelop/php:8.4-fpm
