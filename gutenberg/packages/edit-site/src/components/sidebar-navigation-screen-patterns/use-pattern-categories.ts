@@ -1,5 +1,6 @@
 import { useMemo } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
+import { privateApis as blockEditorPrivateApis } from '@wordpress/block-editor';
 import { privateApis as editorPrivateApis } from '@wordpress/editor';
 import { useSelect } from '@wordpress/data';
 import useDefaultPatternCategories from './use-default-pattern-categories';
@@ -14,7 +15,7 @@ import {
 	isSitePart,
 	PAGES_GROUP,
 } from '../page-patterns/pattern-groups';
-import type { UserPatternsResult } from '../page-patterns/types';
+import type { PatternItem, UserPatternsResult } from '../page-patterns/types';
 import {
 	PATTERN_TYPES,
 	PATTERN_DEFAULT_CATEGORY,
@@ -24,16 +25,23 @@ import {
 import { unlock } from '../../lock-unlock';
 import type { PatternCategory } from './types';
 
+const { patternFilterRules } = unlock( blockEditorPrivateApis );
 const { patternPreferences } = unlock( editorPrivateApis );
 
-export default function usePatternCategories() {
+/**
+ * Returns the categories and groups that have patterns.
+ *
+ * @param sources Counts only patterns from these sources, where the list is
+ *                filtered by them too.
+ */
+export default function usePatternCategories( sources?: string[] ) {
 	const defaultCategories = useDefaultPatternCategories();
 	defaultCategories.push( {
 		name: TEMPLATE_PART_AREA_DEFAULT_CATEGORY,
 		label: __( 'Uncategorized' ),
 	} );
-	const themePatterns = useThemePatterns();
-	const { patterns: userPatterns, categories: userPatternCategories } =
+	const allThemePatterns = useThemePatterns();
+	const { patterns: allUserPatterns, categories: userPatternCategories } =
 		usePatterns( PATTERN_TYPES.user ) as UserPatternsResult;
 
 	const favorites = useSelect(
@@ -42,6 +50,19 @@ export default function usePatternCategories() {
 	);
 
 	const patternCategories = useMemo( () => {
+		const getCounted = ( items: PatternItem[] ): PatternItem[] =>
+			patternFilterRules.filterBySources(
+				items,
+				sources,
+				PATTERN_DEFAULT_CATEGORY
+			);
+		const themePatterns = getCounted(
+			allThemePatterns.map( ( pattern ) => ( {
+				...pattern,
+				type: PATTERN_TYPES.theme,
+			} ) )
+		);
+		const userPatterns = getCounted( allUserPatterns );
 		const categoryMap: Record< string, PatternCategory > = {};
 		const categoriesWithCounts: PatternCategory[] = [];
 
@@ -123,13 +144,7 @@ export default function usePatternCategories() {
 			a.label.localeCompare( b.label )
 		);
 
-		const allPatterns = [
-			...themePatterns.map( ( pattern ) => ( {
-				...pattern,
-				type: PATTERN_TYPES.theme,
-			} ) ),
-			...userPatterns,
-		];
+		const patterns = [ ...themePatterns, ...userPatterns ];
 		sortedCategories.unshift(
 			{
 				name: FAVORITES_GROUP,
@@ -137,9 +152,10 @@ export default function usePatternCategories() {
 				description: __(
 					'Your favorite patterns. Only you see this list.'
 				),
-				count: allPatterns.filter( ( item ) =>
-					favorites?.includes( getPatternName( item ) )
-				).length,
+				count: [
+					...allThemePatterns.map( ( { name } ) => name ),
+					...allUserPatterns.map( getPatternName ),
+				].filter( ( name ) => favorites?.includes( name ) ).length,
 			},
 			{
 				name: COMPONENTS_GROUP,
@@ -147,36 +163,37 @@ export default function usePatternCategories() {
 				description: __(
 					'Synced patterns. Changes to the original show everywhere it is used.'
 				),
-				count: allPatterns.filter( isComponent ).length,
+				count: patterns.filter( isComponent ).length,
 			},
 			{
 				name: PAGES_GROUP,
 				label: __( 'Pages' ),
 				description: __( 'Layouts for a whole page.' ),
-				count: allPatterns.filter( isPage ).length,
+				count: patterns.filter( isPage ).length,
 			}
 		);
 
 		sortedCategories.unshift( {
 			name: PATTERN_USER_CATEGORY,
 			label: __( 'Site patterns' ),
-			count: userPatterns.length,
+			count: allUserPatterns.length,
 		} );
 
 		sortedCategories.unshift( {
 			name: PATTERN_DEFAULT_CATEGORY,
 			label: __( 'All patterns' ),
-			description: __( 'A list of all patterns from all sources.' ),
-			count: themePatterns.length + userPatterns.length,
+			description: __( 'Patterns from every category.' ),
+			count: patterns.length,
 		} );
 
 		return sortedCategories;
 	}, [
 		defaultCategories,
-		themePatterns,
+		allThemePatterns,
 		userPatternCategories,
-		userPatterns,
+		allUserPatterns,
 		favorites,
+		sources,
 	] );
 
 	return { patternCategories };

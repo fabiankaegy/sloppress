@@ -32,6 +32,10 @@ import {
 	selectBlockPatternsKey,
 } from '../../store/private-keys';
 import { PatternLibraryModal, PatternLibraryTab } from '../pattern-library';
+import {
+	PatternFiltersMenu,
+	usePatternFilters,
+} from '../pattern-library/filters';
 import TabbedSidebar from '../tabbed-sidebar';
 import { useZoomOut } from '../../hooks/use-zoom-out';
 import { unlock } from '../../lock-unlock';
@@ -90,6 +94,8 @@ function InserterMenu(
 	const [ hoveredItem, setHoveredItem ] = useState< InserterItem | null >(
 		null
 	);
+	const patternFiltersState = usePatternFilters();
+	const [ patternFilters, setPatternFilters ] = patternFiltersState;
 	const [ isPatternLibraryOpen, setIsPatternLibraryOpen ] = useState( false );
 	const isLargeViewport = useViewportMatch( 'large' );
 	const isMobileViewport = useViewportMatch( 'medium', '<' );
@@ -249,20 +255,31 @@ function InserterMenu(
 
 		return (
 			<>
-				<SearchControl
+				<div
 					className={ clsx( 'block-editor-inserter__search', {
 						'is-scrolled': isScrolled,
+						'has-filters': selectedTab === 'patterns',
 					} ) }
-					onChange={ ( value ) => {
-						if ( hoveredItem ) {
-							setHoveredItem( null );
-						}
-						setFilterValue( value );
-					} }
-					value={ filterValue }
-					label={ __( 'Search' ) }
-					placeholder={ __( 'Search' ) }
-				/>
+				>
+					<SearchControl
+						onChange={ ( value ) => {
+							if ( hoveredItem ) {
+								setHoveredItem( null );
+							}
+							setFilterValue( value );
+						} }
+						value={ filterValue }
+						label={ __( 'Search' ) }
+						placeholder={ __( 'Search' ) }
+					/>
+					{ selectedTab === 'patterns' && (
+						<PatternFiltersMenu
+							filters={ patternFilters }
+							onChange={ setPatternFilters }
+							scrollContainerRef={ patternsPanelRef }
+						/>
+					) }
+				</div>
 				{ /* The patterns tab filters its own list. */ }
 				{ !! delayedFilterValue && selectedTab !== 'patterns' && (
 					<InserterSearchResults
@@ -296,6 +313,8 @@ function InserterMenu(
 		__experimentalInsertionIndex,
 		isAppender,
 		isScrolled,
+		patternFilters,
+		setPatternFilters,
 	] );
 
 	const blocksTab = useMemo( () => {
@@ -335,6 +354,7 @@ function InserterMenu(
 				onInsert={ onInsertPattern }
 				onPreview={ onPreviewPattern }
 				searchValue={ delayedFilterValue }
+				filtersState={ patternFiltersState }
 				initialCategory={ __experimentalInitialCategory }
 				onSelectCategory={ onPatternCategorySelection }
 			/>
@@ -344,6 +364,7 @@ function InserterMenu(
 		onInsertPattern,
 		onPreviewPattern,
 		delayedFilterValue,
+		patternFiltersState,
 		__experimentalInitialCategory,
 		onPatternCategorySelection,
 	] );
@@ -465,6 +486,7 @@ function InserterMenu(
 			{ isPatternLibraryOpen && (
 				<PatternLibraryModal
 					rootClientId={ destinationRootClientId }
+					filtersState={ patternFiltersState }
 					onClose={ () => setIsPatternLibraryOpen( false ) }
 				/>
 			) }

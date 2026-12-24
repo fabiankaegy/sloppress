@@ -96,10 +96,12 @@ import {
 	getPreviewBlocks,
 	heart,
 	FavoriteButton,
+	NoPatternsFound,
 	PatternLibraryModal,
 	PatternOptions,
 	PatternPreview,
 	PatternThumbnail,
+	patternFilterRules,
 	searchPatterns,
 } from './components/pattern-library';
 
@@ -193,6 +195,7 @@ lock( privateApis, {
 	patternPreferencesKey,
 	patternOptionsKey,
 	FavoriteButton,
+	NoPatternsFound,
 	PatternLibraryModal,
 	PatternOptions,
 	PatternPreview,
@@ -200,4 +203,5 @@ lock( privateApis, {
 	searchPatterns,
 	getPreviewBlocks,
 	heart,
+	patternFilterRules,
 } );

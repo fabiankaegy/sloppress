@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState } from '@wordpress/element';
 import { fullscreen } from '@wordpress/icons';
 import { privateApis as blockEditorPrivateApis } from '@wordpress/block-editor';
 import { DataViews, filterSortAndPaginate } from '@wordpress/dataviews';
-import type { View } from '@wordpress/dataviews';
+import type { Filter, View } from '@wordpress/dataviews';
 import { store as coreStore } from '@wordpress/core-data';
 import type { TemplatePartArea } from '@wordpress/core-data';
 import {
@@ -34,12 +34,16 @@ import {
 } from './pattern-groups';
 import { optionsField, PatternOptionsContext } from './pattern-options';
 import PatternPreviewModal from './pattern-preview-modal';
+import { sourceField } from './pattern-source';
 import type { PatternItem } from './types';
 import usePatternCategories from '../sidebar-navigation-screen-patterns/use-pattern-categories';
 
-const { ExperimentalBlockEditorProvider, heart } = unlock(
-	blockEditorPrivateApis
-);
+const {
+	ExperimentalBlockEditorProvider,
+	heart,
+	NoPatternsFound,
+	patternFilterRules,
+} = unlock( blockEditorPrivateApis );
 const { patternPreferences, usePostActions, usePostFields } =
 	unlock( editorPrivateApis );
 const { useLocation, useHistory } = unlock( routerPrivateApis );
@@ -113,6 +117,11 @@ export default function DataviewsPatterns() {
 		syncStatus:
 			categoryId === COMPONENTS_GROUP ? undefined : viewSyncStatus,
 	} );
+	const { patterns: unfilteredPatterns } = usePatterns(
+		postType,
+		categoryId,
+		{ search: view.search }
+	);
 
 	const postTypeFields = usePostFields( { postType } );
 	// Titles and filters come from the fields. The cards wait for them, because
@@ -129,6 +138,10 @@ export default function DataviewsPatterns() {
 		return [
 			previewField,
 			...( postType === PATTERN_TYPES.user ? [ optionsField ] : [] ),
+			...( postType === PATTERN_TYPES.user &&
+			patternFilterRules.hasSourceFilter( categoryId )
+				? [ sourceField ]
+				: [] ),
 			...( postTypeFields || [] ).filter(
 				( { id }: { id: string } ) =>
 					// All components are synced.
@@ -137,14 +150,35 @@ export default function DataviewsPatterns() {
 		];
 	}, [ postTypeFields, postType, categoryId ] );
 
+	// Filters stay the same from one list to the next, so some may be of no use in
+	// this one. They are left out here, and kept in the preference.
+	const [ shownView, onChangeView ] = useMemo( () => {
+		const isShown = ( { field }: Filter ) =>
+			fields.some( ( { id } ) => id === field );
+		const otherFilters = view.filters?.filter(
+			( filter ) => ! isShown( filter )
+		);
+		if ( ! otherFilters?.length ) {
+			return [ view, updateView ];
+		}
+		return [
+			{ ...view, filters: view.filters?.filter( isShown ) },
+			( newView: View ) =>
+				updateView( {
+					...newView,
+					filters: [ ...( newView.filters ?? [] ), ...otherFilters ],
+				} ),
+		];
+	}, [ view, updateView, fields ] );
+
 	const { data, paginationInfo } = useMemo( () => {
 		// Search is managed server-side as well as filters for patterns.
-		// However, the author filter is done client-side.
-		const viewWithoutFilters = { ...view };
+		// However, the author and source filters are done client-side.
+		const viewWithoutFilters = { ...shownView };
 		delete viewWithoutFilters.search;
 		if ( postType !== TEMPLATE_PART_POST_TYPE ) {
-			viewWithoutFilters.filters = view.filters?.filter(
-				( { field } ) => field === 'author'
+			viewWithoutFilters.filters = shownView.filters?.filter(
+				( { field } ) => field === 'author' || field === sourceField.id
 			);
 		}
 		return filterSortAndPaginate(
@@ -152,7 +186,7 @@ export default function DataviewsPatterns() {
 			viewWithoutFilters,
 			fields
 		);
-	}, [ patterns, view, fields, hasFields, postType ] );
+	}, [ patterns, shownView, fields, hasFields, postType ] );
 
 	const dataWithPermissions = useAugmentPatternsWithPermissions( data );
 
@@ -224,6 +258,22 @@ export default function DataviewsPatterns() {
 		categoryId
 	);
 
+	let empty;
+	if ( postType === PATTERN_TYPES.user && unfilteredPatterns.length ) {
+		empty = (
+			<NoPatternsFound
+				hiddenCount={ unfilteredPatterns.length }
+				onClearFilters={ () =>
+					onChangeView( { ...shownView, filters: [] } )
+				}
+			/>
+		);
+	} else if ( categoryId === FAVORITES_GROUP && ! view.search ) {
+		empty = __(
+			'No favorites yet. Select the heart on a pattern to find it here.'
+		);
+	}
+
 	// Wrap everything in a block editor provider.
 	// This ensures 'styles' that are needed for the previews are synced
 	// from the site editor store to the block editor store.
@@ -252,13 +302,7 @@ export default function DataviewsPatterns() {
 							( item.name ?? item.id ) as string
 						}
 						isLoading={ isResolving || ! hasFields }
-						empty={
-							categoryId === FAVORITES_GROUP && ! view.search
-								? __(
-										'No favorites yet. Select the heart on a pattern to find it here.'
-									)
-								: undefined
-						}
+						empty={ empty }
 						onClickItem={ ( item ) => {
 							if ( item.type === PATTERN_TYPES.theme ) {
 								if ( editAction.isEligible( item ) ) {
@@ -279,8 +323,8 @@ export default function DataviewsPatterns() {
 								}?canvas=edit`
 							);
 						} }
-						view={ view }
-						onChangeView={ updateView }
+						view={ shownView }
+						onChangeView={ onChangeView }
 						defaultLayouts={ defaultLayouts }
 						onReset={ isModified ? resetToDefault : false }
 					/>
