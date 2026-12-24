@@ -80,6 +80,11 @@
 	@media screen and (max-width: #{ ($break-small) }) {
 		display: none;
 	}
+
+	// Buttons of plugins can leave so little space that only the type is left.
+	@container editor-document-bar (max-width: 200px) {
+		display: none;
+	}
 }
 
 .editor-document-bar__badges {
