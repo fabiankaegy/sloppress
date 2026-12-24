@@ -95,6 +95,46 @@ test( 'only client components need JavaScript', async () => {
 	assert.equal( JSON.parse( result.read( 'types/goats/card/block.json' ) ).title, 'Card' );
 } );
 
+test( 'a build with a cache has the same result as one without', async () => {
+	const entry = path.join( directory, 'cached' );
+	const write = ( file, content ) => {
+		fs.mkdirSync( path.dirname( path.join( entry, file ) ), { recursive: true } );
+		fs.writeFileSync( path.join( entry, file ), content );
+	};
+	const button = ( text, label = 'Add' ) => `'use client';\nimport { useState } from 'react';\nimport { __ } from '@wordpress/i18n';\nimport { add } from './actions';\nimport './button.css';\nexport default () => <button onClick={ add } aria-label={ __( '${ label }' ) }>{ useState( '${ text }' )[ 0 ] }</button>;`;
+	write( 'card/block.json', JSON.stringify( metadata ) );
+	write( 'card/view.jsx', `import Button from './button';\nimport './view.css';\n${ view( '<RichText attribute="title" /><Button />' ) }` );
+	write( 'card/view.css', '.view { color: red; }' );
+	write( 'card/button.jsx', button( 'One' ) );
+	write( 'card/button.css', '.button { color: red; }' );
+	write( 'card/actions.js', "'use server';\nexport async function add() { return 1; }" );
+
+	const read = ( out ) => Object.fromEntries( fs.readdirSync( out, { recursive: true, withFileTypes: true } ).filter( ( file ) => file.isFile() ).map( ( { name, parentPath } ) => [ path.relative( out, path.join( parentPath, name ) ), fs.readFileSync( path.join( parentPath, name ), 'utf8' ) ] ) );
+	const cache = new Map();
+	const compare = async ( expected ) => {
+		const [ cached, fresh ] = [ 'with-cache', 'without-cache' ].map( ( name ) => path.join( directory, name ) );
+		const { files } = await build( { entry, out: cached, name: 'goats/blocks', cache } );
+		const result = await build( { entry, out: fresh, name: 'goats/blocks' } );
+		assert.deepEqual( read( cached ), read( fresh ) );
+		assert.deepEqual( files.sort(), result.files.sort() );
+		assert.ok( Object.values( read( cached ) ).some( ( content ) => content.includes( expected ) ), expected );
+	};
+	await compare( 'One' );
+	await compare( 'One' );
+	write( 'card/view.jsx', `import Button from './button';\nimport './view.css';\n${ view( '<p>Changed</p><Button />' ) }` );
+	await compare( 'Changed' );
+	write( 'card/view.css', '.view { color: tomato; }' );
+	await compare( 'tomato' );
+	write( 'card/button.jsx', button( 'Two', 'Add another' ) );
+	await compare( 'Add another' );
+	write( 'card/button.css', '.button { color: teal; }' );
+	await compare( 'teal' );
+	write( 'card/actions.js', "'use server';\nexport async function add() { return 'Done'; }" );
+	await compare( 'Done' );
+	write( 'card/view.jsx', view( '<p>No button</p>' ) );
+	await compare( 'No button' );
+} );
+
 test( 'one command creates a plugin with a block, and another block for it', () => {
 	const plugin = path.join( directory, 'my-goats' );
 	const create = ( name ) => execFileSync( process.execPath, [ path.join( rootDir, 'tools/slopfork/react/create.js' ), name, '--dir', plugin ], { encoding: 'utf8', stdio: 'pipe' } );
