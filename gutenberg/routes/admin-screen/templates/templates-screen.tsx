@@ -55,10 +55,17 @@ function applyChange( items: Template[], change: Change ) {
 }
 
 function getFields(
-	{ fields, items, areas }: TemplatesData,
+	{ fields, items, areas, groups }: TemplatesData,
 	viewType: View[ 'type' ]
 ) {
-	const getState = ( { isCustomized, isFromTheme, author }: Template ) => {
+	const getIndex = ( groupLabel: string ) =>
+		groups.findIndex( ( { label } ) => label === groupLabel );
+	const getState = ( {
+		isCustomized,
+		isFromTheme,
+		author,
+		group,
+	}: Template ) => {
 		if ( isCustomized ) {
 			return _x( 'Customized', 'template' );
 		}
@@ -66,6 +73,8 @@ function getFields(
 		return (
 			viewType === 'grid' &&
 			! isFromTheme &&
+			// The group has the name of the plugin.
+			! group.startsWith( 'plugin:' ) &&
 			/* translators: %s: Name of the plugin or user that a template is from. */
 			sprintf( __( 'By %s' ), author )
 		);
@@ -82,6 +91,11 @@ function getFields(
 							<span className="admin-post-list__title-text">
 								{ item.title || __( '(no title)' ) }
 							</span>
+							{ item.isHomepage && item.slug !== 'front-page' && (
+								<span className="admin-post-list__state">
+									{ __( 'Homepage' ) }
+								</span>
+							) }
 							{ getState( item ) && (
 								<span className="admin-post-list__state">
 									{ getState( item ) }
@@ -126,6 +140,33 @@ function getFields(
 				/>
 			),
 		},
+		...( groups.length
+			? [
+					{
+						id: 'group',
+						label: __( 'For' ),
+						// The label is what groups in a list show.
+						getValue: ( { item }: { item: Template } ) =>
+							groups.find( ( { name } ) => name === item.group )
+								?.label,
+						sort: ( a: string, b: string, direction: string ) =>
+							( getIndex( a ) - getIndex( b ) ) *
+							( direction === 'desc' ? -1 : 1 ),
+						elements: groups.map( ( { label } ) => ( {
+							value: label,
+							label,
+						} ) ),
+						filterBy: { operators: [ 'isAny' ] },
+					},
+					{
+						id: 'slug',
+						label: __( 'Slug' ),
+						getValue: ( { item }: { item: Template } ) => item.slug,
+						filterBy: false,
+						enableGlobalSearch: true,
+					},
+				]
+			: [] ),
 		...( areas.length
 			? [
 					{
