@@ -201,4 +201,26 @@ describe( 'the scripts of a screen', () => {
 		await run( comments );
 		expect( calls ).toEqual( [ 'test-list' ] );
 	} );
+
+	it( 'can stay on the page when another screen was open before such a list', async () => {
+		const html = getFile( 'test-list' ) + APP;
+		const posts = getScreen( '/edit.php', html, true );
+		const settings = getScreen( '/options-general.php', APP );
+		const terms = getScreen( '/edit-tags.php', html );
+
+		await run( posts );
+		expect( scripts.findBlockingScript( settings, posts ) ).toBeUndefined();
+		scripts.releaseScripts( posts );
+		await run( settings );
+
+		expect( scripts.findBlockingScript( posts, settings ) ).toBeUndefined();
+		scripts.releaseScripts( settings );
+		await run( posts );
+		expect( calls ).toEqual( [ 'test-list' ] );
+
+		// This one has it as well, and takes it away when it closes.
+		expect( scripts.findBlockingScript( posts, terms ) ).toContain(
+			'data:'
+		);
+	} );
 } );
