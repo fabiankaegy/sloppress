@@ -18,7 +18,7 @@ Below Appearance:
 | Themes | Themes | `themes.php` |
 | Styles | Style Book, if the theme has editor styles or a `theme.json` | `themes.php?page=styles` |
 | Templates, with the tab Template parts | Template parts, if the theme supports `block-template-parts` | `themes.php?page=templates`, with `type=wp_template_part` |
-| Patterns | Patterns | `edit.php?post_type=wp_block` |
+| Patterns | Patterns | `themes.php?page=patterns`, with `group`, `category` or `pattern` |
 | Navigation | Navigation, in place of Menus | `themes.php?page=navigation`, with `menu=<id>` or `menu=classic-<id>` |
 | Fonts | Fonts | `font-library.php` |
 
@@ -28,13 +28,15 @@ Pages are in Pages. The title, tagline, icon and logo are in Settings → Genera
 
 Template parts are a tab of Templates and not of Patterns: a template part is a piece of a template, belongs to the theme, and is opened by people who work on templates.
 
-Templates is a page of its own, and not `edit.php?post_type=wp_template`. Most templates are files of the theme and not posts, so the query, the columns and the bulk actions of `edit.php` cannot show them. Its post types also keep `show_ui` off, because plugins use that to find the post types that need settings of theirs.
+Templates is a page of its own, and not `edit.php?post_type=wp_template`. The same is true for Patterns, because most of them are code. `edit.php?post_type=wp_block` leads to it, and `posts_list=classic` still shows the old list. Most templates are files of the theme and not posts, so the query, the columns and the bulk actions of `edit.php` cannot show them. Its post types also keep `show_ui` off, because plugins use that to find the post types that need settings of theirs.
 
 ## Addresses
 
 A template that nobody changed is a file and has no numeric ID. Its ID is `theme//slug`, and it stays the same when someone saves, resets or saves again. So the address of the editor always has that ID:
 
     post.php?post_type=wp_template&template=twentytwentyfive//home&action=edit
+
+A synced pattern from a file has such an address too, with its name: `post_type=wp_block&template=my-theme/hero`.
 
 `post.php?post=123&action=edit` leads there if 123 is a template. The argument `post` keeps being a number, because plugins expect one.
 
@@ -74,7 +76,7 @@ The links in core change to the new addresses, so that nobody goes through a red
 | Revisions of the styles | A section of Styles, which shows a revision in the preview |
 | Pages, and a page in the editor | Pages. Editing a page with its template around it is "Design" in the editor of posts. |
 | Navigation, and one menu | Navigation. It opens the main menu, and its title switches to the others. |
-| Patterns, by category | Patterns. The categories are a filter. |
+| Patterns, by category | Patterns. The categories are a filter. Tabs have what a pattern is: component, page, favorite, or from the site. |
 | Template parts, by area | The tab Template parts of Templates. The area is a filter. |
 | Templates, by author, and "Active templates" | Templates. The author is a filter. |
 | Adding a template | A dialog on Templates, with the same choices: a kind of page, one post, one term, or a custom template. |

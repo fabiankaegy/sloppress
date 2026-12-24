@@ -11,11 +11,20 @@ export function isTemplatePostType( postType: string | undefined ): boolean {
 }
 
 /**
+ * Whether an ID is not the number of a post, but the name of something that is a
+ * file, such as `twentytwentyfive//home` or `my-theme/hero`.
+ *
+ * @param postId The ID.
+ */
+export const isFileId = ( postId: number | string | undefined ): boolean =>
+	typeof postId === 'string' && Number.isNaN( Number( postId ) );
+
+/**
  * Returns the address of the editor for a post.
  *
- * @param postId     Post ID, or the ID of a template or template part.
+ * @param postId     Post ID, or the ID of a template, a template part or a pattern from a file.
  * @param revisionId Revision being previewed, if any.
- * @param postType   Post type, which only templates and template parts need.
+ * @param postType   Post type, which only those need.
  *
  * @return Post edit URL.
  */
@@ -25,7 +34,7 @@ export function getPostEditURL(
 	postType?: string
 ): string {
 	return addQueryArgs( 'post.php', {
-		...( isTemplatePostType( postType )
+		...( isTemplatePostType( postType ) || isFileId( postId )
 			? { post_type: postType, template: postId }
 			: { post: postId } ),
 		action: 'edit',
@@ -58,6 +67,9 @@ export function getPostListURL(
 			page: 'templates',
 			...( postType === 'wp_template_part' && { type: postType } ),
 		} );
+	}
+	if ( postType === 'wp_block' ) {
+		return addQueryArgs( 'themes.php', { page: 'patterns' } );
 	}
 	return addQueryArgs( 'edit.php', { ...args, post_type: postType } );
 }

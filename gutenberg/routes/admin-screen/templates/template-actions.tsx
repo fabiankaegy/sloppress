@@ -37,6 +37,7 @@ const getActionParts = (): Record< string, ActionParts< Template > > => ( {
 	'delete-post': {
 		icon: trash,
 		submitLabel: __( 'Delete' ),
+		isDestructive: true,
 		getQuestion: ( items ) =>
 			items.length > 1
 				? sprintf(
