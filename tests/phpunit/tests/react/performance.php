@@ -13,8 +13,6 @@ use WordPress\React\Server\Hooks;
  * @subpackage React
  *
  * @group react
- *
- * @requires PHP 8.4
  */
 class Tests_React_Performance extends WP_UnitTestCase {
 

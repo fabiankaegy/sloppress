@@ -8,8 +8,6 @@
  * @group react
  * @group blocks
  *
- * @requires PHP 8.4
- *
  * @covers WordPress\React\Api\ReactServer::getPages
  * @covers WordPress\React\Blocks::add_region
  */

@@ -45,7 +45,7 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 	/**
 	 * Runs one of the query abilities.
 	 *
-	 * @param string $what  Either `blocks` or `patterns`.
+	 * @param string $what  What to list, such as `patterns`.
 	 * @param array  $where Optional. The filters. Default empty array.
 	 * @return array<string, array> Items by name.
 	 */
@@ -64,7 +64,7 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 	public function test_need_a_user_who_can_edit_posts() {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
 
-		foreach ( array( 'core/block-types-query', 'core/patterns-query', 'core/design-tokens-get' ) as $name ) {
+		foreach ( array( 'core/block-types-query', 'core/patterns-query', 'core/bits-query', 'core/design-tokens-get' ) as $name ) {
 			$result = wp_get_ability( $name )->execute( array() );
 			$this->assertWPError( $result );
 			$this->assertSame( 'ability_invalid_permissions', $result->get_error_code() );
@@ -297,6 +297,119 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 		$this->assertSame( "<!-- wp:block {\"ref\":{$synced}} /-->", $patterns[ "core/block/{$synced}" ]['content'] );
 		$this->assertFalse( $patterns[ "core/block/{$unsynced}" ]['synced'] );
 		$this->assertStringStartsWith( "<!-- wp:separator {\"metadata\":{\"categories\":[],\"patternName\":\"core/block/{$unsynced}\",\"name\":\"Mine\"}} /-->", $patterns[ "core/block/{$unsynced}" ]['content'] );
+	}
+
+	private function get_bits(): array {
+		return array_column( $this->query( 'bits' ), null, 'label' );
+	}
+
+	public function test_lists_live_values() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		// Any source with `fields` works, also one that the list does not know.
+		register_block_bindings_source(
+			'test/facts',
+			array(
+				'label'              => 'Facts',
+				'get_value_callback' => static fn( $args ) => 'phone' === $args['key'] ? '1 < 2' : 'https://example.com/shop?a=1',
+				'fields'             => array(
+					array(
+						'label' => 'Phone & fax',
+						'args'  => array( 'key' => 'phone' ),
+					),
+					array(
+						'label' => 'Shop',
+						'type'  => 'url',
+						'args'  => array( 'key' => 'shop' ),
+					),
+				),
+			)
+		);
+		register_post_meta(
+			'page',
+			'ticket_url',
+			array(
+				'type'         => 'string',
+				'label'        => 'Tickets',
+				'show_in_rest' => array( 'schema' => array( 'format' => 'uri' ) ),
+			)
+		);
+		$bits = $this->get_bits();
+		unregister_post_meta( 'page', 'ticket_url' );
+		unregister_block_bindings_source( 'test/facts' );
+
+		$this->assertSame(
+			array(
+				'label'  => 'Phone & fax',
+				'source' => 'Facts',
+				'html'   => '<data class="wp-bit" value="test/facts" data-key="phone">1 &lt; 2</data>',
+			),
+			$bits['Phone & fax']
+		);
+		$this->assertSame(
+			array(
+				'label'  => 'Shop',
+				'source' => 'Facts',
+				'url'    => 'https://example.com/shop?a=1#wp-bit=test/facts&key=shop',
+			),
+			$bits['Shop']
+		);
+		$this->assertSame(
+			array(
+				'label'      => 'Tickets',
+				'source'     => 'Post Meta',
+				'url'        => '#wp-bit=core/post-meta&key=ticket_url',
+				'post_types' => array( 'page' ),
+			),
+			$bits['Tickets']
+		);
+		$this->assertSame( '<data class="wp-bit" value="core/post-data" data-field="date">Publish date</data>', $bits['Publish date']['html'] );
+		$this->assertSame(
+			array(
+				'format' => array(
+					'label' => 'Date format',
+					'type'  => 'string',
+				),
+			),
+			$bits['Publish date']['settings']
+		);
+	}
+
+	public function test_does_not_offer_removed_live_values() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		register_block_bindings_source(
+			'test/facts',
+			array(
+				'label'              => 'Facts',
+				'get_value_callback' => '__return_empty_string',
+				'fields'             => array(
+					array(
+						'label'   => 'Old price',
+						'args'    => array( 'key' => 'price' ),
+						'removed' => true,
+					),
+				),
+			)
+		);
+		$bits     = $this->get_bits();
+		$problems = WP_Block_Markup::validate( "<!-- wp:paragraph -->\n<p><data class=\"wp-bit\" value=\"test/facts\" data-key=\"price\">24 €</data></p>\n<!-- /wp:paragraph -->" );
+		unregister_block_bindings_source( 'test/facts' );
+
+		$this->assertArrayNotHasKey( 'Old price', $bits );
+		$this->assertSame( array(), $problems, 'Texts that already have the value stay valid.' );
+	}
+
+	public function test_live_values_work_in_blocks() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		foreach ( $this->get_bits() as $label => $bit ) {
+			$html   = $bit['html'] ?? sprintf( '<a href="%s">Link</a>', esc_attr( $bit['url'] ) );
+			$blocks = array(
+				array(
+					'name'       => 'core/paragraph',
+					'attributes' => array( 'content' => "See {$html}." ),
+				),
+			);
+			$this->assertSame( array(), WP_Block_Markup::validate( WP_Block_Markup::create( $blocks ) ), $label );
+		}
 	}
 
 	public function test_returns_the_design_tokens() {

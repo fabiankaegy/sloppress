@@ -153,7 +153,7 @@ Every quote on the site has the caption now, and still no JavaScript.
 
 ## What does not work
 
-- **PHP:** Rendering needs PHP 8.4 or newer, with `dom`, `mbstring` and `zlib`. On other servers, your block only shows the blocks inside of it, and quotes look as before.
+- **PHP:** Rendering needs the extensions `dom`, `mbstring` and `zlib`. On other servers, your block only shows the blocks inside of it, and quotes look as before.
 - **WordPress Playground:** Its PHP has no fibers, so async components run one after the other, and pages do not stream.
 - **No `window` in PHP:** A component that needs the browser while it renders is not in the HTML. It appears when its JavaScript runs.
 - **Not all of JavaScript:** There is no `eval()`, `with`, `Atomics`, `Temporal` or WebAssembly in PHP.
