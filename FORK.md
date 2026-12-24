@@ -131,3 +131,15 @@ Add an entry with the intent, the files, and the tests that prove it works.
 **Files:** In `gutenberg/packages/`: `block-editor/src/components/inspector-controls/` (`registry.ts`, `extensible-panel.tsx`, `fill.tsx`, `block-support-tools-panel.tsx`), `block-editor/src/components/inspector-controls-tabs/advanced-controls-panel.tsx`, `components/src/panel/`, `components/src/tools-panel/`, and the panels in `block-library/src/`.
 
 **Tests:** `gutenberg/packages/block-editor/src/components/inspector-controls/test/registry.jsdom.test.tsx`, and `tests/e2e/specs/inspector-controls.test.js` with the example plugin `tests/e2e/assets/query-featured-image.php`. `gutenberg/test/integration/inspector-panel-names.test.js` fails when a panel in the block library has no name and is not the Settings panel.
+
+### Plugins can add actions to a field
+
+**Intent:** A plugin adds a button like "Suggest a title" to the title, the slug, the excerpt, or its own field. Before, plugins searched the page for the input or the popover, waited for it with a `MutationObserver`, and put their own React app next to it.
+
+**How it works:** A field has `actions`, each with a `label` and a `callback` that returns the new value. `wp_update_entity_fields()` adds a script module with them to a field of core, and the actions of several plugins add up. `DataForm` shows them below the control, with a loading and an error state, so they work in the sidebar and in every other form. The title has no form in the canvas, so a toolbar shows its actions while it has the focus. In a template, they are in the toolbar of the Title block.
+
+**When syncing:** `resolveFieldsConfig()` lets the last module win for every other property of a field, but keeps the `actions` of all modules. The dialogs to rename a post and a block do not use fields, so they have no actions.
+
+**Files:** in `gutenberg/packages/`: `dataviews/src/components/dataform-field-actions/`, `dataviews/src/` (`components/dataform-layouts/regular/`, `field-types/index.tsx`, `types/field-api.ts`), `editor/src/components/post-title-actions/`, `editor/src/hooks/post-title-actions.tsx`, and `editor/src/` (`components/post-title/index.tsx`, `components/sidebar/dataform-post-summary.tsx`, `dataviews/fields-loader/`).
+
+**Tests:** `tests/e2e/specs/field-actions.test.js` with the example plugin `tests/e2e/assets/suggest-fields.php`, and the unit tests next to `dataform-field-actions` and `fields-loader`.

@@ -158,7 +158,7 @@ const ENTITIES: Record< string, Record< string, EntityConfig > > = {
 // Rebinds a namespace-agnostic field to the namespaced record it edits. Every
 // field callback that receives the form `item` is redirected to the
 // `item[ namespace ]` sub-record so the field operates on its own entity:
-// `getValue`/`setValue`/`render` here, and the rest indirectly because they all
+// `getValue`/`setValue`/`render`/`actions` here, and the rest indirectly because they all
 // funnel through the (remapped) `getValue` (default `render`, `getValueFormatted`
 // and `isValid` range/`custom` validation). Edits are wrapped back under the
 // namespace key. The caller-supplied `isVisible` encodes entity-specific
@@ -188,6 +188,13 @@ function bindFieldToNamespace(
 						item: subItem( props.item ),
 					} )
 			: undefined,
+		actions: field.actions?.map( ( action ) => ( {
+			...action,
+			callback: ( { item } ) =>
+				action.callback( { item: subItem( item ) } ),
+			isEligible: ( item ) =>
+				action.isEligible?.( subItem( item ) ) ?? true,
+		} ) ),
 		isVisible: ( item ) => isVisible( item ) && !! item[ namespace ],
 	};
 }

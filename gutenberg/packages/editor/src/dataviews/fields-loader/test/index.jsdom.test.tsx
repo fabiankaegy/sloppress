@@ -77,6 +77,22 @@ describe( 'resolveFieldsConfig', () => {
 		expect( fields[ 1 ].render ).toBe( pluginRender );
 	} );
 
+	it( 'keeps the field actions of every module', async () => {
+		const suggest = { id: 'suggest', label: 'Suggest', callback() {} };
+		const count = { id: 'count', label: 'Count', callback() {} };
+		const [ , author ] = await resolveFieldsConfig(
+			CONFIG,
+			async ( id ) => ( {
+				default: {
+					author: {
+						actions: [ id === 'acme/fields' ? count : suggest ],
+					},
+				},
+			} )
+		);
+		expect( author.actions ).toEqual( [ suggest, count ] );
+	} );
+
 	it( 'ignores the parts of fields the server does not list for the module', async () => {
 		const fields = await resolveFieldsConfig(
 			{
