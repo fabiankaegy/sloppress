@@ -12,28 +12,49 @@
  */
 
 /**
+ * Determines whether the browser asks for the classic version of the current screen, because it
+ * has no JavaScript.
+ *
+ * @return bool Whether it does.
+ */
+function wp_is_admin_app_off() {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Picks what to show.
+	return isset( $_GET['admin_app'] ) && 'off' === $_GET['admin_app'];
+}
+
+/**
+ * Determines whether the app has the records of a post type for the current user.
+ *
+ * It gets them from the usual endpoint in the REST API. That one leaves out the posts that
+ * the user cannot edit, which the classic list shows.
+ *
+ * The app shows the other lists from what their classic table prints.
+ *
+ * @param string $post_type The post type.
+ * @return bool Whether the app has the records.
+ */
+function wp_admin_app_has_post_records( $post_type ) {
+	$post_type_object = get_post_type_object( $post_type );
+	return $post_type_object
+		&& $post_type_object->get_rest_controller() instanceof WP_REST_Posts_Controller
+		&& current_user_can( $post_type_object->cap->edit_others_posts );
+}
+
+/**
  * Determines whether the app can list the posts of a post type for the current user.
  *
- * That is the case for posts, pages, and every post type of a plugin with a screen in
- * the admin and the usual endpoint in the REST API. The other post types of core have
- * screens of their own, such as the media library.
+ * That is the case for posts, pages, and every post type of a plugin with a screen in the
+ * admin. The other post types of core have screens of their own, such as the media library.
  *
  * @param string $post_type The post type.
  * @return bool Whether the app can list the posts.
  */
 function wp_admin_app_supports_post_type( $post_type ) {
 	$post_type_object = get_post_type_object( $post_type );
-
-	/*
-	 * The app only gets the posts that the user can edit. The classic list also
-	 * shows the others, so it stays for users who cannot edit all posts.
-	 */
 	return $post_type_object
 		&& $post_type_object->show_ui
 		&& ( ! $post_type_object->_builtin || in_array( $post_type, array( 'post', 'page' ), true ) )
-		&& $post_type_object->get_rest_controller() instanceof WP_REST_Posts_Controller
 		&& current_user_can( $post_type_object->cap->edit_posts )
-		&& current_user_can( $post_type_object->cap->edit_others_posts )
 		&& wp_supports_react_server();
 }
 
@@ -48,7 +69,7 @@ function wp_is_admin_app_post_type( $post_type ) {
 		return false;
 	}
 
-	$use = 'classic' !== get_user_setting( 'posts_list' );
+	$use = 'classic' !== get_user_setting( 'posts_list' ) && ! wp_is_admin_app_off();
 
 	/**
 	 * Filters whether the admin app lists the posts of a post type.
@@ -85,6 +106,9 @@ function wp_admin_app_get_posts_list_table() {
 /**
  * Determines whether the app shows the current request of the posts list.
  *
+ * Otherwise, it shows what the classic table prints, unless wp_is_admin_app_post_type()
+ * says no. See wp_admin_app_show_posts_table().
+ *
  * It also saves the choice between the app and the classic list, which the
  * `posts_list` query argument makes.
  *
@@ -102,14 +126,13 @@ function wp_use_admin_app_post_list( $post_type, $wp_list_table ) {
 		set_user_setting( 'posts_list', $_GET['posts_list'] );
 	}
 
-	if ( ! wp_is_admin_app_post_type( $post_type ) ) {
+	if ( ! wp_is_admin_app_post_type( $post_type ) || ! wp_admin_app_has_post_records( $post_type ) ) {
 		return false;
 	}
 
 	/*
-	 * The classic list stays when a plugin made it its own: it replaced the class of
-	 * the list table, or took out the title column. WooCommerce does the latter for
-	 * products, whose filters, order and quick edit only work with its own columns.
+	 * A plugin can make the table its own: it replaces the class, or takes out the title
+	 * column. Its filters, its order and quick edit can depend on its own columns then.
 	 */
 	$screen_id = get_current_screen()->id;
 	/** This filter is documented in wp-admin/includes/screen.php */
@@ -135,17 +158,29 @@ function wp_use_admin_app_post_list( $post_type, $wp_list_table ) {
 }
 
 /**
- * Determines whether a script of a plugin sorts the rows of the list table by dragging.
+ * Shows the classic table of the current posts list in the app.
  *
- * Such a list stays classic, because the script needs the rows of the table. What the script
- * does decides, and not that there is one, because many plugins have scripts on every list.
- * It is one that makes the table sortable, with jQuery UI or SortableJS.
- *
- * Plugins enqueue their scripts in `admin_enqueue_scripts`, so this only knows them after it.
- *
- * @return bool Whether a script sorts the rows.
+ * @global WP_Admin_App_Screen $wp_admin_app_screen The screen.
  */
-function wp_admin_app_has_sortable_rows() {
+function wp_admin_app_show_posts_table() {
+	require_once ABSPATH . 'wp-admin/includes/class-wp-admin-app-screen.php';
+	$GLOBALS['wp_admin_app_screen'] = new WP_Admin_App_Screen( 'edit.php' );
+}
+
+/**
+ * Finds out whether a script of a plugin sorts the rows of the list table by dragging.
+ *
+ * What the script does decides, and not that there is one, because many plugins have scripts
+ * on every list. It is one that makes the table sortable, with jQuery UI or SortableJS.
+ *
+ * Plugins enqueue their scripts in `admin_enqueue_scripts`, or when the main query runs, so
+ * this only knows them after that.
+ *
+ * @return string An empty string when there is none. 'jquery' when jQuery UI tells the script
+ *                about each move, which the app can do as well. 'other' when only the classic
+ *                table works.
+ */
+function wp_admin_app_get_row_sorting() {
 	$scripts        = clone wp_scripts();
 	$scripts->done  = array();
 	$scripts->to_do = array();
@@ -156,6 +191,7 @@ function wp_admin_app_has_sortable_rows() {
 		content_url()   => WP_CONTENT_DIR,
 		WPMU_PLUGIN_URL => WPMU_PLUGIN_DIR,
 	);
+	$sorting = '';
 	foreach ( $scripts->to_do as $handle ) {
 		$url = set_url_scheme( explode( '?', (string) $scripts->registered[ $handle ]->src )[0] );
 		foreach ( $folders as $folder_url => $folder ) {
@@ -165,23 +201,32 @@ function wp_admin_app_has_sortable_rows() {
 				continue;
 			}
 			$code = file_get_contents( $file );
-			if (
-				preg_match( '/\.sortable\(|\bSortable\b/', $code )
-				// A selector for the table or its body, and not for something in a row.
-				&& preg_match( '/(#the-list|\.wp-list-table|\.widefat)(\s+(tbody|#the-list))?["\'`]/', $code )
-			) {
-				return true;
+			// A selector for the table or its body, and not for something in a row.
+			if ( preg_match( '/(#the-list|\.wp-list-table|\.widefat)(\s+(tbody|#the-list))?["\'`]/', $code ) ) {
+				if ( preg_match( '/\bSortable\.(create|get)\(|\bnew Sortable\(/', $code ) ) {
+					return 'other';
+				}
+				if ( preg_match( '/\.sortable\(/', $code ) ) {
+					// Without this callback, the user saves the order with a button in the classic list.
+					if ( ! preg_match( '/\bupdate["\']?\s*[:(]/', $code ) ) {
+						return 'other';
+					}
+					$sorting = 'jquery';
+				}
 			}
 			break;
 		}
 	}
-	return false;
+	return $sorting;
 }
 
 /**
  * Enqueues what every screen of the app needs.
  */
 function wp_admin_app_enqueue() {
+	if ( wp_style_is( 'react-wordpress-admin-app' ) ) {
+		return;
+	}
 	wp_enqueue_style( 'wp-components' );
 	// The app renders after the head, and the first paint needs its styles.
 	wp_enqueue_style( 'react-wordpress-admin-app' );
@@ -209,7 +254,24 @@ function wp_admin_app_enqueue() {
  */
 function wp_admin_app_post_list_init( $post_type ) {
 	wp_admin_app_enqueue_plugin_modules( $post_type );
-	return wp_admin_app_init( array( 'postType' => $post_type ), wp_admin_app_post_list_url( $post_type, array( 'posts_list' => 'classic' ) ) );
+	$open     = wp_admin_app_init( array( 'postType' => $post_type ), wp_admin_app_post_list_url( $post_type, array( 'posts_list' => 'classic' ) ) );
+	$is_table = false;
+	add_action(
+		'admin_enqueue_scripts',
+		static function () use ( $open, &$is_table ) {
+			// The script of a plugin needs the rows of the classic table.
+			if ( '' !== wp_admin_app_get_row_sorting() ) {
+				$is_table = true;
+				remove_action( 'admin_notices', $open, PHP_INT_MIN );
+				wp_admin_app_show_posts_table();
+				$GLOBALS['wp_admin_app_screen']->enqueue();
+			}
+		},
+		PHP_INT_MAX
+	);
+	return static function () use ( $open, &$is_table ) {
+		return $is_table ? '' : $open();
+	};
 }
 
 /**
@@ -233,7 +295,7 @@ function wp_admin_app_init( $props, $classic_url = '', $has_html = false ) {
 	$open = static function () use ( $props, $classic_url, $has_html, &$end ) {
 		if ( null === $end ) {
 			try {
-				$end = isset( $props['postType'] ) && wp_admin_app_has_sortable_rows() ? '' : wp_admin_app_open( $props, $classic_url, 'list', $has_html );
+				$end = wp_admin_app_open( $props, $classic_url, 'list', $has_html );
 			} catch ( Throwable $error ) {
 				// Most likely, the code of a plugin.
 				error_log( 'The admin app can not show ' . wp_json_encode( $props ) . ". $error" );
@@ -255,6 +317,63 @@ function wp_admin_app_print_start_script() {
 }
 
 /**
+ * Prints the script that measures what is around the app: the height of what plugins print above it, and of the
+ * admin menu. The styles need both to fit the app into the window, and CSS can not know them.
+ *
+ * Many plugins print it with a script, after the first paint. So that the screen does not move then, it has the
+ * room from the last time until the page is ready.
+ */
+function wp_admin_app_print_layout_script() {
+	$script = <<<'JS'
+	( ( { documentElement: root } ) => {
+		const parents = [ 'wpcontent', 'wpbody-content' ].map( ( id ) => document.getElementById( id ) );
+		const menu = document.getElementById( 'adminmenuwrap' );
+		const key = `wpAdminAppTop ${ window.typenow || window.pagenow }`;
+		let reserved = 0;
+		let used = 0;
+		try {
+			reserved = Number( localStorage.getItem( key ) );
+			window.addEventListener( 'pagehide', () => localStorage.setItem( key, used ) );
+		} catch {
+			// The screen moves then.
+		}
+		const update = () => {
+			const app = document.getElementById( 'wp-admin-app' );
+			const place = document.getElementById( 'wp-admin-app-place' );
+			place.style.minHeight = '';
+			const bounds = ( app ?? place ).getBoundingClientRect();
+			// On a small phone, the room for the toolbar is in here, and else it is around the page.
+			const toolbar = parseFloat( getComputedStyle( document.getElementById( 'wpbody' ) ).paddingTop );
+			used = Math.max( 0, ( app ? bounds.top : bounds.bottom ) - document.getElementById( 'wpwrap' ).getBoundingClientRect().top - toolbar );
+			if ( reserved > used ) {
+				place.style.minHeight = `${ reserved - used }px`;
+			}
+			root.style.setProperty( '--wp-admin-app-top', `${ Math.max( reserved, used ) }px` );
+			root.style.setProperty( '--wp-admin-app-menu', `${ menu?.offsetHeight ?? 0 }px` );
+		};
+		const sizes = new ResizeObserver( update );
+		const observe = () => {
+			sizes.disconnect();
+			for ( const element of [ menu, ...parents.flatMap( ( { children } ) => [ ...children ] ) ] ) {
+				if ( element && ! element.matches( '#wpadminbar, #wpbody, #wp-admin-app, script' ) ) {
+					sizes.observe( element );
+				}
+			}
+		};
+		const children = new MutationObserver( observe );
+		parents.forEach( ( parent ) => children.observe( parent, { childList: true } ) );
+		observe();
+		update();
+		window.addEventListener( 'load', () => setTimeout( () => {
+			reserved = 0;
+			update();
+		}, 2000 ) );
+	} )( document );
+	JS;
+	wp_print_inline_script_tag( $script, array( 'id' => 'wp-admin-app-layout' ) );
+}
+
+/**
  * Prints what the app needs to open other screens without a page load.
  *
  * That is which screens it has, and what WordPress and plugins print around the app,
@@ -270,7 +389,7 @@ function wp_admin_app_print_page_data() {
 	}
 	foreach ( wp_get_admin_app_screens() as $file => $screen ) {
 		if ( wp_is_admin_app_screen( $file ) ) {
-			$screens[ "/$file" ] = $screen['actions'] ?? array();
+			$screens[ "/$file" . ( isset( $screen['post_type'] ) ? "?post_type={$screen['post_type']}" : '' ) ] = $screen['actions'] ?? array();
 		}
 	}
 	foreach ( $is_site ? wp_get_admin_app_pages() : array() as $slug => $page ) {
@@ -293,6 +412,12 @@ function wp_admin_app_print_page_data() {
 				return parent.firstChild;
 			}
 		);
+		page.surroundings = {};
+		for ( const id of [ 'wpcontent', 'wpbody-content' ] ) {
+			page.surroundings[ id ] = Array.from(
+				document.getElementById( id ).children
+			).filter( ( element ) => ! element.matches( '#wpadminbar, #wpbody, #wp-admin-app, #screen-meta, #screen-meta-links, .clear, script, noscript, style, link' ) ).map( ( element ) => element.cloneNode( true ) );
+		}
 		page.styles = new Set( document.querySelectorAll( 'style, link[rel="stylesheet"]' ) );
 		page.parts = {};
 		page.elements = new WeakMap();
@@ -326,11 +451,15 @@ function wp_admin_app_print_page_data() {
  * @param string $kind        Optional. How the app shows the screen: a 'list', a 'form' in sections, or a 'page' with the
  *                            markup of the classic screen. Default 'list'.
  * @param bool   $has_html    Optional. Whether there is markup of the classic screen in it. Default false.
- * @return string The rest of the app, from the end of the element for the notices.
+ * @return string The rest of the app, from the end of the element for the notices. Empty for a list that a plugin sorts
+ *                by dragging, before it prints anything.
  */
 function wp_admin_app_open( $props, $classic_url, $kind = 'list', $has_html = false ) {
 	$styles = wp_styles()->queue;
 	$html   = wp_render_react_app( 'wordpress/admin-app', $props );
+	if ( isset( $props['postType'] ) && '' !== wp_admin_app_get_row_sorting() ) {
+		return '';
+	}
 
 	add_action( 'admin_print_footer_scripts', 'wp_admin_app_print_page_data', PHP_INT_MIN );
 	add_action( 'admin_print_footer_scripts', array( 'WordPress\React\Page', 'print_footer' ), 5 );
@@ -341,11 +470,19 @@ function wp_admin_app_open( $props, $classic_url, $kind = 'list', $has_html = fa
 		$html = "<div $notices></div>$html";
 	}
 	if ( $classic_url ) {
+		// Only for this request. The user has not chosen the classic screen.
+		$classic_url = add_query_arg( 'admin_app', 'off', remove_query_arg( array( 'posts_list', 'admin_screen' ), $classic_url ) );
 		printf( '<noscript><meta http-equiv="refresh" content="0;url=%s"></noscript>', esc_url( $classic_url ) );
 	}
 	// The first paint needs the styles of the components, which are only known now.
 	wp_styles()->do_items( array_diff( wp_styles()->queue, $styles ) );
 	$position = strpos( $html, '>', strpos( $html, $notices ) ) + 1;
+	/*
+	 * Scripts of plugins look for this element, and add their own next to it or in it. The one of a classic screen
+	 * has the content, which React has here. So this is outside of what React knows.
+	 */
+	echo '<div class="wrap" id="wp-admin-app-place"></div>';
+	wp_admin_app_print_layout_script();
 	echo '<div id="wp-admin-app" data-kind="', esc_attr( $kind ), $has_html ? '" data-has-html>' : '">', substr( $html, 0, $position ); // phpcs:ignore WordPress.Security.EscapeOutput -- React escapes it.
 	return substr( $html, $position ) . '</div>';
 }
@@ -690,7 +827,7 @@ function wp_admin_app_get_plugin_actions( $post_type, $modules ) {
 function wp_admin_app_enqueue_plugin_modules( $post_type ) {
 	$ids = array();
 	foreach ( get_post_types( array( 'show_ui' => true ) ) as $name ) {
-		if ( wp_is_admin_app_post_type( $name ) ) {
+		if ( wp_is_admin_app_post_type( $name ) && wp_admin_app_has_post_records( $name ) ) {
 			$modules = wp_admin_app_get_plugin_modules( $name );
 			$modules = array_unique( array_merge( array(), ...array_values( $modules['fields'] ), ...array_values( $modules['actions'] ) ) );
 			$ids     = array_merge( $ids, $modules );

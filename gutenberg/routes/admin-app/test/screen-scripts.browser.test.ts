@@ -170,6 +170,26 @@ describe( 'the scripts of a screen', () => {
 		);
 	} );
 
+	it( 'run the file of a plugin once when it only defines something', async () => {
+		const users = getScreen( '/users.php', getFile( 'test-lib' ) + APP );
+		const comments = getScreen(
+			'/edit-comments.php',
+			getFile( 'test-lib' ) + APP
+		);
+		addToAllScreens( '' );
+		window.wpAdminAppListeners = {
+			release: () => {},
+			start: () => {},
+			isLibrary: ( { id } ) => id === 'test-lib-js',
+		};
+		await run( users );
+		expect( scripts.findBlockingScript( comments, users ) ).toBeUndefined();
+		scripts.releaseScripts( users );
+		await run( comments );
+		expect( calls ).toEqual( [ 'test-lib' ] );
+		delete window.wpAdminAppListeners;
+	} );
+
 	it( 'can stay on the page between lists that the app draws', async () => {
 		const html = getFile( 'test-list' ) + APP;
 		const users = getScreen( '/users.php', html, true );

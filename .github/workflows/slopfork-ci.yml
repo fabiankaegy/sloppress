@@ -107,6 +107,11 @@ jobs:
       - run: npm run "$SCRIPT"
         env:
           SCRIPT: ${{ matrix.script }}
+      # Some screens only exist in a network, so the site is installed again as one.
+      - if: matrix.script == 'test:e2e' && ! cancelled()
+        run: npm run env:install && npm run test:e2e -- admin-app-network admin-app-sites
+        env:
+          LOCAL_MULTISITE: 'true'
       # This compares the renderer in PHP with React, so it needs both on one machine.
       - if: matrix.script == 'test:php'
         run: npm run test:react && npm run test:react-build

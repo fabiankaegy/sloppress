@@ -27,6 +27,8 @@ declare global {
 	interface Window {
 		/** From `admin-app-listeners.js` in core. */
 		wpAdminAppListeners?: {
+			/** Checks whether a script did nothing with the page while it ran. */
+			isLibrary: ( script: HTMLScriptElement ) => boolean;
 			/** Removes the listeners that scripts have on the whole page. */
 			release: (
 				isDone: ( script: HTMLScriptElement ) => boolean
@@ -122,6 +124,23 @@ function isLibraryCode( script: HTMLScriptElement ) {
 	);
 }
 
+/**
+ * Checks whether a file of a plugin only defines something, such as a jQuery plugin. The page
+ * keeps that, so the file does not have to run again.
+ *
+ * @param script     The script.
+ * @param script.id
+ * @param script.src
+ */
+function isLibraryFile( { id, src }: HTMLScriptElement ) {
+	const current = src && id && document.getElementById( id );
+	return (
+		current instanceof HTMLScriptElement &&
+		current.src === src &&
+		!! window.wpAdminAppListeners?.isLibrary?.( current )
+	);
+}
+
 function getImports( source: Document ): string[] {
 	const map = source.querySelector( 'script[type="importmap"]' )?.textContent;
 	return map ? Object.keys( JSON.parse( map ).imports ?? {} ) : [];
@@ -204,6 +223,15 @@ export function rememberScripts( screen: ScriptScreen ) {
 }
 
 /**
+ * Returns how many screens are missing to know which scripts all of them have, and the files
+ * that are known already.
+ */
+export function getMissingScreens() {
+	const files = getKnownFiles().map( ( [ file ] ) => file );
+	return { count: Math.max( 0, MIN_FILES - files.length ), files };
+}
+
+/**
  * Checks whether a script works with the markup of its screen, so that it has to run
  * each time the screen opens. A script that all screens have does not.
  *
@@ -214,7 +242,7 @@ function isContentScript( script: HTMLScriptElement ) {
 	if ( isCoreFile( script ) ) {
 		return CONTENT_FILE.test( script.src );
 	}
-	if ( isLibraryCode( script ) ) {
+	if ( isLibraryCode( script ) || isLibraryFile( script ) ) {
 		return false;
 	}
 	const files = getKnownFiles();

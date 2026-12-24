@@ -1,6 +1,6 @@
 import type { Columns } from './types';
 
-/** The names of the contexts, in the order of `Columns`. */
+/** The names of the contexts of the dashboard, in the order of `Columns`. */
 export const CONTEXTS = [ 'normal', 'side', 'column3', 'column4' ];
 
 /**
@@ -35,6 +35,8 @@ export interface Place {
 
 /** What is on the board now. */
 export interface BoardState {
+	/** The names of the contexts, in the order of the columns. */
+	names: string[];
 	columns: Columns;
 	/** The IDs of the widgets that do not show. */
 	hidden: string[];
@@ -52,12 +54,16 @@ export interface BoardState {
  * @param without       The ID of the widget to leave out.
  */
 export const getVisibleWidgets = (
-	{ columns, hidden, count }: BoardState,
+	{
+		columns,
+		hidden,
+		count,
+	}: Pick< BoardState, 'columns' | 'hidden' | 'count' >,
 	without?: string
 ): string[][] =>
 	VISIBLE_COLUMNS[ count ].map( ( contexts ) =>
 		contexts
-			.flatMap( ( context ) => columns[ context ] )
+			.flatMap( ( context ) => columns[ context ] ?? [] )
 			.filter( ( id ) => id !== without && ! hidden.includes( id ) )
 	);
 
@@ -71,7 +77,7 @@ export const getVisibleWidgets = (
  * @return The place among all widgets, without the one that moves.
  */
 export function getPlace(
-	board: BoardState,
+	board: Pick< BoardState, 'columns' | 'hidden' | 'count' >,
 	id: string,
 	column: number,
 	index: number
@@ -122,7 +128,7 @@ export const moveWidget = (
  * @return The place, or undefined when it is at the end. Also the column and the position that show, from 0 on.
  */
 export function getStep(
-	board: BoardState,
+	board: Pick< BoardState, 'columns' | 'hidden' | 'count' >,
 	id: string,
 	direction: Direction
 ): ( Place & { column: number; position: number } ) | undefined {
