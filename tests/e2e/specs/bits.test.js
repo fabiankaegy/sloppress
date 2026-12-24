@@ -109,4 +109,33 @@ test.describe( 'Bits', () => {
 				.getByRole( 'link', { name: 'Home', exact: true } )
 		).toHaveAttribute( 'href', new URL( '/', post.link ).href );
 	} );
+
+	test( 'keeps a relative date current on an open page', async ( {
+		page,
+		postFactory,
+	} ) => {
+		const post = await postFactory.create( {
+			title: postFactory.uniqueTitle( 'Bits' ),
+			status: 'publish',
+			content:
+				'<!-- wp:paragraph -->\n<p>Published <data class="wp-bit" value="core/post-data" data-field="date" data-format="human-diff">today</data>.</p>\n<!-- /wp:paragraph -->',
+		} );
+		await page.addInitScript( () => {
+			const getTime = Date.now;
+			window.elapsed = 0;
+			Date.now = () => getTime() + window.elapsed;
+		} );
+		await page.goto( post.link );
+		await expect(
+			page.getByText( /^Published \d+ seconds? ago\.$/ )
+		).toBeVisible();
+
+		await page.evaluate( () => {
+			window.elapsed = 3 * 60 * 60 * 1000;
+			document.dispatchEvent( new Event( 'visibilitychange' ) );
+		} );
+		await expect(
+			page.getByText( 'Published 3 hours ago.', { exact: true } )
+		).toBeVisible();
+	} );
 } );

@@ -292,6 +292,33 @@ class Tests_Bits_RenderBlockBits extends WP_UnitTestCase {
 		);
 	}
 
+	public function test_relative_dates_keep_counting() {
+		$module = '@wordpress/block-library/bits/view';
+		$source = 'value="core/post-data" data-field="date"';
+		wp_dequeue_script_module( $module );
+
+		$this->render( "<data class=\"wp-bit\" $source>x</data>" );
+		$this->assertNotContains( $module, wp_script_modules()->get_queue() );
+
+		$tag = new WP_HTML_Tag_Processor( $this->render( "<data class=\"wp-bit\" $source data-format=\"human-diff\">x</data>" ) );
+		$tag->next_tag( 'TIME' );
+		$context = json_decode( $tag->get_attribute( 'data-wp-context' ), true );
+
+		$this->assertContains( $module, wp_script_modules()->get_queue() );
+		$this->assertSame( 'core/bits', $tag->get_attribute( 'data-wp-interactive' ) );
+		$this->assertSame( $tag->get_attribute( 'datetime' ), $context['date'] );
+		$this->assertEqualsWithDelta( time(), $context['now'], 5 );
+
+		wp_dequeue_script_module( $module );
+	}
+
+	public function test_interactive_value() {
+		$value = '<span data-wp-interactive="shop" data-wp-context=\'{"id":1}\' data-wp-text="state.price" data-wp-on--click="actions.x">$5</span>';
+		$this->register_source( $value );
+
+		$this->assertEqualHTML( "<p>For $value.</p>", trim( $this->render( 'For <data class="wp-bit" value="test/value">x</data>.' ) ) );
+	}
+
 	public function test_invalid_date_keeps_the_fallback() {
 		$this->register_source( 'soon', array( 'fields' => array( array( 'type' => 'date' ) ) ) );
 		$this->assertStringContainsString( '<p>x</p>', $this->render( '<data class="wp-bit" value="test/value">x</data>' ) );

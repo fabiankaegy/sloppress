@@ -22,6 +22,15 @@
  *
  * Everything before it is the fallback, so the link always works.
  *
+ * A value can keep changing in the browser. For this, a source returns HTML with
+ * directives of the Interactivity API, and enqueues its script module:
+ *
+ *     wp_enqueue_script_module( 'my-plugin/stock' );
+ *     return '<span data-wp-interactive="my-plugin" data-wp-text="state.stock">12</span>';
+ *
+ * Bits render before the page prints its scripts, so the module only loads where
+ * the bit is used, also in template parts and patterns.
+ *
  * @package WordPress
  * @subpackage Bits
  * @since 7.3.0
@@ -324,8 +333,10 @@ function _wp_get_bit_date_html( string $value, string $format ): ?string {
 		return null;
 	}
 
-	$has_time  = 1 !== preg_match( '/^\d{4}-\d{2}-\d{2}$/', $value );
-	$timestamp = $date->getTimestamp();
+	$attributes = '';
+	$has_time   = 1 !== preg_match( '/^\d{4}-\d{2}-\d{2}$/', $value );
+	$datetime   = $has_time ? $date->format( 'c' ) : $value;
+	$timestamp  = $date->getTimestamp();
 
 	if ( 'human-diff' !== $format ) {
 		$text = wp_date( '' === $format ? get_option( 'date_format' ) : $format, $timestamp );
@@ -342,11 +353,25 @@ function _wp_get_bit_date_html( string $value, string $format ): ?string {
 			/* translators: %s: Human-readable time difference. */
 			$text = sprintf( __( '%s ago' ), human_time_diff( $timestamp, $now ) );
 		}
+
+		// Keeps counting in the browser.
+		wp_enqueue_script_module( '@wordpress/block-library/bits/view' );
+		$attributes = sprintf(
+			' data-wp-interactive="core/bits" %s data-wp-watch="callbacks.updateRelativeDate"',
+			wp_interactivity_data_wp_context(
+				array(
+					'date'   => $datetime,
+					'now'    => time(),
+					'offset' => current_datetime()->getOffset(),
+				)
+			)
+		);
 	}
 
 	return sprintf(
-		'<time datetime="%1$s">%2$s</time>',
-		esc_attr( $has_time ? $date->format( 'c' ) : $value ),
+		'<time datetime="%1$s"%2$s>%3$s</time>',
+		esc_attr( $datetime ),
+		$attributes,
 		esc_html( $text )
 	);
 }
