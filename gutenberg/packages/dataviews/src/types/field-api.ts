@@ -314,6 +314,38 @@ export type EditConfig =
 	| EditConfigGeneric;
 
 /**
+ * A button next to the control of a field, which suggests or computes a value.
+ */
+export interface FieldAction< Item > {
+	/**
+	 * The unique identifier of the action.
+	 */
+	id: string;
+
+	/**
+	 * The label of the button.
+	 */
+	label: string;
+
+	/**
+	 * The icon of the button.
+	 */
+	icon?: ReactElement;
+
+	/**
+	 * Returns the new value of the field, or a promise of it. The button is
+	 * busy until then. Return `undefined` to keep the value. When it throws,
+	 * the message of the error appears next to the button.
+	 */
+	callback: ( args: { item: Item } ) => unknown;
+
+	/**
+	 * Whether the action is available for the item.
+	 */
+	isEligible?: ( item: Item ) => boolean;
+}
+
+/**
  * A field of an item, as provided by the consumer.
  * It describes how the field is rendered, edited, sorted,
  * filtered, and validated.
@@ -359,6 +391,11 @@ export type Field< Item > = {
 	 * Callback used to render an edit control for the field.
 	 */
 	Edit?: ComponentType< DataFormControlProps< Item > > | string | EditConfig;
+
+	/**
+	 * Buttons below the control, which suggest or compute a value.
+	 */
+	actions?: FieldAction< Item >[];
 
 	/**
 	 * Callback used to sort the field.
