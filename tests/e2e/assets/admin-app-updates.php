@@ -46,12 +46,13 @@ add_filter( 'automatic_updates_is_vcs_checkout', '__return_false' );
 // WordPress would update the translations with each plugin.
 add_filter( 'async_update_translation', '__return_false' );
 
-// Takes back the update of the translation.
+// Takes back the update of the translation, and shows a hidden version of WordPress again.
 add_action(
 	'admin_init',
 	static function () {
 		if ( isset( $_GET['e2e-reset'] ) ) {
 			array_map( 'wp_delete_file', glob( WP_LANG_DIR . '/plugins/e2e-test-plugin-de_DE*' ) );
+			delete_site_option( 'dismissed_update_core' );
 		}
 	}
 );
