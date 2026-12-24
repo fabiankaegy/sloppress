@@ -1,7 +1,7 @@
 import { ComboboxControl } from '@wordpress/components';
 import { useDebouncedInput } from '@wordpress/compose';
 import { store as coreStore } from '@wordpress/core-data';
-import { useSelect } from '@wordpress/data';
+import { resolveSelect, useSelect } from '@wordpress/data';
 import { decodeEntities } from '@wordpress/html-entities';
 import { __, sprintf } from '@wordpress/i18n';
 import { SearchableChipSelectControl } from '@wordpress/ui';
@@ -28,27 +28,28 @@ function toOption( { id, title, name }: EntityRecord ): Option {
 	};
 }
 
+const getSelectedArgs = ( { kind, name }: Config, include: number[] ) =>
+	[ kind, name, { include, per_page: include.length, context: 'view' } ] as [
+		string,
+		string,
+		Record< string, unknown >,
+	];
+
 /**
  * Returns the options for the ids in a value. One that was deleted, or that the
  * user cannot read, stays in the value and shows its id.
  *
- * @param config      The configuration of the control.
- * @param config.kind The kind of the entities.
- * @param config.name The name of the entities.
- * @param value       The value of the field.
+ * @param config The configuration of the control.
+ * @param value  The value of the field.
  */
-function useSelectedOptions( { kind, name }: Config, value: unknown ) {
+function useSelectedOptions( config: Config, value: unknown ) {
 	const { records, isResolving } = useSelect(
 		( select ) => {
 			const include = getIds( value );
 			if ( include.length === 0 ) {
 				return { records: null, isResolving: false };
 			}
-			const args = [
-				kind,
-				name,
-				{ include, per_page: include.length, context: 'view' },
-			] as [ string, string, Record< string, unknown > ];
+			const args = getSelectedArgs( config, include );
 			const { getEntityRecords, hasFinishedResolution } =
 				select( coreStore );
 			return {
@@ -59,7 +60,7 @@ function useSelectedOptions( { kind, name }: Config, value: unknown ) {
 				),
 			};
 		},
-		[ kind, name, value ]
+		[ config, value ]
 	);
 
 	return getIds( value ).map( ( id ): Option => {
@@ -81,6 +82,14 @@ function useSelectedOptions( { kind, name }: Config, value: unknown ) {
  * Other posts, terms, or users.
  */
 export const relation: Control< Config > = {
+	async prepare( config, value ) {
+		const include = getIds( value );
+		if ( include.length > 0 ) {
+			await resolveSelect( coreStore ).getEntityRecords(
+				...getSelectedArgs( config, include )
+			);
+		}
+	},
 	Edit( {
 		config,
 		data,

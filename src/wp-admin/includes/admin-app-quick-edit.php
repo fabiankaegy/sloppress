@@ -15,7 +15,7 @@
  * @param string $post_type The post type.
  * @param string $nonce     The nonce of the screen.
  * @param int[]  $ids       The IDs of the posts. With more than one, it is a bulk edit.
- * @return array The `ids`, `title`, `item`, `fields` and `form`.
+ * @return array The `ids`, `title`, `item`, `fields`, `form` and `modules`.
  * @throws RuntimeException When the user can not edit the posts.
  */
 function wp_admin_app_get_quick_edit( $post_type, $nonce, $ids ) {
@@ -55,7 +55,8 @@ function wp_admin_app_get_quick_edit( $post_type, $nonce, $ids ) {
 	return array(
 		'ids'      => $ids,
 		'item'     => $item,
-		'fields'   => array_values( $fields ),
+		'fields'   => wp_admin_app_prepare_form_fields( array_values( $fields ), $item ),
+		'modules'  => wp_admin_app_get_form_modules( $post_type, array_keys( $fields ) ),
 		'form'     => array(
 			'layout' => array(
 				'type'                   => 'panel',
@@ -80,7 +81,7 @@ function wp_admin_app_get_quick_edit_fields( $post_type, $ids ) {
 	foreach ( wp_get_registered_entity_fields( 'postType', $post_type ) as $field ) {
 		// These need the editor, or only show a value.
 		if ( empty( $field['readOnly'] ) && ! in_array( $field['id'], array( 'featured_media', 'notesCount', 'discussion', 'post-content-info', 'scheduled_date' ), true ) ) {
-			$fields[ $field['id'] ] = array_intersect_key( $field, array_flip( array( 'id', 'label', 'description', 'type', 'placeholder', 'elements', 'Edit', 'isValid' ) ) );
+			$fields[ $field['id'] ] = array_intersect_key( $field, array_flip( array( 'id', 'label', 'description', 'type', 'placeholder', 'elements', 'format', 'Edit', 'isValid', 'visibleWhen' ) ) );
 		}
 	}
 

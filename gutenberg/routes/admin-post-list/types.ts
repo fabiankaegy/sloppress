@@ -1,5 +1,5 @@
 import type { Field, Form, SupportedLayouts, View } from '@wordpress/dataviews';
-import type { ScreenData } from '@wordpress/routes-admin-app';
+import type { FieldModule, ScreenData } from '@wordpress/routes-admin-app';
 import type { ReactNode } from 'react';
 
 export type { View };
@@ -166,6 +166,8 @@ export interface QuickEditData {
 	item: Record< string, unknown >;
 	fields: Field< Record< string, unknown > >[];
 	form: Form;
+	/** What plugins have for the fields in JavaScript. */
+	modules: FieldModule[];
 }
 
 export interface QuickEditResult extends ActionResult {

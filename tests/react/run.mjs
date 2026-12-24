@@ -1,7 +1,7 @@
 /**
  * Compares the React server renderer in PHP with React itself.
  *
- *     npm run test:react [-- language fetch web modules fizz versions lazy flight build reply]
+ *     npm run test:react [-- language fetch web modules fizz versions lazy flight forms build reply]
  *
  * The same code runs in Node.js with the packages of React, and as PHP that the compiler makes of it.
  * Delays in the cases are five times as long, so that a busy computer does not change their order.
@@ -265,6 +265,42 @@ const suites = {
 					}
 				} )
 		);
+	},
+
+	/** The controls of the forms in the admin. The browser continues with the HTML of PHP, so it has to be the same. */
+	async forms() {
+		const packages = path.join( here, '../../gutenberg/packages' );
+		const bundle = async ( external ) =>
+			rolldown( {
+				input: path.join( here, 'forms/fields.jsx' ),
+				preserveEntrySignatures: 'strict',
+				plugins: [
+					externalModules( ( id ) => external.test( id ) ),
+					{ name: 'styles', load: ( id ) => ( id.endsWith( '.css' ) ? { code: 'export default {}', moduleType: 'js' } : null ) },
+					{
+						name: 'packages',
+						async resolveId( id, importer ) {
+							return id.startsWith( '@wordpress/' ) ? ( await this.resolve( id, importer, { skipSelf: true } ) ) ?? this.resolve( path.join( packages, id.slice( 11 ) ), importer, { skipSelf: true } ) : null;
+						},
+					},
+				],
+				platform: 'browser',
+				resolve: { conditionNames: [ 'import', 'module', 'default' ], mainFields: [ 'module', 'main' ] },
+				transform: { jsx: { runtime: 'automatic' }, define: { 'process.env.NODE_ENV': '"production"', 'typeof window': '"undefined"', 'typeof document': '"undefined"' } },
+				logLevel: 'silent',
+			} );
+		const directory = path.join( out, 'forms' );
+		const [ forNode, forPhp ] = await Promise.all( [ bundle( /^(react|react-dom)($|\/)/ ), bundle( /^(react|react-dom)($|\/)|^@wordpress\/(date|react-server)$/ ) ] );
+		await forNode.write( { format: 'esm', file: path.join( directory, 'fields.mjs' ), codeSplitting: false } );
+		const { output } = await forPhp.generate( { format: 'esm', entryFileNames: 'fields.js', chunkFileNames: 'chunk-[hash].js' } );
+		compileFiles( output, 'forms' ).forEach( ( { file, code } ) => fs.writeFileSync( path.join( directory, file ), code ) );
+		const settings = path.join( directory, 'settings.json' );
+		fs.writeFileSync( settings, JSON.stringify( ( await import( path.join( out, 'packages/date.mjs' ) ) ).getSettings() ) );
+
+		const [ expected, actual ] = ( await Promise.all( [ node( 'forms.mjs', path.join( directory, 'fields.mjs' ) ), phpHost( 'forms.php', path.join( directory, 'fields.php' ), settings ) ] ) ).map( read );
+		for ( const name in expected ) {
+			compare( `forms/${ name }`, expected[ name ].html, actual[ name ]?.html );
+		}
 	},
 
 	/** What a build says that each client module needs. */
