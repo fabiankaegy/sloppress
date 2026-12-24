@@ -1,0 +1,259 @@
+.admin-app__facts {
+	box-sizing: border-box;
+	flex: 1;
+	outline: none;
+	container-type: inline-size;
+}
+
+.admin-app__facts:has(> .admin-app__facts-empty) {
+	display: grid;
+}
+
+.admin-app__facts-empty {
+	place-self: center;
+	padding: var(--wpds-dimension-padding-3xl) var(--wpds-dimension-padding-2xl);
+}
+
+.admin-app__facts-search {
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
+}
+
+.admin-app__facts-search .components-search-control {
+	width: 240px;
+}
+
+.admin-app__facts > p {
+	margin: 0;
+	padding: var(--wpds-dimension-padding-2xl);
+}
+
+.admin-app__fact-quiet {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+.admin-app__facts table {
+	width: 100%;
+	border-collapse: collapse;
+	table-layout: fixed;
+}
+
+.admin-app__facts tr {
+	border-block-end: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+}
+
+.admin-app__facts tbody tr:not(.admin-app__fact-editing):hover {
+	background: var(--wpds-color-background-surface-neutral);
+}
+
+/* The width of a column has its padding in it, as in the form. */
+.admin-app__facts :is(th, td) {
+	box-sizing: border-box;
+	padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-md);
+	text-align: start;
+	font-weight: 400;
+	overflow-wrap: anywhere;
+}
+
+.admin-app__facts :is(th, td):first-child {
+	padding-inline-start: var(--wpds-dimension-padding-2xl);
+}
+
+.admin-app__facts :is(th, td):last-child {
+	padding-inline-end: var(--wpds-dimension-padding-2xl);
+}
+
+.admin-app__facts thead :is(th, td) {
+	padding-block: var(--wpds-dimension-padding-sm);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+/* A percentage of a cell would be without its padding. */
+.admin-app__fact-name-column {
+	width: 26%;
+}
+
+.admin-app__fact-type-column {
+	width: 9%;
+}
+
+.admin-app__fact-usage-column {
+	width: 11%;
+}
+
+.admin-app__fact-actions-column {
+	width: 168px;
+}
+
+.admin-app__facts thead tr {
+	height: 49px;
+}
+
+/* As high as the form, so that nothing moves when someone edits a fact. */
+.admin-app__facts tbody tr {
+	height: 57px;
+}
+
+.admin-app__facts tbody th {
+	font-weight: 500;
+}
+
+/*
+ * All of a long value shows when someone edits it. The build turns `left` around for languages
+ * that read from right to left. With `start`, an English value would not be below its heading there.
+ */
+.admin-app__fact-value {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	/* stylelint-disable-next-line logical-css/require-logical-keywords -- See above. */
+	text-align: left;
+}
+
+.admin-app__facts td.admin-app__fact-actions {
+	padding-block: var(--wpds-dimension-padding-xs);
+	text-align: end;
+	white-space: nowrap;
+}
+
+/* The form. Its fields are in the columns of the table. */
+
+.admin-app__fact-form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 168px;
+	padding-block: var(--wpds-dimension-padding-sm);
+}
+
+.admin-app__facts .admin-app__fact-editing > td {
+	padding: 0;
+}
+
+.admin-app__fact-form .dataforms-record__columns {
+	max-width: none;
+	padding-inline: var(--wpds-dimension-padding-2xl) var(--wpds-dimension-padding-md);
+}
+
+.admin-app__fact-form .dataforms-layouts-row__field > * {
+	--admin-app-table-width: calc(100cqw + 168px);
+}
+
+.admin-app__fact-form .dataforms-layouts-row__field-control:first-child {
+	flex: 0 0 calc(0.26 * var(--admin-app-table-width) - 28px);
+}
+
+.admin-app__fact-form .dataforms-layouts-row__field-control:last-child {
+	flex: 0 0 calc(0.2 * var(--admin-app-table-width) - 24px);
+}
+
+.admin-app__fact-buttons {
+	justify-content: flex-end;
+	/* In the middle of the inputs, also when there is a message below them. */
+	margin-block-start: 4px;
+	padding-inline-end: var(--wpds-dimension-padding-2xl);
+}
+
+/* The headings of the columns are the labels. For screen readers, each field has its own. */
+@container (min-width: 681px) {
+	.admin-app__fact-form :is(label, .components-flex-item:has(> label)) {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+}
+
+/* On a phone, the parts of a fact are below each other. */
+@container (max-width: 680px) {
+	.admin-app__facts :is(table, tbody) {
+		display: block;
+	}
+
+	.admin-app__facts thead,
+	.admin-app__facts td.admin-app__fact-type {
+		display: none;
+	}
+
+	.admin-app__facts tbody tr {
+		height: auto;
+	}
+
+	.admin-app__facts tbody tr:not(.admin-app__fact-editing) {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-2xl);
+	}
+
+	.admin-app__facts tbody tr:not(.admin-app__fact-editing) > :is(th, td) {
+		grid-column: 1 / -1;
+		padding: 0;
+	}
+
+	.admin-app__facts tbody tr:not(.admin-app__fact-editing) > th {
+		grid-column: 1;
+	}
+
+	.admin-app__facts tbody tr > td.admin-app__fact-actions {
+		grid-row: 1;
+		grid-column: 2;
+	}
+
+	.admin-app__facts tbody tr > td.admin-app__fact-usage {
+		margin-block-start: var(--wpds-dimension-gap-xs);
+	}
+
+	.admin-app__facts .admin-app__fact-editing,
+	.admin-app__facts .admin-app__fact-editing > td {
+		display: block;
+	}
+
+	.admin-app__fact-form {
+		grid-template-columns: minmax(0, 1fr);
+		padding-block: var(--wpds-dimension-padding-lg);
+	}
+
+	.admin-app__fact-form .dataforms-record__columns {
+		padding-inline: var(--wpds-dimension-padding-2xl);
+	}
+
+	.admin-app__fact-form .dataforms-layouts-row__field > * {
+		flex-direction: column;
+		align-items: stretch;
+		gap: var(--wpds-dimension-gap-lg);
+	}
+
+	.admin-app__fact-form .dataforms-layouts-row__field-control:is(:first-child, :last-child) {
+		flex: none;
+		width: 100%;
+	}
+
+	.admin-app__fact-buttons {
+		justify-content: flex-start;
+		margin-block-start: var(--wpds-dimension-gap-lg);
+		padding-inline-start: var(--wpds-dimension-padding-2xl);
+	}
+}
+
+/* The places that use a fact. */
+
+.admin-app__fact-places {
+	display: grid;
+	gap: var(--wpds-dimension-gap-sm);
+	max-height: 240px;
+	margin: 0;
+	overflow-y: auto;
+	padding: 0;
+	list-style: none;
+}
+
+.admin-app__fact-places li {
+	margin: 0;
+}
+
+.admin-app__fact-popover .components-popover__content {
+	min-width: 240px;
+	max-width: 360px;
+	padding: var(--wpds-dimension-padding-lg);
+}

@@ -38,6 +38,13 @@ describe( 'bits', () => {
 			usesContext: [ 'postId' ],
 			fields: [
 				field,
+				{
+					label: 'Old price',
+					type: 'string',
+					args: { key: 'old-price' },
+					settings: {},
+					removed: true,
+				},
 				{ label: 'Address', type: 'url', args: {}, settings: {} },
 				{
 					label: 'Price',
@@ -129,6 +136,15 @@ describe( 'bits', () => {
 			'data-start-year': '2020',
 			'data-link': 'true',
 		} );
+	} );
+
+	it( 'knows a removed field, but does not offer it', () => {
+		expect(
+			parseBit( toObject( { 'data-key': 'old-price' } ) )?.field.label
+		).toBe( 'Old price' );
+		expect(
+			getAvailableBits( {} ).map( ( { field: { label } } ) => label )
+		).not.toContain( 'Old price' );
 	} );
 
 	it( 'offers the fields that fit the context', () => {

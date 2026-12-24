@@ -972,6 +972,10 @@ export interface BlockBindingsSourceField {
 	 * The post types that have the value. All of them when empty.
 	 */
 	post_types?: string[] | null;
+	/**
+	 * Whether content can still use the field, but writers cannot choose it.
+	 */
+	removed?: boolean;
 }
 
 /**

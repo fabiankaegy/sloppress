@@ -131,6 +131,7 @@ final class WP_Block_Bindings_Source {
 						'args'       => array(),
 						'settings'   => array(),
 						'post_types' => null,
+						'removed'    => false,
 					),
 					$field
 				);

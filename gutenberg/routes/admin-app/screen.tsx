@@ -50,6 +50,8 @@ export interface HeaderAction {
 	id: string;
 	label: string;
 	isPrimary?: boolean;
+	/** For the header, such as the plus of a button that adds something. */
+	icon?: ComponentProps< typeof WCButton >[ 'icon' ];
 	/** Whether it is the main button, for a panel. It only shows when that panel has no room. */
 	opensPanel?: boolean;
 	disabled?: boolean;
@@ -217,6 +219,12 @@ export function AdminScreen( {
 	children: ReactNode;
 } ) {
 	const [ panel, setPanel ] = useState< Panel | null >( null );
+	// There is one main button. Without one from PHP, it is the first action.
+	const mainAction = data.primaryAction
+		? undefined
+		: actions.find(
+				( { isPrimary, opensPanel } ) => isPrimary || opensPanel
+			);
 	const { primary } = ( ADMIN_THEME_COLORS.get( data.colorScheme ) ??
 		ADMIN_THEME_COLORS.get( 'modern' ) )!;
 	const links = navigation?.items
@@ -306,7 +314,11 @@ export function AdminScreen( {
 														}
 													: {
 															variant:
-																'secondary',
+																action ===
+																mainAction
+																	? 'primary'
+																	: 'secondary',
+															icon: action.icon,
 														} ) }
 												size="compact"
 												disabled={ action.disabled }

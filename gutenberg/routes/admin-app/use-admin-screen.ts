@@ -9,8 +9,9 @@ import { invalidateScreens, useAdminNavigation } from './navigation';
 import type { ScreenData } from './screen';
 
 interface Message {
-	id: string;
 	content: string;
+	/** What the user can do about it, such as undo it. */
+	actions?: { label: string; url?: string; onClick?: () => void }[];
 }
 
 /**
@@ -20,12 +21,19 @@ interface Message {
  * @param screen What the server knows about the screen.
  */
 export function useAdminScreen( screen: ScreenData ) {
-	const [ messages, setMessages ] = useState< Message[] >( [] );
+	const [ messages, setMessages ] = useState<
+		( Message & { id: string } )[]
+	>( [] );
 	const showMessage = useCallback(
-		( content: string ) =>
+		( message: string | Message ) =>
 			setMessages( ( old ) => [
 				...old,
-				{ id: String( Date.now() ), content },
+				{
+					...( typeof message === 'string'
+						? { content: message }
+						: message ),
+					id: String( Date.now() ),
+				},
 			] ),
 		[]
 	);
@@ -80,7 +88,7 @@ export function useAdminScreen( screen: ScreenData ) {
 			change,
 			isChanging,
 			messages,
-			/** Shows a message for a moment. */
+			/** Shows a message for a moment. It can have actions. */
 			showMessage,
 			removeMessage,
 		} ),
