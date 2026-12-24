@@ -39,10 +39,6 @@ body.has-admin-app #wpfooter {
  * What scripts of plugins add outside of the app, such as the bar of WooCommerce, is above it. The
  * height of that is `--wp-admin-app-top`. See `wp_admin_app_print_layout_script()`.
  */
-body.has-admin-app #wp-admin-app-place {
-	margin: 0;
-}
-
 .admin-app {
 	min-height: calc(100vh - 46px - var(--wp-admin-app-top, 0px));
 	display: flex;
@@ -386,12 +382,8 @@ body:has(.admin-app__panel-footer) .admin-app__snackbars {
 	padding: 0 var(--wpds-dimension-padding-2xl);
 }
 
-.admin-app__notices .wrap {
-	margin: 0;
-}
-
 /* Some plugins have a banner that covers the padding of the classic screen. */
-:is(#wp-admin-app-notices, #wp-admin-app-notices > .wrap) > :not(.wrap, .notice, .updated, .error, :empty) {
+:is(#wp-admin-app-notices, .admin-app__classic-start) > :not(.admin-app__classic-start, .notice, .updated, .error, :empty) {
 	margin: var(--wpds-dimension-gap-lg) 0 0;
 }
 

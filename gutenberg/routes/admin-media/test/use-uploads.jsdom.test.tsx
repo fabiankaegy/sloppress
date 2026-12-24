@@ -31,6 +31,8 @@ describe( 'useUploads', () => {
 		renderHook( () => useUploads( SETTINGS, onDone ) );
 
 	beforeEach( () => {
+		window.URL.createObjectURL = vi.fn( () => 'blob:preview' );
+		window.URL.revokeObjectURL = vi.fn();
 		onDone.mockReset();
 		upload.mockReset();
 		upload.mockImplementation( async ( file ) => ( {
@@ -72,6 +74,19 @@ describe( 'useUploads', () => {
 			result.current.uploads.some( ( { canRetry } ) => canRetry )
 		).toBe( false );
 		expect( upload ).not.toHaveBeenCalled();
+	} );
+
+	it( 'forgets files only when the list has them', async () => {
+		onDone.mockResolvedValue( true );
+		const { result } = renderUploads();
+		act( () => result.current.upload( [ getFile( 'a' ) ] ) );
+		act( () => result.current.forgetListed() );
+		expect( result.current.uploads ).toHaveLength( 1 );
+		await waitFor( () =>
+			expect( result.current.uploads[ 0 ].isListed ).toBe( true )
+		);
+		act( () => result.current.forgetListed() );
+		expect( result.current.uploads ).toHaveLength( 0 );
 	} );
 
 	it( 'tries a file again', async () => {

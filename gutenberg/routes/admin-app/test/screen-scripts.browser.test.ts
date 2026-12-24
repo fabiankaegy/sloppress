@@ -73,6 +73,7 @@ describe( 'the scripts of a screen', () => {
 			start,
 			release: vi.fn(),
 			isLibrary: () => false,
+			canRepeat: () => false,
 		};
 
 		await run(
@@ -108,6 +109,7 @@ describe( 'the scripts of a screen', () => {
 			start: vi.fn(),
 			release,
 			isLibrary: () => false,
+			canRepeat: () => false,
 		};
 
 		await run( screen );

@@ -1,5 +1,6 @@
 import type { ScreenData } from '@wordpress/routes-admin-app';
 import type { FileData, Media } from '../admin-media/types';
+import type { Upload } from '../admin-media/use-uploads';
 import type { Authorization, Options } from './core-pages/types';
 import type { Dashboard } from './dashboard/types';
 import type { PluginDirectory, ThemeDirectory } from './directory/types';
@@ -58,6 +59,8 @@ export interface Row {
 	request?: PrivacyRequest;
 	/** For the media library. */
 	file?: FileData;
+	/** A file that is on its way there. */
+	upload?: Upload;
 }
 
 export interface Filter {

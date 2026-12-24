@@ -56,25 +56,25 @@ export function useDismissTimer(
 				activeElement !== element && element.contains( activeElement )
 			);
 		};
-		const onEnter = ( { pointerType }: PointerEvent ) =>
+		// Not when it enters, because a snackbar can show up below a pointer that rests.
+		const onMove = ( { pointerType }: PointerEvent ) =>
 			setReason( 'hover', pointerType !== 'touch' );
 		const onLeave = () => setReason( 'hover', false );
 		const onFocusOut = () => setTimeout( checkFocus );
 		const onVisibility = () => setReason( 'hidden', ownerDocument.hidden );
 
 		checkFocusRef.current = checkFocus;
-		element.addEventListener( 'pointerenter', onEnter );
+		element.addEventListener( 'pointermove', onMove );
 		element.addEventListener( 'pointerleave', onLeave );
 		element.addEventListener( 'focusin', checkFocus );
 		element.addEventListener( 'focusout', onFocusOut );
 		ownerDocument.addEventListener( 'visibilitychange', onVisibility );
-		setReason( 'hover', element.matches( ':hover' ) );
 		onVisibility();
 
 		return () => {
 			clearTimeout( handle );
 			checkFocusRef.current = undefined;
-			element.removeEventListener( 'pointerenter', onEnter );
+			element.removeEventListener( 'pointermove', onMove );
 			element.removeEventListener( 'pointerleave', onLeave );
 			element.removeEventListener( 'focusin', checkFocus );
 			element.removeEventListener( 'focusout', onFocusOut );

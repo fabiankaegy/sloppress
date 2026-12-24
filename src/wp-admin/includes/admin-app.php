@@ -286,6 +286,7 @@ function wp_admin_app_post_list_init( $post_type ) {
  */
 function wp_admin_app_init( $props, $classic_url = '', $has_html = false ) {
 	wp_admin_app_enqueue();
+	add_action( 'admin_head', 'wp_admin_app_print_paint_link' );
 	add_action( 'in_admin_header', 'wp_admin_app_print_start_script', PHP_INT_MIN );
 
 	/*
@@ -307,6 +308,16 @@ function wp_admin_app_init( $props, $classic_url = '', $has_html = false ) {
 	};
 	add_action( 'admin_notices', $open, PHP_INT_MIN );
 	return $open;
+}
+
+/**
+ * Lets the browser wait with the first paint until the HTML of the app is complete.
+ *
+ * With the styles in its cache, it would paint while the HTML arrives. Then the columns of a table
+ * move with each new row, and the first panel gets smaller when the next one comes.
+ */
+function wp_admin_app_print_paint_link() {
+	echo '<link rel="expect" href="#wp-admin-app-ready" blocking="render">', "\n";
 }
 
 /**
@@ -450,21 +461,17 @@ function wp_admin_app_print_page_data() {
 				page.parts[ id ] = copyElements( element );
 			}
 		}
-		// The classic screen is one element, and here only the notices are in it. So what scripts of
-		// plugins put at its end would be above the content, and move that.
+		// The place for scripts of plugins is above the content. What they put at its end belongs below that.
 		page.endObserver = new MutationObserver( ( records ) => {
 			for ( const { target, addedNodes } of records ) {
-				if ( ! target.matches( '#wp-admin-app-notices > .wrap' ) ) {
-					continue;
-				}
 				for ( const node of addedNodes ) {
-					if ( node === target.lastChild && node.matches?.( ':not(.notice, .updated, .error)' ) ) {
+					if ( node.parentNode === target && node.matches?.( '[hidden] ~ :not(script, style, .notice, .updated, .error)' ) ) {
 						document.getElementById( 'wp-admin-app-end' )?.append( node );
 					}
 				}
 			}
 		} );
-		page.endObserver.observe( document.getElementById( 'wp-admin-app-notices' ), { childList: true, subtree: true } );
+		page.endObserver.observe( document.getElementById( 'wp-admin-app-place' ), { childList: true } );
 		document.dispatchEvent( new Event( 'wp-admin-screen-shown' ) );
 	} )
 	JS;
@@ -512,12 +519,13 @@ function wp_admin_app_open( $props, $classic_url, $kind = 'list', $has_html = fa
 	$position = strpos( $html, '>', strpos( $html, $notices ) ) + 1;
 	/*
 	 * Scripts of plugins look for this element, and add their own next to it or in it. The one of a classic screen
-	 * has the content, which React has here. So this is outside of what React knows.
+	 * has the content, which React has here. So this is outside of what React knows. Nothing else has this class,
+	 * because jQuery would add a copy to each. The element in it is where the content would be, see `endObserver`.
 	 */
-	echo '<div class="wrap" id="wp-admin-app-place"></div>';
+	echo '<div class="wrap" id="wp-admin-app-place"><i hidden></i></div>';
 	wp_admin_app_print_layout_script();
 	echo '<div id="wp-admin-app" data-kind="', esc_attr( $kind ), $has_html ? '" data-has-html>' : '">', substr( $html, 0, $position ); // phpcs:ignore WordPress.Security.EscapeOutput -- React escapes it.
-	return substr( $html, $position ) . '</div>';
+	return substr( $html, $position ) . '<i id="wp-admin-app-ready" hidden></i></div>';
 }
 
 /**

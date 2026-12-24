@@ -83,7 +83,7 @@ describe( 'Snackbar', () => {
 			);
 
 		await act( async () => vi.advanceTimersByTime( 5000 ) );
-		point( 'pointerenter' );
+		point( 'pointermove' );
 		await act( async () => vi.advanceTimersByTime( 20000 ) );
 		expect( removeNotice ).not.toHaveBeenCalled();
 

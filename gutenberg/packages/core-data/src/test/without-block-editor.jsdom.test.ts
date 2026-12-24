@@ -47,7 +47,7 @@ describe( 'without the block editor', () => {
 		);
 		expect( note ).toMatchObject( { id: 1 } );
 		const block = createBlock( 'test/text', { content: 'No footnotes' } );
-		dispatch( 'core/block-editor' ).insertBlock( block );
+		( dispatch( 'core/block-editor' ) as any ).insertBlock( block );
 		expect(
 			( select( 'core/block-editor' ) as any ).getBlocks()
 		).toHaveLength( 1 );
