@@ -28,7 +28,8 @@ export interface ScreenData {
 	/** What the screen is for. */
 	description?: {
 		text: string;
-		link: { text: string; url: string } | null;
+		/** With `isScreen`, the URL is a screen of the admin, and not a help page. */
+		link: { text: string; url: string; isScreen?: boolean } | null;
 	} | null;
 	/** Whether there is a help for the screen. */
 	hasHelp: boolean;
@@ -300,7 +301,10 @@ export function AdminScreen( {
 												href={
 													data.description.link.url
 												}
-												openInNewTab
+												openInNewTab={
+													! data.description.link
+														.isScreen
+												}
 											>
 												{ data.description.link.text }
 											</Link>

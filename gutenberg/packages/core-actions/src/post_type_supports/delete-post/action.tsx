@@ -22,6 +22,7 @@ import type {
 } from '../../shared/types';
 import type { NoticeSettings } from './delete-post-with-notices';
 import { deletePostWithNotices } from './delete-post-with-notices';
+import { UsesOfItems, useUsesOfItems } from './uses-of-items';
 import { unlock } from '../../lock-unlock';
 
 const { PATTERN_TYPES } = unlock( patternsPrivateApis );
@@ -40,11 +41,13 @@ const deletePost: ActionScriptParts< Template | TemplatePart | Pattern > = {
 	},
 	RenderModal: ( { items, closeModal, onActionPerformed } ) => {
 		const [ isBusy, setIsBusy ] = useState( false );
+		const uses = useUsesOfItems( items );
 		const isResetting = items.every(
 			( item ) => isTemplateOrTemplatePart( item ) && item?.has_theme_file
 		);
 		return (
 			<VStack spacing="5">
+				<UsesOfItems items={ items } uses={ uses } />
 				<WCText>
 					{ items.length > 1
 						? sprintf(
@@ -182,7 +185,8 @@ const deletePost: ActionScriptParts< Template | TemplatePart | Pattern > = {
 							closeModal?.();
 						} }
 						isBusy={ isBusy }
-						disabled={ isBusy }
+						// Nobody should delete something before they see its uses.
+						disabled={ isBusy || ! uses }
 						accessibleWhenDisabled
 						__next40pxDefaultSize
 					>
