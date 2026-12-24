@@ -99,7 +99,7 @@ function wp_admin_design_get_styles() {
 }
 
 /**
- * Enqueues the stylesheet and the menu "More" of the toolbar, and in the admin also the one of the menu
+ * Enqueues the stylesheet of the toolbar, and in the admin also the one of the menu
  * and the screens. A site without a toolbar has neither.
  */
 function wp_admin_design_enqueue_styles() {
@@ -120,7 +120,6 @@ function wp_admin_design_enqueue_styles() {
 		$dependencies = array( 'admin-bar-design' );
 	}
 	wp_add_inline_style( 'admin-bar-design', wp_admin_design_get_styles() );
-	wp_enqueue_script( 'admin-bar-more' );
 }
 add_action( 'admin_enqueue_scripts', 'wp_admin_design_enqueue_styles' );
 add_action( 'wp_enqueue_scripts', 'wp_admin_design_enqueue_styles' );

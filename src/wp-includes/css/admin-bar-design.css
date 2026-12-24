@@ -741,58 +741,6 @@ body {
 	}
 }
 
-/* ── Items without room ──
- *
- * The toolbar is always one line. `admin-bar-more.js` moves what has no room into the
- * menu "More". Until it has, which is before the page is ready, those items are cut.
- */
-@media screen and (min-width: 783px) {
-
-	#wpadminbar > #wp-toolbar {
-		display: flex;
-		justify-content: space-between;
-	}
-
-	#wpadminbar > #wp-toolbar > .ab-top-menu {
-		display: flex;
-		flex: none;
-	}
-
-	/* The last item is the first one from the end. */
-	#wpadminbar > #wp-toolbar > .ab-top-secondary {
-		flex-direction: row-reverse;
-	}
-
-	#wpadminbar > #wp-toolbar > .ab-top-menu > li {
-		flex: none;
-	}
-
-	#wpadminbar > #wp-toolbar > .ab-top-menu > li[hidden] {
-		display: none;
-	}
-
-	#wpadminbar:not(.has-more-menu) > #wp-toolbar > #wp-admin-bar-root-default {
-		flex: 0 1 auto;
-		min-inline-size: 0;
-		overflow-x: clip;
-	}
-
-	#wpadminbar > #wp-toolbar .ab-top-menu > li > .ab-item {
-		white-space: nowrap;
-	}
-
-	/* It is near the end, so it opens to the start, and so do the menus in it. */
-	#wpadminbar > #wp-toolbar .ab-top-menu > #wp-admin-bar-more > .ab-sub-wrapper {
-		inset-inline: auto 1px;
-		min-inline-size: 0;
-	}
-
-	#wpadminbar > #wp-toolbar .ab-top-menu > #wp-admin-bar-more li > .ab-sub-wrapper {
-		inset-inline: auto calc(100% + var(--wpds-dimension-gap-xs));
-		margin-inline-start: 0;
-	}
-}
-
 /* A picture of the user that does not load. */
 #wpadminbar > #wp-toolbar img[data-is-missing] {
 	background: none;

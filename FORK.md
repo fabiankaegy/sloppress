@@ -758,18 +758,17 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 
 **How it works:**
 
-- **Toolbar:** It is one line. `admin-bar-more.js` moves items without room into the menu "More", those of plugins first. The elements stay the same. The app puts them back before it compares the toolbar with the one of the next screen, with the events `wp-admin-bar-before-update` and `wp-admin-bar-after-update`. Site, New, search and account always stay. Phones hide the items of plugins, as in core.
 - **Header:** On a phone, a button with a label of more than 12 characters only shows its icon, and the links of plugins are in the menu of the screen. The number of characters decides, so that the server knows it.
 - **Lists:** A title has one line, and two on a phone and in the layout "List". Other columns have 40 characters and three lines. The whole text is in a tooltip, and a title shows all of it with the keyboard focus. Below many notices, a list still has 60 % of the height of the window.
-- **Pictures** that do not load have an icon in their place. `admin-bar-more.js` does this for the toolbar, which is also on screens without the app.
+- **Pictures** that do not load have an icon in their place, also in the toolbar.
 - **Dates** in the lists of posts have the format of the settings.
 - **Quick edit** has the author of the post, also when that person can not write anymore.
 
 **To try it:** `php tools/slopfork/admin/worst-case/seed.php <folder of a test site>` fills a site with such content, and with a plugin that adds columns, notices, menus and fields. `?worst_notices=1` shows many notices on any screen. Only use it for a test site.
 
-**Files:** `content-limits.css` and `content-limits.ts` in `gutenberg/routes/admin-app/`, `src/js/_enqueues/lib/admin-bar-more.js`, and "Items without room" in `src/wp-includes/css/admin-bar-design.css`. Small changes are in `screen.tsx` and `screen-document.ts` next to the first ones, `admin-screen/list-screen.tsx`, and `admin-app-quick-edit.php`.
+**Files:** `content-limits.css` and `content-limits.ts` in `gutenberg/routes/admin-app/`, and the end of `src/wp-includes/css/admin-bar-design.css`. Small changes are in `screen.tsx` next to the first ones, `admin-screen/list-screen.tsx`, and `admin-app-quick-edit.php`.
 
-**Tests:** `tests/e2e/specs/admin-app-content-limits.test.js`, `gutenberg/routes/admin-app/test/content-limits.browser.test.ts`, `tests/phpunit/tests/admin/wpAdminApp.php` and `wpAdminDesign.php`.
+**Tests:** `tests/e2e/specs/admin-app-content-limits.test.js`, `gutenberg/routes/admin-app/test/content-limits.browser.test.ts` and `tests/phpunit/tests/admin/wpAdminApp.php`.
 
 ### DataViews and DataForm only render what changed
 
