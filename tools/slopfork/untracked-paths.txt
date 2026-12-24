@@ -4,6 +4,7 @@ src/wp-includes/images/icon-library
 src/wp-includes/theme.json
 src/wp-includes/theme-i18n.json
 src/wp-includes/assets/icon-library-manifest.php
+src/wp-includes/assets/icon-library-contents.php
 src/wp-includes/assets/script-loader-packages.php
 src/wp-includes/assets/script-modules-packages.php
 .github/workflows
