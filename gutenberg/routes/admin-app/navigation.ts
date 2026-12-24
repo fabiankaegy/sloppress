@@ -804,8 +804,13 @@ async function send(
 	const screen = readScreen( source );
 	invalidateScreens();
 	if ( ! screen && ! ( response.ok && response.redirected ) ) {
+		const message = source.querySelector( '.wp-die-message' );
+		// Lines have no space between them.
+		for ( const line of message?.querySelectorAll( 'br, p' ) ?? [] ) {
+			line.after( ' ' );
+		}
 		throw new Error(
-			source.querySelector( '.wp-die-message' )?.textContent?.trim() ||
+			message?.textContent?.replace( /\s+/g, ' ' ).trim() ||
 				__( 'Something went wrong. Reload the page and try again.' )
 		);
 	}

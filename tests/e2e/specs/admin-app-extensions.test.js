@@ -238,14 +238,14 @@ test.describe(
 				.click();
 			await expect( heading( page, 'WordPress Updates' ) ).toBeVisible();
 			const app = getApp( page );
-			await app.getByLabel( 'Select E2E Test Plugin' ).check();
+			const checkbox = app.getByRole( 'checkbox', {
+				name: 'Select E2E Test Plugin',
+			} );
+			await checkbox.check();
 			await app
-				.getByRole( 'button', { name: 'Update Plugins' } )
-				.first()
+				.getByRole( 'button', { name: 'Update Plugins (1)' } )
 				.click();
-			await expect(
-				app.getByLabel( 'Select E2E Test Plugin' )
-			).toHaveCount( 0 );
+			await expect( checkbox ).toHaveCount( 0 );
 			await expectSamePage();
 			await deletePlugin( requestUtils );
 		} );
@@ -299,24 +299,40 @@ test.describe(
 				( button ) => button.click()
 			);
 			await expect( app.locator( '.CodeMirror' ) ).toBeVisible();
-			await app.getByRole( 'button', { name: 'Update File' } ).click();
-			await expect( app.locator( '.editor-notices' ) ).toContainText(
-				'File edited successfully.'
-			);
+			const update = app.getByRole( 'button', { name: 'Update File' } );
+			await app.locator( '.CodeMirror-line' ).first().click();
+			await page.keyboard.type( ' ' );
+			await update.click();
+			await expect(
+				page
+					.getByTestId( 'snackbar' )
+					.filter( { hasText: 'File edited successfully.' } )
+			).toBeVisible();
+			await expect( update ).toBeDisabled();
+			// The file belongs to the site, so it gets its content back.
+			await app.locator( '.CodeMirror-line' ).first().click();
+			await page.keyboard.press( 'ControlOrMeta+z' );
+			await expect( update ).toBeEnabled();
+			const saved = page.waitForResponse( '**/admin-ajax.php' );
+			await update.click();
+			await saved;
+			await expect( update ).toBeDisabled();
 			await expectSamePage();
 		} );
 
-		test( 'removes the warning of the editor with its screen', async ( {
+		test( 'removes what a script moved out of a screen, with the screen', async ( {
 			admin,
 			page,
 		} ) => {
-			await admin.visitAdminPage( 'plugin-editor.php' );
+			await admin.visitAdminPage( 'about.php' );
 			const name = `moved-${ randomUUID() }`;
-			// Like the script of the warning, which moves it out of the content.
+			// Like the scripts of many dialogs, which move them out of the content.
 			await page.evaluate( ( id ) => {
-				const form = document.querySelector( '#wp-admin-app #template' );
-				form.dataset.e2e = id;
-				document.body.append( form );
+				const section = document.querySelector(
+					'#wp-admin-app .about__section'
+				);
+				section.dataset.e2e = id;
+				document.body.append( section );
 			}, name );
 			await expect( page.locator( `[data-e2e="${ name }"]` ) ).toHaveCount(
 				1

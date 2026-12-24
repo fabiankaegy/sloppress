@@ -268,7 +268,8 @@ export function getListChange(
 		return getStateChange( list, action, ids );
 	}
 	if (
-		( file === 'edit-tags.php' && action === 'delete' ) ||
+		( [ 'edit-tags.php', 'link-manager.php' ].includes( file ) &&
+			action === 'delete' ) ||
 		( file === 'site-users.php' && action === 'remove' )
 	) {
 		return { update: ( row ) => ( ids.has( row.id ) ? null : row ) };

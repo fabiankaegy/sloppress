@@ -55,6 +55,43 @@ export async function callServer< Result >( run: () => Promise< Result > ) {
 }
 
 /**
+ * Checks the answer of `admin-ajax.php`.
+ *
+ * @param  status The status. 0 when there was no answer.
+ * @param  text   The answer.
+ * @throws {RequestError} When the action did not run, or did not work.
+ */
+export function checkAnswer( status: number, text: string ) {
+	if ( status === 0 ) {
+		throw createOfflineError();
+	}
+	if ( status === 403 && text === '-1' ) {
+		throw new RequestError(
+			__( 'This page is out of date. Reload it and try again.' )
+		);
+	}
+	if ( status === 400 && text === '0' ) {
+		// Without a user, WordPress does not know the action.
+		throw new RequestError(
+			__( 'You are logged out. Log in and try again.' )
+		);
+	}
+	if ( text === '-1' || text === '0' ) {
+		throw new RequestError(
+			__( 'Sorry, you are not allowed to do that.' )
+		);
+	}
+	if ( status < 200 || status > 299 || text.includes( '<wp_error' ) ) {
+		throw new RequestError(
+			new DOMParser()
+				.parseFromString( text, 'text/html' )
+				.body.textContent?.trim() ||
+				__( 'The server could not do that. Try again later.' )
+		);
+	}
+}
+
+/**
  * Sends one of the requests that the scripts of the classic screens send. These have the
  * nonces, the checks and the hooks that plugins know.
  *
@@ -84,30 +121,7 @@ export async function postAjax(
 		}
 	);
 	const text = ( await response.text() ).trim();
-	if ( response.status === 403 && text === '-1' ) {
-		throw new RequestError(
-			__( 'This page is out of date. Reload it and try again.' )
-		);
-	}
-	if ( response.status === 400 && text === '0' ) {
-		// Without a user, WordPress does not know the action.
-		throw new RequestError(
-			__( 'You are logged out. Log in and try again.' )
-		);
-	}
-	if ( text === '-1' || text === '0' ) {
-		throw new RequestError(
-			__( 'Sorry, you are not allowed to do that.' )
-		);
-	}
-	if ( ! response.ok || text.includes( '<wp_error' ) ) {
-		throw new RequestError(
-			new DOMParser()
-				.parseFromString( text, 'text/html' )
-				.body.textContent?.trim() ||
-				__( 'The server could not do that. Try again later.' )
-		);
-	}
+	checkAnswer( response.status, text );
 	return text;
 }
 

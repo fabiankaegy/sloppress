@@ -122,7 +122,7 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 | Gutenberg builds with the `wp` prefix | Core calls the generated admin pages as `wp_*`, and `gutenberg_*` functions clash with the Gutenberg plugin. Upstream sets this name when it builds for core. | `wpPlugin.name` in `gutenberg/package.json` |
 | No `prepare` script in Gutenberg | It installs git hooks, and fails because `gutenberg/` is not a repository. | `gutenberg/package.json` |
 | Test for missing functions | Core blocks are built from the Gutenberg source, which can call a function that core does not have. That is a fatal error when the block renders. | `Blocks_CoreBlockFunctionsExist_Test.php` |
-| React 19 | Core ships Gutenberg's React 19 build instead of React 18. That build keeps APIs that React 19 removed, such as `findDOMNode`, working for plugins. Drop this when upstream core does the same. | `tools/gutenberg/copy.js`, `Gruntfile.js`, `package.json`, `src/wp-includes/script-loader.php` |
+| React 19 | Core ships Gutenberg's React 19 build instead of React 18. That build keeps APIs that React 19 removed, such as `findDOMNode`, working for plugins. React 19 can call the updater of a state twice, so an updater must not change anything else. Drop this when upstream core does the same. | `tools/gutenberg/copy.js`, `Gruntfile.js`, `package.json`, `src/wp-includes/script-loader.php`, `gutenberg/packages/customize-widgets/src/components/sidebar-block-editor/use-sidebar-block-editor.ts` |
 | Fewer reads from the disk | `path_is_absolute()` asked the file system about every path before it looked at the first character, which decides it anyway. A list of files in the media library calls it several times for each one. | `path_is_absolute()` in `src/wp-includes/functions.php`; its tests in `tests/phpunit/tests/functions.php` |
 | No core updates | WordPress.org would offer the official release as an update, which would replace the fork. | `src/wp-includes/slopfork.php`, `src/wp-settings.php` |
 | The import map comes before all modules | Firefox ignores an import map after the first module, and only reads one. Core prints it in the footer of the admin, but React and plugins have modules before. So the page is held back from its first module on, until the footer knows what belongs in the map. The menu still shows early. The import map of a plugin is added to it. | `hold_page_for_import_map()` in `src/wp-includes/class-wp-script-modules.php`, `src/wp-admin/admin-header.php`; `Script_Modules_ImportMapOrder_Test.php`, `tests/e2e/specs/admin-app-browsers.test.js`, which also runs in Firefox and WebKit |
@@ -578,11 +578,13 @@ Every post type that a plugin registers with a screen (`show_ui`) is in the app.
 
 The classic table of such a list stays in the page for the scripts of plugins, and is hidden. Its form for quick edit and bulk edit shows in a panel, with the fields that plugins add. `inline-edit-post.js` opens, fills and saves it, as on the classic screen.
 
-A list stays classic only when a script of a plugin sorts its rows by dragging, because such a script needs the rows of the table. `wp_admin_app_has_sortable_rows()` looks at what the scripts on the screen do, and not at whether there is one. This also counts for terms. The other post types of core have screens of their own.
+**Sorting by dragging:** Plugins such as WooCommerce make the rows of the classic table sortable with jQuery UI. This also counts for terms. That table stays in the page, hidden, and the app has handles of its own, for the pointer and the arrow keys. `sorting/plugin-sorting.ts` moves the row in the hidden table and calls the callbacks of jQuery UI, as if someone had dragged it. So the plugin saves the order with its own request, and can refuse a move. A row moves among those with the same parent, with everything below it.
+
+A list stays classic only when a plugin sorts it in another way: with SortableJS, or with a button that saves the order. `wp_admin_app_get_row_sorting()` looks at what the scripts on the screen do, and not at whether there is one. The other post types of core have screens of their own.
 
 Large sites get less work for the database: the list of pages is flat above 5,000 pages, only the date can be sorted by above 100,000 posts, and a taxonomy with more than 250 terms has no filter and no control in quick edit.
 
-- `gutenberg/routes/admin-post-list/`: the screen. `app.tsx` and `cells.tsx` only run in PHP, `actions.tsx` has the server functions, `post-list.tsx` is what runs in both, and `preview-canvas.tsx` is all that is in the preview, so that it can be replaced. Lists from the classic table are in `gutenberg/routes/admin-screen/`, where `quick-edit-panel.tsx` has their form.
+- `gutenberg/routes/admin-post-list/`: the screen. `app.tsx` and `cells.tsx` only run in PHP, `actions.tsx` has the server functions, `post-list.tsx` is what runs in both, and `preview-canvas.tsx` is all that is in the preview, so that it can be replaced. Lists from the classic table are in `gutenberg/routes/admin-screen/`, where `quick-edit-panel.tsx` has their form, and `sorting/` moves rows.
 - `gutenberg/routes/admin-app/`: what all screens share: the frame, and how a screen opens. `useAdminScreen()` is all that a screen needs. `screen-scripts.ts` decides which scripts run.
 - `src/wp-admin/includes/admin-app.php`: decides between the app and the classic list, prints it, and has the data and the changes. `admin-app-quick-edit.php` next to it has the form. Two small branches in `src/wp-admin/edit.php` call it. The `use_admin_app_for_post_type` filter turns the app on or off for a post type.
 - `src/wp-admin/includes/class-wp-admin-app-posts-list-table.php`: runs the hooks of the list table to find what plugins add.
@@ -590,7 +592,7 @@ Large sites get less work for the database: the list of pages is flat above 5,00
 - `src/wp-includes/class-wp-entity-actions-registry.php`: one more context for actions, `page-header`.
 - `build:admin-app` in `Gruntfile.js`: compiles the app, from `gutenberg/routes/admin-screen/app.tsx`, to `wp-includes/js/dist/react-apps/`.
 
-**Tests:** `tests/phpunit/tests/admin/wpAdminApp.php`, `tests/phpunit/tests/rest-api/adminAppLists.php`, `tests/e2e/specs/admin-app-preview.test.js`, `tests/e2e/specs/admin-app.test.js` with the example plugin `tests/e2e/assets/admin-app-extension.php`, `tests/e2e/specs/admin-app-post-tables.test.js` with `tests/e2e/assets/posts-table.php`, and the `test/` folders next to the JavaScript. After a change to how screens open, also try it with a few large plugins, because their scripts are the hard part. The tests of the classic list open it with `posts_list=classic`. An upstream test that opens `edit.php` for posts or pages needs that argument as well.
+**Tests:** `tests/phpunit/tests/admin/wpAdminApp.php`, `tests/phpunit/tests/rest-api/adminAppLists.php`, `tests/e2e/specs/admin-app-preview.test.js`, `tests/e2e/specs/admin-app.test.js` with the example plugin `tests/e2e/assets/admin-app-extension.php`, `tests/e2e/specs/admin-app-post-tables.test.js` with `tests/e2e/assets/posts-table.php`, `tests/e2e/specs/admin-app-sorting.test.js` with `tests/e2e/assets/sorted-terms.php`, and the `test/` folders next to the JavaScript. After a change to how screens open, also try it with a few large plugins, because their scripts are the hard part. The tests of the classic list open it with `posts_list=classic`. An upstream test that opens `edit.php` for posts or pages needs that argument as well.
 
 ### Admin app: the other screens
 
@@ -603,7 +605,9 @@ Large sites get less work for the database: the list of pages is flat above 5,00
 - **Authorize Application and All Settings** have components of their own, in `core-pages/`. The files still run all checks, and `admin-app-core-pages.php` reads the texts, the fields of plugins and the rules from what they print. The first one has the hooks of `auth-app.js`, and builds the same address for the application. All Settings only sends the options that are different, because the others can have changed since the screen opened. An option whose name PHP would change in a form can only be read there. The classic form empties it.
 - **The screens about WordPress** have their title, sentence and tabs in the header. Their text belongs to the release, so it stays as it is, and `core-pages.css` gives it the design.
 - **The plugin directory** has cards, a drawer with the details, and a dialog for a file. A card has what the classic card prints, with the links and notes of plugins. Only the numbers come from the answer of WordPress.org. The button installs, updates or activates in its place, with the requests of `wp.updates`. A plugin that is open is in the `plugin` argument of the URL. A tab that a plugin prints on its own keeps its markup.
-- **Anything else** keeps the markup of WordPress, with the design of the app. After a request, the new markup replaces the old one, and the scripts of the screen run again. The theme directory, the file editors and the updates work this way until they are made from the parts of the app.
+- **The theme directory** is the same frame, with a card for each screenshot. The classic screen gets its themes with a request of its script. Here PHP asks WordPress.org while the screen renders, with the same fields and the same filters, so the first HTML has the themes. The features to filter by are in the `features` argument of the URL, and the kind of search in `type`. The classic screen has neither of them in the URL. Activating a theme asks first, because it changes the whole site.
+- **After an installation or an upload** (`update.php`), the result is the title, and what to do next are buttons. The steps are below, or above when it failed. When an uploaded file would replace something, the screen has the comparison of WordPress, which plugins can filter, and asks. A file that is not an archive leaves the dialog open, for another one.
+- **Anything else** keeps the markup of WordPress, with the design of the app. After a request, the new markup replaces the old one, and the scripts of the screen run again.
 
 **Plugins and themes:** Many plugins have scripts for their row in the list of plugins, for example to ask why someone deactivates them. So the classic list stays in the page, hidden, and the app clicks its controls. When no script stops the click, the app sends the request. `admin-app-extensions.php` reads what only these lists have, such as versions, links, updates and notes. The installed themes come from the same data as in the classic screen. Updating and deleting uses the requests of `wp.updates`, one item after another, and its dialog when the server needs credentials.
 
@@ -635,7 +639,7 @@ When it fails, the classic screen shows, as it does without JavaScript. `admin_s
 
 All of them open and save without a page load. The app asks before unsaved changes are lost, when the screen would ask before a page load. The screen options and the help are the elements that WordPress prints, in a dialog.
 
-- `src/wp-admin/includes/admin-app-screens.php`: the screens. `class-wp-admin-app-screen.php` reads them, `admin-app-lists.php` reads list tables, `admin-app-extensions.php` has what is special about plugins and themes, `admin-app-forms.php` moves the rows of forms, `admin-app-settings-forms.php` has the layouts of the settings, `admin-app-core-pages.php` reads the screens that are only for WordPress itself, `admin-app-directories.php` reads the plugin directory, and `admin-app-network.php` has the network admin.
+- `src/wp-admin/includes/admin-app-screens.php`: the screens. `class-wp-admin-app-screen.php` reads them, `admin-app-lists.php` reads list tables, `admin-app-extensions.php` has what is special about plugins and themes, `admin-app-forms.php` moves the rows of forms, `admin-app-settings-forms.php` has the layouts of the settings, `admin-app-core-pages.php` reads the screens that are only for WordPress itself, `admin-app-directories.php` reads the directories of plugins and themes, and `admin-app-network.php` has the network admin.
 - `src/wp-admin/includes/admin-app-media.php`: reads the library, the upload form and the form of a file.
 - `src/wp-admin/admin-footer.php`: the `admin_content_end` hook, where the app prints.
 - `gutenberg/routes/admin-screen/`: the app. `app.tsx` also has the list of posts. `watch-changes.ts` finds out whether a form has changes. `directory/` has the cards, the drawer and the dialog. `forms.css` has the look of the controls, and `content.css` and `core-pages.css` have the design for the markup of WordPress.
@@ -695,6 +699,61 @@ The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays th
 - `gutenberg/routes/admin-screen/tools/`: the screens, and `test/` in it.
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminAppTools.php`, `tests/e2e/specs/admin-app-tools.test.js` with the example plugin `tests/e2e/assets/admin-app-tools.php`, and `gutenberg/routes/admin-screen/tools/test/`.
+
+### Revisions, links and the sites of a user
+
+**Intent:** The screen that compares revisions, the links, which only exist with a plugin, and the two screens that a site has in a network, look and react like the rest of the app. What plugins add stays, without a change to the plugin. The form of a link is also the first one with meta boxes in a shared part, for the classic form of a post.
+
+**How it works:** They are read like the tools, by `wp_admin_app_read_tool()`. The files of WordPress save everything, with their nonces and checks.
+
+- **Revisions** use the data that `revision.php` prepares for its script. The first HTML has the difference that shows, and the ones around it load ahead with the ajax action of the script. So plugins can add fields with `_wp_post_revision_fields`. The list and the slider do the same, and the list works for several hundred revisions. After restoring one, the page loads, because that leads to the editor.
+- **The form with meta boxes** is `MetaBoxForm`. It is one `<form>` around both panels, with the names and IDs of the classic fields, so scripts and boxes of plugins work. The user moves, closes and hides the boxes with the code of the dashboard, and the options are the ones of the classic screen. A box of WordPress has a component, unless a plugin replaced its callback. Forms in notices move out of the form, because a form can not be in another one.
+- **My Sites** changes the primary site right away. The settings of plugins have a button to save.
+- **Deleting a site** only sends the email. The link in it is a page load, and the only way to delete the site.
+
+**When syncing:** When a box in `meta-boxes.php` for links gets a new field, add it to `wp_admin_app_read_link_form()` and `links/link-screen.tsx`.
+
+- `src/wp-admin/includes/`: `admin-app-revisions.php`, `admin-app-links.php`, `admin-app-meta-boxes.php` and `admin-app-sites.php` have the data.
+- `gutenberg/routes/admin-screen/`: `revisions/`, `links/`, `meta-boxes/` and `sites/`. `use-board.tsx` in `dashboard/` has what the dashboard and a form with meta boxes share.
+
+**Tests:** `wpAdminAppRevisions.php`, `wpAdminAppLinks.php` and `wpAdminAppSites.php` in `tests/phpunit/tests/admin/`, the last one only in a network. `admin-app-revisions.test.js`, `admin-app-links.test.js` and `admin-app-sites.test.js` in `tests/e2e/specs/`, with the example plugins of the same names in `tests/e2e/assets/`. CI has no network for the browser, so run the last one on one after a change. Also the `test/` folders next to the JavaScript.
+
+### Updates
+
+**Intent:** One screen says what is new for WordPress, plugins, themes and translations, and updates it in place. Everything that plugins add to `update-core.php` stays, without a change to the plugin.
+
+**How it works:** `update-core.php` runs as always. `wp_admin_app_read_updates_screen()` turns what it printed, and the same lists of WordPress, into data for `UpdatesScreen`.
+
+- **One after another:** Each plugin and theme has a request of its own, with the ajax actions of `wp.updates`. One that does not work says why, and the others go on. Translations have no ajax action, so the form of WordPress is sent for each. After that, the screen loads again, because the new files can have other scripts.
+- **WordPress itself** needs a page load, because the update replaces the files of the app.
+- **Credentials:** When the server needs them, the dialog of `wp.updates` asks, which the classic screen does not have. Translations use the page of WordPress then.
+- **Plugins:** `in_plugin_update_message-{$file}` also shows here, next to the update that it is about. The classic screen only has it in the list of plugins. What `after_core_auto_updates_settings` and `core_upgrade_preamble` print keeps its markup.
+- The pages that show how an update went, which browsers without JavaScript open, keep the markup of WordPress.
+
+**When syncing:** The reader finds the parts by the classes and the order in `update-core.php`. When upstream changes the text of a row, look at `wp_admin_app_read_update_notes()`.
+
+- `src/wp-admin/includes/admin-app-updates.php`: the data.
+- `gutenberg/routes/admin-screen/maintenance/`: the screen, and `installation-screen.tsx` for `update.php`. `installUpdate()` in `updates.ts` next to it sends the requests, and asks for the credentials.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminAppUpdates.php`, `tests/e2e/specs/admin-app-updates.test.js` with the example plugin `tests/e2e/assets/admin-app-updates.php`, `gutenberg/routes/admin-screen/test/updates.jsdom.test.ts` and `gutenberg/routes/admin-screen/maintenance/test/`.
+
+### Editors for files
+
+**Intent:** The files of a plugin or a theme are next to the code of one of them, and saving never leaves the screen. Everything that keeps people from breaking their site stays: the warning before the first use, the checks for mistakes, and WordPress taking back a change that causes an error.
+
+**How it works:** `plugin-editor.php` and `theme-editor.php` run as always. `wp_admin_app_read_file_editor()` turns what they printed into data for `FileEditorScreen`.
+
+- **Code editor:** It is `wp.codeEditor`, with the settings of WordPress and plugins. A text area is there until its scripts run, and for people who turned off the colors of the syntax. The code has its own state, because a file can be large. `wp-theme-plugin-editor`, the script of the classic screens, does not load.
+- **Saving** uses the ajax action `edit-theme-plugin-file`. An error of PHP moves the cursor to its line, and the change stays in the editor. The button waits until something is different from what the server has. The keys to save work too.
+- **Files** are a tree with the keys that people know from others. Folders are closed at first, apart from those with the current file.
+- `#template` and `#newcontent` still have their IDs, because plugins look for them.
+
+**When syncing:** When `theme-plugin-editor.js` changes, look at `file-panel.tsx` and `save-file.ts`.
+
+- `src/wp-admin/includes/admin-app-file-editors.php`: the data.
+- `gutenberg/routes/admin-screen/maintenance/`: the screens, next to the one for updates.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminAppFileEditors.php`, `tests/e2e/specs/admin-app-file-editors.test.js` with the example plugin `tests/e2e/assets/admin-app-file-editors.php`, and `gutenberg/routes/admin-screen/maintenance/test/`.
 
 ### New screens are screens of the admin app
 

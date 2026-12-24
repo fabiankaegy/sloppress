@@ -1,17 +1,17 @@
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { plugins as pluginIcon, starFilled } from '@wordpress/icons';
 import { Icon, Stack } from '@wordpress/ui';
-import { PluginButton, type Run } from './plugin-button';
+import { ItemButton, type Run } from './item-button';
 import type { Plugin } from './types';
 
 /**
- * How many of five stars a plugin has.
+ * How many of five stars a plugin or a theme has.
  *
  * @param props
  * @param props.rating      From 0 to 100.
  * @param props.ratingCount How many people rated it.
  */
-function Rating( {
+export function Rating( {
 	rating,
 	ratingCount,
 }: Pick< Plugin, 'rating' | 'ratingCount' > ) {
@@ -117,7 +117,7 @@ export function PluginCard( {
 					</h2>
 					<p>{ plugin.author }</p>
 				</div>
-				<PluginButton
+				<ItemButton
 					action={ plugin.action }
 					isBusy={ isBusy }
 					onRun={ ( action ) =>

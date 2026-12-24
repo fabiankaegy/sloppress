@@ -94,6 +94,12 @@ require_once ABSPATH . 'wp-admin/includes/admin-app-core-pages.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-directories.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-tools.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-site-facts.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-meta-boxes.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-links.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-revisions.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-sites.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-updates.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-file-editors.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-network.php';
 
 /** WordPress Theme Administration API */

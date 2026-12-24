@@ -1,4 +1,4 @@
-import { CONTEXTS, type BoardState } from './layout';
+import type { BoardState } from './layout';
 import type { Columns } from './types';
 
 /*
@@ -55,12 +55,14 @@ function move( parent: Movable, slot: HTMLElement, before: Element | null ) {
  * Moves the widgets to their places.
  *
  * @param board   The element of the board.
+ * @param names   The names of the contexts.
  * @param columns The IDs of the widgets in each context.
  * @param movedId The widget that someone moves. The others only make room for it.
  * @return Whether one of them moved.
  */
 export function placeWidgets(
 	board: Element,
+	names: string[],
 	columns: Columns,
 	movedId?: string
 ): boolean {
@@ -68,7 +70,7 @@ export function placeWidgets(
 	const byId = new Map(
 		slots.map( ( slot ) => [ slot.dataset.widget!, slot ] )
 	);
-	const parents = CONTEXTS.map( ( name ) =>
+	const parents = names.map( ( name ) =>
 		board.querySelector( `[data-context="${ name }"]` )!
 	);
 	const isPlaced = columns.every( ( ids, index ) => {

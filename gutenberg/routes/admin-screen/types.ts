@@ -2,7 +2,7 @@ import type { ScreenData } from '@wordpress/routes-admin-app';
 import type { FileData, Media } from '../admin-media/types';
 import type { Authorization, Options } from './core-pages/types';
 import type { Dashboard } from './dashboard/types';
-import type { Directory, Plugin } from './directory/types';
+import type { PluginDirectory, ThemeDirectory } from './directory/types';
 import type { Tool } from './tools/types';
 
 export interface Column {
@@ -105,6 +105,8 @@ export interface Sort {
 export interface List {
 	/** Whether the classic table is still in the page. */
 	isKept?: boolean;
+	/** Whether the script of a plugin sorts the rows. Its table is in the `table` part, or in the `html`. */
+	isSortable?: boolean;
 	/** What the rows are, when there are updates for them. */
 	itemType: 'plugin' | 'theme' | null;
 	columns: Column[];
@@ -189,7 +191,7 @@ export interface Screen extends ScreenData {
 	dashboard: Dashboard | null;
 	request: Authorization | null;
 	options: Options | null;
-	directory: Directory< Plugin > | null;
+	directory: PluginDirectory | ThemeDirectory | null;
 	tool: Tool | null;
 	/** The content, or what is next to the list. */
 	html: string;

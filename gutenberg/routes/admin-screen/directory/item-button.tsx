@@ -2,7 +2,7 @@ import { Button as WCButton } from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
 import { check } from '@wordpress/icons';
 import { Icon } from '@wordpress/ui';
-import type { PluginAction } from './types';
+import type { ItemAction } from './types';
 
 const BUSY_LABELS = {
 	install: __( 'Installing…' ),
@@ -13,28 +13,27 @@ const BUSY_LABELS = {
 const LABELS = {
 	install: __( 'Install' ),
 	update: __( 'Update' ),
-	activate: __( 'Activate' ),
 };
 
-/** Starts the action of a plugin. */
-export type Run = ( slug: string, name: string, action: PluginAction ) => void;
+/** Starts the action of a plugin or a theme. */
+export type Run = ( slug: string, name: string, action: ItemAction ) => void;
 
 /**
- * The one thing that the user can do with a plugin here.
+ * The one thing that the user can do with a plugin or a theme here.
  *
  * @param props
  * @param props.action The action.
  * @param props.isBusy Whether it runs.
  * @param props.onRun  Runs it.
  */
-export function PluginButton( {
+export function ItemButton( {
 	action,
 	isBusy,
 	onRun,
 }: {
-	action: PluginAction | null;
+	action: ItemAction | null;
 	isBusy: boolean;
-	onRun: ( action: PluginAction ) => void;
+	onRun: ( action: ItemAction ) => void;
 } ) {
 	if ( ! action ) {
 		return null;
@@ -48,6 +47,13 @@ export function PluginButton( {
 		);
 	}
 	const { type } = action;
+	// In a network, activating has another name.
+	let label = action.label;
+	if ( type && isBusy ) {
+		label = BUSY_LABELS[ type ];
+	} else if ( type && type !== 'activate' ) {
+		label = LABELS[ type ];
+	}
 	return (
 		<WCButton
 			className="admin-app__card-action"
@@ -59,7 +65,7 @@ export function PluginButton( {
 			aria-label={ isBusy ? undefined : ( action.name ?? undefined ) }
 			onClick={ () => onRun( action ) }
 		>
-			{ type ? ( isBusy ? BUSY_LABELS : LABELS )[ type ] : action.label }
+			{ label }
 		</WCButton>
 	);
 }

@@ -70,6 +70,21 @@ function Favorites( {
 }
 
 /**
+ * Says why a list has no items.
+ *
+ * @param tab        The current tab.
+ * @param hasFilters Whether the user filters the items.
+ */
+function getEmptyText( tab: string, hasFilters?: boolean ) {
+	if ( hasFilters ) {
+		return __( 'Try fewer features, or a different search.' );
+	}
+	return tab === 'search'
+		? __( 'Try a different search.' )
+		: __( 'This list is empty.' );
+}
+
+/**
  * What the directories of plugins and themes have in common: the search, the pages, and what to
  * say without items. DataViews only has these two controls, because the directory decides the
  * order, and a card shows its action.
@@ -81,6 +96,7 @@ function Favorites( {
  * @param props.searchLabel   The label of the search.
  * @param props.favoritesHelp What the favorites are.
  * @param props.filters       More controls next to the search.
+ * @param props.hasFilters    Whether one of these controls is in use.
  * @param props.onQuery       Opens another part of the directory.
  * @param props.onFavorites   Shows the favorites of a user.
  * @param props.children      The items.
@@ -92,6 +108,7 @@ export function DirectoryFrame( {
 	searchLabel,
 	favoritesHelp,
 	filters,
+	hasFilters,
 	onQuery,
 	onFavorites,
 	children,
@@ -102,6 +119,7 @@ export function DirectoryFrame( {
 	searchLabel: string;
 	favoritesHelp: string;
 	filters?: ReactNode;
+	hasFilters?: boolean;
 	onQuery: ( query: Query, replace?: boolean ) => void;
 	onFavorites: ( user: string ) => void;
 	children: ReactNode;
@@ -196,9 +214,7 @@ export function DirectoryFrame( {
 							</EmptyState.Title>
 							<EmptyState.Description>
 								{ directory.problem ??
-									( tab === 'search'
-										? __( 'Try a different search.' )
-										: __( 'This list is empty.' ) ) }
+									getEmptyText( tab, hasFilters ) }
 							</EmptyState.Description>
 							{ directory.problem && (
 								<EmptyState.Actions>

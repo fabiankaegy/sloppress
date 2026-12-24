@@ -26,10 +26,11 @@ class WP_Admin_App_Screen {
 
 	/** The scripts of other classic screens that the app replaces, by file. */
 	const SCREEN_SCRIPTS = array(
-		'themes.php'    => array( 'theme' ),
-		'upload.php'    => array( 'media' ),
-		'media-new.php' => array( 'plupload-handlers', 'media-new-upload' ),
-		'post.php'      => array( 'image-edit' ),
+		'themes.php'        => array( 'theme' ),
+		'theme-install.php' => array( 'theme' ),
+		'upload.php'        => array( 'media' ),
+		'media-new.php'     => array( 'plupload-handlers', 'media-new-upload' ),
+		'post.php'          => array( 'image-edit' ),
 	);
 
 	/** The scripts of the classic dashboard. The app has its own widgets, and moves them itself. */
@@ -96,6 +97,13 @@ class WP_Admin_App_Screen {
 	private $notices_hook = 'admin_notices';
 
 	/**
+	 * Whether a script of a plugin sorts the rows of the list.
+	 *
+	 * @var bool
+	 */
+	private $has_sortable_rows = false;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param string $file The name of the file, such as `users.php`.
@@ -135,7 +143,9 @@ class WP_Admin_App_Screen {
 	 * Enqueues what the app needs.
 	 */
 	public function enqueue() {
-		if ( isset( $GLOBALS['wp_list_table'] ) && wp_admin_app_has_sortable_rows() ) {
+		$sorting                 = isset( $GLOBALS['wp_list_table'] ) ? wp_admin_app_get_row_sorting() : '';
+		$this->has_sortable_rows = 'jquery' === $sorting;
+		if ( 'other' === $sorting ) {
 			// Without this, the classic screen shows. See capture_notices().
 			remove_action( $this->notices_hook, 'ob_start', PHP_INT_MIN );
 			remove_action( 'in_admin_header', 'wp_admin_app_print_start_script', PHP_INT_MIN );
@@ -204,8 +214,12 @@ class WP_Admin_App_Screen {
 			return;
 		}
 
+		$forms = '';
+		if ( isset( $this->data['tool']['formId'] ) ) {
+			list( $this->notices, $forms ) = wp_admin_app_take_forms( $this->notices );
+		}
 		// `common.js` moves the notices of plugins after this element.
-		echo '<div class="wrap"><hr class="wp-header-end">', $this->notices, '</div>', $rest; // phpcs:ignore WordPress.Security.EscapeOutput -- What the file printed, and React escapes.
+		echo '<div class="wrap"><hr class="wp-header-end">', $this->notices, '</div>', $rest, $forms; // phpcs:ignore WordPress.Security.EscapeOutput -- What the file printed, and React escapes.
 		$this->dashboard?->print_late_widgets();
 	}
 
@@ -228,7 +242,7 @@ class WP_Admin_App_Screen {
 	 *     @type array|null $request     The request of an application. See wp_admin_app_read_authorization().
 	 *     @type array|null $options     All options. See wp_admin_app_read_all_settings().
 	 *     @type array|null $directory   The plugins or themes that the user can install. See wp_admin_app_read_plugin_directory().
-	 *     @type array|null $tool        A screen of the Tools menu. See wp_admin_app_read_tool().
+	 *     @type array|null $tool        A screen with its own component, such as those of the Tools menu. See wp_admin_app_read_tool().
 	 *     @type string[]   $parts       The markup of plugins in a screen that the app draws, by name.
 	 *     @type string     $html        The content of a screen without a list, or what is next to the list.
 	 *     @type string     $htmlTitle   The title of what is next to the list.
@@ -300,7 +314,7 @@ class WP_Admin_App_Screen {
 		$heading?->closest( '.privacy-settings-header, .health-check-header' )?->remove();
 		$tool       = wp_admin_app_read_tool( $this->path, $body );
 		$layout     = wp_get_admin_app_form_layout( $this->path );
-		$list       = $media && 'library' !== $media['kind'] ? null : wp_admin_app_read_list( $this->path, $body );
+		$list       = $media && 'library' !== $media['kind'] ? null : wp_admin_app_read_list( $this->path, $body, $this->has_sortable_rows );
 		$side       = '';
 		$side_title = '';
 		$dashboard  = null;
@@ -308,12 +322,17 @@ class WP_Admin_App_Screen {
 		$intro      = $layout['description'] ?? $config['description'] ?? wp_admin_app_read_introduction( $body );
 		$request    = 'authorize-application.php' === $this->file ? wp_admin_app_read_authorization( $body ) : null;
 		$options    = in_array( $this->path, array( 'options.php', 'network/site-settings.php' ), true ) ? wp_admin_app_read_all_settings( $body ) : null;
-		$directory  = 'plugin-install.php' === $this->file ? wp_admin_app_read_plugin_directory( $body ) : null;
+		$directory  = match ( $this->file ) {
+			'plugin-install.php' => wp_admin_app_read_plugin_directory( $body ),
+			'theme-install.php' => wp_admin_app_read_theme_directory( $body ),
+			default => null,
+		};
 		if ( $directory ) {
 			$parts = array_filter( array( 'intro' => $directory['intro'] ) );
 			$side  = $body->innerHTML;
-			$links = array_values( array_filter( $links, static fn( $link ) => ! str_contains( (string) $link['url'], 'tab=upload' ) ) );
-			unset( $directory['intro'] );
+			$links = array_values( array_filter( $links, static fn( $link ) => $link['url'] && ! str_contains( $link['url'], 'tab=upload' ) ) );
+			$tabs  = $directory['tabs'] ?? $tabs;
+			unset( $directory['intro'], $directory['tabs'] );
 		} elseif ( $request ) {
 			$parts = $request['parts'];
 			unset( $request['parts'] );
@@ -359,13 +378,18 @@ class WP_Admin_App_Screen {
 			$side = $body->innerHTML;
 		}
 
+		if ( isset( $list['tableHtml'] ) ) {
+			$parts['table'] = $list['tableHtml'];
+			unset( $list['tableHtml'] );
+		}
+
 		$themes     = 'themes.php' === $this->path ? wp_admin_app_get_themes() : null;
 		$action     = $list || $themes ? array_shift( $links ) : null;
 		$links      = array( ...$links, ...$site_links );
 		$url        = remove_query_arg( wp_removable_query_args() );
 		$this->data = array(
 			'file'              => $this->file,
-			'kind'              => $themes || $options || $directory || ( ( $dashboard || $request || $tool ) && ! $parts ) || ( $list && empty( $list['isKept'] ) ) ? 'list' : ( $layout || $media ? 'form' : 'page' ),
+			'kind'              => $tool['kind'] ?? ( $themes || $options || $directory || ( ( $dashboard || $request || $tool ) && ! $parts ) || ( $list && empty( $list['isKept'] ) && ! $parts ) ? 'list' : ( $layout || $media ? 'form' : 'page' ) ),
 			'title'             => '' !== $name ? $name : html_entity_decode( wp_strip_all_tags( (string) $title ), ENT_QUOTES, 'UTF-8' ),
 			'classicUrl'        => add_query_arg( 'edit.php' === $this->file ? 'posts_list' : 'admin_screen', 'classic', $url ),
 			'classicLabel'      => __( 'Switch to the classic screen' ),

@@ -12,10 +12,10 @@ import { getNavigation } from '../tabs';
 import type { Screen } from '../types';
 import { canRunUpdates, runUpdate } from '../updates';
 import { DirectoryFrame, type Query } from './directory-frame';
-import type { Run } from './plugin-button';
+import type { Run } from './item-button';
 import { PluginCard } from './plugin-card';
 import { PluginDetails } from './plugin-details';
-import type { Directory, Plugin } from './types';
+import type { PluginDirectory } from './types';
 import { UploadDialog } from './upload-dialog';
 /* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
 import '../style.css';
@@ -73,7 +73,7 @@ export function PluginsScreen( {
 	directory,
 }: {
 	screen: Screen;
-	directory: Directory< Plugin >;
+	directory: PluginDirectory;
 } ) {
 	const admin = useAdminScreen( screen );
 	const { navigate, submit, change } = admin;

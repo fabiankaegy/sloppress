@@ -35,11 +35,12 @@ export function UploadDialog( {
 				label={ __( 'Install' ) }
 				isDisabled={ ! file }
 				closeModal={ onClose }
-				onConfirm={ async () => {
+				onConfirm={ () => {
 					const body = new FormData();
 					body.set( '_wpnonce', upload.nonce );
 					body.set( upload.field, file! );
-					await submit( ( send ) =>
+					// The dialog stays open with a file that does not work.
+					return submit( ( send ) =>
 						send( upload.url, { method: 'POST', body } )
 					);
 				} }

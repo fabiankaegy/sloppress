@@ -9,7 +9,7 @@ import {
 	Stack,
 	Tabs,
 } from '@wordpress/ui';
-import { PluginButton, type Run } from './plugin-button';
+import { ItemButton, type Run } from './item-button';
 import { PluginIcon, PluginNotes } from './plugin-card';
 import {
 	fetchPluginInformation,
@@ -21,19 +21,22 @@ import type { Plugin } from './types';
  * What the drawer shows. The card of the plugin has some of it right away.
  *
  * @param props
- * @param props.slug   The slug of the plugin.
- * @param props.plugin The plugin, when its card is on the page.
- * @param props.isBusy Whether its action runs.
- * @param props.onRun  Runs its action.
+ * @param props.slug    The slug of the plugin.
+ * @param props.plugin  The plugin, when its card is on the page.
+ * @param props.section The section that shows first, such as `changelog`.
+ * @param props.isBusy  Whether its action runs.
+ * @param props.onRun   Runs its action.
  */
 function Details( {
 	slug,
 	plugin,
+	section,
 	isBusy,
 	onRun,
 }: {
 	slug: string;
 	plugin?: Plugin;
+	section?: string;
 	isBusy: boolean;
 	onRun: Run;
 } ) {
@@ -52,6 +55,8 @@ function Details( {
 
 	const name = plugin?.name ?? information?.title ?? '';
 	const sections = information?.sections ?? [];
+	const firstSection =
+		sections.find( ( { id } ) => id === section ) ?? sections[ 0 ];
 	return (
 		<>
 			<Drawer.Header>
@@ -140,8 +145,8 @@ function Details( {
 									)
 								) }
 							</dl>
-							{ sections.length > 0 && (
-								<Tabs.Root defaultValue={ sections[ 0 ].id }>
+							{ firstSection && (
+								<Tabs.Root defaultValue={ firstSection.id }>
 									<Tabs.List className="admin-app__plugin-tabs">
 										{ sections.map( ( { id, title } ) => (
 											<Tabs.Tab key={ id } value={ id }>
@@ -178,7 +183,7 @@ function Details( {
 				</Stack>
 			</Drawer.Content>
 			<Drawer.Footer>
-				<PluginButton
+				<ItemButton
 					action={
 						plugin ? plugin.action : ( information?.action ?? null )
 					}
@@ -196,6 +201,7 @@ function Details( {
  * @param props
  * @param props.slug    The slug of the plugin, or undefined when the drawer is closed.
  * @param props.plugin  The plugin, when its card is on the page.
+ * @param props.section The section that shows first, such as `changelog`.
  * @param props.isBusy  Whether its action runs.
  * @param props.onRun   Runs its action.
  * @param props.onClose Closes the drawer.
@@ -207,6 +213,7 @@ export function PluginDetails( {
 }: {
 	slug?: string;
 	plugin?: Plugin;
+	section?: string;
 	isBusy: boolean;
 	onRun: Run;
 	onClose: () => void;

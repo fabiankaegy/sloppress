@@ -39,8 +39,8 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `edit-form-template.php` | own app | The block editor for templates. `post.php` loads it |
 | `edit-link-form.php` | no screen | Part of `link.php` and `link-add.php` |
 | `edit-tag-form.php` | no screen | Part of `term.php` |
-| `edit-tags.php` | done | The terms of every taxonomy. A list that a plugin sorts by dragging stays classic, such as the product categories of WooCommerce |
-| `edit.php` | done | The lists of posts, of every post type with a screen. One that a plugin sorts by dragging stays classic |
+| `edit-tags.php` | done | The terms of every taxonomy, also when a plugin sorts them by dragging |
+| `edit.php` | done | The lists of posts, of every post type with a screen. One that a plugin sorts with SortableJS, or saves with a button, stays classic |
 | `erase-personal-data.php` | done |  |
 | `export-personal-data.php` | done |  |
 | `export.php` | done |  |
@@ -50,10 +50,10 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `index.php` | done | The dashboard. Widgets of plugins keep their markup |
 | `install-helper.php` | setup |  |
 | `install.php` | setup |  |
-| `link-add.php` | open |  |
-| `link-manager.php` | open |  |
+| `link-add.php` | done | Boxes of plugins keep their markup |
+| `link-manager.php` | done | Only there when a plugin turns the links on |
 | `link-parse-opml.php` | no screen | Part of an importer |
-| `link.php` | open |  |
+| `link.php` | done | Boxes of plugins keep their markup |
 | `load-scripts.php` | no screen | Answers requests |
 | `load-styles.php` | no screen | Answers requests |
 | `media-new.php` | done |  |
@@ -63,14 +63,14 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `menu.php` | no screen | Part of the screens |
 | `moderation.php` | no screen | Only redirects |
 | `ms-admin.php` | no screen | Only redirects |
-| `ms-delete-site.php` | open |  |
+| `ms-delete-site.php` | done | The link in the email opens the classic answer |
 | `ms-edit.php` | no screen | Only redirects |
 | `ms-options.php` | no screen | Only redirects |
 | `ms-sites.php` | no screen | Only redirects |
 | `ms-themes.php` | no screen | Only redirects |
 | `ms-upgrade-network.php` | no screen | Only redirects |
 | `ms-users.php` | no screen | Only redirects |
-| `my-sites.php` | open |  |
+| `my-sites.php` | done | What plugins add keeps its markup |
 | `nav-menus.php` | open | Opens `themes.php?page=navigation`. `admin_screen=classic` still shows it, for boxes of plugins that only work there |
 | `network.php` | done | Only shows with `WP_ALLOW_MULTISITE` |
 | `options-connectors.php` | own app |  |
@@ -83,7 +83,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `options-reading.php` | done |  |
 | `options-writing.php` | done |  |
 | `options.php` | done |  |
-| `plugin-editor.php` | markup |  |
+| `plugin-editor.php` | done |  |
 | `plugin-install.php` | done | A tab that a plugin prints on its own keeps its markup |
 | `plugins.php` | done |  |
 | `post-new.php` | no screen | Loads the block editor or the classic form |
@@ -92,18 +92,18 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `privacy-policy-guide.php` | done |  |
 | `privacy.php` | done, release text |  |
 | `profile.php` | done |  |
-| `revision.php` | open |  |
+| `revision.php` | done | The block editor has a view of its own |
 | `setup-config.php` | setup |  |
 | `site-editor.php` | own app | Its code does not run. The address leads to the screen that has the same part now |
 | `site-health-info.php` | no screen | Part of `site-health.php` |
 | `site-health.php` | done |  |
 | `term.php` | done |  |
-| `theme-editor.php` | markup |  |
-| `theme-install.php` | markup |  |
+| `theme-editor.php` | done |  |
+| `theme-install.php` | done | What a plugin prints on a tab of its own keeps its markup |
 | `themes.php` | done | Also has the background and the header, as `themes.php?page=` |
 | `tools.php` | done |  |
-| `update-core.php` | markup | An update of WordPress itself needs a page load. The fork has none |
-| `update.php` | markup | The answer when something is installed |
+| `update-core.php` | done | An update of WordPress itself needs a page load. The fork has none |
+| `update.php` | done | The answer when something is installed. The form for the credentials, and what a plugin installs on its own, keep their markup |
 | `upgrade-functions.php` | no screen | Part of the screens |
 | `upgrade.php` | setup |  |
 | `upload.php` | done |  |
@@ -121,7 +121,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `network/freedoms.php` | done, release text |  |
 | `network/index.php` | done |  |
 | `network/menu.php` | no screen | Part of the screens |
-| `network/plugin-editor.php` | markup |  |
+| `network/plugin-editor.php` | done |  |
 | `network/plugin-install.php` | done |  |
 | `network/plugins.php` | done |  |
 | `network/privacy.php` | done, release text |  |
@@ -134,11 +134,11 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `network/site-themes.php` | done |  |
 | `network/site-users.php` | done |  |
 | `network/sites.php` | done |  |
-| `network/theme-editor.php` | markup |  |
-| `network/theme-install.php` | markup |  |
+| `network/theme-editor.php` | done |  |
+| `network/theme-install.php` | done |  |
 | `network/themes.php` | done |  |
-| `network/update-core.php` | markup |  |
-| `network/update.php` | markup |  |
+| `network/update-core.php` | done |  |
+| `network/update.php` | done |  |
 | `network/upgrade.php` | done | Updates the databases of a few sites after another |
 | `network/user-edit.php` | done |  |
 | `network/user-new.php` | done |  |
