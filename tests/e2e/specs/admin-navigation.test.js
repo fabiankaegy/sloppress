@@ -109,6 +109,43 @@ test.describe( 'The navigation of the admin', () => {
 		await expect( section.locator( '[aria-current]' ) ).toHaveText( 'Orders 2' );
 	} );
 
+	test( 'has the row in its place from the first paint on', async ( { admin, page, muPlugin } ) => {
+		await page.addInitScript( () => {
+			window.shifts = [];
+			new PerformanceObserver( ( list ) =>
+				list.getEntries().forEach( ( entry ) =>
+					entry.sources.forEach( ( { node } ) => window.shifts.push( node?.id || node?.className ) )
+				)
+			).observe( { type: 'layout-shift', buffered: true } );
+		} );
+		const getShifts = async () => {
+			// What the script reads from the layout is known by then.
+			await page.evaluate( () => new Promise( ( resolve ) => setTimeout( resolve, 500 ) ) );
+			return page.evaluate( () => window.shifts );
+		};
+
+		// Not all of the pages fit.
+		await page.setViewportSize( { width: 1100, height: 700 } );
+		await admin.visitAdminPage( 'options-general.php', 'page=nav-integration-14' );
+		await expect( getSection( page ).getByRole( 'button', { name: 'More' } ) ).toBeVisible();
+		expect( await getShifts() ).toEqual( [] );
+
+		// The styles of a plugin hide all pages but one, so there is no row.
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'admin-hidden-pages',
+			`add_action( 'admin_head', static function () {
+				echo '<style>#menu-tools .wp-submenu li:nth-child(n+3) { display: none }</style>';
+			} );`
+		);
+		await admin.visitAdminPage( 'tools.php' );
+		await expect( getSection( page ) ).toBeHidden();
+		await admin.visitAdminPage( 'tools.php' );
+		await expect( getSection( page ) ).toBeHidden();
+		expect( await getShifts() ).toEqual( [] );
+	} );
+
 	test( 'leaves out the row when a plugin has its own', async ( { admin, page, muPlugin } ) => {
 		await addPagePlugin(
 			page,
