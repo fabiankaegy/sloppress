@@ -563,7 +563,7 @@ Large sites get less work for the database: the list of pages is flat above 5,00
 - **Authorize Application and All Settings** have components of their own, in `core-pages/`. The files still run all checks, and `admin-app-core-pages.php` reads the texts, the fields of plugins and the rules from what they print. The first one has the hooks of `auth-app.js`, and builds the same address for the application. All Settings only sends the options that are different, because the others can have changed since the screen opened. An option whose name PHP would change in a form can only be read there. The classic form empties it.
 - **The screens about WordPress** have their title, sentence and tabs in the header. Their text belongs to the release, so it stays as it is, and `core-pages.css` gives it the design.
 - **The plugin directory** has cards, a drawer with the details, and a dialog for a file. A card has what the classic card prints, with the links and notes of plugins. Only the numbers come from the answer of WordPress.org. The button installs, updates or activates in its place, with the requests of `wp.updates`. A plugin that is open is in the `plugin` argument of the URL. A tab that a plugin prints on its own keeps its markup.
-- **Anything else** keeps the markup of WordPress, with the design of the app. After a request, the new markup replaces the old one, and the scripts of the screen run again. The theme directory and the file editors work this way until they are made from the parts of the app.
+- **Anything else** keeps the markup of WordPress, with the design of the app. After a request, the new markup replaces the old one, and the scripts of the screen run again. The theme directory works this way until it is made from the parts of the app.
 
 **Plugins and themes:** Many plugins have scripts for their row in the list of plugins, for example to ask why someone deactivates them. So the classic list stays in the page, hidden, and the app clicks its controls. When no script stops the click, the app sends the request. `admin-app-extensions.php` reads what only these lists have, such as versions, links, updates and notes. The installed themes come from the same data as in the classic screen. Updating and deleting uses the requests of `wp.updates`, one item after another, and its dialog when the server needs credentials.
 
@@ -663,6 +663,24 @@ The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays th
 - `gutenberg/routes/admin-screen/maintenance/`: the screen. `installUpdate()` in `updates.ts` next to it sends the requests, and asks for the credentials.
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminAppUpdates.php`, `tests/e2e/specs/admin-app-updates.test.js` with the example plugin `tests/e2e/assets/admin-app-updates.php`, `gutenberg/routes/admin-screen/test/updates.jsdom.test.ts` and `gutenberg/routes/admin-screen/maintenance/test/`.
+
+### Editors for files
+
+**Intent:** The files of a plugin or a theme are next to the code of one of them, and saving never leaves the screen. Everything that keeps people from breaking their site stays: the warning before the first use, the checks for mistakes, and WordPress taking back a change that causes an error.
+
+**How it works:** `plugin-editor.php` and `theme-editor.php` run as always. `wp_admin_app_read_file_editor()` turns what they printed into data for `FileEditorScreen`.
+
+- **Code editor:** It is `wp.codeEditor`, with the settings of WordPress and plugins. A text area is there until its scripts run, and for people who turned off the colors of the syntax. The code has its own state, because a file can be large. `wp-theme-plugin-editor`, the script of the classic screens, does not load.
+- **Saving** uses the ajax action `edit-theme-plugin-file`. An error of PHP moves the cursor to its line, and the change stays in the editor. The button waits until something is different from what the server has. The keys to save work too.
+- **Files** are a tree with the keys that people know from others. Folders are closed at first, apart from those with the current file.
+- `#template` and `#newcontent` still have their IDs, because plugins look for them.
+
+**When syncing:** When `theme-plugin-editor.js` changes, look at `file-panel.tsx` and `save-file.ts`.
+
+- `src/wp-admin/includes/admin-app-file-editors.php`: the data.
+- `gutenberg/routes/admin-screen/maintenance/`: the screens, next to the one for updates.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminAppFileEditors.php`, `tests/e2e/specs/admin-app-file-editors.test.js` with the example plugin `tests/e2e/assets/admin-app-file-editors.php`, and `gutenberg/routes/admin-screen/maintenance/test/`.
 
 ### New screens are screens of the admin app
 

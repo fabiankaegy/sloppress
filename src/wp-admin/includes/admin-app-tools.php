@@ -34,6 +34,9 @@ function wp_admin_app_get_tool_scripts( $file ) {
 		case 'site-health.php':
 			// What plugins add to the other tabs can use what the script does.
 			return '' === $tab ? array( 'site-health' ) : array();
+		case 'plugin-editor.php':
+		case 'theme-editor.php':
+			return array( 'wp-theme-plugin-editor' );
 	}
 	return array();
 }
@@ -70,6 +73,8 @@ function wp_admin_app_read_tool( $file, $body ) {
 		'privacy-policy-guide.php' => wp_admin_app_read_policy_guide( $body ),
 		'options-privacy.php' => 'policyguide' === $tab ? wp_admin_app_read_policy_guide( $body ) : null,
 		'update-core.php' => wp_admin_app_read_updates_screen( $body ),
+		'plugin-editor.php' => wp_admin_app_read_file_editor( 'plugin', $body ),
+		'theme-editor.php' => wp_admin_app_read_file_editor( 'theme', $body ),
 		default => null,
 	};
 	return $tool ? $tool + array(

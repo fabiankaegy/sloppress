@@ -1,3 +1,4 @@
+import { FileEditorScreen } from '../maintenance/file-editor-screen';
 import { UpdatesScreen } from '../maintenance/updates-screen';
 import type { Screen } from '../types';
 import { ExportScreen } from './export-screen';
@@ -10,7 +11,7 @@ import { ToolsScreen } from './tools-screen';
 import type { Tool } from './types';
 
 /**
- * A screen of the Tools menu, the guide for the privacy policy, or the updates.
+ * A screen of the Tools menu, the guide for the privacy policy, the updates, or an editor for files.
  *
  * @param props
  * @param props.screen The data of the screen.
@@ -34,5 +35,7 @@ export function ToolScreen( { screen, tool }: { screen: Screen; tool: Tool } ) {
 			return <PolicyGuideScreen screen={ screen } tool={ tool } />;
 		case 'updates':
 			return <UpdatesScreen screen={ screen } tool={ tool } />;
+		case 'file-editor':
+			return <FileEditorScreen screen={ screen } tool={ tool } />;
 	}
 }

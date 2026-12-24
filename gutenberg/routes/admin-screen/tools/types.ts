@@ -1,3 +1,4 @@
+import type { FileEditor } from '../maintenance/file-editor-types';
 import type { Updates } from '../maintenance/types';
 import type { Screen } from '../types';
 
@@ -144,6 +145,7 @@ export type Tool = { sections: PluginSection[] } & (
 	| SiteInfo
 	| PolicyGuide
 	| Updates
+	| FileEditor
 );
 
 export interface ToolProps< Data > {

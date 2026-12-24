@@ -299,24 +299,40 @@ test.describe(
 				( button ) => button.click()
 			);
 			await expect( app.locator( '.CodeMirror' ) ).toBeVisible();
-			await app.getByRole( 'button', { name: 'Update File' } ).click();
-			await expect( app.locator( '.editor-notices' ) ).toContainText(
-				'File edited successfully.'
-			);
+			const update = app.getByRole( 'button', { name: 'Update File' } );
+			await app.locator( '.CodeMirror-line' ).first().click();
+			await page.keyboard.type( ' ' );
+			await update.click();
+			await expect(
+				page
+					.getByTestId( 'snackbar' )
+					.filter( { hasText: 'File edited successfully.' } )
+			).toBeVisible();
+			await expect( update ).toBeDisabled();
+			// The file belongs to the site, so it gets its content back.
+			await app.locator( '.CodeMirror-line' ).first().click();
+			await page.keyboard.press( 'ControlOrMeta+z' );
+			await expect( update ).toBeEnabled();
+			const saved = page.waitForResponse( '**/admin-ajax.php' );
+			await update.click();
+			await saved;
+			await expect( update ).toBeDisabled();
 			await expectSamePage();
 		} );
 
-		test( 'removes the warning of the editor with its screen', async ( {
+		test( 'removes what a script moved out of a screen, with the screen', async ( {
 			admin,
 			page,
 		} ) => {
-			await admin.visitAdminPage( 'plugin-editor.php' );
+			await admin.visitAdminPage( 'about.php' );
 			const name = `moved-${ randomUUID() }`;
-			// Like the script of the warning, which moves it out of the content.
+			// Like the scripts of many dialogs, which move them out of the content.
 			await page.evaluate( ( id ) => {
-				const form = document.querySelector( '#wp-admin-app #template' );
-				form.dataset.e2e = id;
-				document.body.append( form );
+				const section = document.querySelector(
+					'#wp-admin-app .about__section'
+				);
+				section.dataset.e2e = id;
+				document.body.append( section );
 			}, name );
 			await expect( page.locator( `[data-e2e="${ name }"]` ) ).toHaveCount(
 				1
