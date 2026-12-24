@@ -27,7 +27,15 @@ export default function Posts( { count } ) {
 npm run build:react-app -- src/app.jsx --out build/posts --name my-plugin/posts
 ```
 
-Import CSS files in any component to add them to the stylesheet of the app. Its handle is `react-my-plugin-posts`.
+Import CSS files in any component to add them to the stylesheet of the app. Its handle is `react-my-plugin-posts`. The classes of a CSS module only apply to the components that import it:
+
+```jsx
+import styles from './card.module.css';
+
+const Card = ( { children } ) => <section className={ styles.card }>{ children }</section>;
+```
+
+Components of `@wordpress/ui`, `@wordpress/components` and other packages bring their styles with them. They are in the page before the first paint, and only in pages that use the app.
 
 ## Render blocks
 
@@ -254,7 +262,6 @@ The data comes from the ICU library of PHP. Browsers have their own version of i
 - Code cannot become code while it runs, so there is no `eval()` or `new Function()`. `with`, sloppy mode, `Atomics`, `SharedArrayBuffer`, `ShadowRealm` and `Temporal` are also missing.
 - PHP is slower than Node.js at this: 11,000 components take about 50 ms instead of 4 ms.
 - Without JavaScript, repeated fields of a form need `[]` at the end of their name, as always in PHP.
-- CSS modules are not supported.
 
 ## How it works
 

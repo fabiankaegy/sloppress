@@ -29,22 +29,11 @@
 	border-bottom: 1px solid color-mix(in srgb, currentcolor 15%, transparent);
 }
 
-.wp-block-react-demo-archive time,
-.wp-block-react-demo-archive li p {
+.wp-block-react-demo-archive time {
 	grid-column: 1 / -1;
 	margin: 0;
 	color: color-mix(in srgb, currentcolor 70%, transparent);
 	font-size: 0.875em;
-}
-
-.wp-block-react-demo-archive li button {
-	padding: 0 0.25rem;
-	border: 0;
-	background: none;
-	color: inherit;
-	font: inherit;
-	font-size: 0.875em;
-	cursor: pointer;
 }
 
 .wp-block-react-demo-archive nav {

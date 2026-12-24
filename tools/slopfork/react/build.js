@@ -22,7 +22,8 @@ const { hoistActions } = require( './actions' );
 const { Compiler } = require( './compiler' );
 
 const rootDir = path.resolve( __dirname, '../../..' );
-const rolldownDir = path.join( rootDir, 'gutenberg/packages/wp-build/node_modules/rolldown/dist' );
+const buildModules = path.join( rootDir, 'gutenberg/packages/wp-build/node_modules' );
+const rolldownDir = path.join( buildModules, 'rolldown/dist' );
 
 const DIRECTIVE = /^\s*(?:(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/|(['"])use strict\1;?)\s*)*(['"])use (client|server)\2/;
 const SOURCE = /\.[cm]?[jt]sx?$/;
@@ -65,6 +66,23 @@ function exportNames( utils, file ) {
 			}
 			return exportName.kind === 'Default' ? 'default' : exportName.name;
 		} );
+}
+
+/** Reads a CSS file. The classes of a CSS module get names that no other file has. */
+async function compileStyle( file, app, base ) {
+	const css = fs.readFileSync( file, 'utf8' );
+	if ( ! file.endsWith( '.module.css' ) ) {
+		return { css };
+	}
+	const [ postcss, modules ] = [ 'postcss', 'postcss-modules' ].map( ( name ) => require( path.join( buildModules, name ) ) );
+	let names;
+	const result = await postcss( [
+		modules( {
+			generateScopedName: ( name, source ) => `${ name }-${ hash( app, path.relative( base, source ) ) }`,
+			getJSON: ( _, json ) => ( names = json ),
+		} ),
+	] ).process( css, { from: file, map: false } );
+	return { css: result.css, names };
 }
 
 /** Finds the components of the blocks in a directory, and those around blocks. */
@@ -125,6 +143,7 @@ async function build( { entry, out, name, minify = true } ) {
 	const clients = new Map(); // By file: the id, the prefix of its exports in `client.php` and their names.
 	const actions = new Map(); // By file: the id and the names of the exports.
 	const styles = new Map();
+	const packageStyles = new Set();
 	const texts = {};
 	const scripts = new Set( [ 'react', 'react-dom', 'react-jsx-runtime' ] );
 
@@ -144,15 +163,14 @@ async function build( { entry, out, name, minify = true } ) {
 			},
 		},
 		load: {
-			handler( id ) {
+			async handler( id ) {
 				const isOriginal = id.endsWith( '?original' );
 				const file = isOriginal ? id.slice( 0, -9 ) : id;
 				if ( file.endsWith( '.css' ) ) {
-					if ( file.endsWith( '.module.css' ) ) {
-						throw new Error( `CSS modules are not supported: ${ file }` );
-					}
-					styles.set( file, fs.readFileSync( file, 'utf8' ) );
-					return { code: '', moduleType: 'js' };
+					styles.set( file, '' ); // Keeps the order of the imports.
+					const { css, names } = await compileStyle( file, name, base );
+					styles.set( file, css );
+					return { code: names ? `export default ${ js( names ) };` : '', moduleType: 'js', moduleSideEffects: false };
 				}
 				if ( file.startsWith( '\0' ) || ! SOURCE.test( file ) ) {
 					return null;
@@ -196,6 +214,9 @@ async function build( { entry, out, name, minify = true } ) {
 		async resolveId( source, importer ) {
 			if ( ! source.startsWith( '@wordpress/' ) || isPhpModule( source ) ) {
 				return null;
+			}
+			if ( fs.existsSync( path.join( rootDir, 'gutenberg/packages', source.slice( 11 ), 'src/style.scss' ) ) ) {
+				packageStyles.add( `wp-${ source.slice( 11 ) }` );
 			}
 			return ( await this.resolve( source, importer, { skipSelf: true } ) ) ?? this.resolve( path.join( rootDir, 'gutenberg/packages', source.slice( 11 ) ), importer, { skipSelf: true } );
 		},
@@ -277,7 +298,7 @@ async function build( { entry, out, name, minify = true } ) {
 	const write = ( file, content ) => fs.writeFileSync( path.join( out, file ), content );
 	write( 'server.php', compile( hoistActions( server.code, name ), 'server' ) );
 	const exportsOf = ( type ) => ( blocks ?? [] ).filter( ( block ) => block.type === type ).map( ( block ) => [ block.name, block.exported ] );
-	const manifest = { name, blocks: Object.fromEntries( exportsOf( 'component' ) ), filters: exportsOf( 'filter' ), refresh: refreshes, clients: {}, actions: [ name, ...[ ...actions.values() ].map( ( { id } ) => id ) ], scripts: [ ...scripts ].sort(), style: null, texts: Object.fromEntries( Object.entries( texts ).sort().map( ( [ domain, items ] ) => [ domain, Object.keys( items ).sort().map( ( key ) => items[ key ] ) ] ) ) };
+	const manifest = { name, blocks: Object.fromEntries( exportsOf( 'component' ) ), filters: exportsOf( 'filter' ), refresh: refreshes, clients: {}, actions: [ name, ...[ ...actions.values() ].map( ( { id } ) => id ) ], scripts: [ ...scripts ].sort(), styles: [ ...packageStyles ].sort(), style: null, texts: Object.fromEntries( Object.entries( texts ).sort().map( ( [ domain, items ] ) => [ domain, Object.keys( items ).sort().map( ( key ) => items[ key ] ) ] ) ) };
 	if ( clients.size ) {
 		write( 'client.php', compile( client.code, 'client' ) );
 		for ( const file of browser ) {
