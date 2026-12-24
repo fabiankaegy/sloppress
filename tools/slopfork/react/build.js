@@ -26,6 +26,7 @@ const { gzipSync } = require( 'zlib' );
 const { hoistActions } = require( './actions' );
 const { checkBlock, createTypes, findBlocks } = require( './blocks' );
 const { Compiler, compileFiles } = require( './compiler' );
+const { createPureFinder } = require( './lazy' );
 const { serverVersions } = require( './server-versions' );
 
 const rootDir = path.resolve( __dirname, '../../..' );
@@ -452,6 +453,7 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 
 	// Server functions can return elements, so that they can add client components, and the other way around.
 	let server, client, browser;
+	const pureFinder = createPureFinder();
 	for ( let known = -1; known !== clients.size + actions.size + hasPrimitives;  ) {
 		known = clients.size + actions.size + hasPrimitives;
 		const imports = [ ...actions.keys() ].map( ( file ) => `import ${ js( file ) };\n` ).join( '' );
@@ -469,7 +471,7 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 		const input = Object.fromEntries( [ ...clients ].map( ( [ file, { prefix } ] ) => [ prefix + path.basename( file ).replace( SOURCE, '' ), file ] ) );
 		const bundleClients = ( side, plugins, output ) => bundle( side, { input, preserveEntrySignatures: 'strict', plugins: [ ...plugins, wordpressPackages, boundaries( side ) ] }, { chunkFileNames: 'chunk-[hash].js', ...output } );
 		[ client, browser ] = await Promise.all( [
-			bundleClients( 'client', [ externalModules( isPhpModule ), serverVersions ], { entryFileNames: '[name].js' } ),
+			bundleClients( 'client', [ externalModules( isPhpModule ), serverVersions, pureFinder.plugin ], { entryFileNames: '[name].js' } ),
 			bundleClients( 'browser', [ onlyOnServer, iconModules, externalModules( scriptOf ), globalVariables( utils ) ], { minify, entryFileNames: '[name]-[hash].js' } ),
 		] );
 	}
@@ -505,7 +507,7 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 	const manifest = { format: 2, name, blocks: Object.fromEntries( exportsOf( 'component' ) ), filters: exportsOf( 'filter' ), refresh: refreshes, clients: {}, actions: [ name, ...[ ...actions.values() ].map( ( { id } ) => id ) ], styles: stylesOf( modulesOf( [ server ] ).filter( ( file ) => ! clients.has( file ) ) ), style: null, texts: [], editor, types: [], ...( watch && { watch } ) };
 	const allTexts = new Map();
 	if ( clients.size ) {
-		compileFiles( client, `${ name }/client` ).forEach( ( { file, code } ) => write( `client/${ file }`, code ) );
+		compileFiles( client.map( ( file ) => ( { ...file, pure: pureFinder.find( file ) } ) ), `${ name }/client` ).forEach( ( { file, code } ) => write( `client/${ file }`, code ) );
 		browser.forEach( ( file ) => write( `assets/${ file.fileName }`, file.code ?? file.source ) );
 	}
 	for ( const [ file, { id, prefix } ] of clients ) {

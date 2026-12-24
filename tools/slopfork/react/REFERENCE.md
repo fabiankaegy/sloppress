@@ -492,6 +492,7 @@ The data comes from the ICU library of PHP. Browsers have their own version of i
 | `server-versions/` | Faster versions of menus and tooltips for the HTML, where they are always closed. |
 | `primitives/` | `@wordpress/block-primitives`: `site.jsx` and `editor.jsx`, which also registers the blocks in the editor. `php.jsx` asks PHP for components. |
 | `compiler.js`, `scope.js` | Compile JavaScript to PHP, one class for each file. |
+| `lazy.js` | Finds what compiled code only creates when something reads it. |
 | `actions.js` | Moves functions with `'use server'` out of components. |
 | `runtime.js`, `island.js`, `boundary.js` | Continue in the browser, between two comments in the page. `build-runtime.js` builds them as `wp-react-server`. |
 | `events.js` | Keeps what people do before that. PHP puts it into the page together with the first component. |
