@@ -101,6 +101,10 @@
 			max-width: calc(100% - #{$grid-unit-40});
 		}
 
+		.editor-document-bar__title:has(&) .editor-document-bar__post-title {
+			flex: 0 1 auto;
+		}
+
 		> * {
 			max-width: 100%;
 			overflow: hidden;
