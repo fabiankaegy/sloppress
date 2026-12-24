@@ -105,7 +105,7 @@ function getLooseElements( source: Document ): Element[] {
 	return LOOSE_PARENTS.flatMap( ( parent ) =>
 		Array.from(
 			source.querySelectorAll(
-				`${ parent } > [id]:not(#wpwrap, #adminmenumain, #wpcontent, #wpfooter, script, style, link)`
+				`${ parent } > [id]:not(#wpwrap, #adminmenumain, #wp-admin-section, #wpcontent, #wpfooter, script, style, link)`
 			)
 		)
 	);
@@ -301,6 +301,8 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 			.getElementById( PALETTE_ID )
 			?.replaceWith( copyScript( screen.palette ) );
 	}
+	// The row above the screen changes together with it. See `admin-navigation.js`.
+	document.dispatchEvent( new Event( 'wp-admin-screen-shown' ) );
 	placeMeta( screen );
 	placeSurroundings( screen, previous );
 	( window as any ).wp?.svgPainter?.paint?.();

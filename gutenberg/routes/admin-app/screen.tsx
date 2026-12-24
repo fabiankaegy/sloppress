@@ -71,7 +71,7 @@ export interface HeaderAction {
 	variant?: 'primary' | 'secondary';
 	/** Whether it adds something. */
 	hasPlus?: boolean;
-	/** Another icon than the plus. */
+	/** Another icon. */
 	icon?: ReactElement;
 	/** For a button that turns something on and off. It only shows its icon. */
 	isPressed?: boolean;

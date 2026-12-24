@@ -154,7 +154,10 @@ export function getScreen( path: string, settings: Settings ): string {
  */
 const getMenuLinks = ( menu: Element, screen: string, settings: Settings ) =>
 	Array.from(
-		menu.querySelectorAll< HTMLAnchorElement >( 'a[href]' )
+		menu.querySelectorAll< HTMLAnchorElement >(
+			// A page that the user pinned is in its section, too.
+			'li:not(.menu-pinned) > a[href]'
+		)
 	).filter(
 		( link ) =>
 			link.pathname.startsWith( `${ settings.basePath }/` ) &&

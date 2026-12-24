@@ -1095,6 +1095,29 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Tests:** `tests/phpunit/tests/uses.php`, `tests/phpunit/tests/admin/wpAdminApp.php`, `tests/e2e/specs/used-by.test.js`, and the `test/` folders next to the JavaScript.
 
+### Navigation of the admin
+
+**Intent:** People find a page in a menu that never moves, also with twenty plugins. The menu has the sections, and a row above the screen has the pages of the current one. Before, these pages opened inside the menu and pushed everything below them away. The order of the items was only what each plugin had chosen.
+
+**How it works:** Only the output changes. `$menu`, `$submenu` and all functions and hooks for them stay the same.
+
+- **Groups:** The dashboard, the content, the site (appearance to settings), and what plugins add. They are only set apart by space. The order in a group is the one of the plugins and of `menu_order`. Plugins are last, so that a new one moves nothing. A public post type is content, except when it is in the section of its plugin, as in a shop. The filter `admin_menu_item_group` changes the group of an item.
+- **The row** comes from the menu, in the browser, before the first paint. It follows the menu when the app or a plugin marks another page there. A click in it is a click on the link in the menu, because plugins listen to these. It leaves out pages to add something, because the header has a button for that, and does not show for one page. What does not fit is under "More". A plugin that prints the same links above its screen, such as ACF, has no row. The block editor has none either.
+- **The pages of other sections** open next to the menu. The pointer can go to them across other items. They are not in the order of the Tab key: the arrow keys open them, and Escape closes them. On touch screens, a tap opens the section.
+- **Pinned pages** are below the dashboard. The star in the row pins the current page. They are in the user option `admin_menu_pins`, as addresses. Nothing sorts itself by use, because people remember places.
+- **Search** is the command palette. The button in the menu only opens it, and the one in the toolbar only shows on phones.
+- **The menu scrolls on its own,** and only when it is too long. That is why the pages next to it are `position: fixed`.
+- **The classic menu** is a choice in the profile. The filter `admin_navigation` decides it for a site. Without the app, the menu is the classic one too, so the tests of upstream do not change.
+- **Phones** keep the drawer of WordPress, with the pages below their section.
+
+`--wp-admin-section-height` is the height of the row, or not set without one. Everything that is as high as the window subtracts it.
+
+**When syncing:** `common.js` does not open submenus when the body has the class `has-admin-navigation`. When upstream changes how it does that, look whether `admin-navigation.js` needs it. When `_wp_menu_output()` builds an address in another way, change `wp_get_admin_submenu_url()`.
+
+**Files:** `src/wp-admin/includes/admin-navigation.php`, `src/js/_enqueues/admin/admin-navigation.js` and `src/wp-admin/css/admin-navigation.css`. Small changes are in `menu-header.php`, `admin-header.php`, `gutenberg/routes/admin-app/` (`admin-menu.ts`, `screen-document.ts`, `style.css`), and `gutenberg/packages/boot/src/components/root/_layout.module.scss`.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminNavigation.php`, `tests/e2e/specs/admin-navigation.test.js` with the example plugin `tests/e2e/assets/admin-navigation.php`, and `gutenberg/routes/admin-app/test/admin-menu.jsdom.test.ts`.
+
 ### DataViews and DataForm only render what changed
 
 **Intent:** Selecting, hovering, searching and typing in a large list or form stay fast. Each change is also an open Gutenberg pull request, and is its own commit here. When upstream merges one, take upstream's version.

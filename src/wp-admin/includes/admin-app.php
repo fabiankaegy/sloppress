@@ -365,7 +365,8 @@ function wp_admin_app_print_layout_script() {
 		const sizes = new ResizeObserver( update );
 		const observe = () => {
 			sizes.disconnect();
-			for ( const element of [ menu, ...parents.flatMap( ( { children } ) => [ ...children ] ) ] ) {
+			// The row with the pages of a section is above the app, too.
+			for ( const element of [ menu, document.getElementById( 'wp-admin-section' ), ...parents.flatMap( ( { children } ) => [ ...children ] ) ] ) {
 				if ( element && ! element.matches( '#wpadminbar, #wpbody, #wp-admin-app, script' ) ) {
 					sizes.observe( element );
 				}
@@ -417,7 +418,7 @@ function wp_admin_app_print_page_data() {
 	$script = <<<'JS'
 	( ( page ) => {
 		page.looseElements = Array.from(
-			document.querySelectorAll( ':is(body, #wpwrap) > [id]:not(#wpwrap, #adminmenumain, #wpcontent, #wpfooter, script, style, link)' ),
+			document.querySelectorAll( ':is(body, #wpwrap) > [id]:not(#wpwrap, #adminmenumain, #wp-admin-section, #wpcontent, #wpfooter, script, style, link)' ),
 			( element ) => {
 				const parent = element.parentElement.cloneNode();
 				parent.append( element.cloneNode( true ) );
