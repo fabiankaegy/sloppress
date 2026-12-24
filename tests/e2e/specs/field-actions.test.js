@@ -55,6 +55,9 @@ test.describe( 'Field actions', () => {
 
 		await page.keyboard.press( 'Enter' );
 		await expect( title ).toHaveText( 'The harbour wakes up long' );
+		await expect( page.locator( '#a11y-speak-polite' ) ).toHaveText(
+			'Title updated.'
+		);
 		await expect( action ).toBeFocused();
 		await page.keyboard.press( 'Escape' );
 		await expect( title ).toBeFocused();

@@ -1,3 +1,4 @@
+import { speak } from '@wordpress/a11y';
 import { useEffect, useRef, useState } from '@wordpress/element';
 import {
 	NavigableToolbar,
@@ -48,6 +49,7 @@ function useTitleActions() {
 			const title = await callback( { item } );
 			if ( title !== undefined ) {
 				editPost( { title } );
+				speak( __( 'Title updated.' ) );
 			}
 		} catch ( error ) {
 			createErrorNotice(

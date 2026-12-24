@@ -1,6 +1,7 @@
+import { speak } from '@wordpress/a11y';
 import { Button as WCButton } from '@wordpress/components';
 import { useState } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import { Stack } from '@wordpress/ui';
 import type { FieldAction, NormalizedField } from '../../types';
 
@@ -38,6 +39,13 @@ export default function DataFormFieldActions< Item >( {
 			const value = await callback( { item: data } );
 			if ( value !== undefined ) {
 				onChange( field.setValue( { item: data, value } ) );
+				speak(
+					sprintf(
+						/* translators: %s: The name of a field, e.g. "Slug". */
+						__( '%s updated.' ),
+						field.label
+					)
+				);
 			}
 		} catch ( reason ) {
 			setError(
