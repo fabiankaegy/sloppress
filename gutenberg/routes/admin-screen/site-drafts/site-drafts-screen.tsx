@@ -11,7 +11,7 @@ import {
 } from '@wordpress/components';
 import { useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
-import { border, check, moreVertical } from '@wordpress/icons';
+import { check, moreVertical } from '@wordpress/icons';
 import {
 	AdminPanel,
 	AdminScreen,
@@ -324,13 +324,13 @@ export function SiteDraftsScreen( {
 								{ ! conflict && item.before && (
 									<WCButton
 										size="compact"
-										icon={ border }
 										isPressed={ hasMarks }
-										label={ __( 'Mark the changes' ) }
 										onClick={ () =>
 											setHasMarks( ! hasMarks )
 										}
-									/>
+									>
+										{ __( 'Changes' ) }
+									</WCButton>
 								) }
 								{ ! conflict && item.before && (
 									<ToggleGroupControl
