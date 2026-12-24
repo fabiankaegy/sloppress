@@ -400,6 +400,98 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_get_media_items
+	 */
+	public function test_files_have_their_name_type_and_image() {
+		$file  = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/uploads/small-audio.mp3' );
+		$image = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		$query = $GLOBALS['wp_query'];
+		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- The list table uses it.
+		$GLOBALS['wp_query'] = new WP_Query(
+			array(
+				'post_type'   => 'attachment',
+				'post_status' => 'inherit',
+				'post__in'    => array( $file, $image ),
+			)
+		);
+		$items               = wp_admin_app_get_items( 'upload.php' );
+		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$GLOBALS['wp_query'] = $query;
+
+		$this->assertSame( 'audio', $items[ $file ]['type'] );
+		$this->assertSame( 'mp3', $items[ $file ]['format'] );
+		$this->assertSame( '', $items[ $file ]['image'] );
+		$this->assertSame( wp_get_attachment_url( $file ), $items[ $file ]['url'] );
+		$this->assertSame( 'image', $items[ $image ]['type'] );
+		$this->assertSame( wp_get_attachment_image_url( $image, 'medium' ), $items[ $image ]['image'] );
+		$this->assertNotSame( '', $items[ $image ]['size'] );
+
+		wp_delete_attachment( $file, true );
+		wp_delete_attachment( $image, true );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_filter_attachment_link
+	 */
+	public function test_links_to_files_have_the_post_type() {
+		$file = self::factory()->attachment->create_object( 'a.jpg' );
+		$post = self::factory()->post->create();
+
+		$this->assertStringEndsWith( '&amp;post_type=attachment', get_edit_post_link( $file ) );
+		$this->assertStringEndsWith( '&post_type=attachment', get_edit_post_link( $file, 'raw' ) );
+		$this->assertStringNotContainsString( 'post_type', get_edit_post_link( $post ) );
+
+		set_current_screen( 'front' );
+		$this->assertStringNotContainsString( 'post_type', get_edit_post_link( $file ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_show_screen
+	 *
+	 * @dataProvider data_post_types
+	 *
+	 * @param string $post_type   The type of the post.
+	 * @param bool   $is_expected Whether the app has a screen for it.
+	 */
+	public function test_only_files_have_a_screen_for_one_post( $post_type, $is_expected ) {
+		// Showing the screen adds these.
+		remove_all_actions( 'all_admin_notices' );
+		$GLOBALS['pagenow'] = 'post.php';
+		$_GET['action']     = 'edit';
+		set_current_screen( $post_type );
+		unset( $_GET['action'], $GLOBALS['pagenow'] );
+
+		$this->assertSame( $is_expected, (bool) has_action( 'all_admin_notices', 'wp_admin_app_print_screen' ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_post_types() {
+		return array(
+			'a file' => array( 'attachment', true ),
+			'a post' => array( 'post', false ),
+		);
+	}
+
+	/**
+	 * @covers ::wp_admin_app_prepare_media_library
+	 */
+	public function test_the_media_library_prints_a_list_for_users_of_the_grid() {
+		update_user_option( get_current_user_id(), 'media_library_mode', 'grid' );
+		$_GET['mode'] = 'grid';
+		wp_admin_app_prepare_media_library();
+
+		$this->assertArrayNotHasKey( 'mode', $_GET );
+		$this->assertSame( 'list', get_user_option( 'media_library_mode' ) );
+		$this->assertSame( 48, get_user_option( 'upload_per_page' ) );
+		update_user_option( get_current_user_id(), 'upload_per_page', 7 );
+		$this->assertEquals( 7, get_user_option( 'upload_per_page' ) );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_get_items
 	 */
 	public function test_other_screens_have_no_items() {

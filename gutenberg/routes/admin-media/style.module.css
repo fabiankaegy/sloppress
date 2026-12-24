@@ -1,0 +1,135 @@
+/* The small image of a file. */
+.thumbnail {
+	display: block;
+	position: relative;
+	width: 100%;
+	height: 100%;
+	container-type: inline-size;
+}
+
+.thumbnail img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.format {
+	position: absolute;
+	inset-block-end: var(--wpds-dimension-gap-xs);
+	inset-inline-start: var(--wpds-dimension-gap-xs);
+	padding: 0 var(--wpds-dimension-padding-xs);
+	border-radius: var(--wpds-border-radius-sm);
+	background: var(--wpds-color-background-surface-neutral-strong);
+	font-size: var(--wpds-typography-font-size-xs);
+	text-transform: uppercase;
+}
+
+.file {
+	display: flex;
+	flex-direction: column;
+	gap: var(--wpds-dimension-gap-xs);
+	align-items: center;
+	justify-content: center;
+	height: 100%;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	background: var(--wpds-color-background-surface-neutral);
+}
+
+.filename {
+	box-sizing: border-box;
+	max-width: 100%;
+	padding: 0 var(--wpds-dimension-padding-md);
+	overflow: hidden;
+	font-size: var(--wpds-typography-font-size-sm);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A row of the table has no room for more than the icon. */
+@container (max-width: 80px) {
+
+	.filename,
+	.format {
+		display: none;
+	}
+}
+
+.post-results {
+	height: 320px;
+	overflow-y: auto;
+}
+
+/* The panel looks like the sheet of the screen. */
+.side-panel {
+	display: flex;
+	flex: 0 0 360px;
+	flex-direction: column;
+	overflow: hidden;
+	border-radius: var(--wpds-border-radius-xl);
+	background: var(--wpds-color-background-surface-neutral-strong);
+	color: var(--wpds-color-foreground-content-neutral);
+}
+
+.side-panel:focus {
+	outline: none;
+}
+
+.side-panel-header {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: center;
+	justify-content: space-between;
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-xl);
+	border-block-end: var(--wpds-border-width-xs) solid var(--wpds-color-stroke-surface-neutral-weak);
+}
+
+.side-panel-title {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.side-panel-content {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--wpds-dimension-gap-xl);
+	padding: var(--wpds-dimension-padding-xl);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+@media (max-width: 960px) {
+
+	.side-panel {
+		position: fixed;
+		z-index: 4;
+		inset: var(--wp-admin--admin-bar--height, 0) 0 0;
+		border-radius: 0;
+	}
+}
+
+.preview {
+	margin: calc(-1 * var(--wpds-dimension-padding-xl)) calc(-1 * var(--wpds-dimension-padding-xl)) 0;
+	background: var(--wpds-color-background-surface-neutral-weak);
+	text-align: center;
+}
+
+.preview :is(img, video) {
+	display: block;
+	max-width: 100%;
+	max-height: 320px;
+	margin: 0 auto;
+}
+
+.preview audio {
+	display: block;
+	width: 100%;
+	padding: var(--wpds-dimension-padding-lg);
+}
+
+/* What the media editor shows itself. */
+.known {
+	display: none !important;
+}
