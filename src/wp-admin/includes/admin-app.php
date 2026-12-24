@@ -363,6 +363,7 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 	$table       = wp_admin_app_get_posts_list_table();
 	$is_large    = array_sum( (array) wp_count_posts( $post_type ) ) > 100000;
 	$config      = wp_get_entity_view_config( 'postType', $post_type );
+	$has_form    = wp_admin_app_list_has_form( $post_type );
 	$preferences = get_user_meta( get_current_user_id(), $GLOBALS['wpdb']->get_blog_prefix() . 'persisted_preferences', true );
 	$removed     = $table->get_removed_views();
 
@@ -446,12 +447,14 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 		'labels'         => array(
 			'views'    => $type->labels->filter_items_list,
 			'notFound' => $type->labels->not_found,
-			'search'   => $type->labels->search_items,
+			'search'   => wp_admin_app_get_search_label( $type ),
+			'edit'     => $type->labels->edit_item,
 		),
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads.
-		'search'         => (object) array_filter( wp_unslash( array_intersect_key( $_GET, array_flip( array( 'post_type', 'post_status', 'author', 's', 'paged', 'view', 'post' ) ) ) ), 'is_string' ),
+		'search'         => (object) array_filter( wp_unslash( array_intersect_key( $_GET, array_flip( array( 'post_type', 'post_status', 'author', 's', 'paged', 'view', 'post', 'edit' ) ) ) ), 'is_string' ),
 		'defaultView'    => $config['default_view'],
-		'defaultLayouts' => $config['default_layouts'],
+		'defaultLayouts' => ( $has_form ? array( 'list' => wp_admin_app_get_list_layout( $post_type, $config ) ) : array() ) + $config['default_layouts'],
+		'hasForm'        => $has_form,
 		'viewList'       => array_values(
 			array_filter(
 				wp_admin_app_count_view_list( $post_type, $config['view_list'] ),
@@ -472,6 +475,48 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 		'pluginActions'  => wp_admin_app_get_plugin_actions( $post_type, $modules['actions'] ),
 		'bulkActions'    => $table->get_extra_bulk_actions(),
 		'bulkUrl'        => add_query_arg( '_wpnonce', wp_create_nonce( 'bulk-posts' ), wp_admin_app_post_list_url( $post_type ) ),
+	);
+}
+
+/**
+ * Returns the label of the search of a list.
+ *
+ * WordPress has "Search Posts" for a post type without its own label.
+ *
+ * @param WP_Post_Type $type The post type.
+ * @return string The label.
+ */
+function wp_admin_app_get_search_label( $type ) {
+	$label = $type->labels->search_items;
+	if ( 'post' === $type->name || get_post_type_object( 'post' )->labels->search_items !== $label ) {
+		return $label;
+	}
+	/* translators: %s: Name of a post type, such as "Books". */
+	return sprintf( __( 'Search %s' ), $type->labels->name );
+}
+
+/**
+ * Returns the default view for the list next to the form of a post: its image, and the two fields that say the most.
+ *
+ * @param string $post_type The post type.
+ * @param array  $config    The view configuration. A plugin can have other fields in `default_layouts`.
+ * @return array The parts of the view that are different from the default view.
+ */
+function wp_admin_app_get_list_layout( $post_type, $config ) {
+	$fields = array();
+	foreach ( wp_get_registered_entity_fields( 'postType', $post_type ) as $field ) {
+		$control = $field['Edit']['control'] ?? $field['Edit'] ?? null;
+		// A number says little without its label, and a long text is too long.
+		if ( str_starts_with( $field['id'], 'meta.' ) && in_array( $field['type'] ?? '', array( 'text', 'date', 'datetime' ), true ) && in_array( $control, array( null, 'date', 'datetime', 'select', 'radio', 'toggleGroup' ), true ) ) {
+			$fields[] = $field['id'];
+		}
+	}
+	// Those that the table shows come first.
+	$fields = array_merge( array_intersect( $config['default_view']['fields'] ?? array(), $fields ), $fields );
+
+	return ( $config['default_layouts']['list'] ?? array() ) + array(
+		'fields'    => array_slice( array_values( array_unique( $fields ) ), 0, 2 ),
+		'showMedia' => post_type_supports( $post_type, 'thumbnail' ),
 	);
 }
 
@@ -811,7 +856,8 @@ function wp_admin_app_get_post_rows( $posts, $table, $view, $levels ) {
 	if ( $modules['actions'] || array_intersect_key( $modules['fields'], array_flip( $shown ) ) ) {
 		$records = wp_admin_app_get_post_records( $posts, $table->screen->post_type );
 	}
-	$rows = array();
+	$texts = wp_admin_app_get_meta_texts( $ids, $table->screen->post_type, $shown );
+	$rows  = array();
 	foreach ( $posts as $post ) {
 		$status  = get_post_status_object( $post->post_status );
 		$author  = get_userdata( $post->post_author );
@@ -844,7 +890,7 @@ function wp_admin_app_get_post_rows( $posts, $table, $view, $levels ) {
 				'template'       => array_search( get_page_template_slug( $post ), get_page_templates( $post ), true ),
 				'comment_status' => $post->comment_status,
 				'excerpt'        => $post->post_excerpt,
-				default          => null,
+				default          => $texts[ $field ][ $post->ID ] ?? null,
 			};
 		}
 		if ( $has_image && has_post_thumbnail( $post ) ) {
@@ -860,6 +906,61 @@ function wp_admin_app_get_post_rows( $posts, $table, $view, $levels ) {
 		$rows[] = $row;
 	}
 	return $rows;
+}
+
+/**
+ * Returns the meta of posts as text, for the cells of its fields.
+ *
+ * @param int[]    $ids       The IDs of the posts.
+ * @param string   $post_type The post type.
+ * @param string[] $shown     The IDs of the fields that the view shows.
+ * @return array[] The texts by the ID of the field and the ID of the post.
+ */
+function wp_admin_app_get_meta_texts( $ids, $post_type, $shown ) {
+	$keys = array();
+	foreach ( get_registered_meta_keys( 'post', $post_type ) + get_registered_meta_keys( 'post' ) as $key => $args ) {
+		if ( $args['show_in_rest'] ) {
+			$keys[ 'meta.' . ( $args['show_in_rest']['name'] ?? $key ) ] = $key;
+		}
+	}
+
+	$texts = array();
+	foreach ( wp_get_registered_entity_fields( 'postType', $post_type ) as $field ) {
+		$id = $field['id'];
+		if ( ! isset( $keys[ $id ] ) || ! in_array( $id, $shown, true ) ) {
+			continue;
+		}
+		$values = array();
+		foreach ( $ids as $post_id ) {
+			$values[ $post_id ] = get_post_meta( $post_id, $keys[ $id ], true );
+		}
+		// The names of what has only its ID in the value.
+		$edit = $field['Edit'] ?? array();
+		$edit = is_array( $edit ) ? $edit : array( 'control' => $edit );
+		if ( in_array( $edit['control'] ?? '', array( 'image', 'gallery', 'file', 'relation' ), true ) ) {
+			$labels = wp_list_pluck( wp_admin_app_get_control_items( $edit, $values ), 'label' );
+		} else {
+			$labels = array_column( $field['elements'] ?? array(), 'label', 'value' );
+		}
+		$type = $field['type'] ?? 'text';
+		foreach ( $values as $post_id => $value ) {
+			$parts = array();
+			foreach ( is_array( $value ) ? $value : array( $value ) as $part ) {
+				if ( ! is_scalar( $part ) || ( '' === $part && 'boolean' !== $type ) ) {
+					continue;
+				}
+				$parts[] = match ( true ) {
+					'boolean' === $type       => $part ? __( 'Yes' ) : __( 'No' ),
+					isset( $labels[ $part ] ) => $labels[ $part ],
+					'date' === $type          => mysql2date( __( 'M j, Y' ), $part ),
+					'datetime' === $type      => mysql2date( __( 'M j, Y g:i a' ), $part ),
+					default                   => wp_strip_all_tags( (string) $part ),
+				};
+			}
+			$texts[ $id ][ $post_id ] = html_entity_decode( implode( wp_get_list_item_separator(), array_filter( $parts, 'strlen' ) ), ENT_QUOTES, 'UTF-8' );
+		}
+	}
+	return $texts;
 }
 
 /**

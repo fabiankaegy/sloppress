@@ -4,6 +4,7 @@
 	"private": true,
 	"dependencies": {
 		"@wordpress/components": "file:../../packages/components",
+		"@wordpress/compose": "file:../../packages/compose",
 		"@wordpress/dataviews": "file:../../packages/dataviews",
 		"@wordpress/element": "file:../../packages/element",
 		"@wordpress/hooks": "file:../../packages/hooks",

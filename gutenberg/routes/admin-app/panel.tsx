@@ -1,10 +1,11 @@
 import { Button as WCButton } from '@wordpress/components';
 import { Page } from '@wordpress/admin-ui';
+import { useMergeRefs } from '@wordpress/compose';
 import { useLayoutEffect, useRef } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { chevronLeft, closeSmall } from '@wordpress/icons';
 import { Text } from '@wordpress/ui';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
 /**
  * How wide a panel is next to another one: the rest of the room, a list with a preview, a
@@ -35,6 +36,7 @@ const isHidden = ( element: Element | null ) =>
  * @param props.isOpen     Whether to show it when there is no room for all panels.
  * @param props.canClose   Whether it only shows while it is open, also when there is room.
  * @param props.onClose    Called when the user goes back, or closes it.
+ * @param props.panelProps Properties for the element of the panel, such as events.
  * @param props.children   The content.
  */
 export function AdminPanel( {
@@ -48,6 +50,7 @@ export function AdminPanel( {
 	isOpen,
 	canClose = false,
 	onClose,
+	panelProps,
 	children,
 }: {
 	title: string;
@@ -60,9 +63,11 @@ export function AdminPanel( {
 	isOpen: boolean;
 	canClose?: boolean;
 	onClose: () => void;
+	panelProps?: Omit< ComponentProps< 'div' >, 'className' >;
 	children: ReactNode;
 } ) {
 	const ref = useRef< HTMLDivElement >( null );
+	const mergedRef = useMergeRefs( [ ref, panelProps?.ref ] );
 	const openerRef = useRef< Element >( null );
 
 	// The focus only moves when what had it is not there anymore.
@@ -84,7 +89,8 @@ export function AdminPanel( {
 
 	return (
 		<div
-			ref={ ref }
+			{ ...panelProps }
+			ref={ mergedRef }
 			tabIndex={ -1 }
 			className={ [
 				`admin-app__panel is-${ width }`,
