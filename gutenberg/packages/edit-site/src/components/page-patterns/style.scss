@@ -6,6 +6,12 @@
 	width: $modal-width-small;
 }
 
+.edit-site-page-patterns__categories {
+	// Space for the suggestions. The buttons would move away from the pointer when
+	// a click on them closes the list.
+	min-height: 220px;
+}
+
 .page-patterns-preview-field {
 	display: flex;
 	justify-content: center;

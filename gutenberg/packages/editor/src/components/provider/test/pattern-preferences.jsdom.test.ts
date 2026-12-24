@@ -19,4 +19,14 @@ describe( 'patternPreferences', () => {
 			'b',
 		] );
 	} );
+
+	it( 'keeps the last patterns that were used, each one once', () => {
+		const registry = setup();
+		const names = Array.from( { length: 12 }, ( _, i ) => `p${ i }` );
+		patternPreferences.addRecent( registry, names );
+		patternPreferences.addRecent( registry, [ 'p3', 'new' ] );
+		const recent = patternPreferences.getRecent( registry.select );
+		expect( recent?.slice( 0, 4 ) ).toEqual( [ 'p3', 'new', 'p0', 'p1' ] );
+		expect( recent ).toHaveLength( 12 );
+	} );
 } );

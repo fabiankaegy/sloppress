@@ -404,4 +404,79 @@ test.describe( 'Pattern library', () => {
 			[ text ]: 1,
 		} );
 	} );
+
+	test( 'finds a pattern by its content, and lists it as recently used once inserted', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.createNewPost( { title: 'Search' } );
+		const library = await openPatterns( page );
+		const search = library.getByRole( 'searchbox', { name: 'Search' } );
+		const option = library.getByRole( 'option', { name: text } );
+
+		await search.fill( `plain ${ id.slice( 0, 8 ) }` );
+		await expect( library.getByRole( 'option' ) ).toHaveCount( 1 );
+		await option.click();
+
+		await search.fill( 'qqqqqq' );
+		await expect( library.getByText( 'No results found.' ) ).toBeVisible();
+
+		await search.fill( '' );
+		await library.getByRole( 'tab', { name: 'Components' } ).click();
+		await page
+			.getByRole( 'button', { name: 'Block Inserter', exact: true } )
+			.click();
+		await openPatterns( page );
+		await expect(
+			library
+				.getByRole( 'listbox', { name: 'Recently used' } )
+				.getByRole( 'option' )
+				.first()
+		).toHaveAccessibleName( text );
+	} );
+
+	test( 'adds several patterns to a category in the Site Editor', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		const names = [ `One ${ id }`, `Two ${ id }` ];
+		await Promise.all(
+			names.map( ( title ) =>
+				requestUtils.createBlock( {
+					title,
+					status: 'publish',
+					content:
+						'<!-- wp:paragraph --><p>Mine</p><!-- /wp:paragraph -->',
+				} )
+			)
+		);
+		await admin.visitSiteEditor( { postType: 'wp_block' } );
+		const all = page.getByRole( 'region', { name: 'All patterns' } );
+		await all.getByRole( 'searchbox', { name: 'Search' } ).fill( id );
+		for ( const name of names ) {
+			const card = all.getByRole( 'gridcell', { name } );
+			await card.hover();
+			await card.getByRole( 'checkbox' ).click();
+		}
+		await all.getByRole( 'button', { name: 'Add to category' } ).click();
+
+		const modal = page.getByRole( 'dialog', { name: 'Add to category' } );
+		await modal
+			.getByRole( 'combobox', { name: 'Categories' } )
+			.fill( `Mine ${ id }` );
+		await page.keyboard.press( 'Enter' );
+		await modal.getByRole( 'button', { name: 'Add', exact: true } ).click();
+		await expect( modal ).toBeHidden();
+
+		await page
+			.getByRole( 'region', { name: 'Navigation' } )
+			.getByRole( 'button', { name: `Mine ${ id }` } )
+			.click();
+		await expect(
+			page
+				.getByRole( 'region', { name: `Mine ${ id }` } )
+				.getByRole( 'gridcell' )
+		).toHaveCount( 2 );
+	} );
 } );

@@ -14,7 +14,6 @@ import InserterNoResults from './no-results';
 import useInsertionPoint from './hooks/use-insertion-point';
 import useBlockTypesState from './hooks/use-block-types-state';
 import { searchBlockItems } from './search-items';
-import { searchItems } from '../../utils/search-ranking';
 import InserterListbox from '../inserter-listbox';
 import { orderBy } from '../../utils/sorting';
 import { orderInserterBlockItems } from '../../utils/order-inserter-block-items';
@@ -79,7 +78,7 @@ function InserterSearchResults( {
 			onInsertBlocks( blocks, { patternName }, ...args ),
 		[ onInsertBlocks ]
 	);
-	const { patterns, insert, gridProps } = usePatternLibrary(
+	const { patterns, search, insert, gridProps } = usePatternLibrary(
 		onInsertPattern,
 		destinationRootClientId,
 		isQuick
@@ -89,11 +88,11 @@ function InserterSearchResults( {
 		if ( maxBlockPatterns === 0 ) {
 			return [];
 		}
-		const results = searchItems( patterns, filterValue );
+		const results = search( patterns, filterValue );
 		return maxBlockPatterns !== undefined
 			? results.slice( 0, maxBlockPatterns )
 			: results;
-	}, [ filterValue, patterns, maxBlockPatterns ] );
+	}, [ filterValue, patterns, search, maxBlockPatterns ] );
 
 	const filteredBlockTypes = useMemo( () => {
 		if ( maxBlockTypes === 0 ) {

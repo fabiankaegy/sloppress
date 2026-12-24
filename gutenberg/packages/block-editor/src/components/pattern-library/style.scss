@@ -362,6 +362,10 @@
 .block-editor-pattern-library__empty {
 	padding: var(--wpds-dimension-padding-3xl);
 	text-align: center;
+
+	p {
+		margin: 0;
+	}
 }
 
 .block-editor-pattern-library__hint {

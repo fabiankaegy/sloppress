@@ -190,6 +190,18 @@ const selectPatterns = createSelector(
 
 		const registeredCategories =
 			select( coreStore ).getBlockPatternCategories();
+		const getCategories = ( item: PatternItem ) =>
+			item.type === PATTERN_TYPES.user
+				? userPatternCategories
+						?.filter( ( { id } ) =>
+							item.wp_pattern_category?.includes( id )
+						)
+						.map( ( { label } ) => label )
+				: registeredCategories
+						?.filter( ( { name } ) =>
+							item.categories?.includes( name )
+						)
+						.map( ( { label } ) => label );
 
 		if ( categoryId === PATTERN_DEFAULT_CATEGORY ) {
 			patterns = sortPatterns( patterns, registeredCategories );
@@ -199,6 +211,7 @@ const selectPatterns = createSelector(
 		if ( categoryId ) {
 			patterns = searchItems( patterns, search, {
 				categoryId,
+				getCategories,
 				hasCategory: ( item, currentCategory ) => {
 					if ( currentCategory === FAVORITES_GROUP ) {
 						return favorites?.includes( getPatternName( item ) );
@@ -224,6 +237,7 @@ const selectPatterns = createSelector(
 			} );
 		} else {
 			patterns = searchItems( patterns, search, {
+				getCategories,
 				hasCategory: ( item ) => {
 					if ( isComponent( item ) || isPage( item ) ) {
 						return false;
