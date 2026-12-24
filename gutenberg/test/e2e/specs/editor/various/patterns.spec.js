@@ -1848,6 +1848,9 @@ test.describe( 'Synced pattern - inserter categories', () => {
 			.getByRole( 'button', { name: 'Block Inserter', exact: true } )
 			.click();
 		await page.getByRole( 'tab', { name: 'Patterns' } ).click();
+		await page
+			.getByRole( 'button', { name: 'Explore all patterns' } )
+			.click();
 
 		await page.getByRole( 'tab', { name: 'Site patterns' } ).click();
 		await expect(

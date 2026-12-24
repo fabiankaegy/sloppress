@@ -20,6 +20,7 @@ export function BlockPreview( {
 	blocks,
 	viewportWidth = 1200,
 	minHeight,
+	maxHeight,
 	additionalStyles = EMPTY_ADDITIONAL_STYLES,
 	// Deprecated props:
 	__experimentalMinHeight,
@@ -75,6 +76,7 @@ export function BlockPreview( {
 			<AutoHeightBlockPreview
 				viewportWidth={ viewportWidth }
 				minHeight={ minHeight }
+				maxHeight={ maxHeight }
 				additionalStyles={ additionalStyles }
 			/>
 		</ExperimentalBlockEditorProvider>

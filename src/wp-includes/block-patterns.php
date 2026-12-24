@@ -472,6 +472,7 @@ function _register_theme_block_patterns() {
 			}
 
 			$pattern_data['filePath'] = $file_path;
+			$pattern_data['source']   = 'theme';
 
 			// Translate the pattern metadata.
 			// phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralText,WordPress.WP.I18n.NonSingularStringLiteralDomain,WordPress.WP.I18n.LowLevelTranslationFunction

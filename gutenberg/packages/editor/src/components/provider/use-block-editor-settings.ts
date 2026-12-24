@@ -16,6 +16,7 @@ import {
 	privateApis,
 	store as blockEditorStore,
 } from '@wordpress/block-editor';
+import { privateApis as blockLibraryPrivateApis } from '@wordpress/block-library';
 import { privateApis as mediaEditorPrivateApis } from '@wordpress/media-editor';
 import getInserterMediaCategories from '../media-categories';
 import { mediaUpload } from '../../utils';
@@ -27,7 +28,9 @@ import { default as mediaDelete } from '../../utils/media-delete';
 import { store as editorStore } from '../../store';
 import { unlock } from '../../lock-unlock';
 import { useGlobalStyles } from '../global-styles';
+import { patternFavorites } from './pattern-favorites';
 
+const { PatternOptionsControl } = unlock( blockLibraryPrivateApis );
 const { store: mediaEditorStore } = unlock( mediaEditorPrivateApis );
 
 const EMPTY_OBJECT = {};
@@ -134,6 +137,8 @@ const {
 	reusableBlocksSelectKey,
 	currentUserIdSelectKey,
 	userPatternCategoriesSelectKey,
+	patternFavoritesKey,
+	patternOptionsKey,
 	sectionRootClientIdKey,
 	mediaEditKey,
 	getMediaSelectKey,
@@ -464,6 +469,8 @@ function useBlockEditorSettings(
 					? patterns
 					: undefined;
 			},
+			[ patternFavoritesKey ]: patternFavorites,
+			[ patternOptionsKey ]: PatternOptionsControl,
 			[ reusableBlocksSelectKey ]: __experimentalReusableBlocksSelect,
 			[ currentUserIdSelectKey ]: currentUserIdSelect,
 			[ userPatternCategoriesSelectKey ]:

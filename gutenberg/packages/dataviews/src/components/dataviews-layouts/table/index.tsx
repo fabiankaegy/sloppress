@@ -452,6 +452,7 @@ function ViewTable< Item >( {
 	// itself only engages behind the `has-media-aspect-ratio` modifier below.
 	const mediaAspectRatio =
 		view.layout?.aspectRatio &&
+		view.layout.aspectRatio !== 'auto' &&
 		MEDIA_ASPECT_RATIOS.includes( view.layout.aspectRatio )
 			? view.layout.aspectRatio
 			: undefined;
