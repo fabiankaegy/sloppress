@@ -2,12 +2,16 @@
  * External dependencies
  */
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
 /**
  * Internal dependencies
  */
 import { test, expect } from '../fixtures';
 import { signIn } from '../fixtures/user';
+
+const ASSETS = join( __dirname, '../assets' );
 
 const getApp = ( page ) => page.locator( '#admin-app-wp-admin-app' );
 
@@ -338,9 +342,13 @@ test.describe( 'Screens in the admin app', () => {
 		const [ revision ] = await requestUtils.rest( {
 			path: `/wp/v2/posts/${ post.id }/revisions`,
 		} );
+		const media = await requestUtils.uploadMedia(
+			join( ASSETS, 'test-image.jpg' )
+		);
 		// These need to know what to show.
 		const queries = {
 			'/comment.php': `action=editcomment&c=${ comment.id }`,
+			'/post.php': `post=${ media.id }&action=edit`,
 			'/revision.php': `revision=${ revision.id }`,
 			'/term.php': 'taxonomy=category&tag_ID=1',
 			'/user-edit.php': `user_id=${ user.id }`,
@@ -536,7 +544,9 @@ test.describe( 'Screens in the admin app', () => {
 		await app.getByRole( 'searchbox' ).fill( 'Twenty Twenty-Two' );
 		await app.getByText( 'Twenty Twenty-Two', { exact: true } ).click();
 		await expect( page ).toHaveURL( /theme=twentytwentytwo/ );
-		const dialog = page.getByRole( 'dialog', { name: 'Twenty Twenty-Two' } );
+		const dialog = page.getByRole( 'dialog', {
+			name: 'Twenty Twenty-Two',
+		} );
 		await dialog.getByRole( 'button', { name: 'Activate' } ).click();
 		await expect( dialog ).toBeHidden();
 		await expect( app ).toContainText( 'New theme activated.' );
@@ -582,7 +592,9 @@ test.describe( 'Screens in the admin app', () => {
 		await app.getByLabel( 'Posts', { exact: true } ).check();
 		await expect( app.locator( '#post-filters' ) ).toBeVisible();
 		const download = page.waitForEvent( 'download' );
-		await app.getByRole( 'button', { name: 'Download Export File' } ).click();
+		await app
+			.getByRole( 'button', { name: 'Download Export File' } )
+			.click();
 		expect( ( await download ).suggestedFilename() ).toMatch( /\.xml$/ );
 
 		await page
@@ -591,7 +603,9 @@ test.describe( 'Screens in the admin app', () => {
 			.click();
 		const passed = app.getByRole( 'button', { name: 'Passed tests' } );
 		await passed.click();
-		await expect( app.locator( '#health-check-issues-good' ) ).toBeVisible();
+		await expect(
+			app.locator( '#health-check-issues-good' )
+		).toBeVisible();
 		await expectSamePage();
 	} );
 
@@ -748,5 +762,134 @@ test.describe( 'Screens in the admin app', () => {
 			.getByRole( 'link', { name: 'Switch to the new screen' } )
 			.click();
 		await expect( heading( page, 'Users' ) ).toBeVisible();
+	} );
+
+	test( 'uploads, describes and deletes media files', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		const name = `app-media-${ randomUUID() }`;
+		await admin.visitAdminPage( 'upload.php', `s=${ name }` );
+		const app = getApp( page );
+		await expect( heading( page, 'Media Library' ) ).toBeVisible();
+		const expectSamePage = await markPage( page );
+
+		const chooser = page.waitForEvent( 'filechooser' );
+		await app.getByRole( 'button', { name: 'Upload files' } ).click();
+		await (
+			await chooser
+		).setFiles( [
+			{
+				name: `${ name }.jpg`,
+				mimeType: 'image/jpeg',
+				buffer: await readFile( join( ASSETS, 'test-image.jpg' ) ),
+			},
+			{
+				name: `${ name }-sound.wav`,
+				mimeType: 'audio/wav',
+				buffer: await readFile( join( ASSETS, 'test-audio.wav' ) ),
+			},
+		] );
+		await expect( app ).toContainText( '2 files uploaded.' );
+		const files = app.locator( '.dataviews-view-grid__card' );
+		await expect( files ).toHaveCount( 2 );
+
+		// The details save by themselves.
+		await app.getByRole( 'link', { name, exact: true } ).click();
+		const details = app.getByRole( 'region', { name, exact: true } );
+		await details.getByLabel( 'Alt text' ).fill( 'A red square' );
+		await details.getByRole( 'button', { name: 'Close' } ).click();
+		await expect( details ).toBeHidden();
+		await expect
+			.poll( async () => {
+				const media = await requestUtils.rest( {
+					path: '/wp/v2/media',
+					params: { search: name, media_type: 'image' },
+				} );
+				return media[ 0 ].alt_text;
+			} )
+			.toBe( 'A red square' );
+
+		await app.getByRole( 'button', { name: 'Add filter' } ).click();
+		await page.getByRole( 'menuitem', { name: 'Type' } ).click();
+		await page.getByLabel( 'Audio', { exact: true } ).click();
+		await expect( page ).toHaveURL( /post_mime_type=audio/ );
+		await expect( files ).toHaveCount( 1 );
+		await page.keyboard.press( 'Escape' );
+
+		await files.hover();
+		await files.getByRole( 'button', { name: 'Actions' } ).click();
+		await page
+			.getByRole( 'menuitem', { name: 'Delete Permanently' } )
+			.click();
+		await page
+			.getByRole( 'dialog' )
+			.getByRole( 'button', { name: 'Delete Permanently' } )
+			.click();
+		await expect( app ).toContainText( 'Media file permanently deleted.' );
+		await expect( files ).toHaveCount( 0 );
+		await expectSamePage();
+	} );
+
+	test( 'opens a media file, with the meta boxes of plugins', async ( {
+		admin,
+		muPlugin,
+		page,
+		requestUtils,
+	} ) => {
+		// The plugin only works in this browser, because other tests share the site.
+		await page.context().addCookies( [
+			{
+				name: 'e2e_admin_app_media',
+				value: '1',
+				url: test.info().project.use.baseURL,
+			},
+		] );
+		const php = await readFile(
+			join( ASSETS, 'admin-app-media.php' ),
+			'utf8'
+		);
+		await muPlugin.write(
+			'admin-app-media.php',
+			php.replace(
+				'<?php',
+				"<?php if ( ! isset( $_COOKIE['e2e_admin_app_media'] ) ) { return; }"
+			)
+		);
+		const { id } = await requestUtils.uploadMedia(
+			join( ASSETS, 'test-image.jpg' )
+		);
+		await admin.visitAdminPage( 'upload.php', `item=${ id }` );
+		const app = getApp( page );
+		const expectSamePage = await markPage( page );
+		await app.getByRole( 'link', { name: 'Edit image' } ).click();
+		await expect( page ).toHaveURL( new RegExp( `post=${ id }&` ) );
+		await expect( heading( page, 'test-image' ) ).toBeVisible();
+
+		await app.getByRole( 'tab', { name: 'More settings' } ).click();
+		await app.getByLabel( 'Photographer' ).fill( 'Ada' );
+		await app.getByLabel( 'License' ).fill( 'CC BY' );
+		await app.getByRole( 'button', { name: 'Save settings' } ).click();
+		await expect( app ).toContainText( 'Media file updated.' );
+		await expect( app.getByLabel( 'Photographer' ) ).toHaveValue( 'Ada' );
+		await expect( app.getByLabel( 'License' ) ).toHaveValue( 'CC BY' );
+
+		await app.getByRole( 'link', { name: 'Media Library' } ).click();
+		await expect( heading( page, 'Media Library' ) ).toBeVisible();
+		await expectSamePage();
+	} );
+
+	test( 'uploads on the screen for it', async ( { admin, page } ) => {
+		await admin.visitAdminPage( 'media-new.php' );
+		const app = getApp( page );
+		await expect( heading( page, 'Upload Media' ) ).toBeVisible();
+		const expectSamePage = await markPage( page );
+		const chooser = page.waitForEvent( 'filechooser' );
+		await app.getByRole( 'button', { name: 'Select Files' } ).click();
+		await ( await chooser ).setFiles( join( ASSETS, 'test-image.jpg' ) );
+		await app.getByRole( 'link', { name: 'Edit', exact: true } ).click();
+		await expect( heading( page, 'test-image' ) ).toBeVisible();
+		await expectSamePage();
 	} );
 } );

@@ -6,7 +6,7 @@ import {
 	type Field,
 	type View,
 } from '@wordpress/dataviews';
-import { useEffect, useMemo, useState } from '@wordpress/element';
+import { useCallback, useEffect, useMemo, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { store as preferencesStore } from '@wordpress/preferences';
 import { useNavigate } from '@wordpress/route';
@@ -28,7 +28,7 @@ import styles from './style.module.css';
 import type { AdminScreen } from './types';
 import { getArgsFromView, getViewFromArgs, parseUrl } from './url';
 
-type TableView = Extract< View, { type: 'table' } >;
+type ListView = Extract< View, { type: 'table' | 'grid' } >;
 
 const getItemId = ( { id }: Row ) => id;
 
@@ -96,6 +96,13 @@ function saveColumns( table: ListTable, visible: string[] ) {
 	}
 }
 
+/** Lists can have a grid, with only the images of the items. */
+const GRID = {
+	showTitle: false,
+	fields: [] as string[],
+	layout: { density: 'compact' as const, previewSize: 120 },
+};
+
 /**
  * Shows the list table of a screen as DataViews.
  *
@@ -103,17 +110,28 @@ function saveColumns( table: ListTable, visible: string[] ) {
  * arguments as in the classic list, and the server returns the rows for them.
  *
  * @param props
- * @param props.screen The screen.
- * @param props.table  The list table.
+ * @param props.screen    The screen.
+ * @param props.table     The list table.
+ * @param props.config    What is special about the list.
+ * @param props.actions   More buttons for the header.
+ * @param props.openId    The item that is open next to the list.
+ * @param props.onOpenRow Called when the user opens an item, in place of its link.
  */
 export function ListScreen( {
 	screen,
 	table,
+	config = getListConfig( screen ),
+	actions: headerActions,
+	openId,
+	onOpenRow,
 }: {
 	screen: AdminScreen;
 	table: ListTable;
+	config?: ListConfig;
+	actions?: React.ReactNode;
+	openId?: string;
+	onOpenRow?: ( row: Row ) => void;
 } ) {
-	const config = getListConfig( screen );
 	const navigate = useNavigate();
 	const { path, args } = useMemo( () => parseUrl( screen.name ), [ screen ] );
 
@@ -121,7 +139,7 @@ export function ListScreen( {
 	const saved = useSelect(
 		( select ) =>
 			select( preferencesStore ).get( 'core/views', preferenceKey ) as
-				Partial< TableView > | undefined,
+				Partial< ListView > | undefined,
 		[ preferenceKey ]
 	);
 	const { set } = useDispatch( preferencesStore );
@@ -130,7 +148,7 @@ export function ListScreen( {
 		() => config.getExtraFields?.( table, screen ) ?? [],
 		[ config, table, screen ]
 	);
-	const urlView = useMemo( (): TableView => {
+	const { urlView, tableFields } = useMemo( () => {
 		const primary = table.columns.find( ( { isPrimary } ) => isPrimary );
 		const titleField = config.view?.titleField ?? primary?.id;
 		const special = [
@@ -150,16 +168,20 @@ export function ListScreen( {
 				)
 				.map( ( { id } ) => id ),
 		];
-		const order = saved?.fields ?? config.order ?? [];
+		const type =
+			saved?.type ?? ( config.hasGrid ? 'grid' : ( 'table' as const ) );
+		const order =
+			( type === 'table' && saved?.fields ) || ( config.order ?? [] );
 		const position = ( id: string ) =>
 			order.includes( id ) ? order.indexOf( id ) : order.length;
-		return {
-			type: 'table',
+		visible.sort( ( a, b ) => position( a ) - position( b ) );
+		const view = {
+			type,
 			titleField,
 			...config.view,
 			...( ! hasMedia && { mediaField: undefined } ),
 			layout: {
-				...( config.view as TableView | undefined )?.layout,
+				...( config.view as ListView | undefined )?.layout,
 				...saved?.layout,
 				styles: {
 					...Object.fromEntries(
@@ -167,19 +189,26 @@ export function ListScreen( {
 							.filter( ( { isNumber } ) => isNumber )
 							.map( ( { id } ) => [ id, { align: 'end' } ] )
 					),
-					...( config.view as TableView | undefined )?.layout?.styles,
-					...saved?.layout?.styles,
+					...( config.view as any )?.layout?.styles,
+					...( saved?.layout as any )?.styles,
 				},
 			},
-			fields: visible.sort( ( a, b ) => position( a ) - position( b ) ),
+			fields: visible,
+			...( type === 'grid' && {
+				...GRID,
+				layout: { ...GRID.layout, ...saved?.layout },
+				fields: saved?.fields ?? GRID.fields,
+				showTitle: saved?.showTitle ?? GRID.showTitle,
+			} ),
 			...getViewFromArgs( table, args ),
-		} as TableView;
+		} as ListView;
+		return { urlView: view, tableFields: visible };
 	}, [ table, config, args, saved, extraFields ] );
 
 	// The view changes right away, and the rows once they are here.
 	const [ pending, setPending ] = useState< {
 		screen: AdminScreen;
-		view: TableView;
+		view: ListView;
 	} >();
 	const isPending = pending?.screen === screen;
 	// A filter that has no value yet is not in the URL.
@@ -199,16 +228,47 @@ export function ListScreen( {
 	useEffect( () => setSelection( [] ), [ screen ] );
 
 	const { run, isBusy } = useRun();
+	const { openLink } = screen;
+	const renderItemLink = useCallback(
+		( { item, ...props }: { item: Row; children?: React.ReactNode } ) => (
+			<a
+				{ ...props }
+				href={ item.href }
+				aria-current={ item.id === openId || undefined }
+				// DataViews keeps the click from the app, which opens links.
+				onClick={ ( event ) => {
+					const opensHere =
+						onOpenRow &&
+						! event.metaKey &&
+						! event.ctrlKey &&
+						! event.shiftKey;
+					if ( opensHere ) {
+						event.preventDefault();
+						onOpenRow( item );
+					} else {
+						openLink( event.nativeEvent );
+					}
+				} }
+			>
+				{ props.children }
+			</a>
+		),
+		[ openId, onOpenRow, openLink ]
+	);
 	const forms = useMemo( () => getForms( screen ), [ screen ] );
 	const fields = useMemo(
 		() => getFields( table, config, extraFields ),
 		[ table, config, extraFields ]
 	);
 	const actions = useMemo(
-		(): Action< Row >[] => [
-			...getActions( table, screen, config.actions, run ),
-			...( config.getExtraActions?.( table, screen ) ?? [] ),
-		],
+		(): Action< Row >[] => {
+			const isDestructive = ( { id }: Action< Row > ) =>
+				config.actions.known[ id ]?.confirm ? 1 : 0;
+			return [
+				...getActions( table, screen, config.actions, run ),
+				...( config.getExtraActions?.( table, screen ) ?? [] ),
+			].sort( ( a, b ) => isDestructive( a ) - isDestructive( b ) );
+		},
 		// `run` only uses functions that stay the same.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 		[ table, screen, config ]
@@ -218,19 +278,24 @@ export function ListScreen( {
 		const newView = {
 			...changed,
 			sort: changed.sort ?? view.sort,
-		} as TableView;
-		const { layout, fields: visible = [] } = newView;
+		} as ListView;
+		const { type, layout, showTitle, fields: visible = [] } = newView;
 		if (
+			type !== view.type ||
 			layout !== view.layout ||
+			showTitle !== view.showTitle ||
 			visible.join() !== view.fields?.join()
 		) {
-			saveColumns( table, visible );
 			void set( 'core/views', preferenceKey, {
+				...( config.hasGrid && { type, showTitle } ),
 				layout,
 				fields: visible,
 			} );
+		}
+		if ( type === 'table' && visible.join() !== view.fields?.join() ) {
+			saveColumns( table, visible );
 			table.columns.forEach( ( column ) => {
-				if ( view.fields?.includes( column.id ) ) {
+				if ( tableFields.includes( column.id ) ) {
 					column.isHidden = ! visible.includes( column.id );
 				} else if ( visible.includes( column.id ) ) {
 					column.isHidden = false;
@@ -296,7 +361,11 @@ export function ListScreen( {
 			actions={
 				<HeaderActions
 					screen={ screen }
-					actions={ getTitleActions( screen.content ) }
+					actions={ getTitleActions( screen.content ).filter(
+						( { href } ) =>
+							! config.addFile ||
+							! href?.endsWith( `/${ config.addFile }` )
+					) }
 					hasPrimary={ ! forms.length }
 				>
 					<EmptyButton screen={ screen } table={ table } />
@@ -308,6 +377,7 @@ export function ListScreen( {
 							isPrimary={ index === 0 }
 						/>
 					) ) }
+					{ headerActions }
 				</HeaderActions>
 			}
 		>
@@ -341,24 +411,22 @@ export function ListScreen( {
 					totalItems: table.totalItems,
 					totalPages: table.totalPages,
 				} }
-				defaultLayouts={ { table: {} } }
+				defaultLayouts={
+					config.hasGrid
+						? {
+								grid: GRID,
+								table: { showTitle: true, fields: tableFields },
+							}
+						: { table: {} }
+				}
 				getItemId={ getItemId }
 				search={ table.hasSearch }
 				selection={ selection }
 				onChangeSelection={ setSelection }
 				isItemClickable={ ( { href } ) => !! href }
-				renderItemLink={ ( { item, ...props } ) => (
-					<a
-						{ ...props }
-						href={ item.href }
-						// DataViews keeps the click from the app, which opens links.
-						onClick={ ( event ) =>
-							screen.openLink( event.nativeEvent )
-						}
-					>
-						{ props.children }
-					</a>
-				) }
+				renderItemLink={ renderItemLink }
+				// Only for the labels of the images, which DataViews adds with it.
+				onClickItem={ onOpenRow }
 				empty={ table.emptyMessage }
 				config={
 					table.perPage

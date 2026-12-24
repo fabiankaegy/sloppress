@@ -350,7 +350,7 @@ function wp_admin_app_print_snapshot_styles() {
  */
 function wp_admin_app_print_snapshot( $screen ) {
 	$versions = array( get_bloginfo( 'version' ) );
-	foreach ( array( '@wordpress/boot', 'wp/routes/admin-post-list/content', 'wp/routes/admin-screen/content' ) as $id ) {
+	foreach ( array( '@wordpress/boot', 'wp/routes/admin-media/content', 'wp/routes/admin-post-list/content', 'wp/routes/admin-screen/content' ) as $id ) {
 		$versions[] = wp_script_modules()->get_registered( $id )['version'] ?? '';
 	}
 	$scope = array( $versions, get_current_user_id(), wp_get_session_token(), get_user_locale(), get_user_option( 'admin_color' ) );

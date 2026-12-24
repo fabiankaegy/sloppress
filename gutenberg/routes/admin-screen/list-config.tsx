@@ -54,6 +54,10 @@ export interface ListConfig {
 		table: ListTable,
 		screen: AdminScreen
 	) => Action< Row >[];
+	/** The file of a link next to the title that the header has another button for. */
+	addFile?: string;
+	/** Whether the list can also show as a grid of images, and does so at first. */
+	hasGrid?: boolean;
 	/** Adds to the rows what is elsewhere on the screen. */
 	prepare?: ( table: ListTable, screen: AdminScreen ) => void;
 }

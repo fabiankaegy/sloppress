@@ -164,7 +164,7 @@ function takeConfirmations( notices: Element ): string[] {
 
 /**
  * Returns a function that runs something, and says whether it worked. The callback can
- * return the admin notices of the answer.
+ * return the admin notices of the answer, or a text that says what it did.
  *
  * @param onDone Called when it worked.
  * @return The function.
@@ -176,12 +176,14 @@ export function useRun( onDone?: () => void ) {
 	const run = async ( callback: () => Promise< unknown > ) => {
 		setIsBusy( true );
 		try {
-			const notices = await callback();
-			if ( notices instanceof Element ) {
-				takeConfirmations( notices ).forEach( ( text ) => {
-					void createSuccessNotice( text, { type: 'snackbar' } );
-				} );
-			}
+			const result = await callback();
+			const texts =
+				result instanceof Element
+					? takeConfirmations( result )
+					: [ result ].filter( ( text ) => typeof text === 'string' );
+			texts.forEach( ( text ) => {
+				void createSuccessNotice( text, { type: 'snackbar' } );
+			} );
 			onDone?.();
 		} catch ( error ) {
 			void createErrorNotice(
