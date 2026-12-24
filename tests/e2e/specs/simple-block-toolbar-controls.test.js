@@ -211,10 +211,9 @@ async function compareToolbars( [ part, parts, renamed ] ) {
 const PARTS = 3;
 
 test.describe( 'Controls of the simpler block toolbar', () => {
-	test.afterEach( async ( { page } ) => {
-		await page.evaluate( () =>
-			window.wp.data.dispatch( 'core/preferences' ).set( 'core', 'simpleBlockToolbar', false )
-		);
+	test.afterEach( async ( { requestUtils } ) => {
+		// The editor saves preferences too late, after the page has closed.
+		await requestUtils.resetPreferences();
 	} );
 
 	for ( let part = 0; part < PARTS; part++ ) {

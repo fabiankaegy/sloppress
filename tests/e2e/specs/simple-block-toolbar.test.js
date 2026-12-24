@@ -82,12 +82,9 @@ test.describe( 'Simpler block toolbar', () => {
 		);
 	} );
 
-	test.afterEach( async ( { page } ) => {
-		await page.evaluate( () =>
-			window.wp.data
-				.dispatch( 'core/preferences' )
-				.set( 'core', 'simpleBlockToolbar', false )
-		);
+	test.afterEach( async ( { requestUtils } ) => {
+		// The editor saves preferences too late, after the page has closed.
+		await requestUtils.resetPreferences();
 	} );
 
 	test( 'should have the same few buttons for every block', async ( {
