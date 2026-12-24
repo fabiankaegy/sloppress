@@ -215,6 +215,7 @@ export function getItemCount( shown: number, total: number ) {
  * @param props.actions    More actions for the header.
  * @param props.menu       A menu for the header, next to the one with what is less important.
  * @param props.count      How many items a list has, as text next to the title.
+ * @param props.footer     What stays at the bottom, such as a button to save.
  * @param props.width      How wide the content is, next to panels.
  * @param props.panels     One or two `AdminPanel`s next to the content.
  * @param props.form       The attributes of a form around the content and the panels. The notices can not have a form then.
@@ -234,6 +235,7 @@ export function AdminScreen( {
 	actions = [],
 	menu,
 	count,
+	footer,
 	width = 'fill',
 	panels,
 	form,
@@ -248,6 +250,7 @@ export function AdminScreen( {
 	actions?: HeaderAction[];
 	menu?: ReactNode;
 	count?: string;
+	footer?: ReactNode;
 	width?: PanelWidth;
 	panels?: ReactNode;
 	form?: ComponentProps< 'form' >;
@@ -431,6 +434,11 @@ export function AdminScreen( {
 								dangerouslySetInnerHTML={ { __html: '' } }
 							/>
 							{ children }
+							{ footer && (
+								<div className="admin-app__panel-footer">
+									{ footer }
+								</div>
+							) }
 						</Page>
 						{ panels }
 						<SnackbarList

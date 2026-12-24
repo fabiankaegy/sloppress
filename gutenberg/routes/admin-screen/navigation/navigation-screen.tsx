@@ -997,14 +997,6 @@ export function NavigationScreen( {
 			},
 		},
 		{
-			id: 'save',
-			label: __( 'Save' ),
-			isPrimary: true,
-			variant: 'primary',
-			disabled: ! isDirty || admin.isChanging,
-			onClick: requestSave,
-		},
-		{
 			id: 'undo',
 			label: __( 'Undo' ),
 			disabled: ! canUndo,
@@ -1112,6 +1104,17 @@ export function NavigationScreen( {
 				/>
 			}
 			actions={ actions }
+			footer={
+				<WCButton
+					variant="primary"
+					__next40pxDefaultSize
+					disabled={ ! isDirty || admin.isChanging }
+					accessibleWhenDisabled
+					onClick={ requestSave }
+				>
+					{ __( 'Save' ) }
+				</WCButton>
+			}
 			width="navigation"
 			panels={
 				<AdminPanel
