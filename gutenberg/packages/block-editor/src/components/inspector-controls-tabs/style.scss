@@ -1,3 +1,9 @@
 .block-editor-block-inspector__tabs [role="tablist"] {
 	width: 100%;
 }
+
+// The last control in a slot has no margin, so a control that a plugin
+// registered for the Advanced panel would touch it.
+.block-editor-block-inspector__advanced > :not([class]) + .components-base-control {
+	margin-top: $grid-unit-20;
+}

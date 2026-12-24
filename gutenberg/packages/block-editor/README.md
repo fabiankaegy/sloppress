@@ -935,7 +935,7 @@ _Returns_
 
 Adds a control to an inspector panel of other blocks.
 
-A panel is identified by the `name` of its `ToolsPanel`. The control appears in the panel and in its options menu, next to the block's own controls.
+A panel is identified by the `name` of its `ToolsPanel` or `PanelBody`. The control appears next to the block's own controls. In a `ToolsPanel`, it is also in the options menu. A `PanelBody` has no menu, and always shows it.
 
 _Usage_
 
