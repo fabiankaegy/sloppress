@@ -54,6 +54,7 @@ phpcs="$top/gutenberg/vendor/bin/phpcs"
 lint 'Core PHP' xargs -0 "$phpcs" -n < <(changed_core '*.php' ':!gutenberg')
 lint 'Core PHP tests' xargs -0 "$phpcs" < <(changed_core 'tests/*.php')
 lint 'Core JavaScript' npm run --silent grunt -- jshint:corejs
+lint 'Core CSS, minified' xargs -0 node tools/slopfork/check-minified-css.js < <(changed_core 'src/wp-admin/css/*.css' 'src/wp-includes/css/*.css' ':!src/wp-admin/css/wp-admin*.css')
 
 cd gutenberg || exit 1
 lint 'Gutenberg PHP' xargs -0 "$phpcs" < <(changed_gutenberg '*.php')
