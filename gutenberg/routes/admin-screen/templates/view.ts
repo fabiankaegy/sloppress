@@ -79,7 +79,10 @@ export function getView( screen: TemplatesData ): View {
  * @param view   The view.
  * @param screen The data of the screen.
  */
-export function getChanges( view: View, screen: TemplatesData ) {
+export function getChanges(
+	view: View,
+	screen: TemplatesData
+): ReturnType< typeof getUserModifications > {
 	return getUserModifications(
 		{
 			...view,

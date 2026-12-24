@@ -308,7 +308,9 @@ function renderBulkActionsContent< Item >(
 							</Button>
 						}
 					/>
-					<Menu.Popup align="start">
+					<Menu.Popup
+						positioner={ <Menu.Positioner align="start" /> }
+					>
 						<Menu.Group>
 							{ ! isInfiniteScroll && (
 								<Menu.Item
