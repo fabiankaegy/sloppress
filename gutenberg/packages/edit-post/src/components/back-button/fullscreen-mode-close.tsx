@@ -26,7 +26,8 @@ function FullscreenModeClose( {
 		return null;
 	}
 
-	const buttonHref = href ?? getPostListURL( postType.slug );
+	const buttonHref =
+		href ?? getPostListURL( postType.slug, undefined, initialPost?.id );
 
 	const buttonLabel = postType?.labels?.view_items ?? __( 'Back' );
 

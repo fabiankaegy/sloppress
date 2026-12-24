@@ -540,13 +540,6 @@ function create_initial_post_types() {
 	// Disable autosave endpoints for global styles.
 	remove_post_type_support( 'wp_global_styles', 'autosave' );
 
-	$navigation_post_edit_link = 'site-editor.php?' . build_query(
-		array(
-			'p'      => '/wp_navigation/%s',
-			'canvas' => 'edit',
-		)
-	);
-
 	register_post_type(
 		'wp_navigation',
 		array(
@@ -558,6 +551,7 @@ function create_initial_post_types() {
 				'new_item'              => __( 'New Navigation Menu' ),
 				'edit_item'             => __( 'Edit Navigation Menu' ),
 				'view_item'             => __( 'View Navigation Menu' ),
+				'view_items'            => __( 'View Navigation Menus' ),
 				'all_items'             => __( 'Navigation Menus' ),
 				'search_items'          => __( 'Search Navigation Menus' ),
 				'parent_item_colon'     => __( 'Parent Navigation Menu:' ),
@@ -574,7 +568,7 @@ function create_initial_post_types() {
 			'description'           => __( 'Navigation menus that can be inserted into your site.' ),
 			'public'                => false,
 			'_builtin'              => true, /* internal use only. don't use this when registering your own post type. */
-			'_edit_link'            => $navigation_post_edit_link, /* internal use only. don't use this when registering your own post type. */
+			'_edit_link'            => 'post.php?post=%d&action=edit', /* internal use only. don't use this when registering your own post type. */
 			'has_archive'           => false,
 			'show_ui'               => true,
 			'show_in_menu'          => false,
