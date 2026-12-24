@@ -144,7 +144,7 @@ function wordpress( project ) {
 		load( id ) {
 			if ( id === '\0wordpress-catalog' ) {
 				const { themeTitle, variations } = project.getCatalog();
-				return `export default ${ JSON.stringify( { base: isStatic ? '.' + project.base : project.base, isStatic, hasVariations: Boolean( process.env.WP_STORYBOOK_VARIATIONS ), themeTitle, variations, error: project.getError() } ) };`;
+				return `export default ${ JSON.stringify( { base: isStatic ? '.' + project.base : project.base, isStatic, hasVariations: Boolean( process.env.WP_STORYBOOK_VARIATIONS ), themeTitle, variations, languages: project.getLanguages(), error: project.getError() } ) };`;
 			}
 			if ( id === '\0axe' ) {
 				const file = require.resolve( 'axe-core/axe.min.js', { paths: [ path.dirname( require.resolve( '@storybook/addon-a11y/package.json' ) ) ] } );

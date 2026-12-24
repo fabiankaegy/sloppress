@@ -41,6 +41,10 @@ define( 'WP_CONTENT_DIR', $config['content'] );
 define( 'WP_HOME', 'http://' . $_SERVER['HTTP_HOST'] . $config['base'] );
 define( 'WP_SITEURL', WP_HOME );
 define( 'WP_CONTENT_URL', WP_HOME . '/wp-content' );
+if ( is_dir( ABSPATH . 'wp-content/languages' ) ) {
+	// The translations of WordPress itself.
+	define( 'WP_LANG_DIR', ABSPATH . 'wp-content/languages' );
+}
 define( 'DB_NAME', 'storybook' );
 define( 'DB_USER', '' );
 define( 'DB_PASSWORD', '' );

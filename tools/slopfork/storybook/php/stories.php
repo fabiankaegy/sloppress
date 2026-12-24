@@ -42,7 +42,7 @@ function respond( string $view, array $story ): void {
 	if ( 'editor' === $view ) {
 		show_editor( $post, $story['globals'] ?? array(), $template, $markup );
 	} else {
-		show_site( $template ? $markup : null );
+		show_site( $template ? $markup : null, $story['globals']['scheme'] ?? '' );
 	}
 }
 
@@ -163,6 +163,13 @@ function prepare_page( ?string $markup ): WP_Post {
 	return $GLOBALS['post'];
 }
 
+/** Shows the page in the dark or light mode, and not in that of the computer. This has to be before all other scripts. */
+function print_color_scheme( string $scheme ): void {
+	if ( in_array( $scheme, array( 'dark', 'light' ), true ) ) {
+		wp_print_inline_script_tag( file_get_contents( dirname( __DIR__ ) . '/preview/color-scheme.js' ) . "window.setColorScheme( '$scheme' );" );
+	}
+}
+
 /** Some space around the story. It is the same on both sides, so that these can be compared. */
 const SPACE = '.wp-block-post-content.wp-block-post-content{padding-block:32px;margin-block:0}.wp-site-blocks,.is-root-container{display:flow-root}';
 
@@ -172,7 +179,7 @@ const SPACE = '.wp-block-post-content.wp-block-post-content{padding-block:32px;m
  * @param ?string $template The markup of a template or template part. It is not in the content, but around it, so other
  *                          layouts apply.
  */
-function show_site( ?string $template ): void {
+function show_site( ?string $template, string $scheme ): void {
 	if ( null !== $template ) {
 		$content = copy_patterns( $template );
 		if ( str_contains( $content, '"inherit":true' ) && ! has_post_content( $content ) ) {
@@ -185,6 +192,7 @@ function show_site( ?string $template ): void {
 	ini_set( 'error_log', $log );
 	$GLOBALS['_wp_current_template_id']      = get_stylesheet() . '//story';
 	$GLOBALS['_wp_current_template_content'] = $template ?? '<!-- wp:post-content {"align":"full","layout":{"type":"constrained"}} /-->';
+	add_action( 'wp_head', static fn () => print_color_scheme( $scheme ), PHP_INT_MIN );
 	add_action( 'wp_head', static fn () => print( '<style>' . SPACE . '</style>' ), PHP_INT_MAX );
 	add_action(
 		'wp_footer',
@@ -297,6 +305,7 @@ function show_editor( WP_Post $post, array $globals, ?array $template, string $m
 <head>
 	<meta charset="utf-8">
 	<?php
+	print_color_scheme( $globals['scheme'] ?? '' );
 	wp_print_styles();
 	wp_print_head_scripts();
 	?>

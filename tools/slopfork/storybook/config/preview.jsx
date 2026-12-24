@@ -84,11 +84,13 @@ export default {
 		controls: { sort: 'none', expanded: true, disable: catalog.isStatic },
 		options: { storySort: { method: 'alphabetical', includeNames: false } },
 	},
-	initialGlobals: { view: 'site', variation: '', direction: '' },
+	initialGlobals: { view: 'site', variation: '', direction: '', scheme: '', locale: '' },
 	globalTypes: {
 		// Only a Storybook with PHP has the editor.
 		...( ! catalog.isStatic && { view: { description: 'Where to show the component', toolbar: { icon: 'browser', dynamicTitle: true, items: toItems( { site: 'Site', editor: 'Editor', both: 'Site and editor' } ) } } } ),
 		...( ( ! catalog.isStatic || catalog.hasVariations ) && { variation: { description: 'Styles of the theme', toolbar: { icon: 'paintbrush', dynamicTitle: true, items: [ { value: '', title: catalog.themeTitle ?? 'Theme' }, ...toItems( catalog.variations ) ] } } } ),
 		...( ! catalog.isStatic && { direction: { description: 'Direction of the text', toolbar: { icon: 'transfer', dynamicTitle: true, items: [ { value: '', title: 'Left to right' }, { value: 'rtl', title: 'Right to left' } ] } } } ),
+		...( ! catalog.isStatic && { scheme: { description: 'Light or dark mode of the system', toolbar: { icon: 'mirror', dynamicTitle: true, items: [ { value: '', title: 'Your system' }, { value: 'light', title: 'Light mode' }, { value: 'dark', title: 'Dark mode' } ] } } } ),
+		...( ! catalog.isStatic && Object.keys( catalog.languages ).length && { locale: { description: 'Language of the site', toolbar: { icon: 'globe', dynamicTitle: true, items: [ { value: '', title: 'English' }, ...toItems( catalog.languages ) ] } } } ),
 	},
 };

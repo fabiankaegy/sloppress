@@ -41,6 +41,13 @@ export async function startStorybook( project ) {
 		return page;
 	};
 
+	/** Opens a story with everything around it. */
+	const openStorybook = async ( id ) => {
+		const page = await browser.newPage();
+		await page.goto( `${ url }/?path=/story/${ id }` );
+		return page;
+	};
+
 	/** Opens a story, with the site and the editor next to each other. */
 	const open = async ( id, globals = '' ) => {
 		const page = await openPage( id, `view:both${ globals }` );
@@ -67,6 +74,7 @@ export async function startStorybook( project ) {
 		getEntries,
 		open,
 		openPage,
+		openStorybook,
 		stop: async () => {
 			await browser.close();
 			child.kill();

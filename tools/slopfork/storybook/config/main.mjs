@@ -3,12 +3,14 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { storyNameFromExport, toId } from 'storybook/internal/csf';
 import { loadCsf } from 'storybook/internal/csf-tools';
 import { mergeConfig } from 'vite';
 
 const require = createRequire( import.meta.url );
 const { getProject } = require( '../project' );
 const { toManifest } = require( '../list' );
+const { saveStory } = require( '../save' );
 const { toExport } = require( '../stories' );
 
 const packageDir = ( name ) => path.dirname( require.resolve( `${ name }/package.json` ) );
@@ -70,10 +72,21 @@ export default {
 		} );
 		return generator;
 	},
-	experimental_serverChannel: ( current ) => ( channel = current ),
+	experimental_serverChannel: ( current ) => {
+		channel = current;
+		channel.on( 'wordpress/save-story', async ( { id, importPath, name, args } ) => {
+			try {
+				const { file, exportName } = saveStory( project, { file: path.resolve( process.cwd(), importPath ), name, args } );
+				channel.emit( 'wordpress/saved-story', { id, file, storyId: toId( id.split( '--' )[ 0 ], storyNameFromExport( exportName ) ) } );
+			} catch ( { message } ) {
+				channel.emit( 'wordpress/saved-story', { id, error: message } );
+			}
+		} );
+		return channel;
+	},
 	experimental_indexers: ( existing = [] ) => [ indexer, writtenIndexer, ...existing ],
 	addons: [ packageDir( '@storybook/addon-docs' ), packageDir( '@storybook/addon-a11y' ) ],
-	managerHead: ( head ) => `${ head }<script>window.wordpressProject = ${ JSON.stringify( { title: project.title } ) };</script>`,
+	managerHead: ( head, { configType } ) => `${ head }<script>window.wordpressProject = ${ JSON.stringify( { title: project.title, isStatic: configType === 'PRODUCTION' } ) };</script>`,
 	typescript: { reactDocgen: false },
 	features: { backgrounds: false, componentsManifest: true, sidebarOnboardingChecklist: false },
 	// For agents. Storybook only knows components that a file with stories imports.

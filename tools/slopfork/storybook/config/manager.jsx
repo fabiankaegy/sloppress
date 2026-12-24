@@ -2,11 +2,11 @@
 
 import * as React from 'react';
 import { useState } from 'react';
-import { ActionList, Badge, EmptyTabContent } from 'storybook/internal/components';
-import { addons, types, useChannel, useStorybookApi } from 'storybook/manager-api';
+import { ActionList, Badge, Button, EmptyTabContent, Form, PopoverProvider } from 'storybook/internal/components';
+import { addons, types, useChannel, useParameter, useStorybookApi, useStorybookState } from 'storybook/manager-api';
 import { create, styled } from 'storybook/theming';
 
-const { title } = window.wordpressProject;
+const { isStatic, title } = window.wordpressProject;
 const DIFFERENCES = 'wordpress/differences';
 const MARKUP = 'wordpress/markup';
 const PANEL = 'wordpress/panel';
@@ -89,10 +89,69 @@ function CopyMarkup() {
 	);
 }
 
+/** Saves the story with everything that someone changed, in the editor or in the controls. */
+function NewStoryForm( { onHide } ) {
+	const api = useStorybookApi();
+	const [ name, setName ] = useState( '' );
+	const [ error, setError ] = useState( null );
+	const { args, id, importPath } = api.getCurrentStoryData();
+	const { index } = useStorybookState();
+	const [ saved, setSaved ] = useState( null );
+	const emit = useChannel( {
+		'wordpress/saved-story': ( result ) => {
+			if ( result.id === id ) {
+				setError( result.error ?? null );
+				setSaved( result.storyId ?? null );
+			}
+		},
+	} );
+	// Storybook needs a moment until it knows the story.
+	React.useEffect( () => {
+		if ( saved && index?.[ saved ] ) {
+			api.selectStory( saved );
+			onHide();
+		}
+	}, [ saved, index ] );
+	return (
+		<form
+			style={ { display: 'grid', gap: 10, width: 260 } }
+			onSubmit={ ( event ) => {
+				event.preventDefault();
+				setError( null );
+				emit( 'wordpress/save-story', { id, importPath, name, args } );
+			} }
+		>
+			<label htmlFor="wordpress-story-name">Name of the new story</label>
+			<Form.Input id="wordpress-story-name" value={ name } onChange={ ( event ) => setName( event.target.value ) } autoFocus required />
+			{ error && <div role="alert">{ error }</div> }
+			<Button type="submit" variant="solid" ariaLabel={ false } disabled={ Boolean( saved ) }>
+				{ saved ? 'Saving…' : 'Save' }
+			</Button>
+		</form>
+	);
+}
+
+function NewStory() {
+	const { block, pattern } = useParameter( 'wordpress', {} );
+	if ( ! block && ! pattern ) {
+		return null;
+	}
+	return (
+		<PopoverProvider ariaLabel="New story" padding={ 16 } placement="bottom" popover={ ( { onHide } ) => <NewStoryForm onHide={ onHide } /> }>
+			<ActionList.Button size="small" ariaLabel={ false }>
+				Save as story
+			</ActionList.Button>
+		</PopoverProvider>
+	);
+}
+
 const isStory = ( { viewMode } ) => viewMode === 'story';
 
 addons.setConfig( { theme: create( { base: window.matchMedia( '(prefers-color-scheme: dark)' ).matches ? 'dark' : 'light', brandTitle: title, brandUrl: './' } ) } );
 addons.register( 'wordpress', () => {
 	addons.add( PANEL, { type: types.PANEL, title: PanelTitle, match: isStory, render: ( { active } ) => ( active ? <Panel /> : null ) } );
 	addons.add( 'wordpress/copy', { type: types.TOOLEXTRA, title: 'Copy as block markup', match: isStory, render: () => <CopyMarkup /> } );
+	if ( ! isStatic ) {
+		addons.add( 'wordpress/new-story', { type: types.TOOLEXTRA, title: 'Save as story', match: isStory, render: () => <NewStory /> } );
+	}
 } );

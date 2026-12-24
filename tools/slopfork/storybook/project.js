@@ -252,9 +252,12 @@ async function createProject( directory ) {
 
 	/** Returns the generated stories of the component that a file with stories belongs to. */
 	const getStoriesNextTo = ( file ) => {
-		const directory = path.dirname( file );
+		const source = findSourceNextTo( file );
+		return source && getStories( source );
+	};
+	const findSourceNextTo = ( file ) => {
 		const name = path.basename( file ).replace( /\.stories\..*$/, '' );
-		return [ `${ name }.php`, 'block.json' ].map( ( candidate ) => path.join( directory, candidate ) ).filter( fs.existsSync ).map( getStories ).find( Boolean );
+		return [ `${ name }.php`, 'block.json' ].map( ( candidate ) => path.join( path.dirname( file ), candidate ) ).find( ( candidate ) => fs.existsSync( candidate ) && getStories( candidate ) );
 	};
 
 	/** The other way around. A pattern has them next to its file, too. */
@@ -325,6 +328,8 @@ async function createProject( directory ) {
 		getSources,
 		getStories,
 		getStoriesNextTo,
+		findSourceNextTo,
+		isInProject: ( file ) => Boolean( getSource( file ) ) && ! IS_IGNORED.test( file ),
 		/** Stories that someone wrote for something else than a block, such as a shared button, are with the other components. */
 		getOwnTitle: ( file, title ) => getGroup( file, `Components/${ title.replace( /^Components\//, '' ) }` ),
 		findStoriesFile,
@@ -332,6 +337,11 @@ async function createProject( directory ) {
 		getBlockOf: ( file ) => getComponents().find( ( block ) => block.file === file ),
 		getCatalog: () => catalog,
 		getError,
+		/** The languages that the project has translations for. */
+		getLanguages: () => {
+			const locales = project.sources.flatMap( ( { root } ) => findFiles( path.join( root, 'languages' ), /\.(mo|l10n\.php)$/ ) ).map( ( file ) => path.basename( file ).match( /(?:^|-)([a-z]{2,3}(?:_[A-Z]{2})?(?:_[a-z0-9]+)?)\.(?:mo|l10n\.php)$/ )?.[ 1 ] ).filter( Boolean );
+			return Object.fromEntries( [ ...new Set( locales ) ].sort().map( ( locale ) => [ locale, new Intl.DisplayNames( [ 'en' ], { type: 'language' } ).of( locale.split( '_' ).slice( 0, 2 ).join( '-' ) ) ] ) );
+		},
 		/** Storybook can ask for the stories of a new file before this has seen it. */
 		waitFor: async ( file ) => {
 			if ( isSource( file ) && fs.existsSync( file ) && fs.statSync( file ).mtimeMs > loadedAt ) {

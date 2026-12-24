@@ -10,3 +10,4 @@ add_action(
 		)
 	)
 );
+add_action( 'after_setup_theme', static fn () => load_theme_textdomain( 'bay', __DIR__ . '/languages' ) );

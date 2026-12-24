@@ -58,8 +58,8 @@ let serializer = {};
  * Returns the block markup of a story. PHP can write that of most blocks. For the others, this needs their `save`
  * function, so it starts an editor that nobody sees, and keeps it.
  */
-async function getMarkup( blocks, version ) {
-	const { error, guess, markup, needsEditor } = await post( 'markup', { blocks } );
+async function getMarkup( blocks, version, locale ) {
+	const { error, guess, markup, needsEditor } = await post( 'markup', { blocks, ...( locale && { globals: { locale } } ) } );
 	if ( error ) {
 		throw new Error( error );
 	}
@@ -100,11 +100,11 @@ async function getMarkup( blocks, version ) {
 }
 
 /** The markup of the last blocks, or why there is none. */
-function useMarkup( blocks, version ) {
+function useMarkup( blocks, version, locale ) {
 	const [ result, setResult ] = useState( {} );
 	useEffect( () => {
 		let isCurrent = true;
-		getMarkup( blocks, version ).then(
+		getMarkup( blocks, version, locale ).then(
 			( markup ) => {
 				if ( isCurrent ) {
 					addons.getChannel().emit( CHANNEL.markup, markup );
@@ -114,7 +114,7 @@ function useMarkup( blocks, version ) {
 			( { message } ) => isCurrent && setResult( { error: message } )
 		);
 		return () => ( isCurrent = false );
-	}, [ JSON.stringify( blocks ), version ] );
+	}, [ JSON.stringify( blocks ), version, locale ] );
 	return result;
 }
 
@@ -274,9 +274,9 @@ export function Story( { blocks, globals, viewMode, storyId, template, intended,
 	const [ isIdle, setIsIdle ] = useState( false );
 	const isInDocs = viewMode === 'docs';
 	const view = isInDocs ? 'site' : globals.view ?? 'site';
-	const { variation = '', direction = '', locale = '' } = globals;
-	const { markup, error: markupError } = useMarkup( blocks, version );
-	const story = useMemo( () => ( { markup, template, globals: { variation, direction, locale } } ), [ markup, template, variation, direction, locale ] );
+	const { variation = '', direction = '', locale = '', scheme = '' } = globals;
+	const { markup, error: markupError } = useMarkup( blocks, version, locale );
+	const story = useMemo( () => ( { markup, template, globals: { variation, direction, locale, ...( scheme && { scheme } ) } } ), [ markup, template, variation, direction, locale, scheme ] );
 	const [ differences, ready ] = useComparison( storyId, intended );
 	const count = differences?.filter( ( { reason } ) => ! reason ).length;
 

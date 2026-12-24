@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
@@ -109,6 +109,51 @@ test( 'a component that is not a block has the colors of the theme', async () =>
 	await label.waitFor();
 	await page.waitForFunction( ( element ) => getComputedStyle( element ).color === 'rgb(29, 92, 107)', await label.elementHandle() );
 	await page.close();
+} );
+
+test( 'what someone changed can be a story of its own', async () => {
+	const page = await storybook.openStorybook( 'bay-blocks-components-rendered--default' );
+	const save = async ( name ) => {
+		await page.getByRole( 'button', { name: 'Save as story' } ).click();
+		await page.getByLabel( 'Name of the new story' ).fill( name );
+		await page.getByRole( 'button', { name: 'Save', exact: true } ).click();
+	};
+	await page.locator( '#control-count' ).fill( '7' );
+	const site = page.frameLocator( '#storybook-preview-iframe' ).frameLocator( 'iframe[title="Site"][data-ready]' );
+	await site.getByText( 'Boats: 7' ).waitFor();
+	await save( 'Seven boats' );
+	await page.waitForURL( /bay-blocks-components-rendered--seven-boats/ );
+	await site.getByText( 'Boats: 7' ).waitFor();
+	const file = path.join( project, 'plugin/blocks/rendered/rendered.stories.jsx' );
+	assert.equal(
+		readFileSync( file, 'utf8' ),
+		`import component from './block.json';
+
+export default { component };
+
+export const SevenBoats = {
+	name: 'Seven boats',
+	args: { count: 7 },
+};
+`
+	);
+	// The next one goes into the same file, and none replaces another.
+	await save( 'Seven Boats' );
+	await page.getByRole( 'alert' ).filter( { hasText: 'There is a story "Seven Boats" already.' } ).waitFor();
+	await page.close();
+} );
+
+test( 'the toolbar chooses dark mode and the language', async () => {
+	const getBackground = ( frame ) => frame.locator( 'body' ).evaluate( ( body ) => getComputedStyle( body ).backgroundColor );
+	const { page, site, editor } = await storybook.open( 'bay-patterns-visit--default', ';scheme:dark;locale:de_DE' );
+	await site.getByText( 'Besuchen Sie uns' ).waitFor();
+	assert.equal( await getBackground( site ), 'rgb(1, 2, 3)' );
+	assert.equal( await getBackground( editor ), 'rgb(1, 2, 3)' );
+	await page.close();
+	const light = await storybook.open( 'bay-patterns-visit--default', ';scheme:light' );
+	await light.site.getByText( 'Visit us' ).waitFor();
+	assert.notEqual( await getBackground( light.site ), 'rgb(1, 2, 3)' );
+	await light.page.close();
 } );
 
 test( 'a block can start with an empty file, and shows up without a restart', async () => {
