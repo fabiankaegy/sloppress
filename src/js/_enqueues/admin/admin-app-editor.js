@@ -323,10 +323,10 @@
 				source.execCommand( 'insertText', false, text ?? ( 1 === key.length ? key : '' ) );
 			} else {
 				// The editor makes blocks out of it.
-				const clipboardData = new DataTransfer();
+				const clipboardData = new window.DataTransfer();
 				clipboardData.setData( 'text/plain', text );
 				clipboardData.setData( 'text/html', html );
-				const event = new ClipboardEvent( 'paste', { bubbles: true, cancelable: true } );
+				const event = new window.ClipboardEvent( 'paste', { bubbles: true, cancelable: true } );
 				// Firefox leaves it empty in an event from a script.
 				Object.defineProperty( event, 'clipboardData', { value: clipboardData } );
 				if ( source.activeElement.dispatchEvent( event ) ) {
