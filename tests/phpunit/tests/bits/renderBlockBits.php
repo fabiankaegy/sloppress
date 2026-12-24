@@ -394,6 +394,81 @@ class Tests_Bits_RenderBlockBits extends WP_UnitTestCase {
 		$this->assertSame( $content, get_post( $post_id )->post_content );
 	}
 
+	/**
+	 * @dataProvider data_links
+	 */
+	public function test_links( $value, string $href, ?string $expected ) {
+		$this->register_source( $value, array( 'fields' => array( array( 'type' => 'url' ) ) ) );
+
+		$this->assertSame(
+			'<p>' . ( null === $expected ? '<a >x</a>' : '<a href="' . $expected . '">x</a>' ) . '</p>',
+			trim( $this->render( '<a href="' . $href . '">x</a>' ) )
+		);
+	}
+
+	public function data_links() {
+		return array(
+			'value'                      => array( 'https://example.com/?a=1&#038;b=2', 'https://old.example/#wp-bit=test%2Fvalue', 'https://example.com/?a=1&#038;b=2' ),
+			'without a fallback'         => array( 'https://example.com/', '#wp-bit=test/value', 'https://example.com/' ),
+			'no value'                   => array( null, 'https://old.example/?a=1&amp;b=2#wp-bit=test%2Fvalue', 'https://old.example/?a=1&#038;b=2' ),
+			'no value and no fallback'   => array( null, '#wp-bit=test%2Fvalue', null ),
+			'empty value'                => array( '', 'https://old.example/#wp-bit=test%2Fvalue', null ),
+			'unsafe protocol'            => array( 'javascript:alert(1)', 'https://old.example/#wp-bit=test%2Fvalue', 'https://old.example/' ),
+			'breaking out of attributes' => array( 'https://example.com/"><script>', 'https://old.example/#wp-bit=test%2Fvalue', 'https://example.com/script' ),
+			'unknown source'             => array( 'x', 'https://old.example/#wp-bit=gone%2Fvalue&amp;a[]=1', 'https://old.example/' ),
+			'other fragment'             => array( 'x', 'https://old.example/#wp-bits', 'https://old.example/#wp-bits' ),
+		);
+	}
+
+	public function test_only_url_fields_are_addresses() {
+		update_option( 'blogname', 'https://example.com/' );
+
+		$this->assertSame(
+			'<p><a >x</a></p>',
+			trim( $this->render( '<a href="#wp-bit=core/site-data&amp;field=title">x</a>' ) )
+		);
+	}
+
+	public function test_links_to_values_of_the_post() {
+		register_post_meta(
+			'post',
+			'price',
+			array(
+				'type'         => 'string',
+				'single'       => true,
+				'show_in_rest' => array( 'schema' => array( 'format' => 'uri' ) ),
+			)
+		);
+		update_post_meta( self::$post_id, 'price', 'https://example.com/tickets' );
+
+		$this->assertSame(
+			'<p><a href="' . get_permalink( self::$post_id ) . '">a</a> <a href="https://example.com/tickets">b</a></p>',
+			trim( $this->render( '<a href="#wp-bit=core/post-data&amp;field=link">a</a> <a href="#wp-bit=core/post-meta&amp;key=price">b</a>' ) )
+		);
+	}
+
+	public function test_button_link() {
+		$html = $this->do_blocks( '<!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link" href="#wp-bit=core/site-data&amp;field=url">Home</a></div><!-- /wp:button -->' );
+
+		$this->assertStringContainsString( ' href="' . esc_url( home_url( '/' ) ) . '"', $html );
+	}
+
+	public function test_alternative_text_is_plain_text() {
+		update_option( 'blogname', 'Tom & "Co"' );
+
+		$html = $this->do_blocks( '<!-- wp:image {"metadata":{"bindings":{"alt":{"source":"core/site-data","args":{"field":"title"}}}}} --><figure class="wp-block-image"><img src="https://example.com/a.jpg" alt="Old"/></figure><!-- /wp:image -->' );
+		$tag  = new WP_HTML_Tag_Processor( $html );
+		$tag->next_tag( 'IMG' );
+
+		$this->assertSame( get_option( 'blogname' ), str_replace( array( '&', '"' ), array( '&amp;', '&quot;' ), $tag->get_attribute( 'alt' ) ) );
+	}
+
+	public function test_a_contributor_can_save_links() {
+		$link = '<a href="https://example.com/#wp-bit=core/post-meta&amp;key=price">x</a>';
+
+		$this->assertSame( $link, wp_kses( $link, 'post' ) );
+	}
+
 	public function test_render_bit_filter() {
 		$this->register_source( 'v' );
 		$filter = static fn( $html, $bit ) => "<mark>{$bit['name']} $html {$bit['attributes']['a']}</mark>";

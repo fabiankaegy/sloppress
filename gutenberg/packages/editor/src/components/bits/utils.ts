@@ -37,6 +37,14 @@ type SavedObject = RichTextFormat & {
 	unregisteredAttributes?: Record< string, string >;
 };
 
+const getWords = ( text: string ) =>
+	text
+		.normalize( 'NFD' )
+		.replace( /\p{M}/gu, '' )
+		.toLowerCase()
+		.split( /\s+/ )
+		.filter( Boolean );
+
 /**
  * Returns the attribute that saves an argument. `startYear` is
  * `data-start-year`, as in `dataset`.
@@ -146,11 +154,45 @@ export function getBitAttributes( bit: Bit ) {
 }
 
 /**
+ * Whether a bit is what the writer searches for.
+ *
+ * @param search The search.
+ * @param texts  What the writer sees of the bit.
+ */
+export function isMatch( search: string, ...texts: string[] ) {
+	const words = getWords( texts.join( ' ' ) );
+	return getWords( search ).every( ( part ) =>
+		words.some( ( word ) => word.startsWith( part ) )
+	);
+}
+
+/**
+ * Returns the arguments of a field, with the defaults of its settings.
+ *
+ * @param field The field.
+ */
+export function getDefaultArgs( field: BlockBindingsSourceField ): BitArgs {
+	return {
+		...field.args,
+		...Object.fromEntries(
+			Object.entries( field.settings ).map( ( [ key, setting ] ) => [
+				key,
+				setting.default ?? null,
+			] )
+		),
+	};
+}
+
+/**
  * Returns the bits that a writer can choose from.
  *
  * @param context The context of the block that holds the text.
+ * @param types   The types that can be used in this place.
  */
-export function getAvailableBits( context: BlockContext ): Bit[] {
+export function getAvailableBits(
+	context: BlockContext,
+	types: BlockBindingsSourceField[ 'type' ][] = [ 'string', 'date' ]
+): Bit[] {
 	return Object.entries( getBlockBindingsSources() ).flatMap(
 		( [ name, { fields = [], usesContext = [] } ] ) => {
 			// Unlike a post, a term is never known later: a template is for
@@ -161,7 +203,7 @@ export function getAvailableBits( context: BlockContext ): Bit[] {
 			return ( fields ?? [] )
 				.filter(
 					( { type, post_types: postTypes } ) =>
-						type !== 'url' &&
+						types.includes( type ) &&
 						( ! postTypes?.length ||
 							! context.postType ||
 							postTypes.includes( context.postType as string ) )
@@ -170,17 +212,7 @@ export function getAvailableBits( context: BlockContext ): Bit[] {
 					name,
 					usesContext,
 					field,
-					args: {
-						...field.args,
-						...Object.fromEntries(
-							Object.entries( field.settings ).map(
-								( [ key, setting ] ) => [
-									key,
-									setting.default ?? null,
-								]
-							)
-						),
-					},
+					args: getDefaultArgs( field ),
 				} ) );
 		}
 	);
