@@ -501,11 +501,13 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		$this->assertSame(
 			array(
 				array(
-					'label' => 'Long & good (2)',
+					'label' => 'Long & good',
+					'count' => 2,
 					'url'   => 'edit.php?post_type=post&length=long&filter_action=1',
 				),
 				array(
 					'label' => 'Reports',
+					'count' => null,
 					'url'   => 'admin.php?page=reports',
 				),
 			),
@@ -933,6 +935,49 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 
 		wp_admin_app_save_post_list_view( 'post', $nonce, null );
 		$this->assertNull( wp_admin_app_get_post_list_screen( 'post' )['persistedView'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_post_list_screen
+	 */
+	public function test_the_most_common_filters_always_show() {
+		$screen  = wp_admin_app_get_post_list_screen( 'post' );
+		$filters = array_column( $screen['fields'], 'filterBy', 'id' );
+
+		$this->assertTrue( $filters['author']['isPrimary'] );
+		$this->assertSame( array( 'isAny' ), $filters['status']['operators'] );
+		$this->assertTrue( $filters['status']['isPrimary'] );
+		$this->assertArrayNotHasKey( 'isPrimary', $filters['categories'] );
+		$this->assertSame( 'Search Posts', $screen['labels']['search'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_post_list_screen
+	 */
+	public function test_only_posts_with_a_page_on_the_site_have_a_preview() {
+		$this->assertTrue( wp_admin_app_get_post_list_screen( 'post' )['hasPreview'] );
+
+		add_filter( 'is_post_type_viewable', '__return_false' );
+		$this->assertFalse( wp_admin_app_get_post_list_screen( 'post' )['hasPreview'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_hide_preview_toolbar
+	 */
+	public function test_a_preview_has_no_toolbar() {
+		$this->assertTrue( apply_filters( 'show_admin_bar', true ) );
+		$_GET['wp_site_preview'] = '1';
+		$this->assertFalse( apply_filters( 'show_admin_bar', true ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_stop_preview_transitions
+	 */
+	public function test_a_preview_has_no_view_transitions() {
+		$this->assertSame( PHP_INT_MAX, has_action( 'wp_head', 'wp_admin_app_stop_preview_transitions' ), 'It comes after the styles of the theme.' );
+		$this->assertSame( '', get_echo( 'wp_admin_app_stop_preview_transitions' ) );
+		$_GET['wp_site_preview'] = '1';
+		$this->assertStringContainsString( 'navigation: none', get_echo( 'wp_admin_app_stop_preview_transitions' ) );
 	}
 
 	/**

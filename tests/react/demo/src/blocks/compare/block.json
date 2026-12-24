@@ -1,0 +1,16 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "react-demo/compare",
+	"title": "React compare",
+	"category": "media",
+	"icon": "core/columns",
+	"attributes": {
+		"before": { "type": "object" },
+		"after": { "type": "object" },
+		"caption": { "type": "string" }
+	},
+	"supports": { "align": [ "wide" ] },
+	"component": "file:./view.jsx",
+	"style": "react-react-demo-blocks"
+}

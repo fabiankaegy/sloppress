@@ -4,7 +4,7 @@
  * It hydrates the client components, and calls server functions for them.
  */
 
-import { loaded } from './runtime-modules';
+import { loaded, provideModule } from './runtime-modules';
 import { importModule } from './interactivity';
 import { createFromFetch, createFromReadableStream, createServerReference, encodeReply } from 'react-server-dom-webpack/client.browser';
 import { createContext, createElement, startTransition, use, useCallback, useContext, useEffect, useState, useSyncExternalStore, useTransition } from 'react';
@@ -205,6 +205,35 @@ if ( document.readyState === 'loading' ) {
 	start();
 }
 
+/** What PHP rendered stays, so this is only for dates that a component adds later. */
+export const formatDate = ( value, format ) => {
+	const date = new Date( value );
+	if ( Number.isNaN( date.getTime() ) ) {
+		return '';
+	}
+	return format === 'c' ? date.toISOString() : date.toLocaleDateString( document.documentElement.lang || undefined, { dateStyle: 'long' } );
+};
+
+/** Whether this is the editor, where nothing may change the site. */
+let isEditor = false;
+
+/** The elements that PHP has slots for, by the ids of the slots. `primitives/php.jsx` provides them. */
+export const Slots = createContext( null );
+
+provideModule( 'wp-react/slot', { Slot: ( { id } ) => use( Slots )?.get( id ) ?? null } );
+
+/**
+ * Reads what PHP rendered for the editor.
+ *
+ * @param {string} rows
+ * @return {Promise<ReactNode>} The tree. It has to be in a `<Suspense>`.
+ */
+export async function readRows( rows ) {
+	isEditor = true;
+	const { tree } = await createFromReadableStream( new Response( rows ).body, { callServer: async () => {} } );
+	return tree;
+}
+
 // The router calls these. See `react-islands.ts` in the Interactivity API.
 
 /** Shows an app that is new on the page. */
@@ -255,10 +284,13 @@ export function showPage( url, payloads ) {
 let router;
 /** Everyone waits for the same promise, so that the last navigation is also the last one for the router. */
 const loadRouter = () => ( router ??= importModule( '@wordpress/interactivity-router' ).catch( () => null ) );
-const canNavigate = ( url ) => ! apps.has( document ) && new URL( url, window.location.href ).origin === window.location.origin;
+const canNavigate = ( url ) => ! isEditor && ! apps.has( document ) && new URL( url, window.location.href ).origin === window.location.origin;
 
 /** Opens a page without loading it as a new document, if that is possible. */
 async function navigate( url, options ) {
+	if ( isEditor ) {
+		return;
+	}
 	const { actions } = ( canNavigate( url ) && ( await loadRouter() ) ) || {};
 	if ( ! actions ) {
 		window.location.assign( url );
@@ -283,13 +315,17 @@ async function prefetch( url ) {
 export function useNavigation() {
 	const app = useContext( AppContext );
 	useEffect( () => {
+		// In the editor, there is no app, and nowhere to go.
+		if ( ! app ) {
+			return;
+		}
 		app.navigators++;
 		return () => void app.navigators--;
 	}, [ app ] );
 	const url = useSyncExternalStore(
 		subscribe,
 		() => pageUrl,
-		() => app.url ?? pageUrl
+		() => app?.url ?? pageUrl
 	);
 	const [ isPending, startNavigation ] = useTransition();
 	const go = useCallback( ( href, options ) => startNavigation( () => navigate( href, options ) ), [ startNavigation ] );
@@ -304,7 +340,7 @@ function subscribe( listener ) {
 /** Connects the forms and buttons of client components to a server function. */
 export const reference = ( id ) =>
 	// The function is the same for all apps on the page, so the one that the user just used is the best guess.
-	createServerReference( id, ( ...call ) => ( appOf( window.event?.target ?? document.activeElement )?.payload ?? createPayload( read( () => {} ) ) ).callServer( ...call ) );
+	createServerReference( id, ( ...call ) => ( isEditor ? Promise.resolve() : ( appOf( window.event?.target ?? document.activeElement )?.payload ?? createPayload( read( () => {} ) ) ).callServer( ...call ) ) );
 
 /**
  * Renders the server components of an app again, for example after something changed.

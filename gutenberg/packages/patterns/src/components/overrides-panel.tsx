@@ -4,44 +4,49 @@ import {
 } from '@wordpress/block-editor';
 import { PanelBody } from '@wordpress/components';
 import { useSelect } from '@wordpress/data';
-import { useMemo } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { isOverridableBlock } from '../api';
+import { getBlockOptions, getPatternBlocks } from '../api/pattern-options';
+import { expandPresets, getOptionPresets } from '../api/pattern-option-presets';
 import { unlock } from '../lock-unlock';
 
-const { BlockQuickNavigation } = unlock( blockEditorPrivateApis );
+const { BlockQuickNavigation, getSlotDefinition } = unlock(
+	blockEditorPrivateApis
+);
 
+/**
+ * Lists the blocks of a pattern that its instances can change, whether that is with
+ * overrides, options, or a slot.
+ */
 export default function OverridesPanel() {
-	const { allClientIds, supportedBlockTypesRaw } = useSelect(
-		( select ) => ( {
-			allClientIds:
-				select( blockEditorStore ).getClientIdsWithDescendants(),
-			supportedBlockTypesRaw:
-				select( blockEditorStore ).getSettings()
-					?.__experimentalBlockBindingsSupportedAttributes,
-		} ),
-		[]
-	);
-	const { getBlock } = useSelect( blockEditorStore );
-	const clientIdsWithOverrides = useMemo( () => {
-		const supportedBlockTypes = Object.keys( supportedBlockTypesRaw ?? {} );
-		return allClientIds.filter( ( clientId ) => {
-			// The IDs come from the same store, so each block exists.
-			const block = getBlock( clientId )!;
-			return (
-				supportedBlockTypes.includes( block.name ) &&
-				isOverridableBlock( block )
-			);
-		} );
-	}, [ allClientIds, getBlock, supportedBlockTypesRaw ] );
+	const clientIds = useSelect( ( select ) => {
+		const { getBlocks, getSettings } = select( blockEditorStore );
+		const supportedBlockTypes = Object.keys(
+			getSettings()?.__experimentalBlockBindingsSupportedAttributes ?? {}
+		);
+		const presets = getOptionPresets( getSettings() );
+		return getPatternBlocks( getBlocks() )
+			.filter(
+				( block ) =>
+					( supportedBlockTypes.includes( block.name ) &&
+						isOverridableBlock( block ) ) ||
+					Object.keys(
+						getBlockOptions(
+							expandPresets( block.attributes, presets )
+						)
+					).length ||
+					getSlotDefinition( block.attributes.metadata )
+			)
+			.map( ( { clientId } ) => clientId );
+	}, [] );
 
-	if ( ! clientIdsWithOverrides?.length ) {
+	if ( ! clientIds.length ) {
 		return null;
 	}
 
 	return (
-		<PanelBody title={ __( 'Overrides' ) }>
-			<BlockQuickNavigation clientIds={ clientIdsWithOverrides } />
+		<PanelBody title={ __( 'Pattern instances' ) }>
+			<BlockQuickNavigation clientIds={ clientIds } />
 		</PanelBody>
 	);
 }

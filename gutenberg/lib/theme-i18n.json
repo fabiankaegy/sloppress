@@ -69,6 +69,16 @@
 				}
 			]
 		},
+		"patternOptions": {
+			"*": {
+				"label": "Pattern option label",
+				"choices": [
+					{
+						"label": "Pattern option choice label"
+					}
+				]
+			}
+		},
 		"blocks": {
 			"*": {
 				"typography": {

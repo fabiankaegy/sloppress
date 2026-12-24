@@ -526,6 +526,11 @@
 		"filePath": "library/currency-pound.svg"
 	},
 	{
+		"slug": "cursor",
+		"label": "Cursor",
+		"filePath": "library/cursor.svg"
+	},
+	{
 		"slug": "custom-link",
 		"label": "Custom Link",
 		"filePath": "library/custom-link.svg"
@@ -857,6 +862,16 @@
 		"slug": "heading-level-6",
 		"label": "Heading Level 6",
 		"filePath": "library/heading-level-6.svg"
+	},
+	{
+		"slug": "heart",
+		"label": "Heart",
+		"filePath": "library/heart.svg"
+	},
+	{
+		"slug": "heart-filled",
+		"label": "Heart Filled",
+		"filePath": "library/heart-filled.svg"
 	},
 	{
 		"slug": "help",

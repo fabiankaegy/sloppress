@@ -2006,6 +2006,13 @@ function resolve_pattern_blocks( $blocks ) {
 				continue;
 			}
 
+			// Refer to synced patterns instead of copying their content.
+			if ( ! empty( $pattern['synced'] ) ) {
+				$blocks[ $i ] = parse_blocks( wp_get_synced_pattern_instance( $slug ) )[0];
+				++$i;
+				continue;
+			}
+
 			$blocks_to_insert = parse_blocks( trim( $pattern['content'] ) );
 
 			/*

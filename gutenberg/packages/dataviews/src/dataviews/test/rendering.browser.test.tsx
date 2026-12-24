@@ -418,6 +418,55 @@ describe( 'DataViews rendering', () => {
 				)
 			).toEqual( [] );
 		} );
+
+		it( 'closes the gaps between previews of different heights', async () => {
+			await render(
+				<div style={ { width: 600 } }>
+					<DataViews
+						data={ items.slice( 0, 3 ) }
+						fields={ [
+							...fields,
+							{
+								id: 'preview',
+								render: ( { item } ) => (
+									<div
+										style={ {
+											height: Number( item.id ) * 100,
+										} }
+									/>
+								),
+							},
+						] }
+						view={ {
+							...gridView,
+							mediaField: 'preview',
+							layout: { aspectRatio: 'auto' },
+						} }
+						onChangeView={ () => {} }
+						paginationInfo={ { totalItems: 3, totalPages: 1 } }
+						defaultLayouts={ defaultLayouts }
+					/>
+				</div>
+			);
+			const getCards = () =>
+				page
+					.getByRole( 'gridcell' )
+					.elements()
+					.map( ( card ) => card.getBoundingClientRect() );
+
+			// The third card is right below the first one, although the second
+			// one, which is in the same row as the first, is taller.
+			await expect
+				.poll( () => {
+					const [ , second, third ] = getCards();
+					return third.top < second.bottom;
+				} )
+				.toBe( true );
+			const [ first, second, third ] = getCards();
+			expect( second.left ).toBeGreaterThan( first.left );
+			expect( third.left ).toBe( first.left );
+			expect( third.top ).toBeGreaterThanOrEqual( first.bottom );
+		} );
 	} );
 
 	describe( 'list layout', () => {

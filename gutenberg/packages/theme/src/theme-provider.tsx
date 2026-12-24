@@ -24,7 +24,7 @@ export const ThemeProvider = ( {
 	isRoot = false,
 	onColorWarnings,
 }: ThemeProviderProps ) => {
-	const { themeProviderStyles, resolvedSettings, colorWarnings } =
+	const { themeProviderStyles, resolvedSettings, getColorWarnings } =
 		useThemeProviderStyles( {
 			color,
 			cursor,
@@ -34,6 +34,7 @@ export const ThemeProvider = ( {
 	const cornerRadiusPreset =
 		resolvedSettings.cornerRadius ?? DEFAULT_THEME_SETTINGS.cornerRadius;
 	const onColorWarningsEvent = useEvent( onColorWarnings );
+	const hasColorWarningsCallback = !! onColorWarnings;
 
 	const contextValue = useMemo(
 		() => ( {
@@ -45,10 +46,10 @@ export const ThemeProvider = ( {
 	const wrapperRef = useRef< HTMLDivElement >( null );
 
 	useEffect( () => {
-		if ( colorWarnings !== undefined ) {
-			onColorWarningsEvent( colorWarnings );
+		if ( hasColorWarningsCallback && getColorWarnings ) {
+			onColorWarningsEvent( getColorWarnings() );
 		}
-	}, [ colorWarnings, onColorWarningsEvent ] );
+	}, [ hasColorWarningsCallback, getColorWarnings, onColorWarningsEvent ] );
 
 	// For root providers, mirror the wrapper's custom properties and preset
 	// attributes onto the document element of the wrapper's own document

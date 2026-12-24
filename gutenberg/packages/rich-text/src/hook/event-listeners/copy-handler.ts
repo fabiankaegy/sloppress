@@ -2,7 +2,7 @@ import { toHTMLString } from '../../to-html-string';
 import { isCollapsed } from '../../is-collapsed';
 import { slice } from '../../slice';
 import { remove } from '../../remove';
-import { getTextContent } from '../../get-text-content';
+import { toPlainText } from '../../to-plain-text';
 import type { RichTextField } from '../types';
 
 export function onCopy( field: RichTextField, event: ClipboardEvent ) {
@@ -18,7 +18,7 @@ export function onCopy( field: RichTextField, event: ClipboardEvent ) {
 	}
 
 	const selectedRecord = slice( record.current );
-	const plainText = getTextContent( selectedRecord );
+	const plainText = toPlainText( selectedRecord );
 	const html = toHTMLString( { value: selectedRecord } );
 	event.clipboardData!.setData( 'text/plain', plainText );
 	event.clipboardData!.setData( 'text/html', html );

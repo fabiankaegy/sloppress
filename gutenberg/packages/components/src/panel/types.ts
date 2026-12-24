@@ -72,6 +72,12 @@ export type PanelBodyProps = {
 	 */
 	initialOpen?: boolean;
 	/**
+	 * A stable name for the panel, which is not translated. Plugins can add
+	 * controls to a panel in a block's `InspectorControls` by its name, using
+	 * `registerInspectorControl` from `@wordpress/block-editor`.
+	 */
+	name?: string;
+	/**
 	 * A function that is called any time the component is toggled from its closed
 	 * state to its opened state, or vice versa.
 	 *

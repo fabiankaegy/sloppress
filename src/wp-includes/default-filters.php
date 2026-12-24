@@ -808,6 +808,7 @@ add_filter( 'render_block', 'wp_render_typography_support', 10, 2 );
 
 // Inline note markers.
 add_filter( 'render_block', 'wp_strip_inline_note_markers' );
+add_filter( 'render_block', '_wp_render_block_bits', 1, 3 );
 
 // User preferences.
 add_action( 'init', 'wp_register_persisted_preferences_meta' );
@@ -820,6 +821,7 @@ add_filter( 'wp_save_post_revision_post_has_changed', 'wp_check_revisioned_meta_
 
 // Save revisioned post meta immediately after a revision is saved
 add_action( '_wp_put_post_revision', 'wp_save_revisioned_meta_fields', 10, 2 );
+add_action( 'rest_api_init', array( 'WP_Abilities_Content_Blocks', 'register_revision_summary' ) );
 
 // Include revisioned meta when creating or updating an autosave revision.
 add_action( 'wp_creating_autosave', 'wp_autosave_post_revisioned_meta_fields' );

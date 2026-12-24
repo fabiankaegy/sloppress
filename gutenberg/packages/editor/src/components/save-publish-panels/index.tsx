@@ -5,6 +5,7 @@ import { useCallback } from '@wordpress/element';
 import { privateApis as coreDataPrivateApis } from '@wordpress/core-data';
 import PostPublishPanel from '../post-publish-panel';
 import PluginPrePublishPanel from '../plugin-pre-publish-panel';
+import { useIsPublishButtonReplaced } from '../plugin-publish-action';
 import PluginPostPublishPanel from '../plugin-post-publish-panel';
 import { store as editorStore } from '../../store';
 import { unlock } from '../../lock-unlock';
@@ -27,6 +28,7 @@ export default function SavePublishPanels( {
 }: SavePublishPanelsProps ) {
 	const { closePublishSidebar, togglePublishSidebar } =
 		useDispatch( editorStore );
+	const isPublishButtonReplaced = useIsPublishButtonReplaced();
 	const {
 		publishSidebarOpened,
 		isPublishable,
@@ -67,7 +69,11 @@ export default function SavePublishPanels( {
 				PostPublishExtension={ PluginPostPublishPanel.Slot }
 			/>
 		);
-	} else if ( isPublishable && ! hasOtherEntitiesChanges ) {
+	} else if (
+		isPublishable &&
+		! hasOtherEntitiesChanges &&
+		! isPublishButtonReplaced
+	) {
 		unmountableContent = (
 			<div className="editor-layout__toggle-publish-panel">
 				<WCButton

@@ -44,9 +44,45 @@ export function NotesScreen( { screen, serverFunctions }: Props ) {
 
 - **A list:** `DataViews`. Keep the page, the search and the filters in the URL with `admin.navigate( url )`, and read them from `$_GET` in PHP. `admin-post-list/` does that.
 - **A form:** `useRecordForm()` and `RecordForm` from `@wordpress/dataviews`. `admin-post-list/quick-edit.tsx` does that, also with errors for a field that come from the server.
-- **Tabs and buttons in the header:** The props `navigation` and `actions`. Data from PHP can have a `primaryAction`, `links` and a `description`.
+- **The header:** Data from PHP can have a `primaryAction`, which is the button with a plus, `links`, and a `description` when there is something to say. The prop `actions` has more buttons. `navigation` has the views of a list, or the parts of a screen. Give a view its number as `count`, not in the label. One with a count of 0 only shows while it is open. Call the first one "All". `count` is the text next to the title, such as "Showing 20 of 300 items" from `getItemCount( 20, 300 )`.
+- **Two or three things next to each other:** Panels, see below. Do not draw a line in one surface.
 - **A notice:** `admin.showMessage( text )` for what is only interesting now. Anything else is an admin notice in PHP, or `Notice` from `@wordpress/ui`.
 - **The rest:** `@wordpress/ui` first, then `@wordpress/components`. The design comes with them. Styles of a screen are in `style.css`, with the `--wpds-*` variables.
+
+### Panels
+
+Each panel is a surface of its own on the frame, and scrolls on its own. The content of `AdminScreen` is the first one, with the title of the screen and the main button. The prop `panels` has the others, one or two:
+
+```tsx
+const [ isOpen, setIsOpen ] = useState( false );
+
+<AdminScreen
+	admin={ admin }
+	width="list"
+	panels={
+		<AdminPanel
+			title={ note.title }
+			hasPadding
+			footer={ <SaveButton /> }
+			isOpen={ isOpen }
+			onClose={ () => setIsOpen( false ) }
+		>
+			<NoteForm note={ note } />
+		</AdminPanel>
+	}
+>
+	<DataViews … />
+</AdminScreen>
+```
+
+- **`isOpen` is for narrow windows.** Without room for all panels, the last one that is open shows alone, with a button to go back that calls `onClose`. With room, all of them show. The styles decide that, not JavaScript, so it is right in the first HTML. Do the same for anything that is only for one of the two cases: the class `admin-app__only-narrow` hides an element when there is room.
+- **The way in:** When nothing in the first panel opens the other one, give `actions` a button with `opensPanel: true`. It only shows when the panel has no room, like "Add Category" on a phone.
+- **`canClose`** is for a panel that people open and close, such as the details of a file. It also goes away when there is room, and has a button for that. Leave it in `panels` with `isOpen={ false }`, so that the focus can go back to where it was.
+- **`width`:** `list` (320 to 420 pixels) for a list with a preview, `navigation` (300 to 340) for a tree, and `details` (356) for a few fields next to a wide list. The default is the rest of the room. The one of the first panel is a prop of `AdminScreen`.
+- **A list with a preview,** such as posts, styles or a menu, is always the same two panels: `width="list"` on `AdminScreen`, and an `AdminPanel` for the rest of the room. Both headers have the same height, so do not add a description there. `hasHeader={ false }` gives the preview all of the panel. The header with the way back still shows without room for two panels. Put what is in the preview into one component, such as `PreviewCanvas` in `../admin-post-list/`, without a `key`: it keeps the last item until the next one is there.
+- **Three panels** are only for something that belongs to what is in the second one, such as the settings of a menu item. They need 1200 pixels. With less, the first one is behind the button to go back.
+
+`panels` can come and go. The content keeps its state.
 
 The first render has to be the same on the server and in the browser. So do not read `window`, the time or a random number while rendering.
 

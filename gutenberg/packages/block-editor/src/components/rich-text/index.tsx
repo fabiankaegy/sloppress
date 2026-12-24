@@ -41,7 +41,13 @@ import {
 	deleteFieldFormatSettings,
 } from './field-format-settings';
 import { getAllowedFormats, isEmpty } from './utils';
-import { Content, valueToHTMLString } from './content';
+import {
+	createGetObjectContent,
+	selectObjectContents,
+	useObjectsWithContent,
+} from './object-content';
+import { Content } from './content';
+import { PreviewContent } from './preview-content';
 import { withDeprecations } from './with-deprecations';
 import BlockContext from '../block-context';
 import { unlock } from '../../lock-unlock';
@@ -63,6 +69,7 @@ import type {
 const {
 	useRichText,
 	getDomPositionKey,
+	getObjectContentKey,
 	KeyboardShortcutContext,
 	InputEventContext,
 	RichTextShortcut: UntypedRichTextShortcut,
@@ -127,6 +134,7 @@ function RichTextWrapper(
 	const blockContext = useContext( BlockContext );
 	const registry = useRegistry();
 	const hasValue = adjustedValue.length > 0;
+	const objects = useObjectsWithContent( adjustedValue );
 	const isInsidePatternOverrides = !! blockContext?.[ 'pattern/overrides' ];
 	const hasOverrideEnabled =
 		blockBindings?.__default?.source === 'core/pattern-overrides';
@@ -301,10 +309,15 @@ function RichTextWrapper(
 			...selectSelection(),
 			...bindings,
 			isEditingHost: selectIsEditingHost( bindings.disableBoundBlock ),
+			objectContents: selectObjectContents(
+				select,
+				objects,
+				blockContext
+			),
 		};
 	};
-	// One subscription for the selection, the bindings and the editing host:
-	// each mounted subscription costs every field, and most fields need none
+	// One subscription for the selection, the bindings, the editing host and the
+	// content of objects: each mounted subscription costs every field, and most fields need none
 	// of them until their block is selected.
 	const {
 		selectionStart,
@@ -316,6 +329,7 @@ function RichTextWrapper(
 		bindingsPlaceholder,
 		bindingsLabel,
 		isEditingHost,
+		objectContents,
 	} = useSelect( selectField, [
 		clientId,
 		identifier,
@@ -330,6 +344,7 @@ function RichTextWrapper(
 		readOnly,
 		shouldDisableForPattern,
 		hasDefaultEditingMode,
+		objects,
 	] );
 
 	const shouldDisableEditing =
@@ -467,7 +482,11 @@ function RichTextWrapper(
 		placeholder: bindingsPlaceholder || placeholder,
 		__unstableDisableFormats: disableFormats,
 		preserveWhiteSpace,
-		__unstableDependencies: [ tagName ],
+		__unstableDependencies: [ tagName, objectContents ],
+		[ getObjectContentKey ]: useMemo(
+			() => createGetObjectContent( objectContents ),
+			[ objectContents ]
+		),
 		allowedFormats: adjustedAllowedFormats,
 		withoutInteractiveFormatting,
 		__unstableFormatTypeHandlerContext: useMemo(
@@ -572,6 +591,7 @@ function RichTextWrapper(
 			? ( blocks ) => onReplace( blocks.flat() )
 			: undefined,
 		completers: autocompleters,
+		formatTypes,
 		record: value,
 		onChange,
 	} );
@@ -815,12 +835,12 @@ const PublicForwardedRichTextContainer = forwardRef<
 			...contentProps
 		} = props;
 		return (
-			<Tag
+			<PreviewContent
 				ref={ ref }
 				{ ...contentProps }
-				dangerouslySetInnerHTML={ {
-					__html: valueToHTMLString( value, multiline ) || '<br>',
-				} }
+				tagName={ Tag }
+				value={ value }
+				multiline={ multiline }
 			/>
 		);
 	}

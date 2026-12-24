@@ -4,9 +4,9 @@
 	"name": "react-demo/tab",
 	"title": "React tab",
 	"category": "design",
+	"icon": "core/accordion-item",
 	"parent": [ "react-demo/tabs" ],
 	"attributes": { "title": { "type": "string", "default": "Tab" } },
 	"supports": { "layout": true, "spacing": { "blockGap": true, "padding": true } },
-	"component": "file:./view.jsx",
-	"editorScript": "react-demo-editor"
+	"component": "file:./view.jsx"
 }

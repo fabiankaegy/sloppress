@@ -1,6 +1,7 @@
 import type { ComponentProps, MouseEventHandler, ReactNode } from 'react';
 import type { Icon } from '@wordpress/icons';
 import type { Badge } from '@wordpress/ui';
+import type { select as globalSelect } from '@wordpress/data';
 import type {
 	SuggestionItemProps,
 	URLInputSuggestionsProps,
@@ -169,6 +170,43 @@ export type FetchRichUrlData = (
 	url: string,
 	options: { signal: AbortSignal }
 ) => Promise< RichUrlData | null >;
+
+/**
+ * Links whose address is only known when the page renders, such as a field of
+ * the post. The editor sets this with `dynamicLinksKey` in the settings.
+ */
+export interface DynamicLinks {
+	/**
+	 * Returns the suggestions that come before the search results.
+	 */
+	getSuggestions: (
+		search: string,
+		options: {
+			isInitialSuggestions: boolean;
+			context: Record< string, unknown >;
+		}
+	) => Promise< LinkControlSuggestion[] >;
+	/**
+	 * Returns what the preview shows for a URL, or undefined for a normal link.
+	 */
+	selectPreview: (
+		select: typeof globalSelect,
+		url: string,
+		context: Record< string, unknown >
+	) => DynamicLinkPreview | undefined;
+}
+
+export interface DynamicLinkPreview {
+	title: string;
+	/**
+	 * The current address, if it is known.
+	 */
+	url?: string;
+	/**
+	 * Shown in place of the address when it is not known.
+	 */
+	info?: string;
+}
 
 /**
  * Rich preview data of a URL.

@@ -3,6 +3,7 @@ import { toEditableHTMLString } from './to-html-string';
 import { createElement } from './create-element';
 import { isRangeEqual } from './is-range-equal';
 import type {
+	GetObjectContent,
 	RichTextFormatList,
 	RichTextValue,
 	ToDomSelection,
@@ -154,12 +155,14 @@ export function toDom( {
 	prepareEditableTree,
 	isEditableTree = true,
 	placeholder,
+	getObjectContent,
 	doc = document,
 }: {
 	value: RichTextValue;
 	prepareEditableTree?: ( value: RichTextValue ) => RichTextFormatList[];
 	isEditableTree?: boolean;
 	placeholder?: string;
+	getObjectContent?: GetObjectContent;
 	doc?: Document;
 } ) {
 	let startPath: number[] = [];
@@ -207,6 +210,7 @@ export function toDom( {
 		},
 		isEditableTree,
 		placeholder,
+		getObjectContent,
 	} );
 
 	return {
@@ -262,6 +266,7 @@ export function getDomPosition( {
  * @param [options.prepareEditableTree] Function to filter editorable formats.
  * @param [options.__unstableDomOnly]   Only apply elements, no selection.
  * @param [options.placeholder]         Placeholder text.
+ * @param [options.getObjectContent]    Function to get the content to show for objects.
  */
 export function apply( {
 	value,
@@ -269,12 +274,14 @@ export function apply( {
 	prepareEditableTree,
 	__unstableDomOnly,
 	placeholder,
+	getObjectContent,
 }: {
 	value: RichTextValue;
 	current: HTMLElement;
 	prepareEditableTree?: ( value: RichTextValue ) => RichTextFormatList[];
 	__unstableDomOnly?: boolean;
 	placeholder?: string;
+	getObjectContent?: GetObjectContent;
 } ) {
 	// An empty element without the selection gets its content parsed at once,
 	// which is faster than building it node by node.
@@ -284,6 +291,7 @@ export function apply( {
 				? { ...value, formats: prepareEditableTree( value ) }
 				: value,
 			placeholder,
+			getObjectContent,
 		} );
 		return;
 	}
@@ -293,6 +301,7 @@ export function apply( {
 		value,
 		prepareEditableTree,
 		placeholder,
+		getObjectContent,
 		doc: current.ownerDocument,
 	} );
 
@@ -393,6 +402,8 @@ export function applySelection(
 	range.setEnd( endContainer, endOffset );
 
 	const { activeElement } = ownerDocument;
+	const frameDocument = defaultView!.frameElement?.ownerDocument;
+	const outerActiveElement = frameDocument?.activeElement;
 
 	if ( selection.rangeCount > 0 ) {
 		// If the to be added range and the live range are the same, there's no
@@ -418,5 +429,11 @@ export function applySelection(
 		if ( activeElement instanceof defaultView!.HTMLElement ) {
 			activeElement.focus();
 		}
+	}
+
+	// In Firefox, a selection in a frame also moves the focus into the frame,
+	// for example out of an input in a popover.
+	if ( outerActiveElement !== frameDocument?.activeElement ) {
+		( outerActiveElement as HTMLElement ).focus();
 	}
 }

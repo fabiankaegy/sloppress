@@ -93,7 +93,7 @@ Reuse this design across your site.
 -	**Name:** [core/block](https://developer.wordpress.org/block-editor/reference-guides/core-blocks/core-blocks-reusable/core-block-block/)
 -	**Category:** [reusable](https://developer.wordpress.org/block-editor/reference-guides/core-blocks/core-blocks-reusable/)
 -	**Supports:** interactivity (clientNavigation), ~~customCSS~~, ~~customClassName~~, ~~html~~, ~~inserter~~, ~~renaming~~, ~~visibility~~
--	**Attributes:** content, ref
+-	**Attributes:** content, options, ref, slots
 
 ## Breadcrumbs
 
@@ -956,6 +956,16 @@ Display the name of this site. Update the block, and the changes apply everywher
 -	**Category:** [theme](https://developer.wordpress.org/block-editor/reference-guides/core-blocks/core-blocks-theme/)
 -	**Supports:** align (full, wide), anchor, background (backgroundImage, backgroundSize, gradient), color (background, gradients, link, text), dimensions (minHeight, minWidth), interactivity (clientNavigation), shadow, spacing (margin, padding), typography (fitText, fontSize, lineHeight, textAlign), ~~html~~
 -	**Attributes:** isLink, level, levelOptions, linkTarget
+
+## Slot
+
+Holds the blocks that an instance of a synced pattern has in one of the pattern’s slots.
+
+-	**Name:** [core/slot](https://developer.wordpress.org/block-editor/reference-guides/core-blocks/core-blocks-design/core-block-slot/)
+-	**Category:** [design](https://developer.wordpress.org/block-editor/reference-guides/core-blocks/core-blocks-design/)
+-	**Parent:** core/block
+-	**Supports:** interactivity (clientNavigation), ~~className~~, ~~customCSS~~, ~~customClassName~~, ~~html~~, ~~inserter~~, ~~lock~~, ~~renaming~~, ~~reusable~~, ~~visibility~~
+-	**Attributes:** name
 
 ## Social Icon
 

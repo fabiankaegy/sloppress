@@ -355,7 +355,9 @@ function _wp_get_entity_view_config_posttype_page( $data ) {
 function _wp_get_entity_view_config_posttype_wp_block( $data ) {
 	$default_layouts = array(
 		'table' => array(
-			'layout' => array(
+			'fields'          => array( 'sync-status' ),
+			'showDescription' => false,
+			'layout'          => array(
 				'styles' => array(
 					'author' => array(
 						'width' => '1%',
@@ -364,21 +366,34 @@ function _wp_get_entity_view_config_posttype_wp_block( $data ) {
 				),
 			),
 		),
+		// The icon next to the title already shows which patterns are synced.
 		'grid'  => array(
-			'layout' => array(
+			'fields'          => array(),
+			'showDescription' => true,
+			'layout'          => array(
+				'aspectRatio' => 'auto',
 				'badgeFields' => array( 'sync-status' ),
 			),
 		),
 	);
 
 	$default_view = array(
-		'type'       => 'grid',
-		'perPage'    => 20,
-		'titleField' => 'title',
-		'mediaField' => 'preview',
-		'fields'     => array( 'sync-status' ),
-		'filters'    => array(),
-		'layout'     => $default_layouts['grid']['layout'],
+		'type'             => 'grid',
+		'perPage'          => 20,
+		'titleField'       => 'title',
+		'mediaField'       => 'preview',
+		'descriptionField' => 'pattern-options',
+		'fields'           => array(),
+		// The patterns of the site come first. Those from WordPress and the
+		// pattern directory are one filter away.
+		'filters'          => array(
+			array(
+				'field'    => 'source',
+				'operator' => 'isAny',
+				'value'    => array( 'user', 'theme' ),
+			),
+		),
+		'layout'           => $default_layouts['grid']['layout'],
 	);
 
 	$view_list = array(
@@ -390,6 +405,19 @@ function _wp_get_entity_view_config_posttype_wp_block( $data ) {
 			'title' => __( 'Site patterns' ),
 			'slug'  => 'my-patterns',
 		),
+		// These list patterns by what they are, instead of a category.
+		array(
+			'title' => __( 'Favorites' ),
+			'slug'  => 'core/favorites',
+		),
+		array(
+			'title' => __( 'Components' ),
+			'slug'  => 'components',
+		),
+		array(
+			'title' => __( 'Pages' ),
+			'slug'  => 'core/starter-content',
+		),
 	);
 
 	// Gather categories from the block pattern categories registry.
@@ -397,6 +425,9 @@ function _wp_get_entity_view_config_posttype_wp_block( $data ) {
 	$categories = array();
 
 	foreach ( $registry->get_all_registered() as $category ) {
+		if ( 'components' === $category['name'] ) {
+			continue;
+		}
 		$categories[ $category['name'] ] = $category['label'];
 	}
 
@@ -484,7 +515,9 @@ function _wp_get_entity_view_config_posttype_wp_template_part( $data ) {
 			),
 		),
 		'grid'  => array(
-			'layout' => array(),
+			'layout' => array(
+				'aspectRatio' => 'auto',
+			),
 		),
 	);
 

@@ -5,6 +5,6 @@
 	"title": "React waveform",
 	"category": "widgets",
 	"component": "file:./view.jsx",
-	"editorScript": "react-demo-editor",
+	"supports": { "autoRegister": true },
 	"style": "react-react-demo-blocks"
 }

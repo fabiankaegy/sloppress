@@ -116,6 +116,7 @@ import * as shortcode from './shortcode';
 import * as siteLogo from './site-logo';
 import * as siteTagline from './site-tagline';
 import * as siteTitle from './site-title';
+import * as slot from './slot';
 import * as socialLink from './social-link';
 import * as socialLinks from './social-links';
 import * as spacer from './spacer';
@@ -198,6 +199,7 @@ const getAllBlocks = () => {
 		search,
 		separator,
 		shortcode,
+		slot,
 		socialLink,
 		socialLinks,
 		spacer,
@@ -442,4 +444,5 @@ export const __experimentalRegisterExperimentalCoreBlocks =
 			}
 		: undefined;
 
+export { CustomInserterModal as __experimentalIconLibrary } from './icon/components';
 export { privateApis } from './private-apis';

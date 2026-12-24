@@ -10,16 +10,19 @@ import {
 	useRef,
 	useLayoutEffect,
 } from '@wordpress/element';
-import { SearchControl, Popover as WCPopover } from '@wordpress/components';
+import {
+	Button as WCButton,
+	SearchControl,
+	Popover as WCPopover,
+} from '@wordpress/components';
 import { VisuallyHidden } from '@wordpress/ui';
 import { __ } from '@wordpress/i18n';
+import { fullscreen } from '@wordpress/icons';
 import { useDebouncedInput, useViewportMatch } from '@wordpress/compose';
 import { useDispatch, useSelect } from '@wordpress/data';
 import Tips from './tips';
 import InserterPreviewPanel from './preview-panel';
 import BlockTypesTab from './block-types-tab';
-import BlockPatternsTab from './block-patterns-tab';
-import { PatternCategoryPreviews } from './block-patterns-tab/pattern-category-previews';
 import { MediaTab } from './media-tab';
 import InserterSearchResults from './search-results';
 import useInsertionPoint from './hooks/use-insertion-point';
@@ -28,11 +31,16 @@ import {
 	reusableBlocksSelectKey,
 	selectBlockPatternsKey,
 } from '../../store/private-keys';
+import { PatternLibraryModal, PatternLibraryTab } from '../pattern-library';
+import {
+	PatternFiltersMenu,
+	usePatternFilters,
+} from '../pattern-library/filters';
 import TabbedSidebar from '../tabbed-sidebar';
 import { useZoomOut } from '../../hooks/use-zoom-out';
 import { unlock } from '../../lock-unlock';
 import type { InserterItem } from '../../store/types';
-import type { InserterMenuProps, PatternCategory } from './types';
+import type { InserterMenuProps } from './types';
 
 const NOOP = () => {};
 function InserterMenu(
@@ -86,9 +94,9 @@ function InserterMenu(
 	const [ hoveredItem, setHoveredItem ] = useState< InserterItem | null >(
 		null
 	);
-	const [ selectedPatternCategory, setSelectedPatternCategory ] = useState<
-		PatternCategory | null | undefined
-	>( __experimentalInitialCategory );
+	const patternFiltersState = usePatternFilters();
+	const [ patternFilters, setPatternFilters ] = patternFiltersState;
+	const [ isPatternLibraryOpen, setIsPatternLibraryOpen ] = useState( false );
 	const isLargeViewport = useViewportMatch( 'large' );
 	const isMobileViewport = useViewportMatch( 'medium', '<' );
 	const maybeCloseInserter = isMobileViewport ? onClose : NOOP;
@@ -120,7 +128,15 @@ function InserterMenu(
 			insertionIndex: __experimentalInsertionIndex,
 			shouldFocusBlock,
 		} );
-	const { hideInsertionPoint } = useDispatch( blockEditorStore );
+	const { hideInsertionPoint, setInsertionPreview } = unlock(
+		useDispatch( blockEditorStore )
+	);
+
+	// Loads the patterns, so that they are there when their tab is opened.
+	const { getAllPatterns } = unlock( useSelect( blockEditorStore ) );
+	useEffect( () => {
+		getAllPatterns();
+	}, [ getAllPatterns ] );
 	const blockTypesTabRef = useRef< HTMLDivElement >( null );
 
 	const onInsert = useCallback(
@@ -194,18 +210,15 @@ function InserterMenu(
 		[ onToggleInsertionPoint, setHoveredItem ]
 	);
 
-	const onClickPatternCategory = useCallback(
-		( patternCategory: PatternCategory | undefined ) => {
-			setSelectedPatternCategory( patternCategory );
-			onPatternCategorySelection?.();
+	const onPreviewPattern = useCallback(
+		( blocks: Block[] | null ) => {
+			setInsertionPreview( blocks );
+			onToggleInsertionPoint(
+				blocks && { name: blocks.map( ( { name } ) => name ) }
+			);
 		},
-		[ setSelectedPatternCategory, onPatternCategorySelection ]
+		[ onToggleInsertionPoint, setInsertionPreview ]
 	);
-
-	const showPatternPanel =
-		selectedTab === 'patterns' &&
-		! delayedFilterValue &&
-		!! selectedPatternCategory;
 
 	const [ isScrolled, setIsScrolled ] = useState( false );
 	const blocksPanelRef = useRef< HTMLDivElement >( null );
@@ -242,21 +255,33 @@ function InserterMenu(
 
 		return (
 			<>
-				<SearchControl
+				<div
 					className={ clsx( 'block-editor-inserter__search', {
 						'is-scrolled': isScrolled,
+						'has-filters': selectedTab === 'patterns',
 					} ) }
-					onChange={ ( value ) => {
-						if ( hoveredItem ) {
-							setHoveredItem( null );
-						}
-						setFilterValue( value );
-					} }
-					value={ filterValue }
-					label={ __( 'Search' ) }
-					placeholder={ __( 'Search' ) }
-				/>
-				{ !! delayedFilterValue && (
+				>
+					<SearchControl
+						onChange={ ( value ) => {
+							if ( hoveredItem ) {
+								setHoveredItem( null );
+							}
+							setFilterValue( value );
+						} }
+						value={ filterValue }
+						label={ __( 'Search' ) }
+						placeholder={ __( 'Search' ) }
+					/>
+					{ selectedTab === 'patterns' && (
+						<PatternFiltersMenu
+							filters={ patternFilters }
+							onChange={ setPatternFilters }
+							scrollContainerRef={ patternsPanelRef }
+						/>
+					) }
+				</div>
+				{ /* The patterns tab filters its own list. */ }
+				{ !! delayedFilterValue && selectedTab !== 'patterns' && (
 					<InserterSearchResults
 						filterValue={ delayedFilterValue }
 						onSelect={ onSelect }
@@ -269,7 +294,6 @@ function InserterMenu(
 						}
 						showBlockDirectory
 						shouldFocusBlock={ shouldFocusBlock }
-						prioritizePatterns={ selectedTab === 'patterns' }
 					/>
 				) }
 			</>
@@ -289,6 +313,8 @@ function InserterMenu(
 		__experimentalInsertionIndex,
 		isAppender,
 		isScrolled,
+		patternFilters,
+		setPatternFilters,
 	] );
 
 	const blocksTab = useMemo( () => {
@@ -323,29 +349,24 @@ function InserterMenu(
 
 	const patternsTab = useMemo( () => {
 		return (
-			<BlockPatternsTab
+			<PatternLibraryTab
 				rootClientId={ destinationRootClientId }
 				onInsert={ onInsertPattern }
-				onSelectCategory={ onClickPatternCategory }
-				selectedCategory={ selectedPatternCategory }
-			>
-				{ showPatternPanel && (
-					<PatternCategoryPreviews
-						rootClientId={ destinationRootClientId }
-						onInsert={ onInsertPattern }
-						// The panel shows only with a category selected.
-						category={ selectedPatternCategory as PatternCategory }
-						showTitlesAsTooltip
-					/>
-				) }
-			</BlockPatternsTab>
+				onPreview={ onPreviewPattern }
+				searchValue={ delayedFilterValue }
+				filtersState={ patternFiltersState }
+				initialCategory={ __experimentalInitialCategory }
+				onSelectCategory={ onPatternCategorySelection }
+			/>
 		);
 	}, [
 		destinationRootClientId,
 		onInsertPattern,
-		onClickPatternCategory,
-		selectedPatternCategory,
-		showPatternPanel,
+		onPreviewPattern,
+		delayedFilterValue,
+		patternFiltersState,
+		__experimentalInitialCategory,
+		onPatternCategorySelection,
 	] );
 
 	const mediaTab = useMemo( () => {
@@ -356,14 +377,6 @@ function InserterMenu(
 			/>
 		);
 	}, [ destinationRootClientId, onInsert ] );
-
-	const handleSetSelectedTab = ( value: string ) => {
-		// If no longer on patterns tab remove the category setting.
-		if ( value !== 'patterns' ) {
-			setSelectedPatternCategory( null );
-		}
-		setSelectedTab( value );
-	};
 
 	// With only the Blocks tab, the tab list is hidden.
 	const hasSingleTab = ! hasPatternSource && ! hasMediaCategories;
@@ -396,7 +409,6 @@ function InserterMenu(
 	return (
 		<div
 			className={ clsx( 'block-editor-inserter__menu', {
-				'show-panel': showPatternPanel,
 				'is-zoom-out': isZoomOutMode,
 				'has-single-tab': hasSingleTab,
 			} ) }
@@ -405,10 +417,22 @@ function InserterMenu(
 			<div className="block-editor-inserter__main-area">
 				<TabbedSidebar
 					ref={ tabsRef }
-					onSelect={ handleSetSelectedTab }
+					onSelect={ setSelectedTab }
 					onClose={ onClose }
 					selectedTab={ selectedTab }
 					closeButtonLabel={ __( 'Close Block Inserter' ) }
+					actions={
+						selectedTab === 'patterns' && (
+							<WCButton
+								icon={ fullscreen }
+								label={ __( 'Explore all patterns' ) }
+								size="compact"
+								onClick={ () =>
+									setIsPatternLibraryOpen( true )
+								}
+							/>
+						)
+					}
 					tabs={ [
 						{
 							name: 'blocks',
@@ -435,7 +459,6 @@ function InserterMenu(
 											<>
 												{ inserterSearch }
 												{ selectedTab === 'patterns' &&
-													! delayedFilterValue &&
 													patternsTab }
 											</>
 										),
@@ -460,6 +483,13 @@ function InserterMenu(
 					] }
 				/>
 			</div>
+			{ isPatternLibraryOpen && (
+				<PatternLibraryModal
+					rootClientId={ destinationRootClientId }
+					filtersState={ patternFiltersState }
+					onClose={ () => setIsPatternLibraryOpen( false ) }
+				/>
+			) }
 			{ showInserterHelpPanel && hoveredItem && (
 				<WCPopover
 					className="block-editor-inserter__preview-container__popover"

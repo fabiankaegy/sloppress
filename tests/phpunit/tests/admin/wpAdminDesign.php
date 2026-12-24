@@ -62,7 +62,7 @@ class Tests_Admin_wpAdminDesign extends WP_UnitTestCase {
 
 		$css = wp_admin_design_get_styles();
 
-		$this->assertStringContainsString( 'body.admin-color-modern{--wp-admin-chrome-bg:#070a09;', $css );
+		$this->assertStringContainsString( 'body.admin-color-modern{--wp-admin-chrome-bg:#1e1e1e;', $css );
 		$this->assertStringContainsString( 'body.admin-color-stone{--wp-admin-chrome-bg:#d4d4d2;', $css );
 		$this->assertStringContainsString( 'body.admin-color-my-scheme{--wp-admin-chrome-bg:#123456;', $css );
 	}

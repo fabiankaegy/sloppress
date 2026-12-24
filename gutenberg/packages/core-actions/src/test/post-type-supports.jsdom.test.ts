@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import postTypeSupports from '../post_type_supports';
+import type { Pattern } from '../shared/types';
 
 describe( 'post_type_supports', () => {
 	it( 'maps the id of each default action to its JavaScript parts', () => {
@@ -41,5 +42,36 @@ describe( 'post_type_supports', () => {
 		expect( postTypeSupports[ 'move-to-trash' ].isEligible?.( post ) ).toBe(
 			false
 		);
+	} );
+
+	it( 'offers to reset a pattern from a file, and to delete other patterns', () => {
+		const pattern = {
+			id: 1,
+			type: 'wp_block',
+			status: 'publish' as const,
+			title: 'Hero',
+			content: { raw: '', rendered: '' },
+			permissions: { delete: true, update: true },
+		};
+		const fromFile = {
+			...pattern,
+			id: 'theme/hero',
+			source: 'theme',
+			has_theme_file: true,
+		};
+		const customized = { ...fromFile, source: 'custom' };
+		const isEligible = (
+			action: 'delete-post' | 'reset-post',
+			item: object
+		) => postTypeSupports[ action ].isEligible?.( item as Pattern );
+
+		expect( isEligible( 'delete-post', pattern ) ).toBe( true );
+		expect( isEligible( 'reset-post', pattern ) ).toBe( false );
+
+		expect( isEligible( 'delete-post', fromFile ) ).toBe( false );
+		expect( isEligible( 'reset-post', fromFile ) ).toBe( false );
+
+		expect( isEligible( 'delete-post', customized ) ).toBe( false );
+		expect( isEligible( 'reset-post', customized ) ).toBe( true );
 	} );
 } );

@@ -223,6 +223,26 @@ class Tests_View_Config_API extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The list of patterns starts with those of the site, its theme, and plugins.
+	 *
+	 * @covers ::_wp_get_entity_view_config_posttype_wp_block
+	 */
+	public function test_patterns_are_filtered_by_source() {
+		$config = wp_get_entity_view_config( 'postType', 'wp_block' );
+
+		$this->assertSame(
+			array(
+				array(
+					'field'    => 'source',
+					'operator' => 'isAny',
+					'value'    => array( 'user', 'theme' ),
+				),
+			),
+			$config['default_view']['filters']
+		);
+	}
+
+	/**
 	 * The `excerpt` row shows the field's placeholder when the excerpt is
 	 * empty, for every post type whose form lists the field.
 	 *

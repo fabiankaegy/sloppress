@@ -9,6 +9,7 @@ import { useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { store as blockEditorStore } from '../../store';
 import { unlock } from '../../lock-unlock';
+import { InsertionPreview } from './insertion-preview';
 
 export function ZoomOutSeparator( {
 	clientId,
@@ -27,6 +28,8 @@ export function ZoomOutSeparator( {
 		blockInsertionPointVisible,
 		blockInsertionPoint,
 		blocksBeingDragged,
+		preview,
+		isDragging,
 	} = useSelect( ( select ) => {
 		const {
 			getInsertionPoint,
@@ -35,6 +38,8 @@ export function ZoomOutSeparator( {
 			isBlockInsertionPointVisible,
 			getBlockInsertionPoint,
 			getDraggedBlockClientIds,
+			getInsertionPreview,
+			isDragging: _isDragging,
 		} = unlock( select( blockEditorStore ) );
 
 		const root = getSectionRootClientId();
@@ -46,12 +51,15 @@ export function ZoomOutSeparator( {
 			blockInsertionPoint: getBlockInsertionPoint(),
 			blockInsertionPointVisible: isBlockInsertionPointVisible(),
 			blocksBeingDragged: getDraggedBlockClientIds(),
+			preview: getInsertionPreview(),
+			isDragging: _isDragging(),
 		};
 	}, [] );
 
 	const isReducedMotion = useReducedMotion();
 
-	if ( ! clientId ) {
+	// Without a drag, the preview itself shows the place.
+	if ( ! clientId || ( preview && ! isDragging ) ) {
 		return;
 	}
 
@@ -126,7 +134,8 @@ export function ZoomOutSeparator( {
 					initial={ { height: 0 } }
 					animate={ {
 						// Use a height equal to that of the zoom out frame size.
-						height: 'calc(1 * var(--wp-block-editor-iframe-zoom-out-frame-size) / var(--wp-block-editor-iframe-zoom-out-scale)',
+						// The start of a pattern needs a bit more.
+						height: `calc( ${ preview ? 4 : 1 } * var(--wp-block-editor-iframe-zoom-out-frame-size) / var(--wp-block-editor-iframe-zoom-out-scale) )`,
 					} }
 					exit={ { height: 0 } }
 					transition={ {
@@ -138,6 +147,7 @@ export function ZoomOutSeparator( {
 						'block-editor-block-list__zoom-out-separator',
 						{
 							'is-dragged-over': isDraggedOver,
+							'has-preview': preview,
 						}
 					) }
 					data-is-insertion-point="true"
@@ -154,7 +164,11 @@ export function ZoomOutSeparator( {
 							delay: 0.125,
 						} }
 					>
-						{ __( 'Drop pattern.' ) }
+						{ preview ? (
+							<InsertionPreview />
+						) : (
+							__( 'Drop pattern.' )
+						) }
 					</motion.div>
 				</motion.div>
 			) }

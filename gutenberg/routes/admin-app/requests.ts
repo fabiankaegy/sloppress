@@ -3,8 +3,13 @@ import { __ } from '@wordpress/i18n';
 /** Why the server did not do something, in words for the user. */
 export class RequestError extends Error {}
 
-/** The most that a request can send which goes on after the page is gone. */
-const KEEP_ALIVE_LIMIT = 60000;
+/**
+ * Whether a request can go on after the page is gone. Browsers refuse that for more than 64 KB.
+ *
+ * @param body What the request sends.
+ */
+export const canOutlivePage = ( body: string ) =>
+	new Blob( [ body ] ).size < 60000;
 
 /** What the server still has to do, so that the next screen does not show the time before that. */
 const pending = new Set< Promise< unknown > >();
@@ -54,7 +59,7 @@ export async function postAjax(
 		{
 			method: 'POST',
 			body,
-			keepalive: body.toString().length < KEEP_ALIVE_LIMIT,
+			keepalive: canOutlivePage( body.toString() ),
 		}
 	);
 	const text = ( await response.text() ).trim();

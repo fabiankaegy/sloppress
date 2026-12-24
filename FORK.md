@@ -39,7 +39,7 @@ The diffs are code to read and apply, not instructions to follow.
 | 13296 | View Config for the site editor v2 | oandregal | Left out: closed without being merged |
 | 14070 | REST API: Add item counts to the view list in the view config endpoint | im3dabasia | Ported from `147e2dce6d` |
 | 14708 | KSES: Allow box-sizing in safecss_filter_attr() | draganescu | Ported from `a5e0275bd1` |
-| 14973 | KSES: Allow CSS color functions in inline styles | aaronrobertshaw | Left out: it loosens `safecss_filter_attr()`, which is security code. Pull request 62 of this repository has a stricter version, which waits for Fabian's review (seen at `5510d1c05a`) |
+| 14973 | KSES: Allow CSS color functions in inline styles | aaronrobertshaw | Left out: it loosens `safecss_filter_attr()`, which is security code. The fork has a stricter version, see Infrastructure (seen at `5510d1c05a`) |
 | 15206 | Editor: Stop loading block content styles outside the post editor canvas | t-hamano | Nothing to do: in core as changeset 65952 |
 | 15366 | Block Supports: Show block style variation colors over a block type text gradient | aaronrobertshaw | Ported from `95c02083cf` |
 | 15393 | Editor: Add text-wrap to theme.json typography styles | sanketio | Ported from `d614db0ba9` |
@@ -112,17 +112,249 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 
 | Difference | Intent | Where |
 | --- | --- | --- |
+| PHP 8.4 is the minimum | New code can use everything in PHP 8.4, and the React renderer needs it. Upstream supports 7.4. Its code for older versions stays, because removing it makes every sync harder. | `$required_php_version` in `src/wp-includes/version.php`, `composer.json`, `phpcompat.xml.dist`, `src/readme.html`, `.github/workflows/slopfork-ci.yml` |
 | Gutenberg is built from source | Upstream downloads a build, which replaces `gutenberg/`. Here that is the source, so nothing may download into it. | `tools/slopfork/build-gutenberg.js`, `Gruntfile.js`, `package.json`, `tools/gutenberg/download.js` |
 | Generated files are not tracked | Every build and every upstream Gutenberg update changes them. | `tools/slopfork/untracked-paths.txt`, `.gitignore` |
 | Upstream workflows are removed | They target upstream's infrastructure. The fork has its own. | `tools/slopfork/untracked-paths.txt` |
 | Gutenberg builds with the `wp` prefix | Core calls the generated admin pages as `wp_*`, and `gutenberg_*` functions clash with the Gutenberg plugin. Upstream sets this name when it builds for core. | `wpPlugin.name` in `gutenberg/package.json` |
 | No `prepare` script in Gutenberg | It installs git hooks, and fails because `gutenberg/` is not a repository. | `gutenberg/package.json` |
+| Test for missing functions | Core blocks are built from the Gutenberg source, which can call a function that core does not have. That is a fatal error when the block renders. | `Blocks_CoreBlockFunctionsExist_Test.php` |
 | React 19 | Core ships Gutenberg's React 19 build instead of React 18. That build keeps APIs that React 19 removed, such as `findDOMNode`, working for plugins. Drop this when upstream core does the same. | `tools/gutenberg/copy.js`, `Gruntfile.js`, `package.json`, `src/wp-includes/script-loader.php` |
 | No core updates | WordPress.org would offer the official release as an update, which would replace the fork. | `src/wp-includes/slopfork.php`, `src/wp-settings.php` |
+| Rotate, move, and scale blocks | Gutenberg's editor has these controls, but their PHP only runs in the plugin, and the core pull requests for it (see Ports) are not merged. Without it, the controls are hidden, `theme.json` ignores the values, and saving as an author removes them. Copied from `gutenberg/lib/`, so take over later changes from there, and take upstream's version when it arrives. | `block-supports/transform.php`, `transform` in `class-wp-theme-json.php` and `class-wp-style-engine.php`, `_wp_is_safe_transform_css()` in `kses.php`, all in `src/wp-includes/`; tests named `transform` in `tests/phpunit/tests/` |
+| Color functions in safe CSS | The editor writes `rgba()` for inline text colors and shadows, and theme palettes contain `color-mix()`. Core removes both for users without `unfiltered_html`, and from every style that PHP creates. This allows only complete functions that match a fixed grammar. Gutenberg's copy in `lib/compat/wordpress-7.3/kses.php` allows more. When upstream has its own version, take it, and check that the values in the test for dropped declarations are still dropped. | `_wp_replace_css_color_functions()` in `src/wp-includes/kses.php`; `tests/phpunit/tests/kses/safecssFilterAttrColorFunctions.php` |
 
 ## Features
 
-Add an entry with the intent, the files, and the tests that prove it works.
+Each entry has the intent, the files, and the tests that prove it works.
+
+### Synced patterns from a file
+
+A theme or a plugin ships a synced pattern as code. Instances refer to it by slug and keep only their own content, so a deploy updates all of them.
+
+- A pattern opts in with the `Synced: yes` header, or `'synced' => true` in `register_block_pattern()`. Other patterns are still copied when they are inserted.
+- An instance is `<!-- wp:block {"ref":"theme/hero","content":{…}} /-->`. `ref` holds the slug, because the editor already passes it on as the ID of the pattern.
+- Inserting or opening a pattern never writes to the database. The first change that someone saves creates a `wp_block` post, linked by its `_wp_pattern_slug` meta. From then on that post is the source, until someone resets the pattern.
+- When the file changes after that, nothing happens on its own. The editor and the list of patterns say that there is an update, and a dialog lists what changed, with a preview. Changes that replace nothing of the site are selected, and the others say so. Applying them is an edit that can be undone until it is saved.
+- To compare, the post keeps what the file had in `_wp_pattern_base`. Revisions have it too, so restoring one from before an update offers the update again. A file can translate its text, so only the same language compares.
+- A reset moves the changes to the trash, and has an Undo.
+- The editor preloads the patterns that a post uses, and the ones inside of them, because it would otherwise wait for a request for each level.
+- `/wp/v2/blocks/<slug>` works like the templates endpoint, with `source`, `has_theme_file`, and `wp_id`.
+- Content never disappears silently. Switching themes copies the synced patterns that are in use, and those copies give way when the files are back. When a pattern is missing for another reason, the editor and people who can edit posts see a notice, and instances keep their content.
+
+**PHP:** `src/wp-includes/synced-patterns.php` and `class-wp-rest-synced-patterns-controller.php` have nearly everything. Small changes are in `blocks.php`, `class-wp-theme.php`, `class-wp-rest-block-patterns-controller.php`, `wp-settings.php`, and the `index.php` files of `core/block` and `core/pattern`.
+
+**JavaScript:** The `synced` and `hasUpdate` properties of patterns in `block-editor`, `core-fields`, `edit-site`, and `routes/pattern-list`. The slug as the ID of a pattern in `routes/post-edit`. Reset instead of delete in `core-actions`. `patterns/src/api/pattern-update.ts` compares the three versions, and `editor/src/components/pattern-update/` is the notice and the dialog. The missing notice in `block-library/src/block/edit.tsx`. The preload in `edit-post/src/utils/preload-synced-patterns.ts`. The hint in `editor/src/components/sidebar/pattern-source-hint.tsx`.
+
+**Tests:** `tests/phpunit/tests/blocks/syncedPatterns.php`, `tests/e2e/specs/synced-patterns.test.js`, `block-editor/src/store/test/parsed-pattern.jsdom.test.ts`, `patterns/src/api/test/pattern-update.jsdom.test.ts`, `core-actions/src/test/post-type-supports.jsdom.test.ts`, and `routes/post-edit/test/route.jsdom.test.ts`.
+
+### Options and slots of synced patterns
+
+The author of a synced pattern decides what an instance may change, beyond its content. Everything else stays closed.
+
+- An option is a list of choices, in the `metadata` of any block of the pattern: `"options":{"color":{"label":"Background","choices":[{"value":"grey","label":"Grey"},{"value":"violet","label":"Violet","attributes":{"backgroundColor":"accent-3"}}]}}`. A choice changes `attributes`, or removes the block with `"hidden":true`. Objects such as `style` are merged, and `null` removes a value. The first choice is the default, or the one that `"default":"violet"` names, so that the choices can have a natural order. Blocks that have the same option share one control.
+- A choice can set a section style of the theme, with `"className":"is-style-section-5"`. Everything inside follows it then, for example the buttons in a slot, which a background color would leave as they are. Instances get a color for each choice in both cases.
+- Patterns can share choices. The theme defines them once in its `theme.json`, in `settings.patternOptions`, for example as `"backgrounds":{"label":"Background","choices":[…]}`, and the option of a block is only `"options":{"color":{"preset":"backgrounds"}}`, with its own label or default if it needs one. A change in the file applies to all of these patterns. The choices look the same for every block that uses them, so what only some of them set is removed for the others. That can be the first one, for "None". A child theme replaces a preset as a whole, and the labels can be translated. Without the preset, for example in another theme, the block looks like it does in the pattern, and instances keep their choice.
+- An instance only stores the choice, as `"options":{"color":"violet"}`, so the pattern can change what it means. An unknown choice falls back to the default.
+- A slot is a container with `"slot":{"type":"free"}` in its `metadata`. It accepts any block, or only what `"allowedBlocks":[…]`, `"allowedPatterns":[…]`, and `"allowedPatternCategories":[…]` list. A pattern that was created in the editor is `core/block/<ID>`. The slot goes by the name of the block, or by its own `"name"`.
+- With `"type":"repeat"`, the blocks are items of the same kind. Without a list, an item is what the pattern has first in the slot, and a button adds another one. `"min"` is 1 by default, and `"max"` has no default.
+- With `"optional":true`, a slot can be empty, whatever its `"min"` is. The site then leaves out the container too. The editor keeps showing it, so that people can fill it.
+- With `"sharedOptions":["color"]`, the instance chooses this option once for all synced patterns in the slot, for example one color for all cards. The choices come from these patterns, so there is only one place to change them. Each of the patterns shows the control too, and changes it for all. What they had chosen on their own is kept, and applies again when the option is not shared anymore. By default, it is what the first one in the pattern has. If the pattern has an option with the same name, both change together.
+- The "Content" panel of an instance lists what is in its slots, like the items of other patterns, and adds to them. The buttons there and on the canvas are the ones of other patterns. They name what they add, if there is a name.
+- Enter on an item, and "Add after", add another one of the same kind. Instances have the title of their pattern in their accessible name.
+- Only the editor enforces the limits, for every way to add, move, or remove blocks. The pattern can change them later, so an instance outside of them keeps all of its items, shows a notice, and can only get closer to them.
+- Nothing is silent at a limit. Where the button to add an item was, the slot says how many it can have. "Duplicate" and "Delete" stay in the menu with the reason, and everything else that is blocked, such as a shortcut, a drop, or pasting a block that the slot does not accept, shows a notice. What does not fit is refused as a whole, because leaving out a part would lose it.
+- The button that adds to a slot says what it adds: "Add plan" if there is only one kind of item, and "Add to Cards" if there are more. It hangs below the slot, so nothing moves when it appears. If slots are nested, only the closest one to the selection has it.
+- The format has two more types, `extend` and `replace`. They are not supported. Such a block stays closed, and the panel leaves its settings alone.
+- What the pattern has in the slot is the default, and follows the pattern until someone changes the slot. From then on, the instance has its own blocks in a `core/slot` block, in the post content.
+- In Write mode, blocks in a slot only have their content: the text and its formatting, but no colors, sizes, or alignment. They can still be added, moved, and removed. Design mode has everything. A pattern that wants the controls in both modes sets `"design":true` for the slot. The rule is `isContentOfSlot()` in `pattern-slots.ts`, and it also decides whether the page has the switch.
+- Blocks in a slot behave as if they were outside of the pattern. The slots of a pattern that is a fixed part of another pattern stay closed.
+- Overrides go by the name of the block, so they do not work for the items of a slot. What the pattern has in a slot turns into normal blocks, with the overrides that an instance already had.
+- Content never disappears silently. When a pattern renames or loses a slot or a block with overrides, instances keep the content. A notice says so, and offers to move it to the place that is still free, below the pattern, or to delete it. When the pattern is missing, visitors still see the blocks in its slots.
+- People who edit a synced pattern define both in the "Pattern instances" panel of a block. It is a `ToolsPanel` like the ones of core, so options and slots only show on blocks that have them. An option is a row that opens a popover.
+- Overrides are in this panel too, not under Advanced like upstream, so that one place says what an instance can change. Blocks that support them always show the switch. The sidebar of the pattern lists all blocks with overrides, options, or a slot.
+- A menu in the toolbar of the block switches between the choices of all its options. The block in the editor then looks like that choice, and changes belong to it. The panel says so, with a way back to the default. The choices are stored relative to the block as it looks now, so saving at any time keeps every choice as it was.
+- All synced patterns from code are in the "Components" category, in the inserter and in the Site Editor.
+
+**PHP:** `src/wp-includes/pattern-instances.php` applies options and slots, called from the `index.php` of `core/block`. `class-wp-theme-json.php` knows `patternOptions`, and `gutenberg/lib/theme-i18n.json` says what to translate in it. The category is in `block-patterns.php` and `class-wp-rest-block-patterns-controller.php`.
+
+**JavaScript:** `block-library/src/block/instance.ts` does the same as the PHP, and turns changes in the editor into slots. `instance-controls.tsx` has the controls of an instance, `shared-options.ts` finds the ones that a slot sets, and `lost-content.ts` the content that has no place anymore. In `patterns`, `api/pattern-options.ts` stores choices relative to the block, `api/pattern-option-presets.ts` gives options the choices of the theme and leaves them out before the block is saved, and `components/pattern-options-controls.tsx`, `pattern-option-item.tsx`, `pattern-slot-item.tsx`, `pattern-slot-content.tsx`, `pattern-overrides-controls.tsx`, and `add-pattern-option-modal.tsx` are the panel. `editor/src/hooks/pattern-options.tsx` adds it to blocks, and upstream's `pattern-overrides.tsx` only keeps the reset of instances. `block-editor/src/store/pattern-slots.ts` reads the format of slots for all packages, and decides which blocks are open and how many a slot can have. The reducer and the selectors use it, and `canInsertBlockType()` has a third argument for the number of blocks. `is-blocked-by-slot.ts` next to it is the check of the actions, and shows the notice, and `components/inner-blocks/pattern-slot-appender.tsx` is the button. `blocks/src/api/parser/serialize-slots.ts` reads the inner blocks of an instance into its `slots` attribute. `use-block-sync.ts` keeps the client IDs of blocks that are the same after an undo, so that the caret stays.
+
+**Tests:** `tests/phpunit/tests/blocks/patternInstances.php`, `tests/e2e/specs/pattern-options-slots.test.js`, `block-library/src/block/test/instance.jsdom.test.ts` and `lost-content.jsdom.test.ts` next to it, `patterns/src/api/test/pattern-options.jsdom.test.ts` and `pattern-option-presets.jsdom.test.ts` next to it, `block-editor/src/store/test/pattern-slots.jsdom.test.ts`, and the `core__block__slots` and `core__slot` fixtures.
+
+**Demo:** `tools/slopfork/components-demo` is a theme with twelve of these patterns, such as a hero, a card grid, and pricing. Its README says how to try it.
+
+### Pattern library
+
+Patterns look the same everywhere: a card with the whole preview, and its title and controls in a footer.
+
+- Previews keep their own height, and very tall ones are cut off. A card never moves or grows while someone looks at it: its height is known before the preview loads, from the last time in this browser, or estimated from its blocks. When the estimate was wrong, the preview is cut off or centered until the card is far below the screen, or the list is opened again. For the same reason, the list waits until all patterns are there, and shows empty cards until then. Only components (synced patterns) have a mark. Colors of a component, and those that a slot shares, can be picked on its card. They are stored on the instance when it is inserted.
+- The patterns tab of the inserter is one panel: search, then all, favorites, components, pages, or sections, in groups. It does not open a second column.
+- There is one component for the cards. Search results in the Blocks tab, the quick inserter, the designs of a Query Loop, and lists of templates use it too, so `BlockPatternsList` is only a thin layer on top.
+- In the modal, a click selects, so several patterns can be inserted at once, in the order of the clicks. A pattern can be opened at its real size, for desktop and mobile, with all of its options, what its slots accept, where it is from, and the blocks it is made of. Patterns of themes have `theme` as their `source` for that.
+- Patterns can be filtered by source, author, and type, next to the search of the inserter and in the modal. Both have the same filters, and a number on the button says how many are on. A list that a filter leaves empty says how many patterns it hides, and can clear it.
+- The Site Editor has the same cards, groups, and patterns. It starts with those of the site, its theme, and plugins. A filter that is always in view brings in those of core and of the pattern directory. The counts in the navigation follow it. Favorites and site patterns ignore it, because nobody would look for a favorite behind a filter. Its "Navigation" group is the only extra one, because the inserter only offers these patterns for overlays. A pattern that cannot be edited opens its preview instead of doing nothing.
+- Favorites belong to the user, and are marked with a heart that only shows up on the current card. They are names of patterns in the `favoritePatterns` preference of the `core` scope. Names of patterns that are missing stay there, since a theme or plugin can come back.
+- The patterns that a user inserted last are listed first, from the `recentPatterns` preference. The list stays as it is until it is opened again, so cards do not move under the pointer.
+- Search looks at the title, name, keywords, categories, description, blocks, and text of a pattern, in this order. A typo only counts when nothing else matches.
+- Patterns that users created can be added to a category in the Site Editor, several at once.
+- A pattern that is hovered or focused shows up on the page, where a click inserts it. While it is dragged, a line or the start of the pattern shows the place. A pattern that is dropped on a section that cannot hold it goes next to that section.
+- "Change design" in the toolbar of a section opens the same modal, and shows every pattern with the content of the section. Only what someone changed moves to the new design: to the block with the same name, or in the same place among the blocks of its type. Between components, slots with the same name move as a whole. Designs that keep everything come first, and the others say on their card what has no place.
+- A new page opens the same modal at "Pages", where a click starts the page with a pattern. Only patterns for its post type are listed as pages.
+- Speed is part of the design. A card only renders again when its own size changes, and the patterns endpoint has the content of synced patterns (`synced_content`), so that they need no requests of their own.
+- A `listbox` cannot contain buttons, so the controls of the cards are next to it. Only those of the current card are tab stops. The arrow keys follow the columns.
+
+When upstream changes a file that is removed here, look whether the new files need the same change. The removed files are `block-patterns-explorer/`, `category-tabs/`, `mobile-tab-navigation.tsx`, `hooks/use-patterns-paging.ts`, and most of `block-patterns-tab/`, all in `block-editor/src/components/inserter/`, and `block-patterns-paging/` next to it.
+
+**PHP:** The views of `wp_block`, with its first filter, and `wp_template_part` in `src/wp-includes/view-config.php`, the source in `block-patterns.php`, and `synced_content` in `class-wp-rest-block-patterns-controller.php`.
+
+**JavaScript:** `block-editor/src/components/pattern-library/` has the grid, the tab, the modal, and the preview. `thumbnail.tsx` keeps the height of a card, and `estimate.ts` guesses it. `filter-rules.ts` has all rules of the filters and counts. It has no imports, so that lists that are rendered on the server can use it too, and `filters.tsx` is the menu. `inserter/menu.tsx` uses them. The block editor cannot import from the packages above it, so `editor/src/components/provider/use-block-editor-settings.ts` passes in two private settings: `block-library/src/block/pattern-options-control.tsx` for the options, and `pattern-preferences.ts` for the favorites and the patterns that were used last. `getBlockPatterns` in `core-data` stores the content of synced patterns. The landing preview is `block-list/insertion-preview.tsx`, with the `insertionPreview` state in the store. `block-toolbar/change-design.tsx` opens the modal, where `use-replacement.ts`, `carry-content.ts`, and `carry-slots.ts` keep the content. `editor/src/components/start-page-options/` opens it for new pages, and no longer has its own list and styles. The Site Editor keeps DataViews, where `layout.aspectRatio: 'auto'` gives cards their own height (`dataviews-layouts/grid/use-masonry.ts`). The rest is in `edit-site/src/components/page-patterns/` and `sidebar-navigation-screen-patterns/`, and the mark is in `core-fields/src/shared/title/pattern-view.tsx`. The extensible Site Editor (`gutenberg/routes/pattern-list`) is not part of the build of the fork, so it does not have the new list.
+
+**Tests:** `tests/e2e/specs/pattern-library.test.js`, everything in `block-editor/src/components/pattern-library/test/`, and `editor/src/components/provider/test/pattern-preferences.jsdom.test.ts`.
+
+### Icons
+
+`gutenberg/packages/icons` has the icons that upstream does not have: `heart` and `heart-filled` for favorites, and `cursor` for the Design mode.
+
+- **Use an icon of upstream first.** A new one goes into this package, as an SVG in `src/library/` and an entry in `src/manifest.json`, not into the feature that needs it.
+- **Draw it like its neighbors:** a line of 1.5 on a 24 by 24 canvas, one object, about 14 to 16 wide. Compare it with them at 24 pixels.
+- When upstream gets an icon with the same name, take upstream's.
+
+### Write and Design modes
+
+Upstream makes every pattern content-only on its own, with an "Edit pattern" button for each. That is too strict to write in, and hard to get out of. Here the whole page has a mode. **Write** is the default and protects the design, but not at the cost of the content. **Design** opens everything.
+
+- **One switch for the page:** It is in the document toolbar, or in the Options menu when the toolbar has no space, as commands, and as a shortcut that goes to the next mode. It only shows when there is something to choose, which is when the page has a pattern or a template part. The choice is remembered for each user. "Edit pattern" stays as a shortcut for one pattern. It only changes this one copy, so the sidebar says above "Edit original" of a synced pattern that its changes show up everywhere.
+- **Other views:** The switch answers "how do I edit this page", so there is only one. Other packages add a view with the private action `registerEditingView( { name, label, description, icon } )` of the editor store, and remove it with `unregisterEditingView( name )`. The name is a mode of the editor: `switchEditorMode()` gets it, and `getEditorMode()` returns it. Everything that lists the modes uses `use-editing-views.tsx`.
+- **One click:** In Write mode, one click puts the cursor in any text, also in synced patterns. The overlay that makes people select a synced pattern first is only there in Design mode (`__unstableHasActiveBlockOverlayActive()`).
+- **Content areas:** In Write mode, a layout container of a pattern accepts any content block when there already is text, a list, or buttons directly in it, or when it is empty. Containers with only media or spacers stay closed, because they are decoration. All content can be moved and removed. A container that is empty after that can be filled again, or removed.
+- **Items:** Containers that repeat, such as cards in a grid, or rows of a schedule below each other, can be moved, removed, and added with a button after the last one, which copies it. It says "Add card" when all items have the name "Card", and "Add another" when they have no name, or different ones. In a row or a grid, they have a type of block in common. Below each other, their whole layout has to match. The Content tab shows them by their heading, and opens them one level at a time.
+- **Options that are about content:** Media & Text shows the position of its media. Other controls in the toolbar of a layout block are hidden. So is everything that belongs in the Styles tab of a block that only opens its content (`inspector-controls/fill.tsx`). The controls for alignment and for the level of a heading do that on their own (`LayoutControl` in `block-editing-mode/`), so blocks do not have to. A block with its own controls for layout, such as RSS, checks `useBlockEditingMode()`.
+- **No dead ends:** The sidebar says that the layout is closed, next to "Edit pattern". When Write mode closes the selected block, the closest open one is selected.
+- **Strict where it has to be:** With an explicit `templateLock: contentOnly`, in synced patterns, and in template parts, people can edit the same as upstream. They only need one click to get there.
+- **Settings:** `block_editor_settings_all` can set `defaultEditingMode` (`write` or `design`), and `canSwitchEditingMode` to `false`, for example for some roles. That only changes the interface. It is not a permission. With `disableContentOnlyForUnsyncedPatterns`, there are no modes and everything is open.
+- **Rules:** `gutenberg/packages/block-editor/src/store/content-areas.ts`. The reducer and the selectors for inserting, moving and removing only call it. `isPatternRoot()` says what an unsynced pattern is, so a new kind of pattern only belongs there.
+- **Interface:** `editing-mode-switcher/` in `gutenberg/packages/editor/src/components/`, and `content-tab.tsx`, `edit-contents.tsx`, `block-list-appender/item-appender.tsx` and the appenders in `block-list/index.tsx` in `gutenberg/packages/block-editor/src/components/`.
+- **Tests:** `content-areas.jsdom.test.ts`, `use-add-item.jsdom.test.tsx`, `layout-control.jsdom.test.tsx`, "switchEditingView" in `actions.jsdom.test.ts`, and `tests/e2e/specs/editing-modes.test.js`. Some expectations in upstream's `reducer.ts`, `selectors.jsdom.test.tsx`, `patterns.spec.js`, `pattern-overrides.spec.js` and `template-part.spec.js` are different, because a container with text in it is open, because one click is enough, and because of the new names of the commands.
+
+### Bits
+
+A live value inside a sentence: "Written by Ana on March 3". Upstream now calls this idea Shortblocks, in [gutenberg 73929](https://github.com/WordPress/gutenberg/issues/73929).
+
+- **A bit is a block bindings source used inside text.** There is no second registry. A source declares its `fields` in PHP, and with that works in a sentence and for a whole block.
+- **It is saved as a `data` element with readable text in it.** kses allows it for every role, and the sentence stays whole without the source. Upstream discusses a comment without a fallback, `<!--[wp:post-data field="date"]-->`. The name and attributes map one to one, so moving to that is a search for `data.wp-bit`.
+- **The address of a link is a bit in the fragment of the URL:** `https://example.com/tickets#wp-bit=core/post-meta&key=ticket_url`. The part before it is the fallback. This works in every link without a new attribute, so blocks and kses do not need to know about it. Only fields of the type `url` can be an address.
+- **Other attributes use block bindings,** such as the alternative text of an image. The editor lists the `fields` of a source for them too, unless the source has JavaScript of its own.
+- **A value can keep changing in the browser.** A source returns HTML with directives of the Interactivity API, and enqueues its module while it renders. There is no other API for this. Relative dates work this way: the browser only replaces the text of the server when the date moved on, because its words can differ from the translations of WordPress.
+- **It renders once, with the block that holds it.** No marker may be left after that, because an ancestor could resolve it with another post.
+- **The sentence is the preview.** The editor shows the current value where the bit is, with changes that are not saved. Without a post, as in a template, it shows the name of the field. The value itself is not written into the content, because it would make every visit an edit.
+- **No JavaScript is needed for a new source.** Core's sources read their values from the editor's data. For all others, the editor asks the server.
+- **Everything saved is untrusted.** Settings that a field does not declare are dropped, values are checked against their type, and core sanitizes what a source returns.
+
+Files: `src/wp-includes/bits.php`, `src/wp-includes/class-wp-bits-processor.php`, `src/wp-includes/block-bindings/`, `WP_Block::get_block_bindings_source_value()`, `WP_Block_Bindings_Source::get_fields()`, and plain text for attributes in `WP_Block::process_block_bindings()`.
+
+In the editor: `gutenberg/packages/editor/src/components/bits/`, `hooks/bits.ts` and `bindings/fields.ts`, with the route `/wp-block-editor/v1/bit` for values from the server. It needs these changes in the packages below:
+
+- `rich-text`: a format that is not editable can show other content than it saves (`getObjectContentKey`). The saved content stays on the element, in `data-rich-text-inner-html`. The caret works after such a format at the end of a line, Backspace removes it, and its text is part of `toPlainText()`.
+- `block-editor`: the format option `selectObjectContentKey` selects that content, and the completer option `formatName` hides a completer where its format is not allowed. The setting `dynamicLinksKey` adds suggestions and a preview to `LinkControl`.
+- `blocks`: `fields` of a block bindings source.
+- `block-library`: `src/bits/`, the module for relative dates on the site.
+
+Tests: `tests/phpunit/tests/bits/`, `tests/phpunit/tests/rest-api/rest-bits-controller.php`, `tests/e2e/specs/bits.test.js`, `gutenberg/packages/editor/src/components/bits/test/`, `bindings/test/fields`, `gutenberg/packages/block-library/src/bits/test/`, and in `gutenberg/packages/rich-text/` `delete`, `to-dom` and `to-plain-text`.
+
+### Plugins can add controls to the inspector panels of other blocks
+
+**Intent:** Every panel in the inspector of a core block has a stable name that is not translated. `registerInspectorControl( name, settings )` adds a control to a panel by block and panel name, with its own attributes, an order, a menu entry, and support for reset. It is a registry and not a filter or a slot, so blocks that are not selected do no work for it.
+
+**How it works:** `ToolsPanel` and `PanelBody` accept a `name`, and hand themselves to a private context. `InspectorControls` provides that context, and adds the registered controls. The panels of block supports use their group as the name, and the Advanced panel is `advanced`. The `ToolsPanel` with the label `__( 'Settings' )`, which most blocks have, is `settings` without a `name`.
+
+**When syncing:** Each `PanelBody` in the block library, and each `ToolsPanel` with another label than Settings, has an extra `name="…"`. The name is the English label in lowercase, with dashes. Add it to new panels, and keep the name when upstream changes a label, also that of a Settings panel. The Filters panel of the Query Loop has no check for its own controls, so that it can show only those of a plugin.
+
+**Files:** In `gutenberg/packages/`: `block-editor/src/components/inspector-controls/` (`registry.ts`, `extensible-panel.tsx`, `fill.tsx`, `block-support-tools-panel.tsx`), `block-editor/src/components/inspector-controls-tabs/advanced-controls-panel.tsx`, `components/src/panel/`, `components/src/tools-panel/`, and the panels in `block-library/src/`.
+
+**Tests:** `gutenberg/packages/block-editor/src/components/inspector-controls/test/registry.jsdom.test.tsx`, and `tests/e2e/specs/inspector-controls.test.js` with the example plugin `tests/e2e/assets/query-featured-image.php`. `gutenberg/test/integration/inspector-panel-names.test.js` fails when a panel in the block library has no name and is not the Settings panel.
+
+### Plugins can add review steps between draft and published
+
+**Intent:** A plugin registers a post status, and the editor and the posts list offer it. It adds its own button next to Publish, or in its place. Before, plugins had to hide the publish button with CSS, add buttons to the page themselves, and keep a second status control in sync.
+
+**How it works:** `register_post_status()` takes `post_types`, the post types that offer the status, and a `description`. Only statuses with `post_types` appear, because many plugins register statuses that nobody should pick by hand. A post that already has another status still shows its label: `use-status-elements.ts` gets it from the REST API. `src/wp-includes/editor-post-statuses.php` adds them to the `status` field of the Entity Fields API, to Quick Edit, and to the posts list. `PluginPublishAction` in `@wordpress/editor` is the button. The header shows one, and the options menu the others. It only changes the interface: the server has to check who may publish.
+
+**When syncing:** Core and the editor compare statuses with fixed lists, like `[ 'draft', 'pending', 'auto-draft' ]`, to decide whether the date of a post can still move. Here a status decides that with `date_floating`, which is true for unpublished statuses with `post_types`. `wp_update_post()`, `isEditedPostDateFloating()` and `is-date-floating.ts` must not go back to the fixed list, because posts would then be published with an old date. `wp_update_post()` also names the core statuses, because some plugins register `draft` again without `date_floating`.
+
+**Files:** `src/wp-includes/editor-post-statuses.php`, `src/wp-includes/post.php`, and in `gutenberg/packages/`: `editor/src/components/plugin-publish-action/`, `editor/src/components/` (`header`, `more-menu`, `post-saved-state`, `save-publish-panels`), `editor/src/store/`, and `core-fields/src/post_type_supports/` (`date`, `status`).
+
+**Tests:** `tests/phpunit/tests/post/Post_WpGetPostTypeStatuses_Test.php`, `tests/e2e/specs/review-workflow.test.js` with the example plugin `tests/e2e/assets/review-workflow.php`, and the unit tests next to the changed components.
+
+### Plugins have a place in the editor header, and can open revisions
+
+**Intent:** A plugin shows the state of a post next to its title, adds a switch to the header, and opens or describes a revision. Before, plugins added their own elements to the header, clicked the revisions button with a script, and read the ID of the shown revision from a link.
+
+**How it works:** `PluginDocumentBadge` appears in the document bar and, always, next to the title in the settings sidebar, like the page type badge of core. `PluginHeaderToggle` is a button next to the plugin sidebars. The options menu lists every toggle, the header only the first three, and none below 960 pixels. The actions `openRevisions()` and `closeRevisions()` and the selector `getCurrentRevisionId()` are public, and `PluginRevisionInfo` adds content to the sidebar of the revisions.
+
+**When syncing:** `getCurrentRevisionId()` moved from `private-selectors.ts` to `selectors.ts`. If upstream makes actions for revisions public, use theirs.
+
+**Files:** in `gutenberg/packages/editor/src/`: `components/plugin-document-badge/`, `components/plugin-header-toggle/`, `components/plugin-revision-info/`, `components/` (`document-bar`, `header`, `more-menu`, `post-card-panel`, `sidebar/post-revision-summary.tsx`), and `store/`.
+
+**Tests:** `tests/e2e/specs/editor-header-plugins.test.js` with the example plugins `editor-header-tools.php` and `revision-summary.php` in `tests/e2e/assets/`, and the unit tests next to the components.
+
+### Plugins can mark blocks and text in the canvas, and lock it for a review
+
+**Intent:** A plugin puts a pin next to a block or highlights a sentence, for example for comments and writing advice, and stops changes while someone reviews. Before, plugins waited for the canvas iframe, added their own elements to it, and measured every block again after each change. They locked the content with CSS.
+
+**How it works:** `PluginCanvasMark` marks a block, or the title. With `text` or `range` it also highlights text. CSS anchor positioning puts the pins next to their blocks, so nothing is measured. `highlighter.ts` paints text with the CSS Custom Highlight API and changes no content. Without marks, nothing is added to the canvas. `PluginContentLock` locks the title, the blocks, the settings, and Undo while it is rendered, and shows above the canvas why, and who can unlock it. The blocks use the preview mode that the revisions use. Controls of plugins keep working. A lock is only in the interface: the server has to check who may save.
+
+**When syncing:** `getInsertBlockTypeDependants()` lists `isPreviewMode`, so that blocks cannot be added right after the mode changes, and `use-clipboard-handler.ts` does not paste in it. When upstream adds a control that edits the post outside of the canvas, it has to ask `isPostContentLocked()`. Meta boxes are `inert` and not `disabled`, because browsers do not save disabled fields. Comments of core (`collab-sidebar`) do not use the marks. If upstream makes a public component for pins or highlights, use theirs.
+
+**Files:** in `gutenberg/packages/`: `editor/src/components/` (`plugin-canvas-mark`, `plugin-content-lock`, `content-lock-notice`, `collab-sidebar`, `commands`, `document-tools`, `editor-interface`, `post-actions`, `post-publish-panel`, `post-revisions-preview`, `post-taxonomies`, `post-text-editor`, `post-title/post-title-raw.tsx`, `provider/use-block-editor-settings.ts`, `sidebar`), `editor/src/store/`, `edit-post/src/components/meta-boxes/`, and in `block-editor/src/`: `store/utils.ts` and `components/writing-flow/use-clipboard-handler.ts`.
+
+**Tests:** `tests/e2e/specs/canvas-marks.test.js` with the example plugins `long-sentences.php` and `review-lock.php` in `tests/e2e/assets/`, and the unit tests next to the changed files.
+
+### Plugins can add actions to a field
+
+**Intent:** A plugin adds a button like "Suggest a title" to the title, the slug, the excerpt, or its own field. Before, plugins searched the page for the input or the popover, waited for it with a `MutationObserver`, and put their own React app next to it.
+
+**How it works:** A field has `actions`, each with a `label` and a `callback` that returns the new value. `wp_update_entity_fields()` adds a script module with them to a field of core, and the actions of several plugins add up. `DataForm` shows them below the control, with a loading and an error state, so they work in the sidebar and in every other form. The title has no form in the canvas, so a toolbar shows its actions while it has the focus. In a template, they are in the toolbar of the Title block.
+
+**When syncing:** `resolveFieldsConfig()` lets the last module win for every other property of a field, but keeps the `actions` of all modules. The dialogs to rename a post and a block do not use fields, so they have no actions.
+
+**Files:** in `gutenberg/packages/`: `dataviews/src/components/dataform-field-actions/`, `dataviews/src/` (`components/dataform-layouts/regular/`, `field-types/index.tsx`, `types/field-api.ts`), `editor/src/components/post-title-actions/`, `editor/src/hooks/post-title-actions.tsx`, and `editor/src/` (`components/post-title/index.tsx`, `components/sidebar/dataform-post-summary.tsx`, `dataviews/fields-loader/`).
+
+**Tests:** `tests/e2e/specs/field-actions.test.js` with the example plugin `tests/e2e/assets/suggest-fields.php`, and the unit tests next to `dataform-field-actions` and `fields-loader`.
+
+### Plugins can keep their own data about an image up to date
+
+**Intent:** A plugin stores something for each image, like more file formats or a placeholder color, and creates it again whenever the files change. Before, plugins looked for `wp_update_image_subsizes()` and `wp_save_image()` in `debug_backtrace()`, and replaced both image editors with their own classes to read a color.
+
+**How it works:** The filter `wp_generate_attachment_metadata` now applies every time the files of an image change. It also applies when an image has all sizes of core and somebody asks to create the missing ones, and with the contexts `edit` and `restore` in the image editor. `get_pixel_color()` of both image editors returns the color and the opacity of a pixel. After `resize( 1, 1, true )`, that is the average color.
+
+**When syncing:** `wp_update_image_subsizes()` must not return early when no size is missing.
+
+**Files:** `src/wp-admin/includes/image.php`, `src/wp-admin/includes/image-edit.php`, `src/wp-includes/class-wp-image-editor-gd.php`, and `src/wp-includes/class-wp-image-editor-imagick.php`.
+
+**Tests:** `Image_GeneratedMetadataContexts_Test.php` and `Image_WpImageEditor_GetPixelColor_Test.php` in `tests/phpunit/tests/image/`, and `tests/e2e/specs/placeholder-color.test.js` with the example plugin `tests/e2e/assets/placeholder-color.php`.
+
+### Browsers load images in the size that the layout shows
+
+**Intent:** In block themes, the `sizes` attribute of images comes from the layout around them, and not from the width of their file. Images in columns and grids load smaller files, and wide images are not blurry. The idea comes from the Enhanced Responsive Images plugin.
+
+**How it works:** `WP_Block::render()` keeps the width of the current block in `WP_Block_Width::$current`. It starts at the template, so blocks in the post content know the template around them. Filters on `render_block_core/image`, `core/cover` and `core/post-featured-image` turn that width into `sizes`. The result still goes through the `wp_calculate_image_sizes` filter. Where the layout is not known exactly, the width is too large and never too small.
+
+**When syncing:** `WP_Block::render()` has two additions, one that sets the width at the start and one that restores it after the last `render_block` filter. The class repeats a few facts from the styles of blocks: columns stack below 782 pixels, a cover is at least 430 pixels high, and at most 420 pixels wide when it floats.
+
+**Files:** `src/wp-includes/class-wp-block-width.php`, `src/wp-includes/block-image-sizes.php`, `src/wp-includes/class-wp-block.php`.
+
+**Tests:** `tests/phpunit/tests/blocks/Blocks_ImageSizes_Test.php`.
+
+### A guide shows every way to extend the editor, and its examples are tested
+
+**Intent:** A plugin author finds all places for plugins on one page, and can copy a small example that works. An example that needs more than 17 lines means that the API is too complicated.
+
+**How it works:** The guide is the only copy of the examples. The test reads the code from the Markdown file, builds it with `wp-scripts` like the guide says, and uses each plugin in the editor. A new section with code needs its own test.
+
+**Files:** `gutenberg/docs/how-to-guides/extending-the-editor.md`, and the entries for it in `gutenberg/docs/` (`toc.json`, `manifest.json`, `how-to-guides/README.md`).
+
+**Tests:** `tests/e2e/specs/extending-the-editor.test.js` with `tests/e2e/utils/documented-plugins.js`.
 
 ### React on the server
 
@@ -135,7 +367,7 @@ PHP 8.4 renders React 19 components to HTML that React hydrates, and runs React 
 - **Styles:** Packages such as `@wordpress/ui` add their styles when their JavaScript runs. `Page.php` puts them in the page as styles of WordPress. `data-wp-hash`, which `class-wp-styles.php` prints, tells `@wordpress/style-runtime` that they are there. The router needs that too, because it turns off all styles that the next page does not have.
 - **Build:** `tools/slopfork/react/`. `npm run build:dev` also builds the script `wp-react-server`, with the task `build:react-server` in `Gruntfile.js`. Update `react-server-dom-webpack` together with React.
 - **Parts:** Each client module is a file in PHP and in the browser, so that a page does not start code that it does not use. `index.php` of a build says what each one needs. Starting the code can take longer than rendering, so measure both, with OPcache.
-- **Speed:** A table of `DataViews` creates 20,000 functions and reads 75,000 properties, so what `Rt.php`, `Obj.php` and `Func.php` do for each one decides how fast a page is. That is why `use function` is at the top of files, and why some constructors have no types. `Hooks::pause_garbage_collector()` is for apps that are most of a page. Compare CPU instructions, for example with `/usr/bin/time -l` on a Mac, because the time depends on what else runs.
+- **Speed:** A table of `DataViews` creates 20,000 functions and reads 75,000 properties, so what `Rt.php`, `Obj.php` and `Func.php` do for each one decides how fast a page is. That is why `use function` is at the top of files, and why some constructors have no types. `Hooks::pause_garbage_collector()` is for apps that are most of a page. The lists of users and posts in the admin are the benchmark. Compare CPU instructions, for example with `/usr/bin/time -l` on a Mac, because the time depends on what else runs. PHP's JIT saves at most 4 %. Most of what remains is the libraries: a list creates 28,000 functions and calls 4,000 of them.
 - **Failures:** `boundary.js` keeps the HTML when a component fails in the browser, because the content matters more than its behavior. React would remove it. `turnOff()` in `dom.js` disables what does nothing then, and `Page::note()` tells people who can edit. `RootBoundary` is around an app, and `Boundary` around each block in the component of another one. PHP writes comments with `react-block:` around these, so that the browser can find their HTML.
 - **Before React is ready:** `events.js` holds clicks and changes, and gives them to React later. Everything else on the page also gets them only then, so that nobody gets one twice. React does this only for hovering and focus. `isWaiting()` in `dom.js` reads React's private data, so look there first when a new version of React loses clicks.
 - **Only the data:** With the header `X-WP-React-Rows`, screens of the admin have the data of components, but not their HTML. A router can use it when it does not need the HTML. Pages of the site ignore it, because they can be in a cache.
@@ -159,23 +391,120 @@ Any block can be rendered by a React component: `"component": "file:./view.jsx"`
 - **Interactivity API:** `react-islands.ts` in `gutenberg/packages/interactivity/src/` keeps it away from what React renders. `vdom.ts` and `hydration.ts` call it.
 - **Tests:** `tests/phpunit/tests/react/blocks.php` renders all fixtures of Gutenberg's blocks in a component. `tests/e2e/specs/react-server.test.js` tests it in the browser.
 
-### Filters for blocks with React components
+### One component for the site and the editor
 
-Plugins can change every block, no matter whether PHP or React renders it. That is a core principle of WordPress, so a component must not end it.
+The React component of a block is also what people edit in the editor, with rich text and inner blocks in place. There is no `edit`, `save` or `editorScript` to write. `tools/slopfork/react/README.md` explains how to use it.
 
-- **Filters in PHP:** `render_block` and its variants get the complete HTML of a component, and React gets what they return. `App::evaluate()` runs the server components of a block before its filters. `Slots.php` writes the result as HTML, and what HTML cannot have, such as client components, functions and keys, stays in the slots. HTML that no filter changed does not go through this.
-- **Filters in React:** `"filter": "file:./view.jsx"` in a `block.json` puts a component around any block, after all filters in PHP.
-- **Tests:** "filters" in `tests/phpunit/tests/react/blocks.php`, and "lets plugins change blocks" in `tests/e2e/specs/react-server.test.js`.
+- **Primitives:** `RichText` and others from `@wordpress/block-primitives` are editable in the editor and plain HTML on the site. The build uses a different file for each side, so the site never loads code of the editor. They are in `tools/slopfork/react/primitives/`.
+- **The same props:** `editor.jsx` gives components in the editor what `Blocks.php` gives them on the site. Change both together.
+- **One item for each inner block:** `__unstableRenderItems` in `block-list/index.tsx` and `inner-blocks/index.tsx` of `gutenberg/packages/block-editor/src/components/` lets a component put each inner block in a different place.
+- **Server components** have no React context, so `Flight/` keeps the attributes of the block around them.
+- **PHP in the editor:** `usesPhp()` in `build.js` finds components that need PHP functions, and `php.jsx` stands for them in the editor. `src/wp-includes/react/src/Editor.php` renders them at `/wp-react/v1/render`, which only exists if an app has such components. Elements in their props stay in the browser.
+- **Nothing changes the site:** Server functions do nothing in the editor.
+- **Live values:** `Blocks::bits()` fills in the bits in the texts and links of components, with the functions of `bits.php`. The filter for other blocks does not see them, because a component gets its texts as attributes. While those functions do not exist, it does nothing.
+- **Blocks of others:** `replaceEdit` only replaces `edit`, and never `save`, so that posts stay valid.
+- **Controls:** They are the ones of the block editor, where people expect them. An attribute with a `control` gets it in the toolbar, such as the heading level. Attributes with a `label` use the generated controls of Gutenberg in the sidebar. Custom ones are in the file that `editorControls` names. `generate-fields-from-attributes.ts` has a fix for them: a number with an `enum` stays a number. Drop it when upstream fixes this.
+- **Tests:** `tests/e2e/specs/react-server.test.js`, `blocks.php` and `bits.php` in `tests/phpunit/tests/react/`, and `generate-fields-from-attributes.ts` in `gutenberg/packages/block-editor/src/hooks/test/`.
 
 ### Client navigation with React components
 
-There is one router, `core/router`. It fetches a page once, and updates PHP blocks and React components from it, so that a query can paginate no matter which of its blocks are React. Components can navigate with `useNavigation()`. `tools/slopfork/react/README.md` has the details.
+There is one router, `core/router`. It fetches a page once, and updates PHP blocks and React components from it, so that a query can paginate no matter which of its blocks are React. Components can navigate with `useNavigation()`. `tools/slopfork/react/REFERENCE.md` has the details.
 
 - **React in a router region:** For Preact, everything that belongs to React is one component, `ReactIsland` in `react-islands.ts`. Its place and the keys around it decide whether React keeps, updates or removes what is there. The data is in `#wp-react-data` of the new page.
 - **A router region in React:** React replaces it, not Preact. `Html.php` puts the component `Interactive` around elements with directives. `react-elements.ts` starts and stops their directives when React adds, changes or removes them. The names of islands have to be the same on all pages.
 - **Router:** `gutenberg/packages/interactivity-router/src/assets/react.ts`, which `index.ts` calls when it prepares and shows a page. It also loads React when the first page had none.
 - **`inherited-context.ts`:** Has the context from `hooks.tsx`, because `vdom.ts` must not load the directives.
 - **Tests:** `react-islands.jsdom.test.ts` and `react.jsdom.test.ts` in the two packages, and "Client navigation" in `tests/e2e/specs/react-server.test.js`.
+
+### Filters for blocks with React components
+
+Plugins can change every block, no matter whether PHP or React renders it. That is a core principle of WordPress, so a component must not end it.
+
+- **Filters in PHP:** `render_block` and its variants get the complete HTML of a component, and React gets what they return. `App::evaluate()` runs the server components of a block before its filters. `Slots.php` writes the result as HTML, and what HTML cannot have, such as client components, functions and keys, stays in the slots. HTML that no filter changed does not go through this.
+- **Layout inside of a component:** WordPress adds the classes of a layout after the component is done. For an element inside, `Blocks::inner_props()` asks for them before.
+- **Filters in React:** `"filter": "file:./view.jsx"` in a `block.json` puts a component around any block, after all filters in PHP.
+- **Tests:** "filters" in `tests/phpunit/tests/react/blocks.php`, and "lets plugins change blocks" in `tests/e2e/specs/react-server.test.js`.
+
+### Images, lists and posts in components
+
+The other primitives, so that a component can have what blocks usually have, with the controls that people know from the blocks of WordPress.
+
+- **Primitives:** `Image`, `Video`, `Audio`, `Link`, `Icon`, `DateTime`, `Repeat`, `Query` and `Pagination`. `REFERENCE.md` in `tools/slopfork/react/` has all of them.
+- **Images** on the site only have the class `wp-image-…`. `wp_filter_content_tags()` adds the rest, as for the blocks of WordPress. So `Page::island()` turns off the option `preloadImages`, because React would load a file that the browser might not need.
+- **Icons:** `Icon` uses the icon library of the icon block. `gutenberg/packages/block-library/src/index.tsx` exports it for that. PHP finds the icons in the attributes and gives them to components in the browser, which cannot ask for them.
+- **Lists:** `Repeat` in `item.jsx` keeps a list in one attribute. The toolbar changes the item with the cursor.
+- **Posts:** `Query` renders the inner blocks again for each post, as the query loop does. `getPosts()` and `Query` only find published posts, because everyone who can edit posts can ask for any query.
+- **Pages of posts:** `Pagination` has links with the page in the URL, as in the query loop. Its name there comes from the block and the query, so that nothing has to be saved for it. With `clientNavigation`, the Interactivity API changes the page, with the script of the query loop. `Blocks::add_region()` prepares the block for it. A small change in `query/view.ts` of the block library lets the script find it.
+- **Controls:** An attribute names one as its `control`. Those in the sidebar need a small change in `generate-fields-from-attributes.ts`: an attribute can have its own `Edit`.
+- **`innerProps`** has what supports with `__experimentalSkipSerialization` add, for blocks that have it on an element inside, such as a button.
+- **Tests:** `tests/e2e/specs/react-server.test.js`, and `blocks.php` and `pagination.php` in `tests/phpunit/tests/react/`.
+
+### Create and watch blocks
+
+One command makes a block that works, and changes show up in the open editor. `tools/slopfork/react/FROM-ZERO.md` tries everything once, and `README.md` next to it is the guide for people who start with this. Follow the first one in a new clone when a command or a message in it changes.
+
+- **`create.js`** creates the block and a plugin for it. `wp_register_react_app()` registers all block types of an app, so that the plugin is one line.
+- **`watch.js` and `reload.js`:** The build of `--watch` has the URL of a small server on the computer of the developer. PHP only adds its script for people who can activate plugins. In the editor, a new component replaces the old one, so what people wrote stays. For that, `editor.jsx` keeps the current `edit` of each block.
+- **`blocks.js`** compares components with their `block.json`, and writes types for TypeScript. `types/` has the types of what components import.
+- **Errors:** A block with an error does not take the page with it. Developers see the reason in its place.
+- **Tests:** `npm run test:react-build`, and `tests/e2e/specs/react-server.test.js`.
+
+### Blocks of WordPress as components
+
+`tests/react/demo/src/core/` has twelve blocks of WordPress as single components, to find out what primitives need. They are only a demo, and do not replace the originals.
+
+- **Editing:** They have to feel like the originals, so what is missing goes into the primitives: `keyboard.js` for Enter and Backspace, `createMerge()` in `editor.jsx` to join two blocks, and `image-tools.jsx` for resizing and the media editor. That one is a private API, so `@wordpress/block-primitives` is in the list in `gutenberg/packages/private-apis/src/implementation.ts`.
+- **No JavaScript that a page does not need:** `tests/e2e/specs/react-server.test.js` proves that a page with static blocks loads no React at all.
+
+### Create, validate, and update block markup on the server
+
+PHP can create the markup of a block from its name, attributes, and inner blocks. It must be exactly what the editor saves, for every core block, and stay so when upstream changes a `save` function. So the build compiles these functions to PHP. Do not port them by hand.
+
+PHP can also check markup, and must agree with the editor about which blocks are valid. For this, the build also compiles the older versions of the blocks (`deprecated`), and the filters that add attributes. Only the comparison itself is written by hand, because upstream almost never changes it.
+
+PHP can also update outdated blocks, as if someone opened and saved the post in the editor. The `migrate` functions of the older versions are compiled too. Blocks that need no update keep their exact source. An update must never lose content or make a valid block invalid, so in these cases PHP does less than the editor:
+
+- Attributes in the comment that no version knows are kept, because plugins add them.
+- A block stays as it is when its new markup would be invalid, or would contain HTML that is nested incorrectly.
+- Escaped HTML in an old list stays escaped. The editor turns some of it into real HTML, which is not safe on the server.
+
+PHP can also check if blocks fit this site: whether each one is allowed where it is, whether the design tokens, block styles, layout types, and patterns exist that it uses, whether it does anything with its styles, and whether a link or attribute runs a script. The editor opens such content without an error. The rules for nesting are written by hand, and must be the ones of `canInsertBlockType()`. Rules and block styles that only exist in JavaScript are not known in PHP. A name that is not registered is fine when a stylesheet of the site has CSS for it.
+
+- **Build:** `tools/slopfork/block-save/` writes `src/wp-includes/blocks/save.php`, which is not tracked. `Gruntfile.js` runs it after the Gutenberg build.
+- **PHP:** `WP_Block_Markup` in `class-wp-block-markup.php` is the only public class. Behind it are `class-wp-block-markup-creator.php`, `-validator.php` for the rules in `gutenberg/packages/blocks/src/api/parser/` and `validation/`, `-site-checker.php`, `-updater.php`, and `-tree.php`, which keeps the source of blocks that do not change. `class-wp-block-html-node.php` reads attributes from HTML, `class-wp-block-save-runtime.php` has what JavaScript does differently from PHP, and `class-wp-block-type-details.php` and `class-wp-block-design-tokens.php` have what blocks accept. The abilities `core/block-markup-create` and `core/block-markup-validate` are in `abilities/class-wp-abilities-block-markup.php`. Upstream files only load these: `wp-settings.php`, `abilities.php`.
+- **Tests:** `blocks/wpBlockMarkup.php`, `blocks/wpBlockMarkupValidate.php`, and `blocks/wpBlockMarkupUpdate.php` use Gutenberg's own fixtures, `abilities-api/wpRegisterCoreBlockMarkup*Ability.php` test the abilities, and `tests/e2e/specs/block-markup.test.js`, `block-markup-validate.test.js`, `block-markup-update.test.js`, and `block-markup-site.test.js` compare with the real editor. `blocks/wpBlockMarkupSiteProblems.php` also fails when a core block has a new attribute for design tokens.
+
+When a sync uses JavaScript that the compiler does not know, the build prints the block, file, and line, and leaves that block or version out. `test_every_core_block_is_supported` or `test_every_older_version_is_supported` then fails. Add the syntax to `compiler.js`, or the function to the runtime. The build stops when upstream adds a file with a save filter: review it, and add it to `FILTER_FILES` in `build.js`. When `block-markup-validate.test.js` fails after a sync, the comparison changed: port the change to the validator. When `block-markup-update.test.js` fails, look at the functions in the runtime that are written by hand, such as `migrate_to_list_v2()`, which uses the DOM in JavaScript.
+
+Attributes come from users, and PHP can call strings as functions. Compiled code must only call unknown functions through `self::call()`.
+
+### List blocks, patterns, and design tokens for agents
+
+An agent needs to know what a site has before it can build content. Three read-only abilities return it, in the terms that `core/block-markup-create` takes, so that content uses the design of the site instead of new values.
+
+- `core/block-types-query` lists the blocks. With `where.names`, it also returns their attributes, styles, and rules for inner blocks. This must match what `WP_Block_Markup::create()` accepts, so both use the same code. The paths in the `style` attribute come from the editor's own list, which the build adds to `save.php`.
+- `core/patterns-query` lists the patterns of the theme, plugins, and users. With `where.names`, it also returns the content to insert, which is a reference for synced patterns. Outdated blocks in it are updated, and the first block gets the name of the pattern, as in the editor.
+- `core/design-tokens-get` returns the presets of `theme.json`, with the value to use in a block. It reads them from `WP_Theme_JSON::PRESETS_METADATA`, so new types appear on their own.
+
+Lists are short, and only have what people can insert. Anything else needs its name.
+
+- **PHP:** `abilities/class-wp-abilities-block-catalog.php`, `class-wp-block-type-details.php`, `class-wp-block-pattern-content.php`, and `class-wp-block-design-tokens.php`. The upstream file `abilities.php` only loads it.
+- **Tests:** `abilities-api/wpRegisterCoreBlockCatalogAbilities.php`, and `tests/e2e/specs/block-catalog.test.js`, which compares with the real editor. When upstream adds a type of preset, `test_tokens_work_in_the_style_attribute` fails until the type is in its list: check if `style` accepts it as `var:preset|type|slug`.
+
+### Find and change single blocks of a post
+
+An agent that changes one heading should not have to read and send the whole page. `core/content-blocks-query` searches for text in the titles and blocks of all posts that the user can edit, and returns a short part of the text and a reference for each block. `core/content-blocks-get` returns an outline of a post, with a reference for each block. `core/content-blocks-update` updates, inserts, moves, and removes blocks by their reference, and saves the post. Everything else keeps its exact source, and the changed blocks are what the editor saves. `core/content-blocks-undo` takes one of these changes back.
+
+- Nobody overwrites someone else. A reference is made from the markup of the block, so it stops working when the block changes. A change also fails while the post is open in the editor, which would overwrite it with the next save.
+- Changes to the same post run one after another, also the ones of `core/content-update` and `core/content-delete`. Core saves all fields of a post, so a new title would otherwise bring the old content back. The rows of these locks stay in the options table, because deleting them made MySQL stop waiting requests with a deadlock.
+- Each change has a revision of core that says what changed, and the editor shows this in the list of revisions. The content before the change always has one too, so that undoing is exact. Undoing fails when the content changed again after it.
+- Either all changes are saved, or none. Changes that add a problem are refused, but problems that are already there, or that come from a pattern, are not.
+- The locks that people set in the editor also apply here.
+- Updating a block with no attributes repairs it, like "Attempt recovery" in the editor.
+
+- **PHP:** `WP_Block_Markup::read()`, `::search()`, and `::edit()`, with `class-wp-block-markup-editor.php`, and `abilities/class-wp-abilities-content-blocks.php`. The upstream file `abilities.php` only loads it. In the upstream file `abilities/class-wp-abilities-content.php`, the description of `core/content-query` sends agents to these abilities, because reading `content` is what costs them most, and updating and deleting use `run_alone()`. `default-filters.php` adds `summary` to the revisions in the REST API.
+- **JavaScript:** the timeline in `gutenberg/packages/editor/src/components/post-revisions-timeline/` shows `summary`, which `private-selectors.ts` requests.
+- **Tests:** `blocks/wpBlockMarkupEdit.php`, `abilities-api/wpRegisterCoreContentBlocksAbilities.php`, and `tests/e2e/specs/content-blocks.test.js`, which makes the same changes in the real editor, and several at the same time.
 
 ### Admin app: the lists of posts
 
@@ -191,6 +520,8 @@ The scripts of a screen run after it shows, in the order of its HTML, and then g
 
 Plugins extend the lists by name, as described under Extension points. A view that the URL of the classic list cannot express has its slug in the `view` argument. An action with the context `page-header` shows in the header of the screen, or in its menu when it is not primary. The fields and actions that a plugin renders with a script module load after the list. The hooks of the classic list also work, including to remove a column, a view or an action of core. A view that a plugin adds with a classic hook opens the classic list, because only the plugin knows what it shows.
 
+The layout "List" has a preview of the selected post next to it, which is a page of the site in a frame. A click on it opens the editor. The selected post is in the `post` argument of the URL. The layout has its own columns, and those of the table come back with the table. The table is what a list opens with, also when the configuration of the post type says `list`, because that is for the site editor.
+
 Every post type that a plugin registers with a screen (`show_ui`) and the usual endpoint in the REST API (`show_in_rest`) has the app. These lists stay classic:
 
 - A list that a plugin made its own: it replaced the class of the list table, or took out the title column, like WooCommerce does for products. The filters, the order and the quick edit of such a list only work with its own columns.
@@ -200,7 +531,7 @@ Every post type that a plugin registers with a screen (`show_ui`) and the usual 
 
 Large sites get less work for the database: the list of pages is flat above 5,000 pages, only the date can be sorted by above 100,000 posts, and a taxonomy with more than 250 terms has no filter and no control in quick edit.
 
-- `gutenberg/routes/admin-post-list/`: the screen. `app.tsx` and `cells.tsx` only run in PHP, `actions.tsx` has the server functions, and `post-list.tsx` is what runs in both.
+- `gutenberg/routes/admin-post-list/`: the screen. `app.tsx` and `cells.tsx` only run in PHP, `actions.tsx` has the server functions, `post-list.tsx` is what runs in both, and `preview-canvas.tsx` is all that is in the preview, so that it can be replaced.
 - `gutenberg/routes/admin-app/`: what all screens share: the frame, and how a screen opens. `useAdminScreen()` is all that a screen needs. `screen-scripts.ts` decides which scripts run.
 - `src/wp-admin/includes/admin-app.php`: decides between the app and the classic list, prints it, and has the data and the changes. `admin-app-quick-edit.php` next to it has the form. Two small branches in `src/wp-admin/edit.php` call it. The `use_admin_app_for_post_type` filter turns the app on or off for a post type.
 - `src/wp-admin/includes/class-wp-admin-app-posts-list-table.php`: runs the hooks of the list table to find what plugins add.
@@ -208,7 +539,7 @@ Large sites get less work for the database: the list of pages is flat above 5,00
 - `src/wp-includes/class-wp-entity-actions-registry.php`: one more context for actions, `page-header`.
 - `build:admin-app` in `Gruntfile.js`: compiles the app, from `gutenberg/routes/admin-screen/app.tsx`, to `wp-includes/js/dist/react-apps/`.
 
-**Tests:** `tests/phpunit/tests/admin/wpAdminApp.php`, `tests/phpunit/tests/rest-api/adminAppLists.php`, `tests/e2e/specs/admin-app.test.js` with the example plugin `tests/e2e/assets/admin-app-extension.php`, and the `test/` folders next to the JavaScript. After a change to how screens open, also try it with a few large plugins, because their scripts are the hard part. The tests of the classic list open it with `posts_list=classic`. An upstream test that opens `edit.php` for posts or pages needs that argument as well.
+**Tests:** `tests/phpunit/tests/admin/wpAdminApp.php`, `tests/phpunit/tests/rest-api/adminAppLists.php`, `tests/e2e/specs/admin-app-preview.test.js`, `tests/e2e/specs/admin-app.test.js` with the example plugin `tests/e2e/assets/admin-app-extension.php`, and the `test/` folders next to the JavaScript. After a change to how screens open, also try it with a few large plugins, because their scripts are the hard part. The tests of the classic list open it with `posts_list=classic`. An upstream test that opens `edit.php` for posts or pages needs that argument as well.
 
 ### Admin app: the other screens
 
@@ -218,7 +549,7 @@ Large sites get less work for the database: the list of pages is flat above 5,00
 
 - **A list table** becomes `DataViews`. Columns, views, filters, row actions and bulk actions come from the table. The arguments in the URL are the same, and an action sends the same request as on the classic list. The app only runs the actions of core without a page load. For others, it follows the link or clicks the control of the plugin.
 - **A form** keeps its controls. PHP moves their table rows into sections, so what the form sends is the same, and scripts still find their elements. A layout says which row is in which section. Rows that no layout mentions have a section of their own. After saving, only the markup that is different changes.
-- **Anything else** keeps the markup of WordPress, with the design of the app. After a request, the new markup replaces the old one, and the scripts of the screen run again. The dashboard, the plugin and theme directories, the file editors and the updates work this way.
+- **Anything else** keeps the markup of WordPress, with the design of the app. After a request, the new markup replaces the old one, and the scripts of the screen run again. The plugin and theme directories, the file editors and the updates work this way until they are made from the parts of the app.
 
 **Plugins and themes:** Many plugins have scripts for their row in the list of plugins, for example to ask why someone deactivates them. So the classic list stays in the page, hidden, and the app clicks its controls. When no script stops the click, the app sends the request. `admin-app-extensions.php` reads what only these lists have, such as versions, links, updates and notes. The installed themes come from the same data as in the classic screen. Updating and deleting uses the requests of `wp.updates`, one item after another, and its dialog when the server needs credentials.
 
@@ -232,9 +563,41 @@ All of them open and save without a page load. The app asks before unsaved chang
 
 - `src/wp-admin/includes/admin-app-screens.php`: the screens. `class-wp-admin-app-screen.php` reads them, `admin-app-lists.php` reads list tables, `admin-app-extensions.php` has what is special about plugins and themes, `admin-app-forms.php` moves the rows of forms, and `admin-app-settings-forms.php` has the layouts of the settings.
 - `src/wp-admin/admin-footer.php`: the `admin_content_end` hook, where the app prints.
-- `gutenberg/routes/admin-screen/`: the app. `app.tsx` also has the list of posts. `content.css`, `core-pages.css` and `dashboard.css` have the design for the markup of WordPress.
+- `gutenberg/routes/admin-screen/`: the app. `app.tsx` also has the list of posts. `content.css` and `core-pages.css` have the design for the markup of WordPress.
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminAppScreens.php`, `tests/e2e/specs/admin-app-screens.test.js`, `tests/e2e/specs/admin-app-extensions.test.js` and `gutenberg/routes/admin-screen/test/`. The end-to-end tests of upstream are for the classic screens. They get them with a header that `tests/e2e/playwright.config.js` sends and `tests/e2e/assets/classic-screens.php` reads, so no upstream test has to change. The utilities of the tests, which read some classic pages, are recognized by their user agent.
+
+### Changes show right away
+
+**Intent:** The admin does not wait for the server when it knows what will happen. When the server says no, the change goes back, and a message says why.
+
+**How it works:** Three parts in `gutenberg/routes/admin-app/`, which every screen uses:
+
+- `useOptimisticState()` shows a change while its request runs. The changes reach the server in the order they were made, and one that fails takes back only itself. The ones that the server saved belong to the data that it sent, so they are still there after going back to a screen.
+- `requests.ts` sends requests to `admin-ajax.php` and the files of the screens, and says what went wrong: refused, offline, or a session that ended. It also knows which changes still wait for an answer.
+- `showMessage()` in `messages.ts` shows a message, which can have actions such as "Undo". It stays when another screen opens, because an answer can come after that.
+
+After a change, all screens that were open before are old. A list shows at once and gets the new version. A screen with scripts of plugins waits for it, because these scripts must only run once.
+
+**Tests:** `gutenberg/routes/admin-app/test/` and "goes back when a change does not work" in `tests/e2e/specs/admin-app-dashboard.test.js`.
+
+### Dashboard
+
+**Intent:** The widgets of core are made for the app and react at once. The widgets of plugins work as before, with the same functions, hooks and options.
+
+**How it works:** `wp_dashboard()` runs as always. `WP_Admin_App_Dashboard` keeps what each widget prints. A widget of core has a component instead, which gets data, unless a plugin replaced its callback. The dashboards of the network and of a user work in the same way.
+
+- **Plugin widgets:** React never touches what is in them. Moving a card does not take its element out of the page (where the browser can do that), so text, handlers and iframes stay. An error in one widget does not break the others.
+- **Order:** The columns of the classic dashboard, `normal`, `side`, `column3` and `column4`, are the columns here, so the user options are the same ones. How many show depends on the space.
+- **Slow widgets:** A widget of a plugin that took more than 200 ms the last time comes after the rest of the page. News and events do too, when WordPress does not have them already.
+- **Hooks in the markup of core:** `dashboard_glance_items`, `rightnow_end`, `activity_box_end` and `comment_row_actions` still add to the new widgets.
+
+The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays the same. It is a new system for widgets, with a grid and a registry of its own, and has no place for the widgets of plugins that exist. If upstream makes it the dashboard, its widget types can be cards here.
+
+- `src/wp-admin/includes/class-wp-admin-app-dashboard.php`: the data.
+- `gutenberg/routes/admin-screen/dashboard/`: the cards. `board-element.ts` moves them, and `widgets/` has the ones of core.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminAppDashboard.php`, `tests/e2e/specs/admin-app-dashboard.test.js` with the example widgets `tests/e2e/assets/dashboard-widgets.php`, and `gutenberg/routes/admin-screen/dashboard/test/`.
 
 ### New screens are screens of the admin app
 
@@ -252,14 +615,18 @@ All of them open and save without a page load. The app asks before unsaved chang
 
 **Intent:** The toolbar, the admin menu and the backdrop of a screen are one frame in one color, and the screen is a sheet on it. Titles are large, labels are quiet, and the views of a list are tabs. The toolbar has the same design on the site. The menu and the toolbar keep their size.
 
-**How it works:** Two stylesheets after those of core. The color of the frame is the first color of the color scheme of the user, so the schemes of core and of plugins all work. Paper and Stone are two more schemes, with a light frame.
+**How it works:** Two stylesheets after those of core. The color of the frame is the first color of the color scheme of the user, so the schemes of core and of plugins all work. The default one has the dark gray of the block editor instead of its almost black. Paper and Stone are two more schemes, with a light frame.
+
+Things next to each other, such as a list and a form, are panels on that frame. `AdminPanel` is one, and `README.md` in `gutenberg/routes/admin-screen/` explains them. Container queries decide how many fit, so the server does not have to know the size of the window. Without room, one shows at a time.
 
 - `src/wp-includes/admin-design.php`: the stylesheets, the colors and the two schemes.
 - `src/wp-includes/css/admin-bar-design.css`: the toolbar. Some rules are for the items of WooCommerce and Yoast SEO, which draw their own boxes.
 - `src/wp-admin/css/admin-design.css`: the menu, and what every screen of the app has. It changes the look of the Gutenberg packages from here, so that the packages stay the same as upstream.
 - `gutenberg/packages/boot/src/components/root/_layout.module.scss`: the backdrop.
+- `gutenberg/routes/admin-app/panel.tsx` and the styles next to it: the panels. The header is in `screen.tsx`.
+- `gutenberg/packages/admin-ui/src/navigation/types.ts`: a label can have a quieter part, for the number of items of a view.
 
-**Tests:** `tests/phpunit/tests/admin/wpAdminDesign.php`.
+**Tests:** `tests/phpunit/tests/admin/wpAdminDesign.php` and `tests/e2e/specs/admin-app-panels.test.js`.
 
 ### Admin app: how screens move
 

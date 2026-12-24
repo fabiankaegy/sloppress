@@ -4,7 +4,7 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\Flight;
 
-use WordPress\React\JS\Promise;
+use WordPress\React\JS\{Obj, Promise};
 
 /** A part of the tree that becomes a row of its own. */
 final class Task {
@@ -25,6 +25,7 @@ final class Task {
 	 * @param string|null $key_path      The keys of the components around it, for their result.
 	 * @param bool        $implicit_slot Whether a component without a key is around it.
 	 * @param int         $format        `Request::NOSCRIPT` and `Request::PICTURE`.
+	 * @param ?Obj        $attributes    `Hooks::$attributes`
 	 */
 	public function __construct(
 		public readonly int $id,
@@ -32,5 +33,6 @@ final class Task {
 		public ?string $key_path,
 		public bool $implicit_slot,
 		public readonly int $format,
+		public ?Obj $attributes,
 	) {}
 }

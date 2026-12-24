@@ -27,6 +27,8 @@ import {
 	RevisionsCanvas,
 	RevisionsCodeDiff,
 } from '../post-revisions-preview';
+import ContentLockNotice from '../content-lock-notice';
+import PluginCanvasMark from '../plugin-canvas-mark';
 import { CollaboratorsOverlay } from '../collaborators-overlay';
 import { useCollaboratorNotifications } from '../collaborators-presence/use-collaborator-notifications';
 import SavePublishPanels from '../save-publish-panels';
@@ -62,6 +64,7 @@ function Notices() {
 				pinnedNoticesClassName="editor-notices__pinned"
 				dismissibleNoticesClassName="editor-notices__dismissible"
 			>
+				<ContentLockNotice />
 				{ ! isValidTemplate && <TemplateValidationNotice /> }
 			</InlineNotices>
 		</ThemeProvider>
@@ -285,6 +288,7 @@ export default function EditorInterface( {
 								/>
 							) }
 							{ children }
+							<PluginCanvasMark.Slot />
 							<CollaboratorsOverlay
 								postId={ postId as number | null }
 								postType={ postType! }
