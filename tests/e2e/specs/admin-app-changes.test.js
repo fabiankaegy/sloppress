@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
  */
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
+import { markPage } from '../utils/admin-app';
 
 const getApp = ( page ) => page.locator( '#wp-admin-app' );
 
@@ -292,7 +293,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 			'publish',
 			'publish',
 		] );
-		await page.evaluate( () => ( window.isSameDocument = true ) );
+		await markPage( page );
 		const release = await holdRequests( page, isServerFunction );
 		await trashPost( page, post.title );
 		await expect( row( page, post.title ) ).toHaveCount( 0 );
