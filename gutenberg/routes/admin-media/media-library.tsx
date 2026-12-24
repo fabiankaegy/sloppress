@@ -217,13 +217,14 @@ export function MediaLibrary( {
 					};
 				}
 				if ( field.id === list.titleField ) {
+					const Title = field.render!;
 					return {
 						...field,
 						render: ( props ) =>
 							props.item.upload ? (
 								<UploadTitle upload={ props.item.upload } />
 							) : (
-								<field.render { ...props } />
+								<Title { ...props } />
 							),
 					};
 				}
