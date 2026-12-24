@@ -8,6 +8,7 @@ import { ListScreen } from './list-screen';
 import { parseListTable, type ListTable } from './list-table';
 import { parseForm, type ParsedForm } from './parse-form';
 import { ThemesScreen } from './screens/themes';
+import { Tools } from './screens/tools';
 import type { AdminScreen } from './types';
 import './style.scss';
 
@@ -76,7 +77,11 @@ function Stage() {
 			<FormScreen key={ screen.name } screen={ screen } parsed={ form } />
 		);
 	}
-	return <ContentScreen key={ screen.name } screen={ screen } />;
+	return (
+		<ContentScreen key={ screen.name } screen={ screen }>
+			{ screen.data.file === 'tools.php' && <Tools screen={ screen } /> }
+		</ContentScreen>
+	);
 }
 
 export const stage = Stage;
