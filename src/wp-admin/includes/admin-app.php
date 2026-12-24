@@ -346,7 +346,8 @@ function wp_admin_app_print_layout_script() {
 			root.style.setProperty( '--wp-admin-app-top', `${ Math.max( reserved, used ) }px` );
 			root.style.setProperty( '--wp-admin-app-menu', `${ menu?.offsetHeight ?? 0 }px` );
 		};
-		const sizes = new ResizeObserver( update );
+		// In the next frame, because WebKit reports an error when this changes a size.
+		const sizes = new ResizeObserver( () => requestAnimationFrame( update ) );
 		const observe = () => {
 			sizes.disconnect();
 			for ( const element of [ menu, ...parents.flatMap( ( { children } ) => [ ...children ] ) ] ) {

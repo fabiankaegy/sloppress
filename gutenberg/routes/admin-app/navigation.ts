@@ -95,6 +95,9 @@ let changeTime = 0;
 /** The last navigation. Those before it stop when they notice. */
 let lastNavigation = 0;
 
+/** How often the user opened a screen. */
+let openedScreens = 0;
+
 /** Tells `send()` that the page shows the answer, or that someone opened something else. */
 let onShown: ( () => void ) | undefined;
 
@@ -427,6 +430,23 @@ async function loadScreen(
 }
 
 /**
+ * Loads another page, once the server has all changes. The browser would stop their requests.
+ * When one of them does not work, the user stays, and a message says why.
+ *
+ * @param url      The URL.
+ * @param isActual Tells whether someone still waits for the page.
+ */
+async function leavePage( url: string, isActual: () => boolean ) {
+	const changes = await waitForChanges();
+	if (
+		isActual() &&
+		changes.every( ( { status } ) => status === 'fulfilled' )
+	) {
+		window.location.assign( url );
+	}
+}
+
+/**
  * Opens a path of the app. A screen that was open before shows right away, unless
  * something changed since then.
  *
@@ -435,6 +455,7 @@ async function loadScreen(
  * @param navigate Shows a page.
  */
 async function open( href: string, options: object, navigate: Navigate ) {
+	openedScreens++;
 	startNavigation();
 	const navigation = lastNavigation;
 	const path = getPath( href );
@@ -463,7 +484,7 @@ async function open( href: string, options: object, navigate: Navigate ) {
 	}
 	if ( ! html ) {
 		// The page load shows what is wrong when the request failed.
-		window.location.assign( path + hash );
+		await leavePage( path + hash, isActual );
 	} else if ( canLeave() ) {
 		navigate( path + hash, {
 			replace: isCurrent,
@@ -576,6 +597,7 @@ function takeMessages(
  * @param options.onMessage Gets the notices that only confirm the change.
  * @param options.undo      Takes the change back, with the link in such a notice.
  * @param options.isUndo    Whether it takes back a change. The user can be on another screen by then, and stays there.
+ * @param options.opened    The number of `openedScreens` when the user made the change.
  */
 async function send(
 	url: string,
@@ -585,14 +607,17 @@ async function send(
 		onMessage,
 		undo,
 		isUndo,
+		opened,
 	}: {
 		navigate: Navigate;
 		onMessage?: ( message: Message ) => void;
 		undo: ( url: string ) => void;
 		isUndo?: boolean;
+		opened: number;
 	}
 ) {
-	const navigation = startNavigation();
+	// A change waits for the ones before it. A screen that the user opens in the meantime stays.
+	const navigation = opened === openedScreens ? startNavigation() : undefined;
 	const response = await fetchAdmin( url, {
 		...init,
 		headers: { 'X-WP-React-Rows': '1' },
@@ -782,7 +807,6 @@ function listenToLinks( openPath: ( path: string ) => void ) {
 	const onClick = ( event: MouseEvent ) => {
 		const path = getTarget( event );
 		if (
-			! path ||
 			// Such as the first tap on a menu with a submenu on a phone.
 			event.defaultPrevented ||
 			event.button !== 0 ||
@@ -791,6 +815,28 @@ function listenToLinks( openPath: ( path: string ) => void ) {
 			event.shiftKey ||
 			event.altKey
 		) {
+			return;
+		}
+		if ( ! path ) {
+			const link = ( event.target as Element ).closest?.<
+				HTMLAnchorElement
+			>( 'a[href]' );
+			if (
+				link &&
+				hasPendingChanges() &&
+				[ '', '_self' ].includes( link.target ) &&
+				/^https?:$/.test( link.protocol ) &&
+				! link.hasAttribute( 'download' ) &&
+				! link.getAttribute( 'href' )!.startsWith( '#' )
+			) {
+				event.preventDefault();
+				openedScreens++;
+				const navigation = startNavigation();
+				void leavePage(
+					link.href,
+					() => navigation === lastNavigation
+				);
+			}
 			return;
 		}
 		event.preventDefault();
@@ -909,7 +955,8 @@ export function useAdminNavigation(
 			run: ( sendRequest: Send ) => Promise< void >,
 			isUndo?: boolean
 		) =>
-			new Promise< boolean >( ( resolve ) =>
+			new Promise< boolean >( ( resolve ) => {
+				const opened = openedScreens;
 				startLoading( async () => {
 					try {
 						await run( ( href, init, showUndo ) =>
@@ -919,6 +966,7 @@ export function useAdminNavigation(
 								undo: ( undoUrl ) =>
 									takeBack( undoUrl, showUndo ),
 								isUndo,
+								opened,
 							} )
 						);
 						resolve( true );
@@ -926,8 +974,8 @@ export function useAdminNavigation(
 						onMessage?.( ( error as Error ).message );
 						resolve( false );
 					}
-				} )
-			);
+				} );
+			} );
 		const takeBack = ( href: string, showUndo?: () => void ) => {
 			const path = new URL( href ).searchParams.get( '_wp_http_referer' );
 			return void sendWith( ( sendRequest ) => {
@@ -961,7 +1009,10 @@ export function useAdminNavigation(
 	}, [ url, navigate ] );
 
 	useEffect( () => {
-		const onPopState = () => void startNavigation();
+		const onPopState = () => {
+			openedScreens++;
+			startNavigation();
+		};
 		window.addEventListener( 'popstate', onPopState );
 		return () => window.removeEventListener( 'popstate', onPopState );
 	}, [] );
