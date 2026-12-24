@@ -40,8 +40,9 @@ class Tests_Admin_WpAdminAppPostBoxes extends WP_UnitTestCase {
 				'supports'     => array( 'title', 'author', 'excerpt', 'comments', 'thumbnail', 'custom-fields', 'page-attributes' ),
 			)
 		);
-		// The routes of the post type.
+		// The routes and the fields of the post type.
 		$GLOBALS['wp_rest_server'] = null;
+		( new ReflectionProperty( WP_Entity_Fields_Registry::class, 'instance' ) )->setValue( null, null );
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
 		$this->book = self::factory()->post->create_and_get( array( 'post_type' => 'box_book' ) );
 		set_current_screen( 'box_book' );
@@ -52,8 +53,9 @@ class Tests_Admin_WpAdminAppPostBoxes extends WP_UnitTestCase {
 
 	public function tear_down() {
 		unregister_post_type( 'box_book' );
-		unset( $GLOBALS['wp_meta_boxes'], $GLOBALS['current_screen'] );
-		$GLOBALS['wp_rest_server']                            = null;
+		unset( $GLOBALS['wp_meta_boxes'], $GLOBALS['_wp_plugin_post_boxes'], $GLOBALS['current_screen'] );
+		$GLOBALS['wp_rest_server'] = null;
+		( new ReflectionProperty( WP_Entity_Fields_Registry::class, 'instance' ) )->setValue( null, null );
 		list( $GLOBALS['wp_scripts'], $GLOBALS['wp_styles'] ) = $this->assets;
 
 		$_GET     = array();
@@ -166,6 +168,48 @@ class Tests_Admin_WpAdminAppPostBoxes extends WP_UnitTestCase {
 		$boxes = $this->get_boxes();
 		$this->assertStringContainsString( 'Lender', $boxes['main'] );
 		$this->assertStringContainsString( '<div id="submitdiv" hidden="">', $boxes['side'], 'It is not a box, because the browser would store that it is hidden.' );
+	}
+
+	/**
+	 * @covers ::_wp_has_own_post_buttons
+	 * @covers ::wp_admin_app_get_post_boxes
+	 */
+	public function test_plugin_can_have_the_buttons_to_save() {
+		$this->assertArrayHasKey( 'status', wp_admin_app_get_post_form_fields( $this->book ) );
+		add_action( 'add_meta_boxes_box_book', static fn() => remove_meta_box( 'submitdiv', 'box_book', 'side' ) );
+		add_action( 'post_submitbox_start', static fn() => print( 'Only in the box of core' ) );
+		$boxes = $this->get_boxes();
+		$this->assertTrue( $boxes['hasOwnButtons'], 'Nobody can save then, as on the classic screen.' );
+		$this->assertStringNotContainsString( 'submitdiv', $boxes['side'] );
+
+		$this->add_box( 'submitdiv', '<input type="submit" name="save" value="Lend">', 'side' );
+		$boxes = $this->get_boxes();
+		$this->assertTrue( $boxes['hasOwnButtons'] );
+		$this->assertStringContainsString( 'value="Lend"', $boxes['side'] );
+		$this->assertStringNotContainsString( 'Only in the box of core', $boxes['side'] );
+		$this->assertTrue( wp_script_is( 'post' ), 'It opens the parts of the box.' );
+
+		$fields = wp_admin_app_get_post_form_fields( $this->book );
+		foreach ( array( 'status', 'date', 'password' ) as $id ) {
+			$this->assertArrayNotHasKey( $id, $fields );
+		}
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_saved_post_boxes
+	 * @covers ::_wp_get_post_updated_message
+	 */
+	public function test_message_says_what_the_button_of_a_plugin_did() {
+		$GLOBALS['hook_suffix'] = 'post.php';
+		$get_message            = fn( $number ) => wp_admin_app_get_saved_post_boxes( 'box_book', wp_create_nonce( 'admin-app-posts-box_book' ), $this->book->ID, admin_url( "post.php?message=$number" ) )['message'];
+		$this->assertNull( $get_message( 6 ), 'The form has said it.' );
+
+		add_action( 'add_meta_boxes_box_book', static fn() => remove_meta_box( 'submitdiv', 'box_book', 'side' ) );
+		$this->assertSame( 'Post published.', $get_message( 6 ) );
+		$this->assertSame( 'Draft saved.', $get_message( 10 ) );
+		$this->assertNull( $get_message( 4 ) );
+		add_filter( 'post_updated_messages', static fn( $messages ) => $messages + array( 'box_book' => array( 6 => 'It is on the shelf.' ) ) );
+		$this->assertSame( 'It is on the shelf.', $get_message( 6 ) );
 	}
 
 	/**

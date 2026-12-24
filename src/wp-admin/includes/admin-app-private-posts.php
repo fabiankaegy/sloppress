@@ -3,8 +3,8 @@
  * Admin app: posts and terms that are not in the REST API, in the form of a post.
  *
  * The form reads and saves every post with the controller of the REST API, so that there is
- * one way to save. For a post type that is not in the API, it does that without a route that
- * anybody could request.
+ * one way to save. For a post type that is not in the API, or has a controller of its own there,
+ * it does that without a route that anybody could request.
  *
  * @package WordPress
  * @subpackage Administration
@@ -21,7 +21,8 @@
  */
 function wp_admin_app_request_post( $post, $method, $params, $path = '' ) {
 	$server = rest_get_server();
-	$route  = rest_get_route_for_post( $post );
+	// The API can have a controller for the type that is not for posts.
+	$route = get_post_type_object( $post->post_type )->get_rest_controller() instanceof WP_REST_Posts_Controller ? rest_get_route_for_post( $post ) : '';
 	if ( ! $route ) {
 		$server = _wp_admin_app_get_private_server( $post->post_type );
 		$route  = "/wp/v2/{$post->post_type}/{$post->ID}";

@@ -37,6 +37,8 @@ export function PostFormScreen( { screen }: { screen: PostFormScreenData } ) {
 			// post with each click on "Publish".
 			replaceAddress( data.editUrl );
 			if ( isFirstSave ) {
+				// Styles of plugins hide what a new post does not have yet.
+				document.body.classList.remove( 'post-new-php' );
 				document.title = document.title.replace(
 					data.labels.add,
 					data.labels.edit

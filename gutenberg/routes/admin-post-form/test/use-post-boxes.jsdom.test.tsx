@@ -28,6 +28,7 @@ const BOXES = {
 	top: '',
 	content: '',
 	pluginFields: [] as string[],
+	hasOwnButtons: false,
 	main: '<input name="lender" aria-label="Lender" value="City Museum">',
 	side: '<input type="checkbox" name="is_on_display" aria-label="On display">',
 	url: 'http://localhost/wp-admin/post.php?post=7&meta-box-loader=1',
@@ -261,6 +262,32 @@ it( 'does not send a status that a script adds', () => {
 	return act( () => save( { content: '' }, true ) ).then( () =>
 		expect( bodies[ 0 ].has( 'publish' ) ).toBe( false )
 	);
+} );
+
+it( 'sends the button of a plugin that has its own', async () => {
+	const { result, onSubmit } = setUpBoxes(
+		{},
+		{
+			hasOwnButtons: true,
+			side: '<button name="call" value="1">Save and call</button><button name="save" value="Update">Update</button>',
+		}
+	);
+	const bodies = mockServer( '{"savedUrl":"#"}' );
+	const save = () => {
+		const { save: send } = result.current.read( {} );
+		return act( () => send( { content: '' }, true ) );
+	};
+	fireEvent.click( screen.getByText( 'Save and call' ) );
+	expect( onSubmit ).toHaveBeenCalledTimes( 1 );
+	await save();
+	expect( bodies[ 0 ].get( 'call' ) ).toBe( '1' );
+	expect( bodies[ 0 ].has( 'save' ) ).toBe( false );
+
+	// The shortcut takes the one that only saves.
+	act( () => result.current.clickOwnButton() );
+	await save();
+	expect( bodies[ 1 ].has( 'call' ) ).toBe( false );
+	expect( bodies[ 1 ].get( 'save' ) ).toBe( 'Update' );
 } );
 
 it( 'is a save of the classic screen when the fields made no revision', async () => {

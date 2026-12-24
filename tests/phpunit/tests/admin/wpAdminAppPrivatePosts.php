@@ -327,13 +327,13 @@ class Tests_Admin_WpAdminAppPrivatePosts extends WP_UnitTestCase {
 	/**
 	 * @dataProvider data_removed_boxes
 	 */
-	public function test_own_buttons_of_a_plugin_need_the_classic_screen( $box, $has_form ) {
+	public function test_list_has_no_form_with_the_buttons_of_a_plugin( $box, $has_form ) {
 		$post = get_post( $this->create() );
 		add_action( 'add_meta_boxes_app_note', static fn() => remove_meta_box( $box, 'app_note', 'side' ) );
 		set_current_screen( 'app_note' );
 
 		$this->assertSame( ! $has_form, wp_has_custom_post_screen_output( $post ) );
-		$this->assertSame( $has_form, wp_admin_app_add_post_boxes( $post ) );
+		$this->assertTrue( wp_use_post_form( $post ), 'It is on a page.' );
 	}
 
 	public static function data_removed_boxes() {
@@ -423,6 +423,27 @@ class Tests_Admin_WpAdminAppPrivatePosts extends WP_UnitTestCase {
 			'in the REST API'     => array( true ),
 			'not in the REST API' => array( false ),
 		);
+	}
+
+	public function test_type_with_its_own_controller_has_the_same() {
+		remove_post_type_support( 'app_note', 'editor' );
+		$type                        = get_post_type_object( 'app_note' );
+		$type->show_in_rest          = true;
+		$type->rest_controller_class = WP_REST_Post_Statuses_Controller::class;
+		self::reset_registries();
+
+		$id     = $this->create();
+		$result = $this->save(
+			$id,
+			array(
+				'title' => 'Coffee',
+				'meta'  => array( 'place' => 'Harbour' ),
+			)
+		);
+		$this->assertTrue( wp_use_post_form( get_post( $id ) ) );
+		$this->assertNull( $result['error'] );
+		$this->assertSame( 'Coffee', get_post( $id )->post_title );
+		$this->assertSame( 'Harbour', get_post_meta( $id, 'place', true ) );
 	}
 
 	public function test_type_without_content_has_the_same() {

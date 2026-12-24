@@ -30,6 +30,8 @@ export interface PostFormData {
 	nonce: string;
 	id: number;
 	saved: SavedPost;
+	/** What plugins want to be in a new post. The first save stores it. */
+	defaults: Values;
 	fields: Field< Values >[];
 	form: Form;
 	/** What plugins have for the fields in JavaScript. */
@@ -71,6 +73,8 @@ export interface PostBoxes {
 	side: string;
 	/** The fields that are in the box of a plugin, and not in the form. */
 	pluginFields: string[];
+	/** Whether a plugin removed or replaced the box with the publish button, so that it has the buttons to save. */
+	hasOwnButtons: boolean;
 	/** Where the boxes are saved. */
 	url: string;
 }
