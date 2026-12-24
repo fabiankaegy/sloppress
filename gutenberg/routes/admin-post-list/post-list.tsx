@@ -80,9 +80,7 @@ export function PostList( {
 	const [ isPending, startTransition ] = useTransition();
 	const [ selection, setSelection ] = useState< string[] >( [] );
 	const messages = useSnackbars();
-	const { navigate, submit, isNavigating } = useAdminNavigation( screen, {
-		onMessage: messages.addSnackbar,
-	} );
+	const { navigate, isNavigating } = useAdminNavigation( screen );
 	const [ isEmptyingTrash, setIsEmptyingTrash ] = useState( false );
 	const [ quickEdit, setQuickEdit ] = useState< ReactNode >( null );
 	const [ isOpening, startOpening ] = useTransition();
@@ -326,10 +324,8 @@ export function PostList( {
 					onClose={ () => setIsEmptyingTrash( false ) }
 					// WordPress deletes the posts, and comes back with a notice.
 					onConfirm={ () =>
-						submit( ( send ) =>
-							send(
-								`${ screen.bulkUrl }&post_status=trash&delete_all=1`
-							)
+						window.location.assign(
+							`${ screen.bulkUrl }&post_status=trash&delete_all=1`
 						)
 					}
 				/>
