@@ -6,12 +6,13 @@ namespace WordPress\React\JS;
 
 /** A `Set`. */
 final class SetObj extends Obj {
-	/** @var array<int|string, array{0: mixed}> The values in the order in which they were added. */
-	public array $entries = array();
+	/** The values are the keys. */
+	public readonly MapObj $map;
 
 	public function __construct( ?Obj $proto = null ) {
 		$this->props = array();
-		$this->proto = $proto ?? Realm::$set ??= Realm::set();
+		$this->proto = $proto ?? Realm::$set ??= Realm::prototype( 'Set' );
+		$this->map   = new MapObj();
 	}
 
 	public function className(): string {
@@ -21,13 +22,18 @@ final class SetObj extends Obj {
 	public static function of( iterable $values ): self {
 		$set = new self();
 		foreach ( $values as $value ) {
-			$set->entries[ MapObj::hash( $value ) ] = array( $value );
+			$set->put( $value );
 		}
 		return $set;
 	}
 
+	public function put( mixed $value ): void {
+		$this->map->put( $value, null );
+	}
+
+	/** @return \Generator<mixed> The values, including those that are added meanwhile. */
 	public function entries(): \Generator {
-		foreach ( MapObj::each( $this->entries ) as [ $value ] ) {
+		foreach ( $this->map->each() as [ $value ] ) {
 			yield $value;
 		}
 	}

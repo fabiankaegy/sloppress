@@ -244,7 +244,7 @@ function ItemsLayout( {
 						) : (
 							end
 						)
-				  )
+					)
 				: children }
 		</LayoutProvider>
 	);

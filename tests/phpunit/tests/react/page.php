@@ -1,4 +1,7 @@
 <?php
+
+use WordPress\React\Page;
+
 /**
  * Tests how WordPress renders React apps. `tests/react/` compares the renderer itself with React.
  *
@@ -32,6 +35,20 @@ class Tests_React_Page extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_register_react_app
+	 *
+	 * @expectedIncorrectUsage wp_register_react_app
+	 */
+	public function test_register_refuses_apps_of_another_version() {
+		$path = get_temp_dir() . 'old-app';
+		wp_mkdir_p( $path );
+		file_put_contents( "$path/index.php", "<?php return array( 'name' => 'test/old' );" );
+		$this->assertFalse( wp_register_react_app( $path ) );
+		unlink( "$path/index.php" );
+		rmdir( $path );
+	}
+
+	/**
 	 * @covers ::wp_render_react_app
 	 */
 	public function test_app_without_client_components_needs_no_script() {
@@ -51,15 +68,54 @@ class Tests_React_Page extends WP_UnitTestCase {
 				'count' => 3,
 			)
 		);
-		$this->assertSame( 1, preg_match( '~^<!--wp-react:(r\d+-)--><section><p>Clicked</p><button>3 times</button></section><!--/&--><!--/wp-react:\1-->$~', $html, $matches ) );
+		$this->assertSame( 1, preg_match( '~^<!--wp-react:(test-app-\d+-)--><section><p>Clicked</p><button>3 times</button></section><!--/&--><!--/wp-react:\1-->$~', $html, $matches ) );
 		$this->assertTrue( wp_script_is( 'wp-react-server' ) );
 		$this->assertTrue( wp_script_is( 'wp-i18n' ) );
 
 		$footer = get_echo( array( 'WordPress\React\Page', 'print_footer' ) );
-		$this->assertSame( 1, preg_match( '~<link rel="modulepreload" href="[^"]*/assets/counter.js"/><script id="wp-react-data" type="application/json">(.*)</script>~s', $footer, $data ), $footer );
-		$rows = json_decode( $data[1], true )[ $matches[1] ]['rows'];
+		$this->assertSame( 1, preg_match( '~<link rel="modulepreload" href="[^"]*/assets/counter.js"/><link rel="modulepreload" href="[^"]*/assets/shared.js"/><script id="wp-react-data" type="application/json">(.*)</script>~s', $footer, $data ), $footer );
+		$data = json_decode( $data[1], true );
+		$rows = $data['islands'][ $matches[1] ]['rows'];
+		$this->assertSame( 'http://' . $_SERVER['HTTP_HOST'] . $_SERVER['REQUEST_URI'], $data['url'] );
+		$this->assertSame( array(), array_diff( array( 'wp-react-server', 'react', 'react-dom', 'wp-i18n', 'wp-hooks' ), $data['scripts'] ), 'The browser can need scripts that others depend on.' );
+		$this->assertFalse( wp_script_is( 'wp-components' ), 'Only a component that is not on the page needs this script.' );
+		$this->assertFalse( wp_style_is( 'wp-components' ) );
+		$this->assertNotContains( 'wp-components', $data['scripts'] );
 		$this->assertStringContainsString( '/assets/counter.js', $rows );
 		$this->assertStringContainsString( '{"count":3}', $rows );
+	}
+
+	/**
+	 * @covers WordPress\React\Page::render
+	 */
+	public function test_styles_of_components_are_in_the_page() {
+		// What `registerStyle()` of `@wordpress/style-runtime` does.
+		$window  = WordPress\React\JS\Realm::global( 'globalThis' );
+		$runtime = $window->get( '__wpStyleRuntime' );
+		if ( ! $runtime ) {
+			$runtime = new WordPress\React\JS\Obj( array( 'styles' => WordPress\React\JS\Rt::construct( WordPress\React\JS\Realm::global( 'Map' ), array() ) ) );
+			$window->set( '__wpStyleRuntime', $runtime );
+		}
+		$runtime->get( 'styles' )->put( 'abc123', '.a > .b { color: red; }' );
+		$render = static function (): string {
+			wp_render_react_app( 'test/app', array( 'text' => '' ) );
+			return get_echo( array( wp_styles(), 'do_items' ) );
+		};
+		$this->assertMatchesRegularExpression( '~<style data-wp-hash="abc123" id="react-css-abc123-inline-css">\s*\.a > \.b { color: red; }~', $render() );
+		$this->assertStringNotContainsString( 'abc123', $render(), 'It is only there once.' );
+	}
+
+	public function test_errors_of_client_components() {
+		$log = ini_set( 'error_log', get_temp_dir() . 'react-error.log' );
+		try {
+			WordPress\React\App::render( WordPress\React\h( new WordPress\React\Flight\ClientReference( WordPress\React\Api\Interactivity::MODULE, 'Interactive' ), array( 'props' => new WordPress\React\JS\Obj() ) ) );
+			$this->fail( 'There is no tag.' );
+		} catch ( Throwable $error ) {
+			$this->assertStringContainsString( 'Element type is invalid', $error->getMessage() );
+		} finally {
+			ini_set( 'error_log', (string) $log );
+			unlink( get_temp_dir() . 'react-error.log' );
+		}
 	}
 
 	/**
@@ -108,11 +164,46 @@ class Tests_React_Page extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @dataProvider data_has_component_before_head
+	 */
+	public function test_only_pages_with_components_have_the_script_for_early_events( bool $is_early ) {
+		( new ReflectionProperty( 'WordPress\React\Page', 'islands' ) )->setValue( null, array() );
+		( new ReflectionProperty( 'WordPress\React\Page', 'has_events_script' ) )->setValue( null, false );
+		$actions = $GLOBALS['wp_actions'];
+		unset( $GLOBALS['wp_actions']['wp_head'] );
+		$render = static fn () => wp_render_react_app(
+			'test/app',
+			array(
+				'text'  => 'App',
+				'count' => 1,
+			)
+		);
+		$script = 'document.currentScript.remove()';
+
+		$early = $is_early ? $render() : '';
+		$head  = get_echo( 'wp_head' );
+		$first = $render();
+		$later = $render();
+
+		$GLOBALS['wp_actions'] = $actions;
+		$this->assertStringNotContainsString( $script, $early . $later );
+		$this->assertSame( $is_early, str_contains( $head, $script ) );
+		$this->assertSame( ! $is_early, str_contains( $first, $script ) );
+	}
+
+	public static function data_has_component_before_head(): array {
+		return array(
+			'block theme'   => array( true ),
+			'classic theme' => array( false ),
+		);
+	}
+
+	/**
 	 * @covers ::wp_stream_react_app
 	 */
 	public function test_document_has_the_output_of_wordpress() {
 		add_action( 'wp_head', static fn () => print( '<meta name="test">' ) );
-		add_action( 'wp_footer', static fn () => print( '<i>footer</i>' ) );
+		add_action( 'wp_footer', static fn () => print( did_action( 'wp_head' ) ? '<i>footer</i>' : '' ) );
 		ob_start();
 		// This runs in the middle of other output, so the headers are not relevant.
 		@wp_stream_react_app(
@@ -127,16 +218,49 @@ class Tests_React_Page extends WP_UnitTestCase {
 		$this->assertStringStartsWith( '<!DOCTYPE html><html><head>', $html );
 		$this->assertMatchesRegularExpression( '~<meta name="test">.*</head><body><p>Whole page</p><button>1 times</button>~s', $html );
 		$this->assertStringContainsString( 'window.__wpReactApp={"prefix":', $html );
-		$this->assertMatchesRegularExpression( '~js/dist/react-server(\.min)?\.js~', $html );
+		$this->assertTrue( wp_interactivity_config( 'core/router' )['clientNavigationDisabled'] );
+		$this->assertMatchesRegularExpression( '~js/dist/i18n(\.min)?\.js.*js/dist/react-server(\.min)?\.js~s', $html, 'Components can start as soon as React runs.' );
 		$this->assertMatchesRegularExpression( '~<i>footer</i>.*</body></html>$~s', $html );
 		$this->assertSame( 1, substr_count( $html, '<head>' ) );
+	}
+
+	/**
+	 * @covers WordPress\React\JS\Promise::async
+	 */
+	public function test_async_functions_work_in_webassembly() {
+		$is_webassembly = new ReflectionProperty( WordPress\React\JS\Promise::class, 'is_webassembly' );
+		$run            = static function () {
+			$log   = array();
+			$fiber = null;
+			$wait  = static function ( $name, $delay ) use ( &$log, &$fiber ) {
+				return WordPress\React\JS\Promise::async(
+					static function () use ( $name, $delay, &$log, &$fiber ) {
+						$timer = new WordPress\React\JS\Promise();
+						WordPress\React\JS\Loop::timer( static fn () => $timer->resolve( $name ), $delay );
+						$log[] = WordPress\React\JS\Promise::await( $timer );
+						$fiber = Fiber::getCurrent();
+						return $name;
+					}
+				);
+			};
+			$both  = array( $wait( 'slow', 20 ), $wait( 'fast', 1 ) );
+			return array( array_map( WordPress\React\JS\Promise::await( ... ), $both ), $log, (bool) $fiber );
+		};
+		$this->assertSame( array( array( 'slow', 'fast' ), array( 'fast', 'slow' ), true ), $run() );
+
+		$is_webassembly->setValue( null, true );
+		try {
+			$this->assertSame( array( array( 'slow', 'fast' ), array( 'slow', 'fast' ), false ), $run(), 'They run one after the other, without fibers.' );
+		} finally {
+			$is_webassembly->setValue( null, null );
+		}
 	}
 
 	/**
 	 * @covers WordPress\React\Api\I18n::script
 	 */
 	public function test_browser_gets_the_translations_of_client_components() {
-		$texts = array( 'internationalized-plugin' => array( array( 'This is a dummy plugin', '', '' ), array( 'Missing', '', '' ) ) );
+		$texts = array( array( 'internationalized-plugin', 'This is a dummy plugin', '', '' ), array( 'internationalized-plugin', 'Missing', '', '' ) );
 		$this->assertSame( '', WordPress\React\Api\I18n::script( $texts ) );
 
 		switch_to_locale( 'de_DE' );
@@ -147,5 +271,42 @@ class Tests_React_Page extends WP_UnitTestCase {
 		$this->assertStringContainsString( '"This is a dummy plugin":["Das ist ein Dummy Plugin"]', $script );
 		$this->assertStringContainsString( '"domain":"internationalized-plugin"', $script );
 		$this->assertStringNotContainsString( 'Missing', $script );
+	}
+
+	/**
+	 * @covers WordPress\React\App::rows
+	 * @covers WordPress\React\Page::island
+	 */
+	public function test_admin_screens_can_ask_for_only_the_data() {
+		$props = array(
+			'text'  => 'Clicked',
+			'count' => 3,
+		);
+
+		$_SERVER['HTTP_X_WP_REACT_ROWS'] = '1';
+		$on_site                         = wp_render_react_app( 'test/app', $props );
+		set_current_screen( 'edit.php' );
+		$in_admin = wp_render_react_app( 'test/app', $props );
+		unset( $_SERVER['HTTP_X_WP_REACT_ROWS'], $GLOBALS['current_screen'] );
+
+		$this->assertStringContainsString( '<button', $on_site, 'Pages of the site can be in a cache.' );
+		$this->assertMatchesRegularExpression( '~^<!--wp-react:([\w-]+)--><!--/&--><!--/wp-react:\1-->$~', $in_admin );
+		$islands = json_decode( strip_tags( get_echo( array( Page::class, 'print_footer' ) ) ), true )['islands'];
+		$this->assertCount( 2, $islands );
+		[ $first, $second ] = array_column( $islands, 'rows' );
+		$this->assertSame( $first, $second );
+	}
+
+	/**
+	 * @covers WordPress\React\Page::register
+	 */
+	public function test_right_to_left_languages_have_their_own_styles() {
+		$GLOBALS['wp_locale']->text_direction = 'rtl';
+		$GLOBALS['wp_styles']                 = null;
+		wp_register_react_app( DIR_TESTDATA . '/react/app' );
+		wp_render_react_app( 'test/app', array( 'text' => 'a' ) );
+		$styles                               = get_echo( 'wp_print_styles', array( 'react-test-app' ) );
+		$GLOBALS['wp_locale']->text_direction = 'ltr';
+		$this->assertStringContainsString( '/assets/style-rtl.css', $styles );
 	}
 }

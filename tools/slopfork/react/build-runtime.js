@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-/** Builds the script `wp-react-server`, which continues in the browser what PHP rendered. */
+/** Builds the script `wp-react-server`, which continues in the browser what PHP rendered, and the one that waits for it. */
 
 const path = require( 'path' );
 
@@ -11,10 +11,10 @@ const globals = {
 	'react-dom/client': 'ReactDOM',
 };
 
-async function buildRuntime() {
+async function build( input, name ) {
 	const { rolldown } = await import( path.join( rootDir, 'gutenberg/packages/wp-build/node_modules/rolldown/dist/index.mjs' ) );
-	const build = await rolldown( {
-		input: path.join( __dirname, 'runtime.js' ),
+	const bundle = await rolldown( {
+		input: path.join( __dirname, input ),
 		platform: 'browser',
 		logLevel: 'warn',
 		transform: {
@@ -33,18 +33,18 @@ async function buildRuntime() {
 		],
 	} );
 	for ( const minify of [ false, true ] ) {
-		await build.write( {
+		await bundle.write( {
 			format: 'iife',
 			name: 'wp.reactServer',
 			extend: true,
 			minify,
-			file: path.join( rootDir, `src/wp-includes/js/dist/react-server${ minify ? '.min' : '' }.js` ),
+			file: path.join( rootDir, `src/wp-includes/js/dist/${ name }${ minify ? '.min' : '' }.js` ),
 		} );
 	}
-	await build.close();
+	await bundle.close();
 }
 
-buildRuntime().catch( ( error ) => {
+Promise.all( [ build( 'runtime.js', 'react-server' ), build( 'events.js', 'react-server-events' ) ] ).catch( ( error ) => {
 	console.error( error );
 	process.exit( 1 );
 } );

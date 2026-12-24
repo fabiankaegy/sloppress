@@ -8,6 +8,8 @@ use WordPress\React\Api\React;
 use WordPress\React\{Bailout, Consumer, Context, Element, ForwardRef, Lazy, Memo, Suspend};
 use WordPress\React\JS\{Arr, BigInt, Func, Interop, JsThrow, Loop, MapObj, Nil, Obj, Promise, Rt, SetObj, Sym};
 
+use function count, implode, in_array, is_array, is_bool, is_float, is_int, is_object, is_string, strlen, substr;
+
 /**
  * Renders elements to HTML, in pieces that can be sent as soon as they are ready.
  *
@@ -61,6 +63,12 @@ final class Request {
 	public int $instructions = 0;
 	public int $next_form_id = 0;
 
+	/** Whether this is for `renderToString()`, where React has no doctype, view transitions and boundaries around the document. */
+	public readonly bool $is_string;
+
+	/** Whether React never continues with the HTML, so that it needs no comments. */
+	private readonly bool $is_static;
+
 	private readonly Hooks $hooks;
 	private readonly float $chunk_size;
 
@@ -108,7 +116,6 @@ final class Request {
 	/**
 	 * @param array{
 	 *     identifierPrefix?: string,
-	 *     namespaceURI?: string,
 	 *     nonce?: string|array{script?: string, style?: string},
 	 *     bootstrapScriptContent?: string,
 	 *     bootstrapScripts?: list<string|array>,
@@ -118,6 +125,7 @@ final class Request {
 	 *     formState?: array,
 	 *     separateHead?: bool,
 	 *     preloadImages?: bool,
+	 *     string?: 'hydratable'|'static',
 	 *     onError?: \Closure(\Throwable, string): (?string),
 	 * } $options The options of `renderToPipeableStream()`. `onError` gets the exception and where
 	 *            in the tree it happened, and returns what the browser can know about it.
@@ -129,19 +137,15 @@ final class Request {
 		$this->form_state = $options['formState'] ?? null;
 		$this->on_error   = $options['onError'] ?? null;
 		$this->preload_images = $options['preloadImages'] ?? true;
+		$this->is_string  = isset( $options['string'] );
+		$this->is_static  = 'static' === ( $options['string'] ?? null );
 		if ( $options['separateHead'] ?? false ) {
 			$this->separate_head = '';
 		}
 		$this->resources  = new Resources( $this, $options['nonce'] ?? null, $options['importMap'] ?? null );
 		$this->resources->bootstrap( $options['bootstrapScriptContent'] ?? null, $options['bootstrapScripts'] ?? array(), $options['bootstrapModules'] ?? array() );
 
-		$format  = new FormatContext(
-			match ( $options['namespaceURI'] ?? '' ) {
-				'http://www.w3.org/2000/svg' => FormatContext::SVG,
-				'http://www.w3.org/1998/Math/MathML' => FormatContext::MATHML,
-				default => FormatContext::ROOT,
-			}
-		);
+		$format  = new FormatContext( FormatContext::ROOT );
 		$segment = new Segment( 0, null, $format );
 
 		$segment->parent_flushed = true;
@@ -152,10 +156,13 @@ final class Request {
 
 	public function start(): void {
 		Loop::enqueue( $this->work( ... ) );
+		// This can run long after everything is done, and must not keep it in memory until then.
+		$request = \WeakReference::create( $this );
 		Loop::immediate(
-			function (): void {
-				if ( self::OPENING === $this->status ) {
-					$this->status = self::OPEN;
+			static function () use ( $request ): void {
+				$request = $request->get();
+				if ( self::OPENING === $request?->status ) {
+					$request->status = self::OPEN;
 				}
 			}
 		);
@@ -189,31 +196,64 @@ final class Request {
 		}
 	}
 
+	/**
+	 * Renders without `start()` and `flow()`, for `renderToString()`.
+	 *
+	 * @return string|null Nothing if something outside of boundaries would have to wait.
+	 * @throws \Throwable If something throws outside of boundaries.
+	 */
+	public function html_without_waiting(): ?string {
+		$html = '';
+		$this->work();
+		if ( ! $this->error() ) {
+			$this->status = self::OPEN;
+			$reason       = new RenderError( 'The server used "renderToString" or "renderToStaticMarkup", which do not support Suspense.' );
+			$this->abort_tasks( $reason );
+			$this->finish_abort();
+			if ( $reason === $this->error() ) {
+				return null;
+			}
+		}
+		if ( $this->error() ) {
+			throw $this->error();
+		}
+		$this->flow(
+			static function ( string $part ) use ( &$html ): void {
+				$html .= $part;
+			}
+		);
+		return $html;
+	}
+
 	/** Leaves everything that is not ready to the browser. */
-	public function abort( ?\Throwable $reason = null ): void {
+	public function abort( \Throwable $reason ): void {
 		if ( $this->is_aborted || $this->status >= self::FAILED ) {
 			return;
 		}
+		$this->abort_tasks( $reason );
+		Loop::immediate( $this->finish_abort( ... ) );
+	}
+
+	private function abort_tasks( \Throwable $reason ): void {
 		$this->is_aborted = true;
-		$this->error      = $reason ?? new RenderError( 'The render was aborted by the server without a reason.' );
+		$this->error      = $reason;
 		foreach ( $this->tasks as $task ) {
 			$this->abort_task( $task );
 		}
-		Loop::immediate(
-			function (): void {
-				try {
-					foreach ( $this->tasks as $task ) {
-						$this->finish_aborted_task( $task );
-					}
-					$this->tasks = array();
-				} catch ( \Throwable $error ) {
-					$this->log( $error, null );
-					$this->fail( $error );
-					return;
-				}
-				$this->try_flush();
+	}
+
+	private function finish_abort(): void {
+		try {
+			foreach ( $this->tasks as $task ) {
+				$this->finish_aborted_task( $task );
 			}
-		);
+			$this->tasks = array();
+		} catch ( \Throwable $error ) {
+			$this->log( $error, null );
+			$this->fail( $error );
+			return;
+		}
+		$this->try_flush();
 	}
 
 	/** Makes an id that is the same in the browser. */
@@ -503,7 +543,7 @@ final class Request {
 		$digest = $this->log( $error, $task->stack );
 		--$boundary->pending_tasks;
 		$this->fail_boundary( $boundary, $digest );
-		if ( 0 === $this->pending_tasks ) {
+		if ( 0 === $this->pending_root_tasks && $boundary->content_preamble || 0 === $this->pending_tasks ) {
 			$this->prepare_head();
 		}
 	}
@@ -517,9 +557,6 @@ final class Request {
 		$boundary->digest = $digest;
 		if ( $boundary->parent_flushed ) {
 			$this->failed_boundaries[] = $boundary;
-		}
-		if ( 0 === $this->pending_root_tasks && $boundary->content_preamble ) {
-			$this->prepare_head();
 		}
 	}
 
@@ -547,11 +584,7 @@ final class Request {
 			return;
 		}
 		if ( Boundary::CLIENT !== $boundary->status ) {
-			$boundary->status = Boundary::CLIENT;
-			$boundary->digest = $this->log( $this->error, $task->stack );
-			if ( $boundary->parent_flushed ) {
-				$this->failed_boundaries[] = $boundary;
-			}
+			$this->fail_boundary( $boundary, $this->log( $this->error, $task->stack ) );
 		}
 		--$boundary->pending_tasks;
 		foreach ( $boundary->fallback_tasks as $fallback ) {
@@ -568,7 +601,7 @@ final class Request {
 	private function text( Segment $segment, string $text ): void {
 		if ( '' !== $text ) {
 			$segment->html            .= ( $segment->last_pushed_text ? '<!-- -->' : '' ) . Html::escape( $text );
-			$segment->last_pushed_text = true;
+			$segment->last_pushed_text = ! $this->is_static;
 		}
 	}
 
@@ -642,7 +675,7 @@ final class Request {
 			return;
 		}
 		if ( $node instanceof Arr ) {
-			$this->children( $task, $node->list, $task->child_index );
+			$this->children( $task, $node->items(), $task->child_index );
 			return;
 		}
 		if ( is_array( $node ) ) {
@@ -706,6 +739,19 @@ final class Request {
 		$task->key_path = $key_path;
 	}
 
+	/** Renders children between two comments, which tell the browser where they are. */
+	private function marked( Task $task, array $key_path, string $mark, array $props ): void {
+		$segment                   = $task->segment;
+		$previous                  = $task->key_path;
+		$segment->html            .= $this->is_static ? '' : "<!--$mark-->";
+		$segment->last_pushed_text = false;
+		$task->key_path            = $key_path;
+		$this->render( $task, $props['children'] ?? null );
+		$task->key_path            = $previous;
+		$segment->html            .= $this->is_static ? '' : "<!--/$mark-->";
+		$segment->last_pushed_text = false;
+	}
+
 	private function within( Task $task, array $key_path, mixed $children ): void {
 		$previous       = $task->key_path;
 		$task->key_path = $key_path;
@@ -748,16 +794,12 @@ final class Request {
 
 				case 'react.activity':
 					if ( 'hidden' !== ( $element->props['mode'] ?? null ) ) {
-						$segment                   = $task->segment;
-						$previous                  = $task->key_path;
-						$segment->html            .= '<!--&-->';
-						$segment->last_pushed_text = false;
-						$task->key_path            = $key_path;
-						$this->render( $task, $element->props['children'] ?? null );
-						$task->key_path            = $previous;
-						$segment->html            .= '<!--/&-->';
-						$segment->last_pushed_text = false;
+						$this->marked( $task, $key_path, '&', $element->props );
 					}
+					return;
+
+				case 'wp.marked':
+					$this->marked( $task, $key_path, $element->props['mark'], $element->props );
 					return;
 
 				case 'react.view_transition':
@@ -810,31 +852,21 @@ final class Request {
 		$hooks  = $this->hooks;
 		$result = $hooks->render( $task, $key_path, $component, $props, $second );
 		$this->check_abort();
-		$has_ids = $hooks->ids > 0;
-		if ( $hooks->actions && $this->form_state ) {
-			for ( $index = 0; $index < $hooks->actions; $index++ ) {
-				$task->segment->html .= $index === $hooks->matching_action ? '<!--F!-->' : '<!--F-->';
-			}
-			$previous       = $task->key_path;
-			$task->key_path = $key_path;
-			$tree           = $task->tree;
-			$task->tree     = $has_ids ? new TreeContext( $tree, 1, 0 ) : $tree;
-			$this->render( $task, $result );
-			$task->tree     = $tree;
-			$task->key_path = $previous;
+		$actions = $this->form_state ? $hooks->actions : 0;
+		if ( ! $actions && ! $hooks->ids ) {
+			$this->within( $task, $key_path, $result );
 			return;
 		}
-		if ( $has_ids ) {
-			$previous       = $task->key_path;
-			$tree           = $task->tree;
-			$task->key_path = $key_path;
-			$task->tree     = new TreeContext( $tree, 1, 0 );
-			$this->render( $task, $result );
-			$task->tree     = $tree;
-			$task->key_path = $previous;
-			return;
+		for ( $index = 0; $index < $actions; $index++ ) {
+			$task->segment->html .= $index === $hooks->matching_action ? '<!--F!-->' : '<!--F-->';
 		}
-		$this->within( $task, $key_path, $result );
+		$previous       = $task->key_path;
+		$tree           = $task->tree;
+		$task->key_path = $key_path;
+		$task->tree     = $hooks->ids ? new TreeContext( $tree, 1, 0 ) : $tree;
+		$this->render( $task, $result );
+		$task->tree     = $tree;
+		$task->key_path = $previous;
 	}
 
 	/** @param array<int|string, mixed> $props */
@@ -923,7 +955,9 @@ final class Request {
 		$scope = $format->scope & ~( FormatContext::EXIT | FormatContext::ENTER | FormatContext::UPDATE );
 		$scope = $scope | ( 'none' === $update ? 0 : FormatContext::UPDATE ) | ( 'none' === $enter ? 0 : FormatContext::APPEARING );
 
-		$task->format   = new FormatContext( $format->mode, $format->selected, $scope, new ViewTransition( $update, $enter, $exit, $share, $name, $auto_name ) );
+		if ( ! $this->is_string ) {
+			$task->format = new FormatContext( $format->mode, $format->selected, $scope, new ViewTransition( $update, $enter, $exit, $share, $name, $auto_name ) );
+		}
 		$task->key_path = $key_path;
 		if ( $is_named ) {
 			$this->continue( $task, $props['children'] ?? null );
@@ -946,7 +980,7 @@ final class Request {
 		$hoistables = $task->hoistables;
 		$parent     = $task->segment;
 		$stack      = $task->stack;
-		$boundary   = new Boundary( $format->mode < FormatContext::HTML );
+		$boundary   = new Boundary( ! $this->is_string && $format->mode < FormatContext::HTML, $props['wpDigest'] ?? null );
 
 		$placeholder              = new Segment( strlen( $parent->html ), $boundary, $format );
 		$parent->children[]       = $placeholder;
@@ -1087,9 +1121,10 @@ final class Request {
 		$this->flush_completed();
 
 		$this->is_partial = true;
-		foreach ( $this->partial_boundaries as $boundary ) {
-			$this->flushed = $boundary->size;
-			$this->flush_segments( $boundary );
+		// Writing one can add others.
+		for ( $index = 0; $index < count( $this->partial_boundaries ); $index++ ) {
+			$this->flushed = $this->partial_boundaries[ $index ]->size;
+			$this->flush_segments( $this->partial_boundaries[ $index ] );
 		}
 		$this->partial_boundaries = array();
 		$this->is_partial         = false;
@@ -1108,11 +1143,10 @@ final class Request {
 		$has_head      = null !== $preamble->html || null !== $preamble->head;
 		$this->flushed = $this->size;
 		$this->output .= $preamble->html . ( $preamble->head ?? ( $has_head ? '<head>' : '' ) );
-		$head          = $resources->take_head() . $resources->hoistable;
+		$head          = $resources->take_head();
 		if ( ! $has_head ) {
 			$this->instructions |= self::SENT_SHELL_ID;
 		}
-		$resources->hoistable = '';
 		$this->write_head( $head );
 		foreach ( $this->head as $segments ) {
 			foreach ( $segments as $segment ) {
@@ -1178,7 +1212,8 @@ final class Request {
 		$segment->boundary        = null;
 		$boundary->parent_flushed = true;
 		if ( Boundary::CLIENT === $boundary->status ) {
-			$this->output .= '<!--$!--><template' . ( null === $boundary->digest ? '' : ' data-dgst="' . Html::escape( $boundary->digest ) . '"' ) . '></template>';
+			$digest        = $boundary->digest ?? $boundary->default_digest;
+			$this->output .= $this->is_static ? '' : '<!--$!--><template' . ( null === $digest ? '' : ' data-dgst="' . Html::escape( $digest ) . '"' ) . '></template>';
 			$this->flush_subtree( $segment, $hoistables );
 		} elseif ( Boundary::COMPLETED !== $boundary->status ) {
 			$boundary->root_segment_id = $this->next_segment_id++;
@@ -1196,10 +1231,10 @@ final class Request {
 		} else {
 			$this->flushed += $boundary->size;
 			$hoistables?->adopt( $boundary->content );
-			$this->output .= '<!--$-->';
+			$this->output .= $this->is_static ? '' : '<!--$-->';
 			$this->flush_segment( $boundary->completed_segments[0], $hoistables );
 		}
-		$this->output .= '<!--/$-->';
+		$this->output .= $this->is_static ? '' : '<!--/$-->';
 	}
 
 	private function flush_failed( Boundary $boundary ): void {

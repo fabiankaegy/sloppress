@@ -22,10 +22,10 @@ for ( const [ name, make ] of Object.entries( cases ) ) {
 	const value = make();
 	const { node, options = {}, abort } = value?.node !== undefined ? value : { node: value };
 	const errors = [];
-	let rows = '';
+	let rows = ''; // One character for each byte.
 	await new Promise( ( resolve ) => {
 		const output = new PassThrough();
-		output.on( 'data', ( data ) => ( rows += data ) );
+		output.on( 'data', ( data ) => ( rows += data.toString( 'latin1' ) ) );
 		output.on( 'end', resolve );
 		const stream = renderToPipeableStream( node, manifest, {
 			identifierPrefix: options.identifierPrefix,

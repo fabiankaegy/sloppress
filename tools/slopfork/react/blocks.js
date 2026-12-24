@@ -62,7 +62,7 @@ const suggest = ( name, names ) => {
 	return `${ similar ? `Did you mean "${ similar }"? ` : '' }There is: ${ names.join( ', ' ) || 'nothing' }.`;
 };
 
-/** Reads the definition of a block. */
+/** Reads the definition of a block, and returns its component and the one around it. */
 function readBlock( file ) {
 	let metadata;
 	try {
@@ -70,9 +70,9 @@ function readBlock( file ) {
 	} catch ( error ) {
 		throw new Error( `${ relative( file ) } is not valid JSON: ${ error.message }` );
 	}
-	const { name, title, component, attributes = {}, editorControls, editorScript, icon, replaceEdit = false, supports, template } = metadata;
-	if ( ! component ) {
-		return null;
+	const { name, title, component, filter, attributes = {}, editorControls, editorScript, icon, replaceEdit = false, supports, template } = metadata;
+	if ( ! component && ! filter ) {
+		return [];
 	}
 	const fail = ( message ) => {
 		throw new Error( `${ relative( file ) }: ${ message }` );
@@ -89,7 +89,7 @@ function readBlock( file ) {
 		fail( `There is no icon "${ icon }". ${ similar ? `Did you mean "core/${ similar }"? ` : '' }Their names are in ${ relative( iconsDir ) }.` );
 	}
 	// Without a title, this is not the definition of the block, so the editor has it already.
-	const isInEditor = Boolean( title || replaceEdit ) && ! editorScript && ! supports?.autoRegister;
+	const isInEditor = Boolean( component && ( title || replaceEdit ) ) && ! editorScript && ! supports?.autoRegister;
 	if ( editorControls && ! isInEditor ) {
 		fail( 'It has `editorControls`, but its component is not in the editor. A block of someone else needs `"replaceEdit": true`, and `editorScript` and `autoRegister` do not work with it.' );
 	}
@@ -101,28 +101,30 @@ function readBlock( file ) {
 			fail( `The attribute "${ attribute }" has the \`control\` "${ control }", so its \`type\` has to be ${ CONTROLS[ control ].map( ( item ) => `"${ item }"` ).join( ' or ' ) }.` );
 		}
 	}
-	return {
+	const block = {
 		name,
 		metadata,
 		source: file,
-		file: resolve( 'component', component ),
 		controls: editorControls && resolve( 'editorControls', editorControls ),
 		icon: icon?.startsWith( 'file:' ) ? resolve( 'icon', icon ) : icon,
-		isInEditor,
 		settings: { template, replaceEdit, splitting: supports?.splitting },
 	};
+	return [
+		component && { ...block, type: 'component', file: resolve( 'component', component ), isInEditor },
+		filter && { ...block, type: 'filter', file: resolve( 'filter', filter ), isInEditor: false },
+	].filter( Boolean );
 }
 
-/** Finds the blocks in a directory. */
+/** Finds the components of the blocks in a directory, and those around blocks. */
 function findBlocks( directory ) {
 	const blocks = fs
 		.readdirSync( directory, { recursive: true } )
 		.filter( ( file ) => path.basename( file ) === 'block.json' && ! file.includes( 'node_modules' ) )
 		.sort()
-		.map( ( file ) => readBlock( path.join( directory, file ) ) )
-		.filter( Boolean );
+		.flatMap( ( file ) => readBlock( path.join( directory, file ) ) )
+		.map( ( block, index ) => ( { ...block, exported: `b${ index }` } ) );
 	if ( ! blocks.length ) {
-		throw new Error( `There is no block.json with a \`component\` in ${ relative( directory ) || directory }.` );
+		throw new Error( `There is no block.json with a \`component\` or a \`filter\` in ${ relative( directory ) || directory }.` );
 	}
 	return blocks;
 }

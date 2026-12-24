@@ -4,10 +4,14 @@
  * It hydrates the client components, and calls server functions for them.
  */
 
-import { provideModule } from './runtime-modules';
+import { loaded, provideModule } from './runtime-modules';
+import { importModule } from './interactivity';
 import { createFromFetch, createFromReadableStream, createServerReference, encodeReply } from 'react-server-dom-webpack/client.browser';
-import { createContext, createElement, startTransition, use, useEffect, useState } from 'react';
-import { hydrateRoot } from 'react-dom/client';
+import { createContext, createElement, startTransition, use, useCallback, useContext, useEffect, useState, useSyncExternalStore, useTransition } from 'react';
+import { flushSync } from 'react-dom';
+import { createRoot, hydrateRoot } from 'react-dom/client';
+import { notes, RootBoundary } from './boundary';
+import { fiberOf, turnOff } from './dom';
 import { Island } from './island';
 
 /**
@@ -45,79 +49,155 @@ async function request( headers, body ) {
 }
 
 /**
- * Creates the function that calls server functions for one app.
+ * What an app shows for one page. The router keeps it, so that it can show it again.
  *
+ * @param {ReadableStream} stream The rows of the server components.
  * @param {string|undefined} token Lets the server render the app again.
  */
-function connect( token ) {
-	const app = { setTree: null };
+function createPayload( stream, token ) {
+	const payload = { app: null, tree: null };
 	const send = async ( headers, body ) => {
-		const { result, tree, hasTree } = await createFromFetch( request( token ? { ...headers, 'X-WP-React-App': token } : headers, body ), { callServer } );
+		const { result, tree, hasTree } = await createFromFetch( request( token ? { ...headers, 'X-WP-React-App': token } : headers, body ), { callServer: payload.callServer } );
 		if ( hasTree ) {
-			startTransition( () => app.setTree?.( () => tree ) );
+			payload.tree = { node: tree };
+			startTransition( () => payload.app?.setTree?.( payload.tree ) );
 		}
 		return result;
 	};
-	const callServer = async ( id, args ) => send( { 'X-WP-React-Function': id }, pack( await encodeReply( args ) ) );
-	app.callServer = callServer;
-	app.refresh = () => send( {}, '' );
+	payload.callServer = async ( id, args ) => send( { 'X-WP-React-Function': id }, pack( await encodeReply( args ) ) );
+	payload.refresh = () => send( {}, '' );
+	payload.model = createFromReadableStream( stream, { callServer: payload.callServer } );
+	payload.model.then( ( { tree } ) => ( payload.tree ??= { node: tree } ) );
+	return payload;
+}
+
+/** The apps on the page, by their container. */
+const apps = new Map();
+const AppContext = createContext( null );
+
+function createApp( container, payload, url ) {
+	const app = { payload, url, setTree: null, navigators: 0 };
+	payload.app = app;
+	apps.set( container, app );
+	app.show = ( next ) => {
+		if ( next !== app.payload ) {
+			app.payload.app = null;
+			app.payload = next;
+			next.app = app;
+			// The rest of the page changes now, too.
+			flushSync( () => app.setTree?.( next.tree ) );
+		}
+	};
+	const first = payload;
+	app.Root = () => {
+		const model = use( first.model );
+		const [ tree, setTree ] = useState( first.tree );
+		useEffect( () => {
+			app.setTree = setTree;
+			setTree( app.payload.tree );
+		}, [] );
+		const { node } = tree ?? { node: model.tree };
+		return createElement( AppContext, { value: app }, container === document ? node : createElement( RootBoundary, { container, name: container.prefix }, node ) );
+	};
 	return app;
 }
 
-const apps = new Map();
-
-function hydrate( container, stream, { prefix = '', token } = {} ) {
-	const app = connect( token );
-	const data = createFromReadableStream( stream, { callServer: app.callServer } );
-	apps.set( container, app );
-	const Root = () => {
-		const first = use( data ).tree;
-		const [ tree, setTree ] = useState( null );
-		useEffect( () => {
-			app.setTree = ( create ) => setTree( { node: create() } );
-		}, [] );
-		return tree ? tree.node : first;
-	};
-	data.then( ( { formState } ) => {
+function hydrate( container, payload, { prefix = '', url } = {} ) {
+	const app = createApp( container, payload, url );
+	const start = ( { formState } ) => {
+		if ( container !== document && container.childNodes.every( ( { nodeType } ) => nodeType === Node.COMMENT_NODE ) ) {
+			// The server could not render the component.
+			app.root = createRoot( container, { identifierPrefix: prefix } );
+			app.root.render( createElement( app.Root ) );
+			return;
+		}
 		startTransition( () => {
-			hydrateRoot( container, createElement( Root ), { identifierPrefix: prefix, formState } );
+			app.root = hydrateRoot( container, createElement( app.Root ), { identifierPrefix: prefix, formState } );
 		} );
+	};
+	payload.model.then( start, ( error ) => {
+		turnOff( container.childNodes );
+		window.reportError( error );
 	} );
 }
 
 /** Reads rows that are in the page, or that it still gets. */
 const read = ( start ) => new ReadableStream( { start } );
 const encoder = new TextEncoder();
+/** Rows with typed arrays are an array with Base64, because a page can only have text. */
+const toBytes = ( rows ) => ( typeof rows === 'string' ? encoder.encode( rows ) : Uint8Array.from( atob( rows[ 0 ] ), ( char ) => char.charCodeAt( 0 ) ) );
+
+const pages = new WeakMap();
+
+/**
+ * Prepares the apps of a page, so that it can show them at once.
+ *
+ * @param {Document} page
+ * @return {Promise<Map<string, Object>>} The payloads by the names of the islands.
+ */
+export async function readPage( page ) {
+	if ( ! pages.has( page ) ) {
+		const { islands = {}, notes: newNotes, url } = JSON.parse( page.getElementById( 'wp-react-data' )?.textContent ?? '{}' );
+		Object.assign( notes, newNotes );
+		const create = ( { rows, token } ) => {
+			const stream = read( ( controller ) => {
+				controller.enqueue( toBytes( rows ) );
+				controller.close();
+			} );
+			return createPayload( stream, token );
+		};
+		pages.set( page, { url, payloads: new Map( Object.entries( islands ).map( ( [ name, island ] ) => [ name, create( island ) ] ) ) } );
+	}
+	const { payloads } = pages.get( page );
+	await Promise.all( [ ...payloads.values() ].map( ( { model } ) => model ) );
+	await loaded();
+	// React continues after the components loaded, but not at once.
+	await new Promise( ( resolve ) => setTimeout( resolve ) );
+	return payloads;
+}
 
 function start() {
-	const data = JSON.parse( document.getElementById( 'wp-react-data' )?.textContent ?? '{}' );
+	readPage( document );
+	const { payloads, url } = pages.get( document );
 	for ( const island of Island.find( document.body ) ) {
-		const { rows, token } = data[ island.prefix ] ?? {};
-		if ( ! rows ) {
-			continue;
+		const payload = payloads.get( island.prefix );
+		if ( payload ) {
+			hydrate( island, payload, { prefix: island.prefix, url } );
+		} else {
+			turnOff( island.childNodes );
 		}
-		const stream = read( ( controller ) => {
-			controller.enqueue( encoder.encode( rows ) );
-			controller.close();
-		} );
-		hydrate( island, stream, { prefix: island.prefix, token } );
 	}
 }
 
 /**
  * Returns the app that an element is in.
  *
- * @param {Element|null} element
+ * @param {EventTarget|null} element
  */
-const appOf = ( element ) => apps.get( element && [ ...apps.keys() ].findLast( ( container ) => container !== document && container.contains( element ) ) ) ?? apps.get( document );
+function appOf( element ) {
+	// An element in a portal is somewhere else on the page. Only React knows where it belongs.
+	for ( let node = element; node; node = node.parentNode ) {
+		let fiber = fiberOf( node );
+		while ( fiber?.return ) {
+			fiber = fiber.return;
+		}
+		if ( apps.has( fiber?.stateNode.containerInfo ) ) {
+			return apps.get( fiber.stateNode.containerInfo );
+		}
+	}
+	return apps.get( [ ...apps.keys() ].findLast( ( container ) => container !== document && element instanceof Node && container.contains( element ) ) ) ?? apps.get( document );
+}
+
+/** Returns the container that starts at a comment. */
+const containerAt = ( comment ) => [ ...apps.keys() ].find( ( container ) => container.start === comment );
 
 if ( window.__wpReactRows ) {
 	const rows = read( ( controller ) => {
-		const push = ( row ) => ( row === 0 ? controller.close() : controller.enqueue( encoder.encode( row ) ) );
+		const push = ( row ) => ( row === 0 ? controller.close() : controller.enqueue( toBytes( row ) ) );
 		window.__wpReactRows.forEach( push );
 		window.__wpReactRows = { push };
 	} );
-	hydrate( document, rows, window.__wpReactApp );
+	hydrate( document, createPayload( rows, window.__wpReactApp.token ), window.__wpReactApp );
 }
 if ( document.readyState === 'loading' ) {
 	document.addEventListener( 'DOMContentLoaded', start );
@@ -154,14 +234,117 @@ export async function readRows( rows ) {
 	return tree;
 }
 
+// The router calls these. See `react-islands.ts` in the Interactivity API.
+
+/** Shows an app that is new on the page. */
+export function mount( first, last, payload ) {
+	const container = new Island( first, last );
+	const app = createApp( container, payload, pageUrl );
+	app.root = createRoot( container );
+	flushSync( () => app.root.render( createElement( app.Root ) ) );
+}
+
+/** Shows what the server rendered for an app on another page. The app keeps its state. */
+export const update = ( first, payload ) => apps.get( containerAt( first ) )?.show( payload );
+
+export function unmount( first ) {
+	const container = containerAt( first );
+	const app = apps.get( container );
+	apps.delete( container );
+	if ( app ) {
+		app.payload.app = null;
+		app.root?.unmount();
+	}
+}
+
+const withoutHash = ( url ) => new URL( url, window.location.href ).href.replace( /#.*/, '' );
+let pageUrl = withoutHash( '' );
+const listeners = new Set();
+
+/**
+ * Updates the apps that follow the navigation: those with a router region, or with `useNavigation()`.
+ *
+ * Apps in a router region from PHP are a part of that region.
+ *
+ * @param {string}              url
+ * @param {Map<string, Object>} payloads What `readPage()` returned.
+ */
+export function showPage( url, payloads ) {
+	const REGION = '[data-wp-router-region]';
+	for ( const [ container, app ] of apps ) {
+		const payload = payloads.get( container.prefix );
+		if ( payload && ! container.parentNode.closest( REGION ) && ( app.navigators || container.querySelector( REGION ) ) ) {
+			app.show( payload );
+		}
+	}
+	pageUrl = withoutHash( url );
+	flushSync( () => listeners.forEach( ( listener ) => listener() ) );
+}
+
+let router;
+/** Everyone waits for the same promise, so that the last navigation is also the last one for the router. */
+const loadRouter = () => ( router ??= importModule( '@wordpress/interactivity-router' ).catch( () => null ) );
+const canNavigate = ( url ) => ! isEditor && ! apps.has( document ) && new URL( url, window.location.href ).origin === window.location.origin;
+
+/** Opens a page without loading it as a new document, if that is possible. */
+async function navigate( url, options ) {
+	if ( isEditor ) {
+		return;
+	}
+	const { actions } = ( canNavigate( url ) && ( await loadRouter() ) ) || {};
+	if ( ! actions ) {
+		window.location.assign( url );
+		return new Promise( () => {} ); // The page ends here.
+	}
+	await actions.navigate( url, options );
+}
+
+/** Lets a page load before someone opens it. */
+async function prefetch( url ) {
+	if ( canNavigate( url ) ) {
+		await ( await loadRouter() )?.actions.prefetch( url );
+	}
+}
+
+/**
+ * Lets a client component go to another page. Its app shows what the server renders there, and keeps its state.
+ *
+ * @return {{url: string, isPending: boolean, navigate: Function, prefetch: Function}} The address of the page, without
+ *         its hash, and whether a navigation that this component started is not ready yet.
+ */
+export function useNavigation() {
+	const app = useContext( AppContext );
+	useEffect( () => {
+		// In the editor, there is no app, and nowhere to go.
+		if ( ! app ) {
+			return;
+		}
+		app.navigators++;
+		return () => void app.navigators--;
+	}, [ app ] );
+	const url = useSyncExternalStore(
+		subscribe,
+		() => pageUrl,
+		() => app?.url ?? pageUrl
+	);
+	const [ isPending, startNavigation ] = useTransition();
+	const go = useCallback( ( href, options ) => startNavigation( () => navigate( href, options ) ), [ startNavigation ] );
+	return { url, isPending, navigate: go, prefetch };
+}
+
+function subscribe( listener ) {
+	listeners.add( listener );
+	return () => listeners.delete( listener );
+}
+
 /** Connects the forms and buttons of client components to a server function. */
 export const reference = ( id ) =>
-	// The function is the same for all apps on the page, so the one with the focus is the best guess.
-	createServerReference( id, ( ...call ) => ( isEditor ? Promise.resolve() : ( appOf( document.activeElement ) ?? connect() ).callServer( ...call ) ) );
+	// The function is the same for all apps on the page, so the one that the user just used is the best guess.
+	createServerReference( id, ( ...call ) => ( isEditor ? Promise.resolve() : ( appOf( window.event?.target ?? document.activeElement )?.payload ?? createPayload( read( () => {} ) ) ).callServer( ...call ) ) );
 
 /**
  * Renders the server components of an app again, for example after something changed.
  *
  * @param {Element} element Any element in the app. Without one, all apps on the page are updated.
  */
-export const refresh = ( element ) => ( element ? appOf( element )?.refresh() : Promise.all( [ ...apps.values() ].map( ( app ) => app.refresh() ) ) );
+export const refresh = ( element ) => ( element ? appOf( element )?.payload.refresh() : Promise.all( [ ...apps.values() ].map( ( { payload } ) => payload.refresh() ) ) );

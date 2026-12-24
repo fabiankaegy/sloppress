@@ -36,6 +36,10 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 				),
 			)
 		);
+		register_block_type( 'test/head' );
+		register_block_type( 'test/broken' );
+		register_block_type( 'test/window' );
+		register_block_type( 'test/card', array( 'supports' => array( 'layout' => true ) ) );
 		register_block_type( 'test/client', array( 'supports' => array( 'color' => array( 'background' => true ) ) ) );
 		register_block_type(
 			'test/props',
@@ -56,7 +60,6 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 				'uses_context' => array( 'postId' ),
 			)
 		);
-		register_block_type( 'test/broken' );
 		register_block_type(
 			'test/query',
 			array(
@@ -74,7 +77,10 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 	}
 
 	public function tear_down() {
-		foreach ( array( 'outer', 'client', 'props', 'text', 'query', 'broken' ) as $name ) {
+		foreach ( array( 'components', 'filters' ) as $name ) {
+			( new ReflectionProperty( 'WordPress\React\Blocks', $name ) )->setValue( null, array() );
+		}
+		foreach ( array( 'outer', 'card', 'client', 'head', 'broken', 'window', 'props', 'query', 'text' ) as $name ) {
 			unregister_block_type( "test/$name" );
 		}
 		foreach ( $this->types as $name => $type ) {
@@ -86,7 +92,7 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 
 	/** Returns what `test/props` got. */
 	private function get_props( string $html ): array {
-		$this->assertSame( 1, preg_match( '~<pre>(.*?)</pre>~s', $html, $matches ), $html );
+		$this->assertSame( 1, preg_match( '~<pre[^>]*>(.*?)</pre>~s', $html, $matches ), $html );
 		return json_decode( html_entity_decode( $matches[1], ENT_QUOTES | ENT_HTML5 ), true );
 	}
 
@@ -130,9 +136,14 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 		}
 		do_blocks( $content ); // The second navigation on a page has another label.
 		$expected        = convert_smilies( wptexturize( do_blocks( $content ) ) );
-		$actual          = do_blocks( "<!-- wp:test/outer -->$content<!-- /wp:test/outer -->" );
-		$this->assertStringNotContainsString( 'wp-react-block', $actual );
-		$this->assertSame( self::normalize( "<main>$expected</main>" ), self::normalize( $actual ) );
+		$expected        = self::normalize( "<main>$expected</main>" );
+		$this->assertSame( $expected, self::normalize( do_blocks( "<!-- wp:test/outer -->$content<!-- /wp:test/outer -->" ) ) );
+
+		// With a client component, React renders everything.
+		$actual = do_blocks( "<!-- wp:test/outer -->$content<!-- wp:test/client /--><!-- /wp:test/outer -->" );
+		$this->assertStringContainsString( '<!--wp-react:', $actual );
+		$this->assertStringNotContainsString( 'wp-react-', str_replace( 'wp-react-server', '', $actual ) );
+		$this->assertSame( $expected, str_replace( "\n<button class=\"wp-block-test-client\"></button>", '', self::normalize( $actual ) ) );
 	}
 
 	public function data_core_blocks(): array {
@@ -193,21 +204,20 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 
 	public function test_component_gets_what_it_needs() {
 		$post  = self::factory()->post->create( array( 'post_title' => 'Current' ) );
-		$props = $this->get_props(
-			do_blocks(
-				'<!-- wp:query {"query":{"postType":"post","inherit":false}} --><div class="wp-block-query"><!-- wp:post-template -->' .
-				'<!-- wp:test/props {"level":2,"object":{},"className":"extra"} --><div id="there"><p>A <em>word</em>...</p><!-- wp:test/client {"backgroundColor":"red"} /--><!-- wp:paragraph {"secret":1} --><p>x</p><!-- /wp:paragraph --></div><!-- /wp:test/props -->' .
-				'<!-- /wp:post-template --></div><!-- /wp:query -->'
-			)
+		$html  = do_blocks(
+			'<!-- wp:query {"query":{"postType":"post","inherit":false}} --><div class="wp-block-query"><!-- wp:post-template -->' .
+			'<!-- wp:test/props {"level":2,"object":{},"className":"extra"} --><div id="there"><p>A <em>word</em>...</p><!-- wp:test/client {"backgroundColor":"red"} /--><!-- wp:paragraph {"secret":1} --><p>x</p><!-- /wp:paragraph --></div><!-- /wp:test/props -->' .
+			'<!-- /wp:post-template --></div><!-- /wp:query -->'
 		);
+		$props = $this->get_props( $html );
+		$this->assertStringContainsString( '<pre class="is-layout-flow wp-block-test-props-is-layout-flow">', $html, 'Filters change the HTML of the component.' );
 		$this->assertSame( 'A <em>word</em>&#8230;', $props['attributes']['text'] );
 		$this->assertSame( 2, $props['attributes']['level'] );
 		$this->assertSame( 'there', $props['blockProps']['id'] );
 		$this->assertStringContainsString( 'wp-block-test-props', $props['blockProps']['className'] );
 		$this->assertStringContainsString( 'extra', $props['blockProps']['className'] );
-		$this->assertStringContainsString( 'is-layout-flow', $props['blockProps']['className'], 'Filters change what the component gets.' );
 		$this->assertSame( $post, $props['context']['postId'] );
-		$this->assertSame( 'Current', $props['title'], 'The component runs after the loop, but for the post in it.' );
+		$this->assertSame( 'Current', $props['title'], 'The component is about the post in the loop.' );
 		$this->assertSame(
 			array(
 				array(
@@ -250,7 +260,7 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 		$button = '<!-- wp:test/client --><!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph --><!-- /wp:test/client -->';
 		$html   = do_blocks( "<!-- wp:test/client --><!-- wp:group --><div class=\"wp-block-group\">$button</div><!-- /wp:group --><!-- /wp:test/client -->" );
 		$this->assertSame( 1, preg_match_all( '/<!--wp-react:/', $html ) );
-		$this->assertMatchesRegularExpression( '~^<!--wp-react:(r\d+-)--><button class="wp-block-test-client"><div class="wp-block-group">.*<button class="wp-block-test-client"><p class="wp-block-paragraph">Text</p></button></div></div></button><!--/&--><!--/wp-react:\1-->$~', $html );
+		$this->assertMatchesRegularExpression( '~^<!--wp-react:(test-client-\d+-)--><button class="wp-block-test-client"><div class="wp-block-group">.*<!--(react-block:\1\d+)--><!--\$--><button class="wp-block-test-client"><p class="wp-block-paragraph">Text</p></button><!--/\$--><!--/\2--></div></div></button><!--/&--><!--/wp-react:\1-->$~', $html );
 		$this->assertTrue( wp_script_is( 'wp-react-server' ) );
 	}
 
@@ -259,7 +269,7 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 	 */
 	public function test_images_do_not_load_too_early() {
 		$image = WordPress\React\h( 'img', array( 'src' => 'https://example.org/wall.jpg' ) );
-		WordPress\React\Page::island( WordPress\React\h( WordPress\React\client( 'test/blocks/client', 'Button' ), array( 'blockProps' => array() ), $image ), array() );
+		WordPress\React\Page::island( WordPress\React\h( WordPress\React\client( 'test/blocks/client', 'Button' ), array( 'blockProps' => array() ), $image ), 'test/blocks', array() );
 		$output = get_echo( array( WordPress\React\Page::class, 'print_footer' ) );
 		$this->assertStringContainsString( 'https://example.org/wall.jpg', $output );
 		$this->assertStringNotContainsString( 'rel="preload"', $output );
@@ -270,7 +280,7 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 		// The button needs `blockProps`.
 		$button = WordPress\React\h( WordPress\React\client( 'test/blocks/client', 'Button' ) );
 		$log    = ini_set( 'error_log', '/dev/null' );
-		$html   = WordPress\React\Page::island( WordPress\React\suspense( 'Fallback', $button ), array() );
+		$html   = WordPress\React\Page::island( WordPress\React\suspense( 'Fallback', $button ), 'test/blocks', array() );
 		ini_set( 'error_log', $log );
 		$this->assertStringContainsString( 'Fallback', $html );
 	}
@@ -345,7 +355,7 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 			),
 		);
 		$rows  = $this->render_for_editor( array( 'nodes' => $nodes ), $post )->get_data()['rows'];
-		$this->assertMatchesRegularExpression( '~^(\w+):I\["wp-react/slot",\["wp-react/slot","wp-react/slot"\],"Slot"\]$~m', $rows );
+		$this->assertMatchesRegularExpression( '~^(\w+):I\["wp-react/slot",\[\],"Slot"\]$~m', $rows );
 		$this->assertStringContainsString( '["$","ul",null,{"title":"Goats","children":[[["$","$L1","a",{"id":"children/a"}],"Text"],null]}]', $rows );
 	}
 
@@ -371,6 +381,48 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 			$this->assertSame( 'react_render_failed', $response->get_data()['code'] );
 		}
 		ini_set( 'error_log', $log );
+	}
+
+	/** Returns what the browser gets for the only component on the page. */
+	private function get_island(): array {
+		$footer = get_echo( array( 'WordPress\React\Page', 'print_footer' ) );
+		$this->assertSame( 1, preg_match( '~id="wp-react-data" type="application/json">(.*?)</script>~s', $footer, $data ) );
+		return array_values( json_decode( $data[1], true )['islands'] )[0];
+	}
+
+	public function test_react_knows_the_elements_of_the_interactivity_api() {
+		$wrap = static fn ( $content ) => "<div data-wp-interactive=\"test\"><ul><li data-wp-key=\"a\">$content</li><li data-wp-key=\"b\">b</li></ul></div><div><i>plain</i><b data-wp-interactive=\"test\">d</b></div>";
+		add_filter( 'render_block_core/group', $wrap );
+		get_echo( array( 'WordPress\React\Page', 'print_footer' ) );
+		$content = '<!-- wp:test/client --><!-- wp:group --><div class="wp-block-group"><!-- wp:test/client /--></div><!-- /wp:group --><!-- /wp:test/client -->';
+		$html    = do_blocks( $content );
+		$rows    = $this->get_island()['rows'];
+		$this->assertStringContainsString( '<div data-wp-interactive="test"><ul><li data-wp-key="a">', $html );
+		$this->assertStringContainsString( '<div><i>plain</i><b data-wp-interactive="test">d</b></div>', $html );
+		$this->assertStringContainsString( ',[],"Interactive"]', $rows );
+		$this->assertStringContainsString( ',[],"Slot"]', $rows );
+		$this->assertStringContainsString( '"li",".b"', $rows, 'React uses the keys.' );
+		$this->assertSame( 2, preg_match_all( '/"version":"(\w+)"/', $rows, $versions ) );
+
+		do_blocks( $content );
+		preg_match_all( '/"version":"(\w+)"/', $this->get_island()['rows'], $again );
+		remove_filter( 'render_block_core/group', $wrap );
+		$this->assertSame( $versions, $again, 'The same HTML does not start again.' );
+	}
+
+	public function test_interactive_blocks_do_not_need_react() {
+		$accordion = '<!-- wp:accordion --><div role="group" class="wp-block-accordion"><!-- wp:accordion-item --><div class="wp-block-accordion-item"><!-- wp:accordion-heading --><h3 class="wp-block-accordion-heading"><button type="button" class="wp-block-accordion-heading__toggle"><span class="wp-block-accordion-heading__toggle-title">A</span></button></h3><!-- /wp:accordion-heading --><!-- wp:accordion-panel --><div role="region" class="wp-block-accordion-panel"></div><!-- /wp:accordion-panel --></div><!-- /wp:accordion-item --></div><!-- /wp:accordion -->';
+		$html      = do_blocks( "<!-- wp:test/outer -->$accordion<!-- /wp:test/outer -->" );
+		$this->assertStringContainsString( 'data-wp-interactive', $html );
+		$this->assertStringNotContainsString( '<!--wp-react:', $html );
+	}
+
+	public function test_components_keep_the_client_navigation() {
+		$get = static fn ( $name ) => WP_Block_Type_Registry::get_instance()->get_registered( $name )->supports['interactivity'];
+		$this->assertSame( array( 'clientNavigation' => true ), $get( 'test/client' ) );
+		unregister_block_type( 'test/client' );
+		register_block_type( 'test/client', array( 'supports' => array( 'interactivity' => array( 'clientNavigation' => false ) ) ) );
+		$this->assertSame( array( 'clientNavigation' => false ), $get( 'test/client' ) );
 	}
 
 	/** Renders `test/query`, with the titles of posts in it. */
@@ -470,14 +522,6 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 	}
 
 	/** One broken component must not take the page with it. */
-	public function test_errors_of_a_block_leave_the_rest_of_the_page() {
-		$log  = ini_set( 'error_log', '/dev/null' );
-		$html = do_blocks( '<!-- wp:paragraph --><p>Before</p><!-- /wp:paragraph --><!-- wp:test/broken /--><!-- wp:paragraph --><p>After</p><!-- /wp:paragraph -->' );
-		ini_set( 'error_log', $log );
-		$this->assertMatchesRegularExpression( '~Before.*After~s', $html );
-		$this->assertSame( WP_DEBUG && WP_DEBUG_DISPLAY, str_contains( $html, 'test/broken: Secret' ) );
-	}
-
 	public function test_filters_see_the_block() {
 		$wrap = static fn ( $html, $block ) => 'test/client' === $block['blockName'] ? "<section onclick=\"a()\">$html</section>" : $html;
 		add_filter( 'render_block', $wrap, 10, 2 );
@@ -553,5 +597,258 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 		unlink( "$path/index.php" );
 		unlink( "$path/server.php" );
 		rmdir( $path );
+	}
+
+	/**
+	 * Renders a block with a filter, and checks that React has the same HTML in the end.
+	 *
+	 * @return array{0: string, 1: string, 2: string} What the filter got, the HTML, and the rows for the browser.
+	 */
+	private function filter_block( string $name, Closure $filter, string $content ): array {
+		$before   = '';
+		$callback = static function ( $html ) use ( $filter, &$before ) {
+			$before = $html;
+			return $filter( $html );
+		};
+		get_echo( array( 'WordPress\React\Page', 'print_footer' ) );
+		add_filter( "render_block_$name", $callback );
+		$html = do_blocks( $content );
+		remove_filter( "render_block_$name", $callback );
+		$this->assertStringNotContainsString( 'wp-react-', $html );
+		$this->assertStringNotContainsString( '<template', $html );
+		return array( $before, $html, str_contains( $html, '<!--wp-react:' ) ? $this->get_island()['rows'] : '' );
+	}
+
+	private const CARD = '<!-- wp:test/card --><!-- wp:paragraph --><p>Inner</p><!-- /wp:paragraph --><!-- /wp:test/card -->';
+
+	public function test_filters_see_the_html_of_components() {
+		[ $before ] = $this->filter_block( 'test/card', static fn ( $html ) => $html, self::CARD );
+		$this->assertStringContainsString( '<h2>Hello World</h2>', $before );
+		$this->assertMatchesRegularExpression( '~^<section class="wp-block-test-card is-layout-flow[^>]*><h2~', $before );
+		$this->assertMatchesRegularExpression( '~<wp-react-block data-wp-react="\w+" class="main" style="margin-top:5px"><!--[^>]+--><p class="wp-block-paragraph">Inner</p><!--[^>]+--></wp-react-block></section>$~', $before );
+	}
+
+	public function test_nothing_changes_without_a_change() {
+		remove_all_filters( 'render_block' );
+		[ , $html, $rows ] = $this->filter_block( 'test/card', static fn ( $html ) => $html, '<!-- wp:test/card /-->' );
+		$this->assertStringContainsString( 'Hello <!-- -->World', $html, 'React separates text nodes.' );
+		$this->assertStringContainsString( '["$","li","a",', $rows );
+	}
+
+	public function test_filters_change_what_react_renders() {
+		$filter            = static function ( $html ) {
+			$tags = new WP_HTML_Tag_Processor( $html );
+			$tags->next_tag( 'H2' );
+			$tags->add_class( 'big' );
+			$tags->next_tag( 'LI' );
+			$tags->set_attribute( 'data-first', 'yes' );
+			while ( $tags->next_tag( 'WP-REACT-BLOCK' ) ) {
+				if ( $tags->has_class( 'main' ) ) {
+					$tags->add_class( 'changed' );
+					$tags->remove_attribute( 'style' );
+				}
+			}
+			return '<div class="wrapper">' . str_replace( array( 'World', 'Cell' ), array( 'WordPress', 'Table cell' ), $tags->get_updated_html() ) . '<p>After...</p></div>';
+		};
+		[ , $html, $rows ] = $this->filter_block( 'test/card', $filter, self::CARD );
+		$this->assertStringContainsString( '<h2 class="big">Hello WordPress</h2>', $html );
+		$this->assertMatchesRegularExpression( '~<li data-first="yes">a<button>a</button></li><li>b<button>b</button></li>~', $html );
+		$this->assertStringContainsString( '<tbody><button id="row"><tr><td>Table cell</td></tr></button></tbody>', $html, 'Slots can be anywhere, even where HTML only allows some elements.' );
+		$this->assertStringContainsString( '<button class="main changed"><p class="wp-block-paragraph">Inner</p></button>', $html );
+		$this->assertStringContainsString( '<p>After&#46;', $html );
+		$this->assertMatchesRegularExpression( '~<form action="" encType="multipart/form-data" method="POST"><input type="hidden" name="\$ACTION_REF_[^>]*>~', $html, 'The form still calls the function.' );
+
+		$this->assertStringContainsString( '"onlyReact":true', $rows );
+		$this->assertStringContainsString( '"data":[1]', $rows );
+		$this->assertStringContainsString( '["$","li","a",', $rows, 'Elements keep their keys.' );
+		$this->assertStringContainsString( 'WordPress', $rows, 'The browser renders the same as PHP.' );
+		$this->assertStringNotContainsString( '"World"', $rows );
+	}
+
+	public function test_filters_change_the_attributes_of_client_components() {
+		$change = static function ( $attribute, $value ) {
+			return static function ( $html ) use ( $attribute, $value ) {
+				$tags = new WP_HTML_Tag_Processor( $html );
+				$tags->next_tag();
+				$tags->set_attribute( $attribute, $value );
+				return $tags->get_updated_html();
+			};
+		};
+		$content = '<!-- wp:test/client --><!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph --><!-- /wp:test/client -->';
+		foreach (
+			array(
+				'<button><p'                                  => $change( 'class', false ),
+				'<button class="other"><p'                    => $change( 'class', 'other' ),
+				'<button aria-label="A &quot;b&quot;" class="wp-block-test-client"><p' => $change( 'aria-label', 'A "b"' ),
+				'<button style="margin-top:1px" class="wp-block-test-client"><p' => $change( 'style', 'margin-top: 1px' ),
+			) as $expected => $filter
+		) {
+			$this->assertStringContainsString( $expected, $this->filter_block( 'test/client', $filter, $content )[1] );
+		}
+	}
+
+	public function test_filters_of_blocks_around_see_components() {
+		$inner   = null;
+		$content = '<!-- wp:group --><div class="wp-block-group">' . self::CARD . '</div><!-- /wp:group -->';
+		$filter  = static function ( $html ) {
+			return str_replace( array( '<h2>', '>Inner<' ), array( '<h2 id="title">', '>Other<' ), $html );
+		};
+		[ $inner, $html, $rows ] = $this->filter_block( 'core/group', $filter, "<!-- wp:test/client -->$content<!-- /wp:test/client -->" );
+		$this->assertStringContainsString( '<h2>Hello World</h2>', $inner );
+		$this->assertStringContainsString( '<h2 id="title">Hello World</h2>', $html );
+		$this->assertStringContainsString( '<p class="wp-block-paragraph">Other</p>', $html );
+		$this->assertStringContainsString( '"onlyReact":true', $rows );
+		$this->assertStringNotContainsString( '"Inner"', $rows );
+	}
+
+	public function test_components_without_javascript_stay_html() {
+		[ , $html ] = $this->filter_block( 'test/outer', static fn ( $html ) => str_replace( '<main>', '<main id="x">', $html ), '<!-- wp:test/outer --><!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph --><!-- /wp:test/outer -->' );
+		$this->assertSame( '<main id="x"><p class="wp-block-paragraph">Text</p></main>', $html );
+	}
+
+	public function test_what_belongs_into_the_head() {
+		$this->assertSame( '<p><svg><title>Picture</title></svg></p>', do_blocks( '<!-- wp:test/head /-->' ) );
+		$this->assertStringContainsString( '<style data-precedence="low" data-href="test">p{color:red}</style>', get_echo( array( 'WordPress\React\Page', 'print_head' ) ) );
+	}
+
+	/** An error must not change how the rest of the page renders. */
+	public function test_errors_end_the_tree() {
+		$fail = static fn () => throw new Exception( 'Failed' );
+		add_filter( 'render_block_core/group', $fail );
+		try {
+			do_blocks( '<!-- wp:test/client --><!-- wp:group --><div class="wp-block-group"></div><!-- /wp:group --><!-- /wp:test/client -->' );
+			$this->fail( 'There is no exception.' );
+		} catch ( Exception $error ) {
+			$this->assertSame( 'Failed', $error->getMessage() );
+		}
+		remove_filter( 'render_block_core/group', $fail );
+		$this->assertStringStartsWith( '<!--wp-react:', do_blocks( '<!-- wp:test/client /-->' ) );
+	}
+
+	/** Renders blocks with components that fail, and returns the HTML and the messages. */
+	private function render_with_errors( string $content ): array {
+		$messages = array();
+		$log      = static function ( $trigger, $function_name, $message ) use ( &$messages ): bool {
+			$messages[] = $message;
+			return false;
+		};
+		$path     = ini_set( 'error_log', '/dev/null' ); // phpcs:ignore WordPress.PHP.IniSet.Risky
+		add_filter( 'wp_trigger_error_trigger_error', $log, 10, 3 );
+		get_echo( array( 'WordPress\React\Page', 'print_footer' ) );
+		$html = do_blocks( $content );
+		ini_set( 'error_log', $path ); // phpcs:ignore WordPress.PHP.IniSet.Risky
+		return array( $html, $messages );
+	}
+
+	public function test_errors_of_a_block_leave_the_rest_of_the_page() {
+		[ $html ] = $this->render_with_errors( '<!-- wp:paragraph --><p>Before</p><!-- /wp:paragraph --><!-- wp:test/broken /--><!-- wp:paragraph --><p>After</p><!-- /wp:paragraph -->' );
+		$this->assertMatchesRegularExpression( '~Before.*After~s', $html );
+		$this->assertStringNotContainsString( 'Broken', $html, 'Visitors do not see the message.' );
+	}
+
+	public function test_a_component_that_fails_only_removes_its_block() {
+		[ $html, $messages ] = $this->render_with_errors( '<!-- wp:test/outer --><!-- wp:test/broken /--><!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph --><!-- /wp:test/outer -->' );
+		$this->assertSame( '<main><p class="wp-block-paragraph">Text</p></main>', $html );
+		$this->assertSame( array( 'A React component of the block "test/broken" failed: Broken' ), $messages );
+	}
+
+	/**
+	 * @dataProvider data_readers
+	 */
+	public function test_only_people_who_can_edit_see_a_note( ?string $role, bool $has_note, bool $has_message ) {
+		WP_Block_Type_Registry::get_instance()->get_registered( 'test/broken' )->title = 'Broken';
+		$GLOBALS['post'] = self::factory()->post->create_and_get();
+		wp_set_current_user( $role ? self::factory()->user->create( array( 'role' => $role ) ) : 0 );
+		[ $html ] = $this->render_with_errors( '<!-- wp:test/outer --><!-- wp:test/broken /--><!-- /wp:test/outer --><!-- wp:test/window /-->' );
+		$data     = get_echo( array( 'WordPress\React\Page', 'print_footer' ) );
+		$this->assertSame( $has_note, str_contains( $html, 'Broken does not work.' ) );
+		$this->assertSame( $has_note, str_contains( $html, '>Edit</a>' ) );
+		$this->assertSame( $has_message, str_contains( $html, 'test/broken: Broken' ) );
+		// The browser gets one for each block that can still fail there.
+		$this->assertSame( $has_note, str_contains( $data, 'test/window does not work.' ) );
+	}
+
+	public function test_the_note_has_the_message_of_a_component_in_the_block() {
+		$this->add_component( 'test/client', 'nested' );
+		[ $html ] = $this->render_with_errors( '<!-- wp:test/client /-->' );
+		$this->assertStringNotContainsString( 'Inside', $html . get_echo( array( 'WordPress\React\Page', 'print_footer' ) ) );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		[ $html ] = $this->render_with_errors( '<!-- wp:test/client /-->' );
+		$this->assertStringContainsString( 'failed: Error: Inside', $html );
+	}
+
+	public static function data_readers(): array {
+		return array(
+			'visitor'       => array( null, false, false ),
+			'author'        => array( 'author', false, false ),
+			'editor'        => array( 'editor', true, false ),
+			'administrator' => array( 'administrator', true, true ),
+		);
+	}
+
+	public function test_a_component_around_a_block_that_fails_does_not_remove_the_block() {
+		$this->add_component( 'core/paragraph', 'broken' );
+		$this->add_component( 'core/paragraph', 'shadow' );
+		[ $html, $messages ] = $this->render_with_errors( '<!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph -->' );
+		$this->assertSame( '<aside><p class="wp-block-paragraph">Text</p></aside>', $html );
+		$this->assertCount( 1, $messages );
+
+		// People who can edit see why it is not there.
+		$this->add_component( 'test/client', 'broken' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		[ $html ] = $this->render_with_errors( '<!-- wp:test/client --><!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph --><!-- /wp:test/client -->' );
+		$this->assertStringContainsString( 'test/blocks does not work.', $html );
+		$this->assertStringContainsString( 'The component around "test/client" failed: Broken', $html );
+		$this->assertStringContainsString( '<p class="wp-block-paragraph">Text</p>', $html );
+		$this->assertStringContainsString( 'test/blocks does not work.', $this->get_island()['rows'], 'React has the note too, or it would remove it.' );
+	}
+
+	public function test_a_component_that_needs_the_browser_renders_there() {
+		[ $html, $messages ] = $this->render_with_errors( '<!-- wp:test/window /-->' );
+		$this->assertStringStartsWith( '<!--wp-react:', $html );
+		$this->assertSame( '', trim( preg_replace( '/<!--.*?-->/', '', $html ) ) );
+		$this->assertStringContainsString( '"Window"', $this->get_island()['rows'] );
+		$this->assertSame( array( 'A React component of the block "test/window" failed: There is no window.' ), $messages );
+	}
+
+	private function add_component( string $name, string $export ): void {
+		WordPress\React\Blocks::register( 'test/blocks', array(), array( array( $name, $export ) ) );
+	}
+
+	public function test_components_around_blocks() {
+		$this->add_component( 'core/paragraph', 'frame' );
+		$this->assertSame( '<figure title="core/paragraph {&quot;content&quot;:&quot;Text&quot;,&quot;dropCap&quot;:false}"><p class="wp-block-paragraph">Text</p></figure>', do_blocks( '<!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph -->' ), 'It gets the attributes that are only in the HTML.' );
+		$this->assertSame( '', do_blocks( '<!-- wp:paragraph --><!-- /wp:paragraph -->' ), 'Nothing comes around a block that shows nothing.' );
+	}
+
+	public function test_several_components_around_a_block() {
+		$this->add_component( 'test/card', 'frame' );
+		$this->add_component( 'test/card', 'shadow' );
+		$this->add_component( 'test/card', 'client' );
+		[ $before, $html, $rows ] = $this->filter_block( 'test/card', static fn ( $html ) => $html, self::CARD );
+		$this->assertStringStartsWith( '<section', $before, 'They come after all filters in PHP.' );
+		$this->assertMatchesRegularExpression( '~^<!--wp-react:[\w-]+--><button><aside><figure title="test/card [^>]*><section .*</section></figure></aside></button><!--/&--><!--/wp-react:[\w-]+-->$~s', $html );
+		$this->assertSame( 1, preg_match_all( '/<!--wp-react:/', $html ) );
+		$this->assertStringContainsString( '["$","li","a",', $rows );
+	}
+
+	public function test_client_component_around_a_block() {
+		$this->add_component( 'core/group', 'client' );
+		$content       = '<!-- wp:group {"secret":1} --><div class="wp-block-group"><!-- wp:test/client /-->...</div><!-- /wp:group -->';
+		[ , $html, $rows ] = $this->filter_block( 'core/group', static fn ( $html ) => $html, $content );
+		$this->assertStringContainsString( '<button><div class="wp-block-group"><div class="wp-block-group__inner-container is-layout-flow wp-block-group-is-layout-flow"><!--react-block:', $html );
+		$this->assertStringContainsString( '<button class="wp-block-test-client"></button>', $html );
+		$this->assertSame( 1, preg_match_all( '/<!--wp-react:/', $html ), 'The components in the block are in the same tree.' );
+		$this->assertStringNotContainsString( 'secret', $rows, 'The attributes of blocks without a component are not public.' );
+
+		// Blocks that render others themselves.
+		$this->add_component( 'core/query', 'client' );
+		self::factory()->post->create();
+		$html = do_blocks( '<!-- wp:query {"query":{"postType":"post","inherit":false}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:test/client /--><!-- /wp:post-template --></div><!-- /wp:query -->' );
+		$this->assertSame( 1, preg_match_all( '/<!--wp-react:/', $html ) );
+		$this->add_component( 'core/post-template', 'client' );
+		$html = do_blocks( '<!-- wp:query {"query":{"postType":"post","inherit":false}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:test/client /--><!-- /wp:post-template --></div><!-- /wp:query -->' );
+		$this->assertSame( 1, preg_match_all( '/<!--wp-react:/', $html ) );
 	}
 }

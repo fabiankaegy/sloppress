@@ -4,7 +4,7 @@ declare( strict_types = 1 );
 
 namespace WordPress\React;
 
-use WordPress\React\JS\{Arr, Obj};
+use WordPress\React\JS\{Arr, Func, Obj, Promise, Rt};
 
 /**
  * What the hooks do, which depends on what renders the component. All values are JavaScript values.
@@ -12,6 +12,17 @@ use WordPress\React\JS\{Arr, Obj};
  * These versions are for server components, where most hooks do not work.
  */
 abstract class Dispatcher {
+	/** @var list<Promise>|null What the component gave to `use()`. */
+	protected ?array $thenables   = null;
+	protected int $thenable_index = 0;
+
+	/** Returns the promises that the interrupted component used, for its next attempt. */
+	public function take_thenables(): ?array {
+		$thenables       = $this->thenables;
+		$this->thenables = null;
+		return $thenables;
+	}
+
 	private static function unsupported( string $hook ): never {
 		throw new \LogicException( "$hook only works in Client Components. Add the \"use client\" directive at the top of the file to use it." );
 	}
@@ -19,6 +30,8 @@ abstract class Dispatcher {
 	abstract public function use( mixed $usable ): mixed;
 
 	abstract public function useId(): string;
+
+	abstract public function useCallback( mixed $callback, mixed $dependencies ): mixed;
 
 	abstract public function useMemo( mixed $create, mixed $dependencies = null ): mixed;
 
@@ -60,6 +73,10 @@ abstract class Dispatcher {
 
 	public function useHostTransitionStatus(): Obj {
 		self::unsupported( 'useFormStatus' );
+	}
+
+	public function useCacheRefresh(): Func {
+		return new Func( static fn (): never => Rt::fail( 'Error', 'Refreshing the cache is not supported in Server Components.' ) );
 	}
 
 	public function useEffectEvent(): mixed {

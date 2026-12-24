@@ -8,6 +8,8 @@ use WordPress\React\Hints;
 use WordPress\React\JS\{Err, JsThrow, Nil, Obj, Promise, Rt, Sym};
 use WordPress\React\Server\{Request, Runtime};
 
+use function is_string;
+
 /** The exports of the module `react-dom`. */
 final class ReactDom {
 	public const METHODS = array(
@@ -69,7 +71,7 @@ final class ReactDom {
 	}
 
 	public static function useFormStatus(): Obj {
-		return ( React::$dispatcher ?? throw new JsThrow( Err::create( 'Error', 'Invalid hook call. Hooks can only be called inside of the body of a function component.' ) ) )->useHostTransitionStatus();
+		return React::hooks()->useHostTransitionStatus();
 	}
 
 	// Hints about what the browser needs.

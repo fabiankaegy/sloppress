@@ -35,12 +35,15 @@ export const deepRef = () => {
 };
 export const refAcrossSuspense = () => {
 	const o = { q: { r: 1 } };
+	const first = wait( 1 );
 	async function A() {
-		await wait( 3 );
+		// Always after the other one, no matter how busy the computer is.
+		await first;
+		await wait( 1 );
 		return <Show v={ o.q } />;
 	}
 	async function B() {
-		await wait( 1 );
+		await first;
 		return <Show v={ o } w={ o.q } />;
 	}
 	return (

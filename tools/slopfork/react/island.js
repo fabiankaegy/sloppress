@@ -40,6 +40,25 @@ export class Island {
 		return islands;
 	}
 
+	get childNodes() {
+		const nodes = [];
+		for ( let node = this.start.nextSibling; node && node !== this.end; node = node.nextSibling ) {
+			nodes.push( node );
+		}
+		return nodes;
+	}
+
+	/** Returns the first element in it that matches. */
+	querySelector( selector ) {
+		for ( const node of this.childNodes ) {
+			const match = node.nodeType === Node.ELEMENT_NODE && ( node.matches( selector ) ? node : node.querySelector( selector ) );
+			if ( match ) {
+				return match;
+			}
+		}
+		return null;
+	}
+
 	get ownerDocument() {
 		return this.start.ownerDocument;
 	}

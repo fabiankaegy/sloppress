@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function chr, count, implode, min, ord, preg_match, preg_replace, strlen, substr, trim;
+
 /**
  * Strings, which are UTF-16 in JavaScript and UTF-8 here.
  *
@@ -66,11 +68,31 @@ final class Str {
 			: mb_chr( $unit, 'UTF-8' );
 	}
 
+	/** Changes the text between halves of surrogate pairs, which PHP does not accept. */
+	public static function map( string $string, \Closure $change ): string {
+		if ( mb_check_encoding( $string, 'UTF-8' ) ) {
+			return $change( $string );
+		}
+		$parts = preg_split( '/(\xED[\xA0-\xBF][\x80-\xBF])/', $string, -1, PREG_SPLIT_DELIM_CAPTURE );
+		foreach ( $parts as $index => $part ) {
+			$parts[ $index ] = $index % 2 ? $part : $change( $part );
+		}
+		return implode( '', $parts );
+	}
+
 	/** Concatenates, and joins the halves of a surrogate pair. */
 	public static function join( string $a, string $b ): string {
 		return isset( $b[2] ) && "\xED" === $b[0] && $b[1] >= "\xB0" && preg_match( '/\xED[\xA0-\xAF][\x80-\xBF]$/D', $a )
 			? substr( $a, 0, -3 ) . self::fromUtf16( substr( self::toUtf16( $a ), -2 ) . substr( self::toUtf16( $b ), 0, 2 ) ) . substr( $b, 3 )
 			: $a . $b;
+	}
+
+	/** @return list<string> The characters, where a surrogate pair is one. */
+	public static function characters( string $string ): array {
+		if ( self::isAscii( $string ) ) {
+			return '' === $string ? array() : str_split( $string );
+		}
+		return mb_check_encoding( $string, 'UTF-8' ) ? mb_str_split( $string ) : preg_split( '/(?<=[\\x00-\\x7F]|[\\xC0-\\xDF].|[\\xE0-\\xEF]..|[\\xF0-\\xF7]...)/s', $string, -1, PREG_SPLIT_NO_EMPTY );
 	}
 
 	public static function length( string $string ): int {

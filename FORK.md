@@ -338,19 +338,33 @@ Tests: `tests/phpunit/tests/bits/`, `tests/phpunit/tests/rest-api/rest-bits-cont
 PHP 8.4 renders React 19 components to HTML that React hydrates, and runs React Server Components and server functions. There is no Node.js on the server: a build step compiles the JavaScript of components to PHP. How to use it is in `tools/slopfork/react/README.md`.
 
 - **Output:** The HTML and the rows of server components are the same as those of React, byte for byte, because React in the browser reads both. When React changes in a sync, `npm run test:react` shows what is different. Change the PHP, not the expectations.
-- **Renderer:** `src/wp-includes/react/` knows nothing about WordPress, apart from `Page.php` and `Api/I18n.php`. `Server/` makes HTML ("Fizz" in React), `Flight/` has server components, and `JS/` is the runtime for compiled code.
+- **Renderer:** `src/wp-includes/react/` knows nothing about WordPress, apart from `Page.php`, `Blocks.php`, and `WordPress.php`, `I18n.php`, `Date.php` and `Http.php` in `Api/`. `Server/` makes HTML ("Fizz" in React), `Flight/` has server components, and `JS/` is the runtime for compiled code.
+- **WordPress Playground:** Its PHP cannot use fibers. `Promise::async()` works without them there, but async components finish one after the other, so nothing streams. Compare speed and streaming only in native PHP.
 - **WordPress:** `src/wp-includes/react.php` has the public functions. It loads in `src/wp-settings.php`. On older versions of PHP it does nothing.
+- **Styles:** Packages such as `@wordpress/ui` add their styles when their JavaScript runs. `Page.php` puts them in the page as styles of WordPress. `data-wp-hash`, which `class-wp-styles.php` prints, tells `@wordpress/style-runtime` that they are there. The router needs that too, because it turns off all styles that the next page does not have.
 - **Build:** `tools/slopfork/react/`. `npm run build:dev` also builds the script `wp-react-server`, with the task `build:react-server` in `Gruntfile.js`. Update `react-server-dom-webpack` together with React.
-- **CI:** Uses PHP 8.4.
+- **Parts:** Each client module is a file in PHP and in the browser, so that a page does not start code that it does not use. `index.php` of a build says what each one needs. Starting the code can take longer than rendering, so measure both, with OPcache.
+- **Speed:** A table of `DataViews` creates 20,000 functions and reads 75,000 properties, so what `Rt.php`, `Obj.php` and `Func.php` do for each one decides how fast a page is. That is why `use function` is at the top of files, and why some constructors have no types. `Hooks::pause_garbage_collector()` is for apps that are most of a page. Compare CPU instructions, for example with `/usr/bin/time -l` on a Mac, because the time depends on what else runs.
+- **Failures:** `boundary.js` keeps the HTML when a component fails in the browser, because the content matters more than its behavior. React would remove it. `turnOff()` in `dom.js` disables what does nothing then, and `Page::note()` tells people who can edit. `RootBoundary` is around an app, and `Boundary` around each block in the component of another one. PHP writes comments with `react-block:` around these, so that the browser can find their HTML.
+- **Before React is ready:** `events.js` holds clicks and changes, and gives them to React later. Everything else on the page also gets them only then, so that nobody gets one twice. React does this only for hovering and focus. `isWaiting()` in `dom.js` reads React's private data, so look there first when a new version of React loses clicks.
+- **Only the data:** With the header `X-WP-React-Rows`, screens of the admin have the data of components, but not their HTML. A router can use it when it does not need the HTML. Pages of the site ignore it, because they can be in a cache.
+- **`@wordpress/date`:** `Api/Date.php` replaces it on the server, because Moment.js with all time zones is slow to start. It has to write the same as the package. `tests/react/language/date.mjs` compares them.
+- **CI:** Uses PHP 8.4. Run the tests with that version too, because newer ones have functions that it does not.
+- **JavaScript:** `JS/` follows the specification, because libraries depend on details such as property descriptors and iterators. `tests/react/test262.mjs` runs the official tests of the language and shows what is missing. Compare its numbers before and after a change to `JS/` or the compiler.
+- **Languages:** `JS/Intl/` has all of `Intl`, with the ICU data of PHP's intl extension. The text has to be the same as in browsers, so compare with Chromium and not only with Node.js. `English.php` is for servers without the extension.
+- **Web APIs:** `JS/Web/` has the classes of the web platform, in PHP because that starts faster. Only the streams are JavaScript: `build-web.js` compiles `web-streams-polyfill`, and PHP loads the result when code uses a stream. `test:react` fails if it is not from the current compiler. `tests/react/wpt.mjs` runs the official tests, whose numbers should not go down.
+- **`fetch()`:** `Api/Http.php` applies the filters and settings of WordPress's HTTP API, because plugins and hosts rely on these to change, block and log requests. When `WP_Http::request()` gets a new filter, add it there.
+- **Bytes:** An `ArrayBuffer` is a string of PHP in `JS/Buffer.php`, and typed arrays read it with `unpack()`. A page can only have text, so rows with bytes are in it as Base64.
+- **`BigInt`:** `BigMath.php` calculates on servers without PHP's GMP extension, such as the one in CI. Test a change with and without it: `PHP="php -d disable_functions=gmp_init" npm run test:react`.
 - **Tests:** `tests/react/` compares with React, `tests/phpunit/tests/react/` and `tests/e2e/specs/react-server.test.js` test WordPress.
 
 ### React components for blocks
 
 Any block can be rendered by a React component: `"component": "file:./view.jsx"` in its `block.json`. This includes blocks of WordPress and of other plugins. The component gets HTML from PHP, and React continues with it in the browser. `tools/slopfork/react/README.md` has the details.
 
-- **One tree:** Nested blocks share context and state, even with blocks from PHP in between. For that, a block inside of a component first returns an empty element, a "slot". PHP converts the complete HTML to React nodes and puts the elements into it.
+- **One tree:** Nested blocks share context and state, even with blocks from PHP in between. For that, a block with a component returns HTML with "slots" for what only React knows. PHP converts the complete HTML to React nodes and puts the original elements into the slots.
 - **The same HTML:** Blocks from PHP stay the same in a component, and filters such as `render_block` still work. There are no elements around blocks that themes do not expect. Instead, comments mark where React starts and ends.
-- **PHP:** `Blocks.php` renders blocks, and `Html.php` converts HTML and reads the attributes that are only in it, in `src/wp-includes/react/src/`. When `WP_Block::render()` changes how it renders inner blocks, update `Blocks::render_inner()`.
+- **PHP:** `Blocks.php` renders blocks, `Slots.php` writes nodes as HTML and reads them, and `Html.php` converts HTML and reads the attributes that are only in it, in `src/wp-includes/react/src/`. When `WP_Block::render()` changes how it renders inner blocks, update `Blocks::render_inner()`.
 - **Interactivity API:** `react-islands.ts` in `gutenberg/packages/interactivity/src/` keeps it away from what React renders. `vdom.ts` and `hydration.ts` call it.
 - **Tests:** `tests/phpunit/tests/react/blocks.php` renders all fixtures of Gutenberg's blocks in a component. `tests/e2e/specs/react-server.test.js` tests it in the browser.
 
@@ -369,6 +383,25 @@ The React component of a block is also what people edit in the editor, with rich
 - **Controls:** They are the ones of the block editor, where people expect them. An attribute with a `control` gets it in the toolbar, such as the heading level. Attributes with a `label` use the generated controls of Gutenberg in the sidebar. Custom ones are in the file that `editorControls` names. `generate-fields-from-attributes.ts` has a fix for them: a number with an `enum` stays a number. Drop it when upstream fixes this.
 - **Tests:** `tests/e2e/specs/react-server.test.js`, `blocks.php` and `bits.php` in `tests/phpunit/tests/react/`, and `generate-fields-from-attributes.ts` in `gutenberg/packages/block-editor/src/hooks/test/`.
 
+### Client navigation with React components
+
+There is one router, `core/router`. It fetches a page once, and updates PHP blocks and React components from it, so that a query can paginate no matter which of its blocks are React. Components can navigate with `useNavigation()`. `tools/slopfork/react/REFERENCE.md` has the details.
+
+- **React in a router region:** For Preact, everything that belongs to React is one component, `ReactIsland` in `react-islands.ts`. Its place and the keys around it decide whether React keeps, updates or removes what is there. The data is in `#wp-react-data` of the new page.
+- **A router region in React:** React replaces it, not Preact. `Html.php` puts the component `Interactive` around elements with directives. `react-elements.ts` starts and stops their directives when React adds, changes or removes them. The names of islands have to be the same on all pages.
+- **Router:** `gutenberg/packages/interactivity-router/src/assets/react.ts`, which `index.ts` calls when it prepares and shows a page. It also loads React when the first page had none.
+- **`inherited-context.ts`:** Has the context from `hooks.tsx`, because `vdom.ts` must not load the directives.
+- **Tests:** `react-islands.jsdom.test.ts` and `react.jsdom.test.ts` in the two packages, and "Client navigation" in `tests/e2e/specs/react-server.test.js`.
+
+### Filters for blocks with React components
+
+Plugins can change every block, no matter whether PHP or React renders it. That is a core principle of WordPress, so a component must not end it.
+
+- **Filters in PHP:** `render_block` and its variants get the complete HTML of a component, and React gets what they return. `App::evaluate()` runs the server components of a block before its filters. `Slots.php` writes the result as HTML, and what HTML cannot have, such as client components, functions and keys, stays in the slots. HTML that no filter changed does not go through this.
+- **Layout inside of a component:** WordPress adds the classes of a layout after the component is done. For an element inside, `Blocks::inner_props()` asks for them before.
+- **Filters in React:** `"filter": "file:./view.jsx"` in a `block.json` puts a component around any block, after all filters in PHP.
+- **Tests:** "filters" in `tests/phpunit/tests/react/blocks.php`, and "lets plugins change blocks" in `tests/e2e/specs/react-server.test.js`.
+
 ### Images, lists and posts in components
 
 The other primitives, so that a component can have what blocks usually have, with the controls that people know from the blocks of WordPress.
@@ -385,7 +418,7 @@ The other primitives, so that a component can have what blocks usually have, wit
 
 ### Create and watch blocks
 
-One command makes a block that works, and changes show up in the open editor. `tools/slopfork/react/README.md` is the guide for people who start with this.
+One command makes a block that works, and changes show up in the open editor. `tools/slopfork/react/FROM-ZERO.md` tries everything once, and `README.md` next to it is the guide for people who start with this. Follow the first one in a new clone when a command or a message in it changes.
 
 - **`create.js`** creates the block and a plugin for it. `wp_register_react_app()` registers all block types of an app, so that the plugin is one line.
 - **`watch.js` and `reload.js`:** The build of `--watch` has the URL of a small server on the computer of the developer. PHP only adds its script for people who can activate plugins. In the editor, a new component replaces the old one, so what people wrote stays. For that, `editor.jsx` keeps the current `edit` of each block.

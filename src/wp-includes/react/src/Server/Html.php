@@ -4,8 +4,10 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\Server;
 
-use WordPress\React\JS\{Arr, Func, Nil, Obj, Promise, Rt, Sym};
+use WordPress\React\JS\{Arr, Func, Nil, Obj, Rt, Sym};
 use WordPress\React\Suspend;
+
+use function array_key_exists, array_slice, count, in_array, is_array, is_bool, is_float, is_int, is_nan, is_object, is_string, preg_match, preg_replace, str_contains, str_replace, str_starts_with, strlen, substr;
 
 /** Writes tags like React DOM does, so that the browser can take over the HTML. */
 final class Html {
@@ -172,7 +174,7 @@ final class Html {
 		return str_contains( $text, "\xED" ) ? preg_replace( '/\xED[\xA0-\xBF][\x80-\xBF]/', "\u{FFFD}", $text ) : $text;
 	}
 
-	private static function is_nullish( mixed $value ): bool {
+	public static function is_nullish( mixed $value ): bool {
 		return null === $value || Nil::Null === $value;
 	}
 
@@ -180,7 +182,7 @@ final class Html {
 		return $value instanceof Func || $value instanceof \Closure;
 	}
 
-	private static function is_opaque( mixed $value ): bool {
+	public static function is_opaque( mixed $value ): bool {
 		return $value instanceof Func || $value instanceof \Closure || $value instanceof Sym;
 	}
 
@@ -350,7 +352,7 @@ final class Html {
 
 	/** Returns the only child of a tag that can contain nothing but text. */
 	private static function only_child( mixed $children ): ?string {
-		$list  = $children instanceof Arr ? $children->list : ( is_array( $children ) ? array_values( $children ) : array( $children ) );
+		$list  = $children instanceof Arr ? $children->items() : ( is_array( $children ) ? array_values( $children ) : array( $children ) );
 		$child = count( $list ) < 2 ? $list[0] ?? null : null;
 		return self::is_nullish( $child ) || self::is_opaque( $child ) ? null : Rt::str( $child );
 	}
@@ -378,7 +380,7 @@ final class Html {
 	private static function flatten( mixed $children ): string {
 		$text = '';
 		if ( $children instanceof Arr || is_array( $children ) ) {
-			foreach ( $children instanceof Arr ? $children->list : $children as $child ) {
+			foreach ( $children instanceof Arr ? $children->items() : $children as $child ) {
 				$text .= self::flatten( $child );
 			}
 			return $text;
@@ -427,10 +429,8 @@ final class Html {
 				$html = self::open( 'a', $props, $content );
 				if ( '' === ( $props['href'] ?? null ) ) {
 					// Links to the page itself.
-					$html = self::open( 'a', array_slice( $props, 0, array_search( 'href', array_keys( $props ), true ) ) ) . ' href=""';
-					foreach ( array_slice( $props, array_search( 'href', array_keys( $props ), true ) + 1 ) as $name => $value ) {
-						$html .= self::is_nullish( $value ) || isset( self::CONTENT[ $name ] ) ? '' : self::attribute( (string) $name, $value );
-					}
+					$position = (int) array_search( 'href', array_keys( $props ), true );
+					$html     = self::open( 'a', array_slice( $props, 0, $position ) ) . ' href=""' . substr( self::open( 'a', array_slice( $props, $position + 1 ) ), strlen( '<a' ) );
 				}
 				$segment->html .= $html . $context->transition?->attributes() . '>';
 				return self::text( $segment, $content );
@@ -497,7 +497,7 @@ final class Html {
 				break;
 
 			case 'title':
-				if ( FormatContext::SVG === $context->mode || $context->scope & FormatContext::NOSCRIPT || ! self::is_nullish( $props['itemProp'] ?? null ) ) {
+				if ( Resources::stays( $task, $props ) ) {
 					$segment->html .= self::title( $props );
 				} elseif ( ! ( $context->scope & FormatContext::FALLBACK ) ) {
 					$request->resources->hoistable .= self::title( $props );
@@ -518,7 +518,7 @@ final class Html {
 				return null;
 
 			case 'meta':
-				if ( FormatContext::SVG === $context->mode || $context->scope & FormatContext::NOSCRIPT || ! self::is_nullish( $props['itemProp'] ?? null ) ) {
+				if ( Resources::stays( $task, $props ) ) {
 					$segment->html .= self::void( 'meta', $props, $context );
 					return null;
 				}
@@ -565,7 +565,7 @@ final class Html {
 					if ( $task->preamble ) {
 						$segment->html .= "<!--$type-->";
 					}
-					$preamble->$type = ( 'html' === $type ? '<!DOCTYPE html>' : '' ) . self::open( $type, $props, $content ) . $context->transition?->attributes() . '>' . self::inner_html( $content );
+					$preamble->$type = ( 'html' === $type && ! $request->is_string ? '<!DOCTYPE html>' : '' ) . self::open( $type, $props, $content ) . $context->transition?->attributes() . '>' . self::inner_html( $content );
 					return $content['children'] ?? null;
 				}
 				break;
@@ -611,7 +611,7 @@ final class Html {
 		if ( null !== $selected ) {
 			$value = $props['value'] ?? null;
 			$value = self::is_nullish( $value ) ? self::flatten( $content['children'] ?? null ) : Rt::str( $value );
-			foreach ( $selected instanceof Arr ? $selected->list : ( is_array( $selected ) ? $selected : array( $selected ) ) as $item ) {
+			foreach ( $selected instanceof Arr ? $selected->items() : ( is_array( $selected ) ? $selected : array( $selected ) ) as $item ) {
 				if ( Rt::str( $item ) === $value ) {
 					$segment->html .= ' selected=""';
 					break;
@@ -644,7 +644,7 @@ final class Html {
 			if ( null !== $value ) {
 				throw new RenderError( 'If you supply `defaultValue` on a <textarea>, do not pass children.' );
 			}
-			if ( $children instanceof Arr && count( $children->list ) > 1 ) {
+			if ( $children instanceof Arr && $children->length() > 1 ) {
 				throw new RenderError( '<textarea> can only have at most one child.' );
 			}
 			$value = Rt::str( $children );

@@ -4,261 +4,343 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
-/** The prototypes and constructors that the language has, created when something uses them. */
-final class Realm {
-	public static ?Obj $object          = null;
-	public static ?Obj $array           = null;
-	public static ?Obj $function        = null;
-	public static ?Obj $string          = null;
-	public static ?Obj $number          = null;
-	public static ?Obj $boolean         = null;
-	public static ?Obj $symbol          = null;
-	public static ?Obj $bigint          = null;
-	public static ?Obj $regexp          = null;
-	public static ?Obj $promise         = null;
-	public static ?Obj $generator       = null;
-	public static ?Obj $async_generator = null;
-	public static ?Obj $map             = null;
-	public static ?Obj $form_data             = null;
-	public static ?Obj $set             = null;
-	public static ?Obj $date            = null;
+use function array_key_exists, str_starts_with, substr;
 
-	public static ?string $iterator     = null;
-	public static ?string $to_primitive = null;
-	public static ?string $has_instance = null;
+/** The objects that the language has, created when something uses them. */
+final class Realm {
+	// The prototypes that the runtime needs all the time.
+
+	public static ?Obj $object    = null;
+	public static ?Obj $array     = null;
+	public static ?Obj $function  = null;
+	public static ?Obj $string    = null;
+	public static ?Obj $number    = null;
+	public static ?Obj $boolean   = null;
+	public static ?Obj $symbol    = null;
+	public static ?Obj $bigint    = null;
+	public static ?Obj $regexp    = null;
+	public static ?Obj $promise   = null;
+	public static ?Obj $map       = null;
+	public static ?Obj $set       = null;
+	public static ?Obj $date      = null;
+	public static ?Obj $generator = null;
+
+	// Keys of symbols, and functions that code almost never replaces.
+
+	public static ?string $iterator          = null;
+	public static ?string $to_primitive      = null;
+	public static ?string $has_instance      = null;
+	public static ?Obj $array_values         = null;
+	public static ?Obj $default_has_instance = null;
+
+	/** @var array<string, class-string<Builtin>> */
+	private const CLASSES = array(
+		'Array'                => ArrayProto::class,
+		'ArrayBuffer'          => ArrayBufferProto::class,
+		'AsyncDisposableStack' => AsyncDisposableStackProto::class,
+		'BigInt'               => BigIntProto::class,
+		'BigInt64Array'        => TypedArrayType::class,
+		'BigUint64Array'       => TypedArrayType::class,
+		'Boolean'              => BooleanProto::class,
+		'DataView'             => DataViewProto::class,
+		'Date'                 => DateProto::class,
+		'DisposableStack'      => DisposableStackProto::class,
+		'FinalizationRegistry' => FinalizationRegistryProto::class,
+		'Float16Array'         => TypedArrayType::class,
+		'Float32Array'         => TypedArrayType::class,
+		'Float64Array'         => TypedArrayType::class,
+		'Function'             => FunctionProto::class,
+		'Int16Array'           => TypedArrayType::class,
+		'Int32Array'           => TypedArrayType::class,
+		'Int8Array'            => TypedArrayType::class,
+		'Iterator'             => IteratorProto::class,
+		'Map'                  => MapProto::class,
+		'Number'               => NumberProto::class,
+		'Object'               => ObjectApi::class,
+		'Promise'              => PromiseProto::class,
+		'Proxy'                => ProxyApi::class,
+		'RegExp'               => RegExpProto::class,
+		'Set'                  => SetProto::class,
+		'String'               => StringProto::class,
+		'Symbol'               => SymbolProto::class,
+		'Uint16Array'          => TypedArrayType::class,
+		'Uint32Array'          => TypedArrayType::class,
+		'Uint8Array'           => Uint8ArrayProto::class,
+		'Uint8ClampedArray'    => TypedArrayType::class,
+		'WeakMap'              => WeakMapProto::class,
+		'WeakRef'              => WeakRefProto::class,
+		'WeakSet'              => WeakSetProto::class,
+	);
+
+	/** @var array<string, class-string> Objects that only have functions. */
+	private const NAMESPACES = array(
+		'JSON'    => Json::class,
+		'Math'    => MathApi::class,
+		'Reflect' => ReflectApi::class,
+	);
+
+	private const CONSTANTS = array(
+		'Infinity'  => INF,
+		'NaN'       => NAN,
+		'undefined' => null,
+	);
 
 	/** @var array<string, Obj> */
-	private static array $errors = array();
+	private static array $prototypes = array();
 
 	/** @var array<string, mixed> */
+	private static array $intrinsics = array();
+
+	/** @var array<string, Obj> */
+	private static array $iterators = array();
+
+	/** @var array<string, mixed> What code sees, and can change. */
 	private static array $globals = array();
 
-	private static function native( string $class_name, array $methods, array $props = array(), ?string $constructor = null ): Native {
-		return new Native( $class_name, $methods, $props, self::$object ??= self::object(), $constructor );
-	}
+	/** @var array<string, true> */
+	private static array $deleted = array();
 
-	public static function object(): Obj {
-		// This one has to exist before the functions it contains.
-		self::$object = new Native( ObjectApi::class, ObjectApi::METHODS, constructor: 'Object' );
-		self::$object->define(
-			'__proto__',
-			new Accessor(
-				new Func( static fn ( mixed $self ): mixed => ObjectApi::getPrototypeOf( null, $self ) ),
-				new Func( static fn ( mixed $self, mixed $proto = null ): mixed => ObjectApi::setPrototypeOf( null, $self, $proto ) )
-			),
-			Obj::NOT_ENUMERABLE
+	/** Returns the prototype for objects of a class. */
+	public static function prototype( string $name ): Obj {
+		if ( isset( self::$prototypes[ $name ] ) ) {
+			return self::$prototypes[ $name ];
+		}
+		$class = self::classOf( $name );
+		// The prototype of all objects has to exist before the functions that it contains.
+		$parent = match ( true ) {
+			'Object' === $name => null,
+			isset( ErrorProto::TYPES[ $name ] ) && 'Error' !== $name => self::prototype( 'Error' ),
+			defined( "$class::PARENT" ) => self::prototype( $class::PARENT ),
+			default => self::$object ??= self::prototype( 'Object' ),
+		};
+		$is_error = ErrorProto::class === $class;
+		$proto    = new Native(
+			$class,
+			$is_error && 'Error' !== $name ? array() : $class::METHODS,
+			$is_error ? array(
+				'name'    => $name,
+				'message' => '',
+			) : array(),
+			$parent,
+			$name,
+			$class::GETTERS,
+			$class::SYMBOLS,
+			$class::TAG,
+			$class::IS_WEB && defined( "$class::CONSTANTS" ) ? $class::CONSTANTS : array(),
+			setters: $class::SETTERS,
+			is_web: $class::IS_WEB
 		);
-		return self::$object;
-	}
 
-	public static function function(): Obj {
-		return self::$function = self::native( Primitives::class, Primitives::FUNCTION_METHODS, constructor: 'Function' );
-	}
-
-	/** Makes the method also the default iterator. */
-	private static function iterable( Obj $proto, string $method ): Obj {
-		$proto->define( Sym::wellKnown( 'iterator' )->key, $proto->get( $method ), Obj::NOT_ENUMERABLE );
-		return $proto;
-	}
-
-	public static function array(): Obj {
-		return self::$array = self::iterable( self::native( ArrayProto::class, ArrayProto::METHODS, constructor: 'Array' ), 'values' );
-	}
-
-	public static function string(): Obj {
-		$proto = self::native( StringProto::class, StringProto::METHODS, constructor: 'String' );
-		$proto->define( Sym::wellKnown( 'iterator' )->key, new Func( static fn ( mixed $self ): Gen => Gen::from( ( static fn () => yield from Rt::list( $self ) )() ) ), Obj::NOT_ENUMERABLE );
-		return self::$string = $proto;
-	}
-
-	public static function number(): Obj {
-		return self::native( Primitives::class, Primitives::NUMBER_METHODS, constructor: 'Number' );
-	}
-
-	public static function boolean(): Obj {
-		return self::native( Primitives::class, Primitives::PLAIN_METHODS, constructor: 'Boolean' );
-	}
-
-	public static function bigint(): Obj {
-		return self::native( Primitives::class, Primitives::PLAIN_METHODS, constructor: 'BigInt' );
-	}
-
-	private static function getter( Obj $proto, string $name, \Closure $get ): void {
-		$proto->define( $name, new Accessor( new Func( $get, $name ) ), Obj::NOT_ENUMERABLE );
-	}
-
-	public static function symbol(): Obj {
-		$proto = self::native( Primitives::class, Primitives::PLAIN_METHODS, constructor: 'Symbol' );
-		self::getter( $proto, 'description', static fn ( Sym $self ): ?string => $self->description );
-		return $proto;
-	}
-
-	public static function regexp(): Obj {
-		$proto = self::native( Primitives::class, Primitives::REGEXP_METHODS, constructor: 'RegExp' );
-		self::getter( $proto, 'source', static fn ( RegExp $self ): string => $self->source );
-		self::getter( $proto, 'flags', static fn ( RegExp $self ): string => $self->flags );
-		foreach (
-			array(
-				'global'     => 'g',
-				'ignoreCase' => 'i',
-				'multiline'  => 'm',
-				'sticky'     => 'y',
-				'unicode'    => 'u',
-				'dotAll'     => 's',
-			) as $name => $flag
-		) {
-			self::getter( $proto, $name, static fn ( RegExp $self ): bool => str_contains( $self->flags, $flag ) );
+		self::$prototypes[ $name ] = $proto;
+		$property                  = strtolower( $name );
+		if ( 'Iterator' !== $name && property_exists( self::class, $property ) ) {
+			self::$$property = $proto;
+		}
+		if ( method_exists( $class, 'setUp' ) ) {
+			$class::setUp( $proto, $name );
 		}
 		return $proto;
 	}
 
-	public static function promise(): Obj {
-		return self::native( PromiseProto::class, PromiseProto::METHODS, constructor: 'Promise' );
+	/** @return class-string<Builtin>|null */
+	private static function classOf( string $name ): ?string {
+		return self::CLASSES[ $name ] ?? Intl::CLASSES[ $name ] ?? match ( true ) {
+			isset( ErrorProto::TYPES[ $name ] ) => ErrorProto::class,
+			'TypedArray' === $name => TypedArrayProto::class,
+			default => Web::classOf( $name ),
+		};
 	}
 
-	private static function self( Obj $proto, string $symbol ): Obj {
-		$proto->define( Sym::wellKnown( $symbol )->key, new Func( static fn ( mixed $self ): mixed => $self ), Obj::NOT_ENUMERABLE );
-		return $proto;
+	/** Returns something that the language has, even if code replaced the global variable. */
+	public static function intrinsic( string $name ): mixed {
+		return self::$intrinsics[ $name ] ??= self::create( $name );
 	}
 
-	private static ?Obj $iterator_proto = null;
+	private static function create( string $name ): mixed {
+		$class = self::classOf( $name );
+		if ( $class ) {
+			return self::constructor( $name, $class );
+		}
+		if ( isset( self::NAMESPACES[ $name ] ) ) {
+			$class = self::NAMESPACES[ $name ];
+			return new Native( $class, $class::METHODS, proto: self::$object ??= self::prototype( 'Object' ), tag: $name, constants: defined( "$class::CONSTANTS" ) ? $class::CONSTANTS : array() );
+		}
+		return match ( $name ) {
+			'Intl' => Intl::create(),
+			'globalThis' => new GlobalObj(),
+			'import.meta' => Obj::bare(),
+			default => Web::create( $name ),
+		};
+	}
 
-	private static function iteratorProto(): Obj {
-		return self::$iterator_proto ??= self::self( self::native( Gen::class, Gen::ITERATOR_METHODS ), 'iterator' );
+	/** @param class-string<Builtin> $class_name */
+	private static function constructor( string $name, string $class_name ): Func {
+		$is_error = ErrorProto::class === $class_name;
+		$make     = match ( true ) {
+			$is_error => static fn ( Obj $target, mixed ...$arguments ): Err => ErrorProto::create( $name, $target, $arguments ),
+			defined( "$class_name::NAMED" ) => static fn ( Obj $target, mixed ...$arguments ): Obj => $class_name::make( $name, $target, ...$arguments ),
+			method_exists( $class_name, 'make' ) => $class_name::make( ... ),
+			default => static fn (): never => Rt::fail( 'TypeError', "$name is not a constructor" ),
+		};
+		$convert  = match ( true ) {
+			method_exists( $class_name, 'convert' ) => $class_name::convert( ... ),
+			// The older ones of `Intl` also work without `new`.
+			defined( "$class_name::IS_FUNCTION" ) => static fn ( mixed $self, mixed ...$arguments ): Obj => $class_name::adopt( $self, $class_name::make( self::$intrinsics[ $name ], ...$arguments ) ),
+			default => static fn (): never => Rt::fail( 'TypeError', "Constructor $name requires 'new'" ),
+		};
+		$length   = $is_error ? ErrorProto::TYPES[ $name ] : $class_name::LENGTH;
+		$function = Func::constructor( $convert, str_starts_with( $name, 'Intl.' ) ? substr( $name, 5 ) : $name, $length, $make );
+		if ( $is_error ) {
+			$function->call = static fn ( mixed $self, mixed ...$arguments ): Err => $make( $function, ...$arguments );
+		}
+
+		// Other code can need it while it is not complete.
+		self::$intrinsics[ $name ] = $function;
+		if ( 'Proxy' !== $name ) {
+			$function->props['prototype']      = self::prototype( $name );
+			$function->attributes['prototype'] = Obj::NOT_ENUMERABLE | Obj::NOT_CONFIGURABLE | Obj::NOT_WRITABLE;
+		}
+		if ( $is_error && 'Error' !== $name ) {
+			$function->proto = self::intrinsic( 'Error' );
+			return $function;
+		}
+		if ( defined( "$class_name::PARENT" ) ) {
+			$function->proto = self::intrinsic( $class_name::PARENT );
+		}
+		foreach ( $class_name::STATIC_METHODS as $method => $arguments ) {
+			$call = method_exists( $class_name, "static$method" ) ? "static$method" : $method;
+			$function->define( $method, new Func( $class_name::$call( ... ), $method, $arguments, is_arrow: true ), $class_name::IS_WEB ? 0 : Obj::NOT_ENUMERABLE );
+		}
+		if ( defined( "$class_name::SPECIES" ) ) {
+			$function->define( Sym::wellKnown( 'species' )->key, new Accessor( new Func( static fn ( mixed $self ): mixed => $self, 'get [Symbol.species]', is_arrow: true ) ), Obj::NOT_ENUMERABLE );
+		}
+		if ( defined( "$class_name::CONSTANTS" ) ) {
+			foreach ( $class_name::CONSTANTS as $constant => $value ) {
+				$function->define( $constant, $value, ( $class_name::IS_WEB ? 0 : Obj::NOT_ENUMERABLE ) | Obj::NOT_WRITABLE | Obj::NOT_CONFIGURABLE );
+			}
+		}
+		if ( method_exists( $class_name, 'setUpConstructor' ) ) {
+			$class_name::setUpConstructor( $function, $name );
+		}
+		return $function;
+	}
+
+	// Iterators and special functions.
+
+	/** Returns the prototype of a kind of native iterator, such as "Array Iterator". */
+	public static function iterator( string $tag ): Obj {
+		if ( isset( self::$iterators[ $tag ] ) ) {
+			return self::$iterators[ $tag ];
+		}
+		$is_wrapper = 'Wrap For Valid Iterator' === $tag;
+		$is_helper  = 'Iterator Helper' === $tag;
+		$proto      = new Obj( array(), self::prototype( 'Iterator' ) );
+		$next       = new Func( $is_wrapper ? static fn ( Obj $self ): mixed => Rt::call( $self->props["\0next"], $self->props["\0iterator"] ) : static fn ( mixed $self ): Obj => Gen::nextNative( $tag, $self ), 'next', is_arrow: true );
+
+		$next->is_native_next = ! $is_wrapper;
+		$proto->define( 'next', $next, str_starts_with( $tag, 'Headers' ) || str_starts_with( $tag, 'URL' ) || str_starts_with( $tag, 'FormData' ) ? 0 : Obj::NOT_ENUMERABLE );
+		if ( $is_wrapper || $is_helper ) {
+			$return = $is_helper ? static fn ( mixed $self ): Obj => Gen::returnNative( $tag, $self ) : static function ( Obj $self ): Obj {
+				$return = Rt::getMethod( $self->props["\0iterator"], 'return' );
+				return $return ? Rt::call( $return, $self->props["\0iterator"] ) : Gen::result( null, true );
+			};
+			$proto->define( 'return', new Func( $return, 'return', is_arrow: true ), Obj::NOT_ENUMERABLE );
+		}
+		if ( ! $is_wrapper ) {
+			$proto->define( Sym::wellKnown( 'toStringTag' )->key, $tag, Obj::NOT_ENUMERABLE | Obj::NOT_WRITABLE );
+		}
+		return self::$iterators[ $tag ] = $proto;
+	}
+
+	/** Returns the function that iterators have for `Symbol.iterator`. */
+	public static function iteratorIdentity(): Obj {
+		return self::$iterators['%identity'] ??= self::prototype( 'Iterator' )->get( Sym::wellKnown( 'iterator' )->key );
 	}
 
 	public static function generator(): Obj {
-		$proto        = self::native( Gen::class, Gen::METHODS );
-		$proto->proto = self::iteratorProto();
-		return $proto;
-	}
-
-	public static function asyncGenerator(): Obj {
-		return self::self( self::native( AsyncGen::class, AsyncGen::METHODS ), 'asyncIterator' );
-	}
-
-	public static function map(): Obj {
-		$proto = self::iterable( self::native( MapProto::class, MapProto::METHODS, constructor: 'Map' ), 'entries' );
-		self::getter( $proto, 'size', static fn ( MapObj $self ): int => count( $self->entries ) );
-		return $proto;
-	}
-
-	public static function formData(): Obj {
-		return self::iterable( self::native( FormDataProto::class, FormDataProto::METHODS, constructor: 'FormData' ), 'entries' );
-	}
-
-	public static function set(): Obj {
-		$proto = self::iterable( self::native( SetProto::class, SetProto::METHODS, constructor: 'Set' ), 'values' );
-		self::getter( $proto, 'size', static fn ( SetObj $self ): int => count( $self->entries ) );
-		return $proto;
-	}
-
-	public static function date(): Obj {
-		return self::native( DateProto::class, DateProto::methods(), constructor: 'Date' );
-	}
-
-	public static function errorPrototype( string $type ): Obj {
-		if ( ! isset( self::$errors[ $type ] ) ) {
-			$proto = self::native(
-				Primitives::class,
-				'Error' === $type ? array( 'toString' => 0 ) : array(),
-				array(
-					'name'    => $type,
-					'message' => '',
-				)
-			);
-			if ( 'Error' !== $type ) {
-				$proto->proto = self::errorPrototype( 'Error' );
-			}
-			self::$errors[ $type ] = $proto;
-			// Sets `constructor`.
-			self::global( $type );
-		}
-		return self::$errors[ $type ];
+		self::functionPrototype( 'GeneratorFunction' );
+		return self::$generator;
 	}
 
 	/**
-	 * Creates a constructor.
+	 * Returns the prototype of generator functions or async functions.
 	 *
-	 * @param array<string, int> $static_methods
+	 * @param 'AsyncFunction'|'GeneratorFunction'|'AsyncGeneratorFunction' $kind
 	 */
-	private static function constructor( string $name, int $length, ?Obj $proto, ?\Closure $construct, ?\Closure $call = null, string $class_name = '', array $static_methods = array() ): Func {
-		$function = new Func(
-			$call ?? static fn (): never => Rt::fail( 'TypeError', "Class constructor $name cannot be invoked without 'new'" ),
-			$name,
-			$length,
-			$construct
-		);
-		if ( $proto ) {
-			$function->props['prototype']      = $proto;
-			$function->attributes['prototype'] = Obj::NOT_ENUMERABLE | Obj::NOT_CONFIGURABLE | Obj::NOT_WRITABLE;
-			$proto->define( 'constructor', $function, Obj::NOT_ENUMERABLE );
+	public static function functionPrototype( string $kind ): Obj {
+		if ( isset( self::$prototypes[ $kind ] ) ) {
+			return self::$prototypes[ $kind ];
 		}
-		foreach ( $static_methods as $method => $arguments ) {
-			$function->define( $method, new Func( $class_name::$method( ... ), $method, $arguments ), Obj::NOT_ENUMERABLE );
+		$tag         = Sym::wellKnown( 'toStringTag' )->key;
+		$fixed       = Obj::NOT_ENUMERABLE | Obj::NOT_WRITABLE;
+		$proto       = new Obj( array(), self::$function ??= self::prototype( 'Function' ) );
+		$fail        = FunctionProto::make( ... );
+		$constructor = Func::constructor( FunctionProto::convert( ... ), $kind, 1, $fail );
+
+		self::$prototypes[ $kind ] = $proto;
+		$constructor->proto        = self::intrinsic( 'Function' );
+		$constructor->define( 'prototype', $proto, $fixed | Obj::NOT_CONFIGURABLE );
+		$proto->define( 'constructor', $constructor, $fixed );
+		$proto->define( $tag, $kind, $fixed );
+		if ( 'AsyncFunction' === $kind ) {
+			return $proto;
 		}
-		return $function;
+		$is_async  = 'AsyncGeneratorFunction' === $kind;
+		$class     = $is_async ? AsyncGen::class : Gen::class;
+		$generator = new Native( $class, $class::METHODS, proto: $is_async ? AsyncGen::iteratorPrototype() : self::prototype( 'Iterator' ), tag: $is_async ? 'AsyncGenerator' : 'Generator' );
+		if ( ! $is_async ) {
+			$generator->get( 'next' )->is_native_next = true;
+			self::$generator                          = $generator;
+		}
+		$generator->define( 'constructor', $proto, $fixed );
+		$proto->define( 'prototype', $generator, $fixed );
+		return $proto;
 	}
 
-	private static function error( string $type ): Func {
-		$construct = static function ( Obj $target, mixed ...$arguments ) use ( $type ): Err {
-			$error = new Err( array(), Rt::targetPrototype( $target ) );
-			if ( 'AggregateError' === $type ) {
-				$error->define( 'errors', new Arr( Rt::list( array_shift( $arguments ) ) ), Obj::NOT_ENUMERABLE );
-			}
-			[ $message, $options ] = $arguments + array( null, null );
-			if ( null !== $message ) {
-				$error->define( 'message', Rt::str( $message ), Obj::NOT_ENUMERABLE );
-			}
-			if ( $options instanceof Obj && $options->has( 'cause' ) ) {
-				$error->define( 'cause', $options->get( 'cause' ), Obj::NOT_ENUMERABLE );
-			}
-			return $error;
-		};
-
-		$function = self::constructor( $type, 1, self::errorPrototype( $type ), $construct );
-		$function->call = static fn ( mixed $self, mixed ...$arguments ): Err => $construct( $function, ...$arguments );
-		if ( 'Error' === $type ) {
-			$function->define( 'captureStackTrace', new Func( static fn (): mixed => null ), Obj::NOT_ENUMERABLE );
-		} else {
-			$function->proto = self::global( 'Error' );
-		}
-		return $function;
-	}
-
-	/** Creates `Map`, `Set`, `WeakMap` or `WeakSet`. */
-	private static function collection( string $name, Obj $proto, \Closure $create, string $method ): Func {
-		return self::constructor(
-			$name,
-			0,
-			$proto,
-			static function ( Obj $target, mixed $values = null ) use ( $create, $method ): Obj {
-				$collection = $create( Rt::targetPrototype( $target ) );
-				if ( null !== $values && Nil::Null !== $values ) {
-					foreach ( Rt::iterate( $values ) as $value ) {
-						if ( 'set' === $method ) {
-							Rt::invoke( $collection, 'set', Rt::get( $value, 0 ), Rt::get( $value, 1 ) );
-						} else {
-							Rt::invoke( $collection, 'add', $value );
-						}
-					}
-				}
-				return $collection;
-			}
-		);
-	}
+	// Global variables.
 
 	public static function has( string $name ): bool {
-		return isset( self::$globals[ $name ] ) || ( isset( self::NAMES[ $name ] ) && null !== self::global( $name ) );
+		return array_key_exists( $name, self::$globals ) || ( ! isset( self::$deleted[ $name ] ) && self::isKnown( $name ) );
+	}
+
+	private static function isKnown( string $name ): bool {
+		return isset( self::CLASSES[ $name ] ) || isset( self::NAMESPACES[ $name ] ) || array_key_exists( $name, self::CONSTANTS ) || isset( ErrorProto::TYPES[ $name ] )
+			|| 'Intl' === $name || 'globalThis' === $name || Web::has( $name );
+	}
+
+	/** @return list<string> */
+	public static function names(): array {
+		return array_values(
+			array_filter(
+				array_unique( array( ...array_keys( self::CLASSES ), ...array_keys( self::NAMESPACES ), ...array_keys( self::CONSTANTS ), ...array_keys( ErrorProto::TYPES ), ...Web::names(), 'Intl', 'globalThis', ...array_keys( self::$globals ) ) ),
+				self::has( ... )
+			)
+		);
+	}
+
+	public static function global( string $name ): mixed {
+		if ( isset( self::$globals[ $name ] ) || array_key_exists( $name, self::$globals ) ) {
+			return self::$globals[ $name ];
+		}
+		return self::$globals[ $name ] = array_key_exists( $name, self::CONSTANTS ) ? self::CONSTANTS[ $name ] : self::intrinsic( $name );
 	}
 
 	/** Reads a global variable that code does not declare. */
 	public static function read( string $name ): mixed {
-		return self::has( $name ) ? self::global( $name ) : Rt::fail( 'ReferenceError', "$name is not defined" );
+		return self::$globals[ $name ] ?? ( self::has( $name ) ? self::global( $name ) : Rt::fail( 'ReferenceError', "$name is not defined" ) );
+	}
+
+	public static function isConstant( string $name ): bool {
+		return array_key_exists( $name, self::CONSTANTS );
 	}
 
 	public static function define( string $name, mixed $value ): void {
 		self::$globals[ $name ] = $value;
+	}
+
+	public static function delete( string $name ): void {
+		unset( self::$globals[ $name ] );
+		self::$deleted[ $name ] = true;
 	}
 
 	/** Assigns to a global variable, which has to exist, because modules run in strict mode. */
@@ -266,294 +348,9 @@ final class Realm {
 		if ( ! self::has( $name ) ) {
 			Rt::fail( 'ReferenceError', "$name is not defined" );
 		}
+		if ( self::isConstant( $name ) ) {
+			Rt::fail( 'TypeError', "Cannot assign to read only property '$name' of object" );
+		}
 		return self::$globals[ $name ] = $value;
-	}
-
-	public static function global( string $name ): mixed {
-		return self::$globals[ $name ] ??= self::create( $name );
-	}
-
-	private const NAMES = array(
-		'AggregateError'     => 1,
-		'Array'              => 1,
-		'BigInt'             => 1,
-		'Boolean'            => 1,
-		'Date'               => 1,
-		'Error'              => 1,
-		'EvalError'          => 1,
-		'FormData'           => 1,
-		'Function'           => 1,
-		'Infinity'           => 1,
-		'Intl'               => 1,
-		'Iterator'           => 1,
-		'JSON'               => 1,
-		'Map'                => 1,
-		'Math'               => 1,
-		'NaN'                => 1,
-		'Number'             => 1,
-		'Object'             => 1,
-		'Promise'            => 1,
-		'Proxy'              => 1,
-		'RangeError'         => 1,
-		'ReferenceError'     => 1,
-		'Reflect'            => 1,
-		'RegExp'             => 1,
-		'Set'                => 1,
-		'String'             => 1,
-		'Symbol'             => 1,
-		'SyntaxError'        => 1,
-		'TypeError'          => 1,
-		'URIError'           => 1,
-		'WeakMap'            => 1,
-		'WeakRef'            => 1,
-		'WeakSet'            => 1,
-		'atob'               => 1,
-		'btoa'               => 1,
-		'clearInterval'      => 1,
-		'clearTimeout'       => 1,
-		'console'            => 1,
-		'crypto'             => 1,
-		'decodeURI'          => 1,
-		'decodeURIComponent' => 1,
-		'encodeURI'          => 1,
-		'encodeURIComponent' => 1,
-		'fetch'              => 1,
-		'globalThis'         => 1,
-		'isFinite'           => 1,
-		'isNaN'              => 1,
-		'parseFloat'         => 1,
-		'parseInt'           => 1,
-		'performance'        => 1,
-		'queueMicrotask'     => 1,
-		'setInterval'        => 1,
-		'setTimeout'         => 1,
-		'structuredClone'    => 1,
-		'URL'                => 1,
-		'URLSearchParams'    => 1,
-	);
-
-	private static function create( string $name ): mixed {
-		if ( str_ends_with( $name, 'Error' ) ) {
-			return self::error( $name );
-		}
-		$number = static fn ( mixed ...$value ): int|float => $value ? ( ( $first = Rt::primitive( $value[0], 'number' ) ) instanceof BigInt ? Rt::norm( (float) $first->digits ) : Rt::num( $first ) ) : 0;
-
-		switch ( $name ) {
-			case 'Object':
-				$create = static fn ( mixed $_, mixed $value = null ): Obj => $value instanceof Obj ? $value : ( null === $value || Nil::Null === $value ? new Obj() : new Boxed( $value ) );
-				return self::constructor(
-					'Object',
-					1,
-					self::$object ??= self::object(),
-					static fn ( Obj $target, mixed $value = null ): Obj => $target instanceof Func && 'Object' === $target->name ? $create( null, $value ) : new Obj( array(), Rt::targetPrototype( $target ) ),
-					$create,
-					ObjectApi::class,
-					ObjectApi::STATIC_METHODS
-				);
-
-			case 'Function':
-				$fail = static fn (): never => Rt::fail( 'EvalError', 'Code generation from strings is not supported' );
-				return self::constructor( 'Function', 1, self::$function ??= self::function(), $fail, $fail );
-
-			case 'Array':
-				$create = static function ( mixed $target, mixed ...$items ): Arr {
-					$array = 1 === count( $items ) && ( is_int( $items[0] ) || is_float( $items[0] ) )
-						? new Arr( $items[0] >= 0 && Primitives::isInteger( null, $items[0] ) ? array_fill( 0, (int) $items[0], null ) : Rt::fail( 'RangeError', 'Invalid array length' ) )
-						: new Arr( $items );
-					if ( $target instanceof Obj ) {
-						$array->proto = Rt::targetPrototype( $target );
-					}
-					return $array;
-				};
-				return self::constructor( 'Array', 1, self::$array ??= self::array(), $create, static fn ( mixed $_, mixed ...$items ): Arr => $create( null, ...$items ), Primitives::class, Primitives::ARRAY_STATIC );
-
-			case 'String':
-				return self::constructor(
-					'String',
-					1,
-					self::$string ??= self::string(),
-					static fn ( Obj $target, mixed ...$value ): Boxed => new Boxed( $value ? Rt::str( $value[0] ) : '', Rt::targetPrototype( $target ) ),
-					static fn ( mixed $_, mixed ...$value ): string => $value ? Rt::display( $value[0] ) : '',
-					Primitives::class,
-					Primitives::STRING_STATIC
-				);
-
-			case 'Number':
-				$function = self::constructor(
-					'Number',
-					1,
-					self::$number ??= self::number(),
-					static fn ( Obj $target, mixed ...$value ): Boxed => new Boxed( $number( ...$value ), Rt::targetPrototype( $target ) ),
-					static fn ( mixed $_, mixed ...$value ): int|float => $number( ...$value ),
-					Primitives::class,
-					Primitives::NUMBER_STATIC
-				);
-				foreach (
-					array(
-						'MAX_SAFE_INTEGER'  => 9007199254740991,
-						'MIN_SAFE_INTEGER'  => -9007199254740991,
-						'MAX_VALUE'         => PHP_FLOAT_MAX,
-						'MIN_VALUE'         => 4.9E-324,
-						'EPSILON'           => PHP_FLOAT_EPSILON,
-						'POSITIVE_INFINITY' => INF,
-						'NEGATIVE_INFINITY' => -INF,
-						'NaN'               => NAN,
-					) as $constant => $value
-				) {
-					$function->define( $constant, $value, Obj::NOT_ENUMERABLE | Obj::NOT_WRITABLE );
-				}
-				return $function;
-
-			case 'Boolean':
-				return self::constructor( 'Boolean', 1, self::$boolean ??= self::boolean(), static fn ( Obj $target, mixed $value = null ): Boxed => new Boxed( Rt::truthy( $value ), Rt::targetPrototype( $target ) ), static fn ( mixed $_, mixed $value = null ): bool => Rt::truthy( $value ) );
-
-			case 'BigInt':
-				return self::constructor(
-					'BigInt',
-					1,
-					self::$bigint ??= self::bigint(),
-					null,
-					static function ( mixed $_, mixed $value = null ): BigInt {
-						if ( $value instanceof BigInt ) {
-							return $value;
-						}
-						if ( is_float( $value ) && ! Primitives::isInteger( null, $value ) ) {
-							Rt::fail( 'RangeError', 'The number ' . Rt::str( $value ) . ' cannot be converted to a BigInt because it is not an integer' );
-						}
-						$text = is_float( $value ) ? sprintf( '%.0F', $value ) : ( is_bool( $value ) ? (string) (int) $value : trim( Rt::str( $value ) ) );
-						return preg_match( '/^-?\d*$/D', $text ) ? new BigInt( $text ) : Rt::fail( 'SyntaxError', "Cannot convert $text to a BigInt" );
-					}
-				);
-
-			case 'Symbol':
-				$function = self::constructor( 'Symbol', 0, self::$symbol ??= self::symbol(), null, static fn ( mixed $_, mixed $description = null ): Sym => new Sym( null === $description ? null : Rt::str( $description ) ) );
-				foreach ( array( 'iterator', 'asyncIterator', 'hasInstance', 'toPrimitive', 'toStringTag', 'species', 'isConcatSpreadable', 'unscopables', 'match', 'matchAll', 'replace', 'search', 'split', 'dispose', 'asyncDispose' ) as $symbol ) {
-					$function->define( $symbol, Sym::wellKnown( $symbol ), Obj::NOT_ENUMERABLE | Obj::NOT_WRITABLE );
-				}
-				$function->define( 'for', new Func( static fn ( mixed $_, mixed $key = null ): Sym => Sym::for( Rt::str( $key ) ), 'for', 1 ), Obj::NOT_ENUMERABLE );
-				$function->define( 'keyFor', new Func( static fn ( mixed $_, Sym $symbol ): ?string => $symbol->registered ? $symbol->description : null, 'keyFor', 1 ), Obj::NOT_ENUMERABLE );
-				return $function;
-
-			case 'RegExp':
-				$create = static fn ( mixed $target, mixed $pattern = null, mixed $flags = null ): RegExp => $pattern instanceof RegExp
-					? new RegExp( $pattern->source, null === $flags ? $pattern->flags : Rt::str( $flags ) )
-					: new RegExp( null === $pattern ? '' : Rt::str( $pattern ), null === $flags ? '' : Rt::str( $flags ) );
-				return self::constructor( 'RegExp', 2, self::$regexp ??= self::regexp(), $create, $create );
-
-			case 'Promise':
-				return self::constructor(
-					'Promise',
-					1,
-					self::$promise ??= self::promise(),
-					static function ( Obj $target, mixed $executor = null ): Promise {
-						$promise              = new Promise( Rt::targetPrototype( $target ) );
-						[ $resolve, $reject ] = $promise->resolvers();
-						try {
-							Rt::call( $executor, null, $resolve, $reject );
-						} catch ( \Throwable $error ) {
-							$promise->reject( Rt::caught( $error ) );
-						}
-						return $promise;
-					},
-					null,
-					PromiseProto::class,
-					PromiseProto::STATIC_METHODS
-				);
-
-			case 'FormData':
-				return self::collection( 'FormData', self::$form_data ??= self::formData(), static fn ( Obj $proto ): FormData => new FormData( array(), $proto ), 'append' );
-
-			case 'Map':
-				$map = self::collection( 'Map', self::$map ??= self::map(), static fn ( Obj $proto ): MapObj => new MapObj( $proto ), 'set' );
-				$map->define( 'groupBy', new Func( MapProto::groupBy( ... ), 'groupBy', 2 ), Obj::NOT_ENUMERABLE );
-				return $map;
-
-			case 'Set':
-				return self::collection( 'Set', self::$set ??= self::set(), static fn ( Obj $proto ): SetObj => new SetObj( $proto ), 'add' );
-
-			case 'WeakMap':
-				return self::collection( 'WeakMap', self::native( WeakMapProto::class, WeakMapProto::METHODS ), static fn ( Obj $proto ): WeakMapObj => new WeakMapObj( $proto ), 'set' );
-
-			case 'WeakSet':
-				return self::collection( 'WeakSet', self::native( WeakMapProto::class, WeakMapProto::SET_METHODS ), static fn ( Obj $proto ): WeakMapObj => new WeakMapObj( $proto ), 'add' );
-
-			case 'WeakRef':
-				return new Func(
-					static fn (): mixed => null,
-					'WeakRef',
-					1,
-					static fn ( Obj $target, mixed $value = null ): Obj => new Obj( array( 'deref' => new Func( static fn (): mixed => $value ) ) )
-				);
-
-			case 'Date':
-				return self::constructor(
-					'Date',
-					7,
-					self::$date ??= self::date(),
-					DateProto::construct( ... ),
-					static fn (): string => DateProto::toString( new DateObj( DateObj::now() ) ),
-					DateProto::class,
-					DateProto::STATIC_METHODS
-				);
-
-			case 'Proxy':
-				return self::constructor(
-					'Proxy',
-					2,
-					null,
-					static fn ( Obj $target, mixed $object = null, mixed $handler = null ): Proxy => $object instanceof Obj && $handler instanceof Obj
-						? new Proxy( $object, $handler )
-						: Rt::fail( 'TypeError', 'Cannot create proxy with a non-object as target or handler' )
-				);
-
-			case 'Iterator':
-				$function = self::constructor( 'Iterator', 0, self::iteratorProto(), static fn ( Obj $target ): Obj => new Obj( array(), Rt::targetPrototype( $target ) ) );
-				$function->define( 'from', new Func( static fn ( mixed $_, mixed $value = null ): Gen => Gen::from( Gen::delegate( $value ) ) ), Obj::NOT_ENUMERABLE );
-				return $function;
-
-			case 'Reflect':
-				return self::native( ObjectApi::class, ObjectApi::REFLECT_METHODS );
-
-			case 'JSON':
-				return self::native( Json::class, Json::METHODS );
-
-			case 'Math':
-				return self::native(
-					MathApi::class,
-					MathApi::METHODS,
-					array(
-						'E'       => M_E,
-						'LN10'    => M_LN10,
-						'LN2'     => M_LN2,
-						'LOG10E'  => M_LOG10E,
-						'LOG2E'   => M_LOG2E,
-						'PI'      => M_PI,
-						'SQRT1_2' => M_SQRT1_2,
-						'SQRT2'   => M_SQRT2,
-					)
-				);
-
-			case 'Intl':
-				return Intl::create();
-
-			case 'import.meta':
-				return new Obj();
-
-			case 'NaN':
-				return NAN;
-
-			case 'Infinity':
-				return INF;
-
-			case 'globalThis':
-				return new GlobalObj();
-
-			case 'URL':
-			case 'URLSearchParams':
-				return Web::$name();
-
-			default:
-				return isset( self::NAMES[ $name ] ) ? Web::create( $name ) : null;
-		}
 	}
 }

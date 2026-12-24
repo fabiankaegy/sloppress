@@ -17,6 +17,12 @@ form.append( 'n', 'v' );
 form.append( 'n', '$w' );
 form.append( 'f', new File( [ 'hello' ], 'h.txt', { type: 'text/plain' } ) );
 
+async function* iterate() {
+	yield 1;
+	yield { b: 'c' };
+	return [ 'end' ];
+}
+
 const cases = {
 	simple: [ 1, 'a', null, undefined, true, '$x' ],
 	numbers: [ NaN, Infinity, -Infinity, -0, 1.5, 123n ],
@@ -34,6 +40,12 @@ const cases = {
 	promise: [ Promise.resolve( { later: [ 1 ] } ), object ],
 	refs: [ act, bound, { act } ],
 	sharedPromise: [ promise, promise ],
+	binary: [ Uint8Array.of( 1, 255 ), new Uint8Array( [ 1, 2, 3 ] ).subarray( 1 ), new ArrayBuffer( 2 ), new DataView( Uint8Array.of( 7 ).buffer ), Float64Array.of( 0.1, NaN ), BigInt64Array.of( -5n ), { a: [ Uint8ClampedArray.of( 9 ), Int8Array.of( -1 ), Int16Array.of( -2 ), Uint16Array.of( 3 ), Int32Array.of( -4 ), Uint32Array.of( 5 ), Float32Array.of( 0.5 ), BigUint64Array.of( 6n ) ] }, new Uint8Array() ],
+	// Reading these empties them, so there are two.
+	streams: () => [ ReadableStream.from( [ 1, { a: object } ] ), new Response( 'bytes' ).body, iterate(), { [ Symbol.asyncIterator ]: iterate }, object ],
+	blob: [ new Blob( [ 'x' ], { type: 'a/b' } ) ],
+	// The promise refers to what comes after it.
+	later: [ Promise.resolve( { b: [ object.q ] } ), { a: object }, object ],
 	empty: [],
 	deep: [ [ [ [ [ [ 1 ] ] ] ] ] ],
 };
@@ -58,6 +70,20 @@ async function show( value ) {
 			return `Promise ${ await show( await value ) }`;
 		case value instanceof Date:
 			return `Date ${ value.getTime() }`;
+		case value instanceof ArrayBuffer:
+			return `ArrayBuffer ${ await show( new Uint8Array( value ) ) }`;
+		case value instanceof DataView:
+			return `DataView ${ await show( new Uint8Array( value.buffer, value.byteOffset, value.byteLength ) ) }`;
+		case Symbol.asyncIterator in value: {
+			const iterator = value[ Symbol.asyncIterator ]();
+			const results = [];
+			do {
+				results.push( await iterator.next() );
+			} while ( ! results.at( -1 ).done );
+			return `${ value instanceof ReadableStream ? 'Stream' : 'Iterable' } [${ await all( results.map( ( result ) => result.value ) ) }]`;
+		}
+		case value instanceof Blob && ! ( value instanceof File ):
+			return `File blob ${ value.type } ${ await value.text() }`; // Forms give it a name.
 		case value instanceof File:
 			return `File ${ value.name } ${ value.type } ${ await value.text() }`;
 		case Array.isArray( value ):
@@ -71,11 +97,12 @@ async function show( value ) {
 
 const result = {};
 for ( const [ name, args ] of Object.entries( cases ) ) {
-	const body = await encodeReply( args );
+	const isOnce = typeof args === 'function';
+	const body = await encodeReply( isOnce ? args() : args );
 	const fields = [];
 	for ( const [ key, value ] of typeof body === 'string' ? [ [ '0', body ] ] : body ) {
-		fields.push( [ key, typeof value === 'string' ? value : { content: await value.text(), type: value.type, name: value.name } ] );
+		fields.push( [ key, typeof value === 'string' ? value : { content: Buffer.from( await value.arrayBuffer() ).toString( 'base64' ), type: value.type, name: value.name } ] );
 	}
-	result[ name ] = { fields, expected: await show( args ) };
+	result[ name ] = { fields, isOnce, expected: await show( isOnce ? args() : args ) };
 }
 console.log( JSON.stringify( result ) );

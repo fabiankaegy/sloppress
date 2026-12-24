@@ -5,33 +5,32 @@ declare( strict_types = 1 );
 namespace WordPress\React\Api;
 
 use WordPress\React\Flight\{ClientReference, Hooks, ServerReference};
-use WordPress\React\{Blocks, Page};
+use WordPress\React\{Blocks, Element, Page};
 use WordPress\React\JS\{Arr, Func, Interop, Obj, Rt};
+
+use function is_string;
 
 /** The exports of `@wordpress/react-server`. The build adds `client()`, `reference()` and `server()`, for `"use client"` and `"use server"`. */
 final class ReactServer {
 	public const METHODS = array(
-		'Blocks'     => 1,
-		'attributes' => 1,
-		'client'     => 2,
-		'formatDate' => 2,
-		'forPosts'   => 2,
-		'getPages'   => 2,
-		'getPosts'   => 1,
-		'icon'       => 1,
-		'reference'  => 1,
-		'refresh'    => 0,
-		'server'     => 3,
+		'Blocks'        => 1,
+		'attributes'    => 1,
+		'client'        => 2,
+		'formatDate'    => 2,
+		'forPosts'      => 2,
+		'getPages'      => 2,
+		'getPosts'      => 1,
+		'icon'          => 1,
+		'reference'     => 1,
+		'refresh'       => 0,
+		'server'        => 3,
+		'useNavigation' => 0,
 	);
 
 	private const PER_PAGE = 5;
 
-	public static function constants(): array {
-		return array();
-	}
-
 	/** A component that renders the content of a `post`, or other `content`. The components of its blocks become a part of the tree. */
-	public static function Blocks( mixed $self, mixed $props = null ): Arr { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName -- This is the name in JavaScript.
+	public static function Blocks( mixed $self, mixed $props = null ): Element { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName -- This is the name in JavaScript.
 		$content = Rt::get( $props, 'content' );
 		return Blocks::content( null === $content ? null : Rt::str( $content ), (int) Rt::get( $props, 'post' ) );
 	}
@@ -207,6 +206,19 @@ final class ReactServer {
 	/** Renders the app again after the current server function, so that the browser shows what it changed. */
 	public static function refresh(): void {
 		Page::refresh();
+	}
+
+	/** Client components can only navigate in the browser. */
+	public static function useNavigation(): Obj { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName -- This is the name in JavaScript.
+		$browser_only = static fn (): never => Rt::fail( 'Error', 'Pages can only change in the browser, for example in an event handler or an effect.' );
+		return Interop::toJs(
+			array(
+				'url'       => Page::url(),
+				'isPending' => false,
+				'navigate'  => $browser_only,
+				'prefetch'  => $browser_only,
+			)
+		);
 	}
 
 	/** Lets the browser call an export of a module with server functions. */

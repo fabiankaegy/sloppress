@@ -38,7 +38,10 @@ add_action(
 			array(
 				'title'           => 'Poll',
 				'category'        => 'widgets',
-				'supports'        => array( 'autoRegister' => true ),
+				'supports'        => array(
+					'autoRegister'  => true,
+					'interactivity' => array( 'clientNavigation' => true ),
+				),
 				'style_handles'   => array( 'react-react-demo-poll' ),
 				'attributes'      => array(
 					'question' => array( 'type' => 'string' ),
@@ -52,6 +55,19 @@ add_action(
 		);
 	}
 );
+
+// Plugins can change the HTML of a block, no matter whether PHP or React renders it.
+add_filter(
+	'render_block_react-demo/archive',
+	static fn ( $html ) => preg_replace_callback(
+		'~(<time datetime="([^"]+)">[^<]*)(</time>)~i',
+		static fn ( $time ) => strtotime( $time[2] . ' UTC' ) > time() - WEEK_IN_SECONDS ? "$time[1] <mark>" . esc_html__( 'New' ) . "</mark>$time[3]" : $time[0],
+		$html
+	)
+);
+
+// What the block with posts reads from the address.
+add_filter( 'query_vars', static fn ( $names ) => array( ...$names, 'posts-search', 'posts-page' ) );
 
 // The page is at `/?journal`, and `/?journal=<id>` has one entry.
 add_action(

@@ -1,5 +1,10 @@
 import { h, type ComponentChild, type JSX, type VNode } from 'preact';
-import { getReactIsland, isReactIsland } from './react-islands';
+import {
+	getReactIsland,
+	isReactIsland,
+	reactIslandToVdom,
+	reactOwnsRegions,
+} from './react-islands';
 import { warn, isReservedKey, jsonReviver } from './utils';
 import { type DirectiveEntry } from './hooks';
 import { unsupportedHtmlElements } from './html';
@@ -349,7 +354,7 @@ function convertToVdom( root: Node ): ComponentChild {
 
 		if ( ! templateContentDepth && isReactIsland( node ) ) {
 			treeWalker.currentNode = getReactIsland( node ).pop()!;
-			return '';
+			return reactIslandToVdom( node, currentNamespace() );
 		}
 
 		// COMMENT_NODE (8) || PROCESSING_INSTRUCTION_NODE (7)
@@ -401,7 +406,10 @@ function convertToVdom( root: Node ): ComponentChild {
 							`Found reserved namespace "${ namespace }" in directive: ${ attributeName }.`
 						);
 					}
-				} else {
+				} else if (
+					! reactOwnsRegions() ||
+					attributeName !== 'data-wp-router-region'
+				) {
 					directives.push( [ attributeName, namespace, value ] );
 				}
 				// Directive attributes are never boolean properties, so skip

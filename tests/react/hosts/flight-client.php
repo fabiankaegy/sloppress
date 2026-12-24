@@ -9,7 +9,7 @@ use WordPress\React\Server\Request;
 
 require __DIR__ . '/host.php';
 
-Modules::register_client( '/clients.js', $argv[1], 'https://example.test/clients.js' );
+Modules::register_client( '/clients.js', $argv[1], array( 'https://example.test/clients.js' ) );
 
 function error_digest( Throwable $error ): ?string {
 	$value = Rt::caught( $error );
@@ -32,7 +32,7 @@ foreach ( file( $argv[2], FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES ) as $li
 		)
 	);
 	// Rows do not arrive at once.
-	foreach ( str_split( $case['rows'], 700 ) as $part ) {
+	foreach ( str_split( mb_convert_encoding( $case['rows'], 'ISO-8859-1', 'UTF-8' ), 700 ) as $part ) {
 		$response->write( $part );
 	}
 	$response->close();

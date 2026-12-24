@@ -1,0 +1,11 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "react-demo/archive",
+	"title": "React archive",
+	"category": "widgets",
+	"attributes": { "perPage": { "type": "number", "default": 3 } },
+	"supports": { "align": [ "wide", "full" ], "autoRegister": true },
+	"component": "file:./view.jsx",
+	"style": "react-react-demo-blocks"
+}

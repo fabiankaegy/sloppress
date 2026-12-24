@@ -6,42 +6,42 @@ namespace WordPress\React\JS;
 
 /** The object that a generator function returns, and the iterators of native objects. */
 final class Gen extends Obj {
-	public const METHODS       = array(
+	public const METHODS = array(
 		'next'   => 1,
 		'return' => 1,
 		'throw'  => 1,
 	);
-	public const ITERATOR_METHODS = array(
-		'drop'    => 1,
-		'every'   => 1,
-		'filter'  => 1,
-		'find'    => 1,
-		'flatMap' => 1,
-		'forEach' => 1,
-		'map'     => 1,
-		'reduce'  => 1,
-		'some'    => 1,
-		'take'    => 1,
-		'toArray' => 0,
-	);
 
 	private bool $started = false;
-	private bool $done    = false;
+	private bool $running = false;
 
-	private function __construct( private readonly \Generator $generator ) {
-		$this->props = array();
-		$this->proto = Realm::$generator ??= Realm::generator();
+	/** Becomes `null` when it is done, so that PHP can free what it uses. */
+	private ?\Generator $generator;
+
+	/**
+	 * @param string   $tag    The kind of iterator, or an empty string for a generator from JavaScript code.
+	 * @param Obj|null $source The iterator that a helper such as `iterator.map()` uses.
+	 */
+	private function __construct( \Generator $generator, private readonly string $tag, Obj $proto, private readonly ?Obj $source = null ) {
+		$this->props     = array();
+		$this->proto     = $proto;
+		$this->generator = $generator;
 	}
 
 	public function className(): string {
-		return 'Generator';
+		return '' === $this->tag ? 'Generator' : $this->tag;
 	}
 
-	public static function from( \Generator $generator ): self {
-		return new self( $generator );
+	public static function from( \Generator $generator, ?Obj $proto = null ): self {
+		return new self( $generator, '', $proto ?? Realm::$generator ??= Realm::generator() );
 	}
 
-	private static function result( mixed $value, bool $done ): Obj {
+	/** Creates an iterator that native code has, such as an "Array Iterator". */
+	public static function native( string $tag, \Closure $generator, ?Obj $source = null ): self {
+		return new self( $generator(), $tag, Realm::iterator( $tag ), $source );
+	}
+
+	public static function result( mixed $value, bool $done ): Obj {
 		return new Obj(
 			array(
 				'value' => $value,
@@ -52,189 +52,149 @@ final class Gen extends Obj {
 
 	/** Runs the generator to its next value. */
 	private function step( \Closure $run ): Obj {
+		if ( $this->running ) {
+			Rt::fail( 'TypeError', 'Generator is already running' );
+		}
+		$this->running = true;
+		$generator     = $this->generator;
 		try {
-			$run();
-			$valid = $this->generator->valid();
+			$run( $generator );
+			if ( $generator->valid() ) {
+				return self::result( $generator->current(), false );
+			}
+			$this->generator = null;
+			return self::result( $generator->getReturn(), true );
 		} catch ( GeneratorReturn $return ) {
-			$this->done = true;
+			$this->generator = null;
 			return self::result( $return->value, true );
 		} catch ( \Throwable $error ) {
-			$this->done = true;
+			$this->generator = null;
 			throw $error;
+		} finally {
+			$this->running = false;
 		}
-		if ( $valid ) {
-			return self::result( $this->generator->current(), false );
-		}
-		$this->done = true;
-		return self::result( $this->generator->getReturn(), true );
 	}
 
-	public static function next( Gen $self, mixed $value = null ): Obj {
-		if ( $self->done ) {
+	/** Checks what a method was called on. Every kind of iterator has its own `next()`. */
+	private static function self( mixed $self, string $tag = '' ): self {
+		return $self instanceof self && $self->tag === $tag ? $self : Rt::fail( 'TypeError', 'Iterator method called on incompatible receiver ' . Rt::describe( $self ) );
+	}
+
+	public static function next( mixed $self, mixed $value = null ): Obj {
+		return self::advance( self::self( $self ), $value );
+	}
+
+	public static function advance( self $self, mixed $value = null ): Obj {
+		if ( ! $self->generator ) {
 			return self::result( null, true );
 		}
 		if ( ! $self->started ) {
 			$self->started = true;
-			return $self->step( static fn () => $self->generator->rewind() );
+			return $self->step( static fn ( \Generator $generator ) => $generator->rewind() );
 		}
-		return $self->step( static fn () => $self->generator->send( $value ) );
+		return $self->step( static fn ( \Generator $generator ) => $generator->send( $value ) );
 	}
 
-	public static function return( Gen $self, mixed $value = null ): Obj {
-		if ( $self->done || ! $self->started ) {
-			$self->done = true;
-			return self::result( $value, true );
-		}
-		return $self->step( static fn () => $self->generator->throw( new GeneratorReturn( $value ) ) );
+	public static function return( mixed $self, mixed $value = null ): Obj {
+		$self = self::self( $self );
+		return self::end( $self, new GeneratorReturn( $value ) );
 	}
 
-	public static function throw( Gen $self, mixed $error = null ): Obj {
-		if ( $self->done || ! $self->started ) {
-			$self->done = true;
-			throw Rt::throwable( $error );
+	public static function throw( mixed $self, mixed $error = null ): Obj {
+		$self = self::self( $self );
+		return self::end( $self, Rt::throwable( $error ) );
+	}
+
+	/** Continues the generator with an exception. */
+	private static function end( self $self, \Throwable $reason ): Obj {
+		if ( $self->running ) {
+			Rt::fail( 'TypeError', 'Generator is already running' );
 		}
-		return $self->step( static fn () => $self->generator->throw( Rt::throwable( $error ) ) );
+		if ( ! $self->generator || ! $self->started ) {
+			$self->generator = null;
+			return $reason instanceof GeneratorReturn ? self::result( $reason->value, true ) : throw $reason;
+		}
+		return $self->step( static fn ( \Generator $generator ) => $generator->throw( $reason ) );
+	}
+
+	/** The `next()` of native iterators. */
+	public static function nextNative( string $tag, mixed $self ): Obj {
+		return self::advance( self::self( $self, $tag ) );
+	}
+
+	/** The `return()` of iterator helpers. */
+	public static function returnNative( string $tag, mixed $self ): Obj {
+		$self = self::self( $self, $tag );
+		if ( $self->generator && ! $self->started && ! $self->running ) {
+			$self->generator = null;
+			if ( $self->source ) {
+				Rt::close( $self->source );
+			}
+			return self::result( null, true );
+		}
+		self::end( $self, new GeneratorReturn( null ) );
+		return self::result( null, true );
+	}
+
+	/** Whether code did not change how iterating over it works. */
+	public function isOrdinary(): bool {
+		$next = $this->get( 'next' );
+		return $next instanceof Func && $next->is_native_next && $this->get( Realm::$iterator ??= Sym::wellKnown( 'iterator' )->key ) === Realm::iteratorIdentity();
 	}
 
 	/** Returns the PHP generator, for `foreach` and `yield from`. */
 	public function iterate(): \Generator {
-		if ( $this->started || $this->done ) {
-			return $this->rest();
+		if ( $this->started || $this->running || ! $this->generator ) {
+			return Rt::iterateObject( $this );
 		}
-		$this->started = true;
-		$this->done    = true;
-		return $this->generator;
-	}
-
-	private function rest(): \Generator {
-		while ( ! $this->done ) {
-			$result = self::next( $this );
-			if ( $result->props['done'] ) {
-				return $result->props['value'];
-			}
-			yield $result->props['value'];
-		}
+		// It ends when the loop drops it, which runs its `finally` blocks.
+		$generator       = $this->generator;
+		$this->generator = null;
+		return $generator;
 	}
 
 	/** Returns a generator for `yield*`. */
-	public static function delegate( mixed $value ): iterable {
-		return $value instanceof self ? $value->iterate() : ( static function () use ( $value ) {
-			foreach ( Rt::iterate( $value ) as $item ) {
-				yield $item;
-			}
-		} )();
-	}
-
-	// The methods that all iterators have.
-
-	public static function toArray( mixed $self ): Arr {
-		return new Arr( Rt::list( $self ) );
-	}
-
-	public static function map( mixed $self, mixed $callback = null ): self {
-		return new self(
-			( static function () use ( $self, $callback ) {
-				$index = 0;
-				foreach ( Rt::iterate( $self ) as $value ) {
-					yield Rt::call( $callback, null, $value, $index++ );
-				}
-			} )()
-		);
-	}
-
-	public static function filter( mixed $self, mixed $callback = null ): self {
-		return new self(
-			( static function () use ( $self, $callback ) {
-				$index = 0;
-				foreach ( Rt::iterate( $self ) as $value ) {
-					if ( Rt::truthy( Rt::call( $callback, null, $value, $index++ ) ) ) {
-						yield $value;
-					}
-				}
-			} )()
-		);
-	}
-
-	public static function flatMap( mixed $self, mixed $callback = null ): self {
-		return new self(
-			( static function () use ( $self, $callback ) {
-				$index = 0;
-				foreach ( Rt::iterate( $self ) as $value ) {
-					foreach ( Rt::iterate( Rt::call( $callback, null, $value, $index++ ) ) as $item ) {
-						yield $item;
-					}
-				}
-			} )()
-		);
-	}
-
-	public static function take( mixed $self, mixed $limit = null ): self {
-		return new self(
-			( static function () use ( $self, $limit ) {
-				$left = Rt::int( $limit );
-				if ( $left > 0 ) {
-					foreach ( Rt::iterate( $self ) as $value ) {
-						yield $value;
-						if ( 0 === --$left ) {
-							return;
-						}
-					}
-				}
-			} )()
-		);
-	}
-
-	public static function drop( mixed $self, mixed $limit = null ): self {
-		return new self(
-			( static function () use ( $self, $limit ) {
-				$left = Rt::int( $limit );
-				foreach ( Rt::iterate( $self ) as $value ) {
-					if ( $left-- <= 0 ) {
-						yield $value;
-					}
-				}
-			} )()
-		);
-	}
-
-	public static function forEach( mixed $self, mixed $callback = null ): void {
-		$index = 0;
-		foreach ( Rt::iterate( $self ) as $value ) {
-			Rt::call( $callback, null, $value, $index++ );
+	public static function delegate( mixed $value ): \Generator {
+		if ( $value instanceof self && $value->isOrdinary() && ! $value->started && $value->generator ) {
+			return $value->iterate();
 		}
+		$iterator = Rt::iterator( $value );
+		return self::forward( $iterator, $iterator->get( 'next' ) );
 	}
 
-	public static function reduce( mixed $self, mixed $callback = null, mixed ...$initial ): mixed {
-		return ArrayProto::reduce( self::toArray( $self ), $callback, ...$initial );
-	}
+	/** Passes everything on to another iterator. Async generators wait for what it returns. */
+	public static function forward( Obj $iterator, mixed $next, ?\Closure $wait = null ): \Generator {
+		$method   = $next;
+		$argument = null;
+		$is_end   = false;
+		while ( true ) {
+			$result = Rt::call( $method, $iterator, $argument );
+			$result = $wait ? $wait( $result ) : $result;
+			if ( ! $result instanceof Obj ) {
+				Rt::fail( 'TypeError', 'Iterator result ' . Rt::display( $result ) . ' is not an object' );
+			}
+			if ( Rt::truthy( $result->get( 'done' ) ) ) {
+				$value = $result->get( 'value' );
+				return $is_end ? throw new GeneratorReturn( $value ) : $value;
+			}
+			$method = $next;
+			$is_end = false;
+			try {
+				$argument = yield $result->get( 'value' );
+			} catch ( GeneratorReturn $return ) {
+				$method = Rt::getMethod( $iterator, 'return' ) ?? throw $return;
+				$is_end = true;
 
-	public static function some( mixed $self, mixed $callback = null ): bool {
-		$index = 0;
-		foreach ( Rt::iterate( $self ) as $value ) {
-			if ( Rt::truthy( Rt::call( $callback, null, $value, $index++ ) ) ) {
-				return true;
+				$argument = $return->value;
+			} catch ( \Throwable $error ) {
+				$method = Rt::getMethod( $iterator, 'throw' );
+				if ( ! $method ) {
+					$return = $wait ? Rt::getMethod( $iterator, 'return' ) : null;
+					$return ? $wait( Rt::call( $return, $iterator ) ) : Rt::close( $iterator );
+					Rt::fail( 'TypeError', 'The iterator does not provide a throw method' );
+				}
+				$argument = Rt::caught( $error );
 			}
 		}
-		return false;
-	}
-
-	public static function every( mixed $self, mixed $callback = null ): bool {
-		$index = 0;
-		foreach ( Rt::iterate( $self ) as $value ) {
-			if ( ! Rt::truthy( Rt::call( $callback, null, $value, $index++ ) ) ) {
-				return false;
-			}
-		}
-		return true;
-	}
-
-	public static function find( mixed $self, mixed $callback = null ): mixed {
-		$index = 0;
-		foreach ( Rt::iterate( $self ) as $value ) {
-			if ( Rt::truthy( Rt::call( $callback, null, $value, $index++ ) ) ) {
-				return $value;
-			}
-		}
-		return null;
 	}
 }

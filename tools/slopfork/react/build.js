@@ -9,12 +9,12 @@
  * With `--watch`, it builds again when a file changes, and shows the change in the browser. See `watch.js`.
  *
  * The default export of the entry is a server component, or a client component. In a directory, each
- * `block.json` with a `component` is an entry, and its component renders that block. It creates:
+ * `block.json` with a `component` or a `filter` is an entry. The component renders that block, or goes around it. It creates:
  *
  * - `server.php`: the server components, and the server functions that the browser can call.
- * - `client.php`: the client components, to render their HTML.
- * - `assets/`: the client components for the browser, one file for each module with `"use client"`, and
- *   `editor-*.js`, which has the components of blocks for the editor.
+ * - `client/`: the client components, to render their HTML, one file for each module with `"use client"`, and files for what they share.
+ * - `assets/`: the same for the browser.
+ * - `assets/editor-*.js`: the components of blocks for the editor.
  * - `index.php`: what `wp_register_react_app()` has to know about these files.
  * - `types/`: the definitions of blocks, for PHP, and `types.d.ts`, for TypeScript.
  */
@@ -25,10 +25,11 @@ const path = require( 'path' );
 const { gzipSync } = require( 'zlib' );
 const { hoistActions } = require( './actions' );
 const { checkBlock, createTypes, findBlocks } = require( './blocks' );
-const { Compiler } = require( './compiler' );
+const { Compiler, compileFiles } = require( './compiler' );
 
 const rootDir = path.resolve( __dirname, '../../..' );
-const rolldownDir = path.join( rootDir, 'gutenberg/packages/wp-build/node_modules/rolldown/dist' );
+const buildModules = path.join( rootDir, 'gutenberg/packages/wp-build/node_modules' );
+const rolldownDir = path.join( buildModules, 'rolldown/dist' );
 
 const DIRECTIVE = /^\s*(?:(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/|(['"])use strict\1;?)\s*)*(['"])use (client|server)\2/;
 const SOURCE = /\.[cm]?[jt]sx?$/;
@@ -37,10 +38,11 @@ const PRIMITIVES = '@wordpress/block-primitives';
 const primitivesDir = path.join( __dirname, 'primitives' );
 
 /** Modules that PHP provides. `wordpress` has all PHP functions, and only works on the server. */
-const PHP_MODULES = /^(react|react-dom|react-dom\/client|react\/jsx-runtime|react\/jsx-dev-runtime|@wordpress\/(i18n|react-server))$/;
+const PHP_MODULES = /^(react|react-dom|react-dom\/(client|server)|react\/compiler-runtime|react\/jsx-runtime|react\/jsx-dev-runtime|@wordpress\/(date|i18n|react-server))$/;
 
-/** Modules that the browser gets from scripts of WordPress. */
+/** Modules that the browser gets from scripts of WordPress: the name of the global variable, and the handle of the script. */
 const BROWSER_MODULES = {
+	[ SERVER ]: [ 'wp.reactServer', 'wp-react-server' ],
 	react: [ 'React', 'react' ],
 	'react-dom': [ 'ReactDOM', 'react-dom' ],
 	'react-dom/client': [ 'ReactDOM', 'react-dom' ],
@@ -61,7 +63,7 @@ const php = ( value ) => {
 	if ( value && typeof value === 'object' ) {
 		return ! Object.keys( value ).length ? 'array()' : `array(\n${ Object.entries( value ).map( ( [ key, item ] ) => `${ php( key ) } => ${ php( item ) },\n` ).join( '' ) })`;
 	}
-	return value === null || typeof value === 'boolean' ? String( value ) : `'${ String( value ).replace( /[\\']/g, '\\$&' ) }'`;
+	return value === null || typeof value !== 'string' ? String( value ) : `'${ String( value ).replace( /[\\']/g, '\\$&' ) }'`;
 };
 
 /** Returns the names that a module exports. */
@@ -76,6 +78,23 @@ function exportNames( utils, file ) {
 			}
 			return exportName.kind === 'Default' ? 'default' : exportName.name;
 		} );
+}
+
+/** Reads a CSS file. The classes of a CSS module get names that no other file has. */
+async function compileStyle( file, app, base ) {
+	const css = fs.readFileSync( file, 'utf8' );
+	if ( ! file.endsWith( '.module.css' ) ) {
+		return { css };
+	}
+	const [ postcss, modules ] = [ 'postcss', 'postcss-modules' ].map( ( name ) => require( path.join( buildModules, name ) ) );
+	let names;
+	const result = await postcss( [
+		modules( {
+			generateScopedName: ( name, source ) => `${ name }-${ hash( app, path.relative( base, source ) ) }`,
+			getJSON: ( _, json ) => ( names = json ),
+		} ),
+	] ).process( css, { from: file, map: false } );
+	return { css: result.css, names };
 }
 
 /**
@@ -108,9 +127,10 @@ async function usesPhp( utils, resolve, file, seen = new Set() ) {
 	return false;
 }
 
-/** Finds the texts that code translates, as the arguments of `_nx()`, by text domain. */
-function translations( utils, file, code, moduleType, found ) {
-	const ARGUMENTS = { __: [ 'single', 'domain' ], _x: [ 'single', 'context', 'domain' ], _n: [ 'single', 'plural', 'number', 'domain' ], _nx: [ 'single', 'plural', 'number', 'context', 'domain' ] };
+/** Finds the texts that code translates. Returns lists of the text domain, the text, its plural and its context. */
+function translations( utils, file, code, moduleType ) {
+	const found = [];
+	const ARGUMENTS = { __proto__: null, __: [ 'single', 'domain' ], _x: [ 'single', 'context', 'domain' ], _n: [ 'single', 'plural', 'number', 'domain' ], _nx: [ 'single', 'plural', 'number', 'context', 'domain' ] };
 	const { program } = utils.parseSync( file, code, { lang: moduleType === 'js' ? 'jsx' : moduleType } );
 	new utils.Visitor( {
 		CallExpression( { callee, arguments: values } ) {
@@ -120,15 +140,34 @@ function translations( utils, file, code, moduleType, found ) {
 			}
 			const text = Object.fromEntries( names.map( ( name, index ) => [ name, values[ index ]?.type === 'Literal' ? String( values[ index ].value ) : '' ] ) );
 			if ( text.single ) {
-				const domain = ( found[ text.domain || 'default' ] ??= {} );
-				domain[ JSON.stringify( text ) ] = [ text.single, text.plural ?? '', text.context ?? '' ];
+				found.push( [ text.domain || 'default', text.single, text.plural ?? '', text.context ?? '' ] );
 			}
 		},
 	} ).visit( program );
+	return found;
 }
 
-/** The order in which files load is not always the same. */
-const sortTexts = ( texts ) => Object.fromEntries( Object.entries( texts ).sort().map( ( [ domain, items ] ) => [ domain, Object.keys( items ).sort().map( ( key ) => items[ key ] ) ] ) );
+/** Returns the global variable and the script for a module, if WordPress has it as a script. */
+function scriptOf( source ) {
+	if ( Object.hasOwn( BROWSER_MODULES, source ) ) {
+		return BROWSER_MODULES[ source ];
+	}
+	const name = source.match( /^@wordpress\/([^/]+)$/ )?.[ 1 ];
+	const file = path.join( rootDir, 'gutenberg/packages', name ?? '', 'package.json' );
+	return name && fs.existsSync( file ) && JSON.parse( fs.readFileSync( file, 'utf8' ) ).wpScript ? [ `wp.${ camelCase( name ) }`, `wp-${ name }` ] : null;
+}
+
+/** Leaves the imports of modules that are not a part of the bundle. Packages with `require()` get them through a module that imports them. */
+const externalModules = ( isExternal ) => ( {
+	name: 'external-modules',
+	resolveId( source, importer, { kind } ) {
+		if ( ! isExternal( source ) ) {
+			return null;
+		}
+		return kind === 'require-call' ? `\0require:${ source }` : { id: source, external: true };
+	},
+	load: ( id ) => ( id.startsWith( '\0require:' ) ? { code: `import * as module from ${ js( id.slice( 9 ) ) };\nexport { module as 'module.exports' };`, moduleType: 'js' } : null ),
+} );
 
 /** Writes the files of a build. A site can use them meanwhile, so none is ever incomplete, and old ones go last. */
 function replaceFiles( directory, files ) {
@@ -138,13 +177,42 @@ function replaceFiles( directory, files ) {
 		fs.writeFileSync( `${ target }~`, content );
 		fs.renameSync( `${ target }~`, target );
 	}
-	const old = [ 'assets', 'types' ]
+	const old = [ 'assets', 'client', 'types' ]
 		.map( ( name ) => path.join( directory, name ) )
 		.filter( fs.existsSync )
 		.flatMap( ( name ) => fs.readdirSync( name, { recursive: true, withFileTypes: true } ).filter( ( file ) => file.isFile() ) )
 		.map( ( file ) => path.join( file.parentPath, file.name ) );
 	[ path.join( directory, 'client.php' ), ...old ].filter( ( file ) => ! files.has( path.relative( directory, file ).split( path.sep ).join( '/' ) ) ).forEach( ( file ) => fs.rmSync( file, { force: true } ) );
 }
+
+/** Reads what a file for the browser imports from scripts of WordPress, which are global variables. */
+const globalVariables = ( utils ) => ( {
+	name: 'global-variables',
+	renderChunk( code ) {
+		const { program } = utils.parseSync( 'chunk.js', code );
+		let result = '';
+		let last = 0;
+		for ( const { type, source, specifiers, start, end } of program.body ) {
+			const [ name ] = ( source && scriptOf( source.value ) ) ?? [];
+			if ( ! name ) {
+				continue;
+			}
+			if ( type === 'ExportAllDeclaration' ) {
+				throw new Error( `\`export * from '${ source.value }'\` does not work in client components. List the names instead.` );
+			}
+			const values = specifiers.map( ( { type: kind, imported, local } ) => {
+				if ( kind === 'ImportNamespaceSpecifier' ) {
+					return `${ local.name } = window.${ name }`;
+				}
+				const key = imported?.name ?? imported?.value ?? 'default';
+				return key === 'default' ? `${ local.name } = window.${ name }.__esModule ? window.${ name }.default : window.${ name }` : `{ ${ js( key ) }: ${ local.name } } = window.${ name }`;
+			} );
+			result += code.slice( last, start ) + ( values.length ? `const ${ values.join( ', ' ) };` : '' );
+			last = end;
+		}
+		return { code: result + code.slice( last ) };
+	},
+} );
 
 async function build( { entry, out, name, minify = true, watch = null } ) {
 	const [ { rolldown }, utils ] = await Promise.all( [ import( path.join( rolldownDir, 'index.mjs' ) ), import( path.join( rolldownDir, 'utils-index.mjs' ) ) ] );
@@ -156,18 +224,20 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 	const blocks = fs.statSync( entry ).isDirectory() ? findBlocks( entry ) : null;
 	blocks?.forEach( ( block ) => ( block.uses = checkBlock( utils, block, PRIMITIVES, DIRECTIVE ) ) );
 	const base = blocks ? entry : path.dirname( entry );
-	const entryCode = blocks ? blocks.map( ( { file }, index ) => `export { default as b${ index } } from ${ js( file ) };\n` ).join( '' ) : `export { default } from ${ js( entry ) };`;
+	const entryCode = blocks ? blocks.map( ( { file, exported } ) => `export { default as ${ exported } } from ${ js( file ) };\n` ).join( '' ) : `export { default } from ${ js( entry ) };`;
 	let refreshes = false;
-	const clients = new Map(); // By file: the id, the prefix of its exports in `client.php` and their names.
+	const clients = new Map(); // By file: the id and the names of the exports.
 	const actions = new Map(); // By file: the id and the names of the exports.
 	const parts = new Map(); // The file and the name of components that PHP renders for the editor, by their id.
-	const styles = new Map();
-	const texts = { browser: {}, editor: {} };
-	const scripts = { browser: new Set( [ 'react', 'react-dom', 'react-jsx-runtime' ] ), editor: new Set() };
+	const styles = new Map(); // By file.
+	const importsOf = new Map(); // By file: the files that it imports, in the order of the code.
+	const texts = new Map(); // By file: what `translations()` found.
+	const editorTexts = [];
 	const editorBlocks = ( blocks ?? [] ).filter( ( { isInEditor } ) => isInEditor );
 	const files = new Set(); // Everything that the app is made of, for `watch.js`.
 	const graph = new Map(); // What the modules of the server import.
 	let hasPrimitives = false;
+	const packageStyles = new Map(); // By file: the styles of packages that it imports, as handles or files.
 
 	const moduleId = ( file ) => `${ name }/${ path.relative( base, file ).split( path.sep ).join( '/' ).replace( SOURCE, '' ).replace( /^(\.\.\/)+/, '' ).replace( /[^\w/-]/g, '-' ) }`; // PHP changes some characters in the names of fields.
 	const reexport = ( names, create ) => names.map( ( exported, index ) => `const $${ index } = ${ create( exported ) };\nexport { $${ index } as ${ exported } };\n` ).join( '' );
@@ -192,22 +262,15 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 				return source.endsWith( '?original' ) ? source : null;
 			},
 		},
-		buildEnd() {
-			if ( side === 'server' ) {
-				[ ...this.getModuleIds() ].forEach( ( id ) => graph.set( id, this.getModuleInfo( id ).importedIds ) );
-			}
-		},
 		load: {
 			async handler( id ) {
 				const isOriginal = id.endsWith( '?original' );
 				const file = isOriginal ? id.slice( 0, -9 ) : id;
 				files.add( file );
 				if ( file.endsWith( '.css' ) ) {
-					if ( file.endsWith( '.module.css' ) ) {
-						throw new Error( `CSS modules are not supported: ${ file }` );
-					}
-					styles.set( file, fs.readFileSync( file, 'utf8' ) );
-					return { code: '', moduleType: 'js' };
+					const { css, names } = await compileStyle( file, name, base );
+					styles.set( file, css );
+					return { code: names ? `export default ${ js( names ) };` : '', moduleType: 'js', moduleSideEffects: false };
 				}
 				if ( file.startsWith( '\0' ) || ! SOURCE.test( file ) ) {
 					return null;
@@ -242,14 +305,29 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 					names.forEach( ( exported ) => parts.set( `${ moduleId( file ) }#${ exported }`, { file, exported } ) );
 					return { code: `import { component } from ${ js( path.join( primitivesDir, 'php.jsx' ) ) };\n${ reexport( names, ( exported ) => `/* @__PURE__ */ component( ${ js( `${ moduleId( file ) }#${ exported }` ) } )` ) }`, moduleType: 'js', moduleSideEffects: false };
 				}
-				if ( texts[ side ] && code.includes( '@wordpress/i18n' ) ) {
-					translations( utils, file, code, moduleType, texts[ side ] );
+				if ( side === 'browser' && code.includes( '@wordpress/i18n' ) ) {
+					texts.set( file, translations( utils, file, code, moduleType ) );
+				}
+				if ( side === 'editor' && code.includes( '@wordpress/i18n' ) ) {
+					editorTexts.push( ...translations( utils, file, code, moduleType ) );
 				}
 				if ( type === 'client' && hasPrimitives && blocks?.some( ( block ) => block.file === file ) && ( side === 'client' || side === 'browser' ) ) {
 					return { code: `import { provide } from ${ js( path.join( primitivesDir, 'attributes.js' ) ) };\nimport Component from ${ js( file + '?original' ) };\nexport * from ${ js( file + '?original' ) };\nexport default provide( Component );`, moduleType: 'js' };
 				}
 				return { code, moduleType: moduleType === 'js' ? 'jsx' : moduleType };
 			},
+		},
+		buildEnd() {
+			const toFile = ( id ) => id.replace( /\?original$/, '' );
+			for ( const id of this.getModuleIds() ) {
+				const { importedIds, dynamicallyImportedIds } = this.getModuleInfo( id );
+				if ( side === 'server' ) {
+					graph.set( id, importedIds );
+				}
+				const imports = importsOf.get( toFile( id ) ) ?? new Set();
+				[ ...importedIds, ...dynamicallyImportedIds ].forEach( ( imported ) => imports.add( toFile( imported ) ) );
+				importsOf.set( toFile( id ), imports );
+			}
 		},
 	} );
 
@@ -269,45 +347,54 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 			if ( ( ! source.startsWith( '@wordpress/' ) && source !== 'clsx' ) || isPhpModule( source ) ) {
 				return null;
 			}
-			const packages = path.join( rootDir, 'gutenberg/packages' );
-			return ( await this.resolve( source, importer, { skipSelf: true } ) ) ?? this.resolve( source === 'clsx' ? source : path.join( packages, source.slice( 11 ) ), path.join( packages, 'block-library/package.json' ), { skipSelf: true } );
+			const directory = path.join( rootDir, 'gutenberg/packages', source.slice( 11 ) );
+			const style = path.join( directory, 'build-style/style.css' );
+			if ( fs.existsSync( path.join( directory, 'src/style.scss' ) ) ) {
+				const file = importer.replace( /\?original$/, '' );
+				packageStyles.set( file, ( packageStyles.get( file ) ?? new Set() ).add( scriptOf( source ) ? `wp-${ source.slice( 11 ) }` : style ) );
+			}
+			// Blocks have `clsx` for their classes without installing it.
+			return ( await this.resolve( source, importer, { skipSelf: true } ) ) ?? this.resolve( source === 'clsx' ? source : directory, path.join( rootDir, 'gutenberg/packages/block-library/package.json' ), { skipSelf: true } );
 		},
 	};
 
-	const browserModules = ( side ) => ( {
-		name: 'browser-modules',
-		async resolveId( source, importer ) {
+	const onlyOnServer = {
+		name: 'only-on-server',
+		resolveId( source, importer ) {
 			if ( source === 'wordpress' ) {
 				throw new Error( `The module \`wordpress\` only works in server components, but ${ path.relative( process.cwd(), importer ) } runs in the browser.` );
 			}
-			const isPrimitive = importer && path.dirname( importer ) === primitivesDir;
-			if ( source === SERVER && side === 'editor' && ! isPrimitive ) {
+		},
+	};
+
+	/** `@wordpress/icons` only needs a few lines of these packages. As scripts, they would need three more. */
+	const iconModules = {
+		name: 'icon-modules',
+		resolveId( source, importer ) {
+			if ( source === '@wordpress/primitives' ) {
+				return wordpressPackages.resolveId.call( this, source, importer );
+			}
+			return source === '@wordpress/element' && /\/(icons|primitives)\/(src|build-module)\//.test( importer ) ? { id: 'react', external: true } : null;
+		},
+	};
+
+	/** The script for the editor is not a module, so it gets the others from global variables. */
+	const editorScripts = new Set();
+	const editorModules = {
+		name: 'editor-modules',
+		resolveId( source, importer ) {
+			if ( source === SERVER && path.dirname( importer ) !== primitivesDir ) {
 				return path.join( primitivesDir, 'react-server.editor.js' );
 			}
-			// These are only a few lines for `@wordpress/icons`. As scripts, they would need three more.
-			const isIcon = side === 'browser' && /\/(icons|primitives)\/(src|build-module)\//.test( importer );
-			if ( source === '@wordpress/primitives' && side === 'browser' ) {
+			const script = scriptOf( source );
+			if ( ! script ) {
 				return null;
 			}
-			let global = BROWSER_MODULES[ isIcon && source === '@wordpress/element' ? 'react' : source ];
-			if ( source === SERVER ) {
-				global = [ 'wp.reactServer', side === 'editor' ? 'wp-react-server' : null ];
-			} else if ( ! global && /^@wordpress\/[^/]+$/.test( source ) ) {
-				const file = path.join( rootDir, 'gutenberg/packages', source.slice( 11 ), 'package.json' );
-				if ( fs.existsSync( file ) && JSON.parse( fs.readFileSync( file, 'utf8' ) ).wpScript ) {
-					global = [ `wp.${ camelCase( source.slice( 11 ) ) }`, `wp-${ source.slice( 11 ) }` ];
-				}
-			}
-			if ( ! global ) {
-				return null;
-			}
-			if ( global[ 1 ] ) {
-				scripts[ side ].add( global[ 1 ] );
-			}
-			return `\0global:${ global[ 0 ] }`;
+			editorScripts.add( script[ 1 ] );
+			return `\0global:${ script[ 0 ] }`;
 		},
 		load: ( id ) => ( id.startsWith( '\0global:' ) ? { code: `module.exports = window.${ id.slice( 8 ) };`, moduleType: 'js' } : null ),
-	} );
+	};
 
 	const bundle = async ( side, options, output ) => {
 		const build = await rolldown( {
@@ -318,7 +405,7 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 			onLog: ( level, log, handle ) => log.code !== 'MODULE_LEVEL_DIRECTIVE' && handle( level, log ),
 			...options,
 			resolve: { conditionNames: side === 'server' ? [ 'react-server', 'import', 'module', 'default' ] : [ 'browser', 'import', 'module', 'default' ].slice( side === 'client' ? 1 : 0 ), mainFields: [ 'module', 'main' ] },
-			transform: { jsx: { runtime: 'automatic' }, define: { 'process.env.NODE_ENV': '"production"', ...( scripts[ side ] ? {} : { 'typeof window': '"undefined"', 'typeof document': '"undefined"' } ) } },
+			transform: { jsx: { runtime: 'automatic' }, define: { 'process.env.NODE_ENV': '"production"', ...( side === 'browser' || side === 'editor' ? {} : { 'typeof window': '"undefined"', 'typeof document': '"undefined"' } ) } },
 		} );
 		try {
 			return ( await build.generate( { format: 'esm', ...output } ) ).output;
@@ -332,7 +419,7 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 	// This comes first, because it finds the components that PHP has to render for the editor.
 	let editor = null;
 	if ( editorBlocks.length ) {
-		const others = blocks.filter( ( { isInEditor } ) => ! isInEditor ).map( ( { name: block } ) => block );
+		const others = blocks.filter( ( { type, isInEditor } ) => type === 'component' && ! isInEditor ).map( ( { name: block } ) => block );
 		const imports = editorBlocks.map( ( { file, controls }, index ) => `import b${ index } from ${ js( file ) };\n${ controls ? `import controls${ index } from ${ js( controls ) };\n` : '' }` );
 		const items = editorBlocks.map( ( block, index ) => {
 			let icon = null;
@@ -347,15 +434,15 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 		} );
 		const code = `import { register, toIcon } from ${ js( path.join( primitivesDir, 'editor.jsx' ) ) };\n${ [ ...new Set( imports ) ].join( '' ) }register( [ ${ items.join( ', ' ) } ], ${ js( others ) } );`;
 		// A script, because it needs others that are not modules. One file keeps the contexts of blocks the same.
-		const [ file ] = await bundle( 'editor', { input: '\0entry', plugins: [ browserModules( 'editor' ), wordpressPackages, virtual( code ), boundaries( 'editor' ) ] }, { format: 'iife', minify, entryFileNames: 'editor-[hash].js', codeSplitting: false } );
+		const [ file ] = await bundle( 'editor', { input: '\0entry', plugins: [ onlyOnServer, editorModules, wordpressPackages, virtual( code ), boundaries( 'editor' ) ] }, { format: 'iife', minify, entryFileNames: 'editor-[hash].js', codeSplitting: false } );
 		// PHP must not render what no block uses.
 		[ ...parts.keys() ].filter( ( id ) => ! [ '"', "'", '`' ].some( ( quote ) => file.code.includes( quote + id + quote ) ) ).forEach( ( id ) => parts.delete( id ) );
 		editor = {
 			script: `assets/${ file.fileName }`,
-			scripts: [ ...scripts.editor ].sort(),
+			scripts: [ ...editorScripts ].sort(),
 			blocks: editorBlocks.map( ( block ) => block.name ),
 			parts: Object.fromEntries( [ ...parts.keys() ].sort().map( ( id, index ) => [ id, `p${ index }` ] ) ),
-			texts: sortTexts( texts.editor ),
+			texts: [ ...new Set( editorTexts.map( js ) ) ].sort().map( ( text ) => JSON.parse( text ) ),
 		};
 		write( editor.script, file.code );
 	}
@@ -368,8 +455,7 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 		const imports = [ ...actions.keys() ].map( ( file ) => `import ${ js( file ) };\n` ).join( '' );
 		[ server ] = await bundle( 'server', {
 			input: '\0entry',
-			external: ( id ) => id === 'wordpress' || isPhpModule( id ),
-			plugins: [ wordpressPackages, virtual( imports + entryCode + partsCode ), boundaries( 'server' ) ],
+			plugins: [ externalModules( ( id ) => id === 'wordpress' || isPhpModule( id ) ), wordpressPackages, virtual( imports + entryCode + partsCode ), boundaries( 'server' ) ],
 		} );
 		if ( ! clients.size ) {
 			break;
@@ -378,14 +464,11 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 		const sorted = [ ...clients ].sort( ( [ a ], [ b ] ) => ( a < b ? -1 : 1 ) );
 		clients.clear();
 		sorted.forEach( ( [ file, module ], index ) => clients.set( file, { ...module, prefix: `c${ index }_` } ) );
-		const exports = [ ...clients ].map( ( [ file, { prefix, names } ] ) => `export { ${ names.map( ( exported ) => `${ exported } as ${ prefix }${ exported }` ).join( ', ' ) } } from ${ js( file ) };\n` );
-		[ [ client ], browser ] = await Promise.all( [
-			bundle( 'client', { input: '\0entry', external: isPhpModule, plugins: [ wordpressPackages, virtual( exports.join( '' ) ), boundaries( 'client' ) ] } ),
-			bundle(
-				'browser',
-				{ input: Object.fromEntries( [ ...clients ].map( ( [ file, { prefix } ] ) => [ prefix + path.basename( file ).replace( SOURCE, '' ), file ] ) ), preserveEntrySignatures: 'strict', plugins: [ browserModules( 'browser' ), wordpressPackages, boundaries( 'browser' ) ] },
-				{ minify, entryFileNames: '[name]-[hash].js', chunkFileNames: 'chunk-[hash].js' }
-			),
+		const input = Object.fromEntries( [ ...clients ].map( ( [ file, { prefix } ] ) => [ prefix + path.basename( file ).replace( SOURCE, '' ), file ] ) );
+		const bundleClients = ( side, plugins, output ) => bundle( side, { input, preserveEntrySignatures: 'strict', plugins: [ ...plugins, wordpressPackages, boundaries( side ) ] }, { chunkFileNames: 'chunk-[hash].js', ...output } );
+		[ client, browser ] = await Promise.all( [
+			bundleClients( 'client', [ externalModules( isPhpModule ) ], { entryFileNames: '[name].js' } ),
+			bundleClients( 'browser', [ onlyOnServer, iconModules, externalModules( scriptOf ), globalVariables( utils ) ], { minify, entryFileNames: '[name]-[hash].js' } ),
 		] );
 	}
 
@@ -395,25 +478,70 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 		throw new Error( `${ path.relative( process.cwd(), file ?? entry ) } uses \`${ needsBrowser }\`, which only works in the browser. Add \`'use client';\` as the first line of the file. To load less JavaScript, move what needs it to a component in another file.` );
 	}
 
-	const compile = ( code, part ) => new Compiler( code, { name: `${ name }/${ part }` } ).compile();
-	write( 'server.php', compile( hoistActions( server.code, name ), 'server' ) );
-	const manifest = { name, blocks: Object.fromEntries( ( blocks ?? [] ).map( ( block, index ) => [ block.name, `b${ index }` ] ) ), refresh: refreshes, clients: {}, actions: [ name, ...[ ...actions.values() ].map( ( { id } ) => id ) ], scripts: [ ...scripts.browser ].sort(), style: null, texts: sortTexts( texts.browser ), editor, types: [], ...( watch && { watch } ) };
+	const sameIds = Map.groupBy( [ ...clients, ...actions ], ( [ , { id } ] ) => id );
+	for ( const [ first, second ] of sameIds.values() ) {
+		if ( second ) {
+			throw new Error( `${ path.relative( base, first[ 0 ] ) } and ${ path.relative( base, second[ 0 ] ) } need names that are more different, because both would be ${ first[ 1 ].id }.` );
+		}
+	}
+
+	write( 'server.php', new Compiler( hoistActions( server.code, name ), { name: `${ name }/server` } ).compile() );
+
+	/** Returns a file for the browser and those that it imports. */
+	const withImports = ( file, isDynamic, found = new Set() ) => {
+		if ( file && ! found.has( file ) ) {
+			found.add( file );
+			[ ...file.imports, ...( isDynamic ? file.dynamicImports : [] ) ].forEach( ( name ) => withImports( browser.find( ( { fileName } ) => fileName === name ), isDynamic, found ) );
+		}
+		return [ ...found ];
+	};
+	const sortedSet = ( values ) => [ ...new Set( values ) ].sort();
+	const modulesOf = ( chunks ) => sortedSet( chunks.flatMap( ( { moduleIds } ) => moduleIds ).map( ( id ) => id.replace( /\?original$/, '' ) ) );
+	const stylesOf = ( modules, areFiles = false ) => sortedSet( modules.flatMap( ( id ) => [ ...( packageStyles.get( id ) ?? [] ) ] ).filter( ( style ) => path.isAbsolute( style ) === areFiles ) );
+
+	const exportsOf = ( type ) => ( blocks ?? [] ).filter( ( block ) => block.type === type ).map( ( block ) => [ block.name, block.exported ] );
+	const manifest = { format: 2, name, blocks: Object.fromEntries( exportsOf( 'component' ) ), filters: exportsOf( 'filter' ), refresh: refreshes, clients: {}, actions: [ name, ...[ ...actions.values() ].map( ( { id } ) => id ) ], styles: stylesOf( modulesOf( [ server ] ).filter( ( file ) => ! clients.has( file ) ) ), style: null, texts: [], editor, types: [], ...( watch && { watch } ) };
+	const allTexts = new Map();
 	if ( clients.size ) {
-		write( 'client.php', compile( client.code, 'client' ) );
-		for ( const file of browser ) {
-			write( `assets/${ file.fileName }`, file.code ?? file.source );
-		}
-		for ( const [ file, { id, prefix } ] of clients ) {
-			manifest.clients[ id ] = [ prefix, `assets/${ browser.find( ( { facadeModuleId, isEntry } ) => isEntry && facadeModuleId === file ).fileName }` ];
-		}
+		compileFiles( client, `${ name }/client` ).forEach( ( { file, code } ) => write( `client/${ file }`, code ) );
+		browser.forEach( ( file ) => write( `assets/${ file.fileName }`, file.code ?? file.source ) );
 	}
-	if ( styles.size ) {
-		// The order in which files load is not always the same.
-		const css = [ ...styles.keys() ].sort().map( ( file ) => styles.get( file ) ).join( '\n' );
+	for ( const [ file, { id, prefix } ] of clients ) {
+		const entry = browser.find( ( { facadeModuleId, isEntry } ) => isEntry && facadeModuleId === file );
+		const modules = modulesOf( withImports( entry, true ) );
+		manifest.clients[ id ] = {
+			file: `client/${ prefix }${ path.basename( file ).replace( SOURCE, '' ) }.php`,
+			assets: withImports( entry ).map( ( { fileName } ) => `assets/${ fileName }` ),
+			scripts: sortedSet( withImports( entry, true ).flatMap( ( { imports } ) => imports.map( ( source ) => scriptOf( source )?.[ 1 ] ) ).filter( Boolean ) ),
+			styles: stylesOf( modules ),
+			texts: sortedSet( modules.flatMap( ( module ) => texts.get( module ) ?? [] ).map( js ) ).map( ( text ) => {
+				if ( ! allTexts.has( text ) ) {
+					allTexts.set( text, allTexts.size );
+					manifest.texts.push( JSON.parse( text ) );
+				}
+				return allTexts.get( text );
+			} ),
+		};
+	}
+	/** Returns the styles in the order of the imports, because later ones win. Files do not always load in the same order. */
+	const sortStyles = ( file, found = new Set() ) => {
+		if ( ! found.has( file ) ) {
+			found.add( file );
+			importsOf.get( file )?.forEach( ( imported ) => sortStyles( imported, found ) );
+		}
+		return [ ...found ].flatMap( ( name ) => styles.get( name ) ?? [] );
+	};
+	// WordPress does not have the styles of all packages. The app comes later, so that it can change them.
+	const bundledStyles = stylesOf( modulesOf( [ server, ...( browser ?? [] ) ] ), true );
+	if ( styles.size || bundledStyles.length ) {
+		const css = [ ...bundledStyles.map( ( file ) => fs.readFileSync( file, 'utf8' ) ), ...sortStyles( '\0entry' ) ].join( '\n' );
 		manifest.style = `assets/style-${ hash( css ) }.css`;
-		write( manifest.style, css );
+		const [ postcss, cssnano ] = [ 'postcss', 'cssnano' ].map( ( module ) => require( path.join( buildModules, module ) ) );
+		const save = async ( file, text ) => write( file, minify ? ( await postcss( [ cssnano() ] ).process( text, { from: undefined } ) ).css : text );
+		// Comments such as `rtl:ignore` have to be there until the styles for right-to-left languages are done.
+		await Promise.all( [ save( manifest.style, css ), save( manifest.style.replace( '.css', '-rtl.css' ), require( 'rtlcss' ).process( css ) ) ] );
 	}
-	for ( const { metadata, source, uses } of ( blocks ?? [] ).filter( ( block ) => block.metadata.title ) ) {
+	for ( const { metadata, source, uses } of ( blocks ?? [] ).filter( ( { type, metadata } ) => type === 'component' && metadata.title ) ) {
 		const directory = path.join( out, 'types', metadata.name );
 		manifest.types.push( `types/${ metadata.name }` );
 		// What people edit in place is content, which they can also change where the design is locked.
@@ -427,7 +555,7 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 		write( `types/${ metadata.name }/block.json`, JSON.stringify( metadata, toRelative, '\t' ) + '\n' );
 	}
 	if ( blocks ) {
-		write( 'types.d.ts', createTypes( blocks ) );
+		write( 'types.d.ts', createTypes( blocks.filter( ( { type } ) => type === 'component' ) ) );
 	}
 	write( 'index.php', `<?php\n// This file is generated. Do not edit it.\nreturn ${ php( manifest ) };\n` );
 	replaceFiles( out, output );
@@ -447,7 +575,7 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 			if ( ! seen.has( id ) ) {
 				seen.add( id );
 				if ( clients.has( id ) ) {
-					add( manifest.clients[ clients.get( id ).id ][ 1 ].replace( 'assets/', '' ) );
+					add( manifest.clients[ clients.get( id ).id ].assets[ 0 ].replace( 'assets/', '' ) );
 				}
 				( graph.get( id ) ?? [] ).forEach( visit );
 			}
@@ -470,7 +598,7 @@ function report( { sizes } ) {
 		.join( '\n' );
 }
 
-module.exports = { build, report };
+module.exports = { build, externalModules, report };
 
 if ( require.main === module ) {
 	const { positionals, values } = require( 'util' ).parseArgs( {

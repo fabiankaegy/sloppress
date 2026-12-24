@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\Server;
 
+use function strlen;
+
 /**
  * The position in the tree, from which `useId()` makes ids that are the same in the browser.
  *

@@ -4,10 +4,13 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\Flight;
 
-use WordPress\React\Api\React;
+use WordPress\React\Api\{Interactivity, React};
 use WordPress\React\{Context, Element, ForwardRef, Lazy, Memo, Modules, Suspend};
-use WordPress\React\JS\{Arr, AsyncGen, BigInt, DateObj, Err, FormData, Func, Interop, Json, Loop, MapObj, Nil, Obj, Promise, Rt, SetObj, Sym};
+use WordPress\React\JS\{Arr, BigInt, BlobProto, DateObj, Err, File, FormData, Func, Interop, Json, Loop, MapObj, Nil, Obj, Promise, Rt, SetObj, Sym, TypedArray};
+use WordPress\React\JS\Web\Streams;
 use WordPress\React\Server\{RenderError, Request as ClientRequest};
+
+use function array_slice, count, implode, is_array, is_bool, is_float, is_int, is_nan, is_object, is_string, preg_match, str_contains, str_starts_with, strlen;
 
 /**
  * Renders server components to rows of text, which a browser or `Response` turns into elements.
@@ -42,15 +45,20 @@ final class Request {
 	/** Whether images on the page load early. WordPress decides that itself for its content. */
 	private readonly bool $preload_images;
 
+	/** @var ?\ArrayObject<int, Obj> What a `Response` in PHP gets as it is. */
+	private readonly ?\ArrayObject $local;
+
 	private int $status           = self::OPENING;
 	private bool $is_working      = false;
 	private bool $flush_scheduled = false;
-	private bool $has_clients     = false;
 	private int $next_id          = 0;
 	private int $size             = 0;
 	private string $abort_id      = '';
-	private ?\Throwable $error    = null;
 	private ?\Closure $write      = null;
+	private ?\Closure $tags;
+
+	/** @var array<string, true> The modules of the client components. */
+	private array $clients = array();
 
 	/** The object that the current row is about, until the row has its content. */
 	private ?Obj $root = null;
@@ -81,15 +89,19 @@ final class Request {
 	private int $import_strings_size = 0;
 
 	/**
-	 * @param array{identifierPrefix?: string, onError?: \Closure(\Throwable): (?string)} $options
-	 *        `onError` returns what the browser can know about an error.
+	 * @param array{identifierPrefix?: string, cache?: \WeakMap, local?: \ArrayObject, onError?: \Closure(\Throwable): (?string), tags?: \Closure(string): string} $options
+	 *        `onError` returns what the browser can know about an error. `tags` returns the HTML of scripts and styles that a client
+	 *        module needs, for a page that could be without them. With `local`, the rows are for a `Response` that has the same
+	 *        object. References are in it, and stay what they are.
 	 */
 	public function __construct( mixed $node, array $options = array() ) {
-		$this->cache    = new \WeakMap();
+		$this->cache    = $options['cache'] ?? new \WeakMap();
 		$this->written  = new \WeakMap();
 		$this->hooks    = new Hooks( $options['identifierPrefix'] ?? '' );
 		$this->on_error = $options['onError'] ?? null;
 		$this->preload_images = $options['preloadImages'] ?? true;
+		$this->local    = $options['local'] ?? null;
+		$this->tags     = $options['tags'] ?? null;
 		$this->hints    = new HintRows(
 			function ( string $row ): void {
 				$this->hint_rows .= $row;
@@ -103,10 +115,13 @@ final class Request {
 
 	public function start(): void {
 		Loop::enqueue( $this->work( ... ) );
+		// This can run long after everything is done, and must not keep it in memory until then.
+		$request = \WeakReference::create( $this );
 		Loop::immediate(
-			function (): void {
-				if ( self::OPENING === $this->status ) {
-					$this->status = self::OPEN;
+			static function () use ( $request ): void {
+				$request = $request->get();
+				if ( self::OPENING === $request?->status ) {
+					$request->status = self::OPEN;
 				}
 			}
 		);
@@ -122,14 +137,9 @@ final class Request {
 		return ! $this->tasks;
 	}
 
-	/** Whether there is a client component, so that the browser has something to do. */
-	public function has_clients(): bool {
-		return $this->has_clients;
-	}
-
-	/** Why it stopped before the end. Errors of components are rows, and do not count. */
-	public function error(): ?\Throwable {
-		return $this->error;
+	/** @return list<string> The modules of the client components. Without them, the browser has nothing to do. */
+	public function clients(): array {
+		return array_keys( $this->clients );
 	}
 
 	/** Starts to write, and continues whenever there is more. */
@@ -141,17 +151,16 @@ final class Request {
 	}
 
 	/** Replaces everything that is not ready with an error. */
-	public function abort( ?\Throwable $reason = null ): void {
+	public function abort( \Throwable $reason ): void {
 		if ( $this->status >= self::ABORTED ) {
 			return;
 		}
 		$this->status = self::ABORTED;
-		$reason     ??= new RenderError( 'The render was aborted by the server without a reason.' );
 		foreach ( $this->iterables as $stop ) {
 			$stop( $reason );
 		}
 		if ( $this->tasks ) {
-			$this->abort_id = $this->error_row( $this->next_id++, $this->log( $reason ) );
+			$this->abort_id = $this->error_row( $this->next_id++, $reason );
 			foreach ( $this->tasks as $task ) {
 				if ( Task::PENDING === $task->status ) {
 					$task->status = Task::ABORTED;
@@ -209,6 +218,14 @@ final class Request {
 			Loop::immediate( $this->work( ... ) );
 			return;
 		}
+		// `Server\Request` starts after this. It does not have to wait for rows that are already there.
+		do {
+			$this->run();
+			$this->flush();
+		} while ( $this->ready && ! $this->is_closed() );
+	}
+
+	private function run(): void {
 		$dispatcher             = React::$dispatcher;
 		$context                = Promise::$context;
 		$client                 = ClientRequest::$current;
@@ -228,7 +245,6 @@ final class Request {
 			Promise::$context       = $context;
 			ClientRequest::$current = $client;
 		}
-		$this->flush();
 	}
 
 	private function retry( Task $task ): void {
@@ -276,7 +292,7 @@ final class Request {
 
 	private function fail( Task $task, \Throwable $error ): void {
 		$task->status = Task::ERRORED;
-		$this->error_row( $task->id, $this->log( $error ) );
+		$this->error_row( $task->id, $error );
 		unset( $this->tasks[ $task->id ] );
 	}
 
@@ -296,9 +312,17 @@ final class Request {
 		return ( $this->on_error )( $error ) ?? '';
 	}
 
-	private function error_row( int $id, string $digest ): string {
-		$id                = dechex( $id );
-		$this->error_rows .= "$id:E{\"digest\":" . Json::quote( $digest ) . "}\n";
+	private function error_row( int $id, \Throwable $error ): string {
+		$id     = dechex( $id );
+		$digest = Json::quote( $this->log( $error ) );
+		$local  = '';
+		if ( $this->local ) {
+			// Only the browser must not know the message.
+			$value         = Rt::caught( $error );
+			$this->local[] = Err::create( 'Error', Rt::display( $value instanceof Obj ? $value->get( 'message' ) : $value ) );
+			$local         = ',"local":' . ( count( $this->local ) - 1 );
+		}
+		$this->error_rows .= "$id:E{\"digest\":$digest$local}\n";
 		return $id;
 	}
 
@@ -331,9 +355,10 @@ final class Request {
 				( $this->write )( $rows );
 			}
 		} catch ( \Throwable $error ) {
-			$this->error = $error;
+			$this->log( $error );
+			$this->tasks = array();
 		}
-		if ( ! $this->tasks || $this->error ) {
+		if ( ! $this->tasks ) {
 			$this->status = self::CLOSED;
 			$this->write  = null;
 		}
@@ -363,6 +388,11 @@ final class Request {
 			}
 		}
 
+		return $this->within( $task, $key, $result );
+	}
+
+	/** Renders what a component returned. */
+	private function within( Task $task, ?string $key, mixed $result ): string|Obj {
 		$key_path      = $task->key_path;
 		$implicit_slot = $task->implicit_slot;
 		if ( null !== $key ) {
@@ -398,6 +428,9 @@ final class Request {
 			Rt::fail( 'Error', 'Refs cannot be used in Server Components, nor passed to Client Components.' );
 		}
 		$key = $element->key;
+		if ( $type instanceof LocalReference && ! $this->local ) {
+			return $this->within( $task, $key, ( $type->component )() );
+		}
 		if ( $type instanceof \Closure || $type instanceof Func && ! $type instanceof ClientReference ) {
 			return $this->component( $task, $key, $type, $element );
 		}
@@ -419,7 +452,7 @@ final class Request {
 		if ( $type instanceof Memo ) {
 			return $this->element( $task, $type->type, $element );
 		}
-		if ( is_string( $type ) ) {
+		if ( is_string( $type ) && ! $this->local ) {
 			$this->tag( $task, $type, $props );
 		}
 		return self::tuple( $task, $type, null === $key ? $task->key_path : ( null === $task->key_path ? $key : "$task->key_path,$key" ), $element->object() );
@@ -547,7 +580,7 @@ final class Request {
 				$id              = dechex( $rest->id );
 				$this->wait( $rest, $promise );
 			} else {
-				$id = $this->error_row( $this->next_id++, $this->log( $error ) );
+				$id = $this->error_row( $this->next_id++, $error );
 			}
 			$task->key_path      = $key_path;
 			$task->implicit_slot = $implicit_slot;
@@ -562,7 +595,7 @@ final class Request {
 	private function members( Task $task, Obj $object ): string {
 		$json = '';
 		if ( $object instanceof Arr ) {
-			foreach ( $object->list as $index => $item ) {
+			foreach ( $object->items() as $index => $item ) {
 				$json .= ( $index ? ',' : '' ) . $this->json( $task, $object, (string) $index, $item );
 			}
 			return "[$json]";
@@ -641,6 +674,9 @@ final class Request {
 			$task->thenables = null;
 			return $this->render( $task, $parent, $name, $value->read() );
 		}
+		if ( $this->local && ( $value instanceof ClientReference || $value instanceof ServerReference ) ) {
+			return $this->local_reference( $value );
+		}
 		if ( $value instanceof ClientReference ) {
 			return $this->client_reference( $value, $parent instanceof Tuple && '1' === $name );
 		}
@@ -700,17 +736,23 @@ final class Request {
 		if ( $value instanceof Arr ) {
 			return $this->fragment( $task, $value );
 		}
-		if ( $value instanceof MapObj ) {
-			return '"$Q' . $this->outline( new Arr( iterator_to_array( $value->entries(), false ) ) ) . '"';
-		}
-		if ( $value instanceof SetObj ) {
-			return '"$W' . $this->outline( new Arr( iterator_to_array( $value->entries(), false ) ) ) . '"';
+		if ( $value instanceof MapObj || $value instanceof SetObj ) {
+			return ( $value instanceof MapObj ? '"$Q' : '"$W' ) . $this->outline( new Arr( iterator_to_array( $value->entries(), false ) ) ) . '"';
 		}
 		if ( $value instanceof FormData ) {
 			return '"$K' . $this->outline( new Arr( array_map( static fn ( array $entry ): Arr => new Arr( $entry ), $value->entries ) ) ) . '"';
 		}
 		if ( $value instanceof Err ) {
 			return '"$Z"';
+		}
+		$bytes = Bytes::encode( $value );
+		if ( $bytes ) {
+			$id          = dechex( $this->next_id++ );
+			$this->rows .= "$id:$bytes[0]" . dechex( strlen( $bytes[1] ) ) . ",$bytes[1]";
+			return "\"\$$id\"";
+		}
+		if ( $value instanceof File ) {
+			return $this->local ? $this->local_reference( $value ) : $this->file( $value );
 		}
 		if ( $value instanceof DateObj ) {
 			return self::date( $value );
@@ -721,8 +763,14 @@ final class Request {
 			$list     = new Arr( Rt::list( $value ) );
 			return $iterator === $value ? '"$i' . $this->outline( $list ) . '"' : $this->fragment( $task, $list );
 		}
+		if ( Streams::isReadable( $value ) ) {
+			return $this->local ? $this->local_reference( $value ) : $this->stream( $task, $value );
+		}
 		$iterator = $value->get( Sym::wellKnown( 'asyncIterator' )->key );
 		if ( $iterator instanceof Func ) {
+			if ( $this->local ) {
+				return $this->local_reference( $value );
+			}
 			return null === $task->key_path
 				? $this->iterable( $task, $value, ( $iterator->call )( $value ) )
 				: self::tuple( $task, Sym::for( 'react.fragment' ), $task->key_path, new Obj( array( 'children' => $value ) ) );
@@ -736,6 +784,12 @@ final class Request {
 		return $value;
 	}
 
+	/** Keeps an object for the `Response`, because it would lose something as a row. */
+	private function local_reference( Obj $value ): string {
+		$this->local[] = $value;
+		return '"$l' . dechex( count( $this->local ) - 1 ) . '"';
+	}
+
 	private function defer( Task $task ): string {
 		$rest = $this->split( $task );
 		$this->ping( $rest );
@@ -747,8 +801,7 @@ final class Request {
 	}
 
 	private function promise( Task $task, Promise $promise ): string {
-		$rest        = $this->task( null, $task->key_path, $task->implicit_slot, $task->format );
-		$rest->model = $promise;
+		$rest = $this->task( null, $task->key_path, $task->implicit_slot, $task->format );
 		if ( Promise::REJECTED === $promise->state ) {
 			$this->fail( $rest, Rt::throwable( $promise->value ) );
 		} elseif ( self::ABORTED === $this->status ) {
@@ -773,35 +826,60 @@ final class Request {
 
 	/** Sends the values of an async iterable, each one when it is there. */
 	private function iterable( Task $task, Obj $iterable, mixed $iterator ): string {
-		$rest                         = $this->task( null, $task->key_path, $task->implicit_slot, $task->format );
-		$id                           = dechex( $rest->id );
-		$this->rows                  .= $id . ( $iterable === $iterator ? ":x\n" : ":X\n" );
-		$stop                         = function ( \Throwable $error ) use ( $rest, $iterator ): void {
+		return $this->items(
+			$task,
+			$iterable === $iterator ? 'x' : 'X',
+			static fn (): mixed => Rt::invoke( $iterator, 'next' ),
+			static fn ( mixed $reason ): mixed => Rt::get( $iterator, 'throw' ) instanceof Func ? Rt::invoke( $iterator, 'throw', $reason ) : null
+		);
+	}
+
+	private function stream( Task $task, Obj $stream ): string {
+		$reader = Rt::invoke( $stream, 'getReader' );
+		return $this->items(
+			$task,
+			Streams::hasBytes( $stream ) ? 'r' : 'R',
+			static fn (): mixed => Rt::invoke( $reader, 'read' ),
+			static fn ( mixed $reason ): mixed => Rt::invoke( $reader, 'cancel', $reason )
+		);
+	}
+
+	/**
+	 * Sends one value after the other.
+	 *
+	 * @param string                   $tag    What the browser gets.
+	 * @param \Closure(): mixed        $read   Returns a promise for the next result of an iterator.
+	 * @param \Closure(mixed): mixed   $cancel Gets the reason why nothing needs the rest.
+	 */
+	private function items( Task $task, string $tag, \Closure $read, \Closure $cancel ): string {
+		$rest        = $this->task( null, $task->key_path, $task->implicit_slot, $task->format );
+		$id          = dechex( $rest->id );
+		$this->rows .= "$id:$tag\n";
+		$stop        = function ( \Throwable $error ) use ( $rest, $cancel ): void {
 			if ( Task::PENDING === $rest->status ) {
 				unset( $this->iterables[ $rest->id ] );
 				$this->fail( $rest, $error );
 				$this->enqueue_flush();
-				if ( Rt::get( $iterator, 'throw' ) instanceof Func ) {
-					Promise::of( Rt::invoke( $iterator, 'throw', Rt::caught( $error ) ) );
-				}
+				Promise::sync( static fn (): mixed => $cancel( Rt::caught( $error ) ) );
 			}
 		};
+
 		$this->iterables[ $rest->id ] = $stop;
 
-		$next = function () use ( &$next, $rest, $id, $iterator, $stop ): void {
-			Promise::of( Rt::invoke( $iterator, 'next' ) )->subscribe(
-				function ( mixed $result ) use ( &$next, $rest, $id, $stop ): void {
+		$next = function () use ( &$next, $rest, $id, $tag, $read, $stop ): void {
+			Promise::of( $read() )->subscribe(
+				function ( mixed $result ) use ( &$next, $rest, $id, $tag, $stop ): void {
 					if ( Task::PENDING !== $rest->status ) {
 						return;
 					}
 					try {
 						$value = Rt::get( $result, 'value' );
 						if ( Rt::truthy( Rt::get( $result, 'done' ) ) ) {
-							$this->rows  .= "$id:C" . ( null === $value ? '' : '"$' . $this->outline( $value ) . '"' ) . "\n";
+							$this->rows  .= "$id:C" . ( null === $value || 'R' === strtoupper( $tag ) ? '' : '"$' . $this->outline( $value ) . '"' ) . "\n";
 							$rest->status = Task::COMPLETED;
 							unset( $this->tasks[ $rest->id ], $this->iterables[ $rest->id ] );
 						} else {
-							$this->rows .= $this->item( $rest, $id, $value );
+							$this->rows .= $this->item( $rest, $id, $value, 'r' === $tag );
 							$next();
 						}
 					} catch ( \Throwable $error ) {
@@ -817,10 +895,14 @@ final class Request {
 		return "\"\$$id\"";
 	}
 
-	private function item( Task $task, string $id, mixed $value ): string {
+	private function item( Task $task, string $id, mixed $value, bool $is_bytes ): string {
 		if ( is_string( $value ) ) {
 			$value = mb_scrub( $value, 'UTF-8' );
 			return "$id:T" . dechex( strlen( $value ) ) . ",$value";
+		}
+		$bytes = $value instanceof Obj ? Bytes::encode( $value ) : null;
+		if ( $bytes ) {
+			return "$id:" . ( $is_bytes ? 'b' : $bytes[0] ) . dechex( strlen( $bytes[1] ) ) . ",$bytes[1]";
 		}
 		$size = $this->size;
 		try {
@@ -831,13 +913,33 @@ final class Request {
 		}
 	}
 
+	/** Sends a file as its type and its content. */
+	private function file( File $file ): string {
+		$content = $file->size() ? array( TypedArray::of( 'Uint8', $file->content() ) ) : array();
+		$rest    = $this->task( new Arr( array( BlobProto::type( $file ), ...$content ) ) );
+		$this->ping( $rest );
+		return '"$B' . dechex( $rest->id ) . '"';
+	}
+
 	private function client_reference( ClientReference $reference, bool $is_type ): string {
 		$key = "client $reference->module#$reference->export";
 		if ( ! isset( $this->shared[ $key ] ) ) {
-			$this->has_clients    = true;
-			$url                  = Modules::client_url( $reference->module );
-			$module               = $this->import_string( $reference->module );
-			$row                  = "[$module,[$module," . $this->import_string( $url ) . '],' . $this->import_string( $reference->export ) . ']';
+			$module = $this->import_string( $reference->module );
+			$files  = '';
+			// This one is in the runtime. Without other components, the HTML does not need React.
+			if ( Interactivity::MODULE !== $reference->module ) {
+				$this->clients[ $reference->module ] = true;
+				$tags = $this->tags ? ( $this->tags )( $reference->module ) : '';
+				if ( '' !== $tags ) {
+					$files = $this->import_string( "tags:$reference->module" ) . ',' . $this->import_string( $tags ) . ',';
+				}
+				// The browser loads all of them at the same time.
+				foreach ( Modules::client_urls( $reference->module ) as $index => $url ) {
+					$url    = $this->import_string( $url );
+					$files .= ( $index ? ",$url" : $module ) . ",$url";
+				}
+			}
+			$row                  = "[$module,[$files]," . $this->import_string( $reference->export ) . ']';
 			$this->shared[ $key ] = $this->next_id++;
 			$this->imports       .= dechex( $this->shared[ $key ] ) . ":I$row\n";
 		}

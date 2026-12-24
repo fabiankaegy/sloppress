@@ -9,8 +9,8 @@
 	font: 1.0625rem/1.6 Georgia, "Times New Roman", serif;
 }
 .journal > header, .journal > main { max-width: 68rem; margin: 0 auto; padding: 2.5rem 2rem; }
-.journal > header { display: flex; align-items: baseline; gap: 1rem; padding-bottom: 0; }
-.journal > header a { color: inherit; font-size: 1.75rem; text-decoration: none; }
+.journal > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1rem; padding-bottom: 0; }
+.journal > header a { white-space: nowrap; color: inherit; font-size: 1.75rem; text-decoration: none; }
 .journal > header span, .journal time { color: var(--quiet); }
 .journal time { font-size: 0.9375rem; }
 .journal a { color: inherit; text-decoration-color: var(--line); text-underline-offset: 0.2em; }
@@ -27,9 +27,12 @@
 .journal input, .journal textarea { font: inherit; color: inherit; background: #fff; border: 1px solid #b9b1a3; border-radius: 4px; padding: 0.5rem 0.75rem; }
 .journal button { font: inherit; color: inherit; background: none; border: 1px solid #b9b1a3; border-radius: 4px; padding: 0.35rem 0.9rem; cursor: pointer; }
 .journal button:hover { border-color: currentColor; }
-.journal button:active { background: #eee8dc; }
+.journal button:disabled { color: var(--quiet); border-color: var(--line); cursor: default; }
+.journal button:active:enabled { background: #eee8dc; }
 .journal :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .journal .entry--full .like { margin-top: 1.5rem; }
+.journal .summary { margin-bottom: 1.5rem; }
+.journal .summary p { margin: 0.75rem 0 0; color: var(--quiet); font-style: italic; }
 .journal .like span { color: var(--accent); }
 .journal .replies { list-style: none; margin: 1rem 0 2rem; padding: 0; }
 .journal .replies li + li { margin-top: 1.25rem; }

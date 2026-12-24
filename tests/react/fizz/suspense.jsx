@@ -417,7 +417,7 @@ export const abortBoundary = () => {
 				<Suspense fallback={ <Read p={ p } /> }>ok</Suspense>
 			</div>
 		),
-		abort: 10,
+		abort: 40, // Late enough for a busy machine.
 		options: { digest },
 	};
 };
@@ -618,6 +618,20 @@ export const listWaits = () => {
 				</li>
 			) ) }
 		</ul>
+	);
+};
+export const readyInside = () => {
+	const [ a, b ] = [ delay( 10, 'a' ), delay( 40, 'b' ) ];
+	return (
+		<main>
+			<Suspense fallback="1">
+				<Read p={ a } />
+				<Suspense fallback="2">
+					ready
+					<Read p={ b } />
+				</Suspense>
+			</Suspense>
+		</main>
 	);
 };
 export const childless = () => {

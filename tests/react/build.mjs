@@ -43,7 +43,7 @@ describe( 'errors say what is wrong, where, and what to do', () => {
 		'an unknown icon': [ () => card( '', { icon: 'core/galery' } ), /There is no icon "core\/galery"\. Did you mean "core\/gallery"\?/ ],
 		'a name without a namespace': [ () => card( '', { name: 'Card' } ), /The `name` has to be like "my-plugin\/card".* it is "Card"\./ ],
 		'JSON with a mistake': [ () => run( { 'card/block.json': '{ "name": "goats/card", }' } ), /card\/block\.json is not valid JSON: / ],
-		'a directory without blocks': [ () => run( { 'card.jsx': '' } ), /There is no block\.json with a `component` in / ],
+		'a directory without blocks': [ () => run( { 'card.jsx': '' } ), /There is no block\.json with a `component` or a `filter` in / ],
 		'an event handler in a server component': [ () => card( '<button onClick={ () => {} }>Open</button>' ), /view\.jsx:3: `onClick` only works in the browser\. Add `'use client';` as the first line of the file\./ ],
 		'state in a server component': [ () => card( '{ useState( 1 )[ 0 ] }', {}, "import { useState } from 'react';\n" ), /card\/view\.jsx uses `useState`, which only works in the browser\. Add `'use client';`/ ],
 	};

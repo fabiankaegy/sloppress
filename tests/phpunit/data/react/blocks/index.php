@@ -1,5 +1,6 @@
 <?php
 return array(
+	'format'  => 2,
 	'name'    => 'test/blocks',
 	'blocks'  => array(
 		'core/details' => 'details',
@@ -7,14 +8,26 @@ return array(
 		'test/props'   => 'props',
 		'test/client'  => 'client',
 		'test/text'    => 'text',
+		'test/card'    => 'card',
+		'test/head'    => 'head',
 		'test/query'   => 'query',
 		'test/pages'   => 'pages',
 		'test/broken'  => 'broken',
+		'test/window'  => 'window',
 	),
+	'filters' => array(),
 	'refresh' => true,
-	'clients' => array( 'test/blocks/client' => array( '', 'assets/client.js' ) ),
+	'clients' => array(
+		'test/blocks/client' => array(
+			'file'    => 'client.php',
+			'assets'  => array( 'assets/client.js' ),
+			'scripts' => array( 'react' ),
+			'styles'  => array(),
+			'texts'   => array(),
+		),
+	),
 	'actions' => array(),
-	'scripts' => array( 'react', 'react-dom' ),
+	'styles'  => array(),
 	'style'   => null,
 	'texts'   => array(),
 	'editor'  => array(

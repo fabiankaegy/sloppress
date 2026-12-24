@@ -54,6 +54,7 @@
 		"@wordpress/e2e-test-utils-playwright": "1.51.0",
 		"@wordpress/prettier-config": "4.51.0",
 		"@wordpress/scripts": "33.0.0",
+		"acorn": "8.16.0",
 		"autoprefixer": "10.6.2",
 		"chokidar": "4.0.3",
 		"dotenv": "17.4.2",
@@ -83,6 +84,7 @@
 		"qunit": "3.0.0",
 		"react-refresh": "0.14.0",
 		"react-server-dom-webpack": "19.3.1",
+		"rtlcss": "2.6.2",
 		"sass": "1.108.2",
 		"sinon": "16.1.3",
 		"sinon-test": "~3.1.6",
@@ -90,6 +92,7 @@
 		"typescript": "6.0.3",
 		"update-browserslist-db": "1.4.0",
 		"wait-on": "9.5.1",
+		"web-streams-polyfill": "4.5.1",
 		"webpack": "5.109.2"
 	},
 	"dependencies": {
@@ -154,7 +157,9 @@
 		"build:react-app": "node tools/slopfork/react/build.js",
 		"create:react-block": "node tools/slopfork/react/create.js",
 		"test:react": "node tests/react/run.mjs",
+		"test:test262": "node tests/react/test262.mjs",
 		"test:react-build": "node --test tests/react/build.mjs",
+		"test:wpt": "node tests/react/wpt.mjs",
 		"test:e2e": "wp-scripts test-playwright --config tests/e2e/playwright.config.js",
 		"test:visual": "wp-scripts test-playwright --config tests/visual-regression/playwright.config.js",
 		"typecheck:php": "node ./tools/local-env/scripts/docker.js run --rm php composer phpstan --",

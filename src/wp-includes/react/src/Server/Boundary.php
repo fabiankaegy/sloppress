@@ -28,7 +28,8 @@ final class Boundary {
 	public readonly ?Preamble $content_preamble;
 	public readonly ?Preamble $fallback_preamble;
 
-	public function __construct( bool $in_root ) {
+	/** @param string|null $default_digest For errors without a digest. React does not report those with an empty one. */
+	public function __construct( bool $in_root, public readonly ?string $default_digest = null ) {
 		$this->content           = new Hoistables();
 		$this->fallback          = new Hoistables();
 		$this->content_preamble  = $in_root ? new Preamble() : null;

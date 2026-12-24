@@ -4,8 +4,10 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
-/** `FormData.prototype` */
-final class FormDataProto {
+/** `FormData` */
+final class FormDataProto extends Web\Type {
+	use Web\Entries;
+
 	public const METHODS = array(
 		'append'  => 2,
 		'delete'  => 1,
@@ -18,13 +20,25 @@ final class FormDataProto {
 		'set'     => 2,
 		'values'  => 0,
 	);
+	public const SYMBOLS = array( 'iterator' => 'entries' );
+	public const TAG     = 'FormData';
 
-	private static function value( mixed $value ): mixed {
-		return $value instanceof File ? $value : Rt::str( $value );
+	public static function make( Obj $target, mixed $form = null ): FormData {
+		if ( null !== $form ) {
+			Rt::fail( 'TypeError', 'There are no forms on the server. Use `append()` to add values.' );
+		}
+		return new FormData( array(), Rt::targetPrototype( $target, 'FormData' ) );
 	}
 
-	public static function append( FormData $self, mixed $name = null, mixed $value = null ): void {
-		$self->entries[] = array( Rt::str( $name ), self::value( $value ) );
+	private static function value( mixed $value, mixed $name ): mixed {
+		if ( ! $value instanceof File ) {
+			return Rt::str( $value );
+		}
+		return null === $name && null !== $value->name ? $value : $value->named( null === $name ? 'blob' : Rt::str( $name ) );
+	}
+
+	public static function append( FormData $self, mixed $name = null, mixed $value = null, mixed $file_name = null ): void {
+		$self->entries[] = array( Rt::str( $name ), self::value( $value, $file_name ) );
 	}
 
 	public static function delete( FormData $self, mixed $name = null ): void {
@@ -45,37 +59,12 @@ final class FormDataProto {
 		return null !== $self->first( Rt::str( $name ) );
 	}
 
-	/** Replaces the first entry with this name, and removes the others. */
-	public static function set( FormData $self, mixed $name = null, mixed $value = null ): void {
-		$name    = Rt::str( $name );
-		$entries = array();
-		$is_set  = false;
-		foreach ( $self->entries as $entry ) {
-			if ( $entry[0] !== $name ) {
-				$entries[] = $entry;
-			} elseif ( ! $is_set ) {
-				$entries[] = array( $name, self::value( $value ) );
-				$is_set    = true;
-			}
-		}
-		$self->entries = $is_set ? $entries : array( ...$entries, array( $name, self::value( $value ) ) );
+	public static function set( FormData $self, mixed $name = null, mixed $value = null, mixed $file_name = null ): void {
+		$self->entries = self::replaced( $self->entries, Rt::str( $name ), self::value( $value, $file_name ) );
 	}
 
-	public static function forEach( FormData $self, mixed $callback = null, mixed $context = null ): void {
-		foreach ( $self->entries as [ $name, $value ] ) {
-			Rt::call( $callback, $context, $value, $name, $self );
-		}
-	}
-
-	public static function entries( FormData $self ): Gen {
-		return Gen::from( ( static fn () => yield from array_map( static fn ( array $entry ): Arr => new Arr( $entry ), $self->entries ) )() );
-	}
-
-	public static function keys( FormData $self ): Gen {
-		return Gen::from( ( static fn () => yield from array_column( $self->entries, 0 ) )() );
-	}
-
-	public static function values( FormData $self ): Gen {
-		return Gen::from( ( static fn () => yield from array_column( $self->entries, 1 ) )() );
+	/** @return list<array{0: string, 1: mixed}> */
+	private static function current( FormData $self ): array {
+		return $self->entries;
 	}
 }

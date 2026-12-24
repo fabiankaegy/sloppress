@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\Server;
 
+use function substr;
+
 /** A piece of HTML that is rendered on its own. Other segments go into it at their `$index`. */
 final class Segment {
 	public const PENDING   = 0;

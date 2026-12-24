@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function array_key_exists, count, is_array, is_bool, is_float, is_int, is_nan, is_object, is_string, max, min, preg_match, str_starts_with, strlen, strval, substr;
+
 /**
  * The operators of JavaScript, for everything where PHP differs.
  *
@@ -57,8 +59,8 @@ final class Rt {
 	// Types and conversions.
 
 	public static function truthy( mixed $value ): bool {
-		if ( is_bool( $value ) ) {
-			return $value;
+		if ( null === $value || is_bool( $value ) ) {
+			return (bool) $value;
 		}
 		if ( is_string( $value ) ) {
 			return '' !== $value;
@@ -81,7 +83,7 @@ final class Rt {
 			is_int( $value ), is_float( $value ) => 'number',
 			is_bool( $value ) => 'boolean',
 			$value instanceof Func, $value instanceof \Closure => 'function',
-			$value instanceof Proxy => $value->target instanceof Func ? 'function' : 'object',
+			$value instanceof Proxy => $value->isCallable() ? 'function' : 'object',
 			$value instanceof Sym => 'symbol',
 			$value instanceof BigInt => 'bigint',
 			default => 'object',
@@ -92,13 +94,92 @@ final class Rt {
 		return is_array( $value ) || ( is_object( $value ) && ! $value instanceof Nil && ! $value instanceof Sym && ! $value instanceof BigInt );
 	}
 
+	/** Whether it is something that code can call. */
+	public static function callable( mixed $value ): bool {
+		return $value instanceof Func || $value instanceof \Closure || ( $value instanceof Proxy && $value->isCallable() );
+	}
+
+	public static function isConstructor( mixed $value ): bool {
+		return $value instanceof Func ? ! $value->is_arrow : $value instanceof Proxy && self::isConstructor( $value->target );
+	}
+
+	/** Converts a value like `Object()`, but fails for `undefined` and `null`. */
+	public static function object( mixed $value ): Obj {
+		if ( $value instanceof Obj ) {
+			return $value;
+		}
+		if ( null === $value || Nil::Null === $value ) {
+			self::fail( 'TypeError', 'Cannot convert undefined or null to object' );
+		}
+		if ( ! self::isObject( $value ) ) {
+			return new Boxed( $value );
+		}
+		return $value instanceof \Closure
+			? new Func( static fn ( mixed $self, mixed ...$arguments ): mixed => self::call( $value, $self, ...$arguments ) )
+			: new Obj( array_map( Interop::toJs( ... ), get_object_vars( $value ) ) );
+	}
+
+	/** Converts a value to a length. */
+	public static function length( mixed $value ): int {
+		return is_int( $value ) ? max( 0, $value ) : max( 0, min( 9007199254740991, self::int( $value ) ) );
+	}
+
+	/** Converts a value to a position in something, such as an index for `new DataView()`. */
+	public static function index( mixed $value ): int {
+		$index = self::int( $value );
+		return $index >= 0 && $index <= 9007199254740991 ? $index : self::fail( 'RangeError', 'Invalid index: ' . self::display( $value ) );
+	}
+
+	/** Converts an argument that can count from the end to a position between 0 and the length. */
+	public static function position( mixed $value, int $length, int $default = 0 ): int {
+		$index = self::int( $value, $default );
+		return $index < 0 ? max( 0, $length + $index ) : min( $index, $length );
+	}
+
+	/** @return list<mixed> The items of an object with a length, such as `arguments`. */
+	public static function arrayLike( mixed $value ): array {
+		if ( $value instanceof Arr ) {
+			return $value->items();
+		}
+		if ( ! $value instanceof Obj ) {
+			self::fail( 'TypeError', 'CreateListFromArrayLike called on non-object' );
+		}
+		$list   = array();
+		$length = self::length( $value->get( 'length' ) );
+		for ( $index = 0; $index < $length; $index++ ) {
+			$list[] = $value->get( $index );
+		}
+		return $list;
+	}
+
+	/** Returns the method of an object, or `null` if it has none. */
+	public static function getMethod( mixed $object, int|string $key ): mixed {
+		$method = self::get( $object, $key );
+		if ( null === $method || Nil::Null === $method ) {
+			return null;
+		}
+		return self::callable( $method ) ? $method : self::fail( 'TypeError', self::describe( $method ) . ' is not a function' );
+	}
+
+	/** Returns the class for new objects that a method of an object creates. */
+	public static function species( Obj $object, string $default ): Obj {
+		$constructor = $object->get( 'constructor' );
+		if ( null === $constructor ) {
+			return Realm::intrinsic( $default );
+		}
+		if ( ! $constructor instanceof Obj ) {
+			self::fail( 'TypeError', 'The constructor property is not an object' );
+		}
+		$species = $constructor->get( Sym::wellKnown( 'species' )->key );
+		if ( null === $species || Nil::Null === $species ) {
+			return Realm::intrinsic( $default );
+		}
+		return self::isConstructor( $species ) ? $species : self::fail( 'TypeError', 'object.constructor[Symbol.species] is not a constructor' );
+	}
+
 	/** Converts a value like `String()`, which also accepts symbols. */
 	public static function display( mixed $value ): string {
-		return match ( true ) {
-			$value instanceof Sym => (string) $value,
-			$value instanceof BigInt => self::str( $value ) . 'n',
-			default => self::str( $value ),
-		};
+		return $value instanceof Sym ? (string) $value : self::str( $value );
 	}
 
 	public static function str( mixed $value ): string {
@@ -191,11 +272,13 @@ final class Rt {
 			return self::norm( (float) $value );
 		}
 		if ( preg_match( '/^0(?:x([\da-f]+)|o([0-7]+)|b([01]+))$/iD', $value, $match ) ) {
-			return match ( strtolower( $value[1] ) ) {
-				'x' => hexdec( $match[1] ),
-				'o' => octdec( $match[2] ),
-				'b' => bindec( $match[3] ),
-			};
+			return self::round(
+				match ( strtolower( $value[1] ) ) {
+					'x' => hexdec( $match[1] ),
+					'o' => octdec( $match[2] ),
+					'b' => bindec( $match[3] ),
+				}
+			);
 		}
 		return match ( $value ) {
 			'Infinity', '+Infinity' => INF,
@@ -206,9 +289,17 @@ final class Rt {
 
 	/** Stores whole numbers as integers, which makes everything after it faster. */
 	public static function norm( int|float $value ): int|float {
-		return is_float( $value ) && $value < 9007199254740992 && $value > -9007199254740992 && floor( $value ) === $value && ( 0.0 !== $value || INF === fdiv( 1, $value ) )
+		if ( is_int( $value ) ) {
+			return self::round( $value );
+		}
+		return $value < 9007199254740992 && $value > -9007199254740992 && floor( $value ) === $value && ( 0.0 !== $value || INF === fdiv( 1, $value ) )
 			? (int) $value
 			: $value;
+	}
+
+	/** Rounds a whole number like JavaScript, whose numbers are all floats. PHP is exact up to 2^63, not 2^53. */
+	public static function round( int|float $value ): int|float {
+		return $value <= 9007199254740992 && $value >= -9007199254740992 ? $value : (float) $value;
 	}
 
 	/** Converts an argument to a whole number. */
@@ -240,20 +331,26 @@ final class Rt {
 		if ( $value instanceof Obj ) {
 			$convert = $value->get( Realm::$to_primitive ??= Sym::wellKnown( 'toPrimitive' )->key );
 			if ( null !== $convert && Nil::Null !== $convert ) {
-				return self::call( $convert, $value, $hint );
+				$result = self::call( $convert, $value, $hint );
+				return self::isObject( $result ) ? self::fail( 'TypeError', 'Cannot convert object to primitive value' ) : $result;
 			}
-			foreach ( 'string' === $hint || ( 'default' === $hint && $value instanceof DateObj ) ? array( 'toString', 'valueOf' ) : array( 'valueOf', 'toString' ) as $method ) {
-				$function = $value->get( $method );
-				if ( $function instanceof Func ) {
-					$result = ( $function->call )( $value );
-					if ( ! self::isObject( $result ) ) {
-						return $result;
-					}
-				}
-			}
-			self::fail( 'TypeError', 'Cannot convert object to primitive value' );
+			return self::ordinaryPrimitive( $value, $hint );
 		}
 		return $value instanceof \Stringable ? (string) $value : '[object Object]';
+	}
+
+	/** Converts an object with its `toString()` and `valueOf()`. */
+	public static function ordinaryPrimitive( Obj $value, string $hint ): mixed {
+		foreach ( 'string' === $hint ? array( 'toString', 'valueOf' ) : array( 'valueOf', 'toString' ) as $method ) {
+			$function = $value->get( $method );
+			if ( self::callable( $function ) ) {
+				$result = self::call( $function, $value );
+				if ( ! self::isObject( $result ) ) {
+					return $result;
+				}
+			}
+		}
+		self::fail( 'TypeError', 'Cannot convert object to primitive value' );
 	}
 
 	public static function i32( mixed $value ): int {
@@ -274,13 +371,14 @@ final class Rt {
 
 	public static function add( mixed $a, mixed $b ): mixed {
 		if ( ( is_int( $a ) || is_float( $a ) ) && ( is_int( $b ) || is_float( $b ) ) ) {
-			return $a + $b;
+			$sum = $a + $b;
+			return $sum <= 9007199254740992 && $sum >= -9007199254740992 ? $sum : (float) $sum;
 		}
 		if ( ! is_string( $a ) || ! is_string( $b ) ) {
 			$a = self::primitive( $a );
 			$b = self::primitive( $b );
 			if ( ! is_string( $a ) && ! is_string( $b ) ) {
-				return $a instanceof BigInt || $b instanceof BigInt ? BigInt::operate( '+', $a, $b ) : self::num( $a ) + self::num( $b );
+				return $a instanceof BigInt || $b instanceof BigInt ? BigInt::operate( '+', $a, $b ) : self::round( self::num( $a ) + self::num( $b ) );
 			}
 		}
 		return Str::join( self::str( $a ), self::str( $b ) );
@@ -289,13 +387,17 @@ final class Rt {
 	public static function sub( mixed $a, mixed $b ): int|float|BigInt {
 		$a = is_int( $a ) || is_float( $a ) ? $a : self::numeric( $a );
 		$b = is_int( $b ) || is_float( $b ) ? $b : self::numeric( $b );
-		return is_object( $a ) || is_object( $b ) ? BigInt::operate( '-', $a, $b ) : $a - $b;
+		return is_object( $a ) || is_object( $b ) ? BigInt::operate( '-', $a, $b ) : self::round( $a - $b );
 	}
 
 	public static function mul( mixed $a, mixed $b ): int|float|BigInt {
 		$a = is_int( $a ) || is_float( $a ) ? $a : self::numeric( $a );
 		$b = is_int( $b ) || is_float( $b ) ? $b : self::numeric( $b );
-		return is_object( $a ) || is_object( $b ) ? BigInt::operate( '*', $a, $b ) : $a * $b;
+		if ( is_object( $a ) || is_object( $b ) ) {
+			return BigInt::operate( '*', $a, $b );
+		}
+		$product = $a * $b;
+		return 0 === $product && ( $a < 0 || $b < 0 ) ? -0.0 : self::round( $product );
 	}
 
 	public static function div( mixed $a, mixed $b ): int|float|BigInt {
@@ -304,7 +406,7 @@ final class Rt {
 		if ( is_object( $a ) || is_object( $b ) ) {
 			return BigInt::operate( '/', $a, $b );
 		}
-		return 0 == $b ? fdiv( $a, $b ) : $a / $b;
+		return 0 == $a || 0 == $b ? self::norm( fdiv( $a, $b ) ) : $a / $b;
 	}
 
 	public static function mod( mixed $a, mixed $b ): int|float|BigInt {
@@ -313,7 +415,11 @@ final class Rt {
 		if ( is_object( $a ) || is_object( $b ) ) {
 			return BigInt::operate( '%', $a, $b );
 		}
-		return is_int( $a ) && is_int( $b ) && 0 !== $b ? $a % $b : fmod( $a, $b );
+		if ( ! is_int( $a ) || ! is_int( $b ) || 0 === $b ) {
+			return fmod( $a, $b );
+		}
+		$rest = $a % $b;
+		return 0 === $rest && $a < 0 ? -0.0 : $rest;
 	}
 
 	public static function pow( mixed $a, mixed $b ): int|float|BigInt {
@@ -322,10 +428,10 @@ final class Rt {
 		if ( is_object( $a ) || is_object( $b ) ) {
 			return BigInt::operate( '**', $a, $b );
 		}
-		if ( ( 1 === $a || -1 === $a ) && is_infinite( (float) $b ) ) {
+		if ( ( 1 === $a || -1 === $a ) && ! is_finite( (float) $b ) ) {
 			return NAN;
 		}
-		return 0 == $a && $b < 0 ? INF : $a ** $b;
+		return 0 == $a && $b < 0 ? fpow( $a, $b ) : self::round( $a ** $b );
 	}
 
 	public static function neg( mixed $value ): int|float|BigInt {
@@ -345,7 +451,7 @@ final class Rt {
 	/** `++` and `--` */
 	public static function increase( mixed $value, int $change ): int|float|BigInt {
 		$value = self::numeric( $value );
-		return $value instanceof BigInt ? BigInt::operate( '+', $value, new BigInt( (string) $change ) ) : $value + $change;
+		return $value instanceof BigInt ? BigInt::operate( '+', $value, new BigInt( (string) $change ) ) : self::round( $value + $change );
 	}
 
 	public static function bit( string $operator, mixed $a, mixed $b ): int|BigInt {
@@ -396,7 +502,7 @@ final class Rt {
 			return false;
 		}
 		if ( $a instanceof BigInt || $b instanceof BigInt ) {
-			return self::str( $a ) === self::str( $b );
+			return 0 === self::compare( $a, $b );
 		}
 		return self::num( $a ) == self::num( $b );
 	}
@@ -425,12 +531,14 @@ final class Rt {
 			return Str::compare( $a, $b );
 		}
 		if ( $a instanceof BigInt ) {
-			return BigInt::compare( $a, $b instanceof BigInt ? $b : self::num( $b ) );
+			$b = is_string( $b ) ? BigInt::parse( $b ) : self::numeric( $b );
+			return null === $b ? null : BigInt::compare( $a, $b );
+		}
+		if ( $b instanceof BigInt ) {
+			$order = self::compare( $b, $a );
+			return null === $order ? null : -$order;
 		}
 		$a = self::num( $a );
-		if ( $b instanceof BigInt ) {
-			return -BigInt::compare( $b, $a );
-		}
 		$b = self::num( $b );
 		return is_nan( (float) $a ) || is_nan( (float) $b ) ? null : $a <=> $b;
 	}
@@ -463,17 +571,31 @@ final class Rt {
 			self::fail( 'TypeError', "Right-hand side of 'instanceof' is not callable" );
 		}
 		$check = $constructor->get( Realm::$has_instance ??= Sym::wellKnown( 'hasInstance' )->key );
-		if ( $check instanceof Func ) {
-			return self::truthy( ( $check->call )( $constructor, $value ) );
+		if ( null !== $check && Nil::Null !== $check && Realm::$default_has_instance !== $check ) {
+			return self::truthy( self::call( $check, $constructor, $value ) );
 		}
-		if ( ! $constructor instanceof Func ) {
+		if ( ! self::callable( $constructor ) ) {
 			self::fail( 'TypeError', "Right-hand side of 'instanceof' is not callable" );
+		}
+		return self::hasInstance( $constructor, $value );
+	}
+
+	/** Whether an object inherits from the prototype of a constructor. */
+	public static function hasInstance( mixed $constructor, mixed $value ): bool {
+		if ( ! self::callable( $constructor ) ) {
+			return false;
+		}
+		if ( $constructor instanceof Func && $constructor->bound_target ) {
+			return self::instanceof( $value, $constructor->bound_target );
 		}
 		if ( ! $value instanceof Obj ) {
 			return false;
 		}
-		$prototype = $constructor->prototype();
-		for ( $object = $value->proto; $object; $object = $object->proto ) {
+		$prototype = $constructor->get( 'prototype' );
+		if ( ! $prototype instanceof Obj ) {
+			self::fail( 'TypeError', "Function has non-object prototype '" . self::display( $prototype ) . "' in instanceof check" );
+		}
+		for ( $object = $value->parent(); $object; $object = $object->parent() ) {
 			if ( $object === $prototype ) {
 				return true;
 			}
@@ -499,9 +621,25 @@ final class Rt {
 			$key = self::key( $key );
 		}
 		if ( $object instanceof Obj ) {
+			// Most reads are of plain objects, and of properties that they have or that nothing has.
+			if ( Obj::class === $object::class ) {
+				$value = $object->props[ $key ] ?? null;
+				if ( null === $value ) {
+					$proto = $object->proto;
+					if ( $proto === Realm::$object && ! isset( $proto->props[ $key ] ) && ! isset( $proto->pending[ $key ] ) ) {
+						return null;
+					}
+				} elseif ( ! $value instanceof Accessor ) {
+					return $value;
+				}
+			}
 			return $object->get( $key );
 		}
 		if ( is_string( $object ) ) {
+			$method = Realm::$string->props[ $key ] ?? null;
+			if ( $method instanceof Func ) {
+				return $method;
+			}
 			if ( 'length' === $key ) {
 				return Str::length( $object );
 			}
@@ -518,6 +656,32 @@ final class Rt {
 		return self::prototypeOf( $object )?->get( $key, $object );
 	}
 
+	/**
+	 * Reads several properties, for `const { a, b } = value`.
+	 *
+	 * @param list<string> $keys
+	 * @return list<mixed>
+	 */
+	public static function pick( mixed $value, array $keys ): array {
+		$values = array();
+		if ( $value instanceof Obj && Obj::class === $value::class && $value->proto && $value->proto === Realm::$object ) {
+			$props   = $value->props;
+			$proto   = $value->proto;
+			$pending = $proto->pending;
+			foreach ( $keys as $key ) {
+				$item     = $props[ $key ] ?? null;
+				$is_known = null === $item ? ! isset( $proto->props[ $key ] ) && ! isset( $pending[ $key ] ) : ! $item instanceof Accessor;
+				$values[] = $is_known ? $item : $value->get( $key );
+			}
+			return $values;
+		}
+		self::pattern( $value );
+		foreach ( $keys as $key ) {
+			$values[] = self::get( $value, $key );
+		}
+		return $values;
+	}
+
 	/** Reads a property or method of an object from PHP code. */
 	private static function getPhp( object $object, string $key ): mixed {
 		if ( is_callable( array( $object, $key ) ) && method_exists( $object, $key ) ) {
@@ -529,12 +693,12 @@ final class Rt {
 	/** The prototype of a value that is not an object of JavaScript. */
 	public static function prototypeOf( mixed $value ): ?Obj {
 		return match ( true ) {
-			is_string( $value ) => Realm::$string ??= Realm::string(),
-			is_int( $value ), is_float( $value ) => Realm::$number ??= Realm::number(),
-			is_bool( $value ) => Realm::$boolean ??= Realm::boolean(),
-			$value instanceof Sym => Realm::$symbol ??= Realm::symbol(),
-			$value instanceof BigInt => Realm::$bigint ??= Realm::bigint(),
-			$value instanceof \Closure => Realm::$function ??= Realm::function(),
+			is_string( $value ) => Realm::$string ??= Realm::prototype( 'String' ),
+			is_int( $value ), is_float( $value ) => Realm::$number ??= Realm::prototype( 'Number' ),
+			is_bool( $value ) => Realm::$boolean ??= Realm::prototype( 'Boolean' ),
+			$value instanceof Sym => Realm::$symbol ??= Realm::prototype( 'Symbol' ),
+			$value instanceof BigInt => Realm::$bigint ??= Realm::prototype( 'BigInt' ),
+			$value instanceof \Closure => Realm::$function ??= Realm::prototype( 'Function' ),
 			$value instanceof Obj => $value->proto,
 			default => null,
 		};
@@ -545,6 +709,14 @@ final class Rt {
 			$key = self::key( $key );
 		}
 		if ( $object instanceof Obj ) {
+			if ( Obj::class === $object::class && ! $object->integrity && ! isset( $object->attributes[ $key ] ) ) {
+				$current = $object->props[ $key ] ?? null;
+				$proto   = $object->proto;
+				if ( null === $current ? $proto && $proto === Realm::$object && ! isset( $proto->props[ $key ] ) && ! isset( $proto->pending[ $key ] ) : ! $current instanceof Accessor ) {
+					$object->props[ $key ] = $value;
+					return $value;
+				}
+			}
 			$object->set( $key, $value );
 			return $value;
 		}
@@ -555,6 +727,9 @@ final class Rt {
 	}
 
 	public static function delete( mixed $object, mixed $key ): bool {
+		if ( null === $object || Nil::Null === $object ) {
+			self::fail( 'TypeError', 'Cannot convert undefined or null to object' );
+		}
 		return ! $object instanceof Obj || $object->delete( self::key( $key ) );
 	}
 
@@ -601,6 +776,24 @@ final class Rt {
 		self::fail( 'TypeError', self::describe( $function ) . ' is not a function' );
 	}
 
+	/** Returns what to call for a value that is not a `Func`, which fails when it is not a function. */
+	public static function callee( mixed $function ): \Closure {
+		return static fn ( mixed $self, mixed ...$arguments ): mixed => self::call( $function, $self, ...$arguments );
+	}
+
+	/** Returns the closure of a method, which gets the object and then the arguments. */
+	public static function methodOf( mixed $object, mixed $key ): \Closure {
+		$function = self::get( $object, $key );
+		if ( $function instanceof Func ) {
+			return $function->call;
+		}
+		if ( null === $function || Nil::Null === $function ) {
+			$name = self::keyName( self::key( $key ) );
+			return static fn (): never => self::fail( 'TypeError', "$name is not a function" );
+		}
+		return self::callee( $function );
+	}
+
 	/** Calls a method. */
 	public static function invoke( mixed $object, mixed $key, mixed ...$arguments ): mixed {
 		$function = $object instanceof Obj && is_string( $key ) ? $object->get( $key ) : self::get( $object, $key );
@@ -629,86 +822,120 @@ final class Rt {
 		return self::isObject( $result ) ? $result : $object;
 	}
 
-	public static function targetPrototype( Obj $target ): Obj {
-		$prototype = $target instanceof Func ? $target->prototype() : $target->get( 'prototype' );
-		return $prototype instanceof Obj ? $prototype : Realm::$object ??= Realm::object();
+	/** Returns the prototype for the objects that `new` creates. */
+	public static function targetPrototype( Obj $target, string $default = 'Object' ): Obj {
+		$prototype = $target->get( 'prototype' );
+		return $prototype instanceof Obj ? $prototype : Realm::prototype( $default );
 	}
 
 	/** Creates a template object for a tagged template. */
 	public static function template( array $cooked, array $raw ): Arr {
 		$template = new Arr( $cooked );
-		$template->define( 'raw', new Arr( $raw ), Obj::NOT_ENUMERABLE );
-		return $template;
+		$template->define( 'raw', ObjectApi::freeze( null, new Arr( $raw ) ), Obj::NOT_ENUMERABLE );
+		return ObjectApi::freeze( null, $template );
 	}
 
 	// Iteration.
 
+	/** Whether iterating over an array gives its items, which is almost always the case. */
+	private static function isOrdinary( Arr|TypedArray $value ): bool {
+		$key = Realm::$iterator ??= Sym::wellKnown( 'iterator' )->key;
+		if ( $value instanceof TypedArray ) {
+			return $value->get( $key ) === Realm::prototype( 'TypedArray' )->get( 'values' );
+		}
+		return $value->get( $key ) === ( Realm::$array_values ??= Realm::$array->get( 'values' ) );
+	}
+
 	/** Returns something for `foreach` that has the values of an iterable. */
 	public static function iterate( mixed $value ): iterable {
-		if ( $value instanceof Arr && ! isset( $value->props[ Realm::$iterator ??= Sym::wellKnown( 'iterator' )->key ] ) ) {
+		if ( $value instanceof Arr && self::isOrdinary( $value ) ) {
 			return self::iterateArray( $value );
 		}
-		if ( $value instanceof MapObj || $value instanceof SetObj ) {
-			return $value->entries();
-		}
-		if ( is_string( $value ) ) {
-			return mb_str_split( $value );
-		}
-		if ( $value instanceof Gen ) {
+		if ( $value instanceof Gen && $value->isOrdinary() ) {
 			return $value->iterate();
 		}
-		return self::iterateObject( $value );
+		if ( is_string( $value ) ) {
+			return Str::characters( $value );
+		}
+		return self::iterateObject( self::iterator( $value ) );
 	}
 
 	private static function iterateArray( Arr $value ): \Generator {
-		for ( $index = 0; $index < count( $value->list ); $index++ ) {
-			yield $value->list[ $index ];
+		for ( $index = 0; $index < $value->length(); $index++ ) {
+			yield $value->list[ $index ] ?? $value->get( $index );
 		}
 	}
 
-	public static function iterator( mixed $value ): mixed {
-		$method = null === $value || Nil::Null === $value ? null : self::get( $value, Sym::wellKnown( 'iterator' ) );
-		if ( ! $method instanceof Func ) {
+	public static function iterator( mixed $value ): Obj {
+		$method = null === $value || Nil::Null === $value ? null : self::get( $value, Realm::$iterator ??= Sym::wellKnown( 'iterator' )->key );
+		if ( ! self::callable( $method ) ) {
 			self::fail( 'TypeError', self::describe( $value ) . ' is not iterable' );
 		}
-		return ( $method->call )( $value );
+		$iterator = self::call( $method, $value );
+		return $iterator instanceof Obj ? $iterator : self::fail( 'TypeError', 'Result of the Symbol.iterator method is not an object' );
 	}
 
-	private static function iterateObject( mixed $value ): \Generator {
-		$iterator = self::iterator( $value );
-		$next     = self::get( $iterator, 'next' );
-		$done     = false;
+	/** Goes through the values of an iterator. Tells it when the loop ends early. */
+	public static function iterateObject( Obj $iterator, mixed ...$next ): \Generator {
+		$next = $next ? $next[0] : $iterator->get( 'next' );
+		$done = false;
 		try {
 			while ( true ) {
 				$done   = true;
 				$result = self::call( $next, $iterator );
-				if ( ! self::isObject( $result ) ) {
+				if ( ! $result instanceof Obj ) {
 					self::fail( 'TypeError', 'Iterator result ' . self::display( $result ) . ' is not an object' );
 				}
-				if ( self::truthy( self::get( $result, 'done' ) ) ) {
+				if ( self::truthy( $result->get( 'done' ) ) ) {
 					return;
 				}
-				$item = self::get( $result, 'value' );
+				$item = $result->get( 'value' );
 				$done = false;
 				yield $item;
 			}
+		} catch ( GeneratorReturn $return ) {
+			$done = true;
+			self::close( $iterator, true );
+			throw $return;
 		} finally {
-			// The loop ended early.
 			if ( ! $done ) {
-				$return = self::get( $iterator, 'return' );
-				if ( $return instanceof Func ) {
-					( $return->call )( $iterator );
-				}
+				self::close( $iterator );
 			}
+		}
+	}
+
+	/** Ends a loop because of an exception, which is more important than what the iterator does then. */
+	public static function abort( iterable $items, \Throwable $error ): never {
+		if ( $items instanceof \Generator && ! $error instanceof GeneratorReturn ) {
+			try {
+				$items->throw( new GeneratorReturn( null ) );
+			} catch ( \Throwable ) {
+				// Nothing is interested in it.
+			}
+		}
+		throw $error;
+	}
+
+	/** Tells an iterator that nothing needs its next values. */
+	public static function close( Obj $iterator, bool $failed = false ): void {
+		try {
+			$return = self::getMethod( $iterator, 'return' );
+			$result = $return ? self::call( $return, $iterator ) : $iterator;
+		} catch ( \Throwable $error ) {
+			// What went wrong in the loop is more important.
+			if ( $failed ) {
+				return;
+			}
+			throw $error;
+		}
+		if ( ! $failed && ! $result instanceof Obj ) {
+			self::fail( 'TypeError', self::display( $result ) . ' is not an object' );
 		}
 	}
 
 	/** @return list<mixed> */
 	public static function list( mixed $value ): array {
-		if ( $value instanceof Arr ) {
-			return $value->list;
-		}
-		$list = self::iterate( $value );
+		$list = self::each( $value );
 		return is_array( $list ) ? $list : iterator_to_array( $list, false );
 	}
 
@@ -718,25 +945,36 @@ final class Rt {
 	 * @return list<mixed>
 	 */
 	public static function take( mixed $value, int $count ): array {
-		if ( $value instanceof Arr ) {
-			return $value->list;
+		if ( $value instanceof Arr && self::isOrdinary( $value ) ) {
+			return $value->items();
+		}
+		if ( 0 === $count ) {
+			self::close( self::iterator( $value ) );
+			return array();
 		}
 		$list = array();
-		if ( $count > 0 ) {
-			foreach ( self::iterate( $value ) as $item ) {
-				$list[] = $item;
-				if ( count( $list ) === $count ) {
-					break;
-				}
+		foreach ( self::iterate( $value ) as $item ) {
+			$list[] = $item;
+			if ( count( $list ) === $count ) {
+				break;
 			}
 		}
 		return $list;
 	}
 
+	/** The keys for `for…in`, in a loop that can delete some of them. */
+	public static function forInLive( mixed $value ): \Generator {
+		foreach ( self::forIn( $value ) as $key ) {
+			if ( ! $value instanceof Obj || $value->has( $key ) ) {
+				yield $key;
+			}
+		}
+	}
+
 	/** The keys for `for…in`. */
 	public static function forIn( mixed $value ): array {
 		if ( is_string( $value ) ) {
-			return array_map( strval( ... ), range( 0, max( 0, Str::length( $value ) - 1 ) ) );
+			return '' === $value ? array() : array_map( strval( ... ), range( 0, Str::length( $value ) - 1 ) );
 		}
 		if ( ! $value instanceof Obj ) {
 			return array();
@@ -764,8 +1002,9 @@ final class Rt {
 	 * Copies the properties of a value to an object literal.
 	 *
 	 * @param array<int|string, mixed> $props
+	 * @param array<int|string, mixed> $without The names of properties to leave out, as keys.
 	 */
-	public static function spread( array &$props, mixed $value ): void {
+	public static function spread( array &$props, mixed $value, array $without = array() ): void {
 		if ( $value instanceof Obj ) {
 			if ( Obj::class === $value::class && ! $value->attributes ) {
 				$plain = true;
@@ -776,15 +1015,18 @@ final class Rt {
 					}
 				}
 				if ( $plain ) {
-					$props = $props ? array_replace( $props, $value->props ) : $value->props;
+					$added = $without ? array_diff_key( $value->props, $without ) : $value->props;
+					$props = $props ? array_replace( $props, $added ) : $added;
 					return;
 				}
 			}
 			foreach ( $value->keys() as $key ) {
-				$props[ $key ] = $value->get( $key );
+				if ( ! isset( $without[ $key ] ) ) {
+					$props[ $key ] = $value->get( $key );
+				}
 			}
 			foreach ( $value->symbols() as $symbol ) {
-				if ( ! ( ( $value->attributes[ $symbol->key ] ?? 0 ) & Obj::NOT_ENUMERABLE ) ) {
+				if ( ! isset( $without[ $symbol->key ] ) && ! ( ( $value->attributes[ $symbol->key ] ?? 0 ) & Obj::NOT_ENUMERABLE ) ) {
 					$props[ $symbol->key ] = $value->get( $symbol->key );
 				}
 			}
@@ -798,10 +1040,7 @@ final class Rt {
 	/** Returns the other properties for `{ a, ...rest }`. */
 	public static function rest( mixed $value, array $without ): Obj {
 		$props = array();
-		self::spread( $props, $value );
-		foreach ( $without as $key ) {
-			unset( $props[ $key ] );
-		}
+		self::spread( $props, $value, array_flip( $without ) );
 		return new Obj( $props );
 	}
 
@@ -822,14 +1061,6 @@ final class Rt {
 			$set ??= $current->set;
 		}
 		$object->define( $key, new Accessor( $get, $set ), $attributes );
-	}
-
-	/** Gives a function the name of the variable or property that it is assigned to. */
-	public static function named( Func $function, mixed $key ): Func {
-		if ( '' === $function->name ) {
-			$function->name = $key instanceof Sym ? '[' . $key->description . ']' : self::str( $key );
-		}
-		return $function;
 	}
 
 	/**
@@ -853,8 +1084,10 @@ final class Rt {
 	// Classes.
 
 	public static function defineClass( string $name, int $length, mixed $parent, bool $is_derived ): Func {
-		$class     = new Func( static fn (): never => self::fail( 'TypeError', "Class constructor $name cannot be invoked without 'new'" ), $name, $length, null, true );
-		$prototype = $class->prototype();
+		$class = new Func( static fn (): never => self::fail( 'TypeError', "Class constructor $name cannot be invoked without 'new'" ), $name, $length );
+
+		$class->is_class = true;
+		$prototype       = $class->prototype();
 
 		$class->attributes['prototype'] |= Obj::NOT_WRITABLE;
 		if ( $is_derived ) {
@@ -883,6 +1116,12 @@ final class Rt {
 		return $home->proto?->get( self::key( $key ), $self );
 	}
 
+	/** Returns a new reference, for a variable that a closure needs before it has its value. In a loop, each closure needs its own. */
+	public static function &slot(): mixed {
+		$slot = null;
+		return $slot;
+	}
+
 	/** Returns the result of a constructor with a `return` statement. */
 	public static function constructed( mixed $value, mixed $self ): mixed {
 		return self::isObject( $value ) ? $value : $self;
@@ -898,21 +1137,45 @@ final class Rt {
 		return static fn ( mixed ...$arguments ): Promise => Promise::async( static fn (): mixed => $function( ...$arguments ) );
 	}
 
+	/** Creates the object of an async function. */
+	public static function asyncFunction( \Closure $function, string $name, int $length ): Func {
+		$result        = new Func( $function, $name, $length, is_arrow: true );
+		$result->proto = Realm::functionPrototype( 'AsyncFunction' );
+		return $result;
+	}
+
 	/** An async function without `await`. */
 	public static function sync( \Closure $function ): \Closure {
 		return static fn ( mixed ...$arguments ): Promise => Promise::sync( static fn (): mixed => $function( ...$arguments ) );
 	}
 
-	public static function generator( \Closure $function ): \Closure {
-		return static fn ( mixed ...$arguments ): Gen => Gen::from( $function( ...$arguments ) );
+	/** Creates a function that runs in parts. The closure returns a PHP generator. */
+	public static function generator( \Closure $function, string $name, int $length ): Func {
+		return self::special( 'GeneratorFunction', $name, $length, static fn ( Obj $proto, array $arguments ): Gen => Gen::from( $function( ...$arguments ), $proto ) );
 	}
 
-	public static function asyncGenerator( \Closure $function ): \Closure {
-		return static fn ( mixed ...$arguments ): AsyncGen => new AsyncGen( Gen::from( $function( ...$arguments ) ) );
+	public static function asyncGenerator( \Closure $function, string $name, int $length ): Func {
+		return self::special( 'AsyncGeneratorFunction', $name, $length, static fn ( Obj $proto, array $arguments ): AsyncGen => new AsyncGen( Gen::from( $function( ...$arguments ) ), $proto ) );
+	}
+
+	private static function special( string $kind, string $name, int $length, \Closure $create ): Func {
+		$parent = Realm::functionPrototype( $kind );
+		$result = new Func( static fn (): mixed => null, $name, $length, is_arrow: true );
+
+		$result->proto            = $parent;
+		$result->result_prototype = $parent->get( 'prototype' );
+
+		// A weak reference, because otherwise only the garbage collector could free it.
+		$reference    = \WeakReference::create( $result );
+		$result->call = static function ( mixed ...$arguments ) use ( $reference, $parent, $create ): Obj {
+			$prototype = $reference->get()?->props['prototype'] ?? null;
+			return $create( $prototype instanceof Obj ? $prototype : $parent->get( 'prototype' ), $arguments );
+		};
+		return $result;
 	}
 
 	/** Like `iterate()`, for loops that do not change the array. */
 	public static function each( mixed $value ): iterable {
-		return $value instanceof Arr ? $value->list : self::iterate( $value );
+		return ( $value instanceof Arr || $value instanceof TypedArray ) && self::isOrdinary( $value ) ? $value->items() : self::iterate( $value );
 	}
 }
