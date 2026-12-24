@@ -872,7 +872,7 @@ class WP_Script_Modules {
 
 		// Iterate over all registered scripts, finding dependents of the script passed to this method.
 		foreach ( $this->registered as $registered_id => $args ) {
-			if ( in_array( $id, wp_list_pluck( $args['dependencies'], 'id' ), true ) ) {
+			if ( in_array( $id, array_column( $args['dependencies'], 'id' ), true ) ) {
 				$dependents[] = $registered_id;
 			}
 		}
