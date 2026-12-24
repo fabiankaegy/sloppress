@@ -81,6 +81,13 @@ test.describe( 'Styles in the admin app', () => {
 			// The first entry is the last one that was saved, and the last one is the theme.
 			await page.goto( '/wp-admin/themes.php?page=styles' );
 			await page.getByRole( 'button', { name: 'Revisions' } ).click();
+			await page.getByRole( 'option' ).first().waitFor();
+			// Other tests save styles too, and the list has pages.
+			const pages = page.getByRole( 'combobox', { name: 'Current page' } );
+			if ( await pages.count() ) {
+				await pages.click();
+				await page.getByRole( 'option', { name: /^\d+$/ } ).last().click();
+			}
 			await page
 				.getByRole( 'option', { name: 'Reset the styles to the theme defaults' } )
 				.click();

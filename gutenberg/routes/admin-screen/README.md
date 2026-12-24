@@ -19,6 +19,8 @@ add_action( 'admin_menu', function () {
 
 The URL is `tools.php?page=notes`. The function in `data` returns an array with everything that the component needs, such as the notes and a nonce. It runs again after each change. The app checks the capability before it calls the function.
 
+A screen that WordPress has already, with a file of its own, keeps its address: `'file' => 'font-library.php'` shows the app in place of what the file prints. The file still checks what the user can do, and its entry in the menu stays.
+
 Core has a function for this in the file of the feature, on the `admin_menu` hook.
 
 ## 2. Render it

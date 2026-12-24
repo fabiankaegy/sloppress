@@ -130,7 +130,7 @@ One draft pull request for each:
 4. Patterns. The thread that redesigns the pattern library owns the list and its filters.
 5. Navigation.
 6. Styles, with the Style Book, the revisions and the preview of a theme.
-7. Fonts on the server.
+7. Fonts on the server, and Connectors in the same way.
 8. The logo in Settings → General.
 9. The redirects, and the links and commands of core.
 10. The end of `site-editor.php` as an application, with an entry in `FORK.md` about what is not used anymore. `gutenberg/packages/edit-site` and the `site-editor-v2` routes stay as they are, so that the daily sync has no conflicts there.

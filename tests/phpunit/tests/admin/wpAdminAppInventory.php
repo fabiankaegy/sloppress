@@ -61,8 +61,8 @@ class Tests_Admin_WpAdminAppInventory extends WP_UnitTestCase {
 		}
 
 		set_current_screen( $screen );
-		// The posts lists have their own code.
-		$this->assertEqualSets( array_diff( $files, array( 'edit.php' ) ), array_keys( wp_get_admin_app_screens() ) );
+		// The posts lists have their own code, and the others are pages of the app.
+		$this->assertEqualSets( array_diff( $files, array( 'edit.php', 'font-library.php', 'options-connectors.php' ) ), array_keys( wp_get_admin_app_screens() ) );
 	}
 
 	public function data_admins() {

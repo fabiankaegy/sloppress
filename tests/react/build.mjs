@@ -59,6 +59,14 @@ test( 'code that only looks like a mistake is none', async () => {
 	await card( '<RichText attribute="summary" />', { name: 'core/details', title: undefined, attributes: undefined } );
 } );
 
+test( 'a file can start with many comments', { timeout: 60_000 }, async () => {
+	// The directive after them still counts, or the state would be an error.
+	const comments = '// a // b // c\n/* d * e */ /** f */\n'.repeat( 40 );
+	const { manifest } = await card( '{ useState( 1 )[ 0 ] }', {}, `${ comments }'use client';\nimport { useState } from 'react';\n` );
+	assert.equal( Object.keys( manifest.clients ).length, 1 );
+	await card( '', {}, comments );
+} );
+
 test( 'types and roles come from the block.json and the primitives', async () => {
 	const { read } = await card( '<RichText attribute="title" /><Image attribute="photo" /><Repeat attribute="items">{ () => <Link attribute="link"><RichText attribute="text" /></Link> }</Repeat>', {
 		attributes: { ...metadata.attributes, items: { type: 'array', items: { type: 'object', properties: { size: { type: 'string', enum: [ 'S', 'L' ] } } } }, posts: { type: 'array', control: 'post' }, tags: { type: 'array', items: { type: 'string' } } },

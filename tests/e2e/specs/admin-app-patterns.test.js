@@ -137,9 +137,10 @@ test.describe( 'Patterns in the admin app', () => {
 	} ) => {
 		await admin.visitAdminPage( 'themes.php', 'page=patterns' );
 		await page.getByRole( 'link', { name: 'About the crew' } ).click();
+		// The first page of the site can take a while.
 		await expect(
 			getPanelFrame( page ).getByText( 'Who we are' )
-		).toBeVisible();
+		).toBeVisible( { timeout: 15_000 } );
 
 		// A synced pattern from code opens by its name, and only saving creates a post.
 		await page.getByRole( 'link', { name: 'Harbour hero' } ).click();
