@@ -82,4 +82,27 @@ test.describe( 'Panels of the admin app', () => {
 		await expect( list ).toBeVisible();
 		await expect( open ).toBeFocused();
 	} );
+
+	test( 'end with the window, also below a bar of a plugin', async ( {
+		admin,
+		page,
+	} ) => {
+		for ( const size of [
+			{ width: 1280, height: 800 },
+			{ width: 390, height: 800 },
+		] ) {
+			await page.setViewportSize( size );
+			await admin.visitAdminPage( 'options-general.php' );
+			const save = page
+				.locator( '#wp-admin-app' )
+				.getByRole( 'button', { name: 'Save', exact: true } );
+			await expect( save ).toBeInViewport( { ratio: 1 } );
+			await page.evaluate( () => {
+				const bar = document.createElement( 'div' );
+				bar.style.height = '60px';
+				document.getElementById( 'wpbody' ).before( bar );
+			} );
+			await expect( save ).toBeInViewport( { ratio: 1 } );
+		}
+	} );
 } );

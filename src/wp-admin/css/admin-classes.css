@@ -1,0 +1,270 @@
+/*
+ * The markup of WordPress with the values of the design system.
+ *
+ * Screens and plugins print `.button`, `.notice`, `.form-table` and so on. The stylesheets of
+ * core draw these, and the components of the design system draw the same things a little
+ * different. This file gives the classes of core the values of the components.
+ *
+ * - Only values: colors, borders, corners, type, and the ring around what has the focus. No
+ *   layout, and no `!important`.
+ * - The selectors are the ones of core, and the file comes right after those of core. So
+ *   what overrides core also overrides this, and a plugin with its own design keeps it.
+ */
+
+/* Text. */
+
+body,
+h1,
+h2,
+h3,
+h4,
+.widefat td,
+.widefat th {
+	color: var(--wpds-color-foreground-content-neutral);
+}
+
+.description,
+.subtitle,
+.form-table span.description,
+p.description,
+.form-wrap p,
+.form-input-tip {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+/* The title of a page, as in the header of a screen. */
+.wrap h1 {
+	font-size: var(--wpds-typography-font-size-xl);
+	font-weight: var(--wpds-typography-font-weight-emphasis);
+}
+
+h2,
+h3 {
+	font-size: var(--wpds-typography-font-size-lg);
+	font-weight: var(--wpds-typography-font-weight-emphasis);
+}
+
+.form-table th,
+.form-wrap label {
+	color: var(--wpds-color-foreground-content-neutral);
+	font-size: var(--wpds-typography-font-size-md);
+	font-weight: 500;
+}
+
+.form-table td {
+	font-size: var(--wpds-typography-font-size-md);
+}
+
+code {
+	border-radius: var(--wpds-border-radius-sm);
+	background: var(--wpds-color-background-surface-neutral-weak);
+}
+
+hr {
+	border-block-start-color: var(--wpds-color-stroke-surface-neutral-weak);
+	border-block-end-color: transparent;
+}
+
+/* Buttons. */
+
+.wp-core-ui .button,
+.wp-core-ui .button-primary,
+.wp-core-ui .button-secondary {
+	padding-inline: var(--wpds-dimension-padding-md);
+	border-radius: var(--wpds-border-radius-sm);
+	font-weight: var(--wpds-typography-font-weight-emphasis);
+}
+
+.wrap .add-new-h2,
+.wrap .add-new-h2:active,
+.wrap .page-title-action,
+.wrap .page-title-action:active,
+.wrap .page-title-action:focus {
+	border-color: var(--wp-admin-theme-color);
+	border-radius: var(--wpds-border-radius-sm);
+	color: var(--wp-admin-theme-color);
+	font-weight: var(--wpds-typography-font-weight-emphasis);
+}
+
+.wrap .add-new-h2:hover,
+.wrap .page-title-action:hover {
+	border-color: var(--wp-admin-theme-color-darker-20);
+	color: var(--wp-admin-theme-color-darker-20);
+}
+
+.wp-core-ui .button-primary {
+	color: var(--wpds-color-foreground-interactive-brand-strong);
+}
+
+.wp-core-ui .button-primary[aria-disabled="true"],
+.wp-core-ui .button-primary[aria-disabled="true"]:hover {
+	border-color: var(--wpds-color-background-interactive-brand-strong-disabled);
+	background: var(--wpds-color-background-interactive-brand-strong-disabled);
+	color: var(--wpds-color-foreground-interactive-brand-strong-disabled);
+}
+
+.wp-core-ui .button-link-delete,
+.wp-core-ui .button-link-delete:hover,
+.wp-core-ui .button-link-delete:focus {
+	color: var(--wpds-color-foreground-interactive-error);
+}
+
+/* Fields. */
+
+textarea,
+input {
+	font-size: var(--wpds-typography-font-size-md);
+}
+
+input[type="text"],
+input[type="password"],
+input[type="color"],
+input[type="date"],
+input[type="datetime"],
+input[type="datetime-local"],
+input[type="email"],
+input[type="month"],
+input[type="number"],
+input[type="search"],
+input[type="tel"],
+input[type="time"],
+input[type="url"],
+input[type="week"],
+select,
+textarea {
+	border-color: var(--wpds-color-stroke-interactive-neutral);
+	border-radius: var(--wpds-border-radius-sm);
+	color: var(--wpds-color-foreground-interactive-neutral);
+}
+
+.wp-core-ui select {
+	border-color: var(--wpds-color-stroke-interactive-neutral);
+	color: var(--wpds-color-foreground-interactive-neutral);
+	font-size: var(--wpds-typography-font-size-md);
+}
+
+.wp-core-ui select:hover,
+.wp-core-ui select:active {
+	border-color: var(--wpds-color-stroke-interactive-neutral-active);
+}
+
+.wp-core-ui select.disabled,
+.wp-core-ui select:disabled {
+	border-color: var(--wpds-color-stroke-interactive-neutral-disabled);
+	background-color: var(--wpds-color-background-interactive-neutral-disabled);
+	color: var(--wpds-color-foreground-interactive-neutral-disabled);
+}
+
+input:disabled,
+input.disabled,
+select:disabled,
+select.disabled,
+textarea:disabled,
+textarea.disabled {
+	border-color: var(--wpds-color-stroke-interactive-neutral-disabled);
+	background: var(--wpds-color-background-interactive-neutral-disabled);
+	color: var(--wpds-color-foreground-interactive-neutral-disabled);
+}
+
+/* The ring around what has the focus. The one of core has no space around the control. */
+
+.wp-core-ui .button.focus,
+.wp-core-ui .button:focus,
+.wp-core-ui .button-secondary:focus,
+.wp-core-ui .button-primary.focus,
+.wp-core-ui .button-primary:focus,
+.wp-core-ui .button-link:focus,
+.wrap .page-title-action:focus,
+a:focus,
+input[type="text"]:focus,
+input[type="password"]:focus,
+input[type="color"]:focus,
+input[type="date"]:focus,
+input[type="datetime"]:focus,
+input[type="datetime-local"]:focus,
+input[type="email"]:focus,
+input[type="month"]:focus,
+input[type="number"]:focus,
+input[type="search"]:focus,
+input[type="tel"]:focus,
+input[type="time"]:focus,
+input[type="url"]:focus,
+input[type="week"]:focus,
+input[type="checkbox"]:focus,
+input[type="radio"]:focus,
+select:focus,
+.wp-core-ui select:focus,
+textarea:focus {
+	box-shadow: none;
+	outline: var(--wpds-border-width-focus) solid var(--wp-admin-theme-color);
+	outline-offset: 2px;
+}
+
+/* After a click, only a field shows it. */
+.wp-core-ui .button:focus:where(:not(:focus-visible)),
+.wp-core-ui .button-link:focus:where(:not(:focus-visible)),
+a:focus:where(:not(:focus-visible)) {
+	outline-color: transparent;
+}
+
+/* Boxes, tables and tabs. */
+
+.postbox,
+.stuffbox,
+.card,
+.widefat {
+	border-color: var(--wpds-color-stroke-surface-neutral);
+	border-radius: var(--wpds-border-radius-lg);
+	box-shadow: none;
+}
+
+.postbox-header,
+.widefat thead th,
+.widefat thead td {
+	border-block-end-color: var(--wpds-color-stroke-surface-neutral-weak);
+}
+
+.widefat tfoot th,
+.widefat tfoot td {
+	border-block-start-color: var(--wpds-color-stroke-surface-neutral-weak);
+}
+
+.widefat thead th,
+.widefat thead td,
+.widefat tfoot th,
+.widefat tfoot td {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-size: var(--wpds-typography-font-size-md);
+}
+
+.nav-tab-wrapper {
+	border-block-end-color: var(--wpds-color-stroke-surface-neutral-weak);
+}
+
+.nav-tab,
+.nav-tab:hover,
+.nav-tab:focus,
+.nav-tab-active,
+.nav-tab-active:hover,
+.nav-tab-active:focus,
+.nav-tab-active:focus:active {
+	border-color: transparent;
+	border-block-end: 2px solid transparent;
+	background: transparent;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-size: var(--wpds-typography-font-size-md);
+	font-weight: var(--wpds-typography-font-weight-default);
+}
+
+.nav-tab:hover {
+	color: var(--wpds-color-foreground-content-neutral);
+}
+
+.nav-tab-active,
+.nav-tab-active:hover,
+.nav-tab-active:focus,
+.nav-tab-active:focus:active {
+	border-block-end-color: var(--wp-admin-theme-color);
+	color: var(--wpds-color-foreground-content-neutral);
+	font-weight: 500;
+}
