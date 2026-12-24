@@ -1,0 +1,37 @@
+.react-demo-tabs__list {
+	display: flex;
+	gap: 0.25rem;
+	border-bottom: 1px solid color-mix(in srgb, currentcolor 20%, transparent);
+}
+
+.react-demo-tabs__list button {
+	margin-bottom: -1px;
+	padding: 0.6rem 0.9rem;
+	border: 0;
+	border-bottom: 2px solid transparent;
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.react-demo-tabs__list button[aria-selected="true"] {
+	border-color: currentcolor;
+	font-weight: 600;
+}
+
+.wp-block-react-demo-tab {
+	padding-block: 1.25rem;
+}
+
+.wp-block-react-demo-likes,
+.wp-block-react-demo-next-tab {
+	padding: 0.45rem 0.9rem;
+	border: 1px solid color-mix(in srgb, currentcolor 30%, transparent);
+	border-radius: 999px;
+	background: none;
+	color: inherit;
+	font: inherit;
+	font-size: 0.9em;
+	cursor: pointer;
+}

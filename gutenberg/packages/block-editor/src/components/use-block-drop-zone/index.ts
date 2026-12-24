@@ -333,6 +333,7 @@ export default function useBlockDropZone( {
 		isZoomOut,
 		getSectionRootClientId,
 		getBlockParents,
+		getBlockRootClientId,
 	} = unlock( useSelect( blockEditorStore ) );
 	const {
 		showInsertionPoint,
@@ -377,7 +378,16 @@ export default function useBlockDropZone( {
 					return;
 				}
 
-				const allowedBlocks = getAllowedBlocks( targetRootClientId );
+				// Blocks can always move within their container, also when it is full.
+				const getDroppableBlocks = ( clientId: string | null ) =>
+					draggedBlockClientIds.length &&
+					draggedBlockClientIds.every(
+						( id: string ) =>
+							getBlockRootClientId( id ) === clientId
+					)
+						? undefined
+						: getAllowedBlocks( clientId );
+				const allowedBlocks = getDroppableBlocks( targetRootClientId );
 				const targetBlockName = getBlockName( targetRootClientId );
 
 				const draggedBlockNames = getBlockNamesByClientId(
@@ -396,7 +406,7 @@ export default function useBlockDropZone( {
 					!! dropZoneElement &&
 					isDropTargetValid(
 						getBlockType,
-						getAllowedBlocks( parentBlockClientId ),
+						getDroppableBlocks( parentBlockClientId ),
 						draggedBlockNames,
 						getBlockName( parentBlockClientId )
 					);
@@ -580,6 +590,7 @@ export default function useBlockDropZone( {
 				getBlocks,
 				getBlockListSettings,
 				getBlockIndex,
+				getBlockRootClientId,
 				registry,
 				startDragging,
 				showInsertionPoint,

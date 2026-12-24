@@ -880,9 +880,42 @@ getCurrentThemeGlobalStylesRevisions.shouldInvalidate = ( action: Action ) => {
 
 export const getBlockPatterns =
 	() =>
-	async ( { dispatch }: CoreDataThunkArgs ) => {
+	async ( { dispatch, registry, select }: CoreDataThunkArgs ) => {
 		const patterns = await fetchBlockPatterns();
-		dispatch( { type: 'RECEIVE_BLOCK_PATTERNS', patterns } );
+		// Instances of synced patterns read these records. Without them, every
+		// preview would request its own.
+		const query = { context: 'view' };
+		registry.batch( () => {
+			patterns.forEach( ( { name, title, syncedContent } ) => {
+				const args = [
+					'postType',
+					'wp_block',
+					name as string,
+					query,
+				] as const;
+				if (
+					syncedContent === undefined ||
+					select.hasEntityRecord( ...args )
+				) {
+					return;
+				}
+				// Not all at once, because an array would be the list of
+				// patterns that people created.
+				dispatch.receiveEntityRecords(
+					'postType',
+					'wp_block',
+					{
+						id: name,
+						slug: name,
+						title: { raw: title, rendered: title },
+						content: { raw: syncedContent },
+					},
+					query
+				);
+				dispatch.finishResolution( 'getEntityRecord', [ ...args ] );
+			} );
+			dispatch( { type: 'RECEIVE_BLOCK_PATTERNS', patterns } );
+		} );
 	};
 
 export const getBlockPatternCategories =

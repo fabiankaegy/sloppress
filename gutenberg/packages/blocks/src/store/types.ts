@@ -125,6 +125,7 @@ export type Action =
 			name: string;
 			label?: string;
 			usesContext?: string[];
+			fields?: BlockBindingsSource[ 'fields' ];
 			getValues?: Function;
 			setValues?: Function;
 			canUserEditValue?: Function;

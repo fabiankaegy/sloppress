@@ -1,0 +1,11 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "react-demo/window",
+	"title": "React in the browser",
+	"category": "widgets",
+	"supports": {
+		"autoRegister": true
+	},
+	"component": "file:./view.jsx"
+}

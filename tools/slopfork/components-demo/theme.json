@@ -1,0 +1,47 @@
+{
+	"version": 3,
+	"settings": {
+		"patternOptions": {
+			"backgrounds": {
+				"label": "Background",
+				"choices": [
+					{
+						"value": "grey",
+						"label": "Grey",
+						"attributes": {
+							"className": "is-style-section-1"
+						}
+					},
+					{
+						"value": "yellow",
+						"label": "Yellow",
+						"attributes": {
+							"className": "is-style-section-3"
+						}
+					},
+					{
+						"value": "pink",
+						"label": "Pink",
+						"attributes": {
+							"className": "is-style-section-2"
+						}
+					},
+					{
+						"value": "violet",
+						"label": "Violet",
+						"attributes": {
+							"className": "is-style-section-4"
+						}
+					},
+					{
+						"value": "black",
+						"label": "Black",
+						"attributes": {
+							"className": "is-style-section-5"
+						}
+					}
+				]
+			}
+		}
+	}
+}

@@ -25,6 +25,16 @@ function EditorKeyboardShortcutsRegister() {
 		} );
 
 		registerShortcut( {
+			name: 'core/editor/next-editing-view',
+			category: 'global',
+			description: __( 'Switch to the next mode, such as Design.' ),
+			keyCombination: {
+				modifier: 'access',
+				character: 'e',
+			},
+		} );
+
+		registerShortcut( {
 			name: 'core/editor/save',
 			category: 'global',
 			description: __( 'Save your changes.' ),

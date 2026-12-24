@@ -1,6 +1,11 @@
 import type { RefObject } from 'react';
 import type { RichTextData } from '../create';
-import type { RichTextFormatList, RichTextValue } from '../types';
+import type { getObjectContentKey } from '.';
+import type {
+	GetObjectContent,
+	RichTextFormatList,
+	RichTextValue,
+} from '../types';
 
 /**
  * The internal record of a rich text field. `_newActiveFormats` holds the
@@ -46,6 +51,11 @@ export type RichTextBaseProps<
 	__unstableAfterParse?: RecordFormatsHandler;
 	__unstableBeforeSerialize?: RecordFormatsHandler;
 	__unstableAddInvisibleFormats?: RecordFormatsHandler;
+	/**
+	 * The content to show for objects that are not editable. Pass what it
+	 * depends on in `__unstableDependencies`.
+	 */
+	[ getObjectContentKey ]?: GetObjectContent;
 };
 
 /**

@@ -99,9 +99,9 @@ function wp_default_packages_vendor( $scripts ) {
 	);
 
 	$vendor_scripts_versions = array(
-		'react'                       => '18.3.1.1', // Final .1 due to switch to UMD build, can be removed in the next update.
-		'react-dom'                   => '18.3.1.1', // Final .1 due to switch to UMD build, can be removed in the next update.
-		'react-jsx-runtime'           => '18.3.1',
+		'react'                       => '19.3.1',
+		'react-dom'                   => '19.3.1',
+		'react-jsx-runtime'           => '19.3.1',
 		'regenerator-runtime'         => '0.14.1',
 		'moment'                      => '2.31.0',
 		'lodash'                      => '4.18.1',

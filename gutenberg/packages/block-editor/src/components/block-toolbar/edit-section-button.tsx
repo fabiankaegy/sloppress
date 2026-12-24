@@ -9,6 +9,7 @@ import type { ClientIdProps } from './types';
 
 export default function EditSectionButton( { clientId }: ClientIdProps ) {
 	const {
+		canEditSections,
 		isSectionBlock,
 		isEditingContentOnlySection,
 		editContentOnlySection,
@@ -33,6 +34,7 @@ export default function EditSectionButton( { clientId }: ClientIdProps ) {
 	// so we also check isEditingContentOnlySection to show "Exit pattern".
 	if (
 		! clientId ||
+		! canEditSections ||
 		( ! isSectionBlock && ! isEditingContentOnlySection ) ||
 		// Only the block name is read.
 		isReusableBlock( blockType as Block | null ) ||

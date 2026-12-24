@@ -46,13 +46,6 @@ Enables drag and drop functionality to the available block patterns.
 -   Type: `boolean`
 -   Required: No
 
-#### orientation
-
-The orientation value determines which arrow keys can be used to move focus. Available options are (`vertical`|`horizontal`). If not provided all arrow keys work.
-
--   Type: `string`
--   Required: No
-
 #### label
 
 The aria label for the block patterns list.
@@ -61,13 +54,13 @@ The aria label for the block patterns list.
 -   Required: No
 -   Default: `Block Patterns`
 
-#### showTitlesAsTooltip
+#### minColumnWidth
 
-Whether to render the title of each pattern as a tooltip. User-defined patterns always show their visual title regardless of this prop.
+The narrowest that a column gets, in pixels. The list has as many columns as fit.
 
--   Type: `boolean`
+-   Type: `number`
 -   Required: No
--   Default: `false`
+-   Default: `200`
 
 ## Related components
 

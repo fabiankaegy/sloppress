@@ -86,6 +86,9 @@ export interface Pattern extends CommonPost {
 	excerpt?: string | { raw: string; rendered: string };
 	meta?: Record< string, any >;
 	wp_pattern_sync_status?: string;
+	/** Only set for patterns that a theme or a plugin provides. */
+	source?: string;
+	has_theme_file?: boolean;
 }
 
 export type Post = Template | TemplatePart | Pattern | BasePost;

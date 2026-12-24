@@ -1,6 +1,7 @@
 import { __, sprintf } from '@wordpress/i18n';
 import { createInterpolateElement } from '@wordpress/element';
 import { dateI18n, getDate, getSettings } from '@wordpress/date';
+import { isDateFloating } from './is-date-floating';
 import type { PostWithDate } from './types';
 
 const getFormattedDate = ( dateToDisplay: string | null ) =>
@@ -69,13 +70,13 @@ const DateView = ( { item }: { item: PostWithDate } ) => {
 		);
 	}
 
-	// Pending posts show the modified date if it's newer.
+	// Posts in a step before publishing show the modified date if it's newer.
 	const dateToDisplay =
 		getDate( item.modified ?? null ) > getDate( item.date ?? null )
 			? item.modified
 			: item.date;
 
-	const isPending = item.status === 'pending';
+	const isPending = item.status === 'pending' || isDateFloating( item );
 	if ( isPending ) {
 		return (
 			<span>

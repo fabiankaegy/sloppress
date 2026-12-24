@@ -1,5 +1,6 @@
 import { store as blockEditorStore } from '@wordpress/block-editor';
 import { createSelector, createRegistrySelector } from '@wordpress/data';
+import { __ } from '@wordpress/i18n';
 import {
 	layout,
 	symbol,
@@ -19,6 +20,7 @@ import {
 	getCurrentPostId,
 	getEditorSettings,
 	getCurrentPostRevisionsCount,
+	getCurrentRevisionId,
 } from './selectors';
 import {
 	getEntityFields as _getEntityFields,
@@ -26,7 +28,7 @@ import {
 } from '../dataviews/store/private-selectors';
 import { unlock } from '../lock-unlock';
 import { STORE_NAME } from './constants';
-import type { EditorState } from './types';
+import type { EditingMode, EditingView, EditorState } from './types';
 
 const EMPTY_INSERTION_POINT = {
 	rootClientId: undefined,
@@ -473,16 +475,6 @@ export function isShowingRevisionDiff( state: EditorState ): boolean {
 }
 
 /**
- * Returns the current revision ID in revisions mode.
- *
- * @param state Global application state.
- * @return The revision ID, or null if not in revisions mode.
- */
-export function getCurrentRevisionId( state: EditorState ): number | null {
-	return state.revisionId;
-}
-
-/**
  * Returns whether the revisions view shows the backup kept in the browser.
  *
  * @param state Global application state.
@@ -737,3 +729,71 @@ export const isCollaborationEnabledForCurrentPost = createRegistrySelector(
 		);
 	}
 );
+
+/**
+ * Whether people can switch between the Write and Design modes. A site can
+ * turn that off, for example for some roles, with the `canSwitchEditingMode`
+ * editor setting. There are no modes when it opted out of content-only patterns.
+ *
+ * @param state Global application state.
+ * @return Whether the mode can be switched.
+ */
+export function canSwitchEditingMode( state: EditorState ): boolean {
+	const settings = getEditorSettings( state );
+	return (
+		settings.canSwitchEditingMode !== false &&
+		! settings.disableContentOnlyForUnsyncedPatterns
+	);
+}
+
+/**
+ * Returns the mode in which people edit the page. In `write`, patterns only
+ * let them change their content. In `design`, everything can be changed. The
+ * `defaultEditingMode` editor setting applies until someone switches.
+ *
+ * @param state Global application state.
+ * @return The mode.
+ */
+export const getEditingMode = createRegistrySelector(
+	( select ) =>
+		( state: EditorState ): EditingMode => {
+			const settings = getEditorSettings( state );
+			if ( settings.disableContentOnlyForUnsyncedPatterns ) {
+				return 'design';
+			}
+			const mode =
+				( canSwitchEditingMode( state ) &&
+					select( preferencesStore ).get( 'core', 'editingMode' ) ) ||
+				settings.defaultEditingMode;
+			return mode === 'design' ? 'design' : 'write';
+		}
+);
+
+/**
+ * Returns the registered views, see `registerEditingView()`.
+ *
+ * @param state Global application state.
+ * @return The views.
+ */
+export function getEditingViews( state: EditorState ): EditingView[] {
+	return state.editingViews;
+}
+
+/**
+ * Returns why the content of the post is locked, see `PluginContentLock`.
+ *
+ * @param state Global application state.
+ * @return The message of the first lock, or nothing without a lock.
+ */
+export function getPostContentLockMessage(
+	state: EditorState
+): string | undefined {
+	const messages = Object.values( state.postContentLock );
+	if ( ! messages.length ) {
+		return undefined;
+	}
+	return (
+		messages.find( Boolean ) ??
+		__( 'This content is locked. You can read it, but not change it.' )
+	);
+}

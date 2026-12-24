@@ -159,6 +159,12 @@ Settings related to the lightbox.
 
 ---
 
+### patternOptions
+
+Presets for the options of synced patterns, by name. An option of a block uses one with `"preset":"name"`, and changes here apply to all patterns that do.
+
+---
+
 ### position
 
 Settings related to position.

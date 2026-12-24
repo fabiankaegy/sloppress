@@ -1,8 +1,8 @@
 import type { PostWithDate } from './types';
 
 /**
- * Whether the post has no date of its own yet and publishes immediately: a
- * draft or pending post whose date was reset (`null`), or still follows its
+ * Whether the post has no date of its own yet and publishes immediately: an
+ * unpublished post whose date was reset (`null`), or still follows its
  * modified date, as the server keeps it while it floats.
  *
  * Pass the saved status of the post: a status edited but not saved yet doesn't
@@ -13,7 +13,8 @@ import type { PostWithDate } from './types';
  */
 export function isDateFloating( item: PostWithDate ): boolean {
 	if (
-		! [ 'draft', 'auto-draft', 'pending' ].includes( item.status ?? '' )
+		! item.status ||
+		[ 'publish', 'private', 'future', 'trash' ].includes( item.status )
 	) {
 		return false;
 	}

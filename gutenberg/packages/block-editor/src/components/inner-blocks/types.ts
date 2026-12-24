@@ -5,8 +5,9 @@ import type {
 	Ref,
 	RefCallback,
 } from 'react';
-import type { BlockType } from '@wordpress/blocks';
+import type { Block, BlockType } from '@wordpress/blocks';
 import type { Layout } from '../../layouts/types';
+import type { RenderBlockListItems } from '../block-list/types';
 import type { UseBlockSyncProps } from '../provider/types';
 import type { BlockTemplate } from '../../store/types';
 
@@ -16,6 +17,7 @@ import type { BlockTemplate } from '../../store/types';
 export interface DirectInsertBlock {
 	name: string;
 	attributes?: Record< string, unknown >;
+	innerBlocks?: Block[];
 }
 
 /**
@@ -65,6 +67,8 @@ export interface InnerBlocksOptions extends Pick<
 	wrapperRef?: Ref< HTMLElement >;
 	__unstableDisableLayoutClassNames?: boolean;
 	__unstableDisableDropZone?: boolean;
+	/** Puts the inner blocks in different places. */
+	__unstableRenderItems?: RenderBlockListItems;
 	/** An element to use as the drop zone, in place of the wrapper. */
 	dropZoneElement?: HTMLElement | null;
 }
@@ -81,6 +85,8 @@ export interface InnerBlocksProps extends Omit< InnerBlocksOptions, 'layout' > {
 	blockType?: BlockType;
 	parentLock?: string | false;
 	defaultLayout?: Layout;
+	/** Whether an instance of a synced pattern fills this container. */
+	isPatternSlot?: boolean;
 }
 
 /**

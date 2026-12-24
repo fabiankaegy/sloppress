@@ -2,12 +2,15 @@ import {
 	PanelBody,
 	__experimentalUseSlotFills as useSlotFills,
 } from '@wordpress/components';
+import { useSelect } from '@wordpress/data';
 import { __ } from '@wordpress/i18n';
 import {
 	default as InspectorControls,
 	InspectorAdvancedControls,
 } from '../inspector-controls';
 import { PrivateInspectorControlsAllowedBlocks } from '../inspector-controls/groups';
+import ExtensiblePanel from '../inspector-controls/extensible-panel';
+import { store as blockEditorStore } from '../../store';
 import type { AdvancedControlsProps } from './types';
 
 const AdvancedControls = ( { initialOpen = false }: AdvancedControlsProps ) => {
@@ -15,6 +18,12 @@ const AdvancedControls = ( { initialOpen = false }: AdvancedControlsProps ) => {
 	const privateFills = useSlotFills(
 		PrivateInspectorControlsAllowedBlocks.name
 	);
+	const { clientId, blockName } = useSelect( ( select ) => {
+		const { getBlockName, getSelectedBlockClientIds } =
+			select( blockEditorStore );
+		const [ id ] = getSelectedBlockClientIds();
+		return { clientId: id, blockName: getBlockName( id ) };
+	}, [] );
 	const hasFills = Boolean( fills && fills.length );
 	const hasPrivateFills = Boolean( privateFills && privateFills.length );
 
@@ -22,7 +31,7 @@ const AdvancedControls = ( { initialOpen = false }: AdvancedControlsProps ) => {
 		return null;
 	}
 
-	return (
+	const panel = (
 		<PanelBody
 			className="block-editor-block-inspector__advanced"
 			title={ __( 'Advanced' ) }
@@ -31,6 +40,15 @@ const AdvancedControls = ( { initialOpen = false }: AdvancedControlsProps ) => {
 			<InspectorControls.Slot group="advanced" />
 			<PrivateInspectorControlsAllowedBlocks.Slot />
 		</PanelBody>
+	);
+
+	return (
+		<ExtensiblePanel
+			name="advanced"
+			blockName={ blockName }
+			clientId={ clientId }
+			panel={ panel }
+		/>
 	);
 };
 

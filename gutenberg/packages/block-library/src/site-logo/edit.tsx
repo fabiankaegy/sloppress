@@ -662,6 +662,7 @@ export default function LogoEdit( {
 	const mediaInspectorPanel = ( canUserEdit || logoUrl ) && (
 		<InspectorControls>
 			<ToolsPanel
+				name="media"
 				label={ __( 'Media' ) }
 				resetAll={ () => {
 					if ( canUserEdit ) {

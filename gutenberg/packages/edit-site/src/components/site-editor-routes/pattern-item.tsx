@@ -5,7 +5,7 @@ import type { RouteAreaProps } from './types';
 
 export const patternItemRoute = {
 	name: 'pattern-item',
-	path: '/wp_block/:postId',
+	path: '/wp_block/*postId',
 	areas: {
 		sidebar( { siteData }: RouteAreaProps ) {
 			const isBlockTheme = siteData.currentTheme?.is_block_theme;

@@ -32,6 +32,17 @@ import {
 } from './utils';
 import { orderBy } from '../utils/sorting';
 import { STORE_NAME } from './constants';
+import {
+	canChangeSlotCount,
+	getBlockRefusedBySlot,
+	getPatternRef,
+	getPatternSlot,
+	isBlockAllowedInSlot,
+} from './pattern-slots';
+import {
+	INSERTER_PATTERN_TYPES,
+	INSERTER_SYNC_TYPES,
+} from '../components/inserter/block-patterns-tab/utils';
 import { unlock } from '../lock-unlock';
 import {
 	getContentLockingParent,
@@ -46,6 +57,12 @@ import {
 	DEFAULT_BLOCK_STYLE_STATE,
 	getStyleStateViewport,
 } from './private-selectors';
+import {
+	acceptsContentItem,
+	acceptsLayoutBlock,
+	canArrangeBlock,
+	isWithinOpenPattern,
+} from './content-areas';
 import type {
 	InserterItem,
 	InserterVariation,
@@ -1807,13 +1824,16 @@ const isBlockVisibleInTheInserter = (
  *                     from the block directory; or a string name of
  *                     an installed block type, e.g.' core/paragraph'.
  * @param rootClientId Optional root client ID of block list.
+ * @param added        How many more blocks the list gets. It is 0 for a block that replaces
+ *                     another one, and only matters for slots of patterns.
  *
  * @return Whether the given block type is allowed to be inserted.
  */
 const canInsertBlockTypeUnmemoized = (
 	state: State,
 	blockName: string | BlockType | null | undefined,
-	rootClientId: string | null = null
+	rootClientId: string | null = null,
+	added: number = 1
 ): boolean => {
 	// Disable insertion in preview mode.
 	if ( state.settings.isPreviewMode ) {
@@ -1844,6 +1864,15 @@ const canInsertBlockTypeUnmemoized = (
 		return false;
 	}
 
+	const slot = getPatternSlot( state, rootClientId! );
+	if (
+		slot &&
+		( ! isBlockAllowedInSlot( slot, blockName! ) ||
+			! canChangeSlotCount( state, rootClientId, added ) )
+	) {
+		return false;
+	}
+
 	const blockEditingMode = getBlockEditingMode( state, rootClientId ?? '' );
 
 	// Compute section context early so the disabled check below can use it.
@@ -1851,7 +1880,7 @@ const canInsertBlockTypeUnmemoized = (
 	const sectionClientId = isParentSectionBlock
 		? rootClientId
 		: getParentSectionBlock( state, rootClientId! );
-	const isWithinSection = !! sectionClientId;
+	const isWithinSection = !! sectionClientId && ! slot;
 
 	// Disabled containers reject all blocks, with one exception: within a
 	// section, the default block (paragraph) is allowed through so it can
@@ -1875,7 +1904,11 @@ const canInsertBlockTypeUnmemoized = (
 	// It shouldn't be possible to insert inside a section block unless in
 	// some cases when the block is a content block.
 	const isContentRoleBlock = isContentBlock( blockName );
-	if ( isWithinSection && ! isContentRoleBlock ) {
+	if (
+		isWithinSection &&
+		! isContentRoleBlock &&
+		! acceptsLayoutBlock( state, blockName!, rootClientId )
+	) {
 		return false;
 	}
 
@@ -2024,6 +2057,7 @@ const canInsertBlockTypeUnmemoized = (
  * @param {Object}  state        Editor state.
  * @param {string}  blockName    The name of the block type, e.g.' core/paragraph'.
  * @param {?string} rootClientId Optional root client ID of block list.
+ * @param {?number} added        How many more blocks the list gets. 1 by default.
  *
  * @return {boolean} Whether the given block type is allowed to be inserted.
  */
@@ -2053,8 +2087,20 @@ export function canInsertBlocks(
 	clientIds: string[],
 	rootClientId: string | null = null
 ) {
-	return clientIds.every( ( id ) =>
-		canInsertBlockType( state, getBlockName( state, id ), rootClientId )
+	// Blocks that are in the container already do not count.
+	const added = clientIds.filter(
+		( id ) => getBlockRootClientId( state, id ) !== rootClientId
+	).length;
+	return (
+		! getBlockRefusedBySlot( state, rootClientId, clientIds ) &&
+		clientIds.every( ( id ) =>
+			canInsertBlockType(
+				state,
+				getBlockName( state, id ),
+				rootClientId,
+				added
+			)
+		)
 	);
 }
 
@@ -2081,10 +2127,11 @@ function isInnerContentRoot( state: State, rootClientId?: string | null ) {
  *
  * @param {Object} state    Editor state.
  * @param {string} clientId The block client Id.
+ * @param {number} removed  How many blocks of the same parent get removed with it.
  *
  * @return {boolean} Whether the given block is allowed to be removed.
  */
-export function canRemoveBlock( state: State, clientId: string ) {
+export function canRemoveBlock( state: State, clientId: string, removed = 1 ) {
 	// Disable removal in preview mode.
 	if ( state.settings.isPreviewMode ) {
 		return false;
@@ -2102,11 +2149,14 @@ export function canRemoveBlock( state: State, clientId: string ) {
 	if ( attributes === null ) {
 		return true;
 	}
+	const rootClientId = getBlockRootClientId( state, clientId );
+	if ( ! canChangeSlotCount( state, rootClientId, -removed ) ) {
+		return false;
+	}
 	if ( attributes.lock?.remove !== undefined ) {
 		return ! attributes.lock.remove;
 	}
 
-	const rootClientId = getBlockRootClientId( state, clientId );
 	const rootTemplateLock = getTemplateLock( state, rootClientId );
 	if ( rootTemplateLock && rootTemplateLock !== 'contentOnly' ) {
 		return false;
@@ -2118,7 +2168,11 @@ export function canRemoveBlock( state: State, clientId: string ) {
 	const sectionClientId = isParentSectionBlock
 		? rootClientId
 		: getParentSectionBlock( state, rootClientId! );
-	const isWithinSection = !! sectionClientId;
+	const isWithinSection =
+		!! sectionClientId && ! getPatternSlot( state, rootClientId! );
+	if ( isWithinSection && isWithinOpenPattern( state, rootClientId! ) ) {
+		return canArrangeBlock( state, clientId );
+	}
 	const isContentRoleBlock = isContentBlock(
 		getBlockName( state, clientId )
 	);
@@ -2182,7 +2236,18 @@ export function canRemoveBlock( state: State, clientId: string ) {
  * @return {boolean} Whether the given blocks are allowed to be removed.
  */
 export function canRemoveBlocks( state: State, clientIds: string[] ) {
-	return clientIds.every( ( clientId ) => canRemoveBlock( state, clientId ) );
+	const counts = new Map< string | null, number >();
+	for ( const clientId of clientIds ) {
+		const rootClientId = getBlockRootClientId( state, clientId );
+		counts.set( rootClientId, ( counts.get( rootClientId ) ?? 0 ) + 1 );
+	}
+	return clientIds.every( ( clientId ) =>
+		canRemoveBlock(
+			state,
+			clientId,
+			counts.get( getBlockRootClientId( state, clientId ) )
+		)
+	);
 }
 
 /**
@@ -2222,6 +2287,9 @@ export function canMoveBlock( state: State, clientId: string ) {
 	}
 
 	const isBlockWithinSection = !! getParentSectionBlock( state, clientId );
+	if ( isBlockWithinSection && isWithinOpenPattern( state, rootClientId! ) ) {
+		return canArrangeBlock( state, clientId );
+	}
 	const isContentRoleBlock = isContentBlock(
 		getBlockName( state, clientId )
 	);
@@ -2334,20 +2402,27 @@ function getInsertUsage( state: State, id: string ) {
  * @param state        Global State
  * @param blockType    BlockType
  * @param rootClientId Optional root client ID of block list.
+ * @param added        How many blocks the block list would get.
  *
  * @return Whether the given block type is allowed to be shown in the inserter.
  */
 const canIncludeBlockTypeInInserter = (
 	state: State,
 	blockType: BlockType | InserterItem,
-	rootClientId?: string | null
+	rootClientId?: string | null,
+	added?: number
 ) => {
 	// An inserter item has no `supports`, so it passes with the default.
 	if ( ! hasBlockSupport( blockType as BlockType, 'inserter', true ) ) {
 		return false;
 	}
 
-	return canInsertBlockTypeUnmemoized( state, blockType.name, rootClientId );
+	return canInsertBlockTypeUnmemoized(
+		state,
+		blockType.name,
+		rootClientId,
+		added
+	);
 };
 
 /**
@@ -2540,6 +2615,48 @@ const buildReusableBlockInserterItem =
 		};
 	};
 
+/**
+ * Returns the names of the patterns that a slot is limited to.
+ *
+ * @param state        Editor state.
+ * @param rootClientId Client ID of the container.
+ *
+ * @return Pattern names, or `undefined` if there is no such limit.
+ */
+function getAllowedPatternsInSlot( state: State, rootClientId: string | null ) {
+	const slot = getPatternSlot( state, rootClientId! );
+	return slot?.allowedPatterns;
+}
+
+const isSyncedPattern = ( { synced, type, syncStatus }: BlockPattern ) =>
+	type === INSERTER_PATTERN_TYPES.user
+		? syncStatus !== INSERTER_SYNC_TYPES.unsynced
+		: synced;
+
+const buildSyncedPatternInserterItem =
+	( state: State ) =>
+	( pattern: BlockPattern ): InserterItem => {
+		const ref = getPatternRef( pattern.name );
+		const id = `core/block/${ ref }`;
+		const { time, count = 0 } = getInsertUsage( state, id ) || {};
+		return {
+			id,
+			name: 'core/block',
+			initialAttributes: { ref },
+			title: pattern.title,
+			description: pattern.description,
+			icon: { src: symbol, foreground: 'var(--wp-block-synced-color)' },
+			category: 'reusable',
+			keywords: pattern.keywords as string[] | undefined,
+			isDisabled: false,
+			frecency: calculateFrecency( time, count ),
+			isAllowedPattern: true,
+			get blocks() {
+				return getParsedPattern( pattern ).blocks;
+			},
+		};
+	};
+
 /*
  * The two lists below are built independently of the root, so an item is the
  * same object for every root and `getInserterItems` only filters. The nesting
@@ -2695,18 +2812,45 @@ export const getInserterItems = createRegistrySelector( ( select ) =>
 			rootClientId: string | null = null,
 			options: InserterOptions = DEFAULT_INSERTER_OPTIONS
 		) => {
-			const patternInserterItems = canInsertBlockTypeUnmemoized(
+			const allowedPatterns = getAllowedPatternsInSlot(
 				state,
-				'core/block',
 				rootClientId
-			)
-				? getReusableBlockInserterItems(
-						state,
-						unlock( select( STORE_NAME ) ).getReusableBlocks()
+			);
+			let patternInserterItems: InserterItem[] = [];
+			if ( allowedPatterns ) {
+				patternInserterItems = unlock( select( STORE_NAME ) )
+					.getAllPatterns()
+					.filter( ( { name }: BlockPattern ) =>
+						allowedPatterns.includes( name )
 					)
-				: [];
+					.map( buildSyncedPatternInserterItem( state ) );
+			} else if (
+				canInsertBlockTypeUnmemoized(
+					state,
+					'core/block',
+					rootClientId
+				)
+			) {
+				patternInserterItems = getReusableBlockInserterItems(
+					state,
+					unlock( select( STORE_NAME ) ).getReusableBlocks()
+				);
+			}
 
 			let blockTypeInserterItems = getBlockTypeInserterItems( state );
+
+			// People add another item by copying one. An empty container would
+			// not have the design of the others.
+			if (
+				rootClientId &&
+				( isSectionBlock( state, rootClientId ) ||
+					getParentSectionBlock( state, rootClientId ) )
+			) {
+				blockTypeInserterItems = blockTypeInserterItems.filter(
+					( { name } ) =>
+						! acceptsContentItem( state, name, rootClientId )
+				);
+			}
 
 			if ( options[ isFiltered ] !== false ) {
 				blockTypeInserterItems = blockTypeInserterItems.filter(
@@ -2769,6 +2913,8 @@ export const getInserterItems = createRegistrySelector( ( select ) =>
 		( state: State, rootClientId?: string | null ) => [
 			getBlockTypeInserterItems( state ),
 			unlock( select( STORE_NAME ) ).getReusableBlocks(),
+			getAllowedPatternsInSlot( state, rootClientId! ) &&
+				unlock( select( STORE_NAME ) ).getAllPatterns(),
 			state.blocks.order,
 			state.preferences.insertUsage,
 			...getInsertBlockTypeDependants( select )( state, rootClientId ),
@@ -2821,7 +2967,9 @@ export const getBlockTransformItems = createRegistrySelector( ( select ) =>
 					canIncludeBlockTypeInInserter(
 						state,
 						blockType,
-						rootClientId
+						rootClientId,
+						// The new block takes the place of the old one.
+						0
 					)
 				)
 				.map( buildBlockTypeTransformItem );
@@ -3063,6 +3211,10 @@ export const __experimentalGetAllowedPatterns = createRegistrySelector(
 				rootClientId: string | null = null,
 				options: InserterOptions = DEFAULT_INSERTER_OPTIONS
 			): Array< ParsedBlockPattern > => {
+				const allowedNames = getAllowedPatternsInSlot(
+					state,
+					rootClientId
+				);
 				const { getAllPatterns } = unlock( select( STORE_NAME ) );
 				const patterns = getAllPatterns();
 				const { allowedBlockTypes } = getSettings( state );
@@ -3079,19 +3231,22 @@ export const __experimentalGetAllowedPatterns = createRegistrySelector(
 				);
 				const patternsAllowed = availableParsedPatterns.filter(
 					( pattern: BlockPattern ) =>
-						getGrammar( pattern ).every( ( { blockName: name } ) =>
-							options[ isFiltered ] !== false
-								? canInsertBlockType(
-										state,
-										name,
-										rootClientId
-									)
-								: isBlockVisibleInTheInserter(
-										state,
-										name,
-										rootClientId
-									)
-						)
+						allowedNames && isSyncedPattern( pattern )
+							? allowedNames.includes( pattern.name )
+							: getGrammar( pattern ).every(
+									( { blockName: name } ) =>
+										options[ isFiltered ] !== false
+											? canInsertBlockType(
+													state,
+													name,
+													rootClientId
+												)
+											: isBlockVisibleInTheInserter(
+													state,
+													name,
+													rootClientId
+												)
+								)
 				);
 
 				return patternsAllowed;
@@ -3581,15 +3736,18 @@ export function __unstableHasActiveBlockOverlayActive(
 	// selected (and doesn't contain a selected child). The same behavior is
 	// also enabled in all modes for blocks that have controlled children
 	// (reusable block, template part, navigation), unless explicitly disabled
-	// with `supports.__experimentalDisableBlockOverlay`.
+	// with `supports.__experimentalDisableBlockOverlay`. When people only edit
+	// content, it is not: the first click puts the cursor in the text.
 	const blockSupportDisable = hasBlockSupport(
 		getBlockName( state, clientId )!,
 		'__experimentalDisableBlockOverlay',
 		false
 	);
-	const shouldEnableIfUnselected = blockSupportDisable
-		? false
-		: areInnerBlocksControlled( state, clientId );
+	const shouldEnableIfUnselected =
+		blockSupportDisable ||
+		! getSettings( state ).disableContentOnlyForUnsyncedPatterns
+			? false
+			: areInnerBlocksControlled( state, clientId );
 
 	return (
 		shouldEnableIfUnselected &&

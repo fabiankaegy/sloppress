@@ -219,6 +219,7 @@ function VideoEdit( {
 	const mediaInspectorPanel = isSingleSelected && (
 		<InspectorControls group="content">
 			<ToolsPanel
+				name="media"
 				label={ __( 'Media' ) }
 				resetAll={ onResetVideo }
 				dropdownMenuProps={ dropdownMenuProps }

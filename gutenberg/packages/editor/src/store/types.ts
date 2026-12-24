@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import type { DataRegistry } from '@wordpress/data';
 import type { EDITOR_SETTINGS_DEFAULTS } from './defaults';
 import type dataviewsReducer from '../dataviews/store/reducer';
@@ -108,6 +109,7 @@ export interface EditorState {
 	postSavingLock: Record< string, boolean >;
 	editorSettings: EditorSettings;
 	postAutosavingLock: Record< string, boolean >;
+	postContentLock: Record< string, string >;
 	renderingMode: RenderingMode | string;
 	canvasWidth: number | undefined;
 	canvasHeight: number | undefined;
@@ -126,6 +128,7 @@ export interface EditorState {
 	showRevisionDiff: boolean;
 	selectedNote: SelectedNoteState;
 	openWelcomeGuides: number;
+	editingViews: EditingView[];
 	dataviews: ReturnType< typeof dataviewsReducer >;
 }
 
@@ -244,6 +247,14 @@ export type EditorAction =
 			type: 'REGISTER_WELCOME_GUIDE' | 'UNREGISTER_WELCOME_GUIDE';
 	  }
 	| {
+			type: 'REGISTER_EDITING_VIEW';
+			view: EditingView;
+	  }
+	| {
+			type: 'UNREGISTER_EDITING_VIEW';
+			name: string;
+	  }
+	| {
 			type: string;
 			[ key: string ]: unknown;
 	  };
@@ -305,4 +316,20 @@ export interface EditorThunkArgs {
 	) => void ) &
 		Record< string, ( ...args: unknown[] ) => unknown >;
 	registry: DataRegistry;
+}
+
+/**
+ * How people edit a page that has patterns.
+ */
+export type EditingMode = 'write' | 'design';
+
+/**
+ * A way to edit a post, that people choose next to the Write and Design modes.
+ */
+export interface EditingView {
+	/** The name that `getEditorMode()` returns while the view is shown. */
+	name: string;
+	label: string;
+	description: string;
+	icon: ReactElement;
 }

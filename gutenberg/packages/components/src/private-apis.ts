@@ -12,10 +12,12 @@ import {
 	ValidatedTextareaControl,
 } from './validated-form-controls';
 import ContentEditableControl from './content-editable-control';
+import { ExtendPanelContext } from './panel/context';
 
 export const privateApis = {};
 lock( privateApis, {
 	ContentEditableControl,
+	ExtendPanelContext,
 	__experimentalPopoverLegacyPositionToPlacement,
 	ComponentsContext,
 	Tabs,

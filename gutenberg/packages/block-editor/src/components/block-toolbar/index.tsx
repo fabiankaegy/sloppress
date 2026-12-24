@@ -68,7 +68,7 @@ export function PrivateBlockToolbar( {
 		isUsingBindings,
 		isSectionContainer,
 		hasContentOnlyLocking,
-		showShuffleButton,
+		showChangeDesignButton,
 		showSlots,
 		showGroupButtons,
 		showLockButtons,
@@ -90,6 +90,7 @@ export function PrivateBlockToolbar( {
 			getEnabledBlockParents,
 			isZoomOut,
 			isSectionBlock,
+			isOpenLayoutBlock,
 			getSelectedBlockStyleState,
 			isResponsiveEditing,
 		} = unlock( select( blockEditorStore ) );
@@ -157,9 +158,15 @@ export function PrivateBlockToolbar( {
 				) &&
 				selectedBlockClientIds.length === 1,
 			isUsingBindings: _isUsingBindings,
-			isSectionContainer: _isSectionBlock,
+			// Their controls are about the layout.
+			isSectionContainer:
+				_isSectionBlock ||
+				( !! parentSection &&
+					isOpenLayoutBlock( selectedBlockClientId ) ),
 			hasContentOnlyLocking: _hasTemplateLock,
-			showShuffleButton: _isZoomOut,
+			// Sections, and all blocks while they are arranged like sections.
+			showChangeDesignButton:
+				_canEditBlock && ( _isZoomOut || _isSectionBlock ),
 			showSlots: ! _isZoomOut && ! _isEditingResponsiveStyleState,
 			showStyleStateSlot: ! _isZoomOut && _isEditingResponsiveStyleState,
 			showGroupButtons: ! _isZoomOut,
@@ -242,7 +249,7 @@ export function PrivateBlockToolbar( {
 			{ ! isPlaceholder && ! isMultiToolbar && canEdit && (
 				<EditSectionButton clientId={ blockClientIds[ 0 ] } />
 			) }
-			{ showShuffleButton && (
+			{ showChangeDesignButton && ! isMultiToolbar && (
 				<ChangeDesign clientId={ blockClientIds[ 0 ] } />
 			) }
 			{ showSwitchSectionStyleButton && (

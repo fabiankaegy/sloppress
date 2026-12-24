@@ -35,7 +35,6 @@ function TemplatesList( {
 			label={ __( 'Templates' ) }
 			blockPatterns={ availableTemplates }
 			onClickPattern={ onSelect }
-			showTitlesAsTooltip
 		/>
 	);
 }

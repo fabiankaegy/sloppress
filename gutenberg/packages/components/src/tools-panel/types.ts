@@ -36,6 +36,12 @@ export type ToolsPanelProps = {
 	 */
 	label: string;
 	/**
+	 * A stable name for the panel, which is not translated. Plugins can add
+	 * controls to a panel in a block's `InspectorControls` by its name, using
+	 * `registerInspectorControl` from `@wordpress/block-editor`.
+	 */
+	name?: string;
+	/**
 	 * If a `panelId` is set, it is passed through the `ToolsPanelContext` and
 	 * used to restrict panel items. When a `panelId` is set, items can only
 	 * register themselves if the `panelId` is explicitly `null` or the item's
