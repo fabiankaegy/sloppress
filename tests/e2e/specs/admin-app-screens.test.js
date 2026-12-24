@@ -462,6 +462,49 @@ test.describe( 'Screens in the admin app', () => {
 		await expectSamePage();
 	} );
 
+	test( 'opens the first screen in a new browser, with a script of a plugin on every screen', async ( {
+		admin,
+		page,
+		muPlugin,
+	} ) => {
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_admin_app_first_screen',
+			`
+			add_action( 'init', function () {
+				if ( isset( $_GET['e2e-script'] ) ) {
+					header( 'Content-Type: text/javascript' );
+					exit( 'window.e2eRuns = ( window.e2eRuns || 0 ) + 1;' );
+				}
+			} );
+			add_action( 'admin_enqueue_scripts', function () {
+				wp_enqueue_script( 'e2e-everywhere', home_url( '/?e2e-script=1' ), array(), '1', true );
+			} );`
+		);
+		await admin.visitAdminPage( 'index.php' );
+		await expect( heading( page, 'Dashboard' ) ).toBeVisible();
+		// The app has not seen any other screen here.
+		await page.evaluate( () => window.localStorage.clear() );
+		await page.reload();
+		await expect( heading( page, 'Dashboard' ) ).toBeVisible();
+		const expectSamePage = await markPage( page );
+
+		for ( const [ link, title ] of [
+			[ 'Settings', 'General Settings' ],
+			[ 'Reading', 'Reading Settings' ],
+		] ) {
+			await page
+				.locator( '#adminmenu' )
+				.getByRole( 'link', { name: link, exact: true } )
+				.first()
+				.click();
+			await expect( heading( page, title ) ).toBeVisible();
+			await expectSamePage();
+		}
+		expect( await page.evaluate( () => window.e2eRuns ) ).toBe( 1 );
+	} );
+
 	test( 'opens the help and the screen options of the current screen', async ( {
 		admin,
 		page,

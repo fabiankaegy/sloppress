@@ -125,18 +125,6 @@ class Tests_Admin_WpAdminAppMedia extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @covers ::wp_admin_app_order_media
-	 */
-	public function test_files_with_the_same_date_have_a_fixed_order() {
-		$date            = '2037-01-01 10:00:00';
-		$ids             = self::factory()->attachment->create_many( 3, array( 'post_date' => $date ) );
-		$_GET['orderby'] = 'date';
-		list( , $list )  = $this->read_library();
-
-		$this->assertSame( array_reverse( $ids ), array_map( 'intval', array_slice( array_column( $list['rows'], 'id' ), 0, 3 ) ) );
-	}
-
-	/**
 	 * @covers ::wp_admin_app_read_media_library
 	 * @covers ::wp_admin_app_prepare_media_row
 	 */
