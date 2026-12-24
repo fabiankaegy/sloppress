@@ -230,7 +230,7 @@ function wp_admin_app_show_post_form( $replace, $post ) {
 		return $replace;
 	}
 	// `common.js` moves the notices of plugins after this element, as on the classic screen.
-	echo '<div class="wrap"><hr class="wp-header-end"></div>', $end; // phpcs:ignore WordPress.Security.EscapeOutput -- React escapes it.
+	echo '<div class="admin-app__classic-start"><hr class="wp-header-end"></div>', $end; // phpcs:ignore WordPress.Security.EscapeOutput -- React escapes it.
 	return true;
 }
 add_filter( 'replace_editor', 'wp_admin_app_show_post_form', 20, 2 );
