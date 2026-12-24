@@ -182,6 +182,29 @@ describe( 'watchChanges', () => {
 		expect( getButton() ).toEqual( [ 'Save', 'false' ] );
 	} );
 
+	it( 'knows the first password of a new user, but not a new one of others', () => {
+		const field = '<input type="password" name="pass1" data-pw="a1b2"';
+		for ( const [ html, isChange ] of [
+			[ `<form>${ field }></form>`, false ],
+			[ `<form>${ field } disabled></form>`, true ],
+		] as const ) {
+			start( false, html );
+			const password = find( '[name="pass1"]' );
+			password.disabled = false;
+			password.value = 'a1b2';
+			fireEvent.click( document.body );
+			expect( onChange ).toHaveBeenCalledTimes( isChange ? 1 : 0 );
+			stop();
+		}
+
+		start( false, `<form>${ field }></form>` );
+		onChange.mockClear();
+		fireEvent.input( find( '[name="pass1"]' ), {
+			target: { value: 'mine' },
+		} );
+		expect( onChange ).toHaveBeenCalledWith( true );
+	} );
+
 	it( 'leaves out what is saved without the form', () => {
 		start();
 		fireEvent.input( find( '[name="app"]' ), {
