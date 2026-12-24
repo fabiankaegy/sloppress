@@ -325,6 +325,11 @@ test.describe( 'The editor in the admin app', () => {
 		} ) => {
 			const load = await openWithoutEditor( page );
 			const canvas = page.frameLocator( CANVAS );
+			await expect
+				.poll( () =>
+					page.evaluate( () => document.activeElement.title )
+				)
+				.toBe( 'The editor is loading' );
 			const text = canvas.getByText( 'It bends twice.' );
 			await expect( text ).toBeVisible();
 			await expect( page ).toHaveURL( /action=edit$/ );
@@ -375,6 +380,19 @@ test.describe( 'The editor in the admin app', () => {
 					.getByRole( 'textbox', { name: 'Add title' } )
 			).toHaveText( post.title.raw );
 			expect( await isSameDocument( page ) ).toBe( false );
+		} );
+
+		test( 'loads the page when a script of the editor is broken', async ( {
+			page,
+		} ) => {
+			await page.route( /dist\/edit-post\S*\.js/, ( route ) =>
+				route.abort()
+			);
+			await getRow( page, post.title.raw ).click();
+			await expect
+				.poll( () => isSameDocument( page ).catch( () => true ) )
+				.toBe( false );
+			await expect( page ).toHaveURL( /action=edit$/ );
 		} );
 
 		test( 'waits for the editor when the server cannot show the post', async ( {

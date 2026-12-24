@@ -3,6 +3,7 @@
  * It is there right after a click, and looks the same, so nobody sees when the editor
  * replaces it. See `src/wp-admin/includes/editor-canvas.php`.
  */
+import { __ } from '@wordpress/i18n';
 
 /** Where the canvas is in the window: the space on its four sides, in pixels. */
 export type CanvasPlace = [
@@ -82,8 +83,8 @@ export function createCanvas( path: string ): EditorCanvas | undefined {
 	const frame = document.createElement( 'iframe' );
 	frame.className = 'admin-app-editor__canvas';
 	frame.src = url.href;
-	// The editor has the same content, for everyone.
-	frame.setAttribute( 'aria-hidden', 'true' );
+	// Its content is inert, because the editor has the same.
+	frame.title = __( 'The editor is loading' );
 	frame.tabIndex = -1;
 
 	let point: { x: number; y: number } | undefined;
