@@ -3,10 +3,6 @@
  */
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
-
-/**
- * Internal dependencies
- */
 import { markPage } from '../utils/admin-app';
 
 // The other tests are for the classic screens.
@@ -149,6 +145,7 @@ test.describe( 'Panels of the admin app', () => {
 			.poll( async () => ( await getBoxes( page ) )[ 0 ].top )
 			.toBe( 72 );
 
+		// The next screen does not have it, and the first one gets it again.
 		await markPage( page );
 		const menu = page.locator( '#adminmenu' );
 		await menu.getByRole( 'link', { name: 'Tags', exact: true } ).click();
