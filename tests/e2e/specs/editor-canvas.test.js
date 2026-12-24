@@ -117,6 +117,8 @@ test.describe( 'The canvas of the editor from the server', () => {
 		await requestUtils.activateTheme( 'twentytwentyone' );
 		await requestUtils.deleteAllPosts();
 		await requestUtils.deleteAllMedia();
+		// The narrow window closes the sidebar, also for the next page.
+		await requestUtils.resetPreferences();
 	} );
 
 	// A block theme, and classic themes. Each of these needs something in the canvas that the others do not.
