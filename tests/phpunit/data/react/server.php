@@ -13,7 +13,7 @@ if ( 'cli' === PHP_SAPI ) {
 	$input  = array( STDIN );
 	$none   = null;
 	stream_select( $input, $none, $none, 600 );
-	posix_kill( 0, SIGKILL );
+	posix_kill( 0, 9 ); // `SIGKILL` is only there with the extension pcntl.
 }
 
 $path = parse_url( $_SERVER['REQUEST_URI'], PHP_URL_PATH );
