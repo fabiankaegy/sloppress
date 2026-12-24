@@ -8,11 +8,15 @@
  * - `/@story/site`: a story as the visitors of a site see it. The body has the story as JSON.
  * - `/@story/editor`: the same story in the block editor.
  * - `/@story/markup`: its block markup.
+ * - `/@story/styles`: the styles from the `theme.json`.
  * - `/@story/catalog`: the blocks, synced patterns and styles of the project.
  * - Everything else is a request to WordPress, such as `/wp-json/…`.
  */
 
 $config = json_decode( getenv( 'WP_STORYBOOK' ), true );
+require __DIR__ . '/errors.php';
+WP_Storybook\watch_errors( $config['root'] );
+
 $body   = file_get_contents( 'php://input' );
 $path   = substr( strtok( $_SERVER['REQUEST_URI'], '?' ), strlen( $config['base'] ) );
 $view   = preg_match( '#^/@story/(\w+)$#', $path, $matches ) ? $matches[1] : null;

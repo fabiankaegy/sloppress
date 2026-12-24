@@ -28,7 +28,7 @@ test( 'it lists each cause once, with its stories', async () => {
     Made to last
     - Note: Moved in the editor
 
-13 stories: 12 passed, 1 failed` );
+14 stories: 13 passed, 1 failed` );
 	assert.equal( code, 1 );
 } );
 

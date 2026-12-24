@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 
 /**
- * Storybook for the components of a theme or a plugin. Run it in the folder of the project.
+ * Storybook for the components of a project, a theme, or a plugin. Run it in its folder. In the repository of WordPress,
+ * `node tools/slopfork/storybook/cli.js` is the same as `wp-storybook`.
  *
- *     node tools/slopfork/storybook/cli.js [-p 6006]
- *     node tools/slopfork/storybook/cli.js list [part of a title] [--json]
- *     node tools/slopfork/storybook/cli.js test [part of a title] [--browser firefox] [--pictures [--update]]
+ *     wp-storybook [-p 6006]
+ *     wp-storybook list [part of a title] [--json]
+ *     wp-storybook build [--out storybook-static] [--variations]
+ *     wp-storybook test [part of a title] [--browser firefox] [--pictures [--update]]
  */
 
 const { spawn } = require( 'child_process' );
@@ -14,28 +16,27 @@ const net = require( 'net' );
 const path = require( 'path' );
 const { parseArgs } = require( 'util' );
 
+// In the repository of WordPress, Storybook is a dependency of Gutenberg's workspace, so that there is only one version.
 const modules = path.resolve( __dirname, '../../../gutenberg/storybook/node_modules' );
-if ( ! fs.existsSync( modules ) ) {
-	console.error( 'Install and build WordPress first: npm ci && npm run build:dev' );
-	process.exit( 1 );
-}
-// Storybook is a dependency of Gutenberg's workspace, so that there is only one version of it.
 const link = path.join( __dirname, 'node_modules' );
-if ( ! fs.existsSync( link ) ) {
+if ( fs.existsSync( path.join( __dirname, '../../../gutenberg/storybook/package.json' ) ) && ! fs.existsSync( link ) ) {
+	if ( ! fs.existsSync( modules ) ) {
+		console.error( 'Install and build WordPress first: npm ci && npm run build:dev' );
+		process.exit( 1 );
+	}
 	fs.symlinkSync( path.relative( __dirname, modules ), link );
 }
 
-function start( args, options ) {
+function start( args, { command: action = 'dev', ...options } ) {
 	const { bin } = require( 'storybook/package.json' );
 	const file = path.join( path.dirname( require.resolve( 'storybook/package.json' ) ), typeof bin === 'string' ? bin : bin.storybook );
-	const child = spawn( process.execPath, [ file, 'dev', '-c', path.join( __dirname, 'config' ), '--disable-telemetry', ...args ], { cwd: __dirname, env: { ...process.env, WP_STORYBOOK_PROJECT: process.env.WP_STORYBOOK_PROJECT ?? process.cwd() }, ...options } );
+	const child = spawn( process.execPath, [ file, action, '-c', path.join( __dirname, 'config' ), '--disable-telemetry', ...args ], { cwd: __dirname, env: { ...process.env, WP_STORYBOOK_PROJECT: process.env.WP_STORYBOOK_PROJECT ?? process.cwd() }, ...options } );
 	[ 'SIGINT', 'SIGTERM' ].forEach( ( signal ) => process.on( signal, () => child.kill( signal ) ) );
 	return child;
 }
 
-/** Starts Storybook on a free port, tests the stories, and stops it. */
-async function runTests( args ) {
-	const { positionals, values } = parseArgs( { args, allowPositionals: true, options: { browser: { type: 'string' }, pictures: { type: 'boolean' }, update: { type: 'boolean' }, workers: { type: 'string' } } } );
+/** Starts Storybook on a free port, does something with it, and stops it. */
+async function withStorybook( use ) {
 	const port = await new Promise( ( resolve ) => {
 		const server = net.createServer().listen( 0, '127.0.0.1', () => {
 			const { port: free } = server.address();
@@ -53,18 +54,45 @@ async function runTests( args ) {
 		}
 		await new Promise( ( resolve ) => setTimeout( resolve, 100 ) );
 	}
+	return use( url );
+}
+
+function runTests( args ) {
+	const { positionals, values } = parseArgs( { args, allowPositionals: true, options: { browser: { type: 'string' }, pictures: { type: 'boolean' }, update: { type: 'boolean' }, workers: { type: 'string' } } } );
 	const { test } = require( './test' );
-	return test( url, { filter: positionals[ 0 ], browser: values.browser, workers: values.workers && Number( values.workers ), pictures: values.pictures && { directory: path.resolve( 'tests/pictures' ), update: values.update } } );
+	return withStorybook( ( url ) => test( url, { filter: positionals[ 0 ], browser: values.browser, workers: values.workers && Number( values.workers ), pictures: values.pictures && { directory: path.resolve( 'tests/pictures' ), update: values.update } } ) );
+}
+
+/** Builds a Storybook that needs no PHP. */
+async function buildStatic( args ) {
+	const { values } = parseArgs( { args, options: { out: { type: 'string', default: 'storybook-static' }, variations: { type: 'boolean' } } } );
+	const directory = path.resolve( values.out );
+	if ( values.variations ) {
+		process.env.WP_STORYBOOK_VARIATIONS = '1';
+	}
+	const child = start( [ '-o', directory ], { command: 'build', stdio: [ 'ignore', 'pipe', 'pipe' ] } );
+	let output = '';
+	[ child.stdout, child.stderr ].forEach( ( stream ) => stream.on( 'data', ( part ) => ( output += part ) ) );
+	const code = await new Promise( ( resolve ) => child.on( 'exit', resolve ) );
+	if ( code ) {
+		throw new Error( output );
+	}
+	const { count, size } = await withStorybook( ( url ) => require( './static' ).saveStories( url, directory, { hasVariations: values.variations } ) );
+	console.log( `${ values.out } has ${ count } stories, and ${ ( size / 1024 / 1024 ).toFixed( 1 ) } MB from WordPress. Any web server can show it.` );
 }
 
 /** Prints the components, for people and agents. With a part of a title, it prints everything about these. */
 async function list( args ) {
 	const { positionals, values } = parseArgs( { args, allowPositionals: true, options: { json: { type: 'boolean' } } } );
-	const { getComponents, toText } = require( './list' );
+	const { getComponents, getProblems, toText } = require( './list' );
 	const project = await require( './project' ).getProject();
 	const [ filter ] = positionals;
 	const components = await getComponents( project, { filter, hasMarkup: Boolean( filter || values.json ) } );
 	project.php.stop();
+	const problems = [ project.getError(), ...getProblems( project ) ].filter( Boolean );
+	if ( problems.length ) {
+		console.error( `Not in the list:\n\n${ problems.join( '\n' ) }\n` );
+	}
 	console.log( values.json ? JSON.stringify( components, null, 2 ) : components.length ? toText( components, Boolean( filter ) ) : `There is no component${ filter ? ` with "${ filter }" in its title` : '' }.` );
 }
 
@@ -76,10 +104,13 @@ function fail( { message } ) {
 const [ command, ...rest ] = process.argv.slice( 2 );
 if ( command === 'test' ) {
 	runTests( rest ).then( ( isOk ) => process.exit( isOk ? 0 : 1 ), fail );
+} else if ( command === 'build' ) {
+	buildStatic( rest ).then( () => process.exit(), fail );
 } else if ( command === 'list' ) {
 	list( rest ).then( () => process.exit(), fail );
 } else {
 	const args = command === 'dev' ? rest : process.argv.slice( 2 );
 	const hasPort = args.some( ( arg ) => /^(-p|--port)/.test( arg ) );
+	process.env.WP_STORYBOOK_START = '1';
 	start( [ ...( hasPort ? [] : [ '-p', '6006' ] ), ...args ], { stdio: 'inherit' } ).on( 'exit', ( code ) => process.exit( code ?? 0 ) );
 }

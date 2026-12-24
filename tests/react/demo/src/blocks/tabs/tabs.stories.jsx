@@ -1,5 +1,5 @@
 import { expect } from 'storybook/test';
-import { Block } from '@wordpress/storybook';
+import { Block } from '@sloppress/storybook';
 import Card from '../card/view';
 import Tab from '../tab/view';
 import Tabs from './view';

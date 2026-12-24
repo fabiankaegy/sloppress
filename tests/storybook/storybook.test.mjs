@@ -7,66 +7,23 @@
  */
 
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import http from 'node:http';
-import net from 'node:net';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { startStorybook } from './start.mjs';
 
-const root = fileURLToPath( new URL( '../..', import.meta.url ) );
 const theme = fileURLToPath( new URL( './theme', import.meta.url ) );
-const { chromium } = createRequire( `${ root }gutenberg/storybook/package.json` )( 'playwright' );
-
-const port = await new Promise( ( resolve ) => {
-	const server = net.createServer().listen( 0, () => {
-		const { port: free } = server.address();
-		server.close( () => resolve( free ) );
-	} );
-} );
-const url = `http://localhost:${ port }`;
-let storybook, browser, entries;
+let storybook, entries;
 
 before( async () => {
-	storybook = spawn( process.execPath, [ `${ root }tools/slopfork/storybook/cli.js`, 'dev', '-p', port, '--ci' ], { cwd: theme, stdio: [ 'ignore', 'pipe', 'pipe' ] } );
-	let output = '';
-	storybook.stdout.on( 'data', ( part ) => ( output += part ) );
-	storybook.stderr.on( 'data', ( part ) => ( output += part ) );
-	for ( let attempt = 0; ! entries; attempt++ ) {
-		assert.ok( attempt < 300 && storybook.exitCode === null, `Storybook does not start:\n${ output }` );
-		await new Promise( ( resolve ) => setTimeout( resolve, 200 ) );
-		entries = await fetch( `${ url }/index.json` ).then( async ( response ) => Object.values( ( await response.json() ).entries ).filter( ( { type } ) => type === 'story' ), () => null );
-	}
-	browser = await chromium.launch();
+	storybook = await startStorybook( theme );
+	entries = await storybook.getEntries();
 } );
 
-after( async () => {
-	await browser?.close();
-	storybook?.kill();
-} );
+after( () => storybook?.stop() );
 
-/** Opens a story, with the site and the editor next to each other. */
-async function open( id, globals = '' ) {
-	const page = await browser.newPage();
-	await page.goto( `${ url }/iframe.html?id=components-${ id }&globals=view:both${ globals }` );
-	const site = page.frameLocator( 'iframe[title="Site"][data-ready]' );
-	const editor = page.frameLocator( 'iframe[title="Editor"]' ).frameLocator( 'iframe[name="editor-canvas"]' );
-	await page.locator( '[data-differences]' ).waitFor();
-	/** Waits until the comparison has a result, because it runs again whenever something moves. */
-	const expectDifferences = async ( expected ) => {
-		let found;
-		for ( let attempt = 0; attempt < 40; attempt++ ) {
-			found = JSON.parse( await page.locator( '[data-differences]' ).getAttribute( 'data-differences' ) ).map( ( { property, reason } ) => ( reason ? `${ property }: ${ reason }` : property ) );
-			if ( JSON.stringify( found ) === JSON.stringify( expected ) ) {
-				return;
-			}
-			await page.waitForTimeout( 200 );
-		}
-		assert.deepEqual( found, expected );
-	};
-	return { page, site, editor, expectDifferences };
-}
+const open = ( id, globals ) => storybook.open( `components-${ id }`, globals );
 
 test( 'components have stories that nobody wrote', () => {
 	const names = ( title ) => entries.filter( ( entry ) => entry.title === `Components/${ title }` ).map( ( { name } ) => name );
@@ -123,7 +80,7 @@ test( 'a synced pattern has its options, and the styles that the toolbar chose',
 } );
 
 test( 'agents get the components in the format of Storybook', async () => {
-	const { components } = await ( await fetch( `${ url }/manifests/components.json` ) ).json();
+	const { components } = await ( await fetch( `${ storybook.url }/manifests/components.json` ) ).json();
 	assert.deepEqual( Object.keys( components ), [ 'components-banner', 'components-note' ] );
 	const { reactComponentMeta, stories } = components[ 'components-note' ];
 	assert.deepEqual( reactComponentMeta.props.size, { required: false, type: { name: '"small" | "large"' }, description: 'Size', defaultValue: { value: '"small"' } } );
@@ -131,7 +88,7 @@ test( 'agents get the components in the format of Storybook', async () => {
 } );
 
 test( 'other websites cannot use the server, which is an administrator', async () => {
-	const getStatus = ( headers ) => new Promise( ( resolve ) => http.get( `${ url }/wordpress/wp-json/wp/v2/users/me`, { headers }, ( response ) => resolve( response.resume().statusCode ) ) );
+	const getStatus = ( headers ) => new Promise( ( resolve ) => http.get( `${ storybook.url }/wordpress/wp-json/wp/v2/users/me`, { headers }, ( response ) => resolve( response.resume().statusCode ) ) );
 	assert.equal( await getStatus( {} ), 200 );
 	assert.equal( await getStatus( { 'sec-fetch-site': 'same-origin' } ), 200 );
 	assert.equal( await getStatus( { 'sec-fetch-site': 'cross-site' } ), 403 );

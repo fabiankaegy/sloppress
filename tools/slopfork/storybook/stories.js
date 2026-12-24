@@ -5,7 +5,7 @@
  * they are its options, the texts that an instance can change, and its slots.
  */
 
-const { CORE, LONG_PARAGRAPH, LONG_TEXT, LONG_TITLE, PARAGRAPH, sampleAll } = require( './samples' );
+const { CORE, LONG_PARAGRAPH, LONG_TEXT, LONG_TITLE, PARAGRAPH, isContent, sampleAll } = require( './samples' );
 
 const toTitle = ( name ) => name.replace( /([a-z0-9])([A-Z])/g, '$1 $2' ).replace( /[-_]+/g, ' ' ).toLowerCase().replace( /^./, ( letter ) => letter.toUpperCase() );
 const withoutEmpty = ( object ) => Object.fromEntries( Object.entries( object ).filter( ( [ , value ] ) => value !== undefined ) );
@@ -37,12 +37,12 @@ function getSupportArgTypes( { align, color = {} } = {}, styles, colors ) {
 }
 
 /** @return {Object} `meta` and `stories`, as data. */
-function createBlockStories( { metadata, settings, uses, hasChildren }, catalog ) {
+function createBlockStories( { group, metadata, settings, uses, hasChildren }, catalog ) {
 	const type = catalog.blocks[ metadata.name ] ?? { attributes: {}, styles: [], supports: {} };
 	const { styles } = type;
 	// Without those that supports add, which have controls of their own.
 	const { attributes = {}, example } = metadata;
-	const isContent = ( name ) => Boolean( uses[ name ] );
+	const isText = ( name ) => isContent( name, attributes[ name ], uses[ name ] );
 	const template = metadata.template ?? settings.template;
 	const toBlocks = ( blocks ) => blocks.map( ( block, index ) => {
 		const [ name, values = {}, inner = [] ] = Array.isArray( block ) ? block : [ block.name, block.attributes, block.innerBlocks ];
@@ -55,13 +55,18 @@ function createBlockStories( { metadata, settings, uses, hasChildren }, catalog 
 	const stories = [ { name: 'Default', args: {} } ];
 	for ( const [ name, definition ] of Object.entries( attributes ) ) {
 		const label = definition.label ?? toTitle( name );
-		if ( definition.type === 'boolean' && ! isContent( name ) ) {
+		if ( definition.type === 'boolean' && ! isText( name ) ) {
 			stories.push( { name: definition.default ? `Without ${ label.toLowerCase() }` : label, args: { [ name ]: ! definition.default } } );
 		}
 		( definition.enum ?? [] ).filter( ( value ) => value !== ( args[ name ] ?? definition.default ) ).forEach( ( value ) => stories.push( { name: `${ label }: ${ value }`, args: { [ name ]: value } } ) );
 	}
 	styles.filter( ( { isDefault } ) => ! isDefault ).forEach( ( { name, label } ) => stories.push( { name: `Style: ${ label ?? toTitle( name ) }`, args: { className: `is-style-${ name }` } } ) );
-	const contents = Object.keys( args ).filter( isContent );
+	for ( const { name, title, attributes: values = {}, innerBlocks, isDefault } of Array.isArray( type.variations ) ? type.variations : [] ) {
+		if ( ! isDefault ) {
+			stories.push( { name: `Variation: ${ title ?? toTitle( name ) }`, args: withoutEmpty( { ...values, children: innerBlocks && toBlocks( innerBlocks ) } ) } );
+		}
+	}
+	const contents = Object.keys( args ).filter( isText );
 	if ( contents.length || children ) {
 		const isRepeated = template?.length > 1 || metadata.allowedBlocks?.length === 1;
 		stories.push( {
@@ -73,10 +78,10 @@ function createBlockStories( { metadata, settings, uses, hasChildren }, catalog 
 	}
 	return {
 		meta: {
-			title: `Components/${ metadata.title ?? type.title ?? metadata.name }`,
+			title: `${ group }/${ metadata.title }`,
 			args,
 			argTypes: {
-				...Object.fromEntries( Object.entries( attributes ).map( ( [ name, definition ] ) => [ name, getArgType( name, definition, isContent( name ), catalog.colors ) ] ) ),
+				...Object.fromEntries( Object.entries( attributes ).map( ( [ name, definition ] ) => [ name, getArgType( name, definition, isText( name ), catalog.colors ) ] ) ),
 				...getSupportArgTypes( metadata.supports, styles, catalog.colors ),
 				...( children && { children: { name: 'Blocks inside', control: 'object', table: { category: 'Content', type: { summary: metadata.allowedBlocks?.join( ', ' ) ?? 'blocks' } } } } ),
 			},
@@ -86,7 +91,11 @@ function createBlockStories( { metadata, settings, uses, hasChildren }, catalog 
 	};
 }
 
-function createPatternStories( pattern ) {
+function createPatternStories( pattern, group ) {
+	if ( ! pattern.synced ) {
+		// A copy of it is only blocks, so there is nothing to choose.
+		return { meta: { title: `${ group }/${ pattern.title }`, args: {}, argTypes: {}, parameters: { controls: { disable: true }, wordpress: { content: { pattern: pattern.name } }, docs: { description: { component: pattern.description } } } }, stories: [ { name: 'Default', args: {} } ] };
+	}
 	const argTypes = {};
 	const args = {};
 	const stories = [ { name: 'Default', args: {} } ];
@@ -129,8 +138,29 @@ function createPatternStories( pattern ) {
 		// Blocks of WordPress keep an empty heading, and that is not a mistake of the pattern.
 		stories.push( { name: 'Empty', tags: [ 'worst-case' ], args: empty, parameters: { a11y: { options: { rules: { 'empty-heading': { enabled: false } } } } } } );
 	}
-	return { meta: { title: `Components/${ pattern.title }`, args, argTypes, parameters: { controls: { disableSaveFromUI: true }, wordpress: { pattern: pattern.name }, docs: { description: { component: pattern.description } } } }, stories };
+	return { meta: { title: `${ group }/${ pattern.title }`, args, argTypes, parameters: { controls: { disableSaveFromUI: true }, wordpress: { pattern: pattern.name }, docs: { description: { component: pattern.description } } } }, stories };
 }
+
+/** A part of the templates, such as the header. */
+const createPartStories = ( slug, { parts, theme }, group ) => ( {
+	meta: { title: `${ group }/${ parts.find( ( { name, title } ) => name === slug && title !== slug )?.title ?? toTitle( slug ) }`, args: {}, argTypes: {}, parameters: { controls: { disable: true }, wordpress: { part: slug, content: { markup: `<!-- wp:template-part ${ JSON.stringify( { slug, theme } ) } /-->` } }, docs: { description: { component: `The template part "${ slug }".` } } } },
+	stories: [ { name: 'Default', args: {} } ],
+} );
+
+/** The styles that a theme adds to blocks of WordPress, each with the example that the block has for the inserter. */
+const createStyleStories = ( styles, group ) => ( {
+	meta: { title: group, args: {}, argTypes: {}, parameters: { controls: { disable: true }, wordpress: {}, docs: { description: { component: 'The styles that the theme adds to blocks.' } } } },
+	stories: styles.map( ( { block, title, parent, name, label } ) => {
+		const styled = { name: block, attributes: { ...CORE[ block ], className: `is-style-${ name }` }, isExample: ! CORE[ block ] };
+		return { name: `${ title }: ${ label }`, args: { children: [ parent ? { name: parent, innerBlocks: [ styled ] } : styled ] } };
+	} ),
+} );
+
+/** A component that cannot have stories yet. Its story says why. */
+const createErrorStories = ( { title, message } ) => ( {
+	meta: { title, args: {}, argTypes: {}, parameters: { controls: { disable: true }, wordpress: { error: message }, docs: { description: { component: '' } } } },
+	stories: [ { name: 'Default', args: {} } ],
+} );
 
 /** Names of exports, which cannot have spaces. */
 const toExport = ( name ) => name.replace( /[^A-Za-z0-9]+(.)?/g, ( _, letter = '' ) => letter.toUpperCase() ).replace( /^(\d)/, '_$1' );
@@ -142,12 +172,12 @@ const toExport = ( name ) => name.replace( /[^A-Za-z0-9]+(.)?/g, ( _, letter = '
  * @param {?string} written   The file with the stories that someone wrote. Its default export also applies to these.
  */
 function toCsf( { meta, stories }, written ) {
-	const { block, pattern } = meta.parameters.wordpress;
-	return `import { extend, reference } from '@wordpress/storybook';
+	const { block, pattern, ...other } = meta.parameters.wordpress;
+	return `import { extend, reference } from '@sloppress/storybook';
 ${ written ? `import * as written from ${ JSON.stringify( written ) };` : 'const written = {};' }
 const meta = ${ JSON.stringify( meta ) };
-export default extend( { ...meta, component: reference( ${ JSON.stringify( block ?? 'core/block' ) }, ${ JSON.stringify( pattern ?? null ) }, meta ) }, written.default );
+export default extend( { ...meta, component: reference( ${ JSON.stringify( pattern ? 'core/block' : block ?? null ) }, ${ JSON.stringify( pattern ?? null ) }, meta, ${ JSON.stringify( other.content ?? null ) } ) }, written.default );
 ${ stories.map( ( { name, ...story } ) => `export const ${ toExport( name ) } = ${ JSON.stringify( { ...story, name } ) };\n` ).join( '' ) }`;
 }
 
-module.exports = { createBlockStories, createPatternStories, toCsf, toExport };
+module.exports = { createBlockStories, createErrorStories, createPartStories, createPatternStories, createStyleStories, toCsf, toExport, toTitle };

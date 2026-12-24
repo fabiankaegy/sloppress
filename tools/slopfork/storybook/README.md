@@ -1,33 +1,95 @@
 # Storybook for themes and plugins
 
-Shows every component of a theme or plugin: as visitors see it, as people edit it, and what is different between the two.
+Shows every block, pattern and template part of your project: as visitors see it, as people edit it, and what is different between the two. It works with themes and plugins that you have already. You write no stories, set up no WordPress, and need no database.
+
+## Your first story
+
+In the folder of your project, which can be one theme, one plugin, or a repository with several of them:
 
 ```bash
-cd src/wp-content/plugins/goats
-npm run storybook
+npm install --save-dev @sloppress/storybook
+npm run build
+npx wp-storybook
 ```
 
-There is nothing to install or configure, and no WordPress has to run. `npm run create:react-block` adds this command to a new plugin. In a theme or plugin that you have already, add it to the `scripts` in `package.json`, with the path to this folder:
+> The package is not on npm yet. Until then, create the file with `npm pack` in this folder, and install that: `npm install --save-dev ./sloppress-storybook-0.1.0.tgz`.
+
+Open http://localhost:6006. The first start takes about half a minute, because it loads WordPress. If the computer has no PHP, it loads that too. On the left is a group for each theme and plugin, with everything in it.
+
+Then add the commands to your `package.json`, so that everybody in the team has the same:
 
 ```json
-"storybook": "node ../../../../tools/slopfork/storybook/cli.js"
+{
+	"scripts": {
+		"storybook": "wp-storybook",
+		"storybook:test": "wp-storybook test",
+		"storybook:build": "wp-storybook build"
+	},
+	"storybook": {
+		"start": "npm start"
+	}
+}
 ```
 
-It finds the components through the `build` script in the same file. A theme with synced patterns and no components needs no `build` script. Use `npm run storybook -- -p 6007` for another port.
+`storybook.start` is the command that builds your project while you work. Storybook then runs it for you, and shows its errors in the story. If you start it yourself, leave this out.
 
-## Stories that are there already
+**Is something missing?** `npx wp-storybook list` prints what it finds, and why something does not work.
 
-Each component has a story for its default, each option, each block style, too much content, and no content. They come from what the component says about itself:
+## What has stories already
 
-| From | In Storybook |
+| In your project | Stories |
 | --- | --- |
-| Attributes with an `enum`, or of the type `boolean` | A story for each choice, and a control |
-| `RichText`, `Image` and the other primitives in the component | Examples of texts, images, links, dates and icons |
-| `children`, `template` and `allowedBlocks` | Example blocks |
-| `styles` and `supports` | Stories for the styles, and controls for colors and the width |
-| Options, texts and slots of a synced pattern | Stories for each option, for the fewest and the most items, and controls |
+| Blocks with `render.php`, with `edit` and `save`, or with a React component | The default, one for each `enum` value, `boolean`, block style and variation in `block.json`, too much content, and no content. Attributes are controls. |
+| Patterns in `patterns/` | One |
+| Synced patterns with options and slots | One for each option, for the fewest and the most items, with controls |
+| Template parts in `parts/` | One |
+| Block styles for blocks of WordPress, from PHP or `theme.json` | One for each style |
+| Style variations of the theme | A menu in the toolbar, for all stories |
+| React components without a block, such as a shared button | The ones that you write, with the styles of the theme |
 
-A block with a `parent` has no stories of its own. It is in those of its parent.
+The examples come from the `example` in `block.json`. Without one, they are guessed from the names and types of the attributes: `imageId` gets an image, and `heading` a short text. An `example` is worth it, because the inserter of WordPress shows it too.
+
+**These have none:**
+
+- Blocks with a `parent`. They are in the stories of that one.
+- Patterns that a plugin registers without a file in `patterns/`.
+- Variations that only exist in JavaScript.
+- Templates, because they are whole pages.
+- Blocks without a `block.json`.
+
+## While you build
+
+You can start with an empty file. Create `blocks/ferry/block.json`, and a story shows up that says what belongs in it. The same goes for a pattern. A restart is never necessary.
+
+When something is wrong, the reason is in the place of the story: an error in PHP with its file, line and code, or the error of your build. It goes away when you have fixed it.
+
+## What a team does with it
+
+**Review by link.** This writes a Storybook that is only files:
+
+```bash
+npx wp-storybook build
+```
+
+Put the folder `storybook-static` on any web server with https, in any folder, such as the preview of a pull request. It needs no PHP. Everybody sees each story as WordPress renders it, and blocks with JavaScript work. The editor and the controls are not in it. `--variations` adds each style variation of the theme. Add the folder to `.gitignore`.
+
+**Tests in CI.** `npx wp-storybook test` opens every story in a browser and fails when something is wrong, see "Test all stories". Copy [`github-workflow.yml`](github-workflow.yml) to `.github/workflows/stories.yml`. It tests each pull request, and has the Storybook for the review as a download. Other CI systems need the same five commands.
+
+**Start in an old project.** Many stories will fail the first time, and the reasons are usually real. Add `tags: [ '!test' ]` to what you cannot fix now, and the tests are useful from the first day.
+
+## Settings
+
+All of them are optional, in `storybook` in the `package.json`:
+
+| Setting | Purpose |
+| --- | --- |
+| `start` | The command that builds your project and watches it |
+| `sources` | The folders of themes and plugins, if not all of them should have stories: `[ "themes/harbor" ]` |
+| `needs` | Folders of others that have to be active, such as a parent theme or a plugin whose blocks a pattern uses |
+| `theme` | The folder name of the theme to use, if there are several |
+| `wordpress` | A version such as `"7.2"`, a folder, or a ZIP file or its URL |
+
+Without `wordpress`, it uses the WordPress around your project if there is one, and otherwise loads a release. It never changes that WordPress or its database. What Git ignores is not a part of your project, so plugins from elsewhere have no stories.
 
 ## Site and editor
 
@@ -42,11 +104,11 @@ The other menus change the style variation of the theme and the direction of the
 
 ## Your own stories
 
-Write them in a file next to the component, in the usual format of Storybook. That is `blocks/card/card.stories.tsx` for a block, and `patterns/hero.stories.tsx` for a pattern, which imports `./hero.php`.
+Write them in a file next to the component, in the usual format of Storybook. That is `blocks/card/card.stories.tsx` for a block, and `patterns/hero.stories.tsx` for a pattern, which imports `./hero.php`. For a block without a React component, import its `block.json` as the `component`.
 
 ```tsx
 import { expect } from 'storybook/test';
-import { Block, type Meta, type Story } from '@wordpress/storybook';
+import { Block, type Meta, type Story } from '@sloppress/storybook';
 import Card from './view';
 
 export default { component: Card, args: { title: 'Goats' } } satisfies Meta< typeof Card >;
@@ -91,13 +153,11 @@ This opens every story in a browser, also those that nobody wrote. A story fails
 
 The result has each cause once, with the stories that have it. To try only some stories, add a part of their title: `npm run storybook:test -- card`. With `-- --browser firefox` or `webkit`, it uses another browser.
 
-In a project from before, the script is `node …/tools/slopfork/storybook/cli.js test`. The browser has to be installed once: `npx playwright install chromium`, in `gutenberg/storybook`.
+The browser has to be installed once: `npx playwright install chromium`.
 
 **Pictures:** With `-- --pictures`, stories also have to look like the last time. The first time, this saves a picture of each one in `tests/pictures/`, and `--update` saves them again. Next to a picture that changed, there is one ending in `.different.png` that shows where. Pictures from another computer are always a bit different, because it draws letters in another way. So make them where you compare them, such as in CI.
 
 **A component that cannot pass:** Add `tags: [ '!test' ]` to its default export, with a comment that says why.
-
-**CI:** `github-workflow.yml` next to this file is for the repository of a theme or plugin. Copy it to `.github/workflows/stories.yml`, and change the first lines.
 
 ## List the components, also for agents
 
@@ -110,23 +170,27 @@ The first one prints a line for each component. The second one prints everything
 
 New plugins have an `AGENTS.md` that says so. While Storybook runs, `/manifests/components.json` has the same list in Storybook's own format, for tools that read that. On a site, the abilities `core/block-types-query` and `core/patterns-query` list what is there.
 
-## How it works
+## In the repository of WordPress
 
-Storybook is a dependency of `gutenberg/storybook`, so nothing here adds to the installation. It is another Storybook than the one of Gutenberg, which has the packages for the interface.
+`npm run create:react-block` adds the commands to a new plugin, and there is nothing to install. Anywhere else in the repository, the command is `node tools/slopfork/storybook/cli.js`. It uses the WordPress in `src/`.
+
+Blocks with React components that PHP renders only work here for now, because the build for them is a part of this repository.
+
+## How it works
 
 | File | Purpose |
 | --- | --- |
 | `cli.js` | The command |
-| `project.js` | The theme or plugin: its build, its PHP, and what is in it |
+| `sources.js`, `wordpress.js` | Find the themes and plugins of a project, and WordPress |
+| `project.js`, `watch-build.js` | What is in the project, its builds, and its errors |
 | `stories.js`, `samples.js` | The stories that nobody wrote, and their content |
-| `php.js`, `php/` | WordPress for one request at a time |
+| `php.js`, `php-wasm.js`, `php/` | WordPress for one request at a time |
 | `editor.js` | The post editor without its bars |
 | `vite.js`, `config/` | What this adds to Storybook |
-| `test.js` | The command that tests all stories |
-| `list.js` | The list of components |
+| `test.js`, `list.js`, `static.js` | The other commands |
 | `preview/` | The site and the editor in a story, and `compare.mjs` |
 
 - **WordPress** consists of the files of core with a database of its own, which `php/fixtures.php` fills with six posts, three images and a page. This is in `~/.cache/wordpress-storybook`, and it is safe to delete it. Nothing is written to core or to the project.
-- **PHP** is the one of this computer, in version 8.4 or later with SQLite. `PHP` can have another command, such as one with Docker.
-- **WebAssembly:** With `WP_STORYBOOK_PHP=wasm`, the PHP of WordPress Playground runs the same files, about six times slower. Its packages are not a dependency yet, so `WP_PLAYGROUND_DIR` has to name a folder that has them.
+- **PHP** is the one of this computer, if it can run WordPress and has SQLite. `PHP` can have another command, such as one with Docker. Otherwise, the PHP of WordPress Playground runs the same files. It finds the same, but takes about five times as long. `WP_STORYBOOK_PHP=wasm` uses it always.
+- **Dependencies:** In this repository, they are the ones of `gutenberg/storybook`, so that there is only one version. That is another Storybook, with the packages for the interface.
 - **Tests:** `npm run test:storybook`.

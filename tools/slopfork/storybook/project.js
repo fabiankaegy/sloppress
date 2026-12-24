@@ -1,81 +1,193 @@
-/** The project that Storybook shows: its build, its PHP, and what is in it. All parts of Storybook share one. */
+/** The project that Storybook shows: its builds, its PHP, and what is in it. All parts of Storybook share one. */
 
 const fs = require( 'fs' );
 const path = require( 'path' );
 const { parseArgs } = require( 'util' );
-const { build } = require( '../react/build' );
-const { findProject, startPhp } = require( './php' );
-const { createBlockStories, createPatternStories } = require( './stories' );
+const { startPhp } = require( './php' );
+const { findProject, readJson } = require( './sources' );
+const { watchBuild } = require( './watch-build' );
+const { createBlockStories, createErrorStories, createPartStories, createPatternStories, createStyleStories, toTitle } = require( './stories' );
 
 const BASE = '/wordpress';
+const IS_IGNORED = /[\\/](node_modules|vendor|\.git)[\\/]/;
+const IS_BUILT = /[\\/](build|dist)[\\/]/;
+const EMPTY_CATALOG = { blocks: {}, colors: [], icons: [], images: [], parts: [], patterns: [], styles: [], variations: {} };
 
-/** Reads which apps the project has from the script that builds them, so that nobody has to say it twice. */
-function findApps( root ) {
-	const file = path.join( root, 'package.json' );
-	const script = fs.existsSync( file ) ? JSON.parse( fs.readFileSync( file, 'utf8' ) ).scripts?.build ?? '' : '';
-	return script
+/**
+ * Finds the apps with React components that render in PHP, in the script that builds them, so that nobody has to say
+ * it twice. Other builds of a project are its own: this only uses their result.
+ */
+function findApps( directory ) {
+	return ( readJson( path.join( directory, 'package.json' ) ).scripts?.build ?? '' )
 		.split( /&&|;/ )
 		.filter( ( command ) => /react\/build\.js|build:react-app/.test( command ) )
 		.map( ( command ) => {
 			const { positionals, values } = parseArgs( { args: command.trim().split( /\s+/ ).slice( 2 ).filter( ( part ) => part !== '--' ), allowPositionals: true, strict: false, options: { out: { type: 'string' }, name: { type: 'string' } } } );
-			return { entry: path.join( root, positionals[ 0 ] ), out: path.join( root, values.out ), name: values.name, minify: false };
+			return { options: { entry: path.join( directory, positionals[ 0 ] ), out: path.join( directory, values.out ), name: values.name, minify: false, cache: new Map() } };
 		} );
 }
 
+const findFiles = ( directory, pattern ) =>
+	fs.existsSync( directory )
+		? fs
+				.readdirSync( directory, { recursive: true } )
+				.map( ( file ) => path.join( directory, file ) )
+				.filter( ( file ) => pattern.test( file ) && ! IS_IGNORED.test( file ) )
+				.sort()
+		: [];
+
 async function createProject( directory ) {
 	const project = findProject( directory );
-	const apps = findApps( project.root ).map( ( options ) => ( { options: { ...options, cache: new Map() } } ) );
+	const apps = [ ...new Set( [ project.root, ...project.sources.map( ( { root } ) => root ) ] ) ].flatMap( findApps );
 	const listeners = new Set();
-	const state = { error: null, version: 0 };
+	/** What is wrong with the build or with PHP. Every story shows it. */
+	const errors = { build: null, ownBuild: null, php: null };
+	const getError = () => errors.build ?? errors.ownBuild ?? errors.php;
+	let catalog = EMPTY_CATALOG;
+	let blockFiles = new Map();
+	let version = 0;
+	let loadedAt = 0;
 
-	const buildAll = async ( changed ) => {
-		await Promise.all(
-			apps
-				.filter( ( { result } ) => ! changed || ! result || result.files.includes( changed ) || /block\.json$|theme\.json$/.test( changed ) )
-				.map( async ( app ) => {
-					app.result = await build( app.options );
-				} )
-		);
+	const buildApps = async ( changed ) => {
+		if ( ! apps.length ) {
+			return;
+		}
+		const { build } = require( '../react/build' );
+		try {
+			await Promise.all(
+				apps
+					.filter( ( { result } ) => ! changed || errors.build || ! result || result.files.includes( changed ) || /(block|theme)\.json$/.test( changed ) )
+					.map( async ( app ) => {
+						app.result = await build( app.options );
+					} )
+			);
+			errors.build = null;
+		} catch ( { message } ) {
+			errors.build = message;
+		}
 	};
-	await buildAll();
+	const getComponents = () => apps.flatMap( ( { result } ) => result?.blocks ?? [] ).filter( ( { type } ) => type === 'component' );
+	const getSource = ( file ) => project.sources.find( ( { root } ) => file.startsWith( root + path.sep ) );
+
+	/** Returns the `block.json` of each block. A build copies them, so the original comes first. */
+	const findBlockFiles = () => {
+		const found = new Map();
+		const files = project.sources.flatMap( ( { root } ) => findFiles( root, /[\\/]block\.json$/ ) ).filter( ( file ) => ! apps.some( ( { options } ) => file.startsWith( options.out + path.sep ) ) );
+		for ( const file of [ ...files.filter( ( name ) => ! IS_BUILT.test( name ) ), ...files.filter( ( name ) => IS_BUILT.test( name ) ) ] ) {
+			try {
+				const { name } = JSON.parse( fs.readFileSync( file, 'utf8' ) );
+				if ( ! found.has( name ?? file ) ) {
+					found.set( name ?? file, file );
+				}
+			} catch {
+				// Its story says what is wrong with it.
+				found.set( file, file );
+			}
+		}
+		return found;
+	};
+
+	await buildApps();
 	const php = await startPhp( project, BASE );
 	const render = async ( view, story, headers = {} ) => php.request( { method: 'POST', url: `${ BASE }/@story/${ view }`, headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify( story ) } );
 
-	let catalog;
 	const loadCatalog = async () => {
-		const { status, body } = await render( 'catalog', {} );
-		if ( status !== 200 ) {
-			throw new Error( `WordPress could not list the blocks of ${ project.slug }. The reason is in ${ php.config.log }.` );
+		loadedAt = Date.now();
+		blockFiles = findBlockFiles();
+		const { body } = await render( 'catalog', {} );
+		try {
+			catalog = JSON.parse( body );
+			errors.php = null;
+		} catch {
+			errors.php = body.toString().match( /<pre[^>]*>([\s\S]*?)<\/pre>/ )?.[ 1 ].replace( /&(lt|gt|amp|quot|#0?39);/g, ( _, name ) => ( { lt: '<', gt: '>', amp: '&', quot: '"' } )[ name ] ?? "'" ) ?? `PHP fails. The reason is in ${ php.config.log }.`;
 		}
-		catalog = JSON.parse( body );
-		for ( const { metadata, uses, file } of getBlocks() ) {
-			const type = catalog.blocks[ metadata.name ];
-			if ( type ) {
-				Object.assign( type, { uses, hasChildren: hasChildren( file ) } );
-			}
+		for ( const { metadata, uses, file } of getComponents() ) {
+			Object.assign( catalog.blocks[ metadata.name ] ?? {}, { uses, hasChildren: hasChildren( file ) } );
 		}
 	};
-	const hasChildren = ( file ) => /\bchildren\b/.test( fs.readFileSync( file, 'utf8' ) );
-	const getBlocks = () => apps.flatMap( ( { result } ) => result?.blocks ?? [] ).filter( ( { type } ) => type === 'component' );
+	const hasChildren = ( file ) => /\bchildren\b|InnerBlocks/.test( fs.readFileSync( file, 'utf8' ) );
 	await loadCatalog();
 
-	/** Returns the stories of a `block.json` or of the file of a pattern, or null if it has none. */
-	const getStories = ( file ) => {
-		if ( ! file.endsWith( '.php' ) ) {
-			const block = getBlocks().find( ( { source } ) => source === file );
-			// A block that only works in another one is in the stories of that one.
-			return block?.metadata.title && ! block.metadata.parent ? createBlockStories( { ...block, hasChildren: hasChildren( block.file ) }, catalog ) : null;
+	const isSingle = project.sources.length === 1;
+	/** Several themes and plugins are groups of their own. */
+	const getGroup = ( file, kind ) => `${ isSingle ? '' : `${ getSource( file ).title }/` }${ kind }`;
+
+	const getBlockStories = ( file ) => {
+		const directory = path.basename( path.dirname( file ) );
+		const fail = ( message, title = toTitle( directory ) ) => createErrorStories( { title: `${ getGroup( file, 'Components' ) }/${ title }`, message } );
+		const code = fs.readFileSync( file, 'utf8' );
+		let metadata;
+		try {
+			metadata = JSON.parse( code );
+		} catch ( { message } ) {
+			return IS_BUILT.test( file ) ? null : fail( code.trim() ? `${ path.relative( project.root, file ) } is not valid JSON: ${ message }` : `${ path.relative( project.root, file ) } is empty. A block needs at least a name and a title:\n\n{\n\t"apiVersion": 3,\n\t"name": "${ getSource( file ).slug }/${ directory }",\n\t"title": "${ toTitle( directory ) }"\n}` );
 		}
-		const [ , slug ] = fs.readFileSync( file, 'utf8' ).match( /^[ \t/*#@]*Slug:\s*(\S+)/m ) ?? [];
-		const pattern = catalog.patterns.find( ( { name } ) => name === slug );
-		return pattern ? createPatternStories( pattern ) : null;
+		const { name, title } = metadata;
+		if ( name && blockFiles.get( name ) !== file && blockFiles.has( name ) ) {
+			return null;
+		}
+		const component = getComponents().find( ( { source } ) => source === file );
+		if ( ( component && ! title ) || /^core\//.test( name ) ) {
+			return null;
+		}
+		if ( ! name || ! title ) {
+			return fail( `${ path.relative( project.root, file ) } needs a "name" and a "title".`, title );
+		}
+		const type = catalog.blocks[ name ];
+		if ( ! type ) {
+			return fail( errors.php || errors.build ? 'WordPress cannot start.' : `WordPress does not know the block "${ name }". Does the plugin or theme register it, and did its build run?`, title );
+		}
+		// A block that only works in another one is in the stories of that one.
+		if ( metadata.parent ) {
+			return null;
+		}
+		const files = findFiles( path.dirname( file ), /\.([cm]?[jt]sx?|php)$/ );
+		return createBlockStories( { group: getGroup( file, 'Components' ), metadata, settings: component?.settings ?? {}, uses: component?.uses ?? {}, hasChildren: component ? hasChildren( component.file ) : files.some( ( name ) => hasChildren( name ) ) }, catalog );
 	};
 
-	/** Returns the files that can have stories: those of blocks and patterns. */
-	const getSources = () => {
-		const patterns = path.join( project.root, 'patterns' );
-		return [ ...getBlocks().map( ( { source } ) => source ), ...( fs.existsSync( patterns ) ? fs.readdirSync( patterns, { recursive: true } ).filter( ( file ) => file.endsWith( '.php' ) ).map( ( file ) => path.join( patterns, file ) ) : [] ) ];
+	const getPatternStories = ( file ) => {
+		const code = fs.readFileSync( file, 'utf8' );
+		const slug = code.match( /^[ \t/*#@]*Slug:\s*(\S+)/m )?.[ 1 ];
+		const pattern = slug && catalog.patterns.find( ( { name } ) => name === slug );
+		if ( pattern ) {
+			return createPatternStories( pattern, getGroup( file, pattern.synced ? 'Components' : 'Patterns' ) );
+		}
+		// Plugins register patterns themselves, and can have other files next to them.
+		if ( getSource( file ).type === 'plugin' || ( slug && ! errors.php && catalog.themeRoot !== getSource( file ).root ) ) {
+			return null;
+		}
+		const name = path.basename( file, '.php' );
+		return createErrorStories( {
+			title: `${ getGroup( file, 'Patterns' ) }/${ code.match( /^[ \t/*#@]*Title:\s*(.+)$/m )?.[ 1 ].trim() ?? toTitle( name ) }`,
+			message: slug ? `WordPress does not have this pattern.` : `${ path.relative( project.root, file ) } needs a comment that says what it is:\n\n<?php\n/**\n * Title: ${ toTitle( name ) }\n * Slug: ${ getSource( file ).slug }/${ name }\n */\n?>`,
+		} );
 	};
+
+	/** Returns the stories of a file, or null if it has none. */
+	const getStories = ( file ) => {
+		if ( ! fs.existsSync( file ) || ! getSource( file ) ) {
+			return null;
+		}
+		const name = path.basename( file );
+		if ( name === 'block.json' ) {
+			return getBlockStories( file );
+		}
+		if ( name === 'style.css' ) {
+			return catalog.themeRoot === path.dirname( file ) && catalog.styles.length ? createStyleStories( catalog.styles, getGroup( file, 'Block styles' ) ) : null;
+		}
+		if ( name.endsWith( '.html' ) ) {
+			return catalog.themeRoot === getSource( file ).root ? createPartStories( name.slice( 0, -5 ), catalog, getGroup( file, 'Template parts' ) ) : null;
+		}
+		return getPatternStories( file );
+	};
+
+	/** Returns the files that can have stories. */
+	const getSources = () =>
+		project.sources.flatMap( ( { root, type } ) => [
+			...[ ...blockFiles.values() ].filter( ( file ) => file.startsWith( root + path.sep ) ),
+			...findFiles( path.join( root, 'patterns' ), /\.php$/ ),
+			...( type === 'theme' ? [ ...findFiles( path.join( root, 'parts' ), /\.html$/ ), path.join( root, 'style.css' ) ] : [] ),
+		] );
 
 	/** Returns the generated stories of the component that a file with stories belongs to. */
 	const getStoriesNextTo = ( file ) => {
@@ -87,34 +199,61 @@ async function createProject( directory ) {
 	/** The other way around. A pattern has them next to its file, too. */
 	const findStoriesFile = ( source ) => {
 		const directory = path.dirname( source );
+		if ( path.basename( source ) === 'style.css' ) {
+			return null;
+		}
 		const isBlock = path.basename( source ) === 'block.json';
 		const name = isBlock ? null : path.basename( source ).replace( /\.\w+$/, '' );
 		const file = fs.readdirSync( directory ).find( ( candidate ) => ( isBlock ? /\.stories\.[jt]sx?$/.test( candidate ) : new RegExp( `^${ name }\\.stories\\.[jt]sx?$` ).test( candidate ) ) );
 		return file ? path.join( directory, file ) : null;
 	};
 
-	let timeout, running;
-	/** Builds again after a change, and tells the preview. */
+	let timeout;
+	let running = Promise.resolve();
+	const run = ( file ) => {
+		running = running.then( async () => {
+			const start = performance.now();
+			const before = JSON.stringify( [ catalog, errors ] );
+			await buildApps( file );
+			// Other builds write PHP files next to their scripts.
+			const isDefinition = ! file || /\.(php|json|html)$|[\\/]style\.css$/.test( file );
+			if ( isDefinition || errors.php ) {
+				await loadCatalog();
+			}
+			version++;
+			const change = { file, error: getError(), version, time: Math.round( performance.now() - start ), isDefinition: isDefinition && before !== JSON.stringify( [ catalog, errors ] ) };
+			await Promise.all( [ ...listeners ].map( ( listener ) => listener( change ) ) );
+		} );
+		return running;
+	};
+	/** Does everything again that a changed file needs, and tells the preview. */
 	const update = ( file ) => {
 		clearTimeout( timeout );
-		timeout = setTimeout( async () => {
-			await running;
-			const start = performance.now();
-			running = buildAll( file )
-				.then( async () => {
-					state.error = null;
-					if ( /block\.json$|\.php$|theme\.json$/.test( file ) ) {
-						await loadCatalog();
-					}
-				} )
-				.catch( ( error ) => ( state.error = error.message ) )
-				.then( () => {
-					state.version++;
-					listeners.forEach( ( listener ) => listener( { file, error: state.error, version: state.version, time: Math.round( performance.now() - start ) } ) );
-				} );
-		}, 20 );
+		timeout = setTimeout( () => run( file ), 20 );
 	};
 
+	// `list` and `test` only need the result.
+	if ( project.settings.start && process.env.WP_STORYBOOK_START ) {
+		const stop = watchBuild( project.settings.start, project.root, ( message ) => {
+			errors.ownBuild = message;
+			run();
+		} );
+		process.once( 'exit', stop );
+	}
+
+	const hasOwnBuild = ( root ) => fs.existsSync( path.join( root, 'build' ) ) || fs.existsSync( path.join( root, 'dist' ) );
+	/** Whether a change to a file can change what stories look like. */
+	const isSource = ( file ) => {
+		const source = getSource( file );
+		if ( ! source || IS_IGNORED.test( file ) || /\.stories\./.test( file ) || apps.some( ( { options } ) => file.startsWith( options.out + path.sep ) ) ) {
+			return false;
+		}
+		if ( apps.some( ( { result } ) => result?.files.includes( file ) ) || /\.(php|json|html)$/.test( file ) ) {
+			return true;
+		}
+		// The build of the project makes something else from these.
+		return /\.(css|js|mjs|svg)$/.test( file ) && ( IS_BUILT.test( file ) || ! hasOwnBuild( source.root ) || ! /[\\/](src|assets|blocks|includes)[\\/]/.test( file ) );
+	};
 	return {
 		...project,
 		base: BASE,
@@ -122,12 +261,22 @@ async function createProject( directory ) {
 		render,
 		getSources,
 		getStories,
-		getComponentFile: ( source ) => getBlocks().find( ( block ) => block.source === source )?.file ?? source,
 		getStoriesNextTo,
+		/** The start of the titles of stories that someone wrote for something else than a block, such as a shared button. */
+		getTitlePrefix: ( file ) => ( isSingle ? '' : `${ getSource( file )?.title }/` ),
 		findStoriesFile,
-		getBlockOf: ( file ) => getBlocks().find( ( block ) => block.file === file ),
+		getComponentFile: ( source ) => getComponents().find( ( block ) => block.source === source )?.file ?? source,
+		getBlockOf: ( file ) => getComponents().find( ( block ) => block.file === file ),
 		getCatalog: () => catalog,
-		isSource: ( file ) => ! apps.some( ( { options } ) => file.startsWith( options.out + path.sep ) ) && ( apps.some( ( { result } ) => result?.files.includes( file ) ) || /(block|theme)\.json$|\/(patterns|styles)\/|\.php$/.test( file ) ) && ! /\.stories\./.test( file ),
+		getError,
+		/** Storybook can ask for the stories of a new file before this has seen it. */
+		waitFor: async ( file ) => {
+			if ( isSource( file ) && fs.existsSync( file ) && fs.statSync( file ).mtimeMs > loadedAt ) {
+				await run( file );
+			}
+			await running;
+		},
+		isSource,
 		onUpdate: ( listener ) => listeners.add( listener ),
 		update,
 	};

@@ -13,7 +13,19 @@ function respond( string $view, array $story ): void {
 	if ( 'markup' === $view ) {
 		$markup = create_markup( $story['blocks'] ?? array() );
 		header( 'Content-Type: application/json; charset=utf-8' );
-		echo wp_json_encode( is_wp_error( $markup ) ? array( 'error' => implode( "\n", $markup->get_error_messages() ) ) : array( 'markup' => $markup ) );
+		echo wp_json_encode(
+			match ( true ) {
+				! is_wp_error( $markup )                      => array( 'markup' => $markup ),
+				'needs_editor' === $markup->get_error_code() => array( 'needsEditor' => true ),
+				default                                       => array( 'error' => implode( "\n", $markup->get_error_messages() ) ),
+			}
+		);
+		return;
+	}
+	if ( 'styles' === $view ) {
+		// For components that are not blocks.
+		header( 'Content-Type: text/css; charset=utf-8' );
+		echo wp_get_global_stylesheet();
 		return;
 	}
 	if ( 'catalog' === $view ) {
@@ -21,27 +33,23 @@ function respond( string $view, array $story ): void {
 		echo wp_json_encode( get_catalog(), JSON_UNESCAPED_SLASHES );
 		return;
 	}
-	$markup = isset( $story['markup'] ) ? $story['markup'] : create_markup( $story['blocks'] ?? array() );
-	if ( is_wp_error( $markup ) ) {
-		http_response_code( 422 );
-		show_error( implode( "\n", $markup->get_error_messages() ) );
-		return;
-	}
 	header( 'Content-Type: text/html; charset=utf-8' );
-	$post = prepare_page( $markup );
+	$post = prepare_page( $story['markup'] ?? '' );
 	if ( 'editor' === $view ) {
-		show_editor( $post, $story['globals'] ?? array() );
+		show_editor( $post, $story['globals'] ?? array(), $story['part'] ?? null );
 	} else {
-		show_site();
+		show_site( $story['part'] ?? null );
 	}
 }
 
 /**
  * Creates block markup from a list of blocks.
  *
- * Blocks with a component save only their attributes, so they need no HTML around their inner blocks.
+ * What a block with a `render_callback` saves is only a comment with its attributes. The HTML of all others comes from
+ * their `save` function in JavaScript. For blocks of core, some versions of WordPress have these in PHP, too.
  *
- * @param array[] $blocks Each with a `name`, `attributes` and `innerBlocks`, or with `markup`.
+ * @param array[] $blocks Each with a `name`, `attributes` and `innerBlocks`, or with `markup`, or with the name of a
+ *                        `pattern` to copy.
  */
 function create_markup( array $blocks ): string|WP_Error {
 	$parts = array();
@@ -50,25 +58,35 @@ function create_markup( array $blocks ): string|WP_Error {
 			$parts[] = $block['markup'];
 			continue;
 		}
-		$name = $block['name'];
-		if ( ! WP_Block_Type_Registry::get_instance()->is_registered( $name ) ) {
-			return new WP_Error( 'unknown_block', "There is no block $name. Is it in the build?" );
-		}
-		if ( ! str_starts_with( $name, 'core/' ) || in_array( $name, array( 'core/block', 'core/slot' ), true ) ) {
-			$inner = create_markup( $block['innerBlocks'] ?? array() );
-			if ( is_wp_error( $inner ) ) {
-				return $inner;
-			}
-			$parts[] = get_comment_delimited_block_content( $name, $block['attributes'] ?? array(), '' === $inner ? '' : "\n$inner\n" );
+		if ( isset( $block['pattern'] ) ) {
+			// Its text is not a part of the story, so that a change to it shows up right away.
+			$parts[] = make_relative( WP_Block_Patterns_Registry::get_instance()->get_registered( $block['pattern'] )['content'] ?? '' );
 			continue;
 		}
-		// Blocks of others can be inside of those of core, so they are added afterwards.
+		$name       = $block['name'];
+		$attributes = $block['attributes'] ?? array();
+		$type       = WP_Block_Type_Registry::get_instance()->get_registered( $name );
+		if ( ! $type ) {
+			return new WP_Error( 'unknown_block', "WordPress has no block $name. Does the plugin or theme register it, and did its build run?" );
+		}
+		if ( ! empty( $block['isExample'] ) ) {
+			return new WP_Error( 'needs_editor' );
+		}
 		$inner = create_markup( $block['innerBlocks'] ?? array() );
 		if ( is_wp_error( $inner ) ) {
 			return $inner;
 		}
-		$slot   = empty( $block['innerBlocks'] ) ? array() : array( array( 'name' => 'core/separator' ) );
-		$markup = WP_Block_Markup::create( array( array( 'name' => $name, 'attributes' => $block['attributes'] ?? array(), 'innerBlocks' => $slot ) ) );
+		$is_core = str_starts_with( $name, 'core/' );
+		if ( in_array( $name, array( 'core/block', 'core/slot' ), true ) || ( $type->is_dynamic() && ! array_filter( $type->attributes ?? array(), static fn ( $attribute ) => isset( $attribute['source'] ) ) && ( ! $is_core || '' === $inner ) ) ) {
+			$parts[] = get_comment_delimited_block_content( $name, $attributes, '' === $inner ? '' : "\n$inner\n" );
+			continue;
+		}
+		if ( ! $is_core || ! class_exists( 'WP_Block_Markup' ) ) {
+			return new WP_Error( 'needs_editor' );
+		}
+		// Blocks of others can be inside of those of core, so they are added afterwards.
+		$slot   = '' === $inner ? array() : array( array( 'name' => 'core/separator' ) );
+		$markup = WP_Block_Markup::create( array( array( 'name' => $name, 'attributes' => $attributes, 'innerBlocks' => $slot ) ) );
 		if ( is_wp_error( $markup ) ) {
 			return $markup;
 		}
@@ -93,14 +111,18 @@ function prepare_page( string $markup ): WP_Post {
 }
 
 /** Some space around the story. It is the same on both sides, so that these can be compared. */
-const SPACE = '.wp-block-post-content.wp-block-post-content{padding-block:32px;margin-block:0}';
+const SPACE = '.wp-block-post-content.wp-block-post-content{padding-block:32px;margin-block:0}.wp-site-blocks,.is-root-container{display:flow-root}';
 
-/** The same document as on the site, with a template that only has the content. */
-function show_site(): void {
+/**
+ * The same document as on the site, with a template that only has the content.
+ *
+ * @param ?string $part The name of a template part. It is not in the content, but around it, so other layouts apply.
+ */
+function show_site( ?string $part ): void {
 	$log = tempnam( sys_get_temp_dir(), 'story' );
 	ini_set( 'error_log', $log );
 	$GLOBALS['_wp_current_template_id']      = get_stylesheet() . '//story';
-	$GLOBALS['_wp_current_template_content'] = '<!-- wp:post-content {"align":"full","layout":{"type":"constrained"}} /-->';
+	$GLOBALS['_wp_current_template_content'] = $part ? $GLOBALS['post']->post_content : '<!-- wp:post-content {"align":"full","layout":{"type":"constrained"}} /-->';
 	add_action( 'wp_head', static fn () => print( '<style>' . SPACE . '</style>' ), PHP_INT_MAX );
 	add_action(
 		'wp_footer',
@@ -117,7 +139,7 @@ function show_site(): void {
 }
 
 /** The block editor with the story, without the rest of the screen. */
-function show_editor( WP_Post $post, array $globals ): void {
+function show_editor( WP_Post $post, array $globals, ?string $part ): void {
 	require_once ABSPATH . 'wp-admin/includes/admin.php';
 	remove_action( 'wp_print_styles', 'print_emoji_styles' );
 	remove_action( 'admin_print_styles', 'print_emoji_styles' );
@@ -156,7 +178,7 @@ function show_editor( WP_Post $post, array $globals ): void {
 			'name'        => $source->name,
 			'label'       => $source->label,
 			'usesContext' => $source->uses_context,
-			'fields'      => $source->get_fields(),
+			'fields'      => method_exists( $source, 'get_fields' ) ? $source->get_fields() : array(),
 		),
 		array_values( get_all_registered_block_bindings_sources() )
 	);
@@ -173,6 +195,7 @@ function show_editor( WP_Post $post, array $globals ): void {
 	$data = array(
 		'settings' => $settings + array( 'postLock' => array( 'isLocked' => false ) ),
 		'globals'  => (object) $globals,
+		'part'     => $part ? get_stylesheet() . "//$part" : null,
 		// With the content of the story, which is not in the database.
 		'post'     => rest_preload_api_request( array(), rest_get_route_for_post( $post ) . '?context=edit' )[ rest_get_route_for_post( $post ) . '?context=edit' ]['body'],
 	);
@@ -189,6 +212,10 @@ function show_editor( WP_Post $post, array $globals ): void {
 		#editor { height: 100vh; }
 		.interface-interface-skeleton { position: absolute; inset: 0; }
 		.interface-interface-skeleton :is(.interface-interface-skeleton__header, .interface-interface-skeleton__sidebar, .interface-interface-skeleton__secondary-sidebar, .interface-interface-skeleton__footer, .components-notice-list, .components-editor-notices__snackbar) { display: none; }
+		/* Template parts have a frame that people can resize. */
+		.editor-visual-editor.editor-visual-editor { padding: 0; background: none; }
+		.editor-resizable-editor.editor-resizable-editor { width: 100% !important; height: 100% !important; max-height: none !important; }
+		.editor-resizable-editor > span, .resizable-editor__resize-handle { display: none; }
 		/* On small screens, the toolbar is a bar above the content. It must not move the story. */
 		.interface-interface-skeleton__content > .components-accessible-toolbar { position: absolute; z-index: 2; inset: 0 0 auto; background: #fff; }
 		body:not(.has-selection) .interface-interface-skeleton__content > .components-accessible-toolbar { display: none; }
@@ -205,10 +232,6 @@ function show_editor( WP_Post $post, array $globals ): void {
 </body>
 </html>
 	<?php
-}
-
-function show_error( string $message ): void {
-	echo '<!DOCTYPE html><meta charset="utf-8"><pre id="story-error" style="margin:0;padding:24px;white-space:pre-wrap;font:14px/1.6 ui-monospace,monospace;color:#8a2424">' . esc_html( $message ) . '</pre>';
 }
 
 /** What the project has: the definitions of its blocks, its synced patterns with their options, and the styles of its theme. */
@@ -228,24 +251,40 @@ function get_catalog(): array {
 			'allowedBlocks' => $type->allowed_blocks,
 			'parent'        => $type->parent,
 			'example'       => $type->example,
+			// Since WordPress 6.5, they can also come from PHP.
+			'variations'    => method_exists( $type, 'get_variations' ) ? $type->get_variations() : ( $type->variations ?? array() ),
 		);
+	}
+
+	$styles_of_core = array();
+	foreach ( $styles->get_all_registered() as $name => $registered ) {
+		foreach ( str_starts_with( $name, 'core/' ) ? $registered : array() as $style ) {
+			$styles_of_core[] = array(
+				'block' => $name,
+				'title'  => WP_Block_Type_Registry::get_instance()->get_registered( $name )->title ?? $name,
+				'parent' => WP_Block_Type_Registry::get_instance()->get_registered( $name )->parent[0] ?? null,
+				'name'  => $style['name'],
+				'label' => $style['label'] ?? $style['name'],
+			);
+		}
 	}
 
 	$patterns = array();
 	foreach ( WP_Block_Patterns_Registry::get_instance()->get_all_registered() as $pattern ) {
-		if ( empty( $pattern['synced'] ) ) {
-			continue;
-		}
-		$parsed     = parse_blocks( $pattern['content'] );
-		$patterns[] = array(
+		$pattern   += array( 'synced' => false );
+		$data       = array(
 			'name'        => $pattern['name'],
 			'title'       => $pattern['title'],
 			'description' => $pattern['description'] ?? '',
 			'width'       => $pattern['viewportWidth'] ?? null,
-			'options'     => array_map( static fn ( $option ) => array( 'default' => $option['default'] ?? array_key_first( $option['choices'] ) ) + $option, wp_get_pattern_options( $parsed ) ),
-			'slots'       => get_slots( $parsed ),
-			'overrides'   => get_overrides( $parsed ),
+			'synced'      => (bool) $pattern['synced'],
 		);
+		$parsed     = $data['synced'] ? parse_blocks( $pattern['content'] ) : array();
+		$patterns[] = $data + ( $data['synced'] ? array(
+			'options'   => array_map( static fn ( $option ) => array( 'default' => $option['default'] ?? array_key_first( $option['choices'] ) ) + $option, wp_get_pattern_options( $parsed ) ),
+			'slots'     => get_slots( $parsed ),
+			'overrides' => get_overrides( $parsed ),
+		) : array() );
 	}
 
 	$images = array();
@@ -261,14 +300,29 @@ function get_catalog(): array {
 		);
 	}
 	return array(
-		'theme'      => wp_get_theme()->get( 'Name' ),
+		'theme'      => get_stylesheet(),
+		'themeTitle' => wp_get_theme()->get( 'Name' ),
+		'themeRoot'  => wp_normalize_path( get_stylesheet_directory() ),
+		'parts'      => array_map(
+			static fn ( $part ) => array(
+				'name'  => $part->slug,
+				'title' => $part->title,
+			),
+			get_block_templates( array(), 'wp_template_part' )
+		),
+		'styles'     => $styles_of_core,
 		'blocks'     => (object) $blocks,
 		'patterns'   => $patterns,
 		'images'     => $images,
-		'icons'      => array_column( WP_Icons_Registry::get_instance()->get_registered_icons_by_collection( 'core' ), 'name' ),
+		'icons'      => method_exists( 'WP_Icons_Registry', 'get_registered_icons_by_collection' ) ? array_column( WP_Icons_Registry::get_instance()->get_registered_icons_by_collection( 'core' ), 'name' ) : array(),
 		'variations' => array_map( static fn ( $variation ) => $variation['title'], get_variations() ),
-		'colors'     => array_merge( ...array_values( array_reverse( wp_get_global_settings( array( 'color', 'palette' ) ) ) ) ),
+		'colors'     => array_merge( ...array_values( array_reverse( (array) wp_get_global_settings( array( 'color', 'palette' ) ) ) ) ),
 	);
+}
+
+/** Removes the host from addresses, because the browser can have another one. */
+function make_relative( string $html ): string {
+	return str_replace( content_url(), wp_make_link_relative( content_url() ), $html );
 }
 
 /**
@@ -293,7 +347,7 @@ function get_slots( array $blocks ): array {
 	foreach ( $blocks as $block ) {
 		$slot = _wp_get_pattern_slot( $block );
 		if ( $slot ) {
-			$slots[] = $slot + array( 'items' => array_map( static fn ( $item ) => str_replace( content_url(), wp_make_link_relative( content_url() ), serialize_block( $item ) ), $block['innerBlocks'] ) );
+			$slots[] = $slot + array( 'items' => array_map( static fn ( $item ) => make_relative( serialize_block( $item ) ), $block['innerBlocks'] ) );
 		} else {
 			array_push( $slots, ...get_slots( $block['innerBlocks'] ) );
 		}

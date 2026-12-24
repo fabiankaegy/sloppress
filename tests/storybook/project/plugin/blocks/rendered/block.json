@@ -1,0 +1,10 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "bay/rendered",
+	"title": "Rendered",
+	"attributes": { "count": { "type": "integer", "default": 1 }, "isLoud": { "type": "boolean", "default": false } },
+	"variations": [ { "name": "many", "title": "Many", "attributes": { "count": 5 } } ],
+	"editorScript": "bay-blocks",
+	"render": "file:./render.php"
+}

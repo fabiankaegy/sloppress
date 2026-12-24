@@ -1,0 +1,149 @@
+/** A project as most are: a theme and a plugin with blocks of their own, in one repository, without React on the server. */
+
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { removeProject, startStorybook } from './start.mjs';
+
+let project, storybook;
+
+before( async () => {
+	// The tests change it, and it is not a part of this repository then.
+	project = realpathSync( mkdtempSync( path.join( tmpdir(), 'storybook-project-' ) ) );
+	cpSync( fileURLToPath( new URL( './project', import.meta.url ) ), project, { recursive: true } );
+	storybook = await startStorybook( project );
+} );
+
+after( async () => {
+	await storybook?.stop();
+	removeProject( project );
+} );
+
+const write = ( file, content ) => {
+	mkdirSync( path.dirname( path.join( project, file ) ), { recursive: true } );
+	writeFileSync( path.join( project, file ), content );
+};
+
+/** Waits until Storybook has a story with this title and name. */
+async function waitForStory( title, name = 'Default' ) {
+	for ( let attempt = 0; attempt < 60; attempt++ ) {
+		const entry = ( await storybook.getEntries() ).find( ( candidate ) => candidate.title === title && candidate.name === name );
+		if ( entry ) {
+			return entry;
+		}
+		await new Promise( ( resolve ) => setTimeout( resolve, 100 ) );
+	}
+	return assert.fail( `There is no story "${ title }: ${ name }". There is: ${ ( await storybook.getEntries() ).map( ( entry ) => `${ entry.title }: ${ entry.name }` ).join( ', ' ) }` );
+}
+
+test( 'blocks, patterns, parts, styles and other components have stories, in the group of their theme or plugin', async () => {
+	const names = {};
+	for ( const { title, name } of await storybook.getEntries() ) {
+		( names[ title ] ??= [] ).push( name );
+	}
+	assert.deepEqual( names, {
+		'Bay/Block styles': [ 'Quote: Plaque' ],
+		'Bay/Patterns/Visit': [ 'Default' ],
+		'Bay/Template parts/Footer': [ 'Default' ],
+		'Bay Blocks/Components/Rendered': [ 'Default', 'Is loud', 'Variation: Many' ],
+		'Bay Blocks/Components/Saved': [ 'Default', 'Too much', 'Empty', 'Written' ],
+		'Bay Blocks/Label': [ 'Default' ],
+	} );
+} );
+
+for ( const [ id, text ] of Object.entries( {
+	'bay-blocks-components-rendered--variation-many': 'Boats: 5',
+	// PHP cannot know what its `save` function returns.
+	'bay-blocks-components-saved--default': 'A short text that says what this is about',
+	'bay-patterns-visit--default': 'Boats: 2',
+	'bay-template-parts-footer--default': 'Harbor Street 1',
+} ) ) {
+	test( `${ id } looks the same on the site and in the editor`, async () => {
+		const { page, site, expectDifferences } = await storybook.open( id );
+		await site.getByText( text ).waitFor();
+		await expectDifferences( [] );
+		await page.close();
+	} );
+}
+
+test( 'someone can write a story for a block without a React component', async () => {
+	const page = await storybook.openPage( 'bay-blocks-components-saved--written' );
+	await page.frameLocator( 'iframe[title="Site"][data-ready]' ).getByText( 'From the story' ).waitFor();
+	await page.close();
+} );
+
+test( 'a component that is not a block has the colors of the theme', async () => {
+	const page = await storybook.openPage( 'bay-blocks-label--default' );
+	const label = page.getByText( 'New' );
+	await label.waitFor();
+	await page.waitForFunction( ( element ) => getComputedStyle( element ).color === 'rgb(29, 92, 107)', await label.elementHandle() );
+	await page.close();
+} );
+
+test( 'a block can start with an empty file, and shows up without a restart', async () => {
+	write( 'plugin/blocks/ferry/block.json', '' );
+	const empty = await waitForStory( 'Bay Blocks/Components/Ferry' );
+	const page = await storybook.openPage( empty.id );
+	await page.getByRole( 'alert' ).filter( { hasText: 'plugin/blocks/ferry/block.json is empty. A block needs at least a name and a title' } ).waitFor();
+	const { stderr } = spawnSync( process.execPath, [ fileURLToPath( new URL( '../../tools/slopfork/storybook/cli.js', import.meta.url ) ), 'list' ], { cwd: project, encoding: 'utf8' } );
+	assert.match( stderr, /Not in the list:\n\nBay Blocks\/Ferry: plugin\/blocks\/ferry\/block\.json is empty/ );
+	write( 'plugin/blocks/ferry/render.php', '<p>Next ferry: <?php echo esc_html( $attributes["time"] ); ?></p>' );
+	write( 'plugin/blocks/ferry/block.json', JSON.stringify( { apiVersion: 3, name: 'bay/ferry', title: 'Ferry', attributes: { time: { type: 'string', default: '10:30' }, isLate: { type: 'boolean' } }, render: 'file:./render.php' } ) );
+	await waitForStory( 'Bay Blocks/Components/Ferry', 'Is late' );
+	await page.frameLocator( 'iframe[title="Site"][data-ready]' ).getByText( 'Next ferry: 10:30' ).waitFor();
+	await page.close();
+} );
+
+test( 'a pattern can start with an empty file, too', async () => {
+	write( 'theme/patterns/news.php', '' );
+	const { id } = await waitForStory( 'Bay/Patterns/News' );
+	const page = await storybook.openPage( id );
+	await page.getByRole( 'alert' ).filter( { hasText: '* Slug: theme/news' } ).waitFor();
+	write( 'theme/patterns/news.php', '<?php\n/**\n * Title: News\n * Slug: bay/news\n */\n?>\n<!-- wp:paragraph -->\n<p>Something new</p>\n<!-- /wp:paragraph -->' );
+	await page.frameLocator( 'iframe[title="Site"][data-ready]' ).getByText( 'Something new' ).waitFor();
+	await page.close();
+} );
+
+test( 'a mistake in PHP is in the story, with its place', async () => {
+	const file = 'plugin/blocks/rendered/render.php';
+	const page = await storybook.openPage( 'bay-blocks-components-rendered--default' );
+	const site = page.frameLocator( 'iframe[title="Site"][data-ready]' );
+	await site.getByText( 'Boats: 1' ).waitFor();
+	write( file, '<p>One</p>\n<?php get_boats(); ?>\n' );
+	const alert = page.getByRole( 'alert' );
+	await alert.filter( { hasText: 'Call to undefined function get_boats()' } ).waitFor();
+	assert.match( await alert.innerText(), /plugin\/blocks\/rendered\/render\.php:2\n\n {5}1 \| <p>One<\/p>\n> {4}2 \| <\?php get_boats\(\); \?>/ );
+	write( file, '<p>Fixed</p>' );
+	await site.getByText( 'Fixed' ).waitFor();
+	assert.equal( await alert.count(), 0 );
+	await page.close();
+} );
+
+test( 'a mistake that stops WordPress is in each story, and goes away', async () => {
+	const file = 'theme/functions.php';
+	const page = await storybook.openPage( 'bay-patterns-visit--default' );
+	await page.frameLocator( 'iframe[title="Site"][data-ready]' ).getByText( 'Visit us' ).waitFor();
+	write( file, "<?php\nadd_action( 'init', static fn () =>  );\n" );
+	await page.getByRole( 'alert' ).filter( { hasText: 'theme/functions.php:2' } ).waitFor();
+	write( file, '<?php\n' );
+	await page.getByRole( 'alert' ).waitFor( { state: 'detached' } );
+	await page.frameLocator( 'iframe[title="Site"][data-ready]' ).getByText( 'Visit us' ).waitFor();
+	await page.close();
+} );
+
+test( 'the list of stories is always complete while files change', async () => {
+	for ( let index = 0; index < 5; index++ ) {
+		const file = `plugin/blocks/new-${ index }/block.json`;
+		for ( const content of [ '', JSON.stringify( { apiVersion: 3, name: `bay/new-${ index }`, title: `New ${ index }` } ) ] ) {
+			write( file, content );
+			for ( let attempt = 0; attempt < 12; attempt++ ) {
+				assert.ok( ( await storybook.getEntries() ).some( ( { title } ) => title === 'Bay/Patterns/Visit' ) );
+				await new Promise( ( resolve ) => setTimeout( resolve, 15 ) );
+			}
+		}
+	}
+} );

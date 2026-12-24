@@ -1,12 +1,27 @@
 /** PHP as WebAssembly, for computers without PHP. It runs the same files as the PHP of a computer, one request at a time. */
 
+const { execFileSync } = require( 'child_process' );
+const fs = require( 'fs' );
 const path = require( 'path' );
+const { cacheDir } = require( './wordpress' );
 
-/** The packages of WordPress Playground. They are not a dependency yet, see `README.md`. */
-const load = ( name ) => import( require.resolve( name, { paths: [ process.env.WP_PLAYGROUND_DIR ?? __dirname ] } ) );
+const VERSION = '3.1.72';
+
+/** Installs PHP when it is needed for the first time, because it is large, and most computers have one. */
+function install() {
+	const directory = path.join( cacheDir, `php-wasm-${ VERSION }` );
+	if ( ! fs.existsSync( path.join( directory, 'node_modules/@php-wasm/node' ) ) ) {
+		console.error( 'There is no PHP on this computer that can run WordPress, so this loads one. It happens only once.' );
+		fs.mkdirSync( directory, { recursive: true } );
+		fs.writeFileSync( path.join( directory, 'package.json' ), '{ "private": true }' );
+		execFileSync( process.platform === 'win32' ? 'npm.cmd' : 'npm', [ 'install', '--no-audit', '--no-fund', '--silent', `@php-wasm/node@${ VERSION }`, `@php-wasm/universal@${ VERSION }` ], { cwd: directory, stdio: [ 'ignore', 'ignore', 'inherit' ], shell: process.platform === 'win32' } );
+	}
+	return directory;
+}
 
 async function start( config ) {
-	const [ { loadNodeRuntime, useHostFilesystem }, { PHP } ] = await Promise.all( [ load( '@php-wasm/node' ), load( '@php-wasm/universal' ) ] );
+	const directory = install();
+	const [ { loadNodeRuntime, useHostFilesystem }, { PHP } ] = await Promise.all( [ '@php-wasm/node', '@php-wasm/universal' ].map( ( name ) => import( require.resolve( name, { paths: [ directory ] } ) ) ) );
 	const php = new PHP( await loadNodeRuntime( '8.4', { emscriptenOptions: { processId: 1 } } ) );
 	useHostFilesystem( php );
 	let queue = Promise.resolve();
@@ -34,7 +49,7 @@ async function start( config ) {
 	if ( status >= 500 ) {
 		throw new Error( `WordPress does not start: ${ body }` );
 	}
-	return { name: 'WordPress Playground', request, stop: () => php.exit() };
+	return { request, stop: () => php.exit() };
 }
 
 module.exports = { start };

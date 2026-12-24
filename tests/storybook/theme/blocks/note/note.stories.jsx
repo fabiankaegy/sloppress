@@ -1,5 +1,5 @@
 import { expect } from 'storybook/test';
-import { Block } from '@wordpress/storybook';
+import { Block } from '@sloppress/storybook';
 import Note from './view';
 
 export default {

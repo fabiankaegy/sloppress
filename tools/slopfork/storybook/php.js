@@ -9,72 +9,53 @@ const { createHash } = require( 'crypto' );
 const fs = require( 'fs' );
 const http = require( 'http' );
 const net = require( 'net' );
-const os = require( 'os' );
 const path = require( 'path' );
+const { cacheDir, findWordPress, getVersion, getZip } = require( './wordpress' );
 
-const coreDir = process.env.WP_CORE_DIR ?? path.resolve( __dirname, '../../../src' );
-const cacheDir = path.join( process.env.XDG_CACHE_HOME ?? path.join( os.homedir(), '.cache' ), 'wordpress-storybook' );
 const SQLITE = '3.2.1';
-
-/** Finds out what the project is: a theme has a `style.css` with a name, and a plugin a PHP file with one. */
-function findProject( directory ) {
-	const root = fs.realpathSync( directory );
-	const slug = path.basename( root );
-	const getHeader = ( file, header ) => ( fs.existsSync( path.join( root, file ) ) ? fs.readFileSync( path.join( root, file ), 'utf8' ).slice( 0, 8192 ).match( new RegExp( `^[ \\t/*#@]*${ header }:(.*)$`, 'mi' ) )?.[ 1 ].trim() : undefined );
-	const theme = getHeader( 'style.css', 'Theme Name' );
-	if ( theme ) {
-		return { root, slug, title: theme, type: 'theme' };
-	}
-	const file = fs.readdirSync( root ).find( ( name ) => name.endsWith( '.php' ) && getHeader( name, 'Plugin Name' ) );
-	if ( file ) {
-		return { root, slug, title: getHeader( file, 'Plugin Name' ), type: 'plugin', file };
-	}
-	throw new Error( `${ root } is not a theme or a plugin: there is no style.css with a "Theme Name", and no PHP file with a "Plugin Name".` );
-}
-
-/** The plugin that lets WordPress use a file as its database. */
-async function getSqlite() {
-	const target = path.join( cacheDir, `sqlite-database-integration-${ SQLITE }` );
-	if ( ! fs.existsSync( target ) ) {
-		const next = `${ target }.${ process.pid }`;
-		fs.mkdirSync( next, { recursive: true } );
-		const response = await fetch( `https://downloads.wordpress.org/plugin/sqlite-database-integration.${ SQLITE }.zip` );
-		if ( ! response.ok ) {
-			throw new Error( `Could not load the database for stories: ${ response.status }` );
-		}
-		fs.writeFileSync( `${ next }.zip`, Buffer.from( await response.arrayBuffer() ) );
-		execFileSync( 'unzip', [ '-q', `${ next }.zip`, '-d', next ] );
-		fs.rmSync( `${ next }.zip` );
-		fs.renameSync( path.join( next, 'sqlite-database-integration' ), target );
-		fs.rmSync( next, { recursive: true } );
-	}
-	return target;
-}
 
 /** Creates the `wp-content` of a project. It only has the database, uploads, and links to the project. */
 async function prepare( project, base ) {
-	const sqlite = await getSqlite();
-	const content = path.join( cacheDir, `${ project.slug }-${ createHash( 'sha256' ).update( project.root + fs.readFileSync( path.join( __dirname, 'php/fixtures.php' ) ) ).digest( 'hex' ).slice( 0, 8 ) }`, 'wp-content' );
-	for ( const directory of [ 'plugins', 'themes' ] ) {
+	const core = await findWordPress( project );
+	// This lets WordPress use a file as its database.
+	const sqlite = path.join( await getZip( `https://downloads.wordpress.org/plugin/sqlite-database-integration.${ SQLITE }.zip`, `sqlite-${ SQLITE }` ), 'sqlite-database-integration' );
+	const active = [ ...project.needs, ...project.sources ];
+	const themes = active.filter( ( { type } ) => type === 'theme' );
+	const plugins = active.filter( ( { type } ) => type === 'plugin' );
+
+	const version = createHash( 'sha256' ).update( project.root + core + getVersion( core ) + fs.readFileSync( path.join( __dirname, 'php/fixtures.php' ) ) ).digest( 'hex' ).slice( 0, 8 );
+	const content = path.join( cacheDir, `${ path.basename( project.root ) }-${ version }`, 'wp-content' );
+	for ( const directory of [ 'database', 'plugins', 'themes' ] ) {
 		fs.mkdirSync( path.join( content, directory ), { recursive: true } );
 	}
 	fs.writeFileSync( path.join( content, 'db.php' ), fs.readFileSync( path.join( sqlite, 'db.copy' ), 'utf8' ).replaceAll( '{SQLITE_IMPLEMENTATION_FOLDER_PATH}', sqlite ).replaceAll( '{SQLITE_PLUGIN}', 'sqlite-database-integration/load.php' ) );
-	const parents = path.dirname( project.root );
-	if ( project.type === 'plugin' && ! fs.existsSync( path.join( content, 'plugins', project.slug ) ) ) {
-		fs.symlinkSync( project.root, path.join( content, 'plugins', project.slug ) );
+	for ( const { root, slug } of plugins ) {
+		const link = path.join( content, 'plugins', slug );
+		try {
+			fs.rmSync( link, { force: true } );
+			fs.symlinkSync( root, link, 'junction' );
+		} catch ( error ) {
+			// Another Storybook of the same project can start at the same time.
+			if ( error.code !== 'EEXIST' ) {
+				throw error;
+			}
+		}
 	}
+	const coreThemes = path.join( core, 'wp-content/themes' );
 	return {
-		core: coreDir,
+		root: project.root,
+		core,
 		content,
 		base,
-		// The first request creates it.
+		// The first request creates the database, and then this file.
 		installed: path.join( content, 'database/installed' ),
 		log: path.join( content, 'debug.log' ),
-		theme: project.type === 'theme' ? project.slug : 'twentytwentyfive',
-		themes: [ ...new Set( [ project.type === 'theme' ? parents : path.join( content, 'themes' ), path.join( coreDir, 'wp-content/themes' ) ] ) ],
+		theme: project.theme ?? [ 'twentytwentyfive', ...( fs.existsSync( coreThemes ) ? fs.readdirSync( coreThemes ).reverse() : [] ) ].find( ( slug ) => fs.existsSync( path.join( coreThemes, slug, 'style.css' ) ) ),
+		// Themes next to one of the project can be its parent.
+		themes: [ ...new Set( [ ...themes.map( ( { root } ) => path.dirname( root ) ), path.join( content, 'themes' ), coreThemes ] ) ],
+		plugins: plugins.map( ( { slug, file } ) => `${ slug }/${ file }` ),
 		// `npm run build:dev` creates no minified files.
-		debug: ! fs.existsSync( path.join( coreDir, 'wp-admin/css/common.min.css' ) ),
-		plugins: project.type === 'plugin' ? [ `${ project.slug }/${ project.file }` ] : [],
+		debug: ! fs.existsSync( path.join( core, 'wp-admin/css/common.min.css' ) ),
 	};
 }
 
@@ -123,15 +104,17 @@ async function startNative( config ) {
 			await new Promise( ( resolve ) => setTimeout( resolve, 50 ) );
 		}
 	}
-	return { name: `PHP of this computer`, request: send, stop };
+	return { request: send, stop };
 }
 
-function hasNative() {
+/** Whether the PHP of this computer can run WordPress. */
+function hasNative( core ) {
 	if ( process.env.PHP ) {
 		return true;
 	}
+	const [ major, minor ] = getVersion( core, 'required_php_version' ).split( '.' );
 	try {
-		return execFileSync( 'php', [ '-r', 'echo PHP_VERSION_ID >= 80400 && extension_loaded( "pdo_sqlite" ) && extension_loaded( "dom" ) && extension_loaded( "mbstring" ) ? 1 : 0;' ] ).toString() === '1';
+		return execFileSync( 'php', [ '-r', `echo PHP_VERSION_ID >= ${ major * 10000 + minor * 100 } && extension_loaded( "pdo_sqlite" ) && extension_loaded( "dom" ) && extension_loaded( "mbstring" ) ? 1 : 0;` ], { stdio: [ 'ignore', 'pipe', 'ignore' ] } ).toString() === '1';
 	} catch {
 		return false;
 	}
@@ -140,9 +123,9 @@ function hasNative() {
 /** @param {string} kind `native`, `wasm`, or nothing to take what there is. */
 async function startPhp( project, base, kind = process.env.WP_STORYBOOK_PHP ) {
 	const config = await prepare( project, base );
-	const useNative = kind ? kind === 'native' : hasNative();
+	const useNative = kind ? kind === 'native' : hasNative( config.core );
 	const php = useNative ? await startNative( config ) : await require( './php-wasm' ).start( config );
 	return { ...php, config };
 }
 
-module.exports = { findProject, startPhp, coreDir };
+module.exports = { startPhp };

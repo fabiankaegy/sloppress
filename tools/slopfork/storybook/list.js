@@ -11,10 +11,10 @@ const { toExport } = require( './stories' );
 /** Returns the block markup of a story. */
 async function getMarkup( project, { meta }, args ) {
 	const [ { createElement }, { reference, toBlocks } ] = await Promise.all( [ import( 'react' ), import( './preview/reference.mjs' ) ] );
-	const { block = 'core/block', pattern } = meta.parameters.wordpress;
-	const { body } = await project.render( 'markup', { blocks: toBlocks( createElement( reference( block, pattern, meta ), args ) ) } );
-	const { error, markup } = JSON.parse( body );
-	return markup ?? error;
+	const { block, pattern, content } = meta.parameters.wordpress;
+	const { body } = await project.render( 'markup', { blocks: toBlocks( createElement( reference( pattern ? 'core/block' : block ?? null, pattern, meta, content ), args ) ) } );
+	const { error, markup, needsEditor } = JSON.parse( body );
+	return needsEditor ? '<!-- Only the editor can write the HTML of this block. Copy it from the story. -->' : markup ?? error;
 }
 
 /** Returns the names of the stories that someone wrote for a component. */
@@ -53,16 +53,22 @@ async function getComponents( project, { filter = '', hasMarkup = false } = {} )
 			continue;
 		}
 		const { meta, stories } = component;
-		const { block, pattern } = meta.parameters.wordpress;
-		const title = meta.title.replace( /^Components\//, '' );
-		if ( ! `${ title } ${ block ?? pattern }`.toLowerCase().includes( filter.toLowerCase() ) ) {
+		const { block, pattern, content, part, error } = meta.parameters.wordpress;
+		const type = block ? 'block' : part ? 'part' : pattern || content ? 'pattern' : null;
+		// Styles of blocks are props of these, and what does not work yet cannot be used.
+		if ( ! type || error ) {
+			continue;
+		}
+		const name = block ?? pattern ?? part ?? content.pattern;
+		const title = meta.title.replace( /(^|\/)Components\//, '$1' );
+		if ( ! `${ title } ${ name }`.toLowerCase().includes( filter.toLowerCase() ) ) {
 			continue;
 		}
 		components.push( {
 			id: sanitize( meta.title ),
 			title,
-			name: block ?? pattern,
-			type: block ? 'block' : 'pattern',
+			name,
+			type,
 			description: meta.parameters.docs.description.component,
 			path: path.relative( project.root, project.getComponentFile( file ) ),
 			props: Object.entries( meta.argTypes ).map( ( argType ) => toProp( argType, meta.args ) ),
@@ -74,6 +80,14 @@ async function getComponents( project, { filter = '', hasMarkup = false } = {} )
 	}
 	return components.sort( ( a, b ) => ( a.title < b.title ? -1 : 1 ) );
 }
+
+/** Says why a component is not in the list, such as when nobody has built the project yet. */
+const getProblems = ( project ) =>
+	project
+		.getSources()
+		.map( ( file ) => project.getStories( file )?.meta )
+		.filter( ( meta ) => meta?.parameters.wordpress.error )
+		.map( ( { title, parameters } ) => `${ title.replace( /(^|\/)Components\//, '$1' ) }: ${ parameters.wordpress.error.split( '\n' )[ 0 ] }` );
 
 const describeProp = ( { name, label, type, default: initial, description } ) => `- \`${ name }\`: ${ type }${ initial ? `, default ${ initial }` : '' }${ label && label.toLowerCase() !== name.toLowerCase() ? ` (${ label })` : '' }${ description ? `. ${ description }` : '' }`;
 
@@ -88,7 +102,7 @@ function toText( components, hasDetails ) {
 				`# ${ title }`,
 				description,
 				`\`${ name }\` in \`${ file }\``,
-				props.length && `## Props\n\n${ props.map( describeProp ).join( '\n' ) }`,
+				props.length > 0 && `## Props\n\n${ props.map( describeProp ).join( '\n' ) }`,
 				// The default, and one with an option.
 				`## Block markup\n\n${ stories.filter( ( { isWritten } ) => ! isWritten ).slice( 0, 2 ).map( ( story ) => `${ story.name }:\n\n\`\`\`html\n${ story.markup }\n\`\`\`` ).join( '\n\n' ) }`,
 				`## Stories\n\n${ stories.map( ( story ) => story.name ).join( ', ' ) }`,
@@ -125,4 +139,4 @@ async function toManifest( project ) {
 	};
 }
 
-module.exports = { getComponents, toManifest, toText };
+module.exports = { getComponents, getProblems, toManifest, toText };

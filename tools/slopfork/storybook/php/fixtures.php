@@ -23,7 +23,7 @@ foreach ( get_posts( array( 'post_type' => 'any', 'post_status' => 'any', 'numbe
 $add_image = static function ( string $name, string $alt ): int {
 	$file = wp_upload_dir()['path'] . "/$name";
 	wp_mkdir_p( dirname( $file ) );
-	copy( ABSPATH . "wp-content/themes/twentytwentyfive/assets/images/$name", $file );
+	copy( __DIR__ . "/images/$name", $file );
 	$id = wp_insert_attachment(
 		array(
 			'post_title'     => $alt,

@@ -1,0 +1,8 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/theme.json",
+	"version": 3,
+	"settings": {
+		"layout": { "contentSize": "600px", "wideSize": "900px" },
+		"color": { "palette": [ { "slug": "sea", "name": "Sea", "color": "#1d5c6b" } ] }
+	}
+}

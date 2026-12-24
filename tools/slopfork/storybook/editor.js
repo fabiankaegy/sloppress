@@ -7,26 +7,46 @@
 ( () => {
 	const { createElement: h, createRoot } = wp.element;
 	const { dispatch, resolveSelect, select, subscribe } = wp.data;
-	const { globals, post, settings } = window.story;
+	const { globals, part, post, settings } = window.story;
 	const { unlock } = wp.privateApis.__dangerousOptInToUnstableAPIsOnlyForCoreModules( 'I acknowledge private features are not for use in themes or plugins and doing so will break in the next version of WordPress.', '@wordpress/edit-post' );
-	const { Editor } = unlock( wp.editor.privateApis );
+	const editorApis = unlock( wp.editor.privateApis );
+	const { Editor } = editorApis;
 
 	// The styles and the language that the toolbar chose are also for what the editor asks for later.
 	// While something is missing, such as an icon, the preview must not compare.
-	window.openRequests = 0;
+	let openRequests = 0;
+	window.isLoading = () => openRequests > 0 || select( 'core' ).hasResolvingSelectors();
 	wp.apiFetch.use( async ( options, next ) => {
-		window.openRequests++;
+		openRequests++;
 		try {
 			return await next( { ...options, headers: { ...options.headers, 'X-Story-Globals': JSON.stringify( globals ) } } );
 		} finally {
-			window.openRequests--;
+			openRequests--;
 		}
 	} );
 
 	wp.blockLibrary.registerCoreBlocks();
-	wp.editor.registerCoreBlockBindingsSources();
+	// It is private in WordPress 7.2.
+	( wp.editor.registerCoreBlockBindingsSources ?? editorApis.registerCoreBlockBindingsSources )?.();
 	dispatch( 'core/preferences' ).setDefaults( 'core', { editorMode: 'visual', enableChoosePatternModal: false, renderingModes: {} } );
 	dispatch( 'core/preferences' ).setDefaults( 'core/edit-post', { themeStyles: true } );
+	/** Creates blocks from the data of a story, and returns what the editor saves for them. */
+	window.toMarkup = ( data ) => {
+		const { createBlock, createBlocksFromInnerBlocksTemplate, getBlockType, parse, serialize } = wp.blocks;
+		const create = ( { name, attributes = {}, innerBlocks = [], isExample, markup } ) => {
+			if ( markup ) {
+				return parse( markup );
+			}
+			const type = getBlockType( name );
+			if ( ! type ) {
+				throw new Error( `The editor has no block ${ name }. Does its script run?` );
+			}
+			const example = isExample ? type.example : null;
+			return createBlock( name, { ...example?.attributes, ...attributes }, innerBlocks.length ? innerBlocks.flatMap( create ) : createBlocksFromInnerBlocksTemplate( example?.innerBlocks ?? [] ) );
+		};
+		return serialize( data.flatMap( create ) );
+	};
+
 	let isOurs = false;
 	window.setStory = ( markup ) => {
 		isOurs = true;
@@ -49,6 +69,6 @@
 			dispatch( 'core' ).receiveEntityRecords( 'postType', post.type, [ post ] );
 			// Otherwise it asks for the page, which has no story.
 			dispatch( 'core' ).finishResolution( 'getEntityRecord', [ 'postType', post.type, post.id ] );
-			createRoot( document.getElementById( 'editor' ) ).render( h( Editor, { postType: post.type, postId: post.id, settings } ) );
+			createRoot( document.getElementById( 'editor' ) ).render( h( Editor, part ? { postType: 'wp_template_part', postId: part, settings } : { postType: post.type, postId: post.id, settings } ) );
 		} );
 } )();

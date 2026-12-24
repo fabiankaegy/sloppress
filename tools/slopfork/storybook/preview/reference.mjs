@@ -4,10 +4,10 @@ import { Children, Fragment, isValidElement } from 'react';
 
 const BLOCK = Symbol.for( 'wordpress.block' );
 
-/** Returns a component that stands for a block, or for a synced pattern. */
-export function reference( name, pattern, meta ) {
+/** Returns a component that stands for a block, for a synced pattern, or for blocks that never change. */
+export function reference( name, pattern, meta, content ) {
 	const Reference = () => null;
-	Reference[ BLOCK ] = { name, pattern, defaults: meta?.args };
+	Reference[ BLOCK ] = { name, pattern, defaults: meta?.args, content };
 	// Its examples and controls, for stories that someone writes.
 	Reference.meta = meta;
 	Reference.displayName = pattern ?? name;
@@ -62,17 +62,30 @@ export function toBlocks( node ) {
 		}
 		throw new Error( `A story can only have components and blocks, but this one has <${ type }>.` );
 	}
-	const { name = props.name, pattern, defaults } = type[ BLOCK ];
+	const { content, pattern, defaults, name } = type[ BLOCK ];
 	const { children, ...rest } = props;
-	if ( ! type[ BLOCK ].name ) {
-		delete rest.name;
+	if ( content ) {
+		return [ content ];
+	}
+	if ( name === null ) {
+		return toBlocks( children );
+	}
+	if ( name === undefined ) {
+		return [ createBlock( props.name, { ...rest, name: undefined }, children ) ];
 	}
 	if ( pattern ) {
 		return [ toInstance( pattern, rest, defaults ) ];
 	}
-	const attributes = Object.fromEntries( Object.entries( rest ).filter( ( [ , value ] ) => value !== undefined && value !== null ) );
-	return [ { name, attributes, innerBlocks: isBlock( children ) || Array.isArray( children ) ? [ children ].flat().flatMap( toBlocks ) : Children.toArray( children ).flatMap( toBlocks ) } ];
+	return [ createBlock( name, rest, children ) ];
 }
+
+function createBlock( name, rest, children ) {
+	const attributes = Object.fromEntries( Object.entries( rest ).filter( ( [ , value ] ) => value !== undefined && value !== null ) );
+	return { name, attributes, innerBlocks: isBlock( children ) || Array.isArray( children ) ? [ children ].flat().flatMap( toBlocks ) : Children.toArray( children ).flatMap( toBlocks ) };
+}
+
+/** Whether something that a story renders is for WordPress. Everything else is a normal component, such as a shared button. */
+export const isForWordPress = ( node ) => ( Array.isArray( node ) ? node.some( isForWordPress ) : isBlock( node ) || ( isValidElement( node ) && ( Boolean( node.type?.[ BLOCK ] ) || isForWordPress( node.props.children ) ) ) );
 
 /** Adds the examples, controls and parameters that someone wrote for a component to those of its generated stories. */
 export const extend = ( meta, written = {} ) => ( {

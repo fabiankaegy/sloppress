@@ -14,15 +14,17 @@ const { toExport } = require( '../stories' );
 const packageDir = ( name ) => path.dirname( require.resolve( `${ name }/package.json` ) );
 
 const project = await getProject();
+let channel;
 
 /** Lists the stories that `stories.js` creates. */
 const indexer = {
-	test: /(block\.json|\/patterns\/.*\.php)$/,
+	test: /(block\.json|\/patterns\/.*\.php|\/parts\/.*\.html|\/style\.css)$/,
 	async createIndex( file ) {
+		await project.waitFor( file );
 		const { meta, stories } = project.getStories( file ) ?? { stories: [] };
-		const written = project.findStoriesFile( file );
-		// Storybook would read these files as JavaScript for its manifest. `list.js` writes that.
-		// Shared tags are such as `!test`, for a component that cannot pass.
+		const written = stories.length ? project.findStoriesFile( file ) : null;
+		// Shared tags are such as `!test`, for a component that cannot pass. Storybook would read these files as
+		// JavaScript for its manifest, and `list.js` writes that.
 		const shared = written ? loadCsf( readFileSync( written, 'utf8' ), { fileName: written, makeTitle: () => meta.title } ).parse().meta.tags ?? [] : [];
 		return stories.map( ( { name, tags = [] } ) => ( { type: 'story', importPath: file, exportName: toExport( name ), name, title: meta.title, tags: [ 'autodocs', '!manifest', ...shared, ...tags ] } ) );
 	},
@@ -31,13 +33,44 @@ const indexer = {
 /** Stories that someone wrote are next to those of their component, without a `title`. */
 const writtenIndexer = {
 	test: /\.stories\.[jt]sx?$/,
-	createIndex: async ( file, { makeTitle } ) => loadCsf( readFileSync( file, 'utf8' ), { fileName: file, makeTitle: ( title ) => makeTitle( title ?? project.getStoriesNextTo( file )?.meta.title ) } ).parse().indexInputs,
+	createIndex: async ( file, { makeTitle } ) => {
+		await project.waitFor( file );
+		const { meta } = project.getStoriesNextTo( file ) ?? {};
+		return loadCsf( readFileSync( file, 'utf8' ), { fileName: file, makeTitle: ( title ) => ( title || ! meta ? project.getTitlePrefix( file ) + makeTitle( title ) : meta.title ) } ).parse().indexInputs;
+	},
 };
 
 export default {
 	core: { disableTelemetry: true, disableWhatsNewNotifications: true },
 	framework: packageDir( '@storybook/react-vite' ),
-	stories: [ '!(build|node_modules|vendor)/**/block.json', 'patterns/**/*.php', '!(build|node_modules|vendor)/**/*.stories.@(js|jsx|ts|tsx)' ].map( ( files ) => ( { directory: project.root, files, titlePrefix: '' } ) ),
+	stories: project.sources.flatMap( ( { root, type } ) => [
+		'!(node_modules|vendor)/**/block.json',
+		'patterns/**/*.php',
+		'!(build|dist|node_modules|vendor)/**/*.stories.@(js|jsx|ts|tsx)',
+		...( type === 'theme' ? [ 'parts/**/*.html', 'style.css' ] : [] ),
+	].map( ( files ) => ( { directory: root, files, titlePrefix: '' } ) ) ),
+	// Stories can also change when another file does, for example when a build is done or a plugin works again.
+	storyIndexGenerator: async ( promise ) => {
+		const generator = await promise;
+		// Storybook reads files as MDX when they change while it lists them. So one thing happens after the other.
+		let queue = Promise.resolve();
+		for ( const name of [ 'getIndexAndStats', 'invalidate', 'invalidateAll' ] ) {
+			const run = generator[ name ].bind( generator );
+			generator[ name ] = ( ...args ) => {
+				const result = queue.then( () => run( ...args ) );
+				queue = result.catch( () => {} );
+				return result;
+			};
+		}
+		// Listing the stories waits for updates, so an update cannot wait for the list.
+		project.onUpdate( ( { isDefinition } ) => {
+			if ( isDefinition ) {
+				generator.invalidateAll().then( () => channel?.emit( 'storyIndexInvalidated' ) );
+			}
+		} );
+		return generator;
+	},
+	experimental_serverChannel: ( current ) => ( channel = current ),
 	experimental_indexers: ( existing = [] ) => [ indexer, writtenIndexer, ...existing ],
 	addons: [ packageDir( '@storybook/addon-docs' ), packageDir( '@storybook/addon-a11y' ) ],
 	managerHead: ( head ) => `${ head }<script>window.wordpressProject = ${ JSON.stringify( { title: project.title } ) };</script>`,

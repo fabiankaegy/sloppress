@@ -10,6 +10,9 @@ const os = require( 'os' );
 const path = require( 'path' );
 const playwright = require( 'playwright' );
 
+/** Only a slow computer without PHP needs this long. */
+const TIMEOUT = 60000;
+
 const KINDS = { error: 'Errors', play: 'Tests', accessibility: 'Accessibility', editor: 'Different in the editor', picture: 'Pictures' };
 
 /** Collects what Storybook and `preview/frames.jsx` say about the story that the page shows. */
@@ -80,7 +83,7 @@ async function checkStory( page, url, id, options ) {
 	await page.setViewportSize( { width: 1280, height: 900 } );
 	await page.goto( `${ url }/iframe.html?id=${ id }&viewMode=story` );
 	const isDone = await page
-		.waitForFunction( () => ( window.storyResult.finished || window.storyResult.error ) && ( window.storyResult.error || document.querySelector( '.wordpress-errors' ) || performance.now() - window.storyResult.comparedAt > 400 ), null, { timeout: 20000, polling: 50 } )
+		.waitForFunction( () => ( window.storyResult.finished || window.storyResult.error ) && ( window.storyResult.error || document.querySelector( '.wordpress-errors' ) || ! document.querySelector( '.wordpress-story' ) || performance.now() - window.storyResult.comparedAt > 400 ), null, { timeout: TIMEOUT, polling: 50 } )
 		.then( () => true, () => false );
 	const { finished, differences = [], error } = await page.evaluate( () => window.storyResult );
 	for ( const message of await page.locator( '.wordpress-errors' ).allTextContents() ) {
@@ -89,7 +92,7 @@ async function checkStory( page, url, id, options ) {
 	if ( error ) {
 		add( error.name === 'playFunctionThrewException' ? 'play' : 'error', error.message.split( '\n' )[ 0 ] );
 	} else if ( ! isDone && ! problems.length ) {
-		add( 'error', finished ? 'The editor does not show it' : 'It is not done after 20 seconds' );
+		add( 'error', finished ? `The editor does not show it after ${ TIMEOUT / 1000 } seconds` : `It is not done after ${ TIMEOUT / 1000 } seconds` );
 	}
 	for ( const { result, type } of finished?.reporters ?? [] ) {
 		if ( type === 'a11y' ) {
@@ -117,7 +120,7 @@ function report( results, seconds ) {
 			if ( found[ 0 ].detail ) {
 				lines.push( `    ${ found[ 0 ].detail }` );
 			}
-			for ( const [ component, stories ] of Map.groupBy( found, ( { entry } ) => entry.title.replace( /^Components\//, '' ) ) ) {
+			for ( const [ component, stories ] of Map.groupBy( found, ( { entry } ) => entry.title.replace( /(^|\/)Components\//, '$1' ) ) ) {
 				lines.push( `    - ${ component }: ${ stories.map( ( { entry } ) => entry.name ).join( ', ' ) }` );
 			}
 		}

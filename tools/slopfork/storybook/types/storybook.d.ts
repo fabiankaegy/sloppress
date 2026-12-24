@@ -1,4 +1,4 @@
-/** `@wordpress/storybook`: what stories of themes and plugins import. */
+/** `@sloppress/storybook`: what stories of themes and plugins import. */
 
 import type { ComponentProps, ComponentType, ReactNode } from 'react';
 import type { Meta as StorybookMeta, StoryObj } from '@storybook/react-vite';
