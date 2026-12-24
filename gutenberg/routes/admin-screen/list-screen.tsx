@@ -235,7 +235,9 @@ export function getFields( list: List ): Field< Row >[] {
 			render: ( { item } ) =>
 				item.detail ? (
 					<span className="admin-app__title">
-						<span>{ item.title }</span>
+						<span className="admin-app__phone-title">
+							{ item.title }
+						</span>
 						<span className="admin-app__title-detail">
 							{ item.detail }
 						</span>
@@ -536,6 +538,15 @@ export function ListContent( {
 			).filter( ( id ) => hasPhoneValue( row, id, screen.file ) ),
 		[ screen.file, columns ]
 	);
+	const getPhoneUnit = useCallback(
+		( { cells }: Row, column: string ) =>
+			list.units?.[ column ]?.[
+				cells[ column ]?.replace( /<[^>]*>/g, '' ).trim() === '1'
+					? 0
+					: 1
+			],
+		[ list.units ]
+	);
 
 	// Another page starts at the top, and the element that scrolls stays the same.
 	const page = list.args.paged;
@@ -621,6 +632,7 @@ export function ListContent( {
 						getItemId={ getItemId }
 						getItemLevel={ getItemLevel }
 						phoneFields={ phoneFields }
+						getPhoneUnit={ getPhoneUnit }
 						search={ list.hasSearch }
 						searchLabel={ list.searchLabel ?? undefined }
 						selection={ selection }

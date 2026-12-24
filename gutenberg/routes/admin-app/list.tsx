@@ -84,17 +84,19 @@ const PHONE_FIELDS = 2;
  * Returns the fields with a mark on the values that show on a phone, where an item has its
  * title first and these below it. `style.css` hides the others there.
  *
- * @param fields      The fields.
- * @param view        The view.
+ * @param fields       The fields.
+ * @param view         The view.
  * @param view.fields
  * @param view.layout
- * @param phoneFields Returns the ones of an item.
+ * @param phoneFields  Returns the ones of an item.
+ * @param getPhoneUnit Returns what a number counts.
  */
 export function preparePhoneFields< Item >(
 	fields: Field< Item >[],
 	{ fields: shown = [], layout }: Pick< ViewTable, 'fields' | 'layout' >,
 	phoneFields: ( item: Item ) => string[] = () =>
-		shown.slice( 0, PHONE_FIELDS )
+		shown.slice( 0, PHONE_FIELDS ),
+	getPhoneUnit?: ( item: Item, field: string ) => string | undefined
 ): Field< Item >[] {
 	return fields.map( ( field ) => {
 		if ( ! shown.includes( field.id ) ) {
@@ -110,15 +112,21 @@ export function preparePhoneFields< Item >(
 				) : (
 					props.field.getValueFormatted( props )
 				);
+				const unit = getPhoneUnit?.( props.item, id );
 				return phoneFields( props.item ).includes( id ) ? (
 					<span className="admin-app__phone-value">
-						{ isNumber && (
+						{ isNumber && ! unit && (
 							// A number says nothing without it.
 							<span className="admin-app__phone-label">
 								{ label }
 							</span>
 						) }
 						{ value }
+						{ unit && (
+							<span className="admin-app__phone-label">
+								{ ` ${ unit }` }
+							</span>
+						) }
 					</span>
 				) : (
 					<>{ value }</>
@@ -150,6 +158,8 @@ export type AdminListProps< Item > = Omit<
 	 * that people look for. By default, these are the first two columns.
 	 */
 	phoneFields?: ( item: Item ) => string[];
+	/** Returns what a number counts, such as "posts". Without it, the number has the title of its column. */
+	getPhoneUnit?: ( item: Item, field: string ) => string | undefined;
 };
 
 /**
@@ -169,6 +179,7 @@ export type AdminListProps< Item > = Omit<
  * @param props.emptyContent
  * @param props.allItems
  * @param props.phoneFields
+ * @param props.getPhoneUnit
  */
 export function AdminList< Item >( {
 	emptyTitle,
@@ -178,6 +189,7 @@ export function AdminList< Item >( {
 	emptyContent,
 	allItems = 0,
 	phoneFields,
+	getPhoneUnit,
 	...props
 }: AdminListProps< Item > ) {
 	const { view, fields, onChangeView, isLoading, paginationInfo } = props;
@@ -208,10 +220,19 @@ export function AdminList< Item >( {
 			? preparePhoneFields(
 					prepared,
 					{ fields: columns, layout },
-					phoneFields
+					phoneFields,
+					getPhoneUnit
 				)
 			: prepared;
-	}, [ fields, hasFilters, isTable, columns, layout, phoneFields ] );
+	}, [
+		fields,
+		hasFilters,
+		isTable,
+		columns,
+		layout,
+		phoneFields,
+		getPhoneUnit,
+	] );
 
 	const matchKey = JSON.stringify( [ search ?? '', activeFilters ] );
 	const lastMatchKeyRef = useRef( matchKey );

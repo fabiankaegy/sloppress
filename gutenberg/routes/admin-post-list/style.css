@@ -21,16 +21,14 @@
 	white-space: nowrap;
 }
 
-/* On a phone, the marks are below a title that can have several lines. */
+/* On a phone, the marks are on the line below, before the status. */
 @container (max-width: 600px) {
 	.dataviews-view-table .admin-post-list__title {
-		flex-wrap: wrap;
-		gap: var(--wpds-dimension-gap-xs);
+		display: inline;
 	}
 
-	.dataviews-view-table .admin-post-list__title-text {
-		flex: 1 0 100%;
-		white-space: normal;
+	.admin-app__phone-value > .admin-post-list__icon-cell {
+		display: flex;
 	}
 }
 

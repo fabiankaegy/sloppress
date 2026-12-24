@@ -65,8 +65,12 @@ const getEditUrl = ( item: Item ) =>
 	item.editUrl ?? `post.php?post=${ item.id }&action=edit`;
 
 /** What shows below the title on a phone. */
-const getPhoneFields = ( { cells }: Item ) =>
-	[ 'status', 'date' ].filter( ( id ) => cells[ id ] );
+const getPhoneFields = ( { cells, status, states }: Item ) =>
+	// Most pages with a mark, such as the homepage, are published.
+	( states.length && status === 'publish'
+		? [ 'date' ]
+		: [ 'status', 'date' ]
+	).filter( ( id ) => cells[ id ] );
 
 /** With more posts, an action for all of them would take too long. The server has the same limit. */
 const MAX_ITEMS = 5000;

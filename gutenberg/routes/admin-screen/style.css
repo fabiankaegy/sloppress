@@ -76,6 +76,15 @@
 	.dataviews-view-table .admin-app__cell.column-description > :not(.admin-app__row-notes) {
 		display: none;
 	}
+
+	/* The switch is next to the icon. The notes start at the icon, so they have more room. */
+	.admin-app__list tr:has(.admin-app__switch) {
+		--admin-app-phone-media-width: 76px;
+	}
+
+	.admin-app__phone-value .admin-app__row-notes {
+		margin-inline-start: calc(-1 * var(--wpds-dimension-size-md) - var(--wpds-dimension-gap-md));
+	}
 }
 
 /* The switch and the icon of a plugin are in the place of its image. */

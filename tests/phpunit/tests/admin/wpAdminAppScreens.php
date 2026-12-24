@@ -407,7 +407,9 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 		$html = $this->print_list( _get_list_table( 'WP_Terms_List_Table', array( 'screen' => 'edit-category' ) ) );
 		unset( $GLOBALS['taxonomy'], $GLOBALS['post_type'] );
 
-		$rows = wp_admin_app_read_list( 'edit-tags.php', $this->parse( $html ) )['rows'];
+		$list = wp_admin_app_read_list( 'edit-tags.php', $this->parse( $html ) );
+		$rows = $list['rows'];
+		$this->assertSame( array( 'posts' => array( 'post', 'posts' ) ), $list['units'] );
 		$this->assertSame(
 			array(
 				'Drinks' => 0,

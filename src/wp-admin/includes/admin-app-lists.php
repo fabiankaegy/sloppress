@@ -87,6 +87,7 @@ function wp_admin_app_get_list_config( $file ) {
 				'run'     => array( 'delete' ),
 				'hidden'  => array( 'inline' ),
 				'styles'  => array( 'description' => array( 'width' => '40%' ) ),
+				'units'   => array( 'posts' => wp_admin_app_get_post_type_words( get_current_screen()->post_type, get_current_screen()->taxonomy ) ),
 				'prepare' => 'wp_admin_app_prepare_term_row',
 			);
 		case 'edit.php':
@@ -204,6 +205,25 @@ function wp_admin_app_prepare_term_row( $row, $element ) {
 		$row['title'] = preg_replace( '/^(&#8212;|—|\s)+/u', '', $row['title'] );
 	}
 	return $row;
+}
+
+/**
+ * Returns the words for the posts that a taxonomy counts, such as "post" and "posts".
+ *
+ * @param string $post_type The post type of the screen.
+ * @param string $taxonomy  The taxonomy.
+ * @return string[] The words for one, and for several.
+ */
+function wp_admin_app_get_post_type_words( $post_type, $taxonomy ) {
+	$labels = get_post_type_object( $post_type )?->labels;
+	if ( ! $labels || count( get_taxonomy( $taxonomy )->object_type ?? array() ) > 1 ) {
+		return array( __( 'item' ), __( 'items' ) );
+	}
+	return array_map(
+		// Only English has these in lowercase in a sentence.
+		static fn( $word ) => substr( wp_admin_app_get_label( "0 $word", $word ), 2 ),
+		array( $labels->singular_name, $labels->name )
+	);
 }
 
 /**
@@ -446,6 +466,7 @@ function wp_admin_app_read_list( $file, $body ) {
 		'itemType'     => $config['itemType'] ?? null,
 		'columns'      => array_values( $columns ),
 		'styles'       => (object) ( $config['styles'] ?? array() ),
+		'units'        => $config['units'] ?? null,
 		'titleField'   => $title,
 		'titleLabel'   => $config['titleLabel'] ?? $title_column['label'] ?? __( 'Title' ),
 		'titleOrderby' => $title_column['orderby'] ?? null,

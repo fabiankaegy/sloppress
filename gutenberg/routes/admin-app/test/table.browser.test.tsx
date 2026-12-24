@@ -37,7 +37,10 @@ const ACTIONS: Action< Item >[] = [
 	{ id: 'copy', label: 'Copy', supportsBulk: true, callback: () => {} },
 ];
 
-function List( { phoneFields }: { phoneFields?: () => string[] } ) {
+function List( props: {
+	phoneFields?: () => string[];
+	getPhoneUnit?: ( item: Item, field: string ) => string | undefined;
+} ) {
 	const [ view, setView ] = useState< View >( {
 		type: 'table',
 		titleField: 'title',
@@ -61,7 +64,7 @@ function List( { phoneFields }: { phoneFields?: () => string[] } ) {
 					onChangeView={ setView }
 					paginationInfo={ { totalItems: 2, totalPages: 1 } }
 					defaultLayouts={ { table: {} } }
-					phoneFields={ phoneFields }
+					{ ...props }
 				/>
 			</div>
 		</div>
@@ -155,6 +158,23 @@ describe( 'A list on a phone', () => {
 		await render( <List phoneFields={ () => [ 'count' ] } /> );
 		await expect.element( getRow().getByText( '12' ) ).toBeVisible();
 		await expect.element( getRow().getByText( 'Ana' ) ).not.toBeVisible();
+	} );
+
+	it( 'has the values on one line, with what a number counts', async () => {
+		await render(
+			<List
+				getPhoneUnit={ ( _item, field ) =>
+					field === 'count' ? 'replies' : undefined
+				}
+			/>
+		);
+		await expect
+			.element( getRow().getByText( '12 replies' ) )
+			.toBeVisible();
+		await expect
+			.element( getRow().getByText( 'Count' ) )
+			.not.toBeInTheDocument();
+		expect( getTop( '12 replies' ) ).toBe( getTop( 'Ana' ) );
 	} );
 
 	it( 'has the actions for selected items at the bottom, and nothing moves', async () => {
