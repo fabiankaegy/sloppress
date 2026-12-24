@@ -29,7 +29,7 @@ $edited_id = $edited_block_template ? $edited_block_template->id : $post->ID;
 $block_editor_context = new WP_Block_Editor_Context(
 	array(
 		// Plugins know the editor of templates and navigation menus by the name of the Site Editor.
-		'name' => $edited_block_template || 'wp_navigation' === $post_type ? 'core/edit-site' : 'core/edit-post',
+		'name' => ( $edited_block_template && 'wp_block' !== $post_type ) || 'wp_navigation' === $post_type ? 'core/edit-site' : 'core/edit-post',
 		'post' => $post,
 	)
 );

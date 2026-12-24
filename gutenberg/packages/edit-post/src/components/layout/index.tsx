@@ -59,6 +59,7 @@ import useNavigateToEntityRecord from '../../hooks/use-navigate-to-entity-record
 import {
 	getPostEditURL,
 	getPostListURL,
+	isFileId,
 	isTemplatePostType,
 } from '../../utils/post-urls';
 import { useMetaBoxInitialization } from '../meta-boxes/use-meta-box-initialization';
@@ -672,14 +673,15 @@ function Layout( {
 								/>
 								<BrowserURL />
 								<UnsavedChangesWarning />
-								{ /* Templates have neither locks nor autosaves. */ }
-								{ ! isTemplatePostType( currentPostType ) && (
-									<>
-										<PostLockedModal />
-										<AutosaveMonitor />
-										<LocalAutosaveMonitor />
-									</>
-								) }
+								{ /* What is a file has neither locks nor autosaves. */ }
+								{ ! isTemplatePostType( currentPostType ) &&
+									! isFileId( currentPostId ) && (
+										<>
+											<PostLockedModal />
+											<AutosaveMonitor />
+											<LocalAutosaveMonitor />
+										</>
+									) }
 								<EditPostKeyboardShortcuts />
 								{ currentPostType === 'wp_block' && (
 									<InitPatternModal />

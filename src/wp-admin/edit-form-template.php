@@ -1,9 +1,9 @@
 <?php
 /**
- * Opens a template or template part in the block editor.
+ * Opens a template, a template part or a synced pattern from code in the block editor.
  *
- * Most templates are files of the theme, so they are opened by their ID, such as
- * `twentytwentyfive//home`, and not by the number of a post.
+ * Most of them are files, so they are opened by their ID, such as `twentytwentyfive//home` or
+ * `my-theme/hero`, and not by the number of a post.
  *
  * @package WordPress
  * @subpackage Administration
@@ -23,14 +23,22 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 global $typenow, $post_type, $post_type_object, $post, $edited_block_template;
 
-if ( ! in_array( $typenow, array( 'wp_template', 'wp_template_part' ), true ) || ! is_string( $_GET['template'] ) ) {
+if ( ! in_array( $typenow, array( 'wp_template', 'wp_template_part', 'wp_block' ), true ) || ! is_string( $_GET['template'] ) ) {
 	wp_die( __( 'Invalid post type.' ), 400 );
 }
 
 $post_type        = $typenow;
 $post_type_object = get_post_type_object( $post_type );
 
-if ( ! current_user_can( $post_type_object->cap->edit_posts ) ) {
+$can_edit = current_user_can( $post_type_object->cap->edit_posts );
+if ( 'wp_block' === $post_type ) {
+	$pattern = wp_get_synced_pattern( wp_unslash( $_GET['template'] ) );
+	// The same rule as in WP_REST_Synced_Patterns_Controller::update_item_permissions_check().
+	$can_edit = current_user_can( $post_type_object->cap->edit_others_posts ) && current_user_can( $post_type_object->cap->publish_posts )
+		&& ( ! $pattern || ! $pattern->ID || current_user_can( 'edit_post', $pattern->ID ) );
+}
+
+if ( ! $can_edit ) {
 	wp_die(
 		'<h1>' . __( 'You need a higher level of permission.' ) . '</h1>' .
 		'<p>' . __( 'Sorry, you are not allowed to edit this item.' ) . '</p>',
@@ -38,7 +46,21 @@ if ( ! current_user_can( $post_type_object->cap->edit_posts ) ) {
 	);
 }
 
-$edited_block_template = get_block_template( wp_unslash( $_GET['template'] ), $post_type );
+if ( 'wp_block' === $post_type ) {
+	$edited_block_template = null;
+	if ( $pattern ) {
+		$edited_block_template              = new WP_Block_Template();
+		$edited_block_template->id          = wp_unslash( $_GET['template'] );
+		$edited_block_template->type        = $post_type;
+		$edited_block_template->wp_id       = $pattern->ID;
+		$edited_block_template->slug        = $pattern->post_name;
+		$edited_block_template->title       = $pattern->post_title;
+		$edited_block_template->description = $pattern->post_excerpt;
+		$edited_block_template->content     = $pattern->post_content;
+	}
+} else {
+	$edited_block_template = get_block_template( wp_unslash( $_GET['template'] ), $post_type );
+}
 
 if ( ! $edited_block_template ) {
 	wp_die( __( 'You attempted to edit an item that does not exist. Perhaps it was deleted?' ), 404 );
@@ -72,6 +94,6 @@ wp_register_script( 'wp-edit-site', false, array( 'wp-edit-post' ), false, array
 
 $title        = $post_type_object->labels->edit_item;
 $parent_file  = 'themes.php';
-$submenu_file = 'templates';
+$submenu_file = 'wp_block' === $post_type ? 'patterns' : 'templates';
 
 require ABSPATH . 'wp-admin/edit-form-blocks.php';
