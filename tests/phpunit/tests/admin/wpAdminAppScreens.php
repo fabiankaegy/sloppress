@@ -423,6 +423,172 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_arrange_form
+	 * @covers ::wp_admin_app_prepare_save_button
+	 *
+	 * @dataProvider data_save_buttons
+	 *
+	 * @param string $buttons The buttons of the form.
+	 * @param array  $layout  The layout.
+	 * @param string $label   What the first button says then.
+	 * @param bool   $waits   Whether it waits for changes.
+	 */
+	public function test_the_button_that_saves_waits_for_changes( $buttons, $layout, $label, $waits ) {
+		$form = $this->parse( "<form method='post'><table class='form-table'><tr><td><input name='a'></td></tr></table><p class='submit'>$buttons</p></form>" )->querySelector( 'form' );
+		wp_admin_app_arrange_form( $form, $layout );
+
+		$button = $form->querySelector( '.admin-app__form-footer [type="submit"]' );
+		$this->assertSame( $label, $button->getAttribute( 'value' ) );
+		$this->assertSame( $waits, 'true' === $button->getAttribute( 'aria-disabled' ) );
+		$this->assertFalse( $button->hasAttribute( 'disabled' ), 'It keeps the focus.' );
+		$this->assertCount( $waits ? 1 : 0, $form->querySelectorAll( '[role="status"]' ) );
+	}
+
+	public static function data_save_buttons() {
+		$save = '<input type="submit" name="submit" value="Save Changes">';
+		return array(
+			'one button'                  => array( $save, array(), 'Save', true ),
+			'a form for something new'    => array( '<input type="submit" value="Add User">', array( 'is_new' => true ), 'Add User', false ),
+			'several buttons of a plugin' => array( $save . '<input type="submit" name="reset" value="Reset">', array(), 'Save Changes', false ),
+		);
+	}
+
+	/**
+	 * @covers ::wp_admin_app_change_form_row
+	 */
+	public function test_a_value_that_nobody_can_change_is_text() {
+		$form = $this->parse(
+			'<form><table class="form-table">
+				<tr><th><label for="login">Username</label></th><td><input type="text" id="login" name="login" value="ada &amp; co" readonly></td></tr>
+				<tr><th><label for="home">Address</label></th><td><input type="url" id="home" name="home" value="https://example.org"></td></tr>
+			</table></form>'
+		)->querySelector( 'form' );
+		wp_admin_app_arrange_form(
+			$form,
+			array(
+				'sections' => array(
+					array(
+						'id'     => 'main',
+						'title'  => 'Main',
+						'fields' => array( 'login', 'home' ),
+					),
+				),
+			)
+		);
+
+		$values = $form->querySelectorAll( '.admin-app__value' );
+		$this->assertCount( 1, $values );
+		$this->assertSame( 'ada & co', $values[0]->textContent );
+		$this->assertTrue( $form->querySelector( '#login' )->hasAttribute( 'hidden' ), 'Scripts can still read it.' );
+		$this->assertFalse( $form->querySelector( '#home' )->hasAttribute( 'hidden' ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_take_form_control
+	 * @covers ::wp_admin_app_change_form_row
+	 */
+	public function test_a_choice_keeps_its_description() {
+		$form = $this->parse(
+			'<form><table class="form-table"><tr><th>Structure</th><td>
+				<div><input type="radio" id="plain" name="kind" value="" aria-describedby="plain-example"><label for="plain">Plain</label><p><code id="plain-example">/?p=123</code></p></div>
+				<div><input type="radio" id="own" name="kind" value="custom"><label for="own">Own</label><input name="structure"></div>
+			</td></tr></table></form>'
+		)->querySelector( 'form' );
+		wp_admin_app_arrange_form(
+			$form,
+			array(
+				'sections' => array(
+					array(
+						'id'     => 'main',
+						'title'  => 'Main',
+						'fields' => array( 'kind', 'structure' ),
+					),
+				),
+				'fields'   => array(
+					'kind' => array(
+						'options' => array(
+							'custom' => array(
+								'label'       => 'Custom',
+								'description' => 'Your own.',
+							),
+						),
+					),
+				),
+			)
+		);
+
+		$descriptions = array();
+		foreach ( $form->querySelectorAll( '[name="kind"]' ) as $radio ) {
+			$description = $form->querySelector( '#' . $radio->getAttribute( 'aria-describedby' ) );
+			$descriptions[ trim( $radio->closest( 'label' )->textContent ) ] = $description->textContent;
+			$this->assertSame( $radio->closest( 'label' )->nextElementSibling, $description->closest( 'p' ) );
+		}
+		$this->assertSame(
+			array(
+				'Plain'  => '/?p=123',
+				'Custom' => 'Your own.',
+			),
+			$descriptions
+		);
+	}
+
+	/**
+	 * @covers ::wp_admin_app_create_form_person
+	 */
+	public function test_the_form_of_a_user_starts_with_the_user() {
+		$user   = self::factory()->user->create_and_get(
+			array(
+				'user_login'   => 'ada',
+				'display_name' => 'Ada & Co',
+			)
+		);
+		$layout = array(
+			'person'   => $user,
+			'sections' => array(
+				array(
+					'id'     => 'name',
+					'title'  => 'Name',
+					'fields' => array( 'nickname' ),
+				),
+			),
+		);
+		$html   = '<form><table class="form-table"><tr><td><input name="nickname"></td></tr></table></form>';
+		$form   = $this->parse( $html )->querySelector( 'form' );
+		wp_admin_app_arrange_form( $form, $layout );
+		$person = $form->querySelector( '.admin-app__sections > :first-child' );
+		$this->assertSame( 'Ada & Co', $person->querySelector( '.admin-app__person-name' )->textContent );
+		$this->assertSame( 'ada', $person->querySelector( '.admin-app__person-login' )->textContent );
+		$this->assertCount( 1, $person->querySelectorAll( 'img' ) );
+
+		update_option( 'show_avatars', '0' );
+		$form = $this->parse( $html )->querySelector( 'form' );
+		wp_admin_app_arrange_form( $form, $layout );
+		$this->assertCount( 0, $form->querySelectorAll( '.admin-app__person img' ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_arrange_privacy_settings
+	 */
+	public function test_the_privacy_settings_are_one_section() {
+		$body = $this->parse(
+			'<div class="privacy-settings-body"><h2>Privacy Settings</h2><p>Laws.</p><p><strong><a href="post.php">Edit</a></strong> Help.</p><hr>
+			<table class="form-table">
+				<tr><th><label for="create-page">Create</label></th><td><form class="wp-create-privacy-page" method="post"><input type="hidden" name="action" value="create-privacy-page"><input type="submit" id="create-page" value="Create"></form></td></tr>
+				<tr><th><label for="page_for_privacy_policy">Change</label></th><td><form method="post"><input type="hidden" name="action" value="set-privacy-page"><select name="page_for_privacy_policy" id="page_for_privacy_policy"></select><input type="submit" id="set-page" value="Use This Page"></form></td></tr>
+			</table></div>'
+		);
+		wp_admin_app_arrange_privacy_settings( $body, wp_get_admin_app_form_layout( 'options-privacy.php' ) );
+
+		$this->assertCount( 1, $body->querySelectorAll( 'section' ) );
+		$this->assertCount( 3, $body->querySelectorAll( 'section tr' ) );
+		$this->assertNotNull( $body->querySelector( 'section a[href="post.php"]' ) );
+		$this->assertStringNotContainsString( 'Laws.', $body->textContent );
+		$button = $body->querySelector( '.admin-app__form-footer #set-page' );
+		$this->assertSame( 'Save', $button->getAttribute( 'value' ) );
+		$this->assertSame( $body->querySelector( '#page_for_privacy_policy' )->closest( 'form' )->id, $button->getAttribute( 'form' ), 'The button is not in the form.' );
+	}
+
+	/**
 	 * Prints a screen like its file does.
 	 *
 	 * @param string $content What the file prints.

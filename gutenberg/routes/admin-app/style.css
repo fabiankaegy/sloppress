@@ -245,6 +245,49 @@ body.js #wpfooter {
 	margin: var(--wpds-dimension-gap-lg) 0 0;
 }
 
+.admin-app :is(.notice, .updated, .error):is(div) {
+	padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-lg);
+	border: 1px solid var(--wpds-color-stroke-surface-info);
+	border-radius: var(--wpds-border-radius-lg);
+	background: var(--wpds-color-background-surface-info-weak);
+	box-shadow: none;
+	color: var(--wpds-color-foreground-content-neutral);
+}
+
+.admin-app :is(.notice-error, .error):is(div) {
+	border-color: var(--wpds-color-stroke-surface-error);
+	background: var(--wpds-color-background-surface-error-weak);
+}
+
+.admin-app .notice-warning:is(div) {
+	border-color: var(--wpds-color-stroke-surface-warning);
+	background: var(--wpds-color-background-surface-warning-weak);
+}
+
+.admin-app :is(.notice-success, .updated):is(div) {
+	border-color: var(--wpds-color-stroke-surface-success);
+	background: var(--wpds-color-background-surface-success-weak);
+}
+
+.admin-app :is(.notice, .updated, .error):is(div) > p {
+	margin: 0;
+	padding: 0;
+	font-size: var(--wpds-typography-font-size-md);
+}
+
+.admin-app :is(.notice, .updated, .error):is(div) > p + p {
+	margin-block-start: var(--wpds-dimension-gap-sm);
+}
+
+.admin-app :is(.notice, .updated, .error).is-dismissible {
+	padding-inline-end: 48px;
+}
+
+.admin-app .notice-dismiss {
+	inset-block-start: 50%;
+	transform: translateY(-50%);
+}
+
 /* Shows that a screen is loading, while the last one is still there. */
 
 .admin-app__progress {

@@ -211,6 +211,9 @@ class WP_Admin_App_Screen {
 			foreach ( iterator_to_array( $body->querySelectorAll( 'form' ) ) as $form ) {
 				wp_admin_app_arrange_form( $form, $layout );
 			}
+			if ( 'options-privacy.php' === $this->file ) {
+				wp_admin_app_arrange_privacy_settings( $body, $layout );
+			}
 			$side = $body->innerHTML;
 		}
 

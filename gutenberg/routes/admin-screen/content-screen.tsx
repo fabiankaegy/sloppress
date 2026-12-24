@@ -8,6 +8,8 @@ import type { Screen } from './types';
 import { useForms } from './use-forms';
 /* eslint-disable-next-line @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
 import './style.css';
+/* eslint-disable-next-line @wordpress/no-non-module-stylesheet-imports -- See above. */
+import './forms.css';
 
 /**
  * A screen without a list, such as a form. PHP has put its fields into sections.

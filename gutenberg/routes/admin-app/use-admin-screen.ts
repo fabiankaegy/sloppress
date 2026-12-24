@@ -37,9 +37,19 @@ export function useAdminScreen( screen: ScreenData ) {
 		[]
 	);
 
-	const { navigate, submit, isNavigating } = useAdminNavigation( screen, {
-		onMessage: showMessage,
-	} );
+	const {
+		navigate,
+		submit: send,
+		isNavigating,
+	} = useAdminNavigation( screen, { onMessage: showMessage } );
+	const submit = useCallback< typeof send >(
+		( ...args ) => {
+			// Next to an error, "Settings saved." from before would be wrong.
+			setMessages( [] );
+			return send( ...args );
+		},
+		[ send ]
+	);
 
 	const [ isChanging, startChange ] = useTransition();
 	const change = useCallback(

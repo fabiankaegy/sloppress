@@ -31,8 +31,12 @@ use Dom\Element;
  *                                An array of two fields shows them side by side.
  *     @type array[] $fields      Optional. What is different from the markup, keyed by the name of the
  *                                field: `label`, `description`, `placeholder`, `control` for a checkbox
- *                                that looks like a `toggle`, `options` with new labels keyed by value, and
- *                                `visible_when`, an array with a `field` and a `value`.
+ *                                that looks like a `toggle`, `options` with new labels keyed by value, or
+ *                                arrays with a `label` and a `description`, and `visible_when`, an array with
+ *                                a `field` and a `value`.
+ *     @type bool    $is_new      Optional. Whether the form creates something, so that its button does not
+ *                                wait for changes. Default false.
+ *     @type WP_User $person      Optional. Who the form is about. Shows above the sections.
  * }
  */
 function wp_get_admin_app_form_layout( $file ) {
@@ -71,6 +75,7 @@ function wp_get_admin_app_form_layout( $file ) {
  */
 function wp_admin_app_get_new_user_form_layout() {
 	return array(
+		'is_new'      => true,
 		'description' => __( 'Create an account for someone and choose what they can do on the site.' ),
 		'link'        => array(
 			'text' => __( 'Learn more about adding users' ),
@@ -118,6 +123,7 @@ function wp_admin_app_get_user_form_layout( $is_profile ) {
 	$name_fields = array( 'user_login', 'role', array( 'first_name', 'last_name' ), array( 'nickname', 'display_name' ) );
 
 	return array(
+		'person'   => $GLOBALS['profile_user'] ?? null,
 		'sections' => array(
 			array(
 				'id'          => 'name',
@@ -293,6 +299,9 @@ function wp_admin_app_arrange_form( $form, $layout ) {
 	}
 
 	$has_layout = (bool) $holder->childElementCount;
+	if ( $has_layout && ! empty( $layout['person'] ) ) {
+		$holder->prepend( wp_admin_app_create_form_person( $document, $layout['person'] ) );
+	}
 	foreach ( $rest as $section ) {
 		$content = array();
 		foreach ( $section['content'] as $element ) {
@@ -331,12 +340,21 @@ function wp_admin_app_arrange_form( $form, $layout ) {
 	}
 	$form->append( $holder );
 	$form->classList->add( 'admin-app__form' );
+	if ( ! empty( $layout['is_new'] ) && $form->previousElementSibling?->matches( 'p' ) ) {
+		// The header says it.
+		$form->previousElementSibling->remove();
+	}
 
 	if ( $footer ) {
 		$bar = $document->createElement( 'div' );
 		$bar->setAttribute( 'class', 'admin-app__form-footer' );
 		$bar->append( ...$footer );
+		// The button that saves is the last one.
+		$bar->prepend( ...array_filter( array( $bar->querySelector( '#delete-link' ) ) ) );
 		$form->append( $bar );
+		if ( empty( $layout['is_new'] ) ) {
+			wp_admin_app_prepare_save_button( $bar );
+		}
 	}
 	foreach ( $empty as $element ) {
 		// It can have a margin or a padding.
@@ -346,6 +364,81 @@ function wp_admin_app_arrange_form( $form, $layout ) {
 	}
 	// They run after the elements that were in front of them.
 	$form->append( ...$scripts );
+}
+
+/**
+ * Moves the privacy settings into sections. The classic screen has a form in each row.
+ *
+ * @param Element $body   The content of the screen.
+ * @param array   $layout The layout. See wp_get_admin_app_form_layout().
+ */
+function wp_admin_app_arrange_privacy_settings( $body, $layout ) {
+	$content = $body->querySelector( '.privacy-settings-body' );
+	if ( ! $content || ! $layout ) {
+		return;
+	}
+	$content->querySelector( 'hr' )?->remove();
+	$content->querySelector( '#create-page' )?->setAttribute( 'value', __( 'Create a new Privacy Policy page' ) );
+
+	$button = $content->querySelector( '#set-page' );
+	$form   = $button?->closest( 'form' );
+	if ( $form ) {
+		$form->id = 'admin-app-privacy-page';
+		$button->setAttribute( 'form', $form->id );
+		$footer            = $content->ownerDocument->createElement( 'p' );
+		$footer->className = 'submit';
+		$footer->append( $button );
+		$content->append( $footer );
+	}
+	wp_admin_app_arrange_form( $content, $layout );
+}
+
+/**
+ * Makes the button of a form say what it does: "Save" once something is different, and
+ * "Saved" afterwards. `watchChanges()` in the app does the rest.
+ *
+ * @param Element $bar The bar at the end of the form.
+ */
+function wp_admin_app_prepare_save_button( $bar ) {
+	$buttons = $bar->querySelectorAll( ':is(input, button)[type="submit"]' );
+	// With several, only the plugin knows what each of them does.
+	if ( 1 !== count( $buttons ) || ! $buttons[0]->matches( 'input' ) ) {
+		return;
+	}
+	$buttons[0]->setAttribute( 'value', __( 'Save' ) );
+	// Not `disabled`, because the button would lose the focus after saving.
+	$buttons[0]->setAttribute( 'aria-disabled', 'true' );
+	$buttons[0]->setAttribute( 'data-admin-app-save', '' );
+
+	$status = $bar->ownerDocument->createElement( 'span' );
+	$status->setAttribute( 'class', 'admin-app__form-status' );
+	$status->setAttribute( 'role', 'status' );
+	$bar->prepend( $status );
+}
+
+/**
+ * Creates what is above the sections of the form of a user: the picture, and the names.
+ *
+ * @param Dom\HTMLDocument $document The document.
+ * @param WP_User          $user     The user.
+ * @return Element The element.
+ */
+function wp_admin_app_create_form_person( $document, $user ) {
+	$element = $document->createElement( 'div' );
+	$element->setAttribute( 'class', 'admin-app__person' );
+	// Nothing, when the site has no profile pictures.
+	$element->innerHTML = (string) get_avatar( $user->ID, 64 );
+
+	$names = $document->createElement( 'div' );
+	foreach ( array( 'name', 'login' ) as $part ) {
+		$text = $document->createElement( 'p' );
+		$text->setAttribute( 'class', "admin-app__person-$part" );
+		// The database has it with entities.
+		$text->textContent = html_entity_decode( 'name' === $part ? $user->display_name : $user->user_login, ENT_QUOTES, 'UTF-8' );
+		$names->append( $text );
+	}
+	$element->append( $names );
+	return $element;
 }
 
 /**
@@ -414,7 +507,8 @@ function wp_admin_app_take_form_row( $form, $holder, $name, $changes ) {
 			return null;
 		}
 		$table = $element->closest( 'table.form-table' );
-		$row   = $element->matches( 'tr' ) ? $element : wp_admin_app_create_form_row( $document, '', $element );
+		$element->closest( 'tr' )?->setAttribute( 'data-admin-app-taken', '' );
+		$row = $element->matches( 'tr' ) ? $element : wp_admin_app_create_form_row( $document, '', $element );
 	} else {
 		$row   = $form->querySelector( "tr.$name, tr#$name" );
 		$table = $row?->closest( 'table.form-table' );
@@ -498,6 +592,13 @@ function wp_admin_app_take_form_control( $form, $controls ) {
 				$label->prepend( $input, ' ' );
 				$element->append( $label );
 			}
+			// Such as the address that a permalink structure makes.
+			$text = $input->hasAttribute( 'aria-describedby' ) ? $old_row->querySelector( sprintf( '[id="%s"]', $input->getAttribute( 'aria-describedby' ) ) ) : null;
+			if ( $text && ! $element->contains( $text ) ) {
+				$text = $text->closest( 'p' ) ?? $text;
+				$text->classList->add( 'description' );
+				$element->append( $text );
+			}
 		}
 		$row = wp_admin_app_create_form_row( $document, count( $controls ) > 1 ? WP_Admin_App_Screen::get_text( $old_row->querySelector( 'th' ) ) : '', $element );
 	} else {
@@ -560,14 +661,32 @@ function wp_admin_app_change_form_row( $row, $changes ) {
 	if ( isset( $changes['placeholder'] ) && $control ) {
 		$control->setAttribute( 'placeholder', $changes['placeholder'] );
 	}
-	foreach ( $changes['options'] ?? array() as $value => $text ) {
+	foreach ( $changes['options'] ?? array() as $value => $change ) {
+		$text   = is_array( $change ) ? $change['label'] : $change;
 		$option = $row->querySelector( sprintf( 'option[value="%s"]', $value ) );
 		$radio  = $option ? null : $row->querySelector( sprintf( 'input[type="radio"][value="%s"]', $value ) );
 		if ( $option ) {
 			$option->textContent = $text;
 		} elseif ( $radio?->closest( 'label' ) ) {
 			$radio->closest( 'label' )->replaceChildren( $radio, ' ' . $text );
+			if ( isset( $change['description'] ) ) {
+				$description              = $document->createElement( 'p' );
+				$description->className   = 'description';
+				$description->id          = "admin-app-option-$value";
+				$description->textContent = $change['description'];
+				$radio->setAttribute( 'aria-describedby', $description->id );
+				$radio->closest( 'label' )->after( $description );
+			}
 		}
+	}
+	$is_fixed = $control?->matches( 'input:is([type="text"], [type="email"], [type="url"]):is([disabled], [readonly])' );
+	if ( $is_fixed && '' !== (string) $control->getAttribute( 'value' ) ) {
+		// Nobody can change it here. The control stays for the scripts that read it.
+		$value              = $document->createElement( 'p' );
+		$value->className   = 'admin-app__value';
+		$value->textContent = $control->getAttribute( 'value' );
+		$control->setAttribute( 'hidden', '' );
+		$control->after( $value );
 	}
 	if ( isset( $changes['visible_when'] ) ) {
 		$row->setAttribute( 'data-visible-when', wp_json_encode( array( $changes['visible_when']['field'], $changes['visible_when']['value'] ) ) );

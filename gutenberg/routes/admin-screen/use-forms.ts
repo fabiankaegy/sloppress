@@ -2,6 +2,7 @@ import { useEffect, useRef, type RefObject } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import type { useAdminNavigation } from '@wordpress/routes-admin-app';
 import type { Screen } from './types';
+import { watchChanges } from './watch-changes';
 
 type Submit = ReturnType< typeof useAdminNavigation >[ 'submit' ];
 
@@ -75,19 +76,17 @@ export function useForms(
 		}
 		const forms = Array.from( container.querySelectorAll( 'form' ) );
 		// The values are the ones that the server saved.
-		if ( container.dataset.isSent ) {
+		const isSent = Boolean( container.dataset.isSent );
+		if ( isSent ) {
 			delete container.dataset.isSent;
 			forms.forEach( ( form ) => form.reset() );
 		}
 		updateRows( container );
 
-		const onChange = ( event: Event ) => {
-			updateRows( container );
-			// Such as a color scheme, which a script saves right away.
-			if ( ( event.target as HTMLInputElement ).form ) {
-				changedRef.current = screen;
-			}
-		};
+		const onChange = () => updateRows( container );
+		const stopWatching = watchChanges( container, isSent, ( isChanged ) => {
+			changedRef.current = isChanged ? screen : undefined;
+		} );
 		const onBeforeUnload = ( event: Event ) => {
 			if ( changedRef.current === screen ) {
 				event.preventDefault();
@@ -144,6 +143,7 @@ export function useForms(
 		window.addEventListener( 'submit', onSubmit );
 		window.addEventListener( 'beforeunload', onBeforeUnload );
 		return () => {
+			stopWatching();
 			container.removeEventListener( 'input', onChange );
 			container.removeEventListener( 'change', onChange );
 			window.removeEventListener( 'submit', onSubmit );

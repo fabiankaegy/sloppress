@@ -94,9 +94,15 @@ describe( 'useForms', () => {
 			return event.defaultPrevented;
 		};
 		expect( leave() ).toBe( false );
-		find( '[name="title"]' ).dispatchEvent(
-			new Event( 'input', { bubbles: true } )
-		);
+		const type = ( value: string ) => {
+			find< HTMLInputElement >( '[name="title"]' ).value = value;
+			find( '[name="title"]' ).dispatchEvent(
+				new Event( 'input', { bubbles: true } )
+			);
+		};
+		type( 'New' );
 		expect( leave() ).toBe( true );
+		type( 'Old' );
+		expect( leave() ).toBe( false );
 	} );
 } );
