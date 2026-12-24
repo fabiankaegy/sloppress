@@ -504,6 +504,18 @@ An agent that changes one heading should not have to read and send the whole pag
 - **JavaScript:** the timeline in `gutenberg/packages/editor/src/components/post-revisions-timeline/` shows `summary`, which `private-selectors.ts` requests.
 - **Tests:** `blocks/wpBlockMarkupEdit.php`, `abilities-api/wpRegisterCoreContentBlocksAbilities.php`, and `tests/e2e/specs/content-blocks.test.js`, which makes the same changes in the real editor, and several at the same time.
 
+### The canvas of the editor, from the server
+
+**Intent:** People see their post right away, while the editor still starts. `post.php?post=<ID>&action=canvas` is the title and the content of a post as they look in the editor. Nothing may move when the editor takes over, so there is no canvas for a post that could look different.
+
+**How it works:** It is a picture. It has no scripts, nothing in it can be used, and asking for it does not lock or change the post. With the attribute `data-wp-canvas` on its `html` element, it looks like the editor. Without it, the document is empty: the post has blocks that the server cannot show, markup that the editor would repair, or its template around it. The filter `editor_canvas_block_types` adds blocks of plugins, for which `edit` and the HTML on the site look the same. Blocks render as on the site, and get the few classes and elements that they only have in the editor.
+
+**When syncing:** This repeats what the canvas does in JavaScript: `visual-editor/index.tsx` and `getTemplateId()` for the layout, `iframe/index.tsx` and `get-compatibility-styles.ts` for the styles, `use-available-alignments` for the alignments, and the `edit` functions of the blocks. When the end-to-end test fails after a sync, it names the block that moved. Change the PHP, or take the block out of the list until someone does.
+
+**Files:** `src/wp-admin/includes/editor-canvas.php`, which `src/wp-admin/includes/admin.php` loads.
+
+**Tests:** `tests/phpunit/tests/admin/wpGetEditorCanvas.php`, and `tests/e2e/specs/editor-canvas.test.js`, which compares the position of every block and text with the real editor. Each of its themes needs a rule that no other one does.
+
 ### DataViews and DataForm only render what changed
 
 **Intent:** Selecting, hovering, searching and typing in a large list or form stay fast. Each change is also an open Gutenberg pull request, and is its own commit here. When upstream merges one, take upstream's version.
