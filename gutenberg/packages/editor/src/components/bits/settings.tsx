@@ -12,9 +12,10 @@ import { __ } from '@wordpress/i18n';
 import { useAnchor } from '@wordpress/rich-text';
 import type { RichTextFormat } from '@wordpress/rich-text';
 import { replace, trash, typography } from '@wordpress/icons';
-import { Stack, Text } from '@wordpress/ui';
+import { Link, Stack, Text } from '@wordpress/ui';
 import { BitDateFormat } from './date-format';
 import { selectBitDate } from './select-value';
+import { SITE_DETAILS, useCanEditSiteDetails } from './site-details';
 import { getSavedAttributes, parseBit } from './utils';
 import type { Bit, BitArgs, BlockContext } from './utils';
 
@@ -53,6 +54,7 @@ export const BitSettings = forwardRef< HTMLDivElement, SettingsProps >(
 			editableContentElement: contentRef.current,
 			settings: ANCHOR_SETTINGS,
 		} );
+		const canEditSiteDetails = useCanEditSiteDetails();
 		const bit = parseBit( object );
 		const name = getSavedAttributes( object ).value;
 
@@ -125,6 +127,11 @@ export const BitSettings = forwardRef< HTMLDivElement, SettingsProps >(
 								'The saved text shows, because this value is not available anymore.'
 							) }
 						</Text>
+					) }
+					{ name === SITE_DETAILS && canEditSiteDetails && (
+						<Link openInNewTab href="options-general.php">
+							{ __( 'Edit in settings' ) }
+						</Link>
 					) }
 				</Stack>
 			</WCPopover>
