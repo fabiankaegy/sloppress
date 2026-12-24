@@ -7,6 +7,119 @@
 		"queries": 3,
 		"styled": 3
 	},
-	"screens": {},
-	"files": {}
+	"screens": {
+		"Dashboard": {
+			"js": 963,
+			"css": 201,
+			"html": 34,
+			"files": 120,
+			"queries": 25,
+			"styled": 2
+		},
+		"Posts": {
+			"js": 1110,
+			"css": 198,
+			"html": 34,
+			"files": 126,
+			"queries": 28,
+			"styled": 1
+		},
+		"Media": {
+			"js": 1137,
+			"css": 198,
+			"html": 31,
+			"files": 146,
+			"queries": 14,
+			"styled": 1
+		},
+		"Comments": {
+			"js": 1119,
+			"css": 198,
+			"html": 29,
+			"files": 136,
+			"queries": 14,
+			"styled": 1
+		},
+		"Categories": {
+			"js": 1119,
+			"css": 198,
+			"html": 32,
+			"files": 136,
+			"queries": 13,
+			"styled": 1
+		},
+		"Plugins": {
+			"js": 1150,
+			"css": 199,
+			"html": 41,
+			"files": 144,
+			"queries": 14,
+			"styled": 1
+		},
+		"Users": {
+			"js": 1119,
+			"css": 198,
+			"html": 32,
+			"files": 136,
+			"queries": 15,
+			"styled": 2
+		},
+		"Settings": {
+			"js": 1061,
+			"css": 211,
+			"html": 64,
+			"files": 123,
+			"queries": 13,
+			"styled": 4
+		}
+	},
+	"files": {
+		"wp-admin/css/common.css": 14,
+		"wp-admin/css/dashboard.css": 5,
+		"wp-admin/css/edit.css": 7,
+		"wp-admin/css/forms.css": 7,
+		"wp-admin/css/list-tables.css": 8,
+		"wp-admin/css/media.css": 5,
+		"wp-admin/css/themes.css": 7,
+		"wp-admin/js/common.js": 9,
+		"wp-admin/js/updates.js": 10,
+		"wp-includes/css/dashicons.css": 36,
+		"wp-includes/css/dist/components/style.css": 16,
+		"wp-includes/css/media-views.css": 9,
+		"wp-includes/js/backbone.js": 8,
+		"wp-includes/js/dist/blocks.js": 50,
+		"wp-includes/js/dist/commands.js": 20,
+		"wp-includes/js/dist/components.js": 332,
+		"wp-includes/js/dist/compose.js": 11,
+		"wp-includes/js/dist/core-data.js": 79,
+		"wp-includes/js/dist/data.js": 10,
+		"wp-includes/js/dist/date.js": 25,
+		"wp-includes/js/dist/development/react.js": 6,
+		"wp-includes/js/dist/dom.js": 7,
+		"wp-includes/js/dist/element.js": 5,
+		"wp-includes/js/dist/notices.js": 47,
+		"wp-includes/js/dist/preferences.js": 5,
+		"wp-includes/js/dist/react-apps/admin-app/assets/c3_post.js": 8,
+		"wp-includes/js/dist/react-apps/admin-app/assets/c8_dashboard.js": 9,
+		"wp-includes/js/dist/react-apps/admin-app/assets/chunk.js": 262,
+		"wp-includes/js/dist/react-apps/admin-app/assets/style.css": 54,
+		"wp-includes/js/dist/react-server.js": 13,
+		"wp-includes/js/dist/rich-text.js": 15,
+		"wp-includes/js/dist/router.js": 6,
+		"wp-includes/js/dist/script-modules/interactivity-router/index.js": 13,
+		"wp-includes/js/dist/script-modules/interactivity/index.js": 18,
+		"wp-includes/js/dist/theme.js": 31,
+		"wp-includes/js/dist/vendor/moment.js": 19,
+		"wp-includes/js/dist/vendor/react-dom.js": 67,
+		"wp-includes/js/dist/vendor/react.js": 5,
+		"wp-includes/js/jquery/jquery-migrate.js": 7,
+		"wp-includes/js/jquery/jquery.js": 30,
+		"wp-includes/js/jquery/ui/core.js": 7,
+		"wp-includes/js/jquery/ui/sortable.js": 7,
+		"wp-includes/js/media-views.js": 26,
+		"wp-includes/js/mediaelement/mediaelement.js": 39,
+		"wp-includes/js/plupload/moxie.js": 27,
+		"wp-includes/js/plupload/plupload.js": 6,
+		"wp-includes/js/underscore.js": 7
+	}
 }
