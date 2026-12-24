@@ -1,7 +1,7 @@
 import { dispatch, select } from '@wordpress/data';
-import { store as blockEditorStore } from '@wordpress/block-editor';
 import { isUnmodifiedBlock } from '@wordpress/blocks';
 import { type CRDTDoc, Y } from '@wordpress/sync';
+import { blockEditorStore } from '../block-editor-store';
 import {
 	createBlockSelectionHistory,
 	YSelectionType,
