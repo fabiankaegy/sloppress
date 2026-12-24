@@ -158,18 +158,16 @@ function placeOverSurface( element: HTMLElement ) {
 	const { top, right, bottom, left } =
 		getSurface()?.getBoundingClientRect() ?? new DOMRect();
 	const { clientWidth, clientHeight } = document.documentElement;
-	const sides = {
-		top,
-		right: clientWidth - right,
-		bottom: clientHeight - bottom,
-		left,
-	};
-	for ( const [ side, inset ] of Object.entries( sides ) ) {
-		element.style.setProperty(
-			`--admin-app-editor-${ side }`,
-			`${ Math.max( 0, inset ) }px`
-		);
-	}
+	const sides = [ top, clientWidth - right, clientHeight - bottom, left ].map(
+		( side ) => `${ Math.max( 0, side ) }px`
+	);
+	element.style.setProperty( '--admin-app-editor-inset', sides.join( ' ' ) );
+	element.style.setProperty(
+		'--admin-app-editor-border',
+		sides
+			.map( ( side ) => `calc(${ side } + var(--wpds-border-radius-xl))` )
+			.join( ' ' )
+	);
 }
 
 /**

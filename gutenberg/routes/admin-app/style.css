@@ -409,10 +409,9 @@ body.js:has(.admin-app) #wpfooter {
 	z-index: 99998;
 	opacity: 0;
 	pointer-events: none;
+	/* All sides are in one value, so that the stylesheet for RTL does not swap them. */
 	clip-path: inset(
-		var(--admin-app-editor-top, 0) var(--admin-app-editor-right, 0)
-			var(--admin-app-editor-bottom, 0) var(--admin-app-editor-left, 0)
-			round var(--wpds-border-radius-xl)
+		var(--admin-app-editor-inset, 0) round var(--wpds-border-radius-xl)
 	);
 }
 
@@ -432,12 +431,7 @@ body.js:has(.admin-app) #wpfooter {
 	position: absolute;
 	inset: 0;
 	border: solid var(--wpds-color-background-surface-neutral-strong);
-	border-width: calc(
-			var(--admin-app-editor-top, 0px) + var(--wpds-border-radius-xl)
-		)
-		calc(var(--admin-app-editor-right, 0px) + var(--wpds-border-radius-xl))
-		calc(var(--admin-app-editor-bottom, 0px) + var(--wpds-border-radius-xl))
-		calc(var(--admin-app-editor-left, 0px) + var(--wpds-border-radius-xl));
+	border-width: var(--admin-app-editor-border, 0);
 }
 
 .admin-app-editor iframe {
