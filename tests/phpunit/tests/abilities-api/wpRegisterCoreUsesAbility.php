@@ -64,6 +64,7 @@ class Tests_Abilities_API_WpRegisterCoreUsesAbility extends WP_UnitTestCase {
 
 		$uses = $this->execute( 'wp_block', $pattern );
 		$this->assertSame( 'Used by: 1 page.', $uses['message'] );
+		$this->assertSame( '1 page', $uses['where'] );
 		$this->assertSame(
 			array(
 				array(

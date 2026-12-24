@@ -1,9 +1,9 @@
+import { UsesBeforeDelete, useUsesOfItems } from '@wordpress/admin-ui';
 import { trash } from '@wordpress/icons';
 import { __, _x, _n, sprintf } from '@wordpress/i18n';
 import { useState } from '@wordpress/element';
 import {
 	Button as WCButton,
-	__experimentalText as WCText,
 	__experimentalHStack as HStack,
 	__experimentalVStack as VStack,
 } from '@wordpress/components';
@@ -22,7 +22,6 @@ import type {
 } from '../../shared/types';
 import type { NoticeSettings } from './delete-post-with-notices';
 import { deletePostWithNotices } from './delete-post-with-notices';
-import { UsesOfItems, useUsesOfItems } from './uses-of-items';
 import { unlock } from '../../lock-unlock';
 
 const { PATTERN_TYPES } = unlock( patternsPrivateApis );
@@ -39,6 +38,18 @@ const deletePost: ActionScriptParts< Template | TemplatePart | Pattern > = {
 		// We can only remove user patterns. Patterns from a file are reset.
 		return post.type === PATTERN_TYPES.user && ! post.has_theme_file;
 	},
+	modalHeader: ( items ) =>
+		items.length > 1
+			? sprintf(
+					// translators: %d: number of items to delete.
+					_n( 'Delete %d item?', 'Delete %d items?', items.length ),
+					items.length
+				)
+			: sprintf(
+					// translators: %s: The template or template part's title
+					_x( 'Delete "%s"?', 'template part' ),
+					decodeEntities( getItemTitle( items[ 0 ] ) )
+				),
 	RenderModal: ( { items, closeModal, onActionPerformed } ) => {
 		const [ isBusy, setIsBusy ] = useState( false );
 		const uses = useUsesOfItems( items );
@@ -47,24 +58,14 @@ const deletePost: ActionScriptParts< Template | TemplatePart | Pattern > = {
 		);
 		return (
 			<VStack spacing="5">
-				<UsesOfItems items={ items } uses={ uses } />
-				<WCText>
-					{ items.length > 1
-						? sprintf(
-								// translators: %d: number of items to delete.
-								_n(
-									'Delete %d item?',
-									'Delete %d items?',
-									items.length
-								),
-								items.length
-							)
-						: sprintf(
-								// translators: %s: The template or template part's title
-								_x( 'Delete "%s"?', 'template part' ),
-								getItemTitle( items[ 0 ] )
-							) }
-				</WCText>
+				<UsesBeforeDelete
+					items={ items.map( ( item ) => ( {
+						type: item.type,
+						id: item.id,
+						title: decodeEntities( getItemTitle( item ) ),
+					} ) ) }
+					uses={ uses }
+				/>
 				<HStack justify="right">
 					<WCButton
 						variant="tertiary"
