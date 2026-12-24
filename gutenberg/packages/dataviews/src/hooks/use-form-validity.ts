@@ -1,12 +1,7 @@
 import deepMerge from 'deepmerge';
 import fastDeepEqual from 'fast-deep-equal/es6/index.js';
-import {
-	useCallback,
-	useEffect,
-	useMemo,
-	useRef,
-	useState,
-} from '@wordpress/element';
+import { useIsomorphicLayoutEffect } from '@wordpress/compose';
+import { useCallback, useMemo, useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import normalizeFields from '../field-types';
 import {
@@ -840,7 +835,8 @@ export function useFormValidity< Item >(
 		} );
 	}, [ item, formFieldsToValidate ] );
 
-	useEffect( () => {
+	// Runs before the next event, which can be the shortcut to save.
+	useIsomorphicLayoutEffect( () => {
 		validate();
 	}, [ validate ] );
 
