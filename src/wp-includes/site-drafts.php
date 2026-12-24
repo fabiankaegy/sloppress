@@ -12,7 +12,12 @@ add_action( 'wp_publish_site_draft', '_wp_publish_scheduled_site_draft' );
 add_action( 'wp_head', '_wp_print_site_draft_tab_script', 0 );
 add_action( 'admin_head', '_wp_print_site_draft_tab_script', 0 );
 add_action( 'wp_footer', '_wp_print_site_draft_bar', 100 );
-add_action( 'admin_footer', '_wp_print_site_draft_live_bar', 100 );
+add_filter( 'show_admin_bar', static fn( $show ) => $show && ! isset( $_GET['site-draft-review'] ) );
+add_action( 'admin_bar_menu', '_wp_add_site_draft_to_toolbar', 85 );
+add_action( 'wp_site_draft_not_published', '_wp_notify_about_site_draft', 10, 2 );
+add_action( 'wp_site_draft_published', '_wp_remove_site_draft_notice' );
+add_action( 'before_delete_post', '_wp_remove_site_draft_notice' );
+add_filter( 'display_post_states', '_wp_add_site_draft_state', 10, 2 );
 add_filter( 'block_editor_rest_api_preload_paths', '_wp_skip_preload_for_site_draft' );
 add_action( 'enqueue_block_editor_assets', '_wp_open_site_draft_in_editor' );
 
@@ -172,7 +177,8 @@ function wp_describe_site_draft( WP_Site_Draft $draft ): array {
  */
 function _wp_print_site_draft_tab_script(): void {
 	$known = WP_Site_Draft_Preview::get_known_ids();
-	if ( ! $known ) {
+	// The review shows the page in a frame, and must not change what the tab around it does.
+	if ( ! $known || class_exists( 'WP_Site_Draft_Review', false ) ) {
 		return;
 	}
 	$data   = array(
@@ -220,50 +226,77 @@ JS;
 }
 
 /**
- * Lets the editor work with the site draft of the tab, and says so above the content.
+ * Tells the editor about site drafts: the one of the tab, and those that it can save to.
+ *
+ * The interface is in `gutenberg/packages/editor/src/components/site-draft/`.
  *
  * @since 7.3.0
  * @access private
  */
 function _wp_open_site_draft_in_editor(): void {
-	$id = WP_Site_Draft_Preview::get_requested_id();
-	if ( ! $id || ! in_array( $id, WP_Site_Draft_Preview::get_known_ids(), true ) ) {
+	$post = get_post();
+	if ( $post && ! WP_Site_Draft::supports( $post ) ) {
 		return;
 	}
-	$data = array(
-		'id'       => $id,
-		'header'   => 'X-WP-Site-Draft',
-		'name'     => WP_Site_Draft_Preview::PARAMETER,
-		/* translators: %s: Name of a site draft. */
-		'notice'   => sprintf( __( 'You are editing the site draft “%s”. Nothing is live until you publish it.' ), get_post( $id )->post_title ),
-		'notSaved' => __( 'A plugin changed something in a way that site drafts do not support. This part was not saved.' ),
+	$id     = WP_Site_Draft_Preview::get_requested_id();
+	$open   = $id && in_array( $id, WP_Site_Draft_Preview::get_known_ids(), true ) ? get_post( $id ) : null;
+	$drafts = array();
+	foreach ( get_posts(
+		array(
+			'post_type'   => WP_Site_Draft::POST_TYPE,
+			'post_status' => WP_Site_Draft::OPEN,
+			'numberposts' => 10,
+			'orderby'     => 'modified',
+		)
+	) as $item ) {
+		if ( wp_can_use_site_draft( new WP_Site_Draft( $item->ID ), 'read' ) ) {
+			$drafts[] = array(
+				'title' => $item->post_title,
+				'value' => $item->ID . '-' . $item->post_password,
+			);
+		}
+	}
+	$json = wp_json_encode(
+		array(
+			'open'      => $open ? (string) $id : '',
+			'parameter' => WP_Site_Draft_Preview::PARAMETER,
+			'drafts'    => $drafts,
+			'title'     => $open ? $open->post_title : '',
+			'posts'     => $open ? array_keys( ( new WP_Site_Draft( $id ) )->get_changes() ) : array(),
+			'url'       => $open ? admin_url( "index.php?page=site-drafts&draft=$id" ) : '',
+			'notSaved'  => __( 'A plugin changed something in a way that site drafts do not support. This part was not saved.' ),
+		),
+		JSON_HEX_TAG
 	);
-	$json = wp_json_encode( $data, JSON_HEX_TAG );
+	// Before the first request of the editor.
 	wp_add_inline_script(
 		'wp-api-fetch',
-		"( ( data ) => {
-			wp.apiFetch.use( ( options, next ) => next( { ...options, headers: { ...options.headers, [ data.header ]: String( data.id ) } } ) );
-			const { fetch } = window;
+		"window._wpSiteDraft = $json;
+		wp.apiFetch.use( ( options, next ) => {
+			const { open } = window._wpSiteDraft;
+			return next( open ? { ...options, headers: { ...options.headers, 'X-WP-Site-Draft': open } } : options );
+		} );
+		( ( { fetch } ) => {
 			window.fetch = async ( ...args ) => {
 				const response = await fetch( ...args );
-				if ( response.headers.has( data.header + '-Not-Saved' ) ) {
-					wp.data?.dispatch( 'core/notices' ).createWarningNotice( data.notSaved, { id: 'site-draft-not-saved' } );
+				if ( response.headers.has( 'X-WP-Site-Draft-Not-Saved' ) ) {
+					wp.data?.dispatch( 'core/notices' ).createWarningNotice( window._wpSiteDraft.notSaved, { id: 'site-draft-not-saved' } );
 				}
 				return response;
 			};
-		} )( $json );"
+		} )( window );"
 	);
-	wp_add_inline_script(
-		'wp-editor',
-		"( ( data ) => {
-			wp.domReady( () => {
+	if ( $open ) {
+		wp_add_inline_script(
+			'wp-editor',
+			"wp.domReady( () => {
+				const { open, parameter } = window._wpSiteDraft;
 				if ( window._wpMetaBoxUrl ) {
-					window._wpMetaBoxUrl += '&' + data.name + '=' + data.id;
+					window._wpMetaBoxUrl += '&' + parameter + '=' + open;
 				}
-				wp.data.dispatch( 'core/notices' ).createInfoNotice( data.notice, { id: 'site-draft', isDismissible: false } );
-			} );
-		} )( $json );"
-	);
+			} );"
+		);
+	}
 }
 
 /**
@@ -308,8 +341,6 @@ function _wp_print_site_draft_styles(): void {
 		.wp-site-draft button.is-primary{color:#fff;background:#3858e9}
 		.wp-site-draft button.is-primary:hover{background:#2145e6}
 		.wp-site-draft button:disabled{opacity:.5;cursor:default}
-		.wp-site-draft__text{padding:6px 10px}
-		.wp-site-draft .wp-site-draft__link{padding:6px 10px;font-weight:500;color:#3858e9;text-decoration:none;white-space:nowrap}
 		.wp-site-draft summary{list-style:none;display:flex;align-items:center;gap:8px}
 		.wp-site-draft summary::-webkit-details-marker{display:none}
 		.wp-site-draft summary::after{content:"";width:6px;height:6px;border:solid;border-width:1.5px 0 0 1.5px;transform:translateY(2px) rotate(45deg)}
@@ -328,25 +359,138 @@ function _wp_print_site_draft_styles(): void {
 }
 
 /**
- * Says on screens of the admin that they show the live site, while a site draft is open in the same tab.
+ * Shows the site draft of the tab in the toolbar.
+ *
+ * On screens of the admin, it also says that they show the live site.
  *
  * @since 7.3.0
  * @access private
+ *
+ * @param WP_Admin_Bar $wp_admin_bar Toolbar.
  */
-function _wp_print_site_draft_live_bar(): void {
+function _wp_add_site_draft_to_toolbar( $wp_admin_bar ): void {
 	$id = WP_Site_Draft_Preview::get_requested_id();
-	if ( ! $id || get_current_screen()->is_block_editor() || ! in_array( $id, WP_Site_Draft_Preview::get_known_ids(), true ) ) {
+	if ( ! $id || ! in_array( $id, WP_Site_Draft_Preview::get_known_ids(), true ) || ! wp_can_use_site_draft( new WP_Site_Draft( $id ), 'read' ) ) {
 		return;
 	}
-	_wp_print_site_draft_styles();
-	?>
-	<div class="wp-site-draft" role="region" aria-label="<?php esc_attr_e( 'Site draft' ); ?>">
-		<div class="wp-site-draft__row">
-			<span class="wp-site-draft__text"><?php esc_html_e( 'This screen shows and changes the live site' ); ?></span>
-			<a class="wp-site-draft__link" href="<?php echo esc_url( add_query_arg( WP_Site_Draft_Preview::PARAMETER, $id, home_url( '/' ) ) ); ?>"><?php esc_html_e( 'Back to the site draft' ); ?></a>
-		</div>
-	</div>
-	<?php
+	$count  = count( ( new WP_Site_Draft( $id ) )->get_changes() );
+	$screen = is_admin() ? get_current_screen() : null;
+	if ( $screen && str_ends_with( $screen->id, '_page_site-drafts' ) ) {
+		return;
+	}
+	$label  = $screen && ! $screen->is_block_editor()
+		? __( 'This screen is live' )
+		/* translators: %d: Number of changes. */
+		: sprintf( _n( '%d change, not published', '%d changes, not published', $count ), $count );
+	$wp_admin_bar->add_node(
+		array(
+			'id'    => 'site-draft',
+			'icon'  => 'core/drafts',
+			'title' => '<span class="ab-label">' . esc_html( $label ) . '</span>',
+			'href'  => admin_url( "index.php?page=site-drafts&draft=$id" ),
+			/* translators: %s: Name of a site draft. */
+			'meta'  => array( 'menu_title' => sprintf( __( 'Site draft: %s' ), get_post( $id )->post_title ) ),
+		)
+	);
+}
+
+/**
+ * Returns which open site drafts change something, for the lists of the admin. The lists show the live site.
+ *
+ * @since 7.3.0
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @return array<int|string, string> The text, by the post ID, and for templates by an ID such as `theme//header`.
+ */
+function wp_get_site_draft_marks(): array {
+	global $wpdb;
+	static $marks = null;
+	if ( null !== $marks ) {
+		return $marks;
+	}
+	$rows  = $wpdb->get_results(
+		$wpdb->prepare(
+			"SELECT c.menu_order, d.post_title, d.post_author, p.post_name, p.post_type FROM $wpdb->posts d
+			JOIN $wpdb->posts c ON c.post_parent = d.ID AND c.post_type = %s
+			JOIN $wpdb->posts p ON p.ID = c.menu_order
+			WHERE d.post_type = %s AND d.post_status IN ('draft', 'pending', 'future')",
+			WP_Site_Draft::CHANGE_TYPE,
+			WP_Site_Draft::POST_TYPE
+		)
+	);
+	$names = array();
+	foreach ( $rows as $row ) {
+		if ( get_current_user_id() !== (int) $row->post_author && ! current_user_can( 'edit_others_posts' ) ) {
+			continue;
+		}
+		$names[ (int) $row->menu_order ][] = $row->post_title;
+		if ( str_starts_with( $row->post_type, 'wp_template' ) ) {
+			// Its post may not be there yet for the live site.
+			$names[ get_stylesheet() . '//' . $row->post_name ][] = $row->post_title;
+		}
+	}
+	/* translators: %s: Names of site drafts. */
+	$marks = array_map( static fn( array $titles ): string => sprintf( __( 'Changed in %s' ), implode( ', ', $titles ) ), $names );
+	return $marks;
+}
+
+/**
+ * Marks posts in a list that a site draft changes.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string[] $states States of the post.
+ * @param WP_Post  $post   Post.
+ * @return string[] States of the post.
+ */
+function _wp_add_site_draft_state( $states, $post ) {
+	$mark = wp_get_site_draft_marks()[ $post->ID ] ?? null;
+	return $mark ? $states + array( 'site_draft' => esc_html( $mark ) ) : $states;
+}
+
+/**
+ * Tells people that a site draft waits, because something also changed on the live site.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param WP_Site_Draft $draft Site draft.
+ * @param WP_Error      $error Why it was not published.
+ */
+function _wp_notify_about_site_draft( $draft, $error ): void {
+	wp_create_notice(
+		'warning',
+		/* translators: %s: Name of a site draft. */
+		sprintf( __( '“%s” was not published' ), get_post( $draft->id )->post_title ),
+		array(
+			'id'         => "core/site-draft/$draft->id",
+			'details'    => $error->get_error_message(),
+			'capability' => array( 'edit_post', $draft->id ),
+			'actions'    => array(
+				array(
+					'label' => __( 'Review' ),
+					'url'   => admin_url( "index.php?page=site-drafts&draft=$draft->id" ),
+				),
+			),
+		)
+	);
+}
+
+/**
+ * Removes the notice about a site draft, when it is published or deleted.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param WP_Site_Draft|int $draft Site draft, or the ID of any post.
+ */
+function _wp_remove_site_draft_notice( $draft ): void {
+	$id = $draft instanceof WP_Site_Draft ? $draft->id : (int) $draft;
+	if ( WP_Site_Draft::POST_TYPE === get_post_type( $id ) ) {
+		wp_remove_notice( "core/site-draft/$id" );
+	}
 }
 
 /**
@@ -357,7 +501,7 @@ function _wp_print_site_draft_live_bar(): void {
  */
 function _wp_print_site_draft_bar(): void {
 	$draft = WP_Site_Draft_Preview::get_draft();
-	if ( ! $draft ) {
+	if ( ! $draft || class_exists( 'WP_Site_Draft_Review', false ) ) {
 		return;
 	}
 	$items       = wp_describe_site_draft( $draft );

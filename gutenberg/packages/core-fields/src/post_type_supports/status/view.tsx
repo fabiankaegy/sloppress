@@ -1,4 +1,5 @@
 import type { Option } from '@wordpress/dataviews';
+import { __, sprintf } from '@wordpress/i18n';
 import {
 	trash,
 	drafts,
@@ -40,6 +41,14 @@ export default function StatusView( {
 	const status = useStatusElements( field.elements, currentStatus ).find(
 		( { value } ) => value === currentStatus
 	);
+	// The editor puts this there. Everyone else sees the live version.
+	const { _wpSiteDraft: siteDraft } = window as unknown as {
+		_wpSiteDraft?: { open: string; posts: number[] };
+	};
+	const isInSiteDraft =
+		!! status &&
+		!! siteDraft?.open &&
+		siteDraft.posts.includes( Number( ( item as { id?: number } ).id ) );
 	// A registered status is a step before publishing, like a pending review.
 	const icon = ICONS[ currentStatus ] ?? ( status && pending );
 	return (
@@ -49,7 +58,15 @@ export default function StatusView( {
 					<Icon icon={ icon } />
 				</div>
 			) }
-			<span>{ status?.label }</span>
+			<span>
+				{ isInSiteDraft
+					? sprintf(
+							/* translators: %s: Status, such as "Published". */
+							__( '%s, changed in this site draft' ),
+							status?.label
+						)
+					: status?.label }
+			</span>
 		</Stack>
 	);
 }

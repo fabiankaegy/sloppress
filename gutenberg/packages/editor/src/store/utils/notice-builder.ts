@@ -36,6 +36,15 @@ export function getNotificationArgumentsForSaveSuccess(
 		return [];
 	}
 
+	const siteDraft = window._wpSiteDraft;
+	if ( siteDraft?.open ) {
+		siteDraft.posts.push( Number( ( post as { id?: number } ).id ) );
+		return [
+			__( 'Saved to the site draft. The live site is the same.' ),
+			{ id: 'editor-save', type: 'snackbar' },
+		];
+	}
+
 	const publishStatus = [ 'publish', 'private', 'future' ];
 	const isPublished = publishStatus.includes( previousPost.status! );
 	const willPublish = publishStatus.includes( post.status! );

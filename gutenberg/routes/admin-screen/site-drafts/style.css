@@ -1,0 +1,129 @@
+/* The screen that reviews a site draft. */
+
+.admin-app__site-draft-state,
+.admin-app__site-draft-empty {
+	margin: 0;
+	padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-2xl);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+.admin-app__site-draft-state > strong {
+	display: block;
+	color: var(--wpds-color-foreground-content-neutral);
+	font-weight: 500;
+}
+
+.admin-app .admin-app__site-draft-items {
+	margin: 0;
+	padding: 0 var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-md);
+	list-style: none;
+
+	> li {
+		display: flex;
+		align-items: center;
+		margin: 0;
+		padding-inline-end: var(--wpds-dimension-padding-xs);
+		border-radius: var(--wpds-border-radius-md);
+
+		&:hover {
+			background: var(--wpds-color-background-surface-neutral-weak);
+		}
+
+		&.is-selected {
+			background: var(--wpds-color-background-surface-brand);
+		}
+	}
+
+	button:first-child {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		gap: var(--wpds-dimension-gap-xs);
+		align-items: flex-start;
+		min-width: 0;
+		padding: var(--wpds-dimension-padding-md);
+		border: 0;
+		border-radius: inherit;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: start;
+		cursor: var(--wpds-cursor-control);
+
+		&:focus-visible {
+			outline: 2px solid var(--wpds-color-stroke-focus-brand);
+		}
+	}
+
+	strong {
+		font-weight: 500;
+		overflow-wrap: anywhere;
+	}
+
+	span:not([class]) {
+		color: var(--wpds-color-foreground-content-neutral-weak);
+	}
+}
+
+.admin-app__site-draft-conflicts {
+	display: grid;
+	gap: var(--wpds-dimension-gap-xl);
+	padding: var(--wpds-dimension-padding-2xl);
+	container-type: inline-size;
+}
+
+.admin-app__site-draft-conflict {
+	display: grid;
+	gap: var(--wpds-dimension-gap-xl);
+
+	@container (min-width: 640px) {
+		grid-template-columns: 1fr 1fr;
+	}
+}
+
+.admin-app__site-draft-version {
+	display: grid;
+	gap: var(--wpds-dimension-gap-md);
+	align-content: start;
+	justify-items: start;
+
+	h3 {
+		margin: 0;
+		font-size: var(--wpds-typography-font-size-md);
+		font-weight: 500;
+	}
+
+	iframe,
+	p {
+		box-sizing: border-box;
+		width: 100%;
+		margin: 0;
+		border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+		border-radius: var(--wpds-border-radius-md);
+		background: #fff;
+	}
+
+	p {
+		padding: var(--wpds-dimension-padding-lg);
+	}
+}
+
+.admin-app__site-draft-text {
+	box-sizing: border-box;
+	width: 100%;
+	padding: var(--wpds-dimension-padding-lg);
+	border: 1px solid var(--wpds-color-stroke-interactive-neutral);
+	border-radius: var(--wpds-border-radius-sm);
+	background: var(--wpds-color-background-interactive-neutral-weak);
+	font-size: var(--wpds-typography-font-size-lg);
+
+	&:focus {
+		outline: 2px solid var(--wpds-color-stroke-focus-brand);
+	}
+}
+
+/* Both versions are loaded, and keep where someone scrolled to. */
+.admin-app__site-draft-comparison > iframe[hidden] {
+	display: block;
+	visibility: hidden;
+}

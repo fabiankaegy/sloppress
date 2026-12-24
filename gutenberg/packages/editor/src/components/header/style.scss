@@ -315,3 +315,29 @@
 		z-index: 36;
 	}
 }
+
+// The Save button, and the arrow for site drafts, as one split button.
+.editor-header__save {
+	display: flex;
+	gap: 1px;
+
+	&:has(.editor-site-draft__toggle) .editor-post-publish-button__button {
+		border-start-end-radius: 0;
+		border-end-end-radius: 0;
+	}
+
+	.editor-site-draft__toggle.components-button.has-icon {
+		min-width: 24px;
+		padding: 0;
+		border-start-start-radius: 0;
+		border-end-start-radius: 0;
+	}
+}
+
+// One row, with the link at its end.
+.editor-site-draft__notice.editor-site-draft__notice {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: var(--wpds-dimension-gap-xs) var(--wpds-dimension-gap-lg);
+}

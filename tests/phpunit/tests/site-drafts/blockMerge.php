@@ -65,7 +65,38 @@ class Tests_SiteDrafts_BlockMerge extends WP_UnitTestCase {
 	 * @dataProvider data_conflicts
 	 */
 	public function test_finds_conflicts( string $base, string $ours, string $live, array $expected ) {
-		$this->assertSame( array( $expected ), WP_Block_Merge::merge( $base, $ours, $live )['conflicts'] );
+		$conflicts = WP_Block_Merge::merge( $base, $ours, $live )['conflicts'];
+		$this->assertCount( 1, $conflicts );
+		$id = $conflicts[0]['id'];
+		$this->assertSame( array( 'id' => $id ) + $expected, $conflicts[0] );
+
+		foreach ( array( 'ours', 'live' ) as $version ) {
+			$merged = WP_Block_Merge::merge( $base, $ours, $live, array( $id => $version ) );
+			$this->assertSame( array(), $merged['conflicts'] );
+			$this->assertSame( 'ours' === $version ? $ours : $live, $merged['content'] );
+		}
+	}
+
+	public function test_a_choice_is_only_for_one_conflict() {
+		$merge = static fn( string $live, array $choices = array() ): array => WP_Block_Merge::merge( self::text( 'a' ), self::text( 'ours' ), self::text( $live ), $choices )['conflicts'];
+		$id    = $merge( 'live' )[0]['id'];
+		$this->assertCount( 0, $merge( 'live', array( $id => 'ours' ) ) );
+		$this->assertCount( 1, $merge( 'live, changed again', array( $id => 'ours' ) ) );
+	}
+
+	public function test_finds_the_blocks_to_mark() {
+		$changed = WP_Block_Merge::get_changed_blocks(
+			self::group( '', self::text( 'We open at six', 'b' ) ) . "\n\n" . self::text( 'c' ),
+			self::group( '', self::text( 'We open at six', 'B' ) ) . "\n\n" . self::text( 'new', 'c' )
+		);
+		$this->assertSame(
+			array(
+				serialize_block( parse_blocks( self::text( 'B' ) )[0] )   => 'changed',
+				serialize_block( parse_blocks( self::text( 'new' ) )[0] ) => 'added',
+			),
+			$changed,
+			'Only the paragraph in the group, and not the group.'
+		);
 	}
 
 	public static function data_conflicts(): array {

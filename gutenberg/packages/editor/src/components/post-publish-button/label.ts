@@ -58,6 +58,12 @@ export default function PublishButtonLabel() {
 		/* translators: button label text should, if possible, be under 16 characters. */
 		return __( 'Saving…' );
 	}
+	if ( window._wpSiteDraft?.open ) {
+		// It never says "Save" there, because that is what changes the live site.
+		return isSmallerThanMediumViewport
+			? __( 'Save to draft' )
+			: __( 'Save to site draft' );
+	}
 	if ( ! hasPublishAction ) {
 		// TODO: this is because "Submit for review" string is too long in some languages.
 		// @see https://github.com/WordPress/gutenberg/issues/10475

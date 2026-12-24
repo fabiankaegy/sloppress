@@ -40,6 +40,8 @@ export interface Pattern {
 	isSynced: boolean;
 	/** Whether the site changed a pattern from code. */
 	isCustomized: boolean;
+	/** Which site draft changes it, as text. The list shows the live version. */
+	siteDraft: string | null;
 	/** Whether the file has a new version of a pattern that the site changed. */
 	hasUpdate: boolean;
 	isPage: boolean;

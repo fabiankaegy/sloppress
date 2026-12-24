@@ -17,6 +17,7 @@ import MoreMenuPreferenceItem from './more-menu-preference-item';
 import MoreMenuSubmenu, { toMenuItems } from './more-menu-submenu';
 import PluginHeaderToggle from '../plugin-header-toggle';
 import PluginPublishAction from '../plugin-publish-action';
+import { SaveToSiteDraftMenu } from '../site-draft';
 import NotesMoreMenuGroup from './notes-more-menu-group';
 import ToolsMoreMenuGroup from './tools-more-menu-group';
 import ViewMoreMenuGroup from './view-more-menu-group';
@@ -78,6 +79,7 @@ export default function MoreMenu( {
 				positioner={ positioner }
 			>
 				<PluginPublishAction.MenuSlot />
+				<SaveToSiteDraftMenu />
 				<Menu.Group>
 					<Menu.GroupLabel>{ _x( 'View', 'noun' ) }</Menu.GroupLabel>
 					<MoreMenuSubmenu label={ __( 'Appearance' ) }>

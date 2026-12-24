@@ -917,6 +917,25 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Tests:** `tests/phpunit/tests/site-drafts/`, and `tests/e2e/specs/site-drafts.test.js` with the example plugin `tests/e2e/assets/site-draft-index.php`.
 
+### Review site drafts, and save to them from the editor
+
+**Intent:** Someone edits a published page and does not want it live yet. They always know which of the two they are in, the live site or a site draft. Before they publish, they see the real pages with the changes, and decide what to do when the live site changed too.
+
+- **How it starts:** The arrow at the Save button saves everything that changed in the editor to a site draft, and opens it. It is off when Save is off. On phones it is in the options menu. Settings, such as the title of the site, are always live, so nothing is saved when one of them changed.
+- **In a site draft,** the button never says "Save", because that is what changes the live site. The status says that the page is changed in this site draft, and a line above the content has the name and a link to the review.
+- **The screen** is at `index.php?page=site-drafts`, below the dashboard, because a site draft can have pages, templates, and menus at once. The menu only has it when there is one.
+- **The review** shows the page of the site in a frame, as visitors would see it, and not the comparison of revisions of the editor. That one has a single post, without header and footer. `WP_Site_Draft_Review` marks the blocks that are different, with a thin line that can be turned off, and in the colors of the revisions. Both versions of the page are loaded, so that switching keeps the place.
+- **When the live site changed too,** both versions of the block are next to each other, with the blocks around them. People choose one, or write another one. A choice belongs to exactly these two versions, so it does not count anymore when one of them changes again. "Publish" is never off: it opens the first thing to decide.
+- **After publishing,** the site draft stays in the list and can be undone later. The site draft that undoes it has it as its parent, and is not in the list.
+- **A site draft that waits,** because something did not fit at its time, is a notification.
+- **Lists** of posts, templates, and patterns show the live site, and mark what a site draft changes with `wp_get_site_draft_marks()`. The toolbar says on such screens that they are live.
+
+**When syncing:** The editor has one line each in `header/index.tsx`, `more-menu/index.tsx`, and `editor-interface/index.tsx`, and small changes in `post-publish-button/label.ts`, `notice-builder.ts`, `post-urls.ts`, and the status field in `core-fields`. `window._wpSiteDraft`, which PHP prints, tells them about the site draft.
+
+**Files:** `src/wp-includes/class-wp-site-draft-review.php`, `src/wp-admin/includes/admin-app-site-drafts.php`, and in `gutenberg/`: `routes/admin-screen/site-drafts/`, and `packages/editor/src/components/site-draft/`.
+
+**Tests:** `tests/phpunit/tests/site-drafts/`, and `tests/e2e/specs/site-drafts.test.js`.
+
 ### DataViews and DataForm only render what changed
 
 **Intent:** Selecting, hovering, searching and typing in a large list or form stay fast. Each change is also an open Gutenberg pull request, and is its own commit here. When upstream merges one, take upstream's version.

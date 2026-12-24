@@ -136,7 +136,13 @@ final class WP_Site_Draft_Preview {
 
 		self::$draft = new WP_Site_Draft( self::$requested );
 		WP_Site_Draft_Sandbox::start( $is_write ? self::$requested : 0 );
-		self::show();
+		if ( isset( $_GET['site-draft-review'] ) && ! $is_write ) {
+			require_once ABSPATH . WPINC . '/class-wp-site-draft-review.php';
+			WP_Site_Draft_Review::start( self::$draft, (string) $_GET['site-draft-review'] );
+		}
+		if ( ! str_starts_with( (string) ( $_GET['site-draft-review'] ?? '' ), 'before:' ) ) {
+			self::show();
+		}
 
 		// Pages with changes must not be stored for visitors, neither here nor in a page cache.
 		add_filter( 'enable_loading_object_cache_dropin', '__return_false' );

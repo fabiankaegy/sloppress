@@ -61,13 +61,15 @@ final class WP_Site_Draft {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param string $title Name for people.
+	 * @param string $title  Name for people.
+	 * @param int    $undoes Optional. ID of the site draft that this one undoes. Default 0.
 	 * @return self|WP_Error Site draft.
 	 */
-	public static function create( string $title ) {
+	public static function create( string $title, int $undoes = 0 ) {
 		$id = wp_insert_post(
 			wp_slash(
 				array(
+					'post_parent'   => $undoes,
 					'post_type'     => self::POST_TYPE,
 					'post_title'    => $title,
 					'post_password' => wp_generate_password( 32, false ),
@@ -334,11 +336,12 @@ final class WP_Site_Draft {
 	 *
 	 * @param int   $post_id Post ID.
 	 * @param array $change  Change of this post.
-	 * @return array[] The conflicts, each with the `post`, the `name` of what both changed, and the values `base`, `ours`,
+	 * @return array[] The conflicts, each with an `id`, the `post`, the `name` of what both changed, and the values `base`, `ours`,
 	 *                 and `live`.
 	 */
 	private function update_from_live( int $post_id, array $change ): array {
 		$live      = self::read_live( $post_id, $change );
+		$choices   = $this->get_choices( $post_id );
 		$conflicts = array();
 		$before    = $change;
 		if ( 'site-draft' === ( $live['fields']['post_status'] ?? '' ) ) {
@@ -351,6 +354,7 @@ final class WP_Site_Draft {
 					'base' => '',
 					'ours' => get_post_field( 'post_content', $post_id, 'raw' ),
 					'live' => $template->post_content,
+					'id'   => '',
 				);
 			}
 		}
@@ -364,15 +368,28 @@ final class WP_Site_Draft {
 					unset( $change[ $group ][ $name ] );
 					continue;
 				}
+				$id = WP_Block_Merge::get_conflict_id( array_map( 'serialize', array( $value['from'], $value['to'], $now ) ) );
+				if ( isset( $choices[ $id ] ) && 'post_content' !== $name ) {
+					if ( 'live' === $choices[ $id ] ) {
+						unset( $change[ $group ][ $name ] );
+						continue;
+					}
+					$change[ $group ][ $name ]['from'] = $now;
+					if ( str_starts_with( $choices[ $id ], 'new:' ) && 'fields' === $group ) {
+						$change[ $group ][ $name ]['to'] = substr( $choices[ $id ], 4 );
+					}
+					continue;
+				}
 				$found = array(
 					array(
+						'id'   => $id,
 						'base' => $value['from'],
 						'ours' => $value['to'],
 						'live' => $now,
 					),
 				);
 				if ( 'post_content' === $name ) {
-					$merged = WP_Block_Merge::merge( $value['from'], $value['to'], $now );
+					$merged = WP_Block_Merge::merge( $value['from'], $value['to'], $now, $choices );
 					$found  = $merged['conflicts'];
 					if ( ! $found ) {
 						$change[ $group ][ $name ] = array(
@@ -393,6 +410,65 @@ final class WP_Site_Draft {
 			$this->save_change( $post_id, array_filter( $change ) );
 		}
 		return $conflicts;
+	}
+
+	/**
+	 * Returns what someone chose for the conflicts of a post.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return array<string, string> `ours` or `live`, by the ID of the conflict.
+	 */
+	private function get_choices( int $post_id ): array {
+		global $wpdb;
+		$json = $wpdb->get_var( $wpdb->prepare( "SELECT post_excerpt FROM $wpdb->posts WHERE post_parent = %d AND post_name = %s AND post_type = %s", $this->id, "change-$post_id", self::CHANGE_TYPE ) );
+		return $json ? json_decode( $json, true ) : array();
+	}
+
+	/**
+	 * Chooses one of the two versions of a conflict.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param int    $post_id     Post ID.
+	 * @param string $conflict_id ID of the conflict.
+	 * @param string $version     `ours` for the site draft, `live`, or `new:` and another version.
+	 */
+	public function resolve( int $post_id, string $conflict_id, string $version ): void {
+		global $wpdb;
+		$choices = array( $conflict_id => $version ) + $this->get_choices( $post_id );
+		$wpdb->update(
+			$wpdb->posts,
+			array( 'post_excerpt' => wp_json_encode( $choices ) ),
+			array(
+				'post_parent' => $this->id,
+				'post_name'   => "change-$post_id",
+				'post_type'   => self::CHANGE_TYPE,
+			)
+		);
+		$change = $this->get_changes()[ $post_id ] ?? null;
+		if ( $change ) {
+			$this->update_from_live( $post_id, $change );
+		}
+	}
+
+	/**
+	 * Takes a post out of the site draft. The live one stays as it is.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $post_id Post ID.
+	 */
+	public function remove( int $post_id ): void {
+		$this->save_change( $post_id, array() );
+		if ( 'site-draft' === get_post_status( $post_id ) ) {
+			wp_delete_post( $post_id, true );
+		}
 	}
 
 	/**
@@ -597,8 +673,11 @@ final class WP_Site_Draft {
 	 * @return self|WP_Error The new site draft, or the error of `publish()`.
 	 */
 	public function undo() {
+		if ( $this->is_undone() ) {
+			return new WP_Error( 'site_draft_undone', __( 'This site draft is already undone.' ), array( 'status' => 409 ) );
+		}
 		/* translators: %s: Name of a site draft. */
-		$draft = self::create( sprintf( __( 'Undo: %s' ), get_post( $this->id )->post_title ) );
+		$draft = self::create( sprintf( __( 'Undo: %s' ), get_post( $this->id )->post_title ), $this->id );
 		if ( is_wp_error( $draft ) ) {
 			return $draft;
 		}
@@ -615,6 +694,25 @@ final class WP_Site_Draft {
 			return $result;
 		}
 		return $draft;
+	}
+
+	/**
+	 * Returns whether the site draft was published and undone.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return bool Whether it was.
+	 */
+	public function is_undone(): bool {
+		return (bool) get_posts(
+			array(
+				'post_type'   => self::POST_TYPE,
+				'post_parent' => $this->id,
+				'post_status' => 'publish',
+				'numberposts' => 1,
+				'fields'      => 'ids',
+			)
+		);
 	}
 
 	/**

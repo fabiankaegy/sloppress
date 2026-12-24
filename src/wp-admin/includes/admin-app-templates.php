@@ -196,6 +196,7 @@ function wp_admin_app_get_template_items( $templates, $type, $with_records ) {
 			'group'        => 'wp_template' === $type ? wp_get_block_template_group( $template )['name'] : '',
 			'isHomepage'   => 'wp_template' === $type && wp_is_homepage_block_template( $template, $templates ),
 			'isCustomized' => 'custom' === $template->source && ( $template->has_theme_file || ! empty( $template->plugin ) ),
+			'siteDraft'    => wp_get_site_draft_marks()[ $template->id ] ?? null,
 			'preview'      => wp_get_block_template_preview_url( $template ),
 			'revisions'    => $revisions,
 			'actions'      => wp_admin_app_get_available_template_actions( $template, (bool) $revisions ),

@@ -101,6 +101,11 @@ function getFields(
 									{ getState( item ) }
 								</span>
 							) }
+							{ item.siteDraft && (
+								<span className="admin-post-list__state">
+									{ item.siteDraft }
+								</span>
+							) }
 						</span>
 					),
 				};

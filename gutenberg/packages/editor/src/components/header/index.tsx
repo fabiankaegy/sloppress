@@ -18,6 +18,7 @@ import PluginPublishAction, {
 import PostPreviewButton from '../post-preview-button';
 import PostPublishButtonOrToggle from '../post-publish-button/post-publish-button-or-toggle';
 import PostSavedState from '../post-saved-state';
+import { SaveToSiteDraft } from '../site-draft';
 import PostViewLink from '../post-view-link';
 import PreviewDropdown from '../preview-dropdown';
 import ZoomOutToggle from '../zoom-out-toggle';
@@ -163,12 +164,15 @@ function Header( {
 
 					{ ! customSaveButton && <PluginPublishAction.Slot /> }
 					{ ! customSaveButton && ! isPublishButtonReplaced && (
-						<PostPublishButtonOrToggle
-							forceIsDirty={ forceIsDirty }
-							setEntitiesSavedStatesCallback={
-								setEntitiesSavedStatesCallback
-							}
-						/>
+						<div className="editor-header__save">
+							<PostPublishButtonOrToggle
+								forceIsDirty={ forceIsDirty }
+								setEntitiesSavedStatesCallback={
+									setEntitiesSavedStatesCallback
+								}
+							/>
+							<SaveToSiteDraft />
+						</div>
 					) }
 					{ customSaveButton }
 					<MoreMenu />

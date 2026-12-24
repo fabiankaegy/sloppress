@@ -28,6 +28,7 @@ import {
 	RevisionsCodeDiff,
 } from '../post-revisions-preview';
 import ContentLockNotice from '../content-lock-notice';
+import { SiteDraftNotice } from '../site-draft/notice';
 import ContentCheckMarks from '../content-checks/marks';
 import PluginCanvasMark from '../plugin-canvas-mark';
 import { CollaboratorsOverlay } from '../collaborators-overlay';
@@ -66,6 +67,7 @@ function Notices() {
 				dismissibleNoticesClassName="editor-notices__dismissible"
 			>
 				<ContentLockNotice />
+				<SiteDraftNotice />
 				{ ! isValidTemplate && <TemplateValidationNotice /> }
 			</InlineNotices>
 		</ThemeProvider>

@@ -33,6 +33,8 @@ class Tests_SiteDrafts_SiteDraft extends WP_UnitTestCase {
 
 	public function set_up() {
 		parent::set_up();
+		// Each test starts with the first post types only.
+		_wp_register_site_draft_post_types();
 		wp_set_current_user( 1 );
 		// Each test already runs in a transaction.
 		add_filter( 'query', array( self::class, 'use_savepoint' ) );
@@ -204,6 +206,37 @@ class Tests_SiteDrafts_SiteDraft extends WP_UnitTestCase {
 		$this->assertSame( 'draft', get_post_status( $draft->id ) );
 	}
 
+	/**
+	 * @dataProvider data_versions
+	 */
+	public function test_someone_can_choose_a_version( string $version, string $expected ) {
+		$draft = $this->create(
+			array(
+				self::$page => array(
+					'fields' => array(
+						'post_title'   => 'Ours',
+						'post_excerpt' => 'Also in the site draft',
+					),
+				),
+			)
+		);
+		wp_update_post(
+			array(
+				'ID'         => self::$page,
+				'post_title' => 'Live',
+			)
+		);
+		$draft->resolve( self::$page, $draft->get_conflicts()[0]['id'], $version );
+		$this->assertSame( array(), $draft->get_conflicts() );
+		$this->assertTrue( $draft->publish() );
+		$this->assertSame( $expected, get_post( self::$page )->post_title );
+		$this->assertSame( 'Also in the site draft', get_post( self::$page )->post_excerpt );
+	}
+
+	public static function data_versions(): array {
+		return array( array( 'ours', 'Ours' ), array( 'live', 'Live' ) );
+	}
+
 	public function test_a_failure_in_the_middle_publishes_nothing() {
 		$draft = $this->create(
 			array(
@@ -243,6 +276,7 @@ class Tests_SiteDrafts_SiteDraft extends WP_UnitTestCase {
 		$this->assertSame( 'Live', get_post( self::$page )->post_title );
 		$this->assertSame( 'draft', get_post_status( $draft->id ) );
 		$this->assertNotEmpty( get_post_meta( $draft->id, '_wp_site_draft_problem', true ) );
+		$this->assertContains( "core/site-draft/$draft->id", array_column( wp_get_notices(), 'id' ), 'People hear of it.' );
 	}
 
 	public function test_a_template_that_someone_else_created_is_a_conflict() {

@@ -1049,6 +1049,7 @@ html:lang(he-il) .rtl #wpadminbar * {
 	#wpadminbar li#wp-admin-bar-customize,
 	#wpadminbar li#wp-admin-bar-new-content,
 	#wpadminbar li#wp-admin-bar-edit,
+	#wpadminbar li#wp-admin-bar-site-draft,
 	#wpadminbar li#wp-admin-bar-comments,
 	#wpadminbar li#wp-admin-bar-my-account,
 	#wpadminbar li#wp-admin-bar-command-palette {
@@ -1082,6 +1083,7 @@ html:lang(he-il) .rtl #wpadminbar * {
 	#wpadminbar #wp-admin-bar-comments,
 	#wpadminbar #wp-admin-bar-new-content,
 	#wpadminbar #wp-admin-bar-edit,
+	#wpadminbar #wp-admin-bar-site-draft,
 	#wpadminbar #wp-admin-bar-my-account,
 	#wpadminbar #wp-admin-bar-command-palette {
 		position: static;

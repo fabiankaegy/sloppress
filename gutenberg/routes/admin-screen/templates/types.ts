@@ -26,6 +26,8 @@ export interface Template {
 	isHomepage: boolean;
 	/** Whether it is different from the file of the theme or the plugin. */
 	isCustomized: boolean;
+	/** Which site draft changes it, as text. The list shows the live version. */
+	siteDraft: string | null;
 	/** The URL of the page that shows it. */
 	preview: string;
 	revisions: { count: number; id: number } | null;

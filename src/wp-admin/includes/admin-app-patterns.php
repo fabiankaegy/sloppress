@@ -296,6 +296,7 @@ function wp_admin_app_get_user_pattern_item( $post, $with_record = false ) {
 			'content'     => $post->post_content,
 			'isSynced'    => 'unsynced' !== get_post_meta( $post->ID, 'wp_pattern_sync_status', true ),
 			'author'      => get_the_author_meta( 'display_name', $post->post_author ),
+			'siteDraft'   => wp_get_site_draft_marks()[ $post->ID ] ?? null,
 			'isOwn'       => get_current_user_id() === (int) $post->post_author,
 			'version'     => $post->post_modified_gmt,
 			'editUrl'     => $can_edit ? "post.php?post=$post->ID&action=edit" : null,
@@ -339,6 +340,7 @@ function wp_admin_app_get_registered_pattern_item( $pattern, $copy ) {
 			'source'       => $pattern['source'] ?? '',
 			'isSynced'     => $is_synced,
 			'isCustomized' => (bool) $copy,
+			'siteDraft'    => $copy ? wp_get_site_draft_marks()[ $copy->ID ] ?? null : null,
 			'hasUpdate'    => $copy && wp_get_synced_pattern_update( $copy ),
 			'version'      => $copy ? $copy->post_modified_gmt : '',
 			'editUrl'      => $can_edit ? add_query_arg(
@@ -384,6 +386,7 @@ function wp_admin_app_describe_pattern( $pattern ) {
 		'author'       => null,
 		'isOwn'        => false,
 		'isCustomized' => false,
+		'siteDraft'    => null,
 		'hasUpdate'    => false,
 		'revisions'    => null,
 		'record'       => null,

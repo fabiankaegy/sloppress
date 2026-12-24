@@ -33,7 +33,11 @@ export function getPostEditURL(
 	revisionId?: number | null,
 	postType?: string
 ): string {
+	const siteDraft = new URLSearchParams( window.location.search ).get(
+		'site-draft'
+	);
 	return addQueryArgs( 'post.php', {
+		...( siteDraft && { 'site-draft': siteDraft } ),
 		...( isTemplatePostType( postType ) || isFileId( postId )
 			? { post_type: postType, template: postId }
 			: { post: postId } ),

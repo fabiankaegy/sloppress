@@ -18,6 +18,14 @@
  */
 final class WP_Block_Merge {
 	/**
+	 * What someone chose for conflicts.
+	 *
+	 * @since 7.3.0
+	 * @var array<string, string>
+	 */
+	private static array $choices = array();
+
+	/**
 	 * Merges two versions that come from the same content.
 	 *
 	 * @since 7.3.0
@@ -25,15 +33,19 @@ final class WP_Block_Merge {
 	 * @param string $base Content that both versions come from.
 	 * @param string $ours One version. It wins where there is a conflict.
 	 * @param string $live The other version.
+	 * @param array<string, string> $choices Optional. What someone chose for conflicts, by their `id`: `ours`,
+	 *                                       `live`, or `new:` and block markup.
 	 * @return array {
 	 *     @type string  $content   Block markup with both changes.
-	 *     @type array[] $conflicts What both changed, each with the block markup of `base`, `ours`, and `live`.
+	 *     @type array[] $conflicts What both changed, each with an `id`, and the block markup of `base`, `ours`,
+	 *                              and `live`.
 	 * }
 	 */
-	public static function merge( string $base, string $ours, string $live ): array {
+	public static function merge( string $base, string $ours, string $live, array $choices = array() ): array {
 		WP_Block_Markup::load();
-		$conflicts = array();
-		$content   = self::merge_block(
+		self::$choices = $choices;
+		$conflicts     = array();
+		$content       = self::merge_block(
 			WP_Block_Markup_Tree::parse( $base ),
 			WP_Block_Markup_Tree::parse( $ours ),
 			WP_Block_Markup_Tree::parse( $live ),
@@ -68,11 +80,159 @@ final class WP_Block_Merge {
 		$frames = array_map( array( self::class, 'get_frame' ), array( $base, $ours, $live ) );
 		$frame  = $frames[1] === $frames[0] ? $frames[2] : $frames[1];
 		if ( in_array( null, $frames, true ) || ( $frames[1] !== $frames[0] && $frames[2] !== $frames[0] && $frames[1] !== $frames[2] ) ) {
-			$conflicts[] = array_combine( array( 'base', 'ours', 'live' ), $sources );
-			return $sources[1];
+			return self::choose( $sources, $conflicts );
 		}
 		$blocks = self::merge_list( $base['innerBlocks'], $ours['innerBlocks'], $live['innerBlocks'], $conflicts );
 		return $frame[0] . implode( "\n\n", $blocks ) . $frame[1];
+	}
+
+	/**
+	 * Returns an ID for a conflict. It is another one when one of the versions changes again.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string[] $versions The base, our version, and the live one.
+	 * @return string ID.
+	 */
+	public static function get_conflict_id( array $versions ): string {
+		return md5( implode( "\0", $versions ) );
+	}
+
+	/**
+	 * Returns the version that someone chose, or adds a conflict.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string[] $versions  The base, our version, and the live one.
+	 * @param array[]  $conflicts Conflicts, which this adds to.
+	 * @return string One of the versions.
+	 */
+	private static function choose( array $versions, array &$conflicts ): string {
+		$id = self::get_conflict_id( $versions );
+		if ( isset( self::$choices[ $id ] ) ) {
+			$choice = self::$choices[ $id ];
+			return str_starts_with( $choice, 'new:' ) ? substr( $choice, 4 ) : $versions[ 'live' === $choice ? 2 : 1 ];
+		}
+		$conflicts[] = array( 'id' => $id ) + array_combine( array( 'base', 'ours', 'live' ), $versions );
+		return $versions[1];
+	}
+
+	/**
+	 * Returns the blocks around a part of the content.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $content Block markup.
+	 * @param string $part    Block markup of one or more blocks in it.
+	 * @return string[]|null Block markup of the block before and the one after it, or null if the part is not there.
+	 */
+	public static function get_neighbors( string $content, string $part ): ?array {
+		WP_Block_Markup::load();
+		$find = static function ( array $blocks ) use ( &$find, $part ): ?array {
+			$sources = array_map( array( WP_Block_Markup_Tree::class, 'serialize' ), $blocks );
+			for ( $start = 0, $count = count( $sources ); $start < $count; $start++ ) {
+				$joined = '';
+				for ( $end = $start; $end < $count && strlen( $joined ) < strlen( $part ); $end++ ) {
+					$joined .= ( '' === $joined ? '' : "\n\n" ) . $sources[ $end ];
+				}
+				if ( $joined === $part ) {
+					return array( $sources[ $start - 1 ] ?? '', $sources[ $end ] ?? '' );
+				}
+				$inside = $find( $blocks[ $start ]['innerBlocks'] );
+				if ( $inside ) {
+					return $inside;
+				}
+			}
+			return null;
+		};
+		return '' === $part ? null : $find( WP_Block_Markup_Tree::parse( $content )['innerBlocks'] );
+	}
+
+	/**
+	 * Finds the blocks that are different in the second version, to mark them.
+	 *
+	 * When only something inside of a block changed, it is that inner block.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $from Block markup.
+	 * @param string $to   Block markup.
+	 * @return array<string, string> Whether each block is `added` or `changed`, by its markup from `serialize_block()`.
+	 */
+	public static function get_changed_blocks( string $from, string $to ): array {
+		WP_Block_Markup::load();
+		$changed = array();
+		self::compare_lists( WP_Block_Markup_Tree::parse( $from )['innerBlocks'], WP_Block_Markup_Tree::parse( $to )['innerBlocks'], $changed );
+		return $changed;
+	}
+
+	/**
+	 * Compares two lists of blocks.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array[]               $from    Blocks.
+	 * @param array[]               $to      Blocks.
+	 * @param array<string, string> $changed The result, which this adds to.
+	 */
+	private static function compare_lists( array $from, array $to, array &$changed ): void {
+		$serialize = array( WP_Block_Markup_Tree::class, 'serialize' );
+		$same      = self::find_same( array_map( $serialize, $from ), array_map( $serialize, $to ) );
+		$at        = array( 0, 0 );
+		for ( $index = 0, $count = count( $from ); $index <= $count; $index++ ) {
+			if ( $index < $count && ! isset( $same[ $index ] ) ) {
+				continue;
+			}
+			$end = $index < $count ? array( $index, $same[ $index ] ) : array( $count, count( $to ) );
+			$old = array_slice( $from, $at[0], $end[0] - $at[0] );
+			$new = array_slice( $to, $at[1], $end[1] - $at[1] );
+
+			$is_aligned = count( $old ) === count( $new );
+			foreach ( $new as $offset => $block ) {
+				$before = null;
+				foreach ( $old as $key => $candidate ) {
+					if ( self::is_same_block( $candidate, $block, $is_aligned && $key === $offset ) ) {
+						$before = $candidate;
+						// Blocks keep their order.
+						$old = array_slice( $old, array_search( $key, array_keys( $old ), true ) + 1, null, true );
+						break;
+					}
+				}
+				$frame = self::get_frame( $block );
+				if ( $before && $frame && self::get_frame( $before ) === $frame ) {
+					self::compare_lists( $before['innerBlocks'], $block['innerBlocks'], $changed );
+				} else {
+					$changed[ serialize_block( $block['parsed'] ) ] = $before ? 'changed' : 'added';
+				}
+			}
+			$at = array( $end[0] + 1, $end[1] + 1 );
+		}
+	}
+
+	/**
+	 * Returns whether a block is probably another version of the first one, and not a new one.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $before       Block.
+	 * @param array $after        Block.
+	 * @param bool  $is_same_spot Whether it is at the same place, and nothing was added or removed around it.
+	 * @return bool Whether it is.
+	 */
+	private static function is_same_block( array $before, array $after, bool $is_same_spot ): bool {
+		if ( $before['name'] !== $after['name'] ) {
+			return false;
+		}
+		if ( $is_same_spot ) {
+			return true;
+		}
+		// Only the start, because this gets slow with long texts.
+		similar_text(
+			substr( wp_strip_all_tags( WP_Block_Markup_Tree::serialize( $before ) ), 0, 1000 ),
+			substr( wp_strip_all_tags( WP_Block_Markup_Tree::serialize( $after ) ), 0, 1000 ),
+			$percent
+		);
+		return $percent > 50;
 	}
 
 	/**
@@ -139,8 +299,10 @@ final class WP_Block_Merge {
 					$merged[] = self::merge_block( $base[ $at[0] + $offset ], $ours[ $at[1] + $offset ], $live[ $at[2] + $offset ], $conflicts );
 				}
 			} else {
-				$conflicts[] = array_combine( array( 'base', 'ours', 'live' ), array_map( static fn( array $part ): string => implode( "\n\n", $part ), $parts ) );
-				array_push( $merged, ...$parts[1] );
+				$chosen = self::choose( array_map( static fn( array $part ): string => implode( "\n\n", $part ), $parts ), $conflicts );
+				if ( '' !== $chosen ) {
+					$merged[] = $chosen;
+				}
 			}
 			if ( $index < $count ) {
 				$merged[] = $sources[0][ $index ];
