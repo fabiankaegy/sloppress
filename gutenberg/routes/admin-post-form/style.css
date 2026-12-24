@@ -72,6 +72,10 @@
 		margin-bottom: 0;
 	}
 
+	.admin-app__server-html > :is(.notice, .updated, .error) {
+		margin: 0;
+	}
+
 	.postbox {
 		min-width: 0;
 		margin: 0;

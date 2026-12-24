@@ -1,7 +1,8 @@
 import { ComboboxControl } from '@wordpress/components';
-import { useDebouncedInput } from '@wordpress/compose';
+import { useDebouncedInput, useEvent } from '@wordpress/compose';
 import { store as coreStore } from '@wordpress/core-data';
-import { resolveSelect, useSelect } from '@wordpress/data';
+import { resolveSelect, useDispatch, useSelect } from '@wordpress/data';
+import { useState } from '@wordpress/element';
 import { decodeEntities } from '@wordpress/html-entities';
 import { __, sprintf } from '@wordpress/i18n';
 import { SearchableChipSelectControl } from '@wordpress/ui';
@@ -9,7 +10,7 @@ import type { ConfigOf, Control } from './types';
 import { Validated } from './validated';
 
 type Config = ConfigOf< 'relation' >;
-type Option = { value: string; label: string };
+type Option = { value: string; label: string; creatable?: boolean };
 type EntityRecord = {
 	id: number;
 	name?: string;
@@ -41,8 +42,13 @@ const getSelectedArgs = ( { kind, name }: Config, include: number[] ) =>
  *
  * @param config The configuration of the control.
  * @param value  The value of the field.
+ * @param names  The names that are known without a request, by ID.
  */
-function useSelectedOptions( config: Config, value: unknown ) {
+function useSelectedOptions(
+	config: Config,
+	value: unknown,
+	names: Record< string, string > = {}
+) {
 	const { records, isResolving } = useSelect(
 		( select ) => {
 			const include = getIds( value );
@@ -68,6 +74,9 @@ function useSelectedOptions( config: Config, value: unknown ) {
 		if ( record ) {
 			return toOption( record );
 		}
+		if ( isResolving && names[ id ] ) {
+			return { value: String( id ), label: names[ id ] };
+		}
 		return {
 			value: String( id ),
 			label: isResolving
@@ -76,6 +85,47 @@ function useSelectedOptions( config: Config, value: unknown ) {
 					sprintf( __( 'Unavailable (%d)' ), id ),
 		};
 	} );
+}
+
+/** The value of the entry that creates a term, because the IDs of terms are numbers. */
+const NEW = 'new';
+
+/**
+ * Creates terms from the names that people write.
+ *
+ * @param config The configuration of the control.
+ * @param onAdd  Gets the term.
+ */
+function useNewTerm( config: Config, onAdd: ( term: Option ) => void ) {
+	const { saveEntityRecord } = useDispatch( coreStore );
+	const [ newName, setNewName ] = useState( '' );
+	const [ problem, setProblem ] = useState( '' );
+	const add = useEvent( onAdd );
+	const create = async ( termName: string ) => {
+		setProblem( '' );
+		setNewName( termName );
+		try {
+			const term = ( await saveEntityRecord(
+				config.kind,
+				config.name,
+				{ name: termName },
+				{ throwOnError: true }
+			) ) as EntityRecord;
+			add( toOption( term ) );
+		} catch ( error: any ) {
+			// The list has only the first results, so the term can exist.
+			if ( error.code === 'term_exists' && error.data?.term_id ) {
+				add( {
+					value: String( error.data.term_id ),
+					label: termName,
+				} );
+			} else {
+				setProblem( error.message );
+			}
+		}
+		setNewName( '' );
+	};
+	return { newName, problem, setProblem, create };
 }
 
 /**
@@ -99,10 +149,12 @@ export const relation: Control< Config > = {
 		markWhenOptional,
 		validity,
 	} ) {
-		const { kind, name, multiple } = config;
+		const { kind, name, multiple, canCreate } = config;
 		const value = field.getValue( { item: data } );
-		const selected = useSelectedOptions( config, value );
-		const [ , setSearch, search ] = useDebouncedInput( '' );
+		// Without these, all of them would be loading after each change.
+		const [ names, setNames ] = useState< Record< string, string > >( {} );
+		const selected = useSelectedOptions( config, value, names );
+		const [ input, setSearch, search ] = useDebouncedInput( '' );
 		const { found, isLoading } = useSelect(
 			( select ) => {
 				const args = [
@@ -129,18 +181,61 @@ export const relation: Control< Config > = {
 		const options = ( found ?? [] )
 			// A post cannot be related to itself.
 			.filter( ( { id } ) => name !== data.type || id !== data.id )
-			.map( toOption );
+			.map( toOption )
+			// Until the server searches, Enter must not choose what does not match.
+			.filter(
+				( { label } ) =>
+					input === search ||
+					label.toLowerCase().includes( input.toLowerCase() )
+			);
 		const help =
 			typeof field.description === 'string'
 				? field.description
 				: undefined;
 		const setValue = ( newValue: unknown ) =>
 			onChange( field.setValue( { item: data, value: newValue } ) );
+		const setOptions = ( items: Option[] ) => {
+			setNames(
+				Object.fromEntries(
+					items.map( ( item ) => [ item.value, item.label ] )
+				)
+			);
+			setValue( [
+				...new Set( items.map( ( item ) => Number( item.value ) ) ),
+			] );
+		};
+		const { newName, problem, setProblem, create } = useNewTerm(
+			config,
+			( term ) => setOptions( [ ...selected, term ] )
+		);
+		const searchedName = search.trim();
+		const isKnown = [ ...options, ...selected ].some(
+			( { label } ) => label.toLowerCase() === searchedName.toLowerCase()
+		);
+		if (
+			canCreate &&
+			searchedName &&
+			input === search &&
+			! isLoading &&
+			! isKnown &&
+			! newName
+		) {
+			options.push( {
+				value: NEW,
+				/* translators: %s: The name of a new category or tag. */
+				label: sprintf( __( 'Create “%s”' ), searchedName ),
+				creatable: true,
+			} );
+		}
 
 		return (
 			<Validated
 				field={ field }
-				validity={ validity }
+				validity={
+					problem
+						? { custom: { type: 'invalid', message: problem } }
+						: validity
+				}
 				markWhenOptional={ markWhenOptional }
 				hasValue={ selected.length > 0 }
 			>
@@ -155,25 +250,43 @@ export const relation: Control< Config > = {
 								field,
 							} ) }
 							items={ options }
-							value={ selected }
+							value={
+								newName
+									? [
+											...selected,
+											{ value: NEW, label: newName },
+										]
+									: selected
+							}
+							// A name and Enter are enough then.
+							autoHighlight={ canCreate }
 							isItemEqualToValue={ ( a, b ) =>
 								a.value === b.value
 							}
 							// The server does the search.
 							filter={ null }
-							onInputValueChange={ ( input ) =>
-								setSearch( input )
-							}
+							onInputValueChange={ ( newInput ) => {
+								setSearch( newInput );
+								setProblem( '' );
+							} }
 							emptyContent={
-								isLoading ? __( 'Loading…' ) : undefined
+								isLoading || input !== search
+									? __( 'Loading…' )
+									: undefined
 							}
-							onValueChange={ ( items ) =>
-								setValue(
-									items.map( ( item ) =>
-										Number( item.value )
+							onValueChange={ ( items ) => {
+								if (
+									items.some( ( item ) => item.creatable )
+								) {
+									create( searchedName );
+									return;
+								}
+								setOptions(
+									items.filter(
+										( item ) => item.value !== NEW
 									)
-								)
-							}
+								);
+							} }
 						/>
 					) : (
 						<ComboboxControl
