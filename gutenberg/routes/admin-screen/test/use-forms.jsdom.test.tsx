@@ -1,0 +1,102 @@
+import { act, render } from '@testing-library/react';
+import { useRef } from '@wordpress/element';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Screen } from '../types';
+import { useForms } from '../use-forms';
+
+const HTML = `
+	<form action="options.php" method="post">
+		<input type="hidden" name="action" value="update">
+		<input type="radio" name="front" value="posts" checked>
+		<input type="radio" name="front" value="page">
+		<select name="home" data-visible-when='["front","page"]'><option value="1"></option></select>
+		<input name="title" value="Old">
+		<button name="submit" value="Save">Save</button>
+	</form>`;
+
+describe( 'useForms', () => {
+	const send = vi.fn( () => Promise.resolve() );
+	const submit = vi.fn( ( run ) => run( send ) );
+
+	function Form( { screen }: { screen: Screen } ) {
+		const ref = useRef< HTMLDivElement >( null );
+		useForms( ref, screen, submit );
+		return <div ref={ ref } dangerouslySetInnerHTML={ { __html: HTML } } />;
+	}
+
+	function renderForm() {
+		const { container, rerender } = render(
+			<Form screen={ {} as Screen } />
+		);
+		return {
+			// The markup is from PHP, and the tests are about its attributes.
+			find: < T extends HTMLElement >( selector: string ) =>
+				// eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
+				container.querySelector< T >( selector )!,
+			showAnswer: () => rerender( <Form screen={ {} as Screen } /> ),
+		};
+	}
+
+	beforeEach( () => {
+		window.history.replaceState( null, '', '/wp-admin/options.php' );
+		vi.clearAllMocks();
+	} );
+
+	it( 'shows a row that depends on another field', () => {
+		const { find } = renderForm();
+		expect( find( 'select' ).hidden ).toBe( true );
+		find< HTMLInputElement >( '[value="page"]' ).click();
+		expect( find( 'select' ).hidden ).toBe( false );
+	} );
+
+	it( 'sends the form, whatever the names of its fields are', async () => {
+		const { find } = renderForm();
+		find< HTMLInputElement >( '[name="title"]' ).value = 'New';
+		await act( async () => find( 'button' ).click() );
+
+		expect( send ).toHaveBeenCalledTimes( 1 );
+		const [ url, { method, body } ] = send.mock.calls[ 0 ] as any;
+		expect( new URL( url ).pathname ).toBe( '/wp-admin/options.php' );
+		expect( method ).toBe( 'POST' );
+		expect( Object.fromEntries( body ) ).toEqual( {
+			action: 'update',
+			front: 'posts',
+			home: '1',
+			title: 'New',
+			submit: 'Save',
+		} );
+	} );
+
+	it( 'shows what the server saved', async () => {
+		const { find, showAnswer } = renderForm();
+		find< HTMLInputElement >( '[name="title"]' ).value = 'New';
+		await act( async () => find( 'button' ).click() );
+		showAnswer();
+		expect( find< HTMLInputElement >( '[name="title"]' ).value ).toBe(
+			'Old'
+		);
+	} );
+
+	it( 'leaves a form that a script stopped alone', async () => {
+		const { find } = renderForm();
+		find( 'form' ).addEventListener( 'submit', ( event ) =>
+			event.preventDefault()
+		);
+		await act( async () => find( 'button' ).click() );
+		expect( send ).not.toHaveBeenCalled();
+	} );
+
+	it( 'asks before changes are lost', () => {
+		const { find } = renderForm();
+		const leave = () => {
+			const event = new Event( 'beforeunload', { cancelable: true } );
+			window.dispatchEvent( event );
+			return event.defaultPrevented;
+		};
+		expect( leave() ).toBe( false );
+		find( '[name="title"]' ).dispatchEvent(
+			new Event( 'input', { bubbles: true } )
+		);
+		expect( leave() ).toBe( true );
+	} );
+} );

@@ -132,6 +132,17 @@ function wp_use_admin_app_post_list( $post_type, $wp_list_table ) {
 }
 
 /**
+ * Enqueues what every screen of the app needs.
+ */
+function wp_admin_app_enqueue() {
+	wp_enqueue_style( 'wp-components' );
+	// The app renders after the head, and the first paint needs its styles.
+	wp_enqueue_style( 'react-wordpress-admin-app' );
+	// The router. Otherwise, it only loads when someone opens the first link.
+	wp_enqueue_script_module( '@wordpress/interactivity-router' );
+}
+
+/**
  * Prepares the screen for the posts list.
  *
  * The list renders after the start of the page, like the classic list, because the
@@ -142,11 +153,7 @@ function wp_use_admin_app_post_list( $post_type, $wp_list_table ) {
  *                 not show the list. It also runs before the notices.
  */
 function wp_admin_app_post_list_init( $post_type ) {
-	wp_enqueue_style( 'wp-components' );
-	// The app renders after the head, and the first paint needs its styles.
-	wp_enqueue_style( 'react-wordpress-admin-post-list' );
-	// The router. Otherwise, it only loads when someone opens the first link.
-	wp_enqueue_script_module( '@wordpress/interactivity-router' );
+	wp_admin_app_enqueue();
 	wp_admin_app_enqueue_plugin_modules( $post_type );
 	add_action( 'in_admin_header', 'wp_admin_app_print_start_script', PHP_INT_MIN );
 
@@ -156,7 +163,16 @@ function wp_admin_app_post_list_init( $post_type ) {
 	 */
 	$end  = null;
 	$open = static function () use ( $post_type, &$end ) {
-		return $end ??= wp_admin_app_post_list_open( $post_type );
+		if ( null === $end ) {
+			try {
+				$end = wp_admin_app_open( array( 'postType' => $post_type ), wp_admin_app_post_list_url( $post_type, array( 'posts_list' => 'classic' ) ) );
+			} catch ( Throwable $error ) {
+				// Most likely, the code of a plugin.
+				error_log( "The admin app can not show the list of the post type $post_type. $error" );
+				$end = '';
+			}
+		}
+		return $end;
 	};
 	add_action( 'admin_notices', $open, PHP_INT_MIN );
 	return $open;
@@ -178,15 +194,20 @@ function wp_admin_app_print_start_script() {
  */
 function wp_admin_app_print_page_data() {
 	$screens = array();
+	$args    = array( 'post_type', 'post_status', 'author', 's', 'paged', 'view' );
 	foreach ( get_post_types( array( 'show_ui' => true ) ) as $post_type ) {
 		if ( wp_is_admin_app_post_type( $post_type ) ) {
-			$screens[] = 'post' === $post_type ? '/edit.php' : "/edit.php?post_type=$post_type";
+			$screens[ 'post' === $post_type ? '/edit.php' : "/edit.php?post_type=$post_type" ] = $args;
+		}
+	}
+	foreach ( wp_get_admin_app_screens() as $file => $screen ) {
+		if ( isset( $screen['args'] ) && wp_is_admin_app_screen( $file ) ) {
+			$screens[ "/$file" ] = $screen['args'];
 		}
 	}
 	$data = array(
 		'basePath' => untrailingslashit( wp_parse_url( admin_url(), PHP_URL_PATH ) ),
 		'screens'  => $screens,
-		'args'     => array( 'post_type', 'post_status', 'author', 's', 'paged', 'view' ),
 	);
 
 	$script = <<<'JS'
@@ -196,13 +217,18 @@ function wp_admin_app_print_page_data() {
 		page.styles = new Set( document.querySelectorAll( 'style, link[rel="stylesheet"]' ) );
 		page.parts = {};
 		page.elements = new WeakMap();
+		const copyElements = ( element ) => {
+			const copy = element.cloneNode( true );
+			const copies = copy.querySelectorAll( '*' );
+			element.querySelectorAll( '*' ).forEach( ( child, index ) => page.elements.set( child, copies[ index ] ) );
+			return copy;
+		};
+		document.querySelectorAll( '.admin-app__server-html' ).forEach( copyElements );
 		page.pluginHtml = Array.from( document.querySelectorAll( '.admin-app__plugin-html' ), ( element ) => [ element, element.innerHTML ] );
 		for ( const id of [ 'adminmenu', 'wpadminbar', 'screen-meta', 'screen-meta-links' ] ) {
 			const element = document.getElementById( id );
 			if ( element ) {
-				const copy = page.parts[ id ] = element.cloneNode( true );
-				const copies = copy.querySelectorAll( '*' );
-				element.querySelectorAll( '*' ).forEach( ( child, index ) => page.elements.set( child, copies[ index ] ) );
+				page.parts[ id ] = copyElements( element );
 			}
 		}
 	} )
@@ -214,20 +240,15 @@ function wp_admin_app_print_page_data() {
 }
 
 /**
- * Renders the posts list, and prints it up to its notices.
+ * Renders the app, and prints it up to its notices.
  *
- * @param string $post_type The post type.
- * @return string The rest of the list. Empty when the app can not show it.
+ * @param array  $props       The props of the app. See `gutenberg/routes/admin-screen/app.tsx`.
+ * @param string $classic_url The URL that browsers without JavaScript open, or an empty string for a screen that works without it.
+ * @return string The rest of the app, from the end of the element for the notices.
  */
-function wp_admin_app_post_list_open( $post_type ) {
+function wp_admin_app_open( $props, $classic_url ) {
 	$styles = wp_styles()->queue;
-	try {
-		$html = wp_render_react_app( 'wordpress/admin-post-list', array( 'postType' => $post_type ) );
-	} catch ( Throwable $error ) {
-		// Most likely, the code of a plugin.
-		error_log( "The admin app can not show the list of the post type $post_type. $error" );
-		return '';
-	}
+	$html   = wp_render_react_app( 'wordpress/admin-app', $props );
 
 	add_action( 'admin_print_footer_scripts', 'wp_admin_app_print_page_data', PHP_INT_MIN );
 	add_action( 'admin_print_footer_scripts', array( 'WordPress\React\Page', 'print_footer' ), 5 );
@@ -237,14 +258,13 @@ function wp_admin_app_post_list_open( $post_type ) {
 		// The app is open already, and only asked for the data of another screen.
 		$html = "<div $notices></div>$html";
 	}
+	if ( $classic_url ) {
+		printf( '<noscript><meta http-equiv="refresh" content="0;url=%s"></noscript>', esc_url( $classic_url ) );
+	}
 	// The first paint needs the styles of the components, which are only known now.
 	wp_styles()->do_items( array_diff( wp_styles()->queue, $styles ) );
 	$position = strpos( $html, '>', strpos( $html, $notices ) ) + 1;
-	printf(
-		'<noscript><meta http-equiv="refresh" content="0;url=%s"></noscript><div id="wp-admin-app">%s',
-		esc_url( wp_admin_app_post_list_url( $post_type, array( 'posts_list' => 'classic' ) ) ),
-		substr( $html, 0, $position ) // phpcs:ignore WordPress.Security.EscapeOutput -- React escapes it.
-	);
+	echo '<div id="wp-admin-app">', substr( $html, 0, $position ); // phpcs:ignore WordPress.Security.EscapeOutput -- React escapes it.
 	return substr( $html, $position ) . '</div>';
 }
 
@@ -382,6 +402,7 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 			'url'   => admin_url( 'post' === $post_type ? 'post-new.php' : "post-new.php?post_type=$post_type" ),
 		) : null,
 		'classicUrl'     => wp_admin_app_post_list_url( $post_type, array( 'posts_list' => 'classic' ) ),
+		'classicLabel'   => __( 'Switch to the classic list' ),
 		'classicInfo'    => has_action( 'restrict_manage_posts' ) ? __( 'Has the filters that your plugins add.' ) : null,
 		'postType'       => $post_type,
 		'nonce'          => wp_create_nonce( "admin-app-posts-$post_type" ),

@@ -27,6 +27,8 @@ const visitList = ( admin, query = {} ) =>
 const heading = ( page, name ) =>
 	page.getByRole( 'heading', { level: 1, name, exact: true } );
 
+test.use( { extraHTTPHeaders: {} } );
+
 test.describe( 'Admin app', () => {
 	test( 'opens the pages from the posts without a page load', async ( {
 		admin,

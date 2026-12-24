@@ -1,0 +1,478 @@
+<?php
+/**
+ * Tests for the screens of the admin app that are made from what their file prints.
+ *
+ * @package WordPress
+ * @subpackage Administration
+ *
+ * @group admin
+ * @group admin-app
+ *
+ * @requires PHP >= 8.4
+ */
+class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
+
+	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) {
+		require_once ABSPATH . 'wp-admin/includes/admin.php';
+		require_once ABSPATH . 'wp-admin/includes/class-wp-admin-app-screen.php';
+	}
+
+	public function set_up() {
+		parent::set_up();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		set_current_screen( 'users' );
+		$GLOBALS['_updated_user_settings'] = array();
+	}
+
+	public function tear_down() {
+		unset( $GLOBALS['_updated_user_settings'], $GLOBALS['wp_admin_app_screen'] );
+		if ( wp_supports_react_server() ) {
+			// Otherwise, the scripts of the app are also on the pages of later tests.
+			( new ReflectionProperty( 'WordPress\React\Page', 'scripts' ) )->setValue( null, array( 'wp-react-server' => true ) );
+		}
+		parent::tear_down();
+	}
+
+	/**
+	 * Parses HTML.
+	 *
+	 * @param string $html The HTML.
+	 * @return Dom\Element The body.
+	 */
+	private function parse( $html ) {
+		return Dom\HTMLDocument::createFromString( "<!DOCTYPE html><meta charset=\"utf-8\"><body>$html", LIBXML_NOERROR )->body;
+	}
+
+	/**
+	 * Returns the markup of a list table.
+	 *
+	 * @param WP_List_Table $table The table.
+	 * @return string The HTML.
+	 */
+	private function print_list( $table ) {
+		$table->prepare_items();
+		return '<form method="get">' . get_echo( array( $table, 'display' ) ) . '</form>';
+	}
+
+	/**
+	 * @covers ::wp_get_admin_app_screens
+	 */
+	public function test_only_screens_that_exist_are_in_the_app() {
+		$screens = wp_get_admin_app_screens();
+
+		$this->assertArrayHasKey( 'users.php', $screens );
+		foreach ( array_keys( $screens ) as $file ) {
+			$this->assertFileExists( ABSPATH . "wp-admin/$file" );
+		}
+	}
+
+	/**
+	 * @covers ::wp_get_admin_app_screens
+	 */
+	public function test_the_network_admin_is_not_in_the_app() {
+		set_current_screen( 'users-network' );
+		$this->assertSame( array(), wp_get_admin_app_screens() );
+	}
+
+	/**
+	 * @covers ::wp_is_admin_app_screen
+	 * @covers ::wp_get_admin_app_screens
+	 */
+	public function test_the_user_and_plugins_can_keep_a_classic_screen() {
+		$this->assertTrue( wp_is_admin_app_screen( 'users.php' ) );
+		$this->assertFalse( wp_is_admin_app_screen( 'export.php' ) );
+
+		$GLOBALS['_updated_user_settings'] = array( 'screen_users' => 'classic' );
+		$this->assertFalse( wp_is_admin_app_screen( 'users.php' ) );
+		$this->assertTrue( wp_is_admin_app_screen( 'user-new.php' ) );
+
+		add_filter(
+			'admin_app_screens',
+			static function ( $screens ) {
+				unset( $screens['user-new.php'] );
+				return $screens;
+			}
+		);
+		$this->assertFalse( wp_is_admin_app_screen( 'user-new.php' ) );
+	}
+
+	/**
+	 * @covers ::wp_use_admin_app_for_taxonomy
+	 */
+	public function test_the_terms_of_other_post_types_have_the_classic_screen() {
+		register_post_type( 'app_drink' );
+		register_taxonomy( 'app_flavor', 'app_drink' );
+		$this->assertTrue( wp_use_admin_app_for_taxonomy( 'category' ) );
+		$this->assertFalse( wp_use_admin_app_for_taxonomy( 'app_flavor' ) );
+
+		add_filter(
+			'use_admin_app_for_post_type',
+			static function ( $use_app, $post_type ) {
+				return $use_app || 'app_drink' === $post_type;
+			},
+			10,
+			2
+		);
+		$this->assertTrue( wp_use_admin_app_for_taxonomy( 'app_flavor' ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_read_list
+	 * @covers ::wp_admin_app_read_list_column
+	 * @covers ::wp_admin_app_read_list_row
+	 * @covers ::wp_admin_app_prepare_user_row
+	 */
+	public function test_the_list_of_users_has_the_columns_and_actions_of_the_table() {
+		// WordPress keeps the columns of a screen for the whole request.
+		set_current_screen( 'app-users' );
+		$user_id = self::factory()->user->create(
+			array(
+				'user_login' => 'ada',
+				'first_name' => 'Ada',
+				'last_name'  => 'Lovelace',
+				'role'       => 'editor',
+			)
+		);
+		add_filter(
+			'manage_users_custom_column',
+			static function ( $output, $column, $id ) use ( $user_id ) {
+				return $id === $user_id && 'desk' === $column ? '<b>Tea</b>' : $output;
+			},
+			10,
+			3
+		);
+		add_filter(
+			'manage_app-users_columns',
+			static function () {
+				return array(
+					'cb'       => '<input type="checkbox">',
+					'username' => 'Username',
+					'name'     => 'Name',
+					'email'    => 'Email',
+					'posts'    => 'Posts',
+					'desk'     => 'Desk <span class="tip">Where they sit</span>',
+				);
+			},
+			20
+		);
+		add_filter(
+			'manage_app-users_sortable_columns',
+			static function () {
+				return array(
+					'username' => array( 'login', false, '', '', 'asc' ),
+					'email'    => array( 'email', true ),
+				);
+			},
+			20
+		);
+		add_filter(
+			'user_row_actions',
+			static function ( $actions ) {
+				return $actions + array( 'greet' => '<a href="?greet=1" class="js-greet">Greet</a>' );
+			}
+		);
+		$_REQUEST['s'] = 'ada';
+		$list          = wp_admin_app_read_list( 'users.php', $this->parse( $this->print_list( _get_list_table( 'WP_Users_List_Table', array( 'screen' => 'app-users' ) ) ) ) );
+		unset( $_REQUEST['s'] );
+
+		$columns = array_column( $list['columns'], null, 'id' );
+		$this->assertSame( array( 'email', 'posts', 'desk' ), array_keys( $columns ), 'The name is a part of the title.' );
+		$this->assertSame( 'Desk', $columns['desk']['label'] );
+		$this->assertSame( array( 'email', 'desc' ), array( $columns['email']['orderby'], $columns['email']['firstOrder'] ) );
+		$this->assertNull( $columns['posts']['orderby'] );
+		$this->assertTrue( $columns['posts']['isNumber'] );
+		$this->assertSame( 'login', $list['titleOrderby'] );
+
+		$this->assertCount( 1, $list['rows'] );
+		$row = $list['rows'][0];
+		$this->assertSame( (string) $user_id, $row['id'] );
+		$this->assertSame( array( 'Ada Lovelace', 'ada' ), array( $row['title'], $row['detail'] ) );
+		$this->assertSame( '<b>Tea</b>', $row['cells']->desk );
+		$this->assertStringContainsString( 'js-greet', $row['actions']['greet']['html'] );
+		$this->assertSame( '?greet=1', $row['actions']['greet']['href'] );
+
+		$actions = array_column( $list['actions'], null, 'id' );
+		$this->assertFalse( $actions['greet']['isRun'], 'Only the plugin knows what it does.' );
+		$this->assertTrue( $actions['resetpassword']['isRun'] );
+		$this->assertTrue( $actions['delete']['isBulk'] );
+		$this->assertSame( 'users[]', $list['form']['name'] );
+		$this->assertContains( 'editor', array_column( $list['roles'], 'value' ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_prepare_comment_row
+	 */
+	public function test_a_comment_has_its_author_as_the_title() {
+		set_current_screen( 'edit-comments' );
+		$post_id = self::factory()->post->create();
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID'      => $post_id,
+				'comment_author'       => 'Grace',
+				'comment_author_email' => 'grace@example.org',
+				'comment_content'      => 'Tea &amp; milk',
+				'comment_approved'     => '0',
+			)
+		);
+		$html = $this->print_list( _get_list_table( 'WP_Comments_List_Table', array( 'screen' => 'edit-comments' ) ) );
+		$list = wp_admin_app_read_list( 'edit-comments.php', $this->parse( $html ) );
+		$row  = $list['rows'][0];
+
+		$this->assertSame( array( 'Grace', 'grace@example.org' ), array( $row['title'], $row['detail'] ) );
+		$this->assertStringContainsString( 'Tea &amp; milk', $row['cells']->comment );
+		$this->assertStringNotContainsString( 'grace@example.org', $row['cells']->comment );
+		$this->assertStringContainsString( 'Pending', $row['cells']->status );
+		$this->assertNotSame( '', $row['cells']->date );
+		$this->assertArrayHasKey( 'approve', $row['actions'] );
+		$this->assertArrayNotHasKey( 'unapprove', $row['actions'] );
+		$this->assertArrayNotHasKey( 'quickedit', $row['actions'] );
+		$this->assertSame( $post_id, $row['reply']['postId'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_read_list
+	 */
+	public function test_a_list_without_comments_has_no_rows() {
+		set_current_screen( 'edit-comments' );
+		$list = wp_admin_app_read_list( 'edit-comments.php', $this->parse( $this->print_list( _get_list_table( 'WP_Comments_List_Table', array( 'screen' => 'edit-comments' ) ) ) ) );
+
+		$this->assertSame( array(), $list['rows'] );
+		$this->assertSame( 'No comments found.', $list['empty'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_prepare_term_row
+	 */
+	public function test_a_term_has_its_level_and_not_the_dashes() {
+		$GLOBALS['taxonomy']  = 'category';
+		$GLOBALS['post_type'] = 'post';
+		set_current_screen( 'edit-category' );
+		$parent = self::factory()->category->create( array( 'name' => 'Drinks' ) );
+		self::factory()->category->create(
+			array(
+				'name'   => 'Tea',
+				'parent' => $parent,
+			)
+		);
+		$html = $this->print_list( _get_list_table( 'WP_Terms_List_Table', array( 'screen' => 'edit-category' ) ) );
+		unset( $GLOBALS['taxonomy'], $GLOBALS['post_type'] );
+
+		$rows = wp_admin_app_read_list( 'edit-tags.php', $this->parse( $html ) )['rows'];
+		$this->assertSame(
+			array(
+				'Drinks' => 0,
+				'Tea'    => 1,
+			),
+			array_intersect_key( array_column( $rows, 'level', 'title' ), array_flip( array( 'Drinks', 'Tea' ) ) )
+		);
+	}
+
+	/**
+	 * @covers ::wp_admin_app_arrange_form
+	 * @covers ::wp_admin_app_take_form_row
+	 * @covers ::wp_admin_app_take_form_control
+	 * @covers ::wp_admin_app_change_form_row
+	 */
+	public function test_the_rows_of_a_form_move_into_sections() {
+		$form = $this->parse(
+			'<form method="post">
+				<input type="hidden" name="action" value="update">
+				<table class="form-table">
+					<tr><th><label for="last">Last</label></th><td><input name="last" id="last"></td></tr>
+					<tr><th><label for="first">First</label></th><td><input name="first" id="first"></td></tr>
+					<tr class="more"><th>Options</th><td>
+						<label><input type="checkbox" name="email" value="1"> Email</label>
+						<label for="days">Days</label> <input type="number" name="days" id="days">
+						<label><input type="checkbox" name="plugin" value="1"> Added by a plugin</label>
+					</td></tr>
+				</table>
+				<h2>Newsroom</h2>
+				<p>What the plugin is about.</p>
+				<table class="form-table"><tr><th>Desk</th><td><input name="desk"></td></tr></table>
+				<script>window.isDone = true;</script>
+				<p class="submit"><input type="submit" name="submit" value="Save"></p>
+			</form>'
+		)->querySelector( 'form' );
+
+		$get_names = static function () use ( $form ) {
+			$names = array();
+			foreach ( $form->querySelectorAll( '[name]' ) as $control ) {
+				$names[] = $control->getAttribute( 'name' );
+			}
+			sort( $names );
+			return $names;
+		};
+		$names     = $get_names();
+		wp_admin_app_arrange_form(
+			$form,
+			array(
+				'sections' => array(
+					array(
+						'id'     => 'name',
+						'title'  => 'Name',
+						'fields' => array( array( 'first', 'last' ), 'missing' ),
+					),
+					array(
+						'id'     => 'mail',
+						'title'  => 'Mail',
+						'fields' => array( 'email', 'days' ),
+					),
+				),
+				'fields'   => array(
+					'email' => array(
+						'label'   => 'Send an email',
+						'control' => 'toggle',
+					),
+					'days'  => array(
+						'visible_when' => array(
+							'field' => 'email',
+							'value' => true,
+						),
+					),
+				),
+			)
+		);
+
+		$this->assertSame( $names, $get_names(), 'Every control is still there, once.' );
+		$sections = array();
+		foreach ( $form->querySelectorAll( 'section' ) as $section ) {
+			$controls = array();
+			foreach ( $section->querySelectorAll( '[name]' ) as $control ) {
+				$controls[] = $control->getAttribute( 'name' );
+			}
+			$sections[ $section->querySelector( 'h2' )->textContent ] = $controls;
+		}
+		$this->assertSame(
+			array(
+				'Name'          => array( 'first', 'last' ),
+				'Mail'          => array( 'email', 'days' ),
+				'More settings' => array( 'plugin' ),
+				'Newsroom'      => array( 'desk' ),
+			),
+			$sections
+		);
+		$this->assertSame( 2, $form->querySelectorAll( '.admin-app__half' )->length );
+		$this->assertSame( 'Send an email', trim( $form->querySelector( '.admin-app__toggle-label' )->textContent ) );
+		$this->assertSame( '["email",true]', $form->querySelector( '[name="days"]' )->closest( 'tr' )->getAttribute( 'data-visible-when' ) );
+		$this->assertSame( 'days', $form->querySelector( '[name="days"]' )->closest( 'tr' )->querySelector( 'label' )->getAttribute( 'for' ) );
+		$this->assertSame( 'SCRIPT', $form->lastChild->nodeName, 'A script runs after the elements that it looks for.' );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_arrange_form
+	 * @covers ::wp_admin_app_take_form_row
+	 * @covers ::wp_admin_app_change_form_row
+	 */
+	public function test_what_belongs_together_stays_together() {
+		$form = $this->parse(
+			'<form method="post">
+				<p><input type="hidden" name="from" value="profile"></p>
+				<table class="form-table">
+					<tr><th>Date format</th><td>
+						<label><input type="radio" name="format" value="Y"> 2026</label>
+						<label><input type="radio" name="format" value="custom"> Custom</label>
+						<input name="format_custom" value="y">
+					</td></tr>
+					<tr><th>Words</th><td><p><label for="words">One word per line.</label></p><p><textarea id="words" name="words"></textarea></p></td></tr>
+					<tr class="hide-if-js"><th>Again</th><td><input name="again"></td></tr>
+				</table>
+				<div class="box"><br><h2>Search engines</h2><p><input name="noindex"></p></div>
+				<div id="keys"><h2>Keys</h2><p>For other apps.</p><div class="form-wrap"><input name="key"></div></div>
+			</form>'
+		)->querySelector( 'form' );
+		wp_admin_app_arrange_form(
+			$form,
+			array(
+				'sections' => array(
+					array(
+						'id'     => 'main',
+						'title'  => 'Main',
+						'fields' => array( 'format', 'words' ),
+					),
+				),
+				'fields'   => array( 'words' => array( 'description' => 'Names, one per line.' ) ),
+			)
+		);
+
+		$titles = array();
+		foreach ( $form->querySelectorAll( 'section h2' ) as $title ) {
+			$titles[] = $title->textContent;
+		}
+		$this->assertSame( array( 'Main', 'Search engines', 'Keys' ), $titles, 'There is no section for controls that do not show.' );
+		foreach ( array( 'from', 'again' ) as $name ) {
+			$this->assertNotNull( $form->querySelector( "[name='$name']" ), 'They are still in the form.' );
+		}
+		$this->assertTrue( $form->querySelector( '.box' )->hasAttribute( 'hidden' ), 'It is empty, and can have a padding.' );
+		$this->assertNotNull( $form->querySelector( 'tr:has([value="custom"]) [name="format_custom"]' ) );
+		$this->assertSame( 'Words', $form->querySelector( 'label[for="words"]' )->textContent );
+		$this->assertStringNotContainsString( 'One word per line.', $form->textContent );
+		$this->assertNotNull( $form->querySelector( '#keys [name="key"]' ), 'The script of the element finds its controls.' );
+		$this->assertSame( 'For other apps.', $form->querySelector( '[aria-labelledby="admin-app-section-keys"] p' )->textContent );
+	}
+
+	/**
+	 * Prints a screen like its file does.
+	 *
+	 * @param string $content What the file prints.
+	 * @return string The HTML.
+	 */
+	private function print_screen( $content ) {
+		wp_admin_app_register();
+		foreach ( array( 'admin_notices', 'all_admin_notices', 'admin_content_end' ) as $hook ) {
+			remove_all_actions( $hook );
+		}
+		$GLOBALS['wp_admin_app_screen'] = new WP_Admin_App_Screen( 'users.php' );
+		add_action(
+			'admin_notices',
+			static function () {
+				wp_admin_notice( 'A notice of a plugin' );
+			}
+		);
+		return get_echo(
+			static function () use ( $content ) {
+				do_action( 'admin_notices' );
+				do_action( 'all_admin_notices' );
+				echo $content;
+				do_action( 'admin_content_end' );
+			}
+		);
+	}
+
+	/**
+	 * @covers WP_Admin_App_Screen
+	 */
+	public function test_the_server_renders_what_the_file_printed() {
+		$html = $this->print_screen(
+			'<div class="wrap"><h1 class="wp-heading-inline">Users</h1><a class="page-title-action" href="add.php">Add</a><hr class="wp-header-end">
+			<div id="message" class="updated"><p>One more.</p></div><p>Tea &amp; milk</p></div>'
+		);
+		$body = $this->parse( $html );
+
+		$this->assertSame( 1, $body->querySelectorAll( 'h1' )->length );
+		$this->assertSame( 'Users', $body->querySelector( '#wp-admin-app h1' )->textContent );
+		$notices = $body->querySelector( '#wp-admin-app-notices' )->textContent;
+		$this->assertStringContainsString( 'A notice of a plugin', $notices );
+		$this->assertStringContainsString( 'One more.', $notices );
+		$this->assertStringContainsString( '<p>Tea &amp; milk</p>', $body->querySelector( '.admin-app__server-html' )->innerHTML );
+		$this->assertStringNotContainsString( 'page-title-action', $html );
+	}
+
+	/**
+	 * @covers WP_Admin_App_Screen
+	 */
+	public function test_the_classic_screen_shows_when_the_app_fails() {
+		add_filter(
+			'admin_app_form_layout',
+			static function () {
+				throw new Error( 'A plugin fails.' );
+			}
+		);
+		$log     = ini_set( 'error_log', '/dev/null' );
+		$content = '<div class="wrap"><h1>Users</h1><p>Tea</p></div>';
+		$html    = $this->print_screen( $content );
+		ini_set( 'error_log', $log );
+
+		$this->assertStringContainsString( 'A notice of a plugin', $html );
+		$this->assertStringEndsWith( $content, $html );
+	}
+}

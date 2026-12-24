@@ -106,9 +106,8 @@ function wp_admin_design_enqueue_styles() {
 
 	$dependencies = array( 'admin-bar', 'wp-theme' );
 	foreach ( $styles as $handle => $path ) {
+		// They work in both directions, so the build makes no other version for right-to-left languages.
 		wp_enqueue_style( $handle, $path, $dependencies );
-		wp_style_add_data( $handle, 'rtl', 'replace' );
-		wp_style_add_data( $handle, 'suffix', $suffix );
 		$dependencies = array( 'admin-bar-design' );
 	}
 	wp_add_inline_style( 'admin-bar-design', wp_admin_design_get_styles() );

@@ -1877,9 +1877,9 @@ module.exports = function(grunt) {
 			cmd: 'node',
 			args: [
 				'tools/slopfork/react/build.js',
-				'gutenberg/routes/admin-post-list/app.tsx',
-				'--name', 'wordpress/admin-post-list',
-				'--out', SOURCE_DIR + 'wp-includes/js/dist/react-apps/admin-post-list'
+				'gutenberg/routes/admin-screen/app.tsx',
+				'--name', 'wordpress/admin-app',
+				'--out', SOURCE_DIR + 'wp-includes/js/dist/react-apps/admin-app'
 			],
 			opts: { stdio: 'inherit' }
 		}, function( error ) {

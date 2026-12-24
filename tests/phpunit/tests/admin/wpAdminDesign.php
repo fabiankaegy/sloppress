@@ -80,6 +80,7 @@ class Tests_Admin_wpAdminDesign extends WP_UnitTestCase {
 
 		$this->assertTrue( wp_style_is( 'admin-bar-design' ) );
 		$this->assertFalse( wp_style_is( 'admin-design' ) );
+		$this->assertFalse( wp_styles()->get_data( 'admin-bar-design', 'rtl' ), 'There is no stylesheet for right-to-left languages.' );
 		$this->assertStringStartsWith( 'body{--wp-admin-chrome-bg:#ebebeb;', implode( '', wp_styles()->get_data( 'admin-bar-design', 'after' ) ) );
 		$this->assertSame( array(), $GLOBALS['_wp_admin_css_colors'] );
 	}

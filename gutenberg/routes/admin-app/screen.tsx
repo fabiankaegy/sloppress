@@ -11,6 +11,7 @@ import { useCallback, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { moreVertical } from '@wordpress/icons';
 import { ThemeProvider } from '@wordpress/theme';
+import { Link } from '@wordpress/ui';
 import type { ComponentProps, ReactNode } from 'react';
 import { ADMIN_THEME_COLORS } from '../../packages/admin-ui/src/admin-theme-colors';
 
@@ -21,12 +22,20 @@ export interface ScreenData {
 	colorScheme: string;
 	/** Whether a plugin adds to the screen options. */
 	hasScreenSettings: boolean;
+	/** What the screen is for. */
+	description?: {
+		text: string;
+		link: { text: string; url: string } | null;
+	} | null;
 	/** The classic version of the screen. */
 	classicUrl: string;
+	classicLabel: string;
 	/** What is only on the classic version. */
 	classicInfo?: string | null;
 	/** The main button, such as the one for a new post. */
 	primaryAction: { label: string; url: string } | null;
+	/** The other links next to the title of the classic screen. */
+	links?: { label: string; url: string }[];
 }
 
 /** A button of the header. Those that are not primary are in the menu. */
@@ -131,7 +140,7 @@ function ScreenMenu( {
 						href={ data.classicUrl }
 						info={ data.classicInfo ?? undefined }
 					>
-						{ __( 'Switch to the classic list' ) }
+						{ data.classicLabel }
 					</MenuItem>
 				</MenuGroup>
 			) }
@@ -184,6 +193,23 @@ export function AdminScreen( {
 						<Page
 							className="admin-app__page"
 							title={ data.title }
+							subTitle={
+								data.description && (
+									<>
+										{ data.description.text }{ ' ' }
+										{ data.description.link && (
+											<Link
+												href={
+													data.description.link.url
+												}
+												openInNewTab
+											>
+												{ data.description.link.text }
+											</Link>
+										) }
+									</>
+								)
+							}
 							navigation={ navigation }
 							actions={
 								<>
@@ -203,6 +229,16 @@ export function AdminScreen( {
 												{ action.label }
 											</WCButton>
 										) ) }
+									{ data.links?.map( ( { label, url } ) => (
+										<WCButton
+											key={ url }
+											variant="secondary"
+											size="compact"
+											href={ url }
+										>
+											{ label }
+										</WCButton>
+									) ) }
 									{ data.primaryAction && (
 										<WCButton
 											variant="primary"

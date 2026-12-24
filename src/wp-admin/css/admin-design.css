@@ -449,31 +449,31 @@
  */
 
 /* The title is in a row as high as a button, with or without a description below it. */
-.boot-layout-container .admin-ui-navigable-region > :first-child {
+:is(.boot-layout-container, .admin-app) .admin-ui-navigable-region > :first-child {
 	background: var(--wpds-color-background-surface-neutral);
 }
 
-.boot-layout-container .admin-ui-navigable-region > :first-child h1 {
+:is(.boot-layout-container, .admin-app) .admin-ui-navigable-region > :first-child h1 {
 	font-size: var(--wpds-typography-font-size-xl);
 	line-height: 36px;
 }
 
 /* The views of a list, or the parts of a screen. The line is on the edge of the header. */
-.boot-layout-container .admin-ui-navigable-region > :first-child nav {
+:is(.boot-layout-container, .admin-app) .admin-ui-navigable-region > :first-child nav {
 	margin-block-start: 0;
 }
 
-.boot-layout-container .admin-ui-navigable-region > :first-child nav ul {
+:is(.boot-layout-container, .admin-app) .admin-ui-navigable-region > :first-child nav ul {
 	gap: var(--wpds-dimension-gap-xl);
 	margin-block-end: calc(-1px - 2 * var(--wpds-border-width-focus));
 }
 
-.boot-layout-container .admin-ui-navigable-region > :first-child nav a {
+:is(.boot-layout-container, .admin-app) .admin-ui-navigable-region > :first-child nav a {
 	min-inline-size: 0;
 	border-block-end: 2px solid transparent;
 }
 
-.boot-layout-container .admin-ui-navigable-region > :first-child nav a[aria-current="page"] {
+:is(.boot-layout-container, .admin-app) .admin-ui-navigable-region > :first-child nav a[aria-current="page"] {
 	border-block-end-color: var(--wp-admin-theme-color);
 	font-weight: 500;
 }
@@ -481,7 +481,7 @@
 /* The labels of fields, in the page and in dialogs. */
 .dataforms-layouts__wrapper :is(label, legend):not(.components-toggle-control__label, .components-checkbox-control__label, .components-radio-control__label),
 .dataforms-layouts__wrapper .components-input-control__label.components-input-control__label.components-input-control__label,
-:is(.boot-layout-container, .components-modal__content) .components-base-control__label.components-base-control__label {
+:is(.boot-layout-container, .admin-app, .components-modal__content) .components-base-control__label.components-base-control__label {
 	color: var(--wpds-color-foreground-content-neutral);
 	font-size: var(--wpds-typography-font-size-md);
 	font-weight: 500;
@@ -489,29 +489,29 @@
 	text-transform: none;
 }
 
-.boot-layout-container .dataviews-view-table thead th,
-.boot-layout-container .dataviews-view-table .dataviews-view-table-header-button {
+:is(.boot-layout-container, .admin-app) .dataviews-view-table thead th,
+:is(.boot-layout-container, .admin-app) .dataviews-view-table .dataviews-view-table-header-button {
 	color: var(--wpds-color-foreground-content-neutral-weak);
 	font-size: var(--wpds-typography-font-size-md);
 	font-weight: var(--wpds-typography-font-weight-default);
 	text-transform: none;
 }
 
-.boot-layout-container .dataviews-view-table .dataviews-view-table-header-button:is(:hover, [aria-expanded="true"]) {
+:is(.boot-layout-container, .admin-app) .dataviews-view-table .dataviews-view-table-header-button:is(:hover, [aria-expanded="true"]) {
 	color: var(--wpds-color-foreground-content-neutral);
 }
 
-.boot-layout-container .dataviews-pagination__page-select {
+:is(.boot-layout-container, .admin-app) .dataviews-pagination__page-select {
 	font-size: var(--wpds-typography-font-size-md);
 	font-weight: var(--wpds-typography-font-weight-default);
 	text-transform: none;
 }
 
-.boot-layout-container .dataviews-title-field.dataviews-title-field {
+:is(.boot-layout-container, .admin-app) .dataviews-title-field.dataviews-title-field {
 	font-weight: 500;
 }
 
 /* Dates and numbers line up. */
-.boot-layout-container .dataviews-view-table :is(time, .dataviews-view-table__cell-align-end) {
+:is(.boot-layout-container, .admin-app) .dataviews-view-table :is(time, .dataviews-view-table__cell-align-end) {
 	font-variant-numeric: tabular-nums;
 }

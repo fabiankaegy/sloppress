@@ -1,0 +1,427 @@
+/**
+ * External dependencies
+ */
+import { randomUUID } from 'node:crypto';
+
+/**
+ * Internal dependencies
+ */
+import { test, expect } from '../fixtures';
+import { addPagePlugin } from '../fixtures/page-plugin';
+import { signIn } from '../fixtures/user';
+
+const getApp = ( page ) => page.locator( '#wp-admin-app' );
+
+/**
+ * Finds the main heading of a screen in the app.
+ *
+ * @param {Object} page The page.
+ * @param {string} name The text of the heading.
+ * @return {Object} The locator.
+ */
+const heading = ( page, name ) =>
+	getApp( page ).getByRole( 'heading', { level: 1, name, exact: true } );
+
+/** @param {Object} page The page. */
+const snackbars = ( page ) => page.getByTestId( 'snackbar' ).last();
+
+const row = ( page, text ) =>
+	getApp( page ).getByRole( 'row' ).filter( { hasText: text } );
+
+/**
+ * Runs an action from the menu of a row.
+ *
+ * @param {Object} page The page.
+ * @param {string} text The text of the row.
+ * @param {string} name The name of the action.
+ * @return {Promise<void>}
+ */
+const runAction = async ( page, text, name ) => {
+	await row( page, text )
+		.getByRole( 'button', { name: 'Actions', exact: true } )
+		.click();
+	// An action with a dialog has an ellipsis.
+	await page
+		.getByRole( 'menuitem', { name: new RegExp( `^${ name }…?$` ) } )
+		.click();
+};
+
+/**
+ * Marks the page, to notice when it loads again.
+ *
+ * @param {Object} page The page.
+ * @return {Promise<Function>} Checks that it is still the same page.
+ */
+const markPage = async ( page ) => {
+	await page.evaluate( () => ( window.isSameDocument = true ) );
+	return async () =>
+		expect( await page.evaluate( () => window.isSameDocument ) ).toBe(
+			true
+		);
+};
+
+test.use( { extraHTTPHeaders: {} } );
+
+test.describe( 'Screens in the admin app', () => {
+	let category;
+
+	test.beforeEach( () => {
+		category = `Category ${ randomUUID() }`;
+	} );
+
+	test.afterEach( async ( { requestUtils } ) => {
+		const terms = await requestUtils.rest( {
+			path: '/wp/v2/categories',
+			params: { search: category },
+		} );
+		for ( const { id } of terms ) {
+			await requestUtils.rest( {
+				method: 'DELETE',
+				path: `/wp/v2/categories/${ id }`,
+				params: { force: true },
+			} );
+		}
+	} );
+
+	test( 'adds and deletes a category without a page load', async ( {
+		admin,
+		page,
+	} ) => {
+		const name = category;
+		await admin.visitAdminPage( 'edit-tags.php', 'taxonomy=category' );
+		await expect( heading( page, 'Categories' ) ).toBeVisible();
+		const expectSamePage = await markPage( page );
+
+		const field = getApp( page ).getByLabel( 'Name', { exact: true } );
+		const add = getApp( page ).getByRole( 'button', {
+			name: 'Add Category',
+		} );
+		await field.fill( name );
+		await add.click();
+		await expect( snackbars( page ) ).toContainText( 'Category added.' );
+		await expect( row( page, name ) ).toBeVisible();
+		await expect( field ).toHaveValue( '' );
+		// The form has the new category, too.
+		await expect(
+			getApp( page )
+				.getByLabel( 'Parent Category' )
+				.getByRole( 'option', { name } )
+		).toHaveCount( 1 );
+
+		// The same name again is an error, and the form keeps what is in it.
+		await field.fill( name );
+		await add.click();
+		await expect( snackbars( page ) ).toContainText(
+			'A term with the name provided already exists'
+		);
+		await expect( field ).toHaveValue( name );
+
+		await runAction( page, name, 'Delete' );
+		await page
+			.getByRole( 'dialog' )
+			.getByRole( 'button', { name: 'Delete' } )
+			.click();
+		await expect( snackbars( page ) ).toContainText( 'Category deleted.' );
+		await expect( row( page, name ) ).toHaveCount( 0 );
+		await expectSamePage();
+	} );
+
+	test( 'edits a category', async ( { admin, page, requestUtils } ) => {
+		const name = category;
+		const { id } = await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/categories',
+			data: { name },
+		} );
+		await admin.visitAdminPage( 'edit-tags.php', 'taxonomy=category' );
+		await getApp( page ).getByRole( 'link', { name, exact: true } ).click();
+		await expect( heading( page, 'Edit Category' ) ).toBeVisible();
+		const expectSamePage = await markPage( page );
+		await getApp( page )
+			.getByLabel( 'Description' )
+			.fill( 'About this category' );
+		await getApp( page ).getByRole( 'button', { name: 'Update' } ).click();
+		await expect( getApp( page ) ).toContainText( 'Category updated.' );
+		await expectSamePage();
+		const { description } = await requestUtils.rest( {
+			path: `/wp/v2/categories/${ id }`,
+		} );
+		expect( description ).toBe( 'About this category' );
+	} );
+
+	test( 'searches the users, and changes the role of one', async ( {
+		admin,
+		page,
+		userFactory,
+	} ) => {
+		const username = `e2e-app-${ randomUUID() }`;
+		await userFactory.create( { username, roles: [ 'subscriber' ] } );
+		await admin.visitAdminPage( 'users.php' );
+		const expectSamePage = await markPage( page );
+
+		await getApp( page ).getByRole( 'searchbox' ).fill( username );
+		await expect( page ).toHaveURL( new RegExp( `s=${ username }` ) );
+		await expect( row( page, username ) ).toContainText( 'Subscriber' );
+
+		await runAction( page, username, 'Change role' );
+		const dialog = page.getByRole( 'dialog', { name: 'Change role' } );
+		await dialog.getByRole( 'combobox', { name: 'New role' } ).click();
+		await page.getByRole( 'option', { name: 'Editor' } ).click();
+		await dialog.getByRole( 'button', { name: 'Change' } ).click();
+		await expect( snackbars( page ) ).toContainText( 'Changed roles.' );
+		await expect( row( page, username ) ).toContainText( 'Editor' );
+		await expectSamePage();
+	} );
+
+	test( 'adds a user who can log in', async ( {
+		admin,
+		page,
+		loggedOutPage,
+		userFactory,
+	} ) => {
+		const username = `e2e-app-${ randomUUID() }`;
+		await userFactory.adopt( username );
+		await admin.visitAdminPage( 'users.php' );
+		await getApp( page ).getByRole( 'link', { name: 'Add User' } ).click();
+		await expect( heading( page, 'Add User' ) ).toBeVisible();
+
+		await getApp( page ).getByLabel( 'Username' ).fill( username );
+		await getApp( page )
+			.getByLabel( 'Email', { exact: false } )
+			.first()
+			.fill( `${ username }@example.org` );
+		// WordPress suggests one.
+		await expect( page.locator( '#pass1' ) ).toHaveValue( /.{12,}/ );
+		const password = await page.locator( '#pass1' ).inputValue();
+		await getApp( page )
+			.getByRole( 'button', { name: 'Add User', exact: true } )
+			.click();
+		await expect( getApp( page ) ).toContainText( 'New user created.' );
+		await expect( row( page, username ) ).toBeVisible();
+
+		await signIn( loggedOutPage, username, password );
+		await expect( heading( loggedOutPage, 'Profile' ) ).toBeVisible();
+	} );
+
+	test( 'creates and revokes an application password', async ( {
+		loggedOutPage,
+		userFactory,
+	} ) => {
+		const { username, password } = await userFactory.create( {
+			roles: [ 'subscriber' ],
+		} );
+		await signIn( loggedOutPage, username, password );
+		// The form belongs to a classic script.
+		await loggedOutPage.waitForLoadState();
+		const app = getApp( loggedOutPage );
+		await app.getByLabel( 'New Application Password Name' ).fill( 'Phone' );
+		await app
+			.getByRole( 'button', { name: 'Add Application Password' } )
+			.click();
+		await expect( app ).toContainText( 'Your new password for Phone is:' );
+		const phone = app.getByRole( 'row' ).filter( { hasText: 'Phone' } );
+		loggedOutPage.on( 'dialog', ( dialog ) => dialog.accept() );
+		await phone.getByRole( 'button', { name: /^Revoke/ } ).click();
+		await expect( phone ).toHaveCount( 0 );
+	} );
+
+	test( 'approves a comment, and replies to it', async ( {
+		admin,
+		page,
+		postFactory,
+		requestUtils,
+	} ) => {
+		const post = await postFactory.create( {
+			title: postFactory.uniqueTitle( 'With comments' ),
+			status: 'publish',
+		} );
+		const text = `Comment ${ randomUUID() }`;
+		await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/comments',
+			data: {
+				post: post.id,
+				content: text,
+				status: 'hold',
+				author_name: 'Reader',
+				author_email: 'reader@example.org',
+			},
+		} );
+		await admin.visitAdminPage( 'edit-comments.php', `p=${ post.id }` );
+		await expect( row( page, text ) ).toContainText( 'Pending' );
+		const expectSamePage = await markPage( page );
+
+		await runAction( page, text, 'Approve' );
+		await expect( row( page, text ) ).not.toContainText( 'Pending' );
+
+		await runAction( page, text, 'Reply' );
+		const dialog = page.getByRole( 'dialog', { name: 'Reply to Reader' } );
+		await dialog.getByLabel( 'Your reply' ).fill( `Re: ${ post.id }` );
+		await dialog.getByRole( 'button', { name: 'Reply' } ).click();
+		await expect( row( page, `Re: ${ post.id }` ) ).toBeVisible();
+		await expectSamePage();
+	} );
+
+	test( 'shows and saves the fields that a plugin adds to a user', async ( {
+		page,
+		admin,
+		muPlugin,
+	} ) => {
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_admin_app_profile',
+			`add_action( 'show_user_profile', function ( $user ) {
+				?>
+				<h2>Newsroom</h2>
+				<table class="form-table"><tr>
+					<th><label for="e2e_desk">Desk</label></th>
+					<td><input type="text" name="e2e_desk" id="e2e_desk" value="<?php echo esc_attr( $user->e2e_desk ); ?>"></td>
+				</tr><tr class="e2e-beats">
+					<th>Beats</th>
+					<td><input type="text" name="e2e_beats" id="e2e_beats"> <button type="button" id="e2e-button">Suggest</button></td>
+				</tr></table>
+				<script>jQuery( '#e2e-button' ).on( 'click', () => jQuery( '#e2e_beats' ).val( 'Politics' ).trigger( 'change' ) );</script>
+				<?php
+			} );
+			add_action( 'personal_options_update', function ( $user_id ) {
+				update_user_meta( $user_id, 'e2e_desk', sanitize_text_field( $_POST['e2e_desk'] . ', ' . $_POST['e2e_beats'] ) );
+			} );`
+		);
+		await admin.visitAdminPage( 'profile.php' );
+		const expectSamePage = await markPage( page );
+		await expect( heading( page, 'Profile' ) ).toBeVisible();
+		await expect(
+			getApp( page ).getByRole( 'region', { name: 'Newsroom' } )
+		).toBeVisible();
+
+		const desk = getApp( page ).getByLabel( 'Desk' );
+		const value = `Desk ${ randomUUID() }`;
+		await desk.fill( value );
+		// The field stays the same while its form changes.
+		const beats = getApp( page ).locator( '#e2e_beats' );
+		await beats.click();
+		await page.keyboard.type( 'Pol' );
+		await expect( beats ).toHaveValue( 'Pol' );
+		await getApp( page ).getByRole( 'button', { name: 'Suggest' } ).click();
+		await getApp( page )
+			.getByRole( 'button', { name: 'Update Profile' } )
+			.click();
+		await expect( snackbars( page ) ).toContainText( 'Profile updated.' );
+		await expect( desk ).toHaveValue( `${ value }, Politics` );
+		await expectSamePage();
+	} );
+
+	test( 'opens from the list of posts, and goes back', async ( {
+		admin,
+		page,
+	} ) => {
+		// The tests of the classic list switch to it for the same user.
+		await admin.visitAdminPage( 'edit.php', 'posts_list=app' );
+		await expect( heading( page, 'Posts' ) ).toBeVisible();
+		const expectSamePage = await markPage( page );
+
+		await page.locator( '#menu-comments > a' ).click();
+		await expect( heading( page, 'Comments' ) ).toBeVisible();
+		await page.locator( '#menu-users > a' ).click();
+		await expect( heading( page, 'Users' ) ).toBeVisible();
+		await page.goBack();
+		await expect( heading( page, 'Comments' ) ).toBeVisible();
+		await page.goBack();
+		await expect( heading( page, 'Posts' ) ).toBeVisible();
+		await expectSamePage();
+	} );
+
+	test( 'saves settings, with the ones of a plugin', async ( {
+		page,
+		admin,
+		muPlugin,
+		requestUtils,
+	} ) => {
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_admin_app_settings',
+			`add_action( 'admin_init', function () {
+				register_setting( 'reading', 'e2e_teaser', 'sanitize_text_field' );
+				add_settings_section( 'e2e', 'Paywall', function () {
+					echo '<p>What visitors see without a subscription.</p>';
+				}, 'reading' );
+				add_settings_field( 'e2e_teaser', 'Teaser', function () {
+					printf( '<input type="text" id="e2e_teaser" name="e2e_teaser" value="%s">', esc_attr( get_option( 'e2e_teaser' ) ) );
+				}, 'reading', 'e2e', array( 'label_for' => 'e2e_teaser' ) );
+			} );`
+		);
+		// Without a page, there is no choice of the homepage.
+		await requestUtils.createPage( { title: 'Home', status: 'publish' } );
+		const { posts_per_page: old } = await requestUtils.getSiteSettings();
+		try {
+			await admin.visitAdminPage( 'options-reading.php' );
+			const app = getApp( page );
+			await expect( heading( page, 'Reading Settings' ) ).toBeVisible();
+			const expectSamePage = await markPage( page );
+			const save = app.getByRole( 'button', { name: 'Save Changes' } );
+
+			await expect( app.getByLabel( 'Posts page' ) ).toBeHidden();
+			await app.getByLabel( 'A static page' ).click();
+			await expect( app.getByLabel( 'Posts page' ) ).toBeVisible();
+			await app.getByLabel( 'Your latest posts' ).click();
+
+			await app.getByLabel( 'Blog pages show at most' ).fill( '7' );
+			const paywall = app.getByRole( 'region', { name: 'Paywall' } );
+			await expect( paywall ).toContainText( 'without a subscription' );
+			await paywall.getByLabel( 'Teaser' ).fill( 'Read on' );
+			await save.click();
+			await expect( snackbars( page ) ).toContainText( 'Settings saved.' );
+			await expect( paywall.getByLabel( 'Teaser' ) ).toHaveValue(
+				'Read on'
+			);
+			expect(
+				( await requestUtils.getSiteSettings() ).posts_per_page
+			).toBe( 7 );
+			await expectSamePage();
+		} finally {
+			await requestUtils.updateSiteSettings( { posts_per_page: old } );
+		}
+	} );
+
+	test( 'shows the classic screen when a plugin breaks the app', async ( {
+		admin,
+		page,
+		muPlugin,
+	} ) => {
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_admin_app_fails',
+			`add_filter( 'admin_app_form_layout', function () {
+				throw new Error( 'A plugin fails.' );
+			} );`
+		);
+		await admin.visitAdminPage( 'edit-comments.php' );
+		await expect( page.locator( '.wp-list-table' ) ).toBeVisible();
+		await expect( page.locator( '#replyrow' ) ).toHaveCount( 1 );
+		await expect( getApp( page ) ).toHaveCount( 0 );
+	} );
+
+	test( 'remembers the choice of the classic screen', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( 'users.php' );
+		await getApp( page )
+			.getByRole( 'button', { name: 'Options', exact: true } )
+			.click();
+		await page
+			.getByRole( 'menuitem', { name: 'Switch to the classic screen' } )
+			.click();
+		await expect( page.locator( '.wp-list-table' ) ).toBeVisible();
+
+		await admin.visitAdminPage( 'users.php' );
+		await expect( page.locator( '.wp-list-table' ) ).toBeVisible();
+		await page
+			.getByRole( 'link', { name: 'Switch to the new screen' } )
+			.click();
+		await expect( heading( page, 'Users' ) ).toBeVisible();
+	} );
+} );

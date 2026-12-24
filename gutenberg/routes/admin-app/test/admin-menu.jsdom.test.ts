@@ -1,10 +1,15 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { getLinkedPath, getScreen, setCurrentMenuItem } from '../admin-menu';
 
+const postArgs = [ 'post_type', 'post_status', 's', 'paged' ];
 const settings = {
 	basePath: '/site/wp-admin',
-	screens: [ '/edit.php', '/edit.php?post_type=page' ],
-	args: [ 'post_type', 'post_status', 's', 'paged' ],
+	screens: {
+		'/edit.php': postArgs,
+		'/edit.php?post_type=page': postArgs,
+		'/edit-tags.php': [ 'taxonomy', 'post_type', 's' ],
+		'/users.php': [ 'role', 's' ],
+	},
 };
 
 function getLink( href: string, target = '' ) {
@@ -19,6 +24,8 @@ describe( 'getLinkedPath', () => {
 		'/site/wp-admin/edit.php',
 		'/site/wp-admin/edit.php?post_type=page',
 		'/site/wp-admin/edit.php?post_status=draft&paged=2',
+		'/site/wp-admin/edit-tags.php?taxonomy=category',
+		'/site/wp-admin/users.php?role=editor',
 	] )( 'returns %s', ( path ) => {
 		expect( getLinkedPath( getLink( path ), settings ) ).toBe( path );
 	} );
@@ -33,6 +40,11 @@ describe( 'getLinkedPath', () => {
 			'a filter that only the classic list has',
 			'/site/wp-admin/edit.php?cat=3',
 		],
+		[
+			'a filter of another list',
+			'/site/wp-admin/users.php?post_status=draft',
+		],
+		[ 'a form', '/site/wp-admin/options-general.php' ],
 		[ 'another folder', '/wp-admin/edit.php' ],
 		[ 'another site', 'https://example.org/site/wp-admin/edit.php' ],
 	] )( 'leaves a link to %s alone', ( _, href ) => {
@@ -54,6 +66,10 @@ describe( 'getScreen', () => {
 		[ '/edit.php?post_status=draft&paged=2', '/edit.php' ],
 		[ '/edit.php?post_type=post', '/edit.php' ],
 		[ '/edit.php?s=tea&post_type=page', '/edit.php?post_type=page' ],
+		[
+			'/edit-tags.php?s=tea&taxonomy=category',
+			'/edit-tags.php?taxonomy=category',
+		],
 	] )( 'returns the screen of %s', ( url, screen ) => {
 		expect( getScreen( settings.basePath + url, settings ) ).toBe( screen );
 	} );

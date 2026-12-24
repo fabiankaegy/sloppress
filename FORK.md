@@ -204,9 +204,29 @@ Large sites get less work for the database: the list of pages is flat above 5,00
 - `src/wp-admin/includes/class-wp-admin-app-posts-list-table.php`: runs the hooks of the list table to find what plugins add.
 - `src/wp-includes/admin-app.php`: registers the app and its views, and runs server functions on the screen that they are for. It also has the views of the classic lists, pages below their parent, and a fixed order for posts with the same date, in the REST API. The lists of the site editor use those. The endpoint of WordPress counts the posts in most views, and this adds the posts of the current user, and the statuses of plugins in the view of all posts. The Gutenberg plugin has its own version of the pages (`orderby_hierarchy`). When core gets it, delete this one.
 - `src/wp-includes/class-wp-entity-actions-registry.php`: one more context for actions, `page-header`.
-- `build:admin-app` in `Gruntfile.js`: compiles the app to `wp-includes/js/dist/react-apps/`.
+- `build:admin-app` in `Gruntfile.js`: compiles the app, from `gutenberg/routes/admin-screen/app.tsx`, to `wp-includes/js/dist/react-apps/`.
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminApp.php`, `tests/phpunit/tests/rest-api/adminAppLists.php`, `tests/e2e/specs/admin-app.test.js` with the example plugin `tests/e2e/assets/admin-app-extension.php`, and the `test/` folders next to the JavaScript. After a change to how screens open, also try it with a few large plugins, because their scripts are the hard part. The tests of the classic list open it with `posts_list=classic`. An upstream test that opens `edit.php` for posts or pages needs that argument as well.
+
+### Admin app: users, comments, terms and settings
+
+**Intent:** These screens look and react like the list of posts, and everything that WordPress and plugins put on them stays. That includes the fields of the Settings API and of profiles, and the scripts that work with them. A screen that nobody converted by hand can work too, because it is made from what the classic file prints.
+
+**How it works:** The file of a screen, such as `users.php`, runs as it always did, with its queries, permission checks and hooks. `WP_Admin_App_Screen` keeps what it prints. On the server, React renders the finished screen from that, in the same app as the list of posts:
+
+- **A list table** becomes `DataViews`. Columns, views, filters, row actions and bulk actions come from the table. The arguments in the URL are the same, and an action sends the same request as on the classic list. The app only runs the actions of core without a page load. For others, it follows the link or clicks the control of the plugin.
+- **A form** keeps its controls. PHP moves their table rows into sections, so what the form sends is the same, and scripts still find their elements. A layout says which row is in which section. Rows that no layout mentions have a section of their own. After saving, only the markup that is different changes.
+- **Anything else** shows as it is.
+
+When it fails, the classic screen shows, as it does without JavaScript. `admin_screen=classic` opens the classic screen, and the app has a link to it. The `admin_app_screens` filter removes a screen from the app, and `admin_app_form_layout` changes a form. Terms are only in the app for the taxonomies of post types whose lists are, because plugins often have scripts for the others.
+
+A screen with a form opens with a page load, because its scripts expect one. Lists open without, and saving a form has none.
+
+- `src/wp-admin/includes/admin-app-screens.php`: the screens. `class-wp-admin-app-screen.php` reads them, `admin-app-lists.php` reads list tables, `admin-app-forms.php` moves the rows of forms, and `admin-app-settings-forms.php` has the layouts of the settings.
+- `src/wp-admin/admin-footer.php`: the `admin_content_end` hook, where the app prints.
+- `gutenberg/routes/admin-screen/`: the app. `app.tsx` also has the list of posts.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminAppScreens.php`, `tests/e2e/specs/admin-app-screens.test.js` and `gutenberg/routes/admin-screen/test/`. The end-to-end tests of upstream are for the classic screens. They get them with a header that `tests/e2e/playwright.config.js` sends and `tests/e2e/assets/classic-screens.php` reads, so no upstream test has to change.
 
 ### Admin design
 

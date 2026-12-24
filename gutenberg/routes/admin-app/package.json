@@ -12,7 +12,8 @@
 		"@wordpress/element": "file:../../packages/element",
 		"@wordpress/i18n": "file:../../packages/i18n",
 		"@wordpress/icons": "file:../../packages/icons",
-		"@wordpress/theme": "file:../../packages/theme"
+		"@wordpress/theme": "file:../../packages/theme",
+		"@wordpress/ui": "file:../../packages/ui"
 	},
 	"devDependencies": {
 		"@types/react": "^19.3.0",

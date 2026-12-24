@@ -1,0 +1,318 @@
+<?php
+/**
+ * Admin app: a screen that is made from what its file prints.
+ *
+ * @package WordPress
+ * @subpackage Administration
+ */
+
+use Dom\Element;
+use Dom\HTMLDocument;
+
+// phpcs:disable WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- The names of the DOM.
+
+/**
+ * Keeps what the file of a screen prints, and shows it with React.
+ *
+ * @see wp_get_admin_app_screens()
+ */
+class WP_Admin_App_Screen {
+
+	/** The notices that WordPress moves below the title. */
+	const NOTICES = '.notice, .updated, .error, .settings-error';
+
+	/** The scripts of the classic lists. The app has its own code for what they do. */
+	const LIST_SCRIPTS = array( 'admin-comments', 'admin-tags', 'inline-edit-tax' );
+
+	/**
+	 * The name of the file.
+	 *
+	 * @var string
+	 */
+	private $file;
+
+	/**
+	 * What the hooks for notices printed. Null when they did not run.
+	 *
+	 * @var string|null
+	 */
+	private $notices;
+
+	/**
+	 * What the app shows.
+	 *
+	 * @var array
+	 */
+	private $data = array();
+
+	/**
+	 * The scripts that the app removed from the page.
+	 *
+	 * @var string[]
+	 */
+	private $removed_scripts = array();
+
+	/**
+	 * Constructor.
+	 *
+	 * @param string $file The name of the file, such as `users.php`.
+	 */
+	public function __construct( $file ) {
+		$this->file = $file;
+		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue' ), PHP_INT_MAX );
+		add_action( 'in_admin_header', 'wp_admin_app_print_start_script', PHP_INT_MIN );
+		add_action( 'admin_notices', 'ob_start', PHP_INT_MIN, 0 );
+		add_action( 'all_admin_notices', array( $this, 'capture_notices' ), PHP_INT_MAX );
+		add_action( 'admin_content_end', array( $this, 'print_screen' ) );
+		add_filter( 'wp_comment_reply', array( __CLASS__, 'skip_comment_reply' ) );
+	}
+
+	/**
+	 * Skips the form that replies to a comment, and the editor in it. The app has a dialog.
+	 *
+	 * @param string $content What a plugin shows in place of the form.
+	 * @return string What to show.
+	 */
+	public static function skip_comment_reply( $content ) {
+		return $content ? $content : '<!-- -->';
+	}
+
+	/**
+	 * Enqueues what the app needs.
+	 */
+	public function enqueue() {
+		wp_admin_app_enqueue();
+		$this->removed_scripts = array_filter( self::LIST_SCRIPTS, 'wp_script_is' );
+		wp_dequeue_script( $this->removed_scripts );
+	}
+
+	/**
+	 * Keeps the notices, and starts to keep the content.
+	 */
+	public function capture_notices() {
+		// A plugin can remove all functions from the hook, and then the classic screen shows.
+		if ( did_action( 'admin_notices' ) && has_action( 'admin_notices', 'ob_start' ) ) {
+			$this->notices = ob_get_clean();
+			ob_start();
+		}
+	}
+
+	/**
+	 * Prints the screen: the app, or else what the file printed.
+	 */
+	public function print_screen() {
+		if ( null === $this->notices ) {
+			return;
+		}
+		$content = ob_get_clean();
+		$js_vars = array( $GLOBALS['wp_list_table'] ?? null, '_js_vars' );
+		// It is for the scripts that are not on the page.
+		$has_vars = remove_action( 'admin_footer', $js_vars );
+
+		try {
+			$this->read( $content );
+			$rest = wp_admin_app_open( array( 'screen' => $this->file ), $this->data['classicUrl'] );
+		} catch ( Throwable $error ) {
+			error_log( "The admin app can not show {$this->file}. $error" );
+			array_map( 'wp_enqueue_script', $this->removed_scripts );
+			if ( $has_vars ) {
+				add_action( 'admin_footer', $js_vars );
+			}
+			echo $this->notices, $content; // phpcs:ignore WordPress.Security.EscapeOutput -- What the file printed.
+			if ( 'edit-comments.php' === $this->file ) {
+				remove_filter( 'wp_comment_reply', array( __CLASS__, 'skip_comment_reply' ) );
+				wp_comment_reply( '-1', true, 'detail' );
+			}
+			return;
+		}
+
+		// `common.js` moves the notices of plugins after this element.
+		echo '<div class="wrap"><hr class="wp-header-end">', $this->notices, '</div>', $rest; // phpcs:ignore WordPress.Security.EscapeOutput -- What the file printed, and React escapes.
+	}
+
+	/**
+	 * Returns what the app shows.
+	 *
+	 * @return array {
+	 *     The data, on top of wp_admin_app_get_screen().
+	 *
+	 *     @type string     $file        The name of the file.
+	 *     @type array[]    $links       The links next to the title, with a `label` and a `url`.
+	 *     @type array[]    $tabs        The views of a list, or the parts of a screen, with a `label`, a `href` and `isCurrent`.
+	 *     @type array|null $description What the screen is for, with a `text` and a `link`.
+	 *     @type array|null $list        The list. See wp_admin_app_read_list().
+	 *     @type string     $html        The content of a screen without a list, or what is next to the list.
+	 *     @type string     $htmlTitle   The title of what is next to the list.
+	 * }
+	 */
+	public function get_data() {
+		return $this->data;
+	}
+
+	/**
+	 * Reads what the file printed.
+	 *
+	 * @global string $title The title of the current screen.
+	 *
+	 * @param string $content The HTML.
+	 */
+	private function read( $content ) {
+		global $title;
+
+		$body = HTMLDocument::createFromString( "<!DOCTYPE html><meta charset=\"utf-8\"><body>$content", LIBXML_NOERROR )->body;
+		foreach ( array( ...self::get_children( $body ), ...$body->querySelectorAll( 'body > .wrap > *' ) ) as $element ) {
+			if ( $element->matches( self::NOTICES ) && ! $element->matches( '.inline' ) ) {
+				$this->notices .= self::take( $element );
+			}
+		}
+
+		$heading = $body->querySelector( '.wrap > h1, [class*="-title-section"] h1' );
+		$name    = '';
+		if ( $heading ) {
+			// `cloneNode()` keeps the links, which are next to the title or in it.
+			$copy = $heading->cloneNode( true );
+			foreach ( iterator_to_array( $copy->querySelectorAll( '.page-title-action, .subtitle, .count, .title-count' ) ) as $element ) {
+				$element->remove();
+			}
+			$name = self::get_text( $copy );
+		}
+
+		$links = array();
+		foreach ( iterator_to_array( $body->querySelectorAll( '.page-title-action' ) ) as $link ) {
+			if ( $link->hasAttribute( 'href' ) ) {
+				$links[] = array(
+					'label' => self::get_text( $link ),
+					'url'   => $link->getAttribute( 'href' ),
+				);
+			}
+			$link->remove();
+		}
+		foreach ( iterator_to_array( $body->querySelectorAll( '.wrap > :is(h1, .subtitle, .wp-header-end)' ) ) as $element ) {
+			$element->remove();
+		}
+
+		$tabs = $this->read_tabs( $body );
+		// The header of the screens about privacy only has the title and the tabs.
+		$heading?->closest( '.privacy-settings-header' )?->remove();
+		$layout     = wp_get_admin_app_form_layout( $this->file );
+		$list       = wp_admin_app_read_list( $this->file, $body );
+		$side       = '';
+		$side_title = '';
+		if ( $list ) {
+			$parts = iterator_to_array( $body->querySelectorAll( '#col-left .col-wrap > *, .edit-term-notes' ) );
+			$form  = $body->querySelector( '#col-left .form-wrap > h2' );
+			if ( $form ) {
+				$side_title = self::get_text( $form );
+				$form->remove();
+			}
+			$side = implode( '', array_map( array( __CLASS__, 'take' ), $parts ) );
+		} else {
+			foreach ( iterator_to_array( $body->querySelectorAll( 'form' ) ) as $form ) {
+				wp_admin_app_arrange_form( $form, $layout );
+			}
+			$side = $body->innerHTML;
+		}
+
+		$url        = remove_query_arg( wp_removable_query_args() );
+		$this->data = array(
+			'file'              => $this->file,
+			'title'             => '' !== $name ? $name : html_entity_decode( wp_strip_all_tags( (string) $title ), ENT_QUOTES, 'UTF-8' ),
+			'classicUrl'        => add_query_arg( 'admin_screen', 'classic', $url ),
+			'classicLabel'      => __( 'Switch to the classic screen' ),
+			'primaryAction'     => $list ? array_shift( $links ) : null,
+			'links'             => $links,
+			'tabs'              => $tabs,
+			'description'       => empty( $layout['description'] ) ? null : array(
+				'text' => $layout['description'],
+				'link' => $layout['link'] ?? null,
+			),
+			'list'              => $list,
+			'html'              => $side,
+			'htmlTitle'         => $side_title,
+			// The app has controls for the columns and the number of rows.
+			'hasScreenSettings' => ! $list || has_filter( 'screen_settings' ),
+		) + wp_admin_app_get_screen();
+	}
+
+	/**
+	 * Reads the views of a list, or the tabs of a screen.
+	 *
+	 * @param Element $body The content of the screen.
+	 * @return array[] The `label` and `href` of each, and whether it `isCurrent`.
+	 */
+	private function read_tabs( $body ) {
+		$tabs = array();
+		foreach ( $body->querySelectorAll( '.subsubsub a[href], nav:is(.nav-tab-wrapper, [class*="-tabs-wrapper"]) a[href]' ) as $link ) {
+			$tabs[] = array(
+				'label'     => self::get_text( $link ),
+				'href'      => $link->getAttribute( 'href' ),
+				'isCurrent' => $link->matches( '.current, .active, .nav-tab-active, [aria-current]' ),
+			);
+		}
+		foreach ( iterator_to_array( $body->querySelectorAll( '.subsubsub, nav:is(.nav-tab-wrapper, [class*="-tabs-wrapper"])' ) ) as $element ) {
+			$element->remove();
+		}
+		return $tabs;
+	}
+
+	/**
+	 * Returns the elements in an element. PHP 8.4 does not have `$children`.
+	 *
+	 * @param Dom\ParentNode $element The element.
+	 * @return Element[] Its children.
+	 */
+	public static function get_children( $element ) {
+		$children = array();
+		for ( $child = $element->firstElementChild; $child; $child = $child->nextElementSibling ) {
+			$children[] = $child;
+		}
+		return $children;
+	}
+
+	/**
+	 * Determines whether an element has a child that matches a selector.
+	 *
+	 * @param Element $element  The element.
+	 * @param string  $selector The selector.
+	 * @return bool Whether it has one.
+	 */
+	public static function has_child( $element, $selector ) {
+		foreach ( self::get_children( $element ) as $child ) {
+			if ( $child->matches( $selector ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Returns the text of an element, without the one for screen readers.
+	 *
+	 * @param Element|null $element The element.
+	 * @return string The text.
+	 */
+	public static function get_text( $element ) {
+		if ( ! $element ) {
+			return '';
+		}
+		if ( $element->querySelector( '.screen-reader-text, script, style' ) ) {
+			$element = $element->cloneNode( true );
+			foreach ( iterator_to_array( $element->querySelectorAll( '.screen-reader-text, script, style' ) ) as $hidden ) {
+				$hidden->remove();
+			}
+		}
+		return trim( preg_replace( '/\s+/u', ' ', $element->textContent ) );
+	}
+
+	/**
+	 * Removes an element, and returns its HTML.
+	 *
+	 * @param Element $element The element.
+	 * @return string The HTML.
+	 */
+	public static function take( $element ) {
+		$html = $element->ownerDocument->saveHtml( $element );
+		$element->remove();
+		return $html;
+	}
+}

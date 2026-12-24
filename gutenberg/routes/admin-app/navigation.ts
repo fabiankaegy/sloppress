@@ -4,8 +4,14 @@ import {
 	useLayoutEffect,
 	useTransition,
 } from '@wordpress/element';
+import { __ } from '@wordpress/i18n';
 import { useNavigation } from '@wordpress/react-server';
-import { getLinkedPath, getScreen, setCurrentMenuItem } from './admin-menu';
+import {
+	getLinkedPath,
+	getScreen,
+	getScreenArgs,
+	setCurrentMenuItem,
+} from './admin-menu';
 import { getPageData } from './page';
 import {
 	addScripts,
@@ -118,6 +124,10 @@ function needsPageLoad( path: string ): boolean {
 		)
 	) {
 		rememberPageScreen( currentPath, 'it fills the cells of a column' );
+		return true;
+	}
+	// Such as a form. Its scripts only work with the elements of the page load.
+	if ( ! getScreenArgs( currentPath, page ) ) {
 		return true;
 	}
 	const screens = getPageScreens();
@@ -254,6 +264,81 @@ async function open( href: string, options: object, navigate: Navigate ) {
 	}
 }
 
+/** Sends a request, and shows the screen that the server answers with. */
+export type Send = ( url: string, init?: RequestInit ) => Promise< void >;
+
+/**
+ * Sends a request that changes something, such as the one of a form or of a link with
+ * a nonce. The server answers with the screen, and with a notice.
+ *
+ * @param url       The URL.
+ * @param init      The request.
+ * @param navigate  Shows a page.
+ * @param onMessage Gets the text of a notice that only confirms the change.
+ */
+async function send(
+	url: string,
+	init: RequestInit | undefined,
+	navigate: Navigate,
+	onMessage?: ( message: string ) => void
+) {
+	const navigation = ++lastNavigation;
+	const response = await window.fetch( url, {
+		...init,
+		credentials: 'same-origin',
+		headers: { 'X-WP-React-Rows': '1' },
+	} );
+	const html = await response.text();
+	const source = parseScreen( html );
+	const screen = readScreen( source );
+	const page = getPageData()!;
+	invalidateScreens();
+	if ( ! screen && ! ( response.ok && response.redirected ) ) {
+		throw new Error(
+			source.querySelector( '.wp-die-message' )?.textContent?.trim() ||
+				__( 'Something went wrong. Reload the page and try again.' )
+		);
+	}
+	if ( navigation !== lastNavigation ) {
+		return;
+	}
+	// Without the arguments for the notice.
+	const canonical = source
+		.getElementById( 'wp-admin-canonical' )
+		?.getAttribute( 'href' );
+	const path = response.redirected
+		? getPath( canonical || response.url )
+		: currentPath;
+	if (
+		! screen ||
+		getScreen( path, page ) !== getScreen( currentPath, page )
+	) {
+		window.location.assign( response.url );
+		return;
+	}
+
+	updateSettingsTime( source );
+	for ( const notice of screen.notices.flatMap( ( node ) =>
+		node instanceof Element
+			? Array.from( node.querySelectorAll( '.notice-success, .updated' ) )
+			: []
+	) ) {
+		const text = notice.textContent?.trim();
+		if ( onMessage && text && ! notice.querySelector( 'a, input' ) ) {
+			onMessage( text );
+			notice.remove();
+		}
+	}
+	visited.set( path, { ...screen, time: Date.now() + 1 } );
+	navigate( path, {
+		html,
+		force: true,
+		replace: true,
+		loadingAnimation: false,
+		screenReaderAnnouncement: false,
+	} );
+}
+
 /**
  * Replaces the current screen with a new version, when it is from a while ago.
  *
@@ -364,11 +449,16 @@ function listenToLinks( openPath: ( path: string ) => void ) {
  * admin menu, the toolbar and the notices. It loads the page instead when a screen
  * can not work without that.
  *
- * @param data What the server rendered the screen with. It is another object for
- *             every version of the screen.
- * @return How to open a URL, and whether one is loading.
+ * @param data              What the server rendered the screen with. It is another object
+ *                          for every version of the screen.
+ * @param options
+ * @param options.onMessage Shows what a request has changed, or why it did not work.
+ * @return How to open a URL and to send a request, and whether one is loading.
  */
-export function useAdminNavigation( data: unknown ) {
+export function useAdminNavigation(
+	data: unknown,
+	{ onMessage }: { onMessage?: ( message: string ) => void } = {}
+) {
 	const { url, isPending, navigate } = useNavigation();
 	const [ isLoading, startLoading ] = useTransition();
 
@@ -376,6 +466,23 @@ export function useAdminNavigation( data: unknown ) {
 		( href: string, options: { replace?: boolean } = {} ) =>
 			startLoading( () => open( href, options, navigate ) ),
 		[ navigate ]
+	);
+
+	const submit = useCallback(
+		( run: ( sendRequest: Send ) => Promise< void > ) =>
+			new Promise< void >( ( resolve ) =>
+				startLoading( async () => {
+					try {
+						await run( ( href, init ) =>
+							send( href, init, navigate, onMessage )
+						);
+					} catch ( error ) {
+						onMessage?.( ( error as Error ).message );
+					}
+					resolve();
+				} )
+			),
+		[ navigate, onMessage ]
 	);
 
 	// Before the browser paints the new screen.
@@ -403,5 +510,5 @@ export function useAdminNavigation( data: unknown ) {
 
 	useEffect( () => listenToLinks( openUrl ), [ openUrl ] );
 
-	return { navigate: openUrl, isNavigating: isLoading || isPending };
+	return { navigate: openUrl, submit, isNavigating: isLoading || isPending };
 }

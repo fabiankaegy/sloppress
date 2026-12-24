@@ -110,6 +110,8 @@
 		{ "path": "routes/admin-app/tsconfig.test.json" },
 		{ "path": "routes/admin-post-list" },
 		{ "path": "routes/admin-post-list/tsconfig.test.json" },
+		{ "path": "routes/admin-screen" },
+		{ "path": "routes/admin-screen/tsconfig.test.json" },
 		{ "path": "routes/connectors-home" },
 		{ "path": "routes/connectors-home/tsconfig.test.json" },
 		{ "path": "routes/dashboard" },

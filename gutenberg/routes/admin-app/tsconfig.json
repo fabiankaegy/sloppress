@@ -29,6 +29,9 @@
 		},
 		{
 			"path": "../../packages/theme/tsconfig.build.json"
+		},
+		{
+			"path": "../../packages/ui/tsconfig.build.json"
 		}
 	],
 	"include": [

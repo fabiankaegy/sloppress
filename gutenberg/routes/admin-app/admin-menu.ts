@@ -1,6 +1,9 @@
 import type { PageData } from './page';
 
-type Settings = Pick< PageData, 'basePath' | 'screens' | 'args' >;
+type Settings = Pick< PageData, 'basePath' | 'screens' >;
+
+/** The query arguments that belong to the name of a screen. */
+const NAME_ARGS = [ 'taxonomy', 'post_type' ];
 
 /**
  * Returns the path that a link leads to, when it is one of the app's screens.
@@ -14,7 +17,7 @@ export function getLinkedPath(
 	link: HTMLAnchorElement,
 	settings: Settings
 ): string | undefined {
-	const { basePath, screens, args } = settings;
+	const { basePath } = settings;
 	if (
 		link.origin !== window.location.origin ||
 		( link.target && link.target !== '_self' ) ||
@@ -25,10 +28,30 @@ export function getLinkedPath(
 	}
 	const path = link.pathname + link.search;
 	const names = Array.from( new URLSearchParams( link.search ).keys() );
-	return names.every( ( name ) => args.includes( name ) ) &&
-		screens.includes( getScreen( path, settings ) )
+	const args = getScreenArgs( path, settings );
+	return args && names.every( ( name ) => args.includes( name ) )
 		? path
 		: undefined;
+}
+
+/**
+ * Returns the query arguments that the screen of a path can have.
+ *
+ * @param path     The path.
+ * @param settings The screens of the app.
+ * @return The names of the arguments, or undefined for a screen that needs a page load.
+ */
+export function getScreenArgs(
+	path: string,
+	settings: Settings
+): string[] | undefined {
+	const screen = getScreen( path, settings );
+	return (
+		settings.screens[ screen ] ??
+		( screen.includes( '?taxonomy=' )
+			? settings.screens[ screen.split( '?' )[ 0 ] ]
+			: undefined )
+	);
 }
 
 /**
@@ -40,10 +63,12 @@ export function getLinkedPath(
  */
 export function getScreen( path: string, settings: Settings ): string {
 	const [ file, query ] = path.slice( settings.basePath.length ).split( '?' );
-	const postType = new URLSearchParams( query ).get( 'post_type' );
-	return postType && postType !== 'post'
-		? `${ file }?post_type=${ postType }`
-		: file;
+	const args = new URLSearchParams( query );
+	const name = NAME_ARGS.map( ( key ) => [ key, args.get( key ) ] )
+		.filter( ( [ , value ] ) => value && value !== 'post' )
+		.map( ( [ key, value ] ) => `${ key }=${ value }` )
+		.join( '&' );
+	return name ? `${ file }?${ name }` : file;
 }
 
 /**

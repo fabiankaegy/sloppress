@@ -1,0 +1,449 @@
+/* Lists. */
+
+.admin-app__columns {
+	display: flex;
+	flex: 1;
+	min-height: 0;
+	container-type: inline-size;
+}
+
+.admin-app__list {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+}
+
+/* The markup of the cells is the one of the classic list. */
+.admin-app__cell {
+	white-space: normal;
+}
+
+.admin-app__cell p {
+	margin: 0;
+	font-size: inherit;
+	line-height: inherit;
+}
+
+.admin-app__cell p + p {
+	margin-block-start: var(--wpds-dimension-gap-sm);
+}
+
+.admin-app__cell .comments-edit-item-link {
+	margin: 0;
+	font-weight: inherit;
+	white-space: normal;
+}
+
+/* The title of the post says enough. */
+.admin-app__cell :is(.comments-view-item-link, .post-com-count-wrapper) {
+	display: none;
+}
+
+.admin-app__title {
+	display: grid;
+	gap: 2px;
+}
+
+.admin-app__title-detail {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-size: var(--wpds-typography-font-size-sm);
+	font-weight: var(--wpds-typography-font-weight-default);
+}
+
+.admin-app__image {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.admin-app__badge {
+	display: inline-block;
+	padding: 0 var(--wpds-dimension-padding-sm);
+	border-radius: var(--wpds-border-radius-sm);
+	background: var(--wpds-color-background-surface-caution);
+	color: var(--wpds-color-foreground-content-caution);
+	font-size: 12px;
+	line-height: 24px;
+}
+
+/* On a phone, a comment is below its author. */
+@container (max-width: 600px) {
+	.admin-app__list .dataviews-view-table:has(.column-comment),
+	.admin-app__list .dataviews-view-table:has(.column-comment) tbody {
+		display: block;
+	}
+
+	.admin-app__list .dataviews-view-table:has(.column-comment) thead,
+	.admin-app__list .dataviews-view-table td:has(.column-response, .column-date, .column-status:empty) {
+		display: none;
+	}
+
+	.admin-app__list .dataviews-view-table tbody tr:has(.column-comment) {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	}
+
+	.admin-app__list .dataviews-view-table tbody tr:has(.column-comment) > td {
+		grid-row: 1;
+		/* The width of a column is in its style attribute. */
+		width: auto !important;
+		/* The line between the rows. */
+		background-image: none;
+	}
+
+	.admin-app__list .dataviews-view-table tbody tr:has(.column-comment) > td::before {
+		display: none;
+	}
+
+	.admin-app__list .dataviews-view-table tbody tr > td:has(.column-comment) {
+		grid-row: 2;
+		grid-column: 2 / -1;
+		padding-block-start: 0;
+		padding-inline-end: var(--wpds-dimension-padding-2xl);
+	}
+
+	.admin-app__list .dataviews-view-table tbody tr:has(.column-comment) > td:has(.column-status) {
+		grid-row: 3;
+		grid-column: 2;
+		padding-block-start: 0;
+	}
+
+	.admin-app__list .dataviews-view-table tbody tr:has(.column-comment) > td:first-child {
+		padding-inline-start: var(--wpds-dimension-padding-2xl);
+	}
+}
+
+/* The form next to a list. */
+
+.admin-app__side {
+	box-sizing: border-box;
+	flex: 0 0 360px;
+	overflow-y: auto;
+	padding: var(--wpds-dimension-padding-xl) var(--wpds-dimension-padding-2xl);
+	border-inline-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+}
+
+.admin-app__side > h2 {
+	margin: 0 0 var(--wpds-dimension-gap-lg);
+}
+
+@media (max-width: 860px) {
+	.admin-app__columns {
+		flex-direction: column;
+		overflow-y: auto;
+	}
+
+	.admin-app__list,
+	.admin-app__side {
+		flex: none;
+	}
+
+	.admin-app__side {
+		overflow: visible;
+		border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+		border-inline-start: 0;
+	}
+}
+
+/* Content. */
+
+.admin-app__content {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	container-type: inline-size;
+}
+
+.admin-app__content .admin-app__server-html,
+.admin-app__content .wrap {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	margin: 0;
+}
+
+/* What is not a form in sections. */
+.admin-app__content .wrap > :not(.admin-app__form, script, style) {
+	margin-inline: var(--wpds-dimension-padding-2xl);
+}
+
+/* A form in sections. The rows are the ones of the classic table. */
+
+.admin-app__form {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+}
+
+/* The classic form of a term is narrow. */
+#edittag.admin-app__form {
+	max-width: none;
+}
+
+.admin-app__sections {
+	box-sizing: border-box;
+	flex: 1;
+	width: 100%;
+	max-width: 1080px;
+	padding: 0 var(--wpds-dimension-padding-2xl);
+}
+
+.admin-app__section {
+	display: grid;
+	grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+	gap: var(--wpds-dimension-gap-lg) var(--wpds-dimension-gap-2xl);
+	padding-block: var(--wpds-dimension-padding-3xl);
+}
+
+.admin-app__section + .admin-app__section {
+	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+}
+
+.admin-app__section-about :is(h2, h3),
+.admin-app__side > h2 {
+	margin: 0;
+	padding: 0;
+	font-size: var(--wpds-typography-font-size-lg);
+	font-weight: 500;
+	line-height: 24px;
+}
+
+.admin-app__section-about p {
+	max-width: 40ch;
+	margin: var(--wpds-dimension-gap-sm) 0 0;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-size: inherit;
+	line-height: var(--wpds-typography-line-height-sm);
+	overflow-wrap: anywhere;
+	text-wrap: pretty;
+}
+
+.admin-app__section-fields {
+	min-width: 0;
+}
+
+/* Fields of plugins without a table. */
+.admin-app__section-fields > :is(label, p):not(:first-child) {
+	display: block;
+	margin-block-start: var(--wpds-dimension-gap-lg);
+}
+
+.admin-app .admin-app__section-fields > :is([type="checkbox"], [type="radio"]) {
+	margin-block: calc(var(--wpds-dimension-gap-lg) + 2px) 0;
+	vertical-align: top;
+}
+
+/* The rest of the line, so that the next field starts below it. */
+.admin-app .admin-app__section-fields > :is([type="checkbox"], [type="radio"]) + label {
+	display: inline-block;
+	width: calc(100% - 32px);
+	margin-inline-start: var(--wpds-dimension-gap-xs);
+	vertical-align: top;
+}
+
+.admin-app__section-fields .form-table {
+	margin: 0;
+}
+
+.admin-app__section-fields .form-table,
+.admin-app__section-fields .form-table > tbody > tr,
+.admin-app__section-fields .form-table > tbody > tr > :is(th, td) {
+	display: block;
+	width: auto;
+}
+
+.admin-app__section-fields .form-table > tbody {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--wpds-dimension-gap-xl) var(--wpds-dimension-gap-lg);
+}
+
+.admin-app__section-fields .form-table > tbody > tr:not(.admin-app__half) {
+	grid-column: 1 / -1;
+}
+
+.admin-app__section-fields .form-table tr:is([hidden], .hidden, .hide-if-js, .pw-weak),
+.admin-app__section-fields .form-table[hidden] {
+	display: none;
+}
+
+.admin-app__section-fields .form-table > tbody > tr > :is(th, td) {
+	padding: 0;
+	margin: 0;
+}
+
+.admin-app__section-fields .form-table > tbody > tr > th,
+.admin-app__side .form-field > label {
+	color: var(--wpds-color-foreground-content-neutral);
+	font-size: var(--wpds-typography-font-size-md);
+	font-weight: 500;
+	line-height: var(--wpds-typography-line-height-sm);
+}
+
+.admin-app__section-fields .form-table > tbody > tr > th:not(:empty, .screen-reader-text) {
+	margin-block-end: var(--wpds-dimension-gap-sm);
+}
+
+.admin-app__section-fields .form-table > tbody > tr > th label {
+	padding: 0;
+	font-weight: inherit;
+	vertical-align: baseline;
+}
+
+/* The controls. */
+
+/* The ID is because the classic forms have styles by their ID. */
+#wp-admin-app :is(.admin-app__section-fields, .admin-app__side) :is(input:is([type="text"], [type="email"], [type="url"], [type="tel"], [type="number"], [type="password"]), select, textarea) {
+	box-sizing: border-box;
+	width: 100%;
+	min-width: 0;
+	max-width: 100%;
+	margin: 0;
+	border-radius: var(--wpds-border-radius-sm);
+}
+
+#wp-admin-app .admin-app__section-fields td :is(input.small-text, input.tiny-text) {
+	width: 9em;
+}
+
+/* One choice per line. The classic form has line breaks for that. */
+.admin-app .admin-app__section-fields fieldset label:has(input) {
+	display: block;
+	width: fit-content;
+	margin: 0;
+	padding-block: var(--wpds-dimension-padding-xs);
+	line-height: 1.5;
+}
+
+.admin-app .admin-app__section-fields label:has(input) + br {
+	display: none;
+}
+
+.admin-app .admin-app__section-fields :is(p, li) {
+	margin: 0;
+	font-size: inherit;
+}
+
+.admin-app .admin-app__section-fields :is(.description, .timezone-info, .date-time-doc),
+.admin-app__side .form-field p {
+	margin: var(--wpds-dimension-gap-sm) 0 0;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-size: var(--wpds-typography-font-size-sm);
+	font-style: normal;
+	line-height: var(--wpds-typography-line-height-sm);
+}
+
+.admin-app .admin-app__section-fields td .admin-app__toggle-label {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: center;
+	padding: 0;
+	font-weight: 400;
+}
+
+.admin-app .admin-app__section-fields td:has(.admin-app__toggle) :is(.description, .admin-app__toggle-label ~ a) {
+	margin-block-start: var(--wpds-dimension-gap-xs);
+	padding-inline-start: calc(32px + var(--wpds-dimension-gap-sm));
+}
+
+.admin-app__section-fields .available-structure-tags ul {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-sm);
+	margin: var(--wpds-dimension-gap-sm) 0 0;
+}
+
+/* The preview of a widget area, a password or an icon is as wide as the other fields. */
+.admin-app__section-fields .wp-pwd {
+	display: block;
+	max-width: none;
+}
+
+.admin-app__section-fields .button {
+	margin: 0;
+}
+
+.admin-app__section-fields .site-icon-action-buttons {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+}
+
+.admin-app input.admin-app__toggle[type="checkbox"] {
+	flex: none;
+	box-sizing: border-box;
+	width: 32px;
+	min-width: 0;
+	height: 16px;
+	margin: 0;
+	padding: 0;
+	border: 1px solid var(--wpds-color-foreground-content-neutral-weak);
+	border-radius: 8px;
+	background: transparent;
+	box-shadow: none;
+	transition: background-color 0.1s, border-color 0.1s;
+}
+
+.admin-app input.admin-app__toggle[type="checkbox"]::before {
+	content: "";
+	display: block;
+	float: none;
+	width: 10px;
+	height: 10px;
+	margin: 2px;
+	border-radius: 50%;
+	background: var(--wpds-color-foreground-content-neutral-weak);
+	transition: transform 0.1s;
+}
+
+.admin-app input.admin-app__toggle[type="checkbox"]:checked {
+	border-color: var(--wp-admin-theme-color);
+	background: var(--wp-admin-theme-color);
+}
+
+.admin-app input.admin-app__toggle[type="checkbox"]:checked::before {
+	background: #fff;
+	transform: translateX(16px);
+}
+
+.admin-app input.admin-app__toggle[type="checkbox"]:focus-visible {
+	outline: var(--wpds-border-width-focus) solid var(--wp-admin-theme-color);
+	outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.admin-app input.admin-app__toggle[type="checkbox"],
+	.admin-app input.admin-app__toggle[type="checkbox"]::before {
+		transition: none;
+	}
+}
+
+.admin-app__form-footer {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: center;
+	justify-content: flex-end;
+	position: sticky;
+	inset-block-end: 0;
+	z-index: 1;
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
+	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	background: var(--wpds-color-background-surface-neutral-strong);
+}
+
+.admin-app__form-footer .submit {
+	margin: 0;
+	padding: 0;
+}
+
+@container (max-width: 720px) {
+	.admin-app__section {
+		grid-template-columns: minmax(0, 1fr);
+		padding-block: var(--wpds-dimension-padding-2xl);
+	}
+
+	.admin-app__section-about p {
+		max-width: none;
+	}
+}

@@ -1,3 +1,5 @@
+import { getPageData } from './page';
+
 /**
  * The elements that the server printed, with the attributes they had then. What
  * is not in here, or is different by now, comes from a script.
@@ -98,4 +100,37 @@ export function morphChildren(
 	}
 
 	nodes.slice( index ).forEach( ( node ) => node.remove() );
+}
+
+/**
+ * Remembers the markup of an element, before scripts change it. A page load does
+ * that for what is on the page then.
+ *
+ * @param element The element.
+ */
+export function rememberServerHtml( element: Element ) {
+	const { elements } = getPageData()!;
+	if (
+		! element.firstElementChild ||
+		elements.has( element.firstElementChild )
+	) {
+		return;
+	}
+	const copies = element.cloneNode( true ) as Element;
+	const all = copies.querySelectorAll( '*' );
+	element
+		.querySelectorAll( '*' )
+		.forEach( ( child, index ) => elements.set( child, all[ index ] ) );
+}
+
+/**
+ * Changes the markup of an element to another version from the server.
+ *
+ * @param element The element.
+ * @param html    The markup.
+ */
+export function updateServerHtml( element: Element, html: string ) {
+	const template = document.createElement( 'template' );
+	template.innerHTML = html;
+	morphChildren( element, template.content, getPageData()!.elements );
 }

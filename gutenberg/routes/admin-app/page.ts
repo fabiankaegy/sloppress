@@ -4,10 +4,11 @@ import type { ServerElements } from './morph';
 export interface PageData {
 	/** The path of the admin, such as `/wp-admin`. */
 	basePath: string;
-	/** The admin screens the app has, such as `/edit.php?post_type=page`. */
-	screens: string[];
-	/** The query arguments that a screen of the app can have. */
-	args: string[];
+	/**
+	 * The query arguments that open without a page load, for each screen, such as
+	 * `/edit.php?post_type=page`.
+	 */
+	screens: Record< string, string[] >;
 	/** The classes of the body, before scripts changed them. */
 	bodyClass: string;
 	/** The IDs of the elements that plugins print outside the content. */

@@ -3,7 +3,7 @@ import type { Action, RenderModalProps } from '@wordpress/dataviews';
 import { useMemo, useState, useTransition } from '@wordpress/element';
 import { __, _n, _x, sprintf } from '@wordpress/i18n';
 import { backup, drawerRight, external, trash } from '@wordpress/icons';
-import { invalidateScreens } from '@wordpress/routes-admin-app';
+import { clickRowAction, invalidateScreens } from '@wordpress/routes-admin-app';
 import type { ReactNode } from 'react';
 import { InputControl, Stack, Text } from '@wordpress/ui';
 import type { Item, ListAction, Screen, ServerFunctions } from './types';
@@ -395,20 +395,4 @@ function getText( html: string ) {
 	const template = document.createElement( 'template' );
 	template.innerHTML = html;
 	return template.content.textContent?.trim() ?? '';
-}
-
-/**
- * Clicks the link or the button of a row action, as if it was in the page. That
- * also runs the scripts that listen to it.
- *
- * @param html The markup of the row action.
- */
-function clickRowAction( html: string ) {
-	const container = document.createElement( 'div' );
-	container.className = 'row-actions';
-	container.hidden = true;
-	container.innerHTML = html;
-	document.getElementById( 'wpbody-content' )?.append( container );
-	container.querySelector< HTMLElement >( 'a, button' )?.click();
-	container.remove();
 }

@@ -1,0 +1,565 @@
+<?php
+/**
+ * Admin app: how the app lays out the forms of the admin.
+ *
+ * The file of a screen still prints its form. PHP moves the rows of its tables into
+ * sections, before React renders the screen. They stay the same elements, with the
+ * same names, IDs and classes, so what the form sends is the same, and the scripts of
+ * WordPress and plugins work with it. A layout only says in which section a row shows,
+ * and with which texts. Rows that no layout mentions show in a section of their own.
+ *
+ * @package WordPress
+ * @subpackage Administration
+ */
+
+use Dom\Element;
+
+// phpcs:disable WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- The names of the DOM.
+
+/**
+ * Returns the layout of the form on a screen.
+ *
+ * @param string $file The name of the file, such as `profile.php`.
+ * @return array {
+ *     The layout. Empty for a form that shows in the order of its markup.
+ *
+ *     @type string  $description Optional. What the screen is for.
+ *     @type array   $link        Optional. A link to more information, with a `text` and a `url`.
+ *     @type array[] $sections    The sections. Each has an `id`, a `title`, a `description`, an optional
+ *                                `link`, and `fields`. A field is the name of a control, or the class of
+ *                                a table row. With a dot in front of it, it is the class of any element.
+ *                                An array of two fields shows them side by side.
+ *     @type array[] $fields      Optional. What is different from the markup, keyed by the name of the
+ *                                field: `label`, `description`, `placeholder`, `control` for a checkbox
+ *                                that looks like a `toggle`, `options` with new labels keyed by value, and
+ *                                `visible_when`, an array with a `field` and a `value`.
+ * }
+ */
+function wp_get_admin_app_form_layout( $file ) {
+	$layout = array();
+
+	switch ( $file ) {
+		case 'user-new.php':
+			$layout = wp_admin_app_get_new_user_form_layout();
+			break;
+		case 'profile.php':
+		case 'user-edit.php':
+			$layout = wp_admin_app_get_user_form_layout( defined( 'IS_PROFILE_PAGE' ) && IS_PROFILE_PAGE );
+			break;
+		case 'term.php':
+			$layout = wp_admin_app_get_term_form_layout();
+			break;
+		default:
+			$layout = wp_admin_app_get_settings_form_layout( $file );
+	}
+
+	/**
+	 * Filters how the app lays out the form of a screen.
+	 *
+	 * Use it to move a field of a plugin into one of the sections.
+	 *
+	 * @param array  $layout The layout. See wp_get_admin_app_form_layout().
+	 * @param string $file   The name of the file, such as `profile.php`.
+	 */
+	return apply_filters( 'admin_app_form_layout', $layout, $file );
+}
+
+/**
+ * Returns the layout of the form that adds a user.
+ *
+ * @return array The layout.
+ */
+function wp_admin_app_get_new_user_form_layout() {
+	return array(
+		'description' => __( 'Create an account for someone and choose what they can do on the site.' ),
+		'link'        => array(
+			'text' => __( 'Learn more about adding users' ),
+			'url'  => __( 'https://wordpress.org/documentation/article/users-add-new-screen/' ),
+		),
+		'sections'    => array(
+			array(
+				'id'          => 'account',
+				'title'       => __( 'Account' ),
+				'description' => __( 'Who the account is for. The username and email are how they sign in.' ),
+				'fields'      => array( 'user_login', 'email', array( 'first_name', 'last_name' ), 'url', 'locale' ),
+			),
+			array(
+				'id'          => 'access',
+				'title'       => __( 'Access' ),
+				'description' => __( 'What they can do, and how they get in for the first time.' ),
+				'link'        => array(
+					'text' => __( 'Learn about roles' ),
+					'url'  => __( 'https://wordpress.org/documentation/article/roles-and-capabilities/' ),
+				),
+				'fields'      => array( 'role', 'user-pass1-wrap', 'user-pass2-wrap', 'pw-weak', 'send_user_notification', 'noconfirmation' ),
+			),
+		),
+		'fields'      => array(
+			'user_login'             => array( 'description' => __( 'It cannot be changed later.' ) ),
+			'send_user_notification' => array(
+				'label'       => __( 'Send the new user an email about their account' ),
+				'description' => __( 'It includes a link to set a password.' ),
+				'control'     => 'toggle',
+			),
+			'noconfirmation'         => array( 'control' => 'toggle' ),
+		),
+	);
+}
+
+/**
+ * Returns the layout of the form of a user.
+ *
+ * @global WP_User $profile_user The user.
+ *
+ * @param bool $is_profile Whether it is the form of the current user.
+ * @return array The layout.
+ */
+function wp_admin_app_get_user_form_layout( $is_profile ) {
+	$name_fields = array( 'user_login', 'role', array( 'first_name', 'last_name' ), array( 'nickname', 'display_name' ) );
+
+	return array(
+		'sections' => array(
+			array(
+				'id'          => 'name',
+				'title'       => __( 'Name' ),
+				'description' => $is_profile
+					? __( 'How you are named on the site, and the name your posts and comments show.' )
+					: __( 'How the user is named on the site, and the name their posts and comments show.' ),
+				'fields'      => $name_fields,
+			),
+			array(
+				'id'          => 'contact',
+				'title'       => __( 'Contact info' ),
+				'description' => __( 'Where the site sends emails. The address is also a way to log in and to reset the password.' ),
+				'fields'      => array_merge( array( 'email', 'url' ), array_keys( wp_get_user_contact_methods( $GLOBALS['profile_user'] ?? null ) ) ),
+			),
+			array(
+				'id'          => 'about',
+				'title'       => $is_profile ? __( 'About yourself' ) : __( 'About the user' ),
+				'description' => __( 'The profile picture comes from Gravatar, for the email address above.' ),
+				'fields'      => array( 'user-profile-picture', 'description' ),
+			),
+			array(
+				'id'          => 'preferences',
+				'title'       => __( 'Personal options' ),
+				'description' => __( 'How the admin looks and behaves for this account.' ),
+				'fields'      => array( 'locale', 'user-admin-color-wrap', 'rich_editing', 'syntax_highlighting', 'comment_shortcuts', 'admin_bar_front', 'infinite_scrolling' ),
+			),
+			array(
+				'id'          => 'account',
+				'title'       => __( 'Account management' ),
+				'description' => $is_profile
+					? __( 'Your password, and the places where you are logged in.' )
+					: __( 'The password of the user, and the places where they are logged in.' ),
+				'fields'      => array( 'user-pass1-wrap', 'user-pass2-wrap', 'pw-weak', 'user-generate-reset-link-wrap', 'user-sessions-wrap' ),
+			),
+		),
+		'fields'   => array(
+			'display_name'       => array( 'label' => __( 'Display name' ) ),
+			'description'        => array( 'label' => __( 'Biographical info' ) ),
+			'comment_shortcuts'  => array(
+				'label'   => __( 'Use keyboard shortcuts to moderate comments' ),
+				'control' => 'toggle',
+			),
+			'admin_bar_front'    => array(
+				'label'   => __( 'Show the toolbar when viewing the site' ),
+				'control' => 'toggle',
+			),
+			'infinite_scrolling' => array(
+				'label'   => __( 'Load more files while scrolling in the media library' ),
+				'control' => 'toggle',
+			),
+		),
+	);
+}
+
+/**
+ * Returns the layout of the form of a term.
+ *
+ * @global string $taxonomy The taxonomy.
+ *
+ * @return array The layout.
+ */
+function wp_admin_app_get_term_form_layout() {
+	return array(
+		'sections' => array(
+			array(
+				'id'          => 'details',
+				'title'       => __( 'Details' ),
+				'description' => is_taxonomy_hierarchical( $GLOBALS['taxonomy'] )
+					? __( 'The name, the address on the site, and the place among the others.' )
+					: __( 'The name, the address on the site, and what it is about.' ),
+				'fields'      => array( 'name', 'slug', 'parent', 'description' ),
+			),
+		),
+	);
+}
+
+/**
+ * Moves the rows of a form into sections.
+ *
+ * A row can be in a section of the layout. The others stay in the order of the form,
+ * with a section for each heading.
+ *
+ * @param Element $form   The form.
+ * @param array   $layout The layout. See wp_get_admin_app_form_layout().
+ */
+function wp_admin_app_arrange_form( $form, $layout ) {
+	// A screen with meta boxes has its own columns.
+	if ( ! $form->querySelector( 'table.form-table' ) || $form->querySelector( '#poststuff' ) ) {
+		return;
+	}
+	$document = $form->ownerDocument;
+
+	// Controls that do not show have to stay, and scripts can look for them.
+	$rest    = array();
+	$footer  = array();
+	$scripts = array();
+	$empty   = array();
+	$current = null;
+	$add     = static function ( $title = '' ) use ( &$rest, &$current ) {
+		$rest[]  = array(
+			'title'   => $title,
+			'intro'   => array(),
+			'content' => array(),
+		);
+		$current = array_key_last( $rest );
+	};
+	$add();
+	$visit = static function ( $element ) use ( &$visit, &$rest, &$footer, &$scripts, &$empty, &$current, $add ) {
+		if ( $element->matches( '.submit, .edit-tag-actions' ) ) {
+			$footer[] = $element;
+		} elseif ( $element->matches( 'script' ) ) {
+			$scripts[] = $element;
+		} elseif ( $element->matches( 'h2, h3' ) ) {
+			$add( WP_Admin_App_Screen::get_text( $element ) );
+			$rest[ $current ]['heading'] = $element;
+		} elseif ( $element->matches( 'div' ) && ! WP_Admin_App_Screen::has_child( $element, '.form-wrap' ) && WP_Admin_App_Screen::has_child( $element, 'h2, h3, table.form-table, .submit, .edit-tag-actions' ) ) {
+			foreach ( WP_Admin_App_Screen::get_children( $element ) as $child ) {
+				$visit( $child );
+			}
+			$empty[] = $element;
+		} elseif ( $element->matches( 'div' ) && WP_Admin_App_Screen::has_child( $element, 'h2, h3' ) ) {
+			// Its script looks for the rest in the element.
+			foreach ( WP_Admin_App_Screen::get_children( $element ) as $child ) {
+				if ( ! $child->matches( 'h2, h3, p' ) ) {
+					break;
+				}
+				$visit( $child );
+			}
+			$rest[ $current ]['content'][] = $element;
+		} elseif ( $element->matches( 'p, ul' ) && ! $rest[ $current ]['content'] && ! $element->querySelector( 'input, select, textarea, button' ) ) {
+			$rest[ $current ]['intro'][] = $element;
+		} elseif ( $element->matches( 'p' ) && '' === trim( $element->textContent ) && ! $element->querySelector( ':not(input[type="hidden"])' ) ) {
+			$empty[] = $element;
+		} elseif ( ! $element->matches( 'input[type="hidden"], style, template, br, .clear' ) ) {
+			$rest[ $current ]['content'][] = $element;
+		}
+	};
+	foreach ( WP_Admin_App_Screen::get_children( $form ) as $child ) {
+		$visit( $child );
+	}
+
+	$holder = $document->createElement( 'div' );
+	$holder->setAttribute( 'class', 'admin-app__sections' );
+	foreach ( $layout['sections'] ?? array() as $section ) {
+		$body = $document->createElement( 'tbody' );
+		foreach ( $section['fields'] as $names ) {
+			$rows = array();
+			foreach ( (array) $names as $name ) {
+				$row = wp_admin_app_take_form_row( $form, $holder, $name, $layout['fields'][ $name ] ?? array() );
+				if ( $row ) {
+					$rows[] = $row;
+				}
+			}
+			foreach ( $rows as $row ) {
+				if ( count( $rows ) > 1 ) {
+					$row->classList->add( 'admin-app__half' );
+				}
+				$body->append( $row );
+			}
+		}
+		if ( $body->childElementCount ) {
+			$table = $document->createElement( 'table' );
+			$table->setAttribute( 'class', 'form-table' );
+			$table->setAttribute( 'role', 'presentation' );
+			$table->append( $body );
+			$holder->append( wp_admin_app_create_form_section( $document, $section, array(), array( $table ) ) );
+		}
+	}
+
+	$has_layout = (bool) $holder->childElementCount;
+	foreach ( $rest as $section ) {
+		$content = array();
+		foreach ( $section['content'] as $element ) {
+			foreach ( iterator_to_array( $element->querySelectorAll( 'tr' ) ) as $row ) {
+				// The layout has moved the controls of the row.
+				if ( $row->hasAttribute( 'data-admin-app-taken' ) && ! $row->querySelector( 'input:not([type="hidden"]), select, textarea, button, a.button' ) ) {
+					$row->setAttribute( 'hidden', '' );
+				}
+			}
+			if ( ! $element->matches( 'table.form-table' ) || $element->querySelector( 'tr:not([hidden], .hide-if-js)' ) ) {
+				$content[] = $element;
+			} else {
+				$element->setAttribute( 'hidden', '' );
+			}
+		}
+		if ( isset( $section['heading'] ) ) {
+			$section['heading']->remove();
+		}
+		// A section can also only say why it has no settings.
+		if ( ! $content && ( $has_layout || ! $section['intro'] ) ) {
+			foreach ( $section['intro'] as $intro ) {
+				$intro->remove();
+			}
+			continue;
+		}
+		if ( '' === $section['title'] && $has_layout ) {
+			$section['title']       = __( 'More settings' );
+			$section['description'] = __( 'Added to this screen by your plugins.' );
+			$section['id']          = 'more';
+			foreach ( $section['intro'] as $intro ) {
+				$intro->remove();
+			}
+			$section['intro'] = array();
+		}
+		$holder->append( wp_admin_app_create_form_section( $document, $section, $section['intro'], $content ) );
+	}
+	$form->append( $holder );
+	$form->classList->add( 'admin-app__form' );
+
+	if ( $footer ) {
+		$bar = $document->createElement( 'div' );
+		$bar->setAttribute( 'class', 'admin-app__form-footer' );
+		$bar->append( ...$footer );
+		$form->append( $bar );
+	}
+	foreach ( $empty as $element ) {
+		// It can have a margin or a padding.
+		if ( ! $element->querySelector( ':not(input[type="hidden"], br, .clear, style, template, [hidden], [hidden] *)' ) ) {
+			$element->setAttribute( 'hidden', '' );
+		}
+	}
+	// They run after the elements that were in front of them.
+	$form->append( ...$scripts );
+}
+
+/**
+ * Creates a section of a form: what it is about, and its content.
+ *
+ * @param Dom\HTMLDocument $document The document.
+ * @param array            $section  The section, with a `title`, and an optional `id`, `heading`, `description` and `link`.
+ * @param Element[]        $intro    The elements below the title.
+ * @param Element[]        $content  The content.
+ * @return Element The section.
+ */
+function wp_admin_app_create_form_section( $document, $section, $intro, $content ) {
+	$element = $document->createElement( 'section' );
+	$element->setAttribute( 'class', 'admin-app__section' );
+	$about = $document->createElement( 'div' );
+	$about->setAttribute( 'class', 'admin-app__section-about' );
+
+	if ( $section['title'] ) {
+		$heading = $section['heading'] ?? $document->createElement( 'h2' );
+		if ( ! isset( $section['heading'] ) ) {
+			$heading->textContent = $section['title'];
+		}
+		if ( ! $heading->id ) {
+			$heading->id = 'admin-app-section-' . ( $section['id'] ?? sanitize_title( $section['title'] ) );
+		}
+		$element->setAttribute( 'aria-labelledby', $heading->id );
+		$about->append( $heading );
+	}
+	if ( ! empty( $section['description'] ) ) {
+		$text              = $document->createElement( 'p' );
+		$text->textContent = html_entity_decode( $section['description'], ENT_QUOTES, 'UTF-8' );
+		if ( isset( $section['link'] ) ) {
+			$link              = $document->createElement( 'a' );
+			$link->textContent = $section['link']['text'];
+			$link->setAttribute( 'href', $section['link']['url'] );
+			$link->setAttribute( 'target', '_blank' );
+			$text->append( ' ', $link );
+		}
+		$about->append( $text );
+	}
+	$about->append( ...$intro );
+
+	$fields = $document->createElement( 'div' );
+	$fields->setAttribute( 'class', 'admin-app__section-fields' );
+	$fields->append( ...$content );
+	$element->append( $about, $fields );
+	return $element;
+}
+
+/**
+ * Takes a row out of a form, for a section of the layout.
+ *
+ * @param Element $form    The form.
+ * @param Element $holder  The element with the rows that are in a section.
+ * @param string  $name    The name of the control, or the class or ID of the row. With a dot in front, the
+ *                         class of any element.
+ * @param array   $changes What is different from the markup. See wp_get_admin_app_form_layout().
+ * @return Element|null The table row, or null when the form does not have it.
+ */
+function wp_admin_app_take_form_row( $form, $holder, $name, $changes ) {
+	$document = $form->ownerDocument;
+	$controls = array();
+	if ( str_starts_with( $name, '.' ) ) {
+		$element = $form->querySelector( $name );
+		if ( ! $element ) {
+			return null;
+		}
+		$row = $element->matches( 'tr' ) ? $element : wp_admin_app_create_form_row( $document, '', $element );
+	} else {
+		$row = $form->querySelector( "tr.$name, tr#$name" );
+		if ( ! $row ) {
+			$controls = iterator_to_array( $form->querySelectorAll( sprintf( ':is(input, select, textarea)[name="%s"]:not([type="hidden"])', $name ) ) );
+			$row      = $controls ? $controls[0]->closest( 'tr' ) : null;
+			if ( ! $row ) {
+				return null;
+			}
+			foreach ( $row->querySelectorAll( ':is(input, select, textarea)[name]:not([type="hidden"])' ) as $control ) {
+				if ( ! str_starts_with( $control->getAttribute( 'name' ), $name ) ) {
+					// The row has other controls, too. Not one such as `date_format_custom`, which belongs to `date_format`.
+					$row->setAttribute( 'data-admin-app-taken', '' );
+					$row = wp_admin_app_take_form_control( $form, $controls );
+					break;
+				}
+			}
+			if ( $row->hasAttribute( 'data-admin-app-taken' ) ) {
+				// It is the last control in the row, whose texts are for all of them.
+				$row = wp_admin_app_take_form_control( $form, $controls );
+			}
+		}
+	}
+
+	wp_admin_app_change_form_row( $row, $changes );
+	return $row;
+}
+
+/**
+ * Creates a table row for an element.
+ *
+ * @param Dom\HTMLDocument $document The document.
+ * @param string|Element   $label    The label, or an empty string.
+ * @param Element          $element  The element.
+ * @return Element The table row.
+ */
+function wp_admin_app_create_form_row( $document, $label, $element ) {
+	$row  = $document->createElement( 'tr' );
+	$cell = $document->createElement( 'td' );
+	$cell->append( $element );
+	if ( $label ) {
+		$head = $document->createElement( 'th' );
+		$head->setAttribute( 'scope', 'row' );
+		$head->append( $label );
+		$row->append( $head );
+	}
+	$row->append( $cell );
+	return $row;
+}
+
+/**
+ * Takes a control out of a row with several.
+ *
+ * @param Element   $form     The form.
+ * @param Element[] $controls The control, or the radio buttons with its name.
+ * @return Element The new table row.
+ */
+function wp_admin_app_take_form_control( $form, $controls ) {
+	$document = $form->ownerDocument;
+	$control  = $controls[0];
+	$old_row  = $control->closest( 'tr' );
+	$is_check = in_array( $control->getAttribute( 'type' ), array( 'checkbox', 'radio' ), true );
+	$labels   = array();
+	foreach ( $controls as $input ) {
+		$labels[] = $input->closest( 'label' ) ?? ( $input->id ? $form->querySelector( "label[for=\"{$input->id}\"]" ) : null );
+	}
+
+	if ( $is_check ) {
+		$element = $document->createElement( 'fieldset' );
+		foreach ( $controls as $index => $input ) {
+			$label = $labels[ $index ];
+			if ( ! $label ) {
+				$element->append( $input );
+			} elseif ( $label->contains( $input ) ) {
+				$element->append( $label );
+			} else {
+				$label->prepend( $input, ' ' );
+				$element->append( $label );
+			}
+		}
+		$row = wp_admin_app_create_form_row( $document, count( $controls ) > 1 ? WP_Admin_App_Screen::get_text( $old_row->querySelector( 'th' ) ) : '', $element );
+	} else {
+		$label = $labels[0] ?? $document->createElement( 'label' );
+		$row   = wp_admin_app_create_form_row( $document, $label, $control );
+		if ( $control->id ) {
+			$label->setAttribute( 'for', $control->id );
+		}
+	}
+	// Such as the ones that a script shows with a setting.
+	$row->className = $old_row->className;
+	return $row;
+}
+
+/**
+ * Changes a row like the layout says.
+ *
+ * @param Element $row     The table row.
+ * @param array   $changes What is different from the markup. See wp_get_admin_app_form_layout().
+ */
+function wp_admin_app_change_form_row( $row, $changes ) {
+	$document = $row->ownerDocument;
+	$control  = $row->querySelector( ':is(input, select, textarea):not([type="hidden"])' );
+	$cell     = $row->querySelector( 'td' );
+	$heading  = $row->querySelector( 'th' );
+	$is_check = 'checkbox' === $control?->getAttribute( 'type' ) && 1 === count( $row->querySelectorAll( ':is(input, select, textarea):not([type="hidden"])' ) );
+
+	$label = $is_check ? ( $control->closest( 'label' ) ?? $cell->querySelector( 'label' ) ) : ( $heading?->querySelector( 'label' ) ?? $heading );
+	if ( $is_check && ! empty( $changes['control'] ) && $label ) {
+		// The heading would say the same again.
+		$control->classList->add( 'admin-app__toggle' );
+		$label->prepend( $control );
+		$label->classList->add( 'admin-app__toggle-label' );
+		$heading?->classList->add( 'screen-reader-text' );
+	}
+	if ( isset( $changes['label'] ) && $label ) {
+		if ( $label->contains( $control ) ) {
+			$label->replaceChildren( $control, ' ' . $changes['label'] );
+		} else {
+			$label->textContent = $changes['label'];
+			$label->classList->remove( 'screen-reader-text' );
+		}
+	}
+	if ( isset( $changes['description'] ) ) {
+		$description = $cell->querySelector( '.description' );
+		$old_label   = $is_check || ! $control?->id ? null : $cell->querySelector( "p > label[for=\"{$control->id}\"]" );
+		if ( $old_label && ! $old_label->parentElement->contains( $control ) ) {
+			// It is the old description. The heading takes its place.
+			$old_label->parentElement->remove();
+			$old_label->textContent = $heading->textContent;
+			$heading->replaceChildren( $old_label );
+		}
+		if ( ! $description ) {
+			$description            = $document->createElement( 'p' );
+			$description->className = 'description';
+			$cell->append( $description );
+		}
+		$description->textContent = html_entity_decode( $changes['description'], ENT_QUOTES, 'UTF-8' );
+	}
+	if ( isset( $changes['placeholder'] ) && $control ) {
+		$control->setAttribute( 'placeholder', $changes['placeholder'] );
+	}
+	foreach ( $changes['options'] ?? array() as $value => $text ) {
+		$option = $row->querySelector( sprintf( 'option[value="%s"]', $value ) );
+		$radio  = $option ? null : $row->querySelector( sprintf( 'input[type="radio"][value="%s"]', $value ) );
+		if ( $option ) {
+			$option->textContent = $text;
+		} elseif ( $radio?->closest( 'label' ) ) {
+			$radio->closest( 'label' )->replaceChildren( $radio, ' ' . $text );
+		}
+	}
+	if ( isset( $changes['visible_when'] ) ) {
+		$row->setAttribute( 'data-visible-when', wp_json_encode( array( $changes['visible_when']['field'], $changes['visible_when']['value'] ) ) );
+	}
+}

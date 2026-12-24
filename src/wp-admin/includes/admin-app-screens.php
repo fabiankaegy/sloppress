@@ -1,0 +1,155 @@
+<?php
+/**
+ * Admin app: the screens that WordPress and plugins print as HTML.
+ *
+ * The file of such a screen, such as `users.php`, runs as it always did. So its
+ * data, its permission checks, its requests and the hooks of plugins stay the same.
+ * This keeps what it prints, and React renders the finished screen from it, on the
+ * server: a list table as DataViews, a form in sections, and anything else as it is.
+ *
+ * @see gutenberg/routes/admin-screen/
+ *
+ * @package WordPress
+ * @subpackage Administration
+ */
+
+/**
+ * Returns the screens that the app shows from what their files print.
+ *
+ * @return array[] {
+ *     The screens, keyed by the name of their file.
+ *
+ *     @type string[] $args Optional. The query arguments of the URLs that open without a page
+ *                          load. Only for lists: a form can have scripts that need one.
+ * }
+ */
+function wp_get_admin_app_screens() {
+	$list    = array( 's', 'paged', 'orderby', 'order' );
+	$screens = array(
+		'comment.php'            => array(),
+		'edit-comments.php'      => array( 'args' => array( ...$list, 'comment_status', 'comment_type', 'p', 'user_id' ) ),
+		'edit-tags.php'          => array( 'args' => array( ...$list, 'taxonomy', 'post_type' ) ),
+		'options-discussion.php' => array(),
+		'options-general.php'    => array(),
+		'options-media.php'      => array(),
+		'options-permalink.php'  => array(),
+		'options-privacy.php'    => array(),
+		'options-reading.php'    => array(),
+		'options-writing.php'    => array(),
+		'profile.php'            => array(),
+		'term.php'               => array(),
+		'user-edit.php'          => array(),
+		'user-new.php'           => array(),
+		'users.php'              => array( 'args' => array( ...$list, 'role' ) ),
+	);
+
+	/**
+	 * Filters the screens that the app shows from what their files print.
+	 *
+	 * Remove a screen to always open the classic one.
+	 *
+	 * @param array[] $screens The screens, keyed by the name of their file. See wp_get_admin_app_screens().
+	 */
+	$screens = apply_filters( 'admin_app_screens', $screens );
+
+	// The network admin has files with the same names.
+	return is_network_admin() || is_user_admin() || ! wp_supports_react_server() ? array() : $screens;
+}
+
+/**
+ * Returns the name of the user setting with the choice between the app and the
+ * classic screen.
+ *
+ * @param string $file The name of the file.
+ * @return string The name of the setting.
+ */
+function wp_get_admin_app_screen_setting( $file ) {
+	return 'screen_' . str_replace( '-', '_', basename( $file, '.php' ) );
+}
+
+/**
+ * Determines whether the app shows a screen to the current user.
+ *
+ * @param string $file The name of the file.
+ * @return bool Whether the app shows the screen.
+ */
+function wp_is_admin_app_screen( $file ) {
+	return isset( wp_get_admin_app_screens()[ $file ] ) && 'classic' !== get_user_setting( wp_get_admin_app_screen_setting( $file ) );
+}
+
+/**
+ * Determines whether the app shows the terms of a taxonomy.
+ *
+ * It does when it lists the posts, too. The plugins of other post types can have
+ * scripts that need the classic lists, such as one to sort the terms.
+ *
+ * @param string $taxonomy The taxonomy.
+ * @return bool Whether the app shows the terms.
+ */
+function wp_use_admin_app_for_taxonomy( $taxonomy ) {
+	$taxonomy   = get_taxonomy( $taxonomy );
+	$post_types = $taxonomy ? $taxonomy->object_type : array();
+	foreach ( $post_types as $post_type ) {
+		/** This filter is documented in wp-admin/includes/admin-app.php */
+		if ( apply_filters( 'use_admin_app_for_post_type', in_array( $post_type, array( 'post', 'page' ), true ), $post_type ) ) {
+			return true;
+		}
+	}
+	return ! $post_types;
+}
+
+/**
+ * Shows the current screen in the app.
+ *
+ * It also saves the choice between the app and the classic screen, which the
+ * `admin_screen` query argument makes.
+ *
+ * @global string              $pagenow             The filename of the current screen.
+ * @global string              $plugin_page         The page of a plugin.
+ * @global string              $taxnow              The taxonomy of the current screen.
+ * @global WP_Admin_App_Screen $wp_admin_app_screen The screen.
+ */
+function wp_admin_app_show_screen() {
+	global $pagenow, $plugin_page, $taxnow, $wp_admin_app_screen;
+
+	if ( isset( $plugin_page ) || defined( 'IFRAME_REQUEST' ) || wp_doing_ajax() || ! isset( wp_get_admin_app_screens()[ $pagenow ] ) || ( $taxnow && ! wp_use_admin_app_for_taxonomy( $taxnow ) ) ) {
+		return;
+	}
+
+	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Picks what to show, like the `mode` argument of the classic lists.
+	if ( isset( $_GET['admin_screen'] ) && in_array( $_GET['admin_screen'], array( 'app', 'classic' ), true ) ) {
+		set_user_setting( wp_get_admin_app_screen_setting( $pagenow ), $_GET['admin_screen'] );
+	}
+	// phpcs:enable
+
+	if ( ! wp_is_admin_app_screen( $pagenow ) ) {
+		add_action( 'all_admin_notices', 'wp_admin_app_print_screen_link', PHP_INT_MAX );
+		return;
+	}
+
+	require_once ABSPATH . 'wp-admin/includes/class-wp-admin-app-screen.php';
+	$wp_admin_app_screen = new WP_Admin_App_Screen( $pagenow );
+}
+add_action( 'current_screen', 'wp_admin_app_show_screen', PHP_INT_MAX, 0 );
+
+/**
+ * Prints the link from the classic screen to the app, for users who left it.
+ */
+function wp_admin_app_print_screen_link() {
+	printf(
+		'<p><a href="%s">%s</a></p>',
+		esc_url( add_query_arg( 'admin_screen', 'app' ) ),
+		esc_html__( 'Switch to the new screen' )
+	);
+}
+
+/**
+ * Returns what the app shows on the current screen, for the components.
+ *
+ * @global WP_Admin_App_Screen $wp_admin_app_screen The screen.
+ *
+ * @return array The data. See WP_Admin_App_Screen::get_data().
+ */
+function wp_admin_app_get_screen_data() {
+	return $GLOBALS['wp_admin_app_screen']->get_data();
+}

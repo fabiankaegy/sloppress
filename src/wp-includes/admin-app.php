@@ -372,7 +372,7 @@ add_action( 'wp_loaded', 'wp_admin_app_run_server_functions_late' );
  */
 function wp_admin_app_register() {
 	if ( is_admin() && ! wp_doing_ajax() ) {
-		wp_register_react_app( ABSPATH . WPINC . '/js/dist/react-apps/admin-post-list' );
+		wp_register_react_app( ABSPATH . WPINC . '/js/dist/react-apps/admin-app' );
 	}
 }
 add_action( 'init', 'wp_admin_app_register' );
