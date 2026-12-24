@@ -32,6 +32,7 @@ use Dom\Element;
  *     @type callable $prepare    Optional. Gets each row, and its element, and returns the row.
  *     @type array[]  $columns    Optional. More columns, keyed by name, with a `label`.
  *     @type string   $titleLabel Optional. The label of the column with the title.
+ *     @type array    $itemLabels Optional. What the rows are, from _n_noop(), with `%s` for how many.
  * }
  */
 function wp_admin_app_get_list_config( $file ) {
@@ -43,6 +44,8 @@ function wp_admin_app_get_list_config( $file ) {
 				'merged'     => array( 'name' ),
 				'titleLabel' => __( 'Name' ),
 				'prepare'    => 'wp_admin_app_prepare_user_row',
+				/* translators: %s: Number of users. */
+				'itemLabels' => _n_noop( '%s person', '%s people' ),
 			);
 		case 'edit-comments.php':
 			return array(
@@ -57,6 +60,8 @@ function wp_admin_app_get_list_config( $file ) {
 				),
 				'titleLabel' => __( 'Author' ),
 				'prepare'    => 'wp_admin_app_prepare_comment_row',
+				/* translators: %s: Number of comments. */
+				'itemLabels' => _n_noop( '%s comment', '%s comments' ),
 			);
 		case 'edit-tags.php':
 			return array(
@@ -124,7 +129,13 @@ function wp_admin_app_prepare_comment_row( $row, $element ) {
 	$row['image']    = $author?->querySelector( 'img' )?->getAttribute( 'src' );
 	$row['isLinked'] = false;
 
-	$row['cells']['status'] = $is_pending ? '<span class="admin-app__badge">' . esc_html__( 'Pending' ) . '</span>' : '';
+	$row['cells']['status'] = $is_pending ? '<span class="admin-app__badge">' . esc_html__( 'Pending' ) . '</span>' : esc_html(
+		match ( true ) {
+			$element->matches( '.spam' ) => _x( 'Spam', 'comment status' ),
+			$element->matches( '.trash' ) => _x( 'Trash', 'comment status' ),
+			default => _x( 'Approved', 'comment status' ),
+		}
+	);
 	// The classic list has both, and hides one.
 	unset( $row['actions'][ $is_pending ? 'unapprove' : 'approve' ] );
 
@@ -243,6 +254,7 @@ function wp_admin_app_read_list( $file, $body ) {
 		'roles'        => null,
 		'replyNonce'   => 'edit-comments.php' === $file ? wp_create_nonce( 'replyto-comment' ) : null,
 		'hasSearch'    => (bool) $body->querySelector( 'input[name="s"]' ),
+		'searchLabel'  => $body->querySelector( '.search-box input[type="submit"]' )?->getAttribute( 'value' ),
 		'empty'        => WP_Admin_App_Screen::get_text( $table->querySelector( '.no-items' ) ),
 		'totalItems'   => wp_admin_app_read_number( $body->querySelector( '.tablenav-pages .displaying-num' ) ) ?? count( $rows ),
 		'totalPages'   => wp_admin_app_read_number( $body->querySelector( '.tablenav-pages .total-pages' ) ) ?? 1,
@@ -252,6 +264,9 @@ function wp_admin_app_read_list( $file, $body ) {
 		'args'         => (object) array_filter( wp_unslash( array_diff_key( $_GET, array_flip( wp_removable_query_args() ) ) ), 'is_string' ),
 	);
 
+	if ( isset( $config['itemLabels'] ) ) {
+		$list['countLabel'] = sprintf( translate_nooped_plural( $config['itemLabels'], $list['totalItems'] ), number_format_i18n( $list['totalItems'] ) );
+	}
 	$roles = $body->querySelector( 'select[name="new_role"]' );
 	if ( $roles ) {
 		$list['roles'] = array_slice( wp_admin_app_read_options( $roles ), 1 );

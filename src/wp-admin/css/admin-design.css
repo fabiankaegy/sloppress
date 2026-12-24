@@ -522,6 +522,15 @@
 	font-weight: 500;
 }
 
+:is(.boot-layout-container, .admin-app) .dataviews-title-field.dataviews-title-field:not(:hover, :focus-visible) {
+	text-decoration: none;
+}
+
+/* It can do nothing while some filters always show, and next to those is one to add more. */
+:is(.boot-layout-container, .admin-app) .dataviews-filters__container-visibility-toggle:has([aria-disabled="true"]) {
+	display: none;
+}
+
 /* Dates and numbers line up. */
 :is(.boot-layout-container, .admin-app) .dataviews-view-table :is(time, .dataviews-view-table__cell-align-end) {
 	font-variant-numeric: tabular-nums;

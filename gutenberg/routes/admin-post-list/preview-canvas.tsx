@@ -1,0 +1,87 @@
+import { useEffect, useRef, useState } from '@wordpress/element';
+import { __ } from '@wordpress/i18n';
+
+/** Someone who goes through a list with the keyboard only waits for the last post. */
+const DELAY = 150;
+
+/**
+ * How a post looks on the site. A click opens the editor.
+ *
+ * It fills the panel, and scrolls on its own. The last post stays until the next one is
+ * there, so the panel is never empty in between.
+ *
+ * @param props
+ * @param props.postType The post type.
+ * @param props.postId   The ID of the post.
+ */
+export function PreviewCanvas( {
+	postType,
+	postId,
+}: {
+	postType: string;
+	postId: number;
+} ) {
+	const frameRef = useRef< HTMLIFrameElement >( null );
+	const lastChangeRef = useRef( -DELAY );
+
+	// Without room for two panels it is hidden, and does not have to load.
+	const [ isVisible, setIsVisible ] = useState( false );
+	useEffect( () => {
+		const observer = new window.ResizeObserver( ( [ entry ] ) =>
+			setIsVisible( entry.contentRect.width > 0 )
+		);
+		observer.observe( frameRef.current! );
+		return () => observer.disconnect();
+	}, [] );
+
+	useEffect( () => {
+		if ( ! isVisible ) {
+			return;
+		}
+		const now = window.performance.now();
+		const isFast = now - lastChangeRef.current < DELAY;
+		lastChangeRef.current = now;
+		const timer = setTimeout(
+			() => {
+				const query = new URLSearchParams( {
+					[ postType === 'page' ? 'page_id' : 'p' ]: String( postId ),
+					post_type: postType,
+					preview: 'true',
+					wp_site_preview: '1',
+				} );
+				// The address of the frame would be a step in the history.
+				frameRef.current?.contentWindow?.location.replace(
+					new URL( `../?${ query }`, document.baseURI )
+				);
+			},
+			isFast ? DELAY : 0
+		);
+		return () => clearTimeout( timer );
+	}, [ postType, postId, isVisible ] );
+
+	return (
+		<iframe
+			ref={ frameRef }
+			className="admin-post-list__preview"
+			title={ __( 'Preview' ) }
+			// The editor is also in the actions of the post.
+			tabIndex={ -1 }
+			onLoad={ ( { currentTarget } ) =>
+				currentTarget.contentDocument?.addEventListener(
+					'click',
+					( event ) => {
+						event.preventDefault();
+						event.stopPropagation();
+						const url = `post.php?post=${ postId }&action=edit`;
+						if ( event.metaKey || event.ctrlKey ) {
+							window.open( url );
+						} else {
+							window.location.assign( url );
+						}
+					},
+					true
+				)
+			}
+		/>
+	);
+}

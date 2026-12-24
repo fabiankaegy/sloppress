@@ -23,7 +23,8 @@
 	margin-block-start: var(--wpds-dimension-gap-sm);
 }
 
-.admin-app__cell .comments-edit-item-link {
+/* The classic list has it in bold, by its place in the table. */
+.admin-app__cell.column-response .comments-edit-item-link.comments-edit-item-link {
 	margin: 0;
 	font-weight: inherit;
 	white-space: normal;
@@ -69,7 +70,8 @@
 	}
 
 	.admin-app__list .dataviews-view-table:has(.column-comment) thead,
-	.admin-app__list .dataviews-view-table td:has(.column-response, .column-date, .column-status:empty) {
+	.admin-app__list .dataviews-view-table td:has(.column-response, .column-date),
+	.admin-app__list .dataviews-view-table td:has(.column-status):not(:has(.admin-app__badge)) {
 		display: none;
 	}
 

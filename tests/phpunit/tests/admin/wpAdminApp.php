@@ -938,6 +938,39 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_get_post_list_screen
+	 */
+	public function test_the_most_common_filters_always_show() {
+		$screen  = wp_admin_app_get_post_list_screen( 'post' );
+		$filters = array_column( $screen['fields'], 'filterBy', 'id' );
+
+		$this->assertTrue( $filters['author']['isPrimary'] );
+		$this->assertSame( array( 'isAny' ), $filters['status']['operators'] );
+		$this->assertTrue( $filters['status']['isPrimary'] );
+		$this->assertArrayNotHasKey( 'isPrimary', $filters['categories'] );
+		$this->assertSame( 'Search Posts', $screen['labels']['search'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_post_list_screen
+	 */
+	public function test_only_posts_with_a_page_on_the_site_have_a_preview() {
+		$this->assertTrue( wp_admin_app_get_post_list_screen( 'post' )['hasPreview'] );
+
+		add_filter( 'is_post_type_viewable', '__return_false' );
+		$this->assertFalse( wp_admin_app_get_post_list_screen( 'post' )['hasPreview'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_hide_preview_toolbar
+	 */
+	public function test_a_preview_has_no_toolbar() {
+		$this->assertTrue( apply_filters( 'show_admin_bar', true ) );
+		$_GET['wp_site_preview'] = '1';
+		$this->assertFalse( apply_filters( 'show_admin_bar', true ) );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_get_quick_edit
 	 * @covers ::wp_admin_app_get_quick_edit_layout
 	 */

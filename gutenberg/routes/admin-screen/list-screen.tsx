@@ -182,7 +182,8 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 			navigation={ getNavigation( screen ) }
 			count={
 				list.totalItems
-					? getItemCount( list.rows.length, list.totalItems )
+					? ( list.countLabel ??
+						getItemCount( list.rows.length, list.totalItems ) )
 					: undefined
 			}
 			actions={
@@ -227,6 +228,7 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 					getItemId={ getItemId }
 					getItemLevel={ getItemLevel }
 					search={ list.hasSearch }
+					searchLabel={ list.searchLabel ?? undefined }
 					selection={ selection }
 					onChangeSelection={ setSelection }
 					isItemClickable={ ( { href, isLinked } ) =>
