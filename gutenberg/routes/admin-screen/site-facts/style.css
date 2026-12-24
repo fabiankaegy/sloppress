@@ -94,7 +94,7 @@
 }
 
 .admin-app__site-facts tbody th {
-	font-weight: 500;
+	font: var(--wp-admin-text-label);
 }
 
 /*
