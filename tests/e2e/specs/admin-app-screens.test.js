@@ -290,6 +290,21 @@ test.describe( 'Screens in the admin app', () => {
 		await expectSamePage();
 	} );
 
+	test( 'opens from the list of posts, and goes back', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( 'edit.php' );
+		await expect( heading( page, 'Posts' ) ).toBeVisible();
+		const expectSamePage = await markPage( page );
+
+		await page.locator( '#menu-comments > a' ).click();
+		await expect( heading( page, 'Comments' ) ).toBeVisible();
+		await page.goBack();
+		await expect( heading( page, 'Posts' ) ).toBeVisible();
+		await expectSamePage();
+	} );
+
 	test( 'saves settings, with the ones of a plugin', async ( {
 		page,
 		admin,
@@ -354,6 +369,176 @@ test.describe( 'Screens in the admin app', () => {
 		} finally {
 			await requestUtils.updateSiteSettings( { posts_per_page: old } );
 		}
+	} );
+
+	test( 'turns plugins on and off, and lets one ask first', async ( {
+		page,
+		admin,
+		muPlugin,
+		requestUtils,
+	} ) => {
+		const name = 'e2e_admin_app_plugins';
+		await page
+			.context()
+			.addCookies( [
+				{ name, value: '1', url: test.info().project.use.baseURL },
+			] );
+		// Like the plugins that ask why. Hello Dolly prints a line when it is on.
+		await muPlugin.write(
+			`${ name }.php`,
+			`<?php
+			add_action( 'admin_footer-plugins.php', function () {
+				if ( isset( $_COOKIE['${ name }'] ) && function_exists( 'hello_dolly' ) ) {
+					?>
+					<script>
+						jQuery( 'tr[data-slug="hello-dolly"] .deactivate a' ).on( 'click', function ( event ) {
+							if ( ! window.e2eAsked ) {
+								event.preventDefault();
+								window.e2eAsked = true;
+							}
+						} );
+					</script>
+					<?php
+				}
+			} );`
+		);
+		await requestUtils.deactivatePlugin( 'hello-dolly' );
+		await admin.visitAdminPage( 'plugins.php' );
+		const app = getApp( page );
+		const toggle = app.getByRole( 'switch', {
+			name: 'Hello Dolly is active',
+		} );
+		await expect( toggle ).not.toBeChecked();
+		const expectSamePage = await markPage( page );
+
+		await toggle.click();
+		await expect( app ).toContainText( 'Plugin activated.' );
+		await expect( toggle ).toBeChecked();
+
+		await toggle.click();
+		await expect
+			.poll( () => page.evaluate( () => window.e2eAsked ) )
+			.toBe( true );
+		await expect( toggle ).toBeEnabled();
+		await expect( toggle ).toBeChecked();
+
+		await toggle.click();
+		await expect( toggle ).not.toBeChecked();
+		await expectSamePage();
+	} );
+
+	test( 'shows, activates and searches themes', async ( {
+		page,
+		admin,
+		requestUtils,
+	} ) => {
+		await requestUtils.activateTheme( 'twentytwentyone' );
+		await admin.visitAdminPage( 'themes.php' );
+		const app = getApp( page );
+		await expect( heading( page, 'Themes' ) ).toBeVisible();
+		const expectSamePage = await markPage( page );
+
+		await app.getByRole( 'searchbox' ).fill( 'Twenty Twenty-Two' );
+		await app.getByText( 'Twenty Twenty-Two', { exact: true } ).click();
+		await expect( page ).toHaveURL( /theme=twentytwentytwo/ );
+		const dialog = page.getByRole( 'dialog', { name: 'Twenty Twenty-Two' } );
+		await dialog.getByRole( 'button', { name: 'Activate' } ).click();
+		await expect( dialog ).toBeHidden();
+		await expect( app ).toContainText( 'New theme activated.' );
+		await expectSamePage();
+		await requestUtils.activateTheme( 'twentytwentyone' );
+	} );
+
+	test( 'keeps the scripts of the file editor', async ( { page, admin } ) => {
+		await admin.visitAdminPage(
+			'plugin-editor.php',
+			'plugin=hello.php&file=hello.php'
+		);
+		const app = getApp( page );
+		// WordPress only warns a user once.
+		await page.addLocatorHandler(
+			page.getByRole( 'button', { name: 'I understand' } ),
+			( button ) => button.click()
+		);
+		await expect( app.locator( '.CodeMirror' ) ).toBeVisible();
+		await app.getByRole( 'button', { name: 'Update File' } ).click();
+		await expect( app.locator( '.editor-notices' ) ).toContainText(
+			'File edited successfully.'
+		);
+	} );
+
+	test( 'opens the tools, and downloads an export', async ( {
+		page,
+		admin,
+	} ) => {
+		await admin.visitAdminPage( 'tools.php' );
+		const app = getApp( page );
+		await expect( app ).toContainText( 'Categories and Tags Converter' );
+		const expectSamePage = await markPage( page );
+
+		await app
+			.getByRole( 'link', { name: 'Open Export', exact: true } )
+			.click();
+		await expect( heading( page, 'Export' ) ).toBeVisible();
+		await expect( app.locator( '#post-filters' ) ).toBeHidden();
+		await app.getByLabel( 'Posts', { exact: true } ).check();
+		await expect( app.locator( '#post-filters' ) ).toBeVisible();
+		const download = page.waitForEvent( 'download' );
+		await app.getByRole( 'button', { name: 'Download Export File' } ).click();
+		expect( ( await download ).suggestedFilename() ).toMatch( /\.xml$/ );
+
+		await page
+			.getByRole( 'navigation', { name: 'Main menu' } )
+			.getByRole( 'link', { name: /^Site Health/ } )
+			.click();
+		const passed = app.getByRole( 'button', { name: 'Passed tests' } );
+		await passed.click();
+		await expect( app.locator( '#health-check-issues-good' ) ).toBeVisible();
+		await expectSamePage();
+	} );
+
+	test( 'keeps the widgets of the dashboard as the user puts them', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( 'edit.php' );
+		await expect( heading( page, 'Posts' ) ).toBeVisible();
+		const expectSamePage = await markPage( page );
+		await page.locator( '#menu-dashboard > a' ).click();
+		await expect( heading( page, 'Dashboard' ) ).toBeVisible();
+
+		const app = getApp( page );
+		const glance = app.locator( '#dashboard_right_now' );
+		const toggle = async () => {
+			const response = page.waitForResponse( /admin-ajax\.php/ );
+			await glance.hover();
+			await glance
+				.getByRole( 'button', { name: 'Show or hide panel' } )
+				.click();
+			await response;
+		};
+		await expect( glance.locator( '.inside' ) ).toBeVisible();
+		await toggle();
+		await expect( glance.locator( '.inside' ) ).toBeHidden();
+
+		await app
+			.getByRole( 'button', { name: 'Options', exact: true } )
+			.click();
+		await page.getByRole( 'menuitem', { name: 'Screen options' } ).click();
+		const option = page.getByRole( 'dialog' ).getByLabel( 'Activity' );
+		await option.uncheck();
+		await expect( app.locator( '#dashboard_activity' ) ).toBeHidden();
+		await option.check();
+		await expect( app.locator( '#dashboard_activity' ) ).toBeVisible();
+		await page.keyboard.press( 'Escape' );
+		await expectSamePage();
+
+		// The URL without a file is the dashboard as well.
+		await page.goto( '/wp-admin/' );
+		await expect( heading( page, 'Dashboard' ) ).toBeVisible();
+		await expect( glance.locator( '.inside' ) ).toBeHidden();
+		await toggle();
+		await expect( glance.locator( '.inside' ) ).toBeVisible();
 	} );
 
 	test( 'remembers the choice of the classic screen', async ( {

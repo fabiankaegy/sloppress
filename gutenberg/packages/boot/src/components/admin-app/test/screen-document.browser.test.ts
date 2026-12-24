@@ -170,6 +170,20 @@ wp.apiFetch.use( wp.apiFetch.createPreloadingMiddleware( {"/b":{"body":1}} ) );
 		document.getElementById( 'theme-js-after' )?.remove();
 	} );
 
+	it( 'runs a new inline script of a list that can show again only once', async () => {
+		( window as any ).testCalls = [];
+		rememberInlineScripts();
+		const footer = `<script>testCalls.push( document.title + "asks" );</script>`;
+		const open = () => {
+			const source = parse( { footer, data: { file: 'users.php' } } );
+			return addAssets( source, readScreen( source )!.content, true );
+		};
+
+		expect( await open() ).toBe( true );
+		expect( await open() ).toBe( true );
+		expect( ( window as any ).testCalls ).toHaveLength( 1 );
+	} );
+
 	it( 'reports the file of a plugin that would run twice', async () => {
 		const footer = `<script id="${ id }-js" src="data:text/javascript,"></script>`;
 		const open = () => {
@@ -206,5 +220,34 @@ wp.apiFetch.use( wp.apiFetch.createPreloadingMiddleware( {"/b":{"body":1}} ) );
 		expect( getValue( '--test-post' ) ).toBe( '' );
 		expect( getValue( '--test-page' ) ).toBe( '1' );
 		expect( document.getElementById( `${ id }-post-element` ) ).toBeNull();
+	} );
+
+	it( 'keeps the elements of the screen options, for their scripts', async () => {
+		const parent = document.createElement( 'div' );
+		parent.id = 'wpbody-content';
+		parent.innerHTML = '<div id="screen-meta">Posts</div>';
+		document.body.append( parent );
+		const options = parent.firstElementChild;
+		const posts = {
+			...readScreen( parse( { type: 'post' } ) )!,
+			document: undefined,
+			meta: [ options! ],
+		};
+		const pages = readScreen(
+			parseScreen(
+				getHtml().replace(
+					'<div id="wpbody-content">',
+					'$&<div id="screen-meta">Pages</div><div id="screen-meta-links"></div>'
+				)
+			)
+		)!;
+
+		showScreen( pages, posts );
+		expect( parent ).toHaveTextContent( 'Pages' );
+		expect( parent.children ).toHaveLength( 2 );
+
+		showScreen( posts, pages );
+		expect( Array.from( parent.children ) ).toEqual( [ options ] );
+		parent.remove();
 	} );
 } );

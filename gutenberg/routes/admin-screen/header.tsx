@@ -5,11 +5,12 @@ import {
 	MenuGroup,
 	MenuItem,
 } from '@wordpress/components';
-import { useEffect, useRef } from '@wordpress/element';
+import { useEffect, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { moreVertical } from '@wordpress/icons';
 import type { ComponentProps } from 'react';
 import { getText } from './dom';
+import { PanelModal, type Panel } from './panel-modal';
 import styles from './style.module.css';
 import type { AdminScreen } from './types';
 
@@ -33,53 +34,60 @@ export function AdminNotices( { notices }: { notices: HTMLElement } ) {
 	return <div ref={ ref } className={ styles.notices } />;
 }
 
-/**
- * Opens one of the panels at the top of the screen, which WordPress and plugins
- * fill with help and screen options.
- *
- * @param id The ID of the button that opens the panel.
- */
-function openPanel( id: string ) {
-	document.getElementById( id )?.click();
-	window.scrollTo( { top: 0 } );
-}
-
 function OptionsMenu( { screen }: { screen: AdminScreen } ) {
+	const [ openPanel, setOpenPanel ] = useState< Panel >();
+	// WordPress prints a link for each panel that has something in it.
 	const panels = [
-		{ id: 'show-settings-link', label: __( 'Screen options' ) },
-		{ id: 'contextual-help-link', label: __( 'Help' ) },
-	].filter( ( { id } ) => document.getElementById( id ) );
+		{
+			id: 'screen-options-wrap',
+			link: 'show-settings-link',
+			label: __( 'Screen options' ),
+		},
+		{
+			id: 'contextual-help-wrap',
+			link: 'contextual-help-link',
+			label: __( 'Help' ),
+		},
+	].filter( ( { link } ) => document.getElementById( link ) );
 	return (
-		<DropdownMenu
-			icon={ moreVertical }
-			label={ __( 'Options' ) }
-			toggleProps={ { size: 'compact' } }
-		>
-			{ ( { onClose } ) => (
-				<>
-					{ panels.length > 0 && (
+		<>
+			<DropdownMenu
+				icon={ moreVertical }
+				label={ __( 'Options' ) }
+				toggleProps={ { size: 'compact' } }
+			>
+				{ ( { onClose } ) => (
+					<>
+						{ panels.length > 0 && (
+							<MenuGroup>
+								{ panels.map( ( panel ) => (
+									<MenuItem
+										key={ panel.id }
+										onClick={ () => {
+											onClose();
+											setOpenPanel( panel );
+										} }
+									>
+										{ panel.label }
+									</MenuItem>
+								) ) }
+							</MenuGroup>
+						) }
 						<MenuGroup>
-							{ panels.map( ( { id, label } ) => (
-								<MenuItem
-									key={ id }
-									onClick={ () => {
-										onClose();
-										openPanel( id );
-									} }
-								>
-									{ label }
-								</MenuItem>
-							) ) }
+							<MenuItem href={ screen.data.classicUrl }>
+								{ __( 'Switch to the classic screen' ) }
+							</MenuItem>
 						</MenuGroup>
-					) }
-					<MenuGroup>
-						<MenuItem href={ screen.data.classicUrl }>
-							{ __( 'Switch to the classic screen' ) }
-						</MenuItem>
-					</MenuGroup>
-				</>
+					</>
+				) }
+			</DropdownMenu>
+			{ openPanel && (
+				<PanelModal
+					panel={ openPanel }
+					onClose={ () => setOpenPanel( undefined ) }
+				/>
 			) }
-		</DropdownMenu>
+		</>
 	);
 }
 
@@ -125,9 +133,15 @@ export function getNavigation(
 ): NavigationConfig | undefined {
 	let navigation = navigations.get( screen );
 	if ( ! navigation ) {
-		const tabs = screen.content.querySelector(
-			'nav:is(.nav-tab-wrapper, [class*="-tabs-wrapper"])'
+		// The scripts of the plugin directory look for its tabs, so CSS hides them.
+		const directory = screen.content.querySelector(
+			'.wp-filter .filter-links:has( a[href*="tab="] )'
 		);
+		const tabs =
+			directory ??
+			screen.content.querySelector(
+				'nav:is(.nav-tab-wrapper, [class*="-tabs-wrapper"])'
+			);
 		const links = Array.from(
 			tabs?.querySelectorAll< HTMLAnchorElement >( 'a[href]' ) ?? []
 		);
@@ -140,13 +154,32 @@ export function getNavigation(
 				href: link.href,
 			} ) ),
 			currentHref: links.find( ( link ) =>
-				link.matches( '.active, .nav-tab-active, [aria-current]' )
+				link.matches(
+					'.active, .current, .nav-tab-active, [aria-current]'
+				)
 			)?.href,
 		};
-		tabs?.remove();
+		if ( ! directory ) {
+			tabs?.remove();
+		}
 		navigations.set( screen, navigation );
 	}
 	return navigation;
+}
+
+/**
+ * Returns the part of a link that says what it does now. "Upload Plugin" also has
+ * the text for the way back.
+ *
+ * @param link The link.
+ */
+function getVisibleLabel( link: HTMLElement ): HTMLElement {
+	const isUpload =
+		new URLSearchParams( window.location.search ).get( 'tab' ) === 'upload';
+	return (
+		link.querySelector< HTMLElement >( isUpload ? '.browse' : '.upload' ) ??
+		link
+	);
 }
 
 export interface TitleAction {
@@ -165,7 +198,7 @@ export function getTitleActions( content: HTMLElement ): TitleAction[] {
 	return Array.from(
 		content.querySelectorAll< HTMLElement >( '.page-title-action' )
 	).map( ( element ) => ( {
-		label: element.textContent?.trim() ?? '',
+		label: getText( getVisibleLabel( element ) ),
 		href: element.getAttribute( 'href' ) ?? undefined,
 		// Some plugins add a button with a script.
 		onClick: element.hasAttribute( 'href' )

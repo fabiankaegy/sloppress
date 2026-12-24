@@ -8,6 +8,8 @@ export interface ScreenDocument {
 	notices: HTMLElement;
 	/** The markup of the screen, for a screen that the server renders. */
 	content?: HTMLElement;
+	/** The panels with the screen options and the help, and the links to them. */
+	meta: Element[];
 	/** The IDs of the stylesheets. */
 	styles: Set< string >;
 	/** The IDs of the scripts, or their code for the ones without an ID. */
@@ -48,6 +50,7 @@ const SCREEN_ID = 'wp-admin-app-screen';
 /** What is next to the content of a screen, and not a part of it. */
 const NO_CONTENT =
 	'#screen-meta, #screen-meta-links, .boot-layout-container, .clear, .wp-admin-app-content';
+const META = '#wpbody-content > :is(#screen-meta, #screen-meta-links)';
 const STYLES = 'link[rel="stylesheet"][id], style[id]';
 
 /** The parents that plugins print elements into, from hooks such as `admin_footer`. */
@@ -143,6 +146,30 @@ function takeContent( source: Document ): HTMLElement {
 	return content;
 }
 
+/** The panels whose controls work. */
+const readyMeta = new WeakSet< Element[] >();
+
+/**
+ * Puts the screen options and the help of a screen on the page. They keep their
+ * elements, because scripts have listeners on them.
+ *
+ * @param screen The screen.
+ */
+function placeMeta( screen: ScreenDocument ) {
+	const { meta, document: source } = screen;
+	const old = document.querySelectorAll( META );
+	if ( old[ 0 ] !== meta[ 0 ] ) {
+		old.forEach( ( element ) => element.remove() );
+		document.getElementById( 'wpbody-content' )?.prepend( ...meta );
+	}
+	if ( source && ! readyMeta.has( meta ) ) {
+		readyMeta.add( meta );
+		const { screenMeta, columns } = window as any;
+		screenMeta?.init();
+		columns?.init();
+	}
+}
+
 /**
  * Puts the markup of a screen on the page, in place of the one before.
  *
@@ -159,6 +186,7 @@ export function placeContent( screen: ScreenDocument ) {
 		// the same IDs. Scripts find the first element with an ID.
 		parent?.prepend( content );
 	}
+	placeMeta( screen );
 }
 
 function getGlobals( source: Document ): Record< string, unknown > {
@@ -203,6 +231,7 @@ export function readScreen(
 		data,
 		notices,
 		content: data.file ? takeContent( source ) : undefined,
+		meta: Array.from( source.querySelectorAll( META ) ),
 		styles: new Set(
 			Array.from( source.querySelectorAll( STYLES ), ( { id } ) => id )
 		),
@@ -275,7 +304,7 @@ function getShape( script: HTMLScriptElement ) {
  * All others are libraries, or handle the events of elements that come later.
  */
 const CONTENT_SCRIPTS =
-	/^(accordion|admin-comments|admin-widgets|application-passwords|auth-app|comment|dashboard|image-edit|link|media-gallery|nav-menu|plugin-install|plupload-handlers|privacy-tools|site-health|site-icon|tags-box|theme|user-profile|user-suggest|xfn)-js(-extra|-before|-after)?$/;
+	/^(accordion|admin-comments|admin-widgets|application-passwords|auth-app|comment|dashboard|image-edit|link|media-gallery|nav-menu|plugin-install|plupload-handlers|privacy-tools|site-health|site-icon|tags-box|theme|updates|user-profile|user-suggest|xfn)-js(-extra|-before|-after)?$/;
 
 /** The files of the admin that opened so far, such as `/export.php`. */
 const openedFiles = new Set< string >();
@@ -469,13 +498,16 @@ const styleIds = new Set< string >();
  * Adds the styles and scripts of a screen that the page does not have, in their
  * order, and waits for them. The current screen stays as it is.
  *
- * @param source  The document of the screen.
- * @param content The markup of the screen, when its scripts work with it.
+ * @param source   The document of the screen.
+ * @param content  The markup of the screen, when its scripts work with it.
+ * @param canReuse Whether scripts that ran for the screen before work without
+ *                 running again.
  * @return Whether the scripts work on this page.
  */
 export async function addAssets(
 	source: Document,
-	content?: HTMLElement
+	content?: HTMLElement,
+	canReuse = ! content
 ): Promise< boolean > {
 	lastStyle ??= Array.from( document.head.querySelectorAll( STYLES ) ).pop();
 	await Promise.all(
@@ -509,7 +541,16 @@ export async function addAssets(
 		script.matches(
 			'[type="module"], [type="importmap"], [type="speculationrules"]'
 		);
+	// One that the page never ran, such as from a plugin that was just turned on.
+	const isNewInline = ( script: HTMLScriptElement ) =>
+		! script.id &&
+		isCode( script ) &&
+		! PREFETCH_SCRIPT.test( script.textContent ?? '' ) &&
+		! knownShapes?.has( getShape( script ) );
 	const run = ( script: HTMLScriptElement, parent: HTMLElement ) => {
+		if ( ! script.id && ! script.src ) {
+			knownShapes?.add( getShape( script ) );
+		}
 		const copy = copyElement( script ) as HTMLScriptElement;
 		contentScripts.add( copy );
 		return insert(
@@ -524,7 +565,7 @@ export async function addAssets(
 			continue;
 		}
 		const isAgain =
-			!! content && isCode( script ) && isContentScript( script );
+			! canReuse && isCode( script ) && isContentScript( script );
 		const current = script.id && document.getElementById( script.id );
 		if ( current && isAgain && script.src && ! isCoreFile( script ) ) {
 			// It may not expect to run twice on a page.
@@ -533,13 +574,21 @@ export async function addAssets(
 		if ( current && ( isAgain || isChangedData( script, current ) ) ) {
 			current.remove();
 			await run( script, document.body );
-		} else if ( ! current && ( script.id || isAgain ) ) {
+		} else if (
+			! current &&
+			( script.id || isAgain || isNewInline( script ) )
+		) {
 			await run( script, document.body );
 		}
 	}
 	// These run in their place, because some look for what is around them.
 	for ( const script of content?.querySelectorAll( 'script' ) ?? [] ) {
-		if ( isCode( script ) && ! isOther( script ) && script.parentElement ) {
+		if (
+			isCode( script ) &&
+			! isOther( script ) &&
+			script.parentElement &&
+			( ! canReuse || isNewInline( script ) )
+		) {
 			await run( script, script.parentElement );
 			script.remove();
 		}
@@ -552,30 +601,6 @@ export async function addAssets(
 		);
 	}
 	return true;
-}
-
-/**
- * Updates the panels with the screen options and the help.
- *
- * @param source The document of the screen, if it is not the page.
- */
-function updateScreenMeta( source: Document | undefined ) {
-	const { screenMeta, columns } = window as any;
-	for ( const id of [ 'screen-meta', 'screen-meta-links' ] ) {
-		const element = document.getElementById( id );
-		const newElement = source?.getElementById( id );
-		if ( element && newElement ) {
-			element.replaceChildren(
-				...Array.from( newElement.childNodes, ( node ) =>
-					document.importNode( node, true )
-				)
-			);
-		}
-	}
-	if ( source ) {
-		screenMeta?.init();
-		columns?.init();
-	}
 }
 
 /**
@@ -609,7 +634,6 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 	}
 
 	placeContent( screen );
-	updateScreenMeta( screen.document );
 
 	const elements = window.wpAdminAppPage?.elements;
 	for ( const id of [ 'adminmenu', 'wpadminbar' ] ) {
