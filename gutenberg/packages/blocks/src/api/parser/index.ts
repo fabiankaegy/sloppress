@@ -10,6 +10,7 @@ import { validateBlock } from '../validation';
 import { createBlock } from '../factory';
 import { convertLegacyBlockNameAndAttributes } from './convert-legacy-block';
 import { serializeRawBlock } from './serialize-raw-block';
+import { serializeSlots } from './serialize-slots';
 import { getBlockAttributes } from './get-block-attributes';
 import { applyBlockDeprecatedVersions } from './apply-block-deprecated-versions';
 import { applyBuiltInValidationFixes } from './apply-built-in-validation-fixes';
@@ -168,6 +169,19 @@ export function parseRawBlock(
 	// and transformed others to new blocks. To avoid breaking existing content,
 	// we added this function to properly parse the old content.
 	normalizedBlock = convertLegacyBlocks( normalizedBlock );
+
+	// The inner blocks of a pattern instance come from the pattern. What the content has
+	// inside of the block are its slots, which are the source of an attribute.
+	if (
+		normalizedBlock.blockName === 'core/block' &&
+		normalizedBlock.innerBlocks!.length
+	) {
+		normalizedBlock = {
+			...normalizedBlock,
+			innerHTML: serializeSlots( normalizedBlock.innerBlocks! ),
+			innerBlocks: [],
+		};
+	}
 
 	// Try finding the type for known block name.
 	let blockType = getBlockType( normalizedBlock.blockName! );

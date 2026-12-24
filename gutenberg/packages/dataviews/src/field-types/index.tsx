@@ -112,6 +112,7 @@ export default function normalizeFields< Item >(
 					? renderNestedFields( field )
 					: fieldType.render ),
 			Edit: getControl( field, fieldType.Edit ),
+			actions: field.actions,
 			sort,
 			enableSorting: field.enableSorting ?? fieldType.enableSorting,
 			enableGlobalSearch:

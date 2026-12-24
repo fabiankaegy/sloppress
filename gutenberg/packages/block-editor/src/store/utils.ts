@@ -13,6 +13,7 @@ import {
 	getSectionRootClientId,
 	isSectionBlock,
 	getParentSectionBlock,
+	getPatternSlot,
 } from './private-selectors';
 import { getBlockEditingMode, getBlockRootClientId } from './selectors';
 import { INSERTER_PATTERN_TYPES } from '../components/inserter/block-patterns-tab/utils';
@@ -83,6 +84,7 @@ export function mapUserPattern(
 		} ),
 		content: userPattern.content?.raw,
 		syncStatus: userPattern.wp_pattern_sync_status,
+		modified: userPattern.modified,
 		isCurrentUserPattern:
 			!! currentUserId && userPattern.author === currentUserId,
 	};
@@ -92,7 +94,8 @@ function parsePattern( pattern: BlockPattern ): ParsedBlockPattern {
 	const blocks = parse( pattern.content, {
 		__unstableSkipMigrationLogs: true,
 	} );
-	if ( blocks.length === 1 ) {
+	// An instance of a synced pattern already refers to its pattern.
+	if ( blocks.length === 1 && ! pattern.synced ) {
 		blocks[ 0 ].attributes = {
 			...blocks[ 0 ].attributes,
 			metadata: {
@@ -204,10 +207,12 @@ export const getInsertBlockTypeDependants: (
 			state.blocks.order.get( rootClientId || '' ),
 			state.settings.allowedBlockTypes,
 			state.settings.templateLock,
+			state.settings.isPreviewMode,
 			getBlockEditingMode( state, rootClientId! ),
 			getSectionRootClientId( state ),
 			isSectionBlock( state, rootClientId! ),
 			getParentSectionBlock( state, rootClientId! ),
+			getPatternSlot( state, rootClientId! ),
 		];
 	};
 

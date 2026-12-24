@@ -56,7 +56,7 @@ export default function Edit( {
 
 	const inspectorControls = (
 		<InspectorControls>
-			<PanelBody title={ __( 'Settings' ) }>
+			<PanelBody name="settings" title={ __( 'Settings' ) }>
 				<RangeControl
 					label={ __( 'Image size' ) }
 					onChange={ ( newWidth ) =>

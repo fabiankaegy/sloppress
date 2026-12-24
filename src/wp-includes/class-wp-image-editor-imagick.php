@@ -1040,6 +1040,41 @@ class WP_Image_Editor_Imagick extends WP_Image_Editor {
 	}
 
 	/**
+	 * Returns the color of a pixel of the current image.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $x The horizontal position, from 0.
+	 * @param int $y The vertical position, from 0.
+	 * @return array|WP_Error {
+	 *     The color, or an error if the image has no such pixel.
+	 *
+	 *     @type int   $red   From 0 to 255.
+	 *     @type int   $green From 0 to 255.
+	 *     @type int   $blue  From 0 to 255.
+	 *     @type float $alpha From 0, transparent, to 1, opaque.
+	 * }
+	 */
+	public function get_pixel_color( $x, $y ) {
+		if ( $x < 0 || $y < 0 || $x >= $this->size['width'] || $y >= $this->size['height'] ) {
+			return new WP_Error( 'image_pixel_error', __( 'The image has no such pixel.' ), $this->file );
+		}
+
+		try {
+			$color = $this->image->getImagePixelColor( $x, $y )->getColor( 1 );
+		} catch ( Exception $e ) {
+			return new WP_Error( 'image_pixel_error', $e->getMessage(), $this->file );
+		}
+
+		return array(
+			'red'   => (int) round( $color['r'] * 255 ),
+			'green' => (int) round( $color['g'] * 255 ),
+			'blue'  => (int) round( $color['b'] * 255 ),
+			'alpha' => (float) $color['a'],
+		);
+	}
+
+	/**
 	 * Saves current image to file.
 	 *
 	 * @since 3.5.0

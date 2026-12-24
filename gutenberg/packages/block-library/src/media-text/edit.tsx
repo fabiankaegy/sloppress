@@ -193,6 +193,7 @@ function MediaTextResolutionTool( {
 
 function MediaTextEdit( {
 	attributes,
+	clientId,
 	isSelected,
 	setAttributes,
 	context: { postId, postType },
@@ -362,6 +363,7 @@ function MediaTextEdit( {
 	const mediaInspectorPanel = isSelected ? (
 		<InspectorControls group="content">
 			<ToolsPanel
+				name="media"
 				label={ __( 'Media' ) }
 				resetAll={ () => onSelectMedia( undefined ) }
 				dropdownMenuProps={ dropdownMenuProps }
@@ -539,38 +541,58 @@ function MediaTextEdit( {
 	);
 
 	const blockEditingMode = useBlockEditingMode();
+	// Alternating sides is part of arranging content, so patterns allow it.
+	// Changes to a locked or synced block are not for the person who edits it.
+	const { canChangePosition, isSectionBlock } = useSelect(
+		( select ) => {
+			const { isSectionBlock: _isSectionBlock, isWithinOpenPattern } =
+				unlock( select( blockEditorStore ) );
+			return {
+				canChangePosition:
+					blockEditingMode === 'default' ||
+					( blockEditingMode === 'contentOnly' &&
+						isWithinOpenPattern( clientId ) ),
+				isSectionBlock: _isSectionBlock( clientId ),
+			};
+		},
+		[ blockEditingMode, clientId ]
+	);
 
 	return (
 		<>
 			{ mediaInspectorPanel }
 			<InspectorControls>{ mediaTextGeneralSettings }</InspectorControls>
+			{ blockEditingMode === 'default' && (
+				<BlockControls group="block">
+					<BlockVerticalAlignmentControl
+						onChange={ onVerticalAlignmentChange }
+						value={ verticalAlignment }
+						label={ __( 'Align media and text vertically' ) }
+					/>
+				</BlockControls>
+			) }
+			{ canChangePosition && (
+				// The toolbar of a pattern only shows the "other" group.
+				<BlockControls group={ isSectionBlock ? 'other' : 'block' }>
+					<ToolbarButton
+						icon={ pullLeft }
+						title={ __( 'Show media on left' ) }
+						isActive={ mediaPosition === 'left' }
+						onClick={ () =>
+							setAttributes( { mediaPosition: 'left' } )
+						}
+					/>
+					<ToolbarButton
+						icon={ pullRight }
+						title={ __( 'Show media on right' ) }
+						isActive={ mediaPosition === 'right' }
+						onClick={ () =>
+							setAttributes( { mediaPosition: 'right' } )
+						}
+					/>
+				</BlockControls>
+			) }
 			<BlockControls group="block">
-				{ blockEditingMode === 'default' && (
-					<>
-						<BlockVerticalAlignmentControl
-							onChange={ onVerticalAlignmentChange }
-							value={ verticalAlignment }
-							label={ __( 'Align media and text vertically' ) }
-						/>
-						<ToolbarButton
-							icon={ pullLeft }
-							title={ __( 'Show media on left' ) }
-							isActive={ mediaPosition === 'left' }
-							onClick={ () =>
-								setAttributes( { mediaPosition: 'left' } )
-							}
-						/>
-						<ToolbarButton
-							icon={ pullRight }
-							title={ __( 'Show media on right' ) }
-							isActive={ mediaPosition === 'right' }
-							onClick={ () =>
-								setAttributes( { mediaPosition: 'right' } )
-							}
-						/>
-					</>
-				) }
-
 				{ mediaType === 'image' && ! useFeaturedImage && (
 					<ImageURLInputUI
 						url={ href || '' }

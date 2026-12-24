@@ -99,6 +99,8 @@ final class WP_Block_Patterns_Registry {
 	 *                                   not part of the array the pattern is not available at all.
 	 *     @type string[] $templateTypes Optional. An array of template types where the pattern fits.
 	 *     @type string   $filePath      Optional. The full path to the file containing the block pattern content.
+	 *     @type bool     $synced        Optional. Whether inserting the pattern creates an instance that keeps
+	 *                                   following the registered pattern, instead of a copy. Default false.
 	 * }
 	 * @return bool True if the pattern was registered with success and false otherwise.
 	 */

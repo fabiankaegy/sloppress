@@ -34,45 +34,30 @@ import { modalName as patternRenameModalName } from '../pattern-rename-modal';
 import { modalName as patternDuplicateModalName } from '../pattern-duplicate-modal';
 import isTemplateRevertable from '../../store/utils/is-template-revertable';
 import type { TemplateOrTemplatePart } from '../../store/utils/types';
+import useEditingViews from '../editing-mode-switcher/use-editing-views';
 
 /**
- * Returns the command that toggles content-only editing for patterns and template parts.
- * The command is registered both globally for search and contextually for block
- * selection, so keeping it in one place ensures the label and callback stay aligned.
- *
- * @param options                                               Command options.
- * @param options.disableContentOnlyForPatternsAndTemplateParts Whether content-only editing is disabled for patterns and template parts.
- * @param options.stopEditingContentOnlySection                 Stops editing the current content-only section before changing the setting.
- * @param options.updateEditorSettings                          Updates the editor settings.
- * @return The command configuration.
+ * Returns the commands that switch how the page is edited, with one for each
+ * mode and registered view other than the current one. They are registered both
+ * globally for search and contextually for block selection.
  */
-function getTogglePatternEditingCommand( {
-	disableContentOnlyForPatternsAndTemplateParts,
-	stopEditingContentOnlySection,
-	updateEditorSettings,
-}: {
-	disableContentOnlyForPatternsAndTemplateParts: boolean;
-	stopEditingContentOnlySection: () => void;
-	updateEditorSettings: ( settings: Record< string, unknown > ) => void;
-} ): CommandConfig {
-	return {
-		name: 'core/toggle-pattern-editing',
-		label: disableContentOnlyForPatternsAndTemplateParts
-			? __( 'Disable editing all patterns' )
-			: __( 'Enable editing all patterns' ),
-		icon: symbol,
-		category: 'command',
-		callback: ( { close } ) => {
-			const disableContentOnly =
-				! disableContentOnlyForPatternsAndTemplateParts;
-			stopEditingContentOnlySection();
-			updateEditorSettings( {
-				disableContentOnlyForUnsyncedPatterns: disableContentOnly,
-				disableContentOnlyForTemplateParts: disableContentOnly,
-			} );
-			close();
-		},
-	};
+function useEditingViewCommands(): CommandConfig[] {
+	const { views, current, isCodeEditor } = useEditingViews();
+	const { switchEditingView } = unlock( useDispatch( editorStore ) );
+	return views
+		.filter( ( { name } ) => ! isCodeEditor && name !== current.name )
+		.map( ( { name, label, icon } ) => ( {
+			name: `core/switch-editing-view/${ name }`,
+			/* translators: %s: A mode, for example "Write". */
+			label: sprintf( __( 'Switch to %s' ), label ),
+			keywords: [ __( 'mode' ) ],
+			icon,
+			category: 'command',
+			callback: ( { close } ) => {
+				switchEditingView( name );
+				close();
+			},
+		} ) );
 }
 
 function isPatternOrTemplatePartBlock(
@@ -102,8 +87,6 @@ const getEditorCommandLoader = () =>
 			isCodeEditingEnabled,
 			isRichEditingEnabled,
 			isPublishSidebarEnabled,
-			disableContentOnlyForUnsyncedPatterns,
-			disableContentOnlyForTemplateParts,
 		} = useSelect( ( select ) => {
 			const { get } = select( preferencesStore );
 			const {
@@ -114,7 +97,6 @@ const getEditorCommandLoader = () =>
 				getEditedPostAttribute,
 				isCurrentPostPublished,
 			} = select( editorStore );
-			const { getSettings } = select( blockEditorStore );
 			const { getPostType } = select( coreStore );
 			const postType = getPostType( getCurrentPostType()! );
 
@@ -124,7 +106,7 @@ const getEditorCommandLoader = () =>
 				showBlockBreadcrumbs: get( 'core', 'showBlockBreadcrumbs' ),
 				isDistractionFree: get( 'core', 'distractionFree' ),
 				isFocusMode: get( 'core', 'focusMode' ),
-				isPreviewMode: getSettings().isPreviewMode,
+				isPreviewMode: getEditorSettings().isPreviewMode,
 				isViewable: postType?.viewable ?? false,
 				isPublished: isCurrentPostPublished(),
 				viewLink: getEditedPostAttribute( 'link' ) as string,
@@ -134,11 +116,6 @@ const getEditorCommandLoader = () =>
 				isRichEditingEnabled: getEditorSettings().richEditingEnabled,
 				isPublishSidebarEnabled:
 					select( editorStore ).isPublishSidebarEnabled(),
-				disableContentOnlyForUnsyncedPatterns:
-					!! getEditorSettings()
-						.disableContentOnlyForUnsyncedPatterns,
-				disableContentOnlyForTemplateParts:
-					!! getEditorSettings().disableContentOnlyForTemplateParts,
 			};
 		}, [] );
 		const viewTarget = usePostViewTarget( currentPostId, viewLink );
@@ -152,12 +129,8 @@ const getEditorCommandLoader = () =>
 			toggleDistractionFree,
 			toggleSpotlightMode,
 			toggleTopToolbar,
-			updateEditorSettings,
-		} = useDispatch( editorStore );
-		// eslint-disable-next-line @wordpress/no-unused-vars-before-return
-		const { stopEditingContentOnlySection } = unlock(
-			useDispatch( blockEditorStore )
-		);
+		} = unlock( useDispatch( editorStore ) );
+		const editingViewCommands = useEditingViewCommands();
 		const { openModal, enableComplementaryArea, disableComplementaryArea } =
 			useDispatch( interfaceStore );
 		const { getCurrentPostId } = useSelect( editorStore );
@@ -169,9 +142,6 @@ const getEditorCommandLoader = () =>
 		}
 
 		const commands: CommandConfig[] = [];
-		const disableContentOnlyForPatternsAndTemplateParts =
-			disableContentOnlyForUnsyncedPatterns &&
-			disableContentOnlyForTemplateParts;
 
 		commands.push( {
 			name: 'core/open-shortcut-help',
@@ -249,13 +219,7 @@ const getEditorCommandLoader = () =>
 			},
 		} );
 
-		commands.push(
-			getTogglePatternEditingCommand( {
-				disableContentOnlyForPatternsAndTemplateParts,
-				stopEditingContentOnlySection,
-				updateEditorSettings,
-			} )
-		);
+		commands.push( ...editingViewCommands );
 
 		if ( allowSwitchEditorMode ) {
 			commands.push( {
@@ -393,7 +357,7 @@ const getEditorCommandLoader = () =>
 const getPatternEditingContextualCommands = (): CommandLoaderHook =>
 	function usePatternEditingContextualCommands( { search } ) {
 		const {
-			disableContentOnlyForPatternsAndTemplateParts,
+			editingMode,
 			hasPatternOrTemplatePartSelection,
 			isPreviewMode,
 		} = useSelect( ( select ) => {
@@ -405,8 +369,6 @@ const getPatternEditingContextualCommands = (): CommandLoaderHook =>
 				getSelectedBlockClientIds,
 				getSettings,
 			} = select( blockEditorStore );
-			const { getEditorSettings } = select( editorStore );
-			const editorSettings = getEditorSettings();
 			const selectedBlockClientId = getSelectedBlockClientId();
 			const selectedBlockClientIds = getSelectedBlockClientIds();
 			const clientIdsToCheck =
@@ -418,9 +380,7 @@ const getPatternEditingContextualCommands = (): CommandLoaderHook =>
 					: [];
 
 			return {
-				disableContentOnlyForPatternsAndTemplateParts:
-					!! editorSettings.disableContentOnlyForUnsyncedPatterns &&
-					!! editorSettings.disableContentOnlyForTemplateParts,
+				editingMode: unlock( select( editorStore ) ).getEditingMode(),
 				hasPatternOrTemplatePartSelection: clientIdsToCheck.some(
 					( clientId ) =>
 						isPatternOrTemplatePartBlock(
@@ -431,18 +391,14 @@ const getPatternEditingContextualCommands = (): CommandLoaderHook =>
 				isPreviewMode: getSettings().isPreviewMode,
 			};
 		}, [] );
-		const { updateEditorSettings } = useDispatch( editorStore );
-		// eslint-disable-next-line @wordpress/no-unused-vars-before-return
-		const { stopEditingContentOnlySection } = unlock(
-			useDispatch( blockEditorStore )
-		);
+		const commands = useEditingViewCommands();
 
-		// Keep the disable command available after full pattern editing is enabled,
-		// even when the current selection is no longer inside a pattern or template part.
+		// Keep the command available in Design mode, even when the current
+		// selection is no longer inside a pattern or template part.
 		if (
 			search ||
 			( ! hasPatternOrTemplatePartSelection &&
-				! disableContentOnlyForPatternsAndTemplateParts ) ||
+				editingMode === 'write' ) ||
 			isPreviewMode
 		) {
 			return { isLoading: false, commands: [] };
@@ -450,28 +406,24 @@ const getPatternEditingContextualCommands = (): CommandLoaderHook =>
 
 		return {
 			isLoading: false,
-			commands: [
-				getTogglePatternEditingCommand( {
-					disableContentOnlyForPatternsAndTemplateParts,
-					stopEditingContentOnlySection,
-					updateEditorSettings,
-				} ),
-			],
+			commands,
 		};
 	};
 
 const getEditedEntityContextualCommands = () =>
 	function useEditedEntityContextualCommands() {
-		const { postType } = useSelect( ( select ) => {
-			const { getCurrentPostType } = select( editorStore );
+		const { postType, isLocked } = useSelect( ( select ) => {
+			const { getCurrentPostType, isPostContentLocked } =
+				select( editorStore );
 			return {
 				postType: getCurrentPostType(),
+				isLocked: isPostContentLocked(),
 			};
 		}, [] );
 		const { openModal } = useDispatch( interfaceStore );
 		const commands: CommandConfig[] = [];
 
-		if ( postType === PATTERN_POST_TYPE ) {
+		if ( postType === PATTERN_POST_TYPE && ! isLocked ) {
 			commands.push( {
 				name: 'core/rename-pattern',
 				label: __( 'Rename pattern' ),
@@ -482,6 +434,9 @@ const getEditedEntityContextualCommands = () =>
 					close();
 				},
 			} );
+		}
+
+		if ( postType === PATTERN_POST_TYPE ) {
 			commands.push( {
 				name: 'core/duplicate-pattern',
 				label: __( 'Duplicate pattern' ),

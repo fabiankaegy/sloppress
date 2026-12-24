@@ -5,6 +5,7 @@ type Pattern = {
 	type?: string;
 	meta?: { wp_pattern_sync_status?: string };
 	wp_pattern_sync_status?: string;
+	synced?: boolean;
 };
 
 const SYNC_STATUS_FILTERS = [
@@ -24,7 +25,7 @@ const SYNC_STATUS_FILTERS = [
 
 function getPatternSyncStatus( item: Pattern ) {
 	if ( item.type && item.type !== 'wp_block' ) {
-		return 'unsynced';
+		return item.synced ? 'fully' : 'unsynced';
 	}
 	if ( item.meta?.wp_pattern_sync_status === 'unsynced' ) {
 		return 'unsynced';

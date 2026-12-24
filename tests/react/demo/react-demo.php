@@ -15,11 +15,21 @@ add_action(
 		wp_register_react_app( __DIR__ . '/build/journal' );
 		wp_register_react_app( __DIR__ . '/build/poll' );
 
-		// These components also replace the details block of WordPress.
+		// The components also replace the details block of WordPress.
 		wp_register_react_app( __DIR__ . '/build/blocks' );
-		wp_register_script( 'react-demo-editor', plugins_url( 'editor.js', __FILE__ ), array( 'wp-blocks', 'wp-block-editor', 'wp-element' ), '1', true );
-		foreach ( array( 'tabs', 'tab', 'next-tab', 'likes', 'archive', 'waveform', 'window', 'broken' ) as $name ) {
-			register_block_type( __DIR__ . "/src/blocks/$name" );
+
+		// Blocks of WordPress as single components, to compare them with the originals.
+		wp_register_react_app( __DIR__ . '/build/core' );
+		wp_register_icon_collection( 'social', array( 'label' => 'Social' ) );
+		foreach ( array( 'bluesky', 'github', 'instagram', 'mastodon', 'wordpress', 'youtube' ) as $name ) {
+			$service = block_core_social_link_services( $name );
+			wp_register_icon(
+				"social/$name",
+				array(
+					'label'   => $service['name'],
+					'content' => $service['icon'],
+				)
+			);
 		}
 
 		// A block can also render an app itself.

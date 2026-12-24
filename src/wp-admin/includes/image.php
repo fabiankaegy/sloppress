@@ -151,6 +151,7 @@ function wp_get_missing_image_subsizes( $attachment_id ) {
  * create them and update the image meta data.
  *
  * @since 5.3.0
+ * @since 7.3.0 Applies the {@see 'wp_generate_attachment_metadata'} filter even if no sub-size is missing.
  *
  * @param int $attachment_id The image attachment post ID.
  * @return array|WP_Error The updated image meta data array or WP_Error object
@@ -173,14 +174,16 @@ function wp_update_image_subsizes( $attachment_id ) {
 	} else {
 		$missing_sizes = wp_get_missing_image_subsizes( $attachment_id );
 
-		if ( empty( $missing_sizes ) ) {
-			return $image_meta;
+		if ( ! empty( $missing_sizes ) ) {
+			// This also updates the image meta.
+			$image_meta = _wp_make_subsizes( $missing_sizes, $image_file, $image_meta, $attachment_id );
 		}
-
-		// This also updates the image meta.
-		$image_meta = _wp_make_subsizes( $missing_sizes, $image_file, $image_meta, $attachment_id );
 	}
 
+	/*
+	 * Runs even if WordPress has all of its own sub-sizes, because plugins can have
+	 * files and data of their own to create.
+	 */
 	/** This filter is documented in wp-admin/includes/image.php */
 	$image_meta = apply_filters( 'wp_generate_attachment_metadata', $image_meta, $attachment_id, 'update' );
 
@@ -739,13 +742,17 @@ function wp_generate_attachment_metadata( $attachment_id, $file ) {
 	/**
 	 * Filters the generated attachment meta data.
 	 *
+	 * It applies each time the files of an attachment change, before its meta data is saved.
+	 *
 	 * @since 2.1.0
 	 * @since 5.3.0 The `$context` parameter was added.
+	 * @since 7.3.0 The `$context` parameter can be 'edit' and 'restore'.
 	 *
 	 * @param array  $metadata      An array of attachment meta data.
 	 * @param int    $attachment_id Current attachment ID.
-	 * @param string $context       Additional context. Can be 'create' when metadata was initially created for new attachment
-	 *                              or 'update' when the metadata was updated.
+	 * @param string $context       Additional context. Can be 'create' when metadata was initially created for new attachment,
+	 *                              'update' when the metadata was updated, 'edit' when an image was edited, or 'restore'
+	 *                              when the original of an edited image was restored.
 	 */
 	return apply_filters( 'wp_generate_attachment_metadata', $metadata, $attachment_id, 'create' );
 }

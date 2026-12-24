@@ -18,6 +18,10 @@ const test = base.extend( {
 test.describe( 'Patterns', () => {
 	test.beforeAll( async ( { requestUtils } ) => {
 		await requestUtils.activateTheme( 'emptytheme' );
+		// "All patterns" lists them too, and these tests count what is in it.
+		await requestUtils.activatePlugin(
+			'gutenberg-test-disable-core-patterns'
+		);
 		await requestUtils.deleteAllBlocks();
 	} );
 
@@ -30,6 +34,9 @@ test.describe( 'Patterns', () => {
 	} );
 
 	test.afterAll( async ( { requestUtils } ) => {
+		await requestUtils.deactivatePlugin(
+			'gutenberg-test-disable-core-patterns'
+		);
 		await requestUtils.activateTheme( 'twentytwentyone' );
 	} );
 
@@ -129,9 +136,10 @@ test.describe( 'Patterns', () => {
 					name: 'Site patterns',
 				} )
 			).toContainText( '1' );
+			// It is synced.
 			await expect(
 				patterns.navigation.getByRole( 'button', {
-					name: 'Uncategorized',
+					name: 'Components',
 				} )
 			).toContainText( '1' );
 

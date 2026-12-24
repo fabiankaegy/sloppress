@@ -1,9 +1,11 @@
-import { useCallback } from '@wordpress/element';
+import { useCallback, useContext } from '@wordpress/element';
 import { useSelect } from '@wordpress/data';
 import isURLLike from './is-url-like';
 import normalizeUrl from './normalize-url';
 import { CREATE_TYPE } from './constants';
+import BlockContext from '../block-context';
 import { store as blockEditorStore } from '../../store';
+import { dynamicLinksKey } from '../../store/private-keys';
 import type {
 	FetchLinkSuggestions,
 	FetchLinkSuggestionsHandler,
@@ -106,43 +108,56 @@ export default function useSearchHandler(
 	withCreateSuggestion: boolean | undefined,
 	transformSuggestions: TransformSuggestions | null | undefined
 ) {
-	const { fetchSearchSuggestions, pageOnFront, pageForPosts } = useSelect(
-		( select ) => {
+	const context = useContext( BlockContext );
+	const { dynamicLinks, fetchSearchSuggestions, pageOnFront, pageForPosts } =
+		useSelect( ( select ) => {
 			const { getSettings } = select( blockEditorStore );
 
 			return {
+				dynamicLinks: getSettings()[ dynamicLinksKey ],
 				pageOnFront: getSettings().pageOnFront,
 				pageForPosts: getSettings().pageForPosts,
 				fetchSearchSuggestions:
 					getSettings().__experimentalFetchLinkSuggestions,
 			};
-		},
-		[]
-	);
+		}, [] );
 
 	const directEntryHandler: FetchLinkSuggestionsHandler = allowDirectEntry
 		? handleDirectEntry
 		: handleNoop;
 
 	return useCallback(
-		(
+		async (
 			val: string,
 			{ isInitialSuggestions }: { isInitialSuggestions?: boolean }
 		) => {
-			return isURLLike( val )
-				? directEntryHandler( val, { isInitialSuggestions } )
-				: handleEntitySearch(
-						val,
-						{ ...suggestionsQuery, isInitialSuggestions },
-						fetchSearchSuggestions,
-						withCreateSuggestion,
-						pageOnFront,
-						pageForPosts,
-						transformSuggestions
-					);
+			if ( isURLLike( val ) ) {
+				return directEntryHandler( val, { isInitialSuggestions } );
+			}
+			const [ links, results ] = await Promise.all( [
+				// A search for one type, such as pages, has no other links.
+				( ! suggestionsQuery?.type &&
+					dynamicLinks?.getSuggestions( val, {
+						isInitialSuggestions: !! isInitialSuggestions,
+						context,
+					} ) ) ||
+					[],
+				handleEntitySearch(
+					val,
+					{ ...suggestionsQuery, isInitialSuggestions },
+					fetchSearchSuggestions,
+					withCreateSuggestion,
+					pageOnFront,
+					pageForPosts,
+					transformSuggestions
+				),
+			] );
+			return links.length ? [ ...links, ...results ] : results;
 		},
 		[
+			context,
 			directEntryHandler,
+			dynamicLinks,
 			fetchSearchSuggestions,
 			pageOnFront,
 			pageForPosts,

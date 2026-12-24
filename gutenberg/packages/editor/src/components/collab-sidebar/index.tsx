@@ -70,6 +70,11 @@ function NotesSidebar( {
 					) === ALL_NOTES_SIDEBAR,
 			};
 		}, [] );
+	// A new note is saved in its block.
+	const isLocked = useSelect(
+		( select ) => select( editorStore ).isPostContentLocked(),
+		[]
+	);
 	const { getActiveComplementaryArea } = useSelect( interfaceStore );
 	const { notes, unresolvedNotes } = useNoteThreads( postId );
 	const { onStart, onDiscard } = useNoteActions();
@@ -156,7 +161,7 @@ function NotesSidebar( {
 			addNewNote( clientIds );
 		},
 		{
-			isDisabled: isClassicBlock || ! clientIds.length,
+			isDisabled: isLocked || isClassicBlock || ! clientIds.length,
 		}
 	);
 

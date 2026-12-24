@@ -377,9 +377,11 @@ final class ArrayProto extends Builtin {
 		$call   = self::callback( $callback );
 		$result = self::create( $self, 0 );
 		$next   = 0;
+		$plain  = $result instanceof Arr && $result->isPlain();
 		foreach ( self::each( $self, $length ) as $index => $value ) {
-			if ( Rt::truthy( $call( $this_arg, $value, $index, $self ) ) ) {
-				$result->define( $next++, $value );
+			$keep = $call( $this_arg, $value, $index, $self );
+			if ( true === $keep || Rt::truthy( $keep ) ) {
+				$plain ? $result->list[] = $value : $result->define( $next++, $value );
 			}
 		}
 		return $result;

@@ -24,9 +24,13 @@ function PostPublishPanelPrepublish( { children }: { children?: ReactNode } ) {
 		siteIconUrl,
 		siteTitle,
 		siteHome,
+		isLocked,
 	} = useSelect( ( select ) => {
-		const { getCurrentPost, isEditedPostBeingScheduled } =
-			select( editorStore );
+		const {
+			getCurrentPost,
+			isEditedPostBeingScheduled,
+			isPostContentLocked,
+		} = select( editorStore );
 		const { getEntityRecord, isResolving } = select( coreStore );
 		const siteData = ( getEntityRecord(
 			'root',
@@ -49,6 +53,7 @@ function PostPublishPanelPrepublish( { children }: { children?: ReactNode } ) {
 			siteIconUrl: siteData.site_icon_url,
 			siteTitle: siteData.name,
 			siteHome: siteData.home && filterURLForDisplay( siteData.home ),
+			isLocked: isPostContentLocked(),
 		};
 	}, [] );
 
@@ -109,8 +114,24 @@ function PostPublishPanelPrepublish( { children }: { children?: ReactNode } ) {
 					<span className="components-site-home">{ siteHome }</span>
 				</div>
 			</div>
-			<MaybeUploadMedia />
-			{ hasPublishAction && (
+			{ ! isLocked && <MaybeUploadMedia /> }
+			{ hasPublishAction && isLocked && (
+				<>
+					<PanelBody>
+						{ __( 'Visibility:' ) }{ ' ' }
+						<strong>
+							<PostVisibilityLabel />
+						</strong>
+					</PanelBody>
+					<PanelBody>
+						{ __( 'Publish:' ) }{ ' ' }
+						<strong>
+							<PostScheduleLabel />
+						</strong>
+					</PanelBody>
+				</>
+			) }
+			{ hasPublishAction && ! isLocked && (
 				<>
 					<PanelBody
 						initialOpen={ false }
@@ -145,9 +166,13 @@ function PostPublishPanelPrepublish( { children }: { children?: ReactNode } ) {
 					</PanelBody>
 				</>
 			) }
-			<MaybePostFormatPanel />
-			<MaybeTagsPanel />
-			<MaybeCategoryPanel />
+			{ ! isLocked && (
+				<>
+					<MaybePostFormatPanel />
+					<MaybeTagsPanel />
+					<MaybeCategoryPanel />
+				</>
+			) }
 			{ children }
 		</div>
 	);

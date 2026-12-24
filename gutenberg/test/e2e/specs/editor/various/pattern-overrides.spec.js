@@ -10,6 +10,7 @@ test.describe( 'Pattern Overrides', () => {
 	} );
 
 	test.afterEach( async ( { requestUtils } ) => {
+		await requestUtils.resetPreferences();
 		await requestUtils.deleteAllBlocks();
 		await requestUtils.deleteAllMedia();
 	} );
@@ -87,10 +88,7 @@ test.describe( 'Pattern Overrides', () => {
 				name: 'Editor settings',
 			} );
 			await editorSettings
-				.getByRole( 'button', { name: 'Advanced' } )
-				.click();
-			await editorSettings
-				.getByRole( 'button', { name: 'Enable overrides' } )
+				.getByRole( 'switch', { name: 'Overrides' } )
 				.click();
 			await page
 				.getByRole( 'dialog', { name: 'Enable overrides' } )
@@ -500,11 +498,26 @@ test.describe( 'Pattern Overrides', () => {
 			} );
 
 			await test.step( 'Click-through behavior', async () => {
-				// With the group block selected, all the inner blocks of the pattern
-				// are inert due to the 'click-through' behavior, that requires the
-				// pattern block be selected first before its inner blocks are selectable.
+				// In Write mode, the text of the pattern can be edited without
+				// selecting the pattern first.
 				await editor.selectBlocks( groupBlock );
 				await expect( patternBlock ).not.toHaveAttribute( 'inert' );
+				await expect( blockWithOverrides ).not.toHaveAttribute(
+					'inert'
+				);
+				await expect( blockWithBindings ).not.toHaveAttribute(
+					'inert'
+				);
+				await expect( blockWithoutOverridesOrBindings ).toHaveAttribute(
+					'inert'
+				);
+
+				// In Design mode, all the inner blocks are inert due to the
+				// 'click-through' behavior, that requires the pattern block be
+				// selected first before its inner blocks are selectable.
+				await editor.setPreferences( 'core', {
+					editingMode: 'design',
+				} );
 				await expect( blockWithOverrides ).toHaveAttribute( 'inert' );
 				await expect( blockWithBindings ).toHaveAttribute( 'inert' );
 				await expect( blockWithoutOverridesOrBindings ).toHaveAttribute(
@@ -1492,7 +1505,7 @@ test.describe( 'Pattern Overrides', () => {
 			.getByRole( 'button', { name: 'Advanced' } )
 			.click();
 		await expect(
-			editorSettings.getByRole( 'button', { name: 'Enable overrides' } )
+			editorSettings.getByRole( 'switch', { name: 'Overrides' } )
 		).toBeHidden();
 	} );
 } );

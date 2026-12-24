@@ -5,6 +5,7 @@ import { __, _x, sprintf } from '@wordpress/i18n';
 import { Dropdown, Button as WCButton } from '@wordpress/components';
 import { useDispatch, useSelect } from '@wordpress/data';
 import {
+	cloneBlock,
 	createBlock,
 	store as blocksStore,
 	getBlockLabel,
@@ -250,10 +251,14 @@ const UnforwardedInserter = (
 		// See: https://github.com/WordPress/gutenberg/issues/37904
 		const newAttributes = getAdjacentBlockAttributes();
 
-		const newBlock = createBlock( blockName, {
-			...blockToInsert?.attributes,
-			...newAttributes,
-		} );
+		const newBlock = createBlock(
+			blockName,
+			{
+				...blockToInsert?.attributes,
+				...newAttributes,
+			},
+			blockToInsert?.innerBlocks?.map( ( block ) => cloneBlock( block ) )
+		);
 
 		insertBlock(
 			newBlock,

@@ -1461,7 +1461,12 @@ function _wp_privacy_statuses() {
  *                                                  e.g. All (12) | Published (9) | My Custom Status (2)
  *                                                  Default is the opposite value of $internal.
  *     @type bool        $date_floating             Whether the post has a floating creation date.
- *                                                  Default to false.
+ *                                                  Default is false, or true for a status with
+ *                                                  `$post_types` that is neither public nor private.
+ *     @type string[]    $post_types                The post types that offer the status in the editor
+ *                                                  and in Quick Edit. Default empty array.
+ *     @type string      $description               What the status means, shown below its label
+ *                                                  in the editor. Default empty string.
  * }
  * @return object
  *
@@ -1488,6 +1493,8 @@ function register_post_status( $post_status, $args = array() ) {
 		'show_in_admin_status_list' => null,
 		'show_in_admin_all_list'    => null,
 		'date_floating'             => null,
+		'post_types'                => array(),
+		'description'               => '',
 	);
 	$args     = wp_parse_args( $args, $defaults );
 	$args     = (object) $args;
@@ -1508,7 +1515,7 @@ function register_post_status( $post_status, $args = array() ) {
 	$args->exclude_from_search       ??= $args->internal;
 	$args->show_in_admin_all_list    ??= ! $args->internal;
 	$args->show_in_admin_status_list ??= ! $args->internal;
-	$args->date_floating             ??= false;
+	$args->date_floating             ??= $args->post_types && ! $args->public && ! $args->private;
 
 	if ( false === $args->label ) {
 		$args->label = $post_status;
@@ -1517,6 +1524,10 @@ function register_post_status( $post_status, $args = array() ) {
 	if ( false === $args->label_count ) {
 		// phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralSingular,WordPress.WP.I18n.NonSingularStringLiteralPlural
 		$args->label_count = _n_noop( $args->label, $args->label ); // @phpstan-ignore argument.type, argument.type (The label is a runtime value, so there is nothing to extract for translation.)
+		if ( $args->post_types ) {
+			$label             = str_replace( '%', '%%', $args->label ) . ' <span class="count">(%s)</span>';
+			$args->label_count = _n_noop( $label, $label ); // phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralSingular,WordPress.WP.I18n.NonSingularStringLiteralPlural -- @phpstan-ignore argument.type, argument.type (The same as above.)
+		}
 	}
 
 	$wp_post_statuses[ $post_status ] = $args;
@@ -5653,9 +5664,12 @@ function wp_update_post( $postarr = array(), $wp_error = false, $fire_after_hook
 		$post_cats = $post['post_category'];
 	}
 
+	// Plugins that register the core statuses again rarely repeat `date_floating`, so these are named here.
+	$floating_statuses = array_merge( array( 'draft', 'pending', 'auto-draft' ), get_post_stati( array( 'date_floating' => true ) ) );
+
 	// Drafts shouldn't be assigned a date unless explicitly done so by the user.
 	if ( isset( $post['post_status'] )
-		&& in_array( $post['post_status'], array( 'draft', 'pending', 'auto-draft' ), true )
+		&& in_array( $post['post_status'], $floating_statuses, true )
 		&& empty( $postarr['edit_date'] ) && ( '0000-00-00 00:00:00' === $post['post_date_gmt'] )
 	) {
 		$clear_date = true;

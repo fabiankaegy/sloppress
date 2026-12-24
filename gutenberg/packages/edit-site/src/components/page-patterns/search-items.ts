@@ -9,9 +9,7 @@ import {
 } from '../../utils/constants';
 import type { PatternItem, SearchItemsConfig } from './types';
 
-const { SEARCH_RANK, searchItems: searchAndRankItems } = unlock(
-	blockEditorPrivateApis
-);
+const { searchPatterns } = unlock( blockEditorPrivateApis );
 
 const getName = ( item: PatternItem ) => {
 	if ( item.type === PATTERN_TYPES.user ) {
@@ -41,15 +39,15 @@ const getDescription = ( item: PatternItem ) => {
 	return item.description;
 };
 
-const PATTERN_FIELDS = [
-	{ get: getTitle },
-	{ get: getName, maxRank: SEARCH_RANK.WORD_STARTS_WITH },
-	{
-		get: ( item: PatternItem ) => item.keywords,
-		maxRank: SEARCH_RANK.WORD_STARTS_WITH,
-	},
-	{ get: getDescription, maxRank: SEARCH_RANK.CONTAINS },
-];
+const getContent = ( item: PatternItem ) => {
+	// User patterns are posts, patterns from code have it as text.
+	const { content } = item as { content?: string | { raw?: string } };
+	// For a synced pattern from code, that is only a reference to it.
+	return (
+		item.syncedContent ??
+		( typeof content === 'string' ? content : content?.raw )
+	);
+};
 
 /**
  * Filters a pattern list by category, then ranks what is left by a search term.
@@ -65,7 +63,11 @@ export const searchItems = (
 	searchInput = '',
 	config: SearchItemsConfig = {}
 ): PatternItem[] => {
-	const { categoryId, hasCategory = () => false } = config;
+	const {
+		categoryId,
+		hasCategory = () => false,
+		getCategories = ( { categories } ) => categories,
+	} = config;
 
 	// Category membership decides whether an item is eligible at all, so it is
 	// a filter rather than part of the rank.
@@ -76,8 +78,16 @@ export const searchItems = (
 			item.type === PATTERN_TYPES.user ) ||
 		hasCategory( item, categoryId );
 
-	return searchAndRankItems( items, searchInput, {
-		fields: PATTERN_FIELDS,
-		filter,
-	} );
+	return searchPatterns(
+		items.filter( filter ),
+		searchInput,
+		( item: PatternItem ) => ( {
+			title: getTitle( item ),
+			name: getName( item ),
+			keywords: item.keywords,
+			categories: getCategories( item ),
+			description: getDescription( item ),
+			content: getContent( item ),
+		} )
+	);
 };

@@ -173,6 +173,7 @@ function AudioEdit( {
 	const mediaInspectorPanel = isSingleSelected && (
 		<InspectorControls group="content">
 			<ToolsPanel
+				name="media"
 				label={ __( 'Media' ) }
 				resetAll={ onResetAudio }
 				dropdownMenuProps={ dropdownMenuProps }

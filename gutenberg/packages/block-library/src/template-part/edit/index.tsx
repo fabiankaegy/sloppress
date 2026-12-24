@@ -110,12 +110,11 @@ function TemplatesList( {
 	}
 
 	return (
-		<PanelBody title={ __( 'Design' ) }>
+		<PanelBody name="design" title={ __( 'Design' ) }>
 			<BlockPatternsList
 				label={ __( 'Templates' ) }
 				blockPatterns={ blockPatterns }
 				onClickPattern={ onSelect }
-				showTitlesAsTooltip
 			/>
 		</PanelBody>
 	);

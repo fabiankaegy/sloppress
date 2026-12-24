@@ -149,6 +149,7 @@ export function toTree< T >( {
 	onEndIndex,
 	isEditableTree,
 	placeholder,
+	getObjectContent,
 }: ToTreeOptions< T > ) {
 	const { formats, replacements, text, start, end } = value;
 	const formatsLength = formats.length + 1;
@@ -278,25 +279,28 @@ export function toTree< T >( {
 							type: 'span',
 							attributes: attrs,
 						} );
-						// Some browsers like Safari and Firefox have issues placing
-						// the caret after a non-editable element when it's at the
-						// end of the field, so help them a little by providing a
-						// text element. Similar to `insertPadding` above.
-						if ( isEditableTree && i + 1 === text.length ) {
-							append( getParent( pointer ), ZWNBSP );
-						}
 					}
-					pointer = append(
-						pointer,
-						fromFormat( {
-							...replacement,
-							isEditableTree,
-						} )
-					);
-					if ( innerHTML ) {
+					const element = fromFormat( {
+						...replacement,
+						isEditableTree,
+					} );
+					const content = isEditableTree
+						? getObjectContent?.( replacement )
+						: undefined;
+					if ( content !== undefined ) {
+						// `create` reads the value's own HTML back from here.
+						element.attributes[ 'data-rich-text-inner-html' ] =
+							innerHTML ?? '';
+					}
+					pointer = append( pointer, element );
+					if ( content ?? innerHTML ) {
 						append( pointer, {
-							html: innerHTML,
+							html: ( content ?? innerHTML )!,
 						} );
+					}
+					// Continue after the wrapper. The caret cannot be in it.
+					if ( isEditableTree ) {
+						pointer = getParent( pointer );
 					}
 				}
 			} else {
@@ -309,8 +313,18 @@ export function toTree< T >( {
 					} )
 				);
 			}
-			// Ensure pointer is text node.
-			pointer = append( getParent( pointer ), '' );
+			// Ensure pointer is text node. Some browsers like Safari and Firefox
+			// have issues placing the caret after a non-editable element when
+			// it's at the end of the field, so help them a little by providing
+			// text. Similar to `insertPadding` above.
+			pointer = append(
+				getParent( pointer ),
+				isEditableTree &&
+					formatType?.contentEditable === false &&
+					i + 1 === text.length
+					? ZWNBSP
+					: ''
+			);
 		} else if ( ! preserveWhiteSpace && character === '\n' ) {
 			pointer = append( getParent( pointer ), {
 				type: 'br',

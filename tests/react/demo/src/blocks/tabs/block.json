@@ -4,9 +4,10 @@
 	"name": "react-demo/tabs",
 	"title": "React tabs",
 	"category": "design",
+	"icon": "core/columns",
 	"allowedBlocks": [ "react-demo/tab" ],
 	"supports": { "align": [ "wide", "full" ], "color": { "background": true, "text": true }, "spacing": { "padding": true } },
 	"component": "file:./view.jsx",
-	"editorScript": "react-demo-editor",
+	"template": [ [ "react-demo/tab", { "title": "First" } ], [ "react-demo/tab", { "title": "Second" } ] ],
 	"style": "react-react-demo-blocks"
 }

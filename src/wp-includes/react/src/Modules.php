@@ -61,7 +61,7 @@ final class Modules {
 	 *
 	 * @param string       $id   The name of the module in `client( $id, $export )`.
 	 * @param string       $file The compiled file, which renders its HTML.
-	 * @param list<string> $urls The module for the browser, and then those that it imports.
+	 * @param list<string> $urls The module for the browser, and then those that it imports. None if `runtime.js` has it.
 	 */
 	public static function register_client( string $id, string $file, array $urls ): void {
 		self::$clients[ $id ] = array( $file, $urls );

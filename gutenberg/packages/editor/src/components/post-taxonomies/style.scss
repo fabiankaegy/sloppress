@@ -1,5 +1,12 @@
 @use "@wordpress/base-styles/variables" as *;
 
+.editor-post-taxonomies__locked-panel {
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
 .editor-post-taxonomies__hierarchical-terms-list {
 	max-height: 14em;
 	overflow: auto;

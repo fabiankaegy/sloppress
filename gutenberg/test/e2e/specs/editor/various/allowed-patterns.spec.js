@@ -1,5 +1,15 @@
 const { test, expect } = require( '@wordpress/e2e-test-utils-playwright' );
 
+// The titles are next to the list, so the options have a name but no text.
+function getPatternNames( page ) {
+	return page
+		.getByRole( 'listbox', { name: 'Patterns' } )
+		.getByRole( 'option' )
+		.evaluateAll( ( options ) =>
+			options.map( ( option ) => option.ariaLabel )
+		);
+}
+
 test.describe( 'Allowed Patterns', () => {
 	test.beforeAll( async ( { requestUtils } ) => {
 		await requestUtils.activatePlugin( 'gutenberg-test-allowed-patterns' );
@@ -27,15 +37,13 @@ test.describe( 'Allowed Patterns', () => {
 			} )
 			.fill( 'Test:' );
 
-		await expect(
-			page
-				.getByRole( 'listbox', { name: 'Patterns' } )
-				.getByRole( 'option' )
-		).toHaveText( [
-			'Test: Single heading',
-			'Test: Single paragraph',
-			'Test: Paragraph inside group',
-		] );
+		await expect
+			.poll( () => getPatternNames( page ) )
+			.toEqual( [
+				'Test: Single heading',
+				'Test: Single paragraph',
+				'Test: Paragraph inside group',
+			] );
 	} );
 
 	test.describe( 'with a small subset of allowed blocks', () => {
@@ -70,11 +78,9 @@ test.describe( 'Allowed Patterns', () => {
 				} )
 				.fill( 'Test:' );
 
-			await expect(
-				page
-					.getByRole( 'listbox', { name: 'Patterns' } )
-					.getByRole( 'option' )
-			).toHaveText( [ 'Test: Single heading' ] );
+			await expect
+				.poll( () => getPatternNames( page ) )
+				.toEqual( [ 'Test: Single heading' ] );
 		} );
 	} );
 } );

@@ -1,0 +1,26 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "react-core/query",
+	"title": "Query Loop (React)",
+	"category": "theme",
+	"icon": "core/loop",
+	"attributes": {
+		"query": { "type": "object", "default": { "perPage": 3 }, "control": "query" },
+		"hasPagination": { "type": "boolean", "default": true, "label": "Pagination" },
+		"clientNavigation": { "type": "boolean", "label": "Change pages without a reload" },
+		"midSize": { "type": "integer", "default": 2, "minimum": 0, "maximum": 5, "label": "Number of links", "control": "range" },
+		"previous": { "type": "string" },
+		"next": { "type": "string" },
+		"columns": { "type": "integer", "default": 3, "minimum": 1, "maximum": 6, "label": "Columns", "control": "range" }
+	},
+	"supports": {
+		"align": [ "wide", "full" ],
+		"anchor": true,
+		"color": { "gradients": true },
+		"spacing": { "padding": true, "margin": true }
+	},
+	"component": "file:./view.jsx",
+	"template": [ [ "core/post-title", { "isLink": true, "level": 3 } ], [ "core/post-excerpt" ] ],
+	"style": [ "wp-block-post-template", "wp-block-query-pagination", "wp-block-query-pagination-numbers" ]
+}

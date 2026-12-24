@@ -4,7 +4,8 @@ import { decodeEntities } from '@wordpress/html-entities';
 import { __ } from '@wordpress/i18n';
 import { notFound } from '@wordpress/route';
 
-const TEMPLATE_POST_TYPES = [ 'wp_template', 'wp_template_part' ];
+// Synced patterns that come from a file have a slug, like templates.
+const POST_TYPES_WITH_SLUGS = [ 'wp_template', 'wp_template_part', 'wp_block' ];
 
 type PostEditParams = {
 	type: string;
@@ -33,7 +34,7 @@ export const route = {
 		const postId = getPostId( params );
 
 		if (
-			! TEMPLATE_POST_TYPES.includes( params.type ) &&
+			! POST_TYPES_WITH_SLUGS.includes( params.type ) &&
 			! /^\d+$/.test( postId )
 		) {
 			throw notFound();
