@@ -64,7 +64,7 @@ function wp_admin_app_read_widgets( $body ) {
 			},
 			'widgets'     => array(),
 		);
-		foreach ( iterator_to_array( $list->children ) as $element ) {
+		foreach ( WP_Admin_App_Screen::get_children( $list ) as $element ) {
 			if ( ! $element->classList->contains( 'widget' ) ) {
 				continue;
 			}
