@@ -771,7 +771,7 @@ A view of a plugin with the number 0 does not show, like the views of core.
 
 **Intent:** "Delete Permanently" and "Delete permanently" were on the same screen, and what saves was called Save, Update, and Update File. The app has one word for each action, and sentence case everywhere. The strings of WordPress stay the same, because upstream changes them every week.
 
-**How it works:** `wp_admin_app_change_labels()` changes the titles, labels and buttons that a file of WordPress printed, before the app reads them. `wp_admin_app_get_label()` puts a label in sentence case when all of its other words are in a list of common words. A label with a name in it, such as "Add Elementor Template", stays as it is. Only English needs this, so other languages keep their translations.
+**How it works:** `wp_admin_app_change_labels()` changes the titles, labels and buttons that a file of WordPress printed, before the app reads them. `wp_admin_app_get_label()` puts a label in sentence case when all of its other words are in a list of common words. A label with a name in it, such as "Add Acme Template", stays as it is. Only English needs this, so other languages keep their translations.
 
 - **The words:** "Add", "Save" and "Saved", "Move to trash", "Restore", "Delete permanently", "Empty trash". "Delete" is for what has no trash, and "Remove" for what still exists somewhere else.
 - **Titles** say what is there. A screen of the settings has the name of its menu item, such as "General". The title of the browser is still "General Settings".
