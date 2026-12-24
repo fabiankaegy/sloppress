@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# A new push makes the run before it useless.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 env:
   LOCAL_PHP: 8.4-fpm
   LOCAL_PHP_XDEBUG: false
