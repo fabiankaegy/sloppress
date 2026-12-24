@@ -24,7 +24,7 @@ function findApps( root ) {
 
 async function createProject( directory ) {
 	const project = findProject( directory );
-	const apps = findApps( project.root ).map( ( options ) => ( { options } ) );
+	const apps = findApps( project.root ).map( ( options ) => ( { options: { ...options, cache: new Map() } } ) );
 	const listeners = new Set();
 	const state = { error: null, version: 0 };
 
