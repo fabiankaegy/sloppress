@@ -8,7 +8,7 @@
  */
 
 /**
- * Controller which gets the current value of a bit for the block editor.
+ * Controller which gets the current value of a bit, and the site facts, for the block editor.
  *
  * The editor asks for values that it cannot read itself.
  *
@@ -73,6 +73,61 @@ class WP_REST_Bits_Controller extends WP_REST_Controller {
 				'schema' => array( $this, 'get_public_item_schema' ),
 			)
 		);
+
+		register_rest_route(
+			$this->namespace,
+			'/site-facts',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'get_site_facts' ),
+					'permission_callback' => array( $this, 'get_site_facts_permissions_check' ),
+				),
+			)
+		);
+	}
+
+	/**
+	 * Checks if a given request has access to the site facts.
+	 *
+	 * Unlike the setting, everyone who writes can read them.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return true|WP_Error True if the request has access, WP_Error object otherwise.
+	 */
+	public function get_site_facts_permissions_check() {
+		if ( ! current_user_can( 'edit_posts' ) ) {
+			return new WP_Error(
+				'rest_cannot_read_site_facts',
+				__( 'Sorry, you are not allowed to read the site facts.' ),
+				array( 'status' => rest_authorization_required_code() )
+			);
+		}
+
+		return true;
+	}
+
+	/**
+	 * Gets all site facts, for an editor that is open while they change.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return WP_REST_Response Response object. A list of facts, each with a `key`, `label`, `type` and `value`, and
+	 *                          whether it was `removed`.
+	 */
+	public function get_site_facts() {
+		$facts = array();
+		foreach ( wp_get_site_facts( true ) as $key => $fact ) {
+			$facts[] = array(
+				'key'     => (string) $key,
+				'label'   => $fact['label'],
+				'type'    => $fact['type'],
+				'value'   => wp_get_site_fact_value( $key ),
+				'removed' => ! empty( $fact['removed'] ),
+			);
+		}
+		return rest_ensure_response( $facts );
 	}
 
 	/**

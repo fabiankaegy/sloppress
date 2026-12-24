@@ -811,6 +811,10 @@ add_filter( 'render_block', 'wp_render_typography_support', 10, 2 );
 add_filter( 'render_block', 'wp_strip_inline_note_markers' );
 add_filter( 'render_block', '_wp_render_block_bits', 1, 3 );
 
+// Site facts.
+add_action( 'init', '_wp_register_site_facts_setting' );
+add_action( 'save_post', '_wp_update_site_facts_of_post', 10, 2 );
+
 // User preferences.
 add_action( 'init', 'wp_register_persisted_preferences_meta' );
 

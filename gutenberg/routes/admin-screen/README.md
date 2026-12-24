@@ -49,9 +49,9 @@ export function NotesScreen( { screen, serverFunctions }: Props ) {
 
 - **A list:** `DataViews`. Keep the page, the search and the filters in the URL with `admin.navigate( url )`, and read them from `$_GET` in PHP. `admin-post-list/` does that.
 - **A form:** `useRecordForm()` and `RecordForm` from `@wordpress/dataviews`. `admin-post-list/quick-edit.tsx` does that, also with errors for a field that come from the server.
-- **The header:** Data from PHP can have a `primaryAction`, which is the button with a plus, `links`, and a `description` when there is something to say. The prop `actions` has more buttons. `navigation` has the views of a list, or the parts of a screen. Give a view its number as `count`, not in the label. One with a count of 0 only shows while it is open. Call the first one "All". `count` is the text next to the title, such as "Showing 20 of 300 items" from `getItemCount( 20, 300 )`.
+- **The header:** Data from PHP can have a `primaryAction`, which is the button with a plus, `links`, and a `description` when there is something to say. The prop `actions` has more buttons. The first one with `isPrimary` is the main button when there is no `primaryAction`. `navigation` has the views of a list, or the parts of a screen. Give a view its number as `count`, not in the label. One with a count of 0 only shows while it is open. Call the first one "All". `count` is the text next to the title, such as "Showing 20 of 300 items" from `getItemCount( 20, 300 )`.
 - **Two or three things next to each other:** Panels, see below. Do not draw a line in one surface.
-- **A notice:** `admin.showMessage( text )` for what is only interesting now. Anything else is an admin notice in PHP, or `Notice` from `@wordpress/ui`.
+- **A notice:** `admin.showMessage( text )` for what is only interesting now. It can have a button: `admin.showMessage( { content, actions: [ { label: __( 'Undo' ), onClick } ] } )`. Anything else is an admin notice in PHP, or `Notice` from `@wordpress/ui`.
 - **The rest:** `@wordpress/ui` first, then `@wordpress/components`. The design comes with them. Styles of a screen are in `style.css`, with the `--wpds-*` variables.
 
 ### Panels

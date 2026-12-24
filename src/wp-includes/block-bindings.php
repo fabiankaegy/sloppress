@@ -126,6 +126,8 @@
  *                                                            `elements` with the possible values, as a list of
  *                                                            arrays with a `value` and a `label`.
  *                                            - `post_types`: Optional. The post types that have the field.
+ *                                            - `removed`:    Optional. Whether nobody can choose the field anymore.
+ *                                                            Content that uses it still gets its value.
  * }
  * @return WP_Block_Bindings_Source|false Source when the registration was successful, or `false` on failure.
  *

@@ -1,9 +1,10 @@
 import { getBlockBindingsSource } from '@wordpress/blocks';
-import { useSelect } from '@wordpress/data';
+import { useDispatch, useSelect } from '@wordpress/data';
 import type { SelectFunction } from '@wordpress/data';
-import { useMemo } from '@wordpress/element';
+import { useEffect, useMemo } from '@wordpress/element';
 import { getPlainText } from './html';
 import { selectBitValue } from './select-value';
+import { store as bitsStore } from './store';
 import { getAvailableBits } from './utils';
 import type { Bit, BlockContext } from './utils';
 
@@ -28,7 +29,21 @@ export type BitOption = {
  * @param context The context of the block that holds the text.
  */
 export function useBitOptions( context: BlockContext ): BitOption[] {
-	const bits = useMemo( () => getAvailableBits( context ), [ context ] );
+	// Someone may have added a fact since the editor opened.
+	const { invalidateResolution } = useDispatch( bitsStore );
+	useEffect( () => {
+		void invalidateResolution( 'getSiteFacts', [] );
+	}, [ invalidateResolution ] );
+	const siteFacts = useSelect(
+		( select: SelectFunction ) => select( bitsStore ).getSiteFacts(),
+		[]
+	);
+
+	const bits = useMemo(
+		() => getAvailableBits( context ),
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- They are part of the bits.
+		[ context, siteFacts ]
+	);
 	// An array of strings, so that it can be compared.
 	const previews = useSelect(
 		( select: SelectFunction ) =>

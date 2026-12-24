@@ -116,4 +116,35 @@ class WP_REST_Bits_Controller_Test extends WP_UnitTestCase {
 
 		$this->assertSame( 400, $this->request( array( 'block_context' => array( 'other' => 'x' ) ) )->get_status() );
 	}
+
+	public function test_every_writer_can_read_the_site_facts() {
+		update_option(
+			'site_facts',
+			array(
+				array(
+					'label' => 'Phone',
+					'type'  => 'string',
+					'value' => '123 & 4',
+				),
+			)
+		);
+		$request = new WP_REST_Request( 'GET', '/wp-block-editor/v1/site-facts' );
+
+		wp_set_current_user( self::$author_id );
+		$this->assertSame(
+			array(
+				array(
+					'key'     => 'phone',
+					'label'   => 'Phone',
+					'type'    => 'string',
+					'value'   => '123 & 4',
+					'removed' => false,
+				),
+			),
+			rest_get_server()->dispatch( $request )->get_data()
+		);
+
+		wp_set_current_user( self::$subscriber_id );
+		$this->assertSame( 403, rest_get_server()->dispatch( $request )->get_status() );
+	}
 }

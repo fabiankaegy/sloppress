@@ -53,7 +53,7 @@ function wp_register_admin_app_page( $slug, $args ) {
 				echo $rest; // phpcs:ignore WordPress.Security.EscapeOutput -- React escapes it.
 			} else {
 				wp_admin_notice(
-					wp_supports_react_server() ? __( 'This screen can not be shown. The error log of the server says why.' ) : __( 'This screen needs PHP 8.4 or newer.' ),
+					__( 'This screen can not be shown. The error log of the server says why.' ),
 					array( 'type' => 'error' )
 				);
 			}

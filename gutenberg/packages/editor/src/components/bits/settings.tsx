@@ -12,9 +12,12 @@ import { __ } from '@wordpress/i18n';
 import { useAnchor } from '@wordpress/rich-text';
 import type { RichTextFormat } from '@wordpress/rich-text';
 import { replace, trash, typography } from '@wordpress/icons';
-import { Stack, Text } from '@wordpress/ui';
+import { Link, Stack, Text } from '@wordpress/ui';
+import { addQueryArgs } from '@wordpress/url';
 import { BitDateFormat } from './date-format';
 import { selectBitDate } from './select-value';
+import { useCanEditSiteFacts } from './site-facts';
+import { SITE_FACTS } from './store';
 import { getSavedAttributes, parseBit } from './utils';
 import type { Bit, BitArgs, BlockContext } from './utils';
 
@@ -53,6 +56,7 @@ export const BitSettings = forwardRef< HTMLDivElement, SettingsProps >(
 			editableContentElement: contentRef.current,
 			settings: ANCHOR_SETTINGS,
 		} );
+		const canEditSiteFacts = useCanEditSiteFacts();
 		const bit = parseBit( object );
 		const name = getSavedAttributes( object ).value;
 
@@ -126,6 +130,32 @@ export const BitSettings = forwardRef< HTMLDivElement, SettingsProps >(
 							) }
 						</Text>
 					) }
+					{ bit?.field.removed && (
+						<Text
+							variant="body-sm"
+							className="editor-bits-settings__source"
+						>
+							{ __(
+								'This was removed. The text stays as it is, but nobody can change it in the settings anymore.'
+							) }
+						</Text>
+					) }
+					{ name === SITE_FACTS &&
+						canEditSiteFacts &&
+						bit &&
+						! bit.field.removed && (
+							<Link
+								openInNewTab
+								href={ addQueryArgs( 'options-general.php', {
+									page: 'site-facts',
+									fact: getSavedAttributes( object )[
+										'data-key'
+									],
+								} ) }
+							>
+								{ __( 'Edit in settings' ) }
+							</Link>
+						) }
 				</Stack>
 			</WCPopover>
 		);

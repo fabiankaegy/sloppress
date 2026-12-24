@@ -10,6 +10,7 @@ import { count as countWords } from '@wordpress/wordcount';
 import { formatBitDate } from './date';
 import { escapeText, getPlainText, sanitizeInlineHTML } from './html';
 import { store as bitsStore } from './store';
+import type { SiteFact } from './store';
 import { getBitAttributes, parseBit } from './utils';
 import type { Bit, BitArgs, BlockContext } from './utils';
 import { store as editorStore } from '../../store';
@@ -195,6 +196,15 @@ const sourceSelectors: Record< string, SourceSelector > = {
 					args.field === 'title' ? 'name' : 'description'
 				];
 		return value === undefined ? undefined : toText( value );
+	},
+
+	'core/site-facts'( select, { key } ) {
+		const facts: SiteFact[] | undefined =
+			select( bitsStore ).getSiteFacts();
+		const value =
+			facts &&
+			( facts.find( ( fact ) => fact.key === key )?.value ?? null );
+		return value && escapeText( value );
 	},
 };
 
