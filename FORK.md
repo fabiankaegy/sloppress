@@ -335,6 +335,18 @@ Tests: `tests/phpunit/tests/bits/`, `tests/phpunit/tests/admin/wpAdminAppSiteFac
 
 **Tests:** `tests/e2e/specs/canvas-marks.test.js` with the example plugins `long-sentences.php` and `review-lock.php` in `tests/e2e/assets/`, and the unit tests next to the changed files.
 
+### Checks of the content
+
+**Intent:** The editor says next to a block what is wrong with it, such as an image without alternative text, with a way to fix it right there. It is quiet while someone works on the block, and lists everything in the panel before publishing. It never stops anyone from publishing. A plugin adds a check in a few lines.
+
+**How it works:** `registerContentCheck()` takes a function that gets a block and returns a message, and buttons or a control to fix it. WordPress draws the rest, with `PluginCanvasMark`. The checks run when the browser has time. A check only runs again for a block when that block changes, or when a selector that it called returns something else, which a `Proxy` around the stores finds out. A check that throws does not run again. Blocks that nobody can change here, such as those in a synced pattern, are not checked. The four checks of core are images without a file, images without alternative text, buttons without a link, and links to posts that are not published or in the trash. An image with `isDecorative` needs no text. Patterns can have empty images and buttons.
+
+**When syncing:** `prepare` is only for the check of links, which needs one request for all of them. If the image block or the button block stores its content in other attributes, change `core-checks.tsx`.
+
+**Files:** in `gutenberg/packages/editor/src/components/`: `content-checks/`, `editor-interface/index.tsx`, and `post-publish-panel/prepublish.tsx`.
+
+**Tests:** `tests/e2e/specs/content-checks.test.js`, "should check the content" in `tests/e2e/specs/extending-the-editor.test.js`, and `content-checks/test/`.
+
 ### Plugins can add actions to a field
 
 **Intent:** A plugin adds a button like "Suggest a title" to the title, the slug, the excerpt, or its own field. Before, plugins searched the page for the input or the popover, waited for it with a `MutationObserver`, and put their own React app next to it.

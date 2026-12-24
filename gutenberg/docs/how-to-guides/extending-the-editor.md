@@ -9,6 +9,7 @@ These are the places where a plugin can add something to the editor, without sea
 | [Show the state of a post](#show-the-state-of-a-post)                | `PluginDocumentBadge`                              |
 | [Add a switch to the header](#add-a-switch-to-the-header)            | `PluginHeaderToggle`                               |
 | [Mark a block or its text](#mark-a-block-or-its-text)                | `PluginCanvasMark`                                 |
+| [Check the content](#check-the-content)                              | `registerContentCheck()`                           |
 | [Stop changes during a review](#stop-changes-during-a-review)        | `PluginContentLock`                                |
 | [Open and describe revisions](#open-and-describe-revisions)          | `openRevisions()` and `PluginRevisionInfo`         |
 | [Add a button to a field](#add-a-button-to-a-field)                  | `actions` of a field                               |
@@ -192,6 +193,35 @@ registerPlugin( 'my-plugin', {
 	},
 } );
 ```
+
+## Check the content
+
+A check says what is wrong with a block, and offers a way to fix it. WordPress draws the mark next to the block, hides it while someone works on that block, and lists everything again in the panel before publishing. A check never stops anyone from publishing.
+
+```jsx
+import { registerContentCheck } from '@wordpress/editor';
+import { __ } from '@wordpress/i18n';
+
+registerContentCheck( 'my-plugin/shouting', {
+	blockTypes: [ 'core/heading' ],
+	check: ( { attributes: { content } } ) =>
+		String( content ).endsWith( '!' ) && {
+			message: __( 'This heading shouts.', 'my-plugin' ),
+			actions: [
+				{
+					label: __( 'Say it calmly', 'my-plugin' ),
+					callback: () => ( {
+						content: String( content ).replace( /!+$/, '.' ),
+					} ),
+				},
+			],
+		},
+} );
+```
+
+The callback returns the attributes to change. For anything else, it gets the block and `{ select, dispatch }`, and returns nothing.
+
+`check` also gets the `select` function. It runs again for a block when that block changes, or when something changes that it read with `select`. It can return several problems. With `text`, the mark highlights a part of the block. For a fix that needs a value, `edit` adds a control, like in the first example. The checks of WordPress are `core/image-file`, `core/image-alt`, `core/button-link` and `core/unpublished-link`, and `unregisterContentCheck()` removes one.
 
 ## Stop changes during a review
 
