@@ -252,7 +252,8 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		wp_mkdir_p( dirname( $file ) );
 		file_put_contents( $file, $code );
 		wp_register_script( 'admin-app-list-script', content_url( 'uploads/admin-app-list-script.js?key=1' ), array( 'jquery' ) );
-		wp_enqueue_script( 'admin-app-list', false, array( 'admin-app-list-script' ) );
+		wp_register_script( 'admin-app-list', false, array( 'admin-app-list-script' ) );
+		wp_enqueue_script( 'admin-app-list' );
 		$has_sortable_rows = wp_admin_app_has_sortable_rows();
 		unlink( $file );
 		wp_deregister_script( 'admin-app-list-script' );
