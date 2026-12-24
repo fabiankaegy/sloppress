@@ -54,6 +54,8 @@ export default function AdminPostList( { postType }: { postType: string } ) {
 				order: post.order,
 				rowActions: post.rowActions,
 				record: post.record,
+				sitePage: post.sitePage,
+				editUrl: post.editUrl,
 				cells: getCells( post, view, screen ),
 			} ) ) }
 		/>

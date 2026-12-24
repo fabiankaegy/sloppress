@@ -12,6 +12,8 @@ interface ActionParts {
 	icon?: ReactNode;
 	/** What to confirm before the action runs. */
 	getQuestion?: ( items: Item[] ) => string;
+	/** What else happens then. */
+	getConsequence?: ( items: Item[] ) => string | undefined;
 	submitLabel?: string;
 	/** The input for the new value. */
 	input?: {
@@ -24,6 +26,26 @@ interface ActionParts {
 }
 
 const getTitle = ( items: Item[] ) => items[ 0 ].title || __( '(no title)' );
+
+/**
+ * Returns what visitors see when the homepage or the posts page is gone.
+ *
+ * @param items The posts that are gone then.
+ */
+function getSitePageConsequence( items: Item[] ) {
+	const has = ( page: Item[ 'sitePage' ] ) =>
+		items.some( ( { sitePage } ) => sitePage === page );
+	if ( has( 'homepage' ) ) {
+		return __(
+			'This is your homepage. Without it, visitors see your latest posts there.'
+		);
+	}
+	return has( 'posts' )
+		? __(
+				'This page shows your latest posts. Without it, they have no page of their own.'
+			)
+		: undefined;
+}
 
 /** The parts of the actions that change posts. The server has their names, and runs them. */
 const getActionParts = (): Record< string, ActionParts > => ( {
@@ -48,6 +70,7 @@ const getActionParts = (): Record< string, ActionParts > => ( {
 						),
 						items.length
 					),
+		getConsequence: getSitePageConsequence,
 		getMessage: ( items ) =>
 			items.length === 1
 				? sprintf(
@@ -109,6 +132,7 @@ const getActionParts = (): Record< string, ActionParts > => ( {
 						getTitle( items )
 					)
 				: __( 'The items were permanently deleted.' ),
+		getConsequence: getSitePageConsequence,
 	},
 	'rename-post': {
 		input: {
@@ -168,7 +192,8 @@ function ActionForm( {
 	parts: ActionParts;
 	run: ( items: Item[], value?: string ) => void;
 } ) {
-	const { getQuestion, input, submitLabel } = parts;
+	const { getQuestion, getConsequence, input, submitLabel } = parts;
+	const consequence = getConsequence?.( items );
 	const [ value, setValue ] = useState(
 		() => input?.getValue( items[ 0 ] ) ?? ''
 	);
@@ -184,6 +209,7 @@ function ActionForm( {
 		>
 			<Stack direction="column" gap="lg">
 				{ getQuestion && <Text>{ getQuestion( items ) }</Text> }
+				{ consequence && <Text>{ consequence }</Text> }
 				{ input && (
 					<InputControl
 						label={ input.label }
@@ -223,6 +249,7 @@ function ActionForm( {
  * @param options.items       The posts on the page.
  * @param options.runAction   Runs an action of core. The message is for when it is done.
  * @param options.onQuickEdit Opens the form to edit posts.
+ * @param options.onHomepage  Opens the homepage settings.
  * @return The actions for `DataViews`.
  */
 export function usePostActions( {
@@ -230,6 +257,7 @@ export function usePostActions( {
 	items: allItems,
 	runAction,
 	onQuickEdit,
+	onHomepage,
 }: {
 	screen: Screen;
 	items: Item[];
@@ -240,6 +268,7 @@ export function usePostActions( {
 		value?: string
 	) => void;
 	onQuickEdit: ( items: Item[] ) => void;
+	onHomepage: ( items: Item[] ) => void;
 } ): Action< Item >[] {
 	return useMemo( () => {
 		const allParts = getActionParts();
@@ -261,6 +290,9 @@ export function usePostActions( {
 					isPrimary: true,
 					callback: onQuickEdit,
 				};
+			}
+			if ( id === 'homepage-settings' ) {
+				return { ...base, label, callback: onHomepage };
 			}
 			if ( id === 'view-post' ) {
 				return {
@@ -331,6 +363,8 @@ export function usePostActions( {
 				id: `bulk-${ id }`,
 				label,
 				supportsBulk: true,
+				// A homepage with the latest posts is not a post.
+				isEligible: ( item ) => !! item.id,
 				callback: ( items ) => {
 					const url = new URL( screen.bulkUrl );
 					url.searchParams.set( 'action', id );
@@ -348,7 +382,7 @@ export function usePostActions( {
 			...rowActions,
 			...bulkActions,
 		];
-	}, [ screen, allItems, runAction, onQuickEdit ] );
+	}, [ screen, allItems, runAction, onQuickEdit, onHomepage ] );
 }
 
 /**

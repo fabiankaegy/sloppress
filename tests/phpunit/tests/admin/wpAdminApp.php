@@ -649,6 +649,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		$posts = $this->get_posts( 'page', $view );
 		$this->assertSame(
 			array(
+				0          => 0, // The homepage, which shows the latest posts.
 				$parent_id => 0,
 				$child     => 1,
 			),
@@ -732,7 +733,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 				'post_content' => 'Tea',
 			)
 		);
-		$this->assertNull( $this->get_posts( 'page' )['items'][0]['record'], 'Only plugins need the record.' );
+		$this->assertNull( $this->get_posts( 'page' )['items'][1]['record'], 'Only plugins need the record.' );
 
 		add_action(
 			'wp_entity_actions_api_init',
@@ -746,7 +747,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		);
 		$this->reset_registry( 'WP_Entity_Actions_Registry' );
 		$actions = wp_admin_app_get_post_list_screen( 'page' )['pluginActions'];
-		$record  = $this->get_posts( 'page' )['items'][0]['record'];
+		$record  = $this->get_posts( 'page' )['items'][1]['record'];
 		remove_all_actions( 'wp_entity_actions_api_init' );
 		$this->reset_registry( 'WP_Entity_Actions_Registry' );
 

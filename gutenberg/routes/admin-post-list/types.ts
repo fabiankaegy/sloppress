@@ -126,6 +126,10 @@ export interface Post {
 	rowActions: Record< string, string >;
 	/** For the JavaScript of plugins, when there is some. */
 	record: PostRecord | null;
+	/** Whether visitors see it as the homepage, or as the page with the latest posts. */
+	sitePage: 'homepage' | 'posts' | null;
+	/** Where it opens, when that is not the editor for its content. */
+	editUrl: string | null;
 }
 
 export interface Pagination {
@@ -151,6 +155,8 @@ export type Item = Pick<
 	| 'order'
 	| 'rowActions'
 	| 'record'
+	| 'sitePage'
+	| 'editUrl'
 > & { cells: Record< string, ReactNode > };
 
 export interface ActionResult {
@@ -172,5 +178,23 @@ export interface QuickEditResult extends ActionResult {
 	/** The messages for values that are not valid, by field. */
 	fieldErrors: Record< string, string >;
 }
+
+/** A page that someone can choose. */
+export interface PageOption {
+	value: string;
+	label: string;
+}
+
+/** What `wp_admin_app_get_homepage_settings()` returns. */
+export interface HomepageSettingsData {
+	homepage: PageOption | null;
+	posts: PageOption | null;
+	/** The first pages, before someone searches. */
+	pages: PageOption[];
+	canCreate: boolean;
+}
+
+/** A page that exists, or the title of one to create. */
+export type ChosenPage = { id: number } | { title: string };
 
 export type ServerFunctions = typeof import( './actions' );
