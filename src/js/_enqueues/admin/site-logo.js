@@ -39,6 +39,9 @@
 		show( image.id, size ? size.url : image.url );
 	}
 
+	for ( const type of [ 'pointerenter', 'focus' ] ) {
+		chooseButton.addEventListener( type, () => window.wp.chooseImage?.preload() );
+	}
 	chooseButton.addEventListener( 'click', async function() {
 		if ( window.wp.chooseImage ) {
 			const image = await window.wp.chooseImage( {

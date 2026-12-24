@@ -68,6 +68,12 @@
 		return imgSelectOptions;
 	}
 
+	$chooseButton.on( 'pointerenter focus', function () {
+		if ( wp.chooseImage ) {
+			wp.chooseImage.preload();
+		}
+	} );
+
 	/**
 	 * Initializes the media frame for selecting or cropping an image.
 	 *

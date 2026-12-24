@@ -97,7 +97,7 @@ test.describe( 'The logo in the general settings', () => {
 		} );
 	}
 
-	test( 'loads the media library on the click, and says when that fails', async ( {
+	test( 'loads the media library when someone gets close, and says when that fails', async ( {
 		admin,
 		page,
 	} ) => {
@@ -120,6 +120,9 @@ test.describe( 'The logo in the general settings', () => {
 		);
 
 		await page.unroute( /action=media-frames/ );
+		await page.mouse.move( 0, 0 );
+		await button.hover();
+		await page.waitForFunction( () => window.wp.mediaUtils?.chooseImage );
 		await button.click();
 		await expect(
 			page.getByRole( 'dialog', { name: 'Choose a Site Logo' } )
