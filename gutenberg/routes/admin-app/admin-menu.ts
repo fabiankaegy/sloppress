@@ -1,41 +1,49 @@
-import type { AdminAppSettings } from './settings';
+import type { PageData } from './page';
+
+type Settings = Pick< PageData, 'basePath' | 'screens' | 'args' >;
 
 /**
- * Returns the screen of the app that a link leads to.
+ * Returns the path that a link leads to, when it is one of the app's screens.
  *
  * @param link     The link.
- * @param settings The settings of the app.
- * @return The screen, such as `/edit.php?post_type=page`, or undefined when the
- *         link leads elsewhere.
+ * @param settings The screens of the app.
+ * @return The path, such as `/wp-admin/edit.php?post_type=page`, or undefined when
+ *         the link leads elsewhere.
  */
-export function getLinkedScreen(
+export function getLinkedPath(
 	link: HTMLAnchorElement,
-	settings: AdminAppSettings
+	settings: Settings
 ): string | undefined {
-	const { basePath, screens } = settings;
+	const { basePath, screens, args } = settings;
 	if (
 		link.origin !== window.location.origin ||
 		( link.target && link.target !== '_self' ) ||
+		link.hasAttribute( 'download' ) ||
 		! link.pathname.startsWith( `${ basePath }/` )
 	) {
 		return undefined;
 	}
-	const screen = link.pathname.slice( basePath.length ) + link.search;
-	return screens.includes( screen ) ? screen : undefined;
+	const path = link.pathname + link.search;
+	const names = Array.from( new URLSearchParams( link.search ).keys() );
+	return names.every( ( name ) => args.includes( name ) ) &&
+		screens.includes( getScreen( path, settings ) )
+		? path
+		: undefined;
 }
 
 /**
- * Returns the screen of the app that a URL is on, whatever it shows of it.
+ * Returns the screen that a path is on, whatever it shows of it.
  *
- * @param url The URL below the admin, such as `/edit.php?paged=2`.
+ * @param path     The path, such as `/wp-admin/edit.php?post_type=page&paged=2`.
+ * @param settings The screens of the app.
  * @return The screen, such as `/edit.php?post_type=page`.
  */
-export function getScreen( url: string ): string {
-	const [ path, query ] = url.split( '?' );
+export function getScreen( path: string, settings: Settings ): string {
+	const [ file, query ] = path.slice( settings.basePath.length ).split( '?' );
 	const postType = new URLSearchParams( query ).get( 'post_type' );
 	return postType && postType !== 'post'
-		? `${ path }?post_type=${ postType }`
-		: path;
+		? `${ file }?post_type=${ postType }`
+		: file;
 }
 
 /**
@@ -45,16 +53,21 @@ export function getScreen( url: string ): string {
  *
  * @param menu     The admin menu.
  * @param screen   The current screen.
- * @param settings The settings of the app.
+ * @param settings The screens of the app.
  */
 export function setCurrentMenuItem(
 	menu: HTMLElement,
 	screen: string,
-	settings: AdminAppSettings
+	settings: Settings
 ) {
 	const links = Array.from(
 		menu.querySelectorAll< HTMLAnchorElement >( 'a[href]' )
-	).filter( ( link ) => getLinkedScreen( link, settings ) === screen );
+	).filter(
+		( link ) =>
+			link.pathname.startsWith( `${ settings.basePath }/` ) &&
+			link.pathname.slice( settings.basePath.length ) + link.search ===
+				screen
+	);
 	const topItem = links[ 0 ]?.closest( 'li.menu-top' );
 	if ( ! topItem ) {
 		return;

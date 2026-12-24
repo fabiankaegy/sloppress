@@ -1,0 +1,42 @@
+{
+	"$schema": "https://json.schemastore.org/tsconfig.json",
+	"extends": "@wordpress/monorepo-tools/tsconfig/dev.base.json",
+	"compilerOptions": {
+		"jsx": "react-jsx",
+		"rootDir": "../..",
+		"composite": false,
+		"types": [
+			"style-imports",
+			"gutenberg-vitest-test-env"
+		]
+	},
+	"include": [
+		"**/*.d.ts",
+		"**/test/**/*.ts",
+		"**/test/**/*.tsx"
+	],
+	"exclude": [
+		"build",
+		"node_modules"
+	],
+	"references": [
+		{
+			"path": "../../packages/admin-ui/tsconfig.build.json"
+		},
+		{
+			"path": "../../packages/components/tsconfig.build.json"
+		},
+		{
+			"path": "../../packages/element/tsconfig.build.json"
+		},
+		{
+			"path": "../../packages/i18n/tsconfig.build.json"
+		},
+		{
+			"path": "../../packages/icons/tsconfig.build.json"
+		},
+		{
+			"path": "../../packages/theme/tsconfig.build.json"
+		}
+	]
+}

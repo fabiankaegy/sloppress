@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { getLinkedScreen, getScreen, setCurrentMenuItem } from '../admin-menu';
+import { getLinkedPath, getScreen, setCurrentMenuItem } from '../admin-menu';
 
 const settings = {
 	basePath: '/site/wp-admin',
 	screens: [ '/edit.php', '/edit.php?post_type=page' ],
+	args: [ 'post_type', 'post_status', 's', 'paged' ],
 };
 
 function getLink( href: string, target = '' ) {
@@ -13,15 +14,13 @@ function getLink( href: string, target = '' ) {
 	return link;
 }
 
-describe( 'getLinkedScreen', () => {
+describe( 'getLinkedPath', () => {
 	it.each( [
-		[ '/site/wp-admin/edit.php', '/edit.php' ],
-		[
-			'/site/wp-admin/edit.php?post_type=page',
-			'/edit.php?post_type=page',
-		],
-	] )( 'finds the screen of %s', ( href, screen ) => {
-		expect( getLinkedScreen( getLink( href ), settings ) ).toBe( screen );
+		'/site/wp-admin/edit.php',
+		'/site/wp-admin/edit.php?post_type=page',
+		'/site/wp-admin/edit.php?post_status=draft&paged=2',
+	] )( 'returns %s', ( path ) => {
+		expect( getLinkedPath( getLink( path ), settings ) ).toBe( path );
 	} );
 
 	it.each( [
@@ -30,16 +29,19 @@ describe( 'getLinkedScreen', () => {
 			'a post type that is not in the app',
 			'/site/wp-admin/edit.php?post_type=book',
 		],
-		[ 'a filter', '/site/wp-admin/edit.php?cat=3' ],
+		[
+			'a filter that only the classic list has',
+			'/site/wp-admin/edit.php?cat=3',
+		],
 		[ 'another folder', '/wp-admin/edit.php' ],
 		[ 'another site', 'https://example.org/site/wp-admin/edit.php' ],
 	] )( 'leaves a link to %s alone', ( _, href ) => {
-		expect( getLinkedScreen( getLink( href ), settings ) ).toBeUndefined();
+		expect( getLinkedPath( getLink( href ), settings ) ).toBeUndefined();
 	} );
 
 	it( 'leaves a link that opens a new tab alone', () => {
 		expect(
-			getLinkedScreen(
+			getLinkedPath(
 				getLink( '/site/wp-admin/edit.php', '_blank' ),
 				settings
 			)
@@ -53,7 +55,7 @@ describe( 'getScreen', () => {
 		[ '/edit.php?post_type=post', '/edit.php' ],
 		[ '/edit.php?s=tea&post_type=page', '/edit.php?post_type=page' ],
 	] )( 'returns the screen of %s', ( url, screen ) => {
-		expect( getScreen( url ) ).toBe( screen );
+		expect( getScreen( settings.basePath + url, settings ) ).toBe( screen );
 	} );
 } );
 

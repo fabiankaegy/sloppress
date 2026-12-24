@@ -235,7 +235,7 @@ if ( $doaction ) {
 $use_admin_app = wp_use_admin_app_post_list( $post_type, $wp_list_table );
 
 if ( $use_admin_app ) {
-	wp_admin_app_post_list_init( $post_type );
+	$open_admin_app = wp_admin_app_post_list_init( $post_type );
 } else {
 	$wp_list_table->prepare_items();
 	wp_enqueue_script( 'inline-edit-post' );
@@ -414,13 +414,18 @@ $bulk_messages = apply_filters( 'bulk_post_updated_messages', $bulk_messages, $b
 $bulk_counts   = array_filter( $bulk_counts );
 
 require_once ABSPATH . 'wp-admin/admin-header.php';
+
+// What closes the app. Empty when the classic list shows.
+$admin_app_end = $use_admin_app ? $open_admin_app() : '';
 ?>
 <div class="wrap">
+<?php if ( ! $admin_app_end ) : // The app has its own. ?>
 <h1 class="wp-heading-inline">
-<?php
-echo esc_html( $post_type_object->labels->name );
-?>
+	<?php
+	echo esc_html( $post_type_object->labels->name );
+	?>
 </h1>
+<?php endif; ?>
 
 <?php
 if ( current_user_can( $post_type_object->cap->create_posts ) ) {
@@ -487,10 +492,14 @@ unset( $messages );
 
 $_SERVER['REQUEST_URI'] = remove_query_arg( array( 'locked', 'skipped', 'updated', 'deleted', 'trashed', 'untrashed' ), $_SERVER['REQUEST_URI'] );
 
-if ( $use_admin_app ) {
-	echo '</div>';
-	wp_admin_app_post_list_render( $post_type );
+if ( $admin_app_end ) {
+	echo '</div>', $admin_app_end; // phpcs:ignore WordPress.Security.EscapeOutput -- React escapes it.
+	require_once ABSPATH . 'wp-admin/admin-footer.php';
 	return;
+}
+if ( $use_admin_app ) {
+	$wp_list_table->prepare_items();
+	wp_enqueue_script( 'inline-edit-post' );
 }
 
 wp_admin_app_post_list_link( $post_type );

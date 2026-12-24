@@ -9,6 +9,7 @@ import { join } from 'node:path';
  * Internal dependencies
  */
 import { test, expect } from '../fixtures';
+import { addPagePlugin } from '../fixtures/page-plugin';
 
 /**
  * Opens the list of the admin app. The user may have chosen the classic list before.
@@ -22,31 +23,6 @@ const visitList = ( admin, query = {} ) =>
 		'edit.php',
 		new URLSearchParams( { posts_list: 'app', ...query } ).toString()
 	);
-
-/**
- * Adds a plugin that only works in this browser, because other tests share the site.
- *
- * @param {Object} page     The page.
- * @param {Object} muPlugin The fixture for plugins.
- * @param {string} name     The name of the plugin.
- * @param {string} code     The code.
- * @return {Promise<string>} The path of its file.
- */
-const addPlugin = async ( page, muPlugin, name, code ) => {
-	await page
-		.context()
-		.addCookies( [
-			{ name, value: '1', url: test.info().project.use.baseURL },
-		] );
-	return muPlugin.write(
-		`${ name }.php`,
-		`<?php
-		if ( ! isset( $_COOKIE['${ name }'] ) ) {
-			return;
-		}
-		${ code }`
-	);
-};
 
 const heading = ( page, name ) =>
 	page.getByRole( 'heading', { level: 1, name, exact: true } );
@@ -102,7 +78,7 @@ test.describe( 'Admin app', () => {
 		muPlugin,
 	} ) => {
 		const run = randomUUID();
-		await addPlugin(
+		await addPagePlugin(
 			page,
 			muPlugin,
 			'app-types',
@@ -171,7 +147,7 @@ test.describe( 'Admin app', () => {
 			.getByRole( 'button', { name: 'Delete permanently' } )
 			.click();
 		await expect(
-			page.locator( '#admin-app-wp-admin-app' )
+			page.locator( '#wp-admin-app' )
 		).toContainText( '1 post permanently deleted.' );
 
 		// This plugin draws its own list, without the title column.
@@ -200,7 +176,7 @@ test.describe( 'Admin app', () => {
 		await dialog
 			.getByRole( 'textbox', { name: 'Title' } )
 			.fill( `${ title } renamed` );
-		await dialog.getByRole( 'button', { name: 'Done' } ).click();
+		await dialog.getByRole( 'button', { name: 'Save' } ).click();
 		await expect( dialog ).toBeHidden();
 		await expect(
 			page.getByRole( 'link', { name: `${ title } renamed` } )
@@ -232,7 +208,7 @@ test.describe( 'Admin app', () => {
 		postFactory,
 		muPlugin,
 	} ) => {
-		await addPlugin(
+		await addPagePlugin(
 			page,
 			muPlugin,
 			'e2e_admin_app',
@@ -268,7 +244,7 @@ test.describe( 'Admin app', () => {
 			row.getByRole( 'cell', { name: `Green ${ post.id }` } )
 		).toBeVisible();
 
-		await row.getByRole( 'checkbox' ).check();
+		await row.getByRole( 'checkbox' ).click();
 		await page.getByRole( 'button', { name: 'Dry', exact: true } ).click();
 		await expect(
 			page.getByText( `Dried ${ post.id }`, { exact: true } )
@@ -290,7 +266,7 @@ test.describe( 'Admin app', () => {
 	} ) => {
 		const asset = join( __dirname, '../assets/admin-app-extension' );
 		const php = await readFile( `${ asset }.php`, 'utf8' );
-		const file = await addPlugin(
+		const file = await addPagePlugin(
 			page,
 			muPlugin,
 			'e2e_admin_app_extension',
@@ -388,7 +364,7 @@ test.describe( 'Admin app', () => {
 		postFactory,
 		muPlugin,
 	} ) => {
-		await addPlugin(
+		await addPagePlugin(
 			page,
 			muPlugin,
 			'e2e_admin_app_removed',
@@ -442,7 +418,7 @@ test.describe( 'Admin app', () => {
 		page,
 		muPlugin,
 	} ) => {
-		await addPlugin(
+		await addPagePlugin(
 			page,
 			muPlugin,
 			'e2e_admin_app_scripts',
@@ -497,7 +473,7 @@ test.describe( 'Admin app', () => {
 		page,
 		muPlugin,
 	} ) => {
-		await addPlugin(
+		await addPagePlugin(
 			page,
 			muPlugin,
 			'e2e_admin_app_media',
@@ -536,7 +512,7 @@ test.describe( 'Admin app', () => {
 		page,
 		muPlugin,
 	} ) => {
-		await addPlugin(
+		await addPagePlugin(
 			page,
 			muPlugin,
 			'e2e_admin_app_load',
@@ -558,65 +534,201 @@ test.describe( 'Admin app', () => {
 		await expect( heading( page, 'Pages' ) ).toBeVisible();
 	} );
 
-	test( 'shows a copy of the screen while it loads, until logging out', async ( {
+	test( 'loads the page when a script has filled a column', async ( {
 		admin,
+		page,
+		muPlugin,
+		postFactory,
+	} ) => {
+		await postFactory.create( {
+			title: postFactory.uniqueTitle( 'App cells' ),
+			status: 'publish',
+		} );
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_admin_app_cells',
+			`
+			add_filter( 'manage_posts_columns', fn( $columns ) => $columns + array( 'e2e_score' => 'Score' ) );
+			add_action( 'manage_posts_custom_column', function ( $column ) {
+				if ( 'e2e_score' === $column ) {
+					echo '<i class="e2e-score">Loading</i>';
+				}
+			} );
+			// Like many plugins, the script needs what this hook prepares.
+			add_action( 'admin_enqueue_scripts', function () {
+				wp_register_script( 'e2e-cells', false, array(), '1', true );
+				wp_enqueue_script( 'e2e-cells' );
+				wp_add_inline_script( 'e2e-cells', 'document.querySelectorAll( ".e2e-score" ).forEach( ( score ) => { score.textContent = "Good"; } );' );
+			} );`
+		);
+		await visitList( admin );
+		const scores = page.locator( '.e2e-score' );
+		await expect( scores.first() ).toHaveText( 'Good' );
+
+		await page.getByRole( 'link', { name: /^Published/ } ).click();
+		await page.waitForURL( /post_status=publish/ );
+		await expect( scores.first() ).toHaveText( 'Good' );
+		await expect( scores.filter( { hasText: 'Loading' } ) ).toHaveCount( 0 );
+	} );
+
+	test( 'shows the list before its scripts are there', async ( {
+		admin,
+		browser,
 		page,
 		postFactory,
 	} ) => {
 		const { title } = await postFactory.create( {
-			title: postFactory.uniqueTitle( 'App copy' ),
+			title: postFactory.uniqueTitle( 'App server' ),
 			status: 'publish',
 		} );
-		const getCopies = () =>
-			page.evaluate( () =>
-				Object.entries( localStorage )
-					.filter( ( [ key ] ) =>
-						key.startsWith( 'wpAdminAppSnapshot:' )
-					)
-					.map( ( [ , value ] ) => value )
-					.join()
-			);
 		await visitList( admin );
-		await admin.visitAdminPage( 'edit.php' );
-		await expect.poll( getCopies ).toContain( title.raw );
+		const { baseURL } = test.info().project.use;
 
-		// Without its scripts, the app itself never shows.
-		const isModule = /\/boot\/index(\.min)?\.js/;
-		await page.route( isModule, ( route ) => route.abort() );
-		await admin.visitAdminPage( 'edit.php' );
+		// Shows the list with this post, and returns a function that lets the scripts arrive.
+		const openWithoutScripts = async () => {
+			let send;
+			const isSent = new Promise( ( resolve ) => {
+				send = resolve;
+			} );
+			await page.route( /\/react-apps\/.*\.js/, async ( route ) => {
+				await isSent;
+				await route.continue();
+			} );
+			await page.goto( '/wp-admin/edit.php?posts_list=app', {
+				waitUntil: 'commit',
+			} );
+			await expect( heading( page, 'Posts' ) ).toBeVisible();
+			return send;
+		};
+		const row = page.getByRole( 'row' ).filter( { hasText: title.raw } );
+		let sendScripts = await openWithoutScripts();
+		await expect( page.locator( 'h1' ) ).toHaveCount( 1 );
 		await expect(
-			page.locator( '#wp-admin-app-snapshot' ).getByText( title.raw )
+			page.getByRole( 'link', { name: title.raw } )
 		).toBeVisible();
-		await page.unroute( isModule );
 
-		// Opening the screen from another one shows the copy until the screen is there.
-		await admin.visitAdminPage( 'edit.php', 'post_type=page' );
-		await expect( heading( page, 'Pages' ) ).toBeVisible();
-		let respond;
-		await page.route( /\/edit\.php$/, async ( route ) => {
-			await new Promise( ( resolve ) => ( respond = resolve ) );
-			await route.continue();
+		// What someone does before they are there still counts.
+		await page
+			.getByRole( 'searchbox', { name: 'Search' } )
+			.fill( title.raw );
+		sendScripts();
+		await expect( page ).toHaveURL( /[?&]s=App\+server/ );
+		await expect(
+			page.getByRole( 'table' ).getByRole( 'link', { name: /App/ } )
+		).toHaveText( [ title.raw ] );
+
+		await page.unrouteAll();
+		sendScripts = await openWithoutScripts();
+		await row.getByRole( 'checkbox' ).click();
+		await row.hover();
+		await row.getByRole( 'button', { name: 'Actions' } ).click();
+		sendScripts();
+		await expect(
+			page.getByRole( 'menuitem', { name: 'Trash' } )
+		).toBeVisible();
+		await page.keyboard.press( 'Escape' );
+		await expect( row.getByRole( 'checkbox' ) ).toBeChecked();
+		await expect( page.getByText( '1 Item selected' ) ).toBeVisible();
+
+		// Without JavaScript at all, the classic list works.
+		const context = await browser.newContext( {
+			baseURL,
+			javaScriptEnabled: false,
+			storageState: await page.context().storageState(),
 		} );
-		await page
-			.getByRole( 'navigation', { name: 'Main menu' } )
-			.getByRole( 'link', { name: 'Posts', exact: true } )
-			.click();
-		const copy = page.locator( '#wp-admin-app-snapshot' );
-		await expect( copy.getByText( title.raw ) ).toBeVisible();
-		respond();
-		await expect( heading( page, 'Posts' ) ).toBeVisible();
-		await expect( copy ).toHaveCount( 0 );
-		await page
-			.getByRole( 'button', { name: 'Options', exact: true } )
-			.click();
-		await expect(
-			page.getByRole( 'menuitem', { name: 'Switch to the classic list' } )
-		).toBeVisible();
+		const plainPage = await context.newPage();
+		await plainPage.goto( '/wp-admin/edit.php' );
+		await expect( plainPage.locator( '#the-list' ) ).toContainText(
+			title.raw
+		);
+		await context.close();
+	} );
 
-		// Only the browser of this test logs out, but its session is shared.
-		await page.context().clearCookies();
-		await page.goto( '/wp-login.php' );
-		expect( await getCopies() ).toBe( '' );
+	test( 'pages, sorts and searches without a page load', async ( {
+		admin,
+		page,
+		postFactory,
+	} ) => {
+		const name = postFactory.uniqueTitle( 'App many' );
+		for ( const letter of [ 'B', 'A', 'C' ] ) {
+			await postFactory.create( {
+				title: `${ name } ${ letter }`,
+				status: 'draft',
+			} );
+		}
+		await visitList( admin, { post_status: 'draft' } );
+		await expect( heading( page, 'Posts' ) ).toBeVisible();
+		await page.evaluate( () => ( window.isSameDocument = true ) );
+
+		await page.getByRole( 'searchbox', { name: 'Search' } ).fill( name );
+		const links = page
+			.getByRole( 'table' )
+			.getByRole( 'link', { name: new RegExp( name ) } );
+		await expect( links ).toHaveCount( 3 );
+		await expect( page ).toHaveURL( /[?&]s=App\+many/ );
+
+		await page.getByRole( 'button', { name: 'Title' } ).click();
+		await page
+			.getByRole( 'menuitemradio', { name: 'Sort ascending' } )
+			.click();
+		await expect( links ).toHaveText( [
+			`${ name } A`,
+			`${ name } B`,
+			`${ name } C`,
+		] );
+		await page.keyboard.press( 'Escape' );
+
+		await page
+			.getByRole( 'button', { name: 'View options', exact: true } )
+			.click();
+		await page.getByRole( 'button', { name: 'Reset view' } ).click();
+		await expect( links ).toHaveCount( 3 );
+		expect( await page.evaluate( () => window.isSameDocument ) ).toBe(
+			true
+		);
+	} );
+
+	test( 'edits several posts at once', async ( {
+		admin,
+		page,
+		postFactory,
+		requestUtils,
+	} ) => {
+		const name = postFactory.uniqueTitle( 'App bulk' );
+		const posts = [];
+		for ( const letter of [ 'A', 'B' ] ) {
+			posts.push(
+				await postFactory.create( {
+					title: `${ name } ${ letter }`,
+					status: 'draft',
+				} )
+			);
+		}
+		await visitList( admin, { s: name } );
+		await page
+			.getByRole( 'table' )
+			.getByRole( 'checkbox', { name: 'Select all' } )
+			.click();
+		await page.getByRole( 'button', { name: 'Bulk edit' } ).click();
+		const dialog = page.getByRole( 'dialog', { name: 'Edit 2 items' } );
+		await dialog.getByRole( 'button', { name: 'Edit Status' } ).click();
+		await page.getByRole( 'radio', { name: 'Pending' } ).click();
+		await page.keyboard.press( 'Escape' );
+		await dialog.getByRole( 'button', { name: 'Save' } ).click();
+		await expect( dialog ).toBeHidden();
+		await expect(
+			page.locator( '.components-snackbar', {
+				hasText: '2 items updated.',
+			} )
+		).toBeVisible();
+		for ( const { id } of posts ) {
+			const saved = await requestUtils.rest( {
+				path: `/wp/v2/posts/${ id }`,
+				params: { context: 'edit' },
+			} );
+			expect( saved.status ).toBe( 'pending' );
+		}
 	} );
 
 	test( 'remembers the choice of the classic list', async ( {

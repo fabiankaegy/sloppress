@@ -1,0 +1,79 @@
+'use server';
+
+import { refresh } from '@wordpress/react-server';
+// The functions of PHP have the names that they have there.
+/* eslint-disable camelcase, @eslint-community/eslint-comments/disable-enable-pair */
+import {
+	wp_admin_app_get_field_elements,
+	wp_admin_app_get_quick_edit,
+	wp_admin_app_run_post_action,
+	wp_admin_app_save_post_list_view,
+	wp_admin_app_save_quick_edit,
+} from 'wordpress';
+import { QuickEdit } from './quick-edit';
+import type { ViewOverrides } from './types';
+
+/*
+ * Each PHP function checks the nonce and what the user can do.
+ */
+
+export async function runAction(
+	postType: string,
+	nonce: string,
+	action: string,
+	ids: number[],
+	value?: number | string
+) {
+	const result = wp_admin_app_run_post_action(
+		postType,
+		nonce,
+		action,
+		ids,
+		value
+	);
+	refresh();
+	return result;
+}
+
+export async function saveView(
+	postType: string,
+	nonce: string,
+	changes: ViewOverrides | null
+) {
+	wp_admin_app_save_post_list_view( postType, nonce, changes );
+	refresh();
+}
+
+export async function getFieldElements(
+	postType: string,
+	nonce: string,
+	field: string
+) {
+	return wp_admin_app_get_field_elements( postType, nonce, field );
+}
+
+export async function openQuickEdit(
+	postType: string,
+	nonce: string,
+	ids: number[]
+) {
+	return (
+		<QuickEdit { ...wp_admin_app_get_quick_edit( postType, nonce, ids ) } />
+	);
+}
+
+export async function saveQuickEdit(
+	postType: string,
+	nonce: string,
+	ids: number[],
+	changes: Record< string, unknown >
+) {
+	const result = wp_admin_app_save_quick_edit(
+		postType,
+		nonce,
+		ids,
+		changes
+	);
+	refresh();
+	return result;
+}

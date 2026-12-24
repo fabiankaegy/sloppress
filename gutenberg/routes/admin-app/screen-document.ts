@@ -1,37 +1,24 @@
-import { morphChildren, type ServerElements } from './morph';
+import { morphChildren } from './morph';
+import { getPageData } from './page';
 
-/** What the document of an admin screen has. */
+/** What the document of an admin screen has around the app. */
 export interface ScreenDocument {
-	/** The data that the screen prints for its route. */
-	data: unknown;
-	/** The admin notices, and what else is above the screen's heading. */
-	notices: HTMLElement;
-	/** The IDs of the stylesheets. */
-	styles: Set< string >;
+	/** The admin notices, and the heading of the classic screen. */
+	notices: Node[];
 	bodyClasses: string[];
 	/** Such as `pagenow` and `typenow`. */
 	globals: Record< string, unknown >;
 	/** The IDs of the elements that plugins print outside the content. */
 	looseIds: string[];
-	/** Not there for the page itself, which has nothing to update. */
-	document?: Document;
+	/** The parts of the page around the app, by ID. */
+	parts: Record< string, Element | null >;
 }
 
-declare global {
-	interface Window {
-		/** What the server printed, before scripts changed it. */
-		wpAdminAppPage?: {
-			bodyClass?: string;
-			looseIds?: string[];
-			/** The elements of the admin menu and the toolbar. */
-			elements?: ServerElements;
-		};
-		userSettings?: { time?: string };
-	}
-}
+const APP_ID = 'wp-admin-app';
+const NOTICES_ID = 'wp-admin-app-notices';
 
-const SCREEN_ID = 'wp-admin-app-screen';
-const STYLES = 'link[rel="stylesheet"][id], style[id]';
+/** The parts of the page that are different on each screen. */
+const PARTS = [ 'adminmenu', 'wpadminbar', 'screen-meta', 'screen-meta-links' ];
 
 /** The parents that plugins print elements into, from hooks such as `admin_footer`. */
 const LOOSE_PARENTS = [ 'body', '#wpwrap' ];
@@ -52,13 +39,19 @@ const GLOBALS_SCRIPT =
 	/^\s*Object\.assign\(\s*window,\s*(\{.*"pagenow".*\})\s*\);/;
 
 /** The inline scripts that only matter to a page load, or that the app handles. */
-const HANDLED_SCRIPTS =
-	/^(utils-js-extra|wp-api-fetch-js-after|admin-app-.*|wp-admin-app-.*)$/;
+const HANDLED_SCRIPTS = /^(utils-js-extra|wp-react-.*|wp-admin-app-.*)$/;
+
+/**
+ * The same for those without an ID: the one that keeps early clicks for React, and
+ * the one of core that makes a later page load faster.
+ */
+const HANDLED_CODE =
+	/\b__wpReactFailed\b|^\/\/# sourceURL=wp_prefetch_admin_assets$/m;
 
 /**
  * Parses the HTML of an admin screen.
  *
- * Without the `expect` links, which hold back the first paint of a page: WebKit
+ * Without `expect` links, which hold back the first paint of a page: WebKit
  * crashes when it parses one outside of a page.
  *
  * @param html The HTML.
@@ -69,36 +62,6 @@ export function parseScreen( html: string ): Document {
 		html.replace( /<link\b[^>]*\brel=["']?expect\b[^>]*>/gi, '' ),
 		'text/html'
 	);
-}
-
-/**
- * Takes the notices out of a document, to show them in the app.
- *
- * They are above the screen's heading, or below it once `common.js` moved them.
- * The marker that scripts add new notices after moves with them.
- *
- * @param source The document.
- * @return An element with the notices.
- */
-function takeNotices( source: Document ): HTMLElement {
-	const notices = document.createElement( 'div' );
-	const wrap = source.querySelector( '#wpbody-content > .wrap' );
-	const marker = wrap?.querySelector( ':scope > .wp-header-end' );
-	if ( marker ) {
-		notices.append( marker );
-	}
-	let element = wrap?.previousElementSibling;
-	while ( element ) {
-		const previous = element.previousElementSibling;
-		if ( ! element.matches( '#screen-meta, #screen-meta-links' ) ) {
-			marker?.after( element );
-		}
-		element = previous;
-	}
-	wrap?.querySelectorAll( ':scope > :is(.notice, .updated, .error)' ).forEach(
-		( notice ) => notices.append( notice )
-	);
-	return notices;
 }
 
 function getGlobals( source: Document ): Record< string, unknown > {
@@ -130,18 +93,17 @@ function getLooseElements( source: Document ): Element[] {
 export function readScreen(
 	source: Document = document
 ): ScreenDocument | undefined {
-	const json = source.getElementById( SCREEN_ID )?.textContent;
-	if ( ! json ) {
+	const page = source === document ? getPageData() : undefined;
+	if (
+		! source.getElementById( APP_ID ) ||
+		( source === document && ! page )
+	) {
 		return undefined;
 	}
 
-	const isPage = source === document;
-	const page = isPage ? window.wpAdminAppPage : undefined;
 	return {
-		data: JSON.parse( json ),
-		notices: takeNotices( source ),
-		styles: new Set(
-			Array.from( source.querySelectorAll( STYLES ), ( { id } ) => id )
+		notices: Array.from(
+			source.getElementById( NOTICES_ID )?.childNodes ?? []
 		),
 		bodyClasses: ( page?.bodyClass ?? source.body.className )
 			.split( /\s+/ )
@@ -150,23 +112,12 @@ export function readScreen(
 		looseIds:
 			page?.looseIds ??
 			getLooseElements( source ).map( ( { id } ) => id ),
-		document: isPage ? undefined : source,
+		parts:
+			page?.parts ??
+			Object.fromEntries(
+				PARTS.map( ( id ) => [ id, source.getElementById( id ) ] )
+			),
 	};
-}
-
-/**
- * Returns the REST responses that a document preloads.
- *
- * @param source The document.
- * @return The responses, for `createPreloadingMiddleware()`.
- */
-export function getPreloads( source: Document ): Record< string, unknown >[] {
-	const script =
-		source.getElementById( 'wp-api-fetch-js-after' )?.textContent ?? '';
-	return Array.from(
-		script.matchAll( /createPreloadingMiddleware\( (.*) \) \);?$/gm ),
-		( [ , json ] ) => JSON.parse( json )
-	);
 }
 
 /**
@@ -209,7 +160,12 @@ function getInlineScripts( source: Document ): HTMLScriptElement[] {
 		source.querySelectorAll< HTMLScriptElement >(
 			'script:not([src], [id])'
 		)
-	).filter( ( script ) => isCode( script ) && script.textContent?.trim() );
+	).filter(
+		( script ) =>
+			isCode( script ) &&
+			script.textContent?.trim() &&
+			! HANDLED_CODE.test( script.textContent )
+	);
 }
 
 function getNewModules( source: Document ): HTMLScriptElement[] {
@@ -271,32 +227,22 @@ export function findUnknownScript( source: Document ): string | undefined {
 }
 
 // A script that was parsed does not run, but its copy does.
-function copyElement( element: Element ): HTMLElement {
-	const copy = document.createElement( element.localName );
-	for ( const { name, value } of Array.from( element.attributes ) ) {
+function copyScript( script: HTMLScriptElement ): HTMLScriptElement {
+	const copy = document.createElement( 'script' );
+	for ( const { name, value } of Array.from( script.attributes ) ) {
 		copy.setAttribute( name, value );
 	}
-	copy.textContent = element.textContent;
+	copy.textContent = script.textContent;
 	return copy;
 }
 
-function insert(
-	element: HTMLElement,
-	parent: HTMLElement,
-	before: Node | null = null
-): Promise< void > {
+function addScript( script: HTMLScriptElement ): Promise< void > {
 	return new Promise( ( resolve ) => {
-		if ( element instanceof HTMLScriptElement ) {
-			element.async = false;
-		}
-		const hasFile =
-			element.hasAttribute( 'src' ) || element.localName === 'link';
-		if ( hasFile ) {
-			element.addEventListener( 'load', () => resolve() );
-			element.addEventListener( 'error', () => resolve() );
-		}
-		parent.insertBefore( element, before );
-		if ( ! hasFile ) {
+		script.async = false;
+		script.addEventListener( 'load', () => resolve() );
+		script.addEventListener( 'error', () => resolve() );
+		document.body.append( script );
+		if ( ! script.hasAttribute( 'src' ) ) {
 			resolve();
 		}
 	} );
@@ -336,33 +282,14 @@ function watchLoadListeners() {
 	};
 }
 
-/** The last stylesheet of the server. The styles of scripts come after it. */
-let lastStyle: Element | undefined;
-
-/** The IDs of all stylesheets of the server that are on the page. */
-const styleIds = new Set< string >();
-
 /**
- * Adds the styles and scripts of a screen that the page does not have, in their
- * order, and waits for them. The current screen stays as it is.
+ * Adds the scripts of a screen that the page does not have, in their order, and
+ * waits for them. The router adds the styles. The current screen stays as it is.
  *
  * @param source The document of the screen.
  * @return Whether the scripts work on this page.
  */
-export async function addAssets( source: Document ): Promise< boolean > {
-	lastStyle ??= Array.from( document.head.querySelectorAll( STYLES ) ).pop();
-	await Promise.all(
-		Array.from( source.querySelectorAll( STYLES ), ( style ) => {
-			if ( document.getElementById( style.id ) ) {
-				return undefined;
-			}
-			const copy = copyElement( style );
-			const next = lastStyle?.nextSibling ?? null;
-			lastStyle = copy;
-			return insert( copy, document.head, next );
-		} )
-	);
-
+export async function addScripts( source: Document ): Promise< boolean > {
 	// The scripts can look for the elements.
 	for ( const element of getLooseElements( source ) ) {
 		if ( ! document.getElementById( element.id ) ) {
@@ -385,13 +312,13 @@ export async function addAssets( source: Document ): Promise< boolean > {
 		}
 		const current = document.getElementById( script.id );
 		if ( ! current ) {
-			await insert( copyElement( script ), document.body );
+			await addScript( copyScript( script ) );
 		} else if (
 			// The data of `wp_localize_script()`, as this screen has it.
 			script.id.endsWith( '-js-extra' ) &&
 			current.textContent !== script.textContent
 		) {
-			current.replaceWith( copyElement( script ) );
+			current.replaceWith( copyScript( script ) );
 		}
 	}
 	if ( hasLoadListener() ) {
@@ -400,11 +327,35 @@ export async function addAssets( source: Document ): Promise< boolean > {
 
 	if ( canImportModules( source ) ) {
 		getNewModules( source ).forEach( ( script ) =>
-			document.body.append( copyElement( script ) )
+			document.body.append( copyScript( script ) )
 		);
 	}
 	return true;
 }
+
+/**
+ * Turns the styles back on that scripts added, and those of the components. The
+ * router turns off all that are not in the document of the page that it shows, and
+ * it marks those it adds.
+ */
+export function enableScriptStyles() {
+	const styles = getPageData()?.styles;
+	document
+		.querySelectorAll< HTMLStyleElement | HTMLLinkElement >(
+			'style:not([media="preload"]), link[rel="stylesheet"]:not([media="preload"])'
+		)
+		.forEach( ( style ) => {
+			if (
+				style.sheet &&
+				( style.dataset.wpHash || ! styles?.has( style ) )
+			) {
+				style.sheet.disabled = false;
+			}
+		} );
+}
+
+/** Where the notices are that show now. React can replace the element. */
+let noticesElement: HTMLElement | null = null;
 
 /**
  * Makes the page around the app the one of another screen.
@@ -413,19 +364,6 @@ export async function addAssets( source: Document ): Promise< boolean > {
  * @param previous The screen that the page is on.
  */
 export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
-	for ( const id of previous.styles ) {
-		styleIds.add( id );
-	}
-	for ( const id of screen.styles ) {
-		styleIds.add( id );
-	}
-	for ( const id of styleIds ) {
-		const style = document.getElementById( id ) as HTMLStyleElement | null;
-		if ( style ) {
-			style.disabled = ! screen.styles.has( id );
-		}
-	}
-
 	document.body.classList.remove( ...previous.bodyClasses );
 	document.body.classList.add( ...screen.bodyClasses );
 	Object.assign( window, screen.globals );
@@ -436,13 +374,26 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 		}
 	}
 
-	const elements = window.wpAdminAppPage?.elements;
-	for ( const id of [ 'adminmenu', 'wpadminbar' ] ) {
+	const { elements } = getPageData()!;
+	for ( const id of PARTS ) {
 		const element = document.getElementById( id );
-		const newElement = screen.document?.getElementById( id );
-		if ( element && newElement && elements ) {
+		const newElement = screen.parts[ id ];
+		if ( element && newElement ) {
 			morphChildren( element, newElement, elements );
 		}
 	}
 	( window as any ).wp?.svgPainter?.paint?.();
+
+	// They stay as they are for when the user comes back.
+	previous.notices = Array.from( noticesElement?.childNodes ?? [] );
+	rememberNotices();
+	noticesElement?.replaceChildren( ...screen.notices );
+	const { jQuery } = window as any;
+	// `common.js` adds the buttons that dismiss them then.
+	jQuery?.( document ).trigger( 'wp-updates-notice-added' );
+}
+
+/** Remembers where the notices of the page are. Call it when the app starts. */
+export function rememberNotices() {
+	noticesElement = document.getElementById( NOTICES_ID );
 }

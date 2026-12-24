@@ -1,15 +1,23 @@
 import { Modal } from '@wordpress/components';
-import type { Post } from '@wordpress/core-data';
-import { useRegistry } from '@wordpress/data';
-import type { Action, ActionModal, Field } from '@wordpress/dataviews';
-import { Component, useState } from '@wordpress/element';
+import { useEvent } from '@wordpress/compose';
+import type { Action, Field, RenderModalProps } from '@wordpress/dataviews';
+import { Component, useEffect, useMemo, useState } from '@wordpress/element';
 import type { ComponentType, ReactNode } from 'react';
-import type { Row, ScreenData } from './screen-data';
+import type { Item, ListField, PostRecord, Screen } from './types';
 
-type Registered< T > = T & { origin?: { registeredBy: string } };
+/**
+ * The JavaScript of a field or an action, which the script module of a plugin has
+ * by its name.
+ */
+type Parts = Record< string, any >;
 
-const isFromCore = ( { origin }: Registered< object > ) =>
-	! origin || origin.registeredBy === 'core';
+type Registry = Record< string, ( store: string ) => any > & {
+	subscribe: ( listener: () => void ) => () => void;
+};
+
+/** The stores of WordPress. They are only on the page when a plugin needs them. */
+const getRegistry = () =>
+	( window as unknown as { wp: { data: Registry } } ).wp.data;
 
 class CellBoundary extends Component<
 	{ children: ReactNode },
@@ -26,38 +34,117 @@ class CellBoundary extends Component<
 	}
 }
 
-const isolatedFields = new WeakMap< Field< Post >, Field< Post > >();
-
 /**
- * Leaves the cell empty when the code of a plugin fails to render it. Without
- * this, the whole list goes away.
+ * Loads the script modules of plugins, after the list is there.
  *
- * @param field The registered field.
- * @return The field, which is always the same for the same registered field.
+ * @param modules Their IDs.
+ * @return The parts by the name of the field or the action, and undefined before they
+ *         are there.
  */
-export function isolateField( field: Field< Post > ): Field< Post > {
-	if ( isFromCore( field ) || ! field.render ) {
-		return field;
-	}
-	let isolated = isolatedFields.get( field );
-	if ( ! isolated ) {
-		const Render = field.render as ComponentType< any >;
-		isolated = {
-			...field,
-			render: ( props ) => (
-				<CellBoundary>
-					<Render { ...props } />
-				</CellBoundary>
-			),
+function useParts( modules: string[] ): Record< string, Parts > | undefined {
+	const [ parts, setParts ] = useState< Record< string, Parts > >();
+	const key = modules.join( '\n' );
+	useEffect( () => {
+		if ( ! key ) {
+			return;
+		}
+		let isCurrent = true;
+		void Promise.all(
+			key.split( '\n' ).map( ( id ) =>
+				import( /* webpackIgnore: true */ /* @vite-ignore */ id ).catch(
+					( error: unknown ) => {
+						// eslint-disable-next-line no-console
+						console.error( error );
+					}
+				)
+			)
+		).then( ( loaded ) => {
+			if ( isCurrent ) {
+				// A later module changes the parts of an earlier one.
+				const all: Record< string, Parts > = {};
+				for ( const module of loaded ) {
+					for ( const name in module?.default ) {
+						all[ name ] = {
+							...all[ name ],
+							...module.default[ name ],
+						};
+					}
+				}
+				setParts( all );
+			}
+		} );
+		return () => {
+			isCurrent = false;
 		};
-		isolatedFields.set( field, isolated );
-	}
-	return isolated;
+	}, [ key ] );
+	return parts;
 }
 
-function isEligible( action: Action< Post >, item: Post ) {
+/**
+ * Returns the text for the value of a field.
+ *
+ * @param value    The value.
+ * @param elements The names of the values.
+ */
+function getValueText( value: any, elements: ListField[ 'elements' ] ): string {
+	if ( Array.isArray( value ) ) {
+		return value
+			.map( ( part ) => getValueText( part, elements ) )
+			.join( ', ' );
+	}
+	const text = value?.raw ?? value;
+	return String(
+		elements?.find( ( element ) => element.value === text )?.label ??
+			text ??
+			''
+	);
+}
+
+/**
+ * The cell of a field that a plugin registered.
+ *
+ * @param props
+ * @param props.item   The post.
+ * @param props.config What the server knows about the field.
+ * @param props.parts  Its JavaScript.
+ */
+function PluginCell( {
+	item: { record },
+	config,
+	parts,
+}: {
+	item: Item;
+	config: ListField;
+	parts?: Parts;
+} ) {
+	if ( ! record ) {
+		return null;
+	}
+	const { registered, ...field } = config;
+	const normalized = {
+		...field,
+		getValue: ( { item }: { item: PostRecord } ) => item[ field.id ],
+		...parts,
+	};
+	if ( parts?.render ) {
+		const Render = parts.render as ComponentType< any >;
+		return <Render item={ record } field={ normalized } />;
+	}
+	// The JavaScript may have more to say about the value.
+	return parts || ! registered?.length
+		? getValueText(
+				normalized.getValue( { item: record } ),
+				field.elements
+			)
+		: null;
+}
+
+const getRecords = ( items: Item[] ) =>
+	items.flatMap( ( { record } ) => record ?? [] );
+
+function isEligible( parts: Parts, { record }: Item ) {
 	try {
-		return action.isEligible?.( item ) ?? true;
+		return !! record && ( parts.isEligible?.( record ) ?? true );
 	} catch ( error ) {
 		// eslint-disable-next-line no-console
 		console.error( error );
@@ -66,77 +153,182 @@ function isEligible( action: Action< Post >, item: Post ) {
 }
 
 /**
- * Returns the registered actions as the list shows them: without the ones that a
- * plugin removes with the hooks of the classic list.
+ * Prepares the fields and actions that plugins register by name. Their script modules
+ * load after the list is there, so they do not delay it.
  *
- * @param actions The registered actions.
- * @param screen  The data of the screen.
- * @param rows    What plugins change in the posts.
- * @return The actions.
+ * @param options
+ * @param options.screen    The data of the screen.
+ * @param options.onChange  Called when an action may have changed posts.
+ * @param options.onMessage Gets the messages that plugins show.
+ * @return What the list and its header get from plugins.
  */
-export function getListActions(
-	actions: Action< Post >[],
-	screen: ScreenData,
-	rows: Record< string, Row >
-): Action< Post >[] {
-	return actions.map( ( action ) => ( {
-		...action,
-		// The menu has the actions of core, to leave the space to the columns.
-		isPrimary:
-			action.isPrimary &&
-			( action.id === 'quick-edit' || ! isFromCore( action ) ),
-		supportsBulk:
-			action.supportsBulk &&
-			! screen.removed.bulkActions.includes( action.id ),
-		isEligible: ( item: Post ) =>
-			! rows[ item.id ]?.removedActions.includes( action.id ) &&
-			isEligible( action, item ),
-	} ) );
-}
+export function useRegisteredParts( {
+	screen,
+	onChange: onChangeProp,
+	onMessage: onMessageProp,
+}: {
+	screen: Screen;
+	onChange: () => void;
+	onMessage: ( message: string ) => void;
+} ) {
+	const { fields, pluginActions } = screen;
+	const modules = useMemo(
+		() => [
+			...new Set( [
+				...fields.flatMap( ( { registered } ) => registered ?? [] ),
+				...pluginActions.flatMap( ( action ) => action.modules ),
+			] ),
+		],
+		[ fields, pluginActions ]
+	);
+	const parts = useParts( modules );
+	const [ headerAction, setHeaderAction ] = useState< string >();
+	const onChange = useEvent( onChangeProp );
+	const onMessage = useEvent( onMessageProp );
 
-/**
- * Prepares the actions of the page header, which are about the list and not about
- * the posts in it.
- *
- * @param actions The registered actions.
- * @return The actions for the header and the ones for its menu, and the open modal.
- */
-export function useHeaderActions( actions: Action< Post >[] ) {
-	const registry = useRegistry();
-	const [ modalAction, setModalAction ] =
-		useState< ActionModal< Post > | null >( null );
-	const closeModal = () => setModalAction( null );
+	// Plugins show messages with a store.
+	useEffect( () => {
+		if ( ! parts ) {
+			return;
+		}
+		const { subscribe, select, dispatch } = getRegistry();
+		return subscribe( () => {
+			for ( const { id, type, content } of select(
+				'core/notices'
+			).getNotices() ) {
+				if ( type === 'snackbar' ) {
+					void dispatch( 'core/notices' ).removeNotice( id );
+					onMessage( content );
+				}
+			}
+		} );
+	}, [ parts, onMessage ] );
 
-	const items = actions
+	const pluginFields = useMemo(
+		() =>
+			fields
+				.filter( ( { registered } ) => registered )
+				.map( ( config ): Field< Item > => ( {
+					id: config.id,
+					render: ( { item } ) => (
+						<CellBoundary>
+							<PluginCell
+								item={ item }
+								config={ config }
+								parts={ parts?.[ config.id ] }
+							/>
+						</CellBoundary>
+					),
+				} ) ),
+		[ fields, parts ]
+	);
+
+	const listActions = useMemo( () => {
+		const run = async ( action: Parts, items: Item[] ) => {
+			try {
+				await action.callback( getRecords( items ), {
+					registry: getRegistry(),
+					onActionPerformed: () => {},
+				} );
+			} catch ( error ) {
+				// eslint-disable-next-line no-console
+				console.error( error );
+			}
+			onChange();
+		};
+		return pluginActions.flatMap( ( config ): Action< Item >[] => {
+			const { modules: _, context, ...definition } = config;
+			const part = parts?.[ config.id ];
+			if (
+				context === 'page-header' ||
+				! ( part?.callback || part?.RenderModal )
+			) {
+				return [];
+			}
+			const { RenderModal, callback, label, ...action } = {
+				...definition,
+				...part,
+			} as Parts;
+			const base = {
+				...action,
+				id: config.id,
+				label:
+					typeof label === 'function'
+						? ( items: Item[] ) => label( getRecords( items ) )
+						: label,
+				isEligible: ( item: Item ) => isEligible( part, item ),
+			};
+			return [
+				RenderModal
+					? {
+							...base,
+							modalHeader:
+								typeof action.modalHeader === 'function'
+									? ( items: Item[] ) =>
+											action.modalHeader(
+												getRecords( items )
+											)
+									: action.modalHeader,
+							RenderModal: ( {
+								items,
+								closeModal,
+							}: RenderModalProps< Item > ) => (
+								<RenderModal
+									items={ getRecords( items ) }
+									closeModal={ closeModal }
+									onActionPerformed={ () => onChange() }
+								/>
+							),
+						}
+					: {
+							...base,
+							callback: ( items: Item[] ) => run( part, items ),
+						},
+			] as Action< Item >[];
+		} );
+	}, [ pluginActions, parts, onChange ] );
+
+	// The buttons are there before their code is.
+	const headerActions = pluginActions
 		.filter( ( { context } ) => context === 'page-header' )
-		.map( ( action ) => ( {
-			id: action.id,
-			isPrimary: !! action.isPrimary,
-			label:
-				typeof action.label === 'string'
-					? action.label
-					: action.label( [] ),
-			disabled: action.disabled,
-			onClick: () =>
-				'RenderModal' in action
-					? setModalAction( action )
-					: action.callback( [], { registry } ),
+		.map( ( { id, label, isPrimary } ) => ( {
+			id,
+			label,
+			isPrimary: !! isPrimary,
+			disabled: ! parts?.[ id ],
+			onClick: () => {
+				const part = parts?.[ id ];
+				if ( part?.RenderModal ) {
+					setHeaderAction( id );
+				} else {
+					part?.callback?.( [], { registry: getRegistry() } );
+				}
+			},
 		} ) );
 
-	const header = modalAction?.modalHeader ?? modalAction?.label;
+	const open = headerAction ? parts?.[ headerAction ] : undefined;
+	const close = () => setHeaderAction( undefined );
+	const heading =
+		open?.modalHeader ??
+		pluginActions.find( ( { id } ) => id === headerAction )?.label;
 	return {
-		items,
-		modal: modalAction && (
+		fields: pluginFields,
+		actions: listActions,
+		headerActions,
+		modal: open && (
 			<Modal
-				title={ typeof header === 'function' ? header( [] ) : header }
-				__experimentalHideHeader={ !! modalAction.hideModalHeader }
-				focusOnMount={ modalAction.modalFocusOnMount ?? true }
-				size={ modalAction.modalSize ?? 'medium' }
-				onRequestClose={ closeModal }
+				title={
+					typeof heading === 'function' ? heading( [] ) : heading
+				}
+				__experimentalHideHeader={ !! open.hideModalHeader }
+				focusOnMount={ open.modalFocusOnMount ?? true }
+				size={ open.modalSize ?? 'medium' }
+				onRequestClose={ close }
 			>
-				<modalAction.RenderModal
+				<open.RenderModal
 					items={ [] }
-					closeModal={ closeModal }
+					closeModal={ close }
+					onActionPerformed={ () => onChange() }
 				/>
 			</Modal>
 		),

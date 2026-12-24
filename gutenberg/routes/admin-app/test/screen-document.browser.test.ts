@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-	addAssets,
+	addScripts,
+	enableScriptStyles,
 	findUnknownScript,
-	getPreloads,
 	parseScreen,
 	readScreen,
 	rememberInlineScripts,
+	rememberNotices,
 	showScreen,
 } from '../screen-document';
 
@@ -13,7 +14,7 @@ import {
 function getHtml( { head = '', footer = '', type = 'page' } = {} ) {
 	return `<!DOCTYPE html>
 <html><head>
-	<link rel="expect" href="#wp-admin-app-snapshot" blocking="render">
+	<link rel="expect" href="#wp-admin-app" blocking="render">
 	<script>
 		Object.assign( window, {"typenow":"${ type }","pagenow":"edit-${ type }"} );
 	</script>
@@ -21,11 +22,9 @@ function getHtml( { head = '', footer = '', type = 'page' } = {} ) {
 </head>
 <body class="wp-admin no-js post-type-${ type }">
 <div id="wpwrap"><div id="wpcontent"><div id="wpbody-content">
-	<div class="notice">Above</div>
-	<div class="wrap"><h1>Pages</h1><hr class="wp-header-end"><div class="notice">Below</div></div>
+	<div id="wp-admin-app"><div id="wp-admin-app-notices"><div class="notice">About ${ type }s</div></div></div>
 </div></div></div>
 ${ footer }
-<script type="application/json" id="wp-admin-app-screen">{"postType":"${ type }"}</script>
 </body></html>`;
 }
 
@@ -48,13 +47,15 @@ describe( 'the document of an admin screen', () => {
 			.forEach( ( element ) => element.remove() );
 		document.body.className = '';
 		delete ( window as any ).testCalls;
+		delete window.wpAdminAppPage;
 	} );
 
-	it( 'has the data, the notices and the globals of the screen', () => {
+	it( 'has the notices, the classes and the globals of the screen', () => {
 		const screen = readScreen( parse() );
 
-		expect( screen?.data ).toEqual( { postType: 'page' } );
-		expect( screen?.notices ).toHaveTextContent( /Above\s*Below/ );
+		expect(
+			screen?.notices.map( ( { textContent } ) => textContent )
+		).toEqual( [ 'About pages' ] );
 		expect( screen?.globals ).toEqual( {
 			typenow: 'page',
 			pagenow: 'edit-page',
@@ -69,20 +70,6 @@ describe( 'the document of an admin screen', () => {
 		expect(
 			readScreen( parseScreen( '<body class="wp-admin"></body>' ) )
 		).toBeUndefined();
-	} );
-
-	it( 'has the REST responses that the page preloads', () => {
-		const source = parse( {
-			footer: `<script id="wp-api-fetch-js-after">
-wp.apiFetch.use( wp.apiFetch.createPreloadingMiddleware( {"/a":{"body":"( ) );"}} ) );
-wp.apiFetch.use( wp.apiFetch.createPreloadingMiddleware( {"/b":{"body":1}} ) );
-</script>`,
-		} );
-
-		expect( getPreloads( source ) ).toEqual( [
-			{ '/a': { body: '( ) );' } },
-			{ '/b': { body: 1 } },
-		] );
 	} );
 
 	it( 'needs a page load for an inline script that the page never ran', () => {
@@ -112,7 +99,7 @@ wp.apiFetch.use( wp.apiFetch.createPreloadingMiddleware( {"/b":{"body":1}} ) );
 			<script id="${ id }-js" src="data:text/javascript,testCalls.push('file')"></script>
 			<script id="${ id }-js-after">testCalls.push( !! document.getElementById( "${ id }-element" ) );</script>`;
 
-		expect( await addAssets( parse( { footer } ) ) ).toBe( true );
+		expect( await addScripts( parse( { footer } ) ) ).toBe( true );
 		expect( ( window as any ).testCalls ).toEqual( [
 			'extra',
 			'file',
@@ -124,7 +111,7 @@ wp.apiFetch.use( wp.apiFetch.createPreloadingMiddleware( {"/b":{"body":1}} ) );
 
 		// Again, only the data of the scripts is new.
 		const newFooter = footer.replace( '"extra"', '"new"' );
-		expect( await addAssets( parse( { footer: newFooter } ) ) ).toBe(
+		expect( await addScripts( parse( { footer: newFooter } ) ) ).toBe(
 			true
 		);
 		expect( ( window as any ).testCalls ).toEqual( [ 'new' ] );
@@ -134,25 +121,29 @@ wp.apiFetch.use( wp.apiFetch.createPreloadingMiddleware( {"/b":{"body":1}} ) );
 		const { addEventListener } = document;
 		const footer = `<script id="${ id }-js-after">document.addEventListener( "DOMContentLoaded", () => {} );</script>`;
 
-		expect( await addAssets( parse( { footer } ) ) ).toBe( false );
+		expect( await addScripts( parse( { footer } ) ) ).toBe( false );
 		expect( document.addEventListener ).toBe( addEventListener );
 	} );
 
-	it( 'shows the screen with its own styles, classes and elements', async () => {
+	it( 'shows the screen with its own classes, elements and notices', async () => {
 		const posts = parse( {
 			type: 'post',
-			head: `<style id="${ id }-post-css">body { --test-post: 1; }</style>`,
 			footer: `<div id="${ id }-post-element"></div>`,
 		} );
 		const pages = parse( {
-			head: `<style id="${ id }-page-css">body { --test-page: 1; }</style>`,
+			footer: `<div id="${ id }-page-element"></div>`,
 		} );
-		const getValue = ( name: string ) =>
-			window.getComputedStyle( document.body ).getPropertyValue( name );
-		await addAssets( posts );
+		document.body.insertAdjacentHTML(
+			'beforeend',
+			`<div id="${ id }-app"><div id="wp-admin-app-notices"><p>Before</p></div></div>`
+		);
+		window.wpAdminAppPage = { elements: new WeakMap() } as any;
+		rememberNotices();
+		await addScripts( posts );
 		document.body.className = 'folded post-type-post';
-		await addAssets( pages );
-		showScreen( readScreen( pages )!, readScreen( posts )! );
+		await addScripts( pages );
+		const previous = readScreen( posts )!;
+		showScreen( readScreen( pages )!, previous );
 
 		expect( Array.from( document.body.classList ).sort() ).toEqual( [
 			'folded',
@@ -160,8 +151,32 @@ wp.apiFetch.use( wp.apiFetch.createPreloadingMiddleware( {"/b":{"body":1}} ) );
 			'wp-admin',
 		] );
 		expect( ( window as any ).typenow ).toBe( 'page' );
-		expect( getValue( '--test-post' ) ).toBe( '' );
-		expect( getValue( '--test-page' ) ).toBe( '1' );
 		expect( document.getElementById( `${ id }-post-element` ) ).toBeNull();
+		expect(
+			document.getElementById( `${ id }-page-element` )
+		).not.toBeNull();
+		expect(
+			document.getElementById( 'wp-admin-app-notices' )
+		).toHaveTextContent( 'About pages' );
+		// The way back shows the notices as they were.
+		expect( previous.notices[ 0 ] ).toHaveTextContent( 'Before' );
+	} );
+
+	it( 'turns the styles of scripts on again, and leaves those of the server alone', () => {
+		document.body.insertAdjacentHTML(
+			'beforeend',
+			`<div id="${ id }"><style>body { --test-script: 1; }</style><style>body { --test-server: 1; }</style></div>`
+		);
+		const styles = Array.from(
+			document.querySelectorAll< HTMLStyleElement >( `#${ id } style` )
+		);
+		styles.forEach( ( { sheet } ) => ( sheet!.disabled = true ) );
+		window.wpAdminAppPage = { styles: new Set( [ styles[ 1 ] ] ) } as any;
+		enableScriptStyles();
+
+		expect( styles.map( ( { sheet } ) => sheet!.disabled ) ).toEqual( [
+			false,
+			true,
+		] );
 	} );
 } );

@@ -151,15 +151,6 @@ function {{PREFIX}}_{{PAGE_SLUG_UNDERSCORE}}_wp_admin_enqueue_scripts( $hook_suf
 		)
 	);
 
-	/**
-	 * Filters whether the current admin screen renders the {{PAGE_SLUG}}-wp-admin page.
-	 *
-	 * Return true to render the page on another admin screen.
-	 *
-	 * @param bool $is_our_page Whether the current screen renders the page.
-	 */
-	$is_our_page = apply_filters( '{{PAGE_SLUG}}-wp-admin_is_current_page', $is_our_page );
-
 	if ( ! $is_our_page ) {
 		return;
 	}

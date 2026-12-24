@@ -1,43 +1,5 @@
-import { loadView } from '@wordpress/views';
-import type { View, SupportedLayouts } from '@wordpress/dataviews';
-import type { Taxonomy } from '@wordpress/core-data';
-import {
-	getActiveViewOverrides,
-	viewToQuery,
-	type ViewListEntry,
-} from '../post-list/view-utils';
-import type { ScreenData } from './screen-data';
-
-/** The query arguments of the screen's URL, as the classic list has them. */
-export interface ListSearch {
-	post_type?: string;
-	post_status?: string;
-	author?: string;
-	s?: string;
-	paged?: string;
-	/** The slug of a registered view that the arguments above cannot open. */
-	view?: string;
-}
-
-interface ListConfig {
-	default_view?: View;
-	default_layouts?: SupportedLayouts;
-	view_list?: ViewListEntry[];
-}
-
-/**
- * Returns the taxonomies that have a column in the list.
- *
- * @param taxonomies The taxonomies of the post type.
- * @return The taxonomies with a column.
- */
-export function getColumnTaxonomies(
-	taxonomies: Taxonomy[] | null | undefined
-): Taxonomy[] {
-	return ( taxonomies ?? [] ).filter(
-		( taxonomy ) => taxonomy.visibility?.show_admin_column
-	);
-}
+import type { SupportedLayouts } from '@wordpress/dataviews';
+import type { ListSearch, Screen, View, ViewListEntry } from './types';
 
 export function getStatus( entry: ViewListEntry ) {
 	return entry.view?.filters?.find( ( { field } ) => field === 'status' )
@@ -92,53 +54,51 @@ export function getEntrySearch(
 }
 
 /**
- * Returns the configuration of the list's view: the columns of the classic list
- * in the layouts of the app.
+ * Returns the URL of the list for some query arguments.
  *
- * @param config     The view configuration of the post type.
- * @param screen     The data of the screen.
- * @param taxonomies The taxonomies of the post type.
- * @param search     The query arguments of the URL.
- * @return The configuration for `useView()` and `loadView()`.
+ * @param search The query arguments.
+ * @return The URL, relative to the admin.
  */
-export function getViewParams(
-	config: ListConfig,
-	screen: ScreenData,
-	taxonomies: Taxonomy[] | null | undefined,
-	search: ListSearch
-) {
-	const { table, grid } = ( config.default_layouts ?? {} ) as Record<
+export function getListUrl( search: ListSearch ): string {
+	const query = new URLSearchParams(
+		Object.entries( search ).filter( ( [ , value ] ) => value )
+	).toString();
+	return query ? `edit.php?${ query }` : 'edit.php';
+}
+
+/**
+ * Returns the layers that the view of the list resolves from: the columns of the
+ * classic list in the layouts of the app, the open tab, and the user's changes.
+ *
+ * @param screen The data of the screen.
+ * @return The layers, for `resolveView()` and `getUserModifications()`.
+ */
+export function getViewLayers( screen: Screen ) {
+	const { table, grid } = ( screen.defaultLayouts ?? {} ) as Record<
 		string,
 		Partial< View > | undefined
 	>;
 	const defaultView = {
-		...config.default_view,
+		...screen.defaultView,
 		// Other layouts, such as the list with a preview, need a second pane.
-		type: config.default_view?.type === 'grid' ? 'grid' : 'table',
+		type: screen.defaultView.type === 'grid' ? 'grid' : 'table',
 		fields: [
 			...new Set( [
-				...( config.default_view?.fields ?? [] ),
-				// The configuration of other post types has these, unless a plugin
-				// removes them. Pages share theirs with the site editor.
-				...( screen.postType === 'page'
-					? [
-							...getColumnTaxonomies( taxonomies ).map(
-								( { rest_base: base } ) => base
-							),
-							'date',
-						]
-					: [] ),
-				...screen.columns
-					.filter( ( { isHidden } ) => ! isHidden )
-					.map( ( { id } ) => id ),
+				...( screen.defaultView.fields ?? [] ),
+				// The configuration of posts has these, unless a plugin removes them.
+				// Other post types share theirs with the site editor.
+				...( screen.postType === 'post'
+					? []
+					: [ ...screen.columns, 'date' ] ),
+				...screen.columns.filter( ( id ) =>
+					screen.pluginColumns.includes( id )
+				),
 			] ),
 		],
 	} as View;
+	const slug = getActiveSlug( screen.search, screen.viewList );
 
 	return {
-		kind: 'postType',
-		name: screen.postType,
-		slug: 'admin',
 		defaultView,
 		defaultLayouts: {
 			// Most posts have no image, and an empty box is only in the way.
@@ -149,14 +109,10 @@ export function getViewParams(
 			},
 			grid: grid ?? {},
 		} as SupportedLayouts,
-		activeViewOverrides: getActiveViewOverrides(
-			config.view_list,
-			getActiveSlug( search, config.view_list )
-		),
-		queryParams: {
-			page: Math.max( 1, parseInt( search.paged ?? '', 10 ) || 1 ),
-			search: search.s ?? '',
-		},
+		activeViewOverrides: screen.viewList.find(
+			( entry ) => entry.slug === slug
+		)?.view,
+		persistedView: screen.persistedView ?? undefined,
 	};
 }
 
@@ -174,63 +130,5 @@ export function isSortedByRelevance( view: View, defaultView: View ): boolean {
 		! view.showLevels &&
 		view.sort?.field === defaultView.sort?.field &&
 		view.sort?.direction === defaultView.sort?.direction
-	);
-}
-
-/**
- * Returns the REST query of a view. `wp_admin_app_post_list_posts_path()` in
- * PHP preloads the same query.
- *
- * @param view        The view.
- * @param defaultView The default view of the post type.
- * @param screen      The data of the screen.
- * @param taxonomies  The taxonomies of the post type.
- * @return The query arguments.
- */
-export function getListQuery(
-	view: View,
-	defaultView: View,
-	screen: ScreenData,
-	taxonomies: Taxonomy[] | null | undefined
-) {
-	const query = viewToQuery( view, screen.postType, taxonomies ?? [] );
-	if ( ! view.filters?.some( ( { field } ) => field === 'status' ) ) {
-		// `viewToQuery()` leaves out the statuses of plugins.
-		query.status = screen.statuses;
-	}
-	if ( isSortedByRelevance( view, defaultView ) ) {
-		query.orderby = 'relevance';
-	}
-
-	// The author field has these operators, which `viewToQuery()` leaves out.
-	const author = view.filters?.find( ( { field } ) => field === 'author' );
-	if ( author?.value?.length ) {
-		if ( author.operator === 'isAny' ) {
-			query.author = author.value.join();
-		} else if ( author.operator === 'isNone' ) {
-			query.author_exclude = author.value.join();
-		}
-	}
-	return query;
-}
-
-/**
- * Returns the REST query of the posts that a URL shows, outside of React.
- *
- * @param params     The configuration that `getViewParams()` returns.
- * @param screen     The data of the screen.
- * @param taxonomies The taxonomies of the post type.
- * @return The query arguments.
- */
-export async function loadListQuery(
-	params: ReturnType< typeof getViewParams >,
-	screen: ScreenData,
-	taxonomies: Taxonomy[] | null | undefined
-) {
-	return getListQuery(
-		await loadView( params ),
-		params.defaultView,
-		screen,
-		taxonomies
 	);
 }

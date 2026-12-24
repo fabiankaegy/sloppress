@@ -1,0 +1,170 @@
+import type { Field, Form, SupportedLayouts, View } from '@wordpress/dataviews';
+import type { ScreenData } from '@wordpress/routes-admin-app';
+import type { ReactNode } from 'react';
+
+export type { View };
+
+/** The query arguments of the screen's URL, as the classic list has them. */
+export interface ListSearch {
+	post_type?: string;
+	post_status?: string;
+	author?: string;
+	s?: string;
+	paged?: string;
+	/** The slug of a registered view that the arguments above cannot open. */
+	view?: string;
+}
+
+/** A part of a view, on top of another one. */
+export type ViewOverrides = Partial< Omit< View, 'type' | 'layout' > > & {
+	type?: View[ 'type' ];
+	layout?: Record< string, unknown >;
+};
+
+export interface ViewListEntry {
+	title: string;
+	slug: string;
+	count?: number | null;
+	view?: ViewOverrides;
+}
+
+export interface Element {
+	value: number | string;
+	label: string;
+}
+
+/** What the server knows about a field of the list. */
+export type ListField = Pick<
+	Field< Item >,
+	| 'id'
+	| 'label'
+	| 'type'
+	| 'elements'
+	| 'enableHiding'
+	| 'enableSorting'
+	| 'enableGlobalSearch'
+	| 'filterBy'
+> & {
+	/** Whether the server has the values to filter by. */
+	hasElements?: boolean;
+	/** The script modules of the plugin that registered the field. */
+	registered?: string[];
+};
+
+export interface ListAction {
+	id: string;
+	label: string;
+	supportsBulk: boolean;
+}
+
+/** An action that a plugin registered. Its script modules can run it. */
+export interface PluginAction {
+	id: string;
+	label: string;
+	modules: string[];
+	context?: 'list' | 'single' | 'page-header';
+	isPrimary?: boolean;
+	supportsBulk?: boolean;
+}
+
+/** A post as the REST API has it. */
+export type PostRecord = Record< string, any >;
+
+/** What `wp_admin_app_get_post_list_screen()` returns. */
+export interface Screen extends ScreenData {
+	postType: string;
+	/** Proves to the server functions that the screen sent the request. */
+	nonce: string;
+	userId: number;
+	labels: Record< 'views' | 'notFound', string >;
+	search: ListSearch;
+	defaultView: View;
+	defaultLayouts?: SupportedLayouts;
+	viewList: ViewListEntry[];
+	persistedView: ViewOverrides | null;
+	fields: ListField[];
+	/** The fields that the classic list shows and the default view may not have. */
+	columns: string[];
+	/** The columns of plugins, and the comments column. */
+	pluginColumns: string[];
+	/** The views of plugins, which open the classic list. */
+	pluginViews: { label: string; url: string }[];
+	actions: ListAction[];
+	pluginActions: PluginAction[];
+	/** The bulk actions of plugins. */
+	bulkActions: { id: string; label: string }[];
+	bulkUrl: string;
+}
+
+/** A post, as `wp_admin_app_get_posts()` returns it. */
+export interface Post {
+	id: number;
+	title: string;
+	/** The depth in the tree. */
+	level: number;
+	status: string;
+	statusLabel: string;
+	/** What else there is to know, such as "Sticky". */
+	states: string[];
+	/** The actions that the user can take on it. */
+	actions: string[];
+	link: string;
+	revisions: { count: number; id: number } | null;
+	order: number;
+	image?: string;
+	/** The values of the fields that the view shows. */
+	values?: Record< string, unknown >;
+	/** The markup of the cells of plugins, by column. */
+	cells: Record< string, string >;
+	/** The markup of the row actions of plugins, by name. */
+	rowActions: Record< string, string >;
+	/** For the JavaScript of plugins, when there is some. */
+	record: PostRecord | null;
+}
+
+export interface Pagination {
+	totalItems: number;
+	totalPages: number;
+}
+
+export interface PostList extends Pagination {
+	items: Post[];
+}
+
+/** A post in the browser, with the cells that the server rendered. */
+export type Item = Pick<
+	Post,
+	| 'id'
+	| 'title'
+	| 'level'
+	| 'actions'
+	| 'link'
+	| 'revisions'
+	| 'order'
+	| 'rowActions'
+	| 'record'
+> & { cells: Record< string, ReactNode > };
+
+export interface ActionResult {
+	done: number;
+	errors: string[];
+}
+
+/** What `wp_admin_app_get_quick_edit()` returns. */
+export interface QuickEditData {
+	postType: string;
+	nonce: string;
+	/** The posts. With more than one, it is a bulk edit. */
+	ids: number[];
+	/** The values of the post, as the REST API has them. */
+	item: Record< string, unknown >;
+	fields: Field< Record< string, unknown > >[];
+	form: Form;
+}
+
+export interface QuickEditResult extends ActionResult {
+	/** The messages for values that are not valid, by field. */
+	fieldErrors: Record< string, string >;
+}
+
+export type ServerFunctions = typeof import( './actions' );

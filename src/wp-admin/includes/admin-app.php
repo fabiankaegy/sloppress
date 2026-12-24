@@ -1,16 +1,11 @@
 <?php
 /**
- * Admin app: the lists of posts, pages and other post types as a single app.
+ * Admin app: the lists of posts, pages and other post types, rendered with React on the server.
  *
- * The app is the `admin-app` page of the Gutenberg build. Its screens keep the
- * URLs of the classic screens they replace, and render inside the classic admin,
- * so the admin menu, the toolbar, admin notices and everything a plugin hooks
- * into the screen keep working.
- *
- * A click that leads to another screen of the app requests the document of that
- * screen, exactly as a page load would, and applies what is different: scripts,
- * styles, notices, the menu, the toolbar and the data at its end. The app only
- * loads the page when a script of a plugin could not work without that.
+ * The list is the React app in `gutenberg/routes/admin-post-list/`. It has the URL
+ * of the classic screen, runs the same main query, and renders inside the classic
+ * admin. So the hooks of the screen and of the query work, as do the admin menu,
+ * the toolbar and admin notices.
  *
  * @package WordPress
  * @subpackage Administration
@@ -39,7 +34,7 @@ function wp_admin_app_supports_post_type( $post_type ) {
 		&& $post_type_object->get_rest_controller() instanceof WP_REST_Posts_Controller
 		&& current_user_can( $post_type_object->cap->edit_posts )
 		&& current_user_can( $post_type_object->cap->edit_others_posts )
-		&& function_exists( 'wp_admin_app_wp_admin_render_page' );
+		&& wp_supports_react_server();
 }
 
 /**
@@ -70,13 +65,18 @@ function wp_is_admin_app_post_type( $post_type ) {
 /**
  * Returns the list table that finds what plugins add to the current screen.
  *
+ * It is the same one for the whole request, because it runs their hooks.
+ *
+ * @global WP_Admin_App_Posts_List_Table $wp_admin_app_posts_list_table The list table.
+ *
  * @return WP_Admin_App_Posts_List_Table The list table.
  */
 function wp_admin_app_get_posts_list_table() {
 	require_once ABSPATH . 'wp-admin/includes/class-wp-posts-list-table.php';
 	require_once ABSPATH . 'wp-admin/includes/class-wp-admin-app-posts-list-table.php';
 
-	return new WP_Admin_App_Posts_List_Table( array( 'screen' => get_current_screen() ) );
+	global $wp_admin_app_posts_list_table;
+	return $wp_admin_app_posts_list_table ??= new WP_Admin_App_Posts_List_Table( array( 'screen' => get_current_screen() ) );
 }
 
 /**
@@ -132,187 +132,120 @@ function wp_use_admin_app_post_list( $post_type, $wp_list_table ) {
 }
 
 /**
- * Prepares the posts list screen for the app.
+ * Prepares the screen for the posts list.
  *
- * Requests with `admin_app=rows` ask what plugins add to the posts in the `ids`
- * argument. They run this screen like any other request, so the hooks of plugins
- * see the usual context, and answer with JSON.
+ * The list renders after the start of the page, like the classic list, because the
+ * columns of plugins can depend on what their `admin_enqueue_scripts` hook did.
  *
  * @param string $post_type The post type.
+ * @return Closure Prints the list up to its notices, once. Returns the rest, or an empty string when the app can
+ *                 not show the list. It also runs before the notices.
  */
 function wp_admin_app_post_list_init( $post_type ) {
-	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Only reads.
-	if ( 'rows' === ( $_GET['admin_app'] ?? '' ) ) {
-		$table = wp_admin_app_get_posts_list_table();
-		wp_send_json( $table->get_rows( wp_parse_id_list( $_GET['ids'] ?? '' ) ) );
-	}
-	// phpcs:enable
+	wp_enqueue_style( 'wp-components' );
+	// The app renders after the head, and the first paint needs its styles.
+	wp_enqueue_style( 'react-wordpress-admin-post-list' );
+	// The router. Otherwise, it only loads when someone opens the first link.
+	wp_enqueue_script_module( '@wordpress/interactivity-router' );
+	wp_admin_app_enqueue_plugin_modules( $post_type );
+	add_action( 'in_admin_header', 'wp_admin_app_print_start_script', PHP_INT_MIN );
 
-	add_filter( 'admin-app-wp-admin_is_current_page', '__return_true' );
-	add_filter( 'admin-app-wp-admin_boot_dependencies', 'wp_admin_app_post_list_modules' );
-	add_filter( 'script_module_data_@wordpress/boot', 'wp_admin_app_boot_data' );
-
-	// Finds the posts that the list shows first, to add what plugins add to them.
-	$GLOBALS['wp_admin_app_ids'] = array();
-	add_filter(
-		"rest_prepare_{$post_type}",
-		static function ( $response, $post ) {
-			$GLOBALS['wp_admin_app_ids'][] = $post->ID;
-			return $response;
-		},
-		10,
-		2
-	);
-
-	add_action( 'admin_head', 'wp_admin_app_print_snapshot_styles' );
-	add_action( 'in_admin_header', 'wp_admin_app_print_body_class', PHP_INT_MIN );
-	add_action( 'admin_print_footer_scripts', 'wp_admin_app_print_page_elements', PHP_INT_MIN );
-
-	add_filter(
-		'wp_admin_app_wp_admin_preload_paths',
-		static function ( $paths ) use ( $post_type ) {
-			return array_merge( $paths, wp_admin_app_post_list_preload_paths( $post_type ) );
-		}
-	);
+	/*
+	 * The app has an element for the notices. What the screen prints after the start of
+	 * the app is in there.
+	 */
+	$end  = null;
+	$open = static function () use ( $post_type, &$end ) {
+		return $end ??= wp_admin_app_post_list_open( $post_type );
+	};
+	add_action( 'admin_notices', $open, PHP_INT_MIN );
+	return $open;
 }
 
 /**
- * Lets the browser load the modules of the list early.
- *
- * The app imports them when it starts, which is after all other scripts. The page
- * only gets a preload tag for the modules that are static dependencies.
- *
- * @param array[] $dependencies The modules that the page depends on.
- * @return array[] The updated modules.
+ * Prints the classes of the body for the app, before scripts add more. When another
+ * screen opens, the app replaces them.
  */
-function wp_admin_app_post_list_modules( $dependencies ) {
-	foreach ( array(
-		'wp/routes/admin-post-list/content',
-		'@wordpress/core-fields/post_type_supports',
-		'@wordpress/core-actions/post_type_supports',
-	) as $id ) {
-		$dependencies[] = array(
-			'import' => 'static',
-			'id'     => $id,
-		);
-	}
-	return $dependencies;
+function wp_admin_app_print_start_script() {
+	wp_print_inline_script_tag( 'window.wpAdminAppPage = { bodyClass: document.body.className };', array( 'id' => 'wp-admin-app-start' ) );
 }
 
 /**
- * Renders the app on the posts list screen, and ends the page.
+ * Prints what the app needs to open other screens without a page load.
+ *
+ * That is which screens it has, and what WordPress and plugins print around the app,
+ * before scripts change it. See `gutenberg/routes/admin-app/`.
+ */
+function wp_admin_app_print_page_data() {
+	$screens = array();
+	foreach ( get_post_types( array( 'show_ui' => true ) ) as $post_type ) {
+		if ( wp_is_admin_app_post_type( $post_type ) ) {
+			$screens[] = 'post' === $post_type ? '/edit.php' : "/edit.php?post_type=$post_type";
+		}
+	}
+	$data = array(
+		'basePath' => untrailingslashit( wp_parse_url( admin_url(), PHP_URL_PATH ) ),
+		'screens'  => $screens,
+		'args'     => array( 'post_type', 'post_status', 'author', 's', 'paged', 'view' ),
+	);
+
+	$script = <<<'JS'
+	( ( page ) => {
+		page.looseIds = Array.from( document.querySelectorAll( 'body > [id], #wpwrap > [id]' ), ( { id } ) => id )
+			.filter( ( id ) => ! [ 'wpwrap', 'adminmenumain', 'wpcontent', 'wpfooter' ].includes( id ) );
+		page.styles = new Set( document.querySelectorAll( 'style, link[rel="stylesheet"]' ) );
+		page.parts = {};
+		page.elements = new WeakMap();
+		page.pluginHtml = Array.from( document.querySelectorAll( '.admin-app__plugin-html' ), ( element ) => [ element, element.innerHTML ] );
+		for ( const id of [ 'adminmenu', 'wpadminbar', 'screen-meta', 'screen-meta-links' ] ) {
+			const element = document.getElementById( id );
+			if ( element ) {
+				const copy = page.parts[ id ] = element.cloneNode( true );
+				const copies = copy.querySelectorAll( '*' );
+				element.querySelectorAll( '*' ).forEach( ( child, index ) => page.elements.set( child, copies[ index ] ) );
+			}
+		}
+	} )
+	JS;
+	wp_print_inline_script_tag(
+		$script . '( Object.assign( window.wpAdminAppPage, ' . wp_json_encode( $data, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ) . ' ) );',
+		array( 'id' => 'wp-admin-app-page' )
+	);
+}
+
+/**
+ * Renders the posts list, and prints it up to its notices.
  *
  * @param string $post_type The post type.
+ * @return string The rest of the list. Empty when the app can not show it.
  */
-function wp_admin_app_post_list_render( $post_type ) {
-	global $hook_suffix;
-
-	printf(
-		'<noscript><meta http-equiv="refresh" content="0;url=%s"></noscript>',
-		esc_url( wp_admin_app_post_list_url( $post_type, array( 'posts_list' => 'classic' ) ) )
-	);
-	wp_admin_app_print_snapshot( 'post' === $post_type ? '/edit.php' : "/edit.php?post_type=$post_type" );
-	echo '<div id="admin-app-wp-admin-app" class="boot-layout-container"></div>';
-
-	// The end of the page, because the preload has the posts of the list.
-	add_action(
-		"admin_footer-{$hook_suffix}",
-		static function () use ( $post_type ) {
-			wp_print_inline_script_tag(
-				wp_json_encode( wp_admin_app_post_list_data( $post_type ), JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ),
-				array(
-					'type' => 'application/json',
-					'id'   => 'wp-admin-app-screen',
-				)
-			);
-		},
-		PHP_INT_MAX
-	);
-	require_once ABSPATH . 'wp-admin/admin-footer.php';
-}
-
-/**
- * Keeps the body classes that WordPress and plugins print, before scripts add
- * theirs. The app replaces them when it opens another screen.
- */
-function wp_admin_app_print_body_class() {
-	wp_print_inline_script_tag(
-		'window.wpAdminAppPage = { bodyClass: document.body.className };',
-		array( 'id' => 'wp-admin-app-body-class' )
-	);
-}
-
-/**
- * Keeps what WordPress and plugins print around the content, before scripts
- * change it. The app uses this when it opens another screen: it removes the loose
- * elements of this one, and updates the admin menu and the toolbar without
- * touching what scripts did to them.
- */
-function wp_admin_app_print_page_elements() {
-	wp_print_inline_script_tag(
-		<<<'JS'
-		wpAdminAppPage.looseIds = Array.from( document.querySelectorAll( 'body > [id], #wpwrap > [id]' ), ( { id } ) => id )
-			.filter( ( id ) => ! [ 'wpwrap', 'adminmenumain', 'wpcontent', 'wpfooter' ].includes( id ) );
-		wpAdminAppPage.elements = new WeakMap(
-			Array.from( document.querySelectorAll( '#adminmenu *, #wpadminbar *' ), ( element ) => [ element, element.cloneNode() ] )
-		);
-		JS,
-		array( 'id' => 'wp-admin-app-elements' )
-	);
-}
-
-/**
- * Prints the styles of the snapshot, and holds back the first paint for it.
- *
- * Otherwise the view transition of the admin shows an empty page first.
- */
-function wp_admin_app_print_snapshot_styles() {
-	?>
-	<link rel="expect" href="#wp-admin-app-snapshot" blocking="render">
-	<style id="wp-admin-app-snapshot-css">
-		#wp-admin-app-snapshot {
-			position: absolute;
-			inset: 0;
-			z-index: 10;
-			display: block;
-			pointer-events: none;
-		}
-		#wp-admin-app-snapshot.is-leaving {
-			opacity: 0;
-			transition: opacity 150ms ease-out;
-		}
-	</style>
-	<?php
-}
-
-/**
- * Prints the element that shows how the screen looked before, until the app has
- * drawn it.
- *
- * The browser keeps these pictures. They have content that not everyone may see,
- * so they belong to a session of a user. They also belong to a version of the app,
- * because its class names change.
- *
- * @see src/js/_enqueues/admin/admin-app-snapshot.js
- *
- * @param string $screen The screen, such as `/edit.php?post_type=page`.
- */
-function wp_admin_app_print_snapshot( $screen ) {
-	$versions = array( get_bloginfo( 'version' ) );
-	foreach ( array( '@wordpress/boot', 'wp/routes/admin-post-list/content' ) as $id ) {
-		$versions[] = wp_script_modules()->get_registered( $id )['version'] ?? '';
+function wp_admin_app_post_list_open( $post_type ) {
+	$styles = wp_styles()->queue;
+	try {
+		$html = wp_render_react_app( 'wordpress/admin-post-list', array( 'postType' => $post_type ) );
+	} catch ( Throwable $error ) {
+		// Most likely, the code of a plugin.
+		error_log( "The admin app can not show the list of the post type $post_type. $error" );
+		return '';
 	}
-	$scope = array( $versions, get_current_user_id(), wp_get_session_token(), get_user_locale(), get_user_option( 'admin_color' ) );
 
+	add_action( 'admin_print_footer_scripts', 'wp_admin_app_print_page_data', PHP_INT_MIN );
+	add_action( 'admin_print_footer_scripts', array( 'WordPress\React\Page', 'print_footer' ), 5 );
+
+	$notices = 'id="wp-admin-app-notices"';
+	if ( ! str_contains( $html, $notices ) ) {
+		// The app is open already, and only asked for the data of another screen.
+		$html = "<div $notices></div>$html";
+	}
+	// The first paint needs the styles of the components, which are only known now.
+	wp_styles()->do_items( array_diff( wp_styles()->queue, $styles ) );
+	$position = strpos( $html, '>', strpos( $html, $notices ) ) + 1;
 	printf(
-		'<wp-admin-app-snapshot id="wp-admin-app-snapshot" class="boot-layout-container" data-scope="%s" data-screen="%s" inert aria-hidden="true">%s</wp-admin-app-snapshot>',
-		esc_attr( substr( wp_hash( wp_json_encode( $scope ) ), 0, 12 ) ),
-		esc_attr( $screen ),
-		wp_get_inline_script_tag(
-			file_get_contents( ABSPATH . 'wp-admin/js/admin-app-snapshot' . wp_scripts_get_suffix() . '.js' ),
-			array( 'id' => 'wp-admin-app-snapshot-js' )
-		)
+		'<noscript><meta http-equiv="refresh" content="0;url=%s"></noscript><div id="wp-admin-app">%s',
+		esc_url( wp_admin_app_post_list_url( $post_type, array( 'posts_list' => 'classic' ) ) ),
+		substr( $html, 0, $position ) // phpcs:ignore WordPress.Security.EscapeOutput -- React escapes it.
 	);
+	return substr( $html, $position ) . '</div>';
 }
 
 /**
@@ -347,202 +280,789 @@ function wp_admin_app_post_list_url( $post_type, $args = array() ) {
 }
 
 /**
- * Returns what the app needs to know to navigate between its screens.
+ * Returns what the app needs to know for every screen.
  *
- * @param array $data The data of the boot module.
- * @return array The updated data.
+ * @return array The data.
  */
-function wp_admin_app_boot_data( $data ) {
-	$screens = array();
-	foreach ( get_post_types( array( 'show_ui' => true ) ) as $post_type ) {
-		if ( wp_is_admin_app_post_type( $post_type ) ) {
-			$screens[] = 'post' === $post_type ? '/edit.php' : "/edit.php?post_type=$post_type";
+function wp_admin_app_get_screen() {
+	return array(
+		'colorScheme'       => get_user_option( 'admin_color' ),
+		'hasScreenSettings' => has_filter( 'screen_settings' ),
+	);
+}
+
+/**
+ * Returns what the posts list shows apart from the posts.
+ *
+ * @param string $post_type The post type.
+ * @return array The data of the screen.
+ * @throws RuntimeException When the user can not see the list.
+ */
+function wp_admin_app_get_post_list_screen( $post_type ) {
+	$type = get_post_type_object( $post_type );
+	// A server function can render the list again, without the checks of the screen.
+	if ( ! $type || ! current_user_can( $type->cap->edit_posts ) || ! current_user_can( $type->cap->edit_others_posts ) ) {
+		throw new RuntimeException( 'The user is not allowed to see this list.' );
+	}
+
+	$table       = wp_admin_app_get_posts_list_table();
+	$is_large    = array_sum( (array) wp_count_posts( $post_type ) ) > 100000;
+	$config      = wp_get_entity_view_config( 'postType', $post_type );
+	$preferences = get_user_meta( get_current_user_id(), $GLOBALS['wpdb']->get_blog_prefix() . 'persisted_preferences', true );
+	$removed     = $table->get_removed_views();
+
+	$modules = wp_admin_app_get_plugin_modules( $post_type );
+	$fields  = array();
+	foreach ( wp_get_registered_entity_fields( 'postType', $post_type ) as $field ) {
+		$fields[] = array_merge(
+			array_intersect_key( $field, array_flip( array( 'id', 'label', 'type', 'elements', 'enableHiding', 'enableSorting', 'enableGlobalSearch', 'filterBy' ) ) ),
+			'author' === $field['id'] ? array( 'hasElements' => true ) : array(),
+			// The tabs filter by status.
+			'status' === $field['id'] ? array( 'filterBy' => false ) : array(),
+			isset( $modules['fields'][ $field['id'] ] ) || 'core' !== $field['origin']['registeredBy'] ? array( 'registered' => $modules['fields'][ $field['id'] ] ?? array() ) : array()
+		);
+	}
+
+	// The list links to its posts from here, also when the post type has no titles.
+	if ( ! in_array( 'title', array_column( $fields, 'id' ), true ) ) {
+		array_unshift(
+			$fields,
+			array(
+				'id'            => 'title',
+				'label'         => _x( 'Title', 'column name' ),
+				'enableSorting' => false,
+				'enableHiding'  => false,
+				'filterBy'      => false,
+			)
+		);
+	}
+
+	$columns = array();
+	foreach ( get_object_taxonomies( $post_type, 'objects' ) as $taxonomy ) {
+		if ( ! $taxonomy->show_admin_column ) {
+			continue;
+		}
+		$id        = $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name;
+		$columns[] = $id;
+		// The filter lists all terms, which is too much for a taxonomy with many.
+		$can_filter = (int) wp_count_terms( array( 'taxonomy' => $taxonomy->name ) ) <= 250;
+		$fields[]   = array(
+			'id'            => $id,
+			'label'         => $taxonomy->labels->name,
+			'type'          => 'array',
+			'enableSorting' => false,
+			'filterBy'      => $can_filter ? array( 'operators' => array( 'isAny', 'isAll', 'isNone' ) ) : false,
+			'hasElements'   => $can_filter,
+		);
+	}
+
+	$extra_columns = $table->get_extra_columns();
+	foreach ( $extra_columns as $column ) {
+		$fields[] = array(
+			'id'            => $column['id'],
+			'label'         => $column['label'],
+			'enableSorting' => $column['isSortable'],
+			'filterBy'      => false,
+		);
+	}
+
+	$removed_columns = $table->get_removed_columns();
+	$shown_fields    = array();
+	foreach ( $fields as $field ) {
+		if ( ! in_array( $field['id'], $removed_columns, true ) ) {
+			// Only the date has an index in the database.
+			$shown_fields[] = $is_large && 'date' !== $field['id'] ? array( 'enableSorting' => false ) + $field : $field;
 		}
 	}
 
-	$data['adminApp'] = array(
-		'basePath' => untrailingslashit( wp_parse_url( admin_url(), PHP_URL_PATH ) ),
-		'screens'  => $screens,
+	return wp_admin_app_get_screen() + array(
+		'title'          => $type->labels->name,
+		'primaryAction'  => current_user_can( $type->cap->create_posts ) ? array(
+			'label' => $type->labels->add_new_item,
+			'url'   => admin_url( 'post' === $post_type ? 'post-new.php' : "post-new.php?post_type=$post_type" ),
+		) : null,
+		'classicUrl'     => wp_admin_app_post_list_url( $post_type, array( 'posts_list' => 'classic' ) ),
+		'classicInfo'    => has_action( 'restrict_manage_posts' ) ? __( 'Has the filters that your plugins add.' ) : null,
+		'postType'       => $post_type,
+		'nonce'          => wp_create_nonce( "admin-app-posts-$post_type" ),
+		'userId'         => get_current_user_id(),
+		'labels'         => array(
+			'views'    => $type->labels->filter_items_list,
+			'notFound' => $type->labels->not_found,
+		),
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads.
+		'search'         => (object) array_filter( wp_unslash( array_intersect_key( $_GET, array_flip( array( 'post_type', 'post_status', 'author', 's', 'paged', 'view' ) ) ) ), 'is_string' ),
+		'defaultView'    => $config['default_view'],
+		'defaultLayouts' => $config['default_layouts'],
+		'viewList'       => array_values(
+			array_filter(
+				wp_admin_app_count_view_list( $post_type, $config['view_list'] ),
+				static function ( $view ) use ( $removed ) {
+					return ! in_array( $view['slug'], $removed, true );
+				}
+			)
+		),
+		'persistedView'  => $preferences['core/views'][ "dataviews-postType-$post_type-admin" ] ?? null,
+		'fields'         => $shown_fields,
+		'columns'        => array_merge(
+			$columns,
+			wp_list_pluck( wp_list_filter( $extra_columns, array( 'isHidden' => false ) ), 'id' )
+		),
+		'pluginColumns'  => wp_list_pluck( $extra_columns, 'id' ),
+		'pluginViews'    => $table->get_extra_views(),
+		'actions'        => wp_admin_app_get_post_actions( $post_type, $table ),
+		'pluginActions'  => wp_admin_app_get_plugin_actions( $post_type, $modules['actions'] ),
+		'bulkActions'    => $table->get_extra_bulk_actions(),
+		'bulkUrl'        => add_query_arg( '_wpnonce', wp_create_nonce( 'bulk-posts' ), wp_admin_app_post_list_url( $post_type ) ),
 	);
-	return $data;
 }
 
 /**
- * Returns the data of the posts list screen that the REST API does not have.
+ * Adds the number of posts to the views that show all posts, those of the current
+ * user, or some statuses.
+ *
+ * The REST API does the same, but to start it takes longer than the list.
+ *
+ * @param string  $post_type The post type.
+ * @param array[] $views     The views.
+ * @return array[] The views, with a `count` for those that have one.
+ */
+function wp_admin_app_count_view_list( $post_type, $views ) {
+	$counts = (array) wp_count_posts( $post_type, 'readable' );
+	foreach ( $views as &$view ) {
+		$filters  = $view['view']['filters'] ?? array();
+		$statuses = null;
+		if ( 'mine' === $view['slug'] ) {
+			$view['count'] = wp_admin_app_query_authors( $post_type, array( 'author' => get_current_user_id() ) )->found_posts;
+		} elseif ( ! $filters ) {
+			$statuses = wp_admin_app_get_all_statuses();
+		} elseif ( 1 === count( $filters ) && 'status' === ( $filters[0]['field'] ?? '' ) && in_array( $filters[0]['operator'] ?? '', array( 'is', 'isAny' ), true ) ) {
+			$statuses = (array) $filters[0]['value'];
+		}
+		if ( null !== $statuses ) {
+			$view['count'] = (int) array_sum( array_intersect_key( $counts, array_flip( $statuses ) ) );
+		}
+	}
+	return $views;
+}
+
+/**
+ * Returns the registered actions of core that the list has, and quick edit.
+ *
+ * @param string                        $post_type The post type.
+ * @param WP_Admin_App_Posts_List_Table $table     The list table.
+ * @return array[] The `id`, `label` and `supportsBulk` of each action.
+ */
+function wp_admin_app_get_post_actions( $post_type, $table ) {
+	$removed = $table->get_removed_bulk_actions();
+	$actions = array();
+	/** This filter is documented in wp-admin/includes/class-wp-posts-list-table.php */
+	if ( apply_filters( 'quick_edit_enabled_for_post_type', true, $post_type ) ) {
+		$actions[] = array(
+			'id'           => 'quick-edit',
+			'label'        => __( 'Quick edit' ),
+			'supportsBulk' => true,
+		);
+	}
+	foreach ( wp_get_registered_entity_actions( 'postType', $post_type ) as $action ) {
+		if ( 'core' === $action['origin']['registeredBy'] && 'page-header' !== ( $action['context'] ?? '' ) ) {
+			$actions[] = array(
+				'id'           => $action['id'],
+				'label'        => $action['label'],
+				'supportsBulk' => ! empty( $action['supportsBulk'] ),
+			);
+		}
+	}
+	foreach ( $actions as &$action ) {
+		$action['supportsBulk'] = $action['supportsBulk'] && ! in_array( $action['id'], $removed, true );
+	}
+	return $actions;
+}
+
+/**
+ * Returns the script modules with the JavaScript of the fields and actions that
+ * plugins register.
  *
  * @param string $post_type The post type.
- * @return array The data.
+ * @return array[] The IDs of the modules, by the ID of the field in `fields`, and by
+ *                 the ID of the action in `actions`.
  */
-function wp_admin_app_post_list_data( $post_type ) {
-	$table = wp_admin_app_get_posts_list_table();
+function wp_admin_app_get_plugin_modules( $post_type ) {
+	$modules = array(
+		'fields'  => array(),
+		'actions' => array(),
+	);
+	foreach ( array(
+		'fields'  => wp_get_registered_entity_field_modules( 'postType', $post_type ),
+		'actions' => wp_get_registered_entity_action_modules( 'postType', $post_type ),
+	) as $type => $registered ) {
+		foreach ( $registered as $module ) {
+			// The app has its own version of those from core.
+			if ( ! str_starts_with( $module['id'], '@wordpress/core-' ) ) {
+				foreach ( $module[ $type ] as $id ) {
+					$modules[ $type ][ $id ][] = $module['id'];
+				}
+			}
+		}
+	}
+	return $modules;
+}
+
+/**
+ * Returns the registered actions of plugins.
+ *
+ * @param string  $post_type The post type.
+ * @param array[] $modules   The IDs of their script modules, by the ID of the action.
+ * @return array[] The actions.
+ */
+function wp_admin_app_get_plugin_actions( $post_type, $modules ) {
+	$actions = array();
+	foreach ( wp_get_registered_entity_actions( 'postType', $post_type ) as $action ) {
+		// Only JavaScript can run an action.
+		if ( 'core' !== $action['origin']['registeredBy'] && isset( $modules[ $action['id'] ] ) ) {
+			unset( $action['origin'] );
+			$actions[] = array( 'modules' => $modules[ $action['id'] ] ) + $action;
+		}
+	}
+	return $actions;
+}
+
+/**
+ * Loads what the script modules of plugins need. They only load when a plugin has some.
+ *
+ * @param string $post_type The post type of the screen.
+ */
+function wp_admin_app_enqueue_plugin_modules( $post_type ) {
+	$ids = array();
+	foreach ( get_post_types( array( 'show_ui' => true ) ) as $name ) {
+		if ( wp_is_admin_app_post_type( $name ) ) {
+			$modules = wp_admin_app_get_plugin_modules( $name );
+			$modules = array_unique( array_merge( array(), ...array_values( $modules['fields'] ), ...array_values( $modules['actions'] ) ) );
+			$ids     = array_merge( $ids, $modules );
+			if ( $modules && $name === $post_type ) {
+				wp_enqueue_script( 'wp-core-data' );
+				wp_enqueue_script( 'wp-notices' );
+			}
+		}
+	}
+	if ( $ids ) {
+		// The import map of the page can not change when another screen opens, so it has the modules for all of them.
+		wp_register_script( 'wp-admin-app-modules', false );
+		wp_script_add_data( 'wp-admin-app-modules', 'module_dependencies', array_values( array_unique( $ids ) ) );
+		wp_enqueue_script( 'wp-admin-app-modules' );
+	}
+}
+
+/**
+ * Returns posts as the REST API has them, for the JavaScript of plugins.
+ *
+ * @param WP_Post[] $posts     The posts.
+ * @param string    $post_type The post type.
+ * @return array[] The posts that the user can edit, by ID.
+ */
+function wp_admin_app_get_post_records( $posts, $post_type ) {
+	$records = array();
+	// The API returns 100 posts at most.
+	foreach ( array_chunk( $posts, 100 ) as $chunk ) {
+		$request = new WP_REST_Request( 'GET', rest_get_route_for_post_type_items( $post_type ) );
+		$request->set_query_params(
+			array(
+				'context'  => 'edit',
+				'include'  => wp_list_pluck( $chunk, 'ID' ),
+				'status'   => array_values( array_unique( wp_list_pluck( $chunk, 'post_status' ) ) ),
+				'per_page' => 100,
+			)
+		);
+		$response = rest_do_request( $request );
+		if ( ! $response->is_error() ) {
+			$records += array_column( $response->get_data(), null, 'id' );
+		}
+	}
+	return $records;
+}
+
+/**
+ * Runs the main query of the posts list for a view, and returns its posts.
+ *
+ * It is the query of the classic list, with the filters and the order of the view.
+ * They are in the query before the first plugin sees it.
+ *
+ * @global WP_Query $wp_query WordPress Query object.
+ *
+ * @param string $post_type    The post type.
+ * @param array  $view         The view: its `filters`, `sort`, `perPage`, `showLevels` and `fields`.
+ * @param bool   $is_relevance Whether the best matches of the search come first.
+ * @return array The `items`, `totalItems` and `totalPages`.
+ */
+function wp_admin_app_get_posts( $post_type, $view, $is_relevance ) {
+	global $wp_query, $post_type_object;
+
+	// The classic screen has it for the hooks of plugins.
+	$post_type_object = get_post_type_object( $post_type );
+
+	$table    = wp_admin_app_get_posts_list_table();
+	$per_page = max( 1, min( 999, (int) $view['perPage'] ) );
+	// The order of a tree needs all pages, which is too much for a site with many.
+	$is_tree = ! empty( $view['showLevels'] ) && is_post_type_hierarchical( $post_type ) && array_sum( (array) wp_count_posts( $post_type ) ) <= 5000;
+
+	$set_per_page = static function () use ( $per_page ) {
+		return $per_page;
+	};
+	$set_query    = static function ( $vars ) use ( $post_type, $view, $is_relevance, $is_tree ) {
+		$vars = wp_admin_app_get_view_query( $post_type, $view, $is_relevance ) + $vars;
+		if ( $is_tree ) {
+			$vars['fields']                 = 'id=>parent';
+			$vars['posts_per_page']         = -1;
+			$vars['posts_per_archive_page'] = -1;
+		}
+		return $vars;
+	};
+	add_filter( "edit_{$post_type}_per_page", $set_per_page, PHP_INT_MIN );
+	add_filter( 'request', $set_query, PHP_INT_MIN );
+	// The screen has its headers. The answer to a server function has another content type.
+	add_filter( 'wp_headers', '__return_empty_array', PHP_INT_MAX );
+	$table->prepare_items();
+	remove_filter( 'wp_headers', '__return_empty_array', PHP_INT_MAX );
+	remove_filter( "edit_{$post_type}_per_page", $set_per_page, PHP_INT_MIN );
+	remove_filter( 'request', $set_query, PHP_INT_MIN );
+
+	$levels = array();
+	if ( $is_tree ) {
+		$levels = array_slice( wp_admin_app_get_post_levels( $wp_query->posts ), ( $table->get_pagenum() - 1 ) * $table->get_pagination_arg( 'per_page' ), $table->get_pagination_arg( 'per_page' ), true );
+		_prime_post_caches( array_keys( $levels ) );
+		$wp_query->posts      = array_map( 'get_post', array_keys( $levels ) );
+		$wp_query->post_count = count( $wp_query->posts );
+	}
 
 	return array(
-		'postType'      => $post_type,
-		'userId'        => get_current_user_id(),
-		'columns'       => $table->get_extra_columns(),
-		'hasRowActions' => $table->has_row_actions(),
-		'bulkActions'   => $table->get_extra_bulk_actions(),
-		'views'         => $table->get_extra_views(),
-		// What a plugin removes with the hooks of the classic list.
-		'removed'       => array(
-			'columns'     => $table->get_removed_columns(),
-			'views'       => $table->get_removed_views(),
-			'bulkActions' => $table->get_removed_bulk_actions(),
-		),
-		/** This filter is documented in wp-admin/includes/class-wp-posts-list-table.php */
-		'hasQuickEdit'  => (bool) apply_filters( 'quick_edit_enabled_for_post_type', true, $post_type ),
-		'bulkUrl'       => add_query_arg(
-			'_wpnonce',
-			wp_create_nonce( 'bulk-posts' ),
-			wp_admin_app_post_list_url( $post_type )
-		),
-		'newUrl'        => admin_url( 'post' === $post_type ? 'post-new.php' : "post-new.php?post_type=$post_type" ),
-		'classicUrl'    => wp_admin_app_post_list_url( $post_type, array( 'posts_list' => 'classic' ) ),
-		'hasFilters'    => (bool) has_action( 'restrict_manage_posts' ),
-		'statuses'      => implode( ',', wp_admin_app_get_all_statuses() ),
-		'isLarge'       => array_sum( (array) wp_count_posts( $post_type ) ) > 100000,
-		'filters'       => wp_admin_app_get_taxonomy_filters( $post_type ),
-		'rows'          => (object) ( $table->has_rows() ? $table->get_rows( $GLOBALS['wp_admin_app_ids'] ) : array() ),
-		'terms'         => (object) wp_admin_app_get_term_names( $post_type, $GLOBALS['wp_admin_app_ids'] ),
+		'items'      => wp_admin_app_get_post_rows( $wp_query->posts, $table, $view, $levels ),
+		'totalItems' => (int) $table->get_pagination_arg( 'total_items' ),
+		'totalPages' => (int) $table->get_pagination_arg( 'total_pages' ),
 	);
 }
 
 /**
- * Returns the names of the posts' terms, for the taxonomies that have a column.
+ * Returns the query variables for the filters and the order of a view.
  *
- * @param string $post_type The post type.
- * @param int[]  $ids       The IDs of the posts.
- * @return object[] The names keyed by term ID, for the REST base of each taxonomy.
+ * @param string $post_type    The post type.
+ * @param array  $view         The view.
+ * @param bool   $is_relevance Whether the best matches of the search come first.
+ * @return array The query variables.
  */
-function wp_admin_app_get_term_names( $post_type, $ids ) {
-	$names = array();
+function wp_admin_app_get_view_query( $post_type, $view, $is_relevance ) {
+	$vars = array();
+
+	$orderby = $view['sort']['field'] ?? 'date';
+	$order   = 'asc' === ( $view['sort']['direction'] ?? '' ) ? 'ASC' : 'DESC';
+	if ( $is_relevance ) {
+		$vars['orderby'] = 'relevance';
+	} elseif ( in_array( $orderby, array( 'author', 'date', 'title', 'parent' ), true ) ) {
+		// Without a second column, posts with the same date can be on two pages.
+		$vars['orderby'] = array(
+			$orderby => $order,
+			'ID'     => $order,
+		);
+	} else {
+		// The column of a plugin, which changes the query itself.
+		$vars['orderby'] = wp_admin_app_get_posts_list_table()->get_orderby( $orderby ) ?? 'date';
+		$vars['order']   = $order;
+	}
+
+	$taxonomies = array();
 	foreach ( get_object_taxonomies( $post_type, 'objects' ) as $taxonomy ) {
-		if ( ! $taxonomy->show_admin_column || ! $taxonomy->show_in_rest ) {
+		$taxonomies[ $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name ] = $taxonomy->name;
+	}
+
+	foreach ( $view['filters'] ?? array() as $filter ) {
+		$field    = $filter['field'] ?? '';
+		$operator = $filter['operator'] ?? 'is';
+		$values   = array_filter( (array) ( $filter['value'] ?? array() ), 'is_scalar' );
+		$is_not   = in_array( $operator, array( 'isNot', 'isNone' ), true );
+		if ( ! $values ) {
 			continue;
 		}
 
-		$terms = array();
-		foreach ( $ids as $id ) {
-			$post_terms = get_the_terms( $id, $taxonomy->name );
-			if ( is_array( $post_terms ) ) {
-				$terms += wp_list_pluck( $post_terms, 'name', 'term_id' );
-			}
+		if ( 'status' === $field ) {
+			$vars['post_status'] = count( $values ) > 1 ? $values : reset( $values );
+			$vars['perm']        = 'readable';
+		} elseif ( 'author' === $field ) {
+			$vars[ $is_not ? 'author__not_in' : 'author__in' ] = array_map( 'absint', $values );
+		} elseif ( 'comment_status' === $field ) {
+			$vars['comment_status'] = (string) reset( $values );
+		} elseif ( 'date' === $field && in_array( $operator, array( 'before', 'after' ), true ) ) {
+			$vars['date_query'][] = array( $operator => (string) reset( $values ) );
+		} elseif ( isset( $taxonomies[ $field ] ) ) {
+			$vars['tax_query'][] = array(
+				'taxonomy'         => $taxonomies[ $field ],
+				'terms'            => array_map( 'absint', $values ),
+				'operator'         => $is_not ? 'NOT IN' : ( 'isAll' === $operator ? 'AND' : 'IN' ),
+				'include_children' => false,
+			);
 		}
-		$names[ $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name ] = (object) $terms;
 	}
-	return $names;
+	return $vars;
 }
 
 /**
- * Returns the taxonomies that the list can filter by.
+ * Returns the rows of posts.
  *
- * The filter lists all terms, which takes too long for a taxonomy with many. It
- * would also be hard to use.
+ * It has what the cells in the view need, what the user can do with each post, and
+ * what plugins add.
+ *
+ * @param WP_Post[]                     $posts  The posts.
+ * @param WP_Admin_App_Posts_List_Table $table  The list table.
+ * @param array                         $view   The view.
+ * @param int[]                         $levels The depth of each post in the tree, by ID.
+ * @return array[] The rows.
+ */
+function wp_admin_app_get_post_rows( $posts, $table, $view, $levels ) {
+	global $wpdb;
+
+	$ids       = wp_list_pluck( $posts, 'ID' );
+	$shown     = $view['fields'] ?? array();
+	$has_image = ! empty( $view['showMedia'] ) || 'grid' === $view['type'];
+	update_post_author_caches( $posts );
+	if ( $has_image ) {
+		update_post_thumbnail_cache();
+	}
+
+	$revisions = array();
+	if ( $posts && post_type_supports( $table->screen->post_type, 'revisions' ) ) {
+		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Only numbers.
+		$results = $wpdb->get_results( "SELECT post_parent, COUNT(*) AS count, MAX(ID) AS last FROM $wpdb->posts WHERE post_type = 'revision' AND post_parent IN (" . implode( ',', array_map( 'absint', $ids ) ) . ') GROUP BY post_parent' );
+		foreach ( $results as $result ) {
+			$revisions[ $result->post_parent ] = array(
+				'count' => (int) $result->count,
+				'id'    => (int) $result->last,
+			);
+		}
+	}
+
+	$plugin_rows = $table->get_rows( $ids, $shown );
+	$modules     = wp_admin_app_get_plugin_modules( $table->screen->post_type );
+	$records     = array();
+	foreach ( wp_get_registered_entity_fields( 'postType', $table->screen->post_type ) as $field ) {
+		if ( in_array( $field['id'], $shown, true ) && 'core' !== $field['origin']['registeredBy'] ) {
+			$modules['fields'][ $field['id'] ] ??= array();
+		}
+	}
+	if ( $modules['actions'] || array_intersect_key( $modules['fields'], array_flip( $shown ) ) ) {
+		$records = wp_admin_app_get_post_records( $posts, $table->screen->post_type );
+	}
+	$rows = array();
+	foreach ( $posts as $post ) {
+		$status  = get_post_status_object( $post->post_status );
+		$author  = get_userdata( $post->post_author );
+		$removed = $plugin_rows[ $post->ID ]['removedActions'] ?? array();
+		$row     = array(
+			'id'          => $post->ID,
+			'title'       => html_entity_decode( wp_strip_all_tags( get_the_title( $post ) ), ENT_QUOTES, 'UTF-8' ),
+			'level'       => $levels[ $post->ID ] ?? 0,
+			'status'      => $post->post_status,
+			'statusLabel' => $status ? $status->label : $post->post_status,
+			'states'      => wp_admin_app_get_post_states( $post ),
+			'actions'     => array_values( array_diff( wp_admin_app_get_available_post_actions( $post, $revisions[ $post->ID ]['count'] ?? 0 ), $removed ) ),
+			'link'        => get_permalink( $post ),
+			'revisions'   => $revisions[ $post->ID ] ?? null,
+			'order'       => $post->menu_order,
+			'cells'       => $plugin_rows[ $post->ID ]['cells'] ?? array(),
+			'rowActions'  => $plugin_rows[ $post->ID ]['actions'] ?? array(),
+			'record'      => $records[ $post->ID ] ?? null,
+		);
+
+		foreach ( $shown as $field ) {
+			$row['values'][ $field ] = match ( $field ) {
+				'author'         => $author ? array(
+					'name'   => $author->display_name,
+					'avatar' => get_option( 'show_avatars' ) ? get_avatar_url( $author->ID, array( 'size' => 48 ) ) : null,
+				) : null,
+				'date'           => wp_admin_app_get_post_date( $post ),
+				'slug'           => $post->post_name,
+				'parent'         => $post->post_parent ? get_the_title( $post->post_parent ) : null,
+				'template'       => array_search( get_page_template_slug( $post ), get_page_templates( $post ), true ),
+				'comment_status' => $post->comment_status,
+				'excerpt'        => $post->post_excerpt,
+				default          => null,
+			};
+		}
+		if ( $has_image && has_post_thumbnail( $post ) ) {
+			$row['image'] = wp_get_attachment_image_url( get_post_thumbnail_id( $post ), 'grid' === $view['type'] ? 'medium_large' : 'thumbnail' );
+		}
+		foreach ( get_object_taxonomies( $post, 'objects' ) as $taxonomy ) {
+			$id = $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name;
+			if ( in_array( $id, $shown, true ) ) {
+				$terms                = get_the_terms( $post, $taxonomy->name );
+				$row['values'][ $id ] = html_entity_decode( implode( wp_get_list_item_separator(), is_array( $terms ) ? wp_list_pluck( $terms, 'name' ) : array() ), ENT_QUOTES, 'UTF-8' );
+			}
+		}
+		$rows[] = $row;
+	}
+	return $rows;
+}
+
+/**
+ * Returns the states of a post that its status does not tell, such as "Sticky" or
+ * "Front Page", and those of plugins.
+ *
+ * @param WP_Post $post The post.
+ * @return string[] The states.
+ */
+function wp_admin_app_get_post_states( $post ) {
+	$states = array_diff_key( get_post_states( $post ), array_flip( array( 'private', 'draft', 'pending', 'scheduled', $post->post_status ) ) );
+	return array_values( array_filter( array_map( 'wp_strip_all_tags', $states ) ) );
+}
+
+/**
+ * Returns the date of a post, worded after its status.
+ *
+ * @param WP_Post $post The post.
+ * @return array The date, and the text around it, with `%s` for the date.
+ */
+function wp_admin_app_get_post_date( $post ) {
+	$is_modified = 'pending' === $post->post_status && $post->post_modified > $post->post_date;
+	return array(
+		'time' => mysql2date( __( 'M j, Y g:i a' ), $is_modified ? $post->post_modified : $post->post_date ),
+		'text' => match ( $post->post_status ) {
+			/* translators: %s: Date. */
+			'draft', 'private', 'pending' => __( 'Modified: %s' ),
+			/* translators: %s: Date. */
+			'future'                      => __( 'Scheduled: %s' ),
+			/* translators: %s: Date. */
+			'publish'                     => __( 'Published: %s' ),
+			default                       => '%s',
+		},
+	);
+}
+
+/**
+ * Returns the actions of core that the current user can take on a post.
+ *
+ * This is what the list shows. wp_admin_app_run_post_action() checks it again.
+ *
+ * @param WP_Post $post      The post.
+ * @param int     $revisions The number of revisions.
+ * @return string[] The IDs of the actions.
+ */
+function wp_admin_app_get_available_post_actions( $post, $revisions = 0 ) {
+	$can_edit   = current_user_can( 'edit_post', $post->ID );
+	$can_delete = current_user_can( 'delete_post', $post->ID );
+	if ( 'trash' === $post->post_status ) {
+		return $can_delete ? array( 'restore', 'permanently-delete' ) : array();
+	}
+
+	$actions = array();
+	if ( $can_edit ) {
+		$actions = array( 'edit', 'quick-edit', 'rename-post' );
+		if ( post_type_supports( $post->post_type, 'page-attributes' ) ) {
+			$actions[] = 'order-pages';
+		}
+		if ( $revisions > 1 ) {
+			$actions[] = 'view-post-revisions';
+		}
+	}
+	if ( is_post_type_viewable( $post->post_type ) ) {
+		$actions[] = 'view-post';
+	}
+	if ( $can_delete ) {
+		$actions[] = EMPTY_TRASH_DAYS ? 'move-to-trash' : 'permanently-delete';
+	}
+	if ( 'page' === $post->post_type && 'publish' === $post->post_status && current_user_can( 'manage_options' )
+		&& ! in_array( $post->ID, array( (int) get_option( 'page_on_front' ), (int) get_option( 'page_for_posts' ) ), true )
+	) {
+		$actions[] = 'set-as-homepage';
+		$actions[] = 'set-as-posts-page';
+	}
+	return $actions;
+}
+
+/**
+ * Checks a call of a server function of the posts list.
+ *
+ * Anyone can call a server function with any arguments, so each one checks this.
  *
  * @param string $post_type The post type.
- * @return string[] The REST base of each taxonomy.
+ * @param string $nonce     The nonce of the screen.
+ * @throws RuntimeException When the user can not do this.
  */
-function wp_admin_app_get_taxonomy_filters( $post_type ) {
-	$filters = array();
+function wp_admin_app_check_post_list_request( $post_type, $nonce ) {
+	$type = is_string( $post_type ) ? get_post_type_object( $post_type ) : null;
+	if ( ! $type || ! is_string( $nonce ) || ! wp_verify_nonce( $nonce, "admin-app-posts-$post_type" ) || ! current_user_can( $type->cap->edit_posts ) ) {
+		throw new RuntimeException( 'The user is not allowed to use this list, or its nonce has expired.' );
+	}
+}
+
+/**
+ * Runs an action of core on posts.
+ *
+ * @param string $post_type The post type.
+ * @param string $nonce     The nonce of the screen.
+ * @param string $action    The ID of the action.
+ * @param int[]  $ids       The IDs of the posts.
+ * @param mixed  $value     The new title, or the new order.
+ * @return array The number of posts that were `done`, and the messages in `errors`.
+ */
+function wp_admin_app_run_post_action( $post_type, $nonce, $action, $ids, $value = null ) {
+	wp_admin_app_check_post_list_request( $post_type, $nonce );
+
+	$done   = 0;
+	$errors = array();
+	foreach ( wp_parse_id_list( $ids ) as $id ) {
+		$post = get_post( $id );
+		if ( ! $post || $post->post_type !== $post_type || ! in_array( $action, wp_admin_app_get_available_post_actions( $post ), true ) ) {
+			$errors[] = __( 'Sorry, you are not allowed to do that.' );
+			continue;
+		}
+		$user = wp_check_post_lock( $id );
+		if ( $user ) {
+			/* translators: 1: Title of a post. 2: Name of a user. */
+			$errors[] = sprintf( __( '%2$s is editing “%1$s”.' ), get_the_title( $id ), get_userdata( $user )->display_name );
+			continue;
+		}
+
+		$result = match ( $action ) {
+			'move-to-trash'      => wp_trash_post( $id ),
+			'restore'            => wp_untrash_post( $id ),
+			'permanently-delete' => wp_delete_post( $id, true ),
+			'rename-post'        => wp_update_post(
+				wp_slash(
+					array(
+						'ID'         => $id,
+						'post_title' => (string) $value,
+					)
+				),
+				true
+			),
+			'order-pages'        => wp_update_post(
+				array(
+					'ID'         => $id,
+					'menu_order' => (int) $value,
+				),
+				true
+			),
+			'set-as-homepage'    => wp_admin_app_set_site_page( 'page_on_front', $id ),
+			'set-as-posts-page'  => wp_admin_app_set_site_page( 'page_for_posts', $id ),
+			default              => false,
+		};
+		if ( $result && ! is_wp_error( $result ) ) {
+			++$done;
+		} else {
+			$errors[] = is_wp_error( $result ) ? $result->get_error_message() : __( 'An error occurred. Please try again.' );
+		}
+	}
+	return array(
+		'done'   => $done,
+		'errors' => array_values( array_unique( $errors ) ),
+	);
+}
+
+/**
+ * Sets the homepage or the posts page.
+ *
+ * @param string $option The option.
+ * @param int    $id     The ID of the page.
+ * @return bool Always true.
+ */
+function wp_admin_app_set_site_page( $option, $id ) {
+	update_option( 'show_on_front', 'page' );
+	update_option( $option, $id );
+	return true;
+}
+
+/**
+ * Saves how the current user changed the view of the posts list.
+ *
+ * @param string     $post_type The post type.
+ * @param string     $nonce     The nonce of the screen.
+ * @param array|null $changes   The parts of the view that are different from the
+ *                              default, or null for none.
+ */
+function wp_admin_app_save_post_list_view( $post_type, $nonce, $changes ) {
+	wp_admin_app_check_post_list_request( $post_type, $nonce );
+
+	$key         = $GLOBALS['wpdb']->get_blog_prefix() . 'persisted_preferences';
+	$preferences = get_user_meta( get_current_user_id(), $key, true );
+	$preferences = is_array( $preferences ) ? $preferences : array();
+	$name        = "dataviews-postType-$post_type-admin";
+	if ( is_array( $changes ) && $changes ) {
+		$preferences['core/views'][ $name ] = array_intersect_key(
+			$changes,
+			array_flip( array( 'type', 'filters', 'perPage', 'sort', 'fields', 'layout', 'showLevels', 'showMedia', 'showTitle', 'showDescription', 'titleField', 'mediaField', 'descriptionField', 'groupBy' ) )
+		);
+	} else {
+		unset( $preferences['core/views'][ $name ] );
+	}
+	// The editor keeps a copy in the browser, and uses the one that is newer.
+	$preferences['_modified'] = gmdate( 'Y-m-d\TH:i:s.v\Z' );
+	update_user_meta( get_current_user_id(), $key, wp_slash( $preferences ) );
+}
+
+/**
+ * Returns the values that the list can filter a field by.
+ *
+ * @param string $post_type The post type.
+ * @param string $nonce     The nonce of the screen.
+ * @param string $field     The ID of the field.
+ * @return array[] The `value` and `label` of each.
+ */
+function wp_admin_app_get_field_elements( $post_type, $nonce, $field ) {
+	wp_admin_app_check_post_list_request( $post_type, $nonce );
+
+	if ( 'author' === $field ) {
+		return wp_admin_app_get_authors( $post_type );
+	}
 	foreach ( get_object_taxonomies( $post_type, 'objects' ) as $taxonomy ) {
-		if ( $taxonomy->show_admin_column && $taxonomy->show_in_rest && (int) wp_count_terms( array( 'taxonomy' => $taxonomy->name ) ) <= 250 ) {
-			$filters[] = $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name;
+		if ( $taxonomy->show_admin_column && ( $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name ) === $field ) {
+			return wp_admin_app_get_terms( $taxonomy->name );
 		}
 	}
-	return $filters;
+	return array();
 }
 
 /**
- * Returns the REST API requests that the posts list makes when it opens.
- *
- * The paths must match the requests of gutenberg/routes/admin-post-list. When
- * they do not, the list still works, but it opens slower.
+ * Returns the users who can be the author of a post.
  *
  * @param string $post_type The post type.
- * @return array The paths to preload.
+ * @return array[] The `value` and `label` of each.
  */
-function wp_admin_app_post_list_preload_paths( $post_type ) {
-	$paths = array(
-		array( rest_get_route_for_post_type_items( $post_type ), 'OPTIONS' ),
-		'/wp/v2/types?context=view',
-		"/wp/v2/types/$post_type?context=edit",
-		"/wp/v2/view-config?kind=postType&name=$post_type",
-		"/wp/v2/entity-fields?kind=postType&name=$post_type",
-		"/wp/v2/entity-actions?kind=postType&name=$post_type",
+function wp_admin_app_get_authors( $post_type ) {
+	$users = get_users(
+		array(
+			'capability' => array( get_post_type_object( $post_type )->cap->edit_posts ),
+			'fields'     => array( 'ID', 'display_name' ),
+			'orderby'    => 'display_name',
+		)
 	);
-
-	if ( get_object_taxonomies( $post_type ) ) {
-		$paths[] = "/wp/v2/taxonomies?context=edit&type=$post_type";
-	}
-	if ( 'page' === $post_type ) {
-		// The actions that set the homepage.
-		$paths[] = '/wp/v2/settings';
-	}
-
-	$posts_path = wp_admin_app_post_list_posts_path( $post_type );
-	if ( $posts_path ) {
-		$paths[] = $posts_path;
-	}
-
-	return $paths;
+	return array_map(
+		static function ( $user ) {
+			return array(
+				'value' => (int) $user->ID,
+				'label' => $user->display_name,
+			);
+		},
+		$users
+	);
 }
 
 /**
- * Returns the REST API request for the posts that the list shows first.
+ * Returns the terms of a taxonomy.
  *
- * It mirrors `viewToQuery()` in gutenberg/routes/post-list/view-utils.ts.
- *
- * @param string $post_type The post type.
- * @return string|null The path, or null when the user has filters of their own, or
- *                     opens a view that a plugin registers.
+ * @param string $taxonomy The taxonomy.
+ * @return array[] The `value` and `label` of each.
  */
-function wp_admin_app_post_list_posts_path( $post_type ) {
-	$config      = wp_get_entity_view_config( 'postType', $post_type );
-	$preferences = get_user_meta( get_current_user_id(), $GLOBALS['wpdb']->get_blog_prefix() . 'persisted_preferences', true );
-	$persisted   = $preferences['core/views'][ "dataviews-postType-$post_type-admin" ] ?? array();
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads.
-	if ( ! is_array( $persisted ) || ! empty( $persisted['filters'] ) || isset( $_GET['view'] ) ) {
-		return null;
-	}
-
-	$view   = array_merge( $config['default_view'], $persisted );
-	$status = implode( ',', wp_admin_app_get_all_statuses() );
-	$author = null;
-
-	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Only reads.
-	if ( ! empty( $_GET['post_status'] ) ) {
-		foreach ( $config['view_list'] as $entry ) {
-			$filter = $entry['view']['filters'][0] ?? null;
-			if ( 'status' === ( $filter['field'] ?? '' ) && $filter['value'] === $_GET['post_status'] ) {
-				$status = $filter['value'];
-			}
-		}
-	} elseif ( ! empty( $_GET['author'] ) ) {
-		$author = get_current_user_id();
-	}
-
-	$args = array(
-		'context'  => 'edit',
-		'_embed'   => 'author,wp:featuredmedia',
-		'per_page' => $view['perPage'],
-		'page'     => max( 1, absint( $_GET['paged'] ?? 1 ) ),
-		'orderby'  => $view['sort']['field'],
-		'order'    => $view['sort']['direction'],
-		'status'   => $status,
+function wp_admin_app_get_terms( $taxonomy ) {
+	$terms = get_terms(
+		array(
+			'taxonomy'   => $taxonomy,
+			'hide_empty' => false,
+		)
 	);
-	if ( isset( $_GET['s'] ) && is_string( $_GET['s'] ) && '' !== $_GET['s'] ) {
-		$args['search'] = wp_unslash( $_GET['s'] );
-		if ( empty( $view['showLevels'] ) && $view['sort'] === $config['default_view']['sort'] ) {
-			$args['orderby'] = 'relevance';
-		}
-	}
-	// phpcs:enable
-	if ( ! empty( $view['showLevels'] ) ) {
-		$args['orderby_hierarchy'] = 'true';
-	}
-	if ( $author ) {
-		$args['author'] = $author;
-	}
-
-	return add_query_arg( urlencode_deep( $args ), rest_get_route_for_post_type_items( $post_type ) );
+	return array_map(
+		static function ( $term ) {
+			return array(
+				'value' => $term->term_id,
+				'label' => html_entity_decode( $term->name, ENT_QUOTES, 'UTF-8' ),
+			);
+		},
+		is_array( $terms ) ? $terms : array()
+	);
 }

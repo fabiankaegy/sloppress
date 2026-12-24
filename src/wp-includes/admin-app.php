@@ -241,6 +241,36 @@ function wp_admin_app_page_collection_params( $params ) {
 add_filter( 'rest_page_collection_params', 'wp_admin_app_page_collection_params' );
 
 /**
+ * Puts each post below its parent.
+ *
+ * Posts keep their order among their siblings. A post whose parent is not among
+ * them is at the top level.
+ *
+ * @param object[] $posts The posts, with their `ID` and `post_parent`.
+ * @return int[] The depth of each post by its ID, in the order of the tree.
+ */
+function wp_admin_app_get_post_levels( $posts ) {
+	$parents  = wp_list_pluck( $posts, 'post_parent', 'ID' );
+	$children = array();
+	foreach ( $parents as $id => $parent_id ) {
+		$children[ isset( $parents[ $parent_id ] ) ? $parent_id : 0 ][] = $id;
+	}
+
+	$levels = array();
+	$add    = static function ( $parent_id, $level ) use ( &$add, &$levels, $children ) {
+		foreach ( $children[ $parent_id ] ?? array() as $id ) {
+			$levels[ $id ] = $level;
+			$add( $id, $level + 1 );
+		}
+	};
+	$add( 0, 0 );
+
+	// Pages that are each other's ancestors are not below any top-level page.
+	$levels += array_fill_keys( array_keys( $parents ), 0 );
+	return $levels;
+}
+
+/**
  * Lists each page below its parent, when the request asks for it.
  *
  * Pages keep the requested order among their siblings. A page whose parent is
@@ -274,23 +304,7 @@ function wp_admin_app_page_query( $args, $request ) {
 		return $args;
 	}
 
-	$parents  = wp_list_pluck( $query->posts, 'post_parent', 'ID' );
-	$children = array();
-	foreach ( $parents as $id => $parent_id ) {
-		$children[ isset( $parents[ $parent_id ] ) ? $parent_id : 0 ][] = $id;
-	}
-
-	$levels = array();
-	$add    = static function ( $parent_id, $level ) use ( &$add, &$levels, $children ) {
-		foreach ( $children[ $parent_id ] ?? array() as $id ) {
-			$levels[ $id ] = $level;
-			$add( $id, $level + 1 );
-		}
-	};
-	$add( 0, 0 );
-
-	// Pages that are each other's ancestors are not below any top-level page.
-	$levels += array_fill_keys( array_keys( $parents ), 0 );
+	$levels = wp_admin_app_get_post_levels( $query->posts );
 
 	if ( $levels ) {
 		$args['post__in'] = array_keys( $levels );
@@ -338,15 +352,27 @@ add_filter( 'rest_post_query', 'wp_admin_app_date_order', 20, 2 );
 add_filter( 'rest_page_query', 'wp_admin_app_date_order', 20, 2 );
 
 /**
- * Deletes the pictures of screens that the admin app keeps in the browser.
+ * Runs the server functions of the admin on their screen.
  *
- * Logging out leads to the login page, and so does the end of a session.
- *
- * @see wp_admin_app_print_snapshot()
+ * React runs them once WordPress has loaded. In the admin, that is too early: the
+ * request could be from someone who can not open the screen, and plugins add their
+ * columns and actions later. This is after both.
  */
-function wp_admin_app_delete_snapshots() {
-	wp_print_inline_script_tag(
-		"try { Object.keys( localStorage ).forEach( ( key ) => key.startsWith( 'wpAdminAppSnapshot:' ) && localStorage.removeItem( key ) ); } catch ( error ) {}"
-	);
+function wp_admin_app_run_server_functions_late() {
+	if ( is_admin() && ! wp_doing_ajax() && wp_supports_react_server() ) {
+		$handle = array( 'WordPress\React\Page', 'handle' );
+		remove_action( 'wp_loaded', $handle, PHP_INT_MAX );
+		add_action( "load-{$GLOBALS['pagenow']}", $handle, PHP_INT_MAX );
+	}
 }
-add_action( 'login_head', 'wp_admin_app_delete_snapshots' );
+add_action( 'wp_loaded', 'wp_admin_app_run_server_functions_late' );
+
+/**
+ * Registers the React apps of the admin.
+ */
+function wp_admin_app_register() {
+	if ( is_admin() && ! wp_doing_ajax() ) {
+		wp_register_react_app( ABSPATH . WPINC . '/js/dist/react-apps/admin-post-list' );
+	}
+}
+add_action( 'init', 'wp_admin_app_register' );

@@ -66,10 +66,11 @@ class WP_Admin_App_Posts_List_Table extends WP_Posts_List_Table {
 	 * not have the number of comments of a post. The app hides that column until
 	 * the user shows it.
 	 *
-	 * @return array[] The `id` and `label` of each column.
+	 * @return array[] The `id` and `label` of each column, and whether the list can be
+	 *                 sorted by it, and hides it at first.
 	 */
 	public function get_extra_columns() {
-		list( $columns, $hidden ) = $this->get_column_info();
+		list( $columns, $hidden, $sortable ) = $this->get_column_info();
 
 		$extra = array();
 		foreach ( $columns as $id => $label ) {
@@ -77,12 +78,23 @@ class WP_Admin_App_Posts_List_Table extends WP_Posts_List_Table {
 				continue;
 			}
 			$extra[] = array(
-				'id'       => (string) $id,
-				'label'    => trim( html_entity_decode( wp_strip_all_tags( $label ), ENT_QUOTES, 'UTF-8' ) ),
-				'isHidden' => 'comments' === $id || in_array( $id, $hidden, true ),
+				'id'         => (string) $id,
+				'label'      => trim( html_entity_decode( wp_strip_all_tags( $label ), ENT_QUOTES, 'UTF-8' ) ),
+				'isHidden'   => 'comments' === $id || in_array( $id, $hidden, true ),
+				'isSortable' => isset( $sortable[ $id ] ),
 			);
 		}
 		return $extra;
+	}
+
+	/**
+	 * Returns the `orderby` argument of a column, which plugins look for in the query.
+	 *
+	 * @param string $column The name of the column.
+	 * @return string|null The argument, or null when the list can not be sorted by it.
+	 */
+	public function get_orderby( $column ) {
+		return $this->get_column_info()[2][ $column ][0] ?? null;
 	}
 
 	/**
@@ -184,19 +196,9 @@ class WP_Admin_App_Posts_List_Table extends WP_Posts_List_Table {
 	}
 
 	/**
-	 * Checks whether the rows have anything that the app does not show itself.
-	 *
-	 * @return bool Whether get_rows() returns anything the app shows by default.
-	 */
-	public function has_rows() {
-		return $this->has_row_actions() || in_array( false, array_column( $this->get_extra_columns(), 'isHidden' ), true );
-	}
-
-	/**
 	 * Returns the bulk actions, with the changes of plugins.
 	 *
-	 * The app opens the other views without asking the server again, so this has
-	 * the actions of the Trash too.
+	 * This also has the actions of the Trash, in every view.
 	 *
 	 * @return string[] The labels, keyed by the name of the action.
 	 */
@@ -260,17 +262,18 @@ class WP_Admin_App_Posts_List_Table extends WP_Posts_List_Table {
 	 *
 	 * The markup is what the classic list prints for the same post.
 	 *
-	 * @param int[] $ids The IDs of the posts.
+	 * @param int[]    $ids   The IDs of the posts.
+	 * @param string[] $shown The columns that the list shows.
 	 * @return array[] The `cells`, `actions` and `removedActions` of each post, keyed
 	 *                 by post ID. The first two hold markup, keyed by the name of the
 	 *                 column or the action. The last one has IDs of actions in the app.
 	 */
-	public function get_rows( $ids ) {
+	public function get_rows( $ids, $shown ) {
 		$ids = array_filter( $ids );
 		_prime_post_caches( $ids );
 		$this->comment_pending_count = get_pending_comments_num( $ids );
 
-		$columns     = wp_list_pluck( $this->get_extra_columns(), 'id' );
+		$columns     = array_intersect( wp_list_pluck( $this->get_extra_columns(), 'id' ), $shown );
 		$global_post = get_post();
 		$rows        = array();
 

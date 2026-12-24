@@ -1,14 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { View } from '@wordpress/dataviews';
-import type { Taxonomy } from '@wordpress/core-data';
 import {
 	getActiveSlug,
 	getEntrySearch,
-	getListQuery,
-	getViewParams,
+	getListUrl,
+	getViewLayers,
+	isSortedByRelevance,
 } from '../list-view';
-import type { ViewListEntry } from '../../post-list/view-utils';
-import type { ScreenData } from '../screen-data';
+import type { Screen, View, ViewListEntry } from '../types';
 
 const viewList: ViewListEntry[] = [
 	{ title: 'All', slug: 'all' },
@@ -38,34 +36,22 @@ const viewList: ViewListEntry[] = [
 	},
 ];
 
-const taxonomies = [
-	{
-		slug: 'category',
-		rest_base: 'categories',
-		visibility: { show_admin_column: true },
-	},
-	{
-		slug: 'mood',
-		rest_base: 'mood',
-		visibility: { show_admin_column: false },
-	},
-] as Taxonomy[];
-
-const screen = {
-	statuses: 'draft,future,pending,private,publish',
-	postType: 'post',
-	columns: [
-		{ id: 'comments', label: 'Comments', isHidden: true },
-		{ id: 'reading_time', label: 'Reading time', isHidden: false },
-	],
-} as ScreenData;
-
 const defaultView = {
 	type: 'table',
 	perPage: 20,
 	sort: { field: 'date', direction: 'desc' },
 	fields: [ 'author', 'categories', 'date' ],
 } as View;
+
+const screen = {
+	postType: 'post',
+	search: {},
+	defaultView,
+	viewList,
+	persistedView: null,
+	columns: [ 'categories', 'reading_time' ],
+	pluginColumns: [ 'comments', 'reading_time' ],
+} as unknown as Screen;
 
 describe( 'the URL of a view', () => {
 	it( 'opens the view', () => {
@@ -99,12 +85,21 @@ describe( 'the URL of a view', () => {
 	} );
 } );
 
-describe( 'getViewParams', () => {
-	const config = { default_view: defaultView, view_list: viewList };
+describe( 'getListUrl', () => {
+	it( 'leaves out what is empty', () => {
+		expect( getListUrl( { s: '', paged: undefined } ) ).toBe( 'edit.php' );
+		expect( getListUrl( { post_type: 'page', s: 'green tea' } ) ).toBe(
+			'edit.php?post_type=page&s=green+tea'
+		);
+	} );
+} );
+
+describe( 'getViewLayers', () => {
+	const getFields = ( changes: Partial< Screen > ) =>
+		getViewLayers( { ...screen, ...changes } ).defaultView.fields;
 
 	it( 'shows the columns of the classic list, in its order', () => {
-		const params = getViewParams( config, screen, taxonomies, {} );
-		expect( params.defaultView.fields ).toEqual( [
+		expect( getFields( {} ) ).toEqual( [
 			'author',
 			'categories',
 			'date',
@@ -113,101 +108,41 @@ describe( 'getViewParams', () => {
 	} );
 
 	it( 'keeps the columns that a plugin removes from posts removed', () => {
-		const view = { ...defaultView, fields: [ 'author' ] } as View;
-		const getFields = ( postType: string ) =>
-			getViewParams(
-				{ ...config, default_view: view },
-				{ ...screen, postType, columns: [] },
-				taxonomies,
-				{}
-			).defaultView.fields;
-		expect( getFields( 'post' ) ).toEqual( [ 'author' ] );
-		expect( getFields( 'acme_book' ) ).toEqual( [ 'author' ] );
+		const changes = {
+			defaultView: { ...defaultView, fields: [ 'author' ] } as View,
+			columns: [ 'categories' ],
+			pluginColumns: [],
+		};
+		expect( getFields( changes ) ).toEqual( [ 'author' ] );
 		// The configuration of pages never has them.
-		expect( getFields( 'page' ) ).toEqual( [
+		expect( getFields( { ...changes, postType: 'page' } ) ).toEqual( [
 			'author',
 			'categories',
 			'date',
 		] );
 	} );
 
-	it( 'reads the page, the search and the view from the URL', () => {
-		const params = getViewParams( config, screen, taxonomies, {
-			paged: '3',
-			s: 'tea',
-			post_status: 'draft',
+	it( 'has the view that the URL opens', () => {
+		const layers = getViewLayers( {
+			...screen,
+			search: { post_status: 'draft' },
 		} );
-		expect( params.queryParams ).toEqual( { page: 3, search: 'tea' } );
-		expect( params.activeViewOverrides ).toEqual( viewList[ 2 ].view );
+		expect( layers.activeViewOverrides ).toEqual( viewList[ 2 ].view );
 	} );
-
-	it.each( [ undefined, '0', '-2', 'x' ] )(
-		'opens the first page for %s',
-		( paged ) => {
-			const params = getViewParams( config, screen, taxonomies, {
-				paged,
-			} );
-			expect( params.queryParams.page ).toBe( 1 );
-		}
-	);
 } );
 
-describe( 'getListQuery', () => {
-	it( 'requests the authors with the posts', () => {
-		expect(
-			getListQuery( defaultView, defaultView, screen, taxonomies )
-		).toEqual( {
-			_embed: 'author,wp:featuredmedia',
-			per_page: 20,
-			orderby: 'date',
-			order: 'desc',
-			status: 'draft,future,pending,private,publish',
-		} );
-	} );
-
-	it( 'lists the statuses of plugins with all posts, and one status in its view', () => {
-		const pitches = { ...screen, statuses: 'draft,pitch,publish' };
-		const getStatuses = ( view: View ) =>
-			getListQuery( view, defaultView, pitches, taxonomies ).status;
-		expect( getStatuses( defaultView ) ).toBe( 'draft,pitch,publish' );
-		expect(
-			getStatuses( {
-				...defaultView,
-				filters: [
-					{ field: 'status', operator: 'isAny', value: 'draft' },
-				],
-			} as View )
-		).toBe( 'draft' );
-	} );
-
-	it.each( [
-		[ 'isAny', 'author' ],
-		[ 'isNone', 'author_exclude' ],
-	] as const )( 'filters by author with %s', ( operator, param ) => {
-		const view = {
-			...defaultView,
-			filters: [ { field: 'author', operator, value: [ 1, 2 ] } ],
-		} as View;
-		expect(
-			getListQuery( view, defaultView, screen, taxonomies )
-		).toMatchObject( {
-			[ param ]: '1,2',
-		} );
-	} );
-
+describe( 'isSortedByRelevance', () => {
 	it( 'lists the best matches of a search first, until the user picks an order', () => {
-		const search = ( view: Partial< View > ) =>
-			getListQuery(
+		const isRelevance = ( view: Partial< View > ) =>
+			isSortedByRelevance(
 				{ ...defaultView, search: 'tea', ...view } as View,
-				defaultView,
-				screen,
-				taxonomies
-			).orderby;
-		expect( search( {} ) ).toBe( 'relevance' );
-		expect( search( { search: '' } ) ).toBe( 'date' );
-		expect( search( { showLevels: true } ) ).toBe( 'date' );
-		expect( search( { sort: { field: 'date', direction: 'asc' } } ) ).toBe(
-			'date'
-		);
+				defaultView
+			);
+		expect( isRelevance( {} ) ).toBe( true );
+		expect( isRelevance( { search: '' } ) ).toBe( false );
+		expect( isRelevance( { showLevels: true } ) ).toBe( false );
+		expect(
+			isRelevance( { sort: { field: 'date', direction: 'asc' } } )
+		).toBe( false );
 	} );
 } );

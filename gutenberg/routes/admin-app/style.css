@@ -1,0 +1,147 @@
+/* The screen. `Page` has the rest. */
+
+#wpwrap {
+	overflow-y: auto;
+}
+
+@media (min-width: 782px) {
+	#wpwrap {
+		overflow-y: initial;
+	}
+}
+
+body.js #wpcontent {
+	padding-inline-start: 0;
+}
+
+body.js #screen-meta {
+	margin: 0;
+}
+
+body.js #wpbody-content {
+	padding-bottom: 0;
+}
+
+/* The menu of the screen has these. */
+body.js #screen-meta-links,
+body.js #wpfooter {
+	display: none;
+}
+
+.admin-app {
+	min-height: calc(100vh - 46px);
+	display: flex;
+	color: var(--wpds-color-foreground-content-neutral);
+	isolation: isolate;
+}
+
+.admin-app__surface {
+	position: relative;
+	flex-grow: 1;
+	min-width: 0;
+	height: calc(100vh - 46px);
+}
+
+.admin-app__page {
+	height: 100%;
+	overflow-y: auto;
+}
+
+@media (min-width: 782px) {
+	.admin-app {
+		min-height: calc(100vh - 32px);
+	}
+
+	/* The list stays in the window when the admin menu is taller. */
+	.admin-app__surface {
+		position: sticky;
+		top: 32px;
+		height: calc(100vh - 32px - 8px);
+		margin-block-end: 8px;
+		margin-inline-end: 8px;
+	}
+
+	.admin-app__page {
+		border-radius: var(--wpds-border-radius-xl);
+	}
+}
+
+.admin-app__snackbars {
+	position: fixed;
+	bottom: var(--wpds-dimension-size-md);
+	inset-inline: 0;
+	padding-inline: 16px;
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	pointer-events: none;
+}
+
+.admin-app__snackbars .components-snackbar {
+	margin-inline: auto;
+}
+
+/* Admin notices. */
+
+.admin-app__notices {
+	padding: 0 var(--wpds-dimension-padding-2xl);
+}
+
+.admin-app__notices .wrap {
+	margin: 0;
+}
+
+/* The links next to the title of the classic screen. */
+#wp-admin-app-notices :is(.page-title-action, .subtitle, .wp-header-end) {
+	display: none;
+}
+
+.admin-app__notices :is(.notice, .updated, .error) {
+	margin: var(--wpds-dimension-gap-lg) 0 0;
+}
+
+/* Shows that a screen is loading, while the last one is still there. */
+
+.admin-app__progress {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline: 0;
+	z-index: 3;
+	height: 2px;
+	overflow: hidden;
+	opacity: 0;
+	/* Most screens are there before anyone could notice. */
+	animation: admin-app-appear 100ms 150ms forwards;
+}
+
+.admin-app__progress::after {
+	content: "";
+	position: absolute;
+	inset-block: 0;
+	width: 40%;
+	background: var(--wp-admin-theme-color);
+	animation: admin-app-progress 1.2s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.admin-app__progress::after {
+		width: 100%;
+		animation: none;
+	}
+}
+
+@keyframes admin-app-appear {
+	to {
+		opacity: 1;
+	}
+}
+
+@keyframes admin-app-progress {
+	from {
+		transform: translateX(-100%);
+	}
+
+	to {
+		transform: translateX(250%);
+	}
+}

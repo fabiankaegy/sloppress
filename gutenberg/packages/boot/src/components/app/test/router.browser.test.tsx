@@ -46,31 +46,4 @@ describe( 'Router', () => {
 			await screen.findByRole( 'region', { name: 'General' } )
 		).toBeVisible();
 	} );
-
-	it( 'uses the URLs of the admin when its routes are admin screens', async () => {
-		const url = window.location.href;
-		const data = document.createElement( 'script' );
-		data.type = 'application/json';
-		data.id = 'wp-script-module-data-@wordpress/boot';
-		data.textContent = JSON.stringify( {
-			adminApp: { basePath: '/wp-admin', screens: [ '/edit.php' ] },
-		} );
-		document.body.append( data );
-		window.history.replaceState( null, '', '/wp-admin/edit.php?paged=2' );
-
-		await render(
-			<Router
-				routes={ [ { ...ROUTES[ 0 ], path: '/edit.php' } ] }
-				rootComponent={ RootSinglePage }
-			/>
-		);
-
-		expect(
-			await screen.findByRole( 'region', { name: 'General' } )
-		).toBeVisible();
-		expect( window.location.search ).toBe( '?paged=2' );
-
-		data.remove();
-		window.history.replaceState( null, '', url );
-	} );
 } );

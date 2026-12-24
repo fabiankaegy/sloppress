@@ -70,6 +70,7 @@ module.exports = function(grunt) {
 			SOURCE_DIR + 'wp-includes/blocks/*/*.css',
 			SOURCE_DIR + 'wp-includes/css/dist',
 			SOURCE_DIR + 'wp-includes/js/dist/*.js',
+			SOURCE_DIR + 'wp-includes/js/dist/react-apps',
 			SOURCE_DIR + 'wp-includes/js/dist/script-modules',
 			SOURCE_DIR + 'wp-includes/js/dist/vendor/react*',
 		],
@@ -529,7 +530,6 @@ module.exports = function(grunt) {
 			'admin-js': {
 				files: {
 					[ WORKING_DIR + 'wp-admin/js/accordion.js' ]: [ './src/js/_enqueues/lib/accordion.js' ],
-					[ WORKING_DIR + 'wp-admin/js/admin-app-snapshot.js' ]: [ './src/js/_enqueues/admin/admin-app-snapshot.js' ],
 					[ WORKING_DIR + 'wp-admin/js/application-passwords.js' ]: [ './src/js/_enqueues/admin/application-passwords.js' ],
 					[ WORKING_DIR + 'wp-admin/js/auth-app.js' ]: [ './src/js/_enqueues/admin/auth-app.js' ],
 					[ WORKING_DIR + 'wp-admin/js/code-editor.js' ]: [ './src/js/_enqueues/wp/code-editor.js' ],
@@ -1871,6 +1871,22 @@ module.exports = function(grunt) {
 		} );
 	} );
 
+	grunt.registerTask( 'build:admin-app', 'Builds the screens of the admin app for PHP and the browser.', function() {
+		const done = this.async();
+		grunt.util.spawn( {
+			cmd: 'node',
+			args: [
+				'tools/slopfork/react/build.js',
+				'gutenberg/routes/admin-post-list/app.tsx',
+				'--name', 'wordpress/admin-post-list',
+				'--out', SOURCE_DIR + 'wp-includes/js/dist/react-apps/admin-post-list'
+			],
+			opts: { stdio: 'inherit' }
+		}, function( error ) {
+			done( ! error );
+		} );
+	} );
+
 	grunt.registerTask( '_watch', 'Runs the tasks of the watch targets whose files change.', require( './tools/watch/task.js' )( grunt ) );
 
 	grunt.registerTask( 'watch', 'Watches files for changes and runs the related tasks. Use watch:phpunit or --phpunit to also run PHPUnit tests.', function() {
@@ -2500,6 +2516,7 @@ module.exports = function(grunt) {
 		'copy:gutenberg-js',
 		'gutenberg:copy',
 		'build:react-server',
+		'build:admin-app',
 		'copy:gutenberg-modules',
 		'copy:gutenberg-styles',
 		'copy:gutenberg-theme-json',
