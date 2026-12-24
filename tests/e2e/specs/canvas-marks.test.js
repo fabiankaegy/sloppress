@@ -127,11 +127,17 @@ test.describe( 'Marks in the canvas', () => {
 			'review-lock.php',
 			await asset( 'review-lock.php' )
 		);
+		const { id } = await requestUtils.createPost( {
+			title: 'Harbour',
+			status: 'draft',
+			content: paragraph( 'First.' ),
+		} );
 		await muPlugin.write(
 			'source-box.php',
 			`<?php
-			add_action( 'add_meta_boxes', function () {
-				add_meta_box( 'source', 'Source', function ( $post ) {
+			add_action( 'add_meta_boxes_post', function ( $post ) {
+				// Only for this post, because other tests run with this plugin.
+				if ( ${ id } === $post->ID ) add_meta_box( 'source', 'Source', function ( $post ) {
 					echo '<input name="source" aria-label="Source" value="' . esc_attr( $post->source ) . '">';
 				}, 'post', 'side' );
 			} );
@@ -141,11 +147,6 @@ test.describe( 'Marks in the canvas', () => {
 				}
 			} );`
 		);
-		const { id } = await requestUtils.createPost( {
-			title: 'Harbour',
-			status: 'draft',
-			content: paragraph( 'First.' ),
-		} );
 		await admin.editPost( id );
 		await editor.openDocumentSettingsSidebar();
 		const topBar = page.getByRole( 'region', { name: 'Editor top bar' } );
