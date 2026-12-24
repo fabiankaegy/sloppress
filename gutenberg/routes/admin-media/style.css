@@ -78,8 +78,13 @@
 }
 
 /* The tiles are the content, and the space between them is not. */
-.admin-app__page:has(.admin-app__panel-side) :is(.dataviews-view-grid, .dataviews-view-grid__row) {
+.admin-app__list .dataviews-view-grid.has-compact-density:has(.admin-app__library-image) {
 	gap: var(--wpds-dimension-gap-sm);
+}
+
+/* DataViews turns this one off when a filter is always there, and has a button next to it. */
+.admin-app__list:has(.admin-app__library-image) .dataviews-filters__container-visibility-toggle:has([aria-disabled="true"]) {
+	display: none;
 }
 
 /* The file whose details show. */
@@ -98,52 +103,71 @@
 	background-color: var(--dataviews-view-table-row-background);
 }
 
-/* The number of files is next to the title. */
-.admin-app__page:has(.admin-app__panel-side) > :first-child {
-	display: grid;
-	grid-template-columns: auto minmax(0, 1fr) auto;
-	column-gap: var(--wpds-dimension-gap-lg);
-	align-items: center;
-
-	> :first-child,
-	> :first-child > :first-child {
-		display: contents;
-	}
-
-	h1 {
-		grid-area: 1 / 1;
-	}
-
-	p {
-		grid-area: 1 / 2;
-		padding: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	> :first-child > :nth-child(2) {
-		grid-area: 1 / 3;
-	}
-
-	nav {
-		grid-column: 1 / -1;
-	}
-}
-
-@container admin-app-panels (width <= 480px) {
-	.admin-app__page:has(.admin-app__panel-side) > :first-child p {
-		grid-area: 2 / 1 / 3 / -1;
+/* Here, the details only show when a file is open. */
+@container admin-app-surface (width < 820px) {
+	.admin-app__panel:has(~ .admin-app__panel [data-details]) > :first-child [aria-pressed] {
+		display: none;
 	}
 }
 
 /* The details of a file. */
 
+/* A panel that is open from the start does not move. */
+.admin-app__panel:has([data-details="ready"]) {
+	transition:
+		opacity 200ms ease-out,
+		transform 220ms cubic-bezier(0.32, 0.72, 0, 1);
+
+	@starting-style {
+		opacity: 0;
+		transform: translateX(24px);
+	}
+
+	&:dir(rtl) {
+		@starting-style {
+			transform: translateX(-24px);
+		}
+	}
+
+	/* Over the library, which has the whole width at once. */
+	&.can-close:not(.is-open) {
+		position: absolute;
+		inset-block: 0;
+		inset-inline-end: 0;
+		width: min(100%, 356px);
+		opacity: 0;
+		pointer-events: none;
+		transform: translateX(12px);
+		transition:
+			opacity 150ms ease-out,
+			transform 150ms ease-out,
+			display 150ms allow-discrete;
+	}
+
+	&.can-close:not(.is-open):dir(rtl) {
+		transform: translateX(-12px);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+
+		&,
+		&:dir(rtl),
+		&.can-close:not(.is-open),
+		&.can-close:not(.is-open):dir(rtl) {
+			transform: none;
+
+			@starting-style {
+				transform: none;
+			}
+		}
+	}
+}
+
 .admin-app__details {
 	display: flex;
 	flex-direction: column;
 	gap: var(--wpds-dimension-gap-xl);
-	padding: var(--wpds-dimension-padding-xl);
+	padding: var(--wpds-dimension-padding-xl) var(--wpds-dimension-padding-2xl);
 }
 
 .admin-app__details-empty {
@@ -187,7 +211,7 @@
 	}
 }
 
-.admin-app__panel-content > .admin-app__preview {
+[data-details] > .admin-app__preview {
 	border-block-end: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
 }
 
@@ -332,6 +356,8 @@
 
 /* A little darker than the panel, so that a white image has an edge too. */
 .admin-app__stage {
+	flex: 1;
+	min-height: 0;
 	background: color-mix(in srgb, var(--wpds-color-foreground-content-neutral) 6%, var(--wpds-color-background-surface-neutral));
 
 	> .admin-app__preview {
@@ -349,12 +375,6 @@
 			background: none;
 		}
 	}
-}
-
-.admin-app__panel-save.admin-app__panel-save {
-	justify-content: center;
-	min-width: 100px;
-	margin-inline-start: auto;
 }
 
 /* The table with the fields of plugins, in one column. */
@@ -484,6 +504,11 @@
 
 /* The image editor. */
 
+/* Not on top of the tools. */
+.admin-app__page:has(.admin-app__image-tools) ~ .admin-app__snackbars {
+	bottom: 72px;
+}
+
 .admin-app__image-editor {
 	display: flex;
 	flex-direction: column;
@@ -526,7 +551,7 @@
 	}
 }
 
-@container admin-app-panels (width <= 1200px) {
+@container admin-app-surface (width < 1200px) {
 	.admin-app__image-tools {
 		grid-template-columns: auto 1fr;
 

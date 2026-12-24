@@ -20,7 +20,9 @@ import {
 import { __, sprintf } from '@wordpress/i18n';
 import { brush, plugins as pluginIcon } from '@wordpress/icons';
 import {
+	AdminPanel,
 	AdminScreen,
+	getItemCount,
 	useAdminScreen,
 	type AdminScreenState,
 	type HeaderAction,
@@ -240,7 +242,8 @@ const DEFAULT_LAYOUTS: SupportedLayouts = { table: {} };
  * @param props.headerActions More actions for the header.
  * @param props.onOpen        Opens a row right here, instead of its screen.
  * @param props.before        What is above the list.
- * @param props.children      What is next to the list.
+ * @param props.panels        The panels next to the list.
+ * @param props.children      What belongs to the list, such as a dialog.
  */
 export function ListContent( {
 	admin,
@@ -250,9 +253,10 @@ export function ListContent( {
 	fields,
 	layouts = DEFAULT_LAYOUTS,
 	prepareView = ( view ) => view,
-	headerActions,
+	headerActions = [],
 	onOpen,
 	before,
+	panels,
 	children,
 }: {
 	admin: AdminScreenState;
@@ -265,12 +269,14 @@ export function ListContent( {
 	headerActions?: HeaderAction[];
 	onOpen?: ( item: Row ) => void;
 	before?: ReactNode;
+	panels?: ReactNode;
 	children?: ReactNode;
 } ) {
 	const { navigate, submit, isNavigating } = admin;
 	const [ selection, setSelection ] = useState< string[] >( [] );
 	const side = useRef< HTMLDivElement >( null );
 	useForms( side, screen, admin );
+	const [ isFormOpen, setIsFormOpen ] = useState( false );
 
 	// The controls show a change at once, and the rows follow.
 	const [ view, setView ] = useState( () => prepareView( getView( list ) ) );
@@ -279,6 +285,8 @@ export function ListContent( {
 		setLastScreen( screen );
 		setView( prepareView( getView( list ) ) );
 		setSelection( [] );
+		// It has added something.
+		setIsFormOpen( false );
 	}
 
 	const onChangeView = ( changed: View ) => {
@@ -286,6 +294,13 @@ export function ListContent( {
 			...changed,
 			sort: changed.sort ?? view.sort,
 		} as ViewTable | ViewGrid;
+		if (
+			newView.filters?.length !== view.filters?.length &&
+			newView.filters?.some( ( { value } ) => ! value )
+		) {
+			// A new filter has no value yet, so the list is still the same.
+			newView.page = view.page;
+		}
 		setView( newView );
 		if (
 			newView.type === 'table' &&
@@ -346,81 +361,109 @@ export function ListContent( {
 		<AdminScreen
 			admin={ admin }
 			navigation={ getNavigation( screen ) }
-			actions={ headerActions }
+			count={
+				list.totalItems
+					? ( list.countLabel ??
+						getItemCount( list.rows.length, list.totalItems ) )
+					: undefined
+			}
+			actions={
+				screen.htmlTitle
+					? [
+							...headerActions,
+							{
+								id: 'open-form',
+								label: screen.htmlTitle,
+								opensPanel: true,
+								onClick: () => setIsFormOpen( true ),
+							},
+						]
+					: headerActions
+			}
+			panels={
+				list.isKept || ! screen.html ? (
+					panels
+				) : (
+					<AdminPanel
+						title={ screen.htmlTitle || screen.title }
+						hasHeader={ !! screen.htmlTitle }
+						width="details"
+						hasPadding
+						isOpen={ isFormOpen }
+						onClose={ () => setIsFormOpen( false ) }
+					>
+						<div ref={ side } className="admin-app__side">
+							<ServerHtml html={ screen.html } />
+						</div>
+					</AdminPanel>
+				)
+			}
 		>
 			{ before }
-			<div className="admin-app__columns">
-				<div className="admin-app__list">
-					<Context.Provider value={ context }>
-						<DataViews
-							data={ list.rows }
-							fields={ fields }
-							view={ view }
-							onChangeView={ onChangeView }
-							actions={ actions }
-							isLoading={ isNavigating }
-							paginationInfo={ list }
-							defaultLayouts={ layouts }
-							getItemId={ getItemId }
-							getItemLevel={ getItemLevel }
-							search={ list.hasSearch }
-							selection={ selection }
-							onChangeSelection={ setSelection }
-							isItemClickable={ ( { href, isLinked } ) =>
-								!! href && isLinked !== false
-							}
-							renderItemLink={ ( { item, ...props } ) => (
-								<a
-									{ ...props }
-									// Otherwise, only the title has a name.
-									aria-label={
-										view.type === 'grid' &&
-										view.showTitle === false
-											? item.title
-											: undefined
-									}
-									href={ item.href ?? undefined }
-									onClick={ ( event ) => {
-										props.onClick?.( event );
-										if (
-											onOpen &&
-											! (
-												event.metaKey ||
-												event.ctrlKey ||
-												event.shiftKey
-											)
-										) {
-											event.preventDefault();
-											onOpen( item );
-										}
-									} }
-								>
-									{ props.children }
-								</a>
-							) }
-							empty={ list.empty }
-							config={ {
-								perPageSizes: list.perPage
-									? Array.from(
-											new Set( [
-												...PAGE_SIZES,
-												list.perPage,
-											] )
-										).sort( ( a, b ) => a - b )
-									: [ Math.max( list.rows.length, 1 ) ],
-							} }
-						/>
-					</Context.Provider>
-				</div>
-				{ screen.html && (
-					<div
-						ref={ side }
-						className={
-							list.isKept ? undefined : 'admin-app__side'
+			<div className="admin-app__list">
+				<Context.Provider value={ context }>
+					<DataViews
+						data={ list.rows }
+						fields={ fields }
+						view={ view }
+						onChangeView={ onChangeView }
+						actions={ actions }
+						isLoading={ isNavigating }
+						paginationInfo={ list }
+						defaultLayouts={ layouts }
+						getItemId={ getItemId }
+						getItemLevel={ getItemLevel }
+						search={ list.hasSearch }
+						searchLabel={ list.searchLabel ?? undefined }
+						selection={ selection }
+						onChangeSelection={ setSelection }
+						isItemClickable={ ( { href, isLinked } ) =>
+							!! href && isLinked !== false
 						}
-						hidden={ list.isKept }
-					>
-						{ screen.htmlTitle && <h2>{ screen.htmlTitle }</h2> }
+						renderItemLink={ ( { item, ...props } ) => (
+							<a
+								{ ...props }
+								// Otherwise, only the title has a name.
+								aria-label={
+									view.type === 'grid' &&
+									view.showTitle === false
+										? item.title
+										: undefined
+								}
+								href={ item.href ?? undefined }
+								onClick={ ( event ) => {
+									props.onClick?.( event );
+									if (
+										onOpen &&
+										! (
+											event.metaKey ||
+											event.ctrlKey ||
+											event.shiftKey
+										)
+									) {
+										event.preventDefault();
+										onOpen( item );
+									}
+								} }
+							>
+								{ props.children }
+							</a>
+						) }
+						empty={ list.empty }
+						config={ {
+							perPageSizes: list.perPage
+								? Array.from(
+										new Set( [
+											...PAGE_SIZES,
+											list.perPage,
+										] )
+									).sort( ( a, b ) => a - b )
+								: [ Math.max( list.rows.length, 1 ) ],
+						} }
+					/>
+				</Context.Provider>
+				{ list.isKept && screen.html && (
+					<div ref={ side } hidden>
 						<ServerHtml html={ screen.html } />
 					</div>
 				) }

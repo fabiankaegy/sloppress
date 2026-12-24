@@ -5,20 +5,20 @@ import {
 	type Field,
 	type Form,
 } from '@wordpress/dataviews';
-import { useEffect, useMemo, useRef, useState } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
 import {
-	chevronLeft,
-	closeSmall,
-	download,
-	external,
-	pencil,
-} from '@wordpress/icons';
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from '@wordpress/element';
+import { __ } from '@wordpress/i18n';
+import { closeSmall, external } from '@wordpress/icons';
+import { AdminPanel, type AdminScreenState } from '@wordpress/routes-admin-app';
 import { Text } from '@wordpress/ui';
 import type { Row } from '../admin-screen/types';
 import { Facts } from './facts';
 import { FileUrl } from './file-url';
-import { Panel } from './panel';
 import { PluginFields } from './plugin-fields';
 import { Preview } from './preview';
 import type { FileData, FileValues } from './types';
@@ -74,20 +74,13 @@ export function FileLinks( {
 	const isImage = type === 'image';
 	return (
 		<div className="admin-app__file-links">
-			<WCButton
-				variant="secondary"
-				size="compact"
-				icon={ download }
-				href={ url }
-				download
-			>
+			<WCButton variant="secondary" size="compact" href={ url } download>
 				{ __( 'Download' ) }
 			</WCButton>
 			{ isEditable && editUrl && (
 				<WCButton
 					variant="secondary"
 					size="compact"
-					icon={ pencil }
 					href={ isImage ? `${ editUrl }&image-editor` : editUrl }
 				>
 					{ isImage ? __( 'Edit image' ) : __( 'Edit' ) }
@@ -161,16 +154,15 @@ function RemoveButton( {
  * The details of a file, next to the library. Changes save by themselves.
  *
  * @param props
- * @param props.file      The file, if one is open.
- * @param props.item      The same file in the list, unless it is on another page.
- * @param props.actions   The actions of the list.
- * @param props.status    Whether the changes are saved.
- * @param props.hasFields Whether plugins can have fields for it.
- * @param props.isOpen    Whether the panel shows.
- * @param props.onChange  Gets the changes.
- * @param props.onMessage Shows a message.
- * @param props.onBack    Closes the file.
- * @param props.onClose   Closes the panel.
+ * @param props.file           The file, if one is open.
+ * @param props.item           The same file in the list, unless it is on another page.
+ * @param props.actions        The actions of the list.
+ * @param props.status         Whether the changes are saved.
+ * @param props.hasFields      Whether plugins can have fields for it.
+ * @param props.isOpen         Whether the panel shows.
+ * @param props.onChange       Gets the changes.
+ * @param props.onChangeFields Saves the fields of plugins. See `change` of `useAdminScreen()`.
+ * @param props.onClose        Closes the panel.
  */
 export function DetailsPanel( {
 	file,
@@ -180,8 +172,7 @@ export function DetailsPanel( {
 	hasFields,
 	isOpen,
 	onChange,
-	onMessage,
-	onBack,
+	onChangeFields,
 	onClose,
 }: {
 	file: FileData | null;
@@ -191,12 +182,11 @@ export function DetailsPanel( {
 	hasFields: boolean;
 	isOpen: boolean;
 	onChange: ( values: Partial< FileValues > ) => void;
-	onMessage: ( text: string ) => void;
-	onBack: () => void;
+	onChangeFields: AdminScreenState[ 'change' ];
 	onClose: () => void;
 } ) {
 	const id = file?.id;
-	const ref = useRef< HTMLElement >( null );
+	const ref = useRef< HTMLDivElement >( null );
 	const fields = useMemo(
 		() => ( file ? getFields( file ) : [] ),
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- They are the same for all values.
@@ -214,29 +204,10 @@ export function DetailsPanel( {
 		return () => window.cancelAnimationFrame( frame );
 	}, [] );
 
-	// The keyboard goes on in the panel, and back to where it was.
-	const openerRef = useRef< Element | null >( null );
-	useEffect( () => {
-		const panel = ref.current!;
-		const { activeElement, body } = panel.ownerDocument;
-		if ( id && isOpen ) {
-			// Not when the page opens with a file.
-			if ( activeElement && activeElement !== body ) {
-				openerRef.current = activeElement;
-				panel.focus( { preventScroll: true } );
-			}
-			return;
-		}
-		const opener = openerRef.current;
-		openerRef.current = null;
-		if (
-			opener instanceof HTMLElement &&
-			opener.isConnected &&
-			( activeElement === body || panel.contains( activeElement ) )
-		) {
-			opener.focus();
-		}
-	}, [ id, isOpen ] );
+	// Another file starts at the top.
+	useLayoutEffect( () => {
+		ref.current?.parentElement?.scrollTo( 0, 0 );
+	}, [ id ] );
 
 	const remove =
 		item &&
@@ -246,31 +217,22 @@ export function DetailsPanel( {
 				( action.isEligible?.( item ) ?? true )
 		);
 	return (
-		<Panel
-			panelRef={ ref }
+		<AdminPanel
 			title={ file ? file.title || file.filename : __( 'Details' ) }
-			isOpen={ isOpen }
-			isEmpty={ ! file }
-			isReady={ isReady }
-			onEscape={ onBack }
-			scrollKey={ id }
-			back={
-				<WCButton
-					className="admin-app__panel-back"
-					size="compact"
-					icon={ chevronLeft }
-					label={ __( 'Back to the library' ) }
-					onClick={ onBack }
-				/>
-			}
+			width="details"
+			// Without a file, there is only a hint, for which small windows have no room.
+			isOpen={ isOpen && !! file }
+			canClose={ ! isOpen || !! file }
+			onClose={ onClose }
 			actions={
-				<WCButton
-					className="admin-app__panel-close"
-					size="compact"
-					icon={ closeSmall }
-					label={ __( 'Close details' ) }
-					onClick={ onClose }
-				/>
+				! file && (
+					<WCButton
+						icon={ closeSmall }
+						label={ __( 'Close' ) }
+						size="compact"
+						onClick={ onClose }
+					/>
+				)
 			}
 			footer={
 				remove && (
@@ -288,56 +250,61 @@ export function DetailsPanel( {
 				)
 			}
 		>
-			{ file ? (
-				<>
-					<Preview file={ file } />
-					<div className="admin-app__details">
-						<FileUrl url={ file.url } onMessage={ onMessage } />
-						<FileLinks file={ file } isEditable />
-						<DataForm
-							data={ file }
-							fields={ fields }
-							form={ form }
-							onChange={ onChange }
-						/>
-						{ hasFields && file.nonce && (
-							<PluginFields
-								key={ id }
-								id={ file.id }
-								onError={ onMessage }
+			<div ref={ ref } data-details={ isReady ? 'ready' : '' }>
+				{ file ? (
+					<>
+						<Preview file={ file } />
+						<div className="admin-app__details">
+							<FileUrl url={ file.url } />
+							<FileLinks file={ file } isEditable />
+							<DataForm
+								data={ file }
+								fields={ fields }
+								form={ form }
+								onChange={ onChange }
 							/>
-						) }
-						<Facts
-							facts={ [
-								{
-									label: __( 'File name' ),
-									value: file.filename,
-								},
-								{ label: __( 'File size' ), value: file.size },
-								{
-									label: __( 'Dimensions' ),
-									value: file.dimensions,
-								},
-								{
-									label: __( 'Uploaded on' ),
-									value: file.date,
-								},
-								{
-									label: __( 'Uploaded by' ),
-									value: file.author,
-								},
-							] }
-						/>
-					</div>
-				</>
-			) : (
-				<Text
-					render={ <p /> }
-					className="admin-app__hint admin-app__details-empty"
-				>
-					{ __( 'Click a file to see and edit its details.' ) }
-				</Text>
-			) }
-		</Panel>
+							{ hasFields && file.nonce && (
+								<PluginFields
+									key={ id }
+									id={ file.id }
+									change={ onChangeFields }
+								/>
+							) }
+							<Facts
+								facts={ [
+									{
+										label: __( 'File name' ),
+										value: file.filename,
+									},
+									{
+										label: __( 'File size' ),
+										value: file.size,
+									},
+									{
+										label: __( 'Dimensions' ),
+										value: file.dimensions,
+									},
+									{
+										label: __( 'Uploaded on' ),
+										value: file.date,
+									},
+									{
+										label: __( 'Uploaded by' ),
+										value: file.author,
+									},
+								] }
+							/>
+						</div>
+					</>
+				) : (
+					<Text
+						render={ <p /> }
+						className="admin-app__hint admin-app__details-empty"
+					>
+						{ __( 'Click a file to see and edit its details.' ) }
+					</Text>
+				) }
+			</div>
+		</AdminPanel>
 	);
 }

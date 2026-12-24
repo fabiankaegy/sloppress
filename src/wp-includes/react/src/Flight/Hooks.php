@@ -11,6 +11,9 @@ use WordPress\React\Server\TreeContext;
 
 /** The hooks that work in server components. */
 final class Hooks extends Dispatcher {
+	/** The attributes of the block that the current component is in, for `useAttributes()`. */
+	public ?Obj $attributes = null;
+
 	private int $next_id = 1;
 
 	public function __construct( private readonly string $prefix ) {}

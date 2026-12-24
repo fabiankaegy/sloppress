@@ -20,6 +20,8 @@ Specifically for `Query Loop` block, besides the available filters, there are mo
 
 Extending the editor UI can be accomplished with the `registerPlugin` API, allowing you to define all your plugin's UI elements in one place.
 
+The [Extending the editor](/docs/how-to-guides/extending-the-editor.md) guide has a small example for each place that takes something from a plugin.
+
 Refer to the [Plugins](/packages/plugins/README.md) and [Edit Post](/packages/edit-post/README.md) section for more information.
 
 You can also filter certain aspects of the editor; this is documented on the [Editor Filters](/docs/reference-guides/filters/editor-filters.md) page.

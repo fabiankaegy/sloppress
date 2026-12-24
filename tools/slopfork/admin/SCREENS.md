@@ -5,7 +5,7 @@ The goal is that React on the server shows every screen of the admin. This table
 | State | What it means |
 | --- | --- |
 | done | The server renders the screen with React, with the lists and forms of the app. It opens from the menu, and works, without a page load. The classic screen is there when something fails |
-| markup | The same, but inside the frame and the header, the content is still the markup of WordPress, with the design of the app |
+| markup | The same, but inside the frame and the header, the content is still the markup of WordPress, with the design of the app. This is on the way to `done`, and does not count as finished |
 | open | The classic screen |
 | own app | Already an app in JavaScript, such as the block editor. It only needs the way in and out |
 | no screen | Nobody sees it |
@@ -45,7 +45,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `font-library.php` | own app |  |
 | `freedoms.php` | open |  |
 | `import.php` | open |  |
-| `index.php` | markup | The dashboard |
+| `index.php` | done | The dashboard. Widgets of plugins keep their markup |
 | `install-helper.php` | setup |  |
 | `install.php` | setup |  |
 | `link-add.php` | open |  |
@@ -117,7 +117,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `network/credits.php` | open |  |
 | `network/edit.php` | no screen | Answers requests |
 | `network/freedoms.php` | open |  |
-| `network/index.php` | open |  |
+| `network/index.php` | done |  |
 | `network/menu.php` | no screen | Part of the screens |
 | `network/plugin-editor.php` | open |  |
 | `network/plugin-install.php` | open |  |
@@ -146,7 +146,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `user/contribute.php` | open |  |
 | `user/credits.php` | open |  |
 | `user/freedoms.php` | open |  |
-| `user/index.php` | open |  |
+| `user/index.php` | done |  |
 | `user/menu.php` | no screen | Part of the screens |
 | `user/privacy.php` | open |  |
 | `user/profile.php` | open |  |

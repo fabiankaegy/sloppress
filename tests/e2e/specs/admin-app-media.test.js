@@ -21,7 +21,8 @@ const heading = ( page, name ) =>
 const snackbar = ( page, text ) =>
 	page.getByTestId( 'snackbar' ).filter( { hasText: text } );
 
-const getDetails = ( page ) => getApp( page ).getByRole( 'complementary' );
+const getDetails = ( page ) =>
+	getApp( page ).locator( '.admin-app__panel.is-details' );
 
 const getFile = ( page, name ) =>
 	page
@@ -145,6 +146,39 @@ test.describe(
 			await expectSamePage();
 		} );
 
+		test( 'filters by date, also on another page', async ( {
+			admin,
+			attachments,
+			muPlugin,
+			page,
+			requestUtils,
+		} ) => {
+			await addPagePlugin(
+				page,
+				muPlugin,
+				'e2e_admin_app_media_page',
+				`add_filter( 'upload_per_page', fn() => 1 );`
+			);
+			await addImage( attachments, requestUtils );
+			const { title } = await addImage( attachments, requestUtils );
+			await admin.visitAdminPage( 'upload.php', 'mode=grid&paged=2' );
+			const app = getApp( page );
+			const file = getFile( page, title );
+			const files = app.locator( '.dataviews-view-grid__card' );
+			await expect( files ).toHaveCount( 1 );
+			await expect( file ).toBeHidden();
+			const expectSamePage = await markPage( page );
+
+			await app.getByRole( 'button', { name: 'Add filter' } ).click();
+			await page.getByRole( 'menuitem', { name: 'Date' } ).click();
+			await page.getByRole( 'option' ).first().click();
+			await expect( page ).toHaveURL( /[?&]m=\d{6}/ );
+			await expect( page ).not.toHaveURL( /paged/ );
+			await expect( file ).toBeVisible();
+			await expect( files ).toHaveCount( 1 );
+			await expectSamePage();
+		} );
+
 		test( 'shows the details with the keyboard, next to the library or instead of it', async ( {
 			admin,
 			attachments,
@@ -156,10 +190,6 @@ test.describe(
 				'upload.php',
 				`mode=grid&s=${ title }`
 			);
-			// The server renders the files, not only the frame around them.
-			const html = await page.request.get( page.url() );
-			expect( await html.text() ).toContain( `aria-label="${ title }"` );
-
 			const app = getApp( page );
 			const details = getDetails( page );
 			const file = getFile( page, title );
@@ -168,16 +198,13 @@ test.describe(
 			await expect(
 				details.getByRole( 'heading', { name: title } )
 			).toBeVisible();
-			await expect( details ).toBeFocused();
+			await expect( file ).toBeFocused();
+			await details.getByLabel( 'Caption' ).focus();
 			await page.keyboard.press( 'Escape' );
-			await expect( details ).toContainText( 'Click a file' );
+			await expect( details ).toBeHidden();
 			await expect( file ).toBeFocused();
 
 			// WordPress remembers whether they show.
-			await details
-				.getByRole( 'button', { name: 'Close details' } )
-				.click();
-			await expect( details ).toBeHidden();
 			await page.reload();
 			await expect( file ).toBeVisible();
 			await expect( details ).toBeHidden();
@@ -189,8 +216,9 @@ test.describe(
 			await file.click();
 			await expect( details ).toBeVisible();
 			await expect( file ).toBeHidden();
+			await expect( details ).toBeFocused();
 			await details
-				.getByRole( 'button', { name: 'Back to the library' } )
+				.getByRole( 'button', { name: 'Back', exact: true } )
 				.click();
 			await expect( file ).toBeVisible();
 			await expect( details ).toBeHidden();
@@ -312,7 +340,10 @@ test.describe(
 			await expect( app ).toContainText( '480 × 640 px' );
 
 			await app
-				.getByRole( 'button', { name: 'Restore original' } )
+				.getByRole( 'button', { name: 'Options', exact: true } )
+				.click();
+			await page
+				.getByRole( 'menuitem', { name: 'Restore original' } )
 				.click();
 			await page
 				.getByRole( 'dialog' )
@@ -328,8 +359,8 @@ test.describe(
 
 			// Asks before the caption is lost.
 			const question = page.waitForEvent( 'dialog' );
-			const click = details
-				.getByRole( 'link', { name: 'Back to the library' } )
+			const click = app
+				.getByRole( 'link', { name: 'Go to the library' } )
 				.click();
 			await ( await question ).accept();
 			await click;

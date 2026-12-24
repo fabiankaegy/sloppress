@@ -1,6 +1,7 @@
 import { Button as WCButton } from '@wordpress/components';
 import { __, sprintf } from '@wordpress/i18n';
 import { closeSmall, copy, pencil, rotateRight } from '@wordpress/icons';
+import { showMessage } from '@wordpress/routes-admin-app';
 import { Progress, Text } from '@wordpress/ui';
 import { copyText } from './copy-text';
 import { Thumbnail } from './thumbnail';
@@ -11,15 +12,12 @@ interface Props {
 	onRetry: ( upload: Upload ) => void;
 	/** Cancels an upload, or hides it. */
 	onDismiss: ( upload: Upload ) => void;
-	/** Shows a message. */
-	onMessage: ( text: string ) => void;
 }
 
 function UploadItem( {
 	upload,
 	onRetry,
 	onDismiss,
-	onMessage,
 }: Props & { upload: Upload } ) {
 	const { file, progress, problem, canRetry, attachment } = upload;
 	const { type, sizes, url, title, filename, editLink } = attachment ?? {};
@@ -74,7 +72,7 @@ function UploadItem( {
 					label={ __( 'Copy URL' ) }
 					onClick={ async () => {
 						await copyText( url );
-						onMessage( __( 'File URL copied.' ) );
+						showMessage( __( 'File URL copied.' ) );
 					} }
 				/>
 			) }
@@ -137,7 +135,6 @@ function getSummary( uploads: Upload[] ): string {
  * @param props.hasTitle  Whether to show a title and a summary.
  * @param props.onRetry   Sends a file again.
  * @param props.onDismiss Cancels an upload, or hides it.
- * @param props.onMessage Shows a message.
  */
 export function UploadList( {
 	uploads,

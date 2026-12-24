@@ -17,8 +17,9 @@ import {
 	useState,
 } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import { pencil } from '@wordpress/icons';
+import { drawerRight, pencil } from '@wordpress/icons';
 import {
+	AdminPanel,
 	AdminScreen,
 	replaceAddress,
 	useAdminScreen,
@@ -33,7 +34,6 @@ import { FileLinks } from './details-panel';
 import { Facts } from './facts';
 import { FileUrl } from './file-url';
 import { getDeleteText } from './media-actions';
-import { Panel } from './panel';
 import { Preview } from './preview';
 import type { FileForm, FormField } from './types';
 /* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
@@ -88,23 +88,19 @@ export function FileScreen( {
 } ) {
 	const { file, delete: remove, imageEditor } = media;
 	const [ isEditing, setIsEditing ] = useState( false );
+	const [ hasDetails, setHasDetails ] = useState( false );
 	const admin = useAdminScreen(
-		useMemo( () => {
-			const text = [ file.format.toUpperCase(), file.dimensions ]
-				.filter( Boolean )
-				.join( ' · ' );
-			return {
+		useMemo(
+			() => ( {
 				...screen,
 				title: isEditing
 					? __( 'Edit image' )
 					: file.title || __( '(no title)' ),
-				description: text ? { text, link: null } : null,
 				// The menu has the link to the screen for uploads.
-				links: screen.links?.filter(
-					( { url } ) => ! url?.includes( 'media-new.php' )
-				),
-			};
-		}, [ screen, file, isEditing ] )
+				links: [],
+			} ),
+			[ screen, file, isEditing ]
+		)
 	);
 	const { submit, showMessage } = admin;
 	// The classic form. It is not around ours, because `useForms()` resets it.
@@ -145,6 +141,8 @@ export function FileScreen( {
 			isChangedRef.current = false;
 			setIsChanged( false );
 			setEdits( {} );
+			// The message is next to the file.
+			setHasDetails( false );
 		}
 	}, [ screen ] );
 	useForms( ref, screen, admin );
@@ -218,13 +216,20 @@ export function FileScreen( {
 		setIsEditing( false );
 	};
 
-	const actions: HeaderAction[] = [];
+	const actions: HeaderAction[] = [
+		{
+			id: 'details',
+			label: __( 'Details' ),
+			icon: drawerRight,
+			opensPanel: true,
+			onClick: () => setHasDetails( true ),
+		},
+	];
 	if ( imageEditor && ! isEditing ) {
 		if ( imageEditor.canRestore ) {
 			actions.push( {
 				id: 'restore',
 				label: __( 'Restore original' ),
-				isPrimary: true,
 				onClick: () => setDialog( 'restore' ),
 			} );
 		}
@@ -242,7 +247,76 @@ export function FileScreen( {
 		);
 
 	return (
-		<AdminScreen admin={ admin } actions={ actions }>
+		<AdminScreen
+			admin={ admin }
+			actions={ actions }
+			count={ [ file.format.toUpperCase(), file.dimensions ]
+				.filter( Boolean )
+				.join( ' · ' ) }
+			panels={
+				<AdminPanel
+					title={ __( 'Details' ) }
+					width="details"
+					isOpen={ hasDetails }
+					onClose={ () => setHasDetails( false ) }
+					actions={
+						<WCButton
+							variant="tertiary"
+							size="compact"
+							href="upload.php"
+						>
+							{ __( 'Go to the library' ) }
+						</WCButton>
+					}
+					footer={
+						<>
+							{ remove && (
+								<WCButton
+									variant="tertiary"
+									size="compact"
+									isDestructive
+									onClick={ () =>
+										remove.url.includes( 'action=delete' )
+											? setDialog( 'delete' )
+											: runDelete()
+									}
+								>
+									{ remove.label }
+								</WCButton>
+							) }
+							<WCButton
+								variant="primary"
+								size="compact"
+								// Scripts of plugins can change their fields without an event.
+								disabled={ ! isChanged && ! media.hasMore }
+								accessibleWhenDisabled
+								onClick={ save }
+							>
+								{ __( 'Update' ) }
+							</WCButton>
+						</>
+					}
+				>
+					<div className="admin-app__details">
+						<FileUrl url={ file.url } />
+						<FileLinks file={ file } />
+						<RecordForm
+							{ ...formProps }
+							label={ __( 'Details' ) }
+							onSubmit={ save }
+						/>
+						<div
+							ref={ ref }
+							className="admin-app__file-more"
+							hidden={ ! media.hasMore }
+						>
+							<ServerHtml html={ screen.html } />
+						</div>
+						<Facts facts={ media.facts } />
+					</div>
+				</AdminPanel>
+			}
+		>
 			{ isEditing && imageEditor ? (
 				<Suspense fallback={ <div className="admin-app__stage" /> }>
 					<ImageEditor
@@ -259,66 +333,6 @@ export function FileScreen( {
 					<Preview file={ file } />
 				</div>
 			) }
-			<Panel
-				title={ __( 'Details' ) }
-				isFile
-				actions={
-					<WCButton
-						variant="tertiary"
-						size="compact"
-						href="upload.php"
-					>
-						{ __( 'Back to the library' ) }
-					</WCButton>
-				}
-				footer={
-					<>
-						{ remove && (
-							<WCButton
-								variant="tertiary"
-								size="compact"
-								isDestructive
-								onClick={ () =>
-									remove.url.includes( 'action=delete' )
-										? setDialog( 'delete' )
-										: runDelete()
-								}
-							>
-								{ remove.label }
-							</WCButton>
-						) }
-						<WCButton
-							className="admin-app__panel-save"
-							variant="primary"
-							size="compact"
-							// Scripts of plugins can change their fields without an event.
-							disabled={ ! isChanged && ! media.hasMore }
-							accessibleWhenDisabled
-							onClick={ save }
-						>
-							{ __( 'Update' ) }
-						</WCButton>
-					</>
-				}
-			>
-				<div className="admin-app__details">
-					<FileUrl url={ file.url } onMessage={ showMessage } />
-					<FileLinks file={ file } />
-					<RecordForm
-						{ ...formProps }
-						label={ __( 'Details' ) }
-						onSubmit={ save }
-					/>
-					<div
-						ref={ ref }
-						className="admin-app__file-more"
-						hidden={ ! media.hasMore }
-					>
-						<ServerHtml html={ screen.html } />
-					</div>
-					<Facts facts={ media.facts } />
-				</div>
-			</Panel>
 			{ dialog === 'delete' && remove && (
 				<ConfirmDialog
 					title={ remove.label }

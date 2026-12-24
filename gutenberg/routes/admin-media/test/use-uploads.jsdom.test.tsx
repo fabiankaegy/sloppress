@@ -4,6 +4,10 @@ import type { UploadSettings } from '../types';
 import { uploadFile, type Attachment } from '../upload-file';
 import { useUploads } from '../use-uploads';
 
+// The router comes from the server.
+vi.mock( '@wordpress/routes-admin-app', () =>
+	vi.importActual( '../../admin-app/requests' )
+);
 vi.mock( '../upload-file', async ( original ) => ( {
 	...( await original< typeof import( '../upload-file' ) >() ),
 	uploadFile: vi.fn(),

@@ -202,17 +202,7 @@
 			"count": 2
 		}
 	},
-	"packages/block-editor/src/components/inserter/block-patterns-tab/pattern-category-previews.tsx": {
-		"@wordpress/use-recommended-components": {
-			"count": 5
-		}
-	},
 	"packages/block-editor/src/components/inserter/block-patterns-tab/patterns-filter.tsx": {
-		"@wordpress/use-recommended-components": {
-			"count": 1
-		}
-	},
-	"packages/block-editor/src/components/inserter/category-tabs/index.tsx": {
 		"@wordpress/use-recommended-components": {
 			"count": 1
 		}
@@ -225,11 +215,6 @@
 	"packages/block-editor/src/components/inserter/media-tab/media-panel.tsx": {
 		"@wordpress/use-recommended-components": {
 			"count": 1
-		}
-	},
-	"packages/block-editor/src/components/inserter/mobile-tab-navigation.tsx": {
-		"@wordpress/use-recommended-components": {
-			"count": 6
 		}
 	},
 	"packages/block-editor/src/components/inspector-controls-tabs/index.tsx": {
@@ -2260,11 +2245,6 @@
 	"packages/patterns/src/components/create-template-part-modal/index.tsx": {
 		"@wordpress/use-recommended-components": {
 			"count": 4
-		}
-	},
-	"packages/patterns/src/components/pattern-overrides-controls.tsx": {
-		"@wordpress/use-recommended-components": {
-			"count": 1
 		}
 	},
 	"packages/patterns/src/components/rename-pattern-category-modal.tsx": {

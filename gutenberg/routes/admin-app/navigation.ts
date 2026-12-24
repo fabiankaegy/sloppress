@@ -16,6 +16,7 @@ import {
 import type { ScreenData } from './screen';
 import { settleServerHtml, showServerHtml } from './morph';
 import { getPageData } from './page';
+import { fetchAdmin, hasPendingChanges, waitForChanges } from './requests';
 import {
 	enableScriptStyles,
 	parseScreen,
@@ -73,6 +74,12 @@ let currentScreen: VisitedScreen | undefined;
 
 /** A newer version of the screen that the page shows, after a form was sent. */
 let update: VisitedScreen | undefined;
+
+/** The complete version of a screen that the page shows without its slow parts, or an old one. */
+let completion: VisitedScreen | undefined;
+
+/** Shows a page, from the screen that is open. */
+let showPage: Navigate | undefined;
 
 /** When something changed that screens from before may not show. */
 let changeTime = 0;
@@ -211,20 +218,26 @@ function rememberPageScreen( path: string, reason: string ) {
 /**
  * Requests the document of a screen, unless that just happened.
  *
- * @param path The path of the screen.
+ * @param path       The path of the screen.
+ * @param isComplete Whether to wait for what is slow. Otherwise the document says when something is not in it.
  * @return The document, or undefined when the server does not have it.
  */
-function request( path: string ): Promise< Version | undefined > {
+function request(
+	path: string,
+	isComplete = false
+): Promise< Version | undefined > {
 	const known = requests.get( path );
-	if ( known && Date.now() - known.time < FRESH_TIME ) {
+	if ( ! isComplete && known && Date.now() - known.time < FRESH_TIME ) {
 		return known.response;
 	}
-	const time = Date.now();
-	const response = window
-		.fetch( path, {
-			credentials: 'same-origin',
-			// The page has the components, so PHP only has to send their data.
-			headers: { 'X-WP-React-Rows': '1' },
+	let time = Date.now();
+	const response = waitForChanges()
+		.then( () => {
+			time = Math.max( Date.now(), changeTime + 1 );
+			return fetchAdmin( path, {
+				// The page has the components, so PHP only has to send their data.
+				headers: { 'X-WP-React-Rows': isComplete ? 'complete' : '1' },
+			} );
 		} )
 		.then( async ( result ) => {
 			if ( ! result.ok || result.redirected ) {
@@ -234,7 +247,9 @@ function request( path: string ): Promise< Version | undefined > {
 			return { time, html, source: parseScreen( html ) };
 		} )
 		.catch( () => undefined );
-	requests.set( path, { time, response } );
+	if ( ! isComplete ) {
+		requests.set( path, { time, response } );
+	}
 	return response;
 }
 
@@ -317,15 +332,17 @@ export function isActionLink( link: HTMLAnchorElement ): boolean {
 /**
  * Loads a screen, with the files that the page does not have yet.
  *
- * @param path     The path of the screen.
- * @param isActual Tells whether someone still waits for the screen.
+ * @param path       The path of the screen.
+ * @param isActual   Tells whether someone still waits for the screen.
+ * @param isComplete Whether to wait for its slow parts.
  * @return The HTML of the screen, or undefined when it needs a page load.
  */
 async function loadScreen(
 	path: string,
-	isActual: () => boolean
+	isActual: () => boolean,
+	isComplete?: boolean
 ): Promise< string | undefined > {
-	const version = await request( path );
+	const version = await request( path, isComplete );
 	const screen = version && readScreen( version.source );
 	if ( ! screen || ! isActual() ) {
 		return undefined;
@@ -367,6 +384,7 @@ async function open( href: string, options: object, navigate: Navigate ) {
 		known?.isDrawn &&
 		! isCurrent &&
 		known.time > changeTime &&
+		! hasPendingChanges() &&
 		! needsPageLoad( path ) &&
 		! findBlockingScript( known, currentScreen! )
 	) {
@@ -414,9 +432,8 @@ async function send(
 	onMessage?: ( message: string ) => void
 ) {
 	const navigation = ++lastNavigation;
-	const response = await window.fetch( url, {
+	const response = await fetchAdmin( url, {
 		...init,
-		credentials: 'same-origin',
 		headers: { 'X-WP-React-Rows': '1' },
 	} );
 	const html = await response.text();
@@ -515,6 +532,40 @@ async function refreshOldScreen( navigate: Navigate ) {
 	}
 }
 
+/** Shows a new version of the current screen, because something changed that can be on it. */
+export function refreshScreen() {
+	if ( currentScreen && showPage ) {
+		currentScreen.time = 0;
+		void refreshOldScreen( showPage );
+	}
+}
+
+/**
+ * Loads all parts of the current screen, and shows them. The scripts of the screen wait
+ * for that, because they can work with these parts.
+ */
+async function completeScreen() {
+	const path = currentPath;
+	const screen = currentScreen;
+	const isActual = () => currentScreen === screen && currentPath === path;
+	const html = await loadScreen( path, isActual, true );
+	if ( ! isActual() ) {
+		return;
+	}
+	if ( ! html || ! showPage ) {
+		window.location.reload();
+		return;
+	}
+	completion = visited.get( path );
+	showPage( path, {
+		html,
+		force: true,
+		replace: true,
+		loadingAnimation: false,
+		screenReaderAnnouncement: false,
+	} );
+}
+
 /**
  * Listens to links that lead to the app, such as those in the admin menu.
  * @param openPath
@@ -594,10 +645,10 @@ function listenToLinks( openPath: ( path: string ) => void ) {
  * Makes the page around the app the one of the screen that the router shows now, and
  * starts the scripts of the screen.
  *
- * @param path The path.
- * @param html The markup of the classic screen in it.
+ * @param path  The path.
+ * @param parts The markup of the classic screen in it, by the name of the part.
  */
-function showCurrentScreen( path: string, html: string ) {
+function showCurrentScreen( path: string, parts: Record< string, string > ) {
 	const screen = visited.get( path );
 	const previous = currentScreen;
 	if ( ! screen || ! previous || screen === previous ) {
@@ -605,15 +656,18 @@ function showCurrentScreen( path: string, html: string ) {
 	}
 	const isUpdate =
 		screen === update || ( screen.kind === 'list' && isSameScreen( path ) );
+	const isCompletion = screen === completion;
 	const isNewPath = path !== currentPath;
 	currentScreen = screen;
 	currentPath = path;
-	showServerHtml( html, isUpdate );
+	showServerHtml( parts, isUpdate || isCompletion );
 	if ( isUpdate ) {
 		showScreen( screen, previous );
 		return;
 	}
-	releaseScripts( previous );
+	if ( ! previous.isPartial ) {
+		releaseScripts( previous );
+	}
 	showScreen( screen, previous );
 	if ( isNewPath ) {
 		document.querySelector( '.admin-app__page' )?.scrollTo( 0, 0 );
@@ -621,6 +675,14 @@ function showCurrentScreen( path: string, html: string ) {
 	if ( findBlockingScript( screen, previous ) ) {
 		// It was open before, and the user went back to it.
 		window.location.reload();
+		return;
+	}
+	if (
+		screen.isPartial ||
+		// The user went back to it, and something changed since then.
+		( ! screen.isDrawn && screen.time <= changeTime )
+	) {
+		void completeScreen();
 		return;
 	}
 	void runScripts( screen, () => currentScreen === screen ).then( () => {
@@ -681,8 +743,12 @@ export function useAdminNavigation(
 	useLayoutEffect( () => {
 		start();
 		enableScriptStyles();
-		showCurrentScreen( getPath( url ), data.html ?? '' );
-	}, [ url, data ] );
+		showPage = navigate;
+		showCurrentScreen( getPath( url ), {
+			'': data.html ?? '',
+			...data.parts,
+		} );
+	}, [ url, data, navigate ] );
 
 	useEffect( () => {
 		void refreshOldScreen( navigate );

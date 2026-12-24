@@ -49,6 +49,8 @@ export function useEventHandlers( {
 		hasMultiSelection,
 		__unstableIsFullySelected,
 		isSectionBlock,
+		isOpenLayoutBlock,
+		getParentSectionBlock,
 		editedContentOnlySection,
 		getBlock,
 	} = unlock( useSelect( blockEditorStore ) );
@@ -681,7 +683,12 @@ export function useEventHandlers( {
 			 * @param event Double-click event.
 			 */
 			function onDoubleClick( event: MouseEvent ) {
-				const isSection = isSectionBlock( clientId );
+				// A content area, or something else around the content, that
+				// takes the first click instead of the section.
+				const isSection =
+					isSectionBlock( clientId ) ||
+					( isOpenLayoutBlock( clientId ) &&
+						!! getParentSectionBlock( clientId ) );
 				const block = getBlock( clientId );
 				const isSyncedPattern = isReusableBlock( block );
 				const isTemplatePartBlock = isTemplatePart( block );
@@ -729,6 +736,8 @@ export function useEventHandlers( {
 			stopDragging,
 			hideInsertionPoint,
 			isSectionBlock,
+			isOpenLayoutBlock,
+			getParentSectionBlock,
 			editedContentOnlySection,
 			editContentOnlySection,
 		]

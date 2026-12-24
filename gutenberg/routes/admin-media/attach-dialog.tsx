@@ -2,9 +2,9 @@ import { SearchControl as WCSearchControl } from '@wordpress/components';
 import { useDebounce } from '@wordpress/compose';
 import { useEffect, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
+import { postAjaxJson } from '@wordpress/routes-admin-app';
 import { RadioGroupControl, Spinner, Text } from '@wordpress/ui';
 import { ActionDialog } from '../admin-screen/action-dialog';
-import { requestAjax } from './ajax';
 
 interface Option {
 	value: string;
@@ -20,7 +20,7 @@ interface Option {
  * @return The posts.
  */
 async function findPosts( search: string, nonce: string ): Promise< Option[] > {
-	const html = await requestAjax< string >( {
+	const html = await postAjaxJson< string >( {
 		action: 'find_posts',
 		ps: search,
 		_ajax_nonce: nonce,

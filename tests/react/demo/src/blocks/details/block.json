@@ -1,4 +1,6 @@
 {
 	"name": "core/details",
-	"component": "file:./view.jsx"
+	"component": "file:./view.jsx",
+	"replaceEdit": true,
+	"editorControls": "file:./controls.jsx"
 }

@@ -47,7 +47,7 @@ export default function OverlayPanel( {
 	const [ isCreatingOverlay, setIsCreatingOverlay ] = useState( false );
 
 	return (
-		<PanelBody title={ __( 'Overlay' ) } initialOpen>
+		<PanelBody name="overlay" title={ __( 'Overlay' ) } initialOpen>
 			<VStack spacing={ 4 }>
 				<OverlayVisibilityControl
 					overlayMenu={ overlayMenu }

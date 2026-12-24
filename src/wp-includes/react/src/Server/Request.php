@@ -110,6 +110,9 @@ final class Request {
 	private ?\Closure $write        = null;
 	private readonly ?\Closure $on_error;
 
+	/** Whether images on the page load early. WordPress decides that itself for its content. */
+	public readonly bool $preload_images;
+
 	/**
 	 * @param array{
 	 *     identifierPrefix?: string,
@@ -121,6 +124,7 @@ final class Request {
 	 *     progressiveChunkSize?: int|float,
 	 *     formState?: array,
 	 *     separateHead?: bool,
+	 *     preloadImages?: bool,
 	 *     string?: 'hydratable'|'static',
 	 *     onError?: \Closure(\Throwable, string): (?string),
 	 * } $options The options of `renderToPipeableStream()`. `onError` gets the exception and where
@@ -132,6 +136,7 @@ final class Request {
 		$this->chunk_size = (float) ( $options['progressiveChunkSize'] ?? 12800 );
 		$this->form_state = $options['formState'] ?? null;
 		$this->on_error   = $options['onError'] ?? null;
+		$this->preload_images = $options['preloadImages'] ?? true;
 		$this->is_string  = isset( $options['string'] );
 		$this->is_static  = 'static' === ( $options['string'] ?? null );
 		if ( $options['separateHead'] ?? false ) {

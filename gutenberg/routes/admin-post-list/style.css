@@ -68,3 +68,14 @@
 	height: 100%;
 	object-fit: cover;
 }
+
+/* The preview is a page of the site, which has its own background and scrolls. */
+.admin-post-list__preview {
+	flex: 1;
+	min-height: 0;
+	border: 0;
+}
+
+.admin-app .dataviews-view-list__media-wrapper:empty {
+	background: var(--wpds-color-background-surface-neutral-weak);
+}

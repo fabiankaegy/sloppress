@@ -1,3 +1,4 @@
+import { getActiveObject } from '../../get-active-object';
 import type { RichTextField } from '../types';
 
 export function onClick( field: RichTextField, event: Event ) {
@@ -33,6 +34,28 @@ export function onClick( field: RichTextField, event: Event ) {
 	selection.addRange( range );
 
 	event.preventDefault();
+}
+
+/**
+ * Keeps an object that is not editable selected when it is pressed again.
+ * Chromium and Safari would clear the selection, and the focus may be in a
+ * popover of the object.
+ *
+ * @param field The field.
+ * @param event The mouse event.
+ */
+export function onMouseDown( field: RichTextField, event: Event ) {
+	const target = event.target as HTMLElement;
+	const selection = target.ownerDocument.defaultView!.getSelection()!;
+	if (
+		! target.isContentEditable &&
+		field.element.isContentEditable &&
+		selection.containsNode( target ) &&
+		getActiveObject( field.props.current.createRecord() )
+	) {
+		event.preventDefault();
+		field.element.focus();
+	}
 }
 
 export function onFocusIn( field: RichTextField, event: FocusEvent ) {

@@ -20,9 +20,9 @@ import { DetailsPanel } from './details-panel';
 import { useFileInput } from './file-input';
 import { useMediaActions } from './media-actions';
 import { LibraryThumbnail, OpenFile } from './thumbnail';
-import type { FileData, Library } from './types';
+import type { Library } from './types';
 import { UploadList } from './upload-list';
-import { useFileChanges } from './use-file-changes';
+import { useFileChanges, type FileChange } from './use-file-changes';
 import { useUploads } from './use-uploads';
 /* eslint-disable-next-line @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
 import './style.css';
@@ -51,48 +51,65 @@ function setItem( id?: string ) {
 }
 
 /**
+ * Changes a file wherever the screen has it.
+ *
+ * @param screen        The data of the screen.
+ * @param change        The change.
+ * @param change.file
+ * @param change.values
+ */
+function reduceFile( screen: Screen, { file, values }: FileChange ): Screen {
+	const list = screen.list!;
+	const media = screen.media as Library;
+	return {
+		...screen,
+		list: {
+			...list,
+			rows: list.rows.map( ( row ) =>
+				row.id === file.id
+					? {
+							...row,
+							file: { ...row.file!, ...values },
+							title:
+								( values.title ?? row.file!.title ) ||
+								__( '(no title)' ),
+						}
+					: row
+			),
+		},
+		media: {
+			...media,
+			item:
+				media.item?.id === file.id
+					? { ...media.item, ...values }
+					: media.item,
+		},
+	};
+}
+
+/**
  * The media library, as a grid or as a table. The server renders both of them from the
  * table that the classic file prints.
  *
  * @param props
  * @param props.screen The data of the screen.
  * @param props.media  What only the library has.
- * @param props.list   The list.
  */
 export function MediaLibrary( {
 	screen,
 	media,
-	list: serverList,
 }: {
 	screen: Screen;
 	media: Library;
-	list: List;
 } ) {
-	const admin = useAdminScreen(
-		useMemo( () => {
-			const count = serverList.rows.length;
-			return {
-				...screen,
-				description: count
-					? {
-							text: sprintf(
-								/* translators: 1: Number of files on the page, 2: Number of all files. */
-								_n(
-									'Showing %1$d of %2$d file',
-									'Showing %1$d of %2$d files',
-									serverList.totalItems
-								),
-								count,
-								serverList.totalItems
-							),
-							link: null,
-						}
-					: null,
-			};
-		}, [ screen, serverList ] )
-	);
+	const admin = useAdminScreen( screen );
 	const { submit, showMessage } = admin;
-	const { change, saveNow, status, getFile } = useFileChanges( showMessage );
+	const { state, change, saveNow, status } = useFileChanges(
+		admin,
+		screen,
+		reduceFile
+	);
+	const changedList = state.list!;
 
 	// The files that the server is still removing, until it answers with another list.
 	const [ hidden, setHidden ] = useState< {
@@ -114,25 +131,16 @@ export function MediaLibrary( {
 	);
 
 	const list = useMemo( (): List => {
-		const { item: _item, ...args } = serverList.args;
+		const { item: _item, ...args } = changedList.args;
 		return {
-			...serverList,
+			...changedList,
 			// Another page or view does not have the open file.
 			args,
-			rows: serverList.rows
-				.filter( ( { id } ) => ! hiddenIds.includes( id ) )
-				.map( ( row ) => {
-					const file = getFile( row.file! );
-					return file === row.file
-						? row
-						: {
-								...row,
-								file,
-								title: file.title || __( '(no title)' ),
-							};
-				} ),
+			rows: changedList.rows.filter(
+				( { id } ) => ! hiddenIds.includes( id )
+			),
 		};
-	}, [ serverList, hiddenIds, getFile ] );
+	}, [ changedList, hiddenIds ] );
 
 	const actions = useMediaActions( list, admin, media.findNonce, hide );
 	const fields = useMemo(
@@ -157,32 +165,39 @@ export function MediaLibrary( {
 		[ list ]
 	);
 	const layouts = useMemo( (): SupportedLayouts => {
-		const { fields: columns, layout } = getView( serverList );
+		const { fields: columns, layout } = getView( screen.list! );
 		return {
 			grid: GRID,
 			table: { mediaField: 'image', fields: columns, layout },
 		};
-	}, [ serverList ] );
+	}, [ screen ] );
 	const prepareView = ( view: ViewTable ) =>
 		media.mode === 'grid'
 			? { ...view, ...GRID, type: 'grid' as const }
 			: { ...view, mediaField: 'image' };
 
-	// The file can be on another page of the list.
-	const [ openFile, setOpenFile ] = useState< FileData | null >( media.item );
+	const [ openId, setOpenId ] = useState( media.item?.id );
 	const [ lastScreen, setLastScreen ] = useState( screen );
 	if ( screen !== lastScreen ) {
 		setLastScreen( screen );
-		setOpenFile( media.item );
+		setOpenId( media.item?.id );
 	}
-	const file =
-		openFile && ! hiddenIds.includes( openFile.id )
-			? getFile( openFile )
-			: null;
+	const openItem = list.rows.find( ( { id } ) => id === openId );
+	const { item } = state.media as Library;
+	let file = openItem?.file ?? null;
+	if (
+		! file &&
+		item &&
+		item.id === openId &&
+		! hiddenIds.includes( openId )
+	) {
+		// It is on another page of the list.
+		file = item;
+	}
 
 	const [ hasDetails, setHasDetails ] = useState( media.hasDetails );
 	const showDetails = ( isShown: boolean, id?: string ) => {
-		void saveNow();
+		saveNow();
 		setItem( isShown ? id : undefined );
 		if ( isShown !== hasDetails ) {
 			setHasDetails( isShown );
@@ -194,9 +209,9 @@ export function MediaLibrary( {
 			invalidateScreens();
 		}
 	};
-	const open = ( next: FileData ) => {
-		setOpenFile( next );
-		showDetails( true, next.id );
+	const open = ( id: string ) => {
+		setOpenId( id );
+		showDetails( true, id );
 	};
 
 	const { uploads, upload, retry, dismiss } = useUploads(
@@ -263,7 +278,7 @@ export function MediaLibrary( {
 				layouts={ layouts }
 				prepareView={ prepareView }
 				headerActions={ headerActions }
-				onOpen={ ( item ) => open( item.file! ) }
+				onOpen={ ( { id } ) => open( id ) }
 				before={
 					<>
 						{ fileInput }
@@ -274,27 +289,24 @@ export function MediaLibrary( {
 							) }
 							onRetry={ retry }
 							onDismiss={ dismiss }
-							onMessage={ showMessage }
 						/>
 					</>
 				}
+				panels={
+					<DetailsPanel
+						file={ file }
+						item={ openItem }
+						actions={ actions }
+						status={ status }
+						hasFields={ media.hasFields }
+						isOpen={ hasDetails }
+						onChange={ ( values ) => change( file!, values ) }
+						onChangeFields={ admin.change }
+						onClose={ () => showDetails( false ) }
+					/>
+				}
 			>
 				{ media.upload && <DropZone onFilesDrop={ upload } /> }
-				<DetailsPanel
-					file={ file }
-					item={ list.rows.find( ( { id } ) => id === file?.id ) }
-					actions={ actions }
-					status={ status }
-					hasFields={ media.hasFields }
-					isOpen={ hasDetails }
-					onChange={ ( values ) => change( file!, values ) }
-					onMessage={ showMessage }
-					onBack={ () => {
-						setOpenFile( null );
-						showDetails( true );
-					} }
-					onClose={ () => showDetails( false ) }
-				/>
 				{ isEmptying && (
 					<ConfirmDialog
 						title={ __( 'Empty Trash' ) }

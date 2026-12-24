@@ -13,10 +13,12 @@ import styles from './style.module.css';
 export function BaseTitleView( {
 	item,
 	className,
+	icon,
 	children,
 }: {
 	item: ItemWithTitle;
 	className?: string;
+	icon?: ReactNode;
 	children?: ReactNode;
 } ) {
 	const renderedTitle = getItemTitle( item );
@@ -28,9 +30,12 @@ export function BaseTitleView( {
 			gap="sm"
 			// Tests and styles outside the package select titles by this
 			// class name.
-			className={ clsx( 'fields-field__title', styles.title, className ) }
+			className={ clsx( 'fields-field__title', className ) }
 		>
-			<span>{ renderedTitle || __( '(no title)' ) }</span>
+			{ icon }
+			<span className={ styles.text }>
+				{ renderedTitle || __( '(no title)' ) }
+			</span>
 			{ children }
 		</Stack>
 	);

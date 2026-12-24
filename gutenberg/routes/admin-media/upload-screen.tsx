@@ -100,7 +100,6 @@ export function UploadScreen( {
 						hasTitle
 						onRetry={ retry }
 						onDismiss={ dismiss }
-						onMessage={ admin.showMessage }
 					/>
 				</div>
 				{ settings && <DropZone onFilesDrop={ upload } /> }

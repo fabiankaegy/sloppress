@@ -83,6 +83,6 @@ jobs:
           SCRIPT: ${{ matrix.script }}
       # This compares the renderer in PHP with React, so it needs both on one machine.
       - if: matrix.script == 'test:php'
-        run: npm run test:react
+        run: npm run test:react && npm run test:react-build
         env:
           PHP: docker run --rm --network host --volume ${{ github.workspace }}:${{ github.workspace }} --env TZ=UTC --entrypoint php wordpressdevelop/php:8.4-fpm

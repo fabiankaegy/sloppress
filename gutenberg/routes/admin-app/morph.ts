@@ -102,7 +102,11 @@ export function morphChildren(
 	nodes.slice( index ).forEach( ( node ) => node.remove() );
 }
 
-const getServerHtml = () => document.querySelector( '.admin-app__server-html' );
+/** The markup of the classic screen. A screen that the app draws can have several parts of it. */
+const getServerHtml = () =>
+	Array.from(
+		document.querySelectorAll< HTMLElement >( '.admin-app__server-html' )
+	);
 
 /** The elements that React has just added, with the markup in them. */
 const addedElements = new WeakSet< Element >();
@@ -130,27 +134,29 @@ export function rememberServerHtml( element: Element ) {
 }
 
 /** Lets the next version of the markup replace the one that React has added. */
-export function settleServerHtml() {
-	const element = getServerHtml();
-	return !! element && addedElements.delete( element );
-}
+export const settleServerHtml = () =>
+	getServerHtml().forEach( ( element ) => addedElements.delete( element ) );
 
 /**
  * Shows the markup of the classic screen.
  *
- * @param html     The markup.
+ * @param parts    The markup, by the name of the part.
  * @param isUpdate Whether only what is different changes. Otherwise it starts again,
  *                 without anything that the user or a script changed.
  */
-export function showServerHtml( html: string, isUpdate: boolean ) {
-	const element = getServerHtml();
-	if ( settleServerHtml() || ! element ) {
-		return;
+export function showServerHtml(
+	parts: Record< string, string >,
+	isUpdate: boolean
+) {
+	for ( const element of getServerHtml() ) {
+		if ( addedElements.delete( element ) ) {
+			continue;
+		}
+		const template = document.createElement( 'template' );
+		template.innerHTML = parts[ element.dataset.part ?? '' ] ?? '';
+		if ( ! isUpdate ) {
+			element.replaceChildren();
+		}
+		morphChildren( element, template.content, getPageData()!.elements );
 	}
-	const template = document.createElement( 'template' );
-	template.innerHTML = html;
-	if ( ! isUpdate ) {
-		element.replaceChildren();
-	}
-	morphChildren( element, template.content, getPageData()!.elements );
 }

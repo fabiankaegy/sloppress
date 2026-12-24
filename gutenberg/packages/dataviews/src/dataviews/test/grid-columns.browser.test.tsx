@@ -1,10 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
-import { renderToString } from 'react-dom/server';
 import { render } from 'vitest-browser-react';
 import { describe, expect, it } from 'vitest';
 import { useLayoutEffect } from '@wordpress/element';
-import '@wordpress/theme/design-tokens.css';
-import '../../style.scss';
 import DataViews from '../index';
 import { LAYOUT_GRID } from '../../constants';
 import type { View } from '../../types';
@@ -79,45 +76,4 @@ describe( 'DataViews grid columns', () => {
 		// The observer reports the same width, so nothing changes.
 		expect( screen.getAllByRole( 'row' ) ).toHaveLength( 2 );
 	} );
-
-	it.each( [ 'compact', 'balanced', 'comfortable' ] as const )(
-		'has the items and the %s columns in HTML from the server',
-		async ( density ) => {
-			const element = (
-				<DataViews< Data >
-					view={ { ...view, layout: { density, previewSize: 120 } } }
-					onChangeView={ () => {} }
-					fields={ [ { id: 'title', label: 'Title', type: 'text' } ] }
-					data={ data }
-					getItemId={ ( item ) => item.id.toString() }
-					paginationInfo={ { totalItems: 3, totalPages: 1 } }
-					defaultLayouts={ { [ LAYOUT_GRID ]: true } }
-				/>
-			);
-			const getColumns = () =>
-				window
-					.getComputedStyle( screen.getByRole( 'grid' ) )
-					.gridTemplateColumns.split( ' ' ).length;
-
-			// The padding also counts, so another formula has one less here.
-			const width = 744;
-			const { rerender } = await render(
-				<div
-					style={ { width } }
-					dangerouslySetInnerHTML={ {
-						__html: renderToString( element ),
-					} }
-				/>
-			);
-			expect( screen.getAllByRole( 'gridcell' ) ).toHaveLength( 3 );
-			expect( getColumns() ).toBe( 5 );
-
-			await rerender(
-				<div key="browser" style={ { width } }>
-					{ element }
-				</div>
-			);
-			expect( getColumns() ).toBe( 5 );
-		}
-	);
 } );

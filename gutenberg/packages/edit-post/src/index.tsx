@@ -21,6 +21,7 @@ import type { Post } from '@wordpress/core-data';
 import apiFetch from '@wordpress/api-fetch';
 import Layout from './components/layout';
 import { unlock } from './lock-unlock';
+import { preloadSyncedPatterns } from './utils/preload-synced-patterns';
 import type { EditPostSettings } from './components/layout/types';
 
 const { BackButton: __experimentalMainDashboardButton } =
@@ -271,6 +272,7 @@ async function preloadResolutions( postType: string, postId: number ) {
 					slug += '-' + post.slug;
 				}
 				tasks.push( core.getDefaultTemplateId( { slug } ) );
+				tasks.push( preloadSyncedPatterns( post.content?.raw ) );
 			}
 		}
 

@@ -122,3 +122,9 @@ for ( const fields of [ [ 'day' ], [ 'month', 'day' ], [ 'hour' ], [ 'year', 'ho
 	log( ...[ 3, 40, 400 ].map( ( days ) => format.formatRange( date, +date + days * day ) ) );
 }
 log( english( { dateStyle: 'medium' } ).formatRange( Date.UTC( -43, 2, 15 ), date ) );
+
+// Old names, and languages that only have data with another script or region.
+for ( const tag of [ 'iw', 'en-UK', 'sh', 'mo', 'hy-arevela', 'sr-YU', 'ru-SU', 'ja-Latn-hepburn-heploc', 'zh-TW', 'zh-MO', 'sr-ME', 'pa-PK', 'en-XY', 'de-Latn-CH', 'qaa' ] ) {
+	log( tag, Intl.getCanonicalLocales( tag ), Intl.Collator.supportedLocalesOf( tag ) );
+}
+log( [ 'z', 'ä', 'a' ].sort( ( a, b ) => a.localeCompare( b, 'sv' ) ), [ 'z', 'ä', 'a' ].sort( ( a, b ) => a.localeCompare( b, 'de' ) ), [ 'ä', 'ad', 'af' ].sort( ( a, b ) => a.localeCompare( b, 'de-u-co-phonebk' ) ), new Intl.Collator( 'de-u-co-phonebk' ).resolvedOptions().collation );

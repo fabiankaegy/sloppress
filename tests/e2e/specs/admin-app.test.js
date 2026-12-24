@@ -111,13 +111,13 @@ test.describe( 'Admin app', () => {
 		await page.locator( '#menu-posts-app_story > a' ).click();
 		await expect( heading( page, 'Stories' ) ).toBeVisible();
 		await expect(
-			page.getByRole( 'link', { name: 'All Stories (2)' } )
+			page.getByRole( 'link', { name: 'All 2' } )
 		).toBeVisible();
 		const idea = page.getByRole( 'link', { name: 'An idea' } );
 		await expect( idea ).toBeVisible();
-		await page.getByRole( 'link', { name: 'Published (1)' } ).click();
+		await page.getByRole( 'link', { name: 'Published 1' } ).click();
 		await expect( idea ).toBeHidden();
-		await page.getByRole( 'link', { name: 'Pitch (1)' } ).click();
+		await page.getByRole( 'link', { name: 'Pitch 1' } ).click();
 		await expect( idea ).toBeVisible();
 
 		await page.locator( '#menu-posts-app_note > a' ).click();
@@ -142,7 +142,7 @@ test.describe( 'Admin app', () => {
 			.getByRole( 'dialog' )
 			.getByRole( 'button', { name: 'Trash' } )
 			.click();
-		await page.getByRole( 'link', { name: 'Trash (1)' } ).click();
+		await page.getByRole( 'link', { name: 'Trash 1' } ).click();
 		await page.getByRole( 'button', { name: 'Empty Trash' } ).click();
 		await page
 			.getByRole( 'dialog', { name: 'Empty Trash' } )
@@ -193,7 +193,7 @@ test.describe( 'Admin app', () => {
 			.click();
 		await expect( row ).toHaveCount( 0 );
 		await expect(
-			page.getByRole( 'link', { name: /^Trash \(\d+\)$/ } )
+			page.getByRole( 'link', { name: /^Trash \d+$/ } )
 		).toBeVisible();
 
 		const saved = await requestUtils.rest( {
@@ -406,7 +406,7 @@ test.describe( 'Admin app', () => {
 		).toHaveCount( 0 );
 
 		// Only the plugin knows what its view shows, so it opens the classic list.
-		await page.getByRole( 'link', { name: 'Long reads (2)' } ).click();
+		await page.getByRole( 'link', { name: 'Long reads 2' } ).click();
 		await expect( page.locator( '#the-list' ) ).toBeVisible();
 		await expect( page ).toHaveURL( /length=long/ );
 		await admin.visitAdminPage( 'edit.php' );

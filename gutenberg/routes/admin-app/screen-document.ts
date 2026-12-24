@@ -17,6 +17,8 @@ export interface ScreenDocument {
 	kind: ScreenKind;
 	/** Whether nothing on the screen is markup of the classic one. */
 	isDrawn: boolean;
+	/** Whether slow parts are not in the document, so that it needs another request. */
+	isPartial: boolean;
 	scripts: ScreenScripts;
 	/** The admin notices, and the heading of the classic screen. */
 	notices: Node[];
@@ -108,6 +110,7 @@ export function readScreen(
 	return {
 		kind: app.dataset.kind as ScreenKind,
 		isDrawn: ! app.hasAttribute( 'data-has-html' ),
+		isPartial: !! source.getElementById( 'wp-admin-app-partial' ),
 		scripts: getScripts( source, app ),
 		notices: Array.from(
 			source.getElementById( NOTICES_ID )?.childNodes ?? []

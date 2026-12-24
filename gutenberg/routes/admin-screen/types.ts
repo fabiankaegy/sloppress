@@ -1,5 +1,6 @@
 import type { ScreenData } from '@wordpress/routes-admin-app';
 import type { FileData, Media } from '../admin-media/types';
+import type { Dashboard } from './dashboard/types';
 
 export interface Column {
 	id: string;
@@ -94,6 +95,9 @@ export interface List {
 	roles: { value: string; label: string }[] | null;
 	replyNonce: string | null;
 	hasSearch: boolean;
+	searchLabel?: string | null;
+	/** How many items there are, such as "12 people". */
+	countLabel?: string;
 	empty: string;
 	totalItems: number;
 	totalPages: number;
@@ -139,13 +143,19 @@ export interface Screen extends ScreenData {
 	file: string;
 	/** How the app shows it. See `wp_admin_app_open()`. */
 	kind: 'list' | 'form' | 'page';
-	tabs: { label: string; href: string; isCurrent: boolean }[];
+	tabs: {
+		label: string;
+		href: string;
+		count: number | null;
+		isCurrent: boolean;
+	}[];
 	/** The query arguments of the URL. */
 	args: Record< string, string >;
 	list: List | null;
 	themes: ThemeData[] | null;
 	/** For the screens of files. */
 	media: Media | null;
+	dashboard: Dashboard | null;
 	/** The content, or what is next to the list. */
 	html: string;
 	htmlTitle: string;

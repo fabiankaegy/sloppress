@@ -124,10 +124,10 @@ function wp_admin_app_prepare_media_row( $row, $element ) {
 	$post = get_post( (int) $row['id'] ? (int) $row['id'] : (int) preg_replace( '/\D/', '', $element->id ) );
 	$file = wp_admin_app_get_file( $post );
 
-	$row['id']            = $file['id'];
-	$row['file']          = $file;
-	$row['title']         = '' !== $file['title'] ? $file['title'] : __( '(no title)' );
-	$row['detail']        = $file['filename'];
+	$row['id']     = $file['id'];
+	$row['file']   = $file;
+	$row['title']  = '' !== $file['title'] ? $file['title'] : __( '(no title)' );
+	$row['detail'] = $file['filename'];
 	// Everyone can see the details, also of what they can not edit.
 	$row['href']        ??= "upload.php?item={$file['id']}";
 	$row['cells']['size'] = esc_html( $file['size'] );
@@ -188,7 +188,11 @@ function wp_admin_app_read_media_library( $body ) {
 
 	$select = $body->querySelector( '#attachment-filter' );
 	if ( $select ) {
-		$tabs    = '';
+		$counts  = wp_admin_app_count_media();
+		$tabs    = array(
+			'mine'     => '',
+			'detached' => '',
+		);
 		$current = null;
 		foreach ( iterator_to_array( $select->querySelectorAll( 'option' ) ) as $option ) {
 			$value = (string) $option->getAttribute( 'value' );
@@ -199,12 +203,13 @@ function wp_admin_app_read_media_library( $body ) {
 			if ( '' === $value ) {
 				continue;
 			}
-			$current = $option->hasAttribute( 'selected' ) ? $value : $current;
-			$tabs   .= sprintf(
-				'<li><a href="%s"%s>%s</a></li>',
+			$current        = $option->hasAttribute( 'selected' ) ? $value : $current;
+			$tabs[ $value ] = sprintf(
+				'<li><a href="%s"%s>%s <span class="count">(%s)</span></a></li>',
 				esc_url( add_query_arg( 'attachment-filter', $value, 'upload.php' ) ),
 				$current === $value ? ' class="current"' : '',
-				esc_html( WP_Admin_App_Screen::get_text( $option ) )
+				esc_html( WP_Admin_App_Screen::get_text( $option ) ),
+				number_format_i18n( $counts[ $value ] ?? 0 )
 			);
 			$option->remove();
 		}
@@ -212,7 +217,13 @@ function wp_admin_app_read_media_library( $body ) {
 
 		$list = $body->ownerDocument->createElement( 'ul' );
 		$list->setAttribute( 'class', 'subsubsub' );
-		$list->innerHTML = '<li><a href="upload.php"' . ( $current ? '' : ' class="current"' ) . '>' . esc_html_x( 'All', 'media items' ) . "</a></li>$tabs";
+		$list->innerHTML = sprintf(
+			'<li><a href="upload.php"%s>%s <span class="count">(%s)</span></a></li>%s',
+			$current ? '' : ' class="current"',
+			esc_html__( 'All media' ),
+			number_format_i18n( $counts['all'] ),
+			implode( '', $tabs )
+		);
 		// The views of plugins.
 		$list->append( ...iterator_to_array( $body->querySelectorAll( '.wp-filter .filter-links > li' ) ) );
 		$body->querySelector( '.wp-filter' )->before( $list );
@@ -247,6 +258,36 @@ function wp_admin_app_read_media_library( $body ) {
 		// Otherwise, there is no need to ask for the fields of plugins.
 		'hasFields'  => has_filter( 'attachment_fields_to_edit' ) || get_object_taxonomies( 'attachment' ),
 	);
+}
+
+/**
+ * Counts the files in the views of the library.
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @return int[] The numbers, keyed by the value of the filter of the classic library.
+ */
+function wp_admin_app_count_media() {
+	global $wpdb;
+
+	$user_id = get_current_user_id();
+	$key     = "admin_app_media_$user_id";
+	$salt    = wp_cache_get_last_changed( 'posts' );
+	$counts  = wp_cache_get_salted( $key, 'counts', $salt );
+	if ( false === $counts ) {
+		$counts = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT COUNT(*) AS `all`, SUM( post_author = %d ) AS mine, SUM( post_parent = 0 ) AS detached,
+					( SELECT COUNT(*) FROM $wpdb->posts WHERE post_type = 'attachment' AND post_status = 'trash' ) AS trash
+				FROM $wpdb->posts WHERE post_type = 'attachment' AND post_status IN ( 'inherit', 'private' )",
+				$user_id
+			),
+			ARRAY_A
+		);
+		$counts = array_map( 'intval', $counts );
+		wp_cache_set_salted( $key, $counts, 'counts', $salt );
+	}
+	return $counts;
 }
 
 /**

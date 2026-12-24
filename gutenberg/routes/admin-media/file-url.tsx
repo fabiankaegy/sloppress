@@ -1,6 +1,7 @@
 import { Button as WCButton } from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
 import { copy } from '@wordpress/icons';
+import { showMessage } from '@wordpress/routes-admin-app';
 import { InputControl } from '@wordpress/ui';
 import { copyText } from './copy-text';
 
@@ -8,16 +9,9 @@ import { copyText } from './copy-text';
  * The URL of a file, with a button that copies it.
  *
  * @param props
- * @param props.url       The URL.
- * @param props.onMessage Shows a message.
+ * @param props.url The URL.
  */
-export function FileUrl( {
-	url,
-	onMessage,
-}: {
-	url: string;
-	onMessage: ( text: string ) => void;
-} ) {
+export function FileUrl( { url }: { url: string } ) {
 	return (
 		<InputControl
 			label={ __( 'File URL' ) }
@@ -33,7 +27,7 @@ export function FileUrl( {
 					label={ __( 'Copy URL' ) }
 					onClick={ async () => {
 						await copyText( url );
-						onMessage( __( 'File URL copied.' ) );
+						showMessage( __( 'File URL copied.' ) );
 					} }
 				/>
 			}

@@ -1,4 +1,4 @@
-import { requestAjax } from './ajax';
+import { postAjaxJson } from '@wordpress/routes-admin-app';
 import type { FileForm } from './types';
 
 /**
@@ -15,7 +15,7 @@ export const changeImage = (
 	{ nonce }: NonNullable< FileForm[ 'imageEditor' ] >,
 	data: Record< string, string >
 ) =>
-	requestAjax( {
+	postAjaxJson( {
 		action: 'image-editor',
 		postid: id,
 		_ajax_nonce: nonce,

@@ -424,7 +424,10 @@ export type Density = 'compact' | 'balanced' | 'comfortable';
  * `MEDIA_ASPECT_RATIOS` constant, which layouts also use to validate the
  * configured value at runtime, so the two can't drift apart.
  */
-export type MediaAspectRatio = ( typeof MEDIA_ASPECT_RATIOS )[ number ];
+export type MediaAspectRatio =
+	| ( typeof MEDIA_ASPECT_RATIOS )[ number ]
+	// Only for the grid, which has room for previews of different heights.
+	| 'auto';
 
 /**
  * How the media field fills its preview box. `cover` crops it to fill,
@@ -533,6 +536,10 @@ export interface ViewGrid extends ViewBase {
 		 * A fixed aspect ratio for the grid item previews (the media field),
 		 * one of the preset ratios. Applied uniformly to every item so rows
 		 * stay aligned. Defaults to `'1/1'`.
+		 *
+		 * With `'auto'`, every preview keeps its own height, and the grid
+		 * closes the gaps below shorter items. Not used while scrolling
+		 * infinitely.
 		 */
 		aspectRatio?: MediaAspectRatio;
 

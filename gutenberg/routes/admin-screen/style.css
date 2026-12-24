@@ -1,17 +1,11 @@
 /* Lists. */
 
-.admin-app__columns {
-	display: flex;
-	flex: 1;
-	min-height: 0;
-	container-type: inline-size;
-}
-
 .admin-app__list {
 	display: flex;
 	flex: 1;
 	flex-direction: column;
-	min-width: 0;
+	min-height: 0;
+	container-type: inline-size;
 }
 
 /* The markup of the cells is the one of the classic list. */
@@ -29,7 +23,8 @@
 	margin-block-start: var(--wpds-dimension-gap-sm);
 }
 
-.admin-app__cell .comments-edit-item-link {
+/* The classic list has it in bold, by its place in the table. */
+.admin-app__cell.column-response .comments-edit-item-link.comments-edit-item-link {
 	margin: 0;
 	font-weight: inherit;
 	white-space: normal;
@@ -75,7 +70,8 @@
 	}
 
 	.admin-app__list .dataviews-view-table:has(.column-comment) thead,
-	.admin-app__list .dataviews-view-table td:has(.column-response, .column-date, .column-status:empty) {
+	.admin-app__list .dataviews-view-table:has(.column-comment) td:has(.column-response, .column-date),
+	.admin-app__list .dataviews-view-table:has(.column-comment) td:has(.column-status):not(:has(.admin-app__badge)) {
 		display: none;
 	}
 
@@ -226,34 +222,9 @@
 
 /* The form next to a list. */
 
-.admin-app__side {
-	box-sizing: border-box;
-	flex: 0 0 360px;
-	overflow-y: auto;
-	padding: var(--wpds-dimension-padding-xl) var(--wpds-dimension-padding-2xl);
-	border-inline-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
-}
-
-.admin-app__side > h2 {
-	margin: 0 0 var(--wpds-dimension-gap-lg);
-}
-
-@media (max-width: 860px) {
-	.admin-app__columns {
-		flex-direction: column;
-		overflow-y: auto;
-	}
-
-	.admin-app__list,
-	.admin-app__side {
-		flex: none;
-	}
-
-	.admin-app__side {
-		overflow: visible;
-		border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
-		border-inline-start: 0;
-	}
+/* The panel has the space above the first field. */
+.admin-app__side form > .form-field:first-of-type {
+	margin-block-start: 0;
 }
 
 /* Content. */
@@ -324,8 +295,7 @@
 	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
 }
 
-.admin-app__section-about :is(h2, h3),
-.admin-app__side > h2 {
+.admin-app__section-about :is(h2, h3) {
 	margin: 0;
 	padding: 0;
 	font-size: var(--wpds-typography-font-size-lg);

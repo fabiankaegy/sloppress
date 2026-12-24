@@ -8,12 +8,13 @@ import {
 } from '@wordpress/components';
 import { Page } from '@wordpress/admin-ui';
 import { useState } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
-import { moreVertical } from '@wordpress/icons';
+import { __, _n, sprintf } from '@wordpress/i18n';
+import { moreVertical, plus } from '@wordpress/icons';
 import { ThemeProvider } from '@wordpress/theme';
 import { Link } from '@wordpress/ui';
 import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import { ADMIN_THEME_COLORS } from '../../packages/admin-ui/src/admin-theme-colors';
+import type { PanelWidth } from './panel';
 import { PanelModal, type Panel } from './panel-modal';
 import type { AdminScreenState } from './use-admin-screen';
 
@@ -42,6 +43,8 @@ export interface ScreenData {
 	links?: { label: string; url: string | null }[];
 	/** The markup of the classic screen that the app shows. */
 	html?: string;
+	/** The same for a screen that the app draws, with the markup of plugins in some places. */
+	parts?: Record< string, string > | null;
 }
 
 /** A button of the header. Those that are not primary are in the menu. */
@@ -49,13 +52,24 @@ export interface HeaderAction {
 	id: string;
 	label: string;
 	isPrimary?: boolean;
-	/** The look, when it is the main button of the screen. */
+	/** Whether it is the main button, for a panel. It only shows when that panel has no room. */
+	opensPanel?: boolean;
+	/** Whether it is the main button of the screen, which has a plus. */
 	variant?: 'primary';
+	/** Another icon. */
 	icon?: ReactElement;
 	/** For a button that turns something on and off. It only shows its icon. */
 	isPressed?: boolean;
 	disabled?: boolean;
 	onClick: () => void;
+}
+
+/** A view of a list, or a part of a screen. */
+export interface HeaderLink {
+	label: string;
+	href: string;
+	/** The number of items. A view without any only shows while it is the current one. */
+	count?: number | null;
 }
 
 /** The buttons of the classic screen for its help and its options, and what they open. */
@@ -166,12 +180,37 @@ function ScreenMenu( {
 }
 
 /**
+ * Returns the text for the `count` of a list.
+ *
+ * @param shown The number of items on the page.
+ * @param total The number of all items.
+ */
+export function getItemCount( shown: number, total: number ) {
+	return shown < total
+		? sprintf(
+				/* translators: 1: Number of items on the page. 2: Number of all items. */
+				__( 'Showing %1$s of %2$s items' ),
+				shown.toLocaleString(),
+				total.toLocaleString()
+			)
+		: sprintf(
+				/* translators: %s: Number of items. */
+				_n( '%s item', '%s items', total ),
+				total.toLocaleString()
+			);
+}
+
+/**
  * A screen of the admin app: its frame, its header, and the admin notices.
  *
  * @param props
  * @param props.admin      What `useAdminScreen()` returned.
- * @param props.navigation The tabs below the title.
+ * @param props.navigation The tabs below the title. The first one always shows.
  * @param props.actions    More actions for the header.
+ * @param props.menu       A menu for the header, next to the one with what is less important.
+ * @param props.count      How many items a list has, as text next to the title.
+ * @param props.width      How wide the content is, next to panels.
+ * @param props.panels     One or two `AdminPanel`s next to the content.
  * @param props.children   The content.
  */
 export function AdminScreen( {
@@ -185,33 +224,73 @@ export function AdminScreen( {
 	},
 	navigation,
 	actions = [],
+	menu,
+	count,
+	width = 'fill',
+	panels,
 	children,
 }: {
 	admin: AdminScreenState;
-	navigation?: ComponentProps< typeof Page >[ 'navigation' ];
+	navigation?: Omit<
+		NonNullable< ComponentProps< typeof Page >[ 'navigation' ] >,
+		'items'
+	> & { items: HeaderLink[] };
 	actions?: HeaderAction[];
+	menu?: ReactNode;
+	count?: string;
+	width?: PanelWidth;
+	panels?: ReactNode;
 	children: ReactNode;
 } ) {
 	const [ panel, setPanel ] = useState< Panel | null >( null );
-	const { primary, background } = ( ADMIN_THEME_COLORS.get(
-		data.colorScheme
-	) ?? ADMIN_THEME_COLORS.get( 'modern' ) )!;
+	const { primary } = ( ADMIN_THEME_COLORS.get( data.colorScheme ) ??
+		ADMIN_THEME_COLORS.get( 'modern' ) )!;
+	const links = navigation?.items
+		.filter(
+			( link, index ) =>
+				link.count !== 0 ||
+				index === 0 ||
+				link.href === navigation.currentHref
+		)
+		.map( ( link ) => ( {
+			href: link.href,
+			label: (
+				<>
+					{ link.label }
+					{ typeof link.count === 'number' && (
+						<>
+							{ ' ' }
+							<span className="admin-app__link-count">
+								{ link.count.toLocaleString() }
+							</span>
+						</>
+					) }
+				</>
+			),
+		} ) );
 
 	return (
 		<SlotFillProvider>
 			{ /* This is for the content. The frame has no theme, because its shades take PHP a second to calculate. */ }
 			<ThemeProvider isRoot color={ { primary } }>
-				<div
-					className="admin-app"
-					style={ { backgroundColor: background } }
-				>
+				<div className="admin-app">
 					<div className="admin-app__surface">
 						{ ( isNavigating || isChanging ) && (
 							<div className="admin-app__progress" />
 						) }
 						<Page
-							className="admin-app__page"
+							className={ `admin-app__page admin-app__panel is-main is-${ width } is-open` }
 							title={ data.title }
+							badges={
+								count && (
+									<span
+										className="admin-app__count"
+										aria-live="polite"
+									>
+										{ count }
+									</span>
+								)
+							}
 							subTitle={
 								data.description && (
 									<>
@@ -229,35 +308,51 @@ export function AdminScreen( {
 									</>
 								)
 							}
-							navigation={ navigation }
+							navigation={
+								links && links.length > 1
+									? { ...navigation, items: links }
+									: undefined
+							}
 							actions={
 								<>
 									{ actions
 										.filter(
-											( { isPrimary } ) => isPrimary
+											( { isPrimary, opensPanel } ) =>
+												isPrimary || opensPanel
 										)
 										.map( ( action ) => {
+											const { isPressed, opensPanel } =
+												action;
 											const isToggle =
-												action.isPressed !== undefined;
+												isPressed !== undefined;
+											const isMain =
+												opensPanel ||
+												action.variant === 'primary';
 											return (
 												<WCButton
 													key={ action.id }
-													variant={
-														isToggle
-															? undefined
-															: ( action.variant ??
-																'secondary' )
-													}
-													size="compact"
-													icon={ action.icon }
-													label={
-														isToggle
-															? action.label
+													className={
+														opensPanel
+															? 'admin-app__only-narrow'
 															: undefined
 													}
-													isPressed={
-														action.isPressed
+													variant={
+														isMain
+															? 'primary'
+															: 'secondary'
 													}
+													icon={
+														action.icon ??
+														( isMain
+															? plus
+															: undefined )
+													}
+													{ ...( isToggle && {
+														variant: undefined,
+														label: action.label,
+														isPressed,
+													} ) }
+													size="compact"
 													disabled={ action.disabled }
 													accessibleWhenDisabled
 													onClick={ action.onClick }
@@ -289,16 +384,19 @@ export function AdminScreen( {
 									{ data.primaryAction && (
 										<WCButton
 											variant="primary"
+											icon={ plus }
 											size="compact"
 											href={ data.primaryAction.url }
 										>
 											{ data.primaryAction.label }
 										</WCButton>
 									) }
+									{ menu }
 									<ScreenMenu
 										data={ data }
 										actions={ actions.filter(
-											( { isPrimary } ) => ! isPrimary
+											( { isPrimary, opensPanel } ) =>
+												! isPrimary && ! opensPanel
 										) }
 										onOpen={ setPanel }
 									/>
@@ -315,6 +413,7 @@ export function AdminScreen( {
 							/>
 							{ children }
 						</Page>
+						{ panels }
 						<SnackbarList
 							className="admin-app__snackbars"
 							notices={ messages }

@@ -9,7 +9,11 @@ import type { Screen } from './types';
 export function getNavigation( { tabs }: Screen ) {
 	return tabs.length > 1
 		? {
-				items: tabs.map( ( { label, href } ) => ( { label, href } ) ),
+				items: tabs.map( ( { label, href, count } ) => ( {
+					label,
+					href,
+					count,
+				} ) ),
 				currentHref: tabs.find( ( { isCurrent } ) => isCurrent )?.href,
 			}
 		: undefined;

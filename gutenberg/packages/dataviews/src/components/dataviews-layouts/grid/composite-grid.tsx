@@ -17,11 +17,11 @@ import {
 	useRef,
 	useState,
 	forwardRef,
-	useSyncExternalStore,
 } from '@wordpress/element';
 import { inertValue } from '@wordpress/react-inert-value';
 import { MEDIA_ASPECT_RATIOS } from '../../../constants';
 import ItemActions from '../../dataviews-item-actions';
+import { useMasonry } from './use-masonry';
 import DataViewsSelectionCheckbox from '../../dataviews-selection-checkbox';
 import DataViewsContext from '../../dataviews-context';
 import {
@@ -36,7 +36,7 @@ import type {
 import type { SetSelection } from '../../../types/private';
 import type { ItemSelectionHandler } from '../utils/use-selection-props';
 import { ItemClickWrapper } from '../utils/item-click-wrapper';
-import { getServerColumns, useGridColumns } from './preview-size-picker';
+import { useGridColumns } from './preview-size-picker';
 import { GridItems } from '../utils/grid-items';
 import {
 	useObservedItem,
@@ -436,8 +436,6 @@ function UnmemoizedGridCell< Item >( {
 
 const GridCell = memo( UnmemoizedGridCell ) as typeof UnmemoizedGridCell;
 
-const subscribeToNothing = () => () => {};
-
 interface CompositeGridProps< Item > {
 	data: Item[];
 	isInfiniteScroll: boolean;
@@ -496,14 +494,6 @@ export default function CompositeGrid< Item >( {
 			setIsAttached( true );
 		}
 	}, [] );
-	const gridRef = useMergeRefs( [ resizeObserverRef, attachedRef ] );
-	// HTML from the server has the items already.
-	const isServerHtml = useSyncExternalStore(
-		subscribeToNothing,
-		() => false,
-		() => true
-	);
-	const hasItems = isAttached || isServerHtml;
 	// Consumer-configured shape for item previews, validated against the
 	// presets (like `density`) so arbitrary values are ignored, and surfaced
 	// to CSS as a custom property the media field's stylesheet reads. Always
@@ -513,6 +503,7 @@ export default function CompositeGrid< Item >( {
 	const gridStyle = {
 		'--wp-dataviews-media-aspect-ratio':
 			view.layout?.aspectRatio &&
+			view.layout.aspectRatio !== 'auto' &&
 			MEDIA_ASPECT_RATIOS.includes( view.layout.aspectRatio )
 				? view.layout.aspectRatio
 				: '1/1',
@@ -521,6 +512,12 @@ export default function CompositeGrid< Item >( {
 	// ratio above) because it switches the preview box's background token as
 	// well as its `object-fit`, which a custom property can't do.
 	const isMediaContain = view.layout?.mediaFit === 'contain';
+	const isMasonry = view.layout?.aspectRatio === 'auto' && ! isInfiniteScroll;
+	const gridRef = useMergeRefs( [
+		resizeObserverRef,
+		attachedRef,
+		useMasonry( isMasonry && isAttached, gridColumns, data ),
+	] );
 	const hasBulkActions = useSomeItemHasAPossibleBulkAction( actions, data );
 	const titleField = fields.find(
 		( field ) => field.id === view?.titleField
@@ -660,9 +657,7 @@ export default function CompositeGrid< Item >( {
 						role="grid"
 						style={ {
 							...gridStyle,
-							gridTemplateColumns: isAttached
-								? `repeat( ${ gridColumns }, minmax(0, 1fr) )`
-								: getServerColumns( view.layout ),
+							gridTemplateColumns: `repeat( ${ gridColumns }, minmax(0, 1fr) )`,
 						} }
 						className={ clsx( 'dataviews-view-grid', className, {
 							[ `has-${ view.layout?.density }-density` ]:
@@ -671,6 +666,7 @@ export default function CompositeGrid< Item >( {
 									view.layout.density
 								),
 							'has-media-fit-contain': isMediaContain,
+							'is-masonry': isMasonry,
 						} ) }
 						focusWrap
 						aria-busy={ isLoading }
@@ -689,7 +685,7 @@ export default function CompositeGrid< Item >( {
 							role="rowgroup"
 							className="dataviews-view-grid__rows"
 						>
-							{ ( hasItems
+							{ ( isAttached
 								? chunk( data, gridColumns )
 								: []
 							).map( ( row, i ) => (
@@ -709,7 +705,7 @@ export default function CompositeGrid< Item >( {
 								/>
 							) ) }
 						</div>
-						{ ( hasItems ? data : [] ).map( ( item, index ) => {
+						{ ( isAttached ? data : [] ).map( ( item, index ) => {
 							const itemId = getItemId( item );
 							return (
 								<GridCell

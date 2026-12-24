@@ -41,6 +41,7 @@ export default function FileBlockInspector( {
 			<InspectorControls>
 				{ href.endsWith( '.pdf' ) && (
 					<ToolsPanel
+						name="pdf-settings"
 						label={ __( 'PDF settings' ) }
 						resetAll={ () => {
 							changeDisplayPreview( true );

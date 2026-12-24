@@ -1,5 +1,9 @@
 import { __ } from '@wordpress/i18n';
-import { readAnswer, requestAjax } from './ajax';
+import {
+	postAjaxJson,
+	readJson,
+	RequestError,
+} from '@wordpress/routes-admin-app';
 import type { UploadSettings } from './types';
 
 /** What `wp_prepare_attachment_for_js()` returns, as far as the app uses it. */
@@ -63,15 +67,15 @@ async function finishImage(
 	};
 	for ( let count = 1; count <= MAX_TRIES; count++ ) {
 		try {
-			return await requestAjax< Attachment >( data );
+			return await postAjaxJson< Attachment >( data );
 		} catch {
 			// The next request has less to do.
 		}
 	}
-	await requestAjax( { ...data, _wp_upload_failed_cleanup: '1' } ).catch(
+	await postAjaxJson( { ...data, _wp_upload_failed_cleanup: '1' } ).catch(
 		() => {}
 	);
-	throw new Error(
+	throw new RequestError(
 		__(
 			'The server cannot process the image. This can happen if the server is busy or does not have enough resources to complete the task. Uploading a smaller image may help. Suggested maximum size is 2560 pixels.'
 		)
@@ -115,14 +119,14 @@ export function uploadFile(
 				return;
 			}
 			try {
-				resolve( readAnswer( request.responseText ) );
+				resolve( readJson( request.responseText ) );
 			} catch ( error ) {
 				reject( error );
 			}
 		};
 		request.onerror = () =>
 			reject(
-				new Error(
+				new RequestError(
 					__(
 						'The file could not be uploaded. Check your connection and try again.'
 					)

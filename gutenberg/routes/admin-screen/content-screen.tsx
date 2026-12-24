@@ -10,7 +10,6 @@ import { useForms } from './use-forms';
 import './style.css';
 import './content.css';
 import './core-pages.css';
-import './dashboard.css';
 /* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 /**

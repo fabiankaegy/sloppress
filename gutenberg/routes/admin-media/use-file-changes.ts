@@ -6,132 +6,117 @@ import {
 	useState,
 } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
-import { invalidateScreens } from '@wordpress/routes-admin-app';
-import { requestAjax } from './ajax';
+import {
+	postAjaxJson,
+	useOptimisticState,
+	type AdminScreenState,
+} from '@wordpress/routes-admin-app';
 import type { FileData, FileValues } from './types';
 
-type Changes = Partial< FileValues >;
+export interface FileChange {
+	file: FileData;
+	values: Partial< FileValues >;
+}
 
 export type SaveStatus = '' | 'saving' | 'saved';
 
 /** How long after the last change it gets saved, in milliseconds. */
 const SAVE_DELAY = 800;
 
-const save = ( { id, nonce }: FileData, changes: Changes ) =>
-	requestAjax(
-		{
-			action: 'save-attachment',
-			id,
-			nonce,
-			...Object.fromEntries(
-				Object.entries( changes ).map( ( [ name, value ] ) => [
-					`changes[${ name }]`,
-					value,
-				] )
-			),
-		},
-		// It can go on when the page closes.
-		{ keepalive: true }
-	);
+const save = ( { file: { id, nonce }, values }: FileChange ) =>
+	postAjaxJson( {
+		action: 'save-attachment',
+		id,
+		nonce,
+		...Object.fromEntries(
+			Object.entries( values ).map( ( [ name, value ] ) => [
+				`changes[${ name }]`,
+				value,
+			] )
+		),
+	} );
 
 /**
- * Saves the changes of files by themselves: a moment after the last one, and when the
- * screen closes. They show at once, and go away when the server refuses them.
+ * Changes files, and saves that by itself: a moment after the last change, before another
+ * file changes, and when the screen closes.
  *
- * @param showMessage Shows a message.
- * @return How to change a file, how to save now, whether that is done, and a function that returns a file with its changes.
+ * @param admin       What `useAdminScreen()` returned.
+ * @param serverState The state of the server that has the files.
+ * @param reduce      Applies a change to the state. See `useOptimisticState()`.
+ * @return The state with the changes, how to change a file, how to save now, and whether that is done.
  */
-export function useFileChanges( showMessage: ( text: string ) => void ) {
-	const [ changes, setChanges ] = useState< Record< string, Changes > >( {} );
-	const waitingRef = useRef(
-		new Map< string, { file: FileData; values: Changes } >()
+export function useFileChanges< State extends object >(
+	admin: Pick< AdminScreenState, 'change' >,
+	serverState: State,
+	reduce: ( state: State, change: FileChange ) => State
+) {
+	const [ savedState, apply ] = useOptimisticState(
+		admin,
+		serverState,
+		reduce
 	);
-	const timeoutRef = useRef< ReturnType< typeof setTimeout > >( undefined );
-	const hasSavedRef = useRef( false );
 	const [ status, setStatus ] = useState< SaveStatus >( '' );
+	/** What the user is still typing. */
+	const [ draft, setDraft ] = useState< FileChange >();
+	const draftRef = useRef< FileChange >( undefined );
+	const timeoutRef = useRef< ReturnType< typeof setTimeout > >( undefined );
 
-	const saveNow = useCallback( async () => {
+	const saveNow = useCallback( () => {
 		clearTimeout( timeoutRef.current );
-		const waiting = Array.from( waitingRef.current.values() );
-		waitingRef.current.clear();
-		if ( ! waiting.length ) {
+		const change = draftRef.current;
+		if ( ! change ) {
 			return;
 		}
+		draftRef.current = undefined;
+		setDraft( undefined );
 		setStatus( 'saving' );
-		await Promise.all(
-			waiting.map( async ( { file, values } ) => {
+		apply(
+			change,
+			async () => {
 				try {
-					await save( file, values );
-					hasSavedRef.current = true;
-					setStatus( 'saved' );
-				} catch {
+					await save( change );
+					setStatus( draftRef.current ? '' : 'saved' );
+				} catch ( error ) {
 					setStatus( '' );
-					setChanges( ( { [ file.id ]: old, ...others } ) => ( {
-						...others,
-						// What the user has typed since then gets another try.
-						[ file.id ]: Object.fromEntries(
-							Object.entries( old ?? {} ).filter(
-								( [ name, value ] ) =>
-									values[ name as keyof FileValues ] !== value
-							)
-						),
-					} ) );
-					showMessage(
-						sprintf(
-							/* translators: %s: Name of a file. */
-							__(
-								'The changes to “%s” could not be saved. Reload the page and try again.'
-							),
-							file.filename
-						)
-					);
+					throw error;
 				}
-			} )
+			},
+			sprintf(
+				/* translators: %s: Name of a file. */
+				__( 'The changes to “%s” could not be saved.' ),
+				change.file.filename
+			)
 		);
-	}, [ showMessage ] );
+	}, [ apply ] );
 
 	const change = useCallback(
-		( file: FileData, values: Changes ) => {
-			setChanges( ( old ) => ( {
-				...old,
-				[ file.id ]: { ...old[ file.id ], ...values },
-			} ) );
-			waitingRef.current.set( file.id, {
+		( file: FileData, values: Partial< FileValues > ) => {
+			if ( draftRef.current && draftRef.current.file.id !== file.id ) {
+				saveNow();
+			}
+			draftRef.current = {
 				file,
-				values: {
-					...waitingRef.current.get( file.id )?.values,
-					...values,
-				},
-			} );
+				values: { ...draftRef.current?.values, ...values },
+			};
+			setDraft( draftRef.current );
+			setStatus( '' );
 			clearTimeout( timeoutRef.current );
 			timeoutRef.current = setTimeout( saveNow, SAVE_DELAY );
-			setStatus( '' );
 		},
 		[ saveNow ]
 	);
 
 	useEffect( () => {
-		const onPageHide = () => void saveNow();
-		window.addEventListener( 'pagehide', onPageHide );
+		window.addEventListener( 'pagehide', saveNow );
 		return () => {
-			window.removeEventListener( 'pagehide', onPageHide );
-			// The library has to load again when the user goes back to it.
-			void saveNow().then( () => {
-				if ( hasSavedRef.current ) {
-					invalidateScreens();
-				}
-			} );
+			window.removeEventListener( 'pagehide', saveNow );
+			saveNow();
 		};
 	}, [ saveNow ] );
 
-	return useMemo(
-		() => ( {
-			change,
-			saveNow,
-			status,
-			getFile: ( file: FileData ): FileData =>
-				changes[ file.id ] ? { ...file, ...changes[ file.id ] } : file,
-		} ),
-		[ change, saveNow, status, changes ]
+	const state = useMemo(
+		() => ( draft ? reduce( savedState, draft ) : savedState ),
+		[ draft, savedState, reduce ]
 	);
+	return { state, change, saveNow, status };
 }

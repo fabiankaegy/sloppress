@@ -588,6 +588,110 @@ _Returns_
 
 - The rendered component.
 
+### PluginCanvasMark
+
+Marks a block, or some of its text, in the canvas. A pin next to the block tells what the mark is about. The content does not change.
+
+Marks stay on their block when it moves, and on their text when it is edited.
+
+_Usage_
+
+```jsx
+import { __ } from '@wordpress/i18n';
+import { PluginCanvasMark } from '@wordpress/editor';
+
+const WeakWord = ( { clientId } ) => (
+	<PluginCanvasMark
+		clientId={ clientId }
+		text="very"
+		intent="medium"
+		label={ __( 'Weak word' ) }
+	>
+		<p>{ __( 'Try a stronger word.' ) }</p>
+	</PluginCanvasMark>
+);
+```
+
+_Parameters_
+
+- _props_ `Object`: Component properties.
+- _props.children_ `[React.ReactNode]`: What a popover shows when the user opens the mark.
+- _props.clientId_ `[string]`: The client ID of the block. Without it, the mark is on the title.
+- _props.icon_ `[React.ReactNode]`: An icon or an image for the pin, instead of a dot.
+- _props.intent_ `[string]`: The meaning of the mark, which decides its color: `high`, `medium`, `low`, `stable`, `informational`, `draft` or `none`.
+- _props.isActive_ `[boolean]`: Whether to emphasize the mark and outline its block.
+- _props.label_ `string`: What the mark is about.
+- _props.onClick_ `[() => void]`: The function to call when the user clicks the pin.
+- _props.text_ `[string]`: The text to mark. The mark is on the first place in the block that has it, and only there while the block has it.
+- _props.range_ `[Object]`: The position of the text to mark, for example when the block has the same text twice.
+- _props.range.attributeKey_ `[string]`: The attribute that contains the text.
+- _props.range.start_ `number`: The position of the first character, without formatting.
+- _props.range.end_ `number`: The position after the last character.
+
+_Returns_
+
+- The rendered component.
+
+### PluginContentLock
+
+Locks the title, the blocks, and the settings of the post while it is rendered, for example during a review. People can still read the post and select blocks, and the controls of plugins keep working.
+
+It only changes the interface, and does not lock saving or publishing. See the action `lockPostSaving()` for that.
+
+_Usage_
+
+```jsx
+import { __ } from '@wordpress/i18n';
+import { PluginContentLock } from '@wordpress/editor';
+
+const ReviewLock = ( { isInReview } ) =>
+	isInReview && (
+		<PluginContentLock>
+			{ __(
+				'Alex is reviewing this post. To edit it, ask Alex to end the review.'
+			) }
+		</PluginContentLock>
+	);
+```
+
+_Parameters_
+
+- _props_ `Object`: Component properties.
+- _props.children_ `string`: One sentence that tells people why they can't edit, and who can unlock the post. The editor shows it above the canvas.
+
+_Returns_
+
+- Nothing. The editor shows the sentence.
+
+### PluginDocumentBadge
+
+Renders a badge next to the title of the post, for example to show that its translation is outdated. Use a post status for the steps before publishing.
+
+The settings sidebar shows every badge. The bar at the top of the editor shows those that fit.
+
+_Usage_
+
+```jsx
+import { __ } from '@wordpress/i18n';
+import { PluginDocumentBadge } from '@wordpress/editor';
+
+const OutdatedTranslation = () => (
+	<PluginDocumentBadge intent="medium">
+		{ __( 'Translation outdated' ) }
+	</PluginDocumentBadge>
+);
+```
+
+_Parameters_
+
+- _props_ `Object`: Component properties.
+- _props.children_ `string`: The text of the badge.
+- _props.intent_ `[string]`: The meaning of the badge, which decides its color: `high`, `medium`, `low`, `stable`, `informational`, `draft` or `none`.
+
+_Returns_
+
+- The rendered component.
+
 ### PluginDocumentSettingPanel
 
 Renders items below the Status & Availability panel in the Document Sidebar.
@@ -648,6 +752,46 @@ _Parameters_
 _Returns_
 
 - The component to be rendered.
+
+### PluginHeaderToggle
+
+Renders a button in the header that turns something in the editor on or off, for example an overlay on the canvas.
+
+The options menu lists it too. On screens narrower than 960 pixels, and when plugins add more than three toggles, that is the only place that shows it.
+
+_Usage_
+
+```jsx
+import { __ } from '@wordpress/i18n';
+import { useState } from '@wordpress/element';
+import { PluginHeaderToggle } from '@wordpress/editor';
+import { seen } from '@wordpress/icons';
+
+const ReadabilityToggle = () => {
+	const [ isVisible, setIsVisible ] = useState( false );
+	return (
+		<PluginHeaderToggle
+			icon={ seen }
+			label={ __( 'Readability hints' ) }
+			isPressed={ isVisible }
+			onChange={ setIsVisible }
+		/>
+	);
+};
+```
+
+_Parameters_
+
+- _props_ `Object`: Component properties.
+- _props.disabled_ `[boolean]`: Whether the toggle is disabled.
+- _props.icon_ `Object`: The icon of the button.
+- _props.isPressed_ `boolean`: Whether the toggle is on.
+- _props.label_ `string`: What the toggle shows or does. Keep it the same in both states.
+- _props.onChange_ `Function`: The function to call with the new state.
+
+_Returns_
+
+- The rendered component.
 
 ### PluginMoreMenuItem
 
@@ -858,6 +1002,83 @@ _Parameters_
 _Returns_
 
 - The rendered menu item component.
+
+### PluginPublishAction
+
+Renders a button next to the publish button, for example to submit a post for review. Like the publish button, it is disabled while the post can't be saved.
+
+The header has room for one of these buttons. When plugins add more, those are in the options menu. On phones, all that don't replace the publish button are.
+
+It only changes the interface. Check on the server who may publish a post.
+
+_Usage_
+
+```jsx
+import { __ } from '@wordpress/i18n';
+import { useDispatch } from '@wordpress/data';
+import { PluginPublishAction, store as editorStore } from '@wordpress/editor';
+
+const SubmitForReview = () => {
+	const { editPost, savePost } = useDispatch( editorStore );
+	return (
+		<PluginPublishAction
+			replacesPublishButton
+			variant="primary"
+			onClick={ () => {
+				editPost( { status: 'in-review' } );
+				savePost();
+			} }
+		>
+			{ __( 'Submit for review' ) }
+		</PluginPublishAction>
+	);
+};
+```
+
+_Parameters_
+
+- _props_ `Object`: Component properties. Other properties are passed to the button.
+- _props.children_ `React.ReactNode`: The label of the button.
+- _props.disabled_ `[boolean]`: Whether the button is disabled.
+- _props.onClick_ `[Function]`: The function to call when the user clicks the button.
+- _props.replacesPublishButton_ `[boolean]`: Whether to hide the publish button while this button is rendered.
+- _props.variant_ `[string]`: The variant of the button.
+
+_Returns_
+
+- The rendered component.
+
+### PluginRevisionInfo
+
+Renders content below the title in the settings sidebar while somebody looks at the revisions of a post, for example a summary of the changes.
+
+_Usage_
+
+```jsx
+import { useSelect } from '@wordpress/data';
+import { PluginRevisionInfo, store as editorStore } from '@wordpress/editor';
+
+const RevisionSummary = () => {
+	const revisionId = useSelect(
+		( select ) => select( editorStore ).getCurrentRevisionId(),
+		[]
+	);
+	return (
+		<PluginRevisionInfo>
+			<ChangeSummary revisionId={ revisionId } />
+		</PluginRevisionInfo>
+	);
+};
+```
+
+_Parameters_
+
+- _props_ `Object`: Component properties.
+- _props.children_ `React.ReactNode`: The content.
+
+_Returns_
+
+- The rendered component.
 
 ### PluginSidebar
 

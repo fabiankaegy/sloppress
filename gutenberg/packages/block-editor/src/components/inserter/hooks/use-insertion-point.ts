@@ -131,7 +131,7 @@ function useInsertionPoint( {
 }: InserterConfig ): [
 	string | null | undefined,
 	InsertBlocks,
-	( item: InserterItem | null ) => void,
+	( item: Pick< InserterItem, 'name' > | { name: string[] } | null ) => void,
 ] {
 	const registry = useRegistry();
 	const {
@@ -266,7 +266,7 @@ function useInsertionPoint( {
 	);
 
 	const onToggleInsertionPoint = useCallback(
-		( item: InserterItem | null ) => {
+		( item: Pick< InserterItem, 'name' > | { name: string[] } | null ) => {
 			if ( item ) {
 				const destination = getDestination(
 					unlock( registry.select( blockEditorStore ) ),

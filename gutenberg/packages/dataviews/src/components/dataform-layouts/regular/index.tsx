@@ -12,6 +12,7 @@ import type {
 	NormalizedRegularLayout,
 } from '../../../types';
 import DataFormContext from '../../dataform-context';
+import DataFormFieldActions from '../../dataform-field-actions';
 import { canRenderField } from '../can-render-field';
 import { DataFormLayout } from '../data-form-layout';
 import FieldControl from '../field-control';
@@ -103,16 +104,23 @@ export default function FormRegularField< Item >( {
 						/>
 					) : (
 						fieldDefinition.Edit && (
-							<FieldControl
-								key={ fieldDefinition.id }
-								data={ data }
-								getData={ getData }
-								field={ fieldDefinition }
-								onChange={ onChange }
-								hideLabelFromVision
-								markWhenOptional={ markWhenOptional }
-								validity={ validity }
-							/>
+							<>
+								<FieldControl
+									key={ fieldDefinition.id }
+									data={ data }
+									getData={ getData }
+									field={ fieldDefinition }
+									onChange={ onChange }
+									hideLabelFromVision
+									markWhenOptional={ markWhenOptional }
+									validity={ validity }
+								/>
+								<DataFormFieldActions
+									data={ data }
+									field={ fieldDefinition }
+									onChange={ onChange }
+								/>
+							</>
 						)
 					) }
 				</div>
@@ -138,19 +146,26 @@ export default function FormRegularField< Item >( {
 				</>
 			) : (
 				fieldDefinition.Edit && (
-					<FieldControl
-						data={ data }
-						getData={ getData }
-						field={ fieldDefinition }
-						onChange={ onChange }
-						hideLabelFromVision={
-							labelPosition === 'none'
-								? true
-								: hideLabelFromVision
-						}
-						markWhenOptional={ markWhenOptional }
-						validity={ validity }
-					/>
+					<>
+						<FieldControl
+							data={ data }
+							getData={ getData }
+							field={ fieldDefinition }
+							onChange={ onChange }
+							hideLabelFromVision={
+								labelPosition === 'none'
+									? true
+									: hideLabelFromVision
+							}
+							markWhenOptional={ markWhenOptional }
+							validity={ validity }
+						/>
+						<DataFormFieldActions
+							data={ data }
+							field={ fieldDefinition }
+							onChange={ onChange }
+						/>
+					</>
 				)
 			) }
 		</div>

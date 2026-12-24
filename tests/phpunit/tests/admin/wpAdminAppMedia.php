@@ -147,9 +147,11 @@ class Tests_Admin_WpAdminAppMedia extends WP_UnitTestCase {
 
 		$this->assertSame( 'library', $media['kind'] );
 		$this->assertNull( $media['item'] );
-		$this->assertSame( array( 'All', 'Unattached', 'Mine' ), array_map( array( 'WP_Admin_App_Screen', 'get_text' ), iterator_to_array( $body->querySelectorAll( '.subsubsub a' ) ) ) );
+		$this->assertSame( array( 'All media (2)', 'Mine (2)', 'Unattached (1)' ), array_map( array( 'WP_Admin_App_Screen', 'get_text' ), iterator_to_array( $body->querySelectorAll( '.subsubsub a' ) ) ) );
 		$filters = array_column( $list['filters'], null, 'name' );
 		$this->assertSame( 'Type', $filters['post_mime_type']['label'] );
+		$this->assertSame( 'Date', $filters['m']['label'] );
+		$this->assertCount( 1, $filters['m']['elements'] );
 		$this->assertContains( 'audio', array_column( $filters['post_mime_type']['elements'], 'value' ) );
 
 		$rows = array_column( $list['rows'], null, 'id' );
@@ -179,6 +181,26 @@ class Tests_Admin_WpAdminAppMedia extends WP_UnitTestCase {
 		$media        = $this->read_library()[0];
 		$this->assertTrue( $media['hasDetails'] );
 		$this->assertSame( 'Old town', $media['item']['title'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_count_media
+	 */
+	public function test_the_numbers_of_files_are_of_now() {
+		$expected = array(
+			'all'      => 1,
+			'mine'     => 1,
+			'detached' => 1,
+			'trash'    => 0,
+		);
+		$this->assertSame( $expected, wp_admin_app_count_media() );
+
+		$queries = get_num_queries();
+		wp_admin_app_count_media();
+		$this->assertSame( $queries, get_num_queries() );
+
+		wp_trash_post( $this->image_id );
+		$this->assertSame( array_replace( array_fill_keys( array_keys( $expected ), 0 ), array( 'trash' => 1 ) ), wp_admin_app_count_media() );
 	}
 
 	/**

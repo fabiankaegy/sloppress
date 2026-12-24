@@ -24,13 +24,17 @@ function TaxonomyPanel( {
 } ) {
 	const slug = taxonomy?.slug;
 	const panelName = slug ? `taxonomy-panel-${ slug }` : '';
-	const { isEnabled, isOpened } = useSelect(
+	const { isEnabled, isOpened, isLocked } = useSelect(
 		( select ) => {
-			const { isEditorPanelEnabled, isEditorPanelOpened } =
-				select( editorStore );
+			const {
+				isEditorPanelEnabled,
+				isEditorPanelOpened,
+				isPostContentLocked,
+			} = select( editorStore );
 			return {
 				isEnabled: slug ? isEditorPanelEnabled( panelName ) : false,
 				isOpened: slug ? isEditorPanelOpened( panelName ) : false,
+				isLocked: isPostContentLocked(),
 			};
 		},
 		[ panelName, slug ]
@@ -52,7 +56,16 @@ function TaxonomyPanel( {
 			opened={ isOpened }
 			onToggle={ () => toggleEditorPanelOpened( panelName ) }
 		>
-			{ children }
+			{ isLocked ? (
+				<fieldset
+					disabled
+					className="editor-post-taxonomies__locked-panel"
+				>
+					{ children }
+				</fieldset>
+			) : (
+				children
+			) }
 		</PanelBody>
 	);
 }
