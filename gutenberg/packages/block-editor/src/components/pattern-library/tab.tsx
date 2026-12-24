@@ -3,14 +3,14 @@ import { useDebounce } from '@wordpress/compose';
 import { useEffect, useMemo, useState } from '@wordpress/element';
 import { __, _n, _x, sprintf } from '@wordpress/i18n';
 import { Tabs, Text } from '@wordpress/ui';
-import { searchItems } from '../../utils/search-ranking';
-import InserterNoResults from '../inserter/no-results';
 import { NoFavorites } from './favorites';
+import { NoResults } from './no-results';
 import { PatternGridPlaceholder } from './placeholder';
 import {
 	COMPONENTS_GROUP,
 	FAVORITES_GROUP,
 	PAGES_GROUP,
+	RECENT_GROUP,
 	sortGroups,
 } from './groups';
 import { MIN_COLUMN_WIDTH, PatternGrid } from './grid';
@@ -18,6 +18,9 @@ import { usePatternLibrary } from './use-pattern-library';
 import type { InsertPattern, PatternCategory } from '../inserter/types';
 import type { ParsedBlockPattern } from '../../store/types';
 import type { PatternGroup, PatternKind } from './types';
+
+// Two rows, so that the rest is not far.
+const MAX_RECENT = 4;
 
 interface Filter {
 	name: string;
@@ -28,6 +31,7 @@ interface Filter {
 const getFilters = (
 	groups: PatternGroup[],
 	favorites: ParsedBlockPattern[] | undefined,
+	recent: ParsedBlockPattern[],
 	initialCategory?: PatternCategory | null
 ) => {
 	const hasKind = ( kind: PatternKind ) =>
@@ -36,7 +40,19 @@ const getFilters = (
 		{
 			name: 'all',
 			label: _x( 'All', 'patterns' ),
-			groups: sortGroups( groups ),
+			groups: [
+				...( recent.length
+					? [
+							{
+								name: RECENT_GROUP,
+								label: __( 'Recently used' ),
+								kind: 'recent' as const,
+								patterns: recent,
+							},
+						]
+					: [] ),
+				...sortGroups( groups ),
+			],
 		},
 		favorites && {
 			name: FAVORITES_GROUP,
@@ -130,6 +146,9 @@ export default function PatternLibraryTab( {
 		patterns,
 		groups,
 		favorites,
+		recent,
+		addRecent,
+		search,
 		insert,
 		gridProps: libraryProps,
 	} = usePatternLibrary( onInsert, rootClientId );
@@ -145,13 +164,26 @@ export default function PatternLibraryTab( {
 							favorites.includes( name )
 						)
 					: undefined,
+				recent
+					.map( ( name ) =>
+						patterns.find( ( p ) => p.name === name )
+					)
+					.filter( ( pattern ) => !! pattern )
+					.slice( 0, MAX_RECENT ),
 				initialCategory
 			),
-		[ groups, patterns, favorites, canStoreFavorites, initialCategory ]
+		[
+			groups,
+			patterns,
+			favorites,
+			recent,
+			canStoreFavorites,
+			initialCategory,
+		]
 	);
 	const results = useMemo(
-		() => ( searchValue ? searchItems( patterns, searchValue ) : [] ),
-		[ patterns, searchValue ]
+		() => ( searchValue ? search( patterns, searchValue ) : [] ),
+		[ patterns, search, searchValue ]
 	);
 	useAnnounceResults( searchValue, results.length );
 
@@ -163,13 +195,14 @@ export default function PatternLibraryTab( {
 		);
 	}
 	if ( searchValue ? ! results.length : ! patterns.length ) {
-		return <InserterNoResults />;
+		return <NoResults />;
 	}
 
 	const gridProps = {
 		...libraryProps,
 		minColumnWidth: MIN_COLUMN_WIDTH,
 		isDraggable: true,
+		onDropped: ( { name }: ParsedBlockPattern ) => addRecent( [ name ] ),
 	};
 
 	if ( searchValue ) {
@@ -221,9 +254,11 @@ export default function PatternLibraryTab( {
 								className="block-editor-pattern-library-tab__group-title"
 							>
 								{ group.label }
-								<span className="block-editor-pattern-library__count">
-									{ group.patterns.length }
-								</span>
+								{ group.kind !== 'recent' && (
+									<span className="block-editor-pattern-library__count">
+										{ group.patterns.length }
+									</span>
+								) }
 							</Text>
 							<PatternGrid
 								{ ...gridProps }

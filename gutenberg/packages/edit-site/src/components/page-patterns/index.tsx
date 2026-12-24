@@ -25,6 +25,7 @@ import { unlock } from '../../lock-unlock';
 import usePatterns, { useAugmentPatternsWithPermissions } from './use-patterns';
 import PatternsActions from './actions';
 import { useEditPostAction } from '../dataviews-actions';
+import { addToCategoryAction } from './add-to-category-action';
 import { previewField } from './fields';
 import {
 	COMPONENTS_GROUP,
@@ -207,6 +208,7 @@ export default function DataviewsPatterns() {
 						getPatternName( item )
 					),
 			},
+			addToCategoryAction,
 			...patternActions,
 		].filter( Boolean );
 	}, [
