@@ -65,6 +65,12 @@ class Script_Modules_ImportMapOrder_Test extends WP_UnitTestCase {
 		return ob_get_clean();
 	}
 
+	/**
+	 * It loads the file of a screen, so it needs a process of its own.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
 	public function test_an_admin_page_has_its_import_map_before_all_modules() {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 		require_once ABSPATH . 'wp-admin/includes/admin.php';
@@ -78,8 +84,7 @@ class Script_Modules_ImportMapOrder_Test extends WP_UnitTestCase {
 			}
 		);
 
-		// PHPUnit printed something already.
-		set_error_handler( static fn ( $level, $message ) => str_contains( $message, 'headers already sent' ), E_WARNING );
+		define( 'WP_ADMIN', true );
 		$html = $this->get_page(
 			static function () {
 				global $title, $hook_suffix, $current_screen, $wp_locale, $pagenow, $update_title, $total_update_count, $parent_file, $typenow, $menu, $submenu, $_wp_submenu_nopriv, $_wp_real_parent_file, $_wp_menu_nopriv, $_registered_pages, $_parent_pages, $wp_version;
@@ -95,13 +100,46 @@ class Script_Modules_ImportMapOrder_Test extends WP_UnitTestCase {
 				require ABSPATH . 'wp-admin/admin-footer.php';
 			}
 		);
-		restore_error_handler();
 
 		$modules = $this->get_modules( $html );
 		$this->assertSame( array( 'importmap', array( 'dependency' ) ), $modules[0] );
 		$this->assertSame( array( 'module', 'modulepreload', 'module', 'modulepreload' ), array_column( array_slice( $modules, 1 ), 0 ) );
 		$this->assertStringStartsWith( '<!DOCTYPE html>', $html );
 		$this->assertStringEndsWith( '</html>', trim( $html ) );
+	}
+
+	/**
+	 * @dataProvider data_starts
+	 *
+	 * @param string $start What the page starts with.
+	 * @param string $first What the browser gets first.
+	 */
+	public function test_a_page_shows_until_its_first_module( string $start, string $first ) {
+		$chunks = array();
+		ob_start(
+			static function ( $chunk ) use ( &$chunks ) {
+				$chunks[] = $chunk;
+				return '';
+			},
+			1
+		);
+		wp_script_modules()->hold_page_for_import_map();
+		echo $start;
+		wp_script_modules()->show_page_until_first_module();
+		wp_enqueue_script_module( 'late', '/late.js', array( 'dependency' ) );
+		echo '<link rel="modulepreload" href="/app.js">';
+		wp_script_modules()->print_import_map();
+		ob_end_clean();
+
+		$this->assertStringStartsWith( $first, $chunks[0] );
+		$this->assertSame( array( 'importmap', array( 'dependency' ) ), $this->get_modules( implode( '', $chunks ) )[0] );
+	}
+
+	public static function data_starts(): array {
+		return array(
+			'without a module' => array( '<nav>Menu</nav>', '<nav>' ),
+			'with a module'    => array( "<script src='/early.js' type='module'></script>", '<script type="importmap"' ),
+		);
 	}
 
 	public function test_a_page_that_shows_early_has_everything_that_is_registered() {

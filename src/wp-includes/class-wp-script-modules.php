@@ -721,6 +721,25 @@ class WP_Script_Modules {
 	}
 
 	/**
+	 * Shows what is held back so far, if it has no module yet.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @see WP_Script_Modules::hold_page_for_import_map()
+	 */
+	public function show_page_until_first_module(): void {
+		if (
+			$this->is_page_held &&
+			ob_get_level() === $this->held_level &&
+			! preg_match( '/modulepreload|type\s*=\s*["\']?module/i', (string) ob_get_contents() )
+		) {
+			$this->is_page_held = false;
+			ob_end_flush();
+			$this->hold_page_for_import_map();
+		}
+	}
+
+	/**
 	 * Prints the import map using a script tag with a type="importmap" attribute.
 	 *
 	 * When the page is held back, the import map comes before what is held.
