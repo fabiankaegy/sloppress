@@ -116,9 +116,10 @@ The React component of a block is also what people edit in the editor, with rich
 - **Server components** have no React context, so `Flight/` keeps the attributes of the block around them.
 - **PHP in the editor:** `usesPhp()` in `build.js` finds components that need PHP functions, and `php.jsx` stands for them in the editor. `src/wp-includes/react/src/Editor.php` renders them at `/wp-react/v1/render`, which only exists if an app has such components. Elements in their props stay in the browser.
 - **Nothing changes the site:** Server functions do nothing in the editor.
+- **Live values:** `Blocks::bits()` fills in the bits in the texts and links of components, with the functions of `bits.php`. The filter for other blocks does not see them, because a component gets its texts as attributes. While those functions do not exist, it does nothing.
 - **Blocks of others:** `replaceEdit` only replaces `edit`, and never `save`, so that posts stay valid.
 - **Controls:** They are the ones of the block editor, where people expect them. An attribute with a `control` gets it in the toolbar, such as the heading level. Attributes with a `label` use the generated controls of Gutenberg in the sidebar. Custom ones are in the file that `editorControls` names. `generate-fields-from-attributes.ts` has a fix for them: a number with an `enum` stays a number. Drop it when upstream fixes this.
-- **Tests:** `tests/e2e/specs/react-server.test.js`, `tests/phpunit/tests/react/blocks.php`, and `generate-fields-from-attributes.ts` in `gutenberg/packages/block-editor/src/hooks/test/`.
+- **Tests:** `tests/e2e/specs/react-server.test.js`, `blocks.php` and `bits.php` in `tests/phpunit/tests/react/`, and `generate-fields-from-attributes.ts` in `gutenberg/packages/block-editor/src/hooks/test/`.
 
 ### Images, lists and posts in components
 

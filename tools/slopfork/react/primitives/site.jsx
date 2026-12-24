@@ -72,7 +72,7 @@ export function Link( { attribute, value, onChange, label, optional, children, .
 		return children;
 	}
 	return (
-		<a href={ link?.url } { ...( link?.opensInNewTab && { target: '_blank', rel: 'noopener' } ) } { ...props }>
+		<a href={ link?.url || undefined } { ...( link?.opensInNewTab && { target: '_blank', rel: 'noopener' } ) } { ...props }>
 			{ children }
 		</a>
 	);

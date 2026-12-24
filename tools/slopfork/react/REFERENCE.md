@@ -93,6 +93,7 @@ To replace what a block of someone else looks like on the site, a `block.json` w
 - **Titles that open something:** A click on a text in a `<summary>`, or in a button with `aria-expanded`, opens what belongs to it, but does not close it, so that people can place the cursor.
 - **Icons:** `size` is 24 by default. An icon with an `aria-label` is an image for screen readers, and all others are hidden from them.
 - **Dates:** `format` is one of PHP, by default that of the site.
+- **Live values:** Texts and links can have a bit, such as the title of the post, as in every other block. The attributes that a component gets have its current value, which is as safe as that of a paragraph. A component with PHP functions shows the saved value in the editor.
 - **Which value:** `attribute` is the name of an attribute of the block. For anything else, use `value` and `onChange`, for example for the attributes of inner blocks: `<RichText value={ item.attributes.title } onChange={ ( title ) => item.setAttributes( { title } ) } />`. A client component inside of a server component does not know its block, so it always needs a `value`.
 - **`setAttributes`:** The component and the items in `innerBlocks` have it, but only in the editor. Only call it in functions that run in the editor, such as `onChange`.
 - **Inner blocks:** People can add blocks where the component puts its `children`. Without `children`, the block cannot have any. `allowedBlocks` and `template` go in the `block.json`.

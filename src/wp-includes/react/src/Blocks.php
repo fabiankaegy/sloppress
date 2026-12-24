@@ -490,6 +490,22 @@ final class Blocks {
 				$attributes[ $name ] = new \stdClass();
 			}
 		}
-		return $attributes;
+		return function_exists( '_wp_render_block_bits' ) ? self::bits( $attributes, $block ) : $attributes;
+	}
+
+	/**
+	 * Puts the current values into texts and links, see `bits.php`. The text of a component is not in the HTML that its filter gets.
+	 *
+	 * @param mixed $value An attribute, or a part of one.
+	 */
+	private static function bits( mixed $value, \WP_Block $block ): mixed {
+		if ( is_array( $value ) || $value instanceof \stdClass ) {
+			$values = array_map( static fn ( mixed $item ): mixed => self::bits( $item, $block ), (array) $value );
+			return is_array( $value ) ? $values : (object) $values;
+		}
+		if ( ! is_string( $value ) || ! str_contains( $value, 'wp-bit' ) ) {
+			return $value;
+		}
+		return str_contains( $value, '<' ) ? _wp_render_block_bits( $value, $block->parsed_block, $block ) : ( function_exists( '_wp_render_url_bit' ) ? _wp_render_url_bit( $value, $block ) : $value );
 	}
 }
