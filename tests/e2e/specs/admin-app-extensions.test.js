@@ -240,14 +240,14 @@ test.describe(
 				.locator( '#menu-dashboard .wp-submenu' )
 				.getByRole( 'link', { name: /^Updates/ } )
 				.click();
-			await expect( heading( page, 'WordPress Updates' ) ).toBeVisible();
+			await expect( heading( page, 'WordPress updates' ) ).toBeVisible();
 			const app = getApp( page );
 			const checkbox = app.getByRole( 'checkbox', {
 				name: 'Select E2E Test Plugin',
 			} );
 			await checkbox.check();
 			await app
-				.getByRole( 'button', { name: 'Update Plugins (1)' } )
+				.getByRole( 'button', { name: 'Update plugins (1)' } )
 				.click();
 			await expect( checkbox ).toHaveCount( 0 );
 			await expectSamePage();

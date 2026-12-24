@@ -137,10 +137,10 @@ test.describe( 'Admin app', () => {
 			.filter( { hasText: 'An idea' } )
 			.getByRole( 'button', { name: 'Actions', exact: true } )
 			.click();
-		await page.getByRole( 'menuitem', { name: 'Trash' } ).click();
+		await page.getByRole( 'menuitem', { name: 'Move to trash' } ).click();
 		await page
 			.getByRole( 'dialog' )
-			.getByRole( 'button', { name: 'Trash' } )
+			.getByRole( 'button', { name: 'Move to trash' } )
 			.click();
 		await page.getByRole( 'link', { name: 'Trash 1' } ).click();
 		await page.getByRole( 'button', { name: 'Empty Trash' } ).click();
@@ -148,9 +148,9 @@ test.describe( 'Admin app', () => {
 			.getByRole( 'dialog', { name: 'Empty Trash' } )
 			.getByRole( 'button', { name: 'Delete permanently' } )
 			.click();
-		await expect(
-			page.locator( '#wp-admin-app' )
-		).toContainText( '1 post permanently deleted.' );
+		await expect( page.locator( '#wp-admin-app' ) ).toContainText(
+			'1 post permanently deleted.'
+		);
 
 		// This plugin draws its own table, without the title column. The app shows that.
 		await page.locator( '#menu-posts-app_ware > a' ).click();
@@ -185,10 +185,10 @@ test.describe( 'Admin app', () => {
 
 		await row.hover();
 		await row.getByRole( 'button', { name: 'Actions' } ).click();
-		await page.getByRole( 'menuitem', { name: 'Trash' } ).click();
+		await page.getByRole( 'menuitem', { name: 'Move to trash' } ).click();
 		await page
 			.getByRole( 'dialog' )
-			.getByRole( 'button', { name: 'Trash' } )
+			.getByRole( 'button', { name: 'Move to trash' } )
 			.click();
 		await expect( row ).toHaveCount( 0 );
 		await expect(
@@ -394,7 +394,7 @@ test.describe( 'Admin app', () => {
 			page.getByRole( 'menuitem', { name: 'View' } )
 		).toBeVisible();
 		await expect(
-			page.getByRole( 'menuitem', { name: 'Trash' } )
+			page.getByRole( 'menuitem', { name: 'Move to trash' } )
 		).toHaveCount( 0 );
 		await page.keyboard.press( 'Escape' );
 		await expect(
@@ -578,7 +578,9 @@ test.describe( 'Admin app', () => {
 		await page.getByRole( 'link', { name: /^Published/ } ).click();
 		await page.waitForURL( /post_status=publish/ );
 		await expect( scores.first() ).toHaveText( 'Good' );
-		await expect( scores.filter( { hasText: 'Loading' } ) ).toHaveCount( 0 );
+		await expect( scores.filter( { hasText: 'Loading' } ) ).toHaveCount(
+			0
+		);
 	} );
 
 	test( 'shows the list before its scripts are there', async ( {
@@ -633,7 +635,7 @@ test.describe( 'Admin app', () => {
 		await row.getByRole( 'button', { name: 'Actions' } ).click();
 		sendScripts();
 		await expect(
-			page.getByRole( 'menuitem', { name: 'Trash' } )
+			page.getByRole( 'menuitem', { name: 'Move to trash' } )
 		).toBeVisible();
 
 		await page.unrouteAll();

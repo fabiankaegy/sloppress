@@ -73,6 +73,7 @@ class Tests_Admin_wpAdminAppWords extends WP_UnitTestCase {
 					'Save Settings'      => 'Save settings',
 				)
 			),
+			// phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- The name of the DOM.
 			$body->innerHTML
 		);
 	}

@@ -28,7 +28,9 @@ const runRowAction = async ( page, text, name ) => {
 	await openMenu( page, text );
 	// The ones that ask first have dots after their name.
 	await page
-		.getByRole( 'menuitem', { name: new RegExp( `^${ name }(…|\\.{3})?$` ) } )
+		.getByRole( 'menuitem', {
+			name: new RegExp( `^${ name }(…|\\.{3})?$` ),
+		} )
 		.click();
 };
 
@@ -86,7 +88,9 @@ test.describe( 'Network admin in the admin app', () => {
 		await getApp( page )
 			.locator( '[name="blog[email]"]' )
 			.fill( 'shop@example.org' );
-		await getApp( page ).getByRole( 'button', { name: 'Add Site' } ).click();
+		await getApp( page )
+			.getByRole( 'button', { name: 'Add site' } )
+			.click();
 		await expect(
 			page.getByText( 'Site added.', { exact: false } ).first()
 		).toBeVisible();
@@ -100,10 +104,12 @@ test.describe( 'Network admin in the admin app', () => {
 		await runRowAction( page, name, 'Unarchive' );
 		await expect( row( page, name ) ).not.toContainText( 'Archived' );
 
-		await runRowAction( page, name, 'Delete Permanently' );
-		await confirm( page, 'Delete Permanently' );
+		await runRowAction( page, name, 'Delete permanently' );
+		await confirm( page, 'Delete permanently' );
 		await expect( row( page, name ) ).toHaveCount( 0 );
-		await expect( snackbar( page, 'Site permanently deleted.' ) ).toBeVisible();
+		await expect(
+			snackbar( page, 'Site permanently deleted.' )
+		).toBeVisible();
 		await expectSamePage();
 	} );
 
@@ -114,15 +120,15 @@ test.describe( 'Network admin in the admin app', () => {
 		await getApp( page )
 			.locator( '[name="user[email]"]' )
 			.fill( `${ name }@example.org` );
-		await getApp( page ).getByRole( 'button', { name: 'Add User' } ).click();
+		await getApp( page )
+			.getByRole( 'button', { name: 'Add user' } )
+			.click();
 		await expect( page.getByText( /User added\./ ).first() ).toBeVisible();
 
 		const expectSamePage = await open( page, `users.php?s=${ name }` );
 		await runRowAction( page, name, 'Mark as spam' );
 		await expect( row( page, name ) ).toContainText( 'Spam' );
-		await expect(
-			snackbar( page, 'Users marked as spam.' )
-		).toBeVisible();
+		await expect( snackbar( page, 'Users marked as spam.' ) ).toBeVisible();
 		await expect( page ).not.toHaveURL( /action=/ );
 
 		await openMenu( page, name );
@@ -133,10 +139,10 @@ test.describe( 'Network admin in the admin app', () => {
 		await expect( row( page, name ) ).toContainText( 'Active' );
 
 		await runRowAction( page, name, 'Delete' );
-		await expect( heading( page, 'Delete Users' ) ).toBeVisible();
+		await expect( heading( page, 'Delete users' ) ).toBeVisible();
 		await expect( getApp( page ) ).toContainText( name );
 		await getApp( page )
-			.getByRole( 'button', { name: 'Confirm Deletion' } )
+			.getByRole( 'button', { name: 'Confirm deletion' } )
 			.click();
 		await expect( snackbar( page, 'User deleted.' ) ).toBeVisible();
 		await expect( row( page, name ) ).toHaveCount( 0 );

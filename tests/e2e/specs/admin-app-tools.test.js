@@ -145,8 +145,8 @@ test.describe( 'Tools in the admin app', () => {
 			'Import',
 			'Export',
 			'Site Health',
-			'Export Personal Data',
-			'Erase Personal Data',
+			'Export personal data',
+			'Erase personal data',
 		] ) {
 			await getApp( page )
 				.getByRole( 'link', { name: `Open ${ name }`, exact: true } )
@@ -166,7 +166,7 @@ test.describe( 'Tools in the admin app', () => {
 
 	test( 'has the screens in the first HTML', async () => {
 		const texts = {
-			'tools.php': 'Open Site Health',
+			'tools.php': 'Site Health',
 			'import.php': 'Imports everything from Acme.',
 			'export.php': 'Download export file',
 			'site-health.php': 'Acme has a critical problem',
@@ -582,10 +582,10 @@ test.describe( 'Tools in the admin app', () => {
 		await page.goto( '/wp-admin/options-privacy.php' );
 		const checkPage = await markPage( page );
 		await getApp( page )
-			.getByRole( 'link', { name: 'Policy Guide', exact: true } )
+			.getByRole( 'link', { name: 'Policy guide', exact: true } )
 			.click();
 
-		const guide = section( page, 'Privacy Policy Guide' );
+		const guide = section( page, 'Privacy policy guide' );
 		const toggle = guide.getByRole( 'button', { name: 'Show all' } );
 		await expect( toggle ).toHaveAttribute( 'aria-expanded', 'false' );
 		await toggle.click();

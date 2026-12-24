@@ -98,7 +98,7 @@ test.describe( 'Lists of posts with a table of a plugin in the admin app', () =>
 	} );
 
 	test( 'edits a post in a panel, with the field of the plugin', async () => {
-		await runRowAction( page, 'Oolong', 'Quick Edit' );
+		await runRowAction( page, 'Oolong', 'Quick edit' );
 		await expect( quickEdit( page ) ).toBeVisible();
 		await expect(
 			quickEdit( page ).getByLabel( 'Title', { exact: true } )
@@ -106,7 +106,7 @@ test.describe( 'Lists of posts with a table of a plugin in the admin app', () =>
 		await page.keyboard.press( 'Escape' );
 		await expect( quickEdit( page ) ).toBeHidden();
 
-		await runRowAction( page, 'Oolong', 'Quick Edit' );
+		await runRowAction( page, 'Oolong', 'Quick edit' );
 		const price = String( 13 + ( Date.now() % 80 ) );
 		await expect( quickEdit( page ).getByLabel( 'Price' ) ).toHaveValue(
 			/\d/
@@ -119,7 +119,7 @@ test.describe( 'Lists of posts with a table of a plugin in the admin app', () =>
 		await expectSamePage();
 
 		// The script of the form also works with the new version of the list.
-		await runRowAction( page, 'Oolong', 'Quick Edit' );
+		await runRowAction( page, 'Oolong', 'Quick edit' );
 		await expect( quickEdit( page ).getByLabel( 'Price' ) ).toHaveValue(
 			price
 		);
@@ -130,7 +130,7 @@ test.describe( 'Lists of posts with a table of a plugin in the admin app', () =>
 			await row( page, name ).getByRole( 'checkbox' ).click();
 		}
 		await getApp( page )
-			.getByRole( 'button', { name: 'Quick Edit' } )
+			.getByRole( 'button', { name: 'Quick edit' } )
 			.click();
 		await expect( quickEdit( page ) ).toContainText( 'Oolong' );
 		await expect( quickEdit( page ) ).toContainText( 'Assam' );
@@ -146,7 +146,7 @@ test.describe( 'Lists of posts with a table of a plugin in the admin app', () =>
 	} );
 
 	test( 'asks before a change in the form is lost', async () => {
-		await runRowAction( page, 'Oolong', 'Quick Edit' );
+		await runRowAction( page, 'Oolong', 'Quick edit' );
 		await quickEdit( page ).getByLabel( 'Price' ).fill( '99' );
 		const question = page.waitForEvent( 'dialog' );
 		const click = getApp( page )
@@ -175,7 +175,7 @@ test.describe( 'Lists of posts with a table of a plugin in the admin app', () =>
 			.click();
 		await expect( row( page, 'Assam' ) ).toBeVisible();
 		await getApp( page )
-			.getByRole( 'button', { name: 'Empty Trash' } )
+			.getByRole( 'button', { name: 'Empty trash' } )
 			.click();
 		await page
 			.getByRole( 'alertdialog' )
