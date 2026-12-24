@@ -8,7 +8,7 @@
  */
 
 /**
- * Creates, checks, and updates the markup of blocks.
+ * Creates, reads, edits, checks, and updates the markup of blocks.
  *
  * The markup is what the block editor saves for the same blocks, so it loads there without
  * validation errors. None of these methods saves anything.
@@ -40,6 +40,67 @@ final class WP_Block_Markup {
 		self::load();
 
 		return ( new WP_Block_Markup_Creator() )->create( $blocks );
+	}
+
+	/**
+	 * Reads the blocks in block markup.
+	 *
+	 * Without `$refs`, this is an outline with a short text for each block. With them, it is all
+	 * details of these blocks, in the format of `create()`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string        $content   Block markup.
+	 * @param string[]|null $refs      Optional. References of the blocks to read. Default null, for the outline of all blocks.
+	 * @param string        $post_type Optional. Post type of the content, which can limit the blocks. Default empty string.
+	 * @return array[]|WP_Error {
+	 *     List of blocks, or an error if a reference does not exist.
+	 *
+	 *     @type string   $ref         Reference to the block for `edit()`. Stays the same until the block changes.
+	 *     @type string   $name        Block name. Left out for HTML outside of blocks.
+	 *     @type string   $label       Only if the block has one. Name that people gave the block, or the name of its pattern.
+	 *     @type string   $text        Only in the outline. Start of the text of the block, without its inner blocks.
+	 *     @type array    $attributes  Only with `$refs`. Attributes that do not have their default value.
+	 *     @type string[] $problems    Only if there are any. Problems that `validate()` finds in the block.
+	 *     @type array[]  $innerBlocks Only if there are any. Blocks inside of the block.
+	 * }
+	 */
+	public static function read( string $content, ?array $refs = null, string $post_type = '' ) {
+		self::load();
+
+		return ( new WP_Block_Markup_Editor( $content, $post_type ) )->read( $refs );
+	}
+
+	/**
+	 * Changes some blocks in block markup, and keeps the exact source of all others.
+	 *
+	 * Either makes all changes, or none. Refuses changes to blocks that are not the same anymore as
+	 * when they were read, changes that people locked, and changes that add a problem that
+	 * `validate()` finds. Only patterns may bring their own problems.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string  $content   Block markup.
+	 * @param array[] $edits {
+	 *     List of changes. All references are the ones from before the first change.
+	 *
+	 *     @type string $action     What to do: `update`, `insert`, `move`, or `remove`.
+	 *     @type string $ref        Reference of the block to update, move, or remove.
+	 *     @type array  $attributes Only for `update`. The attributes to change. Null resets an attribute.
+	 *     @type array  $blocks     Only for `insert`. List of blocks, in the format of `create()`. A copy of the
+	 *                              pattern replaces each core/pattern block.
+	 *     @type string $to         Optional. Only for `insert` and `move`. Reference of the block that `position`
+	 *                              is about. Default is the whole content.
+	 *     @type string $position   Optional. Only for `insert` and `move`: `before` or `after` that block, or at the
+	 *                              `start` or `end` inside of it. Default 'end'.
+	 * }
+	 * @param string  $post_type Optional. Post type of the content, which can limit the blocks. Default empty string.
+	 * @return string|WP_Error Block markup, or an error with a message for each problem.
+	 */
+	public static function edit( string $content, array $edits, string $post_type = '' ) {
+		self::load();
+
+		return ( new WP_Block_Markup_Editor( $content, $post_type ) )->edit( $edits );
 	}
 
 	/**
@@ -129,5 +190,6 @@ final class WP_Block_Markup {
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-validator.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-site-checker.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-updater.php';
+		require_once ABSPATH . WPINC . '/class-wp-block-markup-editor.php';
 	}
 }

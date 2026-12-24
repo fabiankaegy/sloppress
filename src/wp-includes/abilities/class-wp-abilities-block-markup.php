@@ -44,7 +44,7 @@ final class WP_Abilities_Block_Markup {
 			'core/block-markup-create',
 			array(
 				'label'               => __( 'Create Block Markup' ),
-				'description'         => __( 'Turns a list of blocks into valid block markup, which can be used as the content of a post. Use this instead of writing block markup by hand. Attributes hold the text of a block too, such as `content` for core/paragraph, core/heading, and core/list-item, `text` for core/button, and `url` and `alt` for core/image. Containers such as core/group, core/columns, core/buttons, core/list, and core/quote take `innerBlocks`. `core/block-types-query` lists the blocks and their attributes, and `core/design-tokens-get` the colors and sizes to use. Returns an error that names each problem when a block, attribute, or value does not exist on this site, or when a block is not allowed where it is. Does not save anything.' ),
+				'description'         => __( 'Turns a list of blocks into valid block markup, which can be used as the content of a post. Use this instead of writing block markup by hand. Attributes hold the text of a block too, such as `content` for core/paragraph, core/heading, and core/list-item, `text` for core/button, and `url` and `alt` for core/image. Containers such as core/group, core/columns, core/buttons, core/list, and core/quote take `innerBlocks`. `core/block-types-query` lists the blocks and their attributes, and `core/design-tokens-get` the colors and sizes to use. Returns an error that names each problem when a block, attribute, or value does not exist on this site, or when a block is not allowed where it is. Does not save anything. To put blocks into a post, use `core/content-blocks-update` instead: it takes the same blocks, and you do not need to send the markup again.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -181,7 +181,7 @@ final class WP_Abilities_Block_Markup {
 	 *
 	 * @return array<string, mixed> JSON Schema.
 	 */
-	private static function get_blocks_schema(): array {
+	public static function get_blocks_schema(): array {
 		return array(
 			'type'        => 'array',
 			'minItems'    => 1,

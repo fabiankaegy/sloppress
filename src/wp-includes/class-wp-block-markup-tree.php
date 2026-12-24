@@ -172,6 +172,53 @@ final class WP_Block_Markup_Tree {
 	}
 
 	/**
+	 * Adds blocks to a block that has other inner blocks, or to the content.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array   $parent_block Block.
+	 * @param int     $index        Index of the first new block.
+	 * @param array[] $blocks       Blocks to add.
+	 * @return array Block.
+	 */
+	public static function insert( array $parent_block, int $index, array $blocks ): array {
+		$places = self::get_places( count( $blocks ) );
+		$count  = count( $parent_block['innerBlocks'] );
+		if ( 0 === $count ) {
+			$parent_block['markup'] = $places;
+		} elseif ( $index < $count ) {
+			array_splice( $parent_block['markup'], self::get_place( $parent_block, $index ), 0, array_merge( $places, array( "\n\n" ) ) );
+		} else {
+			array_splice( $parent_block['markup'], self::get_place( $parent_block, $count - 1 ) + 1, 0, array_merge( array( "\n\n" ), $places ) );
+		}
+		array_splice( $parent_block['innerBlocks'], $index, 0, $blocks );
+		return $parent_block;
+	}
+
+	/**
+	 * Removes an inner block, and the space around it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $parent_block Block.
+	 * @param int   $index        Index of the inner block.
+	 * @return array Block.
+	 */
+	public static function remove( array $parent_block, int $index ): array {
+		$markup = $parent_block['markup'];
+		$place  = self::get_place( $parent_block, $index );
+		if ( 0 === $index && isset( $markup[ $place + 1 ] ) ) {
+			$markup[ $place + 1 ] = ltrim( $markup[ $place + 1 ] );
+		} elseif ( isset( $markup[ $place - 1 ] ) ) {
+			$markup[ $place - 1 ] = rtrim( $markup[ $place - 1 ] );
+		}
+		array_splice( $markup, $place, 1 );
+		array_splice( $parent_block['innerBlocks'], $index, 1 );
+		$parent_block['markup'] = $markup;
+		return $parent_block;
+	}
+
+	/**
 	 * Returns markup with only the places of inner blocks.
 	 *
 	 * @since 7.3.0
@@ -181,6 +228,19 @@ final class WP_Block_Markup_Tree {
 	 */
 	private static function get_places( int $count ): array {
 		return array_slice( array_merge( ...array_fill( 0, $count, array( "\n\n", null ) ) ), 1 );
+	}
+
+	/**
+	 * Returns the index of an inner block in the markup.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $block Block.
+	 * @param int   $index Index of the inner block.
+	 * @return int Index.
+	 */
+	private static function get_place( array $block, int $index ): int {
+		return array_keys( $block['markup'], null, true )[ $index ];
 	}
 
 	/**
