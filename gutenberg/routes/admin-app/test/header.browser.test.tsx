@@ -2,7 +2,7 @@ import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import { afterEach, describe, expect, it } from 'vitest';
 import '@wordpress/theme/design-tokens.css';
-import '@wordpress/components/build-style/style.css';
+import '@wordpress/components/src/style.scss';
 import { AdminScreen, type HeaderAction } from '../screen';
 import type { AdminScreenState } from '../use-admin-screen';
 import '../style.css';
