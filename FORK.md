@@ -142,3 +142,15 @@ Lists are short, and only have what people can insert. Anything else needs its n
 **Files:** `src/wp-includes/editor-post-statuses.php`, `src/wp-includes/post.php`, and in `gutenberg/packages/`: `editor/src/components/plugin-publish-action/`, `editor/src/components/` (`header`, `more-menu`, `post-saved-state`, `save-publish-panels`), `editor/src/store/`, and `core-fields/src/post_type_supports/` (`date`, `status`).
 
 **Tests:** `tests/phpunit/tests/post/Post_WpGetPostTypeStatuses_Test.php`, `tests/e2e/specs/review-workflow.test.js` with the example plugin `tests/e2e/assets/review-workflow.php`, and the unit tests next to the changed components.
+
+### Browsers load images in the size that the layout shows
+
+**Intent:** In block themes, the `sizes` attribute of images comes from the layout around them, and not from the width of their file. Images in columns and grids load smaller files, and wide images are not blurry. The idea comes from the Enhanced Responsive Images plugin.
+
+**How it works:** `WP_Block::render()` keeps the width of the current block in `WP_Block_Width::$current`. It starts at the template, so blocks in the post content know the template around them. Filters on `render_block_core/image`, `core/cover` and `core/post-featured-image` turn that width into `sizes`. The result still goes through the `wp_calculate_image_sizes` filter. Where the layout is not known exactly, the width is too large and never too small.
+
+**When syncing:** `WP_Block::render()` has two additions, one that sets the width at the start and one that restores it after the last `render_block` filter. The class repeats a few facts from the styles of blocks: columns stack below 782 pixels, a cover is at least 430 pixels high, and at most 420 pixels wide when it floats.
+
+**Files:** `src/wp-includes/class-wp-block-width.php`, `src/wp-includes/block-image-sizes.php`, `src/wp-includes/class-wp-block.php`.
+
+**Tests:** `tests/phpunit/tests/blocks/Blocks_ImageSizes_Test.php`.
