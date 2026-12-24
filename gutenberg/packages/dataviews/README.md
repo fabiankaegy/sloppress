@@ -1676,6 +1676,34 @@ Finally, the field author can always provide its own custom `Edit` control. It r
 }
 ```
 
+### `actions`
+
+Buttons below the control of the field in `DataForm`, which suggest or compute a value. They do not show for read-only and disabled fields.
+
+-   Type: `array` of objects with
+    -   `id` (`string`): the unique identifier of the action.
+    -   `label` (`string`): the label of the button.
+    -   `callback` (`function`): receives the `item`, and returns the new value or a promise of it. The button is busy until then. Return `undefined` to keep the value. When it throws, the message of the error appears next to the button.
+    -   `icon` (SVG element, optional): the icon of the button.
+    -   `isEligible` (`function`, optional): receives the item, and returns whether to show the button.
+-   Optional.
+-   Example:
+
+```js
+{
+	id: 'summary',
+	type: 'text',
+	Edit: 'textarea',
+	actions: [
+		{
+			id: 'suggest',
+			label: 'Suggest a summary',
+			callback: async ( { item } ) => await summarize( item.content ),
+		},
+	],
+}
+```
+
 ### `readOnly`
 
 Boolean indicating that the field doesn't have an Edit  be rendered as read-only in Edit contexts. Read-only fields use the `render` function instead of their `Edit` component to display their value (e.g., in DataForm). This is different from disabled fields (see `isDisabled`) that still render their Edit component but are situationally disabled.

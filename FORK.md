@@ -572,3 +572,15 @@ In the editor: `gutenberg/packages/editor/src/components/bits/`, `hooks/bits.ts`
 - `block-library`: `src/bits/`, the module for relative dates on the site.
 
 Tests: `tests/phpunit/tests/bits/`, `tests/phpunit/tests/rest-api/rest-bits-controller.php`, `tests/e2e/specs/bits.test.js`, `gutenberg/packages/editor/src/components/bits/test/`, `bindings/test/fields`, `gutenberg/packages/block-library/src/bits/test/`, and in `gutenberg/packages/rich-text/` `delete`, `to-dom` and `to-plain-text`.
+
+### Plugins can add actions to a field
+
+**Intent:** A plugin adds a button like "Suggest a title" to the title, the slug, the excerpt, or its own field. Before, plugins searched the page for the input or the popover, waited for it with a `MutationObserver`, and put their own React app next to it.
+
+**How it works:** A field has `actions`, each with a `label` and a `callback` that returns the new value. `wp_update_entity_fields()` adds a script module with them to a field of core, and the actions of several plugins add up. `DataForm` shows them below the control, with a loading and an error state, so they work in the sidebar and in every other form. The title has no form in the canvas, so a toolbar shows its actions while it has the focus. In a template, they are in the toolbar of the Title block.
+
+**When syncing:** `resolveFieldsConfig()` lets the last module win for every other property of a field, but keeps the `actions` of all modules. The dialogs to rename a post and a block do not use fields, so they have no actions.
+
+**Files:** in `gutenberg/packages/`: `dataviews/src/components/dataform-field-actions/`, `dataviews/src/` (`components/dataform-layouts/regular/`, `field-types/index.tsx`, `types/field-api.ts`), `editor/src/components/post-title-actions/`, `editor/src/hooks/post-title-actions.tsx`, and `editor/src/` (`components/post-title/index.tsx`, `components/sidebar/dataform-post-summary.tsx`, `dataviews/fields-loader/`).
+
+**Tests:** `tests/e2e/specs/field-actions.test.js` with the example plugin `tests/e2e/assets/suggest-fields.php`, and the unit tests next to `dataform-field-actions` and `fields-loader`.
