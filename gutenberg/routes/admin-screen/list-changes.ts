@@ -26,6 +26,7 @@ const escapeHtml = ( text: string ) =>
 /** The argument with the view, and the others that the links of WordPress have. */
 const VIEW_ARGS: Record< string, string[] > = {
 	'edit-comments.php': [ 'comment_status', 'comment_type', 'p', 'user_id' ],
+	'sites.php': [ 'status' ],
 	'upload.php': [ 'attachment-filter' ],
 	'export-personal-data.php': [ 'filter-status' ],
 	'erase-personal-data.php': [ 'filter-status' ],
@@ -136,6 +137,73 @@ function getCommentChange(
 	};
 }
 
+/** The state that an action of a site or a user of the network gives, or takes away. */
+const STATE_CHANGES: Record<
+	string,
+	{ id: string; label: string; isOn: boolean }
+> = {
+	archive: { id: 'archived', label: __( 'Archived' ), isOn: true },
+	unarchive: { id: 'archived', label: '', isOn: false },
+	spam: { id: 'spam', label: _x( 'Spam', 'site' ), isOn: true },
+	unspam: { id: 'spam', label: '', isOn: false },
+	deactivate: {
+		id: 'deleted',
+		label: __( 'Flagged for Deletion' ),
+		isOn: true,
+	},
+	activate: { id: 'deleted', label: '', isOn: false },
+};
+
+/**
+ * Returns what an action does to the sites or the users of the network.
+ *
+ * @param list      The list.
+ * @param list.args
+ * @param action    The name of the action.
+ * @param ids       The IDs of the rows.
+ */
+function getStateChange(
+	{ args }: List,
+	action: string,
+	ids: Set< string >
+): ListChange< Row > {
+	const change = STATE_CHANGES[ action ];
+	return {
+		update: ( row ) => {
+			if ( ! ids.has( row.id ) ) {
+				return row;
+			}
+			if ( ! change || ( ! change.isOn && args.status === change.id ) ) {
+				// It is not in this view anymore.
+				return null;
+			}
+			const states = ( row.states ?? [] ).filter(
+				( { id } ) => id !== change.id
+			);
+			if ( change.isOn ) {
+				states.push( { id: change.id, label: change.label } );
+			}
+			// The server has the link for the opposite.
+			const { [ action ]: _, ...actions } = row.actions;
+			return { ...row, states, actions };
+		},
+		getCounts: ( { states = [] } ): Record< string, number > => {
+			if ( ! change ) {
+				return {
+					all: -1,
+					...Object.fromEntries(
+						states.map( ( { id } ) => [ id, -1 ] )
+					),
+				};
+			}
+			const wasOn = states.some( ( { id } ) => id === change.id );
+			return {
+				[ change.id ]: Number( change.isOn ) - Number( wasOn ),
+			};
+		},
+	};
+}
+
 /**
  * Returns what an action changes in the list, before the server has done it.
  *
@@ -164,7 +232,17 @@ export function getListChange(
 	) {
 		return getMediaChange( list, action, ids );
 	}
-	if ( file === 'edit-tags.php' && action === 'delete' ) {
+	if (
+		( file === 'sites.php' &&
+			( action in STATE_CHANGES || action === 'delete' ) ) ||
+		( file === 'users.php' && /^(un)?spam$/.test( action ) )
+	) {
+		return getStateChange( list, action, ids );
+	}
+	if (
+		( file === 'edit-tags.php' && action === 'delete' ) ||
+		( file === 'site-users.php' && action === 'remove' )
+	) {
 		return { update: ( row ) => ( ids.has( row.id ) ? null : row ) };
 	}
 	if ( file.endsWith( '-personal-data.php' ) && action === 'delete' ) {

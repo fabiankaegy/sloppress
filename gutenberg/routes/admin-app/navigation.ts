@@ -429,13 +429,19 @@ async function open( href: string, options: object, navigate: Navigate ) {
 	}
 }
 
+/** A request of a screen. */
+export interface SendInit extends RequestInit {
+	/** Whether the answer is another screen, such as one that asks first, and not a new version of this one. */
+	opensScreen?: boolean;
+}
+
 /**
  * Sends a request, and shows the screen that the server answers with. When someone takes the change
  * back, `showUndo()` can show that before the server has done it.
  */
 export type Send = (
 	url: string,
-	init?: RequestInit,
+	init?: SendInit,
 	showUndo?: () => void
 ) => Promise< void >;
 
@@ -528,7 +534,7 @@ function takeMessages(
  */
 async function send(
 	url: string,
-	init: RequestInit | undefined,
+	init: SendInit | undefined,
 	{
 		navigate,
 		onMessage,
@@ -560,10 +566,12 @@ async function send(
 	const canonical = source
 		.getElementById( 'wp-admin-canonical' )
 		?.getAttribute( 'href' );
-	const path = response.redirected
-		? getPath( canonical || response.url )
-		: currentPath;
-	const isSame = isSameScreen( path );
+	const isOther = init?.opensScreen && ! response.redirected;
+	const path =
+		response.redirected || isOther
+			? getPath( canonical || response.url )
+			: currentPath;
+	const isSame = ! isOther && isSameScreen( path );
 	const isActual = navigation === lastNavigation;
 	// The notices of this screen go away with it.
 	if ( screen && onMessage && ( isSame || isUndo || ! isActual ) ) {

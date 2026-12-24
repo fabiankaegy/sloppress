@@ -54,7 +54,7 @@ function wp_get_admin_app_form_layout( $file ) {
 			$layout = wp_admin_app_get_term_form_layout();
 			break;
 		default:
-			$layout = wp_admin_app_get_settings_form_layout( $file );
+			$layout = array( ...wp_admin_app_get_settings_form_layout( $file ), ...wp_admin_app_get_network_form_layout( $file ) );
 	}
 
 	/**
@@ -510,7 +510,7 @@ function wp_admin_app_take_form_row( $form, $holder, $name, $changes ) {
 		$element->closest( 'tr' )?->setAttribute( 'data-admin-app-taken', '' );
 		$row = $element->matches( 'tr' ) ? $element : wp_admin_app_create_form_row( $document, '', $element );
 	} else {
-		$row   = $form->querySelector( "tr.$name, tr#$name" );
+		$row   = str_contains( $name, '[' ) ? null : $form->querySelector( "tr.$name, tr#$name" );
 		$table = $row?->closest( 'table.form-table' );
 		if ( ! $row ) {
 			$controls = iterator_to_array( $form->querySelectorAll( sprintf( ':is(input, select, textarea)[name="%s"]:not([type="hidden"])', $name ) ) );

@@ -54,6 +54,16 @@
 
 /* All options. The names are keys, and people copy them. */
 
+/* The bar at the end sticks to the bottom of the screen, and not of the form. */
+.admin-app__options-form {
+	display: contents;
+}
+
+.admin-app__option-fields {
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
+	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+}
+
 .admin-app__option-name {
 	padding: 0;
 	background: none;

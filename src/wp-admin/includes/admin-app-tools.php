@@ -69,7 +69,7 @@ function wp_admin_app_read_tool( $file, $body ) {
 		},
 		'privacy-policy-guide.php' => wp_admin_app_read_policy_guide( $body ),
 		'options-privacy.php' => 'policyguide' === $tab ? wp_admin_app_read_policy_guide( $body ) : null,
-		default => null,
+		default => wp_admin_app_read_network_tool( $file, $body ),
 	};
 	return $tool ? $tool + array(
 		'description' => null,

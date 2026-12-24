@@ -18,6 +18,7 @@ import {
 	type AdminScreenState,
 	type ListChange,
 	type ListState,
+	type SendInit,
 } from '@wordpress/routes-admin-app';
 import { SelectControl, Text, TextareaControl } from '@wordpress/ui';
 import { ActionDialog } from './action-dialog';
@@ -108,7 +109,7 @@ export async function runListAction(
 	items: Row[]
 ) {
 	const { screen, list, submit } = changedList;
-	const { id, bulkId, isRun, isClick } = listAction;
+	const { id, bulkId, isRun, isOpen, isClick, form } = listAction;
 	const action = items[ 0 ].actions[ id ];
 	const isOne = items.length === 1 && !! action;
 	const { itemType } = list;
@@ -127,14 +128,24 @@ export async function runListAction(
 		clickControl( items[ 0 ], id );
 		return;
 	}
-	if ( isOne && ! ( isRun && action.href ) ) {
+	// Without markup, only the request for several rows does it.
+	if ( isOne && action.html && ! ( ( isRun || isOpen ) && action.href ) ) {
 		clickRowAction( action.html );
 		return;
 	}
-	const request: [ string, RequestInit? ] =
-		isOne && action.href
-			? [ new URL( action.href, window.location.href ).href ]
-			: getBulkRequest( list, items, { action: bulkId ?? id } );
+	let request: [ string, SendInit? ];
+	if ( isOne && action.href ) {
+		request = [ new URL( action.href, window.location.href ).href ];
+	} else if ( form ) {
+		request = getBulkRequest( { ...list, form }, items, {} );
+	} else {
+		request = getBulkRequest( list, items, { action: bulkId ?? id } );
+	}
+	if ( isOpen && canShowAgain() ) {
+		const [ url, init ] = request;
+		await submit( ( send ) => send( url, { ...init, opensScreen: true } ) );
+		return;
+	}
 	if ( isRun && ( ! list.isKept || canShowAgain() ) ) {
 		const change = getListChange( screen, list, id, items );
 		await ( change
@@ -294,6 +305,54 @@ async function sendReply( list: List, reply: Row[ 'reply' ], text: string ) {
 	}
 }
 
+/** How many names a dialog has. */
+const MAX_NAMES = 5;
+
+/**
+ * Returns the names of the rows that an action is for.
+ *
+ * @param items The rows.
+ */
+function getNames( items: Row[] ): string {
+	const names = items
+		.slice( 0, MAX_NAMES )
+		.map( ( { title } ) => title )
+		.join( ', ' );
+	const count = items.length - MAX_NAMES;
+	return count > 0
+		? sprintf(
+				/* translators: 1: List of names, 2: Number of items. */
+				_n( '%1$s and %2$d more', '%1$s and %2$d more', count ),
+				names,
+				count
+			)
+		: names;
+}
+
+/**
+ * Returns what the dialog says before items are deleted.
+ *
+ * @param items The items.
+ */
+const getDeleteQuestion = ( items: Row[] ) =>
+	items.length === 1
+		? sprintf(
+				/* translators: %s: Title of an item. */
+				__(
+					'“%s” will be permanently deleted. This cannot be undone.'
+				),
+				items[ 0 ].title
+			)
+		: sprintf(
+				/* translators: %d: Number of items. */
+				_n(
+					'%d item will be permanently deleted. This cannot be undone.',
+					'%d items will be permanently deleted. This cannot be undone.',
+					items.length
+				),
+				items.length
+			);
+
 /**
  * Returns the actions of a list: the row actions, and the bulk actions.
  *
@@ -304,7 +363,7 @@ export function useListActions( changedList: ChangedList ): Action< Row >[] {
 	return useMemo( () => {
 		const { screen, list, submit } = changedList;
 		const getAction = ( action: ListAction ): Action< Row > => {
-			const { id, label, bulkId, isRun } = action;
+			const { id, label, bulkId, isRun, confirm } = action;
 			const run = ( items: Row[] ) =>
 				runListAction( changedList, action, items );
 			const base = {
@@ -321,7 +380,8 @@ export function useListActions( changedList: ChangedList ): Action< Row >[] {
 						item.isSelectable &&
 						! list.rows.some( ( { actions } ) => actions[ id ] ) ),
 			};
-			if ( id !== 'delete' || ! ( isRun || list.itemType ) ) {
+			const isDelete = id === 'delete' && ( isRun || !! list.itemType );
+			if ( ! confirm && ! isDelete ) {
 				return { ...base, callback: ( items ) => void run( items ) };
 			}
 			return {
@@ -331,7 +391,7 @@ export function useListActions( changedList: ChangedList ): Action< Row >[] {
 				RenderModal: ( { items, closeModal } ) => (
 					<ActionDialog
 						label={ label }
-						isDestructive
+						isDestructive={ [ 'delete', 'remove' ].includes( id ) }
 						closeModal={ closeModal }
 						onConfirm={ () => {
 							const isDone = run( items );
@@ -340,25 +400,16 @@ export function useListActions( changedList: ChangedList ): Action< Row >[] {
 								: isDone;
 						} }
 					>
-						<Text>
-							{ items.length === 1
-								? sprintf(
-										/* translators: %s: Title of an item. */
-										__(
-											'“%s” will be permanently deleted. This cannot be undone.'
-										),
-										items[ 0 ].title
-									)
-								: sprintf(
-										/* translators: %d: Number of items. */
-										_n(
-											'%d item will be permanently deleted. This cannot be undone.',
-											'%d items will be permanently deleted. This cannot be undone.',
-											items.length
-										),
-										items.length
-									) }
-						</Text>
+						{ confirm ? (
+							<>
+								<Text variant="heading-sm">
+									{ getNames( items ) }
+								</Text>
+								<Text>{ confirm }</Text>
+							</>
+						) : (
+							<Text>{ getDeleteQuestion( items ) }</Text>
+						) }
 					</ActionDialog>
 				),
 			};

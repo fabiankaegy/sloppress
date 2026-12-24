@@ -39,6 +39,7 @@ function wp_get_admin_app_screens() {
 		'import.php'               => array(),
 		'index.php'                => array(),
 		'media-new.php'            => array(),
+		'network.php'              => array(),
 		'options-discussion.php'   => array(),
 		'options-general.php'      => array(),
 		'options-media.php'        => array(),
@@ -73,20 +74,17 @@ function wp_get_admin_app_screens() {
 	);
 	// An application opens it, and its request only counts once.
 	$screens['authorize-application.php'] = array( 'actions' => array() );
+	$screens                              = wp_admin_app_get_current_admin_screens( $screens );
 
 	/**
-	 * Filters the screens that the app shows from what their files print.
+	 * Filters the screens that the app shows from what their files print, for the admin of a site,
+	 * of the network or of a user.
 	 *
 	 * Remove a screen to always open the classic one.
 	 *
 	 * @param array[] $screens The screens, keyed by the name of their file. See wp_get_admin_app_screens().
 	 */
 	$screens = apply_filters( 'admin_app_screens', $screens );
-
-	if ( is_network_admin() || is_user_admin() ) {
-		// They have files with the same names.
-		$screens = array_intersect_key( $screens, array( 'index.php' => true ) );
-	}
 	return wp_supports_react_server() ? $screens : array();
 }
 
@@ -98,7 +96,7 @@ function wp_get_admin_app_screens() {
  * @return string The name of the setting.
  */
 function wp_get_admin_app_screen_setting( $file ) {
-	return 'screen_' . str_replace( '-', '_', basename( $file, '.php' ) );
+	return 'screen_' . str_replace( array( '-', '/' ), '_', substr( wp_admin_app_get_file_path( $file ), 0, -strlen( '.php' ) ) );
 }
 
 /**

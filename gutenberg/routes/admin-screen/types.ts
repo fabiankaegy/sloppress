@@ -46,6 +46,8 @@ export interface Row {
 	cells: Record< string, string >;
 	/** The row actions, by name. */
 	actions: Record< string, RowAction >;
+	/** Such as "Archived" for a site. The column with the status shows them. */
+	states?: { id: string; label: string }[];
 	/** For the reply to a comment. */
 	reply?: { postId: number; commentId: number; isPending: boolean };
 	/** Whether a plugin or a theme is on, and the row action that changes it. */
@@ -71,6 +73,12 @@ export interface ListAction {
 	bulkId: string | null;
 	/** Whether it leads back to the list, so that it does not need a page load. */
 	isRun: boolean;
+	/** Whether it leads to another screen of the app, such as one that asks first. */
+	isOpen: boolean;
+	/** What a dialog says before it runs. */
+	confirm: string | null;
+	/** Its own request for several rows. */
+	form: ListForm | null;
 	/** Whether scripts of plugins can listen to the control of the classic table. */
 	isClick: boolean;
 }

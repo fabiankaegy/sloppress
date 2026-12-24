@@ -28,8 +28,8 @@ import {
 	type AdminScreenState,
 	type HeaderAction,
 } from '@wordpress/routes-admin-app';
-import { Icon, Switch } from '@wordpress/ui';
-import type { ReactNode } from 'react';
+import { Badge, Icon, Switch } from '@wordpress/ui';
+import type { ComponentProps, ReactNode } from 'react';
 import {
 	runListAction,
 	useListActions,
@@ -41,12 +41,26 @@ import { ServerHtml } from './server-html';
 import { getNavigation } from './tabs';
 import type { List, Row, Screen } from './types';
 import { useForms } from './use-forms';
-/* eslint-disable-next-line @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
+/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
 import './style.css';
+import './network/style.css';
+/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 const getItemId = ( { id }: Row ) => id;
 const getItemLevel = ( { level }: Row ) => level;
 const PAGE_SIZES = [ 10, 20, 50, 100 ];
+
+/** How the states of a row look, by their name. */
+const STATE_INTENTS: Record<
+	string,
+	ComponentProps< typeof Badge >[ 'intent' ]
+> = {
+	archived: 'draft',
+	deleted: 'high',
+	main: 'informational',
+	spam: 'medium',
+	super: 'informational',
+};
 
 interface ListContext {
 	list: List;
@@ -67,6 +81,11 @@ function ItemSwitch( { item }: { item: Row } ) {
 	const { list, isNavigating, run } = useContext( Context );
 	const [ isClicked, setIsClicked ] = useState( false );
 	const isPlugin = list.itemType === 'plugin';
+	const label = isPlugin
+		? /* translators: %s: The name of a plugin. */
+			__( '%s is active' )
+		: /* translators: %s: The name of a theme. */
+			__( '%s is enabled' );
 	const { isOn, action } = item.switch!;
 	if ( isClicked && ! isNavigating ) {
 		// The answer is here, or a script asks something first.
@@ -78,11 +97,7 @@ function ItemSwitch( { item }: { item: Row } ) {
 				// It moves right away, and back when the request fails.
 				checked={ isOn !== isClicked }
 				disabled={ isClicked || ! action }
-				aria-label={ sprintf(
-					/* translators: %s: The name of a plugin or a theme. */
-					__( '%s is active' ),
-					item.title
-				) }
+				aria-label={ sprintf( label, item.title ) }
 				onCheckedChange={ () => {
 					setIsClicked( true );
 					run( action!, item );
@@ -124,6 +139,24 @@ function Cell( { item, column }: { item: Row; column: string } ) {
 			} }
 			dangerouslySetInnerHTML={ { __html: item.cells[ column ] ?? '' } }
 		/>
+	);
+}
+
+/**
+ * The status of a row, with what is special about it.
+ *
+ * @param props
+ * @param props.states Such as "Archived".
+ */
+function States( { states }: { states: NonNullable< Row[ 'states' ] > } ) {
+	return (
+		<span className="admin-app__states">
+			{ states.map( ( { id, label } ) => (
+				<Badge key={ id } intent={ STATE_INTENTS[ id ] ?? 'none' }>
+					{ label }
+				</Badge>
+			) ) }
+		</span>
 	);
 }
 
@@ -178,7 +211,12 @@ export function getFields( list: List ): Field< Row >[] {
 			enableSorting: !! orderby,
 			filterBy: false,
 			getValue: ( { item } ) => item.cells[ id ],
-			render: ( { item } ) => <Cell item={ item } column={ id } />,
+			render: ( { item } ) =>
+				id === 'status' && item.states?.length ? (
+					<States states={ item.states } />
+				) : (
+					<Cell item={ item } column={ id } />
+				),
 		} ) ),
 		...list.filters.map( ( { name, label, elements } ): Field< Row > => ( {
 			id: name,
