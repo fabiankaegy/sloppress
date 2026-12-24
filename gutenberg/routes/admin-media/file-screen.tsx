@@ -29,13 +29,13 @@ import {
 import { ServerHtml } from '../admin-screen/server-html';
 import type { Screen } from '../admin-screen/types';
 import { useForms } from '../admin-screen/use-forms';
-import { changeImage } from './change-image';
 import { ConfirmDialog } from '../admin-screen/confirm-dialog';
 import { DeleteFiles } from './delete-files';
 import { FileLinks } from './details-panel';
 import { Facts } from './facts';
 import { FileUrl } from './file-url';
 import { Preview } from './preview';
+import { RestoreDialog } from './restore-dialog';
 import type { FileForm, FormField } from './types';
 /* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
 import '../admin-screen/content.css';
@@ -45,6 +45,21 @@ import './style.css';
 const ImageEditor = lazy( () => import( './image-editor' ) );
 
 type Values = Record< string, string >;
+
+/**
+ * Sets in the URL whether the image editor is open, so that it is a link to it.
+ *
+ * @param isOpen Whether it is open.
+ */
+function setEditorInUrl( isOpen: boolean ) {
+	const url = new URL( window.location.href );
+	if ( isOpen ) {
+		url.searchParams.set( 'image-editor', '' );
+	} else {
+		url.searchParams.delete( 'image-editor' );
+	}
+	replaceAddress( url.href );
+}
 
 function getField( { id, label, type, elements }: FormField ): Field< Values > {
 	const base = { id, label };
@@ -87,7 +102,8 @@ export function FileScreen( {
 	screen: Screen;
 	media: FileForm;
 } ) {
-	const { file, delete: remove, imageEditor } = media;
+	const { file, delete: remove } = media;
+	const { imageEditor } = file;
 	const [ isEditing, setIsEditing ] = useState( false );
 	const [ hasDetails, setHasDetails ] = useState( false );
 	const admin = useAdminScreen(
@@ -189,10 +205,9 @@ export function FileScreen( {
 	useEffect( () => {
 		setIsEditing( 'image-editor' in screen.args );
 	}, [ screen.args ] );
-	const removeEditorFromUrl = () => {
-		const url = new URL( window.location.href );
-		url.searchParams.delete( 'image-editor' );
-		replaceAddress( url.href );
+	const edit = ( isOpen: boolean ) => {
+		setIsEditing( isOpen );
+		setEditorInUrl( isOpen );
 	};
 	/**
 	 * Shows the image that the server has changed.
@@ -200,7 +215,7 @@ export function FileScreen( {
 	 * @param message What it did.
 	 */
 	const showImage = async ( message: string ) => {
-		removeEditorFromUrl();
+		setEditorInUrl( false );
 		await submit( async ( send ) => {
 			await send( window.location.href );
 			showMessage( message );
@@ -230,7 +245,7 @@ export function FileScreen( {
 			label: __( 'Edit image' ),
 			icon: pencil,
 			isPrimary: true,
-			onClick: () => setIsEditing( true ),
+			onClick: () => edit( true ),
 		} );
 	}
 	const runDelete = () =>
@@ -315,11 +330,8 @@ export function FileScreen( {
 			{ isEditing && imageEditor ? (
 				<Suspense fallback={ <div className="admin-app__stage" /> }>
 					<ImageEditor
-						file={ media }
-						onCancel={ () => {
-							removeEditorFromUrl();
-							setIsEditing( false );
-						} }
+						file={ file }
+						onCancel={ () => edit( false ) }
 						onSave={ showImage }
 					/>
 				</Suspense>
@@ -343,19 +355,11 @@ export function FileScreen( {
 				</Modal>
 			) }
 			{ dialog === 'restore' && imageEditor && (
-				<ConfirmDialog
-					title={ __( 'Restore original' ) }
-					text={ __(
-						'The image goes back to how it was uploaded. Your changes to it are lost.'
-					) }
+				<RestoreDialog
+					file={ file }
 					onClose={ () => setDialog( undefined ) }
-					onConfirm={ () => {
-						changeImage( file.id, imageEditor, { do: 'restore' } )
-							.then( () =>
-								showImage( __( 'Original image restored.' ) )
-							)
-							.catch( ( { message } ) => showMessage( message ) );
-					} }
+					onRestore={ showImage }
+					onError={ showMessage }
 				/>
 			) }
 		</AdminScreen>

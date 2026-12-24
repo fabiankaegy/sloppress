@@ -121,6 +121,8 @@
 }
 
 .admin-app .admin-app__quick-edit .inline-editor .timestamp-wrap input {
+	/* For four digits. Firefox makes the fields wider than their `size`, and they have to fit in one line. */
+	max-width: 48px;
 	padding-inline: var(--wpds-dimension-padding-xs);
 	text-align: center;
 }
