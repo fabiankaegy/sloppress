@@ -456,6 +456,7 @@ One command makes a block that works, and changes show up in the open editor. `t
 
 - **`create.js`** creates the block and a plugin for it. `wp_register_react_app()` registers all block types of an app, so that the plugin is one line.
 - **`watch.js` and `reload.js`:** The build of `--watch` has the URL of a small server on the computer of the developer. PHP only adds its script for people who can activate plugins. In the editor, a new component replaces the old one, so what people wrote stays. For that, `editor.jsx` keeps the current `edit` of each block.
+- **Fast while watching:** The bundles of client components take most of the time, so `build()` keeps them in the `cache` that it gets, until one of their files changes. The result has to be the same as without it, byte for byte, which `tests/react/build.mjs` checks.
 - **`blocks.js`** compares components with their `block.json`, and writes types for TypeScript. `types/` has the types of what components import.
 - **Errors:** A block with an error does not take the page with it. Developers see the reason in its place.
 - **Tests:** `npm run test:react-build`, and `tests/e2e/specs/react-server.test.js`.
