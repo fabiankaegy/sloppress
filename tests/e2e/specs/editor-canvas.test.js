@@ -28,6 +28,8 @@ const LAYOUTS = `<!-- wp:paragraph --><p></p><!-- /wp:paragraph -->
 <!-- wp:paragraph --><p>Ends with a line break<br></p><!-- /wp:paragraph -->
 <!-- wp:group {"align":"full","layout":{"type":"constrained"},"style":{"spacing":{"padding":{"top":"40px"}}}} --><div class="wp-block-group alignfull" style="padding-top:40px"><!-- wp:columns {"align":"wide"} --><div class="wp-block-columns alignwide"><!-- wp:column {"width":"66.66%"} --><div class="wp-block-column" style="flex-basis:66.66%"><!-- wp:heading {"align":"wide"} --><h2 class="wp-block-heading alignwide">Wide</h2><!-- /wp:heading --></div><!-- /wp:column --><!-- wp:column {"width":"33.33%"} --><div class="wp-block-column" style="flex-basis:33.33%"><!-- wp:paragraph --><p>Side</p><!-- /wp:paragraph --></div><!-- /wp:column --></div><!-- /wp:columns --></div><!-- /wp:group -->
 <!-- wp:group {"layout":{"type":"flex","justifyContent":"space-between"}} --><div class="wp-block-group"><!-- wp:paragraph --><p>Left</p><!-- /wp:paragraph --><!-- wp:paragraph --><p>Right</p><!-- /wp:paragraph --></div><!-- /wp:group -->
+<!-- wp:group {"layout":{"type":"flex"}} --><div class="wp-block-group"><!-- wp:paragraph {"style":{"typography":{"fontSize":"10px","lineHeight":"1"}}} --><p style="font-size:10px;line-height:1">Small</p><!-- /wp:paragraph --><!-- wp:spacer {"height":"40px"} --><div style="height:40px" aria-hidden="true" class="wp-block-spacer"></div><!-- /wp:spacer --></div><!-- /wp:group -->
+<!-- wp:group {"layout":{"type":"flex","orientation":"vertical"}} --><div class="wp-block-group"><!-- wp:spacer {"height":"40px"} --><div style="height:40px" aria-hidden="true" class="wp-block-spacer"></div><!-- /wp:spacer --><!-- wp:paragraph --><p>Below</p><!-- /wp:paragraph --></div><!-- /wp:group -->
 <!-- wp:image {"id":ID,"align":"left","width":"200px"} --><figure class="wp-block-image alignleft is-resized"><img src="URL" alt="" class="wp-image-ID" style="width:200px"/></figure><!-- /wp:image -->
 <!-- wp:paragraph --><p>Next to the image</p><!-- /wp:paragraph -->
 <!-- wp:gallery {"linkTo":"none","align":"wide"} --><figure class="wp-block-gallery alignwide has-nested-images columns-default is-cropped"><!-- wp:image {"id":ID} --><figure class="wp-block-image"><img src="URL" alt="" class="wp-image-ID"/><figcaption class="wp-element-caption">Caption</figcaption></figure><!-- /wp:image --><!-- wp:image {"id":ID} --><figure class="wp-block-image"><img src="URL" alt="" class="wp-image-ID"/></figure><!-- /wp:image --></figure><!-- /wp:gallery -->`;
@@ -98,6 +100,7 @@ test.describe( 'The canvas of the editor from the server', () => {
 		for ( const content of [
 			blocks,
 			LAYOUTS.replaceAll( 'ID', id ).replaceAll( 'URL', url ),
+			'',
 		] ) {
 			posts.push(
 				await requestUtils.createPost( {
