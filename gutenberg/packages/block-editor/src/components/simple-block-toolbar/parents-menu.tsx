@@ -71,11 +71,12 @@ function Menu( {
 		}
 	}, [ pointedId, isOutlined, toggleBlockHighlight ] );
 	useEffect( () => {
-		if ( pointedId ) {
-			return () => {
-				toggleBlockHighlight( pointedId, false );
-			};
+		if ( ! pointedId ) {
+			return;
 		}
+		return () => {
+			toggleBlockHighlight( pointedId, false );
+		};
 	}, [ pointedId, toggleBlockHighlight ] );
 
 	const groups = useMemo(
