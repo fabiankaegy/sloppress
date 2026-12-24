@@ -208,7 +208,7 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 		$GLOBALS['taxonomy'] = 'post_tag';
 		$table               = $this->print_list( _get_list_table( 'WP_Terms_List_Table', array( 'screen' => 'edit-post_tag' ) ) );
 
-		// WooCommerce has a column for its handles.
+		// Plugins can have a column for their handles.
 		$table = preg_replace( array( '#</tr>\s*</thead>#', '#</tr>(?=\s*</tbody>)#' ), array( '<th id="handle"></th></tr></thead>', '<td><input type="hidden" name="term_id" value="1"></td></tr>' ), $table );
 		$list  = wp_admin_app_read_list( 'edit-tags.php', $this->parse( $table ), true );
 		$this->assertNotContains( 'handle', array_column( $list['columns'], 'id' ) );
