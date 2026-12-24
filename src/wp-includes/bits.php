@@ -39,6 +39,9 @@
 /**
  * Replaces the bits of a block with their current values.
  *
+ * Also works for a piece of HTML, such as one attribute of a block whose text does
+ * not pass the `render_block` filter.
+ *
  * Runs on the block that holds them, with its context. No marker is left after
  * that, also not for bits that keep their fallback. The filter runs again for
  * every ancestor of the block, and an ancestor could have the context of another
@@ -94,16 +97,7 @@ function _wp_render_link_bits( string $html, WP_Block $block ): string {
 			continue;
 		}
 
-		list( $fallback, $query ) = explode( '#wp-bit=', $href, 2 );
-		wp_parse_str( "wp-bit=$query", $attributes );
-		$attributes = array_filter( $attributes, 'is_string' );
-		$url        = _wp_get_bit_url(
-			array(
-				'name'       => $attributes['wp-bit'] ?? '',
-				'attributes' => array_diff_key( $attributes, array( 'wp-bit' => '' ) ),
-			),
-			$block
-		) ?? $fallback;
+		$url = _wp_render_url_bit( $href, $block );
 
 		// A link without an address is plain text. An empty address would link to the current page.
 		if ( '' === $url ) {
@@ -114,6 +108,38 @@ function _wp_render_link_bits( string $html, WP_Block $block ): string {
 	}
 
 	return $links->get_updated_html();
+}
+
+/**
+ * Replaces an address that is a bit with its current value.
+ *
+ * Also for a URL that is not in the HTML of a link, such as one in an attribute
+ * of a block.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string   $url   The saved URL, which has the bit in its fragment.
+ * @param WP_Block $block The block that holds the URL.
+ * @return string A URL that is not escaped: the current one, or the part before
+ *                the bit when there is none. Empty when the value is empty.
+ */
+function _wp_render_url_bit( string $url, WP_Block $block ): string {
+	if ( ! str_contains( $url, '#wp-bit=' ) ) {
+		return $url;
+	}
+
+	list( $fallback, $query ) = explode( '#wp-bit=', $url, 2 );
+	wp_parse_str( "wp-bit=$query", $attributes );
+	$attributes = array_filter( $attributes, 'is_string' );
+
+	return _wp_get_bit_url(
+		array(
+			'name'       => $attributes['wp-bit'] ?? '',
+			'attributes' => array_diff_key( $attributes, array( 'wp-bit' => '' ) ),
+		),
+		$block
+	) ?? $fallback;
 }
 
 /**

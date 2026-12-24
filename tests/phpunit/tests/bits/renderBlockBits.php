@@ -447,6 +447,18 @@ class Tests_Bits_RenderBlockBits extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * @covers ::_wp_render_url_bit
+	 */
+	public function test_an_address_outside_of_html() {
+		$this->register_source( 'https://example.com/?a=1&#038;b=2', array( 'fields' => array( array( 'type' => 'url' ) ) ) );
+		$block = new WP_Block( array( 'blockName' => 'core/paragraph' ) );
+
+		$this->assertSame( 'https://example.com/?a=1&b=2', _wp_render_url_bit( 'https://old.example/#wp-bit=test/value', $block ) );
+		$this->assertSame( 'https://old.example/?a=1&b=2', _wp_render_url_bit( 'https://old.example/?a=1&b=2#wp-bit=gone/value', $block ) );
+		$this->assertSame( 'https://old.example/#top', _wp_render_url_bit( 'https://old.example/#top', $block ) );
+	}
+
 	public function test_only_url_fields_are_addresses() {
 		update_option( 'blogname', 'https://example.com/' );
 

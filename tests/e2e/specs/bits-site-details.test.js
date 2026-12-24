@@ -68,7 +68,9 @@ test( 'Live values work together on the page of an event', async ( {
 	postFactory,
 	siteSettings,
 } ) => {
+	const siteTitle = 'Harbour & Co';
 	await siteSettings.set( {
+		title: siteTitle,
 		site_details: [
 			{ key: 'ferry', label: 'Ferry', value: '€14 & up' },
 			{
@@ -85,7 +87,6 @@ test( 'Live values work together on the page of an event', async ( {
 			},
 		],
 	} );
-	const { title: siteTitle } = await siteSettings.get();
 	const search = postFactory.uniqueTitle( 'Story' );
 	const titles = [ `${ search } A`, `${ search } B` ];
 	for ( const title of titles ) {

@@ -61,7 +61,7 @@ function _block_bindings_post_meta_get_value( array $source_args, $block_instanc
 function _block_bindings_post_meta_get_fields(): array {
 	$fields = array();
 
-	foreach ( array( '', ...get_post_types() ) as $post_type ) {
+	foreach ( array_merge( array( '' ), array_values( get_post_types() ) ) as $post_type ) {
 		foreach ( get_registered_meta_keys( 'post', $post_type ) as $key => $meta ) {
 			if ( empty( $meta['show_in_rest'] ) || 'object' === $meta['type'] || 'footnotes' === $key || is_protected_meta( $key, 'post' ) ) {
 				continue;
