@@ -1,7 +1,7 @@
 <?php
 /**
  * The navigation of the admin: the groups of the menu, the row with the pages of the current
- * section, and the pages that a user pinned.
+ * section, and the favorite pages of a user.
  *
  * It only changes how the menu is printed. `$menu` and `$submenu` stay what WordPress and
  * plugins put into them. The browser makes the row and opens the other sections, see
@@ -51,7 +51,7 @@ function wp_get_admin_menu_item_group( $item ) {
 	)[ $id ] ?? 'plugins';
 
 	if ( 'plugins' === $group && str_starts_with( $id, 'menu-posts-' ) ) {
-		// Others are data of a plugin, such as the field groups of ACF.
+		// Those that are not public are data of a plugin, and have no page on the site.
 		$types = array_map( 'sanitize_html_class', get_post_types( array( 'public' => true ) ) );
 		$group = in_array( substr( $id, strlen( 'menu-posts-' ) ), $types, true ) ? 'content' : 'plugins';
 	}
@@ -125,25 +125,25 @@ function wp_get_admin_submenu_url( $slug, $parent_slug ) {
 }
 
 /**
- * Returns the pages that the user pinned, as items of the admin menu. Pages that do not exist now,
+ * Returns the favorite pages of the user, as items of the admin menu. Pages that do not exist now,
  * for example because their plugin is not active, are not in it.
  *
  * @param array $menu    The menu.
  * @param array $submenu The pages below its items.
- * @return array The items, in the order that the user pinned them.
+ * @return array The items, in the order that the user added them.
  */
-function wp_get_pinned_admin_menu_items( $menu, $submenu ) {
-	$pins = (array) get_user_option( 'admin_menu_pins' );
-	if ( ! array_filter( $pins ) ) {
+function wp_get_favorite_admin_menu_items( $menu, $submenu ) {
+	$favorites = (array) get_user_option( 'admin_menu_favorites' );
+	if ( ! array_filter( $favorites ) ) {
 		return array();
 	}
 
-	$items = array_fill_keys( $pins, null );
+	$items = array_fill_keys( $favorites, null );
 	foreach ( $menu as $parent_item ) {
 		foreach ( $submenu[ $parent_item[2] ] ?? array() as $page ) {
 			$url = wp_get_admin_submenu_url( $page[2], $parent_item[2] );
 			if ( array_key_exists( $url, $items ) && current_user_can( $page[1] ) ) {
-				$items[ $url ] ??= array( $page[0], $page[1], esc_url( $url ), $page[3] ?? '', 'menu-top menu-pinned', 'menu-pinned-' . md5( $url ), $parent_item[6] ?? '' );
+				$items[ $url ] ??= array( $page[0], $page[1], esc_url( $url ), $page[3] ?? '', 'menu-top menu-favorite', 'menu-favorite-' . md5( $url ), $parent_item[6] ?? '' );
 			}
 		}
 	}
@@ -172,7 +172,7 @@ function wp_print_admin_navigation( $menu, $submenu ) {
 	while ( isset( $menu[ $start ] ) && 'menu-dashboard' === ( $menu[ $start ][5] ?? '' ) ) {
 		++$start;
 	}
-	array_splice( $menu, $start, 0, wp_get_pinned_admin_menu_items( $menu, $submenu ) );
+	array_splice( $menu, $start, 0, wp_get_favorite_admin_menu_items( $menu, $submenu ) );
 	_wp_menu_output( $menu, $submenu );
 }
 
@@ -185,15 +185,13 @@ function wp_print_admin_section() {
 		return;
 	}
 	printf(
-		'<nav id="wp-admin-section" class="hide-if-no-js" hidden data-nonce="%1$s" data-more="%2$s"><ul></ul><button type="button" class="wp-admin-section__pin" aria-pressed="false" data-pin="%3$s" data-unpin="%4$s">%5$s%6$s</button></nav>',
-		esc_attr( wp_create_nonce( 'admin-menu-pin' ) ),
+		'<nav id="wp-admin-section" class="hide-if-no-js" hidden data-nonce="%1$s" data-more="%2$s"><ul></ul><button type="button" class="wp-admin-section__favorite" data-add="%3$s" data-remove="%4$s">%5$s%6$s</button></nav>',
+		esc_attr( wp_create_nonce( 'admin-menu-favorite' ) ),
 		esc_attr__( 'More' ),
-		/* translators: %s: Name of a page. */
-		esc_attr__( 'Keep %s at the top of the menu' ),
-		/* translators: %s: Name of a page. */
-		esc_attr__( 'Remove %s from the top of the menu' ),
-		wp_get_icon( 'core-admin/star-empty', array( 'size' => 20 ) ),
-		wp_get_icon( 'core-admin/star-filled', array( 'size' => 20 ) )
+		esc_attr__( 'Add to favorites' ),
+		esc_attr__( 'Remove from favorites' ),
+		wp_get_icon( 'core-admin/heart', array( 'size' => 20 ) ),
+		wp_get_icon( 'core-admin/heart-filled', array( 'size' => 20 ) )
 	);
 	wp_print_inline_script_tag( 'wpAdminNavigation.start();' );
 }
@@ -211,33 +209,39 @@ function wp_admin_navigation_enqueue() {
 add_action( 'admin_enqueue_scripts', 'wp_admin_navigation_enqueue', 11 );
 
 /**
- * Adds the class that the styles of the navigation need.
+ * Adds the classes that the styles of the navigation need.
  *
  * @param string $classes The classes of the body.
  * @return string The classes.
  */
 function wp_admin_navigation_body_class( $classes ) {
-	return wp_has_admin_navigation() ? "$classes has-admin-navigation" : $classes;
+	if ( ! wp_has_admin_navigation() ) {
+		return $classes;
+	}
+	$classes .= ' has-admin-navigation';
+	// A classic screen gets the frame that the screens of the app have. The editor of posts has the whole space.
+	$has_sheet = ! has_action( 'in_admin_header', 'wp_admin_app_print_start_script' ) && ! get_current_screen()?->is_block_editor();
+	return $has_sheet ? "$classes has-admin-sheet" : $classes;
 }
 add_filter( 'admin_body_class', 'wp_admin_navigation_body_class' );
 
 /**
- * Pins a page to the admin menu, or removes the pin.
+ * Adds a page to the favorites in the admin menu, or removes it.
  */
-function wp_ajax_admin_menu_pin() {
-	check_ajax_referer( 'admin-menu-pin' );
+function wp_ajax_admin_menu_favorite() {
+	check_ajax_referer( 'admin-menu-favorite' );
 
 	// It is only compared with the addresses in the menu, and `sanitize_text_field()` would remove encoded characters.
 	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-	$url  = is_string( $_POST['url'] ?? null ) ? wp_check_invalid_utf8( wp_unslash( $_POST['url'] ) ) : '';
-	$pins = array_diff( array_filter( (array) get_user_option( 'admin_menu_pins' ) ), array( $url ) );
-	if ( ! empty( $_POST['pin'] ) && '' !== $url && strlen( $url ) <= 500 && count( $pins ) < 50 ) {
-		$pins[] = $url;
+	$url       = is_string( $_POST['url'] ?? null ) ? wp_check_invalid_utf8( wp_unslash( $_POST['url'] ) ) : '';
+	$favorites = array_diff( array_filter( (array) get_user_option( 'admin_menu_favorites' ) ), array( $url ) );
+	if ( ! empty( $_POST['favorite'] ) && '' !== $url && strlen( $url ) <= 500 && count( $favorites ) < 50 ) {
+		$favorites[] = $url;
 	}
-	update_user_option( get_current_user_id(), 'admin_menu_pins', array_values( $pins ) );
+	update_user_option( get_current_user_id(), 'admin_menu_favorites', array_values( $favorites ) );
 	wp_send_json_success();
 }
-add_action( 'wp_ajax_admin-menu-pin', 'wp_ajax_admin_menu_pin' );
+add_action( 'wp_ajax_admin-menu-favorite', 'wp_ajax_admin_menu_favorite' );
 
 /**
  * Prints the setting for the classic menu in the profile.

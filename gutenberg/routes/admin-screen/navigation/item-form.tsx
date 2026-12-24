@@ -138,7 +138,10 @@ export function ItemForm( {
 							{ __( 'Use the title' ) }
 						</WCButton>
 					</>
-				) : undefined,
+				) : (
+					// The line is always there, so that nothing moves with the first letter.
+					original && __( 'It changes together with the title.' )
+				),
 			},
 			{
 				id: 'url',

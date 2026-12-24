@@ -1,6 +1,6 @@
 /**
  * The navigation of the admin: the row with the pages of the current section, the pages of
- * the other sections next to the menu, and the pages that the user pinned.
+ * the other sections next to the menu, and the favorite pages of the user.
  *
  * Everything comes from the menu that WordPress prints, and follows it when it changes, because
  * the admin app and some plugins mark another item without a page load. A click in the row is a
@@ -19,6 +19,8 @@ window.wpAdminNavigation = ( function() {
 	const OWN_KEY = 'wp-admin-own-sections';
 	const OPEN_DELAY = 80;
 	const CLOSE_DELAY = 200;
+	/** How long the pointer can rest on its way to the open pages. */
+	const REST_DELAY = 500;
 
 	// The header of a list has a button for these.
 	const ADD_PAGES = /\/(?:post|user|media|site)-new\.php|\/link-add\.php|\/(?:plugin|theme)-install\.php/;
@@ -28,12 +30,12 @@ window.wpAdminNavigation = ( function() {
 	// Their first page is the list, which is called "All Posts" in the menu.
 	const LISTS = /\/(?:edit|users|sites|link-manager)\.php/;
 
-	let menu, wrap, section, list, pinButton, observer;
+	let menu, wrap, section, list, favoriteButton, observer;
 
 	/* ── The current section ── */
 
 	const getCurrentItem = () =>
-		menu.querySelector( ':scope > li:is(.wp-has-current-submenu, .current):not(.menu-pinned)' );
+		menu.querySelector( ':scope > li:is(.wp-has-current-submenu, .current):not(.menu-favorite)' );
 
 	const getLinks = ( item ) =>
 		Array.from( item.querySelectorAll( ':scope > .wp-submenu > li:not(.wp-submenu-head) > a[href]' ) ).filter(
@@ -73,7 +75,13 @@ window.wpAdminNavigation = ( function() {
 		if ( link.target ) {
 			copy.target = link.target;
 		}
-		copy.append( ...getName( link, item ).childNodes );
+		const name = getName( link, item );
+		const counts = Array.from( name.children );
+		counts.forEach( ( count ) => count.remove() );
+		const text = document.createElement( 'span' );
+		text.className = 'wp-admin-section__name';
+		text.textContent = text.dataset.name = name.textContent.trim();
+		copy.append( text, ...counts.flatMap( ( count ) => [ ' ', count ] ) );
 		element.append( copy );
 		return { element, copy, link };
 	}
@@ -116,9 +124,11 @@ window.wpAdminNavigation = ( function() {
 			}
 		} );
 
-		showPins( current );
+		showFavorites( current );
 		if ( section.hidden === isShown ) {
 			section.hidden = ! isShown;
+			// For the styles, because `:has()` on the body makes every change of the page slow.
+			document.documentElement.classList.toggle( 'has-admin-section', isShown );
 			shownPage = null;
 			if ( canMove ) {
 				moveContent( isShown ? -1 : 1 );
@@ -130,7 +140,7 @@ window.wpAdminNavigation = ( function() {
 				fitSection();
 				shownPage = currentPage;
 			}
-			showPinButton( currentPage );
+			showFavoriteButton( currentPage );
 		}
 	}
 
@@ -256,61 +266,61 @@ window.wpAdminNavigation = ( function() {
 		}
 	}
 
-	/* ── Pinned pages ── */
+	/* ── Favorites ── */
 
 	/** What the user changed since the page loaded, by the address of the page. */
-	const pins = new Map();
+	const favorites = new Map();
 
-	const getPins = () => Array.from( menu.querySelectorAll( ':scope > .menu-pinned' ) );
+	const getFavorites = () => Array.from( menu.querySelectorAll( ':scope > .menu-favorite' ) );
 	const getUrl = ( link ) => link.getAttribute( 'href' );
-	const findPin = ( url ) => getPins().find( ( pin ) => ! pin.hidden && getUrl( pin.firstElementChild ) === url );
+	const findFavorite = ( url ) => getFavorites().find( ( favorite ) => ! favorite.hidden && getUrl( favorite.firstElementChild ) === url );
 
-	function showPinButton( { link, copy } ) {
+	function showFavoriteButton( { link } ) {
 		const item = link.closest( 'li.menu-top' );
-		const isPinned = !! findPin( getUrl( link ) );
-		const label = ( isPinned ? pinButton.dataset.unpin : pinButton.dataset.pin ).replace( '%s', copy.textContent.trim() );
+		const isFavorite = !! findFavorite( getUrl( link ) );
+		const label = isFavorite ? favoriteButton.dataset.remove : favoriteButton.dataset.add;
 		// The menu already has the first page of a section.
-		pinButton.hidden = link.href === item.querySelector( ':scope > a' ).href && ! isPinned;
-		pinButton.setAttribute( 'aria-pressed', String( isPinned ) );
-		pinButton.setAttribute( 'aria-label', label );
-		pinButton.title = label;
-		pinButton.page = { link, copy };
+		favoriteButton.hidden = link.href === item.querySelector( ':scope > a' ).href && ! isFavorite;
+		favoriteButton.classList.toggle( 'is-favorite', isFavorite );
+		favoriteButton.setAttribute( 'aria-label', label );
+		favoriteButton.title = label;
+		favoriteButton.link = link;
 	}
 
-	function createPin( url ) {
+	function createFavorite( url ) {
 		const link = Array.from( menu.querySelectorAll( '.wp-submenu a[href]' ) ).find( ( element ) => getUrl( element ) === url );
 		if ( ! link ) {
 			return;
 		}
 		const item = link.closest( 'li.menu-top' );
-		const pin = document.createElement( 'li' );
-		pin.className = 'menu-top menu-pinned wp-not-current-submenu';
-		const pinLink = document.createElement( 'a' );
-		pinLink.className = 'menu-top';
-		pinLink.href = url;
+		const favorite = document.createElement( 'li' );
+		favorite.className = 'menu-top menu-favorite wp-not-current-submenu';
+		const favoriteLink = document.createElement( 'a' );
+		favoriteLink.className = 'menu-top';
+		favoriteLink.href = url;
 		const name = document.createElement( 'div' );
 		name.className = 'wp-menu-name';
 		name.append( ...link.cloneNode( true ).childNodes );
-		pinLink.append( item.querySelector( '.wp-menu-image' ).cloneNode( true ), name );
-		pin.append( pinLink );
-		( getPins().pop() || menu.querySelector( ':scope > #menu-dashboard' ) || menu.querySelector( ':scope > #menu-search' ) )?.after( pin );
+		favoriteLink.append( item.querySelector( '.wp-menu-image' ).cloneNode( true ), name );
+		favorite.append( favoriteLink );
+		( getFavorites().pop() || menu.querySelector( ':scope > #menu-dashboard' ) || menu.querySelector( ':scope > #menu-search' ) )?.after( favorite );
 	}
 
-	/** Shows the pins, also after the app replaced the menu with an older one. */
-	function showPins( current ) {
-		pins.forEach( ( isPinned, url ) => {
-			const [ first, ...others ] = getPins().filter( ( pin ) => getUrl( pin.firstElementChild ) === url );
-			others.forEach( ( pin ) => pin.remove() );
-			if ( first && first.hidden === isPinned ) {
-				first.hidden = ! isPinned;
-			} else if ( ! first && isPinned ) {
-				createPin( url );
+	/** Shows the favorites, also after the app replaced the menu with an older one. */
+	function showFavorites( current ) {
+		favorites.forEach( ( isFavorite, url ) => {
+			const [ first, ...others ] = getFavorites().filter( ( favorite ) => getUrl( favorite.firstElementChild ) === url );
+			others.forEach( ( favorite ) => favorite.remove() );
+			if ( first && first.hidden === isFavorite ) {
+				first.hidden = ! isFavorite;
+			} else if ( ! first && isFavorite ) {
+				createFavorite( url );
 			}
 		} );
-		getPins().forEach( ( pin ) => {
-			const link = pin.firstElementChild;
-			const isCurrent = !! current && ! pin.hidden && link.href === current.href;
-			[ pin, link ].forEach( ( element ) => element.classList.toggle( 'current', isCurrent ) );
+		getFavorites().forEach( ( favorite ) => {
+			const link = favorite.firstElementChild;
+			const isCurrent = !! current && ! favorite.hidden && link.href === current.href;
+			[ favorite, link ].forEach( ( element ) => element.classList.toggle( 'current', isCurrent ) );
 			if ( isCurrent ) {
 				link.setAttribute( 'aria-current', 'page' );
 			} else {
@@ -319,23 +329,23 @@ window.wpAdminNavigation = ( function() {
 		} );
 	}
 
-	function togglePin() {
-		const { link } = pinButton.page;
+	function toggleFavorite() {
+		const { link } = favoriteButton;
 		const url = getUrl( link );
-		const isPinned = ! findPin( url );
+		const isFavorite = ! findFavorite( url );
 		const change = ( value ) => {
-			pins.set( url, value );
+			favorites.set( url, value );
 			update();
 		};
-		change( isPinned );
+		change( isFavorite );
 		window.fetch( ajaxurl, {
 			method: 'POST',
-			body: new URLSearchParams( { action: 'admin-menu-pin', _ajax_nonce: section.dataset.nonce, url, pin: isPinned ? 1 : '' } )
+			body: new URLSearchParams( { action: 'admin-menu-favorite', _ajax_nonce: section.dataset.nonce, url, favorite: isFavorite ? 1 : '' } )
 		} ).then( ( response ) => {
 			if ( ! response.ok ) {
 				throw new Error( response.statusText );
 			}
-		} ).catch( () => change( ! isPinned ) );
+		} ).catch( () => change( ! isFavorite ) );
 	}
 
 	/* ── The pages of the other sections, next to the menu ── */
@@ -424,13 +434,14 @@ window.wpAdminNavigation = ( function() {
 		if ( openItem && ! isOnItsWay( event ) ) {
 			open( item );
 			from = { x: event.clientX, y: event.clientY };
-		} else if ( item !== nextItem ) {
+		} else if ( openItem || item !== nextItem ) {
+			// Each movement in the direction of the open pages starts the time again, also a slow one.
 			clearTimeout( timeout );
 			nextItem = item;
 			timeout = setTimeout( () => {
 				open( item );
 				from = { x: event.clientX, y: event.clientY };
-			}, openItem ? CLOSE_DELAY : OPEN_DELAY );
+			}, openItem ? REST_DELAY : OPEN_DELAY );
 		}
 	}
 
@@ -501,6 +512,10 @@ window.wpAdminNavigation = ( function() {
 		showSection( canMove );
 		menu.querySelectorAll( ':scope > .wp-has-submenu:not(.opensub) > a:not([aria-expanded])' ).forEach( ( link ) => link.setAttribute( 'aria-expanded', 'false' ) );
 		const item = getCurrentItem();
+		// WordPress only says which page is the current one, and that is not visible in the menu.
+		const link = item?.querySelector( ':scope > .wp-has-current-submenu' );
+		menu.querySelectorAll( ':scope > li > [aria-current="true"]' ).forEach( ( element ) => element !== link && element.removeAttribute( 'aria-current' ) );
+		link?.setAttribute( 'aria-current', 'true' );
 		if ( item !== lastItem ) {
 			lastItem = item;
 			showCurrentItem();
@@ -517,7 +532,7 @@ window.wpAdminNavigation = ( function() {
 			return;
 		}
 		list = section.querySelector( 'ul' );
-		pinButton = section.querySelector( '.wp-admin-section__pin' );
+		favoriteButton = section.querySelector( '.wp-admin-section__favorite' );
 		createMore();
 
 		wrap.scrollTop = Number( window.sessionStorage.getItem( SCROLL_KEY ) );
@@ -529,16 +544,27 @@ window.wpAdminNavigation = ( function() {
 		document.addEventListener( 'wp-admin-screen-shown', () => update( true ) );
 		new ResizeObserver( () => section.hidden || fitSection() ).observe( section );
 
-		document.addEventListener( 'DOMContentLoaded', findOwnSection );
+		document.addEventListener( 'DOMContentLoaded', () => {
+			findOwnSection();
+			// The screens of `@wordpress/boot` have a sheet of their own.
+			if ( document.querySelector( '.boot-layout-container' ) ) {
+				document.body.classList.remove( 'has-admin-sheet' );
+			}
+		} );
 
 		section.addEventListener( 'click', onSectionClick );
-		pinButton.addEventListener( 'click', togglePin );
+		favoriteButton.addEventListener( 'click', toggleFavorite );
 		menu.addEventListener( 'pointermove', onPointerMove );
 		menu.addEventListener( 'pointerleave', onPointerLeave );
 		menu.addEventListener( 'keydown', onKeyDown );
 		menu.addEventListener( 'click', ( event ) => {
 			clickedItem = event.target.closest( ITEMS );
 			close();
+			if ( PHONE.matches && clickedItem ) {
+				// A section low in the drawer opens its pages below the edge of the screen.
+				const item = clickedItem;
+				window.requestAnimationFrame( () => item.scrollIntoView( { block: item.offsetHeight > window.innerHeight / 2 ? 'start' : 'nearest' } ) );
+			}
 		} );
 		menu.addEventListener( 'focusout', ( event ) => {
 			if ( openItem?.contains( event.target ) && ! openItem.contains( event.relatedTarget ) && ! openItem.matches( ':hover' ) ) {

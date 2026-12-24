@@ -6,7 +6,7 @@
  * @group admin
  *
  * @covers ::wp_group_admin_menu
- * @covers ::wp_get_pinned_admin_menu_items
+ * @covers ::wp_get_favorite_admin_menu_items
  */
 class Tests_Admin_WpAdminNavigation extends WP_UnitTestCase {
 
@@ -115,7 +115,7 @@ class Tests_Admin_WpAdminNavigation extends WP_UnitTestCase {
 		);
 	}
 
-	public function test_pins_are_only_pages_that_the_user_can_open() {
+	public function test_favorites_are_only_pages_that_the_user_can_open() {
 		$menu    = array( $this->item( 'edit.php', 'menu-posts' ), $this->item( 'shop', 'toplevel_page_shop' ) );
 		$submenu = array(
 			'edit.php' => array(
@@ -124,14 +124,14 @@ class Tests_Admin_WpAdminNavigation extends WP_UnitTestCase {
 			),
 			'shop'     => array( array( 'Secret', 'do_not_allow', 'secret.php' ) ),
 		);
-		$this->assertSame( array(), wp_get_pinned_admin_menu_items( $menu, $submenu ) );
+		$this->assertSame( array(), wp_get_favorite_admin_menu_items( $menu, $submenu ) );
 
-		update_user_option( get_current_user_id(), 'admin_menu_pins', array( 'edit-tags.php?taxonomy=genre&post_type=book', 'secret.php', 'gone.php', 'edit-tags.php?taxonomy=category' ) );
-		$pins = wp_get_pinned_admin_menu_items( $menu, $submenu );
+		update_user_option( get_current_user_id(), 'admin_menu_favorites', array( 'edit-tags.php?taxonomy=genre&post_type=book', 'secret.php', 'gone.php', 'edit-tags.php?taxonomy=category' ) );
+		$favorites = wp_get_favorite_admin_menu_items( $menu, $submenu );
 
-		$this->assertSame( array( 'Genres', 'Categories' ), array_column( $pins, 0 ), 'In the order of the user, without the others.' );
-		$this->assertSame( 'edit-tags.php?taxonomy=genre&#038;post_type=book', $pins[0][2] );
-		$this->assertSame( 'dashicons-admin-generic', $pins[0][6], 'The icon of the section.' );
+		$this->assertSame( array( 'Genres', 'Categories' ), array_column( $favorites, 0 ), 'In the order of the user, without the others.' );
+		$this->assertSame( 'edit-tags.php?taxonomy=genre&#038;post_type=book', $favorites[0][2] );
+		$this->assertSame( 'dashicons-admin-generic', $favorites[0][6], 'The icon of the section.' );
 	}
 
 	public function test_the_address_is_the_one_in_the_menu() {

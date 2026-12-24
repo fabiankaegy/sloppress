@@ -258,6 +258,36 @@ class Tests_Menu_WpEditableMenu extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Plugins can also read the fields of WordPress.
+	 *
+	 * @covers WP_Classic_Menu::save
+	 */
+	public function test_plugins_get_what_the_classic_form_sends() {
+		$menu  = $this->create_classic_menu( array( 'menu-item-title' => 'One' ), array( 'menu-item-title' => 'Two' ) );
+		$items = $menu->get_items();
+		$ids   = array_column( array_column( $items, 'attrs' ), 'itemId' );
+		$sent  = null;
+		add_action(
+			'wp_update_nav_menu',
+			static function ( $menu_id, $data = null ) use ( &$sent ) {
+				// The first time, only the name is saved.
+				$sent = null === $data ? wp_unslash( $_POST ) : $sent;
+			},
+			10,
+			2
+		);
+
+		$items[0]['children'] = array( $items[1] );
+		$this->save( $menu, array( $items[0] ) );
+
+		$this->assertSame( 'update', $sent['action'] );
+		$this->assertSame( array_combine( $ids, array( 'One', 'Two' ) ), $sent['menu-item-title'] );
+		$this->assertSame( array_combine( $ids, array( '0', (string) $ids[0] ) ), $sent['menu-item-parent-id'] );
+		$this->assertSame( array_combine( $ids, array( '1', '2' ) ), $sent['menu-item-position'] );
+		$this->assertSame( 1, wp_verify_nonce( $sent['update-nav-menu-nonce'], 'update-nav_menu' ) );
+	}
+
+	/**
 	 * Many plugins delete their data when the form does not have it.
 	 */
 	public function test_moving_an_item_keeps_what_plugins_store_for_it() {

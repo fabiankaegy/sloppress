@@ -24,7 +24,10 @@ export function TitleMenu( {
 			icon={ chevronDown }
 			text={ title }
 			label={ label }
-			popoverProps={ { placement: 'bottom-start' } }
+			popoverProps={ {
+				placement: 'bottom-start',
+				className: 'admin-app__title-menu-list',
+			} }
 			toggleProps={ {
 				className: 'admin-app__title-menu',
 				iconPosition: 'right',

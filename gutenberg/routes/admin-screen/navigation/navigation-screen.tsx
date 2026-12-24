@@ -10,6 +10,7 @@ import {
 import {
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -209,6 +210,9 @@ function DeleteModal( {
 
 const NO_ITEMS: ReadonlySet< string > = new Set();
 
+/** Where the browser keeps the height of the header of the site. */
+const STRIP_KEY = 'wp-admin-menu-strip';
+
 const getState = ( screen: NavigationData ): MenuState => ( {
 	name: screen.title,
 	items: screen.menu,
@@ -390,7 +394,14 @@ export function NavigationScreen( {
 	);
 
 	const isStrip = view === 'fields';
-	const [ stripHeight, setStripHeight ] = useState< number | null >( 96 );
+	const [ stripHeight, setStripHeight ] = useState( 96 );
+	// The header usually has the height of the last time, so nothing below it moves when it is there.
+	useLayoutEffect( () => {
+		const last = Number( window.localStorage.getItem( STRIP_KEY ) );
+		if ( last ) {
+			setStripHeight( last );
+		}
+	}, [] );
 	useEffect( () => {
 		if ( ! frame ) {
 			return;
@@ -404,7 +415,11 @@ export function NavigationScreen( {
 		const show = () => {
 			showSelection( frame, path, isStrip );
 			if ( isStrip ) {
-				setStripHeight( showHeader( frame ) );
+				const height = showHeader( frame );
+				if ( height !== null ) {
+					setStripHeight( height );
+					window.localStorage.setItem( STRIP_KEY, String( height ) );
+				}
 			}
 		};
 		show();
@@ -1154,9 +1169,7 @@ export function NavigationScreen( {
 							isStrip ? 'is-strip' : ''
 						}` }
 						data-device="desktop"
-						style={
-							isStrip ? { height: stripHeight ?? 0 } : undefined
-						}
+						style={ isStrip ? { height: stripHeight } : undefined }
 					>
 						<SiteFrame
 							url={ firstUrl }

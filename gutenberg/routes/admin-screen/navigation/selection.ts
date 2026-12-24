@@ -84,14 +84,20 @@ export function showSelection(
  * submenus that are open.
  *
  * @param frame The frame with the page.
- * @return The height in the admin, or null when the page has no menu or does not show.
+ * @return The height in the admin, or null while it is not there or does not show. 0 for a page without the menu.
  */
 export function showHeader( frame: HTMLIFrameElement ) {
 	const { contentDocument: doc, contentWindow } = frame;
 	const menu = doc && getMenu( doc );
 	const box = frame.parentElement;
-	if ( ! menu || ! contentWindow || ! box?.clientWidth ) {
+	if ( ! doc || ! contentWindow || ! box?.clientWidth ) {
 		return null;
+	}
+	if ( ! menu ) {
+		// The page is not there yet, or it has no menu.
+		return doc.URL === 'about:blank' || doc.readyState !== 'complete'
+			? null
+			: 0;
 	}
 	const header =
 		menu.closest( 'header, footer, .wp-block-template-part' ) ?? menu;

@@ -224,7 +224,7 @@ When upstream changes a file that is removed here, look whether the new files ne
 
 ### Icons
 
-`gutenberg/packages/icons` has the icons that upstream does not have: `heart` and `heart-filled` for favorites, and `cursor` for the Design mode.
+`gutenberg/packages/icons` has the icons that upstream does not have: `heart` and `heart-filled` for favorites, also in PHP, and `cursor` for the Design mode.
 
 - **Use an icon of upstream first.** A new one goes into this package, as an SVG in `src/library/` and an entry in `src/manifest.json`, not into the feature that needs it.
 - **Draw it like its neighbors:** a line of 1.5 on a 24 by 24 canvas, one object, about 14 to 16 wide. Compare it with them at 24 pixels.
@@ -1103,11 +1103,12 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 **How it works:** Only the output changes. `$menu`, `$submenu` and all functions and hooks for them stay the same.
 
 - **Groups:** The dashboard, the content, the site (appearance to settings), and what plugins add. They are only set apart by space. The order in a group is the one of the plugins and of `menu_order`. Plugins are last, so that a new one moves nothing. A public post type is content, except when it is in the section of its plugin, as in a shop. The filter `admin_menu_item_group` changes the group of an item.
-- **The row** comes from the menu, in the browser, before the first paint. It follows the menu when the app or a plugin marks another page there. A click in it is a click on the link in the menu, because plugins listen to these. It leaves out pages to add something, because the header has a button for that, and does not show for one page. What does not fit is under "More". A plugin that prints the same links above its screen, such as ACF, has no row. The block editor has none either.
+- **The row** comes from the menu, in the browser, before the first paint. It follows the menu when the app or a plugin marks another page there. A click in it is a click on the link in the menu, because plugins listen to these. It leaves out pages to add something, because the header has a button for that, and does not show for one page. What does not fit is under "More". There is no row when a plugin prints the same links above its screen. The block editor has none either.
 - **The pages of other sections** open next to the menu. The pointer can go to them across other items. They are not in the order of the Tab key: the arrow keys open them, and Escape closes them. On touch screens, a tap opens the section.
-- **Pinned pages** are below the dashboard. The star in the row pins the current page. They are in the user option `admin_menu_pins`, as addresses. Nothing sorts itself by use, because people remember places.
+- **Favorites** are below the dashboard. The heart in the row adds the current page. They are in the user option `admin_menu_favorites`, as addresses. Nothing sorts itself by use, because people remember places.
 - **Search** is the command palette. The button in the menu only opens it, and the one in the toolbar only shows on phones.
 - **The menu scrolls on its own,** and only when it is too long. That is why the pages next to it are `position: fixed`.
+- **A classic screen is a sheet, too,** with the corners of the app. Its background can come from any element of a plugin, so the frame is on top of it: the shadow of an element that belongs to the menu. Bars of plugins stay visible.
 - **The classic menu** is a choice in the profile. The filter `admin_navigation` decides it for a site. Without the app, the menu is the classic one too, so the tests of upstream do not change.
 - **Phones** keep the drawer of WordPress, with the pages below their section.
 
@@ -1140,6 +1141,21 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 **Files:** `src/wp-admin/includes/admin-notifications.php` and `class-wp-admin-notifications.php`, `src/js/_enqueues/admin/admin-notifications.js` and `src/wp-admin/css/admin-notifications.css`. Small changes are in `common.js`, and in `screen-document.ts`, `screen-scripts.ts` and `style.css` in `gutenberg/routes/admin-app/`.
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminNotifications.php`, `tests/e2e/specs/admin-notifications.test.js` with the example plugin `tests/e2e/assets/admin-notifications.php`, which also runs in Firefox and WebKit, and `gutenberg/routes/admin-app/test/screen-document.browser.test.ts`.
+
+### The toolbar has one line
+
+**Intent:** With many plugins, the toolbar had a second line that covered the page, and a phone did not show the items of plugins at all. Now it has one line, and what does not fit is in a menu "More". Every item can be reached on every screen.
+
+- **The items of plugins go first,** from the end. Those of WordPress, the notifications and the account stay. When even these do not fit, the site name gets shorter, and on a phone all of them get narrower. On a phone, the menu has all items of plugins.
+- **There are only general rules,** and no names of plugins. The list of what belongs to WordPress is in `wp_admin_design_print_toolbar_script()`. Add new items of WordPress to it.
+- **In the menu, each item only has its name and its count.** Plugins draw their items for the toolbar, with icons, colors and texts that only screen readers get.
+- **An item stays the same element,** with its ID and its listeners. So its script still works.
+- **The script is in the page,** right after the toolbar, because nothing should move after the first paint. Without JavaScript, the toolbar has more lines.
+- **The app** compares the toolbar with the one of the next screen. So the items go back before that (`wp-admin-screen-change`), and into the menu again after it (`wp-admin-screen-shown`).
+
+**Files:** `src/js/_enqueues/lib/admin-bar-more.js`, the end of `src/wp-includes/css/admin-bar-design.css`, `src/wp-includes/admin-design.php`, `gutenberg/routes/admin-app/screen-document.ts` and `src/wp-admin/includes/admin-app.php`.
+
+**Tests:** `tests/e2e/specs/toolbar-more.test.js` with the example plugin `tests/e2e/assets/toolbar-items.php`.
 
 ### DataViews and DataForm only render what changed
 

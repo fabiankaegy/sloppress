@@ -393,6 +393,16 @@ return array(
 		'collections' => array( 'core', 'core-admin' ),
 		'dashicons'   => array( 'dashicons-heading' ),
 	),
+	'heart'               => array(
+		'label'       => _x( 'Heart', 'icon label', 'gutenberg' ),
+		'filePath'    => 'library/heart.svg',
+		'collections' => array( 'core-admin' ),
+	),
+	'heart-filled'        => array(
+		'label'       => _x( 'Heart Filled', 'icon label', 'gutenberg' ),
+		'filePath'    => 'library/heart-filled.svg',
+		'collections' => array( 'core-admin' ),
+	),
 	'help'                => array(
 		'label'       => _x( 'Help', 'icon label', 'gutenberg' ),
 		'filePath'    => 'library/help.svg',

@@ -440,6 +440,8 @@ function wp_admin_app_print_page_data() {
 			element.querySelectorAll( '*' ).forEach( ( child, index ) => page.elements.set( child, copies[ index ] ) );
 			return copy;
 		};
+		// Scripts can have moved what is in these parts, and put it back for the copy.
+		document.dispatchEvent( new Event( 'wp-admin-screen-change' ) );
 		document.querySelectorAll( '.admin-app__server-html' ).forEach( copyElements );
 		page.pluginHtml = Array.from( document.querySelectorAll( '.admin-app__plugin-html' ), ( element ) => [ element, element.innerHTML ] );
 		for ( const id of [ 'adminmenu', 'wpadminbar', 'screen-meta', 'screen-meta-links' ] ) {
@@ -463,6 +465,7 @@ function wp_admin_app_print_page_data() {
 			}
 		} );
 		page.endObserver.observe( document.getElementById( 'wp-admin-app-notices' ), { childList: true, subtree: true } );
+		document.dispatchEvent( new Event( 'wp-admin-screen-shown' ) );
 	} )
 	JS;
 	wp_print_inline_script_tag(

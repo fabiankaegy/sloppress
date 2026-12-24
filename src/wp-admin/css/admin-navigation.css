@@ -21,11 +21,11 @@
 	}
 }
 
-.has-admin-navigation:has(#wp-admin-section:not([hidden])) {
+.has-admin-section .has-admin-navigation {
 	--wp-admin-section-height: var(--wp-admin-section-size);
 }
 
-/* ── Search and pinned pages ── */
+/* ── Search and favorites ── */
 
 .has-admin-navigation #adminmenumain #adminmenu [hidden] {
 	display: none;
@@ -79,8 +79,8 @@
 	outline-offset: calc(var(--wpds-border-width-focus) * -1);
 }
 
-/* The page that shows is pinned, so its section is quiet. */
-.has-admin-navigation #adminmenumain #adminmenu:has(> .menu-pinned.current) > .wp-has-current-submenu > a.wp-has-current-submenu {
+/* The page that shows is a favorite, so its section is quiet. */
+.has-admin-navigation #adminmenumain #adminmenu:has(> .menu-favorite.current) > .wp-has-current-submenu > a.wp-has-current-submenu {
 	background: transparent;
 	box-shadow: none;
 	color: var(--wp-admin-chrome-fg);
@@ -127,7 +127,7 @@
 	display: none;
 }
 
-#wp-admin-section :is(li > a, li > button, .wp-admin-section__pin) {
+#wp-admin-section :where(li > a, li > button, .wp-admin-section__favorite) {
 	align-items: center;
 	background: transparent;
 	block-size: 28px;
@@ -142,6 +142,30 @@
 	padding: 0 var(--wpds-dimension-padding-sm);
 	text-decoration: none;
 	white-space: nowrap;
+}
+
+/* As wide as when it is the current one, so that a click does not move the others. */
+#wp-admin-section .wp-admin-section__name {
+	display: inline-grid;
+}
+
+#wp-admin-section .wp-admin-section__name::after {
+	block-size: 0;
+	content: attr(data-name) / "";
+	font-weight: var(--wpds-typography-font-weight-emphasis);
+	overflow: hidden;
+	visibility: hidden;
+}
+
+/* A finger needs more space. */
+@media (pointer: coarse) {
+	.has-admin-navigation {
+		--wp-admin-section-size: 44px;
+	}
+
+	#wp-admin-section :where(li > a, li > button, .wp-admin-section__favorite) {
+		block-size: 44px;
+	}
 }
 
 #wp-admin-section li > a[aria-current] {
@@ -180,25 +204,25 @@
 	transform: rotate(45deg);
 }
 
-#wp-admin-section .wp-admin-section__pin {
+#wp-admin-section .wp-admin-section__favorite {
 	flex: none;
 	padding: 0 var(--wpds-dimension-padding-xs);
 }
 
-#wp-admin-section .wp-admin-section__pin[hidden] {
+#wp-admin-section .wp-admin-section__favorite[hidden] {
 	display: none;
 }
 
-#wp-admin-section .wp-admin-section__pin svg {
+#wp-admin-section .wp-admin-section__favorite svg {
 	fill: currentcolor;
 }
 
-#wp-admin-section .wp-admin-section__pin[aria-pressed="false"] svg:last-child,
-#wp-admin-section .wp-admin-section__pin[aria-pressed="true"] svg:first-child {
+#wp-admin-section .wp-admin-section__favorite:not(.is-favorite) svg:last-child,
+#wp-admin-section .wp-admin-section__favorite.is-favorite svg:first-child {
 	display: none;
 }
 
-#wp-admin-section .wp-admin-section__pin[aria-pressed="true"] {
+#wp-admin-section .wp-admin-section__favorite.is-favorite {
 	color: var(--wp-admin-chrome-fg);
 }
 
@@ -238,6 +262,37 @@
 
 	#wp-admin-section {
 		margin-inline-start: var(--wp-admin-menu-size);
+	}
+
+	/*
+	 * ── The sheet of a classic screen ──
+	 *
+	 * Its background can come from the body, or from any element that a plugin has. So the frame is
+	 * on top of it, as the shadow of an element with the size of the sheet. It is a part of the menu,
+	 * so it goes away on screens where a plugin hides the menu.
+	 */
+	.has-admin-navigation.has-admin-sheet #wpcontent {
+		margin-inline-end: var(--wpds-dimension-gap-sm);
+	}
+
+	.has-admin-navigation.has-admin-sheet #wpfooter {
+		inset-block-end: var(--wpds-dimension-gap-sm);
+		inset-inline-end: var(--wpds-dimension-gap-sm);
+	}
+
+	.has-admin-navigation.has-admin-sheet #adminmenumain::after {
+		border-radius: var(--wpds-border-radius-xl);
+		/* Wider than the frame, because its outer corners are round, too. */
+		box-shadow: 0 0 0 calc(var(--wpds-dimension-gap-sm) * 3) var(--wp-admin-chrome-bg);
+		/* Some plugins have a bar where the row is, and the frame must not cover it. */
+		clip-path: inset(0 calc(var(--wpds-dimension-gap-sm) * -1) calc(var(--wpds-dimension-gap-sm) * -1));
+		content: "";
+		inset-block: var(--wp-admin-section-height, 0) var(--wpds-dimension-gap-sm);
+		inset-inline: var(--wp-admin-menu-size) var(--wpds-dimension-gap-sm);
+		pointer-events: none;
+		position: absolute;
+		/* Above the fixed bars of plugins, and below the menu. */
+		z-index: 9980;
 	}
 
 	/* ── The menu scrolls on its own ── */
@@ -410,26 +465,26 @@
 		block-size: 44px;
 	}
 
-	#wp-admin-section .wp-admin-section__pin {
+	#wp-admin-section .wp-admin-section__favorite {
 		display: none;
 	}
 }
 
 /* On a small phone, the toolbar is in the content, so it would be below the row. */
 @media screen and (max-width: 600px) {
-	html.wp-toolbar:has(#wp-admin-section:not([hidden])) {
+	html.wp-toolbar.has-admin-section {
 		padding-block-start: 46px;
 	}
 
-	.has-admin-navigation:has(#wp-admin-section:not([hidden])) #wpadminbar {
+	.has-admin-section .has-admin-navigation #wpadminbar {
 		position: fixed;
 	}
 
-	.has-admin-navigation:has(#wp-admin-section:not([hidden])) #wpbody {
+	.has-admin-section .has-admin-navigation #wpbody {
 		padding-block-start: 0;
 	}
 
-	.has-admin-navigation:has(#wp-admin-section:not([hidden])) #adminmenumain #adminmenu {
+	.has-admin-section .has-admin-navigation #adminmenumain #adminmenu {
 		top: 0;
 	}
 }

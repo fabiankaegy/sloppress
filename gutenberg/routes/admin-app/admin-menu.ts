@@ -155,8 +155,8 @@ export function getScreen( path: string, settings: Settings ): string {
 const getMenuLinks = ( menu: Element, screen: string, settings: Settings ) =>
 	Array.from(
 		menu.querySelectorAll< HTMLAnchorElement >(
-			// A page that the user pinned is in its section, too.
-			'li:not(.menu-pinned) > a[href]'
+			// A favorite page is in its section, too.
+			'li:not(.menu-favorite) > a[href]'
 		)
 	).filter(
 		( link ) =>

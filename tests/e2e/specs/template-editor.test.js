@@ -87,6 +87,15 @@ test.describe( 'Templates in the editor of posts', () => {
 				...( await page
 					.getByRole( 'button', { name: 'Dismiss this notice' } )
 					.allTextContents() ),
+				// With more than the template in it, the editor asks what to save.
+				await page.evaluate( () =>
+					window.wp.data
+						.select( 'core' )
+						.__experimentalGetDirtyEntityRecords()
+						.map( ( { kind, name, key } ) => [ kind, name, key ].join( '/' ) )
+						.join()
+				),
+				await page.evaluate( () => document.activeElement?.outerHTML.slice( 0, 200 ) ),
 			] )
 			.toContainEqual( expect.stringMatching( /updated\./ ) );
 

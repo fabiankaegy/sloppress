@@ -110,7 +110,7 @@ final class WP_Classic_Menu extends WP_Editable_Menu {
 		}
 		$post    = $_POST; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- The screen checked its own.
 		$request = $_REQUEST;
-		self::set_form( $id, $data['items'], $old );
+		self::set_form( $id, $data, $old );
 		try {
 			$result = $this->save_items( $id, $data['items'], $old );
 			if ( is_wp_error( $result ) ) {
@@ -229,31 +229,65 @@ final class WP_Classic_Menu extends WP_Editable_Menu {
 	}
 
 	/**
-	 * Puts the fields that plugins add to the items in `$_POST`, as when the classic screen saves a menu.
+	 * Puts everything in `$_POST` that the form of the classic screen sends when it saves a menu: the menu, its items,
+	 * and the fields that plugins add to these.
 	 *
 	 * Plugins delete their data when it is not in there, also when someone only moves an item.
 	 *
 	 * @param int     $menu_id The menu.
-	 * @param array[] $items   The items.
+	 * @param array   $data    The menu. See WP_Editable_Menu::save().
 	 * @param array[] $old     The items before, by their ID.
 	 */
-	private static function set_form( $menu_id, $items, $old ) {
+	private static function set_form( $menu_id, $data, $old ) {
 		$form = array(
-			'menu'                  => $menu_id,
+			'action'                => 'update',
+			'menu'                  => (string) $menu_id,
+			'menu-name'             => $data['name'],
 			'update-nav-menu-nonce' => wp_create_nonce( 'update-nav_menu' ),
-			// Advanced Custom Fields has its own.
-			'_acf_nonce'            => wp_create_nonce( 'nav_menu' ),
+			'closedpostboxesnonce'  => wp_create_nonce( 'closedpostboxes' ),
+			'meta-box-order-nonce'  => wp_create_nonce( 'meta-box-order' ),
+			'menu-locations'        => array_fill_keys( $data['locations'], (string) $menu_id ),
 		);
-		foreach ( has_action( 'wp_nav_menu_item_custom_fields' ) ? self::flatten( $items ) : array() as $item ) {
-			$item_id = (int) ( $item['attrs']['itemId'] ?? 0 );
-			if ( isset( $old[ $item_id ] ) && ! isset( $form['menu-item-db-id'][ $item_id ] ) ) {
-				$form['menu-item-db-id'][ $item_id ] = $item_id;
-
-				$fields = array();
-				wp_parse_str( (string) ( $item['fields'] ?? self::get_form_values( self::get_custom_fields( $item_id, $menu_id ) ) ), $fields );
-				$form = array_replace_recursive( $form, $fields );
-			}
+		if ( $data['hasNewPages'] ) {
+			$form['auto-add-pages'] = '1';
 		}
+
+		$has_fields = has_action( 'wp_nav_menu_item_custom_fields' );
+		$position   = 0;
+		$add_items  = static function ( $items, $parent_id ) use ( &$add_items, &$form, &$position, $has_fields, $menu_id, $old ) {
+			foreach ( $items as $item ) {
+				$attrs   = (array) ( $item['attrs'] ?? array() );
+				$item_id = (int) ( $attrs['itemId'] ?? 0 );
+				++$position;
+				// A new item has no ID yet, and the same item twice is a copy.
+				$is_known = isset( $old[ $item_id ] ) && ! isset( $form['menu-item-db-id'][ $item_id ] );
+				if ( $is_known ) {
+					$form['menu-item-db-id'][ $item_id ] = (string) $item_id;
+					foreach ( self::get_item_data( $attrs, $position, $parent_id ) as $name => $value ) {
+						// The form has no field for this one.
+						if ( 'menu-item-status' !== $name ) {
+							$form[ $name ][ $item_id ] = (string) $value;
+						}
+					}
+					if ( $has_fields ) {
+						$fields = array();
+						wp_parse_str( (string) ( $item['fields'] ?? self::get_form_values( self::get_custom_fields( $item_id, $menu_id ) ) ), $fields );
+						$form = array_replace_recursive( $form, $fields );
+					}
+				}
+				$add_items( (array) ( $item['children'] ?? array() ), $is_known ? $item_id : 0 );
+			}
+		};
+		$add_items( $data['items'], 0 );
+
+		/**
+		 * Filters what a classic menu sends when it saves, for plugins that check more than the fields of the items,
+		 * such as a nonce that they print elsewhere on the classic screen.
+		 *
+		 * @param array $form    The fields, by their name in the form.
+		 * @param int   $menu_id The menu.
+		 */
+		$form  = (array) apply_filters( 'classic_menu_form_data', $form, $menu_id );
 		$_POST = wp_slash( $form );
 		// Some plugins read this one.
 		$_REQUEST = $_POST + $_REQUEST;

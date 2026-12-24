@@ -136,3 +136,21 @@ function wp_admin_design_enqueue_core_classes() {
 	wp_enqueue_style( 'admin-classes', "/wp-admin/css/admin-classes$suffix.css", array( 'colors', 'wp-theme' ) );
 }
 add_action( 'admin_enqueue_scripts', 'wp_admin_design_enqueue_core_classes', PHP_INT_MIN );
+
+/**
+ * Prints the script that keeps the toolbar in one line. The items of plugins that have no space are in a menu "More".
+ *
+ * It is right after the toolbar and not a file, so that nothing moves after the first paint. Without JavaScript, the
+ * toolbar has more lines instead.
+ */
+function wp_admin_design_print_toolbar_script() {
+	$settings = array(
+		// The others are of plugins.
+		'core'  => array( 'menu-toggle', 'wp-logo', 'my-sites', 'site-name', 'site-editor', 'customize', 'updates', 'command-palette', 'comments', 'new-content', 'preview', 'edit', 'view', 'archive', 'my-account', 'notifications', 'recovery-mode', 'search' ),
+		'label' => _x( 'More', 'toolbar menu' ),
+		'icon'  => _wp_admin_bar_icon( 'core-admin/more-horizontal' ),
+	);
+	$script   = (string) file_get_contents( ABSPATH . WPINC . '/js/admin-bar-more' . wp_scripts_get_suffix() . '.js' );
+	wp_print_inline_script_tag( $script . "\nwpAdminBarMore( " . wp_json_encode( $settings, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ) . " );\n//# sourceURL=" . rawurlencode( __FUNCTION__ ) );
+}
+add_action( 'wp_after_admin_bar_render', 'wp_admin_design_print_toolbar_script' );

@@ -69,8 +69,11 @@ test.describe( 'The navigation of the admin', () => {
 		await expect( page.getByRole( 'navigation', { name: 'Posts', exact: true } ) ).toBeVisible();
 
 		await markPage( page );
+		const before = await section.getByRole( 'link', { name: 'Tags' } ).boundingBox();
 		await section.getByRole( 'link', { name: 'Categories' } ).click();
 		await expect( page.getByRole( 'heading', { name: 'Categories', level: 1 } ) ).toBeVisible();
+		// The current page is bolder, and the others stay in their place.
+		expect( await section.getByRole( 'link', { name: 'Tags' } ).boundingBox() ).toEqual( before );
 		await expect( section.locator( '[aria-current]' ) ).toHaveText( 'Categories' );
 
 		// A section with one page has no row, and its content has the space.
@@ -174,7 +177,11 @@ test.describe( 'The navigation of the admin', () => {
 		const item = await getItem( page, 'Settings' ).boundingBox();
 		const { x, y } = await settings.getByRole( 'link', { name: 'Reading' } ).boundingBox();
 		await page.mouse.move( item.x + 60, item.y + 10 );
-		await page.mouse.move( x + 5, y + 5, { steps: 20 } );
+		for ( let step = 1; step <= 12; step++ ) {
+			await page.mouse.move( item.x + 60 + ( ( x + 5 - item.x - 60 ) * step ) / 12, item.y + 10 + ( ( y + 5 - item.y - 10 ) * step ) / 12 );
+			// Slowly.
+			await page.waitForTimeout( 120 );
+		}
 		await expect( settings ).toBeVisible();
 		await expect( users ).toBeHidden();
 
@@ -209,7 +216,65 @@ test.describe( 'The navigation of the admin', () => {
 		await expect( getItem( page, 'Users' ) ).toBeFocused();
 	} );
 
-	test( 'keeps a page at the top of the menu', async ( { admin, browser, page, userFactory } ) => {
+	test( 'opens a section with one tap on a tablet', async ( { admin, browser, page } ) => {
+		await admin.visitAdminPage( 'users.php' );
+		const context = await browser.newContext( {
+			hasTouch: true,
+			storageState: await page.context().storageState(),
+			viewport: { width: 1024, height: 768 },
+		} );
+		const tablet = await context.newPage();
+		await tablet.goto( page.url() );
+		await getItem( tablet, 'Settings' ).tap();
+		await expect( tablet.getByRole( 'heading', { name: 'General Settings', level: 1 } ) ).toBeVisible();
+		await expect( getPopover( tablet, 'Settings' ) ).toBeHidden();
+		const writing = getSection( tablet ).getByRole( 'link', { name: 'Writing' } );
+		expect( ( await writing.boundingBox() ).height ).toBe( 44 );
+		await writing.tap();
+		await expect( tablet.getByRole( 'heading', { name: 'Writing Settings', level: 1 } ) ).toBeVisible();
+		await context.close();
+	} );
+
+	test( 'says where people are', async ( { admin, page } ) => {
+		await admin.visitAdminPage( 'edit-tags.php', 'taxonomy=category' );
+		await expect( getItem( page, 'Posts' ) ).toHaveAttribute( 'aria-current', 'true' );
+		await expect( page.getByRole( 'navigation', { name: 'Posts', exact: true } ) ).toMatchAriaSnapshot(
+			[
+				'- navigation "Posts":',
+				'  - list:',
+				'    - listitem:',
+				'      - link "Posts"',
+				'    - listitem:',
+				'      - link "Categories"',
+				'    - listitem:',
+				'      - link "Tags"',
+				'  - button "Add to favorites"',
+			].join( '\n' )
+		);
+		await expect( getSection( page ).locator( '[aria-current="page"]' ) ).toHaveText( 'Categories' );
+
+		await getItem( page, 'Users' ).click();
+		await expect( page.getByRole( 'heading', { name: 'Users', level: 1 } ) ).toBeVisible();
+		await expect( getItem( page, 'Users' ) ).toHaveAttribute( 'aria-current', 'true' );
+		await expect( getItem( page, 'Posts' ) ).not.toHaveAttribute( 'aria-current' );
+	} );
+
+	test( 'has the frame around the screen of a plugin', async ( { admin, page } ) => {
+		await admin.visitAdminPage( 'admin.php', 'page=nav-shop' );
+		const getFrame = () =>
+			page.evaluate( () => {
+				const { display, width } = window.getComputedStyle( document.querySelector( '#adminmenumain' ), '::after' );
+				return { display, width: parseFloat( width ) };
+			} );
+		const { width } = page.viewportSize();
+		// The menu is on one side, and the frame on the other.
+		expect( ( await getFrame() ).width ).toBe( width - 160 - 8 );
+		const content = await page.locator( '#wpcontent' ).boundingBox();
+		expect( content.x + content.width ).toBe( width - 8 );
+		expect( await page.evaluate( () => document.documentElement.scrollWidth ) ).toBe( width );
+	} );
+
+	test( 'keeps a favorite page at the top of the menu', async ( { admin, browser, page, userFactory } ) => {
 		await admin.visitAdminPage( 'index.php' );
 		const { username, password } = await userFactory.create( { roles: [ 'administrator' ] } );
 		const context = await browser.newContext( { storageState: { cookies: [], origins: [] } } );
@@ -217,37 +282,37 @@ test.describe( 'The navigation of the admin', () => {
 		await signIn( own, username, password );
 		await own.goto( new URL( '/wp-admin/edit-tags.php?taxonomy=category', page.url() ).href );
 
-		const button = getSection( own ).getByRole( 'button', { name: 'Keep Categories at the top of the menu' } );
+		const button = getSection( own ).getByRole( 'button', { name: 'Add to favorites' } );
 		const saved = own.waitForResponse( /admin-ajax/ );
 		await button.click();
-		const pin = getMenu( own ).locator( '> .menu-pinned > a' );
-		await expect( pin ).toHaveText( 'Categories' );
-		await expect( pin ).toHaveAttribute( 'aria-current', 'page' );
+		const favorite = getMenu( own ).locator( '> .menu-favorite > a' );
+		await expect( favorite ).toHaveText( 'Categories' );
+		await expect( favorite ).toHaveAttribute( 'aria-current', 'page' );
 		expect( ( await saved ).ok() ).toBe( true );
 
 		await own.goto( new URL( '/wp-admin/upload.php', page.url() ).href );
 		await expect( getMenu( own ).locator( '> .menu-top .wp-menu-name' ).nth( 1 ) ).toHaveText( 'Categories' );
 		await markPage( own );
-		await pin.click();
+		await favorite.click();
 		await expect( own.getByRole( 'heading', { name: 'Categories', level: 1 } ) ).toBeVisible();
-		await expect( pin ).toHaveAttribute( 'aria-current', 'page' );
+		await expect( favorite ).toHaveAttribute( 'aria-current', 'page' );
 		await expect( getSection( own ).locator( '[aria-current]' ) ).toHaveText( 'Categories' );
 		expect( await isSamePage( own ) ).toBe( true );
 
 		// The server says no, so it stays.
 		await own.route( '**/admin-ajax.php', ( route ) => route.fulfill( { status: 403, body: '-1' } ) );
-		const remove = getSection( own ).getByRole( 'button', { name: 'Remove Categories from the top of the menu' } );
+		const remove = getSection( own ).getByRole( 'button', { name: 'Remove from favorites' } );
 		await remove.click();
-		await expect( pin ).toBeVisible();
+		await expect( favorite ).toBeVisible();
 		await own.unroute( '**/admin-ajax.php' );
 
 		const removed = own.waitForResponse( /admin-ajax/ );
 		await remove.click();
-		await expect( pin ).toBeHidden();
+		await expect( favorite ).toBeHidden();
 		await removed;
 		await own.reload();
 		await expect( getSection( own ) ).toBeVisible();
-		await expect( pin ).toHaveCount( 0 );
+		await expect( favorite ).toHaveCount( 0 );
 		await context.close();
 	} );
 
@@ -282,6 +347,9 @@ test.describe( 'The navigation of the admin', () => {
 		expect( await page.evaluate( () => document.documentElement.scrollWidth ) ).toBe( 390 );
 
 		await page.locator( '#wp-admin-bar-menu-toggle' ).click();
+		// The last section is low in the drawer.
+		await getItem( page, 'Shop' ).click();
+		await expect( getMenu( page ).getByRole( 'link', { name: 'Orders' } ) ).toBeInViewport();
 		await getItem( page, 'Posts' ).click();
 		await getMenu( page ).getByRole( 'link', { name: 'Tags', exact: true } ).click();
 		await expect( page.getByRole( 'heading', { name: 'Tags', level: 1 } ) ).toBeVisible();
