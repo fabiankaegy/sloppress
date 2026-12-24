@@ -137,7 +137,7 @@ test.describe( 'Simpler block toolbar', () => {
 	} );
 
 	test( 'should have a menu of all parents, and separate what belongs to the parent', async ( { editor, page } ) => {
-		await editor.canvas.getByText( 'Write to us' ).click();
+		await editor.canvas.getByRole( 'textbox', { name: 'Button text' } ).click();
 		await expect( toolbar( page ).getByRole( 'button', { name: 'Link' } ) ).toHaveText( 'Link' );
 		await expect( toolbar( page ).getByRole( 'button', { name: 'Layout' } ) ).toBeHidden();
 		await choose( page, 'Change items justification' );
