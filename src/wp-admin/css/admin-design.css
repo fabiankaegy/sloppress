@@ -594,3 +594,11 @@
 :is(.boot-layout-container, .admin-app) .dataviews-view-table :is(time, .dataviews-view-table__cell-align-end) {
 	font-variant-numeric: tabular-nums;
 }
+
+/*
+ * The app has no edge around it. That is known before the app is on the page, so that nothing moves then.
+ * When the app fails, the classic screen shows, which has its edge.
+ */
+body.js:has(#wp-admin-app-start):not(:has(#wpbody-content > .wrap)) #wpwrap #wpcontent {
+	padding-inline: 0;
+}

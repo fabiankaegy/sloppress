@@ -14,10 +14,6 @@
  * Without the app, the classic screen shows. The ID in the body is for the screens about
  * WordPress, which have a rule of their own.
  */
-body.js:has(.admin-app) #wpwrap #wpcontent {
-	padding-inline: 0;
-}
-
 body.js:has(.admin-app) #screen-meta {
 	margin: 0;
 }
