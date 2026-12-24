@@ -620,3 +620,21 @@ body.js:has(.admin-app) #wpfooter {
 	margin: auto;
 	padding: var(--wpds-dimension-padding-3xl) var(--wpds-dimension-padding-2xl);
 }
+
+/* What is special about an item, like `Badge` from `@wordpress/ui`, for the cells that PHP writes and for lists with many. */
+.admin-app__badge {
+	display: inline-block;
+	flex-shrink: 0;
+	padding-inline: var(--wpds-dimension-padding-sm);
+	border-radius: var(--wpds-border-radius-lg);
+	background: var(--wpds-color-background-surface-neutral-weak);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-size: var(--wpds-typography-font-size-sm);
+	font-weight: var(--wpds-typography-font-weight-default);
+	line-height: var(--wpds-typography-line-height-md);
+
+	&.is-caution {
+		background: var(--wpds-color-background-surface-caution);
+		color: var(--wpds-color-foreground-content-caution);
+	}
+}

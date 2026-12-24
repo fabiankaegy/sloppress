@@ -72,6 +72,8 @@ hr {
 .wp-core-ui .button-secondary {
 	padding-inline: var(--wpds-dimension-padding-md);
 	border-radius: var(--wpds-border-radius-sm);
+	/* It does not grow on phones, where core has larger ones. */
+	font-size: var(--wpds-typography-font-size-md);
 	font-weight: var(--wpds-typography-font-weight-emphasis);
 }
 

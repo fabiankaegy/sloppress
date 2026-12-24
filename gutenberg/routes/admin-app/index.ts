@@ -12,7 +12,7 @@ export {
 	type Send,
 	type SendInit,
 } from './navigation';
-export { AdminList, Empty } from './list';
+export { AdminList, Empty, type AdminListProps } from './list';
 export { AdminPanel, type PanelWidth } from './panel';
 export * from './screen';
 export * from './use-admin-screen';

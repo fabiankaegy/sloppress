@@ -245,7 +245,7 @@ function wp_admin_app_prepare_comment_row( $row, $element ) {
 	$row['image']    = $author?->querySelector( 'img' )?->getAttribute( 'src' );
 	$row['isLinked'] = false;
 
-	$row['cells']['status'] = $is_pending ? '<span class="admin-app__badge">' . esc_html__( 'Pending' ) . '</span>' : esc_html(
+	$row['cells']['status'] = $is_pending ? '<span class="admin-app__badge is-caution">' . esc_html__( 'Pending' ) . '</span>' : esc_html(
 		match ( true ) {
 			$element->matches( '.spam' ) => _x( 'Spam', 'comment status' ),
 			$element->matches( '.trash' ) => _x( 'Trash', 'comment status' ),

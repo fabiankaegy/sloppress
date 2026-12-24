@@ -159,7 +159,10 @@ test.describe(
 				'e2e_admin_app_media_page',
 				`add_filter( 'upload_per_page', fn() => 1 );`
 			);
-			await addImage( attachments, requestUtils );
+			// A library with fewer files has no filters.
+			for ( let count = 1; count < 10; count++ ) {
+				await addImage( attachments, requestUtils );
+			}
 			const { title } = await addImage( attachments, requestUtils );
 			await admin.visitAdminPage( 'upload.php', 'mode=grid&paged=2' );
 			const app = getApp( page );
@@ -169,8 +172,9 @@ test.describe(
 			await expect( file ).toBeHidden();
 			const expectSamePage = await markPage( page );
 
-			await app.getByRole( 'button', { name: 'Add filter' } ).click();
-			await page.getByRole( 'menuitem', { name: 'Date' } ).click();
+			await app
+				.getByRole( 'button', { name: 'Date', exact: true } )
+				.click();
 			await page.getByRole( 'option' ).first().click();
 			await expect( page ).toHaveURL( /[?&]m=\d{6}/ );
 			await expect( page ).not.toHaveURL( /paged/ );

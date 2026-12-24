@@ -26,6 +26,7 @@ import {
 	useAdminScreen,
 	useOptimisticList,
 	openLink,
+	type AdminListProps,
 	type AdminScreenState,
 	type HeaderAction,
 } from '@wordpress/routes-admin-app';
@@ -389,7 +390,7 @@ export function ListContent( {
 	prepareView?: ( view: ViewTable ) => ViewTable | ViewGrid;
 	headerActions?: HeaderAction[];
 	onOpen?: ( item: Row ) => void;
-	empty?: { emptyTitle: string; emptyText?: string };
+	empty?: Pick< AdminListProps< Row >, 'emptyTitle' | 'emptyText' >;
 	before?: ReactNode;
 	panels?: ReactNode;
 	children?: ReactNode;

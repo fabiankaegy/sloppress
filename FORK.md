@@ -747,6 +747,26 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminDesign.php`, `tests/e2e/specs/admin-app-panels.test.js` and `gutenberg/routes/admin-app/test/panel.browser.test.tsx`.
 
+### All lists have the same rules
+
+**Intent:** A list looks and works the same on every screen, also when it is empty, short, or nothing matches.
+
+**How it works:** `AdminList` is `DataViews` with these rules, and every list of the admin uses it:
+
+- Without any items, there is only a message, and a button that adds the first one. There is nothing to search or to configure.
+- When nothing matches, the message says why, and a button shows everything again. The focus goes back to the search.
+- Up to three filters are always in view, and the others are in the menu of "Add filter". A list with fewer than ten items has none. All views of a list count for that, so filters do not come and go between them.
+- Screen readers hear how many items a search finds.
+- In a narrow table, a text gets up to 240 pixels, and the table scrolls. Otherwise, it had one word in each line.
+
+`Empty` is the message on its own. The other screens use it, also when something did not load. A plugin that shows markup in its empty table keeps it.
+
+A view of a plugin with the number 0 does not show, like the views of core.
+
+**Files:** `list.tsx` in `gutenberg/routes/admin-app/`, `wp_admin_app_read_empty_list()` in `src/wp-admin/includes/admin-app-lists.php`, and `get_extra_views()` in `class-wp-admin-app-posts-list-table.php`.
+
+**Tests:** `gutenberg/routes/admin-app/test/list.browser.test.tsx`, `tests/phpunit/tests/admin/wpAdminAppScreens.php` and `tests/e2e/specs/admin-app-empty.test.js`.
+
 ### Selecting is a state of a list
 
 **Intent:** People who select the first item of a list usually want to select more. From then on, a click anywhere on an item selects it, and the actions for all of them are in the place of the column headers. Nothing moves when this starts or ends.

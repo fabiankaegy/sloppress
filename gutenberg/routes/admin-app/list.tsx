@@ -180,14 +180,14 @@ export function AdminList< Item >( {
 	);
 
 	const matchKey = JSON.stringify( [ search ?? '', activeFilters ] );
-	const lastMatchKey = useRef( matchKey );
+	const lastMatchKeyRef = useRef( matchKey );
 	const title =
 		emptyTitle ??
 		( isFiltered ? __( 'Nothing found' ) : __( 'Nothing here' ) );
 	const message = total ? getItemCount( total, total ) : title;
 	useEffect( () => {
-		if ( ! isLoading && lastMatchKey.current !== matchKey ) {
-			lastMatchKey.current = matchKey;
+		if ( ! isLoading && lastMatchKeyRef.current !== matchKey ) {
+			lastMatchKeyRef.current = matchKey;
 			speak( message );
 		}
 	}, [ isLoading, matchKey, message ] );

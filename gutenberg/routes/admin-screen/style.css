@@ -13,6 +13,18 @@
 	white-space: normal;
 }
 
+/* Without room, the table scrolls, instead of having one word in each line. */
+@container (max-width: 960px) {
+	.dataviews-view-table .admin-app__cell {
+		width: max-content;
+		max-width: 240px;
+
+		&.column-description {
+			max-width: 480px;
+		}
+	}
+}
+
 .admin-app__cell p {
 	margin: 0;
 	font-size: inherit;
@@ -58,16 +70,6 @@
 	width: 100%;
 	height: 100%;
 	object-fit: cover;
-}
-
-.admin-app__badge {
-	display: inline-block;
-	padding: 0 var(--wpds-dimension-padding-sm);
-	border-radius: var(--wpds-border-radius-sm);
-	background: var(--wpds-color-background-surface-caution);
-	color: var(--wpds-color-foreground-content-caution);
-	font-size: 12px;
-	line-height: 24px;
 }
 
 /* On a phone, a comment is below its author. */

@@ -142,7 +142,7 @@
 	}
 
 	/* iOS zooms into a field with smaller text. */
-	#wp-admin-app .admin-app__section-fields :is(input, select, textarea) {
+	#wp-admin-app .admin-app__section-fields :is(input:not(.button), select, textarea) {
 		font-size: 16px;
 	}
 }
