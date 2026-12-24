@@ -53,12 +53,12 @@
 }
 
 /*
- * The title in a table takes the room that the other columns leave, with an ellipsis. The
- * width of zero is for the browser, which would make the column as wide as the longest title.
+ * The title in a table takes the room that the other columns leave, with an ellipsis. It is
+ * contained, because the browser would make the column as wide as the longest title.
  */
 .admin-app .dataviews-view-table td > :has(> .dataviews-view-table__primary-column-content) {
-	width: 0;
-	min-width: max(100%, 32ch);
+	min-width: 32ch;
+	contain: inline-size;
 }
 
 .admin-app .dataviews-view-table .dataviews-view-table__primary-column-content {
@@ -190,6 +190,12 @@
 	/* What is left between the checkbox and the actions, which stay in view when the table scrolls. */
 	.admin-app .dataviews-view-table td > :has(> .dataviews-view-table__primary-column-content) {
 		min-width: min(32ch, 100cqi - 172px);
+	}
+
+	/* On a phone, a comment is below its author. */
+	.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:has(.column-comment) {
+		width: auto;
+		max-width: 100%;
 	}
 
 	.admin-app .dataviews-view-table .admin-post-list__title-text,
