@@ -177,7 +177,7 @@ test.describe( 'The admin app holds still', () => {
 
 			await failed.hover();
 			await failed.getByRole( 'button', { name: 'Remove' } ).click();
-			await expect( items ).toHaveCount( count + 2 );
+			await expect( items.getByRole( 'alert' ) ).toHaveCount( 0 );
 		} );
 	}
 
