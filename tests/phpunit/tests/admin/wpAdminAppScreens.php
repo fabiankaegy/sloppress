@@ -216,4 +216,84 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 		$this->assertContains( 'my_plugin_pronouns', wp_get_admin_app_form_layout( 'profile.php' )['sections'][0]['fields'] );
 		$this->assertNotContains( 'my_plugin_pronouns', wp_get_admin_app_form_layout( 'user-edit.php' )['sections'][0]['fields'] );
 	}
+
+	/**
+	 * @covers ::wp_admin_app_get_items
+	 * @covers ::wp_admin_app_get_plugin_items
+	 */
+	public function test_plugins_have_their_version_and_author() {
+		$GLOBALS['wp_list_table'] = (object) array(
+			'items' => array(
+				'a/a.php' => array(
+					'Version'   => '1.2',
+					'Author'    => '<a href="https://example.org">A &amp; B</a>',
+					'AuthorURI' => 'javascript:alert(1)',
+					'icons'     => array(
+						'1x'  => 'https://example.org/1x.png',
+						'svg' => 'https://example.org/icon.svg',
+					),
+				),
+				'b.php'   => array(),
+			),
+		);
+
+		$items = wp_admin_app_get_items( 'plugins.php' );
+		unset( $GLOBALS['wp_list_table'] );
+
+		$this->assertSame(
+			array(
+				'version'   => '1.2',
+				'author'    => 'A & B',
+				'authorUrl' => '',
+				'icon'      => 'https://example.org/icon.svg',
+			),
+			$items['a/a.php']
+		);
+		$this->assertSame( '', $items['b.php']['icon'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_theme_items
+	 */
+	public function test_themes_have_the_actions_that_the_user_can_do() {
+		// A site of a network can only use some themes.
+		add_filter( 'network_allowed_themes', static fn() => array( 'twentyten' => true ) );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$GLOBALS['themes'] = wp_prepare_themes_for_js();
+		$items             = wp_admin_app_get_items( 'themes.php' );
+		$active            = $items[ get_stylesheet() ];
+		$other             = current( array_filter( $items, static fn( $item ) => ! $item['isActive'] ) );
+
+		$this->assertTrue( $active['isActive'] );
+		$this->assertObjectNotHasProperty( 'activate', $active['actions'] );
+		$this->assertStringContainsString( 'action=activate&', $other['actions']->activate );
+		$this->assertStringNotContainsString( '&amp;', $other['actions']->activate );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$GLOBALS['themes'] = wp_prepare_themes_for_js();
+		$items             = wp_admin_app_get_items( 'themes.php' );
+		unset( $GLOBALS['themes'] );
+		$this->assertEmpty( (array) $items[ $other['id'] ]['actions'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_items
+	 */
+	public function test_other_screens_have_no_items() {
+		$this->assertSame( array(), wp_admin_app_get_items( 'users.php' ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_show_screen
+	 */
+	public function test_the_progress_of_an_update_is_not_in_the_app() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		remove_all_actions( 'all_admin_notices' );
+		$GLOBALS['pagenow'] = 'update-core.php';
+		$_GET['action']     = 'do-plugin-upgrade';
+		wp_admin_app_show_screen();
+		unset( $_GET['action'], $GLOBALS['pagenow'] );
+
+		$this->assertFalse( has_action( 'all_admin_notices', 'wp_admin_app_print_screen' ) );
+	}
 }

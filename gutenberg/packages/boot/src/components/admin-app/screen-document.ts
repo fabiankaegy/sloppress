@@ -275,7 +275,7 @@ function getShape( script: HTMLScriptElement ) {
  * All others are libraries, or handle the events of elements that come later.
  */
 const CONTENT_SCRIPTS =
-	/^(accordion|admin-comments|admin-widgets|application-passwords|auth-app|comment|dashboard|image-edit|link|media-gallery|nav-menu|plugin-install|plupload-handlers|privacy-tools|site-health|site-icon|tags-box|theme|user-profile|user-suggest|xfn)-js(-extra|-before|-after)?$/;
+	/^(accordion|admin-comments|admin-widgets|application-passwords|auth-app|comment|dashboard|image-edit|link|media-gallery|nav-menu|plugin-install|plupload-handlers|privacy-tools|site-health|site-icon|tags-box|theme|updates|user-profile|user-suggest|xfn)-js(-extra|-before|-after)?$/;
 
 /** The files of the admin that opened so far, such as `/export.php`. */
 const openedFiles = new Set< string >();
@@ -469,13 +469,16 @@ const styleIds = new Set< string >();
  * Adds the styles and scripts of a screen that the page does not have, in their
  * order, and waits for them. The current screen stays as it is.
  *
- * @param source  The document of the screen.
- * @param content The markup of the screen, when its scripts work with it.
+ * @param source   The document of the screen.
+ * @param content  The markup of the screen, when its scripts work with it.
+ * @param canReuse Whether scripts that ran for the screen before work without
+ *                 running again.
  * @return Whether the scripts work on this page.
  */
 export async function addAssets(
 	source: Document,
-	content?: HTMLElement
+	content?: HTMLElement,
+	canReuse = ! content
 ): Promise< boolean > {
 	lastStyle ??= Array.from( document.head.querySelectorAll( STYLES ) ).pop();
 	await Promise.all(
@@ -509,7 +512,16 @@ export async function addAssets(
 		script.matches(
 			'[type="module"], [type="importmap"], [type="speculationrules"]'
 		);
+	// One that the page never ran, such as from a plugin that was just turned on.
+	const isNewInline = ( script: HTMLScriptElement ) =>
+		! script.id &&
+		isCode( script ) &&
+		! PREFETCH_SCRIPT.test( script.textContent ?? '' ) &&
+		! knownShapes?.has( getShape( script ) );
 	const run = ( script: HTMLScriptElement, parent: HTMLElement ) => {
+		if ( ! script.id && ! script.src ) {
+			knownShapes?.add( getShape( script ) );
+		}
 		const copy = copyElement( script ) as HTMLScriptElement;
 		contentScripts.add( copy );
 		return insert(
@@ -524,7 +536,7 @@ export async function addAssets(
 			continue;
 		}
 		const isAgain =
-			!! content && isCode( script ) && isContentScript( script );
+			! canReuse && isCode( script ) && isContentScript( script );
 		const current = script.id && document.getElementById( script.id );
 		if ( current && isAgain && script.src && ! isCoreFile( script ) ) {
 			// It may not expect to run twice on a page.
@@ -533,13 +545,21 @@ export async function addAssets(
 		if ( current && ( isAgain || isChangedData( script, current ) ) ) {
 			current.remove();
 			await run( script, document.body );
-		} else if ( ! current && ( script.id || isAgain ) ) {
+		} else if (
+			! current &&
+			( script.id || isAgain || isNewInline( script ) )
+		) {
 			await run( script, document.body );
 		}
 	}
 	// These run in their place, because some look for what is around them.
 	for ( const script of content?.querySelectorAll( 'script' ) ?? [] ) {
-		if ( isCode( script ) && ! isOther( script ) && script.parentElement ) {
+		if (
+			isCode( script ) &&
+			! isOther( script ) &&
+			script.parentElement &&
+			( ! canReuse || isNewInline( script ) )
+		) {
 			await run( script, script.parentElement );
 			script.remove();
 		}

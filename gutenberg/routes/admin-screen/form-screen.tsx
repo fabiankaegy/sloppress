@@ -1,14 +1,11 @@
 import { Page } from '@wordpress/admin-ui';
 import { Button as WCButton } from '@wordpress/components';
 import { useCallback, useEffect, useMemo, useState } from '@wordpress/element';
-import { useDispatch } from '@wordpress/data';
 import { __ } from '@wordpress/i18n';
-import { store as noticesStore } from '@wordpress/notices';
 import { privateApis as routePrivateApis } from '@wordpress/route';
 import { unlock } from '@wordpress/routes-lock-unlock';
 import { useEvent } from '@wordpress/compose';
 import { useRun } from './actions';
-import { getText } from './dom';
 import { canSubmit, getRequest, ServerForm } from './form';
 import {
 	AdminNotices,
@@ -46,7 +43,6 @@ export function FormScreen( {
 } ) {
 	const [ isDirty, setIsDirty ] = useState( false );
 	const { run, isBusy } = useRun();
-	const { createSuccessNotice } = useDispatch( noticesStore );
 	const onChange = useCallback( () => setIsDirty( true ), [] );
 	useEffect( () => setIsDirty( false ), [ parsed ] );
 	useBlocker( {
@@ -74,22 +70,7 @@ export function FormScreen( {
 	const hasLayout = ! Array.isArray( layout );
 
 	const send = ( form: HTMLFormElement, button?: HTMLElement ) =>
-		run( async () => {
-			const notices = await screen.submit(
-				...getRequest( form, button )
-			);
-			// A notice that only confirms the change does not have to stay.
-			notices
-				.querySelectorAll( '.notice-success, .updated' )
-				.forEach( ( notice ) => {
-					if ( ! notice.querySelector( 'a, button, input' ) ) {
-						notice.remove();
-						void createSuccessNotice( getText( notice ), {
-							type: 'snackbar',
-						} );
-					}
-				} );
-		} );
+		run( () => screen.submit( ...getRequest( form, button ) ) );
 	const submit = ( button?: HTMLElement ) => {
 		if ( ! isBusy && canSubmit( parsed.form, button ) ) {
 			void send( parsed.form, button );
