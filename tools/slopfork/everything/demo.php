@@ -172,13 +172,42 @@ add_action(
 			)
 		);
 
+		require_once ABSPATH . 'wp-admin/includes/image.php';
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		require_once ABSPATH . 'wp-admin/includes/media.php';
+		$images = array();
+		foreach ( array(
+			'marshland-birds-square' => 'Birds over the marsh',
+			'malibu-plantlife'       => 'Plants at the coast',
+			'parthenon-square'       => 'The Parthenon',
+			'typewriter'             => 'A typewriter',
+			'dallas-creek-square'    => 'A creek between trees',
+			'coral-square'           => 'Coral',
+		) as $name => $title ) {
+			$copy = wp_tempnam( $name );
+			copy( WP_CONTENT_DIR . "/themes/twentytwentyfive/assets/images/$name.webp", $copy );
+			$image = media_handle_sideload(
+				array(
+					'name'     => "$name.webp",
+					'tmp_name' => $copy,
+				),
+				0,
+				$title
+			);
+			if ( ! is_wp_error( $image ) ) {
+				update_post_meta( $image, '_wp_attachment_image_alt', $title );
+				$images[] = $image;
+			}
+		}
+
 		foreach ( array( 'Goats on the wall', 'A slow harbour', 'Letters from the north', 'The night train', 'How bread rises', 'Small islands', 'A field of glass', 'What the river kept' ) as $i => $title ) {
 			$insert(
 				'post',
 				$title,
 				array(
-					'post_content' => '<!-- wp:paragraph --><p>' . $title . ', and what happened next.</p><!-- /wp:paragraph -->',
-					'post_status'  => 5 === $i ? 'draft' : 'publish',
+					'post_content'  => '<!-- wp:paragraph --><p>' . $title . ', and what happened next.</p><!-- /wp:paragraph -->',
+					'post_status'   => 5 === $i ? 'draft' : 'publish',
+					'_thumbnail_id' => $images[ $i ] ?? 0,
 				)
 			);
 		}
