@@ -4,6 +4,8 @@ export interface Message {
 	content: string;
 	/** What the user can do about it, such as undo it. */
 	actions?: { label: string; url?: string; onClick?: () => void }[];
+	/** Whether the screen shows the same thing in its place, such as a button that says "Saved". It is only read out then. */
+	isVisible?: boolean;
 }
 
 type ShownMessage = Message & { id: string };

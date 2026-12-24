@@ -18,6 +18,10 @@ const getApp = ( page ) => page.locator( '#wp-admin-app' );
 const heading = ( page, name ) =>
 	getApp( page ).getByRole( 'heading', { level: 1, name, exact: true } );
 
+/** What a screen reader reads out when the screen shows the result already. */
+const status = ( page, text ) =>
+	page.locator( '.admin-app [role="status"]' ).filter( { hasText: text } );
+
 const snackbar = ( page, text ) =>
 	page.getByTestId( 'snackbar' ).filter( { hasText: text } );
 
@@ -104,7 +108,7 @@ test.describe(
 			const expectSamePage = await markPage( page );
 
 			await toggle.click();
-			await expect( snackbar( page, 'Plugin activated.' ) ).toBeVisible();
+			await expect( status( page, 'Plugin activated.' ) ).toHaveCount( 1 );
 			await expect( toggle ).toBeChecked();
 			// It prints a line of the song in the notices.
 			await expect( page.locator( '#dolly' ) ).toBeVisible();
@@ -118,8 +122,8 @@ test.describe(
 
 			await toggle.click();
 			await expect(
-				snackbar( page, 'Plugin deactivated.' )
-			).toBeVisible();
+				status( page, 'Plugin deactivated.' )
+			).toHaveCount( 1 );
 			await expect( toggle ).not.toBeChecked();
 
 			// The views of the list are tabs.

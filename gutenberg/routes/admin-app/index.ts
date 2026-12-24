@@ -16,6 +16,7 @@ export { AdminPanel, type PanelWidth } from './panel';
 export * from './screen';
 export * from './use-admin-screen';
 export { rememberServerHtml } from './morph';
+export { CopyButton } from './copy-button';
 export * from './requests';
 export * from './row-action';
 export * from './use-optimistic-list';
