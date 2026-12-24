@@ -60,6 +60,8 @@ class Tests_Admin_WpAdminAppInventory extends WP_UnitTestCase {
 			}
 		}
 
+		// With widgets as blocks, `widgets.php` is an app already.
+		add_filter( 'use_widgets_block_editor', '__return_false' );
 		set_current_screen( $screen );
 		// The posts lists have their own code.
 		$this->assertEqualSets( array_diff( $files, array( 'edit.php' ) ), array_keys( wp_get_admin_app_screens() ) );

@@ -721,6 +721,25 @@ The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays th
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminAppFileEditors.php`, `tests/e2e/specs/admin-app-file-editors.test.js` with the example plugin `tests/e2e/assets/admin-app-file-editors.php`, and `gutenberg/routes/admin-screen/maintenance/test/`.
 
+### Classic widgets
+
+**Intent:** A theme without blocks has its widgets on a screen that looks and reacts like the rest of the app. Every widget of a plugin works, with the form and the scripts that it has.
+
+**How it works:** `widgets.php` runs as always. `wp_admin_app_read_widgets()` turns the areas, the widgets and the list of what can be added into data for `WidgetsScreen`. The screen is only in the app when the site has the classic widgets. The one with blocks is an app already.
+
+- **The form of a widget** stays the element that WordPress printed, inside of a row that opens. It moves with its row, and what someone wrote in it stays.
+- **The scripts of widgets** get the events that they know: `widget-added` and `widget-updated`. The script of the classic screen, `admin-widgets`, does not load, because it would move the same elements.
+- **Changes** use the ajax actions of WordPress, `save-widget`, `widgets-order` and `delete-inactive-widgets`. Adding, moving and deactivating shows at once. The form of a widget saves with its own button, and the app asks before unsaved changes are lost.
+- **Moving** works by dragging, and with the menu of the row for the keyboard.
+- **A new widget** gets the next free number, as in the classic screen, so the form that the server prints is the same.
+
+**When syncing:** When `widgets.js` in `src/js/_enqueues/admin/` changes, look at `widget-element.ts` and `widgets-screen.tsx`.
+
+- `src/wp-admin/includes/admin-app-widgets.php`: the data.
+- `gutenberg/routes/admin-screen/widgets/`: the screen.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminAppWidgets.php`, `tests/e2e/specs/admin-app-widgets.test.js` with the example plugin `tests/e2e/assets/classic-widgets.php`, and `gutenberg/routes/admin-screen/widgets/test/`.
+
 ### New screens are screens of the admin app
 
 **Intent:** We do not add classic screens. A new screen renders on the server with the parts of the app, so it opens without a page load, and changes show at once.

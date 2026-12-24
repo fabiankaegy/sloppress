@@ -81,6 +81,10 @@ function wp_get_admin_app_screens() {
 	);
 	// An application opens it, and its request only counts once.
 	$screens['authorize-application.php'] = array( 'actions' => array() );
+	if ( ! wp_use_widgets_block_editor() ) {
+		// Otherwise, it is an app already.
+		$screens['widgets.php'] = array();
+	}
 	$screens                              = wp_admin_app_get_current_admin_screens( $screens );
 
 	/**

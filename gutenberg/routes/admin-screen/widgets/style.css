@@ -1,0 +1,224 @@
+/* The classic widgets. */
+
+.admin-app__widget-area {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--wpds-dimension-gap-md);
+	justify-items: start;
+	margin: 0;
+	border: 0;
+	background: none;
+	box-shadow: none;
+
+	> .widgets-sortables {
+		position: relative;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--wpds-dimension-gap-sm);
+		justify-self: stretch;
+		min-height: 0;
+		padding: 0;
+
+		&:empty {
+			min-height: 1px;
+		}
+	}
+}
+
+.admin-app__widget {
+	border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	border-radius: var(--wpds-border-radius-lg);
+	background: var(--wpds-color-background-surface-neutral-strong);
+
+	> header {
+		display: flex;
+		gap: var(--wpds-dimension-gap-xs);
+		align-items: center;
+		padding: var(--wpds-dimension-padding-xs) var(--wpds-dimension-padding-sm);
+		/* Dragging it would select the text. */
+		user-select: none;
+	}
+
+	&[data-dragging] {
+		position: relative;
+		z-index: 1;
+		box-shadow: 0 4px 12px rgb(0 0 0 / 0.12);
+		opacity: 0.9;
+		cursor: grabbing;
+		pointer-events: none;
+	}
+}
+
+.admin-app__widget-handle {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 24px;
+	height: 32px;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	cursor: grab;
+	touch-action: none;
+
+	svg {
+		fill: currentcolor;
+	}
+}
+
+.admin-app__widget-title {
+	display: flex;
+	flex: 1;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: center;
+	min-width: 0;
+	min-height: 40px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--wpds-border-radius-sm);
+	background: none;
+	color: var(--wpds-color-foreground-content-neutral);
+	font: inherit;
+	text-align: start;
+	cursor: var(--wpds-cursor-control);
+
+	&:focus-visible {
+		outline: var(--wpds-border-width-focus) solid var(--wpds-color-stroke-focus);
+	}
+
+	strong {
+		flex: none;
+		max-width: 60%;
+		font-weight: var(--wpds-typography-font-weight-emphasis);
+	}
+
+	:is(strong, span) {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	span {
+		color: var(--wpds-color-foreground-content-neutral-weak);
+	}
+
+	em {
+		flex: none;
+		color: var(--wpds-color-foreground-content-warning-weak);
+		font-size: var(--wpds-typography-font-size-sm);
+		font-style: normal;
+	}
+
+	svg {
+		flex: none;
+		margin-inline-start: auto;
+		fill: currentcolor;
+	}
+}
+
+.admin-app__widget-settings {
+	padding: var(--wpds-dimension-padding-lg);
+	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+
+	&:not([hidden]) {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--wpds-dimension-gap-lg);
+		justify-items: start;
+	}
+
+	> :first-child {
+		justify-self: stretch;
+	}
+
+	/* The app has its own title and buttons. What scripts look for is still there. */
+	.widget {
+		position: static;
+		margin: 0;
+		border: 0;
+		background: none;
+		box-shadow: none;
+	}
+
+	:is(.widget-top, .widget-control-actions, .widget-description) {
+		display: none;
+	}
+
+	.widget-inside {
+		display: block;
+		padding: 0;
+		border: 0;
+		background: none;
+	}
+
+	.widget-content {
+		margin: 0;
+	}
+
+	/* Some widgets add their fields next to the content, and WordPress has the values in there. */
+	:is(.widget-content, .text-widget-fields, .custom-html-widget-fields, .media-widget-control) > p {
+		margin: 0 0 var(--wpds-dimension-gap-md);
+	}
+
+	:is(input:is([type="text"], [type="url"], [type="number"], :not([type])), select, textarea) {
+		border-color: var(--wpds-color-stroke-interactive-neutral);
+	}
+
+	.widefat {
+		margin-block-start: var(--wpds-dimension-gap-xs);
+	}
+}
+
+/* Where a widget goes. */
+.admin-app__widget-line {
+	position: absolute;
+	inset-inline: 0;
+	height: 2px;
+	margin-block-start: -1px;
+	border-radius: 1px;
+	background: var(--wp-admin-theme-color);
+	pointer-events: none;
+}
+
+/* The widgets to add. */
+
+.admin-app__widget-dialog {
+
+	ul {
+		display: grid;
+		gap: 2px;
+		margin: var(--wpds-dimension-gap-md) 0 0;
+	}
+
+	li {
+		margin: 0;
+	}
+
+	li > button {
+		display: grid;
+		gap: 2px;
+		width: 100%;
+		padding: var(--wpds-dimension-padding-sm) var(--wpds-dimension-padding-md);
+		border: 0;
+		border-radius: var(--wpds-border-radius-md);
+		background: none;
+		color: var(--wpds-color-foreground-content-neutral);
+		font: inherit;
+		text-align: start;
+		cursor: var(--wpds-cursor-control);
+
+		&:is(:hover, :focus-visible) {
+			background: var(--wpds-color-background-surface-neutral-weak);
+		}
+
+		&:focus-visible {
+			outline: var(--wpds-border-width-focus) solid var(--wpds-color-stroke-focus);
+		}
+	}
+
+	li strong {
+		font-weight: var(--wpds-typography-font-weight-emphasis);
+	}
+
+	li span {
+		color: var(--wpds-color-foreground-content-neutral-weak);
+	}
+}

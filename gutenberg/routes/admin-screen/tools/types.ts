@@ -2,6 +2,7 @@ import type { LinkForm } from '../links/types';
 import type { Revisions } from '../revisions/types';
 import type { DeleteSite, MySites } from '../sites/types';
 import type { FileEditor } from '../maintenance/file-editor-types';
+import type { Widgets } from '../widgets/types';
 import type { Installation, Updates } from '../maintenance/types';
 import type { NetworkTool } from '../network/types';
 import type { Screen } from '../types';
@@ -152,6 +153,7 @@ export type Tool = { sections: PluginSection[] } & (
 	| LinkForm
 	| MySites
 	| DeleteSite
+	| Widgets
 	| Installation
 	| Updates
 	| FileEditor
