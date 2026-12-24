@@ -18,6 +18,12 @@
 	let isLeaving = false;
 	let isStarting = false;
 
+	/**
+	 * Sends a message to the app.
+	 *
+	 * @param {string} type   What happened.
+	 * @param {Object} [data] The details.
+	 */
 	function send( type, data ) {
 		parent.postMessage( { ...data, wpAdminAppEditor: type }, window.location.origin );
 	}
@@ -54,6 +60,11 @@
 		return !! ( event.defaultPrevented || event.returnValue );
 	}
 
+	/**
+	 * Opens another page in the app.
+	 *
+	 * @param {string} url Its address.
+	 */
 	function open( url ) {
 		// When it opens another post, the app shows that one in the same place.
 		sendPlace();
@@ -125,7 +136,7 @@
 		const interval = setInterval( function() {
 			const source = getCanvas()?.contentDocument ?? document;
 			const content = source.querySelector( '.is-root-container' );
-			if ( ! getCurrentPostId() || ! content?.childElementCount || ! hasStyles( source ) ) {
+			if ( ! getCurrentPostId() || ! content?.childElementCount || ! hasStyles( source ) || ! hasImages( source ) ) {
 				return;
 			}
 			clearInterval( interval );
@@ -134,6 +145,11 @@
 		}, 16 );
 	}
 
+	/**
+	 * Returns the frame with the content.
+	 *
+	 * @return {?HTMLIFrameElement} The frame, if there is one.
+	 */
 	function getCanvas() {
 		return document.querySelector( 'iframe[name="editor-canvas"]' );
 	}
@@ -147,6 +163,18 @@
 	function hasStyles( source ) {
 		return source.fonts.status === 'loaded' &&
 			Array.from( source.querySelectorAll( 'link[rel="stylesheet"]' ) ).every( ( link ) => link.sheet );
+	}
+
+	/**
+	 * Checks whether the images that the user sees first are there.
+	 *
+	 * @param {Document} source The document with the content.
+	 * @return {boolean} Whether they have loaded, or failed to.
+	 */
+	function hasImages( source ) {
+		return Array.from( source.images ).every(
+			( image ) => image.complete || image.getBoundingClientRect().top > source.defaultView.innerHeight
+		);
 	}
 
 	/** Tells the app where the canvas is, for the content that shows before the next editor. */
@@ -163,10 +191,10 @@
 	 * where the user was: at the same place, with the caret where they clicked, and with
 	 * the text that they wrote.
 	 *
-	 * @param {Object} state          What the user did.
-	 * @param {number} state.scroll   How far they scrolled.
-	 * @param {Object} [state.point]  Where they clicked, in the document.
-	 * @param {string} state.text     What they wrote after that.
+	 * @param {Object} state         What the user did.
+	 * @param {number} state.scroll  How far they scrolled.
+	 * @param {Object} [state.point] Where they clicked, in the document.
+	 * @param {string} state.text    What they wrote after that.
 	 */
 	function replaceCanvas( { scroll, point, text } ) {
 		const canvas = getCanvas();
@@ -239,6 +267,10 @@
 
 	root.classList.add( 'is-admin-app-editor', 'is-admin-app-editor-closed' );
 	document.addEventListener( 'DOMContentLoaded', function() {
+		// Its scripts are broken. Without an answer, the app loads the page after a second.
+		if ( ! window.wp?.editPost ) {
+			return;
+		}
 		send( 'start', { title: document.title } );
 		window._wpLoadBlockEditor?.then( watchEditor );
 	} );
