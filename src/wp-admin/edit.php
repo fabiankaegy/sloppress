@@ -421,7 +421,7 @@ require_once ABSPATH . 'wp-admin/admin-header.php';
 // What closes the app. Empty when the classic list shows.
 $admin_app_end = $use_admin_app ? $open_admin_app() : '';
 ?>
-<div class="wrap">
+<div class="<?php echo $admin_app_end ? 'admin-app__classic-start' : 'wrap'; ?>">
 <?php if ( ! $admin_app_end ) : // The app has its own. ?>
 <h1 class="wp-heading-inline">
 	<?php

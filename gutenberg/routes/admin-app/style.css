@@ -296,13 +296,13 @@ body.js:has(.admin-app) #wp-admin-app-place {
 	padding: 0 var(--wpds-dimension-padding-2xl);
 }
 
-.admin-app__notices .wrap {
-	margin: 0;
+/* Some plugins have a banner that covers the padding of the classic screen. */
+:is(#wp-admin-app-notices, .admin-app__classic-start) > :not(.admin-app__classic-start, .notice, .updated, .error, :empty) {
+	margin: var(--wpds-dimension-gap-lg) 0 0;
 }
 
-/* Some plugins have a banner that covers the padding of the classic screen. */
-:is(#wp-admin-app-notices, #wp-admin-app-notices > .wrap) > :not(.wrap, .notice, .updated, .error, :empty) {
-	margin: var(--wpds-dimension-gap-lg) 0 0;
+.admin-app__end:not(:empty) {
+	padding: 0 var(--wpds-dimension-padding-2xl) var(--wpds-dimension-padding-xl);
 }
 
 /* The links next to the title of the classic screen. */

@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
 import { signIn } from '../fixtures/user';
+import { markPage } from '../utils/admin-app';
 
 const getApp = ( page ) => page.locator( '#wp-admin-app' );
 
@@ -44,20 +45,6 @@ const runAction = async ( page, text, name ) => {
 	await page
 		.getByRole( 'menuitem', { name: new RegExp( `^${ name }…?$` ) } )
 		.click();
-};
-
-/**
- * Marks the page, to notice when it loads again.
- *
- * @param {Object} page The page.
- * @return {Promise<Function>} Checks that it is still the same page.
- */
-const markPage = async ( page ) => {
-	await page.evaluate( () => ( window.isSameDocument = true ) );
-	return async () =>
-		expect( await page.evaluate( () => window.isSameDocument ) ).toBe(
-			true
-		);
 };
 
 test.use( { extraHTTPHeaders: {} } );

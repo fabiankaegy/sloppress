@@ -304,9 +304,11 @@ function wp_admin_app_init( $props, $classic_url = '' ) {
 /**
  * Prints the classes of the body for the app, before scripts add more. When another
  * screen opens, the app replaces them.
+ *
+ * The class `wp-admin-app-page` is for styles that are needed before the app is in the page.
  */
 function wp_admin_app_print_start_script() {
-	wp_print_inline_script_tag( 'window.wpAdminAppPage = { bodyClass: document.body.className };', array( 'id' => 'wp-admin-app-start' ) );
+	wp_print_inline_script_tag( 'window.wpAdminAppPage = { bodyClass: document.body.className }; document.documentElement.classList.add( "wp-admin-app-page" );', array( 'id' => 'wp-admin-app-start' ) );
 }
 
 /**
@@ -428,6 +430,17 @@ function wp_admin_app_print_page_data() {
 				page.parts[ id ] = copyElements( element );
 			}
 		}
+		// The place for scripts of plugins is above the content. What they put at its end belongs below that.
+		page.endObserver = new MutationObserver( ( records ) => {
+			for ( const { target, addedNodes } of records ) {
+				for ( const node of addedNodes ) {
+					if ( node.parentNode === target && node.matches?.( '[hidden] ~ :not(script, style, .notice, .updated, .error)' ) ) {
+						document.getElementById( 'wp-admin-app-end' )?.append( node );
+					}
+				}
+			}
+		} );
+		page.endObserver.observe( document.getElementById( 'wp-admin-app-place' ), { childList: true } );
 	} )
 	JS;
 	wp_print_inline_script_tag(
@@ -472,9 +485,10 @@ function wp_admin_app_open( $props, $classic_url, $kind = 'list', $has_html = fa
 	$position = strpos( $html, '>', strpos( $html, $notices ) ) + 1;
 	/*
 	 * Scripts of plugins look for this element, and add their own next to it or in it. The one of a classic screen
-	 * has the content, which React has here. So this is outside of what React knows.
+	 * has the content, which React has here. So this is outside of what React knows. Nothing else has this class,
+	 * because jQuery would add a copy to each. The element in it is where the content would be, see `endObserver`.
 	 */
-	echo '<div class="wrap" id="wp-admin-app-place"></div>';
+	echo '<div class="wrap" id="wp-admin-app-place"><i hidden></i></div>';
 	wp_admin_app_print_layout_script();
 	echo '<div id="wp-admin-app" data-kind="', esc_attr( $kind ), $has_html ? '" data-has-html>' : '">', substr( $html, 0, $position ); // phpcs:ignore WordPress.Security.EscapeOutput -- React escapes it.
 	return substr( $html, $position ) . '</div>';
