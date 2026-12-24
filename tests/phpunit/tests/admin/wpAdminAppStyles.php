@@ -111,6 +111,26 @@ class Tests_Admin_WpAdminAppStyles extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_get_styles_choices
+	 */
+	public function test_has_the_variations_and_the_changes_of_the_user_for_the_choices() {
+		$user = array(
+			'version' => WP_Theme_JSON::LATEST_SCHEMA,
+			'styles'  => array( 'color' => array( 'background' => '#123456' ) ),
+		);
+		wp_update_post(
+			array(
+				'ID'           => WP_Theme_JSON_Resolver::get_user_global_styles_post_id(),
+				'post_content' => wp_slash( wp_json_encode( $user ) ),
+			)
+		);
+		$choices = wp_admin_app_get_styles_screen()['choices'];
+		$this->assertSame( '#123456', $choices['user']['styles']['color']['background'] );
+		$this->assertSame( WP_Theme_JSON_Resolver::get_style_variations(), $choices['variations'] );
+		$this->assertNotSame( '#123456', $choices['base']['styles']['color']['background'] ?? null, 'This is the theme alone.' );
+	}
+
+	/**
 	 * @covers ::wp_get_styles_preview_pages
 	 */
 	public function test_offers_different_pages_for_the_preview() {
