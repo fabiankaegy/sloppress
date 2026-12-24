@@ -410,6 +410,41 @@ class Tests_Admin_WpAdminAppPostForm extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_get_meta_texts
+	 */
+	public function test_private_meta_in_the_list_is_for_people_who_can_edit_it() {
+		foreach ( array( 'fee', 'speakers' ) as $key ) {
+			register_post_meta(
+				'app_book',
+				$key,
+				array(
+					'single'        => true,
+					'type'          => 'fee' === $key ? 'string' : 'array',
+					'label'         => $key,
+					'field'         => 'fee' === $key ? true : array( 'Edit' => array( 'fields' => array( array( 'id' => 'name' ) ) ) ),
+					'auth_callback' => static fn( $allowed, $meta_key, $post_id, $user_id ) => user_can( $user_id, 'manage_options' ),
+				)
+			);
+		}
+		update_post_meta( $this->book_id, 'fee', '500' );
+		update_post_meta( $this->book_id, 'speakers', array( array( 'name' => 'Ana' ), array( 'name' => 'Ben' ) ) );
+		self::reset_registries();
+
+		$args = array( array( $this->book_id ), 'app_book', array( 'meta.fee', 'meta.speakers' ) );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertSame( array(), array_filter( wp_admin_app_get_meta_texts( ...$args ) ) );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertEquals(
+			array(
+				'meta.fee'      => array( $this->book_id => '500' ),
+				'meta.speakers' => array( $this->book_id => '2 items' ),
+			),
+			wp_admin_app_get_meta_texts( ...$args )
+		);
+	}
+
+	/**
 	 * @covers ::wp_admin_app_get_quick_edit
 	 * @covers ::wp_admin_app_get_quick_edit_layout
 	 * @covers ::wp_admin_app_save_quick_edit

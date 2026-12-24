@@ -917,11 +917,13 @@ function wp_admin_app_get_post_rows( $posts, $table, $view, $levels ) {
  * @return array[] The texts by the ID of the field and the ID of the post.
  */
 function wp_admin_app_get_meta_texts( $ids, $post_type, $shown ) {
-	$keys = array();
+	$keys    = array();
+	$private = array();
 	foreach ( get_registered_meta_keys( 'post', $post_type ) + get_registered_meta_keys( 'post' ) as $key => $args ) {
-		if ( $args['show_in_rest'] ) {
-			$keys[ 'meta.' . ( $args['show_in_rest']['name'] ?? $key ) ] = $key;
-		}
+		$id          = 'meta.' . ( $args['show_in_rest']['name'] ?? $key );
+		$keys[ $id ] = $key;
+		// Only people who can edit it may see it, as in the REST API.
+		$private[ $id ] = ! $args['show_in_rest'];
 	}
 
 	$texts = array();
@@ -932,7 +934,9 @@ function wp_admin_app_get_meta_texts( $ids, $post_type, $shown ) {
 		}
 		$values = array();
 		foreach ( $ids as $post_id ) {
-			$values[ $post_id ] = get_post_meta( $post_id, $keys[ $id ], true );
+			if ( ! $private[ $id ] || current_user_can( 'edit_post_meta', $post_id, $keys[ $id ] ) ) {
+				$values[ $post_id ] = get_post_meta( $post_id, $keys[ $id ], true );
+			}
 		}
 		// The names of what has only its ID in the value.
 		$edit = $field['Edit'] ?? array();
@@ -944,6 +948,11 @@ function wp_admin_app_get_meta_texts( $ids, $post_type, $shown ) {
 		}
 		$type = $field['type'] ?? 'text';
 		foreach ( $values as $post_id => $value ) {
+			if ( is_array( $value ) && is_array( $value[0] ?? null ) ) {
+				/* translators: %s: Number of items. */
+				$texts[ $id ][ $post_id ] = sprintf( _n( '%s item', '%s items', count( $value ) ), number_format_i18n( count( $value ) ) );
+				continue;
+			}
 			$parts = array();
 			foreach ( is_array( $value ) ? $value : array( $value ) as $part ) {
 				if ( ! is_scalar( $part ) || ( '' === $part && 'boolean' !== $type ) ) {
