@@ -24,7 +24,7 @@ const fs = require( 'fs' );
 const path = require( 'path' );
 const { gzipSync } = require( 'zlib' );
 const { hoistActions } = require( './actions' );
-const { checkBlock, createTypes, findBlocks } = require( './blocks' );
+const { addPrimitives, checkBlock, createTypes, findBlocks, showsInnerBlocks } = require( './blocks' );
 const { Compiler, compileFiles } = require( './compiler' );
 const { createPureFinder } = require( './lazy' );
 const { findPackage, isScript, loadRolldown, requireTool, resolveFrom } = require( './modules' );
@@ -459,6 +459,9 @@ async function build( { entry, out, name, minify = true, watch = null, cache = n
 			script: `assets/${ file.fileName }`,
 			scripts: [ ...editorScripts ].sort(),
 			blocks: editorBlocks.map( ( block ) => block.name ),
+			// What PHP has to know to write their markup.
+			replaces: editorBlocks.filter( ( { settings } ) => settings.replaceEdit ).map( ( block ) => block.name ),
+			leaves: editorBlocks.filter( ( block ) => ! showsInnerBlocks( block.file ) ).map( ( block ) => block.name ),
 			parts: Object.fromEntries( [ ...parts.keys() ].sort().map( ( id, index ) => [ id, `p${ index }` ] ) ),
 			texts: [ ...new Set( editorTexts.map( js ) ) ].sort().map( ( text ) => JSON.parse( text ) ),
 		};
@@ -605,6 +608,7 @@ async function build( { entry, out, name, minify = true, watch = null, cache = n
 				metadata.attributes[ attribute ].role ??= 'content';
 			}
 		}
+		addPrimitives( ( metadata.attributes ??= {} ), uses );
 		// Other files are still next to the original.
 		const toRelative = ( key, value ) => ( typeof value === 'string' && value.startsWith( 'file:' ) ? `file:${ path.relative( directory, path.resolve( path.dirname( source ), value.slice( 5 ) ) ) }` : value );
 		write( `types/${ metadata.name }/block.json`, JSON.stringify( metadata, toRelative, '\t' ) + '\n' );

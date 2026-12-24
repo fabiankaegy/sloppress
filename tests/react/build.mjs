@@ -65,6 +65,9 @@ test( 'types and roles come from the block.json and the primitives', async () =>
 	} );
 	// People can edit these in patterns that only allow to change the content.
 	const { attributes } = JSON.parse( read( 'types/goats/card/block.json' ) );
+	// PHP checks what agents write with these.
+	assert.equal( attributes.title.primitive, 'RichText' );
+	assert.deepEqual( attributes.items.items.properties.text, { type: 'string', primitive: 'RichText', isInLink: true } );
 	assert.deepEqual( Object.keys( attributes ).filter( ( name ) => attributes[ name ].role === 'content' ), [ 'title', 'photo', 'items' ] );
 	const [ , type ] = read( 'types.d.ts' ).match( /"goats\/card": (.*);\n/ );
 	assert.equal( type, '{ "title"?: string; "photo"?: ImageValue; "level": 2 | 3; "items"?: Array< { "size"?: "S" | "L"; "link"?: LinkValue; "text"?: string; } >; "posts"?: number[]; "tags"?: Array< string >; }' );
@@ -74,6 +77,7 @@ test( 'the icon of a block is one of WordPress or a file', async () => {
 	const icon = '<svg viewBox="0 0 24 24"><path d="M12 3l9 18H3z"/></svg>';
 	const { manifest, read } = await run( { 'card/block.json': { ...metadata, icon: 'file:./goat.svg' }, 'card/goat.svg': icon, 'card/view.jsx': view( '' ), 'quote/block.json': { ...metadata, name: 'goats/quote', icon: 'core/quote' }, 'quote/view.jsx': view( '' ) } );
 	const script = read( manifest.editor.script );
+	assert.deepEqual( [ manifest.editor.replaces, manifest.editor.leaves ], [ [], [ 'goats/card', 'goats/quote' ] ] );
 	assert.ok( script.includes( 'M12 3l9 18H3z' ) );
 	assert.ok( ! script.includes( 'undefined.quote' ) );
 	assert.ok( script.length < 60000, 'Only the icon that a block uses is in the script.' );

@@ -130,6 +130,12 @@ function findBlocks( directory ) {
 	return blocks;
 }
 
+/** Returns the value of a prop that is a list of strings, if it is written there. */
+function getStrings( { openingElement }, prop ) {
+	const list = openingElement.attributes.find( ( { name } ) => name?.name === prop )?.value?.expression;
+	return list?.type === 'ArrayExpression' && list.elements.every( ( item ) => typeof item?.value === 'string' ) ? list.elements.map( ( { value } ) => value ) : undefined;
+}
+
 /** Returns the code of the default export, wherever it is in the file. */
 function defaultExport( { body } ) {
 	const { declaration } = body.find( ( { type } ) => type === 'ExportDefaultDeclaration' ) ?? {};
@@ -159,6 +165,7 @@ function checkBlock( utils, block, primitives, directive ) {
 	}
 	const { attributes = {} } = block.metadata;
 	const scopes = [ { uses, attributes } ];
+	let links = 0;
 	const fail = ( node, message ) => {
 		throw new Error( `${ relative( block.file ) }:${ code.slice( 0, node.start ).split( '\n' ).length }: ${ message }` );
 	};
@@ -175,7 +182,8 @@ function checkBlock( utils, block, primitives, directive ) {
 				return;
 			}
 			const scope = scopes.at( -1 );
-			const use = { primitive, uses: {} };
+			const use = { primitive, uses: {}, ...( primitive === 'RichText' && { allowedFormats: getStrings( node, 'allowedFormats' ), isInLink: links > 0 || undefined } ) };
+			links += primitive === 'Link' ? 1 : 0;
 			if ( typeof attribute === 'string' && scope ) {
 				const definition = scope.attributes?.[ attribute ];
 				const [ types ] = PRIMITIVES[ primitive ];
@@ -198,13 +206,33 @@ function checkBlock( utils, block, primitives, directive ) {
 			}
 		},
 		'JSXElement:exit'( node ) {
-			if ( names.get( node.openingElement.name.name ) === 'Repeat' ) {
+			const primitive = names.get( node.openingElement.name.name );
+			if ( primitive === 'Repeat' ) {
 				scopes.pop();
 			}
+			links -= primitive === 'Link' ? 1 : 0;
 		},
 	} ).visit( { ...program, body: [ component ] } );
 	return uses;
 }
+
+/**
+ * Adds to the definitions of attributes which primitive edits them, so that PHP can describe and check
+ * their values. An item of a list also gets the properties that are not in the block.json.
+ */
+function addPrimitives( attributes, uses ) {
+	for ( const [ name, { primitive, allowedFormats, isInLink, uses: inner } ] of Object.entries( uses ) ) {
+		const definition = ( attributes[ name ] ??= { type: PRIMITIVES[ primitive ][ 0 ][ 0 ] } );
+		Object.assign( definition, { primitive }, allowedFormats && { allowedFormats }, isInLink && { isInLink } );
+		if ( Object.keys( inner ).length ) {
+			definition.items = { type: 'object', ...definition.items };
+			addPrimitives( ( definition.items.properties ??= {} ), inner );
+		}
+	}
+}
+
+/** Whether a component has a place for inner blocks. If this is not certain, it does. */
+const showsInnerBlocks = ( file ) => /\b(children|innerBlocks|Blocks|Query)\b|\{\s*\.\.\.\s*props\b/.test( fs.readFileSync( file, 'utf8' ).replace( /\/\*[^]*?\*\//g, '' ) );
 
 /** Returns the type of an attribute in TypeScript. */
 function toType( { type, enum: options, control, items, properties } = {}, use ) {
@@ -242,4 +270,4 @@ ${ blocks.map( ( { name, metadata, uses } ) => `		${ JSON.stringify( name ) }: $
 }
 `;
 
-module.exports = { checkBlock, createTypes, findBlocks };
+module.exports = { addPrimitives, checkBlock, createTypes, findBlocks, showsInnerBlocks };

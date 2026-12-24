@@ -80,7 +80,9 @@ async function startNative( config ) {
 			request.on( 'error', reject );
 			request.end( body );
 		} );
-	for ( let attempt = 0; ; attempt++ ) {
+	// The first start can take long, for example in a container. When PHP ends, this ends at once.
+	const giveUpAt = Date.now() + 60000;
+	while ( true ) {
 		try {
 			// This also creates the database.
 			const { status, body } = await send( { url: `${ config.base }/?rest_route=/` } );
@@ -89,7 +91,7 @@ async function startNative( config ) {
 			}
 			break;
 		} catch ( error ) {
-			if ( error.isFinal || attempt > 100 || child.exitCode !== null ) {
+			if ( error.isFinal || Date.now() > giveUpAt || child.exitCode !== null ) {
 				stop();
 				throw error;
 			}
