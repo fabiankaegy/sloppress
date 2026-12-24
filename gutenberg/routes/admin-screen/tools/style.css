@@ -272,7 +272,7 @@
 		grid-template-columns: auto minmax(0, 1fr) auto;
 		gap: var(--wpds-dimension-gap-xs) var(--wpds-dimension-gap-md);
 
-		> :not(.admin-app__health-dot, .admin-app__disclosure-title, svg) {
+		> .admin-app__health-badge {
 			grid-area: 2 / 2;
 			justify-self: start;
 		}

@@ -56,7 +56,7 @@
  * The title in a table takes the room that the other columns leave, with an ellipsis. It is
  * contained, because the browser would make the column as wide as the longest title.
  */
-.admin-app .dataviews-view-table td > :has(> .dataviews-view-table__primary-column-content) {
+.admin-app .dataviews-view-table td > .dataviews-view-table__primary-column {
 	min-width: 32ch;
 	contain: inline-size;
 }
@@ -188,7 +188,7 @@
 /* Two lines for a title where there is room for them, but not next to it. */
 @container admin-app-surface (width < 600px) {
 	/* What is left between the checkbox and the actions, which stay in view when the table scrolls. */
-	.admin-app .dataviews-view-table td > :has(> .dataviews-view-table__primary-column-content) {
+	.admin-app .dataviews-view-table td > .dataviews-view-table__primary-column {
 		min-width: min(32ch, 100cqi - 172px);
 	}
 

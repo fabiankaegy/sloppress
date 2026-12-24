@@ -54,7 +54,13 @@ function ColumnPrimary< Item >( {
 		? mediaLabel || __( 'Navigate to item' )
 		: undefined;
 	return (
-		<Stack direction="row" gap="md" align="flex-start" justify="flex-start">
+		<Stack
+			direction="row"
+			gap="md"
+			align="flex-start"
+			justify="flex-start"
+			className="dataviews-view-table__primary-column"
+		>
 			{ mediaField && (
 				<ItemClickWrapper
 					item={ item }

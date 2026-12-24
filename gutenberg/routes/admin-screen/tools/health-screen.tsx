@@ -225,7 +225,10 @@ function ResultRow( { entry }: { entry: Entry } ) {
 			}
 			detail={
 				badge?.label && (
-					<Badge intent={ BADGES[ badge.color ] ?? 'none' }>
+					<Badge
+						className="admin-app__health-badge"
+						intent={ BADGES[ badge.color ] ?? 'none' }
+					>
 						{ badge.label }
 					</Badge>
 				)

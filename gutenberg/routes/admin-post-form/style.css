@@ -165,7 +165,7 @@
 }
 
 /* People only see it when a plugin adds something, such as a button that writes the title. */
-.admin-post-form__content :has(> .admin-post-form__classic-values):not(:has(.admin-post-form__classic-values > * > :not([type="hidden"], [hidden], script, style))) {
+.admin-post-form__content .dataforms-layouts-regular__field:has(> .admin-post-form__classic-values):not(:has(.admin-post-form__classic-values > * > :not([type="hidden"], [hidden], script, style))) {
 	display: none;
 }
 
