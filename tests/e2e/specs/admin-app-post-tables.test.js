@@ -9,6 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
 import { signIn } from '../fixtures/user';
+import { markPage } from '../utils/admin-app';
 
 const getApp = ( page ) => page.locator( '#wp-admin-app' );
 
@@ -64,7 +65,7 @@ test.describe( 'Lists of posts with a table of a plugin in the admin app', () =>
 		await expect(
 			getApp( page ).getByRole( 'heading', { name: 'Dashboard' } )
 		).toBeVisible();
-		await page.evaluate( () => ( window.isSameDocument = true ) );
+		await markPage( page );
 		await page
 			.locator( '#adminmenu' )
 			.getByRole( 'link', { name: 'Teas', exact: true } )
