@@ -29,12 +29,13 @@ function findFile( { base, php: { config } }, address ) {
 	if ( ! TYPES[ path.extname( relative ).slice( 1 ) ] ) {
 		return null;
 	}
-	const [ , place, rest ] = relative.match( /^\/wp-content\/(themes|)\/?(.*)$/ ) ?? [];
+	const [ , place, rest ] = relative.match( /^\/wp-content\/(themes(?=\/)|)\/?(.*)$/ ) ?? [];
 	const candidates = place ? config.themes.map( ( root ) => path.join( root, rest ) ) : rest ? [ path.join( config.content, rest ) ] : /^\/wp-(includes|admin)\//.test( relative ) ? [ path.join( config.core, relative ) ] : [];
 	return candidates.find( ( file ) => fs.existsSync( file ) ) ?? null;
 }
 
 function wordpress( project ) {
+	let isStatic = false;
 	// The browser gets a story from an address, because a document needs one of its own.
 	const stories = new Map();
 
@@ -83,18 +84,21 @@ function wordpress( project ) {
 	return {
 		name: 'wordpress-stories',
 		enforce: 'pre',
-		configResolved( { optimizeDeps } ) {
+		// Otherwise, Vite answers what the editor asks WordPress with `OPTIONS`: what someone is allowed to do.
+		config: () => ( { server: { cors: false } } ),
+		configResolved( { command, optimizeDeps } ) {
+			isStatic = command === 'build';
 			// Components of WordPress import what is not installed, and stories only need their names.
 			optimizeDeps.entries = [];
 		},
 		configureServer( server ) {
 			server.middlewares.use( handle );
-			server.watcher.add( project.root );
+			server.watcher.add( project.sources.map( ( { root } ) => root ) );
 			const onChange = ( file ) => project.isSource( file ) && project.update( file );
 			server.watcher.on( 'change', onChange ).on( 'add', onChange ).on( 'unlink', onChange );
 			project.onUpdate( ( change ) => {
 				for ( const [ id, module ] of server.moduleGraph.idToModuleMap ) {
-					if ( id.startsWith( PREFIX ) && /block\.json$|\.php$/.test( change.file ) ) {
+					if ( ( id.startsWith( PREFIX ) || id === '\0wordpress-catalog' ) && change.isDefinition ) {
 						server.moduleGraph.invalidateModule( module );
 					}
 				}
@@ -102,20 +106,20 @@ function wordpress( project ) {
 			} );
 		},
 		async resolveId( source, importer, options ) {
-			if ( source === '@wordpress/storybook' ) {
-				return path.join( __dirname, 'preview/reference.js' );
+			if ( source === '@sloppress/storybook' ) {
+				return path.join( __dirname, 'preview/reference.mjs' );
 			}
 			if ( source === 'virtual:wordpress-catalog' ) {
 				return '\0wordpress-catalog';
 			}
-			if ( /block\.json$|\.php$/.test( source ) && /storybook-stories/.test( importer ) ) {
+			if ( /block\.json$|\.(php|html|css)$/.test( source ) && /storybook-stories/.test( importer ) ) {
 				const file = path.isAbsolute( source ) && fs.existsSync( source ) ? source : ( await this.resolve( source, importer, { ...options, skipSelf: true } ) )?.id;
-				return file && project.getStories( file ) ? `${ PREFIX }${ file }.js` : null;
+				return file ? `${ PREFIX }${ file }.js` : null;
 			}
 			// In stories, a component is only a name. WordPress renders it, and the editor has its own copy.
 			if ( importer && /\.stories\.[cm]?[jt]sx?$/.test( importer.split( '?' )[ 0 ] ) && source.startsWith( '.' ) ) {
 				const target = ( await this.resolve( source, importer, { ...options, skipSelf: true } ) )?.id;
-				const block = target && ( target.endsWith( '.php' ) || ( SOURCE.test( target ) && project.getBlockOf( target ) ) );
+				const block = target && ( /\.php$|[\\/]block\.json$/.test( target ) || ( SOURCE.test( target ) && project.getBlockOf( target ) ) );
 				return block ? `\0reference:${ target }.js` : null;
 			}
 			if ( source === 'virtual:axe' ) {
@@ -123,14 +127,24 @@ function wordpress( project ) {
 			}
 			// Themes and plugins have not installed any of these.
 			if ( /^(storybook|@storybook\/[^/]+|react|react-dom)(\/|$)/.test( source ) && importer?.startsWith( project.root + path.sep ) ) {
-				return this.resolve( source, path.join( __dirname, 'preview/reference.js' ), { ...options, skipSelf: true } );
+				const own = await this.resolve( source, importer, { ...options, skipSelf: true } );
+				return own ?? this.resolve( source, path.join( __dirname, 'preview/reference.mjs' ), { ...options, skipSelf: true } );
 			}
 			return null;
 		},
+		/** Many projects have JSX in files that end in `.js`. */
+		async transform( code, id ) {
+			const [ file ] = id.split( '?' );
+			if ( ! file.endsWith( '.js' ) || file.includes( 'node_modules' ) || ! file.startsWith( project.root + path.sep ) || ! /<[\w>]/.test( code ) ) {
+				return null;
+			}
+			const { transformWithOxc } = await import( 'vite' );
+			return transformWithOxc( code, file, { lang: 'jsx', jsx: { runtime: 'automatic' } } );
+		},
 		load( id ) {
 			if ( id === '\0wordpress-catalog' ) {
-				const { theme, variations, colors } = project.getCatalog();
-				return `export default ${ JSON.stringify( { base: project.base, theme, variations, colors } ) };`;
+				const { themeTitle, variations } = project.getCatalog();
+				return `export default ${ JSON.stringify( { base: isStatic ? '.' + project.base : project.base, isStatic, hasVariations: Boolean( process.env.WP_STORYBOOK_VARIATIONS ), themeTitle, variations, languages: project.getLanguages(), error: project.getError() } ) };`;
 			}
 			if ( id === '\0axe' ) {
 				const file = require.resolve( 'axe-core/axe.min.js', { paths: [ path.dirname( require.resolve( '@storybook/addon-a11y/package.json' ) ) ] } );
@@ -138,15 +152,15 @@ function wordpress( project ) {
 			}
 			if ( id.startsWith( PREFIX ) ) {
 				const file = id.slice( PREFIX.length, -3 );
-				this.addWatchFile( file );
-				return toCsf( project.getStories( file ), project.findStoriesFile( file ) );
+				const stories = project.getStories( file );
+				return stories ? toCsf( stories, project.findStoriesFile( file ) ) : 'export default {};';
 			}
 			if ( id.startsWith( '\0reference:' ) ) {
 				const file = id.slice( 11, -3 );
-				const block = project.getBlockOf( file );
+				const name = path.basename( file ) === 'block.json' ? JSON.parse( fs.readFileSync( file, 'utf8' ) ).name : project.getBlockOf( file )?.name;
 				// A block that only works in another one has no stories of its own.
-				const { meta } = project.getStories( block?.source ?? file ) ?? {};
-				return `import { reference } from '@wordpress/storybook';\nexport default reference( ${ JSON.stringify( block?.name ?? 'core/block' ) }, ${ JSON.stringify( meta?.parameters.wordpress.pattern ?? null ) }, ${ JSON.stringify( meta ) } );`;
+				const { meta } = project.getStories( project.getBlockOf( file )?.source ?? file ) ?? {};
+				return `import { reference } from '@sloppress/storybook';\nexport default reference( ${ JSON.stringify( name ?? 'core/block' ) }, ${ JSON.stringify( meta?.parameters.wordpress.pattern ?? null ) }, ${ JSON.stringify( meta ) } );`;
 			}
 			return null;
 		},

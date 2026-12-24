@@ -23,6 +23,21 @@ npm start
 
 Change `blocks/card/view.tsx` and save. The open editor shows the new version right away, and what you wrote in it stays. Pages of the site load again by themselves. If there is a mistake, the browser and the terminal tell you which one.
 
+## In your own project
+
+For a theme or plugin outside of this repository, the same tools are a package:
+
+```bash
+npm install --save-dev @sloppress/react @sloppress/storybook
+npx wp-react create goats/card
+```
+
+> The packages are not on npm yet. Until then, run `npm pack` in this folder and in `../storybook`, and install these files.
+
+`wp-react build` builds `blocks/` of the current folder into `build/`, and `--watch` does it after each change. The site needs the WordPress of this repository, because only that can render the components. Storybook needs it, too: name a ZIP file of it, or its URL, as `wordpress` in `storybook` in the `package.json`.
+
+What a component imports from `@wordpress/…` has to be installed, apart from `components`, `i18n`, `icons` and `ui`, which are a part of the package.
+
 ## See it in Storybook
 
 ```bash

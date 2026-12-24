@@ -1,0 +1,37 @@
+{
+	"name": "@sloppress/storybook",
+	"version": "0.1.0",
+	"description": "Storybook for WordPress themes and plugins: every block, pattern and template part, on the site and in the editor.",
+	"license": "GPL-2.0-or-later",
+	"private": true,
+	"bin": {
+		"wp-storybook": "cli.js"
+	},
+	"main": "preview/reference.mjs",
+	"types": "types/storybook.d.ts",
+	"files": [
+		"*.js",
+		"config",
+		"github-workflow.yml",
+		"php",
+		"php-wasm-lock.json",
+		"preview",
+		"types"
+	],
+	"engines": {
+		"node": ">=22"
+	},
+	"dependencies": {
+		"@storybook/addon-a11y": "^10.6.8",
+		"@storybook/addon-docs": "^10.6.8",
+		"@storybook/react-vite": "^10.6.8",
+		"playwright": "^1.65.0",
+		"sass": "^1.80.0",
+		"storybook": "^10.6.8",
+		"vite": "^8.4.0"
+	},
+	"peerDependencies": {
+		"react": ">=18",
+		"react-dom": ">=18"
+	}
+}

@@ -1,12 +1,32 @@
 /** PHP as WebAssembly, for computers without PHP. It runs the same files as the PHP of a computer, one request at a time. */
 
+const { execFileSync } = require( 'child_process' );
+const fs = require( 'fs' );
 const path = require( 'path' );
+const { cacheDir, moveInto } = require( './wordpress' );
 
-/** The packages of WordPress Playground. They are not a dependency yet, see `README.md`. */
-const load = ( name ) => import( require.resolve( name, { paths: [ process.env.WP_PLAYGROUND_DIR ?? __dirname ] } ) );
+/** All packages with their versions and checksums, which npm compares. */
+const lock = require( './php-wasm-lock.json' );
+const { dependencies } = lock.packages[ '' ];
+
+/** Installs PHP when it is needed for the first time, because it is large, and most computers have one. */
+function install() {
+	const directory = path.join( cacheDir, `php-wasm-${ dependencies[ '@php-wasm/node' ] }` );
+	if ( ! fs.existsSync( directory ) ) {
+		console.error( 'There is no PHP on this computer that can run WordPress, so this loads one. It happens only once.' );
+		const next = `${ directory }.${ process.pid }`;
+		fs.mkdirSync( next, { recursive: true } );
+		fs.writeFileSync( path.join( next, 'package.json' ), JSON.stringify( { name: lock.name, private: true, dependencies } ) );
+		fs.writeFileSync( path.join( next, 'package-lock.json' ), JSON.stringify( lock ) );
+		execFileSync( process.platform === 'win32' ? 'npm.cmd' : 'npm', [ 'ci', '--ignore-scripts', '--no-audit', '--no-fund', '--silent' ], { cwd: next, stdio: [ 'ignore', 'ignore', 'inherit' ], shell: process.platform === 'win32' } );
+		moveInto( next, directory );
+	}
+	return directory;
+}
 
 async function start( config ) {
-	const [ { loadNodeRuntime, useHostFilesystem }, { PHP } ] = await Promise.all( [ load( '@php-wasm/node' ), load( '@php-wasm/universal' ) ] );
+	const directory = install();
+	const [ { loadNodeRuntime, useHostFilesystem }, { PHP } ] = await Promise.all( [ '@php-wasm/node', '@php-wasm/universal' ].map( ( name ) => import( require.resolve( name, { paths: [ directory ] } ) ) ) );
 	const php = new PHP( await loadNodeRuntime( '8.4', { emscriptenOptions: { processId: 1 } } ) );
 	useHostFilesystem( php );
 	let queue = Promise.resolve();
@@ -34,7 +54,7 @@ async function start( config ) {
 	if ( status >= 500 ) {
 		throw new Error( `WordPress does not start: ${ body }` );
 	}
-	return { name: 'WordPress Playground', request, stop: () => php.exit() };
+	return { request, stop: () => php.exit() };
 }
 
 module.exports = { start };

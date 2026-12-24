@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { compareItems } from '../../tools/slopfork/storybook/preview/compare.js';
+import { compareItems } from '../../tools/slopfork/storybook/preview/compare.mjs';
 
 const STYLES = { color: 'black', fontSize: '16px', textWrapStyle: 'pretty' };
 const text = ( content, y, { x = 0, width = 100, height = 20, lines = [], ...styles } = {} ) => ( { text: content, x, y, width, height, lines, styles: { ...STYLES, ...styles } } );
