@@ -76,7 +76,7 @@ export interface HeaderLink {
  * Returns the class that says when a button shows: one that opens a panel without room for it,
  * and one that turns a panel on and off with room. The styles know that from the first HTML on.
  *
- * @param action             The action.
+ * @param action
  * @param action.opensPanel Whether it opens a panel.
  * @param action.isPressed  Whether it is on, for one that turns something on and off.
  */
