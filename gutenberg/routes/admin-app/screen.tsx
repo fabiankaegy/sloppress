@@ -39,10 +39,12 @@ export interface ScreenData {
 	classicInfo?: string | null;
 	/** The main button, such as the one for a new post. */
 	primaryAction?: { label: string; url: string } | null;
-	/** The other links next to the title of the classic screen. */
-	links?: { label: string; url: string }[];
+	/** The other links next to the title of the classic screen. A button that a script listens to has no URL. */
+	links?: { label: string; url: string | null }[];
 	/** The markup of the classic screen that the app shows. */
 	html?: string;
+	/** The same for a screen that the app draws, with the markup of plugins in some places. */
+	parts?: Record< string, string > | null;
 }
 
 /** A button of the header. Those that are not primary are in the menu. */
@@ -69,6 +71,21 @@ const PANELS = {
 	'contextual-help-link': 'contextual-help-wrap',
 	'show-settings-link': 'screen-options-wrap',
 };
+
+/**
+ * Clicks a button next to the title of the classic screen, which is still in its markup.
+ *
+ * @param label The text of the button.
+ */
+function clickTitleAction( label: string ) {
+	Array.from(
+		document.querySelectorAll< HTMLElement >(
+			'.admin-app__server-html .page-title-action'
+		)
+	)
+		.find( ( { textContent } ) => textContent?.trim() === label )
+		?.click();
+}
 
 /**
  * The menu with what is less important for a screen.
@@ -184,6 +201,7 @@ export function getItemCount( shown: number, total: number ) {
  * @param props.admin      What `useAdminScreen()` returned.
  * @param props.navigation The tabs below the title. The first one always shows.
  * @param props.actions    More actions for the header.
+ * @param props.menu       A menu for the header, next to the one with what is less important.
  * @param props.count      How many items a list has, as text next to the title.
  * @param props.width      How wide the content is, next to panels.
  * @param props.panels     One or two `AdminPanel`s next to the content.
@@ -200,6 +218,7 @@ export function AdminScreen( {
 	},
 	navigation,
 	actions = [],
+	menu,
 	count,
 	width = 'fill',
 	panels,
@@ -211,6 +230,7 @@ export function AdminScreen( {
 		'items'
 	> & { items: HeaderLink[] };
 	actions?: HeaderAction[];
+	menu?: ReactNode;
 	count?: string;
 	width?: PanelWidth;
 	panels?: ReactNode;
@@ -318,10 +338,18 @@ export function AdminScreen( {
 										) ) }
 									{ data.links?.map( ( { label, url } ) => (
 										<WCButton
-											key={ url }
+											key={ label }
 											variant="secondary"
 											size="compact"
-											href={ url }
+											href={ url ?? undefined }
+											onClick={
+												url
+													? undefined
+													: () =>
+															clickTitleAction(
+																label
+															)
+											}
 										>
 											{ label }
 										</WCButton>
@@ -336,6 +364,7 @@ export function AdminScreen( {
 											{ data.primaryAction.label }
 										</WCButton>
 									) }
+									{ menu }
 									<ScreenMenu
 										data={ data }
 										actions={ actions.filter(

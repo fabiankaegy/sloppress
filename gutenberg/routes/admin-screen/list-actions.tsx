@@ -1,23 +1,24 @@
-import { Button as WCButton } from '@wordpress/components';
 import type { Action, RenderModalProps } from '@wordpress/dataviews';
 import { useMemo, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import {
 	check,
+	cloud,
 	comment,
 	external,
 	pencil,
 	trash,
 	undo,
 } from '@wordpress/icons';
-import { clickRowAction, type Send } from '@wordpress/routes-admin-app';
-import { SelectControl, Stack, Text, TextareaControl } from '@wordpress/ui';
-import type { ReactNode } from 'react';
+import {
+	canShowAgain,
+	clickRowAction,
+	type AdminScreenState,
+} from '@wordpress/routes-admin-app';
+import { SelectControl, Text, TextareaControl } from '@wordpress/ui';
+import { ActionDialog } from './action-dialog';
 import type { List, ListAction, Row } from './types';
-
-type Submit = (
-	run: ( sendRequest: Send ) => Promise< void >
-) => Promise< void >;
+import { canRunUpdates, runUpdates } from './updates';
 
 const ICONS: Record< string, Action< Row >[ 'icon' ] > = {
 	approve: check,
@@ -26,10 +27,77 @@ const ICONS: Record< string, Action< Row >[ 'icon' ] > = {
 	remove: trash,
 	trash,
 	untrash: undo,
+	update: cloud,
 	view: external,
 };
 
 const PRIMARY = [ 'approve', 'edit' ];
+
+/**
+ * Clicks the control of the classic table, which is still in the page. Scripts of
+ * plugins can listen to it. When none stops the click, `useForms()` sends the request.
+ *
+ * @param item The row.
+ * @param id   The name of the row action.
+ */
+function clickControl( item: Row, id: string ) {
+	document
+		.querySelector< HTMLElement >(
+			`[data-admin-app-row="${ CSS.escape( item.id ) }"] [data-admin-app-control="${ CSS.escape( id ) }"]`
+		)
+		?.click();
+}
+
+/**
+ * Runs an action of a list.
+ *
+ * It sends what the classic list sends. WordPress answers with the list for the
+ * ones that only change something, so those need no page load.
+ *
+ * @param submit     Sends requests.
+ * @param list       The list.
+ * @param listAction The action.
+ * @param items      The rows.
+ */
+export async function runListAction(
+	submit: AdminScreenState[ 'submit' ],
+	list: List,
+	listAction: ListAction,
+	items: Row[]
+) {
+	const { id, bulkId, isRun, isClick } = listAction;
+	const action = items[ 0 ].actions[ id ];
+	const isOne = items.length === 1 && !! action;
+	const { itemType } = list;
+	if ( itemType && ( id === 'update' || id === 'delete' ) ) {
+		if ( canRunUpdates() ) {
+			await submit( ( send ) =>
+				runUpdates( `${ id }-${ itemType }`, items, send )
+			);
+		} else {
+			// The script of WordPress asks for the credentials of the server.
+			clickControl( items[ 0 ], id );
+		}
+		return;
+	}
+	if ( isOne && isClick ) {
+		clickControl( items[ 0 ], id );
+		return;
+	}
+	if ( isOne && ! ( isRun && action.href ) ) {
+		clickRowAction( action.html );
+		return;
+	}
+	const request: [ string, RequestInit? ] =
+		isOne && action.href
+			? [ new URL( action.href, window.location.href ).href ]
+			: getBulkRequest( list, items, { action: bulkId ?? id } );
+	if ( isRun && ( ! list.isKept || canShowAgain() ) ) {
+		await submit( ( send ) => send( ...request ) );
+	} else {
+		openRequest( ...request );
+	}
+}
 
 /**
  * Returns the request of the classic list for an action on several rows.
@@ -90,69 +158,6 @@ function openRequest( url: string, init?: RequestInit ) {
 	document.body.append( form );
 	// A field can have the name `submit`.
 	HTMLFormElement.prototype.submit.call( form );
-}
-
-/**
- * The dialog of an action.
- *
- * @param props
- * @param props.label         The text of the button.
- * @param props.isDisabled    Whether something is missing.
- * @param props.isDestructive Whether it deletes something.
- * @param props.closeModal    Closes the dialog.
- * @param props.onConfirm     Runs the action.
- * @param props.children      The content.
- */
-function ActionDialog( {
-	label,
-	isDisabled = false,
-	isDestructive,
-	closeModal,
-	onConfirm,
-	children,
-}: {
-	label: string;
-	isDisabled?: boolean;
-	isDestructive?: boolean;
-	closeModal?: () => void;
-	onConfirm: () => Promise< void >;
-	children: ReactNode;
-} ) {
-	const [ isBusy, setIsBusy ] = useState( false );
-	return (
-		<form
-			onSubmit={ async ( event ) => {
-				event.preventDefault();
-				setIsBusy( true );
-				await onConfirm();
-				closeModal?.();
-			} }
-		>
-			<Stack direction="column" gap="xl">
-				{ children }
-				<Stack direction="row" gap="sm" justify="flex-end">
-					<WCButton
-						__next40pxDefaultSize
-						variant="tertiary"
-						onClick={ closeModal }
-					>
-						{ __( 'Cancel' ) }
-					</WCButton>
-					<WCButton
-						__next40pxDefaultSize
-						variant="primary"
-						type="submit"
-						isDestructive={ isDestructive }
-						isBusy={ isBusy }
-						disabled={ isBusy || isDisabled }
-						accessibleWhenDisabled
-					>
-						{ label }
-					</WCButton>
-				</Stack>
-			</Stack>
-		</form>
-	);
 }
 
 function RoleDialog( {
@@ -245,51 +250,34 @@ async function sendReply( list: List, reply: Row[ 'reply' ], text: string ) {
 /**
  * Returns the actions of a list: the row actions, and the bulk actions.
  *
- * They send what the classic list sends. WordPress answers with the list for the
- * ones that only change something, so those need no page load.
- *
  * @param list   The list.
  * @param submit Sends requests.
  * @return The actions for `DataViews`.
  */
-export function useListActions( list: List, submit: Submit ): Action< Row >[] {
+export function useListActions(
+	list: List,
+	submit: AdminScreenState[ 'submit' ]
+): Action< Row >[] {
 	return useMemo( () => {
-		const getAction = ( {
-			id,
-			label,
-			isBulk,
-			isRun,
-		}: ListAction ): Action< Row > => {
-			const run = async ( items: Row[] ) => {
-				const action = items[ 0 ].actions[ id ];
-				const href = items.length === 1 && action?.href;
-				if ( items.length === 1 && action && ! ( isRun && href ) ) {
-					clickRowAction( action.html );
-					return;
-				}
-				const request: [ string, RequestInit? ] = href
-					? [ new URL( href, window.location.href ).href ]
-					: getBulkRequest( list, items, { action: id } );
-				if ( isRun ) {
-					await submit( ( send ) => send( ...request ) );
-				} else {
-					openRequest( ...request );
-				}
-			};
+		const getAction = ( action: ListAction ): Action< Row > => {
+			const { id, label, bulkId, isRun } = action;
+			const run = ( items: Row[] ) =>
+				runListAction( submit, list, action, items );
 			const base = {
 				id,
 				label,
 				icon: ICONS[ id ],
 				isPrimary: PRIMARY.includes( id ),
-				supportsBulk: isBulk,
+				supportsBulk: !! bulkId,
 				isEligible: ( item: Row ) =>
 					!! item.actions[ id ] ||
 					// The bulk action of a plugin has no link in the rows.
-					( isBulk &&
+					( !! bulkId &&
+						! list.itemType &&
 						item.isSelectable &&
 						! list.rows.some( ( { actions } ) => actions[ id ] ) ),
 			};
-			if ( id !== 'delete' || ! isRun ) {
+			if ( id !== 'delete' || ! ( isRun || list.itemType ) ) {
 				return { ...base, callback: ( items ) => void run( items ) };
 			}
 			return {

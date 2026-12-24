@@ -208,7 +208,8 @@ function wp_admin_app_print_start_script() {
  */
 function wp_admin_app_print_page_data() {
 	$screens = array();
-	foreach ( get_post_types( array( 'show_ui' => true ) ) as $post_type ) {
+	$is_site = ! is_network_admin() && ! is_user_admin();
+	foreach ( $is_site ? get_post_types( array( 'show_ui' => true ) ) : array() as $post_type ) {
 		if ( wp_is_admin_app_post_type( $post_type ) ) {
 			$screens[ 'post' === $post_type ? '/edit.php' : "/edit.php?post_type=$post_type" ] = array();
 		}
@@ -218,13 +219,13 @@ function wp_admin_app_print_page_data() {
 			$screens[ "/$file" ] = $screen['actions'] ?? array();
 		}
 	}
-	foreach ( wp_get_admin_app_pages() as $slug => $page ) {
+	foreach ( $is_site ? wp_get_admin_app_pages() : array() as $slug => $page ) {
 		if ( current_user_can( $page['capability'] ) ) {
 			$screens[ "/{$page['parent']}?page=$slug" ] = array();
 		}
 	}
 	$data = array(
-		'basePath' => untrailingslashit( wp_parse_url( admin_url(), PHP_URL_PATH ) ),
+		'basePath' => untrailingslashit( wp_parse_url( self_admin_url(), PHP_URL_PATH ) ),
 		'screens'  => $screens,
 	);
 

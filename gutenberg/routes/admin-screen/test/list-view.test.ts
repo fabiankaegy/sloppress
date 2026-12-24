@@ -10,6 +10,7 @@ const column = {
 };
 
 const list: List = {
+	itemType: null,
 	columns: [
 		{ ...column, id: 'email', label: 'Email', orderby: 'email' },
 		{ ...column, id: 'posts', label: 'Posts', isNumber: true },

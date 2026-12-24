@@ -5,7 +5,7 @@ The goal is that React on the server shows every screen of the admin. This table
 | State | What it means |
 | --- | --- |
 | done | The server renders the screen with React, with the lists and forms of the app. It opens from the menu, and works, without a page load. The classic screen is there when something fails |
-| markup | The same, but inside the frame and the header, the content is still the markup of WordPress, with the design of the app |
+| markup | The same, but inside the frame and the header, the content is still the markup of WordPress, with the design of the app. This is on the way to `done`, and does not count as finished |
 | open | The classic screen |
 | own app | Already an app in JavaScript, such as the block editor. It only needs the way in and out |
 | no screen | Nobody sees it |
@@ -15,7 +15,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 
 | File | State | Notes |
 | --- | --- | --- |
-| `_index.php` | open | The dashboard. `index.php` loads it |
+| `_index.php` | no screen | Part of `index.php` |
 | `about.php` | open |  |
 | `admin-ajax.php` | no screen | Answers requests |
 | `admin-footer.php` | no screen | Part of the screens |
@@ -45,7 +45,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `font-library.php` | own app |  |
 | `freedoms.php` | open |  |
 | `import.php` | open |  |
-| `index.php` | no screen | Loads `_index.php` |
+| `index.php` | done | The dashboard. Widgets of plugins keep their markup |
 | `install-helper.php` | setup |  |
 | `install.php` | setup |  |
 | `link-add.php` | open |  |
@@ -80,10 +80,10 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `options-privacy.php` | done |  |
 | `options-reading.php` | done |  |
 | `options-writing.php` | done |  |
-| `options.php` | open |  |
-| `plugin-editor.php` | open |  |
-| `plugin-install.php` | open |  |
-| `plugins.php` | open |  |
+| `options.php` | markup |  |
+| `plugin-editor.php` | markup |  |
+| `plugin-install.php` | markup |  |
+| `plugins.php` | done |  |
 | `post-new.php` | no screen | Loads the block editor or the classic form |
 | `post.php` | no screen | Loads the block editor or the classic form |
 | `press-this.php` | no screen | Only loads the plugin with the same name |
@@ -96,12 +96,12 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `site-health-info.php` | no screen | Part of `site-health.php` |
 | `site-health.php` | open |  |
 | `term.php` | done |  |
-| `theme-editor.php` | open |  |
-| `theme-install.php` | open |  |
-| `themes.php` | open | Also has the background and the header, as `themes.php?page=` |
+| `theme-editor.php` | markup |  |
+| `theme-install.php` | markup |  |
+| `themes.php` | done | Also has the background and the header, as `themes.php?page=` |
 | `tools.php` | open |  |
-| `update-core.php` | open |  |
-| `update.php` | open |  |
+| `update-core.php` | markup | An update of WordPress itself needs a page load. The fork has none |
+| `update.php` | markup | The answer when something is installed |
 | `upgrade-functions.php` | no screen | Part of the screens |
 | `upgrade.php` | setup |  |
 | `upload.php` | open |  |
@@ -117,7 +117,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `network/credits.php` | open |  |
 | `network/edit.php` | no screen | Answers requests |
 | `network/freedoms.php` | open |  |
-| `network/index.php` | open |  |
+| `network/index.php` | done |  |
 | `network/menu.php` | no screen | Part of the screens |
 | `network/plugin-editor.php` | open |  |
 | `network/plugin-install.php` | open |  |
@@ -146,7 +146,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `user/contribute.php` | open |  |
 | `user/credits.php` | open |  |
 | `user/freedoms.php` | open |  |
-| `user/index.php` | open |  |
+| `user/index.php` | done |  |
 | `user/menu.php` | no screen | Part of the screens |
 | `user/privacy.php` | open |  |
 | `user/profile.php` | open |  |

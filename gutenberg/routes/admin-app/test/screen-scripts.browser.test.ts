@@ -131,6 +131,26 @@ describe( 'the scripts of a screen', () => {
 		expect( calls ).toEqual( [ 'data', 'a', 1, 'new' ] );
 	} );
 
+	it( 'set up a library of WordPress once, because it stays on the page', async () => {
+		const file = `<script id="test-js" src="data:text/javascript,testCalls.push('lib')///wp-includes/js/dist/"></script>`;
+		const after =
+			'<script id="test-js-after">testCalls.push( "set up" );</script>';
+		const screen = getScreen( '/test.php', file + after + APP );
+		await run( screen );
+		scripts.releaseScripts( screen );
+		await run( screen );
+		expect( calls ).toEqual( [ 'lib', 'set up' ] );
+
+		// A plugin can add something to it for one screen.
+		await run(
+			getScreen(
+				'/other.php',
+				file + after.replace( 'push', 'unshift' ) + APP
+			)
+		);
+		expect( calls ).toEqual( [ 'set up', 'lib', 'set up' ] );
+	} );
+
 	it( 'need a page load to run the file of a plugin again', async () => {
 		const screen = getScreen( '/test.php', getFile( 'test' ) + APP );
 		const other = getScreen( '/a.php', APP );

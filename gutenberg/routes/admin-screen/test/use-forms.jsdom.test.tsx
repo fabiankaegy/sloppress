@@ -1,8 +1,20 @@
 import { act, render } from '@testing-library/react';
 import { useRef } from '@wordpress/element';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AdminScreenState } from '@wordpress/routes-admin-app';
 import type { Screen } from '../types';
 import { useForms } from '../use-forms';
+
+const canShowAgain = vi.fn();
+
+// The router comes from the server.
+vi.mock( '@wordpress/routes-admin-app', () => ( {
+	canShowAgain: () => canShowAgain(),
+	isAppUrl: ( { pathname }: URL ) => pathname.startsWith( '/wp-admin/' ),
+	isSameWindow: ( target: string | null ) => ! target,
+	isActionLink: ( link: HTMLAnchorElement ) =>
+		link.search.includes( '_wpnonce' ),
+} ) );
 
 const HTML = `
 	<form action="options.php" method="post">
@@ -12,15 +24,20 @@ const HTML = `
 		<select name="home" data-visible-when='["front","page"]'><option value="1"></option></select>
 		<input name="title" value="Old">
 		<button name="submit" value="Save">Save</button>
-	</form>`;
+	</form>
+	<form id="search" action="users.php"><input name="s" value="Ada"><button>Search</button></form>
+	<a href="plugins.php?action=activate&_wpnonce=1">Activate</a>`;
 
 describe( 'useForms', () => {
 	const send = vi.fn( () => Promise.resolve() );
-	const submit = vi.fn( ( run ) => run( send ) );
+	const admin = {
+		submit: vi.fn( ( run ) => run( send ) ),
+		navigate: vi.fn(),
+	} as unknown as AdminScreenState;
 
 	function Form( { screen }: { screen: Screen } ) {
 		const ref = useRef< HTMLDivElement >( null );
-		useForms( ref, screen, submit );
+		useForms( ref, screen, admin );
 		return <div ref={ ref } dangerouslySetInnerHTML={ { __html: HTML } } />;
 	}
 
@@ -40,6 +57,7 @@ describe( 'useForms', () => {
 	beforeEach( () => {
 		window.history.replaceState( null, '', '/wp-admin/options.php' );
 		vi.clearAllMocks();
+		canShowAgain.mockReturnValue( true );
 	} );
 
 	it( 'shows a row that depends on another field', () => {
@@ -83,6 +101,35 @@ describe( 'useForms', () => {
 			event.preventDefault()
 		);
 		await act( async () => find( 'button' ).click() );
+		expect( send ).not.toHaveBeenCalled();
+	} );
+
+	it( 'opens the results of a search, and follows links that change something', async () => {
+		const { find } = renderForm();
+		await act( async () => find( '#search button' ).click() );
+		expect( admin.navigate ).toHaveBeenCalledWith(
+			expect.stringMatching( /\/wp-admin\/users\.php\?s=Ada$/ )
+		);
+		await act( async () => find( 'a' ).click() );
+		expect( send ).toHaveBeenCalledWith(
+			expect.stringContaining( 'action=activate' )
+		);
+	} );
+
+	it( 'lets the browser send a form when a script can not run twice', async () => {
+		canShowAgain.mockReturnValue( false );
+		const { find } = renderForm();
+		let isStopped;
+		window.addEventListener(
+			'submit',
+			( event ) => {
+				isStopped = event.defaultPrevented;
+				event.preventDefault();
+			},
+			{ once: true }
+		);
+		await act( async () => find( 'button' ).click() );
+		expect( isStopped ).toBe( false );
 		expect( send ).not.toHaveBeenCalled();
 	} );
 

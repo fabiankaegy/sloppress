@@ -67,8 +67,9 @@ class Tests_Admin_WpAdminAppInventory extends WP_UnitTestCase {
 
 	public function data_admins() {
 		return array(
-			'a site' => array( '', 'dashboard' ),
-			'a user' => array( 'user/', 'dashboard-user' ),
+			'a site'    => array( '', 'dashboard' ),
+			'a network' => array( 'network/', 'dashboard-network' ),
+			'a user'    => array( 'user/', 'dashboard-user' ),
 		);
 	}
 }

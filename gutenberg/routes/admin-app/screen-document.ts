@@ -17,6 +17,8 @@ export interface ScreenDocument {
 	kind: ScreenKind;
 	/** Whether nothing on the screen is markup of the classic one. */
 	isDrawn: boolean;
+	/** Whether slow parts are not in the document, so that it needs another request. */
+	isPartial: boolean;
 	scripts: ScreenScripts;
 	/** The admin notices, and the heading of the classic screen. */
 	notices: Node[];
@@ -108,6 +110,7 @@ export function readScreen(
 	return {
 		kind: app.dataset.kind as ScreenKind,
 		isDrawn: ! app.hasAttribute( 'data-has-html' ),
+		isPartial: !! source.getElementById( 'wp-admin-app-partial' ),
 		scripts: getScripts( source, app ),
 		notices: Array.from(
 			source.getElementById( NOTICES_ID )?.childNodes ?? []
@@ -192,6 +195,15 @@ let noticesElement: HTMLElement | null = null;
  * @param previous The screen that the page is on.
  */
 export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
+	const { elements } = getPageData()!;
+	// Scripts move dialogs to the end of the page, such as the warning of the file editors.
+	for ( const element of Array.from( document.body.children ) ) {
+		if ( elements.has( element ) ) {
+			element.remove();
+			document.body.classList.remove( 'modal-open' );
+		}
+	}
+
 	document.body.classList.remove( ...previous.bodyClasses );
 	document.body.classList.add( ...screen.bodyClasses );
 	Object.assign( window, screen.globals );
@@ -212,7 +224,6 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 		}
 	}
 
-	const { elements } = getPageData()!;
 	for ( const id of SHARED_PARTS ) {
 		const element = document.getElementById( id );
 		const newElement = screen.parts[ id ];
