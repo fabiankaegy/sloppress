@@ -183,6 +183,9 @@ final class WP_Block_Markup_Validator {
 	 *     @type array      $comment_attributes Attributes in the block comment.
 	 *     @type array      $attributes         Attributes in the comment and HTML, with default values.
 	 *     @type array|null $problem            Problem with a `code`, `message`, and `expected`, or null if there is none.
+	 *     @type array[]    $older_versions     Older versions that the editor migrates the block from, in their order.
+	 *                                          Each has the `version`, and its `attributes`.
+	 *     @type array      $older_attributes   Schemas of the attributes that any older version has.
 	 *     @type bool       $is_complete        Whether PHP was able to check every version that the editor checks.
 	 * }
 	 */
@@ -194,6 +197,8 @@ final class WP_Block_Markup_Validator {
 			'comment_attributes' => $attributes,
 			'attributes'         => $attributes,
 			'problem'            => null,
+			'older_versions'     => array(),
+			'older_attributes'   => array(),
 			'is_complete'        => true,
 		);
 		$block_type = WP_Block_Type_Registry::get_instance()->get_registered( $name );
@@ -223,6 +228,8 @@ final class WP_Block_Markup_Validator {
 			);
 		}
 
+		$result['older_attributes'] = array_merge( array(), ...array_column( array_slice( $this->versions[ $name ], 1 ), 'attributes' ) );
+
 		$is_outdated = $name !== $block['blockName'];
 		$difference  = null;
 		foreach ( $this->versions[ $name ] as $index => $version ) {
@@ -250,9 +257,13 @@ final class WP_Block_Markup_Validator {
 				$result['attributes'] = $version_attributes;
 				$difference           = $version_difference;
 			} elseif ( null === $version_difference ) {
-				$result['attributes'] = $version_attributes;
-				$difference           = null;
-				$is_outdated          = true;
+				$result['attributes']       = $version_attributes;
+				$result['older_versions'][] = array(
+					'version'    => $version,
+					'attributes' => $version_attributes,
+				);
+				$difference                 = null;
+				$is_outdated                = true;
 			}
 		}
 

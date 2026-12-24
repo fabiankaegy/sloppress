@@ -182,6 +182,57 @@ final class WP_Block_HTML_Node {
 	}
 
 	/**
+	 * Returns the tag name.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return string|null Tag name in lowercase, or null for anything that is not an element.
+	 */
+	public function get_tag(): ?string {
+		return $this->tag;
+	}
+
+	/**
+	 * Returns an attribute of the element.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $name Attribute name.
+	 * @return string|null Value, or null if the element does not have it.
+	 */
+	public function get_attribute( string $name ): ?string {
+		return $this->attributes[ $name ] ?? null;
+	}
+
+	/**
+	 * Returns the child nodes.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return WP_Block_HTML_Node[] Nodes.
+	 */
+	public function get_children(): array {
+		return $this->children;
+	}
+
+	/**
+	 * Checks if there are elements inside of this one with a tag that is not in a list.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string[] $tags Tag names in lowercase.
+	 * @return bool Whether there is such an element.
+	 */
+	public function has_other_tags( array $tags ): bool {
+		foreach ( $this->children as $child ) {
+			if ( ( null !== $child->tag && ! in_array( $child->tag, $tags, true ) ) || $child->has_other_tags( $tags ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Returns the HTML inside of the element, as a browser does in `innerHTML`.
 	 *
 	 * @since 7.3.0
@@ -203,7 +254,7 @@ final class WP_Block_HTML_Node {
 	 *
 	 * @return string HTML.
 	 */
-	private function get_outer_html(): string {
+	public function get_outer_html(): string {
 		return $this->html . $this->get_inner_html() . $this->closing_html;
 	}
 
@@ -214,7 +265,7 @@ final class WP_Block_HTML_Node {
 	 *
 	 * @return string Text.
 	 */
-	private function get_text(): string {
+	public function get_text(): string {
 		$text = $this->text;
 		foreach ( $this->children as $child ) {
 			$text .= $child->get_text();
