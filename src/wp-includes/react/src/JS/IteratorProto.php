@@ -170,6 +170,9 @@ final class IteratorProto extends Builtin {
 				if ( is_nan( (float) $number ) || $number <= -1 ) {
 					Rt::fail( 'RangeError', Rt::display( $limit ) . ' must be positive' );
 				}
+				if ( is_finite( $number ) && $number > 9007199254740991 ) {
+					Rt::fail( 'RangeError', Rt::display( $limit ) . ' is too large' );
+				}
 				return Rt::int( $number );
 			}
 		);

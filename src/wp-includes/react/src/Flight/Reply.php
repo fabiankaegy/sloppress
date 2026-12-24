@@ -344,7 +344,7 @@ final class Reply {
 			$object->props = $props;
 			return $this->sized( $object, $size );
 		}
-		return null === $value ? Nil::Null : ( is_float( $value ) ? Rt::norm( $value ) : $value );
+		return null === $value ? Nil::Null : ( is_int( $value ) || is_float( $value ) ? Rt::norm( $value ) : $value );
 	}
 
 	/** Puts an object in its place before it is complete, because its parts can refer to each other. */

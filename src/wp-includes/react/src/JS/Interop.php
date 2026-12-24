@@ -11,6 +11,9 @@ final class Interop {
 
 	/** PHP's `null` becomes `null`, lists become arrays and other arrays become objects. */
 	public static function toJs( mixed $value ): mixed {
+		if ( is_int( $value ) ) {
+			return Rt::round( $value );
+		}
 		if ( is_scalar( $value ) || $value instanceof Obj ) {
 			return $value;
 		}

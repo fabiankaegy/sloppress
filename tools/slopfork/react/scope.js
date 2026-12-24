@@ -32,7 +32,7 @@ class Binding {
 				( { node } ) =>
 					node.start < this.ready ||
 					// Hoisted functions get their values in the order of the source, so this one can need itself or a later one.
-					( node.type === 'FunctionDeclaration' && ( this.ready >= 0 || ( this.kind === 'function' && node.start <= this.node.start ) ) )
+					( node.type === 'FunctionDeclaration' && ( ( this.ready >= 0 && this.kind !== 'param' ) || ( this.kind === 'function' && node.start <= this.node.start ) ) )
 			) );
 	}
 }
@@ -201,7 +201,9 @@ function analyze( program ) {
 		const func = enterFunction( node, scope, kind );
 		for ( const param of node.params ) {
 			for ( const id of patternNames( param ) ) {
-				func.scope.declare( id.name, 'param' ).writes.push( null );
+				const binding = func.scope.declare( id.name, 'param' );
+				binding.ready = param.end;
+				binding.writes.push( null );
 			}
 		}
 		for ( const param of node.params ) {
@@ -377,12 +379,19 @@ function analyze( program ) {
 					visit( node.property, scope );
 				}
 				return;
-			case 'Property':
-				if ( node.computed ) {
-					visit( node.key, scope );
+			case 'ObjectExpression': {
+				// `super` in a method is the prototype of the object.
+				const home = ( node.scope = new Scope( scope, node ) );
+				home.declare( '%proto', 'internal' );
+				for ( const property of node.properties ) {
+					const isMethod = property.method || property.kind === 'get' || property.kind === 'set';
+					if ( property.computed ) {
+						visit( property.key, scope );
+					}
+					visit( property.type === 'SpreadElement' ? property : property.value, isMethod ? home : scope );
 				}
-				visit( node.value, scope );
 				return;
+			}
 			case 'AwaitExpression':
 				scope.func.hasAwait = true;
 				visit( node.argument, scope );

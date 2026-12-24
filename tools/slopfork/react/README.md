@@ -316,6 +316,7 @@ The data comes from the ICU library of PHP. Browsers have their own version of i
 - `crypto.subtle` only has `digest()`, and there are no `WebSocket`, `Worker` or `WebAssembly`. A `CompressionStream` cannot use Brotli.
 - A block is complete before the page continues, so a stream in its props is too. Streams arrive in parts in documents of `wp_stream_react_app()` and in results of server functions.
 - Code cannot become code while it runs, so there is no `eval()` or `new Function()`. `with`, sloppy mode, `Atomics`, `SharedArrayBuffer`, `ShadowRealm` and `Temporal` are also missing.
+- All numbers are floats, as always in JavaScript. A whole number above 2^53, such as an ID from another service, loses its last digits, also when PHP passes it to a component. Pass it as text.
 - PHP is slower than Node.js at this: 11,000 components take about 50 ms instead of 4 ms.
 - Without JavaScript, repeated fields of a form need `[]` at the end of their name, as always in PHP.
 

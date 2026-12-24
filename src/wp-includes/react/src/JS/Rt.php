@@ -285,9 +285,17 @@ final class Rt {
 
 	/** Stores whole numbers as integers, which makes everything after it faster. */
 	public static function norm( int|float $value ): int|float {
-		return is_float( $value ) && $value < 9007199254740992 && $value > -9007199254740992 && floor( $value ) === $value && ( 0.0 !== $value || INF === fdiv( 1, $value ) )
+		if ( is_int( $value ) ) {
+			return self::round( $value );
+		}
+		return $value < 9007199254740992 && $value > -9007199254740992 && floor( $value ) === $value && ( 0.0 !== $value || INF === fdiv( 1, $value ) )
 			? (int) $value
 			: $value;
+	}
+
+	/** Rounds a whole number like JavaScript, whose numbers are all floats. PHP is exact up to 2^63, not 2^53. */
+	public static function round( int|float $value ): int|float {
+		return $value <= 9007199254740992 && $value >= -9007199254740992 ? $value : (float) $value;
 	}
 
 	/** Converts an argument to a whole number. */
@@ -359,13 +367,14 @@ final class Rt {
 
 	public static function add( mixed $a, mixed $b ): mixed {
 		if ( ( is_int( $a ) || is_float( $a ) ) && ( is_int( $b ) || is_float( $b ) ) ) {
-			return $a + $b;
+			$sum = $a + $b;
+			return $sum <= 9007199254740992 && $sum >= -9007199254740992 ? $sum : (float) $sum;
 		}
 		if ( ! is_string( $a ) || ! is_string( $b ) ) {
 			$a = self::primitive( $a );
 			$b = self::primitive( $b );
 			if ( ! is_string( $a ) && ! is_string( $b ) ) {
-				return $a instanceof BigInt || $b instanceof BigInt ? BigInt::operate( '+', $a, $b ) : self::num( $a ) + self::num( $b );
+				return $a instanceof BigInt || $b instanceof BigInt ? BigInt::operate( '+', $a, $b ) : self::round( self::num( $a ) + self::num( $b ) );
 			}
 		}
 		return Str::join( self::str( $a ), self::str( $b ) );
@@ -374,13 +383,17 @@ final class Rt {
 	public static function sub( mixed $a, mixed $b ): int|float|BigInt {
 		$a = is_int( $a ) || is_float( $a ) ? $a : self::numeric( $a );
 		$b = is_int( $b ) || is_float( $b ) ? $b : self::numeric( $b );
-		return is_object( $a ) || is_object( $b ) ? BigInt::operate( '-', $a, $b ) : $a - $b;
+		return is_object( $a ) || is_object( $b ) ? BigInt::operate( '-', $a, $b ) : self::round( $a - $b );
 	}
 
 	public static function mul( mixed $a, mixed $b ): int|float|BigInt {
 		$a = is_int( $a ) || is_float( $a ) ? $a : self::numeric( $a );
 		$b = is_int( $b ) || is_float( $b ) ? $b : self::numeric( $b );
-		return is_object( $a ) || is_object( $b ) ? BigInt::operate( '*', $a, $b ) : $a * $b;
+		if ( is_object( $a ) || is_object( $b ) ) {
+			return BigInt::operate( '*', $a, $b );
+		}
+		$product = $a * $b;
+		return 0 === $product && ( $a < 0 || $b < 0 ) ? -0.0 : self::round( $product );
 	}
 
 	public static function div( mixed $a, mixed $b ): int|float|BigInt {
@@ -389,7 +402,7 @@ final class Rt {
 		if ( is_object( $a ) || is_object( $b ) ) {
 			return BigInt::operate( '/', $a, $b );
 		}
-		return 0 == $b ? fdiv( $a, $b ) : $a / $b;
+		return 0 == $a || 0 == $b ? self::norm( fdiv( $a, $b ) ) : $a / $b;
 	}
 
 	public static function mod( mixed $a, mixed $b ): int|float|BigInt {
@@ -398,7 +411,11 @@ final class Rt {
 		if ( is_object( $a ) || is_object( $b ) ) {
 			return BigInt::operate( '%', $a, $b );
 		}
-		return is_int( $a ) && is_int( $b ) && 0 !== $b ? $a % $b : fmod( $a, $b );
+		if ( ! is_int( $a ) || ! is_int( $b ) || 0 === $b ) {
+			return fmod( $a, $b );
+		}
+		$rest = $a % $b;
+		return 0 === $rest && $a < 0 ? -0.0 : $rest;
 	}
 
 	public static function pow( mixed $a, mixed $b ): int|float|BigInt {
@@ -410,7 +427,7 @@ final class Rt {
 		if ( ( 1 === $a || -1 === $a ) && ! is_finite( (float) $b ) ) {
 			return NAN;
 		}
-		return 0 == $a && $b < 0 ? fpow( $a, $b ) : $a ** $b;
+		return 0 == $a && $b < 0 ? fpow( $a, $b ) : self::round( $a ** $b );
 	}
 
 	public static function neg( mixed $value ): int|float|BigInt {
@@ -430,7 +447,7 @@ final class Rt {
 	/** `++` and `--` */
 	public static function increase( mixed $value, int $change ): int|float|BigInt {
 		$value = self::numeric( $value );
-		return $value instanceof BigInt ? BigInt::operate( '+', $value, new BigInt( (string) $change ) ) : $value + $change;
+		return $value instanceof BigInt ? BigInt::operate( '+', $value, new BigInt( (string) $change ) ) : self::round( $value + $change );
 	}
 
 	public static function bit( string $operator, mixed $a, mixed $b ): int|BigInt {
@@ -481,7 +498,7 @@ final class Rt {
 			return false;
 		}
 		if ( $a instanceof BigInt || $b instanceof BigInt ) {
-			return self::str( $a ) === self::str( $b );
+			return 0 === self::compare( $a, $b );
 		}
 		return self::num( $a ) == self::num( $b );
 	}
@@ -510,12 +527,14 @@ final class Rt {
 			return Str::compare( $a, $b );
 		}
 		if ( $a instanceof BigInt ) {
-			return BigInt::compare( $a, $b instanceof BigInt ? $b : self::num( $b ) );
+			$b = is_string( $b ) ? BigInt::parse( $b ) : self::numeric( $b );
+			return null === $b ? null : BigInt::compare( $a, $b );
+		}
+		if ( $b instanceof BigInt ) {
+			$order = self::compare( $b, $a );
+			return null === $order ? null : -$order;
 		}
 		$a = self::num( $a );
-		if ( $b instanceof BigInt ) {
-			return -BigInt::compare( $b, $a );
-		}
 		$b = self::num( $b );
 		return is_nan( (float) $a ) || is_nan( (float) $b ) ? null : $a <=> $b;
 	}
@@ -1019,6 +1038,12 @@ final class Rt {
 
 	public static function superGet( Obj $home, mixed $key, mixed $self ): mixed {
 		return $home->proto?->get( self::key( $key ), $self );
+	}
+
+	/** Returns a new reference, for a variable that a closure needs before it has its value. In a loop, each closure needs its own. */
+	public static function &slot(): mixed {
+		$slot = null;
+		return $slot;
 	}
 
 	/** Returns the result of a constructor with a `return` statement. */

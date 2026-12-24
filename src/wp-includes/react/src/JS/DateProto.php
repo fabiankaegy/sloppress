@@ -80,16 +80,18 @@ final class DateProto extends Builtin {
 		$utc   = 'UTC' === $match[2];
 		$index = self::PARTS[ $match[3] ];
 		$set   = 'set' === $match[1];
-		if ( ! is_finite( $self->time ) && ! ( $set && 0 === $index ) ) {
+		// The values come first, because their `valueOf()` can change the date.
+		$time   = $self instanceof DateObj ? $self->time : Rt::fail( 'TypeError', 'this is not a Date object.' );
+		$values = $set ? array_map( Rt::num( ... ), array_slice( $arguments, 1, self::METHODS[ $name ] ) ) : array();
+		if ( ! is_finite( $time ) && ! ( $set && 0 === $index ) ) {
 			return NAN;
 		}
-		$parts = is_finite( $self->time ) ? $self->parts( $utc ) : array( 1970, 1, 1, 0, 0, 0, 0 );
+		$parts = is_finite( $time ) ? new DateObj( $time )->parts( $utc ) : array( 1970, 1, 1, 0, 0, 0, 0 );
 		--$parts[1];
 		if ( ! $set ) {
 			return $parts[ $index ];
 		}
-		foreach ( array_slice( $arguments, 1 ) as $offset => $value ) {
-			$value = Rt::num( $value );
+		foreach ( $values ? $values : array( NAN ) as $offset => $value ) {
 			if ( ! is_finite( $value ) ) {
 				return $self->time = NAN;
 			}

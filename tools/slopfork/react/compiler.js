@@ -527,7 +527,7 @@ return ${ className }::init();
 			// It calls itself by its own name.
 			const own = `$${ this.variableName( node.ownName ) }`;
 			node.ownName.mode = true;
-			return `[ ${ own } = null, ${ own } = ${ create( this.closure( node ) ) } ][1]`;
+			return `[ ${ own } = &Rt::slot(), ${ own } = ${ create( this.closure( node ) ) } ][1]`;
 		}
 		return create( this.closure( node ) );
 	}
@@ -1097,6 +1097,11 @@ return ${ className }::init();
 				}
 			}
 		}
+		if ( callee.type === 'ChainExpression' && callee.expression.type === 'MemberExpression' ) {
+			// `( a?.b )()` has `a` as `this`, but does not stop when it is missing.
+			const self = this.temp();
+			return `Rt::call( ${ [ `[ ${ self } = null, ${ this.chain( callee.expression, ( code ) => code, self ) } ][1]`, self, ...args ].join( ', ' ) } )`;
+		}
 		return `Rt::call( ${ [ this.expression( callee ), 'null', ...args ].join( ', ' ) } )`;
 	}
 
@@ -1178,13 +1183,28 @@ return ${ className }::init();
 		return `${ set }( ${ object } = ${ this.expression( node.object ) }, ${ first }, ${ value( `${ get }( ${ object }, ${ key } )` ) } )`;
 	}
 
+	/** Compiles `+`, `-` and `*` of two numbers. Whole numbers above 2^53 become floats, like all numbers of JavaScript. */
+	calculate( operator, left, right ) {
+		// Counting to 2^53 would take years.
+		if ( operator !== '*' && /^(\$\w+ \d{1,9}|\d{1,9} \$\w+)$/.test( `${ left } ${ right }` ) ) {
+			return `( ${ left } ${ operator } ${ right } )`;
+		}
+		const result = this.temp();
+		if ( operator !== '*' ) {
+			return `( ( ${ result } = ${ left } ${ operator } ${ right } ) <= 9007199254740992 && ${ result } >= -9007199254740992 ? ${ result } : (float) ${ result } )`;
+		}
+		const [ a, b ] = [ left, right ].map( ( code ) => ( /^\$?\w+$/.test( code ) ? [ code, code ] : ( ( variable ) => [ `( ${ variable } = ${ code } )`, variable ] )( this.temp() ) ) );
+		// The product can also be -0.
+		return `( ( ${ result } = ${ a[ 0 ] } * ${ b[ 0 ] } ) && ${ result } <= 9007199254740992 && ${ result } >= -9007199254740992 ? ${ result } : Rt::mul( ${ a[ 1 ] }, ${ b[ 1 ] } ) )`;
+	}
+
 	/** Compiles `left operator right` for code whose types are known. */
 	binary( operator, left, leftType, right, rightType ) {
 		const numbers = leftType === 'number' && rightType === 'number';
+		if ( numbers && '+-*'.includes( operator ) ) {
+			return this.calculate( operator, left, right );
+		}
 		if ( operator === '+' ) {
-			if ( numbers ) {
-				return `( ${ left } + ${ right } )`;
-			}
 			const primitive = [ 'string', 'number', 'boolean', 'undefined', 'null' ];
 			if ( ( leftType === 'string' || rightType === 'string' ) && primitive.includes( leftType ) && primitive.includes( rightType ) ) {
 				const text = ( code, type ) => ( type === 'string' ? code : `Rt::str( ${ code } )` );
@@ -1193,7 +1213,7 @@ return ${ className }::init();
 			return `Rt::add( ${ left }, ${ right } )`;
 		}
 		if ( operator in ARITHMETIC ) {
-			return numbers && ( operator === '-' || operator === '*' ) ? `( ${ left } ${ operator } ${ right } )` : `Rt::${ ARITHMETIC[ operator ] }( ${ left }, ${ right } )`;
+			return `Rt::${ ARITHMETIC[ operator ] }( ${ left }, ${ right } )`;
 		}
 		if ( BITWISE.has( operator ) ) {
 			return `Rt::bit( '${ operator }', ${ left }, ${ right } )`;
@@ -1260,8 +1280,9 @@ return ${ className }::init();
 	 *
 	 * @param {Object}   node
 	 * @param {Function} wrap Gets the code for the value, and returns the code that uses it.
+	 * @param {string=}  self The variable that gets the object of the last property.
 	 */
-	chain( node, wrap ) {
+	chain( node, wrap, self ) {
 		if ( ! this.isChain( node ) ) {
 			return wrap( this.expression( node ) );
 		}
@@ -1273,7 +1294,7 @@ return ${ className }::init();
 			return `( null === ( ${ variable } = Rt::nn( ${ code } ) ) ? null : ${ use( variable ) } )`;
 		};
 		if ( node.type === 'MemberExpression' ) {
-			return this.chain( node.object, ( object ) => guard( node.optional, object, ( value ) => wrap( this.member( node, value ) ) ) );
+			return this.chain( node.object, ( object ) => guard( node.optional, object, ( value ) => wrap( this.member( node, self ? `${ self } = ${ value }` : value ) ) ) );
 		}
 		const { callee } = node;
 		if ( callee.type === 'MemberExpression' && callee.object.type !== 'Super' ) {
@@ -1286,6 +1307,11 @@ return ${ className }::init();
 					return guard( node.optional, this.member( callee, `${ self } = ${ value }` ), ( method ) => wrap( `Rt::call( ${ [ method, self, ...this.args( node.arguments ) ].join( ', ' ) } )` ) );
 				} )
 			);
+		}
+		if ( callee.type === 'ChainExpression' && callee.expression.type === 'MemberExpression' ) {
+			const self = this.temp();
+			const method = this.chain( callee.expression, ( code ) => code, self );
+			return guard( node.optional, method, ( value ) => wrap( `Rt::call( ${ [ value, self, ...this.args( node.arguments ) ].join( ', ' ) } )` ) );
 		}
 		return this.chain( callee, ( code ) => guard( node.optional, code, ( value ) => wrap( `Rt::call( ${ [ value, 'null', ...this.args( node.arguments ) ].join( ', ' ) } )` ) ) );
 	}
@@ -1359,6 +1385,12 @@ return ${ className }::init();
 				if ( proto ) {
 					const props = this.props( { ...node, properties: node.properties.filter( ( property ) => property !== proto ) } );
 					return `ObjectApi::setPrototypeOf( null, new Obj( ${ props } ), ${ this.expression( proto.value ) } )`;
+				}
+				const home = node.scope.bindings.get( '%proto' );
+				if ( home.captors.length ) {
+					home.mode = true;
+					const [ variable, props ] = [ `$${ this.variableName( home ) }`, this.props( node ) ];
+					return `[ ${ variable } = &Rt::slot(), ${ variable } = new Obj( ${ props } ) ][1]`;
 				}
 				return node.properties.length ? `new Obj( ${ this.props( node ) } )` : 'new Obj()';
 			}
@@ -1472,7 +1504,7 @@ return ${ className }::init();
 			func = func.parent;
 		}
 		if ( ! node.proto ) {
-			this.fail( node, '`super` is only supported in classes' );
+			this.fail( node, '`super` is only supported in methods' );
 		}
 		return `$${ this.variableName( func.isStatic ? node.ctor : node.proto ) }`;
 	}

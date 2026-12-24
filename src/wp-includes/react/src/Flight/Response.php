@@ -400,7 +400,7 @@ final class Response {
 			}
 			return $object;
 		}
-		return null === $value ? Nil::Null : ( is_float( $value ) ? Rt::norm( $value ) : $value );
+		return null === $value ? Nil::Null : ( is_int( $value ) || is_float( $value ) ? Rt::norm( $value ) : $value );
 	}
 
 	/** Creates an element. If a value in it is missing, only the element has to wait. */

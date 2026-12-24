@@ -41,3 +41,40 @@ for ( const run of [ () => 1n / 0n, () => 1n % 0n, () => 2n ** -1n, () => 1n >>>
 }
 
 console.log( ( 0.1 ).toFixed( 100 ), ( 123.456 ).toFixed( 60 ), ( 5e-324 ).toPrecision( 100 ), ( 1.7976931348623157e308 ).toPrecision( 100 ) );
+
+const others = [ '', '0', '0.', ' 1 ', '0x1', '1n', 'x', '18446744073709551616', true, false, null, undefined, NaN, Infinity, -Infinity, 0, -0, 1, 1.5, 2 ** 64, {}, [ 1 ] ];
+for ( const a of [ 0n, 1n, 2n ** 64n ] ) {
+	console.log( a, others.map( ( b ) => [ a == b, b == a, a != b, a < b, b < a, a <= b, b <= a, a > b, a >= b, a === b ].map( Number ).join( '' ) ).join() );
+}
+
+// Numbers are floats in JavaScript, which are not exact above 2^53. A hash depends on that.
+const hash = ( text ) => {
+	let value = 2166136261;
+	for ( const character of text ) {
+		value = ( ( value ^ character.charCodeAt( 0 ) ) * 16777619 ) >>> 0;
+	}
+	return value.toString( 36 );
+};
+const random = ( seed ) => ( seed * 6364136223 + 1442695 ) % 2147483647;
+console.log( [ 'wp-block-group', 'Größe', '' ].map( hash ).join(), random( random( 987654321 ) ) );
+
+const { MAX_SAFE_INTEGER: largest } = Number;
+let counter = largest;
+counter++;
+counter += 1;
+counter += 1;
+console.log(
+	counter,
+	largest + 2,
+	largest + 3,
+	-largest - 2,
+	largest * 3,
+	3 ** 39,
+	2 ** 53 + 1,
+	( 2 ** 53 + 1 ) % 10,
+	9007199254740993,
+	[ largest, 1, 1 ].reduce( ( a, b ) => a + b )
+);
+console.log( JSON.stringify( JSON.parse( '[9007199254740993,-9223372036854775807,12345678901234567890]' ) ), Number( '9007199254740993' ), parseInt( '9007199254740993' ) );
+const two = 2;
+console.log( [ 0 * -two, -two * 0, -4 % two, 0 / -two, 0 * two, 4 % -two, 0 / two, 0 * 0 ].map( ( value ) => Object.is( value, -0 ) ).join() );
