@@ -285,7 +285,10 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 		const element = document.getElementById( id );
 		const newElement = screen.parts[ id ];
 		if ( element && newElement ) {
+			// Items in the menu "More" of the toolbar are not where the server prints them.
+			element.dispatchEvent( new Event( 'wp-admin-bar-before-update' ) );
 			morphChildren( element, newElement, elements );
+			element.dispatchEvent( new Event( 'wp-admin-bar-after-update' ) );
 		}
 	}
 	placeMeta( screen );

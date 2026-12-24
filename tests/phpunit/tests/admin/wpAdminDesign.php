@@ -22,6 +22,7 @@ class Tests_Admin_wpAdminDesign extends WP_UnitTestCase {
 
 	private function reset_styles() {
 		$GLOBALS['wp_styles']            = null;
+		$GLOBALS['wp_scripts']           = null;
 		$GLOBALS['_wp_admin_css_colors'] = array();
 	}
 
@@ -79,6 +80,7 @@ class Tests_Admin_wpAdminDesign extends WP_UnitTestCase {
 		wp_admin_design_enqueue_styles();
 
 		$this->assertTrue( wp_style_is( 'admin-bar-design' ) );
+		$this->assertTrue( wp_script_is( 'admin-bar-more' ), 'Items without room have a menu.' );
 		$this->assertFalse( wp_style_is( 'admin-design' ) );
 		$this->assertFalse( wp_styles()->get_data( 'admin-bar-design', 'rtl' ), 'There is no stylesheet for right-to-left languages.' );
 		$this->assertStringStartsWith( 'body{--wp-admin-chrome-bg:#ebebeb;', implode( '', wp_styles()->get_data( 'admin-bar-design', 'after' ) ) );
@@ -92,5 +94,6 @@ class Tests_Admin_wpAdminDesign extends WP_UnitTestCase {
 		wp_admin_design_enqueue_styles();
 
 		$this->assertFalse( wp_style_is( 'admin-bar-design' ) );
+		$this->assertFalse( wp_script_is( 'admin-bar-more' ) );
 	}
 }

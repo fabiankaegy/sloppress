@@ -595,6 +595,7 @@ module.exports = function(grunt) {
 			'includes-js': {
 				files: {
 					[ WORKING_DIR + 'wp-includes/js/admin-bar.js' ]: [ './src/js/_enqueues/lib/admin-bar.js' ],
+					[ WORKING_DIR + 'wp-includes/js/admin-bar-more.js' ]: [ './src/js/_enqueues/lib/admin-bar-more.js' ],
 					[ WORKING_DIR + 'wp-includes/js/api-request.js' ]: [ './src/js/_enqueues/wp/api-request.js' ],
 					[ WORKING_DIR + 'wp-includes/js/autosave.js' ]: [ './src/js/_enqueues/wp/autosave.js' ],
 					[ WORKING_DIR + 'wp-includes/js/comment-reply.js' ]: [ './src/js/_enqueues/lib/comment-reply.js' ],
@@ -1387,6 +1388,7 @@ module.exports = function(grunt) {
 					'src/wp-admin/js/wp-fullscreen-stub.js': 'src/js/_enqueues/deprecated/fullscreen-stub.js',
 					'src/wp-admin/js/xfn.js': 'src/js/_enqueues/admin/xfn.js',
 					'src/wp-includes/js/admin-bar.js': 'src/js/_enqueues/lib/admin-bar.js',
+					'src/wp-includes/js/admin-bar-more.js': 'src/js/_enqueues/lib/admin-bar-more.js',
 					'src/wp-includes/js/api-request.js': 'src/js/_enqueues/wp/api-request.js',
 					'src/wp-includes/js/autosave.js': 'src/js/_enqueues/wp/autosave.js',
 					'src/wp-includes/js/comment-reply.js': 'src/js/_enqueues/lib/comment-reply.js',
