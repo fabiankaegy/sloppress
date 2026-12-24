@@ -189,10 +189,22 @@ class WP_Admin_App_Screen {
 			$this->dashboard?->start();
 			ob_start();
 			// The scripts that sort need the rows.
-			if ( isset( $GLOBALS['wp_list_table']->prints_rows ) && ! $this->has_sortable_rows ) {
-				$GLOBALS['wp_list_table']->prints_rows = false;
+			$list_table = self::get_list_table();
+			if ( $list_table && ! $this->has_sortable_rows ) {
+				$list_table->prints_rows = false;
 			}
 		}
+	}
+
+	/**
+	 * Returns the list table of the screen when it can hand its rows to the app.
+	 *
+	 * @return WP_List_Table|null The table. See WP_Admin_App_List_Rows.
+	 */
+	private static function get_list_table() {
+		$list_table = $GLOBALS['wp_list_table'] ?? null;
+		// The magic methods of WP_List_Table warn about a property that a table does not have.
+		return $list_table && property_exists( $list_table, 'app_rows' ) ? $list_table : null;
 	}
 
 	/**
@@ -220,8 +232,9 @@ class WP_Admin_App_Screen {
 				add_action( 'admin_footer', $js_vars );
 			}
 			wp_admin_app_print_classic_script();
-			if ( isset( $GLOBALS['wp_list_table']->app_rows ) ) {
-				$content = $GLOBALS['wp_list_table']->restore_rows( $content );
+			$list_table = self::get_list_table();
+			if ( isset( $list_table->app_rows ) ) {
+				$content = $list_table->restore_rows( $content );
 			}
 			echo $this->notices, $this->dashboard ? $this->dashboard->restore( $content ) : $content; // phpcs:ignore WordPress.Security.EscapeOutput -- What the file printed.
 			if ( 'edit-comments.php' === $this->file ) {
@@ -369,7 +382,7 @@ class WP_Admin_App_Screen {
 		$heading?->closest( '.privacy-settings-header, .health-check-header' )?->remove();
 		$tool       = wp_admin_app_read_tool( $this->path, $body );
 		$layout     = wp_get_admin_app_form_layout( $this->path );
-		$list       = $media && 'library' !== $media['kind'] ? null : wp_admin_app_read_list( $this->path, $body, $this->has_sortable_rows, $GLOBALS['wp_list_table'] ?? null );
+		$list       = $media && 'library' !== $media['kind'] ? null : wp_admin_app_read_list( $this->path, $body, $this->has_sortable_rows, self::get_list_table() );
 		$side       = '';
 		$side_title = '';
 		$dashboard  = null;
