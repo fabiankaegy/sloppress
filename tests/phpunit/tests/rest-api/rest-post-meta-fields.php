@@ -4165,4 +4165,48 @@ class WP_Test_REST_Post_Meta_Fields extends WP_Test_REST_TestCase {
 		$this->assertErrorResponse( 'rest_invalid_email', $response, 400 );
 		$this->assertSame( 'contact', $response->as_error()->get_error_data()['key'] );
 	}
+
+	/**
+	 * Meta with a field but without `show_in_rest` can be edited in a form, with the
+	 * rules of the classic screen, and is not part of any other response.
+	 *
+	 * @covers WP_REST_Meta_Fields::get_value
+	 * @covers WP_REST_Meta_Fields::update_value
+	 */
+	public function test_field_outside_of_the_rest_api_is_only_for_users_who_can_edit_it() {
+		register_post_meta(
+			'post',
+			'budget',
+			array(
+				'single'            => true,
+				'type'              => 'string',
+				'label'             => 'Budget',
+				'field'             => true,
+				'sanitize_callback' => 'sanitize_key',
+				'auth_callback'     => static function ( $allowed, $meta_key, $post_id, $user_id ) {
+					return user_can( $user_id, 'edit_others_posts' );
+				},
+			)
+		);
+		$author  = self::factory()->user->create( array( 'role' => 'author' ) );
+		$post_id = self::factory()->post->create( array( 'post_author' => $author ) );
+
+		wp_set_current_user( self::$editor_id );
+		$request = new WP_REST_Request( 'POST', "/wp/v2/posts/$post_id" );
+		$request->set_body_params( array( 'meta' => array( 'budget' => 'Large!' ) ) );
+		$response = rest_do_request( $request );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'large', $response->get_data()['meta']['budget'] );
+		$this->assertSame( 'large', get_post_meta( $post_id, 'budget', true ) );
+
+		$get = new WP_REST_Request( 'GET', "/wp/v2/posts/$post_id" );
+		$this->assertArrayNotHasKey( 'budget', rest_do_request( $get )->get_data()['meta'], 'The value is only there for editing.' );
+
+		wp_set_current_user( $author );
+		$get->set_param( 'context', 'edit' );
+		$this->assertArrayNotHasKey( 'budget', rest_do_request( $get )->get_data()['meta'] );
+		$request->set_body_params( array( 'meta' => array( 'budget' => 'small' ) ) );
+		$this->assertSame( 403, rest_do_request( $request )->get_status() );
+		$this->assertSame( 'large', get_post_meta( $post_id, 'budget', true ) );
+	}
 }
