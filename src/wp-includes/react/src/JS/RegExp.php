@@ -54,7 +54,7 @@ final class RegExp extends Obj {
 
 	private static function translate( string $source, string $flags ): array {
 		// Without `u`, a few letters outside of ASCII are not the same as those that they look like.
-		$case = str_contains( $flags, 'i' ) ? ( str_contains( $flags, 'u' ) || str_contains( $flags, 'v' ) || PHP_VERSION_ID < 80400 ? 'i' : 'ir' ) : '';
+		$case = str_contains( $flags, 'i' ) ? ( str_contains( $flags, 'u' ) || str_contains( $flags, 'v' ) ? 'i' : 'ir' ) : '';
 		// PCRE limits the length of a lookbehind.
 		foreach ( array( 100, 30, 8 ) as $limit ) {
 			$pattern = new Pattern( $source, $flags, $limit );

@@ -355,4 +355,16 @@ describe( 'getAutocompleteMatch', () => {
 			expect( result?.filterValue ).toBe( expected );
 		}
 	);
+
+	it( 'should keep matching several words without a match while options load', () => {
+		const completers = [ createCompleter() ];
+		const match = ( isLoading: boolean ) =>
+			getAutocompleteMatch( '/two words', completers, {
+				...defaultOptions,
+				matchCount: 0,
+				isLoading,
+			} );
+		expect( match( true )?.filterValue ).toBe( 'two words' );
+		expect( match( false ) ).toBeNull();
+	} );
 } );
