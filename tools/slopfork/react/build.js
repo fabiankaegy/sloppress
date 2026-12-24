@@ -33,6 +33,8 @@ const rootDir = path.resolve( __dirname, '../../..' );
 const buildModules = path.join( rootDir, 'gutenberg/packages/wp-build/node_modules' );
 const rolldownDir = path.join( buildModules, 'rolldown/dist' );
 
+/** The hash and the CSS in the calls that `@wordpress/build` makes for each CSS module. */
+const COMPONENT_STYLE = /\bregisterStyle(?:\$\d+)?\(\s*("[^"]*"),\s*("(?:[^"\\]|\\.)*")\s*\)/g;
 const DIRECTIVE = /^\s*(?:(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/|(['"])use strict\1;?)\s*)*(['"])use (client|server)\2/;
 const SOURCE = /\.[cm]?[jt]sx?$/;
 const SERVER = '@wordpress/react-server';
@@ -535,10 +537,24 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 		}
 		return [ ...found ].flatMap( ( name ) => styles.get( name ) ?? [] );
 	};
+	/** Returns the files in the order in which their code runs: what a file imports comes before it. */
+	const runOrder = ( file = '\0entry', found = new Set(), order = [] ) => {
+		if ( ! found.has( file ) ) {
+			found.add( file );
+			importsOf.get( file )?.forEach( ( imported ) => runOrder( imported, found, order ) );
+			order.push( file );
+		}
+		return order;
+	};
+	const componentCode = new Map( ( client ?? [] ).flatMap( ( { modules = {} } ) => Object.entries( modules ).map( ( [ id, { code } ] ) => [ id.replace( /\?original$/, '' ), code ?? '' ] ) ) );
 	// WordPress does not have the styles of all packages. The app comes later, so that it can change them.
 	const bundledStyles = stylesOf( modulesOf( [ server, ...( browser ?? [] ) ] ), true );
-	if ( styles.size || bundledStyles.length ) {
-		const css = [ ...bundledStyles.map( ( file ) => fs.readFileSync( file, 'utf8' ) ), ...sortStyles( '\0entry' ) ].join( '\n' );
+	// Packages such as `@wordpress/ui` add their styles when their code runs. A big app has them in its file, so that
+	// browsers keep them. PHP prints those that a block needs. They care for right-to-left languages themselves.
+	const componentStyles = new Map( blocks ? [] : runOrder().flatMap( ( id ) => [ ...( componentCode.get( id ) ?? '' ).matchAll( COMPONENT_STYLE ) ] ).map( ( [ , id, css ] ) => [ JSON.parse( id ), JSON.parse( css ).replace( '@charset "UTF-8";', '' ) ] ) );
+	manifest.hashes = [ ...componentStyles.keys() ];
+	if ( styles.size || bundledStyles.length || componentStyles.size ) {
+		const css = [ '/*rtl:begin:ignore*/', ...componentStyles.values(), '/*rtl:end:ignore*/', ...bundledStyles.map( ( file ) => fs.readFileSync( file, 'utf8' ) ), ...sortStyles( '\0entry' ) ].join( '\n' );
 		manifest.style = `assets/style-${ hash( css ) }.css`;
 		const [ postcss, cssnano ] = [ 'postcss', 'cssnano' ].map( ( module ) => require( path.join( buildModules, module ) ) );
 		const save = async ( file, text ) => write( file, minify ? ( await postcss( [ cssnano() ] ).process( text, { from: undefined } ) ).css : text );

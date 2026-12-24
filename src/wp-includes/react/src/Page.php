@@ -102,6 +102,7 @@ final class Page {
 			$app['style_handle'] = 'react-' . str_replace( '/', '-', $name );
 			wp_register_style( $app['style_handle'], "$url/{$app['style']}", array(), null );
 			wp_style_add_data( $app['style_handle'], 'rtl', 'replace' );
+			wp_style_add_data( $app['style_handle'], 'hash', implode( ' ', $app['hashes'] ?? array() ) );
 			wp_style_add_data( $app['style_handle'], 'path', "$path/" . ( is_rtl() ? str_replace( '.css', '-rtl.css', $app['style'] ) : $app['style'] ) );
 		}
 		self::$apps[ $name ] = array( 'path' => $path ) + $app;
@@ -246,13 +247,19 @@ final class Page {
 	 * Enqueues the styles that packages such as `@wordpress/ui` have in their JavaScript.
 	 *
 	 * They add them to `@wordpress/style-runtime` when their code runs. The browser would only do that after the
-	 * first paint. It does not add those that the page has already, which it recognizes by their hash.
+	 * first paint. It does not add those that the page has already, which it recognizes by their hash. A big app has
+	 * them in its own file.
 	 */
 	private static function enqueue_component_styles(): void {
 		static $count = 0;
 		$runtime      = Realm::global( 'globalThis' )->get( '__wpStyleRuntime' );
 		$styles       = $runtime ? $runtime->get( 'styles' )->entries : array();
+		$apps         = array_filter( self::$apps, static fn ( array $app ): bool => ! empty( $app['hashes'] ) && wp_style_is( $app['style_handle'] ) );
+		$in_files     = array_flip( array_merge( ...array_values( array_column( $apps, 'hashes' ) ) ) );
 		foreach ( array_slice( $styles, $count ) as [ $hash, $css ] ) {
+			if ( isset( $in_files[ $hash ] ) ) {
+				continue;
+			}
 			wp_register_style( "react-css-$hash", false, array(), null );
 			wp_add_inline_style( "react-css-$hash", $css );
 			wp_style_add_data( "react-css-$hash", 'hash', $hash );

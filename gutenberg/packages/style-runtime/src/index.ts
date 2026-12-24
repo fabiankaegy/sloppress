@@ -50,11 +50,13 @@ function documentContainsStyleHash(
 	targetDocument: Document,
 	hash: string
 ): boolean {
-	// A server can also print a style in the body, next to what needs it.
-	for ( const style of targetDocument.querySelectorAll(
-		`style[${ STYLE_HASH_ATTRIBUTE }]`
+	// A server can also print a style in the body, next to what needs it, or a link to a
+	// file with the styles of several hashes.
+	for ( const element of targetDocument.querySelectorAll(
+		`style[${ STYLE_HASH_ATTRIBUTE }], link[${ STYLE_HASH_ATTRIBUTE }]`
 	) ) {
-		if ( style.getAttribute( STYLE_HASH_ATTRIBUTE ) === hash ) {
+		const hashes = element.getAttribute( STYLE_HASH_ATTRIBUTE )!;
+		if ( hashes === hash || hashes.split( ' ' ).includes( hash ) ) {
 			return true;
 		}
 	}
