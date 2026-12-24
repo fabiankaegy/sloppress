@@ -388,6 +388,8 @@ test.describe( 'Navigation in the admin app', () => {
 			await runMenuAction( page, 'Menu settings' );
 			await page.getByRole( 'textbox', { name: 'Name' } ).fill( 'Shop' );
 			await save( page );
+			// The screen starts again, because the menu has an ID now.
+			await expect( page ).toHaveURL( /menu=\d+/ );
 			// The site still has the other one.
 			const site = await openSite( page );
 			await expect( site.locator( 'header nav' ) ).toContainText(

@@ -62,7 +62,8 @@ describe( 'applyStyles()', () => {
 		const fonts = doc.querySelectorAll( '#wp-styles-screen-fonts' );
 
 		expect( fonts ).toHaveLength( 1 );
-		expect( fonts[ 0 ] ).toHaveTextContent(
+		const { textContent } = fonts[ 0 ];
+		expect( textContent ).toBe(
 			'@font-face{font-family:Lora;font-style:normal;font-weight:700;font-display:fallback;src:url("https://example.org/lora.woff2")}'
 		);
 	} );

@@ -137,7 +137,7 @@ class Tests_Admin_WpAdminAppTemplates extends WP_UnitTestCase {
 			$run( 'wrong' );
 			$this->fail( 'It should check the nonce.' );
 		} catch ( RuntimeException $error ) {
-			$this->assertStringContainsString( 'not allowed', $error->getMessage() );
+			$this->assertStringContainsString( 'out of date', $error->getMessage() );
 		}
 
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );

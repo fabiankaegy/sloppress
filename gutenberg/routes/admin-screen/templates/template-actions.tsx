@@ -68,7 +68,7 @@ const getActionParts = (): Record< string, ActionParts< Template > > => ( {
  * Returns the actions of the list.
  *
  * @param actions     The actions of core that no plugin removed.
- * @param run         Runs an action on the server, and shows the message.
+ * @param run         Runs an action, and shows the message.
  * @param onDuplicate Opens the dialog for a copy.
  */
 export function getTemplateActions(
@@ -76,9 +76,9 @@ export function getTemplateActions(
 	run: (
 		id: string,
 		items: Template[],
-		getMessage: ( items: Template[] ) => string,
+		message: string,
 		value?: string
-	) => Promise< void >,
+	) => void,
 	onDuplicate: ( item: Template ) => void
 ) {
 	const allParts = getActionParts();
@@ -128,7 +128,12 @@ export function getTemplateActions(
 							{ ...props }
 							parts={ parts }
 							run={ ( items, value ) =>
-								run( id, items, parts.getMessage, value )
+								run(
+									id,
+									items,
+									parts.getMessage( items ),
+									value
+								)
 							}
 						/>
 					),

@@ -64,8 +64,8 @@ class Tests_Admin_EditFormTemplate extends WP_UnitTestCase {
 
 	public function data_toolbar_links() {
 		return array(
-			'a template'            => array( 'block-theme//page', 'post.php?post_type=wp_template&template=block-theme//page&action=edit' ),
-			'a page without any'    => array( null, 'themes.php?page=templates' ),
+			'a template'         => array( 'block-theme//page', 'post.php?post_type=wp_template&template=block-theme//page&action=edit' ),
+			'a page without any' => array( null, 'themes.php?page=templates' ),
 		);
 	}
 }

@@ -3,6 +3,7 @@ import {
 	getUserModifications,
 	resolveView,
 } from '../../../packages/views/src/resolve-view';
+import type { ViewOverrides } from '../../../packages/views/src/types';
 import type { View } from '../../admin-post-list/types';
 import type { TemplatesData } from './types';
 
@@ -82,7 +83,11 @@ export function getView( screen: TemplatesData ): View {
 export function getChanges(
 	view: View,
 	screen: TemplatesData
+<<<<<<< HEAD
 ): ReturnType< typeof getUserModifications > {
+=======
+): ViewOverrides | undefined {
+>>>>>>> origin/feature/site-navigation
 	return getUserModifications(
 		{
 			...view,

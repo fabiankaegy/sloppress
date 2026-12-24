@@ -1,7 +1,7 @@
 'use client';
 
 import { DataViews, filterSortAndPaginate } from '@wordpress/dataviews';
-import type { Field, ViewGrid } from '@wordpress/dataviews';
+import type { Field } from '@wordpress/dataviews';
 import { useMemo, useState } from '@wordpress/element';
 import { __, _x, sprintf } from '@wordpress/i18n';
 import { refresh } from '@wordpress/react-server';
@@ -9,13 +9,14 @@ import {
 	AdminScreen,
 	getItemCount,
 	replaceAddress,
+	RequestError,
 	useAdminScreen,
+	useOptimisticState,
 } from '@wordpress/routes-admin-app';
 import type { ComponentProps } from 'react';
 import { useRegisteredParts } from '../../admin-post-list/registered-parts';
 import type { View } from '../../admin-post-list/types';
 import { getNavigation } from '../tabs';
-import { FirstGrid, useIsInBrowser } from './first-grid';
 import { NewTemplateModal } from './new-template';
 import { TemplatePreview } from './preview';
 import { getTemplateActions } from './template-actions';
@@ -23,6 +24,34 @@ import type { NewTemplate, Template, TemplatesData } from './types';
 import { getChanges, getEditUrl, getLayers, getView, getViewUrl } from './view';
 
 const getItemId = ( { id }: Template ) => id;
+
+interface Change {
+	action: string;
+	ids: string[];
+	/** The new name. */
+	title?: string;
+}
+
+/**
+ * Returns the templates after an action.
+ *
+ * @param items  The templates.
+ * @param change The action. What a template has after a reset is only known by the server.
+ */
+function applyChange( items: Template[], change: Change ) {
+	const { action, ids, title } = change;
+	if ( action === 'delete-post' ) {
+		return items.filter( ( { id } ) => ! ids.includes( id ) );
+	}
+	return items.map( ( item ) => {
+		if ( ! ids.includes( item.id ) ) {
+			return item;
+		}
+		return action === 'rename-post'
+			? { ...item, title: title ?? item.title }
+			: { ...item, isCustomized: false };
+	} );
+}
 
 function getFields(
 	{ fields, items, areas }: TemplatesData,
@@ -177,13 +206,16 @@ export function TemplatesScreen( {
 			} ) ),
 		[ screen, view.type, plugins.fields ]
 	);
+	const [ items, applyAction ] = useOptimisticState(
+		admin,
+		screen.items,
+		applyChange
+	);
 	const { data, paginationInfo } = useMemo(
-		() => filterSortAndPaginate( screen.items, view, fields ),
-		[ screen.items, view, fields ]
+		() => filterSortAndPaginate( items, view, fields ),
+		[ items, view, fields ]
 	);
 
-	const isInBrowser = useIsInBrowser();
-	const hasCards = isInBrowser || view.type !== 'grid';
 	const renderItemLink = ( {
 		item,
 		...props
@@ -195,27 +227,23 @@ export function TemplatesScreen( {
 
 	const actions = getTemplateActions(
 		screen.actions,
-		( id, items, getMessage, value ) =>
-			new Promise( ( resolve ) =>
-				change( async () => {
-					try {
-						const { done, errors } =
-							await serverFunctions.runTemplateAction(
-								postType,
-								nonce,
-								id,
-								items.map( getItemId ),
-								value
-							);
-						setSelection( [] );
-						return errors.length
-							? errors.join( ' ' )
-							: getMessage( items.slice( 0, done ) );
-					} finally {
-						resolve();
-					}
-				} )
-			),
+		( action, changed, message, title ) => {
+			const ids = changed.map( getItemId );
+			setSelection( [] );
+			applyAction( { action, ids, title }, async () => {
+				const { errors } = await serverFunctions.runTemplateAction(
+					postType,
+					nonce,
+					action,
+					ids,
+					title
+				);
+				if ( errors.length ) {
+					throw new RequestError( errors.join( ' ' ) );
+				}
+				return { message };
+			} );
+		},
 		( original ) => setDialog( { original } )
 	);
 
@@ -280,7 +308,7 @@ export function TemplatesScreen( {
 			] }
 		>
 			<DataViews
-				data={ hasCards ? data : [] }
+				data={ data }
 				fields={ fields }
 				view={ view }
 				onChangeView={ onChangeView }
@@ -308,20 +336,7 @@ export function TemplatesScreen( {
 				}
 				isItemClickable={ () => true }
 				renderItemLink={ renderItemLink }
-				empty={
-					hasCards || ! data.length ? (
-						labels.notFound
-					) : (
-						<FirstGrid
-							items={ data }
-							fields={ fields }
-							actions={ actions }
-							view={ view as ViewGrid }
-							getItemId={ getItemId }
-							renderItemLink={ renderItemLink }
-						/>
-					)
-				}
+				empty={ labels.notFound }
 			/>
 			{ dialog && (
 				<NewTemplateModal
@@ -332,8 +347,8 @@ export function TemplatesScreen( {
 							?.value
 					}
 					onClose={ () => setDialog( null ) }
-					onSearch={ ( items, search ) =>
-						serverFunctions.searchItems( nonce, items, search )
+					onSearch={ ( type, search ) =>
+						serverFunctions.searchItems( nonce, type, search )
 					}
 					onCreate={ create }
 				/>

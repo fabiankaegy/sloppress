@@ -616,17 +616,6 @@
 	transform-origin: 100% 0;
 }
 
-/* The cards have about the same height until the previews are there. */
-.admin-app__first-grid .is-masonry {
-	grid-auto-rows: auto;
-	row-gap: var(--wpds-dimension-gap-xl);
-}
-
-.dataviews-no-results:has(> .admin-app__first-grid) {
-	display: block;
-	padding: 0;
-}
-
 .admin-app__template-search {
 	transition: opacity 0.1s;
 }

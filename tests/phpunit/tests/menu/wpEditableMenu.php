@@ -460,7 +460,7 @@ class Tests_Menu_WpEditableMenu extends WP_UnitTestCase {
 	 */
 	public function test_a_menu_knows_the_template_parts_that_show_it() {
 		switch_theme( 'block-theme' );
-		$menu = $this->create_block_menu( '' );
+		$menu   = $this->create_block_menu( '' );
 		$create = static function ( $type, $name, $title, $content ) {
 			$id = self::factory()->post->create(
 				array(
