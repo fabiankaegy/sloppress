@@ -476,3 +476,18 @@ One command makes a block that works, and changes show up in the open editor. `t
 **Files:** `src/wp-admin/includes/image.php`, `src/wp-admin/includes/image-edit.php`, `src/wp-includes/class-wp-image-editor-gd.php`, and `src/wp-includes/class-wp-image-editor-imagick.php`.
 
 **Tests:** `Image_GeneratedMetadataContexts_Test.php` and `Image_WpImageEditor_GetPixelColor_Test.php` in `tests/phpunit/tests/image/`, and `tests/e2e/specs/placeholder-color.test.js` with the example plugin `tests/e2e/assets/placeholder-color.php`.
+
+### Forms for any registered meta
+
+**Intent:** Registering meta is enough to edit it in WordPress, whatever it holds. A plugin does not have to write a meta box, a block or JavaScript for a list of speakers, a gallery or a related post.
+
+- The schema decides the control. An object becomes a group, and a list of objects a repeater. The titles, options and limits in the schema are used for the labels, choices and messages.
+- `register_meta()` has the new argument `field`, with the properties of `wp_register_entity_fields()`. It says what a schema cannot, for example that a number is an image. `false` keeps meta with a label out of forms.
+- Meta with a `label` and a `field`, but without `show_in_rest`, can be edited too. It is only in the REST API in the `edit` context, and only for users who can edit that key. Saving checks and sanitizes it with the callbacks of the meta, like a classic meta box should.
+- Meta boxes keep working below the form.
+
+**PHP:** `wp_get_post_meta_field()` in `src/wp-includes/post-form.php`, the argument in `src/wp-includes/meta.php`, and the private meta in `class-wp-rest-meta-fields.php`.
+
+**When syncing:** `register_meta()` removes `field` from the defaults after the filter `register_meta_args`, as it does with `default`. Meta that is registered without it looks the same as upstream's.
+
+**Tests:** `tests/phpunit/tests/postForm.php`, `tests/phpunit/tests/rest-api/rest-post-meta-fields.php` and `tests/e2e/specs/post-meta-fields.test.js`.
