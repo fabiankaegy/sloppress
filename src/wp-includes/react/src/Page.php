@@ -178,6 +178,7 @@ final class Page {
 	public static function component( string $name, string $export = 'default' ): mixed {
 		self::init();
 		$app = self::$apps[ $name ] ?? throw new \OutOfBoundsException( "The React app '$name' is not registered." );
+		Api\I18n::load( $name, "{$app['path']}/index.php", $app['texts'] );
 		return Modules::load( "{$app['path']}/server.php" )->get( $export );
 	}
 
