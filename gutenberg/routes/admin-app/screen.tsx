@@ -72,6 +72,21 @@ export interface HeaderLink {
 	count?: number | null;
 }
 
+/**
+ * Returns the class that says when a button shows: one that opens a panel without room for it,
+ * and one that turns a panel on and off with room. The styles know that from the first HTML on.
+ *
+ * @param action             The action.
+ * @param action.opensPanel Whether it opens a panel.
+ * @param action.isPressed  Whether it is on, for one that turns something on and off.
+ */
+const getActionClass = ( { opensPanel, isPressed }: HeaderAction ) => {
+	if ( opensPanel ) {
+		return 'admin-app__only-narrow';
+	}
+	return isPressed !== undefined ? 'admin-app__only-wide' : undefined;
+};
+
 /** The buttons of the classic screen for its help and its options, and what they open. */
 const PANELS = {
 	'contextual-help-link': 'contextual-help-wrap',
@@ -347,13 +362,9 @@ export function AdminScreen( {
 											return (
 												<WCButton
 													key={ action.id }
-													className={
-														opensPanel
-															? 'admin-app__only-narrow'
-															: isToggle
-																? 'admin-app__only-wide'
-																: undefined
-													}
+													className={ getActionClass(
+														action
+													) }
 													variant={
 														isMain
 															? 'primary'
