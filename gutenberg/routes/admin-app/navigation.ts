@@ -434,7 +434,19 @@ async function loadScreen(
  * @param options  The options for the router.
  * @param navigate Shows a page.
  */
-async function open( href: string, options: object, navigate: Navigate ) {
+async function open(
+	href: string,
+	{ replace, ...others }: { replace?: boolean },
+	navigate: Navigate
+) {
+	const options = {
+		...others,
+		...( replace && {
+			replace,
+			// It is still the same list, which says how many items the search found.
+			screenReaderAnnouncement: false,
+		} ),
+	};
 	startNavigation();
 	const navigation = lastNavigation;
 	const path = getPath( href );

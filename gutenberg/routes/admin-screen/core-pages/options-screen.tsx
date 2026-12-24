@@ -2,7 +2,6 @@
 
 import { Button as WCButton } from '@wordpress/components';
 import {
-	DataViews,
 	filterSortAndPaginate,
 	type Field,
 	type View,
@@ -16,6 +15,7 @@ import {
 } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import {
+	AdminList,
 	AdminScreen,
 	canShowAgain,
 	getItemCount,
@@ -182,7 +182,7 @@ export function OptionsScreen( {
 			count={ getItemCount( data.length, paginationInfo.totalItems ) }
 		>
 			<ChangesContext.Provider value={ context }>
-				<DataViews
+				<AdminList
 					data={ data }
 					fields={ fields }
 					view={ view }
@@ -191,6 +191,7 @@ export function OptionsScreen( {
 					paginationInfo={ paginationInfo }
 					defaultLayouts={ LAYOUTS }
 					getItemId={ getItemId }
+					emptyTitle={ __( 'No settings found' ) }
 					searchLabel={ __( 'Search names and values' ) }
 				/>
 			</ChangesContext.Provider>

@@ -4,12 +4,12 @@ import { Button as WCButton } from '@wordpress/components';
 import { useEffect, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import {
+	Empty,
 	AdminScreen,
 	postAjax,
 	useAdminScreen,
 	useOptimisticState,
 } from '@wordpress/routes-admin-app';
-import { EmptyState } from '@wordpress/ui';
 import type { ComponentType } from 'react';
 import { ServerHtml } from '../server-html';
 import { Board } from './board';
@@ -292,16 +292,12 @@ export function DashboardScreen( { screen }: { screen: DashboardData } ) {
 					</div>
 				) }
 				{ isEmpty && (
-					<EmptyState.Root>
-						<EmptyState.Title>
-							{ __( 'Nothing is on your dashboard' ) }
-						</EmptyState.Title>
-						<EmptyState.Description>
-							{ __(
-								'Pick what to show in the menu at the top.'
-							) }
-						</EmptyState.Description>
-					</EmptyState.Root>
+					<Empty
+						title={ __( 'Nothing is on your dashboard' ) }
+						text={ __(
+							'Pick what to show in the menu at the top.'
+						) }
+					/>
 				) }
 				<Board
 					widgets={ widgets }

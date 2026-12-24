@@ -532,9 +532,10 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 		'nonce'          => wp_create_nonce( "admin-app-posts-$post_type" ),
 		'userId'         => get_current_user_id(),
 		'labels'         => array(
-			'views'    => $type->labels->filter_items_list,
-			'notFound' => $type->labels->not_found,
-			'search'   => $type->labels->search_items,
+			'views'           => $type->labels->filter_items_list,
+			'notFound'        => $type->labels->not_found,
+			'notFoundInTrash' => $type->labels->not_found_in_trash,
+			'search'          => $type->labels->search_items,
 		),
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads.
 		'search'         => (object) array_filter( wp_unslash( array_intersect_key( $_GET, array_flip( array( 'post_type', 'post_status', 'author', 's', 'paged', 'view', 'post' ) ) ) ), 'is_string' ),

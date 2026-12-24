@@ -137,12 +137,6 @@ export function MediaLibrary( {
 						),
 					};
 				}
-				if ( field.id === 'post_mime_type' ) {
-					return {
-						...field,
-						filterBy: { operators: [ 'is' ], isPrimary: true },
-					};
-				}
 				return field;
 			} ),
 		[ list ]

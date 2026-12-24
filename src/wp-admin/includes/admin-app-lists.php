@@ -339,6 +339,7 @@ function wp_admin_app_get_action_name( $action, $control ) {
  *     @type array|null $roles        The roles that users can get.
  *     @type string     $empty        The message for a list without rows.
  *     @type string|null $emptyAll   The label of the button that deletes everything in the Trash or in the spam.
+ *     @type array|null $emptyLink    The `label` and `url` of the link in it.
  *     @type string|null $emptyHtml   Its markup, when a plugin shows more than a sentence.
  *     @type int|null   $perPage      The number of rows per page, when the user can change it.
  *     ...
@@ -450,9 +451,7 @@ function wp_admin_app_read_list( $file, $body ) {
 		'replyNonce'   => 'edit-comments.php' === $file ? wp_create_nonce( 'replyto-comment' ) : null,
 		'hasSearch'    => (bool) $body->querySelector( 'input[name="s"]' ),
 		'searchLabel'  => $config['searchLabel'] ?? $body->querySelector( '.search-box input[type="submit"]' )?->getAttribute( 'value' ),
-		'empty'        => WP_Admin_App_Screen::get_text( $table->querySelector( '.no-items' ) ),
-		// Plugins explain there how to start.
-		'emptyHtml'    => $table->querySelector( '.no-items :is(p, img, h2, h3)' ) ? trim( $table->querySelector( '.no-items > td' )->innerHTML ) : null,
+		...wp_admin_app_read_empty_list( $table ),
 		// "Empty Trash" or "Empty Spam".
 		'emptyAll'     => $body->querySelector( '[name="delete_all"]' )?->getAttribute( 'value' ),
 		'totalItems'   => $total ? $total : count( $rows ), // A table without pages does not know it.
@@ -605,6 +604,28 @@ function wp_admin_app_read_list_row( $element, $columns, $primary, $config ) {
 }
 
 /**
+ * Reads what a list table says when it has no rows.
+ *
+ * @param Element $table The table.
+ * @return array The `empty`, `emptyLink` and `emptyHtml` of the list. See wp_admin_app_read_list().
+ */
+function wp_admin_app_read_empty_list( $table ) {
+	$cell = $table->querySelector( '.no-items > td' );
+	// Plugins explain there how to start.
+	$html = $cell?->querySelector( 'p, img, h2, h3' ) ? trim( $cell->innerHTML ) : null;
+	$link = $html ? null : $cell?->querySelector( 'a[href]' );
+	$link?->remove();
+	return array(
+		'empty'     => WP_Admin_App_Screen::get_text( $cell ),
+		'emptyLink' => $link ? array(
+			'label' => WP_Admin_App_Screen::get_text( $link ),
+			'url'   => $link->getAttribute( 'href' ),
+		) : null,
+		'emptyHtml' => $html,
+	);
+}
+
+/**
  * Reads the filters of a list table.
  *
  * @param Element $body The content of the screen.
@@ -623,7 +644,8 @@ function wp_admin_app_read_list_filters( $body ) {
 		$first     = array_shift( $options );
 		$filters[] = array(
 			'name'         => $name,
-			'label'        => $label ? trim( $label->textContent ) : $first['label'] ?? $name,
+			// The label of the classic screen is "Filter by comment type".
+			'label'        => 'comment_type' === $name ? __( 'Type' ) : ( $label ? trim( $label->textContent ) : $first['label'] ?? $name ),
 			'defaultValue' => $first['value'] ?? '',
 			'elements'     => $options,
 		);

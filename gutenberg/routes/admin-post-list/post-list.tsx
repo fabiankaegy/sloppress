@@ -1,7 +1,6 @@
 'use client';
 
 import { Button as WCButton } from '@wordpress/components';
-import { DataViews } from '@wordpress/dataviews';
 import type { Action, Field } from '@wordpress/dataviews';
 import {
 	useCallback,
@@ -14,6 +13,7 @@ import { __ } from '@wordpress/i18n';
 import { refresh } from '@wordpress/react-server';
 import type { ReactNode } from 'react';
 import {
+	AdminList,
 	AdminPanel,
 	AdminScreen,
 	focusRow,
@@ -449,7 +449,7 @@ export function PostList( {
 				...plugins.headerActions,
 			] }
 		>
-			<DataViews
+			<AdminList
 				data={ items }
 				fields={ fields }
 				view={
@@ -482,7 +482,13 @@ export function PostList( {
 						{ props.children }
 					</a>
 				) }
-				empty={ labels.notFound }
+				emptyTitle={
+					activeSlug === 'trash'
+						? labels.notFoundInTrash
+						: labels.notFound
+				}
+				emptyAction={ activeSlug === 'all' && screen.primaryAction }
+				allItems={ counts.all ?? undefined }
 			/>
 			<QuickEditContext.Provider value={ quickEditContext }>
 				{ quickEdit }

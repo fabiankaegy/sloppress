@@ -2,7 +2,6 @@
 
 import { Modal, Button as WCButton } from '@wordpress/components';
 import {
-	DataViews,
 	filterSortAndPaginate,
 	type Action,
 	type Field,
@@ -12,6 +11,7 @@ import { useEffect, useMemo, useState } from '@wordpress/element';
 import { __, _x, sprintf } from '@wordpress/i18n';
 import { brush, check, cloud, trash } from '@wordpress/icons';
 import {
+	AdminList,
 	AdminScreen,
 	replaceAddress,
 	useAdminScreen,
@@ -332,13 +332,16 @@ export function ThemesScreen( {
 
 	return (
 		<AdminScreen admin={ admin }>
-			<DataViews
+			<AdminList
 				data={ data }
 				fields={ fields }
 				view={ view }
 				onChangeView={ setView }
 				actions={ actions }
 				isLoading={ isNavigating }
+				allItems={ themes.length }
+				emptyTitle={ __( 'No themes found' ) }
+				emptyAction={ screen.primaryAction }
 				paginationInfo={ paginationInfo }
 				defaultLayouts={ LAYOUTS }
 				getItemId={ getItemId }

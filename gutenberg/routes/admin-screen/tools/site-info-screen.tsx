@@ -6,11 +6,11 @@ import { SearchControl } from '@wordpress/components';
 import { useEffect, useMemo, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import {
+	Empty,
 	AdminScreen,
 	replaceAddress,
 	useAdminScreen,
 } from '@wordpress/routes-admin-app';
-import { EmptyState } from '@wordpress/ui';
 import { getNavigation } from '../tabs';
 import { useForms } from '../use-forms';
 import { copy } from './copy';
@@ -197,14 +197,10 @@ export function SiteInfoScreen( { screen, tool }: ToolProps< SiteInfo > ) {
 						) ) }
 					</div>
 				) : (
-					<EmptyState.Root>
-						<EmptyState.Title>
-							{ __( 'No results' ) }
-						</EmptyState.Title>
-						<EmptyState.Description>
-							{ __( 'Try another word, such as “PHP”.' ) }
-						</EmptyState.Description>
-					</EmptyState.Root>
+					<Empty
+						title={ __( 'No results' ) }
+						text={ __( 'Try another word, such as “PHP”.' ) }
+					/>
 				) }
 				<div ref={ plugins }>
 					<PluginSections

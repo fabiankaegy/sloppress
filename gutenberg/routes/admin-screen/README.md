@@ -42,12 +42,13 @@ export function NotesScreen( { screen, serverFunctions }: Props ) {
 
 `AdminScreen` has the frame, the header, the notices and the messages. What to put in it:
 
-- **A list:** `DataViews`. Keep the page, the search and the filters in the URL with `admin.navigate( url )`, and read them from `$_GET` in PHP. `admin-post-list/` does that.
+- **A list:** `AdminList`, which is `DataViews` with the rules that all lists have. Tell it what to say when it has nothing (`emptyTitle`, `emptyText`), and how to add the first item (`emptyAction`). It decides when the search and the filters show. Keep the page, the search and the filters in the URL with `admin.navigate( url )`, and read them from `$_GET` in PHP. `admin-post-list/` does that.
 - **A form:** `useRecordForm()` and `RecordForm` from `@wordpress/dataviews`. `admin-post-list/quick-edit.tsx` does that, also with errors for a field that come from the server.
 - **A form with meta boxes:** `MetaBoxForm` in `meta-boxes/`, with the boxes from `wp_admin_app_read_meta_boxes()`. `links/link-screen.tsx` does that. One form is around both panels, so a box of a plugin can be in each. Give the component of a box in `components`, by its ID. A box without one keeps its markup. The values of the fields are in `useFormValues()`, and a control that is no input of the browser, such as a switch, needs a `ValueField` with its name.
 - **The header:** Data from PHP can have a `primaryAction`, which is the button with a plus, `links`, and a `description` when there is something to say. The prop `actions` has more buttons. `navigation` has the views of a list, or the parts of a screen. Give a view its number as `count`, not in the label. One with a count of 0 only shows while it is open. Call the first one "All". `count` is the text next to the title, such as "Showing 20 of 300 items" from `getItemCount( 20, 300 )`.
 - **Two or three things next to each other:** Panels, see below. Do not draw a line in one surface.
 - **A notice:** `admin.showMessage( text )` for what is only interesting now. Anything else is an admin notice in PHP, or `Notice` from `@wordpress/ui`.
+- **Nothing to show:** `Empty`, with a title, a sentence and the next step. It is also for something that did not load, with "Try again".
 - **The rest:** `@wordpress/ui` first, then `@wordpress/components`. The design comes with them. Styles of a screen are in `style.css`, with the `--wpds-*` variables.
 
 ### Panels
@@ -72,7 +73,7 @@ const [ isOpen, setIsOpen ] = useState( false );
 		</AdminPanel>
 	}
 >
-	<DataViews … />
+	<AdminList … />
 </AdminScreen>
 ```
 

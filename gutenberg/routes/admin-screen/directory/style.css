@@ -1,7 +1,9 @@
 /* The directories of plugins and themes. */
 
+/* The message without cards is in the middle. */
 .admin-app__directory {
 	display: flex;
+	flex: 1;
 	flex-direction: column;
 	gap: var(--wpds-dimension-gap-lg);
 	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl) var(--wpds-dimension-padding-2xl);
@@ -38,10 +40,6 @@
 /* Next to the field, and not to its label. */
 .admin-app__favorites > button {
 	margin-block-start: 28px;
-}
-
-.admin-app__directory-empty {
-	margin: var(--wpds-dimension-padding-3xl) auto;
 }
 
 /* Cards. The widgets of the dashboard are cards as well, so the list is in these selectors. */

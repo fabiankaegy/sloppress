@@ -82,11 +82,6 @@
 	gap: var(--wpds-dimension-gap-sm);
 }
 
-/* DataViews turns this one off when a filter is always there, and has a button next to it. */
-.admin-app__list:has(.admin-app__library-image) .dataviews-filters__container-visibility-toggle:has([aria-disabled="true"]) {
-	display: none;
-}
-
 /* The file whose details show. */
 .admin-app__library-image {
 	display: contents;

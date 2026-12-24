@@ -2,8 +2,9 @@ import { Button as WCButton } from '@wordpress/components';
 import { DataViews, type View } from '@wordpress/dataviews';
 import { useMemo, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
+import { Empty } from '@wordpress/routes-admin-app';
 import type { AdminScreenState } from '@wordpress/routes-admin-app';
-import { EmptyState, InputControl, SelectControl, Stack } from '@wordpress/ui';
+import { InputControl, SelectControl, Stack } from '@wordpress/ui';
 import type { ReactNode } from 'react';
 import { ServerHtml } from '../server-html';
 import type { Directory } from './types';
@@ -188,35 +189,34 @@ export function DirectoryFrame( {
 				{ children }
 				{ ! items.length &&
 					( ! favorites || favorites.user || directory.problem ) && (
-						<EmptyState.Root className="admin-app__directory-empty">
-							<EmptyState.Title>
-								{ directory.problem
+						<Empty
+							title={
+								directory.problem
 									? __( 'The directory did not answer' )
-									: __( 'Nothing found' ) }
-							</EmptyState.Title>
-							<EmptyState.Description>
-								{ directory.problem ??
-									( tab === 'search'
-										? __( 'Try a different search.' )
-										: __( 'This list is empty.' ) ) }
-							</EmptyState.Description>
+									: __( 'Nothing found' )
+							}
+							text={
+								directory.problem ??
+								( tab === 'search'
+									? __( 'Try a different search.' )
+									: __( 'This list is empty.' ) )
+							}
+						>
 							{ directory.problem && (
-								<EmptyState.Actions>
-									<WCButton
-										__next40pxDefaultSize
-										variant="secondary"
-										isBusy={ isNavigating }
-										onClick={ () =>
-											navigate( window.location.href, {
-												replace: true,
-											} )
-										}
-									>
-										{ __( 'Try again' ) }
-									</WCButton>
-								</EmptyState.Actions>
+								<WCButton
+									__next40pxDefaultSize
+									variant="secondary"
+									isBusy={ isNavigating }
+									onClick={ () =>
+										navigate( window.location.href, {
+											replace: true,
+										} )
+									}
+								>
+									{ __( 'Try again' ) }
+								</WCButton>
 							) }
-						</EmptyState.Root>
+						</Empty>
 					) }
 				{ directory.totalPages > 1 && (
 					<Stack

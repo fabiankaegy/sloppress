@@ -139,10 +139,6 @@
 
 /* Requests for personal data. */
 
-.admin-app__requests-empty {
-	max-width: 480px;
-}
-
 .admin-app__request-progress {
 	color: var(--wpds-color-foreground-content-neutral-weak);
 	font-variant-numeric: tabular-nums;
