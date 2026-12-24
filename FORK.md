@@ -705,10 +705,11 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 - **The question before deleting** says from where something disappears, and its button waits for that. It is the same for patterns, template parts and templates, also in the editor.
 
 **For another screen:** `@wordpress/admin-ui` has all parts. `UsedBy` shows the field `used_by` of the REST API, `UsesDialog` is the dialog with the names, and `UsesBeforeDelete` belongs into a question with `getDeleteTitle()` as its title and a red button. `UsesOfItem` is the content of the dialog. The list of patterns only adds `used-by.tsx`, which has the request, the field and the filter, and knows nothing about the screen around it.
+- **In the admin app,** `used-by.tsx` in `gutenberg/routes/admin-screen/` has the same for the screens Patterns and Templates. The uses come from a server function, `wp_admin_app_get_uses()`, because the lists have the IDs that `wp_get_uses()` takes. The filter is not stored, because nobody expects that a list still only has unused patterns the next time.
 
 **Files:** `_wp_get_uses_summary()`, `_wp_get_requested_use()` and `_wp_filter_list_by_use()` in `src/wp-includes/uses.php`, the fields in `view-config.php`, the description of the list in `src/wp-admin/includes/admin-app.php` and `src/wp-admin/edit.php`, and in `gutenberg/packages/`: `admin-ui/src/uses/`, `edit-site/src/components/page-patterns/used-by.tsx`, and `core-actions/src/post_type_supports/delete-post/action.tsx`.
 
-**Tests:** `tests/phpunit/tests/uses.php`, `tests/phpunit/tests/admin/wpAdminApp.php`, `tests/e2e/specs/used-by.test.js`, and the `test/` folders next to the JavaScript.
+**Tests:** `tests/phpunit/tests/uses.php`, `tests/phpunit/tests/admin/wpAdminApp.php`, `tests/phpunit/tests/admin/wpAdminAppUses.php`, `tests/e2e/specs/used-by.test.js`, and the `test/` folders next to the JavaScript.
 
 ### DataViews and DataForm only render what changed
 
