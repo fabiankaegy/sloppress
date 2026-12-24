@@ -17,7 +17,7 @@ add_action(
 
 		// These components also replace the details block of WordPress.
 		wp_register_react_app( __DIR__ . '/build/blocks' );
-		foreach ( array( 'card', 'tabs', 'tab', 'next-tab', 'likes', 'posts', 'story', 'compare', 'clip' ) as $name ) {
+		foreach ( array( 'card', 'tabs', 'tab', 'next-tab', 'likes', 'posts', 'archive', 'story', 'compare', 'clip' ) as $name ) {
 			register_block_type( __DIR__ . "/src/blocks/$name" );
 		}
 
@@ -27,7 +27,10 @@ add_action(
 			array(
 				'title'           => 'Poll',
 				'category'        => 'widgets',
-				'supports'        => array( 'autoRegister' => true ),
+				'supports'        => array(
+					'autoRegister'  => true,
+					'interactivity' => array( 'clientNavigation' => true ),
+				),
 				'style_handles'   => array( 'react-react-demo-poll' ),
 				'attributes'      => array(
 					'question' => array( 'type' => 'string' ),
@@ -41,6 +44,9 @@ add_action(
 		);
 	}
 );
+
+// What the block with posts reads from the address.
+add_filter( 'query_vars', static fn ( $names ) => array( ...$names, 'posts-search', 'posts-page' ) );
 
 // The page is at `/?journal`, and `/?journal=<id>` has one entry.
 add_action(

@@ -40,6 +40,17 @@ export class Island {
 		return islands;
 	}
 
+	/** Returns the first element in it that matches. */
+	querySelector( selector ) {
+		for ( let node = this.firstChild; node && node !== this.end; node = node.nextSibling ) {
+			const match = node.nodeType === Node.ELEMENT_NODE && ( node.matches( selector ) ? node : node.querySelector( selector ) );
+			if ( match ) {
+				return match;
+			}
+		}
+		return null;
+	}
+
 	get ownerDocument() {
 		return this.start.ownerDocument;
 	}

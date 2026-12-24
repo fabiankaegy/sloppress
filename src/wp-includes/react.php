@@ -76,5 +76,7 @@ function _wp_register_react_server_script( $scripts ) {
 	$suffix = wp_scripts_get_suffix();
 	$scripts->add( 'wp-react-server', "/wp-includes/js/dist/react-server$suffix.js", array( 'react', 'react-dom', 'react-jsx-runtime' ), false, 1 );
 	$scripts->add_data( 'wp-react-server', 'strategy', 'defer' );
+	// It only loads these when a component needs them.
+	$scripts->add_data( 'wp-react-server', 'module_dependencies', array( '@wordpress/interactivity', '@wordpress/interactivity-router' ) );
 }
 add_action( 'wp_default_scripts', '_wp_register_react_server_script' );

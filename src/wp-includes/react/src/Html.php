@@ -4,6 +4,7 @@ declare( strict_types = 1 );
 
 namespace WordPress\React;
 
+use WordPress\React\Api\Interactivity;
 use WordPress\React\JS\{Arr, Obj};
 
 /** Reads HTML that did not come from React: what blocks render in PHP, and what they saved in a post. */
@@ -96,7 +97,7 @@ final class Html {
 	/**
 	 * Converts HTML to what a component can render.
 	 *
-	 * Only elements at the top, and those around slots, become elements. The rest stays HTML.
+	 * Only elements at the top, and those around slots and interactive elements, become elements. The rest stays HTML.
 	 *
 	 * @param string                        $html
 	 * @param \Closure(string, Obj): ?Element $slot Returns the element for a slot, from the value of its `data-wp-react`
@@ -106,29 +107,55 @@ final class Html {
 		return self::children( self::parse( trim( $html ) ), $slot );
 	}
 
-	private static function children( \Dom\Element $parent, \Closure $slot ): Arr {
+	private static function children( \Dom\Element $parent, \Closure $slot, bool $is_interactive = false ): Arr {
 		$nodes = array();
+		$keys  = array();
 		foreach ( $parent->childNodes as $index => $node ) {
 			if ( $node instanceof \Dom\Text ) {
 				$nodes[] = $node->data;
 			} elseif ( $node instanceof \Dom\Element ) {
-				$element = self::element( $node, $slot );
+				$key     = $node->getAttribute( 'data-wp-key' );
+				$is_new  = null !== $key && ! isset( $keys[ $key ] );
+				$element = self::element( $node, $slot, $is_interactive );
 				if ( $element ) {
-					$nodes[] = new Element( $element->type, $element->props, (string) $index );
+					$keys[ (string) $key ] = true;
+					$nodes[]               = new Element( $element->type, $element->props, $is_new ? ".$key" : (string) $index );
 				}
 			}
 		}
 		return new Arr( $nodes );
 	}
 
-	private static function element( \Dom\Element $element, \Closure $slot ): ?Element {
+	/** @param bool $is_interactive Whether the Interactivity API is responsible for an element around this one. */
+	private static function element( \Dom\Element $element, \Closure $slot, bool $is_interactive ): ?Element {
 		if ( self::SLOT === $element->localName ) {
 			$id = (string) $element->getAttribute( 'data-wp-react' );
 			$element->removeAttribute( 'data-wp-react' );
-			return $slot( $id, new Obj( self::props( $element ) ) );
+			$component = $slot( $id, new Obj( self::props( $element ) ) );
+			return $component && $is_interactive ? Interactivity::wrap_component( $component ) : $component;
 		}
 		$has_slots = null !== $element->querySelector( self::SLOT );
-		if ( ! $has_slots && ! self::is_safe( $element ) ) {
+		$is_open   = $has_slots;
+		$is_safe   = $has_slots || self::is_safe( $element );
+		$html      = $is_interactive ? '' : self::$document->saveHtml( $element );
+		if ( str_contains( $html, ' data-wp-' ) ) {
+			// Safe elements around interactive ones are not interactive themselves.
+			if ( ! $is_safe || self::has_directives( $element ) ) {
+				// The ids of slots are different each time.
+				return Interactivity::wrap( self::element( $element, $slot, true ), hash( 'crc32b', preg_replace( '/ data-wp-react="\w*"/', '', $html ) ) );
+			}
+			foreach ( $element->querySelectorAll( '*' ) as $inner ) {
+				if ( self::has_directives( $inner ) ) {
+					$is_open = true;
+					break;
+				}
+			}
+		}
+		if ( $is_interactive && $is_safe && null !== $element->querySelector( '[data-wp-key]' ) ) {
+			// An element with a key stays when its content changes, so that it keeps the focus.
+			$is_open = true;
+		}
+		if ( ! $is_safe ) {
 			return new Element(
 				'div',
 				array(
@@ -149,12 +176,22 @@ final class Html {
 		}
 		if ( 'textarea' === $element->localName ) {
 			$props['defaultValue'] = $element->textContent;
-		} elseif ( $has_slots ) {
-			$props['children'] = self::children( $element, $slot );
+		} elseif ( $is_open ) {
+			$props['children'] = self::children( $element, $slot, $is_interactive );
 		} elseif ( $element->firstChild ) {
 			$props['dangerouslySetInnerHTML'] = new Obj( array( '__html' => self::inner( $element ) ) );
 		}
 		return new Element( $element->localName, $props );
+	}
+
+	/** Tells whether the Interactivity API has something to do for an element. Keys alone do nothing. */
+	private static function has_directives( \Dom\Element $element ): bool {
+		foreach ( $element->attributes as $attribute ) {
+			if ( str_starts_with( $attribute->name, 'data-wp-' ) && ! in_array( $attribute->name, array( 'data-wp-key', 'data-wp-react' ), true ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** Tells whether React would keep the element as it is. */

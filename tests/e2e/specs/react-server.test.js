@@ -415,6 +415,129 @@ test.describe( 'React on the server', () => {
 		expect( errors ).toEqual( [] );
 	} );
 
+	test.describe( 'Client navigation', () => {
+		const query = ( inner, after = '' ) => `<!-- wp:query {"queryId":7,"query":{"perPage":2,"postType":"post","inherit":false,"search":"Walk","orderBy":"title","order":"asc"},"enhancedPagination":true} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title /-->${ inner }<!-- /wp:post-template -->${ after }</div><!-- /wp:query -->`;
+		const pagination = '<!-- wp:query-pagination --><!-- wp:query-pagination-next /--><!-- /wp:query-pagination -->';
+		const details = ( content = '' ) => `<!-- wp:details --><details class="wp-block-details"><summary>React</summary>${ content }</details><!-- /wp:details -->`;
+		const tabs = ( content ) => `<!-- wp:react-demo/tabs --><!-- wp:react-demo/tab {"title":"One"} /--><!-- wp:react-demo/tab {"title":"Two"} -->${ content }<!-- /wp:react-demo/tab --><!-- /wp:react-demo/tabs -->`;
+
+		test.beforeAll( async ( { requestUtils } ) => {
+			for ( const number of [ 1, 2, 3, 4, 5, 6 ] ) {
+				await requestUtils.createPost( { title: `Walk ${ number }`, content: `Summary ${ number }`, excerpt: `Summary ${ number }`, status: 'publish' } );
+			}
+		} );
+
+		/** Opens a page, and returns a function that tells whether it is still the same document. */
+		async function open( { page, requestUtils }, content ) {
+			const { link } = await requestUtils.createPage( { title: 'Navigation', content, status: 'publish' } );
+			await page.goto( link );
+			await page.waitForLoadState( 'networkidle' );
+			await page.evaluate( () => ( window.isSame = true ) );
+			return () => page.evaluate( () => Boolean( window.isSame ) );
+		}
+
+		test( 'updates components in a query', async ( { page, requestUtils } ) => {
+			const errors = watchErrors( page );
+			const isSame = await open( { page, requestUtils }, query( details() ) + query( '', details( pagination ) ).replaceAll( '"queryId":7', '"queryId":8' ) );
+			const first = page.locator( '.wp-block-query' ).first();
+			const second = page.locator( '.wp-block-query' ).last();
+			const summary = second.locator( 'summary' );
+			await first.locator( 'summary' ).first().click();
+			await expect( first.locator( 'summary' ) ).toHaveText( [ 'React (Close)', 'React (Open)' ] );
+
+			// The link is in a component, but belongs to the query around it.
+			await summary.click();
+			await second.getByRole( 'link', { name: 'Next Page' } ).click();
+			await expect( second.locator( '.wp-block-post-title' ) ).toHaveText( [ 'Walk 3', 'Walk 4' ] );
+			await expect( summary ).toHaveText( 'React (Close)' );
+			// The posts of the other query are the same as before.
+			await expect( first.locator( 'summary' ) ).toHaveText( [ 'React (Close)', 'React (Open)' ] );
+			expect( await isSame() ).toBe( true );
+			expect( errors ).toEqual( [] );
+		} );
+
+		test( 'replaces components in a query, and brings them back', async ( { page, requestUtils } ) => {
+			const errors = watchErrors( page );
+			const isSame = await open( { page, requestUtils }, query( details(), pagination ) );
+			const titles = page.locator( '.wp-block-query .wp-block-post-title' );
+			const summaries = page.locator( '.wp-block-query summary' );
+			await summaries.first().click();
+			await page.getByRole( 'link', { name: 'Next Page' } ).click();
+			await expect( titles ).toHaveText( [ 'Walk 3', 'Walk 4' ] );
+			await expect( summaries ).toHaveText( [ 'React (Open)', 'React (Open)' ] );
+			await summaries.last().click();
+			await expect( summaries ).toHaveText( [ 'React (Open)', 'React (Close)' ] );
+			await page.goBack();
+			await expect( titles ).toHaveText( [ 'Walk 1', 'Walk 2' ] );
+			await summaries.last().click();
+			await expect( summaries ).toHaveText( [ 'React (Open)', 'React (Close)' ] );
+			expect( await isSame() ).toBe( true );
+			expect( errors ).toEqual( [] );
+		} );
+
+		test( 'updates a query in a component', async ( { page, requestUtils } ) => {
+			const errors = watchErrors( page );
+			const isSame = await open( { page, requestUtils }, tabs( `${ query( details(), pagination ) }<!-- wp:react-demo/likes /-->` ) );
+			await page.getByRole( 'tab', { name: 'Two' } ).click();
+			const next = page.getByRole( 'link', { name: 'Next Page' } );
+			const titles = page.locator( '.wp-block-query .wp-block-post-title' );
+			const summaries = page.locator( '.wp-block-query summary' );
+			await next.click();
+			// The panel with the query is still open.
+			await expect( titles ).toHaveText( [ 'Walk 3', 'Walk 4' ] );
+			await expect( next ).toBeVisible();
+			await summaries.first().click();
+			await expect( summaries ).toHaveText( [ 'React (Close)', 'React (Open)' ] );
+
+			// The server renders the page that is there now, and the link still works.
+			await page.getByRole( 'button', { name: '♥ 0 likes' } ).click();
+			await expect( page.getByRole( 'button', { name: '♥ 1 like' } ) ).toBeVisible();
+			await expect( titles ).toHaveText( [ 'Walk 3', 'Walk 4' ] );
+			await expect( summaries ).toHaveText( [ 'React (Close)', 'React (Open)' ] );
+			await next.click();
+			await expect( titles ).toHaveText( [ 'Walk 5', 'Walk 6' ] );
+			await page.goBack();
+			await expect( titles ).toHaveText( [ 'Walk 3', 'Walk 4' ] );
+			expect( await isSame() ).toBe( true );
+			expect( errors ).toEqual( [] );
+		} );
+
+		test( 'lets components navigate', async ( { page, requestUtils } ) => {
+			const errors = watchErrors( page );
+			const isSame = await open( { page, requestUtils }, '<!-- wp:react-demo/archive /-->' );
+			const posts = page.locator( '.wp-block-react-demo-archive' );
+			const links = posts.locator( 'li a' );
+			const search = posts.getByRole( 'searchbox' );
+			await expect( links ).toHaveCount( 3 );
+
+			await search.pressSequentially( 'Walk' );
+			await expect( links ).toHaveText( [ /Walk/, /Walk/, /Walk/ ] );
+			await expect( page ).toHaveURL( /posts-search=Walk$/ );
+			const titles = await links.allTextContents();
+			await posts.getByRole( 'button', { name: 'More' } ).first().click();
+			await posts.getByRole( 'link', { name: 'Older' } ).click();
+			await expect( links ).not.toHaveText( titles );
+			await expect( links ).toHaveCount( 3 );
+			await expect( posts.getByText( /Summary/ ).first() ).toBeHidden();
+			await expect( search ).toHaveValue( 'Walk' );
+			await page.goBack();
+			await expect( links ).toHaveText( titles );
+
+			// A post that is in the list before and after a search keeps its state.
+			await posts.getByRole( 'button', { name: 'More' } ).first().click();
+			await search.fill( titles[ 0 ] );
+			await expect( links ).toHaveText( [ titles[ 0 ] ] );
+			await expect( posts.getByText( /Summary/ ) ).toBeVisible();
+			expect( await isSame() ).toBe( true );
+
+			// The address has everything.
+			await page.reload();
+			await expect( links ).toHaveText( [ titles[ 0 ] ] );
+			await expect( search ).toHaveValue( titles[ 0 ] );
+			expect( errors ).toEqual( [] );
+		} );
+	} );
+
 	test( 'works inside of blocks with the Interactivity API', async ( { page, requestUtils } ) => {
 		const item = ( title, content ) => `<!-- wp:accordion-item --><div class="wp-block-accordion-item"><!-- wp:accordion-heading --><h3 class="wp-block-accordion-heading"><button type="button" class="wp-block-accordion-heading__toggle"><span class="wp-block-accordion-heading__toggle-title">${ title }</span><span class="wp-block-accordion-heading__toggle-icon" aria-hidden="true">+</span></button></h3><!-- /wp:accordion-heading --><!-- wp:accordion-panel --><div role="region" class="wp-block-accordion-panel">${ content }</div><!-- /wp:accordion-panel --></div><!-- /wp:accordion-item -->`;
 		const accordion = ( ...items ) => `<!-- wp:accordion --><div role="group" class="wp-block-accordion">${ items.join( '' ) }</div><!-- /wp:accordion -->`;

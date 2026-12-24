@@ -384,3 +384,13 @@ The React component of a block is also what people edit in the editor, with rich
 - **Blocks of others:** `replaceEdit` only replaces `edit`, and never `save`, so that posts stay valid.
 - **Controls:** They are the ones of the block editor, where people expect them. An attribute with a `control` gets it in the toolbar, such as the heading level. Attributes with a `label` use the generated controls of Gutenberg in the sidebar. Custom ones are in the file that `editorControls` names. `generate-fields-from-attributes.ts` has a fix for them: a number with an `enum` stays a number. Drop it when upstream fixes this.
 - **Tests:** `tests/e2e/specs/react-server.test.js`, `tests/phpunit/tests/react/blocks.php`, and `generate-fields-from-attributes.ts` in `gutenberg/packages/block-editor/src/hooks/test/`.
+
+### Client navigation with React components
+
+There is one router, `core/router`. It fetches a page once, and updates PHP blocks and React components from it, so that a query can paginate no matter which of its blocks are React. Components can navigate with `useNavigation()`. `tools/slopfork/react/README.md` has the details.
+
+- **React in a router region:** For Preact, everything that belongs to React is one component, `ReactIsland` in `react-islands.ts`. Its place and the keys around it decide whether React keeps, updates or removes what is there. The data is in `#wp-react-data` of the new page.
+- **A router region in React:** React replaces it, not Preact. `Html.php` puts the component `Interactive` around elements with directives. `react-elements.ts` starts and stops their directives when React adds, changes or removes them. The names of islands have to be the same on all pages.
+- **Router:** `gutenberg/packages/interactivity-router/src/assets/react.ts`, which `index.ts` calls when it prepares and shows a page. It also loads React when the first page had none.
+- **`inherited-context.ts`:** Has the context from `hooks.tsx`, because `vdom.ts` must not load the directives.
+- **Tests:** `react-islands.jsdom.test.ts` and `react.jsdom.test.ts` in the two packages, and "Client navigation" in `tests/e2e/specs/react-server.test.js`.

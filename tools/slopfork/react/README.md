@@ -86,7 +86,7 @@ To replace what a block of someone else looks like on the site, a `block.json` w
 - The page has no additional elements around blocks, so the styles of themes work.
 - Props of client components are in the page, where everyone can read them. This includes all attributes of the block.
 - `viewScript` and `viewScriptModule` of the block do not load, because the component replaces them.
-- When a component removes a block from the page and adds it again, scripts from PHP blocks in it do not run again. Use `hidden` instead.
+- When a component removes a block from the page and adds it again, PHP blocks in it that use the Interactivity API start again. Other scripts do not. Use `hidden` to keep a block as it is.
 
 ### One component for the site and the editor
 
@@ -191,6 +191,42 @@ With `"replaceEdit": true` next to the `name` and `component`, the component als
 
 `<Blocks post={ id } />` from `@wordpress/react-server` renders the content of a post in a server component, also as a part of the tree.
 
+## Go to another page
+
+The router of the Interactivity API also updates React components, so a page can change without loading as a new document. The enhanced pagination of the Query block works with components inside of it, around it, or both. Components that are on both pages keep their state.
+
+A client component can go to another page itself:
+
+```jsx
+'use client';
+
+import { useNavigation } from '@wordpress/react-server';
+
+export function Next( { href, children } ) {
+	const { navigate, isPending } = useNavigation();
+	return (
+		<div aria-busy={ isPending }>
+			{ children }
+			<a href={ href } onClick={ ( event ) => { event.preventDefault(); navigate( href ); } }>Older posts</a>
+		</div>
+	);
+}
+```
+
+The server renders the whole block again for the new address, for example with `get_query_var()`, and React applies what is different. `tests/react/demo/src/blocks/archive/` is a list with a search and pages.
+
+| Name | Purpose |
+| --- | --- |
+| `navigate( url, options )` | Opens a page of this site. The options are those of `actions.navigate()` in `@wordpress/interactivity-router`, such as `replace: true`. |
+| `prefetch( url )` | Loads a page before someone opens it. |
+| `isPending` | Whether a page that this component opened is not ready yet. |
+| `url` | The address of the page, without its hash. |
+
+- These parts of a page change: router regions, and the outermost block around a component with `useNavigation()` or around a router region. Everything else stays.
+- Give items in a list a `key`, such as the ID of the post. Then they keep their state when they move.
+- A block with a component supports this unless its `block.json` has `"interactivity": { "clientNavigation": false }` in `supports`. A PHP block that calls `wp_render_react_app()` has to set it to `true`.
+- To and from documents of `wp_stream_react_app()`, the browser loads the page as usual.
+
 ## Use it anywhere else
 
 ```php
@@ -247,6 +283,7 @@ echo WordPress\React\App::render( suspense( 'Loading…', h( $weather, array( 'c
 | `compiler.js`, `scope.js` | Compile JavaScript to PHP. |
 | `actions.js` | Moves functions with `'use server'` out of components. |
 | `runtime.js`, `island.js` | Continue in the browser, between two comments in the page. `build-runtime.js` builds them as `wp-react-server`. |
+| `interactivity.js` | Runs the directives of the Interactivity API on elements that React renders. |
 | `extract-runtime.js` | Copies the small inline scripts of React to PHP. Run it after React changes. |
 
 `npm run test:react` runs the same components with React and with PHP, and compares the results.

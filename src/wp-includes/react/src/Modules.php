@@ -48,6 +48,7 @@ final class Modules {
 			'react/jsx-dev-runtime'   => Api\JsxRuntime::class,
 			'wordpress'               => Api\WordPress::class,
 			'@wordpress/react-server' => Api\ReactServer::class,
+			Api\Interactivity::MODULE => Api\Interactivity::class,
 		)[ $name ] ?? null;
 		if ( ! $class ) {
 			return null;
@@ -79,6 +80,9 @@ final class Modules {
 
 	/** Returns an export of a client module, to render its HTML. */
 	public static function client( string $id, string $export ): mixed {
+		if ( Api\Interactivity::MODULE === $id ) {
+			return self::get( $id )->get( $export );
+		}
 		[ $file, , $prefix ] = self::$clients[ $id ];
 		return self::load( $file )->get( $prefix . $export );
 	}

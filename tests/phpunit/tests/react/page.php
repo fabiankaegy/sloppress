@@ -51,15 +51,31 @@ class Tests_React_Page extends WP_UnitTestCase {
 				'count' => 3,
 			)
 		);
-		$this->assertSame( 1, preg_match( '~^<!--wp-react:(r\d+-)--><section><p>Clicked</p><button>3 times</button></section><!--/&--><!--/wp-react:\1-->$~', $html, $matches ) );
+		$this->assertSame( 1, preg_match( '~^<!--wp-react:(test-app-\d+-)--><section><p>Clicked</p><button>3 times</button></section><!--/&--><!--/wp-react:\1-->$~', $html, $matches ) );
 		$this->assertTrue( wp_script_is( 'wp-react-server' ) );
 		$this->assertTrue( wp_script_is( 'wp-i18n' ) );
 
 		$footer = get_echo( array( 'WordPress\React\Page', 'print_footer' ) );
 		$this->assertSame( 1, preg_match( '~<link rel="modulepreload" href="[^"]*/assets/counter.js"/><script id="wp-react-data" type="application/json">(.*)</script>~s', $footer, $data ), $footer );
-		$rows = json_decode( $data[1], true )[ $matches[1] ]['rows'];
+		$data = json_decode( $data[1], true );
+		$rows = $data['islands'][ $matches[1] ]['rows'];
+		$this->assertSame( 'http://' . $_SERVER['HTTP_HOST'] . $_SERVER['REQUEST_URI'], $data['url'] );
+		$this->assertSame( array(), array_diff( array( 'wp-react-server', 'react', 'react-dom', 'wp-i18n', 'wp-hooks' ), $data['scripts'] ), 'The browser can need scripts that others depend on.' );
 		$this->assertStringContainsString( '/assets/counter.js', $rows );
 		$this->assertStringContainsString( '{"count":3}', $rows );
+	}
+
+	public function test_errors_of_client_components() {
+		$log = ini_set( 'error_log', get_temp_dir() . 'react-error.log' );
+		try {
+			WordPress\React\App::render( WordPress\React\h( new WordPress\React\Flight\ClientReference( WordPress\React\Api\Interactivity::MODULE, 'Interactive' ), array( 'props' => new WordPress\React\JS\Obj() ) ) );
+			$this->fail( 'There is no tag.' );
+		} catch ( Throwable $error ) {
+			$this->assertStringContainsString( 'Element type is invalid', $error->getMessage() );
+		} finally {
+			ini_set( 'error_log', (string) $log );
+			unlink( get_temp_dir() . 'react-error.log' );
+		}
 	}
 
 	/**
@@ -127,6 +143,7 @@ class Tests_React_Page extends WP_UnitTestCase {
 		$this->assertStringStartsWith( '<!DOCTYPE html><html><head>', $html );
 		$this->assertMatchesRegularExpression( '~<meta name="test">.*</head><body><p>Whole page</p><button>1 times</button>~s', $html );
 		$this->assertStringContainsString( 'window.__wpReactApp={"prefix":', $html );
+		$this->assertTrue( wp_interactivity_config( 'core/router' )['clientNavigationDisabled'] );
 		$this->assertMatchesRegularExpression( '~js/dist/react-server(\.min)?\.js~', $html );
 		$this->assertMatchesRegularExpression( '~<i>footer</i>.*</body></html>$~s', $html );
 		$this->assertSame( 1, substr_count( $html, '<head>' ) );

@@ -104,7 +104,9 @@ final class Response {
 			case 'I':
 				try {
 					[ $module, $files, $export ] = $this->revive( json_decode( $row, false, 512, JSON_THROW_ON_ERROR ), null, '' )->list;
-					$this->hints?->preload_module( $files->list[1], array() );
+					if ( $files->list ) {
+						$this->hints?->preload_module( $files->list[1], array() );
+					}
 					$this->fulfill( $chunk, Modules::client( $module, $export ) );
 				} catch ( \Throwable $error ) {
 					$this->reject( $chunk, Rt::caught( $error ) );
