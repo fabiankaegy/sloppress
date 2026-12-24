@@ -360,6 +360,32 @@ HTML;
 		);
 	}
 
+	public function test_summarizes_changes() {
+		$edits  = array(
+			array(
+				'action'     => 'update',
+				'ref'        => self::get_ref( self::CONTENT, 'core/heading' ),
+				'attributes' => array( 'content' => 'New' ),
+			),
+			array(
+				'action' => 'remove',
+				'ref'    => self::get_ref( self::CONTENT, 'core/latest-posts' ),
+			),
+			array(
+				'action' => 'insert',
+				'blocks' => array_merge( self::get_paragraph( str_repeat( '<em>Long</em> ', 20 ) ), array( array( 'name' => 'core/separator' ) ) ),
+			),
+		);
+		$move   = array(
+			'action' => 'move',
+			'ref'    => self::get_ref( self::CONTENT, 'core/group' ),
+		);
+		$editor = new WP_Block_Markup_Editor( self::CONTENT, '' );
+
+		$this->assertSame( 'Changed Heading “Prices & plans”. Removed Latest Posts. Added Paragraph “Long Long Long Long Long Long Long Long…” and Separator.', $editor->summarize( $edits ) );
+		$this->assertSame( 'Moved Group “Plans”. Changed Heading “Prices & plans”. Removed Latest Posts. 1 more change.', $editor->summarize( array_merge( array( $move ), $edits ) ) );
+	}
+
 	public function test_moves_a_block() {
 		$content = "<!-- wp:more /-->\n\n<!-- wp:group -->\n<div class=\"wp-block-group\"></div>\n<!-- /wp:group -->\n\n<!-- wp:latest-posts   /-->";
 		$moved   = WP_Block_Markup::edit(

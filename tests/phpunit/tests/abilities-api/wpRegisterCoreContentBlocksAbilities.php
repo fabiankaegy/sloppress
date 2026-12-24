@@ -3,7 +3,7 @@
 declare( strict_types=1 );
 
 /**
- * Tests for the core/content-blocks-query, core/content-blocks-get, and core/content-blocks-update abilities.
+ * Tests for the core/content-blocks-query, -get, -update, and -undo abilities.
  *
  * @covers WP_Abilities_Content_Blocks
  *
@@ -219,7 +219,133 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		$this->assertSame( 'Back\\slash', $result['blocks'][0]['text'] );
 		$this->assertSame( $this->execute( 'get', $id )['blocks'][0], $result['blocks'][0] );
 		$this->assertSame( array( 'ref', 'name' ), array_keys( $result['blocks'][1] ) );
-		$this->assertCount( 1, wp_get_post_revisions( $id ) );
+		$this->assertSame( "-<h2 class=\"wp-block-heading\">Hi</h2>\n+<h2 class=\"wp-block-heading\">Back\\slash</h2>", $result['diff'] );
+	}
+
+	public function test_shortens_the_diff_of_a_long_section() {
+		$this->log_in( 'editor' );
+		$id        = $this->create_page();
+		$paragraph = array(
+			'name'       => 'core/paragraph',
+			'attributes' => array( 'content' => 'New' ),
+		);
+		$edit      = array(
+			'action' => 'insert',
+			'blocks' => array_fill( 0, 5, $paragraph ),
+		);
+		$lines     = explode( "\n", $this->execute( 'update', $id, array( 'edits' => array( $edit ) ) )['diff'] );
+
+		$this->assertCount( 11, $lines );
+		$this->assertSame( '+<p>New</p>', $lines[2] );
+		$this->assertSame( '+… 10 more lines', $lines[10] );
+	}
+
+	private function get_summaries( int $id ): array {
+		$request = new WP_REST_Request( 'GET', "/wp/v2/pages/{$id}/revisions" );
+		$request->set_param( 'context', 'edit' );
+		return array_column( rest_do_request( $request )->get_data(), 'summary', 'id' );
+	}
+
+	public function test_makes_a_revision_that_says_what_changed() {
+		$this->log_in( 'editor' );
+		$id     = $this->create_page();
+		$result = $this->execute( 'update', $id, $this->get_edit( $id, 'New' ) );
+
+		// The content before the first change must also have a revision.
+		$revisions = wp_get_post_revisions( $id );
+		$this->assertCount( 2, $revisions );
+		$this->assertSame( $result['revision'], array_key_first( $revisions ) );
+		$this->assertSame( self::CONTENT, end( $revisions )->post_content );
+		$this->assertSame( array( 'Changed Heading “Hi”.', '' ), array_values( $this->get_summaries( $id ) ) );
+
+		$this->assertArrayNotHasKey( 'revision', $this->execute( 'update', $id, $this->get_edit( $id, 'New' ) ) );
+		$this->assertCount( 2, wp_get_post_revisions( $id ) );
+	}
+
+	public function test_undoes_changes() {
+		$this->log_in( 'editor' );
+		$id     = $this->create_page();
+		$first  = $this->execute( 'update', $id, $this->get_edit( $id, 'First' ) );
+		$second = $this->execute( 'update', $id, $this->get_edit( $id, 'Second \\' ) );
+		wp_update_post(
+			array(
+				'ID'         => $id,
+				'post_title' => 'New title',
+			)
+		);
+
+		$error = $this->execute( 'undo', $id, array( 'revision' => $first['revision'] ) );
+		$this->assertWPError( $error );
+		$this->assertSame( 'content_changed', $error->get_error_code() );
+		$this->assertSame( array( 'status' => 409 ), $error->get_error_data() );
+		$this->assertStringContainsString( 'Second', get_post( $id )->post_content );
+
+		$undone = $this->execute( 'undo', $id, array( 'revision' => $second['revision'] ) );
+		$this->assertSame( 'First', $undone['blocks'][0]['text'] );
+		$this->execute( 'undo', $id, array( 'revision' => $first['revision'] ) );
+		$this->assertSame( self::CONTENT, get_post( $id )->post_content );
+		$this->assertSame( 'New title', get_post( $id )->post_title );
+		$this->assertSame( 'Undone: Changed Heading “Hi”.', current( $this->get_summaries( $id ) ) );
+
+		$this->execute( 'undo', $id, array( 'revision' => array_key_first( wp_get_post_revisions( $id ) ) ) );
+		$this->assertStringContainsString( 'First', get_post( $id )->post_content );
+	}
+
+	/**
+	 * By default, a different number of spaces does not make a revision.
+	 */
+	public function test_undo_restores_spaces() {
+		$this->log_in( 'editor' );
+		$code = "<!-- wp:code -->\n<pre class=\"wp-block-code\"><code>a\n%sb</code></pre>\n<!-- /wp:code -->";
+		$id   = $this->create_page();
+		foreach ( array( '  ', '    ' ) as $spaces ) {
+			wp_update_post(
+				array(
+					'ID'           => $id,
+					'post_content' => sprintf( $code, $spaces ),
+				)
+			);
+		}
+		$result = $this->execute( 'update', $id, $this->get_edit( $id, "a\n b" ) );
+		$this->assertStringContainsString( "a\n b", get_post( $id )->post_content );
+		$this->execute( 'undo', $id, array( 'revision' => $result['revision'] ) );
+
+		$this->assertSame( sprintf( $code, '    ' ), get_post( $id )->post_content );
+	}
+
+	public function test_only_undoes_its_own_changes() {
+		$this->log_in( 'editor' );
+		$id = $this->create_page();
+		foreach ( array( 'One', 'Two' ) as $content ) {
+			wp_update_post(
+				array(
+					'ID'           => $id,
+					'post_content' => $content,
+				)
+			);
+		}
+		$other   = $this->create_page();
+		$results = array(
+			$this->execute( 'undo', $id, array( 'revision' => array_key_first( wp_get_post_revisions( $id ) ) ) ),
+			$this->execute( 'undo', $id, array( 'revision' => $this->execute( 'update', $other, $this->get_edit( $other, 'New' ) )['revision'] ) ),
+		);
+
+		foreach ( $results as $error ) {
+			$this->assertWPError( $error );
+			$this->assertSame( 'revision_not_found', $error->get_error_code() );
+		}
+		$this->assertSame( 'Two', get_post( $id )->post_content );
+	}
+
+	public function test_saves_without_revisions() {
+		$this->log_in( 'editor' );
+		$id = $this->create_page();
+		add_filter( 'wp_revisions_to_keep', '__return_zero' );
+		$result = $this->execute( 'update', $id, $this->get_edit( $id, 'New' ) );
+		remove_filter( 'wp_revisions_to_keep', '__return_zero' );
+
+		$this->assertSame( 'New', $result['blocks'][0]['text'] );
+		$this->assertArrayNotHasKey( 'revision', $result );
 	}
 
 	/**
@@ -237,6 +363,30 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		$this->assertSame( 'unknown_ref', $error->get_error_code() );
 		$this->assertSame( array( 'status' => 409 ), $error->get_error_data() );
 		$this->assertStringContainsString( 'First', get_post( $id )->post_content );
+	}
+
+	/**
+	 * The editor saves without waiting for other changes.
+	 */
+	public function test_refuses_a_change_when_someone_saves_in_the_meantime() {
+		$this->log_in( 'editor' );
+		$id   = $this->create_page();
+		$edit = $this->get_edit( $id, 'New' );
+		// This runs after the change was calculated, and before it is saved.
+		$save = static function ( $translation, $text ) use ( $id ) {
+			global $wpdb;
+			if ( 'Changed %s.' === $text ) {
+				$wpdb->update( $wpdb->posts, array( 'post_content' => 'From the editor' ), array( 'ID' => $id ) );
+			}
+			return $translation;
+		};
+		add_filter( 'gettext', $save, 10, 2 );
+		$error = $this->execute( 'update', $id, $edit );
+		remove_filter( 'gettext', $save );
+
+		$this->assertWPError( $error );
+		$this->assertSame( 'content_in_use', $error->get_error_code() );
+		$this->assertSame( 'From the editor', get_post( $id )->post_content );
 	}
 
 	public function test_refuses_a_change_while_the_editor_is_open() {
@@ -260,7 +410,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		$edit = $this->get_edit( $id, 'New' );
 
 		$this->log_in( 'author' );
-		foreach ( array( $this->execute( 'get', $id ), $this->execute( 'update', $id, $edit ) ) as $error ) {
+		foreach ( array( $this->execute( 'get', $id ), $this->execute( 'update', $id, $edit ), $this->execute( 'undo', $id, array( 'revision' => 1 ) ) ) as $error ) {
 			$this->assertWPError( $error );
 			$this->assertSame( 'ability_invalid_permissions', $error->get_error_code() );
 		}

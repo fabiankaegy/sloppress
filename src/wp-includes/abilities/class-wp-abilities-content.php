@@ -259,7 +259,7 @@ final class WP_Abilities_Content {
 				'input_schema'        => $this->get_content_update_input_schema( $post_types, $statuses ),
 				'output_schema'       => $this->get_content_output_schema(),
 				'execute_callback'    => function ( $input ) {
-					return $this->execute_content_update( $input );
+					return WP_Abilities_Content_Blocks::run_alone( $input, fn() => $this->execute_content_update( $input ) );
 				},
 				'permission_callback' => function ( $input ) {
 					return $this->check_post_permission( $input, 'edit_post' );
@@ -288,7 +288,7 @@ final class WP_Abilities_Content {
 				'input_schema'        => $this->get_content_delete_input_schema( $post_types ),
 				'output_schema'       => $this->get_content_delete_output_schema(),
 				'execute_callback'    => function ( $input ) {
-					return $this->execute_content_delete( $input );
+					return WP_Abilities_Content_Blocks::run_alone( $input, fn() => $this->execute_content_delete( $input ) );
 				},
 				'permission_callback' => function ( $input ) {
 					return $this->check_post_permission( $input, 'delete_post' );

@@ -28,6 +28,20 @@ final class WP_Block_Markup_Editor {
 	const TEXT_LENGTH = 100;
 
 	/**
+	 * How long the texts of blocks in a summary are.
+	 *
+	 * @since 7.3.0
+	 */
+	const TITLE_LENGTH = 40;
+
+	/**
+	 * How many changes a summary names.
+	 *
+	 * @since 7.3.0
+	 */
+	const SUMMARY_LENGTH = 3;
+
+	/**
 	 * The content before the changes.
 	 *
 	 * @since 7.3.0
@@ -349,11 +363,12 @@ final class WP_Block_Markup_Editor {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param string $text Text.
+	 * @param string $text   Text.
+	 * @param int    $length Optional. How many characters to keep. Default is the length for outlines.
 	 * @return string Text.
 	 */
-	private static function shorten( string $text ): string {
-		return mb_strlen( $text ) > self::TEXT_LENGTH ? rtrim( mb_substr( $text, 0, self::TEXT_LENGTH ) ) . '…' : $text;
+	private static function shorten( string $text, int $length = self::TEXT_LENGTH ): string {
+		return mb_strlen( $text ) > $length ? rtrim( mb_substr( $text, 0, $length ) ) . '…' : $text;
 	}
 
 	/**
@@ -417,6 +432,67 @@ final class WP_Block_Markup_Editor {
 		$content = WP_Block_Markup_Tree::serialize( $this->tree );
 		$this->check( $content );
 		return $this->errors->has_errors() ? $this->errors : $content;
+	}
+
+	/**
+	 * Says in a short text for people what changes do.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array[] $edits Changes that `edit()` accepted for the same content.
+	 * @return string Text.
+	 */
+	public function summarize( array $edits ): string {
+		$messages = array(
+			/* translators: %s: Name and text of a block. */
+			'update' => __( 'Changed %s.' ),
+			/* translators: %s: Names and texts of blocks. */
+			'insert' => __( 'Added %s.' ),
+			/* translators: %s: Name and text of a block. */
+			'move'   => __( 'Moved %s.' ),
+			/* translators: %s: Name and text of a block. */
+			'remove' => __( 'Removed %s.' ),
+		);
+
+		$sentences = array();
+		foreach ( $edits as $edit ) {
+			$blocks = 'insert' === $edit['action'] ? $edit['blocks'] : array( $this->get_block( self::find_in( $this->tree, $edit['ref'] ) ) );
+			$titles = array_unique( array_map( array( self::class, 'get_title' ), $blocks ) );
+
+			$sentences[] = sprintf( $messages[ $edit['action'] ], wp_sprintf( '%l', $titles ) );
+		}
+
+		$sentences = array_unique( $sentences );
+		$more      = count( $sentences ) - self::SUMMARY_LENGTH;
+		if ( $more > 0 ) {
+			$sentences = array_slice( $sentences, 0, self::SUMMARY_LENGTH );
+			/* translators: %s: Number of changes. */
+			$sentences[] = sprintf( _n( '%s more change.', '%s more changes.', $more ), number_format_i18n( $more ) );
+		}
+		return implode( ' ', $sentences );
+	}
+
+	/**
+	 * Returns what people call a block.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $block Block, also a new one that has no markup yet.
+	 * @return string Name of its type, with the name or the start of the text of the block.
+	 */
+	private static function get_title( array $block ): string {
+		$name       = (string) $block['name'];
+		$block_type = WP_Block_Type_Registry::get_instance()->get_registered( $name );
+		$title      = $block_type && $block_type->title ? $block_type->title : ( '' === $name ? 'HTML' : $name );
+		if ( 'core/pattern' === $name ) {
+			$pattern = WP_Block_Patterns_Registry::get_instance()->get_registered( $block['attributes']['slug'] ?? '' );
+			$text    = $pattern['title'] ?? '';
+		} else {
+			$text = $block['attributes']['metadata']['name'] ?? ( isset( $block['originalContent'] ) ? self::get_text( $block ) : $block['attributes']['content'] ?? '' );
+		}
+		$text = is_string( $text ) ? wp_strip_all_tags( $text ) : '';
+		/* translators: 1: Type of a block. 2: Name or text of the block. */
+		return '' === $text ? $title : sprintf( __( '%1$s “%2$s”' ), $title, self::shorten( $text, self::TITLE_LENGTH ) );
 	}
 
 	/**
