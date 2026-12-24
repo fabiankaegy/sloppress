@@ -100,6 +100,9 @@ jobs:
             gutenberg/package-lock.json
       - run: npm ci
       - run: npm run build:dev
+      # Only `npm run build` has this check, and CI does not run that.
+      - if: matrix.script == 'test:php'
+        run: npm run grunt -- verify:old-files --dev
       # Lets the containers write to the checkout, which the runner's user owns.
       - run: |
           echo "PHP_FPM_UID=$(id -u)" >> "$GITHUB_ENV"
