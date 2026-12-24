@@ -34,6 +34,9 @@ final class Page {
 	/** @var ?array{0: ?Promise, 1: ?array} The result of a server function, and what to render again. */
 	private static ?array $response = null;
 
+	/** The first error of the current app. */
+	private static ?\Throwable $error = null;
+
 	/** Whether this is the response to a server function, which has no scripts. */
 	private static bool $is_response = false;
 
@@ -61,6 +64,9 @@ final class Page {
 	public static function register( string $path ): string {
 		$path = wp_normalize_path( (string) realpath( $path ) );
 		$app  = require "$path/index.php";
+		if ( isset( $app['watch'] ) ) {
+			$app = self::watch( $path, $app );
+		}
 		$name = $app['name'];
 		$url  = dirname( (string) get_block_asset_url( "$path/index.php" ) );
 		foreach ( $app['clients'] as $id => [ $prefix, $asset ] ) {
@@ -80,7 +86,41 @@ final class Page {
 		if ( $app['blocks'] ) {
 			Blocks::register( $name, $app['blocks'], self::register_editor( $name, $url ) );
 		}
+		foreach ( $app['types'] ?? array() as $type ) {
+			if ( ! \WP_Block_Type_Registry::get_instance()->is_registered( substr( $type, strlen( 'types/' ) ) ) ) {
+				register_block_type( "$path/$type" );
+			}
+		}
 		return $name;
+	}
+
+	/**
+	 * Lets `watch.js` tell the browser about changes, while someone works on an app.
+	 *
+	 * Only people who can activate plugins get its script, because it is on their computer.
+	 */
+	private static function watch( string $path, array $app ): array {
+		// Otherwise, PHP looks for changes only every few seconds.
+		if ( function_exists( 'opcache_invalidate' ) && ! ini_get( 'opcache.restrict_api' ) ) {
+			array_map( opcache_invalidate( ... ), array( "$path/index.php", "$path/server.php", "$path/client.php" ) );
+			$app = require "$path/index.php";
+		}
+		if ( isset( $app['watch'] ) && current_user_can( 'activate_plugins' ) ) {
+			$print = static fn () => wp_print_script_tag(
+				array(
+					'type' => 'module',
+					'src'  => $app['watch'],
+				)
+			);
+			add_action( 'wp_footer', $print );
+			add_action( 'admin_footer', $print );
+		}
+		return $app;
+	}
+
+	/** Whether someone works on an app right now, and should see its errors. */
+	public static function shows_errors(): bool {
+		return ( WP_DEBUG && WP_DEBUG_DISPLAY ) || ( array_filter( self::$apps, static fn ( array $app ): bool => isset( $app['watch'] ) ) && current_user_can( 'activate_plugins' ) );
 	}
 
 	/**
@@ -124,7 +164,24 @@ final class Page {
 		return array(
 			'identifierPrefix' => $prefix,
 			'formState'        => self::$form_state,
+			'onError'          => self::log( ... ),
 		);
+	}
+
+	private static function log( \Throwable $error, string $stack = '' ): void {
+		error_log( $error . ( $stack ? "\n\nIt happened in:$stack" : '' ) );
+		self::$error ??= $error;
+	}
+
+	/** Returns what an app shows instead of its HTML: nothing, or the reason for someone who works on the site. */
+	public static function error_html( \Throwable $error, string $name ): string {
+		if ( ! self::$error ) {
+			self::log( $error );
+		}
+		// Errors of server components have a general message for the browser.
+		$error       = self::$error;
+		self::$error = null;
+		return self::shows_errors() ? sprintf( '<pre role="alert" style="white-space:pre-wrap">%s</pre>', esc_html( "$name: {$error->getMessage()}" ) ) : '';
 	}
 
 	private static function enqueue( string $name, bool $has_clients ): void {
@@ -167,7 +224,8 @@ final class Page {
 			// WordPress adds `srcset` and `loading` later, so the browser might want another file, or none yet.
 			'preloadImages' => false,
 		);
-		$app        = App::render( $node, $options + self::options( $prefix ) );
+		self::$error = null;
+		$app         = App::render( $node, $options + self::options( $prefix ) );
 		$html       = self::protect( $app['html'] );
 		$has_client = null !== $app['rows'] && ! self::$is_response && ! is_feed() && ! doing_filter( 'get_the_excerpt' ) && ! wp_is_serving_rest_request();
 		$names      = array_unique( array( ...$names, ...Blocks::take_apps() ) );
