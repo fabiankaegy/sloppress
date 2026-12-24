@@ -138,10 +138,9 @@ test.describe( 'The admin with more content than expected', () => {
 		expect( height ).toBeGreaterThan( 30 );
 		expect( height ).toBeLessThan( 60 );
 		const row = page.getByRole( 'row' ).filter( { has: title } );
-		await expect( row.locator( 'time' ) ).toBeVisible();
 		await expect(
 			row.getByRole( 'button', { name: 'Actions' } )
-		).toBeVisible();
+		).toBeInViewport();
 	} );
 
 	test( 'has a short button for a long action on a phone', async ( {

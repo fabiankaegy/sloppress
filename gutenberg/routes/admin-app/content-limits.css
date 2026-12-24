@@ -44,9 +44,7 @@
  * A list always has room for some rows. When there is a lot above it, such as many notices,
  * the panel scrolls.
  */
-.admin-app__page
-	.admin-app__notices
-	~ :is(.admin-app__list, .dataviews-wrapper) {
+.admin-app__page .admin-app__notices ~ :is(.admin-app__list, .dataviews-wrapper) {
 	min-height: max(320px, 60vh);
 }
 
@@ -58,10 +56,7 @@
  * The title in a table takes the room that the other columns leave, with an ellipsis. The
  * width of zero is for the browser, which would make the column as wide as the longest title.
  */
-.admin-app
-	.dataviews-view-table
-	td
-	> :has(> .dataviews-view-table__primary-column-content) {
+.admin-app .dataviews-view-table td > :has(> .dataviews-view-table__primary-column-content) {
 	width: 0;
 	min-width: max(100%, 32ch);
 }
@@ -89,25 +84,17 @@
 	grid-template-columns: minmax(0, max-content);
 }
 
-.admin-app
-	.dataviews-view-table
-	.dataviews-title-field
-	.admin-app__title
-	> span {
+.admin-app .dataviews-view-table .dataviews-title-field .admin-app__title > span {
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
 
 /* The tooltip is only for the pointer. With the keyboard, all of the title shows. */
 .admin-app .dataviews-view-table .dataviews-title-field:focus-visible,
-.admin-app
-	.dataviews-view-table
-	.dataviews-title-field:focus-visible
-	:is(
-		.admin-app__title > span,
-		.admin-app__title-text,
-		.admin-post-list__title-text
-	) {
+.admin-app .dataviews-view-table .dataviews-title-field:focus-visible :is(
+	.admin-app__title > span,
+	.admin-app__title-text,
+	.admin-post-list__title-text) {
 	overflow-wrap: anywhere;
 	white-space: normal;
 }
@@ -116,21 +103,14 @@
  * The other columns have up to 40 characters in a line, and three lines. Without a width,
  * each would be as wide as its longest text.
  */
-.admin-app
-	.dataviews-view-table
-	td
-	> .dataviews-view-table__cell-content-wrapper:not(
-		:has(.column-comment, .plugin-description, .theme-description)
-	) {
+.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:not(
+	:has(.column-comment, .plugin-description, .theme-description)) {
 	width: max-content;
 	max-width: 40ch;
 }
 
 /* A comment is what its list is about. */
-.admin-app
-	.dataviews-view-table
-	td
-	> .dataviews-view-table__cell-content-wrapper:has(.column-comment) {
+.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:has(.column-comment) {
 	width: max-content;
 	max-width: 56ch;
 }
@@ -149,29 +129,21 @@
 }
 
 /* Not for a cell with controls, which can have menus. */
-.admin-app
-	.dataviews-view-table
-	td
-	> .dataviews-view-table__cell-content-wrapper:not(:has(> *)),
-.admin-app
-	.dataviews-view-table
-	td
-	.admin-app__plugin-html:not(
-		.column-comment,
-		:has(
-			.plugin-description,
-			.theme-description,
-			.button,
-			button,
-			input,
-			select,
-			textarea,
-			iframe,
-			img,
-			svg,
-			table
-		)
-	) {
+.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:not(:has(> *)),
+.admin-app .dataviews-view-table td .admin-app__plugin-html:not(
+	.column-comment,
+	:has(
+		.plugin-description,
+		.theme-description,
+		.button,
+		button,
+		input,
+		select,
+		textarea,
+		iframe,
+		img,
+		svg,
+		table)) {
 	display: -webkit-box;
 	overflow: hidden;
 	overflow-wrap: anywhere;
@@ -181,12 +153,8 @@
 }
 
 /* The first line is next to the title. A padding would show the start of the fourth line. */
-.admin-app
-	.dataviews-view-table
-	td
-	> .dataviews-view-table__cell-content-wrapper:not(:has(> *)) {
-	border-block: calc((var(--wpds-dimension-size-md) - 1lh) / 2) solid
-		transparent;
+.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:not(:has(> *)) {
+	border-block: calc((var(--wpds-dimension-size-md) - 1lh) / 2) solid transparent;
 }
 
 /* A table with many columns in the settings of a plugin scrolls on its own. */
@@ -202,180 +170,19 @@
  */
 #wpwrap img[data-is-missing] {
 	content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='%23757575'%3E%3Cpath d='M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2ZM5 4.5h14c.3 0 .5.2.5.5v8.4l-3-2.9c-.3-.3-.8-.3-1 0L11.9 14 9 12c-.3-.2-.6-.2-.8 0l-3.6 2.6V5c-.1-.3.1-.5.4-.5Zm14 15H5c-.3 0-.5-.2-.5-.5v-2.4l4.1-3 3 1.9c.3.2.7.2.9-.1L16 12l3.5 3.4V19c0 .3-.2.5-.5.5Z'/%3E%3C/svg%3E");
-	background: #f0f0f0;
+	background: var(--wpds-color-background-surface-neutral-weak);
 	object-fit: scale-down;
 }
 
 .admin-app .dataviews-view-table img[class*="avatar"] {
-	background: #f0f0f0;
+	background: var(--wpds-color-background-surface-neutral-weak);
 }
 
-#wpwrap
-	img[data-is-missing]:is(
-		[class*="avatar"],
-		.admin-app__person img,
-		tr:has(.column-role, .column-comment) img
-	) {
+#wpwrap img[data-is-missing]:is(
+	[class*="avatar"],
+	.admin-app__person img,
+	tr:has(.column-role, .column-comment) img) {
 	content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23757575'%3E%3Cpath d='M12 5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM5 19v-1a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v1Z'/%3E%3C/svg%3E");
-}
-
-/*
- * Tables on a phone. Only the title has room next to the actions, so what matters most about
- * the row is below it. Comments have their own rules, in `admin-screen/style.css`.
- */
-@container admin-app-surface (width < 600px) {
-	.admin-app .dataviews-view-table:not(:has(.column-comment)),
-	.admin-app
-		.dataviews-view-table:not(:has(.column-comment))
-		:is(thead, tbody) {
-		display: block;
-	}
-
-	.admin-app .dataviews-view-table:not(:has(.column-comment)) {
-		tr:not(.dataviews-view-table__group-header-row) {
-			position: relative;
-			display: flex;
-			flex-wrap: wrap;
-			gap: 0 var(--wpds-dimension-gap-sm);
-			box-sizing: border-box;
-			padding: var(--wpds-dimension-padding-md) 56px
-				var(--wpds-dimension-padding-md) 24px;
-		}
-
-		tr:has(
-			.dataviews-view-table__checkbox-column,
-			.dataviews-view-table__checkbox-column--header,
-			.dataviews-selection-checkbox
-		) {
-			padding-inline-start: 52px;
-		}
-
-		tbody tr:not(.dataviews-view-table__group-header-row) {
-			border-block-start: 1px solid
-				var(--wpds-color-stroke-surface-neutral-weak);
-		}
-
-		tr:not(.dataviews-view-table__group-header-row)::before,
-		tr:not(.dataviews-view-table__group-header-row)::after {
-			display: none;
-		}
-
-		tr:not(.dataviews-view-table__group-header-row) > :is(td, th) {
-			display: none;
-			/* The width of a column is in its style attribute. */
-			width: auto !important;
-			min-width: 0 !important;
-			padding: 0;
-			border: 0;
-			/* The line between the rows. */
-			background-image: none;
-		}
-
-		tr:not(.dataviews-view-table__group-header-row)
-			> .dataviews-view-table__checkbox-column {
-			position: absolute;
-			inset-block-start: var(--wpds-dimension-padding-md);
-			inset-inline-start: 24px;
-			display: block;
-		}
-
-		tr:not(.dataviews-view-table__group-header-row)
-			> .dataviews-view-table__actions-column {
-			position: absolute;
-			inset-block-start: var(--wpds-dimension-padding-md);
-			inset-inline-end: 16px;
-			display: block;
-			background: none;
-
-			&::before,
-			&::after {
-				content: none;
-			}
-		}
-
-		thead
-			tr:not(.dataviews-view-table__group-header-row)
-			> :is(
-				.dataviews-view-table__checkbox-column,
-				.dataviews-view-table__checkbox-column--header
-			) {
-			inset-block: 0;
-			display: flex;
-			align-items: center;
-		}
-
-		/* The name of the column is only for the ones with text. */
-		thead
-			tr:not(.dataviews-view-table__group-header-row)
-			> .dataviews-view-table__actions-column {
-			display: none;
-		}
-
-		tr
-			> :is(
-				th:has(
-						.dataviews-view-table-header-button,
-						.dataviews-view-table-header
-					):nth-child(-n + 2),
-				td:has(.dataviews-view-table__primary-column-content)
-			) {
-			display: block;
-			flex: 0 0 100%;
-		}
-
-		/* The line below the title. */
-		tr
-			> td:has(
-				time,
-				.admin-post-list__icon,
-				.column-date,
-				.column-status,
-				.column-role,
-				.column-posts,
-				.column-count,
-				.column-version,
-				.column-price
-			) {
-			display: block;
-			flex: none;
-			max-width: 100%;
-			color: var(--wpds-color-foreground-content-neutral-weak);
-			font-size: var(--wpds-typography-font-size-sm);
-		}
-
-		td:not(
-				.dataviews-view-table__checkbox-column,
-				.dataviews-view-table__actions-column,
-				:has(.dataviews-view-table__primary-column-content)
-			)
-			> .dataviews-view-table__cell-content-wrapper {
-			min-width: 0;
-			max-width: 100%;
-			min-height: 0;
-			text-align: start;
-		}
-
-		/* A number says nothing without the name of its column. */
-		td [data-label]::before {
-			content: attr(data-label) ": ";
-		}
-	}
-
-	.admin-app
-		.dataviews-view-table
-		td
-		> :has(> .dataviews-view-table__primary-column-content) {
-		width: 100%;
-		min-width: 0;
-	}
-
-	.admin-app
-		.dataviews-view-table
-		td
-		> .dataviews-view-table__cell-content-wrapper:has(.column-comment) {
-		width: auto;
-		max-width: 100%;
-	}
 }
 
 /* Two lines for a title where there is room for them, but not next to it. */
@@ -391,9 +198,7 @@
 	}
 }
 
-.admin-app
-	.dataviews-view-list
-	:is(.admin-post-list__title-text, .admin-app__title-text) {
+.admin-app .dataviews-view-list :is(.admin-post-list__title-text, .admin-app__title-text) {
 	display: -webkit-box;
 	overflow: hidden;
 	overflow-wrap: anywhere;
