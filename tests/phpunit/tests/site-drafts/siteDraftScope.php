@@ -72,7 +72,7 @@ class Tests_SiteDrafts_SiteDraftScope extends WP_UnitTestCase {
 			)
 		);
 		// The plugin of this type has its own screen, and its data in its own tables.
-		add_filter( 'use_block_editor_for_post_type', static fn( $use, $type ) => $use && 'ware' !== $type, 10, 2 );
+		add_filter( 'use_block_editor_for_post_type', static fn( $is_used, $type ) => $is_used && 'ware' !== $type, 10, 2 );
 		$bases = WP_Site_Draft::get_rest_bases();
 		$this->assertContains( 'event', $bases );
 		$this->assertNotContains( 'ware', $bases );
