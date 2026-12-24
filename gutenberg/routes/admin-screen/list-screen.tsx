@@ -299,10 +299,15 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 
 	// Another page starts at the top, and the element that scrolls stays the same.
 	const page = list.args.paged;
+	const lastPageRef = useRef( page );
 	useLayoutEffect( () => {
-		document
-			.querySelector( '#wp-admin-app .dataviews-layout__container' )
-			?.scrollTo( 0, 0 );
+		// A new list is there already. The browser would have to calculate all of it right now.
+		if ( page !== lastPageRef.current ) {
+			lastPageRef.current = page;
+			document
+				.querySelector( '#wp-admin-app .dataviews-layout__container' )
+				?.scrollTo( 0, 0 );
+		}
 	}, [ page ] );
 
 	return (
