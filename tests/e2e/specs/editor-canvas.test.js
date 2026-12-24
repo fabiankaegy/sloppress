@@ -36,7 +36,10 @@ const LAYOUTS = `<!-- wp:paragraph --><p></p><!-- /wp:paragraph -->
 
 // Blocks that the server renders like the editor, and not like the site.
 const DYNAMIC = `<!-- wp:paragraph --><p>Written on <data class="wp-bit" value="core/post-data" data-field="date">a day</data>.</p><!-- /wp:paragraph -->
-<!-- wp:query {"queryId":1,"query":{"perPage":3,"postType":"post","order":"asc","orderBy":"date","sticky":""}} --><div class="wp-block-query"><!-- wp:post-template {"layout":{"type":"grid","columnCount":3}} --><!-- wp:post-featured-image {"isLink":true,"aspectRatio":"4/3"} /--><!-- wp:post-title {"level":3,"isLink":true} /--><!-- wp:post-date {"metadata":{"bindings":{"datetime":{"source":"core/post-data","args":{"field":"date"}}}}} /--><!-- wp:post-terms {"term":"category"} /--><!-- wp:post-terms {"term":"post_tag","prefix":"Tags: "} /--><!-- wp:post-excerpt {"excerptLength":10} /--><!-- wp:post-excerpt {"moreText":"More","showMoreOnNewLine":false} /--><!-- wp:read-more /--><!-- /wp:post-template --><!-- wp:query-no-results --><!-- wp:paragraph --><p>Nothing</p><!-- /wp:paragraph --><!-- /wp:query-no-results --><!-- wp:query-pagination {"paginationArrow":"arrow"} --><!-- wp:query-pagination-previous /--><!-- wp:query-pagination-numbers /--><!-- wp:query-pagination-next {"label":"Go on"} /--><!-- /wp:query-pagination --></div><!-- /wp:query -->
+<!-- wp:paragraph --><p>${ `The date <data class="wp-bit" value="core/post-data" data-field="date">a day</data> is long, `.repeat(
+	9
+) }so it breaks.</p><!-- /wp:paragraph -->
+<!-- wp:query {"queryId":1,"query":{"perPage":3,"postType":"post","order":"asc","orderBy":"date","sticky":""}} --><div class="wp-block-query"><!-- wp:post-template {"layout":{"type":"grid","columnCount":3}} --><!-- wp:post-featured-image {"isLink":true,"aspectRatio":"4/3"} /--><!-- wp:post-title {"level":3,"isLink":true} /--><!-- wp:post-date {"metadata":{"bindings":{"datetime":{"source":"core/post-data","args":{"field":"date"}}}}} /--><!-- wp:post-terms {"term":"category"} /--><!-- wp:post-terms {"term":"post_tag","prefix":"Tags: "} /--><!-- wp:post-excerpt {"excerptLength":10} /--><!-- wp:post-excerpt {"moreText":"More","showMoreOnNewLine":false} /--><!-- wp:read-more /--><!-- wp:paragraph --><p>From <data class="wp-bit" value="core/post-data" data-field="date">a day</data></p><!-- /wp:paragraph --><!-- /wp:post-template --><!-- wp:query-no-results --><!-- wp:paragraph --><p>Nothing</p><!-- /wp:paragraph --><!-- /wp:query-no-results --><!-- wp:query-pagination {"paginationArrow":"arrow"} --><!-- wp:query-pagination-previous /--><!-- wp:query-pagination-numbers /--><!-- wp:query-pagination-next {"label":"Go on"} /--><!-- /wp:query-pagination --></div><!-- /wp:query -->
 <!-- wp:query {"queryId":2,"query":{"perPage":3,"postType":"post","offset":1}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template --></div><!-- /wp:query -->
 <!-- wp:query {"queryId":3,"query":{"perPage":3,"postType":"post","search":"xyzzy"}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template --></div><!-- /wp:query -->
 <!-- wp:social-links {"showLabels":true} --><ul class="wp-block-social-links has-visible-labels"><!-- wp:social-link {"url":"https://example.org","service":"mastodon"} /--><!-- wp:social-link {"service":"bluesky","label":"Later"} /--></ul><!-- /wp:social-links -->
@@ -52,7 +55,7 @@ const measure = () => {
 	const items = [];
 	const add = ( name, node, element ) => {
 		const { left, top, width, height } = node.getBoundingClientRect();
-		const { color, textDecorationLine } =
+		const { color, backgroundColor, fontSize, textDecorationLine } =
 			window.getComputedStyle( element );
 		if ( width && height ) {
 			items.push( {
@@ -61,7 +64,23 @@ const measure = () => {
 				top: top + window.scrollY,
 				width,
 				height,
-				style: `${ color } ${ textDecorationLine }`,
+				// The width of each line of a text. It can end with a space, which can be a box of its own.
+				lines:
+					node === element
+						? []
+						: Object.values(
+								Object.groupBy(
+									node.getClientRects(),
+									( rect ) => Math.round( rect.top )
+								)
+						  ).map( ( line ) =>
+								line.reduce(
+									( sum, rect ) => sum + rect.width,
+									0
+								)
+						  ),
+				space: parseFloat( fontSize ) / 2,
+				style: `${ color } ${ backgroundColor } ${ textDecorationLine }`,
 			} );
 		}
 	};
@@ -194,14 +213,23 @@ test.describe( 'The canvas of the editor from the server', () => {
 							);
 						expect( list( actual ) ).toEqual( list( expected ) );
 
-						const moved = expected.filter( ( item, index ) =>
-							// The width of a text can include a space at the end of a line.
-							[ 'left', 'top', 'height' ].some(
-								( key ) =>
-									Math.abs(
-										item[ key ] - actual[ index ][ key ]
-									) > 1
-							)
+						const moved = expected.filter(
+							( item, index ) =>
+								[ 'left', 'top', 'height' ].some(
+									( key ) =>
+										Math.abs(
+											item[ key ] - actual[ index ][ key ]
+										) > 1
+								) ||
+								item.lines.length !==
+									actual[ index ].lines.length ||
+								item.lines.some(
+									( line, number ) =>
+										Math.abs(
+											line -
+												actual[ index ].lines[ number ]
+										) > item.space
+								)
 						);
 						expect( moved ).toEqual( [] );
 					} ).toPass( { timeout: 15000 } );
