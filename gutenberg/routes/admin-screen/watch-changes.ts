@@ -1,0 +1,191 @@
+import { __ } from '@wordpress/i18n';
+
+type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+
+const CONTROLS =
+	':is(input:not([type="submit"], [type="button"], [type="reset"], [type="image"]), select, textarea)[name]';
+
+/** What a script of WordPress saves right away, without the form. */
+const SAVED_BY_SCRIPTS =
+	'.application-passwords, body.profile-php #color-picker';
+
+/** Editors in a form do not say when their text changes. */
+const EDITORS = 'iframe, .wp-editor-wrap';
+
+const getControls = ( container: HTMLElement ) =>
+	Array.from( container.querySelectorAll< Control >( CONTROLS ) ).filter(
+		( control ) => control.form && ! control.closest( SAVED_BY_SCRIPTS )
+	);
+
+/**
+ * Checks whether a control has the value from the server.
+ *
+ * @param control The control.
+ */
+function isDefault( control: Control ) {
+	if ( control instanceof HTMLSelectElement ) {
+		const options = Array.from( control.options );
+		if ( control.multiple ) {
+			return options.every(
+				( { selected, defaultSelected } ) =>
+					selected === defaultSelected
+			);
+		}
+		const selected = options.filter(
+			( { defaultSelected } ) => defaultSelected
+		);
+		const first =
+			selected.at( -1 ) ?? options.find( ( { disabled } ) => ! disabled );
+		return ! first || first.selected;
+	}
+	if ( [ 'checkbox', 'radio' ].includes( control.type ) ) {
+		return (
+			( control as HTMLInputElement ).checked ===
+			( control as HTMLInputElement ).defaultChecked
+		);
+	}
+	// The browser changes the line breaks in the value.
+	return control.value === control.defaultValue.replace( /\r\n?/g, '\n' );
+}
+
+/**
+ * Watches the forms of a screen, and shows on the button that saves whether there is
+ * something to save.
+ *
+ * Scripts can change a field without an event. So this looks at the values after everything
+ * that the user does, and at the hidden fields and the elements when they change.
+ *
+ * @param container The element with the forms.
+ * @param isSaved   Whether the server has just answered to one of them.
+ * @param onChange  Runs when something is different from what the server has, or no longer is.
+ * @return Stops it.
+ */
+export function watchChanges(
+	container: HTMLElement,
+	isSaved: boolean,
+	onChange: ( isChanged: boolean ) => void
+) {
+	const button = container.querySelector< HTMLInputElement >(
+		'[data-admin-app-save]'
+	);
+	const status = container.querySelector( '.admin-app__form-status' );
+	const canSeeChanges = ! button?.form?.querySelector( EDITORS );
+	/** The controls, and the values of those that do not know what they had. */
+	let controls = new Map< Control, string >();
+	let isChanged = false;
+	/** Such as an editor for code, which writes its text into a field when it is sent. */
+	let isOtherChanged = false;
+	let canSaySaved =
+		isSaved &&
+		! document.querySelector(
+			'#wp-admin-app-notices :is(.notice-error, .error):not(.hide-if-js)'
+		);
+
+	const remember = () => {
+		controls = new Map(
+			getControls( container ).map( ( control ) => [
+				control,
+				control.value,
+			] )
+		);
+	};
+
+	const show = () => {
+		if ( ! button ) {
+			return;
+		}
+		button.value = canSaySaved ? __( 'Saved' ) : __( 'Save' );
+		button.setAttribute(
+			'aria-disabled',
+			String( canSeeChanges && ! isChanged )
+		);
+		if ( status ) {
+			status.textContent = isChanged
+				? __( 'You have unsaved changes.' )
+				: '';
+		}
+	};
+
+	const update = () => {
+		const current = getControls( container );
+		const isDifferent =
+			isOtherChanged ||
+			Array.from( controls.keys() ).some(
+				( control ) => ! control.isConnected
+			) ||
+			current.some(
+				( control ) =>
+					! control.disabled &&
+					( control.type === 'hidden'
+						? control.value !== controls.get( control )
+						: ! controls.has( control ) || ! isDefault( control ) )
+			);
+		if ( isDifferent !== isChanged ) {
+			isChanged = isDifferent;
+			canSaySaved &&= ! isChanged;
+			show();
+			onChange( isChanged );
+		}
+	};
+
+	const onInput = ( { target }: Event ) => {
+		if (
+			target instanceof HTMLElement &&
+			container.contains( target ) &&
+			! target.closest( SAVED_BY_SCRIPTS ) &&
+			target.closest( 'form' ) &&
+			! target.matches( '[name]' )
+		) {
+			isOtherChanged = true;
+		}
+		update();
+	};
+	const onClick = ( event: MouseEvent ) => {
+		if (
+			event.target === button &&
+			button?.getAttribute( 'aria-disabled' ) === 'true'
+		) {
+			event.preventDefault();
+			event.stopImmediatePropagation();
+		}
+	};
+
+	remember();
+	show();
+	update();
+	// What the scripts of the screen did until now is not a change of the user.
+	const events = [ 'pointerdown', 'keydown' ];
+	const onFirstUse = () => {
+		events.forEach( ( name ) =>
+			window.removeEventListener( name, onFirstUse, true )
+		);
+		if ( ! isChanged ) {
+			remember();
+		}
+		observer.observe( container, {
+			attributeFilter: [ 'value' ],
+			childList: true,
+			subtree: true,
+		} );
+	};
+	const observer = new MutationObserver( update );
+	events.forEach( ( name ) =>
+		window.addEventListener( name, onFirstUse, true )
+	);
+	window.addEventListener( 'input', onInput );
+	window.addEventListener( 'change', update );
+	window.addEventListener( 'click', update );
+	window.addEventListener( 'keyup', update );
+	window.addEventListener( 'click', onClick, true );
+	return () => {
+		observer.disconnect();
+		events.forEach( ( name ) =>
+			window.removeEventListener( name, onFirstUse, true )
+		);
+		window.removeEventListener( 'input', onInput );
+		window.removeEventListener( 'change', update );
+		window.removeEventListener( 'click', update );
+		window.removeEventListener( 'keyup', update );
+		window.removeEventListener( 'click', onClick, true );
+	};
+}

@@ -91,10 +91,45 @@ body.js:has(.admin-app) #wpfooter {
 	font-weight: var(--wpds-typography-font-weight-default);
 }
 
-@container admin-app-surface (width < 600px) {
-	.admin-app__count {
+/* The header says it, so the footer of a list is only for its pages. */
+.admin-app__page:has(.admin-app__count) .dataviews-footer:not(:has(.dataviews-pagination)) {
+	display: none;
+}
+
+@container admin-app-surface (width >= 600px) {
+	.admin-app__page:has(.admin-app__count) .dataviews-footer__item-count {
 		display: none;
 	}
+}
+
+/* There is no room for it, but screen readers still say how many items a search finds. */
+@container admin-app-surface (width < 600px) {
+	.admin-app__count {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+}
+
+/*
+ * Links in the fields of a list. An item has several, and none of them is what it is about,
+ * so they have the color of the text around them. The line says that they are links.
+ */
+.admin-app :is(.admin-app__plugin-html, .dataviews-view-grid__fields) a:not(.button) {
+	color: inherit;
+	text-decoration: underline;
+	text-decoration-color: color-mix(in sRGB, currentcolor 60%, transparent);
+	text-decoration-thickness: 1px;
+	text-underline-offset: 3px;
+}
+
+.admin-app :is(.admin-app__plugin-html, .dataviews-view-grid__fields) a:not(.button):is(:hover, :focus-visible) {
+	color: var(--wp-admin-theme-color);
+	text-decoration-color: currentcolor;
 }
 
 /*
@@ -124,7 +159,13 @@ body.js:has(.admin-app) #wpfooter {
 }
 
 .admin-app__panel:is(.is-list, .is-navigation) .admin-app__count {
-	display: none;
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
 
 .admin-app__panel.can-close:not(.is-open) {
@@ -252,6 +293,49 @@ body.js:has(.admin-app) #wpfooter {
 
 .admin-app__notices :is(.notice, .updated, .error) {
 	margin: var(--wpds-dimension-gap-lg) 0 0;
+}
+
+.admin-app :is(.notice, .updated, .error):is(div) {
+	padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-lg);
+	border: 1px solid var(--wpds-color-stroke-surface-info);
+	border-radius: var(--wpds-border-radius-lg);
+	background: var(--wpds-color-background-surface-info-weak);
+	box-shadow: none;
+	color: var(--wpds-color-foreground-content-neutral);
+}
+
+.admin-app :is(.notice-error, .error):is(div) {
+	border-color: var(--wpds-color-stroke-surface-error);
+	background: var(--wpds-color-background-surface-error-weak);
+}
+
+.admin-app .notice-warning:is(div) {
+	border-color: var(--wpds-color-stroke-surface-warning);
+	background: var(--wpds-color-background-surface-warning-weak);
+}
+
+.admin-app :is(.notice-success, .updated):is(div) {
+	border-color: var(--wpds-color-stroke-surface-success);
+	background: var(--wpds-color-background-surface-success-weak);
+}
+
+.admin-app :is(.notice, .updated, .error):is(div) > p {
+	margin: 0;
+	padding: 0;
+	font-size: var(--wpds-typography-font-size-md);
+}
+
+.admin-app :is(.notice, .updated, .error):is(div) > p + p {
+	margin-block-start: var(--wpds-dimension-gap-sm);
+}
+
+.admin-app :is(.notice, .updated, .error).is-dismissible {
+	padding-inline-end: 48px;
+}
+
+.admin-app .notice-dismiss {
+	inset-block-start: 50%;
+	transform: translateY(-50%);
 }
 
 /* The screen from before, over the app, while it goes away. See `motion.ts`. */
