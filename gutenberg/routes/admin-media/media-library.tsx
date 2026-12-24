@@ -39,6 +39,11 @@ const GRID = {
 	layout: { previewSize: 120, density: 'compact' as const },
 };
 
+// Not inside of the fields, or all images are replaced after each change.
+function ImageCell( { item }: { item: Row } ) {
+	return <LibraryThumbnail file={ item.file! } />;
+}
+
 /**
  * Sets the file in the URL, which is the same as in the classic grid.
  *
@@ -130,12 +135,7 @@ export function MediaLibrary( {
 		() =>
 			getFields( list ).map( ( field ): Field< Row > => {
 				if ( field.id === 'image' ) {
-					return {
-						...field,
-						render: ( { item } ) => (
-							<LibraryThumbnail file={ item.file! } />
-						),
-					};
+					return { ...field, render: ImageCell };
 				}
 				if ( field.id === 'post_mime_type' ) {
 					return {

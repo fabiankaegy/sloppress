@@ -2,7 +2,11 @@
 
 import { Button as WCButton } from '@wordpress/components';
 import { DataViews } from '@wordpress/dataviews';
-import type { Action, Field } from '@wordpress/dataviews';
+import type {
+	Action,
+	DataViewRenderFieldProps,
+	Field,
+} from '@wordpress/dataviews';
 import {
 	useCallback,
 	useLayoutEffect,
@@ -58,6 +62,11 @@ const getItemId = ( item: Item ) => String( item.id );
 const getItemLevel = ( item: Item ) => item.level;
 const canEdit = ( item: Item ) => item.actions.includes( 'edit' );
 const getEditUrl = ( item: Item ) => `post.php?post=${ item.id }&action=edit`;
+
+// Not inside of the fields, or all cells are replaced after each answer of the server.
+function Cell( { item, field }: DataViewRenderFieldProps< Item > ) {
+	return <>{ item.cells[ field.id ] }</>;
+}
 
 /**
  * The posts list. The server renders it with the posts and their cells, and this
@@ -214,7 +223,7 @@ export function PostList( {
 						} ),
 						getValue: ( { item } ) =>
 							id === 'title' ? item.title : item.cells[ id ],
-						render: ( { item } ) => <>{ item.cells[ id ] }</>,
+						render: Cell,
 						...plugins.fields.find( ( part ) => part.id === id ),
 						// The tab has one.
 						...( id === 'status' &&

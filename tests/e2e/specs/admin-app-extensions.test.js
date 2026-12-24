@@ -116,11 +116,13 @@ test.describe(
 			await expect( toggle ).toBeEnabled();
 			await expect( toggle ).toBeChecked();
 
-			await toggle.click();
+			await toggle.press( 'Space' );
 			await expect(
 				snackbar( page, 'Plugin deactivated.' )
 			).toBeVisible();
 			await expect( toggle ).not.toBeChecked();
+			// The list has new data now, but the switch is the same.
+			await expect( toggle ).toBeFocused();
 
 			// The views of the list are tabs.
 			await app
