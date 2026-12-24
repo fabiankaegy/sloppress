@@ -10,6 +10,7 @@ export {
 	replaceAddress,
 	useAdminNavigation,
 	type Send,
+	type SendInit,
 } from './navigation';
 export { AdminPanel, type PanelWidth } from './panel';
 export * from './screen';

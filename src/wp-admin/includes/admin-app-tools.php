@@ -75,7 +75,7 @@ function wp_admin_app_read_tool( $file, $body ) {
 		'update-core.php' => wp_admin_app_read_updates_screen( $body ),
 		'plugin-editor.php' => wp_admin_app_read_file_editor( 'plugin', $body ),
 		'theme-editor.php' => wp_admin_app_read_file_editor( 'theme', $body ),
-		default => null,
+		default => wp_admin_app_read_network_tool( $file, $body ),
 	};
 	return $tool ? $tool + array(
 		'description' => null,

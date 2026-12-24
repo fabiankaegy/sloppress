@@ -1,6 +1,6 @@
 import { Modal } from '@wordpress/components';
 import { Text } from '@wordpress/ui';
-import { ActionDialog } from '../admin-screen/action-dialog';
+import { ActionDialog } from './action-dialog';
 
 /**
  * Asks before something that can not be undone.

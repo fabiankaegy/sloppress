@@ -5,9 +5,9 @@ type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 const CONTROLS =
 	':is(input:not([type="submit"], [type="button"], [type="reset"], [type="image"]), select, textarea)[name]';
 
-/** What a script of WordPress saves right away, without the form. */
+/** What a script of WordPress saves right away, without the form, or in its own way. */
 const SAVED_BY_SCRIPTS =
-	'.application-passwords, body.profile-php #color-picker';
+	'.application-passwords, body.profile-php #color-picker, .admin-app__quick-edit';
 
 /** Editors in a form do not say when their text changes. */
 const EDITORS = 'iframe, .wp-editor-wrap';

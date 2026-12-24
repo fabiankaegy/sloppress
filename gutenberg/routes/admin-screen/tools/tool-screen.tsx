@@ -1,5 +1,8 @@
 import { FileEditorScreen } from '../maintenance/file-editor-screen';
 import { UpdatesScreen } from '../maintenance/updates-screen';
+import { SetupScreen } from '../network/setup-screen';
+import { UpgradeScreen } from '../network/upgrade-screen';
+import { UserDeletionScreen } from '../network/user-deletion-screen';
 import type { Screen } from '../types';
 import { ExportScreen } from './export-screen';
 import { HealthScreen } from './health-screen';
@@ -37,5 +40,11 @@ export function ToolScreen( { screen, tool }: { screen: Screen; tool: Tool } ) {
 			return <UpdatesScreen screen={ screen } tool={ tool } />;
 		case 'file-editor':
 			return <FileEditorScreen screen={ screen } tool={ tool } />;
+		case 'network-setup':
+			return <SetupScreen screen={ screen } tool={ tool } />;
+		case 'network-upgrade':
+			return <UpgradeScreen screen={ screen } tool={ tool } />;
+		case 'user-deletion':
+			return <UserDeletionScreen screen={ screen } tool={ tool } />;
 	}
 }

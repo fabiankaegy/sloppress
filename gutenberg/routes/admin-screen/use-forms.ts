@@ -156,6 +156,15 @@ export function useForms(
 			}
 			event.preventDefault();
 			const { url, data, isPost } = request;
+			if (
+				data.has( 'bulk_edit' ) &&
+				isAppUrl( url ) &&
+				canShowAgain()
+			) {
+				// WordPress saves several posts with a form that looks like a search.
+				void submit( ( send ) => send( url.href ) );
+				return;
+			}
 			if ( ! isPost ) {
 				// Such as a search. It opens the page when it is not a screen of the app.
 				changedRef.current = undefined;

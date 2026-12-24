@@ -1,0 +1,175 @@
+/*
+ * The classic table, of which only the form for quick edit shows, in a panel. Its fields are
+ * below each other, with the label above.
+ */
+
+.admin-app__quick-edit :not(:has(.inline-editor), .inline-editor, .inline-editor *) {
+	display: none;
+}
+
+/* The panel scrolls, and its buttons stay at the end. */
+.admin-app__panel-content.has-padding:has(> .admin-app__quick-edit) {
+	padding-block-end: 0;
+}
+
+.admin-app .admin-app__quick-edit :is(.wrap, .wp-list-table-scroll, .wp-list-table, #the-list, .inline-editor, .inline-editor > td) {
+	display: block;
+	width: auto;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	box-shadow: none;
+	overflow: visible;
+}
+
+.admin-app__quick-edit .inline-edit-wrapper {
+	display: flex;
+	flex-direction: column;
+	gap: var(--wpds-dimension-gap-lg);
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	box-shadow: none;
+}
+
+.admin-app .admin-app__quick-edit .inline-editor :is(fieldset[class], .inline-edit-col, .inline-edit-group, [class$="_fields"]) {
+	display: flex;
+	flex-direction: column;
+	float: none;
+	gap: var(--wpds-dimension-gap-lg);
+	/* WordPress has these with an ID. */
+	width: auto !important;
+	min-width: 0;
+	margin: 0 !important;
+	padding: 0 !important;
+	border: 0;
+}
+
+.admin-app__quick-edit :is(br, .inline-edit-date > br, .inline-edit-or) {
+	display: none;
+}
+
+/* The panel has the same title. */
+.admin-app__quick-edit .inline-edit-legend {
+	position: absolute;
+	clip-path: inset(50%);
+	overflow: hidden;
+	width: 1px;
+	height: 1px;
+}
+
+.admin-app .admin-app__quick-edit .inline-editor :is(label, h4, .howto) {
+	float: none;
+	width: auto;
+	max-width: none;
+	margin: 0 !important;
+	padding: 0;
+	line-height: 1.4;
+}
+
+.admin-app__quick-edit label:has(> input[type="checkbox"]:first-child) {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: center;
+}
+
+.admin-app .admin-app__quick-edit .inline-editor label input[type="checkbox"] {
+	flex-shrink: 0;
+	margin: 0;
+}
+
+/* Such as the width and the height of a product. */
+.admin-app__quick-edit .input-text-wrap:has(> input ~ input) {
+	display: flex;
+	gap: var(--wpds-dimension-gap-xs);
+}
+
+.admin-app .admin-app__quick-edit .inline-editor :is(.title, .inline-edit-categories-label) {
+	display: block;
+	float: none;
+	width: auto;
+	margin: 0 0 var(--wpds-dimension-gap-xs);
+	padding: 0;
+	color: var(--wpds-color-foreground-content-neutral);
+	font-style: normal;
+	font-weight: var(--wpds-typography-font-weight-emphasis);
+	line-height: 1.4;
+}
+
+.admin-app .admin-app__quick-edit .inline-editor :is(.input-text-wrap, .timestamp-wrap) {
+	margin: 0;
+}
+
+.admin-app__quick-edit .input-text-wrap {
+	display: block;
+}
+
+.admin-app .admin-app__quick-edit .inline-editor :is(input:is([type="text"], [type="number"], [type="password"]), textarea, select) {
+	width: 100%;
+	max-width: none;
+	margin: 0;
+}
+
+.admin-app .admin-app__quick-edit .timestamp-wrap {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-xs);
+	align-items: center;
+}
+
+.admin-app .admin-app__quick-edit .inline-editor .timestamp-wrap input {
+	padding-inline: var(--wpds-dimension-padding-xs);
+	text-align: center;
+}
+
+.admin-app .admin-app__quick-edit .inline-editor .timestamp-wrap :is(input, select) {
+	width: auto;
+}
+
+.admin-app .admin-app__quick-edit .inline-editor :is(.cat-checklist, #bulk-titles) {
+	width: auto;
+	height: auto;
+	max-height: 180px;
+	margin: 0;
+	padding: var(--wpds-dimension-padding-sm);
+	border-color: var(--wpds-color-stroke-surface-neutral);
+	border-radius: var(--wpds-border-radius-sm);
+	overflow: auto;
+}
+
+.admin-app .admin-app__quick-edit .cat-checklist li {
+	margin: 0;
+	padding: var(--wpds-dimension-padding-xs) 0;
+}
+
+.admin-app__quick-edit .inline-edit-save {
+	position: sticky;
+	inset-block-end: 0;
+	display: flex;
+	flex-flow: row-reverse wrap;
+	gap: var(--wpds-dimension-gap-sm);
+	justify-content: flex-start;
+	margin: 0 calc(-1 * var(--wpds-dimension-padding-2xl));
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
+	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	background: var(--wpds-color-background-surface-neutral-strong);
+}
+
+.admin-app .admin-app__quick-edit .inline-edit-save .button {
+	float: none;
+	margin: 0;
+}
+
+.admin-app__quick-edit .inline-edit-save .notice {
+	flex-basis: 100%;
+	margin: 0;
+}
+
+/* Images and marks of plugins are for the narrow cells of the classic table. */
+.admin-app__cell mark {
+	color: inherit;
+	background: none;
+}
