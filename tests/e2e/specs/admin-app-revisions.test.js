@@ -9,6 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
 import { signIn } from '../fixtures/user';
+import { waitForReact } from '../utils/admin-app';
 
 const getApp = ( page ) => page.locator( '#wp-admin-app' );
 
@@ -27,11 +28,7 @@ const compare = ( page ) =>
 
 const open = async ( page, id ) => {
 	await page.goto( `/wp-admin/revision.php?revision=${ id }` );
-	await page.waitForFunction( () =>
-		Object.keys( document.querySelector( '#wp-admin-app h1' ) ).some(
-			( key ) => key.startsWith( '__reactFiber' )
-		)
-	);
+	await waitForReact( page );
 };
 
 test.use( { extraHTTPHeaders: {} } );
