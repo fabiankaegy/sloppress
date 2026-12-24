@@ -1,6 +1,5 @@
 import { getSlots, placeWidgets } from './board-element';
 import {
-	CONTEXTS,
 	getPlace,
 	getVisibleWidgets,
 	moveWidget,
@@ -57,7 +56,9 @@ export function startDrag(
 		( { dataset } ) => dataset.widget === id
 	)!;
 	const card = slot.firstElementChild as HTMLElement;
-	const scroller = board.closest( '.admin-app__page' );
+	// A panel next to the screen has another one.
+	const getScroller = () =>
+		slot.closest( '.admin-app__panel-content, .admin-app__page' );
 	const { pointerId } = event;
 	const start = { x: event.clientX, y: event.clientY };
 	const cardRect = card.getBoundingClientRect();
@@ -84,11 +85,13 @@ export function startDrag(
 		);
 		const visible = getVisibleWidgets( { ...state, columns }, id );
 		// The first contexts are the ones at the top of each column.
-		const tops = CONTEXTS.slice( 0, state.count ).map( ( name ) =>
-			board
-				.querySelector( `[data-context="${ name }"]` )!
-				.getBoundingClientRect()
-		);
+		const tops = state.names
+			.slice( 0, state.count )
+			.map( ( name ) =>
+				board
+					.querySelector( `[data-context="${ name }"]` )!
+					.getBoundingClientRect()
+			);
 		const getDistance = ( { left, right }: DOMRect ) =>
 			Math.max( left - pointer.x, pointer.x - right, 0 );
 		const column = tops.reduce(
@@ -106,12 +109,13 @@ export function startDrag(
 		);
 		const place = getPlace( { ...state, columns }, id, column, index );
 		columns = moveWidget( columns, id, place );
-		placeWidgets( board, columns, id );
+		placeWidgets( board, state.names, columns, id );
 		showCard();
 	};
 
 	const scrollAtEdge = () => {
 		frame = window.requestAnimationFrame( scrollAtEdge );
+		const scroller = getScroller();
 		if ( ! scroller ) {
 			return;
 		}
@@ -145,7 +149,7 @@ export function startDrag(
 		}
 		window.cancelAnimationFrame( frame );
 		if ( ! isDropped ) {
-			placeWidgets( board, state.columns, id );
+			placeWidgets( board, state.names, state.columns, id );
 			showCard();
 		}
 		const { transform } = card.style;

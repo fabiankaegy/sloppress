@@ -19,53 +19,79 @@
  * @return array[] {
  *     The screens, keyed by the name of their file.
  *
- *     @type string[] $actions Optional. The values of the `action` query argument that only show
- *                             something. The app never opens a link with any other action itself.
+ *     @type string[] $actions   Optional. The values of the `action` query argument that only show
+ *                               something. The app never opens a link with any other action itself.
+ *     @type string   $post_type Optional. The post type that the screen is for.
  * }
  */
 function wp_get_admin_app_screens() {
 	$screens = array(
-		'comment.php'               => array( 'actions' => array( 'editcomment' ) ),
-		'edit-comments.php'         => array(),
-		'edit-tags.php'             => array(),
-		'index.php'                 => array(),
-		'options.php'               => array(),
-		'options-discussion.php'    => array(),
-		'options-general.php'       => array(),
-		'options-media.php'         => array(),
-		'options-permalink.php'     => array(),
-		'options-privacy.php'       => array(),
-		'options-reading.php'       => array(),
-		'options-writing.php'       => array(),
-		'plugin-editor.php'         => array(),
-		'plugin-install.php'        => array(),
-		'plugins.php'               => array(),
-		'profile.php'               => array(),
-		'term.php'                  => array( 'actions' => array( 'edit' ) ),
-		'theme-editor.php'          => array(),
-		'theme-install.php'         => array(),
-		'themes.php'                => array(),
+		'about.php'                => array(),
+		'comment.php'              => array( 'actions' => array( 'editcomment' ) ),
+		'contribute.php'           => array(),
+		'credits.php'              => array(),
+		'edit-comments.php'        => array(),
+		'edit-tags.php'            => array(),
+		'erase-personal-data.php'  => array(),
+		'export-personal-data.php' => array(),
+		'export.php'               => array(),
+		'freedoms.php'             => array(),
+		'import.php'               => array(),
+		'index.php'                => array(),
+		'link.php'                 => array( 'actions' => array( 'edit' ) ),
+		'link-add.php'             => array(),
+		'link-manager.php'         => array(),
+		'media-new.php'            => array(),
+		'ms-delete-site.php'       => array(),
+		'my-sites.php'             => array(),
+		'network.php'              => array(),
+		'options-discussion.php'   => array(),
+		'options-general.php'      => array(),
+		'options-media.php'        => array(),
+		'options-permalink.php'    => array(),
+		'options-privacy.php'      => array(),
+		'options-reading.php'      => array(),
+		'options-writing.php'      => array(),
+		'options.php'              => array(),
+		'plugin-editor.php'        => array(),
+		'plugin-install.php'       => array(),
+		'plugins.php'              => array(),
+		'post.php'                 => array(
+			'actions'   => array( 'edit' ),
+			'post_type' => 'attachment',
+		),
+		'privacy-policy-guide.php' => array(),
+		'privacy.php'              => array(),
+		'profile.php'              => array(),
+		// The link that restores one only works once.
+		'revision.php'             => array( 'actions' => array( 'view', 'edit' ) ),
+		'site-health.php'          => array(),
+		'term.php'                 => array( 'actions' => array( 'edit' ) ),
+		'theme-editor.php'         => array(),
+		'theme-install.php'        => array(),
+		'themes.php'               => array(),
+		'tools.php'                => array(),
+		'update-core.php'          => array(),
 		// Its links install something, so the app only sends them.
-		'update.php'                => array( 'actions' => array() ),
-		'update-core.php'           => array(),
-		'user-edit.php'             => array(),
-		'user-new.php'              => array(),
-		'users.php'                 => array(),
+		'update.php'               => array( 'actions' => array() ),
+		'upload.php'               => array(),
+		'user-edit.php'            => array(),
+		'user-new.php'             => array(),
+		'users.php'                => array(),
 	);
+	// An application opens it, and its request only counts once.
+	$screens['authorize-application.php'] = array( 'actions' => array() );
+	$screens                              = wp_admin_app_get_current_admin_screens( $screens );
 
 	/**
-	 * Filters the screens that the app shows from what their files print.
+	 * Filters the screens that the app shows from what their files print, for the admin of a site,
+	 * of the network or of a user.
 	 *
 	 * Remove a screen to always open the classic one.
 	 *
 	 * @param array[] $screens The screens, keyed by the name of their file. See wp_get_admin_app_screens().
 	 */
 	$screens = apply_filters( 'admin_app_screens', $screens );
-
-	if ( is_network_admin() || is_user_admin() ) {
-		// They have files with the same names.
-		$screens = array_intersect_key( $screens, array( 'index.php' => true ) );
-	}
 	return wp_supports_react_server() ? $screens : array();
 }
 
@@ -77,7 +103,7 @@ function wp_get_admin_app_screens() {
  * @return string The name of the setting.
  */
 function wp_get_admin_app_screen_setting( $file ) {
-	return 'screen_' . str_replace( '-', '_', basename( $file, '.php' ) );
+	return 'screen_' . str_replace( array( '-', '/' ), '_', substr( wp_admin_app_get_file_path( $file ), 0, -strlen( '.php' ) ) );
 }
 
 /**
@@ -87,7 +113,7 @@ function wp_get_admin_app_screen_setting( $file ) {
  * @return bool Whether the app shows the screen.
  */
 function wp_is_admin_app_screen( $file ) {
-	return isset( wp_get_admin_app_screens()[ $file ] ) && 'classic' !== get_user_setting( wp_get_admin_app_screen_setting( $file ) );
+	return isset( wp_get_admin_app_screens()[ $file ] ) && ! wp_is_admin_app_off() && 'classic' !== get_user_setting( wp_get_admin_app_screen_setting( $file ) );
 }
 
 /**
@@ -128,9 +154,18 @@ function wp_admin_app_show_screen() {
 		return;
 	}
 
+	$post_type = wp_get_admin_app_screens()[ $pagenow ]['post_type'] ?? null;
+	if ( $post_type && get_current_screen()->post_type !== $post_type ) {
+		return;
+	}
+
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Picks what to show, like the `mode` argument of the classic lists.
 	if ( 'update-core.php' === $pagenow && in_array( $_GET['action'] ?? '', array( 'do-core-upgrade', 'do-core-reinstall' ), true ) ) {
 		// It replaces the files of the app.
+		return;
+	}
+	if ( 'authorize-application.php' === $pagenow && isset( $_POST['action'] ) ) {
+		// The answer to the classic form, which only browsers without JavaScript send.
 		return;
 	}
 	if ( isset( $_GET['admin_screen'] ) && in_array( $_GET['admin_screen'], array( 'app', 'classic' ), true ) ) {
@@ -139,10 +174,15 @@ function wp_admin_app_show_screen() {
 	// phpcs:enable
 
 	if ( ! wp_is_admin_app_screen( $pagenow ) ) {
-		add_action( 'all_admin_notices', 'wp_admin_app_print_screen_link', PHP_INT_MAX );
+		if ( ! wp_is_admin_app_off() ) {
+			add_action( 'all_admin_notices', 'wp_admin_app_print_screen_link', PHP_INT_MAX );
+		}
 		return;
 	}
 
+	if ( 'upload.php' === $pagenow ) {
+		wp_admin_app_prepare_media_library();
+	}
 	require_once ABSPATH . 'wp-admin/includes/class-wp-admin-app-screen.php';
 	$wp_admin_app_screen = new WP_Admin_App_Screen( $pagenow );
 }
