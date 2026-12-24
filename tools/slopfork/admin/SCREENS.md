@@ -71,7 +71,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `ms-upgrade-network.php` | no screen | Only redirects |
 | `ms-users.php` | no screen | Only redirects |
 | `my-sites.php` | open |  |
-| `nav-menus.php` | open |  |
+| `nav-menus.php` | open | `themes.php?page=navigation` replaces it in the menu. It stays for boxes of plugins that only work there |
 | `network.php` | open |  |
 | `options-connectors.php` | own app |  |
 | `options-discussion.php` | done |  |
