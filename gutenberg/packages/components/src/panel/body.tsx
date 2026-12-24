@@ -147,7 +147,7 @@ export const PanelBody = forwardRef(
 		const panel = <PlainPanelBody { ...props } ref={ ref } />;
 
 		// The function decides what a closed panel shows, so nothing is added.
-		return name && typeof props.children !== 'function'
+		return typeof props.children !== 'function'
 			? extendPanel( panel, name )
 			: panel;
 	}

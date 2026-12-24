@@ -108,6 +108,8 @@ export interface BlockEditFeature extends BlockSupportFeatureBase {
 	edit: ComponentType< BlockSupportEditProps >;
 	shareWithChildBlocks?: boolean;
 	supportsPatternEditing?: boolean;
+	/** Whether it shows for a selection of blocks of different types. */
+	hasSharedStyles?: boolean;
 }
 
 /**

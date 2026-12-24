@@ -10,6 +10,7 @@ import {
 	isTemplatePart,
 } from '@wordpress/blocks';
 import { ToolbarGroup } from '@wordpress/components';
+import { store as preferencesStore } from '@wordpress/preferences';
 import { Stack } from '@wordpress/ui';
 import BlockMover from '../block-mover';
 import BlockParentSelector from '../block-parent-selector';
@@ -29,6 +30,7 @@ import SwitchSectionStyle from './switch-section-style';
 import EditSectionButton from './edit-section-button';
 import { unlock } from '../../lock-unlock';
 import BlockToolbarIcon from './block-toolbar-icon';
+import SimpleBlockToolbar, { ParentsMenu } from '../simple-block-toolbar';
 import { hasViewportBlockStyleState } from '../../hooks/block-style-state';
 import type { BlockToolbarProps, PrivateBlockToolbarProps } from './types';
 
@@ -76,6 +78,8 @@ export function PrivateBlockToolbar( {
 		showSwitchSectionStyleButton,
 		showStyleStateSlot,
 		canEdit,
+		isSimple,
+		hasParentsMenu,
 	} = useSelect( ( select ) => {
 		const { canEditBlock } = select( blockEditorStore );
 		const {
@@ -139,6 +143,11 @@ export function PrivateBlockToolbar( {
 				getSelectedBlockStyleState( selectedBlockClientId )
 			);
 
+		const _isSimple = !! select( preferencesStore ).get(
+			'core',
+			'simpleBlockToolbar'
+		);
+
 		return {
 			blockClientId: selectedBlockClientId,
 			blockClientIds: selectedBlockClientIds,
@@ -174,6 +183,11 @@ export function PrivateBlockToolbar( {
 			showBlockVisibilityButton: ! _isZoomOut,
 			showSwitchSectionStyleButton: _showSwitchSectionStyleButton,
 			canEdit: _canEditBlock,
+			isSimple: _isSimple,
+			hasParentsMenu:
+				_isSimple &&
+				getEnabledBlockParents( selectedBlockClientId, true ).length >
+					1,
 		};
 	}, [] );
 
@@ -208,7 +222,11 @@ export function PrivateBlockToolbar( {
 
 	const parentSelector = showParentSelector &&
 		! isMultiToolbar &&
-		isLargeViewport && <BlockParentSelector />;
+		isLargeViewport && (
+			<BlockParentSelector>
+				{ hasParentsMenu && <ParentsMenu clientId={ blockClientId } /> }
+			</BlockParentSelector>
+		);
 
 	const toolbar = (
 		<div ref={ toolbarRef } className={ innerClasses }>
@@ -300,6 +318,37 @@ export function PrivateBlockToolbar( {
 		</div>
 	);
 
+	const simpleToolbar = isSimple && ! isPlaceholder && (
+		<SimpleBlockToolbar
+			clientIds={ blockClientIds }
+			className={ innerClasses }
+			toolbarRef={ toolbarRef }
+			parentSelector={ ! isFloating && parentSelector }
+			hideDragHandle={ hideDragHandle }
+			isFloating={ isFloating }
+			isVisual={ !! shouldShowVisualToolbar }
+			controlGroups={ [
+				...( showSlots && ! isSectionContainer
+					? [ 'parent', 'block', 'default', 'inline' ]
+					: [] ),
+				...( showStyleStateSlot && ! isSectionContainer
+					? [ 'style-state' ]
+					: [] ),
+				...( showSlots ? [ 'other' ] : [] ),
+			] }
+			showChangeDesign={ showChangeDesignButton }
+			showSectionStyle={ showSwitchSectionStyleButton }
+			showGroupButtons={
+				! hasContentOnlyLocking &&
+				!! shouldShowVisualToolbar &&
+				isMultiToolbar &&
+				showGroupButtons
+			}
+			showVisibility={ isDefaultEditingMode && showBlockVisibilityButton }
+			canEdit={ canEdit }
+		/>
+	);
+
 	return (
 		<NavigableToolbar
 			focusEditorOnEscape
@@ -327,10 +376,10 @@ export function PrivateBlockToolbar( {
 					className="block-editor-block-contextual-toolbar__stack"
 				>
 					{ parentSelector }
-					{ toolbar }
+					{ simpleToolbar || toolbar }
 				</Stack>
 			) : (
-				toolbar
+				simpleToolbar || toolbar
 			) }
 		</NavigableToolbar>
 	);

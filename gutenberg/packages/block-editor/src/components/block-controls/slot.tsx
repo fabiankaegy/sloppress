@@ -10,7 +10,13 @@ import groups from './groups';
 import { unlock } from '../../lock-unlock';
 import type { BlockControlsSlotProps } from './types';
 
-const { ComponentsContext } = unlock( privateApis );
+const {
+	ComponentsContext,
+	MenuEntriesProvider,
+	MenuEntry,
+	useMenuEntries,
+	useMenuEntryInfo,
+} = unlock( privateApis );
 
 export default function BlockControlsSlot( {
 	group = 'default',
@@ -18,14 +24,18 @@ export default function BlockControlsSlot( {
 }: BlockControlsSlotProps ) {
 	const toolbarState = useContext( ToolbarContext );
 	const contextState = useContext( ComponentsContext );
+	const menuEntries = useMenuEntries();
+	const { isCollapsed } = useMenuEntryInfo();
 	const fillProps = useMemo(
 		() => ( {
 			forwardedContext: [
 				[ ToolbarContext.Provider, { value: toolbarState } ],
 				[ ComponentsContext.Provider, { value: contextState } ],
+				[ MenuEntriesProvider, { store: menuEntries } ],
+				[ MenuEntry, { isCollapsed } ],
 			],
 		} ),
-		[ toolbarState, contextState ]
+		[ toolbarState, contextState, menuEntries, isCollapsed ]
 	);
 
 	const slotFill = groups[ group ];

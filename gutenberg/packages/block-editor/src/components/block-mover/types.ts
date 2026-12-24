@@ -15,6 +15,8 @@ export interface BlockMoverProps {
 	clientIds: string[];
 	/** If this property is true, the drag handle is hidden. */
 	hideDragHandle?: boolean;
+	/** Shows arrows instead of the small chevrons. */
+	hasArrows?: boolean;
 }
 
 export interface BlockMoverButtonProps extends Omit<
@@ -25,6 +27,8 @@ export interface BlockMoverButtonProps extends Omit<
 	clientIds: string[];
 	/** Orientation of the mover, defaulting to the block list one. */
 	orientation?: BlockMoverOrientation;
+	/** Shows an arrow instead of the small chevron. */
+	hasArrow?: boolean;
 	/** Called after the blocks move. */
 	onClick?: ( event: MouseEvent< HTMLButtonElement > ) => void;
 }

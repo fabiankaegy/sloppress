@@ -80,7 +80,8 @@ function useIsAccessibleToolbar(
 			.find( toolbarRef.current! )
 			.filter(
 				( element ) =>
-					! element.hasAttribute( 'data-base-ui-focus-guard' )
+					! element.hasAttribute( 'data-base-ui-focus-guard' ) &&
+					! element.hasAttribute( 'data-focus-trap' )
 			);
 		// A hidden toolbar has no tabbables, so keep its current classification.
 		if ( tabbables.length === 0 ) {

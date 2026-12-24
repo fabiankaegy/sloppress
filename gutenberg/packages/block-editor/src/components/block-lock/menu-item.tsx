@@ -29,6 +29,7 @@ export default function BlockLockMenuItem( {
 				onClick={ toggleModal }
 				aria-expanded={ isModalOpen }
 				aria-haspopup="dialog"
+				data-menu-section="more"
 			>
 				{ label }
 			</MenuItem>

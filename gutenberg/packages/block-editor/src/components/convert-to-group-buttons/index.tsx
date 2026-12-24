@@ -50,6 +50,7 @@ function ConvertToGroupButton( {
 		<>
 			{ isGroupable && (
 				<MenuItem
+					data-menu-section="group"
 					shortcut={
 						selectedBlockClientIds.length > 1
 							? displayShortcut.primary( 'g' )

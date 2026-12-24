@@ -35,6 +35,7 @@ function CopyMenuItem( {
 	shortcut,
 	eventType = 'copy',
 	__experimentalUpdateSelection: updateSelection = false,
+	...props
 }: CopyMenuItemProps ) {
 	const { getBlocksByClientId } = useSelect( blockEditorStore );
 	const { removeBlocks } = useDispatch( blockEditorStore );
@@ -61,7 +62,7 @@ function CopyMenuItem( {
 	);
 	const copyMenuItemLabel = label ? label : __( 'Copy' );
 	return (
-		<MenuItem ref={ ref } shortcut={ shortcut }>
+		<MenuItem ref={ ref } shortcut={ shortcut } { ...props }>
 			{ copyMenuItemLabel }
 		</MenuItem>
 	);
@@ -73,6 +74,7 @@ export function BlockSettingsDropdown( {
 	children,
 	__experimentalSelectBlock,
 	isContentOnlyListView,
+	as: Menu = DropdownMenu,
 	...props
 }: BlockSettingsDropdownProps ) {
 	// Get the client id of the current block for this menu, if one is set.
@@ -251,7 +253,7 @@ export function BlockSettingsDropdown( {
 				}
 
 				return (
-					<DropdownMenu
+					<Menu
 						icon={ moreVertical }
 						label={ __( 'Options' ) }
 						className="block-editor-block-settings-menu"
@@ -350,6 +352,7 @@ export function BlockSettingsDropdown( {
 												shortcut={
 													shortcuts.insertBefore
 												}
+												data-menu-section="insert"
 											>
 												{ __( 'Add before' ) }
 											</MenuItem>
@@ -361,6 +364,7 @@ export function BlockSettingsDropdown( {
 												shortcut={
 													shortcuts.insertAfter
 												}
+												data-menu-section="insert"
 											>
 												{ __( 'Add after' ) }
 											</MenuItem>
@@ -382,9 +386,13 @@ export function BlockSettingsDropdown( {
 											onCopy={ onCopy }
 											label={ __( 'Copy styles' ) }
 											eventType="copyStyles"
+											data-menu-section="styles"
 										/>
 										{ canEdit && (
-											<MenuItem onClick={ onPasteStyles }>
+											<MenuItem
+												onClick={ onPasteStyles }
+												data-menu-section="styles"
+											>
 												{ __( 'Paste styles' ) }
 											</MenuItem>
 										) }
@@ -417,6 +425,7 @@ export function BlockSettingsDropdown( {
 												updateSelectionAfterRemove
 											) }
 											shortcut={ shortcuts.remove }
+											data-menu-section="delete"
 										>
 											{ __( 'Delete' ) }
 										</MenuItem>
@@ -424,7 +433,7 @@ export function BlockSettingsDropdown( {
 								) }
 							</>
 						) }
-					</DropdownMenu>
+					</Menu>
 				);
 			} }
 		</BlockActions>

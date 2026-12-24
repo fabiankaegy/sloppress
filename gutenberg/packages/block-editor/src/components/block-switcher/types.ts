@@ -122,6 +122,11 @@ export interface BlockSwitcherDropdownMenuContentsProps {
 	onClose: () => void;
 	/** Client IDs of the selected blocks. */
 	clientIds: string[];
+	/**
+	 * Whether the menu starts with all variations of the block, with a check at
+	 * the current one, and ends with the patterns.
+	 */
+	startsWithVariations?: boolean;
 }
 
 export interface BlockSwitcherProps {
@@ -133,4 +138,9 @@ export interface BlockSwitcherProps {
 	label: string;
 	/** Text of the toggle. */
 	text?: string;
+	/**
+	 * Whether the menu starts with all variations of the block, with a check at
+	 * the current one, and ends with the patterns.
+	 */
+	startsWithVariations?: boolean;
 }

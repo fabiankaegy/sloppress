@@ -12,10 +12,15 @@ import type { ReactNode } from 'react';
 import {
 	// eslint-disable-next-line @wordpress/use-recommended-components -- Intentional early adoption of Menu, pending WordPress/gutenberg#76135.
 	Menu,
+	Stack,
 	Text,
 } from '@wordpress/ui';
 import EditContents from './edit-contents';
 import { PrivateBlockInspectorEditOriginal } from './edit-original-slot-fill';
+import OneColumnInspector, {
+	SettingsSearchSlot,
+	useIsOneColumnInspector,
+} from '../one-column-inspector';
 import SkipToSelectedBlock from '../skip-to-selected-block';
 import BlockCard from '../block-card';
 import MultiSelectionInspector from '../multi-selection-inspector';
@@ -188,6 +193,8 @@ function StyleStateInspectorSlots( {
 
 function BlockInspector() {
 	const {
+		selectedBlockClientIds,
+		firstBlockName,
 		selectedBlockCount,
 		renderedBlockName,
 		renderedBlockClientId,
@@ -230,8 +237,8 @@ function BlockInspector() {
 			_renderedBlockClientId && getBlockName( _renderedBlockClientId );
 		const _blockType =
 			_renderedBlockName && getBlockType( _renderedBlockName );
-		const selectedBlockClientIds = getSelectedBlockClientIds();
-		const _isSectionBlockInSelection = selectedBlockClientIds.some(
+		const _selectedBlockClientIds = getSelectedBlockClientIds();
+		const _isSectionBlockInSelection = _selectedBlockClientIds.some(
 			( id: string ) => _isSectionBlock( id )
 		);
 		const blockStyles =
@@ -244,6 +251,8 @@ function BlockInspector() {
 				getBlockEditingMode( _renderedBlockClientId ) === 'default' );
 
 		return {
+			selectedBlockClientIds: _selectedBlockClientIds,
+			firstBlockName: getBlockName( _selectedBlockClientIds[ 0 ] ) ?? '',
 			selectedBlockCount: getSelectedBlockCount(),
 			renderedBlockClientId: _renderedBlockClientId,
 			renderedBlockName: _renderedBlockName,
@@ -334,14 +343,24 @@ function BlockInspector() {
 		useBlockInspectorAnimationSettings( blockType );
 
 	const hasSelectedBlocks = selectedBlockCount > 1;
+	const isOneColumn = useIsOneColumnInspector();
 
 	if ( hasSelectedBlocks && ! isSectionBlockInSelection ) {
 		return (
 			<div className="block-editor-block-inspector">
 				<MultiSelectionInspector />
-				{ hasMultipleTabs ? (
+				{ isOneColumn && (
+					<OneColumnInspector
+						key={ selectedBlockClientIds.join() }
+						clientId={ selectedBlockClientIds[ 0 ] }
+						blockName={ firstBlockName }
+						clientIds={ selectedBlockClientIds }
+					/>
+				) }
+				{ ! isOneColumn && hasMultipleTabs && (
 					<InspectorControlsTabs tabs={ availableTabs } />
-				) : (
+				) }
+				{ ! isOneColumn && ! hasMultipleTabs && (
 					<StyleInspectorSlots
 						showAdvancedControls={ false }
 						showPositionControls={ false }
@@ -404,6 +423,7 @@ function BlockInspector() {
 				selectedBlockStyleState={ selectedBlockStyleState }
 				showStateOnCanvas={ showStateOnCanvas }
 				isResponsiveEditing={ isResponsiveEditing }
+				isOneColumn={ isOneColumn }
 				blockStatesEditingEnabled={ blockStatesEditingEnabled }
 			/>
 		</BlockInspectorSingleBlockWrapper>
@@ -464,6 +484,7 @@ const BlockInspectorSingleBlock = ( {
 	selectedBlockStyleState,
 	showStateOnCanvas,
 	isResponsiveEditing,
+	isOneColumn,
 	blockStatesEditingEnabled = true,
 }: BlockInspectorSingleBlockProps ) => {
 	const listViewRef = useRef< HTMLDivElement >( null );
@@ -514,7 +535,9 @@ const BlockInspectorSingleBlock = ( {
 			<BlockCard
 				{ ...blockInformation }
 				description={
-					showStateBadges ? undefined : blockInformation.description
+					showStateBadges || isOneColumn
+						? undefined
+						: blockInformation.description
 				}
 				allowParentNavigation
 				// `BlockCard` passes the class name to `clsx`.
@@ -523,35 +546,38 @@ const BlockInspectorSingleBlock = ( {
 				isChild={ hasParentChildBlockCards as boolean }
 				clientId={ renderedBlockClientId }
 				controls={
-					blockEditingMode === 'default' &&
-					blockStatesEditingEnabled && (
-						<BlockStatesControl
-							name={ blockName }
-							value={ selectedBlockStyleState }
-							onChange={ onBlockStyleStateChange }
-						>
-							<Menu.Group>
-								<Menu.CheckboxItem
-									checked={ showStateOnCanvas }
-									closeOnClick={ false }
-									// Previewing is only meaningful while a
-									// non-default pseudo state is selected.
-									disabled={
-										! hasPseudoBlockStyleState(
-											selectedBlockStyleState
-										)
-									}
-									onCheckedChange={
-										onShowStateOnCanvasChange
-									}
+					<Stack direction="row" align="center" gap="xs">
+						<SettingsSearchSlot />
+						{ blockEditingMode === 'default' &&
+							blockStatesEditingEnabled && (
+								<BlockStatesControl
+									name={ blockName }
+									value={ selectedBlockStyleState }
+									onChange={ onBlockStyleStateChange }
 								>
-									<Menu.ItemLabel>
-										{ __( 'Preview on canvas' ) }
-									</Menu.ItemLabel>
-								</Menu.CheckboxItem>
-							</Menu.Group>
-						</BlockStatesControl>
-					)
+									<Menu.Group>
+										<Menu.CheckboxItem
+											checked={ showStateOnCanvas }
+											closeOnClick={ false }
+											// Previewing is only meaningful while a
+											// non-default pseudo state is selected.
+											disabled={
+												! hasPseudoBlockStyleState(
+													selectedBlockStyleState
+												)
+											}
+											onCheckedChange={
+												onShowStateOnCanvasChange
+											}
+										>
+											<Menu.ItemLabel>
+												{ __( 'Preview on canvas' ) }
+											</Menu.ItemLabel>
+										</Menu.CheckboxItem>
+									</Menu.Group>
+								</BlockStatesControl>
+							) }
+					</Stack>
 				}
 			/>
 			{ showStateBadges && (
@@ -577,12 +603,27 @@ const BlockInspectorSingleBlock = ( {
 			<PrivateBlockInspectorEditOriginal.Slot
 				fillProps={ { clientId: renderedBlockClientId } }
 			/>
-			{ ! isEditingStyleState && (
+			{ /* One column leaves out what the toolbar has. */ }
+			{ ! isEditingStyleState && ! isOneColumn && (
 				<BlockVariationTransforms
 					blockClientId={ renderedBlockClientId }
 				/>
 			) }
-			{ isEditingStyleState && (
+			{ isEditingStyleState && isOneColumn && (
+				<OneColumnInspector
+					clientId={ renderedBlockClientId }
+					blockName={ blockName }
+				>
+					<StyleStateInspectorSlots
+						blockName={ blockName }
+						clientId={ renderedBlockClientId }
+						contentClientIds={ contentClientIds }
+						isSectionBlock={ isSectionBlock }
+						selectedBlockStyleState={ selectedBlockStyleState }
+					/>
+				</OneColumnInspector>
+			) }
+			{ isEditingStyleState && ! isOneColumn && (
 				<StyleStateInspectorSlots
 					blockName={ blockName }
 					clientId={ renderedBlockClientId }
@@ -591,7 +632,16 @@ const BlockInspectorSingleBlock = ( {
 					selectedBlockStyleState={ selectedBlockStyleState }
 				/>
 			) }
-			{ ! isEditingStyleState && hasMultipleTabs && (
+			{ ! isEditingStyleState && isOneColumn && (
+				<OneColumnInspector
+					clientId={ renderedBlockClientId }
+					blockName={ blockName }
+					contentClientIds={ contentClientIds }
+					hasBlockStyles={ hasBlockStyles }
+					isSectionBlock={ isSectionBlock }
+				/>
+			) }
+			{ ! isEditingStyleState && ! isOneColumn && hasMultipleTabs && (
 				<>
 					<InspectorControlsTabs
 						hasBlockStyles={ hasBlockStyles }
@@ -603,7 +653,7 @@ const BlockInspectorSingleBlock = ( {
 					/>
 				</>
 			) }
-			{ ! isEditingStyleState && ! hasMultipleTabs && (
+			{ ! isEditingStyleState && ! isOneColumn && ! hasMultipleTabs && (
 				<>
 					{ hasBlockStyles && (
 						<BlockStyles clientId={ renderedBlockClientId } />
