@@ -1,11 +1,7 @@
-import {
-	Button as WCButton,
-	Dropdown,
-	MenuGroup,
-	MenuItem as WCMenuItem,
-} from '@wordpress/components';
-import { __ } from '@wordpress/i18n';
-import { check, chevronDown } from '@wordpress/icons';
+import { MenuGroup, MenuItem as WCMenuItem } from '@wordpress/components';
+import { __, sprintf } from '@wordpress/i18n';
+import { check } from '@wordpress/icons';
+import { TitleMenu } from '../title-menu';
 import type { MenuChoice } from './types';
 
 /**
@@ -33,58 +29,47 @@ export function MenuSwitcher( {
 			menus.filter( ( menu ) => menu.isClassic === isClassic )
 	);
 	return (
-		<Dropdown
-			popoverProps={ { placement: 'bottom-start' } }
-			renderToggle={ ( { isOpen, onToggle } ) => (
-				<WCButton
-					__next40pxDefaultSize
-					className="admin-app__menu-switcher"
-					icon={ chevronDown }
-					iconPosition="right"
-					aria-expanded={ isOpen }
-					aria-haspopup="menu"
-					onClick={ onToggle }
-				>
-					<span>{ name }</span>
-				</WCButton>
+		<TitleMenu
+			title={ name }
+			label={ sprintf(
+				/* translators: %s: Name of a menu. */
+				__( 'Menu: %s' ),
+				name
 			) }
-			renderContent={ ( { onClose } ) => (
-				<div role="menu" aria-label={ __( 'Menus' ) }>
-					{ groups.map(
-						( group, index ) =>
-							group.length > 0 && (
-								<MenuGroup
-									key={ index }
-									label={
-										index && group[ 0 ].isClassic
-											? __( 'Classic menus' )
-											: undefined
-									}
-								>
-									{ group.map( ( menu ) => (
-										<WCMenuItem
-											key={ menu.key }
-											role="menuitem"
-											href={ menu.url }
-											icon={
-												menu.key === current
-													? check
-													: undefined
-											}
-											aria-current={
-												menu.key === current ||
-												undefined
-											}
-											onClick={ onClose }
-										>
-											{ menu.name }
-										</WCMenuItem>
-									) ) }
-								</MenuGroup>
-							)
-					) }
-				</div>
-			) }
-		/>
+		>
+			{ ( onClose ) =>
+				groups.map(
+					( group, index ) =>
+						group.length > 0 && (
+							<MenuGroup
+								key={ index }
+								label={
+									index && group[ 0 ].isClassic
+										? __( 'Classic menus' )
+										: undefined
+								}
+							>
+								{ group.map( ( menu ) => (
+									<WCMenuItem
+										key={ menu.key }
+										href={ menu.url }
+										icon={
+											menu.key === current
+												? check
+												: undefined
+										}
+										aria-current={
+											menu.key === current || undefined
+										}
+										onClick={ onClose }
+									>
+										{ menu.name }
+									</WCMenuItem>
+								) ) }
+							</MenuGroup>
+						)
+				)
+			}
+		</TitleMenu>
 	);
 }

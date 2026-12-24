@@ -688,11 +688,8 @@
 	outline-color: var(--wpds-color-stroke-interactive-brand);
 	background: var(--wpds-color-background-surface-neutral-strong);
 	transform: scale(tan(atan2(100cqw, var(--width))));
-	transform-origin: 0 0;
-}
-
-[dir="rtl"] .admin-app__canvas > iframe {
-	transform-origin: 100% 0;
+	/* The build makes a version for right-to-left languages, where this is the other corner. */
+	transform-origin: left top;
 }
 
 .admin-app__canvas[data-device="tablet"] > * {
@@ -1235,7 +1232,7 @@
 }
 
 /* The name of the menu, in the size of a title. */
-.admin-app__menu-switcher.components-button.has-icon.has-text {
+.admin-app__title-menu.components-button.has-icon.has-text {
 	gap: 2px;
 	max-width: 100%;
 	height: 1lh;
@@ -1244,7 +1241,19 @@
 	font: inherit;
 }
 
-.admin-app__menu-switcher > span {
+/* A menu can have a very long name. */
+.admin-app__title-menu-list .components-menu-group {
+	max-width: min(400px, calc(100vw - 64px));
+}
+
+.admin-app__title-menu-list .components-menu-item__item {
+	display: block;
+	overflow: hidden;
+	min-width: 0;
+	text-overflow: ellipsis;
+}
+
+.admin-app__title-menu > span {
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
