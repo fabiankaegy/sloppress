@@ -1859,6 +1859,17 @@ module.exports = function(grunt) {
 		} );
 	} );
 
+	grunt.registerTask( 'gutenberg:block-save', 'Compiles the save functions of the core blocks to PHP.', function() {
+		const done = this.async();
+		grunt.util.spawn( {
+			cmd: 'node',
+			args: [ 'tools/slopfork/block-save/build.js' ],
+			opts: { stdio: 'inherit' }
+		}, function( error ) {
+			done( ! error );
+		} );
+	} );
+
 	grunt.registerTask( 'build:react-server', 'Builds the script that continues React apps in the browser.', function() {
 		const done = this.async();
 		grunt.util.spawn( {
@@ -2498,6 +2509,7 @@ module.exports = function(grunt) {
 		'build:routes',
 		'copy:gutenberg-js',
 		'gutenberg:copy',
+		'gutenberg:block-save',
 		'build:react-server',
 		'copy:gutenberg-modules',
 		'copy:gutenberg-styles',
