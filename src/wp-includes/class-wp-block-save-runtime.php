@@ -134,6 +134,28 @@ abstract class WP_Block_Save_Runtime {
 	}
 
 	/**
+	 * Checks if a style changes the HTML that a block saves.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Block_Type $block_type Block type. Its name has to be a key of `BLOCKS`.
+	 * @param string        $property   Path in the `style` attribute, such as `spacing.margin`.
+	 * @param mixed         $value      Value.
+	 * @return bool Whether the outer HTML element gets the style.
+	 */
+	public static function saves_style( WP_Block_Type $block_type, string $property, $value ): bool {
+		foreach ( array_reverse( explode( '.', $property ) ) as $key ) {
+			$value = array( $key => $value );
+		}
+		self::$block = array(
+			'type'       => self::get_version( $block_type ),
+			'attributes' => array( 'style' => $value ),
+			'inner_html' => '',
+		);
+		return array() !== self::object( self::get_block_props()['style'] ?? null );
+	}
+
+	/**
 	 * Returns the older versions of a block that the editor recognizes and updates.
 	 *
 	 * @since 7.3.0
@@ -797,7 +819,7 @@ abstract class WP_Block_Save_Runtime {
 	}
 
 	protected static function has_own_property( $value, $key ) {
-		return is_array( $value ) && array_key_exists( $key, $value );
+		return is_array( $value ) && array_key_exists( self::string( $key ), $value );
 	}
 
 	protected static function iterate( $value ) {

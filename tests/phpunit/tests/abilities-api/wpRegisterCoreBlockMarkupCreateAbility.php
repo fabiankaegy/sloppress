@@ -5,7 +5,7 @@ declare( strict_types=1 );
 /**
  * Tests for the core/block-markup-create ability shipped with the Abilities API.
  *
- * @covers WP_Abilities_Blocks
+ * @covers WP_Abilities_Block_Markup
  *
  * @group abilities-api
  */

@@ -1,17 +1,29 @@
 <?php
 /**
- * Tests for WP_Block_Markup::validate_for_site().
+ * Tests for the problems of WP_Block_Markup::validate() that the editor does not show.
  *
  * @package WordPress
  * @subpackage Blocks
  *
- * @covers WP_Block_Markup::validate_for_site
+ * @covers WP_Block_Markup::validate
  * @covers WP_Block_Markup_Site_Checker
  * @covers WP_Block_Design_Tokens
  *
  * @group blocks
  */
-class Tests_Blocks_wpBlockMarkupValidateForSite extends WP_UnitTestCase {
+class Tests_Blocks_wpBlockMarkupSiteProblems extends WP_UnitTestCase {
+
+	/**
+	 * Finds only the problems that this file is about. The content here is not always valid otherwise.
+	 *
+	 * @param string $content   Block markup.
+	 * @param string $post_type Optional. Post type. Default empty string.
+	 * @return array[] Problems.
+	 */
+	private static function find_problems( string $content, string $post_type = '' ): array {
+		$codes = array( 'wrong_nesting', 'unknown_value', 'unsupported_style', 'unsafe_html' );
+		return array_values( array_filter( WP_Block_Markup::validate( $content, $post_type ), static fn( $problem ) => in_array( $problem['code'], $codes, true ) ) );
+	}
 
 	/**
 	 * Creates the markup of nested blocks without content.
@@ -33,7 +45,7 @@ class Tests_Blocks_wpBlockMarkupValidateForSite extends WP_UnitTestCase {
 	 * @param string $content Block markup.
 	 */
 	public function test_accepts_correct_blocks( string $content ) {
-		$this->assertSame( array(), WP_Block_Markup::validate_for_site( $content ) );
+		$this->assertSame( array(), self::find_problems( $content ) );
 	}
 
 	/**
@@ -74,7 +86,7 @@ class Tests_Blocks_wpBlockMarkupValidateForSite extends WP_UnitTestCase {
 					'message' => $message,
 				),
 			),
-			WP_Block_Markup::validate_for_site( $content )
+			self::find_problems( $content )
 		);
 	}
 
@@ -126,7 +138,7 @@ class Tests_Blocks_wpBlockMarkupValidateForSite extends WP_UnitTestCase {
 				'content' => '<!-- wp:button /-->',
 			)
 		);
-		$problems = WP_Block_Markup::validate_for_site( '<!-- wp:buttons --><!-- wp:pattern {"slug":"test/button"} /--><!-- /wp:buttons -->' );
+		$problems = self::find_problems( '<!-- wp:buttons --><!-- wp:pattern {"slug":"test/button"} /--><!-- /wp:buttons -->' );
 		unregister_block_pattern( 'test/button' );
 
 		$this->assertSame( array(), $problems );
@@ -134,7 +146,7 @@ class Tests_Blocks_wpBlockMarkupValidateForSite extends WP_UnitTestCase {
 
 	public function test_an_allowed_block_still_needs_its_own_parent() {
 		// Links allow links inside of them, but both only work in a navigation.
-		$this->assertCount( 2, WP_Block_Markup::validate_for_site( self::nest( 'navigation-link > navigation-link' ) ) );
+		$this->assertCount( 2, self::find_problems( self::nest( 'navigation-link > navigation-link' ) ) );
 	}
 
 	/**
@@ -145,7 +157,7 @@ class Tests_Blocks_wpBlockMarkupValidateForSite extends WP_UnitTestCase {
 	 * @param string $message Start of the expected message.
 	 */
 	public function test_finds_values_that_do_not_exist( string $block, string $path, string $message ) {
-		$problems = WP_Block_Markup::validate_for_site( "<!-- wp:{$block} /-->" );
+		$problems = self::find_problems( "<!-- wp:{$block} /-->" );
 
 		$this->assertCount( 1, $problems );
 		$this->assertSame( 'unknown_value', $problems[0]['code'] );
@@ -175,6 +187,137 @@ class Tests_Blocks_wpBlockMarkupValidateForSite extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * These names have CSS, so they work although nobody registered them.
+	 */
+	public function test_accepts_names_that_only_exist_in_css() {
+		wp_register_style( 'test-block', false );
+		wp_add_inline_style( 'test-block', '.wp-block-group.is-style-mine-only { color: red }' );
+		$accepted = self::find_problems( '<!-- wp:paragraph {"fontSize":"huge"} /--><!-- wp:group {"className":"is-style-mine-only"} /-->' );
+		$refused  = self::find_problems( '<!-- wp:paragraph {"textColor":"huge"} /--><!-- wp:group {"className":"is-style-mine"} /-->' );
+		wp_deregister_style( 'test-block' );
+
+		$this->assertSame( array(), $accepted );
+		$this->assertCount( 2, $refused );
+	}
+
+	/**
+	 * @dataProvider data_styles
+	 *
+	 * @param string      $block   Block comment.
+	 * @param string|null $path    Expected path, without the block, or null if it is supported.
+	 * @param string      $message Optional. Expected message. Default empty string.
+	 */
+	public function test_finds_styles_that_the_block_does_not_support( string $block, ?string $path, string $message = '' ) {
+		$problems = array_values( wp_list_filter( self::find_problems( "<!-- wp:{$block} /-->" ), array( 'code' => 'unsupported_style' ) ) );
+
+		$this->assertCount( null === $path ? 0 : 1, $problems );
+		if ( null !== $path ) {
+			$this->assertStringEndsWith( ").attributes.style.{$path}", $problems[0]['path'] );
+			$this->assertSame( $message, $problems[0]['message'] );
+		}
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array>
+	 */
+	public static function data_styles(): array {
+		return array(
+			'part'                => array( 'column {"style":{"spacing":{"padding":{"top":"1px"},"margin":{"top":"1px"}}}}', 'spacing.margin', 'This block does not support this style. It supports: spacing.blockGap, spacing.padding.' ),
+			'typo'                => array( 'paragraph {"style":{"color":{"backgroundColor":"red"}}}', 'color.backgroundColor', 'This block does not support this style. It supports: color.gradient, color.background, color.text.' ),
+			'for a screen size'   => array( 'column {"style":{"@mobile":{"spacing":{"margin":"1px"}}}}', '@mobile.spacing.margin', 'This block does not support this style. It supports: spacing.blockGap, spacing.padding.' ),
+			'empty'               => array( 'column {"style":{"spacing":{"margin":{}},"typo":null}}', null ),
+			'place in the parent' => array( 'paragraph {"style":{"layout":{"selfStretch":"fill"}}}', null ),
+			'elements'            => array( 'site-tagline {"style":{"elements":{"link":{"color":{"text":"red"}}}}}', null ),
+			'sticky, custom CSS'  => array( 'group {"style":{"position":{"type":"sticky","top":"0px"},"css":"color: red","border":{"top":{"width":"1px"},"radius":{"topLeft":"1px"}}}}', null ),
+		);
+	}
+
+	/**
+	 * The editor writes most styles into the HTML of a block, also when the block does not support them.
+	 */
+	public function test_accepts_styles_that_are_in_the_html() {
+		$style  = array(
+			'spacing'  => array(
+				'margin'  => array( 'top' => '1px' ),
+				'padding' => array( 'top' => '1px' ),
+			),
+			'position' => array( 'type' => 'sticky' ),
+		);
+		$markup = WP_Block_Markup::create(
+			array(
+				array(
+					'name'        => 'core/columns',
+					'innerBlocks' => array(
+						array(
+							'name'       => 'core/column',
+							'attributes' => array( 'style' => $style ),
+						),
+					),
+				),
+			)
+		);
+
+		$this->assertStringContainsString( 'style="margin-top:1px;padding-top:1px"', $markup );
+		$problems = self::find_problems( $markup );
+		$this->assertCount( 1, $problems );
+		$this->assertStringEndsWith( '(core/column).attributes.style.position', $problems[0]['path'] );
+	}
+
+	/**
+	 * @dataProvider data_scripts
+	 *
+	 * @param string $content  Block markup.
+	 * @param int    $expected Number of problems.
+	 */
+	public function test_finds_scripts( string $content, int $expected ) {
+		$codes = array_column( self::find_problems( $content ), 'code' );
+
+		$this->assertSame( array_fill( 0, $expected, 'unsafe_html' ), $codes );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string, 1: int}>
+	 */
+	public static function data_scripts(): array {
+		return array(
+			'link in text'         => array( '<!-- wp:paragraph --><p><a href=" java&#10;script:alert(1)">Hi</a></p><!-- /wp:paragraph -->', 1 ),
+			'button'               => array( '<!-- wp:buttons --><!-- wp:button --><div class="wp-block-button"><a href="JavaScript:alert(1)">Hi</a></div><!-- /wp:button --><!-- /wp:buttons -->', 1 ),
+			'in the block comment' => array( '<!-- wp:navigation --><!-- wp:navigation-link {"label":"x","url":"javascript:alert(1)"} /--><!-- /wp:navigation -->', 1 ),
+			'data URL'             => array( '<!-- wp:paragraph --><p><a href="data:text/html,<b>">Hi</a></p><!-- /wp:paragraph -->', 1 ),
+			'event handler'        => array( '<!-- wp:paragraph --><p><b onclick="alert(1)">Hi</b><script>1</script></p><!-- /wp:paragraph -->', 2 ),
+			'safe'                 => array( '<!-- wp:paragraph --><p>javascript: <a href="/javascript:1">Hi</a><img src="data:image/png;base64,AA"></p><!-- /wp:paragraph -->', 0 ),
+			'own HTML'             => array( '<!-- wp:html --><script>1</script><!-- /wp:html -->', 0 ),
+		);
+	}
+
+	public function test_finds_blocks_that_the_post_type_does_not_allow() {
+		$filter = static function ( $allowed, $context ) {
+			return 'page' === $context->post->post_type ? array( 'core/paragraph', 'core/group' ) : $allowed;
+		};
+		add_filter( 'allowed_block_types_all', $filter, 10, 2 );
+		$content  = self::nest( 'group > heading' );
+		$problems = self::find_problems( $content, 'page' );
+		$others   = array_merge( self::find_problems( $content, 'post' ), self::find_problems( $content ) );
+		remove_filter( 'allowed_block_types_all', $filter );
+
+		$this->assertSame( array(), $others );
+		$this->assertCount( 1, $problems );
+		$this->assertSame( 'This post type does not allow this block. It allows: core/paragraph, core/group.', $problems[0]['message'] );
+	}
+
+	public function test_finds_blocks_that_are_only_for_templates() {
+		$content = '<!-- wp:template-part {"slug":"header"} /--><!-- wp:post-content /--><!-- wp:query --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-content /--><!-- /wp:post-template --></div><!-- /wp:query -->';
+
+		$this->assertSame( array( 'blocks[0] (core/template-part)', 'blocks[1] (core/post-content)' ), array_column( self::find_problems( $content, 'post' ), 'path' ) );
+		$this->assertSame( array(), self::find_problems( $content, 'wp_template' ) );
+		$this->assertSame( array(), self::find_problems( $content ) );
+	}
+
 	public function test_only_accepts_synced_patterns_that_visitors_see() {
 		$args      = array(
 			'post_type'    => 'wp_block',
@@ -184,16 +327,16 @@ class Tests_Blocks_wpBlockMarkupValidateForSite extends WP_UnitTestCase {
 		$draft     = self::factory()->post->create( array( 'post_status' => 'draft' ) + $args );
 		$post      = self::factory()->post->create();
 
-		$this->assertSame( array(), WP_Block_Markup::validate_for_site( "<!-- wp:block {\"ref\":{$published}} /-->" ) );
-		$this->assertCount( 1, WP_Block_Markup::validate_for_site( "<!-- wp:block {\"ref\":{$draft}} /-->" ) );
-		$this->assertCount( 1, WP_Block_Markup::validate_for_site( "<!-- wp:block {\"ref\":{$post}} /-->" ) );
+		$this->assertSame( array(), self::find_problems( "<!-- wp:block {\"ref\":{$published}} /-->" ) );
+		$this->assertCount( 1, self::find_problems( "<!-- wp:block {\"ref\":{$draft}} /-->" ) );
+		$this->assertCount( 1, self::find_problems( "<!-- wp:block {\"ref\":{$post}} /-->" ) );
 	}
 
 	public function test_does_not_check_attributes_that_plugins_use_differently() {
 		register_block_type( 'test/own', array( 'attributes' => array( 'textColor' => array( 'type' => 'string' ) ) ) );
 		register_block_type( 'test/support', array( 'supports' => array( 'color' => true ) ) );
-		$own     = WP_Block_Markup::validate_for_site( '<!-- wp:test/own {"textColor":"#123456"} /-->' );
-		$support = WP_Block_Markup::validate_for_site( '<!-- wp:test/support {"textColor":"#123456"} /-->' );
+		$own     = self::find_problems( '<!-- wp:test/own {"textColor":"#123456"} /-->' );
+		$support = self::find_problems( '<!-- wp:test/support {"textColor":"#123456"} /-->' );
 		unregister_block_type( 'test/own' );
 		unregister_block_type( 'test/support' );
 
@@ -205,7 +348,7 @@ class Tests_Blocks_wpBlockMarkupValidateForSite extends WP_UnitTestCase {
 	 * Blocks can use every token that has a custom property, also if the theme hides it in the editor.
 	 */
 	public function test_knows_all_tokens_in_the_stylesheet() {
-		require_once ABSPATH . WPINC . '/class-wp-block-design-tokens.php';
+		WP_Block_Markup::load();
 
 		$types = implode( '|', array_keys( WP_Block_Design_Tokens::get_types() ) );
 		$count = preg_match_all( "/--wp--preset--({$types})--([a-z0-9-]+):/", wp_get_global_stylesheet( array( 'variables' ) ), $matches, PREG_SET_ORDER );
@@ -221,7 +364,7 @@ class Tests_Blocks_wpBlockMarkupValidateForSite extends WP_UnitTestCase {
 	 * the slug of a design token.
 	 */
 	public function test_knows_the_attributes_of_core_blocks_that_have_tokens() {
-		WP_Block_Markup::validate_for_site( '' );
+		WP_Block_Markup::load();
 
 		// Nothing uses the `shadow` attribute that the block support adds, only `style.shadow`.
 		$other = '/^(custom|rgb)|Value$|^waveform|^(smallest|largest)FontSize$|^shadow$/';

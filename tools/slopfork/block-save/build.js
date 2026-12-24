@@ -124,6 +124,13 @@ const filters = [ ...FILTERS.flatMap( ( filter ) => findCalls( ...filter ) ), ..
 	} )
 	.join( '' );
 
+// Compiles a value and everything that it needs, whether it has a name or is written inline.
+function compileValue( node, name ) {
+	const method = ts.isIdentifier( node ) ? compiler.resolve( node ).method : compiler.compile( node, name );
+	compiler.collect( method ).forEach( ( required ) => methods.add( required ) );
+	return method;
+}
+
 /**
  * Compiles the older versions of a block, which the editor recognizes and updates.
  *
@@ -143,11 +150,7 @@ function compileDeprecated( name, versions ) {
 	return versions.elements.map( ( element, index ) => {
 		const version = unwrap( element );
 		const label = `${ name } (deprecated ${ index + 1 })`;
-		return attempt( label, () => {
-			const method = ts.isIdentifier( version ) ? compiler.resolve( version ).method : compiler.compile( version, `item_${ index + 1 }` );
-			compiler.collect( method ).forEach( ( required ) => methods.add( required ) );
-			return method;
-		} );
+		return attempt( label, () => compileValue( version, `item_${ index + 1 }` ) );
 	} );
 }
 
@@ -175,11 +178,7 @@ blockFiles.forEach( ( block ) => {
 	}
 	attempt( name, () => {
 		const save = findSetting( settings, 'save' );
-		const method = save && compiler.resolve( save ).method;
-		if ( method ) {
-			compiler.collect( method ).forEach( ( required ) => methods.add( required ) );
-		}
-		blocks[ name ] = method;
+		blocks[ name ] = save && compileValue( save, 'save' );
 		deprecated[ name ] = compileDeprecated( name, findSetting( settings, 'deprecated' ) );
 	} );
 } );

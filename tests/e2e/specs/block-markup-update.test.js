@@ -29,16 +29,21 @@ test.describe( 'Block markup updates on the server', () => {
 	test( 'are what the editor saves', async ( { admin, page, requestUtils } ) => {
 		const files = fs.readdirSync( FIXTURES ).filter( ( file ) => file.endsWith( '.html' ) && ! DIFFERENT.includes( file.split( '.' )[ 0 ] ) );
 		const content = files.map( ( file ) => fs.readFileSync( path.join( FIXTURES, file ), 'utf8' ) ).join( PAGE_BREAK );
-		const run = ( ability, markup ) =>
-			requestUtils.rest( {
-				method: 'POST',
-				path: `/wp-abilities/v1/abilities/core/${ ability }/run`,
-				data: { input: { content: markup } },
-			} );
+		const { id } = await requestUtils.createPage( { title: 'Page', content, status: 'draft' } );
+		const run = ( ability, method, data ) => requestUtils.rest( { method, path: `/wp-abilities/v1/abilities/core/content-blocks-${ ability }/run`, ...data } );
+		const read = async () => ( await run( 'get', 'GET', { params: { 'input[where][type]': 'page', 'input[where][id]': id } } ) ).blocks;
+		// The inner blocks first, because the update of a block can replace them.
+		const findOutdated = ( blocks ) =>
+			blocks.flatMap( ( { ref, problems = [], innerBlocks = [] } ) => [
+				...findOutdated( innerBlocks ),
+				...( problems.some( ( problem ) => problem.startsWith( 'outdated_markup' ) ) ? [ ref ] : [] ),
+			] );
 
-		const { content: updated } = await run( 'block-markup-update', content );
-		const { problems } = await run( 'block-markup-validate', updated );
-		expect( problems.filter( ( { code } ) => [ 'outdated_markup', 'invalid_markup' ].includes( code ) ) ).toEqual( [] );
+		const edits = findOutdated( await read() ).map( ( ref ) => ( { action: 'update', ref, attributes: {} } ) );
+		expect( edits.length ).toBeGreaterThan( 50 );
+		await run( 'update', 'POST', { data: { input: { where: { type: 'page', id }, edits } } } );
+		expect( findOutdated( await read() ) ).toEqual( [] );
+		const updated = ( await requestUtils.rest( { path: `/wp/v2/pages/${ id }`, params: { context: 'edit' } } ) ).content.raw;
 
 		await admin.createNewPost();
 		const [ expected, actual ] = await page.evaluate(

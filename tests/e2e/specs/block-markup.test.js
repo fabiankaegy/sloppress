@@ -109,16 +109,35 @@ test.describe( 'Block markup from the server', () => {
 	for ( const [ name, ownAttributes ] of Object.entries( BLOCKS ) ) {
 		test( `${ name } matches the editor`, async ( { admin, editor, page, requestUtils } ) => {
 			await admin.createNewPost();
+			const { items } = await requestUtils.rest( {
+				path: '/wp-abilities/v1/abilities/core/block-types-query/run',
+				params: { 'input[where][names][0]': name },
+			} );
 
 			// Runs the same blocks through the JavaScript that saves them.
 			const cases = await page.evaluate(
-				async ( [ blockName, own, innerBlocks, supports, parent ] ) => {
+				async ( [ blockName, own, innerBlocks, supports, parent, styles ] ) => {
 					const { createBlock, serialize } = window.wp.blocks;
 					const create = ( block ) =>
 						createBlock( block.name, block.attributes, ( block.innerBlocks ?? [] ).map( create ) );
 					const blockType = await window.wp.apiFetch( { path: `/wp/v2/block-types/${ blockName }` } );
 					const known = Object.keys( blockType.attributes );
-					const shared = supports.filter( ( attributes ) => Object.keys( attributes ).every( ( key ) => known.includes( key ) ) );
+					// The server refuses styles that the block does not support.
+					const pick = ( style, prefix = '' ) =>
+						Object.fromEntries(
+							Object.entries( style ).flatMap( ( [ key, value ] ) => {
+								const path = prefix + key;
+								if ( path === 'elements' || styles.includes( path ) ) {
+									return [ [ key, value ] ];
+								}
+								const isParent = styles.some( ( supported ) => supported.startsWith( `${ path }.` ) );
+								const parts = isParent ? pick( value, `${ path }.` ) : {};
+								return Object.keys( parts ).length ? [ [ key, parts ] ] : [];
+							} )
+						);
+					const shared = supports
+						.filter( ( attributes ) => Object.keys( attributes ).every( ( key ) => known.includes( key ) ) )
+						.map( ( attributes ) => ( attributes.style ? { style: pick( attributes.style ) } : attributes ) );
 					const everything = Object.assign( {}, ...shared, {
 						style: Object.assign( {}, ...shared.map( ( { style } ) => style ) ),
 					} );
@@ -132,7 +151,7 @@ test.describe( 'Block markup from the server', () => {
 						return { block, expected: serialize( [ create( block ) ] ) };
 					} );
 				},
-				[ name, ownAttributes, INNER_BLOCKS[ name ] ?? [], SUPPORTS, PARENTS[ name ] ]
+				[ name, ownAttributes, INNER_BLOCKS[ name ] ?? [], SUPPORTS, PARENTS[ name ], items[ 0 ].style_properties ]
 			);
 
 			const { content } = await requestUtils.rest( {

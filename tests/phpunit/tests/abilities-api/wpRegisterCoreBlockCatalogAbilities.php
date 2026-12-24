@@ -6,7 +6,8 @@ declare( strict_types=1 );
  * Tests for the abilities that list blocks, patterns, and design tokens.
  *
  * @covers WP_Abilities_Block_Catalog
- * @covers WP_Block_Markup::describe
+ * @covers WP_Block_Type_Details
+ * @covers WP_Block_Pattern_Content
  *
  * @group abilities-api
  */
@@ -63,7 +64,7 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 	public function test_need_a_user_who_can_edit_posts() {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
 
-		foreach ( array( 'core/blocks-query', 'core/patterns-query', 'core/design-tokens-get' ) as $name ) {
+		foreach ( array( 'core/block-types-query', 'core/patterns-query', 'core/design-tokens-get' ) as $name ) {
 			$result = wp_get_ability( $name )->execute( array() );
 			$this->assertWPError( $result );
 			$this->assertSame( 'ability_invalid_permissions', $result->get_error_code() );
@@ -71,7 +72,7 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 	}
 
 	public function test_lists_the_blocks_that_people_can_insert() {
-		$blocks = $this->query( 'blocks' );
+		$blocks = $this->query( 'block-types' );
 
 		$this->assertSame( array( 'name', 'title', 'description', 'can_create' ), array_keys( $blocks['core/paragraph'] ) );
 		$this->assertSame( array( 'core/list' ), $blocks['core/list-item']['parent'] );
@@ -79,8 +80,8 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 	}
 
 	public function test_searches_for_all_words() {
-		$this->assertSame( array( 'core/list-item' ), array_keys( $this->query( 'blocks', array( 'search' => 'INDIVIDUAL list' ) ) ) );
-		$this->assertSame( array(), $this->query( 'blocks', array( 'search' => 'no-such-block' ) ) );
+		$this->assertSame( array( 'core/list-item' ), array_keys( $this->query( 'block-types', array( 'search' => 'INDIVIDUAL list' ) ) ) );
+		$this->assertSame( array(), $this->query( 'block-types', array( 'search' => 'no-such-block' ) ) );
 	}
 
 	public function test_returns_the_details_of_blocks() {
@@ -91,7 +92,7 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 				'label' => 'Fancy',
 			)
 		);
-		$blocks = $this->query( 'blocks', array( 'names' => array( 'core/table', 'core/group', 'core/missing-block', 'core/text-columns' ) ) );
+		$blocks = $this->query( 'block-types', array( 'names' => array( 'core/table', 'core/group', 'core/missing-block', 'core/text-columns' ) ) );
 		unregister_block_style( 'core/table', 'fancy' );
 
 		$this->assertSameSets( array( 'core/table', 'core/group', 'core/text-columns' ), array_keys( $blocks ) );
@@ -114,10 +115,18 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 	}
 
 	public function test_style_properties_follow_the_supports() {
-		$this->assertSame( array(), $this->get_style_properties( array() ) );
-		$this->assertSame( array( 'color.background', 'color.text' ), $this->get_style_properties( array( 'color' => true ) ) );
+		$this->assertSame( array(), $this->get_style_properties( array( 'customCSS' => false ) ) );
 		$this->assertSame(
-			array( 'spacing.blockGap', 'shadow', 'color.text', 'color.duotone', 'spacing.margin' ),
+			array( 'color.background', 'color.text' ),
+			$this->get_style_properties(
+				array(
+					'color'     => true,
+					'customCSS' => false,
+				)
+			)
+		);
+		$this->assertSame(
+			array( 'spacing.blockGap', 'shadow', 'css', 'color.text', 'color.duotone', 'spacing.margin' ),
 			$this->get_style_properties(
 				array(
 					'color'   => array( 'background' => false ),
@@ -141,7 +150,7 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 				'attributes' => array( 'style' => array( 'type' => 'object' ) ),
 			)
 		);
-		return WP_Block_Markup::describe( $block_type )['style_properties'];
+		return WP_Block_Type_Details::describe( $block_type )['style_properties'];
 	}
 
 	public function test_describes_blocks_from_plugins() {
@@ -152,7 +161,7 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 				'attributes' => array( 'size' => array( 'type' => 'string' ) ),
 			)
 		);
-		$block = $this->query( 'blocks', array( 'names' => array( 'test/block' ) ) )['test/block'];
+		$block = $this->query( 'block-types', array( 'names' => array( 'test/block' ) ) )['test/block'];
 		unregister_block_type( 'test/block' );
 
 		$this->assertFalse( $block['can_create'] );
@@ -164,11 +173,11 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 	 * The list must not promise anything that `create()` refuses.
 	 */
 	public function test_blocks_can_be_created_with_the_listed_defaults() {
-		$names = array_keys( array_filter( array_column( $this->query( 'blocks' ), 'can_create', 'name' ) ) );
+		$names = array_keys( array_filter( array_column( $this->query( 'block-types' ), 'can_create', 'name' ) ) );
 		$this->assertGreaterThan( 90, count( $names ) );
 
 		foreach ( array_chunk( $names, 50 ) as $chunk ) {
-			foreach ( $this->query( 'blocks', array( 'names' => $chunk ) ) as $name => $block ) {
+			foreach ( $this->query( 'block-types', array( 'names' => $chunk ) ) as $name => $block ) {
 				$attributes = array();
 				foreach ( $block['attributes'] as $attribute => $schema ) {
 					if ( isset( $schema['default'] ) ) {

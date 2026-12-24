@@ -147,14 +147,19 @@ final class WP_Block_HTML_Node {
 	}
 
 	/**
-	 * Checks if a browser reads HTML as it is written, without moving or closing tags.
+	 * Checks if a block can save HTML, so that the same block is read again.
+	 *
+	 * A browser must not move or close tags, and the HTML must not have the comments of other blocks.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param string $html HTML.
-	 * @return bool Whether the tags are nested correctly.
+	 * @return bool Whether the block can save it.
 	 */
-	public static function is_nested_correctly( string $html ): bool {
+	public static function can_be_saved( string $html ): bool {
+		if ( ( new WP_Block_Processor( $html ) )->next_delimiter() ) {
+			return false;
+		}
 		$root = self::parse( $html );
 		return $root && self::get_tags( $html ) === self::get_tags( $root->get_inner_html() );
 	}

@@ -73,9 +73,9 @@ class Tests_Blocks_wpBlockMarkupValidate extends WP_UnitTestCase {
 			'space between blocks'        => array( "\n<!-- wp:separator -->\n<hr class=\"wp-block-separator has-alpha-channel-opacity\"/>\n<!-- /wp:separator -->\n\n<!-- wp:latest-posts /-->\n" ),
 			'class only in the HTML'      => array( '<!-- wp:paragraph --><p class="mine">Hi</p><!-- /wp:paragraph -->' ),
 			'ID only in the HTML'         => array( '<!-- wp:paragraph --><p id="mine">Hi</p><!-- /wp:paragraph -->' ),
-			'other order and spaces'      => array( "<!-- wp:paragraph {\"textColor\":\"red\",\"align\":\"wide\",\"style\":{\"spacing\":{\"margin\":{\"top\":\"0\",\"left\":\"0.5em\"}}}} -->\n\n<P style='margin-left: .5em; margin-top: 0px'   class='has-text-color  has-red-color alignwide'>Hi</P><!-- /wp:paragraph -->" ),
+			'other order and spaces'      => array( "<!-- wp:paragraph {\"textColor\":\"black\",\"align\":\"wide\",\"style\":{\"spacing\":{\"margin\":{\"top\":\"0\",\"left\":\"0.5em\"}}}} -->\n\n<P style='margin-left: .5em; margin-top: 0px'   class='has-text-color  has-black-color alignwide'>Hi</P><!-- /wp:paragraph -->" ),
 			'empty attribute'             => array( '<!-- wp:paragraph --><p title="">Hi</p><!-- /wp:paragraph -->' ),
-			'attribute from JavaScript'   => array( '<!-- wp:separator {"textColor":"red"} --><hr class="wp-block-separator has-text-color has-red-color has-alpha-channel-opacity"/><!-- /wp:separator -->' ),
+			'attribute from JavaScript'   => array( '<!-- wp:separator {"textColor":"black"} --><hr class="wp-block-separator has-text-color has-black-color has-alpha-channel-opacity"/><!-- /wp:separator -->' ),
 			'block without a save method' => array( '<!-- wp:html --><div><p></div><!-- /wp:html -->' ),
 		);
 	}
@@ -106,7 +106,7 @@ class Tests_Blocks_wpBlockMarkupValidate extends WP_UnitTestCase {
 			'HTML without a block'         => array( '<p>Hi</p>', 'blocks[0]', 'html_outside_blocks' ),
 			'block that is not registered' => array( '<!-- wp:nope /-->', 'blocks[0] (core/nope)', 'unknown_block' ),
 			'missing class'                => array(
-				'<!-- wp:heading --><h2 class="wp-block-heading">Hi</h2><!-- /wp:heading --><!-- wp:heading {"textColor":"red"} --><h2 class="wp-block-heading">Hi</h2><!-- /wp:heading -->',
+				'<!-- wp:heading --><h2 class="wp-block-heading">Hi</h2><!-- /wp:heading --><!-- wp:heading {"textColor":"black"} --><h2 class="wp-block-heading">Hi</h2><!-- /wp:heading -->',
 				'blocks[1] (core/heading)',
 				'invalid_markup',
 			),

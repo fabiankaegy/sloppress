@@ -1,0 +1,226 @@
+<?php
+/**
+ * Blocks API: WP_Block_Markup_Creator class
+ *
+ * @package WordPress
+ * @subpackage Blocks
+ * @since 7.3.0
+ */
+
+/**
+ * Creates the markup of blocks from their names, attributes, and inner blocks.
+ *
+ * @since 7.3.0
+ *
+ * @access private
+ */
+final class WP_Block_Markup_Creator {
+
+	/**
+	 * Problems that were found.
+	 *
+	 * @since 7.3.0
+	 * @var WP_Error
+	 */
+	private $errors;
+
+	/**
+	 * Creates the markup of a list of blocks.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see WP_Block_Markup::create()
+	 *
+	 * @param array  $blocks List of blocks.
+	 * @param string $path   Optional. Where the list is, for error messages. Default 'blocks'.
+	 * @return string|WP_Error Block markup, or an error with a message for each problem.
+	 */
+	public function create( array $blocks, string $path = 'blocks' ) {
+		$this->errors = new WP_Error();
+
+		$markup = $this->create_blocks( $blocks, $path );
+		return $this->errors->has_errors() ? $this->errors : $markup;
+	}
+
+	/**
+	 * Checks the attributes of a block, and adds default values.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Block_Type $block_type Block type.
+	 * @param array         $attributes Attributes.
+	 * @param string        $path       Where the block is, for error messages.
+	 * @return array|WP_Error Attributes, or an error with a message for each problem.
+	 */
+	public function get_attributes( WP_Block_Type $block_type, array $attributes, string $path ) {
+		$this->errors = new WP_Error();
+
+		$attributes = $this->prepare_attributes( $attributes, WP_Block_Type_Details::get_attribute_schemas( $block_type ), $path );
+		return $attributes ?? $this->errors;
+	}
+
+	/**
+	 * Creates the markup of a list of blocks, and adds the problems to an error.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array  $blocks List of blocks.
+	 * @param string $path   Where the list is, for error messages.
+	 * @return string Block markup.
+	 */
+	private function create_blocks( array $blocks, string $path ): string {
+		$markup = array();
+		foreach ( array_values( $blocks ) as $index => $block ) {
+			$markup[] = $this->create_block( $block, "{$path}[{$index}]" );
+		}
+		return implode( "\n\n", $markup );
+	}
+
+	/**
+	 * Creates the markup of a block, and adds the problems to an error.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed  $block Block.
+	 * @param string $path  Where the block is, for error messages.
+	 * @return string Block markup, or an empty string if there is a problem.
+	 */
+	private function create_block( $block, string $path ): string {
+		$name         = $block['name'] ?? null;
+		$attributes   = $block['attributes'] ?? array();
+		$inner_blocks = $block['innerBlocks'] ?? array();
+		if ( ! is_string( $name ) || ! is_array( $attributes ) || ! is_array( $inner_blocks ) ) {
+			$this->errors->add( 'invalid_block', "{$path}: " . __( 'A block needs a `name`, and can have `attributes` and `innerBlocks`.' ) );
+			return '';
+		}
+
+		$path      .= " ({$name})";
+		$inner_html = $this->create_blocks( $inner_blocks, "{$path}.innerBlocks" );
+
+		$block_type = WP_Block_Type_Registry::get_instance()->get_registered( $name );
+		if ( ! $block_type ) {
+			$this->errors->add( 'unknown_block', "{$path}: " . __( 'There is no block with this name.' ) );
+			return '';
+		}
+		if ( ! WP_Block_Type_Details::can_create( $name ) ) {
+			$this->errors->add( 'unsupported_block', "{$path}: " . __( 'The markup of this block can only be created in the editor.' ) );
+			return '';
+		}
+
+		$schemas    = WP_Block_Type_Details::get_attribute_schemas( $block_type );
+		$attributes = $this->prepare_attributes( $attributes, $schemas, $path );
+		if ( null === $attributes ) {
+			return '';
+		}
+
+		try {
+			$html = WP_Block_Save_Functions::save( WP_Block_Save_Functions::get_version( $block_type ), $attributes, $inner_html );
+		} catch ( Throwable $error ) {
+			// The schemas do not describe the values inside of objects and arrays. Messages from PHP can have file paths.
+			$reason = $error instanceof Exception ? ' ' . $error->getMessage() : '';
+			$this->errors->add( 'invalid_attributes', "{$path}: " . __( 'The block cannot be saved with these attributes.' ) . $reason );
+			return '';
+		}
+
+		if ( '' !== $inner_html && ! str_contains( $html, $inner_html ) ) {
+			$this->errors->add( 'invalid_inner_blocks', "{$path}: " . __( 'This block cannot have inner blocks.' ) );
+			return '';
+		}
+
+		if ( ! WP_Block_HTML_Node::can_be_saved( '' === $inner_html ? $html : str_replace( $inner_html, '', $html ) ) ) {
+			$this->errors->add( 'invalid_nesting', "{$path}: " . __( 'The HTML in the attributes is not allowed inside of this block.' ) );
+			return '';
+		}
+
+		return get_comment_delimited_block_content(
+			$name,
+			WP_Block_Save_Functions::get_comment_attributes( $attributes, $schemas ),
+			'' === $html ? '' : "\n{$html}\n"
+		);
+	}
+
+	/**
+	 * Validates attributes, and adds default values.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array                $attributes Attributes.
+	 * @param array<string, array> $schemas    Attribute schemas of the block type.
+	 * @param string               $path       Where the block is, for error messages.
+	 * @return array|null Attributes in the order of the schemas, or null if there is a problem.
+	 */
+	private function prepare_attributes( array $attributes, array $schemas, string $path ): ?array {
+		if ( false === json_encode( $attributes ) ) {
+			$this->errors->add( 'invalid_attributes', "{$path}: " . __( 'The attributes cannot be stored as JSON.' ) . ' ' . json_last_error_msg() );
+			return null;
+		}
+
+		$is_valid = true;
+
+		foreach ( array_keys( array_diff_key( $attributes, $schemas ) ) as $name ) {
+			$this->errors->add(
+				'unknown_attribute',
+				"{$path}.attributes.{$name}: " . sprintf(
+					/* translators: %s: List of attribute names. */
+					__( 'This block has no such attribute. It has: %s.' ),
+					implode( ', ', array_keys( $schemas ) )
+				)
+			);
+			$is_valid = false;
+		}
+
+		$prepared = array();
+		foreach ( $schemas as $name => $schema ) {
+			$value = $attributes[ $name ] ?? null;
+			if ( null === $value ) {
+				$value = $schema['default'] ?? null;
+				if ( null !== $value ) {
+					$prepared[ $name ] = $value;
+				}
+				continue;
+			}
+
+			// The other keys have a different meaning in block attributes than in a JSON schema.
+			$value_schema = array_intersect_key( $schema, array_flip( array( 'type', 'enum' ) ) );
+			if ( 'rich-text' === ( $value_schema['type'] ?? null ) ) {
+				$value_schema['type'] = 'string';
+			}
+			if ( isset( $value_schema['type'] ) ) {
+				$result = rest_validate_value_from_schema( $value, $value_schema, "{$path}.attributes.{$name}" );
+				if ( is_wp_error( $result ) ) {
+					$this->errors->add( 'invalid_attribute', $result->get_error_message() );
+					$is_valid = false;
+					continue;
+				}
+				$value = rest_sanitize_value_from_schema( $value, $value_schema );
+			}
+
+			if ( is_string( $value ) && in_array( $schema['source'] ?? null, array( 'rich-text', 'html' ), true ) ) {
+				$value = self::normalize_html( $value );
+				if ( null === $value ) {
+					$this->errors->add( 'invalid_attribute', "{$path}.attributes.{$name}: " . __( 'This is not valid HTML.' ) );
+					$is_valid = false;
+					continue;
+				}
+			}
+			$prepared[ $name ] = $value;
+		}
+		return $is_valid ? $prepared : null;
+	}
+
+	/**
+	 * Closes open tags, and escapes characters.
+	 *
+	 * The result is what a browser returns as `innerHTML`, so that the markup stays the same
+	 * when the editor loads and saves it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $html HTML.
+	 * @return string|null HTML, or null if it is not supported.
+	 */
+	private static function normalize_html( string $html ): ?string {
+		$root = WP_Block_HTML_Node::parse( $html );
+		return $root ? $root->get_inner_html() : null;
+	}
+}

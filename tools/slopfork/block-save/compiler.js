@@ -821,7 +821,9 @@ class Scope {
 			return this.access( node.expression ) + key( node.name.text );
 		}
 		if ( ts.isElementAccessExpression( node ) ) {
-			return `${ this.access( node.expression ) }[${ this.expression( node.argumentExpression ) }]`;
+			const index = this.expression( node.argumentExpression );
+			// The keys of objects are strings, also for values such as `undefined`.
+			return `${ this.access( node.expression ) }[${ ts.isLiteralExpression( node.argumentExpression ) ? index : `self::string( ${ index } )` }]`;
 		}
 		return this.expression( node );
 	}

@@ -40,7 +40,7 @@ test.describe( 'Block catalog on the server', () => {
 				.sort( ( a, b ) => ( a.name < b.name ? -1 : 1 ) );
 		} );
 
-		const names = ( await run( 'blocks-query' ) ).items
+		const names = ( await run( 'block-types-query' ) ).items
 			.map( ( { name } ) => name )
 			.filter( ( name ) => name.startsWith( 'core/' ) && ! WIDGET_BLOCKS.includes( name ) )
 			.sort();
@@ -48,7 +48,7 @@ test.describe( 'Block catalog on the server', () => {
 
 		const blocks = [];
 		for ( let index = 0; index < names.length; index += 40 ) {
-			blocks.push( ...( await run( 'blocks-query', { where: { names: names.slice( index, index + 40 ) } } ) ).items );
+			blocks.push( ...( await run( 'block-types-query', { where: { names: names.slice( index, index + 40 ) } } ) ).items );
 		}
 		const byName = Object.fromEntries( blocks.map( ( block ) => [ block.name, block ] ) );
 		expect(

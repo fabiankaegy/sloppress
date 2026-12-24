@@ -9,12 +9,13 @@
 
 declare( strict_types = 1 );
 
+// Registering the abilities needs the types of tokens. The rest is only loaded when an ability runs.
 require_once ABSPATH . WPINC . '/class-wp-block-design-tokens.php';
 
 /**
  * Core class used to register the abilities that list what content can be made of.
  *
- * Registers `core/blocks-query`, `core/patterns-query`, and `core/design-tokens-get`. Their
+ * Registers `core/block-types-query`, `core/patterns-query`, and `core/design-tokens-get`. Their
  * results fit the input of `core/block-markup-create`.
  *
  * The lists are short by default, so that an agent can read all of them. Attributes and
@@ -35,28 +36,6 @@ final class WP_Abilities_Block_Catalog {
 	private const MAX_NAMES = 50;
 
 	/**
-	 * Prefix of the names of patterns that users created. The block editor uses the same.
-	 *
-	 * @since 7.3.0
-	 * @var string
-	 */
-	private const USER_PATTERN_PREFIX = 'core/block/';
-
-	/**
-	 * New names of old pattern categories.
-	 *
-	 * The editor gets the new ones too, from `WP_REST_Block_Patterns_Controller`.
-	 *
-	 * @since 7.3.0
-	 * @var array<string, string>
-	 */
-	private const PATTERN_CATEGORY_MIGRATIONS = array(
-		'buttons' => 'call-to-action',
-		'columns' => 'text',
-		'query'   => 'posts',
-	);
-
-	/**
 	 * Registers the abilities.
 	 *
 	 * Must run on the `wp_abilities_api_init` hook.
@@ -64,25 +43,25 @@ final class WP_Abilities_Block_Catalog {
 	 * @since 7.3.0
 	 */
 	public function register(): void {
-		$this->register_blocks_query();
+		$this->register_block_types_query();
 		$this->register_patterns_query();
 		$this->register_design_tokens_get();
 	}
 
 	/**
-	 * Registers the `core/blocks-query` ability.
+	 * Registers the `core/block-types-query` ability.
 	 *
 	 * @since 7.3.0
 	 */
-	private function register_blocks_query(): void {
+	private function register_block_types_query(): void {
 		$names = array(
 			'type'  => 'array',
 			'items' => array( 'type' => 'string' ),
 		);
 		$this->register_ability(
-			'core/blocks-query',
+			'core/block-types-query',
 			array(
-				'label'            => __( 'Query Blocks' ),
+				'label'            => __( 'Query Block Types' ),
 				'description'      => __( 'Lists the blocks of this site that people can insert, with a name, title, and description. Request the ones you want to use with `where.names` to also get their attributes, styles, and rules for inner blocks, before you use them in `core/block-markup-create`.' ),
 				'input_schema'     => $this->get_query_input_schema(
 					__( 'Only return the blocks with these names, such as `core/heading`, with all details. Names that do not exist are left out.' ),
@@ -176,7 +155,7 @@ final class WP_Abilities_Block_Catalog {
 					array( 'name', 'title', 'description', 'categories', 'synced' )
 				),
 				'execute_callback' => function ( $input = array() ): array {
-					return $this->query( rest_sanitize_object( $input ), array_merge( $this->get_registered_patterns(), $this->get_user_patterns() ), array( $this, 'get_pattern_details' ) );
+					return $this->query( rest_sanitize_object( $input ), array_merge( $this->get_registered_patterns(), $this->get_user_patterns() ), static fn( string $name ) => array( 'content' => WP_Block_Pattern_Content::get( $name ) ) );
 				},
 			)
 		);
@@ -362,14 +341,14 @@ final class WP_Abilities_Block_Catalog {
 	 * @since 7.3.0
 	 *
 	 * @param array<string, mixed> $input       Input of the ability.
-	 * @param array[]              $items       List of items, each with the `item` to return, the `source` for the
-	 *                                          details, a list of more `keywords`, and whether it is `insertable`.
-	 * @param callable             $get_details Returns more properties for a source.
+	 * @param array[]              $items       List of items, each with the `item` to return, a list of more `keywords`,
+	 *                                          and whether it is `insertable`.
+	 * @param callable             $get_details Returns more properties for the name of an item.
 	 * @return array{items: array[]} Output of the ability.
 	 */
 	private function query( array $input, array $items, callable $get_details ): array {
 		$where = WP_Abilities_Utils::get_input_object( $input, 'where' ) ?? array();
-		$words = wp_parse_list( mb_strtolower( $where['search'] ?? '' ) );
+		$words = wp_parse_list( $where['search'] ?? '' );
 
 		$result = array();
 		foreach ( $items as $entry ) {
@@ -377,13 +356,13 @@ final class WP_Abilities_Block_Catalog {
 			if ( isset( $where['names'] ) ? ! in_array( $item['name'], $where['names'], true ) : ! $entry['insertable'] ) {
 				continue;
 			}
-			$text = mb_strtolower( implode( ' ', array_merge( array( $item['name'], $item['title'], $item['description'] ), $entry['keywords'] ) ) );
+			$text = implode( ' ', array_merge( array( $item['name'], $item['title'], $item['description'] ), $entry['keywords'] ) );
 			foreach ( $words as $word ) {
-				if ( ! str_contains( $text, $word ) ) {
+				if ( 1 !== preg_match( '/' . preg_quote( $word, '/' ) . '/iu', $text ) ) {
 					continue 2;
 				}
 			}
-			$result[] = isset( $where['names'] ) ? $item + $get_details( $entry['source'] ) : $item;
+			$result[] = isset( $where['names'] ) ? $item + $get_details( $item['name'] ) : $item;
 		}
 		return array( 'items' => $result );
 	}
@@ -396,13 +375,15 @@ final class WP_Abilities_Block_Catalog {
 	 * @return array[] List for `query()`.
 	 */
 	private function get_blocks(): array {
+		WP_Block_Markup::load();
+
 		$blocks = array();
 		foreach ( WP_Block_Type_Registry::get_instance()->get_all_registered() as $block_type ) {
 			$item = array(
 				'name'        => $block_type->name,
 				'title'       => $block_type->title,
 				'description' => $block_type->description,
-				'can_create'  => WP_Block_Markup::can_create( $block_type->name ),
+				'can_create'  => WP_Block_Type_Details::can_create( $block_type->name ),
 			);
 
 			$blocks[] = array(
@@ -412,7 +393,6 @@ final class WP_Abilities_Block_Catalog {
 						'ancestor' => $block_type->ancestor,
 					)
 				),
-				'source'     => $block_type,
 				'keywords'   => $block_type->keywords,
 				'insertable' => block_has_support( $block_type, 'inserter', true ),
 			);
@@ -425,13 +405,14 @@ final class WP_Abilities_Block_Catalog {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param WP_Block_Type $block_type Block type.
+	 * @param string $name Block name.
 	 * @return array<string, mixed> More properties for the block.
 	 */
-	private function get_block_details( WP_Block_Type $block_type ): array {
-		$details = WP_Block_Markup::describe( $block_type );
+	private function get_block_details( string $name ): array {
+		$block_type = WP_Block_Type_Registry::get_instance()->get_registered( $name );
+		$details    = WP_Block_Type_Details::describe( $block_type );
 
-		foreach ( WP_Block_Markup::get_styles( $block_type ) as $name => $label ) {
+		foreach ( WP_Block_Type_Details::get_styles( $block_type ) as $name => $label ) {
 			$details['styles'][] = array(
 				'name'  => (string) $name,
 				'label' => $label,
@@ -455,13 +436,12 @@ final class WP_Abilities_Block_Catalog {
 	 * @return array[] List for `query()`.
 	 */
 	private function get_registered_patterns(): array {
+		WP_Block_Markup::load();
+
 		$patterns = array();
 		foreach ( WP_Block_Patterns_Registry::get_instance()->get_all_registered() as $pattern ) {
-			$categories = array();
-			foreach ( $pattern['categories'] ?? array() as $category ) {
-				$categories[] = self::PATTERN_CATEGORY_MIGRATIONS[ $category ] ?? $category;
-			}
-			$item = array(
+			$categories = WP_Block_Pattern_Content::get_categories( $pattern );
+			$item       = array(
 				'name'        => $pattern['name'],
 				'title'       => $pattern['title'],
 				'description' => $pattern['description'] ?? '',
@@ -477,14 +457,7 @@ final class WP_Abilities_Block_Catalog {
 						'template_types' => $pattern['templateTypes'] ?? null,
 					)
 				),
-				'source'     => array(
-					'content'  => $pattern['content'],
-					'metadata' => ( isset( $pattern['categories'] ) ? array( 'categories' => $categories ) : array() ) + array(
-						'patternName' => $pattern['name'],
-						'name'        => $pattern['title'],
-					),
-				),
-				'keywords'   => array_merge( $pattern['keywords'] ?? array(), $item['categories'] ),
+				'keywords'   => array_merge( $pattern['keywords'] ?? array(), $categories ),
 				'insertable' => $pattern['inserter'] ?? true,
 			);
 		}
@@ -499,6 +472,8 @@ final class WP_Abilities_Block_Catalog {
 	 * @return array[] List for `query()`.
 	 */
 	private function get_user_patterns(): array {
+		WP_Block_Markup::load();
+
 		$posts = get_posts(
 			array(
 				'post_type'    => 'wp_block',
@@ -511,68 +486,20 @@ final class WP_Abilities_Block_Catalog {
 
 		$patterns = array();
 		foreach ( $posts as $post ) {
-			$categories = get_the_terms( $post, 'wp_pattern_category' );
-			$categories = is_array( $categories ) ? $categories : array();
-			$is_synced  = 'unsynced' !== get_post_meta( $post->ID, 'wp_pattern_sync_status', true );
-			$name       = self::USER_PATTERN_PREFIX . $post->ID;
+			$categories = WP_Block_Pattern_Content::get_user_categories( $post );
 			$patterns[] = array(
 				'item'       => array(
-					'name'        => $name,
+					'name'        => WP_Block_Pattern_Content::USER_PATTERN_PREFIX . $post->ID,
 					'title'       => $post->post_title,
 					'description' => $post->post_excerpt,
 					'categories'  => wp_list_pluck( $categories, 'slug' ),
-					'synced'      => $is_synced,
-				),
-				'source'     => array(
-					'content'  => $is_synced ? get_comment_delimited_block_content( 'core/block', array( 'ref' => $post->ID ), '' ) : $post->post_content,
-					'metadata' => $is_synced ? null : array(
-						'categories'  => wp_list_pluck( $categories, 'slug' ),
-						'patternName' => $name,
-						'name'        => $post->post_title,
-					),
+					'synced'      => WP_Block_Pattern_Content::is_synced( $post ),
 				),
 				'keywords'   => wp_list_pluck( $categories, 'name' ),
 				'insertable' => true,
 			);
 		}
 		return $patterns;
-	}
-
-	/**
-	 * Returns what is needed to use a pattern.
-	 *
-	 * The editor also updates outdated blocks when it inserts a pattern, and many themes have them.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param array $pattern {
-	 *     Pattern.
-	 *
-	 *     @type string     $content  Content of the pattern.
-	 *     @type array|null $metadata What a block needs to be known as a copy of the pattern, or null for
-	 *                                a synced pattern.
-	 * }
-	 * @return array{content: string} More properties for the pattern.
-	 */
-	private function get_pattern_details( array $pattern ): array {
-		$content = $pattern['content'];
-		// The editor also gets the content of the patterns inside of a pattern, instead of references.
-		if ( has_block( 'core/pattern', $content ) ) {
-			$content = serialize_blocks( resolve_pattern_blocks( parse_blocks( $content ) ) );
-		}
-		$content = WP_Block_Markup::update( trim( $content ) );
-
-		// The same as `parsePattern()` in `gutenberg/packages/block-editor/src/store/utils.ts`.
-		$blocks = $pattern['metadata'] ? parse_blocks( $content ) : array();
-		if ( 1 === count( $blocks ) && null !== $blocks[0]['blockName'] ) {
-			$metadata = $blocks[0]['attrs']['metadata'] ?? array();
-			$name     = array_filter( array( 'name' => $metadata['name'] ?? '' ) );
-
-			$blocks[0]['attrs']['metadata'] = array_merge( $metadata, $pattern['metadata'], $name );
-
-			$content = serialize_blocks( $blocks );
-		}
-		return array( 'content' => $content );
 	}
 
 	/**
