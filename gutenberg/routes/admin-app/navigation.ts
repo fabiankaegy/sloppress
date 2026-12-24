@@ -907,8 +907,13 @@ function prepareLinkedEditor( path: string, event: Event ) {
 		};
 	};
 	// Only browsers that isolate the page of the editor load it without stopping this one.
+	const { pathname, searchParams } = new URL( path, window.location.href );
 	if (
-		path.includes( '/post.php' ) &&
+		pathname.endsWith( '/post.php' ) &&
+		// Another one could do something on the server.
+		Array.from( searchParams.keys() ).every( ( name ) =>
+			[ 'post', 'action' ].includes( name )
+		) &&
 		( isEditorSeparate() || event.type === 'pointerdown' ) &&
 		( event as PointerEvent ).pointerType !== 'touch' &&
 		! navigator.connection?.saveData
@@ -949,10 +954,15 @@ function listenToLinks() {
 			? ( getTarget( event ) ??
 				getPreviewedEditorPath( event.target as Element ) )
 			: undefined;
-		if ( path && path !== currentPath && canPreload( path ) ) {
+		if ( ! path || path === currentPath ) {
+			return;
+		}
+		// This one does not lock the post, unlike other requests of its address.
+		const isEditor = !! getEditorPath( path );
+		if ( isEditor || canPreload( path ) ) {
 			timeout = setTimeout(
 				() => {
-					if ( getEditorPath( path ) ) {
+					if ( isEditor ) {
 						prepareLinkedEditor( path, event );
 						return;
 					}
