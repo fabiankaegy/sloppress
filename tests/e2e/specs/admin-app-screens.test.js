@@ -313,7 +313,7 @@ test.describe( 'Screens in the admin app', () => {
 		userFactory,
 	} ) => {
 		// About three seconds for each screen.
-		test.setTimeout( 240_000 );
+		test.setTimeout( 300_000 );
 		const post = await postFactory.create( {
 			title: postFactory.uniqueTitle( 'Post' ),
 			status: 'publish',
@@ -330,9 +330,18 @@ test.describe( 'Screens in the admin app', () => {
 		const { user } = await userFactory.create( {
 			roles: [ 'author' ],
 		} );
+		await requestUtils.rest( {
+			method: 'POST',
+			path: `/wp/v2/posts/${ post.id }`,
+			data: { content: 'Changed' },
+		} );
+		const [ revision ] = await requestUtils.rest( {
+			path: `/wp/v2/posts/${ post.id }/revisions`,
+		} );
 		// These need to know what to show.
 		const queries = {
 			'/comment.php': `action=editcomment&c=${ comment.id }`,
+			'/revision.php': `revision=${ revision.id }`,
 			'/term.php': 'taxonomy=category&tag_ID=1',
 			'/user-edit.php': `user_id=${ user.id }`,
 		};
@@ -628,6 +637,96 @@ test.describe( 'Screens in the admin app', () => {
 		await expect( glance.locator( '.inside' ) ).toBeHidden();
 		await toggle();
 		await expect( glance.locator( '.inside' ) ).toBeVisible();
+	} );
+
+	test( 'saves a menu, and asks before changes to it get lost', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		const name = `Menu ${ randomUUID() }`;
+		await requestUtils.activateTheme( 'twentytwentyone' );
+		await admin.visitAdminPage( 'nav-menus.php', 'action=edit&menu=0' );
+		await expect( heading( page, 'Menus' ) ).toBeVisible();
+		const expectSamePage = await markPage( page );
+
+		const app = getApp( page );
+		await app.getByLabel( 'Menu Name' ).fill( name );
+		await app.getByRole( 'button', { name: 'Create Menu' } ).click();
+		await expect(
+			app.getByRole( 'button', { name: 'Save Menu' } )
+		).toBeVisible();
+
+		await app.getByRole( 'button', { name: 'Custom Links' } ).click();
+		await app.getByLabel( 'URL' ).fill( 'https://example.org/' );
+		await app.getByLabel( 'Link Text' ).fill( 'Harbour' );
+		await app
+			.locator( '#add-custom-links' )
+			.getByRole( 'button', { name: 'Add to Menu' } )
+			.click();
+		const item = app.locator( '#menu-to-edit .menu-item-title' );
+		await expect( item ).toHaveText( 'Harbour' );
+
+		page.once( 'dialog', ( dialog ) => dialog.dismiss() );
+		await page.locator( '#menu-posts > a' ).click();
+		await expect( item ).toBeVisible();
+		await expect( page.locator( '#menu-appearance' ) ).toHaveClass(
+			/wp-has-current-submenu/
+		);
+
+		await app.getByRole( 'button', { name: 'Save Menu' } ).click();
+		await expect( app ).toContainText( `${ name } has been updated.` );
+		await expect( item ).toHaveText( 'Harbour' );
+		await page.locator( '#menu-posts > a' ).click();
+		await expect( heading( page, 'Posts' ) ).toBeVisible();
+		await expectSamePage();
+	} );
+
+	test( 'compares the revisions of a post', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		const post = await requestUtils.createPost( {
+			title: 'Opening hours',
+			content: 'Open until five.',
+			status: 'publish',
+		} );
+		for ( const content of [ 'Open until six.', 'Open until seven.' ] ) {
+			await requestUtils.rest( {
+				method: 'POST',
+				path: `/wp/v2/posts/${ post.id }`,
+				data: { content },
+			} );
+		}
+		const [ { id } ] = await requestUtils.rest( {
+			path: `/wp/v2/posts/${ post.id }/revisions`,
+		} );
+
+		await admin.visitAdminPage( 'revision.php', `revision=${ id }` );
+		await expect(
+			heading( page, 'Compare Revisions of “Opening hours”' )
+		).toBeVisible();
+		const app = getApp( page );
+		await expect(
+			app.getByRole( 'cell', { name: 'Added: Open until seven.' } )
+		).toBeVisible();
+		await app.getByRole( 'button', { name: 'Previous' } ).click();
+		await expect(
+			app.getByRole( 'cell', { name: 'Added: Open until six.' } )
+		).toBeVisible();
+	} );
+
+	test( 'shows what is new, and who made it', async ( { admin, page } ) => {
+		await admin.visitAdminPage( 'about.php' );
+		const expectSamePage = await markPage( page );
+		const app = getApp( page );
+		await app.getByRole( 'link', { name: 'Freedoms' } ).click();
+		await expect( heading( page, 'The Four Freedoms' ) ).toBeVisible();
+		await expect(
+			app.getByRole( 'heading', { name: 'The 1st Freedom' } )
+		).toBeVisible();
+		await expectSamePage();
 	} );
 
 	test( 'remembers the choice of the classic screen', async ( {
