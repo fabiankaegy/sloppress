@@ -97,7 +97,7 @@ function wp_admin_app_get_files() {
 function wp_admin_app_show_screen() {
 	global $pagenow, $plugin_page;
 
-	if ( isset( $plugin_page ) || defined( 'IFRAME_REQUEST' ) || wp_doing_ajax() || ! isset( wp_get_admin_app_screens()[ $pagenow ] ) ) {
+	if ( ! isset( $pagenow ) || isset( $plugin_page ) || defined( 'IFRAME_REQUEST' ) || wp_doing_ajax() || ! isset( wp_get_admin_app_screens()[ $pagenow ] ) ) {
 		return;
 	}
 
@@ -113,14 +113,14 @@ function wp_admin_app_show_screen() {
 	}
 
 	wp_admin_app_init( 'admin-screen' );
-	add_action( 'admin-app-wp-admin_init', 'wp_admin_app_register_screen_routes', 20 );
 	add_action( 'all_admin_notices', 'wp_admin_app_print_screen', PHP_INT_MAX );
 	add_action( 'admin_footer', 'wp_admin_app_print_screen_data', PHP_INT_MAX );
 }
 add_action( 'current_screen', 'wp_admin_app_show_screen', PHP_INT_MAX, 0 );
 
 /**
- * Lets one route of the app show all of the screens.
+ * Lets one route of the app show all of the screens. They also open from the list of posts,
+ * which has a route of its own.
  */
 function wp_admin_app_register_screen_routes() {
 	foreach ( array_keys( wp_get_admin_app_screens() ) as $file ) {
@@ -129,6 +129,7 @@ function wp_admin_app_register_screen_routes() {
 		}
 	}
 }
+add_action( 'admin-app-wp-admin_init', 'wp_admin_app_register_screen_routes', 20 );
 
 /**
  * Prints the element that the app renders in.
