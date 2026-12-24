@@ -1,5 +1,6 @@
 import type { Field } from '@wordpress/dataviews';
 import { ContentControl } from './content-control';
+import { CountLink } from './count-link';
 import type { Values } from './types';
 
 /**
@@ -13,6 +14,13 @@ export function getPostField( field: Field< Values > ): Field< Values > {
 	const { id, type, elements } = field;
 	if ( id === 'content' ) {
 		return { ...field, Edit: ContentControl };
+	}
+	if ( id === 'revisions' || id === 'comments' ) {
+		return {
+			...field,
+			isVisible: ( item ) => !! item[ id ],
+			render: CountLink,
+		};
 	}
 	if ( id === 'ping_status' ) {
 		return {

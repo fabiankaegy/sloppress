@@ -160,3 +160,26 @@ it( 'needs a page when the server did not take a picture that someone chose', ()
 	expect( save( markup ).isShown ).toBe( false );
 	vi.unstubAllGlobals();
 } );
+
+it( 'needs no new page for custom fields that nobody sees', () => {
+	const fields = ( values: Record< string, string > ) =>
+		`<div id="postcustom">${ Object.entries( values )
+			.map(
+				( [ id, value ] ) =>
+					`<input name="meta[${ id }][value]" value="${ value }">`
+			)
+			.join( '' ) }</div>`;
+	const { get, save } = showBox( fields( { 1: 'old' } ) );
+	expect( save( fields( { 1: 'new', 2: 'another' } ) ) ).toEqual( {
+		mayNeedPage: false,
+		isShown: true,
+	} );
+	expect( get( 'input' ).value ).toBe( 'new' );
+
+	// JSDOM has no layout.
+	get( '#postcustom' ).getClientRects = () =>
+		[ {} ] as unknown as DOMRectList;
+	expect( save( fields( { 1: 'new', 2: 'another' } ) ).isShown ).toBe(
+		false
+	);
+} );

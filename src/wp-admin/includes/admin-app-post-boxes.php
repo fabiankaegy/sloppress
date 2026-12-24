@@ -49,16 +49,24 @@ function _wp_get_replaced_post_boxes() {
 function wp_admin_app_add_post_boxes( $post ) {
 	require_once ABSPATH . 'wp-admin/includes/meta-boxes.php';
 	register_and_do_post_meta_boxes( $post );
-	$GLOBALS['_wp_plugin_post_boxes'] = _wp_find_plugin_post_boxes( $post->post_type );
-	if ( in_array( 'submitdiv', $GLOBALS['_wp_plugin_post_boxes'], true ) ) {
+	$plugin_boxes                     = _wp_find_plugin_post_boxes( $post );
+	$GLOBALS['_wp_plugin_post_boxes'] = $plugin_boxes;
+	if ( in_array( 'submitdiv', $plugin_boxes, true ) ) {
 		return false;
+	}
+
+	$replaced = _wp_get_replaced_post_boxes();
+	if ( post_type_supports( $post->post_type, 'editor' ) ) {
+		// These need the script of the classic screen. Like for posts there, someone has to ask for them first.
+		$replaced = array_diff( $replaced, array( 'post_custom_meta_box', 'post_trackback_meta_box' ) );
+		add_filter( 'default_hidden_meta_boxes', static fn( $hidden ) => array_merge( $hidden, array( 'postcustom', 'trackbacksdiv' ) ), 1 );
 	}
 
 	$has_boxes = false;
 	foreach ( $GLOBALS['wp_meta_boxes'][ $post->post_type ] ?? array() as $context => $priorities ) {
 		foreach ( $priorities as $priority => $boxes ) {
 			foreach ( $boxes as $id => $box ) {
-				if ( $box && in_array( $box['callback'], _wp_get_replaced_post_boxes(), true ) ) {
+				if ( $box && in_array( $box['callback'], $replaced, true ) && ! in_array( $id, $plugin_boxes, true ) ) {
 					unset( $GLOBALS['wp_meta_boxes'][ $post->post_type ][ $context ][ $priority ][ $id ] );
 				} elseif ( $box ) {
 					$has_boxes = true;
@@ -96,20 +104,20 @@ function wp_admin_app_add_post_boxes( $post ) {
 }
 
 /**
- * Returns the IDs of the meta boxes of core that a plugin removed, or replaced with its own.
+ * Returns the IDs of the meta boxes of core that a plugin removed, replaced with its own, or adds something to.
  *
  * @access private
  *
- * @param string $post_type The post type.
+ * @param WP_Post $post The post.
  * @return string[] The IDs.
  */
-function _wp_find_plugin_post_boxes( $post_type ) {
+function _wp_find_plugin_post_boxes( $post ) {
 	$is_core = array();
-	foreach ( $GLOBALS['wp_meta_boxes'][ $post_type ] ?? array() as $priorities ) {
+	foreach ( $GLOBALS['wp_meta_boxes'][ $post->post_type ] ?? array() as $priorities ) {
 		foreach ( $priorities as $boxes ) {
 			foreach ( $boxes as $id => $box ) {
 				// A removed box is false. It can be back in another place.
-				$is_core[ $id ] = ! empty( $is_core[ $id ] ) || $box && in_array( $box['callback'], _wp_get_replaced_post_boxes(), true );
+				$is_core[ $id ] = ! empty( $is_core[ $id ] ) || $box && in_array( $box['callback'], _wp_get_replaced_post_boxes(), true ) && ! _wp_is_post_box_extended( $id, $post );
 			}
 		}
 	}
@@ -117,7 +125,36 @@ function _wp_find_plugin_post_boxes( $post_type ) {
 }
 
 /**
- * Returns the fields that the form of a post does not have, because a plugin removed their meta box or has its own.
+ * Checks whether a plugin adds something to a meta box of core.
+ *
+ * @access private
+ *
+ * @param string  $id   The ID of the box.
+ * @param WP_Post $post The post.
+ * @return bool Whether it does.
+ */
+function _wp_is_post_box_extended( $id, $post ) {
+	if ( 'postimagediv' === $id ) {
+		/** This filter is documented in wp-admin/includes/post.php */
+		return '' !== trim( (string) apply_filters( 'admin_post_thumbnail_html', '', $post->ID, (int) get_post_thumbnail_id( $post ) ) );
+	}
+	$actions = array(
+		'commentstatusdiv' => array( 'post_comment_status_meta_box-options' => array( $post ) ),
+		'pageparentdiv'    => array(
+			'page_attributes_meta_box_template' => array( $post->page_template ? $post->page_template : false, $post ),
+			'page_attributes_misc_attributes'   => array( $post ),
+		),
+	);
+	foreach ( $actions[ $id ] ?? array() as $action => $args ) {
+		if ( array_filter( _wp_get_plugin_output( $action, $args ), '_wp_is_visible_output' ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * Returns the fields that the form of a post does not have, because a plugin removed or changed their meta box.
  *
  * @access private
  *
@@ -126,11 +163,13 @@ function _wp_find_plugin_post_boxes( $post_type ) {
 function _wp_get_fields_of_plugin_boxes() {
 	$fields = array(
 		'authordiv'        => array( 'author' ),
+		'commentsdiv'      => array( 'comments' ),
 		'commentstatusdiv' => array( 'comment_status', 'ping_status' ),
 		'formatdiv'        => array( 'format' ),
 		'pageparentdiv'    => array( 'menu_order', 'parent', 'template' ),
 		'postexcerpt'      => array( 'excerpt' ),
 		'postimagediv'     => array( 'featured_media' ),
+		'revisionsdiv'     => array( 'revisions' ),
 	);
 	foreach ( get_taxonomies( array(), 'objects' ) as $taxonomy ) {
 		$id                                    = $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name;
@@ -296,7 +335,7 @@ function _wp_get_content_editor( $post ) {
  * @param string $nonce     The nonce of the screen.
  * @param int    $id        The ID of the post.
  * @param string $url       The URL that WordPress leads to after the save.
- * @return array What the server has for the post in `saved`, its `boxes`, and the `notices`.
+ * @return array What the server has for the post in `saved`, its `boxes`, the `notices`, and the `message` of a plugin.
  * @throws RuntimeException When the user can not edit the post.
  */
 function wp_admin_app_get_saved_post_boxes( $post_type, $nonce, $id, $url ) {
@@ -323,6 +362,8 @@ function wp_admin_app_get_saved_post_boxes( $post_type, $nonce, $id, $url ) {
 		'saved'   => wp_admin_app_get_saved_post( $post ),
 		'boxes'   => wp_admin_app_get_post_boxes( $post ),
 		'notices' => _wp_balance_html( $notices ),
+		// Without the names of the buttons, WordPress always has number 4. Another one is from a plugin.
+		'message' => empty( $args['message'] ) || 4 === (int) $args['message'] ? null : _wp_get_post_updated_message( $post, (int) $args['message'] ),
 	);
 }
 
@@ -335,7 +376,16 @@ function wp_admin_app_get_saved_post_boxes( $post_type, $nonce, $id, $url ) {
  * @param array    $args     The post, and the meta box.
  */
 function _wp_print_post_box( $callback, $args ) {
+	if ( 'post_custom_meta_box' === $callback ) {
+		// A key with a field would be in the form twice, and the old value would win.
+		$fields    = _wp_get_post_field_meta( $args[0]->post_type );
+		$is_hidden = static fn( $is_protected, $key ) => $is_protected || isset( $fields[ $key ] );
+		add_filter( 'is_protected_meta', $is_hidden, 10, 2 );
+	}
 	$html = _wp_get_post_box_output( $callback, $args ) ?? '<p>' . esc_html__( 'This box does not work right now.' ) . '</p>';
+	if ( isset( $is_hidden ) ) {
+		remove_filter( 'is_protected_meta', $is_hidden );
+	}
 	echo _wp_balance_html( $html ); // phpcs:ignore WordPress.Security.EscapeOutput -- The classic screen prints it as it is.
 }
 

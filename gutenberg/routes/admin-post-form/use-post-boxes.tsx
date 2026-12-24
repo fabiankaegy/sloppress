@@ -18,6 +18,7 @@ import {
 import type { RefObject } from 'react';
 import { ClassicValues, getClassicTitle } from './classic-values';
 import { BOXES_CLASS } from './content-control';
+import { withPluginMessage } from './plugin-message';
 import { followBoxes, normalize } from './refresh-boxes';
 import type { PostBoxes, SavedBoxes, SavedPost, Values } from './types';
 
@@ -518,11 +519,18 @@ export function usePostBoxes(
 					} catch {
 						// The new page says what is wrong.
 					}
+					const lastMessage = withPluginMessage(
+						message,
+						answer?.message
+					);
+					if ( answer?.message ) {
+						showMessage( lastMessage );
+					}
 					const isShown =
 						!! answer?.boxes && sent.refresh( answer.boxes );
 					if ( ! isShown && ! isChangedRef.current ) {
 						leave( url, {
-							message,
+							message: lastMessage,
 							notices: answer?.notices,
 						} );
 						return undefined;
