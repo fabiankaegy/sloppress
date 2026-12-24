@@ -1356,8 +1356,8 @@ function wp_default_scripts( $scripts ) {
 				__( 'https://wordpress.org/documentation/article/site-editor/' ),
 				sprintf(
 					'<button type="button" data-action="%1$s" class="button switch-to-editor">%2$s</button>',
-					esc_url( admin_url( 'site-editor.php' ) ),
-					__( 'Use Site Editor' )
+					esc_url( admin_url( wp_admin_app_get_styles_url() ) ),
+					__( 'Edit styles' )
 				)
 			),
 		)

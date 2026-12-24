@@ -33,8 +33,8 @@ const getSteps = (
 					text: __(
 						'Design everything on your site — from the header down to the footer, all using blocks and patterns.'
 					),
-					label: __( 'Open site editor' ),
-					href: `${ adminUrl }site-editor.php`,
+					label: __( 'Edit templates' ),
+					href: `${ adminUrl }themes.php?page=templates`,
 				},
 				{
 					icon: brush,
@@ -45,7 +45,7 @@ const getSteps = (
 						'Tweak your site, or give it a whole new look! Get creative — how about a new color palette or font?'
 					),
 					label: __( 'Edit styles' ),
-					href: `${ adminUrl }site-editor.php?p=%2Fstyles`,
+					href: `${ adminUrl }themes.php?page=styles`,
 				},
 			]
 		: [
