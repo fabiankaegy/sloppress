@@ -219,7 +219,7 @@
 		grid-template-columns: auto minmax(0, 1fr) auto;
 		gap: var(--wpds-dimension-gap-xs) var(--wpds-dimension-gap-md);
 
-		> :not(.admin-app__health-dot, .admin-app__disclosure-title, svg) {
+		> span:not(.admin-app__health-dot, .admin-app__disclosure-title) {
 			grid-area: 2 / 2;
 			justify-self: start;
 		}
