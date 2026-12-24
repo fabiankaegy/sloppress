@@ -723,3 +723,17 @@ body {
 		}
 	}
 }
+
+/* On a phone, the toolbar has the size and the menus of core, in the colors of the frame. */
+@media screen and (max-width: 782px) {
+
+	#wpadminbar {
+		background: var(--wp-admin-chrome-bg);
+	}
+
+	#wpadminbar > #wp-toolbar .ab-top-menu > li > .ab-item,
+	#wpadminbar > #wp-toolbar .ab-top-menu > li > .ab-item :is(.ab-icon, .ab-label),
+	#wpadminbar > #wp-toolbar .ab-top-menu > li > .ab-item::before {
+		color: var(--wp-admin-chrome-fg);
+	}
+}

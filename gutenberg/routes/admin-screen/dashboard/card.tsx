@@ -33,7 +33,8 @@ import type { Widget } from './types';
  * @param props.getMoves    Returns the directions that it can move to.
  * @param props.onMove      Moves it.
  * @param props.onToggle    Shows or hides its content.
- * @param props.onHide      Takes it off the dashboard.
+ * @param props.hideLabel   What that is called.
+ * @param props.onHide      Takes it off the screen.
  * @param props.onConfigure Opens its settings.
  * @param props.onDragStart Gets the event of the pointer on its header.
  * @param props.children    The content.
@@ -44,6 +45,7 @@ export function Card( {
 	getMoves,
 	onMove,
 	onToggle,
+	hideLabel,
 	onHide,
 	onConfigure,
 	onDragStart,
@@ -54,6 +56,7 @@ export function Card( {
 	getMoves: () => Direction[];
 	onMove: ( direction: Direction ) => void;
 	onToggle: () => void;
+	hideLabel: string;
 	onHide: () => void;
 	onConfigure: () => void;
 	onDragStart: ( event: React.PointerEvent ) => void;
@@ -178,7 +181,7 @@ export function Card( {
 											onClose();
 										} }
 									>
-										{ __( 'Hide from the dashboard' ) }
+										{ hideLabel }
 									</MenuItem>
 								</MenuGroup>
 							</>
