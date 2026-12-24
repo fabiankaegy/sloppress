@@ -261,6 +261,7 @@ class WP_Theme_JSON {
 	 *              Added `text-indent` property.
 	 * @since 7.1.0 Added `min-width` and `text-shadow`.
 	 * @since 7.2.0 Added `background-clip`.
+	 * @since 7.3.0 Added `text-wrap`.
 	 * @var array
 	 */
 	const PROPERTIES_METADATA = array(
@@ -327,6 +328,7 @@ class WP_Theme_JSON {
 		'text-shadow'                       => array( 'typography', 'textShadow' ),
 		'text-transform'                    => array( 'typography', 'textTransform' ),
 		'text-indent'                       => array( 'typography', 'textIndent' ),
+		'text-wrap'                         => array( 'typography', 'textWrap' ),
 		'filter'                            => array( 'filter', 'duotone' ),
 		'box-shadow'                        => array( 'shadow' ),
 		'height'                            => array( 'dimensions', 'height' ),
@@ -589,6 +591,7 @@ class WP_Theme_JSON {
 	 * @since 7.1.0 Added support for `background.gradient`,`dimensions.minWidth`,
 	 *              and `typography.textShadow`.
 	 * @since 7.2.0 Added support for `background.backgroundClip`.
+	 * @since 7.3.0 Added support for `typography.textWrap`.
 	 * @var array
 	 */
 	const VALID_STYLES = array(
@@ -651,6 +654,7 @@ class WP_Theme_JSON {
 			'textIndent'     => null,
 			'textShadow'     => null,
 			'textTransform'  => null,
+			'textWrap'       => null,
 			'writingMode'    => null,
 		),
 		'css'        => null,
@@ -991,6 +995,7 @@ class WP_Theme_JSON {
 	 * Processes pseudo-selectors for any node (block or variation).
 	 *
 	 * @since 7.0.0
+	 * @since 7.3.0 Added the `$default_node` parameter.
 	 *
 	 * @param array      $node            The node data (block or variation).
 	 * @param string     $base_selector   The base selector.
@@ -998,9 +1003,10 @@ class WP_Theme_JSON {
 	 * @param string     $block_name      The block name.
 	 * @param array|null $block_metadata  Metadata about the block to get styles for.
 	 * @param array|null $style_variation Style variation metadata.
+	 * @param array|null $default_node    For a breakpoint node, the node outside the breakpoint.
 	 * @return array Array of pseudo-selector declarations.
 	 */
-	private function process_pseudo_selectors( $node, $base_selector, $settings, $block_name, $block_metadata = null, $style_variation = null ) {
+	private function process_pseudo_selectors( $node, $base_selector, $settings, $block_name, $block_metadata = null, $style_variation = null, $default_node = null ) {
 		$pseudo_declarations = array();
 		$add_declarations    = static function ( $selector, $declarations ) use ( &$pseudo_declarations ) {
 			if ( empty( $declarations ) ) {
@@ -1029,29 +1035,46 @@ class WP_Theme_JSON {
 				$base_styles[] = $layer;
 			}
 		}
+		if ( is_array( $block_metadata ) ) {
+			$base_styles[] = self::get_text_clip_base_block_styles( $block_metadata );
+		}
 
 		foreach ( static::VALID_BLOCK_PSEUDO_SELECTORS[ $block_name ] as $pseudo_selector ) {
 			if ( isset( $node[ $pseudo_selector ] ) ) {
-				$pseudo_node = $node[ $pseudo_selector ];
+				$pseudo_node          = $node[ $pseudo_selector ];
+				$feature_declarations = array();
 
 				if ( is_array( $block_metadata ) ) {
 					$feature_declarations = $this->get_feature_declarations_for_node( $block_metadata, $pseudo_node );
 					$feature_declarations = self::update_paragraph_text_indent_selector( $feature_declarations, $settings, $block_name );
 					$feature_declarations = self::update_button_width_declarations( $feature_declarations, $settings );
+				}
 
-					foreach ( $feature_declarations as $feature_selector => $declarations ) {
-						$target_selector   = is_array( $style_variation )
-							? static::get_block_style_variation_feature_selector( $style_variation, $feature_selector )
-							: $feature_selector;
-						$combined_selector = static::append_to_selector( $target_selector, $pseudo_selector );
+				// Mirror of `get_state_base_styles()`: the default pseudo-state comes nearest.
+				$pseudo_base = is_array( $default_node[ $pseudo_selector ] ?? null )
+					? array_merge( array( $default_node[ $pseudo_selector ] ), $base_styles )
+					: $base_styles;
 
-						$add_declarations( $combined_selector, $declarations );
-					}
+				// `$pseudo_node` has lost its feature styles, so check the untouched state.
+				$declarations = static::compute_style_properties( $pseudo_node, $settings, null, null );
+				$declarations = self::get_state_declarations_with_text_clip_escapes(
+					$declarations,
+					$node[ $pseudo_selector ],
+					$pseudo_base,
+					$block_metadata['selectors'] ?? array(),
+					$feature_declarations
+				);
+
+				foreach ( $feature_declarations as $feature_selector => $individual_feature_declarations ) {
+					$target_selector   = is_array( $style_variation )
+						? static::get_block_style_variation_feature_selector( $style_variation, $feature_selector )
+						: $feature_selector;
+					$combined_selector = static::append_to_selector( $target_selector, $pseudo_selector );
+
+					$add_declarations( $combined_selector, $individual_feature_declarations );
 				}
 
 				$combined_selector = static::append_to_selector( $base_selector, $pseudo_selector );
-				$declarations      = static::compute_style_properties( $pseudo_node, $settings, null, null );
-				$declarations      = self::get_state_declarations_with_text_clip_escapes( $declarations, $pseudo_node, $base_styles );
 				$add_declarations( $combined_selector, $declarations );
 			}
 		}
@@ -2115,6 +2138,7 @@ class WP_Theme_JSON {
 	 * @since 6.6.0 Added boolean `skip_root_layout_styles` and `include_block_style_variations` options
 	 *              to control styles output as desired.
 	 * @since 7.0.0 Deprecated 'base-layout-styles' type; added `base_layout_styles` option for classic themes.
+	 * @since 7.3.0 Added the private `text_clip_base_blocks` option.
 	 *
 	 * @param string[] $types   Types of styles to load. Will load all by default. It accepts:
 	 *                          - `variables`: only the CSS Custom Properties for presets & custom ones.
@@ -2131,6 +2155,8 @@ class WP_Theme_JSON {
 	 *     @type bool   $skip_root_layout_styles         Omits root layout styles from the generated stylesheet. Default false.
 	 *     @type bool   $base_layout_styles              When true generates only base layout styles without alignment rules. Default false.
 	 *     @type bool   $include_block_style_variations  Includes styles for block style variations in the generated stylesheet. Default false.
+	 *     @type array  $text_clip_base_blocks           Private. Block type styles the nodes layer over, read only to escape
+	 *                                                   a text clip set there. They are never output.
 	 * }
 	 * @return string The resulting stylesheet.
 	 */
@@ -2154,6 +2180,14 @@ class WP_Theme_JSON {
 		$blocks_metadata = static::get_blocks_metadata();
 		$style_nodes     = static::get_style_nodes( $this->theme_json, $blocks_metadata, $options );
 		$setting_nodes   = static::get_setting_nodes( $this->theme_json, $blocks_metadata );
+
+		// `get_block_classes()` passes only node metadata to `get_styles_for_block()`.
+		if ( ! empty( $options['text_clip_base_blocks'] ) ) {
+			foreach ( $style_nodes as &$node ) {
+				$node['text_clip_base_blocks'] = $options['text_clip_base_blocks'];
+			}
+			unset( $node );
+		}
 
 		$root_style_key    = array_search( static::ROOT_BLOCK_SELECTOR, array_column( $style_nodes, 'selector' ), true );
 		$root_settings_key = array_search( static::ROOT_BLOCK_SELECTOR, array_column( $setting_nodes, 'selector' ), true );
@@ -2913,18 +2947,39 @@ class WP_Theme_JSON {
 			return $node;
 		}
 
-		foreach ( $node['selectors'] as $feature => $selector ) {
+		$node['selectors'] = static::scope_feature_selectors( $scope, $node['selectors'] );
+
+		return $node;
+	}
+
+	/**
+	 * Scopes a block's feature selectors, e.g. `$selectors['border']`, to a
+	 * given selector. Handles both a feature's own selector and the selectors
+	 * of any of its subfeatures.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $scope             Selector to scope to.
+	 * @param array  $feature_selectors Map of feature selectors to scope.
+	 * @return array Map of scoped feature selectors.
+	 */
+	protected static function scope_feature_selectors( $scope, $feature_selectors ) {
+		if ( empty( $feature_selectors ) ) {
+			return $feature_selectors;
+		}
+
+		foreach ( $feature_selectors as $feature => $selector ) {
 			if ( is_string( $selector ) ) {
-				$node['selectors'][ $feature ] = static::scope_selector( $scope, $selector );
+				$feature_selectors[ $feature ] = static::scope_selector( $scope, $selector );
 			}
 			if ( is_array( $selector ) ) {
 				foreach ( $selector as $subfeature => $subfeature_selector ) {
-					$node['selectors'][ $feature ][ $subfeature ] = static::scope_selector( $scope, $subfeature_selector );
+					$feature_selectors[ $feature ][ $subfeature ] = static::scope_selector( $scope, $subfeature_selector );
 				}
 			}
 		}
 
-		return $node;
+		return $feature_selectors;
 	}
 
 	/**
@@ -3897,11 +3952,21 @@ class WP_Theme_JSON {
 							isset( $selectors[ $name ]['states'][ $custom_state ] )
 						) {
 							$custom_css_selector = $selectors[ $name ]['states'][ $custom_state ];
-							$nodes[]             = array(
+
+							/*
+							 * A custom state's selector replaces the block's root selector
+							 * rather than being appended to it, so a feature selector that
+							 * targets an inner element has to be scoped to it. Left as is,
+							 * the feature's styles would apply to every instance of the
+							 * block instead of only those in the custom state.
+							 */
+							$custom_state_feature_selectors = static::scope_feature_selectors( $custom_css_selector, $feature_selectors );
+
+							$nodes[] = array(
 								'name'       => $name,
 								'path'       => array( 'styles', 'blocks', $name, $custom_state ),
 								'selector'   => $custom_css_selector,
-								'selectors'  => $feature_selectors,
+								'selectors'  => $custom_state_feature_selectors,
 								'elements'   => $selectors[ $name ]['elements'] ?? array(),
 								'duotone'    => $duotone_selector,
 								'variations' => $variation_selectors,
@@ -3917,7 +3982,7 @@ class WP_Theme_JSON {
 											'name'       => $name,
 											'path'       => array( 'styles', 'blocks', $name, $custom_state, $pseudo ),
 											'selector'   => $compound_css_selector,
-											'selectors'  => $feature_selectors,
+											'selectors'  => static::scope_feature_selectors( $compound_css_selector, $feature_selectors ),
 											'elements'   => $selectors[ $name ]['elements'] ?? array(),
 											'duotone'    => $duotone_selector,
 											'variations' => $variation_selectors,
@@ -4049,8 +4114,11 @@ class WP_Theme_JSON {
 	 * Returns the style objects a state node layers over, nearest first.
 	 *
 	 * Drops the path's state keys (e.g. `@mobile`) from the innermost outward.
+	 * A breakpoint pseudo-state (e.g. `@mobile` `:hover`) also layers over the
+	 * default pseudo-state.
 	 *
 	 * @since 7.2.0
+	 * @since 7.3.0 Includes the default pseudo-state for a breakpoint pseudo-state.
 	 *
 	 * @param string[]             $path     Path to the node within the theme.json tree.
 	 * @param array<string, mixed> $tree     The theme.json tree to read from.
@@ -4061,6 +4129,21 @@ class WP_Theme_JSON {
 		$state_keys  = self::get_style_state_keys( $settings );
 		$base_path   = $path;
 		$base_styles = array();
+
+		// A breakpoint pseudo-state is output after the default pseudo-state, so that comes nearest.
+		$count = count( $path );
+		if (
+			$count >= 2 &&
+			in_array( $path[ $count - 1 ], array_merge( ...array_values( static::VALID_BLOCK_PSEUDO_SELECTORS ) ), true ) &&
+			array_key_exists( $path[ $count - 2 ], static::get_viewport_media_queries( $settings['viewport'] ?? null ) )
+		) {
+			$default_pseudo_path = $path;
+			unset( $default_pseudo_path[ $count - 2 ] );
+			$layer = _wp_array_get( $tree, array_values( $default_pseudo_path ) );
+			if ( is_array( $layer ) ) {
+				$base_styles[] = $layer;
+			}
+		}
 
 		foreach ( array_reverse( array_keys( $path ) ) as $index ) {
 			if ( ! in_array( $path[ $index ], $state_keys, true ) ) {
@@ -4078,19 +4161,50 @@ class WP_Theme_JSON {
 	}
 
 	/**
+	 * Returns the block type styles a block node layers over, from the private
+	 * `text_clip_base_blocks` stylesheet option.
+	 *
+	 * A block style variation instance stylesheet is built from the variation
+	 * alone, so it cannot otherwise see a text clip set for its block type.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $block_metadata Metadata about the block to get styles for.
+	 * @return array<string, mixed> The block type styles, empty when there are none.
+	 */
+	private static function get_text_clip_base_block_styles( array $block_metadata ): array {
+		$path = $block_metadata['path'] ?? array();
+		if ( empty( $block_metadata['text_clip_base_blocks'] ) || 'blocks' !== ( $path[1] ?? null ) || ! isset( $path[2] ) || in_array( 'elements', $path, true ) ) {
+			return array();
+		}
+
+		$base_styles = $block_metadata['text_clip_base_blocks'][ $path[2] ] ?? array();
+
+		return is_array( $base_styles ) ? $base_styles : array();
+	}
+
+	/**
 	 * Adds the declarations a state needs to escape a text clip set below it.
 	 *
-	 * @since 7.2.0
+	 * The text fill reset goes on the block's `color` feature selector and the
+	 * clip escape on its `background` one, where those styles are output.
+	 * Without those selectors, both stay on the state's own selector.
 	 *
-	 * @param array[]              $declarations Declarations generated for the state.
-	 * @param array<string, mixed> $state_style  State style object.
-	 * @param array[]              $base_styles  Style objects the state layers over, nearest first.
+	 * @since 7.2.0
+	 * @since 7.3.0 Added the `$feature_selectors` and `$feature_declarations` parameters.
+	 *
+	 * @param array[]                $declarations         Declarations generated for the state.
+	 * @param array<string, mixed>   $state_style          State style object, as in the theme.json data.
+	 * @param array[]                $base_styles          Style objects the state layers over, nearest first.
+	 * @param array<string, mixed>   $feature_selectors    Optional. The block's feature selectors.
+	 * @param array<string, array[]> $feature_declarations Optional. Feature declarations keyed by selector,
+	 *                                                     which receive the escapes for feature selectors.
 	 * @return array[] Declarations with the escapes applied where needed.
 	 *
 	 * @phpstan-param list<array{ name: non-falsy-string, value: scalar }> $declarations
 	 * @phpstan-return list<array{ name: non-falsy-string, value: scalar }>
 	 */
-	private static function get_state_declarations_with_text_clip_escapes( array $declarations, array $state_style, array $base_styles ): array {
+	private static function get_state_declarations_with_text_clip_escapes( array $declarations, array $state_style, array $base_styles, array $feature_selectors = array(), array &$feature_declarations = array() ): array {
 		$base_clip = '';
 		foreach ( $base_styles as $base_style ) {
 			if ( ! empty( $base_style['background']['backgroundClip'] ) ) {
@@ -4103,16 +4217,29 @@ class WP_Theme_JSON {
 			return $declarations;
 		}
 
-		$escapes = array_merge(
-			wp_get_state_text_clip_escape( $state_style, $base_clip ),
-			wp_get_state_text_fill_reset( $state_style )
+		$escapes = array(
+			'background' => wp_get_state_text_clip_escape( $state_style, $base_clip ),
+			'color'      => wp_get_state_text_fill_reset( $state_style ),
 		);
 
-		foreach ( $escapes as $name => $value ) {
-			$declarations[] = array(
-				'name'  => $name,
-				'value' => $value,
-			);
+		foreach ( $escapes as $feature => $properties ) {
+			$feature_selector = $feature_selectors[ $feature ] ?? null;
+			if ( is_array( $feature_selector ) ) {
+				$subfeature       = 'color' === $feature ? 'text' : 'root';
+				$feature_selector = $feature_selector[ $subfeature ] ?? $feature_selector['root'] ?? null;
+			}
+
+			foreach ( $properties as $name => $value ) {
+				$declaration = array(
+					'name'  => $name,
+					'value' => $value,
+				);
+				if ( is_string( $feature_selector ) ) {
+					$feature_declarations[ $feature_selector ][] = $declaration;
+				} else {
+					$declarations[] = $declaration;
+				}
+			}
 		}
 
 		return $declarations;
@@ -4139,6 +4266,8 @@ class WP_Theme_JSON {
 		$media_query              = $block_metadata['media_query'] ?? null;
 		$responsive_media_queries = static::get_viewport_media_queries( $settings['viewport'] ?? null );
 
+		$text_clip_base_block_styles = self::get_text_clip_base_block_styles( $block_metadata );
+
 		$css_feature_selector = $block_metadata['selectors']['css'] ?? null;
 		if ( is_array( $css_feature_selector ) ) {
 			$css_feature_selector = $css_feature_selector['root'] ?? null;
@@ -4162,8 +4291,16 @@ class WP_Theme_JSON {
 		$style_variation_responsive_pseudo_css = array();
 		$style_variation_layout_metadata       = array();
 		if ( ! $media_query && ! empty( $block_metadata['variations'] ) ) {
+			/*
+			 * Feature selector extraction strips the nodes it reads, so the text clip
+			 * checks read the theme.json data. A block pseudo node lists the variations
+			 * too, so read the block's resting styles.
+			 */
+			$variation_block_node = _wp_array_get( $this->theme_json, array_slice( $block_metadata['path'], 0, 3 ), array() );
+
 			foreach ( $block_metadata['variations'] as $style_variation ) {
-				$style_variation_node = _wp_array_get( $this->theme_json, $style_variation['path'], array() );
+				$style_variation_node   = _wp_array_get( $this->theme_json, $style_variation['path'], array() );
+				$style_variation_source = $style_variation_node;
 
 				// Generate any feature/subfeature style declarations for the current style variation.
 				$variation_declarations = static::get_feature_declarations_for_node( $block_metadata, $style_variation_node );
@@ -4174,6 +4311,15 @@ class WP_Theme_JSON {
 				// Update button width declarations for percentage values to use calc() with block gap.
 				$variation_declarations = self::update_button_width_declarations( $variation_declarations, $settings );
 
+				// Compute declarations for remaining styles not covered by feature level selectors.
+				$variation_base_declarations = self::get_state_declarations_with_text_clip_escapes(
+					static::compute_style_properties( $style_variation_node, $settings, null, $this->theme_json ),
+					$style_variation_source,
+					array( $variation_block_node, $text_clip_base_block_styles ),
+					$block_metadata['selectors'] ?? array(),
+					$variation_declarations
+				);
+
 				// Combine selectors with style variation's selector and add to overall style variation declarations.
 				foreach ( $variation_declarations as $current_selector => $new_declarations ) {
 					$combined_selectors = static::get_block_style_variation_feature_selector( $style_variation, $current_selector );
@@ -4181,9 +4327,7 @@ class WP_Theme_JSON {
 					// Add the new declarations to the overall results under the modified selector.
 					$style_variation_declarations[ $combined_selectors ] = $new_declarations;
 				}
-
-				// Compute declarations for remaining styles not covered by feature level selectors.
-				$style_variation_declarations[ $style_variation['selector'] ] = static::compute_style_properties( $style_variation_node, $settings, null, $this->theme_json );
+				$style_variation_declarations[ $style_variation['selector'] ] = $variation_base_declarations;
 
 				// Process pseudo-selectors for this variation (e.g., :hover, :focus)
 				if ( isset( $block_metadata['name'] ) ) {
@@ -4193,7 +4337,7 @@ class WP_Theme_JSON {
 				} else {
 					$block_name = null;
 				}
-				$variation_pseudo_declarations = $this->process_pseudo_selectors( $style_variation_node, $style_variation['selector'], $settings, $block_name, $block_metadata, $style_variation );
+				$variation_pseudo_declarations = $this->process_pseudo_selectors( $style_variation_source, $style_variation['selector'], $settings, $block_name, $block_metadata, $style_variation );
 				$style_variation_declarations  = array_merge( $style_variation_declarations, $variation_pseudo_declarations );
 
 				// Custom CSS targets the block's `css` feature selector, if any.
@@ -4244,6 +4388,17 @@ class WP_Theme_JSON {
 					$breakpoint_feature_declarations = static::get_feature_declarations_for_node( $block_metadata, $breakpoint_node );
 					$breakpoint_feature_declarations = self::update_paragraph_text_indent_selector( $breakpoint_feature_declarations, $settings, $block_name );
 					$breakpoint_feature_declarations = self::update_button_width_declarations( $breakpoint_feature_declarations, $settings );
+
+					// Process base properties for this breakpoint.
+					$breakpoint_declarations = static::compute_style_properties( $breakpoint_node, $settings, null, $this->theme_json );
+					$breakpoint_declarations = self::get_state_declarations_with_text_clip_escapes(
+						$breakpoint_declarations,
+						$style_variation_source[ $breakpoint ],
+						array( $style_variation_source, $variation_block_node, $text_clip_base_block_styles ),
+						$block_metadata['selectors'] ?? array(),
+						$breakpoint_feature_declarations
+					);
+
 					foreach ( $breakpoint_feature_declarations as $feature_selector => $feature_decl ) {
 						$combined_selectors = static::get_block_style_variation_feature_selector( $style_variation, $feature_selector );
 
@@ -4251,19 +4406,12 @@ class WP_Theme_JSON {
 						$variation_responsive_css .= $breakpoint_media . '{' . $feature_ruleset . '}';
 					}
 
-					// Process base properties for this breakpoint.
-					$breakpoint_declarations = static::compute_style_properties( $breakpoint_node, $settings, null, $this->theme_json );
-					$breakpoint_declarations = self::get_state_declarations_with_text_clip_escapes(
-						$breakpoint_declarations,
-						$breakpoint_node,
-						array( $style_variation_node, $node )
-					);
 					if ( ! empty( $breakpoint_declarations ) ) {
 						$base_ruleset              = static::to_ruleset( ':root :where(' . $style_variation['selector'] . ')', $breakpoint_declarations );
 						$variation_responsive_css .= $breakpoint_media . '{' . $base_ruleset . '}';
 					}
 
-					$breakpoint_pseudo_declarations = $this->process_pseudo_selectors( $breakpoint_node, $style_variation['selector'], $settings, $block_name, $block_metadata, $style_variation );
+					$breakpoint_pseudo_declarations = $this->process_pseudo_selectors( $style_variation_source[ $breakpoint ], $style_variation['selector'], $settings, $block_name, $block_metadata, $style_variation, $style_variation_source );
 					foreach ( $breakpoint_pseudo_declarations as $pseudo_selector => $pseudo_declarations ) {
 						if ( empty( $pseudo_declarations ) ) {
 							continue;
@@ -4382,7 +4530,8 @@ class WP_Theme_JSON {
 		 * element then compute the style properties for it.
 		 * Otherwise just compute the styles for the default selector as normal.
 		 */
-		$base_styles = self::get_state_base_styles( $block_metadata['path'] ?? array(), $this->theme_json, $settings );
+		$base_styles   = self::get_state_base_styles( $block_metadata['path'] ?? array(), $this->theme_json, $settings );
+		$base_styles[] = $text_clip_base_block_styles;
 
 		if ( $pseudo_selector && isset( $node[ $pseudo_selector ] ) &&
 			isset( static::VALID_ELEMENT_PSEUDO_SELECTORS[ $current_element ] )
@@ -4401,7 +4550,13 @@ class WP_Theme_JSON {
 			 * so those properties are not output twice.
 			 */
 			$declarations = static::compute_style_properties( $node, $settings, null, $this->theme_json, $selector, $use_root_padding );
-			$declarations = self::get_state_declarations_with_text_clip_escapes( $declarations, $node, $base_styles );
+			$declarations = self::get_state_declarations_with_text_clip_escapes(
+				$declarations,
+				_wp_array_get( $this->theme_json, $block_metadata['path'], array() ),
+				$base_styles,
+				$block_metadata['selectors'] ?? array(),
+				$feature_declarations
+			);
 		}
 
 		$block_rules = '';

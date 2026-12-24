@@ -32,6 +32,7 @@ export function useInBetweenInserter() {
 		getBlockName,
 		getBlockAttributes,
 		getParentSectionBlock,
+		isContentArea,
 	} = unlock( useSelect( blockEditorStore ) );
 	const { showInsertionPoint, hideInsertionPoint } =
 		useDispatch( blockEditorStore );
@@ -143,7 +144,8 @@ export function useInBetweenInserter() {
 				// See https://github.com/WordPress/gutenberg/pull/34012#pullrequestreview-727762337
 				if (
 					__unstableIsWithinBlockOverlay( clientId ) ||
-					!! getParentSectionBlock( clientId )
+					( !! getParentSectionBlock( clientId ) &&
+						! isContentArea( rootClientId ) )
 				) {
 					return;
 				}
