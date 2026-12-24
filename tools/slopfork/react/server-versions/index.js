@@ -31,10 +31,20 @@ const VERSIONS = {
 	'/packages/components/build-module/tooltip/index.mjs': 'components-tooltip.jsx',
 };
 const files = Object.keys( VERSIONS );
-const names = new Set( files.map( ( file ) => path.basename( file ) ) );
+const names = new Set(
+	files.flatMap( ( file ) => {
+		const base = path.basename( file );
+		const stem = path.basename( file, path.extname( file ) );
+		return stem === 'index' ? [ base, path.basename( path.dirname( file ) ) ] : [ base, stem ];
+	} )
+);
+const used = new Set();
 const QUERY = '?server-version';
 /** Other copies of these libraries can be different inside. */
 const gutenberg = path.join( __dirname, '../../../../gutenberg' ) + path.sep;
+
+exports.serverVersionFiles = files;
+exports.usedServerVersions = used;
 
 /** A plugin for Rolldown. */
 exports.serverVersions = {
@@ -55,7 +65,9 @@ exports.serverVersions = {
 		filter: { id: /\?server-version$/ },
 		handler( id ) {
 			const original = id.slice( 0, -QUERY.length ).split( path.sep ).join( '/' );
-			const version = VERSIONS[ files.find( ( file ) => original.endsWith( file ) ) ];
+			const file = files.find( ( entry ) => original.endsWith( entry ) );
+			used.add( file );
+			const version = VERSIONS[ file ];
 			return { code: fs.readFileSync( path.join( __dirname, version ), 'utf8' ), moduleType: 'jsx' };
 		},
 	},
