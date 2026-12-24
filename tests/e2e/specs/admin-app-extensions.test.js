@@ -175,16 +175,15 @@ test.describe(
 			const upload = async () => {
 				await admin.visitAdminPage( 'plugin-install.php' );
 				await getApp( page )
-					.getByRole( 'link', { name: 'Upload Plugin' } )
+					.getByRole( 'button', { name: 'Upload plugin' } )
 					.click();
-				await expect(
-					getApp( page ).getByRole( 'link', { name: 'Browse Plugins' } )
-				).toBeVisible();
-				await page
-					.locator( '#pluginzip' )
+				const dialog = page.getByRole( 'dialog' );
+				await dialog
+					.getByLabel( 'Plugin zip file' )
 					.setInputFiles( 'tests/e2e/assets/e2e-test-plugin-1.0.zip' );
-				await getApp( page )
-					.getByRole( 'button', { name: 'Install Now', exact: true } )
+				await expect( dialog ).toContainText( 'e2e-test-plugin-1.0.zip' );
+				await dialog
+					.getByRole( 'button', { name: 'Install', exact: true } )
 					.click();
 				await expect( getApp( page ) ).toContainText(
 					/Plugin installed successfully|already installed/

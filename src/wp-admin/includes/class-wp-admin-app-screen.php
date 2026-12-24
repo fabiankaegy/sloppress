@@ -201,6 +201,7 @@ class WP_Admin_App_Screen {
 	 *     @type array|null $dashboard   The dashboard. See WP_Admin_App_Dashboard::get_data().
 	 *     @type array|null $request     The request of an application. See wp_admin_app_read_authorization().
 	 *     @type array|null $options     All options. See wp_admin_app_read_all_settings().
+	 *     @type array|null $directory   The plugins or themes that the user can install. See wp_admin_app_read_plugin_directory().
 	 *     @type string[]   $parts       The markup of plugins in a screen that the app draws, by name.
 	 *     @type string     $html        The content of a screen without a list, or what is next to the list.
 	 *     @type string     $htmlTitle   The title of what is next to the list.
@@ -267,7 +268,13 @@ class WP_Admin_App_Screen {
 		$intro      = $layout['description'] ?? wp_admin_app_read_introduction( $body );
 		$request    = 'authorize-application.php' === $this->file ? wp_admin_app_read_authorization( $body ) : null;
 		$options    = 'options.php' === $this->file ? wp_admin_app_read_all_settings( $body ) : null;
-		if ( $request ) {
+		$directory  = 'plugin-install.php' === $this->file ? wp_admin_app_read_plugin_directory( $body ) : null;
+		if ( $directory ) {
+			$parts = array_filter( array( 'intro' => $directory['intro'] ) );
+			$side  = $body->innerHTML;
+			$links = array_values( array_filter( $links, static fn( $link ) => ! str_contains( (string) $link['url'], 'tab=upload' ) ) );
+			unset( $directory['intro'] );
+		} elseif ( $request ) {
 			$parts = $request['parts'];
 			unset( $request['parts'] );
 		} elseif ( $options ) {
@@ -308,7 +315,7 @@ class WP_Admin_App_Screen {
 		$url        = remove_query_arg( wp_removable_query_args() );
 		$this->data = array(
 			'file'              => $this->file,
-			'kind'              => $themes || $options || ( ( $dashboard || $request ) && ! $parts ) || ( $list && empty( $list['isKept'] ) ) ? 'list' : ( $layout ? 'form' : 'page' ),
+			'kind'              => $themes || $options || $directory || ( ( $dashboard || $request ) && ! $parts ) || ( $list && empty( $list['isKept'] ) ) ? 'list' : ( $layout ? 'form' : 'page' ),
 			'title'             => '' !== $name ? $name : html_entity_decode( wp_strip_all_tags( (string) $title ), ENT_QUOTES, 'UTF-8' ),
 			'classicUrl'        => add_query_arg( 'admin_screen', 'classic', $url ),
 			'classicLabel'      => __( 'Switch to the classic screen' ),
@@ -325,6 +332,7 @@ class WP_Admin_App_Screen {
 			'dashboard'         => $dashboard,
 			'request'           => $request,
 			'options'           => $options,
+			'directory'         => $directory,
 			'parts'             => $parts ? (object) $parts : null,
 			'html'              => $side,
 			'htmlTitle'         => $side_title,

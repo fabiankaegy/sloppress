@@ -82,7 +82,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `options-writing.php` | done |  |
 | `options.php` | done |  |
 | `plugin-editor.php` | markup |  |
-| `plugin-install.php` | markup |  |
+| `plugin-install.php` | done | A tab that a plugin prints on its own keeps its markup |
 | `plugins.php` | done |  |
 | `post-new.php` | no screen | Loads the block editor or the classic form |
 | `post.php` | no screen | Loads the block editor or the classic form |

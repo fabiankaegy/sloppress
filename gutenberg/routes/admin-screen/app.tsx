@@ -9,6 +9,7 @@ import { ContentScreen } from './content-screen';
 import { AuthorizeScreen } from './core-pages/authorize-screen';
 import { OptionsScreen } from './core-pages/options-screen';
 import { DashboardScreen } from './dashboard/dashboard-screen';
+import { PluginsScreen } from './directory/plugins-screen';
 import { ListScreen } from './list-screen';
 import { pages } from './pages';
 import { ThemesScreen } from './themes-screen';
@@ -66,6 +67,15 @@ export default function AdminApp( {
 				key={ file }
 				screen={ screen }
 				options={ screen.options }
+			/>
+		);
+	}
+	if ( screen.directory ) {
+		return (
+			<PluginsScreen
+				key={ file }
+				screen={ screen }
+				directory={ screen.directory }
 			/>
 		);
 	}
