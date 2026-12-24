@@ -27,6 +27,7 @@ const VERSIONS = {
 	'@base-ui/react/tooltip/trigger/TooltipTrigger.mjs': 'tooltip-trigger.jsx',
 	'/clsx/dist/clsx.mjs': 'clsx.jsx',
 	'/packages/components/build-module/button/index.mjs': 'components-button.jsx',
+	'/packages/components/build-module/composite/item.mjs': 'components-composite-item.jsx',
 	'/packages/components/build-module/tooltip/index.mjs': 'components-tooltip.jsx',
 };
 const files = Object.keys( VERSIONS );
