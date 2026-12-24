@@ -14,15 +14,25 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * @global string       $post_type        Global post type.
- * @global WP_Post_Type $post_type_object Global post type object.
- * @global WP_Post      $post             Global post object.
- * @global string       $title            The title of the current screen.
- * @global array        $wp_meta_boxes    Global meta box state.
+ * @global string                 $post_type             Global post type.
+ * @global WP_Post_Type           $post_type_object      Global post type object.
+ * @global WP_Post                $post                  Global post object.
+ * @global string                 $title                 The title of the current screen.
+ * @global array                  $wp_meta_boxes         Global meta box state.
+ * @global WP_Block_Template|null $edited_block_template The template that the editor opens, if it is one.
  */
-global $post_type, $post_type_object, $post, $title, $wp_meta_boxes;
+global $post_type, $post_type_object, $post, $title, $wp_meta_boxes, $edited_block_template;
 
-$block_editor_context = new WP_Block_Editor_Context( array( 'post' => $post ) );
+// A template can be a file without a post, so its ID is not a number.
+$edited_id = $edited_block_template ? $edited_block_template->id : $post->ID;
+
+$block_editor_context = new WP_Block_Editor_Context(
+	array(
+		// Plugins know the editor of templates by the name of the Site Editor.
+		'name' => $edited_block_template ? 'core/edit-site' : 'core/edit-post',
+		'post' => $post,
+	)
+);
 
 // Flag that we're loading the block editor.
 $current_screen = get_current_screen();
@@ -49,7 +59,9 @@ add_filter( 'screen_options_show_screen', '__return_false' );
 wp_enqueue_script( 'heartbeat' );
 wp_enqueue_script( 'wp-edit-post' );
 
-$rest_path = rest_get_route_for_post( $post );
+$rest_path = $edited_block_template
+	? rest_get_route_for_post_type_items( $post_type ) . '/' . $edited_id
+	: rest_get_route_for_post( $post );
 
 $active_theme                   = get_stylesheet();
 $global_styles_endpoint_context = current_user_can( 'edit_theme_options' ) ? 'edit' : 'view';
@@ -68,7 +80,6 @@ $preload_paths = array(
 	array( rest_get_route_for_post_type_items( 'page' ), 'OPTIONS' ),
 	array( rest_get_route_for_post_type_items( 'wp_block' ), 'OPTIONS' ),
 	array( rest_get_route_for_post_type_items( 'wp_template' ), 'OPTIONS' ),
-	sprintf( '%s/autosaves?context=edit', $rest_path ),
 	'/wp/v2/settings',
 	array( '/wp/v2/settings', 'OPTIONS' ),
 	'/wp/v2/global-styles/themes/' . $active_theme . '?context=view',
@@ -112,12 +123,6 @@ $preload_paths = array(
 			'show_on_front',
 		)
 	),
-	add_query_arg(
-		'slug',
-		// @link https://github.com/WordPress/gutenberg/blob/e093fefd041eb6cc4a4e7f67b92ab54fd75c8858/packages/core-data/src/private-selectors.ts#L244-L254
-		$template_lookup_slug,
-		'/wp/v2/templates/lookup'
-	),
 	'/wp/v2/templates/lookup?slug=front-page',
 	'/wp/v2/taxonomies?context=edit',
 	array( rest_get_route_for_post_type_items( $post_type ), 'OPTIONS' ),
@@ -128,6 +133,17 @@ $preload_paths = array(
 	 */
 	'/wp/v2/view-config?kind=postType&name=' . $post_type . '&_fields=form',
 );
+
+// Templates have neither autosaves nor a template around them.
+if ( ! $edited_block_template ) {
+	$preload_paths[] = sprintf( '%s/autosaves?context=edit', $rest_path );
+	$preload_paths[] = add_query_arg(
+		'slug',
+		// @link https://github.com/WordPress/gutenberg/blob/e093fefd041eb6cc4a4e7f67b92ab54fd75c8858/packages/core-data/src/private-selectors.ts#L244-L254
+		$template_lookup_slug,
+		'/wp/v2/templates/lookup'
+	);
+}
 
 block_editor_rest_api_preload( $preload_paths, $block_editor_context );
 
@@ -216,7 +232,7 @@ wp_add_inline_script(
  * not empty so we do not trigger the template select element without any options
  * besides the default value.
  */
-$available_templates = wp_get_theme()->get_page_templates( get_post( $post->ID ) );
+$available_templates = $edited_block_template ? array() : wp_get_theme()->get_page_templates( get_post( $post->ID ) );
 $available_templates = ! empty( $available_templates ) ? array_replace(
 	array(
 		/** This filter is documented in wp-admin/includes/meta-boxes.php */
@@ -226,8 +242,10 @@ $available_templates = ! empty( $available_templates ) ? array_replace(
 ) : $available_templates;
 
 // Lock settings.
-$user_id = wp_check_post_lock( $post->ID );
-if ( $user_id ) {
+$user_id = $edited_block_template ? false : wp_check_post_lock( $post->ID );
+if ( $edited_block_template ) {
+	$lock_details = array( 'isLocked' => false );
+} elseif ( $user_id ) {
 	$locked = false;
 
 	/** This filter is documented in wp-admin/includes/post.php */
@@ -301,7 +319,19 @@ $editor_settings = array(
 $editor_settings['__experimentalAdditionalBlockPatterns']          = WP_Block_Patterns_Registry::get_instance()->get_all_registered( true );
 $editor_settings['__experimentalAdditionalBlockPatternCategories'] = WP_Block_Pattern_Categories_Registry::get_instance()->get_all_registered( true );
 
-$autosave = wp_get_post_autosave( $post->ID );
+if ( $edited_block_template ) {
+	$editor_settings['siteUrl']                   = site_url();
+	$editor_settings['postsPerPage']              = get_option( 'posts_per_page' );
+	$editor_settings['defaultTemplateTypes']      = array();
+	$editor_settings['defaultTemplatePartAreas']  = get_allowed_block_template_part_areas();
+	$editor_settings['supportsTemplatePartsMode'] = ! wp_is_block_theme() && current_theme_supports( 'block-template-parts' );
+
+	foreach ( get_default_block_template_types() as $slug => $template_type ) {
+		$editor_settings['defaultTemplateTypes'][] = array_merge( $template_type, array( 'slug' => (string) $slug ) );
+	}
+}
+
+$autosave = $edited_block_template ? false : wp_get_post_autosave( $post->ID );
 if ( $autosave ) {
 	if ( mysql2date( 'U', $autosave->post_modified_gmt, false ) > mysql2date( 'U', $post->post_modified_gmt, false ) ) {
 		$editor_settings['autosave'] = array(
@@ -359,11 +389,13 @@ wp_enqueue_style( 'wp-edit-post' );
 do_action( 'enqueue_block_editor_assets' );
 
 // In order to duplicate classic meta box behavior, we need to run the classic meta box actions.
-require_once ABSPATH . 'wp-admin/includes/meta-boxes.php';
-register_and_do_post_meta_boxes( $post );
+if ( ! $edited_block_template ) {
+	require_once ABSPATH . 'wp-admin/includes/meta-boxes.php';
+	register_and_do_post_meta_boxes( $post );
+}
 
 // Check if the Custom Fields meta box has been removed at some point.
-$core_meta_boxes = $wp_meta_boxes[ $current_screen->id ]['normal']['core'];
+$core_meta_boxes = $wp_meta_boxes[ $current_screen->id ]['normal']['core'] ?? array();
 if ( ! isset( $core_meta_boxes['postcustom'] ) || ! $core_meta_boxes['postcustom'] ) {
 	unset( $editor_settings['enableCustomFields'] );
 }
@@ -374,7 +406,7 @@ $init_script = <<<JS
 ( function() {
 	window._wpLoadBlockEditor = new Promise( function( resolve ) {
 		wp.domReady( function() {
-			resolve( wp.editPost.initializeEditor( 'editor', "%s", %d, %s, %s ) );
+			resolve( wp.editPost.initializeEditor( 'editor', "%s", %s, %s, %s ) );
 		} );
 	} );
 } )();
@@ -383,13 +415,13 @@ JS;
 $script = sprintf(
 	$init_script,
 	$post->post_type,
-	$post->ID,
+	wp_json_encode( $edited_id, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ),
 	wp_json_encode( $editor_settings, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ),
 	wp_json_encode( $initial_edits, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES )
 );
 wp_add_inline_script( 'wp-edit-post', $script );
 
-if ( (int) get_option( 'page_for_posts' ) === $post->ID ) {
+if ( $post->ID && (int) get_option( 'page_for_posts' ) === $post->ID ) {
 	add_action( 'admin_enqueue_scripts', '_wp_block_editor_posts_page_notice' );
 }
 
@@ -400,7 +432,11 @@ require_once ABSPATH . 'wp-admin/admin-header.php';
 	<h1 class="screen-reader-text hide-if-no-js"><?php echo esc_html( $title ); ?></h1>
 	<div id="editor" class="block-editor__container hide-if-no-js"></div>
 	<div id="metaboxes" class="hidden">
-		<?php the_block_editor_meta_boxes(); ?>
+		<?php
+		if ( ! $edited_block_template ) {
+			the_block_editor_meta_boxes();
+		}
+		?>
 	</div>
 
 	<?php // JavaScript is disabled. ?>

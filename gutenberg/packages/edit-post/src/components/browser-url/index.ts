@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from '@wordpress/element';
 import { useSelect, useDispatch } from '@wordpress/data';
-import { addQueryArgs, getQueryArg } from '@wordpress/url';
+import { getQueryArg } from '@wordpress/url';
 import { store as editorStore } from '@wordpress/editor';
 import { unlock } from '../../lock-unlock';
+import { getPostEditURL, isTemplatePostType } from '../../utils/post-urls';
 import useClassicRevisionRedirect from './use-classic-revision-redirect';
 
 /**
@@ -11,24 +12,7 @@ import useClassicRevisionRedirect from './use-classic-revision-redirect';
  */
 const URL_WRITE_DEBOUNCE_MS = 300;
 
-/**
- * Returns the Post's Edit URL.
- *
- * @param postId     Post ID.
- * @param revisionId Revision being previewed, if any.
- *
- * @return Post edit URL.
- */
-export function getPostEditURL( postId: number, revisionId?: number | null ) {
-	const args: Record< string, string | number > = {
-		post: postId,
-		action: 'edit',
-	};
-	if ( revisionId ) {
-		args.revision = revisionId;
-	}
-	return addQueryArgs( 'post.php', args );
-}
+export { getPostEditURL };
 
 export default function BrowserURL() {
 	useClassicRevisionRedirect();
@@ -42,34 +26,43 @@ export default function BrowserURL() {
 	} );
 	const hasHandledInitialRevisionRef = useRef( false );
 
-	const { postId, postStatus, currentRevisionId, isTemplate } = useSelect(
-		( select ) => {
-			const { getCurrentPost } = select( editorStore );
-			const { getCurrentRevisionId } = unlock( select( editorStore ) );
-			const post = getCurrentPost();
-			const { id, status, type } = post;
-			const _isTemplate = [ 'wp_template', 'wp_template_part' ].includes(
-				type!
-			);
-
-			return {
-				postId: id as number | undefined,
-				postStatus: status,
-				isTemplate: _isTemplate,
-				// `post.php` rejects templates because `show_ui` is false. Adding
-				// their revision ID to this URL would create a dead link.
-				currentRevisionId: _isTemplate ? null : getCurrentRevisionId(),
-			};
-		},
-		[]
+	// The template of a post keeps the address of that post, so that loading the
+	// page again leads back to the post.
+	const [ isOpenedWithTemplate ] = useState(
+		() => !! getQueryArg( window.location.href, 'template' )
 	);
+
+	const { postId, postType, postStatus, currentRevisionId, isTemplate } =
+		useSelect(
+			( select ) => {
+				const { getCurrentPost } = select( editorStore );
+				const { getCurrentRevisionId } = unlock(
+					select( editorStore )
+				);
+				const post = getCurrentPost();
+				const { id, status, type } = post;
+				const _isTemplate = isTemplatePostType( type );
+
+				return {
+					postId: id as number | string | undefined,
+					postType: type,
+					postStatus: status,
+					isTemplate: _isTemplate,
+					currentRevisionId:
+						_isTemplate && ! isOpenedWithTemplate
+							? null
+							: getCurrentRevisionId(),
+				};
+			},
+			[ isOpenedWithTemplate ]
+		);
 	const { openRevision } = unlock( useDispatch( editorStore ) );
 
 	const lastURLWriteTimeRef = useRef< number | null >( null );
-	const lastPostIdRef = useRef< number | null >( null );
+	const lastPostIdRef = useRef< number | string | null >( null );
 
 	useEffect( () => {
-		if ( ! postId || isTemplate ) {
+		if ( ! postId || ( isTemplate && ! isOpenedWithTemplate ) ) {
 			return;
 		}
 		if ( initialRevisionId && ! hasHandledInitialRevisionRef.current ) {
@@ -82,7 +75,7 @@ export default function BrowserURL() {
 		}
 		const previousPostId = lastPostIdRef.current;
 		lastPostIdRef.current = postId;
-		const url = getPostEditURL( postId, currentRevisionId );
+		const url = getPostEditURL( postId, currentRevisionId, postType );
 		const write = () => {
 			lastURLWriteTimeRef.current = Date.now();
 			try {
@@ -115,9 +108,11 @@ export default function BrowserURL() {
 		return () => clearTimeout( timeoutId );
 	}, [
 		postId,
+		postType,
 		postStatus,
 		currentRevisionId,
 		isTemplate,
+		isOpenedWithTemplate,
 		initialRevisionId,
 		openRevision,
 	] );
