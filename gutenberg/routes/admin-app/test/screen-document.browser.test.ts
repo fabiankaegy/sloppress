@@ -20,6 +20,7 @@ function getHtml( { head = '', footer = '', type = 'page' } = {} ) {
 <body class="wp-admin no-js post-type-${ type }">
 <div id="wpwrap"><div id="wpcontent"><div id="wpbody-content">
 	<div id="wp-admin-app" data-kind="list"><div id="wp-admin-app-notices"><div class="notice">About ${ type }s</div></div></div>
+	<div id="wp-admin-notifications" popover><p>News about ${ type }s</p></div>
 </div></div></div>
 ${ footer }
 </body></html>`;
@@ -77,8 +78,14 @@ describe( 'the document of an admin screen', () => {
 		} );
 		document.body.insertAdjacentHTML(
 			'beforeend',
-			`<div id="${ id }-app"><div id="wp-admin-app-notices"><p>Before</p></div></div>`
+			`<div id="${ id }-app"><div id="wp-admin-app-notices"><p>Before</p></div><div id="wp-admin-notifications"><p>Before</p></div></div>`
 		);
+		const shown: ( string | null | undefined )[] = [];
+		const onShown = () =>
+			shown.push(
+				document.getElementById( 'wp-admin-notifications' )?.textContent
+			);
+		document.addEventListener( 'wp-admin-screen-shown', onShown );
 		window.wpAdminAppPage = { elements: new WeakMap() } as any;
 		rememberNotices();
 		const previous = readScreen( posts )!;
@@ -101,6 +108,12 @@ describe( 'the document of an admin screen', () => {
 		).toHaveTextContent( 'About pages' );
 		// The way back shows the notices as they were.
 		expect( previous.notices[ 0 ] ).toHaveTextContent( 'About posts' );
+		expect( previous.notifications[ 0 ] ).toHaveTextContent(
+			'News about posts'
+		);
+		// The button in the toolbar counts them then.
+		document.removeEventListener( 'wp-admin-screen-shown', onShown );
+		expect( shown ).toEqual( [ 'News about posts', 'News about pages' ] );
 	} );
 
 	it( 'turns the styles of scripts on again, and leaves those of the server alone', () => {

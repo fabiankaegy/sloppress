@@ -106,8 +106,8 @@ test.describe(
 			await toggle.click();
 			await expect( snackbar( page, 'Plugin activated.' ) ).toBeVisible();
 			await expect( toggle ).toBeChecked();
-			// It prints a line of the song in the notices.
-			await expect( page.locator( '#dolly' ) ).toBeVisible();
+			// It prints a random line of the song. One that the user has seen before is in the tray.
+			await expect( page.locator( '#dolly' ) ).toHaveCount( 1 );
 
 			await toggle.click();
 			await expect
