@@ -1,4 +1,5 @@
 import {
+	getBlockBindingsSource,
 	getBlockBindingsSources,
 	getBlockType,
 	registerBlockBindingsSource,
@@ -20,8 +21,8 @@ export function registerFieldsAsBindings() {
 	for ( const [ name, source ] of Object.entries(
 		getBlockBindingsSources()
 	) ) {
-		const { fields, usesContext = [] } = source;
-		if ( ! fields?.length || source.getValues || source.getFieldsList ) {
+		const { usesContext = [] } = source;
+		if ( ! source.fields || source.getValues || source.getFieldsList ) {
 			continue;
 		}
 		registerBlockBindingsSource( {
@@ -54,6 +55,8 @@ export function registerFieldsAsBindings() {
 					getBlockType(
 						select( blockEditorStore ).getBlockName( clientId )!
 					)?.attributes;
+				// Site details can be added while the editor is open.
+				const fields = getBlockBindingsSource( name )?.fields ?? [];
 				return Object.fromEntries(
 					Object.entries( bindings ).map(
 						( [ attribute, { args = {} } ] ) => {

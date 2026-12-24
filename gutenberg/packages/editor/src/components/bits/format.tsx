@@ -6,7 +6,13 @@ import { useEffect, useRef, useState } from '@wordpress/element';
 import { useRegistry } from '@wordpress/data';
 import { __ } from '@wordpress/i18n';
 import { shortcode as icon } from '@wordpress/icons';
-import { insert, insertObject, remove } from '@wordpress/rich-text';
+import {
+	getTextContent,
+	insert,
+	insertObject,
+	remove,
+	slice,
+} from '@wordpress/rich-text';
 import type { RichTextValue } from '@wordpress/rich-text';
 import { BitPicker } from './picker';
 import { BitSettings } from './settings';
@@ -72,12 +78,12 @@ function Edit( {
 			ownerDocument.removeEventListener( 'keydown', onKeyDown, true );
 	}, [ contentRef, hasSettings, start ] );
 
-	function toObject( bit: Bit ) {
+	function toObject( bit: Bit, text?: string ) {
 		return {
 			type: BIT_FORMAT_NAME,
 			attributes: getBitAttributes( bit ),
 			innerHTML: escapeText(
-				selectFallback( registry.select, bit, context )
+				text ?? selectFallback( registry.select, bit, context )
 			),
 		};
 	}
@@ -85,20 +91,21 @@ function Edit( {
 	/**
 	 * Replaces the selected bit. It stays selected.
 	 *
-	 * @param bit The new bit.
+	 * @param bit  The new bit.
+	 * @param text Its value, when the editor does not know it yet.
 	 */
-	function onReplace( bit: Bit ) {
+	function onReplace( bit: Bit, text?: string ) {
 		const replacements = value.replacements.slice();
-		replacements[ start ] = toObject( bit );
+		replacements[ start ] = toObject( bit, text );
 		onChange( { ...value, replacements } );
 	}
 
-	function onPick( bit: Bit ) {
+	function onPick( bit: Bit, text?: string ) {
 		setIsPicking( false );
 		if ( isObjectActive ) {
-			onReplace( bit );
+			onReplace( bit, text );
 		} else {
-			onChange( insertObject( value, toObject( bit ) ) );
+			onChange( insertObject( value, toObject( bit, text ) ) );
 		}
 		onFocus();
 	}
@@ -136,6 +143,9 @@ function Edit( {
 				<BitPicker
 					contentRef={ contentRef }
 					context={ context }
+					text={
+						isObjectActive ? '' : getTextContent( slice( value ) )
+					}
 					onPick={ onPick }
 					onClose={ () => {
 						setIsPicking( false );

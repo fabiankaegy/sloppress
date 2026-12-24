@@ -18,6 +18,12 @@
 	scrollbar-gutter: stable;
 }
 
+.editor-bits-picker__add {
+	border-top: var(--wpds-border-width-xs) solid var(--wpds-color-stroke-surface-neutral-weak);
+	margin: var(--wpds-dimension-gap-sm) calc(-1 * var(--wpds-dimension-padding-md)) calc(-1 * var(--wpds-dimension-padding-md));
+	padding: var(--wpds-dimension-padding-xs) var(--wpds-dimension-padding-sm);
+}
+
 .editor-bits-picker__item > div {
 	flex: 1;
 	flex-direction: row;
