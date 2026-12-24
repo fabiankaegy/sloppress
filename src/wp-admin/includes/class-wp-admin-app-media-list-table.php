@@ -6,12 +6,25 @@
  * @subpackage Administration
  */
 
+require_once ABSPATH . 'wp-admin/includes/trait-wp-admin-app-list-rows.php';
+
 /**
  * The media list table that the admin app reads. Nobody sees it, and the app has images of its own.
  *
  * @see wp_admin_app_read_list()
  */
 class WP_Admin_App_Media_List_Table extends WP_Media_List_Table {
+	use WP_Admin_App_List_Rows;
+
+	const FILE        = 'upload.php';
+	const OWN_COLUMNS = array( 'title' );
+
+	/**
+	 * The markup of the link that edits the current file, or an empty string when the user can not do that.
+	 *
+	 * @var string
+	 */
+	private $edit_link = '';
 
 	/**
 	 * Returns no image, because each one takes longer than the rest of its row.
@@ -21,5 +34,86 @@ class WP_Admin_App_Media_List_Table extends WP_Media_List_Table {
 	 */
 	protected function get_thumbnail( $attachment_id ) {
 		return '';
+	}
+
+	/**
+	 * Keeps the link of WordPress that edits the file. The title has it, too, whatever plugins do with the actions.
+	 *
+	 * @param WP_Post $item        The attachment.
+	 * @param string  $column_name The current column.
+	 * @param string  $primary     The primary column.
+	 * @return string The HTML.
+	 */
+	protected function handle_row_actions( $item, $column_name, $primary ) {
+		$keep = function ( $actions ) {
+			$this->edit_link = $actions['edit'] ?? '';
+			return $actions;
+		};
+		add_filter( 'media_row_actions', $keep, PHP_INT_MIN );
+		$html = parent::handle_row_actions( $item, $column_name, $primary );
+		remove_filter( 'media_row_actions', $keep, PHP_INT_MIN );
+		return $html;
+	}
+
+	/**
+	 * Keeps the actions of a row.
+	 *
+	 * @param string[] $actions        The markup of the actions, by their names.
+	 * @param bool     $always_visible Not used.
+	 * @return string The HTML, when the table prints it.
+	 */
+	protected function row_actions( $actions, $always_visible = false ) {
+		$this->row_actions = $actions;
+		return $this->prints_rows ? parent::row_actions( $actions, $always_visible ) : '';
+	}
+
+	/**
+	 * Returns the row for the app.
+	 *
+	 * @param WP_Post  $post    The attachment.
+	 * @param string[] $cells   The markup of the cells, by the names of the columns.
+	 * @param array[]  $actions The actions. See wp_admin_app_read_actions().
+	 * @return array The row. See wp_admin_app_read_list_row().
+	 */
+	protected function get_app_row( $post, $cells, $actions ) {
+		// Plugins make the check slow, and the action has done it.
+		$url = preg_match( '~href="([^"]*)"~', $this->edit_link, $matches ) ? html_entity_decode( $matches[1], ENT_QUOTES | ENT_HTML5 ) : '';
+		$row = array(
+			'id'           => '',
+			'isSelectable' => '' !== $url || current_user_can( 'edit_post', $post->ID ),
+			'title'        => '',
+			'detail'       => '',
+			'image'        => null,
+			'href'         => '' !== $url ? $url : null,
+			'level'        => 0,
+			'cells'        => $cells,
+			'actions'      => $actions,
+		);
+		// The links to attach and to detach it are actions in the app.
+		if ( preg_match( '~<br />\s*<a ([^>]+)>([^<]*)</a>~', $cells['parent'] ?? '', $matches ) ) {
+			list( $html, $attributes, $label ) = $matches;
+
+			$is_attached  = str_contains( $attributes, 'detach-from-parent' );
+			$has_url      = $is_attached && preg_match( '~href="([^"]*)"~', $attributes, $url_matches );
+			$row['cells'] = array( 'parent' => trim( str_replace( $html, '', $cells['parent'] ) ) ) + $cells;
+
+			$row['actions'][ $is_attached ? 'detach' : 'attach' ] = array(
+				'label' => html_entity_decode( $label, ENT_QUOTES | ENT_HTML5 ),
+				'href'  => $has_url ? html_entity_decode( $url_matches[1], ENT_QUOTES | ENT_HTML5 ) : null,
+				'html'  => '',
+			);
+		}
+		$row          = wp_admin_app_add_file_to_row( $row, wp_admin_app_get_file( $post, $url ) );
+		$row['cells'] = (object) $row['cells'];
+		return $row;
+	}
+
+	/**
+	 * Returns the name of the checkboxes.
+	 *
+	 * @return string The name.
+	 */
+	public function get_checkbox_name() {
+		return 'media[]';
 	}
 }
