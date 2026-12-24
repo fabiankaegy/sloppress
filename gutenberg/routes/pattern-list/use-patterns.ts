@@ -34,6 +34,7 @@ interface ThemePattern {
 	postTypes?: string[];
 	templateTypes?: string[];
 	synced?: boolean;
+	hasUpdate?: boolean;
 }
 
 /**
@@ -74,6 +75,7 @@ export interface NormalizedPattern {
 	blocks?: any[];
 	// Patterns that a theme or a plugin ships as synced
 	synced?: boolean;
+	hasUpdate?: boolean;
 	// Raw `wp_block` record properties (user patterns only)
 	excerpt?: { raw: string; rendered?: string };
 	modified?: string;
@@ -113,6 +115,7 @@ function normalizeThemePattern( pattern: ThemePattern ): NormalizedPattern {
 			: PATTERN_SYNC_TYPES.unsynced,
 		description: pattern.description || '',
 		synced: pattern.synced,
+		hasUpdate: pattern.hasUpdate,
 	};
 }
 
