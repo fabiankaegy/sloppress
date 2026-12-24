@@ -705,6 +705,9 @@ add_action( 'post_updated', 'wp_update_post_in_menus', 10, 3 );
  * @param string $taxonomy The taxonomy.
  */
 function wp_update_term_in_menus( $term_id, $taxonomy ) {
+	if ( empty( wp_count_posts( 'wp_navigation' )->publish ) ) {
+		return;
+	}
 	$before = get_term( $term_id, $taxonomy );
 	if ( ! $before instanceof WP_Term || ! get_taxonomy( $taxonomy )->show_in_nav_menus ) {
 		return;

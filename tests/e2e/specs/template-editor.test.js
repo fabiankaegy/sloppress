@@ -76,7 +76,19 @@ test.describe( 'Templates in the editor of posts', () => {
 			name: 'core/paragraph',
 			attributes: { content: 'Below the content' },
 		} );
-		await editor.saveSiteEditorEntities( { isOnlyCurrentEntityDirty: true } );
+		await page
+			.getByRole( 'region', { name: 'Editor top bar' } )
+			.getByRole( 'button', { name: 'Save', exact: true } )
+			.click();
+		// With what the server refused, and any other message.
+		await expect
+			.poll( async () => [
+				...errors,
+				...( await page
+					.getByRole( 'button', { name: 'Dismiss this notice' } )
+					.allTextContents() ),
+			] )
+			.toContainEqual( expect.stringMatching( /updated\./ ) );
 
 		// The address has the same ID, although the template is a post now.
 		await page.reload();
