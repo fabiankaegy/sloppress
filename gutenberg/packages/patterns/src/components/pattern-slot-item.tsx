@@ -227,6 +227,16 @@ function SlotSettings( {
 					change( { optional: isOptional || undefined } )
 				}
 			/>
+			<SwitchControl
+				label={ __( 'Design controls' ) }
+				description={ __(
+					'Blocks in here can also change their design while people write.'
+				) }
+				checked={ !! slot.design }
+				onCheckedChange={ ( hasDesign ) =>
+					change( { design: hasDesign || undefined } )
+				}
+			/>
 			<AllowedContentControl slot={ slot } onChange={ change } />
 			<SharedOptionsControl
 				slot={ slot }

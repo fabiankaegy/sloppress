@@ -39,7 +39,7 @@ afterAll( () => {
 } );
 
 test.each( [
-	{ names: [ 'Plan', 'Plan' ], label: 'Add Plan' },
+	{ names: [ 'Plan', 'Plan' ], label: 'Add plan' },
 	{ names: [ 'Basic', 'Pro' ], label: 'Add another' },
 	{ names: [ undefined, undefined ], label: 'Add another' },
 ] )( 'says "$label" for items with the names $names', ( { names, label } ) => {

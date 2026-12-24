@@ -24,6 +24,8 @@ export interface PatternSlot {
 	max?: number;
 	/** Whether the slot can be empty, whatever `min` is. The site then leaves out the container. */
 	optional?: boolean;
+	/** Whether the blocks in the slot keep their design controls in Write mode. */
+	design?: boolean;
 	/** The block that gets added. It comes from the pattern, and is not saved. */
 	item?: Pick< Block, 'name' | 'attributes' | 'innerBlocks' >;
 }
@@ -125,6 +127,26 @@ export function getParentsWithinSlot( state: State, clientId: string ) {
 		current = state.blocks.parents.get( current );
 	}
 	return parents;
+}
+
+/**
+ * Returns whether Write mode only opens the content of a block, because it is in a slot
+ * that leaves the design to the pattern. Instances of patterns are not affected, because
+ * they only have the options that their pattern offers.
+ *
+ * @param state    Editor state.
+ * @param clientId Client ID of the block.
+ *
+ * @return Whether the design of the block is closed in Write mode.
+ */
+export function isContentOfSlot( state: State, clientId: string ): boolean {
+	const blocks = [ clientId, ...getParentsWithinSlot( state, clientId ) ];
+	if ( blocks.some( ( block ) => isPatternInstance( state, block ) ) ) {
+		return false;
+	}
+	const slotClientId = state.blocks.parents.get( blocks.at( -1 )! );
+	const slot = slotClientId && getPatternSlot( state, slotClientId );
+	return !! slot && ! slot.design;
 }
 
 /**
