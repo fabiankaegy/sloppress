@@ -16,7 +16,7 @@ import {
 	useRef,
 	useState,
 } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import { check, fullscreen, Icon, symbol } from '@wordpress/icons';
 import { Text, VisuallyHidden } from '@wordpress/ui';
 import InserterDraggableBlocks from '../inserter-draggable-blocks';
@@ -26,7 +26,7 @@ import { GAP, getColumnCount, getColumns, getRowSpan } from './masonry';
 import { PatternOptions } from './options';
 import { getRatio, PatternThumbnail } from './thumbnail';
 import type { ParsedBlockPattern } from '../../store/types';
-import type { OptionValues, PatternGridProps } from './types';
+import type { GetPatternBlocks, OptionValues, PatternGridProps } from './types';
 
 // Tells the drag source that it is a pattern. With the type of a user pattern it
 // would replace the blocks with an instance that has no options.
@@ -53,9 +53,14 @@ interface ItemProps extends Position {
 	options?: OptionValues;
 	/** Not set when patterns are inserted right away. */
 	isSelected?: boolean;
+	/** Which of several selected patterns it is, from 1. */
+	order?: number;
 	isDraggable?: boolean;
+	onDragged: PatternGridProps[ 'onDragStart' ];
 	onDropped: PatternGridProps[ 'onDropped' ];
+	getBlocks: GetPatternBlocks;
 	onSelect: ( pattern: ParsedBlockPattern ) => void;
+	note?: string;
 	onHover: ( pattern: ParsedBlockPattern | null ) => void;
 	onResize: ( key: string, height: number ) => void;
 }
@@ -88,8 +93,12 @@ const Item = memo( function PatternItem( {
 	column,
 	rows,
 	isSelected,
+	order,
+	note,
 	isDraggable,
+	onDragged,
 	onDropped,
+	getBlocks,
 	onSelect,
 	onHover,
 	onResize,
@@ -97,8 +106,8 @@ const Item = memo( function PatternItem( {
 	const { name, title, description } = pattern;
 	const ref = useHeight( name, onResize );
 	const previewBlocks = useMemo(
-		() => getPreviewBlocks( pattern, options ),
-		[ pattern, options ]
+		() => getBlocks( pattern, options ),
+		[ getBlocks, pattern, options ]
 	);
 	const draggedBlocks = useMemo(
 		() => ( isDraggable ? getPatternBlocks( pattern, options ) : [] ),
@@ -108,6 +117,13 @@ const Item = memo( function PatternItem( {
 	const details = [
 		isComponent( pattern ) && __( 'Synced pattern.' ),
 		description,
+		note && `${ note }.`,
+		order &&
+			sprintf(
+				/* translators: %d: place of a pattern among the selected ones. */
+				__( 'Number %d of the selection.' ),
+				order
+			),
 	].filter( Boolean );
 
 	return (
@@ -123,7 +139,12 @@ const Item = memo( function PatternItem( {
 					draggable={ draggable }
 					onMouseEnter={ () => onHover( pattern ) }
 					onMouseLeave={ () => onHover( null ) }
-					onDragStart={ onDragStart }
+					onFocus={ () => onHover( pattern ) }
+					onBlur={ () => onHover( null ) }
+					onDragStart={ ( event ) => {
+						onDragStart?.( event );
+						onDragged?.();
+					} }
 					onDragEnd={ ( event ) => {
 						onDragEnd?.( event );
 						if ( event.dataTransfer.dropEffect !== 'none' ) {
@@ -156,6 +177,7 @@ const Item = memo( function PatternItem( {
 								pattern={ pattern }
 								blocks={ previewBlocks }
 								options={ options }
+								isReplacement={ getBlocks !== getPreviewBlocks }
 							/>
 						</div>
 						{ !! details.length && (
@@ -180,6 +202,8 @@ const Caption = memo( function PatternCaption( {
 	column,
 	rows,
 	isSelected,
+	order,
+	note,
 	isActive,
 	isHovered,
 	isFavorite,
@@ -195,6 +219,8 @@ const Caption = memo( function PatternCaption( {
 	| 'options'
 	| keyof Position
 	| 'isSelected'
+	| 'order'
+	| 'note'
 	| 'onHover'
 	| 'onResize'
 > &
@@ -235,7 +261,8 @@ const Caption = memo( function PatternCaption( {
 						'is-checked': isSelected,
 					} ) }
 				>
-					{ isSelected && <Icon icon={ check } size={ 20 } /> }
+					{ isSelected &&
+						( order ?? <Icon icon={ check } size={ 20 } /> ) }
 				</span>
 			) }
 			{ isComponent( pattern ) && (
@@ -277,6 +304,16 @@ const Caption = memo( function PatternCaption( {
 					onClick={ () => onPreview( pattern ) }
 				/>
 			) }
+			{ /* The option has it as its description. */ }
+			{ note && (
+				<Text
+					render={ <span aria-hidden /> }
+					className="block-editor-pattern-grid__note"
+					variant="body-sm"
+				>
+					{ note }
+				</Text>
+			) }
 		</div>
 	);
 } );
@@ -296,7 +333,11 @@ const Caption = memo( function PatternCaption( {
  * @param props.favorites        Names of the favorite patterns.
  * @param props.onToggleFavorite Adds a pattern to them, or removes it.
  * @param props.isDraggable      Whether patterns can be dragged to the canvas.
+ * @param props.onHover          Called with the pattern under the mouse.
+ * @param props.onDragStart      Called when a pattern starts to be dragged.
  * @param props.onDropped        Called after a pattern was dragged to the canvas.
+ * @param props.getBlocks        Returns the blocks to show for a pattern.
+ * @param props.getNote          Returns something to know before choosing one.
  */
 export function PatternGrid( {
 	patterns,
@@ -310,7 +351,11 @@ export function PatternGrid( {
 	favorites,
 	onToggleFavorite,
 	isDraggable,
+	onHover,
+	onDragStart,
 	onDropped,
+	getBlocks = getPreviewBlocks,
+	getNote,
 }: PatternGridProps ) {
 	const prefix = `${ useInstanceId( PatternGrid, 'pattern-grid' ) }-`;
 	const [ width, setWidth ] = useState( 0 );
@@ -331,9 +376,19 @@ export function PatternGrid( {
 		[]
 	);
 
-	const onHoverCard = useCallback( ( pattern: ParsedBlockPattern | null ) => {
-		setHoveredName( pattern?.name ?? null );
-	}, [] );
+	const onHoverCard = useCallback(
+		( pattern: ParsedBlockPattern | null ) => {
+			setHoveredName( pattern?.name ?? null );
+			onHover?.( pattern );
+		},
+		[ onHover ]
+	);
+	// The order only matters when there are several.
+	const getOrder = ( { name }: ParsedBlockPattern ) =>
+		selected && selected.length > 1 && selected.includes( name )
+			? selected.indexOf( name ) + 1
+			: undefined;
+
 	const columns = getColumnCount( width, minColumnWidth );
 	const columnWidth = ( width + GAP ) / columns - GAP;
 	// Decided with the heights that are known at the start. A card that jumps to
@@ -431,8 +486,12 @@ export function PatternGrid( {
 						options={ options[ pattern.name ] }
 						{ ...getPosition( pattern, index ) }
 						isSelected={ selected?.includes( pattern.name ) }
+						order={ getOrder( pattern ) }
+						note={ getNote?.( pattern ) }
 						isDraggable={ isDraggable }
+						onDragged={ onDragStart }
 						onDropped={ onDropped }
+						getBlocks={ getBlocks }
 						onSelect={ onSelect }
 						onHover={ onHoverCard }
 						onResize={ onResize }
@@ -450,6 +509,8 @@ export function PatternGrid( {
 						options={ options[ pattern.name ] }
 						{ ...getPosition( pattern, index ) }
 						isSelected={ selected?.includes( pattern.name ) }
+						order={ getOrder( pattern ) }
+						note={ getNote?.( pattern ) }
 						isActive={ pattern.name === currentName }
 						isHovered={ pattern.name === hoveredName }
 						isFavorite={ favorites.includes( pattern.name ) }

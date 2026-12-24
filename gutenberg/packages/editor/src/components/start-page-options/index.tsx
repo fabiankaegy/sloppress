@@ -1,21 +1,13 @@
-import {
-	Flex,
-	FlexItem,
-	Modal,
-	CheckboxControl as WCCheckboxControl,
-	SearchControl,
-} from '@wordpress/components';
-import { Stack, Tabs, Text } from '@wordpress/ui';
-import { __, _x } from '@wordpress/i18n';
+import { CheckboxControl as WCCheckboxControl } from '@wordpress/components';
+import { __ } from '@wordpress/i18n';
 import { useState, useMemo, useEffect } from '@wordpress/element';
 import {
 	store as blockEditorStore,
-	__experimentalBlockPatternsList as BlockPatternsList,
 	privateApis as blockEditorPrivateApis,
 } from '@wordpress/block-editor';
 import { useSelect, useDispatch } from '@wordpress/data';
+import type { SelectFunction } from '@wordpress/data';
 import { store as coreStore } from '@wordpress/core-data';
-import { __unstableSerializeAndClean } from '@wordpress/blocks';
 import type { Block } from '@wordpress/blocks';
 import { store as preferencesStore } from '@wordpress/preferences';
 import { store as interfaceStore } from '@wordpress/interface';
@@ -27,14 +19,7 @@ import {
 import { store as editorStore } from '../../store';
 import { unlock } from '../../lock-unlock';
 
-const { getPopulatedCategories, searchItems } = unlock(
-	blockEditorPrivateApis
-);
-
-const ALL_PATTERNS_CATEGORY = {
-	name: 'allPatterns',
-	label: _x( 'All', 'patterns' ),
-};
+const { PatternLibraryModal } = unlock( blockEditorPrivateApis );
 
 interface StartPattern {
 	name: string;
@@ -46,10 +31,13 @@ interface StartPattern {
 	[ key: string ]: unknown;
 }
 
-interface PatternCategory {
-	name: string;
-	label: string;
-}
+// Where the content of the post is, which can be in its template.
+const getContentClientId = ( select: SelectFunction ) =>
+	select( editorStore ).getRenderingMode() === 'post-only'
+		? ''
+		: select( blockEditorStore ).getBlocksByName(
+				'core/post-content'
+			)?.[ 0 ];
 
 /**
  * Returns the patterns that can start the current post.
@@ -62,18 +50,12 @@ export function useStartPatterns(): StartPattern[] {
 	// the current post type is part of the postTypes declared.
 	const { blockPatternsWithPostContentBlockType, postType } = useSelect(
 		( select ) => {
-			const { getPatternsByBlockTypes, getBlocksByName } =
-				select( blockEditorStore );
-			const { getCurrentPostType, getRenderingMode } =
-				select( editorStore );
-			const rootClientId =
-				getRenderingMode() === 'post-only'
-					? ''
-					: getBlocksByName( 'core/post-content' )?.[ 0 ];
+			const { getPatternsByBlockTypes } = select( blockEditorStore );
+			const { getCurrentPostType } = select( editorStore );
 			return {
 				blockPatternsWithPostContentBlockType: getPatternsByBlockTypes(
 					'core/post-content',
-					rootClientId
+					getContentClientId( select )
 				) as StartPattern[] | undefined,
 				postType: getCurrentPostType(),
 			};
@@ -100,214 +82,40 @@ export function useStartPatterns(): StartPattern[] {
 	}, [ postType, blockPatternsWithPostContentBlockType ] );
 }
 
-function useStartPatternCategories( startPatterns: StartPattern[] ) {
-	const { registeredCategories, userCategories } = useSelect( ( select ) => {
-		return {
-			// The block editor settings already merge the categories from the
-			// REST API with the ones added through `block_editor_settings_all`.
-			registeredCategories: (
-				select( blockEditorStore ).getSettings() as {
-					__experimentalBlockPatternCategories?: PatternCategory[];
-				}
-			 ).__experimentalBlockPatternCategories,
-			userCategories: select( coreStore ).getUserPatternCategories() as
-				PatternCategory[] | undefined,
-		};
-	}, [] );
-
-	return useMemo( () => {
-		const allCategories = [ ...( registeredCategories ?? [] ) ];
-		userCategories?.forEach( ( userCategory ) => {
-			if (
-				! allCategories.some(
-					( { name } ) => name === userCategory.name
-				)
-			) {
-				allCategories.push( userCategory );
-			}
-		} );
-
-		const categories = getPopulatedCategories(
-			startPatterns,
-			allCategories
-		) as PatternCategory[];
-
-		// Filtering is not useful when no start pattern belongs to a
-		// registered category.
-		if ( categories.every( ( { name } ) => name === 'uncategorized' ) ) {
-			return [];
-		}
-
-		return [ ALL_PATTERNS_CATEGORY, ...categories ];
-	}, [ startPatterns, registeredCategories, userCategories ] );
-}
-
-function PatternSelection( {
-	blockPatterns,
-	onChoosePattern,
-}: {
-	blockPatterns: StartPattern[];
-	onChoosePattern: () => void;
-} ) {
-	const { editEntityRecord } = useDispatch( coreStore );
-	const { postType, postId } = useSelect( ( select ) => {
-		const { getCurrentPostType, getCurrentPostId } = select( editorStore );
-
-		return {
-			postType: getCurrentPostType(),
-			postId: getCurrentPostId(),
-		};
-	}, [] );
-	return (
-		<BlockPatternsList
-			blockPatterns={ blockPatterns }
-			onClickPattern={ ( _pattern: unknown, blocks: Block[] ) => {
-				editEntityRecord( 'postType', postType!, postId!, {
-					blocks,
-					content: ( {
-						blocks: blocksForSerialization = [],
-					}: {
-						blocks?: Block[];
-					} ) =>
-						__unstableSerializeAndClean( blocksForSerialization ),
-				} );
-				onChoosePattern();
-			} }
-		/>
-	);
-}
-
 function StartPageOptionsModal( { onClose }: { onClose: () => void } ) {
 	const [ showStartPatterns, setShowStartPatterns ] = useState( true );
-	const [ selectedCategory, setSelectedCategory ] = useState(
-		ALL_PATTERNS_CATEGORY.name
-	);
-	const [ searchValue, setSearchValue ] = useState( '' );
 	const { set: setPreference } = useDispatch( preferencesStore );
 	const startPatterns = useStartPatterns();
-	const patternCategories = useStartPatternCategories( startPatterns );
-	const hasCategories = patternCategories.length > 0;
-	const hasStartPattern = startPatterns.length > 0;
+	const starters = useMemo(
+		() => startPatterns.map( ( { name } ) => name ),
+		[ startPatterns ]
+	);
+	const rootClientId = useSelect( getContentClientId, [] );
 
-	// The selected category can stop existing while the modal stays mounted,
-	// for instance when the edited post changes. A controlled `Tabs` value
-	// that matches no tab renders no panel at all, so fall back to all
-	// patterns.
-	const activeCategory = patternCategories.some(
-		( { name } ) => name === selectedCategory
-	)
-		? selectedCategory
-		: ALL_PATTERNS_CATEGORY.name;
-
-	const filteredStartPatterns = useMemo( () => {
-		let patterns = startPatterns;
-		if ( activeCategory !== ALL_PATTERNS_CATEGORY.name ) {
-			patterns = patterns.filter( ( pattern ) =>
-				activeCategory === 'uncategorized'
-					? ! pattern.categories?.some( ( patternCategory ) =>
-							patternCategories.some(
-								( { name } ) => name === patternCategory
-							)
-						)
-					: pattern.categories?.includes( activeCategory )
-			);
-		}
-		if ( searchValue ) {
-			patterns = searchItems( patterns, searchValue );
-		}
-		return patterns;
-	}, [ startPatterns, activeCategory, patternCategories, searchValue ] );
-
-	if ( ! hasStartPattern ) {
+	if ( ! starters.length ) {
 		return null;
 	}
 
-	function handleClose() {
-		onClose();
-		setPreference( 'core', 'enableChoosePatternModal', showStartPatterns );
-	}
-
 	return (
-		<Modal
-			className="editor-start-page-options__modal"
-			title={ __( 'Choose a pattern' ) }
-			isFullScreen
-			onRequestClose={ handleClose }
-		>
-			{ hasCategories ? (
-				<Tabs.Root
-					orientation="vertical"
-					value={ activeCategory }
-					onValueChange={ setSelectedCategory }
-				>
-					<Stack
-						direction="column"
-						gap="lg"
-						className="editor-start-page-options__sidebar"
-					>
-						<SearchControl
-							onChange={ setSearchValue }
-							value={ searchValue }
-							label={ __( 'Search' ) }
-							placeholder={ __( 'Search' ) }
-						/>
-						<Tabs.List>
-							{ patternCategories.map( ( { name, label } ) => (
-								<Tabs.Tab key={ name } value={ name }>
-									{ label }
-								</Tabs.Tab>
-							) ) }
-						</Tabs.List>
-					</Stack>
-					{ patternCategories.map( ( { name } ) => (
-						<Tabs.Panel
-							key={ name }
-							value={ name }
-							tabIndex={ -1 }
-							className="editor-start-page-options__modal-content has-pattern-categories"
-						>
-							{ filteredStartPatterns.length > 0 ? (
-								<PatternSelection
-									blockPatterns={ filteredStartPatterns }
-									onChoosePattern={ handleClose }
-								/>
-							) : (
-								<Text
-									render={ <p /> }
-									className="editor-start-page-options__no-results"
-								>
-									{ __( 'No results found.' ) }
-								</Text>
-							) }
-						</Tabs.Panel>
-					) ) }
-				</Tabs.Root>
-			) : (
-				<div className="editor-start-page-options__modal-content">
-					<PatternSelection
-						blockPatterns={ filteredStartPatterns }
-						onChoosePattern={ handleClose }
-					/>
-				</div>
-			) }
-			<Flex
-				className="editor-start-page-options__modal__actions"
-				justify="flex-start"
-				expanded={ false }
-			>
-				<FlexItem>
-					<WCCheckboxControl
-						checked={ showStartPatterns }
-						label={ __(
-							'Always show starter patterns for new pages'
-						) }
-						onChange={ ( newValue ) => {
-							setShowStartPatterns( newValue );
-						} }
-					/>
-				</FlexItem>
-			</Flex>
-		</Modal>
+		<PatternLibraryModal
+			rootClientId={ rootClientId }
+			starters={ starters }
+			footer={
+				<WCCheckboxControl
+					checked={ showStartPatterns }
+					label={ __( 'Always show starter patterns for new pages' ) }
+					onChange={ setShowStartPatterns }
+				/>
+			}
+			onClose={ () => {
+				onClose();
+				setPreference(
+					'core',
+					'enableChoosePatternModal',
+					showStartPatterns
+				);
+			} }
+		/>
 	);
 }
 

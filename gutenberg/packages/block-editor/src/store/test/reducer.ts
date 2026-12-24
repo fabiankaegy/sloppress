@@ -34,6 +34,7 @@ import {
 	preferences,
 	blocksMode,
 	insertionCue,
+	insertionPreview,
 	insertionPoint,
 	template,
 	blockListSettings,
@@ -3596,6 +3597,29 @@ describe( 'state', () => {
 			} );
 
 			expect( state ).toBe( null );
+		} );
+	} );
+
+	describe( 'insertionPreview', () => {
+		const previewed: Block[] = [];
+
+		it( 'should set the blocks', () => {
+			expect(
+				insertionPreview( null, {
+					type: 'SET_INSERTION_PREVIEW',
+					blocks: previewed,
+				} )
+			).toBe( previewed );
+		} );
+
+		it.each( [
+			'INSERT_BLOCKS',
+			'REPLACE_BLOCKS',
+			'STOP_DRAGGING',
+		] as const )( 'should clear the blocks on %s', ( type ) => {
+			expect(
+				insertionPreview( previewed, partial< Action >( { type } ) )
+			).toBe( null );
 		} );
 	} );
 
