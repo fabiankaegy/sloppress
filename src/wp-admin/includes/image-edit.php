@@ -907,6 +907,9 @@ function wp_restore_image( $post_id ) {
 		}
 	}
 
+	/** This filter is documented in wp-admin/includes/image.php */
+	$meta = apply_filters( 'wp_generate_attachment_metadata', $meta, $post_id, 'restore' );
+
 	if ( ! wp_update_attachment_metadata( $post_id, $meta )
 		|| ( $old_backup_sizes !== $backup_sizes && ! update_post_meta( $post_id, '_wp_attachment_backup_sizes', $backup_sizes ) )
 	) {
@@ -1158,6 +1161,9 @@ function wp_save_image( $post_id ) {
 	unset( $img );
 
 	if ( $success ) {
+		/** This filter is documented in wp-admin/includes/image.php */
+		$meta = apply_filters( 'wp_generate_attachment_metadata', $meta, $post_id, 'edit' );
+
 		wp_update_attachment_metadata( $post_id, $meta );
 		update_post_meta( $post_id, '_wp_attachment_backup_sizes', $backup_sizes );
 
