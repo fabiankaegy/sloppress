@@ -8,19 +8,19 @@ import type { ReactNode } from 'react';
 import { InputControl, Stack, Text } from '@wordpress/ui';
 import type { Item, ListAction, Screen, ServerFunctions } from './types';
 
-interface ActionParts {
+export interface ActionParts< T = Item > {
 	icon?: ReactNode;
 	/** What to confirm before the action runs. */
-	getQuestion?: ( items: Item[] ) => string;
+	getQuestion?: ( items: T[] ) => string;
 	submitLabel?: string;
 	/** The input for the new value. */
 	input?: {
 		label: string;
 		type?: 'number';
 		help?: string;
-		getValue: ( item: Item ) => string;
+		getValue: ( item: T ) => string;
 	};
-	getMessage: ( items: Item[] ) => string;
+	getMessage: ( items: T[] ) => string;
 }
 
 const getTitle = ( items: Item[] ) => items[ 0 ].title || __( '(no title)' );
@@ -154,19 +154,19 @@ const getActionParts = (): Record< string, ActionParts > => ( {
  * The form in the dialog of an action.
  *
  * @param props
- * @param props.items      The posts.
+ * @param props.items      The items.
  * @param props.closeModal Closes the dialog.
  * @param props.parts      The parts of the action.
  * @param props.run        Runs the action.
  */
-function ActionForm( {
+export function ActionForm< T >( {
 	items,
 	closeModal,
 	parts,
 	run,
-}: RenderModalProps< Item > & {
-	parts: ActionParts;
-	run: ( items: Item[], value?: string ) => Promise< void >;
+}: RenderModalProps< T > & {
+	parts: Omit< ActionParts< T >, 'getMessage' >;
+	run: ( items: T[], value?: string ) => Promise< void >;
 } ) {
 	const { getQuestion, input, submitLabel } = parts;
 	const [ value, setValue ] = useState(

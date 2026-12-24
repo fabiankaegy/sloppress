@@ -29,6 +29,9 @@
 			"path": "../../packages/components/tsconfig.build.json"
 		},
 		{
+			"path": "../../packages/compose/tsconfig.build.json"
+		},
+		{
 			"path": "../../packages/dataviews/tsconfig.build.json"
 		},
 		{

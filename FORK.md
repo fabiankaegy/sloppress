@@ -617,10 +617,12 @@ The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays th
 
 - **The editor for templates and template parts.** Most templates are files, so `post.php?post_type=wp_template&template=theme//slug&action=edit` has their ID and not the number of a post. This address does not change when someone saves or resets the template. The number leads to it. A template has no autosaves, locks or meta boxes, as in the Site Editor.
 - **Plugins:** The name of the editor context is still `core/edit-site`, and the hook `load-site-editor.php` still runs. `site-editor-compat.tsx` has a small version of the store `core/edit-site` and of the components in `wp.editSite`, with notices. The script `wp-edit-site` leads to it.
+- **Templates, with the tab Template parts,** are at `themes.php?page=templates`. All of them are in the data of the screen, because a site only has a few dozen, so a search or a filter needs no request. Changes go through the REST API in PHP, so its checks and hooks stay. A classic theme only has the template parts, when it supports them.
+- **Previews of templates** are the site with one template and real content, in a frame without scripts. So the list needs no code of the editor.
 
-`src/wp-admin/edit-form-template.php` opens a template, with a few branches for `$edited_block_template` in `edit-form-blocks.php`. In `gutenberg/packages/edit-post/src/`, `utils/post-urls.ts` has the addresses.
+`src/wp-admin/edit-form-template.php` opens a template, with a few branches for `$edited_block_template` in `edit-form-blocks.php`. In `gutenberg/packages/edit-post/src/`, `utils/post-urls.ts` has the addresses. `src/wp-admin/includes/admin-app-templates.php` has the list of templates and `gutenberg/routes/admin-screen/templates/` its component. `src/wp-includes/block-template-preview.php` has the previews. `first-grid.tsx` has cards for the first HTML, because the grid of `DataViews` has none before it knows its width. Delete it when that changes.
 
-**Tests:** `tests/phpunit/tests/admin/editFormTemplate.php`, `tests/e2e/specs/template-editor.test.js` and `edit-post/src/components/browser-url/test/`.
+**Tests:** `tests/phpunit/tests/admin/editFormTemplate.php`, `tests/phpunit/tests/admin/wpAdminAppTemplates.php`, `tests/e2e/specs/template-editor.test.js`, `tests/e2e/specs/admin-app-templates.test.js` and `edit-post/src/components/browser-url/test/`.
 
 ### Admin design
 

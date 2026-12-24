@@ -105,7 +105,7 @@ I looked at 19 popular plugins, such as WooCommerce, Jetpack, Elementor and Yoas
 | The store `core/edit-site`. Google Site Kit, Jetpack, WooCommerce and WPForms check if it exists, to know that someone edits a template. WooCommerce registers some blocks only then. | Works with a notice. The editor of these post types registers a small store with that name. Selectors answer from the editor, and actions do what the editor can do. |
 | `wp.editor.PluginSidebar`, `PluginDocumentSettingPanel` and the others | Works, as for posts |
 | `wp.editSite.PluginSidebar`, `PluginMoreMenuItem`, `PluginSidebarMoreMenuItem`. None of them uses these. | Works with the notice that they have since 6.6. They show in the editor of templates, and the ones of `wp.editPost` in that of posts, so a plugin that has both does not show twice. |
-| `wp.editSite.PluginTemplateSettingPanel`. No plugin uses it. | Gone. `wp.editor.PluginDocumentSettingPanel` replaced it in 6.6. |
+| `wp.editSite.PluginTemplateSettingPanel`. No plugin uses it. | Works with the notice that it has since 6.6, as `wp.editor.PluginDocumentSettingPanel` |
 | Scopes `core/edit-site` in `core/interface` and `core/preferences`. Jetpack opens the sidebar with block settings that way. | Works. Those stores already treat it as `core`. |
 | `load-site-editor.php`. One plugin uses it. | Works with a notice. It runs when the editor opens a template, and on Styles. |
 | `admin_print_styles-site-editor.php` and similar hooks | Gone. The new screens have hooks of their own, such as `load-appearance_page_templates`. |

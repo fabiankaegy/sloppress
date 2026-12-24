@@ -6,7 +6,7 @@ import type { Screen } from './types';
  * @param screen      The data of the screen.
  * @param screen.tabs
  */
-export function getNavigation( { tabs }: Screen ) {
+export function getNavigation( { tabs }: Pick< Screen, 'tabs' > ) {
 	return tabs.length > 1
 		? {
 				items: tabs.map( ( { label, href, count } ) => ( {

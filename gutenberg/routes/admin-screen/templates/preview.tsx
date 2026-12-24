@@ -1,0 +1,153 @@
+import { useState } from '@wordpress/element';
+import type { CSSProperties, SyntheticEvent } from 'react';
+import type { Template } from './types';
+
+/** How wide the page in a preview is, such as on a computer. */
+const WIDTH = 1200;
+
+/** The room at each side of what is narrow, such as a sidebar. */
+const NARROW_PADDING = 48;
+
+/** With less, the text of a vertical header is far too large. */
+const MIN_WIDTH = 360;
+
+/** The size of the page that shows all of a template part. */
+interface Size {
+	width: number;
+	height: number;
+}
+
+/** The sizes of the previews that were there before, so that their cards do not change again. */
+const sizes = new Map< string, Size >();
+
+const isVisible = ( color: string ) => ! /^transparent$|, 0\)$/.test( color );
+
+/**
+ * Returns where something is in a page: text, images and colors, without the empty boxes around it.
+ *
+ * @param doc The page.
+ */
+function getContentRect( doc: Document ) {
+	const { body, defaultView: view } = doc;
+	const range = doc.createRange();
+	let left = Infinity;
+	let right = -Infinity;
+	const add = ( rect: DOMRect ) => {
+		if ( rect.width && rect.height ) {
+			left = Math.min( left, rect.left );
+			right = Math.max( right, rect.right );
+		}
+	};
+	for ( const element of body.querySelectorAll( '*' ) ) {
+		const style = view!.getComputedStyle( element );
+		if (
+			element.matches( 'img, svg, video, input, button, hr' ) ||
+			isVisible( style.backgroundColor ) ||
+			style.backgroundImage !== 'none'
+		) {
+			add( element.getBoundingClientRect() );
+		}
+		for ( const node of element.childNodes ) {
+			if ( node.nodeType === node.TEXT_NODE && node.nodeValue!.trim() ) {
+				range.selectNodeContents( node );
+				add( range.getBoundingClientRect() );
+			}
+		}
+	}
+	return right > left ? { left, width: right - left } : null;
+}
+
+/**
+ * Finds the size of a page that shows a template part as large as possible. What is narrow gets a
+ * narrow page, and is in the middle of it.
+ *
+ * @param frame The frame with the page.
+ */
+function fitPage( frame: HTMLIFrameElement ): Size | null {
+	const doc = frame.contentDocument;
+	const content = doc?.querySelector( '.wp-site-blocks' );
+	if ( ! doc || ! content ) {
+		return null;
+	}
+	frame.style.setProperty( '--width', `${ WIDTH }px` );
+	doc.body.style.translate = '';
+	let width = WIDTH;
+	const rect = getContentRect( doc );
+	if ( rect && rect.width < WIDTH / 2 ) {
+		width = Math.max(
+			Math.ceil( rect.width ) + 2 * NARROW_PADDING,
+			MIN_WIDTH
+		);
+		frame.style.setProperty( '--width', `${ width }px` );
+		const narrow = getContentRect( doc )!;
+		doc.body.style.translate = `${
+			( width - narrow.width ) / 2 - narrow.left
+		}px`;
+	}
+	const { height } = content.getBoundingClientRect();
+	// The end of what is very long does not show, and what is empty still has a card.
+	return {
+		width,
+		height: Math.min( Math.max( height, width / 8 ), width ),
+	};
+}
+
+/**
+ * Shows a template as the site does, much smaller. The page can not run scripts, and nobody can
+ * get into it.
+ *
+ * @param props
+ * @param props.item          The template.
+ * @param props.isContentSize Whether the preview is as high as the template, up to a limit.
+ */
+export function TemplatePreview( {
+	item: { preview, title },
+	isContentSize = false,
+}: {
+	item: Template;
+	isContentSize?: boolean;
+} ) {
+	const [ size, setSize ] = useState( () => sizes.get( preview ) );
+	const onLoad = ( {
+		currentTarget: frame,
+	}: SyntheticEvent< HTMLIFrameElement > ) => {
+		const update = () => {
+			const newSize = fitPage( frame );
+			if ( newSize ) {
+				sizes.set( preview, newSize );
+				setSize( newSize );
+			}
+		};
+		update();
+		// Text has another width in the fonts of the theme.
+		void frame.contentDocument?.fonts.ready.then( update );
+	};
+	return (
+		<span
+			className="admin-app__template-preview"
+			style={
+				isContentSize
+					? ( {
+							aspectRatio: size
+								? `${ size.width } / ${ size.height }`
+								: '16 / 9',
+							height: 'auto',
+							'--width': size && `${ size.width }px`,
+						} as CSSProperties )
+					: undefined
+			}
+		>
+			<iframe
+				key={ preview }
+				src={ preview }
+				title={ title }
+				loading="lazy"
+				sandbox="allow-same-origin"
+				tabIndex={ -1 }
+				inert
+				aria-hidden
+				onLoad={ isContentSize ? onLoad : undefined }
+			/>
+		</span>
+	);
+}
