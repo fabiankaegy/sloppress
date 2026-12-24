@@ -15,12 +15,12 @@ import {
 } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import {
-	AdminList,
 	AdminScreen,
 	canShowAgain,
 	getItemCount,
 	useAdminScreen,
 } from '@wordpress/routes-admin-app';
+import { AdminList } from '@wordpress/routes-admin-app/list';
 import { InputControl, TextareaControl } from '@wordpress/ui';
 import type { ChangeEvent } from 'react';
 import { ServerHtml } from '../server-html';

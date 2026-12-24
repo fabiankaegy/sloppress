@@ -11,12 +11,12 @@ import { useEffect, useMemo, useState } from '@wordpress/element';
 import { __, _x, sprintf } from '@wordpress/i18n';
 import { brush, check, cloud, trash } from '@wordpress/icons';
 import {
-	AdminList,
 	AdminScreen,
 	replaceAddress,
 	useAdminScreen,
 	type AdminScreenState,
 } from '@wordpress/routes-admin-app';
+import { AdminList } from '@wordpress/routes-admin-app/list';
 import { Stack, Text } from '@wordpress/ui';
 import { ActionDialog } from './action-dialog';
 import { ServerHtml } from './server-html';
