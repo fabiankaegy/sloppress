@@ -77,6 +77,7 @@ lint 'Core PHP' xargs -0 "$phpcs" -n < <(changed_core '*.php' ':!gutenberg')
 lint 'Core PHP tests' xargs -0 "$phpcs" < <(changed_core 'tests/*.php')
 lint 'Core JavaScript' npm run --silent grunt -- jshint:corejs
 lint 'Slow CSS' slow_css
+lint 'Core CSS minifier' node --test --test-reporter=dot tools/slopfork/minify-css.test.js
 
 cd gutenberg || exit 1
 lint 'Gutenberg PHP' xargs -0 "$phpcs" < <(changed_gutenberg '*.php')
