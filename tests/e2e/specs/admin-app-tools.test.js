@@ -10,6 +10,7 @@ import { readFile } from 'node:fs/promises';
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
 import { signIn } from '../fixtures/user';
+import { markPage } from '../utils/admin-app';
 
 const getApp = ( page ) => page.locator( '#wp-admin-app' );
 
@@ -50,20 +51,6 @@ const routeAjax = ( page, action, answer ) =>
 			? answer( route )
 			: route.fallback()
 	);
-
-/**
- * Marks the page, to notice when it loads again.
- *
- * @param {Object} page The page.
- * @return {Promise<Function>} Checks that it is still the same page.
- */
-const markPage = async ( page ) => {
-	await page.evaluate( () => ( window.isSameDocument = true ) );
-	return async () =>
-		expect( await page.evaluate( () => window.isSameDocument ) ).toBe(
-			true
-		);
-};
 
 const sendRequest = async ( page, email, needsConfirmation = false ) => {
 	await page.getByRole( 'button', { name: 'Add request' } ).click();
@@ -116,12 +103,6 @@ test.describe( 'Tools in the admin app', () => {
 	} );
 
 	test( 'opens every tool without a page load, and has the ones of plugins', async () => {
-		// A click on the menu before React is ready is an ordinary link.
-		await page.waitForFunction( () =>
-			Object.keys( document.querySelector( '#wp-admin-app h1' ) ).some(
-				( key ) => key.startsWith( '__reactFiber' )
-			)
-		);
 		const checkPage = await markPage( page );
 		await page
 			.locator( '#adminmenu' )
