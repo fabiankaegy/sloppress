@@ -10,6 +10,7 @@ import {
 	canPreload,
 	getLinkedPath,
 	getScreen,
+	isSameWindow,
 	setCurrentMenuItem,
 } from './admin-menu';
 import type { ScreenData } from './screen';
@@ -266,6 +267,50 @@ export function canLeave(): boolean {
 }
 
 /**
+ * Checks whether the app can show the current screen again, with new markup. Otherwise,
+ * the browser has to send its requests, because the answer needs a page load.
+ */
+export const canShowAgain = () =>
+	!! currentScreen && ! findBlockingScript( currentScreen, currentScreen );
+
+/**
+ * Checks whether a URL is one of a file that the app shows.
+ *
+ * @param url          The URL.
+ * @param url.origin
+ * @param url.pathname
+ */
+export function isAppUrl( {
+	origin,
+	pathname,
+}: Pick< URL, 'origin' | 'pathname' > ): boolean {
+	const page = getPageData();
+	return (
+		!! page &&
+		origin === window.location.origin &&
+		pathname.startsWith( `${ page.basePath }/` ) &&
+		pathname.slice( page.basePath.length ) in page.screens
+	);
+}
+
+/**
+ * Checks whether a link of the current screen only changes something, and leads back to a
+ * screen of the app. Those of plugins can do anything, such as start a download.
+ *
+ * @param link The link.
+ */
+export function isActionLink( link: HTMLAnchorElement ): boolean {
+	const args = new URLSearchParams( link.search );
+	return (
+		isAppUrl( link ) &&
+		args.has( '_wpnonce' ) &&
+		! args.has( 'page' ) &&
+		isSameWindow( link.target ) &&
+		! link.hasAttribute( 'download' )
+	);
+}
+
+/**
  * Loads a screen, with the files that the page does not have yet.
  *
  * @param path     The path of the screen.
@@ -410,7 +455,13 @@ async function send(
 			: []
 	) ) {
 		const text = notice.textContent?.trim();
-		if ( onMessage && text && ! notice.querySelector( 'a, input' ) ) {
+		// The messages of this screen go away with it.
+		if (
+			onMessage &&
+			isSame &&
+			text &&
+			! notice.querySelector( 'a, input' )
+		) {
 			onMessage( text );
 			notice.remove();
 		}

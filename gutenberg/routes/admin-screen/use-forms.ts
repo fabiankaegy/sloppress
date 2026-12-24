@@ -1,9 +1,23 @@
 import { useEffect, useRef, type RefObject } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import type { useAdminNavigation } from '@wordpress/routes-admin-app';
+import {
+	canShowAgain,
+	isActionLink,
+	isAppUrl,
+	isSameWindow,
+	type AdminScreenState,
+} from '@wordpress/routes-admin-app';
 import type { Screen } from './types';
+import { canRunUpdates, runUpdates } from './updates';
 
-type Submit = ReturnType< typeof useAdminNavigation >[ 'submit' ];
+/**
+ * The actions of `update-core.php` that update one item after another. Their page shows the
+ * progress in a frame.
+ */
+const UPDATES: Record< string, string > = {
+	'do-plugin-upgrade': 'update-plugin',
+	'do-theme-upgrade': 'update-theme',
+};
 
 /**
  * Shows the rows that depend on the value of another field.
@@ -54,20 +68,67 @@ async function addTerm( data: FormData ) {
 }
 
 /**
+ * Returns the request of a form.
+ *
+ * @param form      The form.
+ * @param submitter The button that sends it.
+ */
+function getRequest( form: HTMLFormElement, submitter: HTMLElement | null ) {
+	// A button can have a URL of its own. Forms have fields with names such as `action`,
+	// which hide the properties.
+	const url = new URL(
+		submitter?.getAttribute( 'formaction' ) ||
+			form.getAttribute( 'action' ) ||
+			window.location.href,
+		window.location.href
+	);
+	const data = new FormData( form, submitter );
+	const isPost = form.getAttribute( 'method' )?.toLowerCase() === 'post';
+	if ( ! isPost ) {
+		url.search = new URLSearchParams( data as any ).toString();
+	}
+	return { url, data, isPost };
+}
+
+/**
+ * Checks whether the browser has to send a form: when it leads out of the app, when the
+ * answer is a download, or when only the browser can show it.
+ *
+ * @param form           The form.
+ * @param request        What `getRequest()` returned.
+ * @param request.url
+ * @param request.data
+ * @param request.isPost
+ */
+function needsPageLoad(
+	form: HTMLFormElement,
+	{ url, data, isPost }: ReturnType< typeof getRequest >
+): boolean {
+	return (
+		! isSameWindow( form.getAttribute( 'target' ) ) ||
+		data.has( 'download' ) ||
+		( isPost && ( ! isAppUrl( url ) || ! canShowAgain() ) )
+	);
+}
+
+/**
  * Sends the forms of a screen without a page load, and asks before unsaved changes
  * are lost.
  *
- * @param ref    The element with the forms.
- * @param screen The screen. It is another object once the server has answered.
- * @param submit Sends a request, and shows the screen that the server answers with.
+ * @param ref            The element with the forms.
+ * @param screen         The screen. It is another object once the server has answered.
+ * @param admin          What `useAdminScreen()` returned.
+ * @param admin.submit
+ * @param admin.navigate
  */
 export function useForms(
 	ref: RefObject< HTMLElement | null >,
 	screen: Screen,
-	submit: Submit
+	{ submit, navigate }: AdminScreenState
 ) {
 	// The version of the screen that has changes.
 	const changedRef = useRef< Screen >( undefined );
+	const isSendingRef = useRef( false );
 	useEffect( () => {
 		const container = ref.current;
 		if ( ! container ) {
@@ -96,30 +157,42 @@ export function useForms(
 		// Scripts of the form can check it, change it, or stop it, so this is the last one.
 		const onSubmit = ( event: SubmitEvent ) => {
 			const form = event.target as HTMLFormElement;
-			// Forms have fields with names such as `action`, which hide the properties.
-			const url = new URL(
-				form.getAttribute( 'action' ) || window.location.href,
-				window.location.href
-			);
-			const target = form.getAttribute( 'target' );
-			if (
-				event.defaultPrevented ||
-				! container.contains( form ) ||
-				form.getAttribute( 'method' )?.toLowerCase() !== 'post' ||
-				( target && target !== '_self' ) ||
-				! url.pathname.includes( '/wp-admin/' )
-			) {
-				// The browser sends it.
-				if ( ! event.defaultPrevented && container.contains( form ) ) {
-					changedRef.current = undefined;
-				}
+			if ( event.defaultPrevented || ! container.contains( form ) ) {
+				return;
+			}
+			const request = getRequest( form, event.submitter );
+			if ( needsPageLoad( form, request ) ) {
+				changedRef.current = undefined;
 				return;
 			}
 			event.preventDefault();
-			const data = new FormData( form, event.submitter );
+			const { url, data, isPost } = request;
+			if ( ! isPost ) {
+				// Such as a search. It opens the page when it is not a screen of the app.
+				changedRef.current = undefined;
+				navigate( url.href );
+				return;
+			}
+			// The button stays there until the answer is.
+			if ( isSendingRef.current ) {
+				return;
+			}
+			isSendingRef.current = true;
 			void submit( async ( send ) => {
 				container.dataset.isSent = 'true';
-				if ( form.getAttribute( 'id' ) === 'addtag' ) {
+				const update =
+					UPDATES[ url.searchParams.get( 'action' ) ?? '' ];
+				const checked = data.getAll( 'checked[]' ).map( String );
+				if ( update && checked.length && canRunUpdates() ) {
+					await runUpdates(
+						update,
+						checked.map( ( id ) => ( {
+							id,
+							slug: id.split( '/' )[ 0 ].replace( '.php', '' ),
+						} ) ),
+						send
+					);
+				} else if ( form.getAttribute( 'id' ) === 'addtag' ) {
 					await addTerm( data );
 					const current = new URL( window.location.href );
 					// The notice that the term was added.
@@ -130,6 +203,7 @@ export function useForms(
 				}
 				changedRef.current = undefined;
 			} ).then( () => {
+				isSendingRef.current = false;
 				// `options.php` adds it, and expects a page load.
 				container
 					.querySelectorAll( '.language-install-spinner' )
@@ -139,15 +213,33 @@ export function useForms(
 				}
 			} );
 		};
+		// Such as a link that activates a plugin.
+		const onClick = ( event: MouseEvent ) => {
+			const link = ( event.target as Element ).closest?.( 'a' );
+			if (
+				link &&
+				container.contains( link ) &&
+				! event.defaultPrevented &&
+				event.button === 0 &&
+				! ( event.metaKey || event.ctrlKey || event.shiftKey ) &&
+				isActionLink( link ) &&
+				canShowAgain()
+			) {
+				event.preventDefault();
+				void submit( ( send ) => send( link.href ) );
+			}
+		};
 		container.addEventListener( 'input', onChange );
 		container.addEventListener( 'change', onChange );
 		window.addEventListener( 'submit', onSubmit );
+		window.addEventListener( 'click', onClick );
 		window.addEventListener( 'beforeunload', onBeforeUnload );
 		return () => {
 			container.removeEventListener( 'input', onChange );
 			container.removeEventListener( 'change', onChange );
 			window.removeEventListener( 'submit', onSubmit );
+			window.removeEventListener( 'click', onClick );
 			window.removeEventListener( 'beforeunload', onBeforeUnload );
 		};
-	}, [ ref, screen, submit ] );
+	}, [ ref, screen, submit, navigate ] );
 }

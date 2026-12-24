@@ -24,6 +24,9 @@ class WP_Admin_App_Screen {
 	/** The scripts of the classic lists. The app has its own code for what they do. */
 	const LIST_SCRIPTS = array( 'admin-comments', 'admin-tags', 'inline-edit-tax' );
 
+	/** What `themes.php` prints for its script. */
+	const THEME_PARTS = '.search-form, .theme-browser, .theme-overlay, .no-themes, [id^="tmpl-"]';
+
 	/**
 	 * The name of the file.
 	 *
@@ -82,7 +85,7 @@ class WP_Admin_App_Screen {
 	 */
 	public function enqueue() {
 		wp_admin_app_enqueue();
-		$this->removed_scripts = array_filter( self::LIST_SCRIPTS, 'wp_script_is' );
+		$this->removed_scripts = array_filter( array( ...self::LIST_SCRIPTS, ...( 'themes.php' === $this->file ? array( 'theme' ) : array() ) ), 'wp_script_is' );
 		wp_dequeue_script( $this->removed_scripts );
 	}
 
@@ -140,8 +143,10 @@ class WP_Admin_App_Screen {
 	 *     @type string     $kind        How the app shows it. See wp_admin_app_open().
 	 *     @type array[]    $links       The links next to the title, with a `label` and a `url`.
 	 *     @type array[]    $tabs        The views of a list, or the parts of a screen, with a `label`, a `href` and `isCurrent`.
+	 *     @type object     $args        The query arguments of the URL.
 	 *     @type array|null $description What the screen is for, with a `text` and a `link`.
 	 *     @type array|null $list        The list. See wp_admin_app_read_list().
+	 *     @type array|null $themes      The installed themes. See wp_admin_app_get_themes().
 	 *     @type string     $html        The content of a screen without a list, or what is next to the list.
 	 *     @type string     $htmlTitle   The title of what is next to the list.
 	 * }
@@ -167,12 +172,12 @@ class WP_Admin_App_Screen {
 			}
 		}
 
-		$heading = $body->querySelector( '.wrap > h1, [class*="-title-section"] h1' );
+		$heading = $body->querySelector( '.wrap > h1, [class*="-title-section"] h1, .about__header-title h1' );
 		$name    = '';
 		if ( $heading ) {
 			// `cloneNode()` keeps the links, which are next to the title or in it.
 			$copy = $heading->cloneNode( true );
-			foreach ( iterator_to_array( $copy->querySelectorAll( '.page-title-action, .subtitle, .count, .title-count' ) ) as $element ) {
+			foreach ( iterator_to_array( $copy->querySelectorAll( '.page-title-action, .subtitle, .count, .title-count, .hidden' ) ) as $element ) {
 				$element->remove();
 			}
 			$name = self::get_text( $copy );
@@ -180,13 +185,16 @@ class WP_Admin_App_Screen {
 
 		$links = array();
 		foreach ( iterator_to_array( $body->querySelectorAll( '.page-title-action' ) ) as $link ) {
+			// "Upload Plugin" also has the text for the way back.
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads.
+			$label = $link->querySelector( 'upload' === ( $_GET['tab'] ?? '' ) ? '.browse' : '.upload' ) ?? $link;
+			$links[] = array(
+				'label' => self::get_text( $label ),
+				'url'   => $link->getAttribute( 'href' ),
+			);
 			if ( $link->hasAttribute( 'href' ) ) {
-				$links[] = array(
-					'label' => self::get_text( $link ),
-					'url'   => $link->getAttribute( 'href' ),
-				);
+				$link->remove();
 			}
-			$link->remove();
 		}
 		foreach ( iterator_to_array( $body->querySelectorAll( '.wrap > :is(h1, .subtitle, .wp-header-end)' ) ) as $element ) {
 			$element->remove();
@@ -199,7 +207,17 @@ class WP_Admin_App_Screen {
 		$list       = wp_admin_app_read_list( $this->file, $body );
 		$side       = '';
 		$side_title = '';
-		if ( $list ) {
+		if ( $list && $list['html'] ) {
+			$side = $list['html'];
+			unset( $list['html'] );
+			$list['isKept'] = true;
+		} elseif ( 'themes.php' === $this->file ) {
+			foreach ( iterator_to_array( $body->querySelectorAll( self::THEME_PARTS ) ) as $element ) {
+				$element->remove();
+			}
+			// Such as the broken themes.
+			$side = '' === self::get_text( $body ) ? '' : $body->innerHTML;
+		} elseif ( $list ) {
 			$parts = iterator_to_array( $body->querySelectorAll( '#col-left .col-wrap > *, .edit-term-notes' ) );
 			$form  = $body->querySelector( '#col-left .form-wrap > h2' );
 			if ( $form ) {
@@ -214,25 +232,28 @@ class WP_Admin_App_Screen {
 			$side = $body->innerHTML;
 		}
 
+		$themes     = 'themes.php' === $this->file ? wp_admin_app_get_themes() : null;
 		$url        = remove_query_arg( wp_removable_query_args() );
 		$this->data = array(
 			'file'              => $this->file,
-			'kind'              => $list ? 'list' : ( $layout ? 'form' : 'page' ),
+			'kind'              => $themes || ( $list && empty( $list['isKept'] ) ) ? 'list' : ( $layout ? 'form' : 'page' ),
 			'title'             => '' !== $name ? $name : html_entity_decode( wp_strip_all_tags( (string) $title ), ENT_QUOTES, 'UTF-8' ),
 			'classicUrl'        => add_query_arg( 'admin_screen', 'classic', $url ),
 			'classicLabel'      => __( 'Switch to the classic screen' ),
-			'primaryAction'     => $list ? array_shift( $links ) : null,
+			'primaryAction'     => $list || $themes ? array_shift( $links ) : null,
 			'links'             => $links,
 			'tabs'              => $tabs,
+			'args'              => wp_admin_app_get_args(),
 			'description'       => empty( $layout['description'] ) ? null : array(
 				'text' => $layout['description'],
 				'link' => $layout['link'] ?? null,
 			),
 			'list'              => $list,
+			'themes'            => $themes,
 			'html'              => $side,
 			'htmlTitle'         => $side_title,
 			// The app has controls for the columns and the number of rows.
-			'hasScreenSettings' => ! $list || has_filter( 'screen_settings' ),
+			'hasScreenSettings' => ( ! $list && ! $themes ) || has_filter( 'screen_settings' ),
 		) + wp_admin_app_get_screen();
 	}
 
@@ -243,16 +264,23 @@ class WP_Admin_App_Screen {
 	 * @return array[] The `label` and `href` of each, and whether it `isCurrent`.
 	 */
 	private function read_tabs( $body ) {
-		$tabs = array();
-		foreach ( $body->querySelectorAll( '.subsubsub a[href], nav:is(.nav-tab-wrapper, [class*="-tabs-wrapper"]) a[href]' ) as $link ) {
-			$tabs[] = array(
-				'label'     => self::get_text( $link ),
-				'href'      => $link->getAttribute( 'href' ),
-				'isCurrent' => $link->matches( '.current, .active, .nav-tab-active, [aria-current]' ),
-			);
-		}
-		foreach ( iterator_to_array( $body->querySelectorAll( '.subsubsub, nav:is(.nav-tab-wrapper, [class*="-tabs-wrapper"])' ) ) as $element ) {
-			$element->remove();
+		// Not those in a widget of the dashboard, such as the ones for its comments.
+		$selector = ':is(.subsubsub, nav:is(.nav-tab-wrapper, [class*="-tabs-wrapper"])):not(.postbox *)';
+		// The script of the plugin directory looks for its tabs, so these stay, and are hidden.
+		$directory = $body->querySelector( '.wp-filter .filter-links:has(a[href*="tab="])' );
+		$elements  = $directory ? array( $directory ) : iterator_to_array( $body->querySelectorAll( $selector ) );
+		$tabs      = array();
+		foreach ( $elements as $element ) {
+			foreach ( $element->querySelectorAll( 'a[href]' ) as $link ) {
+				$tabs[] = array(
+					'label'     => self::get_text( $link ),
+					'href'      => $link->getAttribute( 'href' ),
+					'isCurrent' => $link->matches( '.current, .active, .nav-tab-active, [aria-current]' ),
+				);
+			}
+			if ( ! $directory ) {
+				$element->remove();
+			}
 		}
 		return $tabs;
 	}

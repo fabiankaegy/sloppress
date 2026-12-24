@@ -210,7 +210,7 @@ Large sites get less work for the database: the list of pages is flat above 5,00
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminApp.php`, `tests/phpunit/tests/rest-api/adminAppLists.php`, `tests/e2e/specs/admin-app.test.js` with the example plugin `tests/e2e/assets/admin-app-extension.php`, and the `test/` folders next to the JavaScript. After a change to how screens open, also try it with a few large plugins, because their scripts are the hard part. The tests of the classic list open it with `posts_list=classic`. An upstream test that opens `edit.php` for posts or pages needs that argument as well.
 
-### Admin app: users, comments, terms and settings
+### Admin app: the other screens
 
 **Intent:** These screens look and react like the list of posts, and everything that WordPress and plugins put on them stays. That includes the fields of the Settings API and of profiles, and the scripts that work with them. A screen that nobody converted by hand can work too, because it is made from what the classic file prints.
 
@@ -218,7 +218,11 @@ Large sites get less work for the database: the list of pages is flat above 5,00
 
 - **A list table** becomes `DataViews`. Columns, views, filters, row actions and bulk actions come from the table. The arguments in the URL are the same, and an action sends the same request as on the classic list. The app only runs the actions of core without a page load. For others, it follows the link or clicks the control of the plugin.
 - **A form** keeps its controls. PHP moves their table rows into sections, so what the form sends is the same, and scripts still find their elements. A layout says which row is in which section. Rows that no layout mentions have a section of their own. After saving, only the markup that is different changes.
-- **Anything else** keeps the markup of WordPress, with the design of the app. After a request, the new markup replaces the old one.
+- **Anything else** keeps the markup of WordPress, with the design of the app. After a request, the new markup replaces the old one, and the scripts of the screen run again. The dashboard, the plugin and theme directories, the file editors and the updates work this way.
+
+**Plugins and themes:** Many plugins have scripts for their row in the list of plugins, for example to ask why someone deactivates them. So the classic list stays in the page, hidden, and the app clicks its controls. When no script stops the click, the app sends the request. `admin-app-extensions.php` reads what only these lists have, such as versions, links, updates and notes. The installed themes come from the same data as in the classic screen. Updating and deleting uses the requests of `wp.updates`, one item after another, and its dialog when the server needs credentials.
+
+**Installing and updating** shows its messages when all are there, and not one by one, because `show_message()` does not send them early in the app. Updating WordPress itself stays classic, because it replaces the files of the app.
 
 `tools/slopfork/admin/SCREENS.md` lists every file of the admin, and whether it is converted. A test compares it with the code.
 
@@ -226,11 +230,11 @@ When it fails, the classic screen shows, as it does without JavaScript. `admin_s
 
 All of them open and save without a page load. The app asks before unsaved changes are lost, when the screen would ask before a page load. The screen options and the help are the elements that WordPress prints, in a dialog.
 
-- `src/wp-admin/includes/admin-app-screens.php`: the screens. `class-wp-admin-app-screen.php` reads them, `admin-app-lists.php` reads list tables, `admin-app-forms.php` moves the rows of forms, and `admin-app-settings-forms.php` has the layouts of the settings.
+- `src/wp-admin/includes/admin-app-screens.php`: the screens. `class-wp-admin-app-screen.php` reads them, `admin-app-lists.php` reads list tables, `admin-app-extensions.php` has what is special about plugins and themes, `admin-app-forms.php` moves the rows of forms, and `admin-app-settings-forms.php` has the layouts of the settings.
 - `src/wp-admin/admin-footer.php`: the `admin_content_end` hook, where the app prints.
-- `gutenberg/routes/admin-screen/`: the app. `app.tsx` also has the list of posts.
+- `gutenberg/routes/admin-screen/`: the app. `app.tsx` also has the list of posts. `content.css`, `core-pages.css` and `dashboard.css` have the design for the markup of WordPress.
 
-**Tests:** `tests/phpunit/tests/admin/wpAdminAppScreens.php`, `tests/e2e/specs/admin-app-screens.test.js` and `gutenberg/routes/admin-screen/test/`. The end-to-end tests of upstream are for the classic screens. They get them with a header that `tests/e2e/playwright.config.js` sends and `tests/e2e/assets/classic-screens.php` reads, so no upstream test has to change.
+**Tests:** `tests/phpunit/tests/admin/wpAdminAppScreens.php`, `tests/e2e/specs/admin-app-screens.test.js`, `tests/e2e/specs/admin-app-extensions.test.js` and `gutenberg/routes/admin-screen/test/`. The end-to-end tests of upstream are for the classic screens. They get them with a header that `tests/e2e/playwright.config.js` sends and `tests/e2e/assets/classic-screens.php` reads, so no upstream test has to change. The utilities of the tests, which read some classic pages, are recognized by their user agent.
 
 ### New screens are screens of the admin app
 

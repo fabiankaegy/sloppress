@@ -6,10 +6,19 @@ import {
 	type View,
 	type ViewTable,
 } from '@wordpress/dataviews';
-import { useLayoutEffect, useMemo, useRef, useState } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import {
+	createContext,
+	useContext,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from '@wordpress/element';
+import { __, sprintf } from '@wordpress/i18n';
+import { brush, plugins as pluginIcon } from '@wordpress/icons';
 import { AdminScreen, useAdminScreen } from '@wordpress/routes-admin-app';
-import { useListActions } from './list-actions';
+import { Icon, Switch } from '@wordpress/ui';
+import { runListAction, useListActions } from './list-actions';
 import { getView, getViewUrl } from './list-view';
 import { ServerHtml } from './server-html';
 import { getNavigation } from './tabs';
@@ -21,6 +30,85 @@ import './style.css';
 const getItemId = ( { id }: Row ) => id;
 const getItemLevel = ( { level }: Row ) => level;
 const PAGE_SIZES = [ 10, 20, 50, 100 ];
+
+interface ListContext {
+	list: List;
+	isNavigating: boolean;
+	/** Runs a row action. */
+	run: ( id: string, item: Row ) => void;
+}
+
+const Context = createContext< ListContext >( null! );
+
+/**
+ * The switch that turns a plugin or a theme on and off, and its image.
+ *
+ * @param props
+ * @param props.item The row.
+ */
+function ItemSwitch( { item }: { item: Row } ) {
+	const { list, isNavigating, run } = useContext( Context );
+	const [ isClicked, setIsClicked ] = useState( false );
+	const isPlugin = list.itemType === 'plugin';
+	const { isOn, action } = item.switch!;
+	if ( isClicked && ! isNavigating ) {
+		// The answer is here, or a script asks something first.
+		setIsClicked( false );
+	}
+	return (
+		<span className="admin-app__switch">
+			<Switch
+				// It moves right away, and back when the request fails.
+				checked={ isOn !== isClicked }
+				disabled={ isClicked || ! action }
+				aria-label={ sprintf(
+					/* translators: %s: The name of a plugin or a theme. */
+					__( '%s is active' ),
+					item.title
+				) }
+				onCheckedChange={ () => {
+					setIsClicked( true );
+					run( action!, item );
+				} }
+			/>
+			<span className={ `admin-app__icon is-${ list.itemType }` }>
+				{ item.image ? (
+					<img src={ item.image } alt="" loading="lazy" />
+				) : (
+					<Icon icon={ isPlugin ? pluginIcon : brush } />
+				) }
+			</span>
+		</span>
+	);
+}
+
+/**
+ * A cell with the markup of the classic table.
+ *
+ * @param props
+ * @param props.item   The row.
+ * @param props.column The name of the column.
+ */
+function Cell( { item, column }: { item: Row; column: string } ) {
+	const { run } = useContext( Context );
+	return (
+		// eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- For the controls in it.
+		<div
+			className={ `admin-app__plugin-html admin-app__cell column-${ column }` }
+			suppressHydrationWarning
+			onClick={ ( event ) => {
+				const id = ( event.target as Element ).closest< HTMLElement >(
+					'[data-admin-app-control]'
+				)?.dataset.adminAppControl;
+				if ( id ) {
+					event.preventDefault();
+					run( id, item );
+				}
+			} }
+			dangerouslySetInnerHTML={ { __html: item.cells[ column ] ?? '' } }
+		/>
+	);
+}
 
 function getFields( list: List ): Field< Row >[] {
 	return [
@@ -48,15 +136,19 @@ function getFields( list: List ): Field< Row >[] {
 			label: __( 'Image' ),
 			enableSorting: false,
 			filterBy: false,
-			render: ( { item } ) =>
-				item.image ? (
+			render: ( { item } ) => {
+				if ( item.switch ) {
+					return <ItemSwitch item={ item } />;
+				}
+				return item.image ? (
 					<img
 						className="admin-app__image"
 						src={ item.image }
 						alt=""
 						loading="lazy"
 					/>
-				) : null,
+				) : null;
+			},
 		},
 		...list.columns.map( ( { id, label, orderby } ): Field< Row > => ( {
 			id,
@@ -64,15 +156,7 @@ function getFields( list: List ): Field< Row >[] {
 			enableSorting: !! orderby,
 			filterBy: false,
 			getValue: ( { item } ) => item.cells[ id ],
-			render: ( { item } ) => (
-				<div
-					className={ `admin-app__plugin-html admin-app__cell column-${ id }` }
-					suppressHydrationWarning
-					dangerouslySetInnerHTML={ {
-						__html: item.cells[ id ] ?? '',
-					} }
-				/>
-			),
+			render: ( { item } ) => <Cell item={ item } column={ id } />,
 		} ) ),
 		...list.filters.map( ( { name, label, elements } ): Field< Row > => ( {
 			id: name,
@@ -118,7 +202,7 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 	const actions = useListActions( list, submit );
 	const fields = useMemo( () => getFields( list ), [ list ] );
 	const side = useRef< HTMLDivElement >( null );
-	useForms( side, screen, submit );
+	useForms( side, screen, admin );
 
 	// The controls show a change at once, and the rows follow.
 	const [ view, setView ] = useState( () => getView( list ) );
@@ -160,6 +244,17 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 		}
 	};
 
+	const context = {
+		list,
+		isNavigating,
+		run: ( id: string, item: Row ) => {
+			const action = list.actions.find( ( other ) => other.id === id );
+			if ( action ) {
+				void runListAction( submit, list, action, [ item ] );
+			}
+		},
+	};
+
 	// Another page starts at the top, and the element that scrolls stays the same.
 	const page = list.args.paged;
 	useLayoutEffect( () => {
@@ -172,43 +267,51 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 		<AdminScreen admin={ admin } navigation={ getNavigation( screen ) }>
 			<div className="admin-app__columns">
 				<div className="admin-app__list">
-					<DataViews
-						data={ list.rows }
-						fields={ fields }
-						view={ view }
-						onChangeView={ onChangeView }
-						actions={ actions }
-						isLoading={ isNavigating }
-						paginationInfo={ list }
-						defaultLayouts={ { table: {} } }
-						getItemId={ getItemId }
-						getItemLevel={ getItemLevel }
-						search={ list.hasSearch }
-						selection={ selection }
-						onChangeSelection={ setSelection }
-						isItemClickable={ ( { href, isLinked } ) =>
-							!! href && isLinked !== false
-						}
-						renderItemLink={ ( { item, ...props } ) => (
-							<a { ...props } href={ item.href ?? undefined }>
-								{ props.children }
-							</a>
-						) }
-						empty={ list.empty }
-						config={ {
-							perPageSizes: list.perPage
-								? Array.from(
-										new Set( [
-											...PAGE_SIZES,
-											list.perPage,
-										] )
-									).sort( ( a, b ) => a - b )
-								: [ Math.max( list.rows.length, 1 ) ],
-						} }
-					/>
+					<Context.Provider value={ context }>
+						<DataViews
+							data={ list.rows }
+							fields={ fields }
+							view={ view }
+							onChangeView={ onChangeView }
+							actions={ actions }
+							isLoading={ isNavigating }
+							paginationInfo={ list }
+							defaultLayouts={ { table: {} } }
+							getItemId={ getItemId }
+							getItemLevel={ getItemLevel }
+							search={ list.hasSearch }
+							selection={ selection }
+							onChangeSelection={ setSelection }
+							isItemClickable={ ( { href, isLinked } ) =>
+								!! href && isLinked !== false
+							}
+							renderItemLink={ ( { item, ...props } ) => (
+								<a { ...props } href={ item.href ?? undefined }>
+									{ props.children }
+								</a>
+							) }
+							empty={ list.empty }
+							config={ {
+								perPageSizes: list.perPage
+									? Array.from(
+											new Set( [
+												...PAGE_SIZES,
+												list.perPage,
+											] )
+										).sort( ( a, b ) => a - b )
+									: [ Math.max( list.rows.length, 1 ) ],
+							} }
+						/>
+					</Context.Provider>
 				</div>
 				{ screen.html && (
-					<div ref={ side } className="admin-app__side">
+					<div
+						ref={ side }
+						className={
+							list.isKept ? undefined : 'admin-app__side'
+						}
+						hidden={ list.isKept }
+					>
 						{ screen.htmlTitle && <h2>{ screen.htmlTitle }</h2> }
 						<ServerHtml html={ screen.html } />
 					</div>

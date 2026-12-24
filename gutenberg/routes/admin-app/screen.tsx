@@ -38,8 +38,8 @@ export interface ScreenData {
 	classicInfo?: string | null;
 	/** The main button, such as the one for a new post. */
 	primaryAction?: { label: string; url: string } | null;
-	/** The other links next to the title of the classic screen. */
-	links?: { label: string; url: string }[];
+	/** The other links next to the title of the classic screen. A button that a script listens to has no URL. */
+	links?: { label: string; url: string | null }[];
 	/** The markup of the classic screen that the app shows. */
 	html?: string;
 }
@@ -58,6 +58,21 @@ const PANELS = {
 	'contextual-help-link': 'contextual-help-wrap',
 	'show-settings-link': 'screen-options-wrap',
 };
+
+/**
+ * Clicks a button next to the title of the classic screen, which is still in its markup.
+ *
+ * @param label The text of the button.
+ */
+function clickTitleAction( label: string ) {
+	Array.from(
+		document.querySelectorAll< HTMLElement >(
+			'.admin-app__server-html .page-title-action'
+		)
+	)
+		.find( ( { textContent } ) => textContent?.trim() === label )
+		?.click();
+}
 
 /**
  * The menu with what is less important for a screen.
@@ -230,10 +245,18 @@ export function AdminScreen( {
 										) ) }
 									{ data.links?.map( ( { label, url } ) => (
 										<WCButton
-											key={ url }
+											key={ label }
 											variant="secondary"
 											size="compact"
-											href={ url }
+											href={ url ?? undefined }
+											onClick={
+												url
+													? undefined
+													: () =>
+															clickTitleAction(
+																label
+															)
+											}
 										>
 											{ label }
 										</WCButton>

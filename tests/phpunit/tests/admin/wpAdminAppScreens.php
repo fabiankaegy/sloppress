@@ -194,7 +194,7 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 		$actions = array_column( $list['actions'], null, 'id' );
 		$this->assertFalse( $actions['greet']['isRun'], 'Only the plugin knows what it does.' );
 		$this->assertTrue( $actions['resetpassword']['isRun'] );
-		$this->assertTrue( $actions['delete']['isBulk'] );
+		$this->assertSame( 'delete', $actions['delete']['bulkId'] );
 		$this->assertSame( 'users[]', $list['form']['name'] );
 		$this->assertContains( 'editor', array_column( $list['roles'], 'value' ) );
 	}
@@ -265,6 +265,94 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 			),
 			array_intersect_key( array_column( $rows, 'level', 'title' ), array_flip( array( 'Drinks', 'Tea' ) ) )
 		);
+	}
+
+	/**
+	 * @covers ::wp_admin_app_mark_list_rows
+	 * @covers ::wp_admin_app_get_action_name
+	 * @covers ::wp_admin_app_prepare_plugin_row
+	 * @covers ::wp_admin_app_prepare_extension_row
+	 */
+	public function test_a_plugin_has_a_switch_and_what_wordpress_says_about_it() {
+		$GLOBALS['wp_list_table'] = (object) array(
+			'items' => array(
+				'tea/tea.php' => array(
+					'Version'   => '1.2',
+					'Author'    => 'Ada &amp; Grace',
+					'AuthorURI' => 'https://example.org/',
+				),
+			),
+		);
+
+		$list = wp_admin_app_read_list(
+			'plugins.php',
+			$this->parse(
+				'<form method="post"><select id="bulk-action-selector-top"><option value="-1">Bulk</option><option value="activate-selected">Activate</option></select>
+				<table class="wp-list-table">
+					<thead><tr><td id="cb" class="check-column"></td><th id="name" class="column-primary">Plugin</th><th id="description">Description</th><th id="auto-updates">Automatic Updates</th></tr></thead>
+					<tbody>
+						<tr class="active" data-slug="tea" data-plugin="tea/tea.php">
+							<th class="check-column"><input type="checkbox" name="checked[]" value="tea/tea.php"></th>
+							<td class="plugin-title column-primary"><strong>Tea</strong><div class="row-actions"><span class="0"><a href="?page=tea">Settings</a> | </span><span class="deactivate"><a href="?action=deactivate">Deactivate</a></span></div></td>
+							<td class="column-description"><div class="plugin-description"><p>Makes tea.</p></div><div class="plugin-version-author-uri">Version 1.2 | By <a href="https://example.org/">Ada &amp; Grace</a> | <a href="https://example.org/help">Help</a></div></td>
+							<td class="column-auto-updates"><a href="?action=enable-auto-update" class="toggle-auto-update" data-wp-action="enable">Enable auto-updates</a></td>
+						</tr>
+						<tr class="plugin-update-tr"><td colspan="4"><div class="update-message"><p>Version 2 is here. <a href="update.php" class="update-link">Update now</a></p></div></td></tr>
+						<tr><td colspan="4">The kettle is cold.</td></tr>
+					</tbody>
+				</table></form>'
+			)
+		);
+		unset( $GLOBALS['wp_list_table'] );
+
+		$this->assertCount( 1, $list['rows'] );
+		$row = $list['rows'][0];
+		$this->assertSame( array( 'tea/tea.php', 'tea', 'Tea' ), array( $row['id'], $row['slug'], $row['title'] ) );
+		$this->assertSame(
+			array(
+				'isOn'   => true,
+				'action' => 'deactivate',
+			),
+			$row['switch']
+		);
+		$this->assertSame( array( 'link-Settings', 'deactivate', 'link-Help', 'update', 'enable-auto-update' ), array_keys( $row['actions'] ) );
+		$this->assertSame( 'deactivate', $list['actions'][0]['id'] );
+		$this->assertSame( '1.2', $row['cells']->version );
+		$this->assertSame( '<a href="https://example.org/">Ada &amp; Grace</a>', $row['cells']->author );
+		$this->assertSame( 'Off', $row['cells']->{'auto-updates'} );
+		foreach ( array( 'Makes tea.', 'data-admin-app-control="update"', 'The kettle is cold.' ) as $text ) {
+			$this->assertStringContainsString( $text, $row['cells']->description );
+		}
+		$this->assertStringNotContainsString( 'Version 1.2', $row['cells']->description, 'It has a column.' );
+
+		$actions = array_column( $list['actions'], null, 'id' );
+		$this->assertSame( 'activate-selected', $actions['activate']['bulkId'] );
+		$this->assertTrue( $actions['deactivate']['isClick'], 'Plugins can ask why.' );
+		$this->assertFalse( $actions['enable-auto-update']['isClick'] );
+
+		// The app clicks the controls in it.
+		$control = $this->parse( $list['html'] )->querySelector( '[data-admin-app-row="tea/tea.php"] [data-admin-app-control="deactivate"]' );
+		$this->assertSame( '?action=deactivate', $control->getAttribute( 'href' ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_themes
+	 */
+	public function test_the_active_theme_can_not_be_activated_or_deleted() {
+		$GLOBALS['themes'] = wp_prepare_themes_for_js();
+		$themes            = array_column( wp_admin_app_get_themes(), null, 'id' );
+		unset( $GLOBALS['themes'] );
+
+		$active = $themes[ get_stylesheet() ];
+		$this->assertTrue( $active['isActive'] );
+		$this->assertObjectNotHasProperty( 'activate', $active['actions'] );
+		$this->assertObjectNotHasProperty( 'delete', $active['actions'] );
+		foreach ( $themes as $theme ) {
+			if ( ! $theme['isActive'] && ! $theme['problem'] ) {
+				$this->assertStringContainsString( '_wpnonce=', $theme['actions']->activate );
+				$this->assertStringNotContainsString( '&amp;', $theme['actions']->activate );
+			}
+		}
 	}
 
 	/**

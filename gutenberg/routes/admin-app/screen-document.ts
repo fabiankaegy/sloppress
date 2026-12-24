@@ -192,6 +192,15 @@ let noticesElement: HTMLElement | null = null;
  * @param previous The screen that the page is on.
  */
 export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
+	const { elements } = getPageData()!;
+	// Scripts move dialogs to the end of the page, such as the warning of the file editors.
+	for ( const element of Array.from( document.body.children ) ) {
+		if ( elements.has( element ) ) {
+			element.remove();
+			document.body.classList.remove( 'modal-open' );
+		}
+	}
+
 	document.body.classList.remove( ...previous.bodyClasses );
 	document.body.classList.add( ...screen.bodyClasses );
 	Object.assign( window, screen.globals );
@@ -212,7 +221,6 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 		}
 	}
 
-	const { elements } = getPageData()!;
 	for ( const id of SHARED_PARTS ) {
 		const element = document.getElementById( id );
 		const newElement = screen.parts[ id ];

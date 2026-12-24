@@ -32,6 +32,12 @@ use Dom\Element;
  *     @type callable $prepare    Optional. Gets each row, and its element, and returns the row.
  *     @type array[]  $columns    Optional. More columns, keyed by name, with a `label`.
  *     @type string   $titleLabel Optional. The label of the column with the title.
+ *     @type bool     $keep       Optional. Whether the classic table stays in the page, hidden, because plugins
+ *                                often have scripts that listen to its controls.
+ *     @type string[] $click      Optional. The actions of such a table that always click its control, although the
+ *                                app can run them.
+ *     @type string   $rows       Optional. The selector of the rows in the body of the table.
+ *     @type string   $itemType   Optional. Whether the rows are a 'plugin' or a 'theme', which have updates.
  * }
  */
 function wp_admin_app_get_list_config( $file ) {
@@ -64,6 +70,24 @@ function wp_admin_app_get_list_config( $file ) {
 				'hidden'  => array( 'inline' ),
 				'styles'  => array( 'description' => array( 'width' => '40%' ) ),
 				'prepare' => 'wp_admin_app_prepare_term_row',
+			);
+		case 'plugins.php':
+			$switches = array( 'activate', 'deactivate', 'network-activate', 'network-deactivate' );
+			return array(
+				'run'      => array( ...$switches, 'resume', 'enable-auto-update', 'disable-auto-update' ),
+				'hidden'   => array(),
+				'keep'     => true,
+				// Plugins ask why someone deactivates them.
+				'click'    => $switches,
+				'rows'     => 'tr:has(> .check-column)',
+				'itemType' => 'plugin',
+				'order'    => array( 'description', 'version', 'author', 'auto-updates' ),
+				'columns'  => array(
+					'version' => array( 'label' => __( 'Version' ) ),
+					'author'  => array( 'label' => __( 'Author' ) ),
+				),
+				'styles'   => array( 'description' => array( 'width' => '45%' ) ),
+				'prepare'  => 'wp_admin_app_prepare_plugin_row',
 			);
 	}
 	return array(
@@ -140,6 +164,42 @@ function wp_admin_app_prepare_comment_row( $row, $element ) {
 }
 
 /**
+ * Marks the rows of a table that stays in the page, and their controls, so that the app can
+ * click them.
+ *
+ * @param Element $table  The table.
+ * @param array   $config The configuration of the list.
+ */
+function wp_admin_app_mark_list_rows( $table, $config ) {
+	foreach ( $table->querySelectorAll( 'tbody > tr' ) as $element ) {
+		$checkbox = $element->querySelector( '.check-column input[type="checkbox"]' );
+		if ( ! $element->matches( $config['rows'] ) ) {
+			continue;
+		}
+		$element->setAttribute( 'data-admin-app-row', $checkbox?->getAttribute( 'value' ) ?? $element->getAttribute( 'data-plugin' ) ?? $element->getAttribute( 'data-slug' ) );
+		foreach ( $element->querySelectorAll( '.row-actions > span' ) as $action ) {
+			$control = $action->querySelector( 'a, button' );
+			$control?->setAttribute( 'data-admin-app-control', wp_admin_app_get_action_name( $action, $control ) );
+		}
+	}
+}
+
+/**
+ * Returns the name of a row action.
+ *
+ * The links that a plugin adds without a name have a number, and it is not the same for
+ * the links of another plugin.
+ *
+ * @param Element $action  The element around it.
+ * @param Element $control The link or the button.
+ * @return string The name.
+ */
+function wp_admin_app_get_action_name( $action, $control ) {
+	$name = (string) $action->classList->item( 0 );
+	return is_numeric( $name ) ? 'link-' . WP_Admin_App_Screen::get_text( $control ) : $name;
+}
+
+/**
  * Reads the list table of a screen.
  *
  * @param string  $file The name of the file, such as `users.php`.
@@ -152,7 +212,9 @@ function wp_admin_app_prepare_comment_row( $row, $element ) {
  *     @type string     $titleOrderby The value of `orderby` that sorts by the title.
  *     @type array[]    $rows         The rows. See wp_admin_app_read_list_row().
  *     @type array[]    $filters      The `name`, `label`, `defaultValue` and `elements` of each.
- *     @type array[]    $actions      The `id` and `label` of the row and bulk actions, and whether they are `isBulk` and `isRun`.
+ *     @type array[]    $actions      The `id` and `label` of the row and bulk actions, the `bulkId` of those for several rows, and
+ *                                    whether the app runs them (`isRun`) or clicks the control of the classic table (`isClick`).
+ *     @type string     $html         The classic screen, when it stays in the page.
  *     @type array|null $form         The form with the bulk actions: its `url`, its `method`, the `fields` to send,
  *                                    and the `name` of the checkboxes.
  *     @type array|null $roles        The roles that users can get.
@@ -168,7 +230,12 @@ function wp_admin_app_read_list( $file, $body ) {
 		return null;
 	}
 
-	$config  = wp_admin_app_get_list_config( $file );
+	$config = wp_admin_app_get_list_config( $file );
+	$html   = '';
+	if ( ! empty( $config['keep'] ) ) {
+		wp_admin_app_mark_list_rows( $table, $config );
+		$html = $body->innerHTML;
+	}
 	$columns = array();
 	$primary = null;
 	$sort    = null;
@@ -190,7 +257,7 @@ function wp_admin_app_read_list( $file, $body ) {
 
 	$title = $config['title'] ?? $primary;
 	$rows  = array();
-	foreach ( $table->querySelectorAll( 'tbody:not([id*="extra"]) > tr:not(.no-items, .inline-edit-row, .hidden)' ) as $element ) {
+	foreach ( $table->querySelectorAll( 'tbody:not([id*="extra"]) > ' . ( $config['rows'] ?? 'tr:not(.no-items, .inline-edit-row, .hidden)' ) ) as $element ) {
 		$rows[] = wp_admin_app_read_list_row( $element, array_keys( $columns ), $primary, $config );
 	}
 
@@ -201,17 +268,21 @@ function wp_admin_app_read_list( $file, $body ) {
 		}
 	}
 	foreach ( $body->querySelectorAll( '#bulk-action-selector-top option' ) as $option ) {
-		$id = $option->getAttribute( 'value' );
-		if ( '-1' !== $id ) {
-			$actions[ $id ] = array( 'isBulk' => true ) + ( $actions[ $id ] ?? array( 'label' => WP_Admin_App_Screen::get_text( $option ) ) );
+		$bulk_id = $option->getAttribute( 'value' );
+		if ( '-1' !== $bulk_id ) {
+			$id             = preg_replace( '/-selected$/', '', $bulk_id );
+			$actions[ $id ] = array( 'bulkId' => $bulk_id ) + ( $actions[ $id ] ?? array( 'label' => WP_Admin_App_Screen::get_text( $option ) ) );
 		}
 	}
+	// What the switch does is the first in the menu of a row.
+	$actions = array_intersect_key( $actions, array_flip( $config['click'] ?? array() ) ) + $actions;
 	foreach ( $actions as $id => $action ) {
 		$actions[ $id ] = array(
-			'id'     => $id,
-			'label'  => $action['label'],
-			'isBulk' => ! empty( $action['isBulk'] ),
-			'isRun'  => in_array( $id, $config['run'], true ),
+			'id'      => (string) $id,
+			'label'   => $action['label'],
+			'bulkId'  => $action['bulkId'] ?? null,
+			'isRun'   => in_array( $id, $config['run'], true ),
+			'isClick' => $html && ( in_array( $id, $config['click'] ?? array(), true ) || ! in_array( $id, $config['run'], true ) ),
 		);
 	}
 
@@ -231,6 +302,8 @@ function wp_admin_app_read_list( $file, $body ) {
 
 	$form = $table->closest( 'form' );
 	$list = array(
+		'html'         => $html,
+		'itemType'     => $config['itemType'] ?? null,
 		'columns'      => array_values( $columns ),
 		'styles'       => (object) ( $config['styles'] ?? array() ),
 		'titleField'   => $title,
@@ -248,8 +321,7 @@ function wp_admin_app_read_list( $file, $body ) {
 		'totalPages'   => wp_admin_app_read_number( $body->querySelector( '.tablenav-pages .total-pages' ) ) ?? 1,
 		'perPage'      => null,
 		'sort'         => $sort,
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads.
-		'args'         => (object) array_filter( wp_unslash( array_diff_key( $_GET, array_flip( wp_removable_query_args() ) ) ), 'is_string' ),
+		'args'         => wp_admin_app_get_args(),
 	);
 
 	$roles = $body->querySelector( 'select[name="new_role"]' );
@@ -263,6 +335,16 @@ function wp_admin_app_read_list( $file, $body ) {
 		$list['perPageNonce']  = wp_create_nonce( 'screen-options-nonce' );
 	}
 	return $list;
+}
+
+/**
+ * Returns the query arguments of the current screen, without those that say what has changed.
+ *
+ * @return object The values, by name.
+ */
+function wp_admin_app_get_args() {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads.
+	return (object) array_filter( wp_unslash( array_diff_key( $_GET, array_flip( wp_removable_query_args() ) ) ), 'is_string' );
 }
 
 /**
@@ -332,9 +414,9 @@ function wp_admin_app_read_list_column( $cell ) {
 function wp_admin_app_read_list_row( $element, $columns, $primary, $config ) {
 	$actions = array();
 	foreach ( $element->querySelectorAll( '.row-actions > span' ) as $action ) {
-		$name    = $action->classList->item( 0 );
 		$control = $action->querySelector( 'a, button' );
-		if ( $name && $control && ! in_array( $name, $config['hidden'], true ) ) {
+		$name    = $control ? wp_admin_app_get_action_name( $action, $control ) : '';
+		if ( $name && ! in_array( $name, $config['hidden'], true ) ) {
 			$actions[ $name ] = array(
 				'label' => WP_Admin_App_Screen::get_text( $control ),
 				'href'  => $control->getAttribute( 'href' ),
@@ -362,7 +444,7 @@ function wp_admin_app_read_list_row( $element, $columns, $primary, $config ) {
 
 	$name = $title?->querySelector( '.row-title, strong' ) ?? $title;
 	$row  = array(
-		'id'           => $checkbox?->getAttribute( 'value' ) ?? $element->id,
+		'id'           => $element->getAttribute( 'data-admin-app-row' ) ?? $checkbox?->getAttribute( 'value' ) ?? $element->id,
 		'isSelectable' => (bool) $checkbox,
 		'title'        => WP_Admin_App_Screen::get_text( $name ),
 		'detail'       => '',
@@ -373,7 +455,7 @@ function wp_admin_app_read_list_row( $element, $columns, $primary, $config ) {
 		'actions'      => $actions,
 	);
 	if ( isset( $config['prepare'] ) ) {
-		$row = call_user_func( $config['prepare'], $row, $original );
+		$row = call_user_func( $config['prepare'], $row, $original, $element );
 	}
 	unset( $row['cells']['cb'] );
 	$row['cells'] = (object) $row['cells'];

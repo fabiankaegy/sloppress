@@ -25,21 +25,32 @@
  */
 function wp_get_admin_app_screens() {
 	$screens = array(
-		'comment.php'            => array( 'actions' => array( 'editcomment' ) ),
-		'edit-comments.php'      => array(),
-		'edit-tags.php'          => array(),
-		'options-discussion.php' => array(),
-		'options-general.php'    => array(),
-		'options-media.php'      => array(),
-		'options-permalink.php'  => array(),
-		'options-privacy.php'    => array(),
-		'options-reading.php'    => array(),
-		'options-writing.php'    => array(),
-		'profile.php'            => array(),
-		'term.php'               => array(),
-		'user-edit.php'          => array(),
-		'user-new.php'           => array(),
-		'users.php'              => array(),
+		'comment.php'               => array( 'actions' => array( 'editcomment' ) ),
+		'edit-comments.php'         => array(),
+		'edit-tags.php'             => array(),
+		'index.php'                 => array(),
+		'options.php'               => array(),
+		'options-discussion.php'    => array(),
+		'options-general.php'       => array(),
+		'options-media.php'         => array(),
+		'options-permalink.php'     => array(),
+		'options-privacy.php'       => array(),
+		'options-reading.php'       => array(),
+		'options-writing.php'       => array(),
+		'plugin-editor.php'         => array(),
+		'plugin-install.php'        => array(),
+		'plugins.php'               => array(),
+		'profile.php'               => array(),
+		'term.php'                  => array( 'actions' => array( 'edit' ) ),
+		'theme-editor.php'          => array(),
+		'theme-install.php'         => array(),
+		'themes.php'                => array(),
+		// Its links install something, so the app only sends them.
+		'update.php'                => array( 'actions' => array() ),
+		'update-core.php'           => array(),
+		'user-edit.php'             => array(),
+		'user-new.php'              => array(),
+		'users.php'                 => array(),
 	);
 
 	/**
@@ -111,11 +122,16 @@ function wp_use_admin_app_for_taxonomy( $taxonomy ) {
 function wp_admin_app_show_screen() {
 	global $pagenow, $plugin_page, $taxnow, $wp_admin_app_screen;
 
-	if ( isset( $plugin_page ) || defined( 'IFRAME_REQUEST' ) || wp_doing_ajax() || ! isset( wp_get_admin_app_screens()[ $pagenow ] ) || ( $taxnow && ! wp_use_admin_app_for_taxonomy( $taxnow ) ) ) {
+	// Code outside of the admin can also set the current screen.
+	if ( ! defined( 'WP_ADMIN' ) || ! WP_ADMIN || isset( $plugin_page ) || defined( 'IFRAME_REQUEST' ) || wp_doing_ajax() || ! isset( wp_get_admin_app_screens()[ $pagenow ] ) || ( $taxnow && ! wp_use_admin_app_for_taxonomy( $taxnow ) ) ) {
 		return;
 	}
 
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Picks what to show, like the `mode` argument of the classic lists.
+	if ( 'update-core.php' === $pagenow && in_array( $_GET['action'] ?? '', array( 'do-core-upgrade', 'do-core-reinstall' ), true ) ) {
+		// It replaces the files of the app.
+		return;
+	}
 	if ( isset( $_GET['admin_screen'] ) && in_array( $_GET['admin_screen'], array( 'app', 'classic' ), true ) ) {
 		set_user_setting( wp_get_admin_app_screen_setting( $pagenow ), $_GET['admin_screen'] );
 	}

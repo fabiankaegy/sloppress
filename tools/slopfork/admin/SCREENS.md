@@ -15,7 +15,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 
 | File | State | Notes |
 | --- | --- | --- |
-| `_index.php` | open | The dashboard. `index.php` loads it |
+| `_index.php` | no screen | Part of `index.php` |
 | `about.php` | open |  |
 | `admin-ajax.php` | no screen | Answers requests |
 | `admin-footer.php` | no screen | Part of the screens |
@@ -45,7 +45,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `font-library.php` | own app |  |
 | `freedoms.php` | open |  |
 | `import.php` | open |  |
-| `index.php` | no screen | Loads `_index.php` |
+| `index.php` | markup | The dashboard |
 | `install-helper.php` | setup |  |
 | `install.php` | setup |  |
 | `link-add.php` | open |  |
@@ -80,10 +80,10 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `options-privacy.php` | done |  |
 | `options-reading.php` | done |  |
 | `options-writing.php` | done |  |
-| `options.php` | open |  |
-| `plugin-editor.php` | open |  |
-| `plugin-install.php` | open |  |
-| `plugins.php` | open |  |
+| `options.php` | markup |  |
+| `plugin-editor.php` | markup |  |
+| `plugin-install.php` | markup |  |
+| `plugins.php` | done |  |
 | `post-new.php` | no screen | Loads the block editor or the classic form |
 | `post.php` | no screen | Loads the block editor or the classic form |
 | `press-this.php` | no screen | Only loads the plugin with the same name |
@@ -96,12 +96,12 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `site-health-info.php` | no screen | Part of `site-health.php` |
 | `site-health.php` | open |  |
 | `term.php` | done |  |
-| `theme-editor.php` | open |  |
-| `theme-install.php` | open |  |
-| `themes.php` | open | Also has the background and the header, as `themes.php?page=` |
+| `theme-editor.php` | markup |  |
+| `theme-install.php` | markup |  |
+| `themes.php` | done | Also has the background and the header, as `themes.php?page=` |
 | `tools.php` | open |  |
-| `update-core.php` | open |  |
-| `update.php` | open |  |
+| `update-core.php` | markup | An update of WordPress itself needs a page load. The fork has none |
+| `update.php` | markup | The answer when something is installed |
 | `upgrade-functions.php` | no screen | Part of the screens |
 | `upgrade.php` | setup |  |
 | `upload.php` | open |  |

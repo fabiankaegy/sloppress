@@ -10,8 +10,9 @@
 	}
 }
 
-body.js #wpcontent {
-	padding-inline-start: 0;
+/* The ID in the body is for the screens about WordPress, which have a rule of their own. */
+body.js #wpwrap #wpcontent {
+	padding-inline: 0;
 }
 
 body.js #screen-meta {
