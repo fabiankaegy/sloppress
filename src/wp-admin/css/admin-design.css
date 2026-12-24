@@ -467,17 +467,17 @@
 	}
 }
 
-/* The views of a list, or the parts of a screen. The line is on the edge of the header. */
+/* The views of a list, or the parts of a screen. The line is on the edge of the header. The breadcrumbs have no class. */
 .boot-layout-container .admin-ui-navigable-region > :first-child nav {
 	margin-block-start: 0;
 }
 
-.boot-layout-container .admin-ui-navigable-region > :first-child nav ul {
+.boot-layout-container .admin-ui-navigable-region > :first-child nav[class] ul {
 	gap: var(--wpds-dimension-gap-xl);
 	margin-block-end: calc(-1px - 2 * var(--wpds-border-width-focus));
 }
 
-.boot-layout-container .admin-ui-navigable-region > :first-child nav a {
+.boot-layout-container .admin-ui-navigable-region > :first-child nav[class] a {
 	min-inline-size: 0;
 	border-block-end: 2px solid transparent;
 }

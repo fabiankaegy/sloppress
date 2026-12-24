@@ -24,6 +24,8 @@ function wp_admin_app_get_items( $file ) {
 			return is_network_admin() ? wp_admin_app_get_network_theme_items() : wp_admin_app_get_theme_items();
 		case 'tools.php':
 			return wp_admin_app_get_tool_items();
+		case 'upload.php':
+			return wp_admin_app_get_media_items();
 		case 'users.php':
 			return is_network_admin() ? wp_admin_app_get_network_user_items() : array();
 	}

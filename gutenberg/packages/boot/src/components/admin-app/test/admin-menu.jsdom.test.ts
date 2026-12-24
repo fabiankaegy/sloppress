@@ -4,7 +4,11 @@ import { getLinkedScreen, getScreen, setCurrentMenuItem } from '../admin-menu';
 const settings = {
 	basePath: '/site/wp-admin',
 	screens: [ '/edit.php', '/edit.php?post_type=page' ],
-	files: { '/users.php': [], '/comment.php': [ 'editcomment' ] },
+	files: {
+		'/users.php': [],
+		'/comment.php': [ 'editcomment' ],
+		'/post.php': [ 'edit' ],
+	},
 	removableArgs: [],
 };
 
@@ -32,11 +36,19 @@ describe( 'getLinkedScreen', () => {
 			'a post type that is not in the app',
 			'/site/wp-admin/edit.php?post_type=book',
 		],
+		[ 'the editor', '/site/wp-admin/post.php?post=1&action=edit' ],
 		[ 'a filter', '/site/wp-admin/edit.php?cat=3' ],
 		[ 'another folder', '/wp-admin/edit.php' ],
 		[ 'another site', 'https://example.org/site/wp-admin/edit.php' ],
 	] )( 'leaves a link to %s alone', ( _, href ) => {
 		expect( getLinkedScreen( getLink( href ), settings ) ).toBeUndefined();
+	} );
+
+	it( 'finds the screen of a file, which is not in the editor', () => {
+		const link = getLink(
+			'/site/wp-admin/post.php?post=1&action=edit&post_type=attachment'
+		);
+		expect( getLinkedScreen( link, settings ) ).toBeDefined();
 	} );
 
 	it( 'leaves a link that opens a new tab alone', () => {

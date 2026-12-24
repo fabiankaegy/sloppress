@@ -675,7 +675,7 @@ test.describe( 'Admin app', () => {
 	// After `:has()`, a selector that ends without a class, an ID, an attribute or a
 	// type, such as `.a:has( .b ) > *`, makes Chrome style the whole page again for
 	// each element that a script adds.
-	for ( const path of [ '/edit.php' ] ) {
+	for ( const path of [ '/edit.php', '/upload.php', '/plugin-editor.php' ] ) {
 		test( `has no style rule that makes ${ path } slow`, async ( {
 			admin,
 			page,

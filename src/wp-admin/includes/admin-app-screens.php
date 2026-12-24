@@ -23,9 +23,13 @@
  * @return array[] {
  *     The screens, keyed by the name of their file.
  *
- *     @type string[] $actions Optional. The values of the `action` query argument
- *                             that only show something. The app opens links with
- *                             them, and never links with any other action.
+ *     @type string[] $actions   Optional. The values of the `action` query argument
+ *                               that only show something. The app opens links with
+ *                               them, and never links with any other action.
+ *     @type string   $post_type Optional. The only post type that the app has the screen
+ *                               for.
+ *     @type string   $route     Optional. The route that shows the screen, which is its
+ *                               folder in gutenberg/routes. Default 'admin-screen'.
  * }
  */
 function wp_get_admin_app_screens() {
@@ -46,6 +50,7 @@ function wp_get_admin_app_screens() {
 		'link-add.php'              => array(),
 		'link-manager.php'          => array(),
 		'link.php'                  => array( 'actions' => array( 'edit' ) ),
+		'media-new.php'             => array(),
 		'nav-menus.php'             => array( 'actions' => array( 'edit', 'locations' ) ),
 		'options.php'               => array(),
 		'options-discussion.php'    => array(),
@@ -58,6 +63,12 @@ function wp_get_admin_app_screens() {
 		'plugin-editor.php'         => array(),
 		'plugin-install.php'        => array(),
 		'plugins.php'               => array(),
+		'post.php'                  => array(
+			'actions'   => array( 'edit' ),
+			// The other ones have the block editor.
+			'post_type' => 'attachment',
+			'route'     => 'admin-media',
+		),
 		'privacy.php'               => array(),
 		'profile.php'               => array(),
 		'revision.php'              => array(),
@@ -68,6 +79,7 @@ function wp_get_admin_app_screens() {
 		'themes.php'                => array(),
 		'tools.php'                 => array(),
 		'update-core.php'           => array(),
+		'upload.php'                => array( 'route' => 'admin-media' ),
 		'user-edit.php'             => array(),
 		'user-new.php'              => array(),
 		'users.php'                 => array(),
@@ -154,6 +166,11 @@ function wp_admin_app_show_screen() {
 		return;
 	}
 
+	$screen = wp_get_admin_app_screens()[ $pagenow ];
+	if ( isset( $screen['post_type'] ) && get_current_screen()->post_type !== $screen['post_type'] ) {
+		return;
+	}
+
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Picks what to show.
 	if ( in_array( $pagenow, array( 'update-core.php', 'upgrade.php' ), true ) && isset( $_GET['action'] ) && 'upgrade-core' !== $_GET['action'] && 'show' !== $_GET['action'] ) {
 		// The browser shows the progress of an update while the server sends it.
@@ -169,7 +186,10 @@ function wp_admin_app_show_screen() {
 		return;
 	}
 
-	wp_admin_app_init( 'admin-screen' );
+	if ( 'upload.php' === $pagenow ) {
+		wp_admin_app_prepare_media_library();
+	}
+	wp_admin_app_init( $screen['route'] ?? 'admin-screen' );
 	add_action( 'admin_head', 'wp_admin_app_print_screen_styles' );
 	add_action( 'all_admin_notices', 'wp_admin_app_print_screen', PHP_INT_MAX );
 	add_action( 'admin_footer', 'wp_admin_app_print_screen_data', PHP_INT_MAX );
@@ -177,13 +197,15 @@ function wp_admin_app_show_screen() {
 add_action( 'current_screen', 'wp_admin_app_show_screen', PHP_INT_MAX, 0 );
 
 /**
- * Lets one route of the app show all of the screens. They also open from the list of posts,
- * which has a route of its own.
+ * Lets the routes of the app show all of their screens. They also open from the list of
+ * posts, which has a route of its own.
  */
 function wp_admin_app_register_screen_routes() {
-	foreach ( array_keys( wp_get_admin_app_screens() ) as $file ) {
-		if ( 'users.php' !== $file ) {
-			wp_register_admin_app_wp_admin_route( "/$file", 'wp/routes/admin-screen/content', 'wp/routes/admin-screen/route' );
+	foreach ( wp_get_admin_app_screens() as $file => $screen ) {
+		// The build registers the first screen of each route.
+		if ( 'users.php' !== $file && 'upload.php' !== $file ) {
+			$route = 'wp/routes/' . ( $screen['route'] ?? 'admin-screen' );
+			wp_register_admin_app_wp_admin_route( "/$file", "$route/content", "$route/route" );
 		}
 	}
 }
@@ -239,11 +261,12 @@ function wp_admin_app_print_screen_data() {
 	wp_print_inline_script_tag(
 		wp_json_encode(
 			array(
-				'file'       => $pagenow,
-				'title'      => html_entity_decode( wp_strip_all_tags( (string) $title ), ENT_QUOTES, 'UTF-8' ),
-				'classicUrl' => add_query_arg( 'admin_screen', 'classic', remove_query_arg( wp_removable_query_args() ) ),
-				'form'       => wp_get_admin_app_form_layout( $pagenow ),
-				'items'      => (object) wp_admin_app_get_items( $pagenow ),
+				'file'          => $pagenow,
+				'title'         => html_entity_decode( wp_strip_all_tags( (string) $title ), ENT_QUOTES, 'UTF-8' ),
+				'classicUrl'    => add_query_arg( 'admin_screen', 'classic', remove_query_arg( wp_removable_query_args() ) ),
+				'form'          => wp_get_admin_app_form_layout( $pagenow ),
+				'items'         => (object) wp_admin_app_get_items( $pagenow ),
+				'maxUploadSize' => wp_max_upload_size(),
 			),
 			JSON_HEX_TAG | JSON_UNESCAPED_SLASHES
 		),

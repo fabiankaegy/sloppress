@@ -1,0 +1,116 @@
+@use "../admin-screen/style.scss" as admin-screen;
+@use "../media-editor/style.scss" as media-editor;
+@use "@wordpress/media-utils/build-style/style.css" as media-utils;
+
+// The table with the fields of plugins, in a column as narrow as the panel.
+:is(.admin-media-compat, .admin-media-more) .compat-attachment-fields {
+
+	&,
+	:is(tbody, tr, th, td) {
+		display: block;
+		width: 100%;
+		padding: 0;
+		text-align: start;
+	}
+
+	tr + tr {
+		margin-block-start: var(--wpds-dimension-gap-lg);
+	}
+
+	th {
+		margin-block-end: var(--wpds-dimension-gap-xs);
+		font-weight: 500;
+	}
+
+	:is(input[type="text"], textarea, select) {
+		width: 100%;
+		max-width: none;
+		margin: 0;
+	}
+
+	.help {
+		margin: var(--wpds-dimension-gap-xs) 0 0;
+		color: var(--wpds-color-foreground-content-neutral-weak);
+	}
+}
+
+// Says what the asterisk means, also when nothing has one.
+.admin-media-compat:not(:has([required], [aria-required])) .media-types-required-info {
+	display: none;
+}
+
+// What the media editor shows itself.
+.admin-media-known {
+	display: none !important;
+}
+
+// The classic form has two columns, and boxes. Here it is one list of sections.
+.admin-media-more {
+
+	#poststuff {
+		width: 100%;
+		min-width: 0;
+		padding: 0;
+	}
+
+	#poststuff #post-body.columns-2 {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--wpds-dimension-gap-xl);
+		margin: 0 0 var(--wpds-dimension-gap-xl);
+
+		&::before,
+		&::after {
+			display: none;
+		}
+	}
+
+	#poststuff #post-body.columns-2 :is(#post-body-content, .postbox-container) {
+		float: none;
+		width: 100%;
+		min-width: 0;
+		margin: 0;
+	}
+
+	// Scripts of WordPress keep these high enough to drop a box in them.
+	#post-body .meta-box-sortables.meta-box-sortables {
+		display: grid;
+		gap: var(--wpds-dimension-gap-xl);
+		min-height: 0;
+		outline: none;
+	}
+
+	:is(#post-body-content, .postbox-container):not(:has(.compat-attachment-fields, .postbox:not(.hide-if-js, .admin-media-known))) {
+		display: none;
+	}
+
+	.postbox {
+		min-width: 0;
+		margin: 0;
+		border: 0;
+		background: none;
+		box-shadow: none;
+	}
+
+	#poststuff .postbox-header {
+		border: 0;
+
+		.hndle {
+			padding: 0;
+			font-size: var(--wpds-typography-font-size-md);
+			font-weight: 500;
+			cursor: default;
+		}
+
+		.handle-actions {
+			display: none;
+		}
+	}
+
+	.postbox .inside {
+		// A box that is closed on the classic screen has no button to open it here.
+		display: block;
+		margin: var(--wpds-dimension-gap-sm) 0 0;
+		padding: 0;
+	}
+}

@@ -37,10 +37,13 @@ export function getLinkedScreen(
 			const action = args.get( name );
 			return action && ! files[ path ]?.includes( action );
 		} );
+	// The editor of the other posts is a page of its own.
+	const isOtherPost =
+		path === '/post.php' && args.get( 'post_type' ) !== 'attachment';
 	const isSamePage =
 		link.hash &&
 		link.href.split( '#' )[ 0 ] === window.location.href.split( '#' )[ 0 ];
-	return files[ path ] && ! isAction && ! isSamePage
+	return files[ path ] && ! isAction && ! isOtherPost && ! isSamePage
 		? getScreen( path + link.search )
 		: undefined;
 }

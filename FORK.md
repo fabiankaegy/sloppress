@@ -160,6 +160,8 @@ Large sites get less work for the database: the list of pages is flat above 5,00
 
 The layout of a form is data in PHP: its sections, and which field is where. A field that no layout mentions, such as one of a plugin, shows in a section after them. The `admin_app_form_layout` filter puts it somewhere else. The `admin_app_screens` filter takes a screen out of the app.
 
+The media library always prints its list table, also for a user who has the grid, because the list has the columns, filters and actions of plugins. The app shows it as a grid or as a table. The details of a file open next to it, and save by themselves. The screen of one file is the media editor of Gutenberg. What only the classic form has, such as a meta box, is in a tab of its own there. Cropping makes a new file, as in the block editor. A plugin that extends the JavaScript of the classic grid needs the classic screen.
+
 The hidden markup keeps its size, because scripts skip elements without one. A row that the app does not show stays in the original form, which still sends it.
 
 Scripts that work with the content of a screen run each time that it opens. A script file of a plugin only runs once, so a screen that needs it again is a page load.
@@ -171,6 +173,8 @@ The network admin and the user admin are apps of their own, because their URLs a
 - `src/wp-admin/includes/admin-app-screens.php`: the list of screens, the choice of each user, and what the server prints for the app.
 - `src/wp-admin/includes/admin-app-forms.php`: the layouts of forms. `admin-app-settings-forms.php` has the ones of the settings screens.
 - `src/wp-admin/includes/admin-app-extensions.php` and `admin-app-tools.php`: what the markup of the plugins, themes and tools screens does not say.
+- `src/wp-admin/includes/admin-app-media.php`: the list of the media library, and what its markup does not say.
+- `gutenberg/routes/admin-media/`: the media library and the screen of one file. It uses the list of `admin-screen`, and the media editor through private APIs of the `editor`, `media-editor` and `media-utils` packages.
 - `gutenberg/routes/admin-screen/`: reads the markup and draws it. `list-config.tsx` has what is special about each list, `screens/` has what is special about one screen, `content.scss` and `core-pages.scss` are the design of markup that the app shows as it is, and `dashboard.scss` the one of the dashboard.
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminAppScreens.php`, `tests/e2e/specs/admin-app-screens.test.js`, and the `test/` folder of the route. The end-to-end tests of upstream use the classic screens, because `playwright.config.js` sends a header that `tests/e2e/assets/classic-screens.php` looks for. Tests of the app turn it off with `test.use( { extraHTTPHeaders: {} } )`.
