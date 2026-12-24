@@ -37,7 +37,7 @@ function Documentation( {
 }: Pick< FileForm, 'functions' | 'lookUpUrl' > ) {
 	const [ name, setName ] = useState< string | null >( null );
 	const items = [
-		{ value: null, label: __( 'Function Name…' ) },
+		{ value: null, label: __( 'Function name…' ) },
 		...functions.map( ( value ) => ( { value, label: `${ value }()` } ) ),
 	];
 	return (
@@ -60,7 +60,7 @@ function Documentation( {
 					window.open( url );
 				} }
 			>
-				{ __( 'Look Up' ) }
+				{ __( 'Look up' ) }
 			</WCButton>
 		</div>
 	);

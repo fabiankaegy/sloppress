@@ -23,7 +23,7 @@ export function EmptyTrash( {
 	const [ isBusy, setIsBusy ] = useState( false );
 	return (
 		<Modal
-			title={ __( 'Empty Trash' ) }
+			title={ __( 'Empty trash' ) }
 			size="small"
 			onRequestClose={ onClose }
 		>

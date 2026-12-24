@@ -28,7 +28,7 @@ test.describe( 'Lists of the admin app without items', () => {
 		await expect( search ).toBeHidden();
 		// One is in the header, and one below the message.
 		await expect(
-			app.getByRole( 'link', { name: 'Add Post' } )
+			app.getByRole( 'link', { name: 'Add post' } )
 		).toHaveCount( 2 );
 
 		await requestUtils.createPost( { title: 'Tea', status: 'publish' } );

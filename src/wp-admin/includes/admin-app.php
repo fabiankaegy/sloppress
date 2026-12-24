@@ -521,7 +521,7 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 	return wp_admin_app_get_screen() + array(
 		'title'          => $type->labels->name,
 		'primaryAction'  => current_user_can( $type->cap->create_posts ) ? array(
-			'label' => $type->labels->add_new_item,
+			'label' => wp_admin_app_get_label( $type->labels->add_new_item, $type->labels->singular_name ),
 			'url'   => admin_url( 'post' === $post_type ? 'post-new.php' : "post-new.php?post_type=$post_type" ),
 		) : null,
 		'classicUrl'     => wp_admin_app_post_list_url( $post_type, array( 'posts_list' => 'classic' ) ),
@@ -534,8 +534,8 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 		'labels'         => array(
 			'views'           => $type->labels->filter_items_list,
 			'notFound'        => $type->labels->not_found,
-			'notFoundInTrash' => $type->labels->not_found_in_trash,
-			'search'          => $type->labels->search_items,
+			'notFoundInTrash' => wp_admin_app_get_label( $type->labels->not_found_in_trash ),
+			'search'          => wp_admin_app_get_label( $type->labels->search_items, $type->labels->name ),
 		),
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads.
 		'search'         => (object) array_filter( wp_unslash( array_intersect_key( $_GET, array_flip( array( 'post_type', 'post_status', 'author', 's', 'paged', 'view', 'post' ) ) ) ), 'is_string' ),
@@ -615,11 +615,16 @@ function wp_admin_app_get_post_actions( $post_type, $table ) {
 			'supportsBulk' => true,
 		);
 	}
+	// The same words as in all other lists.
+	$labels = array(
+		'move-to-trash'      => __( 'Move to trash' ),
+		'permanently-delete' => __( 'Delete permanently' ),
+	);
 	foreach ( wp_get_registered_entity_actions( 'postType', $post_type ) as $action ) {
 		if ( 'core' === $action['origin']['registeredBy'] && 'page-header' !== ( $action['context'] ?? '' ) ) {
 			$actions[] = array(
 				'id'           => $action['id'],
-				'label'        => $action['label'],
+				'label'        => $labels[ $action['id'] ] ?? $action['label'],
 				'supportsBulk' => ! empty( $action['supportsBulk'] ),
 			);
 		}

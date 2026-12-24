@@ -1,7 +1,7 @@
 import { Button as WCButton } from '@wordpress/components';
 import type { Action, RenderModalProps } from '@wordpress/dataviews';
 import { useMemo, useState } from '@wordpress/element';
-import { __, _n, _x, sprintf } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import { backup, drawerRight, external, trash } from '@wordpress/icons';
 import { clickRowAction } from '@wordpress/routes-admin-app';
 import type { ReactNode } from 'react';
@@ -51,7 +51,7 @@ function getSitePageConsequence( items: Item[] ) {
 const getActionParts = (): Record< string, ActionParts > => ( {
 	'move-to-trash': {
 		icon: trash,
-		submitLabel: _x( 'Trash', 'verb' ),
+		submitLabel: __( 'Move to trash' ),
 		getQuestion: ( items ) =>
 			items.length === 1
 				? sprintf(

@@ -51,7 +51,7 @@ const getSteps = (
 		: [
 				{
 					icon: layout,
-					title: __( 'Start Customizing' ),
+					title: __( 'Start customizing' ),
 					text: __(
 						'Configure your site’s logo, header, menus, and more in the Customizer.'
 					),

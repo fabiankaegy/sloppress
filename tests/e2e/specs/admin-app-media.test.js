@@ -88,7 +88,7 @@ test.describe(
 		} ) => {
 			const name = `app-media-${ randomUUID() }`;
 			await admin.visitAdminPage( 'upload.php', `mode=grid&s=${ name }` );
-			await expect( heading( page, 'Media Library' ) ).toBeVisible();
+			await expect( heading( page, 'Media library' ) ).toBeVisible();
 			const expectSamePage = await markPage( page );
 
 			await chooseFiles( page, 'Add media', [
@@ -132,7 +132,7 @@ test.describe(
 
 			await getFile( page, `${ name }-sound` ).click();
 			await details
-				.getByRole( 'button', { name: 'Delete Permanently' } )
+				.getByRole( 'button', { name: 'Delete permanently' } )
 				.click();
 			await page
 				.getByRole( 'dialog' )
@@ -302,7 +302,7 @@ test.describe(
 			await comments.click();
 			await details.getByLabel( 'Caption' ).fill( 'Near the river' );
 			await details.getByLabel( 'Name of the license' ).fill( 'CC BY' );
-			await details.getByRole( 'button', { name: 'Update' } ).click();
+			await details.getByRole( 'button', { name: 'Save' } ).click();
 			await expect(
 				snackbar( page, 'Media file updated.' )
 			).toBeVisible();
@@ -334,7 +334,7 @@ test.describe(
 			const expectSamePage = await markPage( page );
 			await expect( heading( page, title ) ).toBeVisible();
 			await expect( app ).toContainText( '640 × 480 px' );
-			const update = details.getByRole( 'button', { name: 'Update' } );
+			const update = details.getByRole( 'button', { name: 'Save' } );
 			await expect( update ).toBeDisabled();
 			await details.getByLabel( 'Caption' ).fill( 'Not saved' );
 			await expect( update ).toBeEnabled();
@@ -370,7 +370,7 @@ test.describe(
 				.click();
 			await ( await question ).accept();
 			await click;
-			await expect( heading( page, 'Media Library' ) ).toBeVisible();
+			await expect( heading( page, 'Media library' ) ).toBeVisible();
 			await expectSamePage();
 		} );
 
@@ -460,7 +460,7 @@ test.describe(
 			page,
 		} ) => {
 			await admin.visitAdminPage( 'media-new.php' );
-			await expect( heading( page, 'Upload Media' ) ).toBeVisible();
+			await expect( heading( page, 'Upload media' ) ).toBeVisible();
 			const app = getApp( page );
 			const expectSamePage = await markPage( page );
 			await chooseFiles( page, 'Select files', [
@@ -504,7 +504,7 @@ test.describe(
 			await page
 				.getByRole( 'link', { name: 'Switch to the new screen' } )
 				.click();
-			await expect( heading( page, 'Media Library' ) ).toBeVisible();
+			await expect( heading( page, 'Media library' ) ).toBeVisible();
 		} );
 	}
 );

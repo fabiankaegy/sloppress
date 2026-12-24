@@ -1090,7 +1090,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		$this->assertSame( array( 'isAny' ), $filters['status']['operators'] );
 		$this->assertTrue( $filters['status']['isPrimary'] );
 		$this->assertArrayNotHasKey( 'isPrimary', $filters['categories'] );
-		$this->assertSame( 'Search Posts', $screen['labels']['search'] );
+		$this->assertSame( 'Search posts', $screen['labels']['search'] );
 	}
 
 	/**

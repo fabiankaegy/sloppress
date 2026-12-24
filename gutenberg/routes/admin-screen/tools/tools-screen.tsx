@@ -38,12 +38,13 @@ export function ToolsScreen( { screen, tool }: ToolProps< ToolsOverview > ) {
 								variant="secondary"
 								size="compact"
 								href={ url }
-							>
-								{ sprintf(
+								aria-label={ sprintf(
 									/* translators: %s: The name of a screen. */
 									__( 'Open %s' ),
 									title
 								) }
+							>
+								{ __( 'Open' ) }
 							</WCButton>
 						</Section>
 					) ) }

@@ -253,6 +253,7 @@ class WP_Admin_App_Screen {
 		global $title;
 
 		$body = HTMLDocument::createFromString( "<!DOCTYPE html><meta charset=\"utf-8\"><body>$content", LIBXML_NOERROR )->body;
+		wp_admin_app_change_labels( $body );
 		foreach ( array( ...self::get_children( $body ), ...$body->querySelectorAll( 'body > :is(.wrap, .health-check-header) > *, body > form > .wrap > *' ) ) as $element ) {
 			if ( $element->matches( self::NOTICES ) && ! $element->matches( '.inline' ) ) {
 				$this->notices .= self::take( $element );
@@ -267,7 +268,9 @@ class WP_Admin_App_Screen {
 			foreach ( iterator_to_array( $copy->querySelectorAll( '.page-title-action, .subtitle, .count, .title-count, .hidden' ) ) as $element ) {
 				$element->remove();
 			}
-			$name = self::get_text( $copy );
+			$name = wp_admin_app_get_settings_title( $this->path ) ?? self::get_text( $copy );
+			// The name of the user is after it.
+			$name = preg_replace( '/^Edit User /', 'Edit user ', $name );
 		}
 
 		$links = array();
@@ -371,7 +374,7 @@ class WP_Admin_App_Screen {
 		$this->data = array(
 			'file'              => $this->file,
 			'kind'              => $tool['kind'] ?? ( $themes || $options || $directory || ( ( $dashboard || $request || $tool ) && ! $parts ) || ( $list && empty( $list['isKept'] ) ) ? 'list' : ( $layout || $media ? 'form' : 'page' ) ),
-			'title'             => '' !== $name ? $name : html_entity_decode( wp_strip_all_tags( (string) $title ), ENT_QUOTES, 'UTF-8' ),
+			'title'             => '' !== $name ? $name : wp_admin_app_get_label( html_entity_decode( wp_strip_all_tags( (string) $title ), ENT_QUOTES, 'UTF-8' ) ),
 			'classicUrl'        => add_query_arg( 'edit.php' === $this->file ? 'posts_list' : 'admin_screen', 'classic', $url ),
 			'classicLabel'      => __( 'Switch to the classic screen' ),
 			// The library has a button that uploads files right there.

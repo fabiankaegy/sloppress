@@ -226,7 +226,7 @@ export function MediaLibrary( {
 	if ( media.emptyTrash && list.form ) {
 		headerActions.push( {
 			id: 'empty-trash',
-			label: __( 'Empty Trash' ),
+			label: __( 'Empty trash' ),
 			isPrimary: true,
 			onClick: () => setIsEmptying( true ),
 		} );
@@ -291,7 +291,7 @@ export function MediaLibrary( {
 				{ media.upload && <DropZone onFilesDrop={ upload } /> }
 				{ isEmptying && (
 					<ConfirmDialog
-						title={ __( 'Empty Trash' ) }
+						title={ __( 'Empty trash' ) }
 						text={ __(
 							'All files in the trash will be permanently deleted. Posts that use them will no longer show them. This cannot be undone.'
 						) }

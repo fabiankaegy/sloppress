@@ -440,7 +440,7 @@ export function PostList( {
 					? [
 							{
 								id: 'empty-trash',
-								label: __( 'Empty Trash' ),
+								label: __( 'Empty trash' ),
 								isPrimary: true,
 								onClick: () => setIsEmptyingTrash( true ),
 							},

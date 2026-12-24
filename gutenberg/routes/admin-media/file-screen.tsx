@@ -283,7 +283,7 @@ export function FileScreen( {
 								accessibleWhenDisabled
 								onClick={ save }
 							>
-								{ __( 'Update' ) }
+								{ __( 'Save' ) }
 							</WCButton>
 						</>
 					}

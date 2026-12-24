@@ -24,7 +24,7 @@ const getPanel = ( page, path ) =>
 	getApp( page ).getByRole( 'region', { name: path, exact: true } );
 
 const getSave = ( page ) =>
-	getApp( page ).getByRole( 'button', { name: 'Update File' } );
+	getApp( page ).getByRole( 'button', { name: 'Save' } );
 
 const snackbar = ( page, text ) =>
 	page.getByTestId( 'snackbar' ).filter( { hasText: text } );
@@ -134,9 +134,9 @@ test.describe(
 				.getByRole( 'link', { name: 'Plugin File Editor' } )
 				.click();
 			const app = getApp( page );
-			await expect(
-				app.getByRole( 'heading', { level: 1 } )
-			).toHaveText( 'Edit Plugins' );
+			await expect( app.getByRole( 'heading', { level: 1 } ) ).toHaveText(
+				'Edit plugins'
+			);
 
 			await app
 				.getByRole( 'combobox', { name: 'Select plugin to edit' } )
@@ -153,7 +153,9 @@ test.describe(
 			await expect(
 				getPanel( page, 'e2e-files/includes/functions.php' )
 			).toBeVisible();
-			await expect( page ).toHaveURL( /file=e2e-files%2Fincludes%2Ffunctions\.php/ );
+			await expect( page ).toHaveURL(
+				/file=e2e-files%2Fincludes%2Ffunctions\.php/
+			);
 			await expect( getSave( page ) ).toBeDisabled();
 
 			await type( page, 1, '// Changed.\n' );
@@ -315,9 +317,7 @@ test.describe(
 			).toBeVisible();
 			await page.unroute( '**/admin-ajax.php' );
 			await getFile( page, 'e2e-files.php' ).click();
-			await expect
-				.poll( () => getCode( page ) )
-				.toContain( '// Late.' );
+			await expect.poll( () => getCode( page ) ).toContain( '// Late.' );
 
 			// Nothing to ask about when the change is taken back.
 			await type( page, 1, '// Changed.\n' );
@@ -342,7 +342,11 @@ test.describe(
 			await type( page, 1, '' );
 			await page.keyboard.type( 'const = 1;' );
 			// It would only be in the way while someone types.
-			await expect( getApp( page ).locator( '.CodeMirror-lint-marker-error' ).first() ).toBeVisible();
+			await expect(
+				getApp( page )
+					.locator( '.CodeMirror-lint-marker-error' )
+					.first()
+			).toBeVisible();
 			await getSave( page ).click();
 			await expect( panel ).toContainText(
 				'which must be fixed before you can update this file.'
@@ -365,7 +369,9 @@ test.describe(
 				'plugin-editor.php',
 				`${ EDITOR }&file=e2e-files/assets/large.css`
 			);
-			await expect( getApp( page ).locator( '.CodeMirror' ) ).toBeVisible();
+			await expect(
+				getApp( page ).locator( '.CodeMirror' )
+			).toBeVisible();
 			expect( ( await getCode( page ) ).length ).toBe( 380000 );
 
 			await getTree( page ).getByText( 'includes' ).click();
@@ -386,7 +392,9 @@ test.describe(
 				'plugin-editor.php',
 				`${ EDITOR }&file=e2e-files/e2e-files.php`
 			);
-			await expect( getApp( page ).locator( '.CodeMirror' ) ).toBeVisible();
+			await expect(
+				getApp( page ).locator( '.CodeMirror' )
+			).toBeVisible();
 			await getFile( page, 'e2e-files.php' ).focus();
 			await page.keyboard.press( 'i' );
 			const folder = getFile( page, 'includes' );
@@ -428,7 +436,9 @@ test.describe(
 			const app = getApp( page );
 			const lookUp = app.getByRole( 'button', { name: 'Look Up' } );
 			await expect( lookUp ).toBeDisabled();
-			await app.getByRole( 'combobox', { name: 'Documentation' } ).click();
+			await app
+				.getByRole( 'combobox', { name: 'Documentation' } )
+				.click();
 			await page.getByRole( 'option', { name: 'add_filter()' } ).click();
 			await page
 				.context()
@@ -458,9 +468,13 @@ test.describe(
 			await expect( dialog ).toContainText(
 				'You appear to be making direct edits to your theme'
 			);
-			await expect( dialog.getByRole( 'link', { name: 'Go back' } ) ).toHaveAttribute( 'href', /\/wp-admin\// );
+			await expect(
+				dialog.getByRole( 'link', { name: 'Go back' } )
+			).toHaveAttribute( 'href', /\/wp-admin\// );
 			const dismissed = page.waitForResponse( '**/admin-ajax.php' );
-			await dialog.getByRole( 'button', { name: 'I understand' } ).click();
+			await dialog
+				.getByRole( 'button', { name: 'I understand' } )
+				.click();
 			await dismissed;
 			await expect( dialog ).toBeHidden();
 
@@ -468,7 +482,9 @@ test.describe(
 				'This child theme inherits templates from a parent theme, Twenty Twenty-One.'
 			);
 			await expect(
-				getTree( page ).getByRole( 'treeitem', { name: /^functions\.php/ } )
+				getTree( page ).getByRole( 'treeitem', {
+					name: /^functions\.php/,
+				} )
 			).toContainText( 'Theme Functions' );
 
 			await page.reload();
@@ -476,7 +492,9 @@ test.describe(
 			await expect( dialog ).toBeHidden();
 
 			const expectSamePage = await markPage( page );
-			await app.getByRole( 'link', { name: 'Twenty Twenty-One' } ).click();
+			await app
+				.getByRole( 'link', { name: 'Twenty Twenty-One' } )
+				.click();
 			await expect( app ).toContainText( 'Editing Twenty Twenty-One' );
 			await expectSamePage();
 		} );
@@ -526,7 +544,9 @@ test.describe(
 				snackbar( page, 'File edited successfully.' )
 			).toBeVisible();
 			await expect( getSave( page ) ).toBeDisabled();
-			await expect( getApp( page ).locator( '.CodeMirror' ) ).toHaveCount( 0 );
+			await expect( getApp( page ).locator( '.CodeMirror' ) ).toHaveCount(
+				0
+			);
 			expect(
 				await getSavedFile( page, 'e2e-files/includes/functions.php' )
 			).toBe( '<?php\n// Changed.\n' );
@@ -556,9 +576,7 @@ test.describe(
 			await classic
 				.locator( '#newcontent' )
 				.fill( '<?php\n// Without JavaScript.\n' );
-			await classic
-				.getByRole( 'button', { name: 'Update File' } )
-				.click();
+			await classic.getByRole( 'button', { name: 'Save' } ).click();
 			await expect( classic.locator( '#message' ) ).toContainText(
 				'File edited successfully.'
 			);

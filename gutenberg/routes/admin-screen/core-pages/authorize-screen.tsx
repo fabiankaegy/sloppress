@@ -258,7 +258,7 @@ export function AuthorizeScreen( {
 							variant="secondary"
 							href={ request.dashboardUrl }
 						>
-							{ __( 'Go to Dashboard' ) }
+							{ __( 'Go to dashboard' ) }
 						</WCButton>
 					) : (
 						<>

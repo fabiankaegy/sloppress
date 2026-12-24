@@ -574,7 +574,7 @@ function wp_admin_app_arrange_privacy_settings( $body, $layout ) {
 		return;
 	}
 	$content->querySelector( 'hr' )?->remove();
-	$content->querySelector( '#create-page' )?->setAttribute( 'value', __( 'Create a new Privacy Policy page' ) );
+	$content->querySelector( '#create-page' )?->setAttribute( 'value', __( 'Create a privacy policy page' ) );
 
 	$button = $content->querySelector( '#set-page' );
 	$form   = $button?->closest( 'form' );

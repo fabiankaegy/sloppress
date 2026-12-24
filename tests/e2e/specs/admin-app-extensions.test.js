@@ -36,9 +36,9 @@ const markPage = async ( page ) => {
 };
 
 const readZip = async ( version ) =>
-	( await readFile( `tests/e2e/assets/e2e-test-plugin-${ version }.zip` ) ).toString(
-		'base64'
-	);
+	(
+		await readFile( `tests/e2e/assets/e2e-test-plugin-${ version }.zip` )
+	).toString( 'base64' );
 
 const deletePlugin = async ( requestUtils ) => {
 	const plugins = await requestUtils.rest( { path: '/wp/v2/plugins' } );
@@ -123,9 +123,7 @@ test.describe(
 			await expect( toggle ).not.toBeChecked();
 
 			// The views of the list are tabs.
-			await app
-				.getByRole( 'link', { name: /^Must-Use/ } )
-				.click();
+			await app.getByRole( 'link', { name: /^Must-Use/ } ).click();
 			await expect( page ).toHaveURL( /plugin_status=mustuse/ );
 			await expect( toggle ).toHaveCount( 0 );
 			await app.getByRole( 'link', { name: /^All/ } ).click();
@@ -140,7 +138,9 @@ test.describe(
 			await page
 				.getByRole( 'menuitem', { name: 'Hello settings' } )
 				.click();
-			await expect( page ).toHaveURL( /options-general\.php\?from=hello/ );
+			await expect( page ).toHaveURL(
+				/options-general\.php\?from=hello/
+			);
 		} );
 
 		test( 'installs, updates and deletes a plugin', async ( {
@@ -180,8 +180,12 @@ test.describe(
 				const dialog = page.getByRole( 'dialog' );
 				await dialog
 					.getByLabel( 'Plugin zip file' )
-					.setInputFiles( 'tests/e2e/assets/e2e-test-plugin-1.0.zip' );
-				await expect( dialog ).toContainText( 'e2e-test-plugin-1.0.zip' );
+					.setInputFiles(
+						'tests/e2e/assets/e2e-test-plugin-1.0.zip'
+					);
+				await expect( dialog ).toContainText(
+					'e2e-test-plugin-1.0.zip'
+				);
 				await dialog
 					.getByRole( 'button', { name: 'Install', exact: true } )
 					.click();
@@ -299,7 +303,7 @@ test.describe(
 				( button ) => button.click()
 			);
 			await expect( app.locator( '.CodeMirror' ) ).toBeVisible();
-			const update = app.getByRole( 'button', { name: 'Update File' } );
+			const update = app.getByRole( 'button', { name: 'Save' } );
 			await app.locator( '.CodeMirror-line' ).first().click();
 			await page.keyboard.type( ' ' );
 			await update.click();
@@ -334,16 +338,16 @@ test.describe(
 				section.dataset.e2e = id;
 				document.body.append( section );
 			}, name );
-			await expect( page.locator( `[data-e2e="${ name }"]` ) ).toHaveCount(
-				1
-			);
+			await expect(
+				page.locator( `[data-e2e="${ name }"]` )
+			).toHaveCount( 1 );
 			await page.evaluate( () =>
 				document.querySelector( '#menu-users > a' ).click()
 			);
 			await expect( heading( page, 'Users' ) ).toBeVisible();
-			await expect( page.locator( `[data-e2e="${ name }"]` ) ).toHaveCount(
-				0
-			);
+			await expect(
+				page.locator( `[data-e2e="${ name }"]` )
+			).toHaveCount( 0 );
 		} );
 	}
 );

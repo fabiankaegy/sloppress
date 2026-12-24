@@ -338,7 +338,7 @@ function wp_admin_app_get_action_name( $action, $control ) {
  *                                    and the `name` of the checkboxes.
  *     @type array|null $roles        The roles that users can get.
  *     @type string     $empty        The message for a list without rows.
- *     @type string|null $emptyAll   The label of the button that deletes everything in the Trash or in the spam.
+ *     @type string|null $emptyAll   The label of the button that deletes everything in the trash or in the spam.
  *     @type array|null $emptyLink    The `label` and `url` of the link in it.
  *     @type string|null $emptyHtml   Its markup, when a plugin shows more than a sentence.
  *     @type int|null   $perPage      The number of rows per page, when the user can change it.
@@ -398,6 +398,10 @@ function wp_admin_app_read_list( $file, $body ) {
 			$id             = preg_replace( '/-selected$/', '', $bulk_id );
 			$id             = $config['aliases'][ $id ] ?? $id;
 			$actions[ $id ] = array( 'bulkId' => $bulk_id ) + ( $actions[ $id ] ?? array( 'label' => WP_Admin_App_Screen::get_text( $option ) ) );
+			if ( 'trash' === $id ) {
+				// It is "Trash" in the row, and "Move to trash" here, like in the other lists.
+				$actions[ $id ]['label'] = WP_Admin_App_Screen::get_text( $option );
+			}
 		}
 	}
 	// What the switch does is the first in the menu of a row.
@@ -616,7 +620,7 @@ function wp_admin_app_read_empty_list( $table ) {
 	$link = $html ? null : $cell?->querySelector( 'a[href]' );
 	$link?->remove();
 	return array(
-		'empty'     => WP_Admin_App_Screen::get_text( $cell ),
+		'empty'     => wp_admin_app_get_label( WP_Admin_App_Screen::get_text( $cell ) ),
 		'emptyLink' => $link ? array(
 			'label' => WP_Admin_App_Screen::get_text( $link ),
 			'url'   => $link->getAttribute( 'href' ),
