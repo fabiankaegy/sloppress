@@ -5,7 +5,9 @@ import { RecordForm, useRecordForm } from '@wordpress/dataviews';
 import type { Field } from '@wordpress/dataviews';
 import { useContext, useEffect, useMemo, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
+import { mergeValues, useFormFields } from '@wordpress/routes-admin-app';
 import { Notice, Stack } from '@wordpress/ui';
+import { prepareMetaField } from '../../packages/editor/src/components/post-record-form/utils';
 import {
 	QuickEditContext,
 	type Changes,
@@ -31,6 +33,9 @@ function getField( field: Field< Values > ): Field< Values > {
 				ping_status: value ? 'open' : 'closed',
 			} ),
 		};
+	}
+	if ( id.startsWith( 'meta.' ) ) {
+		return prepareMetaField( field );
 	}
 	if ( type === 'array' && elements ) {
 		// The control only accepts strings, and terms have numbers.
@@ -66,17 +71,15 @@ function getField( field: Field< Values > ): Field< Values > {
  */
 export function QuickEdit( props: QuickEditData ) {
 	const { ids, form } = props;
-	const fields = useMemo(
-		() => props.fields.map( getField ),
-		[ props.fields ]
-	);
+	const formFields = useFormFields( props.fields, props.modules );
+	const fields = useMemo( () => formFields.map( getField ), [ formFields ] );
 	const isBulk = ids.length > 1;
 	const { onClose, onHide, save } = useContext( QuickEditContext );
 	const [ changes, setChanges ] = useState< Changes >( {} );
 	const [ problem, setProblem ] = useState< QuickEditProblem >();
 	const [ isSaving, setIsSaving ] = useState( false );
 	const data = useMemo(
-		() => ( { ...props.item, ...changes } ),
+		() => mergeValues( props.item, changes ),
 		[ props.item, changes ]
 	);
 
@@ -85,7 +88,7 @@ export function QuickEdit( props: QuickEditData ) {
 		fields,
 		form,
 		onChange: ( edits ) =>
-			setChanges( ( old ) => ( { ...old, ...edits } ) ),
+			setChanges( ( old ) => mergeValues( old, edits ) ),
 		errors: problem?.fieldErrors,
 	} );
 
