@@ -39,10 +39,12 @@ async function post< Result >( data: Record< string, string > ) {
  * @return The new image, as the server prepares it for `wp.media()`.
  */
 export async function cropImage(
-	{ id }: Attachment,
+	image: Attachment,
 	state: ImageEditorState,
-	{ width, height, context }: CropSize
+	size: CropSize
 ): Promise< Attachment > {
+	const { id } = image;
+	const { width, height, context } = size;
 	const { naturalWidth, naturalHeight } = state.image!;
 	const crop = getImageEdit( state )?.crop ?? {
 		x: 0,

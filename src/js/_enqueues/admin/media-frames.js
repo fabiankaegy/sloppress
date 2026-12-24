@@ -24,6 +24,7 @@
 			throw new Error( response.statusText );
 		}
 		const page = new window.DOMParser().parseFromString( await response.text(), 'text/html' );
+		let files = [];
 		for ( const { localName, id, attributes, textContent } of page.querySelectorAll( 'link, style, script' ) ) {
 			if ( id && document.getElementById( id ) ) {
 				continue;
@@ -33,13 +34,20 @@
 				element.setAttribute( name, value );
 			}
 			element.textContent = textContent;
-			const isLoaded = element.src && new Promise( ( resolve, reject ) => {
-				element.onload = resolve;
-				element.onerror = reject;
-			} );
+			element.async = false;
+			if ( element.src ) {
+				files.push( new Promise( ( resolve, reject ) => {
+					element.onload = resolve;
+					element.onerror = reject;
+				} ) );
+			} else if ( 'script' === localName ) {
+				// It can need the files before it.
+				await Promise.all( files );
+				files = [];
+			}
 			document.body.append( element );
-			await isLoaded;
 		}
+		await Promise.all( files );
 	}
 
 	/**
@@ -49,11 +57,18 @@
 	 * @return {Promise<void>} Resolves when it can be used.
 	 */
 	function loadOnce( dialog ) {
-		promises[ dialog ] = promises[ dialog ] ?? load( dialog ).catch( function( error ) {
-			// The next try can work.
-			delete promises[ dialog ];
-			throw error;
-		} );
+		if ( ! promises[ dialog ] ) {
+			// The command palette loads some of the same files. A file must not run twice.
+			const palette = window.wpCommandPalette;
+			promises[ dialog ] = Promise.resolve( palette?.loading ).then( () => load( dialog ) );
+			promises[ dialog ].catch( () => {
+				// The next try can work.
+				delete promises[ dialog ];
+			} );
+			if ( palette ) {
+				palette.loading = promises[ dialog ].catch( () => {} );
+			}
+		}
 		return promises[ dialog ];
 	}
 
@@ -101,6 +116,16 @@
 			button.parentElement.append( problem );
 		} finally {
 			button.removeAttribute( 'aria-busy' );
+		}
+	};
+
+	/**
+	 * Loads the media library before the click, when someone gets close to the button.
+	 */
+	wp.chooseImage.preload = function() {
+		if ( ! wp.mediaUtils?.chooseImage ) {
+			// The click says when it does not work.
+			loadOnce( 'library' ).catch( () => {} );
 		}
 	};
 }( window.wp = window.wp || {}, window._wpMediaFrames ) );
