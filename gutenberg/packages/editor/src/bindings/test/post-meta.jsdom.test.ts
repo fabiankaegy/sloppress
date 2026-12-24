@@ -120,6 +120,7 @@ describe( 'post-meta bindings', () => {
 	] )( 'should store the text "%s" as "%s"', ( newValue, stored ) => {
 		const editEntityRecord = vi.fn();
 		postMetaBindings.setValues( {
+			select,
 			dispatch: ( () => ( {
 				editEntityRecord,
 			} ) ) as unknown as BindingDispatch,

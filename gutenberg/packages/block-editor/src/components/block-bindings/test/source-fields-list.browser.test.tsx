@@ -174,4 +174,17 @@ describe( 'BlockBindingsSourceFieldsList', () => {
 			content: { source: sourceName, args: explicitFields[ 0 ].args },
 		} );
 	} );
+
+	it( 'only connects other attributes that the block has', async () => {
+		fields = [
+			{ ...legacyFields[ 0 ], alongside: { id: { key: 'photo' } } },
+		];
+		await openPicker();
+		await userEvent.click(
+			page.getByRole( 'menuitemcheckbox', { name: /Title/ } )
+		);
+		expect( updateBlockBindings ).toHaveBeenCalledWith( {
+			content: { source: sourceName, args: { key: 'title' } },
+		} );
+	} );
 } );
