@@ -35,7 +35,7 @@ function importModule( id: string ) {
  *
  * The modules are imported in parallel, but applied in the order the server
  * lists them once all have settled, so a later module overrides an earlier
- * one no matter which finishes loading first. A module only contributes to
+ * one no matter which finishes loading first. Only the actions add up. A module only contributes to
  * the fields the server lists for it: a module can hold fields that were
  * never registered, or were unregistered, and those must not show up.
  *
@@ -71,9 +71,17 @@ export async function resolveFieldsConfig< Item >(
 				?.default ?? {};
 		for ( const fieldId of fieldIds ?? [] ) {
 			if ( parts[ fieldId ] ) {
+				const previous = partsById.get( fieldId );
 				partsById.set( fieldId, {
-					...partsById.get( fieldId ),
+					...previous,
 					...parts[ fieldId ],
+					// Every plugin can add actions to a field.
+					...( previous?.actions && {
+						actions: [
+							...previous.actions,
+							...( parts[ fieldId ].actions ?? [] ),
+						],
+					} ),
 				} );
 			}
 		}

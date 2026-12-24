@@ -1,0 +1,159 @@
+/**
+ * External dependencies
+ */
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+/**
+ * Internal dependencies
+ */
+import { test, expect } from '../fixtures';
+
+const content =
+	'<!-- wp:paragraph --><p>The harbour wakes up long before the town does.</p><!-- /wp:paragraph -->';
+
+test.describe( 'Field actions', () => {
+	test.beforeEach( async ( { muPlugin } ) => {
+		await muPlugin.write(
+			'suggest-fields.php',
+			await readFile(
+				join( __dirname, '../assets/suggest-fields.php' ),
+				'utf8'
+			)
+		);
+	} );
+
+	test( 'should set the title from its toolbar', async ( {
+		admin,
+		editor,
+		page,
+		pageUtils,
+		requestUtils,
+	} ) => {
+		const { id } = await requestUtils.createPost( {
+			title: 'Draft',
+			status: 'draft',
+			content,
+		} );
+		await admin.editPost( id );
+		const title = editor.canvas.getByRole( 'textbox', {
+			name: 'Add title',
+		} );
+		const action = page
+			.getByRole( 'toolbar', { name: 'Title tools' } )
+			.getByRole( 'button', { name: 'Suggest a title' } );
+
+		await expect( action ).toBeHidden();
+		await title.click();
+		await expect( action ).toBeVisible();
+
+		// Typing hides it. The shortcut of the block toolbar brings it back.
+		await page.keyboard.type( 'x' );
+		await expect( action ).toBeHidden();
+		await pageUtils.pressKeys( 'alt+F10' );
+		await expect( action ).toBeFocused();
+
+		await page.keyboard.press( 'Enter' );
+		await expect( title ).toHaveText( 'The harbour wakes up long' );
+		await expect( action ).toBeFocused();
+		await page.keyboard.press( 'Escape' );
+		await expect( title ).toBeFocused();
+
+		await editor.canvas.getByText( 'before the town does' ).click();
+		await expect( action ).toBeHidden();
+	} );
+
+	test.describe( 'in a template', () => {
+		test.beforeEach( async ( { requestUtils } ) => {
+			await requestUtils.activateTheme( 'twentytwentyfive' );
+		} );
+
+		test.afterEach( async ( { requestUtils } ) => {
+			await requestUtils.activateTheme( 'twentytwentyone' );
+		} );
+
+		test( 'should set the title from the toolbar of the Title block', async ( {
+			admin,
+			editor,
+			page,
+			requestUtils,
+		} ) => {
+			const { id } = await requestUtils.createPost( {
+				title: 'Draft',
+				status: 'draft',
+				content,
+			} );
+			await admin.editPost( id );
+			await page.getByRole( 'button', { name: 'View' } ).last().click();
+			await page
+				.getByRole( 'menuitemcheckbox', { name: 'Show template' } )
+				.check();
+			await page.keyboard.press( 'Escape' );
+
+			const title = editor.canvas.locator(
+				'[data-type="core/post-title"]'
+			);
+			await title.click();
+			await page
+				.getByRole( 'toolbar', { name: 'Block tools' } )
+				.getByRole( 'button', { name: 'Suggest a title' } )
+				.click();
+
+			await expect( title ).toHaveText( 'The harbour wakes up long' );
+		} );
+	} );
+
+	test( 'should set the excerpt and the slug in the sidebar', async ( {
+		admin,
+		editor,
+		page,
+		requestUtils,
+	} ) => {
+		const { id } = await requestUtils.createPost( {
+			title: 'Draft',
+			status: 'draft',
+			content,
+		} );
+		await admin.editPost( id );
+		await editor.openDocumentSettingsSidebar();
+
+		await page.getByRole( 'button', { name: 'Edit Excerpt' } ).click();
+		await page
+			.getByRole( 'button', { name: 'Suggest an excerpt' } )
+			.click();
+		await expect(
+			page.getByRole( 'textbox', { name: 'Excerpt' } )
+		).toHaveValue( 'The harbour wakes up long before the town does.' );
+		await page.keyboard.press( 'Escape' );
+
+		await page.getByRole( 'button', { name: 'Edit Slug' } ).click();
+		await page.getByRole( 'button', { name: 'Suggest a slug' } ).click();
+		await expect(
+			page.getByRole( 'textbox', { name: 'Link' } )
+		).toHaveValue( 'the-harbour-wakes-up-long' );
+	} );
+
+	test( 'should show why an action failed', async ( {
+		admin,
+		editor,
+		page,
+	} ) => {
+		await admin.createNewPost();
+		const message = 'Write some content first.';
+
+		// The title of a new post has the focus.
+		await page.getByRole( 'button', { name: 'Suggest a title' } ).click();
+		await expect(
+			page.getByTestId( 'snackbar' ).filter( { hasText: message } )
+		).toBeVisible();
+
+		await editor.openDocumentSettingsSidebar();
+		await page.getByRole( 'button', { name: 'Edit Excerpt' } ).click();
+		await page
+			.getByRole( 'button', { name: 'Suggest an excerpt' } )
+			.click();
+		await expect(
+			page.getByRole( 'alert' ).filter( { hasText: message } )
+		).toBeVisible();
+	} );
+} );
