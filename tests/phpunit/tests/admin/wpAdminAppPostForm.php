@@ -177,6 +177,17 @@ class Tests_Admin_WpAdminAppPostForm extends WP_UnitTestCase {
 	/**
 	 * @covers ::wp_admin_app_save_post_form
 	 */
+	public function test_save_says_whether_there_is_a_new_revision() {
+		$this->assertFalse( $this->save( array( 'title' => 'First' ) )['hasNewRevision'], 'The post type has no revisions.' );
+
+		add_post_type_support( 'app_book', 'revisions' );
+		$this->assertTrue( $this->save( array( 'title' => 'Second' ) )['hasNewRevision'] );
+		$this->assertFalse( $this->save( array( 'title' => 'Second' ) )['hasNewRevision'], 'Nothing changed.' );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_save_post_form
+	 */
 	public function test_refused_values_say_which_field_is_wrong() {
 		$result = $this->save(
 			array(

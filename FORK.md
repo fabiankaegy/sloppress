@@ -707,7 +707,13 @@ A post type without `editor` support has no content to write, only fields. Its p
 
 - Registered meta with `show_in_rest` and a `label` becomes the field `meta.<name>`. Its REST API schema decides the control and the validation. The label is the opt-in, so meta that a block or plugin edits stays out. This is for every post type with `custom-fields` support, so a plugin can put the fields into other forms too.
 - The form is the `form` of the view configuration. Entries with the `card` layout are the main column, and all others are the settings next to it. Meta that a plugin has not placed goes into a last card, "Details".
-- The classic screen stays for any post type that something is added to: a meta box, or something visible on one of the hooks of that screen. Nothing that a plugin shows there may get lost. WooCommerce, Yoast SEO and ACF also have callbacks for post types that are not theirs, which print nothing, hidden inputs or an empty element. So the callbacks run, and what they print decides. The list runs `load-post.php` for that, and takes back everything it added. The `use_post_form` filter overrides the decision.
+- Nothing that a plugin adds to the classic screen may get lost. Its meta boxes, and what it prints on the hooks of that screen, are below the fields and the settings, in the order of the classic screen. They can be moved, closed and hidden as before. The `use_post_form` filter opens the classic screen for a post type.
+- Plugins also have callbacks for post types that are not theirs, which print nothing, hidden inputs or an empty element. So what the callbacks print decides whether there is something to show.
+- The markup of a box belongs to its plugin, and React only adds it. The fields and the boxes are in one form with the names of the classic one, `#post` in `#poststuff`, because scripts and styles look for these. The fields are saved first, and then the boxes with the request to `post.php` that the block editor sends too. When a plugin refuses it, a message says that the fields are saved and the boxes are not.
+- With boxes, a save is for plugins the same as on the classic screen. The buttons are `#publish` and `#save-post`, and send the form, so that a plugin can stop its `submit` event, for example to check required fields first. After a save, the page loads again, because only the server knows what the boxes have then. One save makes one revision: when saving the fields made none, the boxes are saved without `meta-box-loader`, because plugins can write their values into the last revision then. The form also has the title and the slug in the inputs of the classic screen, which plugins read and write.
+- An error in a box, or an element that it does not close, stays in the box.
+- There is no code for one plugin. A script that checks a box stops `submit`, as on the classic screen, and scrolls to the problem itself.
+- A taxonomy with its own `meta_box_cb` has that box and no field.
 - A draft can be saved while required fields are empty. Publishing and submitting for review need them.
 - A number that nobody entered is empty, and not 0. For that, meta with a label is `null` in the `edit` context when nothing is stored and it has no default. Numbers show without thousands separators, because many are a year or an ID.
 - Meta that the user cannot edit is read-only, from the link `https://api.w.org/action-edit-meta`.
@@ -717,20 +723,20 @@ A post type without `editor` support has no content to write, only fields. Its p
 
 `post-new.php` opens with a page load, because WordPress creates a draft for every request, and the app loads links before someone clicks them.
 
-**PHP:** `src/wp-includes/post-form.php` has the fields and the form, and `view-config.php` calls it in two lines. `src/wp-admin/includes/admin-app-post-form.php` has the screen, saving and the lock. In `class-wp-rest-meta-fields.php`, `null` is accepted for a field without a stored value.
+**PHP:** `src/wp-includes/post-form.php` has the fields and the form, and `view-config.php` calls it in two lines. `src/wp-admin/includes/admin-app-post-form.php` has the screen, saving and the lock, and `admin-app-post-boxes.php` the boxes. In `class-wp-rest-meta-fields.php`, `null` is accepted for a field without a stored value.
 
-**JavaScript:** `gutenberg/routes/admin-post-form/`. `usePostForm()` has the form, its buttons and its state, without a place on the screen. `AdminScreen` has the property `header`, for breadcrumbs, badges and buttons of its own. In DataViews, `compact` also works for the `date` control. A `Breadcrumb` of `@wordpress/ui` shows its first items again when there is space.
+**JavaScript:** `gutenberg/routes/admin-post-form/`. `usePostForm()` has the form, its buttons and its state, without a place on the screen. `usePostBoxes()` has the boxes, and `RecordForm` places for them. `AdminScreen` has the property `header`, for breadcrumbs, badges and buttons of its own. In DataViews, `compact` also works for the `date` control. A `Breadcrumb` of `@wordpress/ui` shows its first items again when there is space.
 
-**When syncing:** If core adds a meta box or a callback to the classic screen, add it to the lists in `_wp_has_custom_meta_box()` and `_wp_get_plugin_output()`. Otherwise every post type falls back to the classic screen.
+**When syncing:** If core adds a meta box or a callback to the classic screen, add it to the lists in `_wp_get_replaced_post_boxes()` and `_wp_get_plugin_output()`. Otherwise the form of every post type has that box, and no list has a form next to it.
 
-**Tests:** `tests/phpunit/tests/postForm.php`, `tests/phpunit/tests/admin/wpAdminAppPostForm.php`, `tests/phpunit/tests/rest-api/rest-post-meta-fields.php`, `tests/e2e/specs/admin-app-post-form.test.js`, and `dataviews/src/components/dataform-controls/test/date.jsdom.test.tsx`.
+**Tests:** `tests/phpunit/tests/postForm.php`, `tests/phpunit/tests/admin/wpAdminAppPostForm.php` and `wpAdminAppPostBoxes.php` next to it, `tests/phpunit/tests/rest-api/rest-post-meta-fields.php`, `tests/e2e/specs/admin-app-post-form.test.js`, `tests/e2e/specs/admin-app-post-boxes.test.js` with the example plugin `tests/e2e/assets/post-boxes.php`, `gutenberg/routes/admin-post-form/test/`, and `dataviews/src/components/dataform-controls/test/date.jsdom.test.tsx`.
 
 ### Edit posts without content next to their list
 
 **Intent:** Someone who edits many posts that are only fields, such as books, does not leave the list. The list is on the left and the form of the selected post on the right. The table is still there for comparing and for changing several at once, and opens the same form in a drawer.
 
 - It is the default for every post type whose posts are edited in a form. A plugin changes that with `default_view` in its view configuration, and the fields in the list with `default_layouts`. Without that, the list has up to two fields: a number says little without its label, so only text and dates.
-- When a meta box keeps the classic screen of a post type, its list stays a table.
+- When plugins add something to the form of a post type, such as a meta box, its list stays a table. Their scripts are for one post, so the form is only on a page. The list runs `load-post.php` to find that out, and takes back everything it added.
 - The open post is `edit` in the address of the list. It opens without a new step in the history, because someone who goes back wants to leave the list and not see every post again.
 - Moving to another post only loads its form. It loads when the pointer or the arrow keys rest on it. The form before it stays until then.
 - Unsaved changes stay when the list shows other posts, because of a search for example. Opening another post asks first. When a save is not finished, the next form waits for it, because the server can refuse it.

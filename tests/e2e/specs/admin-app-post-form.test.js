@@ -266,12 +266,13 @@ test.describe( 'Form of a post type without an editor', () => {
 		).toBeVisible();
 	} );
 
-	test( 'keeps the classic screen when a plugin adds a meta box', async ( {
+	test( 'has the meta box of a plugin below its fields', async ( {
 		page,
 	} ) => {
 		await page.goto(
 			'/wp-admin/post-new.php?post_type=e2e_form_book&e2e_meta_box=1'
 		);
+		await expect( getForm( page ).isbn ).toBeVisible();
 		await expect( page.locator( '#e2e_rating' ) ).toBeVisible();
 	} );
 } );
