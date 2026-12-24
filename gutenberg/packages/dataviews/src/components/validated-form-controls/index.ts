@@ -1,5 +1,6 @@
 export { ValidatedCheckboxControl } from './checkbox-control';
 export { ValidatedComboboxControl } from './combobox-control';
+export { ValidatedFieldset } from './fieldset';
 export { ValidatedFormTokenField } from './form-token-field';
 export { ValidatedNumberControl } from './number-control';
 export { ValidatedRadioControl } from './radio-control';

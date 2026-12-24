@@ -1,5 +1,6 @@
 import { Spinner as WCSpinner } from '@wordpress/components';
 import { useCallback } from '@wordpress/element';
+import { __ } from '@wordpress/i18n';
 import type { DataFormControlProps } from '../../types';
 import useElements from '../../hooks/use-elements';
 import { ValidatedSelectControl } from '../validated-form-controls';
@@ -34,6 +35,16 @@ export default function Select< Item >( {
 		return <WCSpinner />;
 	}
 
+	// The browser would show the first option for a value that is not an option.
+	const isOption =
+		isMultiple ||
+		elements.some(
+			( element ) => String( element.value ) === String( value )
+		);
+	const options = isOption
+		? elements
+		: [ { value, label: String( value ) || __( 'Select' ) }, ...elements ];
+
 	return (
 		<ValidatedSelectControl
 			required={ !! field.isValid?.required }
@@ -42,7 +53,7 @@ export default function Select< Item >( {
 			label={ label }
 			value={ value }
 			help={ description }
-			options={ elements }
+			options={ options }
 			onChange={ onChangeControl }
 			hideLabelFromVision={ hideLabelFromVision }
 			multiple={ isMultiple }
