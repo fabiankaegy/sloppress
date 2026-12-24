@@ -53,8 +53,7 @@ export function useDismissTimer(
 			const { activeElement } = ownerDocument;
 			setReason(
 				'focus',
-				activeElement !== element &&
-					element.contains( activeElement )
+				activeElement !== element && element.contains( activeElement )
 			);
 		};
 		const onEnter = ( { pointerType }: PointerEvent ) =>

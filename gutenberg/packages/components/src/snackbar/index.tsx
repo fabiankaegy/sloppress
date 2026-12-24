@@ -128,14 +128,12 @@ function UnforwardedSnackbar(
 
 	useSpokenMessage( spokenMessage, politeness );
 
+	const timeout =
+		actions.length > 0 ? NOTICE_TIMEOUT_WITH_ACTIONS : NOTICE_TIMEOUT;
 	useDismissTimer(
 		// One that someone reads also holds the others, so that it stays in place.
 		listRef ?? snackbarRef,
-		explicitDismiss || ! isPresent
-			? undefined
-			: actions.length > 0
-				? NOTICE_TIMEOUT_WITH_ACTIONS
-				: NOTICE_TIMEOUT,
+		explicitDismiss || ! isPresent ? undefined : timeout,
 		() => {
 			onDismiss?.();
 			onRemove?.();
