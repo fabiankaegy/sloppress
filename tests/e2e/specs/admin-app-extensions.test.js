@@ -238,14 +238,14 @@ test.describe(
 				.click();
 			await expect( heading( page, 'WordPress Updates' ) ).toBeVisible();
 			const app = getApp( page );
-			await app.getByLabel( 'Select E2E Test Plugin' ).check();
+			const checkbox = app.getByRole( 'checkbox', {
+				name: 'Select E2E Test Plugin',
+			} );
+			await checkbox.check();
 			await app
-				.getByRole( 'button', { name: 'Update Plugins' } )
-				.first()
+				.getByRole( 'button', { name: 'Update Plugins (1)' } )
 				.click();
-			await expect(
-				app.getByLabel( 'Select E2E Test Plugin' )
-			).toHaveCount( 0 );
+			await expect( checkbox ).toHaveCount( 0 );
 			await expectSamePage();
 			await deletePlugin( requestUtils );
 		} );

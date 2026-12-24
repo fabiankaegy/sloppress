@@ -101,7 +101,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `theme-install.php` | markup |  |
 | `themes.php` | done | Also has the background and the header, as `themes.php?page=` |
 | `tools.php` | done |  |
-| `update-core.php` | markup | An update of WordPress itself needs a page load. The fork has none |
+| `update-core.php` | done | An update of WordPress itself needs a page load. The fork has none |
 | `update.php` | markup | The answer when something is installed |
 | `upgrade-functions.php` | no screen | Part of the screens |
 | `upgrade.php` | setup |  |

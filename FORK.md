@@ -561,7 +561,7 @@ Large sites get less work for the database: the list of pages is flat above 5,00
 - **Authorize Application and All Settings** have components of their own, in `core-pages/`. The files still run all checks, and `admin-app-core-pages.php` reads the texts, the fields of plugins and the rules from what they print. The first one has the hooks of `auth-app.js`, and builds the same address for the application. All Settings only sends the options that are different, because the others can have changed since the screen opened. An option whose name PHP would change in a form can only be read there. The classic form empties it.
 - **The screens about WordPress** have their title, sentence and tabs in the header. Their text belongs to the release, so it stays as it is, and `core-pages.css` gives it the design.
 - **The plugin directory** has cards, a drawer with the details, and a dialog for a file. A card has what the classic card prints, with the links and notes of plugins. Only the numbers come from the answer of WordPress.org. The button installs, updates or activates in its place, with the requests of `wp.updates`. A plugin that is open is in the `plugin` argument of the URL. A tab that a plugin prints on its own keeps its markup.
-- **Anything else** keeps the markup of WordPress, with the design of the app. After a request, the new markup replaces the old one, and the scripts of the screen run again. The theme directory, the file editors and the updates work this way until they are made from the parts of the app.
+- **Anything else** keeps the markup of WordPress, with the design of the app. After a request, the new markup replaces the old one, and the scripts of the screen run again. The theme directory and the file editors work this way until they are made from the parts of the app.
 
 **Plugins and themes:** Many plugins have scripts for their row in the list of plugins, for example to ask why someone deactivates them. So the classic list stays in the page, hidden, and the app clicks its controls. When no script stops the click, the app sends the request. `admin-app-extensions.php` reads what only these lists have, such as versions, links, updates and notes. The installed themes come from the same data as in the classic screen. Updating and deleting uses the requests of `wp.updates`, one item after another, and its dialog when the server needs credentials.
 
@@ -642,6 +642,25 @@ The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays th
 - `gutenberg/routes/admin-screen/tools/`: the screens, and `test/` in it.
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminAppTools.php`, `tests/e2e/specs/admin-app-tools.test.js` with the example plugin `tests/e2e/assets/admin-app-tools.php`, and `gutenberg/routes/admin-screen/tools/test/`.
+
+### Updates
+
+**Intent:** One screen says what is new for WordPress, plugins, themes and translations, and updates it in place. Everything that plugins add to `update-core.php` stays, without a change to the plugin.
+
+**How it works:** `update-core.php` runs as always. `wp_admin_app_read_updates_screen()` turns what it printed, and the same lists of WordPress, into data for `UpdatesScreen`.
+
+- **One after another:** Each plugin and theme has a request of its own, with the ajax actions of `wp.updates`. One that does not work says why, and the others go on. Translations have no ajax action, so the form of WordPress is sent for each. After that, the screen loads again, because the new files can have other scripts.
+- **WordPress itself** needs a page load, because the update replaces the files of the app.
+- **Credentials:** When the server needs them, the dialog of `wp.updates` asks, which the classic screen does not have. Translations use the page of WordPress then.
+- **Plugins:** `in_plugin_update_message-{$file}` also shows here, next to the update that it is about. The classic screen only has it in the list of plugins. What `after_core_auto_updates_settings` and `core_upgrade_preamble` print keeps its markup.
+- The pages that show how an update went, which browsers without JavaScript open, keep the markup of WordPress.
+
+**When syncing:** The reader finds the parts by the classes and the order in `update-core.php`. When upstream changes the text of a row, look at `wp_admin_app_read_update_notes()`.
+
+- `src/wp-admin/includes/admin-app-updates.php`: the data.
+- `gutenberg/routes/admin-screen/maintenance/`: the screen. `installUpdate()` in `updates.ts` next to it sends the requests, and asks for the credentials.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminAppUpdates.php`, `tests/e2e/specs/admin-app-updates.test.js` with the example plugin `tests/e2e/assets/admin-app-updates.php`, `gutenberg/routes/admin-screen/test/updates.jsdom.test.ts` and `gutenberg/routes/admin-screen/maintenance/test/`.
 
 ### New screens are screens of the admin app
 

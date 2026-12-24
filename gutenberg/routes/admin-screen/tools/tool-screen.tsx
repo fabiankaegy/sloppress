@@ -1,3 +1,4 @@
+import { UpdatesScreen } from '../maintenance/updates-screen';
 import type { Screen } from '../types';
 import { ExportScreen } from './export-screen';
 import { HealthScreen } from './health-screen';
@@ -9,7 +10,7 @@ import { ToolsScreen } from './tools-screen';
 import type { Tool } from './types';
 
 /**
- * A screen of the Tools menu, or the guide for the privacy policy.
+ * A screen of the Tools menu, the guide for the privacy policy, or the updates.
  *
  * @param props
  * @param props.screen The data of the screen.
@@ -31,5 +32,7 @@ export function ToolScreen( { screen, tool }: { screen: Screen; tool: Tool } ) {
 			return <SiteInfoScreen screen={ screen } tool={ tool } />;
 		case 'policy-guide':
 			return <PolicyGuideScreen screen={ screen } tool={ tool } />;
+		case 'updates':
+			return <UpdatesScreen screen={ screen } tool={ tool } />;
 	}
 }

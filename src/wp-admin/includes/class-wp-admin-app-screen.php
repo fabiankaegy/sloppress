@@ -212,7 +212,7 @@ class WP_Admin_App_Screen {
 	 *     @type array|null $request     The request of an application. See wp_admin_app_read_authorization().
 	 *     @type array|null $options     All options. See wp_admin_app_read_all_settings().
 	 *     @type array|null $directory   The plugins or themes that the user can install. See wp_admin_app_read_plugin_directory().
-	 *     @type array|null $tool        A screen of the Tools menu. See wp_admin_app_read_tool().
+	 *     @type array|null $tool        A screen with its own component, such as those of the Tools menu. See wp_admin_app_read_tool().
 	 *     @type string[]   $parts       The markup of plugins in a screen that the app draws, by name.
 	 *     @type string     $html        The content of a screen without a list, or what is next to the list.
 	 *     @type string     $htmlTitle   The title of what is next to the list.

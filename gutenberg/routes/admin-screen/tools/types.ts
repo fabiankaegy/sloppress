@@ -1,3 +1,4 @@
+import type { Updates } from '../maintenance/types';
 import type { Screen } from '../types';
 
 /** What a plugin prints. Its markup is in the `parts` of the screen, by the ID. */
@@ -142,6 +143,7 @@ export type Tool = { sections: PluginSection[] } & (
 	| Health
 	| SiteInfo
 	| PolicyGuide
+	| Updates
 );
 
 export interface ToolProps< Data > {

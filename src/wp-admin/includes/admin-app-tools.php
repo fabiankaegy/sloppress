@@ -69,6 +69,7 @@ function wp_admin_app_read_tool( $file, $body ) {
 		},
 		'privacy-policy-guide.php' => wp_admin_app_read_policy_guide( $body ),
 		'options-privacy.php' => 'policyguide' === $tab ? wp_admin_app_read_policy_guide( $body ) : null,
+		'update-core.php' => wp_admin_app_read_updates_screen( $body ),
 		default => null,
 	};
 	return $tool ? $tool + array(
