@@ -1,6 +1,7 @@
 import { speak } from '@wordpress/a11y';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { __, sprintf } from '@wordpress/i18n';
+import getAddLabel from '../components/inner-blocks/get-add-label';
 import { store as blockEditorStore } from '../store';
 import { unlock } from '../lock-unlock';
 
@@ -56,10 +57,12 @@ export default function useAddItem( clientId?: string ) {
 
 	return {
 		label: name
-			? sprintf(
-					/* translators: %s: Name of an item of a pattern, such as "Card". */
-					__( 'Add %s' ),
-					name
+			? getAddLabel(
+					sprintf(
+						/* translators: %s: Name of an item of a pattern, such as "Card". */
+						__( 'Add %s' ),
+						name
+					)
 				)
 			: __( 'Add another' ),
 		addItem: async () => {

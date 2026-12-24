@@ -238,6 +238,7 @@ export interface Slot {
 	min?: number;
 	max?: number;
 	optional?: boolean;
+	design?: boolean;
 	/** Names of options that all patterns in the slot have in common. */
 	sharedOptions?: string[];
 }

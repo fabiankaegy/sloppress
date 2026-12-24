@@ -1,5 +1,8 @@
 import { Button as WCButton, PanelBody } from '@wordpress/components';
-import { store as blocksStore } from '@wordpress/blocks';
+import {
+	privateApis as blocksPrivateApis,
+	store as blocksStore,
+} from '@wordpress/blocks';
 import { useDispatch, useSelect } from '@wordpress/data';
 import type { DataRegistry } from '@wordpress/data';
 import { __unstableStripHTML as stripHTML } from '@wordpress/dom';
@@ -11,10 +14,19 @@ import BlockIcon from '../block-icon';
 import BlockQuickNavigation from '../block-quick-navigation';
 import { getBlockDisplayTitle } from '../block-title/use-block-display-title';
 import useBlockDisplayInformation from '../use-block-display-information';
+import { PatternSlotInserter } from '../inner-blocks/pattern-slot-appender';
 import useAddItem from '../../hooks/use-add-item';
 import { store as blockEditorStore } from '../../store';
 import { unlock } from '../../lock-unlock';
+import type { BlockAttributes } from '../../store/types';
 import type { ContentTabProps } from './types';
+
+const { isContentBlock } = unlock( blocksPrivateApis );
+
+// The block that somebody opened from the list, and the item that they came back from. It
+// is not a ref, because a new pattern has no list, and no tab, until its content is there.
+let opened: { clientId: string; from?: string; hadFocus?: boolean } | null =
+	null;
 
 /**
  * Names a repeated item, such as a card, by its heading or first text. The name
@@ -28,6 +40,12 @@ function getItemLabel( select: DataRegistry[ 'select' ], clientId: string ) {
 	const { getBlockAttributes, getBlockName, getClientIdsOfDescendants } =
 		select( blockEditorStore );
 	const { getBlockType } = select( blocksStore );
+	// What a synced pattern has here is in the instance, by the name of the block.
+	const overrides =
+		getBlockName( clientId ) === 'core/block'
+			? ( getBlockAttributes( clientId )?.content as
+					Record< string, BlockAttributes > | undefined )
+			: undefined;
 	let firstText = '';
 	for ( const id of getClientIdsOfDescendants( clientId ) ) {
 		const name = getBlockName( id )!;
@@ -35,8 +53,13 @@ function getItemLabel( select: DataRegistry[ 'select' ], clientId: string ) {
 		if ( content?.type !== 'rich-text' ) {
 			continue;
 		}
+		const attributes = getBlockAttributes( id );
 		const text = stripHTML(
-			String( getBlockAttributes( id )?.content ?? '' )
+			String(
+				overrides?.[ attributes?.metadata?.name ?? '' ]?.content ??
+					attributes?.content ??
+					''
+			)
 		).trim();
 		if ( text && name === 'core/heading' ) {
 			return text;
@@ -63,6 +86,7 @@ function ItemButton( {
 		<WCButton
 			__next40pxDefaultSize
 			className="block-editor-block-inspector__item"
+			data-item={ clientId }
 			onClick={ onClick }
 		>
 			<BlockIcon icon={ blockInformation?.icon } />
@@ -70,6 +94,39 @@ function ItemButton( {
 				{ label }
 			</span>
 			<Icon icon={ isRTL() ? chevronLeft : chevronRight } size={ 24 } />
+		</WCButton>
+	);
+}
+
+/**
+ * Goes back from an item to the pattern, or to the item around it.
+ *
+ * @param props
+ * @param props.label   Name of the item.
+ * @param props.onClick Called when the button is used.
+ */
+function BackButton( {
+	label,
+	onClick,
+}: {
+	label: string;
+	onClick: () => void;
+} ) {
+	return (
+		<WCButton
+			__next40pxDefaultSize
+			className="block-editor-block-inspector__item"
+			onClick={ onClick }
+			aria-label={ sprintf(
+				/* translators: %s: Name of an item of a pattern, such as the title of a card. */
+				__( 'Back from %s' ),
+				label
+			) }
+		>
+			<Icon icon={ isRTL() ? chevronRight : chevronLeft } size={ 24 } />
+			<span className="block-editor-block-inspector__item-label">
+				{ label }
+			</span>
 		</WCButton>
 	);
 }
@@ -116,6 +173,42 @@ function AddItemButton( {
 	);
 }
 
+/**
+ * Lists what is in a slot of a synced pattern, such as the cards of a grid.
+ *
+ * @param props
+ * @param props.clientId Client ID of the slot.
+ * @param props.onOpen   Called with the client ID of the item to open.
+ */
+function SlotItems( {
+	clientId,
+	onOpen,
+}: {
+	clientId: string;
+	onOpen: ( clientId: string ) => void;
+} ) {
+	const items = useSelect(
+		( select ) => select( blockEditorStore ).getBlockOrder( clientId ),
+		[ clientId ]
+	);
+	return (
+		<>
+			{ items.map( ( id ) => (
+				<ItemButton
+					key={ id }
+					clientId={ id }
+					onClick={ () => onOpen( id ) }
+				/>
+			) ) }
+			<PatternSlotInserter
+				clientId={ clientId }
+				className="block-editor-block-inspector__item"
+				onAdd={ onOpen }
+			/>
+		</>
+	);
+}
+
 const ContentTab = ( {
 	contentClientIds,
 	onSwitchToListView,
@@ -126,15 +219,23 @@ const ContentTab = ( {
 		lastItemIds,
 		openItem,
 		openItemLabel,
+		selectedId,
 		itemOf,
 		parentOfOpenItem,
+		slotIds,
+		slotItem,
+		slotItemLabel,
+		patternOfSlotItem,
+		isListOfSelected,
 	} = useSelect(
 		( select ) => {
 			const {
+				getBlockName,
 				getBlockParents,
 				getBlockRootClientId,
 				getParentSectionBlock,
 				getSelectedBlockClientId,
+				getPatternSlot,
 				isContentItem,
 			} = unlock( select( blockEditorStore ) );
 			const items: string[] = ( contentClientIds ?? [] ).filter(
@@ -151,7 +252,33 @@ const ContentTab = ( {
 					? selected
 					: selected && getItemOf( selected );
 
+			// A pattern in a slot has a list of its own, with a way back to the
+			// pattern around it.
+			const section =
+				selected && ( getParentSectionBlock( selected ) ?? selected );
+			const slot = section && getBlockRootClientId( section );
+			const _slotItem =
+				slot && getPatternSlot( slot ) ? section : undefined;
+
 			return {
+				selectedId: selected,
+				isListOfSelected:
+					!! selected &&
+					!! contentClientIds?.some(
+						( id: string ) =>
+							id === selected ||
+							getBlockParents( id ).includes( selected )
+					),
+				slotIds: ( contentClientIds ?? [] )
+					.filter(
+						( id: string ) =>
+							getPatternSlot( id ) &&
+							! isContentBlock( getBlockName( id ) )
+					)
+					.join(),
+				slotItem: _slotItem,
+				slotItemLabel: _slotItem && getItemLabel( select, _slotItem ),
+				patternOfSlotItem: _slotItem && getParentSectionBlock( slot ),
 				itemIds: items.join(),
 				// One for each container that has items.
 				lastItemIds: items
@@ -182,25 +309,46 @@ const ContentTab = ( {
 	const { selectBlock } = useDispatch( blockEditorStore );
 
 	// Moving in and out replaces the button that was pressed, so the focus
-	// goes to the start of the list. Not when the canvas changed the selection.
+	// goes to the start of the list, or to the item that somebody came back
+	// from. Not when the canvas has it by now.
 	const listRef = useRef< HTMLDivElement >( null );
-	const shouldMoveFocusRef = useRef( false );
 	useEffect( () => {
-		if ( shouldMoveFocusRef.current ) {
-			shouldMoveFocusRef.current = false;
-			listRef.current?.querySelector( 'button' )?.focus();
+		const list = listRef.current;
+		if (
+			! list ||
+			! isListOfSelected ||
+			! opened ||
+			opened.clientId !== selectedId
+		) {
+			return;
 		}
-	}, [ openItem ] );
+		const { activeElement, body } = list.ownerDocument;
+		// While a new pattern loads, its list can be replaced again, with the
+		// button that had the focus.
+		if (
+			opened.hadFocus
+				? activeElement === body
+				: activeElement?.tagName !== 'IFRAME'
+		) {
+			const button =
+				list.querySelector< HTMLElement >(
+					`[data-item="${ opened.from }"]`
+				) ?? list.querySelector( 'button' );
+			button?.focus();
+		}
+		opened.hadFocus = true;
+	}, [ selectedId, isListOfSelected, contentClientIds ] );
 
 	if ( ! contentClientIds || contentClientIds.length === 0 ) {
 		return null;
 	}
 
-	const navigate = ( clientId: string ) => {
-		shouldMoveFocusRef.current = true;
+	const navigate = ( clientId: string, from?: string ) => {
+		opened = { clientId, from };
 		// Keep the focus in the sidebar.
 		selectBlock( clientId, null );
 	};
+	const slots = slotIds.split( ',' );
 	const items = itemIds.split( ',' );
 	const lastItems = lastItemIds.split( ',' );
 	const parents = itemOf.split( ',' );
@@ -211,26 +359,22 @@ const ContentTab = ( {
 	return (
 		<PanelBody title={ __( 'Content' ) }>
 			<Stack direction="column" gap="xs" ref={ listRef }>
+				{ ! openItem && slotItem && (
+					<BackButton
+						label={ slotItemLabel }
+						onClick={ () =>
+							navigate( patternOfSlotItem, slotItem )
+						}
+					/>
+				) }
 				{ openItem && (
 					<Stack direction="row">
-						<WCButton
-							__next40pxDefaultSize
-							className="block-editor-block-inspector__item"
-							onClick={ () => navigate( parentOfOpenItem! ) }
-							aria-label={ sprintf(
-								/* translators: %s: Name of an item of a pattern, such as the title of a card. */
-								__( 'Back from %s' ),
-								openItemLabel
-							) }
-						>
-							<Icon
-								icon={ isRTL() ? chevronRight : chevronLeft }
-								size={ 24 }
-							/>
-							<span className="block-editor-block-inspector__item-label">
-								{ openItemLabel }
-							</span>
-						</WCButton>
+						<BackButton
+							label={ openItemLabel! }
+							onClick={ () =>
+								navigate( parentOfOpenItem!, openItem )
+							}
+						/>
 						<AddItemButton
 							clientId={ openItem }
 							isIcon
@@ -238,8 +382,17 @@ const ContentTab = ( {
 						/>
 					</Stack>
 				) }
-				{ visibleClientIds.map( ( clientId: string ) =>
-					items.includes( clientId ) ? (
+				{ visibleClientIds.map( ( clientId: string ) => {
+					if ( slots.includes( clientId ) ) {
+						return (
+							<SlotItems
+								key={ clientId }
+								clientId={ clientId }
+								onOpen={ navigate }
+							/>
+						);
+					}
+					return items.includes( clientId ) ? (
 						<Fragment key={ clientId }>
 							<ItemButton
 								clientId={ clientId }
@@ -259,8 +412,8 @@ const ContentTab = ( {
 							onSwitchToListView={ onSwitchToListView }
 							hasListViewTab={ hasListViewTab }
 						/>
-					)
-				) }
+					);
+				} ) }
 			</Stack>
 		</PanelBody>
 	);
