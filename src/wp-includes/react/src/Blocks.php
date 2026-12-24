@@ -44,6 +44,9 @@ final class Blocks {
 	/** Whether to render what was in the content of a post again. */
 	private static bool $was_in_content = false;
 
+	/** @var \WeakMap<Obj, \WP_Block> The blocks by the attributes that their components got, to render inner blocks again. */
+	private static \WeakMap $blocks;
+
 	/** @var \WeakMap<\WP_Block, array> What blocks were before they became a slot. */
 	private static \WeakMap $parsed;
 
@@ -56,6 +59,7 @@ final class Blocks {
 	 */
 	public static function register( string $app, array $components, array $editors = array() ): void {
 		self::$parsed ??= new \WeakMap();
+		self::$blocks ??= new \WeakMap();
 		self::$editors  = $editors + self::$editors;
 		add_filter( 'register_block_type_args', array( self::class, 'args' ), PHP_INT_MAX, 2 );
 		add_filter( 'get_the_excerpt', array( self::class, 'start_excerpt' ), PHP_INT_MIN );
@@ -97,7 +101,7 @@ final class Blocks {
 			}
 			// What people cannot edit in place gets a control in the sidebar, if it has a label.
 			foreach ( $args['attributes'] ?? array() as $key => $attribute ) {
-				if ( isset( $attribute['label'] ) && in_array( $attribute['type'] ?? null, array( 'string', 'number', 'integer', 'boolean' ), true ) ) {
+				if ( isset( $attribute['label'] ) && ! isset( $attribute['control'] ) && in_array( $attribute['type'] ?? null, array( 'string', 'number', 'integer', 'boolean' ), true ) ) {
 					$args['attributes'][ $key ]['autoGenerateControl'] = true;
 				}
 			}
@@ -190,8 +194,9 @@ final class Blocks {
 
 	/** Returns the slot for a block. */
 	private static function render( array $attributes, string $content, \WP_Block $block ): string {
-		$children = array();
-		$inner    = array();
+		$children    = array();
+		$inner       = array();
+		$inner_props = self::inner_props( $block );
 		foreach ( $block->inner_blocks as $index => $inner_block ) {
 			$nodes = self::inside( static fn (): string => self::render_inner( $inner_block, $block ) );
 			if ( $nodes->list ) {
@@ -220,8 +225,101 @@ final class Blocks {
 			'innerBlocks' => Interop::toJs( $inner ),
 			'children'    => new Arr( $children ),
 		);
-		$post             = $GLOBALS['post'] ?? null;
-		return self::slot( $app, static fn ( Obj $block_props ): Element => self::element( $component, array( 'blockProps' => $block_props ) + $props, $post ), get_block_wrapper_attributes() );
+		$icons            = $component instanceof ClientReference ? self::icons( array( $attributes, $inner ) ) : array();
+		if ( $icons ) {
+			$props['icons'] = Interop::toJs( (object) $icons );
+		}
+		self::$blocks[ $props['attributes'] ] = $block;
+
+		$post = $GLOBALS['post'] ?? null;
+		return self::slot(
+			$app,
+			static function ( Obj $block_props ) use ( $component, $props, $post, $inner_props, $block ): Element {
+				if ( wp_should_skip_block_supports_serialization( $block->block_type, 'layout' ) ) {
+					self::move_layout( $block_props, $inner_props );
+				}
+				return self::element(
+					$component,
+					array(
+						'blockProps' => $block_props,
+						'innerProps' => $inner_props,
+					) + $props,
+					$post
+				);
+			},
+			get_block_wrapper_attributes()
+		);
+	}
+
+	/**
+	 * Returns what the supports of a block add to an element inside of it, instead of the outermost one.
+	 *
+	 * These are the supports with `__experimentalSkipSerialization`. WordPress leaves them to the block.
+	 */
+	private static function inner_props( \WP_Block $block ): Obj {
+		$type     = $block->block_type;
+		$original = $type->supports;
+		$skipped  = array();
+		foreach ( $original ?? array() as $name => $support ) {
+			$skip = $support['__experimentalSkipSerialization'] ?? false;
+			if ( $skip ) {
+				$features         = is_array( $skip ) ? $skip : array_keys( $support );
+				$skipped[ $name ] = array( '__experimentalSkipSerialization' => array_values( array_diff( array_keys( $support ), $features ) ) ) + $support;
+			}
+		}
+		if ( ! $skipped ) {
+			return new Obj();
+		}
+		$type->supports = $skipped + array_fill_keys( array( 'className', 'customClassName' ), false );
+		try {
+			return Html::to_props( get_block_wrapper_attributes() );
+		} finally {
+			$type->supports = $original;
+		}
+	}
+
+	/** Moves the classes that `wp_render_layout_support_flag()` added, for blocks with another element around inner blocks. */
+	private static function move_layout( Obj $from, Obj $to ): void {
+		$classes = explode( ' ', (string) $from->get( 'className' ) );
+		$layout  = preg_grep( '/^(is-layout-|wp-container-|wp-block-.+-is-layout-|has-global-padding$|is-nowrap$|is-content-justification-|is-(?:horizontal|vertical)$)/', $classes );
+		$from->set( 'className', implode( ' ', array_diff( $classes, $layout ) ) );
+		$to->set( 'className', trim( $to->get( 'className' ) . ' ' . implode( ' ', $layout ) ) );
+	}
+
+	/**
+	 * Renders the inner blocks of a component again, for example for each post of a query.
+	 *
+	 * @param Obj   $attributes What the component got.
+	 * @param array $context    The context to add.
+	 */
+	public static function inner_blocks( Obj $attributes, array $context ): Arr {
+		$block     = self::$blocks[ $attributes ];
+		$available = \Closure::bind( static fn (): array => $block->available_context, null, \WP_Block::class )();
+		return self::inside( static fn (): string => implode( '', array_map( static fn ( array $inner ): string => ( new \WP_Block( $inner, $context + $available ) )->render(), $block->parsed_block['innerBlocks'] ) ) );
+	}
+
+	/** Returns the SVG of an icon that people can choose. */
+	public static function icon( string $name ): string {
+		$icon       = \WP_Icons_Registry::get_instance()->get_registered_icon( $name );
+		$collection = $icon ? \WP_Icon_Collections_Registry::get_instance()->get_registered( $icon['collection'] ) : null;
+		return $collection && ! $collection['public'] ? '' : wp_get_icon( $name, array( 'size' => null ) );
+	}
+
+	/**
+	 * Finds the icons in attributes, so that a component in the browser can show them later.
+	 *
+	 * @return array<string, string> The SVGs by the names of the icons.
+	 */
+	private static function icons( array|\stdClass $values ): array {
+		$icons = array();
+		foreach ( (array) $values as $value ) {
+			if ( is_array( $value ) || $value instanceof \stdClass ) {
+				$icons += self::icons( $value );
+			} elseif ( wp_is_valid_icon_name( $value ) ) {
+				$icons[ $value ] = self::icon( $value );
+			}
+		}
+		return array_filter( $icons );
 	}
 
 	/** Creates the element for a block. When its component runs, the loop with the post can be over. */
@@ -259,11 +357,17 @@ final class Blocks {
 			return $html;
 		}
 		$post = $GLOBALS['post'] ?? null;
-		$html = Page::island(
-			self::nodes( $html ),
-			// Inner blocks get everything that the blocks around them provide.
-			array( 'blocks', $block->parsed_block, \Closure::bind( static fn (): array => $block->available_context, null, \WP_Block::class )(), self::$was_in_content || doing_filter( 'the_content' ) )
-		);
+		try {
+			$html = Page::island(
+				self::nodes( $html ),
+				// Inner blocks get everything that the blocks around them provide.
+				array( 'blocks', $block->parsed_block, \Closure::bind( static fn (): array => $block->available_context, null, \WP_Block::class )(), self::$was_in_content || doing_filter( 'the_content' ) )
+			);
+		} catch ( \Throwable $error ) {
+			// The rest of the page still works.
+			error_log( (string) $error );
+			$html = WP_DEBUG && WP_DEBUG_DISPLAY ? sprintf( '<p>%s</p>', esc_html( "{$block->name}: {$error->getMessage()}" ) ) : '';
+		}
 		self::set_post( $post );
 		return $html;
 	}

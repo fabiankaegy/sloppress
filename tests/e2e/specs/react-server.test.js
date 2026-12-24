@@ -267,7 +267,7 @@ test.describe( 'React on the server', () => {
 		const errors = watchErrors( page );
 		await requestUtils.createPost( { title: 'The newest', status: 'publish' } );
 		await admin.createNewPost( { title: 'Parts' } );
-		await editor.insertBlock( { name: 'react-demo/posts', attributes: { count: 1 } } );
+		await editor.insertBlock( { name: 'react-demo/posts', attributes: { query: { perPage: 1 } } } );
 		const posts = editor.canvas.locator( '.wp-block-react-demo-posts' );
 		const list = posts.locator( '.react-demo-posts__list' );
 		await expect( list.getByRole( 'link' ) ).toHaveText( [ 'The newest' ] );
@@ -281,15 +281,15 @@ test.describe( 'React on the server', () => {
 		await page.keyboard.type( 'Read on' );
 		expect( requests ).toEqual( [] );
 
-		// An attribute with a label has a control. What PHP renders again does not reset the text.
+		// The attribute has the controls of a query. What PHP renders again does not reset the text.
 		const rendered = page.waitForResponse( ( response ) => response.url().includes( 'wp-react' ) );
 		await editor.openDocumentSettingsSidebar();
-		await page.getByRole( 'spinbutton', { name: 'Number of posts' } ).fill( '2' );
-		expect( ( await rendered ).request().postDataJSON() ).toMatchObject( { props: { count: 2 }, nodes: { children: { slot: 'children' } } } );
+		await page.getByRole( 'spinbutton', { name: 'Number of items' } ).fill( '2' );
+		expect( ( await rendered ).request().postDataJSON() ).toMatchObject( { props: { query: { perPage: 2 } }, nodes: { children: { slot: 'children' } } } );
 		await list.getByRole( 'textbox' ).click();
 		await page.keyboard.press( 'End' );
 		await page.keyboard.type( '!' );
-		await expect.poll( editor.getBlocks ).toMatchObject( [ { attributes: { title: 'Read on', note: 'All of them!', count: 2 } } ] );
+		await expect.poll( editor.getBlocks ).toMatchObject( [ { attributes: { title: 'Read on', note: 'All of them!', query: { perPage: 2 } } } ] );
 		await expect( list.getByRole( 'link' ) ).toHaveCount( 2 );
 
 		const id = await editor.publishPost();
@@ -300,6 +300,93 @@ test.describe( 'React on the server', () => {
 		await expect( page.locator( '.react-demo-posts__list > p' ) ).toHaveText( 'All of them!' );
 		await expect( page.locator( '.react-demo-posts__list a' ) ).toHaveCount( 2 );
 		expect( scripts.filter( ( url ) => /react|block-editor|components/.test( url ) ) ).toEqual( [] );
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'edits a list in place, with icons and dates', async ( { admin, editor, page } ) => {
+		const errors = watchErrors( page );
+		await admin.createNewPost( { title: 'Agenda' } );
+		await editor.insertBlock( { name: 'react-demo/agenda' } );
+		const agenda = editor.canvas.locator( '.wp-block-react-demo-agenda' );
+		const getItems = async () => ( await editor.getBlocks() )[ 0 ].attributes.items;
+
+		// Enter adds an item, and Backspace removes an empty one. The cursor is where people type next.
+		await agenda.getByRole( 'textbox', { name: 'Title' } ).click();
+		await page.keyboard.type( 'Opening' );
+		await page.keyboard.press( 'Enter' );
+		await expect( agenda.getByRole( 'listitem' ) ).toHaveCount( 2 );
+		await page.keyboard.type( 'Lunch' );
+		await page.keyboard.press( 'Enter' );
+		await expect( agenda.getByRole( 'listitem' ) ).toHaveCount( 3 );
+		await page.keyboard.press( 'Backspace' );
+		await expect( agenda.getByRole( 'listitem' ) ).toHaveCount( 2 );
+		await page.keyboard.type( '!' );
+		await expect.poll( getItems ).toEqual( [ { title: 'Opening' }, { title: 'Lunch!' } ] );
+
+		// The toolbar is about the item with the cursor, and stays with it.
+		const pick = async ( name ) => {
+			await editor.clickBlockToolbarButton( 'Event options' );
+			await page.getByRole( 'menuitem', { name } ).click();
+		};
+		await pick( 'Move up' );
+		await expect.poll( getItems ).toEqual( [ { title: 'Lunch!' }, { title: 'Opening' } ] );
+		await editor.clickBlockToolbarButton( 'Choose icon' );
+		await page.getByRole( 'dialog' ).getByRole( 'button', { name: 'Bell', exact: true } ).click();
+		await editor.clickBlockToolbarButton( 'Change date' );
+		await page.getByRole( 'spinbutton', { name: 'Year' } ).fill( '2027' );
+		await page.keyboard.press( 'Tab' );
+		await page.keyboard.press( 'Escape' );
+		await expect.poll( getItems ).toEqual( [ { title: 'Lunch!', icon: 'core/bell', date: expect.stringMatching( /^2027-/ ) }, { title: 'Opening' } ] );
+		await pick( 'Duplicate' );
+		await expect( agenda.locator( 'svg' ) ).toHaveCount( 2 );
+		await pick( 'Delete' );
+		await expect.poll( async () => ( await getItems() ).length ).toBe( 2 );
+
+		// An item can have settings, and numbers stay numbers.
+		await editor.openDocumentSettingsSidebar();
+		await page.getByRole( 'combobox', { name: 'Icon size' } ).selectOption( '24' );
+		await expect.poll( async () => ( await getItems() )[ 0 ].size ).toBe( 24 );
+
+		// Colors and spaces are in the panels where all blocks have them, and save the preset of the theme.
+		await page.getByRole( 'tab', { name: 'Styles' } ).click();
+		await page.getByRole( 'button', { name: 'Accent' } ).click();
+		await page.getByRole( 'option' ).first().click();
+		await expect.poll( async () => ( await editor.getBlocks() )[ 0 ].attributes.accent ).toMatch( /^var\(--wp--preset--color--/ );
+
+		const id = await editor.publishPost();
+		const scripts = [];
+		page.on( 'request', ( request ) => request.resourceType() === 'script' && scripts.push( request.url() ) );
+		await page.goto( `/?p=${ id }` );
+		const items = page.locator( '.wp-block-react-demo-agenda > li' );
+		await expect( items ).toHaveCount( 2 );
+		await expect( items.first().locator( 'svg' ) ).toHaveAttribute( 'width', '24' );
+		await expect( items.first().locator( 'time' ) ).toContainText( '2027' );
+		await expect( items.first().locator( '.react-demo-agenda__icon' ) ).toHaveAttribute( 'style', /^color:\s?var\(--wp--preset--color--/ );
+		// What is empty is not on the page.
+		await expect( items.last() ).toHaveText( 'Opening' );
+		await expect( items.last().locator( 'svg, time, p' ) ).toHaveCount( 0 );
+		expect( scripts.filter( ( url ) => /react|block-editor|components/.test( url ) ) ).toEqual( [] );
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'has pickers for posts and terms', async ( { admin, editor, page, requestUtils } ) => {
+		const errors = watchErrors( page );
+		const { id: about } = await requestUtils.createPage( { title: 'About us', status: 'publish' } );
+		const [ walls, goats ] = await Promise.all( [ 'Walls & more', 'Goats' ].map( ( name ) => requestUtils.rest( { path: '/wp/v2/categories', method: 'POST', data: { name } } ) ) );
+		await admin.createNewPost( { title: 'Pickers' } );
+		await editor.insertBlock( { name: 'react-demo/posts' } );
+		await editor.openDocumentSettingsSidebar();
+		await page.getByRole( 'combobox', { name: 'More on this page' } ).fill( 'About' );
+		await page.getByRole( 'option', { name: 'About us' } ).click();
+		for ( const name of [ 'Walls & more', 'Goats' ] ) {
+			await page.getByRole( 'combobox', { name: 'Topics' } ).fill( name );
+			await page.getByRole( 'option', { name } ).click();
+		}
+		await expect.poll( editor.getBlocks ).toMatchObject( [ { attributes: { page: about, topics: [ walls.id, goats.id ] } } ] );
+		const list = editor.canvas.locator( '.react-demo-posts__list' );
+		await expect( list.getByRole( 'link', { name: 'About us' } ) ).toBeVisible();
+		await expect( list.getByRole( 'link', { name: 'Walls & more' } ) ).toBeVisible();
+		await Promise.all( [ walls, goats ].map( ( { id } ) => requestUtils.rest( { path: `/wp/v2/categories/${ id }`, method: 'DELETE', params: { force: true } } ) ) );
 		expect( errors ).toEqual( [] );
 	} );
 

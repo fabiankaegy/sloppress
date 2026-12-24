@@ -1,6 +1,6 @@
 <?php
 use WordPress\React\Api\{React, ReactServer};
-use WordPress\React\JS\{Interop, Promise};
+use WordPress\React\JS\{Func, Interop, Promise};
 use function WordPress\React\{client, h};
 
 // Like a primitive, this only knows its block from what is around it.
@@ -24,6 +24,21 @@ return Interop::toJs(
 			}
 			return h( 'ul', array( 'title' => get_the_title() ), $props['children'] ?? null, isset( $props['text'] ) ? h( $text ) : null );
 		},
+		// What `Query`, `DateTime` and `Icon` do.
+		'query'   => static fn ( $props ) => ReactServer::forPosts(
+			null,
+			$props['attributes']['query'],
+			new Func(
+				static fn ( $self, $post, $blocks ) => h(
+					'li',
+					array( 'title' => $post->get( 'title' ) ),
+					h( 'time', array(), ReactServer::formatDate( null, $post->get( 'date' ), $props['attributes']['format'] ?? null ) ),
+					h( 'i', array( 'dangerouslySetInnerHTML' => array( '__html' => ReactServer::icon( null, $props['attributes']['icon'] ?? null ) ) ) ),
+					$blocks
+				)
+			)
+		),
+		'broken'  => static fn () => throw new Exception( 'Secret' ),
 		'outer'   => static fn ( $props ) => h( 'main', array(), $props['children'] ),
 		'props'   => static function ( $props ) {
 			$props['title'] = get_the_title();

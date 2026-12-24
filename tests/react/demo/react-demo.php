@@ -17,7 +17,7 @@ add_action(
 
 		// These components also replace the details block of WordPress.
 		wp_register_react_app( __DIR__ . '/build/blocks' );
-		foreach ( array( 'card', 'tabs', 'tab', 'next-tab', 'likes', 'posts', 'story', 'compare', 'clip' ) as $name ) {
+		foreach ( array( 'card', 'tabs', 'tab', 'next-tab', 'likes', 'posts', 'story', 'compare', 'clip', 'agenda' ) as $name ) {
 			register_block_type( __DIR__ . "/src/blocks/$name" );
 		}
 

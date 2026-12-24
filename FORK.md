@@ -110,8 +110,7 @@ Any block can be rendered by a React component: `"component": "file:./view.jsx"`
 
 The React component of a block is also what people edit in the editor, with rich text and inner blocks in place. There is no `edit`, `save` or `editorScript` to write. `tools/slopfork/react/README.md` explains how to use it.
 
-- **Primitives:** `RichText`, `Image`, `Video`, `Audio` and `Link` from `@wordpress/block-primitives` are editable in the editor and plain HTML on the site. The build uses a different file for each side, so the site never loads code of the editor. They are in `tools/slopfork/react/primitives/`.
-- **Images** on the site only have the class `wp-image-…`. `wp_filter_content_tags()` adds the rest, as for the blocks of WordPress. So `Page::island()` turns off the option `preloadImages`, because React would load a file that the browser might not need.
+- **Primitives:** `RichText` and others from `@wordpress/block-primitives` are editable in the editor and plain HTML on the site. The build uses a different file for each side, so the site never loads code of the editor. They are in `tools/slopfork/react/primitives/`.
 - **The same props:** `editor.jsx` gives components in the editor what `Blocks.php` gives them on the site. Change both together.
 - **One item for each inner block:** `__unstableRenderItems` in `block-list/index.tsx` and `inner-blocks/index.tsx` of `gutenberg/packages/block-editor/src/components/` lets a component put each inner block in a different place.
 - **Server components** have no React context, so `Flight/` keeps the attributes of the block around them.
@@ -120,3 +119,16 @@ The React component of a block is also what people edit in the editor, with rich
 - **Blocks of others:** `replaceEdit` only replaces `edit`, and never `save`, so that posts stay valid.
 - **Controls:** They are the ones of the block editor, where people expect them. An attribute with a `control` gets it in the toolbar, such as the heading level. Attributes with a `label` use the generated controls of Gutenberg in the sidebar. Custom ones are in the file that `editorControls` names. `generate-fields-from-attributes.ts` has a fix for them: a number with an `enum` stays a number. Drop it when upstream fixes this.
 - **Tests:** `tests/e2e/specs/react-server.test.js`, `tests/phpunit/tests/react/blocks.php`, and `generate-fields-from-attributes.ts` in `gutenberg/packages/block-editor/src/hooks/test/`.
+
+### Images, lists and posts in components
+
+The other primitives, so that a component can have what blocks usually have, with the controls that people know from the blocks of WordPress.
+
+- **Primitives:** `Image`, `Video`, `Audio`, `Link`, `Icon`, `DateTime`, `Repeat` and `Query`. `tools/slopfork/react/README.md` has all of them.
+- **Images** on the site only have the class `wp-image-…`. `wp_filter_content_tags()` adds the rest, as for the blocks of WordPress. So `Page::island()` turns off the option `preloadImages`, because React would load a file that the browser might not need.
+- **Icons:** `Icon` uses the icon library of the icon block. `gutenberg/packages/block-library/src/index.tsx` exports it for that. PHP finds the icons in the attributes and gives them to components in the browser, which cannot ask for them.
+- **Lists:** `Repeat` in `item.jsx` keeps a list in one attribute. The toolbar changes the item with the cursor.
+- **Posts:** `Query` renders the inner blocks again for each post, as the query loop does. `getPosts()` and `Query` only find published posts, because everyone who can edit posts can ask for any query.
+- **Controls:** An attribute names one as its `control`. Those in the sidebar need a small change in `generate-fields-from-attributes.ts`: an attribute can have its own `Edit`.
+- **`innerProps`** has what supports with `__experimentalSkipSerialization` add, for blocks that have it on an element inside, such as a button.
+- **Tests:** `tests/e2e/specs/react-server.test.js` and `tests/phpunit/tests/react/blocks.php`.

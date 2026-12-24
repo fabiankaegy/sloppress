@@ -1,0 +1,17 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "react-demo/agenda",
+	"title": "React agenda",
+	"category": "design",
+	"attributes": {
+		"items": {
+			"type": "array",
+			"items": { "type": "object", "properties": { "size": { "type": "integer", "enum": [ 16, 24, 32 ], "default": 32, "label": "Icon size" } } }
+		},
+		"accent": { "type": "string", "label": "Accent", "control": "color" },
+		"gap": { "type": "string", "label": "Space between items", "control": "spacing" }
+	},
+	"supports": { "align": [ "wide" ] },
+	"component": "file:./view.jsx"
+}

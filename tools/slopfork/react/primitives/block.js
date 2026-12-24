@@ -1,6 +1,6 @@
 import { createContext, use } from 'react';
 
-/** The block around a component in the editor: `attributes`, `setAttributes`, `postId` and `isSelected`. */
+/** The block around a component in the editor: `attributes`, `setAttributes`, `postId`, `isSelected`, its `children` and its element in `root`. */
 export const Block = createContext( null );
 
 /** Returns the new value for a file. Uploads report the same one several times, and what people wrote about it in the meantime stays. */

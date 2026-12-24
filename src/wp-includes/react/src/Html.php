@@ -190,6 +190,11 @@ final class Html {
 		return $props;
 	}
 
+	/** Converts attributes in HTML to props. */
+	public static function to_props( string $attributes ): Obj {
+		return new Obj( $attributes ? self::props( self::parse( "<div $attributes></div>" )->firstElementChild ) : array() );
+	}
+
 	/** Converts the value of a `style` attribute to the object that React expects. */
 	public static function style( string $css ): Obj {
 		$style = array();
