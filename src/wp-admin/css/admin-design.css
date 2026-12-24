@@ -450,7 +450,7 @@
 
 /* The title is in a row as high as a button, with or without a description below it. */
 .boot-layout-container .admin-ui-navigable-region > :first-child {
-	background: transparent;
+	background: var(--wpds-color-background-surface-neutral);
 }
 
 .boot-layout-container .admin-ui-navigable-region > :first-child h1 {
