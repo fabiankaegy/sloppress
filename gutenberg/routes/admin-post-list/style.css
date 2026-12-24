@@ -53,6 +53,9 @@
 
 .admin-post-list__icon svg {
 	flex-shrink: 0;
+	/* Safari does not show it without a size. */
+	inline-size: 24px;
+	block-size: 24px;
 	fill: currentColor;
 	/* The icons have empty edges. */
 	margin-inline: -4px;
