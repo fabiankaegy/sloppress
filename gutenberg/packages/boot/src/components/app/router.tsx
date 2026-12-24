@@ -52,24 +52,28 @@ function createRouteFromDefinition( route: Route, parentRoute: AnyRoute ) {
 		getParentRoute: () => parentRoute,
 		path: route.path,
 		beforeLoad: async ( opts: any ) => {
+			// First, because the modules of the route need the scripts of the screen.
+			const adminScreen = await loadScreen(
+				opts.location.pathname + opts.location.searchStr,
+				! opts.preload
+			);
+
 			// Import route module here (lazy)
 			if ( route.route_module ) {
 				const module = await import( route.route_module );
 				const routeConfig = module.route || {};
 
 				if ( routeConfig.beforeLoad ) {
-					return routeConfig.beforeLoad( {
+					await routeConfig.beforeLoad( {
 						params: opts.params || {},
 						search: opts.search || {},
 					} );
 				}
 			}
+			return { adminScreen };
 		},
 		loader: async ( opts: any ) => {
-			const adminScreen = await loadScreen(
-				opts.location.pathname + opts.location.searchStr,
-				! opts.preload
-			);
+			const { adminScreen } = opts.context;
 
 			// Import route module here (lazy)
 			let routeConfig: RouteConfig = {};

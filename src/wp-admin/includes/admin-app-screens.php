@@ -1,0 +1,183 @@
+<?php
+/**
+ * Admin app: the screens that the server renders.
+ *
+ * The file of such a screen runs as it always did, so its data, its permission
+ * checks and the hooks of plugins stay the same. The browser hides what it prints,
+ * and the app shows it with its own components: a list table as DataViews, the
+ * table of a form as DataForm, and anything else as it is. Forms and actions send
+ * the same requests as before, but without a page load.
+ *
+ * @see gutenberg/routes/admin-screen/
+ *
+ * @package WordPress
+ * @subpackage Administration
+ */
+
+/**
+ * Returns the screens that the app shows from what the server renders.
+ *
+ * @return array[] {
+ *     The screens, keyed by the name of their file.
+ *
+ *     @type string[] $actions Optional. The values of the `action` query argument
+ *                             that only show something. The app opens links with
+ *                             them, and never links with any other action.
+ * }
+ */
+function wp_get_admin_app_screens() {
+	$screens = array(
+		'comment.php'              => array( 'actions' => array( 'editcomment' ) ),
+		'edit-comments.php'        => array(),
+		'edit-tags.php'            => array(),
+		'erase-personal-data.php'  => array(),
+		'export-personal-data.php' => array(),
+		'link-add.php'             => array(),
+		'link-manager.php'         => array(),
+		'link.php'                 => array( 'actions' => array( 'edit' ) ),
+		'profile.php'              => array(),
+		'term.php'                 => array( 'actions' => array( 'edit' ) ),
+		'user-edit.php'            => array(),
+		'user-new.php'             => array(),
+		'users.php'                => array(),
+	);
+
+	/**
+	 * Filters the screens that the app shows from what the server renders.
+	 *
+	 * Remove a screen to always open the classic one.
+	 *
+	 * @param array[] $screens The screens, keyed by the name of their file.
+	 */
+	$screens = apply_filters( 'admin_app_screens', $screens );
+
+	// The network admin has files with the same names.
+	if ( is_network_admin() || is_user_admin() || ! function_exists( 'wp_admin_app_wp_admin_render_page' ) ) {
+		return array();
+	}
+	return $screens;
+}
+
+/**
+ * Returns the name of the user setting with the choice between the app and the
+ * classic screen.
+ *
+ * @param string $file The name of the file.
+ * @return string The name of the setting.
+ */
+function wp_get_admin_app_screen_setting( $file ) {
+	return 'screen_' . str_replace( '-', '_', basename( $file, '.php' ) );
+}
+
+/**
+ * Returns the files that the app shows for the current user.
+ *
+ * @return array[] The values of `action` that the app can open, keyed by the path of
+ *                 the file.
+ */
+function wp_admin_app_get_files() {
+	$files = array();
+	foreach ( wp_get_admin_app_screens() as $file => $screen ) {
+		if ( 'classic' !== get_user_setting( wp_get_admin_app_screen_setting( $file ) ) ) {
+			$files[ "/$file" ] = $screen['actions'] ?? array();
+		}
+	}
+	return $files;
+}
+
+/**
+ * Shows the current screen in the app.
+ *
+ * It also saves the choice between the app and the classic screen, which the
+ * `admin_screen` query argument makes.
+ *
+ * @global string $pagenow     The filename of the current screen.
+ * @global string $plugin_page The page of a plugin.
+ */
+function wp_admin_app_show_screen() {
+	global $pagenow, $plugin_page;
+
+	if ( isset( $plugin_page ) || defined( 'IFRAME_REQUEST' ) || wp_doing_ajax() || ! isset( wp_get_admin_app_screens()[ $pagenow ] ) ) {
+		return;
+	}
+
+	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Picks what to show.
+	if ( isset( $_GET['admin_screen'] ) && in_array( $_GET['admin_screen'], array( 'app', 'classic' ), true ) ) {
+		set_user_setting( wp_get_admin_app_screen_setting( $pagenow ), $_GET['admin_screen'] );
+	}
+	// phpcs:enable
+
+	if ( ! isset( wp_admin_app_get_files()[ "/$pagenow" ] ) ) {
+		add_action( 'all_admin_notices', 'wp_admin_app_screen_link', PHP_INT_MAX );
+		return;
+	}
+
+	wp_admin_app_init( 'admin-screen' );
+	add_action( 'admin-app-wp-admin_init', 'wp_admin_app_register_screen_routes', 20 );
+	add_action( 'all_admin_notices', 'wp_admin_app_print_screen', PHP_INT_MAX );
+	add_action( 'admin_footer', 'wp_admin_app_print_screen_data', PHP_INT_MAX );
+}
+add_action( 'current_screen', 'wp_admin_app_show_screen', PHP_INT_MAX, 0 );
+
+/**
+ * Lets one route of the app show all of the screens.
+ */
+function wp_admin_app_register_screen_routes() {
+	foreach ( array_keys( wp_get_admin_app_screens() ) as $file ) {
+		if ( 'users.php' !== $file ) {
+			wp_register_admin_app_wp_admin_route( "/$file", 'wp/routes/admin-screen/content', 'wp/routes/admin-screen/route' );
+		}
+	}
+}
+
+/**
+ * Prints the element that the app renders in.
+ */
+function wp_admin_app_print_screen() {
+	global $pagenow;
+
+	$args = array_filter(
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only the name of the screen.
+		array_intersect_key( $_GET, array_flip( array( 'taxonomy', 'post_type' ) ) ),
+		'is_string'
+	);
+	wp_admin_app_print_snapshot( add_query_arg( array_map( 'urlencode', $args ), "/$pagenow" ) );
+	echo '<div id="admin-app-wp-admin-app" class="boot-layout-container"></div>';
+}
+
+/**
+ * Prints what the app needs to know about the screen.
+ *
+ * @global string $pagenow The filename of the current screen.
+ * @global string $title   The title of the current screen.
+ */
+function wp_admin_app_print_screen_data() {
+	global $pagenow, $title;
+
+	wp_print_inline_script_tag(
+		wp_json_encode(
+			array(
+				'file'       => $pagenow,
+				'title'      => html_entity_decode( wp_strip_all_tags( (string) $title ), ENT_QUOTES, 'UTF-8' ),
+				'classicUrl' => add_query_arg( 'admin_screen', 'classic', remove_query_arg( wp_removable_query_args() ) ),
+				'form'       => wp_get_admin_app_form_layout( $pagenow ),
+			),
+			JSON_HEX_TAG | JSON_UNESCAPED_SLASHES
+		),
+		array(
+			'type' => 'application/json',
+			'id'   => 'wp-admin-app-screen',
+		)
+	);
+}
+
+/**
+ * Prints the link from the classic screen to the app, for users who left it.
+ */
+function wp_admin_app_screen_link() {
+	printf(
+		'<p><a href="%s">%s</a></p>',
+		esc_url( add_query_arg( 'admin_screen', 'app' ) ),
+		esc_html__( 'Switch to the new screen' )
+	);
+}

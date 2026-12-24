@@ -1,0 +1,146 @@
+.notices {
+	padding: 0 var(--wpds-dimension-padding-2xl);
+}
+
+.notices :global(.wp-header-end) {
+	margin: 0;
+}
+
+.notices :global(:is(.notice, .updated, .error)) {
+	margin: var(--wpds-dimension-gap-lg) 0 0;
+}
+
+/* Leaves room for the columns of plugins. Most columns only have a word or two. */
+.page td > :global(.dataviews-view-table__cell-content-wrapper) {
+	min-width: 9ch;
+}
+
+/* The markup of cells has paragraphs. */
+.page td p {
+	margin: 0;
+	font-size: inherit;
+	line-height: inherit;
+}
+
+.page td p + p {
+	margin-block-start: var(--wpds-dimension-gap-sm);
+}
+
+.page td :global(.comments-edit-item-link) {
+	margin: 0;
+	font-weight: inherit;
+	white-space: normal;
+}
+
+.page td :global(.response-links) {
+	margin: 0;
+}
+
+/* A title with a second line. */
+.lines {
+	display: grid;
+	gap: 2px;
+}
+
+.detail {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-size: var(--wpds-typography-font-size-sm);
+	font-weight: var(--wpds-typography-font-weight-default);
+}
+
+/* The footer is at the end of the page, or of a longer form. */
+.form {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	container-type: inline-size;
+}
+
+.sections {
+	box-sizing: border-box;
+	flex: 1;
+	width: 100%;
+	max-width: 1080px;
+	padding: 0 var(--wpds-dimension-padding-2xl);
+}
+
+/* What a section is about, next to its fields. */
+.section {
+	display: grid;
+	grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+	gap: var(--wpds-dimension-gap-lg) var(--wpds-dimension-gap-2xl);
+	padding-block: var(--wpds-dimension-padding-3xl);
+}
+
+.section + .section {
+	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+}
+
+.section-title {
+	margin: 0;
+}
+
+.section-description {
+	max-width: 40ch;
+	margin-block-start: var(--wpds-dimension-gap-sm);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	line-height: var(--wpds-typography-line-height-sm);
+	text-wrap: pretty;
+}
+
+.section-description p {
+	margin: 0;
+	font-size: inherit;
+}
+
+.section-fields {
+	min-width: 0;
+}
+
+@container (max-width: 720px) {
+
+	.section {
+		grid-template-columns: minmax(0, 1fr);
+		padding-block: var(--wpds-dimension-padding-2xl);
+	}
+
+	.section-description {
+		max-width: none;
+	}
+}
+
+.footer {
+	display: flex;
+	flex-shrink: 0;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: center;
+	justify-content: flex-end;
+	position: sticky;
+	inset-block-end: 0;
+	z-index: 1;
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
+	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	background: var(--wpds-color-background-surface-neutral-strong);
+}
+
+.content {
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
+}
+
+.markup :global(.wrap) {
+	margin: 0;
+}
+
+.markup :global(.form-field) {
+	margin-block-start: 0;
+}
+
+/* The header of the app has these. */
+.markup :global(:is(.wrap > h1, .page-title-action, .wp-header-end)) {
+	display: none;
+}
+
+/* The title of the post says enough. The rest is in the menu of actions. */
+.page :global(:is(.comments-view-item-link, .post-com-count-wrapper)) {
+	display: none;
+}

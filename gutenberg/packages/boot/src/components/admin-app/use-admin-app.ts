@@ -5,7 +5,13 @@ import {
 } from '@wordpress/route';
 import { unlock } from '../../lock-unlock';
 import { getLinkedScreen, getScreen, setCurrentMenuItem } from './admin-menu';
-import { needsPageLoad, onRefresh, updatePage, type Screen } from './screens';
+import {
+	connectApp,
+	needsPageLoad,
+	preloadScreen,
+	updatePage,
+	type Screen,
+} from './screens';
 import { getAdminAppSettings } from './settings';
 
 const { useRouter } = unlock( routePrivateApis );
@@ -38,8 +44,6 @@ export default function useAdminApp( screen: Screen | undefined ) {
 		if ( ! settings || ! menu ) {
 			return;
 		}
-		onRefresh( () => void router.invalidate() );
-
 		const getTarget = ( event: Event ) => {
 			const link = ( event.target as Element ).closest?.( 'a' );
 			const name = link && getLinkedScreen( link, settings );
@@ -61,10 +65,14 @@ export default function useAdminApp( screen: Screen | undefined ) {
 			if ( target ) {
 				timeout = setTimeout(
 					() =>
-						void router
-							.preloadRoute( {
-								to: target.to,
-								search: target.search,
+						void preloadScreen( target.name )
+							.then( async ( isReady ) => {
+								if ( isReady ) {
+									await router.preloadRoute( {
+										to: target.to,
+										search: target.search,
+									} );
+								}
 							} )
 							.catch( () => {} ),
 					event.type === 'pointerover' ? INTENT_DELAY : 0
@@ -93,6 +101,18 @@ export default function useAdminApp( screen: Screen | undefined ) {
 				?.classList.remove( 'wp-responsive-open' );
 			void router.navigate( { to: target.to, search: target.search } );
 		};
+
+		connectApp( {
+			refresh: () => void router.invalidate(),
+			open: ( url ) => {
+				const [ to, search ] = url.split( '?' );
+				void router.navigate( {
+					to,
+					search: Object.fromEntries( new URLSearchParams( search ) ),
+				} );
+			},
+			openLink: onClick,
+		} );
 
 		// The back and forward buttons change the screen without a click.
 		const unsubscribe = router.subscribe( 'onResolved', () => {

@@ -1,0 +1,176 @@
+<?php
+/**
+ * Tests for the screens of the admin app that the server renders.
+ *
+ * @package WordPress
+ * @subpackage Administration
+ *
+ * @group admin
+ * @group admin-app
+ */
+class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
+
+	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) {
+		require_once ABSPATH . 'wp-admin/includes/admin.php';
+	}
+
+	public function set_up() {
+		parent::set_up();
+		if ( ! function_exists( 'wp_admin_app_wp_admin_render_page' ) ) {
+			$this->markTestSkipped( 'The Gutenberg build is not there.' );
+		}
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		set_current_screen( 'users' );
+		$GLOBALS['_updated_user_settings'] = array();
+	}
+
+	public function tear_down() {
+		unset( $GLOBALS['_updated_user_settings'], $GLOBALS['taxonomy'] );
+		parent::tear_down();
+	}
+
+	/**
+	 * @covers ::wp_get_admin_app_screens
+	 */
+	public function test_only_screens_that_exist_are_in_the_app() {
+		$screens = wp_get_admin_app_screens();
+
+		$this->assertArrayHasKey( 'users.php', $screens );
+		foreach ( array_keys( $screens ) as $file ) {
+			$this->assertFileExists( ABSPATH . "wp-admin/$file" );
+		}
+	}
+
+	/**
+	 * @covers ::wp_get_admin_app_screens
+	 */
+	public function test_the_network_admin_is_not_in_the_app() {
+		set_current_screen( 'users-network' );
+
+		$this->assertSame( array(), wp_get_admin_app_screens() );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_files
+	 * @covers ::wp_get_admin_app_screens
+	 */
+	public function test_a_plugin_can_keep_a_classic_screen() {
+		add_filter(
+			'admin_app_screens',
+			static function ( $screens ) {
+				unset( $screens['users.php'] );
+				return $screens;
+			}
+		);
+
+		$files = wp_admin_app_get_files();
+		$this->assertArrayNotHasKey( '/users.php', $files );
+		$this->assertArrayHasKey( '/profile.php', $files );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_files
+	 * @covers ::wp_get_admin_app_screen_setting
+	 */
+	public function test_a_user_can_choose_the_classic_screen() {
+		$this->assertArrayHasKey( '/user-new.php', wp_admin_app_get_files() );
+
+		$GLOBALS['_updated_user_settings'] = array( wp_get_admin_app_screen_setting( 'user-new.php' ) => 'classic' );
+
+		$files = wp_admin_app_get_files();
+		$this->assertArrayNotHasKey( '/user-new.php', $files );
+		$this->assertArrayHasKey( '/users.php', $files );
+	}
+
+	/**
+	 * Only links that show something can open in the app.
+	 *
+	 * @covers ::wp_admin_app_get_files
+	 */
+	public function test_the_app_knows_the_actions_that_only_show_something() {
+		$files = wp_admin_app_get_files();
+
+		$this->assertSame( array( 'editcomment' ), $files['/comment.php'] );
+		$this->assertSame( array(), $files['/users.php'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_print_screen_data
+	 */
+	public function test_the_data_of_a_screen_is_safe_to_print() {
+		$GLOBALS['pagenow'] = 'user-new.php';
+		$GLOBALS['title']   = 'Users &#8220;</script>&#8221;';
+
+		$html = get_echo( 'wp_admin_app_print_screen_data' );
+		$this->assertSame( 1, substr_count( $html, '</script>' ) );
+
+		$processor = new WP_HTML_Tag_Processor( $html );
+		$processor->next_tag( 'script' );
+		$data = json_decode( $processor->get_modifiable_text(), true );
+		$this->assertSame( 'user-new.php', $data['file'] );
+		$this->assertSame( 'Users “”', $data['title'] );
+		$this->assertStringContainsString( 'admin_screen=classic', $data['classicUrl'] );
+		$this->assertSame( array( 'account', 'access' ), wp_list_pluck( $data['form']['sections'], 'id' ) );
+	}
+
+	/**
+	 * @dataProvider data_forms
+	 *
+	 * @covers ::wp_get_admin_app_form_layout
+	 *
+	 * @param string $file The name of the file.
+	 */
+	public function test_layouts_have_what_the_app_needs( $file ) {
+		$GLOBALS['taxonomy'] = 'category';
+		$layout              = wp_get_admin_app_form_layout( $file );
+		$fields              = array();
+
+		$this->assertNotEmpty( $layout['sections'] );
+		foreach ( $layout['sections'] as $section ) {
+			$this->assertNotEmpty( $section['id'] );
+			$this->assertNotEmpty( $section['title'] );
+			array_walk_recursive(
+				$section['fields'],
+				static function ( $field ) use ( &$fields ) {
+					$fields[] = $field;
+				}
+			);
+		}
+		$this->assertSame( array_unique( $fields ), $fields, 'A field is in the layout twice.' );
+		$this->assertSame( array(), array_diff( array_keys( $layout['fields'] ?? array() ), $fields ), 'A field is not in a section.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_forms() {
+		return array(
+			array( 'user-new.php' ),
+			array( 'profile.php' ),
+			array( 'user-edit.php' ),
+			array( 'term.php' ),
+		);
+	}
+
+	/**
+	 * @covers ::wp_get_admin_app_form_layout
+	 */
+	public function test_a_plugin_can_put_its_field_in_a_section() {
+		add_filter(
+			'admin_app_form_layout',
+			static function ( $layout, $file ) {
+				if ( 'profile.php' === $file ) {
+					$layout['sections'][0]['fields'][] = 'my_plugin_pronouns';
+				}
+				return $layout;
+			},
+			10,
+			2
+		);
+
+		$this->assertContains( 'my_plugin_pronouns', wp_get_admin_app_form_layout( 'profile.php' )['sections'][0]['fields'] );
+		$this->assertNotContains( 'my_plugin_pronouns', wp_get_admin_app_form_layout( 'user-edit.php' )['sections'][0]['fields'] );
+	}
+}

@@ -50,6 +50,8 @@ const addPlugin = async ( page, muPlugin, name, code ) => {
 const heading = ( page, name ) =>
 	page.getByRole( 'heading', { level: 1, name, exact: true } );
 
+test.use( { extraHTTPHeaders: {} } );
+
 test.describe( 'Admin app', () => {
 	test( 'opens the pages from the posts without a page load', async ( {
 		admin,
@@ -443,7 +445,7 @@ test.describe( 'Admin app', () => {
 		);
 	} );
 
-	test( 'loads the page for a script that waits for it', async ( {
+	test( 'starts a script that waits for the page to load', async ( {
 		admin,
 		page,
 		muPlugin,
@@ -463,11 +465,15 @@ test.describe( 'Admin app', () => {
 		);
 		await visitList( admin );
 		await expect( heading( page, 'Posts' ) ).toBeVisible();
+		await page.evaluate( () => ( window.isSameDocument = true ) );
 
 		const menu = page.getByRole( 'navigation', { name: 'Main menu' } );
 		await menu.getByRole( 'link', { name: 'Pages', exact: true } ).click();
 		await expect( page.locator( 'body' ) ).toContainText( 'Loaded' );
 		await expect( heading( page, 'Pages' ) ).toBeVisible();
+		expect( await page.evaluate( () => window.isSameDocument ) ).toBe(
+			true
+		);
 	} );
 
 	test( 'shows a copy of the screen while it loads, until logging out', async ( {

@@ -1,4 +1,5 @@
-import type { AdminAppSettings } from './settings';
+import { buildQueryString } from '@wordpress/url';
+import { getAdminAppSettings, type AdminAppSettings } from './settings';
 
 /**
  * Returns the screen of the app that a link leads to.
@@ -12,7 +13,7 @@ export function getLinkedScreen(
 	link: HTMLAnchorElement,
 	settings: AdminAppSettings
 ): string | undefined {
-	const { basePath, screens } = settings;
+	const { basePath, screens, files } = settings;
 	if (
 		link.origin !== window.location.origin ||
 		( link.target && link.target !== '_self' ) ||
@@ -20,18 +21,45 @@ export function getLinkedScreen(
 	) {
 		return undefined;
 	}
-	const screen = link.pathname.slice( basePath.length ) + link.search;
-	return screens.includes( screen ) ? screen : undefined;
+	const path = link.pathname
+		.slice( basePath.length )
+		.replace( /^\/$/, '/index.php' );
+	const screen = path + link.search;
+	if ( screens.includes( screen ) ) {
+		return screen;
+	}
+
+	// The document of a link loads before the click, so it must not do anything.
+	const args = new URLSearchParams( link.search );
+	const isAction =
+		args.has( '_wpnonce' ) ||
+		[ 'action', 'action2' ].some( ( name ) => {
+			const action = args.get( name );
+			return action && ! files[ path ]?.includes( action );
+		} );
+	const isSamePage =
+		link.hash &&
+		link.href.split( '#' )[ 0 ] === window.location.href.split( '#' )[ 0 ];
+	return files[ path ] && ! isAction && ! isSamePage
+		? getScreen( path + link.search )
+		: undefined;
 }
 
 /**
  * Returns the screen of the app that a URL is on, whatever it shows of it.
  *
  * @param url The URL below the admin, such as `/edit.php?paged=2`.
- * @return The screen, such as `/edit.php?post_type=page`.
+ * @return The screen, such as `/edit.php?post_type=page`. For a file that renders
+ *         everything on the server, it is the whole URL.
  */
 export function getScreen( url: string ): string {
-	const [ path, query ] = url.split( '?' );
+	const [ path, query ] = url.split( '#' )[ 0 ].split( '?' );
+	if ( getAdminAppSettings()?.files[ path ] ) {
+		// The server decides what each of its URLs shows.
+		const args = Object.fromEntries( new URLSearchParams( query ) );
+		const normalized = buildQueryString( args );
+		return normalized ? `${ path }?${ normalized }` : path;
+	}
 	const postType = new URLSearchParams( query ).get( 'post_type' );
 	return postType && postType !== 'post'
 		? `${ path }?post_type=${ postType }`
@@ -52,9 +80,30 @@ export function setCurrentMenuItem(
 	screen: string,
 	settings: AdminAppSettings
 ) {
-	const links = Array.from(
-		menu.querySelectorAll< HTMLAnchorElement >( 'a[href]' )
-	).filter( ( link ) => getLinkedScreen( link, settings ) === screen );
+	const appLinks = Array.from(
+		menu.querySelectorAll< HTMLAnchorElement >( 'a[href]' ),
+		( link ) => ( { link, linked: getLinkedScreen( link, settings ) } )
+	);
+	// The item of a list stays current when the list is filtered or sorted.
+	const [ path, query ] = screen.split( '?' );
+	const args = new URLSearchParams( query );
+	const isPartOf = ( linked: string | undefined ) => {
+		const [ linkedPath, linkedQuery ] = linked?.split( '?' ) ?? [];
+		return (
+			linkedPath === path &&
+			Array.from( new URLSearchParams( linkedQuery ) ).every(
+				( [ name, value ] ) => args.get( name ) === value
+			)
+		);
+	};
+	const current =
+		appLinks.find( ( { linked } ) => linked === screen ) ??
+		( settings.files[ path ]
+			? appLinks.find( ( { linked } ) => isPartOf( linked ) )
+			: undefined );
+	const links = appLinks
+		.filter( ( { linked } ) => linked && linked === current?.linked )
+		.map( ( { link } ) => link );
 	const topItem = links[ 0 ]?.closest( 'li.menu-top' );
 	if ( ! topItem ) {
 		return;
