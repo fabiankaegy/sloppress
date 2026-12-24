@@ -580,7 +580,7 @@
 	width: 100%;
 	height: 100%;
 	overflow: hidden;
-	background: #fff;
+	background: var(--wpds-color-background-surface-neutral-strong);
 	container-type: size;
 }
 
@@ -689,7 +689,7 @@
 .admin-app__choices legend > span {
 	margin-inline-start: var(--wpds-dimension-gap-xs);
 	color: var(--wpds-color-foreground-content-neutral-weak);
-	font-weight: 400;
+	font-weight: var(--wpds-typography-font-weight-default);
 }
 
 .admin-app__choices > div {
@@ -726,10 +726,11 @@
 .admin-app__choice.is-fonts {
 	align-items: baseline;
 	justify-content: center;
-	background: #fff;
-	color: #1e1e1e;
-	font-size: 20px;
-	line-height: 38px;
+	background: var(--wpds-color-background-surface-neutral-strong);
+	color: var(--wpds-color-foreground-content-neutral);
+	font-size: var(--wpds-typography-font-size-xl);
+	/* As high as the box, without its border. */
+	line-height: calc(var(--wpds-dimension-size-lg) - 2px);
 }
 
 .admin-app__choices label:hover .admin-app__choice {
@@ -800,7 +801,7 @@
 	border: 0;
 	/* The preview of the menu marks an item in this color. */
 	outline-color: var(--wpds-color-stroke-interactive-brand);
-	background: #fff;
+	background: var(--wpds-color-background-surface-neutral-strong);
 	transform: scale(tan(atan2(100cqw, var(--width))));
 	/* The build makes a version for right-to-left languages, where this is the other corner. */
 	transform-origin: left top;
@@ -826,7 +827,7 @@
 	position: absolute;
 	inset-block: 0;
 	inset-inline: calc((100cqw - var(--width)) / 2);
-	background: #fff;
+	background: var(--wpds-color-background-surface-neutral-strong);
 }
 
 .admin-app__style-book > svg {
@@ -970,7 +971,7 @@
 
 .admin-app__menu-item-kind,
 .admin-app__menu-item-status {
-	font-size: 11px;
+	font-size: var(--wpds-typography-font-size-xs);
 	line-height: var(--wpds-typography-line-height-xs);
 }
 
@@ -979,7 +980,7 @@
 	position: relative;
 	align-items: center;
 	min-height: 32px;
-	padding-inline-start: calc(var(--level) * 20px);
+	padding-inline-start: calc(var(--level) * var(--wpds-dimension-padding-xl));
 	border-radius: var(--wpds-border-radius-sm);
 }
 
@@ -1134,9 +1135,9 @@
 	content: "";
 	position: absolute;
 	inset-block-start: -1px;
-	inset-inline: calc(var(--level) * 20px) 0;
+	inset-inline: calc(var(--level) * var(--wpds-dimension-padding-xl)) 0;
 	height: 2px;
-	border-radius: 2px;
+	border-radius: var(--wpds-border-radius-sm);
 	background: var(--wpds-color-stroke-interactive-brand);
 	pointer-events: none;
 }
@@ -1173,7 +1174,7 @@
 	margin-inline: var(--wpds-dimension-padding-sm);
 	/* Its icon is below those of the rows, which have a handle. */
 	padding: 0;
-	padding-inline-start: 11px;
+	padding-inline-start: calc(var(--wpds-dimension-padding-md) - 1px);
 	border: 1px dashed transparent;
 	border-radius: var(--wpds-border-radius-sm);
 	background: none;
@@ -1238,7 +1239,7 @@
 
 .admin-app__menu-picker {
 	padding-block: var(--wpds-dimension-padding-xs);
-	padding-inline-start: calc(var(--level) * 20px);
+	padding-inline-start: calc(var(--level) * var(--wpds-dimension-padding-xl));
 }
 
 .admin-app__picker {
@@ -1273,7 +1274,7 @@
 }
 
 .admin-app__picker .admin-app__picker-search {
-	padding-inline-start: 11px;
+	padding-inline-start: calc(var(--wpds-dimension-padding-md) - 1px);
 	border-block-end: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
 }
 
@@ -1297,26 +1298,26 @@
 
 /* One line, even with the post types of many plugins. */
 .admin-app__picker .admin-app__picker-filter {
-	padding-inline: 11px;
-	mask-image: linear-gradient(to right, transparent, #000 11px calc(100% - 32px), transparent);
+	padding-inline: calc(var(--wpds-dimension-padding-md) - 1px);
+	mask-image: linear-gradient(to right, transparent, currentcolor 11px calc(100% - 32px), transparent);
 	overflow-x: auto;
 	scrollbar-width: none;
 }
 
 [dir="rtl"] .admin-app__picker .admin-app__picker-filter {
-	mask-image: linear-gradient(to left, transparent, #000 11px calc(100% - 32px), transparent);
+	mask-image: linear-gradient(to left, transparent, currentcolor 11px calc(100% - 32px), transparent);
 }
 
 .admin-app__picker-filter button {
 	flex: none;
 	height: 24px;
-	padding-inline: 6px;
+	padding-inline: var(--wpds-dimension-padding-sm);
 	border: 0;
-	border-radius: 12px;
+	border-radius: var(--wpds-border-radius-xl);
 	background: var(--wpds-color-background-interactive-neutral-weak-active);
 	color: inherit;
 	font: inherit;
-	font-size: 12px;
+	font-size: var(--wpds-typography-font-size-sm);
 	white-space: nowrap;
 	cursor: var(--wpds-cursor-control);
 }
@@ -1351,7 +1352,7 @@
 	align-items: center;
 	min-height: 32px;
 	margin: 0;
-	padding-inline: 7px;
+	padding-inline: calc(var(--wpds-dimension-padding-sm) - 1px);
 	border-radius: var(--wpds-border-radius-sm);
 	cursor: var(--wpds-cursor-control);
 }
@@ -1363,7 +1364,7 @@
 .admin-app__picker-kind {
 	margin-inline-start: auto;
 	color: var(--wpds-color-foreground-content-neutral-weak);
-	font-size: 11px;
+	font-size: var(--wpds-typography-font-size-xs);
 	white-space: nowrap;
 }
 
@@ -1374,13 +1375,13 @@
 	flex: none;
 	width: 16px;
 	height: 16px;
-	margin: 4px;
+	margin: var(--wpds-dimension-gap-xs);
 	border: 1px solid var(--wpds-color-stroke-interactive-neutral);
 	border-radius: var(--wpds-border-radius-xs);
 }
 
 .admin-app__picker-checkbox svg {
-	margin: -5px;
+	margin: calc(-1 * var(--wpds-dimension-gap-xs) - 1px);
 }
 
 .admin-app__picker li[aria-selected="true"] .admin-app__picker-checkbox {
@@ -1419,7 +1420,7 @@
 	margin-block-start: var(--wpds-dimension-padding-sm);
 	/* In line with the title. */
 	padding-inline: var(--wpds-dimension-padding-2xl) var(--wpds-dimension-padding-lg);
-	font-size: 12px;
+	font-size: var(--wpds-typography-font-size-sm);
 }
 
 .admin-app__menu-selection > span {
@@ -1515,13 +1516,13 @@
 }
 
 .admin-app__menu-fields h3 {
-	font-size: 13px;
+	font-size: var(--wpds-typography-font-size-md);
 	font-weight: var(--wpds-typography-font-weight-emphasis);
 }
 
 .admin-app__menu-fields li > span {
 	display: block;
-	font-size: 12px;
+	font-size: var(--wpds-typography-font-size-sm);
 }
 
 .admin-app__menu-fields li + li {
