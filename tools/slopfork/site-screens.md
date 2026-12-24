@@ -40,7 +40,7 @@ A synced pattern from a file has such an address too, with its name: `post_type=
 
 `post.php?post=123&action=edit` leads there if 123 is a template. The argument `post` keeps being a number, because plugins expect one.
 
-`site-editor.php` stays as a file that only redirects:
+`site-editor.php` only redirects. `wp_get_site_editor_replacement()` has this table, and arguments of plugins stay:
 
 | Old address | New address |
 | --- | --- |
@@ -53,7 +53,7 @@ A synced pattern from a file has such an address too, with its name: `post_type=
 | `p=/pattern&postType=wp_template_part`, `path=/wp_template_part/all` | Template parts, with the area from `categoryId` |
 | `p=/wp_block/<id>`, `p=/wp_template_part/<id>`, and the forms with `postType` and `postId` | The editor |
 | `p=/navigation`, `path=/navigation` | Navigation |
-| `p=/wp_navigation/<id>` | The editor |
+| `p=/wp_navigation/<id>` | Navigation with that menu, or the editor with `canvas=edit` |
 | `p=/page`, `p=/page/<id>`, `postType=page` | Pages, or the page in the editor |
 | `p=/identity` | `options-general.php` |
 | Any of these with `wp_theme_preview=<theme>` | The same, with that argument |
@@ -114,7 +114,7 @@ I looked at 19 popular plugins, such as WooCommerce, Jetpack, Elementor and Yoas
 | Scopes `core/edit-site` in `core/interface` and `core/preferences`. Jetpack opens the sidebar with block settings that way. | Works. Those stores already treat it as `core`. |
 | `load-site-editor.php`. One plugin uses it. | Works with a notice. It runs when the editor opens a template, and on Styles. |
 | `admin_print_styles-site-editor.php` and similar hooks | Gone. The new screens have hooks of their own, such as `load-appearance_page_templates`. |
-| `$pagenow` or the base or ID of the screen is `site-editor`. Seven plugins check that. | Gone. They see the screen of the editor of posts, with the post type. All in One SEO, The Events Calendar and WPForms do the same on both. WooCommerce loads the styles of one template only in the Site Editor, and Jetpack its AI sidebar for templates, so these two need a test. |
+| `$pagenow` is `site-editor.php`, or the base or ID of the screen is `site-editor`. Seven plugins check one of them. | The screen of the editor for templates still has that base and ID, and `$_REQUEST` has `postType` and `postId`. WooCommerce loads the styles of an old template that way, and Jetpack its AI sidebar. `$pagenow` is `post.php` now. |
 | The script and style `wp-edit-site` as a dependency | Works. In the editor of templates, the script is an empty one that depends on `wp-edit-post`, which has what plugins use. |
 | `wp.editSite.initializeEditor()` | Gone |
 | `site_editor_no_javascript_message` | Gone. `block_editor_no_javascript_message` is for the editor. |

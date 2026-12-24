@@ -704,7 +704,7 @@ function wp_prepare_themes_for_js( $themes = null ) {
 		$is_block_theme         = $theme->is_block_theme();
 
 		if ( $is_block_theme && $can_edit_theme_options ) {
-			$customize_action = admin_url( $current_theme !== $slug ? wp_admin_app_get_styles_url( $slug ) : 'site-editor.php' );
+			$customize_action = admin_url( $current_theme !== $slug ? wp_admin_app_get_styles_url( $slug ) : wp_admin_app_get_styles_url() );
 		} elseif ( ! $is_block_theme && $can_customize && $can_edit_theme_options ) {
 			$customize_action = wp_customize_url( $slug );
 		}
