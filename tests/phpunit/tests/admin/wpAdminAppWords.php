@@ -34,7 +34,7 @@ class Tests_Admin_wpAdminAppWords extends WP_UnitTestCase {
 			'a name'                     => array( 'WordPress Events and News', 'WordPress events and news' ),
 			'an abbreviation'            => array( 'Media File URL', 'Media file URL' ),
 			'a product'                  => array( 'Site Health', 'Site Health' ),
-			'the name of a plugin'       => array( 'Add Elementor Template', 'Add Elementor Template' ),
+			'the name of a plugin'       => array( 'Add Acme Template', 'Add Acme Template' ),
 			'a title in quotes'          => array( 'Compare Revisions of “Contact Page”', 'Compare revisions of “Contact Page”' ),
 			'a post type'                => array( 'Add Book', 'Add book', 'Book' ),
 			'a post type with two words' => array( 'Add Tea Room', 'Add Tea Room', 'Tea Room' ),
