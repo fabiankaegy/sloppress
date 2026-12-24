@@ -58,9 +58,16 @@ function needsPageLoad( form: HTMLFormElement ): boolean {
  * Shows a screen as the server rendered it, with the styles of the app.
  *
  * @param props
- * @param props.screen The screen.
+ * @param props.screen   The screen.
+ * @param props.children What the app adds before the markup.
  */
-export function ContentScreen( { screen }: { screen: AdminScreen } ) {
+export function ContentScreen( {
+	screen,
+	children,
+}: {
+	screen: AdminScreen;
+	children?: React.ReactNode;
+} ) {
 	const { run } = useRun();
 	const { title, element, titleActions, navigation } = getContent( screen );
 
@@ -74,6 +81,7 @@ export function ContentScreen( { screen }: { screen: AdminScreen } ) {
 			}
 		>
 			<AdminNotices notices={ screen.notices } />
+			{ children }
 			{ /* The forms are in the markup, so their events come from there. */ }
 			<div
 				className={ `admin-screen-content ${ styles.content }` }

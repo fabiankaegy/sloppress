@@ -67,6 +67,13 @@ export interface ThemeData {
 	>;
 }
 
+/** A screen of the Tools menu. See `wp_admin_app_get_tool_items()` in core. */
+export interface ToolData {
+	title: string;
+	description: string;
+	url: string;
+}
+
 /** What `wp_admin_app_print_screen_data()` prints. */
 export interface ScreenData {
 	/** The name of the file, such as `users.php`. */
