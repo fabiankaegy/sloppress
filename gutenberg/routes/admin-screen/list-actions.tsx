@@ -331,6 +331,15 @@ async function sendReply( list: List, reply: Row[ 'reply' ], text: string ) {
 	}
 }
 
+/**
+ * Returns the name of the action that takes back another one, such as "unspam" for "spam".
+ * A row that has one of them does not need the other.
+ *
+ * @param id The name of the action.
+ */
+const getOpposite = ( id: string ) =>
+	id.startsWith( 'un' ) ? id.slice( 2 ) : `un${ id }`;
+
 /** How many names a dialog has. */
 const MAX_NAMES = 5;
 
@@ -403,6 +412,7 @@ export function useListActions( changedList: ChangedList ): Action< Row >[] {
 					// The bulk action of a plugin has no link in the rows.
 					( !! bulkId &&
 						! action.isInRow &&
+						! item.actions[ getOpposite( id ) ] &&
 						! list.itemType &&
 						item.isSelectable &&
 						! list.rows.some( ( { actions } ) => actions[ id ] ) ),

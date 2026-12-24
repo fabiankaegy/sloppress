@@ -172,6 +172,11 @@ test.describe( 'Admin app', () => {
 		await visitList( admin, { post_status: 'draft', s: title } );
 
 		const row = page.getByRole( 'row' ).filter( { hasText: title } );
+		// The button is over the end of the row, and the column has only room for the menu.
+		const { width } = await page
+			.getByRole( 'columnheader', { name: 'Actions' } )
+			.boundingBox();
+		expect( width ).toBeLessThan( 120 );
 		await row.hover();
 		await row.getByRole( 'button', { name: 'Quick edit' } ).click();
 		const dialog = page.getByRole( 'dialog' );

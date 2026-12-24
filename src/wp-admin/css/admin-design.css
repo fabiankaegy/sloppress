@@ -586,6 +586,23 @@
 	--dataviews-view-table-row-background: color-mix(in oklab, var(--wpds-color-background-interactive-brand-weak-active) 75%, var(--wpds-color-background-surface-neutral));
 }
 
+/*
+ * The buttons that a row shows on hover are over its end. With room of their own, the column
+ * is several times as wide as the menu, and covers others when the table scrolls.
+ */
+@media (hover: hover) {
+	:is(.boot-layout-container, .admin-app) .dataviews-item-actions:has(> .dataviews-all-actions-button) {
+		max-width: 24px;
+		margin-inline-start: auto;
+		justify-content: flex-end;
+	}
+
+	:is(.boot-layout-container, .admin-app) .dataviews-view-table .dataviews-item-actions .components-button:not(.dataviews-all-actions-button) {
+		background: var(--dataviews-view-table-row-background);
+		box-shadow: 0 0 0 4px var(--dataviews-view-table-row-background);
+	}
+}
+
 /* It can do nothing while some filters always show, and next to those is one to add more. */
 :is(.boot-layout-container, .admin-app) .dataviews-filters__container-visibility-toggle:has([aria-disabled="true"]) {
 	display: none;
