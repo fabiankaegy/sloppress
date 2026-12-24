@@ -108,7 +108,10 @@ function takeNotices( source: Document ): HTMLElement {
 	while ( element ) {
 		const previous = element.previousElementSibling;
 		if ( ! element.matches( NO_CONTENT ) ) {
-			marker?.after( element );
+			notices.insertBefore(
+				element,
+				marker ? marker.nextSibling : notices.firstChild
+			);
 		}
 		element = previous;
 	}
@@ -135,7 +138,7 @@ function takeContent( source: Document ): HTMLElement {
 		)
 	);
 	if ( source === document ) {
-		body?.append( content );
+		body?.prepend( content );
 	}
 	return content;
 }
@@ -152,7 +155,9 @@ export function placeContent( screen: ScreenDocument ) {
 		?.querySelectorAll( ':scope > .wp-admin-app-content' )
 		.forEach( ( element ) => element !== content && element.remove() );
 	if ( content && ! content.isConnected ) {
-		parent?.append( content );
+		// Until the app shows the new screen, it still has elements of the old one with
+		// the same IDs. Scripts find the first element with an ID.
+		parent?.prepend( content );
 	}
 }
 
