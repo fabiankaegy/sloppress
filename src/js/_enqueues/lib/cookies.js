@@ -193,7 +193,11 @@ window.setUserSetting = function( name, value, _del ) {
 	var uid = userSettings.uid,
 		settings = wpCookies.getHash( 'wp-settings-' + uid ),
 		path = userSettings.url,
-		secure = !! userSettings.secure;
+		secure = !! userSettings.secure,
+		// The server only takes settings that are newer than the ones it has. So this is the time of the change,
+		// on the clock of the server, and not the time when the page loaded. It is in whole seconds, and one more
+		// makes sure that it is not the same as the time on the server.
+		time = parseInt( userSettings.time, 10 ) + Math.ceil( ( Date.now() - performance.timeOrigin ) / 1000 ) + 1;
 
 	name = name.toString().replace( /[^A-Za-z0-9_-]/g, '' );
 
@@ -212,7 +216,7 @@ window.setUserSetting = function( name, value, _del ) {
 	}
 
 	wpCookies.setHash( 'wp-settings-' + uid, settings, 31536000, path, '', secure );
-	wpCookies.set( 'wp-settings-time-' + uid, userSettings.time, 31536000, path, '', secure );
+	wpCookies.set( 'wp-settings-time-' + uid, time, 31536000, path, '', secure );
 
 	return name;
 };
