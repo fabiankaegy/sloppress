@@ -26,6 +26,8 @@ final class Promise extends Obj {
 	/** @var ?\WeakMap<Obj, self> */
 	private static ?\WeakMap $adopted = null;
 
+	private static ?bool $is_webassembly = null;
+
 	/** @var ?\WeakMap<\Fiber, true> */
 	private static ?\WeakMap $fibers = null;
 
@@ -217,6 +219,10 @@ final class Promise extends Obj {
 
 	/** Runs a function that can wait for other promises. */
 	public static function async( \Closure $body ): self {
+		// Fibers crash PHP in WebAssembly, for example in WordPress Playground. There, `await()` runs other code itself, so async functions finish one after the other.
+		if ( self::$is_webassembly ??= 'Emscripten' === php_uname( 's' ) ) {
+			return self::sync( $body );
+		}
 		$promise = new self();
 		$fiber   = new \Fiber(
 			static function () use ( $body, $promise ): void {

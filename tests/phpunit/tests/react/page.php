@@ -150,6 +150,38 @@ class Tests_React_Page extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers WordPress\React\JS\Promise::async
+	 */
+	public function test_async_functions_work_in_webassembly() {
+		$is_webassembly = new ReflectionProperty( WordPress\React\JS\Promise::class, 'is_webassembly' );
+		$run            = static function () {
+			$log   = array();
+			$fiber = null;
+			$wait  = static function ( $name, $delay ) use ( &$log, &$fiber ) {
+				return WordPress\React\JS\Promise::async(
+					static function () use ( $name, $delay, &$log, &$fiber ) {
+						$timer = new WordPress\React\JS\Promise();
+						WordPress\React\JS\Loop::timer( static fn () => $timer->resolve( $name ), $delay );
+						$log[] = WordPress\React\JS\Promise::await( $timer );
+						$fiber = Fiber::getCurrent();
+						return $name;
+					}
+				);
+			};
+			$both  = array( $wait( 'slow', 20 ), $wait( 'fast', 1 ) );
+			return array( array_map( WordPress\React\JS\Promise::await( ... ), $both ), $log, (bool) $fiber );
+		};
+		$this->assertSame( array( array( 'slow', 'fast' ), array( 'fast', 'slow' ), true ), $run() );
+
+		$is_webassembly->setValue( null, true );
+		try {
+			$this->assertSame( array( array( 'slow', 'fast' ), array( 'slow', 'fast' ), false ), $run(), 'They run one after the other, without fibers.' );
+		} finally {
+			$is_webassembly->setValue( null, null );
+		}
+	}
+
+	/**
 	 * @covers WordPress\React\Api\I18n::script
 	 */
 	public function test_browser_gets_the_translations_of_client_components() {
