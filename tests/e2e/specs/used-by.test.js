@@ -75,6 +75,8 @@ test.describe( 'Used by', () => {
 		await createPage( requestUtils, 'Services', pattern );
 		await createPage( requestUtils, 'Contact', other );
 
+		// WordPress remembers the classic list when another test opened it.
+		await admin.visitAdminPage( 'edit.php', 'posts_list=app' );
 		const list = await visitList( admin, page, 'wp_block' );
 		await getCard( list, 'Hero' )
 			.getByRole( 'link', { name: '2 pages' } )
