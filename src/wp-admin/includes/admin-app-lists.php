@@ -546,6 +546,10 @@ function wp_admin_app_read_list( $file, $body, $has_sortable_rows = false, $list
 		$list['itemWords']  = array( translate_nooped_plural( $config['itemLabels'], 1 ), translate_nooped_plural( $config['itemLabels'], 2 ) );
 		$list['countLabel'] = sprintf( translate_nooped_plural( $config['itemLabels'], $list['totalItems'] ), number_format_i18n( $list['totalItems'] ) );
 	}
+	if ( 'edit.php' === $GLOBALS['pagenow'] && 'wp_block' === $GLOBALS['typenow'] ) {
+		// The script for this looks for the button of the classic screen.
+		$list['canImport'] = current_user_can( get_post_type_object( 'wp_block' )->cap->create_posts );
+	}
 	$roles = $body->querySelector( 'select[name="new_role"]' );
 	if ( $roles ) {
 		$list['roles'] = array_slice( wp_admin_app_read_options( $roles ), 1 );

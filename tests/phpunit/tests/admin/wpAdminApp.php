@@ -106,7 +106,10 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		$this->assertFalse( wp_admin_app_has_post_records( 'app_no_rest' ), 'The app shows the classic table.' );
 		$this->assertFalse( wp_is_admin_app_post_type( 'app_no_ui' ) );
 		$this->assertFalse( wp_is_admin_app_post_type( 'attachment' ), 'The media library is a screen of its own.' );
-		$this->assertFalse( wp_is_admin_app_post_type( 'wp_block' ), 'The patterns are a screen of their own.' );
+		foreach ( array( 'wp_block', 'wp_navigation' ) as $post_type ) {
+			$this->assertTrue( wp_is_admin_app_post_type( $post_type ) );
+			$this->assertFalse( wp_admin_app_has_post_records( $post_type ), 'The app shows the classic table.' );
+		}
 		$this->assertFalse( wp_is_admin_app_post_type( 'does_not_exist' ) );
 
 		add_filter( 'use_admin_app_for_post_type', '__return_false' );
@@ -321,7 +324,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		$this->set_list_choice( 'classic' );
 		$this->assertStringContainsString( 'post_type=app_book', $get_link( 'app_book' ) );
 		$this->assertStringContainsString( 'posts_list=app', $get_link( 'app_book' ) );
-		$this->assertSame( '', $get_link( 'wp_block' ) );
+		$this->assertSame( '', $get_link( 'attachment' ) );
 	}
 
 	/**

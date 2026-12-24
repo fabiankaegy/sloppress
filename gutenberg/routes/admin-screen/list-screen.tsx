@@ -47,6 +47,7 @@ import {
 } from './list-actions';
 import { ConfirmDialog } from './confirm-dialog';
 import { PluginLinks } from './directory/plugin-links';
+import { PatternFileInput } from './import-pattern';
 import { getEmptyText, getQuestion } from './questions';
 import { getTabName } from './list-changes';
 import { getView, getViewUrl } from './list-view';
@@ -380,26 +381,43 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 	const actions = useListActions( changedList );
 	const fields = useMemo( () => getFields( list ), [ list ] );
 	const [ isEmptying, setIsEmptying ] = useState( false );
-	const { emptyAll } = list;
+	const importRef = useRef< HTMLInputElement >( null );
+	const { emptyAll, canImport } = list;
+	const headerActions: HeaderAction[] = [
+		...( emptyAll && list.form
+			? [
+					{
+						id: 'empty-all',
+						label: emptyAll,
+						isPrimary: true,
+						onClick: () => setIsEmptying( true ),
+					},
+				]
+			: [] ),
+		...( canImport
+			? [
+					{
+						id: 'import',
+						label: __( 'Import from JSON' ),
+						onClick: () => importRef.current?.click(),
+					},
+				]
+			: [] ),
+	];
 	return (
 		<ListContent
 			admin={ admin }
 			changedList={ changedList }
 			actions={ actions }
 			fields={ fields }
-			headerActions={
-				emptyAll && list.form
-					? [
-							{
-								id: 'empty-all',
-								label: emptyAll,
-								isPrimary: true,
-								onClick: () => setIsEmptying( true ),
-							},
-						]
-					: undefined
-			}
+			headerActions={ headerActions }
 		>
+			{ canImport && (
+				<PatternFileInput
+					submit={ admin.submit }
+					inputRef={ importRef }
+				/>
+			) }
 			{ isEmptying && emptyAll && (
 				<ConfirmDialog
 					title={ getQuestion( emptyAll ) }

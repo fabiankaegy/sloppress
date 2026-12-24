@@ -31,7 +31,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `credits.php` | done, release text |  |
 | `custom-background.php` | done | The screen is `themes.php?page=custom-background`, for a theme that supports it. |
 | `custom-header.php` | done | The screen is `themes.php?page=custom-header`, for a theme that supports it. The step that crops an image keeps its markup |
-| `customize.php` | own app | The Customizer |
+| `customize.php` | own app | The Customizer. It is not React |
 | `edit-comments.php` | done |  |
 | `edit-form-advanced.php` | open | The classic form of a post. The app has its own form for posts without the block editor, so this one is only for a plugin that asks for it, and when the app does not work |
 | `edit-form-blocks.php` | own app | The block editor. `post.php` and `post-new.php` load it |
@@ -40,7 +40,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `edit-link-form.php` | no screen | Part of `link.php` and `link-add.php` |
 | `edit-tag-form.php` | no screen | Part of `term.php` |
 | `edit-tags.php` | done | The terms of every taxonomy, also when a plugin sorts them by dragging |
-| `edit.php` | done | The lists of posts, of every post type with a screen. One that a plugin sorts with SortableJS, or saves with a button, stays classic |
+| `edit.php` | done | The lists of posts, of every post type with a screen, also patterns and navigation menus. One that a plugin sorts with SortableJS, or saves with a button, stays classic |
 | `erase-personal-data.php` | done |  |
 | `export-personal-data.php` | done |  |
 | `export.php` | done |  |

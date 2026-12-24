@@ -1484,7 +1484,9 @@ function is_admin_bar_showing() {
 	global $show_admin_bar, $pagenow;
 
 	// For all these types of requests, we never want an admin bar.
-	if ( defined( 'XMLRPC_REQUEST' ) || defined( 'DOING_AJAX' ) || defined( 'IFRAME_REQUEST' ) || wp_is_json_request() ) {
+	// The error of a file that is made for a frame is a page of the admin.
+	$is_frame = defined( 'IFRAME_REQUEST' ) && ! isset( $GLOBALS['wp_admin_app_error'] );
+	if ( defined( 'XMLRPC_REQUEST' ) || defined( 'DOING_AJAX' ) || $is_frame || wp_is_json_request() ) {
 		return false;
 	}
 

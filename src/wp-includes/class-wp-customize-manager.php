@@ -520,6 +520,9 @@ final class WP_Customize_Manager {
 		if ( 'customize.php' === $pagenow && ! current_user_can( 'customize' ) ) {
 			if ( ! is_user_logged_in() ) {
 				auth_redirect();
+			} elseif ( 'document' === ( $_SERVER['HTTP_SEC_FETCH_DEST'] ?? '' ) ) {
+				// The file refuses the user too. It is too early for the admin menu here.
+				unset( $_POST['customized'], $_REQUEST['customized'] );
 			} else {
 				wp_die(
 					'<h1>' . __( 'You need a higher level of permission.' ) . '</h1>' .

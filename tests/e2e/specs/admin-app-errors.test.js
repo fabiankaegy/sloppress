@@ -34,6 +34,8 @@ test.describe( 'Errors in the admin app', () => {
 				'Sorry, you are not allowed to access this page',
 			],
 			[ 'users.php', 'You need a higher level of permission' ],
+			// This file has no toolbar and no menu when it works.
+			[ 'customize.php', 'You need a higher level of permission' ],
 		] ) {
 			const response = await page.goto( `/wp-admin/${ path }` );
 			expect( response.status() ).toBe( 403 );
@@ -44,7 +46,7 @@ test.describe( 'Errors in the admin app', () => {
 			).toBeVisible();
 		}
 		await expect( getApp( page ) ).toContainText(
-			'Sorry, you are not allowed to list users.'
+			'Sorry, you are not allowed to customize this site.'
 		);
 
 		// The other screens open from here without a page load.

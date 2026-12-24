@@ -205,4 +205,54 @@ test.describe( 'Lists of posts with a table of a plugin in the admin app', () =>
 			row( loggedOutPage, title ).getByRole( 'checkbox' )
 		).toHaveCount( 0 );
 	} );
+
+	test( 'lists patterns, and moves them between sites as files', async ( {}, testInfo ) => {
+		const title = `Quote ${ Date.now() }`;
+		await page.goto( '/wp-admin/edit.php?post_type=wp_block' );
+		await expect(
+			getApp( page ).getByRole( 'heading', { name: 'Patterns' } )
+		).toBeVisible();
+		const importFile = async ( name, content ) => {
+			const chooser = page.waitForEvent( 'filechooser' );
+			await getApp( page )
+				.getByRole( 'button', { name: 'Options', exact: true } )
+				.click();
+			await page
+				.getByRole( 'menuitem', { name: 'Import from JSON' } )
+				.click();
+			await (
+				await chooser
+			).setFiles( {
+				name,
+				mimeType: 'application/json',
+				buffer: Buffer.from( JSON.stringify( content ) ),
+			} );
+		};
+		await importFile( 'other.json', { title } );
+		await expect(
+			page.getByText( 'This file is not a pattern.' ).first()
+		).toBeVisible();
+		await importFile( 'pattern.json', {
+			__file: 'wp_block',
+			title,
+			content: '<!-- wp:paragraph --><p>Hello</p><!-- /wp:paragraph -->',
+			syncStatus: 'unsynced',
+		} );
+		await expect( row( page, title ) ).toBeVisible();
+		await expect(
+			snackbar( page, `"${ title }" imported.` )
+		).toBeVisible();
+
+		const download = page.waitForEvent( 'download' );
+		await runRowAction( page, title, 'Export as JSON' );
+		const path = testInfo.outputPath( 'export.json' );
+		await ( await download ).saveAs( path );
+		expect( JSON.parse( await readFile( path, 'utf8' ) ) ).toMatchObject( {
+			title,
+			syncStatus: 'unsynced',
+		} );
+
+		await runRowAction( page, title, 'Trash' );
+		await expect( row( page, title ) ).toHaveCount( 0 );
+	} );
 } );
