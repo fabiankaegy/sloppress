@@ -63,13 +63,14 @@ class Tests_Abilities_API_WpRegisterCoreUsesAbility extends WP_UnitTestCase {
 		$this->log_in( 'editor' );
 
 		$uses = $this->execute( 'wp_block', $pattern );
-		$this->assertSame( 'Used by: 1 Page.', $uses['message'] );
+		$this->assertSame( 'Used by: 1 page.', $uses['message'] );
 		$this->assertSame(
 			array(
 				array(
 					'type'  => 'page',
 					'id'    => $page,
 					'title' => 'About',
+					'url'   => admin_url( "post.php?post=$page&action=edit" ),
 				),
 			),
 			$uses['items']

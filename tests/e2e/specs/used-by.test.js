@@ -1,0 +1,207 @@
+/**
+ * External dependencies
+ */
+import { randomUUID } from 'node:crypto';
+
+/**
+ * Internal dependencies
+ */
+import { test, expect } from '../fixtures';
+
+test.use( { extraHTTPHeaders: {} } );
+
+test.describe( 'Used by', () => {
+	let id;
+
+	test.beforeEach( async ( { muPlugin } ) => {
+		id = randomUUID().slice( 0, 8 );
+		// Sites count their content in the background. The tests don't wait for it.
+		await muPlugin.write(
+			'count-uses.php',
+			"<?php add_action( 'init', function () { while ( ! WP_Uses_Index::count_next() ) { continue; } } );"
+		);
+	} );
+
+	const createPattern = ( requestUtils, title ) =>
+		requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/blocks',
+			data: {
+				title: `${ title } ${ id }`,
+				status: 'publish',
+				content:
+					'<!-- wp:paragraph --><p>Hello</p><!-- /wp:paragraph -->',
+			},
+		} );
+
+	const createPage = ( requestUtils, title, pattern ) =>
+		requestUtils.createPage( {
+			title: `${ title } ${ id }`,
+			status: 'publish',
+			content: `<!-- wp:block {"ref":${ pattern.id }} /-->`,
+		} );
+
+	// Filters are stored for the user, whom all tests share. So these stay here.
+	const visitList = async ( admin, page, postType ) => {
+		await page.route( /users(\/|%2F)me/, ( route ) =>
+			route.request().method() === 'GET'
+				? route.continue()
+				: route.fulfill( { json: {} } )
+		);
+		await admin.visitSiteEditor( { postType } );
+		const list = page.locator( '.edit-site-page-patterns-dataviews' );
+		await list.getByRole( 'searchbox', { name: 'Search' } ).fill( id );
+		return list;
+	};
+
+	const getCard = ( list, title ) =>
+		list
+			.locator( '.dataviews-view-grid__card' )
+			.filter( { hasText: `${ title } ${ id }` } );
+
+	const openDeleteDialog = async ( page, card ) => {
+		await card.getByRole( 'button', { name: 'Actions' } ).click();
+		await page.getByRole( 'menuitem', { name: 'Delete' } ).click();
+		return page.getByRole( 'dialog' );
+	};
+
+	test( 'a pattern links to the pages that use it', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		const pattern = await createPattern( requestUtils, 'Hero' );
+		const other = await createPattern( requestUtils, 'Banner' );
+		await createPage( requestUtils, 'About', pattern );
+		await createPage( requestUtils, 'Services', pattern );
+		await createPage( requestUtils, 'Contact', other );
+
+		const list = await visitList( admin, page, 'wp_block' );
+		await getCard( list, 'Hero' )
+			.getByRole( 'link', { name: '2 pages' } )
+			.click();
+
+		await expect(
+			page
+				.getByText( `Only what uses “Hero ${ id }”.` )
+				.filter( { visible: true } )
+		).toBeVisible();
+		await expect(
+			page.getByRole( 'link', { name: `About ${ id }` } ).first()
+		).toBeVisible();
+		await expect(
+			page.getByRole( 'link', { name: `Services ${ id }` } ).first()
+		).toBeVisible();
+		await expect( page.getByText( `Contact ${ id }` ) ).toHaveCount( 0 );
+
+		await page.getByRole( 'link', { name: 'Show all' } ).click();
+		await expect( page.getByText( /^Only what uses/ ) ).toHaveCount( 0 );
+		await expect( page ).not.toHaveURL( /uses=/ );
+	} );
+
+	test( 'the filter leaves out what may be used', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		await createPattern( requestUtils, 'Free' );
+		const used = await createPattern( requestUtils, 'Used' );
+		const maybe = await createPattern( requestUtils, 'Unsure' );
+		await createPage( requestUtils, 'About', used );
+		const trashed = await createPage( requestUtils, 'Old', maybe );
+		await requestUtils.rest( {
+			method: 'DELETE',
+			path: `/wp/v2/pages/${ trashed.id }`,
+		} );
+
+		const list = await visitList( admin, page, 'wp_block' );
+		await expect(
+			getCard( list, 'Free' ).getByText( 'No uses found' )
+		).toBeVisible();
+
+		await getCard( list, 'Unsure' )
+			.getByRole( 'button', { name: 'Maybe used' } )
+			.click();
+		const dialog = page.getByRole( 'dialog' );
+		await expect( dialog ).toContainText( `Old ${ id }` );
+		await expect( dialog ).toContainText( 'It is in the trash.' );
+		await page.keyboard.press( 'Escape' );
+
+		await list.getByRole( 'button', { name: 'Add filter' } ).click();
+		await page.getByRole( 'menuitem', { name: 'Uses' } ).click();
+		await page.getByRole( 'option', { name: 'No uses found' } ).click();
+		await expect(
+			list.locator( '.dataviews-view-grid__card' )
+		).toHaveCount( 1 );
+		await expect( getCard( list, 'Free' ) ).toBeVisible();
+	} );
+
+	test( 'the question before deleting shows the uses first', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		const pattern = await createPattern( requestUtils, 'Hero' );
+		await createPage( requestUtils, 'About', pattern );
+
+		let answer;
+		const isAsked = new Promise( ( resolve ) => {
+			answer = resolve;
+		} );
+		await page.route( /uses-get/, async ( route ) => {
+			await isAsked;
+			await route.continue();
+		} );
+
+		const list = await visitList( admin, page, 'wp_block' );
+		const dialog = await openDeleteDialog( page, getCard( list, 'Hero' ) );
+		const button = dialog.getByRole( 'button', { name: 'Delete' } );
+		await expect( dialog ).toContainText( 'Looking for uses…' );
+		await expect( button ).toBeDisabled();
+
+		answer();
+		await expect( dialog ).toContainText( 'Used by: 1 page.' );
+		await expect(
+			dialog.getByRole( 'link', { name: `About ${ id }` } )
+		).toBeVisible();
+
+		await button.click();
+		await expect( getCard( list, 'Hero' ) ).toHaveCount( 0 );
+	} );
+
+	test( 'a template part shows the templates that use it', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		const part = await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/template-parts',
+			data: {
+				slug: `part-${ id }`,
+				title: `Part ${ id }`,
+				content: '<!-- wp:site-title /-->',
+				area: 'header',
+			},
+		} );
+		await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/templates',
+			data: {
+				slug: `landing-${ id }`,
+				title: `Landing ${ id }`,
+				content: `<!-- wp:template-part {"slug":"${ part.slug }"} /-->`,
+			},
+		} );
+
+		const list = await visitList( admin, page, 'wp_template_part' );
+		await getCard( list, 'Part' )
+			.getByRole( 'button', { name: '1 template' } )
+			.click();
+		await expect(
+			page
+				.getByRole( 'dialog' )
+				.getByRole( 'link', { name: `Landing ${ id }` } )
+		).toBeVisible();
+	} );
+} );

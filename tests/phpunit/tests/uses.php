@@ -450,6 +450,132 @@ class Tests_Uses extends WP_UnitTestCase {
 		$this->assertSame( array( $trash, $plugin_block, $with_list, $with_field, $term ), wp_list_pluck( $uses['maybe'], 'id' ) );
 	}
 
+	/**
+	 * A list only has the numbers, but it must not call something unused that has signs of uses.
+	 */
+	public function test_a_list_has_the_same_states() {
+		$text    = '<!-- wp:block {"ref":%d} /-->';
+		$create  = fn() => $this->create( '', array( 'post_type' => 'wp_block' ) );
+		$used    = $create();
+		$block   = $create();
+		$trashed = $create();
+		$meta    = $create();
+		$field   = $create();
+		$list    = $create();
+		$term    = $create();
+		$price   = $create();
+		$none    = $create();
+		$this->create( sprintf( $text, $used ) );
+		$this->create( '<!-- wp:shop/hero {"patternId":' . $block . '} /-->' );
+		wp_trash_post( $this->create( sprintf( $text, $trashed ) ) );
+		$post = $this->create( '' );
+		add_post_meta( $post, 'pattern', $meta );
+		add_post_meta( $post, 'hero', $field );
+		add_post_meta( $post, '_hero', 'field_123' );
+		add_post_meta( $post, 'pattern_list', array( '1', (string) $list ) );
+		add_post_meta( $post, 'price', $price );
+		add_term_meta( self::factory()->category->create(), 'pattern', $term );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/blocks' );
+		$request->set_param( 'context', 'edit' );
+		$request->set_param( 'per_page', 100 );
+		$request->set_param( '_fields', 'id,used_by' );
+		$states = array_map( static fn( $used_by ) => $used_by['state'], array_column( rest_do_request( $request )->get_data(), 'used_by', 'id' ) );
+		foreach ( $states as $id => $state ) {
+			$this->assertSame( wp_get_uses( 'wp_block', $id )['state'], $state );
+		}
+
+		$expected = array_fill_keys( array( $block, $trashed, $meta, $field, $list, $term ), 'maybe' ) + array(
+			$used  => 'used',
+			$price => 'none',
+			$none  => 'none',
+		);
+		ksort( $states );
+		ksort( $expected );
+		$this->assertSame( $expected, array_intersect_key( $states, $expected ) );
+	}
+
+	public function test_a_list_has_links_to_what_uses_something() {
+		$pattern = $this->create( '', array( 'post_type' => 'wp_block' ) );
+		$content = "<!-- wp:block {\"ref\":$pattern} /-->";
+		$this->create( $content );
+		$this->create( $content );
+		$this->create( $content, array( 'post_type' => 'page' ) );
+		$this->create_template( 'wp_template', 'landing', $content );
+
+		$this->assertEqualSets(
+			array(
+				array(
+					'type'  => 'post',
+					'label' => '2 posts',
+					'url'   => admin_url( "edit.php?uses=wp_block%3A$pattern" ),
+				),
+				array(
+					'type'  => 'page',
+					'label' => '1 page',
+					'url'   => admin_url( "edit.php?post_type=page&uses=wp_block%3A$pattern" ),
+				),
+				array(
+					'type'  => 'wp_template',
+					'label' => '1 template',
+					'url'   => null,
+				),
+			),
+			_wp_get_uses_summary( 'wp_block', $pattern )['places']
+		);
+	}
+
+	public function test_a_list_has_patterns_from_files() {
+		add_filter( 'should_load_remote_block_patterns', '__return_false' );
+		register_block_pattern(
+			'uses/hero',
+			array(
+				'title'   => 'Hero',
+				'content' => '',
+				'synced'  => true,
+			)
+		);
+		$this->create( '<!-- wp:block {"ref":"uses/hero"} /-->' );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/block-patterns/patterns' );
+		$request->set_param( 'context', 'edit' );
+		$request->set_param( '_fields', 'name,used_by' );
+		$used_by = array_column( rest_do_request( $request )->get_data(), 'used_by', 'name' );
+		unregister_block_pattern( 'uses/hero' );
+
+		$this->assertSame( 1, $used_by['uses/hero']['total'] );
+	}
+
+	/**
+	 * @covers ::_wp_filter_list_by_use
+	 */
+	public function test_the_list_of_posts_shows_what_uses_something() {
+		$pattern = $this->create(
+			'',
+			array(
+				'post_type'  => 'wp_block',
+				'post_title' => 'Hero',
+			)
+		);
+		$post    = $this->create( "<!-- wp:block {\"ref\":$pattern} /-->" );
+		$this->create( '' );
+		$get_ids = static function ( $uses ) {
+			$_GET['uses']       = $uses;
+			$GLOBALS['pagenow'] = 'edit.php';
+			set_current_screen( 'edit-post' );
+			$query = new WP_Query( apply_filters( 'request', array( 'fields' => 'ids' ) ) );
+			$label = _wp_get_requested_use()['label'];
+			unset( $_GET['uses'] );
+			$GLOBALS['pagenow'] = 'index.php';
+			set_current_screen( 'front' );
+			return array( $label, $query->posts );
+		};
+
+		$this->assertSame( array( 'Hero', array( $post ) ), $get_ids( "wp_block:$pattern" ) );
+		$this->assertSame( array( '999999', array() ), $get_ids( 'wp_block:999999' ) );
+		$this->assertSame( array( '', array() ), $get_ids( 'nonsense' ) );
+	}
+
 	public function test_php_of_the_theme_is_a_sign() {
 		$folder = get_temp_dir() . 'uses-theme';
 		wp_mkdir_p( "$folder/uses/parts" );

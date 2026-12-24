@@ -15,6 +15,8 @@ export interface ListSearch {
 	view?: string;
 	/** The ID of the post in the preview. */
 	post?: string;
+	/** What the posts have to use, such as `wp_block:12`. */
+	uses?: string;
 }
 
 /** A part of a view, on top of another one. */

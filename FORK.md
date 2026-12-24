@@ -662,6 +662,22 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 
 **Tests:** `tests/phpunit/tests/uses.php` and `abilities-api/wpRegisterCoreUsesAbility.php` next to it.
 
+### "Used by" in the lists
+
+**Intent:** People see how much a pattern or a template part is used while they look at the list, find those that nobody seems to use, and see the uses before they delete one. This is the interface for "Where something is used".
+
+- **After the list, never with it:** The field `used-by` gets its values with a second request. They are in a React context and not in the items, so that the previews do not render again, and the line has its space from the start, so that no card moves.
+- **"3 pages" opens the list of these pages,** with the `uses` argument, such as `edit.php?post_type=page&uses=wp_block:12`. It works in the app and in the classic list. What has no such list, such as templates, opens a dialog with the names.
+- **"No uses found" is never "unused".** The filter only has what has no signs of a use either. "Maybe used" opens a dialog with the signs, and "Still counting" means that WordPress does not know it yet. For a list, `_wp_check_custom_fields_for_uses()` looks at the custom fields of all items at once.
+- **Patterns that are not synced** have no such line, because they become copies.
+- **The question before deleting** shows the uses first, and its button waits for them. It is the same for patterns, template parts and templates, also in the editor.
+
+**For another screen:** `UsedBy` shows the field `used_by` of the REST API, `getUses()` gets the names, and `UsesList` shows them. All are in `@wordpress/admin-ui`.
+
+**Files:** `_wp_get_uses_summary()`, `_wp_get_requested_use()` and `_wp_filter_list_by_use()` in `src/wp-includes/uses.php`, the fields in `view-config.php`, the description of the list in `src/wp-admin/includes/admin-app.php` and `src/wp-admin/edit.php`, and in `gutenberg/packages/`: `admin-ui/src/uses/`, `edit-site/src/components/page-patterns/used-by.tsx`, and `core-actions/src/post_type_supports/delete-post/uses-of-items.tsx`.
+
+**Tests:** `tests/phpunit/tests/uses.php`, `tests/phpunit/tests/admin/wpAdminApp.php`, `tests/e2e/specs/used-by.test.js`, and the `test/` folders next to the JavaScript.
+
 ### DataViews and DataForm only render what changed
 
 **Intent:** Selecting, hovering, searching and typing in a large list or form stay fast. Each change is also an open Gutenberg pull request, and is its own commit here. When upstream merges one, take upstream's version.

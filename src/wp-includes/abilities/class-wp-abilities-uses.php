@@ -41,6 +41,7 @@ final class WP_Abilities_Uses {
 			'type'  => array( 'type' => 'string' ),
 			'id'    => $id,
 			'title' => array( 'type' => array( 'string', 'null' ) ),
+			'url'   => array( 'type' => array( 'string', 'null' ) ),
 		);
 
 		wp_register_ability(

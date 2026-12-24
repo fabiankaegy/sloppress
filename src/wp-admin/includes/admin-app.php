@@ -359,6 +359,7 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 	$config      = wp_get_entity_view_config( 'postType', $post_type );
 	$preferences = get_user_meta( get_current_user_id(), $GLOBALS['wpdb']->get_blog_prefix() . 'persisted_preferences', true );
 	$removed     = $table->get_removed_views();
+	$use         = _wp_get_requested_use();
 
 	$modules = wp_admin_app_get_plugin_modules( $post_type );
 	$fields  = array();
@@ -430,6 +431,15 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 			'label' => $type->labels->add_new_item,
 			'url'   => admin_url( 'post' === $post_type ? 'post-new.php' : "post-new.php?post_type=$post_type" ),
 		) : null,
+		'description'    => $use ? array(
+			/* translators: %s: Name of a pattern, a template part, or an image. */
+			'text' => sprintf( __( 'Only what uses “%s”.' ), $use['label'] ),
+			'link' => array(
+				'text'     => __( 'Show all' ),
+				'url'      => wp_admin_app_post_list_url( $post_type ),
+				'isScreen' => true,
+			),
+		) : null,
 		'classicUrl'     => wp_admin_app_post_list_url( $post_type, array( 'posts_list' => 'classic' ) ),
 		'classicLabel'   => __( 'Switch to the classic list' ),
 		'classicInfo'    => has_action( 'restrict_manage_posts' ) ? __( 'Has the filters that your plugins add.' ) : null,
@@ -443,7 +453,7 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 			'search'   => $type->labels->search_items,
 		),
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads.
-		'search'         => (object) array_filter( wp_unslash( array_intersect_key( $_GET, array_flip( array( 'post_type', 'post_status', 'author', 's', 'paged', 'view', 'post' ) ) ) ), 'is_string' ),
+		'search'         => (object) array_filter( wp_unslash( array_intersect_key( $_GET, array_flip( array( 'post_type', 'post_status', 'author', 's', 'paged', 'view', 'post', 'uses' ) ) ) ), 'is_string' ),
 		'defaultView'    => $config['default_view'],
 		'defaultLayouts' => $config['default_layouts'],
 		'viewList'       => array_values(
