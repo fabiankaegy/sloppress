@@ -42,6 +42,7 @@ function toMetaObject( fields: Field< any >[], item: Record< string, any > ) {
  * @param options
  * @param options.editableMeta     The meta that the user can edit.
  * @param options.titlePlaceholder The placeholder of an empty title.
+ * @param options.isExcerptInPanel Whether the excerpt opens from a row, which says when it is empty.
  * @param options.hasTemplates     Whether there are templates to choose from.
  * @param options.isReadOnly       Whether no field can be edited.
  */
@@ -50,11 +51,13 @@ export function prepareFields(
 	{
 		editableMeta,
 		titlePlaceholder,
+		isExcerptInPanel,
 		hasTemplates,
 		isReadOnly,
 	}: {
 		editableMeta: string[];
 		titlePlaceholder?: string;
+		isExcerptInPanel?: boolean;
 		hasTemplates: boolean;
 		isReadOnly?: boolean;
 	}
@@ -76,7 +79,15 @@ export function prepareFields(
 			};
 		}
 		if ( field.id === 'excerpt' ) {
-			return { ...field, placeholder: undefined };
+			return {
+				...field,
+				placeholder: isExcerptInPanel ? field.placeholder : undefined,
+				// Without the link to the documentation of excerpts.
+				description:
+					typeof field.description === 'string'
+						? field.description
+						: undefined,
+			};
 		}
 		if ( ! field.id.startsWith( 'meta.' ) ) {
 			return field;

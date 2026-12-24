@@ -152,7 +152,7 @@ Large sites get less work for the database: the list of pages is flat above 5,00
 - `src/js/_enqueues/admin/admin-app-listeners.js`: keeps track of the listeners of scripts on the window, the document and the body.
 - `src/wp-admin/includes/class-wp-admin-app-posts-list-table.php`: runs the hooks of the list table to find what plugins add.
 - `src/wp-includes/class-wp-entity-actions-registry.php`: one more context for actions, `page-header`.
-- `gutenberg/routes/admin-post-list/`: the screen. It uses the view, the query and the quick edit panel of `gutenberg/routes/post-list/`.
+- `gutenberg/routes/admin-post-list/`: the screen. It uses the view and the query of `gutenberg/routes/post-list/`.
 - `gutenberg/packages/boot/src/components/admin-app/`: requests screens and applies their documents to the page. `router.tsx` and `single-page.tsx` use it.
 - `gutenberg/packages/wp-build/templates/page-wp-admin.php.template`: a filter to render a page on a screen that is not its own.
 
@@ -373,6 +373,7 @@ The network admin and the user admin are apps of their own, because their URLs a
 **Intent:** A post, a term, a user and a group of settings are edited in the same form, on a page, in a drawer or in the block editor. It is built from the fields of DataForm, so there is no second way to describe a form, and there are controls for everything that a form in the admin usually needs.
 
 - `useRecordForm()` and `RecordForm` show what is wrong next to each field, including what the server refused, and move the focus to the first problem. They do not save, so a screen can put its buttons anywhere.
+- A number stays as it was entered: a required number that is cleared is empty and not 0, and `'decimals' => 'any'` in the `format` keeps all decimals.
 - `group` is a control for an object, `repeater` for a list of objects. Both take `fields` and `form`, like a DataForm.
 - `visibleWhen` shows a field only for certain values of another field. PHP can send it, because it is data. A field that is not shown or read-only is not validated.
 - `image`, `gallery`, `file`, `relation`, `link` and `richText` are in the script module `@wordpress/core-fields/controls`, which only loads when a field names one of them. `useFieldControls()` loads it on a screen without the editor.
@@ -413,6 +414,7 @@ A post type without `editor` support has no content to write, only fields. Its p
 - The form is the `form` of the view configuration. Entries with the `card` layout are the main column, and all others are the settings next to it. Meta that a plugin has not placed goes into a last card, "Details".
 - The classic screen stays for any post type that something is added to: a meta box, or output on one of the hooks of that screen. Nothing that a plugin shows there may get lost. The `use_post_form` filter overrides the decision.
 - A draft can be saved while required fields are empty. Publishing and submitting for review need them.
+- A number that nobody entered is empty, and not 0. For that, meta with a label is `null` in the `edit` context when nothing is stored and it has no default. Numbers show without thousands separators, because many are a year or an ID.
 - Meta that the user cannot edit is read-only, from the link `https://api.w.org/action-edit-meta`.
 
 **PHP:** `src/wp-includes/post-form.php` has the fields and the form, and `view-config.php` calls it in two lines. `src/wp-admin/includes/post-form.php` has the screen. In `class-wp-rest-meta-fields.php`, `null` is accepted for a field without a stored value.
@@ -425,14 +427,14 @@ A post type without `editor` support has no content to write, only fields. Its p
 
 ### Open posts without content over their list
 
-**Intent:** Posts that are edited in a form are listed in the admin app, and open in a drawer over the list. Editing a few fields does not leave the list, and the list is up to date when the drawer closes. This is one screen of the admin app and one form, not a third way to edit a post.
+**Intent:** Posts that are edited in a form open in a drawer over their list in the admin app. Editing a few fields does not leave the list, and the list is up to date when the drawer closes. This is one screen of the admin app and one form, not a third way to edit a post.
 
 - The open post is in the URL, as `edit=<ID>` or `edit=new`, so the back button and a shared link work. The links still lead to the page of the post, for a new tab.
 - To open a post, the app requests its page with `admin_app=form`, and gets the data of the form as JSON. This locks the post, or creates the new one. Any other answer, such as the classic screen, loads the page.
 - When a meta box keeps the classic screen of the post type, no drawer opens.
-- Quick edit is the same drawer with the same form, validation and messages, for the settings of any post in the list. For several posts it shows what they have in common, and "Mixed" for the rest. Only what the user changes is saved.
+- Quick edit is the same drawer with the same form, validation and messages, for the settings of any post in the list. Cards are the content of a post and are left out. For several posts it shows what they have in common, and "Mixed" for the rest. Only what the user changes is saved.
 
-**PHP:** `wp_replace_editor_with_post_form()` answers that request. `wp_is_new_post_form()` tells the list whether to open the drawer. `wp_admin_app_register_form_views()` adds the views of the list.
+**PHP:** `wp_replace_editor_with_post_form()` answers that request. `wp_is_new_post_form()` tells the list whether to open the drawer.
 
 **JavaScript:** `admin-post-list/list-drawer.tsx` is the drawer, `post-drawer.tsx` puts the form of a post into it, and `quick-edit-drawer.tsx` quick edit. `post-form/use-post-form.tsx` has the form, for both the drawer and the page.
 

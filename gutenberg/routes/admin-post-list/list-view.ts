@@ -1,5 +1,5 @@
 import { loadView } from '@wordpress/views';
-import type { View, SupportedLayouts } from '@wordpress/dataviews';
+import type { Form, View, SupportedLayouts } from '@wordpress/dataviews';
 import type { Taxonomy } from '@wordpress/core-data';
 import {
 	getActiveViewOverrides,
@@ -235,4 +235,29 @@ export async function loadListQuery(
 		screen,
 		taxonomies
 	);
+}
+
+/**
+ * Returns the settings of a post for quick edit, which puts the title before them.
+ * Cards are the content of a post. The featured image needs the media library,
+ * whose scripts are not on the screen.
+ *
+ * @param form The form of the post type.
+ * @return The form without the content.
+ */
+export function getQuickEditForm( form: Form ): Form {
+	return {
+		...form,
+		fields: form.fields?.filter( ( field ) => {
+			const { id, layout } =
+				typeof field === 'string'
+					? { id: field, layout: undefined }
+					: field;
+			return (
+				id !== 'title' &&
+				id !== 'featured_media' &&
+				layout?.type !== 'card'
+			);
+		} ),
+	};
 }

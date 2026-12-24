@@ -51,12 +51,13 @@ function getValueFormatted< Item >( {
 	}
 
 	const { separatorThousand, separatorDecimal, decimals } = formatNumber;
-	const fixedValue = value.toFixed( decimals );
+	const fixedValue =
+		decimals === 'any' ? String( value ) : value.toFixed( decimals );
 	const [ integerPart, decimalPart ] = fixedValue.split( '.' );
 	const formattedInteger = separatorThousand
 		? integerPart.replace( /\B(?=(\d{3})+(?!\d))/g, separatorThousand )
 		: integerPart;
-	return decimals === 0
+	return decimalPart === undefined
 		? formattedInteger
 		: formattedInteger + separatorDecimal + decimalPart;
 }

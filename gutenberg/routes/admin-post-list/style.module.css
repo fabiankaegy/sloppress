@@ -31,6 +31,9 @@
 /* The title takes the space after it otherwise, which moves the badge away. */
 .heading > h2 {
 	margin-inline-end: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .loading {

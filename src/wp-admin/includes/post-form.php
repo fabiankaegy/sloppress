@@ -171,7 +171,19 @@ function wp_replace_editor_with_post_form( $replace, $post ) {
 		'/wp/v2/taxonomies?context=edit',
 		'/wp/v2/statuses?context=edit',
 		"/wp/v2/view-config?kind=postType&name=$post_type&_fields=form",
+		'/wp/v2/taxonomies?context=view',
+		'/wp/v2/themes?context=edit&status=active',
+		'/wp/v2/types?context=view',
+		'/wp/v2/users/me',
+		array( '/wp/v2/media', 'OPTIONS' ),
 	);
+	if ( wp_is_block_theme() && is_post_type_viewable( $post_type ) ) {
+		// The name of the template, which takes one request after the other otherwise.
+		$slug         = 'page' === $post_type ? 'page' : "single-$post_type";
+		$slug        .= $post->post_name ? "-$post->post_name" : '';
+		$post_paths[] = '/wp/v2/templates/lookup?slug=front-page';
+		$post_paths[] = "/wp/v2/templates/lookup?slug=$slug";
+	}
 
 	// The admin app opens the form over the list, and asks this screen for its data.
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks the format.

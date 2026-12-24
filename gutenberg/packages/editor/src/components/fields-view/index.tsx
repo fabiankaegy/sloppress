@@ -57,6 +57,26 @@ function useTemplateInCanvas( isActive: boolean, postType: string ) {
 	}, [ isMissing, setRenderingMode ] );
 }
 
+/**
+ * Adds the fields to the menu with the modes of the editor.
+ */
+function useEditingView() {
+	const { registerEditingView, unregisterEditingView } = unlock(
+		useDispatch( editorStore )
+	);
+	useEffect( () => {
+		registerEditingView( {
+			name: 'fields',
+			label: __( 'Fields' ),
+			description: __( 'Fill in a form, next to the page.' ),
+			icon: formInput,
+		} );
+		return () => {
+			unregisterEditingView( 'fields' );
+		};
+	}, [ registerEditingView, unregisterEditingView ] );
+}
+
 function FieldsAndCanvas( {
 	setting,
 	mode,
@@ -68,6 +88,7 @@ function FieldsAndCanvas( {
 } ) {
 	const isActive = mode === 'fields';
 	useTemplateInCanvas( isActive, setting.postType );
+	useEditingView();
 	const { postId, titlePlaceholder, isReadOnly } = useSelect( ( select ) => {
 		const { getCurrentPostId, getEditorSettings } = select( editorStore );
 		return {
@@ -142,19 +163,6 @@ function FieldsAndCanvas( {
 		}
 	} );
 	useEffect( focusNewPost, [ isReady, focusNewPost ] );
-
-	const { registerEditingView, unregisterEditingView } = unlock(
-		useDispatch( editorStore )
-	);
-	useEffect( () => {
-		registerEditingView( {
-			name: 'fields',
-			label: __( 'Fields' ),
-			description: __( 'Fill in a form.' ),
-			icon: formInput,
-		} );
-		return () => unregisterEditingView( 'fields' );
-	}, [ registerEditingView, unregisterEditingView ] );
 
 	return (
 		<div

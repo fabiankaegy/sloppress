@@ -54,6 +54,102 @@ function Screen( {
 	);
 }
 
+it( 'keeps numbers as they were entered', async () => {
+	const user = userEvent.setup();
+	const onData = vi.fn();
+	const onSave = vi.fn();
+	render(
+		<Screen
+			initialData={ { rooms: 4, latitude: 52.370216, year: 2026 } }
+			fields={ [
+				{
+					id: 'rooms',
+					label: 'Rooms',
+					type: 'integer',
+					isValid: { required: true },
+				},
+				{
+					id: 'latitude',
+					label: 'Latitude',
+					type: 'number',
+					format: { decimals: 'any' },
+				},
+				{
+					id: 'year',
+					label: 'Year',
+					type: 'integer',
+					format: { separatorThousand: '' },
+					readOnly: true,
+				},
+				{
+					id: 'longitude',
+					label: 'Longitude',
+					type: 'number',
+					format: { separatorThousand: '', decimals: 'any' },
+					getValue: () => 1234.895168,
+					readOnly: true,
+				},
+			] }
+			onData={ onData }
+			onSave={ onSave }
+		/>
+	);
+
+	expect( screen.getByText( '2026' ) ).toBeVisible();
+	expect( screen.getByText( '1234.895168' ) ).toBeVisible();
+
+	await user.click( screen.getByRole( 'spinbutton', { name: 'Latitude' } ) );
+	await user.tab();
+	expect( onData ).not.toHaveBeenCalled();
+
+	const rooms = screen.getByRole( 'spinbutton', { name: /Rooms/ } );
+	await user.clear( rooms );
+	await user.tab();
+	expect( rooms ).toHaveValue( null );
+	expect( onData ).toHaveBeenLastCalledWith(
+		expect.objectContaining( { rooms: undefined } )
+	);
+
+	await user.click( screen.getByRole( 'button', { name: 'Save' } ) );
+	expect( onSave ).not.toHaveBeenCalled();
+	await waitFor( () => expect( rooms ).toHaveFocus() );
+} );
+
+it.each( [
+	{ type: 'card', isOpened: false } as const,
+	{ type: 'details' } as const,
+] )( 'opens a closed $type with a problem', async ( layout ) => {
+	const user = userEvent.setup();
+	render(
+		<Screen
+			fields={ [
+				{
+					id: 'city',
+					label: 'City',
+					type: 'text',
+					isValid: { required: true },
+				},
+			] }
+			form={ {
+				fields: [
+					{
+						id: 'address',
+						label: 'Address',
+						layout,
+						children: [ 'city' ],
+					},
+				],
+			} }
+		/>
+	);
+	const city = screen.getByLabelText( /City/ );
+	expect( city ).not.toBeVisible();
+
+	await user.click( screen.getByRole( 'button', { name: 'Save' } ) );
+	await waitFor( () => expect( city ).toHaveFocus() );
+	expect( city ).toBeVisible();
+} );
+
 const REPEATER: EditConfigRepeater = {
 	control: 'repeater',
 	addLabel: 'Add step',

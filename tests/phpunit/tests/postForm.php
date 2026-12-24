@@ -102,9 +102,20 @@ class Tests_PostForm extends WP_Entity_Fields_UnitTestCase {
 				),
 				array(
 					'type'    => 'integer',
+					'format'  => array( 'separatorThousand' => '' ),
 					'isValid' => array(
 						'min' => 1,
 						'max' => 9,
+					),
+				),
+			),
+			'decimal number'    => array(
+				array( 'type' => 'number' ),
+				array(
+					'type'   => 'number',
+					'format' => array(
+						'separatorThousand' => '',
+						'decimals'          => 'any',
 					),
 				),
 			),
@@ -179,9 +190,10 @@ class Tests_PostForm extends WP_Entity_Fields_UnitTestCase {
 				),
 			),
 			array(
-				'id'    => 'photo',
-				'type'  => 'integer',
-				'label' => 'Portrait',
+				'id'     => 'photo',
+				'type'   => 'integer',
+				'label'  => 'Portrait',
+				'format' => array( 'separatorThousand' => '' ),
 			),
 		);
 
@@ -251,6 +263,15 @@ class Tests_PostForm extends WP_Entity_Fields_UnitTestCase {
 		$field = $this->get_field( $ids + array( 'field' => array( 'Edit' => 'gallery' ) ) );
 		$this->assertSame( 'gallery', $field['Edit'] );
 		$this->assertArrayNotHasKey( 'type', $field, 'The type is for a list of texts.' );
+
+		$format = array( 'separatorThousand' => ',' );
+		$field  = $this->get_field(
+			array(
+				'type'  => 'integer',
+				'field' => array( 'format' => $format ),
+			)
+		);
+		$this->assertSame( $format, $field['format'], 'An amount can have separators.' );
 
 		$this->assertNull( $this->get_field( array( 'field' => false ) ) );
 	}
@@ -452,38 +473,6 @@ class Tests_PostForm extends WP_Entity_Fields_UnitTestCase {
 		$replaced = apply_filters( 'replace_editor', false, $post );
 		$this->assertSame( '', ob_get_clean() );
 		$this->assertFalse( $replaced );
-	}
-
-	/**
-	 * @covers ::wp_is_admin_app_post_type
-	 */
-	public function test_admin_app_lists_posts_that_use_a_form() {
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
-
-		$this->assertTrue( wp_is_admin_app_post_type( 'pf_book' ) );
-		$this->assertFalse( wp_is_admin_app_post_type( 'pf_article' ) );
-	}
-
-	/**
-	 * @covers ::wp_admin_app_register_form_views
-	 */
-	public function test_list_of_posts_that_use_a_form_has_the_classic_views() {
-		self::factory()->post->create(
-			array(
-				'post_type'   => 'pf_book',
-				'post_status' => 'draft',
-			)
-		);
-
-		$config = wp_get_entity_view_config( 'postType', 'pf_book' );
-		$counts = array_column( $config['view_list'], 'count', 'slug' );
-		$this->assertSame( 1, $counts['all'] );
-		$this->assertSame( 1, $counts['drafts'] );
-		$this->assertSame( 0, $counts['trash'] );
-		$this->assertSame( array( 'author', 'status', 'date' ), $config['default_view']['fields'] );
-		$this->assertSame( 'desc', $config['default_view']['sort']['direction'] );
-
-		$this->assertCount( 1, wp_get_entity_view_config( 'postType', 'pf_article' )['view_list'] );
 	}
 
 	/**

@@ -126,7 +126,11 @@ export default function useRecordForm< Item >( {
 			)
 		);
 		// What holds the field may have to open first.
-		window.requestAnimationFrame( () => problems[ 0 ]?.focus() );
+		window.requestAnimationFrame( () => {
+			problems[ 0 ]?.focus();
+			// The message is below the field, and may not be visible otherwise.
+			problems[ 0 ]?.scrollIntoView?.( { block: 'center' } );
+		} );
 	}, [] );
 
 	useEffect( () => {

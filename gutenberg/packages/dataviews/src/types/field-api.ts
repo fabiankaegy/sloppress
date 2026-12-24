@@ -617,14 +617,15 @@ export type FormatTime = {
  *
  * - separatorThousand: character to use for thousand separators (e.g., ',')
  * - separatorDecimal: character to use for decimal point (e.g., '.')
- * - decimals: number of decimal places to display (e.g., 2)
+ * - decimals: number of decimal places to display (e.g., 2), or 'any' to
+ *   show and keep the value as it is
  *
  * If not provided, defaults to ',' for thousands, '.' for decimal, 2 decimals.
  */
 export type FormatNumber = {
 	separatorThousand?: string;
 	separatorDecimal?: string;
-	decimals?: number;
+	decimals?: number | 'any';
 };
 
 /**

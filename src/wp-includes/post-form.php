@@ -132,6 +132,16 @@ function _wp_get_field_for_schema( $id, $schema ) {
 		)
 	);
 
+	// Many numbers are not amounts, such as a year, an ID or a coordinate.
+	if ( 'integer' === $type ) {
+		$field['format'] = array( 'separatorThousand' => '' );
+	} elseif ( 'number' === $type ) {
+		$field['format'] = array(
+			'separatorThousand' => '',
+			'decimals'          => 'any',
+		);
+	}
+
 	if ( 'date' === $format || 'date-time' === $format ) {
 		$field['Edit'] = array(
 			'control' => $field['type'],

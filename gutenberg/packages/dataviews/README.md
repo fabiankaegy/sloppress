@@ -2206,7 +2206,7 @@ For `number` fields:
 -   Properties:
     -   `separatorThousand`: The character used as thousand separator (e.g., ',' for '1,234'). Optional, defaults to ','.
     -   `separatorDecimal`: The character used as decimal separator (e.g., '.' for '1.23'). Optional, defaults to '.'.
-    -   `decimals`: Number of decimal places to display (0-100). Optional, defaults to 2.
+    -   `decimals`: Number of decimal places to display (0-100), or `'any'` to show and keep the value as it is. Optional, defaults to 2.
 
 Example:
 

@@ -72,11 +72,18 @@ export default function usePostRecordForm( {
 
 	const registeredFields = usePostFields( { postType } );
 	const editableMeta = record?._links?.[ 'wp:action-edit-meta' ]?.[ 0 ]?.keys;
+	const isExcerptInPanel = form.fields?.some(
+		( field ) =>
+			typeof field !== 'string' &&
+			field.id === 'excerpt' &&
+			field.layout?.type === 'panel'
+	);
 	const fields = useMemo(
 		() =>
 			prepareFields( registeredFields, {
 				editableMeta: editableMeta ?? [],
 				titlePlaceholder,
+				isExcerptInPanel,
 				hasTemplates:
 					! templates || Object.keys( templates ).length > 0,
 				isReadOnly,
@@ -85,6 +92,7 @@ export default function usePostRecordForm( {
 			registeredFields,
 			editableMeta,
 			titlePlaceholder,
+			isExcerptInPanel,
 			templates,
 			isReadOnly,
 		]

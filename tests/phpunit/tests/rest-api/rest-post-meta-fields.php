@@ -4105,6 +4105,45 @@ class WP_Test_REST_Post_Meta_Fields extends WP_Test_REST_TestCase {
 	}
 
 	/**
+	 * A form has to know a number that nobody entered from a zero.
+	 *
+	 * @covers WP_REST_Meta_Fields::get_value
+	 */
+	public function test_number_without_a_value_is_null_for_editing() {
+		wp_set_current_user( self::$editor_id );
+		$args = array(
+			'single'       => true,
+			'type'         => 'integer',
+			'show_in_rest' => true,
+		);
+		register_post_meta( 'post', 'pages', $args + array( 'label' => 'Pages' ) );
+		register_post_meta(
+			'post',
+			'copies',
+			$args + array(
+				'label'   => 'Copies',
+				'default' => 1,
+			)
+		);
+		register_post_meta( 'post', 'counter', $args );
+		$post_id = self::factory()->post->create();
+		$request = new WP_REST_Request( 'GET', "/wp/v2/posts/$post_id" );
+
+		$meta = rest_do_request( $request )->get_data()['meta'];
+		$this->assertSame( 0, $meta['pages'] );
+
+		$request->set_param( 'context', 'edit' );
+		$meta = rest_do_request( $request )->get_data()['meta'];
+		$this->assertNull( $meta['pages'] );
+		$this->assertSame( 1, $meta['copies'], 'A default is a value.' );
+		$this->assertSame( 0, $meta['counter'], 'Only meta with a label is for forms.' );
+
+		update_post_meta( $post_id, 'pages', 0 );
+		$meta = rest_do_request( $request )->get_data()['meta'];
+		$this->assertSame( 0, $meta['pages'] );
+	}
+
+	/**
 	 * A format has a message of its own, which does not have the name of the field.
 	 */
 	public function test_error_of_an_invalid_value_has_the_name_of_the_field() {

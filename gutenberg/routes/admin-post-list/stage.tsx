@@ -37,6 +37,7 @@ import {
 	getColumnTaxonomies,
 	getEntrySearch,
 	getListQuery,
+	getQuickEditForm,
 	getStatus,
 	getViewParams,
 	isSortedByRelevance,
@@ -343,19 +344,8 @@ function PostList( {
 		callback: () => window.location.assign( screen.classicUrl ),
 	} );
 
-	// The drawer puts the title first. The featured image needs the media library,
-	// whose scripts are not on this screen.
 	const quickEditForm = useMemo(
-		() =>
-			config.form && {
-				...config.form,
-				fields: ( config.form.fields ?? [] ).filter(
-					( field ) =>
-						! [ 'title', 'featured_media' ].includes(
-							typeof field === 'string' ? field : field.id
-						)
-				),
-			},
+		() => config.form && getQuickEditForm( config.form ),
 		[ config.form ]
 	);
 

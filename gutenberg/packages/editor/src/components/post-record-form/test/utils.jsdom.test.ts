@@ -57,6 +57,24 @@ describe( 'prepareFields', () => {
 		] );
 	} );
 
+	it( 'only keeps a description of the excerpt from a plugin', () => {
+		const getDescription = ( description: any ) =>
+			prepareFields( [ { id: 'excerpt', description } ], options )[ 0 ]
+				.description;
+		expect( getDescription( { type: 'a' } ) ).toBeUndefined();
+		expect( getDescription( 'For the cards.' ) ).toBe( 'For the cards.' );
+	} );
+
+	it( 'only says that there is no excerpt where it opens from a row', () => {
+		const getPlaceholder = ( isExcerptInPanel: boolean ) =>
+			prepareFields( [ { id: 'excerpt', placeholder: '(none)' } ], {
+				...options,
+				isExcerptInPanel,
+			} )[ 0 ].placeholder;
+		expect( getPlaceholder( true ) ).toBe( '(none)' );
+		expect( getPlaceholder( false ) ).toBeUndefined();
+	} );
+
 	it( 'makes all fields read-only', () => {
 		const fields = prepareFields(
 			[ { id: 'meta.pages' }, { id: 'title' } ],

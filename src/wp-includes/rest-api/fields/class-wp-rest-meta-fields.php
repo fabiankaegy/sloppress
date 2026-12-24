@@ -88,6 +88,12 @@ abstract class WP_REST_Meta_Fields {
 			$name       = $args['name'];
 			$all_values = get_metadata( $this->get_meta_type(), $object_id, $meta_key, false );
 
+			// A form has to know a number that nobody entered from a zero.
+			if ( empty( $all_values ) && $args['is_empty_number'] && 'edit' === $request['context'] ) {
+				$response[ $name ] = null;
+				continue;
+			}
+
 			if ( $args['single'] ) {
 				if ( empty( $all_values ) ) {
 					$value = $args['schema']['default'];
@@ -555,6 +561,12 @@ abstract class WP_REST_Meta_Fields {
 
 			$type = ! empty( $rest_args['type'] ) ? $rest_args['type'] : null;
 			$type = ! empty( $rest_args['schema']['type'] ) ? $rest_args['schema']['type'] : $type;
+
+			// Only for meta with a label, which is the opt-in for forms.
+			$rest_args['is_empty_number'] = ! empty( $args['label'] )
+				&& $rest_args['single']
+				&& null === $rest_args['schema']['default']
+				&& in_array( $type, array( 'integer', 'number' ), true );
 
 			if ( null === $rest_args['schema']['default'] ) {
 				$rest_args['schema']['default'] = static::get_empty_value_for_type( $type );
