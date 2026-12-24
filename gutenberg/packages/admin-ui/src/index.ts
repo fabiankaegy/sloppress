@@ -5,3 +5,5 @@ export {
 	ADMIN_CONTENT_BACKGROUND,
 	getAdminThemeColors,
 } from './admin-theme-colors';
+export { getUses, UsedBy, UsesList } from './uses';
+export type { UsedBySummary, Uses } from './uses';

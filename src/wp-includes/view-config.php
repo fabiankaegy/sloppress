@@ -356,7 +356,7 @@ function _wp_get_entity_view_config_posttype_page( $data ) {
 function _wp_get_entity_view_config_posttype_wp_block( $data ) {
 	$default_layouts = array(
 		'table' => array(
-			'fields'          => array( 'sync-status' ),
+			'fields'          => array( 'sync-status', 'used-by' ),
 			'showDescription' => false,
 			'layout'          => array(
 				'styles' => array(
@@ -369,7 +369,7 @@ function _wp_get_entity_view_config_posttype_wp_block( $data ) {
 		),
 		// The icon next to the title already shows which patterns are synced.
 		'grid'  => array(
-			'fields'          => array(),
+			'fields'          => array( 'used-by' ),
 			'showDescription' => true,
 			'layout'          => array(
 				'aspectRatio' => 'auto',
@@ -384,7 +384,7 @@ function _wp_get_entity_view_config_posttype_wp_block( $data ) {
 		'titleField'       => 'title',
 		'mediaField'       => 'preview',
 		'descriptionField' => 'pattern-options',
-		'fields'           => array(),
+		'fields'           => array( 'used-by' ),
 		// The patterns of the site come first. Those from WordPress and the
 		// pattern directory are one filter away.
 		'filters'          => array(
@@ -527,7 +527,7 @@ function _wp_get_entity_view_config_posttype_wp_template_part( $data ) {
 		'perPage'    => 20,
 		'titleField' => 'title',
 		'mediaField' => 'preview',
-		'fields'     => array( 'author' ),
+		'fields'     => array( 'author', 'used-by' ),
 		'filters'    => array(),
 		'layout'     => $default_layouts['grid']['layout'],
 	);

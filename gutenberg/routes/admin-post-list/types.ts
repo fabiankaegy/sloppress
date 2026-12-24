@@ -17,6 +17,8 @@ export interface ListSearch {
 	post?: string;
 	/** The ID of the post whose form is open, or `new`. */
 	edit?: string;
+	/** What the posts have to use, such as `wp_block:12`. */
+	uses?: string;
 }
 
 /** A part of a view, on top of another one. */

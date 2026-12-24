@@ -441,6 +441,11 @@ if ( isset( $_REQUEST['s'] ) && strlen( $_REQUEST['s'] ) ) {
 	);
 	echo '</span>';
 }
+$requested_use = _wp_get_requested_use();
+if ( $requested_use ) {
+	/* translators: %s: Name of a pattern, a template part, or an image. */
+	echo '<span class="subtitle">' . esc_html( sprintf( __( 'Only what uses “%s”.' ), $requested_use['label'] ) ) . '</span>';
+}
 ?>
 
 <hr class="wp-header-end">
