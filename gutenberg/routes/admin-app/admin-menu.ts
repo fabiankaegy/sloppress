@@ -3,7 +3,46 @@ import type { PageData } from './page';
 type Settings = Pick< PageData, 'basePath' | 'screens' >;
 
 /** The query arguments that belong to the name of a screen. */
-const NAME_ARGS = [ 'taxonomy', 'post_type' ];
+const NAME_ARGS = [ 'taxonomy', 'post_type', 'page' ];
+
+/**
+ * The query arguments of WordPress that only say what to show. Some plugins change
+ * something when a link with an argument of their own opens.
+ */
+const SAFE_ARGS = [
+	...NAME_ARGS,
+	'action',
+	'author',
+	'c',
+	'comment_status',
+	'comment_type',
+	'file',
+	'menu',
+	'order',
+	'orderby',
+	'p',
+	'paged',
+	'plugin_status',
+	'post',
+	'post_status',
+	'role',
+	's',
+	'tab',
+	'tag_ID',
+	'user_id',
+	'view',
+	'wp_http_referer',
+];
+
+/**
+ * Checks whether a path can load before someone opens it.
+ *
+ * @param path The path.
+ */
+export const canPreload = ( path: string ) =>
+	Array.from(
+		new URL( path, window.location.href ).searchParams.keys()
+	).every( ( name ) => SAFE_ARGS.includes( name ) );
 
 /**
  * Returns the path that a link leads to, when it is one of the app's screens.
@@ -11,7 +50,7 @@ const NAME_ARGS = [ 'taxonomy', 'post_type' ];
  * @param link     The link.
  * @param settings The screens of the app.
  * @return The path, such as `/wp-admin/edit.php?post_type=page`, or undefined when
- *         the link leads elsewhere.
+ *         the link leads elsewhere, or changes something.
  */
 export function getLinkedPath(
 	link: HTMLAnchorElement,
@@ -22,26 +61,32 @@ export function getLinkedPath(
 		link.origin !== window.location.origin ||
 		( link.target && link.target !== '_self' ) ||
 		link.hasAttribute( 'download' ) ||
+		link.getAttribute( 'href' )!.startsWith( '#' ) ||
 		! link.pathname.startsWith( `${ basePath }/` )
 	) {
 		return undefined;
 	}
 	const path = link.pathname + link.search;
-	const names = Array.from( new URLSearchParams( link.search ).keys() );
-	const args = getScreenArgs( path, settings );
-	return args && names.every( ( name ) => args.includes( name ) )
-		? path
+	const actions = getScreenActions( path, settings );
+	return actions &&
+		Array.from( new URLSearchParams( link.search ) ).every(
+			( [ name, value ] ) =>
+				! /nonce/i.test( name ) &&
+				( name !== 'action' || actions.includes( value ) )
+		)
+		? path + link.hash
 		: undefined;
 }
 
 /**
- * Returns the query arguments that the screen of a path can have.
+ * Returns the actions of a screen that only show something.
  *
  * @param path     The path.
  * @param settings The screens of the app.
- * @return The names of the arguments, or undefined for a screen that needs a page load.
+ * @return The values of the `action` argument, or undefined for a screen that is not
+ *         in the app.
  */
-export function getScreenArgs(
+function getScreenActions(
 	path: string,
 	settings: Settings
 ): string[] | undefined {
@@ -119,6 +164,10 @@ export function setCurrentMenuItem(
 			element?.classList.toggle( 'wp-not-current-submenu', ! isCurrent );
 		}
 		item.classList.remove( 'opensub' );
+		// Where `common.js` put it while it was next to the menu.
+		item.querySelector< HTMLElement >(
+			':scope > .wp-submenu'
+		)?.style.removeProperty( 'margin-top' );
 		if ( isCurrent && ! hasSubmenu ) {
 			item.classList.add( 'current' );
 			link?.classList.add( 'current' );

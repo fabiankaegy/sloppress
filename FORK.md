@@ -185,7 +185,9 @@ There is one router, `core/router`. It fetches a page once, and updates PHP bloc
 
 Actions, quick edit and changes of the view are server functions. Each one checks the nonce and what the user can do by itself. They run at `load-edit.php` with the same query as the screen, and their answer has the new list.
 
-`core/router` opens other screens, as on the site. It handles clicks on links in the admin that lead to another screen of the app. To open one, it requests the ordinary HTML of that URL, so the hooks of plugins run as usual. The admin adds what is different around the app: scripts, notices, body classes, the admin menu and the toolbar. Changes that scripts made to the page stay. It loads the page instead when a script could not work without that: an inline script that the page never ran, a script that waits for the page to load, a script that fills the cells of a column, or a module with an import that is not in the import map. A screen that was open before shows right away, and a new version from the server replaces it.
+`core/router` opens other screens, as on the site. It handles clicks on links in the admin that lead to another screen of the app. To open one, it requests the ordinary HTML of that URL, so the hooks of plugins run as usual. The admin adds what is different around the app: scripts, notices, body classes, the admin menu and the toolbar. Changes that scripts made to the page stay. A list that was open before shows right away, and a new version from the server replaces it.
+
+The scripts of a screen run after it shows, in the order of its HTML, and then get the events of a page load, such as `DOMContentLoaded`. When a screen closes, everything that its scripts listen to on the document, the window or the body goes away, and they run again the next time. `admin-app-listeners.js` keeps track of that, so it runs right after jQuery. Scripts that all screens have only run once. The app learns which these are from the last screens that opened. It loads the page instead when a file of a plugin would have to run a second time, when a script fills the cells of a column, or when a module has an import that is not in the import map.
 
 Plugins extend the lists by name, as described under Extension points. A view that the URL of the classic list cannot express has its slug in the `view` argument. An action with the context `page-header` shows in the header of the screen, or in its menu when it is not primary. The fields and actions that a plugin renders with a script module load after the list. The hooks of the classic list also work, including to remove a column, a view or an action of core. A view that a plugin adds with a classic hook opens the classic list, because only the plugin knows what it shows.
 
@@ -199,7 +201,7 @@ Every post type that a plugin registers with a screen (`show_ui`) and the usual 
 Large sites get less work for the database: the list of pages is flat above 5,000 pages, only the date can be sorted by above 100,000 posts, and a taxonomy with more than 250 terms has no filter and no control in quick edit.
 
 - `gutenberg/routes/admin-post-list/`: the screen. `app.tsx` and `cells.tsx` only run in PHP, `actions.tsx` has the server functions, and `post-list.tsx` is what runs in both.
-- `gutenberg/routes/admin-app/`: what all screens share: the frame, and how a screen opens.
+- `gutenberg/routes/admin-app/`: what all screens share: the frame, and how a screen opens. `useAdminScreen()` is all that a screen needs. `screen-scripts.ts` decides which scripts run.
 - `src/wp-admin/includes/admin-app.php`: decides between the app and the classic list, prints it, and has the data and the changes. `admin-app-quick-edit.php` next to it has the form. Two small branches in `src/wp-admin/edit.php` call it. The `use_admin_app_for_post_type` filter turns the app on or off for a post type.
 - `src/wp-admin/includes/class-wp-admin-app-posts-list-table.php`: runs the hooks of the list table to find what plugins add.
 - `src/wp-includes/admin-app.php`: registers the app and its views, and runs server functions on the screen that they are for. It also has the views of the classic lists, pages below their parent, and a fixed order for posts with the same date, in the REST API. The lists of the site editor use those. The endpoint of WordPress counts the posts in most views, and this adds the posts of the current user, and the statuses of plugins in the view of all posts. The Gutenberg plugin has its own version of the pages (`orderby_hierarchy`). When core gets it, delete this one.
@@ -216,17 +218,31 @@ Large sites get less work for the database: the list of pages is flat above 5,00
 
 - **A list table** becomes `DataViews`. Columns, views, filters, row actions and bulk actions come from the table. The arguments in the URL are the same, and an action sends the same request as on the classic list. The app only runs the actions of core without a page load. For others, it follows the link or clicks the control of the plugin.
 - **A form** keeps its controls. PHP moves their table rows into sections, so what the form sends is the same, and scripts still find their elements. A layout says which row is in which section. Rows that no layout mentions have a section of their own. After saving, only the markup that is different changes.
-- **Anything else** shows as it is.
+- **Anything else** keeps the markup of WordPress, with the design of the app. After a request, the new markup replaces the old one.
+
+`tools/slopfork/admin/SCREENS.md` lists every file of the admin, and whether it is converted. A test compares it with the code.
 
 When it fails, the classic screen shows, as it does without JavaScript. `admin_screen=classic` opens the classic screen, and the app has a link to it. The `admin_app_screens` filter removes a screen from the app, and `admin_app_form_layout` changes a form. Terms are only in the app for the taxonomies of post types whose lists are, because plugins often have scripts for the others.
 
-A screen with a form opens with a page load, because its scripts expect one. Lists open without, and saving a form has none.
+All of them open and save without a page load. The app asks before unsaved changes are lost, when the screen would ask before a page load. The screen options and the help are the elements that WordPress prints, in a dialog.
 
 - `src/wp-admin/includes/admin-app-screens.php`: the screens. `class-wp-admin-app-screen.php` reads them, `admin-app-lists.php` reads list tables, `admin-app-forms.php` moves the rows of forms, and `admin-app-settings-forms.php` has the layouts of the settings.
 - `src/wp-admin/admin-footer.php`: the `admin_content_end` hook, where the app prints.
 - `gutenberg/routes/admin-screen/`: the app. `app.tsx` also has the list of posts.
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminAppScreens.php`, `tests/e2e/specs/admin-app-screens.test.js` and `gutenberg/routes/admin-screen/test/`. The end-to-end tests of upstream are for the classic screens. They get them with a header that `tests/e2e/playwright.config.js` sends and `tests/e2e/assets/classic-screens.php` reads, so no upstream test has to change.
+
+### New screens are screens of the admin app
+
+**Intent:** We do not add classic screens. A new screen renders on the server with the parts of the app, so it opens without a page load, and changes show at once.
+
+**How it works:** `wp_register_admin_app_page()` adds a screen to the admin menu, with the data for its component. `gutenberg/routes/admin-screen/README.md` is the guide, and `example/` next to it is a complete screen. A test counts the uses of `admin-header.php`, `add_settings_field()`, `WP_List_Table` and `.form-table` in WordPress, and fails when there are more than in `tools/slopfork/admin/classic-code.txt`. The list only gets shorter. A sync adds what is new upstream, so that it does not have to wait, and prints it, so that someone converts it. Plugins can use all of this.
+
+- `src/wp-admin/includes/admin-app-pages.php`: the registration.
+- `gutenberg/routes/admin-screen/pages.ts`: the components.
+- `tools/slopfork/admin/classic-code.php`: finds the classic code.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminAppPages.php`, `tests/phpunit/tests/admin/wpAdminAppInventory.php` and `tests/e2e/specs/admin-app-example.test.js`.
 
 ### Admin design
 

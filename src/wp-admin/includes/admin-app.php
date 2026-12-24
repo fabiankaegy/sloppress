@@ -140,6 +140,8 @@ function wp_admin_app_enqueue() {
 	wp_enqueue_style( 'react-wordpress-admin-app' );
 	// The router. Otherwise, it only loads when someone opens the first link.
 	wp_enqueue_script_module( '@wordpress/interactivity-router' );
+	// Scripts of the admin expect that everything they listen to is gone on the next screen.
+	wp_add_inline_script( 'jquery-core', (string) file_get_contents( ABSPATH . 'wp-admin/js/admin-app-listeners' . wp_scripts_get_suffix() . '.js' ) );
 }
 
 /**
@@ -153,8 +155,20 @@ function wp_admin_app_enqueue() {
  *                 not show the list. It also runs before the notices.
  */
 function wp_admin_app_post_list_init( $post_type ) {
-	wp_admin_app_enqueue();
 	wp_admin_app_enqueue_plugin_modules( $post_type );
+	return wp_admin_app_init( array( 'postType' => $post_type ), wp_admin_app_post_list_url( $post_type, array( 'posts_list' => 'classic' ) ) );
+}
+
+/**
+ * Prepares a screen of the app that WordPress prints no classic version of.
+ *
+ * @param array  $props       The props of the app. See `gutenberg/routes/admin-screen/app.tsx`.
+ * @param string $classic_url Optional. The URL of the classic screen. Default empty string.
+ * @return Closure Prints the app up to its notices, once. Returns the rest, or an empty string when it fails. It also
+ *                 runs before the notices.
+ */
+function wp_admin_app_init( $props, $classic_url = '' ) {
+	wp_admin_app_enqueue();
 	add_action( 'in_admin_header', 'wp_admin_app_print_start_script', PHP_INT_MIN );
 
 	/*
@@ -162,13 +176,13 @@ function wp_admin_app_post_list_init( $post_type ) {
 	 * the app is in there.
 	 */
 	$end  = null;
-	$open = static function () use ( $post_type, &$end ) {
+	$open = static function () use ( $props, $classic_url, &$end ) {
 		if ( null === $end ) {
 			try {
-				$end = wp_admin_app_open( array( 'postType' => $post_type ), wp_admin_app_post_list_url( $post_type, array( 'posts_list' => 'classic' ) ) );
+				$end = wp_admin_app_open( $props, $classic_url );
 			} catch ( Throwable $error ) {
 				// Most likely, the code of a plugin.
-				error_log( "The admin app can not show the list of the post type $post_type. $error" );
+				error_log( 'The admin app can not show ' . wp_json_encode( $props ) . ". $error" );
 				$end = '';
 			}
 		}
@@ -194,15 +208,19 @@ function wp_admin_app_print_start_script() {
  */
 function wp_admin_app_print_page_data() {
 	$screens = array();
-	$args    = array( 'post_type', 'post_status', 'author', 's', 'paged', 'view' );
 	foreach ( get_post_types( array( 'show_ui' => true ) ) as $post_type ) {
 		if ( wp_is_admin_app_post_type( $post_type ) ) {
-			$screens[ 'post' === $post_type ? '/edit.php' : "/edit.php?post_type=$post_type" ] = $args;
+			$screens[ 'post' === $post_type ? '/edit.php' : "/edit.php?post_type=$post_type" ] = array();
 		}
 	}
 	foreach ( wp_get_admin_app_screens() as $file => $screen ) {
-		if ( isset( $screen['args'] ) && wp_is_admin_app_screen( $file ) ) {
-			$screens[ "/$file" ] = $screen['args'];
+		if ( wp_is_admin_app_screen( $file ) ) {
+			$screens[ "/$file" ] = $screen['actions'] ?? array();
+		}
+	}
+	foreach ( wp_get_admin_app_pages() as $slug => $page ) {
+		if ( current_user_can( $page['capability'] ) ) {
+			$screens[ "/{$page['parent']}?page=$slug" ] = array();
 		}
 	}
 	$data = array(
@@ -212,8 +230,14 @@ function wp_admin_app_print_page_data() {
 
 	$script = <<<'JS'
 	( ( page ) => {
-		page.looseIds = Array.from( document.querySelectorAll( 'body > [id], #wpwrap > [id]' ), ( { id } ) => id )
-			.filter( ( id ) => ! [ 'wpwrap', 'adminmenumain', 'wpcontent', 'wpfooter' ].includes( id ) );
+		page.looseElements = Array.from(
+			document.querySelectorAll( ':is(body, #wpwrap) > [id]:not(#wpwrap, #adminmenumain, #wpcontent, #wpfooter, script, style, link)' ),
+			( element ) => {
+				const parent = element.parentElement.cloneNode();
+				parent.append( element.cloneNode( true ) );
+				return parent.firstChild;
+			}
+		);
 		page.styles = new Set( document.querySelectorAll( 'style, link[rel="stylesheet"]' ) );
 		page.parts = {};
 		page.elements = new WeakMap();
@@ -244,9 +268,12 @@ function wp_admin_app_print_page_data() {
  *
  * @param array  $props       The props of the app. See `gutenberg/routes/admin-screen/app.tsx`.
  * @param string $classic_url The URL that browsers without JavaScript open, or an empty string for a screen that works without it.
+ * @param string $kind        Optional. How the app shows the screen: a 'list', a 'form' in sections, or a 'page' with the
+ *                            markup of the classic screen. Default 'list'.
+ * @param bool   $has_html    Optional. Whether there is markup of the classic screen in it. Default false.
  * @return string The rest of the app, from the end of the element for the notices.
  */
-function wp_admin_app_open( $props, $classic_url ) {
+function wp_admin_app_open( $props, $classic_url, $kind = 'list', $has_html = false ) {
 	$styles = wp_styles()->queue;
 	$html   = wp_render_react_app( 'wordpress/admin-app', $props );
 
@@ -264,7 +291,7 @@ function wp_admin_app_open( $props, $classic_url ) {
 	// The first paint needs the styles of the components, which are only known now.
 	wp_styles()->do_items( array_diff( wp_styles()->queue, $styles ) );
 	$position = strpos( $html, '>', strpos( $html, $notices ) ) + 1;
-	echo '<div id="wp-admin-app">', substr( $html, 0, $position ); // phpcs:ignore WordPress.Security.EscapeOutput -- React escapes it.
+	echo '<div id="wp-admin-app" data-kind="', esc_attr( $kind ), $has_html ? '" data-has-html>' : '">', substr( $html, 0, $position ); // phpcs:ignore WordPress.Security.EscapeOutput -- React escapes it.
 	return substr( $html, $position ) . '</div>';
 }
 
@@ -308,6 +335,7 @@ function wp_admin_app_get_screen() {
 	return array(
 		'colorScheme'       => get_user_option( 'admin_color' ),
 		'hasScreenSettings' => has_filter( 'screen_settings' ),
+		'hasHelp'           => (bool) get_current_screen()?->get_help_tabs(),
 	);
 }
 

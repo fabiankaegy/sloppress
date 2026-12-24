@@ -447,3 +447,12 @@
 		max-width: none;
 	}
 }
+
+/* The example of the guide. */
+
+.admin-app__example-form {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: end;
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
+}

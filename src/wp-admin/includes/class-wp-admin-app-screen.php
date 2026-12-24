@@ -111,7 +111,7 @@ class WP_Admin_App_Screen {
 
 		try {
 			$this->read( $content );
-			$rest = wp_admin_app_open( array( 'screen' => $this->file ), $this->data['classicUrl'] );
+			$rest = wp_admin_app_open( array( 'screen' => $this->file ), $this->data['classicUrl'], $this->data['kind'], '' !== $this->data['html'] );
 		} catch ( Throwable $error ) {
 			error_log( "The admin app can not show {$this->file}. $error" );
 			array_map( 'wp_enqueue_script', $this->removed_scripts );
@@ -137,6 +137,7 @@ class WP_Admin_App_Screen {
 	 *     The data, on top of wp_admin_app_get_screen().
 	 *
 	 *     @type string     $file        The name of the file.
+	 *     @type string     $kind        How the app shows it. See wp_admin_app_open().
 	 *     @type array[]    $links       The links next to the title, with a `label` and a `url`.
 	 *     @type array[]    $tabs        The views of a list, or the parts of a screen, with a `label`, a `href` and `isCurrent`.
 	 *     @type array|null $description What the screen is for, with a `text` and a `link`.
@@ -216,6 +217,7 @@ class WP_Admin_App_Screen {
 		$url        = remove_query_arg( wp_removable_query_args() );
 		$this->data = array(
 			'file'              => $this->file,
+			'kind'              => $list ? 'list' : ( $layout ? 'form' : 'page' ),
 			'title'             => '' !== $name ? $name : html_entity_decode( wp_strip_all_tags( (string) $title ), ENT_QUOTES, 'UTF-8' ),
 			'classicUrl'        => add_query_arg( 'admin_screen', 'classic', $url ),
 			'classicLabel'      => __( 'Switch to the classic screen' ),

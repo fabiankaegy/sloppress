@@ -1,9 +1,13 @@
 // The functions of PHP have the names that they have there.
 /* eslint-disable camelcase, @eslint-community/eslint-comments/disable-enable-pair */
-import { wp_admin_app_get_screen_data } from 'wordpress';
+import {
+	wp_admin_app_get_page_data,
+	wp_admin_app_get_screen_data,
+} from 'wordpress';
 import AdminPostList from '../admin-post-list/app';
 import { ContentScreen } from './content-screen';
 import { ListScreen } from './list-screen';
+import { pages } from './pages';
 
 /**
  * The admin app. All screens are in one app, so that one can replace another.
@@ -13,17 +17,26 @@ import { ListScreen } from './list-screen';
  *
  * @param props
  * @param props.postType The post type, for the posts list.
+ * @param props.page     The slug of a screen that only exists in the app.
  * @param props.screen   The name of the file, such as `users.php`.
  */
 export default function AdminApp( {
 	postType,
+	page,
 	screen: file,
 }: {
 	postType?: string;
+	page?: string;
 	screen?: string;
 } ) {
 	if ( postType ) {
 		return <AdminPostList postType={ postType } />;
+	}
+	if ( page ) {
+		const Page = pages[ page ];
+		return (
+			<Page key={ page } screen={ wp_admin_app_get_page_data( page ) } />
+		);
 	}
 	const screen = wp_admin_app_get_screen_data();
 	return screen.list ? (

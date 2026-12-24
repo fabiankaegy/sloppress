@@ -357,12 +357,19 @@ add_filter( 'rest_page_query', 'wp_admin_app_date_order', 20, 2 );
  * React runs them once WordPress has loaded. In the admin, that is too early: the
  * request could be from someone who can not open the screen, and plugins add their
  * columns and actions later. This is after both.
+ *
+ * @global string $hook_suffix The name of the screen's hook, which is its file or the page of a plugin.
  */
 function wp_admin_app_run_server_functions_late() {
 	if ( is_admin() && ! wp_doing_ajax() && wp_supports_react_server() ) {
 		$handle = array( 'WordPress\React\Page', 'handle' );
 		remove_action( 'wp_loaded', $handle, PHP_INT_MAX );
-		add_action( "load-{$GLOBALS['pagenow']}", $handle, PHP_INT_MAX );
+		add_action(
+			'current_screen',
+			static function () use ( $handle ) {
+				add_action( "load-{$GLOBALS['hook_suffix']}", $handle, PHP_INT_MAX );
+			}
+		);
 	}
 }
 add_action( 'wp_loaded', 'wp_admin_app_run_server_functions_late' );

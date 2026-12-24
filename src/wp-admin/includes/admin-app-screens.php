@@ -19,16 +19,15 @@
  * @return array[] {
  *     The screens, keyed by the name of their file.
  *
- *     @type string[] $args Optional. The query arguments of the URLs that open without a page
- *                          load. Only for lists: a form can have scripts that need one.
+ *     @type string[] $actions Optional. The values of the `action` query argument that only show
+ *                             something. The app never opens a link with any other action itself.
  * }
  */
 function wp_get_admin_app_screens() {
-	$list    = array( 's', 'paged', 'orderby', 'order' );
 	$screens = array(
-		'comment.php'            => array(),
-		'edit-comments.php'      => array( 'args' => array( ...$list, 'comment_status', 'comment_type', 'p', 'user_id' ) ),
-		'edit-tags.php'          => array( 'args' => array( ...$list, 'taxonomy', 'post_type' ) ),
+		'comment.php'            => array( 'actions' => array( 'editcomment' ) ),
+		'edit-comments.php'      => array(),
+		'edit-tags.php'          => array(),
 		'options-discussion.php' => array(),
 		'options-general.php'    => array(),
 		'options-media.php'      => array(),
@@ -40,7 +39,7 @@ function wp_get_admin_app_screens() {
 		'term.php'               => array(),
 		'user-edit.php'          => array(),
 		'user-new.php'           => array(),
-		'users.php'              => array( 'args' => array( ...$list, 'role' ) ),
+		'users.php'              => array(),
 	);
 
 	/**

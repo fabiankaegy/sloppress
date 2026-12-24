@@ -263,7 +263,8 @@ function wp_admin_app_arrange_form( $form, $layout ) {
 	$holder = $document->createElement( 'div' );
 	$holder->setAttribute( 'class', 'admin-app__sections' );
 	foreach ( $layout['sections'] ?? array() as $section ) {
-		$body = $document->createElement( 'tbody' );
+		$body    = $document->createElement( 'tbody' );
+		$classes = 'form-table';
 		foreach ( $section['fields'] as $names ) {
 			$rows = array();
 			foreach ( (array) $names as $name ) {
@@ -276,12 +277,15 @@ function wp_admin_app_arrange_form( $form, $layout ) {
 				if ( count( $rows ) > 1 ) {
 					$row->classList->add( 'admin-app__half' );
 				}
+				// Scripts look for the class of the table.
+				$classes = $row->getAttribute( 'data-admin-app-table' ) ?? $classes;
+				$row->removeAttribute( 'data-admin-app-table' );
 				$body->append( $row );
 			}
 		}
 		if ( $body->childElementCount ) {
 			$table = $document->createElement( 'table' );
-			$table->setAttribute( 'class', 'form-table' );
+			$table->setAttribute( 'class', $classes );
 			$table->setAttribute( 'role', 'presentation' );
 			$table->append( $body );
 			$holder->append( wp_admin_app_create_form_section( $document, $section, array(), array( $table ) ) );
@@ -409,15 +413,18 @@ function wp_admin_app_take_form_row( $form, $holder, $name, $changes ) {
 		if ( ! $element ) {
 			return null;
 		}
-		$row = $element->matches( 'tr' ) ? $element : wp_admin_app_create_form_row( $document, '', $element );
+		$table = $element->closest( 'table.form-table' );
+		$row   = $element->matches( 'tr' ) ? $element : wp_admin_app_create_form_row( $document, '', $element );
 	} else {
-		$row = $form->querySelector( "tr.$name, tr#$name" );
+		$row   = $form->querySelector( "tr.$name, tr#$name" );
+		$table = $row?->closest( 'table.form-table' );
 		if ( ! $row ) {
 			$controls = iterator_to_array( $form->querySelectorAll( sprintf( ':is(input, select, textarea)[name="%s"]:not([type="hidden"])', $name ) ) );
 			$row      = $controls ? $controls[0]->closest( 'tr' ) : null;
 			if ( ! $row ) {
 				return null;
 			}
+			$table = $row->closest( 'table.form-table' );
 			foreach ( $row->querySelectorAll( ':is(input, select, textarea)[name]:not([type="hidden"])' ) as $control ) {
 				if ( ! str_starts_with( $control->getAttribute( 'name' ), $name ) ) {
 					// The row has other controls, too. Not one such as `date_format_custom`, which belongs to `date_format`.
@@ -434,6 +441,9 @@ function wp_admin_app_take_form_row( $form, $holder, $name, $changes ) {
 	}
 
 	wp_admin_app_change_form_row( $row, $changes );
+	if ( $table ) {
+		$row->setAttribute( 'data-admin-app-table', $table->getAttribute( 'class' ) );
+	}
 	return $row;
 }
 

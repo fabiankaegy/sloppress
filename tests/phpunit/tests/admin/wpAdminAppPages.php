@@ -1,0 +1,72 @@
+<?php
+
+/**
+ * Tests the screens that only exist in the admin app.
+ *
+ * @group admin
+ * @requires PHP 8.4
+ */
+class Tests_Admin_WpAdminAppPages extends WP_UnitTestCase {
+
+	public function set_up() {
+		parent::set_up();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		set_current_screen( 'dashboard' );
+		wp_register_admin_app_page(
+			'test-page',
+			array(
+				'parent'     => 'tools.php',
+				'title'      => 'Test page',
+				'capability' => 'manage_options',
+				'data'       => static function () {
+					return array( 'answer' => 42 );
+				},
+			)
+		);
+	}
+
+	public function tear_down() {
+		unset( $GLOBALS['wp_admin_app_pages'], $GLOBALS['submenu'] );
+		parent::tear_down();
+	}
+
+	/**
+	 * @covers ::wp_register_admin_app_page
+	 */
+	public function test_the_page_is_in_the_menu_and_in_the_app() {
+		$this->assertContains( 'test-page', wp_list_pluck( $GLOBALS['submenu']['tools.php'], 2 ) );
+		$this->assertStringContainsString( '"/tools.php?page=test-page":[]', get_echo( 'wp_admin_app_print_page_data' ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_page_data
+	 */
+	public function test_the_data_has_what_every_screen_needs() {
+		$data = wp_admin_app_get_page_data( 'test-page' );
+
+		$this->assertSame( 42, $data['answer'] );
+		$this->assertSame( 'Test page', $data['title'] );
+		$this->assertFalse( $data['hasHelp'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_page_data
+	 */
+	public function test_a_user_without_the_capability_gets_no_data() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+
+		$this->assertStringNotContainsString( 'test-page', get_echo( 'wp_admin_app_print_page_data' ) );
+		$this->expectException( RuntimeException::class );
+		wp_admin_app_get_page_data( 'test-page' );
+	}
+
+	/**
+	 * @covers ::wp_register_admin_app_page
+	 */
+	public function test_a_page_that_fails_says_so() {
+		$this->assertStringContainsString(
+			'notice-error',
+			get_echo( 'do_action', array( get_plugin_page_hook( 'test-page', 'tools.php' ) ) )
+		);
+	}
+}

@@ -1,14 +1,19 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { getLinkedPath, getScreen, setCurrentMenuItem } from '../admin-menu';
+import {
+	canPreload,
+	getLinkedPath,
+	getScreen,
+	setCurrentMenuItem,
+} from '../admin-menu';
 
-const postArgs = [ 'post_type', 'post_status', 's', 'paged' ];
 const settings = {
 	basePath: '/site/wp-admin',
 	screens: {
-		'/edit.php': postArgs,
-		'/edit.php?post_type=page': postArgs,
-		'/edit-tags.php': [ 'taxonomy', 'post_type', 's' ],
-		'/users.php': [ 'role', 's' ],
+		'/comment.php': [ 'editcomment' ],
+		'/edit.php': [],
+		'/edit.php?post_type=page': [],
+		'/edit-tags.php': [],
+		'/users.php': [],
 	},
 };
 
@@ -26,6 +31,8 @@ describe( 'getLinkedPath', () => {
 		'/site/wp-admin/edit.php?post_status=draft&paged=2',
 		'/site/wp-admin/edit-tags.php?taxonomy=category',
 		'/site/wp-admin/users.php?role=editor',
+		'/site/wp-admin/users.php?plugin_filter=1#top',
+		'/site/wp-admin/comment.php?action=editcomment&c=3',
 	] )( 'returns %s', ( path ) => {
 		expect( getLinkedPath( getLink( path ), settings ) ).toBe( path );
 	} );
@@ -37,14 +44,12 @@ describe( 'getLinkedPath', () => {
 			'/site/wp-admin/edit.php?post_type=book',
 		],
 		[
-			'a filter that only the classic list has',
-			'/site/wp-admin/edit.php?cat=3',
+			'an action that changes something',
+			'/site/wp-admin/comment.php?action=trashcomment&c=3',
 		],
-		[
-			'a filter of another list',
-			'/site/wp-admin/users.php?post_status=draft',
-		],
-		[ 'a form', '/site/wp-admin/options-general.php' ],
+		[ 'a request with a nonce', '/site/wp-admin/users.php?_wpnonce=a' ],
+		[ 'the screen of a plugin', '/site/wp-admin/users.php?page=tools' ],
+		[ 'a part of the page', '#top' ],
 		[ 'another folder', '/wp-admin/edit.php' ],
 		[ 'another site', 'https://example.org/site/wp-admin/edit.php' ],
 	] )( 'leaves a link to %s alone', ( _, href ) => {
@@ -58,6 +63,17 @@ describe( 'getLinkedPath', () => {
 				settings
 			)
 		).toBeUndefined();
+	} );
+} );
+
+describe( 'canPreload', () => {
+	it( 'is only true when WordPress has all arguments', () => {
+		expect( canPreload( '/wp-admin/edit.php?post_status=draft' ) ).toBe(
+			true
+		);
+		expect( canPreload( '/wp-admin/edit.php?dismiss_hint=1' ) ).toBe(
+			false
+		);
 	} );
 } );
 
@@ -98,8 +114,13 @@ describe( 'setCurrentMenuItem', () => {
 	} );
 
 	it( 'moves the current classes and attributes to the new screen', () => {
+		const submenu =
+			menu.querySelector< HTMLElement >( '#pages .wp-submenu' )!;
+		// It was open next to the menu.
+		submenu.style.marginTop = '-80px';
 		setCurrentMenuItem( menu, '/edit.php?post_type=page', settings );
 
+		expect( submenu ).toHaveStyle( { marginTop: '' } );
 		expect( menu.querySelector( '#posts' ) ).toHaveClass(
 			'wp-not-current-submenu'
 		);

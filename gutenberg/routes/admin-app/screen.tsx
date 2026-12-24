@@ -7,13 +7,15 @@ import {
 	SnackbarList,
 } from '@wordpress/components';
 import { Page } from '@wordpress/admin-ui';
-import { useCallback, useState } from '@wordpress/element';
+import { useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { moreVertical } from '@wordpress/icons';
 import { ThemeProvider } from '@wordpress/theme';
 import { Link } from '@wordpress/ui';
 import type { ComponentProps, ReactNode } from 'react';
 import { ADMIN_THEME_COLORS } from '../../packages/admin-ui/src/admin-theme-colors';
+import { PanelModal, type Panel } from './panel-modal';
+import type { AdminScreenState } from './use-admin-screen';
 
 /** What PHP knows about every screen. See `wp_admin_app_get_screen()`. */
 export interface ScreenData {
@@ -27,15 +29,19 @@ export interface ScreenData {
 		text: string;
 		link: { text: string; url: string } | null;
 	} | null;
-	/** The classic version of the screen. */
-	classicUrl: string;
-	classicLabel: string;
+	/** Whether there is a help for the screen. */
+	hasHelp: boolean;
+	/** The classic version of the screen, when there is one. */
+	classicUrl?: string;
+	classicLabel?: string;
 	/** What is only on the classic version. */
 	classicInfo?: string | null;
 	/** The main button, such as the one for a new post. */
-	primaryAction: { label: string; url: string } | null;
+	primaryAction?: { label: string; url: string } | null;
 	/** The other links next to the title of the classic screen. */
 	links?: { label: string; url: string }[];
+	/** The markup of the classic screen that the app shows. */
+	html?: string;
 }
 
 /** A button of the header. Those that are not primary are in the menu. */
@@ -47,38 +53,11 @@ export interface HeaderAction {
 	onClick: () => void;
 }
 
-interface Snackbar {
-	id: string;
-	content: string;
-}
-
-/** The buttons of the classic screen for its help and its options. */
-const SCREEN_META = [ 'contextual-help-link', 'show-settings-link' ];
-
-/**
- * Keeps the messages that a screen shows for a moment.
- *
- * @return The messages, and functions that add and remove one.
- */
-export function useSnackbars() {
-	const [ snackbars, setSnackbars ] = useState< Snackbar[] >( [] );
-	const addSnackbar = useCallback(
-		( content: string ) =>
-			setSnackbars( ( old ) => [
-				...old,
-				{ id: String( Date.now() ), content },
-			] ),
-		[]
-	);
-	const removeSnackbar = useCallback(
-		( id: string ) =>
-			setSnackbars( ( old ) =>
-				old.filter( ( snackbar ) => snackbar.id !== id )
-			),
-		[]
-	);
-	return { snackbars, addSnackbar, removeSnackbar };
-}
+/** The buttons of the classic screen for its help and its options, and what they open. */
+const PANELS = {
+	'contextual-help-link': 'contextual-help-wrap',
+	'show-settings-link': 'screen-options-wrap',
+};
 
 /**
  * The menu with what is less important for a screen.
@@ -86,18 +65,24 @@ export function useSnackbars() {
  * @param props
  * @param props.data    The data of the screen.
  * @param props.actions The actions of plugins.
+ * @param props.onOpen  Opens the help or the screen options.
  */
 function ScreenMenu( {
 	data,
 	actions,
+	onOpen,
 }: {
 	data: ScreenData;
 	actions: HeaderAction[];
+	onOpen: ( panel: Panel ) => void;
 } ) {
-	const renderButton = ( id: string, onClose: () => void ) => {
-		const button = document.getElementById( id );
+	const renderButton = (
+		[ id, panel ]: [ string, string ],
+		onClose: () => void
+	) => {
+		const label = document.getElementById( id )?.textContent;
 		if (
-			! button ||
+			! label ||
 			( id === 'show-settings-link' && ! data.hasScreenSettings )
 		) {
 			return null;
@@ -106,15 +91,23 @@ function ScreenMenu( {
 			<MenuItem
 				key={ id }
 				onClick={ () => {
-					button.click();
+					onOpen( { id: panel, label } );
 					onClose();
 				} }
 			>
-				{ button.textContent }
+				{ label }
 			</MenuItem>
 		);
 	};
 
+	if (
+		! actions.length &&
+		! data.classicUrl &&
+		! data.hasHelp &&
+		! data.hasScreenSettings
+	) {
+		return null;
+	}
 	return (
 		<DropdownMenu
 			icon={ moreVertical }
@@ -135,13 +128,17 @@ function ScreenMenu( {
 							{ label }
 						</MenuItem>
 					) ) }
-					{ SCREEN_META.map( ( id ) => renderButton( id, onClose ) ) }
-					<MenuItem
-						href={ data.classicUrl }
-						info={ data.classicInfo ?? undefined }
-					>
-						{ data.classicLabel }
-					</MenuItem>
+					{ Object.entries( PANELS ).map( ( panel ) =>
+						renderButton( panel, onClose )
+					) }
+					{ data.classicUrl && (
+						<MenuItem
+							href={ data.classicUrl }
+							info={ data.classicInfo ?? undefined }
+						>
+							{ data.classicLabel }
+						</MenuItem>
+					) }
 				</MenuGroup>
 			) }
 		</DropdownMenu>
@@ -152,28 +149,30 @@ function ScreenMenu( {
  * A screen of the admin app: its frame, its header, and the admin notices.
  *
  * @param props
- * @param props.data         The data of the screen.
- * @param props.navigation   The tabs below the title.
- * @param props.actions      More actions for the header.
- * @param props.isNavigating Whether another screen is loading.
- * @param props.messages     What `useSnackbars()` returned.
- * @param props.children     The content.
+ * @param props.admin      What `useAdminScreen()` returned.
+ * @param props.navigation The tabs below the title.
+ * @param props.actions    More actions for the header.
+ * @param props.children   The content.
  */
 export function AdminScreen( {
-	data,
+	admin: {
+		screen: data,
+		isNavigating,
+		isChanging,
+		submit,
+		messages,
+		removeMessage,
+	},
 	navigation,
 	actions = [],
-	isNavigating,
-	messages,
 	children,
 }: {
-	data: ScreenData;
+	admin: AdminScreenState;
 	navigation?: ComponentProps< typeof Page >[ 'navigation' ];
 	actions?: HeaderAction[];
-	isNavigating: boolean;
-	messages: ReturnType< typeof useSnackbars >;
 	children: ReactNode;
 } ) {
+	const [ panel, setPanel ] = useState< Panel | null >( null );
 	const { primary, background } = ( ADMIN_THEME_COLORS.get(
 		data.colorScheme
 	) ?? ADMIN_THEME_COLORS.get( 'modern' ) )!;
@@ -187,7 +186,7 @@ export function AdminScreen( {
 					style={ { backgroundColor: background } }
 				>
 					<div className="admin-app__surface">
-						{ isNavigating && (
+						{ ( isNavigating || isChanging ) && (
 							<div className="admin-app__progress" />
 						) }
 						<Page
@@ -253,6 +252,7 @@ export function AdminScreen( {
 										actions={ actions.filter(
 											( { isPrimary } ) => ! isPrimary
 										) }
+										onOpen={ setPanel }
 									/>
 								</>
 							}
@@ -269,9 +269,25 @@ export function AdminScreen( {
 						</Page>
 						<SnackbarList
 							className="admin-app__snackbars"
-							notices={ messages.snackbars }
-							onRemove={ messages.removeSnackbar }
+							notices={ messages }
+							onRemove={ removeMessage }
 						/>
+						{ panel && (
+							<PanelModal
+								panel={ panel }
+								onClose={ () => setPanel( null ) }
+								onSubmit={ ( form ) => {
+									const body = new FormData( form );
+									setPanel( null );
+									void submit( ( send ) =>
+										send( window.location.href, {
+											method: 'POST',
+											body,
+										} )
+									);
+								} }
+							/>
+						) }
 					</div>
 				</div>
 			</ThemeProvider>

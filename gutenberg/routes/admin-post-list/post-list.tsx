@@ -2,20 +2,14 @@
 
 import { DataViews } from '@wordpress/dataviews';
 import type { Action, Field } from '@wordpress/dataviews';
-import {
-	useLayoutEffect,
-	useMemo,
-	useState,
-	useTransition,
-} from '@wordpress/element';
+import { useLayoutEffect, useMemo, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { refresh } from '@wordpress/react-server';
 import type { ReactNode } from 'react';
 import {
 	AdminScreen,
-	invalidateScreens,
-	useAdminNavigation,
-	useSnackbars,
+	replaceAddress,
+	useAdminScreen,
 } from '@wordpress/routes-admin-app';
 import { getUserModifications } from '../../packages/views/src/resolve-view';
 import {
@@ -77,15 +71,11 @@ export function PostList( {
 	const { postType, nonce, search, viewList, labels } = screen;
 	const { getFieldElements, saveView } = serverFunctions;
 	const layers = useMemo( () => getViewLayers( screen ), [ screen ] );
-	const [ isPending, startTransition ] = useTransition();
 	const [ selection, setSelection ] = useState< string[] >( [] );
-	const messages = useSnackbars();
-	const { navigate, submit, isNavigating } = useAdminNavigation( screen, {
-		onMessage: messages.addSnackbar,
-	} );
+	const admin = useAdminScreen( screen );
+	const { navigate, submit, change, showMessage } = admin;
 	const [ isEmptyingTrash, setIsEmptyingTrash ] = useState( false );
 	const [ quickEdit, setQuickEdit ] = useState< ReactNode >( null );
-	const [ isOpening, startOpening ] = useTransition();
 
 	// The controls show a change at once, and the posts follow.
 	const [ view, setView ] = useState( serverView );
@@ -102,20 +92,10 @@ export function PostList( {
 	}
 
 	const save = ( changes: ViewOverrides | null ) =>
-		startTransition( async () => {
-			try {
-				await saveView( postType, nonce, changes );
-				invalidateScreens();
-			} catch ( error ) {
-				// eslint-disable-next-line no-console
-				console.error( error );
-				messages.addSnackbar(
-					__(
-						'The view could not be saved. Reload the page and try again.'
-					)
-				);
-			}
-		} );
+		change(
+			() => saveView( postType, nonce, changes ),
+			__( 'The view could not be saved. Reload the page and try again.' )
+		);
 
 	const onChangeView = ( changed: View ) => {
 		const newView = { ...changed, sort: changed.sort ?? view.sort };
@@ -144,7 +124,7 @@ export function PostList( {
 		}
 		if ( isNewUrl ) {
 			// The answer to the function below is for the address of the page.
-			window.history.replaceState( window.history.state, '', url );
+			replaceAddress( url );
 		}
 		save( changes ?? null );
 	};
@@ -152,11 +132,10 @@ export function PostList( {
 	const plugins = useRegisteredParts( {
 		screen,
 		onChange: () => {
-			invalidateScreens();
 			setSelection( [] );
-			startTransition( () => refresh() );
+			change( async () => refresh() );
 		},
-		onMessage: messages.addSnackbar,
+		onMessage: showMessage,
 	} );
 
 	const fields = useMemo(
@@ -184,29 +163,23 @@ export function PostList( {
 		screen,
 		runAction: serverFunctions.runAction,
 		onQuickEdit: ( posts ) =>
-			startOpening( async () => {
-				try {
+			change(
+				async () =>
 					setQuickEdit(
 						await serverFunctions.openQuickEdit(
 							postType,
 							nonce,
 							posts.map( ( { id } ) => id )
 						)
-					);
-				} catch ( error ) {
-					// eslint-disable-next-line no-console
-					console.error( error );
-					messages.addSnackbar(
-						__(
-							'The form could not be opened. Reload the page and try again.'
-						)
-					);
-				}
-			} ),
+					),
+				__(
+					'The form could not be opened. Reload the page and try again.'
+				)
+			),
 		items,
 		onDone: ( message ) => {
 			setSelection( [] );
-			messages.addSnackbar( message );
+			showMessage( message );
 		},
 	} );
 
@@ -217,7 +190,6 @@ export function PostList( {
 			?.scrollTo( 0, 0 );
 	}, [ serverView.page ] );
 
-	const { addSnackbar } = messages;
 	const quickEditContext = useMemo( () => {
 		const onClose = () => setQuickEdit( null );
 		return {
@@ -226,10 +198,10 @@ export function PostList( {
 			onSaved: ( message: string ) => {
 				onClose();
 				setSelection( [] );
-				addSnackbar( message );
+				showMessage( message );
 			},
 		};
-	}, [ serverFunctions, addSnackbar ] );
+	}, [ serverFunctions, showMessage ] );
 
 	const trashCount =
 		( activeSlug === 'trash' &&
@@ -260,7 +232,7 @@ export function PostList( {
 
 	return (
 		<AdminScreen
-			data={ screen }
+			admin={ admin }
 			navigation={ {
 				items: [
 					...links,
@@ -286,8 +258,6 @@ export function PostList( {
 					: [] ),
 				...plugins.headerActions,
 			] }
-			isNavigating={ isNavigating || isOpening }
-			messages={ messages }
 		>
 			<DataViews
 				data={ items }
@@ -300,7 +270,7 @@ export function PostList( {
 				}
 				onChangeView={ onChangeView }
 				actions={ [ ...actions, ...plugins.actions ] }
-				isLoading={ isPending || isNavigating }
+				isLoading={ admin.isNavigating || admin.isChanging }
 				paginationInfo={ pagination }
 				defaultLayouts={ layers.defaultLayouts }
 				getItemId={ getItemId }

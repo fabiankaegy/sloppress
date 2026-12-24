@@ -102,14 +102,20 @@ export function morphChildren(
 	nodes.slice( index ).forEach( ( node ) => node.remove() );
 }
 
+const getServerHtml = () => document.querySelector( '.admin-app__server-html' );
+
+/** The elements that React has just added, with the markup in them. */
+const addedElements = new WeakSet< Element >();
+
 /**
  * Remembers the markup of an element, before scripts change it. A page load does
  * that for what is on the page then.
  *
- * @param element The element.
+ * @param element The element that React has just added.
  */
 export function rememberServerHtml( element: Element ) {
 	const { elements } = getPageData()!;
+	addedElements.add( element );
 	if (
 		! element.firstElementChild ||
 		elements.has( element.firstElementChild )
@@ -123,14 +129,28 @@ export function rememberServerHtml( element: Element ) {
 		.forEach( ( child, index ) => elements.set( child, all[ index ] ) );
 }
 
+/** Lets the next version of the markup replace the one that React has added. */
+export function settleServerHtml() {
+	const element = getServerHtml();
+	return !! element && addedElements.delete( element );
+}
+
 /**
- * Changes the markup of an element to another version from the server.
+ * Shows the markup of the classic screen.
  *
- * @param element The element.
- * @param html    The markup.
+ * @param html     The markup.
+ * @param isUpdate Whether only what is different changes. Otherwise it starts again,
+ *                 without anything that the user or a script changed.
  */
-export function updateServerHtml( element: Element, html: string ) {
+export function showServerHtml( html: string, isUpdate: boolean ) {
+	const element = getServerHtml();
+	if ( settleServerHtml() || ! element ) {
+		return;
+	}
 	const template = document.createElement( 'template' );
 	template.innerHTML = html;
+	if ( ! isUpdate ) {
+		element.replaceChildren();
+	}
 	morphChildren( element, template.content, getPageData()!.elements );
 }

@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from '@wordpress/element';
+import { useEffect, useRef, type RefObject } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import type { useAdminNavigation } from '@wordpress/routes-admin-app';
 import type { Screen } from './types';
@@ -66,6 +66,8 @@ export function useForms(
 	screen: Screen,
 	submit: Submit
 ) {
+	// The version of the screen that has changes.
+	const changedRef = useRef< Screen >( undefined );
 	useEffect( () => {
 		const container = ref.current;
 		if ( ! container ) {
@@ -79,14 +81,15 @@ export function useForms(
 		}
 		updateRows( container );
 
-		let isDirty = false;
 		const onChange = ( event: Event ) => {
 			updateRows( container );
 			// Such as a color scheme, which a script saves right away.
-			isDirty ||= !! ( event.target as HTMLInputElement ).form;
+			if ( ( event.target as HTMLInputElement ).form ) {
+				changedRef.current = screen;
+			}
 		};
 		const onBeforeUnload = ( event: Event ) => {
-			if ( isDirty ) {
+			if ( changedRef.current === screen ) {
 				event.preventDefault();
 			}
 		};
@@ -106,7 +109,10 @@ export function useForms(
 				( target && target !== '_self' ) ||
 				! url.pathname.includes( '/wp-admin/' )
 			) {
-				isDirty &&= ! container.contains( form );
+				// The browser sends it.
+				if ( ! event.defaultPrevented && container.contains( form ) ) {
+					changedRef.current = undefined;
+				}
 				return;
 			}
 			event.preventDefault();
@@ -122,13 +128,13 @@ export function useForms(
 				} else {
 					await send( url.href, { method: 'POST', body: data } );
 				}
-				isDirty = false;
+				changedRef.current = undefined;
 			} ).then( () => {
 				// `options.php` adds it, and expects a page load.
 				container
 					.querySelectorAll( '.language-install-spinner' )
 					.forEach( ( spinner ) => spinner.remove() );
-				if ( isDirty ) {
+				if ( changedRef.current ) {
 					delete container.dataset.isSent;
 				}
 			} );

@@ -145,3 +145,147 @@ body.js #wpfooter {
 		transform: translateX(250%);
 	}
 }
+
+/* The screen options and the help, in a dialog. WordPress prints their markup. */
+.admin-app__panel {
+
+	:is(#screen-options-wrap, #contextual-help-wrap) {
+		display: block;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		box-shadow: none;
+	}
+
+	fieldset {
+		margin: 0 0 var(--wpds-dimension-gap-xl);
+	}
+
+	fieldset:last-of-type {
+		margin-bottom: 0;
+	}
+
+	#screen-options-wrap legend {
+		padding: 0 0 var(--wpds-dimension-gap-xs);
+		color: var(--wpds-color-foreground-content-neutral);
+		font-size: var(--wpds-typography-font-size-md);
+		font-weight: 600;
+	}
+
+	fieldset > p {
+		margin: 0 0 var(--wpds-dimension-gap-md);
+		color: var(--wpds-color-foreground-content-neutral-weak);
+	}
+
+	.metabox-prefs-container {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+		gap: var(--wpds-dimension-gap-sm);
+	}
+
+	.metabox-prefs label {
+		margin: 0;
+		margin-inline-end: var(--wpds-dimension-gap-lg);
+		padding: 0;
+		line-height: 24px;
+	}
+
+	.submit {
+		margin: var(--wpds-dimension-gap-xl) 0 0;
+		padding: 0;
+	}
+
+	/* The help has a list of topics, the topic, and links to more. */
+
+	#contextual-help-back {
+		display: none;
+	}
+
+	#contextual-help-columns {
+		display: grid;
+		grid-template-columns: 180px minmax(0, 1fr);
+		gap: var(--wpds-dimension-gap-xl);
+	}
+
+	:is(.contextual-help-tabs, .contextual-help-sidebar, .contextual-help-tabs-wrap) {
+		float: none;
+		width: auto;
+		margin: 0;
+		padding: 0;
+	}
+
+	.contextual-help-tabs {
+
+		ul {
+			margin: 0;
+		}
+
+		li,
+		.active {
+			margin: 0 0 2px;
+			border: 0;
+			background: none;
+			box-shadow: none;
+		}
+
+		:is(a, .active a) {
+			padding: 6px 12px;
+			border: 0;
+			border-radius: var(--wpds-border-radius-sm);
+			color: var(--wpds-color-foreground-content-neutral);
+			line-height: 20px;
+		}
+
+		:is(a:hover, .active a) {
+			background: var(--wpds-color-background-interactive-neutral-weak-active);
+		}
+
+		.active a {
+			font-weight: 500;
+		}
+	}
+
+	.contextual-help-tabs-wrap {
+		grid-row: 1;
+		grid-column: 2;
+		max-width: 65ch;
+		min-height: 200px;
+		line-height: 1.6;
+	}
+
+	.help-tab-content {
+		margin: 0;
+
+		> p:first-child {
+			margin-top: 0;
+		}
+	}
+
+	.contextual-help-sidebar {
+		display: flex;
+		flex-wrap: wrap;
+		grid-column: 1 / -1;
+		gap: var(--wpds-dimension-gap-xs) var(--wpds-dimension-gap-lg);
+		padding-top: var(--wpds-dimension-padding-lg);
+		border-top: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+		color: var(--wpds-color-foreground-content-neutral-weak);
+
+		p {
+			margin: 0;
+		}
+	}
+
+	@media (max-width: 600px) {
+
+		#contextual-help-columns {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.contextual-help-tabs-wrap {
+			grid-row: 2;
+			grid-column: 1;
+			min-height: 0;
+		}
+	}
+}

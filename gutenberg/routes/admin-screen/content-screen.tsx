@@ -1,11 +1,7 @@
 'use client';
 
 import { useRef } from '@wordpress/element';
-import {
-	AdminScreen,
-	useAdminNavigation,
-	useSnackbars,
-} from '@wordpress/routes-admin-app';
+import { AdminScreen, useAdminScreen } from '@wordpress/routes-admin-app';
 import { ServerHtml } from './server-html';
 import { getNavigation } from './tabs';
 import type { Screen } from './types';
@@ -20,20 +16,12 @@ import './style.css';
  * @param props.screen The data of the screen.
  */
 export function ContentScreen( { screen }: { screen: Screen } ) {
-	const messages = useSnackbars();
-	const { submit, isNavigating } = useAdminNavigation( screen, {
-		onMessage: messages.addSnackbar,
-	} );
+	const admin = useAdminScreen( screen );
 	const ref = useRef< HTMLDivElement >( null );
-	useForms( ref, screen, submit );
+	useForms( ref, screen, admin.submit );
 
 	return (
-		<AdminScreen
-			data={ screen }
-			navigation={ getNavigation( screen ) }
-			isNavigating={ isNavigating }
-			messages={ messages }
-		>
+		<AdminScreen admin={ admin } navigation={ getNavigation( screen ) }>
 			<div ref={ ref } className="admin-app__content">
 				<ServerHtml html={ screen.html } />
 			</div>

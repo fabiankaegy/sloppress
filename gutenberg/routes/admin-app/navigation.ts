@@ -7,24 +7,31 @@ import {
 import { __ } from '@wordpress/i18n';
 import { useNavigation } from '@wordpress/react-server';
 import {
+	canPreload,
 	getLinkedPath,
 	getScreen,
-	getScreenArgs,
 	setCurrentMenuItem,
 } from './admin-menu';
+import type { ScreenData } from './screen';
+import { settleServerHtml, showServerHtml } from './morph';
 import { getPageData } from './page';
 import {
-	addScripts,
 	enableScriptStyles,
-	findUnknownScript,
 	parseScreen,
 	readScreen,
-	rememberInlineScripts,
 	rememberNotices,
 	showScreen,
 	updateSettingsTime,
 	type ScreenDocument,
 } from './screen-document';
+import {
+	findBlockingScript,
+	preloadScripts,
+	releaseScripts,
+	rememberPageScripts,
+	rememberScripts,
+	runScripts,
+} from './screen-scripts';
 
 /** How long a screen shows without a request for a new version. */
 const FRESH_TIME = 30000;
@@ -43,6 +50,8 @@ interface Version {
 }
 
 interface VisitedScreen extends ScreenDocument {
+	/** The file of the admin, such as `/users.php`. */
+	file: string;
 	time: number;
 }
 
@@ -60,6 +69,9 @@ const visited = new Map< string, VisitedScreen >();
 /** The path of the screen that the page is on, and its document. */
 let currentPath = '';
 let currentScreen: VisitedScreen | undefined;
+
+/** A newer version of the screen that the page shows, after a form was sent. */
+let update: VisitedScreen | undefined;
 
 /** When something changed that screens from before may not show. */
 let changeTime = 0;
@@ -85,16 +97,57 @@ export function invalidateScreens() {
 	}
 }
 
+/**
+ * Changes the URL of the current screen, without a request and without a step in the
+ * history. For what the screen shows by itself, such as the item that is selected.
+ *
+ * @param url The URL.
+ */
+export function replaceAddress( url: string ) {
+	window.history.replaceState( window.history.state, '', url );
+	currentPath = getPath( url );
+	if ( currentScreen ) {
+		visited.set( currentPath, currentScreen );
+	}
+}
+
+const getFile = ( path: string ) =>
+	path.slice( getPageData()!.basePath.length ).split( '?' )[ 0 ];
+
+/**
+ * Keeps a screen for when the router shows its path.
+ *
+ * @param path   The path.
+ * @param screen The screen.
+ * @param time   When the server sent it.
+ */
+function visit( path: string, screen: ScreenDocument, time: number ) {
+	const visitedScreen = { ...screen, file: getFile( path ), time };
+	visited.set( path, visitedScreen );
+	rememberScripts( visitedScreen );
+	return visitedScreen;
+}
+
+/**
+ * Checks whether a path is on the screen that the page shows, such as another page of
+ * the same list.
+ *
+ * @param path The path.
+ */
+const isSameScreen = ( path: string ) =>
+	getScreen( path, getPageData()! ) ===
+	getScreen( currentPath, getPageData()! );
+
 function start() {
 	const screen = readScreen();
 	if ( currentScreen || ! screen ) {
 		return;
 	}
 	currentPath = getPath( window.location.href );
-	currentScreen = { ...screen, time: Date.now() };
-	visited.set( currentPath, currentScreen );
-	rememberInlineScripts();
+	currentScreen = visit( currentPath, screen, Date.now() );
+	rememberPageScripts( screen.scripts );
 	rememberNotices();
+	settleServerHtml();
 }
 
 function getPageScreens(): string[] {
@@ -124,10 +177,6 @@ function needsPageLoad( path: string ): boolean {
 		)
 	) {
 		rememberPageScreen( currentPath, 'it fills the cells of a column' );
-		return true;
-	}
-	// Such as a form. Its scripts only work with the elements of the page load.
-	if ( ! getScreenArgs( currentPath, page ) ) {
 		return true;
 	}
 	const screens = getPageScreens();
@@ -189,7 +238,35 @@ function request( path: string ): Promise< Version | undefined > {
 }
 
 /**
- * Loads a screen, with the scripts that the page does not have yet.
+ * Asks before the user loses changes, like the browser does before it leaves a page.
+ *
+ * @return Whether to go on.
+ */
+export function canLeave(): boolean {
+	const event = document.createEvent( 'BeforeUnloadEvent' );
+	event.initEvent( 'beforeunload', false, true );
+	window.dispatchEvent( event );
+	if (
+		( event.defaultPrevented || event.returnValue ) &&
+		// eslint-disable-next-line no-alert -- The browser asks the same way.
+		! window.confirm(
+			__( 'You have unsaved changes. If you go on, they will be lost.' )
+		)
+	) {
+		setCurrentMenuItem(
+			document.getElementById( 'adminmenu' )!,
+			getScreen( currentPath, getPageData()! ),
+			getPageData()!
+		);
+		return false;
+	}
+	// The next screen has other scripts.
+	window.onbeforeunload = null;
+	return true;
+}
+
+/**
+ * Loads a screen, with the files that the page does not have yet.
  *
  * @param path     The path of the screen.
  * @param isActual Tells whether someone still waits for the screen.
@@ -205,20 +282,21 @@ async function loadScreen(
 		return undefined;
 	}
 	updateSettingsTime( version.source );
-	const script = findUnknownScript( version.source );
-	if ( script ) {
-		rememberPageScreen( path, script );
+	if (
+		! ( screen.kind === 'list' && isSameScreen( path ) ) &&
+		findBlockingScript(
+			{ ...screen, file: getFile( path ) },
+			currentScreen!
+		)
+	) {
 		return undefined;
 	}
-	if ( ! ( await addScripts( version.source ) ) ) {
-		rememberPageScreen( path, 'it waits for the page to load' );
-		return undefined;
-	}
+	await preloadScripts( screen.scripts );
 	if ( ! isActual() ) {
 		return undefined;
 	}
 	requests.delete( path );
-	visited.set( path, { ...screen, time: version.time } );
+	visit( path, screen, version.time );
 	return version.html;
 }
 
@@ -233,15 +311,19 @@ async function loadScreen(
 async function open( href: string, options: object, navigate: Navigate ) {
 	const navigation = ++lastNavigation;
 	const path = getPath( href );
+	const { hash } = new URL( href, window.location.href );
 	const isCurrent = path === getPath( window.location.href );
 	const known = visited.get( path );
 	if (
-		known &&
+		known?.isDrawn &&
 		! isCurrent &&
 		known.time > changeTime &&
-		! needsPageLoad( path )
+		! needsPageLoad( path ) &&
+		! findBlockingScript( known, currentScreen! )
 	) {
-		navigate( path, options );
+		if ( canLeave() ) {
+			navigate( path + hash, options );
+		}
 		return;
 	}
 	const isActual = () => navigation === lastNavigation;
@@ -251,16 +333,16 @@ async function open( href: string, options: object, navigate: Navigate ) {
 	if ( ! isActual() ) {
 		return;
 	}
-	if ( html ) {
-		navigate( path, {
+	if ( ! html ) {
+		// The page load shows what is wrong when the request failed.
+		window.location.assign( path + hash );
+	} else if ( canLeave() ) {
+		navigate( path + hash, {
 			replace: isCurrent,
 			...options,
 			html,
 			force: true,
 		} );
-	} else {
-		// The page load shows what is wrong when the request failed.
-		window.location.assign( path );
 	}
 }
 
@@ -291,7 +373,6 @@ async function send(
 	const html = await response.text();
 	const source = parseScreen( html );
 	const screen = readScreen( source );
-	const page = getPageData()!;
 	invalidateScreens();
 	if ( ! screen && ! ( response.ok && response.redirected ) ) {
 		throw new Error(
@@ -309,9 +390,14 @@ async function send(
 	const path = response.redirected
 		? getPath( canonical || response.url )
 		: currentPath;
+	const isSame = isSameScreen( path );
 	if (
 		! screen ||
-		getScreen( path, page ) !== getScreen( currentPath, page )
+		( ! isSame &&
+			findBlockingScript(
+				{ ...screen, file: getFile( path ) },
+				currentScreen!
+			) )
 	) {
 		window.location.assign( response.url );
 		return;
@@ -329,11 +415,15 @@ async function send(
 			notice.remove();
 		}
 	}
-	visited.set( path, { ...screen, time: Date.now() + 1 } );
+	await preloadScripts( screen.scripts );
+	const answer = visit( path, screen, Date.now() + 1 );
+	if ( isSame && screen.kind !== 'page' ) {
+		update = answer;
+	}
 	navigate( path, {
 		html,
 		force: true,
-		replace: true,
+		replace: isSame,
 		loadingAnimation: false,
 		screenReaderAnnouncement: false,
 	} );
@@ -349,6 +439,8 @@ async function refreshOldScreen( navigate: Navigate ) {
 	const screen = currentScreen;
 	if (
 		! screen ||
+		// The user may have changed something in its markup, and scripts too.
+		! screen.isDrawn ||
 		( screen.time > changeTime && Date.now() - screen.time < FRESH_TIME )
 	) {
 		return;
@@ -380,7 +472,9 @@ function listenToLinks( openPath: ( path: string ) => void ) {
 	}
 
 	const getTarget = ( event: Event ) => {
-		const link = ( event.target as Element ).closest?.( 'a' );
+		const link = ( event.target as Element ).closest?.< HTMLAnchorElement >(
+			'a[href]'
+		);
 		const path = link && getLinkedPath( link, page );
 		return path && ! needsPageLoad( path ) ? path : undefined;
 	};
@@ -391,7 +485,7 @@ function listenToLinks( openPath: ( path: string ) => void ) {
 	const onIntent = ( event: Event ) => {
 		clearTimeout( timeout );
 		const path = getTarget( event );
-		if ( path && path !== currentPath ) {
+		if ( path && path !== currentPath && canPreload( path ) ) {
 			timeout = setTimeout(
 				() => {
 					const known = visited.get( path );
@@ -430,15 +524,58 @@ function listenToLinks( openPath: ( path: string ) => void ) {
 	intents.forEach( ( type ) =>
 		document.addEventListener( type, onIntent, { passive: true } )
 	);
-	// On the document, so the listeners of the menu run first.
-	document.addEventListener( 'click', onClick );
+	// On the window, so the listeners of the menu and of the screen run first.
+	window.addEventListener( 'click', onClick );
 	return () => {
 		clearTimeout( timeout );
 		intents.forEach( ( type ) =>
 			document.removeEventListener( type, onIntent )
 		);
-		document.removeEventListener( 'click', onClick );
+		window.removeEventListener( 'click', onClick );
 	};
+}
+
+/**
+ * Makes the page around the app the one of the screen that the router shows now, and
+ * starts the scripts of the screen.
+ *
+ * @param path The path.
+ * @param html The markup of the classic screen in it.
+ */
+function showCurrentScreen( path: string, html: string ) {
+	const screen = visited.get( path );
+	const previous = currentScreen;
+	if ( ! screen || ! previous || screen === previous ) {
+		return;
+	}
+	const isUpdate =
+		screen === update || ( screen.kind === 'list' && isSameScreen( path ) );
+	const isNewPath = path !== currentPath;
+	currentScreen = screen;
+	currentPath = path;
+	showServerHtml( html, isUpdate );
+	if ( isUpdate ) {
+		showScreen( screen, previous );
+		return;
+	}
+	releaseScripts( previous );
+	showScreen( screen, previous );
+	if ( isNewPath ) {
+		document.querySelector( '.admin-app__page' )?.scrollTo( 0, 0 );
+	}
+	if ( findBlockingScript( screen, previous ) ) {
+		// It was open before, and the user went back to it.
+		window.location.reload();
+		return;
+	}
+	void runScripts( screen, () => currentScreen === screen ).then( () => {
+		const { hash } = window.location;
+		if ( currentScreen === screen && hash ) {
+			document
+				.getElementById( decodeURIComponent( hash.slice( 1 ) ) )
+				?.scrollIntoView();
+		}
+	} );
 }
 
 /**
@@ -456,7 +593,7 @@ function listenToLinks( openPath: ( path: string ) => void ) {
  * @return How to open a URL and to send a request, and whether one is loading.
  */
 export function useAdminNavigation(
-	data: unknown,
+	data: ScreenData,
 	{ onMessage }: { onMessage?: ( message: string ) => void } = {}
 ) {
 	const { url, isPending, navigate } = useNavigation();
@@ -489,13 +626,7 @@ export function useAdminNavigation(
 	useLayoutEffect( () => {
 		start();
 		enableScriptStyles();
-		const path = getPath( url );
-		const screen = visited.get( path );
-		if ( screen && currentScreen && screen !== currentScreen ) {
-			showScreen( screen, currentScreen );
-			currentScreen = screen;
-			currentPath = path;
-		}
+		showCurrentScreen( getPath( url ), data.html ?? '' );
 	}, [ url, data ] );
 
 	useEffect( () => {

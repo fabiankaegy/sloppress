@@ -702,6 +702,7 @@ $('.contextual-help-tabs').on( 'click', 'a', function(e) {
 /**
  * Update custom permalink structure via buttons.
  */
+function initPermalinkStructure() {
 var permalinkStructureFocused = false,
     $permalinkStructure       = $( '#permalink_structure' ),
     $permalinkStructureInputs = $( '.permalink-structure input:radio' ),
@@ -826,6 +827,10 @@ $availableStructureTags.on( 'click', function() {
 		$permalinkStructure.trigger( 'focus' );
 	}
 } );
+}
+initPermalinkStructure();
+// The admin app opened another screen.
+$document.on( 'wp-admin-app-screen', initPermalinkStructure );
 
 $( function() {
 	var checks, first, last, checked, sliced, mobileEvent, transitionTimeout, focusedRowActions,
@@ -2517,7 +2522,7 @@ $( function( $ ) {
  *
  * @since 7.1.0
  */
-(function(){
+function initDeleteUsersForm() {
 	const { _n, sprintf } = wp.i18n;
 	const usersForm = document.querySelector( '.delete-and-reassign-users-form' );
 
@@ -2736,4 +2741,7 @@ $( function( $ ) {
 			updateSummary( false );
 		}
 	});
-})();
+}
+initDeleteUsersForm();
+// The admin app opened another screen.
+jQuery( document ).on( 'wp-admin-app-screen', initDeleteUsersForm );

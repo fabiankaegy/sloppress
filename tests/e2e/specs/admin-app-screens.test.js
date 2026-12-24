@@ -332,6 +332,141 @@ test.describe( 'Screens in the admin app', () => {
 		await expectSamePage();
 	} );
 
+	test( 'opens forms without a page load, and their scripts work', async ( {
+		admin,
+		page,
+		muPlugin,
+	} ) => {
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_admin_app_form_scripts',
+			`add_action( 'admin_footer', function () {
+				echo '<script>window.everyScreen = ( window.everyScreen || 0 ) + 1;</script>';
+			} );
+			add_action( 'admin_footer-options-reading.php', function () {
+				echo '<script>
+					document.addEventListener( "DOMContentLoaded", () => {
+						document.querySelector( "#posts_per_page" ).insertAdjacentHTML( "afterend", "<output>" + location.pathname + "</output>" );
+					} );
+					jQuery( document ).on( "click", "output", () => { window.outputClicks = ( window.outputClicks || 0 ) + 1; } );
+				</script>';
+			} );`
+		);
+		const app = getApp( page );
+		const open = async ( name, title = `${ name } Settings` ) => {
+			await page
+				.locator( '#menu-settings .wp-submenu' )
+				.getByRole( 'link', { name, exact: true } )
+				.click();
+			await expect( heading( page, title ) ).toBeVisible();
+		};
+		await admin.visitAdminPage( 'users.php' );
+		await expect( heading( page, 'Users' ) ).toBeVisible();
+		const expectSamePage = await markPage( page );
+
+		await page.locator( '#menu-settings > a' ).click();
+		await expect( heading( page, 'General Settings' ) ).toBeVisible();
+		await app.locator( '#date_format_custom' ).fill( '\\t\\e\\s\\t' );
+		await expect(
+			app.locator( '.example' ).first()
+		).toHaveText( 'test' );
+
+		// The browser would ask before it leaves the page, too.
+		const question = page.waitForEvent( 'dialog' );
+		await page
+			.locator( '#menu-settings .wp-submenu' )
+			.getByRole( 'link', { name: 'Reading', exact: true } )
+			.click( { noWaitAfter: true } );
+		await ( await question ).dismiss();
+		await expect( heading( page, 'General Settings' ) ).toBeVisible();
+		page.once( 'dialog', ( dialog ) => dialog.accept() );
+		await open( 'Reading' );
+		await expect( app.locator( 'output' ) ).toHaveText(
+			/options-reading\.php$/
+		);
+		await app.locator( 'output' ).click();
+
+		await open( 'Permalinks', 'Permalink Settings' );
+		await app.locator( '#permalink_structure' ).fill( '' );
+		await app.getByText( '%year%', { exact: true } ).click();
+		await expect( app.locator( '#permalink_structure' ) ).toHaveValue(
+			'/%year%/'
+		);
+		page.once( 'dialog', ( dialog ) => dialog.accept() );
+		await open( 'Reading' );
+		await expect( app.locator( 'output' ) ).toHaveCount( 1 );
+		await app.locator( 'output' ).click();
+		// The listener of the first time is gone.
+		expect( await page.evaluate( () => window.outputClicks ) ).toBe( 2 );
+
+		await page.goBack();
+		await expect( heading( page, 'Permalink Settings' ) ).toBeVisible();
+		await app.getByText( '%year%', { exact: true } ).click();
+		await expect( app.locator( '#permalink_structure' ) ).toHaveValue(
+			/%year%/
+		);
+		await expectSamePage();
+	} );
+
+	test( 'opens the help and the screen options of the current screen', async ( {
+		admin,
+		page,
+		muPlugin,
+	} ) => {
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_admin_app_screen_options',
+			`add_action( 'init', function () {
+				if ( isset( $_POST['e2e_option'] ) ) {
+					set_transient( 'e2e_option', $_POST['e2e_option'], MINUTE_IN_SECONDS );
+				}
+			} );
+			add_filter( 'screen_settings', function ( $html, $screen ) {
+				return 'users' === $screen->id ? '<label>Option of ' . $screen->id . '<input name="e2e_option" value="' . esc_attr( get_transient( 'e2e_option' ) ) . '" /></label>' . get_submit_button() : $html;
+			}, 10, 2 );`
+		);
+		await admin.visitAdminPage( 'options-general.php' );
+		await expect( heading( page, 'General Settings' ) ).toBeVisible();
+		const expectSamePage = await markPage( page );
+		await page
+			.locator( '#adminmenu' )
+			.getByRole( 'link', { name: 'Users', exact: true } )
+			.click();
+		await expect( heading( page, 'Users' ) ).toBeVisible();
+		await expect( page ).toHaveURL( /\/users\.php$/ );
+
+		const open = async ( name ) => {
+			await getApp( page )
+				.getByRole( 'button', { name: 'Options', exact: true } )
+				.click();
+			await page.getByRole( 'menuitem', { name } ).click();
+			return page.getByRole( 'dialog', { name } );
+		};
+		const help = await open( 'Help' );
+		await expect(
+			help.getByText( 'This screen lists all the existing users' )
+		).toBeVisible();
+		await help.getByRole( 'link', { name: 'Available Actions' } ).click();
+		await expect(
+			help.getByText( 'Hovering over a row in the users list' )
+		).toBeVisible();
+		await expect(
+			help.getByText( 'This screen lists all the existing users' )
+		).toBeHidden();
+		await help.getByRole( 'button', { name: 'Close' } ).click();
+
+		const options = await open( 'Screen Options' );
+		await options.getByLabel( 'Option of users' ).fill( 'New value' );
+		await options.getByRole( 'button', { name: 'Save Changes' } ).click();
+		await expect( options ).toBeHidden();
+		await expect(
+			page.locator( '#screen-options-wrap [name="e2e_option"]' )
+		).toHaveValue( 'New value' );
+		await expectSamePage();
+	} );
+
 	test( 'saves settings, with the ones of a plugin', async ( {
 		page,
 		admin,

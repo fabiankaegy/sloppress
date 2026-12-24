@@ -1,11 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-	addScripts,
 	enableScriptStyles,
-	findUnknownScript,
 	parseScreen,
 	readScreen,
-	rememberInlineScripts,
 	rememberNotices,
 	showScreen,
 } from '../screen-document';
@@ -22,7 +19,7 @@ function getHtml( { head = '', footer = '', type = 'page' } = {} ) {
 </head>
 <body class="wp-admin no-js post-type-${ type }">
 <div id="wpwrap"><div id="wpcontent"><div id="wpbody-content">
-	<div id="wp-admin-app"><div id="wp-admin-app-notices"><div class="notice">About ${ type }s</div></div></div>
+	<div id="wp-admin-app" data-kind="list"><div id="wp-admin-app-notices"><div class="notice">About ${ type }s</div></div></div>
 </div></div></div>
 ${ footer }
 </body></html>`;
@@ -38,7 +35,6 @@ describe( 'the document of an admin screen', () => {
 
 	beforeEach( () => {
 		id = `test-${ ++count }`;
-		rememberInlineScripts();
 	} );
 
 	afterEach( () => {
@@ -46,7 +42,6 @@ describe( 'the document of an admin screen', () => {
 			.querySelectorAll( '[id^="test-"]' )
 			.forEach( ( element ) => element.remove() );
 		document.body.className = '';
-		delete ( window as any ).testCalls;
 		delete window.wpAdminAppPage;
 	} );
 
@@ -72,60 +67,7 @@ describe( 'the document of an admin screen', () => {
 		).toBeUndefined();
 	} );
 
-	it( 'needs a page load for an inline script that the page never ran', () => {
-		document.body.insertAdjacentHTML(
-			'beforeend',
-			`<div id="${ id }"><script>track( "a", 1 );</script></div>`
-		);
-		rememberInlineScripts();
-
-		expect(
-			findUnknownScript(
-				parse( { footer: '<script>track( "b", 20 );</script>' } )
-			)
-		).toBeUndefined();
-		expect(
-			findUnknownScript(
-				parse( { footer: '<script>start( "b" );</script>' } )
-			)
-		).toBe( 'start( "b" );' );
-	} );
-
-	it( 'runs the scripts that the page does not have, in order', async () => {
-		const footer = `
-			<div id="${ id }-element"></div>
-			<script type="text/html" id="${ id }-tmpl"><b>{{ data.name }}</b></script>
-			<script id="${ id }-js-extra">window.testCalls = [ "extra" ];</script>
-			<script id="${ id }-js" src="data:text/javascript,testCalls.push('file')"></script>
-			<script id="${ id }-js-after">testCalls.push( !! document.getElementById( "${ id }-element" ) );</script>`;
-
-		expect( await addScripts( parse( { footer } ) ) ).toBe( true );
-		expect( ( window as any ).testCalls ).toEqual( [
-			'extra',
-			'file',
-			true,
-		] );
-		expect( document.getElementById( `${ id }-tmpl` )?.innerHTML ).toBe(
-			'<b>{{ data.name }}</b>'
-		);
-
-		// Again, only the data of the scripts is new.
-		const newFooter = footer.replace( '"extra"', '"new"' );
-		expect( await addScripts( parse( { footer: newFooter } ) ) ).toBe(
-			true
-		);
-		expect( ( window as any ).testCalls ).toEqual( [ 'new' ] );
-	} );
-
-	it( 'reports a script that waits for the page to load', async () => {
-		const { addEventListener } = document;
-		const footer = `<script id="${ id }-js-after">document.addEventListener( "DOMContentLoaded", () => {} );</script>`;
-
-		expect( await addScripts( parse( { footer } ) ) ).toBe( false );
-		expect( document.addEventListener ).toBe( addEventListener );
-	} );
-
-	it( 'shows the screen with its own classes, elements and notices', async () => {
+	it( 'shows the screen with its own classes, elements and notices', () => {
 		const posts = parse( {
 			type: 'post',
 			footer: `<div id="${ id }-post-element"></div>`,
@@ -139,10 +81,9 @@ describe( 'the document of an admin screen', () => {
 		);
 		window.wpAdminAppPage = { elements: new WeakMap() } as any;
 		rememberNotices();
-		await addScripts( posts );
-		document.body.className = 'folded post-type-post';
-		await addScripts( pages );
 		const previous = readScreen( posts )!;
+		showScreen( previous, readScreen( pages )! );
+		document.body.className = 'folded post-type-post';
 		showScreen( readScreen( pages )!, previous );
 
 		expect( Array.from( document.body.classList ).sort() ).toEqual( [
@@ -159,7 +100,7 @@ describe( 'the document of an admin screen', () => {
 			document.getElementById( 'wp-admin-app-notices' )
 		).toHaveTextContent( 'About pages' );
 		// The way back shows the notices as they were.
-		expect( previous.notices[ 0 ] ).toHaveTextContent( 'Before' );
+		expect( previous.notices[ 0 ] ).toHaveTextContent( 'About posts' );
 	} );
 
 	it( 'turns the styles of scripts on again, and leaves those of the server alone', () => {

@@ -1,15 +1,30 @@
 import { morphChildren } from './morph';
 import { getPageData } from './page';
+import {
+	getScripts,
+	GLOBALS_SCRIPT,
+	type ScreenScripts,
+} from './screen-scripts';
+
+/**
+ * How the app shows a screen: a list that it draws, a form whose rows PHP put into
+ * sections, or a page with the markup of the classic screen.
+ */
+export type ScreenKind = 'list' | 'form' | 'page';
 
 /** What the document of an admin screen has around the app. */
 export interface ScreenDocument {
+	kind: ScreenKind;
+	/** Whether nothing on the screen is markup of the classic one. */
+	isDrawn: boolean;
+	scripts: ScreenScripts;
 	/** The admin notices, and the heading of the classic screen. */
 	notices: Node[];
 	bodyClasses: string[];
 	/** Such as `pagenow` and `typenow`. */
 	globals: Record< string, unknown >;
-	/** The IDs of the elements that plugins print outside the content. */
-	looseIds: string[];
+	/** The elements that plugins print outside the content. */
+	looseElements: Element[];
 	/** The parts of the page around the app, by ID. */
 	parts: Record< string, Element | null >;
 }
@@ -17,8 +32,13 @@ export interface ScreenDocument {
 const APP_ID = 'wp-admin-app';
 const NOTICES_ID = 'wp-admin-app-notices';
 
-/** The parts of the page that are different on each screen. */
-const PARTS = [ 'adminmenu', 'wpadminbar', 'screen-meta', 'screen-meta-links' ];
+/** The parts of the page that all screens have, with small differences. */
+const SHARED_PARTS = [ 'adminmenu', 'wpadminbar' ];
+
+/** The screen options and the help. */
+const META_PARTS = [ 'screen-meta', 'screen-meta-links' ];
+
+const PARTS = [ ...SHARED_PARTS, ...META_PARTS ];
 
 /** The parents that plugins print elements into, from hooks such as `admin_footer`. */
 const LOOSE_PARENTS = [ 'body', '#wpwrap' ];
@@ -33,20 +53,6 @@ const BROWSER_CLASSES = [
 	'auto-fold',
 	'sticky-menu',
 ];
-
-/** The inline script of `admin-header.php` that sets `pagenow`. */
-const GLOBALS_SCRIPT =
-	/^\s*Object\.assign\(\s*window,\s*(\{.*"pagenow".*\})\s*\);/;
-
-/** The inline scripts that only matter to a page load, or that the app handles. */
-const HANDLED_SCRIPTS = /^(utils-js-extra|wp-react-.*|wp-admin-app-.*)$/;
-
-/**
- * The same for those without an ID: the one that keeps early clicks for React, and
- * the one of core that makes a later page load faster.
- */
-const HANDLED_CODE =
-	/\b__wpReactFailed\b|^\/\/# sourceURL=wp_prefetch_admin_assets$/m;
 
 /**
  * Parses the HTML of an admin screen.
@@ -94,14 +100,15 @@ export function readScreen(
 	source: Document = document
 ): ScreenDocument | undefined {
 	const page = source === document ? getPageData() : undefined;
-	if (
-		! source.getElementById( APP_ID ) ||
-		( source === document && ! page )
-	) {
+	const app = source.getElementById( APP_ID );
+	if ( ! app || ( source === document && ! page ) ) {
 		return undefined;
 	}
 
 	return {
+		kind: app.dataset.kind as ScreenKind,
+		isDrawn: ! app.hasAttribute( 'data-has-html' ),
+		scripts: getScripts( source, app ),
 		notices: Array.from(
 			source.getElementById( NOTICES_ID )?.childNodes ?? []
 		),
@@ -109,9 +116,7 @@ export function readScreen(
 			.split( /\s+/ )
 			.filter( ( name ) => name && ! BROWSER_CLASSES.includes( name ) ),
 		globals: getGlobals( source ),
-		looseIds:
-			page?.looseIds ??
-			getLooseElements( source ).map( ( { id } ) => id ),
+		looseElements: page?.looseElements ?? getLooseElements( source ),
 		parts:
 			page?.parts ??
 			Object.fromEntries(
@@ -136,203 +141,6 @@ export function updateSettingsTime( source: Document ) {
 	}
 }
 
-function isCode( { type }: HTMLScriptElement ) {
-	return ! type || type === 'module' || type.endsWith( '/javascript' );
-}
-
-/**
- * Returns the code of a script without its strings and numbers. Many plugins
- * print the same script on every screen, with the URL of the page in it.
- *
- * @param script The script.
- * @return The code.
- */
-function getShape( script: HTMLScriptElement ) {
-	return ( script.textContent ?? '' )
-		.replace( /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g, '""' )
-		.replace( /\d+/g, '0' )
-		.replace( /\s+/g, ' ' )
-		.trim();
-}
-
-function getInlineScripts( source: Document ): HTMLScriptElement[] {
-	return Array.from(
-		source.querySelectorAll< HTMLScriptElement >(
-			'script:not([src], [id])'
-		)
-	).filter(
-		( script ) =>
-			isCode( script ) &&
-			script.textContent?.trim() &&
-			! HANDLED_CODE.test( script.textContent )
-	);
-}
-
-function getNewModules( source: Document ): HTMLScriptElement[] {
-	return Array.from(
-		source.querySelectorAll< HTMLScriptElement >(
-			'script[type="module"][src]'
-		)
-	).filter( ( { id } ) => ! id || ! document.getElementById( id ) );
-}
-
-function getImports( source: Document ): string[] {
-	const map = source.querySelector( 'script[type="importmap"]' )?.textContent;
-	return map ? Object.keys( JSON.parse( map ).imports ?? {} ) : [];
-}
-
-/**
- * Checks whether the modules of a document can run on the page, which can not
- * add to its import map any more.
- *
- * @param source The document.
- * @return Whether the page has all their imports.
- */
-function canImportModules( source: Document ) {
-	const imports = new Set( getImports( document ) );
-	return getImports( source ).every( ( name ) => imports.has( name ) );
-}
-
-let knownShapes: Set< string > | undefined;
-
-/** Remembers the inline scripts of the page. Call it when the app starts. */
-export function rememberInlineScripts() {
-	knownShapes = new Set( getInlineScripts( document ).map( getShape ) );
-}
-
-/**
- * Finds the script that keeps a screen from opening on the page.
- *
- * That is an inline script without an ID that the page has never run, because
- * there is no way to know what it does, or a module of a plugin with an import
- * that the page does not have.
- *
- * @param source The document of the screen.
- * @return A description of the script, or undefined when the page can run all.
- */
-export function findUnknownScript( source: Document ): string | undefined {
-	const inline = getInlineScripts( source ).find(
-		( script ) =>
-			! GLOBALS_SCRIPT.test( script.textContent ?? '' ) &&
-			! knownShapes?.has( getShape( script ) )
-	);
-	if ( inline ) {
-		return inline.textContent?.trim().replace( /\s+/g, ' ' ).slice( 0, 80 );
-	}
-	return canImportModules( source )
-		? undefined
-		: getNewModules( source ).find(
-				( { src } ) => ! src.includes( '/wp-includes/' )
-			)?.src;
-}
-
-// A script that was parsed does not run, but its copy does.
-function copyScript( script: HTMLScriptElement ): HTMLScriptElement {
-	const copy = document.createElement( 'script' );
-	for ( const { name, value } of Array.from( script.attributes ) ) {
-		copy.setAttribute( name, value );
-	}
-	copy.textContent = script.textContent;
-	return copy;
-}
-
-function addScript( script: HTMLScriptElement ): Promise< void > {
-	return new Promise( ( resolve ) => {
-		script.async = false;
-		script.addEventListener( 'load', () => resolve() );
-		script.addEventListener( 'error', () => resolve() );
-		document.body.append( script );
-		if ( ! script.hasAttribute( 'src' ) ) {
-			resolve();
-		}
-	} );
-}
-
-/**
- * Watches for scripts of plugins that wait until the page has loaded. That is
- * long over, so they would never start.
- *
- * @return A function that ends the watch, and returns whether there was one.
- */
-function watchLoadListeners() {
-	let hasListener = false;
-	for ( const target of [ document, window ] ) {
-		const { addEventListener } = target;
-		target.addEventListener = function (
-			this: EventTarget,
-			...args: Parameters< typeof addEventListener >
-		) {
-			const script = document.currentScript as HTMLScriptElement | null;
-			if (
-				script &&
-				! /\/wp-(admin|includes)\//.test( script.src ) &&
-				( args[ 0 ] === 'DOMContentLoaded' ||
-					( args[ 0 ] === 'load' && target === window ) )
-			) {
-				hasListener = true;
-			}
-			return addEventListener.apply( this, args );
-		} as typeof addEventListener;
-	}
-	return () => {
-		// The methods of the prototypes are back then.
-		delete ( document as Partial< Document > ).addEventListener;
-		delete ( window as Partial< Window > ).addEventListener;
-		return hasListener;
-	};
-}
-
-/**
- * Adds the scripts of a screen that the page does not have, in their order, and
- * waits for them. The router adds the styles. The current screen stays as it is.
- *
- * @param source The document of the screen.
- * @return Whether the scripts work on this page.
- */
-export async function addScripts( source: Document ): Promise< boolean > {
-	// The scripts can look for the elements.
-	for ( const element of getLooseElements( source ) ) {
-		if ( ! document.getElementById( element.id ) ) {
-			const parent = element.parentElement === source.body;
-			( parent
-				? document.body
-				: document.getElementById( 'wpwrap' )
-			)?.append( document.importNode( element, true ) );
-		}
-	}
-
-	const hasLoadListener = watchLoadListeners();
-	// Without a type that the browser knows, they are data, such as the templates
-	// of the media library.
-	for ( const script of source.querySelectorAll< HTMLScriptElement >(
-		'script[id]:not([type="module"], [type="importmap"], [type="speculationrules"])'
-	) ) {
-		if ( HANDLED_SCRIPTS.test( script.id ) ) {
-			continue;
-		}
-		const current = document.getElementById( script.id );
-		if ( ! current ) {
-			await addScript( copyScript( script ) );
-		} else if (
-			// The data of `wp_localize_script()`, as this screen has it.
-			script.id.endsWith( '-js-extra' ) &&
-			current.textContent !== script.textContent
-		) {
-			current.replaceWith( copyScript( script ) );
-		}
-	}
-	if ( hasLoadListener() ) {
-		return false;
-	}
-
-	if ( canImportModules( source ) ) {
-		getNewModules( source ).forEach( ( script ) =>
-			document.body.append( copyScript( script ) )
-		);
-	}
-	return true;
-}
-
 /**
  * Turns the styles back on that scripts added, and those of the components. The
  * router turns off all that are not in the document of the page that it shows, and
@@ -354,6 +162,26 @@ export function enableScriptStyles() {
 		} );
 }
 
+/**
+ * Replaces the screen options and the help. `common.js` listens to their elements.
+ *
+ * @param screen The screen.
+ */
+function placeMeta( screen: ScreenDocument ) {
+	for ( const id of META_PARTS ) {
+		document.getElementById( id )?.remove();
+	}
+	document.getElementById( 'wpbody-content' )?.prepend(
+		...META_PARTS.flatMap( ( id ) => {
+			const part = screen.parts[ id ];
+			return part ? [ document.importNode( part, true ) ] : [];
+		} )
+	);
+	const { screenMeta, columns } = window as any;
+	screenMeta?.init();
+	columns?.init();
+}
+
 /** Where the notices are that show now. React can replace the element. */
 let noticesElement: HTMLElement | null = null;
 
@@ -368,20 +196,31 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 	document.body.classList.add( ...screen.bodyClasses );
 	Object.assign( window, screen.globals );
 
-	for ( const id of previous.looseIds ) {
-		if ( ! screen.looseIds.includes( id ) ) {
+	const looseIds = screen.looseElements.map( ( { id } ) => id );
+	for ( const { id } of previous.looseElements ) {
+		if ( ! looseIds.includes( id ) ) {
 			document.getElementById( id )?.remove();
+		}
+	}
+	// The scripts of the screen look for them.
+	for ( const element of screen.looseElements ) {
+		if ( ! document.getElementById( element.id ) ) {
+			( element.parentElement?.id === 'wpwrap'
+				? document.getElementById( 'wpwrap' )
+				: document.body
+			)?.append( document.importNode( element, true ) );
 		}
 	}
 
 	const { elements } = getPageData()!;
-	for ( const id of PARTS ) {
+	for ( const id of SHARED_PARTS ) {
 		const element = document.getElementById( id );
 		const newElement = screen.parts[ id ];
 		if ( element && newElement ) {
 			morphChildren( element, newElement, elements );
 		}
 	}
+	placeMeta( screen );
 	( window as any ).wp?.svgPainter?.paint?.();
 
 	// They stay as they are for when the user comes back.

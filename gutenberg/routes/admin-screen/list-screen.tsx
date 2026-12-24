@@ -8,11 +8,7 @@ import {
 } from '@wordpress/dataviews';
 import { useLayoutEffect, useMemo, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import {
-	AdminScreen,
-	useAdminNavigation,
-	useSnackbars,
-} from '@wordpress/routes-admin-app';
+import { AdminScreen, useAdminScreen } from '@wordpress/routes-admin-app';
 import { useListActions } from './list-actions';
 import { getView, getViewUrl } from './list-view';
 import { ServerHtml } from './server-html';
@@ -116,10 +112,8 @@ function saveColumns( list: List, visible: string[] ) {
  * @param props.list   The list.
  */
 export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
-	const messages = useSnackbars();
-	const { navigate, submit, isNavigating } = useAdminNavigation( screen, {
-		onMessage: messages.addSnackbar,
-	} );
+	const admin = useAdminScreen( screen );
+	const { navigate, submit, isNavigating } = admin;
 	const [ selection, setSelection ] = useState< string[] >( [] );
 	const actions = useListActions( list, submit );
 	const fields = useMemo( () => getFields( list ), [ list ] );
@@ -175,12 +169,7 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 	}, [ page ] );
 
 	return (
-		<AdminScreen
-			data={ screen }
-			navigation={ getNavigation( screen ) }
-			isNavigating={ isNavigating }
-			messages={ messages }
-		>
+		<AdminScreen admin={ admin } navigation={ getNavigation( screen ) }>
 			<div className="admin-app__columns">
 				<div className="admin-app__list">
 					<DataViews

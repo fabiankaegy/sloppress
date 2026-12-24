@@ -5,14 +5,14 @@ export interface PageData {
 	/** The path of the admin, such as `/wp-admin`. */
 	basePath: string;
 	/**
-	 * The query arguments that open without a page load, for each screen, such as
-	 * `/edit.php?post_type=page`.
+	 * The values of the `action` query argument that only show something, for each
+	 * screen of the app, such as `/edit.php?post_type=page`.
 	 */
 	screens: Record< string, string[] >;
 	/** The classes of the body, before scripts changed them. */
 	bodyClass: string;
-	/** The IDs of the elements that plugins print outside the content. */
-	looseIds: string[];
+	/** Copies of the elements that plugins print outside the content. */
+	looseElements: Element[];
 	/** The styles that the server printed. */
 	styles: Set< Element >;
 	/** Copies of the parts of the page around the app, by ID. */

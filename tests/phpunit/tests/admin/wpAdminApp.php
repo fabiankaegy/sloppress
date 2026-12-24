@@ -272,8 +272,9 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		$script = get_echo( 'wp_admin_app_print_page_data' );
 
 		$this->assertStringContainsString( '"basePath":"/wp-admin"', $script );
-		$this->assertStringContainsString( '"/edit.php?post_type=page":["post_type","post_status","author","s","paged","view"]', $script );
-		$this->assertStringContainsString( '"/users.php":["s","paged","orderby","order","role"]', $script );
+		$this->assertStringContainsString( '"/edit.php?post_type=page":[]', $script );
+		$this->assertStringContainsString( '"/users.php":[]', $script );
+		$this->assertStringContainsString( '"/comment.php":["editcomment"]', $script );
 	}
 
 	/**
