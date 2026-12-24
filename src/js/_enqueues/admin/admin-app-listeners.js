@@ -51,6 +51,10 @@
 		}
 	}
 
+	// These are about the page as a whole, and not about what is on a screen. A script that only
+	// listens to them can stay. Some libraries send `pushstate` and `replacestate`.
+	const pageEvents = [ 'popstate', 'pushstate', 'replacestate', 'hashchange', 'error', 'unhandledrejection' ];
+
 	function markCallsOf( object, names, isLasting ) {
 		names.forEach( function( name ) {
 			const original = object[ name ];
@@ -101,11 +105,18 @@
 	const { appendChild } = Node.prototype;
 	Node.prototype.appendChild = function( node ) {
 		const script = this === document.body && getScript();
-		if ( script && node !== script && Node.ELEMENT_NODE === node.nodeType && 'SCRIPT' !== node.tagName ) {
-			records.push( {
-				script,
-				remove: function() {
-					node.remove();
+		if ( script ) {
+			// jQuery adds several elements in a fragment.
+			const nodes = Node.DOCUMENT_FRAGMENT_NODE === node.nodeType ? Array.from( node.children ) : [ node ];
+			nodes.forEach( function( element ) {
+				if ( element !== script && Node.ELEMENT_NODE === element.nodeType && 'SCRIPT' !== element.tagName ) {
+					activeScripts.add( script );
+					records.push( {
+						script,
+						remove: function() {
+							element.remove();
+						}
+					} );
 				}
 			} );
 		}
@@ -116,7 +127,9 @@
 		const { addEventListener } = target;
 		target.addEventListener = function( type, listener, options ) {
 			const script = getScript();
-			markActive();
+			if ( ! pageEvents.includes( type ) ) {
+				markActive();
+			}
 			// jQuery has one listener for all of its callbacks.
 			if ( script && ! isJQuery ) {
 				records.push( {
@@ -201,7 +214,8 @@
 		 */
 		release: function( isDone ) {
 			records = records.filter( function( record ) {
-				const done = isDone( record.script );
+				// One that stays, because it did nothing with the page, keeps its listeners.
+				const done = activeScripts.has( record.script ) && isDone( record.script );
 				if ( done ) {
 					record.remove();
 				}

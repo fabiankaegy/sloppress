@@ -1,7 +1,9 @@
 // The functions of PHP have the names that they have there.
 /* eslint-disable camelcase, @eslint-community/eslint-comments/disable-enable-pair */
 import {
+	self_admin_url,
 	wp_admin_app_get_page_data,
+	wp_admin_app_get_screen,
 	wp_admin_app_get_screen_data,
 } from 'wordpress';
 import AdminPostForm from '../admin-post-form/app';
@@ -15,6 +17,7 @@ import { OptionsScreen } from './core-pages/options-screen';
 import { DashboardScreen } from './dashboard/dashboard-screen';
 import { PluginsScreen } from './directory/plugins-screen';
 import { ThemeDirectoryScreen } from './directory/themes-screen';
+import { ErrorScreen, type AdminError } from './error-screen';
 import { ListScreen } from './list-screen';
 import { pages } from './pages';
 import { ThemesScreen } from './themes-screen';
@@ -31,18 +34,30 @@ import { ToolScreen } from './tools/tool-screen';
  * @param props.post     The ID of a post, for the form that edits it.
  * @param props.page     The slug of a screen that only exists in the app.
  * @param props.screen   The name of the file, such as `users.php`.
+ * @param props.error    An error, in place of a screen.
  */
 export default function AdminApp( {
 	postType,
 	post,
 	page,
 	screen: file,
+	error,
 }: {
 	postType?: string;
 	post?: number;
 	page?: string;
 	screen?: string;
+	error?: AdminError;
 } ) {
+	if ( error ) {
+		return (
+			<ErrorScreen
+				screen={ { ...wp_admin_app_get_screen(), title: error.title } }
+				error={ error }
+				homeUrl={ self_admin_url() }
+			/>
+		);
+	}
 	if ( postType ) {
 		return <AdminPostList postType={ postType } />;
 	}

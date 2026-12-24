@@ -54,6 +54,11 @@ body.has-admin-app {
 	--wp-admin-app-bars: calc(var(--wp-admin-app-top, 0px) - var(--wp-admin-section-height, 0px));
 }
 
+/* A navigation of the admin above the panel has a height of its own, and is not a part of the panel. */
+body.has-admin-app {
+	--wp-admin-app-bars: calc(var(--wp-admin-app-top, 0px) - var(--wp-admin-section-height, 0px));
+}
+
 /* It is the first row of the panel. This is the surface behind it, because there can be several elements. */
 body.has-admin-app #wpcontent::before {
 	position: relative;
@@ -107,7 +112,7 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	box-sizing: border-box;
 	height: 100%;
 	overflow-y: auto;
-	border-block-start: min(1px, var(--wp-admin-app-top, 0px)) solid var(--wpds-color-stroke-surface-neutral-weak);
+	border-block-start: min(1px, var(--wp-admin-app-bars, 0px)) solid var(--wpds-color-stroke-surface-neutral-weak);
 }
 
 @media (min-width: 782px) {
@@ -120,13 +125,13 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 		position: sticky;
 		z-index: 2;
 		top: 32px;
-		margin-inline-end: 8px;
+		margin-inline-end: var(--wpds-dimension-gap-sm);
 	}
 
 	body.has-admin-app #wpcontent::before {
 		position: sticky;
 		top: 32px;
-		margin-inline-end: 8px;
+		margin-inline-end: var(--wpds-dimension-gap-sm);
 		border-start-start-radius: var(--wpds-border-radius-xl);
 		border-start-end-radius: var(--wpds-border-radius-xl);
 	}

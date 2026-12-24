@@ -10,11 +10,10 @@ import {
 import { ServerHtml } from '../server-html';
 import { getNavigation } from '../tabs';
 import type { Screen } from '../types';
-import { canRunUpdates, runUpdate } from '../updates';
 import { DirectoryFrame, type Query } from './directory-frame';
-import type { Run } from './item-button';
 import { PluginCard } from './plugin-card';
 import { PluginDetails } from './plugin-details';
+import { getLinkedPlugin, usePluginActions } from './plugin-links';
 import type { PluginDirectory } from './types';
 import { UploadDialog } from './upload-dialog';
 /* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
@@ -22,19 +21,6 @@ import '../style.css';
 import '../content.css';
 import './style.css';
 /* eslint-enable @wordpress/no-non-module-stylesheet-imports */
-
-/** What to say after an action. */
-const DONE = {
-	install: ( name: string ) =>
-		/* translators: %s: The name of a plugin. */
-		sprintf( __( 'Installed %s.' ), name ),
-	update: ( name: string ) =>
-		/* translators: %s: The name of a plugin. */
-		sprintf( __( 'Updated %s.' ), name ),
-	activate: ( name: string ) =>
-		/* translators: %s: The name of a plugin. */
-		sprintf( __( 'Activated %s.' ), name ),
-};
 
 /**
  * Returns the URL of a part of the directory. It has the same arguments as on the classic
@@ -76,9 +62,8 @@ export function PluginsScreen( {
 	directory: PluginDirectory;
 } ) {
 	const admin = useAdminScreen( screen );
-	const { navigate, submit, change } = admin;
+	const { navigate, submit } = admin;
 	const { items, totalItems, upload, favorites } = directory;
-	const [ busy, setBusy ] = useState< string[] >( [] );
 	const [ isUploading, setIsUploading ] = useState( false );
 
 	// The address says which plugin is open. Not on the server, because a drawer needs the page.
@@ -91,30 +76,12 @@ export function PluginsScreen( {
 			url.searchParams.set( 'plugin', slug );
 		} else {
 			url.searchParams.delete( 'plugin' );
+			url.searchParams.delete( 'section' );
 		}
 		replaceAddress( url.href );
 	}, [] );
 
-	const run: Run = ( slug, name, { type, plugin, url } ) => {
-		if ( type !== 'activate' && ! canRunUpdates() ) {
-			// The server needs credentials, and this screen asks for them.
-			window.location.assign( url! );
-			return;
-		}
-		setBusy( ( current ) => [ ...current, slug ] );
-		change( async () => {
-			try {
-				await runUpdate( `${ type! }-plugin`, { slug, name, plugin } );
-				// A plugin can add to the menu, and its card has another button now.
-				await submit( ( send ) => send( window.location.href ) );
-			} finally {
-				setBusy( ( current ) =>
-					current.filter( ( other ) => other !== slug )
-				);
-			}
-			return DONE[ type! ]( name );
-		} );
-	};
+	const [ busy, run ] = usePluginActions( admin );
 
 	// Another part of the directory starts at the top.
 	const ref = useRef< HTMLUListElement >( null );
@@ -183,16 +150,10 @@ export function PluginsScreen( {
 						ref={ ref }
 						className="admin-app__cards"
 						onClick={ ( event ) => {
-							const link = (
-								event.target as Element
-							 ).closest< HTMLAnchorElement >(
-								'a.open-plugin-details-modal'
+							const link = ( event.target as Element ).closest(
+								'a'
 							);
-							const slug =
-								link &&
-								new URL( link.href ).searchParams.get(
-									'plugin'
-								);
+							const slug = link && getLinkedPlugin( link )?.slug;
 							if ( slug ) {
 								event.preventDefault();
 								event.stopPropagation();
@@ -214,6 +175,7 @@ export function PluginsScreen( {
 			</DirectoryFrame>
 			<PluginDetails
 				slug={ openSlug }
+				section={ screen.args.section }
 				plugin={ items.find( ( { slug } ) => slug === openSlug ) }
 				isBusy={ busy.includes( openSlug ?? '' ) }
 				onRun={ run }

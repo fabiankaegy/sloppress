@@ -546,9 +546,15 @@ export interface ViewGrid extends ViewBase {
 		 *
 		 * With `'auto'`, every preview keeps its own height, and the grid
 		 * closes the gaps below shorter items. Not used while scrolling
-		 * infinitely.
+		 * infinitely. The items have a frame then, as with `hasFrame`.
 		 */
 		aspectRatio?: MediaAspectRatio;
+
+		/**
+		 * Whether each item has a frame, with the title and the actions in
+		 * its footer.
+		 */
+		hasFrame?: boolean;
 
 		/**
 		 * How the media field fills the preview box. `'cover'` crops it to

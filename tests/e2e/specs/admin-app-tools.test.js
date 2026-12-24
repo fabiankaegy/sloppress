@@ -257,15 +257,24 @@ test.describe( 'Tools in the admin app', () => {
 		expect( slugs ).toEqual( [ 'tumblr-importer', 'tumblr-importer' ] );
 		await checkPage();
 
+		// The panel of the app, and not the frame of WordPress.
+		await page.route( /tab=plugin-information/, ( route ) =>
+			route.fulfill( {
+				contentType: 'text/html',
+				body: `<!DOCTYPE html><body id="plugin-information">
+					<div id="plugin-information-title"><h2>Tumblr Importer</h2></div>
+					<div id="plugin-information-tabs"><a name="description" href="#">Description</a></div>
+					<div id="section-holder"><div id="section-description">Posts from Tumblr.</div></div>`,
+			} )
+		);
 		await card( 'Tumblr' )
 			.getByRole( 'link', { name: 'Details of the Tumblr importer' } )
 			.click();
-		await expect( page.locator( '#TB_window' ) ).toBeVisible();
-		await expect(
-			page.getByRole( 'dialog', { name: 'Plugin details' } )
-		).toBeVisible();
+		const details = page.getByRole( 'dialog', { name: 'Tumblr Importer' } );
+		await expect( details ).toContainText( 'Posts from Tumblr.' );
+		await expect( page.locator( '#TB_window' ) ).toHaveCount( 0 );
 		await page.keyboard.press( 'Escape' );
-		await expect( page.locator( '#TB_window' ) ).toBeHidden();
+		await expect( details ).toHaveCount( 0 );
 
 		await card( 'Acme Platform' )
 			.getByRole( 'link', { name: 'Run the Acme Platform importer' } )

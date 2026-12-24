@@ -971,4 +971,21 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'A notice of a plugin', $html );
 		$this->assertStringEndsWith( $content, $html );
 	}
+
+	/**
+	 * @covers ::wp_admin_app_prepare_theme_image
+	 */
+	public function test_the_forms_for_the_image_of_a_theme_are_in_sections() {
+		$body = $this->parse(
+			'<h3>Background Image</h3><h2>Background Image</h2><table class="form-table"><tr><th>Upload</th><td><form id="upload-form"><input type="file"></form></td></tr></table>' .
+			'<h2>Display Options</h2><form method="post"><table class="form-table"><tr><th>Color</th><td><input name="color"></td></tr></table></form>'
+		);
+		wp_admin_app_prepare_theme_image( $body );
+
+		$section = $body->querySelector( '.admin-app__sections' );
+		$this->assertStringContainsString( 'Background Image', $section->textContent );
+		$this->assertNotNull( $section->querySelector( '#upload-form [type="file"]' ) );
+		$this->assertSame( 'Display Options', $body->querySelector( 'form[method] > h2' )->textContent );
+		$this->assertCount( 2, $body->querySelectorAll( 'h2' ), 'Nothing is there twice.' );
+	}
 }

@@ -45,6 +45,7 @@ import {
 	type ChangedList,
 } from './list-actions';
 import { ConfirmDialog } from './confirm-dialog';
+import { PluginLinks } from './directory/plugin-links';
 import { getTabName } from './list-changes';
 import { getView, getViewUrl } from './list-view';
 import { QuickEditPanel } from './quick-edit-panel';
@@ -56,6 +57,7 @@ import type { List, Row, Screen } from './types';
 import { useForms } from './use-forms';
 /* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
 import './style.css';
+import './directory/style.css';
 import './network/style.css';
 import './quick-edit.css';
 import './sorting/style.css';
@@ -728,6 +730,7 @@ export function ListContent( {
 				/>
 				{ children }
 			</div>
+			<PluginLinks admin={ admin } />
 		</AdminScreen>
 	);
 }

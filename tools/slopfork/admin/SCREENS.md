@@ -29,8 +29,8 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `comment.php` | done |  |
 | `contribute.php` | done, release text |  |
 | `credits.php` | done, release text |  |
-| `custom-background.php` | no screen | Only loads its class. The screen is `themes.php?page=` |
-| `custom-header.php` | no screen | Only loads its class. The screen is `themes.php?page=` |
+| `custom-background.php` | done | The screen is `themes.php?page=custom-background`, for a theme that supports it. |
+| `custom-header.php` | done | The screen is `themes.php?page=custom-header`, for a theme that supports it. The step that crops an image keeps its markup |
 | `customize.php` | own app | The Customizer |
 | `edit-comments.php` | done |  |
 | `edit-form-advanced.php` | open | The classic form of a post. `post.php` and `post-new.php` load it. Pull request 156 of this repository converts it |
@@ -57,7 +57,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `load-scripts.php` | no screen | Answers requests |
 | `load-styles.php` | no screen | Answers requests |
 | `media-new.php` | done |  |
-| `media-upload.php` | no screen | The dialog for files from before the media modal, in an `iframe` |
+| `media-upload.php` | no screen | The dialog for files from before the media modal, in an `iframe`. It has the design of the app, and the markup of WordPress and plugins |
 | `media.php` | no screen | Only redirects |
 | `menu-header.php` | no screen | Part of the screens |
 | `menu.php` | no screen | Part of the screens |
@@ -84,7 +84,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `options-writing.php` | done |  |
 | `options.php` | done |  |
 | `plugin-editor.php` | done |  |
-| `plugin-install.php` | done | A tab that a plugin prints on its own keeps its markup |
+| `plugin-install.php` | done | A tab that a plugin prints on its own keeps its markup. The page with the details of a plugin only shows in a frame, and its address opens the drawer |
 | `plugins.php` | done |  |
 | `post-new.php` | no screen | Loads the block editor or the classic form |
 | `post.php` | done | The page of a file. For other posts, it loads the block editor or the classic form |

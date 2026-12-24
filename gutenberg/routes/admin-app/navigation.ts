@@ -839,7 +839,13 @@ function takeMessages(
 			}
 			const label = link?.textContent?.trim() ?? '';
 			const text = notice.textContent?.trim() ?? '';
-			const content = label ? text.replace( label, '' ).trim() : text;
+			const [ before, ...rest ] = label ? text.split( label ) : [ text ];
+			let after = rest.join( label );
+			if ( ! canUndo && before.trim() ) {
+				// "Visit your site to see how it looks." is only about the link.
+				after = after.replace( /^\s[^.!?。]*[.!?。]?/, '' );
+			}
+			const content = ( before + after ).trim();
 			if ( label && ! /[.!?。]$/.test( content ) ) {
 				// The link is a part of the sentence.
 				return [];

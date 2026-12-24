@@ -1,12 +1,7 @@
 'use client';
 
 import { Button as WCButton } from '@wordpress/components';
-import {
-	createInterpolateElement,
-	useLayoutEffect,
-	useRef,
-	useState,
-} from '@wordpress/element';
+import { createInterpolateElement, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import {
 	AdminScreen,
@@ -14,6 +9,7 @@ import {
 	useAdminScreen,
 } from '@wordpress/routes-admin-app';
 import type { CSSProperties, MouseEvent } from 'react';
+import { PluginLinks } from '../directory/plugin-links';
 import { canRunUpdates, runUpdates } from '../updates';
 import { useForms } from '../use-forms';
 import { getNavigation } from '../tabs';
@@ -23,6 +19,7 @@ import type { Importer, Importers, ToolProps } from './types';
 /* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
 import '../style.css';
 import '../content.css';
+import '../directory/style.css';
 import './style.css';
 /* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
@@ -120,8 +117,6 @@ function ImporterCard( {
 			{ detailsUrl && (
 				<p className="admin-app__importer-links">
 					<a
-						// The scripts of WordPress open it in a dialog.
-						className="thickbox open-plugin-details-modal"
 						href={ detailsUrl }
 						aria-label={ sprintf(
 							/* translators: %s: The name of an importer. */
@@ -149,17 +144,6 @@ export function ImportScreen( { screen, tool }: ToolProps< Importers > ) {
 	const { submit, showMessage } = admin;
 	const plugins = useRef< HTMLDivElement >( null );
 	useForms( plugins, screen, admin );
-	const importers = useRef< HTMLUListElement >( null );
-	useLayoutEffect( () => {
-		const element = importers.current;
-		// The scripts of WordPress run again for new data, and React keeps the element. Without
-		// this, a click would open the details once more for each time.
-		return () => {
-			if ( element ) {
-				( window as any ).jQuery?.( element ).off( 'click' );
-			}
-		};
-	}, [ tool ] );
 	const [ installing, setInstalling ] = useState< string >();
 
 	const install = async ( { id, slug, name }: Importer ) => {
@@ -182,8 +166,7 @@ export function ImportScreen( { screen, tool }: ToolProps< Importers > ) {
 		<AdminScreen admin={ admin } navigation={ getNavigation( screen ) }>
 			<div className="admin-app__tool admin-app__import">
 				{ tool.importers.length ? (
-					// The scripts of WordPress look for `.wrap`.
-					<ul ref={ importers } className="admin-app__importers wrap">
+					<ul className="admin-app__importers">
 						{ tool.importers.map( ( importer ) => (
 							<ImporterCard
 								key={ importer.name }
@@ -232,6 +215,7 @@ export function ImportScreen( { screen, tool }: ToolProps< Importers > ) {
 					/>
 				</div>
 			</div>
+			<PluginLinks admin={ admin } />
 		</AdminScreen>
 	);
 }

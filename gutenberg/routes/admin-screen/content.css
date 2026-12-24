@@ -325,3 +325,41 @@
 		}
 	}
 }
+
+/* The title of an error is a sentence. */
+.admin-app__page:has(.admin-app__error-actions) h1 {
+	white-space: normal;
+}
+
+.admin-app__error {
+	padding-block-start: var(--wpds-dimension-padding-2xl);
+}
+
+.admin-app__error-message {
+	max-width: 720px;
+	margin-block-end: var(--wpds-dimension-gap-lg);
+	font-size: var(--wpds-typography-font-size-md);
+	line-height: var(--wpds-typography-line-height-md);
+	overflow-wrap: anywhere;
+
+	> :first-child {
+		margin-block-start: 0;
+	}
+
+	> :last-child {
+		margin-block-end: 0;
+	}
+}
+
+/* The part to crop is on top of the image, at any size. */
+.admin-app__content [id="crop_image"] {
+	isolation: isolate;
+	width: fit-content;
+	max-width: 100%;
+}
+
+.admin-app__content [id="crop_image"] > img {
+	display: block;
+	max-width: 100%;
+	height: auto;
+}

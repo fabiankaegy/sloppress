@@ -681,8 +681,9 @@ Large sites get less work for the database: the list of pages is flat above 5,00
 - **A form** keeps its controls. PHP moves their table rows into sections, so what the form sends is the same, and scripts still find their elements. A layout says which row is in which section. Rows that no layout mentions have a section of their own. After saving, only the markup that is different changes. The button says "Save" and waits until something is different from what the server has, and says "Saved" afterwards. A form with several buttons, or an editor whose changes the app cannot see, keeps its buttons as they are. The button that saves is at the end of the footer, and what deletes the item at its start. The form next to a list has the same footer. The form of a comment has no rows, so `wp_admin_app_prepare_comment_form()` makes them from its boxes. A value that nobody can change is text, and its control stays hidden for scripts.
 - **Authorize Application and All Settings** have components of their own, in `core-pages/`. The files still run all checks, and `admin-app-core-pages.php` reads the texts, the fields of plugins and the rules from what they print. The first one has the hooks of `auth-app.js`, and builds the same address for the application. All Settings only sends the options that are different, because the others can have changed since the screen opened. An option whose name PHP would change in a form can only be read there. The classic form empties it.
 - **The screens about WordPress** have their title, sentence and tabs in the header. Their text belongs to the release, so it stays as it is, and `core-pages.css` gives it the design.
-- **The plugin directory** has cards, a drawer with the details, and a dialog for a file. A card has what the classic card prints, with the links and notes of plugins. Only the numbers come from the answer of WordPress.org. The button installs, updates or activates in its place, with the requests of `wp.updates`. A plugin that is open is in the `plugin` argument of the URL. A tab that a plugin prints on its own keeps its markup.
-- **The theme directory** is the same frame, with a card for each screenshot. The classic screen gets its themes with a request of its script. Here PHP asks WordPress.org while the screen renders, with the same fields and the same filters, so the first HTML has the themes. The features to filter by are in the `features` argument of the URL, and the kind of search in `type`. The classic screen has neither of them in the URL. Activating a theme asks first, because it changes the whole site.
+- **The plugin directory** has cards, a drawer with the details, and a dialog for a file. A card has what the classic card prints, with the links and notes of plugins. Only the numbers come from the answer of WordPress.org. The button installs, updates or activates in its place, with the requests of `wp.updates`. A plugin that is open is in the `plugin` argument of the URL. The drawer also opens for links to the details that WordPress shows in a frame (`tab=plugin-information`), on every list and form, and that address leads to it in a new tab. Only a real frame still gets the page of WordPress. A tab that a plugin prints on its own keeps its markup.
+- **The theme directory** is the same frame, with a card for each screenshot. The installed themes have the same card and the same drawer (`ThemeDrawer`): a frame with the name and one line in its footer, and the button, the status or the menu at the end. The version and the author are only in the drawer. The installed ones come from `DataViews`, whose layout `grid` has `hasFrame` for it. The classic screen gets its themes with a request of its script. Here PHP asks WordPress.org while the screen renders, with the same fields and the same filters, so the first HTML has the themes. The features to filter by are in the `features` argument of the URL, and the kind of search in `type`. The classic screen has neither of them in the URL. Activating a theme asks first, because it changes the whole site.
+- **The background and the header of a theme** keep their two forms and their scripts, so the preview, the media library and cropping work as before. They open from `themes.php?page=`, only for a theme that supports them.
 - **After an installation or an upload** (`update.php`), the result is the title, and what to do next are buttons. The steps are below, or above when it failed. When an uploaded file would replace something, the screen has the comparison of WordPress, which plugins can filter, and asks. A file that is not an archive leaves the dialog open, for another one.
 - **Anything else** keeps the markup of WordPress, with the design of the app. After a request, the new markup replaces the old one, and the scripts of the screen run again.
 
@@ -903,6 +904,19 @@ The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays th
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminAppWidgets.php`, `tests/e2e/specs/admin-app-widgets.test.js` with the example plugin `tests/e2e/assets/classic-widgets.php`, and `gutenberg/routes/admin-screen/widgets/test/`.
 
+### Errors in the admin
+
+**Intent:** "You are not allowed to access this page" and other errors have the menu, the toolbar and the design of every other screen, and say how to go on. Before, they were a gray page where only the back button of the browser helped.
+
+**How it works:** `wp_die_handler` gets the function `wp_admin_app_die()` for errors of the admin. It takes the screen that has already started away, and prints a page with the status of the error. A short first sentence or a heading is the title, and a link that is alone in its paragraph is a button. Where that does not work, the page of WordPress shows: before there is a menu, in frames, for ajax, when a plugin has a handler of its own, for answers with a status below 400, and for requests of the app, which show the message themselves.
+
+**When syncing:** `comment_footer_die()` calls `wp_die()` when the page has not started, because it printed a sentence without any design.
+
+- `src/wp-admin/includes/admin-app-errors.php`: the page.
+- `gutenberg/routes/admin-screen/error-screen.tsx`: the screen.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminAppErrors.php` and `tests/e2e/specs/admin-app-errors.test.js`.
+
 ### New screens are screens of the admin app
 
 **Intent:** We do not add classic screens. A new screen renders on the server with the parts of the app, so it opens without a page load, and changes show at once.
@@ -962,6 +976,7 @@ No rule may start with `body:has(…)` or something else around the app. Browser
 - The seven text styles, such as `--wp-admin-text-label`, are at the start of `admin-classes.css`.
 - `gutenberg/tools/stylelint/admin-app.js`: the rules that keep it one design. The CSS of the app can only use the variables of the design system, and the text styles. `gutenberg/.stylelintrc.mjs` loads them. `gutenberg/test/integration/admin-app-design.test.js` does the same for headers and lists. The guide is `README.md` in `gutenberg/routes/admin-screen/`.
 - `src/wp-admin/css/admin-design.css`: the menu, and what every screen of the app has. It changes the look of the Gutenberg packages from here, so that the packages stay the same as upstream.
+- `src/wp-admin/css/deprecated-media-design.css`: the media window from before the media modal, which only plugins open. It loads only there. Plugins fill it with their own markup, so it is not in the app.
 - `gutenberg/packages/boot/src/components/root/_layout.module.scss`: the backdrop.
 - `gutenberg/routes/admin-app/panel.tsx` and the styles next to it: the panels. The header is in `screen.tsx`.
 - `gutenberg/packages/admin-ui/src/navigation/types.ts`: a label can have a quieter part, for the number of items of a view.

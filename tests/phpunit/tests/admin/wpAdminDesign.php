@@ -130,4 +130,17 @@ class Tests_Admin_wpAdminDesign extends WP_UnitTestCase {
 
 		$this->assertFalse( wp_style_is( 'admin-bar-design' ) );
 	}
+
+	/**
+	 * @covers ::wp_admin_design_enqueue_styles
+	 */
+	public function test_only_the_old_media_window_has_its_stylesheet() {
+		set_current_screen( 'media' );
+		wp_admin_design_enqueue_styles();
+		$this->assertFalse( wp_style_is( 'deprecated-media-design' ) );
+
+		wp_enqueue_style( 'deprecated-media' );
+		wp_admin_design_enqueue_styles();
+		$this->assertTrue( wp_style_is( 'deprecated-media-design' ) );
+	}
 }

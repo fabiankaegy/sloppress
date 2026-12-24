@@ -81,16 +81,22 @@ const submitChange = (
 /**
  * Clicks the control of the classic table, which is still in the page. Scripts of
  * plugins can listen to it. When none stops the click, `useForms()` sends the request.
+ * A link that is not among the row actions there, such as "Visit plugin site", is
+ * clicked in a copy.
  *
  * @param item The row.
  * @param id   The name of the row action.
  */
 function clickControl( item: Row, id: string ) {
-	document
-		.querySelector< HTMLElement >(
-			`[data-admin-app-row="${ CSS.escape( item.id ) }"] [data-admin-app-control="${ CSS.escape( id ) }"]`
-		)
-		?.click();
+	const control = document.querySelector< HTMLElement >(
+		`[data-admin-app-row="${ CSS.escape( item.id ) }"] [data-admin-app-control="${ CSS.escape( id ) }"]`
+	);
+	const html = item.actions[ id ]?.html;
+	if ( control ) {
+		control.click();
+	} else if ( html ) {
+		clickRowAction( html );
+	}
 }
 
 /**
@@ -331,6 +337,15 @@ async function sendReply( list: List, reply: Row[ 'reply' ], text: string ) {
 	}
 }
 
+/**
+ * Returns the name of the action that takes back another one, such as "unspam" for "spam".
+ * A row that has one of them does not need the other.
+ *
+ * @param id The name of the action.
+ */
+const getOpposite = ( id: string ) =>
+	id.startsWith( 'un' ) ? id.slice( 2 ) : `un${ id }`;
+
 /** How many names a dialog has. */
 const MAX_NAMES = 5;
 
@@ -403,6 +418,7 @@ export function useListActions( changedList: ChangedList ): Action< Row >[] {
 					// The bulk action of a plugin has no link in the rows.
 					( !! bulkId &&
 						! action.isInRow &&
+						! item.actions[ getOpposite( id ) ] &&
 						! list.itemType &&
 						item.isSelectable &&
 						! list.rows.some( ( { actions } ) => actions[ id ] ) ),
