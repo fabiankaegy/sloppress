@@ -96,7 +96,7 @@ function animate(
  * @return The copy, which nobody can use.
  */
 function copyScreen(): HTMLElement | undefined {
-	const app = document.querySelector( APP );
+	const app = document.querySelector< HTMLElement >( APP );
 	if ( ! app || ! canMove() ) {
 		return undefined;
 	}
@@ -134,6 +134,8 @@ function copyScreen(): HTMLElement | undefined {
 	copy.inert = true;
 	copy.setAttribute( 'aria-hidden', 'true' );
 	copyOffsets.set( copy, offsets );
+	// Reading it later would make the browser calculate the new screen twice.
+	copy.style.top = `${ app.offsetTop }px`;
 	return copy;
 }
 
@@ -144,9 +146,13 @@ function copyScreen(): HTMLElement | undefined {
  */
 function showCopy( copy: HTMLElement ) {
 	const app = document.querySelector< HTMLElement >( APP )!;
-	// After the app, so that scripts that look for an ID find the one of the new screen.
-	app.after( copy );
-	copy.style.top = `${ app.offsetTop }px`;
+	// After the app, so that scripts that look for an ID find the one of the new screen. And after
+	// everything else, because plugins have styles that depend on what is before an element. The
+	// browser would calculate all that comes after the copy again. An older copy stays on top.
+	app.parentElement!.insertBefore(
+		copy,
+		app.parentElement!.querySelector( `:scope > .${ COPY_CLASS }` )
+	);
 	copyOffsets.get( copy )?.forEach( ( [ element, top, left ] ) => {
 		element.scrollTop = top;
 		element.scrollLeft = left;
@@ -185,6 +191,13 @@ const moveBy = ( distance: number ) =>
 export function rememberScreen() {
 	nextCopy = copyScreen();
 }
+
+/** Tells whether the page of the last screen was scrolled. Without a copy, it could be. */
+export const wasScrolled = () =>
+	! nextCopy ||
+	copyOffsets
+		.get( nextCopy )!
+		.some( ( [ element ] ) => element.matches( '.admin-app__page' ) );
 
 /**
  * Moves from the content of a copy to the one that is on the page now. The surface stays,

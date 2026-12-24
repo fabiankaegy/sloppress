@@ -442,9 +442,17 @@ a:not(.button):is(:hover, :focus-visible) {
 	opacity: 1;
 }
 
-.is-behind-editor:not(.has-editor-in-preview) .admin-app__page > *,
-.is-behind-editor .admin-app__page:has([data-admin-app-editor]) > * {
-	opacity: 0;
+/*
+ * The variable is for the page with the preview. With `:has()` and `> *` in one selector, the browser
+ * calculates the styles of the whole page again whenever anything is added to it.
+ */
+.is-behind-editor:not(.has-editor-in-preview) .admin-app__page,
+.is-behind-editor .admin-app__page:has([data-admin-app-editor]) {
+	--admin-app-page-opacity: 0;
+}
+
+.is-behind-editor .admin-app__page > * {
+	opacity: var(--admin-app-page-opacity, 1);
 }
 
 /* One content is gone before the other one is readable, and the surface is never empty for long. */
