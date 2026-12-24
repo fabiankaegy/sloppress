@@ -1,4 +1,4 @@
-import { useMemo } from '@wordpress/element';
+import { startTransition, useMemo } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import {
 	callServer,
@@ -6,12 +6,40 @@ import {
 	inOrder,
 	RequestError,
 	revertChange,
+	runInSteps,
+	STEP,
 	type AdminScreenState,
 	type ListChange,
 } from '@wordpress/routes-admin-app';
 import { getActionChange, getEdit } from './post-changes';
 import type { Changes, QuickEditProblem } from './quick-edit-context';
 import type { ChosenPage, Item, Screen, ServerFunctions } from './types';
+
+/**
+ * Fails when the server could not change all posts.
+ *
+ * @param errors The reasons.
+ * @param done   How many it changed.
+ * @param total  How many it should have changed.
+ */
+function throwErrors( errors: string[], done: number, total: number ) {
+	if ( errors.length ) {
+		throw new RequestError(
+			[
+				done > 0 &&
+					sprintf(
+						/* translators: 1: Number of items that changed. 2: Number of all items. */
+						__( 'Only %1$s of %2$s items changed.' ),
+						done.toLocaleString(),
+						total.toLocaleString()
+					),
+				...errors,
+			]
+				.filter( Boolean )
+				.join( ' ' )
+		);
+	}
+}
 
 /**
  * Returns the functions that change posts. The list shows each change until the server has made
@@ -22,14 +50,16 @@ import type { ChosenPage, Item, Screen, ServerFunctions } from './types';
  * @param options.screen          The data of the screen.
  * @param options.items           The posts on the page.
  * @param options.showChange      Shows a change of the list.
+ * @param options.setLongChange   Shows one that takes long, until it gets null.
  * @param options.shownStatus     The status of the posts in the open view, when it does not have all.
  * @param options.serverFunctions The functions from `actions.ts`.
  */
 export function usePostChanges( {
-	admin: { change, undo },
+	admin: { change, changeInBackground, undo },
 	screen,
 	items,
 	showChange,
+	setLongChange,
 	shownStatus,
 	serverFunctions,
 }: {
@@ -37,55 +67,127 @@ export function usePostChanges( {
 	screen: Screen;
 	items: Item[];
 	showChange: ( change: ListChange< Item > ) => void;
+	setLongChange: ( change: ListChange< Item > | null ) => void;
 	shownStatus?: string | string[];
 	serverFunctions: ServerFunctions;
 } ) {
 	return useMemo( () => {
 		const { postType, nonce } = screen;
 
+		/**
+		 * Changes posts, and shows it until the server has done it.
+		 *
+		 * @param count      How many posts.
+		 * @param listChange What changes in the list.
+		 * @param run        Sends the change. It can return a message.
+		 */
+		const show = (
+			count: number,
+			listChange: ListChange< Item >,
+			run: Parameters< typeof change >[ 0 ]
+		) => {
+			if ( count <= STEP ) {
+				change( () => {
+					showChange( listChange );
+					return run();
+				} );
+				return;
+			}
+			setLongChange( listChange );
+			changeInBackground( run, () =>
+				// Together with the new list, which comes in a transition too.
+				startTransition( () => setLongChange( null ) )
+			);
+		};
+
+		/**
+		 * Takes posts out of the trash, with the status that they had.
+		 *
+		 * @param ids Their IDs.
+		 */
+		const undoInSteps = ( ids: number[] ) =>
+			changeInBackground( async () => {
+				const { done, errors } = await runInSteps( ids, ( someIds ) =>
+					serverFunctions.runAction(
+						postType,
+						nonce,
+						'restore',
+						someIds,
+						'undo',
+						true
+					)
+				);
+				throwErrors( errors, done, ids.length );
+				return sprintf(
+					/* translators: %s: Number of posts. */
+					_n(
+						'%s item restored from the trash.',
+						'%s items restored from the trash.',
+						done
+					),
+					done.toLocaleString()
+				);
+			} );
+
 		return {
 			/**
 			 * Runs an action of core.
 			 *
-			 * @param action  The name of the action.
-			 * @param posts   The posts.
-			 * @param message What to say when it is done.
-			 * @param value   The new title, or the new order.
+			 * @param action     The name of the action.
+			 * @param posts      The posts.
+			 * @param getMessage Returns what to say when it is done, for the posts that changed.
+			 * @param value      The new title, or the new order.
 			 */
 			runAction(
 				action: string,
 				posts: Item[],
-				message: string,
+				getMessage: ( posts: Item[] ) => string,
 				value?: string
 			) {
 				const ids = posts.map( ( { id } ) => id );
-				change( async () => {
-					const listChange = getActionChange(
-						screen,
-						action,
-						posts,
-						value
-					);
-					showChange( listChange );
-					const { errors } = await inOrder( () =>
-						callServer( () =>
-							serverFunctions.runAction(
-								postType,
-								nonce,
-								action,
-								ids,
-								value
-							)
+				const listChange = getActionChange(
+					screen,
+					action,
+					posts,
+					value,
+					items
+				);
+				show( ids.length, listChange, async () => {
+					const {
+						done,
+						errors,
+						ids: sentIds,
+					} = await runInSteps( ids, ( someIds, hasSteps ) =>
+						serverFunctions.runAction(
+							postType,
+							nonce,
+							action,
+							someIds,
+							value,
+							hasSteps
 						)
 					);
-					if ( errors.length ) {
-						throw new RequestError( errors.join( ' ' ) );
-					}
+					throwErrors( errors, done, ids.length );
+					const message = getMessage(
+						posts.slice( 0, sentIds.length )
+					);
 					if ( action !== 'move-to-trash' ) {
 						return message;
 					}
+					// WordPress has the IDs in the URL, and a server may refuse a long one.
+					if ( sentIds.length > STEP ) {
+						return {
+							content: message,
+							actions: [
+								{
+									label: __( 'Undo' ),
+									onClick: () => undoInSteps( sentIds ),
+								},
+							],
+						};
+					}
 					const url = getUndoUrl(
-						`${ screen.bulkUrl }&action=untrash&doaction=undo&ids=${ ids }`
+						`${ screen.bulkUrl }&action=untrash&doaction=undo&ids=${ sentIds }`
 					);
 					const onClick = () =>
 						undo( url, () =>
@@ -162,30 +264,25 @@ export function usePostChanges( {
 				changes: Changes,
 				statusLabel?: string
 			) =>
-				new Promise< QuickEditProblem | undefined >( ( resolve ) =>
-					change( async () => {
-						showChange(
-							getEdit(
-								screen,
-								items.filter( ( { id } ) =>
-									ids.includes( id )
-								),
-								{ ...changes, statusLabel },
-								shownStatus
-							)
-						);
+				new Promise< QuickEditProblem | undefined >( ( resolve ) => {
+					const listChange = getEdit(
+						screen,
+						items.filter( ( { id } ) => ids.includes( id ) ),
+						{ ...changes, statusLabel },
+						shownStatus
+					);
+					show( ids.length, listChange, async () => {
 						try {
-							const { done, errors, fieldErrors } = await inOrder(
-								() =>
-									callServer( () =>
-										serverFunctions.saveQuickEdit(
-											postType,
-											nonce,
-											ids,
-											changes
-										)
+							const { done, errors, fieldErrors } =
+								await runInSteps( ids, ( someIds, hasSteps ) =>
+									serverFunctions.saveQuickEdit(
+										postType,
+										nonce,
+										someIds,
+										changes,
+										hasSteps
 									)
-							);
+								);
 							const isSaved =
 								! errors.length &&
 								! Object.keys( fieldErrors ).length;
@@ -205,7 +302,7 @@ export function usePostChanges( {
 											'%s items updated.',
 											done
 										),
-										String( done )
+										done.toLocaleString()
 									)
 								: undefined;
 						} catch ( error ) {
@@ -221,15 +318,17 @@ export function usePostChanges( {
 							} );
 							return undefined;
 						}
-					} )
-				),
+					} );
+				} ),
 		};
 	}, [
 		change,
+		changeInBackground,
 		undo,
 		screen,
 		items,
 		showChange,
+		setLongChange,
 		shownStatus,
 		serverFunctions,
 	] );

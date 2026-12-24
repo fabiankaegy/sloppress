@@ -62,4 +62,65 @@ test.describe( 'Selecting in the lists of the admin app', () => {
 		await link( 'Milk' ).click();
 		await expect( page ).toHaveURL( /post\.php\?post=\d+&action=edit/ );
 	} );
+
+	test( 'moves all that match to the trash, from the last page, and takes it back', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		// More than the server gets at once.
+		await requestUtils.batchRest(
+			Array.from( { length: 52 }, ( _, index ) => ( {
+				method: 'POST',
+				path: '/wp/v2/posts',
+				body: { title: `Biscuit ${ index }`, status: 'private' },
+			} ) )
+		);
+		const getCount = async ( status ) =>
+			(
+				await requestUtils.rest( {
+					path: '/wp/v2/posts',
+					params: { status, search: 'Biscuit', per_page: 100 },
+				} )
+			).length;
+		await admin.visitAdminPage(
+			'edit.php',
+			'posts_list=app&s=Biscuit&paged=3'
+		);
+		await page.evaluate( () => ( window.isSamePage = true ) );
+		const list = page.locator( '#wp-admin-app' );
+		const snackbar = ( text ) =>
+			page.getByTestId( 'snackbar' ).filter( { hasText: text } );
+
+		await list.locator( 'tbody' ).getByRole( 'checkbox' ).first().click();
+		await list.getByRole( 'button', { name: '1 item selected' } ).click();
+		await page
+			.getByRole( 'menuitem', { name: 'Select all 52 items' } )
+			.click();
+		await expect(
+			list.getByRole( 'button', { name: '52 items selected' } )
+		).toBeVisible();
+
+		await list.getByRole( 'button', { name: 'Trash', exact: true } ).click();
+		const dialog = page.getByRole( 'dialog' );
+		await expect( dialog ).toContainText( 'move 52 items to the trash?' );
+		await expect( dialog ).toContainText( 'on all pages' );
+		await dialog.getByRole( 'button', { name: 'Trash' } ).click();
+		await expect(
+			snackbar( '52 items moved to the trash.' )
+		).toBeVisible( { timeout: 20_000 } );
+		expect( await getCount( 'trash' ) ).toBe( 52 );
+
+		await snackbar( 'moved to the trash' )
+			.getByRole( 'button', { name: 'Undo' } )
+			.click();
+		await expect( snackbar( '52 items restored' ) ).toBeVisible( {
+			timeout: 20_000,
+		} );
+		expect( await getCount( 'private' ) ).toBe( 52 );
+		await expect( list.getByRole( 'row' ).nth( 1 ) ).toContainText(
+			'Biscuit'
+		);
+		expect( await page.evaluate( () => window.isSamePage ) ).toBe( true );
+	} );
 } );

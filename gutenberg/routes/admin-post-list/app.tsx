@@ -5,10 +5,9 @@ import {
 	wp_admin_app_get_post_list_screen,
 	wp_admin_app_get_posts,
 } from 'wordpress';
-import { resolveView } from '../../packages/views/src/resolve-view';
 import * as serverFunctions from './actions';
 import { getCells, getTitleStatus } from './cells';
-import { getViewLayers, isSortedByRelevance } from './list-view';
+import { getView, getViewLayers, isSortedByRelevance } from './list-view';
 import { PostList } from './post-list';
 import { PostPane } from './post-pane';
 
@@ -24,17 +23,11 @@ import { PostPane } from './post-pane';
  */
 export default function AdminPostList( { postType }: { postType: string } ) {
 	const screen = wp_admin_app_get_post_list_screen( postType );
-	const { search } = screen;
-	const layers = getViewLayers( screen );
-	const view = resolveView( {
-		...layers,
-		page: Math.max( 1, parseInt( search.paged ?? '', 10 ) || 1 ),
-		search: search.s,
-	} );
+	const view = getView( screen );
 	const { items, ...pagination } = wp_admin_app_get_posts(
 		postType,
 		view,
-		isSortedByRelevance( view, layers.defaultView )
+		isSortedByRelevance( view, getViewLayers( screen ).defaultView )
 	);
 
 	const getForm = ( id: number ) =>

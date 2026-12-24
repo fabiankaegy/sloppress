@@ -644,3 +644,94 @@ it( 'leaves the selection with Escape in the toolbar', async () => {
 		)
 		.toHaveFocus();
 } );
+
+const pagedPosts: Post[] = Array.from( { length: 7 }, ( _, index ) => ( {
+	id: String( index + 1 ),
+	title: `Post ${ index + 1 }`,
+	author: 'Alice',
+} ) );
+
+it( 'selects all items that match, on all pages, until others match', async () => {
+	const callback = vi.fn();
+	const pageOnly = vi.fn();
+	function PagedTable() {
+		const [ view, setView ] = useState< View >( {
+			type: 'table',
+			titleField: 'title',
+			page: 1,
+			perPage: 3,
+		} );
+		const { data, paginationInfo } = filterSortAndPaginate(
+			pagedPosts,
+			view,
+			[ { ...fields[ 0 ], enableGlobalSearch: true } ]
+		);
+		return (
+			<DataViews
+				data={ data }
+				fields={ fields }
+				view={ view }
+				onChangeView={ setView }
+				actions={ [
+					{
+						id: 'edit',
+						label: 'Edit',
+						supportsBulk: true,
+						callback,
+					},
+					{
+						id: 'page-only',
+						label: 'Only with an author',
+						supportsBulk: true,
+						isEligible: ( { author } ) => !! author,
+						callback: pageOnly,
+					},
+				] }
+				paginationInfo={ paginationInfo }
+				defaultLayouts={ { table: true } }
+				// The items only have what the first action needs.
+				getAllItems={ async () =>
+					pagedPosts.map( ( { id } ) => ( {
+						id,
+						title: '',
+						author: '',
+					} ) )
+				}
+			/>
+		);
+	}
+	const user = userEvent.setup();
+	await render( <PagedTable /> );
+	const getButton = ( name: string ) =>
+		page.getByRole( 'button', { name, exact: true } );
+
+	await user.click( page.getByRole( 'checkbox', { name: 'Select Post 1' } ) );
+	await expect
+		.element( getButton( 'Only with an author' ) )
+		.toBeInTheDocument();
+	await user.click( getButton( '1 item selected' ) );
+	await user.click(
+		page.getByRole( 'menuitem', { name: 'Select all 7 items' } )
+	);
+	await expect.element( getButton( '7 items selected' ) ).toBeInTheDocument();
+	// It would only run for the items of the page.
+	await expect
+		.element( getButton( 'Only with an author' ) )
+		.not.toBeInTheDocument();
+
+	await user.click( getButton( 'Next page' ) );
+	await user.click( page.getByRole( 'checkbox', { name: 'Select Post 5' } ) );
+	await expect.element( getButton( '6 items selected' ) ).toBeInTheDocument();
+	await user.click( getButton( 'Edit' ) );
+	expect(
+		callback.mock.calls[ 0 ][ 0 ].map( ( { id }: Post ) => id )
+	).toEqual( [ '1', '2', '3', '4', '6', '7' ] );
+
+	await user.fill( page.getByRole( 'searchbox' ), 'Post 6' );
+	await expect
+		.element( page.getByRole( 'checkbox', { name: 'Select Post 6' } ) )
+		.not.toBeChecked();
+	await expect
+		.element( getButton( '6 items selected' ) )
+		.not.toBeInTheDocument();
+} );

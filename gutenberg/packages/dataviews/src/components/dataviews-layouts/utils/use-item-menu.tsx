@@ -1,10 +1,11 @@
 import { useEvent } from '@wordpress/compose';
 import { useRegistry } from '@wordpress/data';
-import { useEffect, useRef, useState } from '@wordpress/element';
+import { useContext, useEffect, useRef, useState } from '@wordpress/element';
 import {
 	// eslint-disable-next-line @wordpress/use-recommended-components -- Intentional early adoption of the new Menu, pending WordPress/gutenberg#76135.
 	Menu,
 } from '@wordpress/ui';
+import DataViewsContext from '../../dataviews-context';
 import { ActionModal, MenuItemTrigger } from '../../dataviews-item-actions';
 import type { Action, ActionModal as ActionModalType } from '../../../types';
 import getFooterMessage from '../../../utils/get-footer-message';
@@ -59,6 +60,7 @@ export default function useItemMenu< Item >( {
 	selection?: string[];
 } ) {
 	const registry = useRegistry();
+	const { allItems } = useContext( DataViewsContext );
 	const [ menu, setMenu ] = useState< OpenMenu< Item > | null >( null );
 	const [ modal, setModal ] = useState< {
 		action: ActionModalType< Item >;
@@ -97,7 +99,7 @@ export default function useItemMenu< Item >( {
 
 		const isForSelection = selection.length > 1 && selection.includes( id );
 		const items = isForSelection
-			? data.filter( ( current ) =>
+			? ( ( allItems ?? data ) as Item[] ).filter( ( current ) =>
 					selection.includes( getItemId( current ) )
 				)
 			: [ item ];

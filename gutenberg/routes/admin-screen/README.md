@@ -120,6 +120,8 @@ admin.change( async () => {
 
 What `hideNote()` did lasts as long as the change. When the answer is there, the list is the one of the server. When PHP throws an exception, the note is back, and the second text shows. PHP only sends the text of an exception in development, so return what the user can do about it, like quick edit does.
 
+For a change of many items, `runInSteps( ids, run )` sends 50 at a time, and shows how many are done. With more than one step, it belongs into `admin.changeInBackground()`, because React opens no other screen during `change()`. `use-post-changes.ts` in `../admin-post-list/` does both.
+
 ## 4. Leave it
 
 `navigate()` and links ask before unsaved changes are lost, when a listener for `beforeunload` calls `event.preventDefault()`. That also works for page loads. Code that replaces a form in another way calls `canLeave()` first. `replaceAddress( url )` changes the URL without a request, such as for the item that is selected.

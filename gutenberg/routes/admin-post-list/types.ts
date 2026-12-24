@@ -173,7 +173,17 @@ export type Item = Pick<
 	cells: Record< string, ReactNode >;
 	/** The name of the status, when the title has it because there is no column for it. */
 	statusLabel?: string;
+	/** Whether it is one of all posts that match, which only have what the actions of core need. */
+	isPartial?: boolean;
 };
+
+/** Posts that are the same, from `wp_admin_app_get_all_posts()`. */
+export interface PostGroup extends Pick<
+	Post,
+	'status' | 'actions' | 'sitePage'
+> {
+	ids: number[];
+}
 
 export interface ActionResult {
 	done: number;

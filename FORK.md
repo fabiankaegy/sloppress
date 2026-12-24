@@ -744,11 +744,18 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 
 A layout where a click already selects, such as "List" and the pickers, stays as it is.
 
+"Select all 312 items" in that menu selects everything that matches, on all pages. `DataViews` has the prop `getAllItems` for it. In the lists of posts, the server runs the query of the list again and says what the user can do with each post, so the question before an action has the right number. Then:
+
+- The server gets 50 posts at a time (`steps.ts`), and a message says how many are done, with "Stop". Undo works in the same way, and gives each post the status that it had.
+- This does not hold up the rest of the admin: other screens open meanwhile, and the message stays. The browser asks before it closes the page.
+- Actions of plugins are hidden then, because they need the data of each post, or put the IDs in the URL.
+- Another search or filter ends the selection. Above 5,000 posts, the menu only has the page.
+
 **When syncing:** When upstream has a mode for this, take it.
 
-**Files:** in `gutenberg/packages/dataviews/src/components/`: `dataviews-layouts/utils/` (`use-selection-props.ts`, `use-leave-selection.ts`), `dataviews-bulk-actions/`, and `table/` and `grid/` in `dataviews-layouts/`. The color of a selected card is in `src/wp-admin/css/admin-design.css`.
+**Files:** in `gutenberg/packages/dataviews/src/components/`: `dataviews-layouts/utils/` (`use-selection-props.ts`, `use-leave-selection.ts`), `dataviews-bulk-actions/`, and `table/` and `grid/` in `dataviews-layouts/`. The color of a selected card is in `src/wp-admin/css/admin-design.css`. `wp_admin_app_get_all_posts()` in `src/wp-admin/includes/admin-app.php`, `steps.ts` in `gutenberg/routes/admin-app/`, and `use-post-changes.ts` in `gutenberg/routes/admin-post-list/`.
 
-**Tests:** `gutenberg/packages/dataviews/src/dataviews/test/bulk-selection.browser.test.tsx` and `tests/e2e/specs/admin-app-selecting.test.js`.
+**Tests:** `gutenberg/packages/dataviews/src/dataviews/test/bulk-selection.browser.test.tsx`, `gutenberg/routes/admin-app/test/steps.jsdom.test.ts`, `tests/phpunit/tests/admin/wpAdminApp.php` and `tests/e2e/specs/admin-app-selecting.test.js`.
 
 ### Admin app: how screens move
 

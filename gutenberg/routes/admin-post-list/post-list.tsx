@@ -19,7 +19,10 @@ import {
 	AdminPanel,
 	AdminScreen,
 	focusRow,
+	callServer,
+	changeList,
 	getItemCount,
+	inOrder,
 	ListDrawer,
 	movePanels,
 	openLink,
@@ -27,6 +30,7 @@ import {
 	useAdminScreen,
 	useListAndDetail,
 	useOptimisticList,
+	type ListChange,
 } from '@wordpress/routes-admin-app';
 import { getUserModifications } from '../../packages/views/src/resolve-view';
 import {
@@ -68,6 +72,23 @@ const getItemLevel = ( item: Item ) => item.level;
 const canEdit = ( item: Item ) => item.actions.includes( 'edit' );
 const getEditUrl = ( item: Item ) =>
 	item.editUrl ?? `post.php?post=${ item.id }&action=edit`;
+
+/** With more posts, an action for all of them would take too long. The server has the same limit. */
+const MAX_ITEMS = 5000;
+
+const PARTIAL_ITEM = {
+	title: '',
+	level: 0,
+	states: [],
+	link: '',
+	revisions: null,
+	order: 0,
+	rowActions: {},
+	record: null,
+	editUrl: null,
+	cells: {},
+	isPartial: true,
+};
 
 /**
  * Runs a function for a click on a link, unless it is one that opens another tab.
@@ -116,18 +137,23 @@ export function PostList( {
 	const [ selection, setSelection ] = useState< string[] >( [] );
 	const admin = useAdminScreen( screen );
 	const { navigate, submit, change, showMessage } = admin;
+	const [ longChange, setLongChange ] = useState< ListChange< Item > | null >(
+		null
+	);
 	const [ { rows: items, total, counts, isChanged }, showChange ] =
 		useOptimisticList(
-			useMemo(
-				() => ( {
+			useMemo( () => {
+				const list = {
 					rows: serverItems,
 					total: pagination.totalItems,
 					counts: Object.fromEntries(
 						viewList.map( ( { slug, count } ) => [ slug, count ] )
 					),
-				} ),
-				[ serverItems, pagination, viewList ]
-			),
+				};
+				return longChange
+					? changeList( list, longChange, getItemId )
+					: list;
+			}, [ serverItems, pagination, viewList, longChange ] ),
 			getItemId
 		);
 	const [ trashed, setTrashed ] = useState< Item | null >( null );
@@ -300,9 +326,31 @@ export function PostList( {
 		screen,
 		items,
 		showChange,
+		setLongChange,
 		shownStatus,
 		serverFunctions,
 	} );
+	/** Returns all posts that match, with only what the actions of core need. */
+	const getAllItems = async (): Promise< Item[] > => {
+		try {
+			// After the changes that the list already shows.
+			const groups = await inOrder( () =>
+				callServer( () =>
+					serverFunctions.getAllPosts( postType, nonce )
+				)
+			);
+			return groups.flatMap( ( { ids, ...group } ) =>
+				ids.map( ( id ) => ( { ...PARTIAL_ITEM, ...group, id } ) )
+			);
+		} catch ( error ) {
+			showMessage(
+				__(
+					'The items could not be selected. Reload the page and try again.'
+				)
+			);
+			throw error;
+		}
+	};
 	const quickEditRowRef = useRef( 0 );
 	const onQuickEdit = useCallback(
 		( posts: Item[] ) => {
@@ -605,7 +653,9 @@ export function PostList( {
 						...plugins.actions,
 					] }
 					isLoading={
-						( admin.isNavigating || admin.isChanging ) &&
+						( admin.isNavigating ||
+							admin.isChanging ||
+							!! longChange ) &&
 						// The next posts are on their way.
 						( ! isChanged || ( ! items.length && total > 0 ) )
 					}
@@ -643,6 +693,9 @@ export function PostList( {
 						</a>
 					) }
 					searchLabel={ labels.search }
+					getAllItems={
+						total <= MAX_ITEMS ? getAllItems : undefined
+					}
 					empty={ labels.notFound }
 				/>
 			</div>

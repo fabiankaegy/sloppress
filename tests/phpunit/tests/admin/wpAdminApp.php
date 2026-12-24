@@ -902,6 +902,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 			'an action'      => array( 'wp_admin_app_run_post_action', array( 'move-to-trash', $ids ) ),
 			'the view'       => array( 'wp_admin_app_save_post_list_view', array( array( 'perPage' => 50 ) ) ),
 			'filter values'  => array( 'wp_admin_app_get_field_elements', array( 'author' ) ),
+			'all posts'      => array( 'wp_admin_app_get_all_posts', array( array( 'filters' => array() ) ) ),
 			'quick edit'     => array( 'wp_admin_app_get_quick_edit', array( $ids ) ),
 			'saving changes' => array( 'wp_admin_app_save_quick_edit', array( $ids, array( 'title' => 'Coffee' ) ) ),
 		);
@@ -940,6 +941,73 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 
 		$this->expectException( RuntimeException::class );
 		wp_admin_app_get_quick_edit( 'post', $nonce, array( $other ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_all_posts
+	 * @covers ::wp_admin_app_query_post_ids
+	 */
+	public function test_all_posts_that_match_are_there_on_every_page() {
+		$drafts  = self::factory()->post->create_many( 25, array( 'post_status' => 'draft' ) );
+		$private = self::factory()->post->create( array( 'post_status' => 'private' ) );
+		self::factory()->post->create_many( 2, array( 'post_status' => 'trash' ) );
+		self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$_GET['paged']     = '9';
+		$_REQUEST['paged'] = '9';
+		$nonce             = wp_create_nonce( 'admin-app-posts-post' );
+		$get_ids           = static function ( $filters ) use ( $nonce ) {
+			$ids = array_merge( ...array_column( wp_admin_app_get_all_posts( 'post', $nonce, array( 'filters' => $filters ) ), 'ids' ) );
+			sort( $ids );
+			return $ids;
+		};
+		$status            = static function ( $value ) {
+			return array(
+				array(
+					'field'    => 'status',
+					'operator' => 'isAny',
+					'value'    => $value,
+				),
+			);
+		};
+
+		$this->assertSame( $drafts, $get_ids( $status( array( 'draft' ) ) ) );
+		$this->assertSame( array( ...$drafts, $private ), $get_ids( $status( array( 'draft', 'private' ) ) ) );
+
+		$groups = wp_admin_app_get_all_posts( 'post', $nonce, array( 'filters' => $status( array( 'trash' ) ) ) );
+		$this->assertCount( 1, $groups, 'Posts that are the same are one group.' );
+		$this->assertSame( array( 'restore', 'permanently-delete' ), $groups[0]['actions'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_all_posts
+	 */
+	public function test_all_posts_say_what_the_user_can_do_with_them() {
+		$own   = self::factory()->post->create( array( 'post_author' => self::$author_id ) );
+		$other = self::factory()->post->create( array( 'post_author' => self::$admin_id ) );
+		wp_set_current_user( self::$author_id );
+
+		$actions = array();
+		foreach ( wp_admin_app_get_all_posts( 'post', wp_create_nonce( 'admin-app-posts-post' ), array() ) as $group ) {
+			$actions += array_fill_keys( $group['ids'], $group['actions'] );
+		}
+		$this->assertSame( array( 'quick-edit', 'move-to-trash' ), $actions[ $own ] );
+		$this->assertSame( array(), $actions[ $other ] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_restore_post
+	 */
+	public function test_undo_gives_posts_the_status_from_before_the_trash() {
+		$post_id = self::factory()->post->create( array( 'post_status' => 'private' ) );
+		$nonce   = wp_create_nonce( 'admin-app-posts-post' );
+		foreach ( array(
+			'undo' => 'private',
+			''     => 'draft',
+		) as $value => $status ) {
+			wp_trash_post( $post_id );
+			wp_admin_app_run_post_action( 'post', $nonce, 'restore', array( $post_id ), $value );
+			$this->assertSame( $status, get_post_status( $post_id ) );
+		}
 	}
 
 	/**

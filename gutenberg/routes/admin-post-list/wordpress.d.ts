@@ -5,6 +5,7 @@ declare module 'wordpress' {
 	type Element = import( './types' ).Element;
 	type HomepageSettingsData = import( './types' ).HomepageSettingsData;
 	type PageOption = import( './types' ).PageOption;
+	type PostGroup = import( './types' ).PostGroup;
 	type PostList = import( './types' ).PostList;
 	type QuickEditData = import( './types' ).QuickEditData;
 	type QuickEditResult = import( './types' ).QuickEditResult;
@@ -19,6 +20,11 @@ declare module 'wordpress' {
 		view: View,
 		isRelevance: boolean
 	): PostList;
+	export function wp_admin_app_get_all_posts(
+		postType: string,
+		nonce: string,
+		view: View
+	): PostGroup[];
 	export function wp_admin_app_run_post_action(
 		postType: string,
 		nonce: string,

@@ -6,6 +6,10 @@ export interface Message {
 	actions?: { label: string; url?: string; onClick?: () => void }[];
 	/** What it is about, such as a form. A newer message about the same replaces it. */
 	topic?: string;
+	/** Stays until something removes it. */
+	explicitDismiss?: boolean;
+	/** What a screen reader says, when that is not all of it. */
+	spokenMessage?: string;
 }
 
 type ShownMessage = Message & { id: string };
@@ -47,12 +51,30 @@ export function showMessage( message: string | Message ) {
 	return id;
 }
 
+/**
+ * Changes the text of a message that still shows.
+ *
+ * @param id      The ID of the message.
+ * @param content The text.
+ */
+export const updateMessage = ( id: string, content: string ) =>
+	update(
+		messages.map( ( message ) =>
+			message.id === id ? { ...message, content } : message
+		)
+	);
+
 export const removeMessage = ( id: string ) =>
 	update( messages.filter( ( message ) => message.id !== id ) );
 
 /** Removes what is out of date after the next request, but not what the user can still undo. */
 export const removeOldMessages = () =>
-	update( messages.filter( ( { actions } ) => actions?.length ) );
+	update(
+		messages.filter(
+			( { actions, explicitDismiss } ) =>
+				actions?.length || explicitDismiss
+		)
+	);
 
 export const useMessages = () =>
 	useSyncExternalStore(

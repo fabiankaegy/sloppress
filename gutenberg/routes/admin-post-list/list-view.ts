@@ -1,4 +1,5 @@
 import type { SupportedLayouts } from '@wordpress/dataviews';
+import { resolveView } from '../../packages/views/src/resolve-view';
 import type { ListSearch, Screen, View, ViewListEntry } from './types';
 
 export function getStatus( entry: Pick< ViewListEntry, 'view' > ) {
@@ -139,6 +140,18 @@ export function getViewLayers( screen: Screen ) {
 				: persistedView,
 	};
 }
+
+/**
+ * Returns the view of the list, for the URL and what the user changed.
+ *
+ * @param screen The data of the screen.
+ */
+export const getView = ( screen: Screen ) =>
+	resolveView( {
+		...getViewLayers( screen ),
+		page: Math.max( 1, parseInt( screen.search.paged ?? '', 10 ) || 1 ),
+		search: screen.search.s,
+	} );
 
 /**
  * Returns the view after the user changed it.
