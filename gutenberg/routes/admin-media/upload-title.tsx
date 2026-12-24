@@ -1,8 +1,6 @@
-import type { Action } from '@wordpress/dataviews';
 import { __, sprintf } from '@wordpress/i18n';
-import { closeSmall, rotateRight } from '@wordpress/icons';
 import { Progress } from '@wordpress/ui';
-import type { Row } from '../admin-screen/types';
+import { UploadButtons } from './upload-card';
 import type { Upload } from './use-uploads';
 
 /**
@@ -10,14 +8,21 @@ import type { Upload } from './use-uploads';
  * the place of what is below the name later.
  *
  * @param props
- * @param props.upload The upload.
+ * @param props.upload    The upload.
+ * @param props.onRetry   Sends the file again.
+ * @param props.onDismiss Cancels the upload, or takes away one that did not work.
  */
 export function UploadTitle( {
-	upload: { file, progress, problem, attachment },
+	upload,
+	onRetry,
+	onDismiss,
 }: {
 	upload: Upload;
+	onRetry: ( upload: Upload ) => void;
+	onDismiss: ( upload: Upload ) => void;
 } ) {
-	return (
+	const { file, progress, problem, attachment } = upload;
+	const title = (
 		<span className="admin-app__title">
 			<span dir="auto">{ attachment?.title || file.name }</span>
 			<span
@@ -41,44 +46,16 @@ export function UploadTitle( {
 			</span>
 		</span>
 	);
+	return attachment ? (
+		title
+	) : (
+		<span className="admin-app__upload-title">
+			{ title }
+			<UploadButtons
+				upload={ upload }
+				onRetry={ onRetry }
+				onDismiss={ onDismiss }
+			/>
+		</span>
+	);
 }
-
-/**
- * Returns the actions for files in the table that are not uploaded.
- *
- * @param retry   Sends a file again.
- * @param dismiss Cancels an upload, or takes it away.
- */
-export const getUploadActions = (
-	retry: ( upload: Upload ) => void,
-	dismiss: ( upload: Upload ) => void
-): Action< Row >[] => {
-	const remove = ( [ { upload } ]: Row[] ) => dismiss( upload! );
-	return [
-		{
-			id: 'retry-upload',
-			label: __( 'Try again' ),
-			icon: rotateRight,
-			isPrimary: true,
-			isEligible: ( { upload } ) => !! upload?.canRetry,
-			callback: ( [ { upload } ] ) => retry( upload! ),
-		},
-		{
-			id: 'cancel-upload',
-			label: __( 'Cancel upload' ),
-			icon: closeSmall,
-			isPrimary: true,
-			isEligible: ( { upload } ) =>
-				!! upload && ! upload.problem && ! upload.attachment,
-			callback: remove,
-		},
-		{
-			id: 'remove-upload',
-			label: __( 'Remove' ),
-			icon: closeSmall,
-			isPrimary: true,
-			isEligible: ( { upload } ) => !! upload?.problem,
-			callback: remove,
-		},
-	];
-};

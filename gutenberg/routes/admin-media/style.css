@@ -360,9 +360,10 @@
 	}
 }
 
-/* What to do about an upload shows without the pointer on its row. */
-.dataviews-view-table__row:has(.admin-app__upload-detail) .dataviews-item-actions .components-button.components-button {
-	opacity: 1;
+.admin-app__upload-title {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: center;
 }
 
 .admin-app__upload-card:not(.is-problem) .admin-app__upload-buttons {
