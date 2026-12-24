@@ -96,7 +96,7 @@ class WP_Dependencies {
 	 *
 	 * @var ?array<string, true>
 	 */
-	private $all_queued_deps;
+	protected $all_queued_deps;
 
 	/**
 	 * List of assets enqueued before details were registered.
