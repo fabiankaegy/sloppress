@@ -56,8 +56,11 @@ test.describe( 'React on the server', () => {
 
 		const like = page.locator( '.entry', { hasText: 'Goats' } ).getByRole( 'button' );
 		await expect( like ).toHaveText( '♥ 0 likes' );
+		// The button shows the like before the server has it.
+		const saved = page.waitForResponse( ( response ) => response.request().method() === 'POST' );
 		await like.click();
 		await expect( like ).toHaveText( '♥ 1 like' );
+		await ( await saved ).finished();
 		// The search is a client component around entries from the server.
 		await page.getByRole( 'searchbox' ).fill( 'no such entry' );
 		await expect( page.getByText( 'No entry matches.' ) ).toBeVisible();
