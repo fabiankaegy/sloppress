@@ -87,10 +87,14 @@ test.describe( 'Fields of a post with content', () => {
 		const form = page.getByRole( 'form', { name: 'Fields' } );
 		const client = form.getByRole( 'textbox', { name: 'Client' } );
 		const year = form.getByRole( 'spinbutton', { name: 'Year' } );
-		const tab = ( name ) => page.getByRole( 'radio', { name } );
+		const modeButton = page.getByRole( 'button', { name: /^Mode:/ } );
+		const switchTo = async ( name ) => {
+			await modeButton.click();
+			await page.getByRole( 'menuitemradio', { name } ).click();
+		};
 
 		// The post type opens in the form, and the page follows it.
-		await expect( tab( 'Fields' ) ).toBeChecked();
+		await expect( modeButton ).toHaveText( 'Fields' );
 		await expect( year ).toHaveValue( '2025' );
 		await client.fill( 'Atomic Studios' );
 		await expect( canvas.getByText( 'Atomic Studios' ) ).toBeVisible();
@@ -100,21 +104,21 @@ test.describe( 'Fields of a post with content', () => {
 		await page
 			.getByRole( 'button', { name: 'Open the visual editor' } )
 			.click();
-		await expect( tab( 'Visual' ) ).toBeChecked();
+		await expect( modeButton ).toHaveText( 'Write' );
 		await expect( form ).toBeHidden();
 		await canvas.getByText( 'Atomic Studios' ).fill( 'Atomic & Co' );
-		await tab( 'Fields' ).click();
+		await switchTo( 'Fields' );
 		await expect( client ).toHaveValue( 'Atomic & Co' );
 		await year.fill( '2026' );
 
 		// Saving from the page leads to the field that keeps it from being saved.
 		await client.fill( '' );
-		await tab( 'Visual' ).click();
+		await switchTo( 'Write' );
 		const save = page
 			.getByRole( 'region', { name: 'Editor top bar' } )
 			.getByRole( 'button', { name: 'Save', exact: true } );
 		await save.click();
-		await expect( tab( 'Fields' ) ).toBeChecked();
+		await expect( modeButton ).toHaveText( 'Fields' );
 		await expect( client ).toBeFocused();
 		await expect(
 			page.getByText( 'Not saved. Check the marked fields.' ).first()

@@ -391,7 +391,7 @@ A post type without `editor` support has no content to write, only fields. Its p
 
 - Every post type with `editor` support and labelled meta gets the view "Fields". It has the cards of the view configuration and the card "Details", as in the form of a post without content. All other entries stay in the settings sidebar.
 - The visual editor still opens first. A post type opens in the fields with `'supports' => array( 'editor' => array( 'default-view' => 'fields' ) )`. After that, the choice of the user counts, for each post type.
-- "Fields" is a third editor mode next to `visual` and `text`. It is not stored as the mode, because that preference is shared by all post types. `getEditorMode()` returns it.
+- "Fields" is in the same menu as Write and Design. It is a third editor mode next to `visual` and `text`. It is not stored as the mode, because that preference is shared by all post types. `getEditorMode()` returns it.
 - The canvas stays mounted and is scaled down, so switching is instant and keeps its state.
 - Required and invalid fields stop a save from any mode, and lead to the field. A draft can be saved while required fields are empty.
 - A block shows a field that stores a number, as it does on the server. `&` in a field is stored as it is, and not as `&amp;`, which the form would show.
@@ -408,7 +408,7 @@ A post type without `editor` support has no content to write, only fields. Its p
 
 Upstream makes every pattern content-only on its own, with an "Edit pattern" button for each. That is too strict to write in, and hard to get out of. Here the whole page has a mode. **Write** is the default and protects the design, but not at the cost of the content. **Design** opens everything.
 
-- **One switch for the page:** It is in the document toolbar, or in the Options menu when the toolbar has no space, and as a command. It only shows when the page has a pattern or a template part. The choice is remembered for each user. "Edit pattern" stays as a shortcut.
+- **One switch for the page:** It has Write, Design, and Fields if the post type has fields. It is in the document toolbar, or in the Options menu when the toolbar has no space, and as a command. It only shows when there is a choice, so Design needs a pattern or a template part in the page. The choice is remembered for each user. "Edit pattern" stays as a shortcut.
 - **Content areas:** In Write mode, a layout container of a pattern accepts any content block when there already is text, a list, or buttons directly in it, or when it is empty. Containers with only media or spacers stay closed, because they are decoration. All content can be moved and removed. A container that is empty after that can be filled again, or removed.
 - **Items:** Containers that repeat, such as cards in a grid, or rows of a schedule below each other, can be moved, removed, and added with "Add another" after the last one, which copies it. In a row or a grid, they have a type of block in common. Below each other, their whole layout has to match. The Content tab shows them by name, and opens them one level at a time.
 - **Options that are about content:** Media & Text shows the position of its media, and Query shows which posts there are. Other controls in the toolbar of a layout block are hidden.

@@ -9,7 +9,7 @@ import {
 	ToolbarItem,
 } from '@wordpress/components';
 import { store as blockEditorStore } from '@wordpress/block-editor';
-import { pencil } from '@wordpress/icons';
+import { formInput, pencil } from '@wordpress/icons';
 import { store as preferencesStore } from '@wordpress/preferences';
 import {
 	// eslint-disable-next-line @wordpress/use-recommended-components
@@ -40,42 +40,95 @@ function useIsInToolbar() {
 	return isWideViewport || ( isMobileViewport && ! showIconLabels );
 }
 
-function useEditingMode() {
-	return useSelect( ( select ) => {
-		const { getEditingMode, canSwitchEditingMode } = unlock(
+type Mode = 'fields' | EditingMode;
+
+const MODES = {
+	fields: {
+		icon: formInput,
+		name: __( 'Fields' ),
+		label: __( 'Mode: Fields' ),
+		description: __( 'Fill in a form, next to the page.' ),
+	},
+	write: {
+		icon: pencil,
+		name: __( 'Write' ),
+		label: __( 'Mode: Write' ),
+		description: __( 'Focus on content.' ),
+	},
+	design: {
+		icon: cursor,
+		name: __( 'Design' ),
+		label: __( 'Mode: Design' ),
+		description: __( 'Edit layout and styles.' ),
+	},
+};
+
+/**
+ * Returns the current mode, and the ones that the page has. Fields needs a post
+ * type with fields. Write and Design are only different when there is something
+ * in the page that Write protects.
+ */
+function useModes(): { mode: Mode; modes: Mode[] } {
+	const {
+		editingMode,
+		isFieldsViewOpen,
+		hasFieldsView,
+		hasSections,
+		canSwitch,
+	} = useSelect( ( select ) => {
+		const { getEditingMode, canSwitchEditingMode, getFieldsView } = unlock(
 			select( editorStore )
 		);
 		return {
-			mode: getEditingMode() as EditingMode,
-			isVisible:
-				canSwitchEditingMode() &&
-				unlock( select( blockEditorStore ) ).hasEditableSections(),
+			editingMode: getEditingMode() as EditingMode,
+			isFieldsViewOpen:
+				select( editorStore ).getEditorMode() === 'fields',
+			hasFieldsView: !! getFieldsView(),
+			hasSections: unlock(
+				select( blockEditorStore )
+			).hasEditableSections(),
+			canSwitch: canSwitchEditingMode(),
 		};
 	}, [] );
+	const canvasMode = hasSections ? editingMode : 'write';
+	const canvasModes: Mode[] =
+		hasSections && canSwitch ? [ 'write', 'design' ] : [ canvasMode ];
+
+	return {
+		mode: isFieldsViewOpen ? 'fields' : canvasMode,
+		modes: hasFieldsView ? [ 'fields', ...canvasModes ] : canvasModes,
+	};
 }
 
-function EditingModeOptions( { mode }: { mode: EditingMode } ) {
-	const { switchEditingMode } = unlock( useDispatch( editorStore ) );
+function ModeOptions( { mode, modes }: { mode: Mode; modes: Mode[] } ) {
+	const { switchEditorMode, switchEditingMode } = unlock(
+		useDispatch( editorStore )
+	);
 	return (
 		<Menu.RadioGroup
 			value={ mode }
-			onValueChange={ ( value: EditingMode ) =>
-				switchEditingMode( value )
-			}
+			onValueChange={ ( value: Mode ) => {
+				if ( value === 'fields' ) {
+					switchEditorMode( 'fields' );
+					return;
+				}
+				if ( mode === 'fields' ) {
+					switchEditorMode( 'visual' );
+				}
+				if ( modes.includes( 'write' ) && modes.includes( 'design' ) ) {
+					switchEditingMode( value );
+				}
+			} }
 		>
 			<Menu.GroupLabel>{ __( 'Mode' ) }</Menu.GroupLabel>
-			<Menu.RadioItem value="write" closeOnClick>
-				<Menu.ItemLabel>{ __( 'Write' ) }</Menu.ItemLabel>
-				<Menu.ItemDescription>
-					{ __( 'Focus on content.' ) }
-				</Menu.ItemDescription>
-			</Menu.RadioItem>
-			<Menu.RadioItem value="design" closeOnClick>
-				<Menu.ItemLabel>{ __( 'Design' ) }</Menu.ItemLabel>
-				<Menu.ItemDescription>
-					{ __( 'Edit layout and styles.' ) }
-				</Menu.ItemDescription>
-			</Menu.RadioItem>
+			{ modes.map( ( value ) => (
+				<Menu.RadioItem key={ value } value={ value } closeOnClick>
+					<Menu.ItemLabel>{ MODES[ value ].name }</Menu.ItemLabel>
+					<Menu.ItemDescription>
+						{ MODES[ value ].description }
+					</Menu.ItemDescription>
+				</Menu.RadioItem>
+			) ) }
 		</Menu.RadioGroup>
 	);
 }
@@ -84,24 +137,25 @@ function EditingModeOptions( { mode }: { mode: EditingMode } ) {
  * The switcher in the Options menu, if the toolbar has no space for it.
  */
 export function EditingModeMenuGroup() {
-	const { mode, isVisible } = useEditingMode();
+	const { mode, modes } = useModes();
 	const isInToolbar = useIsInToolbar();
 
-	if ( ! isVisible || isInToolbar ) {
+	if ( modes.length < 2 || isInToolbar ) {
 		return null;
 	}
 
 	return (
 		<>
 			<Menu.Separator />
-			<EditingModeOptions mode={ mode } />
+			<ModeOptions mode={ mode } modes={ modes } />
 		</>
 	);
 }
 
 /**
- * Switches the whole page between Write, where patterns only let people change
- * their content, and Design, where everything can be changed.
+ * Switches the whole page between Fields, a form for the fields of the post,
+ * Write, where patterns only let people change their content, and Design, where
+ * everything can be changed.
  *
  * @param props
  * @param props.disabled Whether the canvas is not there to be edited.
@@ -111,7 +165,7 @@ export default function EditingModeSwitcher( {
 }: {
 	disabled?: boolean;
 } ) {
-	const { mode, isVisible } = useEditingMode();
+	const { mode, modes } = useModes();
 	const isInToolbar = useIsInToolbar();
 	const { showIconLabels, closestOpenBlock } = useSelect( ( select ) => {
 		const {
@@ -142,13 +196,11 @@ export default function EditingModeSwitcher( {
 		}
 	}, [ mode, closestOpenBlock, selectBlock ] );
 
-	if ( ! isVisible || ! isInToolbar ) {
+	if ( modes.length < 2 || ! isInToolbar ) {
 		return null;
 	}
 
-	const label =
-		mode === 'design' ? __( 'Mode: Design' ) : __( 'Mode: Write' );
-	const modeName = mode === 'design' ? __( 'Design' ) : __( 'Write' );
+	const { icon, label, name } = MODES[ mode ];
 
 	return (
 		<Menu.Root modal={ false }>
@@ -156,26 +208,26 @@ export default function EditingModeSwitcher( {
 				{ ( toolbarItemProps ) => (
 					<Menu.Trigger
 						{ ...toolbarItemProps }
-						disabled={ disabled }
+						disabled={ disabled && mode !== 'fields' }
 						render={
 							<WCButton
 								className="editor-editing-mode-switcher"
 								size="compact"
-								icon={ mode === 'design' ? cursor : pencil }
+								icon={ icon }
 								label={ label }
 								showTooltip={ ! showIconLabels }
 								variant={
 									showIconLabels ? 'tertiary' : undefined
 								}
 							>
-								{ ! showIconLabels && modeName }
+								{ ! showIconLabels && name }
 							</WCButton>
 						}
 					/>
 				) }
 			</ToolbarItem>
 			<Menu.Popup positioner={ <Menu.Positioner align="start" /> }>
-				<EditingModeOptions mode={ mode } />
+				<ModeOptions mode={ mode } modes={ modes } />
 			</Menu.Popup>
 		</Menu.Root>
 	);

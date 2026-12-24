@@ -9,7 +9,6 @@ import CollapsibleBlockToolbar from '../collapsible-block-toolbar';
 import type { PostPublishButtonProps } from '../post-publish-button/types';
 import DocumentBar from '../document-bar';
 import DocumentTools from '../document-tools';
-import FieldsViewToggle from '../fields-view/toggle';
 import HeaderSkeleton from './header-skeleton';
 import MoreMenu from '../more-menu';
 import PluginHeaderToggle from '../plugin-header-toggle';
@@ -101,7 +100,6 @@ function Header( {
 							isStylesCanvasActive || isCanvasHidden
 						}
 					/>
-					<FieldsViewToggle />
 					{ hasFixedToolbar && isLargeViewport && (
 						<CollapsibleBlockToolbar
 							isCollapsed={ isBlockToolsCollapsed }

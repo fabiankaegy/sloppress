@@ -107,17 +107,3 @@ $duration: 0.35s;
 		outline-color: var(--wpds-color-stroke-focus);
 	}
 }
-
-.editor-fields-view-toggle {
-	display: none;
-	margin-inline-start: $grid-unit;
-
-	@include break-medium() {
-		display: block;
-	}
-
-	// The size of the buttons next to it.
-	.editor-fields-view-toggle__control {
-		height: $button-size-compact;
-	}
-}
