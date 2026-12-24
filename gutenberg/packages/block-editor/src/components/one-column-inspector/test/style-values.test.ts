@@ -39,13 +39,14 @@ describe( 'Values of styles', () => {
 		[ 'var:preset|color|gone', 'gone' ],
 		[ { top: '20px', bottom: '20px' }, '20px' ],
 		[ { top: 'var:preset|spacing|40' }, 'Medium' ],
+		[ { top: '20px', left: '10px' }, '20px / 10px' ],
 		[ 1.4, '1.4' ],
 	] )( 'says %j in words', ( value, text ) => {
 		expect( formatStyleValue( value, features ) ).toBe( text );
 	} );
 
 	it.each( [
-		[ { top: '20px', bottom: '10px' } ],
+		[ { top: '20px', bottom: '10px', left: '5px' } ],
 		[ 'clamp(1rem, 2vw, 2rem)' ],
 		[ undefined ],
 	] )( 'leaves out %j, which has no short name', ( value ) => {

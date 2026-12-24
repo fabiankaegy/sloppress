@@ -34,7 +34,12 @@ export function readControls( container: Element ) {
 	container
 		.querySelectorAll< HTMLElement >( CONTROLS )
 		.forEach( ( element ) => {
-			if ( element.closest( '.components-panel__body-title' ) ) {
+			if (
+				element.closest( '.components-panel__body-title' ) ||
+				// A panel in this one is a section of its own.
+				element.closest( '[data-section]' ) !==
+					container.closest( '[data-section]' )
+			) {
 				return;
 			}
 			const label = getLabel( element );

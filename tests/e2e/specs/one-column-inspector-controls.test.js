@@ -72,7 +72,9 @@ async function compareInspectors( [ part, parts ] ) {
 		// Nearly every block has this panel, or tabs. The block renders its controls after the inspector,
 		// which can take a while when it is far away from what is in view.
 		await until(
-			() => getInspector()?.querySelector( '.block-editor-block-inspector__advanced, [role="tab"]' ),
+			() => getInspector()?.querySelector(
+					'.block-editor-block-inspector__advanced, .block-editor-inspector-fold, [role="tab"]'
+				),
 			600
 		);
 		await settle();

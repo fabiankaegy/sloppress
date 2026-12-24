@@ -81,7 +81,13 @@
 	display: flex;
 	justify-content: space-between;
 	margin-top: -$grid-unit-10;
+	flex-wrap: wrap;
+	// The words line up with the controls, and not the buttons around them.
 	padding: 0 $grid-unit-10 $grid-unit-15;
+
+	> .components-button {
+		padding-inline: $grid-unit-10;
+	}
 }
 
 .block-editor-inspector-section__reset {
@@ -97,10 +103,11 @@
 	display: flex;
 	position: absolute;
 	inset-block-start: -($grid-unit-05);
-	inset-inline-start: -$grid-unit-20;
+	// Large enough to hit, with the dot in the middle of the space.
+	inset-inline-start: -20px;
 	align-items: center;
 	justify-content: center;
-	width: $grid-unit-20;
+	width: $grid-unit-30;
 	height: $grid-unit-30;
 	padding: 0;
 	border: 0;
@@ -202,4 +209,37 @@
 // The frame around a color is there already.
 .block-editor-color-gradient-item .block-editor-inspector-mixed > .components-button {
 	box-shadow: none;
+}
+
+.block-editor-inspector-origin-hint .components-popover__content {
+	padding: $grid-unit-05 $grid-unit-10;
+	white-space: nowrap;
+}
+
+.block-editor-inspector-section__dot {
+	display: inline-block;
+	width: 6px;
+	height: 6px;
+	margin-inline: $grid-unit-10 $grid-unit-05;
+	border-radius: 50%;
+	background: var(--wpds-color-foreground-interactive-brand);
+	vertical-align: middle;
+}
+
+// One line for the styles that hardly anyone needs.
+.block-editor-inspector-fold {
+	border-top: var(--wpds-border-width-xs) solid var(--wpds-color-stroke-surface-neutral);
+}
+
+.block-editor-inspector-fold__content[hidden] {
+	display: none;
+}
+
+// The labels are like the ones of the fields in the rest of the admin.
+.block-editor-one-column-inspector .components-base-control__label.components-base-control__label {
+	color: var(--wpds-color-foreground-content-neutral);
+	font-size: var(--wpds-typography-font-size-md);
+	font-weight: var(--wpds-typography-font-weight-emphasis);
+	line-height: var(--wpds-typography-line-height-sm);
+	text-transform: none;
 }

@@ -200,7 +200,11 @@ export function formatStyleValue(
 		const sides = Object.values( value ).map( ( side ) =>
 			formatStyleValue( side, features )
 		);
-		return new Set( sides ).size === 1 ? sides[ 0 ] : undefined;
+		const different = Array.from( new Set( sides ) );
+		// More than two are hard to read.
+		return different.length < 3 && ! different.includes( undefined )
+			? different.join( ' / ' )
+			: undefined;
 	}
 	return undefined;
 }

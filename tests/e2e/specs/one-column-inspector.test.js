@@ -69,6 +69,37 @@ test.describe( 'Settings of a block in one column', () => {
 		await expect( getSection( page, 'Dimensions' ) ).toHaveAttribute( 'aria-expanded', 'true' );
 	} );
 
+	test( 'should start with what the block is for, and fold away what is rare', async ( { editor, page } ) => {
+		const group = ( attributes, id = '' ) =>
+			`<!-- wp:group ${ JSON.stringify( attributes ) } --><div${ id } class="wp-block-group">${ PARAGRAPH }</div><!-- /wp:group -->`;
+		await editor.setContent( group( {} ) + group( { anchor: 'visit' }, ' id="visit"' ) );
+		const select = ( index ) =>
+			page.evaluate( ( position ) => {
+				const id = window.wp.data.select( 'core/block-editor' ).getBlockOrder()[ position ];
+				window.wp.data.dispatch( 'core/block-editor' ).selectBlock( id );
+			}, index );
+		const getNames = () =>
+			settings( page )
+				.locator( '[data-section]' )
+				.evaluateAll( ( sections ) => sections.map( ( { dataset } ) => dataset.section ) );
+		const more = settings( page ).getByRole( 'button', { name: /^More/ } );
+
+		await select( 0 );
+		await expect( more ).toContainText( 'Advanced' );
+		await expect( getSection( page, 'Dimensions' ) ).toHaveAttribute( 'aria-expanded', 'false' );
+		const names = await getNames();
+		expect( names.indexOf( 'dimensions' ) ).toBeLessThan( names.indexOf( 'typography' ) );
+		expect( names ).not.toContain( 'advanced' );
+		await more.click();
+		await expect( getSection( page, 'Advanced' ) ).toBeVisible();
+		await more.click();
+		await expect( getSection( page, 'Advanced' ) ).toBeHidden();
+
+		// What has a value is not folded away.
+		await select( 1 );
+		await expect( getSection( page, 'Advanced' ) ).toBeVisible();
+	} );
+
 	test( 'should say where a value comes from, and go back one step', async ( { editor, page } ) => {
 		await editor.canvas.getByText( 'Heading' ).click();
 		const mark = settings( page ).getByRole( 'button', { name: 'Size is set on this block' } );
