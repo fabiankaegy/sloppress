@@ -17,6 +17,7 @@ import { iconProps } from './icon-props';
 import { useItem } from './item';
 import { useKeyboard } from './keyboard';
 import { TextsInLink } from './link';
+import { UNKNOWN, UnknownTexts, withUnknown } from './unknown';
 
 export { DateTime } from './date-time';
 export { Icon } from './icon';
@@ -41,8 +42,8 @@ function subscribe( listener ) {
 
 const NONE = [];
 
-/** On the site, rich text is HTML. */
-const toHtml = ( attributes ) => Object.fromEntries( Object.entries( attributes ).map( ( [ name, value ] ) => [ name, value instanceof RichTextData ? value.toHTMLString() : value ] ) );
+/** On the site, rich text is HTML, and only the editor has the values that the block does not know in one attribute. */
+const toHtml = ( { [ UNKNOWN ]: unknown, ...attributes } ) => Object.fromEntries( Object.entries( attributes ).map( ( [ name, value ] ) => [ name, value instanceof RichTextData ? value.toHTMLString() : value ] ) );
 
 export function RichText( { attribute, value, onChange, onClick, onKeyDown, onKeyUp, ...props } ) {
 	const [ text, setValue ] = useValue( { attribute, value, onChange } );
@@ -172,6 +173,7 @@ function createEdit( Component, Controls ) {
 		return (
 			<>
 				<AttributeControls name={ name } clientId={ clientId } attributes={ attributes } setAttributes={ setAttributes } />
+				<UnknownTexts unknown={ attributes[ UNKNOWN ] } setAttributes={ setAttributes } />
 				{ Controls && <Controls { ...props } clientId={ clientId } isSelected={ isSelected } /> }
 				{ result }
 			</>
@@ -210,7 +212,8 @@ export function register( blocks, others ) {
 				return original;
 			}
 			// To replace the editor of a block keeps everything else, above all `save`, so that posts are still valid.
-			return { ...original, ...( replaceEdit && { ...settings, edit } ), attributes: withFields( original.attributes ) };
+			const attributes = withFields( original.attributes );
+			return { ...original, ...( replaceEdit && { ...settings, edit } ), attributes: replaceEdit ? attributes : withUnknown( attributes ) };
 		} );
 		if ( ! replaceEdit && ! getBlockType( name ) ) {
 			// PHP renders the block from its attributes, so that the HTML in posts never gets out of date.

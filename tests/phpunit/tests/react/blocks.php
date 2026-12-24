@@ -332,6 +332,26 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 		return rest_do_request( $request );
 	}
 
+	public function test_changes_keep_attributes_that_the_block_does_not_know() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+		$content = '<!-- wp:test/text {"text":"Now","headline":"Before","level":"big"} /-->';
+		$post_id = wp_insert_post( wp_slash( array( 'post_content' => $content ) ) );
+		$this->assertSame( $content, get_post( $post_id )->post_content );
+
+		$request = new WP_REST_Request( 'POST', "/wp/v2/posts/{$post_id}" );
+		$request->set_body_params( array( 'content' => $content . "\n\n" . $content ) );
+		$this->assertSame( $content . "\n\n" . $content, rest_do_request( $request )->get_data()['content']['raw'] );
+
+		// Agents can only change other blocks of the post.
+		$paragraph = "<!-- wp:paragraph -->\n<p>One</p>\n<!-- /wp:paragraph -->\n\n";
+		$edit      = array(
+			'action'     => 'update',
+			'ref'        => WP_Block_Markup::read( $paragraph . $content )[0]['ref'],
+			'attributes' => array( 'content' => 'Two' ),
+		);
+		$this->assertSame( str_replace( 'One', 'Two', $paragraph ) . $content, WP_Block_Markup::edit( $paragraph . $content, array( $edit ) ) );
+	}
+
 	public function test_php_renders_components_for_the_editor() {
 		$author = self::factory()->user->create( array( 'role' => 'author' ) );
 		$post   = self::factory()->post->create(

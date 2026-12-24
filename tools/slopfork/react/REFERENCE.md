@@ -101,6 +101,7 @@ To replace what a block of someone else looks like on the site, a `block.json` w
 - **Inner blocks:** People can add blocks where the component puts its `children`. Without `children`, the block cannot have any. `allowedBlocks` and `template` go in the `block.json`.
 - **State, effects and context** work in the editor as they do on the site. Server functions do nothing there.
 - **In the post:** Attributes are in the comment of the block, and inner blocks are saved as always. There is no HTML of the component that could get out of date. This also means that without the plugin or PHP 8.4, only the inner blocks are on the page.
+- **When attributes change:** What a post has for an attribute that is gone, or a value that does not fit anymore, such as one that is not in `enum`, stays saved with the block. If the attribute comes back, so does its content. The sidebar shows the texts in it, so that people can copy or delete them. The component in the editor does not get these values.
 - A block with an `editorScript` keeps its own `edit`. So do blocks of someone else, unless you replace it.
 
 #### Lists
