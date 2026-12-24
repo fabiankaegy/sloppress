@@ -100,18 +100,16 @@ function wp_is_admin_app_screen( $file ) {
 /**
  * Determines whether the app shows the terms of a taxonomy.
  *
- * It does when it lists the posts, too. The plugins of other post types can have
- * scripts that need the classic lists, such as one to sort the terms.
+ * It does, unless plugins keep the classic lists for all of its post types.
  *
  * @param string $taxonomy The taxonomy.
  * @return bool Whether the app shows the terms.
  */
 function wp_use_admin_app_for_taxonomy( $taxonomy ) {
-	$taxonomy   = get_taxonomy( $taxonomy );
-	$post_types = $taxonomy ? $taxonomy->object_type : array();
+	$post_types = get_taxonomy( $taxonomy )->object_type ?? array();
 	foreach ( $post_types as $post_type ) {
 		/** This filter is documented in wp-admin/includes/admin-app.php */
-		if ( apply_filters( 'use_admin_app_for_post_type', in_array( $post_type, array( 'post', 'page' ), true ), $post_type ) ) {
+		if ( apply_filters( 'use_admin_app_for_post_type', true, $post_type ) ) {
 			return true;
 		}
 	}

@@ -118,6 +118,13 @@ class WP_Admin_App_Screen {
 	 * Enqueues what the app needs.
 	 */
 	public function enqueue() {
+		if ( isset( $GLOBALS['wp_list_table'] ) && wp_admin_app_has_sortable_rows() ) {
+			// Without this, the classic screen shows. See capture_notices().
+			remove_action( $this->notices_hook, 'ob_start', PHP_INT_MIN );
+			remove_action( 'in_admin_header', 'wp_admin_app_print_start_script', PHP_INT_MIN );
+			remove_filter( 'wp_comment_reply', array( __CLASS__, 'skip_comment_reply' ) );
+			return;
+		}
 		wp_admin_app_enqueue();
 		$this->removed_scripts = array_filter(
 			array(
