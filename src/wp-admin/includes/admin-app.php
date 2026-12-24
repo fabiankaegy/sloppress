@@ -139,6 +139,7 @@ function wp_use_admin_app_post_list( $post_type, $wp_list_table ) {
  */
 function wp_admin_app_init( $route_name ) {
 	add_filter( 'admin-app-wp-admin_is_current_page', '__return_true' );
+	add_filter( 'admin-app-wp-admin_boot_dependencies', 'wp_admin_app_entity_modules' );
 	add_filter( 'script_module_data_@wordpress/boot', 'wp_admin_app_boot_data' );
 	add_action( 'admin_head', 'wp_admin_app_print_snapshot_styles' );
 	wp_add_inline_script(
@@ -158,6 +159,30 @@ function wp_admin_app_init( $route_name ) {
 		10,
 		2
 	);
+}
+
+/**
+ * Adds the modules with the fields and actions of posts to the import map of a screen.
+ *
+ * The lists of posts import them, and any screen can lead to a list. The browser only
+ * takes the import map of the page that it loaded. WordPress adds the modules where the
+ * editor is, which only the lists have.
+ *
+ * @param array[] $dependencies The modules that the page depends on.
+ * @return array[] The updated modules.
+ */
+function wp_admin_app_entity_modules( $dependencies ) {
+	$kinds = array( wp_get_all_registered_entity_field_modules(), wp_get_all_registered_entity_action_modules() );
+	array_walk_recursive(
+		$kinds,
+		static function ( $id ) use ( &$dependencies ) {
+			$dependencies[] = array(
+				'import' => 'dynamic',
+				'id'     => $id,
+			);
+		}
+	);
+	return $dependencies;
 }
 
 /**

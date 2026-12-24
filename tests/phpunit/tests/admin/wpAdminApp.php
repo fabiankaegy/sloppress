@@ -250,6 +250,23 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The list imports these modules when it opens from another screen.
+	 *
+	 * @covers ::wp_admin_app_entity_modules
+	 */
+	public function test_screens_have_the_modules_of_fields_and_actions() {
+		$boot = array(
+			'import' => 'static',
+			'id'     => '@wordpress/boot',
+		);
+		$ids = array_column( wp_admin_app_entity_modules( array( $boot ) ), 'import', 'id' );
+
+		$this->assertSame( 'static', $ids['@wordpress/boot'] );
+		$this->assertSame( 'dynamic', $ids['@wordpress/core-fields/post_type_supports'] );
+		$this->assertSame( 'dynamic', $ids['@wordpress/core-actions/post_type_supports'] );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_boot_data
 	 */
 	public function test_boot_data_lists_the_screens_of_the_app() {
