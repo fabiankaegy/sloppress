@@ -61,6 +61,12 @@ define( 'WP_SITEURL', 'http://localhost:$port' );
 define( 'WP_ENVIRONMENT_TYPE', 'local' );
 define( 'WP_DEBUG', false );
 define( 'FS_METHOD', 'direct' );
+// Without these, the keys are random options, and the "All Settings" screen trims them: a space at the end of one
+// logs the user out as soon as a test saves that screen.
+foreach ( array( 'AUTH', 'SECURE_AUTH', 'LOGGED_IN', 'NONCE' ) as \$name ) {
+	define( \$name . '_KEY', \$name . '-key-for-tests' );
+	define( \$name . '_SALT', \$name . '-salt-for-tests' );
+}
 \$table_prefix = 'wp_';
 if ( ! defined( 'ABSPATH' ) ) {
 	define( 'ABSPATH', __DIR__ . '/' );
