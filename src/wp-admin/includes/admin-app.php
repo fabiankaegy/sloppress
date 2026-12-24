@@ -589,9 +589,10 @@ function wp_admin_app_get_plugin_actions( $post_type, $modules ) {
  * @param string $post_type The post type of the screen.
  */
 function wp_admin_app_enqueue_plugin_modules( $post_type ) {
-	$ids = array();
-	foreach ( get_post_types( array( 'show_ui' => true ) ) as $name ) {
-		if ( wp_is_admin_app_post_type( $name ) ) {
+	$ids       = array();
+	$templates = array( 'wp_template', 'wp_template_part' );
+	foreach ( array_merge( get_post_types( array( 'show_ui' => true ) ), $templates ) as $name ) {
+		if ( in_array( $name, $templates, true ) || wp_is_admin_app_post_type( $name ) ) {
 			$modules = wp_admin_app_get_plugin_modules( $name );
 			$modules = array_unique( array_merge( array(), ...array_values( $modules['fields'] ), ...array_values( $modules['actions'] ) ) );
 			$ids     = array_merge( $ids, $modules );
