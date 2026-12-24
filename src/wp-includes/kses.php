@@ -4146,7 +4146,8 @@ REGEX;
  *              and URLs in the SVG element reference properties.
  * @since 7.2.0 Added support for CSS anchor positioning properties and `text-shadow`.
  *              Added support for `background-clip`.
- * @since 7.3.0 Added support for `rotate`, `scale`, `translate`, and color functions.
+ *              Added support for `box-sizing`.
+ * @since 7.3.0 Added support for `text-wrap`, `rotate`, `scale`, `translate`, and color functions.
  *
  * @param string $css        A string of CSS rules, decoded from an HTML `style` attribute.
  * @param string $deprecated Not used.
@@ -4251,6 +4252,7 @@ function safecss_filter_attr( $css, $deprecated = '' ) {
 			'text-indent',
 			'text-shadow',
 			'text-transform',
+			'text-wrap',
 			'white-space',
 
 			'height',
@@ -4333,6 +4335,7 @@ function safecss_filter_attr( $css, $deprecated = '' ) {
 			'left',
 			'z-index',
 			'box-shadow',
+			'box-sizing',
 			'aspect-ratio',
 			'container-type',
 

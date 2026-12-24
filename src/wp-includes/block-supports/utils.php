@@ -36,8 +36,8 @@ function wp_should_skip_block_supports_serialization( $block_type, $feature_set,
 
 /**
  * Returns the combined classes and inline styles of the background, color,
- * border, shadow and spacing block supports for block attributes.
- * Does not check block support or skipped serialization.
+ * border, shadow and spacing block supports for block attributes. Does not
+ * check block support or skipped serialization.
  *
  * @since 7.3.0
  *

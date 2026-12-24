@@ -26,6 +26,8 @@ class Style_Engine_WpStyleEngine_Test extends WP_UnitTestCase {
 	 * @ticket 64974
 	 * @ticket 65037
 	 * @ticket 66094
+	 * @ticket 66448
+	 * @ticket 66488
 	 *
 	 * @covers ::wp_style_engine_get_styles
 	 *
@@ -281,13 +283,14 @@ class Style_Engine_WpStyleEngine_Test extends WP_UnitTestCase {
 						'textColumns'    => '2',
 						'textDecoration' => 'underline',
 						'textTransform'  => 'uppercase',
+						'textWrap'       => 'balance',
 						'letterSpacing'  => '2',
 						'writingMode'    => 'vertical-rl',
 					),
 				),
 				'options'         => null,
 				'expected_output' => array(
-					'css'          => 'font-size:clamp(2em, 2vw, 4em);font-family:Roboto,Oxygen-Sans,Ubuntu,sans-serif;font-style:italic;font-weight:800;line-height:1.3;column-count:2;text-decoration:underline;text-transform:uppercase;letter-spacing:2;writing-mode:vertical-rl;',
+					'css'          => 'font-size:clamp(2em, 2vw, 4em);font-family:Roboto,Oxygen-Sans,Ubuntu,sans-serif;font-style:italic;font-weight:800;line-height:1.3;column-count:2;text-decoration:underline;text-transform:uppercase;text-wrap:balance;letter-spacing:2;writing-mode:vertical-rl;',
 					'declarations' => array(
 						'font-size'       => 'clamp(2em, 2vw, 4em)',
 						'font-family'     => 'Roboto,Oxygen-Sans,Ubuntu,sans-serif',
@@ -297,6 +300,7 @@ class Style_Engine_WpStyleEngine_Test extends WP_UnitTestCase {
 						'column-count'    => '2',
 						'text-decoration' => 'underline',
 						'text-transform'  => 'uppercase',
+						'text-wrap'       => 'balance',
 						'letter-spacing'  => '2',
 						'writing-mode'    => 'vertical-rl',
 					),
@@ -665,6 +669,26 @@ class Style_Engine_WpStyleEngine_Test extends WP_UnitTestCase {
 						'background-repeat'     => 'no-repeat',
 						'background-size'       => 'cover',
 						'background-attachment' => 'fixed',
+					),
+					'classnames'   => 'has-background',
+				),
+			),
+
+			'inline_background_gradient_clipped_to_text'   => array(
+				'block_styles'    => array(
+					'background' => array(
+						'gradient'       => 'linear-gradient(135deg,rgb(255,0,0) 0%,rgb(0,0,255) 100%)',
+						'backgroundClip' => 'text',
+					),
+				),
+				'options'         => array(),
+				'expected_output' => array(
+					'css'          => 'background-image:linear-gradient(135deg,rgb(255,0,0) 0%,rgb(0,0,255) 100%);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent;',
+					'declarations' => array(
+						'background-image'        => 'linear-gradient(135deg,rgb(255,0,0) 0%,rgb(0,0,255) 100%)',
+						'background-clip'         => 'text',
+						'-webkit-background-clip' => 'text',
+						'-webkit-text-fill-color' => 'transparent',
 					),
 				),
 			),
@@ -1057,5 +1081,46 @@ class Style_Engine_WpStyleEngine_Test extends WP_UnitTestCase {
 			),
 			wp_style_engine_get_styles( $block_styles )
 		);
+	}
+
+	/**
+	 * Tests that a preset for an individual border side that matches none of its
+	 * CSS var patterns is left out of the returned declarations, not returned as empty.
+	 *
+	 * @ticket 66739
+	 *
+	 * @covers ::wp_style_engine_get_styles
+	 */
+	public function test_should_omit_unmatched_individual_preset_from_declarations(): void {
+		$block_styles = array(
+			'border' => array(
+				'top' => array(
+					'color' => 'var:preset|font-size|large',
+					'style' => 'solid',
+				),
+			),
+		);
+
+		$this->assertSame(
+			array(
+				'css'          => 'border-top-style:solid;',
+				'declarations' => array(
+					'border-top-style' => 'solid',
+				),
+			),
+			wp_style_engine_get_styles( $block_styles )
+		);
+	}
+
+	/**
+	 * Tests that a context with no store returns an empty stylesheet
+	 * instead of calling {@see WP_Style_Engine_CSS_Rules_Store::get_all_rules()} on null.
+	 *
+	 * @ticket 66739
+	 *
+	 * @covers ::wp_style_engine_get_stylesheet_from_context
+	 */
+	public function test_should_return_empty_stylesheet_for_context_without_store(): void {
+		$this->assertSame( '', wp_style_engine_get_stylesheet_from_context( '' ) );
 	}
 }
