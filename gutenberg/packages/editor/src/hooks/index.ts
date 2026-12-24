@@ -1,6 +1,7 @@
 import './custom-sources-backwards-compatibility';
 import './default-autocompleters';
 import './media-upload';
+import './pattern-options';
 import './pattern-overrides';
 import './navigation-link-view-button';
 import './template-part-navigation-edit-button';

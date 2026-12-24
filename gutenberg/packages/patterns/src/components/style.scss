@@ -39,7 +39,42 @@
 	color: $alert-red;
 }
 
-.pattern-overrides-control__allow-overrides-button {
-	width: 100%;
-	justify-content: center;
+.patterns-option {
+	display: block;
+}
+
+.patterns-option__summary {
+	color: $gray-700;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.patterns-option__content {
+	padding: $grid-unit-10;
+	width: 280px;
+}
+
+.patterns-option__choice {
+	flex-grow: 1;
+	min-width: 0;
+}
+
+.patterns-option__state {
+	color: $gray-700;
+	white-space: nowrap;
+}
+
+.patterns-option__remove {
+	align-self: flex-start;
+	// Lines up the text with the fields above it.
+	margin-inline-start: -$grid-unit-15;
+}
+
+.patterns-pattern-slot-item__limits {
+	align-items: start;
+	display: grid;
+	gap: $grid-unit-20;
+	grid-template-columns: 1fr 1fr;
 }
