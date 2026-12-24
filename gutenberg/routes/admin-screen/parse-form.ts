@@ -5,6 +5,7 @@ import type { FieldLayout, FormLayout, LayoutLink } from './types';
 export interface Choice {
 	value: string;
 	label: string;
+	description?: string;
 }
 
 /** A control that the app can draw itself. */
@@ -68,8 +69,43 @@ const CONTROLS =
 	'input:not([type="hidden"]), select, textarea, button, a.button';
 const DESCRIPTION = 'p, .description';
 
+/**
+ * Finds an element that a control refers to. The control can be off the page
+ * already, and then the browser does not find it.
+ *
+ * @param input     The control.
+ * @param attribute The attribute that has the ID.
+ * @param id        The ID.
+ * @return The element.
+ */
+function getRelated( input: Element, attribute: string, id: string | null ) {
+	return id
+		? ( input.getRootNode() as ParentNode ).querySelector(
+				`[${ attribute }="${ CSS.escape( id ) }"]`
+			)
+		: null;
+}
+
 function getOptionLabel( input: HTMLInputElement ) {
-	return getText( input.labels?.[ 0 ] );
+	return getText(
+		input.labels?.[ 0 ] ??
+			input.closest( 'label' ) ??
+			getRelated( input, 'for', input.id )
+	);
+}
+
+function getOption( input: HTMLInputElement ): Choice {
+	// Such as an example of the option.
+	const description = getRelated(
+		input,
+		'id',
+		input.getAttribute( 'aria-describedby' )
+	);
+	return {
+		value: input.value,
+		label: getOptionLabel( input ),
+		description: ( description && getText( description ) ) || undefined,
+	};
 }
 
 /**
@@ -117,10 +153,7 @@ export function parseControl( cell: HTMLElement ): Control | undefined {
 			( { type, name } ) => type === 'radio' && name === inputs[ 0 ].name
 		)
 	) {
-		const options = inputs.map( ( input ) => ( {
-			value: input.value,
-			label: getOptionLabel( input ),
-		} ) );
+		const options = inputs.map( getOption );
 		return options.every( ( { label } ) => label )
 			? { type: 'radio', inputs, options }
 			: undefined;
@@ -155,24 +188,58 @@ function getControl( first: Element ): Control | undefined {
 let count = 0;
 
 /**
+ * Wraps an element like a row and its table do, for the styles that depend on them.
+ *
+ * @param element The element.
+ * @param parents What was around it.
+ * @return The outer element.
+ */
+function wrap( element: HTMLElement, parents: ( Element | null )[] ) {
+	return parents.reduce< HTMLElement >( ( child, parent ) => {
+		if ( ! parent?.className ) {
+			return child;
+		}
+		const wrapper = document.createElement( 'div' );
+		wrapper.className = parent.className;
+		// The app knows which rows are hidden.
+		wrapper.classList.remove( 'hidden', 'hide-if-js' );
+		wrapper.append( child );
+		return wrapper;
+	}, element );
+}
+
+/**
  * Moves what is in a row, to show it in the app. Its controls still belong to the
  * form. Scripts can add something next to an element, so it moves as a whole, unless
  * it is a cell of a table.
+ *
+ * Until the app shows it, it is at the end of the form, which has to send the hidden
+ * controls as well.
  *
  * @param element The element with the controls.
  * @return The new element.
  */
 function takeMarkup( element: HTMLElement ) {
-	const form = element.closest( 'form' );
-	element
-		.querySelectorAll( 'input, select, textarea, button' )
-		.forEach( ( input ) => form && input.setAttribute( 'form', form.id ) );
+	const form = element.parentElement?.closest( 'form' );
+	const parents = [
+		element.closest( 'tr' ),
+		element.closest( '.form-table' ),
+	];
+	let holder: HTMLElement;
 	if ( element instanceof HTMLTableCellElement ) {
-		return takeChildren( element, element.className );
+		holder = takeChildren( element, element.className );
+	} else {
+		holder = document.createElement( 'div' );
+		holder.append( element );
 	}
-	const holder = document.createElement( 'div' );
-	holder.append( element );
-	return holder;
+	const markup = wrap( holder, parents );
+	if ( form ) {
+		markup
+			.querySelectorAll( 'input, select, textarea, button' )
+			.forEach( ( input ) => input.setAttribute( 'form', form.id ) );
+		form.append( markup );
+	}
+	return markup;
 }
 
 function getInput( control: Control ) {
@@ -181,7 +248,7 @@ function getInput( control: Control ) {
 
 function createRow(
 	element: HTMLElement,
-	label: Element | null,
+	label: Element | null | undefined,
 	source: HTMLElement
 ): FormRow {
 	const control = parseControl( element );
@@ -212,7 +279,7 @@ function createRow(
 /** Reading a form moves parts of it, so it happens once. */
 const parsedForms = new WeakMap< HTMLFormElement, ParsedForm >();
 
-/** The rows that WordPress hides from users with JavaScript. */
+/** What WordPress never shows to users with JavaScript, except for rows. */
 const HIDDEN = '.hidden, [hidden], .hide-if-js';
 const PARTS =
 	'h2, h3, table.form-table, .form-field, .submit, .edit-tag-actions';
@@ -225,37 +292,63 @@ const PARTS =
  * @return The row, or undefined when no row has the control.
  */
 function claimControl( rows: FormRow[], name: string ): FormRow | undefined {
-	const inputs = rows.flatMap( ( { markup } ) =>
+	const isMatch = ( input: HTMLInputElement ) =>
+		input.name === name && ! input.closest( '.wp-editor-wrap' );
+	const getInputs = ( { markup }: FormRow ) =>
 		Array.from(
 			markup?.querySelectorAll< HTMLInputElement >( CONTROLS ) ?? []
-		).filter(
-			( input ) =>
-				input.name === name && ! input.closest( '.wp-editor-wrap' )
-		)
-	);
-	if ( ! inputs.length ) {
+		).filter( isMatch );
+	const row = rows.find( ( other ) => getInputs( other ).length );
+	if ( ! row ) {
 		return undefined;
 	}
+	const inputs = getInputs( row );
 	const control =
 		inputs[ 0 ].type === 'radio'
 			? ( {
 					type: 'radio',
 					inputs,
-					options: inputs.map( ( input ) => ( {
-						value: input.value,
-						label: getOptionLabel( input ),
-					} ) ),
+					options: inputs.map( getOption ),
 				} as Control )
 			: getControl( inputs[ 0 ] );
 	return (
 		control && {
 			id: name,
 			names: [ name ],
-			label: getOptionLabel( inputs[ 0 ] ),
+			label:
+				( control.type !== 'radio' && getOptionLabel( inputs[ 0 ] ) ) ||
+				row.label,
 			control,
+			source: row.source,
 			isRequired: inputs[ 0 ].required,
 		}
 	);
+}
+
+/**
+ * Returns a row for elements that a layout wants, but that are not a row.
+ *
+ * @param rows     The rows of the form.
+ * @param form     The form.
+ * @param selector What the layout calls the elements, such as `.my-buttons`.
+ * @return The row, or undefined when there is no such element.
+ */
+function claimElement(
+	rows: FormRow[],
+	form: HTMLFormElement,
+	selector: string
+): FormRow | undefined {
+	const parents = [
+		...rows.flatMap( ( { markup } ) => markup ?? [] ),
+		// Such as a second form.
+		form.closest( '#wpbody-content' ) ?? form,
+	];
+	const element = parents
+		.map( ( parent ) => parent.querySelector< HTMLElement >( selector ) )
+		.find( Boolean );
+	return element
+		? { ...createRow( element, null, element ), source: undefined }
+		: undefined;
 }
 
 /**
@@ -274,17 +367,19 @@ function applyLayout(
 ): FormSection[] {
 	const allRows = sections.flatMap( ( section ) => section.rows.flat() );
 	const rows = new Set( allRows );
-	const claimed = new Set< Element >();
+	/** The row that shows each control. */
+	const claimed = new Map< Element, FormRow >();
+	const findRow = ( name: string ) =>
+		Array.from( rows ).find( ( { names } ) => names.includes( name ) ) ??
+		claimControl( allRows, name ) ??
+		// Such as a text field that a plugin replaced with an editor.
+		Array.from( rows ).find( ( { markup } ) =>
+			markup?.querySelector( `[name="${ CSS.escape( name ) }"]` )
+		);
 	const take = ( name: string ): FormRow[] => {
-		const row =
-			Array.from( rows ).find( ( { names } ) =>
-				names.includes( name )
-			) ??
-			claimControl( allRows, name ) ??
-			// Such as a text field that a plugin replaced with an editor.
-			Array.from( rows ).find( ( { markup } ) =>
-				markup?.querySelector( `[name="${ CSS.escape( name ) }"]` )
-			);
+		const row = name.startsWith( '.' )
+			? claimElement( allRows, form, name )
+			: findRow( name );
 		if ( ! row ) {
 			return [];
 		}
@@ -294,7 +389,11 @@ function applyLayout(
 			( 'inputs' in control
 				? control.inputs
 				: [ control.input ]
-			).forEach( ( input ) => claimed.add( input ) );
+			).forEach( ( input ) => claimed.set( input, row ) );
+		} else {
+			row.markup
+				?.querySelectorAll( CONTROLS )
+				.forEach( ( input ) => claimed.set( input, row ) );
 		}
 		const changes = layout.fields?.[ name ];
 		return [
@@ -323,25 +422,25 @@ function applyLayout(
 		const inputs = Array.from(
 			row.markup?.querySelectorAll< HTMLElement >( CONTROLS ) ?? []
 		);
-		const others = inputs.filter( ( input ) => ! claimed.has( input ) );
-		if ( others.length < inputs.length ) {
-			inputs.forEach( ( input ) => {
-				if ( claimed.has( input ) ) {
-					( input.closest( 'label' ) ?? input ).hidden = true;
-				}
-			} );
-		}
-		if ( rows.has( row ) && inputs.length && ! others.length ) {
-			// The controls show elsewhere, but the form has to send them.
-			form.append( row.markup as HTMLElement );
-			return false;
-		}
-		return rows.has( row );
+		const isElsewhere = ( input: HTMLElement ) =>
+			( claimed.get( input ) ?? row ) !== row;
+		const others = inputs.filter( ( input ) => ! isElsewhere( input ) );
+		inputs.filter( isElsewhere ).forEach( ( input ) => {
+			( input.closest( 'label' ) ?? input ).hidden = true;
+		} );
+		return rows.has( row ) && ( ! inputs.length || others.length > 0 );
 	};
-	const rest = sections.map( ( section ) => ( {
-		...section,
-		rows: section.rows.flat().filter( isLeft ),
-	} ) );
+	const rest = sections
+		.map( ( section ) => ( {
+			...section,
+			rows: section.rows.flat().filter( isLeft ),
+		} ) )
+		.filter(
+			( { title, rows: left, intro }, index ) =>
+				// Such as a section that only says why it has no settings.
+				left.length ||
+				( title && intro && ! sections[ index ].rows.length )
+		);
 	return [
 		...newSections,
 		...rest.map( ( section ) =>
@@ -355,7 +454,9 @@ function applyLayout(
 						),
 					}
 		),
-	].filter( ( section ) => section.rows.length );
+	].filter(
+		( { rows: shown, intro }: FormSection ) => shown.length || intro
+	);
 }
 
 /**
@@ -384,6 +485,14 @@ export function parseForm(
 	const getSection = () => sections[ sections.length - 1 ];
 
 	const visit = ( element: HTMLElement ) => {
+		if ( element.matches( 'select, textarea' ) ) {
+			// It is not in a table, so there is nothing around it.
+			const holder = document.createElement( 'div' );
+			element.replaceWith( holder );
+			holder.append( element );
+			getSection().rows.push( createRow( holder, null, holder ) );
+			return;
+		}
 		if (
 			element.matches(
 				`input[type="hidden"], script, style, template, h1, hr, .clear, ${ HIDDEN }`
@@ -400,15 +509,15 @@ export function parseForm(
 		} else if ( element.matches( 'table.form-table' ) ) {
 			for ( const row of ( element as HTMLTableElement ).rows ) {
 				const cells = Array.from( row.cells );
-				const cell = cells[ cells.length - 1 ];
-				if ( cell && ! row.matches( HIDDEN ) ) {
-					getSection().rows.push(
-						createRow(
-							cell,
-							cells.length > 1 ? cells[ 0 ] : null,
-							row
-						)
-					);
+				const cell = cells.pop();
+				let label: HTMLElement | undefined = cells[ 0 ];
+				if ( label?.querySelector( CONTROLS ) ) {
+					// Such as an option next to an example.
+					cell?.prepend( ...label.childNodes, ' ' );
+					label = undefined;
+				}
+				if ( cell ) {
+					getSection().rows.push( createRow( cell, label, row ) );
 				}
 			}
 		} else if ( element.matches( '.form-field' ) ) {
