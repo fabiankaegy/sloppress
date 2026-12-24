@@ -435,6 +435,31 @@ final class WP_Block_Markup_Editor {
 	}
 
 	/**
+	 * Turns blocks into new content.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see WP_Block_Markup::create_content()
+	 *
+	 * @param array[] $blocks Blocks.
+	 * @return string|WP_Error Block markup, or an error with a message for each problem.
+	 */
+	public function create( array $blocks ) {
+		$this->errors   = new WP_Error();
+		$this->accepted = array();
+		if ( in_array( $this->get_template_lock( array() ), array( 'all', 'insert', 'contentOnly' ), true ) ) {
+			$this->errors->add( 'locked', 'blocks: ' . __( 'New items of this type always start with the same blocks.' ) );
+			return $this->errors;
+		}
+
+		$markup = $this->create_markup( $blocks, 'blocks' );
+		if ( null !== $markup ) {
+			$this->check( $markup );
+		}
+		return $this->errors->has_errors() ? $this->errors : $markup;
+	}
+
+	/**
 	 * Says in a short text for people what changes do.
 	 *
 	 * @since 7.3.0
@@ -645,13 +670,31 @@ final class WP_Block_Markup_Editor {
 			$this->errors->add( 'invalid_edit', "{$path}.blocks: " . __( 'This must be a list of blocks.' ) );
 			return;
 		}
-		$markup = ( new WP_Block_Markup_Creator() )->create( $edit['blocks'], "{$path}.blocks" );
+		$markup = $this->create_markup( $edit['blocks'], "{$path}.blocks" );
+		if ( null !== $markup ) {
+			$this->insert_blocks( WP_Block_Markup_Tree::parse( $markup )['innerBlocks'], $edit, $path );
+		}
+	}
+
+	/**
+	 * Creates the markup of new blocks, with the content of patterns instead of core/pattern blocks.
+	 *
+	 * Synced patterns stay a reference, so that they follow the changes to the pattern.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array[] $blocks Blocks.
+	 * @param string  $path   Where the blocks are, for error messages.
+	 * @return string|null Block markup, or null if there is a problem.
+	 */
+	private function create_markup( array $blocks, string $path ): ?string {
+		$markup = ( new WP_Block_Markup_Creator() )->create( $blocks, $path );
 		if ( is_wp_error( $markup ) ) {
 			$this->errors->merge_from( $markup );
-			return;
+			return null;
 		}
 
-		$markup = preg_replace_callback(
+		return preg_replace_callback(
 			'~<!-- wp:pattern (\{.*?\}) /-->~',
 			function ( array $matches ): string {
 				$pattern = WP_Block_Pattern_Content::get( (string) ( json_decode( $matches[1], true )['slug'] ?? '' ) );
@@ -661,8 +704,6 @@ final class WP_Block_Markup_Editor {
 			},
 			$markup
 		);
-
-		$this->insert_blocks( WP_Block_Markup_Tree::parse( $markup )['innerBlocks'], $edit, $path );
 	}
 
 	/**

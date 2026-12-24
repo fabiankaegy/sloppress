@@ -191,7 +191,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		$this->assertSame( 'object', $data['type'], 'The data should be an object.' );
 		$this->assertFalse( $data['additionalProperties'], 'The data should reject unknown keys.' );
 		$this->assertSame( array( 'type' ), $data['required'], 'The data should require the post type.' );
-		$this->assertSame( array( 'type', 'title', 'content', 'excerpt', 'status', 'slug', 'date', 'author', 'parent' ), array_keys( $data['properties'] ), 'The data should take the post type and the allowed attributes.' );
+		$this->assertSame( array( 'type', 'title', 'content', 'excerpt', 'status', 'slug', 'date', 'author', 'parent', 'blocks' ), array_keys( $data['properties'] ), 'The data should take the post type and the allowed attributes.' );
 
 		$properties = $data['properties'];
 
