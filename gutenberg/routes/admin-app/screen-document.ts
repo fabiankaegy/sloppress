@@ -156,22 +156,6 @@ export function readScreen(
 }
 
 /**
- * Keeps the time of the user settings. Otherwise the server ignores the settings
- * that scripts change after it, such as a folded menu, because it only accepts
- * them from pages that are newer than the last change.
- *
- * @param source The document of an admin screen.
- */
-export function updateSettingsTime( source: Document ) {
-	const time = source
-		.getElementById( 'utils-js-extra' )
-		?.textContent?.match( /"time":"(\d+)"/ )?.[ 1 ];
-	if ( time && window.userSettings ) {
-		window.userSettings.time = time;
-	}
-}
-
-/**
  * Turns the styles back on that scripts added, and those of the components. The
  * router turns off all that are not in the document of the page that it shows, and
  * it marks those it adds.

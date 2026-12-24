@@ -1919,6 +1919,10 @@ function wp_set_all_user_settings( $user_settings ) {
 	update_user_option( $user_id, 'user-settings', $settings, false );
 	update_user_option( $user_id, 'user-settings-time', time(), false );
 
+	// Sends the new settings to the browser. Otherwise its next change would bring the old ones back.
+	unset( $_COOKIE[ 'wp-settings-' . $user_id ] );
+	wp_user_settings();
+
 	return true;
 }
 
