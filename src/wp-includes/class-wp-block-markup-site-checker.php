@@ -1,0 +1,488 @@
+<?php
+/**
+ * Blocks API: WP_Block_Markup_Site_Checker class
+ *
+ * @package WordPress
+ * @subpackage Blocks
+ * @since 7.3.0
+ */
+
+/**
+ * Finds what people could not do in the editor, but what it opens without an error.
+ *
+ * The rules for inner blocks are the ones of `canInsertBlockTypeUnmemoized()` and
+ * `isBlockVisibleInTheInserter()` in `gutenberg/packages/block-editor/src/store/selectors.ts`.
+ *
+ * @since 7.3.0
+ *
+ * @access private
+ */
+final class WP_Block_Markup_Site_Checker {
+
+	/**
+	 * Attributes that have the slug of a design token, with its type, the block support that adds the
+	 * attribute, and the end of the CSS class for it.
+	 *
+	 * @since 7.3.0
+	 * @var array<string, string[]>
+	 */
+	const TOKEN_ATTRIBUTES = array(
+		'backgroundColor'        => array( 'color', 'color', 'background-color' ),
+		'textColor'              => array( 'color', 'color', 'color' ),
+		'gradient'               => array( 'gradient', 'color', 'gradient-background' ),
+		'borderColor'            => array( 'color', '__experimentalBorder', 'border-color' ),
+		'fontSize'               => array( 'font-size', 'typography', 'font-size' ),
+		'fontFamily'             => array( 'font-family', 'typography', 'font-family' ),
+		'textShadow'             => array( 'text-shadow', 'typography', 'text-shadow' ),
+		// Only core blocks have these.
+		'iconColor'              => array( 'color', '', 'color' ),
+		'iconBackgroundColor'    => array( 'color', '', 'background-color' ),
+		'overlayColor'           => array( 'color', '', 'background-color' ),
+		'overlayBackgroundColor' => array( 'color', '', 'background-color' ),
+		'overlayTextColor'       => array( 'color', '', 'color' ),
+	);
+
+	/**
+	 * Problems that were found.
+	 *
+	 * @since 7.3.0
+	 * @var array[]
+	 */
+	private $problems = array();
+
+	/**
+	 * Names of the blocks before the current one that can only be used once.
+	 *
+	 * @since 7.3.0
+	 * @var array<string, true>
+	 */
+	private $single_blocks = array();
+
+	/**
+	 * Post type of the content, or an empty string.
+	 *
+	 * @since 7.3.0
+	 * @var string
+	 */
+	private $post_type = '';
+
+	/**
+	 * Names of the blocks that are allowed in the post type, or null if all of them are.
+	 *
+	 * @since 7.3.0
+	 * @var string[]|null
+	 */
+	private $allowed_blocks = null;
+
+	/**
+	 * CSS that can have names which are not registered, or null if it is not loaded yet.
+	 *
+	 * @since 7.3.0
+	 * @var string|null
+	 */
+	private $css = null;
+
+	/**
+	 * Checks block markup.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see WP_Block_Markup::validate()
+	 *
+	 * @param string $content   Block markup.
+	 * @param string $post_type Post type of the content, or an empty string.
+	 * @return array[] Problems.
+	 */
+	public function check( string $content, string $post_type ): array {
+		$this->problems       = array();
+		$this->single_blocks  = array();
+		$this->post_type      = $post_type;
+		$this->allowed_blocks = null;
+		if ( post_type_exists( $post_type ) ) {
+			$post           = new WP_Post( (object) array( 'post_type' => $post_type ) );
+			$allowed_blocks = get_allowed_block_types( new WP_Block_Editor_Context( array( 'post' => $post ) ) );
+			if ( true !== $allowed_blocks ) {
+				$this->allowed_blocks = $allowed_blocks ? array_values( $allowed_blocks ) : array();
+			}
+		}
+		$this->check_blocks( parse_blocks( $content ), 'blocks' );
+		return $this->problems;
+	}
+
+	/**
+	 * Checks a list of blocks.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array[]  $blocks    Parsed blocks.
+	 * @param string   $path      Where the list is.
+	 * @param array    $container Optional. The block that the list is in. Default empty array.
+	 * @param string[] $ancestors Optional. Names of the blocks that the list is in. Default empty array.
+	 */
+	private function check_blocks( array $blocks, string $path, array $container = array(), array $ancestors = array() ): void {
+		$index = 0;
+		foreach ( $blocks as $block ) {
+			// The paths must be the same as in `WP_Block_Markup_Validator`.
+			if ( null === $block['blockName'] ) {
+				$index += '' === trim( $block['innerHTML'] ) ? 0 : 1;
+				continue;
+			}
+			$block_path = "{$path}[{$index}] ({$block['blockName']})";
+			++$index;
+
+			list( $name, $attributes ) = WP_Block_Save_Functions::convert_legacy_block( $block['blockName'], $block['attrs'] ?? array() );
+
+			$block_type = WP_Block_Type_Registry::get_instance()->get_registered( $name );
+			if ( ! $block_type ) {
+				// Nothing is known about this block, and the editor does not show the ones inside of it.
+				continue;
+			}
+
+			$this->check_nesting( $block_type, $block_path, $container, $ancestors );
+			$has_html = '' !== trim( $block['innerHTML'] );
+			$this->check_attributes( $block_type, $attributes, $has_html, $block_path );
+			$this->check_scripts( $name, $attributes, $block['innerHTML'], $block_path );
+			$this->check_blocks(
+				$block['innerBlocks'],
+				"{$block_path}.innerBlocks",
+				array(
+					'type'       => $block_type,
+					'attributes' => $attributes,
+				),
+				array_merge( $ancestors, array( $name ) )
+			);
+		}
+	}
+
+	/**
+	 * Checks if a block is allowed where it is.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Block_Type $block_type Block type.
+	 * @param string        $path       Where the block is.
+	 * @param array         $container  The `type` and `attributes` of the parent, or an empty array.
+	 * @param string[]      $ancestors  Names of all blocks around the block.
+	 */
+	private function check_nesting( WP_Block_Type $block_type, string $path, array $container, array $ancestors ): void {
+		$name = $block_type->name;
+		if ( null !== $this->allowed_blocks && ! in_array( $name, $this->allowed_blocks, true ) ) {
+			$this->add_problem( $path, 'wrong_nesting', __( 'This post type does not allow this block. It allows:' ), $this->allowed_blocks );
+			return;
+		}
+		if (
+			'' !== $this->post_type && ! in_array( $this->post_type, array( 'wp_block', 'wp_template', 'wp_template_part' ), true ) &&
+			( 'core/template-part' === $name || ( 'core/post-content' === $name && ! in_array( 'core/query', $ancestors, true ) ) )
+		) {
+			// From `useHideBlocksFromInserter()` in the editor.
+			$this->add_problem( $path, 'wrong_nesting', __( 'This block is only allowed in templates.' ) );
+			return;
+		}
+		if ( ! block_has_support( $block_type, 'multiple', true ) ) {
+			if ( isset( $this->single_blocks[ $name ] ) ) {
+				$this->add_problem( $path, 'wrong_nesting', __( 'This block can only be used once.' ) );
+			}
+			$this->single_blocks[ $name ] = true;
+		}
+
+		if ( 'core/pattern' === $name ) {
+			// The blocks of the pattern replace it.
+			return;
+		}
+
+		if ( null !== $block_type->ancestor && ! array_filter( $ancestors ? $ancestors : array( null ), static fn( $ancestor ) => self::is_in_list( $block_type->ancestor, $ancestor ) ) ) {
+			$this->add_problem( $path, 'wrong_nesting', __( 'This block must be somewhere inside one of these blocks:' ), $block_type->ancestor );
+			return;
+		}
+
+		$allowed_blocks = null;
+		if ( $container ) {
+			$allowed_blocks = $container['type']->allowed_blocks;
+			// People can also limit the blocks of a container.
+			if ( is_array( $container['attributes']['allowedBlocks'] ?? null ) && block_has_support( $container['type'], 'allowedBlocks' ) && false !== self::is_in_list( $allowed_blocks, $name ) ) {
+				$allowed_blocks = array_filter( $container['attributes']['allowedBlocks'], 'is_string' );
+			}
+		}
+		$parent_allows_block = self::is_in_list( $allowed_blocks, $name );
+		$block_allows_parent = self::is_in_list( $block_type->parent, $container ? $container['type']->name : null );
+		if ( $parent_allows_block && $block_type->parent && null === $block_type->ancestor && ! in_array( 'core/post-content', $block_type->parent, true ) ) {
+			// The block still needs one of its own parents somewhere above.
+			$parent_allows_block = array() !== array_intersect( $block_type->parent, $ancestors );
+		}
+
+		// It is enough if one of them allows the other.
+		if ( $parent_allows_block || $block_allows_parent || ( null === $parent_allows_block && null === $block_allows_parent ) ) {
+			return;
+		}
+		if ( false === $block_allows_parent ) {
+			$this->add_problem( $path, 'wrong_nesting', __( 'This block must be directly inside one of these blocks:' ), $block_type->parent );
+		} else {
+			/* translators: %s: List of block names. */
+			$this->add_problem( $path, 'wrong_nesting', sprintf( __( 'This block is not allowed directly inside %s.' ), $container['type']->name ) . ' ' . __( 'Allowed are:' ), $allowed_blocks );
+		}
+	}
+
+	/**
+	 * Checks a list of block names, like `checkAllowList()` in the editor.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string[]|null $names Block names, or null if there is no rule.
+	 * @param string|null   $name  Block name, or null for blocks that are not inside of another one.
+	 * @return bool|null Whether the name is in the list, or null if there is no rule.
+	 */
+	private static function is_in_list( ?array $names, ?string $name ): ?bool {
+		return null === $names ? null : in_array( $name ?? 'core/post-content', $names, true );
+	}
+
+	/**
+	 * Checks if the things exist that the attributes of a block refer to.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Block_Type $block_type Block type.
+	 * @param array         $attributes Attributes in the block comment.
+	 * @param bool          $has_html   Whether the markup of the block has HTML.
+	 * @param string        $path       Where the block is.
+	 */
+	private function check_attributes( WP_Block_Type $block_type, array $attributes, bool $has_html, string $path ): void {
+		foreach ( self::TOKEN_ATTRIBUTES as $attribute => list( $type, $support, $css_class ) ) {
+			// The attributes of other blocks can have the same name, and another meaning.
+			$is_token = isset( $block_type->supports[ $support ] ) || str_starts_with( $block_type->name, 'core/' );
+			// core/social-links also has the color itself, such as in `iconColorValue`, and uses that.
+			if ( $is_token && is_string( $attributes[ $attribute ] ?? null ) && ! isset( $attributes[ "{$attribute}Value" ] ) ) {
+				$css_class = '.has-' . _wp_to_kebab_case( $attributes[ $attribute ] ) . "-{$css_class}";
+				$this->check_token( $type, $attributes[ $attribute ], $css_class, "{$path}.attributes.{$attribute}" );
+			}
+		}
+		$this->check_token_references( $attributes, "{$path}.attributes" );
+		if ( is_array( $attributes['style'] ?? null ) ) {
+			$this->check_style( $attributes['style'], $block_type, $has_html, '', "{$path}.attributes.style" );
+		}
+
+		if ( is_string( $attributes['className'] ?? null ) && preg_match_all( '/(?<!\S)is-style-(\S+)/', $attributes['className'], $matches ) ) {
+			$styles = WP_Block_Type_Details::get_styles( $block_type );
+			foreach ( $matches[1] as $style ) {
+				// The editor adds a default style to every list of styles.
+				if ( 'default' !== $style && ! isset( $styles[ $style ] ) && ! $this->has_css( ".is-style-{$style}" ) ) {
+					/* translators: %s: Name of a block style. */
+					$this->add_problem( "{$path}.attributes.className", 'unknown_value', sprintf( __( 'This block has no style with the name "%s".' ), $style ) . ' ' . __( 'It has:' ), array_keys( $styles ) );
+				}
+			}
+		}
+
+		$layout_type = $attributes['layout']['type'] ?? null;
+		if ( is_string( $layout_type ) && ( block_has_support( $block_type, 'layout' ) || block_has_support( $block_type, '__experimentalLayout' ) ) ) {
+			$layout_types = array_keys( wp_get_layout_definitions() );
+			if ( ! in_array( $layout_type, $layout_types, true ) ) {
+				/* translators: %s: Type of a layout. */
+				$this->add_problem( "{$path}.attributes.layout.type", 'unknown_value', sprintf( __( 'There is no layout with the type "%s".' ), $layout_type ) . ' ' . __( 'There are:' ), $layout_types );
+			}
+		}
+
+		if ( 'core/pattern' === $block_type->name && ( ! is_string( $attributes['slug'] ?? null ) || ! WP_Block_Patterns_Registry::get_instance()->is_registered( $attributes['slug'] ) ) ) {
+			$this->add_problem( "{$path}.attributes.slug", 'unknown_value', __( 'There is no pattern with this name.' ) );
+		}
+		if ( 'core/block' === $block_type->name && is_numeric( $attributes['ref'] ?? 0 ) && ! WP_Block_Pattern_Content::get_user_pattern( $attributes['ref'] ?? 0 ) ) {
+			$this->add_problem( "{$path}.attributes.ref", 'unknown_value', __( 'There is no published synced pattern with this ID.' ) );
+		}
+	}
+
+	/**
+	 * Checks the design tokens in values such as `var:preset|spacing|40`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array  $values Attributes, or a part of them.
+	 * @param string $path   Where the values are.
+	 */
+	private function check_token_references( array $values, string $path ): void {
+		foreach ( $values as $key => $value ) {
+			if ( is_array( $value ) ) {
+				$this->check_token_references( $value, "{$path}.{$key}" );
+			} elseif ( is_string( $value ) && preg_match( '/^var:preset\|([^|]+)\|([^|]+)$/', $value, $matches ) ) {
+				$property = "--wp--preset--{$matches[1]}--" . _wp_to_kebab_case( $matches[2] );
+				$this->check_token( $matches[1], $matches[2], $property, "{$path}.{$key}" );
+			}
+		}
+	}
+
+	/**
+	 * Checks if a design token exists.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $type Type of the token.
+	 * @param string $slug Slug of the token.
+	 * @param string $css  CSS class or custom property that applies the token.
+	 * @param string $path Where the token is used.
+	 */
+	private function check_token( string $type, string $slug, string $css, string $path ): void {
+		if ( WP_Block_Design_Tokens::exists( $type, $slug ) || $this->has_css( $css ) ) {
+			return;
+		}
+		$types = WP_Block_Design_Tokens::get_types();
+		if ( isset( $types[ $type ] ) ) {
+			/* translators: 1: Type of a design token, such as "color". 2: Slug of a design token. */
+			$this->add_problem( $path, 'unknown_value', sprintf( __( 'This site has no %1$s with the slug "%2$s".' ), $type, $slug ) . ' ' . __( 'It has:' ), array_keys( WP_Block_Design_Tokens::get( $type ) ) );
+		} else {
+			/* translators: %s: Type of a design token. */
+			$this->add_problem( $path, 'unknown_value', sprintf( __( 'There are no design tokens with the type "%s".' ), $type ) . ' ' . __( 'There are:' ), array_keys( $types ) );
+		}
+	}
+
+	/**
+	 * Checks if a class or custom property is in the CSS of WordPress, the theme, or a block.
+	 *
+	 * Content can use names that were registered in the past, or that a theme only has in its CSS.
+	 * This only looks at files that are certainly loaded, and not at the ones that plugins enqueue.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $name Selector of the class, or name of the custom property.
+	 * @return bool Whether it is there.
+	 */
+	private function has_css( string $name ): bool {
+		if ( null === $this->css ) {
+			$files = array( ABSPATH . WPINC . '/css/dist/block-library/style.css', get_theme_file_path( 'style.css' ), get_template_directory() . '/style.css' );
+			foreach ( (array) ( $GLOBALS['editor_styles'] ?? array() ) as $file ) {
+				if ( is_string( $file ) && ! preg_match( '~^(?:https?:)?//~', $file ) ) {
+					$files[] = get_theme_file_path( $file );
+				}
+			}
+			$css = array( wp_get_global_stylesheet( array( 'custom-css' ) ) );
+			foreach ( wp_styles()->registered as $style ) {
+				// From `wp_enqueue_block_style()`, and other styles that can be inlined.
+				$files[] = $style->extra['path'] ?? '';
+				array_push( $css, ...( $style->extra['after'] ?? array() ) );
+			}
+			foreach ( array_unique( array_filter( $files, 'is_file' ) ) as $file ) {
+				$css[] = file_get_contents( $file );
+			}
+			$this->css = implode( "\n", array_filter( $css, 'is_string' ) );
+		}
+		// Not only the start of a longer name. A custom property also needs its value.
+		return 1 === preg_match( '/' . preg_quote( $name, '/' ) . ( str_starts_with( $name, '--' ) ? '\s*:' : '(?![\w-])' ) . '/', $this->css );
+	}
+
+	/**
+	 * Checks if a block uses the parts of its `style` attribute.
+	 *
+	 * The JavaScript that saves a block writes most styles into its HTML, also the ones that the
+	 * block does not support. PHP only adds the ones that it supports.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array         $style      The attribute, or a part of it.
+	 * @param WP_Block_Type $block_type Block type.
+	 * @param bool          $has_html   Whether the styles can be in the HTML of the block.
+	 * @param string        $prefix     Path of the part, with a dot at the end, or an empty string.
+	 * @param string        $path       Where the part is.
+	 */
+	private function check_style( array $style, WP_Block_Type $block_type, bool $has_html, string $prefix, string $path ): void {
+		$properties = WP_Block_Type_Details::get_style_properties( $block_type );
+		foreach ( $style as $key => $value ) {
+			$property = $prefix . $key;
+			// The place in a parent with a flex or grid layout does not depend on the block, and PHP adds the styles of
+			// elements to every block.
+			if ( in_array( $property, array( 'layout', 'elements' ), true ) || null === $value || '' === $value || array() === $value ) {
+				continue;
+			}
+			if ( '' === $prefix && preg_match( '/^[:@]/', (string) $key ) && is_array( $value ) ) {
+				// Styles for a state or screen size are never in the HTML.
+				$this->check_style( $value, $block_type, false, '', "{$path}.{$key}" );
+				continue;
+			}
+
+			$is_parent = false;
+			foreach ( $properties as $supported ) {
+				if ( $supported === $property || str_starts_with( $property, "{$supported}." ) ) {
+					continue 2;
+				}
+				$is_parent = $is_parent || str_starts_with( $supported, "{$property}." );
+			}
+			if ( $is_parent && is_array( $value ) ) {
+				$this->check_style( $value, $block_type, $has_html, "{$property}.", "{$path}.{$key}" );
+			} elseif ( ! $has_html || ( WP_Block_Type_Details::can_create( $block_type->name ) && ! WP_Block_Save_Functions::saves_style( $block_type, $property, $value ) ) ) {
+				// The same part of the attribute has the closest alternatives.
+				$group   = strtok( $property, '.' );
+				$related = array_filter( $properties, static fn( $supported ) => str_starts_with( $supported, "{$group}." ) );
+				$this->add_problem( "{$path}.{$key}", 'unsupported_style', __( 'This block does not support this style. It supports:' ), $related ? $related : $properties );
+			}
+		}
+	}
+
+	/**
+	 * Finds links and event handlers that run a script.
+	 *
+	 * WordPress removes them when someone saves a post who is not allowed to use them. An agent can
+	 * have more rights than the person whose text it adds.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $name       Block name.
+	 * @param array  $attributes Attributes in the block comment.
+	 * @param string $html       HTML of the block, without its inner blocks.
+	 * @param string $path       Where the block is.
+	 */
+	private function check_scripts( string $name, array $attributes, string $html, string $path ): void {
+		array_walk_recursive(
+			$attributes,
+			function ( $value, $key ) use ( $path ) {
+				if ( is_string( $value ) && preg_match( '/(?:href|link|src|url)$/i', (string) $key ) && self::is_script( $value ) ) {
+					$this->add_problem( "{$path}.attributes", 'unsafe_html', __( 'A link runs a script.' ) );
+				}
+			}
+		);
+		if ( in_array( $name, WP_Block_Save_Functions::SPECIAL_BLOCKS, true ) ) {
+			// People use these for their own HTML.
+			return;
+		}
+
+		$processor = new WP_HTML_Tag_Processor( $html );
+		while ( $processor->next_tag() ) {
+			if ( 'SCRIPT' === $processor->get_tag() ) {
+				$this->add_problem( $path, 'unsafe_html', __( 'The HTML has a script.' ) );
+			}
+			foreach ( $processor->get_attribute_names_with_prefix( '' ) ?? array() as $attribute ) {
+				if ( str_starts_with( $attribute, 'on' ) ) {
+					/* translators: %s: Name of an HTML attribute. */
+					$this->add_problem( $path, 'unsafe_html', sprintf( __( 'The HTML attribute `%s` runs a script.' ), $attribute ) );
+				} elseif ( in_array( $attribute, wp_kses_uri_attributes(), true ) && self::is_script( (string) $processor->get_attribute( $attribute ) ) ) {
+					$this->add_problem( $path, 'unsafe_html', __( 'A link runs a script.' ) );
+				}
+			}
+		}
+	}
+
+	/**
+	 * Checks if a URL runs a script when someone opens it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $url URL.
+	 * @return bool Whether it does.
+	 */
+	private static function is_script( string $url ): bool {
+		// Browsers ignore spaces and control characters in the scheme.
+		return 1 === preg_match( '~^(?:javascript:|vbscript:|data:(?!(?:audio|font|image|video)/))~i', preg_replace( '/[\x00-\x20]+/', '', $url ) );
+	}
+
+	/**
+	 * Adds a problem.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string        $path    Where the problem is.
+	 * @param string        $code    Problem code.
+	 * @param string        $message Description. Ends with a colon if there are names.
+	 * @param string[]|null $names   Optional. Names that would be correct. Default null.
+	 */
+	private function add_problem( string $path, string $code, string $message, ?array $names = null ): void {
+		$this->problems[] = array(
+			'path'    => $path,
+			'code'    => $code,
+			'message' => null === $names ? $message : $message . ' ' . ( $names ? implode( ', ', $names ) : __( 'none' ) ) . '.',
+		);
+	}
+}
