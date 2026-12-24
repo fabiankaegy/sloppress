@@ -159,6 +159,11 @@
 	line-height: 16px;
 }
 
+/* WordPress has a `display` for all headings, which wins over the attribute. */
+.wp-admin-notifications__content h3[hidden] {
+	display: none;
+}
+
 .wp-admin-notifications__content ul {
 	margin: 0;
 	padding: 0;

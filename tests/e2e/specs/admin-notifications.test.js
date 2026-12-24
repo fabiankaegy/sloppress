@@ -155,11 +155,15 @@ test.describe( 'Notifications', () => {
 	test( 'stay closed, also when the plugin does not save that', async ( { page } ) => {
 		await page.goto( '/wp-admin/tools.php' );
 		await getButton( page ).click();
+		const titles = getTray( page ).getByText( /^(Needs attention|Other)$/ );
+		await expect( titles.filter( { visible: true } ) ).toHaveCount( 2 );
 		const saved = page.waitForResponse( ( response ) =>
 			!! response.request().postData()?.includes( 'closed' )
 		);
 		await getTray( page ).getByRole( 'button', { name: 'Dismiss this notice.' } ).click();
 		await expect( getTray( page ).getByRole( 'listitem' ) ).toHaveCount( 2 );
+		// One group needs no title.
+		await expect( titles.filter( { visible: true } ) ).toHaveCount( 0 );
 		await expect( getTray( page ) ).toBeFocused();
 		await saved;
 
@@ -167,6 +171,13 @@ test.describe( 'Notifications', () => {
 		await getButton( page ).click();
 		await expect( getTray( page ).getByRole( 'listitem' ) ).toHaveCount( 2 );
 		await expect( getTray( page ) ).not.toContainText( 'The license is not valid.' );
+
+		// Without the plugin.
+		await page.context().clearCookies( { name: 'admin-notifications' } );
+		await page.reload();
+		await getButton( page ).click();
+		await expect( getTray( page ).getByText( 'There are no notifications.' ) ).toBeVisible();
+		await expect( titles.filter( { visible: true } ) ).toHaveCount( 0 );
 	} );
 
 	test( 'can come from JavaScript, and stay until they are solved', async ( { page } ) => {

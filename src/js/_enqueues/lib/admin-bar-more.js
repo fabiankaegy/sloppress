@@ -32,12 +32,13 @@ window.wpAdminBarMore = function( settings ) {
 	if ( ! toolbar || ! main ) {
 		return;
 	}
-	const isRtl = 'rtl' === window.getComputedStyle( toolbar ).direction;
+	const isRtl = 'rtl' === document.dir || document.body.classList.contains( 'rtl' );
 
 	// The same markup as the other menus, so that the script and the styles of the toolbar work for it.
 	const more = document.createElement( 'li' );
 	more.id = PREFIX + 'more';
 	more.className = 'menupop';
+	more.hidden = true;
 	more.setAttribute( 'role', 'group' );
 	const button = document.createElement( 'a' );
 	button.className = 'ab-item';
@@ -204,35 +205,47 @@ window.wpAdminBarMore = function( settings ) {
 		}
 	}
 
-	/** Puts the items into the menu that have no space in the toolbar. */
+	const setHidden = ( element, isHidden ) => {
+		if ( element.hidden !== isHidden ) {
+			element.hidden = isHidden;
+		}
+	};
+	const setClass = ( element, name, isOn ) => {
+		if ( element.classList.contains( name ) !== isOn ) {
+			element.classList.toggle( name, isOn );
+		}
+	};
+
+	/**
+	 * Puts the items into the menu that have no space in the toolbar.
+	 *
+	 * It first reads all sizes and then writes, and writes nothing when everything fits, because
+	 * each change makes the browser calculate the page again.
+	 */
 	function fit() {
-		const getWidth = ( item ) => {
-			if ( ! places.has( item ) ) {
-				widths.set( item, item.getBoundingClientRect().width );
-			}
-			return widths.get( item ) || 0;
-		};
-		const sum = ( items ) => items.reduce( ( total, item ) => total + getWidth( item ), 0 );
-		const others = [ ...main.children, ...( secondary ? secondary.children : [] ) ].filter( ( item ) => item !== more && ! plugins.includes( item ) );
-		// Without any plugin in the toolbar, the items of WordPress get narrower.
-		adminBar.classList.remove( 'is-tight' );
+		// The items of WordPress are narrower with this one.
+		setClass( adminBar, 'is-tight', false );
+
+		plugins.forEach( ( item ) => places.has( item ) || widths.set( item, item.getBoundingClientRect().width ) );
+		const sum = ( items ) => items.reduce( ( total, item ) => total + ( widths.get( item ) || 0 ), 0 );
 		const { paddingLeft, paddingRight } = window.getComputedStyle( toolbar );
-		let room = toolbar.clientWidth - parseFloat( paddingLeft ) - parseFloat( paddingRight ) - sum( others );
-		let count = 0;
-		if ( ! PHONE.matches ) {
-			count = plugins.length;
-			if ( sum( plugins ) > room ) {
-				more.hidden = false;
-				room -= more.getBoundingClientRect().width;
-				while ( count && sum( plugins.slice( 0, count ) ) > room ) {
-					--count;
-				}
+		const room = [ ...main.children, ...( secondary ? secondary.children : [] ) ]
+			.filter( ( item ) => item !== more && ! plugins.includes( item ) )
+			.reduce( ( rest, item ) => rest - item.getBoundingClientRect().width, toolbar.clientWidth - parseFloat( paddingLeft ) - parseFloat( paddingRight ) );
+
+		let count = PHONE.matches ? 0 : plugins.length;
+		let size = 0;
+		if ( plugins.length && ( PHONE.matches || sum( plugins ) > room ) ) {
+			setHidden( more, false );
+			size = more.getBoundingClientRect().width;
+			while ( count && sum( plugins.slice( 0, count ) ) > room - size ) {
+				--count;
 			}
 		}
 
 		plugins.forEach( ( item, index ) => {
 			// One without a width is hidden on purpose. On a phone, WordPress hides those of all plugins.
-			if ( index < count || ( ! PHONE.matches && ! getWidth( item ) ) ) {
+			if ( index < count || ( ! PHONE.matches && ! widths.get( item ) ) ) {
 				restore( item );
 			} else {
 				move( item );
@@ -242,15 +255,18 @@ window.wpAdminBarMore = function( settings ) {
 		if ( moved.some( ( item, index ) => list.children[ index ] !== item ) || list.children.length !== moved.length ) {
 			list.replaceChildren( ...moved );
 		}
-		showNames();
-		more.hidden = ! moved.length;
+		setHidden( more, ! moved.length );
 
-		if ( ! count && ( PHONE.matches ? room < more.getBoundingClientRect().width : room < 0 ) ) {
-			adminBar.classList.add( 'is-tight' );
+		// Without any plugin in the toolbar, the items of WordPress get narrower.
+		if ( ! count && room < size ) {
+			setClass( adminBar, 'is-tight', true );
 		}
-		// It opens to the side that has space, for itself and for the menus of its items.
-		const { left, right } = more.getBoundingClientRect();
-		more.classList.toggle( 'is-reversed', isRtl ? left < 480 : window.innerWidth - right < 480 );
+		if ( moved.length ) {
+			showNames();
+			// It opens to the side that has space, for itself and for the menus of its items.
+			const { left, right } = more.getBoundingClientRect();
+			setClass( more, 'is-reversed', isRtl ? left < 480 : window.innerWidth - right < 480 );
+		}
 	}
 
 	/**
@@ -286,7 +302,7 @@ window.wpAdminBarMore = function( settings ) {
 	function start() {
 		plugins = [ ...main.children, ...( secondary ? secondary.children : [] ) ].filter( isPlugin );
 		main.append( more );
-		fit();
+		// It calls `fit()` in the next frame, after the layout and before the paint. So the browser calculates the page only once.
 		observer.disconnect();
 		[ toolbar, ...main.children, ...( secondary ? secondary.children : [] ) ].forEach( ( element ) => element !== more && observer.observe( element ) );
 	}
