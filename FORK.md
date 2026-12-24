@@ -164,12 +164,12 @@ The hidden markup keeps its size, because scripts skip elements without one. A r
 
 Scripts that work with the content of a screen run each time that it opens. A script file of a plugin only runs once, so a screen that needs it again is a page load.
 
-Installed plugins have a switch, which follows the original link with a click, so a plugin can still ask why it goes. The app reads the installed themes from the data that `themes.php` prepares for its own script. A form that uploads a file, sends a download, or shows the progress of an update stays a page load, because the browser has to show the answer while it arrives.
+Installed plugins have a switch, which follows the original link with a click, so a plugin can still ask why it goes. The app reads the installed themes from the data that `themes.php` prepares for its own script. The dashboard keeps the meta boxes of WordPress, and only looks different. The Screen Options and the help show in a dialog, which borrows their elements. A form that uploads a file, sends a download, or shows the progress of an update stays a page load, because the browser has to show the answer while it arrives.
 
 - `src/wp-admin/includes/admin-app-screens.php`: the list of screens, the choice of each user, and what the server prints for the app.
 - `src/wp-admin/includes/admin-app-forms.php`: the layouts of forms. `admin-app-settings-forms.php` has the ones of the settings screens.
 - `src/wp-admin/includes/admin-app-extensions.php` and `admin-app-tools.php`: what the markup of the plugins, themes and tools screens does not say.
-- `gutenberg/routes/admin-screen/`: reads the markup and draws it. `list-config.tsx` has what is special about each list, `screens/` has what is special about one screen, and `content.scss` is the design of markup that the app shows as it is.
+- `gutenberg/routes/admin-screen/`: reads the markup and draws it. `list-config.tsx` has what is special about each list, `screens/` has what is special about one screen, `content.scss` is the design of markup that the app shows as it is, and `dashboard.scss` the one of the dashboard.
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminAppScreens.php`, `tests/e2e/specs/admin-app-screens.test.js`, and the `test/` folder of the route. The end-to-end tests of upstream use the classic screens, because `playwright.config.js` sends a header that `tests/e2e/assets/classic-screens.php` looks for. Tests of the app turn it off with `test.use( { extraHTTPHeaders: {} } )`.
 

@@ -212,9 +212,20 @@ function createPathHistory() {
  *
  * Without the change to `window.history`, the router would also open what the scripts
  * of a screen put in the URL, such as a search, though they show that themselves.
+ *
+ * @param basePath The path of the admin.
  */
-function createAdminHistory() {
+function createAdminHistory( basePath: string ) {
 	const { pushState, replaceState } = window.history;
+	const { pathname, search, hash } = window.location;
+	if ( pathname === `${ basePath }/` ) {
+		// The dashboard opens without the name of its file, too.
+		window.history.replaceState(
+			null,
+			'',
+			`index.php${ search }${ hash }`
+		);
+	}
 	const history = createBrowserHistory();
 	Object.assign( window.history, {
 		// The router calls them without the object.
@@ -241,7 +252,7 @@ export default function Router( {
 			// The routes are admin screens, so the app uses their URLs as they
 			// are: every value in the query is a string, as it is for PHP.
 			return createRouter( {
-				history: createAdminHistory(),
+				history: createAdminHistory( adminApp.basePath ),
 				basepath: adminApp.basePath,
 				routeTree,
 				parseSearch: ( search: string ) =>

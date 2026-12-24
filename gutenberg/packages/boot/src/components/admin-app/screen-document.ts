@@ -8,6 +8,8 @@ export interface ScreenDocument {
 	notices: HTMLElement;
 	/** The markup of the screen, for a screen that the server renders. */
 	content?: HTMLElement;
+	/** The panels with the screen options and the help, and the links to them. */
+	meta: Element[];
 	/** The IDs of the stylesheets. */
 	styles: Set< string >;
 	/** The IDs of the scripts, or their code for the ones without an ID. */
@@ -48,6 +50,7 @@ const SCREEN_ID = 'wp-admin-app-screen';
 /** What is next to the content of a screen, and not a part of it. */
 const NO_CONTENT =
 	'#screen-meta, #screen-meta-links, .boot-layout-container, .clear, .wp-admin-app-content';
+const META = '#wpbody-content > :is(#screen-meta, #screen-meta-links)';
 const STYLES = 'link[rel="stylesheet"][id], style[id]';
 
 /** The parents that plugins print elements into, from hooks such as `admin_footer`. */
@@ -143,6 +146,30 @@ function takeContent( source: Document ): HTMLElement {
 	return content;
 }
 
+/** The panels whose controls work. */
+const readyMeta = new WeakSet< Element[] >();
+
+/**
+ * Puts the screen options and the help of a screen on the page. They keep their
+ * elements, because scripts have listeners on them.
+ *
+ * @param screen The screen.
+ */
+function placeMeta( screen: ScreenDocument ) {
+	const { meta, document: source } = screen;
+	const old = document.querySelectorAll( META );
+	if ( old[ 0 ] !== meta[ 0 ] ) {
+		old.forEach( ( element ) => element.remove() );
+		document.getElementById( 'wpbody-content' )?.prepend( ...meta );
+	}
+	if ( source && ! readyMeta.has( meta ) ) {
+		readyMeta.add( meta );
+		const { screenMeta, columns } = window as any;
+		screenMeta?.init();
+		columns?.init();
+	}
+}
+
 /**
  * Puts the markup of a screen on the page, in place of the one before.
  *
@@ -159,6 +186,7 @@ export function placeContent( screen: ScreenDocument ) {
 		// the same IDs. Scripts find the first element with an ID.
 		parent?.prepend( content );
 	}
+	placeMeta( screen );
 }
 
 function getGlobals( source: Document ): Record< string, unknown > {
@@ -203,6 +231,7 @@ export function readScreen(
 		data,
 		notices,
 		content: data.file ? takeContent( source ) : undefined,
+		meta: Array.from( source.querySelectorAll( META ) ),
 		styles: new Set(
 			Array.from( source.querySelectorAll( STYLES ), ( { id } ) => id )
 		),
@@ -662,30 +691,6 @@ export async function addAssets(
 }
 
 /**
- * Updates the panels with the screen options and the help.
- *
- * @param source The document of the screen, if it is not the page.
- */
-function updateScreenMeta( source: Document | undefined ) {
-	const { screenMeta, columns } = window as any;
-	for ( const id of [ 'screen-meta', 'screen-meta-links' ] ) {
-		const element = document.getElementById( id );
-		const newElement = source?.getElementById( id );
-		if ( element && newElement ) {
-			element.replaceChildren(
-				...Array.from( newElement.childNodes, ( node ) =>
-					document.importNode( node, true )
-				)
-			);
-		}
-	}
-	if ( source ) {
-		screenMeta?.init();
-		columns?.init();
-	}
-}
-
-/**
  * Makes the page around the app the one of another screen.
  *
  * @param screen   The screen.
@@ -716,7 +721,6 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 	}
 
 	placeContent( screen );
-	updateScreenMeta( screen.document );
 
 	const elements = window.wpAdminAppPage?.elements;
 	for ( const id of [ 'adminmenu', 'wpadminbar' ] ) {
