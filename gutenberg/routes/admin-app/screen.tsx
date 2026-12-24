@@ -199,6 +199,7 @@ export function getItemCount( shown: number, total: number ) {
  *
  * @param props
  * @param props.admin      What `useAdminScreen()` returned.
+ * @param props.header     What to show in the header instead of the title and its button.
  * @param props.navigation The tabs below the title. The first one always shows.
  * @param props.actions    More actions for the header.
  * @param props.menu       A menu for the header, next to the one with what is less important.
@@ -216,6 +217,7 @@ export function AdminScreen( {
 		messages,
 		removeMessage,
 	},
+	header,
 	navigation,
 	actions = [],
 	menu,
@@ -225,6 +227,10 @@ export function AdminScreen( {
 	children,
 }: {
 	admin: AdminScreenState;
+	header?: Pick<
+		ComponentProps< typeof Page >,
+		'breadcrumbs' | 'badges' | 'actions'
+	>;
 	navigation?: Omit<
 		NonNullable< ComponentProps< typeof Page >[ 'navigation' ] >,
 		'items'
@@ -274,16 +280,21 @@ export function AdminScreen( {
 						) }
 						<Page
 							className={ `admin-app__page admin-app__panel is-main is-${ width } is-open` }
-							title={ data.title }
+							title={
+								header?.breadcrumbs ? undefined : data.title
+							}
+							ariaLabel={ data.title }
+							breadcrumbs={ header?.breadcrumbs }
 							badges={
-								count && (
+								header?.badges ??
+								( count && (
 									<span
 										className="admin-app__count"
 										aria-live="polite"
 									>
 										{ count }
 									</span>
-								)
+								) )
 							}
 							subTitle={
 								data.description && (
@@ -309,6 +320,7 @@ export function AdminScreen( {
 							}
 							actions={
 								<>
+									{ header?.actions }
 									{ actions
 										.filter(
 											( { isPrimary, opensPanel } ) =>

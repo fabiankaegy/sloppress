@@ -29,18 +29,7 @@ function wp_admin_app_get_quick_edit( $post_type, $nonce, $ids ) {
 	}
 
 	$is_bulk = count( $ids ) > 1;
-	$item    = array();
-	if ( ! $is_bulk ) {
-		$request            = new WP_REST_Request( 'GET', rest_get_route_for_post( $ids[0] ) );
-		$request['context'] = 'edit';
-		$response           = rest_do_request( $request );
-		if ( $response->is_error() ) {
-			throw new RuntimeException( $response->as_error()->get_error_message() );
-		}
-		foreach ( $response->get_data() as $name => $value ) {
-			$item[ $name ] = is_array( $value ) && isset( $value['raw'] ) ? $value['raw'] : $value;
-		}
-	}
+	$item    = $is_bulk ? array() : wp_admin_app_get_raw_values( wp_admin_app_get_rest_post( $ids[0] )->get_data() );
 
 	$fields = wp_admin_app_get_quick_edit_fields( $post_type, $ids );
 	foreach ( $fields as &$field ) {
@@ -62,7 +51,7 @@ function wp_admin_app_get_quick_edit( $post_type, $nonce, $ids ) {
 				'type'                   => 'panel',
 				'showPlaceholderIfEmpty' => $is_bulk,
 			),
-			'fields' => wp_admin_app_get_quick_edit_layout( $post_type, $fields, $is_bulk ),
+			'fields' => wp_admin_app_flatten_form_cards( wp_admin_app_get_quick_edit_layout( $post_type, $fields, $is_bulk ) ),
 		),
 	);
 }
@@ -235,19 +224,43 @@ function wp_admin_app_get_quick_edit_layout( $post_type, $fields, $is_bulk ) {
 	$layout = $filter( wp_get_entity_view_config( 'postType', $post_type )['form']['fields'] ?? array() );
 	$rest   = array_diff_key( $fields, $shown );
 	if ( isset( $rest['title'] ) ) {
-		array_unshift(
-			$layout,
-			array(
-				'id'     => 'title',
-				'layout' => array(
-					'type'          => 'regular',
-					'labelPosition' => 'top',
-				),
-			)
-		);
+		array_unshift( $layout, wp_admin_app_get_title_layout() );
 		unset( $rest['title'] );
 	}
 	return array_merge( $layout, array_keys( $rest ) );
+}
+
+/**
+ * Returns the layout of the title in a form with rows.
+ *
+ * @return array The entry of the form.
+ */
+function wp_admin_app_get_title_layout() {
+	return array(
+		'id'     => 'title',
+		'layout' => array(
+			'type'          => 'regular',
+			'labelPosition' => 'top',
+		),
+	);
+}
+
+/**
+ * Replaces the cards of a form with the fields in them. The cards are for a page, and
+ * quick edit has a row for each field.
+ *
+ * @param array $layout The fields of the form.
+ * @return array The fields without cards.
+ */
+function wp_admin_app_flatten_form_cards( $layout ) {
+	$rows = array();
+	foreach ( $layout as $field ) {
+		$is_card = is_array( $field ) && 'card' === ( $field['layout']['type'] ?? '' );
+		foreach ( $is_card ? $field['children'] : array( $field ) as $row ) {
+			$rows[] = 'title' === $row ? wp_admin_app_get_title_layout() : $row;
+		}
+	}
+	return $rows;
 }
 
 /**

@@ -84,6 +84,12 @@ abstract class WP_REST_Meta_Fields {
 			$name       = $args['name'];
 			$all_values = get_metadata( $this->get_meta_type(), $object_id, $meta_key, false );
 
+			// A form has to know a number that nobody entered from a zero.
+			if ( empty( $all_values ) && $args['is_empty_number'] && 'edit' === $request['context'] ) {
+				$response[ $name ] = null;
+				continue;
+			}
+
 			if ( $args['single'] ) {
 				if ( empty( $all_values ) ) {
 					$value = $args['schema']['default'];
@@ -171,6 +177,11 @@ abstract class WP_REST_Meta_Fields {
 			if ( is_null( $value ) || ( array() === $value && ! $args['single'] ) ) {
 				$args = $this->get_registered_fields()[ $meta_key ];
 
+				// Without a stored value, there is nothing to reset.
+				if ( $args['single'] && ! metadata_exists( $this->get_meta_type(), $object_id, $meta_key ) ) {
+					continue;
+				}
+
 				if ( $args['single'] ) {
 					$current = get_metadata( $this->get_meta_type(), $object_id, $meta_key, true );
 
@@ -204,7 +215,12 @@ abstract class WP_REST_Meta_Fields {
 
 			$is_valid = rest_validate_value_from_schema( $value, $args['schema'], 'meta.' . $name );
 			if ( is_wp_error( $is_valid ) ) {
-				$is_valid->add_data( array( 'status' => 400 ) );
+				$is_valid->add_data(
+					array(
+						'key'    => $name,
+						'status' => 400,
+					)
+				);
 				$error->merge_from( $is_valid );
 				continue;
 			}
@@ -539,6 +555,12 @@ abstract class WP_REST_Meta_Fields {
 
 			$type = ! empty( $rest_args['type'] ) ? $rest_args['type'] : null;
 			$type = ! empty( $rest_args['schema']['type'] ) ? $rest_args['schema']['type'] : $type;
+
+			// Only for meta with a label, which is the opt-in for forms.
+			$rest_args['is_empty_number'] = ! empty( $args['label'] )
+				&& $rest_args['single']
+				&& null === $rest_args['schema']['default']
+				&& in_array( $type, array( 'integer', 'number' ), true );
 
 			if ( null === $rest_args['schema']['default'] ) {
 				$rest_args['schema']['default'] = static::get_empty_value_for_type( $type );
