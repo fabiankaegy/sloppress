@@ -689,6 +689,7 @@ const PlaylistEdit = ( {
 			</InspectorControls>
 			<InspectorControls group="styles">
 				<ToolsPanel
+					name="waveform"
 					label={ __( 'Waveform' ) }
 					resetAll={ () => {
 						setAttributes( {

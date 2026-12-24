@@ -129,4 +129,19 @@ describe( 'PostSavedState', () => {
 		// Regression: Verify the event object is not passed to prop callback.
 		expect( mockSavePost.mock.calls[ 0 ] ).toEqual( [] );
 	} );
+
+	it( 'saves a post with a registered status without calling it a draft', () => {
+		vi.mocked( useViewportMatch ).mockImplementation( () => true );
+		vi.mocked( useSelect ).mockImplementation( () => ( {
+			isDirty: true,
+			isNew: false,
+			isSaveable: true,
+			isSaving: false,
+			postStatus: 'in-review',
+		} ) );
+
+		render( <PostSavedState /> );
+
+		expect( screen.getByRole( 'button', { name: 'Save' } ) ).toBeVisible();
+	} );
 } );

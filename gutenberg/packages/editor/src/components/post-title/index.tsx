@@ -16,6 +16,7 @@ import { __unstableStripHTML as stripHTML } from '@wordpress/dom';
 import { DEFAULT_CLASSNAMES, REGEXP_NEWLINES } from './constants';
 import usePostTitleFocus from './use-post-title-focus';
 import usePostTitle from './use-post-title';
+import PostTitleActionsToolbar from '../post-title-actions';
 import PostTypeSupportCheck from '../post-type-support-check';
 import { unlock } from '../../lock-unlock';
 
@@ -39,6 +40,9 @@ const PostTitle = forwardRef< { focus: () => void } >( ( _, forwardedRef ) => {
 	);
 
 	const [ isSelected, setIsSelected ] = useState( false );
+	const [ titleElement, setTitleElement ] = useState< HTMLElement | null >(
+		null
+	);
 
 	const { ref: focusRef } = usePostTitleFocus( forwardedRef );
 
@@ -186,20 +190,30 @@ const PostTitle = forwardRef< { focus: () => void } >( ( _, forwardedRef ) => {
 	const style = isEditingContentOnlySection ? { opacity: 0.2 } : undefined;
 
 	return (
-		/* eslint-disable jsx-a11y/no-noninteractive-element-to-interactive-role */
-		<h1
-			ref={ useMergeRefs( [ richTextRef, focusRef, enterRef ] ) }
-			contentEditable={ ! isEditingContentOnlySection && ! isPreview }
-			className={ className }
-			aria-label={ decodedPlaceholder }
-			role="textbox"
-			aria-multiline="true"
-			onFocus={ onSelect }
-			onBlur={ onUnselect }
-			onPaste={ onPaste }
-			style={ style }
-		/>
-		/* eslint-enable jsx-a11y/no-noninteractive-element-to-interactive-role */
+		<>
+			{ /* eslint-disable jsx-a11y/no-noninteractive-element-to-interactive-role */ }
+			<h1
+				ref={ useMergeRefs( [
+					richTextRef,
+					focusRef,
+					enterRef,
+					setTitleElement,
+				] ) }
+				contentEditable={ ! isEditingContentOnlySection && ! isPreview }
+				className={ className }
+				aria-label={ decodedPlaceholder }
+				role="textbox"
+				aria-multiline="true"
+				onFocus={ onSelect }
+				onBlur={ onUnselect }
+				onPaste={ onPaste }
+				style={ style }
+			/>
+			{ /* eslint-enable jsx-a11y/no-noninteractive-element-to-interactive-role */ }
+			{ ! isPreview && (
+				<PostTitleActionsToolbar title={ titleElement } />
+			) }
+		</>
 	);
 } );
 

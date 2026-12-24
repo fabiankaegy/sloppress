@@ -1,6 +1,6 @@
 import { useResizeObserver, useRefEffect } from '@wordpress/compose';
 import { useSelect } from '@wordpress/data';
-import { memo, useMemo } from '@wordpress/element';
+import { memo, useEffect, useMemo } from '@wordpress/element';
 import { Disabled } from '@wordpress/components';
 import BlockList from '../block-list';
 import Iframe from '../iframe';
@@ -19,7 +19,9 @@ function ScaledBlockPreview( {
 	viewportWidth,
 	containerWidth,
 	minHeight,
+	maxHeight = MAX_HEIGHT,
 	additionalStyles = EMPTY_ADDITIONAL_STYLES,
+	onResize,
 }: ScaledBlockPreviewProps ) {
 	if ( ! viewportWidth ) {
 		viewportWidth = containerWidth;
@@ -53,6 +55,13 @@ function ScaledBlockPreview( {
 		return styles;
 	}, [ styles, additionalStyles ] );
 
+	const contentRatio = ( contentHeight ?? 0 ) / viewportWidth;
+	useEffect( () => {
+		if ( contentRatio ) {
+			onResize?.( contentRatio );
+		}
+	}, [ contentRatio, onResize ] );
+
 	const scale = containerWidth / viewportWidth;
 	const aspectRatio = contentHeight
 		? containerWidth / ( contentHeight * scale )
@@ -69,8 +78,8 @@ function ScaledBlockPreview( {
 				aspectRatio,
 				maxHeight:
 					// A `null` height compares as 0.
-					( contentHeight as number ) > MAX_HEIGHT
-						? MAX_HEIGHT * scale
+					( contentHeight as number ) > maxHeight
+						? maxHeight * scale
 						: undefined,
 				minHeight,
 			} }
@@ -101,7 +110,7 @@ function ScaledBlockPreview( {
 					pointerEvents: 'none',
 					// This is a catch-all max-height for patterns.
 					// See: https://github.com/WordPress/gutenberg/pull/38175.
-					maxHeight: MAX_HEIGHT,
+					maxHeight,
 					minHeight:
 						scale !== 0 && scale < 1 && minHeight
 							? minHeight / scale

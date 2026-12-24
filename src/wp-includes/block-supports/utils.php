@@ -36,15 +36,15 @@ function wp_should_skip_block_supports_serialization( $block_type, $feature_set,
 
 /**
  * Returns the combined classes and inline styles of the background, color,
- * border, shadow and spacing block supports for block attributes. Does not
+ * border, shadow, spacing and transform block supports for block attributes. Does not
  * check block support or skipped serialization.
  *
  * @since 7.3.0
  *
  * @param array<string, mixed> $block_attributes Block attributes.
  * @param string[]|null        $supports         Optional. Supports to include: any of `background`, `color`,
- *                                               `border`, `shadow` and `spacing`. Unknown names are ignored.
- *                                               Default null, for all of them.
+ *                                               `border`, `shadow`, `spacing` and `transform`. Unknown
+ *                                               names are ignored. Default null, for all of them.
  * @return array<string, string> Array with `class` and `style` keys, each present only when non-empty.
  *
  * @phpstan-return array{ class?: non-empty-string, style?: non-empty-string }
@@ -57,6 +57,7 @@ function wp_get_block_supports_classes_and_styles( $block_attributes, $supports 
 		'border'     => 'wp_get_border_classes_and_styles',
 		'shadow'     => 'wp_get_shadow_classes_and_styles',
 		'spacing'    => 'wp_get_spacing_classes_and_styles',
+		'transform'  => 'wp_get_transform_classes_and_styles',
 	);
 
 	if ( is_array( $supports ) ) {

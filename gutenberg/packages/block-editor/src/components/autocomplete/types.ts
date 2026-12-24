@@ -11,13 +11,21 @@ type UseAutocompletePropsOptions = Parameters<
 >[ 0 ];
 
 // `@wordpress/components` does not export the completer type.
-export type Completer = UseAutocompletePropsOptions[ 'completers' ][ number ];
+export type Completer =
+	UseAutocompletePropsOptions[ 'completers' ][ number ] & {
+		/**
+		 * The format that the completer inserts. It does not show in a field
+		 * that does not allow that format.
+		 */
+		formatName?: string;
+	};
 
 export type UseBlockEditorAutocompletePropsOptions = Omit<
 	UseAutocompletePropsOptions,
 	'completers' | 'onReplace'
 > & {
 	completers?: Completer[];
+	formatTypes?: { name: string }[];
 	onReplace?: UseAutocompletePropsOptions[ 'onReplace' ];
 };
 

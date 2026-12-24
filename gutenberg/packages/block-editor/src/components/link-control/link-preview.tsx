@@ -1,4 +1,5 @@
 import clsx from 'clsx';
+import { useContext } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import {
 	Button as WCButton,
@@ -11,12 +12,16 @@ import { filterURLForDisplay, safeDecodeURI } from '@wordpress/url';
 import { Icon, globe, info, linkOff, pencil, copy } from '@wordpress/icons';
 import { __unstableStripHTML as stripHTML } from '@wordpress/dom';
 import { useDispatch, useSelect } from '@wordpress/data';
+import type { select as globalSelect } from '@wordpress/data';
 import { store as noticesStore } from '@wordpress/notices';
 import { store as preferencesStore } from '@wordpress/preferences';
 import { Badge, Link } from '@wordpress/ui';
+import BlockContext from '../block-context';
+import { store as blockEditorStore } from '../../store';
+import { dynamicLinksKey } from '../../store/private-keys';
 import { ViewerSlot } from './viewer-slot';
 import useRichUrlData from './use-rich-url-data';
-import type { LinkPreviewProps } from './types';
+import type { DynamicLinkPreview, LinkPreviewProps } from './types';
 
 export default function LinkPreview( {
 	value,
@@ -31,8 +36,29 @@ export default function LinkPreview( {
 		[]
 	);
 
+	const context = useContext( BlockContext );
+	// The parts of a link whose address is only known when the page renders.
+	const {
+		title: dynamicTitle,
+		url = value?.url,
+		info: dynamicInfo,
+	} = useSelect(
+		( select ): Partial< DynamicLinkPreview > =>
+			( value?.url &&
+				select( blockEditorStore )
+					.getSettings()
+					[ dynamicLinksKey ]?.selectPreview(
+						select as typeof globalSelect,
+						value.url,
+						context
+					) ) ||
+			{},
+		[ value?.url, context ]
+	);
+
 	// Avoid fetching if rich previews are not desired.
-	const showRichPreviews = hasRichPreviews ? value?.url : null;
+	const showRichPreviews =
+		hasRichPreviews && ! dynamicTitle ? value?.url : null;
 
 	const { richData, isFetching } = useRichUrlData( showRichPreviews );
 
@@ -40,9 +66,10 @@ export default function LinkPreview( {
 	const hasRichData = richData && Object.keys( richData ).length;
 
 	const displayURL =
+		dynamicInfo ||
 		( value &&
 			// An empty URL shows the empty link notice instead.
-			filterURLForDisplay( safeDecodeURI( value.url as string ), 24 ) ) ||
+			filterURLForDisplay( safeDecodeURI( url as string ), 24 ) ) ||
 		'';
 
 	// url can be undefined if the href attribute is unset
@@ -51,7 +78,11 @@ export default function LinkPreview( {
 	const displayTitle =
 		! isEmptyURL &&
 		stripHTML(
-			value?.entityTitle || richData?.title || value?.title || displayURL
+			dynamicTitle ||
+				value?.entityTitle ||
+				richData?.title ||
+				value?.title ||
+				displayURL
 		);
 
 	let icon;
@@ -66,7 +97,7 @@ export default function LinkPreview( {
 
 	const { createNotice } = useDispatch( noticesStore );
 	// The copy button is disabled for an empty URL.
-	const ref = useCopyToClipboard( value.url as string, () => {
+	const ref = useCopyToClipboard( url as string, () => {
 		createNotice( 'info', __( 'Link copied to clipboard.' ), {
 			isDismissible: true,
 			type: 'snackbar',
@@ -126,10 +157,10 @@ export default function LinkPreview( {
 							<>
 								<Link
 									className="block-editor-link-control__preview-title"
-									href={ value.url! }
+									href={ url! }
 									openInNewTab
 									onClick={ ( event ) => {
-										if ( value.url?.startsWith( '#' ) ) {
+										if ( url?.startsWith( '#' ) ) {
 											event.preventDefault();
 										}
 									} }

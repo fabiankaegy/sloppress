@@ -7,6 +7,7 @@ import { useMemo } from '@wordpress/element';
 import { useViewConfig } from '@wordpress/views';
 import type { FunctionComponent, ReactNode } from 'react';
 import PostCardPanel from '../post-card-panel';
+import PatternSourceHint from './pattern-source-hint';
 import PluginPostStatusInfo from '../plugin-post-status-info';
 import PostPanelSection from '../post-panel-section';
 import { store as editorStore } from '../../store';
@@ -158,7 +159,7 @@ const ENTITIES: Record< string, Record< string, EntityConfig > > = {
 // Rebinds a namespace-agnostic field to the namespaced record it edits. Every
 // field callback that receives the form `item` is redirected to the
 // `item[ namespace ]` sub-record so the field operates on its own entity:
-// `getValue`/`setValue`/`render` here, and the rest indirectly because they all
+// `getValue`/`setValue`/`render`/`actions` here, and the rest indirectly because they all
 // funnel through the (remapped) `getValue` (default `render`, `getValueFormatted`
 // and `isValid` range/`custom` validation). Edits are wrapped back under the
 // namespace key. The caller-supplied `isVisible` encodes entity-specific
@@ -188,6 +189,13 @@ function bindFieldToNamespace(
 						item: subItem( props.item ),
 					} )
 			: undefined,
+		actions: field.actions?.map( ( action ) => ( {
+			...action,
+			callback: ( { item } ) =>
+				action.callback( { item: subItem( item ) } ),
+			isEligible: ( item ) =>
+				action.isEligible?.( subItem( item ) ) ?? true,
+		} ) ),
 		isVisible: ( item ) => isVisible( item ) && !! item[ namespace ],
 	};
 }
@@ -197,26 +205,35 @@ export default function DataFormPostSummary( {
 }: {
 	onActionPerformed?: ( actionId: string, items: unknown[] ) => void;
 } ) {
-	const { postType, postId, isPostStatusRemoved, availableTemplates } =
-		useSelect( ( select ) => {
-			const {
-				getCurrentPostType,
-				getCurrentPostId,
-				isEditorPanelRemoved,
-				getEditorSettings,
-			} = select( editorStore );
-			const _availableTemplates = select(
-				coreDataStore
-			).getCurrentTheme()?.is_block_theme
-				? null
-				: ( getEditorSettings().availableTemplates ?? null );
-			return {
-				postType: getCurrentPostType(),
-				postId: getCurrentPostId(),
-				isPostStatusRemoved: isEditorPanelRemoved( 'post-status' ),
-				availableTemplates: _availableTemplates,
-			};
-		}, [] );
+	const {
+		postType,
+		postId,
+		isPostStatusRemoved,
+		availableTemplates,
+		isLocked,
+		hasFeaturedImage,
+	} = useSelect( ( select ) => {
+		const {
+			getCurrentPostType,
+			getCurrentPostId,
+			isEditorPanelRemoved,
+			getEditorSettings,
+			getEditedPostAttribute,
+			isPostContentLocked,
+		} = select( editorStore );
+		const _availableTemplates = select( coreDataStore ).getCurrentTheme()
+			?.is_block_theme
+			? null
+			: ( getEditorSettings().availableTemplates ?? null );
+		return {
+			postType: getCurrentPostType(),
+			postId: getCurrentPostId(),
+			isPostStatusRemoved: isEditorPanelRemoved( 'post-status' ),
+			availableTemplates: _availableTemplates,
+			isLocked: isPostContentLocked(),
+			hasFeaturedImage: !! getEditedPostAttribute( 'featured_media' ),
+		};
+	}, [] );
 	const { form: formConfig } = useViewConfig( {
 		kind: 'postType',
 		name: postType!,
@@ -363,6 +380,16 @@ export default function DataFormPostSummary( {
 				.concat(
 					revisionsField as Field< Record< string, any > >,
 					readingSettingsField as Field< Record< string, any > >
+				)
+				// An empty image has no view, so only its label would remain.
+				.filter(
+					( { id } ) =>
+						! isLocked ||
+						id !== 'featured_media' ||
+						hasFeaturedImage
+				)
+				.map( ( field ) =>
+					isLocked ? { ...field, readOnly: true } : field
 				),
 		[
 			_fields,
@@ -370,6 +397,8 @@ export default function DataFormPostSummary( {
 			availableTemplates,
 			fieldNamespaces,
 			postType,
+			isLocked,
+			hasFeaturedImage,
 		]
 	);
 
@@ -412,6 +441,7 @@ export default function DataFormPostSummary( {
 					postId={ postId! }
 					onActionPerformed={ onActionPerformed }
 				/>
+				<PatternSourceHint />
 				{ fieldsError && (
 					<Notice.Root intent="error" role="alert">
 						<Notice.Description>
@@ -440,7 +470,11 @@ export default function DataFormPostSummary( {
 								)
 							}
 						</PluginPostStatusInfo.Slot>
-						<PostTrash onActionPerformed={ onActionPerformed } />
+						{ ! isLocked && (
+							<PostTrash
+								onActionPerformed={ onActionPerformed }
+							/>
+						) }
 					</>
 				) }
 			</Stack>

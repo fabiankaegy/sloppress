@@ -25,6 +25,12 @@ export function getSiblingBlockAttributes(
 	// The metadata attribute has no declared definition to carry a role. Its
 	// contents (bindings, custom name, bookkeeping) must not be duplicated.
 	excluded.add( 'metadata' );
+	// These hold the content of a pattern instance. A role would make every synced pattern
+	// count as a content block.
+	if ( blockName === 'core/block' ) {
+		excluded.add( 'content' );
+		excluded.add( 'slots' );
+	}
 	return Object.fromEntries(
 		Object.entries( attributes ).filter(
 			( [ key ] ) => ! excluded.has( key )

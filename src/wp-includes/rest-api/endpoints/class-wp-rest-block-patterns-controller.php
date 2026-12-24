@@ -113,7 +113,19 @@ class WP_REST_Block_Patterns_Controller extends WP_REST_Controller {
 
 		$response = array();
 		$patterns = WP_Block_Patterns_Registry::get_instance()->get_all_registered();
+
+		$has_update = array();
+		foreach ( _wp_get_synced_pattern_copies() as $copy ) {
+			$slug = get_post_meta( $copy->ID, '_wp_pattern_slug', true );
+			if ( ! get_post_meta( $copy->ID, '_wp_pattern_is_stand_in', true ) && wp_get_synced_pattern_update( $copy ) ) {
+				$has_update[ $slug ] = true;
+			}
+		}
+
 		foreach ( $patterns as $pattern ) {
+			if ( isset( $has_update[ $pattern['name'] ] ) ) {
+				$pattern['has_update'] = true;
+			}
 			$migrated_pattern = $this->migrate_pattern_categories( $pattern );
 			$prepared_pattern = $this->prepare_item_for_response( $migrated_pattern, $request );
 			$response[]       = $this->prepare_response_for_collection( $prepared_pattern );
@@ -162,6 +174,16 @@ class WP_REST_Block_Patterns_Controller extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error object on failure.
 	 */
 	public function prepare_item_for_response( $item, $request ) {
+		// Inserting a synced pattern creates an instance of it. The editor also gets
+		// what the instance shows, so that it needs no request for each of them.
+		if ( ! empty( $item['synced'] ) ) {
+			$source                = wp_get_synced_pattern( $item['name'] )->post_content;
+			$item['syncedContent'] = serialize_blocks( resolve_pattern_blocks( parse_blocks( $source ) ) );
+
+			$item['content']      = wp_get_synced_pattern_instance( $item['name'] );
+			$item['categories'][] = 'components';
+		}
+
 		// Resolve pattern blocks so they don't need to be resolved client-side
 		// in the editor, improving performance.
 		$blocks          = parse_blocks( $item['content'] );
@@ -182,6 +204,9 @@ class WP_REST_Block_Patterns_Controller extends WP_REST_Controller {
 			'postTypes'     => 'post_types',
 			'templateTypes' => 'template_types',
 			'source'        => 'source',
+			'synced'        => 'synced',
+			'has_update'    => 'has_update',
+			'syncedContent' => 'synced_content',
 		);
 		$data   = array();
 		foreach ( $keys as $item_key => $rest_key ) {
@@ -293,6 +318,24 @@ class WP_REST_Block_Patterns_Controller extends WP_REST_Controller {
 						'pattern-directory/theme',
 						'pattern-directory/featured',
 					),
+				),
+				'synced'         => array(
+					'description' => __( 'Whether the content is an instance that follows the registered pattern.' ),
+					'type'        => 'boolean',
+					'readonly'    => true,
+					'context'     => array( 'view', 'edit', 'embed' ),
+				),
+				'has_update'     => array(
+					'description' => __( 'Whether a synced pattern that was changed on this site has a new version.' ),
+					'type'        => 'boolean',
+					'readonly'    => true,
+					'context'     => array( 'view', 'edit', 'embed' ),
+				),
+				'synced_content' => array(
+					'description' => __( 'What an instance of the synced pattern shows.' ),
+					'type'        => 'string',
+					'readonly'    => true,
+					'context'     => array( 'view', 'edit', 'embed' ),
 				),
 			),
 		);

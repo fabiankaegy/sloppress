@@ -29,6 +29,7 @@ import {
 	getFallbackInsertionRoots,
 } from './utils';
 import { STORE_NAME } from './constants';
+import { getParentsWithinSlot, isContentOfSlot } from './pattern-slots';
 import { unlock } from '../lock-unlock';
 import {
 	selectBlockPatternsKey,
@@ -38,6 +39,12 @@ import {
 	sectionRootClientIdKey,
 	isIsolatedEditorKey,
 } from './private-keys';
+import {
+	acceptsLayoutBlock,
+	isContentArea,
+	isDecorativeMedia,
+	isPatternRoot,
+} from './content-areas';
 import { BLOCK_VISIBILITY_VIEWPORTS } from '../components/block-visibility/constants';
 import type { BlockVisibility } from '../components/block-visibility/use-block-visibility';
 import type { BlockVisibilityViewport } from '../components/block-visibility/constants';
@@ -52,6 +59,19 @@ const { isContentBlock, editableRootKey } = unlock( blocksPrivateApis );
 const { getViewportBreakpoints } = unlock( globalStylesEnginePrivateApis );
 
 export { getBlockSettings } from './get-block-settings';
+export {
+	canChangeSlotCount,
+	getPatternSlot,
+	getSlotMessage,
+} from './pattern-slots';
+export {
+	getContentItems,
+	hasContentItems,
+	isContentArea,
+	isContentItem,
+	isOpenLayoutBlock,
+	isWithinOpenPattern,
+} from './content-areas';
 
 /**
  * Checks whether the current multi-selection is stored as a list of block client IDs
@@ -165,9 +185,18 @@ export function isContainerInsertableToInContentOnlyMode(
 
 	// In contentOnly mode, containers shouldn't be inserted into unless:
 	// 1. they are a section root;
-	// 2. they are a content block and the block to be inserted is also content.
+	// 2. they are a content block and the block to be inserted is also content,
+	//    unless they only have decoration in them;
+	// 3. they are a content area, and the block to be inserted is content;
+	// 4. they accept the block although it is not content, such as another one
+	//    of their repeated items.
 	return (
-		isRootBlockMain || ( isContainerContentBlock && isBlockContentBlock )
+		isRootBlockMain ||
+		( isBlockContentBlock &&
+			( isContainerContentBlock
+				? ! isDecorativeMedia( state, rootClientId )
+				: isContentArea( state, rootClientId ) ) ) ||
+		acceptsLayoutBlock( state, blockName, rootClientId )
 	);
 }
 
@@ -767,6 +796,37 @@ export function isDragging( state: State ) {
 }
 
 /**
+ * Returns the blocks to show at the insertion point.
+ *
+ * @param state Global application state.
+ *
+ * @return The blocks, if any.
+ */
+export function getInsertionPreview( state: State ) {
+	return state.insertionPreview;
+}
+
+/**
+ * Returns where in a block list to show the blocks that may be inserted. While
+ * they are dragged, only a line or a small gap shows it, as the page would move
+ * under the pointer otherwise.
+ *
+ * @param state        Global application state.
+ * @param rootClientId The root of the block list.
+ *
+ * @return The index, if they go to this list.
+ */
+export function getInsertionPreviewIndex( state: State, rootClientId = '' ) {
+	const cue = state.insertionCue;
+	return state.insertionPreview &&
+		! state.isDragging &&
+		cue &&
+		( cue.rootClientId ?? '' ) === rootClientId
+		? ( cue.index ?? undefined )
+		: undefined;
+}
+
+/**
  * Retrieves the expanded block from the state.
  *
  * @param state Block editor state.
@@ -814,7 +874,6 @@ function isSectionBlockCandidate( state: State, clientId: string ) {
 		return true;
 	}
 
-	const attributes = getBlockAttributes( state, clientId );
 	const isTemplatePart = blockName === 'core/template-part';
 
 	// When in an isolated editing context (e.g., editing a template part or pattern directly),
@@ -829,7 +888,7 @@ function isSectionBlockCandidate( state: State, clientId: string ) {
 
 	if (
 		( ( ! disableContentOnlyForUnsyncedPatterns &&
-			attributes?.metadata?.patternName ) ||
+			isPatternRoot( state, clientId ) ) ||
 			( isTemplatePart && ! disableContentOnlyForTemplateParts ) ) &&
 		! isIsolatedEditor
 	) {
@@ -866,17 +925,10 @@ export const getParentSectionBlock = ( state: State, clientId: string ) => {
 		return undefined;
 	}
 
-	let current: string | undefined = clientId;
-	let result;
-
 	// If sections are nested, return the top level section block.
-	// Don't return early.
-	while ( ( current = state.blocks.parents.get( current ) ) ) {
-		if ( isSectionBlockCandidate( state, current ) ) {
-			result = current;
-		}
-	}
-	return result;
+	return getParentsWithinSlot( state, clientId ).findLast( ( parent ) =>
+		isSectionBlockCandidate( state, parent )
+	);
 };
 
 /**
@@ -955,6 +1007,30 @@ export function isWithinEditedContentOnlySection(
 	let current: string | undefined = clientId;
 	while ( ( current = state.blocks.parents.get( current ) ) ) {
 		if ( state.editedContentOnlySection === current ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * Whether there is a pattern, a template part, or a block in a slot that people can
+ * edit, which is what the Write and Design modes are for.
+ *
+ * @param state Global application state.
+ * @return Whether the modes make a difference.
+ */
+export function hasEditableSections( state: State ) {
+	if ( state.settings?.[ isIsolatedEditorKey ] ) {
+		return false;
+	}
+	for ( const [ clientId, attributes ] of state.blocks.attributes ) {
+		if (
+			( attributes?.metadata?.patternName ||
+				getBlockName( state, clientId ) === 'core/template-part' ||
+				isContentOfSlot( state, clientId ) ) &&
+			getBlockEditingMode( state, clientId ) !== 'disabled'
+		) {
 			return true;
 		}
 	}

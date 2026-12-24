@@ -14,6 +14,7 @@ import type {
 	ViewportBreakpoints,
 } from '../components/block-visibility/use-block-visibility';
 import type {
+	DynamicLinks,
 	FetchLinkSuggestions,
 	FetchRichUrlData,
 } from '../components/link-control/types';
@@ -25,6 +26,7 @@ import type * as privateActions from './private-actions';
 import type {
 	currentUserIdSelectKey,
 	deviceTypeKey,
+	dynamicLinksKey,
 	isIsolatedEditorKey,
 	reusableBlocksSelectKey,
 	sectionRootClientIdKey,
@@ -242,6 +244,8 @@ export interface BlockPattern {
 	id?: number;
 	type?: string;
 	syncStatus?: string;
+	/** Whether the content is an instance of a synced pattern from a file. */
+	synced?: boolean;
 	blockTypes?: string[];
 	inserter?: boolean;
 	/** Where the pattern comes from, e.g. `core` or `theme`. */
@@ -266,6 +270,7 @@ export interface UserPattern {
 	wp_pattern_category?: number[];
 	wp_pattern_sync_status?: string;
 	author?: number;
+	modified?: string;
 }
 
 export interface UserPatternCategory {
@@ -328,6 +333,8 @@ export interface InserterItem {
 	blocks?: Block[];
 	syncStatus?: string;
 	isAllowedInCurrentRoot?: boolean;
+	/** Whether this is a pattern that the slot asks for. */
+	isAllowedPattern?: boolean;
 	utility?: number;
 }
 
@@ -339,7 +346,11 @@ export type BlockListSettings = Record< string, unknown > & {
 	orientation?: 'horizontal' | 'vertical';
 	prioritizedInserterBlocks?: string[];
 	templateLock?: string | false;
-	defaultBlock?: { name: string; attributes?: Record< string, unknown > };
+	defaultBlock?: {
+		name: string;
+		attributes?: Record< string, unknown >;
+		innerBlocks?: Block[];
+	};
 	/** A function is deprecated. */
 	directInsert?: boolean | ( ( ...args: never[] ) => unknown );
 };
@@ -450,6 +461,7 @@ export type Settings = Record< string | symbol, unknown > & {
 	) => number | undefined;
 	/** The device the editor previews, such as `Desktop`. */
 	[ deviceTypeKey ]?: string;
+	[ dynamicLinksKey ]?: DynamicLinks;
 	[ isIsolatedEditorKey ]?: boolean;
 	[ reusableBlocksSelectKey ]?: (
 		select: typeof globalSelect
@@ -587,6 +599,7 @@ export interface State {
 	blockListSettings: Map< string, BlockListSettings >;
 	insertionPoint: InsertionPoint | null;
 	insertionCue: InsertionCue | null;
+	insertionPreview: Block[] | null;
 	template: { isValid: boolean };
 	settings: Settings;
 	preferences: {
@@ -788,6 +801,7 @@ export type Action =
 	| { type: 'SET_STYLE_OVERRIDE'; id: unknown; style: StyleOverride }
 	| { type: 'SET_STYLE_STATE_VIEWPORT'; viewport?: string }
 	| { type: 'SET_TEMPLATE_VALIDITY'; isValid: boolean }
+	| { type: 'SET_INSERTION_PREVIEW'; blocks: Block[] | null }
 	| { type: 'SET_ZOOM_LEVEL'; zoom: number | 'auto-scaled' }
 	| { type: 'SHOW_BLOCK_INTERFACE' }
 	| ( { type: 'SHOW_INSERTION_POINT' } & InsertionCue )

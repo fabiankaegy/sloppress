@@ -216,7 +216,7 @@ function generateThemeProviderColors(
 	background: string
 ): {
 	styles: CSSProperties;
-	warnings: ThemeProviderColorWarning[];
+	getWarnings: () => ThemeProviderColorWarning[];
 } {
 	const seeds = {
 		...DEFAULT_SEED_COLORS,
@@ -248,10 +248,12 @@ function generateThemeProviderColors(
 			surface: bgRamp.ramp.surface2,
 			colorEntries,
 		} ),
-		warnings: collectThemeProviderColorWarnings(
-			computedColorRamps,
-			new Map( colorEntries )
-		),
+		// Checking all pairs takes longer than building the styles.
+		getWarnings: () =>
+			collectThemeProviderColorWarnings(
+				computedColorRamps,
+				new Map( colorEntries )
+			),
 	};
 }
 
@@ -313,7 +315,7 @@ export function useThemeProviderStyles( {
 		if ( primary === undefined || background === undefined ) {
 			return {
 				styles: {},
-				warnings: undefined,
+				getWarnings: undefined,
 			};
 		}
 
@@ -333,6 +335,6 @@ export function useThemeProviderStyles( {
 	return {
 		resolvedSettings,
 		themeProviderStyles,
-		colorWarnings: generatedColors.warnings,
+		getColorWarnings: generatedColors.getWarnings,
 	};
 }

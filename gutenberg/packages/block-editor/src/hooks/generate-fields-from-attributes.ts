@@ -60,6 +60,10 @@ function createFieldFromAttribute(
 		type: ( type === 'string' ? 'text' : type ) as FieldTypeName,
 	};
 
+	if ( def.Edit ) {
+		return { id: name, label: def.label || name, Edit: def.Edit };
+	}
+
 	// Add elements for enums (DataForm idiom)
 	if ( type === 'array' && Array.isArray( def.items?.enum ) ) {
 		field.elements = def.items.enum.map( ( value ) => ( {
@@ -71,6 +75,11 @@ function createFieldFromAttribute(
 			value,
 			label: String( value ),
 		} ) );
+		if ( type === 'number' || type === 'integer' ) {
+			// The options of a select are strings, which the attribute
+			// would not accept when the post is opened again.
+			field.setValue = ( { value } ) => ( { [ name ]: Number( value ) } );
+		}
 	}
 
 	return field;

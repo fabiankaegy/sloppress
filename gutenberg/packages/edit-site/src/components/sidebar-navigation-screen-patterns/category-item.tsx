@@ -9,9 +9,6 @@ export default function CategoryItem( {
 	label,
 	type,
 }: CategoryItemProps ) {
-	if ( ! count ) {
-		return;
-	}
 	const queryArgs = [ `postType=${ type }` ];
 	if ( id ) {
 		queryArgs.push( `categoryId=${ id }` );

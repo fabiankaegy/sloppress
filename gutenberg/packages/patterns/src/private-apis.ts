@@ -13,11 +13,19 @@ import {
 	CreateTemplatePartModalContents,
 } from './components/create-template-part-modal';
 import { isOverridableBlock } from './api';
+import { applyChanges } from './api/pattern-options';
+import {
+	expandPatternPresets,
+	getOptionPresets,
+} from './api/pattern-option-presets';
+import { getPatternRecord, getRecordBlocks } from './api/pattern-record';
+import { applyPatternChanges, getPatternChanges } from './api/pattern-update';
 import RenamePatternModal from './components/rename-pattern-modal';
 import PatternsMenuItems from './components';
 import RenamePatternCategoryModal from './components/rename-pattern-category-modal';
-import PatternOverridesControls from './components/pattern-overrides-controls';
+import PatternOptionsControls from './components/pattern-options-controls';
 import ResetOverridesControl from './components/reset-overrides-control';
+import CategorySelector from './components/category-selector';
 import { useAddPatternCategory } from './private-hooks';
 import {
 	PATTERN_TYPES,
@@ -40,9 +48,17 @@ lock( privateApis, {
 	RenamePatternModal,
 	PatternsMenuItems,
 	RenamePatternCategoryModal,
-	PatternOverridesControls,
+	PatternOptionsControls,
+	applyChanges,
+	applyPatternChanges,
+	expandPatternPresets,
+	getOptionPresets,
+	getPatternChanges,
+	getPatternRecord,
+	getRecordBlocks,
 	ResetOverridesControl,
 	useAddPatternCategory,
+	CategorySelector,
 	PATTERN_TYPES,
 	PATTERN_DEFAULT_CATEGORY,
 	PATTERN_USER_CATEGORY,

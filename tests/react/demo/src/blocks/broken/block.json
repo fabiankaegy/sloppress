@@ -4,6 +4,8 @@
 	"name": "react-demo/broken",
 	"title": "Broken",
 	"category": "widgets",
-	"component": "file:./view.jsx",
-	"editorScript": "react-demo-editor"
+	"supports": {
+		"autoRegister": true
+	},
+	"component": "file:./view.jsx"
 }

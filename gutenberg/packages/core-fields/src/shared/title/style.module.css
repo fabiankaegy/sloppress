@@ -1,4 +1,4 @@
-.title > span:first-child {
+.text {
 	text-overflow: ellipsis;
 	overflow: hidden;
 	text-decoration: none;
@@ -7,10 +7,8 @@
 	flex-grow: 0;
 }
 
-/*
- * The pattern title fills the row, so that the lock icon beside it sits at the
- * end.
- */
-.pattern-title > span:first-child {
-	flex: 1;
+.synced-icon {
+	display: flex;
+	flex-shrink: 0;
+	color: var(--wp-block-synced-color);
 }

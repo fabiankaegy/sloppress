@@ -1,3 +1,4 @@
+import type { ReactElement, ReactNode } from 'react';
 import clsx from 'clsx';
 import type { DataRegistry } from '@wordpress/data';
 import {
@@ -18,6 +19,7 @@ import { createBlock, getDefaultBlockName } from '@wordpress/blocks';
 import { decodeEntities } from '@wordpress/html-entities';
 import BlockListBlock from './block';
 import BlockListAppender from '../block-list-appender';
+import ItemAppender from '../block-list-appender/item-appender';
 import { useInBetweenInserter } from './use-in-between-inserter';
 import { store as blockEditorStore } from '../../store';
 import { LayoutProvider, defaultLayout } from './layout';
@@ -27,13 +29,19 @@ import {
 	BlockEditContextProvider,
 	DEFAULT_BLOCK_EDIT_CONTEXT,
 } from '../block-edit/context';
+import { InsertionPreview } from './insertion-preview';
 import { ZoomOutSeparator } from './zoom-out-separator';
 import { unlock } from '../../lock-unlock';
 import { deviceTypeKey } from '../../store/private-keys';
 import { CanvasWindowContext } from '../iframe/canvas-window-context';
 import { useCurrentViewport } from '../block-visibility/use-block-visibility';
 import type { BlockVisibilityViewport } from '../block-visibility/constants';
-import type { BlockListItemsProps, BlockListProps } from './types';
+import type { Layout } from '../../layouts/types';
+import type {
+	BlockListItemsProps,
+	BlockListProps,
+	RenderBlockListItems,
+} from './types';
 
 // The viewport block visibility rules apply to, matched once per canvas.
 export const CurrentViewport =
@@ -212,11 +220,42 @@ export default function BlockList( settings: BlockListProps ) {
 const EMPTY_ARRAY: string[] = [];
 const EMPTY_SET = new Set< string >();
 
+function ItemsLayout( {
+	layout,
+	render,
+	children,
+}: {
+	layout: Layout;
+	render?: RenderBlockListItems;
+	children: [ ReactElement[], ReactNode, ReactNode, ReactNode ];
+} ) {
+	const [ blocks, insertionPreview, placeholder, appender ] = children;
+	const end = placeholder || appender;
+	return (
+		<LayoutProvider value={ layout }>
+			{ render
+				? render(
+						blocks,
+						insertionPreview ? (
+							<>
+								{ insertionPreview }
+								{ end }
+							</>
+						) : (
+							end
+						)
+					)
+				: children }
+		</LayoutProvider>
+	);
+}
+
 function Items( {
 	placeholder,
 	rootClientId,
 	renderAppender: CustomAppender,
 	__experimentalAppenderTagName,
+	__unstableRenderItems,
 	layout = defaultLayout,
 }: BlockListItemsProps ) {
 	// Avoid passing CustomAppender to useSelect because it could be a new
@@ -234,6 +273,9 @@ function Items( {
 		ghostBlockAttributes,
 		bodyPlaceholder,
 		shouldRenderAppender,
+		hasActiveAppender,
+		hasItemAppender,
+		insertionPreviewIndex,
 	} = useSelect(
 		( select ) => {
 			const {
@@ -246,10 +288,17 @@ function Items( {
 				getBlockEditingMode,
 				isSectionBlock,
 				isContainerInsertableToInContentOnlyMode,
+				hasContentItems,
+				isContentArea,
+				isContentItem,
+				isTyping,
+				getBlockRootClientId,
+				getParentSectionBlock,
 				getBlockName,
 				getBlockListSettings,
 				isZoomOut: _isZoomOut,
 				canInsertBlockType,
+				getInsertionPreviewIndex,
 			} = unlock( select( blockEditorStore ) );
 
 			const _order = getBlockOrder( rootClientId );
@@ -301,7 +350,33 @@ function Items( {
 
 			const templateLock = getTemplateLock( rootClientId );
 
+			// A content area of a pattern shows where to add something as
+			// soon as the selection is in it. Its container is hard to
+			// select, and people do not think of it as a block. That includes
+			// containers without an appender of their own, such as Column.
+			// It could cover the end of a text, so not while typing.
+			const isAroundSelection =
+				!! selectedBlockClientId &&
+				getBlockRootClientId( selectedBlockClientId ) ===
+					rootClientId &&
+				! isTyping();
+			// Most lists do not have an appender, so skip the checks there.
+			const isWithinSection =
+				!! rootClientId &&
+				( hasSelectedRoot ||
+					isAroundSelection ||
+					hasCustomAppender ||
+					! _order.length ) &&
+				( isSectionBlock( rootClientId ) ||
+					!! getParentSectionBlock( rootClientId ) );
+			const _isContentArea =
+				isWithinSection && isContentArea( rootClientId );
+			const isActiveContentArea = _isContentArea && isAroundSelection;
+
 			const appenderAllowed =
+				( ! isWithinSection ||
+					_isContentArea ||
+					! hasContentItems( rootClientId ) ) &&
 				( ! isSectionBlock( rootClientId ) ||
 					isContainerInsertableToInContentOnlyMode(
 						getBlockName( selectedBlockClientId ),
@@ -309,7 +384,7 @@ function Items( {
 					) ) &&
 				getBlockEditingMode( rootClientId ) !== 'disabled' &&
 				( ! templateLock || templateLock === 'contentOnly' ) &&
-				hasAppender &&
+				( hasAppender || isActiveContentArea ) &&
 				! _isZoomOut();
 
 			// The block of this list that holds the selection, if the
@@ -330,6 +405,23 @@ function Items( {
 					? selectionAncestors[ rootIndex + 1 ]
 					: undefined;
 
+			// The items of a pattern, such as cards, show where to add another
+			// one as soon as the selection is in one of them.
+			const activeItem =
+				_selectionAncestor ??
+				( isAroundSelection ? selectedBlockClientId : undefined );
+			const _hasItemAppender =
+				!! rootClientId &&
+				!! activeItem &&
+				! isTyping() &&
+				! _isZoomOut() &&
+				!! getParentSectionBlock( activeItem ) &&
+				isContentItem( activeItem ) &&
+				// Only the closest items, if they have items themselves.
+				! selectionAncestors
+					.slice( rootIndex + 1 )
+					.some( ( id ) => hasContentItems( id ) );
+
 			return {
 				order: _order,
 				firstSelectedBlock: selectedBlockClientId,
@@ -337,16 +429,22 @@ function Items( {
 				selectionAncestor: _selectionAncestor,
 				visibleBlocks: __unstableGetVisibleBlocks(),
 				isZoomOut: _isZoomOut(),
+				insertionPreviewIndex: getInsertionPreviewIndex( rootClientId ),
 				// The ghost is the block list's empty state: it renders
 				// whether or not the block is selected.
 				ghostBlockName: appenderAllowed ? _ghostBlockName : undefined,
 				ghostBlockAttributes: _ghostBlockAttributes,
 				bodyPlaceholder: getSettings().bodyPlaceholder,
+				hasItemAppender: _hasItemAppender,
 				shouldRenderAppender:
 					appenderAllowed &&
-					( hasCustomAppender ||
+					// An empty column of a pattern can be there for its space.
+					( ( hasCustomAppender &&
+						! ( _isContentArea && ! _order.length ) ) ||
 						hasSelectedRoot ||
+						isActiveContentArea ||
 						showRootAppender ),
+				hasActiveAppender: isActiveContentArea,
 			};
 		},
 		[ rootClientId, hasAppender, hasCustomAppender ]
@@ -375,8 +473,8 @@ function Items( {
 	const items = showGhost ? [ ...order, ghostBlock.clientId ] : order;
 
 	return (
-		<LayoutProvider value={ layout }>
-			{ items.map( ( clientId: string ) => (
+		<ItemsLayout layout={ layout } render={ __unstableRenderItems }>
+			{ items.map( ( clientId: string, index: number ) => (
 				<AsyncModeProvider
 					key={ clientId }
 					value={
@@ -392,6 +490,7 @@ function Items( {
 						clientId !== selectionAncestor
 					}
 				>
+					{ index === insertionPreviewIndex && <InsertionPreview /> }
 					{ isZoomOut && (
 						<ZoomOutSeparator
 							clientId={ clientId }
@@ -422,15 +521,19 @@ function Items( {
 					) }
 				</AsyncModeProvider>
 			) ) }
+			{ items.length === insertionPreviewIndex && <InsertionPreview /> }
 			{ order.length < 1 && placeholder }
-			{ shouldRenderAppender && ! showGhost && (
+			{ ( shouldRenderAppender || hasItemAppender ) && ! showGhost && (
 				<BlockListAppender
 					tagName={ __experimentalAppenderTagName }
 					rootClientId={ rootClientId }
-					CustomAppender={ CustomAppender }
+					CustomAppender={
+						hasItemAppender ? ItemAppender : CustomAppender
+					}
+					className={ hasActiveAppender ? 'is-active' : undefined }
 				/>
 			) }
-		</LayoutProvider>
+		</ItemsLayout>
 	);
 }
 

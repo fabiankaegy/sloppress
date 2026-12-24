@@ -1,6 +1,10 @@
 import type { ComponentProps } from 'react';
 import type { Modal } from '@wordpress/components';
 import type { Block as PatternRecord, Term } from '@wordpress/core-data';
+import type {
+	PatternChoice,
+	PatternOptionDefinition,
+} from '../api/pattern-options';
 import type { BlockMetadata, PatternCategoryMap } from '../types';
 
 /**
@@ -152,12 +156,13 @@ export interface PatternsManageButtonProps {
 }
 
 export interface PatternOverridesControlsProps {
+	clientId: string;
 	attributes: {
 		metadata?: BlockMetadata;
 		href?: string;
 	};
-	setAttributes: ( attributes: { metadata: BlockMetadata } ) => void;
 	name: string;
+	onChange: ( metadata: BlockMetadata ) => void;
 }
 
 export interface ResetOverridesControlProps {
@@ -165,4 +170,75 @@ export interface ResetOverridesControlProps {
 		metadata?: BlockMetadata;
 	};
 	clientId: string;
+}
+
+/**
+ * The props that the controls for options and slots get from the block editor.
+ */
+export interface PatternOptionsProps {
+	clientId: string;
+	name: string;
+	attributes: Record< string, unknown > & { metadata?: BlockMetadata };
+}
+
+export interface PatternOptionChangeSettings {
+	/**
+	 * Value of the choice to show after the change.
+	 */
+	show?: string;
+	/**
+	 * Value of the choice that the change removes.
+	 */
+	removed?: string;
+	/**
+	 * Whether other blocks that have the option stay as they are.
+	 */
+	isOnlyThisBlock?: boolean;
+	/**
+	 * Whether someone types. Such changes in a row are a single step to undo.
+	 */
+	isTyping?: boolean;
+}
+
+export interface PatternOptionItemProps {
+	name: string;
+	option: PatternOptionDefinition;
+	/**
+	 * Whether other blocks have the option too.
+	 */
+	isShared: boolean;
+	onChange: (
+		change: ( option: PatternOptionDefinition ) => PatternOptionDefinition,
+		settings?: PatternOptionChangeSettings
+	) => void;
+	onRemove: () => void;
+}
+
+export interface AddPatternOptionModalProps {
+	blockTitle: string;
+	existingOptions: Array< { name: string; label: string } >;
+	onAdd: (
+		label: string,
+		choices: Array< { label: string } & Partial< PatternChoice > >
+	) => void;
+	onJoin: ( name: string ) => void;
+	/** The presets of the theme. */
+	presets: Array< { name: string; label: string } >;
+	onUsePreset: ( name: string ) => void;
+	onClose: () => void;
+}
+
+/** A slot, as the author of a pattern defines it in the `metadata` of a container. */
+export interface Slot {
+	type: 'free' | 'repeat';
+	name?: string;
+	allowedBlocks?: string[];
+	allowedPatterns?: string[];
+	allowedPatternCategories?: string[];
+	min?: number;
+	max?: number;
+	optional?: boolean;
+	design?: boolean;
+	/** Names of options that all patterns in the slot have in common. */
+	sharedOptions?: string[];
 }

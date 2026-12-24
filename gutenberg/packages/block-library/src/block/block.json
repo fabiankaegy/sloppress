@@ -9,11 +9,18 @@
 	"textdomain": "default",
 	"attributes": {
 		"ref": {
-			"type": "number"
+			"type": [ "number", "string" ]
 		},
 		"content": {
 			"type": "object",
 			"default": {}
+		},
+		"options": {
+			"type": "object"
+		},
+		"slots": {
+			"type": "string",
+			"source": "raw"
 		}
 	},
 	"providesContext": {

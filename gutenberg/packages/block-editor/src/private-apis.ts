@@ -33,6 +33,7 @@ import DimensionsTool from './components/dimensions-tool';
 import ResolutionTool from './components/resolution-tool';
 import TextAlignmentControl from './components/text-alignment-control';
 import { usesContextKey } from './components/rich-text/format-edit';
+import { selectObjectContentKey } from './components/rich-text/object-content';
 import {
 	ExperimentalBlockCanvas,
 	BlockCanvasCover,
@@ -45,6 +46,8 @@ import {
 	userPatternCategoriesSelectKey,
 	globalStylesDataKey,
 	globalStylesLinksDataKey,
+	patternPreferencesKey,
+	patternOptionsKey,
 	sectionRootClientIdKey,
 	mediaEditKey,
 	getMediaSelectKey,
@@ -55,6 +58,7 @@ import {
 	mediaUploadOnSuccessKey,
 	mediaSideloadFromUrlKey,
 	openMediaEditorModalKey,
+	dynamicLinksKey,
 } from './store/private-keys';
 import { requiresWrapperOnCopy } from './components/writing-flow/utils';
 import { PrivateBlockPopover } from './components/block-popover';
@@ -72,6 +76,7 @@ import {
 } from './components/block-list/use-block-props/use-block-refs';
 import { LinkPicker } from './components/link-picker';
 import useRemoteUrlData from './components/link-control/use-rich-url-data';
+import BlockContext from './components/block-context';
 import { PrivateBlockContext } from './components/block-list/private-block-context';
 import useListViewPanelState from './components/use-list-view-panel-state';
 import InnerContent from './components/inner-content';
@@ -82,6 +87,22 @@ import isURLLike, {
 	isRelativePath,
 } from './components/link-control/is-url-like';
 import { isElementVisible } from './utils/dom';
+import {
+	getSlotDefinition,
+	getSlotLimits,
+	isBlockAllowedInSlot,
+} from './store/pattern-slots';
+import {
+	getPreviewBlocks,
+	FavoriteButton,
+	NoPatternsFound,
+	PatternLibraryModal,
+	PatternOptions,
+	PatternPreview,
+	PatternThumbnail,
+	patternFilterRules,
+	searchPatterns,
+} from './components/pattern-library';
 
 const { getDuotoneFilter } = unlock( globalStylesEnginePrivateApis );
 
@@ -119,6 +140,7 @@ lock( privateApis, {
 	TabbedSidebar,
 	TextAlignmentControl,
 	usesContextKey,
+	selectObjectContentKey,
 	useFlashEditableBlocks,
 	HTMLElementControl,
 	useZoomOut,
@@ -148,10 +170,12 @@ lock( privateApis, {
 	mediaUploadOnSuccessKey,
 	mediaSideloadFromUrlKey,
 	openMediaEditorModalKey,
+	dynamicLinksKey,
 	useBlockElement,
 	useBlockElementRef,
 	LinkPicker,
 	useRemoteUrlData,
+	BlockContext,
 	PrivateBlockContext,
 	useListViewPanelState,
 	isHashLink,
@@ -164,4 +188,18 @@ lock( privateApis, {
 	isElementVisible,
 	getPopulatedCategories,
 	searchItems,
+	getSlotDefinition,
+	getSlotLimits,
+	isBlockAllowedInSlot,
+	patternPreferencesKey,
+	patternOptionsKey,
+	FavoriteButton,
+	NoPatternsFound,
+	PatternLibraryModal,
+	PatternOptions,
+	PatternPreview,
+	PatternThumbnail,
+	searchPatterns,
+	getPreviewBlocks,
+	patternFilterRules,
 } );

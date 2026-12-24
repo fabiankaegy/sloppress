@@ -33,6 +33,8 @@ interface ThemePattern {
 	blockTypes?: string[];
 	postTypes?: string[];
 	templateTypes?: string[];
+	synced?: boolean;
+	hasUpdate?: boolean;
 }
 
 /**
@@ -71,6 +73,9 @@ export interface NormalizedPattern {
 	categories: string[];
 	syncStatus: string;
 	blocks?: any[];
+	// Patterns that a theme or a plugin ships as synced
+	synced?: boolean;
+	hasUpdate?: boolean;
 	// Raw `wp_block` record properties (user patterns only)
 	excerpt?: { raw: string; rendered?: string };
 	modified?: string;
@@ -105,9 +110,12 @@ function normalizeThemePattern( pattern: ThemePattern ): NormalizedPattern {
 		type: PATTERN_TYPES.theme,
 		// Normalize categories to always be an array of slugs
 		categories: pattern.categories || [],
-		// Theme patterns are always unsynced
-		syncStatus: PATTERN_SYNC_TYPES.unsynced,
+		syncStatus: pattern.synced
+			? PATTERN_SYNC_TYPES.full
+			: PATTERN_SYNC_TYPES.unsynced,
 		description: pattern.description || '',
+		synced: pattern.synced,
+		hasUpdate: pattern.hasUpdate,
 	};
 }
 

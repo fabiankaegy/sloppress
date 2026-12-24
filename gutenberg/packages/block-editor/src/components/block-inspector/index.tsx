@@ -2,6 +2,7 @@ import { __, _x } from '@wordpress/i18n';
 import {
 	getBlockType,
 	getUnregisteredTypeHandlerName,
+	privateApis as blocksPrivateApis,
 	store as blocksStore,
 } from '@wordpress/blocks';
 import { __unstableMotion as motion } from '@wordpress/components';
@@ -50,6 +51,8 @@ import type {
 	StyleStateInspectorSlotsProps,
 } from './types';
 import type { BlockStyleState } from '../../hooks/types';
+
+const { isContentBlock } = unlock( blocksPrivateApis );
 
 function StyleInspectorSlots( {
 	showAdvancedControls = true,
@@ -233,7 +236,13 @@ function BlockInspector() {
 		);
 		const blockStyles =
 			_renderedBlockName && getBlockStyles( _renderedBlockName );
-		const _hasBlockStyles = blockStyles && blockStyles.length > 0;
+		const _hasBlockStyles =
+			blockStyles &&
+			blockStyles.length > 0 &&
+			// The style of a section is a choice, but the one of a block in it is design.
+			( _isSectionBlock( _renderedBlockClientId ) ||
+				getBlockEditingMode( _renderedBlockClientId ) !==
+					'contentOnly' );
 
 		return {
 			selectedBlockCount: getSelectedBlockCount(),
@@ -266,6 +275,10 @@ function BlockInspector() {
 			const {
 				getClientIdsOfDescendants,
 				getBlockEditingMode,
+				getParentSectionBlock,
+				getBlockName,
+				getPatternSlot,
+				isContentItem,
 				shouldRenderBlockListView,
 			} = unlock( select( blockEditorStore ) );
 
@@ -289,7 +302,15 @@ function BlockInspector() {
 			return descendants.filter( ( current: string ) => {
 				return (
 					! listViewDescendants.has( current ) &&
-					getBlockEditingMode( current ) === 'contentOnly'
+					getBlockEditingMode( current ) === 'contentOnly' &&
+					// Patterns in a slot are sections of their own.
+					getParentSectionBlock( current ) ===
+						renderedBlockClientId &&
+					// Containers are only useful here to tell items apart, or to
+					// list what is in a slot.
+					( isContentBlock( getBlockName( current ) ) ||
+						isContentItem( current ) ||
+						!! getPatternSlot( current ) )
 				);
 			} );
 		},

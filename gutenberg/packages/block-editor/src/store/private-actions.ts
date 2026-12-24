@@ -21,6 +21,7 @@ import type {
 } from './types';
 import { unlock } from '../lock-unlock';
 import { filterOutChildClientIds } from './utils';
+import { isBlockedBySlot } from './is-blocked-by-slot';
 
 const { isContentBlock } = unlock( blocksPrivateApis );
 
@@ -187,6 +188,11 @@ export const privateRemoveBlocks =
 		const canRemoveBlocks = select.canRemoveBlocks( clientIds );
 
 		if ( ! canRemoveBlocks ) {
+			isBlockedBySlot(
+				{ select, registry },
+				select.getBlockRootClientId( clientIds[ 0 ] ),
+				-clientIds.length
+			);
 			return;
 		}
 
@@ -421,6 +427,21 @@ export function startDragging() {
 }
 
 /**
+ * Sets the blocks to show at the insertion point, for example the pattern that is
+ * hovered in the inserter, or dragged.
+ *
+ * @param blocks The blocks, or `null` to show none.
+ *
+ * @return Action object.
+ */
+export function setInsertionPreview( blocks: Block[] | null ) {
+	return {
+		type: 'SET_INSERTION_PREVIEW',
+		blocks,
+	};
+}
+
+/**
  * Returns an action object used in signalling that the user has stopped dragging.
  *
  * @return Action object.
@@ -471,6 +492,10 @@ export const editContentOnlySection =
 				type: 'EDIT_CONTENT_ONLY_SECTION',
 				clientId,
 			} );
+			return;
+		}
+
+		if ( select.getSettings().canEditContentOnlySections === false ) {
 			return;
 		}
 
