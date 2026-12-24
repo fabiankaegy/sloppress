@@ -4,14 +4,18 @@ import { refresh } from '@wordpress/react-server';
 // The functions of PHP have the names that they have there.
 /* eslint-disable camelcase, @eslint-community/eslint-comments/disable-enable-pair */
 import {
+	wp_admin_app_create_post_form,
 	wp_admin_app_get_field_elements,
+	wp_admin_app_get_post_list_form,
 	wp_admin_app_get_quick_edit,
 	wp_admin_app_run_post_action,
+	wp_admin_app_save_post_form,
 	wp_admin_app_save_post_list_view,
 	wp_admin_app_save_quick_edit,
 } from 'wordpress';
+import { PostPane } from './post-pane';
 import { QuickEdit } from './quick-edit';
-import type { ViewOverrides } from './types';
+import type { PostDetail, ViewOverrides } from './types';
 
 /*
  * Each PHP function checks the nonce and what the user can do.
@@ -74,6 +78,37 @@ export async function saveQuickEdit(
 		ids,
 		changes
 	);
+	refresh();
+	return result;
+}
+
+/** Returns the form of a post, or null when the user can not edit it. This only reads. */
+export async function openPost(
+	postType: string,
+	nonce: string,
+	id: number
+): Promise< PostDetail | null > {
+	const data = wp_admin_app_get_post_list_form( postType, nonce, id );
+	return data && { id: data.id, form: <PostPane data={ data } /> };
+}
+
+/** Creates a post, and returns its empty form. */
+export async function createPost(
+	postType: string,
+	nonce: string
+): Promise< PostDetail > {
+	const data = wp_admin_app_create_post_form( postType, nonce );
+	return { id: data.id, form: <PostPane data={ data } /> };
+}
+
+/** Saves the form of a post, and returns the new list with it. */
+export async function savePost(
+	postType: string,
+	nonce: string,
+	id: number,
+	changes: Record< string, unknown >
+) {
+	const result = wp_admin_app_save_post_form( postType, nonce, id, changes );
 	refresh();
 	return result;
 }

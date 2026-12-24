@@ -22,7 +22,7 @@
  */
 function wp_use_post_form( $post ) {
 	$use_form = wp_post_type_uses_form( $post->post_type )
-		&& '' !== rest_get_route_for_post( $post )
+		&& '' !== rest_get_route_for_post_type_items( $post->post_type )
 		&& ! wp_has_custom_post_screen_output( $post );
 
 	/**
@@ -251,6 +251,48 @@ function wp_admin_app_show_post_form( $replace, $post ) {
 add_filter( 'replace_editor', 'wp_admin_app_show_post_form', 20, 2 );
 
 /**
+ * Checks whether the list of a post type can show the form of a post.
+ *
+ * @param string $post_type The post type.
+ * @return bool Whether it can.
+ */
+function wp_admin_app_list_has_form( $post_type ) {
+	return wp_post_type_uses_form( $post_type ) && wp_use_post_form( get_default_post_to_edit( $post_type ) );
+}
+
+/**
+ * Returns the form of the post that a list opens with.
+ *
+ * @param string $post_type The post type.
+ * @param string $nonce     The nonce of the screen.
+ * @param int    $id        The ID of the post, which can be from the URL.
+ * @return array|null The form, or null when the user can not edit the post, or it is in the trash.
+ */
+function wp_admin_app_get_post_list_form( $post_type, $nonce, $id ) {
+	$post = $id > 0 ? get_post( (int) $id ) : null;
+	if ( ! $post || $post->post_type !== $post_type || 'trash' === $post->post_status || ! current_user_can( 'edit_post', $post->ID ) || ! wp_use_post_form( $post ) ) {
+		return null;
+	}
+	return wp_admin_app_get_post_form( $post_type, $nonce, $post->ID );
+}
+
+/**
+ * Creates a post for an empty form, and returns the form.
+ *
+ * @param string $post_type The post type.
+ * @param string $nonce     The nonce of the screen.
+ * @return array The form.
+ * @throws RuntimeException When the user can not create posts.
+ */
+function wp_admin_app_create_post_form( $post_type, $nonce ) {
+	wp_admin_app_check_post_list_request( $post_type, $nonce );
+	if ( ! current_user_can( get_post_type_object( $post_type )->cap->create_posts ) ) {
+		throw new RuntimeException( 'The user can not create posts.' );
+	}
+	return wp_admin_app_get_post_form( $post_type, $nonce, get_default_post_to_edit( $post_type, true )->ID );
+}
+
+/**
  * Returns what the screen with the form of a post shows.
  *
  * @param int $id The ID of the post.
@@ -461,7 +503,7 @@ function wp_admin_app_get_post_editor( $post ) {
  * @param string $nonce        The nonce of the screen.
  * @param int    $id           The ID of the post.
  * @param bool   $is_take_over Optional. Whether to take over from someone else. Default false.
- * @return array The `lock`, and the current values in `saved` after taking over. Or who is editing the post in `lockedBy`.
+ * @return array The `lock`, and the current values in `saved`. Or who is editing the post in `lockedBy`.
  * @throws RuntimeException When the user can not edit the post.
  */
 function wp_admin_app_lock_post( $post_type, $nonce, $id, $is_take_over = false ) {
@@ -473,7 +515,7 @@ function wp_admin_app_lock_post( $post_type, $nonce, $id, $is_take_over = false 
 	$lock = wp_set_post_lock( $id );
 	return array(
 		'lock'  => $lock ? implode( ':', $lock ) : '',
-		// Someone else may have changed them.
-		'saved' => $is_take_over ? wp_admin_app_get_saved_post( $post ) : null,
+		// Someone else may have changed them since the form has loaded.
+		'saved' => wp_admin_app_get_saved_post( $post ),
 	);
 }

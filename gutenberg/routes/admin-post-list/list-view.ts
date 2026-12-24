@@ -67,6 +67,15 @@ export function getListUrl( search: ListSearch ): string {
 }
 
 /**
+ * Returns a layout that the screen can show.
+ *
+ * @param type    The layout.
+ * @param hasForm Whether there is a form to show next to a list.
+ */
+const getLayout = ( type: View[ 'type' ], hasForm: boolean ) =>
+	type === 'grid' || ( type === 'list' && hasForm ) ? type : 'table';
+
+/**
  * Returns the layers that the view of the list resolves from: the columns of the
  * classic list in the layouts of the app, the open tab, and the user's changes.
  *
@@ -74,14 +83,15 @@ export function getListUrl( search: ListSearch ): string {
  * @return The layers, for `resolveView()` and `getUserModifications()`.
  */
 export function getViewLayers( screen: Screen ) {
+	const { hasForm } = screen;
 	const { table, grid, list } = ( screen.defaultLayouts ?? {} ) as Record<
 		string,
 		Partial< View > | undefined
 	>;
 	const defaultView = {
 		...screen.defaultView,
-		// The list is for a look at each post. A screen starts with all of them.
-		type: screen.defaultView.type === 'grid' ? 'grid' : 'table',
+		// The list with a preview is for a look at each post. A screen starts with all of them.
+		type: getLayout( screen.defaultView.type, hasForm ),
 		fields: [
 			...new Set( [
 				...( screen.defaultView.fields ?? [] ),
@@ -98,6 +108,7 @@ export function getViewLayers( screen: Screen ) {
 	} as View;
 	const slug = getActiveSlug( screen.search, screen.viewList );
 	const persistedView = screen.persistedView ?? undefined;
+	const hasList = hasForm || ( screen.hasPreview && slug !== 'trash' );
 
 	return {
 		defaultView,
@@ -111,19 +122,21 @@ export function getViewLayers( screen: Screen ) {
 			},
 			grid: grid ?? {},
 			// The site does not show posts in the trash, so there is no preview.
-			...( screen.hasPreview &&
-				slug !== 'trash' && {
-					list: {
-						showMedia: true,
-						fields: [ 'author', 'status' ],
-						...list,
-					},
-				} ),
+			...( hasList && {
+				list: {
+					showMedia: true,
+					...( ! hasForm && { fields: [ 'author', 'status' ] } ),
+					...list,
+				},
+			} ),
 		} as SupportedLayouts,
 		activeViewOverrides: screen.viewList.find(
 			( entry ) => entry.slug === slug
 		)?.view,
-		persistedView,
+		persistedView:
+			persistedView?.type === 'list' && ! hasList
+				? { ...persistedView, type: defaultView.type }
+				: persistedView,
 	};
 }
 
