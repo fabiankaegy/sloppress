@@ -21,6 +21,14 @@ describe( 'The screens of the admin app', () => {
 		expect( own ).toEqual( [] );
 	} );
 
+	it( 'load the styles of `DataViews` only for a list', () => {
+		const index = readFileSync(
+			path.join( ROUTES, 'admin-app/index.ts' ),
+			'utf8'
+		);
+		expect( index ).not.toMatch( /from '\.\/list'/ );
+	} );
+
 	it( 'show their lists with `AdminList`', () => {
 		const own = files.filter( ( file ) =>
 			/<DataViews\s/.test(
