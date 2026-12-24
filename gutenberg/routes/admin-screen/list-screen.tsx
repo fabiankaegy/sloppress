@@ -81,9 +81,11 @@ const PHONE_COLUMNS: Record< string, string[] > = {
 /**
  * Whether a column has something to say about a row on a phone.
  *
- * @param row    The row.
- * @param column The name of the column.
- * @param file   The name of the file of the screen.
+ * @param row        The row.
+ * @param row.cells
+ * @param row.states
+ * @param column     The name of the column.
+ * @param file       The name of the file of the screen.
  */
 function hasPhoneValue(
 	{ cells, states }: Row,
@@ -527,8 +529,11 @@ export function ListContent( {
 	const columns = view.fields;
 	const phoneFields = useCallback(
 		( row: Row ) =>
-			( PHONE_COLUMNS[ screen.file ] ?? columns?.slice( 0, 2 ) ?? [] )
-				.filter( ( id ) => hasPhoneValue( row, id, screen.file ) ),
+			(
+				PHONE_COLUMNS[ screen.file ] ??
+				columns?.slice( 0, 2 ) ??
+				[]
+			).filter( ( id ) => hasPhoneValue( row, id, screen.file ) ),
 		[ screen.file, columns ]
 	);
 

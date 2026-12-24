@@ -34,18 +34,25 @@ const FIELDS: Field< Item >[] = [
 ];
 const ACTIONS: Action< Item >[] = [
 	{ id: 'reply', label: 'Reply', isPrimary: true, callback: () => {} },
-	{ id: 'copy', label: 'Copy', callback: () => {} },
+	{ id: 'copy', label: 'Copy', supportsBulk: true, callback: () => {} },
 ];
 
-function List() {
+function List( { phoneFields }: { phoneFields?: () => string[] } ) {
 	const [ view, setView ] = useState< View >( {
 		type: 'table',
 		titleField: 'title',
 		fields: [ 'owner', 'count' ],
+		layout: { styles: { count: { align: 'end' } } },
 	} );
 	return (
 		<div className="admin-app">
-			<div style={ { flex: 1, height: 500 } }>
+			<div
+				style={ {
+					flex: 1,
+					height: 500,
+					containerType: 'inline-size',
+				} }
+			>
 				<AdminList< Item >
 					data={ ITEMS }
 					fields={ FIELDS }
@@ -54,6 +61,7 @@ function List() {
 					onChangeView={ setView }
 					paginationInfo={ { totalItems: 2, totalPages: 1 } }
 					defaultLayouts={ { table: {} } }
+					phoneFields={ phoneFields }
 				/>
 			</div>
 		</div>
@@ -107,11 +115,58 @@ describe( 'The actions of a row', () => {
 
 	it( 'show with the focus, but never cover what has it', async () => {
 		await render( <List /> );
-		await getRow().getByRole( 'link', { name: '12' } ).click();
-		await leave();
+		const link = getRow().getByRole( 'link', { name: '12' } );
+		( link.element() as HTMLElement ).focus();
 		expect( isShown() ).toBe( false );
 		await userEvent.keyboard( '{Tab}' );
 		await expect.element( getReply() ).toHaveFocus();
 		expect( isShown() ).toBe( true );
+	} );
+} );
+
+describe( 'A list on a phone', () => {
+	beforeEach( () => page.viewport( 390, 600 ) );
+	afterEach( () => page.viewport( 1000, 600 ) );
+
+	const getTop = ( text: string | RegExp ) =>
+		getRow()
+			.getByText( text )
+			.element()
+			.closest( 'td' )!
+			.getBoundingClientRect().top;
+
+	it( 'has the first two columns below the title, and no header', async () => {
+		await render( <List /> );
+		await expect.element( getRow().getByText( 'Ana' ) ).toBeVisible();
+		expect( getTop( 'Ana' ) ).toBeGreaterThan( getTop( 'Two' ) );
+		// A number has its label.
+		await expect.element( getRow().getByText( 'Count' ) ).toBeVisible();
+		await expect.element( getRow().getByText( '12' ) ).toBeVisible();
+		expect( document.querySelector( 'thead' )!.checkVisibility() ).toBe(
+			false
+		);
+		const container = document.querySelector(
+			'.dataviews-layout__container'
+		)!;
+		expect( container.scrollWidth ).toBe( container.clientWidth );
+	} );
+
+	it( 'only has what its list has chosen', async () => {
+		await render( <List phoneFields={ () => [ 'count' ] } /> );
+		await expect.element( getRow().getByText( '12' ) ).toBeVisible();
+		await expect.element( getRow().getByText( 'Ana' ) ).not.toBeVisible();
+	} );
+
+	it( 'has the actions for selected items at the bottom, and nothing moves', async () => {
+		await render( <List /> );
+		await expect.element( getRow().getByText( 'Two' ) ).toBeVisible();
+		const cells = getCells();
+		await getRow().getByRole( 'checkbox' ).click();
+		const bar = page.getByRole( 'button', { name: '1 item selected' } );
+		await expect.element( bar ).toBeVisible();
+		expect( getCells() ).toEqual( cells );
+		expect( bar.element().getBoundingClientRect().top ).toBeGreaterThan(
+			getRow().element().getBoundingClientRect().bottom
+		);
 	} );
 } );

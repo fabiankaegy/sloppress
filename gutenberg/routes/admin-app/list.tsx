@@ -86,6 +86,8 @@ const PHONE_FIELDS = 2;
  *
  * @param fields      The fields.
  * @param view        The view.
+ * @param view.fields
+ * @param view.layout
  * @param phoneFields Returns the ones of an item.
  */
 export function preparePhoneFields< Item >(

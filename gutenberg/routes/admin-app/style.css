@@ -174,6 +174,7 @@ body.js:has(.admin-app) #wpfooter {
 @container (max-width: 600px) {
 	.admin-app .dataviews-view-table.dataviews-view-table {
 		--admin-app-phone-start: 0px;
+		--admin-app-phone-end: 0px;
 
 		&,
 		> tbody {
@@ -188,10 +189,20 @@ body.js:has(.admin-app) #wpfooter {
 			--admin-app-phone-start: calc(16px + var(--wpds-dimension-gap-md));
 		}
 
+		&.has-actions {
+			--admin-app-phone-end: calc(var(--wpds-dimension-size-md) + var(--wpds-dimension-gap-lg));
+		}
+
+		/* Room for the bar with the actions, which is on top of the list. */
+		&.is-selecting {
+			margin-block-end: var(--admin-app-phone-bar);
+		}
+
 		/* What is below the title starts where the title does. */
 		> tbody > tr {
 			--admin-app-phone-media: 0px;
 
+			position: relative;
 			display: flex;
 			flex-wrap: wrap;
 			align-items: flex-start;
@@ -204,26 +215,14 @@ body.js:has(.admin-app) #wpfooter {
 				--admin-app-phone-media: calc(var(--wpds-dimension-size-md) + var(--wpds-dimension-gap-md));
 			}
 
-			&::before {
-				display: none;
-			}
-
-			/* The values are in the next line. */
+			&::before,
 			&::after {
-				content: "";
-				position: static;
-				display: block;
-				order: 1;
-				flex: 0 0 100%;
-				width: auto;
-				background: none;
+				content: none;
 			}
 		}
 
 		> tbody > tr > td {
 			display: none;
-			flex: 0 1 auto;
-			order: 2;
 			/* The width of a column is in its style attribute. */
 			width: auto !important;
 			min-width: 0 !important;
@@ -232,25 +231,35 @@ body.js:has(.admin-app) #wpfooter {
 			background-image: none;
 
 			&:has(.admin-app__phone-value),
-			&:has(.dataviews-view-table__primary-column-content),
 			&.dataviews-view-table__checkbox-column,
 			&.dataviews-view-table__actions-column {
 				display: block;
 			}
 
 			&.dataviews-view-table__checkbox-column {
-				order: 0;
 				margin-inline: calc(-1 * var(--admin-app-phone-start) - var(--admin-app-phone-media)) calc(var(--wpds-dimension-gap-md) - var(--wpds-dimension-gap-lg));
+
+				.dataviews-view-table__cell-content-wrapper.dataviews-view-table__cell-content-wrapper {
+					min-height: var(--wpds-dimension-size-md);
+				}
 			}
 
+			/* It has the whole line, so the values are below it. */
 			&:has(.dataviews-view-table__primary-column-content) {
-				flex: 1 1 0;
-				order: 0;
+				display: block;
+				flex: 0 0 calc(100% + var(--admin-app-phone-media) - var(--admin-app-phone-end));
+				max-width: none !important;
+				margin-inline-end: var(--admin-app-phone-end);
+			}
+
+			&:first-child:has(.dataviews-view-table__primary-column-content) {
+				margin-inline-start: calc(-1 * var(--admin-app-phone-media));
 			}
 
 			&.dataviews-view-table__actions-column.dataviews-view-table__actions-column {
-				position: static;
-				order: 0;
+				position: absolute;
+				inset-block-start: var(--wpds-dimension-padding-md);
+				inset-inline-end: var(--wpds-dimension-padding-2xl);
 				background: none;
 
 				&::before,
@@ -261,14 +270,6 @@ body.js:has(.admin-app) #wpfooter {
 				> .dataviews-item-actions {
 					position: static;
 				}
-			}
-
-			&.dataviews-view-table__checkbox-column .dataviews-view-table__cell-content-wrapper.dataviews-view-table__cell-content-wrapper {
-				min-height: var(--wpds-dimension-size-md);
-			}
-
-			&:first-child:has(.dataviews-view-table__primary-column-content) {
-				margin-inline-start: calc(-1 * var(--admin-app-phone-media));
 			}
 
 			.dataviews-view-table__cell-content-wrapper:not(.dataviews-column-primary__media) {
@@ -290,17 +291,23 @@ body.js:has(.admin-app) #wpfooter {
 		margin-inline-end: var(--wpds-dimension-gap-xs);
 	}
 
-	/* There is no place for it at the top, so nothing moves when it shows. */
-	.admin-app .dataviews-view-table__bulk-actions-overlay:not([hidden]) {
-		order: 1;
-		inset-block: auto 0 !important;
-		height: auto;
-		border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	/* "Reset" has nothing to do yet, and would take a line of its own. */
+	.admin-app .dataviews-filters__reset-button[aria-disabled="true"] {
+		position: absolute;
+	}
+
+	/* There is no place for it at the top, so it is at the bottom, and nothing moves when it shows. */
+	.admin-app .dataviews-layout__container {
+		--admin-app-phone-bar: 56px;
+	}
+
+	.admin-app .dataviews-view-table__bulk-actions-overlay {
+		inset-block-start: 100% !important;
 
 		> .dataviews-bulk-actions {
-			position: static;
-			height: auto;
-			min-height: var(--wpds-dimension-size-lg);
+			inset-block: auto 0;
+			height: var(--admin-app-phone-bar);
+			border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
 		}
 	}
 }

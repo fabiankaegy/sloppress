@@ -762,6 +762,7 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 - Screen readers hear how many items a search finds.
 - In a narrow table, a text gets up to 240 pixels, and the table scrolls. Otherwise, it had one word in each line.
 - The column of the actions is only as wide as its menu, and has no visible title. The other buttons lie on top of the row while the pointer or the focus is in it, so they cover no column before that, and nothing moves. They make room for what has the focus in the last column. On a touch screen, there is only the menu, so every item has one. "Edit" is only in the menu when the title already leads there.
+- On a phone, an item has its title first, then its marks, and then at most two values that people look for in this list, such as the status and the date of a post. `phoneFields` of the list has them, and `PHONE_COLUMNS` in `list-screen.tsx` for the lists of WordPress. So a column that a plugin adds to one of these never shows up there by itself. A list that says nothing, such as one of a plugin, has its first two columns. There is no header, and the actions for selected items are at the bottom, so nothing moves.
 
 `Empty` is the message on its own. The other screens use it, also when something did not load. A plugin that shows markup in its empty table keeps it.
 

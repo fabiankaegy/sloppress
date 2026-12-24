@@ -474,6 +474,7 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 			$this->assertStringContainsString( $text, $row['cells']->description );
 		}
 		$this->assertStringNotContainsString( 'Version 1.2', $row['cells']->description, 'It has a column.' );
+		$this->assertStringContainsString( '<div class="admin-app__row-notes"><div class="update-message">', $row['cells']->description, 'A phone only shows the notes.' );
 
 		$actions = array_column( $list['actions'], null, 'id' );
 		$this->assertSame( 'activate-selected', $actions['activate']['bulkId'] );
