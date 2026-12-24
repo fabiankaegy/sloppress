@@ -6,7 +6,6 @@ const path = require( 'path' );
 const { toCsf } = require( './stories' );
 
 const TYPES = { css: 'text/css', gif: 'image/gif', html: 'text/html', jpeg: 'image/jpeg', jpg: 'image/jpeg', js: 'text/javascript', json: 'application/json', map: 'application/json', mjs: 'text/javascript', mp3: 'audio/mpeg', mp4: 'video/mp4', png: 'image/png', svg: 'image/svg+xml', ttf: 'font/ttf', webm: 'video/webm', webp: 'image/webp', woff: 'font/woff', woff2: 'font/woff2' };
-const SOURCE = /\.[cm]?[jt]sx?$/;
 const PREFIX = '\0story:';
 
 /**
@@ -119,7 +118,7 @@ function wordpress( project ) {
 			// In stories, a component is only a name. WordPress renders it, and the editor has its own copy.
 			if ( importer && /\.stories\.[cm]?[jt]sx?$/.test( importer.split( '?' )[ 0 ] ) && source.startsWith( '.' ) ) {
 				const target = ( await this.resolve( source, importer, { ...options, skipSelf: true } ) )?.id;
-				const block = target && ( /\.php$|[\\/]block\.json$/.test( target ) || ( SOURCE.test( target ) && project.getBlockOf( target ) ) );
+				const block = target && /\.php$|[\\/]block\.json$/.test( target );
 				return block ? `\0reference:${ target }.js` : null;
 			}
 			if ( source === 'virtual:axe' ) {
@@ -157,9 +156,8 @@ function wordpress( project ) {
 			}
 			if ( id.startsWith( '\0reference:' ) ) {
 				const file = id.slice( 11, -3 );
-				const name = path.basename( file ) === 'block.json' ? JSON.parse( fs.readFileSync( file, 'utf8' ) ).name : project.getBlockOf( file )?.name;
-				// A block that only works in another one has no stories of its own.
-				const { meta } = project.getStories( project.getBlockOf( file )?.source ?? file ) ?? {};
+				const name = path.basename( file ) === 'block.json' ? JSON.parse( fs.readFileSync( file, 'utf8' ) ).name : null;
+				const { meta } = project.getStories( file ) ?? {};
 				return `import { reference } from '@sloppress/storybook';\nexport default reference( ${ JSON.stringify( name ?? 'core/block' ) }, ${ JSON.stringify( meta?.parameters.wordpress.pattern ?? null ) }, ${ JSON.stringify( meta ) } );`;
 			}
 			return null;

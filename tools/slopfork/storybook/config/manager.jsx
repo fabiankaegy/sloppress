@@ -148,10 +148,27 @@ function NewStory() {
 	);
 }
 
+/** Shows why no story loads, see `loading.js`. Storybook covers the frame until a story is there. */
+function showLoadingError( { data, origin, source } ) {
+	const frame = document.querySelector( '#storybook-preview-iframe' );
+	if ( origin !== window.location.origin || source !== frame?.contentWindow || ! ( 'loadingError' in Object( data ) ) ) {
+		return;
+	}
+	document.getElementById( 'wordpress-loading-error' )?.remove();
+	if ( data.loadingError ) {
+		const { left, top, width, height } = frame.getBoundingClientRect();
+		const element = Object.assign( document.createElement( 'pre' ), { id: 'wordpress-loading-error', role: 'alert', textContent: data.loadingError } );
+		Object.assign( element.style, { position: 'fixed', zIndex: 10, left: `${ left }px`, top: `${ top }px`, width: `${ width }px`, maxHeight: `${ height }px`, boxSizing: 'border-box', margin: 0, padding: '24px', overflow: 'auto', whiteSpace: 'pre-wrap', font: '14px/1.6 ui-monospace, monospace', color: '#8a2424', background: '#fff' } );
+		element.style.height = `${ height }px`;
+		document.body.append( element );
+	}
+}
+
 const isStory = ( { viewMode } ) => viewMode === 'story';
 
 addons.setConfig( { theme: create( { base: window.matchMedia( '(prefers-color-scheme: dark)' ).matches ? 'dark' : 'light', brandTitle: title, brandUrl: './' } ) } );
 addons.register( 'wordpress', () => {
+	window.addEventListener( 'message', showLoadingError );
 	addons.add( PANEL, { type: types.PANEL, title: PanelTitle, match: isStory, render: ( { active } ) => ( active ? <Panel /> : null ) } );
 	addons.add( 'wordpress/copy', { type: types.TOOLEXTRA, title: 'Copy as block markup', match: isStory, render: () => <CopyMarkup /> } );
 	if ( ! isStatic ) {

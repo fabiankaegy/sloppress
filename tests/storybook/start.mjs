@@ -42,8 +42,9 @@ export async function startStorybook( project ) {
 	};
 
 	/** Opens a story with everything around it. */
-	const openStorybook = async ( id ) => {
+	const openStorybook = async ( id, prepare = () => {} ) => {
 		const page = await browser.newPage();
+		await prepare( page );
 		await page.goto( `${ url }/?path=/story/${ id }` );
 		return page;
 	};

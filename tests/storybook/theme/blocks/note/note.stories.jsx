@@ -1,6 +1,6 @@
 import { expect } from 'storybook/test';
 import { Block } from '@sloppress/storybook';
-import Note from './view';
+import Note from './block.json';
 
 export default {
 	component: Note,

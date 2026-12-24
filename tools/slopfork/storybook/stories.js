@@ -10,13 +10,13 @@ const { CORE, LONG_PARAGRAPH, LONG_TEXT, LONG_TITLE, PARAGRAPH, isContent, sampl
 const toTitle = ( name ) => name.replace( /([a-z0-9])([A-Z])/g, '$1 $2' ).replace( /[-_]+/g, ' ' ).toLowerCase().replace( /^./, ( letter ) => letter.toUpperCase() );
 const withoutEmpty = ( object ) => Object.fromEntries( Object.entries( object ).filter( ( [ , value ] ) => value !== undefined ) );
 
+/** The same items again and again have the same names, and that is not a mistake of the component. */
+const REPEATED = { a11y: { options: { rules: { 'landmark-unique': { enabled: false } } } } };
+
 /** Returns the control for an attribute. */
-function getArgType( name, definition, isContent, colors ) {
-	const { control, default: initial, enum: options, label, maximum: max, minimum: min, step, type } = definition;
+function getArgType( name, definition, isContent ) {
+	const { default: initial, enum: options, label, maximum: max, minimum: min, step, type } = definition;
 	const argType = { name: label ?? toTitle( name ), table: { category: isContent ? 'Content' : 'Settings', type: { summary: options ? options.join( ' | ' ) : type }, ...( initial !== undefined && { defaultValue: { summary: JSON.stringify( initial ) } } ) } };
-	if ( control === 'color' ) {
-		return { ...argType, options: [ undefined, ...colors.map( ( { slug } ) => `var(--wp--preset--color--${ slug })` ) ], control: { type: 'select', labels: Object.fromEntries( colors.map( ( { name: color, slug } ) => [ `var(--wp--preset--color--${ slug })`, color ] ) ) } };
-	}
 	if ( options ) {
 		return { ...argType, options, control: options.length > 4 ? 'select' : 'inline-radio' };
 	}
@@ -37,23 +37,22 @@ function getSupportArgTypes( { align, color = {} } = {}, styles, colors ) {
 }
 
 /** @return {Object} `meta` and `stories`, as data. */
-function createBlockStories( { group, metadata, settings, uses, hasChildren }, catalog ) {
+function createBlockStories( { group, metadata, hasChildren }, catalog ) {
 	const type = catalog.blocks[ metadata.name ] ?? { attributes: {}, styles: [], supports: {} };
 	const { styles } = type;
 	// Without those that supports add, which have controls of their own.
 	const { attributes = {}, example } = metadata;
-	const isText = ( name ) => isContent( name, attributes[ name ], uses[ name ] );
-	const template = metadata.template ?? settings.template;
+	const isText = ( name ) => isContent( name, attributes[ name ] );
 	const toBlocks = ( blocks ) => blocks.map( ( block, index ) => {
 		const [ name, values = {}, inner = [] ] = Array.isArray( block ) ? block : [ block.name, block.attributes, block.innerBlocks ];
 		const child = catalog.blocks[ name ];
-		return { name, attributes: { ...CORE[ name ], ...( child && sampleAll( child.attributes, child.uses, catalog, false, index ) ), ...values }, innerBlocks: inner.length || ! child?.hasChildren ? toBlocks( inner ) : [ PARAGRAPH ] };
+		return { name, attributes: { ...CORE[ name ], ...( child && sampleAll( child.attributes, catalog, false, index ) ), ...values }, innerBlocks: inner.length || ! child?.hasChildren ? toBlocks( inner ) : [ PARAGRAPH ] };
 	} );
 	// Blocks that only work in this one say what belongs here.
 	const own = Object.keys( catalog.blocks ).filter( ( name ) => name !== metadata.name && catalog.blocks[ name ].parent?.includes( metadata.name ) );
 	const allowed = metadata.allowedBlocks?.[ 0 ] ?? own[ 0 ];
-	const children = hasChildren || own.length ? toBlocks( example?.innerBlocks ?? template ?? ( allowed ? [ [ allowed ], ...( own.length === 1 ? [ [ allowed ] ] : [] ) ] : [ PARAGRAPH ] ) ) : undefined;
-	const samples = withoutEmpty( { ...sampleAll( attributes, uses, catalog ), ...example?.attributes, children } );
+	const children = hasChildren || own.length ? toBlocks( example?.innerBlocks ?? ( allowed ? [ [ allowed ], ...( own.length === 1 ? [ [ allowed ] ] : [] ) ] : [ PARAGRAPH ] ) ) : undefined;
+	const samples = withoutEmpty( { ...sampleAll( attributes, catalog ), ...example?.attributes, children } );
 	// Storybook shows a button instead of an input for what has no value. `null` is an empty input.
 	const defaults = withoutEmpty( Object.fromEntries( Object.entries( attributes ).map( ( [ name, definition ] ) => [ name, definition.default ?? ( definition.enum || ! /^(boolean|integer|number|rich-text|string)$/.test( definition.type ) ? undefined : null ) ] ) ) );
 	const args = { ...defaults, ...samples };
@@ -74,24 +73,26 @@ function createBlockStories( { group, metadata, settings, uses, hasChildren }, c
 	}
 	const contents = Object.keys( samples ).filter( isText );
 	if ( contents.length || children ) {
-		const isRepeated = template?.length > 1 || metadata.allowedBlocks?.length === 1;
+		const isRepeated = metadata.allowedBlocks?.length === 1;
+		const repeat = ( items ) =>
+			Array.from( { length: 12 }, ( _, index ) => {
+				const item = items[ index % items.length ];
+				return { ...item, attributes: { ...item.attributes, ...( index % 3 === 1 && sampleAll( catalog.blocks[ item.name ]?.attributes, catalog, true ) ) } };
+			} );
 		stories.push( {
 			name: 'Too much',
 			tags: [ 'worst-case' ],
-			args: withoutEmpty( { ...sampleAll( attributes, uses, catalog, true ), children: children && ( isRepeated ? Array.from( { length: 12 }, ( _, index ) => ( { ...children[ index % children.length ], attributes: { ...children[ index % children.length ].attributes, ...( index % 3 === 1 && catalog.blocks[ children[ index % children.length ].name ]?.uses?.title && { title: LONG_TITLE } ) } } ) ) : [ LONG_PARAGRAPH, ...children, LONG_PARAGRAPH ] ) } ),
+			parameters: REPEATED,
+			args: withoutEmpty( { ...sampleAll( attributes, catalog, true ), children: children && ( isRepeated ? repeat( children ) : [ LONG_PARAGRAPH, ...children, LONG_PARAGRAPH ] ) } ),
 		} );
-		// The editor fills an empty block with its template, so it always has blocks inside.
-		const canHaveNoBlocks = children && ! template;
-		if ( contents.length || canHaveNoBlocks ) {
-			stories.push( { name: 'Empty', tags: [ 'worst-case' ], args: { ...Object.fromEntries( contents.map( ( name ) => [ name, typeof defaults[ name ] === 'string' ? '' : null ] ) ), ...( canHaveNoBlocks && { children: [] } ) } } );
-		}
+		stories.push( { name: 'Empty', tags: [ 'worst-case' ], args: { ...Object.fromEntries( contents.map( ( name ) => [ name, typeof defaults[ name ] === 'string' ? '' : null ] ) ), ...( children && { children: [] } ) } } );
 	}
 	return {
 		meta: {
 			title: `${ group }/${ metadata.title }`,
 			args,
 			argTypes: {
-				...Object.fromEntries( Object.entries( attributes ).map( ( [ name, definition ] ) => [ name, getArgType( name, definition, isText( name ), catalog.colors ) ] ) ),
+				...Object.fromEntries( Object.entries( attributes ).map( ( [ name, definition ] ) => [ name, getArgType( name, definition, isText( name ) ) ] ) ),
 				...getSupportArgTypes( metadata.supports, styles, catalog.colors ),
 				...( children && { children: { name: 'Blocks inside', control: 'object', table: { category: 'Content', type: { summary: metadata.allowedBlocks?.join( ', ' ) ?? 'blocks' } } } } ),
 			},
@@ -142,7 +143,7 @@ function createPatternStories( pattern, group ) {
 	}
 	stories.push( ...limits );
 	if ( Object.keys( long ).length ) {
-		stories.push( { name: 'Too much', tags: [ 'worst-case' ], args: long } );
+		stories.push( { name: 'Too much', tags: [ 'worst-case' ], parameters: REPEATED, args: long } );
 	}
 	if ( Object.keys( empty ).length ) {
 		// Blocks of WordPress keep an empty heading, and that is not a mistake of the pattern.

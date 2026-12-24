@@ -1,2 +1,2 @@
 <?php
-add_action( 'init', static fn () => wp_register_react_app( __DIR__ . '/build' ) );
+add_action( 'init', static fn () => register_block_type( __DIR__ . '/blocks/note' ) );

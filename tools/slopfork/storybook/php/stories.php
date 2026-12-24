@@ -5,7 +5,7 @@
 
 namespace WP_Storybook;
 
-use WP_Block_Editor_Context, WP_Block_Markup, WP_Block_Patterns_Registry, WP_Block_Styles_Registry, WP_Block_Type, WP_Block_Type_Registry, WP_Error, WP_Icons_Registry, WP_Post, WP_Theme_JSON_Resolver;
+use WP_Block_Editor_Context, WP_Block_Markup, WP_Block_Patterns_Registry, WP_Block_Styles_Registry, WP_Block_Type_Registry, WP_Error, WP_Post, WP_Theme_JSON_Resolver;
 
 /** Answers a request with a document, or with JSON for the catalog. */
 function respond( string $view, array $story ): void {
@@ -44,11 +44,6 @@ function respond( string $view, array $story ): void {
 	} else {
 		show_site( $template ? $markup : null, $story['globals']['scheme'] ?? '' );
 	}
-}
-
-/** Whether a React component renders a block in PHP. Its build also creates its `save` function, so it is known. */
-function has_react_component( WP_Block_Type $type ): bool {
-	return $type->render_callback instanceof \Closure && 'WordPress\React\Blocks' === ( new \ReflectionFunction( $type->render_callback ) )->getClosureScopeClass()?->name;
 }
 
 /**
@@ -92,7 +87,7 @@ function create_markup( array $blocks, bool $can_guess = false ): string|WP_Erro
 			return $inner;
 		}
 		$is_core = str_starts_with( $name, 'core/' );
-		if ( in_array( $name, array( 'core/block', 'core/slot' ), true ) || ( $type->is_dynamic() && ( $is_core || $can_guess || has_react_component( $type ) ) && ! array_filter( $type->attributes ?? array(), static fn ( $attribute ) => isset( $attribute['source'] ) ) && ( ! $is_core || '' === $inner ) ) ) {
+		if ( in_array( $name, array( 'core/block', 'core/slot' ), true ) || ( $type->is_dynamic() && ( $is_core || $can_guess ) && ! array_filter( $type->attributes ?? array(), static fn ( $attribute ) => isset( $attribute['source'] ) ) && ( ! $is_core || '' === $inner ) ) ) {
 			$parts[] = get_comment_delimited_block_content( $name, $attributes, '' === $inner ? '' : "\n$inner\n" );
 			continue;
 		}
@@ -428,7 +423,6 @@ function get_catalog(): array {
 		'blocks'     => (object) $blocks,
 		'patterns'   => $patterns,
 		'images'     => $images,
-		'icons'      => method_exists( 'WP_Icons_Registry', 'get_registered_icons_by_collection' ) ? array_column( WP_Icons_Registry::get_instance()->get_registered_icons_by_collection( 'core' ), 'name' ) : array(),
 		'variations' => array_map( static fn ( $variation ) => $variation['title'], get_variations() ),
 		'colors'     => array_merge( ...array_values( array_reverse( (array) wp_get_global_settings( array( 'color', 'palette' ) ) ) ) ),
 	);
