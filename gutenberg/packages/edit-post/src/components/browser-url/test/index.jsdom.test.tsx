@@ -1,7 +1,8 @@
 import { render, act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock, MockInstance } from 'vitest';
-import { useSelect } from '@wordpress/data';
+import { select, useSelect } from '@wordpress/data';
+import { store as noticesStore } from '@wordpress/notices';
 import { default as BrowserURL, getPostEditURL } from '../';
 
 vi.hoisted( () => globalThis.wpVitest.mockMatchMedia() );
@@ -214,5 +215,29 @@ describe( 'BrowserURL', () => {
 		rerender( <BrowserURL /> );
 		flushURLWrites();
 		expect( replaceStateSpy ).not.toHaveBeenCalled();
+	} );
+
+	it( 'shows the post after the server has restored a revision', () => {
+		window.history.replaceState(
+			{},
+			'',
+			'/post.php?post=1&action=edit&revision=5'
+		);
+		replaceStateSpy.mockReset();
+		setupUseSelectMock( {
+			postId: 1,
+			postStatus: 'publish',
+		} );
+
+		render( <BrowserURL isRevisionRestored /> );
+		flushURLWrites();
+		expect( replaceStateSpy ).toHaveBeenCalledWith(
+			{ id: 1 },
+			'Post 1',
+			'post.php?post=1&action=edit'
+		);
+		expect( select( noticesStore ).getNotices() ).toEqual( [
+			expect.objectContaining( { content: 'Revision restored.' } ),
+		] );
 	} );
 } );
