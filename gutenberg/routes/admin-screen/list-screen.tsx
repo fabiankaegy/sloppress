@@ -20,6 +20,7 @@ import {
 	AdminPanel,
 	AdminScreen,
 	getItemCount,
+	movePanels,
 	useAdminScreen,
 } from '@wordpress/routes-admin-app';
 import { Icon, Switch } from '@wordpress/ui';
@@ -288,7 +289,8 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 								id: 'open-form',
 								label: screen.htmlTitle,
 								opensPanel: true,
-								onClick: () => setIsFormOpen( true ),
+								onClick: () =>
+									movePanels( () => setIsFormOpen( true ) ),
 							},
 						]
 					: []
@@ -302,7 +304,9 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 						width="details"
 						hasPadding
 						isOpen={ isFormOpen }
-						onClose={ () => setIsFormOpen( false ) }
+						onClose={ () =>
+							movePanels( () => setIsFormOpen( false ) )
+						}
 					>
 						<div ref={ side } className="admin-app__side">
 							<ServerHtml html={ screen.html } />

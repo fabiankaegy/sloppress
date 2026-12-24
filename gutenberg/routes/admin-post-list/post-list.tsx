@@ -11,6 +11,7 @@ import {
 	AdminPanel,
 	AdminScreen,
 	getItemCount,
+	movePanels,
 	replaceAddress,
 	useAdminScreen,
 } from '@wordpress/routes-admin-app';
@@ -110,7 +111,7 @@ export function PostList( {
 	const onChangeSelection = ( ids: string[] ) => {
 		setSelection( ids );
 		if ( hasPreview && ids.length ) {
-			setIsPreviewOpen( true );
+			movePanels( () => setIsPreviewOpen( true ) );
 			replaceAddress(
 				getListUrl( {
 					...search,
@@ -133,7 +134,11 @@ export function PostList( {
 
 	const onChangeView = ( changed: View ) => {
 		const newView = getChangedView( changed, view );
-		setView( newView );
+		if ( newView.type === view.type ) {
+			setView( newView );
+		} else {
+			movePanels( () => setView( newView ) );
+		}
 
 		const url = getListUrl( {
 			...search,
@@ -275,7 +280,9 @@ export function PostList( {
 						title={ __( 'Preview' ) }
 						hasHeader={ false }
 						isOpen={ isPreviewOpen }
-						onClose={ () => setIsPreviewOpen( false ) }
+						onClose={ () =>
+							movePanels( () => setIsPreviewOpen( false ) )
+						}
 						actions={
 							previewed &&
 							canEdit( previewed ) && (

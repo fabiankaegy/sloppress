@@ -634,7 +634,7 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 
 **How it works:** The new screen is in its place right away, and takes clicks and typing. A copy of the old one, which nobody can use, fades out over it. That is why the next click counts during a movement, and why a movement that is interrupted goes on from what is visible. The View Transitions API holds clicks back until a movement is over, so only screens that need a page load use it. The durations and the curve are design tokens, at the top of `motion.ts`. With reduced motion, nothing moves.
 
-- `gutenberg/routes/admin-app/motion.ts`: the movements. `movePanels()` is for a screen whose panels open and close: it gets the function that changes the state.
+- `gutenberg/routes/admin-app/motion.ts`: the movements. `movePanels()` is for a screen whose panels open and close: it gets the function that changes the state. The edge between two panels moves, and the surfaces do not fade, because the dark frame would show through. Without room for two panels, they replace each other like screens.
 - `gutenberg/routes/admin-app/navigation.ts`: keeps the copy before a screen opens. `getMovement()` uses the admin menu to find out if one screen is part of another.
 - `gutenberg/routes/admin-app/menu-hover.ts`: a new screen moves the items of the menu, so another item can be below the pointer, which would open its submenu. It only opens after the pointer moved.
 - `gutenberg/routes/admin-app/style.css`: the same movement between two pages.

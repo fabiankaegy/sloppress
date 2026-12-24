@@ -28,11 +28,11 @@ const holdAt = ( time: number ) =>
 	} );
 
 const show = ( text: string ) => {
-	getApp().innerHTML = `<div class="admin-app__surface">
-		<div class="admin-app__page admin-app__panel is-main" style="height: 100px; width: 600px; overflow: auto">
+	getApp().innerHTML = `<div class="admin-app__surface" style="position: relative; display: flex; width: 600px">
+		<div class="admin-app__page admin-app__panel is-main" style="flex-shrink: 0; height: 100px; width: 600px; overflow: auto">
 			<div class="content" style="height: 500px">${ text }</div>
 		</div>
-		<div class="admin-app__panel second" style="height: 100px; width: 200px" hidden></div>
+		<div class="admin-app__panel second" style="flex-shrink: 0; height: 100px; width: 200px" hidden></div>
 	</div>`;
 };
 
@@ -139,39 +139,121 @@ describe( 'movePanels', () => {
 		second.hidden = ! isOpen;
 	};
 
+	/**
+	 * Returns where a panel starts and ends, with what is cut off.
+	 *
+	 * @param panel The panel.
+	 */
+	const getVisible = ( panel: HTMLElement ) => {
+		const { clipPath } = getComputedStyle( panel );
+		const [ top, right = top, , left = right ] = (
+			clipPath.split( 'round' )[ 0 ].match( /[\d.]+(?=px)/g ) ?? [ '0' ]
+		).map( Number );
+		const { offsetLeft, offsetWidth } = panel;
+		return [
+			Math.round( offsetLeft + left ),
+			Math.round( offsetLeft + offsetWidth - right ),
+		];
+	};
+	const getOldMain = () =>
+		Array.from( getCopies() )
+			.at( 0 )!
+			.querySelector< HTMLElement >( '.is-main' )!;
+
 	it( 'splits the surface into panels', () => {
 		movePanels( () => setPreview( true ) );
 		const [ main, second ] = getPanels();
-		const oldMain = getCopies()[ 0 ].querySelector( '.is-main' )!;
 
-		// The new panels are in place, and the old surface gets as small as the first one.
+		// The new panels are in place, and nobody sees them yet.
 		expect( main.offsetWidth ).toBe( 400 );
-		expect( main.getAnimations() ).toHaveLength( 0 );
+		expect( main ).toHaveStyle( { clipPath: 'none' } );
 		holdAt( 0 );
-		expect( getOffset( second ) ).toBeGreaterThan( 0 );
+		expect( getVisible( getOldMain() ) ).toEqual( [ 0, 600 ] );
+		expect( getVisible( second )[ 0 ] ).toBe( 600 );
+
+		// The edge between them is at the same place for both.
 		holdAt( 100 );
-		expect( oldMain ).toHaveStyle( {
-			clipPath: 'inset(0px 200px 0px 0px round 12px)',
+		const [ , end ] = getVisible( getOldMain() );
+		expect( end ).toBeGreaterThan( 400 );
+		expect( end ).toBeLessThan( 600 );
+		expect( getVisible( second ) ).toEqual( [ end, 600 ] );
+	} );
+
+	it( 'does not show the text of both layouts at once', () => {
+		movePanels( () => setPreview( true ) );
+		holdAt( 50 );
+		expect( getContent() ).toHaveStyle( { opacity: '0' } );
+
+		holdAt( 150 );
+		expect( getOldMain().querySelector( '.content' ) ).toHaveStyle( {
+			opacity: '0',
 		} );
+		expect( getOpacity( getContent() ) ).toBeGreaterThan( 0 );
+	} );
+
+	it( 'does nothing when all panels stay as they are', () => {
+		setPreview( true );
+		movePanels( () => {
+			getContent().textContent = 'Pages';
+		} );
+
+		expect( getContent() ).toHaveTextContent( 'Pages' );
+		expect( getCopies() ).toHaveLength( 0 );
+		expect( document.getAnimations() ).toHaveLength( 0 );
+	} );
+
+	it( 'does not stop a movement when the next change keeps the panels', () => {
+		movePanels( () => setPreview( true ) );
+		const animations = document.getAnimations();
+		movePanels( () => {} );
+
+		expect( document.getAnimations() ).toEqual( animations );
+	} );
+
+	it( 'goes in and out like a screen when there is only room for one', () => {
+		const [ main, second ] = getPanels();
+		second.classList.add( 'admin-app__page' );
+		second.innerHTML = '<div class="form">Add Category</div>';
+		const setForm = ( isOpen: boolean ) => {
+			main.hidden = isOpen;
+			main.style.display = isOpen ? 'none' : '';
+			second.hidden = ! isOpen;
+		};
+
+		movePanels( () => setForm( true ) );
+		holdAt( 50 );
+		const form = second.querySelector( '.form' )!;
+		expect( getOffset( form ) ).toBeGreaterThan( 0 );
+		expect( form ).toHaveStyle( { opacity: '0' } );
+		expect(
+			getOffset( getCopies()[ 0 ].querySelector( '.content' )! )
+		).toBeLessThan( 0 );
+
+		movePanels( () => setForm( false ) );
+		holdAt( 50 );
+		expect( getOffset( getContent() ) ).toBeLessThan( 0 );
+		const copy = Array.from( getCopies() ).at( 0 )!;
+		expect( getOffset( copy.querySelector( '.form' )! ) ).toBeGreaterThan(
+			0
+		);
 	} );
 
 	it( 'turns around from where it is', () => {
 		setPreview( true );
 		movePanels( () => setPreview( false ) );
 		holdAt( 60 );
-		const { clipPath } = getComputedStyle( getPanels()[ 0 ] );
-		expect( clipPath ).toMatch(
-			/^inset\(0px [\d.]+px 0px 0px round 12px\)$/
-		);
+		const [ , end ] = getVisible( getPanels()[ 0 ] );
+		expect( end ).toBeGreaterThan( 400 );
+		expect( end ).toBeLessThan( 600 );
 
 		movePanels( () => setPreview( true ) );
-		expect(
-			Array.from(
-				getCopies(),
-				( copy ) =>
-					copy.querySelector< HTMLElement >( '.is-main' )!.style
-						.clipPath
-			)
-		).toContain( clipPath );
+		holdAt( 0 );
+		expect( getVisible( getPanels()[ 1 ] )[ 0 ] ).toBe( end );
+
+		holdAt( 60 );
+		const [ start ] = getVisible( getPanels()[ 1 ] );
+		movePanels( () => setPreview( false ) );
+		holdAt( 0 );
+		expect( getVisible( getPanels()[ 0 ] )[ 1 ] ).toBe( start );
 	} );
 } );

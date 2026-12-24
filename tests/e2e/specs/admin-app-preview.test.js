@@ -164,4 +164,37 @@ test.describe( 'The list of posts with a preview', () => {
 		await expect( row ).toBeVisible();
 		await expect( panel ).toBeHidden();
 	} );
+
+	test( 'moves when the panels change, and not for another post', async ( {
+		admin,
+		page,
+		muPlugin,
+	} ) => {
+		await page.emulateMedia( { reducedMotion: 'no-preference' } );
+		await page.setViewportSize( { width: 1440, height: 900 } );
+		await openPreviews( { admin, page, muPlugin }, 'app_motion_tale' );
+		const copies = page.locator( '.admin-app-copy' );
+		await expect( copies ).toHaveCount( 0 );
+		await page.evaluate( () => {
+			window.movements = 0;
+			new window.MutationObserver( ( changes ) => {
+				window.movements += changes.filter(
+					( { addedNodes } ) => addedNodes.length
+				).length;
+			} ).observe( document.getElementById( 'wpbody-content' ), {
+				childList: true,
+			} );
+		} );
+		const getMovements = () => page.evaluate( () => window.movements );
+
+		await getRow( page, 'B tale' ).click();
+		await expect( page ).toHaveURL( /post=\d+/ );
+		await getRow( page, 'A tale' ).click();
+		expect( await getMovements() ).toBe( 0 );
+
+		await page.getByRole( 'button', { name: 'Layout' } ).click();
+		await page.getByRole( 'menuitemradio', { name: 'Table' } ).click();
+		await expect( page.getByRole( 'table' ) ).toBeVisible();
+		await expect.poll( getMovements ).toBe( 1 );
+	} );
 } );

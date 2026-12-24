@@ -64,7 +64,9 @@ test.describe( 'Movements of the admin app', () => {
 					observer.disconnect();
 					window.wasMoving = true;
 					document
-						.querySelector( '#adminmenu a[href="edit-comments.php"]' )
+						.querySelector(
+							'#adminmenu a[href="edit-comments.php"]'
+						)
 						.click();
 				}
 			} ).observe( document.getElementById( 'wpbody-content' ), {
@@ -123,5 +125,44 @@ test.describe( 'Movements of the admin app', () => {
 		expect( [
 			...new Set( await page.evaluate( () => window.steps ) ),
 		] ).toEqual( [ 1, -1 ] );
+	} );
+
+	test( 'goes into a panel and back out when there is only room for one', async ( {
+		admin,
+		page,
+	} ) => {
+		await page.setViewportSize( { width: 390, height: 844 } );
+		await admin.visitAdminPage( 'edit-tags.php', 'taxonomy=category' );
+		// Where the content of the panel comes from, for each movement.
+		await page.evaluate( () => {
+			window.steps = [];
+			new window.MutationObserver( ( changes ) => {
+				if ( changes.some( ( { addedNodes } ) => addedNodes.length ) ) {
+					const content = Array.from(
+						document.querySelectorAll(
+							'#wp-admin-app .admin-app__page > *'
+						)
+					).find( ( { offsetWidth } ) => offsetWidth );
+					const { transform } = window.getComputedStyle( content );
+					window.steps.push(
+						Math.sign( new window.DOMMatrix( transform ).e )
+					);
+				}
+			} ).observe( document.getElementById( 'wpbody-content' ), {
+				childList: true,
+			} );
+		} );
+
+		const open = page
+			.getByRole( 'region', { name: 'Categories' } )
+			.getByRole( 'button', { name: 'Add Category' } );
+		await open.click();
+		await expect( page.locator( '.admin-app-copy' ) ).toHaveCount( 0 );
+		await page.getByRole( 'button', { name: 'Back' } ).click();
+		await expect( open ).toBeFocused();
+
+		expect( await page.evaluate( () => window.steps ) ).toEqual( [
+			1, -1,
+		] );
 	} );
 } );
