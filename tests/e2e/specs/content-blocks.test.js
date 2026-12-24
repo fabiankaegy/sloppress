@@ -42,7 +42,7 @@ test.describe( 'Changes to single blocks on the server', () => {
 		return requestUtils.rest(
 			ability === 'get'
 				? { path: '/wp-abilities/v1/abilities/core/content-blocks-get/run', params: { 'input[where][type]': 'page', 'input[where][id]': id } }
-				: { method: 'POST', path: '/wp-abilities/v1/abilities/core/content-blocks-update/run', data: { input: data } }
+				: { method: 'POST', path: `/wp-abilities/v1/abilities/core/content-${ ability }/run`, data: { input: data } }
 		);
 	};
 	const getContent = async ( requestUtils ) => ( await requestUtils.rest( { path: `/wp/v2/pages/${ id }`, params: { context: 'edit' } } ) ).content.raw;
@@ -62,7 +62,7 @@ test.describe( 'Changes to single blocks on the server', () => {
 		expect( broken.problems[ 0 ] ).toContain( 'invalid_markup' );
 
 		const attributes = { content: 'New <em>plans</em>', level: 3, style: { typography: { fontSize: '2rem' } }, textColor: null };
-		await run( requestUtils, 'update', {
+		await run( requestUtils, 'blocks-update', {
 			edits: [
 				{ action: 'update', ref: heading.ref, attributes },
 				{ action: 'insert', to: right.ref, blocks: [ { name: 'core/buttons', innerBlocks: [ { name: 'core/button', attributes: { text: 'Join', url: '/join' } } ] } ] },
@@ -107,7 +107,7 @@ test.describe( 'Changes to single blocks on the server', () => {
 
 	test( 'never overwrite what someone else did', async ( { admin, editor, page, requestUtils } ) => {
 		const [ heading, , list ] = ( await run( requestUtils, 'get' ) ).blocks;
-		const update = ( ref, content ) => run( requestUtils, 'update', { edits: [ { action: 'update', ref, attributes: { content } } ] } );
+		const update = ( ref, content ) => run( requestUtils, 'blocks-update', { edits: [ { action: 'update', ref, attributes: { content } } ] } );
 
 		await update( heading.ref, 'First' );
 		await expect( update( heading.ref, 'Second' ) ).rejects.toMatchObject( { code: 'unknown_ref' } );
@@ -122,5 +122,40 @@ test.describe( 'Changes to single blocks on the server', () => {
 		await expect( update( first.ref, 'Third' ) ).rejects.toMatchObject( { code: 'content_in_use' } );
 		expect( await getContent( requestUtils ) ).toBe( content );
 		await page.close();
+	} );
+
+	test( 'do not remove each other at the same time', async ( { requestUtils } ) => {
+		const [ heading, columns, list ] = ( await run( requestUtils, 'get' ) ).blocks;
+		const update = ( { ref }, content ) => run( requestUtils, 'blocks-update', { edits: [ { action: 'update', ref, attributes: { content } } ] } );
+		await Promise.all( [
+			update( heading, 'First' ),
+			update( columns.innerBlocks[ 0 ].innerBlocks[ 0 ], 'Second' ),
+			update( list.innerBlocks[ 0 ], 'Third' ),
+			run( requestUtils, 'update', { data: { title: 'New title' } } ),
+		] );
+		const expected = CONTENT.replace( 'Plans &amp; prices', 'First' ).replace( 'One <strong>two</strong>', 'Second' ).replace( 'Beans', 'Third' );
+		expect( await getContent( requestUtils ) ).toBe( expected );
+		expect( ( await requestUtils.rest( { path: `/wp/v2/pages/${ id }` } ) ).title.rendered ).toBe( 'New title' );
+
+		const [ { ref } ] = ( await run( requestUtils, 'get' ) ).blocks;
+		const results = await Promise.allSettled( [ update( { ref }, 'Left' ), update( { ref }, 'Right' ) ] );
+		expect( results.filter( ( { status } ) => status === 'rejected' ).map( ( { reason } ) => reason.code ) ).toEqual( [ 'unknown_ref' ] );
+		expect( await getContent( requestUtils ) ).toBe( expected.replace( 'First', results[ 0 ].status === 'fulfilled' ? 'Left' : 'Right' ) );
+	} );
+
+	test( 'can be undone, and the editor says what they were', async ( { admin, editor, page, requestUtils } ) => {
+		const [ heading ] = ( await run( requestUtils, 'get' ) ).blocks;
+		const { revision } = await run( requestUtils, 'blocks-update', { edits: [ { action: 'remove', ref: heading.ref } ] } );
+		expect( await getContent( requestUtils ) ).not.toContain( 'prices' );
+		await run( requestUtils, 'blocks-undo', { revision } );
+		expect( await getContent( requestUtils ) ).toBe( CONTENT );
+
+		await admin.editPost( id );
+		await editor.openDocumentSettingsSidebar();
+		const settings = page.getByRole( 'region', { name: 'Editor settings' } );
+		await settings.getByRole( 'tab', { name: 'Page' } ).click();
+		await settings.getByRole( 'button', { name: 'Open revisions screen: 3 revisions' } ).click();
+		await expect( settings.getByText( 'Removed Heading “Plans & prices”.', { exact: true } ) ).toBeVisible();
+		await expect( settings.getByText( 'Undone: Removed Heading “Plans & prices”.' ) ).toBeVisible();
 	} );
 } );

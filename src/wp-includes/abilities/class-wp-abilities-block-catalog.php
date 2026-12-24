@@ -15,8 +15,8 @@ require_once ABSPATH . WPINC . '/class-wp-block-design-tokens.php';
 /**
  * Core class used to register the abilities that list what content can be made of.
  *
- * Registers `core/block-types-query`, `core/patterns-query`, and `core/design-tokens-get`. Their
- * results fit the input of `core/block-markup-create`.
+ * Registers `core/block-types-query`, `core/patterns-query`, `core/bits-query`, and
+ * `core/design-tokens-get`. Their results fit the input of `core/block-markup-create`.
  *
  * The lists are short by default, so that an agent can read all of them. Attributes and
  * content are only returned for the blocks and patterns that `where.names` asks for.
@@ -45,6 +45,7 @@ final class WP_Abilities_Block_Catalog {
 	public function register(): void {
 		$this->register_block_types_query();
 		$this->register_patterns_query();
+		$this->register_bits_query();
 		$this->register_design_tokens_get();
 	}
 
@@ -157,6 +158,66 @@ final class WP_Abilities_Block_Catalog {
 				'execute_callback' => function ( $input = array() ): array {
 					return $this->query( rest_sanitize_object( $input ), array_merge( $this->get_registered_patterns(), $this->get_user_patterns() ), static fn( string $name ) => array( 'content' => WP_Block_Pattern_Content::get( $name ) ) );
 				},
+			)
+		);
+	}
+
+	/**
+	 * Registers the `core/bits-query` ability.
+	 *
+	 * @since 7.3.0
+	 */
+	private function register_bits_query(): void {
+		$this->register_ability(
+			'core/bits-query',
+			array(
+				'label'            => __( 'Query Bits' ),
+				'description'      => __( 'Lists the live values that any text can have: facts of the site, such as a phone number or a price, and fields of the post that the text is in, such as its author or date. Use these instead of writing a value that can change, and to find out facts about the site. Put the `html` of a value into the text of a block, such as the `content` of core/paragraph, or its `url` into a link.' ),
+				'input_schema'     => array(
+					'type'                 => 'object',
+					'additionalProperties' => false,
+					'default'              => array(),
+				),
+				'output_schema'    => $this->get_list_output_schema(
+					array(
+						'label'      => array( 'type' => 'string' ),
+						'source'     => array(
+							'type'        => 'string',
+							'description' => __( 'What has the value, such as the site, or the post or term that the text is shown for.' ),
+						),
+						'html'       => array(
+							'type'        => 'string',
+							'description' => __( 'For the text of a block. Visitors see the current value instead. The text in it is the value of now, or only an example if that depends on the post. It is shown if there is no value, so write one that fits the sentence.' ),
+						),
+						'url'        => array(
+							'type'        => 'string',
+							'description' => __( 'For the address of a link. Visitors get the current one. The part before `#` is used if there is none.' ),
+						),
+						'settings'   => array(
+							'type'                 => 'object',
+							'description'          => __( 'How the value can be shown. To use a setting, add it to `html` as an attribute, such as `data-format="F j"`, or to `url`, such as `&format=F%20j`.' ),
+							'additionalProperties' => array(
+								'type'                 => 'object',
+								'additionalProperties' => false,
+								'properties'           => array(
+									'label'  => array( 'type' => 'string' ),
+									'type'   => array( 'type' => 'string' ),
+									'values' => array(
+										'type'        => 'array',
+										'description' => __( 'The only values that are allowed.' ),
+									),
+								),
+							),
+						),
+						'post_types' => array(
+							'type'        => 'array',
+							'items'       => array( 'type' => 'string' ),
+							'description' => __( 'Only posts of these types have the value.' ),
+						),
+					),
+					array( 'label', 'source' )
+				),
+				'execute_callback' => fn(): array => array( 'items' => $this->get_bits() ),
 			)
 		);
 	}
@@ -500,6 +561,60 @@ final class WP_Abilities_Block_Catalog {
 			);
 		}
 		return $patterns;
+	}
+
+	/**
+	 * Returns the live values that text can have.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array[] One item for each field of a block bindings source.
+	 */
+	private function get_bits(): array {
+		$block = new WP_Block( array( 'blockName' => 'core/paragraph' ) );
+		$items = array();
+		foreach ( get_all_registered_block_bindings_sources() as $source ) {
+			foreach ( $source->get_fields() ?? array() as $field ) {
+				$attributes = array();
+				foreach ( $field['args'] as $name => $value ) {
+					$attributes[ _wp_get_bit_attribute_name( $name ) ] = (string) $value;
+				}
+				$bit      = array(
+					'name'       => $source->name,
+					'attributes' => $attributes,
+					'is_linked'  => false,
+				);
+				$has_post = ! empty( $source->uses_context );
+				$item     = array(
+					'label'  => $field['label'],
+					'source' => $source->label,
+				);
+				if ( 'url' === $field['type'] ) {
+					$fallback    = $has_post ? '' : (string) _wp_get_bit_url( $bit, $block );
+					$item['url'] = "{$fallback}#wp-bit={$source->name}&" . http_build_query( $attributes, '', '&', PHP_QUERY_RFC3986 );
+				} else {
+					$fallback = $has_post ? esc_html( $field['label'] ) : wp_strip_all_tags( (string) _wp_get_bit_html( $bit, $block ) );
+					$html     = '';
+					foreach ( $attributes as $name => $value ) {
+						$html .= sprintf( ' data-%s="%s"', $name, esc_attr( $value ) );
+					}
+					$item['html'] = sprintf( '<data class="wp-bit" value="%s"%s>%s</data>', esc_attr( $source->name ), $html, $fallback );
+				}
+
+				foreach ( $field['settings'] as $name => $setting ) {
+					$setting['type'] = $setting['type'] ?? 'string';
+					if ( isset( $setting['elements'] ) ) {
+						$setting['values'] = array_column( $setting['elements'], 'value' );
+					}
+					$item['settings'][ _wp_get_bit_attribute_name( $name ) ] = array_intersect_key( $setting, array_flip( array( 'label', 'type', 'values' ) ) );
+				}
+				if ( $field['post_types'] ) {
+					$item['post_types'] = array_values( $field['post_types'] );
+				}
+				$items[] = $item;
+			}
+		}
+		return $items;
 	}
 
 	/**

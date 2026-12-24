@@ -8,7 +8,7 @@
  */
 
 /**
- * Creates, reads, edits, checks, and updates the markup of blocks.
+ * Creates, reads, searches, edits, checks, and updates the markup of blocks.
  *
  * The markup is what the block editor saves for the same blocks, so it loads there without
  * validation errors. None of these methods saves anything.
@@ -69,6 +69,30 @@ final class WP_Block_Markup {
 		self::load();
 
 		return ( new WP_Block_Markup_Editor( $content, $post_type ) )->read( $refs );
+	}
+
+	/**
+	 * Finds the blocks with a text.
+	 *
+	 * A block matches if its own text has all of the words, also as a part of longer words. The text
+	 * of its inner blocks does not count, and neither do its other attributes.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $content Block markup.
+	 * @param string $search  Words to look for, in any order.
+	 * @return array[] {
+	 *     List of blocks, in the order of the content.
+	 *
+	 *     @type string $ref  Reference to the block for `read()` and `edit()`.
+	 *     @type string $path Where the block is, in the format of `validate()`.
+	 *     @type string $text The part of the text with the first word.
+	 * }
+	 */
+	public static function search( string $content, string $search ): array {
+		self::load();
+
+		return ( new WP_Block_Markup_Editor( $content, '' ) )->search( $search );
 	}
 
 	/**

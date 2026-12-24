@@ -21,11 +21,25 @@
 final class WP_Block_Markup_Editor {
 
 	/**
-	 * How long the texts in the outline are.
+	 * How long the texts in the outline and in search results are.
 	 *
 	 * @since 7.3.0
 	 */
 	const TEXT_LENGTH = 100;
+
+	/**
+	 * How long the texts of blocks in a summary are.
+	 *
+	 * @since 7.3.0
+	 */
+	const TITLE_LENGTH = 40;
+
+	/**
+	 * How many changes a summary names.
+	 *
+	 * @since 7.3.0
+	 */
+	const SUMMARY_LENGTH = 3;
 
 	/**
 	 * The content before the changes.
@@ -196,6 +210,72 @@ final class WP_Block_Markup_Editor {
 	}
 
 	/**
+	 * Finds blocks by their text.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see WP_Block_Markup::search()
+	 *
+	 * @param string $search Words.
+	 * @return array[] Blocks.
+	 */
+	public function search( string $search ): array {
+		return self::search_in( $this->tree['innerBlocks'], $search, 'blocks' );
+	}
+
+	/**
+	 * Finds blocks in a list of blocks, and in their inner blocks.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array[] $blocks Blocks.
+	 * @param string  $search Words.
+	 * @param string  $path   Where the list is.
+	 * @return array[] Blocks.
+	 */
+	private static function search_in( array $blocks, string $search, string $path ): array {
+		$found = array();
+		foreach ( $blocks as $index => $block ) {
+			$block_path = "{$path}[{$index}]" . ( null === $block['name'] ? '' : " ({$block['name']})" );
+			$text       = self::get_text( $block );
+			$position   = self::find_words( $text, $search );
+			if ( null !== $position ) {
+				// Some words before the first match show what it is about.
+				$start  = max( 0, $position - (int) ( self::TEXT_LENGTH / 4 ) );
+				$before = mb_substr( $text, $start, $position - $start );
+				if ( $start ) {
+					$before = '…' . preg_replace( '/^\S*\s+/u', '', $before );
+				}
+				$found[] = array(
+					'ref'  => $block['ref'],
+					'path' => $block_path,
+					'text' => self::shorten( $before . mb_substr( $text, $position ) ),
+				);
+			}
+			array_push( $found, ...self::search_in( $block['innerBlocks'], $search, "{$block_path}.innerBlocks" ) );
+		}
+		return $found;
+	}
+
+	/**
+	 * Checks if a text has all words.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $text   Text.
+	 * @param string $search Words.
+	 * @return int|null Position of the first one, or null if one is missing.
+	 */
+	public static function find_words( string $text, string $search ): ?int {
+		// People do not know which quotes a text has.
+		list( $text, $search ) = str_replace( array( '’', '‘', '“', '”' ), array( "'", "'", '"', '"' ), array( $text, $search ) );
+
+		$words     = preg_split( '/\s+/u', $search, -1, PREG_SPLIT_NO_EMPTY );
+		$positions = array_map( static fn( $word ) => mb_stripos( $text, $word ), $words );
+		return ! $positions || in_array( false, $positions, true ) ? null : min( $positions );
+	}
+
+	/**
 	 * Describes the blocks inside of a block.
 	 *
 	 * @since 7.3.0
@@ -245,7 +325,8 @@ final class WP_Block_Markup_Editor {
 			// The attributes of older markup can have other names.
 			$description['attributes'] = 'outdated_markup' === ( $result['problem']['code'] ?? null ) ? array() : $result['attributes'];
 		} else {
-			$description['text'] = self::get_text( $block, $has_details ? PHP_INT_MAX : self::TEXT_LENGTH );
+			$text                = self::get_text( $block );
+			$description['text'] = $has_details ? $text : self::shorten( $text );
 		}
 		$description['problems']    = $problems[ $path ] ?? array();
 		$description['innerBlocks'] = $this->describe_blocks( $block, $path, $problems, $has_details );
@@ -257,11 +338,10 @@ final class WP_Block_Markup_Editor {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param array $block  Block.
-	 * @param int   $length Maximum number of characters.
+	 * @param array $block Block.
 	 * @return string Text, without the ones of the inner blocks.
 	 */
-	private static function get_text( array $block, int $length ): string {
+	private static function get_text( array $block ): string {
 		if ( 'core/block' === $block['name'] ) {
 			$pattern = WP_Block_Pattern_Content::get_user_pattern( $block['attributes']['ref'] ?? 0 );
 			return $pattern ? $pattern->post_title : '';
@@ -275,7 +355,20 @@ final class WP_Block_Markup_Editor {
 			$processor = new WP_HTML_Tag_Processor( $block['originalContent'] );
 			$text      = $processor->next_tag( 'IMG' ) ? (string) $processor->get_attribute( 'alt' ) : '';
 		}
-		return mb_strlen( $text ) > $length ? mb_substr( $text, 0, $length ) . '…' : $text;
+		return $text;
+	}
+
+	/**
+	 * Returns the start of a text.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $text   Text.
+	 * @param int    $length Optional. How many characters to keep. Default is the length for outlines.
+	 * @return string Text.
+	 */
+	private static function shorten( string $text, int $length = self::TEXT_LENGTH ): string {
+		return mb_strlen( $text ) > $length ? rtrim( mb_substr( $text, 0, $length ) ) . '…' : $text;
 	}
 
 	/**
@@ -339,6 +432,67 @@ final class WP_Block_Markup_Editor {
 		$content = WP_Block_Markup_Tree::serialize( $this->tree );
 		$this->check( $content );
 		return $this->errors->has_errors() ? $this->errors : $content;
+	}
+
+	/**
+	 * Says in a short text for people what changes do.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array[] $edits Changes that `edit()` accepted for the same content.
+	 * @return string Text.
+	 */
+	public function summarize( array $edits ): string {
+		$messages = array(
+			/* translators: %s: Name and text of a block. */
+			'update' => __( 'Changed %s.' ),
+			/* translators: %s: Names and texts of blocks. */
+			'insert' => __( 'Added %s.' ),
+			/* translators: %s: Name and text of a block. */
+			'move'   => __( 'Moved %s.' ),
+			/* translators: %s: Name and text of a block. */
+			'remove' => __( 'Removed %s.' ),
+		);
+
+		$sentences = array();
+		foreach ( $edits as $edit ) {
+			$blocks = 'insert' === $edit['action'] ? $edit['blocks'] : array( $this->get_block( self::find_in( $this->tree, $edit['ref'] ) ) );
+			$titles = array_unique( array_map( array( self::class, 'get_title' ), $blocks ) );
+
+			$sentences[] = sprintf( $messages[ $edit['action'] ], wp_sprintf( '%l', $titles ) );
+		}
+
+		$sentences = array_unique( $sentences );
+		$more      = count( $sentences ) - self::SUMMARY_LENGTH;
+		if ( $more > 0 ) {
+			$sentences = array_slice( $sentences, 0, self::SUMMARY_LENGTH );
+			/* translators: %s: Number of changes. */
+			$sentences[] = sprintf( _n( '%s more change.', '%s more changes.', $more ), number_format_i18n( $more ) );
+		}
+		return implode( ' ', $sentences );
+	}
+
+	/**
+	 * Returns what people call a block.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $block Block, also a new one that has no markup yet.
+	 * @return string Name of its type, with the name or the start of the text of the block.
+	 */
+	private static function get_title( array $block ): string {
+		$name       = (string) $block['name'];
+		$block_type = WP_Block_Type_Registry::get_instance()->get_registered( $name );
+		$title      = $block_type && $block_type->title ? $block_type->title : ( '' === $name ? 'HTML' : $name );
+		if ( 'core/pattern' === $name ) {
+			$pattern = WP_Block_Patterns_Registry::get_instance()->get_registered( $block['attributes']['slug'] ?? '' );
+			$text    = $pattern['title'] ?? '';
+		} else {
+			$text = $block['attributes']['metadata']['name'] ?? ( isset( $block['originalContent'] ) ? self::get_text( $block ) : $block['attributes']['content'] ?? '' );
+		}
+		$text = is_string( $text ) ? wp_strip_all_tags( $text ) : '';
+		/* translators: 1: Type of a block. 2: Name or text of the block. */
+		return '' === $text ? $title : sprintf( __( '%1$s “%2$s”' ), $title, self::shorten( $text, self::TITLE_LENGTH ) );
 	}
 
 	/**
