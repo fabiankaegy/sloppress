@@ -12,6 +12,7 @@ export {
 export { AdminPanel, type PanelWidth } from './panel';
 export * from './screen';
 export * from './use-admin-screen';
+export { movePanels } from './motion';
 export { rememberServerHtml } from './morph';
 export * from './requests';
 export * from './row-action';

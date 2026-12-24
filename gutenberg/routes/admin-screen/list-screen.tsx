@@ -23,6 +23,7 @@ import {
 	AdminPanel,
 	AdminScreen,
 	getItemCount,
+	movePanels,
 	useAdminScreen,
 	useOptimisticList,
 	type AdminScreenState,
@@ -422,7 +423,8 @@ export function ListContent( {
 								id: 'open-form',
 								label: screen.htmlTitle,
 								opensPanel: true,
-								onClick: () => setIsFormOpen( true ),
+								onClick: () =>
+									movePanels( () => setIsFormOpen( true ) ),
 							},
 						]
 					: headerActions
@@ -437,7 +439,9 @@ export function ListContent( {
 						width="details"
 						hasPadding
 						isOpen={ isFormOpen }
-						onClose={ () => setIsFormOpen( false ) }
+						onClose={ () =>
+							movePanels( () => setIsFormOpen( false ) )
+						}
 					>
 						<div ref={ side } className="admin-app__side">
 							<ServerHtml html={ screen.html } />

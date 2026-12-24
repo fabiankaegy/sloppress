@@ -1,0 +1,36 @@
+/*
+ * The block editor in a frame of the admin app. The style of the frame is in
+ * gutenberg/routes/admin-app/style.css, and both have the same times.
+ */
+
+.is-admin-app-editor .interface-interface-skeleton {
+	background: var(--wpds-color-background-surface-neutral-strong);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+
+	/* Its parts come from the sides, over the text, which stays where it is. */
+	.is-admin-app-editor :is(.interface-interface-skeleton__header, .interface-interface-skeleton__sidebar, .interface-interface-skeleton__footer) {
+		transition: transform var(--wpds-motion-duration-lg) var(--wpds-motion-easing-expressive);
+	}
+
+	.is-admin-app-editor-closed :is(.interface-interface-skeleton__header, .interface-interface-skeleton__sidebar, .interface-interface-skeleton__footer) {
+		transition-duration: var(--wpds-motion-duration-md);
+	}
+
+	.is-admin-app-editor-closed .interface-interface-skeleton__header {
+		transform: translateY(-100%);
+	}
+
+	.is-admin-app-editor-closed .interface-interface-skeleton__footer {
+		transform: translateY(100%);
+	}
+
+	.is-admin-app-editor-closed .interface-interface-skeleton__sidebar {
+		transform: translateX(100%);
+	}
+
+	.is-admin-app-editor-closed .rtl .interface-interface-skeleton__sidebar {
+		transform: translateX(-100%);
+	}
+}

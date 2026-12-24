@@ -13,13 +13,19 @@ const DELAY = 150;
  * @param props
  * @param props.postType The post type.
  * @param props.postId   The ID of the post.
+ * @param props.editUrl  The address of the editor. Without it, a click does nothing.
+ * @param props.onOpen   Opens the editor.
  */
 export function PreviewCanvas( {
 	postType,
 	postId,
+	editUrl,
+	onOpen,
 }: {
 	postType: string;
 	postId: number;
+	editUrl?: string;
+	onOpen: () => void;
 } ) {
 	const frameRef = useRef< HTMLIFrameElement >( null );
 	const lastChangeRef = useRef( -DELAY );
@@ -64,6 +70,8 @@ export function PreviewCanvas( {
 			ref={ frameRef }
 			className="admin-post-list__preview"
 			title={ __( 'Preview' ) }
+			// The editor grows out of it.
+			data-admin-app-editor={ editUrl }
 			// The editor is also in the actions of the post.
 			tabIndex={ -1 }
 			onLoad={ ( { currentTarget } ) =>
@@ -72,11 +80,13 @@ export function PreviewCanvas( {
 					( event ) => {
 						event.preventDefault();
 						event.stopPropagation();
-						const url = `post.php?post=${ postId }&action=edit`;
+						if ( ! editUrl ) {
+							return;
+						}
 						if ( event.metaKey || event.ctrlKey ) {
-							window.open( url );
+							window.open( editUrl );
 						} else {
-							window.location.assign( url );
+							onOpen();
 						}
 					},
 					true

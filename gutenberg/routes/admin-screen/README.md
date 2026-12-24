@@ -27,7 +27,12 @@ Add the component to `pages.ts`, by the slug. It runs only on the server, so it 
 
 ```tsx
 export function Notes( { screen }: { screen: NotesData } ) {
-	return <NotesScreen screen={ screen } serverFunctions={ { ...serverFunctions } } />;
+	return (
+		<NotesScreen
+			screen={ screen }
+			serverFunctions={ { ...serverFunctions } }
+		/>
+	);
 }
 ```
 
@@ -100,7 +105,9 @@ export async function removeNote( nonce: string, id: string ) {
 `admin.change()` runs it. To show the result before the server answers, use `useOptimistic()`:
 
 ```tsx
-const [ notes, hideNote ] = useOptimistic( screen.notes, ( all, id ) => all.filter( ( note ) => note.id !== id ) );
+const [ notes, hideNote ] = useOptimistic( screen.notes, ( all, id ) =>
+	all.filter( ( note ) => note.id !== id )
+);
 
 admin.change( async () => {
 	hideNote( id );
@@ -114,6 +121,18 @@ What `hideNote()` did lasts as long as the change. When the answer is there, the
 ## 4. Leave it
 
 `navigate()` and links ask before unsaved changes are lost, when a listener for `beforeunload` calls `event.preventDefault()`. That also works for page loads. Code that replaces a form in another way calls `canLeave()` first. `replaceAddress( url )` changes the URL without a request, such as for the item that is selected.
+
+## 5. Movement
+
+A new screen gets the movement between screens without any code. When a panel opens or closes, change the state in `movePanels()`, from `../admin-app`:
+
+```tsx
+<Button onClick={ () => movePanels( () => setIsOpen( ! isOpen ) ) } />
+```
+
+A link to `post.php` or `post-new.php` opens the editor over the screen, and Back closes it. That also needs no code.
+
+Tabs, filters, sorting, search and pages of a list do not move. When something else has to, use the design tokens for motion, and keep it usable from the first frame.
 
 ## How plugins extend it
 

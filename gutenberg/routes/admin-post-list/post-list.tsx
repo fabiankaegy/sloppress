@@ -18,6 +18,7 @@ import {
 	AdminScreen,
 	focusRow,
 	getItemCount,
+	movePanels,
 	replaceAddress,
 	useAdminScreen,
 	useOptimisticList,
@@ -134,7 +135,7 @@ export function PostList( {
 	const onChangeSelection = ( ids: string[] ) => {
 		setSelection( ids );
 		if ( hasPreview && ids.length ) {
-			setIsPreviewOpen( true );
+			movePanels( () => setIsPreviewOpen( true ) );
 			replaceAddress(
 				getListUrl( {
 					...search,
@@ -157,7 +158,11 @@ export function PostList( {
 
 	const onChangeView = ( changed: View ) => {
 		const newView = getChangedView( changed, view );
-		setView( newView );
+		if ( newView.type === view.type ) {
+			setView( newView );
+		} else {
+			movePanels( () => setView( newView ) );
+		}
 
 		const url = getListUrl( {
 			...search,
@@ -306,7 +311,9 @@ export function PostList( {
 						title={ __( 'Preview' ) }
 						hasHeader={ false }
 						isOpen={ isPreviewOpen }
-						onClose={ () => setIsPreviewOpen( false ) }
+						onClose={ () =>
+							movePanels( () => setIsPreviewOpen( false ) )
+						}
 						actions={
 							previewed &&
 							canEdit( previewed ) && (
@@ -324,6 +331,14 @@ export function PostList( {
 							<PreviewCanvas
 								postType={ postType }
 								postId={ previewed.id }
+								editUrl={
+									canEdit( previewed )
+										? getEditUrl( previewed )
+										: undefined
+								}
+								onOpen={ () =>
+									navigate( getEditUrl( previewed ) )
+								}
 							/>
 						) }
 					</AdminPanel>

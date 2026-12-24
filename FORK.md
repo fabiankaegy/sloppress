@@ -672,6 +672,7 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminDesign.php` and `tests/e2e/specs/admin-app-panels.test.js`.
 
+<<<<<<< HEAD
 ### Selecting is a state of a list
 
 **Intent:** People who select the first item of a list usually want to select more. From then on, a click anywhere on an item selects it, and the actions for all of them are in the place of the column headers. Nothing moves when this starts or ends.
@@ -690,6 +691,43 @@ A layout where a click already selects, such as "List" and the pickers, stays as
 **Files:** in `gutenberg/packages/dataviews/src/components/`: `dataviews-layouts/utils/` (`use-selection-props.ts`, `use-leave-selection.ts`), `dataviews-bulk-actions/`, and `table/` and `grid/` in `dataviews-layouts/`. The color of a selected card is in `src/wp-admin/css/admin-design.css`.
 
 **Tests:** `gutenberg/packages/dataviews/src/dataviews/test/bulk-selection.browser.test.tsx` and `tests/e2e/specs/admin-app-selecting.test.js`.
+=======
+### Admin app: how screens move
+
+**Intent:** Someone who changes the screen sees where they went, and never waits for it. The frame, the menu and the toolbar hold still. The content of the next screen fades in, or it comes in with a small step when it is part of the last one, such as the form of a term, and leaves the other way. Two texts are never readable at the same time.
+
+**How it works:** The new screen is in its place right away, and takes clicks and typing. A copy of the old one, which nobody can use, fades out over it. That is why the next click counts during a movement, and why a movement that is interrupted goes on from what is visible. The View Transitions API holds clicks back until a movement is over, so only screens that need a page load use it. The durations and the curve are design tokens, at the top of `motion.ts`. With reduced motion, nothing moves.
+
+- `gutenberg/routes/admin-app/motion.ts`: the movements. `movePanels()` is for a screen whose panels open and close: it gets the function that changes the state. The edge between two panels moves, and the surfaces do not fade, because the dark frame would show through. Without room for two panels, they replace each other like screens.
+- `gutenberg/routes/admin-app/navigation.ts`: keeps the copy before a screen opens. `getMovement()` uses the admin menu to find out if one screen is part of another.
+- `gutenberg/routes/admin-app/menu-hover.ts`: a new screen moves the items of the menu, so another item can be below the pointer, which would open its submenu. It only opens after the pointer moved.
+- `gutenberg/routes/admin-app/style.css`: the same movement between two pages.
+
+**When syncing:** WordPress names the items of the menu for page loads in `src/wp-admin/css/view-transitions.css`. When it also names the content of the page, use its name for `.admin-app__surface`.
+
+**Tests:** `gutenberg/routes/admin-app/test/motion.browser.test.ts` and `tests/e2e/specs/admin-app-motion.test.js`.
+
+### Admin app: the editor opens over the list
+
+**Intent:** Opening a post, and going back to the list, feels like one place. The surface of the list grows over the menu, with the post in it, and closes in the reverse order. The list keeps its filters, its scroll position and the focus. Plugins do not notice a difference.
+
+**How it works:** The editor is the ordinary page `post.php` or `post-new.php`, in a frame over the screen. So plugins have the globals, the hooks, the import map and the order of scripts that they know, and when the frame goes away, its heartbeat, autosave and memory go too. The browser isolates this page for its media processing, so the list and the editor can only send messages to each other, and in Chromium the editor has a process of its own.
+
+- **Addresses:** The address bar has the real address of the editor. When it loads, there is the editor without a list. Links and scripts in the editor never open an admin in the frame: the app opens their address in the window.
+- **Loading ahead:** The editor loads when the pointer rests on a link or the link has the focus, and shows when its post is there. Until then the list stays, with a line for the progress. Only one waits at a time, because it takes about 220 MB. Browsers that do not isolate it load it when the button goes down, because otherwise the list would stop for up to half a second. Touch screens and users who save data load it on the click. New posts do too, because WordPress puts them into the database.
+- **Locks:** With `wp_admin_app_editor` in its address, the page does not lock the post, and does not delete an old autosave. The first heartbeat after it opened locks the post, or shows who else has it.
+- **Movement:** The frame has its last size from the start, and only `clip-path`, `transform` and `opacity` change.
+- **Previews:** An element with the address of the editor in `data-admin-app-editor`, such as the preview next to a list, is where the editor of that post grows from. Only the preview fades then, and the editor covers what is next to it.
+- **Without a frame:** A post type with the classic editor, a host that forbids frames, or an error: the app loads the page. The screens that `replace_editor` replaces do too.
+
+- `gutenberg/routes/admin-app/editor.ts`: the frame. `navigation.ts` next to it has the history and the links.
+- `src/js/_enqueues/admin/admin-app-editor.js`: the other side, in the page of the editor. `src/wp-admin/css/admin-app-editor.css` has the movement of its parts.
+- `src/wp-admin/includes/admin-app-editor.php`: prepares the page. Two small conditions in `src/wp-admin/edit-form-blocks.php` leave out the lock and the deletion.
+
+**When syncing:** The movement uses the class names of `interface-skeleton`. When `edit-form-blocks.php` gets something else that changes the post when it opens, leave it out in a frame.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminAppEditor.php` and `tests/e2e/specs/admin-app-editor.test.js`. Also try it in Firefox and Safari, where the editor is not isolated.
+>>>>>>> origin/feature/admin-preview-editor
 
 ### DataViews and DataForm only render what changed
 

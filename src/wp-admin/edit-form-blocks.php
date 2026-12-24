@@ -251,6 +251,12 @@ if ( $user_id ) {
 		'isLocked' => $locked,
 		'user'     => $user_details,
 	);
+} elseif ( wp_is_admin_app_editor() ) {
+	// The user may not open it. The heartbeat locks the post when they do.
+	$lock_details = array(
+		'isLocked'       => false,
+		'activePostLock' => false,
+	);
 } else {
 	// Lock the post.
 	$active_post_lock = wp_set_post_lock( $post->ID );
@@ -307,7 +313,7 @@ if ( $autosave ) {
 		$editor_settings['autosave'] = array(
 			'editLink' => get_edit_post_link( $autosave->ID ),
 		);
-	} else {
+	} elseif ( ! wp_is_admin_app_editor() ) {
 		wp_delete_post_revision( $autosave->ID );
 	}
 }

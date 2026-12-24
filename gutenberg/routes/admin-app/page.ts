@@ -9,6 +9,8 @@ export interface PageData {
 	 * screen of the app, such as `/edit.php?post_type=page`.
 	 */
 	screens: Record< string, string[] >;
+	/** The post types with the block editor. */
+	editors: string[];
 	/** The classes of the body, before scripts changed them. */
 	bodyClass: string;
 	/** Copies of the elements that plugins print outside the content. */
@@ -19,6 +21,8 @@ export interface PageData {
 	parts: Record< string, Element >;
 	/** The elements in these parts, with their copies. */
 	elements: ServerElements;
+	/** Runs when the user went back or forward, before the router does something. */
+	onPopState?: ( event: PopStateEvent ) => void;
 	/** The elements in the app with markup of plugins, and that markup. */
 	pluginHtml: [ Element, string ][];
 }
