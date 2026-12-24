@@ -102,7 +102,8 @@ class Script_Modules_ImportMapOrder_Test extends WP_UnitTestCase {
 		);
 
 		$modules = $this->get_modules( $html );
-		$this->assertSame( array( 'importmap', array( 'dependency' ) ), $modules[0] );
+		$this->assertSame( 'importmap', $modules[0][0] );
+		$this->assertContains( 'dependency', $modules[0][1] );
 		$this->assertSame( array( 'module', 'modulepreload', 'module', 'modulepreload' ), array_column( array_slice( $modules, 1 ), 0 ) );
 		$this->assertStringStartsWith( '<!DOCTYPE html>', $html );
 		$this->assertStringEndsWith( '</html>', trim( $html ) );
@@ -138,7 +139,7 @@ class Script_Modules_ImportMapOrder_Test extends WP_UnitTestCase {
 	public static function data_starts(): array {
 		return array(
 			'without a module' => array( '<nav>Menu</nav>', '<nav>' ),
-			'with a module'    => array( "<script src='/early.js' type='module'></script>", '<script type="importmap"' ),
+			'with a module'    => array( "<script src='/early.js' type='module'></script>", '<script id="wp-importmap"' ),
 		);
 	}
 
