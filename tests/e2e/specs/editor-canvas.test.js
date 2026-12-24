@@ -64,8 +64,9 @@ const measure = () => {
 			}
 		} else if (
 			node.data.replace( /[\s\uFEFF]+/g, '' ) &&
+			// Plugins can add marks to the editor, but they are not part of the post.
 			! node.parentElement.closest(
-				'style, script, pre, .components-drop-zone'
+				'style, script, pre, .components-drop-zone, [data-marks]'
 			)
 		) {
 			const range = document.createRange();
@@ -116,6 +117,8 @@ test.describe( 'The canvas of the editor from the server', () => {
 		await requestUtils.activateTheme( 'twentytwentyone' );
 		await requestUtils.deleteAllPosts();
 		await requestUtils.deleteAllMedia();
+		// The narrow window closes the sidebar, also for the next page.
+		await requestUtils.resetPreferences();
 	} );
 
 	// A block theme, and classic themes. Each of these needs something in the canvas that the others do not.

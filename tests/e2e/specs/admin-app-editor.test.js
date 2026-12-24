@@ -260,7 +260,32 @@ test.describe( 'The editor in the admin app', () => {
 		expect( await isSameDocument( page ) ).toBe( true );
 	} );
 
+	test( 'keeps what someone writes right after the click', async ( {
+		page,
+	} ) => {
+		// The first editor in a browser. Nobody knows yet where its canvas is.
+		const add = page
+			.locator( '#wp-admin-app' )
+			.getByRole( 'link', { name: 'Add Post' } );
+		for ( const title of [ 'River one', 'River two' ] ) {
+			await add.click();
+			await page.keyboard.type( title );
+			await expect( getTitle( page ) ).toHaveText( title );
+			page.once( 'dialog', ( dialog ) => dialog.accept() );
+			await page.goBack();
+			await expect( page.locator( '.admin-app-editor' ) ).toHaveCount(
+				0
+			);
+		}
+	} );
+
 	test( 'opens from a command', async ( { page, pageUtils } ) => {
+		// The palette can be ready before the app, and then loads the page of the editor.
+		await page.waitForFunction( () =>
+			Object.keys(
+				document.querySelector( '#wp-admin-app a[href]' )
+			).some( ( key ) => key.startsWith( '__react' ) )
+		);
 		await pageUtils.pressKeys( 'primary+k' );
 		await page.getByRole( 'combobox' ).fill( 'Add Post' );
 		await page.getByRole( 'option', { name: 'Add Post' } ).click();
@@ -669,13 +694,14 @@ test.describe( 'The editor in the admin app', () => {
 
 		test( 'waits for the editor when the server cannot show the post', async ( {
 			page,
-			requestUtils,
 		} ) => {
-			await requestUtils.rest( {
-				method: 'POST',
-				path: `/wp/v2/posts/${ post.id }`,
-				data: { content: '<!-- wp:latest-posts /-->' },
-			} );
+			// What the server sends then.
+			await page.route( /action=canvas/, ( route ) =>
+				route.fulfill( {
+					contentType: 'text/html',
+					body: '<!DOCTYPE html><title></title>',
+				} )
+			);
 			const load = await openWithoutEditor( page );
 			await expect(
 				page.locator( '.admin-app__progress' )

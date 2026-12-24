@@ -335,8 +335,7 @@ class Tests_Admin_WpGetEditorCanvas extends WP_UnitTestCase {
 		$_GET['action'] = 'canvas';
 
 		$this->expectException( 'WPDieException' );
-		// phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores -- The hook of WordPress for this screen.
-		do_action( 'load-post-new.php' );
+		do_action( 'load-post-new.php' ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores -- A hook of WordPress.
 	}
 
 	public function test_changes_nothing() {

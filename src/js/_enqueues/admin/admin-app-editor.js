@@ -19,6 +19,10 @@
 	let isStarting = false;
 	let takesKeys = false;
 	let takesFocus = false;
+	let passesFocus = false;
+	let replayedPaste;
+	let titleCaret;
+	let releasing;
 	const heldInput = [];
 
 	/**
@@ -165,6 +169,7 @@
 			// The title of a new post takes the focus before the editor is ready.
 			source.defaultView?.addEventListener( 'keydown', holdKey, true );
 			source.defaultView?.addEventListener( 'paste', holdPaste, true );
+			source.defaultView?.addEventListener( 'mousedown', holdClick, true );
 			if ( ! getCurrentPostId() || ! content?.childElementCount || ! hasStyles( source ) || ! hasPosts( content ) || ! hasImages( source ) ) {
 				return;
 			}
@@ -246,6 +251,7 @@
 		const source = canvas?.contentDocument;
 		takesFocus = true;
 		if ( source && ( draft || point ) ) {
+			passesFocus = true;
 			canvas.focus();
 		}
 		if ( source ) {
@@ -254,29 +260,56 @@
 		if ( source && draft ) {
 			writeDraft( source, draft );
 		}
-		const target = point && source?.elementFromPoint( point.x, point.y - scroll );
-		const block = target?.closest( '[data-block]' );
-		const field = target?.closest( '[contenteditable="true"]' );
-		if ( field ) {
-			const position = source.caretPositionFromPoint?.( point.x, point.y - scroll ) ??
-				source.caretRangeFromPoint?.( point.x, point.y - scroll );
-			field.focus( { preventScroll: true } );
-			if ( position ) {
-				source.getSelection().collapse( position.offsetNode ?? position.startContainer, position.offset ?? position.startOffset );
-			}
+		if ( source && point ) {
+			placeCaret( source, point.x, point.y - scroll );
 			if ( text ) {
 				source.execCommand( 'insertText', false, text );
 			}
-		} else if ( block ) {
-			window.wp.data.dispatch( 'core/block-editor' ).selectBlock( block.dataset.block );
 		}
 		// It has to be there before the app shows it.
-		window.requestAnimationFrame( function() {
+		waitForCaret().then( function() {
 			window.requestAnimationFrame( function() {
 				send( 'shown' );
 				start();
 			} );
 		} );
+	}
+
+	/**
+	 * Puts the caret where someone clicked, or selects the block there.
+	 *
+	 * @param {Document} source The document with the content.
+	 * @param {number}   x      The place in its window.
+	 * @param {number}   y      The place in its window.
+	 */
+	function placeCaret( source, x, y ) {
+		const target = source.elementFromPoint( x, y );
+		const block = target?.closest( '[data-block]' );
+		const field = target?.closest( '[contenteditable="true"]:not( body )' );
+		if ( field ) {
+			const position = source.caretPositionFromPoint?.( x, y ) ?? source.caretRangeFromPoint?.( x, y );
+			field.focus( { preventScroll: true } );
+			if ( position ) {
+				source.getSelection().collapse( position.offsetNode ?? position.startContainer, position.offset ?? position.startOffset );
+			}
+		} else if ( block ) {
+			window.wp.data.dispatch( 'core/block-editor' ).selectBlock( block.dataset.block );
+		} else if ( target?.closest( '.is-root-container' ) ) {
+			focusField( false );
+		}
+	}
+
+	/**
+	 * Keeps a click into the content for later, because it comes after the keys that wait.
+	 *
+	 * @param {MouseEvent} event The event.
+	 */
+	function holdClick( event ) {
+		if ( ! takesKeys && 0 === event.button ) {
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			heldInput.push( { x: event.clientX, y: event.clientY } );
+		}
 	}
 
 	/**
@@ -287,12 +320,16 @@
 	 */
 	function holdKey( event ) {
 		const { ctrlKey, key, metaKey } = event;
-		if ( takesKeys || ctrlKey || metaKey ) {
+		const isLost = passesFocus && event.target === document.body;
+		if ( ( takesKeys && ! isLost ) || ctrlKey || metaKey ) {
 			return;
 		}
 		event.preventDefault();
 		event.stopImmediatePropagation();
 		heldInput.push( { key } );
+		if ( takesKeys ) {
+			releaseInput();
+		}
 	}
 
 	/**
@@ -301,7 +338,7 @@
 	 * @param {ClipboardEvent} event The event.
 	 */
 	function holdPaste( event ) {
-		if ( ! takesKeys ) {
+		if ( ! takesKeys && event !== replayedPaste ) {
 			event.preventDefault();
 			event.stopImmediatePropagation();
 			heldInput.push( {
@@ -311,29 +348,175 @@
 		}
 	}
 
-	/** Writes what it kept, and lets the browser do that from here on. */
-	function releaseInput() {
-		const source = getCanvas()?.contentDocument ?? document;
-		takesKeys = true;
-		heldInput.splice( 0 ).forEach( function( { key, text, html } ) {
-			if ( 'Backspace' === key ) {
-				source.execCommand( 'delete' );
-			} else if ( undefined === html ) {
-				// Other keys have a name, such as "Shift".
-				source.execCommand( 'insertText', false, text ?? ( 1 === key.length ? key : '' ) );
-			} else {
-				// The editor makes blocks out of it.
-				const clipboardData = new window.DataTransfer();
-				clipboardData.setData( 'text/plain', text );
-				clipboardData.setData( 'text/html', html );
-				const event = new window.ClipboardEvent( 'paste', { bubbles: true, cancelable: true } );
-				// Firefox leaves it empty in an event from a script.
-				Object.defineProperty( event, 'clipboardData', { value: clipboardData } );
-				if ( source.activeElement.dispatchEvent( event ) ) {
-					source.execCommand( 'insertText', false, text );
-				}
+	/**
+	 * Puts the caret into the title, once the editor shows the title that it got.
+	 *
+	 * @return {boolean} Whether it is there.
+	 */
+	function placeTitleCaret() {
+		const { title, caret } = titleCaret;
+		const source = getCanvas()?.contentDocument;
+		const field = source?.querySelector( '.editor-post-title' );
+		if ( title && field?.textContent !== title ) {
+			return false;
+		}
+		field?.focus( { preventScroll: true } );
+		if ( title ) {
+			source.getSelection().collapse( field.firstChild, Math.min( caret, title.length ) );
+		}
+		titleCaret = undefined;
+		return true;
+	}
+
+	/**
+	 * Gives the focus to the canvas when this page has it instead. The app can only give it to
+	 * this page, which takes it away from the canvas, and nothing would get the keys then.
+	 *
+	 * @return {boolean} Whether that was necessary.
+	 */
+	function passFocus() {
+		const canvas = getCanvas();
+		if (
+			! passesFocus ||
+			! canvas ||
+			! [ canvas, document.body ].includes( document.activeElement ) ||
+			! document.hasFocus() ||
+			canvas.contentDocument.hasFocus()
+		) {
+			return false;
+		}
+		const source = canvas.contentDocument;
+		const { anchorNode, anchorOffset } = source.getSelection();
+		canvas.focus();
+		canvas.contentWindow.focus();
+		if ( source.activeElement === source.body && anchorNode ) {
+			// Safari also takes it from the text.
+			( anchorNode.closest ? anchorNode : anchorNode.parentElement )
+				.closest( '[contenteditable="true"]' )?.focus( { preventScroll: true } );
+			source.getSelection().collapse( anchorNode, anchorOffset );
+		}
+		return true;
+	}
+	// After the browser moved the focus.
+	[ 'focus', 'focusout' ].forEach( ( type ) =>
+		window.addEventListener( type, () => setTimeout( passFocus ) )
+	);
+
+	/**
+	 * Writes a text where the caret is. A field can have the focus a moment before it has a
+	 * caret, and the browser writes nothing then.
+	 *
+	 * @param {Document} source The document with the content.
+	 * @param {string}   text   The text.
+	 */
+	async function write( source, text ) {
+		for ( let tries = 0; tries < 20; tries++ ) {
+			const before = source.activeElement.textContent;
+			source.execCommand( 'insertText', false, text );
+			if ( source.activeElement.textContent !== before ) {
+				return;
 			}
-		} );
+			source.activeElement.focus();
+			await new Promise( ( resolve ) => window.requestAnimationFrame( resolve ) );
+		}
+	}
+
+	/**
+	 * Waits until the editor has shown a change, and knows where the caret is in it.
+	 */
+	async function waitForCaret() {
+		const isReady = () => {
+			const { clientId, attributeKey } = window.wp.data.select( 'core/block-editor' ).getSelectionStart();
+			return ! passFocus() && ( titleCaret ? placeTitleCaret() : ! clientId || attributeKey );
+		};
+		// The keys wait too, also on a slow computer.
+		const end = Date.now() + 3000;
+		do {
+			await new Promise( ( resolve ) => window.requestAnimationFrame( resolve ) );
+		} while ( ! isReady() && Date.now() < end );
+	}
+
+	/**
+	 * Writes what it kept, and lets the browser do that from here on.
+	 *
+	 * @return {Promise} Resolves when it is done.
+	 */
+	function releaseInput() {
+		takesKeys = false;
+		releasing = releasing ?? writeInput().finally( () => ( releasing = undefined ) );
+		return releasing;
+	}
+
+	/**
+	 * Writes what it kept, one after another. What someone enters meanwhile waits too, so that
+	 * everything is in its order.
+	 */
+	async function writeInput() {
+		const source = getCanvas()?.contentDocument ?? document;
+		await waitForCaret();
+		while ( heldInput.length ) {
+			const { key, html, isInTitle, text = '', x, y } = heldInput.shift();
+			if ( x !== undefined ) {
+				placeCaret( source, x, y );
+			} else if ( isInTitle !== undefined ) {
+				focusField( isInTitle );
+			} else if ( 'Backspace' === key ) {
+				source.execCommand( 'delete' );
+			} else if ( 'Enter' === key ) {
+				const { getBlockIndex, getSelectedBlockClientId } = window.wp.data.select( 'core/block-editor' );
+				const selected = getSelectedBlockClientId();
+				insertParagraphs( [ '' ], selected ? getBlockIndex( selected ) + 1 : 0 );
+			} else if ( html !== undefined ) {
+				paste( source, text, html );
+			} else if ( text || 1 === key?.length ) {
+				let written = text || key;
+				while ( 1 === heldInput[ 0 ]?.key?.length ) {
+					written += heldInput.shift().key;
+				}
+				await write( source, written );
+			}
+			// Something can arrive while it waits.
+			await waitForCaret();
+		}
+		takesKeys = true;
+	}
+
+	/**
+	 * Pastes something, out of which the editor makes blocks.
+	 *
+	 * @param {Document} source The document with the content.
+	 * @param {string}   text   The text.
+	 * @param {string}   html   The HTML.
+	 */
+	function paste( source, text, html ) {
+		const clipboardData = new window.DataTransfer();
+		clipboardData.setData( 'text/plain', text );
+		clipboardData.setData( 'text/html', html );
+		replayedPaste = new window.ClipboardEvent( 'paste', { bubbles: true, cancelable: true } );
+		// Firefox leaves it empty in an event from a script.
+		Object.defineProperty( replayedPaste, 'clipboardData', { value: clipboardData } );
+		if ( source.activeElement.dispatchEvent( replayedPaste ) ) {
+			source.execCommand( 'insertText', false, text );
+		}
+	}
+
+	/**
+	 * Adds paragraphs, and puts the caret at the end of the last one.
+	 *
+	 * @param {string[]} lines     Their texts.
+	 * @param {number}   index     Where they go.
+	 * @param {boolean}  takeCaret Whether to move the caret.
+	 */
+	function insertParagraphs( lines, index, takeCaret = true ) {
+		const { blocks, data, richText } = window.wp;
+		const { insertBlocks, selectBlock } = data.dispatch( 'core/block-editor' );
+		const paragraphs = lines.map( ( line ) =>
+			blocks.createBlock( 'core/paragraph', { content: richText.RichTextData.fromPlainText( line ) } )
+		);
+		insertBlocks( paragraphs, index, '', false );
+		if ( takeCaret ) {
+			selectBlock( paragraphs.at( -1 ).clientId, -1 );
+		}
 	}
 
 	/** Gives the focus to a dialog that opened before it could have it, such as the welcome guide. */
@@ -369,28 +552,16 @@
 	 * @param {number}   draft.caret     How many characters of the title are before it.
 	 */
 	function writeDraft( source, { title, text, isInTitle, caret } ) {
-		const { blocks, data, richText } = window.wp;
+		if ( title ) {
+			// First, so that Undo takes back the text first.
+			window.wp.data.dispatch( 'core/editor' ).editPost( { title } );
+		}
 		if ( text || ! isInTitle ) {
 			// A new post has no blocks, only a button that looks like one.
-			const paragraphs = text.split( '\n' ).map( ( line ) =>
-				blocks.createBlock( 'core/paragraph', { content: richText.RichTextData.fromPlainText( line ) } )
-			);
-			const { insertBlocks, selectBlock } = data.dispatch( 'core/block-editor' );
-			if ( ! isInTitle ) {
-				// First, so that Undo takes back the text first.
-				data.dispatch( 'core/editor' ).editPost( { title } );
-			}
-			insertBlocks( paragraphs, 0, '', false );
-			if ( ! isInTitle ) {
-				selectBlock( paragraphs.at( -1 ).clientId, -1 );
-				return;
-			}
+			insertParagraphs( text.split( '\n' ), 0, ! isInTitle );
 		}
-		source.querySelector( '.editor-post-title' ).focus( { preventScroll: true } );
-		source.execCommand( 'insertText', false, title );
-		const { anchorNode } = source.getSelection();
-		if ( caret < anchorNode?.data?.length ) {
-			source.getSelection().collapse( anchorNode, caret );
+		if ( isInTitle ) {
+			titleCaret = { title, caret };
 		}
 	}
 
@@ -424,11 +595,11 @@
 				break;
 			case 'rest':
 				heldInput.unshift( ...data.input );
-				releaseInput();
-				if ( undefined !== data.isInTitle ) {
-					focusField( data.isInTitle );
-				}
-				focusDialog();
+				releaseInput().then( function() {
+					focusDialog();
+					// The focus can still be on its way.
+					setTimeout( () => ( passesFocus = false ), 1000 );
+				} );
 				break;
 			case 'leave':
 				sendPlace();
@@ -436,12 +607,12 @@
 				break;
 			case 'replace':
 				isOpen = false;
-				takesKeys = takesFocus = false;
+				takesKeys = takesFocus = passesFocus = false;
 				root.classList.add( 'is-admin-app-editor-replaced' );
 				break;
 			case 'close':
 				isOpen = false;
-				takesKeys = takesFocus = false;
+				takesKeys = takesFocus = passesFocus = false;
 				root.classList.remove( 'is-admin-app-editor-instant' );
 				root.classList.add( 'is-admin-app-editor-closed' );
 		}
