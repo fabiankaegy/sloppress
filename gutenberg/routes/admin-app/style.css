@@ -387,8 +387,8 @@ body.js:has(.admin-app) #wpfooter {
 	height: 2px;
 	overflow: hidden;
 	opacity: 0;
-	/* Most screens are there before anyone could notice. */
-	animation: admin-app-appear 100ms 150ms forwards;
+	/* A press has an answer within 100 ms: the next screen, or this line. */
+	animation: admin-app-appear 50ms 50ms forwards;
 }
 
 .admin-app__progress::after {
