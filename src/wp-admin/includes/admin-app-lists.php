@@ -17,13 +17,23 @@ use Dom\Element;
 /**
  * Returns what the app does differently from the table on a screen.
  *
- * @param string $file The name of the file, such as `users.php`.
+ * @param string $file The path of the file, such as `users.php`. See wp_admin_app_get_file_path().
  * @return array {
  *     The configuration.
  *
  *     @type string[] $run        The row actions and bulk actions that change something, and lead back to
  *                                the list. The app runs them without a page load. It follows the links of
  *                                the others.
+ *     @type string[] $open       Optional. Those that lead to another screen of the app, such as one that asks first.
+ *     @type string[] $confirm    Optional. What the dialog of an action says, keyed by action.
+ *     @type string[] $aliases    Optional. The names of row actions, keyed by the bulk action that does the same.
+ *     @type array[]  $forms      Optional. The request for a bulk action, when the one of the table only asks first, keyed
+ *                                by action. See wp_admin_app_read_list_form().
+ *     @type array    $views      Optional. Shows the views as a filter, because the screen has tabs. The `name` of the
+ *                                query argument, and the `label`.
+ *     @type string   $side       Optional. The selector of what is in a panel next to the list.
+ *     @type string   $sideTitle  Optional. Its title.
+ *     @type string   $description Optional. What the screen is for.
  *     @type string[] $hidden     The row actions that need the script of the classic list.
  *     @type string[] $order      Optional. The columns that come first.
  *     @type string   $title      Optional. The column with the title. Default the primary one.
@@ -38,6 +48,7 @@ use Dom\Element;
  *                                app can run them.
  *     @type string   $rows       Optional. The selector of the rows in the body of the table.
  *     @type string   $itemType   Optional. Whether the rows are a 'plugin' or a 'theme', which have updates.
+ *     @type string   $searchLabel Optional. What the search says. Default the text of its button.
  *     @type array    $itemLabels Optional. What the rows are, from _n_noop(), with `%s` for how many.
  * }
  */
@@ -46,6 +57,8 @@ function wp_admin_app_get_list_config( $file ) {
 		case 'users.php':
 			return array(
 				'run'        => array( 'resetpassword' ),
+				// Both ask first.
+				'open'       => array( 'delete', 'remove' ),
 				'hidden'     => array(),
 				'merged'     => array( 'name' ),
 				'titleLabel' => __( 'Name' ),
@@ -76,6 +89,40 @@ function wp_admin_app_get_list_config( $file ) {
 				'styles'  => array( 'description' => array( 'width' => '40%' ) ),
 				'prepare' => 'wp_admin_app_prepare_term_row',
 			);
+		case 'edit.php':
+			return array(
+				'run'     => array( 'trash', 'untrash', 'delete' ),
+				'hidden'  => array(),
+				// Plugins add fields to the quick edit form, and scripts that fill them.
+				'keep'    => true,
+				'rows'    => 'tr:not(.no-items, .inline-edit-row, .hidden)',
+				// Both open the form for quick edit, with one post or several.
+				'aliases' => array( 'edit' => 'inline' ),
+				'prepare' => 'wp_admin_app_prepare_post_row',
+			);
+		case 'export-personal-data.php':
+		case 'erase-personal-data.php':
+			return array(
+				'run'        => array( 'resend', 'complete', 'delete' ),
+				'hidden'     => array(),
+				'prepare'    => 'wp_admin_app_prepare_request_row',
+				'styles'     => array(
+					'status'            => array( 'minWidth' => '130px' ),
+					'created_timestamp' => array( 'minWidth' => '130px' ),
+					'next_steps'        => array( 'minWidth' => '200px' ),
+				),
+				/* translators: %s: Number of requests. */
+				'itemLabels' => _n_noop( '%s request', '%s requests' ),
+			);
+		case 'link-manager.php':
+			return array(
+				'run'         => array( 'delete' ),
+				'hidden'      => array(),
+				'prepare'     => 'wp_admin_app_prepare_link_row',
+				'searchLabel' => __( 'Search links' ),
+				/* translators: %s: Number of links. */
+				'itemLabels'  => _n_noop( '%s link', '%s links' ),
+			);
 		case 'plugins.php':
 			$switches = array( 'activate', 'deactivate', 'network-activate', 'network-deactivate' );
 			return array(
@@ -96,8 +143,17 @@ function wp_admin_app_get_list_config( $file ) {
 				/* translators: %s: Number of plugins. */
 				'itemLabels' => _n_noop( '%s plugin', '%s plugins' ),
 			);
+		case 'upload.php':
+			return array(
+				'run'         => array( 'detach', 'trash', 'untrash', 'delete' ),
+				'hidden'      => array(),
+				'order'       => array( 'author', 'parent', 'size', 'date' ),
+				'columns'     => array( 'size' => array( 'label' => __( 'File size' ) ) ),
+				'prepare'     => 'wp_admin_app_prepare_media_row',
+				'searchLabel' => __( 'Search media' ),
+			);
 	}
-	return array(
+	return wp_admin_app_get_network_list_config( $file ) ?? array(
 		'run'    => array(),
 		'hidden' => array(),
 	);
@@ -111,14 +167,22 @@ function wp_admin_app_get_list_config( $file ) {
  * @return array The row.
  */
 function wp_admin_app_prepare_user_row( $row, $element ) {
+	$details = array();
+	$login   = WP_Admin_App_Screen::get_text( $element->querySelector( '.column-username strong > a' ) );
+	if ( '' !== $login && $login !== $row['title'] ) {
+		// What is after the username, such as "Super Admin".
+		$details[]    = preg_replace( '/^[\s—-]+/u', '', substr( $row['title'], strlen( $login ) ) );
+		$row['title'] = $login;
+	}
 	$name = $element->querySelector( '.column-name' );
 	if ( $name && ! $name->querySelector( '[aria-hidden]' ) ) {
 		$name = WP_Admin_App_Screen::get_text( $name );
 		if ( $name !== $row['title'] ) {
-			$row['detail'] = $row['title'];
-			$row['title']  = $name;
+			array_unshift( $details, $row['title'] );
+			$row['title'] = $name;
 		}
 	}
+	$row['detail'] = implode( ' · ', $details );
 	return $row;
 }
 
@@ -135,6 +199,32 @@ function wp_admin_app_prepare_term_row( $row, $element ) {
 		$row['title'] = preg_replace( '/^(&#8212;|—|\s)+/u', '', $row['title'] );
 	}
 	return $row;
+}
+
+/**
+ * Prepares the row of a post: what is special about it, such as "Draft", is below the title.
+ *
+ * @param array   $row     The row.
+ * @param Element $element The table row.
+ * @return array The row.
+ */
+function wp_admin_app_prepare_post_row( $row, $element ) {
+	$states = array();
+	foreach ( $element->querySelectorAll( '.post-state' ) as $state ) {
+		$states[] = trim( WP_Admin_App_Screen::get_text( $state ), " \t,—" );
+	}
+	$row['detail'] = implode( ' · ', $states );
+	$title         = $element->querySelector( '.row-title' );
+	$row['title']  = $title ? WP_Admin_App_Screen::get_text( $title ) : $row['title'];
+	$row['status'] = preg_match( '/\bstatus-(\S+)/', $element->className, $matches ) ? $matches[1] : null;
+	foreach ( $row['cells'] as $column => $html ) {
+		if ( ! $row['image'] && str_contains( $html, '<img' ) && '' === trim( strip_tags( $html ) ) ) {
+			$row['image']            = $element->querySelector( ".column-$column img" )?->getAttribute( 'src' );
+			$row['cells'][ $column ] = '';
+			$row['imageColumn']      = $column;
+		}
+	}
+	return wp_admin_app_prepare_term_row( $row, $element );
 }
 
 /**
@@ -164,6 +254,20 @@ function wp_admin_app_prepare_comment_row( $row, $element ) {
 	);
 	// The classic list has both, and hides one.
 	unset( $row['actions'][ $is_pending ? 'unapprove' : 'approve' ] );
+
+	// The same format as in the list of posts. The classic one is a link to the comment on the site.
+	$link = $element->querySelector( '.column-date a[href]' );
+	if ( $link ) {
+		$row['actions']['view'] = array(
+			'label' => __( 'View' ),
+			'href'  => $link->getAttribute( 'href' ),
+			'html'  => $element->ownerDocument->saveHtml( $link ),
+		);
+	}
+	$comment = get_comment( (int) substr( $element->id, strlen( 'comment-' ) ) );
+	if ( $comment ) {
+		$row['cells']['date'] = '<time>' . esc_html( get_comment_date( __( 'M j, Y g:i a' ), $comment ) ) . '</time>';
+	}
 
 	$reply = $element->querySelector( '.row-actions .reply button' );
 	if ( $reply ) {
@@ -215,7 +319,7 @@ function wp_admin_app_get_action_name( $action, $control ) {
 /**
  * Reads the list table of a screen.
  *
- * @param string  $file The name of the file, such as `users.php`.
+ * @param string  $file The path of the file, such as `users.php`. See wp_admin_app_get_file_path().
  * @param Element $body The content of the screen.
  * @return array|null {
  *     The list, or null when there is none.
@@ -226,12 +330,16 @@ function wp_admin_app_get_action_name( $action, $control ) {
  *     @type array[]    $rows         The rows. See wp_admin_app_read_list_row().
  *     @type array[]    $filters      The `name`, `label`, `defaultValue` and `elements` of each.
  *     @type array[]    $actions      The `id` and `label` of the row and bulk actions, the `bulkId` of those for several rows, and
- *                                    whether the app runs them (`isRun`) or clicks the control of the classic table (`isClick`).
+ *                                    whether the app runs them (`isRun`), opens a screen (`isOpen`) or clicks the control of the
+ *                                    classic table (`isClick`). Some have a text for the dialog that asks first (`confirm`),
+ *                                    or a `form` of their own. Those with `isInRow` are only for the rows that have them.
  *     @type string     $html         The classic screen, when it stays in the page.
  *     @type array|null $form         The form with the bulk actions: its `url`, its `method`, the `fields` to send,
  *                                    and the `name` of the checkboxes.
  *     @type array|null $roles        The roles that users can get.
  *     @type string     $empty        The message for a list without rows.
+ *     @type string|null $emptyAll   The label of the button that deletes everything in the Trash or in the spam.
+ *     @type string|null $emptyHtml   Its markup, when a plugin shows more than a sentence.
  *     @type int|null   $perPage      The number of rows per page, when the user can change it.
  *     ...
  * }
@@ -274,6 +382,9 @@ function wp_admin_app_read_list( $file, $body ) {
 		$rows[] = wp_admin_app_read_list_row( $element, array_keys( $columns ), $primary, $config );
 	}
 
+	// The image of a row is next to its title.
+	$columns = array_diff_key( $columns, array_flip( array_filter( array_column( $rows, 'imageColumn' ) ) ) );
+
 	$actions = array();
 	foreach ( $rows as $row ) {
 		foreach ( $row['actions'] as $id => $action ) {
@@ -284,6 +395,7 @@ function wp_admin_app_read_list( $file, $body ) {
 		$bulk_id = $option->getAttribute( 'value' );
 		if ( '-1' !== $bulk_id ) {
 			$id             = preg_replace( '/-selected$/', '', $bulk_id );
+			$id             = $config['aliases'][ $id ] ?? $id;
 			$actions[ $id ] = array( 'bulkId' => $bulk_id ) + ( $actions[ $id ] ?? array( 'label' => WP_Admin_App_Screen::get_text( $option ) ) );
 		}
 	}
@@ -295,7 +407,11 @@ function wp_admin_app_read_list( $file, $body ) {
 			'label'   => $action['label'],
 			'bulkId'  => $action['bulkId'] ?? null,
 			'isRun'   => in_array( $id, $config['run'], true ),
+			'isOpen'  => in_array( $id, $config['open'] ?? array(), true ),
+			'isInRow' => in_array( $id, $config['aliases'] ?? array(), true ),
 			'isClick' => $html && ( in_array( $id, $config['click'] ?? array(), true ) || ! in_array( $id, $config['run'], true ) ),
+			'confirm' => $config['confirm'][ $id ] ?? null,
+			'form'    => $config['forms'][ $id ] ?? null,
 		);
 	}
 
@@ -313,8 +429,9 @@ function wp_admin_app_read_list( $file, $body ) {
 	$order   = array_intersect( $config['order'] ?? array(), array_keys( $columns ) );
 	$columns = array_replace( array_flip( $order ), $columns );
 
-	$form = $table->closest( 'form' );
-	$list = array(
+	$form  = $table->closest( 'form' );
+	$total = wp_admin_app_read_number( $body->querySelector( '.tablenav-pages .displaying-num' ) );
+	$list  = array(
 		'html'         => $html,
 		'itemType'     => $config['itemType'] ?? null,
 		'columns'      => array_values( $columns ),
@@ -323,15 +440,22 @@ function wp_admin_app_read_list( $file, $body ) {
 		'titleLabel'   => $config['titleLabel'] ?? $title_column['label'] ?? __( 'Title' ),
 		'titleOrderby' => $title_column['orderby'] ?? null,
 		'rows'         => $rows,
-		'filters'      => wp_admin_app_read_list_filters( $body ),
+		'filters'      => array(
+			...( isset( $config['views'] ) ? array( wp_admin_app_read_list_views( $body, $config['views'] ) ) : array() ),
+			...wp_admin_app_read_list_filters( $body ),
+		),
 		'actions'      => array_values( $actions ),
 		'form'         => $form ? wp_admin_app_read_list_form( $form ) : null,
 		'roles'        => null,
 		'replyNonce'   => 'edit-comments.php' === $file ? wp_create_nonce( 'replyto-comment' ) : null,
 		'hasSearch'    => (bool) $body->querySelector( 'input[name="s"]' ),
-		'searchLabel'  => $body->querySelector( '.search-box input[type="submit"]' )?->getAttribute( 'value' ),
+		'searchLabel'  => $config['searchLabel'] ?? $body->querySelector( '.search-box input[type="submit"]' )?->getAttribute( 'value' ),
 		'empty'        => WP_Admin_App_Screen::get_text( $table->querySelector( '.no-items' ) ),
-		'totalItems'   => wp_admin_app_read_number( $body->querySelector( '.tablenav-pages .displaying-num' ) ) ?? count( $rows ),
+		// Plugins explain there how to start.
+		'emptyHtml'    => $table->querySelector( '.no-items :is(p, img, h2, h3)' ) ? trim( $table->querySelector( '.no-items > td' )->innerHTML ) : null,
+		// "Empty Trash" or "Empty Spam".
+		'emptyAll'     => $body->querySelector( '[name="delete_all"]' )?->getAttribute( 'value' ),
+		'totalItems'   => $total ? $total : count( $rows ), // A table without pages does not know it.
 		'totalPages'   => wp_admin_app_read_number( $body->querySelector( '.tablenav-pages .total-pages' ) ) ?? 1,
 		'perPage'      => null,
 		'sort'         => $sort,
@@ -430,7 +554,8 @@ function wp_admin_app_read_list_column( $cell ) {
  */
 function wp_admin_app_read_list_row( $element, $columns, $primary, $config ) {
 	$actions = array();
-	foreach ( $element->querySelectorAll( '.row-actions > span' ) as $action ) {
+	// Another column can have some for what is in it, such as the sites of a user.
+	foreach ( $element->querySelectorAll( ".column-primary .row-actions > span, [class~=\"column-$primary\"] .row-actions > span" ) as $action ) {
 		$control = $action->querySelector( 'a, button' );
 		$name    = $control ? wp_admin_app_get_action_name( $action, $control ) : '';
 		if ( $name && ! in_array( $name, $config['hidden'], true ) ) {
@@ -487,7 +612,8 @@ function wp_admin_app_read_list_row( $element, $columns, $primary, $config ) {
  */
 function wp_admin_app_read_list_filters( $body ) {
 	$filters = array();
-	foreach ( $body->querySelectorAll( '.tablenav.top select[name]' ) as $select ) {
+	// Not with `:is()`, for which PHP only finds the first one.
+	foreach ( $body->querySelectorAll( '.tablenav.top select[name], .wp-filter .filter-items select[name]' ) as $select ) {
 		$name = $select->getAttribute( 'name' );
 		if ( in_array( $name, array( 'action', 'new_role' ), true ) || str_ends_with( $name, '[]' ) || 'post' === strtolower( $select->closest( 'form' )?->getAttribute( 'method' ) ?? '' ) ) {
 			continue;
@@ -503,6 +629,33 @@ function wp_admin_app_read_list_filters( $body ) {
 		);
 	}
 	return $filters;
+}
+
+/**
+ * Reads the views of a list as a filter.
+ *
+ * @param Element $body  The content of the screen.
+ * @param array   $views The configuration of the views. See wp_admin_app_get_list_config().
+ * @return array The filter. See wp_admin_app_read_list().
+ */
+function wp_admin_app_read_list_views( $body, $views ) {
+	$options = array();
+	foreach ( $body->querySelectorAll( '.subsubsub a[href]' ) as $link ) {
+		$args = array();
+		parse_str( (string) wp_parse_url( $link->getAttribute( 'href' ), PHP_URL_QUERY ), $args );
+		$options[] = array(
+			'value' => (string) ( $args[ $views['name'] ] ?? '' ),
+			'label' => WP_Admin_App_Screen::get_text( $link ),
+		);
+	}
+	$first = array_shift( $options );
+	$body->querySelector( '.subsubsub' )?->remove();
+	return array(
+		'name'         => $views['name'],
+		'label'        => $views['label'],
+		'defaultValue' => $first['value'] ?? '',
+		'elements'     => $options,
+	);
 }
 
 /**

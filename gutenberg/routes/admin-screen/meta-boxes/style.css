@@ -1,0 +1,76 @@
+/*
+ * A form with meta boxes. The styles of the boxes are the ones of the dashboard.
+ */
+
+.admin-app__meta-boxes {
+	/* The scripts read the number of columns from here. */
+	--columns: 2;
+	--gap: var(--wpds-dimension-gap-lg);
+
+	[hidden] {
+		display: none;
+	}
+
+	.admin-app__panel-footer {
+		.button-primary {
+			min-width: 88px;
+			margin: 0;
+			text-align: center;
+		}
+
+		.button-primary[aria-disabled="true"],
+		.button-primary[aria-disabled="true"]:is(:hover, :active) {
+			border-color: var(--wp-admin-theme-color);
+			/* The look of a disabled button in the components of WordPress. */
+			background: var(--wp-admin-theme-color) !important;
+			color: rgba(255, 255, 255, 0.4) !important;
+			cursor: default;
+		}
+	}
+}
+
+.admin-app__meta-box-column {
+	display: grid;
+	gap: var(--wpds-dimension-gap-xl);
+	align-content: start;
+	/* It lines up with the title, but not with the side of a wide window. */
+	box-sizing: border-box;
+	width: 100%;
+	max-width: calc(1080px + 2 * var(--wpds-dimension-padding-2xl));
+	padding: var(--wpds-dimension-padding-xl) var(--wpds-dimension-padding-2xl);
+
+	/* The last one has no room below it. */
+	> .admin-app__board-list {
+		margin-block-end: calc(-1 * var(--gap));
+	}
+
+	> .admin-app__board-list + .admin-app__board-list {
+		margin-block-start: calc(var(--gap) - var(--wpds-dimension-gap-xl));
+	}
+
+	> .admin-app__board-list:not(:has(> :not([hidden]))) {
+		display: none;
+	}
+}
+
+/* Where a box can go. */
+.admin-app__meta-boxes[data-dragging] .admin-app__board-list:not(:has(> :not([hidden]))):not([data-context="advanced"]) {
+	--empty-height: 120px;
+	--empty-outline: 1px dashed var(--wpds-color-stroke-surface-neutral);
+	--empty-text: block;
+
+	display: block;
+	margin-block-end: 0;
+}
+
+.admin-app__meta-box,
+.admin-app__meta-box-fields {
+	display: grid;
+	gap: var(--wpds-dimension-gap-lg);
+	min-width: 0;
+}
+
+.admin-app__card .admin-app__meta-box > * {
+	min-width: 0;
+	margin-block: 0;
+}

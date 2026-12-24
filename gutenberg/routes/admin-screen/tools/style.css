@@ -1,0 +1,489 @@
+/* The screens of the Tools menu, and the guide for the privacy policy. */
+
+.admin-app__tool {
+	flex: 1;
+	container-type: inline-size;
+}
+
+/* Scripts of plugins, and what they still have to fill. */
+.admin-app__tool-hidden .admin-app__server-html {
+	display: contents;
+}
+
+.admin-app__tool .admin-app__section .admin-app__server-html {
+	> :first-child,
+	> .card:first-child > :first-child {
+		margin-block-start: 0;
+	}
+
+	/* The boxes of the classic screen. */
+	.card {
+		max-width: none;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		box-shadow: none;
+	}
+}
+
+/* Import. */
+
+.admin-app__import {
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl) var(--wpds-dimension-padding-2xl);
+}
+
+.admin-app .admin-app__importers {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+	gap: var(--wpds-dimension-gap-lg);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.admin-app__importer {
+	display: flex;
+	flex-direction: column;
+	gap: var(--wpds-dimension-gap-md);
+	box-sizing: border-box;
+	margin: 0;
+	padding: var(--wpds-dimension-padding-lg);
+	border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	border-radius: var(--wpds-border-radius-lg);
+	background: var(--wpds-color-background-surface-neutral-strong);
+
+	:is(h2, p) {
+		margin: 0;
+		padding: 0;
+		font-size: var(--wpds-typography-font-size-md);
+		line-height: var(--wpds-typography-line-height-sm);
+	}
+
+	h2 {
+		font-weight: 600;
+		text-wrap: balance;
+	}
+}
+
+.admin-app__importer-header {
+	display: flex;
+	gap: var(--wpds-dimension-gap-md);
+	align-items: flex-start;
+
+	.components-button {
+		flex: none;
+	}
+}
+
+.admin-app__importer-title {
+	flex: 1;
+	min-width: 0;
+
+	p {
+		margin-block-start: 2px;
+		color: var(--wpds-color-foreground-content-neutral-weak);
+		font-size: var(--wpds-typography-font-size-sm);
+	}
+}
+
+.admin-app__importer .admin-app__importer-links {
+	margin-block-start: auto;
+	font-size: var(--wpds-typography-font-size-sm);
+}
+
+.admin-app__tile {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 48px;
+	height: 48px;
+	border-radius: var(--wpds-border-radius-md);
+	background: oklch(0.92 0.05 var(--hue));
+	color: oklch(0.42 0.11 var(--hue));
+	font-size: var(--wpds-typography-font-size-lg);
+	font-weight: 500;
+}
+
+.admin-app__import-more {
+	margin: var(--wpds-dimension-gap-lg) 0 0;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+/* Export. */
+
+/* The ID is because the classic form has styles by its ID. */
+#export-filters p:not(.admin-app__server-html p) {
+	margin: 0;
+}
+
+#export-filters .admin-app__section-about p {
+	margin-block-start: var(--wpds-dimension-gap-sm);
+}
+
+.admin-app__export-filters {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+	gap: var(--wpds-dimension-gap-lg);
+	margin-block-start: var(--wpds-dimension-gap-xl);
+
+	&[hidden] {
+		display: none;
+	}
+}
+
+.admin-app__export-format {
+	flex: 1;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+/* Requests for personal data. */
+
+.admin-app__requests-empty {
+	max-width: 480px;
+}
+
+.admin-app__request-progress {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-variant-numeric: tabular-nums;
+}
+
+.admin-app__request-results {
+	display: grid;
+	gap: var(--wpds-dimension-gap-sm);
+
+	&:not(:empty) {
+		margin: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl) 0;
+	}
+}
+
+/* What opens and closes. */
+
+.admin-app__disclosures {
+	overflow: hidden;
+	border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	border-radius: var(--wpds-border-radius-lg);
+	background: var(--wpds-color-background-surface-neutral-strong);
+}
+
+.admin-app__disclosure {
+	& + & {
+		border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	}
+
+	> summary {
+		display: flex;
+		gap: var(--wpds-dimension-gap-md);
+		align-items: center;
+		padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-lg);
+		cursor: var(--wpds-cursor-control);
+		list-style: none;
+
+		&::-webkit-details-marker {
+			display: none;
+		}
+
+		&:hover {
+			background: var(--wpds-color-background-surface-neutral-weak);
+		}
+
+		&:focus-visible {
+			outline: var(--wpds-border-width-focus) solid var(--wp-admin-theme-color);
+			outline-offset: -2px;
+			border-radius: var(--wpds-border-radius-lg);
+		}
+
+		> svg {
+			flex: none;
+			fill: currentcolor;
+		}
+	}
+
+	&[open] > summary > svg {
+		transform: rotate(180deg);
+	}
+}
+
+.admin-app__disclosure-title {
+	flex: 1;
+	min-width: 0;
+	font-weight: 500;
+}
+
+.admin-app__disclosure-content {
+	padding: 0 var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-lg);
+	line-height: var(--wpds-typography-line-height-md);
+
+	:is(p, ul, ol) {
+		margin: 0 0 var(--wpds-dimension-gap-sm);
+		font-size: inherit;
+	}
+
+	/* The text starts where the title does. */
+	summary:has(.admin-app__health-dot) + & {
+		padding-inline-start: calc(var(--wpds-dimension-padding-lg) + var(--wpds-dimension-gap-md) + 8px);
+	}
+}
+
+/* Site Health. */
+
+.admin-app__health-screen {
+	display: flex;
+	flex-direction: column;
+	gap: var(--wpds-dimension-gap-2xl);
+	box-sizing: border-box;
+	width: 100%;
+	max-width: calc(960px + 2 * var(--wpds-dimension-padding-2xl));
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl) var(--wpds-dimension-padding-3xl);
+
+	section > h2 {
+		margin: 0 0 var(--wpds-dimension-gap-sm);
+		padding: 0;
+		font-size: var(--wpds-typography-font-size-lg);
+		font-weight: 600;
+		line-height: var(--wpds-typography-line-height-sm);
+	}
+
+	section > p {
+		margin: 0 0 var(--wpds-dimension-gap-lg);
+		color: var(--wpds-color-foreground-content-neutral-weak);
+		font-size: var(--wpds-typography-font-size-md);
+		text-wrap: pretty;
+	}
+}
+
+.admin-app__health-summary {
+	--color: var(--wpds-color-stroke-surface-warning-strong);
+
+	display: flex;
+	gap: var(--wpds-dimension-gap-xl);
+	align-items: center;
+	padding: var(--wpds-dimension-padding-2xl);
+	border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	border-radius: var(--wpds-border-radius-lg);
+	background: var(--wpds-color-background-surface-neutral-strong);
+
+	&.is-good {
+		--color: var(--wpds-color-stroke-surface-success-strong);
+	}
+
+	:is(h2, p, ul) {
+		margin: 0;
+		padding: 0;
+	}
+
+	h2 {
+		font-size: var(--wpds-typography-font-size-xl);
+		font-weight: 600;
+		line-height: var(--wpds-typography-line-height-md);
+	}
+
+	p {
+		color: var(--wpds-color-foreground-content-neutral-weak);
+		font-size: var(--wpds-typography-font-size-md);
+		text-wrap: pretty;
+	}
+
+	ul {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--wpds-dimension-gap-xs) var(--wpds-dimension-gap-lg);
+		margin-block-start: var(--wpds-dimension-gap-md);
+		font-variant-numeric: tabular-nums;
+		list-style: none;
+	}
+
+	li {
+		display: flex;
+		gap: var(--wpds-dimension-gap-sm);
+		align-items: center;
+		margin: 0;
+	}
+
+	.admin-app__health-time {
+		margin-block-start: var(--wpds-dimension-gap-sm);
+		font-size: var(--wpds-typography-font-size-sm);
+	}
+
+	@container (max-width: 600px) {
+		flex-direction: column;
+		align-items: flex-start;
+	}
+}
+
+.admin-app__health-ring {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 88px;
+	height: 88px;
+
+	> * {
+		grid-area: 1 / 1;
+	}
+
+	svg {
+		width: 100%;
+		transform: rotate(-90deg);
+	}
+
+	circle {
+		fill: none;
+		stroke: var(--wpds-color-stroke-surface-neutral-weak);
+		stroke-width: 6;
+
+		& + circle {
+			stroke: var(--color);
+			stroke-linecap: round;
+			transition: stroke-dashoffset 0.6s cubic-bezier(0.2, 0, 0, 1);
+
+			@media (prefers-reduced-motion: reduce) {
+				transition: none;
+			}
+		}
+	}
+
+	span {
+		font-size: 24px;
+		font-variant-numeric: tabular-nums;
+		font-weight: 600;
+	}
+}
+
+.admin-app__health-dot,
+.admin-app__health-summary li::before {
+	content: "";
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--wpds-color-stroke-surface-success-strong);
+}
+
+.admin-app__health-dot.is-recommended,
+.admin-app__health-summary .is-recommended::before {
+	background: var(--wpds-color-stroke-surface-warning-strong);
+}
+
+.admin-app__health-dot.is-critical,
+.admin-app__health-summary .is-critical::before {
+	background: var(--wpds-color-stroke-surface-error-strong);
+}
+
+.admin-app__health-actions p {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-md);
+	align-items: center;
+}
+
+.admin-app__health-passed {
+	> summary {
+		width: fit-content;
+		margin-block-end: var(--wpds-dimension-gap-lg);
+		font-size: var(--wpds-typography-font-size-lg);
+		font-weight: 600;
+		cursor: var(--wpds-cursor-control);
+	}
+}
+
+/* The details about the site. */
+
+.admin-app__info-search {
+	width: 100%;
+	max-width: 360px;
+}
+
+.admin-app__info {
+	width: 100%;
+	border-collapse: collapse;
+	table-layout: fixed;
+
+	:is(th, td) {
+		padding-block: var(--wpds-dimension-padding-sm);
+		padding-inline: 0 var(--wpds-dimension-padding-md);
+		border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+		overflow-wrap: anywhere;
+		text-align: start;
+		vertical-align: top;
+	}
+
+	th {
+		width: 35%;
+		color: var(--wpds-color-foreground-content-neutral-weak);
+		font-weight: 400;
+	}
+
+	:is(ul, li) {
+		margin: 0;
+	}
+}
+
+/* The guide for the privacy policy. */
+
+.admin-app__policies-title {
+	margin: 0;
+	padding: var(--wpds-dimension-padding-2xl) 0 0;
+	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	font-size: var(--wpds-typography-font-size-xl);
+	font-weight: 600;
+}
+
+.admin-app__policy {
+	overflow: hidden;
+	border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	border-radius: var(--wpds-border-radius-lg);
+	background: var(--wpds-color-background-surface-neutral-strong);
+}
+
+.admin-app__policy-text {
+	padding: var(--wpds-dimension-padding-lg);
+
+	&:not(.is-open) {
+		max-height: 240px;
+		overflow: hidden;
+		mask-image: linear-gradient(#000 calc(100% - 64px), transparent);
+	}
+
+	> :first-child {
+		margin-block-start: 0;
+	}
+
+	> :last-child {
+		margin-block-end: 0;
+	}
+
+	:is(h2, h3) {
+		margin: var(--wpds-dimension-gap-xl) 0 var(--wpds-dimension-gap-sm);
+		padding: 0;
+		font-size: var(--wpds-typography-font-size-md);
+		font-weight: 600;
+		line-height: var(--wpds-typography-line-height-sm);
+
+		&:first-child {
+			margin-block-start: 0;
+		}
+	}
+}
+
+.admin-app .admin-app__policy-text p {
+	margin: 0 0 var(--wpds-dimension-gap-sm);
+	line-height: var(--wpds-typography-line-height-md);
+}
+
+.admin-app__policy-text .privacy-policy-tutorial {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+.admin-app__policy-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: center;
+	padding: var(--wpds-dimension-padding-sm) var(--wpds-dimension-padding-lg);
+	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+
+	> :last-child:not(:first-child) {
+		margin-inline-start: auto;
+	}
+}
