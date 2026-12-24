@@ -1,7 +1,7 @@
 import type { SupportedLayouts } from '@wordpress/dataviews';
 import type { ListSearch, Screen, View, ViewListEntry } from './types';
 
-export function getStatus( entry: ViewListEntry ) {
+export function getStatus( entry: Pick< ViewListEntry, 'view' > ) {
 	return entry.view?.filters?.find( ( { field } ) => field === 'status' )
 		?.value;
 }

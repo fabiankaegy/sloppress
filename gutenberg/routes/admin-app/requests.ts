@@ -11,6 +11,13 @@ export class RequestError extends Error {}
 export const canOutlivePage = ( body: string ) =>
 	new Blob( [ body ] ).size < 60000;
 
+const createOfflineError = () =>
+	new RequestError(
+		__(
+			'The server could not be reached. Check your connection and try again.'
+		)
+	);
+
 /** What the server still has to do, so that the next screen does not show the time before that. */
 const pending = new Set< Promise< unknown > >();
 
@@ -28,11 +35,22 @@ export async function fetchAdmin( url: string, init?: RequestInit ) {
 			...init,
 		} );
 	} catch {
-		throw new RequestError(
-			__(
-				'The server could not be reached. Check your connection and try again.'
-			)
-		);
+		throw createOfflineError();
+	}
+}
+
+/**
+ * Runs a server function, and says why when the server could not be reached.
+ *
+ * @param run Calls the function.
+ * @return What the function returned.
+ */
+export async function callServer< Result >( run: () => Promise< Result > ) {
+	try {
+		return await run();
+	} catch ( error ) {
+		// This is how `fetch()` fails without an answer.
+		throw error instanceof TypeError ? createOfflineError() : error;
 	}
 }
 
@@ -106,3 +124,21 @@ export const hasPendingChanges = () => pending.size > 0;
 
 /** Waits until the server has done everything. */
 export const waitForChanges = () => Promise.allSettled( [ ...pending ] );
+
+let lastChange: Promise< unknown > = Promise.resolve();
+
+/**
+ * Makes a change once those before it are done, so that the server gets them in the order that
+ * the user made them, and the last answer has all of them.
+ *
+ * @param save Sends the request.
+ * @return What `save()` returned.
+ */
+export function inOrder< Result >(
+	save: () => Promise< Result >
+): Promise< Result > {
+	const change = lastChange.then( save );
+	lastChange = change.catch( () => {} );
+	trackChange( change );
+	return change;
+}

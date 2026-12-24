@@ -243,7 +243,8 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateAbility extends WP_Abilitie
 
 		$create_schema = wp_get_ability( 'core/content-create' )->get_input_schema();
 		$create_data   = $create_schema['properties']['data']['properties'];
-		unset( $create_data['type'] );
+		// Only a new item can be made from blocks. The blocks of an existing one are changed one by one.
+		unset( $create_data['type'], $create_data['blocks'] );
 
 		$this->assertSame( $this->strip_descriptions( $create_data ), $this->strip_descriptions( $data['properties'] ), 'The attributes should have the same schemas as on create.' );
 	}
