@@ -10,6 +10,8 @@ import { createFromFetch, createFromReadableStream, createServerReference, encod
 import { createContext, createElement, startTransition, use, useCallback, useContext, useEffect, useState, useSyncExternalStore, useTransition } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot, hydrateRoot } from 'react-dom/client';
+import { notes, RootBoundary } from './boundary';
+import { fiberOf, turnOff } from './dom';
 import { Island } from './island';
 
 /**
@@ -94,17 +96,28 @@ function createApp( container, payload, url ) {
 			app.setTree = setTree;
 			setTree( app.payload.tree );
 		}, [] );
-		return createElement( AppContext, { value: app }, ( tree ?? { node: model.tree } ).node );
+		const { node } = tree ?? { node: model.tree };
+		return createElement( AppContext, { value: app }, container === document ? node : createElement( RootBoundary, { container, name: container.prefix }, node ) );
 	};
 	return app;
 }
 
 function hydrate( container, payload, { prefix = '', url } = {} ) {
 	const app = createApp( container, payload, url );
-	payload.model.then( ( { formState } ) => {
+	const start = ( { formState } ) => {
+		if ( container !== document && container.childNodes.every( ( { nodeType } ) => nodeType === Node.COMMENT_NODE ) ) {
+			// The server could not render the component.
+			app.root = createRoot( container, { identifierPrefix: prefix } );
+			app.root.render( createElement( app.Root ) );
+			return;
+		}
 		startTransition( () => {
 			app.root = hydrateRoot( container, createElement( app.Root ), { identifierPrefix: prefix, formState } );
 		} );
+	};
+	payload.model.then( start, ( error ) => {
+		turnOff( container.childNodes );
+		window.reportError( error );
 	} );
 }
 
@@ -124,7 +137,8 @@ const pages = new WeakMap();
  */
 export async function readPage( page ) {
 	if ( ! pages.has( page ) ) {
-		const { islands = {}, url } = JSON.parse( page.getElementById( 'wp-react-data' )?.textContent ?? '{}' );
+		const { islands = {}, notes: newNotes, url } = JSON.parse( page.getElementById( 'wp-react-data' )?.textContent ?? '{}' );
+		Object.assign( notes, newNotes );
 		const create = ( { rows, token } ) => {
 			const stream = read( ( controller ) => {
 				controller.enqueue( toBytes( rows ) );
@@ -149,6 +163,8 @@ function start() {
 		const payload = payloads.get( island.prefix );
 		if ( payload ) {
 			hydrate( island, payload, { prefix: island.prefix, url } );
+		} else {
+			turnOff( island.childNodes );
 		}
 	}
 }
@@ -156,9 +172,21 @@ function start() {
 /**
  * Returns the app that an element is in.
  *
- * @param {Element|null} element
+ * @param {EventTarget|null} element
  */
-const appOf = ( element ) => apps.get( element && [ ...apps.keys() ].findLast( ( container ) => container !== document && container.contains( element ) ) ) ?? apps.get( document );
+function appOf( element ) {
+	// An element in a portal is somewhere else on the page. Only React knows where it belongs.
+	for ( let node = element; node; node = node.parentNode ) {
+		let fiber = fiberOf( node );
+		while ( fiber?.return ) {
+			fiber = fiber.return;
+		}
+		if ( apps.has( fiber?.stateNode.containerInfo ) ) {
+			return apps.get( fiber.stateNode.containerInfo );
+		}
+	}
+	return apps.get( [ ...apps.keys() ].findLast( ( container ) => container !== document && element instanceof Node && container.contains( element ) ) ) ?? apps.get( document );
+}
 
 /** Returns the container that starts at a comment. */
 const containerAt = ( comment ) => [ ...apps.keys() ].find( ( container ) => container.start === comment );
@@ -311,8 +339,8 @@ function subscribe( listener ) {
 
 /** Connects the forms and buttons of client components to a server function. */
 export const reference = ( id ) =>
-	// The function is the same for all apps on the page, so the one with the focus is the best guess.
-	createServerReference( id, ( ...call ) => ( isEditor ? Promise.resolve() : ( appOf( document.activeElement )?.payload ?? createPayload( read( () => {} ) ) ).callServer( ...call ) ) );
+	// The function is the same for all apps on the page, so the one that the user just used is the best guess.
+	createServerReference( id, ( ...call ) => ( isEditor ? Promise.resolve() : ( appOf( window.event?.target ?? document.activeElement )?.payload ?? createPayload( read( () => {} ) ) ).callServer( ...call ) ) );
 
 /**
  * Renders the server components of an app again, for example after something changed.

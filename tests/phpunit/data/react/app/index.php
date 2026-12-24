@@ -1,13 +1,28 @@
 <?php
 return array(
+	'format'  => 2,
 	'name'    => 'test/app',
 	'blocks'  => array(),
+	'filters' => array(),
 	'refresh' => true,
-	'clients' => array( 'test/app/counter' => array( 'c0_', 'assets/counter.js' ) ),
-	'actions' => array( 'test/app' ),
-	'scripts' => array( 'react', 'react-dom', 'wp-i18n' ),
-	'style'   => 'assets/style.css',
-	'texts'   => array(
-		'internationalized-plugin' => array( array( 'This is a dummy plugin', '', '' ), array( 'Missing', '', '' ) ),
+	'clients' => array(
+		'test/app/counter' => array(
+			'file'    => 'client.php',
+			'assets'  => array( 'assets/counter.js', 'assets/shared.js' ),
+			'scripts' => array( 'react', 'wp-i18n' ),
+			'styles'  => array(),
+			'texts'   => array( 1 ),
+		),
+		'test/app/dialog'  => array(
+			'file'    => 'missing.php',
+			'assets'  => array( 'assets/dialog.js' ),
+			'scripts' => array( 'react', 'wp-components' ),
+			'styles'  => array( 'wp-components' ),
+			'texts'   => array( 0 ),
+		),
 	),
+	'actions' => array( 'test/app' ),
+	'styles'  => array(),
+	'style'   => 'assets/style.css',
+	'texts'   => array( array( 'default', 'Close', '', '' ), array( 'default', 'Open', '', '' ) ),
 );

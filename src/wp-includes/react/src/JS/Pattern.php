@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function chr, count, explode, implode, in_array, is_array, is_string, max, min, ord, preg_match, sprintf, str_contains, str_replace, str_starts_with, strlen;
+
 /**
  * Translates the pattern of a regular expression to PCRE, which has other rules for many things.
  *
@@ -23,6 +25,17 @@ final class Pattern {
 	private const WORD  = array( array( 0x30, 0x39 ), array( 0x41, 0x5A ), array( 0x5F, 0x5F ), array( 0x61, 0x7A ) );
 	private const SPACE = array( array( 0x9, 0xD ), array( 0x20, 0x20 ), array( 0xA0, 0xA0 ), array( 0x1680, 0x1680 ), array( 0x2000, 0x200A ), array( 0x2028, 0x2029 ), array( 0x202F, 0x202F ), array( 0x205F, 0x205F ), array( 0x3000, 0x3000 ), array( 0xFEFF, 0xFEFF ) );
 	private const LINE  = '\n\r\x{2028}\x{2029}';
+
+	/** The groups of characters that PCRE only knows by their letter. */
+	private const CATEGORIES = array(
+		'Letter'      => 'L',
+		'Mark'        => 'M',
+		'Number'      => 'N',
+		'Punctuation' => 'P',
+		'Symbol'      => 'S',
+		'Separator'   => 'Z',
+		'Other'       => 'C',
+	);
 
 	/** The binary properties of Unicode that patterns can use. */
 	private const PROPERTIES = array( 'ASCII_Hex_Digit', 'Alphabetic', 'Bidi_Control', 'Bidi_Mirrored', 'Case_Ignorable', 'Cased', 'Changes_When_Casefolded', 'Changes_When_Casemapped', 'Changes_When_Lowercased', 'Changes_When_NFKC_Casefolded', 'Changes_When_Titlecased', 'Changes_When_Uppercased', 'Dash', 'Default_Ignorable_Code_Point', 'Deprecated', 'Diacritic', 'Emoji', 'Emoji_Component', 'Emoji_Modifier', 'Emoji_Modifier_Base', 'Emoji_Presentation', 'Extended_Pictographic', 'Extender', 'Grapheme_Base', 'Grapheme_Extend', 'Hex_Digit', 'IDS_Binary_Operator', 'IDS_Trinary_Operator', 'ID_Continue', 'ID_Start', 'Ideographic', 'Join_Control', 'Logical_Order_Exception', 'Lowercase', 'Math', 'Noncharacter_Code_Point', 'Pattern_Syntax', 'Pattern_White_Space', 'Quotation_Mark', 'Radical', 'Regional_Indicator', 'Sentence_Terminal', 'Soft_Dotted', 'Terminal_Punctuation', 'Unified_Ideograph', 'Uppercase', 'Variation_Selector', 'White_Space', 'XID_Continue', 'XID_Start' );
@@ -496,16 +509,14 @@ final class Pattern {
 			if ( ! $this->eat( '<' ) ) {
 				$this->fail( 'Invalid named reference' );
 			}
-			$name = $this->name();
-			return $this->reference( null, $name );
+			// Groups with this name can still follow.
+			return $this->reference( $this->numbers( $this->name() ) );
 		}
 		return $this->classEscape( false );
 	}
 
 	/** Matches what a group found. A group that did not match is like an empty string. */
-	private function reference( ?array $numbers, string $name = '' ): string {
-		// Groups with this name can still follow.
-		$numbers ??= $this->numbers( $name );
+	private function reference( array $numbers ): string {
 		return '(?:' . implode( '', array_map( static fn ( int $number ): string => '(?(' . $number . ')\g{' . $number . '})', $numbers ) ) . ')';
 	}
 
@@ -656,6 +667,9 @@ final class Pattern {
 		if ( $this->sets && ! $is_negated && in_array( $name, array( 'RGI_Emoji', 'Basic_Emoji', 'Emoji_Keycap_Sequence', 'RGI_Modifier_Sequence', 'RGI_Flag_Sequence', 'RGI_Emoji_Modifier_Sequence', 'RGI_Emoji_Flag_Sequence', 'RGI_Emoji_Tag_Sequence', 'RGI_Emoji_ZWJ_Sequence' ), true ) ) {
 			return array( 'matcher' => self::EMOJI ) + self::EMPTY;
 		}
+		if ( ! class_exists( \IntlChar::class ) ) {
+			return in_array( $name, self::PROPERTIES, true ) ? $name : self::known( self::CATEGORIES[ $name ] ?? $name );
+		}
 		$property = \IntlChar::getPropertyEnum( $name );
 		if ( -1 !== $property ) {
 			foreach ( array( \IntlChar::LONG_PROPERTY_NAME, \IntlChar::SHORT_PROPERTY_NAME ) as $type ) {
@@ -668,7 +682,20 @@ final class Pattern {
 		return $this->value( 'gc', $name );
 	}
 
+	/** Returns a name that PCRE knows, for servers without the intl extension, which knows all of them. */
+	private static function known( string $name ): ?string {
+		return false === @preg_match( '/\p{' . $name . '}/u', '' ) ? null : $name;
+	}
+
 	private function value( string $property, string $name ): ?string {
+		if ( ! class_exists( \IntlChar::class ) ) {
+			return match ( $property ) {
+				'General_Category', 'gc' => self::known( self::CATEGORIES[ $name ] ?? $name ),
+				'Script', 'sc' => self::known( 'sc:' . str_replace( '_', '', $name ) ),
+				'Script_Extensions', 'scx' => self::known( 'scx:' . str_replace( '_', '', $name ) ),
+				default => null,
+			};
+		}
 		$types = array(
 			'General_Category'  => \IntlChar::PROPERTY_GENERAL_CATEGORY_MASK,
 			'gc'                => \IntlChar::PROPERTY_GENERAL_CATEGORY_MASK,

@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function array_key_exists, str_starts_with, substr;
+
 /** The objects that the language has, created when something uses them. */
 final class Realm {
 	// The prototypes that the runtime needs all the time.
@@ -35,12 +37,14 @@ final class Realm {
 	private const CLASSES = array(
 		'Array'                => ArrayProto::class,
 		'ArrayBuffer'          => ArrayBufferProto::class,
+		'AsyncDisposableStack' => AsyncDisposableStackProto::class,
 		'BigInt'               => BigIntProto::class,
 		'BigInt64Array'        => TypedArrayType::class,
 		'BigUint64Array'       => TypedArrayType::class,
 		'Boolean'              => BooleanProto::class,
 		'DataView'             => DataViewProto::class,
 		'Date'                 => DateProto::class,
+		'DisposableStack'      => DisposableStackProto::class,
 		'FinalizationRegistry' => FinalizationRegistryProto::class,
 		'Float16Array'         => TypedArrayType::class,
 		'Float32Array'         => TypedArrayType::class,
@@ -96,58 +100,6 @@ final class Realm {
 	/** @var array<string, true> */
 	private static array $deleted = array();
 
-	public static function object(): Obj {
-		return self::prototype( 'Object' );
-	}
-
-	public static function array(): Obj {
-		return self::prototype( 'Array' );
-	}
-
-	public static function function(): Obj {
-		return self::prototype( 'Function' );
-	}
-
-	public static function string(): Obj {
-		return self::prototype( 'String' );
-	}
-
-	public static function number(): Obj {
-		return self::prototype( 'Number' );
-	}
-
-	public static function boolean(): Obj {
-		return self::prototype( 'Boolean' );
-	}
-
-	public static function symbol(): Obj {
-		return self::prototype( 'Symbol' );
-	}
-
-	public static function bigint(): Obj {
-		return self::prototype( 'BigInt' );
-	}
-
-	public static function regexp(): Obj {
-		return self::prototype( 'RegExp' );
-	}
-
-	public static function promise(): Obj {
-		return self::prototype( 'Promise' );
-	}
-
-	public static function map(): Obj {
-		return self::prototype( 'Map' );
-	}
-
-	public static function set(): Obj {
-		return self::prototype( 'Set' );
-	}
-
-	public static function date(): Obj {
-		return self::prototype( 'Date' );
-	}
-
 	/** Returns the prototype for objects of a class. */
 	public static function prototype( string $name ): Obj {
 		if ( isset( self::$prototypes[ $name ] ) ) {
@@ -159,7 +111,7 @@ final class Realm {
 			'Object' === $name => null,
 			isset( ErrorProto::TYPES[ $name ] ) && 'Error' !== $name => self::prototype( 'Error' ),
 			defined( "$class::PARENT" ) => self::prototype( $class::PARENT ),
-			default => self::$object ??= self::object(),
+			default => self::$object ??= self::prototype( 'Object' ),
 		};
 		$is_error = ErrorProto::class === $class;
 		$proto    = new Native(
@@ -173,7 +125,10 @@ final class Realm {
 			$name,
 			$class::GETTERS,
 			$class::SYMBOLS,
-			$class::TAG
+			$class::TAG,
+			$class::IS_WEB && defined( "$class::CONSTANTS" ) ? $class::CONSTANTS : array(),
+			setters: $class::SETTERS,
+			is_web: $class::IS_WEB
 		);
 
 		self::$prototypes[ $name ] = $proto;
@@ -208,7 +163,7 @@ final class Realm {
 		}
 		if ( isset( self::NAMESPACES[ $name ] ) ) {
 			$class = self::NAMESPACES[ $name ];
-			return new Native( $class, $class::METHODS, proto: self::$object ??= self::object(), tag: $name, constants: defined( "$class::CONSTANTS" ) ? $class::CONSTANTS : array() );
+			return new Native( $class, $class::METHODS, proto: self::$object ??= self::prototype( 'Object' ), tag: $name, constants: defined( "$class::CONSTANTS" ) ? $class::CONSTANTS : array() );
 		}
 		return match ( $name ) {
 			'Intl' => Intl::create(),
@@ -233,11 +188,8 @@ final class Realm {
 			defined( "$class_name::IS_FUNCTION" ) => static fn ( mixed $self, mixed ...$arguments ): Obj => $class_name::adopt( $self, $class_name::make( self::$intrinsics[ $name ], ...$arguments ) ),
 			default => static fn (): never => Rt::fail( 'TypeError', "Constructor $name requires 'new'" ),
 		};
-		$length   = match ( true ) {
-			$is_error => ErrorProto::TYPES[ $name ],
-			default => $class_name::LENGTH,
-		};
-		$function = new Func( $convert, str_starts_with( $name, 'Intl.' ) ? substr( $name, 5 ) : $name, $length, $make );
+		$length   = $is_error ? ErrorProto::TYPES[ $name ] : $class_name::LENGTH;
+		$function = Func::constructor( $convert, str_starts_with( $name, 'Intl.' ) ? substr( $name, 5 ) : $name, $length, $make );
 		if ( $is_error ) {
 			$function->call = static fn ( mixed $self, mixed ...$arguments ): Err => $make( $function, ...$arguments );
 		}
@@ -256,14 +208,15 @@ final class Realm {
 			$function->proto = self::intrinsic( $class_name::PARENT );
 		}
 		foreach ( $class_name::STATIC_METHODS as $method => $arguments ) {
-			$function->define( $method, new Func( $class_name::$method( ... ), $method, $arguments, is_arrow: true ), Obj::NOT_ENUMERABLE );
+			$call = method_exists( $class_name, "static$method" ) ? "static$method" : $method;
+			$function->define( $method, new Func( $class_name::$call( ... ), $method, $arguments, is_arrow: true ), $class_name::IS_WEB ? 0 : Obj::NOT_ENUMERABLE );
 		}
 		if ( defined( "$class_name::SPECIES" ) ) {
 			$function->define( Sym::wellKnown( 'species' )->key, new Accessor( new Func( static fn ( mixed $self ): mixed => $self, 'get [Symbol.species]', is_arrow: true ) ), Obj::NOT_ENUMERABLE );
 		}
 		if ( defined( "$class_name::CONSTANTS" ) ) {
 			foreach ( $class_name::CONSTANTS as $constant => $value ) {
-				$function->define( $constant, $value, Obj::NOT_ENUMERABLE | Obj::NOT_WRITABLE | Obj::NOT_CONFIGURABLE );
+				$function->define( $constant, $value, ( $class_name::IS_WEB ? 0 : Obj::NOT_ENUMERABLE ) | Obj::NOT_WRITABLE | Obj::NOT_CONFIGURABLE );
 			}
 		}
 		if ( method_exists( $class_name, 'setUpConstructor' ) ) {
@@ -285,7 +238,7 @@ final class Realm {
 		$next       = new Func( $is_wrapper ? static fn ( Obj $self ): mixed => Rt::call( $self->props["\0next"], $self->props["\0iterator"] ) : static fn ( mixed $self ): Obj => Gen::nextNative( $tag, $self ), 'next', is_arrow: true );
 
 		$next->is_native_next = ! $is_wrapper;
-		$proto->define( 'next', $next, Obj::NOT_ENUMERABLE );
+		$proto->define( 'next', $next, str_starts_with( $tag, 'Headers' ) || str_starts_with( $tag, 'URL' ) || str_starts_with( $tag, 'FormData' ) ? 0 : Obj::NOT_ENUMERABLE );
 		if ( $is_wrapper || $is_helper ) {
 			$return = $is_helper ? static fn ( mixed $self ): Obj => Gen::returnNative( $tag, $self ) : static function ( Obj $self ): Obj {
 				$return = Rt::getMethod( $self->props["\0iterator"], 'return' );
@@ -320,9 +273,9 @@ final class Realm {
 		}
 		$tag         = Sym::wellKnown( 'toStringTag' )->key;
 		$fixed       = Obj::NOT_ENUMERABLE | Obj::NOT_WRITABLE;
-		$proto       = new Obj( array(), self::$function ??= self::function() );
+		$proto       = new Obj( array(), self::$function ??= self::prototype( 'Function' ) );
 		$fail        = FunctionProto::make( ... );
-		$constructor = new Func( FunctionProto::convert( ... ), $kind, 1, $fail );
+		$constructor = Func::constructor( FunctionProto::convert( ... ), $kind, 1, $fail );
 
 		self::$prototypes[ $kind ] = $proto;
 		$constructor->proto        = self::intrinsic( 'Function' );

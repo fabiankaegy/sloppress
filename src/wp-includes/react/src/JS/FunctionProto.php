@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function count, is_float, is_int, is_string, max, preg_match;
+
 /** `Function` */
 final class FunctionProto extends Builtin {
 	public const LENGTH  = 1;

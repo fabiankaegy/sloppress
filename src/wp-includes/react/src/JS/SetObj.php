@@ -11,7 +11,7 @@ final class SetObj extends Obj {
 
 	public function __construct( ?Obj $proto = null ) {
 		$this->props = array();
-		$this->proto = $proto ?? Realm::$set ??= Realm::set();
+		$this->proto = $proto ?? Realm::$set ??= Realm::prototype( 'Set' );
 		$this->map   = new MapObj();
 	}
 

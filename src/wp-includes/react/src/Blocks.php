@@ -4,9 +4,11 @@ declare( strict_types = 1 );
 
 namespace WordPress\React;
 
-use WordPress\React\Api\React;
+use WordPress\React\Api\{Interactivity, React};
 use WordPress\React\Flight\{ClientReference, Hooks, LocalReference};
 use WordPress\React\JS\{Arr, Interop, Obj, Promise, Sym};
+
+use function count, in_array, is_array, is_string, sprintf, trim;
 
 /**
  * Renders blocks with React components, and puts components around blocks.
@@ -48,6 +50,12 @@ final class Blocks {
 
 	/** @var list<array{0: int, 1: string, 2: int, 3: array<string, true>}> The states of the trees around this one. */
 	private static array $outer = array();
+
+	/** The outermost block of a tree that the browser already has. */
+	private static ?\WP_Block $root = null;
+
+	/** @var \WeakMap<\WP_Block, array{0: array, 1: array}> What `attributes()` returned, after what it was for. */
+	private static \WeakMap $attributes;
 
 	/** Whether to render what was in the content of a post again. */
 	private static bool $was_in_content = false;
@@ -219,14 +227,12 @@ final class Blocks {
 			$prefix = self::$prefix . ++self::$count . '-';
 			// What the component does with other blocks is its own business, unless it uses `<Blocks>`.
 			self::start_tree( $prefix );
-			Page::$error = null;
 			try {
 				$node = App::evaluate(
 					$element,
 					array(
 						'identifierPrefix' => $prefix,
 						'cache'            => self::$cache,
-						'onError'          => Page::log( ... ),
 						// `Page::island()` has the reason.
 						'preloadImages'    => false,
 					),
@@ -249,7 +255,20 @@ final class Blocks {
 
 	/** Renders an app in the tree of the component around it. */
 	public static function app( string $name, Element $element ): string {
-		[ $node, $html ] = self::evaluate( $name, $element );
+		return self::part( $name, ...self::evaluate( $name, $element ) );
+	}
+
+	/**
+	 * Returns the HTML for something in the tree of another component.
+	 *
+	 * @param string $name The block or app.
+	 */
+	private static function part( string $name, mixed $node, string $html ): string {
+		if ( Slots::needs_react( $html ) ) {
+			$id   = self::$prefix . ++self::$count;
+			$node = Interactivity::wrap_block( $node, $id );
+			Page::prepare_note( $id, $name );
+		}
 		return Slots::wrap( $node, $html );
 	}
 
@@ -380,14 +399,15 @@ final class Blocks {
 		}
 		$post = $GLOBALS['post'] ?? null;
 		try {
-			return self::evaluate( $app, new Element( $component, $props ) );
-		} catch ( \Throwable $error ) {
-			// The rest of the page still works.
-			$html = Page::error_html( $error, $block->name );
-			return array( Slots::html( $html ), $html );
+			$result = self::attempt( $block, static fn (): array => self::evaluate( $app, new Element( $component, $props ) ), $error );
 		} finally {
 			self::set_post( $post );
 		}
+		if ( $error ) {
+			$note   = Page::note( $block->name, $error->getMessage() );
+			$result = array( $note ? Slots::html( $note ) : null, $note );
+		}
+		return $result;
 	}
 
 	/**
@@ -528,8 +548,6 @@ final class Blocks {
 		self::enter( $block );
 		try {
 			return self::complete( $html, $filters, $block );
-		} catch ( \Throwable $error ) {
-			return Page::error_html( $error, $block->name );
 		} finally {
 			self::leave( $block );
 			if ( ! self::$outer ) {
@@ -555,11 +573,22 @@ final class Blocks {
 				'context'    => Interop::toJs( (object) ( $is_public ? array() : $block->context ) ),
 				'children'   => Slots::html( $has_node ? Slots::wrap( $node, $html ) : ( $rendered ? Page::protect( $html ) : self::text( $html ) ) ),
 			);
-			[ $node, $html ] = self::evaluate( $app, new Element( $component, $props ) );
-			$has_node        = true;
+			$result          = self::attempt( $block, static fn (): array => self::evaluate( $app, new Element( $component, $props ) ), $error );
+			if ( $result ) {
+				[ $node, $html ] = $result;
+				$has_node        = true;
+				continue;
+			}
+			$note     = Page::note( $app, "The component around \"$block->name\" failed: " . $error->getMessage() );
+			$has_node = $has_node && '' === $note;
+			$html    .= $note;
 		}
 		if ( 1 < self::$depth ) {
-			return $has_node ? Slots::wrap( $node, $html ) : Page::protect( $html );
+			if ( ! $has_node ) {
+				$html = Page::protect( $html );
+				$node = Slots::html( $html );
+			}
+			return $block === self::$root ? Slots::wrap( $node, $html ) : self::part( $block->name, $node, $html );
 		}
 		// Inner blocks get everything that the blocks around them provide.
 		$context = \Closure::bind( static fn (): array => $block->available_context, null, \WP_Block::class )();
@@ -567,13 +596,30 @@ final class Blocks {
 		if ( Slots::needs_react( $html ) ) {
 			$nodes = $has_node ? Slots::original( $node ) : Slots::read( Page::protect( $html ) );
 		}
-		return self::add_region( Page::island( $nodes ?? Slots::remove( $html ), self::$prefix, $source ), $block->parsed_block );
+		$nodes ??= Slots::remove( $html );
+		Page::prepare_note( self::$prefix, $block->name );
+		// Some components only work in the browser, which renders them then.
+		return self::attempt( $block, static fn (): string => self::add_region( Page::island( $nodes, self::$prefix, $source ), $block->parsed_block ) ) ?? Page::island( $nodes, self::$prefix, $source, has_html: false );
+	}
+
+	/** Calls a function that runs components. If one fails, only this block is missing, and not the rest of the page. */
+	private static function attempt( \WP_Block $block, \Closure $run, ?\Throwable &$error = null ): mixed {
+		try {
+			return $run();
+		} catch ( \Throwable $error ) {
+			if ( Page::is_response() ) {
+				throw $error; // The browser keeps what it has.
+			}
+			wp_trigger_error( '', sprintf( 'A React component of the block "%s" failed: %s', $block->name, $error->getMessage() ), E_USER_WARNING );
+			return null;
+		}
 	}
 
 	/** Renders a block again that `finish()` rendered. */
 	public static function tree( array $parsed_block, array $context, bool $is_content ): Arr {
 		self::$was_in_content = $is_content;
-		return Slots::read( self::inside( static fn (): string => new \WP_Block( $parsed_block, $context )->render() ) );
+		self::$root           = new \WP_Block( $parsed_block, $context );
+		return Slots::read( self::inside( self::$root->render( ... ) ) );
 	}
 
 	/** Does what `WP_Block::render()` does for inner blocks. */
@@ -612,6 +658,17 @@ final class Blocks {
 
 	/** Adds the attributes that are only in the HTML of the block. */
 	private static function attributes( \WP_Block $block, array $attributes ): array {
+		self::$attributes ??= new \WeakMap();
+		// The block needs them, and the one around it for `innerBlocks`.
+		[ $previous, $result ] = self::$attributes[ $block ] ?? array( null, null );
+		if ( $previous !== $attributes ) {
+			$result                     = self::read_attributes( $block, $attributes );
+			self::$attributes[ $block ] = array( $attributes, $result );
+		}
+		return $result;
+	}
+
+	private static function read_attributes( \WP_Block $block, array $attributes ): array {
 		$all    = $block->block_type->attributes ?? array();
 		$schema = $all;
 		if ( block_has_support( $block->block_type, 'anchor' ) && ! isset( $attributes['anchor'] ) ) {

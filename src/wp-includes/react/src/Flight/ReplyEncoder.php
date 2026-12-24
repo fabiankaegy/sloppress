@@ -8,6 +8,8 @@ use WordPress\React\Element;
 use WordPress\React\JS\{Arr, BigInt, DateObj, File, FormData, Func, Interop, Json, MapObj, Nil, Obj, Promise, Rt, SetObj, Sym};
 use WordPress\React\Suspend;
 
+use function implode, is_array, is_object, is_string, str_contains, str_starts_with, trim;
+
 /** Writes arguments of server functions into the fields of a form. `Reply` reads them. */
 final class ReplyEncoder {
 	/** @var list<array{0: int|string, 1: mixed}> */
@@ -83,11 +85,8 @@ final class ReplyEncoder {
 			}
 			return '[' . implode( ',', $items ) . ']';
 		}
-		if ( $value instanceof MapObj ) {
-			return $this->outline( '$Q', new Arr( iterator_to_array( $value->entries(), false ) ) );
-		}
-		if ( $value instanceof SetObj ) {
-			return $this->outline( '$W', new Arr( iterator_to_array( $value->entries(), false ) ) );
+		if ( $value instanceof MapObj || $value instanceof SetObj ) {
+			return $this->outline( $value instanceof MapObj ? '$Q' : '$W', new Arr( iterator_to_array( $value->entries(), false ) ) );
 		}
 		if ( $value instanceof FormData ) {
 			$id = ++$this->last_id;

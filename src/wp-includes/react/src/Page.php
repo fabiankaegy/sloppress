@@ -6,6 +6,9 @@ namespace WordPress\React;
 
 use WordPress\React\Flight\{Reply, Request as FlightRequest, ServerReference};
 use WordPress\React\JS\{DateObj, File, FormData, Interop, Intl, Loop, Obj, Promise, Realm, Rt};
+use WordPress\React\Server\Hooks;
+
+use function array_slice, count, implode, in_array, is_array, is_string, ord, preg_replace, sprintf, str_replace, str_starts_with, strlen, strtr, substr, trim;
 
 /**
  * Connects apps to WordPress: their files, scripts and URLs, and the requests that the browser sends.
@@ -18,6 +21,12 @@ final class Page {
 	/** What `runtime.js` sends. */
 	private const FUNCTION_HEADER = 'HTTP_X_WP_REACT_FUNCTION';
 	private const APP_HEADER      = 'HTTP_X_WP_REACT_APP';
+
+	/** An admin screen that already shows the page sends this, because it only needs the data of the next one. */
+	private const ROWS_HEADER = 'HTTP_X_WP_REACT_ROWS';
+
+	/** The version of what `tools/slopfork/react/build.js` writes. Change it there, too. */
+	private const FORMAT = 2;
 
 	/** @var array<string, array> What is in the `index.php` of each app, and its `path`. */
 	private static array $apps = array();
@@ -37,8 +46,10 @@ final class Page {
 	/** @var ?array{0: ?Promise, 1: ?array} The result of a server function, and what to render again. */
 	private static ?array $response = null;
 
-	/** The first error of the current app. */
-	public static ?\Throwable $error = null;
+	/** Whether an app renders the whole document. */
+	private static bool $is_document = false;
+
+	private static bool $has_events_script = false;
 
 	/** Whether this is the response to a server function, which has no scripts. */
 	private static bool $is_response = false;
@@ -46,35 +57,43 @@ final class Page {
 	/** @var array<string, array{rows: string|array{0: string}, token?: string}> What the browser needs to start apps, by their prefix. */
 	private static array $islands = array();
 
+	/** @var array<string, string> What the browser shows if one of them fails, by their names. */
+	private static array $notes = array();
+
+	/** @var array<string, true> The scripts that the components on the page need. */
+	private static array $scripts = array( self::SCRIPT => true );
+
+	/** @var array<string, true> The client modules whose texts are on the page. */
+	private static array $translated = array();
+
 	/** @var array<string, bool> Tags for `<head>`, and whether they still have to be printed. */
 	private static array $head = array();
 
-	/** Sets what does not depend on an app. */
+	/** Sets the time zone and the language, which can change during a request, for example with `switch_to_locale()`. */
 	public static function init(): void {
-		static $is_ready = false;
-		if ( ! $is_ready ) {
-			$is_ready = true;
-			Modules::register( '@wordpress/i18n', Api\I18n::exports( ... ) );
-		}
-		// These can change during a request, for example with `switch_to_locale()`.
 		DateObj::setTimezone( wp_timezone() );
 		Intl::setLocale( determine_locale() );
 	}
 
 	/**
 	 * @param string $path The directory that `tools/slopfork/react/build.js` created.
-	 * @return string The name of the app.
+	 * @return string|false The name of the app, or false if it has to be built again.
 	 */
-	public static function register( string $path ): string {
+	public static function register( string $path ): string|false {
 		$path = wp_normalize_path( (string) realpath( $path ) );
 		$app  = require "$path/index.php";
 		if ( isset( $app['watch'] ) ) {
 			$app = self::watch( $path, $app );
 		}
+		if ( self::FORMAT !== ( $app['format'] ?? null ) ) {
+			/* translators: %s: Path of a directory. */
+			_doing_it_wrong( 'wp_register_react_app', sprintf( __( 'Another version of WordPress built the React app in %s. Build it again.' ), '<code>' . esc_html( $path ) . '</code>' ), '7.3.0' );
+			return false;
+		}
 		$name = $app['name'];
 		$url  = dirname( (string) get_block_asset_url( "$path/index.php" ) );
-		foreach ( $app['clients'] as $id => [ $prefix, $asset ] ) {
-			Modules::register_client( $id, "$path/client.php", "$url/$asset", $prefix );
+		foreach ( $app['clients'] as $id => $client ) {
+			Modules::register_client( $id, "$path/{$client['file']}", array_map( static fn ( string $asset ): string => "$url/$asset", $client['assets'] ) );
 		}
 		foreach ( $app['actions'] as $id ) {
 			Modules::register_server( $id, "$path/server.php" );
@@ -82,13 +101,16 @@ final class Page {
 		if ( $app['style'] ) {
 			$app['style_handle'] = 'react-' . str_replace( '/', '-', $name );
 			wp_register_style( $app['style_handle'], "$url/{$app['style']}", array(), null );
-			wp_style_add_data( $app['style_handle'], 'path', "$path/{$app['style']}" );
+			wp_style_add_data( $app['style_handle'], 'rtl', 'replace' );
+			wp_style_add_data( $app['style_handle'], 'path', "$path/" . ( is_rtl() ? str_replace( '.css', '-rtl.css', $app['style'] ) : $app['style'] ) );
 		}
 		self::$apps[ $name ] = array( 'path' => $path ) + $app;
+		add_action( 'wp_head', array( self::class, 'print_events_script' ), 0 );
+		add_action( 'admin_head', array( self::class, 'print_events_script' ), 0 );
 		add_action( 'wp_head', array( self::class, 'print_head' ), 3 );
 		add_action( 'wp_footer', array( self::class, 'print_footer' ) );
-		if ( $app['blocks'] || ! empty( $app['filters'] ) ) {
-			Blocks::register( $name, $app['blocks'], $app['filters'] ?? array(), self::register_editor( $name, $url ) );
+		if ( $app['blocks'] || $app['filters'] ) {
+			Blocks::register( $name, $app['blocks'], $app['filters'], self::register_editor( $name, $url ) );
 		}
 		foreach ( $app['types'] ?? array() as $type ) {
 			if ( ! \WP_Block_Type_Registry::get_instance()->is_registered( substr( $type, strlen( 'types/' ) ) ) ) {
@@ -106,7 +128,7 @@ final class Page {
 	private static function watch( string $path, array $app ): array {
 		// Otherwise, PHP looks for changes only every few seconds.
 		if ( function_exists( 'opcache_invalidate' ) && ! ini_get( 'opcache.restrict_api' ) ) {
-			array_map( opcache_invalidate( ... ), array( "$path/index.php", "$path/server.php", "$path/client.php" ) );
+			array_map( opcache_invalidate( ... ), array( "$path/index.php", "$path/server.php", ...glob( "$path/client/*.php" ) ) );
 			$app = require "$path/index.php";
 		}
 		if ( isset( $app['watch'] ) && current_user_can( 'activate_plugins' ) ) {
@@ -168,41 +190,56 @@ final class Page {
 		return array(
 			'identifierPrefix' => $prefix,
 			'formState'        => self::$form_state,
-			'onError'          => self::log( ... ),
 		);
 	}
 
-	public static function log( \Throwable $error, string $stack = '' ): void {
-		error_log( $error . ( $stack ? "\n\nIt happened in:$stack" : '' ) );
-		self::$error ??= $error;
-	}
-
-	/** Returns what an app shows instead of its HTML: nothing, or the reason for someone who works on the site. */
-	public static function error_html( \Throwable $error, string $name ): string {
-		if ( ! self::$error ) {
-			self::log( $error );
-		}
-		// Errors of server components have a general message for the browser.
-		$error       = self::$error;
-		self::$error = null;
-		return self::shows_errors() ? sprintf( '<pre role="alert" style="white-space:pre-wrap">%s</pre>', esc_html( "$name: {$error->getMessage()}" ) ) : '';
-	}
-
-	private static function enqueue( string $name, bool $has_clients ): void {
+	/**
+	 * Enqueues what an app needs on this page.
+	 *
+	 * @param string            $name
+	 * @param list<string>|null $clients  The modules with client components that are on the page, or `null` for all of the app.
+	 * @param bool              $is_alive Whether the browser continues with the app.
+	 */
+	private static function enqueue( string $name, ?array $clients, bool $is_alive ): void {
 		$app = self::$apps[ $name ];
+		$clients = null === $clients ? $app['clients'] : array_intersect_key( $app['clients'], array_flip( $clients ) );
 		// Packages of WordPress, such as `wp-components`.
-		array_map( wp_enqueue_style( ... ), array_filter( $app['styles'] ?? array(), static fn ( string $handle ): bool => wp_style_is( $handle, 'registered' ) ) );
+		array_map( wp_enqueue_style( ... ), array_filter( array_merge( $app['styles'], ...array_column( $clients, 'styles' ) ), static fn ( string $handle ): bool => wp_style_is( $handle, 'registered' ) ) );
 		if ( isset( $app['style_handle'] ) ) {
 			wp_enqueue_style( $app['style_handle'] );
 		}
 		self::enqueue_component_styles();
-		if ( $has_clients ) {
-			array_map( wp_enqueue_script( ... ), array( ...$app['scripts'], self::SCRIPT ) );
-			if ( ! isset( $app['has_texts'] ) ) {
-				self::$apps[ $name ]['has_texts'] = true;
-				wp_add_inline_script( self::SCRIPT, Api\I18n::script( $app['texts'] ), 'before' );
-			}
+		if ( $is_alive ) {
+			self::$scripts += array_fill_keys( array_merge( ...array_column( $clients, 'scripts' ) ), true );
+			array_map( wp_enqueue_script( ... ), array_keys( self::$scripts ) );
+			$texts             = array_merge( ...array_column( array_diff_key( $clients, self::$translated ), 'texts' ) );
+			self::$translated += array_fill_keys( array_keys( $clients ), true );
+			wp_add_inline_script( self::SCRIPT, Api\I18n::script( array_values( array_intersect_key( $app['texts'], array_flip( $texts ) ) ) ), 'before' );
 		}
+	}
+
+	/**
+	 * Returns the tags of what a client component needs that is not on every page with React.
+	 *
+	 * A server function can return a component that was not on the page. The browser adds the tags that it does not have.
+	 */
+	private static function tags( string $module ): string {
+		$app = array_find( self::$apps, static fn ( array $app ): bool => isset( $app['clients'][ $module ] ) );
+		if ( ! $app ) {
+			return '';
+		}
+		$client  = $app['clients'][ $module ];
+		$scripts = wp_scripts();
+		if ( ! $scripts->query( self::SCRIPT, 'done' ) ) {
+			$scripts->all_deps( self::SCRIPT );
+			$scripts->done  = $scripts->to_do;
+			$scripts->to_do = array();
+		}
+		ob_start();
+		wp_styles()->do_items( array( ...$client['styles'], ...(array) ( $app['style_handle'] ?? array() ) ) );
+		$scripts->do_items( $client['scripts'] );
+		$texts = Api\I18n::script( array_values( array_intersect_key( $app['texts'], array_flip( $client['texts'] ) ) ) );
+		return trim( ob_get_clean() . ( '' === $texts ? '' : wp_get_inline_script_tag( $texts ) ) );
 	}
 
 	/**
@@ -233,7 +270,11 @@ final class Page {
 		if ( Blocks::is_inside() ) {
 			return Blocks::app( $name, $element );
 		}
+		if ( is_admin() ) {
+			self::expect_large_app();
+		}
 		$prefix = self::prefix( $name );
+		self::prepare_note( $prefix, $name );
 		Blocks::start_tree( $prefix );
 		try {
 			return self::island( $element, $prefix, array( 'app', $name, $props ), $name );
@@ -248,25 +289,30 @@ final class Page {
 	 * There is no element around it, because themes style blocks as the children of their container.
 	 * Instead, comments tell the browser where it starts and ends.
 	 *
-	 * @param mixed       $node   If it is a string, it is HTML that does not need React.
+	 * @param mixed       $node     If it is a string, it is HTML that does not need React.
 	 * @param string      $prefix
-	 * @param array       $source How to render it again. See `tree()`.
-	 * @param string|null $name   The app, if it is one. The tree can also need those of blocks in it.
+	 * @param array       $source   How to render it again. See `tree()`.
+	 * @param string|null $name     The app, if it is one. The tree can also need those of blocks in it.
+	 * @param bool        $has_html Whether to render the HTML. Without it, the browser does that.
 	 */
-	public static function island( mixed $node, string $prefix, array $source, ?string $name = null ): string {
+	public static function island( mixed $node, string $prefix, array $source, ?string $name = null, bool $has_html = true ): string {
 		$options    = array(
 			'separateHead'  => true,
 			// WordPress adds `srcset` and `loading` later, so the browser might want another file, or none yet.
 			'preloadImages' => false,
 		);
-		self::$error = null;
-		$app         = is_string( $node ) ? array( 'html' => $node ) : App::render( $node, $options + self::options( $prefix ) );
+		$app        = match ( true ) {
+			is_string( $node ) => array( 'html' => $node ),
+			// Pages of the site can be in a cache that does not know the header.
+			! $has_html, is_admin() && isset( $_SERVER[ self::ROWS_HEADER ] ) => self::rows( $node, $prefix ),
+			default => App::render( $node, $options + self::options( $prefix ) ),
+		};
 		$html       = self::protect( $app['html'] );
 		$is_page    = ! self::$is_response && ! is_feed() && ! doing_filter( 'get_the_excerpt' ) && ! wp_is_serving_rest_request();
 		$has_client = $is_page && isset( $app['rows'] );
 		$names      = array_unique( array( ...(array) $name, ...Blocks::take_apps() ) );
 		foreach ( $names as $name ) {
-			self::enqueue( $name, $has_client );
+			self::enqueue( $name, $app['clients'] ?? array(), $has_client );
 		}
 		if ( $is_page ) {
 			self::$head += array_fill_keys( preg_split( '/(?<=>)(?=<(?:link|meta|script|style|title)\b)/', $app['head'] ?? '', -1, PREG_SPLIT_NO_EMPTY ), true );
@@ -275,7 +321,27 @@ final class Page {
 			return $html;
 		}
 		self::$islands[ $prefix ] = array( 'rows' => App::portable( $app['rows'] ) ) + self::token( $names, $source, $prefix );
-		return "<!--wp-react:$prefix-->$html<!--/&--><!--/wp-react:$prefix-->";
+		$script = did_action( is_admin() ? 'admin_head' : 'wp_head' ) ? self::take_events_script() : '';
+		return "<!--wp-react:$prefix-->$html<!--/&-->$script<!--/wp-react:$prefix-->";
+	}
+
+	/** Whether the browser already has the page, and called a server function. */
+	public static function is_response(): bool {
+		return self::$is_response;
+	}
+
+	/** Returns a tree without its HTML. */
+	private static function rows( mixed $node, string $prefix ): array {
+		$app = App::rows( $node, self::options( $prefix ) );
+		// The code of packages adds their styles when it runs, and the router turns off those that the page does not have.
+		foreach ( $app['clients'] as $module ) {
+			try {
+				Modules::client( $module, 'default' );
+			} catch ( \Throwable ) {
+				continue; // The browser can still run it.
+			}
+		}
+		return $app;
 	}
 
 	/** Returns what identifies a tree. It is the same on the next page, so that the tree can stay when the browser goes there. */
@@ -289,6 +355,57 @@ final class Page {
 		return set_url_scheme( 'http://' . wp_unslash( $_SERVER['HTTP_HOST'] ?? '' ) . wp_unslash( $_SERVER['REQUEST_URI'] ?? '/' ) );
 	}
 
+	/**
+	 * Returns a note about a component that failed, for people who can edit the page. Visitors get nothing.
+	 *
+	 * @param string      $name  The name of the block or app.
+	 * @param string|null $error The message, if there is one already. Otherwise, the browser adds it.
+	 */
+	public static function note( string $name, ?string $error = null ): string {
+		$post = is_admin() ? 0 : (int) get_the_ID();
+		if ( ! ( $post ? current_user_can( 'edit_post', $post ) : current_user_can( 'edit_theme_options' ) ) ) {
+			return '';
+		}
+		$title = \WP_Block_Type_Registry::get_instance()->get_registered( $name )->title ?? '';
+		/* translators: %s: The title of a block, or the name of an app. */
+		$html = '<strong>' . esc_html( sprintf( __( '%s does not work.' ), $title ? $title : $name ) ) . '</strong> ' . esc_html__( 'Only people who can edit this page see this note.' );
+		$link = $post ? get_edit_post_link( $post ) : null;
+		if ( $link ) {
+			$html .= sprintf( ' <a href="%s">%s</a>', esc_url( $link ), esc_html__( 'Edit' ) );
+		}
+		// The message can have details that are only for developers.
+		if ( current_user_can( 'activate_plugins' ) ) {
+			$html .= '<br><code>' . esc_html( $name . ( null === $error ? '' : ": $error" ) ) . '</code>';
+		}
+		return "<p role=\"note\" style=\"box-sizing:border-box;border:1px dashed;padding:1em;font-size:14px\">$html</p>";
+	}
+
+	/** Prepares the note for a component that fails in the browser. */
+	public static function prepare_note( string $id, string $name ): void {
+		$note = self::$is_response || ! is_user_logged_in() ? '' : self::note( $name );
+		if ( $note ) {
+			self::$notes[ $id ] = $note;
+		}
+	}
+
+	/** Prints the script for early events in `<head>` if the page has components for sure. Otherwise, the first one brings it. */
+	public static function print_events_script(): void {
+		if ( self::$islands || self::$is_document ) {
+			echo self::take_events_script();
+		}
+	}
+
+	/** Returns the script that keeps what people do before React is ready, but only once. */
+	private static function take_events_script(): string {
+		$file = ABSPATH . WPINC . '/js/dist/react-server-events' . wp_scripts_get_suffix() . '.js';
+		if ( self::$has_events_script || ! is_readable( $file ) ) {
+			return '';
+		}
+		self::$has_events_script = true;
+		// React would find a line break after it.
+		return trim( wp_get_inline_script_tag( (string) file_get_contents( $file ) ) );
+	}
+
 	/** Block themes render blocks before `<head>`. Otherwise, the rest is in the footer. */
 	public static function print_head(): void {
 		echo implode( '', array_keys( self::$head, true, true ) );
@@ -298,10 +415,7 @@ final class Page {
 	public static function print_footer(): void {
 		self::print_head();
 		if ( self::$islands ) {
-			$scripts = array( self::SCRIPT );
-			foreach ( self::$apps as $app ) {
-				array_push( $scripts, ...( isset( $app['has_texts'] ) ? $app['scripts'] : array() ) );
-			}
+			$scripts = array_keys( self::$scripts );
 			for ( $index = 0; $index < count( $scripts ); $index++ ) {
 				$scripts = array_values( array_unique( array( ...$scripts, ...( wp_scripts()->registered[ $scripts[ $index ] ]->deps ?? array() ) ) ) );
 			}
@@ -309,7 +423,7 @@ final class Page {
 				'url'     => self::url(),
 				'scripts' => $scripts, // The browser can come here from a page without React.
 				'islands' => self::$islands,
-			);
+			) + array_filter( array( 'notes' => self::$notes ) );
 			wp_print_inline_script_tag(
 				wp_json_encode( $data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ),
 				array(
@@ -318,6 +432,14 @@ final class Page {
 				)
 			);
 			self::$islands = array();
+			self::$notes   = array();
+		}
+	}
+
+	/** Prepares for an app that is most of the page. Processes that do more than one page keep PHP's settings. */
+	private static function expect_large_app(): void {
+		if ( 'cli' !== PHP_SAPI ) {
+			Hooks::pause_garbage_collector();
 		}
 	}
 
@@ -326,11 +448,13 @@ final class Page {
 		if ( self::$response ) {
 			self::respond();
 		}
+		self::expect_large_app();
 		$prefix = self::prefix( $name );
 		Blocks::start_tree( $prefix );
 		$node   = self::element( $name, $props );
 		$data   = wp_json_encode( (object) ( array( 'prefix' => $prefix, 'url' => self::url() ) + self::token( array( $name ), array( 'app', $name, $props ), $prefix ) ), JSON_HEX_TAG | JSON_UNESCAPED_SLASHES );
-		self::enqueue( $name, true );
+		self::enqueue( $name, null, true );
+		self::$is_document = true;
 		// The browser cannot replace a document with parts of another one.
 		wp_interactivity_config( 'core/router', array( 'clientNavigationDisabled' => true ) );
 		remove_action( 'wp_footer', 'the_block_template_skip_link' ); // This is not a block template.
@@ -347,8 +471,7 @@ final class Page {
 		App::stream(
 			$node,
 			static function ( string $html ): void {
-				echo $html;
-				flush();
+				self::send( $html );
 			},
 			array(
 				'wait'    => self::$has_no_scripts,
@@ -356,14 +479,17 @@ final class Page {
 					self::enqueue_component_styles();
 					return $capture( wp_head( ... ) );
 				},
-				'scripts' => static function () use ( $name, $data, $capture ): string {
+				'scripts' => static function () use ( $data, $capture ): string {
 					// The browser runs these before the rest of the page arrives, and not after all of it.
 					wp_scripts()->add_data( self::SCRIPT, 'strategy', false );
-					return wp_get_inline_script_tag( 'window.__wpReactApp=' . $data ) . $capture( static fn (): array => wp_scripts()->do_items( array( ...self::$apps[ $name ]['scripts'], self::SCRIPT ) ) );
+					// This one starts the components, which need the others. `wp_head()` left them in another order.
+					wp_scripts()->to_do = array();
+					$scripts            = array( ...array_keys( array_diff_key( self::$scripts, array( self::SCRIPT => true ) ) ), self::SCRIPT );
+					return wp_get_inline_script_tag( 'window.__wpReactApp=' . $data ) . $capture( static fn (): array => wp_scripts()->do_items( $scripts ) );
 				},
 				'footer'  => static function () use ( $capture, $prefix ): string {
 					foreach ( Blocks::take_apps() as $name ) {
-						self::enqueue( $name, true );
+						self::enqueue( $name, null, true );
 					}
 					return "<!--/wp-react:$prefix-->" . $capture( wp_footer( ... ) );
 				},
@@ -539,16 +665,31 @@ final class Page {
 		status_header( 200 );
 		header( 'Content-Type: text/x-component; charset=utf-8' );
 		header( 'X-Accel-Buffering: no' );
-		$request = new FlightRequest( new Obj( $props ), array( 'identifierPrefix' => $prefix ?? '' ) );
+		$request = new FlightRequest(
+			new Obj( $props ),
+			array(
+				'identifierPrefix' => $prefix ?? '',
+				'tags'             => self::tags( ... ),
+			)
+		);
 		$request->start();
 		$request->flow(
 			static function ( string $rows ): void {
-				echo $rows;
-				flush();
+				self::send( $rows );
 			}
 		);
 		Loop::run( $request->is_closed( ... ) );
 		exit;
+	}
+
+	/** Sends a part of the response now. */
+	private static function send( string $part ): void {
+		echo $part;
+		// The setting `output_buffering` collects small parts. Other buffers are for the complete page, and stay.
+		if ( ( ob_get_status()['chunk_size'] ?? 0 ) > 1 ) {
+			ob_flush();
+		}
+		flush();
 	}
 
 	private static function call( ServerReference $action ): Promise {

@@ -77,7 +77,7 @@ final class Gen extends Obj {
 
 	/** Checks what a method was called on. Every kind of iterator has its own `next()`. */
 	private static function self( mixed $self, string $tag = '' ): self {
-		return $self instanceof self && $self->tag === $tag ? $self : Rt::fail( 'TypeError', "next method called on incompatible receiver " . Rt::describe( $self ) );
+		return $self instanceof self && $self->tag === $tag ? $self : Rt::fail( 'TypeError', 'Iterator method called on incompatible receiver ' . Rt::describe( $self ) );
 	}
 
 	public static function next( mixed $self, mixed $value = null ): Obj {
@@ -162,13 +162,14 @@ final class Gen extends Obj {
 		return self::forward( $iterator, $iterator->get( 'next' ) );
 	}
 
-	/** Passes everything on to another iterator. */
-	private static function forward( Obj $iterator, mixed $next ): \Generator {
+	/** Passes everything on to another iterator. Async generators wait for what it returns. */
+	public static function forward( Obj $iterator, mixed $next, ?\Closure $wait = null ): \Generator {
 		$method   = $next;
 		$argument = null;
 		$is_end   = false;
 		while ( true ) {
 			$result = Rt::call( $method, $iterator, $argument );
+			$result = $wait ? $wait( $result ) : $result;
 			if ( ! $result instanceof Obj ) {
 				Rt::fail( 'TypeError', 'Iterator result ' . Rt::display( $result ) . ' is not an object' );
 			}
@@ -188,7 +189,8 @@ final class Gen extends Obj {
 			} catch ( \Throwable $error ) {
 				$method = Rt::getMethod( $iterator, 'throw' );
 				if ( ! $method ) {
-					Rt::close( $iterator );
+					$return = $wait ? Rt::getMethod( $iterator, 'return' ) : null;
+					$return ? $wait( Rt::call( $return, $iterator ) ) : Rt::close( $iterator );
 					Rt::fail( 'TypeError', 'The iterator does not provide a throw method' );
 				}
 				$argument = Rt::caught( $error );

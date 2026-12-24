@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function in_array, is_float, is_int, is_nan, max, min, strlen;
+
 /** `Math` */
 final class MathApi {
 	public const METHODS = array(

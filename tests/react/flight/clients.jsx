@@ -84,3 +84,28 @@ export default function Main( { title } ) {
 export function Broken() {
 	throw new Error( 'client' );
 }
+const contents = new WeakMap();
+async function read( from ) {
+	if ( from instanceof Blob ) {
+		return [ from.type, from.size, ( await from.text() ).slice( 0, 20 ) ];
+	}
+	const items = [ from.constructor.name ];
+	try {
+		const iterator = from[ Symbol.asyncIterator ]();
+		for ( ;; ) {
+			const { done, value } = await iterator.next();
+			items.push( value );
+			if ( done ) {
+				return items;
+			}
+		}
+	} catch ( error ) {
+		return [ ...items, `failed ${ error.digest }` ];
+	}
+}
+export function Read( { from } ) {
+	if ( ! contents.has( from ) ) {
+		contents.set( from, read( from ) );
+	}
+	return <i>{ show( use( contents.get( from ) ) ) }</i>;
+}

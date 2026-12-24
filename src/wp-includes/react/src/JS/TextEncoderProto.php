@@ -4,8 +4,10 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function strlen;
+
 /** `TextEncoder` */
-final class TextEncoderProto extends Builtin {
+final class TextEncoderProto extends Web\Type {
 	public const METHODS = array(
 		'encode'     => 0,
 		'encodeInto' => 2,
@@ -32,6 +34,9 @@ final class TextEncoderProto extends Builtin {
 
 	/** Writes as many characters as fit. */
 	public static function encodeInto( mixed $self, mixed $text, TypedArray $target ): Obj {
+		if ( 'Uint8' !== $target->type ) {
+			Rt::fail( 'TypeError', 'The target has to be a Uint8Array' );
+		}
 		$bytes = mb_strcut( self::utf8( Rt::str( $text ) ), 0, $target->length(), 'UTF-8' );
 		$target->write( 0, $bytes );
 		return new Obj(

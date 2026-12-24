@@ -8,6 +8,8 @@ use WordPress\React\Flight\{ClientReference, Hooks, ServerReference};
 use WordPress\React\{Blocks, Element, Page};
 use WordPress\React\JS\{Arr, Func, Interop, Obj, Rt};
 
+use function is_string;
+
 /** The exports of `@wordpress/react-server`. The build adds `client()`, `reference()` and `server()`, for `"use client"` and `"use server"`. */
 final class ReactServer {
 	public const METHODS = array(
@@ -26,10 +28,6 @@ final class ReactServer {
 	);
 
 	private const PER_PAGE = 5;
-
-	public static function constants(): array {
-		return array();
-	}
 
 	/** A component that renders the content of a `post`, or other `content`. The components of its blocks become a part of the tree. */
 	public static function Blocks( mixed $self, mixed $props = null ): Element { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName -- This is the name in JavaScript.

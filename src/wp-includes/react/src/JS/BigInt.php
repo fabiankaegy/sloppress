@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function is_bool, is_float, is_int, is_nan, is_string, min, preg_match, sprintf, str_starts_with, strlen, substr;
+
 /** A `BigInt`. It is text, because PHP has no numbers of any size. */
 final class BigInt {
 	public readonly string $digits;

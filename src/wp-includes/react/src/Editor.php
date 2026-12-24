@@ -7,6 +7,8 @@ namespace WordPress\React;
 use WordPress\React\Flight\{ClientReference, Request as FlightRequest};
 use WordPress\React\JS\{Interop, Loop, Obj};
 
+use function is_array, is_string;
+
 /**
  * Renders components with PHP functions for the editor, where the rest of their block runs in the browser.
  *
@@ -15,8 +17,6 @@ use WordPress\React\JS\{Interop, Loop, Obj};
 final class Editor {
 	/** The module in `runtime.js` that shows the elements that stay in the browser. */
 	private const SLOT = 'wp-react/slot';
-
-	private const TIMEOUT = 30;
 
 	/** @var array<string, array{0: string, 1: string}> The app and the export by the id of the component. */
 	private static array $components = array();
@@ -29,7 +29,7 @@ final class Editor {
 		foreach ( $components as $id => $export ) {
 			self::$components[ $id ] = array( $app, $export );
 		}
-		Modules::register_client( self::SLOT, '', self::SLOT );
+		Modules::register_client( self::SLOT, '', array() );
 		add_action( 'rest_api_init', array( self::class, 'register_route' ) );
 	}
 
@@ -87,8 +87,8 @@ final class Editor {
 				$rows .= $part;
 			}
 		);
-		if ( ! Loop::run( $flight->is_closed( ... ), microtime( true ) + self::TIMEOUT ) ) {
-			$error ??= new \RuntimeException( 'The component waits for something that takes too long.' );
+		if ( ! Loop::run( $flight->is_closed( ... ) ) ) {
+			$error ??= new \RuntimeException( 'The component waits for something that never happens.' );
 		}
 		if ( $error ) {
 			error_log( (string) $error );

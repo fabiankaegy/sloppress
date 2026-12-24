@@ -10,12 +10,12 @@
  */
 
 /**
- * Tells whether the server can render React, which needs PHP 8.4 with `dom`, `intl`, `mbstring` and `zlib`.
+ * Tells whether the server can render React, which needs PHP 8.4 with `dom`, `mbstring` and `zlib`.
  *
  * @return bool
  */
 function wp_supports_react_server() {
-	return PHP_VERSION_ID >= 80400 && extension_loaded( 'dom' ) && extension_loaded( 'intl' ) && extension_loaded( 'mbstring' ) && extension_loaded( 'zlib' );
+	return PHP_VERSION_ID >= 80400 && extension_loaded( 'dom' ) && extension_loaded( 'mbstring' ) && extension_loaded( 'zlib' );
 }
 
 if ( wp_supports_react_server() ) {
@@ -30,7 +30,7 @@ if ( wp_supports_react_server() ) {
  * That includes blocks that someone else registers, before or after this.
  *
  * @param string $path The directory with the built files.
- * @return string|false The name of the app, or false if the server cannot render React.
+ * @return string|false The name of the app, or false if the server cannot render React, or if the app has to be built again.
  */
 function wp_register_react_app( $path ) {
 	return wp_supports_react_server() ? WordPress\React\Page::register( $path ) : false;
@@ -60,7 +60,7 @@ function wp_render_react_app( $name, $props = array() ) {
  */
 function wp_stream_react_app( $name, $props = array() ) {
 	if ( ! wp_supports_react_server() ) {
-		wp_die( esc_html__( 'This page needs PHP 8.4 or newer, with the extensions dom, intl, mbstring and zlib.' ), '', array( 'response' => 500 ) );
+		wp_die( esc_html__( 'This page needs PHP 8.4 or newer, with the extensions dom, mbstring and zlib.' ), '', array( 'response' => 500 ) );
 	}
 	WordPress\React\Page::stream( $name, $props );
 }

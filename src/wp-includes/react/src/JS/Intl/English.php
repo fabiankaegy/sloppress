@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS\Intl;
 
+use function implode, in_array, preg_replace, str_replace, str_starts_with, strlen;
+
 /**
  * Dates and prices in English, for servers without the intl extension, such as WordPress Playground.
  *
@@ -15,13 +17,6 @@ final class English {
 		'long'   => array( 'MMMM d, y', 'h:mm:ss a' ),
 		'medium' => array( 'MMM d, y', 'h:mm:ss a' ),
 		'short'  => array( 'M/d/yy', 'h:mm a' ),
-	);
-
-	private const WIDTHS = array(
-		'numeric' => 1,
-		'2-digit' => 2,
-		'short'   => 3,
-		'long'    => 4,
 	);
 
 	/** What PHP has for the letters of ICU. */
@@ -62,7 +57,7 @@ final class English {
 		if ( array_diff_key( $fields, array_flip( array( 'weekday', 'year', 'month', 'day', 'hour', 'minute', 'second' ) ) ) || in_array( 'narrow', $fields, true ) ) {
 			Data::demand();
 		}
-		$get     = static fn ( string $name, string $letter ): string => isset( $fields[ $name ] ) ? str_repeat( $letter, self::WIDTHS[ $fields[ $name ] ] ) : '';
+		$get     = static fn ( string $name, string $letter ): string => isset( $fields[ $name ] ) ? str_repeat( $letter, DateTimeFormatProto::WIDTHS[ $fields[ $name ] ] ) : '';
 		$month   = $get( 'month', 'M' );
 		$weekday = $get( 'weekday', 'E' );
 		$numbers = array_filter( array( $month, $get( 'day', 'd' ), $get( 'year', 'y' ) ) );

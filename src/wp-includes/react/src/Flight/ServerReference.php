@@ -7,6 +7,8 @@ namespace WordPress\React\Flight;
 use WordPress\React\JS\{Arr, FormData, Func, Json, Nil, Obj, Promise, Rt, Sym};
 use WordPress\React\Suspend;
 
+use function count, substr;
+
 /**
  * A function that the browser can call, with the arguments that are already set by `bind()`.
  *

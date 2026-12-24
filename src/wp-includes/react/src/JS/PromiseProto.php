@@ -74,7 +74,7 @@ final class PromiseProto extends Builtin {
 	}
 
 	private static function callback( mixed $callback ): ?\Closure {
-		return $callback instanceof Func || Rt::callable( $callback ) ? static fn ( mixed $value ): mixed => Rt::call( $callback, null, $value ) : null;
+		return Rt::callable( $callback ) ? static fn ( mixed $value ): mixed => Rt::call( $callback, null, $value ) : null;
 	}
 
 	public static function then( mixed $self, mixed $on_fulfilled = null, mixed $on_rejected = null ): Obj {

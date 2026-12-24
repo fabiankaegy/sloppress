@@ -15,9 +15,9 @@
 			"@wordpress/block-primitives": [ "./types/block-primitives.d.ts" ],
 			"@wordpress/react-server": [ "./types/react-server.d.ts" ],
 			"@wordpress/*": [ "../../../gutenberg/packages/*" ],
-			"react": [ "../../../node_modules/@types/react" ],
-			"react/*": [ "../../../node_modules/@types/react/*" ],
-			"react-dom": [ "../../../node_modules/@types/react-dom" ]
+			"react": [ "../../../gutenberg/node_modules/@types/react" ],
+			"react/*": [ "../../../gutenberg/node_modules/@types/react/*" ],
+			"react-dom": [ "../../../gutenberg/node_modules/@types/react-dom" ]
 		}
 	},
 	"files": [ "./types/wordpress.d.ts" ]

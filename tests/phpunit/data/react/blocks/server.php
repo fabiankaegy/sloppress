@@ -68,7 +68,6 @@ return Interop::toJs(
 				h( 'nav', array( 'title' => $pages->get( 'total' ), 'data-wp-router-region' => $pages->get( 'region' ) ), $link( 'previous' ), h( 'b', array( 'dangerouslySetInnerHTML' => array( '__html' => ( $pages->get( 'numbers' )->call )( null, 1 ) ) ) ), $link( 'next' ) ),
 			);
 		},
-		'broken'  => static fn () => throw new Exception( 'Secret' ),
 		'outer'   => static fn ( $props ) => h( 'main', array(), $props['children'] ),
 		'props'   => static function ( $props ) {
 			$props['title'] = get_the_title();
@@ -77,6 +76,9 @@ return Interop::toJs(
 		},
 		// Goes around other blocks.
 		'frame'   => static fn ( $props ) => h( 'figure', array( 'title' => $props['name'] . ' ' . wp_json_encode( $props['attributes'] ) ), $props['children'] ),
+		'broken'  => static fn () => throw new Exception( 'Broken' ),
+		'nested'  => static fn () => h( 'div', array(), h( static fn () => throw new Exception( 'Inside' ) ) ),
+		'window'  => client( 'test/blocks/client', 'Window' ),
 		'shadow'  => static fn ( $props ) => h( 'aside', array(), $props['children'] ),
 	)
 );

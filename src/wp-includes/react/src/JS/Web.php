@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function array_slice, implode, in_array, is_nan, is_string, preg_match, preg_replace, sprintf, str_replace, strlen, strtr;
+
 /** The global functions, and the parts of the web platform that also make sense on a server. */
 final class Web {
 	private const URI_RESERVED = array(
@@ -47,14 +49,28 @@ final class Web {
 
 	/** @var array<string, class-string<Builtin>> */
 	private const CLASSES = array(
-		'Blob'        => BlobProto::class,
-		'File'        => FileProto::class,
-		'FormData'    => FormDataProto::class,
-		'TextDecoder' => TextDecoderProto::class,
-		'TextEncoder' => TextEncoderProto::class,
+		'AbortController' => Web\AbortControllerProto::class,
+		'AbortSignal'     => Web\AbortSignalProto::class,
+		'Blob'            => BlobProto::class,
+		'CustomEvent'     => Web\CustomEventProto::class,
+		'DOMException'    => Web\DomExceptionProto::class,
+		'Event'           => Web\EventProto::class,
+		'EventTarget'     => Web\EventTargetProto::class,
+		'File'            => FileProto::class,
+		'FormData'        => FormDataProto::class,
+		'Headers'         => Web\HeadersProto::class,
+		'MessageChannel'  => Web\MessageChannelProto::class,
+		'MessageEvent'    => Web\MessageEventProto::class,
+		'MessagePort'     => Web\MessagePortProto::class,
+		'Request'         => Web\RequestProto::class,
+		'Response'        => Web\ResponseProto::class,
+		'TextDecoder'     => TextDecoderProto::class,
+		'TextEncoder'     => TextEncoderProto::class,
+		'URL'             => Web\UrlProto::class,
+		'URLSearchParams' => Web\SearchParamsProto::class,
 	);
 
-	private const NAMES = array( 'URL', 'URLSearchParams', 'atob', 'btoa', 'clearInterval', 'clearTimeout', 'console', 'crypto', 'decodeURI', 'decodeURIComponent', 'encodeURI', 'encodeURIComponent', 'fetch', 'isFinite', 'isNaN', 'parseFloat', 'parseInt', 'performance', 'queueMicrotask', 'setInterval', 'setTimeout', 'structuredClone' );
+	private const NAMES = array( 'atob', 'btoa', 'clearInterval', 'clearTimeout', 'console', 'crypto', 'decodeURI', 'decodeURIComponent', 'encodeURI', 'encodeURIComponent', 'fetch', 'isFinite', 'isNaN', 'parseFloat', 'parseInt', 'performance', 'queueMicrotask', 'reportError', 'setInterval', 'setTimeout', 'structuredClone' );
 
 	/** @return class-string<Builtin>|null */
 	public static function classOf( string $name ): ?string {
@@ -62,12 +78,12 @@ final class Web {
 	}
 
 	public static function has( string $name ): bool {
-		return isset( self::CLASSES[ $name ] ) || in_array( $name, self::NAMES, true );
+		return isset( self::CLASSES[ $name ] ) || in_array( $name, self::NAMES, true ) || in_array( $name, Web\Streams::NAMES, true );
 	}
 
 	/** @return list<string> */
 	public static function names(): array {
-		return array( ...array_keys( self::CLASSES ), ...self::NAMES );
+		return array( ...array_keys( self::CLASSES ), ...self::NAMES, ...Web\Streams::NAMES );
 	}
 
 	public static function create( string $name ): mixed {
@@ -76,8 +92,6 @@ final class Web {
 		return match ( $name ) {
 			'parseInt' => new Func( NumberProto::parseInt( ... ), $name, 2, is_arrow: true ),
 			'parseFloat' => new Func( NumberProto::parseFloat( ... ), $name, 1, is_arrow: true ),
-			'URL' => self::URL(),
-			'URLSearchParams' => self::URLSearchParams(),
 			'isNaN' => $function( static fn ( mixed $value = null ): bool => is_nan( (float) Rt::num( $value ) ) ),
 			'isFinite' => $function( static fn ( mixed $value = null ): bool => is_finite( (float) Rt::num( $value ) ) ),
 			'encodeURIComponent' => $function( static fn ( mixed $value = null ): string => self::encodeComponent( Rt::str( $value ) ) ),
@@ -91,106 +105,93 @@ final class Web {
 			),
 			'setTimeout', 'setInterval' => $function( static fn ( mixed $callback = null, mixed $delay = null, mixed ...$arguments ): int => Loop::timer( static fn () => Rt::call( $callback, null, ...$arguments ), (float) Rt::int( $delay ), 'setInterval' === $name ), 2 ),
 			'clearTimeout', 'clearInterval' => $function( static fn ( mixed $timer = null ) => Loop::clear( Rt::int( $timer ) ) ),
-			'btoa' => $function( static fn ( mixed $value = null ): string => base64_encode( mb_convert_encoding( Rt::str( $value ), 'ISO-8859-1', 'UTF-8' ) ) ),
-			'atob' => $function( static fn ( mixed $value = null ): string => mb_convert_encoding( base64_decode( Rt::str( $value ) ), 'UTF-8', 'ISO-8859-1' ) ),
-			'structuredClone' => $function( static fn ( mixed $value = null ): mixed => self::clone( $value ) ),
+			'btoa' => $function( self::btoa( ... ) ),
+			'atob' => $function( self::atob( ... ) ),
+			'structuredClone' => $function( static fn ( mixed $value = null, mixed $options = null ): mixed => Web\Copy::message( $value, Web\Copy::transfer( $options ) )[0] ),
 			'console' => self::console(),
-			'performance' => new Obj( array( 'now' => new Func( static fn (): float => ( hrtime( true ) - ( self::$start ??= hrtime( true ) ) ) / 1e6, 'now' ) ) ),
-			'crypto' => new Obj(
-				array(
-					'randomUUID' => new Func(
-						static function (): string {
-							$bytes    = random_bytes( 16 );
-							$bytes[6] = chr( ord( $bytes[6] ) & 0x0F | 0x40 );
-							$bytes[8] = chr( ord( $bytes[8] ) & 0x3F | 0x80 );
-							return vsprintf( '%s%s-%s-%s-%s-%s%s%s', str_split( bin2hex( $bytes ), 4 ) );
-						}
-					),
-					'getRandomValues' => new Func(
-						static function ( mixed $self, TypedArray $array ): TypedArray {
-							$size = $array->size();
-							if ( $size > 65536 ) {
-								Rt::fail( 'QuotaExceededError', 'This is more than the 65536 bytes that getRandomValues() returns' );
-							}
-							$array->write( 0, $size ? random_bytes( $size ) : '' );
-							return $array;
-						}
-					),
-				)
-			),
-			'fetch' => $function( Fetch::fetch( ... ) ),
-			default => null,
+			'performance' => Web\Performance::create(),
+			'crypto' => Web\Crypto::create(),
+			'reportError' => $function( static fn ( mixed $error = null ) => self::report( Rt::throwable( $error ) ) ),
+			'fetch' => $function( Web\Fetch::fetch( ... ) ),
+			default => in_array( $name, Web\Streams::NAMES, true ) ? Web\Streams::get( $name ) : null,
 		};
 	}
 
 	private static ?int $start = null;
 
-	private static function clone( mixed $value, ?\SplObjectStorage $seen = null ): mixed {
-		if ( ! $value instanceof Obj ) {
-			return $value;
+	private static function btoa( mixed $value = null ): string {
+		$text = Rt::str( $value );
+		return preg_match( '/^[\x{0}-\x{FF}]*$/uD', $text ) ? base64_encode( mb_convert_encoding( $text, 'ISO-8859-1', 'UTF-8' ) ) : Rt::fail( 'InvalidCharacterError', 'Invalid character' );
+	}
+
+	private static function atob( mixed $value = null ): string {
+		$text = str_replace( array( "\t", "\n", "\f", "\r", ' ' ), '', Rt::str( $value ) );
+		$text = 0 === strlen( $text ) % 4 ? preg_replace( '/={1,2}$/D', '', $text ) : $text;
+		if ( 1 === strlen( $text ) % 4 || preg_match( '~[^\w+/]|_~', $text ) ) {
+			Rt::fail( 'InvalidCharacterError', 'The string to be decoded is not correctly encoded.' );
 		}
-		$seen ??= new \SplObjectStorage();
-		if ( isset( $seen[ $value ] ) ) {
-			return $seen[ $value ];
-		}
-		if ( $value instanceof Func ) {
-			Rt::fail( 'DataCloneError', $value->name . ' could not be cloned.' );
-		}
-		if ( $value instanceof Arr ) {
-			$copy           = new Arr();
-			$seen[ $value ] = $copy;
-			$copy->list     = array_map( static fn ( mixed $item ): mixed => self::clone( $item, $seen ), $value->items() );
-			return $copy;
-		}
-		if ( $value instanceof MapObj ) {
-			$copy           = new MapObj();
-			$seen[ $value ] = $copy;
-			foreach ( $value->entries as [ $key, $item ] ) {
-				$copy->put( self::clone( $key, $seen ), self::clone( $item, $seen ) );
-			}
-			return $copy;
-		}
-		if ( $value instanceof SetObj ) {
-			$copy           = new SetObj();
-			$seen[ $value ] = $copy;
-			foreach ( $value->entries() as $item ) {
-				$copy->put( self::clone( $item, $seen ) );
-			}
-			return $copy;
-		}
-		if ( $value instanceof DateObj ) {
-			return new DateObj( $value->time );
-		}
-		if ( $value instanceof File ) {
-			return $value;
-		}
-		if ( $value instanceof Buffer ) {
-			return $seen[ $value ] = $value->is_detached ? Rt::fail( 'DataCloneError', 'An ArrayBuffer is detached and could not be cloned.' ) : new Buffer( $value->bytes, $value->max );
-		}
-		if ( $value instanceof TypedArray || $value instanceof DataViewObj ) {
-			// Those that share a buffer still do.
-			return $seen[ $value ] = $value->on( self::clone( $value->buffer, $seen ) );
-		}
-		$copy           = $value instanceof Err ? new Err( array(), $value->proto ) : new Obj();
-		$seen[ $value ] = $copy;
-		foreach ( $value->keys() as $key ) {
-			$copy->props[ $key ] = self::clone( $value->get( $key ), $seen );
-		}
-		return $copy;
+		return mb_convert_encoding( base64_decode( $text ), 'UTF-8', 'ISO-8859-1' );
+	}
+
+	/** Returns the milliseconds since the first call. */
+	public static function now(): float {
+		return ( hrtime( true ) - ( self::$start ??= hrtime( true ) ) ) / 1e6;
+	}
+
+	/** When `now()` was 0. */
+	public static function timeOrigin(): float {
+		return microtime( true ) * 1000 - self::now();
+	}
+
+	/** Logs an error that no code can catch. */
+	public static function report( \Throwable $error ): void {
+		$value = Rt::caught( $error );
+		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- That is what browsers do.
+		error_log( 'Uncaught ' . self::inspect( $value ) );
 	}
 
 	private static function console(): Obj {
 		$console = new Obj();
-		foreach ( array( 'log', 'info', 'debug', 'warn', 'error', 'trace', 'dir', 'table', 'group', 'groupEnd', 'time', 'timeEnd', 'assert' ) as $method ) {
-			$console->props[ $method ] = new Func(
-				static function ( mixed $self, mixed ...$values ) use ( $method ): void {
-					if ( in_array( $method, array( 'log', 'info', 'debug', 'warn', 'error' ), true ) ) {
-						// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- That is what this is for.
-						error_log( "[$method] " . implode( ' ', array_map( self::inspect( ... ), $values ) ) );
-					}
-				},
-				$method
-			);
+		$log     = static function ( string $method, array $values ): void {
+			// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- That is what this is for.
+			error_log( "[$method] " . implode( ' ', array_map( self::inspect( ... ), $values ) ) );
+		};
+		$counts  = array();
+		$timers  = array();
+		$label   = static fn ( array $values ): string => Rt::str( $values[0] ?? 'default' );
+		$methods = array_fill_keys( array( 'log', 'info', 'debug', 'warn', 'error', 'trace', 'dir', 'dirxml', 'table', 'group', 'groupCollapsed' ), $log ) + array(
+			'groupEnd'   => static fn () => null,
+			'timeStamp'  => static fn () => null,
+			'assert'     => static function ( string $method, array $values ) use ( $log ): void {
+				if ( ! Rt::truthy( $values[0] ?? null ) ) {
+					$log( 'error', array( 'Assertion failed', ...array_slice( $values, 1 ) ) );
+				}
+			},
+			'count'      => static function ( string $method, array $values ) use ( $log, $label, &$counts ): void {
+				$name            = $label( $values );
+				$counts[ $name ] = ( $counts[ $name ] ?? 0 ) + 1;
+				$log( $method, array( "$name: $counts[$name]" ) );
+			},
+			'countReset' => static function ( string $method, array $values ) use ( $label, &$counts ): void {
+				unset( $counts[ $label( $values ) ] );
+			},
+			'time'       => static function ( string $method, array $values ) use ( $label, &$timers ): void {
+				$timers[ $label( $values ) ] ??= self::now();
+			},
+		);
+
+		$methods['timeLog'] = static function ( string $method, array $values ) use ( $log, $label, &$timers ): void {
+			$name = $label( $values );
+			if ( isset( $timers[ $name ] ) ) {
+				$log( $method, array( sprintf( '%s: %.3f ms', $name, self::now() - $timers[ $name ] ), ...array_slice( $values, 1 ) ) );
+			}
+		};
+		$methods['timeEnd'] = static function ( string $method, array $values ) use ( $label, &$methods, &$timers ): void {
+			$methods['timeLog']( $method, $values );
+			unset( $timers[ $label( $values ) ] );
+		};
+		foreach ( $methods as $name => $method ) {
+			$console->props[ $name ] = new Func( static fn ( mixed $self, mixed ...$values ) => $method( $name, $values ), $name );
 		}
 		return $console;
 	}
@@ -207,270 +208,5 @@ final class Web {
 		} catch ( JsThrow ) {
 			return Rt::describe( $value );
 		}
-	}
-
-	// `URLSearchParams` stores a list of pairs, and `URL` its parts.
-
-	/** @param list<array{0: string, 1: string}> $pairs */
-	private static function query( array $pairs ): string {
-		return implode( '&', array_map( static fn ( array $pair ): string => self::encodeForm( $pair[0] ) . '=' . self::encodeForm( $pair[1] ), $pairs ) );
-	}
-
-	private static function encodeForm( string $value ): string {
-		return strtr( urlencode( $value ), array( '%2A' => '*' ) );
-	}
-
-	/** @return list<array{0: string, 1: string}> */
-	private static function pairs( mixed $source ): array {
-		$pairs = array();
-		if ( is_string( $source ) ) {
-			foreach ( array_filter( explode( '&', ltrim( $source, '?' ) ), static fn ( string $part ): bool => '' !== $part ) as $part ) {
-				[ $key, $value ] = explode( '=', $part, 2 ) + array( '', '' );
-				$pairs[]         = array( urldecode( $key ), urldecode( $value ) );
-			}
-		} elseif ( $source instanceof Obj && Obj::class === $source::class && ! isset( $source->props["\0pairs"] ) ) {
-			foreach ( $source->keys() as $key ) {
-				$pairs[] = array( $key, Rt::str( $source->get( $key ) ) );
-			}
-		} elseif ( null !== $source && Nil::Null !== $source ) {
-			foreach ( Rt::iterate( $source ) as $pair ) {
-				$pairs[] = array( Rt::str( Rt::get( $pair, 0 ) ), Rt::str( Rt::get( $pair, 1 ) ) );
-			}
-		}
-		return $pairs;
-	}
-
-	public static function URLSearchParams(): Func {
-		$find    = static fn ( Obj $self, mixed $name ): array => array_values( array_filter( $self->props["\0pairs"], static fn ( array $pair ): bool => Rt::str( $name ) === $pair[0] ) );
-		$entries = static fn ( Obj $self ): Gen => Gen::native( 'URLSearchParams Iterator', static fn () => yield from array_map( static fn ( array $pair ): Arr => new Arr( $pair ), $self->props["\0pairs"] ) );
-		$change  = static function ( Obj $self, array $pairs ): void {
-			$self->props["\0pairs"] = array_values( $pairs );
-			if ( isset( $self->props["\0url"] ) ) {
-				$self->props["\0url"]->props["\0parts"]['query'] = self::query( $pairs );
-			}
-		};
-		$without = static fn ( Obj $self, mixed $name ): array => array_filter( $self->props["\0pairs"], static fn ( array $pair ): bool => Rt::str( $name ) !== $pair[0] );
-		$methods = array(
-			'get'      => static fn ( Obj $self, mixed $name = null ): string|Nil => $find( $self, $name )[0][1] ?? Nil::Null,
-			'getAll'   => static fn ( Obj $self, mixed $name = null ): Arr => new Arr( array_column( $find( $self, $name ), 1 ) ),
-			'has'      => static fn ( Obj $self, mixed $name = null ): bool => (bool) $find( $self, $name ),
-			'append'   => static fn ( Obj $self, mixed $name = null, mixed $value = null ) => $change( $self, array( ...$self->props["\0pairs"], array( Rt::str( $name ), Rt::str( $value ) ) ) ),
-			'delete'   => static fn ( Obj $self, mixed $name = null ) => $change( $self, $without( $self, $name ) ),
-			'set'      => static function ( Obj $self, mixed $name = null, mixed $value = null ) use ( $change, $without ): void {
-				$pairs = $self->props["\0pairs"];
-				$index = array_find_key( $pairs, static fn ( array $pair ): bool => Rt::str( $name ) === $pair[0] ) ?? count( $pairs );
-				$rest  = $without( $self, $name );
-				$rest[ $index ] = array( Rt::str( $name ), Rt::str( $value ) );
-				ksort( $rest );
-				$change( $self, $rest );
-			},
-			'sort'     => static function ( Obj $self ) use ( $change ): void {
-				$pairs = $self->props["\0pairs"];
-				usort( $pairs, static fn ( array $a, array $b ): int => Str::compare( $a[0], $b[0] ) );
-				$change( $self, $pairs );
-			},
-			'entries'  => $entries,
-			'keys'     => static fn ( Obj $self ): Gen => Gen::native( 'URLSearchParams Iterator', static fn () => yield from array_column( $self->props["\0pairs"], 0 ) ),
-			'values'   => static fn ( Obj $self ): Gen => Gen::native( 'URLSearchParams Iterator', static fn () => yield from array_column( $self->props["\0pairs"], 1 ) ),
-			'forEach'  => static function ( Obj $self, mixed $callback = null ): void {
-				foreach ( $self->props["\0pairs"] as [ $name, $value ] ) {
-					Rt::call( $callback, null, $value, $name, $self );
-				}
-			},
-			'toString' => static fn ( Obj $self ): string => self::query( $self->props["\0pairs"] ),
-		);
-		$class   = self::hostClass( 'URLSearchParams', $methods, static fn ( Obj $self, mixed $source = null ) => $self->props["\0pairs"] = self::pairs( $source ) );
-		$proto   = $class->prototype();
-		$proto->define( Sym::wellKnown( 'iterator' )->key, new Func( $entries, 'entries' ), Obj::NOT_ENUMERABLE );
-		$proto->define( 'size', new Accessor( new Func( static fn ( Obj $self ): int => count( $self->props["\0pairs"] ) ) ), Obj::NOT_ENUMERABLE );
-		return $class;
-	}
-
-	/** @param array<string, \Closure> $methods */
-	private static function hostClass( string $name, array $methods, \Closure $init ): Func {
-		$class = new Func(
-			static fn (): never => Rt::fail( 'TypeError', "Class constructor $name cannot be invoked without 'new'" ),
-			$name,
-			0,
-			static function ( Obj $target, mixed ...$arguments ) use ( $init ): Obj {
-				$self = new Obj( array(), Rt::targetPrototype( $target ) );
-				$init( $self, ...$arguments );
-				return $self;
-			},
-			true
-		);
-		foreach ( $methods as $method => $call ) {
-			$class->prototype()->define( $method, new Func( $call, $method ), Obj::NOT_ENUMERABLE );
-		}
-		return $class;
-	}
-
-	private const PORTS = array(
-		'http'  => 80,
-		'https' => 443,
-		'ws'    => 80,
-		'wss'   => 443,
-		'ftp'   => 21,
-	);
-
-	/** Resolves `.` and `..`. */
-	private static function normalizePath( string $path ): string {
-		$result = array();
-		$parts  = explode( '/', $path );
-		foreach ( $parts as $index => $part ) {
-			$last = array_key_last( $parts ) === $index;
-			if ( '..' === $part ) {
-				if ( count( $result ) > 1 ) {
-					array_pop( $result );
-				}
-				if ( $last ) {
-					$result[] = '';
-				}
-			} elseif ( '.' !== $part ) {
-				$result[] = $part;
-			} elseif ( $last ) {
-				$result[] = '';
-			}
-		}
-		return preg_replace_callback( '/[^\x21\x24-\x3B\x3D\x40-\x5F\x61-\x7A\x7C\x7E]/', static fn ( array $char ): string => rawurlencode( $char[0] ), implode( '/', $result ) );
-	}
-
-	/** @return array<string, mixed>|null */
-	private static function parseUrl( string $url, ?array $base = null ): ?array {
-		$url = trim( $url );
-		if ( ! preg_match( '~^(?:([a-z][a-z\d+.-]*):)?(//[^/?#]*)?([^?#]*)(?:\?([^#]*))?(?:#(.*))?$~is', $url, $match, PREG_UNMATCHED_AS_NULL ) ) {
-			return null;
-		}
-		[ , $scheme, $authority, $path, $query, $fragment ] = $match + array_fill( 0, 6, null );
-		if ( null === $scheme ) {
-			if ( ! $base ) {
-				return null;
-			}
-			$parts = $base;
-			if ( null === $authority ) {
-				if ( '' === $path ) {
-					$query ??= $base['query'];
-				} else {
-					$parts['path'] = self::normalizePath( '/' === $path[0] ? $path : substr( $base['path'], 0, (int) strrpos( $base['path'], '/' ) + 1 ) . $path );
-				}
-				return array(
-					'query'    => $query ?? '',
-					'fragment' => $fragment ?? '',
-				) + $parts;
-			}
-			$scheme = $base['scheme'];
-		}
-		$scheme = strtolower( $scheme );
-		if ( null === $authority ) {
-			return isset( self::PORTS[ $scheme ] ) ? null : compact( 'scheme', 'path' ) + array(
-				'host'     => null,
-				'port'     => '',
-				'user'     => '',
-				'pass'     => '',
-				'query'    => $query ?? '',
-				'fragment' => $fragment ?? '',
-			);
-		}
-		if ( ! preg_match( '~^//(?:([^:@]*)(?::([^@]*))?@)?(\[[^\]]+\]|[^:]*)(?::(\d*))?$~', $authority, $match, PREG_UNMATCHED_AS_NULL ) || ( '' === $match[3] && 'file' !== $scheme ) ) {
-			return null;
-		}
-		$port = $match[4] ?? '';
-		return array(
-			'scheme'   => $scheme,
-			'user'     => $match[1] ?? '',
-			'pass'     => $match[2] ?? '',
-			'host'     => strtolower( $match[3] ),
-			'port'     => (string) ( self::PORTS[ $scheme ] ?? '' ) === $port ? '' : $port,
-			'path'     => self::normalizePath( '' === $path ? '/' : $path ),
-			'query'    => $query ?? '',
-			'fragment' => $fragment ?? '',
-		);
-	}
-
-	public static function URL(): Func {
-		$read = array(
-			'protocol' => static fn ( array $url ): string => $url['scheme'] . ':',
-			'hostname' => static fn ( array $url ): string => (string) $url['host'],
-			'port'     => static fn ( array $url ): string => $url['port'],
-			'host'     => static fn ( array $url ): string => $url['host'] . ( '' === $url['port'] ? '' : ':' . $url['port'] ),
-			'origin'   => static fn ( array $url ): string => null === $url['host'] ? 'null' : "$url[scheme]://$url[host]" . ( '' === $url['port'] ? '' : ':' . $url['port'] ),
-			'username' => static fn ( array $url ): string => $url['user'],
-			'password' => static fn ( array $url ): string => $url['pass'],
-			'pathname' => static fn ( array $url ): string => $url['path'],
-			'search'   => static fn ( array $url ): string => '' === $url['query'] ? '' : '?' . $url['query'],
-			'hash'     => static fn ( array $url ): string => '' === $url['fragment'] ? '' : '#' . $url['fragment'],
-			'href'     => static fn ( array $url ): string => $url['scheme'] . ':' . ( null === $url['host'] ? '' : '//' )
-				. ( '' === $url['user'] ? '' : $url['user'] . ( '' === $url['pass'] ? '' : ':' . $url['pass'] ) . '@' )
-				. $url['host'] . ( '' === $url['port'] ? '' : ':' . $url['port'] ) . $url['path']
-				. ( '' === $url['query'] ? '' : '?' . $url['query'] ) . ( '' === $url['fragment'] ? '' : '#' . $url['fragment'] ),
-		);
-		$keys = array(
-			'protocol' => 'scheme',
-			'hostname' => 'host',
-			'port'     => 'port',
-			'username' => 'user',
-			'password' => 'pass',
-			'pathname' => 'path',
-			'search'   => 'query',
-			'hash'     => 'fragment',
-		);
-		$href  = static fn ( Obj $self ): string => $read['href']( $self->props["\0parts"] );
-		$class = self::hostClass(
-			'URL',
-			array(
-				'toString' => $href,
-				'toJSON'   => $href,
-			),
-			static function ( Obj $self, mixed $url = null, mixed $base = null ): void {
-				$base  = null === $base ? null : self::parseUrl( Rt::str( $base ) );
-				$parts = self::parseUrl( Rt::str( $url ), $base );
-				if ( ! $parts ) {
-					Rt::fail( 'TypeError', 'Invalid URL' );
-				}
-				$self->props["\0parts"] = $parts;
-			}
-		);
-		$proto = $class->prototype();
-		foreach ( $read as $name => $get ) {
-			$key = $keys[ $name ] ?? null;
-			$proto->define(
-				$name,
-				new Accessor(
-					new Func( static fn ( Obj $self ): string => $get( $self->props["\0parts"] ), $name ),
-					$key ? new Func(
-						static function ( Obj $self, mixed $value = null ) use ( $key ): void {
-							$self->props["\0parts"][ $key ] = match ( $key ) {
-								'scheme' => rtrim( Rt::str( $value ), ':' ),
-								'query' => ltrim( Rt::str( $value ), '?' ),
-								'fragment' => ltrim( Rt::str( $value ), '#' ),
-								'path' => self::normalizePath( '/' . ltrim( Rt::str( $value ), '/' ) ),
-								default => Rt::str( $value ),
-							};
-							unset( $self->props["\0params"] );
-						},
-						$name
-					) : null
-				),
-				Obj::NOT_ENUMERABLE
-			);
-		}
-		$proto->define(
-			'searchParams',
-			new Accessor(
-				new Func(
-					static function ( Obj $self ): Obj {
-						if ( ! isset( $self->props["\0params"] ) ) {
-							$params                  = Rt::construct( Realm::intrinsic( 'URLSearchParams' ), array( $self->props["\0parts"]['query'] ) );
-							$params->props["\0url"]  = $self;
-							$self->props["\0params"] = $params;
-						}
-						return $self->props["\0params"];
-					}
-				)
-			),
-			Obj::NOT_ENUMERABLE
-		);
-		$class->define( 'canParse', new Func( static fn ( mixed $_, mixed $url = null, mixed $base = null ): bool => null !== self::parseUrl( Rt::str( $url ), null === $base ? null : self::parseUrl( Rt::str( $base ) ) ) ), Obj::NOT_ENUMERABLE );
-		return $class;
 	}
 }

@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Intl;
 
 use WordPress\React\JS\{Arr, DateObj, Func, Obj, Rt};
 
+use function array_slice, count, explode, implode, in_array, is_array, is_int, max, min, preg_match, preg_replace, str_replace, strlen, strtr, substr, trim;
+
 /** `Intl.DateTimeFormat` */
 final class DateTimeFormatProto extends Service {
 	public const TAG         = 'Intl.DateTimeFormat';
@@ -39,7 +41,7 @@ final class DateTimeFormatProto extends Service {
 		'timeZoneName'           => array( 'z', array( 'short', 'long', 'shortOffset', 'longOffset', 'shortGeneric', 'longGeneric' ) ),
 	);
 
-	private const WIDTHS = array(
+	public const WIDTHS = array(
 		'numeric' => 1,
 		'2-digit' => 2,
 		'short'   => 3,
@@ -97,7 +99,7 @@ final class DateTimeFormatProto extends Service {
 	);
 
 	public static function make( Obj $target, mixed $locales = null, mixed $options = null ): Formatter {
-		$self          = self::create( $target, array() );
+		$self          = self::create( $target );
 		$self->options = self::options( $locales, $options, 'any', 'date' );
 		return $self;
 	}
@@ -476,18 +478,17 @@ final class DateTimeFormatProto extends Service {
 		$end   = self::time( $end );
 		Data::demand();
 
-		$mark       = static fn ( array $parts, string $source ): array => array_map( static fn ( array $part ): array => array( $part[0], $part[1], array( 'source' => $source ) ), $parts );
 		$difference = self::difference( $options, $start, $end );
 		[ $single, $patterns ] = null === $difference ? array( '', array() ) : self::interval( $options, $difference );
 		if ( self::fields( $options, $single, $start ) === self::fields( $options, $single, $end ) ) {
-			return $mark( self::fields( $options, $options['pattern'], $start ), 'shared' );
+			return self::mark( self::fields( $options, $options['pattern'], $start ), 'shared' );
 		}
 		return array(
-			...$mark( self::fields( $options, $patterns[0], $start ), 'shared' ),
-			...$mark( self::fields( $options, $patterns[1], $start ), 'startRange' ),
-			...$mark( self::fields( $options, $patterns[2], $end ), 'shared' ),
-			...$mark( self::fields( $options, $patterns[3], $end ), 'endRange' ),
-			...$mark( self::fields( $options, $patterns[4], $end ), 'shared' ),
+			...self::mark( self::fields( $options, $patterns[0], $start ), 'shared' ),
+			...self::mark( self::fields( $options, $patterns[1], $start ), 'startRange' ),
+			...self::mark( self::fields( $options, $patterns[2], $end ), 'shared' ),
+			...self::mark( self::fields( $options, $patterns[3], $end ), 'endRange' ),
+			...self::mark( self::fields( $options, $patterns[4], $end ), 'shared' ),
 		);
 	}
 

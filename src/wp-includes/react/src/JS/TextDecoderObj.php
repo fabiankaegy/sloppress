@@ -12,8 +12,8 @@ final class TextDecoderObj extends Obj {
 	/** Whether it still can get the mark that some texts start with. */
 	public bool $is_new = true;
 
-	/** @param string $encoding The name in PHP. */
-	public function __construct( public readonly string $label, public readonly string $encoding, public readonly bool $fatal, public readonly bool $keeps_mark, Obj $proto ) {
+	/** @param array<string, string>|string $encoding The name in PHP, or the characters that bytes stand for. */
+	public function __construct( public readonly string $label, public readonly array|string $encoding, public readonly bool $fatal, public readonly bool $keeps_mark, Obj $proto ) {
 		parent::__construct( array(), $proto );
 	}
 }

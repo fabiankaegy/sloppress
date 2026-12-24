@@ -6,9 +6,10 @@ namespace WordPress\React\JS\Intl;
 
 use WordPress\React\JS\{Arr, Builtin, DateObj, Func, Intl, Obj, Realm, Rt, Sym};
 
+use function array_key_exists, array_slice, count, explode, implode, in_array, is_scalar, is_string, preg_match;
+
 /** What the constructors of `Intl` have in common. */
 abstract class Service extends Builtin {
-	public const LENGTH         = 0;
 	public const STATIC_METHODS = array( 'supportedLocalesOf' => 1 );
 
 	/** The name of the constructor, with `Intl.`. */
@@ -20,9 +21,9 @@ abstract class Service extends Builtin {
 	/** What `resolvedOptions()` returns. */
 	protected const RESOLVED = array( 'locale' );
 
-	/** Creates the object. The options are the result of reading them. */
-	protected static function create( Obj $target, array $options ): Formatter {
-		return new Formatter( static::TAG, $options, Rt::targetPrototype( $target, static::TAG ) );
+	/** Creates the object, without options. */
+	protected static function create( Obj $target ): Formatter {
+		return new Formatter( static::TAG, array(), Rt::targetPrototype( $target, static::TAG ) );
 	}
 
 	/** Adds the result of a call without `new` to the object that it was for. Some old code creates its own classes that way. */
@@ -176,6 +177,13 @@ abstract class Service extends Builtin {
 		return isset( Data::digits()[ $value ] );
 	}
 
+	/** Reads the option for the digits, and decides which language to use. The result has the numbering system as `nu`. */
+	protected static function resolveNumbering( array $locales, Obj $options ): array {
+		$resolved         = self::resolve( $locales, array( 'nu' => self::keyword( $options, 'numberingSystem' ) ), array( 'nu' => self::isNumbering( ... ) ) );
+		$resolved['nu'] ??= self::numbering( $resolved['icu'] );
+		return $resolved;
+	}
+
 	/** Returns the numbering system that a language uses. */
 	protected static function numbering( string $icu ): string {
 		return Data::get( $icu, 'ICUDATA', 'NumberElements', 'default' ) ?? 'latn';
@@ -308,6 +316,16 @@ abstract class Service extends Builtin {
 			}
 		}
 		return $parts;
+	}
+
+	/** Says which value of a range the parts are from. */
+	protected static function mark( array $parts, string $source ): array {
+		return array_map( static fn ( array $part ): array => array( $part[0], $part[1], array( 'source' => $source ) ), $parts );
+	}
+
+	/** @return list<list<string>> The places of a name with a `style`, the best first. */
+	protected static function widths( string $style, \Closure $path ): array {
+		return array_map( $path, array_slice( array( '-narrow', '-short', '' ), array( 'narrow' => 0, 'short' => 1, 'long' => 2 )[ $style ] ) );
 	}
 
 	/** @param list<array> $parts */

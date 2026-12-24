@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function array_slice, count, in_array, is_array, is_int, is_nan, max, min;
+
 /** What all typed arrays inherit from. Code cannot create it or use its name. */
 final class TypedArrayProto extends Builtin {
 	public const METHODS        = array(
@@ -51,7 +53,7 @@ final class TypedArrayProto extends Builtin {
 	}
 
 	public static function setUp( Obj $proto ): void {
-		$proto->define( 'toString', Realm::array()->get( 'toString' ), Obj::NOT_ENUMERABLE );
+		$proto->define( 'toString', Realm::prototype( 'Array' )->get( 'toString' ), Obj::NOT_ENUMERABLE );
 		$tag = new Func( static fn ( mixed $self ): ?string => $self instanceof TypedArray ? $self->className() : null, 'get [Symbol.toStringTag]', is_arrow: true );
 		$proto->define( Sym::wellKnown( 'toStringTag' )->key, new Accessor( $tag ), Obj::NOT_ENUMERABLE );
 	}
@@ -246,10 +248,10 @@ final class TypedArrayProto extends Builtin {
 	}
 
 	/** @return list<int|float|BigInt> */
-	private static function sorted( TypedArray $self, mixed $compare ): array {
+	private static function sorted( TypedArray $self, ?\Closure $compare ): array {
 		$items = $self->items();
-		if ( null !== $compare ) {
-			return ArrayProto::sorted( $items, ArrayProto::callback( $compare ) );
+		if ( $compare ) {
+			return ArrayProto::sorted( $items, $compare );
 		}
 		// PHP cannot sort NaN, -0 and objects.
 		if ( ! Binary::isBig( $self->type ) && ! in_array( 0.0, $items, true ) && ! is_nan( (float) array_sum( $items ) ) ) {
@@ -268,17 +270,10 @@ final class TypedArrayProto extends Builtin {
 		return $items;
 	}
 
-	/** Fails before it looks at the array, if the function to compare is none. */
-	private static function comparable( mixed $compare ): void {
-		if ( null !== $compare ) {
-			ArrayProto::callback( $compare );
-		}
-	}
-
 	public static function sort( mixed $self, mixed $compare = null ): TypedArray {
-		self::comparable( $compare );
+		$call  = null === $compare ? null : ArrayProto::callback( $compare );
 		$self  = self::self( $self );
-		$items = self::sorted( $self, $compare );
+		$items = self::sorted( $self, $call );
 		$self->write( 0, Binary::encodeAll( $self->type, $items ) );
 		return $self;
 	}
@@ -289,9 +284,9 @@ final class TypedArrayProto extends Builtin {
 	}
 
 	public static function toSorted( mixed $self, mixed $compare = null ): TypedArray {
-		self::comparable( $compare );
+		$call = null === $compare ? null : ArrayProto::callback( $compare );
 		$self = self::self( $self );
-		return TypedArray::of( $self->type, Binary::encodeAll( $self->type, self::sorted( $self, $compare ) ) );
+		return TypedArray::of( $self->type, Binary::encodeAll( $self->type, self::sorted( $self, $call ) ) );
 	}
 
 	public static function with( mixed $self, mixed $index = null, mixed $value = null ): TypedArray {

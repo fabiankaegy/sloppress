@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS\Intl;
 
+use function explode, preg_match, str_contains, strlen, substr, trim;
+
 /** The rules for plurals of all languages. */
 final class Plurals {
 	public const CATEGORIES = array( 'zero', 'one', 'two', 'few', 'many', 'other' );

@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Intl;
 
 use WordPress\React\JS\{Func, Obj, Realm, Rt};
 
+use function in_array, str_starts_with;
+
 /** `Intl.Collator` */
 final class CollatorProto extends Service {
 	public const TAG         = 'Intl.Collator';
@@ -16,7 +18,7 @@ final class CollatorProto extends Service {
 	protected const RESOLVED = array( 'locale', 'usage', 'sensitivity', 'ignorePunctuation', 'collation', 'numeric', 'caseFirst' );
 
 	public static function make( Obj $target, mixed $locales = null, mixed $options = null ): Formatter {
-		$self    = self::create( $target, array() );
+		$self    = self::create( $target );
 		$locales = self::locales( $locales );
 		$options = self::coerce( $options );
 		$usage   = self::choice( $options, 'usage', array( 'sort', 'search' ), 'sort' );

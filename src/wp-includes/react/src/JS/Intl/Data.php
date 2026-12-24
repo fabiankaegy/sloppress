@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Intl;
 
 use WordPress\React\JS\Rt;
 
+use function array_key_exists, explode, implode, is_array, str_contains, substr;
+
 /** Reads the data of ICU, which PHP has as part of its intl extension. */
 final class Data {
 	/** @var array<string, array<string, mixed>|null> */

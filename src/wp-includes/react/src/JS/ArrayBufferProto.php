@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function max, strlen, substr;
+
 /** `ArrayBuffer` */
 final class ArrayBufferProto extends Builtin {
 	public const LENGTH         = 1;

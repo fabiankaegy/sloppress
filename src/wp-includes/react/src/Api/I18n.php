@@ -4,17 +4,19 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\Api;
 
-use WordPress\React\JS\{Obj, Rt};
+use WordPress\React\JS\Rt;
+
+use function explode, is_array, is_int, is_string, sprintf;
 
 /** The exports of `@wordpress/i18n`, with the translations that PHP already has. */
 final class I18n {
 	public static function exports(): array {
 		$nothing = static fn (): null => null;
 		$exports = array(
-			'__'                => static fn ( string $text, ?string $domain = null ): string => __( $text, $domain ?? 'default' ),
-			'_x'                => static fn ( string $text, string $context, ?string $domain = null ): string => _x( $text, $context, $domain ?? 'default' ),
-			'_n'                => static fn ( string $single, string $plural, int|float $number, ?string $domain = null ): string => _n( $single, $plural, (int) $number, $domain ?? 'default' ),
-			'_nx'               => static fn ( string $single, string $plural, int|float $number, string $context, ?string $domain = null ): string => _nx( $single, $plural, (int) $number, $context, $domain ?? 'default' ),
+			'__'                => static fn ( mixed $text = null, ?string $domain = null ): mixed => is_string( $text ) ? __( $text, $domain ?? 'default' ) : $text,
+			'_x'                => static fn ( mixed $text = null, ?string $context = null, ?string $domain = null ): mixed => is_string( $text ) ? _x( $text, (string) $context, $domain ?? 'default' ) : $text,
+			'_n'                => static fn ( string $single, string $plural, mixed $number = null, ?string $domain = null ): string => _n( $single, $plural, self::count( $number ), $domain ?? 'default' ),
+			'_nx'               => static fn ( string $single, string $plural, mixed $number, string $context, ?string $domain = null ): string => _nx( $single, $plural, self::count( $number ), $context, $domain ?? 'default' ),
 			'isRTL'             => is_rtl( ... ),
 			'hasTranslation'    => static fn ( string $single, ?string $context = null, ?string $domain = null ): bool => \WP_Translation_Controller::get_instance()->has_translation( $context ? "$context\4$single" : $single, $domain ?? 'default' ),
 			'sprintf'           => self::sprintf( ... ),
@@ -23,20 +25,29 @@ final class I18n {
 			'resetLocaleData'   => $nothing,
 			'getLocaleData'     => static fn (): array => array(),
 			'subscribe'         => static fn (): \Closure => $nothing,
-			'defaultI18n'       => null,
 		);
 		$exports['defaultI18n'] = $exports;
 		return $exports + array( 'default' => $exports );
 	}
 
+	/** Translations are only for whole numbers. Everything else is not "one", as in the browser. */
+	private static function count( mixed $number ): int {
+		$number = Rt::num( $number );
+		return is_int( $number ) ? $number : 2;
+	}
+
 	/**
 	 * Returns a script with the translations that client components need.
 	 *
-	 * @param array<string, list<array{0: string, 1: string, 2: string}>> $texts By text domain: the text, its plural and its context.
+	 * @param list<array{0: string, 1: string, 2: string, 3: string}> $texts The text domain, the text, its plural and its context.
 	 */
 	public static function script( array $texts ): string {
-		$script = '';
-		foreach ( $texts as $domain => $items ) {
+		$script  = '';
+		$domains = array();
+		foreach ( $texts as [ $domain, $single, $plural, $context ] ) {
+			$domains[ $domain ][] = array( $single, $plural, $context );
+		}
+		foreach ( $domains as $domain => $items ) {
 			get_translations_for_domain( $domain ); // Loads the file.
 			$controller = \WP_Translation_Controller::get_instance();
 			$entries    = $controller->get_entries( $domain );

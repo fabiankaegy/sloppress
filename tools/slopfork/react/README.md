@@ -2,6 +2,8 @@
 
 One React component is the block on the site and what people edit in the editor. PHP renders it, without Node.js on the server, and the site only loads JavaScript for the parts that need it.
 
+To try everything once, from the first command to a filter of another plugin, follow [FROM-ZERO.md](FROM-ZERO.md).
+
 ## Make a block
 
 You need Node.js, and a site that runs this fork with PHP 8.4 or newer. Run this in the folder of the fork, after `npm ci && npm run build:dev`:

@@ -4,10 +4,13 @@ declare( strict_types = 1 );
 
 namespace WordPress\React;
 
-use WordPress\React\JS\{Func, Obj, Promise, Rt, Sym};
+use WordPress\React\JS\{Func, Nil, Obj, Promise, Rt, Sym};
 
 /** What `lazy()` returns, and a reference to a part of a Flight response that is not there yet. */
 final class Lazy extends Obj {
+	/** @var array<string, mixed>|null */
+	private static ?array $internals = null;
+
 	private ?Obj $thenable = null;
 
 	/**
@@ -16,12 +19,17 @@ final class Lazy extends Obj {
 	 */
 	public function __construct( private readonly \Closure $load, private readonly bool $is_module = true ) {
 		parent::__construct(
-			array(
+			self::$internals ??= array(
 				'$$typeof' => Sym::for( 'react.lazy' ),
-				'_payload' => new Obj(),
-				'_init'    => new Func( fn (): mixed => $this->read() ),
+				'_payload' => Nil::Null,
+				'_init'    => Nil::Null,
 			)
 		);
+	}
+
+	/** Creates the function for `_init` when something asks for it, because a response can have thousands of these. */
+	public function get( int|string $key, mixed $receiver = null ): mixed {
+		return '_init' === $key ? new Func( fn (): mixed => $this->read() ) : parent::get( $key, $receiver );
 	}
 
 	/** Returns the value, or throws the promise for it or the reason why there is none. */

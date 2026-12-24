@@ -6,6 +6,8 @@ namespace WordPress\React\JS;
 
 use WordPress\React\JS\Intl\{CollatorProto, Service};
 
+use function array_key_exists, array_slice, count, explode, implode, in_array, is_int, is_nan, is_string, max, min, ord, preg_replace, str_contains, str_ends_with, str_replace, str_starts_with, strlen, strpos, substr;
+
 /** `String` */
 final class StringProto extends Builtin {
 	public const LENGTH         = 1;
@@ -85,7 +87,7 @@ final class StringProto extends Builtin {
 	}
 
 	public static function convert( mixed $self, mixed ...$value ): string {
-		return $value ? ( $value[0] instanceof Sym ? (string) $value[0] : Rt::str( $value[0] ) ) : '';
+		return $value ? Rt::display( $value[0] ) : '';
 	}
 
 	public static function fromCharCode( mixed $self, mixed ...$units ): string {
@@ -123,9 +125,7 @@ final class StringProto extends Builtin {
 		if ( is_string( $self ) ) {
 			return $self;
 		}
-		if ( null === $self || Nil::Null === $self ) {
-			Rt::fail( 'TypeError', 'String.prototype method called on null or undefined' );
-		}
+		self::present( $self );
 		return Rt::str( $self );
 	}
 
@@ -198,6 +198,9 @@ final class StringProto extends Builtin {
 	}
 
 	public static function charCodeAt( mixed $self, mixed $index = null ): int|float {
+		if ( is_string( $self ) && is_int( $index ) && $index >= 0 && mb_check_encoding( $self, 'ASCII' ) ) {
+			return isset( $self[ $index ] ) ? ord( $self[ $index ] ) : NAN;
+		}
 		return Str::unitAt( self::self( $self ), Rt::int( $index ) ) ?? NAN;
 	}
 
@@ -283,6 +286,16 @@ final class StringProto extends Builtin {
 		return $method ? array( Rt::call( $method, $pattern, ...$arguments ) ) : null;
 	}
 
+	/** Calls the method for a pattern, which becomes a regular expression if it has none. */
+	private static function find( mixed $self, mixed $pattern, string $symbol, string $flags = '' ): mixed {
+		$result = self::delegate( $pattern, $symbol, $self );
+		if ( $result ) {
+			return $result[0];
+		}
+		$self = Rt::str( $self );
+		return Rt::invoke( RegExp::parse( null === $pattern ? '' : Rt::str( $pattern ), $flags ), Sym::wellKnown( $symbol ), $self );
+	}
+
 	private static function present( mixed $self ): void {
 		if ( null === $self || Nil::Null === $self ) {
 			Rt::fail( 'TypeError', 'String.prototype method called on null or undefined' );
@@ -301,33 +314,18 @@ final class StringProto extends Builtin {
 
 	public static function match( mixed $self, mixed $pattern = null ): mixed {
 		self::present( $self );
-		$result = self::delegate( $pattern, 'match', $self );
-		if ( $result ) {
-			return $result[0];
-		}
-		$self = Rt::str( $self );
-		return Rt::invoke( new RegExp( null === $pattern ? '' : Rt::str( $pattern ) ), Sym::wellKnown( 'match' ), $self );
+		return self::find( $self, $pattern, 'match' );
 	}
 
 	public static function matchAll( mixed $self, mixed $pattern = null ): mixed {
 		self::present( $self );
 		self::checkGlobal( $pattern, 'matchAll' );
-		$result = self::delegate( $pattern, 'matchAll', $self );
-		if ( $result ) {
-			return $result[0];
-		}
-		$self = Rt::str( $self );
-		return Rt::invoke( new RegExp( null === $pattern ? '' : Rt::str( $pattern ), 'g' ), Sym::wellKnown( 'matchAll' ), $self );
+		return self::find( $self, $pattern, 'matchAll', 'g' );
 	}
 
 	public static function search( mixed $self, mixed $pattern = null ): mixed {
 		self::present( $self );
-		$result = self::delegate( $pattern, 'search', $self );
-		if ( $result ) {
-			return $result[0];
-		}
-		$self = Rt::str( $self );
-		return Rt::invoke( new RegExp( null === $pattern ? '' : Rt::str( $pattern ) ), Sym::wellKnown( 'search' ), $self );
+		return self::find( $self, $pattern, 'search' );
 	}
 
 	public static function normalize( mixed $self, mixed $form = null ): string {

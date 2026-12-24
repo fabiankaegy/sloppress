@@ -7,7 +7,7 @@ use WordPress\React\Modules;
 
 require __DIR__ . '/host.php';
 
-Modules::register_client( '/clients.js', $argv[2], 'https://example.test/clients.js' );
+Modules::register_client( '/clients.js', $argv[2], array( 'https://example.test/clients.js' ) );
 
 foreach ( cases( $argv[1] ) as $name => $make ) {
 	[ $node, $options, $abort, $digest ] = $make();

@@ -8,6 +8,8 @@ use WordPress\React\{Element, Lazy};
 use WordPress\React\JS\{Arr, Err, Func, JsThrow, Nil, Obj, Promise, Rt, Sym};
 use WordPress\React\Server\{Hooks, RenderError};
 
+use function implode, is_array, is_bool, preg_replace, strtr;
+
 /** `React.Children` */
 final class Children {
 	public const METHODS = array(
@@ -88,52 +90,35 @@ final class Children {
 		return $count;
 	}
 
-	public static function map( mixed $self, mixed $children = null, mixed $callback = null, mixed $context = null ): mixed {
-		if ( null === $children || Nil::Null === $children ) {
-			return $children;
-		}
+	/** @return array{0: int, 1: Arr} The number of children, and what the function returned for them. */
+	private static function each( mixed $children, \Closure $callback ): array {
 		$result = array();
-		$index  = 0;
-		self::collect(
-			$children,
-			$result,
-			'',
-			'',
-			static function ( mixed $child ) use ( $callback, $context, &$index ): mixed {
-				return Rt::call( $callback, $context, $child, $index++ );
-			}
-		);
-		return new Arr( $result );
+		$count  = null === $children || Nil::Null === $children ? 0 : self::collect( $children, $result, '', '', $callback );
+		return array( $count, new Arr( $result ) );
+	}
+
+	public static function map( mixed $self, mixed $children = null, mixed $callback = null, mixed $context = null ): mixed {
+		$index = 0;
+		$call  = static function ( mixed $child ) use ( $callback, $context, &$index ): mixed {
+			return Rt::call( $callback, $context, $child, $index++ );
+		};
+		return null === $children || Nil::Null === $children ? $children : self::each( $children, $call )[1];
 	}
 
 	public static function forEach( mixed $self, mixed $children = null, mixed $callback = null, mixed $context = null ): void {
-		if ( null !== $children && Nil::Null !== $children ) {
-			$result = array();
-			$index  = 0;
-			self::collect(
-				$children,
-				$result,
-				'',
-				'',
-				static function ( mixed $child ) use ( $callback, $context, &$index ): mixed {
-					Rt::call( $callback, $context, $child, $index++ );
-					return null;
-				}
-			);
-		}
+		$index = 0;
+		$call  = static function ( mixed $child ) use ( $callback, $context, &$index ): void {
+			Rt::call( $callback, $context, $child, $index++ );
+		};
+		self::each( $children, $call );
 	}
 
 	public static function count( mixed $self, mixed $children = null ): int {
-		$result = array();
-		return null === $children || Nil::Null === $children ? 0 : self::collect( $children, $result, '', '', static fn (): mixed => null );
+		return self::each( $children, static fn (): mixed => null )[0];
 	}
 
 	public static function toArray( mixed $self, mixed $children = null ): Arr {
-		$result = array();
-		if ( null !== $children && Nil::Null !== $children ) {
-			self::collect( $children, $result, '', '', static fn ( mixed $child ): mixed => $child );
-		}
-		return new Arr( $result );
+		return self::each( $children, static fn ( mixed $child ): mixed => $child )[1];
 	}
 
 	public static function only( mixed $self, mixed $children = null ): Element {

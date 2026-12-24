@@ -5,7 +5,9 @@ declare( strict_types = 1 );
 namespace WordPress\React\Server;
 
 use WordPress\React\Hints;
-use WordPress\React\JS\{Json, Nil, Rt};
+use WordPress\React\JS\{Json, Rt};
+
+use function count, implode, in_array, is_array, is_string, preg_match, strtr;
 
 /** What goes into the `<head>`, wherever components render it: styles, scripts, metadata and preloads. */
 final class Resources implements Hints {
@@ -15,6 +17,17 @@ final class Resources implements Hints {
 	public string $charset   = '';
 	public string $viewport  = '';
 	public string $hoistable = '';
+
+	/** The props that the preload of a stylesheet has, in this order. */
+	private const PRELOADED = array(
+		'href'           => null,
+		'crossOrigin'    => null,
+		'fetchPriority'  => null,
+		'integrity'      => null,
+		'media'          => null,
+		'hrefLang'       => null,
+		'referrerPolicy' => null,
+	);
 
 	public readonly Preamble $preamble;
 
@@ -125,19 +138,14 @@ final class Resources implements Hints {
 	}
 
 	public function take_bootstrap(): string {
-		$html            = $this->bootstrap;
-		$this->bootstrap = '';
-		return $html;
+		return $this->take_text( 'bootstrap' );
 	}
 
 	// Tags that components render.
 
-	private static function is_nullish( mixed $value ): bool {
-		return null === $value || Nil::Null === $value;
-	}
-
-	private static function stays( Task $task, array $props ): bool {
-		return FormatContext::SVG === $task->format->mode || ( $task->format->scope & FormatContext::NOSCRIPT ) || ! self::is_nullish( $props['itemProp'] ?? null );
+	/** Whether an element that usually belongs into `<head>` stays where it is. */
+	public static function stays( Task $task, array $props ): bool {
+		return FormatContext::SVG === $task->format->mode || ( $task->format->scope & FormatContext::NOSCRIPT ) || ! Html::is_nullish( $props['itemProp'] ?? null );
 	}
 
 	private static function has_events( array $props ): bool {
@@ -151,8 +159,8 @@ final class Resources implements Hints {
 	/** Uses the credentials of a preload, because the browser would load the file again without them. */
 	private function adopt( string $key, array &$props ): void {
 		if ( is_array( $this->known[ $key ] ?? null ) && $this->known[ $key ] ) {
-			$props['crossOrigin'] = self::is_nullish( $props['crossOrigin'] ?? null ) ? $this->known[ $key ][0] : $props['crossOrigin'];
-			$props['integrity']   = self::is_nullish( $props['integrity'] ?? null ) ? $this->known[ $key ][1] : $props['integrity'];
+			$props['crossOrigin'] = Html::is_nullish( $props['crossOrigin'] ?? null ) ? $this->known[ $key ][0] : $props['crossOrigin'];
+			$props['integrity']   = Html::is_nullish( $props['integrity'] ?? null ) ? $this->known[ $key ][1] : $props['integrity'];
 		}
 	}
 
@@ -171,7 +179,7 @@ final class Resources implements Hints {
 			return true;
 		}
 		$precedence = $props['precedence'] ?? null;
-		if ( ! is_string( $precedence ) || ! self::is_nullish( $props['disabled'] ?? null ) ) {
+		if ( ! is_string( $precedence ) || ! Html::is_nullish( $props['disabled'] ?? null ) ) {
 			$segment->html .= Html::link( $props );
 			return false;
 		}
@@ -208,7 +216,7 @@ final class Resources implements Hints {
 	public function script( Task $task, Segment $segment, array $props ): bool {
 		$src   = $props['src'] ?? null;
 		$async = $props['async'] ?? null;
-		if ( ! self::is_name( $src ) || ! Rt::truthy( $async ) || in_array( Rt::typeof( $async ), array( 'function', 'symbol' ), true ) || self::has_events( $props ) || self::stays( $task, $props ) ) {
+		if ( ! self::is_name( $src ) || ! Rt::truthy( $async ) || Html::is_opaque( $async ) || self::has_events( $props ) || self::stays( $task, $props ) ) {
 			$segment->html .= Html::script( $props );
 			return false;
 		}
@@ -241,7 +249,7 @@ final class Resources implements Hints {
 			$queue = $this->styles[ $precedence ] ??= new StyleQueue( Html::escape( $precedence ) );
 			if ( ! $this->style_nonce || $this->style_nonce === ( $props['nonce'] ?? null ) ) {
 				$queue->hrefs[] = Html::escape( $href );
-				$queue->rules  .= Html::rules( array_filter( $props, static fn ( mixed $value ): bool => ! self::is_nullish( $value ) ) );
+				$queue->rules  .= Html::rules( array_filter( $props, static fn ( mixed $value ): bool => ! Html::is_nullish( $value ) ) );
 			}
 		}
 		$queue = $this->styles[ $precedence ] ?? null;
@@ -260,7 +268,7 @@ final class Resources implements Hints {
 			return;
 		}
 		foreach ( array( $src, $srcset ) as $url ) {
-			if ( ! self::is_nullish( $url ) && ( ! is_string( $url ) || 0 === strncasecmp( $url, 'data:', 5 ) ) ) {
+			if ( ! Html::is_nullish( $url ) && ( ! is_string( $url ) || 0 === strncasecmp( $url, 'data:', 5 ) ) ) {
 				return;
 			}
 		}
@@ -268,7 +276,7 @@ final class Resources implements Hints {
 			$task->hoistables->has_images = true;
 		}
 		$sizes   = is_string( $props['sizes'] ?? null ) ? $props['sizes'] : null;
-		$key     = 'image ' . ( $srcset ? "$srcset\n$sizes" : $src );
+		$key     = 'image ' . ( Rt::truthy( $srcset ) ? "$srcset\n$sizes" : $src );
 		$is_high = 'high' === $priority || count( $this->important_images ) < 10;
 		if ( isset( $this->preloads[ $key ] ) ) {
 			if ( $is_high ) {
@@ -287,7 +295,7 @@ final class Resources implements Hints {
 				array(
 					'rel'            => 'preload',
 					'as'             => 'image',
-					'href'           => $srcset ? null : $src,
+					'href'           => Rt::truthy( $srcset ) ? null : $src,
 					'imageSrcSet'    => $srcset,
 					'imageSizes'     => $sizes,
 					'crossOrigin'    => is_string( $cross_origin ) && 'use-credentials' !== $cross_origin ? '' : ( is_string( $cross_origin ) ? $cross_origin : null ),
@@ -422,7 +430,7 @@ final class Resources implements Hints {
 				$queue->hrefs = array();
 			}
 		}
-		return $html . $this->take_text( 'import_map' ) . self::take_all( $this->bootstrap_preloads ) . self::take_all( $this->scripts ) . self::take_all( $this->other_preloads );
+		return $html . $this->take_text( 'import_map' ) . self::take_all( $this->bootstrap_preloads ) . self::take_all( $this->scripts ) . self::take_all( $this->other_preloads ) . $this->take_text( 'hoistable' );
 	}
 
 	/** What components rendered into `<head>` after the shell. */
@@ -435,7 +443,7 @@ final class Resources implements Hints {
 					$html        .= Html::link( array(
 						'rel' => 'preload',
 						'as'  => 'style',
-					) + array_intersect_key( array_replace( array_fill_keys( array( 'href', 'crossOrigin', 'fetchPriority', 'integrity', 'media', 'hrefLang', 'referrerPolicy' ), null ), $sheet->props ), array_flip( array( 'href', 'crossOrigin', 'fetchPriority', 'integrity', 'media', 'hrefLang', 'referrerPolicy' ) ) ) );
+					) + array_intersect_key( array_replace( self::PRELOADED, $sheet->props ), self::PRELOADED ) );
 				}
 			}
 			$queue->sheets = array();
@@ -493,14 +501,14 @@ final class Resources implements Hints {
 			$parts        = array( Html::sanitize_url( $href ), Rt::str( $sheet->props['data-precedence'] ) );
 			foreach ( $sheet->props as $name => $value ) {
 				$name = (string) $name;
-				if ( in_array( $name, array( 'href', 'rel', 'precedence', 'data-precedence' ), true ) || self::is_nullish( $value ) ) {
+				if ( in_array( $name, array( 'href', 'rel', 'precedence', 'data-precedence' ), true ) || Html::is_nullish( $value ) ) {
 					continue;
 				}
 				if ( 'children' === $name || 'dangerouslySetInnerHTML' === $name ) {
 					throw new RenderError( 'link is a self-closing tag and must neither have `children` nor use `dangerouslySetInnerHTML`.' );
 				}
 				if ( in_array( $name, array( 'innerHTML', 'suppressContentEditableWarning', 'suppressHydrationWarning', 'style', 'ref' ), true )
-					|| in_array( Rt::typeof( $value ), array( 'function', 'symbol' ), true )
+					|| Html::is_opaque( $value )
 					|| ( 'hidden' === $name && false === $value )
 					|| preg_match( '/^on./i', $name ) || ! Html::is_safe_name( $name ) ) {
 					continue;

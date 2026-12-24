@@ -85,4 +85,4 @@ jobs:
       - if: matrix.script == 'test:php'
         run: npm run test:react && npm run test:react-build
         env:
-          PHP: docker run --rm --volume ${{ github.workspace }}:${{ github.workspace }} --env TZ=UTC --entrypoint php wordpressdevelop/php:8.4-fpm
+          PHP: docker run --rm --network host --volume ${{ github.workspace }}:${{ github.workspace }} --env TZ=UTC --entrypoint php wordpressdevelop/php:8.4-fpm

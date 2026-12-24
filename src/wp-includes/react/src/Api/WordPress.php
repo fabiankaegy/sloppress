@@ -4,7 +4,7 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\Api;
 
-use WordPress\React\JS\{Err, Exotic, Interop, JsThrow, Obj};
+use WordPress\React\JS\{Err, Exotic, Interop, JsThrow};
 
 /** The module `wordpress`, which gives server components every function of PHP. */
 final class WordPress extends Exotic {

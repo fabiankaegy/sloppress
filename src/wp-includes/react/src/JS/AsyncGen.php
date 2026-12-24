@@ -24,6 +24,13 @@ final class AsyncGen extends Obj {
 		if ( ! self::$iterator_prototype ) {
 			self::$iterator_prototype = new Obj();
 			self::$iterator_prototype->define( Sym::wellKnown( 'asyncIterator' )->key, new Func( static fn ( mixed $self ): mixed => $self, '[Symbol.asyncIterator]', is_arrow: true ), Obj::NOT_ENUMERABLE );
+			$dispose = static fn ( mixed $self ): Promise => Promise::async(
+				static function () use ( $self ): void {
+					$return = Rt::getMethod( $self, 'return' );
+					Promise::await( $return ? Rt::call( $return, $self, null ) : null );
+				}
+			);
+			self::$iterator_prototype->define( Sym::wellKnown( 'asyncDispose' )->key, new Func( $dispose, '[Symbol.asyncDispose]', is_arrow: true ), Obj::NOT_ENUMERABLE );
 		}
 		return self::$iterator_prototype;
 	}
@@ -43,8 +50,24 @@ final class AsyncGen extends Obj {
 		while ( $this->queue ) {
 			[ $method, $value, $promise ] = array_shift( $this->queue );
 			try {
-				$result                 = Gen::$method( $this->generator, $value );
-				$result->props['value'] = Promise::await( $result->props['value'] );
+				if ( 'return' === $method ) {
+					try {
+						$value = Promise::await( $value );
+					} catch ( \Throwable $error ) {
+						$method = 'throw';
+						$value  = Rt::caught( $error );
+					}
+				}
+				$result = Gen::$method( $this->generator, $value );
+				while ( true ) {
+					try {
+						$result->props['value'] = Promise::await( $result->props['value'] );
+						break;
+					} catch ( \Throwable $error ) {
+						// The generator can catch the error of a promise that it yields.
+						$result = Gen::throw( $this->generator, Rt::caught( $error ) );
+					}
+				}
 				$promise->resolve( $result );
 			} catch ( \Throwable $error ) {
 				$promise->reject( Rt::caught( $error ) );
@@ -95,6 +118,11 @@ final class AsyncGen extends Obj {
 
 	/** Returns the values for `yield*`. */
 	public static function delegate( mixed $value ): \Generator {
-		return self::iterate( $value );
+		$method   = Rt::getMethod( $value, Sym::wellKnown( 'asyncIterator' )->key );
+		$iterator = $method ? Rt::call( $method, $value ) : Rt::iterator( $value );
+		if ( ! $iterator instanceof Obj ) {
+			Rt::fail( 'TypeError', 'Result of the Symbol.asyncIterator method is not an object' );
+		}
+		return Gen::forward( $iterator, $iterator->get( 'next' ), Promise::await( ... ) );
 	}
 }

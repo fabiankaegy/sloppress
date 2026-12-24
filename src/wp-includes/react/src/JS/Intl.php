@@ -6,6 +6,8 @@ namespace WordPress\React\JS;
 
 use WordPress\React\JS\Intl\{CollatorProto, Data, DateTimeFormatProto, DisplayNamesProto, DurationFormatProto, ListFormatProto, LocaleProto, NumberFormatProto, PluralRulesProto, RelativeTimeFormatProto, SegmenterProto, Service};
 
+use function preg_match, strtr, substr;
+
 /**
  * `Intl`, with the ICU data of PHP's intl extension.
  *

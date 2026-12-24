@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Intl;
 
 use WordPress\React\JS\{Arr, Obj, Rt};
 
+use function array_slice, count, explode, in_array, is_int, is_string, max, preg_match, sprintf, substr;
+
 /** `Intl.DurationFormat` */
 final class DurationFormatProto extends Service {
 	public const TAG     = 'Intl.DurationFormat';
@@ -28,17 +30,16 @@ final class DurationFormatProto extends Service {
 	private const WIDTHS = array( 'long', 'short', 'narrow' );
 
 	public static function make( Obj $target, mixed $locales = null, mixed $options = null ): Formatter {
-		$self    = self::create( $target, array() );
+		$self    = self::create( $target );
 		$locales = self::locales( $locales );
 		$options = self::demandObject( $options );
 		self::matcher( $options );
-		$numbering = self::keyword( $options, 'numberingSystem' );
-		$resolved  = self::resolve( $locales, array( 'nu' => $numbering ), array( 'nu' => self::isNumbering( ... ) ) );
+		$resolved = self::resolveNumbering( $locales, $options );
 		$style     = self::choice( $options, 'style', array( 'long', 'short', 'narrow', 'digital' ), 'short' );
 		$result    = array(
 			'locale'          => $resolved['locale'],
 			'icu'             => $resolved['icu'],
-			'numberingSystem' => $resolved['nu'] ?? self::numbering( $resolved['icu'] ),
+			'numberingSystem' => $resolved['nu'],
 			'style'           => $style,
 		);
 		$previous  = '';

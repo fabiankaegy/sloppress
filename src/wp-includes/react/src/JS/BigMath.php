@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function array_slice, count, max, strlen, substr;
+
 /**
  * Calculates with whole numbers of any size, for servers without the GMP extension.
  *

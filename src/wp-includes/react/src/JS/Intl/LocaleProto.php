@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Intl;
 
 use WordPress\React\JS\{Arr, Obj, Rt};
 
+use function array_slice, explode, implode, in_array, is_string, preg_match, strlen, substr;
+
 /** `Intl.Locale` */
 final class LocaleProto extends Service {
 	public const LENGTH         = 1;

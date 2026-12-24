@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Intl;
 
 use WordPress\React\JS\{Arr, Obj, Rt};
 
+use function in_array, is_nan;
+
 /** `Intl.PluralRules` */
 final class PluralRulesProto extends Service {
 	use Digits;
@@ -20,7 +22,7 @@ final class PluralRulesProto extends Service {
 	protected const RESOLVED = array( 'locale', 'type', 'notation', 'compactDisplay', 'minimumIntegerDigits', 'minimumFractionDigits', 'maximumFractionDigits', 'minimumSignificantDigits', 'maximumSignificantDigits', 'pluralCategories', 'roundingIncrement', 'roundingMode', 'roundingPriority', 'trailingZeroDisplay' );
 
 	public static function make( Obj $target, mixed $locales = null, mixed $options = null ): Formatter {
-		$self    = self::create( $target, array() );
+		$self    = self::create( $target );
 		$locales = self::locales( $locales );
 		$options = self::coerce( $options );
 		self::matcher( $options );
@@ -80,7 +82,7 @@ final class PluralRulesProto extends Service {
 					'B' => 9,
 					'T' => 12,
 				)[ strtoupper( $text[0] ) ] ?? 0;
-				$exponent = 'thousand' === $text ? 3 : ( 'trillion' === $text ? 12 : $exponent );
+				$exponent = 'thousand' === $text ? 3 : $exponent;
 			} elseif ( 'exponentInteger' === $type ) {
 				$exponent = (int) $text;
 			}

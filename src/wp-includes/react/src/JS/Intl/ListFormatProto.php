@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Intl;
 
 use WordPress\React\JS\{Arr, Obj, Rt};
 
+use function count, in_array, is_string, preg_match, str_contains, str_replace;
+
 /** `Intl.ListFormat` */
 final class ListFormatProto extends Service {
 	public const TAG     = 'Intl.ListFormat';
@@ -24,7 +26,7 @@ final class ListFormatProto extends Service {
 	);
 
 	public static function make( Obj $target, mixed $locales = null, mixed $options = null ): Formatter {
-		$self    = self::create( $target, array() );
+		$self    = self::create( $target );
 		$locales = self::locales( $locales );
 		$options = self::demandObject( $options );
 		self::matcher( $options );
@@ -90,13 +92,7 @@ final class ListFormatProto extends Service {
 			return 'unit' === $type || ! in_array( $position, array( '2', 'end' ), true ) ? '{0}, {1}' : ( '2' === $position ? "{0} $word {1}" : "{0}, $word {1}" );
 		}
 		$name  = self::NAMES[ $type ];
-		$paths = array( array( 'listPattern', $name, $position ) );
-		if ( 'long' !== $style ) {
-			array_unshift( $paths, array( 'listPattern', "$name-short", $position ) );
-		}
-		if ( 'narrow' === $style ) {
-			array_unshift( $paths, array( 'listPattern', "$name-narrow", $position ) );
-		}
+		$paths = self::widths( $style, static fn ( string $suffix ): array => array( 'listPattern', $name . $suffix, $position ) );
 		if ( 'unit' === $type ) {
 			$paths[] = array( 'listPattern', 'standard', $position );
 		}

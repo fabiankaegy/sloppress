@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function array_key_exists, array_slice, count, is_int, is_string, max, strval;
+
 /**
  * An array.
  *
@@ -24,8 +26,7 @@ class Arr extends Obj {
 	 * @param list<mixed> $list
 	 */
 	public function __construct( public array $list = array() ) {
-		$this->props = array();
-		$this->proto = Realm::$array ??= Realm::array();
+		$this->proto = Realm::$array ??= Realm::prototype( 'Array' );
 	}
 
 	/** Creates an array that consists of holes. */

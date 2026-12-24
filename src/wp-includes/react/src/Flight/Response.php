@@ -5,7 +5,10 @@ declare( strict_types = 1 );
 namespace WordPress\React\Flight;
 
 use WordPress\React\{Element, Hints, Lazy, Modules};
-use WordPress\React\JS\{Arr, BigInt, DateObj, Err, FormData, Func, MapObj, Nil, Obj, Promise, Rt, SetObj, Sym};
+use WordPress\React\JS\{Arr, AsyncGen, BigInt, BlobProto, DateObj, Err, File, FormData, Func, Gen, MapObj, Nil, Obj, Promise, Rt, SetObj, Sym};
+use WordPress\React\JS\Web\Streams;
+
+use function array_slice, count, explode, implode, is_array, is_float, is_int, is_string, str_starts_with, strlen, strpos, substr;
 
 /**
  * Turns the rows of server components into elements, to render the HTML of the first page.
@@ -28,7 +31,7 @@ final class Response {
 	private string $buffer = '';
 	private ?Err $closed   = null;
 
-	/** @param ?\ArrayObject<int, Func> $local The references, if the rows are from a `Request` with the same object. */
+	/** @param ?\ArrayObject<int, Obj> $local The references, if the rows are from a `Request` with the same object. */
 	public function __construct( private readonly ?\ArrayObject $local = null ) {
 		$this->lazies = new \WeakMap();
 	}
@@ -50,7 +53,7 @@ final class Response {
 			}
 			$id  = (int) hexdec( substr( $text, $start, $colon - $start ) );
 			$tag = $text[ $colon + 1 ];
-			if ( 'T' === $tag || Bytes::is_tag( $tag ) ) {
+			if ( 'T' === $tag || 'b' === $tag || Bytes::is_tag( $tag ) ) {
 				$comma = strpos( $text, ',', $colon );
 				$size  = false === $comma ? INF : hexdec( substr( $text, $colon + 2, $comma - $colon - 2 ) );
 				if ( $comma + 1 + $size > $length ) {
@@ -65,7 +68,7 @@ final class Response {
 				break;
 			}
 			$start  = $end + 1;
-			$is_tag = ctype_upper( $tag ) || 'x' === $tag;
+			$is_tag = ctype_upper( $tag ) || 'x' === $tag || 'r' === $tag;
 			$from   = $colon + ( $is_tag ? 2 : 1 );
 			$this->row( $id, $is_tag ? $tag : '', substr( $text, $from, $end - $from ) );
 		}
@@ -98,8 +101,8 @@ final class Response {
 			case 'I':
 				try {
 					[ $module, $files, $export ] = $this->revive( json_decode( $row, false, 512, JSON_THROW_ON_ERROR ), null, '' )->list;
-					if ( $files->list ) {
-						$this->hints?->preload_module( $files->list[1], array() );
+					for ( $index = 1; $index < count( $files->list ); $index += 2 ) {
+						$this->hints?->preload_module( $files->list[ $index ], array() );
 					}
 					$this->fulfill( $chunk, Modules::client( $module, $export ) );
 				} catch ( \Throwable $error ) {
@@ -108,11 +111,14 @@ final class Response {
 				return;
 
 			case 'E':
-				$error = self::error();
-				$error->set( 'digest', json_decode( $row )->digest );
+				$data  = json_decode( $row );
+				$error = isset( $data->local ) ? $this->local[ $data->local ] : self::error();
+				$error->set( 'digest', $data->digest );
 				$chunk->items ? $this->end_items( $chunk, $error ) : $this->reject( $chunk, $error );
 				return;
 
+			case 'R':
+			case 'r':
 			case 'X':
 			case 'x':
 				$chunk->items = array(
@@ -121,7 +127,15 @@ final class Response {
 					'closed'   => false,
 				);
 				$iterate      = new Func( fn (): Obj => $this->iterator( $chunk ) );
-				$this->fulfill( $chunk, 'x' === $tag ? $this->iterator( $chunk ) : new Obj( array( Sym::wellKnown( 'asyncIterator' )->key => $iterate ) ) );
+				$this->fulfill(
+					$chunk,
+					match ( $tag ) {
+						'x' => $this->iterator( $chunk ),
+						'X' => new Obj( array( Sym::wellKnown( 'asyncIterator' )->key => $iterate ) ),
+						'R' => Streams::ofValues( $this->iterator( $chunk ) ),
+						'r' => self::byte_stream( $this->iterator( $chunk ) ),
+					}
+				);
 				return;
 
 			case 'C':
@@ -131,10 +145,10 @@ final class Response {
 				return;
 		}
 		// A long text, or bytes.
-		if ( 'T' === $tag || Bytes::is_tag( $tag ) ) {
-			$value = 'T' === $tag ? $row : Bytes::decode( $tag, $row );
+		if ( 'T' === $tag || 'b' === $tag || Bytes::is_tag( $tag ) ) {
+			$value = 'T' === $tag ? $row : Bytes::decode( 'b' === $tag ? 'o' : $tag, $row );
 			if ( $chunk->items ) {
-				$this->fulfill( $this->next_item( $chunk ), self::result( $value, false ) );
+				$this->fulfill( $this->next_item( $chunk ), Gen::result( $value, false ) );
 			} else {
 				$this->fulfill( $chunk, $value );
 			}
@@ -389,7 +403,7 @@ final class Response {
 			}
 			return $object;
 		}
-		return null === $value ? Nil::Null : ( is_float( $value ) ? Rt::norm( $value ) : $value );
+		return null === $value ? Nil::Null : ( is_int( $value ) || is_float( $value ) ? Rt::norm( $value ) : $value );
 	}
 
 	/** Creates an element. If a value in it is missing, only the element has to wait. */
@@ -433,6 +447,7 @@ final class Response {
 			'h' => $this->outlined( $rest, $parent, $key, self::server_reference( ... ) ),
 			'Q' => $this->outlined( $rest, $parent, $key, self::map( ... ) ),
 			'W' => $this->outlined( $rest, $parent, $key, static fn ( Arr $values ): SetObj => SetObj::of( $values->list ) ),
+			'B' => $this->outlined( $rest, $parent, $key, self::blob( ... ) ),
 			'K' => $this->outlined( $rest, $parent, $key, static fn ( Arr $entries ): FormData => new FormData( array_map( static fn ( Arr $entry ): array => $entry->list, $entries->list ) ) ),
 			'i' => $this->outlined( $rest, $parent, $key, static fn ( Arr $values ): mixed => Rt::iterator( $values ) ),
 			'Z' => self::error(),
@@ -454,21 +469,25 @@ final class Response {
 		return $map;
 	}
 
+	/** Creates a blob from its type and the parts of its content. */
+	private static function blob( Arr $parts ): File {
+		$content = array_map( BlobProto::bytesOf( ... ), array_slice( $parts->list, 1 ) );
+		return new File( null, $parts->list[0], null, implode( '', $content ) );
+	}
+
+	private static function byte_stream( Obj $iterator ): Obj {
+		$next = static fn (): Promise => Promise::of( Rt::invoke( $iterator, 'next' ) )->then(
+			static fn ( Obj $result ): ?string => $result->get( 'done' ) ? null : $result->get( 'value' )->bytes()
+		);
+		return Streams::from( $next, static fn () => null );
+	}
+
 	private static function server_reference( Obj $data ): ServerReference {
 		$bound = $data->get( 'bound' );
 		return ServerReference::remote( $data->get( 'id' ), $bound instanceof Promise ? $bound : null );
 	}
 
 	// Async iterables.
-
-	private static function result( mixed $value, bool $done ): Obj {
-		return new Obj(
-			array(
-				'done'  => $done,
-				'value' => $value,
-			)
-		);
-	}
 
 	private function next_item( Chunk $chunk ): Chunk {
 		return $chunk->items['chunks'][ $chunk->items['received']++ ] ??= new Chunk();
@@ -491,21 +510,14 @@ final class Response {
 	}
 
 	private function iterator( Chunk $chunk ): Obj {
-		$index    = 0;
-		$iterator = new Obj();
-		$iterator->set(
-			'next',
-			new Func(
-				static function () use ( $chunk, &$index ): Promise {
-					if ( $chunk->items['closed'] && $index >= count( $chunk->items['chunks'] ) ) {
-						return Promise::of( self::result( null, true ) );
-					}
-					$chunk->items['chunks'][ $index ] ??= new Chunk();
-					return $chunk->items['chunks'][ $index++ ]->promise;
-				}
-			)
-		);
-		$iterator->set( Sym::wellKnown( 'asyncIterator' )->key, new Func( static fn (): Obj => $iterator ) );
-		return $iterator;
+		$index = 0;
+		$next  = static function () use ( $chunk, &$index ): Promise {
+			if ( $chunk->items['closed'] && $index >= count( $chunk->items['chunks'] ) ) {
+				return Promise::of( Gen::result( null, true ) );
+			}
+			$chunk->items['chunks'][ $index ] ??= new Chunk();
+			return $chunk->items['chunks'][ $index++ ]->promise;
+		};
+		return new Obj( array( 'next' => new Func( $next ) ), AsyncGen::iteratorPrototype() );
 	}
 }

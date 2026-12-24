@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function is_object;
+
 /** `WeakSet` */
 final class WeakSetProto extends Builtin {
 	public const METHODS = array(
@@ -14,7 +16,7 @@ final class WeakSetProto extends Builtin {
 	public const TAG     = 'WeakSet';
 
 	public static function make( Obj $target, mixed $values = null ): Obj {
-		return SetProto::fill( new WeakMapObj( Rt::targetPrototype( $target, 'WeakSet' ), true ), $values );
+		return self::filled( new WeakMapObj( Rt::targetPrototype( $target, 'WeakSet' ), true ), $values, 'add' );
 	}
 
 	private static function map( mixed $self ): \WeakMap {

@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function array_key_exists, array_slice, count, implode, is_float, is_int, is_string, max, min;
+
 /**
  * `Array`
  *
@@ -191,7 +193,7 @@ final class ArrayProto extends Builtin {
 		if ( ! Rt::callable( $callback ) ) {
 			Rt::fail( 'TypeError', Rt::describe( $callback ) . ' is not a function' );
 		}
-		return static fn ( $self, ...$arguments ) => Rt::call( $callback, $self, ...$arguments );
+		return Rt::callee( $callback );
 	}
 
 	/** Whether it has an item. A typed array never has holes, and has `undefined` where its buffer became too small. */

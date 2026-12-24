@@ -8,6 +8,8 @@ use WordPress\React\Flight\{ClientReference, LocalReference};
 use WordPress\React\JS\{Arr, Func, Nil, Obj, Promise, Rt, Sym};
 use WordPress\React\Server\{FormatContext, Html as Tags, Request, Segment, Task, TreeContext};
 
+use function in_array, is_bool, is_scalar, is_string, preg_match, preg_replace, sprintf, str_contains, str_ends_with, str_replace, strlen, strpos, substr;
+
 /**
  * Writes React nodes as HTML that filters can change, and reads the result.
  *
@@ -31,9 +33,6 @@ final class Slots {
 
 	/** Props that work differently than the attribute with the same name. */
 	private const VALUES = array( 'value', 'checked', 'defaultValue', 'defaultChecked' );
-
-	/** React can move these elements to `<head>`. */
-	private const HOISTED = array( 'link', 'meta', 'noscript', 'script', 'style', 'template', 'title' );
 
 	/** What these elements contain is not only HTML. */
 	private const TEXTS = array( 'listing', 'option', 'pre', 'style', 'textarea', 'title' );
@@ -160,7 +159,7 @@ final class Slots {
 		if ( ! is_string( $type ) ) {
 			return self::component( $element, $format );
 		}
-		if ( FormatContext::SVG !== $format->mode && in_array( $type, self::HOISTED, true ) ) {
+		if ( FormatContext::SVG !== $format->mode && in_array( $type, Html::SPECIAL, true ) ) {
 			return self::add( $element, '', '' );
 		}
 

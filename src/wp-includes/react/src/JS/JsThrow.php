@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function is_scalar, is_string;
+
 /** Carries a value that JavaScript code throws, which can be anything. */
 class JsThrow extends \Exception {
 	public function __construct( public readonly mixed $value ) {

@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Intl;
 
 use WordPress\React\JS\{Arr, BigInt, Func, Obj, Rt, Str};
 
+use function array_slice, count, explode, implode, in_array, is_int, is_nan, is_numeric, is_string, max, preg_match, preg_replace, str_ends_with, str_replace, strlen, substr, trim;
+
 /** `Intl.NumberFormat` */
 final class NumberFormatProto extends Service {
 	use Digits;
@@ -27,11 +29,8 @@ final class NumberFormatProto extends Service {
 
 	protected const RESOLVED = array( 'locale', 'numberingSystem', 'style', 'currency', 'currencyDisplay', 'currencySign', 'unit', 'unitDisplay', 'minimumIntegerDigits', 'minimumFractionDigits', 'maximumFractionDigits', 'minimumSignificantDigits', 'maximumSignificantDigits', 'useGrouping', 'notation', 'compactDisplay', 'signDisplay', 'roundingIncrement', 'roundingMode', 'roundingPriority', 'trailingZeroDisplay' );
 
-	/** @var array<string, array<string, mixed>> */
-	private static array $formats = array();
-
 	public static function make( Obj $target, mixed $locales = null, mixed $options = null ): Formatter {
-		$self          = self::create( $target, array() );
+		$self          = self::create( $target );
 		$self->options = self::options( $locales, $options );
 		return $self;
 	}
@@ -43,8 +42,7 @@ final class NumberFormatProto extends Service {
 	/** @param list<string> $locales */
 	private static function read( array $locales, Obj $options ): array {
 		self::matcher( $options );
-		$numbering = self::keyword( $options, 'numberingSystem' );
-		$resolved  = self::resolve( $locales, array( 'nu' => $numbering ), array( 'nu' => self::isNumbering( ... ) ) );
+		$resolved = self::resolveNumbering( $locales, $options );
 		$style     = self::choice( $options, 'style', array( 'decimal', 'percent', 'currency', 'unit' ), 'decimal' );
 		$currency  = self::choice( $options, 'currency', null );
 		if ( null !== $currency && ! preg_match( '/^[a-z]{3}$/iD', $currency ) ) {
@@ -69,7 +67,7 @@ final class NumberFormatProto extends Service {
 		$result   = array(
 			'locale'          => $resolved['locale'],
 			'icu'             => $resolved['icu'],
-			'numberingSystem' => $resolved['nu'] ?? self::numbering( $resolved['icu'] ),
+			'numberingSystem' => $resolved['nu'],
 			'style'           => $style,
 			'notation'        => $notation,
 		);
@@ -135,14 +133,11 @@ final class NumberFormatProto extends Service {
 	 * @param array<string, mixed> $options Those that are different.
 	 */
 	public static function plain( string $icu, string $numbering, array $options = array() ): array {
-		$key = "$icu $numbering " . json_encode( $options );
-		if ( ! isset( self::$formats[ $key ] ) ) {
-			self::$formats[ $key ] = array(
-				'icu'             => $icu,
-				'numberingSystem' => $numbering,
-			) + self::read( array(), new Obj( $options ) );
-		}
-		return self::$formats[ $key ];
+		static $formats = array();
+		return $formats[ "$icu $numbering " . json_encode( $options ) ] ??= array(
+			'icu'             => $icu,
+			'numberingSystem' => $numbering,
+		) + self::read( array(), new Obj( $options ) );
 	}
 
 	public static function format( mixed $self ): Func {
@@ -184,9 +179,15 @@ final class NumberFormatProto extends Service {
 
 	/** @param array<string, mixed> $options */
 	public static function text( array $options, int|float|string $value ): string {
-		if ( ! Data::isAvailable() ) {
-			return self::simple( $options, (float) $value );
+		if ( is_int( $value ) && abs( $value ) > 9007199254740991 ) {
+			$value = (string) $value;
 		}
+		$number = is_string( $value ) ? (float) $value : $value;
+		$text   = Data::isAvailable() ? self::formatter( $options )->format( array( $number ) ) : self::simple( $options, $number );
+		return is_string( $value ) ? self::exact( $options, $value, $text ) : $text;
+	}
+
+	private static function formatter( array $options ): \MessageFormatter {
 		static $formatters = array();
 		$key               = json_encode( array_diff_key( $options, array( 'locale' => true ) ) );
 		if ( ! isset( $formatters[ $key ] ) ) {
@@ -196,11 +197,7 @@ final class NumberFormatProto extends Service {
 			}
 			$formatters[ $key ] = $formatter;
 		}
-		if ( is_int( $value ) && abs( $value ) > 9007199254740991 ) {
-			$value = (string) $value;
-		}
-		$text = $formatters[ $key ]->format( array( is_string( $value ) ? (float) $value : $value ) );
-		return is_string( $value ) ? self::exact( $options, $value, $text ) : $text;
+		return $formatters[ $key ];
 	}
 
 	/** Returns the options in the language of ICU, which has all of them. */
@@ -463,14 +460,13 @@ final class NumberFormatProto extends Service {
 		if ( is_nan( (float) $start ) || is_nan( (float) $end ) ) {
 			Rt::fail( 'RangeError', 'Invalid number value' );
 		}
-		$mark     = static fn ( array $parts, string $source ): array => array_map( static fn ( array $part ): array => array( $part[0], $part[1], array( 'source' => $source ) ), $parts );
 		$first    = self::sections( $options, $start );
 		$last     = self::sections( $options, $end );
 		$patterns = Data::get( $options['icu'], 'ICUDATA', 'NumberElements', 'latn', 'miscPatterns' ) ?? array();
 		if ( $first === $last ) {
 			$pattern = explode( '{0}', $patterns['approximately'] ?? '~{0}' );
 			$sign    = static fn ( string $text ): array => '' === $text ? array() : array( array( 'approximatelySign', $text ) );
-			return $mark( array( ...$sign( $pattern[0] ), ...array_merge( ...$first ), ...$sign( $pattern[1] ) ), 'shared' );
+			return self::mark( array( ...$sign( $pattern[0] ), ...array_merge( ...$first ), ...$sign( $pattern[1] ) ), 'shared' );
 		}
 		$separator = str_replace( array( '{0}', '{1}' ), '', $patterns['range'] ?? '{0}–{1}' );
 
@@ -483,15 +479,15 @@ final class NumberFormatProto extends Service {
 			$separator = " $separator ";
 		}
 		return array(
-			...$mark( $unit_before, 'shared' ),
-			...$mark( $before_first, $is_shared ? 'shared' : 'startRange' ),
-			...$mark( $first[1], 'startRange' ),
-			...$mark( $is_shared ? array() : $after_first, 'startRange' ),
-			...$mark( array( array( 'literal', $separator ) ), 'shared' ),
-			...$mark( $is_shared ? array() : $before_last, 'endRange' ),
-			...$mark( $last[1], 'endRange' ),
-			...$mark( $after_last, $is_shared ? 'shared' : 'endRange' ),
-			...$mark( $unit_after, 'shared' ),
+			...self::mark( $unit_before, 'shared' ),
+			...self::mark( $before_first, $is_shared ? 'shared' : 'startRange' ),
+			...self::mark( $first[1], 'startRange' ),
+			...self::mark( $is_shared ? array() : $after_first, 'startRange' ),
+			...self::mark( array( array( 'literal', $separator ) ), 'shared' ),
+			...self::mark( $is_shared ? array() : $before_last, 'endRange' ),
+			...self::mark( $last[1], 'endRange' ),
+			...self::mark( $after_last, $is_shared ? 'shared' : 'endRange' ),
+			...self::mark( $unit_after, 'shared' ),
 		);
 	}
 

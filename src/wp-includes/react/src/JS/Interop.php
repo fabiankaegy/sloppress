@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function is_array, is_int, is_scalar;
+
 /** Converts values between PHP and JavaScript. */
 final class Interop {
 	/** @var ?\WeakMap<\Closure, Func> Keeps the identity of functions. */
@@ -11,6 +13,9 @@ final class Interop {
 
 	/** PHP's `null` becomes `null`, lists become arrays and other arrays become objects. */
 	public static function toJs( mixed $value ): mixed {
+		if ( is_int( $value ) ) {
+			return Rt::round( $value );
+		}
 		if ( is_scalar( $value ) || $value instanceof Obj ) {
 			return $value;
 		}
@@ -45,7 +50,10 @@ final class Interop {
 		);
 	}
 
-	/** Both `null` and `undefined` become `null`, and plain objects and arrays become arrays. Bytes become a string. */
+	/**
+	 * Both `null` and `undefined` become `null`, and plain objects and arrays become arrays. Bytes become a string,
+	 * and the response of `fetch()` becomes an array.
+	 */
 	public static function toPhp( mixed $value ): mixed {
 		if ( null === $value || is_scalar( $value ) ) {
 			return $value;
@@ -57,17 +65,17 @@ final class Interop {
 			return array_map( self::toPhp( ... ), $value );
 		}
 		if ( $value instanceof Obj ) {
-			if ( $value instanceof Arr ) {
+			if ( $value instanceof Arr || $value instanceof TypedArray && 'Uint8' !== $value->type ) {
 				return array_map( self::toPhp( ... ), $value->items() );
 			}
 			if ( $value instanceof DateObj ) {
 				return $value->toPhp();
 			}
-			if ( $value instanceof TypedArray && 'Uint8' !== $value->type ) {
-				return array_map( self::toPhp( ... ), $value->items() );
-			}
 			if ( $value instanceof TypedArray || $value instanceof Buffer ) {
 				return BlobProto::bytesOf( $value );
+			}
+			if ( $value instanceof Web\Response ) {
+				return $value->toPhp();
 			}
 			if ( $value instanceof Func ) {
 				return static fn ( mixed ...$arguments ): mixed => self::toPhp( ( $value->call )( null, ...array_map( self::toJs( ... ), $arguments ) ) );

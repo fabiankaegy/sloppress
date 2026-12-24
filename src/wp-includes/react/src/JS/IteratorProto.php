@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function count, in_array, is_nan, is_string;
+
 /** `Iterator`, with the methods that all iterators have. */
 final class IteratorProto extends Builtin {
 	public const METHODS        = array(
@@ -170,6 +172,9 @@ final class IteratorProto extends Builtin {
 				if ( is_nan( (float) $number ) || $number <= -1 ) {
 					Rt::fail( 'RangeError', Rt::display( $limit ) . ' must be positive' );
 				}
+				if ( is_finite( $number ) && $number > 9007199254740991 ) {
+					Rt::fail( 'RangeError', Rt::display( $limit ) . ' is too large' );
+				}
 				return Rt::int( $number );
 			}
 		);
@@ -291,7 +296,7 @@ final class IteratorProto extends Builtin {
 		);
 	}
 
-	/** `Iterator.zip()`, for the usual case that all iterators have the same length or the shortest one decides. */
+	/** `Iterator.zip()` */
 	public static function zip( mixed $self, mixed $iterables = null, mixed $options = null ): Gen {
 		$mode      = $options instanceof Obj ? $options->get( 'mode' ) ?? 'shortest' : 'shortest';
 		$iterators = array_map( static fn ( mixed $value ): Obj => self::flattenable( $value, false ), Rt::list( $iterables ) );

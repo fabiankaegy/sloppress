@@ -6,6 +6,8 @@ namespace WordPress\React\JS;
 
 use WordPress\React\JS\Intl\NumberFormatProto;
 
+use function is_float, is_int, is_nan, max, min, preg_match, sprintf, str_ends_with, str_replace, strlen, strpos, strtr, substr;
+
 /** `Number` */
 final class NumberProto extends Builtin {
 	public const LENGTH         = 1;

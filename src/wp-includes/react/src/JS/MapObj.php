@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function is_bool, is_float, is_int, is_string;
+
 /** A `Map`. */
 final class MapObj extends Obj {
 	/** @var array<int|string, array{0: mixed, 1: mixed, 2: int}> The entries in the order in which they were added, which their last value also says. */
@@ -13,7 +15,7 @@ final class MapObj extends Obj {
 
 	public function __construct( ?Obj $proto = null ) {
 		$this->props = array();
-		$this->proto = $proto ?? Realm::$map ??= Realm::map();
+		$this->proto = $proto ?? Realm::$map ??= Realm::prototype( 'Map' );
 	}
 
 	public function className(): string {

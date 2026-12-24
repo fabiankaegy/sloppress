@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function array_slice, count, is_string, max, min, ord, sprintf, str_contains, strlen, substr;
+
 /** `RegExp.prototype`. Objects and classes can replace every step of these methods, but almost none does. */
 final class RegExpProto extends Builtin {
 	public const LENGTH = 2;
@@ -94,12 +96,6 @@ final class RegExpProto extends Builtin {
 		return $flags;
 	}
 
-	/** Makes a new object, of the class that `Symbol.species` names. */
-	private static function species( Obj $self, string $flags ): Obj {
-		$constructor = Rt::species( $self, 'RegExp' );
-		return Rt::construct( $constructor, array( $self, $flags ) );
-	}
-
 	/** Runs the `exec()` of the object, or the one that all regular expressions have. */
 	private static function run( Obj $self, string $subject ): Obj|Nil {
 		$exec = $self->get( 'exec' );
@@ -177,7 +173,7 @@ final class RegExpProto extends Builtin {
 		$self    = self::object( $self );
 		$subject = Rt::str( $subject );
 		$flags   = Rt::str( $self->get( 'flags' ) );
-		$matcher = self::species( $self, $flags );
+		$matcher = Rt::construct( Rt::species( $self, 'RegExp' ), array( $self, $flags ) );
 		$matcher->set( 'lastIndex', Rt::length( $self->get( 'lastIndex' ) ) );
 		$unicode = str_contains( $flags, 'u' ) || str_contains( $flags, 'v' );
 		$global  = str_contains( $flags, 'g' );
@@ -349,7 +345,7 @@ final class RegExpProto extends Builtin {
 			$source = $pattern;
 		}
 		$proto = Rt::targetPrototype( $target, 'RegExp' );
-		return new RegExp( null === $source ? '' : Rt::str( $source ), null === $flags ? '' : Rt::str( $flags ), $proto );
+		return RegExp::parse( null === $source ? '' : Rt::str( $source ), null === $flags ? '' : Rt::str( $flags ), $proto );
 	}
 
 	public static function isRegExp( mixed $value ): bool {

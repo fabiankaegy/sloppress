@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use function is_int, is_nan, max, min, sprintf, strlen;
+
 /** How numbers become bytes. A type is the name of a typed array without "Array". The bytes are little-endian. */
 final class Binary {
 	/** @var array<string, int> The number of bytes. */

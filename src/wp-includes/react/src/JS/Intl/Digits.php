@@ -6,6 +6,8 @@ namespace WordPress\React\JS\Intl;
 
 use WordPress\React\JS\{Obj, Rt};
 
+use function implode, in_array, max, min, substr;
+
 /** The options for rounding, which numbers and plurals have. */
 trait Digits {
 	/**
