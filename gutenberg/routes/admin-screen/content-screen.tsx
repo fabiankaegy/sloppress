@@ -38,6 +38,23 @@ function getContent( screen: AdminScreen ): Content {
 }
 
 /**
+ * Checks whether the browser has to send a form, because the answer is a download, or
+ * a page that shows the progress of an update.
+ *
+ * @param form The form.
+ */
+function needsPageLoad( form: HTMLFormElement ): boolean {
+	return (
+		form.enctype === 'multipart/form-data' ||
+		new URL(
+			form.getAttribute( 'action' ) || window.location.pathname,
+			window.location.href
+		).searchParams.has( 'action' ) ||
+		new FormData( form ).has( 'download' )
+	);
+}
+
+/**
  * Shows a screen as the server rendered it, with the styles of the app.
  *
  * @param props
@@ -62,14 +79,12 @@ export function ContentScreen( { screen }: { screen: AdminScreen } ) {
 				className={ `admin-screen-content ${ styles.content }` }
 				onSubmit={ ( event ) => {
 					const { submitter } = event.nativeEvent as SubmitEvent;
-					if ( ! event.defaultPrevented ) {
+					const form = event.target as HTMLFormElement;
+					if ( ! event.defaultPrevented && ! needsPageLoad( form ) ) {
 						event.preventDefault();
 						void run( () =>
 							screen.submit(
-								...getRequest(
-									event.target as HTMLFormElement,
-									submitter ?? undefined
-								)
+								...getRequest( form, submitter ?? undefined )
 							)
 						);
 					}

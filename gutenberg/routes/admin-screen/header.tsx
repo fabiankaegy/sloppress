@@ -125,9 +125,15 @@ export function getNavigation(
 ): NavigationConfig | undefined {
 	let navigation = navigations.get( screen );
 	if ( ! navigation ) {
-		const tabs = screen.content.querySelector(
-			'nav:is(.nav-tab-wrapper, [class*="-tabs-wrapper"])'
+		// The scripts of the plugin directory look for its tabs, so CSS hides them.
+		const directory = screen.content.querySelector(
+			'.wp-filter .filter-links:has( a[href*="tab="] )'
 		);
+		const tabs =
+			directory ??
+			screen.content.querySelector(
+				'nav:is(.nav-tab-wrapper, [class*="-tabs-wrapper"])'
+			);
 		const links = Array.from(
 			tabs?.querySelectorAll< HTMLAnchorElement >( 'a[href]' ) ?? []
 		);
@@ -140,13 +146,32 @@ export function getNavigation(
 				href: link.href,
 			} ) ),
 			currentHref: links.find( ( link ) =>
-				link.matches( '.active, .nav-tab-active, [aria-current]' )
+				link.matches(
+					'.active, .current, .nav-tab-active, [aria-current]'
+				)
 			)?.href,
 		};
-		tabs?.remove();
+		if ( ! directory ) {
+			tabs?.remove();
+		}
 		navigations.set( screen, navigation );
 	}
 	return navigation;
+}
+
+/**
+ * Returns the part of a link that says what it does now. "Upload Plugin" also has
+ * the text for the way back.
+ *
+ * @param link The link.
+ */
+function getVisibleLabel( link: HTMLElement ): HTMLElement {
+	const isUpload =
+		new URLSearchParams( window.location.search ).get( 'tab' ) === 'upload';
+	return (
+		link.querySelector< HTMLElement >( isUpload ? '.browse' : '.upload' ) ??
+		link
+	);
 }
 
 export interface TitleAction {
@@ -165,7 +190,7 @@ export function getTitleActions( content: HTMLElement ): TitleAction[] {
 	return Array.from(
 		content.querySelectorAll< HTMLElement >( '.page-title-action' )
 	).map( ( element ) => ( {
-		label: element.textContent?.trim() ?? '',
+		label: getText( getVisibleLabel( element ) ),
 		href: element.getAttribute( 'href' ) ?? undefined,
 		// Some plugins add a button with a script.
 		onClick: element.hasAttribute( 'href' )

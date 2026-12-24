@@ -33,8 +33,11 @@ function getTitle( row: Row, column: string ) {
 	return getText( cell?.querySelector( 'strong' ) ) || getText( cell );
 }
 
-function getFields( table: ListTable, config: ListConfig ): Field< Row >[] {
-	const extraFields = config.getExtraFields?.( table ) ?? [];
+function getFields(
+	table: ListTable,
+	config: ListConfig,
+	extraFields: Field< Row >[]
+): Field< Row >[] {
 	const extraIds = extraFields.map( ( { id } ) => id );
 	return [
 		...table.columns
@@ -119,6 +122,10 @@ export function ListScreen( {
 	);
 	const { set } = useDispatch( preferencesStore );
 
+	const extraFields = useMemo(
+		() => config.getExtraFields?.( table, screen ) ?? [],
+		[ config, table, screen ]
+	);
 	const urlView = useMemo( (): TableView => {
 		const primary = table.columns.find( ( { isPrimary } ) => isPrimary );
 		const titleField = config.view?.titleField ?? primary?.id;
@@ -127,17 +134,11 @@ export function ListScreen( {
 			titleField,
 			config.view?.descriptionField,
 		];
-		// Avatars can be off, and a plugin can add its own images.
-		const hasMedia = table.rows.some( ( { cells } ) =>
-			cells[ primary?.id ?? '' ]?.querySelector( 'img' )
-		);
-		const extra = [ 'status' ].filter( ( id ) =>
-			config
-				.getExtraFields?.( table )
-				.some( ( field ) => field.id === id )
+		const hasMedia = extraFields.some(
+			( { id } ) => id === config.view?.mediaField
 		);
 		const visible = [
-			...extra,
+			...( config.extraColumns ?? [] ),
 			...table.columns
 				.filter(
 					( { id, isHidden } ) =>
@@ -169,7 +170,7 @@ export function ListScreen( {
 			fields: visible.sort( ( a, b ) => position( a ) - position( b ) ),
 			...getViewFromArgs( table, args ),
 		} as TableView;
-	}, [ table, config, args, saved ] );
+	}, [ table, config, args, saved, extraFields ] );
 
 	// The view changes right away, and the rows once they are here.
 	const [ pending, setPending ] = useState< {
@@ -183,8 +184,8 @@ export function ListScreen( {
 
 	const { run, isBusy } = useRun();
 	const fields = useMemo(
-		() => getFields( table, config ),
-		[ table, config ]
+		() => getFields( table, config, extraFields ),
+		[ table, config, extraFields ]
 	);
 	const actions = useMemo(
 		(): Action< Row >[] => [

@@ -4,6 +4,7 @@ import { useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { store as noticesStore } from '@wordpress/notices';
 import { SelectControl, Stack, Text } from '@wordpress/ui';
+import { getText } from './dom';
 import type { ListTable, Row } from './list-table';
 import { ModalActions } from './modal-actions';
 import type { AdminScreen } from './types';
@@ -15,6 +16,10 @@ export interface KnownAction {
 	label?: string;
 	/** What to ask before the action, for one that can not be undone. */
 	confirm?: ( items: Row[] ) => string;
+	/** Whether plugins listen to the link, to ask something first. */
+	hasListeners?: boolean;
+	/** What the action does instead of the request of its link. */
+	run?: ( items: Row[], screen: AdminScreen ) => Promise< unknown >;
 }
 
 interface SelectItem {
@@ -27,6 +32,29 @@ export interface ActionConfig {
 	known: Record< string, KnownAction >;
 	/** The row actions that the app does not show. */
 	hidden?: string[];
+	/** The row actions that are the same as a bulk action, keyed by the latter. */
+	bulkNames?: Record< string, string >;
+}
+
+/**
+ * Sends the request of a link, unless a script stops the click on it.
+ *
+ * @param link   The link.
+ * @param screen The screen.
+ */
+export async function followLink(
+	link: HTMLAnchorElement,
+	screen: AdminScreen
+) {
+	let isStopped = false;
+	const stop = ( event: Event ) => {
+		isStopped = event.defaultPrevented;
+		event.preventDefault();
+	};
+	window.addEventListener( 'click', stop );
+	link.click();
+	window.removeEventListener( 'click', stop );
+	return isStopped ? undefined : screen.submit( link.href );
 }
 
 /**
@@ -73,18 +101,43 @@ export async function submitBulk(
 }
 
 /**
- * Returns a function that runs something, and shows a notice when it fails.
+ * Returns the texts of the notices that only confirm a change, and removes them.
+ *
+ * @param notices The admin notices.
+ * @return The texts.
+ */
+function takeConfirmations( notices: Element ): string[] {
+	return Array.from(
+		notices.querySelectorAll( '.notice-success, .updated' )
+	).flatMap( ( notice ) => {
+		if ( notice.querySelector( 'a, button, input' ) ) {
+			return [];
+		}
+		notice.remove();
+		return getText( notice );
+	} );
+}
+
+/**
+ * Returns a function that runs something, and says whether it worked. The callback can
+ * return the admin notices of the answer.
  *
  * @param onDone Called when it worked.
  * @return The function.
  */
 export function useRun( onDone?: () => void ) {
-	const { createErrorNotice } = useDispatch( noticesStore );
+	const { createErrorNotice, createSuccessNotice } =
+		useDispatch( noticesStore );
 	const [ isBusy, setIsBusy ] = useState( false );
 	const run = async ( callback: () => Promise< unknown > ) => {
 		setIsBusy( true );
 		try {
-			await callback();
+			const notices = await callback();
+			if ( notices instanceof Element ) {
+				takeConfirmations( notices ).forEach( ( text ) => {
+					void createSuccessNotice( text, { type: 'snackbar' } );
+				} );
+			}
 			onDone?.();
 		} catch ( error ) {
 			void createErrorNotice(
@@ -143,7 +196,7 @@ export function getActions(
 	config: ActionConfig,
 	run: ( callback: () => Promise< unknown > ) => void
 ): Action< Row >[] {
-	const names = new Map< string, { label?: string; isBulk?: boolean } >();
+	const names = new Map< string, { label?: string; bulkId?: string } >();
 	for ( const { actions } of table.rows ) {
 		for ( const [ name, control ] of Object.entries( actions ) ) {
 			if ( ! names.has( name ) && ! config.hidden?.includes( name ) ) {
@@ -152,36 +205,49 @@ export function getActions(
 		}
 	}
 	for ( const { id, label } of table.bulkActions ) {
-		if ( ! config.hidden?.includes( id ) ) {
-			names.set( id, {
-				label: names.get( id )?.label ?? label,
-				isBulk: true,
+		const name = config.bulkNames?.[ id ] ?? id;
+		if ( ! config.hidden?.includes( name ) ) {
+			names.set( name, {
+				label: names.get( name )?.label ?? label,
+				bulkId: id,
 			} );
 		}
 	}
 
-	return Array.from( names, ( [ name, { label = name, isBulk } ] ) => {
+	return Array.from( names, ( [ name, { label = name, bulkId } ] ) => {
 		const known = config.known[ name ];
 		const execute = ( items: Row[] ): Promise< unknown > => {
 			const control = items[ 0 ].actions[ name ];
+			if ( known?.run ) {
+				return known.run( items, screen );
+			}
 			if ( items.length === 1 && control ) {
 				if ( known && control instanceof HTMLAnchorElement ) {
-					return screen.submit( control.href );
+					return known.hasListeners
+						? followLink( control, screen )
+						: screen.submit( control.href );
 				}
 				control.click();
 				return Promise.resolve();
 			}
-			return submitBulk( table, screen, items, { action: name } );
+			return submitBulk( table, screen, items, {
+				action: bulkId ?? name,
+			} );
 		};
 		const isEligible = ( row: Row ) =>
 			!! row.actions[ name ] ||
-			( !! isBulk && row.isSelectable && ! known );
+			( !! bulkId && row.isSelectable && ! known );
 		const action = {
 			id: name,
-			label: known?.label ?? label,
+			// Plugins can have different links with the same name.
+			label: ( items: Row[] ) =>
+				known?.label ??
+				( ( items.length === 1 &&
+					getLabel( items[ 0 ].actions[ name ] ) ) ||
+					label ),
 			icon: known?.icon,
 			isPrimary: known?.isPrimary,
-			supportsBulk: isBulk,
+			supportsBulk: !! bulkId,
 			isEligible,
 		};
 		const { confirm } = known ?? {};
@@ -193,7 +259,7 @@ export function getActions(
 					RenderModal: ( props: RenderModalProps< Row > ) => (
 						<ConfirmModal
 							{ ...props }
-							label={ action.label }
+							label={ action.label( props.items ) }
 							message={ confirm( props.items ) }
 							onConfirm={ () => execute( props.items ) }
 						/>
@@ -206,8 +272,8 @@ export function getActions(
 	} );
 }
 
-function getLabel( control: HTMLElement ) {
-	return control.textContent?.replace( /\s+/g, ' ' ).trim();
+function getLabel( control?: HTMLElement ) {
+	return control?.textContent?.replace( /\s+/g, ' ' ).trim();
 }
 
 /**
