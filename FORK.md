@@ -586,6 +586,8 @@ Large sites get less work for the database: the list of pages is flat above 5,00
 
 `tools/slopfork/admin/SCREENS.md` lists every file of the admin, and whether it is converted. A test compares it with the code.
 
+**The logo of the site** is in the general settings, next to the icon, because people should not have to open the Site Editor for it. It is `site_logo`, the setting of the Site Logo block, which upstream keeps in sync with the `custom_logo` of the theme. Only themes with a place for a logo have the field, and saving the form without the field changes nothing. That is why `site_logo` is not in the list in `options.php`. When upstream adds a field for it, take theirs. The files are `src/wp-admin/includes/site-logo.php` and `src/js/_enqueues/admin/site-logo.js`, and the tests are `wpSiteLogoSetting.php` in `tests/phpunit/tests/admin/` and `tests/e2e/specs/admin-app-site-logo.test.js`.
+
 When it fails, the classic screen shows, as it does without JavaScript. `admin_screen=classic` opens the classic screen, and the app has a link to it. The `admin_app_screens` filter removes a screen from the app, and `admin_app_form_layout` changes a form. The terms of every taxonomy are in the app, unless a plugin keeps the classic lists for all of its post types.
 
 All of them open and save without a page load. The app asks before unsaved changes are lost, when the screen would ask before a page load. The screen options and the help are the elements that WordPress prints, in a dialog.
