@@ -29,12 +29,6 @@
 	margin-inline-end: auto;
 }
 
-.admin-app__form-footer .button-primary {
-	min-width: 100px;
-	margin: 0;
-	text-align: center;
-}
-
 /* The user of the form. */
 
 .admin-app__person {

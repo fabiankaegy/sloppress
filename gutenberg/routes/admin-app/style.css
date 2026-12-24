@@ -474,7 +474,9 @@ body.js:has(.admin-app) #wpfooter {
 	padding: var(--wpds-dimension-padding-xl) var(--wpds-dimension-padding-2xl);
 }
 
-.admin-app__panel-footer {
+/* The footer of a form is the same everywhere, in a panel and at the end of a page. */
+.admin-app__panel-footer,
+.admin-app .admin-app__form-footer {
 	display: flex;
 	gap: var(--wpds-dimension-gap-sm);
 	align-items: center;
@@ -484,9 +486,48 @@ body.js:has(.admin-app) #wpfooter {
 	background: var(--wpds-color-background-surface-neutral-strong);
 }
 
+/* The page of a form is not as light as a panel. */
+.admin-app .admin-app__form-footer:not(.admin-app__panel-content *) {
+	background: var(--wpds-color-background-surface-neutral);
+}
+
+.admin-app :is(.admin-app__panel-footer, .admin-app__form-footer) :is(.button, .components-button) {
+	height: var(--wpds-dimension-size-md);
+	min-height: 0;
+	margin: 0;
+	padding-block: 0;
+	font-size: var(--wpds-typography-font-size-md);
+	line-height: 1;
+}
+
+/* It has room for "Saved" as well, so nothing moves. */
+.admin-app :is(.admin-app__panel-footer, .admin-app__form-footer) :is(.button-primary, .is-primary) {
+	justify-content: center;
+	min-width: 88px;
+	text-align: center;
+}
+
 /* What is on its own at the start, such as a button to delete. */
 .admin-app__panel-footer > :first-child:not(:only-child) {
 	margin-inline-end: auto;
+}
+
+/* What deletes is a quiet, red text on the edge of the form. */
+.admin-app :is(.admin-app__panel-footer > .is-tertiary.is-destructive:first-child, .admin-app__form-footer #delete-link a) {
+	padding: var(--wpds-dimension-padding-sm) 0;
+	color: var(--wpds-color-foreground-interactive-error);
+	font: var(--wp-admin-text-body);
+
+	&:hover {
+		background: none;
+		text-decoration: underline;
+	}
+}
+
+@media (max-width: 782px) {
+	.admin-app :is(.admin-app__panel-footer, .admin-app__form-footer) :is(.button, .components-button) {
+		height: var(--wpds-dimension-size-lg);
+	}
 }
 
 /* There is room for two panels. */

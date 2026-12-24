@@ -114,6 +114,18 @@ All screens are one design, so a screen never needs its own version of something
 
 Look at the screen when it is empty, when nothing matches, with one item and with a thousand, on a phone, at 200 % zoom, in a right-to-left language, and with texts that are 40 % longer, like German.
 
+### Forms
+
+Every form looks the same, on a page and in a panel, no matter whether it is for settings, a new item, or one that exists.
+
+- **Sections, no cards.** A section has its heading at the start, one sentence below it that says what it is for, and the fields next to it. On a phone, and in a panel, the fields are below the heading. A line is between two sections. A short form in a panel, such as the one to add a category, needs no sections.
+- **Fields** have their label above them, and what explains them below. Two short ones that belong together, such as a first and a last name, share a line. A form does not get wider than its fields need.
+- **One footer,** in the color of the panel, with a line above it. It stays in view. `AdminPanel` has it as `footer`, and the class `admin-app__form-footer` is for a form that is the whole page. Do not add styles for the buttons in it.
+- **"Save" is always at the end** and the only primary button. It waits until something is different, and says "Saved" afterwards. A form for something new says what it adds there, such as "Add category".
+- **What deletes is at the start,** as red text in the normal weight: a tertiary button with `isDestructive`, as the first child. Everything else that someone can do with the item is in the menu of the header.
+- **One header for new and existing.** The title is "Add category" or "Edit category", in the same place and with the same height. When the item has a name that people look for, the title has it too.
+- **Errors** are next to the field that they are about, and the focus goes to the first one.
+
 ### Words
 
 - Sentence case: "Add category", also for titles and buttons. Names stay as they are, such as Site Health.

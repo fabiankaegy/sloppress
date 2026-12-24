@@ -540,17 +540,11 @@
 	}
 }
 
+/* The rest of it is in `../admin-app/style.css`. */
 .admin-app__form-footer {
-	display: flex;
-	gap: var(--wpds-dimension-gap-sm);
-	align-items: center;
-	justify-content: flex-end;
 	position: sticky;
 	inset-block-end: 0;
 	z-index: 1;
-	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
-	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
-	background: var(--wpds-color-background-surface-neutral-weak);
 }
 
 .admin-app__form-footer :is(.submit, .edit-tag-actions) {
