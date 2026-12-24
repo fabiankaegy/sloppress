@@ -10,6 +10,9 @@ export interface FieldLayout {
 	control?: 'toggle' | 'select' | 'radio' | 'combobox';
 	/** New labels for the options, keyed by value. */
 	options?: Record< string, string >;
+	placeholder?: string;
+	/** Selects an element with a text that replaces `%s` in the description. */
+	preview?: string;
 	/** Whether the checkbox of the form turns something off. */
 	inverted?: boolean;
 	visible_when?: { field: string; value: unknown };
@@ -17,6 +20,8 @@ export interface FieldLayout {
 
 /** The layout of a form. See `wp_get_admin_app_form_layout()` in core. */
 export interface FormLayout {
+	/** Selects the form, when it has no `.form-table`. */
+	form?: string;
 	description?: string;
 	link?: LayoutLink;
 	sections: {

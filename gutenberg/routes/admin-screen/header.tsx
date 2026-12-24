@@ -1,3 +1,4 @@
+import type { Page } from '@wordpress/admin-ui';
 import {
 	Button as WCButton,
 	DropdownMenu,
@@ -7,6 +8,7 @@ import {
 import { useEffect, useRef } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { moreVertical } from '@wordpress/icons';
+import type { ComponentProps } from 'react';
 import { getText } from './dom';
 import styles from './style.module.css';
 import type { AdminScreen } from './types';
@@ -93,7 +95,9 @@ const titles = new WeakMap< AdminScreen, string >();
 export function getTitle( screen: AdminScreen ): string {
 	let title = titles.get( screen );
 	if ( title === undefined ) {
-		const heading = screen.content.querySelector( '.wrap h1' );
+		const heading = screen.content.querySelector(
+			'.wrap h1, [class*="-title-section"] h1'
+		);
 		const copy = heading?.cloneNode( true ) as Element | undefined;
 		copy?.querySelectorAll(
 			'.page-title-action, .subtitle, .count, .title-count, .hidden'
@@ -102,6 +106,47 @@ export function getTitle( screen: AdminScreen ): string {
 		titles.set( screen, title );
 	}
 	return title;
+}
+
+type NavigationConfig = NonNullable<
+	ComponentProps< typeof Page >[ 'navigation' ]
+>;
+
+const navigations = new WeakMap< AdminScreen, NavigationConfig >();
+
+/**
+ * Returns the tabs of a screen that has more than one part, for the header.
+ *
+ * @param screen The screen.
+ * @return The tabs, or undefined when there are none.
+ */
+export function getNavigation(
+	screen: AdminScreen
+): NavigationConfig | undefined {
+	let navigation = navigations.get( screen );
+	if ( ! navigation ) {
+		const tabs = screen.content.querySelector(
+			'nav:is(.nav-tab-wrapper, [class*="-tabs-wrapper"])'
+		);
+		const links = Array.from(
+			tabs?.querySelectorAll< HTMLAnchorElement >( 'a[href]' ) ?? []
+		);
+		if ( ! links.length ) {
+			return undefined;
+		}
+		navigation = {
+			items: links.map( ( link ) => ( {
+				label: getText( link ),
+				href: link.href,
+			} ) ),
+			currentHref: links.find( ( link ) =>
+				link.matches( '.active, .nav-tab-active, [aria-current]' )
+			)?.href,
+		};
+		tabs?.remove();
+		navigations.set( screen, navigation );
+	}
+	return navigation;
 }
 
 export interface TitleAction {

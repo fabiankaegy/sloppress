@@ -151,7 +151,50 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 			array( 'profile.php' ),
 			array( 'user-edit.php' ),
 			array( 'term.php' ),
+			array( 'options-general.php' ),
+			array( 'options-writing.php' ),
+			array( 'options-reading.php' ),
+			array( 'options-discussion.php' ),
+			array( 'options-media.php' ),
+			array( 'options-permalink.php' ),
+			array( 'options-privacy.php' ),
 		);
+	}
+
+	/**
+	 * @dataProvider data_forms
+	 *
+	 * @covers ::wp_admin_app_get_settings_form_layout
+	 *
+	 * @param string $file The name of the file.
+	 */
+	public function test_settings_layouts_only_have_settings_of_the_screen( $file ) {
+		$source = file_get_contents( ABSPATH . "wp-admin/$file" );
+		foreach ( wp_admin_app_get_settings_form_layout( $file )['sections'] ?? array() as $section ) {
+			array_walk_recursive(
+				$section['fields'],
+				function ( $field ) use ( $source ) {
+					$this->assertMatchesRegularExpression( '/\b' . preg_quote( ltrim( $field, '.' ), '/' ) . '\b/', $source );
+				}
+			);
+		}
+		$this->assertTrue( true );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_general_settings_layout
+	 */
+	public function test_formats_of_a_plugin_are_options() {
+		add_filter(
+			'date_formats',
+			static function ( $formats ) {
+				$formats[] = 'Y';
+				return $formats;
+			}
+		);
+
+		$field = wp_get_admin_app_form_layout( 'options-general.php' )['fields']['date_format'];
+		$this->assertSame( date_i18n( 'Y' ), $field['options']['Y'] );
 	}
 
 	/**
