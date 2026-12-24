@@ -12,7 +12,12 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 import { moreVertical, plus } from '@wordpress/icons';
 import { ThemeProvider } from '@wordpress/theme';
 import { Link } from '@wordpress/ui';
-import type { ComponentProps, CSSProperties, ReactNode } from 'react';
+import type {
+	ComponentProps,
+	CSSProperties,
+	ReactElement,
+	ReactNode,
+} from 'react';
 import { ADMIN_THEME_COLORS } from '../../packages/admin-ui/src/admin-theme-colors';
 import { Divider, useListWidth } from './divider';
 import type { PanelWidth } from './panel';
@@ -57,6 +62,12 @@ export interface HeaderAction {
 	isPrimary?: boolean;
 	/** Whether it is the main button, for a panel. It only shows when that panel has no room. */
 	opensPanel?: boolean;
+	/** Whether it is the main button of the screen, which has a plus. */
+	variant?: 'primary';
+	/** Another icon. */
+	icon?: ReactElement;
+	/** For a button that turns something on and off. It only shows its icon. */
+	isPressed?: boolean;
 	disabled?: boolean;
 	onClick: () => void;
 }
@@ -208,6 +219,7 @@ export function getItemCount( shown: number, total: number ) {
  * @param props.count      How many items a list has, as text next to the title.
  * @param props.width      How wide the content is, next to panels.
  * @param props.panels     One or two `AdminPanel`s next to the content.
+ * @param props.form       The attributes of a form around the content and the panels. The notices can not have a form then.
  * @param props.children   The content.
  */
 export function AdminScreen( {
@@ -225,6 +237,7 @@ export function AdminScreen( {
 	count,
 	width = 'fill',
 	panels,
+	form,
 	children,
 }: {
 	admin: AdminScreenState;
@@ -237,10 +250,12 @@ export function AdminScreen( {
 	count?: string;
 	width?: PanelWidth;
 	panels?: ReactNode;
+	form?: ComponentProps< 'form' >;
 	children: ReactNode;
 } ) {
 	const [ panel, setPanel ] = useState< Panel | null >( null );
 	const [ listWidth, setListWidth ] = useListWidth( data.listWidth );
+	const Surface = ( form ? 'form' : 'div' ) as 'form';
 	const { primary } = ( ADMIN_THEME_COLORS.get( data.colorScheme ) ??
 		ADMIN_THEME_COLORS.get( 'modern' ) )!;
 	const links = navigation?.items
@@ -272,8 +287,11 @@ export function AdminScreen( {
 			{ /* This is for the content. The frame has no theme, because its shades take PHP a second to calculate. */ }
 			<ThemeProvider isRoot color={ { primary } }>
 				<div className="admin-app">
-					<div
-						className="admin-app__surface"
+					<Surface
+						{ ...form }
+						className={ `admin-app__surface ${
+							form?.className ?? ''
+						}`.trim() }
 						style={
 							listWidth
 								? ( {
@@ -327,28 +345,49 @@ export function AdminScreen( {
 											( { isPrimary, opensPanel } ) =>
 												isPrimary || opensPanel
 										)
-										.map( ( action ) => (
-											<WCButton
-												key={ action.id }
-												{ ...( action.opensPanel
-													? {
-															className:
-																'admin-app__only-narrow',
-															variant: 'primary',
-															icon: plus,
-														}
-													: {
-															variant:
-																'secondary',
-														} ) }
-												size="compact"
-												disabled={ action.disabled }
-												accessibleWhenDisabled
-												onClick={ action.onClick }
-											>
-												{ action.label }
-											</WCButton>
-										) ) }
+										.map( ( action ) => {
+											const { isPressed, opensPanel } =
+												action;
+											const isToggle =
+												isPressed !== undefined;
+											const isMain =
+												opensPanel ||
+												action.variant === 'primary';
+											return (
+												<WCButton
+													key={ action.id }
+													className={
+														opensPanel
+															? 'admin-app__only-narrow'
+															: undefined
+													}
+													variant={
+														isMain
+															? 'primary'
+															: 'secondary'
+													}
+													icon={
+														action.icon ??
+														( isMain
+															? plus
+															: undefined )
+													}
+													{ ...( isToggle && {
+														variant: undefined,
+														label: action.label,
+														isPressed,
+													} ) }
+													size="compact"
+													disabled={ action.disabled }
+													accessibleWhenDisabled
+													onClick={ action.onClick }
+												>
+													{ isToggle
+														? undefined
+														: action.label }
+												</WCButton>
+											);
+										} ) }
 									{ data.links?.map( ( { label, url } ) => (
 										<WCButton
 											key={ label }
@@ -415,8 +454,8 @@ export function AdminScreen( {
 							<PanelModal
 								panel={ panel }
 								onClose={ () => setPanel( null ) }
-								onSubmit={ ( form ) => {
-									const body = new FormData( form );
+								onSubmit={ ( options ) => {
+									const body = new FormData( options );
 									setPanel( null );
 									void submit( ( send ) =>
 										send( window.location.href, {
@@ -427,7 +466,7 @@ export function AdminScreen( {
 								} }
 							/>
 						) }
-					</div>
+					</Surface>
 				</div>
 			</ThemeProvider>
 		</SlotFillProvider>
