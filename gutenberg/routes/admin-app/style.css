@@ -54,11 +54,6 @@ body.has-admin-app {
 	--wp-admin-app-bars: calc(var(--wp-admin-app-top, 0px) - var(--wp-admin-section-height, 0px));
 }
 
-/* A navigation of the admin above the panel has a height of its own, and is not a part of the panel. */
-body.has-admin-app {
-	--wp-admin-app-bars: calc(var(--wp-admin-app-top, 0px) - var(--wp-admin-section-height, 0px));
-}
-
 /* It is the first row of the panel. This is the surface behind it, because there can be several elements. */
 body.has-admin-app #wpcontent::before {
 	position: relative;

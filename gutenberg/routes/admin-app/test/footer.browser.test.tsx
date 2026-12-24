@@ -22,6 +22,7 @@ const Forms = () => (
 			<AdminPanel
 				title="Details"
 				isOpen
+				onClose={ () => {} }
 				footer={
 					<>
 						<WCButton

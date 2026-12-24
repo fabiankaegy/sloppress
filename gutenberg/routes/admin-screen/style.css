@@ -683,7 +683,7 @@
 .admin-app__choices legend {
 	margin-block-end: var(--wpds-dimension-gap-sm);
 	padding: 0;
-	font-weight: 500;
+	font: var(--wp-admin-text-label);
 }
 
 .admin-app__choices legend > span {
@@ -848,6 +848,7 @@
 
 .admin-app__pattern-mark {
 	flex: none;
+	/* stylelint-disable-next-line color-no-hex -- The color of synced patterns in the editor, whose styles are not always here. */
 	color: var(--wp-block-synced-color, #7a00df);
 }
 
@@ -883,7 +884,7 @@
 
 .admin-app__pattern-colors legend {
 	margin-block-end: var(--wpds-dimension-gap-sm);
-	font-weight: 500;
+	font: var(--wp-admin-text-label);
 }
 
 .admin-app__pattern-colors input[type="radio"] {

@@ -17,7 +17,7 @@ export const SITE_FACTS = 'core/site-facts';
 export type SiteFact = {
 	key: string;
 	label: string;
-	type: BlockBindingsSourceField[ 'type' ];
+	type: Exclude< BlockBindingsSourceField[ 'type' ], 'id' | 'raw' >;
 	/**
 	 * Plain text. A date is written as `YYYY-MM-DD`.
 	 */

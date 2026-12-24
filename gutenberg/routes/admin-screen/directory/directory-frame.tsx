@@ -2,6 +2,7 @@ import { Button as WCButton } from '@wordpress/components';
 import { DataViews, type View } from '@wordpress/dataviews';
 import { useMemo, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
+import { getReason } from '@wordpress/routes-admin-app/list';
 import { Empty } from '@wordpress/routes-admin-app';
 import type { AdminScreenState } from '@wordpress/routes-admin-app';
 import { InputControl, SelectControl, Stack } from '@wordpress/ui';
@@ -23,6 +24,21 @@ export interface Query {
 	search?: string;
 	searchType?: string;
 	page?: number;
+}
+
+/**
+ * Says why a list has no items.
+ *
+ * @param search     What the user searched for.
+ * @param hasFilters Whether the user filters the items.
+ */
+function getEmptyText( search: string | undefined, hasFilters?: boolean ) {
+	if ( hasFilters ) {
+		return __( 'Try fewer features, or a different search.' );
+	}
+	return search
+		? getReason( search, false )[ 0 ]
+		: __( 'This list is empty.' );
 }
 
 /**
@@ -68,21 +84,6 @@ function Favorites( {
 			</WCButton>
 		</form>
 	);
-}
-
-/**
- * Says why a list has no items.
- *
- * @param tab        The current tab.
- * @param hasFilters Whether the user filters the items.
- */
-function getEmptyText( tab: string, hasFilters?: boolean ) {
-	if ( hasFilters ) {
-		return __( 'Try fewer features, or a different search.' );
-	}
-	return tab === 'search'
-		? __( 'Try a different search.' )
-		: __( 'This list is empty.' );
 }
 
 /**
@@ -215,7 +216,7 @@ export function DirectoryFrame( {
 							}
 							text={
 								directory.problem ??
-								getEmptyText( tab, hasFilters )
+								getEmptyText( search, hasFilters )
 							}
 						>
 							{ directory.problem && (
