@@ -41,7 +41,7 @@ changed_gutenberg() {
 
 slow_css() {
 	{
-		changed_core 'src/wp-admin/css/admin-*.css' 'src/wp-includes/css/admin-*.css' ':!src/wp-admin/css/admin-menu.css'
+		changed_core 'src/wp-admin/css/admin-*.css' 'src/wp-includes/css/admin-bar-design.css' ':!src/wp-admin/css/admin-menu.css'
 		changed_gutenberg 'routes/admin-*.css' 'packages/components/*.scss' 'packages/dataviews/*.scss' 'packages/ui/*.css' | xargs -0 -I {} printf 'gutenberg/%s\0' {}
 	} | xargs -0 node tools/slopfork/slow-css.js
 }
