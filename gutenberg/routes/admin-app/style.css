@@ -114,13 +114,13 @@ body.js:has(.admin-app) #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(di
 		position: sticky;
 		z-index: 2;
 		top: 32px;
-		margin-inline-end: 8px;
+		margin-inline-end: var(--wpds-dimension-gap-sm);
 	}
 
 	body.js:has(.admin-app) #wpcontent::before {
 		position: sticky;
 		top: 32px;
-		margin-inline-end: 8px;
+		margin-inline-end: var(--wpds-dimension-gap-sm);
 		border-start-start-radius: var(--wpds-border-radius-xl);
 		border-start-end-radius: var(--wpds-border-radius-xl);
 	}
