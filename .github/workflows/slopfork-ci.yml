@@ -124,6 +124,7 @@ jobs:
         run: |
           ( cd gutenberg/storybook && npm exec --no -- playwright install chromium )
           npm run test:storybook
+          npm run storybook:test --prefix tests/react/demo
         env:
           XDG_CACHE_HOME: ${{ github.workspace }}/.cache
           PHP: docker run --rm --init --network host --user 1001 --volume ${{ github.workspace }}:${{ github.workspace }} --volume /tmp:/tmp --env PHP_CLI_SERVER_WORKERS --env WP_STORYBOOK --entrypoint php wordpressdevelop/php:8.4-fpm

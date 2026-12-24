@@ -80,7 +80,11 @@ function createBlockStories( { group, metadata, settings, uses, hasChildren }, c
 			tags: [ 'worst-case' ],
 			args: withoutEmpty( { ...sampleAll( attributes, uses, catalog, true ), children: children && ( isRepeated ? Array.from( { length: 12 }, ( _, index ) => ( { ...children[ index % children.length ], attributes: { ...children[ index % children.length ].attributes, ...( index % 3 === 1 && catalog.blocks[ children[ index % children.length ].name ]?.uses?.title && { title: LONG_TITLE } ) } } ) ) : [ LONG_PARAGRAPH, ...children, LONG_PARAGRAPH ] ) } ),
 		} );
-		stories.push( { name: 'Empty', tags: [ 'worst-case' ], args: { ...Object.fromEntries( contents.map( ( name ) => [ name, typeof defaults[ name ] === 'string' ? '' : null ] ) ), ...( children && { children: [] } ) } } );
+		// The editor fills an empty block with its template, so it always has blocks inside.
+		const canHaveNoBlocks = children && ! template;
+		if ( contents.length || canHaveNoBlocks ) {
+			stories.push( { name: 'Empty', tags: [ 'worst-case' ], args: { ...Object.fromEntries( contents.map( ( name ) => [ name, typeof defaults[ name ] === 'string' ? '' : null ] ) ), ...( canHaveNoBlocks && { children: [] } ) } } );
+		}
 	}
 	return {
 		meta: {

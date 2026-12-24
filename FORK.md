@@ -487,6 +487,7 @@ Whoever builds a theme or plugin has Storybook without setting it up, in any pro
 - **Testing all stories:** `test.js` reads what Storybook, its check for accessibility, and the comparison say about each story. It does not use Storybook's addon for Vitest, because that only finds stories in files, and most of these are in none. Run it twice after a change, also with `WP_STORYBOOK_PHP=wasm`, because a slow PHP shows what does not wait for something: a result that is different each time is worse than none.
 - **Save as story:** `save.js` writes a story as a person would, with only what is not the default. It must never replace a story or change other code in the file.
 - **Dark mode:** Chromium does not pass a color scheme on to frames, so `preview/color-scheme.js` changes the conditions in the CSS. When all browsers do, `color-scheme` on the frame is enough.
+- **The demo has to pass:** CI runs `storybook:test` in `tests/react/demo`. When a story fails there, fix the demo or the cause, and do not skip it.
 - **Review by link:** `static.js` opens each story once, and keeps what PHP answered. The copy needs no PHP, and works in any folder of a web server.
 - **Tests:** `npm run test:storybook`, in `tests/storybook/`. `project/` there is a project as most are.
 

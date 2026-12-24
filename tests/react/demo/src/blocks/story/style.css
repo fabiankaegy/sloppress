@@ -3,6 +3,7 @@
 	grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
 	gap: 2rem;
 	align-items: center;
+	overflow-wrap: break-word;
 }
 
 .react-demo-story__photo {
