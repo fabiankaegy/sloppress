@@ -67,15 +67,7 @@ class Tests_PostForm extends WP_Entity_Fields_UnitTestCase {
 	 * @covers ::wp_get_post_meta_field
 	 */
 	public function test_meta_becomes_a_field( $args, $expected ) {
-		$field = wp_get_post_meta_field(
-			'key',
-			$args + array(
-				'single'       => true,
-				'type'         => 'string',
-				'label'        => 'Label',
-				'show_in_rest' => true,
-			)
-		);
+		$field = $this->get_field( $args );
 
 		if ( null === $expected ) {
 			$this->assertNull( $field );
@@ -169,6 +161,149 @@ class Tests_PostForm extends WP_Entity_Fields_UnitTestCase {
 			'object'            => array( array( 'type' => 'object' ) + $schema( array( 'properties' => array() ) ), null ),
 			'no label'          => array( array( 'label' => '' ), null ),
 			'not in REST API'   => array( array( 'show_in_rest' => false ), null ),
+		);
+	}
+
+	/**
+	 * @covers ::wp_get_post_meta_field
+	 */
+	public function test_objects_become_groups_and_repeaters() {
+		$properties = array(
+			'title' => array(
+				'type'      => 'string',
+				'maxLength' => 40,
+				'required'  => true,
+			),
+			'photo' => array(
+				'type'  => 'integer',
+				'title' => 'Portrait',
+			),
+		);
+		$fields     = array(
+			array(
+				'id'      => 'title',
+				'type'    => 'text',
+				'label'   => 'Title',
+				'isValid' => array(
+					'maxLength' => 40,
+					'required'  => true,
+				),
+			),
+			array(
+				'id'     => 'photo',
+				'type'   => 'integer',
+				'label'  => 'Portrait',
+				'format' => array( 'separatorThousand' => '' ),
+			),
+		);
+
+		$group = $this->get_field(
+			array(
+				'type'         => 'object',
+				'show_in_rest' => array( 'schema' => array( 'properties' => $properties ) ),
+			)
+		);
+		$this->assertSame(
+			array(
+				'control' => 'group',
+				'fields'  => $fields,
+			),
+			$group['Edit']
+		);
+
+		$repeater = $this->get_field(
+			array(
+				'type'         => 'array',
+				'show_in_rest' => array(
+					'schema' => array(
+						'maxItems' => 5,
+						'items'    => array(
+							'type'       => 'object',
+							'properties' => $properties,
+						),
+					),
+				),
+				'field'        => array(
+					'isValid' => array( 'required' => true ),
+					'Edit'    => array(
+						'addLabel' => 'Add speaker',
+						'fields'   => array(
+							array(
+								'id'   => 'photo',
+								'Edit' => 'image',
+							),
+						),
+					),
+				),
+			)
+		);
+		$fields[1]['Edit'] = 'image';
+		$this->assertSame(
+			array(
+				'required'  => true,
+				'maxLength' => 5,
+			),
+			$repeater['isValid']
+		);
+		$this->assertSame( 'repeater', $repeater['Edit']['control'] );
+		$this->assertSame( 'Add speaker', $repeater['Edit']['addLabel'] );
+		$this->assertSame( $fields, $repeater['Edit']['fields'] );
+	}
+
+	/**
+	 * @covers ::wp_get_post_meta_field
+	 */
+	public function test_field_argument_changes_the_control() {
+		$ids = array(
+			'type'         => 'array',
+			'show_in_rest' => array( 'schema' => array( 'items' => array( 'type' => 'integer' ) ) ),
+		);
+		$this->assertNull( $this->get_field( $ids ), 'A list of numbers has no control.' );
+
+		$field = $this->get_field( $ids + array( 'field' => array( 'Edit' => 'gallery' ) ) );
+		$this->assertSame( 'gallery', $field['Edit'] );
+		$this->assertArrayNotHasKey( 'type', $field, 'The type is for a list of texts.' );
+
+		$format = array( 'separatorThousand' => ',' );
+		$field  = $this->get_field(
+			array(
+				'type'  => 'integer',
+				'field' => array( 'format' => $format ),
+			)
+		);
+		$this->assertSame( $format, $field['format'], 'An amount can have separators.' );
+
+		$this->assertNull( $this->get_field( array( 'field' => false ) ) );
+	}
+
+	/**
+	 * @covers ::wp_get_post_meta_field
+	 */
+	public function test_meta_outside_of_the_rest_api_needs_the_field_argument() {
+		$args = array( 'show_in_rest' => false );
+		$this->assertNull( $this->get_field( $args ) );
+		$this->assertSame( 'text', $this->get_field( $args + array( 'field' => true ) )['type'] );
+
+		$fields = array( array( 'id' => 'name' ) );
+		$field  = $this->get_field(
+			$args + array(
+				'type'  => 'array',
+				'field' => array( 'Edit' => array( 'fields' => $fields ) ),
+			)
+		);
+		$this->assertSame( 'repeater', $field['Edit']['control'] );
+	}
+
+	private function get_field( $args ) {
+		return wp_get_post_meta_field(
+			'key',
+			$args + array(
+				'single'       => true,
+				'type'         => 'string',
+				'label'        => 'Label',
+				'description'  => '',
+				'show_in_rest' => true,
+			)
 		);
 	}
 

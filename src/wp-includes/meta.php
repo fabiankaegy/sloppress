@@ -1490,6 +1490,11 @@ function sanitize_meta( $meta_key, $meta_value, $object_type, $object_subtype = 
  *                                         array with 'schema' or 'prepare_callback' keys instead of a boolean.
  *     @type bool       $revisions_enabled Whether to enable revisions support for this meta_key. Can only be used when the
  *                                         object type is 'post'.
+ *     @type bool|array $field             How forms show the meta, which needs a label for that. An array has the same
+ *                                         properties as a field for wp_register_entity_fields(), and changes what the
+ *                                         type and the schema of the meta lead to. With this argument, meta that is not
+ *                                         shown in the REST API is in the `edit` context for users who can edit it.
+ *                                         False keeps the meta out of forms.
  * }
  * @param string|array $deprecated  Deprecated. Use `$args` instead.
  * @return bool True if the meta key was successfully registered in the global array, false if not.
@@ -1516,6 +1521,7 @@ function register_meta( $object_type, $meta_key, $args, $deprecated = null ) {
 		'auth_callback'     => null,
 		'show_in_rest'      => false,
 		'revisions_enabled' => false,
+		'field'             => true,
 	);
 
 	// There used to be individual args for sanitize and auth callbacks.
@@ -1549,7 +1555,7 @@ function register_meta( $object_type, $meta_key, $args, $deprecated = null ) {
 	 * @param string $meta_key    Meta key.
 	 */
 	$args = apply_filters( 'register_meta_args', $args, $defaults, $object_type, $meta_key );
-	unset( $defaults['default'] );
+	unset( $defaults['default'], $defaults['field'] );
 	$args = wp_parse_args( $args, $defaults );
 
 	// Require an item schema when registering array meta.
