@@ -4,6 +4,7 @@ import { DataViews, filterSortAndPaginate } from '@wordpress/dataviews';
 import type { Field } from '@wordpress/dataviews';
 import {
 	createContext,
+	useCallback,
 	useContext,
 	useMemo,
 	useState,
@@ -23,6 +24,13 @@ import type { ComponentProps } from 'react';
 import { useRegisteredParts } from '../../admin-post-list/registered-parts';
 import type { View } from '../../admin-post-list/types';
 import { getNavigation } from '../tabs';
+import {
+	getCountingMessage,
+	getUsedByField,
+	USED_BY,
+	UsedByProvider,
+	useUsedBy,
+} from '../used-by';
 import { NewTemplateModal } from './new-template';
 import { TemplatePreview } from './preview';
 import { getTemplateActions } from './template-actions';
@@ -249,24 +257,42 @@ export function TemplatesScreen( {
 		},
 		onMessage: showMessage,
 	} );
+	const [ items, applyAction ] = useOptimisticState(
+		admin,
+		screen.items,
+		applyChange
+	);
+	const uses = useUsedBy( screen.items.map( getItemId ), ( ids ) =>
+		serverFunctions.getUses( postType, nonce, ids )
+	);
+	const hasUsesFilter = view.filters?.some(
+		( { field, value } ) => field === USED_BY && value
+	);
+	const usesToFilter = hasUsesFilter ? uses : undefined;
+	const getUsedItem = useCallback(
+		( { id, title }: Template ) => ( {
+			type: postType,
+			id,
+			title: title || __( '(no title)' ),
+		} ),
+		[ postType ]
+	);
 	const fields = useMemo(
 		() =>
-			getFields( screen ).map( ( field ) => ( {
+			[
+				...getFields( screen ),
+				getUsedByField( getUsedItem, usesToFilter ),
+			].map( ( field ) => ( {
 				...field,
 				...plugins.fields.find( ( { id } ) => id === field.id ),
 			} ) ),
-		[ screen, plugins.fields ]
+		[ screen, plugins.fields, getUsedItem, usesToFilter ]
 	);
 	const isGrid = view.type === 'grid';
 	const hasAreas = screen.areas.length > 0;
 	const cells = useMemo(
 		() => ( { isGrid, hasAreas } ),
 		[ isGrid, hasAreas ]
-	);
-	const [ items, applyAction ] = useOptimisticState(
-		admin,
-		screen.items,
-		applyChange
 	);
 	const { data, paginationInfo } = useMemo(
 		() => filterSortAndPaginate( items, view, fields ),
@@ -305,7 +331,8 @@ export function TemplatesScreen( {
 				return { message };
 			} );
 		},
-		( original ) => setDialog( { original } )
+		( original ) => setDialog( { original } ),
+		getUsedItem
 	);
 
 	const create = async (
@@ -369,37 +396,44 @@ export function TemplatesScreen( {
 			] }
 		>
 			<CellsContext.Provider value={ cells }>
-				<DataViews
-					data={ data }
-					fields={ fields }
-					view={ view }
-					onChangeView={ onChangeView }
-					actions={ [ ...actions, ...plugins.actions ] }
-					isLoading={ admin.isNavigating }
-					paginationInfo={ paginationInfo }
-					defaultLayouts={ getLayers( screen ).defaultLayouts }
-					getItemId={ getItemId }
-					selection={ selection }
-					onChangeSelection={ setSelection }
-					onReset={
-						screen.persistedView
-							? () => {
-									setView( {
-										...getView( {
-											...screen,
-											persistedView: null,
-										} ),
-										filters: view.filters,
-										search: view.search,
-									} );
-									save( null );
-								}
-							: false
-					}
-					isItemClickable={ () => true }
-					renderItemLink={ renderItemLink }
-					empty={ labels.notFound }
-				/>
+				<UsedByProvider uses={ uses }>
+					<DataViews
+						data={ data }
+						fields={ fields }
+						view={ view }
+						onChangeView={ onChangeView }
+						actions={ [ ...actions, ...plugins.actions ] }
+						isLoading={
+							admin.isNavigating || ( hasUsesFilter && ! uses )
+						}
+						paginationInfo={ paginationInfo }
+						defaultLayouts={ getLayers( screen ).defaultLayouts }
+						getItemId={ getItemId }
+						selection={ selection }
+						onChangeSelection={ setSelection }
+						onReset={
+							screen.persistedView
+								? () => {
+										setView( {
+											...getView( {
+												...screen,
+												persistedView: null,
+											} ),
+											filters: view.filters,
+											search: view.search,
+										} );
+										save( null );
+									}
+								: false
+						}
+						isItemClickable={ () => true }
+						renderItemLink={ renderItemLink }
+						empty={
+							( hasUsesFilter && getCountingMessage( uses ) ) ||
+							labels.notFound
+						}
+					/>
+				</UsedByProvider>
 			</CellsContext.Provider>
 			{ dialog && (
 				<NewTemplateModal

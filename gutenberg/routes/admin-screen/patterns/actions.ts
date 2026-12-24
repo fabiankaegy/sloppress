@@ -8,6 +8,7 @@ import {
 	wp_admin_app_create_pattern,
 	wp_admin_app_export_patterns,
 	wp_admin_app_get_all_pattern_items,
+	wp_admin_app_get_uses,
 	wp_admin_app_run_pattern_action,
 	wp_admin_app_save_post_list_view,
 	wp_admin_app_set_favorite_pattern,
@@ -74,6 +75,10 @@ export async function setFavorite(
  */
 export async function getAllPatterns( nonce: string ) {
 	return getPatterns( wp_admin_app_get_all_pattern_items( nonce ) );
+}
+
+export async function getUses( nonce: string, ids: string[] ) {
+	return wp_admin_app_get_uses( 'wp_block', nonce, ids );
 }
 
 export async function savePatternsView(
