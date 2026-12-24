@@ -1,0 +1,364 @@
+'use client';
+
+import { DataViews, filterSortAndPaginate } from '@wordpress/dataviews';
+import type { Field } from '@wordpress/dataviews';
+import { useMemo, useState } from '@wordpress/element';
+import { __, _x, sprintf } from '@wordpress/i18n';
+import { refresh } from '@wordpress/react-server';
+import {
+	AdminScreen,
+	getItemCount,
+	openLink,
+	replaceAddress,
+	RequestError,
+	useAdminScreen,
+	useOptimisticState,
+} from '@wordpress/routes-admin-app';
+import type { ComponentProps } from 'react';
+import { useRegisteredParts } from '../../admin-post-list/registered-parts';
+import type { View } from '../../admin-post-list/types';
+import { getNavigation } from '../tabs';
+import { NewTemplateModal } from './new-template';
+import { TemplatePreview } from './preview';
+import { getTemplateActions } from './template-actions';
+import type { NewTemplate, Template, TemplatesData } from './types';
+import { getChanges, getEditUrl, getLayers, getView, getViewUrl } from './view';
+
+const getItemId = ( { id }: Template ) => id;
+
+interface Change {
+	action: string;
+	ids: string[];
+	/** The new name. */
+	title?: string;
+}
+
+/**
+ * Returns the templates after an action.
+ *
+ * @param items  The templates.
+ * @param change The action. What a template has after a reset is only known by the server.
+ */
+function applyChange( items: Template[], change: Change ) {
+	const { action, ids, title } = change;
+	if ( action === 'delete-post' ) {
+		return items.filter( ( { id } ) => ! ids.includes( id ) );
+	}
+	return items.map( ( item ) => {
+		if ( ! ids.includes( item.id ) ) {
+			return item;
+		}
+		return action === 'rename-post'
+			? { ...item, title: title ?? item.title }
+			: { ...item, isCustomized: false };
+	} );
+}
+
+function getFields(
+	{ fields, items, areas }: TemplatesData,
+	viewType: View[ 'type' ]
+) {
+	const getState = ( { isCustomized, isFromTheme, author }: Template ) => {
+		if ( isCustomized ) {
+			return _x( 'Customized', 'template' );
+		}
+		// The table has a column for that.
+		return (
+			viewType === 'grid' &&
+			! isFromTheme &&
+			/* translators: %s: Name of the plugin or user that a template is from. */
+			sprintf( __( 'By %s' ), author )
+		);
+	};
+	const all = fields.map( ( { registered, ...field } ): Field< Template > => {
+		switch ( field.id ) {
+			case 'title':
+				return {
+					...field,
+					label: __( 'Name' ),
+					getValue: ( { item } ) => item.title,
+					render: ( { item } ) => (
+						<span className="admin-post-list__title">
+							<span className="admin-post-list__title-text">
+								{ item.title || __( '(no title)' ) }
+							</span>
+							{ getState( item ) && (
+								<span className="admin-post-list__state">
+									{ getState( item ) }
+								</span>
+							) }
+						</span>
+					),
+				};
+			case 'description':
+				return {
+					...field,
+					render: ( { item } ) =>
+						item.description && (
+							<span className="admin-app__template-description">
+								{ item.description }
+							</span>
+						),
+				};
+			case 'author':
+				return {
+					...field,
+					elements: Array.from(
+						new Set( items.map( ( { author } ) => author ) ),
+						( author ) => ( { value: author, label: author } )
+					),
+					filterBy: { operators: [ 'is' ] },
+				};
+		}
+		return field;
+	} );
+	return [
+		...all,
+		{
+			id: 'preview',
+			label: __( 'Preview' ),
+			enableSorting: false,
+			filterBy: false,
+			render: ( { item } ) => (
+				<TemplatePreview
+					item={ item }
+					isContentSize={ viewType === 'grid' && areas.length > 0 }
+				/>
+			),
+		},
+		...( areas.length
+			? [
+					{
+						id: 'area',
+						label: __( 'Area' ),
+						elements: areas.map( ( { area, label } ) => ( {
+							value: area,
+							label,
+						} ) ),
+						filterBy: { operators: [ 'is' ], isPrimary: true },
+					},
+				]
+			: [] ),
+	] as Field< Template >[];
+}
+
+/**
+ * The lists of templates and template parts. A site has a few dozen at most, so all of them are
+ * here, and a search or a filter needs no request.
+ *
+ * @param props
+ * @param props.screen          The data of the screen.
+ * @param props.serverFunctions The functions of `actions.ts`.
+ */
+export function TemplatesScreen( {
+	screen,
+	serverFunctions,
+}: {
+	screen: TemplatesData;
+	serverFunctions: typeof import( './actions' );
+} ) {
+	const { postType, nonce, url, labels } = screen;
+	const admin = useAdminScreen( screen );
+	const { change, navigate, showMessage } = admin;
+	const [ view, setView ] = useState( () => getView( screen ) );
+	const [ selection, setSelection ] = useState< string[] >( [] );
+	// The dialog that is open, and what it copies.
+	const [ dialog, setDialog ] = useState< { original?: Template } | null >(
+		null
+	);
+
+	const save = ( changes: ReturnType< typeof getChanges > | null ) =>
+		change(
+			() =>
+				serverFunctions.saveTemplatesView(
+					postType,
+					nonce,
+					changes ?? null
+				),
+			__( 'The view could not be saved. Reload the page and try again.' )
+		);
+	const onChangeView = ( changed: View ) => {
+		setView( changed );
+		if ( getViewUrl( changed, url ) !== getViewUrl( view, url ) ) {
+			replaceAddress( getViewUrl( changed, url ) );
+		}
+		const changes = getChanges( changed, screen );
+		if (
+			JSON.stringify( changes ) !==
+			JSON.stringify( getChanges( view, screen ) )
+		) {
+			save( changes );
+		}
+	};
+
+	const plugins = useRegisteredParts< Template >( {
+		screen,
+		onChange: () => {
+			setSelection( [] );
+			change( async () => refresh() );
+		},
+		onMessage: showMessage,
+	} );
+	const fields = useMemo(
+		() =>
+			getFields( screen, view.type ).map( ( field ) => ( {
+				...field,
+				...plugins.fields.find( ( { id } ) => id === field.id ),
+			} ) ),
+		[ screen, view.type, plugins.fields ]
+	);
+	const [ items, applyAction ] = useOptimisticState(
+		admin,
+		screen.items,
+		applyChange
+	);
+	const { data, paginationInfo } = useMemo(
+		() => filterSortAndPaginate( items, view, fields ),
+		[ items, view, fields ]
+	);
+
+	const renderItemLink = ( {
+		item,
+		...props
+	}: { item: Template } & ComponentProps< 'a' > ) => (
+		<a
+			{ ...props }
+			href={ getEditUrl( postType, item.id ) }
+			onClick={ ( { nativeEvent } ) => openLink( nativeEvent ) }
+		>
+			{ props.children }
+		</a>
+	);
+
+	const actions = getTemplateActions(
+		screen.actions,
+		( action, changed, message, title ) => {
+			const ids = changed.map( getItemId );
+			setSelection( [] );
+			applyAction( { action, ids, title }, async () => {
+				const { errors } = await serverFunctions.runTemplateAction(
+					postType,
+					nonce,
+					action,
+					ids,
+					title
+				);
+				if ( errors.length ) {
+					throw new RequestError( errors.join( ' ' ) );
+				}
+				return { message };
+			} );
+		},
+		( original ) => setDialog( { original } )
+	);
+
+	const create = async (
+		template: NewTemplate
+	): Promise< string | undefined > => {
+		const result = await serverFunctions
+			.createTemplate( postType, nonce, template )
+			.catch( () => ( {
+				error: __(
+					'The action failed. Reload the page and try again.'
+				),
+			} ) );
+		if ( 'error' in result ) {
+			return result.error;
+		}
+		if ( template.copy ) {
+			setDialog( null );
+			showMessage(
+				sprintf(
+					// translators: %s: The new template part's title e.g. 'Call to action (copy)'.
+					_x( '"%s" duplicated.', 'template part' ),
+					result.title
+				)
+			);
+			return undefined;
+		}
+		// The dialog stays until the editor is there.
+		await navigate( getEditUrl( postType, result.id ) );
+		return undefined;
+	};
+
+	return (
+		<AdminScreen
+			admin={ admin }
+			navigation={ getNavigation( screen ) }
+			count={
+				paginationInfo.totalItems
+					? getItemCount( data.length, paginationInfo.totalItems )
+					: undefined
+			}
+			actions={ [
+				...plugins.headerActions,
+				{
+					id: 'add',
+					label: labels.add,
+					isPrimary: true,
+					variant: 'primary',
+					hasPlus: true,
+					onClick: () => setDialog( {} ),
+				},
+				...( screen.exportUrl
+					? [
+							{
+								id: 'export',
+								label: __( 'Export theme' ),
+								onClick: () =>
+									window.location.assign( screen.exportUrl! ),
+							},
+						]
+					: [] ),
+			] }
+		>
+			<DataViews
+				data={ data }
+				fields={ fields }
+				view={ view }
+				onChangeView={ onChangeView }
+				actions={ [ ...actions, ...plugins.actions ] }
+				isLoading={ admin.isNavigating }
+				paginationInfo={ paginationInfo }
+				defaultLayouts={ getLayers( screen ).defaultLayouts }
+				getItemId={ getItemId }
+				selection={ selection }
+				onChangeSelection={ setSelection }
+				onReset={
+					screen.persistedView
+						? () => {
+								setView( {
+									...getView( {
+										...screen,
+										persistedView: null,
+									} ),
+									filters: view.filters,
+									search: view.search,
+								} );
+								save( null );
+							}
+						: false
+				}
+				isItemClickable={ () => true }
+				renderItemLink={ renderItemLink }
+				empty={ labels.notFound }
+			/>
+			{ dialog && (
+				<NewTemplateModal
+					screen={ screen }
+					original={ dialog.original }
+					area={
+						view.filters?.find( ( { field } ) => field === 'area' )
+							?.value
+					}
+					onClose={ () => setDialog( null ) }
+					onSearch={ ( type, search ) =>
+						serverFunctions.searchItems( nonce, type, search )
+					}
+					onCreate={ create }
+				/>
+			) }
+			{ plugins.modal }
+		</AdminScreen>
+	);
+}

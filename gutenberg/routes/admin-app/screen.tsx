@@ -54,6 +54,10 @@ export interface HeaderAction {
 	isPrimary?: boolean;
 	/** Whether it is the main button, for a panel. It only shows when that panel has no room. */
 	opensPanel?: boolean;
+	/** `primary` is for the main button of a screen, such as the one that adds something. */
+	variant?: 'primary' | 'secondary';
+	/** Whether it adds something. */
+	hasPlus?: boolean;
 	disabled?: boolean;
 	onClick: () => void;
 }
@@ -326,7 +330,11 @@ export function AdminScreen( {
 														}
 													: {
 															variant:
+																action.variant ??
 																'secondary',
+															icon: action.hasPlus
+																? plus
+																: undefined,
 														} ) }
 												size="compact"
 												disabled={ action.disabled }

@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react';
 import { Example } from './example/app';
+import { Templates } from './templates/app';
 
 /**
  * The components of the screens that only exist in the app, by the slug that
@@ -7,4 +8,5 @@ import { Example } from './example/app';
  */
 export const pages: Record< string, ComponentType< { screen: any } > > = {
 	'admin-app-example': Example,
+	templates: Templates,
 };

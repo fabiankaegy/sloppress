@@ -1,0 +1,144 @@
+import type { Action } from '@wordpress/dataviews';
+import { __, _n, _x, sprintf } from '@wordpress/i18n';
+import { backup, trash } from '@wordpress/icons';
+import {
+	ActionForm,
+	type ActionParts,
+} from '../../admin-post-list/post-actions';
+import type { ListAction } from '../../admin-post-list/types';
+import type { Template } from './types';
+
+const getTitle = ( [ { title } ]: Template[] ) => title || __( '(no title)' );
+
+/** The parts of the actions that change templates. The server has their names, and runs them. */
+const getActionParts = (): Record< string, ActionParts< Template > > => ( {
+	'rename-post': {
+		input: { label: __( 'Name' ), getValue: ( { title } ) => title },
+		getMessage: () => __( 'Name updated' ),
+	},
+	'reset-post': {
+		icon: backup,
+		submitLabel: __( 'Reset' ),
+		getQuestion: () =>
+			__( 'Reset to default and clear all customizations?' ),
+		getMessage: ( items ) =>
+			items.length > 1
+				? sprintf(
+						/* translators: %d: The number of items. */
+						__( '%d items reset.' ),
+						items.length
+					)
+				: sprintf(
+						/* translators: %s: The template/part's name. */
+						__( '"%s" reset.' ),
+						getTitle( items )
+					),
+	},
+	'delete-post': {
+		icon: trash,
+		submitLabel: __( 'Delete' ),
+		getQuestion: ( items ) =>
+			items.length > 1
+				? sprintf(
+						// translators: %d: number of items to delete.
+						_n(
+							'Delete %d item?',
+							'Delete %d items?',
+							items.length
+						),
+						items.length
+					)
+				: sprintf(
+						// translators: %s: The template or template part's title
+						_x( 'Delete "%s"?', 'template part' ),
+						getTitle( items )
+					),
+		getMessage: ( items ) =>
+			items.length > 1
+				? __( 'Items deleted.' )
+				: sprintf(
+						/* translators: %s: The template/part's name. */
+						_x( '"%s" deleted.', 'template part' ),
+						getTitle( items )
+					),
+	},
+} );
+
+/**
+ * Returns the actions of the list.
+ *
+ * @param actions     The actions of core that no plugin removed.
+ * @param run         Runs an action, and shows the message.
+ * @param onDuplicate Opens the dialog for a copy.
+ */
+export function getTemplateActions(
+	actions: ListAction[],
+	run: (
+		id: string,
+		items: Template[],
+		message: string,
+		value?: string
+	) => void,
+	onDuplicate: ( item: Template ) => void
+) {
+	const allParts = getActionParts();
+	return actions.flatMap(
+		( { id, label, supportsBulk } ): Action< Template >[] => {
+			const base = {
+				id,
+				label,
+				supportsBulk,
+				isEligible: ( item: Template ) => item.actions.includes( id ),
+			};
+			if ( id === 'view-post-revisions' ) {
+				return [
+					{
+						...base,
+						label: ( [ item ] ) =>
+							sprintf(
+								/* translators: %d: number of revisions. */
+								__( 'View revisions (%d)' ),
+								item?.revisions?.count ?? 0
+							),
+						callback: ( [ { revisions } ] ) =>
+							window.location.assign(
+								`revision.php?revision=${ revisions?.id }`
+							),
+					},
+				];
+			}
+			if ( id === 'duplicate-template-part' ) {
+				return [
+					{ ...base, callback: ( [ item ] ) => onDuplicate( item ) },
+				];
+			}
+			const parts = allParts[ id ];
+			if ( ! parts ) {
+				return [];
+			}
+			return [
+				{
+					...base,
+					icon: parts.icon,
+					modalHeader: label,
+					hideModalHeader: ! parts.input,
+					modalFocusOnMount: 'firstContentElement',
+					RenderModal: ( props ) => (
+						<ActionForm
+							{ ...props }
+							parts={ parts }
+							run={ ( items, value ) =>
+								run(
+									id,
+									items,
+									parts.getMessage( items ),
+									value
+								)
+							}
+						/>
+					),
+				},
+			];
+		}
+	);
+}
