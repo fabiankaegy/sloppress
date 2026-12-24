@@ -1816,6 +1816,9 @@ function wp_default_styles( $styles ) {
 		),
 	);
 
+	$package_assets_file = ABSPATH . WPINC . '/assets/script-loader-packages.php';
+	$package_assets      = is_readable( $package_assets_file ) ? include $package_assets_file : array();
+
 	foreach ( $package_styles as $package => $dependencies ) {
 		$handle = 'wp-' . $package;
 		$path   = "/wp-includes/css/dist/$package/style$suffix.css";
@@ -1834,6 +1837,9 @@ function wp_default_styles( $styles ) {
 
 		$styles->add( $handle, $path, $dependencies );
 		$styles->add_data( $handle, 'path', ABSPATH . $path );
+		if ( ! empty( $package_assets[ "$package.js" ]['styleHashes'] ) ) {
+			$styles->add_data( $handle, 'hash', implode( ' ', $package_assets[ "$package.js" ]['styleHashes'] ) );
+		}
 	}
 
 	// RTL CSS.

@@ -261,8 +261,16 @@ final class Page {
 		static $count = 0;
 		$runtime      = Realm::global( 'globalThis' )->get( '__wpStyleRuntime' );
 		$styles       = $runtime ? $runtime->get( 'styles' )->entries : array();
-		$apps         = array_filter( self::$apps, static fn ( array $app ): bool => ! empty( $app['hashes'] ) && wp_style_is( $app['style_handle'] ) );
-		$in_files     = array_flip( array_merge( ...array_values( array_column( $apps, 'hashes' ) ) ) );
+		$wp_styles = wp_styles();
+		$in_files  = array();
+		foreach ( array( ...$wp_styles->done, ...$wp_styles->queue ) as $handle ) {
+			$hashes = $wp_styles->registered[ $handle ]->extra['hash'] ?? '';
+			if ( is_string( $hashes ) && '' !== $hashes ) {
+				foreach ( explode( ' ', $hashes ) as $hash ) {
+					$in_files[ $hash ] = true;
+				}
+			}
+		}
 		foreach ( array_slice( $styles, $count ) as [ $hash, $css ] ) {
 			if ( isset( $in_files[ $hash ] ) ) {
 				continue;

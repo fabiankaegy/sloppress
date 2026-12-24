@@ -10,7 +10,7 @@
 	"screens": {
 		"Dashboard": {
 			"js": 963,
-			"css": 201,
+			"css": 214,
 			"html": 34,
 			"files": 120,
 			"queries": 25,
@@ -18,7 +18,7 @@
 		},
 		"Posts": {
 			"js": 1110,
-			"css": 198,
+			"css": 211,
 			"html": 34,
 			"files": 126,
 			"queries": 28,
@@ -26,7 +26,7 @@
 		},
 		"Media": {
 			"js": 1137,
-			"css": 198,
+			"css": 211,
 			"html": 31,
 			"files": 146,
 			"queries": 14,
@@ -34,7 +34,7 @@
 		},
 		"Comments": {
 			"js": 1119,
-			"css": 198,
+			"css": 211,
 			"html": 29,
 			"files": 136,
 			"queries": 14,
@@ -42,7 +42,7 @@
 		},
 		"Categories": {
 			"js": 1119,
-			"css": 198,
+			"css": 211,
 			"html": 32,
 			"files": 136,
 			"queries": 13,
@@ -50,7 +50,7 @@
 		},
 		"Plugins": {
 			"js": 1150,
-			"css": 199,
+			"css": 212,
 			"html": 41,
 			"files": 144,
 			"queries": 14,
@@ -58,7 +58,7 @@
 		},
 		"Users": {
 			"js": 1119,
-			"css": 198,
+			"css": 211,
 			"html": 32,
 			"files": 136,
 			"queries": 15,
@@ -66,7 +66,7 @@
 		},
 		"Settings": {
 			"js": 1061,
-			"css": 211,
+			"css": 224,
 			"html": 64,
 			"files": 123,
 			"queries": 13,
@@ -84,7 +84,7 @@
 		"wp-admin/js/common.js": 9,
 		"wp-admin/js/updates.js": 10,
 		"wp-includes/css/dashicons.css": 36,
-		"wp-includes/css/dist/components/style.css": 16,
+		"wp-includes/css/dist/components/style.css": 44,
 		"wp-includes/css/media-views.css": 9,
 		"wp-includes/js/backbone.js": 8,
 		"wp-includes/js/dist/blocks.js": 50,
@@ -102,7 +102,7 @@
 		"wp-includes/js/dist/react-apps/admin-app/assets/c3_post.js": 8,
 		"wp-includes/js/dist/react-apps/admin-app/assets/c8_dashboard.js": 9,
 		"wp-includes/js/dist/react-apps/admin-app/assets/chunk.js": 262,
-		"wp-includes/js/dist/react-apps/admin-app/assets/style.css": 54,
+		"wp-includes/js/dist/react-apps/admin-app/assets/style.css": 52,
 		"wp-includes/js/dist/react-server.js": 13,
 		"wp-includes/js/dist/rich-text.js": 15,
 		"wp-includes/js/dist/router.js": 6,

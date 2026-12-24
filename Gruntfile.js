@@ -794,6 +794,31 @@ module.exports = function(grunt) {
 				} ],
 			},
 			'gutenberg-styles': {
+				options: {
+					process: ( () => {
+						let componentsCss = null;
+						const getComponentsCss = () => {
+							if ( null === componentsCss ) {
+								const scriptFile = 'gutenberg/build/scripts/components/index.js';
+								const styles = new Map();
+								if ( fs.existsSync( scriptFile ) ) {
+									const code = fs.readFileSync( scriptFile, 'utf8' );
+									for ( const match of code.matchAll( /\bregisterStyle(?:\$\d+)?\(\s*("[^"]*"),\s*("(?:[^"\\]|\\.)*")\s*\)/g ) ) {
+										styles.set( JSON.parse( match[ 1 ] ), JSON.parse( match[ 2 ] ).replace( '@charset "UTF-8";', '' ) );
+									}
+								}
+								componentsCss = styles.size ? '\n' + [ ...styles.values() ].join( '\n' ) : '';
+							}
+							return componentsCss;
+						};
+						return function( content, srcpath ) {
+							if ( /\/components\/style(-rtl)?(\.min)?\.css$/.test( srcpath.replace( /\\/g, '/' ) ) ) {
+								return content + getComponentsCss();
+							}
+							return content;
+						};
+					} )(),
+				},
 				files: [ {
 					expand: true,
 					cwd: 'gutenberg/build/styles',

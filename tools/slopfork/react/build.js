@@ -607,6 +607,15 @@ async function build( { entry, out, name, minify = true, watch = null, cache = n
 	// Packages such as `@wordpress/ui` add their styles when their code runs. A big app has them in its file, so that
 	// browsers keep them. PHP prints those that a block needs. They care for right-to-left languages themselves.
 	const componentStyles = new Map( blocks ? [] : runOrder().flatMap( ( id ) => [ ...( componentCode.get( id ) ?? '' ).matchAll( COMPONENT_STYLE ) ] ).map( ( [ , id, css ] ) => [ JSON.parse( id ), JSON.parse( css ).replace( '@charset "UTF-8";', '' ) ] ) );
+	const clientList = Object.values( manifest.clients );
+	if ( componentStyles.size && clientList.length && clientList.every( ( item ) => item.styles.includes( 'wp-components' ) ) ) {
+		const componentsScript = path.join( __dirname, '../../../gutenberg/build/scripts/components/index.js' );
+		if ( fs.existsSync( componentsScript ) ) {
+			for ( const match of fs.readFileSync( componentsScript, 'utf8' ).matchAll( COMPONENT_STYLE ) ) {
+				componentStyles.delete( JSON.parse( match[ 1 ] ) );
+			}
+		}
+	}
 	manifest.hashes = [ ...componentStyles.keys() ];
 	if ( styles.size || bundledStyles.length || componentStyles.size ) {
 		const css = [ '/*rtl:begin:ignore*/', ...componentStyles.values(), '/*rtl:end:ignore*/', ...bundledStyles.map( ( file ) => fs.readFileSync( file, 'utf8' ) ), ...[ ...sortStyles( '\0entry' ) ].flatMap( ( file ) => styles.get( file ) ?? [] ) ].join( '\n' );

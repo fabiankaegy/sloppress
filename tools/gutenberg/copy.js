@@ -451,6 +451,28 @@ function generateScriptModulesPackages() {
 	);
 }
 
+/** The hash and the CSS in the calls that `@wordpress/build` makes for each CSS module. */
+const COMPONENT_STYLE = /\bregisterStyle(?:\$\d+)?\(\s*("[^"]*"),\s*("(?:[^"\\]|\\.)*")\s*\)/g;
+
+/**
+ * Extracts component style hashes from a built Gutenberg script bundle.
+ *
+ * @param {string} packageName Package directory name under `gutenberg/build/scripts/`.
+ * @return {string[]} Unique style hashes in registration order.
+ */
+function getComponentStyleHashes( packageName ) {
+	const scriptFile = path.join( gutenbergBuildDir, 'scripts', packageName, 'index.js' );
+	if ( ! fs.existsSync( scriptFile ) ) {
+		return [];
+	}
+	const code = fs.readFileSync( scriptFile, 'utf8' );
+	const hashes = new Set();
+	for ( const match of code.matchAll( COMPONENT_STYLE ) ) {
+		hashes.add( JSON.parse( match[ 1 ] ) );
+	}
+	return [ ...hashes ];
+}
+
 /**
  * Generate script-loader-packages.php from individual asset files.
  * Reads all .min.asset.php files from scripts/ and combines them into a PHP file for script registration.
@@ -487,6 +509,13 @@ function generateScriptLoaderPackages() {
 			// For regular scripts, use dependencies as-is.
 			if ( ! assetData.dependencies ) {
 				assetData.dependencies = [];
+			}
+
+			if ( entry.name === 'components' ) {
+				const styleHashes = getComponentStyleHashes( entry.name );
+				if ( styleHashes.length > 0 ) {
+					assetData.styleHashes = styleHashes;
+				}
 			}
 
 			assets[ `${ entry.name }.js` ] = assetData;
