@@ -338,7 +338,9 @@ function wp_admin_app_print_layout_script() {
 			const place = document.getElementById( 'wp-admin-app-place' );
 			place.style.minHeight = '';
 			const bounds = ( app ?? place ).getBoundingClientRect();
-			used = Math.max( 0, ( app ? bounds.top : bounds.bottom ) - document.getElementById( 'wpwrap' ).getBoundingClientRect().top );
+			// On a small phone, the room for the toolbar is in here, and else it is around the page.
+			const toolbar = parseFloat( getComputedStyle( document.getElementById( 'wpbody' ) ).paddingTop );
+			used = Math.max( 0, ( app ? bounds.top : bounds.bottom ) - document.getElementById( 'wpwrap' ).getBoundingClientRect().top - toolbar );
 			if ( reserved > used ) {
 				place.style.minHeight = `${ reserved - used }px`;
 			}
