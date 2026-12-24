@@ -25,7 +25,8 @@ export default function ItemAppender() {
 		add && (
 			<WCButton
 				size="compact"
-				className="block-editor-item-appender"
+				// The same button as in the slots of synced patterns.
+				className="block-editor-pattern-slot-appender"
 				icon={ plus }
 				onClick={ async () => selectBlock( await add.addItem() ) }
 			>

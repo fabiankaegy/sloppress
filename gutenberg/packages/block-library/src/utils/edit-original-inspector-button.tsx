@@ -1,5 +1,5 @@
 import { Button as WCButton } from '@wordpress/components';
-import { Stack } from '@wordpress/ui';
+import { Stack, Text } from '@wordpress/ui';
 import { __ } from '@wordpress/i18n';
 import { useSelect } from '@wordpress/data';
 import {
@@ -64,27 +64,37 @@ export default function EditOriginalInspectorButton( {
 		<PrivateBlockInspectorEditOriginal.Fill>
 			{ ( { clientId: inspectedClientId }: { clientId: string } ) =>
 				inspectedClientId === clientId && (
-					<Stack
-						direction="column"
-						className="block-editor-block-inspector-edit-contents"
-					>
-						<WCButton
-							className="block-editor-block-inspector-edit-contents__button"
-							__next40pxDefaultSize
-							variant="secondary"
-							onClick={ () =>
-								onNavigateToEntityRecord( {
-									// The button is disabled without an ID.
-									postId: postId as number | string,
-									postType,
-								} )
-							}
-							accessibleWhenDisabled
-							disabled={ ! postId }
+					<>
+						<Text
+							render={ <p /> }
+							className="block-editor-block-inspector__locked-layout"
 						>
-							{ __( 'Edit original' ) }
-						</WCButton>
-					</Stack>
+							{ __(
+								'Changes to the original show up everywhere it is used.'
+							) }
+						</Text>
+						<Stack
+							direction="column"
+							className="block-editor-block-inspector-edit-contents"
+						>
+							<WCButton
+								className="block-editor-block-inspector-edit-contents__button"
+								__next40pxDefaultSize
+								variant="secondary"
+								onClick={ () =>
+									onNavigateToEntityRecord( {
+										// The button is disabled without an ID.
+										postId: postId as number | string,
+										postType,
+									} )
+								}
+								accessibleWhenDisabled
+								disabled={ ! postId }
+							>
+								{ __( 'Edit original' ) }
+							</WCButton>
+						</Stack>
+					</>
 				)
 			}
 		</PrivateBlockInspectorEditOriginal.Fill>
