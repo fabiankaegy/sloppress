@@ -63,10 +63,10 @@ final class WP_Abilities_Block_Catalog {
 			'core/block-types-query',
 			array(
 				'label'            => __( 'Query Block Types' ),
-				'description'      => __( 'Lists the blocks of this site that people can insert, with a name, title, and description. Request the ones you want to use with `where.names` to also get their attributes, styles, and rules for inner blocks, before you use them in `core/block-markup-create`.' ),
+				'description'      => __( 'Lists the blocks that people can insert on this site. Ask for the ones that you want to use with `where.names` to get their attributes, styles, and rules for inner blocks.' ),
 				'input_schema'     => $this->get_query_input_schema(
-					__( 'Only return the blocks with these names, such as `core/heading`, with all details. Names that do not exist are left out.' ),
-					__( 'Only return blocks with all of these words in their name, title, description, or keywords.' )
+					__( 'Only these blocks, such as `core/heading`, with all details.' ),
+					__( 'Words that are all in the name, title, description, or keywords.' )
 				),
 				'output_schema'    => $this->get_list_output_schema(
 					array(
@@ -130,10 +130,10 @@ final class WP_Abilities_Block_Catalog {
 			'core/patterns-query',
 			array(
 				'label'            => __( 'Query Patterns' ),
-				'description'      => __( 'Lists the block patterns of this site: the ones from the theme and plugins, and the ones that people created. Patterns are ready-made sections that fit the design of the site, so prefer them over building the same from single blocks. Request a pattern with `where.names` to also get its content.' ),
+				'description'      => __( 'Lists the block patterns of this site. These are ready-made sections that fit its design, so prefer them over building the same from single blocks. Ask for some with `where.names` to get their content.' ),
 				'input_schema'     => $this->get_query_input_schema(
-					__( 'Only return the patterns with these names, with their content. Names that do not exist are left out.' ),
-					__( 'Only return patterns with all of these words in their name, title, description, keywords, or categories.' )
+					__( 'Only these patterns, with their content.' ),
+					__( 'Words that are all in the name, title, description, keywords, or categories.' )
 				),
 				'output_schema'    => $this->get_list_output_schema(
 					array(
@@ -172,7 +172,7 @@ final class WP_Abilities_Block_Catalog {
 			'core/bits-query',
 			array(
 				'label'            => __( 'Query Bits' ),
-				'description'      => __( 'Lists the live values that any text can have: facts of the site, such as its title, and fields of the post that the text is in, such as its author or date. Use these instead of writing a value that can change, and to find out facts about the site. Put the `html` of a value into the text of a block, such as the `content` of core/paragraph, or its `url` into a link.' ),
+				'description'      => __( 'Lists live values for any text: facts of the site, such as its title, and fields of the post, such as its author or date. Use these instead of writing a value that can change, and to look up facts. Put the `html` into the text of a block, or the `url` into a link.' ),
 				'input_schema'     => array(
 					'type'                 => 'object',
 					'additionalProperties' => false,
@@ -233,7 +233,7 @@ final class WP_Abilities_Block_Catalog {
 			'core/design-tokens-get',
 			array(
 				'label'            => __( 'Get Design Tokens' ),
-				'description'      => __( 'Returns the colors, font sizes, spacing, and other values that the design of this site is made of, and the widths of its layout. Use these instead of your own values. Attributes such as `backgroundColor`, `textColor`, `borderColor`, `gradient`, `fontSize`, `fontFamily`, and `textShadow` take the `slug` of a token. The `style` attribute takes its `style_value`.' ),
+				'description'      => __( 'Returns the colors, sizes, spacing, and other values of the design of this site. Use these instead of your own values. Attributes such as `backgroundColor`, `textColor`, `fontSize`, and `fontFamily` take the `slug` of a token, and the `style` attribute takes its `style_value`.' ),
 				'input_schema'     => array(
 					'type'                 => 'object',
 					'additionalProperties' => false,
@@ -245,7 +245,6 @@ final class WP_Abilities_Block_Catalog {
 								'type' => 'string',
 								'enum' => $types,
 							),
-							'description' => __( 'Only return tokens of these types. Returns all of them if omitted or empty.' ),
 						),
 					),
 					'default'              => array(),

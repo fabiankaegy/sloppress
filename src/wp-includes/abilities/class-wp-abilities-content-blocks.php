@@ -103,7 +103,6 @@ final class WP_Abilities_Content_Blocks {
 			'type'                 => 'object',
 			'additionalProperties' => false,
 			'required'             => array( 'type', 'id' ),
-			'description'          => __( 'Selects the content item, by its type and ID.' ),
 			'properties'           => array(
 				'type' => array(
 					'type' => 'string',
@@ -156,7 +155,7 @@ final class WP_Abilities_Content_Blocks {
 			'core/content-blocks-query',
 			array(
 				'label'               => __( 'Search the Blocks of Content Items' ),
-				'description'         => __( 'Finds text in the titles and blocks of all posts and pages that the current user can edit, also in drafts, or only in some of them. Use this to find out where something is, or what the site says about a topic, instead of reading whole pages. Returns a short part of the text of each matching block, and its `ref` for `core/content-blocks-get` and `core/content-blocks-update`. Blocks of different items can have the same `ref`.' ),
+				'description'         => __( 'Finds text in the titles and blocks of all posts and pages that you can edit, also in drafts. Use this instead of reading whole pages. Returns a short part of the text of each matching block, and its `ref` for `core/content-blocks-get` and `core/content-blocks-update`.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -171,22 +170,20 @@ final class WP_Abilities_Content_Blocks {
 								'search' => array(
 									'type'        => 'string',
 									'pattern'     => '\\S',
-									'description' => __( 'Only blocks and titles that have all of these words, in any order. A word also matches as a part of a longer one. Upper and lower case do not matter.' ),
+									'description' => __( 'All of these words have to be in the same block or title, in any order, also as parts of longer words.' ),
 								),
 								'type'   => array(
-									'type'        => 'string',
-									'enum'        => $post_types,
-									'description' => __( 'Only search in items of this type.' ),
+									'type' => 'string',
+									'enum' => $post_types,
 								),
 								'ids'    => array(
-									'type'        => 'array',
-									'minItems'    => 1,
-									'maxItems'    => self::MAX_POSTS,
-									'items'       => array(
+									'type'     => 'array',
+									'minItems' => 1,
+									'maxItems' => self::MAX_POSTS,
+									'items'    => array(
 										'type'    => 'integer',
 										'minimum' => 1,
 									),
-									'description' => __( 'Only search in these items.' ),
 								),
 							),
 						),
@@ -195,16 +192,15 @@ final class WP_Abilities_Content_Blocks {
 							'additionalProperties' => false,
 							'properties'           => array(
 								'per_page' => array(
-									'type'        => 'integer',
-									'minimum'     => 1,
-									'maximum'     => self::MAX_PER_PAGE,
-									'default'     => self::DEFAULT_PER_PAGE,
-									'description' => __( 'How many blocks to return.' ),
+									'type'    => 'integer',
+									'minimum' => 1,
+									'maximum' => self::MAX_PER_PAGE,
+									'default' => self::DEFAULT_PER_PAGE,
 								),
 								'after'    => array(
 									'type'        => 'string',
 									'pattern'     => '^\\d+:\\d+$',
-									'description' => __( 'To get the next page, the `after` value of the last one.' ),
+									'description' => __( 'The `after` of the last page, to get the next one.' ),
 								),
 							),
 						),
@@ -280,7 +276,7 @@ final class WP_Abilities_Content_Blocks {
 			'core/content-blocks-get',
 			array(
 				'label'               => __( 'Get the Blocks of a Content Item' ),
-				'description'         => __( 'Returns an outline of the blocks in a post or page: a `ref`, name, and the start of the text for each block. Request some of them with `refs` to get all of their attributes and inner blocks, in the format of `core/block-markup-create`. This is much shorter than the raw content, and also has the problems that `core/block-markup-validate` finds. Use the `ref` of a block to change it with `core/content-blocks-update`.' ),
+				'description'         => __( 'Returns an outline of a post or page, which is much shorter than its raw content: the `ref`, name, start of the text, and problems of each block. Ask for some blocks with `refs` to get all of their attributes and inner blocks, in the format of `core/block-markup-create`.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -289,10 +285,9 @@ final class WP_Abilities_Content_Blocks {
 					'properties'           => array(
 						'where' => $where,
 						'refs'  => array(
-							'type'        => 'array',
-							'minItems'    => 1,
-							'items'       => array( 'type' => 'string' ),
-							'description' => __( 'Only return these blocks, with all details.' ),
+							'type'     => 'array',
+							'minItems' => 1,
+							'items'    => array( 'type' => 'string' ),
 						),
 					),
 				),
@@ -327,7 +322,7 @@ final class WP_Abilities_Content_Blocks {
 			'core/content-blocks-update',
 			array(
 				'label'               => __( 'Update the Blocks of a Content Item' ),
-				'description'         => __( 'Changes, adds, moves, and removes single blocks in a post or page, and saves it. Everything else stays exactly as it is. Get the `ref` of the blocks from `core/content-blocks-get` first. Send all changes in one call: either all of them are saved, or none. A `ref` stops working when its block changes, so this fails if someone else changed the block in the meantime, or if the item is open in the editor. The blocks are checked like in `core/block-markup-validate`, and new problems are refused. Returns the blocks as they are now, and what is different in the saved content, so there is no need to read, compare, or check it again. `core/content-blocks-undo` takes the change back. To build from a pattern, insert a block with the name `core/pattern` and the name of the pattern as its `slug` attribute: this adds a copy, or a reference if the pattern is synced. To repair a block with `invalid_markup` or `outdated_markup`, update it with empty `attributes`: like in the editor, its attributes win, and HTML that does not fit them is removed. Do this before other changes to an invalid block.' ),
+				'description'         => __( 'Updates, inserts, moves, and removes single blocks of a post or page, and saves it. Everything else stays exactly as it is. Get each `ref` from `core/content-blocks-get`: it is only valid until its block changes. Send all changes in one call: either all of them are saved, or none. Returns the changed blocks and what is different in the saved content, so there is no need to read or check it again. To use a pattern, insert the block `core/pattern` with the name of the pattern as `slug`. To repair a block with `invalid_markup` or `outdated_markup`, first update it with empty `attributes`, which removes HTML that does not fit. Other changes to it can follow in the same call.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -338,7 +333,7 @@ final class WP_Abilities_Content_Blocks {
 						'edits' => array(
 							'type'        => 'array',
 							'minItems'    => 1,
-							'description' => __( 'The changes, in their order. All refs are the ones from before the first change.' ),
+							'description' => __( 'All refs are the ones from before the first change.' ),
 							'items'       => array(
 								'type'                 => 'object',
 								'additionalProperties' => false,
@@ -350,22 +345,21 @@ final class WP_Abilities_Content_Blocks {
 										'description' => __( '`update` needs `ref` and `attributes`, `insert` needs `blocks`, `move` and `remove` need `ref`.' ),
 									),
 									'ref'        => array(
-										'type'        => 'string',
-										'description' => __( 'The block to update, move, or remove.' ),
+										'type' => 'string',
 									),
 									'attributes' => array(
 										'type'        => 'object',
-										'description' => __( 'For `update`: the attributes to change. Each one replaces the whole old value, also `style`. Null resets an attribute. The others stay. Locks can only be changed in the editor.' ),
+										'description' => __( 'Only the ones to change. Each one replaces the whole old value, also `style`. Null resets an attribute.' ),
 									),
 									'blocks'     => WP_Abilities_Block_Markup::get_blocks_schema(),
 									'to'         => array(
 										'type'        => 'string',
-										'description' => __( 'For `insert` and `move`: the ref of the block that `position` is about. Leave it out for the whole content.' ),
+										'description' => __( 'The ref of the block that `position` is about. Without it, this is the whole content.' ),
 									),
 									'position'   => array(
 										'type'        => 'string',
 										'enum'        => array( 'before', 'after', 'start', 'end' ),
-										'description' => __( 'For `insert` and `move`: `before` or `after` the block in `to`, or at the `start` or `end` inside of it. The default is `end`.' ),
+										'description' => __( '`before` or `after` the block in `to`, or at the `start` or `end` inside of it. The default is `end`.' ),
 									),
 								),
 							),
@@ -410,7 +404,7 @@ final class WP_Abilities_Content_Blocks {
 			'core/content-blocks-undo',
 			array(
 				'label'               => __( 'Undo a Change to the Blocks of a Content Item' ),
-				'description'         => __( 'Takes a change by `core/content-blocks-update` back, so that the content is exactly as it was before. This fails if the content changed again after it: undo the later changes first, or change single blocks instead. This is a change too, so it can also be undone.' ),
+				'description'         => __( 'Takes a change by `core/content-blocks-update` back. This fails if the content changed again after it: undo the later changes first.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',
