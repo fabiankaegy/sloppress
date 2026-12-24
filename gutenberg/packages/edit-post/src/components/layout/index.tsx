@@ -661,7 +661,11 @@ function Layout( {
 								<FullscreenMode
 									isActive={ isFullscreenActive }
 								/>
-								<BrowserURL />
+								<BrowserURL
+									isRevisionRestored={
+										!! settings.isRevisionRestored
+									}
+								/>
 								<UnsavedChangesWarning />
 								<AutosaveMonitor />
 								<LocalAutosaveMonitor />

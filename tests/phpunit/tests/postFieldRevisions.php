@@ -305,6 +305,33 @@ class Tests_PostFieldRevisions extends WP_UnitTestCase {
 		$this->assertNotContains( 'client', wp_post_revision_meta_keys( 'post' ) );
 	}
 
+	/**
+	 * @covers ::_wp_add_restore_link_to_revision
+	 */
+	public function test_a_revision_has_the_link_that_restores_it() {
+		$this->save( array( 'content' => 'Second' ) );
+		$id        = wp_get_latest_revision_id_and_total_count( $this->post_id )['latest_id'];
+		$get_links = static function ( $context, $fields = 'id,_links' ) use ( $id ) {
+			$request = new WP_REST_Request( 'GET' );
+			$request->set_param( 'context', $context );
+			$request->set_param( '_fields', $fields );
+			return apply_filters( 'rest_prepare_revision', new WP_REST_Response(), get_post( $id ), $request )->get_links();
+		};
+
+		$this->assertSame( array(), $get_links( 'view' ) );
+		$this->assertSame( array(), $get_links( 'edit', null ), 'Lists do not need it.' );
+
+		$url = $get_links( 'edit' )['https://api.w.org/action-restore'][0]['href'];
+		wp_parse_str( wp_parse_url( $url, PHP_URL_QUERY ), $args );
+		$this->assertStringStartsWith( admin_url( 'revision.php' ), $url );
+		$this->assertSame( 'restore', $args['action'] );
+		$this->assertSame( (string) $id, $args['revision'] );
+		$this->assertSame( 1, wp_verify_nonce( $args['_wpnonce'], "restore-post_$id" ) );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+		$this->assertSame( array(), $get_links( 'edit' ) );
+	}
+
 	private function get_revision( int $id ): array {
 		do_action( 'rest_api_init', rest_get_server() );
 		$request = new WP_REST_Request( 'GET', "/wp/v2/project/$this->post_id/revisions/$id" );
