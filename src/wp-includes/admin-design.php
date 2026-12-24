@@ -73,9 +73,12 @@ function wp_admin_design_get_styles() {
 	global $_wp_admin_css_colors;
 
 	if ( ! is_admin() ) {
+		$registered = $_wp_admin_css_colors;
 		register_admin_color_schemes();
 		wp_admin_design_register_color_schemes();
 		$scheme = $_wp_admin_css_colors[ get_user_option( 'admin_color' ) ] ?? $_wp_admin_css_colors['modern'];
+		// The site itself has no schemes.
+		$_wp_admin_css_colors = $registered;
 		return 'body{' . wp_admin_design_get_scheme_styles( $scheme ) . '}';
 	}
 
@@ -88,10 +91,10 @@ function wp_admin_design_get_styles() {
 
 /**
  * Enqueues the stylesheet of the toolbar, and in the admin also the one of the menu
- * and the screens.
+ * and the screens. A site without a toolbar has neither.
  */
 function wp_admin_design_enqueue_styles() {
-	if ( ! is_admin() && ! is_admin_bar_showing() ) {
+	if ( ! is_admin() && ! wp_style_is( 'admin-bar' ) ) {
 		return;
 	}
 
