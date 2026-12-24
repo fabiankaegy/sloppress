@@ -155,7 +155,7 @@ test.describe( 'Used by', () => {
 		const list = await visitList( admin, page, 'wp_block' );
 		await openDeleteDialog( page, getCard( list, 'Hero' ) );
 		const dialog = page.getByRole( 'dialog', {
-			name: `Delete "Hero ${ id }"?`,
+			name: `Delete “Hero ${ id }”?`,
 		} );
 		const button = dialog.getByRole( 'button', { name: 'Delete' } );
 		await expect( dialog ).toContainText( 'Looking for uses…' );
@@ -205,5 +205,67 @@ test.describe( 'Used by', () => {
 				.getByRole( 'dialog' )
 				.getByRole( 'link', { name: `Landing ${ id }` } )
 		).toBeVisible();
+	} );
+
+	test( 'the media library shows the uses of a file', async ( {
+		admin,
+		attachments,
+		page,
+		requestUtils,
+	} ) => {
+		const addImage = async ( name ) => {
+			const file = await attachments.upload(
+				'tests/e2e/assets/test-image.jpg'
+			);
+			const title = `${ name } ${ id }`;
+			await requestUtils.rest( {
+				method: 'POST',
+				path: `/wp/v2/media/${ file.id }`,
+				data: { title },
+			} );
+			return { id: file.id, title };
+		};
+		const used = await addImage( 'Harbour' );
+		const free = await addImage( 'Bridge' );
+		await requestUtils.createPage( {
+			title: `About ${ id }`,
+			status: 'publish',
+			content: `<!-- wp:image {"id":${ used.id }} --><figure class="wp-block-image"><img class="wp-image-${ used.id }"/></figure><!-- /wp:image -->`,
+		} );
+
+		await admin.visitAdminPage( 'upload.php', `mode=grid&s=${ id }` );
+		const app = page.locator( '#wp-admin-app' );
+		const getFile = ( { title } ) =>
+			page
+				.locator( '.admin-app__list' )
+				.getByRole( 'link', { name: title, exact: true } );
+		const details = app.locator( '.admin-app__panel.is-details' );
+
+		await getFile( used ).click();
+		await expect( details ).toContainText( 'Used by: 1 page.' );
+		await expect(
+			details.getByRole( 'link', { name: `About ${ id }` } )
+		).toBeVisible();
+		await getFile( free ).click();
+		await expect( details ).toContainText( 'No uses found.' );
+		await expect( details ).not.toContainText( 'Used by' );
+
+		await getFile( used ).click();
+		await details
+			.getByRole( 'button', { name: 'Delete permanently' } )
+			.click();
+		const dialog = page.getByRole( 'dialog', {
+			name: `Delete “${ used.title }”?`,
+		} );
+		await expect( dialog ).toContainText( 'It disappears from 1 page.' );
+		await expect( dialog ).toContainText( 'About' );
+		await dialog.getByRole( 'button', { name: 'Cancel' } ).click();
+
+		await app.getByRole( 'button', { name: 'Add filter' } ).click();
+		await page.getByRole( 'menuitem', { name: 'Uses' } ).click();
+		await page.getByRole( 'option', { name: 'No uses found' } ).click();
+		await expect( getFile( used ) ).toHaveCount( 0 );
+		await expect( getFile( free ) ).toBeVisible();
+		await expect( page ).toHaveURL( /uses=none/ );
 	} );
 } );

@@ -853,7 +853,7 @@ A layout where a click already selects, such as "List" and the pickers, stays as
 - **The rows are made from the content and never travel.** Saving, deleting, and a new featured image or template update them. Exports, revisions, REST, and the custom fields box do not have them. `add_post_meta()` refuses them, so an import or a copy gets its own.
 - **Existing content** is counted in the background, 10 seconds at a time, after someone opens the admin. `wp uses count` does it at once. Until then, `complete` is false.
 - **Templates, template parts, and synced patterns that are only files** are read when someone asks, so nothing has to notice when a file changes. A part without a theme belongs to the active theme, so switching themes needs no new count.
-- **It never says "not used".** The states are `used`, `maybe`, `none`, and `counting`. When there are no uses, it looks for signs of others: a number in a shortcode, in a block of a plugin, or in a custom field, the PHP code of the theme, other themes, inactive widgets, and the trash. The code and the options of plugins are not checked, and the message says so. Interfaces should say "No uses found".
+- **It never says "not used".** The states are `used`, `maybe`, `none`, and `counting`. When there are no uses, it looks for signs of others: a number in a shortcode, in a block of a plugin, or in a custom field with a name such as `hero_image` (for files also those of users), the PHP code of the theme, other themes, inactive widgets, and the trash. The code and the options of plugins are not checked, and the message says so. Interfaces should say "No uses found".
 - **Templates that nobody chooses,** such as `single`, have a `rule` that says what they are for.
 - **Permissions:** The numbers have everything, so that nobody breaks a page that they can't see. Names are only for people who can read the post.
 - **REST:** `used_by` has the numbers, and is null unless `_fields` asks for it, because each item needs a query. The names and signs are in the ability `core/uses-get`, and in `wp uses get`.
@@ -866,7 +866,7 @@ A layout where a click already selects, such as "List" and the pickers, stays as
 
 ### "Used by" in the lists
 
-**Intent:** People see how much a pattern or a template part is used while they look at the list, find those that nobody seems to use, and see what a deletion changes. This is the interface for "Where something is used".
+**Intent:** People see how much a pattern, a template part or a file is used, find those that nobody seems to use, and see what a deletion changes. This is the interface for "Where something is used".
 
 - **After the list, never with it:** The field `used-by` gets its values with a second request. They are in a React context and not in the items, so that the previews do not render again, and the line has its space from the start, so that no card moves.
 - **"3 pages" opens the list of these pages,** with the `uses` argument, such as `edit.php?post_type=page&uses=wp_block:12`. It works in the app and in the classic list. What has no such list, such as templates, opens a dialog with the names.
@@ -874,9 +874,12 @@ A layout where a click already selects, such as "List" and the pickers, stays as
 - **Patterns that are not synced** have no such line, because they become copies.
 - **The question before deleting** says from where something disappears, and its button waits for that. It is the same for patterns, template parts and templates, also in the editor.
 
-**For another screen:** `@wordpress/admin-ui` has all parts. `UsedBy` shows the field `used_by` of the REST API, `UsesDialog` is the dialog with the names, and `UsesBeforeDelete` belongs into a question. `UsesOfItem` is the content of the dialog. The list of patterns only adds `used-by.tsx`, which has the request, the field and the filter, and knows nothing about the screen around it.
+- **The details of a file** show its uses with their names, from a request of their own. The question before deleting files is the one of patterns.
+- **The filter "No uses found" of the media library** is a control above the classic list, which the app reads like the ones of plugins. `_wp_find_files_without_uses()` finds the files of the whole site, because the library has pages. It has the same rules as `wp_get_uses()`, in the direction that is fast for all files, and a test compares them. A new rule has to be in both. The filter is not there while WordPress still counts.
 
-**Files:** `_wp_get_uses_summary()`, `_wp_get_requested_use()` and `_wp_filter_list_by_use()` in `src/wp-includes/uses.php`, the fields in `view-config.php`, the description of the list in `src/wp-admin/includes/admin-app.php` and `src/wp-admin/edit.php`, and in `gutenberg/packages/`: `admin-ui/src/uses/`, `edit-site/src/components/page-patterns/used-by.tsx`, and `core-actions/src/post_type_supports/delete-post/action.tsx`.
+**For another screen:** `@wordpress/admin-ui` has all parts. `UsedBy` shows the field `used_by` of the REST API, `UsesDialog` is the dialog with the names, and `UsesBeforeDelete` belongs into a question with `getDeleteTitle()` as its title and a red button. `UsesOfItem` is the content of the dialog. The list of patterns only adds `used-by.tsx`, which has the request, the field and the filter, and knows nothing about the screen around it.
+
+**Files:** `_wp_get_uses_summary()`, `_wp_get_requested_use()` and `_wp_filter_list_by_use()` in `src/wp-includes/uses.php`, the fields in `view-config.php`, the description of the list in `src/wp-admin/includes/admin-app.php` and `src/wp-admin/edit.php`, and in `gutenberg/packages/`: `admin-ui/src/uses/`, `edit-site/src/components/page-patterns/used-by.tsx`, and `core-actions/src/post_type_supports/delete-post/action.tsx`. For files, `delete-files.tsx` in `gutenberg/routes/admin-media/`.
 
 **Tests:** `tests/phpunit/tests/uses.php`, `tests/phpunit/tests/admin/wpAdminApp.php`, `tests/e2e/specs/used-by.test.js`, and the `test/` folders next to the JavaScript.
 

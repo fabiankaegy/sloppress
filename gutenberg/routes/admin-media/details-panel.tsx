@@ -1,3 +1,4 @@
+import { getDeleteTitle, UsesOfItem } from '@wordpress/admin-ui';
 import { Button as WCButton, Modal } from '@wordpress/components';
 import {
 	DataForm,
@@ -136,8 +137,8 @@ function RemoveButton( {
 			</WCButton>
 			{ isAsking && 'RenderModal' in action && (
 				<Modal
-					title={ label }
-					size="small"
+					title={ getDeleteTitle( [ item ] ) }
+					size="medium"
 					onRequestClose={ () => setIsAsking( false ) }
 				>
 					<action.RenderModal
@@ -294,6 +295,9 @@ export function DetailsPanel( {
 									},
 								] }
 							/>
+							<div className="admin-app__file-uses">
+								<UsesOfItem type="attachment" id={ file.id } />
+							</div>
 						</div>
 					</>
 				) : (

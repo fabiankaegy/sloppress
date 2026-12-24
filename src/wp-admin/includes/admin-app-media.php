@@ -267,6 +267,7 @@ function wp_admin_app_read_media_library( $body ) {
 	$labels = array(
 		'attachment-filter' => __( 'Type' ),
 		'filter-by-date'    => __( 'Date' ),
+		'filter-by-uses'    => __( 'Uses' ),
 	);
 	foreach ( $labels as $id => $text ) {
 		$label = $body->querySelector( "label[for=\"$id\"]" );
