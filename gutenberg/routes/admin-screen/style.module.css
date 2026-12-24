@@ -131,6 +131,12 @@
 	background: var(--wpds-color-background-surface-neutral-strong);
 }
 
+/* It is as long as its content, so that the header stays at the top until the end. */
+.long-page.long-page {
+	height: auto;
+	min-height: 100%;
+}
+
 .content {
 	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
 }
