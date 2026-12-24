@@ -104,4 +104,38 @@ describe( 'getViewUrl', () => {
 			'users.php'
 		);
 	} );
+
+	it( 'stays at the same items in a layout with another number of them', () => {
+		const media = {
+			...list,
+			perPage: 20,
+			perPages: { grid: 48, list: 20 },
+			args: { s: 'tea', m: '202612', paged: '4' },
+		};
+		const table = getView( media );
+		// The 61st file is on the second page of the grid.
+		expect(
+			getViewUrl( 'upload.php', media, table, {
+				...table,
+				type: 'grid',
+				layout: {},
+			} )
+		).toBe( 'upload.php?s=tea&m=202612&paged=2&mode=grid' );
+		const grid = {
+			...media,
+			perPage: 48,
+			args: { ...media.args, paged: '2' },
+		};
+		const gridView = {
+			...getView( grid ),
+			type: 'grid' as const,
+			layout: {},
+		};
+		expect(
+			getViewUrl( 'upload.php', grid, gridView, {
+				...gridView,
+				type: 'table',
+			} )
+		).toBe( 'upload.php?s=tea&m=202612&paged=3&mode=list' );
+	} );
 } );

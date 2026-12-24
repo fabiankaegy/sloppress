@@ -139,6 +139,21 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_is_admin_app_off
+	 * @covers ::wp_is_admin_app_post_type
+	 * @covers ::wp_is_admin_app_screen
+	 */
+	public function test_a_browser_without_javascript_gets_classic_screens_for_one_request() {
+		$_GET['admin_app'] = 'off';
+		$this->assertFalse( wp_is_admin_app_post_type( 'post' ) );
+		$this->assertFalse( wp_is_admin_app_screen( 'users.php' ) );
+
+		unset( $_GET['admin_app'] );
+		$this->assertTrue( wp_is_admin_app_post_type( 'post' ) );
+		$this->assertTrue( wp_is_admin_app_screen( 'users.php' ) );
+	}
+
+	/**
 	 * @covers ::wp_use_admin_app_post_list
 	 *
 	 * @dataProvider data_requests

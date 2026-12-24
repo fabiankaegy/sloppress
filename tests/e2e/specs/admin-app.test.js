@@ -652,6 +652,10 @@ test.describe( 'Admin app', () => {
 			title.raw
 		);
 		await context.close();
+
+		// That is not a choice of the user, so the app still shows in other browsers.
+		await page.goto( '/wp-admin/edit.php' );
+		await expect( heading( page, 'Posts' ) ).toBeVisible();
 	} );
 
 	test( 'pages, sorts and searches without a page load', async ( {

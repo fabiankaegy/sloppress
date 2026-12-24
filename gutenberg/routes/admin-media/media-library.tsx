@@ -116,8 +116,8 @@ export function MediaLibrary( {
 	const list = useMemo( (): List => {
 		const { item: _item, ...args } = state.list!.args;
 		// Another page or view does not have the open file.
-		return { ...state.list!, args };
-	}, [ state.list ] );
+		return { ...state.list!, args, perPages: media.perPages };
+	}, [ state.list, media.perPages ] );
 	const changedList = useChangedList( screen, list, submit );
 	const { rows } = changedList;
 	const actions = useMediaActions(

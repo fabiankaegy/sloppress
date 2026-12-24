@@ -12,6 +12,17 @@
  */
 
 /**
+ * Determines whether the browser asks for the classic version of the current screen, because it
+ * has no JavaScript.
+ *
+ * @return bool Whether it does.
+ */
+function wp_is_admin_app_off() {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Picks what to show.
+	return isset( $_GET['admin_app'] ) && 'off' === $_GET['admin_app'];
+}
+
+/**
  * Determines whether the app has the records of a post type for the current user.
  *
  * It gets them from the usual endpoint in the REST API. That one leaves out the posts that
@@ -58,7 +69,7 @@ function wp_is_admin_app_post_type( $post_type ) {
 		return false;
 	}
 
-	$use = 'classic' !== get_user_setting( 'posts_list' );
+	$use = 'classic' !== get_user_setting( 'posts_list' ) && ! wp_is_admin_app_off();
 
 	/**
 	 * Filters whether the admin app lists the posts of a post type.
@@ -362,6 +373,8 @@ function wp_admin_app_open( $props, $classic_url, $kind = 'list', $has_html = fa
 		$html = "<div $notices></div>$html";
 	}
 	if ( $classic_url ) {
+		// Only for this request. The user has not chosen the classic screen.
+		$classic_url = add_query_arg( 'admin_app', 'off', remove_query_arg( array( 'posts_list', 'admin_screen' ), $classic_url ) );
 		printf( '<noscript><meta http-equiv="refresh" content="0;url=%s"></noscript>', esc_url( $classic_url ) );
 	}
 	// The first paint needs the styles of the components, which are only known now.

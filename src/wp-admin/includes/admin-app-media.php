@@ -35,6 +35,25 @@ function wp_admin_app_prepare_media_library() {
 
 	add_filter( 'get_user_option_media_library_mode', 'wp_admin_app_use_media_list' );
 	add_filter( 'get_user_option_upload_per_page', 'wp_admin_app_get_media_per_page' );
+	add_filter( 'request', 'wp_admin_app_order_media' );
+}
+
+/**
+ * Gives files with the same date a fixed order. Files that were uploaded together could
+ * otherwise be on two pages, or on none.
+ *
+ * @param array $vars The query variables of the library.
+ * @return array The query variables.
+ */
+function wp_admin_app_order_media( $vars ) {
+	if ( in_array( $vars['orderby'] ?? '', array( '', 'date' ), true ) ) {
+		$order           = 'asc' === strtolower( $vars['order'] ?? '' ) ? 'ASC' : 'DESC';
+		$vars['orderby'] = array(
+			'date' => $order,
+			'ID'   => $order,
+		);
+	}
+	return $vars;
 }
 
 /**
@@ -47,14 +66,29 @@ function wp_admin_app_use_media_list() {
 }
 
 /**
- * Returns how many files a page of the media library has. A grid has room for more than
- * the 20 of a list.
+ * Returns the layout of the media library that the user chose.
+ *
+ * @return string Either 'grid' or 'list'.
+ */
+function wp_admin_app_get_media_mode() {
+	$mode = get_user_meta( get_current_user_id(), $GLOBALS['wpdb']->get_blog_prefix() . 'media_library_mode', true );
+	return 'list' === $mode ? 'list' : 'grid';
+}
+
+/** How many files a page of the media library has, by its layout. A grid has room for more. */
+const WP_ADMIN_APP_MEDIA_PER_PAGE = array(
+	'grid' => 48,
+	'list' => 20,
+);
+
+/**
+ * Returns how many files a page of the media library has.
  *
  * @param mixed $per_page The choice of the user, if any.
  * @return mixed The number of files.
  */
 function wp_admin_app_get_media_per_page( $per_page ) {
-	return $per_page ? $per_page : 48;
+	return $per_page ? $per_page : WP_ADMIN_APP_MEDIA_PER_PAGE[ wp_admin_app_get_media_mode() ];
 }
 
 /**
@@ -244,11 +278,16 @@ function wp_admin_app_read_media_library( $body ) {
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Picks what to show.
 	$item = empty( $_GET['item'] ) ? null : get_post( absint( $_GET['item'] ) );
 	$item = $item && 'attachment' === $item->post_type && current_user_can( 'read_post', $item->ID ) ? $item : null;
-	$mode = get_user_meta( get_current_user_id(), $GLOBALS['wpdb']->get_blog_prefix() . 'media_library_mode', true );
+
+	remove_filter( 'get_user_option_upload_per_page', 'wp_admin_app_get_media_per_page' );
+	$has_per_page = get_user_option( 'upload_per_page' );
+	add_filter( 'get_user_option_upload_per_page', 'wp_admin_app_get_media_per_page' );
 
 	return array(
 		'kind'       => 'library',
-		'mode'       => 'list' === $mode ? 'list' : 'grid',
+		'mode'       => wp_admin_app_get_media_mode(),
+		// The other layout has another number of files, unless the user chose one.
+		'perPages'   => $has_per_page ? null : WP_ADMIN_APP_MEDIA_PER_PAGE,
 		// The open file can be on another page of the list.
 		'item'       => $item ? wp_admin_app_get_file( $item ) : null,
 		'hasDetails' => $item || 'hide' !== get_user_setting( 'mediadetails' ),

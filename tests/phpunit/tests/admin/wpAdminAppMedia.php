@@ -117,9 +117,23 @@ class Tests_Admin_WpAdminAppMedia extends WP_UnitTestCase {
 	public function test_a_page_has_more_files_unless_the_user_chose_a_number() {
 		wp_admin_app_prepare_media_library();
 		$this->assertSame( 48, get_user_option( 'upload_per_page' ) );
+		update_user_option( get_current_user_id(), 'media_library_mode', 'list' );
+		$this->assertSame( 20, get_user_option( 'upload_per_page' ) );
 
 		update_user_option( get_current_user_id(), 'upload_per_page', '10', true );
 		$this->assertSame( '10', get_user_option( 'upload_per_page' ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_order_media
+	 */
+	public function test_files_with_the_same_date_have_a_fixed_order() {
+		$date            = '2037-01-01 10:00:00';
+		$ids             = self::factory()->attachment->create_many( 3, array( 'post_date' => $date ) );
+		$_GET['orderby'] = 'date';
+		list( , $list )  = $this->read_library();
+
+		$this->assertSame( array_reverse( $ids ), array_map( 'intval', array_slice( array_column( $list['rows'], 'id' ), 0, 3 ) ) );
 	}
 
 	/**

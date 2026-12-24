@@ -122,6 +122,8 @@ export interface List {
 	totalPages: number;
 	/** The number of rows per page, when the user can change it. */
 	perPage: number | null;
+	/** The number of each layout, when they are different. */
+	perPages?: { grid: number; list: number } | null;
 	perPageOption?: string;
 	perPageNonce?: string;
 	sort: Sort | null;
