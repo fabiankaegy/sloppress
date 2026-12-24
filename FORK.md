@@ -208,6 +208,19 @@ Large sites get less work for the database: the list of pages is flat above 5,00
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminApp.php`, `tests/phpunit/tests/rest-api/adminAppLists.php`, `tests/e2e/specs/admin-app.test.js` with the example plugin `tests/e2e/assets/admin-app-extension.php`, and the `test/` folders next to the JavaScript. After a change to how screens open, also try it with a few large plugins, because their scripts are the hard part. The tests of the classic list open it with `posts_list=classic`. An upstream test that opens `edit.php` for posts or pages needs that argument as well.
 
+### Admin design
+
+**Intent:** The toolbar, the admin menu and the backdrop of a screen are one frame in one color, and the screen is a sheet on it. Titles are large, labels are quiet, and the views of a list are tabs. The toolbar has the same design on the site. The menu and the toolbar keep their size.
+
+**How it works:** Two stylesheets after those of core. The color of the frame is the first color of the color scheme of the user, so the schemes of core and of plugins all work. Paper and Stone are two more schemes, with a light frame.
+
+- `src/wp-includes/admin-design.php`: the stylesheets, the colors and the two schemes.
+- `src/wp-includes/css/admin-bar-design.css`: the toolbar. Some rules are for the items of WooCommerce and Yoast SEO, which draw their own boxes.
+- `src/wp-admin/css/admin-design.css`: the menu, and what every screen of the app has. It changes the look of the Gutenberg packages from here, so that the packages stay the same as upstream.
+- `gutenberg/packages/boot/src/components/root/_layout.module.scss`: the backdrop.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminDesign.php`.
+
 ### DataViews and DataForm only render what changed
 
 **Intent:** Selecting, hovering, searching and typing in a large list or form stay fast. Each change is also an open Gutenberg pull request, and is its own commit here. When upstream merges one, take upstream's version.

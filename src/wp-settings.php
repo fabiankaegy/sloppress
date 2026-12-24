@@ -270,6 +270,7 @@ require ABSPATH . WPINC . '/update.php';
 require ABSPATH . WPINC . '/slopfork.php';
 require ABSPATH . WPINC . '/react.php';
 require ABSPATH . WPINC . '/admin-app.php';
+require ABSPATH . WPINC . '/admin-design.php';
 require ABSPATH . WPINC . '/canonical.php';
 require ABSPATH . WPINC . '/shortcodes.php';
 require ABSPATH . WPINC . '/embed.php';
