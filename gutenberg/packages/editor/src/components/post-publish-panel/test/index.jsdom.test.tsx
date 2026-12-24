@@ -71,6 +71,19 @@ describe( 'PostPublishPanel', () => {
 		expect( screen.getByText( /is now live/ ) ).toBeInTheDocument();
 	} );
 
+	it( 'should close after publishing when there is nothing to add', () => {
+		const onClose = vi.fn();
+		vi.spyOn(
+			select( editorStore ),
+			'isCurrentPostPublished'
+		).mockReturnValue( true );
+
+		render( <PostPublishPanel closeAfterPublishing onClose={ onClose } /> );
+
+		expect( onClose ).toHaveBeenCalledTimes( 1 );
+		expect( screen.queryByText( /is now live/ ) ).not.toBeInTheDocument();
+	} );
+
 	it( 'targets the post-specific window from both front-end links', () => {
 		// See https://github.com/WordPress/gutenberg/issues/28479.
 		vi.spyOn(

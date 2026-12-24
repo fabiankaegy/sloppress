@@ -104,6 +104,24 @@ describe( 'getNotificationArgumentsForSaveSuccess()', () => {
 			} );
 		}
 	);
+
+	it( 'can copy the address of a post that was just published', () => {
+		const onCopy = () => {};
+		const getActions = ( previousStatus: string ) =>
+			getNotificationArgumentsForSaveSuccess( {
+				previousPost: { ...previousPost, status: previousStatus },
+				post: { ...post, status: 'publish' },
+				postType: { ...postType, viewable: true },
+				onCopy,
+			} )[ 1 ];
+		const view = { label: 'view', openInNewTab: true, url: 'some_link' };
+		expect( getActions( 'draft' ) ).toMatchObject( {
+			actions: [ view, { label: 'Copy address', onClick: onCopy } ],
+		} );
+		expect( getActions( 'publish' ) ).toMatchObject( {
+			actions: [ view ],
+		} );
+	} );
 } );
 describe( 'getNotificationArgumentsForSaveFail()', () => {
 	const error = { code: '42', message: 'Something went wrong.' };

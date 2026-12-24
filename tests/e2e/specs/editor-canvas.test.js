@@ -1,0 +1,210 @@
+/**
+ * External dependencies
+ */
+const fs = require( 'fs' );
+const path = require( 'path' );
+
+/**
+ * WordPress dependencies
+ */
+import { test, expect } from '@wordpress/e2e-test-utils-playwright';
+
+/*
+ * PHP makes a picture of the canvas, which people see until the editor is ready. Nothing may
+ * move when the editor replaces it, so this compares the position of every block and text.
+ */
+
+const FIXTURES = path.resolve(
+	__dirname,
+	'../../../gutenberg/test/integration/fixtures/blocks'
+);
+const IMAGE = path.resolve( __dirname, '../../phpunit/data/images/canola.jpg' );
+
+// The fixtures of the blocks that have a canvas. The others have markup that the editor changes.
+const BLOCKS =
+	/^core__(audio|buttons|columns|cover__(alt|duotone|gradient-custom|solid)|details|group|heading|image(__[acm].*(caption|link))?|list__ul|media-text(__(image|video).*)?|paragraph__align|preformatted|pullquote|quote|separator|spacer|table(__(caption|scope).*)?|verse|video)(__.*)?\.html$/;
+
+const LAYOUTS = `<!-- wp:paragraph --><p></p><!-- /wp:paragraph -->
+<!-- wp:paragraph --><p>Ends with a line break<br></p><!-- /wp:paragraph -->
+<!-- wp:group {"align":"full","layout":{"type":"constrained"},"style":{"spacing":{"padding":{"top":"40px"}}}} --><div class="wp-block-group alignfull" style="padding-top:40px"><!-- wp:columns {"align":"wide"} --><div class="wp-block-columns alignwide"><!-- wp:column {"width":"66.66%"} --><div class="wp-block-column" style="flex-basis:66.66%"><!-- wp:heading {"align":"wide"} --><h2 class="wp-block-heading alignwide">Wide</h2><!-- /wp:heading --></div><!-- /wp:column --><!-- wp:column {"width":"33.33%"} --><div class="wp-block-column" style="flex-basis:33.33%"><!-- wp:paragraph --><p>Side</p><!-- /wp:paragraph --></div><!-- /wp:column --></div><!-- /wp:columns --></div><!-- /wp:group -->
+<!-- wp:group {"layout":{"type":"flex","justifyContent":"space-between"}} --><div class="wp-block-group"><!-- wp:paragraph --><p>Left</p><!-- /wp:paragraph --><!-- wp:paragraph --><p>Right</p><!-- /wp:paragraph --></div><!-- /wp:group -->
+<!-- wp:image {"id":ID,"align":"left","width":"200px"} --><figure class="wp-block-image alignleft is-resized"><img src="URL" alt="" class="wp-image-ID" style="width:200px"/></figure><!-- /wp:image -->
+<!-- wp:paragraph --><p>Next to the image</p><!-- /wp:paragraph -->
+<!-- wp:gallery {"linkTo":"none","align":"wide"} --><figure class="wp-block-gallery alignwide has-nested-images columns-default is-cropped"><!-- wp:image {"id":ID} --><figure class="wp-block-image"><img src="URL" alt="" class="wp-image-ID"/><figcaption class="wp-element-caption">Caption</figcaption></figure><!-- /wp:image --><!-- wp:image {"id":ID} --><figure class="wp-block-image"><img src="URL" alt="" class="wp-image-ID"/></figure><!-- /wp:image --></figure><!-- /wp:gallery -->`;
+
+// Returns the position and the style of the title, all blocks, and all text.
+const measure = () => {
+	const items = [];
+	const add = ( name, node, element ) => {
+		const { left, top, width, height } = node.getBoundingClientRect();
+		const { color, textDecorationLine } =
+			window.getComputedStyle( element );
+		if ( width && height ) {
+			items.push( {
+				name,
+				left,
+				top: top + window.scrollY,
+				width,
+				height,
+				style: `${ color } ${ textDecorationLine }`,
+			} );
+		}
+	};
+	const walker = document.createTreeWalker(
+		document.body,
+		window.NodeFilter.SHOW_TEXT | window.NodeFilter.SHOW_ELEMENT
+	);
+	while ( walker.nextNode() ) {
+		const node = walker.currentNode;
+		if ( node.nodeType === window.Node.ELEMENT_NODE ) {
+			if ( node.dataset.type ) {
+				add( node.dataset.type, node, node );
+			}
+		} else if (
+			node.data.replace( /[\s\uFEFF]+/g, '' ) &&
+			! node.parentElement.closest(
+				'style, script, pre, .components-drop-zone'
+			)
+		) {
+			const range = document.createRange();
+			range.selectNodeContents( node );
+			add(
+				node.data.replace( /[\s\uFEFF]+/g, ' ' ).trim(),
+				range,
+				node.parentElement
+			);
+		}
+	}
+	return items;
+};
+
+test.describe( 'The canvas of the editor from the server', () => {
+	let posts;
+
+	test.beforeAll( async ( { requestUtils } ) => {
+		const { id, source_url: url } = await requestUtils.uploadMedia( IMAGE );
+		const blocks = fs
+			.readdirSync( FIXTURES )
+			.filter(
+				( file ) =>
+					BLOCKS.test( file ) &&
+					! /serialized|deprecated|bindings/.test( file )
+			)
+			.map( ( file ) =>
+				fs.readFileSync( path.join( FIXTURES, file ), 'utf8' )
+			)
+			.join( '\n' );
+		posts = [];
+		for ( const content of [
+			blocks,
+			LAYOUTS.replaceAll( 'ID', id ).replaceAll( 'URL', url ),
+		] ) {
+			posts.push(
+				await requestUtils.createPost( {
+					title: 'A title that is long enough for more than one line in a narrow window',
+					content,
+					status: 'publish',
+				} )
+			);
+		}
+	} );
+
+	test.afterAll( async ( { requestUtils } ) => {
+		await requestUtils.activateTheme( 'twentytwentyone' );
+		await requestUtils.deleteAllPosts();
+		await requestUtils.deleteAllMedia();
+	} );
+
+	// A block theme, and classic themes. Each of these needs something in the canvas that the others do not.
+	for ( const theme of [
+		'twentytwentyfive',
+		'twentytwenty',
+		'twentynineteen',
+		'twentysixteen',
+		'twentyten',
+	] ) {
+		test( `has everything in the same place as the editor in ${ theme }`, async ( {
+			admin,
+			context,
+			page,
+			requestUtils,
+		} ) => {
+			await requestUtils.activateTheme( theme );
+			const canvas = await context.newPage();
+
+			for ( const { id } of posts ) {
+				for ( const width of [ 1400, 600 ] ) {
+					await page.setViewportSize( { width, height: 900 } );
+					await admin.editPost( id );
+					const frame = page.locator(
+						'iframe[name="editor-canvas"]'
+					);
+					const { width: canvasWidth, height } =
+						await frame.boundingBox();
+					await canvas.setViewportSize( {
+						width: Math.round( canvasWidth ),
+						height: Math.round( height ),
+					} );
+					await canvas.goto(
+						`/wp-admin/post.php?post=${ id }&action=canvas`
+					);
+					await expect(
+						canvas.locator( 'html[data-wp-canvas]' )
+					).toHaveCount( 1 );
+
+					await expect( async () => {
+						const expected = await page
+							.frame( 'editor-canvas' )
+							.evaluate( measure );
+						const actual = await canvas.evaluate( measure );
+						const list = ( items ) =>
+							items.map(
+								( { name, style } ) => `${ name } ${ style }`
+							);
+						expect( list( actual ) ).toEqual( list( expected ) );
+
+						const moved = expected.filter( ( item, index ) =>
+							// The width of a text can include a space at the end of a line.
+							[ 'left', 'top', 'height' ].some(
+								( key ) =>
+									Math.abs(
+										item[ key ] - actual[ index ][ key ]
+									) > 1
+							)
+						);
+						expect( moved ).toEqual( [] );
+					} ).toPass( { timeout: 15000 } );
+				}
+			}
+			await canvas.close();
+		} );
+	}
+
+	test( 'has no scripts, and another page can read it', async ( {
+		page,
+	} ) => {
+		const response = await page.goto(
+			`/wp-admin/post.php?post=${ posts[ 0 ].id }&action=canvas`
+		);
+		const headers = response.headers();
+
+		expect( headers[ 'content-security-policy' ] ).toBe(
+			"script-src 'none'; frame-ancestors 'self'"
+		);
+		expect( headers ).not.toHaveProperty( 'document-isolation-policy' );
+	} );
+
+	test( 'does not lock the post', async ( { page, requestUtils } ) => {
+		const { id } = await requestUtils.createPost( {
+			title: 'Nobody edits this',
+			status: 'draft',
+		} );
+		await page.goto( `/wp-admin/post.php?post=${ id }&action=canvas` );
+		await page.goto( '/wp-admin/edit.php?posts_list=classic' );
+
+		await expect( page.locator( `#post-${ id }` ) ).toBeVisible();
+		await expect( page.locator( `#post-${ id }` ) ).not.toHaveClass(
+			/wp-locked/
+		);
+	} );
+} );

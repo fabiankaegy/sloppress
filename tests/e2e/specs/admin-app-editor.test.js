@@ -4,7 +4,12 @@
 import { test, expect } from '../fixtures';
 import { signIn } from '../fixtures/user';
 
-const EDITOR = '.admin-app-editor.is-open iframe';
+/** Without the editor that this one replaces. */
+const EDITOR =
+	'.admin-app-editor.is-open:not([inert]) .admin-app-editor__frame';
+
+/** The post as the server shows it, before the editor is there. */
+const CANVAS = '.admin-app-editor.is-canvas .admin-app-editor__canvas';
 
 const getEditor = ( page ) => page.frameLocator( EDITOR );
 
@@ -285,5 +290,171 @@ test.describe( 'The editor in the admin app', () => {
 				.getByRole( 'textbox', { name: 'Add title' } )
 		).toHaveText( post.title.raw );
 		expect( await isSameDocument( page ) ).toBe( false );
+	} );
+
+	test.describe( 'before it has loaded', () => {
+		/**
+		 * Opens the post, while its editor waits.
+		 *
+		 * @param {Object} page   The page.
+		 * @param {Object} answer What the server sends for the editor.
+		 * @return {Promise<Function>} Lets the editor load.
+		 */
+		const openWithoutEditor = async ( page, answer ) => {
+			let load;
+			const wait = new Promise( ( resolve ) => ( load = resolve ) );
+			await page.route( /wp_admin_app_editor/, async ( route ) => {
+				await wait;
+				await ( answer ? route.fulfill( answer ) : route.continue() );
+			} );
+			await getRow( page, post.title.raw ).click();
+			return load;
+		};
+
+		test.beforeEach( async ( { page } ) => {
+			// The app learns from an editor where the canvas is.
+			await getRow( page, post.title.raw ).click();
+			await expect( getTitle( page ) ).toBeVisible();
+			await page.goBack();
+			await expect( page.locator( '.admin-app-editor' ) ).toHaveCount(
+				0
+			);
+		} );
+
+		test( 'shows the post, and goes on with what the user did', async ( {
+			page,
+		} ) => {
+			const load = await openWithoutEditor( page );
+			const canvas = page.frameLocator( CANVAS );
+			const text = canvas.getByText( 'It bends twice.' );
+			await expect( text ).toBeVisible();
+			await expect( page ).toHaveURL( /action=edit$/ );
+			const { x, y, height } = await text.boundingBox();
+			await page.mouse.click( x + 1, y + height / 2 );
+			await page.keyboard.type( 'Look: ' );
+			load();
+
+			await expect( page.locator( CANVAS ) ).toHaveCount( 0 );
+			const paragraph = getEditor( page )
+				.frameLocator( 'iframe[name="editor-canvas"]' )
+				.getByRole( 'document', { name: 'Block: Paragraph' } );
+			await expect( paragraph ).toHaveText( 'Look: It bends twice.' );
+			await page.keyboard.type( 'here, ' );
+			await expect( paragraph ).toHaveText(
+				'Look: here, It bends twice.'
+			);
+			const place = await paragraph.boundingBox();
+			expect( Math.abs( place.x - x ) ).toBeLessThan( 1 );
+			expect( Math.abs( place.y - y ) ).toBeLessThan( 1 );
+			expect( await isSameDocument( page ) ).toBe( true );
+		} );
+
+		test( 'goes back', async ( { page } ) => {
+			const load = await openWithoutEditor( page );
+			await expect( page.locator( CANVAS ) ).toHaveCount( 1 );
+			await page.goBack();
+			await expect( page.locator( '.admin-app-editor' ) ).toHaveCount(
+				0
+			);
+			await expect( getRow( page, post.title.raw ) ).toBeFocused();
+			load();
+			expect( await isSameDocument( page ) ).toBe( true );
+		} );
+
+		test( 'shows another post between the toolbars of the editor', async ( {
+			page,
+			requestUtils,
+		} ) => {
+			const other = await requestUtils.createPost( {
+				title: 'Lake',
+				content:
+					'<!-- wp:paragraph --><p>It is still.</p><!-- /wp:paragraph -->',
+				status: 'publish',
+			} );
+			await getRow( page, post.title.raw ).click();
+			await expect( getTitle( page ) ).toBeVisible();
+			const first = page.frameLocator(
+				'.admin-app-editor[inert] .admin-app-editor__frame'
+			);
+
+			let load;
+			const wait = new Promise( ( resolve ) => ( load = resolve ) );
+			await page.route( /wp_admin_app_editor/, async ( route ) => {
+				await wait;
+				await route.continue();
+			} );
+			await getEditor( page )
+				.getByRole( 'button', { name: post.title.raw } )
+				.click();
+			await getEditor( page )
+				.getByRole( 'link', { name: 'Lake' } )
+				.click();
+
+			await expect(
+				page.frameLocator( CANVAS ).getByText( 'It is still.' )
+			).toBeVisible();
+			await expect( page ).toHaveURL(
+				new RegExp( `post=${ other.id }&action=edit$` )
+			);
+			// Only what belongs to every post is left of the one before.
+			await expect(
+				first.getByRole( 'button', {
+					name: 'Undo',
+					includeHidden: true,
+				} )
+			).toBeVisible();
+			await expect(
+				first.locator( '.editor-document-bar' )
+			).toBeHidden();
+			load();
+
+			await expect( getTitle( page ) ).toHaveText( 'Lake' );
+			await expect( page.locator( '.admin-app-editor' ) ).toHaveCount(
+				1
+			);
+			expect( await isSameDocument( page ) ).toBe( true );
+			await page.goBack();
+			await expect( getTitle( page ) ).toHaveText( post.title.raw );
+			await page.goBack();
+			await expect( getRow( page, post.title.raw ) ).toBeFocused();
+			expect( await isSameDocument( page ) ).toBe( true );
+		} );
+
+		test( 'loads the page when the frame has no editor', async ( {
+			page,
+		} ) => {
+			const load = await openWithoutEditor( page, {
+				status: 500,
+				body: '',
+			} );
+			await expect( page.locator( CANVAS ) ).toHaveCount( 1 );
+			load();
+			await expect(
+				page
+					.frameLocator( 'iframe[name="editor-canvas"]' )
+					.getByRole( 'textbox', { name: 'Add title' } )
+			).toHaveText( post.title.raw );
+			expect( await isSameDocument( page ) ).toBe( false );
+		} );
+
+		test( 'waits for the editor when the server cannot show the post', async ( {
+			page,
+			requestUtils,
+		} ) => {
+			await requestUtils.rest( {
+				method: 'POST',
+				path: `/wp/v2/posts/${ post.id }`,
+				data: { content: '<!-- wp:latest-posts /-->' },
+			} );
+			const load = await openWithoutEditor( page );
+			await expect(
+				page.locator( '.admin-app__progress' )
+			).toBeVisible();
+			await expect(
+				page.locator( '.admin-app-editor.is-open' )
+			).toHaveCount( 0 );
+			load();
+			await expect( getTitle( page ) ).toHaveText( post.title.raw );
+		} );
 	} );
 } );

@@ -513,6 +513,29 @@ body:has(.admin-app__panel-footer) .admin-app__snackbars {
 	opacity: 1;
 }
 
+/*
+ * The content of the post from the server, until the editor is there. It looks the same,
+ * so the editor only has to be below it. Browsers would not draw one that is transparent.
+ * The toolbar of the screen stays until then.
+ */
+.admin-app-editor .admin-app-editor__canvas {
+	position: absolute;
+	z-index: 1;
+	/* The color of the toolbars, which come later. */
+	box-shadow:
+		0 0 0 100vmax
+		var(--wpds-color-background-surface-neutral-strong);
+}
+
+.admin-app-editor.is-canvas {
+	z-index: 99998;
+}
+
+.admin-app-editor.is-canvas:not(.is-open) .admin-app-editor__frame {
+	opacity: 0;
+	transition: none;
+}
+
 .is-behind-editor:not(.has-editor-in-preview) .admin-app__page > *,
 .is-behind-editor .admin-app__page:has([data-admin-app-editor]) > * {
 	opacity: 0;
@@ -544,9 +567,20 @@ body:has(.admin-app__panel-footer) .admin-app__snackbars {
 			var(--wpds-motion-easing-expressive) var(--wpds-motion-duration-xs);
 	}
 
+	.admin-app-editor.is-open.is-canvas .admin-app-editor__frame {
+		transition: opacity 0s var(--wpds-motion-duration-lg);
+	}
+
 	.admin-app-editor.is-instant,
 	.admin-app-editor.is-instant iframe {
 		transition: none;
+	}
+
+	/* Between the toolbars of the editor from before. The old post is gone right away. */
+	.admin-app-editor.is-instant.is-open .admin-app-editor__canvas {
+		transition:
+			opacity var(--wpds-motion-duration-md)
+			var(--wpds-motion-easing-expressive);
 	}
 
 	.admin-app__page > * {

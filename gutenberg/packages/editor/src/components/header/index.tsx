@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { useState } from '@wordpress/element';
 import { PinnedItems } from '@wordpress/interface';
 import CollapsibleBlockToolbar from '../collapsible-block-toolbar';
+import type { OnActionPerformed } from '../post-actions/types';
 import type { PostPublishButtonProps } from '../post-publish-button/types';
 import DocumentBar from '../document-bar';
 import DocumentTools from '../document-tools';
@@ -18,7 +19,6 @@ import PluginPublishAction, {
 import PostPreviewButton from '../post-preview-button';
 import PostPublishButtonOrToggle from '../post-publish-button/post-publish-button-or-toggle';
 import PostSavedState from '../post-saved-state';
-import PostViewLink from '../post-view-link';
 import PreviewDropdown from '../preview-dropdown';
 import ZoomOutToggle from '../zoom-out-toggle';
 import { store as editorStore } from '../../store';
@@ -28,10 +28,12 @@ import { unlock } from '../../lock-unlock';
 function Header( {
 	customSaveButton,
 	forceIsDirty,
+	onActionPerformed,
 	setEntitiesSavedStatesCallback,
 }: {
 	customSaveButton?: ReactNode;
 	forceIsDirty?: boolean;
+	onActionPerformed?: OnActionPerformed;
 	setEntitiesSavedStatesCallback?: PostPublishButtonProps[ 'setEntitiesSavedStatesCallback' ];
 } ) {
 	const isWideViewport = useViewportMatch( 'large' );
@@ -115,7 +117,7 @@ function Header( {
 							postType={ postType }
 							postId={ postId as number | null }
 						/>
-						<DocumentBar />
+						<DocumentBar onActionPerformed={ onActionPerformed } />
 					</>
 				) : undefined
 			}
@@ -137,8 +139,6 @@ function Header( {
 						 */
 						<PostSavedState forceIsDirty={ forceIsDirty } />
 					) }
-
-					<PostViewLink />
 
 					<PreviewDropdown
 						forceIsAutosaveable={ forceIsDirty }

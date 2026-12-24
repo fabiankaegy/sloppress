@@ -308,6 +308,21 @@ Tests: `tests/phpunit/tests/bits/`, `tests/phpunit/tests/admin/wpAdminAppSiteFac
 
 **Tests:** `tests/e2e/specs/editor-header-plugins.test.js` with the example plugins `editor-header-tools.php` and `revision-summary.php` in `tests/e2e/assets/`, and the unit tests next to the components.
 
+### The header of the editor says what people edit
+
+**Intent:** The middle of the header has the icon, the name and the kind of what is open. The name opens another page, and the arrow next to it has the actions. Before, it opened the command palette, which the toolbar does too. In a template, a header or a pattern it is a path, "About › Header", so that nobody changes something shared by mistake: shared things have a purple icon. After an idea by James Koster.
+
+- **Another page:** The list has what was edited last, the templates with the one of this page first, and a search for all. Posts and pages are links to their editor, so they also open in a new tab. A template opens in place, with a path back.
+- **One place to view the page:** That is the toolbar of WordPress, so the header has no button for it. The menu has it too, because the toolbar is not always there.
+- **After publishing:** The panel closes, and a message has "View Post" and "Copy address". The panel stays when a plugin uses `PluginPostPublishPanel`. A snackbar can have two actions for that.
+- **The path:** The post editor has the setting `previousEntityRecords`, which has the documents that lead to the current one. The site editor does not know their names, so it only has "Back".
+
+**When syncing:** `document-bar/index.tsx` is mostly new. `PostViewLink` still exists, but nothing uses it. Upstream tests that close the panel after publishing do not have to do that here.
+
+**Files:** in `gutenberg/packages/`: `editor/src/components/` (`document-bar`, `header`, `post-actions`, `post-publish-panel`, `save-publish-panels`), `editor/src/store/actions.ts` and `utils/notice-builder.ts` next to it, `edit-post/src/hooks/use-navigate-to-entity-record.ts`, and `components/src/snackbar/`.
+
+**Tests:** `tests/e2e/specs/editor-document-header.test.js`, and the unit tests next to the changed files. Changed for this in `gutenberg/test/e2e/specs/editor/`: `post-view-link`, `publish-panel`, `post-editor-template-mode`, `post-content-focus-mode`, `preview`, `undo`, `change-detection` and `table-of-contents`.
+
 ### Plugins can mark blocks and text in the canvas, and lock it for a review
 
 **Intent:** A plugin puts a pin next to a block or highlights a sentence, for example for comments and writing advice, and stops changes while someone reviews. Before, plugins waited for the canvas iframe, added their own elements to it, and measured every block again after each change. They locked the content with CSS.
@@ -743,12 +758,14 @@ A layout where a click already selects, such as "List" and the pickers, stays as
 
 - **Addresses:** The address bar has the real address of the editor. When it loads, there is the editor without a list. Links and scripts in the editor never open an admin in the frame: the app opens their address in the window.
 - **Loading ahead:** The editor loads when the pointer rests on a link or the link has the focus, and shows when its post is there. Until then the list stays, with a line for the progress. Only one waits at a time, because it takes about 220 MB. Browsers that do not isolate it load it when the button goes down, because otherwise the list would stop for up to half a second. Touch screens and users who save data load it on the click. New posts do too, because WordPress puts them into the database.
+- **The post before the editor:** Right after a click, a document from the server shows the post in the place of the canvas, with the same pixels. The editor loads below it, and replaces it when its blocks, styles and fonts are there. It goes on where the user is: at the same scroll position, with the caret where they clicked, and with the text that they wrote meanwhile. The app learns from each editor where the canvas is, so the very first one in a browser shows when it is ready. So does a post that the server cannot show like the editor. The document covers the frame of the editor, and the frame is not transparent, because browsers hardly draw what nobody sees. In Firefox and Safari, the editor starts to load after the movement.
+- **Another post:** When someone opens it from the editor, it shows in the same way, between the toolbars of the editor from before. These stay until the new ones are there, without what is about the old post. The app cuts the canvas out of the old editor for that.
 - **Locks:** With `wp_admin_app_editor` in its address, the page does not lock the post, and does not delete an old autosave. The first heartbeat after it opened locks the post, or shows who else has it.
 - **Movement:** The frame has its last size from the start, and only `clip-path`, `transform` and `opacity` change.
 - **Previews:** An element with the address of the editor in `data-admin-app-editor`, such as the preview next to a list, is where the editor of that post grows from. Only the preview fades then, and the editor covers what is next to it.
 - **Without a frame:** A post type with the classic editor, a host that forbids frames, or an error: the app loads the page. The screens that `replace_editor` replaces do too.
 
-- `gutenberg/routes/admin-app/editor.ts`: the frame. `navigation.ts` next to it has the history and the links.
+- `gutenberg/routes/admin-app/editor.ts`: the frame. `editor-canvas.ts` next to it has the post before the editor, and `navigation.ts` the history and the links.
 - `src/js/_enqueues/admin/admin-app-editor.js`: the other side, in the page of the editor. `src/wp-admin/css/admin-app-editor.css` has the movement of its parts.
 - `src/wp-admin/includes/admin-app-editor.php`: prepares the page. Two small conditions in `src/wp-admin/edit-form-blocks.php` leave out the lock and the deletion.
 
@@ -792,6 +809,18 @@ A layout where a click already selects, such as "List" and the pickers, stays as
 **Files:** `src/wp-admin/includes/admin-app-homepage.php`, the end of `src/wp-includes/admin-app.php` for the trash, and `homepage-settings.tsx` in `gutenberg/routes/admin-post-list/`.
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminAppHomepage.php` and `tests/e2e/specs/admin-app-homepage.test.js`.
+
+### The canvas of the editor, from the server
+
+**Intent:** People see their post right away, while the editor still starts. `post.php?post=<ID>&action=canvas` is the title and the content of a post as they look in the editor. Nothing may move when the editor takes over, so there is no canvas for a post that could look different.
+
+**How it works:** It is a picture. It has no scripts, nothing in it can be used, and asking for it does not lock or change the post. With the attribute `data-wp-canvas` on its `html` element, it looks like the editor. Without it, the document is empty: the post has blocks that the server cannot show, markup that the editor would repair, or its template around it. The filter `editor_canvas_block_types` adds blocks of plugins, for which `edit` and the HTML on the site look the same. Blocks render as on the site, and get the few classes and elements that they only have in the editor.
+
+**When syncing:** This repeats what the canvas does in JavaScript: `visual-editor/index.tsx` and `getTemplateId()` for the layout, `iframe/index.tsx` and `get-compatibility-styles.ts` for the styles, `use-available-alignments` for the alignments, and the `edit` functions of the blocks. When the end-to-end test fails after a sync, it names the block that moved. Change the PHP, or take the block out of the list until someone does.
+
+**Files:** `src/wp-admin/includes/editor-canvas.php`, which `src/wp-admin/includes/admin.php` loads.
+
+**Tests:** `tests/phpunit/tests/admin/wpGetEditorCanvas.php`, and `tests/e2e/specs/editor-canvas.test.js`, which compares the position of every block and text with the real editor. Each of its themes needs a rule that no other one does.
 
 ### DataViews and DataForm only render what changed
 

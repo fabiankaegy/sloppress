@@ -21,6 +21,7 @@ import { unlock } from '../../lock-unlock';
 import TemplateValidationNotice from '../template-validation-notice';
 import FieldsView from '../fields-view';
 import Header from '../header';
+import type { OnActionPerformed } from '../post-actions/types';
 import InserterSidebar from '../inserter-sidebar';
 import ListViewSidebar from '../list-view-sidebar';
 import {
@@ -81,6 +82,7 @@ export interface EditorInterfaceProps {
 	customSaveButton?: ReactNode;
 	customSavePanel?: ReactNode;
 	iframeProps?: Record< string, unknown >;
+	onActionPerformed?: OnActionPerformed;
 }
 
 export default function EditorInterface( {
@@ -92,6 +94,7 @@ export default function EditorInterface( {
 	customSaveButton,
 	customSavePanel,
 	iframeProps,
+	onActionPerformed,
 }: EditorInterfaceProps ) {
 	const {
 		mode,
@@ -238,6 +241,7 @@ export default function EditorInterface( {
 				! isPreviewMode && (
 					<Header
 						forceIsDirty={ forceIsDirty }
+						onActionPerformed={ onActionPerformed }
 						setEntitiesSavedStatesCallback={
 							setEntitiesSavedStatesCallback as () => void
 						}

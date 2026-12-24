@@ -384,6 +384,7 @@ function Layout( {
 		currentPost: { postId: currentPostId, postType: currentPostType },
 		onNavigateToEntityRecord,
 		onNavigateToPreviousEntityRecord,
+		previousEntityRecords,
 	} = useNavigateToEntityRecord(
 		initialPostId,
 		initialPostType,
@@ -491,12 +492,14 @@ function Layout( {
 			styles,
 			onNavigateToEntityRecord,
 			onNavigateToPreviousEntityRecord,
+			previousEntityRecords,
 		} ),
 		[
 			settings,
 			styles,
 			onNavigateToEntityRecord,
 			onNavigateToPreviousEntityRecord,
+			previousEntityRecords,
 		]
 	);
 

@@ -25,6 +25,7 @@ export interface PostPublishPanelProps {
 	onClose?: () => void;
 	PostPublishExtension?: ComponentType;
 	PrePublishExtension?: ComponentType;
+	closeAfterPublishing?: boolean;
 	[ key: string ]: unknown;
 }
 
@@ -36,6 +37,7 @@ export interface PostPublishPanelProps {
  * @param props.onClose              Called when the panel requests to close.
  * @param props.PostPublishExtension Component rendered after publishing.
  * @param props.PrePublishExtension  Component rendered before publishing.
+ * @param props.closeAfterPublishing Whether to close instead of showing what is next.
  *
  * @return The post publish panel.
  */
@@ -44,6 +46,7 @@ export default function PostPublishPanel( {
 	onClose,
 	PostPublishExtension,
 	PrePublishExtension,
+	closeAfterPublishing,
 	...propsForPanel
 }: PostPublishPanelProps ) {
 	const {
@@ -118,6 +121,16 @@ export default function PostPublishPanel( {
 		}
 	}, [ isPublished, isSaving, isDirty, currentPostId, stableOnClose ] );
 
+	const isPublishedOrScheduled =
+		isPublished || ( isScheduled && isBeingScheduled );
+	const isPostPublish = isPublishedOrScheduled && ! isSaving;
+
+	useEffect( () => {
+		if ( closeAfterPublishing && isPostPublish ) {
+			stableOnClose();
+		}
+	}, [ closeAfterPublishing, isPostPublish, stableOnClose ] );
+
 	function onTogglePublishSidebar() {
 		if ( isPublishSidebarEnabled ) {
 			disablePublishSidebar();
@@ -132,10 +145,7 @@ export default function PostPublishPanel( {
 		}
 	}
 
-	const isPublishedOrScheduled =
-		isPublished || ( isScheduled && isBeingScheduled );
 	const isPrePublish = ! isPublishedOrScheduled && ! isSaving;
-	const isPostPublish = isPublishedOrScheduled && ! isSaving;
 
 	return (
 		<div
@@ -145,7 +155,7 @@ export default function PostPublishPanel( {
 			{ ...propsForPanel }
 		>
 			<div className="editor-post-publish-panel__header">
-				{ isPostPublish ? (
+				{ isPostPublish && ! closeAfterPublishing ? (
 					<WCButton
 						size="compact"
 						onClick={ onClose }
@@ -181,7 +191,7 @@ export default function PostPublishPanel( {
 						{ PrePublishExtension && <PrePublishExtension /> }
 					</PostPublishPanelPrepublish>
 				) }
-				{ isPostPublish && (
+				{ isPostPublish && ! closeAfterPublishing && (
 					<PostPublishPanelPostpublish focusOnMount>
 						{ PostPublishExtension && <PostPublishExtension /> }
 					</PostPublishPanelPostpublish>

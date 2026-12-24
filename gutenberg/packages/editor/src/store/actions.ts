@@ -558,6 +558,19 @@ export const savePost =
 					typeof getNotificationArgumentsForSaveSuccess
 				>[ 0 ][ 'postType' ],
 				options,
+				onCopy: window.navigator.clipboard
+					? async () => {
+							await window.navigator.clipboard.writeText(
+								updatedRecord.link as string
+							);
+							registry
+								.dispatch( noticesStore )
+								.createSuccessNotice(
+									__( 'Copied address to clipboard.' ),
+									{ id: 'editor-save', type: 'snackbar' }
+								);
+						}
+					: undefined,
 			} );
 			if ( args.length ) {
 				registry
