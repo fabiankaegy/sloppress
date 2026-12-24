@@ -10,6 +10,7 @@ import { join } from 'node:path';
  */
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
+import { markPage } from '../utils/admin-app';
 
 /**
  * Opens the list of the admin app. The user may have chosen the classic list before.
@@ -50,7 +51,7 @@ test.describe( 'Admin app', () => {
 		).toBeVisible();
 
 		// A page load would remove this.
-		await page.evaluate( () => ( window.isSameDocument = true ) );
+		await markPage( page );
 		const menu = page.getByRole( 'navigation', { name: 'Main menu' } );
 		await menu.getByRole( 'link', { name: 'Pages', exact: true } ).click();
 
@@ -106,7 +107,7 @@ test.describe( 'Admin app', () => {
 		);
 		await visitList( admin );
 		await expect( heading( page, 'Posts' ) ).toBeVisible();
-		await page.evaluate( () => ( window.isSameDocument = true ) );
+		await markPage( page );
 
 		await page.locator( '#menu-posts-app_story > a' ).click();
 		await expect( heading( page, 'Stories' ) ).toBeVisible();
@@ -300,7 +301,7 @@ test.describe( 'Admin app', () => {
 		// The plugin only extends the pages. They open without a page load.
 		await visitList( admin );
 		await expect( heading( page, 'Posts' ) ).toBeVisible();
-		await page.evaluate( () => ( window.isSameDocument = true ) );
+		await markPage( page );
 		await page
 			.getByRole( 'navigation', { name: 'Main menu' } )
 			.getByRole( 'link', { name: 'Pages', exact: true } )
@@ -456,7 +457,7 @@ test.describe( 'Admin app', () => {
 		);
 		await visitList( admin );
 		await expect( heading( page, 'Posts' ) ).toBeVisible();
-		await page.evaluate( () => ( window.isSameDocument = true ) );
+		await markPage( page );
 
 		const menu = page.getByRole( 'navigation', { name: 'Main menu' } );
 		await menu.getByRole( 'link', { name: 'Pages', exact: true } ).click();
@@ -495,7 +496,7 @@ test.describe( 'Admin app', () => {
 		);
 		await visitList( admin );
 		await expect( heading( page, 'Posts' ) ).toBeVisible();
-		await page.evaluate( () => ( window.isSameDocument = true ) );
+		await markPage( page );
 
 		const menu = page.getByRole( 'navigation', { name: 'Main menu' } );
 		await menu.getByRole( 'link', { name: 'Pages', exact: true } ).click();
@@ -682,7 +683,7 @@ test.describe( 'Admin app', () => {
 		}
 		await visitList( admin, { post_status: 'draft' } );
 		await expect( heading( page, 'Posts' ) ).toBeVisible();
-		await page.evaluate( () => ( window.isSameDocument = true ) );
+		await markPage( page );
 
 		await page.getByRole( 'searchbox', { name: 'Search' } ).fill( name );
 		const links = page
