@@ -1959,6 +1959,43 @@ describe( 'Editor actions', () => {
 					.get( 'core', 'distractionFree' )
 			).toBe( false );
 		} );
+
+		describe( 'with the fields view', () => {
+			const getMode = () =>
+				registry.select( editorStore ).getEditorMode();
+			const setUp = ( isDefault: boolean, postType = 'project' ) => {
+				const { dispatch } = registry;
+				dispatch( editorStore ).updateEditorSettings( {
+					fieldsView: { postType: 'project', form: {}, isDefault },
+				} );
+				dispatch( editorStore ).setEditedPost( postType, 1 );
+			};
+
+			it( 'should only open in it when the post type asks for it', () => {
+				setUp( false );
+				expect( getMode() ).toBe( 'visual' );
+				setUp( true );
+				expect( getMode() ).toBe( 'fields' );
+			} );
+
+			it( 'should keep the choice after the code editor', () => {
+				setUp( true );
+				registry.dispatch( editorStore ).switchEditorMode( 'visual' );
+				expect( getMode() ).toBe( 'visual' );
+				registry.dispatch( editorStore ).switchEditorMode( 'fields' );
+				registry.dispatch( editorStore ).switchEditorMode( 'text' );
+				expect( getMode() ).toBe( 'text' );
+				registry.dispatch( editorStore ).switchEditorMode( 'fields' );
+				expect( getMode() ).toBe( 'fields' );
+			} );
+
+			it( 'should not change the mode of other post types', () => {
+				setUp( true );
+				registry.dispatch( editorStore ).switchEditorMode( 'fields' );
+				setUp( true, 'wp_template' );
+				expect( getMode() ).toBe( 'visual' );
+			} );
+		} );
 	} );
 
 	describe( 'toggleDistractionFree', () => {

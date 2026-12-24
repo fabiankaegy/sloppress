@@ -239,6 +239,66 @@ class Tests_PostForm extends WP_Entity_Fields_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_get_fields_view_form
+	 */
+	public function test_fields_view_has_the_cards_and_the_meta_of_a_post_with_content() {
+		$this->assertNull( wp_get_fields_view_form( 'pf_article' ), 'There are no fields to show.' );
+
+		$this->register_meta( 'source', array(), 'pf_article' );
+		$form = wp_get_fields_view_form( 'pf_article' );
+		$this->assertSame( array( 'content', 'meta' ), array_column( $form['fields'], 'id' ), 'The settings stay in the sidebar.' );
+		$this->assertSame( array( 'title' ), $form['fields'][0]['children'] );
+		$this->assertSame( array( 'meta.source' ), $form['fields'][1]['children'] );
+
+		add_filter(
+			'get_entity_view_config_posttype_pf_article',
+			static function ( $data ) {
+				$card = array(
+					'id'       => 'basics',
+					'layout'   => array( 'type' => 'card' ),
+					'children' => array( 'title', 'meta.source' ),
+				);
+				return $data->merge( array( 'form' => array( 'fields' => array( $card ) ) ), 1 );
+			}
+		);
+		$form = wp_get_fields_view_form( 'pf_article' );
+		$this->assertSame( array( 'basics' ), array_column( $form['fields'], 'id' ), 'Nothing is shown twice.' );
+	}
+
+	/**
+	 * @covers ::wp_get_fields_view_form
+	 */
+	public function test_fields_view_is_only_for_content() {
+		$this->register_meta( 'isbn', array() );
+		$this->register_meta( 'note', array(), 'wp_block' );
+		$this->register_meta( 'note', array(), 'post' );
+
+		$this->assertNull( wp_get_fields_view_form( 'pf_book' ), 'This post type has no block editor.' );
+		$this->assertNull( wp_get_fields_view_form( 'wp_block' ) );
+		$this->assertNotNull( wp_get_fields_view_form( 'post' ) );
+	}
+
+	/**
+	 * @covers ::wp_add_fields_view_editor_setting
+	 */
+	public function test_post_type_can_open_in_the_fields_view() {
+		$this->register_meta( 'source', array(), 'pf_article' );
+		$context  = new WP_Block_Editor_Context(
+			array( 'post' => self::factory()->post->create_and_get( array( 'post_type' => 'pf_article' ) ) )
+		);
+		$settings = apply_filters( 'block_editor_settings_all', array(), $context );
+		$this->assertSame( 'pf_article', $settings['fieldsView']['postType'] );
+		$this->assertFalse( $settings['fieldsView']['isDefault'] );
+
+		add_post_type_support( 'pf_article', 'editor', array( 'default-view' => 'fields' ) );
+		$settings = apply_filters( 'block_editor_settings_all', array(), $context );
+		$this->assertTrue( $settings['fieldsView']['isDefault'] );
+
+		$site_editor = new WP_Block_Editor_Context( array( 'name' => 'core/edit-site' ) );
+		$this->assertArrayNotHasKey( 'fieldsView', apply_filters( 'block_editor_settings_all', array(), $site_editor ) );
+	}
+
+	/**
 	 * @covers ::wp_has_custom_post_screen_output
 	 */
 	public function test_meta_box_of_a_plugin_keeps_the_classic_screen() {

@@ -47,17 +47,22 @@ function TemplateContentPanelInner( {
 }
 
 export default function TemplateContentPanel() {
-	const { postType, renderingMode } = useSelect( ( select ) => {
-		const { getCurrentPostType, getRenderingMode } = unlock(
+	const { postType, renderingMode, mode } = useSelect( ( select ) => {
+		const { getCurrentPostType, getRenderingMode, getEditorMode } = unlock(
 			select( editorStore )
 		);
 		return {
 			postType: getCurrentPostType(),
 			renderingMode: getRenderingMode(),
+			mode: getEditorMode(),
 		};
 	}, [] );
 
-	if ( renderingMode === 'post-only' && postType !== TEMPLATE_POST_TYPE ) {
+	// The blocks cannot be selected while the canvas is only a preview.
+	if (
+		mode === 'fields' ||
+		( renderingMode === 'post-only' && postType !== TEMPLATE_POST_TYPE )
+	) {
 		return null;
 	}
 
