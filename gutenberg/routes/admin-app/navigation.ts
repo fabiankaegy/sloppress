@@ -20,6 +20,7 @@ import {
 	getEditorPath,
 	getLinkedEditorPath,
 	getOpenEditor,
+	getPreviewedEditorPath,
 	isIntent,
 	leaveEditor,
 	prepareEditor,
@@ -813,7 +814,10 @@ function listenToLinks() {
 	let timeout: ReturnType< typeof setTimeout >;
 	const onIntent = ( event: Event ) => {
 		clearTimeout( timeout );
-		const path = isIntent( event ) ? getTarget( event ) : undefined;
+		const path = isIntent( event )
+			? ( getTarget( event ) ??
+				getPreviewedEditorPath( event.target as Element ) )
+			: undefined;
 		if ( path && path !== currentPath && canPreload( path ) ) {
 			timeout = setTimeout(
 				() => {

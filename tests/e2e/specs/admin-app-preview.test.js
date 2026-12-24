@@ -197,4 +197,68 @@ test.describe( 'The list of posts with a preview', () => {
 		await expect( page.getByRole( 'table' ) ).toBeVisible();
 		await expect.poll( getMovements ).toBe( 1 );
 	} );
+
+	test( 'grows into the editor, and back', async ( {
+		admin,
+		page,
+		muPlugin,
+	} ) => {
+		await page.emulateMedia( { reducedMotion: 'no-preference' } );
+		await page.setViewportSize( { width: 1440, height: 900 } );
+		await openPreviews( { admin, page, muPlugin }, 'app_tale_editor' );
+		const preview = page.frameLocator( 'iframe[title="Preview"]' );
+		const row = getRow( page, 'B tale' );
+		await row.click();
+		await expect(
+			preview.getByText( 'The text of B tale.' )
+		).toBeVisible();
+		// Where the editor is in the first frame of its movement, and what is still there.
+		await page.evaluate( () => {
+			window.isSameDocument = true;
+			const panel = document.querySelector(
+				'.admin-app__panel:not(.is-main)'
+			);
+			window.panelLeft = panel.getBoundingClientRect().left;
+			new window.MutationObserver( ( changes, observer ) => {
+				const editor = document.querySelector(
+					'.admin-app-editor.is-open'
+				);
+				if ( editor ) {
+					observer.disconnect();
+					const { clipPath } = window.getComputedStyle( editor );
+					window.editorLeft = parseFloat(
+						clipPath.match( /[\d.]+px/g )[ 3 ]
+					);
+				}
+			} ).observe( document.body, { subtree: true, attributes: true } );
+		} );
+		const { panelLeft, steps } = await page.evaluate( () => ( {
+			panelLeft: window.panelLeft,
+			steps: window.history.length,
+		} ) );
+
+		await preview.getByText( 'The text of B tale.' ).click();
+		await expect( page ).toHaveURL( /post\.php\?post=\d+&action=edit$/ );
+		const editor = page.frameLocator( '.admin-app-editor.is-open iframe' );
+		await expect(
+			editor.getByRole( 'region', { name: 'Editor content' } )
+		).toBeVisible();
+		expect( await page.evaluate( () => window.editorLeft ) ).toBeCloseTo(
+			panelLeft
+		);
+		expect( await page.evaluate( () => window.history.length ) ).toBe(
+			steps + 1
+		);
+
+		await page.goBack();
+		await expect( page.locator( '.admin-app-editor' ) ).toHaveCount( 0 );
+		await expect( page ).toHaveURL( /edit\.php\?.*post=\d+/ );
+		await expect( row ).toBeFocused();
+		await expect(
+			preview.getByText( 'The text of B tale.' )
+		).toBeVisible();
+		expect( await page.evaluate( () => window.isSameDocument ) ).toBe(
+			true
+		);
+	} );
 } );

@@ -447,7 +447,8 @@ body.js:has(.admin-app) #wpfooter {
 	opacity: 1;
 }
 
-.is-behind-editor .admin-app__page > * {
+.is-behind-editor:not(.has-editor-in-preview) .admin-app__page > *,
+.is-behind-editor .admin-app__page:has([data-admin-app-editor]) > * {
 	opacity: 0;
 }
 

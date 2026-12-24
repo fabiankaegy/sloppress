@@ -21,6 +21,8 @@ const CONTENT_TIME = 10000;
 
 const ARGUMENT = 'wp_admin_app_editor';
 
+const PREVIEW = '[data-admin-app-editor]';
+
 interface Editor {
 	path: string;
 	time: number;
@@ -71,6 +73,23 @@ let isReturningFocus = false;
 
 const getSurface = () => document.querySelector( '.admin-app__surface' );
 
+const isVisible = ( element: Element ) => element.getClientRects().length > 0;
+
+/**
+ * Finds the preview of what an editor is for. An element with the address of the editor in
+ * `data-admin-app-editor` is one.
+ *
+ * @param path The path of the editor.
+ */
+const getPreview = ( path: string ) =>
+	Array.from(
+		getSurface()?.querySelectorAll< HTMLElement >( PREVIEW ) ?? []
+	).find(
+		( element ) =>
+			isVisible( element ) &&
+			getEditorPath( element.dataset.adminAppEditor! ) === path
+	);
+
 export function setEditorListeners( newListeners: EditorListeners ) {
 	listeners = newListeners;
 }
@@ -117,6 +136,17 @@ export const getLinkedEditorPath = ( link: HTMLAnchorElement ) =>
 		? getEditorPath( link.href )
 		: undefined;
 
+/**
+ * Returns the path of the editor that opens from a preview.
+ *
+ * @param element What the pointer is on.
+ */
+export function getPreviewedEditorPath( element: Element ) {
+	const url =
+		element.closest< HTMLElement >( PREVIEW )?.dataset.adminAppEditor;
+	return url ? getEditorPath( url ) : undefined;
+}
+
 const post = ( editor: Editor, type: string ) =>
 	editor.frame.contentWindow?.postMessage(
 		{ wpAdminAppEditor: type },
@@ -150,13 +180,21 @@ function listen(
 }
 
 /**
- * Puts the closed editor where the content of the screen is.
+ * Puts the closed editor where it grows from: the panel with the preview of its post, or
+ * the whole surface.
  *
  * @param element The element of the editor.
+ * @param path    The path that it opened with.
  */
-function placeOverSurface( element: HTMLElement ) {
+function placeInScreen( element: HTMLElement, path: string ) {
+	const preview = getPreview( path );
+	document
+		.getElementById( 'wp-admin-app' )
+		?.classList.toggle( 'has-editor-in-preview', !! preview );
 	const { top, right, bottom, left } =
-		getSurface()?.getBoundingClientRect() ?? new DOMRect();
+		(
+			preview?.closest( '.admin-app__panel' ) ?? getSurface()
+		)?.getBoundingClientRect() ?? new DOMRect();
 	const { clientWidth, clientHeight } = document.documentElement;
 	const sides = [ top, clientWidth - right, clientHeight - bottom, left ].map(
 		( side ) => `${ Math.max( 0, side ) }px`
@@ -226,7 +264,6 @@ function load( path: string ): Editor {
 		listeners?.onSave();
 	} );
 	document.body.append( element );
-	placeOverSurface( editor.element );
 	return editor;
 }
 
@@ -288,9 +325,11 @@ export function showEditor() {
 		editor.element.classList.add( 'is-instant' );
 		previous.element.remove();
 	}
-	placeOverSurface( editor.element );
-	// The movement starts from here.
+	// The movement starts from here, and not from where it was before.
+	editor.element.style.transition = 'none';
+	placeInScreen( editor.element, before.path );
 	void editor.element.offsetWidth;
+	editor.element.style.transition = '';
 	editor.element.classList.add( 'is-open' );
 	post( editor, 'open' );
 	editor.frame.focus();
@@ -328,11 +367,20 @@ export function stayInEditor() {
 	}
 }
 
-/** Returns the link that opened the editor, in the version of the screen that is there now. */
+/**
+ * Returns the link that opened the editor, in the version of the screen that is there now,
+ * or the row that a preview is for.
+ */
 const getOpener = () =>
 	Array.from(
 		getSurface()?.querySelectorAll< HTMLAnchorElement >( 'a[href]' ) ?? []
-	).find( ( link ) => getLinkedEditorPath( link ) === before?.path );
+	).find(
+		( link ) =>
+			isVisible( link ) && getLinkedEditorPath( link ) === before?.path
+	) ??
+	getSurface()?.querySelector< HTMLElement >(
+		'.is-selected .dataviews-view-list__item'
+	);
 
 /**
  * Closes the editor. The screen below can be used at once.
@@ -346,7 +394,7 @@ export function closeEditor(): boolean {
 	}
 	current = undefined;
 	post( editor, 'close' );
-	placeOverSurface( editor.element );
+	placeInScreen( editor.element, before?.path ?? editor.path );
 	const { element } = editor;
 	element.inert = true;
 	element.classList.remove( 'is-instant' );

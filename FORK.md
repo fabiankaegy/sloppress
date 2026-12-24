@@ -653,6 +653,7 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 - **Loading ahead:** The editor loads when the pointer rests on a link or the link has the focus, and shows when its post is there. Until then the list stays, with a line for the progress. Only one waits at a time, because it takes about 220 MB. Browsers that do not isolate it load it when the button goes down, because otherwise the list would stop for up to half a second. Touch screens and users who save data load it on the click. New posts do too, because WordPress puts them into the database.
 - **Locks:** With `wp_admin_app_editor` in its address, the page does not lock the post, and does not delete an old autosave. The first heartbeat after it opened locks the post, or shows who else has it.
 - **Movement:** The frame has its last size from the start, and only `clip-path`, `transform` and `opacity` change.
+- **Previews:** An element with the address of the editor in `data-admin-app-editor`, such as the preview next to a list, is where the editor of that post grows from. Only the preview fades then, and the editor covers what is next to it.
 - **Without a frame:** A post type with the classic editor, a host that forbids frames, or an error: the app loads the page. The screens that `replace_editor` replaces do too.
 
 - `gutenberg/routes/admin-app/editor.ts`: the frame. `navigation.ts` next to it has the history and the links.

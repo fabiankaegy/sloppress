@@ -300,6 +300,14 @@ export function PostList( {
 							<PreviewCanvas
 								postType={ postType }
 								postId={ previewed.id }
+								editUrl={
+									canEdit( previewed )
+										? getEditUrl( previewed )
+										: undefined
+								}
+								onOpen={ () =>
+									navigate( getEditUrl( previewed ) )
+								}
 							/>
 						) }
 					</AdminPanel>
