@@ -639,13 +639,13 @@ The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays th
 Things next to each other, such as a list and a form, are panels on that frame. `AdminPanel` is one, and `README.md` in `gutenberg/routes/admin-screen/` explains them. Container queries decide how many fit, so the server does not have to know the size of the window. Without room, one shows at a time.
 
 - `src/wp-includes/admin-design.php`: the stylesheets, the colors and the two schemes.
-- `src/wp-includes/css/admin-bar-design.css`: the toolbar. Some rules are for the items of WooCommerce and Yoast SEO, which draw their own boxes.
+- `src/wp-includes/css/admin-bar-design.css`: the toolbar. No rule is for one plugin: it is about what the items of plugins have in common, such as an icon as a background image, or the classes of WordPress for a count. An item that a plugin draws on its own can sit a few pixels off.
 - `src/wp-admin/css/admin-design.css`: the menu, and what every screen of the app has. It changes the look of the Gutenberg packages from here, so that the packages stay the same as upstream.
 - `gutenberg/packages/boot/src/components/root/_layout.module.scss`: the backdrop.
 - `gutenberg/routes/admin-app/panel.tsx` and the styles next to it: the panels. The header is in `screen.tsx`.
 - `gutenberg/packages/admin-ui/src/navigation/types.ts`: a label can have a quieter part, for the number of items of a view.
 
-**Tests:** `tests/phpunit/tests/admin/wpAdminDesign.php` and `tests/e2e/specs/admin-app-panels.test.js`.
+**Tests:** `tests/phpunit/tests/admin/wpAdminDesign.php`, `tests/e2e/specs/admin-app-panels.test.js` and `tests/e2e/specs/toolbar-design.test.js`.
 
 ### DataViews and DataForm only render what changed
 
