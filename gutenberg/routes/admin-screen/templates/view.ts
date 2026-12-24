@@ -83,11 +83,7 @@ export function getView( screen: TemplatesData ): View {
 export function getChanges(
 	view: View,
 	screen: TemplatesData
-<<<<<<< HEAD
-): ReturnType< typeof getUserModifications > {
-=======
 ): ViewOverrides | undefined {
->>>>>>> origin/feature/site-navigation
 	return getUserModifications(
 		{
 			...view,

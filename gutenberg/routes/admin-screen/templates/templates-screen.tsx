@@ -12,6 +12,7 @@ import {
 	RequestError,
 	useAdminScreen,
 	useOptimisticState,
+	openLink,
 } from '@wordpress/routes-admin-app';
 import type { ComponentProps } from 'react';
 import { useRegisteredParts } from '../../admin-post-list/registered-parts';
@@ -220,7 +221,11 @@ export function TemplatesScreen( {
 		item,
 		...props
 	}: { item: Template } & ComponentProps< 'a' > ) => (
-		<a { ...props } href={ getEditUrl( postType, item.id ) }>
+		<a
+			{ ...props }
+			href={ getEditUrl( postType, item.id ) }
+			onClick={ ( { nativeEvent } ) => openLink( nativeEvent ) }
+		>
 			{ props.children }
 		</a>
 	);
