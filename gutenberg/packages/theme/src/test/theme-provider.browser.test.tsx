@@ -196,23 +196,6 @@ describe( 'ThemeProvider', () => {
 		expect( onColorWarnings ).not.toHaveBeenCalled();
 	} );
 
-	it( 'reports color warnings to a callback that is added later', async () => {
-		const onColorWarnings = vi.fn();
-		const color = {
-			primary: ACCESSIBLE_PRIMARY,
-			background: ACCESSIBLE_BACKGROUND,
-		};
-		const { rerender } = await render( <ThemeProvider color={ color } /> );
-		await rerender(
-			<ThemeProvider
-				color={ color }
-				onColorWarnings={ onColorWarnings }
-			/>
-		);
-
-		expect( onColorWarnings ).toHaveBeenCalledTimes( 1 );
-	} );
-
 	it( 'keeps brand highlights visible against their neutral and brand surfaces', async () => {
 		const onColorWarnings =
 			vi.fn<

@@ -7,7 +7,6 @@ import {
 	markScriptModuleAsResolved,
 	type ScriptModuleLoad,
 } from './assets/script-modules';
-import { prepareReact, showReact } from './assets/react';
 
 const {
 	getRegionRootFragment,
@@ -27,7 +26,6 @@ const {
 	afterNextFrame,
 	getScope,
 	runWithoutScope,
-	isInReactIsland,
 } = privateApis(
 	'I acknowledge that using private APIs means my theme or plugin will inevitably break in the next version of WordPress.'
 );
@@ -55,9 +53,7 @@ const regionsSelector = `[${ interactiveAttr }][${ regionAttr }], [${ interactiv
  */
 const discoverRegions = ( dom: Document ): Element[] =>
 	Array.from( dom.querySelectorAll( regionsSelector ) ).filter(
-		( region ) =>
-			! closestHtmlDirectiveElement( region.parentElement ) &&
-			! isInReactIsland( region )
+		( region ) => ! closestHtmlDirectiveElement( region.parentElement )
 	);
 
 export interface NavigateOptions {
@@ -93,7 +89,6 @@ interface Page {
 	regionsToAttach: Record< string, string >;
 	styles: StyleElement[];
 	scriptModules: ScriptModuleLoad[];
-	react: Map< string, object >;
 	title: string;
 	initialData: any;
 }
@@ -356,10 +351,9 @@ const preparePage: PreparePage = async ( url, dom, { vdom } = {} ) => {
 	const initialData = parseServerData( dom );
 
 	// Wait for styles and modules to be ready.
-	const [ styles, scriptModules, react ] = await Promise.all( [
+	const [ styles, scriptModules ] = await Promise.all( [
 		Promise.all( preloadStyles( dom ) ),
 		Promise.all( preloadScriptModules( dom ) ),
-		prepareReact( dom ),
 	] );
 
 	return {
@@ -367,7 +361,6 @@ const preparePage: PreparePage = async ( url, dom, { vdom } = {} ) => {
 		regionsToAttach,
 		styles,
 		scriptModules,
-		react,
 		title,
 		initialData,
 		url,
@@ -483,8 +476,6 @@ const renderPage = ( page: Page ) => {
 			runWithoutScope( () => render( vdoms, fragment ) );
 		} );
 	} );
-
-	showReact( page.url, page.react );
 
 	if ( page.title ) {
 		document.title = page.title;

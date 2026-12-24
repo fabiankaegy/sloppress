@@ -152,7 +152,7 @@ final class WP_Block_Markup {
 	 *
 	 * - `invalid_markup`: The editor shows an error instead of the block.
 	 * - `outdated_markup`: The editor reads the block as an older version, and changes its markup.
-	 * - `ignored_attribute`: The editor removes the attribute from the block comment, or the block ignores it.
+	 * - `ignored_attribute`: The editor removes the attribute from the block comment.
 	 * - `unknown_block`: The block is not registered.
 	 * - `html_outside_blocks`: The editor shows the HTML in a Classic block.
 	 * - `not_checked`: PHP cannot tell if the block is valid.
@@ -224,7 +224,6 @@ final class WP_Block_Markup {
 		require_once ABSPATH . WPINC . '/class-wp-block-save-runtime.php';
 		// Written by the build.
 		require_once ABSPATH . WPINC . '/blocks/save.php';
-		require_once ABSPATH . WPINC . '/class-wp-block-component-details.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-type-details.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-design-tokens.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-pattern-content.php';

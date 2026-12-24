@@ -50,14 +50,12 @@ final class WP_Block_Markup_Creator {
 	 * @param WP_Block_Type $block_type Block type.
 	 * @param array         $attributes Attributes.
 	 * @param string        $path       Where the block is, for error messages.
-	 * @param string[]|null $changed    Optional. Names of the attributes that someone changes, or null for all. What is
-	 *                                  already there may have values that the block allowed before. Default null.
 	 * @return array|WP_Error Attributes, or an error with a message for each problem.
 	 */
-	public function get_attributes( WP_Block_Type $block_type, array $attributes, string $path, ?array $changed = null ) {
+	public function get_attributes( WP_Block_Type $block_type, array $attributes, string $path ) {
 		$this->errors = new WP_Error();
 
-		$attributes = $this->prepare_attributes( $block_type, $attributes, WP_Block_Type_Details::get_attribute_schemas( $block_type ), $path, $changed );
+		$attributes = $this->prepare_attributes( $attributes, WP_Block_Type_Details::get_attribute_schemas( $block_type ), $path );
 		return $attributes ?? $this->errors;
 	}
 
@@ -110,7 +108,7 @@ final class WP_Block_Markup_Creator {
 		}
 
 		$schemas    = WP_Block_Type_Details::get_attribute_schemas( $block_type );
-		$attributes = $this->prepare_attributes( $block_type, $attributes, $schemas, $path );
+		$attributes = $this->prepare_attributes( $attributes, $schemas, $path );
 		if ( null === $attributes ) {
 			return '';
 		}
@@ -134,7 +132,7 @@ final class WP_Block_Markup_Creator {
 			return '';
 		}
 
-		if ( '' !== $inner_html && ( ! str_contains( $html, $inner_html ) || ! WP_Block_Type_Details::has_place_for_blocks( $name ) ) ) {
+		if ( '' !== $inner_html && ! str_contains( $html, $inner_html ) ) {
 			$this->errors->add( 'invalid_inner_blocks', "{$path}: " . __( 'This block cannot have inner blocks.' ) );
 			return '';
 		}
@@ -156,21 +154,18 @@ final class WP_Block_Markup_Creator {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param WP_Block_Type        $block_type Block type.
 	 * @param array                $attributes Attributes.
 	 * @param array<string, array> $schemas    Attribute schemas of the block type.
 	 * @param string               $path       Where the block is, for error messages.
-	 * @param string[]|null        $changed    Optional. See `get_attributes()`. Default null.
 	 * @return array|null Attributes in the order of the schemas, or null if there is a problem.
 	 */
-	private function prepare_attributes( WP_Block_Type $block_type, array $attributes, array $schemas, string $path, ?array $changed = null ): ?array {
+	private function prepare_attributes( array $attributes, array $schemas, string $path ): ?array {
 		if ( false === json_encode( $attributes ) ) {
 			$this->errors->add( 'invalid_attributes', "{$path}: " . __( 'The attributes cannot be stored as JSON.' ) . ' ' . json_last_error_msg() );
 			return null;
 		}
 
-		$is_valid      = true;
-		$saves_no_html = WP_Block_Type_Details::saves_no_html( $block_type->name );
+		$is_valid = true;
 
 		foreach ( array_keys( array_diff_key( $attributes, $schemas ) ) as $name ) {
 			$this->errors->add(
@@ -197,28 +192,13 @@ final class WP_Block_Markup_Creator {
 
 			// The other keys have a different meaning in block attributes than in a JSON schema.
 			$value_schema = array_intersect_key( $schema, array_flip( array( 'type', 'enum' ) ) );
-			$is_checked   = $saves_no_html && ( null === $changed || in_array( $name, $changed, true ) );
-			if ( $is_checked ) {
-				$value_schema = WP_Block_Component_Details::get_schema( $schema ) ?? array();
-			}
 			if ( 'rich-text' === ( $value_schema['type'] ?? null ) ) {
 				$value_schema['type'] = 'string';
 			}
 			if ( isset( $value_schema['type'] ) ) {
 				$result = rest_validate_value_from_schema( $value, $value_schema, "{$path}.attributes.{$name}" );
 				if ( is_wp_error( $result ) ) {
-					$message = $result->get_error_message();
-					if ( is_scalar( $value ) && 'rest_not_in_enum' === $result->get_error_code() ) {
-						$message = "{$path}.attributes.{$name}: " . sprintf(
-							/* translators: 1: Name of an attribute, such as "size". 2: Title of a block. 3: A value that is not allowed. 4: List of allowed values. */
-							__( '"%1$s" of %2$s cannot be %3$s. It can be: %4$s.' ),
-							$name,
-							$block_type->title ? $block_type->title : $block_type->name,
-							wp_json_encode( $value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ),
-							implode( ', ', array_map( static fn( $option ) => is_string( $option ) ? $option : wp_json_encode( $option ), $schema['enum'] ) )
-						);
-					}
-					$this->errors->add( 'invalid_attribute', $message );
+					$this->errors->add( 'invalid_attribute', $result->get_error_message() );
 					$is_valid = false;
 					continue;
 				}
@@ -229,14 +209,6 @@ final class WP_Block_Markup_Creator {
 				$value = self::normalize_html( $value );
 				if ( null === $value ) {
 					$this->errors->add( 'invalid_attribute', "{$path}.attributes.{$name}: " . __( 'This is not valid HTML.' ) );
-					$is_valid = false;
-					continue;
-				}
-			}
-			if ( $is_checked ) {
-				$count = count( $this->errors->get_error_messages() );
-				$value = WP_Block_Component_Details::prepare_texts( $value, $schema, "{$path}.attributes.{$name}", $this->errors );
-				if ( count( $this->errors->get_error_messages() ) > $count ) {
 					$is_valid = false;
 					continue;
 				}

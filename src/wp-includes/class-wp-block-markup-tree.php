@@ -152,9 +152,7 @@ final class WP_Block_Markup_Tree {
 		$attributes = WP_Block_Save_Functions::get_comment_attributes( $block['attributes'], $version['attributes'] );
 		// Parsing the comment turned empty objects into arrays.
 		$original = preg_match( '~\{.*\}~s', $block['markup'][0] ?? '', $matches ) ? json_decode( $matches[0] ) : null;
-		// Blocks with a component also keep values that do not fit anymore.
-		$others = WP_Block_Type_Details::saves_no_html( $block['name'] ) ? $unknown : array_diff_key( $unknown, $version['attributes'] );
-		foreach ( $attributes + $others as $name => $value ) {
+		foreach ( $attributes + array_diff_key( $unknown, $version['attributes'] ) as $name => $value ) {
 			$attributes[ $name ] = self::restore_objects( $value, $original->$name ?? null );
 		}
 

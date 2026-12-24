@@ -165,7 +165,7 @@ final class WP_Block_Markup_Validator {
 		if ( $result['problem'] ) {
 			$this->problems[] = array( 'path' => $path ) + $result['problem'];
 		} elseif ( isset( $this->versions[ $result['name'] ] ) ) {
-			$this->validate_comment_attributes( $result['comment_attributes'], $this->versions[ $result['name'] ][0]['attributes'], $path, WP_Block_Type_Details::saves_no_html( $result['name'] ) && WP_Block_Component_Details::is_component( $result['name'] ) );
+			$this->validate_comment_attributes( $result['comment_attributes'], $this->versions[ $result['name'] ][0]['attributes'], $path );
 		}
 	}
 
@@ -324,17 +324,16 @@ final class WP_Block_Markup_Validator {
 	 * @param array                $attributes Attributes in the block comment.
 	 * @param array<string, array> $schemas    Attribute schemas of the block.
 	 * @param string               $path       Where the block is.
-	 * @param bool                 $stays      Whether the editor keeps them, although the block does nothing with them.
 	 */
-	private function validate_comment_attributes( array $attributes, array $schemas, string $path, bool $stays ): void {
+	private function validate_comment_attributes( array $attributes, array $schemas, string $path ): void {
 		foreach ( $attributes as $name => $value ) {
 			$schema = $schemas[ $name ] ?? null;
 			if ( null === $schema ) {
-				$message = $stays ? __( 'This block has no such attribute. It stays saved, but does nothing.' ) : __( 'This block has no such attribute, so the editor removes it.' );
+				$message = __( 'This block has no such attribute, so the editor removes it.' );
 			} elseif ( isset( $schema['source'] ) ) {
 				$message = __( 'The editor reads this attribute from the HTML, and removes it here.' );
 			} elseif ( ! self::is_valid_value( $value, $schema ) ) {
-				$message = $stays ? __( 'The type or value of this attribute is not valid. It stays saved, but the block uses the default.' ) : __( 'The type or value of this attribute is not valid, so the editor removes it.' );
+				$message = __( 'The type or value of this attribute is not valid, so the editor removes it.' );
 			} else {
 				continue;
 			}

@@ -23,10 +23,6 @@ import { getColorString, getContrast } from './color-ramps/lib/color-utils.ts';
 import { MINIMUM_TEXT_CONTRAST } from './semantic-color-contrast-pairs.ts';
 import { shadowTokensCSS } from './shadow.ts';
 import { DEFAULT_RAMPS } from './color-ramps/lib/default-ramps.ts';
-import {
-	ADMIN_COLOR_SCHEMES,
-	DEFAULT_SHADOWS,
-} from './color-ramps/lib/admin-color-schemes.ts';
 import type { ThemeProviderProps } from './types.ts';
 import {
 	collectThemeProviderColorWarnings,
@@ -43,9 +39,8 @@ const getCachedAccentRamp = memoize( buildAccentRamp, { maxSize: 10 } );
 
 /*
  * Building a ramp is costly, and the ramps of the default seeds are prebuilt,
- * so use them when a seed is the default. The primary colors of the other
- * admin color schemes are prebuilt too: with the default background, and the
- * colors of any scheme, nothing is calculated at all.
+ * so use them when a seed is the default: with the default background, and
+ * the default admin color scheme, no ramp is built at all.
  */
 function getBgRamp( seed: string ): RampResult {
 	return seed === DEFAULT_SEED_COLORS.background
@@ -58,16 +53,11 @@ function getAccentRamp(
 	seed: string,
 	bgRamp: RampResult
 ): RampResult {
-	if ( bgRamp === DEFAULT_RAMPS.background ) {
-		if ( seed === DEFAULT_SEED_COLORS[ rampName ] ) {
-			return DEFAULT_RAMPS[ rampName ];
-		}
-		if (
-			rampName === 'primary' &&
-			Object.hasOwn( ADMIN_COLOR_SCHEMES, seed )
-		) {
-			return ADMIN_COLOR_SCHEMES[ seed ].ramp;
-		}
+	if (
+		bgRamp === DEFAULT_RAMPS.background &&
+		seed === DEFAULT_SEED_COLORS[ rampName ]
+	) {
+		return DEFAULT_RAMPS[ rampName ];
 	}
 	return getCachedAccentRamp( rampName, seed, bgRamp );
 }
@@ -188,62 +178,37 @@ function colorTokensCSS(
 	return entries;
 }
 
-/**
- * The legacy variables that depend on the accent color.
- *
- * @param primary The seed of the accent color.
- * @param onFill  The color of text on the semantic brand fill.
- */
-export function legacyAccentCSS( primary: string, onFill: string ): Entry[] {
-	const entries = legacyWpAdminThemeOverridesCSS( primary );
-	// The legacy accent keeps the seed even when the semantic brand fill moves.
-	// Prefer white: the darker legacy accent states only increase its contrast.
-	const accent = entries[ 0 ][ 1 ];
-	if ( getContrast( accent, onFill ) < MINIMUM_TEXT_CONTRAST ) {
-		entries.push( [
-			'--wp-components-color-accent-inverted',
-			getContrast( accent, '#fff' ) >= MINIMUM_TEXT_CONTRAST
-				? '#fff'
-				: '#000',
-		] );
-	}
-	return entries;
-}
-
 function generateStyles( {
 	primary,
-	bgRamp,
+	surface,
 	colorEntries,
 }: {
 	primary: string;
-	bgRamp: RampResult;
+	surface: string;
 	colorEntries: Entry[];
 } ): CSSProperties {
-	const isDefaultBackground = bgRamp === DEFAULT_RAMPS.background;
-	const styles = Object.fromEntries( colorEntries );
-	return {
-		...styles,
-		// Shadow tokens, whose shadow opacity follows the surface they fall on.
-		// The ramp can move the neutral surface color away from the seed, so
-		// scale the shadows for that color.
-		...Object.fromEntries(
-			isDefaultBackground
-				? DEFAULT_SHADOWS
-				: shadowTokensCSS( bgRamp.ramp.surface2 )
-		),
-		// Legacy overrides
-		...Object.fromEntries( legacyWpComponentsOverridesCSS ),
-		...Object.fromEntries(
-			isDefaultBackground && Object.hasOwn( ADMIN_COLOR_SCHEMES, primary )
-				? ADMIN_COLOR_SCHEMES[ primary ].accent
-				: legacyAccentCSS(
-						primary,
-						styles[
-							'--wpds-color-foreground-interactive-brand-strong'
-						]
-					)
-		),
-	};
+	const styles = Object.fromEntries(
+		[
+			// Semantic color tokens
+			colorEntries,
+			// Shadow tokens, whose shadow opacity follows the surface they fall on
+			shadowTokensCSS( surface ),
+			// Legacy overrides
+			legacyWpAdminThemeOverridesCSS( primary ),
+			legacyWpComponentsOverridesCSS,
+		].flat()
+	);
+	// The legacy accent keeps the seed even when the semantic brand fill moves.
+	// Prefer white: the darker legacy accent states only increase its contrast.
+	const accent = styles[ '--wp-admin-theme-color' ];
+	const onFill = styles[ '--wpds-color-foreground-interactive-brand-strong' ];
+	if ( getContrast( accent, onFill ) < MINIMUM_TEXT_CONTRAST ) {
+		styles[ '--wp-components-color-accent-inverted' ] =
+			getContrast( accent, '#fff' ) >= MINIMUM_TEXT_CONTRAST
+				? '#fff'
+				: '#000';
+	}
+	return styles;
 }
 
 function generateThemeProviderColors(
@@ -251,7 +216,7 @@ function generateThemeProviderColors(
 	background: string
 ): {
 	styles: CSSProperties;
-	getWarnings: () => ThemeProviderColorWarning[];
+	warnings: ThemeProviderColorWarning[];
 } {
 	const seeds = {
 		...DEFAULT_SEED_COLORS,
@@ -278,15 +243,15 @@ function generateThemeProviderColors(
 	return {
 		styles: generateStyles( {
 			primary: seeds.primary,
-			bgRamp,
+			// The ramp can move the neutral surface color away from the seed,
+			// so scale the shadows for that color.
+			surface: bgRamp.ramp.surface2,
 			colorEntries,
 		} ),
-		// Checking all pairs takes longer than building the styles.
-		getWarnings: () =>
-			collectThemeProviderColorWarnings(
-				computedColorRamps,
-				new Map( colorEntries )
-			),
+		warnings: collectThemeProviderColorWarnings(
+			computedColorRamps,
+			new Map( colorEntries )
+		),
 	};
 }
 
@@ -348,7 +313,7 @@ export function useThemeProviderStyles( {
 		if ( primary === undefined || background === undefined ) {
 			return {
 				styles: {},
-				getWarnings: undefined,
+				warnings: undefined,
 			};
 		}
 
@@ -368,6 +333,6 @@ export function useThemeProviderStyles( {
 	return {
 		resolvedSettings,
 		themeProviderStyles,
-		getColorWarnings: generatedColors.getWarnings,
+		colorWarnings: generatedColors.warnings,
 	};
 }

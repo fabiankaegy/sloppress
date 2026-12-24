@@ -579,15 +579,6 @@ describe( 'Router styles management', () => {
 			expect( style3.sheet!.disabled ).toBe( false );
 		} );
 
-		it( 'should keep the styles that React components add later', () => {
-			const style = createStyleElement( 'react' );
-			style.dataset.wpReact = '';
-			document.head.appendChild( style );
-			mockSheet( style, { disabled: false, mediaText: 'all' } );
-			applyStyles( [] );
-			expect( style.sheet!.disabled ).toBe( false );
-		} );
-
 		it( 'should set media appropriately based on originalMedia', () => {
 			// Create link elements with originalMedia.
 			const link1 = createLinkElement( 'link1' );

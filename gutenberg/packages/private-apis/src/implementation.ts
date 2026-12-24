@@ -15,7 +15,6 @@ const CORE_MODULES_USING_PRIVATE_APIS = [
 	'@wordpress/block-directory',
 	'@wordpress/block-editor',
 	'@wordpress/block-library',
-	'@wordpress/block-primitives',
 	'@wordpress/blocks',
 	'@wordpress/boot',
 	'@wordpress/commands',
