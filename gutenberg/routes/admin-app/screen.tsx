@@ -23,6 +23,7 @@ import { Divider, useListWidth } from './divider';
 import type { PanelWidth } from './panel';
 import { PanelModal, type Panel } from './panel-modal';
 import type { AdminScreenState } from './use-admin-screen';
+import { useScreenCommands } from './use-commands';
 
 /** What PHP knows about every screen. See `wp_admin_app_get_screen()`. */
 export interface ScreenData {
@@ -296,6 +297,40 @@ export function AdminScreen( {
 				</>
 			),
 		} ) );
+
+	useScreenCommands( [
+		...( data.primaryAction
+			? [
+					{
+						...data.primaryAction,
+						name: `core/admin-app/${ data.primaryAction.url }`,
+					},
+				]
+			: [] ),
+		...actions
+			.filter( ( { disabled } ) => ! disabled )
+			.map( ( { id, label, icon, onClick } ) => ( {
+				name: `core/admin-app/${ id }`,
+				label,
+				icon,
+				onRun: onClick,
+			} ) ),
+		...( data.links ?? [] ).map( ( { label, url } ) => ( {
+			name: `core/admin-app/${ label }`,
+			label,
+			url: url ?? undefined,
+			onRun: url ? undefined : () => clickTitleAction( label ),
+		} ) ),
+	] );
+	useScreenCommands(
+		( navigation?.items ?? [] ).map( ( { label, href } ) => ( {
+			name: `core/admin-app/${ href }`,
+			label,
+			path: data.title,
+			url: href,
+		} ) ),
+		false
+	);
 
 	return (
 		<SlotFillProvider>

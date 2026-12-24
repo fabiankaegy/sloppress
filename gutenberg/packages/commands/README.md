@@ -9,10 +9,16 @@ There are two ways to register commands: static or dynamic. Both methods receive
 - `name`: A unique machine-readable name for the command
 - `label`: A human-readable label
 - `icon`: An SVG icon
-- `callback`: A callback function that is called when the command is selected
+- `callback`: A callback function that is called when the command is selected. Optional for a command with a `url`
+- `url`: (Optional) The address that the command opens. The command is a link then, so people can open it in a new tab
 - `category`: (Optional) The category of the command. See [Command categories](#command-categories) below
 - `context`: (Optional) The context of the command
 - `keywords`: (Optional) An array of keywords for search matching
+- `path`: (Optional) Where it is, such as "Settings › General". It shows next to the label
+- `kind`: (Optional) What it is, such as "Page". It shows at the end of the row
+- `image`: (Optional) The address of a small image that shows in place of the icon
+- `about`: (Optional) A sentence about it. Its words find the command, after everything else
+- `isFallback`: (Optional) Whether the command only shows when nothing else matches, such as to add what someone looked for
 
 ### Static commands
 
@@ -26,7 +32,7 @@ For example, when a user types "contact", the Command Palette needs to filter th
 
 ## Contextual commands
 
-Static and dynamic commands can be contextual. This means that in a given context (for example, when navigating the Site Editor or editing a template), some specific commands are given more priority and are visible as soon as you open the Command Palette. Also, when typing the Command Palette, these contextual commands are shown above the rest of the commands.
+Static and dynamic commands can be contextual. This means that in a given context (for example, when navigating the Site Editor or editing a template), some specific commands are given more priority and are visible as soon as you open the Command Palette. When someone types, what fits the words best comes first, whether it is contextual or not. What the person picked before for the same words comes before that.
 
 At the moment, three contexts have been implemented:
 
@@ -40,7 +46,7 @@ Attaching a command or command loader to a given context is as simple as adding 
 
 ## Command categories
 
-Each command can be assigned a `category` that describes what kind of action it performs. Categories are used by the Command Palette to visually differentiate commands. The following categories are available:
+Each command can be assigned a `category` that describes what kind of action it performs. Categories decide in which group of the Command Palette a command shows, and which icon it has. The following categories are available:
 
 - `command`: Executes code or toggles a command (e.g., Add block, duplicating a block).
 - `view`: Navigates to an area in the admin or opens a panel (e.g., "Go to: Templates").

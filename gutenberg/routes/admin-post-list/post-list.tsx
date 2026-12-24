@@ -15,6 +15,7 @@ import { plus } from '@wordpress/icons';
 import { refresh } from '@wordpress/react-server';
 import type { MouseEvent, PointerEvent, ReactNode } from 'react';
 import {
+	ActionCommands,
 	AdminPanel,
 	AdminScreen,
 	focusRow,
@@ -705,6 +706,17 @@ export function PostList( {
 					allItems={ counts.all ?? undefined }
 				/>
 			</div>
+			<ActionCommands
+				actions={ [ ...actions, ...plugins.actions ] }
+				items={
+					previewed
+						? [ previewed ]
+						: items.filter( ( item ) =>
+								selection.includes( getItemId( item ) )
+							)
+				}
+				getTitle={ ( { title } ) => title || __( '(no title)' ) }
+			/>
 			{ ! hasPane && detail.isOpen && ! detail.isLoading && form && (
 				<Suspense fallback={ null }>
 					<ListDrawer label={ labels.edit } onClose={ detail.close }>

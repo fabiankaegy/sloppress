@@ -26,6 +26,12 @@ function commands(
 					callback: action.callback,
 					icon: action.icon,
 					keywords: action.keywords,
+					url: action.url,
+					path: action.path,
+					kind: action.kind,
+					image: action.image,
+					about: action.about,
+					isFallback: action.isFallback,
 				},
 			};
 		case 'UNREGISTER_COMMAND': {

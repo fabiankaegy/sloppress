@@ -80,7 +80,7 @@ function mapRoute( path: string ) {
 }
 
 // Helper to check if currently in site editor
-function isInSiteEditor() {
+export function isInSiteEditor() {
 	const path = getPath( window.location.href );
 	return (
 		path?.includes( 'site-editor.php' ) ||
@@ -323,7 +323,7 @@ const getNavigationCommandLoaderPerTemplate = (
 			) {
 				result.push( {
 					name: 'core/edit-site/open-template-parts',
-					label: __( 'Go to: Template parts' ),
+					label: __( 'Template parts' ),
 					category: 'view',
 					callback: ( { close } ) => {
 						if ( isSiteEditor ) {
@@ -381,7 +381,7 @@ const getSiteEditorBasicNavigationCommands = () =>
 				// Go to Styles command
 				result.push( {
 					name: 'core/edit-site/open-styles',
-					label: __( 'Go to: Styles' ),
+					label: __( 'Styles' ),
 					category: 'view',
 					callback: ( { close } ) => {
 						// The classic site editor opens Styles with the Style
@@ -426,7 +426,7 @@ const getSiteEditorBasicNavigationCommands = () =>
 
 				result.push( {
 					name: 'core/edit-site/open-navigation',
-					label: __( 'Go to: Navigation' ),
+					label: __( 'Navigation' ),
 					category: 'view',
 					callback: ( { close } ) => {
 						if ( isSiteEditor ) {
@@ -445,7 +445,7 @@ const getSiteEditorBasicNavigationCommands = () =>
 
 				result.push( {
 					name: 'core/edit-site/open-templates',
-					label: __( 'Go to: Templates' ),
+					label: __( 'Templates' ),
 					category: 'view',
 					callback: ( { close } ) => {
 						if ( isSiteEditor ) {
@@ -466,7 +466,7 @@ const getSiteEditorBasicNavigationCommands = () =>
 			if ( canCreatePatterns ) {
 				result.push( {
 					name: 'core/edit-site/open-patterns',
-					label: __( 'Go to: Patterns' ),
+					label: __( 'Patterns' ),
 					category: 'view',
 					callback: ( { close } ) => {
 						if ( canCreateTemplate ) {
@@ -611,26 +611,30 @@ const getGlobalStylesOpenRevisionsCommands = () =>
 		};
 	};
 
-export function useSiteEditorNavigationCommands( isNetworkAdmin?: boolean ) {
+export function useSiteEditorNavigationCommands(
+	isNetworkAdmin?: boolean,
+	// `useContentCommands()` finds the same with one request, and more than that.
+	hasContentSearch?: boolean
+) {
 	useCommandLoader( {
 		name: 'core/edit-site/navigate-pages',
 		hook: getNavigationCommandLoaderPerPostType( 'page' ),
-		disabled: isNetworkAdmin,
+		disabled: isNetworkAdmin || hasContentSearch,
 	} );
 	useCommandLoader( {
 		name: 'core/edit-site/navigate-posts',
 		hook: getNavigationCommandLoaderPerPostType( 'post' ),
-		disabled: isNetworkAdmin,
+		disabled: isNetworkAdmin || hasContentSearch,
 	} );
 	useCommandLoader( {
 		name: 'core/edit-site/navigate-templates',
 		hook: getNavigationCommandLoaderPerTemplate( 'wp_template' ),
-		disabled: isNetworkAdmin,
+		disabled: isNetworkAdmin || hasContentSearch,
 	} );
 	useCommandLoader( {
 		name: 'core/edit-site/navigate-template-parts',
 		hook: getNavigationCommandLoaderPerTemplate( 'wp_template_part' ),
-		disabled: isNetworkAdmin,
+		disabled: isNetworkAdmin || hasContentSearch,
 	} );
 	useCommandLoader( {
 		name: 'core/edit-site/basic-navigation',

@@ -684,6 +684,32 @@ All of them open and save without a page load. The app asks before unsaved chang
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminAppScreens.php`, `tests/phpunit/tests/admin/wpAdminAppCorePages.php`, `tests/phpunit/tests/admin/wpAdminAppDirectories.php`, `tests/phpunit/tests/admin/wpAdminAppNetwork.php`, `tests/e2e/specs/admin-app-network.test.js`, `tests/e2e/specs/admin-app-screens.test.js`, `tests/e2e/specs/admin-app-core-pages.test.js`, `tests/e2e/specs/admin-app-extensions.test.js`, `tests/e2e/specs/admin-app-directories.test.js` and `gutenberg/routes/admin-screen/test/`. For files, `tests/phpunit/tests/admin/wpAdminAppMedia.php`, `tests/e2e/specs/admin-app-media.test.js` and `gutenberg/routes/admin-media/test/`. The end-to-end tests of upstream are for the classic screens. They get them with a header that `tests/e2e/playwright.config.js` sends and `tests/e2e/assets/classic-screens.php` reads, so no upstream test has to change. The utilities of the tests, which read some classic pages, are recognized by their user agent.
 
+### Command palette
+
+**Intent:** One search for the whole admin. A person types what they want in their own words, and opens any screen, section or setting, finds content, or does something with what is open. It is one more way in, and never the only one.
+
+**How it works:** There is no list by hand. The index of what has an address comes from what is registered, and everything else from the actions that the screens already have.
+
+- **Screens and settings:** `wp_get_command_index()` reads the admin menu, the layouts of the settings screens and the Settings API, with the rights of the user. It is in the page, so these results need no request. The first screen of a menu has the name and the icon of the menu, such as "Posts", and "All Posts" finds it too. A setting has an address with `#setting=<name>`, which opens the screen, moves the focus to the control and marks it. A plugin that uses another name for its settings page than for its screen has its settings in the index after the screen was open once, because only `do_settings_sections()` knows both.
+- **Words:** `wp_get_screen_words()` and `wp_get_setting_words()` have the words that people use and the screens do not, such as "favicon" for the site icon. They can be translated.
+- **Content:** `/wp-block-editor/v1/admin-search` finds posts of all types, media, users, terms, templates, patterns and menus by title in one request, only what the user can edit. It has its own group, which starts empty, so what is there already never moves.
+- **Order:** `rank.ts` compares words, not letters. What someone picked before for the same text comes first, and nothing else changes the order, so it stays predictable. What deletes something is never the first result (`isDestructive()`). Without text, the palette shows what was open last, then the actions of the screen. The first row is only ready for Enter when it opens something.
+- **Actions:** `useScreenCommands()` and `ActionCommands` of the admin app add the header, the tabs and the actions of the selected rows. `PostActionCommands` does it for the editor. They use the same actions as the menus, with the same dialogs.
+- **Nothing found:** It offers to add a page or a post with that title. A command with `isFallback` shows only there.
+- **From plugins:** `wp_register_command()` adds an address from PHP. `useCommand()`, `useCommandLoader()` and abilities work as before. A command can have a `url` too, and is a link then.
+- **Speed:** The list has a fixed height, so nothing jumps. The dialog opens without a movement and with one layout. An inline script in the head remembers the keys and the click until the scripts are there.
+- What was open last is in the `localStorage` of the browser, for each user. What someone picked is in their preferences.
+
+**When syncing:** Upstream works on the same component. The names for assistive technology and the class names are the ones of upstream, because its tests use them. Upstream shows a category on each command, and starts labels with "Go to:". Here the rows have a path and a kind instead. When a settings screen gets a new field, `wp_get_admin_app_form_layout()` needs it anyway, and the palette has it then. The extensible Site Editor is not in the build of the fork, and gets the same commands from `core-commands`.
+
+- `src/wp-admin/includes/command-palette.php`: the index, the words and the early script. `wp_enqueue_command_palette_assets()` in `script-loader.php` prints it.
+- `src/wp-includes/rest-api/endpoints/class-wp-rest-admin-search-controller.php`: the content.
+- `gutenberg/packages/commands/src/`: the palette. `utils/` has the order and the groups, `components/use-palette-commands.tsx` runs the loaders.
+- `gutenberg/packages/core-commands/src/`: `index-commands.ts`, `content-commands.ts` and `mark-field.ts`.
+- `gutenberg/routes/admin-app/use-commands.tsx` and `gutenberg/packages/editor/src/components/post-actions/commands.tsx`: the actions.
+
+**Tests:** `tests/phpunit/tests/admin/wpCommandPalette.php`, `tests/phpunit/tests/rest-api/rest-admin-search-controller.php`, `tests/e2e/specs/command-palette.test.js`, and the tests next to the JavaScript.
+
 ### Changes show right away
 
 **Intent:** The admin does not wait for the server when it knows what will happen. When the server says no, the change goes back, and a message says why.
