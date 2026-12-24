@@ -9,6 +9,43 @@ import { randomUUID } from 'node:crypto';
 import { test, expect } from '../fixtures';
 
 test.describe( 'Inserting blocks', () => {
+	test( 'offers a pattern that loads after its name was typed', async ( {
+		admin,
+		editor,
+		page,
+		requestUtils,
+	} ) => {
+		const title = `Opening hours ${ randomUUID() }`;
+		await requestUtils.createBlock( {
+			title,
+			status: 'publish',
+			content: '<!-- wp:paragraph --><p>Daily</p><!-- /wp:paragraph -->',
+		} );
+
+		let load;
+		const typed = new Promise( ( resolve ) => {
+			load = resolve;
+		} );
+		await page.route(
+			( url ) => /\/wp\/v2\/blocks\?/.test( decodeURIComponent( url ) ),
+			async ( route ) => {
+				await typed;
+				await route.continue();
+			}
+		);
+		await admin.createNewPost();
+		await editor.canvas
+			.getByRole( 'document', { name: 'Add default block' } )
+			.click();
+		await page.keyboard.type( `/${ title }` );
+		load();
+
+		await page.getByRole( 'option', { name: title } ).click();
+		await expect
+			.poll( editor.getBlocks )
+			.toMatchObject( [ { name: 'core/block' } ] );
+	} );
+
 	test( 'gives a query an ID that does not depend on previews', async ( {
 		admin,
 		editor,
