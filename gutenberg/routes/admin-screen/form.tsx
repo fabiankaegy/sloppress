@@ -3,9 +3,16 @@ import {
 	type Field as DataField,
 	type Form,
 } from '@wordpress/dataviews';
-import { Fragment, useEffect, useMemo, useState } from '@wordpress/element';
+import { useEvent } from '@wordpress/compose';
+import {
+	Fragment,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useState,
+} from '@wordpress/element';
 import { Field } from '@wordpress/ui';
-import { DomContent } from './dom';
+import { DomContent, getText } from './dom';
 import {
 	type Choice,
 	type Control,
@@ -46,25 +53,29 @@ function getValue( control: Control, isInverted = false ) {
  * @param isInverted Whether the checkbox of the form turns something off.
  */
 function setValue( control: Control, value: any, isInverted = false ) {
-	let input: HTMLElement | undefined;
 	if ( control.type === 'checkbox' ) {
-		input = control.input;
-		control.input.checked = !! value !== isInverted;
-	} else if ( control.type === 'radio' ) {
-		const radio = control.inputs.find(
-			( option ) => option.value === value
-		);
-		if ( radio ) {
-			radio.checked = true;
+		if ( control.input.checked !== ( !! value !== isInverted ) ) {
+			control.input.click();
 		}
-		input = radio;
-	} else {
-		input = control.input;
-		control.input.value = String( value ?? '' );
+		return;
 	}
+	if ( control.type === 'radio' ) {
+		control.inputs.find( ( option ) => option.value === value )?.click();
+		return;
+	}
+	control.input.value = String( value ?? '' );
 	for ( const type of [ 'input', 'change', 'blur' ] ) {
-		input?.dispatchEvent( new Event( type, { bubbles: true } ) );
+		control.input.dispatchEvent( new Event( type, { bubbles: true } ) );
 	}
+}
+
+function getHidden( rows: FormRow[] ): boolean[] {
+	return rows.map(
+		( { source } ) =>
+			!! source &&
+			( ! source.isConnected ||
+				window.getComputedStyle( source ).display === 'none' )
+	);
 }
 
 /**
@@ -74,17 +85,11 @@ function setValue( control: Control, value: any, isInverted = false ) {
  * @return For each row, whether it is hidden.
  */
 function useHiddenRows( rows: FormRow[] ): boolean[] {
-	const [ hidden, setHidden ] = useState< boolean[] >( [] );
-	useEffect( () => {
+	const [ hidden, setHidden ] = useState( () => getHidden( rows ) );
+	useLayoutEffect( () => {
 		const update = () =>
 			setHidden( ( old ) => {
-				const now = rows.map(
-					( { source } ) =>
-						!! source &&
-						( ! source.isConnected ||
-							window.getComputedStyle( source ).display ===
-								'none' )
-				);
+				const now = getHidden( rows );
 				return now.join() === old.join() ? old : now;
 			} );
 		update();
@@ -101,18 +106,17 @@ function useHiddenRows( rows: FormRow[] ): boolean[] {
 }
 
 /**
- * Shows a row as the server rendered it. Scripts can hide the table row that it
- * comes from.
+ * Shows a row as the server rendered it.
  *
  * @param props
  * @param props.row The row.
  */
 function MarkupRow( { row }: { row: FormRow } ) {
-	const [ isHidden ] = useHiddenRows( useMemo( () => [ row ], [ row ] ) );
 	return (
-		<div hidden={ isHidden }>
+		<div>
 			{ row.label && (
 				<Field.VisualLabel
+					className={ styles.label }
 					render={
 						row.labelFor ? (
 							<label htmlFor={ row.labelFor }>
@@ -132,6 +136,53 @@ function MarkupRow( { row }: { row: FormRow } ) {
 	);
 }
 
+const markupEdits = new WeakMap< FormRow, () => React.JSX.Element >();
+
+/**
+ * Returns the component for a row that shows as the server rendered it. It has to be
+ * the same one each time, or the row loses its focus.
+ *
+ * @param row The row.
+ * @return The component.
+ */
+function getMarkupEdit( row: FormRow ) {
+	const Edit = markupEdits.get( row ) ?? ( () => <MarkupRow row={ row } /> );
+	markupEdits.set( row, Edit );
+	return Edit;
+}
+
+/**
+ * The text below a field.
+ *
+ * @param props
+ * @param props.text    The markup that WordPress and plugins print in the classic form.
+ * @param props.preview Selects an element that a script updates. Its text replaces `%s`.
+ */
+function FieldDescription( {
+	text,
+	preview,
+}: {
+	text: string;
+	preview?: string;
+} ) {
+	const [ value, setPreview ] = useState( '' );
+	useEffect( () => {
+		const element = preview && document.querySelector( preview );
+		if ( ! element ) {
+			return undefined;
+		}
+		const update = () => setPreview( getText( element ) );
+		update();
+		const observer = new MutationObserver( update );
+		observer.observe( element, { childList: true, characterData: true } );
+		return () => observer.disconnect();
+	}, [ preview ] );
+	if ( preview ) {
+		return text.replace( '%s', value );
+	}
+	return <span dangerouslySetInnerHTML={ { __html: text } } />;
+}
+
 function getOptions( { control, layout }: FormRow ) {
 	let options: Choice[] = [];
 	if ( control?.type === 'radio' ) {
@@ -143,34 +194,38 @@ function getOptions( { control, layout }: FormRow ) {
 			label: text,
 		} ) );
 	}
-	return options.map( ( { value, label } ) => ( {
-		value,
-		label: layout?.options?.[ value ] ?? label,
+	return options.map( ( option ) => ( {
+		...option,
+		label: layout?.options?.[ option.value ] ?? option.label,
 	} ) );
 }
 
 function getField( row: FormRow, isHidden = false ): DataField< Values > {
 	const { id, label, description, control, layout } = row;
+	const condition = layout?.visible_when;
+	const isVisible = ( item: Values ) =>
+		! isHidden &&
+		( ! condition || item[ condition.field ] === condition.value );
 	if ( ! control ) {
 		return {
 			id,
 			label,
-			Edit: () => <MarkupRow row={ row } />,
+			isVisible,
+			Edit: getMarkupEdit( row ),
 		};
 	}
 
-	const condition = layout?.visible_when;
 	const field: DataField< Values > = {
 		id,
 		label: label || ( control.type === 'checkbox' ? control.label : id ),
-		description: description ? (
-			// The markup that WordPress and plugins print in the classic form.
-			<span dangerouslySetInnerHTML={ { __html: description } } />
-		) : undefined,
+		description: description && (
+			<FieldDescription
+				text={ description }
+				preview={ layout?.preview }
+			/>
+		),
 		isValid: { required: row.isRequired },
-		isVisible: ( item ) =>
-			! isHidden &&
-			( ! condition || item[ condition.field ] === condition.value ),
+		isVisible,
 		// The names of some controls have dots and brackets.
 		getValue: ( { item } ) => item[ id ],
 		setValue: ( { value } ) => ( { [ id ]: value } ),
@@ -180,7 +235,7 @@ function getField( row: FormRow, isHidden = false ): DataField< Values > {
 			return {
 				...field,
 				type: control.format,
-				placeholder: control.input.placeholder || undefined,
+				placeholder: control.input.placeholder || layout?.placeholder,
 				isDisabled: control.input.disabled || control.input.readOnly,
 			};
 		case 'textarea':
@@ -266,21 +321,40 @@ export function ServerForm( {
 		[ parsed ]
 	);
 
+	const getCurrentValues = useEvent( () => values );
+
 	// The controls that only plugins know.
 	useEffect( () => {
 		const elements = rows.flatMap( ( { markup } ) => markup ?? [] );
 		const listen = () => onChange?.();
+		// A script can change other fields, after its own listeners ran.
+		let timer: ReturnType< typeof setTimeout >;
+		const update = () => {
+			timer = setTimeout( () => {
+				const now = getValues( parsed );
+				const old = getCurrentValues();
+				if (
+					Object.keys( now ).some( ( id ) => now[ id ] !== old[ id ] )
+				) {
+					setState( { parsed, values: now } );
+					onChange?.();
+				}
+			} );
+		};
 		for ( const element of elements ) {
 			element.addEventListener( 'input', listen );
 			element.addEventListener( 'change', listen );
+			element.addEventListener( 'click', update );
 		}
 		return () => {
+			clearTimeout( timer );
 			for ( const element of elements ) {
 				element.removeEventListener( 'input', listen );
 				element.removeEventListener( 'change', listen );
+				element.removeEventListener( 'click', update );
 			}
 		};
-	}, [ rows, onChange ] );
+	}, [ parsed, rows, onChange, getCurrentValues ] );
 
 	const onEdit = ( edits: Values ) => {
 		for ( const { id, control, layout } of rows ) {
@@ -288,22 +362,25 @@ export function ServerForm( {
 				setValue( control, edits[ id ], layout?.inverted );
 			}
 		}
-		setState( ( old ) => ( {
-			...old,
-			values: { ...old.values, ...edits },
-		} ) );
+		// Scripts can change other fields, too.
+		setState( {
+			parsed,
+			values: { ...getValues( parsed ), ...edits },
+		} );
 		onChange?.();
 	};
 
 	return parsed.sections.map( ( section, index ) => {
+		const isHidden = ( row: FormRow ) => hidden[ rows.indexOf( row ) ];
+		if ( section.rows.length && section.rows.flat().every( isHidden ) ) {
+			return null;
+		}
 		const fields = (
 			<DataForm
 				data={ values }
 				fields={ section.rows
 					.flat()
-					.map( ( row ) =>
-						getField( row, hidden[ rows.indexOf( row ) ] )
-					) }
+					.map( ( row ) => getField( row, isHidden( row ) ) ) }
 				form={ forms[ index ] }
 				onChange={ onEdit }
 			/>

@@ -4,6 +4,7 @@ import { DomContent, takeChildren } from './dom';
 import { getRequest } from './form';
 import {
 	AdminNotices,
+	getNavigation,
 	getTitle,
 	getTitleActions,
 	HeaderActions,
@@ -16,6 +17,7 @@ interface Content {
 	title: string;
 	element: HTMLElement;
 	titleActions: TitleAction[];
+	navigation: ReturnType< typeof getNavigation >;
 }
 
 const contents = new WeakMap< AdminScreen, Content >();
@@ -27,6 +29,7 @@ function getContent( screen: AdminScreen ): Content {
 			// The heading is in what moves.
 			title: getTitle( screen ),
 			titleActions: getTitleActions( screen.content ),
+			navigation: getNavigation( screen ),
 			element: takeChildren( screen.content ),
 		};
 		contents.set( screen, content );
@@ -42,11 +45,12 @@ function getContent( screen: AdminScreen ): Content {
  */
 export function ContentScreen( { screen }: { screen: AdminScreen } ) {
 	const { run } = useRun();
-	const { title, element, titleActions } = getContent( screen );
+	const { title, element, titleActions, navigation } = getContent( screen );
 
 	return (
 		<Page
 			title={ title }
+			navigation={ navigation }
 			actions={
 				<HeaderActions screen={ screen } actions={ titleActions } />
 			}

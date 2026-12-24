@@ -282,6 +282,11 @@ test.describe( 'Screens in the admin app', () => {
 		const desk = getApp( page ).getByLabel( 'Desk' );
 		const value = `Desk ${ randomUUID() }`;
 		await desk.fill( value );
+		// The field stays the same while its form changes.
+		const beats = getApp( page ).locator( '#e2e_beats' );
+		await beats.click();
+		await page.keyboard.type( 'Pol' );
+		await expect( beats ).toHaveValue( 'Pol' );
 		await getApp( page ).getByRole( 'button', { name: 'Suggest' } ).click();
 		await getApp( page )
 			.getByRole( 'button', { name: 'Update Profile' } )
@@ -389,6 +394,74 @@ test.describe( 'Screens in the admin app', () => {
 					await expect( heading( page, name ) ).toBeVisible();
 				}
 			} );
+		}
+	} );
+
+	test( 'saves settings, with the ones of a plugin', async ( {
+		page,
+		admin,
+		muPlugin,
+		requestUtils,
+	} ) => {
+		const name = 'e2e_admin_app_settings';
+		await page
+			.context()
+			.addCookies( [
+				{ name, value: '1', url: test.info().project.use.baseURL },
+			] );
+		await muPlugin.write(
+			`${ name }.php`,
+			`<?php
+			if ( ! isset( $_COOKIE['${ name }'] ) ) {
+				return;
+			}
+			add_action( 'admin_init', function () {
+				register_setting( 'reading', 'e2e_teaser', 'sanitize_text_field' );
+				add_settings_section( 'e2e', 'Paywall', function () {
+					echo '<p>What visitors see without a subscription.</p>';
+				}, 'reading' );
+				add_settings_field( 'e2e_teaser', 'Teaser', function () {
+					printf( '<input type="text" id="e2e_teaser" name="e2e_teaser" value="%s">', esc_attr( get_option( 'e2e_teaser' ) ) );
+				}, 'reading', 'e2e', array( 'label_for' => 'e2e_teaser' ) );
+			} );`
+		);
+		// The settings only offer a static page when there is one.
+		await requestUtils.createPage( { title: 'Front', status: 'publish' } );
+		const { posts_per_page: old } = await requestUtils.getSiteSettings();
+		try {
+			await admin.visitAdminPage( 'options-general.php' );
+			const app = getApp( page );
+			await expect( heading( page, 'General Settings' ) ).toBeVisible();
+			const expectSamePage = await markPage( page );
+			await page
+				.getByRole( 'navigation', { name: 'Main menu' } )
+				.getByRole( 'link', { name: 'Reading' } )
+				.click();
+			await expect( heading( page, 'Reading Settings' ) ).toBeVisible();
+			const save = app.getByRole( 'button', { name: 'Save Changes' } );
+			await expect( save ).toBeDisabled();
+
+			await expect( app.getByLabel( 'Posts page' ) ).toBeHidden();
+			await app.getByLabel( 'A static page' ).click();
+			await expect( app.getByLabel( 'Posts page' ) ).toBeVisible();
+			await app.getByLabel( 'Your latest posts' ).click();
+
+			await app.getByLabel( 'Blog pages show at most' ).fill( '7' );
+			const paywall = app.getByRole( 'region', { name: 'Paywall' } );
+			await expect( paywall ).toContainText( 'without a subscription' );
+			await paywall.getByLabel( 'Teaser' ).fill( 'Read on' );
+			await save.click();
+			await expect( app ).toContainText( 'Settings saved.' );
+			await expect( save ).toBeDisabled();
+			await expect( paywall.getByLabel( 'Teaser' ) ).toHaveValue(
+				'Read on'
+			);
+			expect(
+				( await requestUtils.getSiteSettings() ).posts_per_page
+			).toBe( 7 );
+			await expectSamePage();
+		} finally {
+			await requestUtils.updateSiteSettings( { posts_per_page: old } );
 		}
 	} );
 
