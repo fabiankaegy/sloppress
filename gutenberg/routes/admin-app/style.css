@@ -379,7 +379,11 @@ body.js:has(.admin-app) #wpfooter {
 }
 
 .admin-app__notices :is(.notice, .updated, .error) {
+	box-sizing: border-box;
+	/* Some have a width in their markup, for the space around them on the classic screen. */
+	min-width: 100%;
 	margin: var(--wpds-dimension-gap-lg) 0 0;
+	font: var(--wp-admin-text-body);
 }
 
 .admin-app :is(.notice, .updated, .error):is(div) {
