@@ -533,12 +533,12 @@ async function build( { entry, out, name, minify = true, watch = null } ) {
 			found.add( file );
 			importsOf.get( file )?.forEach( ( imported ) => sortStyles( imported, found ) );
 		}
-		return [ ...found ].flatMap( ( name ) => styles.get( name ) ?? [] );
+		return found;
 	};
 	// WordPress does not have the styles of all packages. The app comes later, so that it can change them.
 	const bundledStyles = stylesOf( modulesOf( [ server, ...( browser ?? [] ) ] ), true );
 	if ( styles.size || bundledStyles.length ) {
-		const css = [ ...bundledStyles.map( ( file ) => fs.readFileSync( file, 'utf8' ) ), ...sortStyles( '\0entry' ) ].join( '\n' );
+		const css = [ ...bundledStyles.map( ( file ) => fs.readFileSync( file, 'utf8' ) ), ...[ ...sortStyles( '\0entry' ) ].flatMap( ( file ) => styles.get( file ) ?? [] ) ].join( '\n' );
 		manifest.style = `assets/style-${ hash( css ) }.css`;
 		const [ postcss, cssnano ] = [ 'postcss', 'cssnano' ].map( ( module ) => require( path.join( buildModules, module ) ) );
 		const save = async ( file, text ) => write( file, minify ? ( await postcss( [ cssnano() ] ).process( text, { from: undefined } ) ).css : text );
