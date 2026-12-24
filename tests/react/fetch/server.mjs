@@ -5,6 +5,9 @@ import { gzipSync } from 'node:zlib';
 
 const wait = ( time ) => new Promise( ( resolve ) => setTimeout( resolve, time ) );
 
+/** The responses of `together`. */
+const waiting = [];
+
 const pages = {
 	/** Returns what it got. */
 	async echo( request, response ) {
@@ -47,6 +50,15 @@ const pages = {
 	async slow( request, response ) {
 		await wait( 200 );
 		response.end( 'Slow' );
+	},
+	/** Answers when five requests wait for it at the same time. */
+	async together( request, response ) {
+		waiting.push( response );
+		if ( waiting.length === 5 ) {
+			waiting.splice( 0 ).forEach( ( other ) => other.end( 'Together' ) );
+		}
+		await wait( 10000 );
+		response.end( 'Alone' );
 	},
 	/** Ends in the middle. */
 	async broken( request, response ) {

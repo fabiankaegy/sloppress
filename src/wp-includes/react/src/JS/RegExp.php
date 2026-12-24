@@ -4,7 +4,7 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
-use function count, preg_match, preg_replace, str_contains, str_ends_with, str_replace, strlen, substr;
+use function count, preg_match, preg_replace, str_contains, str_ends_with, str_replace, strcspn, strlen, substr;
 
 /** A regular expression. PCRE runs it, with the code from `Pattern`. */
 final class RegExp extends Obj {
@@ -32,8 +32,14 @@ final class RegExp extends Obj {
 
 	/** Creates one from text that could have mistakes. Compiled code only has those that are correct. */
 	public static function parse( string $source, string $flags = '', ?Obj $proto = null ): self {
+		if ( preg_match( '/[^dgimsuvy]|(.).*\1|u.*v|v.*u/s', $flags ) ) {
+			Rt::fail( 'SyntaxError', "Invalid flags supplied to RegExp constructor '$flags'" );
+		}
 		$regexp = new self( $source, $flags, $proto );
-		$regexp->code;
+		// Without these characters it is always correct. Packages create long lists of letters that no page uses.
+		if ( strcspn( $source, '\\^$.*+?()[]{}' ) < strlen( $source ) ) {
+			$regexp->code;
+		}
 		return $regexp;
 	}
 
@@ -47,9 +53,6 @@ final class RegExp extends Obj {
 	}
 
 	private static function translate( string $source, string $flags ): array {
-		if ( preg_match( '/[^dgimsuvy]|(.).*\1|u.*v|v.*u/s', $flags ) ) {
-			Rt::fail( 'SyntaxError', "Invalid flags supplied to RegExp constructor '$flags'" );
-		}
 		// Without `u`, a few letters outside of ASCII are not the same as those that they look like.
 		$case = str_contains( $flags, 'i' ) ? ( str_contains( $flags, 'u' ) || str_contains( $flags, 'v' ) || PHP_VERSION_ID < 80400 ? 'i' : 'ir' ) : '';
 		// PCRE limits the length of a lookbehind.
@@ -94,7 +97,13 @@ final class RegExp extends Obj {
 	public function all( string $subject ): array {
 		$valid = self::valid( $subject );
 		$count = preg_match_all( $this->code[0], $valid, $all, PREG_SET_ORDER | PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL );
-		if ( $count && ! array_any( $all, static fn ( array $found ): bool => '' === $found[0][0] ) ) {
+		foreach ( $all as $found ) {
+			if ( '' === $found[0][0] ) {
+				$count = null;
+				break;
+			}
+		}
+		if ( $count ) {
 			return $all;
 		}
 		// PHP looks for a longer match after an empty one, and JavaScript continues with the next character.

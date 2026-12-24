@@ -103,7 +103,10 @@ final class CollatorProto extends Service {
 	}
 
 	private static function collator( array $options ): \Collator {
-		$collation = 'search' === $options['usage'] ? 'search' : ( array_search( $options['collation'], Data::table( 'keyTypeData', 'typeMap', 'collation' ), true ) ?: $options['collation'] );
+		$collation = 'search' === $options['usage'] ? 'search' : $options['collation'];
+		if ( 'default' !== $collation && 'search' !== $collation ) {
+			$collation = array_search( $collation, Data::table( 'keyTypeData', 'typeMap', 'collation' ), true ) ?: $collation;
+		}
 		$collator  = new \Collator( 'default' === $collation ? $options['icu'] : self::icuName( $options['icu'], array( 'collation' => $collation ) ) );
 		$on        = static fn ( bool $value ): int => $value ? \Collator::ON : \Collator::OFF;
 		$collator->setStrength(

@@ -267,3 +267,43 @@ for ( const make of [ () => new Map( [ 1 ] ), () => new Set( 1 ), () => new Weak
 	}
 }
 console.log( new Map( [ [ 1, 2 ] ] ).get( 1 ), new Set( 'aab' ).size, 'x1y2'.match( /\d/ )[ 0 ], [ ...'x1y2'.matchAll( /\d/g ) ].join(), 'x1'.search( '1' ), new Int8Array( [ 3, 1, 2 ] ).toSorted( ( x, y ) => y - x ).join() );
+
+// What has a faster way when nothing changed the native functions.
+{
+	class Loud extends Set {
+		add( value ) {
+			return super.add( `${ value }!` );
+		}
+	}
+	console.log( [ ...new Loud( [ 1, 2 ] ) ].join(), [ ...new Set( [ 3, 3, 4 ] ) ].join(), [ ...new Map( [ [ 1, 'a' ], [ 2, 'b' ] ] ) ].join( ';' ), [ ...new Map( new Map( [ [ 'x', 1 ] ] ) ).keys() ].join() );
+	const prototype = Object.getPrototypeOf( new Set().values() );
+	const { next } = prototype;
+	prototype.next = function () {
+		const result = next.call( this );
+		return result.done ? result : { done: false, value: result.value * 10 };
+	};
+	console.log( [ ...new Set( [ 1, 2 ] ) ].join() );
+	prototype.next = next;
+	console.log( [ ...new Set( [ 1, 2 ] ) ].join() );
+	const { add } = Set.prototype;
+	Set.prototype.add = function ( value ) {
+		return add.call( this, -value );
+	};
+	console.log( [ ...new Set( [ 1, 2 ] ) ].join() );
+	Set.prototype.add = add;
+	const { trim } = String.prototype;
+	String.prototype.trim = () => 'trimmed';
+	console.log( ' a '.trim() );
+	String.prototype.trim = trim;
+	console.log( ' a '.trim() );
+}
+console.log( [ 0, 1, 255, -255, 4096, 2 ** 53 - 1, -( 2 ** 53 - 1 ), 0.5, -2.75 ].map( ( n ) => [ 2, 7, 16, 36 ].map( ( radix ) => n.toString( radix ) ).join() ).join( ' ' ) );
+console.log( JSON.stringify( [ 1, 0, '', 'a', null, undefined, {}, NaN ].filter( ( value ) => value ) ), JSON.stringify( [ 'a', 'b' ].filter( ( _, index ) => index ) ) );
+console.log( JSON.stringify( [ 'a b  c'.split( / / ), 'abc'.split( /(?:)/ ), 'a1b2'.split( /(\d)/ ), 'aXbxc'.split( /x/i ), 'ä,ö'.split( /,/ ), 'abc'.replace( /x*/g, '-' ) ] ) );
+for ( const [ source, flags ] of [ [ 'word' ], [ 'word', 'gg' ], [ 'word', 'x' ], [ '(', '' ], [ 'a{2,1}' ], [ '\\', 'u' ], [ ']', 'u' ], [ '', 'uv' ], [ 'a|b', 'i' ] ] ) {
+	try {
+		console.log( String( new RegExp( source, flags ) ), new RegExp( source, flags ).test( 'A word' ) );
+	} catch ( error ) {
+		console.log( error.name );
+	}
+}
