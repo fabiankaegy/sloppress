@@ -161,6 +161,7 @@
 		"test:react-build": "node --test tests/react/build.mjs",
 		"test:wpt": "node tests/react/wpt.mjs",
 		"test:e2e": "wp-scripts test-playwright --config tests/e2e/playwright.config.js",
+		"test:e2e:gutenberg": "tools/slopfork/gutenberg-e2e/run.sh",
 		"test:visual": "wp-scripts test-playwright --config tests/visual-regression/playwright.config.js",
 		"typecheck:php": "node ./tools/local-env/scripts/docker.js run --rm php composer phpstan --",
 		"typecheck:php:baselines": "node ./tools/local-env/scripts/docker.js run --rm php composer phpstan:baselines --",

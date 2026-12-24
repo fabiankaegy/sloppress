@@ -144,7 +144,7 @@ class Post_WpGetPostTypeStatuses_Test extends WP_Entity_Fields_UnitTestCase {
 				'post_date_gmt' => '0000-00-00 00:00:00',
 			)
 		);
-		$draft = get_post_status_object( 'draft' );
+		$draft   = get_post_status_object( 'draft' );
 		register_post_status( 'draft', array( 'protected' => true ) );
 
 		wp_update_post(
