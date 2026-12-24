@@ -43,8 +43,15 @@ function wp_get_admin_app_screens() {
 		'options-privacy.php'      => array(),
 		'options-reading.php'      => array(),
 		'options-writing.php'      => array(),
+		'plugin-editor.php'        => array(),
+		'plugin-install.php'       => array(),
+		'plugins.php'              => array(),
 		'profile.php'              => array(),
 		'term.php'                 => array( 'actions' => array( 'edit' ) ),
+		'theme-editor.php'         => array(),
+		'theme-install.php'        => array(),
+		'themes.php'               => array(),
+		'update-core.php'          => array(),
 		'user-edit.php'            => array(),
 		'user-new.php'             => array(),
 		'users.php'                => array(),
@@ -110,6 +117,10 @@ function wp_admin_app_show_screen() {
 	}
 
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Picks what to show.
+	if ( 'update-core.php' === $pagenow && isset( $_GET['action'] ) && 'upgrade-core' !== $_GET['action'] ) {
+		// The browser shows the progress of an update while the server sends it.
+		return;
+	}
 	if ( isset( $_GET['admin_screen'] ) && in_array( $_GET['admin_screen'], array( 'app', 'classic' ), true ) ) {
 		set_user_setting( wp_get_admin_app_screen_setting( $pagenow ), $_GET['admin_screen'] );
 	}
@@ -194,6 +205,7 @@ function wp_admin_app_print_screen_data() {
 				'title'      => html_entity_decode( wp_strip_all_tags( (string) $title ), ENT_QUOTES, 'UTF-8' ),
 				'classicUrl' => add_query_arg( 'admin_screen', 'classic', remove_query_arg( wp_removable_query_args() ) ),
 				'form'       => wp_get_admin_app_form_layout( $pagenow ),
+				'items'      => (object) wp_admin_app_get_items( $pagenow ),
 			),
 			JSON_HEX_TAG | JSON_UNESCAPED_SLASHES
 		),

@@ -207,6 +207,23 @@ function createPathHistory() {
 	} );
 }
 
+/**
+ * Creates the history of the admin app, whose routes are the URLs of the page.
+ *
+ * Without the change to `window.history`, the router would also open what the scripts
+ * of a screen put in the URL, such as a search, though they show that themselves.
+ */
+function createAdminHistory() {
+	const { pushState, replaceState } = window.history;
+	const history = createBrowserHistory();
+	Object.assign( window.history, {
+		// The router calls them without the object.
+		pushState: pushState.bind( window.history ),
+		replaceState: replaceState.bind( window.history ),
+	} );
+	return history;
+}
+
 interface RouterProps {
 	routes: Route[];
 	rootComponent?: ComponentType;
@@ -224,7 +241,7 @@ export default function Router( {
 			// The routes are admin screens, so the app uses their URLs as they
 			// are: every value in the query is a string, as it is for PHP.
 			return createRouter( {
-				history: createBrowserHistory(),
+				history: createAdminHistory(),
 				basepath: adminApp.basePath,
 				routeTree,
 				parseSearch: ( search: string ) =>

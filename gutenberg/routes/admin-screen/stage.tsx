@@ -7,6 +7,7 @@ import { getListConfig } from './list-config';
 import { ListScreen } from './list-screen';
 import { parseListTable, type ListTable } from './list-table';
 import { parseForm, type ParsedForm } from './parse-form';
+import { ThemesScreen } from './screens/themes';
 import type { AdminScreen } from './types';
 import './style.scss';
 
@@ -29,7 +30,7 @@ function parse( screen: AdminScreen ): Parsed {
 	if ( ! parsed ) {
 		const table = parseListTable( screen.content );
 		if ( table ) {
-			getListConfig( screen ).prepare?.( table );
+			getListConfig( screen ).prepare?.( table, screen );
 		}
 		const layout = getLayout( screen );
 		const form = screen.content.querySelector< HTMLFormElement >(
@@ -66,6 +67,9 @@ function Stage() {
 				table={ table }
 			/>
 		);
+	}
+	if ( screen.data.file === 'themes.php' ) {
+		return <ThemesScreen screen={ screen } />;
 	}
 	if ( form ) {
 		return (
