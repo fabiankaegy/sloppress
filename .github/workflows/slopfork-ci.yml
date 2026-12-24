@@ -77,7 +77,7 @@ jobs:
       - run: npm run env:composer -- update --no-interaction
       - run: npm run env:install
       - if: matrix.script == 'test:e2e'
-        run: npm exec --no -- playwright install --with-deps chromium
+        run: npm exec --no -- playwright install --with-deps chromium firefox webkit
       - run: npm run "$SCRIPT"
         env:
           SCRIPT: ${{ matrix.script }}
