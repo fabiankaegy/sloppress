@@ -5,19 +5,11 @@ import { useContext, useMemo } from '@wordpress/element';
 import { selectFallback } from './select-value';
 import { useBitOptions } from './use-bit-options';
 import type { BitOption } from './use-bit-options';
-import { BIT_FORMAT_NAME, getBitAttributes } from './utils';
+import { BIT_FORMAT_NAME, getBitAttributes, isMatch } from './utils';
 import type { BlockContext as Context } from './utils';
 import { unlock } from '../../lock-unlock';
 
 const { BlockContext } = unlock( blockEditorPrivateApis );
-
-const getWords = ( text: string ) =>
-	text
-		.normalize( 'NFD' )
-		.replace( /\p{M}/gu, '' )
-		.toLowerCase()
-		.split( /\s+/ )
-		.filter( Boolean );
 
 /**
  * Lists the bits when the writer types `//`.
@@ -37,15 +29,11 @@ export const bitCompleter = {
 		const context: Context = useContext( BlockContext );
 		const options = useBitOptions( context );
 		const items = useMemo( () => {
-			const query = getWords( filterValue );
 			return (
 				options
-					.filter( ( { label, group } ) => {
-						const words = getWords( `${ label } ${ group }` );
-						return query.every( ( part ) =>
-							words.some( ( word ) => word.startsWith( part ) )
-						);
-					} )
+					.filter( ( { label, group } ) =>
+						isMatch( filterValue, label, group )
+					)
 					// As many as the block inserter lists.
 					.slice( 0, 9 )
 					.map( ( option ) => ( {

@@ -182,6 +182,10 @@ const sourceSelectors: Record< string, SourceSelector > = {
 		const { canUser, getEditedEntityRecord, getEntityRecord } = select(
 			coreStore
 		) as any;
+		if ( args.field === 'url' ) {
+			const home = getEntityRecord( 'root', '__unstableBase' )?.home;
+			return home && `${ home.replace( /\/$/, '' ) }/`;
+		}
 		// Only who can change the settings can read them.
 		const value = canUser( 'update', { kind: 'root', name: 'site' } )
 			? getEditedEntityRecord( 'root', 'site' )?.[
@@ -333,6 +337,30 @@ export function selectBitContent(
 }
 
 /**
+ * Selects the current value as plain text, unless it belongs to another post
+ * than the one that is edited.
+ *
+ * @param select  The select function.
+ * @param bit     The bit.
+ * @param context The context of the block that holds the text.
+ */
+export function selectOwnValue(
+	select: SelectFunction,
+	bit: Bit,
+	context: BlockContext
+) {
+	const { getCurrentPostId } = select( editorStore );
+	const isOwnValue =
+		! bit.usesContext.length ||
+		( !! context.postId &&
+			context.postId === getCurrentPostId() &&
+			context.queryId === undefined );
+	return getPlainText(
+		( isOwnValue && selectBitValue( select, bit, context ) ) || ''
+	);
+}
+
+/**
  * Selects the text that is saved in a bit, which shows when its source is gone.
  * It is the name of the field when the value belongs to another post.
  *
@@ -345,12 +373,5 @@ export function selectFallback(
 	bit: Bit,
 	context: BlockContext
 ) {
-	const { getCurrentPostId } = select( editorStore );
-	const hasOwnValue =
-		! bit.usesContext.length ||
-		( !! context.postId &&
-			context.postId === getCurrentPostId() &&
-			context.queryId === undefined );
-	const value = hasOwnValue && selectBitValue( select, bit, context );
-	return value ? getPlainText( value ) : bit.field.label;
+	return selectOwnValue( select, bit, context ) || bit.field.label;
 }

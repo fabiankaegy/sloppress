@@ -71,7 +71,11 @@ function _block_bindings_post_meta_get_fields(): array {
 			$fields[] = array(
 				'label'      => '' === $meta['label'] ? $key : $meta['label'],
 				'args'       => array( 'key' => $key ),
-				'type'       => in_array( $format, array( 'date', 'date-time' ), true ) ? 'date' : 'string',
+				'type'       => array(
+					'date'      => 'date',
+					'date-time' => 'date',
+					'uri'       => 'url',
+				)[ $format ] ?? 'string',
 				'post_types' => '' === $post_type ? null : array( $post_type ),
 			);
 		}

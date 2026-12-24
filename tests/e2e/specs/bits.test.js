@@ -61,4 +61,52 @@ test.describe( 'Bits', () => {
 		).toBeVisible();
 		await expect( page.locator( 'data.wp-bit' ) ).toHaveCount( 0 );
 	} );
+
+	test( 'links to a live address', async ( {
+		admin,
+		editor,
+		page,
+		postFactory,
+	} ) => {
+		const post = await postFactory.create( {
+			title: postFactory.uniqueTitle( 'Bits' ),
+			status: 'publish',
+			content:
+				'<!-- wp:paragraph -->\n<p>Home</p>\n<!-- /wp:paragraph -->',
+		} );
+		await admin.editPost( post.id );
+
+		await editor.canvas
+			.getByRole( 'document', { name: 'Block: Paragraph' } )
+			.click();
+		await page.keyboard.press( 'End' );
+		await page.keyboard.press( 'Shift+Home' );
+		await page.keyboard.press( 'ControlOrMeta+k' );
+		await page
+			.getByRole( 'combobox', { name: 'Search or type URL' } )
+			.fill( 'site address' );
+		await page.getByRole( 'option', { name: /^Site address/ } ).click();
+		await expect(
+			page
+				.getByRole( 'group', { name: 'Manage link' } )
+				.getByRole( 'link', { name: /^Site address/ } )
+		).toBeVisible();
+
+		await page
+			.getByRole( 'region', { name: 'Editor top bar' } )
+			.getByRole( 'button', { name: 'Save', exact: true } )
+			.click();
+		await expect(
+			page.getByRole( 'button', { name: 'Dismiss this notice' } ).filter( {
+				hasText: 'Post updated',
+			} )
+		).toBeVisible();
+
+		await page.goto( post.link );
+		await expect(
+			page
+				.getByRole( 'paragraph' )
+				.getByRole( 'link', { name: 'Home', exact: true } )
+		).toHaveAttribute( 'href', new URL( '/', post.link ).href );
+	} );
 } );

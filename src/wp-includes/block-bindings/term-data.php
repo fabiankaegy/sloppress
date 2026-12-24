@@ -126,7 +126,7 @@ function _register_block_bindings_term_data_source() {
 					'args'  => array( 'field' => 'count' ),
 				),
 				array(
-					'label' => _x( 'Link', 'term field' ),
+					'label' => _x( 'Term link', 'term field' ),
 					'args'  => array( 'field' => 'link' ),
 					'type'  => 'url',
 				),
