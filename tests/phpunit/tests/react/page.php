@@ -103,6 +103,37 @@ class Tests_React_Page extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'abc123', $render(), 'It is only there once.' );
 	}
 
+	/**
+	 * @covers WordPress\React\Page::render
+	 * @covers WP_Styles::do_item
+	 */
+	public function test_a_file_can_have_the_styles_of_components() {
+		$apps = new ReflectionProperty( WordPress\React\Page::class, 'apps' );
+		$all  = $apps->getValue();
+		wp_style_add_data( 'react-test-app', 'hash', 'def456 fed654' );
+		$apps->setValue(
+			null,
+			array_replace_recursive(
+				$all,
+				array(
+					'test/app' => array(
+						'hashes' => array( 'def456', 'fed654' ),
+					),
+				)
+			)
+		);
+		$runtime = WordPress\React\JS\Realm::global( 'globalThis' )->get( '__wpStyleRuntime' );
+		$runtime->get( 'styles' )->put( 'def456', '.in-file { color: red; }' );
+		$runtime->get( 'styles' )->put( 'aaa111', '.not-in-file { color: red; }' );
+		wp_render_react_app( 'test/app', array( 'text' => '' ) );
+		$styles = get_echo( array( wp_styles(), 'do_items' ) );
+		$apps->setValue( null, $all );
+
+		$this->assertStringContainsString( "id='react-test-app-css' data-wp-hash='def456 fed654' href='", $styles );
+		$this->assertStringNotContainsString( '.in-file', $styles );
+		$this->assertStringContainsString( '.not-in-file', $styles );
+	}
+
 	public function test_errors_of_client_components() {
 		$log = ini_set( 'error_log', get_temp_dir() . 'react-error.log' );
 		try {

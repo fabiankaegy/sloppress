@@ -189,11 +189,17 @@ class WP_Styles extends WP_Dependencies {
 		$rel   = isset( $obj->extra['alt'] ) && $obj->extra['alt'] ? 'alternate stylesheet' : 'stylesheet';
 		$title = $obj->extra['title'] ?? '';
 
+		$attributes = $title ? sprintf( " title='%s'", esc_attr( $title ) ) : '';
+		// The styles of components in the file, for `@wordpress/style-runtime`.
+		if ( ! empty( $obj->extra['hash'] ) ) {
+			$attributes .= sprintf( " data-wp-hash='%s'", esc_attr( $obj->extra['hash'] ) );
+		}
+
 		$tag = sprintf(
 			"<link rel='%s' id='%s-css'%s href='%s' media='%s' />\n",
 			$rel,
 			esc_attr( $handle ),
-			$title ? sprintf( " title='%s'", esc_attr( $title ) ) : '',
+			$attributes,
 			$href,
 			esc_attr( $media )
 		);
@@ -220,7 +226,7 @@ class WP_Styles extends WP_Dependencies {
 				"<link rel='%s' id='%s-rtl-css'%s href='%s' media='%s' />\n",
 				$rel,
 				esc_attr( $handle ),
-				$title ? sprintf( " title='%s'", esc_attr( $title ) ) : '',
+				$attributes,
 				$rtl_href,
 				esc_attr( $media )
 			);
