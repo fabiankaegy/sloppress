@@ -1,6 +1,10 @@
-import { UsesBeforeDelete, useUsesOfItems } from '@wordpress/admin-ui';
+import {
+	getDeleteTitle,
+	UsesBeforeDelete,
+	useUsesOfItems,
+} from '@wordpress/admin-ui';
 import { trash } from '@wordpress/icons';
-import { __, _x, _n, sprintf } from '@wordpress/i18n';
+import { __, _x, sprintf } from '@wordpress/i18n';
 import { useState } from '@wordpress/element';
 import {
 	Button as WCButton,
@@ -39,17 +43,11 @@ const deletePost: ActionScriptParts< Template | TemplatePart | Pattern > = {
 		return post.type === PATTERN_TYPES.user && ! post.has_theme_file;
 	},
 	modalHeader: ( items ) =>
-		items.length > 1
-			? sprintf(
-					// translators: %d: number of items to delete.
-					_n( 'Delete %d item?', 'Delete %d items?', items.length ),
-					items.length
-				)
-			: sprintf(
-					// translators: %s: The template or template part's title
-					_x( 'Delete "%s"?', 'template part' ),
-					decodeEntities( getItemTitle( items[ 0 ] ) )
-				),
+		getDeleteTitle(
+			items.map( ( item ) => ( {
+				title: decodeEntities( getItemTitle( item ) ),
+			} ) )
+		),
 	RenderModal: ( { items, closeModal, onActionPerformed } ) => {
 		const [ isBusy, setIsBusy ] = useState( false );
 		const uses = useUsesOfItems( items );
@@ -185,6 +183,7 @@ const deletePost: ActionScriptParts< Template | TemplatePart | Pattern > = {
 							setIsBusy( false );
 							closeModal?.();
 						} }
+						isDestructive
 						isBusy={ isBusy }
 						// Nobody should delete something before they see its uses.
 						disabled={ isBusy || ! uses }

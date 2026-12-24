@@ -178,11 +178,33 @@ function _wp_get_use_keys( string $type, $id ): array {
 			if ( 'attachment' !== get_post_type( (int) $id ) ) {
 				return array();
 			}
-			$path = (string) get_post_meta( (int) $id, '_wp_attached_file', true );
-			return array_merge( array( 'file:' . (int) $id ), '' === $path ? array() : array( WP_Uses_Finder::get_file_key( $path ) ) );
+			return _wp_get_file_use_keys( (int) $id, (int) get_post( (int) $id )->post_parent, (string) get_post_meta( (int) $id, '_wp_attached_file', true ) );
 	}
 
 	return array();
+}
+
+/**
+ * Returns the keys under which the uses of a file are in the index.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int    $id     The ID of the file.
+ * @param int    $parent The ID of the post that it was uploaded to, or 0.
+ * @param string $path   Its path in the folder for uploads.
+ * @return string[] The keys.
+ */
+function _wp_get_file_use_keys( int $id, int $parent, string $path ): array {
+	$keys = array( "file:$id" );
+	if ( '' !== $path ) {
+		$keys[] = WP_Uses_Finder::get_file_key( $path );
+	}
+	if ( $parent ) {
+		$keys[] = "attached:$parent";
+	}
+
+	return $keys;
 }
 
 /**
@@ -496,28 +518,27 @@ function _wp_get_possible_uses( string $type, $id, array $keys, array $counted )
 		}
 
 		// Custom fields of plugins. The number can be alone, in a list, or in serialized data.
-		foreach ( array( 'post', 'term' ) as $object_type ) {
-			$column = "{$object_type}_id";
+		foreach ( _wp_get_object_types_with_uses( $type ) as $object_type ) {
 			$fields = $wpdb->get_results(
 				$wpdb->prepare(
-					'SELECT %i AS object_id, meta_key FROM %i WHERE meta_value LIKE %s AND meta_value RLIKE %s AND meta_key NOT IN ( %s, %s, %s, %s, %s ) ORDER BY meta_id DESC LIMIT 200',
-					$column,
+					'SELECT %i AS object_id, meta_key FROM %i WHERE meta_value LIKE %s AND meta_value RLIKE %s AND meta_key NOT IN ( %s, %s, %s, %s, %s ) ORDER BY %i DESC LIMIT 200',
+					"{$object_type}_id",
 					_get_meta_table( $object_type ),
 					"%$id%",
 					"(^|[^0-9]){$id}([^0-9]|$)",
-					..._wp_get_fields_without_uses()
+					...array_merge( _wp_get_fields_without_uses(), array( 'user' === $object_type ? 'umeta_id' : 'meta_id' ) )
 				)
 			);
 			foreach ( $fields as $field ) {
 				// The field plugin that most sites have keeps the kind of each field in a second one with this name.
 				$is_field = str_starts_with( (string) get_metadata( $object_type, (int) $field->object_id, "_$field->meta_key", true ), 'field_' );
-				if ( ! $is_field && ! WP_Uses_Finder::can_be_id( $field->meta_key ) ) {
+				if ( ! $is_field && ! _wp_can_field_have_uses( $object_type, $field->meta_key ) ) {
 					continue;
 				}
 				$place = 'post' === $object_type ? _wp_get_post_as_use( (int) $field->object_id ) : array(
-					'type'  => 'term',
+					'type'  => $object_type,
 					'id'    => (int) $field->object_id,
-					'title' => (string) get_term_field( 'name', (int) $field->object_id ),
+					'title' => 'term' === $object_type ? (string) get_term_field( 'name', (int) $field->object_id ) : (string) get_the_author_meta( 'display_name', (int) $field->object_id ),
 				);
 				/* translators: 1: Name of a custom field, 2: ID. */
 				$add( $place, sprintf( __( 'The custom field "%1$s" has the number %2$d.' ), $field->meta_key, $id ) );
@@ -540,6 +561,35 @@ function _wp_get_possible_uses( string $type, $id, array $keys, array $counted )
 	}
 
 	return array_slice( $signs, 0, $limit );
+}
+
+/**
+ * Returns whose custom fields can have the ID of something.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $type The type of the thing.
+ * @return string[] The types for {@see get_metadata()}.
+ */
+function _wp_get_object_types_with_uses( string $type ): array {
+	return 'attachment' === $type ? array( 'post', 'term', 'user' ) : array( 'post', 'term' );
+}
+
+/**
+ * Tells whether a custom field has a name that people give to the ID of something.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $object_type Whose field it is: `post`, `term`, or `user`.
+ * @param string $name        The name of the field.
+ * @return bool Whether the value can be an ID.
+ */
+function _wp_can_field_have_uses( string $object_type, string $name ): bool {
+	return WP_Uses_Finder::can_be_id( $name ) &&
+		// WordPress keeps many settings of a user there, but no files.
+		( 'user' !== $object_type || preg_match( '~avatar|image|photo|picture|logo|banner|cover|attachment|media(?!_library)~i', $name ) );
 }
 
 /**
@@ -624,8 +674,8 @@ function _wp_get_post_as_use( int $post_id ): array {
  * @return bool Whether the user can read it.
  */
 function _wp_current_user_can_read_use( array $place ): bool {
-	if ( 'term' === $place['type'] ) {
-		return current_user_can( 'edit_term', $place['id'] );
+	if ( 'term' === $place['type'] || 'user' === $place['type'] ) {
+		return current_user_can( "edit_{$place['type']}", $place['id'] );
 	}
 	$post_type = get_post_type_object( $place['type'] );
 	if ( ! $post_type ) {
@@ -786,43 +836,50 @@ function _wp_get_fields_without_uses(): array {
  * @since 7.3.0
  * @access private
  *
- * @param int[] $ids The IDs of posts.
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @param int[]  $ids  The IDs of posts.
+ * @param string $type The type of the posts.
  * @return int[] Those that are in a custom field.
  */
-function _wp_find_ids_in_custom_fields( array $ids ): array {
+function _wp_find_ids_in_custom_fields( array $ids, string $type ): array {
 	global $wpdb;
 
-	$found   = array();
-	$numbers = implode( '|', array_map( 'intval', $ids ) );
-	foreach ( $ids ? array( $wpdb->postmeta, $wpdb->termmeta ) : array() as $table ) {
+	$found = array();
+	// A pattern with thousands of numbers is slower than to look at all of them here.
+	$numbers = count( $ids ) > 500 ? '[0-9]+' : implode( '|', array_map( 'intval', $ids ) );
+	foreach ( $ids ? _wp_get_object_types_with_uses( $type ) : array() as $object_type ) {
+		$table  = _get_meta_table( $object_type );
+		$column = 'user' === $object_type ? 'umeta_id' : 'meta_id';
 		$fields = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT meta_key FROM %i WHERE meta_value <> ''", $table ) );
 		$names  = array_flip( $fields );
 		$fields = array_filter(
 			array_diff( $fields, _wp_get_fields_without_uses() ),
-			static fn( $field ) => WP_Uses_Finder::can_be_id( $field ) ||
+			static fn( $field ) => _wp_can_field_have_uses( $object_type, $field ) ||
 				( isset( $names[ "_$field" ] ) && str_starts_with( (string) $wpdb->get_var( $wpdb->prepare( 'SELECT meta_value FROM %i WHERE meta_key = %s LIMIT 1', $table, "_$field" ) ), 'field_' ) )
 		);
 		if ( ! $fields ) {
 			continue;
 		}
 
-		$limit  = 2000;
-		$values = $wpdb->get_col(
-			$wpdb->prepare(
-				sprintf( 'SELECT DISTINCT meta_value FROM %%i WHERE meta_key IN ( %s ) AND meta_value RLIKE %%s LIMIT %%d', implode( ', ', array_fill( 0, count( $fields ), '%s' ) ) ),
-				$table,
-				...array_values( $fields ),
-				...array( "(^|[^0-9])($numbers)([^0-9]|$)", $limit )
-			)
-		);
-		if ( count( $values ) >= $limit ) {
-			// Too many to know which ones are missing, so all of them can be used.
-			return $ids;
-		}
-		foreach ( $values as $value ) {
-			preg_match_all( '~[0-9]+~', $value, $matches );
-			$found += array_flip( $matches[0] );
-		}
+		$limit = 5000;
+		$last  = 0;
+		do {
+			$values = $wpdb->get_results(
+				$wpdb->prepare(
+					sprintf( 'SELECT %%i AS id, meta_value FROM %%i WHERE meta_key IN ( %s ) AND meta_value RLIKE %%s AND %%i > %%d ORDER BY %%i LIMIT %%d', implode( ', ', array_fill( 0, count( $fields ), '%s' ) ) ),
+					$column,
+					$table,
+					...array_values( $fields ),
+					...array( "(^|[^0-9])($numbers)([^0-9]|$)", $column, $last, $column, $limit )
+				)
+			);
+			foreach ( $values as $value ) {
+				preg_match_all( '~[0-9]+~', $value->meta_value, $matches );
+				$found += array_flip( $matches[0] );
+				$last   = $value->id;
+			}
+		} while ( count( $values ) === $limit );
 	}
 
 	return array_values( array_filter( $ids, static fn( $id ) => isset( $found[ $id ] ) ) );
@@ -853,7 +910,8 @@ function _wp_check_custom_fields_for_uses( $response, $handler, $request ) {
 			$unused[ $index ] = $item['id'];
 		}
 	}
-	foreach ( array_intersect( $unused, _wp_find_ids_in_custom_fields( array_values( $unused ) ) ) as $index => $id ) {
+	$type = $unused ? (string) get_post_type( reset( $unused ) ) : '';
+	foreach ( array_intersect( $unused, _wp_find_ids_in_custom_fields( array_values( $unused ), $type ) ) as $index => $id ) {
 		$items[ $index ]['used_by']['state'] = 'maybe';
 	}
 

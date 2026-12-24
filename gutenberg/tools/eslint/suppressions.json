@@ -1229,7 +1229,7 @@
 	},
 	"packages/core-actions/src/post_type_supports/delete-post/action.tsx": {
 		"@wordpress/use-recommended-components": {
-			"count": 3
+			"count": 2
 		}
 	},
 	"packages/core-actions/src/post_type_supports/duplicate-post/action.tsx": {

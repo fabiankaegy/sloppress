@@ -83,6 +83,7 @@ class Tests_Uses extends WP_UnitTestCase {
 			'menus'                             => array( '<!-- wp:navigation {"ref":5} /--><!-- wp:navigation /-->', array( 'menu:5', 'menu:fallback' ) ),
 			'a navigation with its own links'   => array( '<!-- wp:navigation --><!-- wp:navigation-link {"id":3,"url":"/"} /--><!-- /wp:navigation -->', array() ),
 			'shortcodes for files'              => array( '[gallery ids="1,2"]', array( 'file:1', 'file:2' ) ),
+			'galleries of all files of a post'  => array( '[gallery][playlist type="video"][gallery columns="2" id="9"][gallery-slider]', array( 'attached:self', 'attached:9' ) ),
 			'another shortcode'                 => array( '[slider id="12" columns="3"] [form 4]', array( 'maybe:12', 'maybe:4' ) ),
 			'a block of a plugin'               => array( '<!-- wp:shop/hero {"imageId":12,"columns":3,"imageWidth":600,"items":[{"photo":{"id":13}}]} /-->', array( 'maybe:12', 'maybe:13' ) ),
 			'a block with custom fields'        => array( '<!-- wp:acf/hero {"name":"acf/hero","data":{"hero":12,"_hero":"field_1"}} /-->', array( 'maybe:12' ) ),
@@ -443,11 +444,34 @@ class Tests_Uses extends WP_UnitTestCase {
 		add_post_meta( $neither, 'price', self::$image );
 		$term = self::factory()->category->create();
 		add_term_meta( $term, 'thumbnail_id', self::$image );
+		$with_banner = $this->create( '' );
+		add_post_meta( $with_banner, 'shop_banner', self::$image );
+		$user = self::factory()->user->create( array( 'display_name' => 'Ana' ) );
+		update_user_meta( $user, 'profile_photo', self::$image );
 
 		$uses = wp_get_uses( 'attachment', self::$image );
 		$this->assertSame( 'maybe', $uses['state'] );
 		$this->assertSame( 0, $uses['total'] );
-		$this->assertSame( array( $trash, $plugin_block, $with_list, $with_field, $term ), wp_list_pluck( $uses['maybe'], 'id' ) );
+		$this->assertSame( array( $trash, $plugin_block, $with_banner, $with_list, $with_field, $term, $user ), wp_list_pluck( $uses['maybe'], 'id' ) );
+		$this->assertSame( 'Ana', end( $uses['maybe'] )['title'] );
+	}
+
+	/**
+	 * Old posts have a gallery of everything that was uploaded to them.
+	 */
+	public function test_a_gallery_without_a_list_uses_the_files_of_its_post() {
+		$post  = $this->create( 'Before [gallery columns="2"]' );
+		$other = $this->create( 'Without a gallery' );
+		$file  = self::factory()->attachment->create_object( '2025/01/in-gallery.jpg', $post );
+		$this->assertSame( array( $post ), wp_list_pluck( wp_get_uses( 'attachment', $file )['items'], 'id' ) );
+
+		wp_update_post(
+			array(
+				'ID'          => $file,
+				'post_parent' => $other,
+			)
+		);
+		$this->assertSame( 'none', wp_get_uses( 'attachment', $file )['state'] );
 	}
 
 	/**

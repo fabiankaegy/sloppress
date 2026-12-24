@@ -155,7 +155,7 @@ test.describe( 'Used by', () => {
 		const list = await visitList( admin, page, 'wp_block' );
 		await openDeleteDialog( page, getCard( list, 'Hero' ) );
 		const dialog = page.getByRole( 'dialog', {
-			name: `Delete "Hero ${ id }"?`,
+			name: `Delete “Hero ${ id }”?`,
 		} );
 		const button = dialog.getByRole( 'button', { name: 'Delete' } );
 		await expect( dialog ).toContainText( 'Looking for uses…' );

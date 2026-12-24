@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import apiFetch from '@wordpress/api-fetch';
 import { fireEvent, render, screen } from '@testing-library/react';
 import {
+	getDeleteTitle,
 	UsedBy,
 	UsesBeforeDelete,
 	UsesDialog,
@@ -208,6 +209,15 @@ describe( 'UsesBeforeDelete', () => {
 		);
 		expect( container ).toHaveTextContent(
 			'No uses found for 4 other items.'
+		);
+	} );
+
+	it( 'has a title with the name or the number', () => {
+		expect( getDeleteTitle( [ { title: 'Hero' } ] ) ).toBe(
+			'Delete “Hero”?'
+		);
+		expect( getDeleteTitle( [ { title: 'A' }, { title: 'B' } ] ) ).toBe(
+			'Delete 2 items?'
 		);
 	} );
 
