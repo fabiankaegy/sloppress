@@ -430,7 +430,14 @@ function wp_get_editor_canvas( WP_Post $post ): ?string {
 		$content     = get_comment_delimited_block_content( 'core/paragraph', array( 'placeholder' => html_entity_decode( $placeholder ) ), '<p></p>' );
 	}
 
-	$settings     = get_block_editor_settings( array(), new WP_Block_Editor_Context( array( 'post' => $post ) ) );
+	$settings = get_block_editor_settings( array(), new WP_Block_Editor_Context( array( 'post' => $post ) ) );
+	$views    = get_user_option( 'persisted_preferences' )['core']['fieldsViews'] ?? array();
+	if ( isset( $settings['fieldsView'] ) && ( $views[ $post->post_type ] ?? $settings['fieldsView']['isDefault'] ) ) {
+		// The view with the fields has a form, and only a small canvas with the template.
+		ob_end_clean();
+		return null;
+	}
+
 	$features     = $settings['__experimentalFeatures'];
 	$has_layout   = wp_theme_has_theme_json();
 	$theme_layout = $features['layout'] ?? array();

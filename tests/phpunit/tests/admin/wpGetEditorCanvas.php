@@ -166,6 +166,26 @@ class Tests_Admin_WpGetEditorCanvas extends WP_UnitTestCase {
 		$this->assertNull( $this->get_canvas() );
 	}
 
+	public function test_makes_no_canvas_for_the_view_with_the_fields() {
+		update_user_option( self::$editor_id, 'persisted_preferences', array( 'core' => array( 'fieldsViews' => array( 'post' => true ) ) ) );
+		$this->assertNotNull( $this->get_canvas() );
+
+		$is_default = false;
+		add_filter(
+			'block_editor_settings_all',
+			static function ( $settings ) use ( &$is_default ) {
+				return array( 'fieldsView' => array( 'isDefault' => $is_default ) ) + $settings;
+			}
+		);
+		$this->assertNull( $this->get_canvas() );
+
+		delete_user_option( self::$editor_id, 'persisted_preferences' );
+		$this->assertNotNull( $this->get_canvas() );
+
+		$is_default = true;
+		$this->assertNull( $this->get_canvas() );
+	}
+
 	public function test_makes_no_canvas_next_to_open_notes() {
 		$post = self::factory()->post->create_and_get( array( 'post_content' => '<!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph -->' ) );
 		$this->assertNotNull( wp_get_editor_canvas( $post ) );
