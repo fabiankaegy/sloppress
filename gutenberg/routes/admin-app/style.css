@@ -145,8 +145,57 @@ body.js:has(.admin-app) #wpfooter {
 }
 
 .admin-app__panel.is-list {
-	flex: 0 1 420px;
+	flex: 0 1 var(--admin-app-list-width, 420px);
 	min-width: 320px;
+}
+
+/* The line between a list and its preview is in the gap between the two. */
+.admin-app__divider {
+	position: relative;
+	/* Above the panels, which have 1. */
+	z-index: 2;
+	display: none;
+	flex: 0 0 var(--wpds-dimension-gap-sm);
+	margin-inline: calc(-1 * var(--wpds-dimension-gap-sm));
+	outline: none;
+	cursor: col-resize;
+	touch-action: none;
+	user-select: none;
+}
+
+/* It is easier to hit than it looks. At its start is the scrollbar of the list. */
+.admin-app__divider::before {
+	content: "";
+	position: absolute;
+	inset-block: 0;
+	inset-inline: 0 -6px;
+}
+
+.admin-app__divider::after {
+	content: "";
+	position: absolute;
+	inset-block: var(--wpds-border-radius-xl);
+	inset-inline-start: calc(50% - 1.5px);
+	width: 3px;
+	border-radius: 3px;
+	background: var(--wp-admin-theme-color);
+	opacity: 0;
+	transition: opacity 0.1s;
+}
+
+.admin-app__divider:is(:hover, :focus-visible, .is-dragging)::after {
+	opacity: 1;
+}
+
+/* The pointer only passes by. */
+.admin-app__divider:hover:not(:focus-visible, .is-dragging)::after {
+	transition-delay: 0.15s;
+}
+
+@media (forced-colors: active) {
+	.admin-app__divider::after {
+		background: Highlight;
+	}
 }
 
 .admin-app__panel.is-navigation {
@@ -226,19 +275,31 @@ body.js:has(.admin-app) #wpfooter {
 	.admin-app__panel.has-no-header .admin-app__page > :first-child {
 		display: none;
 	}
+
+	.admin-app__divider {
+		display: block;
+	}
+
+	/* The preview always has some room. */
+	.admin-app__panel.is-list {
+		max-width: 60%;
+	}
 }
 
 /* Not for three. The first one is behind the button to go back. */
 @container admin-app-surface (820px <= width < 1200px) {
-	.admin-app__panel:has(~ .admin-app__panel:is(.is-open, :not(.can-close)) ~ .admin-app__panel:is(.is-open, :not(.can-close))) {
+	.admin-app__panel:has(~ .admin-app__panel:is(.is-open, :not(.can-close)) ~ .admin-app__panel:is(.is-open, :not(.can-close))),
+	.admin-app__panel:has(~ .admin-app__panel:is(.is-open, :not(.can-close)) ~ .admin-app__panel:is(.is-open, :not(.can-close))) + .admin-app__divider {
 		display: none;
 	}
 
-	.admin-app__panel:has(~ .admin-app__panel:is(.is-open, :not(.can-close)) ~ .admin-app__panel:is(.is-open, :not(.can-close))) + .admin-app__panel .admin-app__panel-back {
+	.admin-app__panel:has(~ .admin-app__panel:is(.is-open, :not(.can-close)) ~ .admin-app__panel:is(.is-open, :not(.can-close))) + .admin-app__panel .admin-app__panel-back,
+	.admin-app__panel:has(~ .admin-app__panel:is(.is-open, :not(.can-close)) ~ .admin-app__panel:is(.is-open, :not(.can-close))) + .admin-app__divider + .admin-app__panel .admin-app__panel-back {
 		display: inline-flex;
 	}
 
-	.admin-app__panel:has(~ .admin-app__panel:is(.is-open, :not(.can-close)) ~ .admin-app__panel:is(.is-open, :not(.can-close))) + .admin-app__panel .admin-app__panel-close {
+	.admin-app__panel:has(~ .admin-app__panel:is(.is-open, :not(.can-close)) ~ .admin-app__panel:is(.is-open, :not(.can-close))) + .admin-app__panel .admin-app__panel-close,
+	.admin-app__panel:has(~ .admin-app__panel:is(.is-open, :not(.can-close)) ~ .admin-app__panel:is(.is-open, :not(.can-close))) + .admin-app__divider + .admin-app__panel .admin-app__panel-close {
 		display: none;
 	}
 }

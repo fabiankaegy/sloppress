@@ -672,6 +672,16 @@ A layout where a click already selects, such as "List" and the pickers, stays as
 
 **Tests:** `gutenberg/packages/dataviews/src/dataviews/test/item-menu.browser.test.tsx`.
 
+### A list and its preview share the room as the user likes
+
+**Intent:** Some people need long titles, and others a large preview.
+
+**How it works:** The gap between the two panels is a separator that can be dragged. The arrow keys, Home and End work too, and a double-click goes back to the default. While it moves, only the line does, because the page in the preview can take long to change its size. The width is in the settings of the user that WordPress keeps in a cookie (`setUserSetting()`), with a name for each screen, so the server has it for the first HTML and nothing jumps. The preview always has 40 % of the room.
+
+**Files:** `gutenberg/routes/admin-app/divider.tsx`, `screen.tsx` and `style.css` next to it, and `listWidth` in `wp_admin_app_get_screen()`.
+
+**Tests:** "remembers the width of the list" in `tests/e2e/specs/admin-app-preview.test.js`, and `test_the_width_of_a_list_is_a_setting_of_the_user` in `tests/phpunit/tests/admin/wpAdminApp.php`.
+
 ### The homepage is always in the list of pages
 
 **Intent:** Almost everyone looks for the homepage first, and expects it in Pages. A homepage that shows the latest posts is not a page, so it was nowhere.

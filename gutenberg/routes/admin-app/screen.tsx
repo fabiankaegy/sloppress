@@ -12,8 +12,9 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 import { moreVertical, plus } from '@wordpress/icons';
 import { ThemeProvider } from '@wordpress/theme';
 import { Link } from '@wordpress/ui';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, CSSProperties, ReactNode } from 'react';
 import { ADMIN_THEME_COLORS } from '../../packages/admin-ui/src/admin-theme-colors';
+import { Divider, useListWidth } from './divider';
 import type { PanelWidth } from './panel';
 import { PanelModal, type Panel } from './panel-modal';
 import type { AdminScreenState } from './use-admin-screen';
@@ -23,6 +24,8 @@ export interface ScreenData {
 	title: string;
 	/** The admin color scheme of the user. */
 	colorScheme: string;
+	/** The setting of the user for the width of a list with a preview. */
+	listWidth: { name: string; value: number };
 	/** Whether a plugin adds to the screen options. */
 	hasScreenSettings: boolean;
 	/** What the screen is for. */
@@ -237,6 +240,7 @@ export function AdminScreen( {
 	children: ReactNode;
 } ) {
 	const [ panel, setPanel ] = useState< Panel | null >( null );
+	const [ listWidth, setListWidth ] = useListWidth( data.listWidth );
 	const { primary } = ( ADMIN_THEME_COLORS.get( data.colorScheme ) ??
 		ADMIN_THEME_COLORS.get( 'modern' ) )!;
 	const links = navigation?.items
@@ -268,7 +272,16 @@ export function AdminScreen( {
 			{ /* This is for the content. The frame has no theme, because its shades take PHP a second to calculate. */ }
 			<ThemeProvider isRoot color={ { primary } }>
 				<div className="admin-app">
-					<div className="admin-app__surface">
+					<div
+						className="admin-app__surface"
+						style={
+							listWidth
+								? ( {
+										'--admin-app-list-width': `${ listWidth }px`,
+									} as CSSProperties )
+								: undefined
+						}
+					>
 						{ ( isNavigating || isChanging ) && (
 							<div className="admin-app__progress" />
 						) }
@@ -386,6 +399,12 @@ export function AdminScreen( {
 							/>
 							{ children }
 						</Page>
+						{ width === 'list' && panels && (
+							<Divider
+								width={ listWidth }
+								onChange={ setListWidth }
+							/>
+						) }
 						{ panels }
 						<SnackbarList
 							className="admin-app__snackbars"

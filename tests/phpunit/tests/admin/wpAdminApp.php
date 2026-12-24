@@ -1127,4 +1127,33 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		$this->assertSame( '', $open() );
 		ini_set( 'error_log', $log );
 	}
+
+	/**
+	 * @covers ::wp_admin_app_get_screen
+	 */
+	public function test_the_width_of_a_list_is_a_setting_of_the_user() {
+		$this->assertSame(
+			array(
+				'name'  => 'list_width_edit-post',
+				'value' => 0,
+			),
+			wp_admin_app_get_screen()['listWidth']
+		);
+
+		// Anything can be in a cookie.
+		foreach ( array(
+			'500'  => 500,
+			'9999' => 800,
+			'-5'   => 0,
+			'wide' => 0,
+		) as $saved => $expected ) {
+			$GLOBALS['_updated_user_settings'] = array( 'list_width_edit-post' => (string) $saved );
+			$this->assertSame( $expected, wp_admin_app_get_screen()['listWidth']['value'] );
+		}
+
+		// Another screen has its own.
+		$GLOBALS['_updated_user_settings'] = array( 'list_width_edit-post' => '500' );
+		set_current_screen( 'edit-page' );
+		$this->assertSame( 0, wp_admin_app_get_screen()['listWidth']['value'] );
+	}
 }

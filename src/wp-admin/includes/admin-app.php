@@ -333,8 +333,14 @@ function wp_admin_app_post_list_url( $post_type, $args = array() ) {
  * @return array The data.
  */
 function wp_admin_app_get_screen() {
+	// JavaScript keeps it in the cookie for the settings of the user, see `divider.tsx`.
+	$setting = 'list_width_' . get_current_screen()?->id;
 	return array(
 		'colorScheme'       => get_user_option( 'admin_color' ),
+		'listWidth'         => array(
+			'name'  => $setting,
+			'value' => max( 0, min( 800, (int) get_user_setting( $setting, 0 ) ) ),
+		),
 		'hasScreenSettings' => has_filter( 'screen_settings' ),
 		'hasHelp'           => (bool) get_current_screen()?->get_help_tabs(),
 	);
