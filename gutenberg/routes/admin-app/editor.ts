@@ -1,5 +1,5 @@
 import { __ } from '@wordpress/i18n';
-import { isSameWindow } from './admin-menu';
+import { getScreen, isSameWindow } from './admin-menu';
 import {
 	createCanvas,
 	rememberCanvasPlace,
@@ -135,7 +135,9 @@ export function getEditorPath( url: string ): string | undefined {
 		origin !== window.location.origin ||
 		Array.from( searchParams.keys() ).some( ( name ) =>
 			/nonce/i.test( name )
-		)
+		) ||
+		// The app has a screen of its own for it, such as the one of a file.
+		getScreen( pathname + search, page ) in page.screens
 	) {
 		return undefined;
 	}

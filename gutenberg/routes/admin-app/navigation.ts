@@ -891,7 +891,6 @@ function prepareLinkedEditor( path: string, event: Event ) {
 			connection?: { saveData?: boolean };
 		};
 	};
-	// Only browsers that isolate the page of the editor load it without stopping this one.
 	const { pathname, searchParams } = new URL( path, window.location.href );
 	if (
 		pathname.endsWith( '/post.php' ) &&
@@ -899,6 +898,7 @@ function prepareLinkedEditor( path: string, event: Event ) {
 		Array.from( searchParams.keys() ).every( ( name ) =>
 			[ 'post', 'action' ].includes( name )
 		) &&
+		// Only browsers that isolate the page of the editor load it without stopping this one.
 		( isEditorSeparate() || event.type === 'pointerdown' ) &&
 		( event as PointerEvent ).pointerType !== 'touch' &&
 		! navigator.connection?.saveData
@@ -991,6 +991,8 @@ function listenToLinks() {
 		const path = getEditorPath( url );
 		if (
 			path &&
+			// Such as a form that loads itself again after it was saved.
+			path !== getPath( window.location.href ) &&
 			event.cancelable &&
 			! sameDocument &&
 			! isLoadingPage &&
