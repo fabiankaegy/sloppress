@@ -424,13 +424,14 @@ test.describe( 'The editor in the admin app', () => {
 
 		test( 'waits for the editor when the server cannot show the post', async ( {
 			page,
-			requestUtils,
 		} ) => {
-			await requestUtils.rest( {
-				method: 'POST',
-				path: `/wp/v2/posts/${ post.id }`,
-				data: { content: '<!-- wp:latest-posts /-->' },
-			} );
+			// What the server sends then.
+			await page.route( /action=canvas/, ( route ) =>
+				route.fulfill( {
+					contentType: 'text/html',
+					body: '<!DOCTYPE html><title></title>',
+				} )
+			);
 			const load = await openWithoutEditor( page );
 			await expect(
 				page.locator( '.admin-app__progress' )
