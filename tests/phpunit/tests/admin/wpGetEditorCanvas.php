@@ -30,6 +30,7 @@ class Tests_Admin_WpGetEditorCanvas extends WP_UnitTestCase {
 
 	public function tear_down() {
 		unset( $GLOBALS['post_ID'] );
+		remove_theme_support( 'align-wide' );
 		parent::tear_down();
 	}
 
@@ -65,6 +66,13 @@ class Tests_Admin_WpGetEditorCanvas extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<span data-rich-text-placeholder="Name"></span></h2>', $canvas );
 	}
 
+	public function test_shows_the_paragraph_that_the_editor_has_in_an_empty_post() {
+		add_filter( 'write_your_story', static fn() => 'Your story &hellip;' );
+		$canvas = $this->get_canvas( '' );
+
+		$this->assertMatchesRegularExpression( '/<p [^>]*data-type="core\/paragraph"[^>]*>\x{FEFF}<span data-rich-text-placeholder="Your story …"/u', $canvas );
+	}
+
 	public function test_updates_old_markup_like_the_editor() {
 		$canvas = $this->get_canvas( '<!-- wp:heading {"align":"center"} --><h2 class="has-text-align-center">Old</h2><!-- /wp:heading -->' );
 
@@ -91,6 +99,7 @@ class Tests_Admin_WpGetEditorCanvas extends WP_UnitTestCase {
 			'a value from somewhere else'    => array( '<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"core/post-meta","args":{"key":"x"}}}}} --><p>Text</p><!-- /wp:paragraph -->' ),
 			'a live value in a text'         => array( '<!-- wp:paragraph --><p>Written on <data class="wp-bit" value="core/post-data" data-field="date">a day</data></p><!-- /wp:paragraph -->' ),
 			'a hidden block'                 => array( '<!-- wp:paragraph {"metadata":{"blockVisibility":false}} --><p>Text</p><!-- /wp:paragraph -->' ),
+			'a text that fills its line'     => array( '<!-- wp:heading {"fitText":true} --><h2 class="wp-block-heading has-fit-text">Large</h2><!-- /wp:heading -->' ),
 			'a new line in old markup'       => array( "<!-- wp:heading --><h2>\n\tOld\n</h2><!-- /wp:heading -->" ),
 		);
 	}
@@ -130,6 +139,24 @@ class Tests_Admin_WpGetEditorCanvas extends WP_UnitTestCase {
 		$this->expectOutputString( '' );
 
 		$this->assertNull( $this->get_canvas() );
+	}
+
+	public function test_leaves_out_what_plugins_print() {
+		foreach ( array( 'block_editor_settings_all', 'render_block', 'enqueue_block_editor_assets', 'enqueue_block_assets' ) as $hook ) {
+			add_filter(
+				$hook,
+				static function ( $value = null ) {
+					echo 'Printed by a plugin';
+					return $value;
+				}
+			);
+		}
+		$this->expectOutputString( '' );
+
+		$canvas = $this->get_canvas();
+
+		$this->assertStringStartsWith( '<!DOCTYPE html>', $canvas );
+		$this->assertStringNotContainsString( 'Printed by a plugin', $canvas );
 	}
 
 	public function test_makes_no_canvas_for_the_code_editor() {
@@ -203,15 +230,24 @@ class Tests_Admin_WpGetEditorCanvas extends WP_UnitTestCase {
 	}
 
 	public function test_has_the_width_from_the_template_of_the_post() {
+		// Themes keep their templates in patterns, so that their text can be translated.
+		register_block_pattern(
+			'acme/template',
+			array(
+				'title'   => 'Template',
+				'content' => '<!-- wp:post-content {"align":"wide","layout":{"type":"constrained","contentSize":"321px"}} /-->',
+			)
+		);
 		$template_id = self::factory()->post->create(
 			array(
 				'post_type'    => 'wp_template',
 				'post_name'    => 'single-post',
-				'post_content' => '<!-- wp:post-content {"align":"wide","layout":{"type":"constrained","contentSize":"321px"}} /-->',
+				'post_content' => '<!-- wp:pattern {"slug":"acme/template"} /-->',
 			)
 		);
 		wp_set_object_terms( $template_id, get_stylesheet(), 'wp_theme' );
 		$canvas = $this->get_canvas();
+		unregister_block_pattern( 'acme/template' );
 
 		$this->assertStringContainsString( 'is-layout-constrained wp-block-post-content-is-layout-constrained alignwide', $canvas );
 		$this->assertStringContainsString( 'max-width:321px', str_replace( ': ', ':', $canvas ) );

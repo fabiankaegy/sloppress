@@ -110,6 +110,38 @@ class WP_Script_Modules {
 	private $scripts_with_missing_module_dependencies = array();
 
 	/**
+	 * Whether the page is held back until the import map is known.
+	 *
+	 * @since 7.2.0
+	 */
+	private bool $is_page_held = false;
+
+	/**
+	 * The level of the output buffer that holds the page back.
+	 *
+	 * @since 7.2.0
+	 */
+	private int $held_level = 0;
+
+	/**
+	 * The imports for the page that is held back, or null when they are not known yet.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @var array<string, string>|null
+	 */
+	private ?array $held_imports = null;
+
+	/**
+	 * The imports that were printed before the footer.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @var array<string, string>
+	 */
+	private array $early_imports = array();
+
+	/**
 	 * Registers the script module if no script module with that script module
 	 * identifier has already been registered.
 	 *
@@ -654,21 +686,114 @@ class WP_Script_Modules {
 	}
 
 	/**
+	 * Holds the page back from here on, so that the import map can come first.
+	 *
+	 * Browsers have to read the import map before they load the first module, and Firefox only
+	 * reads one. What belongs in it is known in the footer, when everything is enqueued.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @see WP_Script_Modules::print_import_map()
+	 */
+	public function hold_page_for_import_map(): void {
+		$this->is_page_held = true;
+		ob_start(
+			function ( string $html, int $phase ): string {
+				if ( $phase & PHP_OUTPUT_HANDLER_CLEAN ) {
+					// Nothing of it shows. After the last time, the page is not held anymore.
+					$this->is_page_held = $this->is_page_held && ! ( $phase & PHP_OUTPUT_HANDLER_FINAL );
+					return '';
+				}
+				if ( ! $this->is_page_held ) {
+					return $html;
+				}
+				$this->is_page_held = false;
+				if ( null === $this->held_imports ) {
+					// The page has to show before its footer, for example with the progress of an update.
+					foreach ( array_keys( $this->registered ) as $id ) {
+						$this->early_imports[ $id ] = $this->get_src( $id );
+					}
+					$this->early_imports = array_filter( $this->early_imports );
+					$this->held_imports  = $this->early_imports;
+				}
+				return $this->get_import_map_tag( $this->held_imports, $html ) . $html;
+			}
+		);
+		$this->held_level = ob_get_level();
+	}
+
+	/**
+	 * Shows what is held back so far, if it has no module yet.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @see WP_Script_Modules::hold_page_for_import_map()
+	 */
+	public function show_page_until_first_module(): void {
+		if (
+			$this->is_page_held &&
+			ob_get_level() === $this->held_level &&
+			! preg_match( '/modulepreload|importmap|type\s*=\s*["\']?module/i', (string) ob_get_contents() )
+		) {
+			$this->is_page_held = false;
+			ob_end_flush();
+			$this->hold_page_for_import_map();
+		}
+	}
+
+	/**
 	 * Prints the import map using a script tag with a type="importmap" attribute.
+	 *
+	 * When the page is held back, the import map comes before what is held.
 	 *
 	 * @since 6.5.0
 	 */
 	public function print_import_map() {
-		$import_map = $this->get_import_map();
-		if ( ! empty( $import_map['imports'] ) ) {
-			wp_print_inline_script_tag(
-				(string) wp_json_encode( $import_map, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ),
-				array(
-					'type' => 'importmap',
-					'id'   => 'wp-importmap',
-				)
-			);
+		$imports = $this->get_import_map()['imports'];
+		if ( $this->is_page_held ) {
+			$this->held_imports = $imports;
+			// Otherwise, a plugin still has a buffer of its own, and PHP ends both.
+			if ( ob_get_level() === $this->held_level ) {
+				ob_end_flush();
+			}
+			return;
 		}
+		echo $this->get_import_map_tag( array_diff_key( $imports, $this->early_imports ) );
+	}
+
+	/**
+	 * Returns the script tag with an import map.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @param array<string, string> $imports The URLs, by the identifiers of the script modules.
+	 * @param string                $html    Optional. The page after the import map. When it has the import map of a
+	 *                                       plugin, the tag has that one too, because Firefox only reads the first.
+	 * @return string The tag, or an empty string without imports.
+	 */
+	private function get_import_map_tag( array $imports, string $html = '' ): string {
+		$import_map = array( 'imports' => $imports );
+		if ( str_contains( $html, 'importmap' ) ) {
+			$processor = new WP_HTML_Tag_Processor( $html );
+			while ( $processor->next_tag( 'SCRIPT' ) ) {
+				$other = 'importmap' === $processor->get_attribute( 'type' ) ? json_decode( $processor->get_modifiable_text(), true ) : null;
+				if ( is_array( $other ) ) {
+					// Like in a browser with several, the first one on the page wins.
+					$import_map = array_replace_recursive( $import_map, $other );
+				}
+			}
+		}
+		$import_map = array_filter( $import_map );
+		if ( ! $import_map ) {
+			return '';
+		}
+		return wp_get_inline_script_tag(
+			(string) wp_json_encode( $import_map, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ),
+			array(
+				'type' => 'importmap',
+				'id'   => 'wp-importmap',
+			)
+		);
 	}
 
 	/**

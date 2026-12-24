@@ -22,6 +22,8 @@ class Tests_Admin_WpAdminAppDashboard extends WP_UnitTestCase {
 
 	public function set_up() {
 		parent::set_up();
+		// Other tests leave boxes behind, also removed ones.
+		unset( $GLOBALS['wp_meta_boxes'] );
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 		set_current_screen( 'dashboard' );
 		// WordPress asks whether the version of PHP is up to date.
@@ -37,8 +39,6 @@ class Tests_Admin_WpAdminAppDashboard extends WP_UnitTestCase {
 		unset(
 			$GLOBALS['wp_meta_boxes'],
 			$GLOBALS['wp_dashboard_control_callbacks'],
-			$GLOBALS['wp_registered_widgets'],
-			$GLOBALS['wp_registered_widget_controls'],
 			$_GET['edit'],
 			$_SERVER['HTTP_X_WP_REACT_ROWS']
 		);
