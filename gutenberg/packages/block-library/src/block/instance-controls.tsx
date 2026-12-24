@@ -363,7 +363,7 @@ function Controls( {
 	return (
 		<InspectorControls group="content">
 			{ hasNotices && (
-				<PanelBody>
+				<PanelBody name="notices">
 					<Stack direction="column" gap="lg">
 						{ lostContent.map( ( item ) => (
 							<LostContentNotice
