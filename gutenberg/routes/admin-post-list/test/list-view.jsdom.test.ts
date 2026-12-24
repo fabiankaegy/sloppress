@@ -194,6 +194,13 @@ describe( 'getViewLayers', () => {
 			fields: [ 'date' ],
 			showMedia: false,
 		} );
+
+		// Columns that nobody changed are not saved, so that new ones of plugins show.
+		change( { fields: getViewLayers( current ).defaultView.fields } );
+		changeType( 'list' );
+		changeType( 'table' );
+		expect( current.persistedView ).not.toHaveProperty( 'fields' );
+		expect( current.persistedView ).not.toHaveProperty( 'tableFields' );
 	} );
 } );
 
