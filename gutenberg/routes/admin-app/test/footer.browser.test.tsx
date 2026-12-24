@@ -3,7 +3,7 @@ import { page } from 'vitest/browser';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Button as WCButton } from '@wordpress/components';
 import '@wordpress/theme/design-tokens.css';
-import '@wordpress/components/build-style/style.css';
+import '@wordpress/components/src/style.scss';
 import { AdminPanel } from '../panel';
 import '../style.css';
 
