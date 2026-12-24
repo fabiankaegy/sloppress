@@ -11,25 +11,27 @@
 }
 
 /*
- * Without the app, the classic screen shows. The ID in the body is for the screens about
- * WordPress, which have a rule of their own.
+ * Without the app, the classic screen shows. A script adds the class when the app opens. With
+ * `body:has(…)`, browsers calculate the styles of the whole page again for every element that
+ * something adds. The ID in the body is for the screens about WordPress, which have a rule of
+ * their own.
  */
-body.js:has(.admin-app) #screen-meta {
+body.has-admin-app #screen-meta {
 	margin: 0;
 }
 
-body.js:has(.admin-app) #wpwrap :is(#wpcontent, #wpbody-content) {
+body.has-admin-app #wpwrap :is(#wpcontent, #wpbody-content) {
 	min-height: 0;
 	background: var(--wp-admin-chrome-bg);
 }
 
-body.js:has(.admin-app) #wpbody-content {
+body.has-admin-app #wpbody-content {
 	padding-bottom: 0;
 }
 
 /* The menu of the screen has these. */
-body.js:has(.admin-app) #screen-meta-links,
-body.js:has(.admin-app) #wpfooter {
+body.has-admin-app #screen-meta-links,
+body.has-admin-app #wpfooter {
 	display: none;
 }
 
@@ -37,7 +39,7 @@ body.js:has(.admin-app) #wpfooter {
  * What scripts of plugins add outside of the app, such as the bar of WooCommerce, is above it. The
  * height of that is `--wp-admin-app-top`. See `wp_admin_app_print_layout_script()`.
  */
-body.js:has(.admin-app) #wp-admin-app-place {
+body.has-admin-app #wp-admin-app-place {
 	margin: 0;
 }
 
@@ -76,7 +78,7 @@ body.js:has(.admin-app) #wp-admin-app-place {
 		min-height: calc(max(100vh - 32px, var(--wp-admin-app-menu, 0px)) - var(--wp-admin-app-top, 0px));
 	}
 
-	body.js:has(.admin-app) #wpcontent > :not(#wpadminbar, #wpbody) {
+	body.has-admin-app #wpcontent > :not(#wpadminbar, #wpbody) {
 		position: sticky;
 		z-index: 2;
 		top: 32px;
