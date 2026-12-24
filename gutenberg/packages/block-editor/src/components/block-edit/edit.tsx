@@ -148,6 +148,14 @@ const EditWithGeneratedProps = ( props: BlockEditPublicProps ) => {
 						) {
 							// Return null if value is not a valid URL.
 							attributesFromSources[ attributeName ] = null;
+						} else if (
+							typeof value === 'number' &&
+							blockType?.attributes?.[ attributeName ]?.type !==
+								'number'
+						) {
+							// Text can show a number, as it does on the server.
+							attributesFromSources[ attributeName ] =
+								String( value );
 						} else {
 							attributesFromSources[ attributeName ] = value;
 						}
@@ -164,6 +172,7 @@ const EditWithGeneratedProps = ( props: BlockEditPublicProps ) => {
 			attributes,
 			bindableAttributes,
 			blockBindings,
+			blockType,
 			clientId,
 			context,
 			registeredSources,
