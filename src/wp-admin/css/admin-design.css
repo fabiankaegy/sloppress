@@ -599,29 +599,29 @@
  * WooCommerce has a bar above its screens, with the title of the screen. The app has that already, and also the
  * help and the screen options. So the bar only keeps what is its own, on the frame, and shows when there is any.
  */
-body.js:has(.admin-app) .woocommerce-layout__header {
+.wp-admin-app-page body .woocommerce-layout__header {
 	--woocommerce-admin-header-height: 36px;
 	border: 0;
 	background: var(--wp-admin-chrome-bg);
 }
 
-body.js:has(.admin-app) .woocommerce-layout__header:not(:has(.woocommerce-layout__activity-panel-tab)),
-body.js:has(.admin-app) .woocommerce-layout__header :is(.woocommerce-layout__header-heading, .woocommerce-layout__header-meta-icon),
-body.js:has(.admin-app) #wpbody-content > .woocommerce-layout:has(> :only-child > .woocommerce-layout__notice-list:only-child:empty) {
+.wp-admin-app-page body .woocommerce-layout__header:not(:has(.woocommerce-layout__activity-panel-tab)),
+.wp-admin-app-page body .woocommerce-layout__header :is(.woocommerce-layout__header-heading, .woocommerce-layout__header-meta-icon),
+.wp-admin-app-page #wpbody-content > .woocommerce-layout:not(:has(.woocommerce-layout__primary > :not(.woocommerce-layout__notice-list:empty))) {
 	display: none;
 }
 
-body.js:has(.admin-app) .woocommerce-layout__header :is(.woocommerce-layout__header-wrapper, .woocommerce-layout__activity-panel, .woocommerce-layout__activity-panel-tabs, .woocommerce-layout__activity-panel-tab) {
+.wp-admin-app-page body .woocommerce-layout__header :is(.woocommerce-layout__header-wrapper, .woocommerce-layout__activity-panel, .woocommerce-layout__activity-panel-tabs, .woocommerce-layout__activity-panel-tab) {
 	justify-content: flex-end;
 	height: var(--woocommerce-admin-header-height);
 	min-height: 0;
 }
 
-body.js:has(.admin-app) .woocommerce-layout__header .woocommerce-layout__activity-panel-tab.components-button {
+.wp-admin-app-page body .woocommerce-layout__header .woocommerce-layout__activity-panel-tab.components-button {
 	color: var(--wp-admin-chrome-fg);
 }
 
-body.js:has(.admin-app) .woocommerce-layout__header .woocommerce-layout__activity-panel-tab.components-button:is(:hover, .is-active, .is-opened):not(:disabled, [aria-disabled="true"]) {
+.wp-admin-app-page body .woocommerce-layout__header .woocommerce-layout__activity-panel-tab.components-button:is(:hover, .is-active, .is-opened):not(:disabled, [aria-disabled="true"]) {
 	background: var(--wp-admin-chrome-hover);
 	color: var(--wp-admin-chrome-fg);
 }
