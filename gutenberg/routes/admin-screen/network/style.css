@@ -14,7 +14,7 @@
 	}
 
 	summary {
-		cursor: pointer;
+		cursor: var(--wpds-cursor-control);
 	}
 }
 
@@ -101,4 +101,11 @@
 		font-size: var(--wpds-typography-font-size-sm);
 		line-height: 1.6;
 	}
+}
+
+/* The label of a group is in capitals, which changes the name of a site. */
+.admin-app__content-choice [role="radiogroup"] > :first-child {
+	font-size: var(--wpds-typography-font-size-md);
+	letter-spacing: normal;
+	text-transform: none;
 }
