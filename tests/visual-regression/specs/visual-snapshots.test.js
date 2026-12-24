@@ -8,7 +8,7 @@ const elementsToHide = [
 
 test.describe( 'Admin Visual Snapshots', () => {
 	test( 'All Posts', async ({ admin, page }) => {
-		await admin.visitAdminPage( '/edit.php' );
+		await admin.visitAdminPage( '/edit.php', 'posts_list=classic' );
 		await expect( page ).toHaveScreenshot( 'All Posts.png', {
 			mask: elementsToHide.map( ( selector ) => page.locator( selector ) ),
 		});
@@ -43,7 +43,7 @@ test.describe( 'Admin Visual Snapshots', () => {
 	} );
 
 	test( 'All Pages', async ({ admin, page }) => {
-		await admin.visitAdminPage( '/edit.php', 'post_type=page' );
+		await admin.visitAdminPage( '/edit.php', 'post_type=page&posts_list=classic' );
 		await expect( page ).toHaveScreenshot( 'All Pages.png', {
 			mask: elementsToHide.map( ( selector ) => page.locator( selector ) ),
 		});

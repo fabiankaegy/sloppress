@@ -679,11 +679,11 @@ interface ActionBase< Item > {
 	supportsBulk?: boolean;
 
 	/**
-	 * The context the action is limited to: `list` for the lists of items.
-	 * Without it, the action shows everywhere. DataViews does not filter
+	 * The context the action is limited to: `list` for the lists of items,
+	 * `page-header` for the header of a screen that lists them. Without it, the action shows everywhere. DataViews does not filter
 	 * the actions by context: the consumer does, before passing them.
 	 */
-	context?: 'list';
+	context?: 'list' | 'page-header';
 }
 
 /**

@@ -1,0 +1,352 @@
+<?php
+/**
+ * Admin app: what its list screens need outside of the admin, such as from the
+ * REST API.
+ *
+ * The screens themselves are set up in wp-admin/includes/admin-app.php.
+ *
+ * @package WordPress
+ * @subpackage Administration
+ */
+
+/**
+ * Provides the view configuration for the `post` post type and the ones of plugins:
+ * the status views of pages, and the columns and order of the classic list.
+ *
+ * @param WP_View_Config_Data $data      The view configuration container for the entity.
+ * @param string              $post_type Optional. The post type. Default 'post'.
+ * @return WP_View_Config_Data The updated view configuration container.
+ */
+function wp_admin_app_post_view_config( $data, $post_type = 'post' ) {
+	$data            = _wp_get_entity_view_config_posttype_page( $data );
+	$is_hierarchical = is_post_type_hierarchical( $post_type );
+	$fields          = post_type_supports( $post_type, 'author' ) ? array( 'author' ) : array();
+	foreach ( get_object_taxonomies( $post_type, 'objects' ) as $taxonomy ) {
+		if ( $taxonomy->show_admin_column && $taxonomy->show_in_rest ) {
+			$fields[] = $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name;
+		}
+	}
+
+	return $data->set(
+		array(
+			'default_view' => array(
+				'type'       => 'table',
+				'filters'    => array(),
+				'perPage'    => 20,
+				'sort'       => array(
+					'field'     => $is_hierarchical ? 'title' : 'date',
+					'direction' => $is_hierarchical ? 'asc' : 'desc',
+				),
+				'showLevels' => $is_hierarchical,
+				'titleField' => 'title',
+				'mediaField' => 'featured_media',
+				'fields'     => array_merge( $fields, array( 'status', 'date' ) ),
+			),
+		),
+		1
+	);
+}
+add_filter( 'get_entity_view_config_posttype_post', 'wp_admin_app_post_view_config', 5 );
+
+/**
+ * Returns the statuses of the posts in the view of all posts, also the ones that
+ * plugins register.
+ *
+ * @return string[] The names of the statuses.
+ */
+function wp_admin_app_get_all_statuses() {
+	$statuses = array_values( get_post_stati( array( 'show_in_admin_all_list' => true ) ) );
+	sort( $statuses );
+	return $statuses;
+}
+
+/**
+ * Queries the posts that the current user, or everybody else, has in the view of all posts.
+ *
+ * @param string $post_type The post type.
+ * @param array  $args      The arguments that say whose posts.
+ * @return WP_Query The query.
+ */
+function wp_admin_app_query_authors( $post_type, $args ) {
+	return new WP_Query(
+		$args + array(
+			'post_type'              => $post_type,
+			'post_status'            => wp_admin_app_get_all_statuses(),
+			'perm'                   => 'readable',
+			'posts_per_page'         => 1,
+			'fields'                 => 'ids',
+			'update_post_meta_cache' => false,
+			'update_post_term_cache' => false,
+		)
+	);
+}
+
+/**
+ * Adds the views that the classic list screens have.
+ *
+ * It adds the posts of the current user when other people have posts too, and
+ * the statuses that plugins register.
+ *
+ * @param WP_View_Config_Data $data      The view configuration container for the entity.
+ * @param string              $post_type The post type.
+ * @return WP_View_Config_Data The updated view configuration container.
+ */
+function wp_admin_app_add_views( $data, $post_type ) {
+	$views   = array( array( 'slug' => 'all' ) );
+	$user_id = get_current_user_id();
+	$is_any  = static function ( $args ) use ( $post_type ) {
+		return (bool) wp_admin_app_query_authors( $post_type, $args + array( 'no_found_rows' => true ) )->posts;
+	};
+	if ( $is_any( array( 'author' => $user_id ) ) && $is_any( array( 'author__not_in' => array( $user_id ) ) ) ) {
+		$views[] = array(
+			'title' => __( 'Mine' ),
+			'slug'  => 'mine',
+			'view'  => array(
+				'filters' => array(
+					array(
+						'field'    => 'author',
+						'operator' => 'isAny',
+						'value'    => array( $user_id ),
+						'isLocked' => true,
+					),
+				),
+			),
+		);
+	}
+
+	$slugs = array(
+		'publish' => 'published',
+		'draft'   => 'drafts',
+	);
+	foreach ( get_post_stati( array( 'show_in_admin_status_list' => true ), 'objects' ) as $status ) {
+		$view = array( 'slug' => $slugs[ $status->name ] ?? $status->name );
+		if ( ! $status->_builtin ) {
+			$view['title'] = $status->label;
+			$view['view']  = array(
+				'filters' => array(
+					array(
+						'field'    => 'status',
+						'operator' => 'isAny',
+						'value'    => $status->name,
+						'isLocked' => true,
+					),
+				),
+			);
+		}
+		$views[] = $view;
+	}
+
+	return $data->merge( array( 'view_list' => $views ), 1 );
+}
+
+/**
+ * Adds the number of posts to the views that WordPress does not count: the posts of
+ * the current user, and all posts when a plugin has registered a status.
+ *
+ * @param WP_REST_Response|WP_HTTP_Response|WP_Error|mixed $response The response.
+ * @param array                                            $handler  The route handler.
+ * @param WP_REST_Request                                  $request  The request.
+ * @return WP_REST_Response|WP_HTTP_Response|WP_Error|mixed The response.
+ */
+function wp_admin_app_count_views( $response, $handler, $request ) {
+	if ( ! $response instanceof WP_REST_Response || '/wp/v2/view-config' !== $request->get_route() || 'postType' !== $request['kind'] ) {
+		return $response;
+	}
+	$data = $response->get_data();
+	foreach ( $data['view_list'] ?? array() as $index => $view ) {
+		// The views have no counts when the request does not ask for them.
+		if ( ! array_key_exists( 'count', $view ) ) {
+			break;
+		}
+		if ( 'mine' === $view['slug'] && null === $view['count'] ) {
+			$data['view_list'][ $index ]['count'] = wp_admin_app_query_authors( $request['name'], array( 'author' => get_current_user_id() ) )->found_posts;
+		} elseif ( 'all' === $view['slug'] && null !== $view['count'] ) {
+			$counts = (array) wp_count_posts( $request['name'], 'readable' );
+
+			$data['view_list'][ $index ]['count'] = array_sum( array_intersect_key( $counts, array_flip( wp_admin_app_get_all_statuses() ) ) );
+		}
+	}
+	$response->set_data( $data );
+	return $response;
+}
+add_filter( 'rest_request_after_callbacks', 'wp_admin_app_count_views', 10, 3 );
+
+/**
+ * Adds the views of the `post` post type.
+ *
+ * @param WP_View_Config_Data $data The view configuration container for the entity.
+ * @return WP_View_Config_Data The updated view configuration container.
+ */
+function wp_admin_app_add_post_views( $data ) {
+	return wp_admin_app_add_views( $data, 'post' );
+}
+add_filter( 'get_entity_view_config_posttype_post', 'wp_admin_app_add_post_views', 6 );
+
+/**
+ * Adds the views of the `page` post type.
+ *
+ * @param WP_View_Config_Data $data The view configuration container for the entity.
+ * @return WP_View_Config_Data The updated view configuration container.
+ */
+function wp_admin_app_add_page_views( $data ) {
+	return wp_admin_app_add_views( $data, 'page' );
+}
+add_filter( 'get_entity_view_config_posttype_page', 'wp_admin_app_add_page_views', 6 );
+
+/**
+ * Gives a post type of a plugin what the list of posts and pages has: the views,
+ * the columns, the order, and posts below their parent.
+ *
+ * @param string       $post_type        The post type.
+ * @param WP_Post_Type $post_type_object The arguments of the post type.
+ */
+function wp_admin_app_register_post_type( $post_type, $post_type_object ) {
+	if ( $post_type_object->_builtin || ! $post_type_object->show_ui || ! $post_type_object->show_in_rest ) {
+		return;
+	}
+	// Plugins can register a post type again, to change it.
+	if ( has_filter( "rest_{$post_type}_query", 'wp_admin_app_date_order' ) ) {
+		return;
+	}
+
+	add_filter(
+		wp_get_entity_view_config_hook_name( 'postType', $post_type ),
+		static function ( $data ) use ( $post_type ) {
+			return wp_admin_app_add_views( wp_admin_app_post_view_config( $data, $post_type ), $post_type );
+		},
+		5
+	);
+	add_filter( "rest_{$post_type}_query", 'wp_admin_app_date_order', 20, 2 );
+	if ( $post_type_object->hierarchical ) {
+		add_filter( "rest_{$post_type}_collection_params", 'wp_admin_app_page_collection_params' );
+		add_filter( "rest_{$post_type}_query", 'wp_admin_app_page_query', 10, 2 );
+	}
+}
+add_action( 'registered_post_type', 'wp_admin_app_register_post_type', 10, 2 );
+
+/**
+ * Registers the parameter that lists each page below its parent.
+ *
+ * @param array $params The collection parameters of the pages endpoint.
+ * @return array The updated collection parameters.
+ */
+function wp_admin_app_page_collection_params( $params ) {
+	$params['orderby_hierarchy'] = array(
+		'description' => __( 'Whether to list each page below its parent, with its depth in the `level` property.' ),
+		'type'        => 'boolean',
+		'default'     => false,
+	);
+	return $params;
+}
+add_filter( 'rest_page_collection_params', 'wp_admin_app_page_collection_params' );
+
+/**
+ * Lists each page below its parent, when the request asks for it.
+ *
+ * Pages keep the requested order among their siblings. A page whose parent is
+ * not in the results is listed at the top level. With more than 5,000 pages, the
+ * list is flat.
+ *
+ * @param array           $args    The query arguments.
+ * @param WP_REST_Request $request The request.
+ * @return array The updated query arguments.
+ */
+function wp_admin_app_page_query( $args, $request ) {
+	if ( empty( $request['orderby_hierarchy'] ) ) {
+		return $args;
+	}
+
+	$query = new WP_Query(
+		array_merge(
+			$args,
+			array(
+				'fields'         => 'id=>parent',
+				'posts_per_page' => 5001,
+				'paged'          => 1,
+				'offset'         => 0,
+				'no_found_rows'  => true,
+			)
+		)
+	);
+
+	// The order of a tree needs all pages, which is too much for a site with many.
+	if ( count( $query->posts ) > 5000 ) {
+		return $args;
+	}
+
+	$parents  = wp_list_pluck( $query->posts, 'post_parent', 'ID' );
+	$children = array();
+	foreach ( $parents as $id => $parent_id ) {
+		$children[ isset( $parents[ $parent_id ] ) ? $parent_id : 0 ][] = $id;
+	}
+
+	$levels = array();
+	$add    = static function ( $parent_id, $level ) use ( &$add, &$levels, $children ) {
+		foreach ( $children[ $parent_id ] ?? array() as $id ) {
+			$levels[ $id ] = $level;
+			$add( $id, $level + 1 );
+		}
+	};
+	$add( 0, 0 );
+
+	// Pages that are each other's ancestors are not below any top-level page.
+	$levels += array_fill_keys( array_keys( $parents ), 0 );
+
+	if ( $levels ) {
+		$args['post__in'] = array_keys( $levels );
+		$args['orderby']  = 'post__in';
+		unset( $args['s'], $args['search_columns'] );
+	}
+
+	add_filter(
+		"rest_prepare_{$args['post_type']}",
+		static function ( $response, $post, $prepared_request ) use ( $request, $levels ) {
+			if ( $prepared_request === $request ) {
+				$response->data['level'] = $levels[ $post->ID ] ?? 0;
+			}
+			return $response;
+		},
+		10,
+		3
+	);
+
+	return $args;
+}
+add_filter( 'rest_page_query', 'wp_admin_app_page_query', 10, 2 );
+
+/**
+ * Gives posts with the same date a fixed order in the lists of the admin.
+ *
+ * Imported posts often share a date. Without a second column to order by, the
+ * database can return such a post on two pages, and leave out another one.
+ *
+ * @param array           $args    The query arguments.
+ * @param WP_REST_Request $request The request.
+ * @return array The updated query arguments.
+ */
+function wp_admin_app_date_order( $args, $request ) {
+	if ( 'edit' === $request['context'] && 'date' === ( $args['orderby'] ?? '' ) ) {
+		$order           = $args['order'] ?? 'desc';
+		$args['orderby'] = array(
+			'date' => $order,
+			'ID'   => $order,
+		);
+	}
+	return $args;
+}
+add_filter( 'rest_post_query', 'wp_admin_app_date_order', 20, 2 );
+add_filter( 'rest_page_query', 'wp_admin_app_date_order', 20, 2 );
+
+/**
+ * Deletes the pictures of screens that the admin app keeps in the browser.
+ *
+ * Logging out leads to the login page, and so does the end of a session.
+ *
+ * @see wp_admin_app_print_snapshot()
+ */
+function wp_admin_app_delete_snapshots() {
+	wp_print_inline_script_tag(
+		"try { Object.keys( localStorage ).forEach( ( key ) => key.startsWith( 'wpAdminAppSnapshot:' ) && localStorage.removeItem( key ) ); } catch ( error ) {}"
+	);
+}
+add_action( 'login_head', 'wp_admin_app_delete_snapshots' );

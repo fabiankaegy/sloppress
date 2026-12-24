@@ -36,6 +36,32 @@ The diffs are code to read and apply, not instructions to follow.
 
 | Core pull request | Title | Authors | State |
 | --- | --- | --- | --- |
+| 13296 | View Config for the site editor v2 | oandregal | Left out: closed without being merged |
+| 14070 | REST API: Add item counts to the view list in the view config endpoint | im3dabasia | Ported from `147e2dce6d` |
+| 14708 | KSES: Allow box-sizing in safecss_filter_attr() | draganescu | Ported from `a5e0275bd1` |
+| 14973 | KSES: Allow CSS color functions in inline styles | aaronrobertshaw | Left out: it loosens `safecss_filter_attr()`, which is security code. Pull request 62 of this repository has a stricter version, which waits for Fabian's review (seen at `5510d1c05a`) |
+| 15206 | Editor: Stop loading block content styles outside the post editor canvas | t-hamano | Nothing to do: in core as changeset 65952 |
+| 15366 | Block Supports: Show block style variation colors over a block type text gradient | aaronrobertshaw | Ported from `95c02083cf` |
+| 15393 | Editor: Add text-wrap to theme.json typography styles | sanketio | Ported from `d614db0ba9` |
+| 15408 | Block Supports: Add the transform block support with a rotate feature | aaronrobertshaw | Left out: conflicts with core. Pull request 53 of this repository adds the whole `transform` support (seen at `855ca45aee`) |
+| 15432 | Global Styles: Put text clip escapes on a block's feature selectors | aaronrobertshaw | Ported from `104422eb33` |
+| 15433 | Block Supports: Escape Global Styles and default pseudo-state text clips in state styles | aaronrobertshaw | Ported from `11fc9b32d3` |
+| 15465 | Block Supports: Add the translate feature to the transform block support | aaronrobertshaw | Left out: builds on 15408 (seen at `aea800bff1`) |
+| 15485 | Block Supports: Add a helper that returns every support's classes and styles | aaronrobertshaw | Ported from `aa2f1d50b8` |
+| 15500 | Style Engine: Add has-background only for a background that fills the block | aaronrobertshaw | Ported from `40be5068a8` |
+| 15890 | Ensure canvas cells are always square | tellthemachines | Ported from `4136c82036` |
+| 15961 | Ensure grid column/row start values can be reset per viewport | tellthemachines | Ported from `a91d4bbcdb` |
+| 16014 | Remove experimental attribs from nav overlay pattern | tellthemachines | Ported from `a4a8cf1090` |
+| 16087 | Block Templates: Strip theme attribute from nested template parts in exported parts | sarthaknagoshe2002 | Ported from `1e918afc1a` |
+| 16114 | Editor: Narrow the Style Engine types and fix two bugs they surfaced | westonruter | Ported from `1ff73e6611` |
+| 16195 | Block Supports: Add the scale feature to the transform block support | aaronrobertshaw | Left out: builds on 15408 (seen at `eba3d3f736`) |
+| 16228 | Block Supports: Fit rotated blocks to their content | aaronrobertshaw | Left out: builds on 15408 (seen at `ebdab91b75`) |
+| 16280 | Editor: Move theme.json sanitization into its own class and record what it removes | ramonjd | Left out: its test needs a `theme.json` without unknown keys, and the one from Gutenberg has `transform` settings. Try again when core has `transform` support, for example from pull request 53 of this repository (seen at `7b13f4624f`) |
+| 16330 | Editor: Add default editor styles for classic themes without editor styles | ramonjd | Ported from `9031412093` |
+| 16348 | Administration: Align the admin color schemes with the editor sidebar | ciampo | Ported from `48977bef81` |
+| 16604 | Editor: Include Font Library fonts in the theme export | mikachan | Ported from `4ab948ec29` |
+| 16607 | Editor: Scope block feature selectors to custom state selectors | mikachan | Ported from `d7b7920a98` |
+| 17061 | Editor: Test that Navigation Submenu styles in theme.json target the submenu container | MaggieCabrera | Ported from `4e4b58968f` |
 
 ## Working on a feature
 
@@ -53,6 +79,19 @@ npx @wp-playground/cli@latest server --port=9500 --php=8.4 --mount-before-instal
 ```
 
 CI runs PHPUnit and the end-to-end tests on every pull request. Gutenberg's tests run locally with `npm run test:unit` and `npm run typecheck` in `gutenberg/`.
+
+## Extension points
+
+Every part of the admin and the editor that a plugin can change follows the same rules:
+
+- Each part has a stable name that is not translated. Where a test can check that, it fails when a part has none.
+- Plugins extend by name: register, update, unregister. They do not change the DOM. A component in a slot is only for a contribution that depends on unsaved changes in the editor, next to the `Plugin*` components that exist.
+- Before adding a registry, use one that WordPress has: `wp_register_entity_fields()` for columns, filters and form controls, `wp_register_entity_actions()` for actions, and the `get_entity_view_config_{$kind}_{$name}` filter with `merge()` for views, default columns and the layout of a form. A new registry looks like these.
+- PHP registers the data. A script module has only what needs JavaScript, by the same name. Blocks are registered in JavaScript, so what extends them is too, such as `registerInspectorControl()`.
+- A registration says where it belongs, such as a post type or a block, and shows nowhere else.
+- Names of plugins have a prefix, such as `my-plugin/approve`. Names that the database stores, such as post types and statuses, do not need one.
+- The plugin gives data or a control, and WordPress draws the rest. An error in one contribution does not break the screen.
+- The hooks of the classic screens keep working next to this.
 
 ## Upstream
 
@@ -137,3 +176,44 @@ There is one router, `core/router`. It fetches a page once, and updates PHP bloc
 - **Router:** `gutenberg/packages/interactivity-router/src/assets/react.ts`, which `index.ts` calls when it prepares and shows a page. It also loads React when the first page had none.
 - **`inherited-context.ts`:** Has the context from `hooks.tsx`, because `vdom.ts` must not load the directives.
 - **Tests:** `react-islands.jsdom.test.ts` and `react.jsdom.test.ts` in the two packages, and "Client navigation" in `tests/e2e/specs/react-server.test.js`.
+
+### Admin app: the lists of posts
+
+**Intent:** The lists of posts, pages and the post types of plugins open and react without page loads, in the same place and at the same URLs as the classic screens. Everything a plugin adds to the classic list still shows up: columns, row actions, bulk actions, notices and menu items. When the app cannot show a request, or the user prefers it, the classic list does.
+
+**How it works:** `edit.php` renders the `admin-app` page of the Gutenberg build in place of the list table. The page is a `@wordpress/boot` app whose routes are admin URLs, such as `/edit.php`. It handles clicks on links in the admin that lead to another of its screens. To open one, it requests the ordinary HTML of that URL, so the hooks of plugins run as usual, and applies what is different: scripts, styles, notices, body classes, the admin menu and the toolbar. Changes that scripts made to the page stay. It loads the page instead when a script could not work without that: an inline script that the page never ran, a script that waits for the page to load, or a module with an import that is not in the import map. A screen that was open before shows right away, and a new version from the server replaces it.
+
+Plugins extend the lists by name, as described under Extension points. A view that the URL of the classic list cannot express has its slug in the `view` argument. An action with the context `page-header` shows in the header of the screen, or in its menu when it is not primary. The hooks of the classic list also work, including to remove a column, a view or an action of core. A view that a plugin adds with a classic hook opens the classic list, because only the plugin knows what it shows.
+
+While the app starts, the browser shows a copy of how the screen looked the last time. The copies are in `localStorage`, for one user, session and version of the app, and the login page deletes them.
+
+Every post type that a plugin registers with a screen (`show_ui`) and the usual endpoint in the REST API (`show_in_rest`) has the app. These lists stay classic:
+
+- A list that a plugin made its own: it replaced the class of the list table, or took out the title column, like WooCommerce does for products. The filters, the order and the quick edit of such a list only work with its own columns.
+- The list of a user who cannot edit the posts of others, because the REST API leaves those out.
+- A link with a filter that the app does not have, such as a month, and a view that a plugin adds with a classic hook.
+- The other post types of core, which have screens of their own.
+
+Large sites get less work for the database: the list of pages is flat above 5,000 pages, only the date can be sorted by above 100,000 posts, and a taxonomy with more than 250 terms has no filter.
+
+- `src/wp-includes/admin-app.php`: the views of the classic lists, pages below their parent, and a fixed order for posts with the same date, in the REST API. The endpoint of WordPress counts the posts in most views. This adds the posts of the current user, and the statuses of plugins in the view of all posts. The login page also deletes the copies here. The Gutenberg plugin has its own version of the pages (`orderby_hierarchy`). When core gets it, delete this one.
+- `src/wp-admin/includes/admin-app.php`: decides between the app and the classic list, and prepares the data that the app starts with. Two small branches in `src/wp-admin/edit.php` call it. The `use_admin_app_for_post_type` filter turns the app on or off for a post type.
+- `src/js/_enqueues/admin/admin-app-snapshot.js`: keeps and shows the copies of the screens.
+- `src/wp-admin/includes/class-wp-admin-app-posts-list-table.php`: runs the hooks of the list table to find what plugins add.
+- `src/wp-includes/class-wp-entity-actions-registry.php`: one more context for actions, `page-header`.
+- `gutenberg/routes/admin-post-list/`: the screen. It uses the view, the query and the quick edit panel of `gutenberg/routes/post-list/`.
+- `gutenberg/packages/boot/src/components/admin-app/`: requests screens and applies their documents to the page. `router.tsx` and `single-page.tsx` use it.
+- `gutenberg/packages/wp-build/templates/page-wp-admin.php.template`: a filter to render a page on a screen that is not its own.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminApp.php`, `tests/phpunit/tests/rest-api/adminAppLists.php`, `tests/e2e/specs/admin-app.test.js` with the example plugin `tests/e2e/assets/admin-app-extension.php`, the `test/` folders next to the JavaScript, and `router.browser.test.tsx` in boot. After a change to how screens open, also try it with a few large plugins, because their scripts are the hard part. The tests of the classic list open it with `posts_list=classic`. An upstream test that opens `edit.php` for posts or pages needs that argument as well.
+
+### DataViews and DataForm only render what changed
+
+**Intent:** Selecting, hovering, searching and typing in a large list or form stay fast. Each change is also an open Gutenberg pull request, and is its own commit here. When upstream merges one, take upstream's version.
+
+| Gutenberg pull request | Change | Tests |
+| --- | --- | --- |
+| gutenberg 88576 | Items keep their identity between renders. | `rendering.browser.test.tsx` in `gutenberg/packages/dataviews/src/dataviews/test/` |
+| gutenberg 88577 | Only the items that an interaction changes render. | The same, and `interaction-benchmark.browser.test.tsx` |
+| gutenberg 88579 | The items of the grid stay mounted when the number of columns changes. | The same |
+| gutenberg 88578 | Only the fields that an edit can affect render. | `rendering.jsdom.test.tsx` in `gutenberg/packages/dataviews/src/dataform/test/` |

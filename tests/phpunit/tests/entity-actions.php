@@ -772,7 +772,7 @@ class Tests_Entity_Actions extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'isEligible', $actions['archive'], 'A property only a script module can provide is removed.' );
 		$this->assertCount( 1, $reported );
 		$this->assertStringContainsString( 'postType "page"', $reported[0], 'The notice names the entity.' );
-		$this->assertStringContainsString( ': archive (context is not one of list.)', $reported[0], 'The notice names the action and its value DataViews does not support.' );
+		$this->assertStringContainsString( ': archive (context is not one of list and page-header.)', $reported[0], 'The notice names the action and its value DataViews does not support.' );
 		$this->assertStringContainsString( 'archive (isEligible can only come from a script module', $reported[0], 'The notice names the property that is removed.' );
 		$this->assertStringContainsString( 'export (modalSize is not one of small, medium, large, and fill.)', $reported[0], 'The notice names every value DataViews does not support.' );
 		$this->assertStringNotContainsString( 'feature', $reported[0], 'The other actions of the call are not reported.' );

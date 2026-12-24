@@ -1,0 +1,16 @@
+.notices {
+	padding: 0 var(--wpds-dimension-padding-2xl);
+}
+
+.notices :global(.wp-header-end) {
+	margin: 0;
+}
+
+.notices :global(:is(.notice, .updated, .error)) {
+	margin: var(--wpds-dimension-gap-lg) 0 0;
+}
+
+/* Leaves room for the columns of plugins. Most columns only have a word or two. */
+.page td > :global(.dataviews-view-table__cell-content-wrapper) {
+	min-width: 9ch;
+}

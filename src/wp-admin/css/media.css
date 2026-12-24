@@ -202,7 +202,7 @@
 	height: 100%;
 	margin-top: -22px;
 	border-radius: 22px;
-	background-color: #2271b1;
+	background-color: #006daa;
 	box-shadow: inset 0 0 2px rgba(0, 0, 0, 0.3);
 }
 
@@ -625,7 +625,7 @@ border color while dragging a file over the uploader drop area */
 
 .media-frame.mode-select .attachments-browser.fixed .media-toolbar {
 	position: fixed;
-	top: 32px;
+	top: var(--wp-admin--admin-bar--height);
 	left: auto;
 	right: 20px;
 	margin-top: 0;
@@ -1414,7 +1414,7 @@ video {
 
 @media only screen and (max-width: 782px) {
 	.media-frame.mode-select .attachments-browser.fixed .media-toolbar {
-		top: 46px;
+		top: var(--wp-admin--admin-bar--height);
 		right: 10px;
 	}
 

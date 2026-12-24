@@ -232,9 +232,14 @@ if ( $doaction ) {
 	exit;
 }
 
-$wp_list_table->prepare_items();
+$use_admin_app = wp_use_admin_app_post_list( $post_type, $wp_list_table );
 
-wp_enqueue_script( 'inline-edit-post' );
+if ( $use_admin_app ) {
+	wp_admin_app_post_list_init( $post_type );
+} else {
+	$wp_list_table->prepare_items();
+	wp_enqueue_script( 'inline-edit-post' );
+}
 wp_enqueue_script( 'heartbeat' );
 
 if ( 'wp_block' === $post_type ) {
@@ -481,6 +486,14 @@ if ( $messages ) {
 unset( $messages );
 
 $_SERVER['REQUEST_URI'] = remove_query_arg( array( 'locked', 'skipped', 'updated', 'deleted', 'trashed', 'untrashed' ), $_SERVER['REQUEST_URI'] );
+
+if ( $use_admin_app ) {
+	echo '</div>';
+	wp_admin_app_post_list_render( $post_type );
+	return;
+}
+
+wp_admin_app_post_list_link( $post_type );
 ?>
 
 <?php $wp_list_table->views(); ?>

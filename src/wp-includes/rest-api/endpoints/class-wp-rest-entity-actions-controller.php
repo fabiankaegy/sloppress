@@ -275,7 +275,7 @@ class WP_REST_Entity_Actions_Controller extends WP_REST_Controller {
 					'type'        => 'boolean',
 				),
 				'context'           => array(
-					'description' => __( 'The context the action is limited to, such as `list` for the lists of items. Without it, the action shows everywhere.' ),
+					'description' => __( 'The context the action is limited to, such as `list` for the lists of items, or `page-header` for the header of a screen that lists them. Without it, the action shows everywhere.' ),
 					'type'        => 'string',
 					'enum'        => WP_Entity_Actions_Registry::SUPPORTED_VALUES['context'],
 				),
