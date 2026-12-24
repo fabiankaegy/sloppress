@@ -3,6 +3,8 @@ import { useRef, useLayoutEffect } from '@wordpress/element';
 import { Spinner as WCSpinner } from '@wordpress/components';
 import { useSelect } from '@wordpress/data';
 import { privateApis as blockEditorPrivateApis } from '@wordpress/block-editor';
+import { store as editorStore } from '@wordpress/editor';
+import { inertValue } from '@wordpress/react-inert-value';
 import { store as editPostStore } from '../../../store';
 import { unlock } from '../../../lock-unlock';
 import type { MetaBoxesProps } from '../types';
@@ -59,9 +61,13 @@ function MetaBoxesArea( { location }: MetaBoxesProps ) {
 		};
 	}, [ location ] );
 
-	const isSaving = useSelect( ( select ) => {
-		return select( editPostStore ).isSavingMetaBoxes();
-	}, [] );
+	const { isSaving, isLocked } = useSelect(
+		( select ) => ( {
+			isSaving: select( editPostStore ).isSavingMetaBoxes(),
+			isLocked: select( editorStore ).isPostContentLocked(),
+		} ),
+		[]
+	);
 
 	const classes = clsx( 'edit-post-meta-boxes-area', `is-${ location }`, {
 		'is-loading': isSaving,
@@ -79,6 +85,8 @@ function MetaBoxesArea( { location }: MetaBoxesProps ) {
 			<div
 				className="edit-post-meta-boxes-area__container"
 				ref={ container }
+				// Not `disabled`, because browsers leave disabled fields out when they save.
+				inert={ inertValue( isLocked ) }
 			/>
 			<div className="edit-post-meta-boxes-area__clear" />
 		</div>

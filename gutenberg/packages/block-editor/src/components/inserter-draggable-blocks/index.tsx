@@ -39,7 +39,7 @@ export default function InserterDraggableBlocks( {
 		[ icon, isPattern, blockName ]
 	);
 
-	const { startDragging, stopDragging } = unlock(
+	const { setInsertionPreview, startDragging, stopDragging } = unlock(
 		useDispatch( blockEditorStore )
 	);
 
@@ -66,6 +66,9 @@ export default function InserterDraggableBlocks( {
 			transferData={ { type: 'inserter', blocks: draggableBlocks } }
 			onDragStart={ ( event ) => {
 				startDragging();
+				if ( isPattern ) {
+					setInsertionPreview( draggableBlocks );
+				}
 				const addedTypes = new Set< string >();
 				for ( const block of draggableBlocks ) {
 					const type = `wp-block:${ block.name }`;

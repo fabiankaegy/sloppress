@@ -1,19 +1,14 @@
-import type { Block } from '@wordpress/blocks';
-import { useCallback, useMemo } from '@wordpress/element';
-import { cloneBlock, createBlock } from '@wordpress/blocks';
-import { useDispatch, useSelect } from '@wordpress/data';
-import { __, sprintf } from '@wordpress/i18n';
-import { store as noticesStore } from '@wordpress/notices';
+import { useMemo } from '@wordpress/element';
+import { useSelect } from '@wordpress/data';
 import { store as blockEditorStore } from '../../../store';
 import { unlock } from '../../../lock-unlock';
 import {
 	isNavigationOverlayContextKey,
 	userPatternCategoriesSelectKey,
 } from '../../../store/private-keys';
-import { INSERTER_PATTERN_TYPES } from '../block-patterns-tab/utils';
 import { isFiltered } from '../../../store/utils';
 import type { BlockPattern } from '../../../store/types';
-import type { InsertPattern, PatternCategory, PatternsState } from '../types';
+import type { PatternCategory, PatternsState } from '../types';
 
 // Shared so the selector cache survives the inserter closing and reopening.
 const FILTERED_OPTIONS = { [ isFiltered ]: true };
@@ -22,17 +17,13 @@ const UNFILTERED_OPTIONS = { [ isFiltered ]: false };
 /**
  * Retrieves the block patterns inserter state.
  *
- * @param onInsert         function called when inserter a list of blocks.
- * @param rootClientId     Insertion's root client ID.
- * @param selectedCategory The selected pattern category.
- * @param isQuick          For the quick inserter render only allowed patterns.
+ * @param rootClientId Insertion's root client ID.
+ * @param isQuick      For the quick inserter render only allowed patterns.
  *
- * @return Returns the patterns state. (patterns, categories, onSelect handler)
+ * @return Returns the patterns state. (patterns, categories)
  */
 const usePatternsState = (
-	onInsert: InsertPattern | undefined,
 	rootClientId: string | null | undefined,
-	selectedCategory?: string,
 	isQuick?: boolean
 ): PatternsState => {
 	const options = isQuick ? FILTERED_OPTIONS : UNFILTERED_OPTIONS;
@@ -82,9 +73,6 @@ const usePatternsState = (
 			return true;
 		} );
 	}, [ patterns, isWithinNavigationOverlayContext ] );
-	const { getClosestAllowedInsertionPointForPattern } = unlock(
-		useSelect( blockEditorStore )
-	);
 
 	const allCategories = useMemo( () => {
 		const categories: PatternCategory[] = [ ...patternCategories ];
@@ -101,69 +89,7 @@ const usePatternsState = (
 		return categories;
 	}, [ patternCategories, userPatternCategories ] );
 
-	const { createSuccessNotice } = useDispatch( noticesStore );
-	const onClickPattern = useCallback(
-		( pattern: BlockPattern, blocks?: Block[] ) => {
-			const destinationRootClientId = isQuick
-				? rootClientId
-				: getClosestAllowedInsertionPointForPattern(
-						pattern,
-						rootClientId
-					);
-			if ( destinationRootClientId === null ) {
-				return;
-			}
-			const patternBlocks =
-				pattern.type === INSERTER_PATTERN_TYPES.user &&
-				pattern.syncStatus !== 'unsynced'
-					? [ createBlock( 'core/block', { ref: pattern.id } ) ]
-					: blocks;
-			// The callers that select patterns pass `onInsert`.
-			onInsert!(
-				( patternBlocks ?? [] ).map( ( block ) => {
-					const clonedBlock = cloneBlock( block );
-					// The metadata attribute holds the pattern categories.
-					const metadata = clonedBlock.attributes.metadata as
-						{ categories?: string[] } | undefined;
-					if (
-						metadata?.categories?.includes(
-							// A missing category matches none of the categories.
-							selectedCategory as string
-						)
-					) {
-						// Matched above, so the category is set.
-						metadata.categories = [ selectedCategory as string ];
-					}
-					return clonedBlock;
-				} ),
-				pattern.name,
-				false,
-				destinationRootClientId
-			);
-			createSuccessNotice(
-				sprintf(
-					/* translators: %s: block pattern title. */
-					__( 'Pattern "%s" inserted.' ),
-					// Registered patterns have a title.
-					pattern.title as string
-				),
-				{
-					type: 'snackbar',
-					id: 'inserter-notice',
-				}
-			);
-		},
-		[
-			createSuccessNotice,
-			onInsert,
-			selectedCategory,
-			rootClientId,
-			getClosestAllowedInsertionPointForPattern,
-			isQuick,
-		]
-	);
-
-	return [ filteredPatterns, allCategories, onClickPattern ];
+	return [ filteredPatterns, allCategories ];
 };
 
 export default usePatternsState;

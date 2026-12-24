@@ -12,6 +12,8 @@ export interface PatternCategory {
 	label: string;
 	count: number;
 	description?: string;
+	/** Whether it only has patterns for template parts. */
+	isSitePart?: boolean;
 	id?: number;
 	slug?: string;
 }
@@ -26,7 +28,7 @@ export type TemplatePartAreaGroup = Partial< TemplatePartArea > & {
 
 export interface CategoryItemProps {
 	count: number;
-	icon: SidebarNavigationItemProps[ 'icon' ];
+	icon?: SidebarNavigationItemProps[ 'icon' ];
 	id: string;
 	isActive: boolean;
 	label: string;
@@ -36,6 +38,8 @@ export interface CategoryItemProps {
 export interface CategoriesGroupProps {
 	templatePartViews?: ViewListItem[];
 	patternViews?: ViewListItem[];
+	/** Slugs of the categories that only have patterns for template parts. */
+	sitePartCategories: string[];
 	templatePartCounts: Record< string, number >;
 	patternCounts: Record< string, number >;
 	currentCategory: string;

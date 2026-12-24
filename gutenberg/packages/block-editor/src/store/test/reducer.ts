@@ -34,6 +34,7 @@ import {
 	preferences,
 	blocksMode,
 	insertionCue,
+	insertionPreview,
 	insertionPoint,
 	template,
 	blockListSettings,
@@ -3599,6 +3600,29 @@ describe( 'state', () => {
 		} );
 	} );
 
+	describe( 'insertionPreview', () => {
+		const previewed: Block[] = [];
+
+		it( 'should set the blocks', () => {
+			expect(
+				insertionPreview( null, {
+					type: 'SET_INSERTION_PREVIEW',
+					blocks: previewed,
+				} )
+			).toBe( previewed );
+		} );
+
+		it.each( [
+			'INSERT_BLOCKS',
+			'REPLACE_BLOCKS',
+			'STOP_DRAGGING',
+		] as const )( 'should clear the blocks on %s', ( type ) => {
+			expect(
+				insertionPreview( previewed, partial< Action >( { type } ) )
+			).toBe( null );
+		} );
+	} );
+
 	describe( 'isBlockInterfaceHidden()', () => {
 		it( 'should set the hide block interface flag to true', () => {
 			const state = isBlockInterfaceHidden( false, {
@@ -6288,7 +6312,7 @@ describe( 'state', () => {
 					new Map(
 						Object.entries( {
 							'paragraph-1': 'contentOnly',
-							'group-2': 'disabled',
+							'group-2': 'contentOnly', // Has text, so it accepts content.
 							'paragraph-2': 'contentOnly',
 						} )
 					)
@@ -6409,7 +6433,7 @@ describe( 'state', () => {
 					new Map(
 						Object.entries( {
 							'paragraph-1': 'contentOnly',
-							'group-2': 'disabled',
+							'group-2': 'contentOnly', // Has text, so it accepts content.
 							// Paragraph 2 already has an explicit mode, so isn't set as a derived mode.
 						} )
 					)
@@ -6452,7 +6476,7 @@ describe( 'state', () => {
 					new Map(
 						Object.entries( {
 							'paragraph-1': 'contentOnly',
-							'group-2': 'disabled',
+							'group-2': 'contentOnly', // Has text, so it accepts content.
 							'paragraph-2': 'contentOnly',
 							'paragraph-3': 'contentOnly',
 						} )

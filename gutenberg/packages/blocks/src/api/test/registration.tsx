@@ -1863,6 +1863,30 @@ describe( 'blocks', () => {
 			unregisterBlockBindingsSource( 'core/valid-source' );
 		} );
 
+		it( 'should keep the fields that the server declares', () => {
+			const fields = [
+				{
+					label: 'Year',
+					type: 'string' as const,
+					args: { field: 'year' },
+					settings: {},
+				},
+			];
+			registerBlockBindingsSource( {
+				name: 'core/test-source',
+				label: 'Test Source',
+				fields,
+			} );
+			registerBlockBindingsSource( {
+				name: 'core/test-source',
+				getValues: () => 'value',
+			} as Parameters< typeof registerBlockBindingsSource >[ 0 ] );
+			const source = getBlockBindingsSource( 'core/test-source' );
+			expect( source?.fields ).toEqual( fields );
+			expect( source?.getValues ).toBeDefined();
+			unregisterBlockBindingsSource( 'core/test-source' );
+		} );
+
 		it( 'should reject registering the same source twice', () => {
 			const source = {
 				name: 'core/test-source',

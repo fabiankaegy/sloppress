@@ -128,6 +128,14 @@ function _register_core_block_patterns_and_categories() {
 			'description' => __( 'Display your latest posts in lists, grids or other layouts.' ),
 		)
 	);
+	// Every synced pattern is in here, see WP_REST_Block_Patterns_Controller.
+	register_block_pattern_category(
+		'components',
+		array(
+			'label'       => _x( 'Components', 'Block pattern category' ),
+			'description' => __( 'Patterns that stay in sync with their source wherever they are used.' ),
+		)
+	);
 	register_block_pattern_category(
 		'featured',
 		array(
@@ -237,7 +245,7 @@ function _register_core_block_patterns_and_categories() {
 		'navigation',
 		array(
 			'label'       => _x( 'Navigation', 'Block pattern category' ),
-			'description' => __( 'A variety of designs displaying site navigation.' ),
+			'description' => __( 'Designs for the site navigation. The inserter only offers overlays while you edit an overlay.' ),
 		)
 	);
 }
@@ -464,6 +472,7 @@ function _register_theme_block_patterns() {
 			}
 
 			$pattern_data['filePath'] = $file_path;
+			$pattern_data['source']   = 'theme';
 
 			// Translate the pattern metadata.
 			// phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralText,WordPress.WP.I18n.NonSingularStringLiteralDomain,WordPress.WP.I18n.LowLevelTranslationFunction

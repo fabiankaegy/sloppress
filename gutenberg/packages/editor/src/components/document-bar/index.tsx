@@ -25,6 +25,7 @@ import { store as editorStore } from '../../store';
 import usePageTypeBadge from '../../utils/pageTypeBadge';
 import { getStylesCanvasTitle } from '../styles-canvas';
 import { unlock } from '../../lock-unlock';
+import PluginDocumentBadge from '../plugin-document-badge';
 import useEditedSectionDetails from './useEditedSectionDetails';
 
 const { getTemplateInfo } = unlock( coreDataPrivateApis );
@@ -261,6 +262,9 @@ export default function DocumentBar( props: {
 										{ decodeEntities( postTypeLabel ) }
 									</span>
 								) }
+							{ ! unlockedPatternInfo && ! stylesCanvasTitle && (
+								<PluginDocumentBadge.BarSlot />
+							) }
 						</WCText>
 					</motion.div>
 				</WCButton>

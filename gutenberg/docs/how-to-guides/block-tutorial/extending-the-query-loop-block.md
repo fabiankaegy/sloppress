@@ -231,6 +231,8 @@ When you use the `taxQuery` control in your variation, users will see both "[Tax
 
 ### Adding additional controls
 
+To add a control to the Settings, Display or Filters panel of the block, use [`registerInspectorControl`](https://github.com/WordPress/gutenberg/blob/HEAD/packages/block-editor/src/components/inspector-controls/README.md). To add a panel instead, follow this section.
+
 Because our plugin uses custom attributes that we need to query, we want to add our own controls to allow the users to select those instead of the ones we have just disabled from the core inspector controls. We can do this via a [React HOC](https://reactjs.org/docs/higher-order-components.html) hooked into a [block filter](https://developer.wordpress.org/block-editor/reference-guides/filters/block-filters/), like so:
 
 ```jsx

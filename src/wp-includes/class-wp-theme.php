@@ -1960,6 +1960,7 @@ final class WP_Theme implements ArrayAccess {
 			'blockTypes'    => 'Block Types',
 			'postTypes'     => 'Post Types',
 			'templateTypes' => 'Template Types',
+			'synced'        => 'Synced',
 		);
 
 		$properties_to_parse = array(
@@ -2031,15 +2032,16 @@ final class WP_Theme implements ArrayAccess {
 			}
 
 			// Parse properties of type bool.
-			$property = 'inserter';
-			if ( ! empty( $pattern[ $property ] ) ) {
-				$pattern[ $property ] = in_array(
-					strtolower( $pattern[ $property ] ),
-					array( 'yes', 'true' ),
-					true
-				);
-			} else {
-				unset( $pattern[ $property ] );
+			foreach ( array( 'inserter', 'synced' ) as $property ) {
+				if ( ! empty( $pattern[ $property ] ) ) {
+					$pattern[ $property ] = in_array(
+						strtolower( $pattern[ $property ] ),
+						array( 'yes', 'true' ),
+						true
+					);
+				} else {
+					unset( $pattern[ $property ] );
+				}
 			}
 
 			$key = str_replace( $dirpath, '', $file );

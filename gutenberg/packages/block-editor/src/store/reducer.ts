@@ -11,6 +11,17 @@ import type { Block } from '@wordpress/blocks';
 import { PREFERENCES_DEFAULTS, SETTINGS_DEFAULTS } from './defaults';
 import { insertAt, moveTo } from './array';
 import { sectionRootClientIdKey, isIsolatedEditorKey } from './private-keys';
+import {
+	getParentsWithinSlot,
+	getPatternSlot,
+	isContentOfSlot,
+	isPartOfPattern,
+} from './pattern-slots';
+import {
+	getContentAreaScope,
+	isOpenLayoutBlock,
+	isPatternRoot,
+} from './content-areas';
 import { unlock } from '../lock-unlock';
 import type {
 	Action,
@@ -2012,6 +2023,31 @@ export function insertionCue(
 }
 
 /**
+ * Reducer returning the blocks to show at the insertion point.
+ *
+ * @param state  Current state.
+ * @param action Dispatched action.
+ *
+ * @return Updated state.
+ */
+export function insertionPreview(
+	state: State[ 'insertionPreview' ] = null,
+	action: Action
+) {
+	switch ( action.type ) {
+		case 'SET_INSERTION_PREVIEW':
+			return action.blocks;
+
+		case 'INSERT_BLOCKS':
+		case 'REPLACE_BLOCKS':
+		case 'STOP_DRAGGING':
+			return null;
+	}
+
+	return state;
+}
+
+/**
  * Reducer returning whether the post blocks match the defined template or not.
  *
  * @param state  Current state.
@@ -2780,6 +2816,7 @@ const combinedReducers = combineReducers( {
 	blockListSettings,
 	insertionPoint,
 	insertionCue,
+	insertionPreview,
 	template,
 	settings,
 	preferences,
@@ -2978,9 +3015,7 @@ function getDerivedBlockEditingModesForTree( state: State, treeClientId = '' ) {
 		isIsolatedEditor || disableContentOnlyForUnsyncedPatterns
 			? []
 			: Array.from( state.blocks.attributes.keys() ).filter(
-					( clientId ) =>
-						state.blocks.attributes.get( clientId )?.metadata
-							?.patternName
+					( clientId ) => isPatternRoot( state, clientId )
 				);
 	const disableContentOnlyForTemplateParts =
 		state.settings?.disableContentOnlyForTemplateParts;
@@ -3077,13 +3112,7 @@ function getDerivedBlockEditingModesForTree( state: State, treeClientId = '' ) {
 			if ( syncedPatternClientIds.includes( clientId ) ) {
 				// This is a synced pattern nested in another synced pattern,
 				// disable the core/block itself.
-				if (
-					findParentInClientIdsList(
-						state,
-						clientId,
-						syncedPatternClientIds
-					)
-				) {
+				if ( isPartOfPattern( state, clientId ) ) {
 					derivedBlockEditingModes.set( clientId, 'disabled' );
 					return;
 				}
@@ -3098,21 +3127,22 @@ function getDerivedBlockEditingModesForTree( state: State, treeClientId = '' ) {
 				clientId,
 				syncedPatternClientIds
 			);
-			if ( parentSyncedPatternClientId ) {
+			// Blocks in a slot follow the rules below, as if they were outside of the pattern.
+			if (
+				parentSyncedPatternClientId &&
+				isPartOfPattern( state, clientId )
+			) {
 				// This is an inner block of a synced pattern that's nested in another synced pattern,
 				// disable its contents.
-				if (
-					findParentInClientIdsList(
-						state,
-						parentSyncedPatternClientId,
-						syncedPatternClientIds
-					)
-				) {
+				if ( isPartOfPattern( state, parentSyncedPatternClientId ) ) {
 					derivedBlockEditingModes.set( clientId, 'disabled' );
 					return;
 				}
 
-				if ( hasBindings( block ) ) {
+				if (
+					hasBindings( block ) ||
+					getPatternSlot( state, clientId )
+				) {
 					derivedBlockEditingModes.set( clientId, 'contentOnly' );
 					return;
 				}
@@ -3135,18 +3165,32 @@ function getDerivedBlockEditingModesForTree( state: State, treeClientId = '' ) {
 
 		// Handle `templateLock=contentOnly` blocks and unsynced patterns.
 		if ( contentOnlyParents.length ) {
-			const hasContentOnlyParent = !! findParentInClientIdsList(
+			const hasContentOnlyParent = getParentsWithinSlot(
 				state,
-				clientId,
-				contentOnlyParents
-			);
+				clientId
+			).some( ( parent ) => contentOnlyParents.includes( parent ) );
 			if ( hasContentOnlyParent ) {
-				if ( isContentBlock( blockName ) ) {
+				if (
+					isContentBlock( blockName ) ||
+					isOpenLayoutBlock( state, clientId )
+				) {
 					derivedBlockEditingModes.set( clientId, 'contentOnly' );
 				} else {
 					derivedBlockEditingModes.set( clientId, 'disabled' );
 				}
+				return;
 			}
+		}
+
+		// Blocks in a slot can be added and removed, but the pattern sets their design.
+		if (
+			syncedPatternClientIds.length &&
+			! isIsolatedEditor &&
+			! disableContentOnlyForUnsyncedPatterns &&
+			! contentOnlyParents.includes( clientId ) &&
+			isContentOfSlot( state, clientId )
+		) {
+			derivedBlockEditingModes.set( clientId, 'contentOnly' );
 		}
 	} );
 
@@ -3225,6 +3269,36 @@ function getDerivedBlockEditingModesUpdates( {
 					...updates,
 				] );
 			}
+		}
+	} );
+
+	// Whether a container of a pattern is open depends on what is in it, so the
+	// containers around the change are computed again.
+	const scopes = new Set(
+		[
+			...( removedClientIds ?? [] ).map( ( clientId ) =>
+				prevState.blocks.parents.get( clientId )
+			),
+			...( addedBlocks ?? [] ).map( ( addedBlock ) =>
+				nextState.blocks.parents.get( addedBlock!.clientId )
+			),
+		].map( ( clientId ) => getContentAreaScope( nextState, clientId ) )
+	);
+	scopes.forEach( ( clientId ) => {
+		if ( ! clientId || ! nextState.blocks.byClientId.has( clientId ) ) {
+			return;
+		}
+		const updates = getDerivedBlockEditingModesForTree(
+			nextState,
+			clientId
+		);
+		if ( updates.size ) {
+			nextDerivedBlockEditingModes = new Map( [
+				...( nextDerivedBlockEditingModes ??
+					prevDerivedBlockEditingModes ??
+					[] ),
+				...updates,
+			] );
 		}
 	} );
 

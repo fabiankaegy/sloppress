@@ -15,6 +15,7 @@ interface RevisionItem {
 	id: number;
 	date?: string;
 	slug?: string;
+	summary?: string;
 	content?: {
 		raw?: string;
 	};
@@ -132,16 +133,20 @@ export default function PostRevisionsTimeline() {
 				id: 'details',
 				label: __( 'Details' ),
 				render: ( { item } ) => {
-					if (
-						String( item[ revisionKey ] ) !==
-						String( currentRevisionId )
-					) {
-						return null;
-					}
+					const isSelected =
+						String( item[ revisionKey ] ) ===
+						String( currentRevisionId );
 					return (
-						<PostContentInformationUI
-							postContent={ item.content?.raw }
-						/>
+						<>
+							{ item.summary && (
+								<Text render={ <p /> }>{ item.summary }</Text>
+							) }
+							{ isSelected && (
+								<PostContentInformationUI
+									postContent={ item.content?.raw }
+								/>
+							) }
+						</>
 					);
 				},
 				enableSorting: false,

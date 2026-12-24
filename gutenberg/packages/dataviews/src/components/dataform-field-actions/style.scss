@@ -1,0 +1,12 @@
+.dataforms-field-actions {
+	flex-basis: 100%;
+	margin-top: var(--wpds-dimension-gap-sm);
+
+	// Aligns the labels of the buttons with the control.
+	margin-inline-start: calc(-1 * var(--wpds-dimension-padding-sm));
+}
+
+.dataforms-field-actions__error {
+	padding-inline-start: var(--wpds-dimension-padding-sm);
+	color: var(--wpds-color-foreground-content-error-weak);
+}

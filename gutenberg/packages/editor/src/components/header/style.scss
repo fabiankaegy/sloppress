@@ -125,6 +125,18 @@
 	gap: $grid-unit-10;
 }
 
+.editor-header__plugin-toggles {
+	display: flex;
+	gap: $grid-unit-10;
+}
+
+// A plugin with a long label must not push the publish button away.
+.editor-header__plugin-action-label {
+	max-width: 160px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
 /**
  * Show icon labels.
  */
@@ -172,6 +184,7 @@
 		display: block;
 	}
 	.editor-document-tools__inserter-toggle.editor-document-tools__inserter-toggle,
+	.editor-header__plugin-toggles .components-button,
 	.interface-pinned-items .components-button {
 		padding-left: $grid-unit;
 		padding-right: $grid-unit;
@@ -271,6 +284,7 @@
 
 		& > .editor-header__toolbar .editor-document-tools__document-overview-toggle,
 		& > .editor-header__settings > .editor-preview-dropdown__toggle,
+		& > .editor-header__settings > .editor-header__plugin-toggles,
 		& > .editor-header__settings > .interface-pinned-items,
 		& > .editor-header__settings > .editor-zoom-out-toggle {
 			display: none;

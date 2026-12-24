@@ -83,6 +83,10 @@
 		z-index: 2; // Stack above the .is-loading::before overlay.
 	}
 
+	&__container[inert] {
+		opacity: 0.6;
+	}
+
 	// Hide disabled meta boxes using CSS so that we don't interfere with plugins
 	// that modify `element.style.display` on the meta box.
 	.is-hidden {

@@ -523,6 +523,7 @@ class Tests_Blocks_wpBlockPatternsRegistry extends WP_UnitTestCase {
 		_register_theme_block_patterns();
 
 		$registered = wp_list_pluck( $registry->get_all_registered(), 'name' );
+		$source     = $registry->get_registered( $theme_patterns[0] )['source'];
 
 		// Cleanup patterns registry.
 		foreach ( $theme_patterns as $pattern ) {
@@ -530,6 +531,7 @@ class Tests_Blocks_wpBlockPatternsRegistry extends WP_UnitTestCase {
 		}
 
 		$this->assertSameSets( $theme_patterns, array_intersect( $theme_patterns, $registered ), 'Could not confirm theme patterns were registered.' );
+		$this->assertSame( 'theme', $source, 'The source of theme patterns should be the theme.' );
 	}
 
 	/**

@@ -50,13 +50,17 @@ abstract class Builtin {
 		if ( ! Rt::callable( $add ) ) {
 			Rt::fail( 'TypeError', "'$method' returned for property '$method' of object is not a function" );
 		}
+		$call  = $add instanceof Func ? $add->call : Rt::callee( $add );
 		$items = Rt::iterate( $values );
 		foreach ( $items as $item ) {
 			try {
-				if ( 'set' === $method && ! $item instanceof Obj ) {
+				if ( 'add' === $method ) {
+					$call( $target, $item );
+				} elseif ( $item instanceof Obj ) {
+					$call( $target, $item->get( 0 ), $item->get( 1 ) );
+				} else {
 					Rt::fail( 'TypeError', 'Iterator value ' . Rt::display( $item ) . ' is not an entry object' );
 				}
-				Rt::call( $add, $target, ...( 'set' === $method ? array( $item->get( 0 ), $item->get( 1 ) ) : array( $item ) ) );
 			} catch ( \Throwable $error ) {
 				Rt::abort( $items, $error );
 			}

@@ -12,6 +12,9 @@ import { Interactive, Slot } from './interactivity';
 const modules = new Map( [ [ '@wordpress/react-server/blocks', { Boundary, Interactive, Slot } ] ] );
 const loading = new Set();
 
+/** Adds a module that is a part of this script. */
+export const provideModule = ( id, exports ) => modules.set( id, exports );
+
 window.__wpReactRequire = ( id ) => modules.get( id );
 window.__wpReactRequire.u = ( id ) => id;
 
