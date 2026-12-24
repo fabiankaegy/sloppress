@@ -501,6 +501,17 @@ async function open( href: string, options: object, navigate: Navigate ) {
 }
 
 /**
+ * Loads a page, also when the app could open its address. Otherwise, the address of a post
+ * opens the editor.
+ *
+ * @param url The URL.
+ */
+export function loadPage( url: string ) {
+	isLoadingPage = true;
+	window.location.assign( url );
+}
+
+/**
  * Opens the block editor over the current screen, which stays as it is.
  *
  * @param path              The path of the editor.
