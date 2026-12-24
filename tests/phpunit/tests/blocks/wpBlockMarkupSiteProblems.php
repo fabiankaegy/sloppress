@@ -150,6 +150,43 @@ class Tests_Blocks_wpBlockMarkupSiteProblems extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @dataProvider data_unknown_bits
+	 *
+	 * @param string $html    HTML in a paragraph.
+	 * @param string $message Part of the message.
+	 */
+	public function test_finds_live_values_that_do_not_exist( string $html, string $message ) {
+		$problems = WP_Block_Markup::validate( "<!-- wp:paragraph -->\n<p>{$html}</p>\n<!-- /wp:paragraph -->" );
+
+		$this->assertSame( array( 'unknown_value' ), wp_list_pluck( $problems, 'code' ) );
+		$this->assertStringContainsString( $message, $problems[0]['message'] );
+	}
+
+	public static function data_unknown_bits(): array {
+		return array(
+			'unknown source'      => array( 'Call <data class="wp-bit" value="my/shop" data-key="phone">123</data>', '"my/shop", so visitors see "123"' ),
+			'unknown field'       => array( '<data class="wp-bit" value="core/post-data" data-field="mood">Happy</data>', '"core/post-data", so visitors see "Happy"' ),
+			'unknown address'     => array( '<a href="https://example.com/a#wp-bit=core/post-data&amp;field=mood">Link</a>', 'goes to "https://example.com/a"' ),
+			'not an address'      => array( '<a href="#wp-bit=core/post-data&amp;field=title">Link</a>', 'goes to ""' ),
+			'address of a source' => array( '<a href="#wp-bit=my/shop">Link</a>', '"my/shop"' ),
+		);
+	}
+
+	public function test_accepts_live_values_from_plugins_without_a_list_of_fields() {
+		register_block_bindings_source(
+			'my/shop',
+			array(
+				'label'              => 'Shop',
+				'get_value_callback' => '__return_empty_string',
+			)
+		);
+		$problems = WP_Block_Markup::validate( "<!-- wp:paragraph -->\n<p><data class=\"wp-bit\" value=\"my/shop\" data-id=\"1\">3 left</data> <a href=\"/shop#wp-bit=my/shop&amp;id=1\">Shop</a></p>\n<!-- /wp:paragraph -->" );
+		unregister_block_bindings_source( 'my/shop' );
+
+		$this->assertSame( array(), $problems );
+	}
+
+	/**
 	 * @dataProvider data_unknown_values
 	 *
 	 * @param string $block   Block comment.

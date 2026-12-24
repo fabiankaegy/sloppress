@@ -142,6 +142,7 @@ final class WP_Block_Markup_Site_Checker {
 			$has_html = '' !== trim( $block['innerHTML'] );
 			$this->check_attributes( $block_type, $attributes, $has_html, $block_path );
 			$this->check_scripts( $name, $attributes, $block['innerHTML'], $block_path );
+			$this->check_bits( $block['innerHTML'], $block_path );
 			$this->check_blocks(
 				$block['innerBlocks'],
 				"{$block_path}.innerBlocks",
@@ -453,6 +454,60 @@ final class WP_Block_Markup_Site_Checker {
 				}
 			}
 		}
+	}
+
+	/**
+	 * Finds live values that do not exist, so that visitors only see the text that was saved for them.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $html HTML of the block, without its inner blocks.
+	 * @param string $path Where the block is.
+	 */
+	private function check_bits( string $html, string $path ): void {
+		if ( ! str_contains( $html, 'wp-bit' ) ) {
+			return;
+		}
+
+		$processor = new WP_Bits_Processor( $html );
+		while ( $bit = $processor->next_bit() ) {
+			if ( null === self::get_bit_type( $bit['name'], $bit['attributes'] ) ) {
+				/* translators: 1: Name of a block bindings source. 2: The text that is shown instead of the value. */
+				$this->add_problem( $path, 'unknown_value', sprintf( __( 'The site has no such value of "%1$s", so visitors see "%2$s". `core/bits-query` lists all values.' ), $bit['name'], $bit['fallback'] ) );
+			}
+		}
+
+		$processor = new WP_HTML_Tag_Processor( $html );
+		while ( $processor->next_tag( 'A' ) ) {
+			$url = explode( '#wp-bit=', (string) $processor->get_attribute( 'href' ), 2 );
+			if ( ! isset( $url[1] ) ) {
+				continue;
+			}
+			wp_parse_str( "name={$url[1]}", $attributes );
+			$attributes = array_filter( $attributes, 'is_string' );
+			$name       = $attributes['name'] ?? '';
+			if ( 'url' !== self::get_bit_type( $name, array_diff_key( $attributes, array( 'name' => true ) ) ) ) {
+				/* translators: 1: Name of a block bindings source. 2: URL. */
+				$this->add_problem( $path, 'unknown_value', sprintf( __( 'The site has no such address of "%1$s", so the link goes to "%2$s". `core/bits-query` lists all values.' ), $name, $url[0] ) );
+			}
+		}
+	}
+
+	/**
+	 * Returns the type of a live value.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string   $name       Name of a block bindings source.
+	 * @param string[] $attributes Attributes that select a field of the source.
+	 * @return string|null Type of the field, or null if it does not exist. `url` if the source does not say.
+	 */
+	private static function get_bit_type( string $name, array $attributes ): ?string {
+		$source = get_block_bindings_source( $name );
+		if ( ! $source ) {
+			return null;
+		}
+		return null === $source->get_fields() ? 'url' : _wp_parse_bit( $source, $attributes )['type'] ?? null;
 	}
 
 	/**

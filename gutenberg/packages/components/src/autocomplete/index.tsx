@@ -66,6 +66,7 @@ function getCompletionObject< TReplacement >(
 const initialState: AutocompleteState< never > = {
 	selectedIndex: 0,
 	filteredOptions: EMPTY_FILTERED_OPTIONS,
+	isLoading: false,
 	filterValue: '',
 	autocompleter: null,
 };
@@ -83,6 +84,7 @@ function autocompleteReducer< TReplacement >(
 			return {
 				...state,
 				filteredOptions: action.options,
+				isLoading: action.isLoading,
 				selectedIndex:
 					action.options.length === state.filteredOptions.length
 						? state.selectedIndex
@@ -109,8 +111,13 @@ export function useAutocomplete< TReplacement = RichTextValue >( {
 		autocompleteReducer< TReplacement >,
 		initialState
 	);
-	const { selectedIndex, filteredOptions, filterValue, autocompleter } =
-		state;
+	const {
+		selectedIndex,
+		filteredOptions,
+		isLoading,
+		filterValue,
+		autocompleter,
+	} = state;
 
 	const backspacingRef = useRef( false );
 	const prevRecordTextRef = useRef( '' );
@@ -183,8 +190,15 @@ export function useAutocomplete< TReplacement = RichTextValue >( {
 		contentRef.current?.focus();
 	}
 
-	function onChangeOptions( options: Array< KeyedOption > ) {
-		dispatch( { type: 'OPTIONS', options } );
+	function onChangeOptions(
+		options: Array< KeyedOption >,
+		isLoadingOptions: boolean
+	) {
+		dispatch( {
+			type: 'OPTIONS',
+			options,
+			isLoading: isLoadingOptions,
+		} );
 	}
 
 	function handleKeyDown( event: KeyboardEvent ) {
@@ -271,6 +285,7 @@ export function useAutocomplete< TReplacement = RichTextValue >( {
 
 		const match = getAutocompleteMatch( textContent, completers, {
 			matchCount: filteredOptions.length,
+			isLoading,
 			isBackspacing: backspacingRef.current,
 			getTextAfterSelection,
 			lastCompletion: lastCompletionRef.current,

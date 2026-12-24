@@ -768,6 +768,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	 * Anyone can call a server function with any arguments.
 	 *
 	 * @covers ::wp_admin_app_check_post_list_request
+	 * @covers ::wp_admin_app_get_post_list_problem
 	 *
 	 * @dataProvider data_server_functions
 	 *
@@ -784,8 +785,8 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		);
 		$fails   = static function ( $post_type, $nonce ) use ( $name, $args ) {
 			try {
-				$name( $post_type, $nonce, ...$args );
-				return false;
+				$result = $name( $post_type, $nonce, ...$args );
+				return isset( $result['done'] ) && 0 === $result['done'] && 1 === count( $result['errors'] );
 			} catch ( RuntimeException $error ) {
 				return true;
 			}
@@ -941,6 +942,12 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	 * @covers ::wp_admin_app_get_post_list_screen
 	 */
 	public function test_the_most_common_filters_always_show() {
+		// WordPress keeps the columns of a screen, also those from before an earlier test. So the list has a screen of its own.
+		$list_screen     = clone get_current_screen();
+		$list_screen->id = 'edit-post-filters';
+
+		$GLOBALS['wp_admin_app_posts_list_table'] = new WP_Admin_App_Posts_List_Table( array( 'screen' => $list_screen ) );
+
 		$screen  = wp_admin_app_get_post_list_screen( 'post' );
 		$filters = array_column( $screen['fields'], 'filterBy', 'id' );
 

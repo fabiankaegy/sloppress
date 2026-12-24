@@ -9,8 +9,6 @@ use WordPress\React\Page;
  * @subpackage React
  *
  * @group react
- *
- * @requires PHP 8.4
  */
 class Tests_React_Page extends WP_UnitTestCase {
 

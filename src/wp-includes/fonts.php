@@ -71,6 +71,38 @@ function wp_print_font_faces_from_style_variations() {
 }
 
 /**
+ * Leaves out the font faces on admin screens without the block editor.
+ *
+ * Only the block editor shows the fonts of the theme, and it always brings the
+ * `wp-block-editor` stylesheet, also on screens of plugins. A screen that shows
+ * them without the editor can call wp_print_font_faces() itself.
+ *
+ * Some screens enqueue the editor while they render, which is after the head.
+ * They get the font faces in the footer, like their styles.
+ *
+ * @since 7.3.0
+ * @access private
+ */
+function _wp_limit_admin_font_faces() {
+	if ( wp_style_is( 'wp-block-editor' ) ) {
+		return;
+	}
+
+	foreach ( array( 'wp_print_font_faces', 'wp_print_font_faces_from_style_variations' ) as $callback ) {
+		if ( remove_action( 'admin_print_styles', $callback, 50 ) ) {
+			add_action(
+				'admin_print_footer_scripts',
+				static function () use ( $callback ) {
+					if ( wp_style_is( 'wp-block-editor' ) ) {
+						$callback();
+					}
+				}
+			);
+		}
+	}
+}
+
+/**
  * Registers a new font collection in the font library.
  *
  * See {@link https://schemas.wp.org/trunk/font-collection.json} for the schema

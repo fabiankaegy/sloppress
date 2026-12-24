@@ -22,9 +22,15 @@ import {
 	getItemCount,
 	movePanels,
 	useAdminScreen,
+	useOptimisticList,
 } from '@wordpress/routes-admin-app';
 import { Icon, Switch } from '@wordpress/ui';
-import { runListAction, useListActions } from './list-actions';
+import {
+	runListAction,
+	useListActions,
+	type ListActionsContext,
+} from './list-actions';
+import { getTabName } from './list-changes';
 import { getView, getViewUrl } from './list-view';
 import { ServerHtml } from './server-html';
 import { getNavigation } from './tabs';
@@ -205,7 +211,34 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 	const admin = useAdminScreen( screen );
 	const { navigate, submit, isNavigating } = admin;
 	const [ selection, setSelection ] = useState< string[] >( [] );
-	const actions = useListActions( list, submit );
+	const [ { rows, total, counts, isChanged }, showChange ] =
+		useOptimisticList(
+			useMemo(
+				() => ( {
+					rows: list.rows,
+					total: list.totalItems,
+					counts: Object.fromEntries(
+						screen.tabs.map( ( { href, count } ) => [
+							getTabName( href ),
+							count,
+						] )
+					),
+				} ),
+				[ list, screen.tabs ]
+			),
+			getItemId
+		);
+	const actionsContext = useMemo(
+		(): ListActionsContext => ( {
+			screen,
+			list,
+			rows,
+			submit,
+			showChange,
+		} ),
+		[ screen, list, rows, submit, showChange ]
+	);
+	const actions = useListActions( actionsContext );
 	const fields = useMemo( () => getFields( list ), [ list ] );
 	const side = useRef< HTMLDivElement >( null );
 	useForms( side, screen, admin );
@@ -259,7 +292,7 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 		run: ( id: string, item: Row ) => {
 			const action = list.actions.find( ( other ) => other.id === id );
 			if ( action ) {
-				void runListAction( submit, list, action, [ item ] );
+				void runListAction( actionsContext, action, [ item ] );
 			}
 		},
 	};
@@ -275,11 +308,17 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 	return (
 		<AdminScreen
 			admin={ admin }
-			navigation={ getNavigation( screen ) }
+			navigation={ getNavigation( screen, counts ) }
 			count={
-				list.totalItems
-					? ( list.countLabel ??
-						getItemCount( list.rows.length, list.totalItems ) )
+				total
+					? // Words such as "12 people" are from the server.
+						( ( isChanged
+							? list.countLabel?.replace(
+									/\d(?:[\d.,\s]*\d)?/,
+									total.toLocaleString()
+								)
+							: list.countLabel ) ??
+						getItemCount( rows.length, total ) )
 					: undefined
 			}
 			actions={
@@ -318,13 +357,20 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 			<div className="admin-app__list">
 				<Context.Provider value={ context }>
 					<DataViews
-						data={ list.rows }
+						data={ rows }
 						fields={ fields }
 						view={ view }
 						onChangeView={ onChangeView }
 						actions={ actions }
-						isLoading={ isNavigating }
-						paginationInfo={ list }
+						isLoading={
+							isNavigating &&
+							// The next rows are on their way.
+							( ! isChanged || ( ! rows.length && total > 0 ) )
+						}
+						paginationInfo={ {
+							totalItems: total,
+							totalPages: list.totalPages,
+						} }
 						defaultLayouts={ { table: {} } }
 						getItemId={ getItemId }
 						getItemLevel={ getItemLevel }

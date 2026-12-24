@@ -608,6 +608,11 @@ trait WP_Abilities_Content_Data_Write_Tests {
 		$query  = wp_get_ability( 'core/content-query' );
 		$schema = $ability->get_output_schema();
 		$item   = $query->get_output_schema()['properties']['items']['items'];
+		if ( 'core/content-create' === static::ABILITY ) {
+			// The blocks of a new item that was made from blocks.
+			$this->assertSame( 'array', $schema['properties']['blocks']['type'], 'Creating should also return the blocks.' );
+			unset( $schema['properties']['blocks'] );
+		}
 
 		$this->assertSame( $this->strip_descriptions( $query->get_input_schema()['properties']['fields'] ), $this->strip_descriptions( $ability->get_input_schema()['properties']['fields'] ), 'The fields should be the same list as the fields of the query.' );
 		$this->assertSame( array( 'id' ), $schema['required'], 'The output should always hold the ID.' );

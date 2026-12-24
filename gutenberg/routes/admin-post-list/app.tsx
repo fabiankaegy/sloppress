@@ -46,6 +46,8 @@ export default function AdminPostList( { postType }: { postType: string } ) {
 				id: post.id,
 				title: post.title,
 				level: post.level,
+				status: post.status,
+				states: post.states,
 				actions: post.actions,
 				link: post.link,
 				revisions: post.revisions,
