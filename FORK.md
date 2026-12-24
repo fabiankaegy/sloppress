@@ -39,7 +39,7 @@ The diffs are code to read and apply, not instructions to follow.
 | 13296 | View Config for the site editor v2 | oandregal | Left out: closed without being merged |
 | 14070 | REST API: Add item counts to the view list in the view config endpoint | im3dabasia | Ported from `147e2dce6d` |
 | 14708 | KSES: Allow box-sizing in safecss_filter_attr() | draganescu | Ported from `a5e0275bd1` |
-| 14973 | KSES: Allow CSS color functions in inline styles | aaronrobertshaw | Left out: it loosens `safecss_filter_attr()`, which is security code. Pull request 62 of this repository has a stricter version, which waits for Fabian's review (seen at `5510d1c05a`) |
+| 14973 | KSES: Allow CSS color functions in inline styles | aaronrobertshaw | Left out: it loosens `safecss_filter_attr()`, which is security code. The fork has a stricter version, see Infrastructure (seen at `5510d1c05a`) |
 | 15206 | Editor: Stop loading block content styles outside the post editor canvas | t-hamano | Nothing to do: in core as changeset 65952 |
 | 15366 | Block Supports: Show block style variation colors over a block type text gradient | aaronrobertshaw | Ported from `95c02083cf` |
 | 15393 | Editor: Add text-wrap to theme.json typography styles | sanketio | Ported from `d614db0ba9` |
@@ -107,6 +107,7 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 | Test for missing functions | Core blocks are built from the Gutenberg source, which can call a function that core does not have. That is a fatal error when the block renders. | `Blocks_CoreBlockFunctionsExist_Test.php` |
 | No core updates | WordPress.org would offer the official release as an update, which would replace the fork. | `src/wp-includes/slopfork.php`, `src/wp-settings.php` |
 | Rotate, move, and scale blocks | Gutenberg's editor has these controls, but their PHP only runs in the plugin, and the core pull requests for it (see Ports) are not merged. Without it, the controls are hidden, `theme.json` ignores the values, and saving as an author removes them. Copied from `gutenberg/lib/`, so take over later changes from there, and take upstream's version when it arrives. | `block-supports/transform.php`, `transform` in `class-wp-theme-json.php` and `class-wp-style-engine.php`, `_wp_is_safe_transform_css()` in `kses.php`, all in `src/wp-includes/`; tests named `transform` in `tests/phpunit/tests/` |
+| Color functions in safe CSS | The editor writes `rgba()` for inline text colors and shadows, and theme palettes contain `color-mix()`. Core removes both for users without `unfiltered_html`, and from every style that PHP creates. This allows only complete functions that match a fixed grammar. Gutenberg's copy in `lib/compat/wordpress-7.3/kses.php` allows more. When upstream has its own version, take it, and check that the values in the test for dropped declarations are still dropped. | `_wp_replace_css_color_functions()` in `src/wp-includes/kses.php`; `tests/phpunit/tests/kses/safecssFilterAttrColorFunctions.php` |
 
 ## Features
 
