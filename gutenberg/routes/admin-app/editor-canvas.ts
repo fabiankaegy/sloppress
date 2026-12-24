@@ -19,15 +19,61 @@ export interface EditorCanvas {
 	ready: Promise< boolean >;
 	place: CanvasPlace;
 	setPlace: ( place: CanvasPlace ) => void;
+	/** Gives the focus to it, and to the title of a new post. */
+	focus: () => void;
+	/** Waits until the browser has written a key that the user pressed, also in Japanese. */
+	finishKey: () => Promise< void >;
+	/** Whether someone has written something in it. */
+	hasText: () => boolean;
+	/** Whether someone can write in it. */
+	hasCaret: () => boolean;
+	/** Returns what the user did since `getState()`. */
+	getRest: () => {
+		input: Input[];
+		/** Where they clicked, when that is in another field of a new post. */
+		isInTitle?: boolean;
+	};
 	/** Returns what the user did in it, so that the editor can go on with that. */
 	getState: () => {
 		scroll: number;
 		point?: { x: number; y: number };
 		text: string;
+		draft?: Draft;
 	};
 }
 
+/** What someone wrote in a new post before the editor was there. */
+interface Draft {
+	title: string;
+	text: string;
+	/** Whether the caret is in the title, and how many characters of it are before the caret. */
+	isInTitle: boolean;
+	caret: number;
+}
+
+/** What someone entered while the editor took over: a key, or text at once. */
+type Input = { key: string } | { text: string; html?: string };
+
 const PLACE_KEY = 'wpAdminAppCanvas';
+
+const PLACEHOLDER = '[data-rich-text-placeholder]';
+
+/** In the editor, the placeholder is an element in the field, and a block has no focus ring. */
+const DRAFT_STYLE = `
+	[contenteditable] {
+		outline: none !important;
+		pointer-events: auto !important;
+		white-space: pre-wrap;
+	}
+	[contenteditable]::after {
+		all: unset !important;
+	}
+	[contenteditable]${ PLACEHOLDER }::after {
+		content: attr( data-rich-text-placeholder ) !important;
+		opacity: 0.62 !important;
+		pointer-events: none !important;
+	}
+`;
 
 /** The editor has no sidebar on small screens. */
 const getPlaceKey = () =>
@@ -69,6 +115,105 @@ const hasStyles = ( source: Document ) =>
 	);
 
 /**
+ * Lets people write in an empty field of a new post.
+ *
+ * @param field The field, which has a placeholder.
+ */
+function makeEditable( field: HTMLElement ) {
+	const label =
+		field.querySelector< HTMLElement >( PLACEHOLDER )!.dataset
+			.richTextPlaceholder!;
+	field.contentEditable = 'plaintext-only';
+	field.role = 'textbox';
+	field.ariaMultiLine = 'true';
+	field.ariaLabel = label;
+	field.replaceChildren();
+	const update = () => {
+		if ( field.textContent ) {
+			delete field.dataset.richTextPlaceholder;
+		} else {
+			// Browsers leave a line break behind. The placeholder is in `::after`.
+			field.replaceChildren();
+			field.dataset.richTextPlaceholder = label;
+		}
+	};
+	update();
+	field.addEventListener( 'input', update );
+}
+
+/**
+ * Lets people write the title and the first line of a new post.
+ *
+ * @param source The document.
+ * @return The fields, if there are some, and what is in them.
+ */
+function createDraft( source: Document ) {
+	const title = source.querySelector< HTMLElement >(
+		`.editor-post-title:has( ${ PLACEHOLDER } )`
+	);
+	const text = source.querySelector< HTMLElement >(
+		`.is-root-container > p:only-child:has( ${ PLACEHOLDER } )`
+	);
+	const fields = [ title, text ].filter( ( field ) => field !== null );
+	if ( ! fields.length ) {
+		return undefined;
+	}
+	// Whether the browser has not written a key yet, or waits for others, as in Japanese.
+	let isWriting = false;
+	let isComposing = false;
+	source.addEventListener( 'keydown', ( { key } ) => {
+		isWriting = key.length === 1;
+	} );
+	source.addEventListener( 'input', () => ( isWriting = false ) );
+	source.addEventListener( 'compositionstart', () => ( isComposing = true ) );
+	source.addEventListener( 'compositionend', () => ( isComposing = false ) );
+	source.defaultView?.addEventListener( 'blur', () => {
+		isWriting = isComposing = false;
+	} );
+	source.body.inert = false;
+	source.querySelector< HTMLElement >( '.is-root-container' )!.inert = ! text;
+	fields.forEach( makeEditable );
+	// The document forgets it when the editor takes the focus.
+	let [ field ] = fields;
+	fields.forEach( ( item ) =>
+		item.addEventListener( 'focus', () => ( field = item ) )
+	);
+	source.head.append(
+		Object.assign( source.createElement( 'style' ), {
+			textContent: DRAFT_STYLE,
+		} )
+	);
+	title?.addEventListener( 'keydown', ( event ) => {
+		if ( event.key === 'Enter' && ! event.isComposing ) {
+			event.preventDefault();
+			text?.focus();
+		}
+	} );
+	return {
+		focus: () => fields[ 0 ].focus(),
+		finishKey: async () => {
+			// Some keys write nothing.
+			const end = Date.now() + 50;
+			while ( isComposing || ( isWriting && Date.now() < end ) ) {
+				await new Promise( ( resolve ) => setTimeout( resolve, 4 ) );
+			}
+		},
+		get: (): Draft => {
+			const selection = source.getSelection();
+			return {
+				title: title?.textContent?.replaceAll( '\n', ' ' ) ?? '',
+				text: text?.textContent ?? '',
+				isInTitle: field === title,
+				caret:
+					selection?.anchorNode?.nodeType === Node.TEXT_NODE
+						? selection.anchorOffset
+						: 0,
+			};
+		},
+	};
+}
+
+/**
  * Loads the content of a post.
  *
  * @param path The path of the editor.
@@ -77,7 +222,9 @@ const hasStyles = ( source: Document ) =>
 export function createCanvas( path: string ): EditorCanvas | undefined {
 	const place = getCanvasPlace();
 	const url = new URL( path, window.location.href );
-	if ( ! place || ! url.searchParams.has( 'post' ) ) {
+	const isNew = url.pathname.endsWith( '/post-new.php' );
+	// Templates have no picture.
+	if ( ! place || ! ( isNew || url.searchParams.has( 'post' ) ) ) {
 		return undefined;
 	}
 	url.searchParams.set( 'action', 'canvas' );
@@ -90,7 +237,44 @@ export function createCanvas( path: string ): EditorCanvas | undefined {
 
 	let point: { x: number; y: number } | undefined;
 	let text = '';
+	let draft: ReturnType< typeof createDraft >;
+	let isTakenOver = false;
+	let wasInTitle: boolean | undefined;
+	const input: Input[] = [];
 	const listen = ( source: Document ) => {
+		source.addEventListener(
+			'keydown',
+			( event ) => {
+				const { key, metaKey, ctrlKey } = event;
+				if ( isTakenOver && ! metaKey && ! ctrlKey ) {
+					event.preventDefault();
+					event.stopImmediatePropagation();
+					input.push( { key } );
+				}
+			},
+			true
+		);
+		source.addEventListener( 'compositionend', ( { data } ) => {
+			if ( isTakenOver ) {
+				input.push( { text: data } );
+			}
+		} );
+		source.addEventListener( 'paste', ( event ) => {
+			const pasted = event.clipboardData?.getData( 'text/plain' ) ?? '';
+			if ( isTakenOver ) {
+				event.preventDefault();
+				input.push( {
+					text: pasted,
+					html: event.clipboardData?.getData( 'text/html' ),
+				} );
+			} else if ( point ) {
+				text += pasted;
+			}
+		} );
+		draft = isNew ? createDraft( source ) : undefined;
+		if ( draft ) {
+			return;
+		}
 		source.addEventListener( 'click', ( { pageX, pageY } ) => {
 			point = { x: pageX, y: pageY };
 			text = '';
@@ -115,11 +299,33 @@ export function createCanvas( path: string ): EditorCanvas | undefined {
 			frame.style.width = `calc(100% - ${ left + right }px)`;
 			frame.style.height = `calc(100% - ${ top + bottom }px)`;
 		},
-		getState: () => ( {
-			scroll: frame.contentWindow?.scrollY ?? 0,
-			point,
-			text,
-		} ),
+		focus: () => {
+			frame.focus();
+			draft?.focus();
+		},
+		finishKey: async () => draft?.finishKey(),
+		hasText: () => {
+			const { title, text: firstLine } = draft?.get() ?? {};
+			return !! ( text || title || firstLine );
+		},
+		hasCaret: () => !! ( draft || point ),
+		getRest: () => {
+			const isInTitle = draft?.get().isInTitle;
+			return {
+				input,
+				isInTitle: isInTitle === wasInTitle ? undefined : isInTitle,
+			};
+		},
+		getState: () => {
+			isTakenOver = true;
+			wasInTitle = draft?.get().isInTitle;
+			return {
+				scroll: frame.contentWindow?.scrollY ?? 0,
+				point,
+				text,
+				draft: draft?.get(),
+			};
+		},
 		ready: new Promise( ( resolve ) => {
 			// It has no scripts that could say when its styles are there.
 			const interval = setInterval( () => {

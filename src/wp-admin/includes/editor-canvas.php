@@ -82,6 +82,14 @@ function _wp_can_make_editor_canvas( WP_Post $post ): bool {
 		return false;
 	}
 
+	if ( ! $post->ID && (
+		! empty( get_post_type_object( $post->post_type )->template ) ||
+		( 'post' === $post->post_type && in_array( get_option( 'default_post_format' ), array( 'audio', 'gallery', 'image', 'quote', 'video' ), true ) )
+	) ) {
+		// JavaScript makes the first blocks of these. See edit-form-blocks.php.
+		return false;
+	}
+
 	$preferences = get_user_meta( get_current_user_id(), $wpdb->get_blog_prefix() . 'persisted_preferences', true );
 	$supports    = get_all_post_type_supports( $post->post_type )['editor'] ?? array();
 	$mode        = $preferences['core']['renderingModes'][ get_stylesheet() ][ $post->post_type ]
@@ -92,14 +100,14 @@ function _wp_can_make_editor_canvas( WP_Post $post ): bool {
 		'text' === ( $preferences['core']['editorMode'] ?? '' ) ||
 		false === ( $preferences['core/edit-post']['themeStyles'] ?? true ) ||
 		// Notes are next to the content, which is narrower then.
-		get_comments(
+		( $post->ID && get_comments(
 			array(
 				'post_id' => $post->ID,
 				'type'    => 'note',
 				'status'  => 'hold',
 				'count'   => true,
 			)
-		)
+		) )
 	) {
 		return false;
 	}
@@ -413,10 +421,15 @@ function _wp_render_editor_canvas_blocks( string $content, string $root_layout, 
  *
  * @since 7.3.0
  *
- * @param WP_Post $post The post.
+ * @param WP_Post $post The post. A new one has no ID.
  * @return string|null The document, or null when it could look different in the editor.
  */
 function wp_get_editor_canvas( WP_Post $post ): ?string {
+	if ( ! $post->ID ) {
+		// Otherwise get_post() looks for it in the database.
+		$post->filter = 'raw';
+	}
+
 	// What plugins print in filters, also as warnings, would be in front of the document and change its layout.
 	ob_start();
 	$content = _wp_can_make_editor_canvas( $post ) ? _wp_get_editor_canvas_content( $post->post_content ) : null;
@@ -529,7 +542,7 @@ function wp_get_editor_canvas( WP_Post $post ): ?string {
 }
 
 /**
- * Sends the canvas of the editor for a post.
+ * Sends the canvas of the editor.
  *
  * The document has the attribute `data-wp-canvas` when it looks like the editor. Without
  * it, there is nothing to show.
@@ -537,18 +550,49 @@ function wp_get_editor_canvas( WP_Post $post ): ?string {
  * @since 7.3.0
  * @access private
  *
+ * @param WP_Post $post The post. A new one has no ID.
+ */
+function _wp_send_editor_canvas( WP_Post $post ) {
+	get_current_screen()->is_block_editor( true );
+	header( "Content-Security-Policy: script-src 'none'; frame-ancestors 'self'" );
+	echo wp_get_editor_canvas( $post ) ?? '<!DOCTYPE html><title></title>';
+	exit;
+}
+
+/**
+ * Sends the canvas of the editor for a post.
+ *
+ * @since 7.3.0
+ * @access private
+ *
  * @param int $post_id The ID of the post.
  */
-function _wp_send_editor_canvas( $post_id ) {
+function _wp_send_post_canvas( $post_id ) {
 	$post = get_post( $post_id );
 	if ( ! $post || ! current_user_can( 'edit_post', $post->ID ) ) {
 		wp_die( __( 'Sorry, you are not allowed to edit this item.' ), 403 );
 	}
 
 	setup_postdata( $post );
-	get_current_screen()->is_block_editor( true );
-	header( "Content-Security-Policy: script-src 'none'; frame-ancestors 'self'" );
-	echo wp_get_editor_canvas( $post ) ?? '<!DOCTYPE html><title></title>';
-	exit;
+	_wp_send_editor_canvas( $post );
 }
-add_action( 'post_action_canvas', '_wp_send_editor_canvas' );
+add_action( 'post_action_canvas', '_wp_send_post_canvas' );
+
+/**
+ * Sends the canvas of the editor for a new post, without creating the post.
+ *
+ * @since 7.3.0
+ * @access private
+ */
+function _wp_send_new_post_canvas() {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads.
+	if ( 'canvas' !== ( $_GET['action'] ?? '' ) ) {
+		return;
+	}
+	$post_type = get_post_type_object( get_current_screen()->post_type );
+	if ( ! $post_type || ! current_user_can( $post_type->cap->create_posts ) ) {
+		wp_die( __( 'Sorry, you are not allowed to create posts as this user.' ), 403 );
+	}
+	_wp_send_editor_canvas( get_default_post_to_edit( $post_type->name ) );
+}
+add_action( 'load-post-new.php', '_wp_send_new_post_canvas' );

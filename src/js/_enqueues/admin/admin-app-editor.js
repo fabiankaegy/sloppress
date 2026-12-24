@@ -17,6 +17,9 @@
 	let isOpen = false;
 	let isLeaving = false;
 	let isStarting = false;
+	let takesKeys = false;
+	let takesFocus = false;
+	const heldInput = [];
 
 	/**
 	 * Sends a message to the app.
@@ -27,6 +30,29 @@
 	function send( type, data ) {
 		parent.postMessage( { ...data, wpAdminAppEditor: type }, window.location.origin );
 	}
+
+	/**
+	 * Lets nothing in a page take the focus before the user can see it, such as the title of a
+	 * new post. The user can be writing in the app, which even ends the input of a character
+	 * in Japanese.
+	 *
+	 * @param {Window} view The window.
+	 */
+	function guardFocus( { HTMLElement } ) {
+		const { focus } = HTMLElement.prototype;
+		HTMLElement.prototype.focus = function() {
+			if ( takesFocus ) {
+				focus.apply( this, arguments );
+			}
+		};
+	}
+	guardFocus( window );
+	// Before React adds the content to it.
+	document.addEventListener( 'load', function( { target } ) {
+		if ( 'editor-canvas' === target.name ) {
+			guardFocus( target.contentWindow );
+		}
+	}, true );
 
 	[ 'pushState', 'replaceState' ].forEach( function( name ) {
 		const change = history[ name ];
@@ -136,6 +162,9 @@
 		const interval = setInterval( function() {
 			const source = getCanvas()?.contentDocument ?? document;
 			const content = source.querySelector( '.is-root-container' );
+			// The title of a new post takes the focus before the editor is ready.
+			source.defaultView?.addEventListener( 'keydown', holdKey, true );
+			source.defaultView?.addEventListener( 'paste', holdPaste, true );
 			if ( ! getCurrentPostId() || ! content?.childElementCount || ! hasStyles( source ) || ! hasImages( source ) ) {
 				return;
 			}
@@ -197,12 +226,20 @@
 	 * @param {number} state.scroll  How far they scrolled.
 	 * @param {Object} [state.point] Where they clicked, in the document.
 	 * @param {string} state.text    What they wrote after that.
+	 * @param {Object} [state.draft] What they wrote in a new post.
 	 */
-	function replaceCanvas( { scroll, point, text } ) {
+	function replaceCanvas( { scroll, point, text, draft } ) {
 		const canvas = getCanvas();
 		const source = canvas?.contentDocument;
+		takesFocus = true;
+		if ( source && ( draft || point ) ) {
+			canvas.focus();
+		}
 		if ( source ) {
 			canvas.contentWindow.scrollTo( { top: scroll, behavior: 'instant' } );
+		}
+		if ( source && draft ) {
+			writeDraft( source, draft );
 		}
 		const target = point && source?.elementFromPoint( point.x, point.y - scroll );
 		const block = target?.closest( '[data-block]' );
@@ -210,7 +247,6 @@
 		if ( field ) {
 			const position = source.caretPositionFromPoint?.( point.x, point.y - scroll ) ??
 				source.caretRangeFromPoint?.( point.x, point.y - scroll );
-			canvas.focus();
 			field.focus( { preventScroll: true } );
 			if ( position ) {
 				source.getSelection().collapse( position.offsetNode ?? position.startContainer, position.offset ?? position.startOffset );
@@ -228,6 +264,121 @@
 				start();
 			} );
 		} );
+	}
+
+	/**
+	 * Keeps a key for later. The editor can have the focus before it knows everything that the
+	 * user wrote until then.
+	 *
+	 * @param {KeyboardEvent} event The event.
+	 */
+	function holdKey( event ) {
+		const { ctrlKey, key, metaKey } = event;
+		if ( takesKeys || ctrlKey || metaKey ) {
+			return;
+		}
+		event.preventDefault();
+		event.stopImmediatePropagation();
+		heldInput.push( { key } );
+	}
+
+	/**
+	 * Keeps something that was pasted for later.
+	 *
+	 * @param {ClipboardEvent} event The event.
+	 */
+	function holdPaste( event ) {
+		if ( ! takesKeys ) {
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			heldInput.push( {
+				text: event.clipboardData.getData( 'text/plain' ),
+				html: event.clipboardData.getData( 'text/html' )
+			} );
+		}
+	}
+
+	/** Writes what it kept, and lets the browser do that from here on. */
+	function releaseInput() {
+		const source = getCanvas()?.contentDocument ?? document;
+		takesKeys = true;
+		heldInput.splice( 0 ).forEach( function( { key, text, html } ) {
+			if ( 'Backspace' === key ) {
+				source.execCommand( 'delete' );
+			} else if ( undefined === html ) {
+				// Other keys have a name, such as "Shift".
+				source.execCommand( 'insertText', false, text ?? ( 1 === key.length ? key : '' ) );
+			} else {
+				// The editor makes blocks out of it.
+				const clipboardData = new DataTransfer();
+				clipboardData.setData( 'text/plain', text );
+				clipboardData.setData( 'text/html', html );
+				const event = new ClipboardEvent( 'paste', { bubbles: true, cancelable: true } );
+				// Firefox leaves it empty in an event from a script.
+				Object.defineProperty( event, 'clipboardData', { value: clipboardData } );
+				if ( source.activeElement.dispatchEvent( event ) ) {
+					source.execCommand( 'insertText', false, text );
+				}
+			}
+		} );
+	}
+
+	/** Gives the focus to a dialog that opened before it could have it, such as the welcome guide. */
+	function focusDialog() {
+		document.querySelector( '.components-modal__frame' )?.focus();
+	}
+
+	/**
+	 * Puts the caret into the title or into the first block.
+	 *
+	 * @param {boolean} isTitle Whether it goes into the title.
+	 */
+	function focusField( isTitle ) {
+		const { data } = window.wp;
+		const [ first ] = data.select( 'core/block-editor' ).getBlockOrder();
+		if ( isTitle ) {
+			getCanvas()?.contentDocument.querySelector( '.editor-post-title' )?.focus();
+		} else if ( first ) {
+			data.dispatch( 'core/block-editor' ).selectBlock( first, -1 );
+		} else {
+			data.dispatch( 'core/block-editor' ).insertDefaultBlock();
+		}
+	}
+
+	/**
+	 * Writes what the user wrote in a new post before the editor was there.
+	 *
+	 * @param {Document} source          The document with the content.
+	 * @param {Object}   draft           What the user wrote.
+	 * @param {string}   draft.title     The title.
+	 * @param {string}   draft.text      The text below it.
+	 * @param {boolean}  draft.isInTitle Whether the caret is in the title.
+	 * @param {number}   draft.caret     How many characters of the title are before it.
+	 */
+	function writeDraft( source, { title, text, isInTitle, caret } ) {
+		const { blocks, data, richText } = window.wp;
+		if ( text || ! isInTitle ) {
+			// A new post has no blocks, only a button that looks like one.
+			const paragraphs = text.split( '\n' ).map( ( line ) =>
+				blocks.createBlock( 'core/paragraph', { content: richText.RichTextData.fromPlainText( line ) } )
+			);
+			const { insertBlocks, selectBlock } = data.dispatch( 'core/block-editor' );
+			if ( ! isInTitle ) {
+				// First, so that Undo takes back the text first.
+				data.dispatch( 'core/editor' ).editPost( { title } );
+			}
+			insertBlocks( paragraphs, 0, '', false );
+			if ( ! isInTitle ) {
+				selectBlock( paragraphs.at( -1 ).clientId, -1 );
+				return;
+			}
+		}
+		source.querySelector( '.editor-post-title' ).focus( { preventScroll: true } );
+		source.execCommand( 'insertText', false, title );
+		const { anchorNode } = source.getSelection();
+		if ( caret < anchorNode?.data?.length ) {
+			source.getSelection().collapse( anchorNode, caret );
+		}
 	}
 
 	/** Uses the post from here on. This locks it, or shows who else has it. */
@@ -249,8 +400,22 @@
 				if ( data.canvas ) {
 					replaceCanvas( data.canvas );
 				} else {
+					takesFocus = true;
 					start();
+					releaseInput();
+					if ( window.wp.data.select( 'core/editor' ).isCleanNewPost() ) {
+						focusField( true );
+					}
+					focusDialog();
 				}
+				break;
+			case 'rest':
+				heldInput.unshift( ...data.input );
+				releaseInput();
+				if ( undefined !== data.isInTitle ) {
+					focusField( data.isInTitle );
+				}
+				focusDialog();
 				break;
 			case 'leave':
 				sendPlace();
@@ -258,16 +423,19 @@
 				break;
 			case 'replace':
 				isOpen = false;
+				takesKeys = takesFocus = false;
 				root.classList.add( 'is-admin-app-editor-replaced' );
 				break;
 			case 'close':
 				isOpen = false;
+				takesKeys = takesFocus = false;
 				root.classList.remove( 'is-admin-app-editor-instant' );
 				root.classList.add( 'is-admin-app-editor-closed' );
 		}
 	} );
 
 	root.classList.add( 'is-admin-app-editor', 'is-admin-app-editor-closed' );
+	window.addEventListener( 'keydown', holdKey, true );
 	document.addEventListener( 'DOMContentLoaded', function() {
 		// Its scripts are broken. Without an answer, the app loads the page after a second.
 		if ( ! window.wp?.editPost ) {
