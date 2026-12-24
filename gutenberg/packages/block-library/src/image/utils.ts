@@ -16,9 +16,9 @@ import type { ImageMediaDetails, WindowWithWp } from './types';
  * @return Block link destination.
  */
 export function getDefaultLinkDestination(): string {
-	switch (
-		( window as WindowWithWp ).wp?.media?.view?.settings?.defaultProps?.link
-	) {
+	const { wp, _wpMediaFrames } = window as WindowWithWp;
+	const settings = wp?.media?.view?.settings ?? _wpMediaFrames;
+	switch ( settings?.defaultProps?.link ) {
 		case 'file':
 			return LINK_DESTINATION_MEDIA;
 		case 'post':

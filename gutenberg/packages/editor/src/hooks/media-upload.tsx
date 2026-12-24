@@ -1,7 +1,7 @@
 import { Component } from '@wordpress/element';
 import { addFilter } from '@wordpress/hooks';
-import deprecated from '@wordpress/deprecated';
-import { useSelect } from '@wordpress/data';
+import { select as selectFrom, useSelect } from '@wordpress/data';
+import { store as blockEditorStore } from '@wordpress/block-editor';
 import { store as coreStore } from '@wordpress/core-data';
 import {
 	MediaUpload,
@@ -9,6 +9,8 @@ import {
 } from '@wordpress/media-utils';
 import { unlock } from '../lock-unlock';
 import { store as editorStore } from '../store';
+import mediaUpload from '../utils/media-upload';
+import type { MediaUploadArgs } from '../utils/types';
 import type {
 	MediaUploadModalWrapperProps,
 	MediaUploadModalWrapperState,
@@ -25,6 +27,18 @@ const { MediaUploadModal: MediaUploadModalComponent } = unlock(
 );
 
 const EMPTY_FIELDS: unknown[] = [];
+
+/**
+ * Uploads files as blocks do, which can make their sizes in the browser.
+ *
+ * @param args The files, and functions for what happens to them.
+ */
+function uploadFiles( args: MediaUploadArgs ) {
+	const settings = selectFrom( blockEditorStore ).getSettings();
+	const upload = ( settings.mediaUpload ??
+		mediaUpload ) as typeof mediaUpload;
+	upload( args );
+}
 
 /**
  * Supplies the modal with the post it was opened from, so that its "Attached to"
@@ -84,8 +98,43 @@ function MediaUploadModalWithPostContext(
 			postId={ postId }
 			postType={ postType }
 			fields={ fields }
+			onUpload={ uploadFiles }
 		/>
 	);
+}
+
+/**
+ * Finds the block with the focus.
+ *
+ * @return The element of the block, or null when something else has the focus.
+ */
+function getFocusedBlock(): HTMLElement | null {
+	const { activeElement } = document;
+	const source =
+		( activeElement as HTMLIFrameElement | null )?.contentDocument ??
+		document;
+	return (
+		source.activeElement?.closest< HTMLElement >( '[data-block]' ) ?? null
+	);
+}
+
+/**
+ * Gives the focus to a block when nothing has it, because the button that opened the dialog
+ * goes away when the block has its file.
+ *
+ * @param block The element of the block.
+ */
+function focusBlock( block: HTMLElement ) {
+	const { body } = block.ownerDocument;
+	let frames = 0;
+	const check = () => {
+		if ( block.isConnected && body === body.ownerDocument.activeElement ) {
+			block.focus( { preventScroll: true } );
+		} else if ( ++frames < 30 ) {
+			window.requestAnimationFrame( check );
+		}
+	};
+	check();
 }
 
 /**
@@ -96,6 +145,8 @@ class MediaUploadModalWrapper extends Component<
 	MediaUploadModalWrapperProps,
 	MediaUploadModalWrapperState
 > {
+	block: HTMLElement | null = null;
+
 	constructor( props: MediaUploadModalWrapperProps ) {
 		super( props );
 		this.state = {
@@ -106,6 +157,7 @@ class MediaUploadModalWrapper extends Component<
 	}
 
 	openModal() {
+		this.block = getFocusedBlock();
 		this.setState( { isOpen: true } );
 	}
 
@@ -123,6 +175,8 @@ class MediaUploadModalWrapper extends Component<
 			title,
 			modalClass,
 			render,
+			gallery,
+			featuredImageFlow,
 		} = this.props;
 		const { isOpen } = this.state;
 
@@ -137,9 +191,14 @@ class MediaUploadModalWrapper extends Component<
 					onSelect={ ( media: unknown ) => {
 						onSelect( media );
 						this.closeModal();
+						if ( this.block ) {
+							focusBlock( this.block );
+						}
 					} }
 					onClose={ this.closeModal }
 					title={ title }
+					gallery={ gallery }
+					featuredImageFlow={ featuredImageFlow }
 					isOpen={ isOpen }
 					modalClass={ modalClass }
 				/>
@@ -148,26 +207,9 @@ class MediaUploadModalWrapper extends Component<
 	}
 }
 
-if ( window.__experimentalDataViewsMediaModal ) {
-	// Use the wrapper component for editor.MediaUpload when the experimental flag is enabled
-	addFilter(
-		'editor.MediaUpload',
-		'core/editor/components/media-upload',
-		() => {
-			deprecated( 'Extending MediaUpload as a class component', {
-				since: '7.0',
-				version: '7.2',
-				hint: 'MediaUpload will become a function component in WordPress 7.2 Please update any custom implementations to use function components instead.',
-			} );
-			return MediaUploadModalWrapper;
-		}
-	);
-} else {
-	addFilter(
-		'editor.MediaUpload',
-		'core/editor/components/media-upload',
-		() => {
-			return MediaUpload;
-		}
-	);
-}
+addFilter( 'editor.MediaUpload', 'core/editor/components/media-upload', () =>
+	// The page can set the flag after this script.
+	window.__experimentalDataViewsMediaModal
+		? MediaUploadModalWrapper
+		: MediaUpload
+);

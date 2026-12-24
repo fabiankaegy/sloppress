@@ -532,6 +532,7 @@ module.exports = function(grunt) {
 			'admin-js': {
 				files: {
 					[ WORKING_DIR + 'wp-admin/js/accordion.js' ]: [ './src/js/_enqueues/lib/accordion.js' ],
+					[ WORKING_DIR + 'wp-admin/js/media-frames.js' ]: [ './src/js/_enqueues/admin/media-frames.js' ],
 					[ WORKING_DIR + 'wp-admin/js/admin-app-listeners.js' ]: [ './src/js/_enqueues/admin/admin-app-listeners.js' ],
 					[ WORKING_DIR + 'wp-admin/js/admin-navigation.js' ]: [ './src/js/_enqueues/admin/admin-navigation.js' ],
 					[ WORKING_DIR + 'wp-admin/js/application-passwords.js' ]: [ './src/js/_enqueues/admin/application-passwords.js' ],
