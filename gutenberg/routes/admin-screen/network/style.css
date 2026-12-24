@@ -109,3 +109,8 @@
 	letter-spacing: normal;
 	text-transform: none;
 }
+
+/* The forms that add a user to a site have their button right after the fields. */
+.admin-app .admin-app__side form > .button {
+	margin-block-start: var(--wpds-dimension-gap-lg);
+}
