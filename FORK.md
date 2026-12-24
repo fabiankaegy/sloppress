@@ -559,11 +559,12 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 ### DataViews and DataForm only render what changed
 
-**Intent:** Selecting, hovering, searching and typing in a large list or form stay fast. Each change is also an open Gutenberg pull request, and is its own commit here. When upstream merges one, take upstream's version.
+**Intent:** Selecting, hovering, searching and typing in a large list or form stay fast. Each change with a number is also an open Gutenberg pull request, and is its own commit here. When upstream merges one, take upstream's version.
 
 | Gutenberg pull request | Change | Tests |
 | --- | --- | --- |
 | gutenberg 88576 | Items keep their identity between renders. | `rendering.browser.test.tsx` in `gutenberg/packages/dataviews/src/dataviews/test/` |
 | gutenberg 88577 | Only the items that an interaction changes render. | The same, and `interaction-benchmark.browser.test.tsx` |
 | gutenberg 88579 | The items of the grid stay mounted when the number of columns changes. | The same |
+| – | No layers for each row, and no CSS that makes the browser calculate the whole page when something adds an element. `tools/slopfork/lint.sh` finds such CSS. The hidden input of a checkbox is not `fixed`, and the actions of a table are only `sticky` when there are columns to scroll to. The same goes for one rule of core in `src/wp-admin/css/list-tables.css`. A new `renderItemLink` only renders the links again, and a new array with the same actions nothing. | `table-scroll-fade.browser.test.tsx` there, and `index.browser.test.tsx` in `gutenberg/packages/ui/src/form/primitives/checkbox/test/` |
 | gutenberg 88578 | Only the fields that an edit can affect render. | `rendering.jsdom.test.tsx` in `gutenberg/packages/dataviews/src/dataform/test/` |

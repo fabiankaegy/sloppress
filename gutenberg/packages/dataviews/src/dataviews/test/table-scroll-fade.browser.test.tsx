@@ -179,6 +179,20 @@ describe( 'DataViews table scroll fade', () => {
 			}
 		);
 
+		it( 'only keeps the actions in view while there are columns to scroll to', async () => {
+			const getPosition = () =>
+				getComputedStyle( getActionsCell() ).position;
+			const { rerender } = await render( <PostsTable withActions /> );
+			await expect.poll( getPosition ).toBe( 'sticky' );
+
+			// A layer for each row makes a long list slow.
+			await rerender( <PostsTable withActions width={ 1600 } /> );
+			await expect.poll( getPosition ).toBe( 'relative' );
+
+			await rerender( <PostsTable withActions /> );
+			await expect.poll( getPosition ).toBe( 'sticky' );
+		} );
+
 		it( 'hides the divider when every column fits', async () => {
 			await render( <PostsTable withActions width={ 1600 } /> );
 
