@@ -69,6 +69,7 @@ const defaults: Handlers = {
 	beforeinput: { selection: [ deleteHandler.onBeforeInput ] },
 	copy: { selection: [ copyHandler.onCopy ] },
 	cut: { selection: [ copyHandler.onCopy ] },
+	mousedown: { target: [ selectObject.onMouseDown ] },
 	click: { target: [ selectObject.onClick ] },
 };
 

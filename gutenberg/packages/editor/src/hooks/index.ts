@@ -1,5 +1,6 @@
 import './custom-sources-backwards-compatibility';
 import './default-autocompleters';
+import './bits';
 import './media-upload';
 import './pattern-options';
 import './pattern-overrides';

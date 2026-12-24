@@ -923,6 +923,10 @@ export interface BlockBindingsSource {
 	 */
 	usesContext?: string[];
 	/**
+	 * Values of the source that can be used inside text. Defined in the server.
+	 */
+	fields?: BlockBindingsSourceField[];
+	/**
 	 * Optional function to get the values from the source.
 	 */
 	getValues?: Function;
@@ -941,6 +945,43 @@ export interface BlockBindingsSource {
 		select: unknown;
 		context: Record< string, unknown >;
 	} ) => unknown;
+}
+
+/**
+ * A value of a block bindings source that can be used inside text, as it is
+ * defined in the server.
+ */
+export interface BlockBindingsSourceField {
+	/**
+	 * Human-readable label.
+	 */
+	label: string;
+	/**
+	 * What the value is.
+	 */
+	type: 'string' | 'date' | 'url';
+	/**
+	 * The arguments that select the value.
+	 */
+	args: Record< string, string >;
+	/**
+	 * The arguments that the writer can change, by name.
+	 */
+	settings: Record< string, BlockBindingsSourceFieldSetting >;
+	/**
+	 * The post types that have the value. All of them when empty.
+	 */
+	post_types?: string[] | null;
+}
+
+/**
+ * An argument of a field that the writer can change.
+ */
+export interface BlockBindingsSourceFieldSetting {
+	label: string;
+	type?: 'string' | 'integer' | 'number' | 'boolean';
+	default?: string | number | boolean | null;
+	elements?: { value: string | number; label: string }[];
 }
 
 /**

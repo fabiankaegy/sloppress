@@ -18,6 +18,7 @@ import {
 } from '@wordpress/block-editor';
 import { privateApis as blockLibraryPrivateApis } from '@wordpress/block-library';
 import { privateApis as mediaEditorPrivateApis } from '@wordpress/media-editor';
+import { bitLinks } from '../bits/links';
 import getInserterMediaCategories from '../media-categories';
 import { mediaUpload } from '../../utils';
 import mediaUploadOnSuccess from '../../utils/media-upload/on-success';
@@ -149,6 +150,7 @@ const {
 	mediaUploadOnSuccessKey,
 	mediaSideloadFromUrlKey,
 	openMediaEditorModalKey,
+	dynamicLinksKey,
 } = unlock( privateApis );
 
 /**
@@ -489,6 +491,7 @@ function useBlockEditorSettings(
 			) => fetchLinkSuggestions( search, searchOptions, settings ),
 			inserterMediaCategories,
 			__experimentalFetchRichUrlData: fetchUrlData,
+			[ dynamicLinksKey ]: bitLinks,
 			// Todo: This only checks the top level post, not the post within a template or any other entity that can be edited.
 			// This might be better as a generic "canUser" selector.
 			__experimentalCanUserUseUnfilteredHTML: canUseUnfilteredHTML,

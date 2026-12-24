@@ -1,7 +1,7 @@
 import { __ } from '@wordpress/i18n';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { useMemo } from '@wordpress/element';
-import { create, getTextContent } from '@wordpress/rich-text';
+import { RichTextData } from '@wordpress/rich-text';
 import {
 	store as blockEditorStore,
 	privateApis as blockEditorPrivateApis,
@@ -254,12 +254,9 @@ export default function DocumentOutline( {
 						>
 							{ item.isEmpty
 								? emptyHeadingContent
-								: getTextContent(
-										create( {
-											html: item.attributes
-												.content as string,
-										} )
-									) }
+								: RichTextData.fromHTMLString(
+										item.attributes.content as string
+									).toPlainText() }
 							{ isIncorrectLevel && incorrectLevelContent }
 							{ item.level === 1 &&
 								hasMultipleH1 &&

@@ -67,7 +67,32 @@
  *     <p>Fallback text that gets replaced.</p>
  *     <!-- /wp:paragraph -->
  *
+ * ### Usage inside a sentence
+ *
+ * A source with `fields` is also offered in the text of every block. This one adds a price that follows the shop:
+ *
+ *     register_block_bindings_source( 'my-plugin/shop', array(
+ *       'label'              => __( 'Shop', 'my-plugin' ),
+ *       'get_value_callback' => static fn( array $source_args ) => my_plugin_get_price( $source_args['currency'] ),
+ *       'fields'             => array(
+ *         array(
+ *           'label'    => __( 'Price', 'my-plugin' ),
+ *           'settings' => array(
+ *             'currency' => array(
+ *               'label'   => __( 'Currency', 'my-plugin' ),
+ *               'default' => 'EUR',
+ *             ),
+ *           ),
+ *         ),
+ *       ),
+ *     ) );
+ *
+ * The text is saved with a fallback, see `wp-includes/bits.php`:
+ *
+ *     <p>For only <data class="wp-bit" value="my-plugin/shop" data-currency="USD">$20</data> a month.</p>
+ *
  * @since 6.5.0
+ * @since 7.3.0 Added the `fields` property.
  *
  * @param string $source_name       The name of the source. It must be a string containing a namespace prefix, i.e.
  *                                  `my-plugin/my-custom-source`. It must only contain lowercase alphanumeric
@@ -88,6 +113,19 @@
  *                                        The callback has a mixed return type; it may return a string to override
  *                                        the block's original value, null, false to remove an attribute, etc.
  *     @type string[] $uses_context       Optional. Array of values to add to block `uses_context` needed by the source.
+ *     @type array[]|callable $fields     Optional. The values that a writer can put inside a sentence, or a function
+ *                                        that returns them. Each field is an array with these properties:
+ *                                            - `label`:      The name of the field.
+ *                                            - `args`:       Optional. The source arguments that select the field,
+ *                                                            i.e. {"field": "price"}.
+ *                                            - `type`:       Optional. `string` by default. A `date` value is formatted
+ *                                                            as the writer chooses. A `url` is not offered as text.
+ *                                            - `settings`:   Optional. More source arguments, which the writer chooses.
+ *                                                            Keyed by name, each with a `label`, a `type` (`string`,
+ *                                                            `integer`, `number` or `boolean`), a `default`, and
+ *                                                            `elements` with the possible values, as a list of
+ *                                                            arrays with a `value` and a `label`.
+ *                                            - `post_types`: Optional. The post types that have the field.
  * }
  * @return WP_Block_Bindings_Source|false Source when the registration was successful, or `false` on failure.
  *

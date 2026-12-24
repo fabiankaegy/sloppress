@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import '../store';
-import { toDom, apply, applyValue } from '../to-dom';
+import { toDom, apply, applyValue, getDomPosition } from '../to-dom';
+import { toHTMLString } from '../to-html-string';
 import { createElement } from '../create-element';
 import { create } from '../create';
 import { registerFormatType } from '../register-format-type';
@@ -45,6 +46,63 @@ describe( 'apply', () => {
 		unregisterFormatType( 'test/math' );
 
 		expect( current.innerHTML ).toBe( expected );
+	} );
+} );
+
+describe( 'objects that are not editable', () => {
+	const html = 'a <data class="wp-test" value="b">saved &amp; b</data>';
+	const getObjectContent = () => '<a>live</a>';
+
+	beforeEach( () => {
+		registerFormatType( 'test/data', {
+			title: 'Data',
+			tagName: 'data',
+			className: 'wp-test',
+			contentEditable: false,
+			edit() {},
+		} );
+	} );
+
+	afterEach( () => {
+		unregisterFormatType( 'test/data' );
+	} );
+
+	it( 'should show other content without changing the value', () => {
+		const value = create( { html } );
+		const body = toDom( { value, getObjectContent } ).body as HTMLElement;
+		const object = body.querySelector( 'data' )!;
+		expect( object.innerHTML ).toBe( '<a>live</a>' );
+
+		const current = document.createElement( 'div' );
+		apply( {
+			value,
+			current,
+			getObjectContent,
+			__unstableDomOnly: true,
+		} );
+		expect( current.innerHTML ).toBe( body.innerHTML );
+
+		const read = create( {
+			element: body,
+			__unstableIsEditableTree: true,
+		} );
+		expect( toHTMLString( { value: read } ) ).toBe(
+			toHTMLString( { value } )
+		);
+	} );
+
+	it( 'should not read other content from HTML that is not in the editor', () => {
+		const value = create( {
+			html: '<data class="wp-test" data-rich-text-inner-html="x">b</data>',
+		} );
+		expect( value.replacements[ 0 ]?.innerHTML ).toBe( 'b' );
+	} );
+
+	it( 'should put the caret after the object, not in it', () => {
+		const value = create( { html } );
+		const element = toDom( { value } ).body as HTMLElement;
+		const { node } = getDomPosition( { value, offset: 3, element } );
+		expect( node.parentNode ).toBe( element );
 	} );
 } );
 
