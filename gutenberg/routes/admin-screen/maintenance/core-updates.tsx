@@ -3,7 +3,8 @@ import { useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import type { AdminScreenState } from '@wordpress/routes-admin-app';
 import { Badge, Notice } from '@wordpress/ui';
-import type { MouseEvent, SubmitEvent } from 'react';
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- `@wordpress/element` does not have it yet.
+import { useOptimistic, type MouseEvent, type SubmitEvent } from 'react';
 import { ServerHtml } from '../server-html';
 import { Section } from '../tools/section';
 import type { Screen } from '../types';
@@ -85,6 +86,38 @@ function CoreUpdateForm( {
 }
 
 /**
+ * Hides a version, or brings it back.
+ *
+ * @param core            The updates.
+ * @param change          What is the case after it.
+ * @param change.update   The version.
+ * @param change.isHidden Whether it is hidden.
+ */
+function moveUpdate(
+	core: CoreUpdates,
+	{ update, isHidden }: { update: CoreUpdate; isHidden: boolean }
+): CoreUpdates {
+	const isOther = ( { id }: CoreUpdate ) => id !== update.id;
+	const moved = {
+		...update,
+		toggle: isHidden
+			? { name: 'undismiss', label: __( 'Bring back this update' ) }
+			: { name: 'dismiss', label: __( 'Hide this update' ) },
+	};
+	return {
+		...core,
+		offers: [
+			...core.offers.filter( isOther ),
+			...( isHidden ? [] : [ moved ] ),
+		],
+		hidden: [
+			...core.hidden.filter( isOther ),
+			...( isHidden ? [ moved ] : [] ),
+		],
+	};
+}
+
+/**
  * WordPress itself: whether there is a new version, and whether it updates itself.
  *
  * @param props
@@ -107,7 +140,8 @@ export function CoreUpdatesSection( {
 	core: CoreUpdates;
 	isDisabled: boolean;
 } ) {
-	const { status, title, warning, offers, note, hidden, autoUpdates } = core;
+	const { status, title, warning, note, autoUpdates } = core;
+	const [ { offers, hidden }, showMove ] = useOptimistic( core, moveUpdate );
 	const { next, change, isMore } = autoUpdates;
 	const [ isHiddenOpen, setIsHiddenOpen ] = useState( false );
 	const [ isChanging, setIsChanging ] = useState( false );
@@ -117,14 +151,13 @@ export function CoreUpdatesSection( {
 			key={ update.id }
 			update={ update }
 			isDisabled={ isDisabled }
-			onToggle={ ( form, button ) =>
-				void submit( ( send ) =>
-					send( update.url, {
-						method: 'POST',
-						body: new FormData( form, button ),
-					} )
-				)
-			}
+			onToggle={ ( form, button ) => {
+				const body = new FormData( form, button );
+				void submit( ( send ) => {
+					showMove( { update, isHidden: body.has( 'dismiss' ) } );
+					return send( update.url, { method: 'POST', body } );
+				} );
+			} }
 		/>
 	);
 
