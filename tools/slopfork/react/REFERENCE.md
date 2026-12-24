@@ -489,7 +489,7 @@ The data comes from the ICU library of PHP. Browsers have their own version of i
 | `blocks.js` | Finds blocks and mistakes in them, and writes the types of their attributes. |
 | `types/`, `tsconfig.json` | Types for everything that components can import. |
 | `build.js` | Bundles an app for server components, for the HTML of client components, for the browser, and for the editor. |
-| `server-versions/` | Faster versions of menus and tooltips for the HTML, where they are always closed. |
+| `server-versions/` | Faster versions of buttons, checkboxes, menus and tooltips for the HTML, where nothing reacts to a click. |
 | `primitives/` | `@wordpress/block-primitives`: `site.jsx` and `editor.jsx`, which also registers the blocks in the editor. `php.jsx` asks PHP for components. |
 | `compiler.js`, `scope.js` | Compile JavaScript to PHP, one class for each file. |
 | `lazy.js` | Finds what compiled code only creates when something reads it. |
