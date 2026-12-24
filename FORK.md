@@ -78,7 +78,7 @@ cp -Rc src "$TMPDIR/sloppress"
 npx @wp-playground/cli@latest server --port=9500 --php=8.4 --mount-before-install="$TMPDIR/sloppress:/wordpress" --login
 ```
 
-CI runs PHPUnit and the end-to-end tests on every pull request. Gutenberg's tests run locally with `npm run test:unit` and `npm run typecheck` in `gutenberg/`. Its end-to-end tests run on pushes to `trunk` and `sync/**`, and locally with `npm run test:e2e:gutenberg -- <file>`, which needs PHP but no Docker.
+CI runs PHPUnit, the end-to-end tests, and the linters on every pull request. `tools/slopfork/lint.sh` runs the linters locally. Gutenberg's tests run locally with `npm run test:unit` and `npm run typecheck` in `gutenberg/`. Its end-to-end tests run on pushes to `trunk` and `sync/**`, and locally with `npm run test:e2e:gutenberg -- <file>`, which needs PHP but no Docker.
 
 ## Upstream
 
@@ -104,6 +104,7 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 | Generated files are not tracked | Every build and every upstream Gutenberg update changes them. | `tools/slopfork/untracked-paths.txt`, `.gitignore` |
 | Upstream workflows are removed | They target upstream's infrastructure. The fork has its own. | `tools/slopfork/untracked-paths.txt` |
 | Gutenberg's end-to-end tests run on core | Upstream runs them with the Gutenberg plugin and Docker. Here they show if a change to the fork breaks what the editor did before. They run for `trunk` and the branches of the sync, in Chromium. `known-failures.json` has the tests that can't pass here, each with the reason. A sync can add to it when the reason is the plugin or the setup, and never for a change of the fork: that needs a fix, or a new expectation in the test. `KNOWN_FAILURES=only` runs the ones in it, to find those that pass again. | `tools/slopfork/gutenberg-e2e/`, `npm run test:e2e:gutenberg`, `.github/workflows/slopfork-ci.yml` |
+| Linters only check what the fork changed | Upstream checks its own files, and all of them take too long. The rules are the ones of upstream. Adding a suppression needs a reason in a comment next to it. When a sync brings errors into files of the fork, fix the code. | `tools/slopfork/lint.sh`, `.github/workflows/slopfork-ci.yml` |
 | Gutenberg builds with the `wp` prefix | Core calls the generated admin pages as `wp_*`, and `gutenberg_*` functions clash with the Gutenberg plugin. Upstream sets this name when it builds for core. | `wpPlugin.name` in `gutenberg/package.json` |
 | No `prepare` script in Gutenberg | It installs git hooks, and fails because `gutenberg/` is not a repository. | `gutenberg/package.json` |
 | Test for missing functions | Core blocks are built from the Gutenberg source, which can call a function that core does not have. That is a fatal error when the block renders. | `Blocks_CoreBlockFunctionsExist_Test.php` |
