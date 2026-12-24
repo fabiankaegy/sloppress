@@ -366,12 +366,20 @@ function getNames( items: Row[] ): string {
  *
  * @param file  The name of the file of the screen.
  * @param items The items.
+ * @param words What they are.
  */
-const getDeleteTitle = ( file: string, items: Row[] ) =>
+const getDeleteTitle = (
+	file: string,
+	items: Row[],
+	words: List[ 'itemWords' ]
+) =>
 	file === 'edit-comments.php' && items.length === 1
 		? /* translators: %s: Name of the person who wrote a comment. */
 			sprintf( __( 'Delete the comment by %s?' ), items[ 0 ].title )
-		: getDeleteQuestion( items.map( ( { title } ) => title ) );
+		: getDeleteQuestion(
+				items.map( ( { title } ) => title ),
+				words
+			);
 
 /**
  * Returns the actions of a list: the row actions, and the bulk actions.
@@ -417,7 +425,7 @@ export function useListActions( changedList: ChangedList ): Action< Row >[] {
 				modalHeader: ( items ) =>
 					confirm
 						? getQuestion( label )
-						: getDeleteTitle( screen.file, items ),
+						: getDeleteTitle( screen.file, items, list.itemWords ),
 				modalSize: 'small',
 				modalFocusOnMount: 'firstContentElement',
 				RenderModal: ( { items, closeModal } ) => (
@@ -425,7 +433,11 @@ export function useListActions( changedList: ChangedList ): Action< Row >[] {
 						label={
 							confirm
 								? label
-								: getDeleteLabel( items.length, label )
+								: getDeleteLabel(
+										items.length,
+										label,
+										list.itemWords
+									)
 						}
 						isDestructive={ [ 'delete', 'remove' ].includes( id ) }
 						closeModal={ closeModal }
