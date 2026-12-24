@@ -128,6 +128,20 @@ test.describe( 'React on the server', () => {
 		expect( errors ).toEqual( [] );
 	} );
 
+	test( 'formats numbers in the language of the site, and not of the browser', async ( { browser, baseURL, requestUtils } ) => {
+		const { link } = await requestUtils.createPost( { title: 'Popular', content: '<!-- wp:react-demo/likes /-->', status: 'publish', meta: { react_demo_likes: 5014 } } );
+		const context = await browser.newContext( { baseURL, locale: 'de-DE' } );
+		const page = await context.newPage();
+		const errors = watchErrors( page );
+		await page.goto( link );
+		const like = page.getByRole( 'button', { name: '5,014 likes' } );
+		await expect( like ).toBeVisible();
+		await like.click();
+		await expect( page.getByRole( 'button', { name: '5,015 likes' } ) ).toBeVisible();
+		expect( errors ).toEqual( [] );
+		await context.close();
+	} );
+
 	test( 'refuses calls from other sites, and what it does not know', async ( { request, baseURL } ) => {
 		const call = ( headers, data = '[1]' ) =>
 			request.post( '/?journal', { data, headers: { 'Content-Type': 'text/plain', Origin: new URL( baseURL ).origin, 'X-WP-React-Function': 'react-demo/journal/actions#like', ...headers } } );

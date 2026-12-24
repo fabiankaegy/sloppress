@@ -13,7 +13,7 @@ export function LikesButton( { likes, action, ...props } ) {
 	return (
 		<>
 			<button { ...props } type="button" disabled={ isPending } onClick={ () => startTransition( like ) }>
-				♥ { sprintf( _n( '%d like', '%d likes', likes ), likes ) }
+				♥ { sprintf( _n( '%s like', '%s likes', likes ), likes.toLocaleString() ) }
 			</button>
 			{ answer }
 		</>
