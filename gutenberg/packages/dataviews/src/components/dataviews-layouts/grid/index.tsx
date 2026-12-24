@@ -7,6 +7,7 @@ import { Stack } from '@wordpress/ui';
 import type { ViewGridProps } from '../../../types';
 import useBulkActionsFocus from '../utils/use-bulk-actions-focus';
 import getDataByGroup from '../utils/get-data-by-group';
+import useLeaveSelection from '../utils/use-leave-selection';
 import useSelectionProps from '../utils/use-selection-props';
 import {
 	BulkActionToolbar,
@@ -38,6 +39,10 @@ function ViewGrid< Item >( {
 	// interaction in the toolbar removes them.
 	const focusAfterToggle = useBulkActionsFocus( {
 		isShown: selection.length > 0 || isActionInProgress,
+	} );
+	const leaveSelection = useLeaveSelection( {
+		selection,
+		onChangeSelection,
 	} );
 	const isDelayedLoading = useDelayedLoading( !! isLoading );
 	const hasData = !! data?.length;
@@ -77,6 +82,7 @@ function ViewGrid< Item >( {
 	const gridProps = {
 		className: clsx( className, {
 			'is-refreshing': ! isInfiniteScroll && isDelayedLoading,
+			'is-selecting': selection.length > 0,
 		} ),
 		inert: ! isInfiniteScroll && !! isLoading,
 		isLoading,
@@ -91,13 +97,21 @@ function ViewGrid< Item >( {
 		actions,
 		onItemMouseDown,
 		onItemClickCapture,
+		onKeyDown: leaveSelection,
 	};
 	return (
 		<>
 			{ ( hasBulkActions || isActionInProgress ) && (
+				// The controls inside have the focus. This only adds the Escape key.
+				// eslint-disable-next-line jsx-a11y/no-static-element-interactions
 				<div
 					className="dataviews-view-grid__bulk-actions-header"
 					inert={ inertValue( !! isLoading ) }
+					onKeyDown={ ( event ) => {
+						if ( leaveSelection( event ) ) {
+							focusAfterToggle( selectionCheckboxRef );
+						}
+					} }
 				>
 					<BulkActionToolbar
 						selectionCheckboxRef={ selectionCheckboxRef }

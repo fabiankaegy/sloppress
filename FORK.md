@@ -672,6 +672,25 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminDesign.php` and `tests/e2e/specs/admin-app-panels.test.js`.
 
+### Selecting is a state of a list
+
+**Intent:** People who select the first item of a list usually want to select more. From then on, a click anywhere on an item selects it, and the actions for all of them are in the place of the column headers. Nothing moves when this starts or ends.
+
+**How it works:** Upstream already has the bar with the actions, and ranges with Shift. While something is selected, `DataViews` also:
+
+- selects an item when someone clicks its title, a link or a button in it. The focus goes to its checkbox. The keyboard still opens links, because the checkbox is one key away there.
+- hides the actions of single items, because they look like they are for all that are selected. All checkboxes of a grid show.
+- has a menu on "2 items selected", with all items of the page, or none.
+- ends with Escape, in the list and in the bar. A menu or dialog that is open closes first.
+
+A layout where a click already selects, such as "List" and the pickers, stays as it is.
+
+**When syncing:** When upstream has a mode for this, take it.
+
+**Files:** in `gutenberg/packages/dataviews/src/components/`: `dataviews-layouts/utils/` (`use-selection-props.ts`, `use-leave-selection.ts`), `dataviews-bulk-actions/`, and `table/` and `grid/` in `dataviews-layouts/`. The color of a selected card is in `src/wp-admin/css/admin-design.css`.
+
+**Tests:** `gutenberg/packages/dataviews/src/dataviews/test/bulk-selection.browser.test.tsx` and `tests/e2e/specs/admin-app-selecting.test.js`.
+
 ### DataViews and DataForm only render what changed
 
 **Intent:** Selecting, hovering, searching and typing in a large list or form stay fast. Each change is also an open Gutenberg pull request, and is its own commit here. When upstream merges one, take upstream's version.

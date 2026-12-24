@@ -44,6 +44,7 @@ import { useScrollState } from './use-scroll-state';
 import useBulkActionsFocus from '../utils/use-bulk-actions-focus';
 import getDataByGroup from '../utils/get-data-by-group';
 import getTableColumns from '../utils/get-table-columns';
+import useLeaveSelection from '../utils/use-leave-selection';
 import useSelectionProps from '../utils/use-selection-props';
 import type { ItemSelectionHandler } from '../utils/use-selection-props';
 import { PropertiesSection } from '../../dataviews-view-config/properties-section';
@@ -372,6 +373,10 @@ function ViewTable< Item >( {
 	const focusAfterToggle = useBulkActionsFocus( {
 		isShown: showBulkActions,
 	} );
+	const leaveSelection = useLeaveSelection( {
+		selection,
+		onChangeSelection,
+	} );
 
 	const {
 		hasVerticalScrollStart,
@@ -491,6 +496,8 @@ function ViewTable< Item >( {
 	return (
 		<>
 			{ ( hasBulkActions || isActionInProgress ) && (
+				// The controls inside have the focus. This only adds the Escape key.
+				// eslint-disable-next-line jsx-a11y/no-static-element-interactions
 				<div
 					className={ clsx(
 						'dataviews-view-table__bulk-actions-overlay',
@@ -502,6 +509,11 @@ function ViewTable< Item >( {
 					ref={ bulkActionsRef }
 					hidden={ ! showBulkActions }
 					inert={ inertValue( !! isLoading ) }
+					onKeyDown={ ( event ) => {
+						if ( leaveSelection( event ) ) {
+							focusAfterToggle( tableSelectionRef );
+						}
+					} }
 				>
 					<BulkActionToolbar
 						onActionInProgressChange={ setIsActionInProgress }
@@ -512,6 +524,7 @@ function ViewTable< Item >( {
 					/>
 				</div>
 			) }
+			{ /* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape leaves the selection from everywhere in the table. */ }
 			<table
 				className={ clsx( 'dataviews-view-table', className, {
 					[ `has-${ view.layout?.density }-density` ]:
@@ -520,6 +533,7 @@ function ViewTable< Item >( {
 							view.layout.density
 						),
 					'has-bulk-actions': hasBulkActions,
+					'is-selecting': showBulkActions,
 					'has-actions': !! actions?.length,
 					'has-columns-before': hasHorizontalScrollStart,
 					'has-columns-after': hasHorizontalScrollEnd,
@@ -531,6 +545,7 @@ function ViewTable< Item >( {
 				aria-describedby={ tableNoticeId }
 				role={ isInfiniteScroll ? 'feed' : undefined }
 				inert={ inertValue( ! isInfiniteScroll && isLoading ) }
+				onKeyDown={ leaveSelection }
 			>
 				<colgroup>
 					{ /* The column of the fade cell at the start of each row. */ }

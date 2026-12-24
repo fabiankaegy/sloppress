@@ -158,6 +158,16 @@ $scroll-fade-ramp: var(--wpds-dimension-padding-2xl);
 		}
 	}
 
+	// While selecting, a click anywhere on a row selects it, and actions are for
+	// all selected items. The column keeps its width.
+	&.is-selecting tbody tr {
+		cursor: var(--wpds-cursor-control);
+
+		.dataviews-item-actions {
+			visibility: hidden;
+		}
+	}
+
 	thead {
 		position: sticky;
 		inset-block-start: 0;
