@@ -143,3 +143,15 @@ Add an entry with the intent, the files, and the tests that prove it works.
 **Files:** in `gutenberg/packages/`: `dataviews/src/components/dataform-field-actions/`, `dataviews/src/` (`components/dataform-layouts/regular/`, `field-types/index.tsx`, `types/field-api.ts`), `editor/src/components/post-title-actions/`, `editor/src/hooks/post-title-actions.tsx`, and `editor/src/` (`components/post-title/index.tsx`, `components/sidebar/dataform-post-summary.tsx`, `dataviews/fields-loader/`).
 
 **Tests:** `tests/e2e/specs/field-actions.test.js` with the example plugin `tests/e2e/assets/suggest-fields.php`, and the unit tests next to `dataform-field-actions` and `fields-loader`.
+
+### Plugins can keep their own data about an image up to date
+
+**Intent:** A plugin stores something for each image, like more file formats or a placeholder color, and creates it again whenever the files change. Before, plugins looked for `wp_update_image_subsizes()` and `wp_save_image()` in `debug_backtrace()`, and replaced both image editors with their own classes to read a color.
+
+**How it works:** The filter `wp_generate_attachment_metadata` now applies every time the files of an image change. It also applies when an image has all sizes of core and somebody asks to create the missing ones, and with the contexts `edit` and `restore` in the image editor. `get_pixel_color()` of both image editors returns the color and the opacity of a pixel. After `resize( 1, 1, true )`, that is the average color.
+
+**When syncing:** `wp_update_image_subsizes()` must not return early when no size is missing.
+
+**Files:** `src/wp-admin/includes/image.php`, `src/wp-admin/includes/image-edit.php`, `src/wp-includes/class-wp-image-editor-gd.php`, and `src/wp-includes/class-wp-image-editor-imagick.php`.
+
+**Tests:** `Image_GeneratedMetadataContexts_Test.php` and `Image_WpImageEditor_GetPixelColor_Test.php` in `tests/phpunit/tests/image/`, and `tests/e2e/specs/placeholder-color.test.js` with the example plugin `tests/e2e/assets/placeholder-color.php`.
