@@ -15,6 +15,9 @@
  * Adds the screen to the admin menu.
  */
 function wp_admin_app_add_patterns_page() {
+	if ( ! wp_get_admin_app_screens() ) {
+		return;
+	}
 	$hook = wp_register_admin_app_page(
 		'patterns',
 		array(

@@ -17,6 +17,9 @@
  * Adds the screen to the admin menu, in place of the one for classic menus.
  */
 function wp_admin_app_add_navigation_page() {
+	if ( ! wp_get_admin_app_screens() ) {
+		return;
+	}
 	$has_classic_menus = current_theme_supports( 'menus' ) || current_theme_supports( 'widgets' );
 	if ( ! wp_is_block_theme() && ! $has_classic_menus ) {
 		return;
