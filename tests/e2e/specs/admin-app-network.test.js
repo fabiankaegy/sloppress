@@ -126,10 +126,12 @@ test.describe( 'Network admin in the admin app', () => {
 		await expect( page ).not.toHaveURL( /action=/ );
 
 		await openMenu( page, name );
+		const undo = page.getByRole( 'menuitem', { name: 'Not spam' } );
+		await expect( undo ).toBeVisible();
 		await expect(
 			page.getByRole( 'menuitem', { name: 'Mark as spam' } )
 		).toHaveCount( 0 );
-		await page.getByRole( 'menuitem', { name: 'Not spam' } ).click();
+		await undo.click();
 		await expect( row( page, name ) ).toContainText( 'Active' );
 
 		await runRowAction( page, name, 'Delete' );
