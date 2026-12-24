@@ -1,0 +1,70 @@
+@use "@wordpress/base-styles/breakpoints" as *;
+@use "@wordpress/base-styles/colors" as *;
+@use "@wordpress/base-styles/variables" as *;
+
+.editor-pattern-update-modal {
+	.components-modal__content {
+		display: flex;
+		flex-direction: column;
+		margin-bottom: 0;
+		padding-bottom: 0;
+	}
+
+	.components-modal__children-container {
+		display: flex;
+		flex-direction: column;
+		flex-grow: 1;
+		min-height: 0;
+	}
+
+	ins,
+	del {
+		color: $gray-900;
+	}
+
+	ins {
+		background-color: color-mix(in srgb, currentColor 5%, #00a32a 15%);
+		text-decoration: none;
+	}
+
+	del {
+		background-color: color-mix(in srgb, currentColor 5%, #d63638 15%);
+		text-decoration-color: #d63638;
+	}
+}
+
+.editor-pattern-update-modal__layout {
+	display: grid;
+	flex-grow: 1;
+	gap: $grid-unit-30;
+	min-height: 0;
+
+	@media (min-width: #{ ($break-medium) }) {
+		grid-template-columns: 320px minmax(0, 1fr);
+	}
+}
+
+.editor-pattern-update-modal__changes {
+	overflow-wrap: anywhere;
+
+	> p {
+		margin: 0;
+		text-wrap: pretty;
+	}
+}
+
+.editor-pattern-update-modal__preview {
+	align-self: start;
+	border: $border-width solid $gray-300;
+	border-radius: var(--wpds-border-radius-lg);
+	overflow: hidden;
+}
+
+.editor-pattern-update-modal__footer {
+	background: $white;
+	border-top: $border-width solid $gray-200;
+	bottom: 0;
+	margin: $grid-unit-30 (-$grid-unit-40) 0;
+	padding: $grid-unit-20 $grid-unit-40;
+	position: sticky;
+}

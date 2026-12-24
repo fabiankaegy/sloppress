@@ -1,16 +1,20 @@
 import clsx from 'clsx';
 import { __ } from '@wordpress/i18n';
 import { Icon, lock } from '@wordpress/icons';
-import { Tooltip, VisuallyHidden } from '@wordpress/ui';
+import { Badge, Tooltip, VisuallyHidden } from '@wordpress/ui';
 import { BaseTitleView } from './view';
 import styles from './style.module.css';
 import type { ItemWithTitle } from './get-item-title';
 
-type PatternWithTitle = ItemWithTitle & { type?: string; synced?: boolean };
+type PatternWithTitle = ItemWithTitle & {
+	type?: string;
+	synced?: boolean;
+	hasUpdate?: boolean;
+};
 
 /**
  * The title of a pattern, with a lock icon for the patterns that cannot be
- * edited, shared by the pattern and template part collections.
+ * edited and a badge for the ones that have an update, shared by the pattern and template part collections.
  */
 export default function PatternTitleView( {
 	item,
@@ -36,6 +40,11 @@ export default function PatternTitleView( {
 						<Tooltip.Popup>{ lockMessage }</Tooltip.Popup>
 					</Tooltip.Root>
 				</>
+			) }
+			{ item.hasUpdate && (
+				<Badge intent="informational">
+					{ __( 'Update available' ) }
+				</Badge>
 			) }
 		</BaseTitleView>
 	);

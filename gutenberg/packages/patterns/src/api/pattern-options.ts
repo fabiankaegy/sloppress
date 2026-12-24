@@ -24,7 +24,7 @@ const { getSlotDefinition } = unlock( blockEditorPrivateApis ) as {
 	getSlotDefinition: ( metadata: unknown ) => unknown;
 };
 
-type Attributes = Record< string, unknown >;
+export type Attributes = Record< string, unknown >;
 
 export interface PatternChoice {
 	value: string;
@@ -63,10 +63,10 @@ const MEDIA_TEXT_ATTRIBUTES = [
 	'verticalAlignment',
 ];
 
-const isObject = ( value: unknown ): value is Attributes =>
+export const isObject = ( value: unknown ): value is Attributes =>
 	!! value && Object.getPrototypeOf( value ) === Object.prototype;
 
-const isEmpty = ( value: Attributes ) => ! Object.keys( value ).length;
+export const isEmpty = ( value: Attributes ) => ! Object.keys( value ).length;
 
 /**
  * Applies the changes of a choice. Objects are merged, so that a choice which changes the
