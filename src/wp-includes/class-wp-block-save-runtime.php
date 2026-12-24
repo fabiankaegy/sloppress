@@ -33,6 +33,22 @@ abstract class WP_Block_Save_Runtime {
 	const BLOCKS = array();
 
 	/**
+	 * Blocks that the editor does not save with a `save` function. Their markup is always valid.
+	 *
+	 * @since 7.3.0
+	 * @var string[]
+	 */
+	const SPECIAL_BLOCKS = array();
+
+	/**
+	 * Methods that return the older versions of each block, or null for ones that are not supported.
+	 *
+	 * @since 7.3.0
+	 * @var array<string, array<string|null>>
+	 */
+	const DEPRECATED = array();
+
+	/**
 	 * Callbacks added with `addFilter()`, by hook name and priority.
 	 *
 	 * @since 7.3.0
@@ -98,6 +114,37 @@ abstract class WP_Block_Save_Runtime {
 				'save'       => null === $method ? null : self::closure( $method ),
 			)
 		);
+	}
+
+	/**
+	 * Returns the older versions of a block that the editor recognizes and updates.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Block_Type $block_type Block type. Its name has to be a key of `BLOCKS`.
+	 * @return array[] Versions, in the format of `get_version()`. Can also have `isEligible`, a closure that
+	 *                 returns whether the editor updates a block that is also valid in the current version.
+	 */
+	public static function get_deprecated_versions( WP_Block_Type $block_type ): array {
+		$versions = array();
+		foreach ( static::DEPRECATED[ $block_type->name ] ?? array() as $method ) {
+			if ( null === $method ) {
+				continue;
+			}
+			$versions[] = self::filter_block_type(
+				array_replace(
+					array(
+						'name'       => $block_type->name,
+						'attributes' => array(),
+						'supports'   => array(),
+						'apiVersion' => 1,
+						'save'       => null,
+					),
+					static::$method()
+				)
+			);
+		}
+		return $versions;
 	}
 
 	/**
@@ -250,6 +297,23 @@ abstract class WP_Block_Save_Runtime {
 
 	protected static function is_rtl() {
 		return is_rtl();
+	}
+
+	protected static function get_deprecated_layout_column( $html ) {
+		$processor = new WP_HTML_Tag_Processor( (string) $html );
+		if ( $processor->next_tag() && preg_match( '~(?:^|\s)layout-column-(\d+)(?:\s|$)~', (string) $processor->get_attribute( 'class' ), $matches ) ) {
+			return $matches[1] - 1;
+		}
+		return null;
+	}
+
+	protected static function translate( $text ) {
+		// The strings are in the JavaScript source.
+		return __( $text ); // phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralText
+	}
+
+	protected static function sprintf( $format, ...$values ) {
+		return sprintf( $format, ...$values );
 	}
 
 	/* Elements: an object with the type and props, a string or number, or a list of these. */
@@ -431,6 +495,23 @@ abstract class WP_Block_Save_Runtime {
 		return self::parse_float( $value );
 	}
 
+	protected static function parse_int( $value ) {
+		return preg_match( '~^\s*[+-]?\d+~', self::string( $value ), $matches ) ? (int) $matches[0] : NAN;
+	}
+
+	protected static function is_finite( $value = null ) {
+		return self::number_is_finite( self::number( $value ) );
+	}
+
+	protected static function is_na_n( $value ) {
+		return is_nan( (float) self::number( $value ) );
+	}
+
+	protected static function math_min( ...$values ) {
+		$numbers = array_map( self::closure( 'number' ), $values );
+		return array_filter( $numbers, self::closure( 'is_na_n' ) ) ? NAN : min( $numbers );
+	}
+
 	protected static function math_round( $value ) {
 		return floor( self::number( $value ) + 0.5 );
 	}
@@ -537,6 +618,14 @@ abstract class WP_Block_Save_Runtime {
 		return $result;
 	}
 
+	protected static function find( $items, Closure $callback ) {
+		return self::filter( $items, $callback )[0] ?? null;
+	}
+
+	protected static function every( $items, Closure $callback ) {
+		return count( self::filter( $items, $callback ) ) === count( $items );
+	}
+
 	protected static function some( $items, Closure $callback ) {
 		return (bool) self::filter( $items, $callback );
 	}
@@ -600,6 +689,10 @@ abstract class WP_Block_Save_Runtime {
 		$start      = $start < 0 ? max( 0, count( $characters ) + $start ) : $start;
 		$slice      = array_slice( $characters, $start, max( 0, $end - $start ) );
 		return is_string( $value ) ? implode( '', $slice ) : $slice;
+	}
+
+	protected static function substring( $value, $start, $end = null ) {
+		return self::slice( $value, $start, $end );
 	}
 
 	protected static function split( $value, $separator ) {
