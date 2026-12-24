@@ -78,8 +78,15 @@ export default function RootSinglePage() {
 						<div className={ styles.surfaces }>
 							{ adminScreen && <ScreenProgress /> }
 							<ThemeProvider color={ CONTENT_COLOR }>
+								{ /* Routes put more sheets here, such as a list next to its form. */ }
+								<div
+									className={ clsx(
+										'boot-start-panels',
+										styles[ 'side-panels' ]
+									) }
+								/>
 								<Outlet />
-								{ /* Routes put more sheets here, such as the details of a file. */ }
+								{ /* And here, such as the details of a file. */ }
 								<div
 									className={ clsx(
 										'boot-side-panels',

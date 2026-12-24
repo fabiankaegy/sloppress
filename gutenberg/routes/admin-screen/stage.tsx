@@ -5,6 +5,7 @@ import { ContentScreen } from './content-screen';
 import { FormScreen } from './form-screen';
 import { ListScreen } from './list-screen';
 import { parseScreen } from './parse-screen';
+import { TermList } from './screens/term-list';
 import { ThemesScreen } from './screens/themes';
 import { Tools } from './screens/tools';
 import type { AdminScreen } from './types';
@@ -40,7 +41,16 @@ function Stage() {
 	}
 	if ( form ) {
 		return (
-			<FormScreen key={ screen.name } screen={ screen } parsed={ form } />
+			<>
+				{ screen.data.file === 'term.php' && (
+					<TermList screen={ screen } />
+				) }
+				<FormScreen
+					key={ screen.name }
+					screen={ screen }
+					parsed={ form }
+				/>
+			</>
 		);
 	}
 	return (

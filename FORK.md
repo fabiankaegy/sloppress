@@ -164,11 +164,11 @@ The media library always prints its list table, also for a user who has the grid
 
 The hidden markup keeps its size, because scripts skip elements without one. A row that the app does not show stays in the original form, which still sends it.
 
-Scripts that work with the content of a screen run each time that it opens. A script file of a plugin only runs once, so a screen that needs it again is a page load.
+Scripts that work with the content of a screen run each time that it opens. A script file of a plugin only runs once, so a screen that needs it again is a page load, and the browser itself sends a form there.
 
 Installed plugins have a switch, which follows the original link with a click, so a plugin can still ask why it goes. The app reads the installed themes from the data that `themes.php` prepares for its own script. The dashboard keeps the meta boxes of WordPress, and only looks different. The Screen Options and the help show in a dialog, which borrows their elements. A form that uploads a file, sends a download, or shows the progress of an update stays a page load, because the browser has to show the answer while it arrives. When a script of the screen set `window.onbeforeunload`, the app asks it before another screen opens.
 
-The network admin and the user admin are apps of their own, because their URLs and menus are. A link from one to another is a page load. The lists of the network ask in a dialog before they change or delete something. After that, the app gets the page that WordPress asks on, and sends its form. A form next to a list, or next to another form, opens in a dialog from the header.
+The network admin and the user admin are apps of their own, because their URLs and menus are. A link from one to another is a page load. The lists of the network ask in a dialog before they change or delete something. After that, the app gets the page that WordPress asks on, and sends its form. A form next to a list, or next to another form, opens in a dialog from the header. The form of one term has the list of the others next to it, which the app reads from the page with the list.
 
 - `src/wp-admin/includes/admin-app-screens.php`: the list of screens, the choice of each user, and what the server prints for the app.
 - `src/wp-admin/includes/admin-app-forms.php`: the layouts of forms. `admin-app-settings-forms.php` has the ones of the settings screens.

@@ -32,7 +32,13 @@ type ListView = Extract< View, { type: 'table' | 'grid' } >;
 
 const getItemId = ( { id }: Row ) => id;
 
-function getTitle( row: Row, column: string ) {
+/**
+ * Returns the title of a row.
+ *
+ * @param row    The row.
+ * @param column The ID of the column that has it.
+ */
+export function getTitle( row: Row, column: string ) {
 	const cell = row.cells[ column ];
 	return getText( cell?.querySelector( 'strong' ) ) || getText( cell );
 }

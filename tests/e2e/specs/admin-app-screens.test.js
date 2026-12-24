@@ -168,6 +168,53 @@ test.describe( 'Screens in the admin app', () => {
 		await expectSamePage();
 	} );
 
+	test( 'moves between the terms of a taxonomy next to their form', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		const run = randomUUID().slice( 0, 8 );
+		const [ first ] = await Promise.all(
+			[ `${ run } A`, `${ run } B` ].map( ( name ) =>
+				requestUtils.rest( {
+					method: 'POST',
+					path: '/wp/v2/tags',
+					data: { name },
+				} )
+			)
+		);
+		await admin.visitAdminPage(
+			'term.php',
+			`taxonomy=post_tag&tag_ID=${ first.id }`
+		);
+		const expectSamePage = await markPage( page );
+		const list = page.getByRole( 'navigation', { name: 'Tags' } );
+		await list.getByRole( 'searchbox' ).fill( run );
+		await expect( list.getByText( '0 items' ) ).toHaveCount( 2 );
+		const open = ( name ) =>
+			list.getByRole( 'button', { name: `${ run } ${ name }` } ).click();
+
+		// The list follows a new name.
+		const field = getApp( page ).getByLabel( /^Name/ );
+		await field.fill( `${ run } C` );
+		await getApp( page ).getByRole( 'button', { name: 'Update' } ).click();
+		await expect( getApp( page ) ).toContainText( 'Tag updated.' );
+		await expect( list ).toContainText( `${ run } C` );
+
+		await open( 'B' );
+		await expect( field ).toHaveValue( `${ run } B` );
+
+		// Changes do not get lost without a question.
+		await field.fill( 'Something else' );
+		page.once( 'dialog', ( question ) => question.dismiss() );
+		await open( 'C' );
+		await expect( field ).toHaveValue( 'Something else' );
+		page.once( 'dialog', ( question ) => question.accept() );
+		await open( 'C' );
+		await expect( field ).toHaveValue( `${ run } C` );
+		await expectSamePage();
+	} );
+
 	test( 'searches the users, and changes the role of one', async ( {
 		admin,
 		page,
