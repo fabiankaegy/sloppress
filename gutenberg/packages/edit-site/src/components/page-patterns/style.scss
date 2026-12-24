@@ -15,9 +15,8 @@
 	border-radius: var(--wpds-border-radius-md);
 
 	.dataviews-view-grid & {
-		.block-editor-block-preview__container {
-			height: 100%;
-		}
+		// An empty pattern has nothing else to give it a height.
+		min-height: 80px;
 	}
 
 	.dataviews-view-table & {
@@ -25,6 +24,11 @@
 		flex-grow: 0;
 		text-wrap: balance; // Fallback for Safari.
 		text-wrap: pretty;
+
+		// Rows of about the same height.
+		.block-editor-pattern-thumbnail {
+			max-height: 58px;
+		}
 	}
 }
 
@@ -65,7 +69,55 @@
 	}
 }
 
+.edit-site-page-patterns__options {
+	// The swatches are in the line of the title, at its end.
+	.dataviews-view-grid & {
+		flex: none;
+		// Next to the actions, also when the title has two lines.
+		align-self: end;
+		display: flex;
+		align-items: center;
+		gap: var(--wpds-dimension-gap-sm);
+
+		// With swatches it takes a line, and the heart stays next to the actions.
+		&:has(.block-library-pattern-swatches) {
+			flex-basis: 100%;
+		}
+
+		.block-editor-pattern-favorite {
+			margin-inline-start: auto;
+		}
+	}
+
+	// As quiet as in the inserter.
+	@media (hover: hover) {
+		.dataviews-view-grid__card:not(:hover, :focus-within) & .block-editor-pattern-favorite:not([data-favorite]) {
+			opacity: 0;
+		}
+	}
+}
+
+.edit-site-page-patterns__preview .components-modal__content {
+	margin-block-end: 0;
+	padding: 0;
+	overflow: hidden;
+
+	> :last-child,
+	.block-editor-pattern-preview {
+		height: 100%;
+	}
+}
+
 .edit-site-page-patterns-dataviews {
+	// Two lines, as in the inserter.
+	.dataviews-view-grid .fields-field__pattern-title > :last-child {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+
 	.dataviews-view-grid__badge-fields {
 		.dataviews-view-grid__field-value:has(.fields-field__pattern-sync-status-fully) {
 			background: rgba(var(--wp-block-synced-color--rgb), 0.04);

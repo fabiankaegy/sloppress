@@ -255,6 +255,88 @@ test.describe( 'Pattern library', () => {
 		await expect( favorite ).toBeHidden();
 	} );
 
+	test( 'lists favorites in the Site Editor', async ( { admin, page } ) => {
+		await admin.visitSiteEditor( { postType: 'wp_block' } );
+		const all = page.getByRole( 'region', { name: 'All patterns' } );
+		await all.getByRole( 'searchbox', { name: 'Search' } ).fill( text );
+		await all
+			.getByRole( 'gridcell', { name: text } )
+			.getByRole( 'button', { name: 'Add to favorites' } )
+			.click();
+		await page
+			.getByRole( 'region', { name: 'Navigation' } )
+			.getByRole( 'button', { name: 'Favorites' } )
+			.click();
+		await expect(
+			page
+				.getByRole( 'region', { name: 'Favorites' } )
+				.getByRole( 'button', { name: text } )
+				.first()
+		).toBeVisible();
+	} );
+
+	test( 'opens a preview of patterns from code in the Site Editor', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitSiteEditor( { postType: 'wp_block' } );
+		await page
+			.getByRole( 'region', { name: 'Navigation' } )
+			.getByRole( 'button', { name: 'Text' } )
+			.click();
+		const content = page.getByRole( 'region', { name: 'Text' } );
+		await content.getByRole( 'searchbox', { name: 'Search' } ).fill( id );
+		await content.getByRole( 'button', { name: text } ).first().click();
+
+		const modal = page.getByRole( 'dialog', { name: 'Preview' } );
+		await expect(
+			modal.getByRole( 'heading', { name: text } )
+		).toBeVisible();
+		await expect(
+			modal.frameLocator( 'iframe' ).getByText( `Plain ${ id }` )
+		).toBeVisible();
+		await expect(
+			modal.getByRole( 'definition' ).getByText( 'Text', { exact: true } )
+		).toBeVisible();
+		// There is nothing to edit, since the pattern is in the code.
+		await expect(
+			modal.getByRole( 'button', { name: 'Edit' } )
+		).toBeHidden();
+	} );
+
+	test( 'keeps cards in place in the Site Editor while it loads', async ( {
+		admin,
+		page,
+	} ) => {
+		// The browser reports what moved from one frame to the next.
+		await page.addInitScript( () => {
+			window.movedCards = [];
+			new window.PerformanceObserver( ( list ) => {
+				for ( const { sources } of list.getEntries() ) {
+					for ( const { node } of sources ) {
+						const element =
+							node instanceof window.Element
+								? node
+								: node?.parentElement;
+						if (
+							element?.closest( '.dataviews-view-grid__card' )
+						) {
+							window.movedCards.push( node.textContent );
+						}
+					}
+				}
+			} ).observe( { type: 'layout-shift', buffered: true } );
+		} );
+		await admin.visitSiteEditor( { postType: 'wp_block' } );
+		const all = page.getByRole( 'region', { name: 'All patterns' } );
+		const preview = all
+			.locator( '.block-editor-pattern-thumbnail' )
+			.first();
+		await expect( preview.locator( 'iframe' ) ).toBeVisible();
+		await expect( preview ).not.toHaveClass( /is-loading/ );
+		expect( await page.evaluate( () => window.movedCards ) ).toEqual( [] );
+	} );
+
 	test( 'keeps cards in place while their previews load', async ( {
 		admin,
 		page,
@@ -301,5 +383,4 @@ test.describe( 'Pattern library', () => {
 			[ text ]: 1,
 		} );
 	} );
-
 } );

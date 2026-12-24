@@ -245,7 +245,7 @@ function _register_core_block_patterns_and_categories() {
 		'navigation',
 		array(
 			'label'       => _x( 'Navigation', 'Block pattern category' ),
-			'description' => __( 'A variety of designs displaying site navigation.' ),
+			'description' => __( 'Designs for the site navigation. The inserter only offers overlays while you edit an overlay.' ),
 		)
 	);
 }
