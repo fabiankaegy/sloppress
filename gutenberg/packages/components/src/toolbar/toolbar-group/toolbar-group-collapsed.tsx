@@ -1,5 +1,6 @@
 import { useContext } from '@wordpress/element';
 import DropdownMenu from '../../dropdown-menu';
+import { MenuEntryDropdown, useMenuEntryPlace } from '../../menu-entries';
 import ToolbarContext from '../toolbar-context';
 import ToolbarItem from '../toolbar-item';
 import type { ToolbarGroupCollapsedProps } from './types';
@@ -13,6 +14,18 @@ function ToolbarGroupCollapsed( {
 	// It'll contain state if `ToolbarGroup` is being used within
 	// `<Toolbar label="label" />`
 	const accessibleToolbarState = useContext( ToolbarContext );
+	const { store: menuEntries } = useMenuEntryPlace();
+
+	if ( menuEntries ) {
+		return (
+			<MenuEntryDropdown
+				{ ...props }
+				controls={ controls }
+				toggleProps={ toggleProps }
+				store={ menuEntries }
+			/>
+		);
+	}
 
 	const renderDropdownMenu = (
 		internalToggleProps?: DropdownMenuProps[ 'toggleProps' ]

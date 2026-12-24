@@ -17,6 +17,7 @@ import type { Block } from '@wordpress/blocks';
 import { store as blockEditorStore } from '../../store';
 import BlockTransformationsMenu from './block-transformations-menu';
 import { useBlockVariationTransforms } from './block-variation-transformations';
+import BlockVariationsMenu from './block-variations-menu';
 import BlockStylesMenu from './block-styles-menu';
 import PatternTransformationsMenu from './pattern-transformations-menu';
 import type {
@@ -27,6 +28,7 @@ import type {
 function BlockSwitcherDropdownMenuContents( {
 	onClose,
 	clientIds,
+	startsWithVariations,
 }: BlockSwitcherDropdownMenuContentsProps ) {
 	const { replaceBlocks, multiSelect, updateBlockAttributes } =
 		useDispatch( blockEditorStore );
@@ -177,26 +179,44 @@ function BlockSwitcherDropdownMenuContents( {
 				'block toolbar button label and description'
 			);
 
+	const patternsMenu = hasPatternTransformation && (
+		<PatternTransformationsMenu
+			blocks={ blocks }
+			patterns={ patterns }
+			onSelect={ ( transformedBlocks ) => {
+				onPatternTransform( transformedBlocks );
+				onClose();
+			} }
+		/>
+	);
+	const hasVariationsMenu =
+		startsWithVariations && hasPossibleBlockVariationTransformations;
+
 	return (
 		<div className="block-editor-block-switcher__container">
-			{ hasPatternTransformation && (
-				<PatternTransformationsMenu
-					blocks={ blocks }
-					patterns={ patterns }
-					onSelect={ ( transformedBlocks ) => {
-						onPatternTransform( transformedBlocks );
+			{ ! startsWithVariations && patternsMenu }
+			{ hasVariationsMenu && (
+				<BlockVariationsMenu
+					block={ blocks[ 0 ] }
+					onSelect={ ( name ) => {
+						onBlockVariationTransform( name );
 						onClose();
 					} }
+					onClose={ onClose }
 				/>
 			) }
-			{ hasBlockOrBlockVariationTransforms && (
+			{ ( hasVariationsMenu
+				? hasPossibleBlockTransformations
+				: hasBlockOrBlockVariationTransforms ) && (
 				<BlockTransformationsMenu
 					className="block-editor-block-switcher__transforms__menugroup"
 					possibleBlockTransformations={
 						filteredBlockTransformations
 					}
 					possibleBlockVariationTransformations={
-						blockVariationTransformations
+						hasVariationsMenu
+							? undefined
+							: blockVariationTransformations
 					}
 					blocks={ blocks }
 					onSelect={ ( name, variationName ) => {
@@ -215,6 +235,7 @@ function BlockSwitcherDropdownMenuContents( {
 					onSwitch={ onClose }
 				/>
 			) }
+			{ startsWithVariations && patternsMenu }
 			{ isUsingBindings && (
 				<MenuGroup>
 					<Text className="block-editor-block-switcher__binding-indicator">
@@ -231,6 +252,7 @@ export const BlockSwitcher = ( {
 	clientIds,
 	label,
 	text,
+	startsWithVariations,
 }: BlockSwitcherProps ) => {
 	const isSingleBlock = clientIds.length === 1;
 
@@ -268,6 +290,7 @@ export const BlockSwitcher = ( {
 							<BlockSwitcherDropdownMenuContents
 								onClose={ onClose }
 								clientIds={ clientIds }
+								startsWithVariations={ startsWithVariations }
 							/>
 						) }
 					</DropdownMenu>

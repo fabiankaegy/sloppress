@@ -136,7 +136,7 @@
 		// The toolbar group sizing comes from the components-toolbar-group
 		// class the container carries when the inserter is in it; only the
 		// full border is its own.
-		&:has(.block-editor-block-parent-selector__inserter) {
+		&:has(> .components-toolbar-group) {
 			border: var(--wpds-border-width-xs) solid transparent;
 			border-radius: var(--wpds-border-radius-md);
 			// The box paints the background, like the toolbar box does for

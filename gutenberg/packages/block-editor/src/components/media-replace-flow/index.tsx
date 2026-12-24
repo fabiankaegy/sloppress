@@ -7,6 +7,7 @@ import {
 	MenuItem,
 	Dropdown,
 	withFilters,
+	privateApis,
 	ToolbarButton,
 } from '@wordpress/components';
 import { useSelect, withDispatch } from '@wordpress/data';
@@ -25,11 +26,14 @@ import MediaUploadCheck from '../media-upload/check';
 import LinkControl from '../link-control';
 import { store as blockEditorStore } from '../../store';
 import { getComputedAcceptAttribute } from '../media-placeholder/utils';
+import { unlock } from '../../lock-unlock';
 import type { MediaUploadFunction } from '../provider/types';
 import type {
 	MediaReplaceFlowInnerProps,
 	MediaReplaceFlowProps,
 } from './types';
+
+const { MenuEntry } = unlock( privateApis );
 
 const noop = () => {};
 let uniqueId = 0;
@@ -181,14 +185,16 @@ const MediaReplaceFlow = ( {
 					} );
 				}
 				return (
-					<ToolbarButton
-						aria-expanded={ isOpen }
-						aria-haspopup="true"
-						onClick={ onToggle }
-						onKeyDown={ openOnArrowDown }
-					>
-						{ name }
-					</ToolbarButton>
+					<MenuEntry isPrimary>
+						<ToolbarButton
+							aria-expanded={ isOpen }
+							aria-haspopup="true"
+							onClick={ onToggle }
+							onKeyDown={ openOnArrowDown }
+						>
+							{ name }
+						</ToolbarButton>
+					</MenuEntry>
 				);
 			} }
 			renderContent={ ( { onClose } ) => (

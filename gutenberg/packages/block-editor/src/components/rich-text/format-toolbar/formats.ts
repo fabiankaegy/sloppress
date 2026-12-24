@@ -23,3 +23,6 @@ export const DROPDOWN_FORMATS = [
 	'footnote',
 	'bit',
 ];
+
+// The formats that add something, instead of changing the selected text.
+export const INSERTER_FORMATS = [ 'image', 'math', 'footnote', 'bit' ];

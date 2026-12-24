@@ -1,21 +1,31 @@
 import clsx from 'clsx';
 import { __ } from '@wordpress/i18n';
-import { ToolbarItem, DropdownMenu, Slot } from '@wordpress/components';
+import {
+	DropdownMenu,
+	privateApis,
+	Slot,
+	ToolbarButton,
+	ToolbarItem,
+} from '@wordpress/components';
 import { chevronDown } from '@wordpress/icons';
 import type { ComponentProps } from 'react';
 import { orderBy } from '../../../utils/sorting';
-import { DROPDOWN_FORMATS, TOOLBAR_FORMATS } from './formats';
+import { DROPDOWN_FORMATS, INSERTER_FORMATS, TOOLBAR_FORMATS } from './formats';
+import { unlock } from '../../../lock-unlock';
 import type { ToolbarControlFill } from '../types';
 
 type DropdownMenuControls = ComponentProps< typeof DropdownMenu >[ 'controls' ];
+
+const { MenuEntry, useMenuEntries } = unlock( privateApis );
 
 const POPOVER_PROPS: { placement: 'bottom-start' } = {
 	placement: 'bottom-start',
 };
 
 const FormatToolbar = () => {
+	const isInMenu = !! useMenuEntries();
 	return (
-		<>
+		<MenuEntry section="format">
 			{ TOOLBAR_FORMATS.map( ( format ) => (
 				<Slot
 					name={ `RichText.ToolbarControls.${ format }` }
@@ -42,6 +52,22 @@ const FormatToolbar = () => {
 							return index === -1 ? Infinity : index;
 						}
 					).map( ( [ { props } ] ) => props );
+
+					if ( isInMenu ) {
+						return allProps.map( ( { name, ...props }, index ) => (
+							<MenuEntry
+								key={ name ?? index }
+								section={
+									INSERTER_FORMATS.includes( name ?? '' )
+										? 'insert'
+										: 'format'
+								}
+							>
+								<ToolbarButton { ...props } />
+							</MenuEntry>
+						) );
+					}
+
 					const hasActive = allProps.some(
 						( { isActive } ) => isActive
 					);
@@ -74,7 +100,7 @@ const FormatToolbar = () => {
 					);
 				} }
 			</Slot>
-		</>
+		</MenuEntry>
 	);
 };
 

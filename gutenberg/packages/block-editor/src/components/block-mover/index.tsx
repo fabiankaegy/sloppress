@@ -18,7 +18,11 @@ import {
 import type { Layout } from '../../layouts/types';
 import type { BlockMoverProps } from './types';
 
-function BlockMover( { clientIds, hideDragHandle }: BlockMoverProps ) {
+function BlockMover( {
+	clientIds,
+	hideDragHandle,
+	hasArrows,
+}: BlockMoverProps ) {
 	const {
 		canMove,
 		rootClientId,
@@ -128,6 +132,7 @@ function BlockMover( { clientIds, hideDragHandle }: BlockMoverProps ) {
 							{ ( itemProps ) => (
 								<BlockMoverUpButton
 									clientIds={ clientIds }
+									hasArrow={ hasArrows }
 									{ ...itemProps }
 								/>
 							) }
@@ -136,6 +141,7 @@ function BlockMover( { clientIds, hideDragHandle }: BlockMoverProps ) {
 							{ ( itemProps ) => (
 								<BlockMoverDownButton
 									clientIds={ clientIds }
+									hasArrow={ hasArrows }
 									{ ...itemProps }
 								/>
 							) }
