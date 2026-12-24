@@ -434,6 +434,8 @@ function wp_admin_app_read_file_form( $body ) {
 		$input->setAttribute( 'name', $name );
 		$input->setAttribute( 'value', $field['value'] );
 		$input->setAttribute( 'data-admin-app-field', $name );
+		// A hidden field does not know what it had before a change.
+		$input->setAttribute( 'data-admin-app-value', $field['value'] );
 		if ( 'checkbox' === $type && '' === $field['value'] ) {
 			$input->setAttribute( 'disabled', '' );
 		}
