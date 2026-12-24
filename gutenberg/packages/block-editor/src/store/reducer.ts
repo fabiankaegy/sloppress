@@ -14,6 +14,7 @@ import { sectionRootClientIdKey, isIsolatedEditorKey } from './private-keys';
 import {
 	getParentsWithinSlot,
 	getPatternSlot,
+	isContentOfSlot,
 	isPartOfPattern,
 } from './pattern-slots';
 import {
@@ -3177,7 +3178,19 @@ function getDerivedBlockEditingModesForTree( state: State, treeClientId = '' ) {
 				} else {
 					derivedBlockEditingModes.set( clientId, 'disabled' );
 				}
+				return;
 			}
+		}
+
+		// Blocks in a slot can be added and removed, but the pattern sets their design.
+		if (
+			syncedPatternClientIds.length &&
+			! isIsolatedEditor &&
+			! disableContentOnlyForUnsyncedPatterns &&
+			! contentOnlyParents.includes( clientId ) &&
+			isContentOfSlot( state, clientId )
+		) {
+			derivedBlockEditingModes.set( clientId, 'contentOnly' );
 		}
 	} );
 

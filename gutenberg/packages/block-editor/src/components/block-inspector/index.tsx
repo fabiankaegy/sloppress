@@ -236,7 +236,13 @@ function BlockInspector() {
 		);
 		const blockStyles =
 			_renderedBlockName && getBlockStyles( _renderedBlockName );
-		const _hasBlockStyles = blockStyles && blockStyles.length > 0;
+		const _hasBlockStyles =
+			blockStyles &&
+			blockStyles.length > 0 &&
+			// The style of a section is a choice, but the one of a block in it is design.
+			( _isSectionBlock( _renderedBlockClientId ) ||
+				getBlockEditingMode( _renderedBlockClientId ) !==
+					'contentOnly' );
 
 		return {
 			selectedBlockCount: getSelectedBlockCount(),
@@ -271,6 +277,7 @@ function BlockInspector() {
 				getBlockEditingMode,
 				getParentSectionBlock,
 				getBlockName,
+				getPatternSlot,
 				isContentItem,
 				shouldRenderBlockListView,
 			} = unlock( select( blockEditorStore ) );
@@ -297,10 +304,13 @@ function BlockInspector() {
 					! listViewDescendants.has( current ) &&
 					getBlockEditingMode( current ) === 'contentOnly' &&
 					// Patterns in a slot are sections of their own.
-					getParentSectionBlock( current ) === renderedBlockClientId &&
-					// Containers are only useful here to tell items apart.
+					getParentSectionBlock( current ) ===
+						renderedBlockClientId &&
+					// Containers are only useful here to tell items apart, or to
+					// list what is in a slot.
 					( isContentBlock( getBlockName( current ) ) ||
-						isContentItem( current ) )
+						isContentItem( current ) ||
+						!! getPatternSlot( current ) )
 				);
 			} );
 		},

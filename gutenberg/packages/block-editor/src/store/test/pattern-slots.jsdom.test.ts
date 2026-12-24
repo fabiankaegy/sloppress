@@ -86,7 +86,8 @@ describe( 'pattern slots', () => {
 
 		expect( mode( fixed ) ).toBe( 'disabled' );
 		expect( mode( area ) ).toBe( 'contentOnly' );
-		expect( mode( paragraph ) ).toBe( 'default' );
+		// People who write get the content of a block, and not its design.
+		expect( mode( paragraph ) ).toBe( 'contentOnly' );
 
 		const { canInsertBlockType, canMoveBlock, canRemoveBlock } = select();
 		expect( canInsertBlockType( 'core/quote', area.clientId ) ).toBe(
@@ -100,6 +101,45 @@ describe( 'pattern slots', () => {
 		expect( canMoveBlock( area.clientId ) ).toBe( false );
 		expect( canRemoveBlock( area.clientId ) ).toBe( false );
 		expect( canRemoveBlock( fixed.clientId ) ).toBe( false );
+	} );
+
+	it( 'opens the design of blocks in a slot in Design mode, or if the pattern allows it', () => {
+		const text = createBlock( 'core/paragraph' );
+		const group = createBlock( 'core/group', {}, [ text ] );
+		const closed = slot( { type: 'free' }, [ group ] );
+		const quote = createBlock( 'core/quote' );
+		const open = slot( { type: 'free', name: 'Open', design: true }, [
+			quote,
+		] );
+		load( [ [ createBlock( 'core/block' ), [ closed, open ] ] ] );
+		const { updateSettings } = registry.dispatch( STORE_NAME ) as any;
+
+		const { hasEditableSections } = unlock( select() );
+		expect( hasEditableSections() ).toBe( true );
+		expect( [ group, text, quote ].map( mode ) ).toEqual( [
+			'contentOnly',
+			'contentOnly',
+			'default',
+		] );
+		updateSettings( { disableContentOnlyForUnsyncedPatterns: true } );
+		expect( [ group, text, quote ].map( mode ) ).toEqual( [
+			'default',
+			'default',
+			'default',
+		] );
+	} );
+
+	it( 'has no modes for a slot with nothing but patterns', () => {
+		const card = createBlock( 'core/block' );
+		load( [
+			[
+				createBlock( 'core/block' ),
+				[ slot( { type: 'free' }, [ card ] ) ],
+			],
+			[ card, [ createBlock( 'core/paragraph' ) ] ],
+		] );
+
+		expect( unlock( select() ).hasEditableSections() ).toBe( false );
 	} );
 
 	it( 'edits the overrides of a pattern in a slot', () => {

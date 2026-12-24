@@ -187,6 +187,85 @@ test.describe( 'Options and slots of synced patterns', () => {
 		await expect( cards.nth( 1 ) ).toHaveClass( /is-dark/ );
 	} );
 
+	test( 'lists the items of a slot, and edits them with one click', async ( {
+		admin,
+		editor,
+		page,
+		postFactory,
+	} ) => {
+		const { id: postId } = await postFactory.create( {
+			title: 'Cards',
+			content: `<!-- wp:block {"ref":"e2e/cards-${ id }"} /-->`,
+		} );
+		await admin.editPost( postId );
+
+		// Write is the default mode.
+		const title = editor.canvas.getByText( 'Example', { exact: true } );
+		const { x, y, height } = await title.boundingBox();
+		await page.mouse.click( x + 5, y + height / 2 );
+		await page.keyboard.press( 'Home' );
+		await page.keyboard.type( 'One ' );
+		await expect( title.or( editor.canvas.getByText( 'One Example' ) ) ).toHaveText(
+			'One Example'
+		);
+
+		await editor.openDocumentSettingsSidebar();
+		const settings = page.getByRole( 'region', { name: 'Editor settings' } );
+		await settings.getByRole( 'button', { name: 'Back from One Example' } ).click();
+		await settings.getByRole( 'button', { name: `Add card ${ id }` } ).click();
+
+		// The new card is open, and the focus stays in the sidebar.
+		const back = settings.getByRole( 'button', { name: 'Back from Card title' } );
+		await expect( back ).toBeFocused();
+		await back.click();
+		await expect( settings.getByRole( 'button', { name: 'Card title' } ) ).toBeFocused();
+		await expect( settings.getByText( 'Maximum of 2 items' ) ).toBeVisible();
+		await settings.getByRole( 'button', { name: 'One Example' } ).click();
+		await expect(
+			settings.getByRole( 'button', { name: 'Back from One Example' } )
+		).toBeFocused();
+	} );
+
+	test( 'has the design controls of blocks in a slot in Design mode only', async ( {
+		admin,
+		editor,
+		page,
+		postFactory,
+		requestUtils,
+	} ) => {
+		const { id: postId } = await postFactory.create( {
+			title: 'Notes',
+			content: `<!-- wp:block {"ref":"e2e/notes-${ id }"} /-->`,
+		} );
+		await admin.editPost( postId );
+		await editor.openDocumentSettingsSidebar();
+		const settings = page.getByRole( 'region', { name: 'Editor settings' } );
+		const typography = settings.getByRole( 'heading', { name: 'Typography' } );
+		const note = editor.canvas.getByText( 'A note' );
+
+		await note.click();
+		await editor.showBlockToolbar();
+		await expect(
+			page.getByRole( 'button', { name: 'Bold', exact: true } )
+		).toBeVisible();
+		await expect( typography ).toBeHidden();
+		await page.keyboard.press( 'End' );
+		await page.keyboard.press( 'Enter' );
+		await page.keyboard.type( 'Another one' );
+		await expect
+			.poll( () => editor.getEditedPostContent() )
+			.toContain( '<p>Another one</p>' );
+
+		await page
+			.getByRole( 'region', { name: 'Editor top bar' } )
+			.getByRole( 'button', { name: 'Write' } )
+			.click();
+		await page.getByRole( 'menuitemradio', { name: /Design/ } ).click();
+		await editor.selectBlocks( note );
+		await expect( typography ).toBeVisible();
+		await requestUtils.resetPreferences();
+	} );
+
 	test( 'opens the content of a block to instances', async ( {
 		admin,
 		editor,

@@ -1,3 +1,5 @@
+import clsx from 'clsx';
+import type { ComponentProps } from 'react';
 import { Button as WCButton } from '@wordpress/components';
 import { useSelect } from '@wordpress/data';
 import { __, _n, sprintf } from '@wordpress/i18n';
@@ -11,12 +13,43 @@ import { unlock } from '../../lock-unlock';
 import type { InserterToggleRenderProps } from '../inserter/types';
 
 /**
- * Adds blocks to a slot of a synced pattern. The button says what it adds, because the
- * people who fill a pattern are often not the ones who made it. Once the slot is full, it
- * says that instead.
+ * Adds blocks to the slot that is rendered.
  */
 export default function PatternSlotAppender() {
 	const { clientId } = useBlockEditContext();
+	return (
+		<PatternSlotInserter
+			clientId={ clientId! }
+			className="block-editor-pattern-slot-appender"
+			size="compact"
+		/>
+	);
+}
+
+interface PatternSlotInserterProps {
+	clientId: string;
+	className: string;
+	size?: ComponentProps< typeof WCButton >[ 'size' ];
+	onAdd?: ( clientId: string ) => void;
+}
+
+/**
+ * Adds blocks to a slot of a synced pattern. The button says what it adds, because the
+ * people who fill a pattern are often not the ones who made it. Once the slot is full, it
+ * says that instead.
+ *
+ * @param props
+ * @param props.clientId  Client ID of the slot.
+ * @param props.className Class name of the button.
+ * @param props.size      Size of the button.
+ * @param props.onAdd     Called with the client ID of the new block, instead of selecting it.
+ */
+export function PatternSlotInserter( {
+	clientId,
+	className,
+	size,
+	onAdd,
+}: PatternSlotInserterProps ) {
 	const { name, max, isFull } = useSelect(
 		( select ) => {
 			const { getBlockAttributes, canChangeSlotCount } = unlock(
@@ -36,7 +69,7 @@ export default function PatternSlotAppender() {
 
 	if ( isFull ) {
 		return (
-			<span className="block-editor-pattern-slot-appender is-full">
+			<span className={ clsx( className, 'is-full' ) }>
 				{ sprintf(
 					/* translators: %d: Number of items. */
 					_n( 'Maximum of %d item', 'Maximum of %d items', max! ),
@@ -49,9 +82,11 @@ export default function PatternSlotAppender() {
 	return (
 		<Inserter
 			position="bottom center"
-			rootClientId={ clientId! }
+			rootClientId={ clientId }
 			__experimentalIsQuick
 			isAppender
+			selectBlockOnInsert={ onAdd ? false : undefined }
+			onSelectOrClose={ ( block ) => block && onAdd?.( block.clientId ) }
 			renderToggle={ ( {
 				onToggle,
 				disabled,
@@ -81,8 +116,8 @@ export default function PatternSlotAppender() {
 				}
 				return (
 					<WCButton
-						size="compact"
-						className="block-editor-pattern-slot-appender"
+						size={ size }
+						className={ className }
 						icon={ plus }
 						onClick={ onToggle }
 						aria-haspopup={

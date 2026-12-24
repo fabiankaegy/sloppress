@@ -15,6 +15,7 @@ const text = { content: { type: 'string', role: 'content' } };
 const media = { url: { type: 'string', role: 'content' } };
 
 const BLOCKS: Record< string, Record< string, unknown > > = {
+	'core/block': { category: 'reusable' },
 	'core/separator': { category: 'design' },
 	'test/paragraph': { category: 'text', attributes: text },
 	'test/heading': { category: 'text', attributes: text },
@@ -341,6 +342,28 @@ describe( 'content areas of patterns', () => {
 		expect( select.getBlockRootClientId( clientId ) ).toBe(
 			to.content.clientId
 		);
+	} );
+
+	it( 'opens a pattern in the slot of a synced pattern, but not around it', () => {
+		const inSlot = createHero();
+		const slot = block( 'group', [ inSlot.root ], {
+			metadata: { name: 'Slot', slot: { type: 'free' } },
+		} );
+		const outside = createHero();
+		const { select } = setup( [
+			createBlock( 'core/block', {}, [ outside.root, slot ] ),
+		] );
+		const canInsert = ( { clientId }: Block ) =>
+			select.canInsertBlockType( 'test/buttons', clientId );
+
+		expect( canInsert( inSlot.content ) ).toBe( true );
+		expect( canInsert( inSlot.media ) ).toBe( false );
+		expect( canInsert( outside.content ) ).toBe( false );
+		expect( select.canRemoveBlock( inSlot.heading.clientId ) ).toBe( true );
+		expect( select.canRemoveBlock( inSlot.columns.clientId ) ).toBe(
+			false
+		);
+		expect( select.canRemoveBlock( inSlot.root.clientId ) ).toBe( true );
 	} );
 
 	it( 'leaves an explicit content lock as strict as it was', () => {
