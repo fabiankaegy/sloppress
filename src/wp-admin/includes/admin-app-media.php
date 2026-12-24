@@ -35,25 +35,6 @@ function wp_admin_app_prepare_media_library() {
 
 	add_filter( 'get_user_option_media_library_mode', 'wp_admin_app_use_media_list' );
 	add_filter( 'get_user_option_upload_per_page', 'wp_admin_app_get_media_per_page' );
-	add_filter( 'request', 'wp_admin_app_order_media' );
-}
-
-/**
- * Gives files with the same date a fixed order. Files that were uploaded together could
- * otherwise be on two pages, or on none.
- *
- * @param array $vars The query variables of the library.
- * @return array The query variables.
- */
-function wp_admin_app_order_media( $vars ) {
-	if ( in_array( $vars['orderby'] ?? '', array( '', 'date' ), true ) ) {
-		$order           = 'asc' === strtolower( $vars['order'] ?? '' ) ? 'ASC' : 'DESC';
-		$vars['orderby'] = array(
-			'date' => $order,
-			'ID'   => $order,
-		);
-	}
-	return $vars;
 }
 
 /**
