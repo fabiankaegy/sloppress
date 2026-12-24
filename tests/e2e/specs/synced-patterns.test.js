@@ -138,6 +138,96 @@ test.describe( 'Synced patterns from code', () => {
 
 		await expect( text ).toHaveText( 'Version one' );
 		await expect.poll( readPost ).toContain( 'Version one' );
+
+		// The changes are in the trash.
+		await page
+			.getByRole( 'button', { name: 'Dismiss this notice' } )
+			.getByRole( 'button', { name: 'Undo' } )
+			.click();
+		await expect( text ).toHaveText( 'Changed here' );
+		await expect.poll( readPost ).toContain( 'Changed here' );
+	} );
+
+	test( 'takes an update of the code without losing changes', async ( {
+		admin,
+		editor,
+		page,
+		postFactory,
+	} ) => {
+		const { id, link } = await postFactory.create( {
+			title: 'Update',
+			status: 'publish',
+			content: `<!-- wp:block {"ref":"${ slug }"} /-->`,
+		} );
+		const editOriginal = async () => {
+			await admin.editPost( id );
+			await editor.selectBlocks(
+				editor.canvas.getByRole( 'document', { name: 'Block: Pattern' } )
+			);
+			await editor.clickBlockToolbarButton( 'Edit original' );
+		};
+		const topBar = page.getByRole( 'region', { name: 'Editor top bar' } );
+		const save = topBar.getByRole( 'button', { name: 'Save', exact: true } );
+		const readPost = async () => ( await page.request.get( link ) ).text();
+		const heading = editor.canvas.getByRole( 'document', {
+			name: 'Block: Heading',
+		} );
+		const text = editor.canvas.getByRole( 'document', {
+			name: 'Block: Paragraph',
+		} );
+
+		await editOriginal();
+		await heading.click();
+		await page.keyboard.press( 'ControlOrMeta+a' );
+		await page.keyboard.type( 'Changed here' );
+		await save.click();
+		await expect.poll( readPost ).toContain( 'Changed here' );
+
+		await writeFile(
+			file,
+			getPlugin( slug, title, 'Version two' ).replace(
+				'Default title',
+				'New title'
+			)
+		);
+		// PHP can serve the previous version of the file for a few seconds.
+		const review = page.getByRole( 'button', { name: 'Review update' } );
+		await expect( async () => {
+			await editOriginal();
+			await expect( review.first() ).toBeVisible( { timeout: 2000 } );
+		} ).toPass();
+		expect( await readPost() ).toContain( 'Version one' );
+
+		await review.first().click();
+		const dialog = page.getByRole( 'dialog', { name: 'Update pattern' } );
+		const titleChange = dialog.getByRole( 'checkbox', {
+			name: 'Change the content of “Title”',
+		} );
+		await expect( titleChange ).not.toBeChecked();
+		await expect( titleChange ).toHaveAccessibleDescription(
+			/Replaces a change of this site/
+		);
+		await expect(
+			dialog.getByRole( 'checkbox', {
+				name: 'Change the content of “Paragraph”',
+			} )
+		).toBeChecked();
+		await dialog.getByRole( 'button', { name: 'Apply 1 change' } ).click();
+		await expect( heading ).toHaveText( 'Changed here' );
+		await expect( text ).toHaveText( 'Version two' );
+		await expect( review ).toHaveCount( 0 );
+
+		// Undo takes the decision back too.
+		await topBar.getByRole( 'button', { name: 'Undo' } ).click();
+		await expect( text ).toHaveText( 'Version one' );
+		await expect( review.first() ).toBeVisible();
+		await topBar.getByRole( 'button', { name: 'Redo' } ).click();
+		await save.click();
+		await expect.poll( readPost ).toContain( 'Version two' );
+		expect( await readPost() ).toContain( 'Changed here' );
+		await editOriginal();
+		await expect( heading ).toHaveText( 'Changed here' );
+		await expect( review ).toHaveCount( 0 );
 	} );
 
 	test( 'reports a missing pattern without losing its content', async ( {

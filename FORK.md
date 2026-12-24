@@ -91,15 +91,18 @@ A theme or a plugin ships a synced pattern as code. Instances refer to it by slu
 - A pattern opts in with the `Synced: yes` header, or `'synced' => true` in `register_block_pattern()`. Other patterns are still copied when they are inserted.
 - An instance is `<!-- wp:block {"ref":"theme/hero","content":{…}} /-->`. `ref` holds the slug, because the editor already passes it on as the ID of the pattern.
 - Inserting or opening a pattern never writes to the database. The first change that someone saves creates a `wp_block` post, linked by its `_wp_pattern_slug` meta. From then on that post is the source, until someone resets the pattern.
+- When the file changes after that, nothing happens on its own. The editor and the list of patterns say that there is an update, and a dialog lists what changed, with a preview. Changes that replace nothing of the site are selected, and the others say so. Applying them is an edit that can be undone until it is saved.
+- To compare, the post keeps what the file had in `_wp_pattern_base`. Revisions have it too, so restoring one from before an update offers the update again. A file can translate its text, so only the same language compares.
+- A reset moves the changes to the trash, and has an Undo.
 - The editor preloads the patterns that a post uses, and the ones inside of them, because it would otherwise wait for a request for each level.
 - `/wp/v2/blocks/<slug>` works like the templates endpoint, with `source`, `has_theme_file`, and `wp_id`.
 - Content never disappears silently. Switching themes copies the synced patterns that are in use, and those copies give way when the files are back. When a pattern is missing for another reason, the editor and people who can edit posts see a notice, and instances keep their content.
 
 **PHP:** `src/wp-includes/synced-patterns.php` and `class-wp-rest-synced-patterns-controller.php` have nearly everything. Small changes are in `blocks.php`, `class-wp-theme.php`, `class-wp-rest-block-patterns-controller.php`, `wp-settings.php`, and the `index.php` files of `core/block` and `core/pattern`.
 
-**JavaScript:** The `synced` property of patterns in `block-editor`, `core-fields`, `edit-site`, and `routes/pattern-list`. The slug as the ID of a pattern in `routes/post-edit`. Reset instead of delete in `core-actions`. The missing notice in `block-library/src/block/edit.tsx`. The preload in `edit-post/src/utils/preload-synced-patterns.ts`. The hint in `editor/src/components/sidebar/pattern-source-hint.tsx`.
+**JavaScript:** The `synced` and `hasUpdate` properties of patterns in `block-editor`, `core-fields`, `edit-site`, and `routes/pattern-list`. The slug as the ID of a pattern in `routes/post-edit`. Reset instead of delete in `core-actions`. `patterns/src/api/pattern-update.ts` compares the three versions, and `editor/src/components/pattern-update/` is the notice and the dialog. The missing notice in `block-library/src/block/edit.tsx`. The preload in `edit-post/src/utils/preload-synced-patterns.ts`. The hint in `editor/src/components/sidebar/pattern-source-hint.tsx`.
 
-**Tests:** `tests/phpunit/tests/blocks/syncedPatterns.php`, `tests/e2e/specs/synced-patterns.test.js`, `block-editor/src/store/test/parsed-pattern.jsdom.test.ts`, `core-actions/src/test/post-type-supports.jsdom.test.ts`, and `routes/post-edit/test/route.jsdom.test.ts`.
+**Tests:** `tests/phpunit/tests/blocks/syncedPatterns.php`, `tests/e2e/specs/synced-patterns.test.js`, `block-editor/src/store/test/parsed-pattern.jsdom.test.ts`, `patterns/src/api/test/pattern-update.jsdom.test.ts`, `core-actions/src/test/post-type-supports.jsdom.test.ts`, and `routes/post-edit/test/route.jsdom.test.ts`.
 
 ### Options and slots of synced patterns
 

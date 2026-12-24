@@ -192,9 +192,35 @@ const resetPostAction: ActionScriptParts< Resettable > = {
 	RenderModal: ( { items, closeModal, onActionPerformed } ) => {
 		const [ isBusy, setIsBusy ] = useState( false );
 
-		const { saveEditedEntityRecord } = useDispatch( coreStore );
+		const { saveEditedEntityRecord, saveEntityRecord, editEntityRecord } =
+			useDispatch( coreStore );
 		const { createSuccessNotice, createErrorNotice } =
 			useDispatch( noticesStore );
+		// The changes to a pattern are in the trash after a reset.
+		const restore = async ( { type, id }: Resettable ) => {
+			try {
+				await saveEntityRecord(
+					'postType',
+					type,
+					{ id, source: 'custom' },
+					{ throwOnError: true }
+				);
+				// Shows what was restored, instead of the blocks from the reset.
+				editEntityRecord(
+					'postType',
+					type,
+					id,
+					{ content: undefined, blocks: undefined },
+					{ undoIgnore: true }
+				);
+			} catch ( error ) {
+				createErrorNotice(
+					( error as CoreDataError ).message ||
+						__( 'An error occurred while restoring the pattern.' ),
+					{ type: 'snackbar' }
+				);
+			}
+		};
 		const onConfirm = async () => {
 			try {
 				for ( const template of items ) {
@@ -222,6 +248,16 @@ const resetPostAction: ActionScriptParts< Resettable > = {
 					{
 						type: 'snackbar',
 						id: 'revert-template-action',
+						actions:
+							items.length === 1 && items[ 0 ].type === 'wp_block'
+								? [
+										{
+											label: __( 'Undo' ),
+											onClick: () =>
+												restore( items[ 0 ] ),
+										},
+									]
+								: [],
 					}
 				);
 			} catch ( error ) {
