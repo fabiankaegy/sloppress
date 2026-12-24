@@ -46,6 +46,9 @@ function wp_admin_app_read_file_editor( $type, $body ) {
 	$current = $header->querySelector( 'option[selected]' );
 	$label   = WP_Admin_App_Screen::get_text( $header->querySelector( 'label' ) );
 	$files   = wp_admin_app_read_file_tree( $tree->querySelector( 'ul[role="group"]' ) );
+	if ( 'plugin' === $type ) {
+		$files = wp_admin_app_sort_file_tree( $files );
+	}
 	return array(
 		'type'        => 'file-editor',
 		'description' => array(
@@ -105,6 +108,24 @@ function wp_admin_app_read_file_tree( $group ) {
 			$file['title'] = $title;
 		}
 		$files[] = $file;
+	}
+	return $files;
+}
+
+/**
+ * Sorts the files of a plugin by name, with the folders after them, so that its main file is near the top.
+ *
+ * WordPress has them in the order of the disk, which looks random on many servers. It sorts those of a theme.
+ *
+ * @param array[] $files The files and folders. See wp_admin_app_read_file_tree().
+ * @return array[] The same ones, sorted.
+ */
+function wp_admin_app_sort_file_tree( $files ) {
+	usort( $files, static fn( $a, $b ) => isset( $a['files'] ) <=> isset( $b['files'] ) ?: strnatcasecmp( $a['name'], $b['name'] ) );
+	foreach ( $files as &$file ) {
+		if ( isset( $file['files'] ) ) {
+			$file['files'] = wp_admin_app_sort_file_tree( $file['files'] );
+		}
 	}
 	return $files;
 }
