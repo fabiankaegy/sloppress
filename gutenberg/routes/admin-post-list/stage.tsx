@@ -33,6 +33,7 @@ import { QuickEditModal } from '../post-list/quick-edit-modal';
 import type { ViewListEntry } from '../post-list/view-utils';
 // The styles of the quick edit modal.
 import '../post-list/style.scss';
+import { PostDate } from './date-field';
 import { EmptyTrash } from './empty-trash';
 import {
 	getActiveSlug,
@@ -238,6 +239,9 @@ function PostList( {
 				),
 				...getPluginFields( screen.columns, rows ),
 			]
+				.map( ( field ) =>
+					field.id === 'date' ? { ...field, render: PostDate } : field
+				)
 				.filter( ( { id } ) => ! screen.removed.columns.includes( id ) )
 				.map( ( field ) =>
 					// Only the date has an index in the database.
