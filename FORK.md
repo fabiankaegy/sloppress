@@ -799,13 +799,14 @@ A post type without `editor` support has no content to write, only fields. Its p
 - A user who cannot edit a field cannot change it with an autosave or by restoring. Private meta is only in the revisions of the REST API for users who can edit it.
 - An autosave leaves out a value that the schema of the field does not allow, such as half of an email address. The saved value is there instead.
 - The author of a draft has no autosave, because WordPress saves the draft itself. The fields are saved with it.
+- A post with meta boxes has the comparison in the editor too. Upstream leads to `revision.php` for these. Plugins restore the values of their boxes on `wp_restore_post_revision`, which only runs in PHP. So the editor follows the link `https://api.w.org/action-restore` of the revision, and WordPress opens the post again with the current boxes. What a plugin does not keep in revisions stays as it is.
 - The comparison of two revisions shows the fields with their label, in the editor and on the screen for revisions. In the editor they are in a panel "Fields", which is open. Other meta stays in the closed panel "Meta" of upstream.
 
 The form of a post without content has no autosave and no preview yet. Its revisions have the fields.
 
 **PHP:** `src/wp-includes/post-field-revisions.php` has nearly everything. Small changes are in `revision.php`, `class-wp-rest-autosaves-controller.php` and `class-wp-rest-revision-meta-fields.php`.
 
-**JavaScript:** `restoreRevision()` in `editor/src/store/private-actions.ts`, and `editor/src/components/revision-fields-diff/`.
+**JavaScript:** `restoreRevision()` in `editor/src/store/private-actions.ts`, and `editor/src/components/revision-fields-diff/`. In `edit-post/src/components/`, `meta-boxes/use-meta-box-initialization.ts` sets `restoreRevisionsOnServer`, and `browser-url/` shows the post after that.
 
 **When syncing:** In the autosaves controller, the loops of core skip the fields, because these compare numbers with the text in the database and always find a change.
 

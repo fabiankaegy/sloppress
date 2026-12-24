@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from '@wordpress/element';
 import { useSelect, useDispatch } from '@wordpress/data';
+import { __ } from '@wordpress/i18n';
+import { store as noticesStore } from '@wordpress/notices';
 import { addQueryArgs, getQueryArg } from '@wordpress/url';
 import { store as editorStore } from '@wordpress/editor';
 import { unlock } from '../../lock-unlock';
@@ -30,7 +32,17 @@ export function getPostEditURL( postId: number, revisionId?: number | null ) {
 	return addQueryArgs( 'post.php', args );
 }
 
-export default function BrowserURL() {
+/**
+ * Keeps the URL of the editor up to date.
+ *
+ * @param props
+ * @param props.isRevisionRestored Whether the server has just restored the revision in the URL.
+ */
+export default function BrowserURL( {
+	isRevisionRestored = false,
+}: {
+	isRevisionRestored?: boolean;
+} ) {
 	useClassicRevisionRedirect();
 
 	// Read the initial revision once, before URL sync can overwrite it.
@@ -64,6 +76,7 @@ export default function BrowserURL() {
 		[]
 	);
 	const { openRevision } = unlock( useDispatch( editorStore ) );
+	const { createSuccessNotice } = useDispatch( noticesStore );
 
 	const lastURLWriteTimeRef = useRef< number | null >( null );
 	const lastPostIdRef = useRef< number | null >( null );
@@ -74,8 +87,14 @@ export default function BrowserURL() {
 		}
 		if ( initialRevisionId && ! hasHandledInitialRevisionRef.current ) {
 			hasHandledInitialRevisionRef.current = true;
-			openRevision( initialRevisionId );
-			return;
+			if ( ! isRevisionRestored ) {
+				openRevision( initialRevisionId );
+				return;
+			}
+			createSuccessNotice( __( 'Revision restored.' ), {
+				type: 'snackbar',
+				id: 'editor-revision-restored',
+			} );
 		}
 		if ( postStatus === 'auto-draft' ) {
 			return;
@@ -120,6 +139,8 @@ export default function BrowserURL() {
 		isTemplate,
 		initialRevisionId,
 		openRevision,
+		isRevisionRestored,
+		createSuccessNotice,
 	] );
 
 	return null;
