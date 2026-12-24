@@ -259,9 +259,18 @@ function wp_admin_app_change_labels( $body ) {
 	}
 	// Without `:is()`, for which PHP only finds the first one.
 	$selector = 'h1, h2, h3, legend, legend span, label, label > .screen-reader-text, th, thead a, thead span, button, a.button, .submitdelete, .page-title-action, .nav-tab, nav a, .subsubsub a, .row-actions a, .bulkactions option, input[type="submit"]';
+	// The names of plugins, themes and categories, and the text about a release. Asking each element whether it
+	// is in one of them would take much longer.
+	$names   = '.plugin-card, .theme-browser, .theme-overlay, .categorychecklist, .cat-checklist, .about__section, .wp-editor-wrap';
+	$skipped = new SplObjectStorage();
+	foreach ( $body->querySelectorAll( $names ) as $container ) {
+		$skipped->offsetSet( $container );
+		foreach ( $container->querySelectorAll( $selector ) as $element ) {
+			$skipped->offsetSet( $element );
+		}
+	}
 	foreach ( $body->querySelectorAll( $selector ) as $element ) {
-		// The names of plugins, themes and categories, and the text about a release.
-		if ( $element->closest( '.plugin-card, .theme-browser, .theme-overlay, .categorychecklist, .cat-checklist, .about__section, .wp-editor-wrap' ) ) {
+		if ( isset( $skipped[ $element ] ) ) {
 			continue;
 		}
 		if ( 'INPUT' === $element->nodeName ) {
